@@ -1,0 +1,90 @@
+# 這個 repo 唯一的指令入口：mise run <task>（mise tasks 列出全部）。新 clone 先 `mise trust`。
+
+[hooks]
+# 每個 clone 在 mise install 後都用 repo 的 git hooks（.config/git/hooks）與 Git LFS；
+# LFS 自己的 hook 不安裝，由 .config/git/hooks 呼叫
+postinstall = "git config core.hooksPath .config/git/hooks && git lfs install --local --skip-repo"
+
+[tools]
+# 管理工具本身（Cargo.toml）；clippy、rustfmt 明確列出（GitHub 的 macOS runner 上 rustup 預設只裝 minimal profile）
+rust = { version = "1.100.0", components = "clippy,rustfmt" }
+# 資料夾項目數與檔案長度（.config/sloc-guard.toml）
+"cargo:sloc-guard" = "0.6.0"
+# 依賴的授權、安全公告、來源（.config/deny.toml）與沒用到的依賴
+"aqua:EmbarkStudios/cargo-deny" = "0.22.0"
+"cargo:cargo-machete" = "0.10.1"
+# 打包 .app（讀 Cargo.toml 的 [package.metadata.bundle]）
+"cargo:cargo-bundle" = "0.12.0"
+# 二進位素材（.gitattributes）與 commit 前的密鑰掃描（.config/git/betterleaks.toml）
+"aqua:git-lfs/git-lfs" = "3.8.1"
+"aqua:betterleaks/betterleaks" = "1.10.1"
+
+[tasks.package]
+description = "打包成 Agent Management.app 並安裝到 ~/Applications"
+depends = ["install"]
+run = "packaging/package.sh"
+
+[tasks.app]
+description = "執行本程式（參數接在 -- 後面；沒有參數就開視窗）"
+run = "cargo run --release --quiet --locked --"
+
+[tasks.install]
+description = "安裝 [tools] 的工具（Rust、打包與檢查工具）"
+run = "mise install"
+
+[tasks.fmt]
+description = "格式化 Rust"
+run = "cargo fmt --all -- --config-path .config/rustfmt.toml"
+
+[tasks."fmt:check"]
+description = "檢查 Rust 格式（不改檔）"
+run = "cargo fmt --all --check -- --config-path .config/rustfmt.toml"
+
+[tasks.lint]
+description = "clippy（Cargo.toml 的 [lints] 與 .config/clippy.toml；警告即失敗）"
+run = "cargo clippy --all-targets --locked"
+
+[tasks.test]
+description = "cargo test"
+run = "cargo test --locked"
+
+[tasks.tree]
+description = "資料夾項目數與檔案長度（超過 12 個或 400 行失敗，超過 5 個警告）"
+run = "sloc-guard check --config .config/sloc-guard.toml --color never"
+
+[tasks.deny]
+description = "依賴的授權、安全公告、重複版本與來源"
+run = "cargo deny --config .config/deny.toml check"
+
+[tasks.machete]
+description = "找出沒用到的依賴"
+run = "cargo machete"
+
+[tasks.secrets]
+description = "掃描這個 clone 所有 commit 有沒有密鑰（betterleaks）"
+run = "betterleaks git --no-banner --redact --log-level warn --config .config/git/betterleaks.toml ."
+
+[tasks."secrets:staged"]
+description = "掃描這次要 commit 的變更；git pre-commit hook 呼叫"
+run = "betterleaks git --staged --pre-commit --no-banner --redact --log-level warn --config .config/git/betterleaks.toml ."
+
+[tasks."lint:large-files"]
+description = "index 裡沒有超過上限、又沒走 Git LFS 的檔案"
+run = ".config/git/large-files.sh"
+
+[tasks."lint:large-files:staged"]
+description = "同上，只看這次要 commit 的檔案；git pre-commit hook 呼叫"
+run = ".config/git/large-files.sh --staged"
+
+[tasks.check]
+description = "commit 前跑的全部檢查，依序執行"
+run = [
+  { task = "fmt:check" },
+  { task = "lint:large-files" },
+  { task = "secrets" },
+  { task = "tree" },
+  { task = "lint" },
+  { task = "test" },
+  { task = "deny" },
+  { task = "machete" },
+]

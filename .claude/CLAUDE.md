@@ -1,0 +1,32 @@
+# CLAUDE.md
+
+管理多個 Claude Code agent session 的 Rust 工具（macOS）：每個 session 一個 git worktree，平常無頭執行，使用者只看固定格式的結果回報，
+需要時在終端機用 `--resume` 接手。本程式不內嵌終端機，也不呈現 agent 的中間過程。
+同一支執行檔沒帶子命令開視窗（Slint，畫面在 `ui/`），帶子命令是命令列版。
+
+## 文件分工
+
+- `README.md` 只寫給使用者（功能、安裝、用法、設定、已知限制）。
+- `docs/development.md`：環境、mise 任務、程式結構；`docs/formats.md`：回報格式、狀態檔與狀態推導。
+- 改了行為就改對應文件；改了狀態檔的格式要升 `session::FORMAT_VERSION`。
+
+## 工作方式
+
+- 從最新 `master` 開分支、一個主題一支 PR；commit 訊息寫「為什麼」。
+- 推之前 `mise run check` 必須全過；CI（`.github/workflows/ci.yml`）在 macOS 上跑同一個 `check`。
+
+## 硬規則
+
+1. **一律 `mise run <task>`**（`mise tasks` 列出全部）。
+2. **根目錄保持乾淨**、**資料夾項目數**（>5 考慮分層、>12 必拆）、**`.rs` ≤ 400 行**：見 `.claude/rules/repo/folders.md`。
+3. **Lint 只能更嚴**：例外用最小範圍的 `#[expect(..., reason = "...")]`（見 `.claude/rules/code/lints.md`）。
+4. **本機資訊不進 git**（見 `.claude/rules/repo/local-knowledge.md`）。
+5. **session 的安全**規則見 `.claude/rules/code/rust.md` 第 4 節。
+
+## 實測過的行為（2026-12-16，Claude Code 2.1.348）
+
+- Stop hook 的 stdin 有 `session_id`、`cwd`、`last_assistant_message`、`stop_hook_active`；回 `{"decision":"block","reason":…}` 會讓 agent 再答一次，
+  第二次呼叫時 `stop_hook_active` 為 true。`--print` 模式也會觸發 hook。
+- 對話存在 `~/.claude/projects/<工作目錄>/<session id>.jsonl`，同一個工作目錄下 `--resume <id>` 接得起來。
+- claude 收到 SIGTERM 後過幾秒才結束。
+- 沒信任過的資料夾，互動模式會先問是否信任；`--print` 不問。

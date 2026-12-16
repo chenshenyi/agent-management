@@ -1,0 +1,18 @@
+name: 問題回報
+description: 功能沒照說明運作、錯誤訊息看不懂、畫面有問題
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 發生了什麼與重現步驟
+      description: 請去掉對話內容、私有 repo 名稱與本機路徑。
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: commit、macOS 版本、Claude Code 版本
+    validations:
+      required: true

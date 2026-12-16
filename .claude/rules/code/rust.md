@@ -1,0 +1,51 @@
+---
+paths:
+  - "**/*.rs"
+  - "ui/**/*.slint"
+  - "Cargo.toml"
+---
+
+# Rust 守則
+
+適用範圍：`src/`、`ui/`、`build.rs`。lint 與例外寫法見 `lints.md`，註解與命名見 `comments.md`。
+
+## 1. 執行與驗證
+
+- Rust 版本以 `.config/mise/config.toml` 為準，一律經 mise：`mise run app -- <子命令>`、`mise run package`。
+- 改完跑 `mise run check`（格式、LFS 大檔、密鑰、資料夾規模、clippy、測試、cargo-deny、cargo-machete），必須全過。
+- 新增依賴要在 `Cargo.toml` 寫一行註解說明用途。
+- 測試把 `XDG_DATA_HOME`、`XDG_CONFIG_HOME` 指到暫存目錄，repo 用合成的；需要跑真的 claude 時用便宜的模型，會用到使用者的額度。
+
+## 2. 錯誤模型
+
+- 純函式預期中的失敗回傳 `Result<T, String>`；有副作用的函式回傳 `Outcome<T>`（`src/system/problem.rs`）。
+  `Fatal` 結束碼 1；`Refused`（目前狀態不允許、什麼都沒改）結束碼 3。只在 `main` 決定怎麼結束。
+- I/O 錯誤在該函式轉成 `Problem`，訊息寫清楚是哪個檔案、哪一步。
+
+## 3. 結構
+
+- **functional core, imperative shell**：解析與狀態推導（`report::parse`、`State::derive`、`claude::*_args`）是純函式。
+- CLI 與視窗呼叫 `actions/` 的同一個函式；`cli/` 只做參數解析與印出，`gui/` 只做輸入與顯示。
+- 外部指令（`git`、`claude`、`kill`、開終端機）一律 `Command::new(程式).args([...])`，不經 shell。
+  外部指令用 `paths::command` 建立（帶使用者的 PATH）。例外只有 `paths::login_path`、終端機啟動腳本與 hook 指令（後兩者的值一律經 `claude::quote`）。
+
+## 4. session 的安全
+
+- 同一段對話同時只能有一個行程寫：啟動 claude 前先取得 `Store::acquire` 的鎖，狀態一律由鎖推導，不靠記下的 PID 猜。
+- 停止要等整個行程群組消失，不是等鎖放開。
+- 移除 session 不刪分支；worktree 有未 commit 的改動時，沒有 `--force` 就不移除。
+- 不寫目標 repo 的 `.claude/settings*.json`：hook 只經 `--settings` 帶入該次啟動。
+
+## 5. 視窗（Slint）
+
+- 畫面在 `ui/*.slint`；顏色、圓角、字級用 `Theme`（`ui/theme.slint`）。改完要看過截圖，深淺色都要能讀。
+- Slint 的 Royalty-free License 要求顯示 Slint 的標示：「新的 session」頁底部的 `AboutSlint` 不可移除。
+
+## 6. 測試
+
+- 單元測試寫在各模組的 `#[cfg(test)] mod tests`；需要檔案系統的用 `tempfile::tempdir()`。
+- 失敗案例斷言原因字串；多組輸入用陣列迴圈並在 assert 訊息帶出輸入。
+
+## 7. 行數是成本
+
+新增 helper、模組或抽象前，先確認它能移除等量以上的程式碼，或換到型別安全這類明確的好處。

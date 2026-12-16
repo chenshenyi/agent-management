@@ -1,0 +1,18 @@
+.DS_Store
+.claude/settings.local.json
+
+# 輸出比對等本機產物
+build/
+
+# Rust 編譯產物
+/target/
+
+# mise 的個人覆寫
+*.local.toml
+
+
+# sloc-guard（mise run tree／Claude hook）的本機快取
+.sloc-guard/
+
+# Claude Code 的 agent 用的 git worktree（各自是完整的 checkout，不該被這裡的檢查掃到）
+.claude/worktrees/

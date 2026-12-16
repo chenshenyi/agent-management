@@ -1,0 +1,57 @@
+import { AboutSlint, Button, LineEdit, TextEdit } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+
+export component NewSession inherits VerticalLayout {
+    callback pick-repository() -> string;
+    callback create(string, string, string);
+
+    // repo 保留，方便連續開同一個專案的任務
+    public function clear() {
+        title.text = "";
+        prompt.text = "";
+    }
+
+    spacing: 10px;
+    alignment: start;
+
+    Text {
+        text: "新的 session";
+        font-size: Theme.heading;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        repository := LineEdit {
+            placeholder-text: "repo 資料夾";
+        }
+        Button {
+            text: "選擇…";
+            clicked => {
+                let picked = root.pick-repository();
+                if (picked != "") {
+                    repository.text = picked;
+                }
+            }
+        }
+    }
+    title := LineEdit {
+        placeholder-text: "標題（可省略）";
+    }
+    prompt := TextEdit {
+        height: 220px;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        alignment: end;
+        Button {
+            text: "開始";
+            primary: true;
+            enabled: repository.text != "" && prompt.text != "";
+            clicked => {
+                root.create(repository.text, title.text, prompt.text);
+            }
+        }
+    }
+    AboutSlint {
+        height: 90px;
+    }
+}

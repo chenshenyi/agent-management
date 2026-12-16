@@ -1,0 +1,130 @@
+import { Button, HorizontalBox, LineEdit, ScrollView, VerticalBox } from "std-widgets.slint";
+import { Detail, Theme } from "theme.slint";
+
+component Section inherits VerticalLayout {
+    in property <string> heading;
+    in property <string> body;
+    spacing: 4px;
+
+    Text {
+        text: root.heading;
+        color: Theme.secondary;
+        font-size: Theme.small;
+    }
+    Text {
+        text: root.body;
+        wrap: word-wrap;
+    }
+}
+
+export component DetailPane inherits VerticalLayout {
+    in property <Detail> detail;
+    callback open();
+    callback stop();
+    callback send(string);
+    callback remove();
+
+    public function clear() {
+        follow-up.text = "";
+    }
+
+    // 移除要按兩次；換到別的 session 就重來
+    private property <string> confirming;
+
+    spacing: 10px;
+
+    Text {
+        text: root.detail.title;
+        font-size: Theme.heading;
+        wrap: word-wrap;
+    }
+    Text {
+        text: root.detail.state + " · " + root.detail.branch;
+        color: Theme.secondary;
+        overflow: elide;
+    }
+    Text {
+        text: root.detail.worktree;
+        color: Theme.secondary;
+        font-size: Theme.small;
+        overflow: elide;
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Button {
+            text: root.detail.running ? "停止並在終端機開啟" : "在終端機開啟";
+            primary: true;
+            enabled: !root.detail.in-terminal;
+            clicked => {
+                root.open();
+            }
+        }
+        Button {
+            text: "停止";
+            enabled: root.detail.running;
+            clicked => {
+                root.stop();
+            }
+        }
+        Button {
+            text: root.confirming == root.detail.id ? "再按一次確認移除" : "移除";
+            enabled: !root.detail.running && !root.detail.in-terminal;
+            clicked => {
+                if (root.confirming == root.detail.id) {
+                    root.confirming = "";
+                    root.remove();
+                } else {
+                    root.confirming = root.detail.id;
+                }
+            }
+        }
+    }
+
+    ScrollView {
+        VerticalLayout {
+            alignment: start;
+            spacing: 14px;
+            padding-right: 12px;
+            if root.detail.summary != "": Section {
+                heading: "摘要";
+                body: root.detail.summary;
+            }
+            if root.detail.questions != "": Section {
+                heading: "需要你回答";
+                body: root.detail.questions;
+            }
+            if root.detail.changes != "": Section {
+                heading: "改動";
+                body: root.detail.changes;
+            }
+            if root.detail.verification != "": Section {
+                heading: "驗證";
+                body: root.detail.verification;
+            }
+            if root.detail.next-steps != "": Section {
+                heading: "下一步";
+                body: root.detail.next-steps;
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+        follow-up := LineEdit {
+            placeholder-text: "回覆或追加指示（在背景執行）";
+            enabled: !root.detail.running && !root.detail.in-terminal;
+            accepted(text) => {
+                root.send(text);
+            }
+        }
+        Button {
+            text: "送出";
+            enabled: follow-up.enabled && follow-up.text != "";
+            clicked => {
+                root.send(follow-up.text);
+            }
+        }
+    }
+}

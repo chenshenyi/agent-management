@@ -1,0 +1,35 @@
+import { Palette } from "std-widgets.slint";
+
+export struct Row {
+    id: string,
+    title: string,
+    repository: string,
+    state: string,
+    attention: bool,
+}
+
+export struct Detail {
+    id: string,
+    title: string,
+    state: string,
+    branch: string,
+    worktree: string,
+    running: bool,
+    in-terminal: bool,
+    summary: string,
+    changes: string,
+    verification: string,
+    questions: string,
+    next-steps: string,
+}
+
+export global Theme {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <color> sidebar: Palette.alternate-background;
+    out property <color> selected: dark ? #ffffff1f : #00000014;
+    out property <color> secondary: dark ? #a0a0a8 : #66666e;
+    out property <color> attention: dark ? #ffb454 : #b25400;
+    out property <length> radius: 6px;
+    out property <length> small: 11px;
+    out property <length> heading: 18px;
+}

@@ -1,0 +1,127 @@
+[package]
+name = "agent-management"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "管理多個 Claude Code agent session：各自的 git worktree、無頭執行、固定格式的結果回報、需要時在終端機接手"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "agent-management"
+path = "src/main.rs"
+
+[dependencies]
+# 命令列解析
+clap = { version = "4.6.10", features = ["derive"] }
+# session 的狀態檔、Claude Code hook 的輸入輸出
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+# 設定檔（config.toml）
+toml = "1.2.3"
+# 建立時間與回報時間
+jiff = "1.1.1"
+# session 識別碼（claude --session-id 要求 UUID）
+uuid = { version = "1.29.3", features = ["v4"] }
+# 視窗。slint、slint-build 固定同一版、一起升級
+slint = "=1.19.1"
+# 視窗裡選 repo 資料夾（macOS 原生對話框）
+rfd = "0.18.0"
+
+[build-dependencies]
+# 跟 slint 同一版
+slint-build = "=1.19.1"
+
+[dev-dependencies]
+# 測試用的暫存目錄
+tempfile = "3.27.0"
+
+[package.metadata.bundle]
+name = "Agent Management"
+identifier = "io.github.agent-management"
+category = "public.app-category.developer-tools"
+short_description = "管理 Claude Code 的 agent session"
+
+[package.metadata.bundle.osx]
+minimum_system_version = "13.0"
+
+# 只能更嚴，不能放寬（.claude/rules/code/lints.md）；例外用最小範圍的 #[expect(lint, reason = "...")]
+[lints.rust]
+# deny 而不是 forbid：Slint 產生的程式碼（src/gui/ui.rs 的 include_modules!）需要 unsafe，只在那裡 expect
+unsafe_code = "deny"
+missing_debug_implementations = "deny"
+# 沒有 unreachable_pub：這是單一 binary crate，模組都是私有的，跟 clippy::redundant_pub_crate 互相矛盾
+unused_qualifications = "deny"
+unused_lifetimes = "deny"
+single_use_lifetimes = "deny"
+trivial_casts = "deny"
+trivial_numeric_casts = "deny"
+let_underscore_drop = "deny"
+redundant_lifetimes = "deny"
+unused = { level = "deny", priority = -1 }
+rust_2018_idioms = { level = "deny", priority = -1 }
+future_incompatible = { level = "deny", priority = -1 }
+nonstandard_style = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+# 會 panic 的寫法
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+get_unwrap = "deny"
+unwrap_in_result = "deny"
+panic_in_result_fn = "deny"
+exit = "deny"
+# 不准繞過：例外只能用 #[expect] 並寫理由
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+# 模組一律 foo/mod.rs，不要 foo.rs 加 foo/
+self_named_module_files = "deny"
+# 程式碼衛生
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+use_debug = "deny"
+as_conversions = "deny"
+shadow_unrelated = "deny"
+clone_on_ref_ptr = "deny"
+rc_buffer = "deny"
+mem_forget = "deny"
+str_to_string = "deny"
+string_add = "deny"
+format_push_string = "deny"
+lossy_float_literal = "deny"
+float_cmp_const = "deny"
+integer_division = "deny"
+empty_structs_with_brackets = "deny"
+if_then_some_else_none = "deny"
+let_underscore_must_use = "deny"
+let_underscore_untyped = "deny"
+map_err_ignore = "deny"
+multiple_inherent_impl = "deny"
+redundant_type_annotations = "deny"
+rest_pat_in_fully_bound_structs = "deny"
+same_name_method = "deny"
+tests_outside_test_module = "deny"
+try_err = "deny"
+unneeded_field_pattern = "deny"
+verbose_file_reads = "deny"
+wildcard_enum_match_arm = "deny"
+absolute_paths = "deny"
+renamed_function_params = "deny"
+infinite_loop = "deny"
+deref_by_slicing = "deny"
+create_dir = "deny"
+filetype_is_file = "deny"
+mixed_read_write_in_expression = "deny"
+unused_result_ok = "deny"
+cfg_not_test = "deny"
+

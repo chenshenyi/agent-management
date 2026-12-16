@@ -1,0 +1,100 @@
+//! 組出啟動 Claude Code 要用的參數與 hook 設定。
+
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde_json::json;
+
+use super::report::INSTRUCTIONS;
+use crate::system::config::Claude;
+
+/// 只在這次啟動生效的設定（`--settings`）：Stop hook 呼叫本程式收回報。
+/// `enforce` 為真時，格式不對的回報會要求 agent 重寫
+pub fn settings(executable: &Path, id: &str, enforce: bool) -> String {
+    let mut command = format!("{} hook {}", quote(&executable.to_string_lossy()), quote(id));
+    if enforce {
+        command.push_str(" --enforce");
+    }
+    json!({ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": command }] }] } }).to_string()
+}
+
+/// 包成 shell 的單引號字串
+pub fn quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', r"'\''"))
+}
+
+fn common(config: &Claude, settings_file: &Path) -> Vec<String> {
+    let mut args = vec![
+        "--settings".to_owned(),
+        settings_file.to_string_lossy().into_owned(),
+        "--append-system-prompt".to_owned(),
+        INSTRUCTIONS.to_owned(),
+    ];
+    if let Some(model) = &config.model {
+        args.extend(["--model".to_owned(), model.clone()]);
+    }
+    args.extend(config.extra_args.iter().cloned());
+    args
+}
+
+/// 對話已經存在就接續，否則用指定的 id 建立
+fn session_args(id: &str, exists: bool) -> [String; 2] {
+    let flag = if exists { "--resume" } else { "--session-id" };
+    [flag.to_owned(), id.to_owned()]
+}
+
+/// 無頭執行的參數；提示詞從 stdin 給
+pub fn headless_args(config: &Claude, settings_file: &Path, id: &str, exists: bool) -> Vec<String> {
+    let mut args = vec![
+        "--print".to_owned(),
+        "--permission-mode".to_owned(),
+        config.permission_mode.clone(),
+        "--permission-prompts".to_owned(),
+        "none".to_owned(),
+    ];
+    args.extend(session_args(id, exists));
+    args.extend(common(config, settings_file));
+    args
+}
+
+/// 在終端機接手的參數
+pub fn terminal_args(config: &Claude, settings_file: &Path, id: &str, exists: bool) -> Vec<String> {
+    let mut args = session_args(id, exists).to_vec();
+    args.extend(common(config, settings_file));
+    args
+}
+
+/// Claude Code 是否已經存下這段對話（`<設定目錄>/projects/<工作目錄>/<id>.jsonl`）
+pub fn conversation_exists(home: &Path, id: &str) -> bool {
+    let base = env::var_os("CLAUDE_CONFIG_DIR").map_or_else(|| home.join(".claude"), PathBuf::from);
+    let file = format!("{id}.jsonl");
+    fs::read_dir(base.join("projects"))
+        .is_ok_and(|entries| entries.filter_map(Result::ok).any(|entry| entry.path().join(&file).is_file()))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{headless_args, settings, terminal_args};
+    use crate::system::config::Claude;
+
+    #[test]
+    fn hook_command_is_quoted_and_enforces_only_when_asked() {
+        let path = Path::new("/a b/it's");
+        assert!(settings(path, "x", true).contains(r"'/a b/it'\\''s' hook 'x' --enforce"));
+        assert!(!settings(path, "x", false).contains("--enforce"));
+    }
+
+    #[test]
+    fn permission_mode_is_only_forced_headless() {
+        let config = Claude::default();
+        let headless = headless_args(&config, Path::new("s.json"), "id", false);
+        let terminal = terminal_args(&config, Path::new("s.json"), "id", true);
+        assert!(headless.windows(2).any(|pair| pair == ["--session-id", "id"]));
+        assert!(headless.contains(&"--permission-mode".to_owned()));
+        assert!(terminal.windows(2).any(|pair| pair == ["--resume", "id"]));
+        assert!(!terminal.contains(&"--permission-mode".to_owned()));
+    }
+}
