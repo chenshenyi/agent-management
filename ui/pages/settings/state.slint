@@ -1,0 +1,53 @@
+// 設定頁的內容與事件；由 src/gui/settings.rs 填寫
+
+export struct SettingRow {
+    key: string,
+    label: string,
+    help: string,
+    // 0 文字、1 選單、2 清單（一行一項）、3 App
+    kind: int,
+    text: string,
+    choices: [string],
+    choice: int,
+    is-default: bool,
+    // 頁面填入時的值；跟它不同才算改過
+    loaded: string,
+    // 按了「預設」還沒儲存
+    reset: bool,
+}
+
+export struct RootRow {
+    path: string,
+    label: string,
+}
+
+export struct LocationRow {
+    repository: string,
+    label: string,
+    directory: string,
+    default-directory: string,
+}
+
+export global Settings {
+    in-out property <[SettingRow]> terminal;
+    in-out property <[SettingRow]> run;
+    in-out property <[SettingRow]> open;
+    in property <[RootRow]> roots;
+    in-out property <[LocationRow]> locations;
+    in-out property <string> new-extension;
+    in-out property <string> new-app;
+    in property <string> message;
+    // 從 repo 頁進來時，只看它的位置
+    in property <string> focus;
+
+    callback save();
+    callback reload();
+    callback reset(string);
+    callback pick-app(string);
+    callback add-file-rule();
+    callback remove-root(string);
+    callback add-root();
+    callback pick-location(int);
+    callback save-location(string, string);
+    callback show-all();
+}

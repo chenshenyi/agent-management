@@ -52,7 +52,13 @@ fn bullets(items: &[String]) -> SharedString {
     items.iter().map(|item| format!("• {item}")).collect::<Vec<_>>().join("\n").into()
 }
 
-fn detail(session: &Session, state: State, delivery: Option<Delivery>, log: String) -> Detail {
+fn detail(
+    session: &Session,
+    state: State,
+    delivery: Option<Delivery>,
+    previous: Option<Delivery>,
+    log: String,
+) -> Detail {
     let mut detail = Detail {
         id: session.id.as_str().into(),
         title: session.title.as_str().into(),
@@ -62,48 +68,80 @@ fn detail(session: &Session, state: State, delivery: Option<Delivery>, log: Stri
         in_terminal: state == State::InTerminal,
         ..Detail::default()
     };
-    let Some(delivery) = delivery else {
-        detail.summary = log.into();
-        return detail;
+    // 這一次沒有合格回報就說明原因，下面接上一次的
+    let report = match delivery {
+        Some(Delivery { report: Some(report), .. }) => Some(report),
+        other => {
+            let problem = other.map(|one| [one.problem, one.raw].into_iter().flatten().collect::<Vec<_>>());
+            detail.notice = problem.map_or(log, |parts| parts.join("\n\n")).into();
+            let earlier = previous.and_then(|one| one.report);
+            detail.previous = earlier.is_some();
+            earlier
+        }
     };
-    if let Some(report) = delivery.report {
+    if let Some(report) = report {
         detail.summary = report.summary.into();
         detail.changes = bullets(&report.changes);
         detail.verification = report.verification.into();
         detail.questions = bullets(&report.questions);
         detail.next_steps = bullets(&report.next_steps);
-    } else {
-        let parts = [delivery.problem, delivery.raw].into_iter().flatten();
-        detail.summary = parts.collect::<Vec<_>>().join("\n\n").into();
     }
     detail
 }
 
-/// 每秒更新：側欄與選到的 session。不碰表單，輸入到一半不會被重設
-pub fn update(window: &AppWindow, gui: &Gui) -> Outcome {
-    let context = gui.context.borrow();
+/// 一次更新要顯示的東西；在背景執行緒算好
+pub struct Frame {
+    lines: Vec<Line>,
+    selected: String,
+    detail: Option<Shown>,
+}
+
+struct Shown {
+    session: Session,
+    state: State,
+    delivery: Option<Delivery>,
+    previous: Option<Delivery>,
+    log: String,
+}
+
+/// 讀全部的狀態檔。session 很多時要花時間，不在 UI 執行緒做
+pub fn compute(
+    context: &Context,
+    snapshot: &Snapshot,
+    collapsed: &BTreeSet<String>,
+    selected: String,
+) -> Outcome<Frame> {
     let mut sessions = Vec::new();
     for session in context.store.list()? {
         let state = context.store.state(&session.id)?;
         sessions.push((session, state));
     }
-    let lines = tree::lines(&gui.snapshot.borrow(), &context.workspace.load()?, &sessions, &gui.collapsed.borrow());
-    let rows: Vec<Row> = lines.iter().map(row).collect();
+    let lines = tree::lines(snapshot, &context.workspace.load()?, &sessions, collapsed);
+    let detail = if let Some((session, state)) = sessions.into_iter().find(|(one, _)| selected == session_key(&one.id))
+    {
+        let delivery = context.store.delivery(&session.id)?;
+        let previous = context.store.previous(&session.id)?;
+        let log = if state == State::Failed { context.store.log_tail(&session.id) } else { String::new() };
+        Some(Shown { session, state, delivery, previous, log })
+    } else {
+        None
+    };
+    Ok(Frame { lines, selected, detail })
+}
+
+/// 把算好的結果放上視窗。不碰表單，輸入到一半不會被重設
+pub fn apply(window: &AppWindow, frame: Frame) {
+    let rows: Vec<Row> = frame.lines.iter().map(row).collect();
     // 內容沒變就不換掉清單，捲動位置才不會每秒跳回去
     let current = window.get_rows();
     if current.row_count() != rows.len() || current.iter().zip(&rows).any(|(old, new)| old != *new) {
         window.set_rows(list(rows));
     }
-    let selected = gui.selected.borrow();
-    window.set_selected(selected.as_str().into());
-    let shown = if let Some((session, state)) = sessions.iter().find(|(one, _)| *selected == session_key(&one.id)) {
-        let log = if *state == State::Failed { context.store.log_tail(&session.id) } else { String::new() };
-        detail(session, *state, context.store.delivery(&session.id)?, log)
-    } else {
-        Detail::default()
-    };
+    window.set_selected(frame.selected.as_str().into());
+    let shown = frame
+        .detail
+        .map_or_default(|shown| detail(&shown.session, shown.state, shown.delivery, shown.previous, shown.log));
     window.set_detail(shown);
-    Ok(())
 }
 
 fn session_key(id: &str) -> String {

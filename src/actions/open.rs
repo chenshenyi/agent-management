@@ -53,6 +53,7 @@ fn signal_group(signal: &str, group: &str) -> Outcome<bool> {
 
 /// 開終端機接手。背景還在跑時拒絕，`stop_first` 為真則先停掉
 pub fn open(context: &Context, session: &Session, stop_first: bool) -> Outcome {
+    session.require_directory().map_err(Problem::Refused)?;
     match context.store.holder(&session.id)?.map(|holder| holder.mode) {
         Some(Mode::Terminal) => return Err(Problem::Refused("這個 session 已經開在終端機裡".to_owned())),
         Some(Mode::Headless) if !stop_first => {
@@ -61,7 +62,7 @@ pub fn open(context: &Context, session: &Session, stop_first: bool) -> Outcome {
         Some(Mode::Headless) => stop(context, session)?,
         None => {}
     }
-    let script = context.store.directory(&session.id).join(SCRIPT);
+    let script = context.store.cache_directory(&session.id)?.join(SCRIPT);
     fs::write(&script, script_text(&context.local, &executable()?, &session.id))
         .and_then(|()| fs::set_permissions(&script, Permissions::from_mode(0o700)))
         .map_err(|error| Problem::io("寫入", &script, &error))?;
@@ -105,7 +106,7 @@ pub fn folder(context: &Context, directory: &Path) -> Outcome {
 pub fn attach(context: &Context, id: &str) -> Outcome {
     let session = context.store.find(id)?;
     let _lease = context.store.acquire(&session.id, Mode::Terminal)?;
-    let settings_file = context.store.directory(&session.id).join(SETTINGS);
+    let settings_file = context.store.cache_directory(&session.id)?.join(SETTINGS);
     fs::write(&settings_file, claude::settings(&executable()?, &session.id, false))
         .map_err(|error| Problem::io("寫入", &settings_file, &error))?;
     let config = &context.config.claude;

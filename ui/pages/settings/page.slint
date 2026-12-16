@@ -1,0 +1,267 @@
+import { AboutSlint, ScrollView } from "std-widgets.slint";
+import { LocationRow, RootRow, SettingRow, Settings } from "state.slint";
+import { Divider, SettingLine } from "row.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Card } from "../../controls/card.slint";
+import { Body, Caption, Heading, TextField } from "../../controls/field.slint";
+
+component Title inherits VerticalLayout {
+    in property <string> text;
+    padding-top: 12px;
+    Heading {
+        text: root.text;
+    }
+}
+
+export component SettingsPage inherits VerticalLayout {
+    spacing: 10px;
+
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: "設定";
+            color: Theme.text;
+            font-size: Theme.font-title;
+            font-weight: 600;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+        ActionButton {
+            text: "放棄改動";
+            clicked => {
+                Settings.reload();
+            }
+        }
+        ActionButton {
+            text: "儲存";
+            kind: ButtonStyle.primary;
+            clicked => {
+                Settings.save();
+            }
+        }
+    }
+    if Settings.message != "": Caption {
+        text: Settings.message;
+        color: Theme.warning;
+    }
+
+    ScrollView {
+        VerticalLayout {
+            alignment: start;
+            spacing: 8px;
+            padding-right: 14px;
+            padding-bottom: 20px;
+
+            if Settings.focus != "": ActionButton {
+                text: "顯示全部設定";
+                kind: ButtonStyle.ghost;
+                clicked => {
+                    Settings.show-all();
+                }
+            }
+
+            if Settings.focus == "": Title {
+                text: "終端機";
+            }
+            if Settings.focus == "": Card {
+                VerticalLayout {
+                    for row[index] in Settings.terminal: VerticalLayout {
+                        if index > 0: Divider { }
+                        SettingLine {
+                            setting: row;
+                            edited-text(text) => {
+                                Settings.terminal[index].text = text;
+                                Settings.terminal[index].reset = false;
+                            }
+                            edited-choice(choice) => {
+                                Settings.terminal[index].choice = choice;
+                                Settings.terminal[index].reset = false;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if Settings.focus == "": Title {
+                text: "背景執行";
+            }
+            if Settings.focus == "": Card {
+                VerticalLayout {
+                    for row[index] in Settings.run: VerticalLayout {
+                        if index > 0: Divider { }
+                        SettingLine {
+                            setting: row;
+                            edited-text(text) => {
+                                Settings.run[index].text = text;
+                                Settings.run[index].reset = false;
+                            }
+                            edited-choice(choice) => {
+                                Settings.run[index].choice = choice;
+                                Settings.run[index].reset = false;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if Settings.focus == "": Title {
+                text: "開啟方式";
+            }
+            if Settings.focus == "": Card {
+                VerticalLayout {
+                    for row[index] in Settings.open: VerticalLayout {
+                        if index > 0: Divider { }
+                        SettingLine {
+                            setting: row;
+                            edited-text(text) => {
+                                Settings.open[index].text = text;
+                                Settings.open[index].reset = false;
+                            }
+                        }
+                    }
+                    Divider { }
+                    HorizontalLayout {
+                        padding: 12px;
+                        padding-left: 16px;
+                        spacing: 8px;
+                        TextField {
+                            text <=> Settings.new-extension;
+                            placeholder: "副檔名";
+                            min-width: 90px;
+                            horizontal-stretch: 0;
+                        }
+                        TextField {
+                            text <=> Settings.new-app;
+                            placeholder: "App";
+                        }
+                        ActionButton {
+                            text: "選擇…";
+                            clicked => {
+                                Settings.pick-app("new");
+                            }
+                        }
+                        ActionButton {
+                            text: "加入副檔名";
+                            enabled: Settings.new-extension != "" && Settings.new-app != "";
+                            clicked => {
+                                Settings.add-file-rule();
+                            }
+                        }
+                    }
+                }
+            }
+
+            Title {
+                text: "Worktree 位置";
+            }
+            Card {
+                VerticalLayout {
+                    if Settings.locations.length == 0: HorizontalLayout {
+                        padding: 16px;
+                        Caption {
+                            text: "每個 repo 都用預設位置。要改某個 repo，到它的頁面按「設定」。";
+                        }
+                    }
+                    for row[index] in Settings.locations: VerticalLayout {
+                        if index > 0: Divider { }
+                        VerticalLayout {
+                            padding: 12px;
+                            padding-left: 16px;
+                            spacing: 6px;
+                            Body {
+                                text: row.label;
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                TextField {
+                                    text: row.directory;
+                                    placeholder: "預設：" + row.default-directory;
+                                    edited(text) => {
+                                        Settings.locations[index].directory = text;
+                                    }
+                                    accepted(text) => {
+                                        Settings.save-location(row.repository, text);
+                                    }
+                                }
+                                ActionButton {
+                                    text: "選擇…";
+                                    clicked => {
+                                        Settings.pick-location(index);
+                                    }
+                                }
+                                ActionButton {
+                                    text: "套用";
+                                    clicked => {
+                                        Settings.save-location(row.repository, Settings.locations[index].directory);
+                                    }
+                                }
+                                ActionButton {
+                                    text: "預設";
+                                    kind: ButtonStyle.ghost;
+                                    clicked => {
+                                        Settings.save-location(row.repository, "");
+                                    }
+                                }
+                            }
+                            Caption {
+                                text: "絕對路徑、~/ 開頭，或相對 repo 根目錄。只影響之後新增的。";
+                            }
+                        }
+                    }
+                }
+            }
+
+            if Settings.focus == "": Title {
+                text: "匯入的資料夾";
+            }
+            if Settings.focus == "": Card {
+                VerticalLayout {
+                    for root-row[index] in Settings.roots: VerticalLayout {
+                        if index > 0: Divider { }
+                        HorizontalLayout {
+                            padding: 10px;
+                            padding-left: 16px;
+                            spacing: 8px;
+                            Body {
+                                text: root-row.label;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            ActionButton {
+                                text: "從清單移除";
+                                kind: ButtonStyle.danger;
+                                clicked => {
+                                    Settings.remove-root(root-row.path);
+                                }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        padding: 10px;
+                        padding-left: 16px;
+                        alignment: start;
+                        ActionButton {
+                            text: "加入資料夾";
+                            clicked => {
+                                Settings.add-root();
+                            }
+                        }
+                    }
+                }
+            }
+
+            if Settings.focus == "": Title {
+                text: "關於";
+            }
+            if Settings.focus == "": Card {
+                VerticalLayout {
+                    padding: 12px;
+                    AboutSlint {
+                        height: 90px;
+                    }
+                }
+            }
+        }
+    }
+}

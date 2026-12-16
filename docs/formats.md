@@ -21,12 +21,15 @@ agent 最後一則訊息裡最後一個 `agent-result` 區塊。規則以附加�
 
 ## 狀態檔
 
-`${XDG_DATA_HOME:-~/.local/share}/agent-management/sessions/<id>/`，`<id>` 也是 Claude Code 的 session id。
+`<id>` 也是 Claude Code 的 session id。同一個 `sessions/<id>/` 依性質分在三個 XDG 位置：`data`（`session.json`、
+`result.json`、`previous.json`、`prompt.txt`、`pending.txt`）、`state`（`exit.json`、`run.lock`、`holder.json`、`run.log`）、
+`cache`（`settings*.json`、`open.command`）。
 
 | 檔案 | 內容 |
 |---|---|
 | `session.json` | 版本、id、標題、工作目錄、建立時間 |
 | `result.json` | 版本、收到時間、回報（或格式錯誤的原因與原訊息） |
+| `previous.json` | 上一輪的合格回報；這一輪還沒有合格回報時接在後面顯示 |
 | `exit.json` | 背景執行的結束碼 |
 | `run.lock`、`holder.json` | 使用中的行程持有鎖；`holder.json` 記模式與 PID |
 | `pending.txt` | 等終端機帶給 claude 的第一句話；對話建起來後刪掉 |
@@ -41,7 +44,7 @@ agent 最後一則訊息裡最後一個 `agent-result` 區塊。規則以附加�
 
 ## workspace.json
 
-`${XDG_DATA_HOME:-~/.local/share}/agent-management/workspace.json`。worktree 清單以 `git worktree list` 為準，這裡只記 git 沒有的事：
+`data` 底下的 `workspace.json`。worktree 清單以 `git worktree list` 為準，這裡只記 git 沒有的事：
 
 | 鍵 | 內容 |
 |---|---|

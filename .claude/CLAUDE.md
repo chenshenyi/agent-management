@@ -17,6 +17,10 @@
 
 ## 硬規則
 
+- **視窗與命令列一一對應**：新增視窗操作就加命令，新增命令就要有視窗操作，兩邊呼叫同一個函式；`docs/cli.md` 的對照表一起改。
+  設定一律加在 `model::settings::SETTINGS`。
+- **寫出的檔案一律照 XDG**（data／config／state／cache，見 `system::paths::Local`），不寫其他位置。
+- **改到掃描、側欄或狀態讀取時跑壓測**（`bench/README.md`），耗時操作不放在 UI 執行緒。
 1. **一律 `mise run <task>`**（`mise tasks` 列出全部）。
 2. **根目錄保持乾淨**、**資料夾項目數**（>5 考慮分層、>12 必拆）、**`.rs` ≤ 400 行**：見 `.claude/rules/repo/folders.md`。
 3. **Lint 只能更嚴**：例外用最小範圍的 `#[expect(..., reason = "...")]`（見 `.claude/rules/code/lints.md`）。

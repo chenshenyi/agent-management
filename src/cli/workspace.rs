@@ -1,0 +1,148 @@
+//! 根資料夾、樹與 worktree 的命令。
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use clap::Subcommand;
+use serde_json::{Value, json};
+
+use super::output::Output;
+use crate::actions::worktree::NewWorktree;
+use crate::actions::{Context, open, worktree as actions};
+use crate::model::workspace::tree::{self, Item, Line};
+use crate::system::problem::Outcome;
+
+#[derive(Debug, Subcommand)]
+pub enum Root {
+    Add { path: PathBuf },
+    Rm { path: PathBuf },
+    List,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Worktree {
+    /// 新增 worktree
+    Add {
+        repository: PathBuf,
+        branch: String,
+        /// 起點
+        #[arg(long, default_value = "")]
+        base: String,
+        /// 掛在哪個 worktree 底下（可以是別的 repo 的）
+        #[arg(long)]
+        parent: Option<PathBuf>,
+        /// 放在哪個資料夾
+        #[arg(long, default_value = "")]
+        location: String,
+    },
+    /// 改掛到另一個 worktree 底下；不帶 --under 回到自己的 repo 底下
+    Parent {
+        path: PathBuf,
+        #[arg(long)]
+        under: Option<PathBuf>,
+    },
+    /// 看或改 repo 的預設 worktree 位置
+    Location {
+        repository: PathBuf,
+        directory: Option<PathBuf>,
+        /// 回到 XDG 的預設
+        #[arg(long, conflicts_with = "directory")]
+        reset: bool,
+    },
+    /// 移除（沒帶 --apply 只預覽）
+    Rm {
+        path: PathBuf,
+        #[arg(long)]
+        apply: bool,
+        /// 有未 commit 的改動也移除
+        #[arg(long)]
+        force: bool,
+    },
+}
+
+pub fn root(context: &Context, output: Output, action: Root) -> Outcome {
+    match action {
+        Root::Add { path } => actions::add_root(context, &path),
+        Root::Rm { path } => actions::remove_root(context, &path),
+        Root::List => {
+            let roots = context.workspace.load()?.roots;
+            let lines: Vec<String> = roots.iter().map(|path| path.display().to_string()).collect();
+            output.emit(&json!(roots), &lines);
+            Ok(())
+        }
+    }
+}
+
+pub fn worktree(context: &Context, output: Output, action: Worktree) -> Outcome {
+    match action {
+        Worktree::Add { repository, branch, base, parent, location } => {
+            let new = NewWorktree { branch: &branch, base: &base, location: &location, parent: parent.as_deref() };
+            let path = actions::add(context, &repository, new)?;
+            output.emit(&json!({ "path": path }), &[path.display().to_string()]);
+        }
+        Worktree::Parent { path, under } => actions::set_parent(context, &path, under.as_deref())?,
+        Worktree::Location { repository, directory, reset } => {
+            if directory.is_some() || reset {
+                actions::set_location(context, &repository, directory.as_deref())?;
+            }
+            let repository = actions::main_checkout(&repository)?;
+            let location = actions::location(context, &repository)?;
+            output.emit(&json!({ "location": location }), &[location.display().to_string()]);
+        }
+        Worktree::Rm { path, apply, force } => {
+            let removal = actions::remove(context, &path, apply, force)?;
+            let value = json!({ "lines": removal.lines, "dirty": removal.dirty, "applied": apply });
+            let mut lines = removal.lines;
+            if !apply {
+                lines.push("（預覽；加 --apply 執行）".to_owned());
+            }
+            output.emit(&value, &lines);
+        }
+    }
+    Ok(())
+}
+
+fn describe(line: &Line) -> (Value, String) {
+    let mut value = json!({ "label": line.label, "depth": line.depth, "tag": line.tag });
+    let (kind, path, note) = match &line.item {
+        Item::Folder { path, .. } => ("folder", Some(path), String::new()),
+        Item::Others => ("group", None, String::new()),
+        Item::Repository { path } => ("repository", Some(path), " [repo]".to_owned()),
+        Item::Worktree { path, .. } => ("worktree", Some(path), " [worktree]".to_owned()),
+        Item::Session { id, state } => {
+            let short: String = id.chars().take(8).collect();
+            ("session", None, format!(" [{short} {}]", state.label()))
+        }
+    };
+    if let Some(object) = value.as_object_mut() {
+        object.insert("kind".to_owned(), json!(kind));
+        if let Some(path) = path {
+            object.insert("path".to_owned(), json!(path));
+        }
+        if let Item::Session { id, state } = &line.item {
+            object.insert("id".to_owned(), json!(id));
+            object.insert("state".to_owned(), json!(state.name()));
+        }
+    }
+    let tag = if line.tag.is_empty() { String::new() } else { format!(" ({})", line.tag) };
+    (value, format!("{}{}{tag}{note}", "  ".repeat(line.depth), line.label))
+}
+
+pub fn tree(context: &Context, output: Output) -> Outcome {
+    let snapshot = actions::snapshot(context)?;
+    let workspace = context.workspace.load()?;
+    let mut sessions = Vec::new();
+    for one in context.store.list()? {
+        let state = context.store.state(&one.id)?;
+        sessions.push((one, state));
+    }
+    let drawn = tree::lines(&snapshot, &workspace, &sessions, &BTreeSet::new());
+    let (nodes, mut lines): (Vec<Value>, Vec<String>) = drawn.iter().map(describe).unzip();
+    lines.extend(snapshot.errors.iter().cloned());
+    output.emit(&json!({ "nodes": nodes, "errors": snapshot.errors }), &lines);
+    Ok(())
+}
+
+pub fn folder(context: &Context, path: &Path) -> Outcome {
+    open::folder(context, path)
+}

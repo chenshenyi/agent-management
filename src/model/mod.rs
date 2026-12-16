@@ -1,5 +1,7 @@
-//! 資料與規則：session、匯入的工作區。
+//! 資料與規則：session、匯入的工作區、設定、面板命令。
 
+pub mod panel;
 pub mod session;
+pub mod settings;
 pub mod trust;
 pub mod workspace;

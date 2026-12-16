@@ -60,7 +60,10 @@ fn name(path: &Path) -> String {
 struct Builder<'data> {
     snapshot: &'data Snapshot,
     workspace: &'data Workspace,
-    sessions: &'data [(Session, State)],
+    /// 工作目錄 → 開在那裡的 session，照清單原本的順序
+    sessions: BTreeMap<&'data Path, Vec<(&'data Session, State)>>,
+    /// 掃描到的全部 worktree
+    known: BTreeSet<&'data Path>,
     collapsed: &'data BTreeSet<String>,
     /// 父 worktree → (repo, 子 worktree)
     children: BTreeMap<PathBuf, Vec<(&'data Path, &'data Worktree)>>,
@@ -80,16 +83,15 @@ impl<'data> Builder<'data> {
     }
 
     fn sessions_in(&mut self, directory: &Path, depth: usize) {
-        let sessions = self.sessions;
-        for (session, state) in sessions.iter().filter(|(session, _)| session.directory == directory) {
+        for (session, state) in self.sessions.get(directory).cloned().unwrap_or_default() {
             self.placed.insert(session.id.clone());
-            let item = Item::Session { id: session.id.clone(), state: *state };
+            let item = Item::Session { id: session.id.clone(), state };
             self.line(item, session.title.clone(), String::new(), depth, false);
         }
     }
 
     fn has_content(&self, directory: &Path) -> bool {
-        self.children.contains_key(directory) || self.sessions.iter().any(|(one, _)| one.directory == directory)
+        self.children.contains_key(directory) || self.sessions.contains_key(directory)
     }
 
     fn inside(&mut self, expanded: bool, body: impl FnOnce(&mut Self)) {
@@ -162,8 +164,7 @@ impl<'data> Builder<'data> {
     /// 父節點不在畫面上（已移除或不在匯入範圍）時回到自己的 repo 底下
     fn shown_parent<'workspace>(&self, workspace: &'workspace Workspace, child: &Path) -> Option<&'workspace Path> {
         let parent = workspace.parent_of(child)?;
-        let shown = self.snapshot.worktrees.values().flatten().any(|worktree| worktree.path == parent);
-        shown.then_some(parent)
+        self.known.contains(parent).then_some(parent)
     }
 }
 
@@ -173,10 +174,15 @@ pub fn lines(
     sessions: &[(Session, State)],
     collapsed: &BTreeSet<String>,
 ) -> Vec<Line> {
+    let mut by_directory: BTreeMap<&Path, Vec<(&Session, State)>> = BTreeMap::new();
+    for (session, state) in sessions {
+        by_directory.entry(&session.directory).or_default().push((session, *state));
+    }
     let mut builder = Builder {
         snapshot,
         workspace,
-        sessions,
+        sessions: by_directory,
+        known: snapshot.worktrees.values().flatten().map(|worktree| worktree.path.as_path()).collect(),
         collapsed,
         children: BTreeMap::new(),
         placed: BTreeSet::new(),

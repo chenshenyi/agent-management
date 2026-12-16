@@ -54,8 +54,8 @@ mod tests {
     #[test]
     fn blocks_once_then_records_the_problem() {
         let root = tempfile::tempdir().unwrap();
-        let store = Store::new(root.path().to_path_buf());
-        fs::create_dir_all(store.directory("one")).unwrap();
+        let store = Store::new(root.path(), root.path(), root.path());
+        fs::create_dir_all(store.data_directory("one")).unwrap();
 
         assert!(handle(&store, "one", true, &input("好了", false)).unwrap().unwrap().contains("block"));
         assert!(store.delivery("one").unwrap().is_none());
@@ -66,8 +66,8 @@ mod tests {
     #[test]
     fn terminal_chat_keeps_the_previous_report() {
         let root = tempfile::tempdir().unwrap();
-        let store = Store::new(root.path().to_path_buf());
-        fs::create_dir_all(store.directory("one")).unwrap();
+        let store = Store::new(root.path(), root.path(), root.path());
+        fs::create_dir_all(store.data_directory("one")).unwrap();
         let good = "```agent-result\n{\"status\":\"done\",\"summary\":\"好\"}\n```";
 
         handle(&store, "one", false, &input(good, false)).unwrap();

@@ -1,14 +1,15 @@
 import { AboutSlint } from "std-widgets.slint";
 import { Detail, Place, Row, Theme } from "theme.slint";
-import { DialogKind, Dialogs, FileRule } from "dialogs/state.slint";
-import { LocationDialog } from "dialogs/location.slint";
-import { SettingsDialog } from "dialogs/settings.slint";
+import { DialogKind, Dialogs } from "dialogs/state.slint";
+import { RemovalDialog } from "dialogs/removal.slint";
+import { SettingsPage } from "pages/settings/page.slint";
+import { LocationRow, RootRow, SettingRow, Settings } from "pages/settings/state.slint";
 import { WorktreeDialog } from "dialogs/worktree.slint";
 import { DirectoryPane } from "pages/directory.slint";
 import { DetailPane } from "pages/session.slint";
 import { Sidebar } from "pages/sidebar.slint";
 
-export { Detail, Dialogs, DialogKind, FileRule, Place, Row }
+export { Detail, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, SettingRow, Settings }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -25,6 +26,9 @@ export component AppWindow inherits Window {
     in-out property <int> parent-index;
     in property <string> folder-app;
     in property <string> message;
+    in property <string> busy;
+    // 0 主畫面、1 設定頁
+    in-out property <int> page;
 
     callback select(string);
     callback toggle(string);
@@ -87,7 +91,7 @@ export component AppWindow inherits Window {
                 directory := DirectoryPane {
                     width: parent.width;
                     height: parent.height;
-                    visible: root.place.kind != "";
+                    visible: root.page == 0 && root.place.kind != "";
                     place: root.place;
                     parent-labels: root.parent-labels;
                     parent-index <=> root.parent-index;
@@ -121,7 +125,7 @@ export component AppWindow inherits Window {
                 session := DetailPane {
                     width: parent.width;
                     height: parent.height;
-                    visible: root.detail.id != "";
+                    visible: root.page == 0 && root.detail.id != "";
                     detail: root.detail;
                     open => {
                         root.open();
@@ -137,7 +141,12 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                if root.place.kind == "" && root.detail.id == "": VerticalLayout {
+                if root.page == 1: SettingsPage {
+                    width: parent.width;
+                    height: parent.height;
+                }
+
+                if root.page == 0 && root.place.kind == "" && root.detail.id == "": VerticalLayout {
                     alignment: center;
                     spacing: 12px;
                     Text {
@@ -151,6 +160,10 @@ export component AppWindow inherits Window {
                 }
             }
 
+            if root.busy != "": Text {
+                text: root.busy;
+                color: Theme.secondary;
+            }
             if root.message != "": Text {
                 text: root.message;
                 color: Theme.warning;
@@ -160,6 +173,5 @@ export component AppWindow inherits Window {
     }
 
     if Dialogs.kind == DialogKind.worktree: WorktreeDialog { }
-    if Dialogs.kind == DialogKind.location: LocationDialog { }
-    if Dialogs.kind == DialogKind.settings: SettingsDialog { }
+    if Dialogs.kind == DialogKind.removal: RemovalDialog { }
 }

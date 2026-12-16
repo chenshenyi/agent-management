@@ -102,38 +102,65 @@ impl Config {
     }
 }
 
-/// 把視窗能改的部分寫回設定檔，其他鍵與註解保留
-pub fn save(path: &Path, terminal: &Terminal, open: &OpenWith) -> Outcome {
+/// 一個設定的改動；`values` 是 `None` 代表拿掉那個鍵（回到預設）
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    /// `區段.鍵`，或 `open.files.<副檔名>`
+    pub key: String,
+    pub values: Option<Vec<String>>,
+    pub list: bool,
+}
+
+/// 把改動寫回設定檔，其他鍵與註解保留；改完讀不懂就不寫
+pub fn apply(path: &Path, changes: &[Change]) -> Outcome {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
         Err(error) => return Err(Problem::io("讀取", path, &error)),
     };
-    let updated = edit(&text, terminal, open).map_err(|error| Problem::io("解析", path, &error))?;
+    let updated = edit(&text, changes).map_err(|error| Problem::io("修改", path, &error))?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| Problem::io("建立", parent, &error))?;
     }
     fs::write(path, updated).map_err(|error| Problem::io("寫入", path, &error))
 }
 
-fn edit(text: &str, terminal: &Terminal, open: &OpenWith) -> Result<String, String> {
+fn edit(text: &str, changes: &[Change]) -> Result<String, String> {
     let mut document: DocumentMut = text.parse().map_err(|error: TomlError| error.to_string())?;
-    let section = table(document.as_table_mut(), "terminal")?;
-    section.insert("app", value(terminal.app.as_str()));
-    if terminal.command.is_empty() {
-        section.remove("command");
-    } else {
-        section.insert("command", value(terminal.command.iter().collect::<Array>()));
+    for change in changes {
+        let mut names: Vec<&str> = change.key.split('.').collect();
+        let name = names.pop().unwrap_or_default();
+        let mut section = document.as_table_mut();
+        for part in names {
+            section = table(section, part)?;
+        }
+        match &change.values {
+            None => drop(section.remove(name)),
+            Some(values) => {
+                let new = if change.list {
+                    value(values.iter().collect::<Array>())
+                } else {
+                    value(values.first().map_or("", String::as_str))
+                };
+                // 換值時保留那一行原有的註解
+                match section.get_mut(name).and_then(Item::as_value_mut) {
+                    Some(old) => {
+                        let decor = old.decor().clone();
+                        *old = new.into_value().map_err(|_item| format!("{name} 寫不進去"))?;
+                        *old.decor_mut() = decor;
+                    }
+                    None => drop(section.insert(name, new)),
+                }
+            }
+        }
     }
-    let opening = table(document.as_table_mut(), "open")?;
-    opening.insert("folder", value(open.folder.as_str()));
-    opening.insert("diff", value(open.diff.as_str()));
-    let mut files = Table::new();
-    for (extension, app) in &open.files {
-        files.insert(extension, value(app.as_str()));
+    let updated = document.to_string();
+    let config: Config = toml::from_str(&updated).map_err(|error| error.to_string())?;
+    let command = &config.terminal.command;
+    if !command.is_empty() && !command.iter().any(|part| part.contains(SCRIPT_PLACEHOLDER)) {
+        return Err(format!("terminal.command 要包含 {SCRIPT_PLACEHOLDER}"));
     }
-    opening.insert("files", Item::Table(files));
-    Ok(document.to_string())
+    Ok(updated)
 }
 
 fn table<'parent>(parent: &'parent mut Table, name: &str) -> Result<&'parent mut Table, String> {
@@ -143,7 +170,7 @@ fn table<'parent>(parent: &'parent mut Table, name: &str) -> Result<&'parent mut
 
 #[cfg(test)]
 mod tests {
-    use super::{Config, OpenWith, Terminal, edit};
+    use super::{Change, Config, edit};
 
     #[test]
     fn partial_file_keeps_other_defaults() {
@@ -153,14 +180,28 @@ mod tests {
         assert_eq!(config.terminal, Config::default().terminal);
     }
 
+    fn change(key: &str, values: Option<&[&str]>, list: bool) -> Change {
+        let values = values.map(|all| all.iter().map(|&one| one.to_owned()).collect());
+        Change { key: key.to_owned(), values, list }
+    }
+
     #[test]
-    fn saving_keeps_comments_and_other_keys() {
+    fn editing_keeps_comments_and_other_keys() {
         let before = "# 我的設定\n[claude]\nmodel = \"opus\" # 常用\n";
-        let terminal = Terminal { app: "iTerm".to_owned(), ..Terminal::default() };
-        let after = edit(before, &terminal, &OpenWith::default()).unwrap();
-        assert!(after.contains("# 我的設定") && after.contains("# 常用"), "{after}");
+        let changes =
+            [change("claude.model", Some(&["haiku"]), false), change("open.files.md", Some(&["Typora"]), false)];
+        let after = edit(before, &changes).unwrap();
+        assert!(after.contains("# 我的設定") && after.contains("\"haiku\" # 常用"), "{after}");
         let parsed: Config = toml::from_str(&after).unwrap();
-        assert_eq!((parsed.terminal.app.as_str(), parsed.claude.model.as_deref()), ("iTerm", Some("opus")));
+        assert_eq!(parsed.open.files.get("md").map(String::as_str), Some("Typora"));
+        let reset = edit(&after, &[change("claude.model", None, false)]).unwrap();
+        assert!(!reset.contains("haiku"), "{reset}");
+    }
+
+    #[test]
+    fn refuses_a_command_without_the_script() {
+        let error = edit("", &[change("terminal.command", Some(&["kitty"]), true)]).unwrap_err();
+        assert!(error.contains("{script}"), "{error}");
     }
 
     #[test]

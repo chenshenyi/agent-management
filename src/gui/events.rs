@@ -28,15 +28,25 @@ pub fn selected_directory(gui: &Gui) -> Outcome<PathBuf> {
     path.map(PathBuf::from).ok_or_else(|| Problem::Refused("先選一個資料夾".to_owned()))
 }
 
-fn with_session<T>(gui: &Gui, action: impl FnOnce(&Context, &Session) -> Outcome<T>) -> Option<T> {
+/// 對選到的 session 做一件事（背景執行）
+fn with_session<T: Send + 'static>(
+    gui: &Gui,
+    label: &str,
+    action: impl FnOnce(&Context, &Session) -> Outcome<T> + Send + 'static,
+    then: impl FnOnce(&Gui, T) + Send + 'static,
+) {
     let selected = gui.selected.borrow().clone();
-    let found = gui.context.borrow().store.list().and_then(|all| {
+    let work = move |context: &Context| {
         let key = |one: &Session| Item::Session { id: one.id.clone(), state: State::Idle }.key();
-        all.into_iter()
-            .find(|one| key(one) == selected)
-            .ok_or_else(|| Problem::Refused("這個 session 已經不在了".to_owned()))
+        let found = context.store.list()?.into_iter().find(|one| key(one) == selected);
+        let found = found.ok_or_else(|| Problem::Refused("這個 session 已經不在了".to_owned()))?;
+        action(context, &found)
+    };
+    gui.spawn(label, work, move |done, outcome| {
+        if let Some(value) = report(done, outcome) {
+            then(done, value);
+        }
     });
-    report(gui, found.and_then(|one| action(&gui.context.borrow(), &one)))
 }
 
 /// 做完會改變樹的動作：成功就重新掃描
@@ -63,22 +73,34 @@ fn remove_root(gui: &Gui) {
 
 /// 開新 session；`terminal` 為真直接開終端機，否則交給背景（沒信任過時一樣開終端機）
 fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
-    let outcome = selected_directory(gui).and_then(|path| {
-        let context = gui.context.borrow();
-        let created = session::create(&context, &path, title, prompt)?;
+    let path = match selected_directory(gui) {
+        Ok(path) => path,
+        Err(problem) => return gui.say(&problem.to_string()),
+    };
+    let (title, prompt) = (title.to_owned(), prompt.to_owned());
+    let parent = gui.selected.borrow().clone();
+    let work = move |context: &Context| {
+        let created = session::create(context, &path, &title, &prompt)?;
         let launch = if terminal {
-            session::view(&context, &created, prompt)?
+            Some(session::view(context, &created, &prompt)?)
+        } else if prompt.trim().is_empty() {
+            // 只建立；任務之後在 session 頁交代
+            None
         } else {
-            session::dispatch(&context, &created, prompt)?
+            Some(session::dispatch(context, &created, &prompt)?)
         };
         Ok((created, launch))
+    };
+    gui.spawn("開啟中…", work, move |done, outcome: Outcome<_>| {
+        if let Some((created, launch)) = report(done, outcome) {
+            // 收合中的上層要打開，新的 session 才看得到
+            done.collapsed.borrow_mut().remove(&parent);
+            done.select(&Item::Session { id: created.id, state: State::Idle }.key());
+            if let Some(launch) = launch {
+                announce(done, launch);
+            }
+        }
     });
-    if let Some((created, launch)) = report(gui, outcome) {
-        // 收合中的上層要打開，新的 session 才看得到
-        gui.collapsed.borrow_mut().remove(gui.selected.borrow().as_str());
-        gui.select(&Item::Session { id: created.id, state: State::Idle }.key());
-        announce(gui, launch);
-    }
 }
 
 fn announce(gui: &Gui, launch: Launch) {
@@ -99,29 +121,26 @@ fn set_parent(gui: &Gui, index: i32) {
     gui.fill_form();
 }
 
-fn remove_worktree(gui: &Gui) {
-    let outcome = selected_directory(gui).and_then(|path| worktree::remove(&gui.context.borrow(), &path, true, false));
-    if change_tree(gui, outcome).is_some() {
-        gui.select("");
-    }
-}
-
 fn send(gui: &Gui, prompt: &str) {
-    if let Some(launch) = with_session(gui, |context, one| session::dispatch(context, one, prompt))
-        && let Some(window) = gui.window.upgrade()
-    {
-        window.invoke_sent();
-        announce(gui, launch);
-    }
+    let prompt = prompt.to_owned();
+    with_session(
+        gui,
+        "送出中…",
+        move |context, one| session::dispatch(context, one, &prompt),
+        |done, launch| {
+            if let Some(window) = done.window.upgrade() {
+                window.invoke_sent();
+            }
+            announce(done, launch);
+        },
+    );
 }
 
 fn remove_session(gui: &Gui) {
-    if with_session(gui, session::remove).is_some() {
-        gui.select("");
-    }
+    with_session(gui, "移除中…", session::remove, |done, ()| done.select(""));
 }
 
-fn toggle(gui: &Gui, key: &str) {
+pub fn toggle(gui: &Gui, key: &str) {
     {
         let mut collapsed = gui.collapsed.borrow_mut();
         if !collapsed.remove(key) {
@@ -138,7 +157,10 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             window.$event(move |$($argument),*| $body);
         }};
     }
-    on!(on_select, |target, key| target.select(&key));
+    on!(on_select, |target, key| {
+        target.show_main();
+        target.select(&key);
+    });
     on!(on_toggle, |target, key| toggle(&target, &key));
     on!(on_add_root, |target| add_root(&target));
     on!(on_rescan, |target| target.rescan());
@@ -150,12 +172,11 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         report(&target, outcome);
     });
     on!(on_set_parent, |target, index| set_parent(&target, index));
-    on!(on_remove_worktree, |target| remove_worktree(&target));
     on!(on_open, |target| {
-        with_session(&target, |context, one| open::open(context, one, true));
+        with_session(&target, "開啟中…", |context, one| open::open(context, one, true), |_, ()| ());
     });
     on!(on_stop, |target| {
-        with_session(&target, open::stop);
+        with_session(&target, "停止中…", open::stop, |_, ()| ());
     });
     on!(on_send, |target, prompt| send(&target, &prompt));
     on!(on_remove, |target| remove_session(&target));

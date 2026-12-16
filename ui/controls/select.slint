@@ -1,6 +1,6 @@
 // 下拉選單
 
-import { ScrollView } from "std-widgets.slint";
+import { ListView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Icon } from "button.slint";
 
@@ -132,7 +132,7 @@ export component Select inherits Rectangle {
         x: 0;
         y: root.height + 4px;
         width: max(root.width, 160px);
-        height: min(items.preferred-height, 320px);
+        height: min(root.model.length * 28px + 10px, 320px);
         Rectangle {
             background: Theme.card;
             border-radius: 10px;
@@ -141,17 +141,14 @@ export component Select inherits Rectangle {
             drop-shadow-blur: 18px;
             drop-shadow-offset-y: 6px;
             drop-shadow-color: Theme.popup-shadow;
-            ScrollView {
-                items := VerticalLayout {
-                    padding: 5px;
-                    for item[index] in root.model: SelectItem {
+            ListView {
+                for item[index] in root.model: SelectItem {
                         text: item;
                         current: index == root.current-index;
                         chosen => {
                             root.choose(index);
                             popup.close();
                         }
-                    }
                 }
             }
         }

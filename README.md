@@ -24,27 +24,19 @@ mise trust && mise install
 mise run package        # 打包成 Agent Management.app，裝到 ~/Applications
 ```
 
-命令列版：
+命令列版可以做視窗裡的每一件事（含開著的視窗要顯示什麼），方便讓 AI 操作。完整對照見 [docs/cli.md](docs/cli.md)：
 
 ```sh
-mise run app -- root add <資料夾>          # root rm、root list
-mise run app -- tree
-mise run app -- worktree add <repo> <分支> [--parent <worktree>] [--base <起點>] [--location <資料夾>]
-mise run app -- worktree parent <worktree> [--under <另一個 worktree>]
-mise run app -- worktree location <repo> [<資料夾>|--reset]
-mise run app -- worktree rm <worktree>      # 只預覽；--apply 執行，--force 連未 commit 的改動一起刪
-mise run app -- new --dir <資料夾> "任務內容"   # 不給任務內容就開終端機
-mise run app -- list
-mise run app -- show <id>                   # id 打開頭幾碼即可
-mise run app -- send <id> "回覆"
-mise run app -- open <id>                   # --stop：還在跑時先停掉
-mise run app -- stop <id>
-mise run app -- rm <id>                     # 只刪 session 紀錄
+mise run app -- tree --json
+mise run app -- new --dir <資料夾> "任務內容"
+mise run app -- show <id>
+mise run app -- config set claude.permission_mode auto
+mise run app -- ui select <路徑>
 ```
 
 ## 設定
 
-左下角的「設定」，或直接改 `~/.config/agent-management/config.toml`（視窗存檔時保留你寫的註解）。沒有這個檔時全用預設值：
+左下角的「設定」頁（分終端機、背景執行、開啟方式、worktree 位置、匯入的資料夾），`config` 命令，或直接改 `~/.config/agent-management/config.toml`（視窗存檔時保留你寫的註解）。沒有這個檔時全用預設值：
 
 ```toml
 [terminal]
@@ -66,16 +58,30 @@ diff = ""                  # 之後的檢視功能用
 # md = "TextEdit"
 ```
 
+## 檔案位置
+
+全部照 XDG，`paths` 命令列出實際路徑：
+
+| 位置 | 內容 |
+|---|---|
+| `~/.config/agent-management/` | `config.toml` |
+| `~/.local/share/agent-management/` | session 與回報、匯入的資料夾、worktree |
+| `~/.local/state/agent-management/` | 執行記錄、鎖 |
+| `~/.cache/agent-management/` | 啟動腳本與 hook 設定 |
+
 ## 已知限制
 
 - 只支援 Claude Code。
-- 背景執行沒有人可以按權限確認：預設 `acceptEdits` 下可以改檔，但需要確認的指令（多數 shell 指令）會被拒絕。
+- 背景執行沒有人可以按權限確認：預設 `acceptEdits` 下可以改檔、跑 `git status`、`ls` 這類指令，
+  需要確認的指令（實測：`cargo test`、`curl`）會被拒絕。
   要讓 agent 跑測試，用 `extra_args` 的 `--allowedTools` 放行，或改 `permission_mode`。
 - 信任紀錄讀 `~/.claude.json`：git repo（含它的 worktree）看主 repo 有沒有信任過，不繼承上層資料夾；讀不出來時直接背景執行。
 - 在終端機裡完成的對話，agent 有交出格式正確的回報才會顯示摘要。
 - 在終端機裡的對話，只有 agent 交出格式正確的回報時才更新畫面。
+- 資料很多時（數千個 repo、上萬個 session）掃描要幾秒，狀態更新變慢；數字見 [bench/README.md](bench/README.md)。
 - 視窗裡不能移除有未 commit 改動的 worktree，要用 `worktree rm <路徑> --apply --force`。
-- 有 child worktree 或有 session 正在使用的 worktree 不能移除。移除時，開在裡面的 session 紀錄一起刪掉。
+- 有 child worktree 或有 session 正在使用的 worktree 不能移除。移除前會列出要刪的東西：裡面的 session 紀錄、
+  被 git 忽略的檔案（例：`.env`、build 產物）會一起刪掉。
 - 父子關係只是整理方式：child 不會帶著父 worktree 未 commit 的改動，agent 也只在自己的工作目錄裡工作。
   同一個 repo 的 child 預設從父分支開，其他從該 repo 的 `HEAD`。
 - 同一個資料夾可以開多個 session，同時改檔會互相干擾。

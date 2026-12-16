@@ -30,6 +30,15 @@ impl Session {
     pub fn short_id(&self) -> String {
         self.id.chars().take(8).collect()
     }
+
+    /// 工作目錄可能已經被刪掉（例：用 git 移除了 worktree）
+    pub fn require_directory(&self) -> Result<(), String> {
+        if self.directory.is_dir() {
+            Ok(())
+        } else {
+            Err(format!("工作目錄已經不在了：{}", self.directory.display()))
+        }
+    }
 }
 
 /// 誰正在使用這個 session
@@ -79,6 +88,21 @@ impl State {
             Some(Exit { code: Some(0) }) => Self::NoReport,
             Some(_) => Self::Failed,
             None => Self::Interrupted,
+        }
+    }
+
+    /// `--json` 裡的名稱
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::InTerminal => "in_terminal",
+            Self::Done => "done",
+            Self::NeedsInput => "needs_input",
+            Self::Blocked => "blocked",
+            Self::Failed => "failed",
+            Self::NoReport => "no_report",
+            Self::Interrupted => "interrupted",
+            Self::Idle => "idle",
         }
     }
 

@@ -18,6 +18,8 @@ pub struct Local {
     pub home: PathBuf,
     data_home: PathBuf,
     config_home: PathBuf,
+    state_home: PathBuf,
+    cache_home: PathBuf,
 }
 
 impl Local {
@@ -31,15 +33,27 @@ impl Local {
         };
         let data_home = xdg("XDG_DATA_HOME", ".local/share");
         let config_home = xdg("XDG_CONFIG_HOME", ".config");
-        Ok(Self { home, data_home, config_home })
+        let state_home = xdg("XDG_STATE_HOME", ".local/state");
+        let cache_home = xdg("XDG_CACHE_HOME", ".cache");
+        Ok(Self { home, data_home, config_home, state_home, cache_home })
     }
 
-    pub fn sessions(&self) -> PathBuf {
-        self.data_home.join(APP_DIR).join("sessions")
+    pub fn data(&self) -> PathBuf {
+        self.data_home.join(APP_DIR)
+    }
+
+    /// 重開後要留著、但不值得備份的：執行記錄、鎖
+    pub fn state(&self) -> PathBuf {
+        self.state_home.join(APP_DIR)
+    }
+
+    /// 刪掉也沒關係，下次啟動重新產生的
+    pub fn cache(&self) -> PathBuf {
+        self.cache_home.join(APP_DIR)
     }
 
     pub fn workspace_file(&self) -> PathBuf {
-        self.data_home.join(APP_DIR).join("workspace.json")
+        self.data().join("workspace.json")
     }
 
     /// 新 worktree 的預設位置：照 repo 相對家目錄的路徑分層，同名的 repo 不會撞在一起
@@ -53,9 +67,26 @@ impl Local {
         self.config_home.join(APP_DIR).join("config.toml")
     }
 
+    /// 本程式在各 XDG 位置的資料夾，給 `paths` 列出
+    pub fn listing(&self) -> [(&'static str, PathBuf); 6] {
+        [
+            ("config_file", self.config_file()),
+            ("data", self.data()),
+            ("state", self.state()),
+            ("cache", self.cache()),
+            ("workspace_file", self.workspace_file()),
+            ("worktrees", self.data().join("worktrees")),
+        ]
+    }
+
     /// 在另一個終端機重新執行本程式時要帶過去的環境變數
-    pub fn environment(&self) -> [(&'static str, &Path); 2] {
-        [("XDG_DATA_HOME", &self.data_home), ("XDG_CONFIG_HOME", &self.config_home)]
+    pub fn environment(&self) -> [(&'static str, &Path); 4] {
+        [
+            ("XDG_DATA_HOME", &self.data_home),
+            ("XDG_CONFIG_HOME", &self.config_home),
+            ("XDG_STATE_HOME", &self.state_home),
+            ("XDG_CACHE_HOME", &self.cache_home),
+        ]
     }
 }
 

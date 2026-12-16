@@ -62,14 +62,15 @@ export component WorktreeDialog inherits Modal {
         spacing: 8px;
         ActionButton {
             text: "取消";
+            enabled: !Dialogs.busy;
             clicked => {
                 Dialogs.kind = DialogKind.none;
             }
         }
         ActionButton {
-            text: "新增";
+            text: Dialogs.busy ? "新增中…" : "新增";
             kind: ButtonStyle.primary;
-            enabled: Dialogs.branch != "";
+            enabled: !Dialogs.busy && Dialogs.branch != "";
             clicked => {
                 Dialogs.create-worktree();
             }

@@ -24,12 +24,16 @@ pub struct Context {
 }
 
 impl Context {
-    pub fn load() -> Outcome<Self> {
+    /// 設定檔讀不懂時用預設值，另外回傳原因。視窗用：從 Finder 開啟時看不到 stderr，不能直接結束
+    pub fn load_lenient() -> Outcome<(Self, Option<Problem>)> {
         let local = Local::from_environment()?;
-        let config = Config::load(&local.config_file())?;
-        let store = Store::new(local.sessions());
-        let workspace = WorkspaceFile::new(local.workspace_file());
-        Ok(Self { local, config, store, workspace })
+        let (config, problem) = match Config::load(&local.config_file()) {
+            Ok(config) => (config, None),
+            Err(problem) => (Config::default(), Some(problem)),
+        };
+        let store = Store::new(&local.data(), &local.state(), &local.cache());
+        let workspace = WorkspaceFile::new(local.workspace_file(), local.state().join("workspace.lock"));
+        Ok((Self { local, config, store, workspace }, problem))
     }
 }
 

@@ -1,0 +1,93 @@
+import { SettingRow, Settings } from "state.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Caption, TextArea, TextField } from "../../controls/field.slint";
+import { Select } from "../../controls/select.slint";
+
+// 區塊裡列與列之間的分隔線
+export component Divider inherits Rectangle {
+    height: 1px;
+    background: Theme.border;
+}
+
+// 一列：左邊名稱與說明，右邊控制項與「預設」
+export component SettingLine inherits Rectangle {
+    in property <SettingRow> setting;
+    callback edited-text(string);
+    callback edited-choice(int);
+
+    changed setting => {
+        if root.setting.kind == 2 {
+            area.text = root.setting.text;
+        } else {
+            field.text = root.setting.text;
+        }
+    }
+
+    HorizontalLayout {
+        padding: 12px;
+        padding-left: 16px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            width: 240px;
+            spacing: 2px;
+            Text {
+                text: root.setting.label;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                font-weight: 500;
+                wrap: word-wrap;
+            }
+            Caption {
+                text: root.setting.help;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            field := TextField {
+                visible: root.setting.kind == 0 || root.setting.kind == 3;
+                height: self.visible ? 32px : 0px;
+                text: root.setting.text;
+                placeholder: "預設";
+                edited(text) => {
+                    root.edited-text(text);
+                }
+            }
+            area := TextArea {
+                visible: root.setting.kind == 2;
+                height: self.visible ? 80px : 0px;
+                text: root.setting.text;
+                changed text => {
+                    if self.text != root.setting.text {
+                        root.edited-text(self.text);
+                    }
+                }
+            }
+            if root.setting.kind == 1: Select {
+                model: root.setting.choices;
+                current-index: root.setting.choice;
+                selected => {
+                    root.edited-choice(self.current-index);
+                }
+            }
+        }
+        if root.setting.kind == 3: ActionButton {
+            text: "選擇…";
+            y: (parent.height - self.height) / 2;
+            clicked => {
+                Settings.pick-app(root.setting.key);
+            }
+        }
+        ActionButton {
+            text: root.setting.reset ? "儲存後回預設" : "預設";
+            kind: ButtonStyle.ghost;
+            enabled: !root.setting.is-default && !root.setting.reset;
+            y: (parent.height - self.height) / 2;
+            clicked => {
+                Settings.reset(root.setting.key);
+            }
+        }
+    }
+}

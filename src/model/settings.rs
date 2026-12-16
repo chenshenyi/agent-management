@@ -1,0 +1,135 @@
+//! 可以改的設定。視窗的設定頁與命令列的 `config` 都照這張表。
+
+use crate::system::config::{Change, Config};
+
+/// Claude Code `--permission-mode` 接受的值
+const PERMISSION_MODES: [&str; 6] = ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
+/// 各副檔名用的 App：`open.files.<副檔名>`
+pub const FILES_PREFIX: &str = "open.files.";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Text,
+    Choice(&'static [&'static str]),
+    /// 一項一個值
+    List,
+    /// App 名稱或路徑
+    App,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    Terminal,
+    Run,
+    Open,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Setting {
+    pub key: &'static str,
+    pub section: Section,
+    pub label: &'static str,
+    pub help: &'static str,
+    pub kind: Kind,
+}
+
+const fn setting(key: &'static str, section: Section, label: &'static str, help: &'static str, kind: Kind) -> Setting {
+    Setting { key, section, label, help, kind }
+}
+
+pub const SETTINGS: [Setting; 8] = [
+    setting("terminal.app", Section::Terminal, "終端機 App", "「終端機」以外的沒有實測過", Kind::App),
+    setting(
+        "terminal.command",
+        Section::Terminal,
+        "自訂指令",
+        "一行一個參數，不經 shell，要包含 {script}。有填就取代上面的 App",
+        Kind::List,
+    ),
+    setting("claude.program", Section::Run, "claude 執行檔", "名稱或路徑", Kind::Text),
+    setting("claude.model", Section::Run, "模型", "空的時候照 Claude Code 自己的設定", Kind::Text),
+    setting(
+        "claude.permission_mode",
+        Section::Run,
+        "背景執行的權限模式",
+        "背景執行沒人能按確認：需要確認的動作會被拒絕",
+        Kind::Choice(&PERMISSION_MODES),
+    ),
+    setting(
+        "claude.extra_args",
+        Section::Run,
+        "額外參數",
+        "一行一個，每次啟動 claude 都加上。例：--allowedTools 與 Bash(cargo *) 各一行",
+        Kind::List,
+    ),
+    setting("open.folder", Section::Open, "資料夾", "「開啟資料夾」用的 App", Kind::App),
+    setting("open.diff", Section::Open, "Diff", "給之後的檢視功能用", Kind::App),
+];
+
+/// 目前的值；沒有值是空清單
+pub fn values(config: &Config, key: &str) -> Vec<String> {
+    let one = |text: &str| if text.is_empty() { Vec::new() } else { vec![text.to_owned()] };
+    match key {
+        "terminal.app" => one(&config.terminal.app),
+        "terminal.command" => config.terminal.command.clone(),
+        "claude.program" => one(&config.claude.program),
+        "claude.model" => one(config.claude.model.as_deref().unwrap_or_default()),
+        "claude.permission_mode" => one(&config.claude.permission_mode),
+        "claude.extra_args" => config.claude.extra_args.clone(),
+        "open.folder" => one(&config.open.folder),
+        "open.diff" => one(&config.open.diff),
+        _ => {
+            let extension = key.strip_prefix(FILES_PREFIX).unwrap_or_default();
+            config.open.files.get(extension).map_or_default(|app| one(app))
+        }
+    }
+}
+
+fn kind_of(key: &str) -> Result<Kind, String> {
+    if let Some(extension) = key.strip_prefix(FILES_PREFIX) {
+        let valid = !extension.is_empty() && extension.chars().all(|one| one.is_ascii_alphanumeric());
+        return if valid { Ok(Kind::App) } else { Err(format!("副檔名只能是英數字：{extension}")) };
+    }
+    let found = SETTINGS.iter().find(|one| one.key == key);
+    found.map(|one| one.kind).ok_or_else(|| format!("沒有這個設定：{key}（`config list` 列出全部）"))
+}
+
+/// 檢查鍵與值。`values` 是 `None` 代表回到預設
+pub fn change(key: &str, values: Option<Vec<String>>) -> Result<Change, String> {
+    let kind = kind_of(key)?;
+    if let Some(given) = &values {
+        match (kind, given.as_slice()) {
+            (Kind::List, _) | (Kind::Text | Kind::App, [_]) => {}
+            (Kind::Choice(choices), [value]) if choices.contains(&value.as_str()) => {}
+            (Kind::Choice(choices), _) => return Err(format!("{key} 只能是：{}", choices.join("、"))),
+            (Kind::Text | Kind::App, _) => return Err(format!("{key} 要剛好一個值")),
+        }
+    }
+    Ok(Change { key: key.to_owned(), values, list: kind == Kind::List })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SETTINGS, change, values};
+    use crate::system::config::Config;
+
+    #[test]
+    fn every_setting_is_readable_and_checked() {
+        let config = Config::default();
+        for setting in SETTINGS {
+            values(&config, setting.key);
+            assert!(change(setting.key, None).is_ok(), "{}", setting.key);
+        }
+        let cases = [
+            ("claude.permission_mode", vec!["yolo"], "只能是"),
+            ("claude.model", vec!["a", "b"], "剛好一個"),
+            ("open.files.a.b", vec!["x"], "英數字"),
+            ("nope", vec!["x"], "沒有這個設定"),
+        ];
+        for (key, given, reason) in cases {
+            let given = given.into_iter().map(str::to_owned).collect();
+            let error = change(key, Some(given)).unwrap_err();
+            assert!(error.contains(reason), "{key}: {error}");
+        }
+    }
+}

@@ -15,7 +15,8 @@ use crate::system::git;
 use crate::system::problem::{Outcome, Problem};
 
 const TITLE_LIMIT: usize = 32;
-const TERMINAL_TITLE: &str = "終端機";
+/// 還沒交代任務的 session；第一次交代時換成任務的第一行
+const UNTITLED: &str = "新的 session";
 
 /// 任務交到哪裡去了
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,12 +27,15 @@ pub enum Launch {
     Terminal,
 }
 
+fn first_line(prompt: &str) -> Option<String> {
+    prompt.trim().lines().next().map(|line| line.chars().take(TITLE_LIMIT).collect())
+}
+
 /// 建立 session 的紀錄；`title` 空白時取任務的第一行
 pub fn create(context: &Context, directory: &Path, title: &str, prompt: &str) -> Outcome<Session> {
     let directory = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
-    let first_line = prompt.trim().lines().next().unwrap_or(TERMINAL_TITLE);
     let title = match title.trim() {
-        "" => first_line.chars().take(TITLE_LIMIT).collect(),
+        "" => first_line(prompt).unwrap_or_else(|| UNTITLED.to_owned()),
         given => given.to_owned(),
     };
     let session = Session {
@@ -60,6 +64,11 @@ fn trusted(context: &Context, directory: &Path) -> bool {
 pub fn dispatch(context: &Context, session: &Session, prompt: &str) -> Outcome<Launch> {
     if prompt.trim().is_empty() {
         return Err(Problem::Refused("任務內容不可以是空的".to_owned()));
+    }
+    if session.title == UNTITLED
+        && let Some(title) = first_line(prompt)
+    {
+        context.store.save(&Session { title, ..session.clone() })?;
     }
     if trusted(context, &session.directory) {
         run::start(context, session, prompt)?;

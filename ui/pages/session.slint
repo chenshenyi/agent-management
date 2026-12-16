@@ -83,6 +83,13 @@ export component DetailPane inherits VerticalLayout {
             alignment: start;
             spacing: 14px;
             padding-right: 12px;
+            if root.detail.notice != "": Section {
+                heading: "這一次";
+                body: root.detail.notice;
+            }
+            if root.detail.previous: Caption {
+                text: "以下是上一次的回報";
+            }
             if root.detail.summary != "": Section {
                 heading: "摘要";
                 body: root.detail.summary;
@@ -109,7 +116,7 @@ export component DetailPane inherits VerticalLayout {
     HorizontalLayout {
         spacing: 8px;
         follow-up := TextField {
-            placeholder: "回覆或追加指示（在背景執行）";
+            placeholder: root.detail.state == "閒置" ? "要 agent 做什麼（在背景執行）" : "回覆或追加指示（在背景執行）";
             enabled: root.idle;
             accepted(text) => {
                 root.send(text);

@@ -64,6 +64,10 @@ export struct Detail {
     directory: string,
     running: bool,
     in-terminal: bool,
+    // 這一次沒有合格回報時的原因或記錄
+    notice: string,
+    // 下面各段是上一次的回報
+    previous: bool,
     summary: string,
     changes: string,
     verification: string,

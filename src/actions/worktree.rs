@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::thread;
 
 use super::{Context, session};
 use crate::model::session::Session;
@@ -19,6 +20,11 @@ fn canonical(path: &Path) -> Outcome<PathBuf> {
 pub fn add_root(context: &Context, path: &Path) -> Outcome {
     let path = canonical(path)?;
     context.workspace.update(|workspace| {
+        if let Some(outer) = workspace.roots.iter().find(|root| path.starts_with(root)) {
+            return Err(Problem::Refused(format!("已經包含在匯入的 {} 裡", outer.display())));
+        }
+        // 新的根包住舊的根時，舊的併進來
+        workspace.roots.retain(|root| !root.starts_with(&path));
         workspace.roots.insert(path);
         Ok(())
     })
@@ -26,8 +32,10 @@ pub fn add_root(context: &Context, path: &Path) -> Outcome {
 
 /// 只從清單拿掉，磁碟上的東西不動
 pub fn remove_root(context: &Context, path: &Path) -> Outcome {
+    // 資料夾已經不在時照原樣比對
+    let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     context.workspace.update(|workspace| {
-        if workspace.roots.remove(path) {
+        if workspace.roots.remove(&path) {
             Ok(())
         } else {
             Err(Problem::Refused(format!("沒有匯入 {}", path.display())))
@@ -59,13 +67,42 @@ pub fn snapshot(context: &Context) -> Outcome<Snapshot> {
     for root in &snapshot.roots {
         repositories(root, &mut found);
     }
-    for repository in found {
-        match git::worktrees(&repository) {
+    for (repository, listed) in list_all(&found) {
+        match listed {
             Ok(worktrees) => drop(snapshot.worktrees.insert(repository, worktrees)),
             Err(problem) => snapshot.errors.push(format!("{}：{problem}", repository.display())),
         }
     }
     Ok(snapshot)
+}
+
+/// 同時最多跑幾個 `git`
+const PARALLEL: usize = 8;
+
+type Listed = (PathBuf, Outcome<Vec<Worktree>>);
+
+fn list_all(repositories: &[PathBuf]) -> Vec<Listed> {
+    let size = repositories.len().div_ceil(PARALLEL).max(1);
+    thread::scope(|scope| {
+        // 全部起好才開始等，寫成一條 iterator 會變成一個接一個
+        let mut running = Vec::new();
+        for chunk in repositories.chunks(size) {
+            running.push(scope.spawn(move || chunk.iter().map(|one| (one.clone(), list_one(one))).collect::<Vec<_>>()));
+        }
+        running.into_iter().filter_map(|one| one.join().ok()).flatten().collect()
+    })
+}
+
+/// 沒有 linked worktree 的 repo 讀 `HEAD` 就夠了，不用起 `git`：repo 很多時掃描才不會以分鐘計
+fn list_one(repository: &Path) -> Outcome<Vec<Worktree>> {
+    let linked = fs::read_dir(repository.join(".git").join("worktrees"));
+    if linked.is_ok_and(|mut entries| entries.next().is_some()) {
+        return git::worktrees(repository);
+    }
+    let head = repository.join(".git").join("HEAD");
+    let content = fs::read_to_string(&head).map_err(|error| Problem::io("讀取", &head, &error))?;
+    let branch = content.trim().strip_prefix("ref: refs/heads/").unwrap_or_default().to_owned();
+    Ok(vec![Worktree { path: repository.to_path_buf(), branch }])
 }
 
 /// `directory` 所在 repo 的主要 checkout
@@ -171,8 +208,31 @@ pub fn set_parent(context: &Context, child: &Path, parent: Option<&Path>) -> Out
     context.workspace.update(|workspace| workspace.set_parent(&child, parent.as_deref()).map_err(Problem::Refused))
 }
 
-/// 移除 worktree 與開在裡面的 session，分支保留。回傳動作清單；`apply` 為假時只預覽
-pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outcome<Vec<String>> {
+/// 清單最多列幾項
+const LISTED: usize = 8;
+
+/// 移除的預覽或結果
+#[derive(Debug)]
+pub struct Removal {
+    pub lines: Vec<String>,
+    /// 有未 commit 的改動，不帶 `force` 會被 git 拒絕
+    pub dirty: bool,
+}
+
+fn listed(heading: String, items: &[String]) -> Vec<String> {
+    if items.is_empty() {
+        return Vec::new();
+    }
+    let mut lines = vec![heading];
+    lines.extend(items.iter().take(LISTED).map(|item| format!("  {item}")));
+    if items.len() > LISTED {
+        lines.push(format!("  …共 {} 項", items.len()));
+    }
+    lines
+}
+
+/// 移除 worktree 與開在裡面的 session，分支保留。`apply` 為假時只預覽
+pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outcome<Removal> {
     let path = canonical(path)?;
     let repository = main_checkout(&path)?;
     if repository == path {
@@ -195,8 +255,12 @@ pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outco
             return Err(Problem::Refused(format!("session「{}」還在使用這個 worktree", one.title)));
         }
     }
+    let leftovers = git::leftovers(&path)?;
+    let dirty = !leftovers.changes.is_empty();
     let mut lines = vec![format!("移除 worktree {}（分支保留）", path.display())];
     lines.extend(inside.iter().map(|one| format!("刪除 session「{}」的狀態與回報", one.title)));
+    lines.extend(listed("被 git 忽略的檔案會一起刪掉：".to_owned(), &leftovers.ignored));
+    lines.extend(listed("未 commit 的改動：".to_owned(), &leftovers.changes));
     if apply {
         git::remove_worktree(&repository, &path, force)?;
         for one in &inside {
@@ -207,7 +271,7 @@ pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outco
             Ok(())
         })?;
     }
-    Ok(lines)
+    Ok(Removal { lines, dirty })
 }
 
 #[cfg(test)]

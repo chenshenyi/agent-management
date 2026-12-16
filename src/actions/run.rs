@@ -25,8 +25,9 @@ pub fn start(context: &Context, session: &Session, prompt: &str) -> Outcome {
     if store.holder(&session.id)?.is_some() {
         return Err(Problem::Refused("這個 session 正在使用中".to_owned()));
     }
+    session.require_directory().map_err(Problem::Refused)?;
     store.clear_outcome(&session.id)?;
-    let prompt_file = store.directory(&session.id).join(PROMPT);
+    let prompt_file = store.data_directory(&session.id).join(PROMPT);
     fs::write(&prompt_file, prompt).map_err(|error| Problem::io("寫入", &prompt_file, &error))?;
 
     let program = executable()?;
@@ -63,7 +64,7 @@ pub fn execute(context: &Context, id: &str) -> Outcome {
 }
 
 fn run_claude(context: &Context, session: &Session) -> Outcome<Option<i32>> {
-    let directory = context.store.directory(&session.id);
+    let directory = context.store.state_directory(&session.id);
     let log_path = directory.join(LOG);
     let mut log = File::options()
         .create(true)
@@ -78,11 +79,10 @@ fn run_claude(context: &Context, session: &Session) -> Outcome<Option<i32>> {
 }
 
 fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<Option<i32>> {
-    let directory = context.store.directory(&session.id);
-    let settings_file = directory.join(SETTINGS);
+    let settings_file = context.store.cache_directory(&session.id)?.join(SETTINGS);
     fs::write(&settings_file, claude::settings(&executable()?, &session.id, true))
         .map_err(|error| Problem::io("寫入", &settings_file, &error))?;
-    let prompt_file = directory.join(PROMPT);
+    let prompt_file = context.store.data_directory(&session.id).join(PROMPT);
     let prompt = fs::read(&prompt_file).map_err(|error| Problem::io("讀取", &prompt_file, &error))?;
 
     let config = &context.config.claude;

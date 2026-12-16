@@ -25,6 +25,15 @@ description = "打包成 Agent Management.app 並安裝到 ~/Applications"
 depends = ["install"]
 run = "packaging/package.sh"
 
+[tasks.bench]
+description = "假資料與壓測（參數接在 -- 後面，見 bench/README.md）"
+depends = ["release-build"]
+run = "cargo run --release --quiet --locked --package agent-management-bench --"
+
+[tasks.release-build]
+description = "編譯 release 版（壓測的受測程式）"
+run = "cargo build --release --locked"
+
 [tasks.app]
 description = "執行本程式（參數接在 -- 後面；沒有參數就開視窗）"
 run = "cargo run --release --quiet --locked --"
@@ -43,11 +52,11 @@ run = "cargo fmt --all --check -- --config-path .config/rustfmt.toml"
 
 [tasks.lint]
 description = "clippy（Cargo.toml 的 [lints] 與 .config/clippy.toml；警告即失敗）"
-run = "cargo clippy --all-targets --locked"
+run = "cargo clippy --workspace --all-targets --locked"
 
 [tasks.test]
 description = "cargo test"
-run = "cargo test --locked"
+run = "cargo test --workspace --locked"
 
 [tasks.tree]
 description = "資料夾項目數與檔案長度（超過 12 個或 400 行失敗，超過 5 個警告）"

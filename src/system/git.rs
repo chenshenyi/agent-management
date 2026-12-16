@@ -65,6 +65,32 @@ pub fn worktrees(directory: &Path) -> Outcome<Vec<Worktree>> {
     Ok(all)
 }
 
+/// worktree 裡還沒進版本控制的東西
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Leftovers {
+    /// 未 commit 的改動與未追蹤的檔案；有這些時 git 不讓移除
+    pub changes: Vec<String>,
+    /// 被忽略的檔案；移除時一起刪掉，不會提醒
+    pub ignored: Vec<String>,
+}
+
+fn parse_leftovers(porcelain: &str) -> Leftovers {
+    let mut leftovers = Leftovers::default();
+    for line in porcelain.lines() {
+        match line.split_at_checked(3) {
+            Some(("!! ", path)) => leftovers.ignored.push(path.to_owned()),
+            Some((_, path)) => leftovers.changes.push(path.to_owned()),
+            None => {}
+        }
+    }
+    leftovers
+}
+
+pub fn leftovers(worktree: &Path) -> Outcome<Leftovers> {
+    let status = git(worktree, &["-c", "core.quotepath=false", "status", "--porcelain", "--ignored"])?;
+    Ok(parse_leftovers(&status))
+}
+
 pub fn branch_exists(repository: &Path, branch: &str) -> bool {
     let reference = format!("refs/heads/{branch}");
     git(repository, &["show-ref", "--verify", "--quiet", &reference]).is_ok()
@@ -119,7 +145,14 @@ pub fn exclude(repository: &Path, directory: &Path) -> Outcome {
 mod tests {
     use std::path::PathBuf;
 
-    use super::parse_worktrees;
+    use super::{parse_leftovers, parse_worktrees};
+
+    #[test]
+    fn separates_ignored_files_from_changes() {
+        let leftovers = parse_leftovers(" M a.rs\n?? new file\n!! .env\n!! target/\n");
+        assert_eq!(leftovers.changes, ["a.rs", "new file"]);
+        assert_eq!(leftovers.ignored, [".env", "target/"]);
+    }
 
     #[test]
     fn reads_paths_and_branches() {

@@ -1,0 +1,32 @@
+# 命令列
+
+視窗的每個操作都有對應的命令，兩邊呼叫同一個函式。開著的視窗會跟上命令列做的改動（工作區與設定檔看修改時間，
+session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整理」或 `ui rescan`。
+
+任何命令都可以加 `--json`。結束碼：0 成功、1 失敗、2 用法錯誤、3 目前狀態不允許（什麼都沒改）。
+
+## 對照
+
+| 視窗 | 命令 | `--json` 輸出 |
+|---|---|---|
+| 加入資料夾／移除 | `root add <路徑>`、`root rm <路徑>`、`root list` | `list`：路徑陣列 |
+| 側欄 | `tree` | `{nodes: [{kind, label, path, depth, tag, id, state}], errors}` |
+| 開 session | `new [任務] --dir <資料夾> [--title] [--terminal]` | `{id, directory, launch}` |
+| session 頁 | `list`、`show <id>` | `{id, title, state, directory, created_at}`；`show` 另有 `report`、`previous_report`、`problem`、`log` |
+| 回覆 | `send <id> <任務>` | `{id, launch}` |
+| 在終端機查看／停止／移除 | `open <id> [--stop]`、`stop <id>`、`rm <id>` | |
+| 新增 worktree | `worktree add <repo> <分支> [--base] [--parent] [--location]` | `{path}` |
+| 掛在 | `worktree parent <worktree> [--under <worktree>]` | |
+| repo 的 worktree 位置 | `worktree location <repo> [<資料夾>｜--reset]` | `{location}` |
+| 移除 worktree | `worktree rm <路徑> [--apply] [--force]` | `{lines, dirty, applied}` |
+| 開啟資料夾 | `folder <路徑>` | |
+| 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help}` |
+| （位置） | `paths` | `{config_file, data, state, cache, workspace_file, worktrees}` |
+| 點側欄、打開設定 | `ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--repo]`、`ui rescan` | |
+
+`launch` 是 `background`（背景執行）、`terminal`、`untrusted`（資料夾沒信任過，改開終端機等人確認）或 `none`（只建立）。
+`state` 是 `running`、`in_terminal`、`done`、`needs_input`、`blocked`、`failed`、`no_report`、`interrupted`、`idle`。
+
+`config set` 的清單類設定（`terminal.command`、`claude.extra_args`）一個值是一項；值以 `-` 開頭時直接接在鍵後面即可。
+
+`ui` 命令需要視窗開著。

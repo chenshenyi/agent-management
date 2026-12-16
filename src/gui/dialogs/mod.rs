@@ -1,9 +1,7 @@
-//! 蓋在視窗上的對話框：新增 worktree、repo 的 worktree 位置、總設定。
+//! 蓋在視窗上的對話框：新增與移除 worktree。
 
-mod settings;
 mod worktree;
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -19,11 +17,8 @@ pub struct State {
     /// 新增 worktree 的 repo 選項
     repositories: Vec<PathBuf>,
     parent: Option<PathBuf>,
-    /// 位置設定的 repo
-    repository: PathBuf,
-    files: BTreeMap<String, String>,
-    /// 開著總設定時選單上的終端機，順序跟下拉選單一樣（不含最後的自訂指令）
-    terminals: Vec<String>,
+    /// 等確認移除的 worktree
+    removal: PathBuf,
 }
 
 fn open(window: &AppWindow, kind: DialogKind) {
@@ -45,5 +40,4 @@ fn check<T>(window: &AppWindow, outcome: Outcome<T>) -> Option<T> {
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     worktree::bind(window, gui);
-    settings::bind(window, gui);
 }

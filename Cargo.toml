@@ -49,7 +49,13 @@ short_description = "管理 Claude Code 的 agent session"
 minimum_system_version = "13.0"
 
 # 只能更嚴，不能放寬（.claude/rules/code/lints.md）；例外用最小範圍的 #[expect(lint, reason = "...")]
-[lints.rust]
+[lints]
+workspace = true
+
+[workspace]
+members = ["bench"]
+
+[workspace.lints.rust]
 # deny 而不是 forbid：Slint 產生的程式碼（src/gui/ui.rs 的 include_modules!）需要 unsafe，只在那裡 expect
 unsafe_code = "deny"
 missing_debug_implementations = "deny"
@@ -66,7 +72,7 @@ rust_2018_idioms = { level = "deny", priority = -1 }
 future_incompatible = { level = "deny", priority = -1 }
 nonstandard_style = { level = "deny", priority = -1 }
 
-[lints.clippy]
+[workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
 nursery = { level = "deny", priority = -1 }

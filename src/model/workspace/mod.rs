@@ -75,11 +75,12 @@ impl Workspace {
 #[derive(Debug, Clone)]
 pub struct WorkspaceFile {
     path: PathBuf,
+    lock: PathBuf,
 }
 
 impl WorkspaceFile {
-    pub const fn new(path: PathBuf) -> Self {
-        Self { path }
+    pub const fn new(path: PathBuf, lock: PathBuf) -> Self {
+        Self { path, lock }
     }
 
     pub fn load(&self) -> Outcome<Workspace> {
@@ -93,15 +94,12 @@ impl WorkspaceFile {
     /// 讀、改、寫整段持有鎖，視窗與命令列同時改不會互相蓋掉
     pub fn update(&self, change: impl FnOnce(&mut Workspace) -> Outcome) -> Outcome {
         let failed = |error| Problem::io("寫入", &self.path, &error);
-        if let Some(parent) = self.path.parent() {
-            fs::create_dir_all(parent).map_err(failed)?;
+        for file in [&self.path, &self.lock] {
+            if let Some(parent) = file.parent() {
+                fs::create_dir_all(parent).map_err(failed)?;
+            }
         }
-        let lock = File::options()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(self.path.with_extension("lock"))
-            .map_err(failed)?;
+        let lock = File::options().create(true).truncate(false).write(true).open(&self.lock).map_err(failed)?;
         lock.lock().map_err(failed)?;
         let mut workspace = self.load()?;
         change(&mut workspace)?;

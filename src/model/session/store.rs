@@ -1,7 +1,7 @@
 //! session 的狀態檔：每個 session 一個資料夾。使用中的行程持有 `run.lock`，行程結束時作業系統自動放開。
 
 use std::fs::{self, File, TryLockError};
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process;
 use std::thread;
@@ -13,8 +13,11 @@ use serde::{Deserialize, Serialize};
 use super::{Exit, Mode, Session, State, report::Delivery};
 use crate::system::problem::{Outcome, Problem};
 
+const SESSIONS: &str = "sessions";
+const MIGRATED: &str = "migrated";
 const SESSION: &str = "session.json";
 const DELIVERY: &str = "result.json";
+const PREVIOUS: &str = "previous.json";
 const EXIT: &str = "exit.json";
 const HOLDER: &str = "holder.json";
 const LOCK: &str = "run.lock";
@@ -40,37 +43,84 @@ pub struct Lease {
     _lock: File,
 }
 
+/// 一個 session 的檔案分三處放：`data` 是內容與回報，`state` 是執行記錄與鎖，`cache` 是每次啟動重寫的腳本與設定
 #[derive(Debug, Clone)]
 pub struct Store {
-    root: PathBuf,
+    data: PathBuf,
+    state: PathBuf,
+    cache: PathBuf,
 }
 
 impl Store {
-    pub const fn new(root: PathBuf) -> Self {
-        Self { root }
+    /// 三個參數是本程式在各 XDG 位置底下的資料夾
+    pub fn new(data: &Path, state: &Path, cache: &Path) -> Self {
+        Self { data: data.join(SESSIONS), state: state.join(SESSIONS), cache: cache.join(SESSIONS) }
     }
 
-    pub fn directory(&self, id: &str) -> PathBuf {
-        self.root.join(id)
+    pub fn data_directory(&self, id: &str) -> PathBuf {
+        self.data.join(id)
+    }
+
+    pub fn state_directory(&self, id: &str) -> PathBuf {
+        self.state.join(id)
+    }
+
+    /// 資料夾不在就建
+    pub fn cache_directory(&self, id: &str) -> Outcome<PathBuf> {
+        let directory = self.cache.join(id);
+        fs::create_dir_all(&directory).map_err(|error| Problem::io("建立", &directory, &error))?;
+        Ok(directory)
+    }
+
+    /// 舊版全部放在 data：執行記錄與結束碼搬到 state，鎖與每次重寫的腳本刪掉。只做一次
+    pub fn migrate(&self) -> Outcome {
+        let marker = self.state.with_file_name(MIGRATED);
+        if marker.exists() || self.data == self.state {
+            return Ok(());
+        }
+        let gone = |result: io::Result<()>, path: &Path| match result {
+            Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io("搬移", path, &error)),
+            _ => Ok(()),
+        };
+        for session in self.list()? {
+            let old = self.data_directory(&session.id);
+            let new = self.state_directory(&session.id);
+            fs::create_dir_all(&new).map_err(|error| Problem::io("建立", &new, &error))?;
+            for name in [LOG, EXIT] {
+                gone(fs::rename(old.join(name), new.join(name)), &old.join(name))?;
+            }
+            for name in [LOCK, HOLDER, "open.command", "settings.json", "settings-terminal.json"] {
+                gone(fs::remove_file(old.join(name)), &old.join(name))?;
+            }
+        }
+        let lock = self.data.with_file_name("workspace.lock");
+        gone(fs::remove_file(&lock), &lock)?;
+        if let Some(parent) = marker.parent() {
+            fs::create_dir_all(parent).map_err(|error| Problem::io("建立", parent, &error))?;
+        }
+        fs::write(&marker, "").map_err(|error| Problem::io("寫入", &marker, &error))
     }
 
     pub fn save(&self, session: &Session) -> Outcome {
-        let directory = self.directory(&session.id);
-        fs::create_dir_all(&directory).map_err(|error| Problem::io("建立", &directory, &error))?;
+        let directory = self.data_directory(&session.id);
+        for one in [&directory, &self.state_directory(&session.id)] {
+            fs::create_dir_all(one).map_err(|error| Problem::io("建立", one, &error))?;
+        }
         write_json(&directory.join(SESSION), session)
     }
 
     /// 全部的 session，新的在前
     pub fn list(&self) -> Outcome<Vec<Session>> {
-        let entries = match fs::read_dir(&self.root) {
+        let entries = match fs::read_dir(&self.data) {
             Ok(entries) => entries,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(error) => return Err(Problem::io("讀取", &self.root, &error)),
+            Err(error) => return Err(Problem::io("讀取", &self.data, &error)),
         };
         let mut sessions = Vec::new();
         for entry in entries {
-            let entry = entry.map_err(|error| Problem::io("讀取", &self.root, &error))?;
-            if let Some(session) = read_json::<Session>(&entry.path().join(SESSION))? {
+            let entry = entry.map_err(|error| Problem::io("讀取", &self.data, &error))?;
+            // 不是 session 資料夾的（例：Finder 的 .DS_Store）與讀不懂的略過，其他的照常列出
+            if let Ok(Some(session)) = read_json::<Session>(&entry.path().join(SESSION)) {
                 sessions.push(session);
             }
         }
@@ -89,16 +139,21 @@ impl Store {
     }
 
     pub fn delivery(&self, id: &str) -> Outcome<Option<Delivery>> {
-        read_json(&self.directory(id).join(DELIVERY))
+        read_json(&self.data_directory(id).join(DELIVERY))
     }
 
     pub fn save_delivery(&self, id: &str, delivery: &Delivery) -> Outcome {
-        write_json(&self.directory(id).join(DELIVERY), delivery)
+        write_json(&self.data_directory(id).join(DELIVERY), delivery)
+    }
+
+    /// 上一輪的合格回報
+    pub fn previous(&self, id: &str) -> Outcome<Option<Delivery>> {
+        read_json(&self.data_directory(id).join(PREVIOUS))
     }
 
     /// 執行記錄的最後幾行；`--print` 的記錄只有最後回覆與錯誤訊息
     pub fn log_tail(&self, id: &str) -> String {
-        let bytes = fs::read(self.directory(id).join(LOG)).unwrap_or_default();
+        let bytes = fs::read(self.state_directory(id).join(LOG)).unwrap_or_default();
         let text = String::from_utf8_lossy(&bytes);
         let mut lines: Vec<&str> = text.lines().rev().take(LOG_TAIL_LINES).collect();
         lines.reverse();
@@ -106,20 +161,20 @@ impl Store {
     }
 
     pub fn exit(&self, id: &str) -> Outcome<Option<Exit>> {
-        read_json(&self.directory(id).join(EXIT))
+        read_json(&self.state_directory(id).join(EXIT))
     }
 
     pub fn save_exit(&self, id: &str, exit: &Exit) -> Outcome {
-        write_json(&self.directory(id).join(EXIT), exit)
+        write_json(&self.state_directory(id).join(EXIT), exit)
     }
 
     /// 等終端機帶給 claude 的第一句話
     pub fn pending(&self, id: &str) -> Option<String> {
-        fs::read_to_string(self.directory(id).join(PENDING)).ok()
+        fs::read_to_string(self.data_directory(id).join(PENDING)).ok()
     }
 
     pub fn set_pending(&self, id: &str, prompt: Option<&str>) -> Outcome {
-        let path = self.directory(id).join(PENDING);
+        let path = self.data_directory(id).join(PENDING);
         let outcome = prompt.map_or_else(|| fs::remove_file(&path), |text| fs::write(&path, text));
         match outcome {
             Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io("寫入", &path, &error)),
@@ -127,10 +182,20 @@ impl Store {
         }
     }
 
-    /// 開始新一輪前清掉上一輪的回報與結束紀錄
+    /// 開始新一輪前清掉上一輪的結束紀錄；合格的回報留作上一份，這一輪失敗時還看得到
     pub fn clear_outcome(&self, id: &str) -> Outcome {
-        for name in [DELIVERY, EXIT, LOG, PROMPT] {
-            let path = self.directory(id).join(name);
+        if matches!(self.delivery(id), Ok(Some(Delivery { report: Some(_), .. }))) {
+            let current = self.data_directory(id).join(DELIVERY);
+            fs::rename(&current, self.data_directory(id).join(PREVIOUS))
+                .map_err(|error| Problem::io("保留", &current, &error))?;
+        }
+        let stale = [
+            self.data_directory(id).join(DELIVERY),
+            self.data_directory(id).join(PROMPT),
+            self.state_directory(id).join(EXIT),
+            self.state_directory(id).join(LOG),
+        ];
+        for path in stale {
             match fs::remove_file(&path) {
                 Ok(()) => {}
                 Err(error) if error.kind() == ErrorKind::NotFound => {}
@@ -141,12 +206,21 @@ impl Store {
     }
 
     pub fn delete(&self, id: &str) -> Outcome {
-        let directory = self.directory(id);
-        fs::remove_dir_all(&directory).map_err(|error| Problem::io("刪除", &directory, &error))
+        for directory in [self.data_directory(id), self.state_directory(id), self.cache.join(id)] {
+            match fs::remove_dir_all(&directory) {
+                Err(error) if error.kind() != ErrorKind::NotFound => {
+                    return Err(Problem::io("刪除", &directory, &error));
+                }
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     fn lock_file(&self, id: &str) -> Outcome<File> {
-        let path = self.directory(id).join(LOCK);
+        let directory = self.state_directory(id);
+        fs::create_dir_all(&directory).map_err(|error| Problem::io("建立", &directory, &error))?;
+        let path = directory.join(LOCK);
         File::options()
             .create(true)
             .truncate(false)
@@ -160,21 +234,25 @@ impl Store {
         for _ in 0..LOCK_ATTEMPTS {
             match lock.try_lock() {
                 Ok(()) => {
-                    write_json(&self.directory(id).join(HOLDER), &Holder { mode, pid: process::id() })?;
+                    write_json(&self.state_directory(id).join(HOLDER), &Holder { mode, pid: process::id() })?;
                     return Ok(Lease { _lock: lock });
                 }
                 Err(TryLockError::WouldBlock) => thread::sleep(LOCK_RETRY),
-                Err(TryLockError::Error(error)) => return Err(Problem::io("鎖定", &self.directory(id), &error)),
+                Err(TryLockError::Error(error)) => return Err(Problem::io("鎖定", &self.state_directory(id), &error)),
             }
         }
         Err(Problem::Refused("這個 session 正在使用中".to_owned()))
     }
 
     pub fn holder(&self, id: &str) -> Outcome<Option<Holder>> {
+        // 沒有鎖檔就是沒人用過，查狀態不順便建檔
+        if !self.state_directory(id).join(LOCK).exists() {
+            return Ok(None);
+        }
         match self.lock_file(id)?.try_lock_shared() {
             Ok(()) => Ok(None),
-            Err(TryLockError::WouldBlock) => read_json(&self.directory(id).join(HOLDER)),
-            Err(TryLockError::Error(error)) => Err(Problem::io("鎖定", &self.directory(id), &error)),
+            Err(TryLockError::WouldBlock) => read_json(&self.state_directory(id).join(HOLDER)),
+            Err(TryLockError::Error(error)) => Err(Problem::io("鎖定", &self.state_directory(id), &error)),
         }
     }
 
@@ -182,7 +260,7 @@ impl Store {
         let holder = self.holder(id)?.map(|holder| holder.mode);
         let state = State::derive(holder, self.delivery(id)?.as_ref(), self.exit(id)?.as_ref());
         // 沒給過背景任務就沒有「中斷」可言
-        let idle = state == State::Interrupted && !self.directory(id).join(PROMPT).exists();
+        let idle = state == State::Interrupted && !self.data_directory(id).join(PROMPT).exists();
         Ok(if idle { State::Idle } else { state })
     }
 }
@@ -207,20 +285,84 @@ fn write_json(path: &Path, value: &impl Serialize) -> Outcome {
 mod tests {
     use std::fs;
 
+    use serde_json::json;
+
     use super::{PROMPT, Store};
-    use crate::model::session::{Mode, State};
+    use crate::model::session::{Mode, Session, State, hook};
+
+    #[test]
+    fn stray_and_broken_entries_do_not_hide_other_sessions() {
+        let root = tempfile::tempdir().unwrap();
+        let store = Store::new(root.path(), root.path(), root.path());
+        let good = Session {
+            version: 2,
+            id: "good".to_owned(),
+            title: String::new(),
+            directory: root.path().to_path_buf(),
+            created_at: String::new(),
+        };
+        store.save(&good).unwrap();
+        fs::write(root.path().join("sessions/.DS_Store"), "x").unwrap();
+        fs::create_dir_all(store.data_directory("broken")).unwrap();
+        fs::write(store.data_directory("broken").join("session.json"), "{").unwrap();
+        assert_eq!(store.list().unwrap(), [good]);
+    }
+
+    #[test]
+    fn last_good_report_survives_a_failed_round() {
+        let root = tempfile::tempdir().unwrap();
+        let store = Store::new(root.path(), root.path(), root.path());
+        fs::create_dir_all(store.data_directory("one")).unwrap();
+        let good = "```agent-result\n{\"status\":\"done\",\"summary\":\"第一輪\"}\n```";
+        hook::handle(&store, "one", true, &json!({ "last_assistant_message": good }).to_string()).unwrap();
+        store.clear_outcome("one").unwrap();
+        // 第二輪沒有交出回報就結束，再開第三輪
+        store.clear_outcome("one").unwrap();
+        assert!(store.delivery("one").unwrap().is_none());
+        assert_eq!(store.previous("one").unwrap().unwrap().report.unwrap().summary, "第一輪");
+    }
+
+    #[test]
+    fn old_layout_is_moved_once() {
+        let root = tempfile::tempdir().unwrap();
+        let [data, state, cache] = ["data", "state", "cache"].map(|name| root.path().join(name));
+        let store = Store::new(&data, &state, &cache);
+        let old = data.join("sessions/one");
+        fs::create_dir_all(&old).unwrap();
+        let session = Session {
+            version: 2,
+            id: "one".to_owned(),
+            title: String::new(),
+            directory: root.path().to_path_buf(),
+            created_at: String::new(),
+        };
+        fs::write(old.join("session.json"), serde_json::to_vec(&session).unwrap()).unwrap();
+        for name in ["run.log", "exit.json", "run.lock", "holder.json", "open.command", "settings-terminal.json"] {
+            fs::write(old.join(name), "{}").unwrap();
+        }
+        fs::write(data.join("workspace.lock"), "").unwrap();
+
+        store.migrate().unwrap();
+        let left: Vec<_> = fs::read_dir(&old).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        assert_eq!(left, ["session.json"]);
+        assert!(store.state_directory("one").join("exit.json").is_file());
+        assert!(!data.join("workspace.lock").exists());
+        fs::write(old.join("run.lock"), "").unwrap();
+        store.migrate().unwrap();
+        assert!(old.join("run.lock").exists(), "第二次不再掃");
+    }
 
     #[test]
     fn lease_marks_session_in_use_until_dropped() {
         let root = tempfile::tempdir().unwrap();
-        let store = Store::new(root.path().to_path_buf());
-        fs::create_dir_all(store.directory("one")).unwrap();
+        let store = Store::new(root.path(), root.path(), root.path());
+        fs::create_dir_all(store.data_directory("one")).unwrap();
         let lease = store.acquire("one", Mode::Headless).unwrap();
         assert_eq!(store.state("one").unwrap(), State::Running);
         assert!(store.acquire("one", Mode::Terminal).is_err());
         drop(lease);
         assert_eq!(store.state("one").unwrap(), State::Idle);
-        fs::write(store.directory("one").join(PROMPT), "x").unwrap();
+        fs::write(store.data_directory("one").join(PROMPT), "x").unwrap();
         assert_eq!(store.state("one").unwrap(), State::Interrupted);
     }
 }
