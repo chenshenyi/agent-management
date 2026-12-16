@@ -1,0 +1,160 @@
+// 下拉選單
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Icon } from "button.slint";
+
+component SelectItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    callback chosen();
+    height: 28px;
+    border-radius: 6px;
+    background: touch.has-hover ? Theme.accent : transparent;
+    accessible-role: list-item;
+    accessible-label: root.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.current;
+    accessible-action-default => { root.chosen(); }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 12px;
+        spacing: 4px;
+        Rectangle {
+            width: 18px;
+            if root.current: Icon {
+                icon: @image-url("../icons/check.svg");
+                tint: touch.has-hover ? Theme.on-accent : Theme.accent;
+                size: 13px;
+            }
+        }
+        Text {
+            text: root.text;
+            color: touch.has-hover ? Theme.on-accent : Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.chosen(); }
+    }
+}
+
+// 下拉選單：用法同 ComboBox（model、current-index、current-value、selected）；方向鍵直接換、空白鍵或 Return 打開
+export component Select inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index: 0;
+    in property <bool> enabled: true;
+    in property <string> placeholder;
+    out property <string> current-value: root.current-index >= 0 && root.current-index < root.model.length
+        ? root.model[root.current-index] : "";
+    callback selected(string);
+    accessible-role: combobox;
+    accessible-value: root.current-value;
+    accessible-enabled: root.enabled;
+    accessible-expandable: true;
+    accessible-action-default => { if root.enabled { popup.show(); } }
+    forward-focus: keys;
+    min-width: 72px;
+    height: 32px;
+    vertical-stretch: 0;
+    border-radius: Theme.radius-small;
+    background: !root.enabled ? Theme.field : touch.has-hover ? Theme.card-hover : Theme.input;
+    border-width: 1px;
+    border-color: keys.has-focus ? Theme.accent : Theme.input-border;
+    animate background { duration: 100ms; }
+
+    function choose(index: int) {
+        if index >= 0 && index < root.model.length && index != root.current-index {
+            root.current-index = index;
+            root.selected(root.current-value);
+        }
+    }
+
+    // 取得焦點時外圈的光暈（同 TextField）
+    if keys.has-focus: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: parent.border-radius + 3px;
+        border-width: 3px;
+        border-color: Theme.accent-soft;
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 9px;
+        spacing: 6px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.current-value == "" ? root.placeholder : root.current-value;
+            color: !root.enabled ? Theme.tertiary : root.current-value == "" ? Theme.placeholder : Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Icon {
+            icon: @image-url("../icons/chevron-down.svg");
+            tint: root.enabled ? Theme.secondary : Theme.tertiary;
+            size: 12px;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            keys.focus();
+            popup.show();
+        }
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == Key.UpArrow {
+                root.choose(root.current-index - 1);
+                return accept;
+            }
+            if event.text == Key.DownArrow {
+                root.choose(root.current-index + 1);
+                return accept;
+            }
+            if event.text == " " || event.text == Key.Return {
+                popup.show();
+                return accept;
+            }
+            reject
+        }
+    }
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 4px;
+        width: max(root.width, 160px);
+        height: min(items.preferred-height, 320px);
+        Rectangle {
+            background: Theme.card;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 18px;
+            drop-shadow-offset-y: 6px;
+            drop-shadow-color: Theme.popup-shadow;
+            ScrollView {
+                items := VerticalLayout {
+                    padding: 5px;
+                    for item[index] in root.model: SelectItem {
+                        text: item;
+                        current: index == root.current-index;
+                        chosen => {
+                            root.choose(index);
+                            popup.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

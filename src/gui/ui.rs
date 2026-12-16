@@ -4,6 +4,7 @@
     missing_debug_implementations,
     unused_qualifications,
     let_underscore_drop,
+    single_use_lifetimes,
     trivial_casts,
     trivial_numeric_casts,
     clippy::absolute_paths,

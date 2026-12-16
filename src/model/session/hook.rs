@@ -45,7 +45,7 @@ mod tests {
     use serde_json::json;
 
     use super::handle;
-    use crate::session::store::Store;
+    use crate::model::session::store::Store;
 
     fn input(message: &str, active: bool) -> String {
         json!({ "last_assistant_message": message, "stop_hook_active": active }).to_string()

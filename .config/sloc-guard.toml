@@ -25,3 +25,10 @@ deny_files = ["*.bak", "*.tmp", ".DS_Store"]
 scope = ".."
 warn_files_at = 8
 reason = "根目錄的檔案由 Cargo、git 固定，不能搬進子資料夾"
+
+# 圖示是同一種東西的平行集合，拆資料夾沒有意義
+[[structure.rules]]
+scope = "../ui/icons"
+max_files = 24
+warn_files_at = 20
+reason = "圖示是同一類的平行素材"

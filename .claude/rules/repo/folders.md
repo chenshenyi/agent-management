@@ -8,5 +8,5 @@
 - sloc-guard 不認得 `.slint`：`ui/` 的檔案照同樣的上限自己拆（一頁一個檔，放 `ui/pages/`）。
 - 模組一律用 `foo/mod.rs`，不要 `foo.rs` 加 `foo/`（`clippy::self_named_module_files` 會擋）。
 - 根目錄只放工具規定要在根目錄的檔案（`Cargo.toml`、`Cargo.lock`、`build.rs`、`.cargo/`）與 `README.md`、`LICENSE`、`.gitignore`、`.gitattributes`。
-  其他工具設定放 `.config/`（mise、rustfmt、clippy、sloc-guard、cargo-deny、git hooks），Claude 相關的放 `.claude/`，打包腳本放 `packaging/`，
+  其他工具設定放 `.config/`（mise、rustfmt、clippy、sloc-guard、cargo-deny、git hooks），Claude 相關的放 `.claude/`，打包腳本與圖示放 `packaging/`，
   文件放 `docs/`，GitHub 的 CI、issue／PR 範本與 `SECURITY.md` 放 `.github/`。

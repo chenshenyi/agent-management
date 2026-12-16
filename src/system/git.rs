@@ -7,6 +7,14 @@ use std::path::{Path, PathBuf};
 use super::paths;
 use super::problem::{Outcome, Problem};
 
+/// `git worktree list` 的一筆
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Worktree {
+    pub path: PathBuf,
+    /// detached HEAD 時是空的
+    pub branch: String,
+}
+
 fn git(directory: &Path, args: &[&str]) -> Outcome<String> {
     let output = paths::command("git")
         .arg("-C")
@@ -25,21 +33,56 @@ fn text(path: &Path) -> Outcome<&str> {
     path.to_str().ok_or_else(|| Problem::Fatal(format!("路徑不是 UTF-8：{}", path.display())))
 }
 
-/// `directory` 所在 repo 的根目錄
-pub fn root(directory: &Path) -> Outcome<PathBuf> {
-    git(directory, &["rev-parse", "--show-toplevel"]).map(PathBuf::from)
+fn parse_worktrees(porcelain: &str) -> Vec<Worktree> {
+    let mut worktrees: Vec<Worktree> = Vec::new();
+    for line in porcelain.lines() {
+        if let Some(path) = line.strip_prefix("worktree ") {
+            worktrees.push(Worktree { path: PathBuf::from(path), branch: String::new() });
+        } else if let Some(branch) = line.strip_prefix("branch refs/heads/")
+            && let Some(last) = worktrees.last_mut()
+        {
+            branch.clone_into(&mut last.branch);
+        }
+    }
+    worktrees
 }
 
-/// 從 `HEAD` 開一個新分支與它的 worktree
-pub fn add_worktree(repository: &Path, path: &Path, branch: &str) -> Outcome {
-    git(repository, &["worktree", "add", "-b", branch, text(path)?, "HEAD"]).map(drop)
+/// `directory` 所在 checkout 的根目錄；不在 repo 裡時是 `None`
+pub fn toplevel(directory: &Path) -> Option<PathBuf> {
+    git(directory, &["rev-parse", "--show-toplevel"]).ok().map(PathBuf::from)
+}
+
+/// 本機分支，依名稱排序
+pub fn branches(repository: &Path) -> Outcome<Vec<String>> {
+    let names = git(repository, &["for-each-ref", "--format=%(refname:short)", "refs/heads"])?;
+    Ok(names.lines().map(str::to_owned).collect())
+}
+
+/// repo 的全部 worktree，第一筆是主要的 checkout；資料夾已經不在的不列
+pub fn worktrees(directory: &Path) -> Outcome<Vec<Worktree>> {
+    let mut all = parse_worktrees(&git(directory, &["worktree", "list", "--porcelain"])?);
+    all.retain(|worktree| worktree.path.is_dir());
+    Ok(all)
+}
+
+pub fn branch_exists(repository: &Path, branch: &str) -> bool {
+    let reference = format!("refs/heads/{branch}");
+    git(repository, &["show-ref", "--verify", "--quiet", &reference]).is_ok()
+}
+
+/// 開 worktree。分支已經存在就直接取出（不能同時指定 `base`），否則從 `base` 開新分支
+pub fn add_worktree(repository: &Path, path: &Path, branch: &str, base: Option<&str>) -> Outcome {
+    let exists = branch_exists(repository, branch);
+    let path = text(path)?;
+    match (exists, base) {
+        (true, Some(_)) => Err(Problem::Refused(format!("分支 {branch} 已經存在，不能再指定起點"))),
+        (true, None) => git(repository, &["worktree", "add", path, branch]).map(drop),
+        (false, base) => git(repository, &["worktree", "add", "-b", branch, path, base.unwrap_or("HEAD")]).map(drop),
+    }
 }
 
 /// 移除 worktree，分支保留。有未 commit 的改動時 git 會拒絕，除非 `force`
 pub fn remove_worktree(repository: &Path, path: &Path, force: bool) -> Outcome {
-    if !path.exists() {
-        return git(repository, &["worktree", "prune"]).map(drop);
-    }
     let mut args = vec!["worktree", "remove"];
     if force {
         args.push("--force");
@@ -70,4 +113,19 @@ pub fn exclude(repository: &Path, directory: &Path) -> Outcome {
         fs::create_dir_all(parent).map_err(|error| Problem::io("建立", parent, &error))?;
     }
     fs::write(&file, content).map_err(|error| Problem::io("寫入", &file, &error))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::parse_worktrees;
+
+    #[test]
+    fn reads_paths_and_branches() {
+        let porcelain = "worktree /a\nHEAD 1\nbranch refs/heads/main\n\nworktree /b c\nHEAD 2\ndetached\n";
+        let parsed = parse_worktrees(porcelain);
+        let pairs: Vec<_> = parsed.iter().map(|one| (one.path.clone(), one.branch.as_str())).collect();
+        assert_eq!(pairs, [(PathBuf::from("/a"), "main"), (PathBuf::from("/b c"), "")]);
+    }
 }

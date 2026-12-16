@@ -1,4 +1,4 @@
-# 格式（版本 1）
+# 格式（session 版本 2、workspace 版本 1）
 
 ## agent 的回報
 
@@ -25,14 +25,28 @@ agent 最後一則訊息裡最後一個 `agent-result` 區塊。規則以附加�
 
 | 檔案 | 內容 |
 |---|---|
-| `session.json` | 版本、id、標題、repo、worktree、分支、建立時間 |
+| `session.json` | 版本、id、標題、工作目錄、建立時間 |
 | `result.json` | 版本、收到時間、回報（或格式錯誤的原因與原訊息） |
 | `exit.json` | 背景執行的結束碼 |
 | `run.lock`、`holder.json` | 使用中的行程持有鎖；`holder.json` 記模式與 PID |
+| `pending.txt` | 等終端機帶給 claude 的第一句話；對話建起來後刪掉 |
 | `prompt.txt`、`run.log` | 最近一次的指示、claude 的輸出（失敗時畫面顯示最後 20 行） |
 | `settings*.json`、`open.command` | 啟動時帶入的 hook 設定與終端機腳本 |
 
 ## 狀態推導
 
 鎖被持有時是「執行中」或「終端機中」；否則看 `result.json` 的 `status`（沒有合格回報是「沒有回報」）；
-都沒有時看 `exit.json`：結束碼 0 是「沒有回報」、其他是「失敗」、沒有這個檔是「中斷」。
+都沒有時看 `exit.json`：結束碼 0 是「沒有回報」、其他是「失敗」、沒有這個檔是「中斷」；
+從沒給過背景任務（沒有 `prompt.txt`）的是「閒置」。
+
+## workspace.json
+
+`${XDG_DATA_HOME:-~/.local/share}/agent-management/workspace.json`。worktree 清單以 `git worktree list` 為準，這裡只記 git 沒有的事：
+
+| 鍵 | 內容 |
+|---|---|
+| `roots` | 匯入的根資料夾 |
+| `worktree_directories` | repo → 新 worktree 放的資料夾（絕對、`~/` 開頭，或相對 repo 根目錄） |
+| `parents` | 子 worktree 路徑 → 父 worktree 路徑 |
+
+父節點不在畫面上時，子 worktree 顯示在自己的 repo 底下。

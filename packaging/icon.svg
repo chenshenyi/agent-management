@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#343a55"/>
+      <stop offset="1" stop-color="#171a29"/>
+    </linearGradient>
+  </defs>
+  <!-- macOS 圖示格線：1024 畫布裡 824 的圓角方形 -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#background)"/>
+  <!-- 主幹分出三個 worktree -->
+  <g fill="none" stroke="#8b93b8" stroke-width="44" stroke-linecap="round">
+    <path d="M300 512 H690"/>
+    <path d="M300 512 C460 512 450 292 620 292 H690"/>
+    <path d="M300 512 C460 512 450 732 620 732 H690"/>
+  </g>
+  <circle cx="290" cy="512" r="78" fill="#f4f5fb"/>
+  <!-- 三個 session：完成、等你回覆、執行中 -->
+  <circle cx="724" cy="292" r="76" fill="#4fd18b"/>
+  <circle cx="724" cy="512" r="76" fill="#ffb454"/>
+  <circle cx="724" cy="732" r="76" fill="#5aa9ff"/>
+  <g fill="none" stroke="#171a29" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M692 294 L716 318 L758 270"/>
+    <path d="M724 476 V518"/>
+    <path d="M724 548 V550"/>
+    <path d="M704 700 L736 732 L704 764"/>
+  </g>
+</svg>

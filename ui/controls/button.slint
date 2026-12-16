@@ -1,0 +1,75 @@
+// 圖示與按鈕
+
+import { Theme } from "../theme.slint";
+
+export component Icon inherits Image {
+    in property <image> icon;
+    in property <string> label;
+    accessible-label: root.label;
+    in property <color> tint: Theme.text;
+    in property <length> size: 18px;
+    source: icon;
+    colorize: tint;
+    width: size;
+    height: size;
+    image-fit: contain;
+}
+
+export enum ButtonStyle { normal, primary, danger, ghost }
+
+export component ActionButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <ButtonStyle> kind: ButtonStyle.normal;
+    in property <bool> enabled: true;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    height: 32px;
+    min-width: 64px;
+    border-radius: Theme.radius-small;
+    // 停用時一律灰字（主要、危險按鈕再加灰底），不靠透明度：只調透明度的話深色模式下藍字、藍底仍然很顯眼，看不出不能按
+    private property <bool> filled: kind == ButtonStyle.primary || kind == ButtonStyle.danger;
+    background: !enabled ? (filled ? Theme.field : kind == ButtonStyle.normal ? Theme.card : transparent)
+        : kind == ButtonStyle.primary ? (touch.pressed ? Theme.accent.darker(0.15) : Theme.accent)
+        : kind == ButtonStyle.danger ? (touch.has-hover ? Theme.danger-soft.with-alpha(0.25) : Theme.danger-soft)
+        : kind == ButtonStyle.ghost ? (touch.has-hover ? Theme.field : transparent)
+        : (touch.has-hover ? Theme.card-hover : Theme.card);
+    border-width: kind == ButtonStyle.normal || (filled && !enabled) ? 1px : 0px;
+    border-color: Theme.border;
+    animate background { duration: 100ms; }
+    private property <color> foreground: !enabled ? Theme.tertiary
+        : kind == ButtonStyle.primary ? Theme.on-accent
+        : kind == ButtonStyle.danger ? Theme.danger
+        : kind == ButtonStyle.ghost ? Theme.accent
+        : Theme.text;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 6px;
+        alignment: center;
+        if root.has-icon: Icon {
+            icon: root.icon;
+            tint: root.foreground;
+            size: 15px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.text;
+            color: root.foreground;
+            font-size: Theme.font-body;
+            font-weight: kind == ButtonStyle.primary ? 600 : 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+

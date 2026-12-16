@@ -3,7 +3,7 @@
 mod actions;
 mod cli;
 mod gui;
-mod session;
+mod model;
 mod system;
 
 use std::process::ExitCode;

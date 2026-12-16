@@ -19,6 +19,8 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 # 設定檔（config.toml）
 toml = "1.2.3"
+# 視窗改設定時保留使用者在 config.toml 寫的註解
+toml_edit = "0.25.21"
 # 建立時間與回報時間
 jiff = "1.1.1"
 # session 識別碼（claude --session-id 要求 UUID）
@@ -39,6 +41,7 @@ tempfile = "3.27.0"
 [package.metadata.bundle]
 name = "Agent Management"
 identifier = "io.github.agent-management"
+icon = ["target/icon/AppIcon.icns"]
 category = "public.app-category.developer-tools"
 short_description = "管理 Claude Code 的 agent session"
 

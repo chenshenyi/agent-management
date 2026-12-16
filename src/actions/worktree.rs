@@ -1,0 +1,229 @@
+//! 匯入資料夾、掃描，以及 worktree 的新增、改掛、移除。
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use super::{Context, session};
+use crate::model::session::Session;
+use crate::model::workspace::scan::{self, Kind, Node};
+use crate::model::workspace::tree::Snapshot;
+use crate::system::git::{self, Worktree};
+use crate::system::problem::{Outcome, Problem};
+
+const HOME_PREFIX: &str = "~/";
+
+fn canonical(path: &Path) -> Outcome<PathBuf> {
+    fs::canonicalize(path).map_err(|error| Problem::io("開啟", path, &error))
+}
+
+pub fn add_root(context: &Context, path: &Path) -> Outcome {
+    let path = canonical(path)?;
+    context.workspace.update(|workspace| {
+        workspace.roots.insert(path);
+        Ok(())
+    })
+}
+
+/// 只從清單拿掉，磁碟上的東西不動
+pub fn remove_root(context: &Context, path: &Path) -> Outcome {
+    context.workspace.update(|workspace| {
+        if workspace.roots.remove(path) {
+            Ok(())
+        } else {
+            Err(Problem::Refused(format!("沒有匯入 {}", path.display())))
+        }
+    })
+}
+
+fn repositories(node: &Node, found: &mut Vec<PathBuf>) {
+    match &node.kind {
+        Kind::Repository => found.push(node.path.clone()),
+        Kind::Folder(children) => {
+            for child in children {
+                repositories(child, found);
+            }
+        }
+    }
+}
+
+/// 掃描所有匯入的資料夾與裡面 repo 的 worktree；個別失敗記在 `errors`
+pub fn snapshot(context: &Context) -> Outcome<Snapshot> {
+    let mut snapshot = Snapshot::default();
+    for root in context.workspace.load()?.roots {
+        match scan::scan(&root) {
+            Ok(node) => snapshot.roots.push(node),
+            Err(error) => snapshot.errors.push(error),
+        }
+    }
+    let mut found = Vec::new();
+    for root in &snapshot.roots {
+        repositories(root, &mut found);
+    }
+    for repository in found {
+        match git::worktrees(&repository) {
+            Ok(worktrees) => drop(snapshot.worktrees.insert(repository, worktrees)),
+            Err(problem) => snapshot.errors.push(format!("{}：{problem}", repository.display())),
+        }
+    }
+    Ok(snapshot)
+}
+
+/// `directory` 所在 repo 的主要 checkout
+pub fn main_checkout(directory: &Path) -> Outcome<PathBuf> {
+    let first = git::worktrees(directory)?.into_iter().next();
+    first.map(|worktree| worktree.path).ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))
+}
+
+fn resolve(context: &Context, repository: &Path, directory: &Path) -> PathBuf {
+    directory
+        .to_str()
+        .and_then(|text| text.strip_prefix(HOME_PREFIX))
+        .map_or_else(|| repository.join(directory), |rest| context.local.home.join(rest))
+}
+
+/// 新 worktree 會放在哪個資料夾
+pub fn location(context: &Context, repository: &Path) -> Outcome<PathBuf> {
+    let workspace = context.workspace.load()?;
+    Ok(workspace.worktree_directories.get(repository).map_or_else(
+        || context.local.worktree_directory(repository),
+        |directory| resolve(context, repository, directory),
+    ))
+}
+
+/// 改 repo 的預設位置；`None` 回到 XDG 的預設。只影響之後新增的
+pub fn set_location(context: &Context, repository: &Path, directory: Option<&Path>) -> Outcome {
+    let repository = main_checkout(repository)?;
+    context.workspace.update(|workspace| {
+        match directory {
+            Some(directory) => drop(workspace.worktree_directories.insert(repository, directory.to_path_buf())),
+            None => drop(workspace.worktree_directories.remove(&repository)),
+        }
+        Ok(())
+    })
+}
+
+/// 分支名稱換成一層資料夾名稱
+fn folder_name(branch: &str) -> String {
+    branch.replace(['/', '\\'], "-")
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NewWorktree<'input> {
+    pub branch: &'input str,
+    /// 起點；空的時候，同一個 repo 的子 worktree 用父分支，其他用 repo 的 `HEAD`
+    pub base: &'input str,
+    /// 放在哪個資料夾；空的時候用 repo 的預設位置
+    pub location: &'input str,
+    pub parent: Option<&'input Path>,
+}
+
+/// 同一個 repo 的子 worktree 從父分支開；父節點不在 `worktrees` 裡（別的 repo 或沒有父節點）時沒有繼承的起點
+pub fn inherited_base<'list>(worktrees: &'list [Worktree], parent: Option<&Path>) -> Option<&'list str> {
+    let found = worktrees.iter().find(|worktree| Some(worktree.path.as_path()) == parent);
+    found.map(|worktree| worktree.branch.as_str()).filter(|branch| !branch.is_empty())
+}
+
+pub fn add(context: &Context, repository: &Path, new: NewWorktree<'_>) -> Outcome<PathBuf> {
+    let branch = new.branch.trim();
+    if branch.is_empty() {
+        return Err(Problem::Refused("分支名稱不可以是空的".to_owned()));
+    }
+    let repository = main_checkout(repository)?;
+    let parent = new.parent.map(canonical).transpose()?;
+    let directory = match new.location.trim() {
+        "" => location(context, &repository)?,
+        given => resolve(context, &repository, Path::new(given)),
+    };
+    let path = directory.join(folder_name(branch));
+    if path.exists() {
+        return Err(Problem::Refused(format!("{} 已經存在", path.display())));
+    }
+    if let Ok(inside) = directory.strip_prefix(&repository) {
+        git::exclude(&repository, inside)?;
+    }
+    let base = match new.base.trim() {
+        // 已經存在的分支直接取出，不套用預設的起點
+        "" if git::branch_exists(&repository, branch) => None,
+        "" => inherited_base(&git::worktrees(&repository)?, parent.as_deref()).map(str::to_owned),
+        given => Some(given.to_owned()),
+    };
+    git::add_worktree(&repository, &path, branch, base.as_deref())?;
+    let path = canonical(&path)?;
+    context.workspace.update(|workspace| {
+        // 同一個路徑以前移除過的關係不沿用
+        workspace.parents.remove(&path);
+        workspace.set_parent(&path, parent.as_deref()).map_err(Problem::Refused)
+    })?;
+    Ok(path)
+}
+
+pub fn set_parent(context: &Context, child: &Path, parent: Option<&Path>) -> Outcome {
+    let child = canonical(child)?;
+    if main_checkout(&child)? == child {
+        return Err(Problem::Refused("repo 本身的位置照資料夾結構，不能改掛".to_owned()));
+    }
+    let parent = parent.map(canonical).transpose()?;
+    if let Some(parent) = &parent
+        && !git::worktrees(parent)?.iter().any(|worktree| worktree.path == *parent)
+    {
+        return Err(Problem::Refused(format!("{} 不是 worktree", parent.display())));
+    }
+    context.workspace.update(|workspace| workspace.set_parent(&child, parent.as_deref()).map_err(Problem::Refused))
+}
+
+/// 移除 worktree 與開在裡面的 session，分支保留。回傳動作清單；`apply` 為假時只預覽
+pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outcome<Vec<String>> {
+    let path = canonical(path)?;
+    let repository = main_checkout(&path)?;
+    if repository == path {
+        return Err(Problem::Refused("這是 repo 本身，不是可以移除的 worktree".to_owned()));
+    }
+    let workspace = context.workspace.load()?;
+    let children: Vec<String> = workspace
+        .parents
+        .keys()
+        .filter(|child| child.is_dir() && workspace.parent_of(child) == Some(&path))
+        .map(|child| child.display().to_string())
+        .collect();
+    if !children.is_empty() {
+        return Err(Problem::Refused(format!("先移除或改掛子 worktree：{}", children.join("、"))));
+    }
+    let inside: Vec<Session> =
+        context.store.list()?.into_iter().filter(|session| session.directory.starts_with(&path)).collect();
+    for one in &inside {
+        if context.store.holder(&one.id)?.is_some() {
+            return Err(Problem::Refused(format!("session「{}」還在使用這個 worktree", one.title)));
+        }
+    }
+    let mut lines = vec![format!("移除 worktree {}（分支保留）", path.display())];
+    lines.extend(inside.iter().map(|one| format!("刪除 session「{}」的狀態與回報", one.title)));
+    if apply {
+        git::remove_worktree(&repository, &path, force)?;
+        for one in &inside {
+            session::remove(context, one)?;
+        }
+        context.workspace.update(|latest| {
+            latest.parents.remove(&path);
+            Ok(())
+        })?;
+    }
+    Ok(lines)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::inherited_base;
+    use crate::system::git::Worktree;
+
+    #[test]
+    fn base_is_inherited_only_from_a_parent_in_the_same_repository() {
+        let worktrees = [("/a", "feature"), ("/detached", "")]
+            .map(|(path, branch)| Worktree { path: PathBuf::from(path), branch: branch.to_owned() });
+        let cases = [(Some("/a"), Some("feature")), (Some("/detached"), None), (Some("/other"), None), (None, None)];
+        for (parent, expected) in cases {
+            assert_eq!(inherited_base(&worktrees, parent.map(Path::new)), expected, "{parent:?}");
+        }
+    }
+}

@@ -1,15 +1,19 @@
 # Agent Management
 
-在 Mac 上同時跑多個 Claude Code agent。每個任務有自己的 git 分支與 worktree，agent 在背景無頭執行，
-你只看它最後交出的固定格式回報；想親自接手時，才在終端機用 `claude --resume` 打開那段對話。
+在 Mac 上管理多個 repo、worktree 與 Claude Code agent。agent 在背景無頭執行，你只看它最後交出的固定格式回報；
+想親自接手時，才在終端機用 `claude --resume` 打開那段對話。
 
 ## 功能
 
-- **開新任務**：選 repo、寫任務，從目前的 `HEAD` 開 `agent/<名稱>` 分支與 worktree，背景執行。
+- **匯入資料夾**：自動找出裡面的 git repo，照資料夾結構巢狀顯示；底下沒有 repo 的資料夾不顯示（匯入的根資料夾除外）。
+- **開 session**：任何資料夾、repo、worktree 都能開，預設在背景無頭執行。沒在 Claude Code 信任過的資料夾改開終端機並帶上任務，
+  讓你確認；也可以隨時按「在終端機查看」。
+- **worktree**：repo 頁的「新增 worktree」開對話框選分支名稱、起點與位置；worktree 頁新增的是 child，可以是別的 repo 的。
+- **worktree 位置**：預設 `~/.local/share/agent-management/worktrees/<repo 相對家目錄的路徑>/<分支>`，每個 repo 可以在它的「設定」裡改。
+- **總設定**：終端機用哪個 App（或自訂指令）、資料夾、diff 與各副檔名用哪個 App 開。
 - **結果回報**：狀態（完成／等你回覆／卡住／失敗）、摘要、改動、驗證、問題、下一步。格式不對時會要求 agent 重寫一次。
 - **回覆**：不開終端機，直接送下一段指示在背景執行。
-- **在終端機開啟**：在該 worktree 接手對話。預設用 macOS 的「終端機」，可以換。agent 還在跑時會先停掉。
-- **移除**：刪掉 worktree 與紀錄，分支保留。
+- **在終端機開啟**：接手對話。預設用 macOS 的「終端機」，可以換。agent 還在跑時會先停掉。
 
 ## 安裝與使用
 
@@ -23,35 +27,43 @@ mise run package        # 打包成 Agent Management.app，裝到 ~/Applications
 命令列版：
 
 ```sh
-mise run app -- new --repo <repo 路徑> "任務內容"
+mise run app -- root add <資料夾>          # root rm、root list
+mise run app -- tree
+mise run app -- worktree add <repo> <分支> [--parent <worktree>] [--base <起點>] [--location <資料夾>]
+mise run app -- worktree parent <worktree> [--under <另一個 worktree>]
+mise run app -- worktree location <repo> [<資料夾>|--reset]
+mise run app -- worktree rm <worktree>      # 只預覽；--apply 執行，--force 連未 commit 的改動一起刪
+mise run app -- new --dir <資料夾> "任務內容"   # 不給任務內容就開終端機
 mise run app -- list
-mise run app -- show <id>          # id 打開頭幾碼即可
+mise run app -- show <id>                   # id 打開頭幾碼即可
 mise run app -- send <id> "回覆"
-mise run app -- open <id>          # --stop：還在跑時先停掉
+mise run app -- open <id>                   # --stop：還在跑時先停掉
 mise run app -- stop <id>
-mise run app -- rm <id>            # 只預覽；--apply 執行，--force 連未 commit 的改動一起刪
+mise run app -- rm <id>                     # 只刪 session 紀錄
 ```
 
 ## 設定
 
-`~/.config/agent-management/config.toml`，沒有這個檔時全用預設值：
+左下角的「設定」，或直接改 `~/.config/agent-management/config.toml`（視窗存檔時保留你寫的註解）。沒有這個檔時全用預設值：
 
 ```toml
 [terminal]
-# 不經 shell；{script} 會換成啟動腳本的路徑
-command = ["open", "-a", "Terminal", "{script}"]
-# command = ["open", "-a", "iTerm", "{script}"]
+app = "Terminal"           # App 名稱或路徑
+# 自訂指令（不經 shell，{script} 換成啟動腳本）；有這個鍵時取代 app
 # command = ["open", "-na", "Ghostty", "--args", "-e", "{script}"]
 
 [claude]
 program = "claude"
 # model = "opus"
-# 背景執行時的權限模式
-permission_mode = "acceptEdits"
-extra_args = []          # 例：["--allowedTools", "Bash(cargo *)"]
+permission_mode = "acceptEdits"   # 背景執行時的權限模式
+extra_args = []                   # 例：["--allowedTools", "Bash(cargo *)"]
 
-[worktree]
-directory = ".claude/worktrees"   # 相對路徑以 repo 根目錄為準
+[open]
+folder = "Finder"
+diff = ""                  # 之後的檢視功能用
+
+[open.files]               # 副檔名 → App，之後的檢視功能用
+# md = "TextEdit"
 ```
 
 ## 已知限制
@@ -59,11 +71,17 @@ directory = ".claude/worktrees"   # 相對路徑以 repo 根目錄為準
 - 只支援 Claude Code。
 - 背景執行沒有人可以按權限確認：預設 `acceptEdits` 下可以改檔，但需要確認的指令（多數 shell 指令）會被拒絕。
   要讓 agent 跑測試，用 `extra_args` 的 `--allowedTools` 放行，或改 `permission_mode`。
-- 背景執行不會出現 Claude Code 的資料夾信任提示，只用在你信任的 repo。
-- 在終端機接手時，第一次可能要回答資料夾信任提示。
+- 信任紀錄讀 `~/.claude.json`：git repo（含它的 worktree）看主 repo 有沒有信任過，不繼承上層資料夾；讀不出來時直接背景執行。
+- 在終端機裡完成的對話，agent 有交出格式正確的回報才會顯示摘要。
 - 在終端機裡的對話，只有 agent 交出格式正確的回報時才更新畫面。
-- 視窗裡不能移除有未 commit 改動的 worktree，要用 `rm <id> --apply --force`。
-- iTerm、Ghostty 的設定範例沒有實測過。
+- 視窗裡不能移除有未 commit 改動的 worktree，要用 `worktree rm <路徑> --apply --force`。
+- 有 child worktree 或有 session 正在使用的 worktree 不能移除。移除時，開在裡面的 session 紀錄一起刪掉。
+- 父子關係只是整理方式：child 不會帶著父 worktree 未 commit 的改動，agent 也只在自己的工作目錄裡工作。
+  同一個 repo 的 child 預設從父分支開，其他從該 repo 的 `HEAD`。
+- 同一個資料夾可以開多個 session，同時改檔會互相干擾。
+- 只有匯入範圍內 repo 的 worktree 會出現在樹裡；別處的 session 列在「其他」。
+- 掃描最多往下 6 層，略過隱藏資料夾、`node_modules`、`target`、`Library`。用命令列改過的結構，視窗要按「重新整理」。
+- 除了 macOS 的「終端機」，其他終端機 App 的開啟方式沒有實測過。
 
 ## 授權
 

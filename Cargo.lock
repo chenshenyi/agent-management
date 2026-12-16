@@ -145,6 +145,7 @@ dependencies = [
  "slint-build",
  "tempfile",
  "toml",
+ "toml_edit",
  "uuid",
 ]
 

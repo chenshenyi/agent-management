@@ -1,0 +1,181 @@
+// 輸入框與標籤。std-widgets 的 cupertino 樣式跟其他元件不搭，深色模式對比也低，所以自己畫
+
+import { Theme } from "../theme.slint";
+
+export component Heading inherits Text {
+    color: Theme.text;
+    font-size: Theme.font-heading;
+    font-weight: 600;
+}
+
+export component Body inherits Text {
+    color: Theme.text;
+    font-size: Theme.font-body;
+    wrap: word-wrap;
+}
+
+export component Caption inherits Text {
+    color: Theme.secondary;
+    font-size: Theme.font-small;
+    wrap: word-wrap;
+}
+
+export component TextField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <bool> enabled <=> input.enabled;
+    // 右側留給疊在上面的按鈕（搜尋框的清除鈕）
+    in property <length> trailing-space: 0px;
+    out property <bool> has-focus: input.has-focus;
+    callback edited(string);
+    callback accepted(string);
+    accessible-role: text-input;
+    accessible-enabled: root.enabled;
+    accessible-value <=> root.text;
+    accessible-placeholder-text: root.placeholder;
+    accessible-action-set-value(value) => {
+        root.text = value;
+        root.edited(value);
+    }
+    // 輔助功能（含 VoiceOver、自動化工具）的全選、選取範圍；跟 LineEdit 一樣
+    accessible-action-set-selection-offsets(anchor, focus) => { input.set-selection-offsets(anchor, focus); }
+    forward-focus: input;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    min-width: 120px;
+    height: 32px;
+    border-radius: Theme.radius-small;
+    background: Theme.input;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.input-border;
+    opacity: root.enabled ? 1 : 0.5;
+    // 取得焦點時外圈的光暈
+    if input.has-focus: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: parent.border-radius + 3px;
+        border-width: 3px;
+        border-color: Theme.accent-soft;
+    }
+    Rectangle {
+        x: 10px;
+        width: parent.width - 20px - root.trailing-space;
+        clip: true;
+        Text {
+            width: 100%;
+            height: 100%;
+            vertical-alignment: center;
+            text: root.text == "" && input.preedit-text == "" ? root.placeholder : "";
+            color: Theme.placeholder;
+            font-size: Theme.font-body;
+            overflow: elide;
+            accessible-role: none;
+        }
+        // 右鍵選單（cupertino LineEdit 也有，自己畫的輸入框要自己加）
+        ContextMenuArea {
+            enabled: root.enabled;
+            Menu {
+                MenuItem {
+                    title: "還原";
+                    activated => { input.undo(); }
+                }
+                MenuItem {
+                    title: "重做";
+                    activated => { input.redo(); }
+                }
+                MenuSeparator { }
+                MenuItem {
+                    title: "剪下";
+                    enabled: input.has-selection;
+                    activated => { input.cut(); }
+                }
+                MenuItem {
+                    title: "拷貝";
+                    enabled: input.has-selection;
+                    activated => { input.copy(); }
+                }
+                MenuItem {
+                    title: "貼上";
+                    activated => { input.paste(); }
+                }
+                MenuItem {
+                    title: "全選";
+                    enabled: root.text != "";
+                    activated => { input.select-all(); }
+                }
+            }
+            input := TextInput {
+                property <length> scroll: 0px;
+                x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.scroll));
+                width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                height: 100%;
+                single-line: true;
+                vertical-alignment: center;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                selection-background-color: Theme.accent.with-alpha(0.4);
+                selection-foreground-color: Theme.text;
+                accessible-role: none;
+                cursor-position-changed(position) => {
+                    if position.x + self.scroll < 0px {
+                        self.scroll = -position.x;
+                    } else if position.x + self.scroll > parent.width - self.text-cursor-width {
+                        self.scroll = parent.width - position.x - self.text-cursor-width;
+                    }
+                }
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(self.text); }
+            }
+        }
+    }
+}
+
+// 多行輸入框：文字超出高度時跟著游標捲動
+export component TextArea inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    forward-focus: input;
+    min-height: 80px;
+    border-radius: Theme.radius-small;
+    background: Theme.input;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.input-border;
+
+    Rectangle {
+        x: 10px;
+        y: 8px;
+        width: parent.width - 20px;
+        height: parent.height - 16px;
+        clip: true;
+        Text {
+            x: 0px;
+            y: 0px;
+            width: 100%;
+            text: root.text == "" && input.preedit-text == "" ? root.placeholder : "";
+            color: Theme.placeholder;
+            font-size: Theme.font-body;
+        }
+        input := TextInput {
+            property <length> scroll: 0px;
+            x: 0px;
+            y: self.scroll;
+            width: parent.width;
+            height: max(parent.height, self.preferred-height);
+            single-line: false;
+            wrap: word-wrap;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            selection-background-color: Theme.accent.with-alpha(0.4);
+            selection-foreground-color: Theme.text;
+            cursor-position-changed(position) => {
+                if position.y + self.scroll < 0px {
+                    self.scroll = -position.y;
+                } else if position.y + self.scroll > parent.height - 20px {
+                    self.scroll = parent.height - 20px - position.y;
+                }
+            }
+        }
+    }
+}

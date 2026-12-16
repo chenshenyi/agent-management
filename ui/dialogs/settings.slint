@@ -1,0 +1,151 @@
+import { AboutSlint, ScrollView } from "std-widgets.slint";
+import { DialogKind, Dialogs } from "state.slint";
+import { Theme } from "../theme.slint";
+import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { Body, Caption, Heading, TextArea, TextField } from "../controls/field.slint";
+import { Modal } from "../controls/modal.slint";
+import { Select } from "../controls/select.slint";
+
+component AppChoice inherits HorizontalLayout {
+    in property <string> label;
+    in-out property <string> value;
+    callback pick();
+    spacing: 8px;
+    Body {
+        text: root.label;
+        width: 90px;
+        vertical-alignment: center;
+    }
+    TextField {
+        text <=> root.value;
+        placeholder: "未設定";
+    }
+    ActionButton {
+        text: "選擇…";
+        clicked => {
+            root.pick();
+        }
+    }
+}
+
+export component SettingsDialog inherits Modal {
+    heading: "設定";
+
+    ScrollView {
+        preferred-height: 460px;
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            spacing: 10px;
+            padding-right: 12px;
+
+            Heading {
+                text: "終端機";
+            }
+            Select {
+                model: Dialogs.terminals;
+                current-index <=> Dialogs.terminal-index;
+            }
+            // 最後一項是自訂指令
+            if Dialogs.terminal-index == Dialogs.terminals.length - 1: Caption {
+                text: "一行一個參數，不經 shell；{script} 會換成啟動腳本的路徑。";
+            }
+            if Dialogs.terminal-index == Dialogs.terminals.length - 1: TextArea {
+                height: 100px;
+                text <=> Dialogs.custom-command;
+            }
+
+            Heading {
+                text: "開啟檔案用的 App";
+            }
+            AppChoice {
+                label: "資料夾";
+                value <=> Dialogs.folder-app;
+                pick => {
+                    Dialogs.pick-app("folder");
+                }
+            }
+            AppChoice {
+                label: "Diff";
+                value <=> Dialogs.diff-app;
+                pick => {
+                    Dialogs.pick-app("diff");
+                }
+            }
+            Caption {
+                text: "Diff 與副檔名的設定先存著，給之後的檢視功能用。";
+            }
+            for rule[index] in Dialogs.files: HorizontalLayout {
+                spacing: 8px;
+                Body {
+                    text: "." + rule.extension;
+                    width: 90px;
+                    vertical-alignment: center;
+                }
+                Body {
+                    text: rule.app;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                ActionButton {
+                    text: "刪除";
+                    kind: ButtonStyle.danger;
+                    clicked => {
+                        Dialogs.remove-file-rule(index);
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                TextField {
+                    text <=> Dialogs.new-extension;
+                    placeholder: "副檔名";
+                    min-width: 90px;
+                    horizontal-stretch: 0;
+                }
+                TextField {
+                    text <=> Dialogs.new-app;
+                    placeholder: "App";
+                }
+                ActionButton {
+                    text: "選擇…";
+                    clicked => {
+                        Dialogs.pick-app("new");
+                    }
+                }
+                ActionButton {
+                    text: "加入";
+                    enabled: Dialogs.new-extension != "" && Dialogs.new-app != "";
+                    clicked => {
+                        Dialogs.add-file-rule();
+                    }
+                }
+            }
+
+            AboutSlint {
+                height: 80px;
+            }
+        }
+    }
+    if Dialogs.message != "": Caption {
+        text: Dialogs.message;
+        color: Theme.danger;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        ActionButton {
+            text: "取消";
+            clicked => {
+                Dialogs.kind = DialogKind.none;
+            }
+        }
+        ActionButton {
+            text: "儲存";
+            kind: ButtonStyle.primary;
+            clicked => {
+                Dialogs.save-settings();
+            }
+        }
+    }
+}

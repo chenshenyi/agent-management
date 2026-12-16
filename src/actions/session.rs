@@ -1,0 +1,91 @@
+//! 開新 session、交代任務、移除 session。session 只記工作目錄，不建立也不刪除 worktree。
+
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use jiff::Timestamp;
+use serde_json::Value;
+use uuid::Uuid;
+
+use super::{Context, open, run};
+use crate::model::session::{FORMAT_VERSION, Session};
+use crate::model::trust;
+use crate::system::git;
+use crate::system::problem::{Outcome, Problem};
+
+const TITLE_LIMIT: usize = 32;
+const TERMINAL_TITLE: &str = "終端機";
+
+/// 任務交到哪裡去了
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Launch {
+    Background,
+    /// 資料夾還沒信任過，改在終端機開
+    Untrusted,
+    Terminal,
+}
+
+/// 建立 session 的紀錄；`title` 空白時取任務的第一行
+pub fn create(context: &Context, directory: &Path, title: &str, prompt: &str) -> Outcome<Session> {
+    let directory = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
+    let first_line = prompt.trim().lines().next().unwrap_or(TERMINAL_TITLE);
+    let title = match title.trim() {
+        "" => first_line.chars().take(TITLE_LIMIT).collect(),
+        given => given.to_owned(),
+    };
+    let session = Session {
+        version: FORMAT_VERSION,
+        id: Uuid::new_v4().to_string(),
+        title,
+        directory,
+        created_at: Timestamp::now().to_string(),
+    };
+    context.store.save(&session)?;
+    Ok(session)
+}
+
+fn trusted(context: &Context, directory: &Path) -> bool {
+    let base = env::var_os("CLAUDE_CONFIG_DIR").map_or_else(|| context.local.home.clone(), PathBuf::from);
+    let Ok(bytes) = fs::read(base.join(".claude.json")) else {
+        return true;
+    };
+    let state: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+    let toplevel = git::toplevel(directory);
+    let main = toplevel.as_ref().and_then(|_| git::worktrees(directory).ok()?.into_iter().next());
+    trust::is_trusted(&state, directory, toplevel.as_deref(), main.as_ref().map(|one| one.path.as_path()))
+}
+
+/// 交代任務：信任過的資料夾在背景無頭執行，否則在終端機開啟
+pub fn dispatch(context: &Context, session: &Session, prompt: &str) -> Outcome<Launch> {
+    if prompt.trim().is_empty() {
+        return Err(Problem::Refused("任務內容不可以是空的".to_owned()));
+    }
+    if trusted(context, &session.directory) {
+        run::start(context, session, prompt)?;
+        return Ok(Launch::Background);
+    }
+    view(context, session, prompt)?;
+    Ok(Launch::Untrusted)
+}
+
+/// 直接在終端機開；`prompt` 有內容就當第一句話
+pub fn view(context: &Context, session: &Session, prompt: &str) -> Outcome<Launch> {
+    if context.store.holder(&session.id)?.is_some() {
+        return Err(Problem::Refused("這個 session 正在使用中".to_owned()));
+    }
+    if !prompt.trim().is_empty() {
+        context.store.clear_outcome(&session.id)?;
+        context.store.set_pending(&session.id, Some(prompt))?;
+    }
+    open::open(context, session, false)?;
+    Ok(Launch::Terminal)
+}
+
+/// 刪掉 session 的狀態與回報；工作目錄與 Claude Code 的對話記錄保留
+pub fn remove(context: &Context, session: &Session) -> Outcome {
+    if context.store.holder(&session.id)?.is_some() {
+        return Err(Problem::Refused("這個 session 正在使用中，先停止它".to_owned()));
+    }
+    context.store.delete(&session.id)
+}

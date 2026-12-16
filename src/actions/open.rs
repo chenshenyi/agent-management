@@ -8,8 +8,8 @@ use std::thread;
 use std::time::Duration;
 
 use super::{Context, executable};
-use crate::session::claude::{self, quote};
-use crate::session::{Mode, Session};
+use crate::model::session::claude::{self, quote};
+use crate::model::session::{Mode, Session};
 use crate::system::config::SCRIPT_PLACEHOLDER;
 use crate::system::paths::{self, Local};
 use crate::system::problem::{Outcome, Problem};
@@ -65,7 +65,7 @@ pub fn open(context: &Context, session: &Session, stop_first: bool) -> Outcome {
     fs::write(&script, script_text(&context.local, &executable()?, &session.id))
         .and_then(|()| fs::set_permissions(&script, Permissions::from_mode(0o700)))
         .map_err(|error| Problem::io("寫入", &script, &error))?;
-    launch(&context.config.terminal.command, &script)
+    launch(&context.config.terminal.argv(), &script)
 }
 
 fn script_text(local: &Local, program: &Path, id: &str) -> String {
@@ -90,6 +90,17 @@ fn launch(command: &[String], script: &Path) -> Outcome {
     if status.success() { Ok(()) } else { Err(Problem::Fatal(format!("{program} 開終端機失敗（{status}）"))) }
 }
 
+/// 用設定的 App 開資料夾
+pub fn folder(context: &Context, directory: &Path) -> Outcome {
+    let app = &context.config.open.folder;
+    let status = paths::command("open")
+        .args(["-a", app])
+        .arg(directory)
+        .status()
+        .map_err(|error| Problem::Fatal(format!("執行 open 失敗：{error}")))?;
+    if status.success() { Ok(()) } else { Err(Problem::Fatal(format!("用 {app} 開啟失敗"))) }
+}
+
 /// `attach` 子命令：在目前的終端機接手對話，直到 claude 結束
 pub fn attach(context: &Context, id: &str) -> Outcome {
     let session = context.store.find(id)?;
@@ -99,10 +110,16 @@ pub fn attach(context: &Context, id: &str) -> Outcome {
         .map_err(|error| Problem::io("寫入", &settings_file, &error))?;
     let config = &context.config.claude;
     let exists = claude::conversation_exists(&context.local.home, &session.id);
+    let prompt = context.store.pending(&session.id);
     let mut command = paths::command(&config.program);
     command
-        .args(claude::terminal_args(config, &settings_file, &session.id, exists))
-        .current_dir(&session.worktree)
+        .args(claude::terminal_args(config, &settings_file, &session.id, exists, prompt.as_deref()))
+        .current_dir(&session.directory)
         .env_remove("CLAUDECODE");
-    command.status().map(drop).map_err(|error| Problem::Fatal(format!("執行 {} 失敗：{error}", config.program)))
+    let status = command.status();
+    // 對話沒建起來（例：信任提示選了離開）就留著，下次開啟再帶一次
+    if claude::conversation_exists(&context.local.home, &session.id) {
+        context.store.set_pending(&session.id, None)?;
+    }
+    status.map(drop).map_err(|error| Problem::Fatal(format!("執行 {} 失敗：{error}", config.program)))
 }

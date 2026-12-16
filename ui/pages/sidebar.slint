@@ -1,0 +1,125 @@
+import { ListView } from "std-widgets.slint";
+import { Row, Theme } from "../theme.slint";
+import { ActionButton, ButtonStyle, Icon } from "../controls/button.slint";
+
+component TreeRow inherits Rectangle {
+    in property <Row> entry;
+    in property <bool> selected;
+    callback select();
+    callback toggle();
+
+    height: 28px;
+    border-radius: 6px;
+    background: selected ? Theme.accent-soft : touch.has-hover ? Theme.card-hover : transparent;
+
+    touch := TouchArea {
+        clicked => {
+            root.select();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 4px + root.entry.depth * Theme.indent;
+        padding-right: 8px;
+        spacing: 5px;
+
+        Rectangle {
+            width: 14px;
+            if root.entry.expandable: Icon {
+                icon: root.entry.expanded ? @image-url("../icons/chevron-down.svg") : @image-url("../icons/chevron-right.svg");
+                tint: Theme.tertiary;
+                size: 11px;
+                y: (parent.height - self.height) / 2;
+            }
+            TouchArea {
+                enabled: root.entry.expandable;
+                clicked => {
+                    root.toggle();
+                }
+            }
+        }
+        Icon {
+            icon: root.entry.kind == "repository" ? @image-url("../icons/repository.svg")
+                : root.entry.kind == "worktree" ? @image-url("../icons/worktree.svg")
+                : root.entry.kind == "session" ? @image-url("../icons/session.svg")
+                : @image-url("../icons/folder.svg");
+            tint: root.entry.kind == "repository" || root.entry.kind == "worktree" ? Theme.accent : Theme.secondary;
+            size: 14px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.entry.label;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            font-weight: root.entry.kind == "repository" ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: root.entry.kind == "session" ? root.entry.state : root.entry.tag;
+            color: root.entry.attention ? Theme.warning : Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in property <[Row]> rows;
+    in property <string> selected;
+    in property <bool> scanning;
+    callback select(string);
+    callback toggle(string);
+    callback add-root();
+    callback rescan();
+    callback settings();
+
+    background: Theme.sidebar;
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            ActionButton {
+                text: "加入資料夾";
+                horizontal-stretch: 1;
+                clicked => {
+                    root.add-root();
+                }
+            }
+            ActionButton {
+                text: root.scanning ? "掃描中…" : "重新整理";
+                enabled: !root.scanning;
+                clicked => {
+                    root.rescan();
+                }
+            }
+        }
+
+        ListView {
+            for row in root.rows: TreeRow {
+                entry: row;
+                selected: row.key == root.selected;
+                select => {
+                    root.select(row.key);
+                }
+                toggle => {
+                    root.toggle(row.key);
+                }
+            }
+        }
+
+        ActionButton {
+            text: "設定";
+            has-icon: true;
+            icon: @image-url("../icons/gear.svg");
+            kind: ButtonStyle.ghost;
+            clicked => {
+                root.settings();
+            }
+        }
+    }
+}

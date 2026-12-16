@@ -1,0 +1,78 @@
+import { DialogKind, Dialogs } from "state.slint";
+import { Theme } from "../theme.slint";
+import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { Caption, TextField } from "../controls/field.slint";
+import { Modal } from "../controls/modal.slint";
+import { Select } from "../controls/select.slint";
+
+export component WorktreeDialog inherits Modal {
+    heading: Dialogs.parent-label == "" ? "新增 worktree" : "新增 child worktree";
+
+    if Dialogs.parent-label != "": Caption {
+        text: "掛在 " + Dialogs.parent-label + " 底下";
+    }
+    Caption {
+        text: "Repo";
+    }
+    Select {
+        model: Dialogs.repositories;
+        current-index <=> Dialogs.repository-index;
+        selected => {
+            Dialogs.repository-changed();
+        }
+    }
+    Caption {
+        text: "分支名稱";
+    }
+    TextField {
+        text <=> Dialogs.branch;
+        edited => {
+            Dialogs.branch-edited();
+        }
+    }
+    Caption {
+        text: Dialogs.branch-exists ? "這個分支已經存在，會直接取出" : "起點";
+    }
+    Select {
+        model: Dialogs.bases;
+        current-index <=> Dialogs.base-index;
+        enabled: !Dialogs.branch-exists;
+    }
+    Caption {
+        text: "放在哪個資料夾（留空用預設：" + Dialogs.default-location + "）";
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        TextField {
+            text <=> Dialogs.location;
+        }
+        ActionButton {
+            text: "選擇…";
+            clicked => {
+                Dialogs.pick-location();
+            }
+        }
+    }
+    if Dialogs.message != "": Caption {
+        text: Dialogs.message;
+        color: Theme.danger;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        ActionButton {
+            text: "取消";
+            clicked => {
+                Dialogs.kind = DialogKind.none;
+            }
+        }
+        ActionButton {
+            text: "新增";
+            kind: ButtonStyle.primary;
+            enabled: Dialogs.branch != "";
+            clicked => {
+                Dialogs.create-worktree();
+            }
+        }
+    }
+}

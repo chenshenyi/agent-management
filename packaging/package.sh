@@ -5,6 +5,17 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 APP_NAME="Agent Management.app"
 INSTALL_DIR="$HOME/Applications"
+ICON_DIR="target/icon"
+ICONSET="$ICON_DIR/AppIcon.iconset"
+
+# 從 packaging/icon.svg 產生各尺寸 PNG，iconutil 合成 AppIcon.icns
+rm -rf "$ICON_DIR"
+mkdir -p "$ICONSET"
+for size in 16 32 128 256 512; do
+    resvg -w "$size" -h "$size" packaging/icon.svg "$ICONSET/icon_${size}x${size}.png"
+    resvg -w "$((size * 2))" -h "$((size * 2))" packaging/icon.svg "$ICONSET/icon_${size}x${size}@2x.png"
+done
+iconutil -c icns "$ICONSET" -o "$ICON_DIR/AppIcon.icns"
 
 cargo bundle --release --format osx
 mkdir -p "$INSTALL_DIR"

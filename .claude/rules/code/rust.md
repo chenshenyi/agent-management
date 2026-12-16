@@ -33,13 +33,16 @@ paths:
 
 - 同一段對話同時只能有一個行程寫：啟動 claude 前先取得 `Store::acquire` 的鎖，狀態一律由鎖推導，不靠記下的 PID 猜。
 - 停止要等整個行程群組消失，不是等鎖放開。
-- 移除 session 不刪分支；worktree 有未 commit 的改動時，沒有 `--force` 就不移除。
+- 移除 session 只刪紀錄。移除 worktree 保留分支；有 child、有 session 正在使用、或有未 commit 改動（沒帶 `--force`）時不移除。
+- 只有 git 列為 linked worktree 的才會移除，repo 主要的 checkout 絕不動。
 - 不寫目標 repo 的 `.claude/settings*.json`：hook 只經 `--settings` 帶入該次啟動。
 
 ## 5. 視窗（Slint）
 
-- 畫面在 `ui/*.slint`；顏色、圓角、字級用 `Theme`（`ui/theme.slint`）。改完要看過截圖，深淺色都要能讀。
-- Slint 的 Royalty-free License 要求顯示 Slint 的標示：「新的 session」頁底部的 `AboutSlint` 不可移除。
+- 畫面在 `ui/`；顏色、圓角、字級用 `Theme`（`ui/theme.slint`）。改完要看過截圖，深淺色都要能讀。
+- 按鈕、輸入框、下拉選單用 `ui/controls/` 的自繪元件，不用 std-widgets 的（只用 ScrollView、ListView、AboutSlint）。
+- 對話框是蓋在主視窗上的 `Modal`，內容放 `Dialogs` 全域（`ui/dialogs/state.slint`）。
+- Slint 的 Royalty-free License 要求顯示 Slint 的標示：設定對話框與起始畫面的 `AboutSlint` 不可移除。
 
 ## 6. 測試
 

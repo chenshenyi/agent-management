@@ -1,10 +1,12 @@
 //! 使用者設定檔 `config.toml`；沒有檔案時全部用預設值，不認得的鍵視為錯誤。
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Deserialize;
+use toml_edit::{Array, DocumentMut, Item, Table, TomlError, value};
 
 use super::problem::{Outcome, Problem};
 
@@ -16,14 +18,50 @@ pub const SCRIPT_PLACEHOLDER: &str = "{script}";
 pub struct Config {
     pub terminal: Terminal,
     pub claude: Claude,
-    pub worktree: Worktree,
+    pub open: OpenWith,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct OpenWith {
+    /// 開資料夾用的 App
+    pub folder: String,
+    /// 看 diff 用的 App；空的是未設定
+    pub diff: String,
+    /// 副檔名（不含點）→ App
+    pub files: BTreeMap<String, String>,
+}
+
+impl Default for OpenWith {
+    fn default() -> Self {
+        Self { folder: "Finder".to_owned(), diff: String::new(), files: BTreeMap::new() }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Terminal {
-    /// 開終端機的指令與參數，不經 shell；其中一個參數要包含 `{script}`
+    /// 開啟腳本用的 App 名稱或路徑
+    pub app: String,
+    /// 自訂的指令與參數，不經 shell；不是空的時候取代 `app`，其中一個參數要包含 `{script}`
     pub command: Vec<String>,
+}
+
+impl Terminal {
+    /// 開終端機要執行的指令
+    pub fn argv(&self) -> Vec<String> {
+        if !self.command.is_empty() {
+            return self.command.clone();
+        }
+        let app = self.app.as_str();
+        // Ghostty 不接受直接開腳本檔，要用參數帶
+        let parts: &[&str] = if app.ends_with("Ghostty") || app.ends_with("Ghostty.app") {
+            &["open", "-na", app, "--args", "-e", SCRIPT_PLACEHOLDER]
+        } else {
+            &["open", "-a", app, SCRIPT_PLACEHOLDER]
+        };
+        parts.iter().map(|&part| part.to_owned()).collect()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -37,16 +75,9 @@ pub struct Claude {
     pub extra_args: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Worktree {
-    /// worktree 放哪裡；相對路徑以 repo 根目錄為準
-    pub directory: PathBuf,
-}
-
 impl Default for Terminal {
     fn default() -> Self {
-        Self { command: ["open", "-a", "Terminal", SCRIPT_PLACEHOLDER].map(str::to_owned).to_vec() }
+        Self { app: "Terminal".to_owned(), command: Vec::new() }
     }
 }
 
@@ -61,12 +92,6 @@ impl Default for Claude {
     }
 }
 
-impl Default for Worktree {
-    fn default() -> Self {
-        Self { directory: PathBuf::from(".claude/worktrees") }
-    }
-}
-
 impl Config {
     pub fn load(path: &Path) -> Outcome<Self> {
         match fs::read_to_string(path) {
@@ -77,9 +102,48 @@ impl Config {
     }
 }
 
+/// 把視窗能改的部分寫回設定檔，其他鍵與註解保留
+pub fn save(path: &Path, terminal: &Terminal, open: &OpenWith) -> Outcome {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(Problem::io("讀取", path, &error)),
+    };
+    let updated = edit(&text, terminal, open).map_err(|error| Problem::io("解析", path, &error))?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| Problem::io("建立", parent, &error))?;
+    }
+    fs::write(path, updated).map_err(|error| Problem::io("寫入", path, &error))
+}
+
+fn edit(text: &str, terminal: &Terminal, open: &OpenWith) -> Result<String, String> {
+    let mut document: DocumentMut = text.parse().map_err(|error: TomlError| error.to_string())?;
+    let section = table(document.as_table_mut(), "terminal")?;
+    section.insert("app", value(terminal.app.as_str()));
+    if terminal.command.is_empty() {
+        section.remove("command");
+    } else {
+        section.insert("command", value(terminal.command.iter().collect::<Array>()));
+    }
+    let opening = table(document.as_table_mut(), "open")?;
+    opening.insert("folder", value(open.folder.as_str()));
+    opening.insert("diff", value(open.diff.as_str()));
+    let mut files = Table::new();
+    for (extension, app) in &open.files {
+        files.insert(extension, value(app.as_str()));
+    }
+    opening.insert("files", Item::Table(files));
+    Ok(document.to_string())
+}
+
+fn table<'parent>(parent: &'parent mut Table, name: &str) -> Result<&'parent mut Table, String> {
+    let item = parent.entry(name).or_insert_with(|| Item::Table(Table::new()));
+    item.as_table_mut().ok_or_else(|| format!("{name} 不是 [{name}] 區段，請手動修改"))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::Config;
+    use super::{Config, OpenWith, Terminal, edit};
 
     #[test]
     fn partial_file_keeps_other_defaults() {
@@ -87,6 +151,16 @@ mod tests {
         assert_eq!(config.claude.model.as_deref(), Some("opus"));
         assert_eq!(config.claude.permission_mode, "acceptEdits");
         assert_eq!(config.terminal, Config::default().terminal);
+    }
+
+    #[test]
+    fn saving_keeps_comments_and_other_keys() {
+        let before = "# 我的設定\n[claude]\nmodel = \"opus\" # 常用\n";
+        let terminal = Terminal { app: "iTerm".to_owned(), ..Terminal::default() };
+        let after = edit(before, &terminal, &OpenWith::default()).unwrap();
+        assert!(after.contains("# 我的設定") && after.contains("# 常用"), "{after}");
+        let parsed: Config = toml::from_str(&after).unwrap();
+        assert_eq!((parsed.terminal.app.as_str(), parsed.claude.model.as_deref()), ("iTerm", Some("opus")));
     }
 
     #[test]

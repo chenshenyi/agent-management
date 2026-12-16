@@ -1,0 +1,45 @@
+// 對話框的內容與事件；由 src/gui/dialogs/ 填寫
+
+export enum DialogKind { none, worktree, location, settings }
+
+export struct FileRule {
+    extension: string,
+    app: string,
+}
+
+export global Dialogs {
+    in-out property <DialogKind> kind: DialogKind.none;
+    in property <string> message;
+
+    // 新增 worktree
+    in property <string> parent-label;
+    in property <[string]> repositories;
+    in-out property <int> repository-index;
+    in property <[string]> bases;
+    in-out property <int> base-index;
+    in-out property <string> branch;
+    in property <bool> branch-exists;
+    callback repository-changed();
+    callback branch-edited();
+    callback create-worktree();
+
+    // 新 worktree 的位置（新增與 repo 設定共用）
+    in-out property <string> location;
+    in property <string> default-location;
+    callback pick-location();
+    callback save-location();
+
+    // 總設定
+    in property <[string]> terminals;
+    in-out property <int> terminal-index;
+    in-out property <string> custom-command;
+    in-out property <string> folder-app;
+    in-out property <string> diff-app;
+    in property <[FileRule]> files;
+    in-out property <string> new-extension;
+    in-out property <string> new-app;
+    callback pick-app(string);
+    callback add-file-rule();
+    callback remove-file-rule(int);
+    callback save-settings();
+}

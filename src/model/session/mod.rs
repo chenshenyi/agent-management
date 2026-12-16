@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use report::{Delivery, Verdict};
 
 /// 狀態檔的格式版本（docs/formats.md）
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {
@@ -20,9 +20,8 @@ pub struct Session {
     /// 同時是 Claude Code 的 session id
     pub id: String,
     pub title: String,
-    pub repository: PathBuf,
-    pub worktree: PathBuf,
-    pub branch: String,
+    /// claude 的工作目錄：資料夾、repo 或 worktree
+    pub directory: PathBuf,
     /// RFC 3339
     pub created_at: String,
 }
@@ -57,6 +56,8 @@ pub enum State {
     Failed,
     NoReport,
     Interrupted,
+    /// 只在終端機用過，或還沒給過背景任務
+    Idle,
 }
 
 impl State {
@@ -91,6 +92,7 @@ impl State {
             Self::Failed => "失敗",
             Self::NoReport => "沒有回報",
             Self::Interrupted => "中斷",
+            Self::Idle => "閒置",
         }
     }
 }

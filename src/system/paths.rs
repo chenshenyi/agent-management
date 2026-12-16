@@ -38,6 +38,17 @@ impl Local {
         self.data_home.join(APP_DIR).join("sessions")
     }
 
+    pub fn workspace_file(&self) -> PathBuf {
+        self.data_home.join(APP_DIR).join("workspace.json")
+    }
+
+    /// 新 worktree 的預設位置：照 repo 相對家目錄的路徑分層，同名的 repo 不會撞在一起
+    pub fn worktree_directory(&self, repository: &Path) -> PathBuf {
+        let relative =
+            repository.strip_prefix(&self.home).or_else(|_| repository.strip_prefix("/")).unwrap_or(repository);
+        self.data_home.join(APP_DIR).join("worktrees").join(relative)
+    }
+
     pub fn config_file(&self) -> PathBuf {
         self.config_home.join(APP_DIR).join("config.toml")
     }

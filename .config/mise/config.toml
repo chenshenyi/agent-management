@@ -13,8 +13,9 @@ rust = { version = "1.100.0", components = "clippy,rustfmt" }
 # 依賴的授權、安全公告、來源（.config/deny.toml）與沒用到的依賴
 "aqua:EmbarkStudios/cargo-deny" = "0.22.0"
 "cargo:cargo-machete" = "0.10.1"
-# 打包 .app（讀 Cargo.toml 的 [package.metadata.bundle]）
+# 打包 .app（讀 Cargo.toml 的 [package.metadata.bundle]）與把 SVG 圖示轉成 PNG
 "cargo:cargo-bundle" = "0.12.0"
+"aqua:linebender/resvg" = "0.50.0"
 # 二進位素材（.gitattributes）與 commit 前的密鑰掃描（.config/git/betterleaks.toml）
 "aqua:git-lfs/git-lfs" = "3.8.1"
 "aqua:betterleaks/betterleaks" = "1.10.1"

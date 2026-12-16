@@ -1,19 +1,19 @@
-import { Button, HorizontalBox, LineEdit, ScrollView, VerticalBox } from "std-widgets.slint";
-import { Detail, Theme } from "theme.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Detail, Theme } from "../theme.slint";
+import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { Body, Caption, TextField } from "../controls/field.slint";
 
 component Section inherits VerticalLayout {
     in property <string> heading;
     in property <string> body;
     spacing: 4px;
 
-    Text {
+    Caption {
         text: root.heading;
-        color: Theme.secondary;
-        font-size: Theme.small;
+        font-weight: 600;
     }
-    Text {
+    Body {
         text: root.body;
-        wrap: word-wrap;
     }
 }
 
@@ -30,47 +30,43 @@ export component DetailPane inherits VerticalLayout {
 
     // 移除要按兩次；換到別的 session 就重來
     private property <string> confirming;
+    private property <bool> idle: !detail.running && !detail.in-terminal;
 
     spacing: 10px;
 
     Text {
         text: root.detail.title;
-        font-size: Theme.heading;
+        color: Theme.text;
+        font-size: Theme.font-title;
+        font-weight: 600;
         wrap: word-wrap;
     }
-    Text {
-        text: root.detail.state + " · " + root.detail.branch;
-        color: Theme.secondary;
-        overflow: elide;
-    }
-    Text {
-        text: root.detail.worktree;
-        color: Theme.secondary;
-        font-size: Theme.small;
-        overflow: elide;
+    Caption {
+        text: root.detail.state + " · " + root.detail.directory;
     }
 
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
-        Button {
-            text: root.detail.running ? "停止並在終端機開啟" : "在終端機開啟";
-            primary: true;
+        ActionButton {
+            text: root.detail.running ? "停止並在終端機查看" : "在終端機查看";
+            kind: ButtonStyle.primary;
             enabled: !root.detail.in-terminal;
             clicked => {
                 root.open();
             }
         }
-        Button {
+        ActionButton {
             text: "停止";
             enabled: root.detail.running;
             clicked => {
                 root.stop();
             }
         }
-        Button {
+        ActionButton {
             text: root.confirming == root.detail.id ? "再按一次確認移除" : "移除";
-            enabled: !root.detail.running && !root.detail.in-terminal;
+            kind: ButtonStyle.danger;
+            enabled: root.idle;
             clicked => {
                 if (root.confirming == root.detail.id) {
                     root.confirming = "";
@@ -112,16 +108,16 @@ export component DetailPane inherits VerticalLayout {
 
     HorizontalLayout {
         spacing: 8px;
-        follow-up := LineEdit {
-            placeholder-text: "回覆或追加指示（在背景執行）";
-            enabled: !root.detail.running && !root.detail.in-terminal;
+        follow-up := TextField {
+            placeholder: "回覆或追加指示（在背景執行）";
+            enabled: root.idle;
             accepted(text) => {
                 root.send(text);
             }
         }
-        Button {
+        ActionButton {
             text: "送出";
-            enabled: follow-up.enabled && follow-up.text != "";
+            enabled: root.idle && follow-up.text != "";
             clicked => {
                 root.send(follow-up.text);
             }

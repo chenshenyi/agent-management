@@ -1,0 +1,50 @@
+import { DialogKind, Dialogs } from "state.slint";
+import { Theme } from "../theme.slint";
+import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { Caption, TextField } from "../controls/field.slint";
+import { Modal } from "../controls/modal.slint";
+
+export component LocationDialog inherits Modal {
+    heading: "這個 repo 的 worktree 位置";
+
+    Caption {
+        text: "新 worktree 放在哪個資料夾。留空用預設：" + Dialogs.default-location;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        TextField {
+            text <=> Dialogs.location;
+            placeholder: "預設位置";
+        }
+        ActionButton {
+            text: "選擇…";
+            clicked => {
+                Dialogs.pick-location();
+            }
+        }
+    }
+    Caption {
+        text: "可以填絕對路徑、~/ 開頭，或相對 repo 根目錄。只影響之後新增的。";
+    }
+    if Dialogs.message != "": Caption {
+        text: Dialogs.message;
+        color: Theme.danger;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        ActionButton {
+            text: "取消";
+            clicked => {
+                Dialogs.kind = DialogKind.none;
+            }
+        }
+        ActionButton {
+            text: "儲存";
+            kind: ButtonStyle.primary;
+            clicked => {
+                Dialogs.save-location();
+            }
+        }
+    }
+}

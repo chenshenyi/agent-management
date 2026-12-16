@@ -1,0 +1,147 @@
+import { ScrollView } from "std-widgets.slint";
+import { Place, Theme } from "../theme.slint";
+import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { Caption, Heading, TextArea, TextField } from "../controls/field.slint";
+import { Select } from "../controls/select.slint";
+
+export component DirectoryPane inherits VerticalLayout {
+    in property <Place> place;
+    in property <[string]> parent-labels;
+    in-out property <int> parent-index;
+    in property <string> folder-app;
+
+    callback launch(string, string);
+    callback view-in-terminal(string, string);
+    callback new-worktree();
+    callback location-settings();
+    callback open-folder();
+    callback set-parent(int);
+    callback remove-worktree();
+    callback remove-root();
+
+    public function clear() {
+        title.text = "";
+        prompt.text = "";
+        confirming = false;
+    }
+
+    private property <bool> confirming;
+    private property <bool> git: place.kind == "repository" || place.kind == "worktree";
+
+    spacing: 10px;
+
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: root.place.title;
+            color: Theme.text;
+            font-size: Theme.font-title;
+            font-weight: 600;
+            overflow: elide;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+        if root.git: ActionButton {
+            text: root.place.kind == "worktree" ? "新增 child worktree" : "新增 worktree";
+            has-icon: true;
+            icon: @image-url("../icons/worktree.svg");
+            clicked => {
+                root.new-worktree();
+            }
+        }
+        if root.place.kind == "repository": ActionButton {
+            text: "設定";
+            has-icon: true;
+            icon: @image-url("../icons/gear.svg");
+            clicked => {
+                root.location-settings();
+            }
+        }
+    }
+    Caption {
+        text: root.place.path;
+    }
+
+    ScrollView {
+        VerticalLayout {
+            alignment: start;
+            spacing: 10px;
+            padding-right: 12px;
+
+            Heading {
+                text: "開啟 session";
+            }
+            title := TextField {
+                placeholder: "標題（可省略）";
+            }
+            prompt := TextArea {
+                height: 140px;
+                placeholder: "要 agent 做什麼";
+            }
+            Caption {
+                text: "在背景無頭執行。這個資料夾還沒在 Claude Code 信任過時，改在終端機開啟讓你確認。";
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                ActionButton {
+                    text: "在終端機開始";
+                    clicked => {
+                        root.view-in-terminal(title.text, prompt.text);
+                    }
+                }
+                ActionButton {
+                    text: "開始";
+                    kind: ButtonStyle.primary;
+                    enabled: prompt.text != "";
+                    clicked => {
+                        root.launch(title.text, prompt.text);
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                ActionButton {
+                    text: "用 " + root.folder-app + " 開啟資料夾";
+                    clicked => {
+                        root.open-folder();
+                    }
+                }
+                if root.place.is-root: ActionButton {
+                    text: "從清單移除（不動磁碟）";
+                    clicked => {
+                        root.remove-root();
+                    }
+                }
+            }
+
+            if root.place.kind == "worktree": Heading {
+                text: "掛在";
+            }
+            if root.place.kind == "worktree": Select {
+                model: root.parent-labels;
+                current-index <=> root.parent-index;
+                selected => {
+                    root.set-parent(root.parent-index);
+                }
+            }
+            if root.place.kind == "worktree": HorizontalLayout {
+                alignment: start;
+                ActionButton {
+                    text: root.confirming ? "再按一次確認移除" : "移除 worktree（分支保留）";
+                    kind: ButtonStyle.danger;
+                    clicked => {
+                        if (root.confirming) {
+                            root.confirming = false;
+                            root.remove-worktree();
+                        } else {
+                            root.confirming = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

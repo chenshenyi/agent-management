@@ -8,11 +8,13 @@ use std::thread;
 use std::time::Duration;
 
 use super::{Context, executable};
-use crate::session::{Exit, Mode, Session, claude, store::LOG};
+use crate::model::session::{
+    Exit, Mode, Session, claude,
+    store::{LOG, PROMPT},
+};
 use crate::system::paths;
 use crate::system::problem::{Outcome, Problem};
 
-const PROMPT: &str = "prompt.txt";
 const SETTINGS: &str = "settings.json";
 const WAIT_STEP: Duration = Duration::from_millis(50);
 const WAIT_ATTEMPTS: u32 = 100;
@@ -89,7 +91,7 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
     let mut command = paths::command(&config.program);
     command
         .args(claude::headless_args(config, &settings_file, &session.id, exists))
-        .current_dir(&session.worktree)
+        .current_dir(&session.directory)
         .env_remove("CLAUDECODE")
         .stdin(Stdio::piped())
         .stdout(log.try_clone().map_err(duplicate)?)

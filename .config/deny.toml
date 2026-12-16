@@ -18,7 +18,7 @@ allow = [
   "MPL-2.0",
   "Unicode-3.0",
   "Zlib",
-  # Slint：桌面 app 免授權費，條件是在畫面上放 Slint 標示（「新的 session」頁底部的 AboutSlint）
+  # Slint：桌面 app 免授權費，條件是在畫面上放 Slint 標示（設定對話框與起始畫面的 AboutSlint）
   "LicenseRef-Slint-Royalty-free-2.0",
   # rfd 在 Linux 上的系統匣（ksni）；等同公眾領域
   "Unlicense",

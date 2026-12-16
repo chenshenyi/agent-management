@@ -1,0 +1,24 @@
+// 蓋在整個視窗上的對話框
+
+import { Theme } from "../theme.slint";
+import { Card } from "card.slint";
+import { Heading } from "field.slint";
+
+export component Modal inherits Rectangle {
+    in property <string> heading;
+    background: Theme.scrim;
+    // 擋住底下的點擊
+    TouchArea { }
+    Card {
+        width: min(parent.width - 80px, 560px);
+        height: min(parent.height - 40px, self.preferred-height);
+        VerticalLayout {
+            padding: 22px;
+            spacing: 12px;
+            Heading {
+                text: root.heading;
+            }
+            @children
+        }
+    }
+}

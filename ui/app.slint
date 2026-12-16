@@ -1,125 +1,165 @@
-import { HorizontalBox, ListView, VerticalBox } from "std-widgets.slint";
-import { Detail, Row, Theme } from "theme.slint";
-import { DetailPane } from "detail.slint";
-import { NewSession } from "form.slint";
+import { AboutSlint } from "std-widgets.slint";
+import { Detail, Place, Row, Theme } from "theme.slint";
+import { DialogKind, Dialogs, FileRule } from "dialogs/state.slint";
+import { LocationDialog } from "dialogs/location.slint";
+import { SettingsDialog } from "dialogs/settings.slint";
+import { WorktreeDialog } from "dialogs/worktree.slint";
+import { DirectoryPane } from "pages/directory.slint";
+import { DetailPane } from "pages/session.slint";
+import { Sidebar } from "pages/sidebar.slint";
 
-export { Detail, Row }
+export { Detail, Dialogs, DialogKind, FileRule, Place, Row }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
-    preferred-width: 920px;
-    preferred-height: 620px;
+    preferred-width: 1000px;
+    preferred-height: 700px;
+    background: Theme.window;
 
     in property <[Row]> rows;
+    in property <string> selected;
+    in property <bool> scanning;
     in property <Detail> detail;
+    in property <Place> place;
+    in property <[string]> parent-labels;
+    in-out property <int> parent-index;
+    in property <string> folder-app;
     in property <string> message;
 
     callback select(string);
-    callback create(string, string, string);
-    callback pick-repository() -> string;
+    callback toggle(string);
+    callback add-root();
+    callback rescan();
+    callback settings();
+    callback remove-root();
+    callback launch(string, string);
+    callback view-in-terminal(string, string);
+    callback new-worktree();
+    callback location-settings();
+    callback open-folder();
+    callback set-parent(int);
+    callback remove-worktree();
     callback open();
     callback stop();
     callback send(string);
     callback remove();
-    // 成功後由程式呼叫，清掉輸入
-    callback created();
+    // 由程式呼叫，清掉輸入
+    callback selection-changed();
     callback sent();
 
-    private property <bool> creating: detail.id == "";
-
-    created => {
-        form.clear();
-        root.creating = false;
+    selection-changed => {
+        directory.clear();
     }
     sent => {
-        pane.clear();
+        session.clear();
     }
 
     HorizontalLayout {
-        Rectangle {
-            width: 280px;
-            background: Theme.sidebar;
-
-            VerticalBox {
-                SidebarItem := Rectangle {
-                    height: 36px;
-                    border-radius: Theme.radius;
-                    background: root.creating ? Theme.selected : transparent;
-                    Text {
-                        text: "＋ 新的 session";
-                    }
-                    TouchArea {
-                        clicked => {
-                            root.creating = true;
-                            root.select("");
-                        }
-                    }
-                }
-
-                ListView {
-                    for row in root.rows: Rectangle {
-                        height: 52px;
-                        border-radius: Theme.radius;
-                        background: row.id == root.detail.id ? Theme.selected : transparent;
-                        VerticalLayout {
-                            padding: 8px;
-                            spacing: 2px;
-                            Text {
-                                text: row.title;
-                                overflow: elide;
-                            }
-                            Text {
-                                text: row.state + " · " + row.repository;
-                                color: row.attention ? Theme.attention : Theme.secondary;
-                                font-size: Theme.small;
-                                overflow: elide;
-                            }
-                        }
-                        TouchArea {
-                            clicked => {
-                                root.creating = false;
-                                root.select(row.id);
-                            }
-                        }
-                    }
-                }
+        Sidebar {
+            width: 300px;
+            rows: root.rows;
+            selected: root.selected;
+            scanning: root.scanning;
+            select(key) => {
+                root.select(key);
+            }
+            toggle(key) => {
+                root.toggle(key);
+            }
+            add-root => {
+                root.add-root();
+            }
+            rescan => {
+                root.rescan();
+            }
+            settings => {
+                root.settings();
             }
         }
 
-        VerticalBox {
-            form := NewSession {
-                visible: root.creating;
-                height: root.creating ? self.preferred-height : 0px;
-                pick-repository => {
-                    root.pick-repository()
-                }
-                create(repository, title, prompt) => {
-                    root.create(repository, title, prompt);
-                }
-            }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 8px;
 
-            pane := DetailPane {
-                visible: !root.creating;
-                detail: root.detail;
-                open => {
-                    root.open();
+            // 三個畫面疊在一起，依選到的東西顯示其中一個
+            Rectangle {
+                vertical-stretch: 1;
+                directory := DirectoryPane {
+                    width: parent.width;
+                    height: parent.height;
+                    visible: root.place.kind != "";
+                    place: root.place;
+                    parent-labels: root.parent-labels;
+                    parent-index <=> root.parent-index;
+                    folder-app: root.folder-app;
+                    launch(title, prompt) => {
+                        root.launch(title, prompt);
+                    }
+                    view-in-terminal(title, prompt) => {
+                        root.view-in-terminal(title, prompt);
+                    }
+                    new-worktree => {
+                        root.new-worktree();
+                    }
+                    location-settings => {
+                        root.location-settings();
+                    }
+                    open-folder => {
+                        root.open-folder();
+                    }
+                    set-parent(index) => {
+                        root.set-parent(index);
+                    }
+                    remove-worktree => {
+                        root.remove-worktree();
+                    }
+                    remove-root => {
+                        root.remove-root();
+                    }
                 }
-                stop => {
-                    root.stop();
+
+                session := DetailPane {
+                    width: parent.width;
+                    height: parent.height;
+                    visible: root.detail.id != "";
+                    detail: root.detail;
+                    open => {
+                        root.open();
+                    }
+                    stop => {
+                        root.stop();
+                    }
+                    send(text) => {
+                        root.send(text);
+                    }
+                    remove => {
+                        root.remove();
+                    }
                 }
-                send(text) => {
-                    root.send(text);
-                }
-                remove => {
-                    root.remove();
+
+                if root.place.kind == "" && root.detail.id == "": VerticalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    Text {
+                        text: "加入資料夾，然後在左邊選 repo、資料夾或 session。";
+                        horizontal-alignment: center;
+                        color: Theme.secondary;
+                    }
+                    AboutSlint {
+                        height: 90px;
+                    }
                 }
             }
 
             if root.message != "": Text {
                 text: root.message;
-                color: Theme.attention;
+                color: Theme.warning;
                 wrap: word-wrap;
             }
         }
     }
+
+    if Dialogs.kind == DialogKind.worktree: WorktreeDialog { }
+    if Dialogs.kind == DialogKind.location: LocationDialog { }
+    if Dialogs.kind == DialogKind.settings: SettingsDialog { }
 }

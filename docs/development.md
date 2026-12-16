@@ -16,11 +16,14 @@
 
 | 模組 | 內容 |
 |---|---|
-| `actions/` | 命令列與視窗共用的動作：開新（`create`）、背景執行（`run`）、終端機與停止（`open`）、移除（`remove`） |
-| `session/` | session 的資料與狀態推導、回報格式（`report`）、Stop hook（`hook`）、狀態檔與鎖（`store`）、claude 參數（`claude`） |
+| `actions/` | 命令列與視窗共用的動作：`session`（開新、移除）、`worktree`（匯入、掃描、新增、改掛、移除）、`run`（背景執行）、`open`（終端機與停止） |
+| `model/session/` | session 的資料與狀態推導、回報格式、Stop hook、狀態檔與鎖、claude 參數 |
+| `model/workspace/` | `workspace.json`、資料夾掃描（`scan`）、把樹攤平成列（`tree`） |
 | `system/` | 錯誤、XDG 位置、設定檔、git |
+| `model/trust.rs` | Claude Code 是否信任某個資料夾 |
 | `cli/` | 參數解析與輸出 |
-| `gui/` | 視窗事件與顯示；畫面在 `ui/` |
+| `gui/` | 視窗事件與顯示，`dialogs/` 是對話框 |
+| `ui/` | `controls/`（自繪元件）、`pages/`、`dialogs/`、`icons/` |
 
 ## 行程
 

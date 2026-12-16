@@ -1,0 +1,136 @@
+//! 工作區：匯入的根資料夾、每個 repo 的 worktree 位置、worktree 之間的父子關係。
+//! worktree 本身以 git 為準，這裡只記 git 沒有的事。
+
+pub mod scan;
+pub mod tree;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File};
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::system::problem::{Outcome, Problem};
+
+const VERSION: u32 = 1;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Workspace {
+    pub version: u32,
+    pub roots: BTreeSet<PathBuf>,
+    /// repo → 新 worktree 放的資料夾（絕對路徑，或相對 repo 根目錄）
+    pub worktree_directories: BTreeMap<PathBuf, PathBuf>,
+    /// 子 worktree → 父 worktree（可以分屬不同 repo）
+    pub parents: BTreeMap<PathBuf, PathBuf>,
+}
+
+impl Workspace {
+    /// 往上追父節點；繞成環時當作沒有父節點
+    pub fn parent_of(&self, child: &Path) -> Option<&Path> {
+        let parent = self.parents.get(child)?;
+        let mut seen = BTreeSet::from([child]);
+        let mut current = Some(parent);
+        while let Some(path) = current {
+            if !seen.insert(path) {
+                return None;
+            }
+            current = self.parents.get(path);
+        }
+        Some(parent)
+    }
+
+    /// `ancestor` 是不是 `path` 本身或它的祖先
+    pub fn descends_from(&self, path: &Path, ancestor: &Path) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut current = Some(path);
+        while let Some(one) = current {
+            if one == ancestor {
+                return true;
+            }
+            if !seen.insert(one) {
+                break;
+            }
+            current = self.parents.get(one).map(PathBuf::as_path);
+        }
+        false
+    }
+
+    /// 改掛到 `parent` 底下（`None` 是回到自己的 repo 底下）
+    pub fn set_parent(&mut self, child: &Path, parent: Option<&Path>) -> Result<(), String> {
+        let Some(parent) = parent else {
+            self.parents.remove(child);
+            return Ok(());
+        };
+        if self.descends_from(parent, child) {
+            return Err("不能掛到自己或自己的子 worktree 底下".to_owned());
+        }
+        self.parents.insert(child.to_path_buf(), parent.to_path_buf());
+        Ok(())
+    }
+}
+
+/// `workspace.json`
+#[derive(Debug, Clone)]
+pub struct WorkspaceFile {
+    path: PathBuf,
+}
+
+impl WorkspaceFile {
+    pub const fn new(path: PathBuf) -> Self {
+        Self { path }
+    }
+
+    pub fn load(&self) -> Outcome<Workspace> {
+        match fs::read(&self.path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| Problem::io("解析", &self.path, &error)),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(Workspace::default()),
+            Err(error) => Err(Problem::io("讀取", &self.path, &error)),
+        }
+    }
+
+    /// 讀、改、寫整段持有鎖，視窗與命令列同時改不會互相蓋掉
+    pub fn update(&self, change: impl FnOnce(&mut Workspace) -> Outcome) -> Outcome {
+        let failed = |error| Problem::io("寫入", &self.path, &error);
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent).map_err(failed)?;
+        }
+        let lock = File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.path.with_extension("lock"))
+            .map_err(failed)?;
+        lock.lock().map_err(failed)?;
+        let mut workspace = self.load()?;
+        change(&mut workspace)?;
+        workspace.version = VERSION;
+        let bytes = serde_json::to_vec_pretty(&workspace).map_err(|error| Problem::io("序列化", &self.path, &error))?;
+        let temporary = self.path.with_extension("partial");
+        fs::write(&temporary, bytes).map_err(failed)?;
+        fs::rename(&temporary, &self.path).map_err(failed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::Workspace;
+
+    #[test]
+    fn parent_cycles_are_refused() {
+        let [a, b, c] = ["/a", "/b", "/c"].map(Path::new);
+        let mut workspace = Workspace::default();
+        workspace.set_parent(b, Some(a)).unwrap();
+        workspace.set_parent(c, Some(b)).unwrap();
+        for child in [a, b] {
+            let error = workspace.set_parent(child, Some(c)).unwrap_err();
+            assert!(error.contains("子 worktree"), "{child:?} {error}");
+        }
+        // 手改檔案造成的環不能讓追父節點停不下來
+        workspace.parents.insert(a.to_path_buf(), c.to_path_buf());
+        assert_eq!(workspace.parent_of(a), None);
+    }
+}

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-管理多個 Claude Code agent session 的 Rust 工具（macOS）：每個 session 一個 git worktree，平常無頭執行，使用者只看固定格式的結果回報，
+以 repo 與 worktree 為主，管理多個 Claude Code agent session 的 Rust 工具（macOS）：session 可以開在任何資料夾、repo 或 worktree，平常無頭執行，使用者只看固定格式的結果回報，
 需要時在終端機用 `--resume` 接手。本程式不內嵌終端機，也不呈現 agent 的中間過程。
 同一支執行檔沒帶子命令開視窗（Slint，畫面在 `ui/`），帶子命令是命令列版。
 
@@ -30,3 +30,7 @@
 - 對話存在 `~/.claude/projects/<工作目錄>/<session id>.jsonl`，同一個工作目錄下 `--resume <id>` 接得起來。
 - claude 收到 SIGTERM 後過幾秒才結束。
 - 沒信任過的資料夾，互動模式會先問是否信任；`--print` 不問。
+- 2026-12-16：`mise` 對已信任 repo 開出的 worktree（放在別的位置）不會再要求信任。
+- 2026-12-16 信任提示：git repo 只看主 repo 根目錄（`~/.claude.json` 的 `projects.<路徑>.hasTrustDialogAccepted`），不繼承 repo 外的資料夾；
+  它的 worktree 跟著主 repo；一般資料夾繼承上層。規則在 `src/model/trust.rs`。
+- 2026-12-16：從 Claude Code 裡啟動的互動 claude（環境帶 `CLAUDE_CODE_*`）不存對話；測接手流程要先清掉這些變數。

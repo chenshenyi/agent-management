@@ -59,9 +59,19 @@ pub fn headless_args(config: &Claude, settings_file: &Path, id: &str, exists: bo
 }
 
 /// 在終端機接手的參數
-pub fn terminal_args(config: &Claude, settings_file: &Path, id: &str, exists: bool) -> Vec<String> {
+pub fn terminal_args(
+    config: &Claude,
+    settings_file: &Path,
+    id: &str,
+    exists: bool,
+    prompt: Option<&str>,
+) -> Vec<String> {
     let mut args = session_args(id, exists).to_vec();
     args.extend(common(config, settings_file));
+    if let Some(prompt) = prompt {
+        // `--` 之後的不會被當成參數
+        args.extend(["--".to_owned(), prompt.to_owned()]);
+    }
     args
 }
 
@@ -91,7 +101,8 @@ mod tests {
     fn permission_mode_is_only_forced_headless() {
         let config = Claude::default();
         let headless = headless_args(&config, Path::new("s.json"), "id", false);
-        let terminal = terminal_args(&config, Path::new("s.json"), "id", true);
+        let terminal = terminal_args(&config, Path::new("s.json"), "id", true, Some("-x"));
+        assert!(terminal.ends_with(&["--".to_owned(), "-x".to_owned()]));
         assert!(headless.windows(2).any(|pair| pair == ["--session-id", "id"]));
         assert!(headless.contains(&"--permission-mode".to_owned()));
         assert!(terminal.windows(2).any(|pair| pair == ["--resume", "id"]));

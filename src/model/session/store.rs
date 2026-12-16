@@ -18,7 +18,9 @@ const DELIVERY: &str = "result.json";
 const EXIT: &str = "exit.json";
 const HOLDER: &str = "holder.json";
 const LOCK: &str = "run.lock";
+const PENDING: &str = "pending.txt";
 pub const LOG: &str = "run.log";
+pub const PROMPT: &str = "prompt.txt";
 const LOG_TAIL_LINES: usize = 20;
 
 /// 別的行程查狀態時會短暫鎖住檔案，取得鎖要重試
@@ -111,9 +113,23 @@ impl Store {
         write_json(&self.directory(id).join(EXIT), exit)
     }
 
+    /// 等終端機帶給 claude 的第一句話
+    pub fn pending(&self, id: &str) -> Option<String> {
+        fs::read_to_string(self.directory(id).join(PENDING)).ok()
+    }
+
+    pub fn set_pending(&self, id: &str, prompt: Option<&str>) -> Outcome {
+        let path = self.directory(id).join(PENDING);
+        let outcome = prompt.map_or_else(|| fs::remove_file(&path), |text| fs::write(&path, text));
+        match outcome {
+            Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io("寫入", &path, &error)),
+            _ => Ok(()),
+        }
+    }
+
     /// 開始新一輪前清掉上一輪的回報與結束紀錄
     pub fn clear_outcome(&self, id: &str) -> Outcome {
-        for name in [DELIVERY, EXIT, LOG] {
+        for name in [DELIVERY, EXIT, LOG, PROMPT] {
             let path = self.directory(id).join(name);
             match fs::remove_file(&path) {
                 Ok(()) => {}
@@ -164,7 +180,10 @@ impl Store {
 
     pub fn state(&self, id: &str) -> Outcome<State> {
         let holder = self.holder(id)?.map(|holder| holder.mode);
-        Ok(State::derive(holder, self.delivery(id)?.as_ref(), self.exit(id)?.as_ref()))
+        let state = State::derive(holder, self.delivery(id)?.as_ref(), self.exit(id)?.as_ref());
+        // 沒給過背景任務就沒有「中斷」可言
+        let idle = state == State::Interrupted && !self.directory(id).join(PROMPT).exists();
+        Ok(if idle { State::Idle } else { state })
     }
 }
 
@@ -188,8 +207,8 @@ fn write_json(path: &Path, value: &impl Serialize) -> Outcome {
 mod tests {
     use std::fs;
 
-    use super::Store;
-    use crate::session::{Mode, State};
+    use super::{PROMPT, Store};
+    use crate::model::session::{Mode, State};
 
     #[test]
     fn lease_marks_session_in_use_until_dropped() {
@@ -200,6 +219,8 @@ mod tests {
         assert_eq!(store.state("one").unwrap(), State::Running);
         assert!(store.acquire("one", Mode::Terminal).is_err());
         drop(lease);
+        assert_eq!(store.state("one").unwrap(), State::Idle);
+        fs::write(store.directory("one").join(PROMPT), "x").unwrap();
         assert_eq!(store.state("one").unwrap(), State::Interrupted);
     }
 }

@@ -1,0 +1,13 @@
+import { Theme } from "../theme.slint";
+
+export component Card inherits Rectangle {
+    // Rectangle 預設會撐滿剩餘高度；卡片預設依內容高度，需要撐開的地方再設 vertical-stretch: 1
+    vertical-stretch: 0;
+    background: Theme.card;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: Theme.dark ? 0px : 10px;
+    drop-shadow-color: #0000000d;
+    drop-shadow-offset-y: 2px;
+}
