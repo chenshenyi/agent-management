@@ -3,8 +3,8 @@
 use clap::Subcommand;
 use serde_json::{Value, json};
 
-use super::output::Output;
 use crate::actions::Context;
+use crate::cli::output::Output;
 use crate::model::settings::{FILES_PREFIX, Kind, SETTINGS, change, values};
 use crate::system::config::{Config as Settings, apply};
 use crate::system::problem::{Outcome, Problem};

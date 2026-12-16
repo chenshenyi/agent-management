@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 use serde_json::{Value, json};
 
-use super::output::Output;
+use crate::actions::session::open;
 use crate::actions::worktree::NewWorktree;
-use crate::actions::{Context, open, worktree as actions};
+use crate::actions::{Context, worktree as actions};
+use crate::cli::output::Output;
 use crate::model::workspace::tree::{self, Item, Line};
 use crate::system::problem::Outcome;
 

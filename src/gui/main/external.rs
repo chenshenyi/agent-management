@@ -1,0 +1,75 @@
+//! 視窗外面來的變化：命令列改了檔案、或送指令給視窗。
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use super::super::{Gui, inspector, settings};
+use super::events::{self, DIRECTORY_PREFIX};
+use crate::model::panel::Command;
+use crate::system::config::Config;
+
+/// workspace.json、config.toml 的修改時間
+pub fn stamps(gui: &Gui) -> (Option<SystemTime>, Option<SystemTime>) {
+    let context = gui.context.borrow();
+    let modified = |path: PathBuf| fs::metadata(path).and_then(|metadata| metadata.modified()).ok();
+    (modified(context.local.workspace_file()), modified(context.local.config_file()))
+}
+
+/// 命令列（或手動）改了工作區或設定檔就跟上
+pub fn follow_files(gui: &Gui) {
+    let now = stamps(gui);
+    let before = gui.seen.replace(now);
+    if now.0 != before.0 {
+        gui.rescan();
+    }
+    if now.1 != before.1 {
+        let loaded = Config::load(&gui.context.borrow().local.config_file());
+        match loaded {
+            Ok(config) => {
+                gui.context.borrow_mut().config = config;
+                gui.fill_form();
+                if let Some(window) = gui.window.upgrade() {
+                    settings::follow(gui, &window);
+                }
+            }
+            Err(problem) => gui.say(&problem.to_string()),
+        }
+    }
+}
+
+fn show_main(gui: &Gui) {
+    if let Some(window) = gui.window.upgrade() {
+        window.set_page(0);
+    }
+}
+
+pub fn run_panel_commands(gui: &Gui) {
+    let commands = match gui.panel.take() {
+        Ok(commands) => commands,
+        Err(problem) => return gui.say(&problem.to_string()),
+    };
+    for command in commands {
+        match command {
+            Command::Select { target } => {
+                show_main(gui);
+                if Path::new(&target).is_absolute() {
+                    gui.select(&format!("{DIRECTORY_PREFIX}{target}"));
+                } else {
+                    gui.select(&format!("session:{target}"));
+                }
+            }
+            Command::Toggle { target } => events::toggle(gui, &format!("{DIRECTORY_PREFIX}{}", target.display())),
+            Command::Settings { repository } => settings::show(gui, repository.as_deref()),
+            Command::Rescan => gui.rescan(),
+            Command::Sidebar { side, open } => inspector::set_sidebar(gui, side, open),
+            Command::Tab { tab } => inspector::set_tab(gui, tab),
+            Command::View { path, line } => inspector::show_file(gui, &path, line),
+            Command::Diff { directory, file, staged } => {
+                // 先選到那個資料夾，右側欄與 diff 才是同一個 repo
+                gui.select(&format!("{DIRECTORY_PREFIX}{}", directory.display()));
+                inspector::show_diff(gui, file, staged);
+            }
+        }
+    }
+}

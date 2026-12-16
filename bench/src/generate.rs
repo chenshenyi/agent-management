@@ -20,6 +20,9 @@ pub struct Shape {
     pub empty_folders: usize,
     pub worktrees: usize,
     pub sessions: usize,
+    /// 另外做一個大 repo 的檔案數（0 是不做），量右側欄用
+    pub big_files: usize,
+    pub big_changed: usize,
 }
 
 fn failed(what: &str, path: &Path) -> impl FnOnce(io::Error) -> String {
@@ -70,6 +73,25 @@ fn write(path: &Path, content: &str) -> Result<(), String> {
     fs::write(path, content).map_err(failed("寫入", path))
 }
 
+/// 一個檔案很多的 repo：每個資料夾 100 個檔案，commit 後改掉一部分
+fn big_repository(path: &Path, files: usize, changed: usize) -> Result<(), String> {
+    fs::create_dir_all(path).map_err(failed("建立", path))?;
+    git(path, &["init", "-q", "-b", "main"])?;
+    let file = |index: usize| {
+        let folder = index.checked_div(100).unwrap_or_default();
+        path.join(format!("dir-{folder:04}")).join(format!("file-{index:06}.txt"))
+    };
+    for index in 0..files {
+        write(&file(index), &"一行假內容 needle\n".repeat(20))?;
+    }
+    git(path, &["add", "-A"])?;
+    git(path, &["commit", "-q", "-m", "big"])?;
+    for index in 0..changed.min(files) {
+        write(&file(index), "改過了\n")?;
+    }
+    Ok(())
+}
+
 /// 重新產生整份假資料
 pub fn generate(sandbox: &Sandbox, shape: Shape) -> Result<(), String> {
     match fs::remove_dir_all(&sandbox.root) {
@@ -95,6 +117,9 @@ pub fn generate(sandbox: &Sandbox, shape: Shape) -> Result<(), String> {
 
     // worktree 輪流分給各 repo；每五個有四個掛在前一個底下，做出跨 repo 的長鏈
     let worktree_root = sandbox.data().join("worktrees");
+    if shape.big_files > 0 {
+        big_repository(&tree.join("big"), shape.big_files, shape.big_changed)?;
+    }
     let mut worktrees = Vec::new();
     let mut parents = BTreeMap::new();
     for (index, repository) in (0..shape.worktrees).zip(repositories.iter().cycle()) {

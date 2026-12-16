@@ -1,0 +1,108 @@
+// 右側欄與中間欄檔案畫面的內容與事件；由 src/gui/inspector/ 填寫
+
+import { Theme } from "../../theme.slint";
+
+// status：0 無、1 忽略、2 未追蹤、3 新增、4 改名、5 修改、6 刪除、7 衝突
+export struct FileRow {
+    path: string,
+    name: string,
+    depth: int,
+    directory: bool,
+    expanded: bool,
+    status: int,
+    letter: string,
+}
+
+export struct HitRow {
+    header: bool,
+    path: string,
+    line: int,
+    before: string,
+    found: string,
+    after: string,
+}
+
+export struct ChangeRow {
+    header: bool,
+    staged: bool,
+    label: string,
+    path: string,
+    letter: string,
+    status: int,
+}
+
+// kind：0 一般、1 新增、2 刪除、3 說明
+export struct ViewRow {
+    old: string,
+    new: string,
+    text: string,
+    kind: int,
+}
+
+export global Status {
+    public pure function color(status: int) -> color {
+        return status == 1 ? Theme.tertiary
+            : status == 2 ? Theme.git-untracked
+            : status == 3 ? Theme.git-added
+            : status == 4 ? Theme.git-renamed
+            : status == 5 ? Theme.git-modified
+            : status == 6 ? Theme.git-deleted
+            : status == 7 ? Theme.git-conflict
+            : Theme.text;
+    }
+}
+
+export global Inspector {
+    in-out property <bool> left-open: true;
+    in-out property <bool> right-open: true;
+    in-out property <int> tab;
+    // 目前看的資料夾；空的代表沒有
+    in property <string> root;
+
+    // 文件
+    in property <[FileRow]> files;
+    in-out property <string> filter;
+    in-out property <bool> changed-only;
+    in property <string> files-note;
+
+    // 搜尋
+    in-out property <string> query;
+    in-out property <string> include;
+    in-out property <string> exclude;
+    in-out property <bool> regex;
+    in-out property <bool> case-sensitive;
+    in-out property <bool> advanced;
+    in property <[HitRow]> hits;
+    in property <string> search-status;
+
+    // Git
+    in property <[ChangeRow]> changes;
+    in property <string> branch;
+    in property <bool> repository;
+    in property <bool> has-staged;
+    in-out property <string> commit-message;
+    in property <string> git-message;
+    in property <string> git-warning;
+
+    // 中間欄的檔案畫面
+    in property <string> view-title;
+    in property <string> view-note;
+    in property <[ViewRow]> view-lines;
+    // 要捲到並標出的行（從 1 起算），0 是沒有
+    in property <int> view-highlight;
+    // 最長那行的字數，決定橫向捲動的寬度
+    in property <int> view-columns;
+
+    callback layout-changed();
+    callback refresh();
+    callback file-clicked(string, bool);
+    callback filter-changed();
+    callback run-search();
+    callback open-hit(string, int);
+    callback open-change(string, bool);
+    callback stage(string);
+    callback unstage(string);
+    callback commit();
+    callback open-external();
+    callback close-view();
+}

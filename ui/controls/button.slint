@@ -73,3 +73,35 @@ export component ActionButton inherits Rectangle {
     }
 }
 
+
+// 按下去保持開著的小按鈕
+export component ToggleChip inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    callback toggled();
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    height: 26px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: root.checked ? Theme.accent : Theme.border;
+    background: root.checked ? Theme.accent-soft : touch.has-hover ? Theme.card-hover : Theme.card;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.text;
+            color: root.checked ? Theme.accent : Theme.text;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled();
+        }
+    }
+}

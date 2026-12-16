@@ -6,8 +6,8 @@ use std::rc::Rc;
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString};
 
 use super::Gui;
+use super::main::view::{list, short};
 use super::ui::{AppWindow, LocationRow, RootRow, SettingRow, Settings};
-use super::view::{list, short};
 use crate::actions::worktree;
 use crate::model::settings::{FILES_PREFIX, Kind, SETTINGS, Section, change, values};
 use crate::system::config::{Change, Config, apply};
@@ -304,7 +304,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let settings = window.global::<Settings<'_>>();
     on!(window, on_settings, |target, _shown| show(&target, None));
     on!(window, on_location_settings, |target, _shown| {
-        if let Ok(repository) = super::events::selected_directory(&target) {
+        if let Ok(repository) = super::main::events::selected_directory(&target) {
             show(&target, Some(&repository));
         }
     });

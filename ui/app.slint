@@ -8,13 +8,40 @@ import { WorktreeDialog } from "dialogs/worktree.slint";
 import { DirectoryPane } from "pages/directory.slint";
 import { DetailPane } from "pages/session.slint";
 import { Sidebar } from "pages/sidebar.slint";
+import { InspectorPanel } from "pages/inspector/panel.slint";
+import { ChangeRow, FileRow, HitRow, Inspector, ViewRow } from "pages/inspector/state.slint";
+import { ViewerPage } from "pages/viewer.slint";
+import { Icon } from "controls/button.slint";
 
-export { Detail, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, SettingRow, Settings }
+export { ChangeRow, Detail, FileRow, HitRow, Inspector, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, SettingRow, Settings }
+
+component PanelToggle inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> active;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.label;
+    width: 28px;
+    height: 24px;
+    border-radius: 6px;
+    background: touch.has-hover ? Theme.card-hover : transparent;
+    Icon {
+        icon: root.icon;
+        tint: root.active ? Theme.accent : Theme.secondary;
+        size: 16px;
+    }
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
 
 export component AppWindow inherits Window {
     title: "Agent Management";
-    preferred-width: 1000px;
-    preferred-height: 700px;
+    preferred-width: 1320px;
+    preferred-height: 780px;
     background: Theme.window;
 
     in property <[Row]> rows;
@@ -27,7 +54,7 @@ export component AppWindow inherits Window {
     in property <string> folder-app;
     in property <string> message;
     in property <string> busy;
-    // 0 主畫面、1 設定頁
+    // 0 主畫面、1 設定頁、2 檔案畫面
     in-out property <int> page;
 
     callback select(string);
@@ -60,7 +87,8 @@ export component AppWindow inherits Window {
 
     HorizontalLayout {
         Sidebar {
-            width: 300px;
+            width: Inspector.left-open ? 300px : 0px;
+            visible: Inspector.left-open;
             rows: root.rows;
             selected: root.selected;
             scanning: root.scanning;
@@ -83,7 +111,33 @@ export component AppWindow inherits Window {
 
         VerticalLayout {
             padding: 16px;
+            padding-top: 6px;
             spacing: 8px;
+            horizontal-stretch: 1;
+            min-width: 420px;
+
+            // 兩邊側欄的開關
+            HorizontalLayout {
+                PanelToggle {
+                    icon: @image-url("icons/panel-left.svg");
+                    label: "左側欄";
+                    active: Inspector.left-open;
+                    clicked => {
+                        Inspector.left-open = !Inspector.left-open;
+                        Inspector.layout-changed();
+                    }
+                }
+                Rectangle { }
+                PanelToggle {
+                    icon: @image-url("icons/panel-right.svg");
+                    label: "右側欄";
+                    active: Inspector.right-open;
+                    clicked => {
+                        Inspector.right-open = !Inspector.right-open;
+                        Inspector.layout-changed();
+                    }
+                }
+            }
 
             // 三個畫面疊在一起，依選到的東西顯示其中一個
             Rectangle {
@@ -146,6 +200,11 @@ export component AppWindow inherits Window {
                     height: parent.height;
                 }
 
+                if root.page == 2: ViewerPage {
+                    width: parent.width;
+                    height: parent.height;
+                }
+
                 if root.page == 0 && root.place.kind == "" && root.detail.id == "": VerticalLayout {
                     alignment: center;
                     spacing: 12px;
@@ -169,6 +228,11 @@ export component AppWindow inherits Window {
                 color: Theme.warning;
                 wrap: word-wrap;
             }
+        }
+
+        InspectorPanel {
+            width: Inspector.right-open ? 360px : 0px;
+            visible: Inspector.right-open;
         }
     }
 

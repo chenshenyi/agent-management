@@ -21,6 +21,10 @@ serde_json = "1.0.157"
 toml = "1.2.3"
 # 視窗改設定時保留使用者在 config.toml 寫的註解
 toml_edit = "0.25.21"
+# 走訪資料夾並照 .gitignore 略過；include／exclude 的 pattern（ripgrep 的那套）
+ignore = "0.4.35"
+# 搜尋檔案內容
+regex = "1.13.2"
 # 建立時間與回報時間
 jiff = "1.1.1"
 # session 識別碼（claude --session-id 要求 UUID）

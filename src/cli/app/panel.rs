@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 
 use crate::actions::Context;
-use crate::model::panel::{Command, Panel};
+use crate::model::panel::{Command, Panel, Side, Tab};
 use crate::system::problem::{Outcome, Problem};
 
 #[derive(Debug, Subcommand)]
@@ -23,6 +23,28 @@ pub enum Ui {
     },
     /// 重新掃描資料夾
     Rescan,
+    /// 展開側欄
+    Show { side: Side },
+    /// 收合側欄
+    Hide { side: Side },
+    /// 右側欄切到某個分頁
+    Tab { tab: Tab },
+    /// 在中間欄顯示檔案
+    View {
+        file: PathBuf,
+        /// 捲到這一行並標出
+        #[arg(long, default_value_t = 0)]
+        line: u32,
+    },
+    /// 在中間欄顯示 diff；檔案路徑相對 repo 根目錄
+    Diff {
+        file: String,
+        #[arg(long)]
+        staged: bool,
+        /// repo 裡的資料夾；省略時用目前的
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
 }
 
 fn canonical(path: &Path) -> Outcome<PathBuf> {
@@ -42,6 +64,14 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         Ui::Toggle { path } => Command::Toggle { target: canonical(&path)? },
         Ui::Settings { repo } => Command::Settings { repository: repo.as_deref().map(canonical).transpose()? },
         Ui::Rescan => Command::Rescan,
+        Ui::Show { side } => Command::Sidebar { side, open: true },
+        Ui::Hide { side } => Command::Sidebar { side, open: false },
+        Ui::Tab { tab } => Command::Tab { tab },
+        Ui::View { file, line } => Command::View { path: canonical(&file)?, line },
+        Ui::Diff { file, staged, dir } => {
+            let directory = canonical(dir.as_deref().unwrap_or_else(|| Path::new(".")))?;
+            Command::Diff { directory, file, staged }
+        }
     };
     Panel::new(&context.local.state()).send(&command)
 }

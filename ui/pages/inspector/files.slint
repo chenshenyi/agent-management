@@ -1,0 +1,88 @@
+import { ListView } from "std-widgets.slint";
+import { FileRow, Inspector, Status } from "state.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, Icon, ToggleChip } from "../../controls/button.slint";
+import { Caption, TextField } from "../../controls/field.slint";
+
+component Line inherits Rectangle {
+    in property <FileRow> entry;
+    height: 24px;
+    border-radius: 4px;
+    background: touch.has-hover ? Theme.card-hover : transparent;
+
+    touch := TouchArea {
+        clicked => {
+            Inspector.file-clicked(root.entry.path, root.entry.directory);
+        }
+    }
+    HorizontalLayout {
+        padding-left: 4px + root.entry.depth * 12px;
+        padding-right: 8px;
+        spacing: 5px;
+        Rectangle {
+            width: 11px;
+            if root.entry.directory: Icon {
+                icon: root.entry.expanded ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
+                tint: Theme.tertiary;
+                size: 11px;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+        Icon {
+            icon: root.entry.directory ? @image-url("../../icons/folder.svg") : @image-url("../../icons/file.svg");
+            tint: Theme.tertiary;
+            size: 13px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.entry.name;
+            color: Status.color(root.entry.status);
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: root.entry.directory ? (root.entry.status > 1 ? "•" : "") : root.entry.letter;
+            color: Status.color(root.entry.status);
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component FilesTab inherits VerticalLayout {
+    spacing: 8px;
+    TextField {
+        text <=> Inspector.filter;
+        placeholder: "依名稱找檔案";
+        edited => {
+            Inspector.filter-changed();
+        }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        ToggleChip {
+            text: "只看改動";
+            checked <=> Inspector.changed-only;
+            toggled => {
+                Inspector.filter-changed();
+            }
+        }
+        Rectangle { }
+        ActionButton {
+            text: "重新整理";
+            clicked => {
+                Inspector.refresh();
+            }
+        }
+    }
+    if Inspector.files-note != "": Caption {
+        text: Inspector.files-note;
+    }
+    ListView {
+        for entry in Inspector.files: Line {
+            entry: entry;
+        }
+    }
+}

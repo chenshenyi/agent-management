@@ -128,6 +128,11 @@ impl Store {
         Ok(sessions)
     }
 
+    /// 用完整的 id 直接讀一個，不掃整個資料夾
+    pub fn get(&self, id: &str) -> Outcome<Option<Session>> {
+        read_json(&self.data_directory(id).join(SESSION))
+    }
+
     /// 以 id 或唯一的 id 開頭找 session
     pub fn find(&self, prefix: &str) -> Outcome<Session> {
         let mut matches = self.list()?.into_iter().filter(|session| session.id.starts_with(prefix));

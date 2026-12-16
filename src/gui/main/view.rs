@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use slint::{Model as _, ModelRc, SharedString, VecModel};
 
-use super::Gui;
-use super::ui::{AppWindow, Detail, Place, Row};
+use super::super::Gui;
+use super::super::ui::{AppWindow, Detail, Place, Row};
 use crate::actions::Context;
 use crate::model::session::report::Delivery;
 use crate::model::session::{Session, State};

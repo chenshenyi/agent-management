@@ -1,0 +1,72 @@
+import { Inspector } from "state.slint";
+import { FilesTab } from "files.slint";
+import { SearchTab } from "search.slint";
+import { ChangesTab } from "changes.slint";
+import { Theme } from "../../theme.slint";
+import { Caption } from "../../controls/field.slint";
+
+component TabButton inherits Rectangle {
+    in property <string> text;
+    in property <int> index;
+    height: 30px;
+    horizontal-stretch: 1;
+    border-radius: 6px;
+    background: Inspector.tab == index ? Theme.accent-soft : touch.has-hover ? Theme.card-hover : transparent;
+    Text {
+        text: root.text;
+        color: Inspector.tab == root.index ? Theme.accent : Theme.secondary;
+        font-size: Theme.font-body;
+        font-weight: 600;
+    }
+    touch := TouchArea {
+        clicked => {
+            Inspector.tab = root.index;
+            Inspector.layout-changed();
+        }
+    }
+}
+
+export component InspectorPanel inherits Rectangle {
+    background: Theme.sidebar;
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 4px;
+            TabButton {
+                text: "文件";
+                index: 0;
+            }
+            TabButton {
+                text: "搜尋";
+                index: 1;
+            }
+            TabButton {
+                text: "Git";
+                index: 2;
+            }
+        }
+        Caption {
+            text: Inspector.root == "" ? "在左邊選資料夾、repo、worktree 或 session。" : Inspector.root;
+        }
+        // 分頁疊在一起，切換時輸入的東西還在
+        Rectangle {
+            vertical-stretch: 1;
+            FilesTab {
+                width: parent.width;
+                height: parent.height;
+                visible: Inspector.tab == 0 && Inspector.root != "";
+            }
+            SearchTab {
+                width: parent.width;
+                height: parent.height;
+                visible: Inspector.tab == 1 && Inspector.root != "";
+            }
+            ChangesTab {
+                width: parent.width;
+                height: parent.height;
+                visible: Inspector.tab == 2 && Inspector.root != "";
+            }
+        }
+    }
+}

@@ -1,0 +1,105 @@
+import { ListView } from "std-widgets.slint";
+import { ChangeRow, Inspector, Status } from "state.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Caption, TextArea } from "../../controls/field.slint";
+
+component Line inherits Rectangle {
+    in property <ChangeRow> change;
+    height: 28px;
+    border-radius: 4px;
+    background: !root.change.header && touch.has-hover ? Theme.card-hover : transparent;
+
+    touch := TouchArea {
+        enabled: !root.change.header;
+        clicked => {
+            Inspector.open-change(root.change.path, root.change.staged);
+        }
+    }
+    HorizontalLayout {
+        padding-left: root.change.header ? 2px : 14px;
+        padding-right: 4px;
+        spacing: 6px;
+        Text {
+            text: root.change.label;
+            color: root.change.header ? Theme.secondary : Status.color(root.change.status);
+            font-size: root.change.header ? Theme.font-small : Theme.font-body;
+            font-weight: root.change.header ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: root.change.letter;
+            color: Status.color(root.change.status);
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        // 區段標頭的按鈕作用在整區
+        ActionButton {
+            text: root.change.staged ? "−" : "＋";
+            min-width: 28px;
+            height: 24px;
+            kind: ButtonStyle.ghost;
+            y: (parent.height - self.height) / 2;
+            clicked => {
+                if (root.change.staged) {
+                    Inspector.unstage(root.change.path);
+                } else {
+                    Inspector.stage(root.change.path);
+                }
+            }
+        }
+    }
+}
+
+export component ChangesTab inherits VerticalLayout {
+    spacing: 8px;
+    if !Inspector.repository: Caption {
+        text: "這裡不是 git repo。";
+    }
+    HorizontalLayout {
+        visible: Inspector.repository;
+        spacing: 6px;
+        Text {
+            text: "分支 " + Inspector.branch;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        ActionButton {
+            text: "重新整理";
+            clicked => {
+                Inspector.refresh();
+            }
+        }
+    }
+    if Inspector.repository: TextArea {
+        height: 76px;
+        text <=> Inspector.commit-message;
+        placeholder: "commit 訊息";
+    }
+    if Inspector.repository: ActionButton {
+        text: "Commit 已暫存的改動";
+        kind: ButtonStyle.primary;
+        enabled: Inspector.has-staged && Inspector.commit-message != "";
+        clicked => {
+            Inspector.commit();
+        }
+    }
+    if Inspector.git-warning != "": Caption {
+        text: Inspector.git-warning;
+        color: Theme.warning;
+    }
+    if Inspector.git-message != "": Caption {
+        text: Inspector.git-message;
+        color: Theme.warning;
+    }
+    ListView {
+        for change in Inspector.changes: Line {
+            change: change;
+        }
+    }
+}

@@ -1,0 +1,96 @@
+import { ListView } from "std-widgets.slint";
+import { Inspector, ViewRow } from "inspector/state.slint";
+import { Theme } from "../theme.slint";
+import { ActionButton } from "../controls/button.slint";
+import { Caption } from "../controls/field.slint";
+
+component Code inherits Text {
+    color: Theme.text;
+    font-family: "Menlo";
+    font-size: 12px;
+    vertical-alignment: center;
+}
+
+export component ViewerPage inherits VerticalLayout {
+    spacing: 8px;
+
+    // 要標的行還沒捲到就捲。清單排版完才捲得到後面的行，所以用計時器晚一點做
+    property <int> scrolled-to;
+    Timer {
+        interval: 80ms;
+        running: Inspector.view-highlight != root.scrolled-to;
+        triggered => {
+            list.scroll();
+            root.scrolled-to = Inspector.view-highlight;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: Inspector.view-title;
+            color: Theme.text;
+            font-size: Theme.font-heading;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        ActionButton {
+            text: "用 App 開啟";
+            clicked => {
+                Inspector.open-external();
+            }
+        }
+        ActionButton {
+            text: "關閉";
+            clicked => {
+                Inspector.close-view();
+            }
+        }
+    }
+    if Inspector.view-note != "": Caption {
+        text: Inspector.view-note;
+    }
+    Rectangle {
+        background: Theme.card;
+        border-radius: Theme.radius-small;
+        list := ListView {
+            public function scroll() {
+                self.content-x = 0px;
+                self.content-y = -max(0, Inspector.view-highlight - 6) * 18px;
+            }
+            content-width: max(self.visible-width, Inspector.view-columns * 7.3px + 110px);
+            for line[index] in Inspector.view-lines: Rectangle {
+                height: 18px;
+                width: list.content-width;
+                background: line.kind == 1 ? Theme.diff-added
+                    : line.kind == 2 ? Theme.diff-removed
+                    : index + 1 == Inspector.view-highlight ? Theme.match-background
+                    : transparent;
+                Code {
+                    x: 4px;
+                    width: 40px;
+                    height: 100%;
+                    text: line.old;
+                    color: Theme.tertiary;
+                    horizontal-alignment: right;
+                }
+                Code {
+                    x: 48px;
+                    width: 40px;
+                    height: 100%;
+                    text: line.new;
+                    color: Theme.tertiary;
+                    horizontal-alignment: right;
+                }
+                Code {
+                    x: 100px;
+                    height: 100%;
+                    text: line.text;
+                    color: line.kind == 3 ? Theme.secondary : Theme.text;
+                }
+            }
+        }
+    }
+}

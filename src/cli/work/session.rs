@@ -8,9 +8,10 @@ use std::slice;
 use clap::Args;
 use serde_json::{Value, json};
 
-use super::output::Output;
 use crate::actions::session::Launch;
-use crate::actions::{Context, open as terminal, run as headless, session};
+use crate::actions::session::{open as terminal, run as headless};
+use crate::actions::{Context, session};
+use crate::cli::output::Output;
 use crate::model::session::report::{Delivery, Report};
 use crate::model::session::{Session, State, hook as stop_hook};
 use crate::system::problem::{Outcome, Problem};

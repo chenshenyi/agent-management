@@ -29,6 +29,9 @@ paths:
 - 外部指令（`git`、`claude`、`kill`、開終端機）一律 `Command::new(程式).args([...])`，不經 shell。
   外部指令用 `paths::command` 建立（帶使用者的 PATH）。例外只有 `paths::login_path`、終端機啟動腳本與 hook 指令（後兩者的值一律經 `claude::quote`）。
 
+- 讀 git 狀態一律帶 `--no-optional-locks`，定時重讀才不會跟 agent 搶 `index.lock`。
+- 右側欄的讀取用 `gui/inspector` 的世代編號丟掉過期結果，不用 `Gui::spawn`（那是給會改東西的動作）。
+
 ## 4. session 的安全
 
 - 同一段對話同時只能有一個行程寫：啟動 claude 前先取得 `Store::acquire` 的鎖，狀態一律由鎖推導，不靠記下的 PID 猜。

@@ -20,6 +20,14 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | repo 的 worktree 位置 | `worktree location <repo> [<資料夾>｜--reset]` | `{location}` |
 | 移除 worktree | `worktree rm <路徑> [--apply] [--force]` | `{lines, dirty, applied}` |
 | 開啟資料夾 | `folder <路徑>` | |
+| 右側欄「文件」 | `files [資料夾] [--changed] [--filter 字] [--expand 子資料夾]` | `{entries: [{path, depth, directory, status}], truncated}` |
+| 右側欄「搜尋」 | `search <字> [--dir] [--regex] [--case-sensitive] [--include] [--exclude]` | `{files: [{path, matches: [{line, before, found, after}]}], truncated}` |
+| 右側欄「Git」 | `git status [--dir]` | `{branch, changes: [{path, original, staged, unstaged}]}` |
+| diff | `git diff <檔案> [--staged] [--dir]` | `[{old, new, kind, text}]` |
+| 暫存／取消暫存 | `git stage [檔案…]`、`git unstage [檔案…]`（沒給是全部） | |
+| Commit | `git commit -m <訊息>` | `{output}` |
+| 用 App 開啟檔案 | `open-file <路徑>` | |
+| 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]` | |
 | 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help}` |
 | （位置） | `paths` | `{config_file, data, state, cache, workspace_file, worktrees}` |
 | 點側欄、打開設定 | `ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--repo]`、`ui rescan` | |
@@ -30,3 +38,6 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 `config set` 的清單類設定（`terminal.command`、`claude.extra_args`）一個值是一項；值以 `-` 開頭時直接接在鍵後面即可。
 
 `ui` 命令需要視窗開著。
+
+`git` 命令與 `diff` 的檔案路徑相對 repo 根目錄；`files` 與 `search` 的路徑相對指定的資料夾。
+`status` 是 `ignored`、`untracked`、`added`、`renamed`、`modified`、`deleted`、`conflict`。

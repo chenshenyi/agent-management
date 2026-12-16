@@ -1,15 +1,15 @@
 //! 視窗：定時重讀 session 狀態，事件呼叫 `actions/`；掃描資料夾在背景執行緒。
 
 mod dialogs;
-mod events;
+mod inspector;
+mod main;
 mod settings;
 mod ui;
-mod view;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
-use std::fs::{self, File};
-use std::path::{Path, PathBuf};
+use std::fs::File;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -19,10 +19,10 @@ use std::time::{Duration, Instant, SystemTime};
 use slint::{ComponentHandle as _, PlatformError, SharedString, Timer, TimerMode, Weak};
 
 use crate::actions::{Context, worktree};
-use crate::model::panel::{Command, Panel};
+use crate::model::panel::Panel;
 use crate::model::workspace::tree::Snapshot;
-use crate::system::config::Config;
 use crate::system::problem::{Outcome, Problem};
+use main::{events, external, view};
 use ui::{AppWindow, Dialogs};
 
 const TICK: Duration = Duration::from_millis(200);
@@ -45,6 +45,7 @@ struct Gui {
     /// 「掛在」下拉選單各項代表的父節點
     parents: RefCell<Vec<Option<PathBuf>>>,
     dialog: RefCell<dialogs::State>,
+    inspector: RefCell<inspector::State>,
     scanned: (Sender<Outcome<Snapshot>>, Receiver<Outcome<Snapshot>>),
     ticks: Cell<u32>,
     jobs: (Sender<Finished>, Receiver<Finished>),
@@ -126,6 +127,7 @@ impl Gui {
         }
         self.fill_form();
         self.refresh();
+        inspector::follow_selection(self);
     }
 
     fn rescan(&self) {
@@ -168,67 +170,10 @@ impl Gui {
         true
     }
 
-    fn stamps(&self) -> (Option<SystemTime>, Option<SystemTime>) {
-        let context = self.context.borrow();
-        let modified = |path: PathBuf| fs::metadata(path).and_then(|metadata| metadata.modified()).ok();
-        (modified(context.local.workspace_file()), modified(context.local.config_file()))
-    }
-
-    /// 命令列（或手動）改了工作區或設定檔就跟上
-    fn follow_files(&self) {
-        let now = self.stamps();
-        let before = self.seen.replace(now);
-        if now.0 != before.0 {
-            self.rescan();
-        }
-        if now.1 != before.1 {
-            let loaded = Config::load(&self.context.borrow().local.config_file());
-            match loaded {
-                Ok(config) => {
-                    self.context.borrow_mut().config = config;
-                    self.fill_form();
-                    if let Some(window) = self.window.upgrade() {
-                        settings::follow(self, &window);
-                    }
-                }
-                Err(problem) => self.say(&problem.to_string()),
-            }
-        }
-    }
-
-    fn run_panel_commands(&self) {
-        let commands = match self.panel.take() {
-            Ok(commands) => commands,
-            Err(problem) => return self.say(&problem.to_string()),
-        };
-        for command in commands {
-            match command {
-                Command::Select { target } if Path::new(&target).is_absolute() => {
-                    self.show_main();
-                    self.select(&format!("{}{target}", events::DIRECTORY_PREFIX));
-                }
-                Command::Select { target } => {
-                    self.show_main();
-                    self.select(&format!("session:{target}"));
-                }
-                Command::Toggle { target } => {
-                    events::toggle(self, &format!("{}{}", events::DIRECTORY_PREFIX, target.display()));
-                }
-                Command::Settings { repository } => settings::show(self, repository.as_deref()),
-                Command::Rescan => self.rescan(),
-            }
-        }
-    }
-
-    fn show_main(&self) {
-        if let Some(window) = self.window.upgrade() {
-            window.set_page(0);
-        }
-    }
-
     fn tick(&self) {
-        self.run_panel_commands();
+        external::run_panel_commands(self);
         self.show_frame();
+        inspector::tick(self);
         while let Ok(finished) = self.jobs.1.try_recv() {
             self.set_busy("");
             finished(self);
@@ -251,7 +196,7 @@ impl Gui {
         }
         self.ticks.set(self.ticks.get().wrapping_add(1));
         if self.ticks.get().is_multiple_of(TICKS_PER_UPDATE) {
-            self.follow_files();
+            external::follow_files(self);
             if self.due() {
                 self.refresh();
             }
@@ -272,6 +217,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         snapshot: RefCell::default(),
         parents: RefCell::default(),
         dialog: RefCell::default(),
+        inspector: RefCell::default(),
         scanned: mpsc::channel(),
         ticks: Cell::default(),
         jobs: mpsc::channel(),
@@ -288,7 +234,8 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     events::bind(&window, &gui);
     dialogs::bind(&window, &gui);
     settings::bind(&window, &gui);
-    gui.seen.set(gui.stamps());
+    inspector::bind(&window, &gui);
+    gui.seen.set(external::stamps(&gui));
     gui.refresh();
     if let Some(problem) = problem {
         gui.say(&format!("{problem}\n先用預設設定。"));

@@ -38,3 +38,4 @@
 - 2026-12-16 信任提示：git repo 只看主 repo 根目錄（`~/.claude.json` 的 `projects.<路徑>.hasTrustDialogAccepted`），不繼承 repo 外的資料夾；
   它的 worktree 跟著主 repo；一般資料夾繼承上層。規則在 `src/model/trust.rs`。
 - 2026-12-16：從 Claude Code 裡啟動的互動 claude（環境帶 `CLAUDE_CODE_*`）不存對話；測接手流程要先清掉這些變數。
+- 2026-12-16：`git check-ignore` 不接受 `--literal-pathspecs`（直接失敗）；`diff --no-index` 有差異時結束碼是 1。

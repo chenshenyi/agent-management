@@ -6,9 +6,9 @@ use std::rc::Rc;
 use slint::{ComponentHandle as _, Model as _, SharedString};
 
 use super::super::Gui;
-use super::super::events::{DIRECTORY_PREFIX, selected_directory};
+use super::super::main::events::{DIRECTORY_PREFIX, selected_directory};
+use super::super::main::view::{list, short};
 use super::super::ui::{AppWindow, DialogKind, Dialogs};
-use super::super::view::{list, short};
 use super::{check, close, open};
 use crate::actions::Context;
 use crate::actions::worktree::{self, NewWorktree};

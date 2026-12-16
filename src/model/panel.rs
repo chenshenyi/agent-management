@@ -4,6 +4,7 @@ use std::fs::{self, File, TryLockError};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use clap::ValueEnum;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -12,6 +13,24 @@ use crate::system::problem::{Outcome, Problem};
 
 const QUEUE: &str = "panel";
 const LOCK: &str = "window.lock";
+
+/// 哪一邊的側欄
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    Left,
+    Right,
+}
+
+/// 右側欄的分頁
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum Tab {
+    #[default]
+    Files,
+    Search,
+    Git,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -28,8 +47,55 @@ pub enum Command {
     Settings {
         repository: Option<PathBuf>,
     },
+    /// 展開或收合側欄
+    Sidebar {
+        side: Side,
+        open: bool,
+    },
+    /// 右側欄切到某個分頁（收合時展開）
+    Tab {
+        tab: Tab,
+    },
+    /// 在中間欄顯示檔案
+    View {
+        path: PathBuf,
+        line: u32,
+    },
+    /// 在中間欄顯示 diff；`file` 相對 repo 根目錄
+    Diff {
+        directory: PathBuf,
+        file: String,
+        staged: bool,
+    },
     Rescan,
 }
+
+/// 視窗版面與搜尋選項，下次開啟照舊（存在 state）
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Layout {
+    pub left_open: bool,
+    pub right_open: bool,
+    pub tab: Tab,
+    pub search: SearchOptions,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SearchOptions {
+    pub regex: bool,
+    pub case_sensitive: bool,
+    pub include: String,
+    pub exclude: String,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self { left_open: true, right_open: true, tab: Tab::default(), search: SearchOptions::default() }
+    }
+}
+
+const LAYOUT: &str = "window.json";
 
 #[derive(Debug, Clone)]
 pub struct Panel {
@@ -80,6 +146,18 @@ impl Panel {
         let partial = queue.join(format!("{name}.partial"));
         fs::write(&partial, bytes).map_err(failed)?;
         fs::rename(&partial, queue.join(format!("{name}.json"))).map_err(failed)
+    }
+
+    pub fn layout(&self) -> Layout {
+        let bytes = fs::read(self.state.join(LAYOUT)).unwrap_or_default();
+        serde_json::from_slice(&bytes).unwrap_or_default()
+    }
+
+    pub fn save_layout(&self, layout: &Layout) -> Outcome {
+        let path = self.state.join(LAYOUT);
+        let bytes = serde_json::to_vec(layout).map_err(|error| Problem::io("序列化", &path, &error))?;
+        fs::create_dir_all(&self.state).map_err(|error| Problem::io("建立", &self.state, &error))?;
+        fs::write(&path, bytes).map_err(|error| Problem::io("寫入", &path, &error))
     }
 
     /// 取出排隊中的命令

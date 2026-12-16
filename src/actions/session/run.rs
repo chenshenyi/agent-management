@@ -7,7 +7,7 @@ use std::process::Stdio;
 use std::thread;
 use std::time::Duration;
 
-use super::{Context, executable};
+use crate::actions::{Context, executable};
 use crate::model::session::{
     Exit, Mode, Session, claude,
     store::{LOG, PROMPT},

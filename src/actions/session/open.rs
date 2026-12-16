@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Duration;
 
-use super::{Context, executable};
+use crate::actions::{Context, executable};
 use crate::model::session::claude::{self, quote};
 use crate::model::session::{Mode, Session};
 use crate::system::config::SCRIPT_PLACEHOLDER;

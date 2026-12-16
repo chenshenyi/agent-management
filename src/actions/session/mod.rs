@@ -1,5 +1,8 @@
 //! 開新 session、交代任務、移除 session。session 只記工作目錄，不建立也不刪除 worktree。
 
+pub mod open;
+pub mod run;
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,7 +11,7 @@ use jiff::Timestamp;
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::{Context, open, run};
+use super::Context;
 use crate::model::session::{FORMAT_VERSION, Session};
 use crate::model::trust;
 use crate::system::git;

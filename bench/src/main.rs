@@ -47,6 +47,10 @@ enum Action {
         worktrees: usize,
         #[arg(long, default_value_t = 200)]
         sessions: usize,
+        #[arg(long, default_value_t = 0)]
+        big_files: usize,
+        #[arg(long, default_value_t = 2000)]
+        big_changed: usize,
     },
     /// 量耗時
     Measure {
@@ -94,6 +98,20 @@ fn measure(target: &Target) -> Result<Vec<String>, String> {
         let (spent, output) = time(&sandbox, &target.program, args)?;
         lines.push(format!("{:<16}{:>8} ms{:>10} KB", args.join(" "), spent.as_millis(), output.len().div_ceil(1024)));
     }
+    let big = sandbox.tree().join("big");
+    if let Some(big) = big.to_str().filter(|_| sandbox.tree().join("big").is_dir()) {
+        let cases: [(&str, &[&str]); 5] = [
+            ("大 repo 檔案樹", &["files", big, "--json"]),
+            ("大 repo 只看改動", &["files", big, "--changed", "--json"]),
+            ("大 repo 依名稱找", &["files", big, "--filter", "file-049", "--json"]),
+            ("大 repo git 狀態", &["git", "status", "--dir", big, "--json"]),
+            ("大 repo 搜尋", &["search", "needle", "--dir", big, "--json"]),
+        ];
+        for (label, args) in cases {
+            let (spent, _) = time(&sandbox, &target.program, args)?;
+            lines.push(format!("{label}：{} ms", spent.as_millis()));
+        }
+    }
     // 視窗的兩段耗時：掃描在背景執行緒，每秒的更新在 UI 執行緒
     let (_, output) = time(&sandbox, &target.program, &["probe"])?;
     let probe: Value = serde_json::from_slice(&output).map_err(|error| format!("probe 輸出讀不懂：{error}"))?;
@@ -105,10 +123,10 @@ fn measure(target: &Target) -> Result<Vec<String>, String> {
 
 fn run(cli: Cli) -> Result<Vec<String>, String> {
     match cli.action {
-        Action::Generate { target, repositories, empty_folders, worktrees, sessions } => {
+        Action::Generate { target, repositories, empty_folders, worktrees, sessions, big_files, big_changed } => {
             let sandbox = Sandbox::locate(&target.name)?;
             let started = Instant::now();
-            let shape = Shape { repositories, empty_folders, worktrees, sessions };
+            let shape = Shape { repositories, empty_folders, worktrees, sessions, big_files, big_changed };
             generate::generate(&sandbox, shape)?;
             Ok(vec![format!("{}（{} ms）", sandbox.root.display(), started.elapsed().as_millis())])
         }

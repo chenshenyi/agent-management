@@ -3,10 +3,11 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use super::Gui;
-use super::ui::AppWindow;
+use super::super::Gui;
+use super::super::ui::AppWindow;
 use crate::actions::session::Launch;
-use crate::actions::{Context, open, session, worktree};
+use crate::actions::session::open;
+use crate::actions::{Context, session, worktree};
 use crate::model::session::{Session, State};
 use crate::model::workspace::tree::Item;
 use crate::system::problem::{Outcome, Problem};
@@ -158,7 +159,9 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         }};
     }
     on!(on_select, |target, key| {
-        target.show_main();
+        if let Some(shown) = target.window.upgrade() {
+            shown.set_page(0);
+        }
         target.select(&key);
     });
     on!(on_toggle, |target, key| toggle(&target, &key));

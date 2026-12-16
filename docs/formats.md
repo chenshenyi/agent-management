@@ -25,6 +25,9 @@ agent 最後一則訊息裡最後一個 `agent-result` 區塊。規則以附加�
 `result.json`、`previous.json`、`prompt.txt`、`pending.txt`）、`state`（`exit.json`、`run.lock`、`holder.json`、`run.log`）、
 `cache`（`settings*.json`、`open.command`）。
 
+`state` 另有不屬於單一 session 的：`window.json`（版面與搜尋選項）、`window.lock`、`panel/`（給視窗的命令）、
+`workspace.lock`、`migrated`（舊資料搬過的記號）。
+
 | 檔案 | 內容 |
 |---|---|
 | `session.json` | 版本、id、標題、工作目錄、建立時間 |

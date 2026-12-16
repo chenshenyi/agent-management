@@ -17,16 +17,17 @@
 
 | 模組 | 內容 |
 |---|---|
-| `actions/` | 命令列與視窗共用的動作：`session`、`worktree`、`run`（背景執行）、`open`（終端機與停止） |
+| `actions/` | 命令列與視窗共用的動作：`session/`、`worktree`、`inspect`（右側欄） |
 | `model/session/` | session 的資料與狀態推導、回報格式、Stop hook、狀態檔與鎖、claude 參數 |
 | `model/workspace/` | `workspace.json`、資料夾掃描（`scan`）、把樹攤平成列（`tree`） |
-| `system/` | 錯誤、XDG 位置、設定檔、git |
+| `system/` | 錯誤、XDG 位置、設定檔、git（`git/changes` 是狀態、diff、commit） |
 | `model/trust.rs` | Claude Code 是否信任某個資料夾 |
 | `model/settings.rs` | 設定的定義表：設定頁與 `config` 命令都照它 |
-| `model/panel.rs` | 命令列操作開著的視窗 |
+| `model/panel.rs` | 命令列操作開著的視窗、記住的版面 |
+| `model/inspect/` | 右側欄的資料：檔案樹、內容搜尋、git 狀態與 diff 的解析 |
 | `bench/` | 假資料與壓測（獨立的 crate） |
 | `cli/` | 參數解析與輸出 |
-| `gui/` | 視窗事件與顯示，`dialogs/` 是對話框 |
+| `gui/` | `main/`（側欄、資料夾與 session 頁）、`inspector/`（右側欄與檔案畫面）、`settings.rs`、`dialogs/` |
 | `ui/` | `controls/`（自繪元件）、`pages/`、`dialogs/`、`icons/` |
 
 ## 行程

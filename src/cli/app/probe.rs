@@ -5,8 +5,8 @@ use std::time::Instant;
 
 use serde_json::json;
 
-use super::output::Output;
 use crate::actions::{Context, worktree};
+use crate::cli::output::Output;
 use crate::model::workspace::tree;
 use crate::system::problem::Outcome;
 

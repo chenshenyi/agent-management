@@ -1,20 +1,20 @@
 //! 參數解析與分派；邏輯在 `actions/`。每個視窗操作都有對應的命令（docs/cli.md）。
 
+mod app;
 mod output;
-mod panel;
-mod probe;
-mod session;
-mod settings;
-mod workspace;
+mod work;
 
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
 use crate::actions::Context;
+use crate::actions::inspect::open_file;
 use crate::gui;
 use crate::system::problem::Outcome;
+use app::{panel, probe, settings};
 use output::Output;
+use work::{inspect, session, workspace};
 
 #[derive(Debug, Parser)]
 #[command(name = "agent-management", version, about = "管理 Claude Code 的 agent session 與 worktree")]
@@ -57,6 +57,15 @@ enum Action {
     Rm { id: String },
     /// 用設定的 App 開資料夾
     Folder { path: PathBuf },
+    /// 用設定的 App 開檔案
+    OpenFile { path: PathBuf },
+    /// 檔案樹與 git 狀態
+    Files(inspect::Files),
+    /// 搜尋資料夾裡的檔案內容
+    Search(inspect::Search),
+    /// 狀態、diff、暫存與 commit
+    #[command(subcommand)]
+    Git(inspect::Git),
     /// 看與改設定
     #[command(subcommand)]
     Config(settings::Config),
@@ -111,6 +120,10 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Stop { id } => session::stop(&context, &id),
         Action::Rm { id } => session::remove(&context, &id),
         Action::Folder { path } => workspace::folder(&context, &path),
+        Action::OpenFile { path } => open_file(&context, &path),
+        Action::Files(args) => inspect::files(output, args),
+        Action::Search(args) => inspect::search(output, args),
+        Action::Git(action) => inspect::git(output, action),
         Action::Config(action) => settings::config(&context, output, action),
         Action::Paths => {
             settings::paths(&context, output);

@@ -1,0 +1,119 @@
+//! 文件分頁。
+
+use std::path::Path;
+use std::rc::Rc;
+
+use slint::{ComponentHandle as _, Model as _};
+
+use super::super::Gui;
+use super::super::main::view::list;
+use super::super::ui::{AppWindow, FileRow, Inspector};
+use super::{Load, finished_reading, load, started_reading, viewer, with_window};
+use crate::actions::inspect::{self, View};
+use crate::model::inspect::changes::Status;
+use crate::model::inspect::files::Entry;
+
+pub const fn status_code(status: Option<Status>) -> i32 {
+    match status {
+        None => 0,
+        Some(Status::Ignored) => 1,
+        Some(Status::Untracked) => 2,
+        Some(Status::Added) => 3,
+        Some(Status::Renamed) => 4,
+        Some(Status::Modified) => 5,
+        Some(Status::Deleted) => 6,
+        Some(Status::Conflict) => 7,
+    }
+}
+
+fn row(entry: &Entry) -> FileRow {
+    FileRow {
+        path: entry.path.as_str().into(),
+        name: entry.name.as_str().into(),
+        depth: i32::try_from(entry.depth).unwrap_or(i32::MAX),
+        directory: entry.directory,
+        expanded: entry.expanded,
+        status: status_code(entry.status),
+        letter: entry.status.map_or("", Status::letter).into(),
+    }
+}
+
+fn show(gui: &Gui, rows: Vec<FileRow>, note: &str) {
+    with_window(gui, |_, inspector| {
+        // 內容沒變就不換清單，捲動位置才不會跳掉
+        let current = inspector.get_files();
+        if current.row_count() != rows.len() || current.iter().zip(&rows).any(|(old, new)| old != *new) {
+            inspector.set_files(list(rows));
+        }
+        inspector.set_files_note(note.into());
+    });
+}
+
+pub fn clear(gui: &Gui) {
+    show(gui, Vec::new(), "");
+}
+
+pub fn load_tree(gui: &Gui) {
+    let Some(target) = gui.inspector.borrow().target.clone() else {
+        return;
+    };
+    let mut view = View { expanded: gui.inspector.borrow().expanded.clone(), ..View::default() };
+    with_window(gui, |_, inspector| {
+        view.changed_only = inspector.get_changed_only();
+        view.filter = inspector.get_filter().into();
+    });
+    started_reading(gui);
+    load(
+        gui,
+        Load::Files,
+        move || inspect::files(&target, &view),
+        |done, outcome| {
+            finished_reading(done);
+            match outcome {
+                Ok((entries, truncated)) => {
+                    let note = if truncated { "太多，只列前面的" } else { "" };
+                    show(done, entries.iter().map(row).collect(), note);
+                }
+                Err(problem) => show(done, Vec::new(), &problem.to_string()),
+            }
+        },
+    );
+}
+
+fn open_deleted(gui: &Gui, file: &Path) {
+    let top = gui.inspector.borrow().target.as_ref().and_then(|one| one.top.clone());
+    let Some(relative) =
+        top.and_then(|top| file.strip_prefix(top).ok().map(|path| path.to_string_lossy().into_owned()))
+    else {
+        return;
+    };
+    viewer::open(gui, viewer::Source::Diff { path: relative, staged: false }, 0);
+}
+
+fn clicked(gui: &Gui, path: &str, directory: bool) {
+    if directory {
+        {
+            let mut state = gui.inspector.borrow_mut();
+            if !state.expanded.remove(path) {
+                state.expanded.insert(path.to_owned());
+            }
+        }
+        load_tree(gui);
+    } else {
+        let file = gui.inspector.borrow().target.as_ref().map(|target| target.directory.join(path));
+        match file {
+            Some(file) if file.exists() => viewer::open(gui, viewer::Source::File(file), 0),
+            // 已經刪掉的檔案沒有內容可讀，看它刪掉了什麼
+            Some(file) => open_deleted(gui, &file),
+            None => {}
+        }
+    }
+}
+
+pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    let inspector = window.global::<Inspector<'_>>();
+    let file_clicked = Rc::clone(gui);
+    inspector.on_file_clicked(move |path, directory| clicked(&file_clicked, &path, directory));
+    let filter_changed = Rc::clone(gui);
+    inspector.on_filter_changed(move || load_tree(&filter_changed));
+}

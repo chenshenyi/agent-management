@@ -14,6 +14,10 @@
 - **結果回報**：狀態（完成／等你回覆／卡住／失敗）、摘要、改動、驗證、問題、下一步。格式不對時會要求 agent 重寫一次。
 - **回覆**：不開終端機，直接送下一段指示在背景執行。
 - **在終端機開啟**：接手對話。預設用 macOS 的「終端機」，可以換。agent 還在跑時會先停掉。
+- **右側欄**：選到的資料夾、repo、worktree 或 session 的工作目錄。左右側欄都可以收合，下次開啟照舊。
+  - **文件**：可展開收合的檔案樹，檔案與資料夾照 git 狀態上色；依名稱找、只看有改動的。點檔案在中間欄看內容。
+  - **搜尋**：找檔案內容，可選大小寫、regex，進階可以指定或排除路徑 pattern。照 `.gitignore` 略過。
+  - **Git**：衝突、已暫存、改動三區；點檔案在中間欄看 diff；暫存、取消暫存、commit（照你的 git 設定簽章與跑 hooks）。
 
 ## 安裝與使用
 
@@ -66,11 +70,15 @@ diff = ""                  # 之後的檢視功能用
 |---|---|
 | `~/.config/agent-management/` | `config.toml` |
 | `~/.local/share/agent-management/` | session 與回報、匯入的資料夾、worktree |
-| `~/.local/state/agent-management/` | 執行記錄、鎖 |
+| `~/.local/state/agent-management/` | 執行記錄、鎖、版面與搜尋選項、給視窗的命令 |
 | `~/.cache/agent-management/` | 啟動腳本與 hook 設定 |
 
 ## 已知限制
 
+- Git 分頁沒有「捨棄改動」與 push。
+- 搜尋的 regex 不支援 lookaround 與反向參照；略過二進位檔與超過 2 MB 的檔案，最多列 2000 處。
+- 中間欄只能看，不能編輯；超過 2 MB 的檔案與超過 5000 行的部分不顯示。
+- 一般資料夾（不在 repo 裡）沒有 git 狀態，即使裡面有多個 repo。
 - 只支援 Claude Code。
 - 背景執行沒有人可以按權限確認：預設 `acceptEdits` 下可以改檔、跑 `git status`、`ls` 這類指令，
   需要確認的指令（實測：`cargo test`、`curl`）會被拒絕。
