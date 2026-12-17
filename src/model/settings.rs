@@ -4,6 +4,7 @@ use crate::system::config::{Change, Config};
 
 /// Claude Code `--permission-mode` 接受的值
 const PERMISSION_MODES: [&str; 6] = ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
+const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 const WHEN_DENIED: [&str; 2] = ["terminal", "notice"];
 const MODELS: [&str; 4] = ["haiku", "sonnet", "opus", "fable"];
 /// 各副檔名用的 App：`open.files.<副檔名>`
@@ -44,7 +45,7 @@ const fn setting(key: &'static str, section: Section, label: &'static str, help:
     Setting { key, section, label, help, kind }
 }
 
-pub const SETTINGS: [Setting; 12] = [
+pub const SETTINGS: [Setting; 13] = [
     setting("terminal.app", Section::Terminal, "終端機 App", "「終端機」以外的沒有實測過", Kind::App),
     setting(
         "terminal.command",
@@ -55,6 +56,13 @@ pub const SETTINGS: [Setting; 12] = [
     ),
     setting("claude.program", Section::Run, "claude 執行檔", "名稱或路徑", Kind::Text),
     setting("claude.model", Section::Run, "模型", "空的時候照 Claude Code 自己的設定", Kind::Text),
+    setting(
+        "claude.effort",
+        Section::Run,
+        "Effort",
+        "思考的力度；空的時候照 Claude Code 自己的設定",
+        Kind::Suggestions(&EFFORTS),
+    ),
     setting(
         "claude.permission_mode",
         Section::Run,
@@ -103,6 +111,7 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
         "terminal.command" => config.terminal.command.clone(),
         "claude.program" => one(&config.claude.program),
         "claude.model" => one(config.claude.model.as_deref().unwrap_or_default()),
+        "claude.effort" => one(&config.claude.effort),
         "claude.permission_mode" => one(&config.claude.permission_mode),
         "claude.when_denied" => one(&config.claude.when_denied),
         "claude.extra_args" => config.claude.extra_args.clone(),

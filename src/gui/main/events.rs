@@ -3,7 +3,9 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use super::super::ui::AppWindow;
+use slint::ComponentHandle as _;
+
+use super::super::ui::{AppWindow, Attach};
 use super::super::{Gui, dialogs, inspector};
 use crate::actions::session::Launch;
 use crate::actions::session::open;
@@ -87,15 +89,16 @@ pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
     };
     let (title, prompt) = (title.to_owned(), prompt.to_owned());
     let parent = gui.selected.borrow().clone();
+    let files = gui.attachments.borrow().clone();
     let work = move |context: &Context| {
         let created = session::create(context, &path, &title, &prompt)?;
         let launch = if terminal {
-            Some(session::view(context, &created, &prompt)?)
+            Some(session::view(context, &created, &prompt, &files)?)
         } else if prompt.trim().is_empty() {
             // 只建立；任務之後在 session 頁交代
             None
         } else {
-            Some(session::dispatch(context, &created, &prompt)?)
+            Some(session::dispatch(context, &created, &prompt, &files)?)
         };
         Ok((created, launch))
     };
@@ -103,6 +106,7 @@ pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
         if let Some((created, launch)) = report(done, outcome) {
             // 收合中的上層要打開，新的 session 才看得到
             done.collapsed.borrow_mut().remove(&parent);
+            done.clear_attachments();
             done.select(&Item::Session { id: created.id, state: State::Idle }.key());
             if let Some(launch) = launch {
                 announce(done, launch);
@@ -131,11 +135,13 @@ fn set_parent(gui: &Gui, index: i32) {
 
 fn send(gui: &Gui, prompt: &str) {
     let prompt = prompt.to_owned();
+    let files = gui.attachments.borrow().clone();
     with_session(
         gui,
         "送出中…",
-        move |context, one| session::dispatch(context, one, &prompt),
+        move |context, one| session::dispatch(context, one, &prompt, &files),
         |done, launch| {
+            done.clear_attachments();
             if let Some(window) = done.window.upgrade() {
                 window.invoke_sent();
             }
@@ -203,6 +209,32 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         target.select(&key);
     });
     on!(on_filter_changed, |target| target.refresh());
+    let attach = window.global::<Attach<'_>>();
+    let picking = Rc::clone(gui);
+    attach.on_pick(move || {
+        let Some(files) = rfd::FileDialog::new().set_title("附加檔案或圖片").pick_files() else {
+            return;
+        };
+        {
+            let mut found = picking.attachments.borrow_mut();
+            for file in files {
+                if !found.contains(&file) {
+                    found.push(file);
+                }
+            }
+        }
+        picking.show_attachments();
+    });
+    let removing = Rc::clone(gui);
+    attach.on_remove(move |index| {
+        if let Ok(index) = usize::try_from(index) {
+            let mut found = removing.attachments.borrow_mut();
+            if index < found.len() {
+                found.remove(index);
+            }
+        }
+        removing.show_attachments();
+    });
     on!(on_row_action, |target, key, name| row_action(&target, &key, &name));
     on!(on_expand, |target, key, open| expand(&target, &key, open));
     on!(on_add_root, |target| add_root(&target));

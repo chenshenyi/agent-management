@@ -158,7 +158,11 @@ pub fn place(window: &AppWindow, gui: &Gui) -> Outcome<Vec<Option<PathBuf>>> {
     let snapshot = gui.snapshot.borrow();
     // 按鈕上只寫 App 名稱，設定裡可以是完整的路徑
     let folder_app = Path::new(&context.config.open.folder).file_stem().unwrap_or_default().to_string_lossy();
-    window.global::<Inspector<'_>>().set_folder_app(folder_app.as_ref().into());
+    let inspector = window.global::<Inspector<'_>>();
+    inspector.set_folder_app(folder_app.as_ref().into());
+    let shown = |value: &str| SharedString::from(if value.is_empty() { "預設" } else { value });
+    inspector.set_run_model(shown(context.config.claude.model.as_deref().unwrap_or_default()));
+    inspector.set_run_effort(shown(&context.config.claude.effort));
     let selected = gui.selected.borrow().clone();
     // 只看資料夾、repo、worktree；種類直接從掃描結果查，不必把整棵樹攤平
     let Some(path) = selected.strip_prefix(DIRECTORY_PREFIX).map(Path::new).filter(|path| path.is_dir()) else {

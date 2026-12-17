@@ -120,6 +120,9 @@ export global Inspector {
     in property <string> root-full;
     // 開資料夾用的 App 名稱
     in property <string> folder-app;
+    // 背景執行用的模型與 effort（設定裡的值；空的是照 Claude Code 自己的）
+    in property <string> run-model;
+    in property <string> run-effort;
 
     // 文件
     in property <[FileRow]> files;

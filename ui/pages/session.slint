@@ -1,7 +1,9 @@
 import { ScrollView } from "std-widgets.slint";
 import { Detail, Theme } from "../theme.slint";
-import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { ActionButton, ButtonStyle, IconButton } from "../controls/button.slint";
 import { Body, Caption, TextArea } from "../controls/field.slint";
+import { Attach, AttachBar } from "../controls/attach.slint";
+import { Inspector } from "inspector/state.slint";
 
 component Section inherits VerticalLayout {
     in property <string> heading;
@@ -73,6 +75,7 @@ export component DetailPane inherits VerticalLayout {
         }
     }
 
+    if Attach.names.length > 0: AttachBar { }
     HorizontalLayout {
         spacing: 8px;
         follow-up := TextArea {
@@ -85,12 +88,33 @@ export component DetailPane inherits VerticalLayout {
                 }
             }
         }
-        ActionButton {
-            text: "送出";
-            y: parent.height - self.height;
-            enabled: root.idle && follow-up.text != "";
-            clicked => {
-                root.send(follow-up.text);
+        VerticalLayout {
+            width: 96px;
+            alignment: end;
+            spacing: 4px;
+            HorizontalLayout {
+                alignment: end;
+                IconButton {
+                    icon: @image-url("../icons/paperclip.svg");
+                    label: "附加檔案或圖片";
+                    enabled: root.idle;
+                    clicked => {
+                        Attach.pick();
+                    }
+                }
+            }
+            ActionButton {
+                text: "送出";
+                enabled: root.idle && follow-up.text != "";
+                clicked => {
+                    root.send(follow-up.text);
+                }
+            }
+            // 這一次會用的模型與 effort（設定裡改）
+            Caption {
+                text: Inspector.run-model + " · " + Inspector.run-effort;
+                horizontal-alignment: center;
+                wrap: no-wrap;
             }
         }
     }

@@ -28,6 +28,9 @@ pub struct New {
     /// 直接在終端機開，任務當第一句話
     #[arg(long)]
     terminal: bool,
+    /// 附帶檔案或圖片（可以重複）
+    #[arg(long)]
+    attach: Vec<PathBuf>,
 }
 
 const fn launched(launch: Option<Launch>) -> (&'static str, Option<&'static str>) {
@@ -45,11 +48,11 @@ pub fn new(context: &Context, output: Output, new: New) -> Outcome {
     let prompt = new.prompt.unwrap_or_default();
     let created = session::create(context, &directory, &new.title, &prompt)?;
     let launch = if new.terminal {
-        Some(session::view(context, &created, &prompt)?)
+        Some(session::view(context, &created, &prompt, &new.attach)?)
     } else if prompt.trim().is_empty() {
         None
     } else {
-        Some(session::dispatch(context, &created, &prompt)?)
+        Some(session::dispatch(context, &created, &prompt, &new.attach)?)
     };
     let (name, note) = launched(launch);
     let mut lines = vec![format!("{}  {}", created.short_id(), created.directory.display())];
@@ -58,9 +61,9 @@ pub fn new(context: &Context, output: Output, new: New) -> Outcome {
     Ok(())
 }
 
-pub fn send(context: &Context, output: Output, id: &str, prompt: &str) -> Outcome {
+pub fn send(context: &Context, output: Output, id: &str, prompt: &str, attach: &[PathBuf]) -> Outcome {
     let found = context.store.find(id)?;
-    let (name, note) = launched(Some(session::dispatch(context, &found, prompt)?));
+    let (name, note) = launched(Some(session::dispatch(context, &found, prompt, attach)?));
     let lines: Vec<String> = note.map(str::to_owned).into_iter().collect();
     output.emit(&json!({ "id": found.id, "launch": name }), &lines);
     Ok(())

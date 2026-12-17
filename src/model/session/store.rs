@@ -22,6 +22,8 @@ const EXIT: &str = "exit.json";
 const HOLDER: &str = "holder.json";
 const LOCK: &str = "run.lock";
 const PENDING: &str = "pending.txt";
+/// 這一輪要讓 claude 多能讀的資料夾（附件所在），一行一個
+const ACCESS: &str = "access.txt";
 pub const LOG: &str = "run.log";
 /// `--output-format json` 的結果（一行 JSON）
 pub const OUTPUT: &str = "run.json";
@@ -185,6 +187,20 @@ impl Store {
 
     pub fn save_exit(&self, id: &str, exit: &Exit) -> Outcome {
         write_json(&self.state_directory(id).join(EXIT), exit)
+    }
+
+    pub fn access(&self, id: &str) -> Vec<PathBuf> {
+        fs::read_to_string(self.data_directory(id).join(ACCESS)).unwrap_or_default().lines().map(PathBuf::from).collect()
+    }
+
+    pub fn set_access(&self, id: &str, directories: &[PathBuf]) -> Outcome {
+        let path = self.data_directory(id).join(ACCESS);
+        let text: Vec<String> = directories.iter().map(|one| one.to_string_lossy().into_owned()).collect();
+        let outcome = if text.is_empty() { fs::remove_file(&path) } else { fs::write(&path, text.join("\n")) };
+        match outcome {
+            Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io("寫入", &path, &error)),
+            _ => Ok(()),
+        }
     }
 
     /// 等終端機帶給 claude 的第一句話

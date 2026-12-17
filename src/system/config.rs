@@ -94,6 +94,8 @@ pub struct Claude {
     pub model: Option<String>,
     /// 只用在無頭執行；接手後的互動 session 照 Claude Code 自己的設定
     pub permission_mode: String,
+    /// `--effort`（low、medium、high、xhigh、max）；空的照 Claude Code 自己的設定
+    pub effort: String,
     /// 背景執行有動作因為需要確認被拒絕時：`terminal` 自動開終端機接手，`notice` 只在 session 頁提醒
     pub when_denied: String,
     /// 每次啟動 claude 都加上的參數
@@ -112,6 +114,7 @@ impl Default for Claude {
             program: "claude".to_owned(),
             model: None,
             permission_mode: "acceptEdits".to_owned(),
+            effort: String::new(),
             when_denied: "terminal".to_owned(),
             extra_args: Vec::new(),
         }

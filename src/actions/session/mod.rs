@@ -13,7 +13,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::Context;
-use crate::model::session::{FORMAT_VERSION, Session};
+use crate::model::session::{FORMAT_VERSION, Session, claude};
 use crate::model::trust;
 use crate::system::git;
 use crate::system::problem::{Outcome, Problem};
@@ -78,13 +78,30 @@ pub fn rename(context: &Context, session: &Session, title: &str) -> Outcome<Sess
     Ok(renamed)
 }
 
-/// 交代任務：信任過的資料夾在背景無頭執行，否則在終端機開啟
-pub fn dispatch(context: &Context, session: &Session, prompt: &str) -> Outcome<Launch> {
+/// 附件：必須是存在的檔案；回傳絕對路徑
+fn checked_attachments(files: &[PathBuf]) -> Outcome<Vec<PathBuf>> {
+    files
+        .iter()
+        .map(|file| {
+            let full = fs::canonicalize(file).map_err(|error| Problem::io("開啟附件", file, &error))?;
+            if full.is_file() { Ok(full) } else { Err(Problem::Refused(format!("附件不是檔案：{}", file.display()))) }
+        })
+        .collect()
+}
+
+/// 交代任務：信任過的資料夾在背景無頭執行，否則在終端機開啟。
+/// `attachments` 接在任務後面（絕對路徑），背景執行時所在的資料夾另外開放給 claude 讀
+pub fn dispatch(context: &Context, session: &Session, prompt: &str, attachments: &[PathBuf]) -> Outcome<Launch> {
     if prompt.trim().is_empty() {
         return Err(Problem::Refused("任務內容不可以是空的".to_owned()));
     }
+    let files = checked_attachments(attachments)?;
+    let directories: Vec<PathBuf> = files.iter().filter_map(|file| file.parent().map(Path::to_path_buf)).collect();
+    context.store.set_access(&session.id, &directories)?;
+    let titled = prompt;
+    let prompt = &claude::with_attachments(prompt, &files);
     if session.title == UNTITLED
-        && let Some(title) = first_line(prompt)
+        && let Some(title) = first_line(titled)
     {
         context.store.save(&Session { title, ..session.clone() })?;
     }
@@ -92,12 +109,13 @@ pub fn dispatch(context: &Context, session: &Session, prompt: &str) -> Outcome<L
         run::start(context, session, prompt)?;
         return Ok(Launch::Background);
     }
-    view(context, session, prompt)?;
+    view(context, session, prompt, &[])?;
     Ok(Launch::Untrusted)
 }
 
-/// 直接在終端機開；`prompt` 有內容就當第一句話
-pub fn view(context: &Context, session: &Session, prompt: &str) -> Outcome<Launch> {
+/// 直接在終端機開；`prompt` 有內容就當第一句話，`attachments` 接在後面
+pub fn view(context: &Context, session: &Session, prompt: &str, attachments: &[PathBuf]) -> Outcome<Launch> {
+    let prompt = &claude::with_attachments(prompt, &checked_attachments(attachments)?);
     if context.store.holder(&session.id)?.is_some() {
         return Err(Problem::Refused("這個 session 正在使用中".to_owned()));
     }

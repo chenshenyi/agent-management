@@ -1,0 +1,52 @@
+// 附加的檔案與圖片：session 頁的輸入框與開啟 session 的對話框共用
+
+import { Theme } from "../theme.slint";
+import { Icon } from "button.slint";
+
+export global Attach {
+    // 附件的檔名
+    in property <[string]> names;
+    callback pick();
+    callback remove(int);
+}
+
+// 附件列：每個附件一顆標籤，點叉移除
+export component AttachBar inherits Rectangle {
+    height: 26px;
+    clip: true;
+    HorizontalLayout {
+        alignment: start;
+        spacing: 6px;
+        for name[index] in Attach.names: Rectangle {
+            height: 24px;
+            border-radius: 12px;
+            background: Theme.control.with-alpha(0.6);
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 6px;
+                spacing: 5px;
+                Text {
+                    text: name;
+                    color: Theme.text;
+                    font-size: Theme.font-small;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    max-width: 180px;
+                }
+                Icon {
+                    icon: @image-url("../icons/close.svg");
+                    tint: close.has-hover ? Theme.accent : Theme.tertiary;
+                    size: 10px;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+            close := TouchArea {
+                x: parent.width - 24px;
+                width: 24px;
+                clicked => {
+                    Attach.remove(index);
+                }
+            }
+        }
+    }
+}

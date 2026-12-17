@@ -47,7 +47,13 @@ enum Action {
     /// 顯示一個 session 的回報
     Show { id: String },
     /// 給既有的 session 下一段指示
-    Send { id: String, prompt: String },
+    Send {
+        id: String,
+        prompt: String,
+        /// 附帶檔案或圖片（可以重複）
+        #[arg(long)]
+        attach: Vec<PathBuf>,
+    },
     /// 在終端機用 resume 接手
     Open {
         id: String,
@@ -158,7 +164,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::New(new) => session::new(&context, output, new),
         Action::List => session::list(&context, output),
         Action::Show { id } => session::show(&context, output, &id),
-        Action::Send { id, prompt } => session::send(&context, output, &id, &prompt),
+        Action::Send { id, prompt, attach } => session::send(&context, output, &id, &prompt, &attach),
         Action::Open { id, stop } => session::open(&context, &id, stop),
         Action::Stop { id } => session::stop(&context, &id),
         Action::Rm { id } => session::remove(&context, &id),

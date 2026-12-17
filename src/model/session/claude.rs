@@ -41,8 +41,20 @@ fn common(config: &Claude, settings_file: &Path, stable_prompt: bool) -> Vec<Str
     if let Some(model) = &config.model {
         args.extend(["--model".to_owned(), model.clone()]);
     }
+    if !config.effort.is_empty() {
+        args.extend(["--effort".to_owned(), config.effort.clone()]);
+    }
     args.extend(config.extra_args.iter().cloned());
     args
+}
+
+/// 任務後面接上附件：給絕對路徑，請 agent 用 Read 工具看（圖片也一樣）
+pub fn with_attachments(prompt: &str, files: &[PathBuf]) -> String {
+    if files.is_empty() {
+        return prompt.to_owned();
+    }
+    let list: Vec<String> = files.iter().map(|file| format!("- {}", file.display())).collect();
+    format!("{}\n\n附件（絕對路徑，用 Read 工具看；圖片也是）：\n{}", prompt.trim_end(), list.join("\n"))
 }
 
 /// 對話已經存在就接續，否則用指定的 id 建立
@@ -135,7 +147,7 @@ pub fn conversation_exists(home: &Path, id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     use super::{headless_args, settings, terminal_args};
     use crate::system::config::Claude;
@@ -153,6 +165,16 @@ mod tests {
         let flag = "--exclude-dynamic-system-prompt-sections".to_owned();
         assert!(headless_args(&config, Path::new("s.json"), "id", true, true).contains(&flag));
         assert!(terminal_args(&config, Path::new("s.json"), "id", true, None, true).contains(&flag));
+    }
+
+    #[test]
+    fn attachments_are_listed_after_the_task() {
+        let files = [PathBuf::from("/a/b.png"), PathBuf::from("/c d/e.txt")];
+        assert_eq!(super::with_attachments("看一下", &[]), "看一下");
+        assert_eq!(
+            super::with_attachments("看一下\n", &files),
+            "看一下\n\n附件（絕對路徑，用 Read 工具看；圖片也是）：\n- /a/b.png\n- /c d/e.txt"
+        );
     }
 
     #[test]

@@ -27,7 +27,7 @@ use crate::system::problem::{Outcome, Problem};
 use main::cards::{self, Chips};
 use main::forge::Forge;
 use main::{events, external, view};
-use ui::{AppWindow, Detail, Dialogs, Inspector, Place};
+use ui::{AppWindow, Attach, Detail, Dialogs, Inspector, Place};
 
 /// 選取之後多久再做資料夾頁與右側欄
 const AFTER_SELECT: Duration = Duration::from_millis(30);
@@ -65,6 +65,8 @@ struct Gui {
     working: Cell<bool>,
     /// 選取換了、還沒做完後續（資料夾頁、右側欄）
     pending_selection: Cell<bool>,
+    /// 要附在下一個任務後面的檔案與圖片（session 頁與開啟 session 對話框共用）
+    attachments: RefCell<Vec<PathBuf>>,
     /// 自己的弱參照，給延後的工作用
     me: RcWeak<Self>,
     /// 側欄卡片上的 MR（背景查，記在記憶體）
@@ -77,6 +79,24 @@ struct Gui {
 }
 
 impl Gui {
+    /// 把附件清單放上畫面
+    fn show_attachments(&self) {
+        if let Some(window) = self.window.upgrade() {
+            let names: Vec<SharedString> = self
+                .attachments
+                .borrow()
+                .iter()
+                .map(|file| file.file_name().map_or_else(|| file.to_string_lossy(), |name| name.to_string_lossy()).as_ref().into())
+                .collect();
+            window.global::<Attach<'_>>().set_names(view::list(names));
+        }
+    }
+
+    fn clear_attachments(&self) {
+        self.attachments.borrow_mut().clear();
+        self.show_attachments();
+    }
+
     fn say(&self, message: &str) {
         if let Some(window) = self.window.upgrade() {
             window.set_message(message.into());
@@ -149,6 +169,9 @@ impl Gui {
         key.clone_into(&mut self.selected.borrow_mut());
         if let Some(window) = self.window.upgrade() {
             window.set_message(SharedString::new());
+            if !self.attachments.borrow().is_empty() {
+                self.clear_attachments();
+            }
             cards::highlight(&window, key);
             window.set_place(Place::default());
             window.set_detail(Detail::default());
@@ -290,6 +313,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         spent: Cell::default(),
         working: Cell::default(),
         pending_selection: Cell::default(),
+        attachments: RefCell::default(),
         me: RcWeak::clone(me),
         forge: Arc::default(),
         panel,

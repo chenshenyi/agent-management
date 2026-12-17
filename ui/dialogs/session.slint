@@ -1,7 +1,8 @@
 import { DialogKind, Dialogs } from "state.slint";
-import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { ActionButton, ButtonStyle, IconButton } from "../controls/button.slint";
 import { Caption, TextArea, TextField } from "../controls/field.slint";
 import { Modal } from "../controls/modal.slint";
+import { Attach, AttachBar } from "../controls/attach.slint";
 
 // 開啟 session：標題與任務
 export component SessionDialog inherits Modal {
@@ -19,12 +20,22 @@ export component SessionDialog inherits Modal {
             Dialogs.start-session(false);
         }
     }
+    if Attach.names.length > 0: AttachBar { }
     Caption {
         text: "任務在背景無頭執行；可以先建立，之後再交代。資料夾還沒在 Claude Code 信任過時，改在終端機開啟讓你確認。";
     }
     HorizontalLayout {
-        alignment: end;
         spacing: 8px;
+        IconButton {
+            icon: @image-url("../icons/paperclip.svg");
+            label: "附加檔案或圖片";
+            clicked => {
+                Attach.pick();
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
         ActionButton {
             text: "取消";
             kind: ButtonStyle.ghost;

@@ -263,6 +263,8 @@ export component TextArea inherits Rectangle {
                 return reject;
             }
             flick := Flickable {
+                // 右邊留一條給捲動指示
+                width: parent.width - 8px;
                 content-width: self.width;
                 content-height: input.height;
                 TouchArea {
@@ -292,6 +294,20 @@ export component TextArea inherits Rectangle {
                         }
                     }
                 }
+            }
+        }
+        // 內容超出輸入框時，右邊永遠顯示捲動指示（位置與長度跟著內容）
+        if input.height > flick.height + 1px: Rectangle {
+            x: parent.width - 4px;
+            y: 0px;
+            width: 3px;
+            height: parent.height;
+            Rectangle {
+                y: -flick.content-y / input.height * parent.height;
+                width: 3px;
+                height: max(18px, flick.height / input.height * parent.height);
+                border-radius: 1.5px;
+                background: Theme.tertiary.with-alpha(0.8);
             }
         }
     }

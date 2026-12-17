@@ -101,6 +101,16 @@ fn run_claude(context: &Context, session: &Session) -> Outcome<Finished> {
     outcome
 }
 
+/// 附件所在的資料夾；`--add-dir` 是可變長的，放在最後面
+fn access_args(directories: &[std::path::PathBuf]) -> Vec<String> {
+    if directories.is_empty() {
+        return Vec::new();
+    }
+    let mut args = vec!["--add-dir".to_owned()];
+    args.extend(directories.iter().map(|one| one.to_string_lossy().into_owned()));
+    args
+}
+
 fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<Option<i32>> {
     let settings_file = context.store.cache_directory(&session.id)?.join(SETTINGS);
     fs::write(&settings_file, claude::settings(&executable()?, &session.id, true))
@@ -117,6 +127,7 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
     let mut command = paths::command(&config.program);
     command
         .args(claude::headless_args(config, &settings_file, &session.id, exists, stable))
+        .args(access_args(&context.store.access(&session.id)))
         .current_dir(&session.directory)
         .env_remove("CLAUDECODE")
         .stdin(Stdio::piped())
