@@ -11,7 +11,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::path::PathBuf;
-use std::rc::Rc;
+use std::rc::{Rc, Weak as RcWeak};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
@@ -28,6 +28,8 @@ use main::view::Chips;
 use main::{events, external, view};
 use ui::{AppWindow, Detail, Dialogs, Inspector, Place};
 
+/// 選取之後多久再做資料夾頁與右側欄
+const AFTER_SELECT: Duration = Duration::from_millis(30);
 const TICK: Duration = Duration::from_millis(200);
 /// 每幾個 tick 重讀一次 session 狀態
 const TICKS_PER_UPDATE: u32 = 5;
@@ -62,6 +64,8 @@ struct Gui {
     working: Cell<bool>,
     /// 選取換了、還沒做完後續（資料夾頁、右側欄）
     pending_selection: Cell<bool>,
+    /// 自己的弱參照，給延後的工作用
+    me: RcWeak<Self>,
     /// 側欄卡片上的 MR（背景查，記在記憶體）
     forge: Arc<Forge>,
     panel: Panel,
@@ -152,6 +156,15 @@ impl Gui {
         // 算到一半的舊畫面不能把舊的選取蓋回來
         self.refresh();
         self.pending_selection.set(true);
+        // 讓畫面先畫出新的選取，再做後續
+        let me = RcWeak::clone(&self.me);
+        Timer::single_shot(AFTER_SELECT, move || {
+            if let Some(gui) = me.upgrade()
+                && gui.pending_selection.replace(false)
+            {
+                gui.finish_selection();
+            }
+        });
     }
 
     /// 後面馬上要用到右側欄的資料夾（開 diff、右鍵動作）時用：選完立刻把後續做完
@@ -256,7 +269,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     chrome::align(&window);
     let panel = Panel::new(&context.local.state());
     let window_lock = panel.claim()?;
-    let gui = Rc::new(Gui {
+    let gui = Rc::new_cyclic(|me| Gui {
         context: RefCell::new(context),
         window: window.as_weak(),
         selected: RefCell::default(),
@@ -275,6 +288,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         spent: Cell::default(),
         working: Cell::default(),
         pending_selection: Cell::default(),
+        me: RcWeak::clone(me),
         forge: Arc::default(),
         panel,
         _window_lock: window_lock,
