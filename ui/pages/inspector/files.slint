@@ -62,13 +62,6 @@ export component FilesTab inherits VerticalLayout {
             y: (parent.height - self.height) / 2;
         }
         IconButton {
-            icon: @image-url("../../icons/external.svg");
-            label: "用 " + Inspector.folder-app + " 開啟資料夾";
-            clicked => {
-                Inspector.open-folder();
-            }
-        }
-        IconButton {
             icon: @image-url("../../icons/filter.svg");
             label: "只看改動";
             checked: Inspector.changed-only;

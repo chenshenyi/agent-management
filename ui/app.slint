@@ -12,9 +12,9 @@ import { Sidebar } from "pages/sidebar.slint";
 import { InspectorPanel } from "pages/inspector/panel.slint";
 import { ChangeRow, CommitRow, FileRow, HitRow, Inspector, ViewRow } from "pages/inspector/state.slint";
 import { ViewerPage } from "pages/viewer.slint";
-import { IconButton } from "controls/button.slint";
+import { Chrome, TitleBar } from "pages/titlebar.slint";
 
-export { ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, SettingRow, Settings }
+export { Chrome, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, SettingRow, Settings }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -51,6 +51,8 @@ export component AppWindow inherits Window {
     callback send(string);
     callback remove();
     // 由程式呼叫，清掉輸入
+    callback drag-window();
+    callback zoom-window();
     callback selection-changed();
     callback sent();
 
@@ -62,37 +64,17 @@ export component AppWindow inherits Window {
     }
 
     VerticalLayout {
-    Rectangle {
-        height: 36px;
-        background: Theme.sidebar;
-        Rectangle {
-            y: parent.height - 1px;
-            height: 1px;
-            background: Theme.border;
+    TitleBar {
+        folder-label: "用 " + Inspector.folder-app + " 開啟資料夾";
+        folder-enabled: root.place.kind != "" || root.detail.id != "";
+        drag => {
+            root.drag-window();
         }
-        HorizontalLayout {
-            alignment: end;
-            padding-right: 10px;
-            padding-top: 5px;
-            spacing: 4px;
-            IconButton {
-                icon: @image-url("icons/panel-left.svg");
-                label: "左側欄";
-                checked: Inspector.left-open;
-                clicked => {
-                    Inspector.left-open = !Inspector.left-open;
-                    Inspector.layout-changed();
-                }
-            }
-            IconButton {
-                icon: @image-url("icons/panel-right.svg");
-                label: "右側欄";
-                checked: Inspector.right-open;
-                clicked => {
-                    Inspector.right-open = !Inspector.right-open;
-                    Inspector.layout-changed();
-                }
-            }
+        zoom => {
+            root.zoom-window();
+        }
+        open-folder => {
+            Inspector.open-folder();
         }
     }
     HorizontalLayout {

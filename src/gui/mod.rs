@@ -1,5 +1,6 @@
 //! 視窗：定時重讀 session 狀態，事件呼叫 `actions/`；掃描資料夾在背景執行緒。
 
+mod chrome;
 mod dialogs;
 mod inspector;
 mod main;
@@ -206,7 +207,10 @@ impl Gui {
 
 pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     let failed = |error: PlatformError| Problem::Fatal(format!("無法開視窗：{error}"));
+    chrome::select_backend().map_err(failed)?;
     let window = AppWindow::new().map_err(failed)?;
+    chrome::bind(&window);
+    chrome::align(&window);
     let panel = Panel::new(&context.local.state());
     let window_lock = panel.claim()?;
     let gui = Rc::new(Gui {

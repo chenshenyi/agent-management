@@ -1,0 +1,116 @@
+// 標題區：內容延伸到系統標題列底下，紅黃綠按鈕落在最左邊的留白；右側欄的分頁圖示與收合按鈕也在這一列
+
+import { Inspector } from "inspector/state.slint";
+import { Theme } from "../theme.slint";
+import { IconButton } from "../controls/button.slint";
+
+// 紅黃綠按鈕的實際位置（程式量到後填入；量不到用預設）：中心離視窗頂端的距離、右緣離視窗左邊的距離
+export global Chrome {
+    in property <length> center: 20px;
+    in property <length> inset: 70px;
+}
+
+export component TitleBar inherits Rectangle {
+    callback drag();
+    callback zoom();
+    callback open-folder();
+    in property <bool> folder-enabled;
+    in property <string> folder-label;
+
+    // 高度取紅黃綠按鈕中心的兩倍，按鈕與標題區上的圖示才在同一條水平線上
+    height: max(32px, Chrome.center * 2);
+    background: Theme.window;
+
+    // 空白處可以拖動視窗，雙擊縮放
+    TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                root.drag();
+            }
+        }
+        double-clicked => {
+            root.zoom();
+        }
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+
+    HorizontalLayout {
+        // 左側欄那一格：顏色跟下面的側欄接起來；收合後按鈕緊接在紅黃綠按鈕後面
+        Rectangle {
+            width: Inspector.left-open ? 300px : Chrome.inset + 50px;
+            background: Inspector.left-open ? Theme.sidebar : transparent;
+            IconButton {
+                icon: @image-url("../icons/panel-left.svg");
+                label: Inspector.left-open ? "收合左側欄" : "展開左側欄";
+                x: Inspector.left-open ? parent.width - self.width - 10px : Chrome.inset + 12px;
+                y: (parent.height - self.height) / 2;
+                clicked => {
+                    Inspector.left-open = !Inspector.left-open;
+                    Inspector.layout-changed();
+                }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            IconButton {
+                icon: @image-url("../icons/external.svg");
+                label: root.folder-label;
+                enabled: root.folder-enabled;
+                x: parent.width - self.width - (Inspector.right-open ? 10px : 44px);
+                y: (parent.height - self.height) / 2;
+                clicked => {
+                    root.open-folder();
+                }
+            }
+            if !Inspector.right-open: IconButton {
+                icon: @image-url("../icons/panel-right.svg");
+                label: "展開右側欄";
+                x: parent.width - self.width - 10px;
+                y: (parent.height - self.height) / 2;
+                clicked => {
+                    Inspector.right-open = true;
+                    Inspector.layout-changed();
+                }
+            }
+        }
+        // 右側欄那一格：分頁圖示靠左，收合按鈕在右端
+        Rectangle {
+            width: Inspector.right-open ? 360px : 0px;
+            visible: Inspector.right-open;
+            background: Theme.sidebar;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 2px;
+                for tab[index] in [
+                    { icon: @image-url("../icons/folder.svg"), label: "文件" },
+                    { icon: @image-url("../icons/search.svg"), label: "搜尋" },
+                    { icon: @image-url("../icons/git.svg"), label: "Git" },
+                ]: IconButton {
+                    icon: tab.icon;
+                    label: tab.label;
+                    checked: Inspector.tab == index;
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        Inspector.tab = index;
+                        Inspector.layout-changed();
+                    }
+                }
+                Rectangle { }
+                IconButton {
+                    icon: @image-url("../icons/panel-right.svg");
+                    label: "收合右側欄";
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        Inspector.right-open = false;
+                        Inspector.layout-changed();
+                    }
+                }
+            }
+        }
+    }
+}

@@ -29,8 +29,12 @@ regex = "1.13.2"
 jiff = "1.1.1"
 # session 識別碼（claude --session-id 要求 UUID）
 uuid = { version = "1.29.3", features = ["v4"] }
-# 視窗。slint、slint-build 固定同一版、一起升級
-slint = "=1.19.1"
+# 視窗。slint、slint-build 固定同一版、一起升級。unstable-winit-030：讓紅黃綠按鈕放進自己的標題區、標題區可拖動視窗（`gui/chrome.rs`）
+slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
+# 讀紅黃綠按鈕在視窗裡的實際位置，標題區才對得齊（`gui/chrome.rs`）；版本跟 winit 用的同一組
+objc2 = "0.5.3"
+objc2-app-kit = { version = "0.2.2", features = ["NSButton", "NSControl", "NSResponder", "NSView", "NSWindow"] }
+objc2-foundation = { version = "0.2.2", features = ["NSGeometry"] }
 # 視窗裡選 repo 資料夾（macOS 原生對話框）
 rfd = "0.18.0"
 
