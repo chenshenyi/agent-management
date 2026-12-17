@@ -20,6 +20,7 @@ pub fn layout_changed(gui: &Gui) {
             1 => Tab::Search,
             2 => Tab::Git,
             3 => Tab::Todo,
+            4 => Tab::Snapshots,
             _ => Tab::Files,
         };
         let layout = Layout {
@@ -71,6 +72,7 @@ const fn tab_index(tab: Tab) -> i32 {
         Tab::Search => 1,
         Tab::Git => 2,
         Tab::Todo => 3,
+        Tab::Snapshots => 4,
     }
 }
 

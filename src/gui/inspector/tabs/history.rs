@@ -18,12 +18,17 @@ use crate::model::inspect::git::history::{Commit, FileChange, compact};
 /// 一次多列幾筆
 pub const PAGE: usize = 200;
 
-fn row(commit: &Commit, open: bool) -> CommitRow {
+pub(super) fn row(commit: &Commit, open: bool) -> CommitRow {
     CommitRow {
         hash: commit.hash.as_str().into(),
         subject: commit.subject.as_str().into(),
         message: commit.message.as_str().into(),
-        meta: format!("{} · {} · {}", commit.short, commit.author, commit.when).into(),
+        meta: [commit.short.as_str(), commit.author.as_str(), commit.when.as_str()]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ")
+            .into(),
         refs: commit.refs.as_str().into(),
         open,
         ..CommitRow::default()
@@ -31,7 +36,7 @@ fn row(commit: &Commit, open: bool) -> CommitRow {
 }
 
 /// 展開的 commit 底下動到的檔案：平行列出完整路徑，或照資料夾排成樹
-fn file_rows(hash: &str, changes: &[FileChange], as_tree: bool) -> Vec<CommitRow> {
+pub(super) fn file_rows(hash: &str, changes: &[FileChange], as_tree: bool) -> Vec<CommitRow> {
     let statuses: BTreeMap<String, Status> = changes.iter().map(|one| (one.path.clone(), one.status)).collect();
     let entries = if as_tree {
         compact(files::from_paths(changes.iter().map(|one| one.path.as_str()), &statuses))
@@ -81,6 +86,7 @@ pub fn redraw(gui: &Gui) {
             inspector.set_history(list(rows));
         }
     });
+    super::snapshots::redraw(gui);
     selection::paint(gui);
 }
 
@@ -93,6 +99,9 @@ pub fn show(gui: &Gui, commits: &[Commit], limit: usize) {
 
 /// 點 commit：展開或收合它動到的檔案，同時在中間欄看整個 commit
 fn open(gui: &Gui, hash: &str) {
+    if hash.is_empty() {
+        return;
+    }
     selection::select(gui, |selected| {
         hash.clone_into(&mut selected.commit);
         selected.commit_file.clear();

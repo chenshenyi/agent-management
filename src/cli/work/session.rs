@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::actions::session::Launch;
 use crate::actions::session::{open as terminal, past, run as headless};
-use crate::actions::{Context, session};
+use crate::actions::{Context, session, snapshot};
 use crate::cli::output::Output;
 use crate::model::session::report::{Delivery, Report};
 use crate::model::session::{Session, State, hook as stop_hook};
@@ -221,6 +221,26 @@ pub fn options(context: &Context, output: Output, id: &str, model: Option<&str>,
 
 const fn or_default(value: &str) -> &str {
     if value.is_empty() { "預設" } else { value }
+}
+
+pub fn snapshots(context: &Context, output: Output, id: &str) -> Outcome {
+    let turns = snapshot::turns(context, &context.store.find(id)?)?;
+    let value = turns
+        .iter()
+        .map(|turn| json!({ "changes": turn.changes, "title": turn.commit.subject, "message": turn.commit.message, "when": turn.commit.when }))
+        .collect();
+    let lines: Vec<String> = turns
+        .iter()
+        .map(|turn| {
+            let mark = turn
+                .changes
+                .as_deref()
+                .map_or_else(|| "（沒有改動）".to_owned(), |hash| hash.chars().take(7).collect());
+            format!("{mark}  {}  {}", turn.commit.when, turn.commit.subject)
+        })
+        .collect();
+    output.emit(&Value::Array(value), &lines);
+    Ok(())
 }
 
 pub fn run(context: &Context, id: &str) -> Outcome {

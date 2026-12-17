@@ -184,6 +184,7 @@ pub fn dispatch(context: &Context, session: &Session, prompt: &str, attachments:
     let files = checked_attachments(attachments)?;
     let directories: Vec<PathBuf> = files.iter().filter_map(|file| file.parent().map(Path::to_path_buf)).collect();
     context.store.set_access(&session.id, &directories)?;
+    super::snapshot::take(context, session, prompt);
     let titled = prompt;
     let prompt = &claude::with_attachments(prompt, &files);
     if session.title == UNTITLED
@@ -202,6 +203,9 @@ pub fn dispatch(context: &Context, session: &Session, prompt: &str, attachments:
 /// 直接在終端機開；`prompt` 有內容就當第一句話，`attachments` 接在後面
 pub fn view(context: &Context, session: &Session, prompt: &str, attachments: &[PathBuf]) -> Outcome<Launch> {
     let prompt = &claude::with_attachments(prompt, &checked_attachments(attachments)?);
+    if !prompt.trim().is_empty() {
+        super::snapshot::take(context, session, prompt);
+    }
     if context.store.holder(&session.id)?.is_some() {
         return Err(Problem::Refused("這個 session 正在使用中".to_owned()));
     }

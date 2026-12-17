@@ -2,6 +2,7 @@
 
 pub mod changes;
 pub mod history;
+pub mod snapshot;
 
 use std::fs;
 use std::io::ErrorKind;

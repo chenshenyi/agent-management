@@ -99,6 +99,8 @@ enum Action {
         #[arg(long)]
         effort: Option<String>,
     },
+    /// 列出 session 每次送出訊息前的快照與那一回合的改動（有改動的給 commit，用 `show <hash>` 看）
+    Snapshots { id: String },
     /// 用設定的 App 開資料夾
     Folder { path: PathBuf },
     /// 在資料夾開一個單純的終端機（不是 session）
@@ -180,6 +182,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Forget { id, dir } => session::forget(&context, &id, dir),
         Action::Adopt { id, dir, title } => session::adopt(&context, output, &id, dir, title.as_deref()),
         Action::Rename { id, title } => session::rename(&context, output, &id, &title),
+        Action::Snapshots { id } => session::snapshots(&context, output, &id),
         Action::Options { id, model, effort } => {
             session::options(&context, output, &id, model.as_deref(), effort.as_deref())
         }

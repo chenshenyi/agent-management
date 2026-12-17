@@ -31,6 +31,8 @@ pub enum Tab {
     Search,
     Git,
     Todo,
+    /// 選到 session 時才有：每次送出訊息前的快照與那一回合的改動
+    Snapshots,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

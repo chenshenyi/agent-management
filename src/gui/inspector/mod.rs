@@ -29,7 +29,7 @@ pub use layout::{
 pub use past::forget as forget_past;
 pub use tabs::files::{open_folder, open_terminal};
 pub use tabs::ops;
-use tabs::{changes, files, history, search, todo};
+use tabs::{changes, files, history, search, snapshots, todo};
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
 const REFRESH: Duration = Duration::from_secs(3);
@@ -47,6 +47,7 @@ enum Load {
     Past,
     Todo,
     CommitFiles,
+    Snapshots,
 }
 
 type Apply = Box<dyn FnOnce(&Gui) + Send>;
@@ -61,6 +62,10 @@ pub struct State {
     commits: Vec<Commit>,
     open_commit: Option<String>,
     commit_files: Vec<FileChange>,
+    /// 選到的 session 每一回合的改動（新的在前）
+    turns: Vec<Commit>,
+    /// 目前選的 session
+    session: Option<String>,
     found: search::Found,
     selected: selection::Selected,
     /// 最後一次讀到的改動
@@ -69,7 +74,7 @@ pub struct State {
     closed_folders: BTreeSet<String>,
     /// 歷史列幾筆
     history_limit: usize,
-    generations: [u64; 8],
+    generations: [u64; 9],
     /// 檔案樹或 git 狀態正在讀
     reading: bool,
     started: Instant,
@@ -88,12 +93,14 @@ impl Default for State {
             commits: Vec::new(),
             open_commit: None,
             commit_files: Vec::new(),
+            turns: Vec::new(),
+            session: None,
             found: search::Found::default(),
             selected: selection::Selected::default(),
             changes: Vec::new(),
             closed_folders: BTreeSet::new(),
             history_limit: history::PAGE,
-            generations: [0; 8],
+            generations: [0; 9],
             reading: false,
             started: Instant::now(),
             spent: Duration::ZERO,
@@ -103,8 +110,8 @@ impl Default for State {
     }
 }
 
-const fn slot(generations: &mut [u64; 8], load: Load) -> &mut u64 {
-    let [files, search, git, view, message, past, todo, commit_files] = generations;
+const fn slot(generations: &mut [u64; 9], load: Load) -> &mut u64 {
+    let [files, search, git, view, message, past, todo, commit_files, snapshots] = generations;
     match load {
         Load::Files => files,
         Load::Search => search,
@@ -114,6 +121,7 @@ const fn slot(generations: &mut [u64; 8], load: Load) -> &mut u64 {
         Load::Past => past,
         Load::Todo => todo,
         Load::CommitFiles => commit_files,
+        Load::Snapshots => snapshots,
     }
 }
 
@@ -162,6 +170,8 @@ pub fn refresh(gui: &Gui) {
         changes::load_status(gui);
     } else if tab == 3 {
         todo::reload(gui);
+    } else if tab == 4 {
+        snapshots::reload(gui);
     }
 }
 
@@ -210,6 +220,7 @@ fn selected_directory(gui: &Gui) -> Option<PathBuf> {
 
 /// 選取換了資料夾就整個重來
 pub fn follow_selection(gui: &Gui) {
+    snapshots::follow(gui);
     let target = selected_directory(gui).and_then(|path| Target::open(&path).ok());
     if gui.inspector.borrow().target == target {
         return;

@@ -39,7 +39,7 @@ export component SectionHeader inherits Rectangle {
     }
 }
 
-component Line inherits Rectangle {
+export component Line inherits Rectangle {
     in property <CommitRow> commit;
     height: root.commit.kind == 0 ? max(34px, head.preferred-height + 6px) : max(28px, file.preferred-height + 6px);
     background: root.commit.selected ? Theme.layer(2) : transparent;

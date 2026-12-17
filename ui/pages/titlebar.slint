@@ -157,6 +157,16 @@ export component TitleBar inherits Rectangle {
                         Inspector.layout-changed();
                     }
                 }
+                if Inspector.session: TabButton {
+                    icon: @image-url("../icons/list.svg");
+                    text: "改動";
+                    checked: Inspector.tab == 4;
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        Inspector.tab = 4;
+                        Inspector.layout-changed();
+                    }
+                }
                 Rectangle { }
                 IconButton {
                     icon: @image-url("../icons/panel-right.svg");
