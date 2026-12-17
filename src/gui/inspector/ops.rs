@@ -60,7 +60,11 @@ fn follow_viewer(gui: &Gui, base: &Path, old: &str, new: Option<&str>) {
         return;
     };
     match new {
-        Some(new) => viewer::open(gui, Source::File(base.join(new).join(rest)), 0),
+        // 空的 rest 不能接上去，否則路徑尾巴會多一個 `/`
+        Some(new) => {
+            let moved = if rest.as_os_str().is_empty() { base.join(new) } else { base.join(new).join(rest) };
+            viewer::open(gui, Source::File(moved), 0);
+        }
         None => with_window(gui, |window, _| window.set_page(0)),
     }
 }

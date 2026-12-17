@@ -49,7 +49,8 @@ fn resolve(root: &Path, relative: &str, must_exist: bool) -> Outcome<PathBuf> {
     let full = real_root.join(&safe);
     // 上一層要真的在根目錄裡（路徑中間有連結指到外面也不行）
     if let Some(parent) = full.parent() {
-        let real_parent = fs::canonicalize(parent).map_err(|error| Problem::io("開啟", parent, &error))?;
+        let real_parent = fs::canonicalize(parent)
+            .map_err(|_| Problem::Refused(format!("上一層資料夾不存在：{}", relative_of(root, parent))))?;
         if !real_parent.starts_with(&real_root) {
             return refused("路徑要在資料夾裡面");
         }
@@ -83,7 +84,8 @@ fn exists_already(full: &Path) -> Outcome {
 pub fn create_file(root: &Path, parent: &str, name: &str) -> Outcome<String> {
     let relative = join(parent, valid_name(name)?);
     let full = resolve(root, &relative, false)?;
-    // create_new：已經存在就失敗，不會蓋掉
+    exists_already(&full)?;
+    // create_new：搶在檢查之後才出現也一樣失敗，不會蓋掉
     File::options().write(true).create_new(true).open(&full).map_err(|error| Problem::io("建立", &full, &error))?;
     Ok(relative_of(root, &full))
 }
@@ -93,6 +95,7 @@ pub fn create_file(root: &Path, parent: &str, name: &str) -> Outcome<String> {
 pub fn create_folder(root: &Path, parent: &str, name: &str) -> Outcome<String> {
     let relative = join(parent, valid_name(name)?);
     let full = resolve(root, &relative, false)?;
+    exists_already(&full)?;
     fs::create_dir(&full).map_err(|error| Problem::io("建立", &full, &error))?;
     Ok(relative_of(root, &full))
 }
