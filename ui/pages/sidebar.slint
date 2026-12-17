@@ -32,20 +32,20 @@ component TreeRow inherits Rectangle {
         x: column * root.step + 14px;
         width: 1px;
         visible: Math.mod(Math.floor(root.entry.guides / Math.pow(2, column)), 2) >= 1;
-        background: Theme.border;
+        background: Theme.tertiary.with-alpha(0.55);
     }
     if root.entry.depth > 0: Rectangle {
         x: (root.entry.depth - 1) * root.step + 14px;
         width: 1px;
         height: root.entry.last ? root.title-center : parent.height;
-        background: Theme.border;
+        background: Theme.tertiary.with-alpha(0.55);
     }
     if root.entry.depth > 0: Rectangle {
         x: (root.entry.depth - 1) * root.step + 14px;
         y: root.title-center;
         width: root.step - 6px;
         height: 1px;
-        background: Theme.border;
+        background: Theme.tertiary.with-alpha(0.55);
     }
 
     card := Rectangle {
