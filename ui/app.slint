@@ -29,7 +29,6 @@ export component AppWindow inherits Window {
     in property <Place> place;
     in property <[string]> parent-labels;
     in-out property <int> parent-index;
-    in property <string> folder-app;
     in property <string> message;
     in property <string> busy;
     // 0 主畫面、1 設定頁、2 檔案畫面
@@ -45,7 +44,6 @@ export component AppWindow inherits Window {
     callback view-in-terminal(string, string);
     callback new-worktree();
     callback location-settings();
-    callback open-folder();
     callback set-parent(int);
     callback remove-worktree();
     callback open();
@@ -138,7 +136,6 @@ export component AppWindow inherits Window {
                     place: root.place;
                     parent-labels: root.parent-labels;
                     parent-index <=> root.parent-index;
-                    folder-app: root.folder-app;
                     launch(title, prompt) => {
                         root.launch(title, prompt);
                     }
@@ -150,9 +147,6 @@ export component AppWindow inherits Window {
                     }
                     location-settings => {
                         root.location-settings();
-                    }
-                    open-folder => {
-                        root.open-folder();
                     }
                     set-parent(index) => {
                         root.set-parent(index);

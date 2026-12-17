@@ -72,6 +72,8 @@ export global Inspector {
     // 目前看的資料夾；空的代表沒有
     in property <string> root;
     in property <string> root-full;
+    // 開資料夾用的 App 名稱
+    in property <string> folder-app;
 
     // 文件
     in property <[FileRow]> files;
@@ -137,5 +139,6 @@ export global Inspector {
     callback toggle-result(string);
     callback replace(string);
     callback open-external();
+    callback open-folder();
     callback close-view();
 }

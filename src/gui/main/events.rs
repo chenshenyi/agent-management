@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use super::super::Gui;
-use super::super::ui::AppWindow;
+use slint::ComponentHandle as _;
+
+use super::super::ui::{AppWindow, Inspector};
 use crate::actions::session::Launch;
 use crate::actions::session::open;
 use crate::actions::{Context, session, worktree};
@@ -170,9 +172,10 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(on_remove_root, |target| remove_root(&target));
     on!(on_launch, |target, title, prompt| start(&target, &title, &prompt, false));
     on!(on_view_in_terminal, |target, title, prompt| start(&target, &title, &prompt, true));
-    on!(on_open_folder, |target| {
-        let outcome = selected_directory(&target).and_then(|path| open::folder(&target.context.borrow(), &path));
-        report(&target, outcome);
+    let opening = Rc::clone(gui);
+    window.global::<Inspector<'_>>().on_open_folder(move || {
+        let outcome = selected_directory(&opening).and_then(|path| open::folder(&opening.context.borrow(), &path));
+        report(&opening, outcome);
     });
     on!(on_set_parent, |target, index| set_parent(&target, index));
     on!(on_open, |target| {

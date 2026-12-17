@@ -136,4 +136,7 @@ export component IconButton inherits Rectangle {
             root.clicked();
         }
     }
+    Tooltip {
+        text: @markdown("\{root.label}");
+    }
 }

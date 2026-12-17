@@ -68,7 +68,7 @@ pub const SETTINGS: [Setting; 10] = [
         "一行一個，每次啟動 claude 都加上。例：--allowedTools 與 Bash(cargo *) 各一行",
         Kind::List,
     ),
-    setting("open.folder", Section::Open, "資料夾", "「開啟資料夾」用的 App", Kind::App),
+    setting("open.folder", Section::Open, "資料夾", "右側欄文件分頁「開啟資料夾」用的 App", Kind::App),
     setting("open.diff", Section::Open, "Diff", "給之後的檢視功能用", Kind::App),
     setting("commit.model", Section::Commit, "模型", "產生 commit message 用的模型", Kind::Suggestions(&MODELS)),
     setting(

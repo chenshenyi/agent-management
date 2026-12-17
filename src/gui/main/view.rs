@@ -4,10 +4,10 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use slint::{Model as _, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 
 use super::super::Gui;
-use super::super::ui::{AppWindow, Detail, Place, Row};
+use super::super::ui::{AppWindow, Detail, Inspector, Place, Row};
 use crate::actions::Context;
 use crate::model::session::report::Delivery;
 use crate::model::session::{Session, State};
@@ -158,7 +158,7 @@ pub fn place(window: &AppWindow, gui: &Gui) -> Outcome<Vec<Option<PathBuf>>> {
     let selected = gui.selected.borrow();
     // 按鈕上只寫 App 名稱，設定裡可以是完整路徑
     let folder_app = Path::new(&context.config.open.folder).file_stem().unwrap_or_default().to_string_lossy();
-    window.set_folder_app(folder_app.as_ref().into());
+    window.global::<Inspector<'_>>().set_folder_app(folder_app.as_ref().into());
     // 要找的節點可能收合在樹裡
     let lines = tree::lines(&snapshot, &workspace, &[], &BTreeSet::new());
     let Some(line) = lines.iter().find(|line| line.item.key() == *selected) else {

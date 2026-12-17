@@ -9,13 +9,11 @@ export component DirectoryPane inherits VerticalLayout {
     in property <Place> place;
     in property <[string]> parent-labels;
     in-out property <int> parent-index;
-    in property <string> folder-app;
 
     callback launch(string, string);
     callback view-in-terminal(string, string);
     callback new-worktree();
     callback location-settings();
-    callback open-folder();
     callback set-parent(int);
     callback remove-worktree();
     callback remove-root();
@@ -99,16 +97,9 @@ export component DirectoryPane inherits VerticalLayout {
                 }
             }
 
-            HorizontalLayout {
+            if root.place.is-root: HorizontalLayout {
                 alignment: start;
-                spacing: 8px;
                 ActionButton {
-                    text: "用 " + root.folder-app + " 開啟資料夾";
-                    clicked => {
-                        root.open-folder();
-                    }
-                }
-                if root.place.is-root: ActionButton {
                     text: "從清單移除（不動磁碟）";
                     clicked => {
                         root.remove-root();
