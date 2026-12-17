@@ -34,27 +34,28 @@ component TreeRow inherits Rectangle {
         x: column * root.step + 14px;
         width: 1px;
         visible: Math.mod(Math.floor(root.entry.guides / Math.pow(2, column)), 2) >= 1;
-        background: Theme.tertiary.with-alpha(0.45);
+        background: Theme.guide;
     }
-    // 轉角：垂直線在這一列中線前圓弧轉成短橫線（參考 dribbble 的樹狀樣式）；不是最後一個時線繼續往下
-    if root.entry.depth > 0: Path {
+    // 垂直線（跟轉角同色、不透明，上下列接起來才不會有縫）：最後一個只畫到轉角前
+    if root.entry.depth > 0: Rectangle {
         x: (root.entry.depth - 1) * root.step + 14px;
         y: 0px;
+        width: 1px;
+        height: root.entry.last ? root.title-center - 5px : parent.height;
+        background: Theme.guide;
+    }
+    // 轉角：圓弧接到短橫線（參考 dribbble 的樹狀樣式）
+    if root.entry.depth > 0: Path {
+        x: (root.entry.depth - 1) * root.step + 14px;
+        y: root.title-center - 5px;
         width: 9px;
-        height: root.title-center;
+        height: 5px;
         viewbox-width: 9;
-        viewbox-height: self.height / 1px;
-        commands: "M 0.5 0 L 0.5 \{self.height / 1px - 5} Q 0.5 \{self.height / 1px} 5.5 \{self.height / 1px} L 9 \{self.height / 1px}";
-        stroke: Theme.tertiary.with-alpha(0.45);
+        viewbox-height: 5;
+        commands: "M 0.5 0 Q 0.5 5 5.5 5 L 9 5";
+        stroke: Theme.guide;
         stroke-width: 1px;
         fill: transparent;
-    }
-    if root.entry.depth > 0 && !root.entry.last: Rectangle {
-        x: (root.entry.depth - 1) * root.step + 14px;
-        y: root.title-center;
-        width: 1px;
-        height: parent.height - root.title-center;
-        background: Theme.tertiary.with-alpha(0.45);
     }
 
     card := Rectangle {
