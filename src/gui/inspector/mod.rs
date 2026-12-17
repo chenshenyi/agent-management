@@ -6,6 +6,7 @@ mod history;
 pub mod ops;
 mod past;
 mod search;
+mod todo;
 mod viewer;
 
 use std::collections::BTreeSet;
@@ -40,6 +41,7 @@ enum Load {
     View,
     Message,
     Past,
+    Todo,
 }
 
 type Apply = Box<dyn FnOnce(&Gui) + Send>;
@@ -56,7 +58,7 @@ pub struct State {
     closed_folders: BTreeSet<String>,
     /// 歷史列幾筆
     history_limit: usize,
-    generations: [u64; 6],
+    generations: [u64; 7],
     /// 檔案樹或 git 狀態正在讀
     reading: bool,
     started: Instant,
@@ -75,7 +77,7 @@ impl Default for State {
             changes: Vec::new(),
             closed_folders: BTreeSet::new(),
             history_limit: history::PAGE,
-            generations: [0; 6],
+            generations: [0; 7],
             reading: false,
             started: Instant::now(),
             spent: Duration::ZERO,
@@ -85,8 +87,8 @@ impl Default for State {
     }
 }
 
-const fn slot(generations: &mut [u64; 6], load: Load) -> &mut u64 {
-    let [files, search, git, view, message, past] = generations;
+const fn slot(generations: &mut [u64; 7], load: Load) -> &mut u64 {
+    let [files, search, git, view, message, past, todo] = generations;
     match load {
         Load::Files => files,
         Load::Search => search,
@@ -94,6 +96,7 @@ const fn slot(generations: &mut [u64; 6], load: Load) -> &mut u64 {
         Load::View => view,
         Load::Message => message,
         Load::Past => past,
+        Load::Todo => todo,
     }
 }
 
@@ -140,6 +143,8 @@ pub fn refresh(gui: &Gui) {
         files::load_tree(gui);
     } else if tab == 2 {
         changes::load_status(gui);
+    } else if tab == 3 {
+        todo::reload(gui);
     }
 }
 
@@ -216,6 +221,7 @@ pub fn follow_selection(gui: &Gui) {
     changes::clear(gui);
     history::clear(gui);
     past::clear(gui);
+    todo::clear(gui);
     past::reload(gui);
     refresh(gui);
 }
@@ -226,6 +232,7 @@ fn layout_changed(gui: &Gui) {
         let tab = match inspector.get_tab() {
             1 => Tab::Search,
             2 => Tab::Git,
+            3 => Tab::Todo,
             _ => Tab::Files,
         };
         let layout = Layout {
@@ -266,6 +273,7 @@ const fn tab_index(tab: Tab) -> i32 {
         Tab::Files => 0,
         Tab::Search => 1,
         Tab::Git => 2,
+        Tab::Todo => 3,
     }
 }
 
@@ -359,5 +367,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     changes::bind(window, gui);
     history::bind(window, gui);
     past::bind(window, gui);
+    todo::bind(window, gui);
     viewer::bind(window, gui);
 }

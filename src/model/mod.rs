@@ -4,5 +4,6 @@ pub mod inspect;
 pub mod panel;
 pub mod session;
 pub mod settings;
+pub mod todo;
 pub mod trust;
 pub mod workspace;

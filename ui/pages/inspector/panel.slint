@@ -2,6 +2,7 @@ import { Inspector } from "state.slint";
 import { FilesTab } from "files.slint";
 import { SearchTab } from "search.slint";
 import { ChangesTab } from "changes.slint";
+import { TodoTab } from "todo.slint";
 import { Theme } from "../../theme.slint";
 import { Caption } from "../../controls/field.slint";
 
@@ -30,6 +31,11 @@ export component InspectorPanel inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
                 visible: Inspector.tab == 2 && Inspector.root != "";
+            }
+            TodoTab {
+                width: parent.width;
+                height: parent.height;
+                visible: Inspector.tab == 3 && Inspector.root != "";
             }
         }
     }

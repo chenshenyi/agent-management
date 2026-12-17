@@ -14,7 +14,7 @@ use crate::gui;
 use crate::system::problem::Outcome;
 use app::{panel, probe, settings};
 use output::Output;
-use work::{fileops, inspect, session, workspace};
+use work::{fileops, inspect, session, todo, workspace};
 
 #[derive(Debug, Parser)]
 #[command(name = "agent-management", version, about = "管理 Claude Code 的 agent session 與 worktree")]
@@ -83,6 +83,9 @@ enum Action {
     Folder { path: PathBuf },
     /// 用設定的 App 開檔案
     OpenFile { path: PathBuf },
+    /// 資料夾的待辦清單
+    #[command(subcommand)]
+    Todo(todo::Todo),
     /// 檔案與資料夾的新增、改名、移動、刪除（移到垃圾桶）
     #[command(subcommand)]
     File(fileops::File),
@@ -151,6 +154,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Rename { id, title } => session::rename(&context, output, &id, &title),
         Action::Folder { path } => workspace::folder(&context, &path),
         Action::OpenFile { path } => open_file(&context, &path),
+        Action::Todo(action) => todo::run(&context, output, action),
         Action::File(action) => fileops::run(output, action),
         Action::Files(args) => inspect::files(output, args),
         Action::Search(args) => inspect::search(output, args),

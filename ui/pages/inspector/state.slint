@@ -44,6 +44,12 @@ export struct PastRow {
     managed: bool,
 }
 
+export struct TodoRow {
+    id: string,
+    text: string,
+    done: bool,
+}
+
 export struct ChangeRow {
     header: bool,
     // 樹狀顯示的資料夾列
@@ -128,6 +134,14 @@ export global Inspector {
     in-out property <bool> conflicts-open: true;
     in-out property <bool> staged-open: true;
     in-out property <bool> unstaged-open: true;
+
+    // 待辦
+    in property <[TodoRow]> todos;
+    in property <string> todo-message;
+    callback add-todo(string);
+    callback toggle-todo(string, bool);
+    callback remove-todo(string);
+    callback clear-done-todos();
 
     // 中間欄的資料夾頁：這個資料夾的歷史對話
     in property <[PastRow]> past;

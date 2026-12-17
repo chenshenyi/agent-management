@@ -49,8 +49,10 @@ fn resolve(root: &Path, relative: &str, must_exist: bool) -> Outcome<PathBuf> {
     let full = real_root.join(&safe);
     // 上一層要真的在根目錄裡（路徑中間有連結指到外面也不行）
     if let Some(parent) = full.parent() {
-        let real_parent = fs::canonicalize(parent)
-            .map_err(|_| Problem::Refused(format!("上一層資料夾不存在：{}", relative_of(root, parent))))?;
+        if !parent.is_dir() {
+            return Err(Problem::Refused(format!("上一層資料夾不存在：{}", relative_of(root, parent))));
+        }
+        let real_parent = fs::canonicalize(parent).map_err(|error| Problem::io("開啟", parent, &error))?;
         if !real_parent.starts_with(&real_root) {
             return refused("路徑要在資料夾裡面");
         }

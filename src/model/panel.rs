@@ -30,6 +30,7 @@ pub enum Tab {
     Files,
     Search,
     Git,
+    Todo,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

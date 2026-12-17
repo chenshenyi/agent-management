@@ -1,0 +1,105 @@
+import { ListView } from "std-widgets.slint";
+import { Inspector, TodoRow } from "state.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton } from "../../controls/button.slint";
+import { Caption, TextField } from "../../controls/field.slint";
+
+component Line inherits Rectangle {
+    in property <TodoRow> item;
+    height: 32px;
+    border-radius: 4px;
+    background: hover.has-hover ? Theme.card-hover : transparent;
+    hover := TouchArea { }
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 2px;
+        spacing: 8px;
+        // 勾選框：點一下切換完成
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 5px;
+            border-width: 1px;
+            border-color: root.item.done ? Theme.accent : Theme.secondary;
+            background: root.item.done ? Theme.accent : transparent;
+            if root.item.done: Icon {
+                icon: @image-url("../../icons/check.svg");
+                tint: Theme.on-accent;
+                size: 12px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    Inspector.toggle-todo(root.item.id, !root.item.done);
+                }
+            }
+        }
+        Text {
+            text: root.item.text;
+            color: root.item.done ? Theme.tertiary : Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        IconButton {
+            icon: @image-url("../../icons/close.svg");
+            label: "移除這一項";
+            y: (parent.height - self.height) / 2;
+            clicked => {
+                Inspector.remove-todo(root.item.id);
+            }
+        }
+    }
+}
+
+export component TodoTab inherits VerticalLayout {
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 6px;
+        input := TextField {
+            placeholder: "新增待辦（Enter）";
+            accepted(text) => {
+                if (text != "") {
+                    Inspector.add-todo(text);
+                    self.text = "";
+                }
+            }
+        }
+        IconButton {
+            icon: @image-url("../../icons/plus.svg");
+            label: "新增待辦";
+            enabled: input.text != "";
+            y: (parent.height - self.height) / 2;
+            clicked => {
+                Inspector.add-todo(input.text);
+                input.text = "";
+            }
+        }
+    }
+    if Inspector.todo-message != "": Caption {
+        text: Inspector.todo-message;
+        color: Theme.warning;
+    }
+    if Inspector.todos.length == 0 && Inspector.todo-message == "": Caption {
+        text: "這個資料夾還沒有待辦。";
+    }
+    ListView {
+        for item in Inspector.todos: Line {
+            item: item;
+        }
+    }
+    if Inspector.todos.length > 0: HorizontalLayout {
+        alignment: end;
+        ActionButton {
+            text: "清除已完成";
+            kind: ButtonStyle.ghost;
+            clicked => {
+                Inspector.clear-done-todos();
+            }
+        }
+    }
+}

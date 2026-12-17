@@ -3,12 +3,14 @@
 pub mod fileops;
 pub mod inspect;
 pub mod session;
+pub mod todo;
 pub mod worktree;
 
 use std::env;
 use std::path::PathBuf;
 
 use crate::model::session::store::Store;
+use crate::model::todo::TodoFile;
 use crate::model::workspace::WorkspaceFile;
 use crate::system::config::Config;
 use crate::system::paths::Local;
@@ -21,6 +23,7 @@ pub struct Context {
     pub config: Config,
     pub store: Store,
     pub workspace: WorkspaceFile,
+    pub todos: TodoFile,
 }
 
 impl Context {
@@ -33,7 +36,8 @@ impl Context {
         };
         let store = Store::new(&local.data(), &local.state(), &local.cache());
         let workspace = WorkspaceFile::new(local.workspace_file(), local.state().join("workspace.lock"));
-        Ok((Self { local, config, store, workspace }, problem))
+        let todos = TodoFile::new(local.todos_file(), local.state().join("todos.lock"));
+        Ok((Self { local, config, store, workspace, todos }, problem))
     }
 }
 
