@@ -35,8 +35,6 @@ export global Settings {
     in-out property <[SettingRow]> commit;
     in property <[RootRow]> roots;
     in-out property <[LocationRow]> locations;
-    in-out property <string> new-extension;
-    in-out property <string> new-app;
     in property <string> message;
     // 從 repo 頁進來時，只看它的位置
     in property <string> focus;
@@ -47,7 +45,6 @@ export global Settings {
     callback close();
     callback reset(string);
     callback pick-app(string);
-    callback add-file-rule();
     callback remove-root(string);
     callback add-root();
     callback pick-location(int);

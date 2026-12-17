@@ -9,7 +9,7 @@ use super::Gui;
 use super::main::view::{list, short};
 use super::ui::{AppWindow, LocationRow, RootRow, SettingRow, Settings};
 use crate::actions::worktree;
-use crate::model::settings::{FILES_PREFIX, Kind, SETTINGS, Section, change, values};
+use crate::model::settings::{Kind, SETTINGS, Section, change, values};
 use crate::system::config::{Change, Config, apply};
 use crate::system::problem::{Outcome, Problem};
 
@@ -38,9 +38,7 @@ fn row(config: &Config, key: &str, home: &Path) -> SettingRow {
     let text = values(config, key).join("\n");
     let mut row = SettingRow {
         key: key.into(),
-        label: found
-            .map_or_else(|| format!(".{}", key.trim_start_matches(FILES_PREFIX)), |one| one.label.to_owned())
-            .into(),
+        label: found.map_or_else(String::new, |one| one.label.to_owned()).into(),
         help: found.map_or("", |one| one.help).into(),
         is_default: values(config, key) == values(&Config::default(), key),
         text: text.as_str().into(),
@@ -77,13 +75,7 @@ fn row(config: &Config, key: &str, home: &Path) -> SettingRow {
 }
 
 fn rows(config: &Config, section: Section, home: &Path) -> ModelRc<SettingRow> {
-    let fixed = SETTINGS.iter().filter(|one| one.section == section).map(|one| one.key.to_owned());
-    let files: Vec<String> = if section == Section::Open {
-        config.open.files.keys().map(|extension| format!("{FILES_PREFIX}{extension}")).collect()
-    } else {
-        Vec::new()
-    };
-    list(fixed.chain(files).map(|key| row(config, &key, home)).collect())
+    list(SETTINGS.iter().filter(|one| one.section == section).map(|one| row(config, one.key, home)).collect())
 }
 
 /// 匯入的資料夾與各 repo 的 worktree 位置；這兩區改了馬上生效
@@ -132,8 +124,6 @@ pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
         settings.set_open(rows(&config, Section::Open, home));
         settings.set_commit(rows(&config, Section::Commit, home));
     }
-    settings.set_new_extension(SharedString::new());
-    settings.set_new_app(SharedString::new());
     fill_workspace(gui, window)
 }
 
@@ -276,26 +266,10 @@ fn pick_app(window: &AppWindow, target: &str) {
         return;
     };
     let app = SharedString::from(path.display().to_string());
-    if target == "new" {
-        window.global::<Settings<'_>>().set_new_app(app);
-        return;
-    }
     update_row(window, target, |row| {
         row.text = app.clone();
         row.reset = false;
     });
-}
-
-fn add_file_rule(gui: &Gui, window: &AppWindow) {
-    let settings = window.global::<Settings<'_>>();
-    let extension = settings.get_new_extension().trim().trim_start_matches('.').to_lowercase();
-    let app = settings.get_new_app().trim().to_owned();
-    // 頁面上其他沒存的改動一起寫入，重填時才不會丟掉
-    let outcome = changes(window).map_err(Problem::Refused).and_then(|mut found| {
-        found.push(change(&format!("{FILES_PREFIX}{extension}"), Some(vec![app])).map_err(Problem::Refused)?);
-        write(gui, &found)
-    });
-    finish(gui, window, outcome, "已加入");
 }
 
 fn save_location(gui: &Gui, window: &AppWindow, repository: &str, directory: &str) {
@@ -348,7 +322,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(settings, on_show_all, |target, _shown| show(&target, None));
     on!(settings, on_reset, |_target, shown, key| reset(&shown, &key));
     on!(settings, on_pick_app, |_target, shown, key| pick_app(&shown, &key));
-    on!(settings, on_add_file_rule, |target, shown| add_file_rule(&target, &shown));
     on!(settings, on_save_location, |target, shown, repository, directory| {
         save_location(&target, &shown, &repository, &directory);
     });

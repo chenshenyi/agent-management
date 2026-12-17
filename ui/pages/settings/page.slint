@@ -141,42 +141,14 @@ export component SettingsPage inherits VerticalLayout {
                             }
                         }
                     }
-                    Divider { }
-                    HorizontalLayout {
-                        padding: 12px;
-                        padding-left: 16px;
-                        spacing: 8px;
-                        TextField {
-                            text <=> Settings.new-extension;
-                            placeholder: "副檔名";
-                            min-width: 90px;
-                            horizontal-stretch: 0;
-                        }
-                        TextField {
-                            text <=> Settings.new-app;
-                            placeholder: "App";
-                        }
-                        ActionButton {
-                            text: "選擇…";
-                            clicked => {
-                                Settings.pick-app("new");
-                            }
-                        }
-                        ActionButton {
-                            text: "加入副檔名";
-                            enabled: Settings.new-extension != "" && Settings.new-app != "";
-                            clicked => {
-                                Settings.add-file-rule();
-                            }
-                        }
-                    }
                 }
             }
 
-            Title {
+            // 只在從 repo 右鍵「設定…」進來時顯示（主設定頁不列）
+            if Settings.focus != "": Title {
                 text: "Worktree 位置";
             }
-            Card {
+            if Settings.focus != "": Card {
                 VerticalLayout {
                     if Settings.locations.length == 0: HorizontalLayout {
                         padding: 16px;
