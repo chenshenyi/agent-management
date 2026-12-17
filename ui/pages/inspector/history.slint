@@ -1,0 +1,103 @@
+import { ListView } from "std-widgets.slint";
+import { CommitRow, Inspector } from "state.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle, Icon } from "../../controls/button.slint";
+import { Caption } from "../../controls/field.slint";
+
+// 可收合區塊的標題
+export component SectionHeader inherits Rectangle {
+    in property <string> text;
+    in property <bool> open;
+    callback clicked();
+    height: 24px;
+    border-radius: 4px;
+    background: touch.has-hover ? Theme.card-hover : transparent;
+    HorizontalLayout {
+        padding-left: 2px;
+        spacing: 5px;
+        Icon {
+            icon: root.open ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
+            tint: Theme.tertiary;
+            size: 11px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.text;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            font-weight: 700;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component Line inherits Rectangle {
+    in property <CommitRow> commit;
+    height: 40px;
+    border-radius: 4px;
+    background: touch.has-hover ? Theme.card-hover : transparent;
+    touch := TouchArea {
+        clicked => {
+            Inspector.open-commit(root.commit.hash);
+        }
+    }
+    Rectangle {
+        x: 8px;
+        y: 10px;
+        width: 7px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: Theme.accent;
+    }
+    VerticalLayout {
+        padding-left: 22px;
+        padding-right: 6px;
+        alignment: center;
+        spacing: 2px;
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: root.commit.subject;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            if root.commit.refs != "": Text {
+                text: root.commit.refs;
+                color: Theme.accent;
+                font-size: Theme.font-small;
+                max-width: 130px;
+                overflow: elide;
+            }
+        }
+        Text {
+            text: root.commit.meta;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            overflow: elide;
+        }
+    }
+}
+
+export component HistoryList inherits VerticalLayout {
+    ListView {
+        for commit in Inspector.history: Line {
+            commit: commit;
+        }
+    }
+    if Inspector.history-more: ActionButton {
+        text: "載入更多";
+        kind: ButtonStyle.ghost;
+        clicked => {
+            Inspector.load-more();
+        }
+    }
+}

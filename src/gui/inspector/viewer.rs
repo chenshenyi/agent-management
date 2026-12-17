@@ -25,6 +25,7 @@ pub enum Source {
         path: String,
         staged: bool,
     },
+    Commit(String),
 }
 
 fn read(source: &Source, target: Option<&Target>) -> Outcome<Vec<Line>> {
@@ -40,6 +41,10 @@ fn read(source: &Source, target: Option<&Target>) -> Outcome<Vec<Line>> {
         Source::Diff { path, staged } => {
             let target = target.ok_or_else(|| Problem::Refused("沒有選資料夾".to_owned()))?;
             inspect::diff(target, path, *staged)
+        }
+        Source::Commit(hash) => {
+            let target = target.ok_or_else(|| Problem::Refused("沒有選資料夾".to_owned()))?;
+            inspect::show(target, hash)
         }
     }
 }
@@ -67,7 +72,9 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         Source::Diff { path, staged } => {
             format!("{path}（{}）", if *staged { "已暫存的改動" } else { "尚未暫存的改動" }).into()
         }
+        Source::Commit(hash) => format!("commit {}", hash.get(..8).unwrap_or(hash)).into(),
     };
+    let openable = !matches!(source, Source::Commit(_));
     let target = gui.inspector.borrow().target.clone();
     gui.inspector.borrow_mut().viewing = Some(source.clone());
     with_window(gui, |window, inspector| {
@@ -75,6 +82,7 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         inspector.set_view_note("讀取中…".into());
         inspector.set_view_lines(list(Vec::new()));
         inspector.set_view_highlight(0);
+        inspector.set_view_openable(openable);
         window.set_page(PAGE_VIEWER);
     });
     load(
@@ -103,6 +111,8 @@ fn open_external(gui: &Gui) {
             let state = gui.inspector.borrow();
             state.target.as_ref().and_then(|one| one.top.as_ref()).map(|top| top.join(path))
         }
+        // commit 不是單一檔案，開整個資料夾
+        Some(Source::Commit(_)) => gui.inspector.borrow().target.as_ref().map(|one| one.directory.clone()),
         None => None,
     };
     if let Some(file) = file {

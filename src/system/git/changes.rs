@@ -9,7 +9,7 @@ use std::process::{Output, Stdio};
 use crate::system::paths;
 use crate::system::problem::{Outcome, Problem};
 
-fn run(directory: &Path, args: &[&str], paths_after: &[String], input: Option<&str>) -> Outcome<Output> {
+pub(super) fn run(directory: &Path, args: &[&str], paths_after: &[String], input: Option<&str>) -> Outcome<Output> {
     let failed = |error| Problem::io("執行 git 於", directory, &error);
     let mut command = paths::command("git");
     command.arg("-C").arg(directory).args(["--no-optional-locks", "-c", "core.quotepath=false"]);
@@ -27,7 +27,7 @@ fn run(directory: &Path, args: &[&str], paths_after: &[String], input: Option<&s
     child.wait_with_output().map_err(failed)
 }
 
-fn checked(output: &Output, what: &str) -> Outcome<String> {
+pub(super) fn checked(output: &Output, what: &str) -> Outcome<String> {
     if output.status.success() {
         return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
     }

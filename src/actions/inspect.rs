@@ -2,13 +2,21 @@
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use super::Context;
 use crate::model::inspect::changes::{self, Change, Status};
 use crate::model::inspect::diff;
 use crate::model::inspect::files::{self, Entry};
-use crate::system::git::{self, changes as worktree};
+use crate::model::inspect::history::{self, Commit};
+use crate::model::inspect::prompt;
+use crate::model::inspect::replace::{self, Replacement};
+use crate::model::inspect::search::Query;
+use crate::system::git::{self, changes as worktree, history as commits};
 use crate::system::paths;
 use crate::system::problem::{Outcome, Problem};
 
@@ -146,4 +154,104 @@ pub fn open_file(context: &Context, file: &Path) -> Outcome {
     }
     let status = command.arg(file).status().map_err(|error| Problem::io("開啟", file, &error))?;
     if status.success() { Ok(()) } else { Err(Problem::Fatal(format!("開不了 {}", file.display()))) }
+}
+
+/// 最近的 commit
+pub fn log(target: &Target, limit: usize) -> Outcome<Vec<Commit>> {
+    Ok(history::parse(&commits::log(target.repository()?, limit)?))
+}
+
+/// 一個 commit 的訊息與改動
+pub fn show(target: &Target, hash: &str) -> Outcome<Vec<diff::Line>> {
+    let top = target.repository()?;
+    if !history::is_hash(hash) {
+        return Err(Problem::Refused(format!("不是 commit 的 hash：{hash}")));
+    }
+    let header = commits::message(top, hash)?;
+    let mut lines: Vec<diff::Line> = header.trim_end().lines().map(diff::note).collect();
+    lines.extend(diff::parse_files(&commits::patch(top, hash)?));
+    Ok(lines)
+}
+
+/// 搜尋資料夾裡取代；`write` 為假時只算。`expected` 是預覽時的總數，不一樣就不改
+pub fn replace(
+    target: &Target,
+    query: &Query,
+    only: Option<&str>,
+    expected: Option<usize>,
+    write: bool,
+) -> Outcome<Replacement> {
+    let preview = replace::replace(&target.directory, query, only, false).map_err(Problem::Refused)?;
+    if !write {
+        return Ok(preview);
+    }
+    if expected.is_some_and(|count| count != preview.total()) {
+        return Err(Problem::Refused("檔案在預覽之後改過了，請重新預覽".to_owned()));
+    }
+    replace::replace(&target.directory, query, only, true).map_err(Problem::Fatal)
+}
+
+/// 產生訊息最久等多久
+const MESSAGE_TIMEOUT: Duration = Duration::from_secs(120);
+const MESSAGE_POLL: Duration = Duration::from_millis(100);
+/// 給模型參考寫法的最近標題數
+const SUBJECTS: usize = 10;
+
+/// 用 claude 依改動寫一則 commit message。有暫存就只看暫存的，否則看全部
+pub fn message(context: &Context, target: &Target) -> Outcome<String> {
+    let top = target.repository()?;
+    let found = status(target)?.changes;
+    let staged = found.iter().any(|change| change.staged.is_some());
+    let files: Vec<String> = found
+        .iter()
+        .filter(|change| !staged || change.staged.is_some())
+        .map(|change| format!("{} {}", change.overall().letter(), change.path))
+        .collect();
+    if files.is_empty() {
+        return Err(Problem::Refused("沒有改動".to_owned()));
+    }
+    let mut text = worktree::diff(top, &[], staged)?;
+    if !staged {
+        for change in found.iter().filter(|change| change.unstaged == Some(Status::Untracked)) {
+            text.push_str(&worktree::diff_untracked(top, &change.path)?);
+        }
+    }
+    let input = prompt::input(&commits::subjects(top, SUBJECTS), &files, &text);
+    Ok(prompt::clean(&ask(context, input)?))
+}
+
+/// 跑一次不帶工具、不存對話、不載入任何自訂設定的 claude
+fn ask(context: &Context, input: String) -> Outcome<String> {
+    let directory = context.local.cache();
+    fs::create_dir_all(&directory).map_err(|error| Problem::io("建立", &directory, &error))?;
+    let config = &context.config;
+    let failed = |error| Problem::Fatal(format!("執行 {} 失敗：{error}", config.claude.program));
+    let mut child = paths::command(&config.claude.program)
+        .args(["--print", "--tools", "", "--no-session-persistence", "--safe-mode", "--strict-mcp-config"])
+        .args(["--model", &config.commit.model, "--system-prompt", &config.commit.prompt])
+        // 不在 repo 裡跑：那裡的設定與 CLAUDE.md 跟寫訊息無關
+        .current_dir(&directory)
+        .env_remove("CLAUDECODE")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(failed)?;
+    let writer = child.stdin.take().map(|mut stdin| thread::spawn(move || stdin.write_all(input.as_bytes())));
+    let started = Instant::now();
+    while child.try_wait().map_err(failed)?.is_none() {
+        if started.elapsed() >= MESSAGE_TIMEOUT {
+            child.kill().map_err(failed)?;
+            child.wait().map_err(failed)?;
+            return Err(Problem::Fatal("claude 太久沒有回應".to_owned()));
+        }
+        thread::sleep(MESSAGE_POLL);
+    }
+    let output = child.wait_with_output().map_err(failed)?;
+    drop(writer.map(thread::JoinHandle::join));
+    if output.status.success() {
+        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+    }
+    let detail = [&output.stderr, &output.stdout].map(|bytes| String::from_utf8_lossy(bytes).trim().to_owned());
+    Err(Problem::Fatal(format!("claude 產生訊息失敗：{}", detail.join("\n").trim())))
 }

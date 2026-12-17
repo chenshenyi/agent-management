@@ -14,12 +14,25 @@ export struct FileRow {
 }
 
 export struct HitRow {
-    header: bool,
+    // 0 資料夾、1 檔案、2 符合處
+    kind: int,
     path: string,
+    name: string,
+    depth: int,
+    open: bool,
+    count: int,
     line: int,
     before: string,
     found: string,
+    replaced: string,
     after: string,
+}
+
+export struct CommitRow {
+    hash: string,
+    subject: string,
+    meta: string,
+    refs: string,
 }
 
 export struct ChangeRow {
@@ -72,6 +85,9 @@ export global Inspector {
     in-out property <bool> regex;
     in-out property <bool> case-sensitive;
     in-out property <bool> advanced;
+    in-out property <bool> tree-results;
+    in-out property <bool> replacing;
+    in-out property <string> replacement;
     in property <[HitRow]> hits;
     in property <string> search-status;
 
@@ -83,6 +99,13 @@ export global Inspector {
     in-out property <string> commit-message;
     in property <string> git-message;
     in property <string> git-warning;
+    in property <[CommitRow]> history;
+    in property <bool> history-more;
+    in property <bool> generating;
+    // 改動區佔的百分比與兩區有沒有展開
+    in-out property <int> git-split: 55;
+    in-out property <bool> changes-open: true;
+    in-out property <bool> history-open: true;
 
     // 中間欄的檔案畫面
     in property <string> view-title;
@@ -92,6 +115,8 @@ export global Inspector {
     in property <int> view-highlight;
     // 最長那行的字數，決定橫向捲動的寬度
     in property <int> view-columns;
+    // 能不能交給其他 App 開（commit 不行）
+    in property <bool> view-openable;
 
     callback layout-changed();
     callback refresh();
@@ -103,6 +128,11 @@ export global Inspector {
     callback stage(string);
     callback unstage(string);
     callback commit();
+    callback generate();
+    callback open-commit(string);
+    callback load-more();
+    callback toggle-result(string);
+    callback replace(string);
     callback open-external();
     callback close-view();
 }

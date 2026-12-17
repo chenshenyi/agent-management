@@ -32,8 +32,8 @@ fn entry(config: &Settings, key: &str) -> Value {
     let found = SETTINGS.iter().find(|one| one.key == key);
     let kind = found.map_or(Kind::App, |one| one.kind);
     let choices: &[&str] = match kind {
-        Kind::Choice(choices) => choices,
-        Kind::Text | Kind::List | Kind::App => &[],
+        Kind::Choice(choices) | Kind::Suggestions(choices) => choices,
+        Kind::Text | Kind::List | Kind::App | Kind::Multiline => &[],
     };
     json!({
         "key": key,

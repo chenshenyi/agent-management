@@ -105,3 +105,35 @@ export component ToggleChip inherits Rectangle {
         }
     }
 }
+
+// 只有圖示的按鈕；`label` 給輔助功能念
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-checked: root.checked;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    background: root.checked ? Theme.accent-soft : root.enabled && touch.has-hover ? Theme.card-hover : transparent;
+    Icon {
+        icon: root.icon;
+        tint: !root.enabled ? Theme.tertiary : root.checked ? Theme.accent : Theme.secondary;
+        size: 15px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.clicked();
+        }
+    }
+}

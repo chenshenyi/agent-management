@@ -1,6 +1,6 @@
 // 對話框的內容與事件；由 src/gui/dialogs/ 填寫
 
-export enum DialogKind { none, worktree, removal }
+export enum DialogKind { none, worktree, removal, replace }
 
 export global Dialogs {
     in-out property <DialogKind> kind: DialogKind.none;
@@ -12,6 +12,10 @@ export global Dialogs {
     in property <string> removal-preview;
     in property <bool> removal-blocked;
     callback confirm-removal();
+
+    // 取代前的預覽
+    in property <string> replace-preview;
+    callback confirm-replace();
 
     // 新增 worktree
     in property <string> parent-label;

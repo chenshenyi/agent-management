@@ -8,11 +8,13 @@ use super::super::Gui;
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, ChangeRow, Inspector};
 use super::files::status_code;
+use super::history;
 use super::{Load, finished_reading, load, refresh, started_reading, viewer, with_window};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Overview, Target};
 use crate::model::inspect::changes::{Change, Status};
 use crate::model::session::Mode;
+use crate::system::problem::Problem;
 
 const CONFLICTS: &str = "衝突";
 const STAGED: &str = "已暫存";
@@ -60,7 +62,7 @@ pub fn clear(gui: &Gui) {
 }
 
 /// 這個 repo 裡有沒有 agent 正在背景執行
-fn running(context: &Context, target: &Target) -> bool {
+pub fn running(context: &Context, target: &Target) -> bool {
     let Some(top) = &target.top else {
         return false;
     };
@@ -93,15 +95,23 @@ pub fn load_status(gui: &Gui) {
         return;
     }
     let context = gui.context.borrow().clone();
+    let limit = gui.inspector.borrow().history_limit;
     started_reading(gui);
     load(
         gui,
         Load::Git,
-        move || inspect::status(&target).map(|overview| (overview, running(&context, &target))),
-        |done, outcome| {
+        move || {
+            let overview = inspect::status(&target)?;
+            let commits = inspect::log(&target, limit)?;
+            Ok::<_, Problem>((overview, commits, running(&context, &target)))
+        },
+        move |done, outcome| {
             finished_reading(done);
             match outcome {
-                Ok((overview, busy)) => show(done, &overview, busy),
+                Ok((overview, commits, busy)) => {
+                    show(done, &overview, busy);
+                    history::show(done, &commits, limit);
+                }
                 Err(problem) => with_window(done, |_, one| one.set_git_message(problem.to_string().into())),
             }
         },

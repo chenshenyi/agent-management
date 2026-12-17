@@ -39,3 +39,8 @@
   它的 worktree 跟著主 repo；一般資料夾繼承上層。規則在 `src/model/trust.rs`。
 - 2026-12-16：從 Claude Code 裡啟動的互動 claude（環境帶 `CLAUDE_CODE_*`）不存對話；測接手流程要先清掉這些變數。
 - 2026-12-16：`git check-ignore` 不接受 `--literal-pathspecs`（直接失敗）；`diff --no-index` 有差異時結束碼是 1。
+- 2026-12-16：Slint 的 `TextInput` 不設游標，要在外面包 `TouchArea { mouse-cursor: MouseCursor.text; }`；
+  `ListView` 內容剛換時立刻設 `content-y` 會被夾回開頭，要晚一點再捲。
+- 2026-12-16：`claude -p --tools "" --no-session-persistence --safe-mode` 不存對話。
+
+依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

@@ -3,4 +3,8 @@
 pub mod changes;
 pub mod diff;
 pub mod files;
+pub mod history;
+pub mod prompt;
+pub mod replace;
+pub mod results;
 pub mod search;

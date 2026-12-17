@@ -19,6 +19,7 @@ const KIND_TEXT: i32 = 0;
 const KIND_CHOICE: i32 = 1;
 const KIND_LIST: i32 = 2;
 const KIND_APP: i32 = 3;
+const KIND_MULTILINE: i32 = 4;
 const PAGE_SETTINGS: i32 = 1;
 
 fn installed_terminals(current: &str, home: &Path) -> Vec<String> {
@@ -47,14 +48,22 @@ fn row(config: &Config, key: &str, home: &Path) -> SettingRow {
         ..SettingRow::default()
     };
     let choices: Option<Vec<String>> = match found.map_or(Kind::App, |one| one.kind) {
-        Kind::Choice(choices) => Some(choices.iter().map(|&one| one.to_owned()).collect()),
+        // 手改或命令列寫的值不在清單裡也要留著，儲存時才不會被換掉
+        Kind::Choice(choices) | Kind::Suggestions(choices) => {
+            let mut all: Vec<String> = choices.iter().map(|&one| one.to_owned()).collect();
+            if !text.is_empty() && !all.contains(&text) {
+                all.push(text.clone());
+            }
+            Some(all)
+        }
         // 終端機從裝了的裡面挑
         _ if key == TERMINAL_APP => Some(installed_terminals(&text, home)),
-        kind @ (Kind::Text | Kind::List | Kind::App) => {
+        kind @ (Kind::Text | Kind::List | Kind::App | Kind::Multiline) => {
             row.kind = match kind {
                 Kind::List => KIND_LIST,
                 Kind::App => KIND_APP,
-                Kind::Text | Kind::Choice(_) => KIND_TEXT,
+                Kind::Multiline => KIND_MULTILINE,
+                Kind::Text | Kind::Choice(_) | Kind::Suggestions(_) => KIND_TEXT,
             };
             None
         }
@@ -121,6 +130,7 @@ pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
         settings.set_terminal(rows(&config, Section::Terminal, home));
         settings.set_run(rows(&config, Section::Run, home));
         settings.set_open(rows(&config, Section::Open, home));
+        settings.set_commit(rows(&config, Section::Commit, home));
     }
     settings.set_new_extension(SharedString::new());
     settings.set_new_app(SharedString::new());
@@ -149,10 +159,15 @@ fn current(row: &SettingRow) -> Vec<String> {
     } else {
         row.text.clone()
     };
-    lines(&text)
+    parts(row.kind, &text)
 }
 
-fn lines(text: &str) -> Vec<String> {
+/// 一列的文字拆成要寫的值：多行文字整段是一個值，其他一行一個
+fn parts(kind: i32, text: &str) -> Vec<String> {
+    if kind == KIND_MULTILINE {
+        let whole = text.trim_end();
+        return if whole.is_empty() { Vec::new() } else { vec![whole.to_owned()] };
+    }
     text.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned).collect()
 }
 
@@ -160,13 +175,13 @@ fn lines(text: &str) -> Vec<String> {
 fn changes(window: &AppWindow) -> Result<Vec<Change>, String> {
     let settings = window.global::<Settings<'_>>();
     let mut found = Vec::new();
-    for model in [settings.get_terminal(), settings.get_run(), settings.get_open()] {
+    for model in [settings.get_terminal(), settings.get_run(), settings.get_open(), settings.get_commit()] {
         for row in model.iter() {
             let key = row.key.as_str();
             let new = current(&row);
             if row.reset {
                 found.push(change(key, None)?);
-            } else if new != lines(&row.loaded) {
+            } else if new != parts(row.kind, &row.loaded) {
                 found.push(change(key, (!new.is_empty()).then_some(new))?);
             }
         }
@@ -212,7 +227,7 @@ fn save(gui: &Gui, window: &AppWindow) {
 /// 改某一列；在哪一區都找得到
 fn update_row(window: &AppWindow, key: &str, edit: impl Fn(&mut SettingRow)) {
     let settings = window.global::<Settings<'_>>();
-    for model in [settings.get_terminal(), settings.get_run(), settings.get_open()] {
+    for model in [settings.get_terminal(), settings.get_run(), settings.get_open(), settings.get_commit()] {
         for index in 0..model.row_count() {
             if let Some(mut row) = model.row_data(index)
                 && row.key == key

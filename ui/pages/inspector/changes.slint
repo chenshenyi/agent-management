@@ -1,7 +1,8 @@
 import { ListView } from "std-widgets.slint";
 import { ChangeRow, Inspector, Status } from "state.slint";
+import { HistoryList, SectionHeader } from "history.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton } from "../../controls/button.slint";
 import { Caption, TextArea } from "../../controls/field.slint";
 
 component Line inherits Rectangle {
@@ -53,41 +54,35 @@ component Line inherits Rectangle {
     }
 }
 
-export component ChangesTab inherits VerticalLayout {
-    spacing: 8px;
-    if !Inspector.repository: Caption {
-        text: "這裡不是 git repo。";
-    }
+component Changes inherits VerticalLayout {
+    spacing: 6px;
     HorizontalLayout {
-        visible: Inspector.repository;
-        spacing: 6px;
-        Text {
-            text: "分支 " + Inspector.branch;
-            color: Theme.secondary;
-            font-size: Theme.font-small;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            overflow: elide;
+        spacing: 4px;
+        TextArea {
+            height: 70px;
+            text <=> Inspector.commit-message;
+            placeholder: "commit 訊息";
         }
-        ActionButton {
-            text: "重新整理";
+        IconButton {
+            icon: @image-url("../../icons/sparkles.svg");
+            label: "用 AI 產生 commit message";
+            checked: Inspector.generating;
+            enabled: !Inspector.generating;
             clicked => {
-                Inspector.refresh();
+                Inspector.generate();
             }
         }
     }
-    if Inspector.repository: TextArea {
-        height: 76px;
-        text <=> Inspector.commit-message;
-        placeholder: "commit 訊息";
-    }
-    if Inspector.repository: ActionButton {
+    ActionButton {
         text: "Commit 已暫存的改動";
         kind: ButtonStyle.primary;
         enabled: Inspector.has-staged && Inspector.commit-message != "";
         clicked => {
             Inspector.commit();
         }
+    }
+    if Inspector.generating: Caption {
+        text: "產生訊息中…";
     }
     if Inspector.git-warning != "": Caption {
         text: Inspector.git-warning;
@@ -96,10 +91,124 @@ export component ChangesTab inherits VerticalLayout {
     if Inspector.git-message != "": Caption {
         text: Inspector.git-message;
         color: Theme.warning;
+        max-height: 60px;
+        overflow: elide;
     }
     ListView {
         for change in Inspector.changes: Line {
             change: change;
+        }
+    }
+}
+
+export component ChangesTab inherits VerticalLayout {
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: 4px;
+        if Inspector.repository: Icon {
+            icon: @image-url("../../icons/worktree.svg");
+            tint: Theme.secondary;
+            size: 13px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: Inspector.repository ? Inspector.branch : "這裡不是 git repo。";
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        IconButton {
+            icon: @image-url("../../icons/refresh.svg");
+            label: "重新整理";
+            clicked => {
+                Inspector.refresh();
+            }
+        }
+    }
+
+    // 上下兩區，中間的線可以拖
+    area := Rectangle {
+        visible: Inspector.repository;
+        vertical-stretch: 1;
+        clip: true;
+
+        property <bool> both: Inspector.changes-open && Inspector.history-open;
+        // 兩個標題與分隔線以外的高度
+        property <length> free: max(0px, self.height - 56px);
+        property <length> top: !Inspector.changes-open ? 0px
+            : !Inspector.history-open ? self.free
+            : self.free * Inspector.git-split / 100;
+        property <length> bottom: !Inspector.history-open ? 0px : self.free - self.top;
+
+        SectionHeader {
+            y: 0px;
+            width: parent.width;
+            text: "改動";
+            open: Inspector.changes-open;
+            clicked => {
+                Inspector.changes-open = !Inspector.changes-open;
+                Inspector.layout-changed();
+            }
+        }
+        Rectangle {
+            y: 26px;
+            width: parent.width;
+            height: area.top;
+            clip: true;
+            visible: Inspector.changes-open;
+            Changes {
+                width: parent.width;
+                height: parent.height;
+            }
+        }
+        splitter := Rectangle {
+            y: 26px + area.top;
+            width: parent.width;
+            height: 6px;
+            Rectangle {
+                y: 2px;
+                height: drag.has-hover || drag.pressed ? 2px : 1px;
+                background: drag.has-hover || drag.pressed ? Theme.accent : Theme.border;
+            }
+            drag := TouchArea {
+                enabled: area.both;
+                mouse-cursor: area.both ? MouseCursor.row-resize : MouseCursor.default;
+                moved => {
+                    if (self.pressed && area.free > 0px) {
+                        Inspector.git-split = clamp(
+                            Inspector.git-split + round((self.mouse-y - self.pressed-y) / area.free * 100),
+                            20, 80);
+                    }
+                }
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.up) {
+                        Inspector.layout-changed();
+                    }
+                }
+            }
+        }
+        SectionHeader {
+            y: 32px + area.top;
+            width: parent.width;
+            text: "歷史";
+            open: Inspector.history-open;
+            clicked => {
+                Inspector.history-open = !Inspector.history-open;
+                Inspector.layout-changed();
+            }
+        }
+        Rectangle {
+            y: 58px + area.top;
+            width: parent.width;
+            height: area.bottom;
+            clip: true;
+            visible: Inspector.history-open;
+            HistoryList {
+                width: parent.width;
+                height: parent.height;
+            }
         }
     }
 }

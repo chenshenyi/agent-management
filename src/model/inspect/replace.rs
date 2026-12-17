@@ -1,0 +1,132 @@
+//! 取代。跟搜尋走同一批檔案、同一套逐行比對，預覽到的就是會改的。
+
+use std::fs;
+use std::path::Path;
+
+use super::search::{self, Query};
+
+/// 一個檔案裡會換幾處
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Replaced {
+    pub path: String,
+    pub count: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Replacement {
+    pub files: Vec<Replaced>,
+    /// 不是 UTF-8、不敢改寫的檔案
+    pub skipped: Vec<String>,
+}
+
+impl Replacement {
+    pub fn total(&self) -> usize {
+        self.files.iter().map(|file| file.count).sum()
+    }
+}
+
+/// 換掉一行裡的每一處；行尾的換行原樣保留
+fn rewrite(expression: &regex::Regex, query: &Query, text: &str) -> (String, usize) {
+    let mut output = String::with_capacity(text.len());
+    let mut count = 0_usize;
+    for line in text.split_inclusive('\n') {
+        let content = line.strip_suffix('\n').unwrap_or(line);
+        let content = content.strip_suffix('\r').unwrap_or(content);
+        let mut copied = 0;
+        for (start, end, replaced) in search::matches_in(expression, query, content) {
+            output.push_str(line.get(copied..start).unwrap_or_default());
+            output.push_str(&replaced.unwrap_or_default());
+            copied = end;
+            count = count.saturating_add(1);
+        }
+        output.push_str(line.get(copied..).unwrap_or_default());
+    }
+    (output, count)
+}
+
+/// 先寫旁邊的暫存檔再 rename，權限照原檔
+fn write(path: &Path, content: &str) -> Result<(), String> {
+    let failed = |error| format!("改寫 {} 失敗：{error}", path.display());
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let temporary = path.with_file_name(format!(".{name}.agent-management-replace"));
+    let permissions = fs::metadata(path).map_err(failed)?.permissions();
+    fs::write(&temporary, content).map_err(failed)?;
+    fs::set_permissions(&temporary, permissions).map_err(failed)?;
+    fs::rename(&temporary, path).map_err(failed)
+}
+
+/// `only` 只處理這個檔案（相對 `root`）。`write_files` 為假時只算會換幾處
+pub fn replace(root: &Path, query: &Query, only: Option<&str>, write_files: bool) -> Result<Replacement, String> {
+    if query.pattern.is_empty() || query.replacement.is_none() {
+        return Err("要有搜尋的字與取代成什麼".to_owned());
+    }
+    let expression = search::expression(query)?;
+    let mut done = Replacement::default();
+    for entry in search::walk(root, query)?.filter_map(Result::ok) {
+        if !entry.file_type().is_some_and(|kind| !kind.is_dir() && !kind.is_symlink()) {
+            continue;
+        }
+        let relative = entry.path().strip_prefix(root).unwrap_or_else(|_| entry.path()).to_string_lossy().into_owned();
+        if only.is_some_and(|wanted| wanted != relative) {
+            continue;
+        }
+        let Ok(bytes) = fs::read(entry.path()) else {
+            continue;
+        };
+        if bytes.iter().take(8192).any(|&byte| byte == 0) {
+            continue;
+        }
+        let Ok(text) = String::from_utf8(bytes) else {
+            done.skipped.push(relative);
+            continue;
+        };
+        let (changed, count) = rewrite(&expression, query, &text);
+        if count == 0 {
+            continue;
+        }
+        if write_files {
+            write(entry.path(), &changed)?;
+        }
+        done.files.push(Replaced { path: relative, count });
+    }
+    Ok(done)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::replace;
+    use crate::model::inspect::search::Query;
+
+    #[test]
+    fn rewrites_only_what_the_preview_counted() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        fs::write(root.join("a"), "Fn one\r\nfn two fn three").unwrap();
+        fs::write(root.join("latin"), b"fn \xff\n").unwrap();
+        fs::set_permissions(root.join("a"), fs::Permissions::from_mode(0o755)).unwrap();
+        let query = Query {
+            pattern: r"^fn (\w+)|fn (\w+)$".to_owned(),
+            regex: true,
+            replacement: Some("def $1$2".to_owned()),
+            ..Query::default()
+        };
+        let preview = replace(root, &query, None, false).unwrap();
+        assert_eq!((preview.total(), preview.skipped.clone()), (3, vec!["latin".to_owned()]));
+        assert_eq!(replace(root, &query, None, true).unwrap(), preview);
+        assert_eq!(fs::read(root.join("a")).unwrap(), b"def one\r\ndef two def three");
+        assert_eq!(fs::read(root.join("latin")).unwrap(), b"fn \xff\n");
+        assert_eq!(fs::metadata(root.join("a")).unwrap().permissions().mode() & 0o777, 0o755);
+    }
+
+    #[test]
+    fn literal_mode_keeps_dollar_signs() {
+        let directory = tempfile::tempdir().unwrap();
+        fs::write(directory.path().join("a"), "x.y xzy\n").unwrap();
+        let query = Query { pattern: "x.y".to_owned(), replacement: Some("$0".to_owned()), ..Query::default() };
+        replace(directory.path(), &query, None, true).unwrap();
+        assert_eq!(fs::read_to_string(directory.path().join("a")).unwrap(), "$0 xzy\n");
+    }
+}

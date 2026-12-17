@@ -4,7 +4,7 @@ export struct SettingRow {
     key: string,
     label: string,
     help: string,
-    // 0 文字、1 選單、2 清單（一行一項）、3 App
+    // 0 文字、1 選單、2 清單（一行一項）、3 App、4 多行文字
     kind: int,
     text: string,
     choices: [string],
@@ -32,6 +32,7 @@ export global Settings {
     in-out property <[SettingRow]> terminal;
     in-out property <[SettingRow]> run;
     in-out property <[SettingRow]> open;
+    in-out property <[SettingRow]> commit;
     in property <[RootRow]> roots;
     in-out property <[LocationRow]> locations;
     in-out property <string> new-extension;

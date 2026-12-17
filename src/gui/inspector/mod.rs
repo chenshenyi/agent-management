@@ -2,6 +2,7 @@
 
 mod changes;
 mod files;
+mod history;
 mod search;
 mod viewer;
 
@@ -19,7 +20,7 @@ use slint::{ComponentHandle as _, SharedString};
 use super::Gui;
 use super::ui::{AppWindow, Inspector};
 use crate::actions::inspect::Target;
-use crate::model::panel::{Layout, SearchOptions, Side, Tab};
+use crate::model::panel::{GitSection, Layout, SPLIT, SearchOptions, SearchView, Side, Tab};
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
 const REFRESH: Duration = Duration::from_secs(3);
@@ -33,6 +34,7 @@ enum Load {
     Search,
     Git,
     View,
+    Message,
 }
 
 type Apply = Box<dyn FnOnce(&Gui) + Send>;
@@ -42,7 +44,10 @@ pub struct State {
     target: Option<Target>,
     expanded: BTreeSet<String>,
     viewing: Option<viewer::Source>,
-    generations: [u64; 4],
+    found: search::Found,
+    /// 歷史列幾筆
+    history_limit: usize,
+    generations: [u64; 5],
     /// 檔案樹或 git 狀態正在讀
     reading: bool,
     started: Instant,
@@ -57,7 +62,9 @@ impl Default for State {
             target: None,
             expanded: BTreeSet::new(),
             viewing: None,
-            generations: [0; 4],
+            found: search::Found::default(),
+            history_limit: history::PAGE,
+            generations: [0; 5],
             reading: false,
             started: Instant::now(),
             spent: Duration::ZERO,
@@ -67,13 +74,14 @@ impl Default for State {
     }
 }
 
-const fn slot(generations: &mut [u64; 4], load: Load) -> &mut u64 {
-    let [files, search, git, view] = generations;
+const fn slot(generations: &mut [u64; 5], load: Load) -> &mut u64 {
+    let [files, search, git, view, message] = generations;
     match load {
         Load::Files => files,
         Load::Search => search,
         Load::Git => git,
         Load::View => view,
+        Load::Message => message,
     }
 }
 
@@ -176,6 +184,7 @@ pub fn follow_selection(gui: &Gui) {
         let mut state = gui.inspector.borrow_mut();
         state.cancel.store(true, Ordering::Relaxed);
         state.expanded.clear();
+        state.history_limit = history::PAGE;
         state.reading = false;
         for generation in &mut state.generations {
             *generation = generation.wrapping_add(1);
@@ -190,6 +199,7 @@ pub fn follow_selection(gui: &Gui) {
     files::clear(gui);
     search::clear(gui);
     changes::clear(gui);
+    history::clear(gui);
     refresh(gui);
 }
 
@@ -211,11 +221,21 @@ fn layout_changed(gui: &Gui) {
                 include: inspector.get_include().into(),
                 exclude: inspector.get_exclude().into(),
             },
+            search_view: if inspector.get_tree_results() { SearchView::Tree } else { SearchView::List },
+            git_split: u8::try_from(inspector.get_git_split()).unwrap_or(SPLIT.0),
+            git_collapsed: [
+                (GitSection::Changes, inspector.get_changes_open()),
+                (GitSection::History, inspector.get_history_open()),
+            ]
+            .into_iter()
+            .filter_map(|(section, open)| (!open).then_some(section))
+            .collect(),
         };
         if let Err(problem) = gui.panel.save_layout(&layout) {
             gui.say(&problem.to_string());
         }
     });
+    search::show(gui);
     refresh(gui);
 }
 
@@ -243,6 +263,28 @@ pub fn set_tab(gui: &Gui, tab: Tab) {
     layout_changed(gui);
 }
 
+pub fn set_search_view(gui: &Gui, view: SearchView) {
+    with_window(gui, |_, inspector| inspector.set_tree_results(view == SearchView::Tree));
+    layout_changed(gui);
+}
+
+pub fn set_section(gui: &Gui, section: GitSection, open: bool) {
+    with_window(gui, |_, inspector| match section {
+        GitSection::Changes => inspector.set_changes_open(open),
+        GitSection::History => inspector.set_history_open(open),
+    });
+    layout_changed(gui);
+}
+
+pub fn set_split(gui: &Gui, percent: u8) {
+    with_window(gui, |_, inspector| inspector.set_git_split(i32::from(percent.clamp(SPLIT.0, SPLIT.1))));
+    layout_changed(gui);
+}
+
+pub fn show_commit(gui: &Gui, hash: String) {
+    viewer::open(gui, viewer::Source::Commit(hash), 0);
+}
+
 pub fn show_file(gui: &Gui, path: &Path, line: u32) {
     let line = i32::try_from(line).unwrap_or_default();
     viewer::open(gui, viewer::Source::File(path.to_path_buf()), line);
@@ -264,6 +306,10 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.set_advanced(!search.include.is_empty() || !search.exclude.is_empty());
     inspector.set_include(SharedString::from(search.include));
     inspector.set_exclude(SharedString::from(search.exclude));
+    inspector.set_tree_results(layout.search_view == SearchView::Tree);
+    inspector.set_git_split(i32::from(layout.git_split.clamp(SPLIT.0, SPLIT.1)));
+    inspector.set_changes_open(!layout.git_collapsed.contains(&GitSection::Changes));
+    inspector.set_history_open(!layout.git_collapsed.contains(&GitSection::History));
 
     let arranging = Rc::clone(gui);
     inspector.on_layout_changed(move || layout_changed(&arranging));
@@ -272,5 +318,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     files::bind(window, gui);
     search::bind(window, gui);
     changes::bind(window, gui);
+    history::bind(window, gui);
     viewer::bind(window, gui);
 }

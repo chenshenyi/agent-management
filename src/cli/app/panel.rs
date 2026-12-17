@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 
 use crate::actions::Context;
-use crate::model::panel::{Command, Panel, Side, Tab};
+use crate::model::panel::{Command, GitSection, Panel, SearchView, Side, Tab};
 use crate::system::problem::{Outcome, Problem};
 
 #[derive(Debug, Subcommand)]
@@ -36,6 +36,23 @@ pub enum Ui {
         #[arg(long, default_value_t = 0)]
         line: u32,
     },
+    /// 在中間欄顯示一個 commit
+    Commit {
+        hash: String,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// 搜尋結果平行或樹狀
+    SearchView { view: SearchView },
+    /// 展開或收合 Git 分頁的區塊
+    Section {
+        section: GitSection,
+        /// 收合（不給是展開）
+        #[arg(long)]
+        collapse: bool,
+    },
+    /// 改動區佔的百分比（20～80）
+    Split { percent: u8 },
     /// 在中間欄顯示 diff；檔案路徑相對 repo 根目錄
     Diff {
         file: String,
@@ -68,6 +85,13 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         Ui::Hide { side } => Command::Sidebar { side, open: false },
         Ui::Tab { tab } => Command::Tab { tab },
         Ui::View { file, line } => Command::View { path: canonical(&file)?, line },
+        Ui::Commit { hash, dir } => {
+            let directory = canonical(dir.as_deref().unwrap_or_else(|| Path::new(".")))?;
+            Command::Commit { directory, hash }
+        }
+        Ui::SearchView { view } => Command::SearchView { view },
+        Ui::Section { section, collapse } => Command::Section { section, open: !collapse },
+        Ui::Split { percent } => Command::Split { percent },
         Ui::Diff { file, staged, dir } => {
             let directory = canonical(dir.as_deref().unwrap_or_else(|| Path::new(".")))?;
             Command::Diff { directory, file, staged }

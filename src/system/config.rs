@@ -19,7 +19,28 @@ pub struct Config {
     pub terminal: Terminal,
     pub claude: Claude,
     pub open: OpenWith,
+    pub commit: CommitMessage,
 }
+
+/// 用 AI 產生 commit message
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CommitMessage {
+    pub model: String,
+    /// 系統提示詞；diff 從 stdin 給
+    pub prompt: String,
+}
+
+impl Default for CommitMessage {
+    fn default() -> Self {
+        Self { model: "haiku".to_owned(), prompt: PROMPT.to_owned() }
+    }
+}
+
+const PROMPT: &str = "依照使用者給的 diff 寫一則 git commit message。\n\
+第一行是摘要（50 字以內），空一行後條列改了什麼、為什麼。\n\
+語言與寫法跟著最近的 commit 標題；沒有的話用繁體中文。\n\
+只輸出訊息本身，不要說明文字，不要 code block。";
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]

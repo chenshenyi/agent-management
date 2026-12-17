@@ -61,6 +61,24 @@ pub enum Command {
         path: PathBuf,
         line: u32,
     },
+    /// 在中間欄顯示一個 commit
+    Commit {
+        directory: PathBuf,
+        hash: String,
+    },
+    /// 搜尋結果平行或樹狀
+    SearchView {
+        view: SearchView,
+    },
+    /// Git 分頁的區塊展開、收合
+    Section {
+        section: GitSection,
+        open: bool,
+    },
+    /// 改動區佔的百分比
+    Split {
+        percent: u8,
+    },
     /// 在中間欄顯示 diff；`file` 相對 repo 根目錄
     Diff {
         directory: PathBuf,
@@ -68,6 +86,23 @@ pub enum Command {
         staged: bool,
     },
     Rescan,
+}
+
+/// 搜尋結果怎麼列
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchView {
+    #[default]
+    List,
+    Tree,
+}
+
+/// Git 分頁的區塊
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum GitSection {
+    Changes,
+    History,
 }
 
 /// 視窗版面與搜尋選項，下次開啟照舊（存在 state）
@@ -78,7 +113,14 @@ pub struct Layout {
     pub right_open: bool,
     pub tab: Tab,
     pub search: SearchOptions,
+    pub search_view: SearchView,
+    /// 改動區佔的百分比
+    pub git_split: u8,
+    pub git_collapsed: Vec<GitSection>,
 }
+
+/// 改動區百分比的範圍
+pub const SPLIT: (u8, u8) = (20, 80);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -91,7 +133,15 @@ pub struct SearchOptions {
 
 impl Default for Layout {
     fn default() -> Self {
-        Self { left_open: true, right_open: true, tab: Tab::default(), search: SearchOptions::default() }
+        Self {
+            left_open: true,
+            right_open: true,
+            tab: Tab::default(),
+            search: SearchOptions::default(),
+            search_view: SearchView::default(),
+            git_split: 55,
+            git_collapsed: Vec::new(),
+        }
     }
 }
 

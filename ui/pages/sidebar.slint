@@ -1,6 +1,6 @@
 import { ListView } from "std-widgets.slint";
 import { Row, Theme } from "../theme.slint";
-import { ActionButton, ButtonStyle, Icon } from "../controls/button.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton } from "../controls/button.slint";
 
 component TreeRow inherits Rectangle {
     in property <Row> entry;
@@ -90,9 +90,12 @@ export component Sidebar inherits Rectangle {
                     root.add-root();
                 }
             }
-            ActionButton {
-                text: root.scanning ? "掃描中…" : "重新整理";
+            IconButton {
+                icon: @image-url("../icons/refresh.svg");
+                label: "重新整理";
+                checked: root.scanning;
                 enabled: !root.scanning;
+                y: (parent.height - self.height) / 2;
                 clicked => {
                     root.rescan();
                 }

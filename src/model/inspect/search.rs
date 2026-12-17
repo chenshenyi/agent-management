@@ -4,8 +4,8 @@ use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use ignore::WalkBuilder;
 use ignore::overrides::{Override, OverrideBuilder};
+use ignore::{Walk, WalkBuilder};
 use regex::{Regex, RegexBuilder};
 
 /// 最多列幾個符合
@@ -24,6 +24,8 @@ pub struct Query {
     /// 只找符合其中一個的路徑（gitignore 的寫法）
     pub include: Vec<String>,
     pub exclude: Vec<String>,
+    /// 要換成什麼（只影響預覽的文字與取代）；regex 模式可以用 `$1`
+    pub replacement: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +35,8 @@ pub struct Match {
     pub before: String,
     pub found: String,
     pub after: String,
+    /// 有給取代文字時，這一處會變成什麼
+    pub replaced: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,7 +53,7 @@ pub struct Summary {
     pub truncated: bool,
 }
 
-fn expression(query: &Query) -> Result<Regex, String> {
+pub fn expression(query: &Query) -> Result<Regex, String> {
     let pattern = if query.regex { query.pattern.clone() } else { regex::escape(&query.pattern) };
     RegexBuilder::new(&pattern)
         .case_insensitive(!query.case_sensitive)
@@ -67,7 +71,7 @@ fn overrides(root: &Path, query: &Query) -> Result<Override, String> {
 }
 
 /// 符合處與前後文；太長的行兩端截掉
-fn excerpt(line: &str, start: usize, end: usize, number: usize) -> Match {
+fn excerpt(line: &str, start: usize, end: usize, number: usize, replaced: Option<String>) -> Match {
     let before = line.get(..start).unwrap_or_default().trim_start();
     let skipped = before.chars().count().saturating_sub(BEFORE);
     Match {
@@ -75,10 +79,31 @@ fn excerpt(line: &str, start: usize, end: usize, number: usize) -> Match {
         before: before.chars().skip(skipped).collect(),
         found: line.get(start..end).unwrap_or_default().chars().take(AFTER).collect(),
         after: line.get(end..).unwrap_or_default().chars().take(AFTER).collect(),
+        replaced: replaced.map(|text| text.chars().take(AFTER).collect()),
     }
 }
 
-fn in_file(expression: &Regex, path: &Path, limit: usize) -> Vec<Match> {
+/// 一行裡的每一處符合（空字串的符合不算），以及各自要換成的文字
+pub fn matches_in(expression: &Regex, query: &Query, line: &str) -> Vec<(usize, usize, Option<String>)> {
+    expression
+        .captures_iter(line)
+        .filter_map(|captures| {
+            let whole = captures.get(0).filter(|whole| !whole.is_empty())?;
+            let replaced = query.replacement.as_ref().map(|with| {
+                if query.regex {
+                    let mut expanded = String::new();
+                    captures.expand(with, &mut expanded);
+                    expanded
+                } else {
+                    with.clone()
+                }
+            });
+            Some((whole.start(), whole.end(), replaced))
+        })
+        .collect()
+}
+
+fn in_file(expression: &Regex, query: &Query, path: &Path, limit: usize) -> Vec<Match> {
     let Ok(bytes) = fs::read(path) else {
         return Vec::new();
     };
@@ -88,12 +113,26 @@ fn in_file(expression: &Regex, path: &Path, limit: usize) -> Vec<Match> {
     let text = String::from_utf8_lossy(&bytes);
     text.lines()
         .enumerate()
-        .filter_map(|(index, line)| {
-            let found = expression.find(line)?;
-            Some(excerpt(line, found.start(), found.end(), index.saturating_add(1)))
+        .flat_map(|(index, line)| {
+            let number = index.saturating_add(1);
+            matches_in(expression, query, line)
+                .into_iter()
+                .map(move |(start, end, replaced)| excerpt(line, start, end, number, replaced))
         })
         .take(limit)
         .collect()
+}
+
+/// 搜尋與取代走同一批檔案
+pub fn walk(root: &Path, query: &Query) -> Result<Walk, String> {
+    Ok(WalkBuilder::new(root)
+        .hidden(false)
+        .require_git(false)
+        .max_filesize(Some(FILE_LIMIT))
+        .overrides(overrides(root, query)?)
+        .filter_entry(|entry| entry.file_name() != ".git")
+        .sort_by_file_name(Ord::cmp)
+        .build())
 }
 
 /// 找到一個檔案就交給 `emit`。`cancel` 變成真就停
@@ -108,15 +147,7 @@ pub fn search(
         return Ok(summary);
     }
     let expression = expression(query)?;
-    let walk = WalkBuilder::new(root)
-        .hidden(false)
-        .require_git(false)
-        .max_filesize(Some(FILE_LIMIT))
-        .overrides(overrides(root, query)?)
-        .filter_entry(|entry| entry.file_name() != ".git")
-        .sort_by_file_name(Ord::cmp)
-        .build();
-    for entry in walk.filter_map(Result::ok) {
+    for entry in walk(root, query)?.filter_map(Result::ok) {
         if cancel.load(Ordering::Relaxed) || summary.matches >= MATCH_LIMIT {
             summary.truncated = true;
             break;
@@ -124,7 +155,7 @@ pub fn search(
         if !entry.file_type().is_some_and(|kind| !kind.is_dir() && !kind.is_symlink()) {
             continue;
         }
-        let matches = in_file(&expression, entry.path(), MATCH_LIMIT.saturating_sub(summary.matches));
+        let matches = in_file(&expression, query, entry.path(), MATCH_LIMIT.saturating_sub(summary.matches));
         if matches.is_empty() {
             continue;
         }

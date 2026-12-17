@@ -2,6 +2,7 @@ import { AboutSlint } from "std-widgets.slint";
 import { Detail, Place, Row, Theme } from "theme.slint";
 import { DialogKind, Dialogs } from "dialogs/state.slint";
 import { RemovalDialog } from "dialogs/removal.slint";
+import { ReplaceDialog } from "dialogs/replace.slint";
 import { SettingsPage } from "pages/settings/page.slint";
 import { LocationRow, RootRow, SettingRow, Settings } from "pages/settings/state.slint";
 import { WorktreeDialog } from "dialogs/worktree.slint";
@@ -9,34 +10,11 @@ import { DirectoryPane } from "pages/directory.slint";
 import { DetailPane } from "pages/session.slint";
 import { Sidebar } from "pages/sidebar.slint";
 import { InspectorPanel } from "pages/inspector/panel.slint";
-import { ChangeRow, FileRow, HitRow, Inspector, ViewRow } from "pages/inspector/state.slint";
+import { ChangeRow, CommitRow, FileRow, HitRow, Inspector, ViewRow } from "pages/inspector/state.slint";
 import { ViewerPage } from "pages/viewer.slint";
-import { Icon } from "controls/button.slint";
+import { IconButton } from "controls/button.slint";
 
-export { ChangeRow, Detail, FileRow, HitRow, Inspector, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, SettingRow, Settings }
-
-component PanelToggle inherits Rectangle {
-    in property <image> icon;
-    in property <string> label;
-    in property <bool> active;
-    callback clicked();
-    accessible-role: button;
-    accessible-label: root.label;
-    width: 28px;
-    height: 24px;
-    border-radius: 6px;
-    background: touch.has-hover ? Theme.card-hover : transparent;
-    Icon {
-        icon: root.icon;
-        tint: root.active ? Theme.accent : Theme.secondary;
-        size: 16px;
-    }
-    touch := TouchArea {
-        clicked => {
-            root.clicked();
-        }
-    }
-}
+export { ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, SettingRow, Settings }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -85,6 +63,40 @@ export component AppWindow inherits Window {
         session.clear();
     }
 
+    VerticalLayout {
+    Rectangle {
+        height: 36px;
+        background: Theme.sidebar;
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.border;
+        }
+        HorizontalLayout {
+            alignment: end;
+            padding-right: 10px;
+            padding-top: 5px;
+            spacing: 4px;
+            IconButton {
+                icon: @image-url("icons/panel-left.svg");
+                label: "左側欄";
+                checked: Inspector.left-open;
+                clicked => {
+                    Inspector.left-open = !Inspector.left-open;
+                    Inspector.layout-changed();
+                }
+            }
+            IconButton {
+                icon: @image-url("icons/panel-right.svg");
+                label: "右側欄";
+                checked: Inspector.right-open;
+                clicked => {
+                    Inspector.right-open = !Inspector.right-open;
+                    Inspector.layout-changed();
+                }
+            }
+        }
+    }
     HorizontalLayout {
         Sidebar {
             width: Inspector.left-open ? 300px : 0px;
@@ -111,33 +123,10 @@ export component AppWindow inherits Window {
 
         VerticalLayout {
             padding: 16px;
-            padding-top: 6px;
+            padding-top: 12px;
             spacing: 8px;
             horizontal-stretch: 1;
             min-width: 420px;
-
-            // 兩邊側欄的開關
-            HorizontalLayout {
-                PanelToggle {
-                    icon: @image-url("icons/panel-left.svg");
-                    label: "左側欄";
-                    active: Inspector.left-open;
-                    clicked => {
-                        Inspector.left-open = !Inspector.left-open;
-                        Inspector.layout-changed();
-                    }
-                }
-                Rectangle { }
-                PanelToggle {
-                    icon: @image-url("icons/panel-right.svg");
-                    label: "右側欄";
-                    active: Inspector.right-open;
-                    clicked => {
-                        Inspector.right-open = !Inspector.right-open;
-                        Inspector.layout-changed();
-                    }
-                }
-            }
 
             // 三個畫面疊在一起，依選到的東西顯示其中一個
             Rectangle {
@@ -235,7 +224,9 @@ export component AppWindow inherits Window {
             visible: Inspector.right-open;
         }
     }
+    }
 
     if Dialogs.kind == DialogKind.worktree: WorktreeDialog { }
     if Dialogs.kind == DialogKind.removal: RemovalDialog { }
+    if Dialogs.kind == DialogKind.replace: ReplaceDialog { }
 }

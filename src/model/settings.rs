@@ -4,6 +4,7 @@ use crate::system::config::{Change, Config};
 
 /// Claude Code `--permission-mode` 接受的值
 const PERMISSION_MODES: [&str; 6] = ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
+const MODELS: [&str; 4] = ["haiku", "sonnet", "opus", "fable"];
 /// 各副檔名用的 App：`open.files.<副檔名>`
 pub const FILES_PREFIX: &str = "open.files.";
 
@@ -11,8 +12,12 @@ pub const FILES_PREFIX: &str = "open.files.";
 pub enum Kind {
     Text,
     Choice(&'static [&'static str]),
+    /// 視窗用選單，命令列可以填清單以外的值（例：完整的模型名稱）
+    Suggestions(&'static [&'static str]),
     /// 一項一個值
     List,
+    /// 一個多行的值
+    Multiline,
     /// App 名稱或路徑
     App,
 }
@@ -22,6 +27,7 @@ pub enum Section {
     Terminal,
     Run,
     Open,
+    Commit,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -37,7 +43,7 @@ const fn setting(key: &'static str, section: Section, label: &'static str, help:
     Setting { key, section, label, help, kind }
 }
 
-pub const SETTINGS: [Setting; 8] = [
+pub const SETTINGS: [Setting; 10] = [
     setting("terminal.app", Section::Terminal, "終端機 App", "「終端機」以外的沒有實測過", Kind::App),
     setting(
         "terminal.command",
@@ -64,6 +70,14 @@ pub const SETTINGS: [Setting; 8] = [
     ),
     setting("open.folder", Section::Open, "資料夾", "「開啟資料夾」用的 App", Kind::App),
     setting("open.diff", Section::Open, "Diff", "給之後的檢視功能用", Kind::App),
+    setting("commit.model", Section::Commit, "模型", "產生 commit message 用的模型", Kind::Suggestions(&MODELS)),
+    setting(
+        "commit.prompt",
+        Section::Commit,
+        "提示詞",
+        "給模型的寫法要求；diff 與最近的標題會附在後面",
+        Kind::Multiline,
+    ),
 ];
 
 /// 目前的值；沒有值是空清單
@@ -78,6 +92,8 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
         "claude.extra_args" => config.claude.extra_args.clone(),
         "open.folder" => one(&config.open.folder),
         "open.diff" => one(&config.open.diff),
+        "commit.model" => one(&config.commit.model),
+        "commit.prompt" => one(&config.commit.prompt),
         _ => {
             let extension = key.strip_prefix(FILES_PREFIX).unwrap_or_default();
             config.open.files.get(extension).map_or_default(|app| one(app))
@@ -99,10 +115,12 @@ pub fn change(key: &str, values: Option<Vec<String>>) -> Result<Change, String> 
     let kind = kind_of(key)?;
     if let Some(given) = &values {
         match (kind, given.as_slice()) {
-            (Kind::List, _) | (Kind::Text | Kind::App, [_]) => {}
+            (Kind::List, _) | (Kind::Text | Kind::App | Kind::Multiline | Kind::Suggestions(_), [_]) => {}
             (Kind::Choice(choices), [value]) if choices.contains(&value.as_str()) => {}
             (Kind::Choice(choices), _) => return Err(format!("{key} 只能是：{}", choices.join("、"))),
-            (Kind::Text | Kind::App, _) => return Err(format!("{key} 要剛好一個值")),
+            (Kind::Text | Kind::App | Kind::Multiline | Kind::Suggestions(_), _) => {
+                return Err(format!("{key} 要剛好一個值"));
+            }
         }
     }
     Ok(Change { key: key.to_owned(), values, list: kind == Kind::List })

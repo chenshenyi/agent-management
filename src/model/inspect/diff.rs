@@ -25,7 +25,7 @@ fn start(range: &str) -> usize {
     number.parse().unwrap_or(1)
 }
 
-fn note(text: &str) -> Line {
+pub fn note(text: &str) -> Line {
     Line { old: None, new: None, kind: Kind::Note, text: text.to_owned() }
 }
 
@@ -39,6 +39,15 @@ fn limited(mut lines: Vec<Line>) -> Vec<Line> {
 }
 
 pub fn parse(diff: &str) -> Vec<Line> {
+    parse_with(diff, false)
+}
+
+/// 一個 commit 改很多檔案時，每個檔案前面加一行檔名
+pub fn parse_files(diff: &str) -> Vec<Line> {
+    parse_with(diff, true)
+}
+
+fn parse_with(diff: &str, headers: bool) -> Vec<Line> {
     let mut lines = Vec::new();
     let (mut old, mut new) = (0_usize, 0_usize);
     let mut inside = false;
@@ -53,6 +62,10 @@ pub fn parse(diff: &str) -> Vec<Line> {
         }
         if raw.starts_with("diff --git") {
             inside = false;
+            if headers {
+                let name = raw.rsplit_once(" b/").map_or(raw, |(_, name)| name);
+                lines.push(note(&format!("▸ {name}")));
+            }
         }
         if !inside {
             if raw.starts_with("Binary files") {

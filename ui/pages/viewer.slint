@@ -36,7 +36,7 @@ export component ViewerPage inherits VerticalLayout {
             horizontal-stretch: 1;
             overflow: elide;
         }
-        ActionButton {
+        if Inspector.view-openable: ActionButton {
             text: "用 App 開啟";
             clicked => {
                 Inspector.open-external();

@@ -123,7 +123,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::OpenFile { path } => open_file(&context, &path),
         Action::Files(args) => inspect::files(output, args),
         Action::Search(args) => inspect::search(output, args),
-        Action::Git(action) => inspect::git(output, action),
+        Action::Git(action) => inspect::git(&context, output, action),
         Action::Config(action) => settings::config(&context, output, action),
         Action::Paths => {
             settings::paths(&context, output);

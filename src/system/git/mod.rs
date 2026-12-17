@@ -1,6 +1,7 @@
 //! 呼叫 git 管理 worktree。
 
 pub mod changes;
+pub mod history;
 
 use std::fs;
 use std::io::ErrorKind;

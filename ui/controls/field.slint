@@ -74,6 +74,8 @@ export component TextField inherits Rectangle {
             accessible-role: none;
         }
         // 右鍵選單（cupertino LineEdit 也有，自己畫的輸入框要自己加）
+        TouchArea {
+            mouse-cursor: MouseCursor.text;
         ContextMenuArea {
             enabled: root.enabled;
             Menu {
@@ -129,6 +131,7 @@ export component TextField inherits Rectangle {
                 accepted => { root.accepted(self.text); }
             }
         }
+        }
     }
 }
 
@@ -157,6 +160,8 @@ export component TextArea inherits Rectangle {
             color: Theme.placeholder;
             font-size: Theme.font-body;
         }
+        TouchArea {
+            mouse-cursor: MouseCursor.text;
         input := TextInput {
             property <length> scroll: 0px;
             x: 0px;
@@ -176,6 +181,7 @@ export component TextArea inherits Rectangle {
                     self.scroll = parent.height - 20px - position.y;
                 }
             }
+        }
         }
     }
 }

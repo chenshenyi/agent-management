@@ -3,15 +3,17 @@
 use std::collections::BTreeSet;
 use std::env;
 use std::path::PathBuf;
+use std::slice;
 use std::sync::atomic::AtomicBool;
 
 use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
+use crate::actions::Context;
 use crate::actions::inspect::{self, Target, View};
 use crate::cli::output::Output;
 use crate::model::inspect::changes::Status;
-use crate::model::inspect::diff::Kind;
+use crate::model::inspect::diff::{Kind, Line};
 use crate::model::inspect::search::{self, Query};
 use crate::system::problem::{Outcome, Problem};
 
@@ -46,6 +48,15 @@ pub struct Search {
     /// 排除符合的路徑（可以給多次）
     #[arg(long)]
     exclude: Vec<String>,
+    /// 把符合的換成這段字（沒帶 --apply 只預覽）
+    #[arg(long)]
+    replace: Option<String>,
+    /// 真的改寫檔案
+    #[arg(long, requires = "replace")]
+    apply: bool,
+    /// 只取代這個檔案（相對搜尋的資料夾）
+    #[arg(long, requires = "replace")]
+    file: Option<String>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -80,6 +91,39 @@ pub enum Git {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
+    /// commit 歷史
+    Log {
+        #[arg(short = 'n', long, default_value_t = 50)]
+        limit: usize,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// 一個 commit 的訊息與改動
+    Show {
+        hash: String,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// 用 AI 依改動寫一則 commit message（只印出來，不 commit）
+    Message {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+}
+
+fn print_diff(output: Output, found: &[Line]) {
+    let marker = |kind: Kind| match kind {
+        Kind::Added => "+",
+        Kind::Removed => "-",
+        Kind::Context => " ",
+        Kind::Note => "",
+    };
+    let lines: Vec<String> = found.iter().map(|line| format!("{}{}", marker(line.kind), line.text)).collect();
+    let value: Vec<Value> = found
+        .iter()
+        .map(|line| json!({ "old": line.old, "new": line.new, "kind": marker(line.kind), "text": line.text }))
+        .collect();
+    output.emit(&Value::Array(value), &lines);
 }
 
 fn target(dir: Option<PathBuf>) -> Outcome<Target> {
@@ -123,8 +167,13 @@ pub fn search(output: Output, args: Search) -> Outcome {
         case_sensitive: args.case_sensitive,
         include: args.include,
         exclude: args.exclude,
+        replacement: args.replace,
     };
-    let directory = target(args.dir)?.directory;
+    let target = target(args.dir)?;
+    if query.replacement.is_some() {
+        return replace(output, &target, &query, args.file.as_deref(), args.apply);
+    }
+    let directory = target.directory;
     let mut lines = Vec::new();
     let mut files = Vec::new();
     let summary = search::search(&directory, &query, &AtomicBool::new(false), |file| {
@@ -146,7 +195,19 @@ pub fn search(output: Output, args: Search) -> Outcome {
     Ok(())
 }
 
-pub fn git(output: Output, action: Git) -> Outcome {
+fn replace(output: Output, target: &Target, query: &Query, only: Option<&str>, apply: bool) -> Outcome {
+    let done = inspect::replace(target, query, only, None, apply)?;
+    let files: Vec<Value> = done.files.iter().map(|file| json!({ "path": file.path, "count": file.count })).collect();
+    let mut lines: Vec<String> = done.files.iter().map(|file| format!("{}  {} 處", file.path, file.count)).collect();
+    lines.extend(done.skipped.iter().map(|path| format!("略過（不是 UTF-8）：{path}")));
+    let verb = if apply { "已取代" } else { "（預覽；加 --apply 執行）" };
+    lines.push(format!("{verb} {} 處", done.total()));
+    let value = json!({ "files": files, "skipped": done.skipped, "total": done.total(), "applied": apply });
+    output.emit(&value, &lines);
+    Ok(())
+}
+
+pub fn git(context: &Context, output: Output, action: Git) -> Outcome {
     match action {
         Git::Status { dir } => {
             let overview = inspect::status(&target(dir)?)?;
@@ -165,26 +226,32 @@ pub fn git(output: Output, action: Git) -> Outcome {
             }));
             output.emit(&json!({ "branch": overview.branch, "changes": changes }), &lines);
         }
-        Git::Diff { path, staged, dir } => {
-            let found = inspect::diff(&target(dir)?, &path, staged)?;
-            let marker = |kind: Kind| match kind {
-                Kind::Added => "+",
-                Kind::Removed => "-",
-                Kind::Context => " ",
-                Kind::Note => "",
-            };
-            let lines: Vec<String> = found.iter().map(|line| format!("{}{}", marker(line.kind), line.text)).collect();
-            let value: Vec<Value> = found
-                .iter()
-                .map(|line| json!({ "old": line.old, "new": line.new, "kind": marker(line.kind), "text": line.text }))
-                .collect();
-            output.emit(&Value::Array(value), &lines);
-        }
+        Git::Diff { path, staged, dir } => print_diff(output, &inspect::diff(&target(dir)?, &path, staged)?),
         Git::Stage { paths, dir } => inspect::stage(&target(dir)?, &paths)?,
         Git::Unstage { paths, dir } => inspect::unstage(&target(dir)?, &paths)?,
         Git::Commit { message, dir } => {
             let printed = inspect::commit(&target(dir)?, &message)?;
             output.emit(&json!({ "output": printed }), &[printed.trim_end().to_owned()]);
+        }
+        Git::Log { limit, dir } => {
+            let found = inspect::log(&target(dir)?, limit)?;
+            let value: Vec<Value> = found
+                .iter()
+                .map(|one| {
+                    json!({ "hash": one.hash, "author": one.author, "when": one.when, "refs": one.refs,
+                            "subject": one.subject })
+                })
+                .collect();
+            let lines: Vec<String> = found
+                .iter()
+                .map(|one| format!("{}  {}  （{}，{}）", one.short, one.subject, one.author, one.when))
+                .collect();
+            output.emit(&Value::Array(value), &lines);
+        }
+        Git::Show { hash, dir } => print_diff(output, &inspect::show(&target(dir)?, &hash)?),
+        Git::Message { dir } => {
+            let message = inspect::message(context, &target(dir)?)?;
+            output.emit(&json!({ "message": message }), slice::from_ref(&message));
         }
     }
     Ok(())

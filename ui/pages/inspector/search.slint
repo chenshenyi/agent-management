@@ -1,34 +1,62 @@
 import { ListView } from "std-widgets.slint";
 import { HitRow, Inspector } from "state.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle, ToggleChip } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton, ToggleChip } from "../../controls/button.slint";
 import { Caption, TextField } from "../../controls/field.slint";
 
 component Line inherits Rectangle {
     in property <HitRow> hit;
-    height: 22px;
+    height: 24px;
     border-radius: 4px;
     background: touch.has-hover ? Theme.card-hover : transparent;
     clip: true;
 
     touch := TouchArea {
         clicked => {
-            Inspector.open-hit(root.hit.path, root.hit.line);
+            if (root.hit.kind == 2) {
+                Inspector.open-hit(root.hit.path, root.hit.line);
+            } else {
+                Inspector.toggle-result(root.hit.path);
+            }
         }
     }
-    if root.hit.header: Text {
-        x: 4px;
-        width: parent.width - 8px;
-        height: 100%;
-        text: root.hit.path;
-        color: Theme.text;
-        font-size: Theme.font-small;
-        font-weight: 600;
-        vertical-alignment: center;
-        overflow: elide;
+    if root.hit.kind != 2: HorizontalLayout {
+        padding-left: 4px + root.hit.depth * 12px;
+        padding-right: 4px;
+        spacing: 5px;
+        Icon {
+            icon: root.hit.open ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
+            tint: Theme.tertiary;
+            size: 11px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.hit.name;
+            color: Theme.text;
+            font-size: Theme.font-small;
+            font-weight: root.hit.kind == 1 ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.hit.kind == 1: Text {
+            text: root.hit.count;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        if root.hit.kind == 1 && Inspector.replacing: IconButton {
+            icon: @image-url("../../icons/replace.svg");
+            label: "取代這個檔案";
+            y: (parent.height - self.height) / 2;
+            height: 22px;
+            clicked => {
+                Inspector.replace(root.hit.path);
+            }
+        }
     }
-    if !root.hit.header: HorizontalLayout {
-        padding-left: 16px;
+    if root.hit.kind == 2: HorizontalLayout {
+        padding-left: 20px + root.hit.depth * 12px;
         alignment: start;
         Text {
             text: root.hit.before;
@@ -37,9 +65,18 @@ component Line inherits Rectangle {
             vertical-alignment: center;
         }
         Rectangle {
-            background: Theme.match-background;
-            found := Text {
+            background: Inspector.replacing ? Theme.diff-removed : Theme.match-background;
+            Text {
                 text: root.hit.found;
+                color: Theme.text;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+            }
+        }
+        if Inspector.replacing && root.hit.replaced != "": Rectangle {
+            background: Theme.diff-added;
+            Text {
+                text: root.hit.replaced;
                 color: Theme.text;
                 font-size: Theme.font-small;
                 vertical-alignment: center;
@@ -56,13 +93,6 @@ component Line inherits Rectangle {
 
 export component SearchTab inherits VerticalLayout {
     spacing: 8px;
-    TextField {
-        text <=> Inspector.query;
-        placeholder: "搜尋內容（按 Return）";
-        accepted => {
-            Inspector.run-search();
-        }
-    }
     HorizontalLayout {
         spacing: 6px;
         ToggleChip {
@@ -80,15 +110,57 @@ export component SearchTab inherits VerticalLayout {
             }
         }
         ToggleChip {
+            text: "取代";
+            checked <=> Inspector.replacing;
+            toggled => {
+                Inspector.run-search();
+            }
+        }
+        ToggleChip {
             text: "進階";
             checked <=> Inspector.advanced;
         }
         Rectangle { }
+        IconButton {
+            icon: Inspector.tree-results ? @image-url("../../icons/list.svg") : @image-url("../../icons/tree.svg");
+            label: Inspector.tree-results ? "平行顯示" : "樹狀顯示";
+            clicked => {
+                Inspector.tree-results = !Inspector.tree-results;
+                Inspector.layout-changed();
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        TextField {
+            text <=> Inspector.query;
+            placeholder: "搜尋內容";
+            accepted => {
+                Inspector.run-search();
+            }
+        }
         ActionButton {
             text: "搜尋";
             kind: ButtonStyle.primary;
             clicked => {
                 Inspector.run-search();
+            }
+        }
+    }
+    if Inspector.replacing: HorizontalLayout {
+        spacing: 6px;
+        TextField {
+            text <=> Inspector.replacement;
+            placeholder: "取代成";
+            edited => {
+                Inspector.run-search();
+            }
+        }
+        ActionButton {
+            text: "全部取代";
+            enabled: Inspector.query != "";
+            clicked => {
+                Inspector.replace("");
             }
         }
     }

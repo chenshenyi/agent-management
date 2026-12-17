@@ -46,8 +46,8 @@ export component InspectorPanel inherits Rectangle {
                 index: 2;
             }
         }
-        Caption {
-            text: Inspector.root == "" ? "在左邊選資料夾、repo、worktree 或 session。" : Inspector.root;
+        if Inspector.root == "": Caption {
+            text: "在左邊選資料夾、repo、worktree 或 session。";
         }
         // 分頁疊在一起，切換時輸入的東西還在
         Rectangle {

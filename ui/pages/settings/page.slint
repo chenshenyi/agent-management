@@ -106,6 +106,28 @@ export component SettingsPage inherits VerticalLayout {
             }
 
             if Settings.focus == "": Title {
+                text: "Commit 訊息";
+            }
+            if Settings.focus == "": Card {
+                VerticalLayout {
+                    for row[index] in Settings.commit: VerticalLayout {
+                        if index > 0: Divider { }
+                        SettingLine {
+                            setting: row;
+                            edited-text(text) => {
+                                Settings.commit[index].text = text;
+                                Settings.commit[index].reset = false;
+                            }
+                            edited-choice(choice) => {
+                                Settings.commit[index].choice = choice;
+                                Settings.commit[index].reset = false;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if Settings.focus == "": Title {
                 text: "開啟方式";
             }
             if Settings.focus == "": Card {

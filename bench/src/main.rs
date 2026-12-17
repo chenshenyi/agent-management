@@ -100,12 +100,14 @@ fn measure(target: &Target) -> Result<Vec<String>, String> {
     }
     let big = sandbox.tree().join("big");
     if let Some(big) = big.to_str().filter(|_| sandbox.tree().join("big").is_dir()) {
-        let cases: [(&str, &[&str]); 5] = [
+        let cases: [(&str, &[&str]); 7] = [
             ("大 repo 檔案樹", &["files", big, "--json"]),
             ("大 repo 只看改動", &["files", big, "--changed", "--json"]),
             ("大 repo 依名稱找", &["files", big, "--filter", "file-049", "--json"]),
             ("大 repo git 狀態", &["git", "status", "--dir", big, "--json"]),
             ("大 repo 搜尋", &["search", "needle", "--dir", big, "--json"]),
+            ("大 repo 取代預覽", &["search", "needle", "--replace", "x", "--dir", big, "--json"]),
+            ("大 repo 歷史", &["git", "log", "--dir", big, "-n", "200", "--json"]),
         ];
         for (label, args) in cases {
             let (spent, _) = time(&sandbox, &target.program, args)?;

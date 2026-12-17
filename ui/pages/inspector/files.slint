@@ -1,7 +1,7 @@
 import { ListView } from "std-widgets.slint";
 import { FileRow, Inspector, Status } from "state.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, Icon, ToggleChip } from "../../controls/button.slint";
+import { Icon, IconButton } from "../../controls/button.slint";
 import { Caption, TextField } from "../../controls/field.slint";
 
 component Line inherits Rectangle {
@@ -53,28 +53,38 @@ component Line inherits Rectangle {
 
 export component FilesTab inherits VerticalLayout {
     spacing: 8px;
+    HorizontalLayout {
+        spacing: 4px;
+        Text {
+            text: Inspector.root;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        IconButton {
+            icon: @image-url("../../icons/filter.svg");
+            label: "只看改動";
+            checked: Inspector.changed-only;
+            clicked => {
+                Inspector.changed-only = !Inspector.changed-only;
+                Inspector.filter-changed();
+            }
+        }
+        IconButton {
+            icon: @image-url("../../icons/refresh.svg");
+            label: "重新整理";
+            clicked => {
+                Inspector.refresh();
+            }
+        }
+    }
     TextField {
         text <=> Inspector.filter;
         placeholder: "依名稱找檔案";
         edited => {
             Inspector.filter-changed();
-        }
-    }
-    HorizontalLayout {
-        spacing: 6px;
-        ToggleChip {
-            text: "只看改動";
-            checked <=> Inspector.changed-only;
-            toggled => {
-                Inspector.filter-changed();
-            }
-        }
-        Rectangle { }
-        ActionButton {
-            text: "重新整理";
-            clicked => {
-                Inspector.refresh();
-            }
         }
     }
     if Inspector.files-note != "": Caption {
