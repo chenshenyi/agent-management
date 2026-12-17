@@ -13,7 +13,7 @@ component TreeRow inherits Rectangle {
     // 右鍵選單：動作名稱交給外面處理
     callback action(string);
 
-    private property <bool> two-lines: root.entry.branch != "" || root.entry.mr != "" || root.entry.agent != "";
+    private property <bool> two-lines: (root.entry.kind == "session" && root.entry.state != "") || root.entry.branch != "" || root.entry.mr != "" || root.entry.agent != "";
     // 第一行文字的垂直中心：有第二行時靠上，icon 對齊它，不跟著整張卡片置中
     private property <length> title-center: root.two-lines ? 16px : self.height / 2;
     private property <length> step: 12px;
@@ -21,9 +21,11 @@ component TreeRow inherits Rectangle {
     height: 44px;
 
     // 選到的那一列與它的上層各疊一層底色，上層蓋住自己底下的所有列，左緣就是那一層的縮排
+    // 自己那一層從卡片左緣開始（最上層的資料夾自己不上色）；底下的列往右內推，避開導引線
     for layer in min(root.entry.shade, 6): Rectangle {
-        x: layer * root.step;
+        x: layer == root.entry.depth ? layer * root.step : layer * root.step + 20px;
         width: parent.width - self.x;
+        visible: !(layer == 0 && root.entry.depth == 0);
         background: Theme.accent.with-alpha(0.06);
     }
 
@@ -36,6 +38,8 @@ component TreeRow inherits Rectangle {
     }
     if root.entry.depth > 0: Rectangle {
         x: (root.entry.depth - 1) * root.step + 14px;
+        // y 不寫的話，有指定高度的元素會被置中，線就斷了
+        y: 0px;
         width: 1px;
         height: root.entry.last ? root.title-center : parent.height;
         background: Theme.tertiary.with-alpha(0.55);
@@ -55,7 +59,7 @@ component TreeRow inherits Rectangle {
         height: parent.height - 4px;
         border-radius: 8px;
         // 沒有邊框也沒有預設底色；選到與滑過才上色
-        background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.control.with-alpha(0.6) : transparent;
+        background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.accent.with-alpha(0.05) : transparent;
 
         touch := TouchArea {
             clicked => {
@@ -151,6 +155,25 @@ component TreeRow inherits Rectangle {
                 if root.two-lines: HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
+                    // agent 卡片的第二行：狀態點與狀態（orca 的樣式）
+                    if root.entry.kind == "session" && root.entry.state != "": HorizontalLayout {
+                        spacing: 5px;
+                        Rectangle {
+                            width: 6px;
+                            height: 6px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 3px;
+                            background: root.entry.tone == 1 ? Theme.git-added
+                                : root.entry.tone == 2 ? Theme.warning
+                                : root.entry.tone == 3 ? Theme.accent
+                                : Theme.tertiary;
+                        }
+                        Text {
+                            text: root.entry.state;
+                            color: root.entry.tone == 2 ? Theme.warning : Theme.secondary;
+                            font-size: Theme.font-small;
+                        }
+                    }
                     if root.entry.branch != "": Text {
                         text: root.entry.branch;
                         color: Theme.secondary;
@@ -173,8 +196,8 @@ component TreeRow inherits Rectangle {
                 }
             }
             Text {
-                text: root.entry.kind == "session" ? root.entry.state : root.entry.tag;
-                color: root.entry.attention && root.entry.kind == "session" ? Theme.warning : Theme.tertiary;
+                text: root.entry.kind == "session" ? "" : root.entry.tag;
+                color: Theme.tertiary;
                 font-size: Theme.font-small;
                 vertical-alignment: center;
             }

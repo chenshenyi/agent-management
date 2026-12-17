@@ -16,14 +16,53 @@ import { InspectorPanel } from "pages/inspector/panel.slint";
 import { ChangeRow, CommitRow, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow } from "pages/inspector/state.slint";
 import { ViewerPage } from "pages/viewer.slint";
 import { Chrome, TitleBar } from "pages/titlebar.slint";
+import { Edit } from "controls/field.slint";
 
-export { Chrome, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, SettingRow, Settings }
+export { Chrome, Edit, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, SettingRow, Settings }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
     preferred-width: 1320px;
     preferred-height: 780px;
     background: Theme.window;
+
+    // 原生的編輯選單：Cmd+C/V/X/A/Z 由選單接手，不靠鍵盤事件送到輸入框（注音等輸入法開著時送不到）
+    MenuBar {
+        Menu {
+            title: "編輯";
+            MenuItem {
+                title: "還原";
+                shortcut: @keys(Control + Z);
+                activated => { Edit.act("undo"); }
+            }
+            MenuItem {
+                title: "重做";
+                shortcut: @keys(Control + Shift + Z);
+                activated => { Edit.act("redo"); }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: "剪下";
+                shortcut: @keys(Control + X);
+                activated => { Edit.act("cut"); }
+            }
+            MenuItem {
+                title: "拷貝";
+                shortcut: @keys(Control + C);
+                activated => { Edit.act("copy"); }
+            }
+            MenuItem {
+                title: "貼上";
+                shortcut: @keys(Control + V);
+                activated => { Edit.act("paste"); }
+            }
+            MenuItem {
+                title: "全選";
+                shortcut: @keys(Control + A);
+                activated => { Edit.act("select-all"); }
+            }
+        }
+    }
 
     in property <[Row]> rows;
     in property <string> selected;

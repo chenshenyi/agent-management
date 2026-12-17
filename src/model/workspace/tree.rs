@@ -146,8 +146,8 @@ impl<'data> Builder<'data> {
         let expanded = self.line(item, label, tag, depth, self.has_content(&worktree.path));
         self.annotate(&worktree.branch, &worktree.path);
         self.inside(expanded, |builder| {
-            builder.children_of(&worktree.path, depth + 1, repository);
             builder.sessions_in(&worktree.path, depth + 1);
+            builder.children_of(&worktree.path, depth + 1, repository);
         });
     }
 
@@ -166,10 +166,10 @@ impl<'data> Builder<'data> {
                 let expanded = self.line(item, name(&node.path), String::new(), depth, expandable);
                 self.annotate("", &node.path);
                 self.inside(expanded, |builder| {
+                    builder.sessions_in(&node.path, depth + 1);
                     for child in children {
                         builder.node(child, depth + 1, false);
                     }
-                    builder.sessions_in(&node.path, depth + 1);
                 });
             }
             Kind::Repository => self.repository(&node.path, depth),
@@ -196,11 +196,11 @@ impl<'data> Builder<'data> {
             .map_or("", |one| one.branch.as_str());
         self.annotate(main_branch, path);
         self.inside(expanded, |builder| {
+            builder.sessions_in(path, depth + 1);
             for worktree in top {
                 builder.worktree(path, worktree, depth + 1, path);
             }
             builder.children_of(path, depth + 1, path);
-            builder.sessions_in(path, depth + 1);
         });
     }
 

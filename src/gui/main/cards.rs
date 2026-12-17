@@ -112,6 +112,12 @@ fn row(line: &Line, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Guide)
         tag: line.tag.as_str().into(),
         kind: kind.into(),
         state: state.filter(|_| display.agent).map_or_default(State::label).into(),
+        tone: match state.filter(|_| display.agent) {
+            Some(State::Running | State::InTerminal) => 1,
+            Some(State::NeedsInput | State::NeedsApproval | State::Blocked | State::Failed) => 2,
+            Some(State::Done) => 3,
+            Some(State::NoReport | State::Interrupted | State::Idle) | None => 0,
+        },
         depth: i32::try_from(line.depth).unwrap_or(i32::MAX),
         expandable: line.expandable,
         expanded: line.expanded,

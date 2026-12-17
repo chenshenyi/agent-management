@@ -33,6 +33,13 @@ export component SelectableLine inherits Rectangle {
     }
 }
 
+// 編輯選單（視窗最上面的選單列）要做的事，由 Rust 那邊接手：貼上用 pbpaste 讀剪貼簿。
+// multiline：目前取得焦點的是不是多行輸入框（貼上的換行要不要保留）
+export global Edit {
+    in-out property <bool> multiline;
+    callback act(string);
+}
+
 // Cmd+字母的編輯快捷鍵。注音等非英文鍵盤開著時，系統回報的可能是注音符號（鍵位同大千式），
 // 照字母對不上就貼不上、複製不了，所以兩種都認
 global EditKeys {
@@ -173,6 +180,11 @@ export component TextField inherits Rectangle {
             }
             input := TextInput {
                 property <length> scroll: 0px;
+                changed has-focus => {
+                    if (self.has-focus) {
+                        Edit.multiline = false;
+                    }
+                }
                 x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.scroll));
                 width: max(parent.width - self.text-cursor-width, self.preferred-width);
                 height: 100%;
@@ -258,6 +270,11 @@ export component TextArea inherits Rectangle {
                     height: input.height;
                     mouse-cursor: MouseCursor.text;
                     input := TextInput {
+                        changed has-focus => {
+                            if (self.has-focus) {
+                                Edit.multiline = true;
+                            }
+                        }
                         width: parent.width;
                         height: max(flick.height, self.preferred-height);
                         single-line: false;

@@ -80,6 +80,8 @@ export struct Row {
     tag: string,
     kind: string,
     state: string,
+    // session 的狀態色：0 一般、1 執行中、2 需要處理、3 完成
+    tone: int,
     depth: int,
     expandable: bool,
     expanded: bool,
