@@ -5,6 +5,7 @@ use std::rc::Rc;
 use slint::ComponentHandle as _;
 
 use super::super::Gui;
+use super::super::dialogs::{self, Confirm, check, close};
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, Inspector, PastRow};
 use super::{Load, load, with_window};
@@ -23,6 +24,7 @@ fn row(entry: &Entry) -> PastRow {
         id: entry.past.id.as_str().into(),
         title: entry.past.title.as_str().into(),
         when: entry.modified_label().into(),
+        preview: entry.past.preview.as_str().into(),
         managed: entry.managed,
     }
 }
@@ -63,7 +65,34 @@ fn resume(gui: &Gui, id: &str) {
     });
 }
 
+/// 確認之後把歷史對話移到垃圾桶
+pub fn forget(gui: &Gui, id: &str) {
+    let Some(target) = gui.inspector.borrow().target.clone() else {
+        return;
+    };
+    let id = id.to_owned();
+    let work = move |context: &Context| past::forget(context, &target.directory, &id);
+    gui.spawn("移到垃圾桶…", work, |done, outcome| {
+        let Some(shown) = done.window.upgrade() else {
+            return;
+        };
+        if check(&shown, outcome).is_some() {
+            close(&shown);
+            reload(done);
+        }
+    });
+}
+
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let resuming = Rc::clone(gui);
     window.global::<Inspector<'_>>().on_resume_past(move |id| resume(&resuming, &id));
+    let asking = Rc::clone(gui);
+    window.global::<Inspector<'_>>().on_forget_past(move |id, title| {
+        let Some(shown) = asking.window.upgrade() else {
+            return;
+        };
+        let body =
+            format!("把歷史對話「{title}」移到垃圾桶？Claude Code 自己的 resume 清單也會少掉它，可以從垃圾桶拿回來。");
+        dialogs::ask_confirm(&asking, &shown, ["移除歷史對話", &body, "", "移到垃圾桶"], Confirm::Past(id.to_string()));
+    });
 }

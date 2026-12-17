@@ -43,6 +43,8 @@ pub enum Confirm {
     Trash(String),
     /// 移除選到的 session 的紀錄（工作目錄不動）
     RemoveSession,
+    /// 把這段歷史對話（id）的紀錄移到垃圾桶
+    Past(String),
 }
 
 pub fn open(window: &AppWindow, kind: DialogKind) {

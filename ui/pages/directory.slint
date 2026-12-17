@@ -49,14 +49,14 @@ export component DirectoryPane inherits ScrollView {
             text: "這個資料夾還沒有 Claude Code 對話。用上面的「開啟 session」開一個。";
         }
         for entry in Inspector.past: Rectangle {
-            height: 52px;
+            height: 72px;
             border-radius: 8px;
             border-width: 1px;
             border-color: Theme.border;
             HorizontalLayout {
                 padding-left: 12px;
                 padding-right: 10px;
-                spacing: 10px;
+                spacing: 8px;
                 VerticalLayout {
                     alignment: center;
                     spacing: 2px;
@@ -67,10 +67,25 @@ export component DirectoryPane inherits ScrollView {
                         font-size: Theme.font-body;
                         overflow: elide;
                     }
+                    // 最後一則 AI 回覆的開頭
+                    if entry.preview != "": Text {
+                        text: entry.preview;
+                        color: Theme.secondary;
+                        font-size: Theme.font-small;
+                        overflow: elide;
+                    }
                     Text {
                         text: entry.managed ? entry.when + " · 已在側欄" : entry.when;
                         color: Theme.tertiary;
                         font-size: Theme.font-small;
+                    }
+                }
+                ActionButton {
+                    text: "移除";
+                    kind: ButtonStyle.ghost;
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        Inspector.forget-past(entry.id, entry.title);
                     }
                 }
                 ActionButton {

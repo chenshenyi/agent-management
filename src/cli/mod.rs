@@ -68,6 +68,12 @@ enum Action {
         #[arg(short = 'n', long, default_value_t = 30)]
         limit: usize,
     },
+    /// 把 `history` 列出的一段歷史對話移到垃圾桶（Claude Code 的 resume 清單也會少掉它）
+    Forget {
+        id: String,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     /// 把一段歷史對話納入管理（出現在側欄），之後用 `send`、`open` 接續
     Adopt {
         /// 對話 id（`history` 列出的）
@@ -155,6 +161,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Stop { id } => session::stop(&context, &id),
         Action::Rm { id } => session::remove(&context, &id),
         Action::History { dir, limit } => session::history(&context, output, dir, limit),
+        Action::Forget { id, dir } => session::forget(&context, &id, dir),
         Action::Adopt { id, dir, title } => session::adopt(&context, output, &id, dir, title.as_deref()),
         Action::Rename { id, title } => session::rename(&context, output, &id, &title),
         Action::Folder { path } => workspace::folder(&context, &path),

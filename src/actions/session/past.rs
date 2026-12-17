@@ -7,7 +7,7 @@ use jiff::{Timestamp, tz::TimeZone};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::actions::Context;
+use crate::actions::{Context, fileops};
 use crate::model::session::transcripts::{self, Past};
 use crate::model::session::{FORMAT_VERSION, Session, claude};
 use crate::system::paths;
@@ -60,6 +60,32 @@ pub fn active_ids(context: &Context) -> Vec<String> {
 pub fn ensure_idle(context: &Context, id: &str) -> Outcome {
     if active_ids(context).iter().any(|active| active == id) {
         return Err(Problem::Refused("這段對話正在 Claude Code 裡開著（終端機或背景），先結束它再接續".to_owned()));
+    }
+    Ok(())
+}
+
+/// 把 `directory` 的一段歷史對話的紀錄移到垃圾桶（可以拿回來）。
+/// 這也會讓它從 Claude Code 自己的 resume 清單消失。在側欄裡、或正開在別處的不動
+pub fn forget(context: &Context, directory: &Path, id: &str) -> Outcome {
+    if Uuid::parse_str(id).is_err() {
+        return Err(Problem::Refused("不是有效的對話 id".to_owned()));
+    }
+    let directory = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
+    let config = claude::config_directory(&context.local.home);
+    if !transcripts::list(&config, &directory, SEARCH_LIMIT).iter().any(|one| one.id == id) {
+        return Err(Problem::Refused("這個資料夾的歷史裡沒有這段對話".to_owned()));
+    }
+    if context.store.get(id)?.is_some() {
+        return Err(Problem::Refused("這段對話在側欄裡，先從側欄移除它".to_owned()));
+    }
+    ensure_idle(context, id)?;
+    let file =
+        transcripts::find_file(&config, id).ok_or_else(|| Problem::Refused("找不到這段對話的紀錄".to_owned()))?;
+    // 同名的資料夾放這段對話的附屬資料（子 agent 等），一起移走
+    let companion = file.with_extension("");
+    fileops::move_to_trash(&file)?;
+    if companion.is_dir() {
+        fileops::move_to_trash(&companion)?;
     }
     Ok(())
 }

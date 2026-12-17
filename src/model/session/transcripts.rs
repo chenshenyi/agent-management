@@ -2,7 +2,7 @@
 
 use std::cmp::Reverse;
 use std::fs::{self, File};
-use std::io::Read as _;
+use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -10,6 +10,9 @@ use serde_json::Value;
 
 /// 每個紀錄檔只讀開頭這麼多位元組來找標題，檔案可以有幾十 MB
 const HEAD_BYTES: u64 = 256 * 1024;
+/// 找最後一則回覆時只讀結尾這麼多位元組
+const TAIL_BYTES: u64 = 192 * 1024;
+const PREVIEW_CHARS: usize = 140;
 const TITLE_CHARS: usize = 80;
 
 /// 一段對話
@@ -18,6 +21,8 @@ pub struct Past {
     pub id: String,
     /// 第一則使用者訊息的第一行
     pub title: String,
+    /// 最後一則 AI 回覆的開頭（一行）；讀不到是空的
+    pub preview: String,
     pub modified: SystemTime,
 }
 
@@ -50,6 +55,64 @@ pub fn summarize(head: &str) -> Option<(String, String)> {
         let directory = entry.get("cwd")?.as_str()?.to_owned();
         Some((directory, first.chars().take(TITLE_CHARS).collect()))
     })
+}
+
+/// 結尾 `TAIL_BYTES`；從檔案中間開始讀時，第一行可能只有半行，丟掉
+fn read_tail(path: &Path) -> String {
+    let Ok(mut file) = File::open(path) else {
+        return String::new();
+    };
+    let length = file.metadata().map_or(0, |metadata| metadata.len());
+    let start = length.saturating_sub(TAIL_BYTES);
+    let mut bytes = Vec::new();
+    if file.seek(SeekFrom::Start(start)).is_ok() {
+        drop(file.take(TAIL_BYTES).read_to_end(&mut bytes));
+    }
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    if start == 0 { text } else { text.split_once('\n').map_or_default(|(_, rest)| rest.to_owned()) }
+}
+
+/// 結尾裡最後一則 AI 回覆的文字（text 區塊接起來）；只有工具呼叫沒有文字的回覆不算
+pub fn last_reply(tail: &str) -> Option<String> {
+    tail.lines().rev().find_map(|line| {
+        let entry: Value = serde_json::from_str(line).ok()?;
+        if entry.get("type")?.as_str()? != "assistant" {
+            return None;
+        }
+        let blocks = entry.get("message")?.get("content")?.as_array()?;
+        let text: Vec<&str> = blocks
+            .iter()
+            .filter(|block| block.get("type").and_then(Value::as_str) == Some("text"))
+            .filter_map(|block| block.get("text")?.as_str())
+            .collect();
+        let joined = text.join("\n").trim().to_owned();
+        (!joined.is_empty()).then_some(joined)
+    })
+}
+
+/// 一行的預覽：空白壓成一個，超過長度加刪節號
+pub fn one_line(text: &str) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() > PREVIEW_CHARS {
+        format!("{}…", flat.chars().take(PREVIEW_CHARS).collect::<String>())
+    } else {
+        flat
+    }
+}
+
+/// 某段對話的紀錄檔（`<設定目錄>/projects/<資料夾>/<id>.jsonl`）
+pub fn find_file(config_directory: &Path, id: &str) -> Option<PathBuf> {
+    let name = format!("{id}.jsonl");
+    fs::read_dir(config_directory.join("projects"))
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path().join(&name))
+        .find(|candidate| candidate.is_file())
+}
+
+/// 某段對話最後一則 AI 回覆的全文
+pub fn last_reply_of(config_directory: &Path, id: &str) -> Option<String> {
+    last_reply(&read_tail(&find_file(config_directory, id)?))
 }
 
 fn read_head(path: &Path) -> String {
@@ -89,7 +152,8 @@ pub fn list(config_directory: &Path, directory: &Path, limit: usize) -> Vec<Past
         if let Some((recorded, title)) = summarize(&read_head(&path))
             && same_directory(&recorded, directory)
         {
-            found.push(Past { id, title, modified });
+            let preview = last_reply(&read_tail(&path)).map_or_default(|text| one_line(&text));
+            found.push(Past { id, title, preview, modified });
         }
     }
     found
@@ -139,5 +203,19 @@ mod tests {
         let titles: Vec<_> = list(root.path(), directory, 10).into_iter().map(|one| (one.id, one.title)).collect();
         assert_eq!(titles, [("new".to_owned(), "新的".to_owned()), ("old".to_owned(), "舊的".to_owned())]);
         assert_eq!(list(root.path(), directory, 1).len(), 1);
+    }
+
+    #[test]
+    fn last_reply_is_the_final_assistant_text_and_skips_tool_only_turns() {
+        let tail = concat!(
+            "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"第一則\"}]}}\n",
+            "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"  最後的\\n回覆  \"},{\"type\":\"tool_use\"}]}}\n",
+            "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\"}]}}\n",
+            "{\"type\":\"user\",\"message\":{\"content\":\"hi\"}}\n",
+            "{\"type\":\"assi"
+        );
+        assert_eq!(super::last_reply(tail).as_deref(), Some("最後的\n回覆"));
+        assert_eq!(super::one_line("a \n  b\tc"), "a b c");
+        assert_eq!(super::last_reply("{\"type\":\"user\"}\n"), None);
     }
 }

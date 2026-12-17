@@ -5,7 +5,7 @@ use std::rc::Rc;
 use slint::ComponentHandle as _;
 
 use super::super::Gui;
-use super::super::inspector::ops;
+use super::super::inspector::{self, ops};
 use super::super::main::events::{remove_session, selected_session};
 use super::super::ui::{AppWindow, DialogKind, Dialogs};
 use super::{Confirm, Prompt, check, close, open};
@@ -76,6 +76,7 @@ fn confirm_action(gui: &Gui) {
     };
     match action {
         Confirm::Trash(path) => ops::trash(gui, &path),
+        Confirm::Past(id) => inspector::forget_past(gui, &id),
         Confirm::RemoveSession => {
             if let Some(shown) = gui.window.upgrade() {
                 close(&shown);

@@ -27,6 +27,7 @@ use crate::actions::inspect::Target;
 use crate::model::inspect::changes::Change;
 use crate::model::panel::{Display, DisplayItem, GitSection, Layout, ListStyle, SPLIT, SearchOptions, Side, Tab};
 pub use files::open_folder;
+pub use past::forget as forget_past;
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
 const REFRESH: Duration = Duration::from_secs(3);

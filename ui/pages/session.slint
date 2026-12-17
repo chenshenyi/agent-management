@@ -39,6 +39,10 @@ export component DetailPane inherits VerticalLayout {
             alignment: start;
             spacing: 14px;
             padding-right: 12px;
+            if root.detail.last-reply != "": Section {
+                heading: "最後一則回覆";
+                body: root.detail.last-reply;
+            }
             if root.detail.notice != "": Section {
                 heading: "這一次";
                 body: root.detail.notice;

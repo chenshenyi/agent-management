@@ -126,16 +126,20 @@ pub fn rename(root: &Path, relative: &str, new_name: &str) -> Outcome<String> {
 
 /// 移到垃圾桶（可以從垃圾桶拿回來）
 pub fn trash(root: &Path, relative: &str) -> Outcome {
-    let full = resolve(root, relative, true)?;
+    move_to_trash(&resolve(root, relative, true)?)
+}
+
+/// 把一個絕對路徑移到垃圾桶；沒有 `/usr/bin/trash` 的系統不做永久刪除
+pub fn move_to_trash(full: &Path) -> Outcome {
     if !Path::new(TRASH).is_file() {
         return refused("這個 macOS 沒有 trash 指令，不做永久刪除；請在 Finder 刪除");
     }
     let output = Command::new(TRASH)
         .arg("--stopOnError")
-        .arg(&full)
+        .arg(full)
         .output()
         .map_err(|error| Problem::io("執行", Path::new(TRASH), &error))?;
-    if !output.status.success() || fs::symlink_metadata(&full).is_ok() {
+    if !output.status.success() || fs::symlink_metadata(full).is_ok() {
         let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
         return Err(Problem::Fatal(format!("移到垃圾桶失敗：{detail}")));
     }

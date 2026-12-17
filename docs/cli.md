@@ -16,7 +16,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | session 頁 | `list`、`show <id>` | `{id, title, state, directory, created_at}`；`show` 另有 `report`、`previous_report`、`problem`、`log` |
 | 回覆 | `send <id> <任務>` | `{id, launch}` |
 | 在終端機查看／停止／移除 | `open <id> [--stop]`、`stop <id>`、`rm <id>` | |
-| 歷史對話、接續 | `history [--dir] [-n]`、`adopt <id> [--dir] [--title]` | `history`：`[{id, title, modified, managed}]`；`adopt`：`{id, title}` |
+| 歷史對話、接續 | `history [--dir] [-n]`、`adopt <id> [--dir] [--title]`、`forget <id> [--dir]`（移到垃圾桶） | `history`：`[{id, title, preview, modified, managed}]`；`adopt`：`{id, title}` |
 | 改 session 標題（側欄右鍵「重新命名」） | `rename <id> <標題>` | `{id, title}` |
 | 新增 worktree | `worktree add <repo> <分支> [--base] [--parent] [--location]` | `{path}` |
 | 掛在 | `worktree parent <worktree> [--under <worktree>]` | |

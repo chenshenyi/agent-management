@@ -12,13 +12,16 @@ use super::events::DIRECTORY_PREFIX;
 use super::forge::{Forge, Lookup};
 use crate::actions::Context;
 use crate::model::panel::Display;
-use crate::model::session::PROVIDER;
 use crate::model::session::report::Delivery;
+use crate::model::session::{PROVIDER, claude, transcripts};
 use crate::model::session::{Session, State};
 use crate::model::workspace::tree::{self, Item, Line, Snapshot};
 use crate::model::workspace::{Workspace, arrange};
 use crate::system::forge::MrState;
 use crate::system::problem::Outcome;
+
+/// session 頁最多顯示最後回覆的幾個字
+const REPLY_CHARS: usize = 2000;
 
 fn text(path: &Path) -> SharedString {
     path.to_string_lossy().as_ref().into()
@@ -143,16 +146,12 @@ fn bullets(items: &[String]) -> SharedString {
     items.iter().map(|item| format!("• {item}")).collect::<Vec<_>>().join("\n").into()
 }
 
-fn detail(
-    session: &Session,
-    state: State,
-    delivery: Option<Delivery>,
-    previous: Option<Delivery>,
-    log: String,
-) -> Detail {
+fn detail(shown: Shown) -> Detail {
+    let Shown { session, state, delivery, previous, log, last_reply } = shown;
     let mut detail = Detail {
         id: session.id.as_str().into(),
         title: session.title.as_str().into(),
+        last_reply: last_reply.chars().take(REPLY_CHARS).collect::<String>().into(),
         state: state.label().into(),
         running: state == State::Running,
         in_terminal: state == State::InTerminal,
@@ -194,6 +193,8 @@ struct Shown {
     delivery: Option<Delivery>,
     previous: Option<Delivery>,
     log: String,
+    /// 對話裡最後一則 AI 回覆（可能是空的）
+    last_reply: String,
 }
 
 /// 讀全部的狀態檔。session 很多時要花時間，不在 UI 執行緒做
@@ -220,7 +221,9 @@ pub fn compute(
         let delivery = context.store.delivery(&session.id)?;
         let previous = context.store.previous(&session.id)?;
         let log = if state == State::Failed { context.store.log_tail(&session.id) } else { String::new() };
-        Some(Shown { session, state, delivery, previous, log })
+        let config = claude::config_directory(&context.local.home);
+        let last_reply = transcripts::last_reply_of(&config, &session.id).unwrap_or_default();
+        Some(Shown { session, state, delivery, previous, log, last_reply })
     } else {
         None
     };
@@ -266,10 +269,7 @@ pub fn apply(window: &AppWindow, frame: Frame, chips: &Chips<'_>) {
         window.set_rows(list(rows));
     }
     window.set_selected(frame.selected.as_str().into());
-    let shown = frame
-        .detail
-        .map_or_default(|shown| detail(&shown.session, shown.state, shown.delivery, shown.previous, shown.log));
-    window.set_detail(shown);
+    window.set_detail(frame.detail.map_or_default(detail));
 }
 
 fn session_key(id: &str) -> String {

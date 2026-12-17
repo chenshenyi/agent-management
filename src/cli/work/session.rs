@@ -155,7 +155,7 @@ pub fn history(context: &Context, output: Output, dir: Option<PathBuf>, limit: u
     let entries = past::history(context, &directory_or_current(dir)?, limit)?;
     let value = entries
         .iter()
-        .map(|one| json!({ "id": one.past.id, "title": one.past.title, "modified": one.modified_label(), "managed": one.managed }))
+        .map(|one| json!({ "id": one.past.id, "title": one.past.title, "preview": one.past.preview, "modified": one.modified_label(), "managed": one.managed }))
         .collect();
     let lines: Vec<String> = entries
         .iter()
@@ -166,6 +166,10 @@ pub fn history(context: &Context, output: Output, dir: Option<PathBuf>, limit: u
         .collect();
     output.emit(&Value::Array(value), &lines);
     Ok(())
+}
+
+pub fn forget(context: &Context, id: &str, dir: Option<PathBuf>) -> Outcome {
+    past::forget(context, &directory_or_current(dir)?, id)
 }
 
 pub fn adopt(context: &Context, output: Output, id: &str, dir: Option<PathBuf>, title: Option<&str>) -> Outcome {
