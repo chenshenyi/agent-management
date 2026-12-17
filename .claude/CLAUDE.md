@@ -52,4 +52,7 @@
   不能移；從 AppKit 讀出來是中心離視窗頂端 16 pt、右緣 69 pt，標題區照這個對齊（`gui/chrome.rs`）。沒有螢幕錄影權限時 `screencapture` 只會截到全黑。
 - 2026-12-17：`/usr/bin/trash` 把檔案移進使用者的垃圾桶，不需要對 Finder 授權；`claude agents --json` 列出開著的對話（含 `sessionId`），約 0.1 秒。
 
+- 2026-12-17：`gh` 的登入設定在 `$XDG_CONFIG_HOME/gh`，測試時把 `XDG_CONFIG_HOME` 指到暫存目錄會讓它變成沒登入；
+  測 MR 要帶 `GH_CONFIG_DIR=~/.config/gh`。`gh pr list --head <分支> --state all --json number,state,isDraft,url` 在 repo 資料夾裡執行，約 1.5 秒。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。
