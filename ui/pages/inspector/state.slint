@@ -40,6 +40,9 @@ export struct ChangeRow {
     staged: bool,
     label: string,
     path: string,
+    // 收合用的鍵與是不是展開著（標頭）
+    key: string,
+    open: bool,
     letter: string,
     status: int,
 }
@@ -109,6 +112,9 @@ export global Inspector {
     in-out property <int> git-split: 55;
     in-out property <bool> changes-open: true;
     in-out property <bool> history-open: true;
+    in-out property <bool> conflicts-open: true;
+    in-out property <bool> staged-open: true;
+    in-out property <bool> unstaged-open: true;
 
     // 中間欄的檔案畫面
     in property <string> view-title;
@@ -130,6 +136,7 @@ export global Inspector {
     callback run-search();
     callback open-hit(string, int);
     callback open-change(string, bool);
+    callback toggle-change(string);
     callback stage(string);
     callback unstage(string);
     callback commit();

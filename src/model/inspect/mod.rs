@@ -8,3 +8,4 @@ pub mod prompt;
 pub mod replace;
 pub mod results;
 pub mod search;
+pub mod staging;

@@ -20,6 +20,7 @@ use slint::{ComponentHandle as _, SharedString};
 use super::Gui;
 use super::ui::{AppWindow, Inspector};
 use crate::actions::inspect::Target;
+use crate::model::inspect::changes::Change;
 use crate::model::panel::{GitSection, Layout, SPLIT, SearchOptions, SearchView, Side, Tab};
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
@@ -45,6 +46,8 @@ pub struct State {
     expanded: BTreeSet<String>,
     viewing: Option<viewer::Source>,
     found: search::Found,
+    /// 最後一次讀到的改動
+    changes: Vec<Change>,
     /// 歷史列幾筆
     history_limit: usize,
     generations: [u64; 5],
@@ -63,6 +66,7 @@ impl Default for State {
             expanded: BTreeSet::new(),
             viewing: None,
             found: search::Found::default(),
+            changes: Vec::new(),
             history_limit: history::PAGE,
             generations: [0; 5],
             reading: false,
@@ -228,6 +232,9 @@ fn layout_changed(gui: &Gui) {
             git_collapsed: [
                 (GitSection::Changes, inspector.get_changes_open()),
                 (GitSection::History, inspector.get_history_open()),
+                (GitSection::Conflicts, inspector.get_conflicts_open()),
+                (GitSection::Staged, inspector.get_staged_open()),
+                (GitSection::Unstaged, inspector.get_unstaged_open()),
             ]
             .into_iter()
             .filter_map(|(section, open)| (!open).then_some(section))
@@ -238,6 +245,7 @@ fn layout_changed(gui: &Gui) {
         }
     });
     search::show(gui);
+    changes::show_rows(gui);
     refresh(gui);
 }
 
@@ -274,6 +282,9 @@ pub fn set_section(gui: &Gui, section: GitSection, open: bool) {
     with_window(gui, |_, inspector| match section {
         GitSection::Changes => inspector.set_changes_open(open),
         GitSection::History => inspector.set_history_open(open),
+        GitSection::Conflicts => inspector.set_conflicts_open(open),
+        GitSection::Staged => inspector.set_staged_open(open),
+        GitSection::Unstaged => inspector.set_unstaged_open(open),
     });
     layout_changed(gui);
 }
@@ -312,6 +323,9 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.set_git_split(i32::from(layout.git_split.clamp(SPLIT.0, SPLIT.1)));
     inspector.set_changes_open(!layout.git_collapsed.contains(&GitSection::Changes));
     inspector.set_history_open(!layout.git_collapsed.contains(&GitSection::History));
+    inspector.set_conflicts_open(!layout.git_collapsed.contains(&GitSection::Conflicts));
+    inspector.set_staged_open(!layout.git_collapsed.contains(&GitSection::Staged));
+    inspector.set_unstaged_open(!layout.git_collapsed.contains(&GitSection::Unstaged));
 
     let arranging = Rc::clone(gui);
     inspector.on_layout_changed(move || layout_changed(&arranging));

@@ -1,3 +1,4 @@
+import { PathText } from "../../controls/path.slint";
 import { ListView } from "std-widgets.slint";
 import { ChangeRow, Inspector, Status } from "state.slint";
 import { HistoryList, SectionHeader } from "history.slint";
@@ -9,26 +10,42 @@ component Line inherits Rectangle {
     in property <ChangeRow> change;
     height: 28px;
     border-radius: 4px;
-    background: !root.change.header && touch.has-hover ? Theme.card-hover : transparent;
+    background: touch.has-hover ? Theme.card-hover : transparent;
 
     touch := TouchArea {
-        enabled: !root.change.header;
         clicked => {
-            Inspector.open-change(root.change.path, root.change.staged);
+            if (root.change.header) {
+                Inspector.toggle-change(root.change.key);
+            } else {
+                Inspector.open-change(root.change.path, root.change.staged);
+            }
         }
     }
     HorizontalLayout {
-        padding-left: root.change.header ? 2px : 14px;
+        padding-left: root.change.header ? 2px : 18px;
         padding-right: 4px;
         spacing: 6px;
-        Text {
+        if root.change.header: Icon {
+            icon: root.change.open ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
+            tint: Theme.tertiary;
+            size: 11px;
+            y: (parent.height - self.height) / 2;
+        }
+        if root.change.header: Text {
             text: root.change.label;
-            color: root.change.header ? Theme.secondary : Status.color(root.change.status);
-            font-size: root.change.header ? Theme.font-small : Theme.font-body;
-            font-weight: root.change.header ? 600 : 400;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            font-weight: 600;
             vertical-alignment: center;
             horizontal-stretch: 1;
             overflow: elide;
+        }
+        if !root.change.header: PathText {
+            text: root.change.label;
+            full: root.change.path;
+            tint: Status.color(root.change.status);
+            font-size: Theme.font-body;
+            y: (parent.height - self.height) / 2;
         }
         Text {
             text: root.change.letter;

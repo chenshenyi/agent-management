@@ -101,8 +101,13 @@ pub enum SearchView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
 #[serde(rename_all = "snake_case")]
 pub enum GitSection {
+    /// 上半部整區
     Changes,
     History,
+    /// 改動清單裡的三個分區
+    Conflicts,
+    Staged,
+    Unstaged,
 }
 
 /// 視窗版面與搜尋選項，下次開啟照舊（存在 state）

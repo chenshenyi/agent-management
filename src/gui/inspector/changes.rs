@@ -1,5 +1,6 @@
 //! Git 分頁。
 
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use slint::{ComponentHandle as _, Model as _, SharedString};
@@ -12,45 +13,72 @@ use super::history;
 use super::{Load, finished_reading, load, refresh, started_reading, viewer, with_window};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Overview, Target};
-use crate::model::inspect::changes::{Change, Status};
+use crate::model::inspect::staging::{self, Area, Row};
 use crate::model::session::Mode;
 use crate::system::problem::Problem;
 
-const CONFLICTS: &str = "衝突";
-const STAGED: &str = "已暫存";
-const UNSTAGED: &str = "改動";
-
-/// 一個區段：標題、是不是已暫存、裡面的改動
-type Section<'change> = (&'static str, bool, Vec<(&'change Change, Status)>);
-
-/// 分區：衝突、已暫存、改動（含未追蹤）。區段標頭的路徑是空的，按鈕作用在整區
-fn rows(changes: &[Change]) -> Vec<ChangeRow> {
-    let sections: [Section<'_>; 3] = [
-        (CONFLICTS, false, changes.iter().filter(|one| one.conflicted()).map(|one| (one, Status::Conflict)).collect()),
-        (STAGED, true, changes.iter().filter_map(|one| Some((one, one.staged?))).collect()),
-        (
-            UNSTAGED,
-            false,
-            changes.iter().filter(|one| !one.conflicted()).filter_map(|one| Some((one, one.unstaged?))).collect(),
-        ),
-    ];
-    let mut rows = Vec::new();
-    for (heading, staged, found) in sections.into_iter().filter(|(_, _, found)| !found.is_empty()) {
-        let label = format!("{heading}（{}）", found.len()).into();
-        rows.push(ChangeRow { header: true, staged, label, ..ChangeRow::default() });
-        rows.extend(found.into_iter().map(|(change, status)| ChangeRow {
-            header: false,
-            staged,
-            label: change.path.as_str().into(),
-            path: change.path.as_str().into(),
+fn row(one: &Row<'_>) -> ChangeRow {
+    match *one {
+        Row::Header { area, count, open } => {
+            let heading = match area {
+                Area::Conflicts => "衝突",
+                Area::Staged => "已暫存",
+                Area::Unstaged => "改動",
+            };
+            ChangeRow {
+                header: true,
+                staged: area == Area::Staged,
+                key: area.key().into(),
+                open,
+                label: format!("{heading}（{count}）").into(),
+                ..ChangeRow::default()
+            }
+        }
+        Row::File { area, path, status } => ChangeRow {
+            staged: area == Area::Staged,
+            label: path.into(),
+            path: path.into(),
             letter: status.letter().into(),
             status: status_code(Some(status)),
-        }));
+            ..ChangeRow::default()
+        },
     }
-    rows
+}
+
+/// 用最後一次讀到的改動重畫清單（收合狀態改了不必重讀）
+pub fn show_rows(gui: &Gui) {
+    with_window(gui, |_, inspector| {
+        let closed: BTreeSet<String> = [
+            (Area::Conflicts, inspector.get_conflicts_open()),
+            (Area::Staged, inspector.get_staged_open()),
+            (Area::Unstaged, inspector.get_unstaged_open()),
+        ]
+        .into_iter()
+        .filter(|&(_, open)| !open)
+        .map(|(area, _)| area.key().to_owned())
+        .collect();
+        let rows: Vec<ChangeRow> = staging::rows(&gui.inspector.borrow().changes, &closed).iter().map(row).collect();
+        let current = inspector.get_changes();
+        if current.row_count() != rows.len() || current.iter().zip(&rows).any(|(old, new)| old != *new) {
+            inspector.set_changes(list(rows));
+        }
+    });
+}
+
+fn toggle(gui: &Gui, key: &str) {
+    with_window(gui, |_, inspector| {
+        match key {
+            "conflicts" => inspector.set_conflicts_open(!inspector.get_conflicts_open()),
+            "staged" => inspector.set_staged_open(!inspector.get_staged_open()),
+            "unstaged" => inspector.set_unstaged_open(!inspector.get_unstaged_open()),
+            _ => {}
+        }
+        inspector.invoke_layout_changed();
+    });
 }
 
 pub fn clear(gui: &Gui) {
+    gui.inspector.borrow_mut().changes.clear();
     with_window(gui, |_, inspector| {
         inspector.set_changes(list(Vec::new()));
         inspector.set_has_staged(false);
@@ -74,12 +102,9 @@ pub fn running(context: &Context, target: &Target) -> bool {
 }
 
 fn show(gui: &Gui, overview: &Overview, busy: bool) {
+    gui.inspector.borrow_mut().changes.clone_from(&overview.changes);
+    show_rows(gui);
     with_window(gui, |_, inspector| {
-        let rows = rows(&overview.changes);
-        let current = inspector.get_changes();
-        if current.row_count() != rows.len() || current.iter().zip(&rows).any(|(old, new)| old != *new) {
-            inspector.set_changes(list(rows));
-        }
         inspector.set_has_staged(overview.changes.iter().any(|one| one.staged.is_some()));
         inspector.set_branch(overview.branch.as_str().into());
         let warning = if busy { "有 agent 正在這個 repo 執行，commit 前先確認它做完了" } else { "" };
@@ -165,6 +190,8 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         let work = move |one: &Target| inspect::commit(one, &message).map(drop).map_err(|problem| problem.to_string());
         change(&committing, "commit 中…", work, true);
     });
+    let toggling = Rc::clone(gui);
+    inspector.on_toggle_change(move |key| toggle(&toggling, &key));
     let opening = Rc::clone(gui);
     inspector.on_open_change(move |path, staged| {
         viewer::open(&opening, viewer::Source::Diff { path: path.into(), staged }, 0);
