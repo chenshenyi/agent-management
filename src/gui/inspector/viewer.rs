@@ -111,7 +111,12 @@ fn row(line: &Line, collapsed: &BTreeSet<String>, edge: i32) -> ViewRow {
 }
 
 /// 把行排成畫面上的列；`at` 是要標出的行，回傳它變成第幾列
-fn cards(lines: &[Line], collapsed: &BTreeSet<String>, boxed: bool, at: Option<usize>) -> (Vec<ViewRow>, Option<usize>) {
+fn cards(
+    lines: &[Line],
+    collapsed: &BTreeSet<String>,
+    boxed: bool,
+    at: Option<usize>,
+) -> (Vec<ViewRow>, Option<usize>) {
     let mut rows = Vec::with_capacity(lines.len());
     let mut highlight = None;
     for (index, line) in lines.iter().enumerate() {
@@ -156,7 +161,8 @@ pub fn render(gui: &Gui) {
 /// 「一次只看一個檔案」：只展開 `keep`（沒指定就第一個），其他都收合
 fn collapse_to(gui: &Gui, keep: Option<&str>) {
     let mut state = gui.inspector.borrow_mut();
-    let files: Vec<String> = state.view.lines.iter().filter(|one| one.kind == Kind::File).map(|one| one.text.clone()).collect();
+    let files: Vec<String> =
+        state.view.lines.iter().filter(|one| one.kind == Kind::File).map(|one| one.text.clone()).collect();
     let keep = keep.map(str::to_owned).or_else(|| files.first().cloned());
     state.view.collapsed = files.into_iter().filter(|file| Some(file) != keep.as_ref()).collect();
 }

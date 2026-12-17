@@ -113,6 +113,11 @@ component TreeRow inherits Rectangle {
         // 在這一列結束的各層，裡面的比外面的早 4px 結束（下緣之間也留白）
         height: layer >= root.entry.shade-end ? parent.height - max(0, layer - max(root.entry.shade-end, 1)) * 4px : parent.height;
         visible: layer >= 1;
+        // 圓角跟卡片的膠囊一致：只在這一層的第一列（上）與最後一列（下）
+        border-top-left-radius: layer == root.entry.depth ? 12px : 0px;
+        border-top-right-radius: layer == root.entry.depth ? 12px : 0px;
+        border-bottom-left-radius: layer >= root.entry.shade-end ? 12px : 0px;
+        border-bottom-right-radius: layer >= root.entry.shade-end ? 12px : 0px;
         background: Theme.accent.with-alpha(0.06);
     }
 

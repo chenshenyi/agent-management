@@ -53,6 +53,12 @@ fn subtree_end(depths: &[usize], start: usize) -> usize {
         .map_or(depths.len(), |(index, _)| index)
 }
 
+/// 上一層：前面第一個比它淺的列
+pub fn parent_of(depths: &[usize], index: usize) -> Option<usize> {
+    let depth = depths.get(index).copied()?;
+    depths.iter().enumerate().take(index).rev().find(|&(_, &before)| before < depth).map(|(found, _)| found)
+}
+
 /// 選到的那一列和它的每一層上層（由下往上）；上層的深度剛好是 0、1、2…
 fn chain(depths: &[usize], selected: usize) -> Vec<usize> {
     let mut found = vec![selected];

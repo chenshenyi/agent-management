@@ -178,9 +178,11 @@ fn row(card: &Card<'_>, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Gu
 pub fn build(lines: &[Line], roots: &BTreeSet<PathBuf>, selected: &str, chips: &Chips<'_>) -> Vec<Row> {
     let cards = fold(lines);
     let depths: Vec<usize> = cards.iter().map(|card| card.line.depth).collect();
-    let chosen = cards
-        .iter()
-        .position(|card| card.line.item.key() == selected || card.agents.iter().any(|one| one.item.key() == selected));
+    let chosen = shade_source(
+        &depths,
+        cards.iter().position(|card| card.line.item.key() == selected),
+        cards.iter().position(|card| card.agents.iter().any(|one| one.item.key() == selected)),
+    );
     let guides = arrange::rails(&depths)
         .into_iter()
         .zip(arrange::shades(&depths, chosen).into_iter().zip(arrange::shade_ends(&depths, chosen)));
@@ -193,6 +195,12 @@ pub fn build(lines: &[Line], roots: &BTreeSet<PathBuf>, selected: &str, chips: &
             row(card, roots, chips, &Guide { mask, last, shade, shade_end, branching })
         })
         .collect()
+}
+
+/// 底色從哪一張卡片往上算：選到卡片裡的 agent 時是那張卡片（它的底色包著 agent）；
+/// 選到卡片自己時是它的上一層，自己那張的底色不畫（不必把它的子節點也包起來）
+fn shade_source(depths: &[usize], card: Option<usize>, host_of_agent: Option<usize>) -> Option<usize> {
+    host_of_agent.or_else(|| card.and_then(|index| arrange::parent_of(depths, index)))
 }
 
 /// Slint 裡「沒有」用 99
@@ -212,9 +220,11 @@ pub fn highlight(window: &AppWindow, selected: &str) {
     let rows = window.get_rows();
     let all: Vec<Row> = (0..rows.row_count()).filter_map(|index| rows.row_data(index)).collect();
     let depths: Vec<usize> = all.iter().map(|row| usize::try_from(row.depth).unwrap_or_default()).collect();
-    let chosen = all
-        .iter()
-        .position(|row| row.key.as_str() == selected || row.agents.iter().any(|one| one.key.as_str() == selected));
+    let chosen = shade_source(
+        &depths,
+        all.iter().position(|row| row.key.as_str() == selected),
+        all.iter().position(|row| row.agents.iter().any(|one| one.key.as_str() == selected)),
+    );
     let ends = arrange::shade_ends(&depths, chosen);
     for (index, (shade, end)) in arrange::shades(&depths, chosen).into_iter().zip(ends).enumerate() {
         let Some(mut row) = all.get(index).cloned() else {
