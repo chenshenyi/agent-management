@@ -24,10 +24,10 @@ paths:
 
 ## 3. 結構
 
-- **functional core, imperative shell**：解析與狀態推導（`report::parse`、`State::derive`、`claude::*_args`）是純函式。
+- **functional core, imperative shell**：解析與狀態推導（`State::derive`、`claude::*_args`）是純函式。
 - CLI 與視窗呼叫 `actions/` 的同一個函式；`cli/` 只做參數解析與印出，`gui/` 只做輸入與顯示。
 - 外部指令（`git`、`claude`、`kill`、開終端機）一律 `Command::new(程式).args([...])`，不經 shell。
-  外部指令用 `paths::command` 建立（帶使用者的 PATH）。例外只有 `paths::login_path`、終端機啟動腳本與 hook 指令（後兩者的值一律經 `claude::quote`）。
+  外部指令用 `paths::command` 建立（帶使用者的 PATH）。例外只有 `paths::login_path` 與終端機啟動腳本（值一律經 `claude::quote`）。
 
 - 讀 git 狀態一律帶 `--no-optional-locks`，定時重讀才不會跟 agent 搶 `index.lock`。
 - 右側欄的讀取用 `gui/inspector` 的世代編號丟掉過期結果，不用 `Gui::spawn`（那是給會改東西的動作）。
@@ -38,7 +38,7 @@ paths:
 - 停止要等整個行程群組消失，不是等鎖放開。
 - 移除 session 只刪紀錄。移除 worktree 保留分支；有 child、有 session 正在使用、或有未 commit 改動（沒帶 `--force`）時不移除。
 - 只有 git 列為 linked worktree 的才會移除，repo 主要的 checkout 絕不動。
-- 不寫目標 repo 的 `.claude/settings*.json`：hook 只經 `--settings` 帶入該次啟動。
+- 不寫目標 repo 的 `.claude/settings*.json`；外掛只經 `--plugin-dir` 帶入該次啟動。
 
 ## 5. 視窗（Slint）
 

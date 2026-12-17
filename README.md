@@ -1,6 +1,6 @@
 # Agent Management
 
-在 Mac 上管理多個 repo、worktree 與 Claude Code agent。agent 在背景無頭執行，你只看它最後交出的固定格式回報；
+在 Mac 上管理多個 repo、worktree 與 Claude Code agent。agent 在背景無頭執行，你只看它對話裡的最後一則回覆；
 想親自接手時，才在終端機用 `claude --resume` 打開那段對話。
 
 ## 功能樹
@@ -25,7 +25,7 @@
 - **中間區**
   - 資料夾、repo、worktree 頁：歷史 session，列出 Claude Code 在這個資料夾做過的對話（包含不是從本程式開的）、
     每段最後一則 AI 回覆的開頭；「接續」納入側欄、「查看」跳到它、「移除」移到垃圾桶。worktree 頁最上面是「掛在」與移除
-  - session 頁：結果回報（狀態、摘要、改動、驗證、問題、下一步，格式不對會要求 agent 重寫一次）、最後一則回覆；
+  - session 頁：狀態與最後一則回覆（直接讀 Claude Code 存在磁碟上的對話紀錄，不要求 agent 用特定格式回報）；
     下面的輸入框回覆或追加指示，在背景執行（Enter 換行、Shift+Enter 送出；內容超出時右邊有捲動指示）；
     輸入區是一張圓角卡片：上面打字，下面一排工具是附加、這個 session 用的模型與 effort（點標籤選，只改這個 session，空的照設定；下一次送出生效）、圓形的送出鈕，卡片下面小字寫資料夾與分支；
     輸入框旁的迴紋針附加檔案或圖片（檔案選擇器，不支援拖放與貼上圖片），送出時以絕對路徑接在任務後面，所在的資料夾另外開放給 claude 讀；點輸入卡片上任何空白處都會把游標放進輸入框
@@ -115,9 +115,9 @@ claude 太舊不認得 `--plugin-dir` 時就不帶。
 | 位置 | 內容 |
 |---|---|
 | `~/.config/agent-management/` | `config.toml` |
-| `~/.local/share/agent-management/` | session 與回報、匯入的資料夾、待辦、worktree |
+| `~/.local/share/agent-management/` | session、匯入的資料夾、待辦、worktree |
 | `~/.local/state/agent-management/` | 執行記錄、鎖、版面與搜尋選項、給視窗的命令 |
-| `~/.cache/agent-management/` | 啟動腳本與 hook 設定 |
+| `~/.cache/agent-management/` | 啟動腳本與外掛 |
 
 ## 已知限制
 
@@ -141,8 +141,7 @@ claude 太舊不認得 `--plugin-dir` 時就不帶。
   被拒絕的動作會記下來（`--output-format json` 的 `permission_denials`），session 變成「需要確認」，
   並依 `claude.when_denied` 自動開終端機接手、帶一句「請再試一次」讓你在那裡按確認。
 - 信任紀錄讀 `~/.claude.json`：git repo（含它的 worktree）看主 repo 有沒有信任過，不繼承上層資料夾；讀不出來時直接背景執行。
-- 在終端機裡完成的對話，agent 有交出格式正確的回報才會顯示摘要。
-- 在終端機裡的對話，只有 agent 交出格式正確的回報時才更新畫面。
+- 在終端機裡的對話，最後一則回覆要等 Claude Code 把對話寫進磁碟才看得到。
 - 資料很多時（數千個 repo、上萬個 session）掃描要幾秒，狀態更新變慢；數字見 [bench/README.md](bench/README.md)。
 - 視窗裡不能移除有未 commit 改動的 worktree，要用 `worktree rm <路徑> --apply --force`。
 - 有 child worktree 或有 session 正在使用的 worktree 不能移除。移除前會列出要刪的東西：裡面的 session 紀錄、

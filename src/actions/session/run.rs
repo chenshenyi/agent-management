@@ -17,7 +17,6 @@ use crate::system::claude::supports;
 use crate::system::paths;
 use crate::system::problem::{Outcome, Problem};
 
-const SETTINGS: &str = "settings.json";
 const WAIT_STEP: Duration = Duration::from_millis(50);
 const WAIT_ATTEMPTS: u32 = 100;
 
@@ -113,9 +112,6 @@ fn access_args(directories: &[PathBuf]) -> Vec<String> {
 }
 
 fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<Option<i32>> {
-    let settings_file = context.store.cache_directory(&session.id)?.join(SETTINGS);
-    fs::write(&settings_file, claude::settings(&executable()?, &session.id, true))
-        .map_err(|error| Problem::io("寫入", &settings_file, &error))?;
     let prompt_file = context.store.data_directory(&session.id).join(PROMPT);
     let prompt = fs::read(&prompt_file).map_err(|error| Problem::io("讀取", &prompt_file, &error))?;
 
@@ -129,7 +125,7 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
     // 外掛旗標放在最前面（後面有可變長的 `--add-dir`）
     super::launch_extras(&mut command, context, &config.program);
     command
-        .args(claude::headless_args(config, &settings_file, &session.id, exists, stable))
+        .args(claude::headless_args(config, &session.id, exists, stable))
         .args(access_args(&context.store.access(&session.id)))
         .current_dir(&session.directory)
         .env_remove("CLAUDECODE")

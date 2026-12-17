@@ -18,7 +18,6 @@ use crate::system::paths::{self, Local};
 use crate::system::problem::{Outcome, Problem};
 
 const SCRIPT: &str = "open.command";
-const SETTINGS: &str = "settings-terminal.json";
 const WAIT_STEP: Duration = Duration::from_millis(50);
 const WAIT_ATTEMPTS: u32 = 100;
 
@@ -137,9 +136,6 @@ pub fn attach(context: &Context, id: &str) -> Outcome {
     if let Some(exit) = context.store.exit(&session.id)?.filter(|one| !one.denied.is_empty()) {
         context.store.save_exit(&session.id, &Exit { denied: Vec::new(), ..exit })?;
     }
-    let settings_file = context.store.cache_directory(&session.id)?.join(SETTINGS);
-    fs::write(&settings_file, claude::settings(&executable()?, &session.id, false))
-        .map_err(|error| Problem::io("寫入", &settings_file, &error))?;
     let config = &claude::for_session(&context.config.claude, &session);
     let exists = claude::conversation_exists(&context.local.home, &session.id);
     let prompt = context.store.pending(&session.id);
@@ -148,7 +144,7 @@ pub fn attach(context: &Context, id: &str) -> Outcome {
     // 外掛旗標要在 `--` 之前
     super::launch_extras(&mut command, context, &config.program);
     command
-        .args(claude::terminal_args(config, &settings_file, &session.id, exists, prompt.as_deref(), stable))
+        .args(claude::terminal_args(config, &session.id, exists, prompt.as_deref(), stable))
         .current_dir(&session.directory)
         .env_remove("CLAUDECODE");
     let status = command.status();

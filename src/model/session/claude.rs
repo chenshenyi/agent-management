@@ -1,24 +1,16 @@
-//! 組出啟動 Claude Code 要用的參數與 hook 設定。
+//! 組出啟動 Claude Code 要用的參數。
 
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::json;
-
 use super::Session;
-use super::report::INSTRUCTIONS;
 use crate::system::config::Claude;
 
-/// 只在這次啟動生效的設定（`--settings`）：Stop hook 呼叫本程式收回報。
-/// `enforce` 為真時，格式不對的回報會要求 agent 重寫
-pub fn settings(executable: &Path, id: &str, enforce: bool) -> String {
-    let mut command = format!("{} hook {}", quote(&executable.to_string_lossy()), quote(id));
-    if enforce {
-        command.push_str(" --enforce");
-    }
-    json!({ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": command }] }] } }).to_string()
-}
+/// 附加到系統提示詞：使用者看的是對話裡最後一則訊息
+pub const INSTRUCTIONS: &str = "You are running under Agent Management. The user reads only your final message, not your reasoning or intermediate output. \
+Make the final message self-contained, in the user's language: what you did, how you verified it (say so if you ran nothing), and any question you need answered. \
+When you find follow-up work you will not do now, record it with the `todo` skill (agent-management:todo) if it is available.";
 
 /// 包成 shell 的單引號字串
 pub fn quote(text: &str) -> String {
@@ -41,13 +33,8 @@ pub fn for_session(config: &Claude, session: &Session) -> Claude {
     chosen
 }
 
-fn common(config: &Claude, settings_file: &Path, stable_prompt: bool) -> Vec<String> {
-    let mut args = vec![
-        "--settings".to_owned(),
-        settings_file.to_string_lossy().into_owned(),
-        "--append-system-prompt".to_owned(),
-        INSTRUCTIONS.to_owned(),
-    ];
+fn common(config: &Claude, stable_prompt: bool) -> Vec<String> {
+    let mut args = vec!["--append-system-prompt".to_owned(), INSTRUCTIONS.to_owned()];
     if stable_prompt {
         args.push(STABLE_PROMPT_FLAG.to_owned());
     }
@@ -117,13 +104,7 @@ fn session_args(id: &str, exists: bool) -> [String; 2] {
 }
 
 /// 無頭執行的參數；提示詞從 stdin 給
-pub fn headless_args(
-    config: &Claude,
-    settings_file: &Path,
-    id: &str,
-    exists: bool,
-    stable_prompt: bool,
-) -> Vec<String> {
+pub fn headless_args(config: &Claude, id: &str, exists: bool, stable_prompt: bool) -> Vec<String> {
     let mut args = vec![
         "--print".to_owned(),
         // 結果裡才有被拒絕的動作清單（`parse_output`）
@@ -135,21 +116,20 @@ pub fn headless_args(
         "none".to_owned(),
     ];
     args.extend(session_args(id, exists));
-    args.extend(common(config, settings_file, stable_prompt));
+    args.extend(common(config, stable_prompt));
     args
 }
 
 /// 在終端機接手的參數
 pub fn terminal_args(
     config: &Claude,
-    settings_file: &Path,
     id: &str,
     exists: bool,
     prompt: Option<&str>,
     stable_prompt: bool,
 ) -> Vec<String> {
     let mut args = session_args(id, exists).to_vec();
-    args.extend(common(config, settings_file, stable_prompt));
+    args.extend(common(config, stable_prompt));
     if let Some(prompt) = prompt {
         // `--` 之後的不會被當成參數
         args.extend(["--".to_owned(), prompt.to_owned()]);
@@ -200,24 +180,17 @@ pub fn conversation_exists(home: &Path, id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
-    use super::{headless_args, settings, terminal_args};
+    use super::{headless_args, terminal_args};
     use crate::system::config::Claude;
-
-    #[test]
-    fn hook_command_is_quoted_and_enforces_only_when_asked() {
-        let path = Path::new("/a b/it's");
-        assert!(settings(path, "x", true).contains(r"'/a b/it'\\''s' hook 'x' --enforce"));
-        assert!(!settings(path, "x", false).contains("--enforce"));
-    }
 
     #[test]
     fn every_launch_keeps_the_system_prompt_stable_for_the_cache() {
         let config = Claude::default();
         let flag = "--exclude-dynamic-system-prompt-sections".to_owned();
-        assert!(headless_args(&config, Path::new("s.json"), "id", true, true).contains(&flag));
-        assert!(terminal_args(&config, Path::new("s.json"), "id", true, None, true).contains(&flag));
+        assert!(headless_args(&config, "id", true, true).contains(&flag));
+        assert!(terminal_args(&config, "id", true, None, true).contains(&flag));
     }
 
     #[test]
@@ -243,8 +216,8 @@ mod tests {
     #[test]
     fn permission_mode_is_only_forced_headless() {
         let config = Claude::default();
-        let headless = headless_args(&config, Path::new("s.json"), "id", false, false);
-        let terminal = terminal_args(&config, Path::new("s.json"), "id", true, Some("-x"), false);
+        let headless = headless_args(&config, "id", false, false);
+        let terminal = terminal_args(&config, "id", true, Some("-x"), false);
         assert!(terminal.ends_with(&["--".to_owned(), "-x".to_owned()]));
         assert!(headless.windows(2).any(|pair| pair == ["--session-id", "id"]));
         assert!(headless.contains(&"--permission-mode".to_owned()));

@@ -1,9 +1,7 @@
 //! session 的命令。
 
 use std::env;
-use std::io::{self, Read as _};
 use std::path::PathBuf;
-use std::slice;
 
 use clap::Args;
 use serde_json::{Value, json};
@@ -12,8 +10,7 @@ use crate::actions::session::Launch;
 use crate::actions::session::{open as terminal, past, run as headless};
 use crate::actions::{Context, session, snapshot};
 use crate::cli::output::Output;
-use crate::model::session::report::{Delivery, Report};
-use crate::model::session::{Session, State, hook as stop_hook};
+use crate::model::session::{Session, State, claude, transcripts};
 use crate::system::problem::{Outcome, Problem};
 
 #[derive(Debug, Args)]
@@ -89,62 +86,30 @@ pub fn list(context: &Context, output: Output) -> Outcome {
     Ok(())
 }
 
-fn report_lines(report: &Report) -> Vec<String> {
-    let mut lines = vec![format!("\n{}", report.summary)];
-    let sections = [("改動", &report.changes), ("問題", &report.questions), ("下一步", &report.next_steps)];
-    for (heading, items) in sections.into_iter().filter(|(_, items)| !items.is_empty()) {
-        lines.push(format!("\n{heading}："));
-        lines.extend(items.iter().map(|item| format!("- {item}")));
-    }
-    if !report.verification.is_empty() {
-        lines.push(format!("\n驗證：{}", report.verification));
-    }
-    lines
-}
-
 pub fn show(context: &Context, output: Output, id: &str) -> Outcome {
     let found = context.store.find(id)?;
     let state = context.store.state(&found.id)?;
-    let current = context.store.delivery(&found.id)?;
-    let previous = context.store.previous(&found.id)?.and_then(|one| one.report);
     let log = match state {
         State::Failed => context.store.log_tail(&found.id),
         State::NeedsApproval => context.store.approval_notice(&found.id),
-        State::Running
-        | State::InTerminal
-        | State::Done
-        | State::NeedsInput
-        | State::Blocked
-        | State::NoReport
-        | State::Interrupted
-        | State::Idle => String::new(),
+        State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => String::new(),
     };
+    // 結果就是對話裡最後一則 AI 回覆（讀 Claude Code 存在磁碟上的對話紀錄）
+    let config = claude::config_directory(&context.local.home);
+    let reply = transcripts::last_reply_of(&config, &found.id).unwrap_or_default();
 
     let mut lines =
         vec![format!("{}  {}", found.title, state.label()), format!("工作目錄：{}", found.directory.display())];
     let mut value = summary(&found, state);
     if let Some(object) = value.as_object_mut() {
-        let report = current.as_ref().and_then(|one| one.report.as_ref());
-        object.insert("report".to_owned(), json!(report));
-        object.insert("previous_report".to_owned(), json!(previous.as_ref().filter(|_| report.is_none())));
-        object.insert("problem".to_owned(), json!(current.as_ref().and_then(|one| one.problem.as_ref())));
+        object.insert("last_reply".to_owned(), json!(reply));
         object.insert("log".to_owned(), json!(log));
     }
     if !log.is_empty() {
         lines.push(format!("\n{log}"));
     }
-    match current {
-        Some(Delivery { report: Some(report), .. }) => lines.extend(report_lines(&report)),
-        other => {
-            if let Some(delivery) = other {
-                lines.extend(delivery.problem.map(|problem| format!("\n{problem}")));
-                lines.extend(delivery.raw);
-            }
-            if let Some(report) = previous {
-                lines.push("\n以下是上一次的回報".to_owned());
-                lines.extend(report_lines(&report));
-            }
-        }
+    if !reply.is_empty() {
+        lines.push(format!("\n{reply}"));
     }
     output.emit(&value, &lines);
     Ok(())
@@ -249,14 +214,4 @@ pub fn run(context: &Context, id: &str) -> Outcome {
 
 pub fn attach(context: &Context, id: &str) -> Outcome {
     terminal::attach(context, id)
-}
-
-pub fn hook(context: &Context, output: Output, id: &str, enforce: bool) -> Outcome {
-    let mut input = String::new();
-    io::stdin().read_to_string(&mut input).map_err(|error| Problem::Fatal(format!("讀取 hook 輸入失敗：{error}")))?;
-    if let Some(response) = stop_hook::handle(&context.store, id, enforce, &input)? {
-        // hook 的回應本身就是 JSON，不受 --json 影響
-        output.emit(&Value::Null, slice::from_ref(&response));
-    }
-    Ok(())
 }

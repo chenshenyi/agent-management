@@ -1,13 +1,13 @@
 # CLAUDE.md
 
-以 repo 與 worktree 為主，管理多個 Claude Code agent session 的 Rust 工具（macOS）：session 可以開在任何資料夾、repo 或 worktree，平常無頭執行，使用者只看固定格式的結果回報，
+以 repo 與 worktree 為主，管理多個 Claude Code agent session 的 Rust 工具（macOS）：session 可以開在任何資料夾、repo 或 worktree，平常無頭執行，使用者只看對話裡最後一則回覆，
 需要時在終端機用 `--resume` 接手。本程式不內嵌終端機，也不呈現 agent 的中間過程。
 同一支執行檔沒帶子命令開視窗（Slint，畫面在 `ui/`），帶子命令是命令列版。
 
 ## 文件分工
 
 - `README.md` 只寫給使用者（功能樹、安裝、用法、設定、已知限制）。功能樹照畫面區域分層（標題列、左側欄、中間區、右側欄、執行 agent、設定、命令列），新增或改掉功能時一起改。
-- `docs/development.md`：環境、mise 任務、程式結構；`docs/formats.md`：回報格式、狀態檔與狀態推導。
+- `docs/development.md`：環境、mise 任務、程式結構；`docs/formats.md`：結果、狀態檔與狀態推導。
 - 改了行為就改對應文件；改了狀態檔的格式要升 `session::FORMAT_VERSION`。
 
 ## 工作方式
@@ -29,8 +29,6 @@
 
 ## 實測過的行為（2026-12-16，Claude Code 2.1.348）
 
-- Stop hook 的 stdin 有 `session_id`、`cwd`、`last_assistant_message`、`stop_hook_active`；回 `{"decision":"block","reason":…}` 會讓 agent 再答一次，
-  第二次呼叫時 `stop_hook_active` 為 true。`--print` 模式也會觸發 hook。
 - 對話存在 `~/.claude/projects/<工作目錄>/<session id>.jsonl`，同一個工作目錄下 `--resume <id>` 接得起來。
 - claude 收到 SIGTERM 後過幾秒才結束。
 - 沒信任過的資料夾，互動模式會先問是否信任；`--print` 不問。

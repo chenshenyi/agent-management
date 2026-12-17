@@ -139,6 +139,7 @@ enum Action {
     Run { id: String },
     #[command(hide = true)]
     Attach { id: String },
+    /// 舊版啟動的 claude 還帶著 Stop hook 會呼叫這個；什麼都不做，讓它們不出錯
     #[command(hide = true)]
     Hook {
         id: String,
@@ -204,6 +205,6 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Probe => probe::probe(&context, output),
         Action::Run { id } => session::run(&context, &id),
         Action::Attach { id } => session::attach(&context, &id),
-        Action::Hook { id, enforce } => session::hook(&context, output, &id, enforce),
+        Action::Hook { .. } => Ok(()),
     }
 }

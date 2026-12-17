@@ -1,49 +1,34 @@
-# 格式（session 版本 2、workspace 版本 1）
+# 格式（session 版本 3、workspace 版本 1）
 
-## agent 的回報
+## 結果
 
-agent 最後一則訊息裡最後一個 `agent-result` 區塊。規則以附加系統提示詞給 agent（`src/session/report.rs` 的 `INSTRUCTIONS`）。
-
-```agent-result
-{"status": "done", "summary": "…", "changes": ["…"], "verification": "…", "questions": [], "next_steps": []}
-```
-
-| 鍵 | 型別 | 規則 |
-|---|---|---|
-| `status` | `done`、`needs_input`、`blocked`、`failed` | 必填 |
-| `summary` | 字串 | 必填、不可空白 |
-| `changes`、`next_steps` | 字串陣列 | 可省略 |
-| `verification` | 字串 | 可省略 |
-| `questions` | 字串陣列 | `needs_input` 時不可為空 |
-
-不允許其他鍵。背景執行時格式不對，Stop hook 擋下並要求重寫一次；第二次仍不對就記成「沒有回報」並保留原訊息。
-終端機裡格式不對的訊息直接忽略。
+不要求 agent 用固定格式回報。畫面與 `show` 顯示的是對話裡最後一則 AI 回覆，直接讀 Claude Code 存在磁碟上的對話紀錄
+（`~/.claude/projects/<工作目錄>/<id>.jsonl`，只讀；`model/session/transcripts.rs`）。
+附加系統提示詞（`claude.rs` 的 `INSTRUCTIONS`）只請 agent 把最後一則訊息寫成自己讀得懂的總結（做了什麼、怎麼驗證、要使用者回答什麼），
+並提醒它有 `todo` 技能。
 
 ## 狀態檔
 
 `<id>` 也是 Claude Code 的 session id。同一個 `sessions/<id>/` 依性質分在三個 XDG 位置：`data`（`session.json`、
-`result.json`、`previous.json`、`prompt.txt`、`pending.txt`）、`state`（`exit.json`、`run.lock`、`holder.json`、`run.log`）、
-`cache`（`settings*.json`、`open.command`）。
+`prompt.txt`、`pending.txt`、`access.txt`）、`state`（`exit.json`、`run.lock`、`holder.json`、`run.log`）、
+`cache`（`open.command`、`plugin/`、終端機腳本）。
 
 `state` 另有不屬於單一 session 的：`window.json`（版面與搜尋選項）、`window.lock`、`panel/`（給視窗的命令）、
 `workspace.lock`、`migrated`（舊資料搬過的記號）。
 
 | 檔案 | 內容 |
 |---|---|
-| `session.json` | 版本、id、標題、工作目錄、建立時間 |
-| `result.json` | 版本、收到時間、回報（或格式錯誤的原因與原訊息） |
-| `previous.json` | 上一輪的合格回報；這一輪還沒有合格回報時接在後面顯示 |
-| `exit.json` | 背景執行的結束碼 |
+| `session.json` | 版本、id、標題、工作目錄、建立時間、這個 session 自己的模型與 effort（可省略） |
+| `exit.json` | 背景執行的結束碼與被拒絕的動作 |
 | `run.lock`、`holder.json` | 使用中的行程持有鎖；`holder.json` 記模式與 PID |
 | `pending.txt` | 等終端機帶給 claude 的第一句話；對話建起來後刪掉 |
 | `prompt.txt`、`run.log` | 最近一次的指示、claude 的輸出（失敗時畫面顯示最後 20 行） |
-| `settings*.json`、`open.command` | 啟動時帶入的 hook 設定與終端機腳本 |
+| `open.command` | 終端機腳本 |
 
 ## 狀態推導
 
-鎖被持有時是「執行中」或「終端機中」；否則看 `result.json` 的 `status`（沒有合格回報是「沒有回報」）；
-都沒有時看 `exit.json`：結束碼 0 是「沒有回報」、其他是「失敗」、沒有這個檔是「中斷」；
-從沒給過背景任務（沒有 `prompt.txt`）的是「閒置」。
+鎖被持有時是「執行中」或「終端機中」；否則看 `exit.json`：有被拒絕的動作是「需要確認」、結束碼 0 是「完成」、其他是「失敗」、
+沒有這個檔是「中斷」；從沒給過背景任務（沒有 `prompt.txt`）的是「閒置」。結果內容不影響狀態。
 
 ## workspace.json
 

@@ -53,29 +53,6 @@ export component DetailPane inherits VerticalLayout {
                 heading: "這一次";
                 body: root.detail.notice;
             }
-            if root.detail.previous: Caption {
-                text: "以下是上一次的回報";
-            }
-            if root.detail.summary != "": Section {
-                heading: "摘要";
-                body: root.detail.summary;
-            }
-            if root.detail.questions != "": Section {
-                heading: "需要你回答";
-                body: root.detail.questions;
-            }
-            if root.detail.changes != "": Section {
-                heading: "改動";
-                body: root.detail.changes;
-            }
-            if root.detail.verification != "": Section {
-                heading: "驗證";
-                body: root.detail.verification;
-            }
-            if root.detail.next-steps != "": Section {
-                heading: "下一步";
-                body: root.detail.next-steps;
-            }
         }
     }
 

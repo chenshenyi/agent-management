@@ -10,14 +10,12 @@ use std::time::Duration;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use super::{Exit, Mode, Session, State, report::Delivery};
+use super::{Exit, Mode, Session, State};
 use crate::system::problem::{Outcome, Problem};
 
 const SESSIONS: &str = "sessions";
 const MIGRATED: &str = "migrated";
 const SESSION: &str = "session.json";
-const DELIVERY: &str = "result.json";
-const PREVIOUS: &str = "previous.json";
 const EXIT: &str = "exit.json";
 const HOLDER: &str = "holder.json";
 const LOCK: &str = "run.lock";
@@ -147,19 +145,6 @@ impl Store {
         }
     }
 
-    pub fn delivery(&self, id: &str) -> Outcome<Option<Delivery>> {
-        read_json(&self.data_directory(id).join(DELIVERY))
-    }
-
-    pub fn save_delivery(&self, id: &str, delivery: &Delivery) -> Outcome {
-        write_json(&self.data_directory(id).join(DELIVERY), delivery)
-    }
-
-    /// 上一輪的合格回報
-    pub fn previous(&self, id: &str) -> Outcome<Option<Delivery>> {
-        read_json(&self.data_directory(id).join(PREVIOUS))
-    }
-
     /// 執行記錄的最後幾行；`--print` 的記錄只有最後回覆與錯誤訊息
     pub fn log_tail(&self, id: &str) -> String {
         let bytes = fs::read(self.state_directory(id).join(LOG)).unwrap_or_default();
@@ -221,15 +206,9 @@ impl Store {
         }
     }
 
-    /// 開始新一輪前清掉上一輪的結束紀錄；合格的回報留作上一份，這一輪失敗時還看得到
+    /// 開始新一輪前清掉上一輪的結束紀錄
     pub fn clear_outcome(&self, id: &str) -> Outcome {
-        if matches!(self.delivery(id), Ok(Some(Delivery { report: Some(_), .. }))) {
-            let current = self.data_directory(id).join(DELIVERY);
-            fs::rename(&current, self.data_directory(id).join(PREVIOUS))
-                .map_err(|error| Problem::io("保留", &current, &error))?;
-        }
         let stale = [
-            self.data_directory(id).join(DELIVERY),
             self.data_directory(id).join(PROMPT),
             self.state_directory(id).join(EXIT),
             self.state_directory(id).join(LOG),
@@ -298,7 +277,7 @@ impl Store {
 
     pub fn state(&self, id: &str) -> Outcome<State> {
         let holder = self.holder(id)?.map(|holder| holder.mode);
-        let state = State::derive(holder, self.delivery(id)?.as_ref(), self.exit(id)?.as_ref());
+        let state = State::derive(holder, self.exit(id)?.as_ref());
         // 沒給過背景任務就沒有「中斷」可言
         let idle = state == State::Interrupted && !self.data_directory(id).join(PROMPT).exists();
         Ok(if idle { State::Idle } else { state })
@@ -325,17 +304,15 @@ fn write_json(path: &Path, value: &impl Serialize) -> Outcome {
 mod tests {
     use std::fs;
 
-    use serde_json::json;
-
     use super::{PROMPT, Store};
-    use crate::model::session::{Mode, Session, State, hook};
+    use crate::model::session::{Mode, Session, State};
 
     #[test]
     fn stray_and_broken_entries_do_not_hide_other_sessions() {
         let root = tempfile::tempdir().unwrap();
         let store = Store::new(root.path(), root.path(), root.path());
         let good = Session {
-            version: 2,
+            version: 3,
             id: "good".to_owned(),
             title: String::new(),
             directory: root.path().to_path_buf(),
@@ -351,20 +328,6 @@ mod tests {
     }
 
     #[test]
-    fn last_good_report_survives_a_failed_round() {
-        let root = tempfile::tempdir().unwrap();
-        let store = Store::new(root.path(), root.path(), root.path());
-        fs::create_dir_all(store.data_directory("one")).unwrap();
-        let good = "```agent-result\n{\"status\":\"done\",\"summary\":\"第一輪\"}\n```";
-        hook::handle(&store, "one", true, &json!({ "last_assistant_message": good }).to_string()).unwrap();
-        store.clear_outcome("one").unwrap();
-        // 第二輪沒有交出回報就結束，再開第三輪
-        store.clear_outcome("one").unwrap();
-        assert!(store.delivery("one").unwrap().is_none());
-        assert_eq!(store.previous("one").unwrap().unwrap().report.unwrap().summary, "第一輪");
-    }
-
-    #[test]
     fn old_layout_is_moved_once() {
         let root = tempfile::tempdir().unwrap();
         let [data, state, cache] = ["data", "state", "cache"].map(|name| root.path().join(name));
@@ -372,7 +335,7 @@ mod tests {
         let old = data.join("sessions/one");
         fs::create_dir_all(&old).unwrap();
         let session = Session {
-            version: 2,
+            version: 3,
             id: "one".to_owned(),
             title: String::new(),
             directory: root.path().to_path_buf(),

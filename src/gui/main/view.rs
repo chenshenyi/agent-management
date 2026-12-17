@@ -11,7 +11,6 @@ use super::super::ui::{AppWindow, Detail, Inspector, Place};
 use super::cards::{self, Chips};
 use super::events::DIRECTORY_PREFIX;
 use crate::actions::Context;
-use crate::model::session::report::Delivery;
 use crate::model::session::{Session, State};
 use crate::model::session::{claude, transcripts};
 use crate::model::workspace::tree::{self, Item, Line, Snapshot};
@@ -34,12 +33,8 @@ pub fn list<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::from(Rc::new(VecModel::from(items)))
 }
 
-fn bullets(items: &[String]) -> SharedString {
-    items.iter().map(|item| format!("• {item}")).collect::<Vec<_>>().join("\n").into()
-}
-
 fn detail(shown: Shown) -> Detail {
-    let Shown { session, state, delivery, previous, log, last_reply, model, effort } = shown;
+    let Shown { session, state, log, last_reply, model, effort } = shown;
     let mut detail = Detail {
         id: session.id.as_str().into(),
         title: session.title.as_str().into(),
@@ -51,27 +46,7 @@ fn detail(shown: Shown) -> Detail {
         in_terminal: state == State::InTerminal,
         ..Detail::default()
     };
-    // 這一次沒有合格回報就說明原因，下面接上一次的
-    let report = match delivery {
-        Some(Delivery { report: Some(report), .. }) => Some(report),
-        other => {
-            let problem = other.map(|one| [one.problem, one.raw].into_iter().flatten().collect::<Vec<_>>());
-            detail.notice = problem.map_or_else(|| log.clone(), |parts| parts.join("\n\n")).into();
-            let earlier = previous.and_then(|one| one.report);
-            detail.previous = earlier.is_some();
-            earlier
-        }
-    };
-    if state == State::NeedsApproval {
-        detail.notice = log.into();
-    }
-    if let Some(report) = report {
-        detail.summary = report.summary.into();
-        detail.changes = bullets(&report.changes);
-        detail.verification = report.verification.into();
-        detail.questions = bullets(&report.questions);
-        detail.next_steps = bullets(&report.next_steps);
-    }
+    detail.notice = log.into();
     detail
 }
 
@@ -87,8 +62,6 @@ pub struct Frame {
 struct Shown {
     session: Session,
     state: State,
-    delivery: Option<Delivery>,
-    previous: Option<Delivery>,
     log: String,
     /// 對話裡最後一則 AI 回覆（可能是空的）
     last_reply: String,
@@ -118,25 +91,16 @@ pub fn compute(
     let lines = arrange::filter(lines, filter);
     let detail = if let Some((session, state)) = sessions.into_iter().find(|(one, _)| selected == session_key(&one.id))
     {
-        let delivery = context.store.delivery(&session.id)?;
-        let previous = context.store.previous(&session.id)?;
         let log = match state {
             State::Failed => context.store.log_tail(&session.id),
             State::NeedsApproval => context.store.approval_notice(&session.id),
-            State::Running
-            | State::InTerminal
-            | State::Done
-            | State::NeedsInput
-            | State::Blocked
-            | State::NoReport
-            | State::Interrupted
-            | State::Idle => String::new(),
+            State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => String::new(),
         };
         let config = claude::config_directory(&context.local.home);
         let last_reply = transcripts::last_reply_of(&config, &session.id).unwrap_or_default();
         let chosen = claude::for_session(&context.config.claude, &session);
         let model = chosen.model.unwrap_or_default();
-        Some(Shown { session, state, delivery, previous, log, last_reply, model, effort: chosen.effort })
+        Some(Shown { session, state, log, last_reply, model, effort: chosen.effort })
     } else {
         None
     };

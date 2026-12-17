@@ -92,9 +92,9 @@ fn fold(lines: &[Line]) -> Vec<Card<'_>> {
 const fn tone(state: State) -> i32 {
     match state {
         State::Running | State::InTerminal => 1,
-        State::NeedsInput | State::NeedsApproval | State::Blocked | State::Failed => 2,
+        State::NeedsApproval | State::Failed => 2,
         State::Done => 3,
-        State::NoReport | State::Interrupted | State::Idle => 0,
+        State::Interrupted | State::Idle => 0,
     }
 }
 

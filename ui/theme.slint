@@ -113,19 +113,12 @@ export struct Detail {
     // 下一次啟動用的模型與 effort
     model: string,
     effort: string,
-    // 對話裡最後一則 AI 回覆（沒有回報時也看得到做了什麼）
+    // 對話裡最後一則 AI 回覆（讀磁碟上的對話紀錄）
     last-reply: string,
     running: bool,
     in-terminal: bool,
-    // 這一次沒有合格回報時的原因或記錄
+    // 失敗或需要確認時的原因或記錄
     notice: string,
-    // 下面各段是上一次的回報
-    previous: bool,
-    summary: string,
-    changes: string,
-    verification: string,
-    questions: string,
-    next-steps: string,
 }
 
 // 選到的資料夾、repo 或 worktree
