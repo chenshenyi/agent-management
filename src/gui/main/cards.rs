@@ -89,7 +89,7 @@ fn fold(lines: &[Line]) -> Vec<Card<'_>> {
     cards
 }
 
-fn tone(state: State) -> i32 {
+const fn tone(state: State) -> i32 {
     match state {
         State::Running | State::InTerminal => 1,
         State::NeedsInput | State::NeedsApproval | State::Blocked | State::Failed => 2,
@@ -100,8 +100,10 @@ fn tone(state: State) -> i32 {
 
 fn agent(line: &Line, chips: &Chips<'_>) -> AgentRow {
     let state = match &line.item {
-        Item::Session { state, .. } => Some(*state).filter(|_| chips.display.agent),
-        Item::Folder { .. } | Item::Repository { .. } | Item::Worktree { .. } | Item::Others => None,
+        Item::Session { state, .. } if chips.display.agent => Some(*state),
+        Item::Session { .. } | Item::Folder { .. } | Item::Repository { .. } | Item::Worktree { .. } | Item::Others => {
+            None
+        }
     };
     AgentRow {
         key: line.item.key().into(),
@@ -201,7 +203,9 @@ pub fn highlight(window: &AppWindow, selected: &str) {
     let rows = window.get_rows();
     let all: Vec<Row> = (0..rows.row_count()).filter_map(|index| rows.row_data(index)).collect();
     let depths: Vec<usize> = all.iter().map(|row| usize::try_from(row.depth).unwrap_or_default()).collect();
-    let chosen = all.iter().position(|row| row.key.as_str() == selected || row.agents.iter().any(|one| one.key.as_str() == selected));
+    let chosen = all
+        .iter()
+        .position(|row| row.key.as_str() == selected || row.agents.iter().any(|one| one.key.as_str() == selected));
     for (index, shade) in arrange::shades(&depths, chosen).into_iter().enumerate() {
         let Some(mut row) = all.get(index).cloned() else {
             continue;

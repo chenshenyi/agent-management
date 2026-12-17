@@ -13,7 +13,7 @@ use crate::gui::main::view::list;
 use crate::gui::ui::{AppWindow, CommitRow, Inspector};
 use crate::model::inspect::find::files::{self, Entry};
 use crate::model::inspect::git::changes::Status;
-use crate::model::inspect::git::history::{Commit, FileChange};
+use crate::model::inspect::git::history::{Commit, FileChange, compact};
 
 /// 一次多列幾筆
 pub const PAGE: usize = 200;
@@ -33,7 +33,7 @@ fn row(commit: &Commit, open: bool) -> CommitRow {
 fn file_rows(hash: &str, changes: &[FileChange], as_tree: bool) -> Vec<CommitRow> {
     let statuses: BTreeMap<String, Status> = changes.iter().map(|one| (one.path.clone(), one.status)).collect();
     let entries = if as_tree {
-        files::from_paths(changes.iter().map(|one| one.path.as_str()), &statuses)
+        compact(files::from_paths(changes.iter().map(|one| one.path.as_str()), &statuses))
     } else {
         changes
             .iter()

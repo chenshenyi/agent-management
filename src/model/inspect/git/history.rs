@@ -1,6 +1,7 @@
 //! 解析 `git log` 與 commit 動到的檔案。
 
 use super::changes::Status;
+use crate::model::inspect::find::files::Entry;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Commit {
@@ -79,6 +80,48 @@ pub fn parse_files(output: &str) -> Vec<FileChange> {
         .collect()
 }
 
+/// 資料夾底下只有一個子項目就跟它併成一列（`a/b/c.md`），不一層一層往下展開；
+/// 有兩個以上子項目的資料夾照常列出
+pub fn compact(entries: Vec<Entry>) -> Vec<Entry> {
+    struct Node {
+        entry: Entry,
+        children: Vec<Self>,
+    }
+    fn squash(mut node: Node) -> Node {
+        while node.entry.directory && node.children.len() == 1 {
+            let Some(child) = node.children.pop() else {
+                break;
+            };
+            node = Node {
+                entry: Entry { name: format!("{}/{}", node.entry.name, child.entry.name), ..child.entry },
+                children: child.children,
+            };
+        }
+        node.children = node.children.into_iter().map(squash).collect();
+        node
+    }
+    fn flatten(nodes: Vec<Node>, depth: usize, out: &mut Vec<Entry>) {
+        for node in nodes {
+            out.push(Entry { depth, ..node.entry });
+            flatten(node.children, depth.saturating_add(1), out);
+        }
+    }
+    // 攤平的 DFS 順序還原成樹：父節點一定是上一層最後放進去的那個
+    fn place(level: &mut Vec<Node>, depth: usize, entry: Entry) {
+        match level.last_mut() {
+            Some(last) if depth > 0 => place(&mut last.children, depth - 1, entry),
+            Some(_) | None => level.push(Node { entry, children: Vec::new() }),
+        }
+    }
+    let mut roots: Vec<Node> = Vec::new();
+    for entry in entries {
+        place(&mut roots, entry.depth, entry);
+    }
+    let mut out = Vec::new();
+    flatten(roots.into_iter().map(squash).collect(), 0, &mut out);
+    out
+}
+
 /// 只收十六進位，免得被 git 當成參數
 pub fn is_hash(text: &str) -> bool {
     (4..=64).contains(&text.len()) && text.chars().all(|one| one.is_ascii_hexdigit())
@@ -102,7 +145,44 @@ pub fn parse(log: &str) -> Vec<Commit> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_hash, parse, parse_info};
+    use super::{compact, is_hash, parse, parse_info};
+    use crate::model::inspect::find::files::Entry;
+
+    #[test]
+    fn single_child_folders_merge_into_one_row() {
+        let entry = |path: &str, name: &str, depth: usize, directory: bool| Entry {
+            path: path.to_owned(),
+            name: name.to_owned(),
+            depth,
+            directory,
+            expanded: false,
+            status: None,
+        };
+        let tree = vec![
+            entry("a", "a", 0, true),
+            entry("a/b", "b", 1, true),
+            entry("a/b/c.md", "c.md", 2, false),
+            entry("docs", "docs", 0, true),
+            entry("docs/x", "x", 1, true),
+            entry("docs/x/one.md", "one.md", 2, false),
+            entry("docs/x/two.md", "two.md", 2, false),
+            entry("docs/y.md", "y.md", 1, false),
+        ];
+        let shown: Vec<(String, usize, String)> =
+            compact(tree).into_iter().map(|one| (one.name, one.depth, one.path)).collect();
+        let row = |name: &str, depth: usize, path: &str| (name.to_owned(), depth, path.to_owned());
+        assert_eq!(
+            shown,
+            [
+                row("a/b/c.md", 0, "a/b/c.md"),
+                row("docs", 0, "docs"),
+                row("x", 1, "docs/x"),
+                row("one.md", 2, "docs/x/one.md"),
+                row("two.md", 2, "docs/x/two.md"),
+                row("y.md", 1, "docs/y.md"),
+            ]
+        );
+    }
 
     #[test]
     fn info_keeps_the_whole_message() {

@@ -3,6 +3,7 @@ import { CommitRow, Inspector, Status } from "state.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, Icon } from "../../controls/button.slint";
 import { Caption } from "../../controls/field.slint";
+import { PathText } from "../../controls/path.slint";
 
 // 可收合區塊的標題
 export component SectionHeader inherits Rectangle {
@@ -102,13 +103,13 @@ component Line inherits Rectangle {
             size: 13px;
             y: (parent.height - self.height) / 2;
         }
-        Text {
+        // 併起來的長路徑（a/b/c.md）放不下時省略前面，滑過去看完整路徑
+        PathText {
             text: root.commit.name;
-            color: Status.color(root.commit.status);
+            full: root.commit.path;
+            tint: Status.color(root.commit.status);
             font-size: Theme.font-body;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            overflow: elide;
+            y: (parent.height - self.height) / 2;
         }
         Text {
             text: root.commit.letter;
