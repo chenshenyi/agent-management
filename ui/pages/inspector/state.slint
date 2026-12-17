@@ -37,6 +37,15 @@ export struct CommitRow {
     meta: string,
     refs: string,
     selected: bool,
+    // 0 commit、1 資料夾、2 檔案（展開的 commit 底下動到的檔案；hash 是它所屬的 commit）
+    kind: int,
+    path: string,
+    name: string,
+    depth: int,
+    status: int,
+    letter: string,
+    // commit 列：展開了嗎
+    open: bool,
 }
 
 // 資料夾裡 Claude Code 做過的一段對話
@@ -194,6 +203,7 @@ export global Inspector {
     callback commit();
     callback generate();
     callback open-commit(string);
+    callback open-commit-file(string, string);
     callback load-more();
     callback toggle-result(string);
     callback replace(string);

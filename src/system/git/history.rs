@@ -33,6 +33,18 @@ pub fn patch(top: &Path, hash: &str) -> Outcome<String> {
     checked(&run(top, &args, &[], None)?, "git show ")
 }
 
+/// 這個 commit 動到哪些檔案（`--name-status`）；merge 跟第一個父節點比
+pub fn files(top: &Path, hash: &str) -> Outcome<String> {
+    let args = ["show", "--format=", "--name-status", "--no-color", "-M", "--diff-merges=first-parent", hash];
+    checked(&run(top, &args, &[], None)?, "git show ")
+}
+
+/// 這個 commit 裡單一檔案的改動。路徑照字面比對（不展開 `*` 之類）；改名要連舊路徑一起給
+pub fn patch_of(top: &Path, hash: &str, paths: &[String]) -> Outcome<String> {
+    let args = ["show", "--format=", "--no-color", "--no-ext-diff", "-M", "--diff-merges=first-parent", hash, "--"];
+    checked(&run(top, &args, paths, None)?, "git show ")
+}
+
 /// 標題清單，給產生訊息時參考寫法
 pub fn subjects(top: &Path, limit: usize) -> String {
     if !has_commits(top).unwrap_or(false) {

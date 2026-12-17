@@ -28,6 +28,11 @@ pub enum Source {
         staged: bool,
     },
     Commit(String),
+    /// 某個 commit 裡單一檔案的改動
+    CommitFile {
+        hash: String,
+        path: String,
+    },
 }
 
 fn read(source: &Source, target: Option<&Target>) -> Outcome<Vec<Line>> {
@@ -47,6 +52,10 @@ fn read(source: &Source, target: Option<&Target>) -> Outcome<Vec<Line>> {
         Source::Commit(hash) => {
             let target = target.ok_or_else(|| Problem::Refused("沒有選資料夾".to_owned()))?;
             inspect::show(target, hash)
+        }
+        Source::CommitFile { hash, path } => {
+            let target = target.ok_or_else(|| Problem::Refused("沒有選資料夾".to_owned()))?;
+            inspect::show_file(target, hash, path)
         }
     }
 }
@@ -117,6 +126,7 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
             format!("{path}（{}）", if *staged { "已暫存的改動" } else { "尚未暫存的改動" }).into()
         }
         Source::Commit(hash) => format!("commit {}", hash.get(..8).unwrap_or(hash)).into(),
+        Source::CommitFile { hash, path } => format!("{path}（commit {}）", hash.get(..8).unwrap_or(hash)).into(),
     };
     let top = gui.inspector.borrow().target.as_ref().and_then(|one| one.top.clone());
     let whole = match &source {
@@ -124,9 +134,9 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         Source::Diff { path, .. } => {
             top.map_or_else(|| path.clone(), |top| top.join(path).to_string_lossy().into_owned()).into()
         }
-        Source::Commit(hash) => SharedString::from(hash.as_str()),
+        Source::Commit(hash) | Source::CommitFile { hash, .. } => SharedString::from(hash.as_str()),
     };
-    let openable = !matches!(source, Source::Commit(_));
+    let openable = !matches!(source, Source::Commit(_) | Source::CommitFile { .. });
     let is_diff = !matches!(source, Source::File(_));
     let target = gui.inspector.borrow().target.clone();
     {
@@ -174,7 +184,9 @@ fn open_external(gui: &Gui) {
             state.target.as_ref().and_then(|one| one.top.as_ref()).map(|top| top.join(path))
         }
         // commit 不是單一檔案，開整個資料夾
-        Some(Source::Commit(_)) => gui.inspector.borrow().target.as_ref().map(|one| one.directory.clone()),
+        Some(Source::Commit(_) | Source::CommitFile { .. }) => {
+            gui.inspector.borrow().target.as_ref().map(|one| one.directory.clone())
+        }
         None => None,
     };
     if let Some(file) = file {

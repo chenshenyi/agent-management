@@ -175,6 +175,28 @@ pub fn show(target: &Target, hash: &str) -> Outcome<Vec<diff::Line>> {
     Ok(lines)
 }
 
+fn checked_hash(hash: &str) -> Outcome<&str> {
+    if history::is_hash(hash) { Ok(hash) } else { Err(Problem::Refused(format!("不是 commit 的 hash：{hash}"))) }
+}
+
+/// 一個 commit 動到的檔案
+pub fn commit_files(target: &Target, hash: &str) -> Outcome<Vec<history::FileChange>> {
+    let top = target.repository()?;
+    Ok(history::parse_files(&commits::files(top, checked_hash(hash)?)?))
+}
+
+/// 一個 commit 裡單一檔案的改動
+pub fn show_file(target: &Target, hash: &str, path: &str) -> Outcome<Vec<diff::Line>> {
+    let top = target.repository()?;
+    let found = commit_files(target, hash)?;
+    let paths: Vec<String> = found
+        .iter()
+        .find(|one| one.path == path)
+        .map(|one| one.original.iter().cloned().chain([one.path.clone()]).collect())
+        .ok_or_else(|| Problem::Refused(format!("這個 commit 沒有動 {path}")))?;
+    Ok(diff::parse(&commits::patch_of(top, checked_hash(hash)?, &paths)?))
+}
+
 /// 搜尋資料夾裡取代；`write` 為假時只算。`expected` 是預覽時的總數，不一樣就不改
 pub fn replace(
     target: &Target,

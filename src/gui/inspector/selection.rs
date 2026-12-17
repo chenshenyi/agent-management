@@ -45,7 +45,7 @@ pub fn paint(gui: &Gui) {
             let same_area = !row.header && row.staged == selected.staged;
             row.shade = if same_area { layers(&row.path, &selected.change) } else { 0 };
         });
-        restyle(&inspector.get_history(), |row| row.selected = row.hash.as_str() == selected.commit);
+        restyle(&inspector.get_history(), |row| row.selected = row.kind == 0 && row.hash.as_str() == selected.commit);
     });
 }
 

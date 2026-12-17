@@ -25,6 +25,7 @@ use super::Gui;
 use super::ui::{AppWindow, Inspector};
 use crate::actions::inspect::Target;
 use crate::model::inspect::changes::Change;
+use crate::model::inspect::history::{Commit, FileChange};
 use crate::model::panel::{Display, DisplayItem, GitSection, Layout, ListStyle, SPLIT, SearchOptions, Side, Tab};
 pub use files::open_folder;
 pub use past::forget as forget_past;
@@ -44,6 +45,7 @@ enum Load {
     Message,
     Past,
     Todo,
+    CommitFiles,
 }
 
 type Apply = Box<dyn FnOnce(&Gui) + Send>;
@@ -54,6 +56,10 @@ pub struct State {
     expanded: BTreeSet<String>,
     viewing: Option<viewer::Source>,
     view: viewer::Content,
+    /// 最後一次讀到的 commit 歷史與展開的那一個（動到的檔案）
+    commits: Vec<Commit>,
+    open_commit: Option<String>,
+    commit_files: Vec<FileChange>,
     found: search::Found,
     selected: selection::Selected,
     /// 最後一次讀到的改動
@@ -62,7 +68,7 @@ pub struct State {
     closed_folders: BTreeSet<String>,
     /// 歷史列幾筆
     history_limit: usize,
-    generations: [u64; 7],
+    generations: [u64; 8],
     /// 檔案樹或 git 狀態正在讀
     reading: bool,
     started: Instant,
@@ -78,12 +84,15 @@ impl Default for State {
             expanded: BTreeSet::new(),
             viewing: None,
             view: viewer::Content::default(),
+            commits: Vec::new(),
+            open_commit: None,
+            commit_files: Vec::new(),
             found: search::Found::default(),
             selected: selection::Selected::default(),
             changes: Vec::new(),
             closed_folders: BTreeSet::new(),
             history_limit: history::PAGE,
-            generations: [0; 7],
+            generations: [0; 8],
             reading: false,
             started: Instant::now(),
             spent: Duration::ZERO,
@@ -93,8 +102,8 @@ impl Default for State {
     }
 }
 
-const fn slot(generations: &mut [u64; 7], load: Load) -> &mut u64 {
-    let [files, search, git, view, message, past, todo] = generations;
+const fn slot(generations: &mut [u64; 8], load: Load) -> &mut u64 {
+    let [files, search, git, view, message, past, todo, commit_files] = generations;
     match load {
         Load::Files => files,
         Load::Search => search,
@@ -103,6 +112,7 @@ const fn slot(generations: &mut [u64; 7], load: Load) -> &mut u64 {
         Load::Message => message,
         Load::Past => past,
         Load::Todo => todo,
+        Load::CommitFiles => commit_files,
     }
 }
 
@@ -209,6 +219,8 @@ pub fn follow_selection(gui: &Gui) {
         state.expanded.clear();
         state.closed_folders.clear();
         state.selected = selection::Selected::default();
+        state.open_commit = None;
+        state.commit_files.clear();
         state.history_limit = history::PAGE;
         state.reading = false;
         for generation in &mut state.generations {
@@ -278,6 +290,7 @@ fn layout_changed(gui: &Gui) {
     });
     search::show(gui);
     changes::show_rows(gui);
+    history::redraw(gui);
     viewer::render(gui);
     // 側欄卡片要顯示的資訊可能變了
     gui.refresh();

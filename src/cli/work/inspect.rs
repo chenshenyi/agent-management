@@ -99,8 +99,17 @@ pub enum Git {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 一個 commit 的訊息與改動
+    /// 一個 commit 的訊息與改動；`--file` 只看其中一個檔案
     Show {
+        hash: String,
+        /// 只看這個檔案（相對 repo 根目錄）
+        #[arg(long)]
+        file: Option<String>,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// 一個 commit 動到哪些檔案
+    Files {
         hash: String,
         #[arg(long)]
         dir: Option<PathBuf>,
@@ -227,6 +236,26 @@ fn replace(output: Output, target: &Target, query: &Query, only: Option<&str>, a
     Ok(())
 }
 
+fn show(output: Output, target: &Target, hash: &str, file: Option<&str>) -> Outcome {
+    let found = match file {
+        Some(file) => inspect::show_file(target, hash, file)?,
+        None => inspect::show(target, hash)?,
+    };
+    print_diff(output, &found);
+    Ok(())
+}
+
+fn commit_files(output: Output, target: &Target, hash: &str) -> Outcome {
+    let found = inspect::commit_files(target, hash)?;
+    let value: Vec<Value> = found
+        .iter()
+        .map(|one| json!({ "path": one.path, "original": one.original, "status": one.status.name() }))
+        .collect();
+    let lines: Vec<String> = found.iter().map(|one| format!("{}  {}", one.status.letter(), one.path)).collect();
+    output.emit(&Value::Array(value), &lines);
+    Ok(())
+}
+
 pub fn git(context: &Context, output: Output, action: Git) -> Outcome {
     match action {
         Git::Status { dir } => {
@@ -268,7 +297,8 @@ pub fn git(context: &Context, output: Output, action: Git) -> Outcome {
                 .collect();
             output.emit(&Value::Array(value), &lines);
         }
-        Git::Show { hash, dir } => print_diff(output, &inspect::show(&target(dir)?, &hash)?),
+        Git::Show { hash, file, dir } => show(output, &target(dir)?, &hash, file.as_deref())?,
+        Git::Files { hash, dir } => commit_files(output, &target(dir)?, &hash)?,
         Git::Message { dir } => {
             let message = inspect::message(context, &target(dir)?)?;
             output.emit(&json!({ "message": message }), slice::from_ref(&message));

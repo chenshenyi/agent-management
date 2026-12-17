@@ -32,7 +32,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | diff | `git diff <檔案> [--staged] [--dir]` | `[{old, new, kind, text}]` |
 | 暫存／取消暫存 | `git stage [檔案…]`、`git unstage [檔案…]`（沒給是全部） | |
 | Commit | `git commit -m <訊息>` | `{output}` |
-| Git 歷史／看一個 commit | `git log [-n 筆數]`、`git show <hash>` | `log`：`[{hash, author, when, refs, subject}]` |
+| Git 歷史／看一個 commit | `git log [-n 筆數]`、`git show <hash> [--file 路徑]`、`git files <hash>` | `log`：`[{hash, author, when, refs, subject}]`；`files`：`[{path, original, status}]` |
 | AI 產生 commit message | `git message`（只印出來） | `{message}` |
 | 在中間欄看 commit、切換顯示 | `ui commit <hash>`、`ui search-view list｜tree`、`ui changes-view list｜tree`、`ui section changes｜history｜conflicts｜staged｜unstaged [--collapse]`、`ui split <百分比>`、`ui display branch｜agent｜mr [--hide]`、`ui wrap [--off]` | |
 | 用 App 開啟檔案 | `open-file <路徑>` | |
