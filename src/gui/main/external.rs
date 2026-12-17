@@ -70,6 +70,7 @@ pub fn run_panel_commands(gui: &Gui) {
                 inspector::show_commit(gui, hash);
             }
             Command::SearchView { view } => inspector::set_search_view(gui, view),
+            Command::ChangesView { view } => inspector::set_changes_view(gui, view),
             Command::Section { section, open } => inspector::set_section(gui, section, open),
             Command::Split { percent } => inspector::set_split(gui, percent),
             Command::Diff { directory, file, staged } => {

@@ -68,7 +68,11 @@ pub enum Command {
     },
     /// 搜尋結果平行或樹狀
     SearchView {
-        view: SearchView,
+        view: ListStyle,
+    },
+    /// 改動清單平行或樹狀
+    ChangesView {
+        view: ListStyle,
     },
     /// Git 分頁的區塊展開、收合
     Section {
@@ -88,10 +92,10 @@ pub enum Command {
     Rescan,
 }
 
-/// 搜尋結果怎麼列
+/// 搜尋結果與改動清單怎麼列
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
 #[serde(rename_all = "snake_case")]
-pub enum SearchView {
+pub enum ListStyle {
     #[default]
     List,
     Tree,
@@ -118,7 +122,8 @@ pub struct Layout {
     pub right_open: bool,
     pub tab: Tab,
     pub search: SearchOptions,
-    pub search_view: SearchView,
+    pub search_view: ListStyle,
+    pub changes_view: ListStyle,
     /// 改動區佔的百分比
     pub git_split: u8,
     pub git_collapsed: Vec<GitSection>,
@@ -143,7 +148,8 @@ impl Default for Layout {
             right_open: true,
             tab: Tab::default(),
             search: SearchOptions::default(),
-            search_view: SearchView::default(),
+            search_view: ListStyle::default(),
+            changes_view: ListStyle::default(),
             git_split: 55,
             git_collapsed: Vec::new(),
         }

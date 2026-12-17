@@ -1,3 +1,4 @@
+import { PathText } from "../../controls/path.slint";
 import { ListView } from "std-widgets.slint";
 import { HitRow, Inspector } from "state.slint";
 import { Theme } from "../../theme.slint";
@@ -30,14 +31,12 @@ component Line inherits Rectangle {
             size: 11px;
             y: (parent.height - self.height) / 2;
         }
-        Text {
+        PathText {
             text: root.hit.name;
-            color: Theme.text;
-            font-size: Theme.font-small;
+            full: root.hit.path;
+            tint: Theme.text;
             font-weight: root.hit.kind == 1 ? 600 : 400;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            overflow: elide;
+            y: (parent.height - self.height) / 2;
         }
         if root.hit.kind == 1: Text {
             text: root.hit.count;

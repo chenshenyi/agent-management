@@ -37,6 +37,9 @@ export struct CommitRow {
 
 export struct ChangeRow {
     header: bool,
+    // 樹狀顯示的資料夾列
+    folder: bool,
+    depth: int,
     staged: bool,
     label: string,
     path: string,
@@ -100,6 +103,7 @@ export global Inspector {
     // Git
     in property <[ChangeRow]> changes;
     in property <string> branch;
+    in-out property <bool> tree-changes;
     in property <bool> repository;
     in property <bool> has-staged;
     in-out property <string> commit-message;

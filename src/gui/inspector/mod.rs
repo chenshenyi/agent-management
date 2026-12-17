@@ -21,7 +21,7 @@ use super::Gui;
 use super::ui::{AppWindow, Inspector};
 use crate::actions::inspect::Target;
 use crate::model::inspect::changes::Change;
-use crate::model::panel::{GitSection, Layout, SPLIT, SearchOptions, SearchView, Side, Tab};
+use crate::model::panel::{GitSection, Layout, ListStyle, SPLIT, SearchOptions, Side, Tab};
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
 const REFRESH: Duration = Duration::from_secs(3);
@@ -48,6 +48,8 @@ pub struct State {
     found: search::Found,
     /// 最後一次讀到的改動
     changes: Vec<Change>,
+    /// 樹狀顯示時收合中的資料夾
+    closed_folders: BTreeSet<String>,
     /// 歷史列幾筆
     history_limit: usize,
     generations: [u64; 5],
@@ -67,6 +69,7 @@ impl Default for State {
             viewing: None,
             found: search::Found::default(),
             changes: Vec::new(),
+            closed_folders: BTreeSet::new(),
             history_limit: history::PAGE,
             generations: [0; 5],
             reading: false,
@@ -188,6 +191,7 @@ pub fn follow_selection(gui: &Gui) {
         let mut state = gui.inspector.borrow_mut();
         state.cancel.store(true, Ordering::Relaxed);
         state.expanded.clear();
+        state.closed_folders.clear();
         state.history_limit = history::PAGE;
         state.reading = false;
         for generation in &mut state.generations {
@@ -227,7 +231,8 @@ fn layout_changed(gui: &Gui) {
                 include: inspector.get_include().into(),
                 exclude: inspector.get_exclude().into(),
             },
-            search_view: if inspector.get_tree_results() { SearchView::Tree } else { SearchView::List },
+            search_view: if inspector.get_tree_results() { ListStyle::Tree } else { ListStyle::List },
+            changes_view: if inspector.get_tree_changes() { ListStyle::Tree } else { ListStyle::List },
             git_split: u8::try_from(inspector.get_git_split()).unwrap_or(SPLIT.0),
             git_collapsed: [
                 (GitSection::Changes, inspector.get_changes_open()),
@@ -273,8 +278,13 @@ pub fn set_tab(gui: &Gui, tab: Tab) {
     layout_changed(gui);
 }
 
-pub fn set_search_view(gui: &Gui, view: SearchView) {
-    with_window(gui, |_, inspector| inspector.set_tree_results(view == SearchView::Tree));
+pub fn set_search_view(gui: &Gui, view: ListStyle) {
+    with_window(gui, |_, inspector| inspector.set_tree_results(view == ListStyle::Tree));
+    layout_changed(gui);
+}
+
+pub fn set_changes_view(gui: &Gui, view: ListStyle) {
+    with_window(gui, |_, inspector| inspector.set_tree_changes(view == ListStyle::Tree));
     layout_changed(gui);
 }
 
@@ -319,7 +329,8 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.set_advanced(!search.include.is_empty() || !search.exclude.is_empty());
     inspector.set_include(SharedString::from(search.include));
     inspector.set_exclude(SharedString::from(search.exclude));
-    inspector.set_tree_results(layout.search_view == SearchView::Tree);
+    inspector.set_tree_results(layout.search_view == ListStyle::Tree);
+    inspector.set_tree_changes(layout.changes_view == ListStyle::Tree);
     inspector.set_git_split(i32::from(layout.git_split.clamp(SPLIT.0, SPLIT.1)));
     inspector.set_changes_open(!layout.git_collapsed.contains(&GitSection::Changes));
     inspector.set_history_open(!layout.git_collapsed.contains(&GitSection::History));

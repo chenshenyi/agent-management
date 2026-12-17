@@ -98,10 +98,12 @@ pub fn files(target: &Target, view: &View) -> Outcome<(Vec<Entry>, bool)> {
     Ok((files::tree(&target.directory, &view.expanded, &statuses, &ignored), false))
 }
 
-/// `path` 相對 repo 根目錄。改名的檔案要連原路徑一起給，git 才認得出改名
+/// `path` 相對 repo 根目錄，可以是資料夾。改名的檔案要連原路徑一起給，git 才認得出改名
 fn with_original(changes: &[Change], path: &str) -> Vec<String> {
-    let original = changes.iter().find(|change| change.path == path).and_then(|change| change.original.clone());
-    original.into_iter().chain([path.to_owned()]).collect()
+    let inside =
+        |change: &&Change| change.path.strip_prefix(path).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+    let originals = changes.iter().filter(inside).filter_map(|change| change.original.clone());
+    originals.chain([path.to_owned()]).collect()
 }
 
 pub fn diff(target: &Target, path: &str, staged: bool) -> Outcome<Vec<diff::Line>> {

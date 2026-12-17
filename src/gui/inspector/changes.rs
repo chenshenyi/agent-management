@@ -17,8 +17,12 @@ use crate::model::inspect::staging::{self, Area, Row};
 use crate::model::session::Mode;
 use crate::system::problem::Problem;
 
-fn row(one: &Row<'_>) -> ChangeRow {
-    match *one {
+fn number(depth: usize) -> i32 {
+    i32::try_from(depth).unwrap_or(i32::MAX)
+}
+
+fn row(one: &Row) -> ChangeRow {
+    match one {
         Row::Header { area, count, open } => {
             let heading = match area {
                 Area::Conflicts => "衝突",
@@ -27,19 +31,30 @@ fn row(one: &Row<'_>) -> ChangeRow {
             };
             ChangeRow {
                 header: true,
-                staged: area == Area::Staged,
+                staged: *area == Area::Staged,
                 key: area.key().into(),
-                open,
+                open: *open,
                 label: format!("{heading}（{count}）").into(),
                 ..ChangeRow::default()
             }
         }
-        Row::File { area, path, status } => ChangeRow {
-            staged: area == Area::Staged,
-            label: path.into(),
-            path: path.into(),
+        Row::Folder { area, key, path, name, depth, open } => ChangeRow {
+            folder: true,
+            staged: *area == Area::Staged,
+            key: key.as_str().into(),
+            open: *open,
+            label: name.as_str().into(),
+            path: path.as_str().into(),
+            depth: number(*depth),
+            ..ChangeRow::default()
+        },
+        Row::File { area, path, name, depth, status } => ChangeRow {
+            staged: *area == Area::Staged,
+            label: name.as_str().into(),
+            path: path.as_str().into(),
+            depth: number(*depth),
             letter: status.letter().into(),
-            status: status_code(Some(status)),
+            status: status_code(Some(*status)),
             ..ChangeRow::default()
         },
     }
@@ -48,7 +63,7 @@ fn row(one: &Row<'_>) -> ChangeRow {
 /// 用最後一次讀到的改動重畫清單（收合狀態改了不必重讀）
 pub fn show_rows(gui: &Gui) {
     with_window(gui, |_, inspector| {
-        let closed: BTreeSet<String> = [
+        let mut closed: BTreeSet<String> = [
             (Area::Conflicts, inspector.get_conflicts_open()),
             (Area::Staged, inspector.get_staged_open()),
             (Area::Unstaged, inspector.get_unstaged_open()),
@@ -57,7 +72,11 @@ pub fn show_rows(gui: &Gui) {
         .filter(|&(_, open)| !open)
         .map(|(area, _)| area.key().to_owned())
         .collect();
-        let rows: Vec<ChangeRow> = staging::rows(&gui.inspector.borrow().changes, &closed).iter().map(row).collect();
+        let as_tree = inspector.get_tree_changes();
+        let state = gui.inspector.borrow();
+        closed.extend(state.closed_folders.iter().cloned());
+        let rows: Vec<ChangeRow> = staging::rows(&state.changes, as_tree, &closed).iter().map(row).collect();
+        drop(state);
         let current = inspector.get_changes();
         if current.row_count() != rows.len() || current.iter().zip(&rows).any(|(old, new)| old != *new) {
             inspector.set_changes(list(rows));
@@ -71,7 +90,12 @@ fn toggle(gui: &Gui, key: &str) {
             "conflicts" => inspector.set_conflicts_open(!inspector.get_conflicts_open()),
             "staged" => inspector.set_staged_open(!inspector.get_staged_open()),
             "unstaged" => inspector.set_unstaged_open(!inspector.get_unstaged_open()),
-            _ => {}
+            folder => {
+                let mut state = gui.inspector.borrow_mut();
+                if !state.closed_folders.remove(folder) {
+                    state.closed_folders.insert(folder.to_owned());
+                }
+            }
         }
         inspector.invoke_layout_changed();
     });

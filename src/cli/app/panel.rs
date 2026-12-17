@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 
 use crate::actions::Context;
-use crate::model::panel::{Command, GitSection, Panel, SearchView, Side, Tab};
+use crate::model::panel::{Command, GitSection, ListStyle, Panel, Side, Tab};
 use crate::system::problem::{Outcome, Problem};
 
 #[derive(Debug, Subcommand)]
@@ -43,7 +43,9 @@ pub enum Ui {
         dir: Option<PathBuf>,
     },
     /// 搜尋結果平行或樹狀
-    SearchView { view: SearchView },
+    SearchView { view: ListStyle },
+    /// 改動清單平行或樹狀
+    ChangesView { view: ListStyle },
     /// 展開或收合 Git 分頁的區塊
     Section {
         section: GitSection,
@@ -90,6 +92,7 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
             Command::Commit { directory, hash }
         }
         Ui::SearchView { view } => Command::SearchView { view },
+        Ui::ChangesView { view } => Command::ChangesView { view },
         Ui::Section { section, collapse } => Command::Section { section, open: !collapse },
         Ui::Split { percent } => Command::Split { percent },
         Ui::Diff { file, staged, dir } => {

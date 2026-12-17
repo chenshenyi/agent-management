@@ -14,7 +14,7 @@ component Line inherits Rectangle {
 
     touch := TouchArea {
         clicked => {
-            if (root.change.header) {
+            if (root.change.header || root.change.folder) {
                 Inspector.toggle-change(root.change.key);
             } else {
                 Inspector.open-change(root.change.path, root.change.staged);
@@ -22,10 +22,10 @@ component Line inherits Rectangle {
         }
     }
     HorizontalLayout {
-        padding-left: root.change.header ? 2px : 18px;
+        padding-left: root.change.header ? 2px : (root.change.folder ? 2px : 18px) + root.change.depth * 12px;
         padding-right: 4px;
         spacing: 6px;
-        if root.change.header: Icon {
+        if root.change.header || root.change.folder: Icon {
             icon: root.change.open ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
             tint: Theme.tertiary;
             size: 11px;
@@ -40,7 +40,15 @@ component Line inherits Rectangle {
             horizontal-stretch: 1;
             overflow: elide;
         }
-        if !root.change.header: PathText {
+        if root.change.folder: Text {
+            text: root.change.label;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if !root.change.header && !root.change.folder: PathText {
             text: root.change.label;
             full: root.change.path;
             tint: Status.color(root.change.status);
@@ -135,6 +143,14 @@ export component ChangesTab inherits VerticalLayout {
             vertical-alignment: center;
             horizontal-stretch: 1;
             overflow: elide;
+        }
+        if Inspector.repository: IconButton {
+            icon: Inspector.tree-changes ? @image-url("../../icons/list.svg") : @image-url("../../icons/tree.svg");
+            label: Inspector.tree-changes ? "平行顯示" : "樹狀顯示";
+            clicked => {
+                Inspector.tree-changes = !Inspector.tree-changes;
+                Inspector.layout-changed();
+            }
         }
         IconButton {
             icon: @image-url("../../icons/refresh.svg");
