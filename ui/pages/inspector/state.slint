@@ -81,8 +81,10 @@ export struct ChangeRow {
     shade: int,
 }
 
-// kind：0 一般、1 新增、2 刪除、3 說明、4 檔案標頭
+// kind：0 一般、1 新增、2 刪除、3 說明、4 檔案標頭、5 檔案之間的空隙
+// edge：每個檔案是一張卡片；1 是卡片的第一列（上面圓角）、2 是最後一列（下面圓角）、3 兩者都是
 export struct ViewRow {
+    edge: int,
     old: string,
     new: string,
     text: string,
@@ -194,6 +196,10 @@ export global Inspector {
     in property <string> view-message;
     // 長行自動折行
     in-out property <bool> wrap-lines: true;
+    // 看多個檔案的 diff 時一次只展開一個
+    in-out property <bool> view-single;
+    // 畫面上有幾個檔案（超過一個才出現切換）
+    in property <int> view-files;
 
     callback layout-changed();
     callback refresh();
@@ -223,6 +229,7 @@ export global Inspector {
     callback copy-text(string);
     callback view-resized(int);
     callback toggle-view-file(string);
+    callback single-changed();
     callback open-folder();
     callback close-view();
 }

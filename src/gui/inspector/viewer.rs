@@ -85,9 +85,15 @@ impl Default for Content {
     }
 }
 
-fn row(line: &Line, collapsed: &BTreeSet<String>) -> ViewRow {
+/// 檔案之間的空隙（畫面上是一小段空白，不屬於任何檔案卡片）
+fn gap() -> ViewRow {
+    ViewRow { kind: 5, ..ViewRow::default() }
+}
+
+fn row(line: &Line, collapsed: &BTreeSet<String>, edge: i32) -> ViewRow {
     let number = |one: Option<usize>| one.map_or_else(SharedString::new, |value| value.to_string().into());
     ViewRow {
+        edge,
         old: number(line.old),
         // 只看內容時行號放在左欄那一側就好
         new: number(line.new),
@@ -104,6 +110,24 @@ fn row(line: &Line, collapsed: &BTreeSet<String>) -> ViewRow {
     }
 }
 
+/// 把行排成畫面上的列；`at` 是要標出的行，回傳它變成第幾列
+fn cards(lines: &[Line], collapsed: &BTreeSet<String>, boxed: bool, at: Option<usize>) -> (Vec<ViewRow>, Option<usize>) {
+    let mut rows = Vec::with_capacity(lines.len());
+    let mut highlight = None;
+    for (index, line) in lines.iter().enumerate() {
+        let top = boxed && line.kind == Kind::File;
+        let bottom = boxed && lines.get(index.saturating_add(1)).is_none_or(|next| next.kind == Kind::File);
+        if top && index > 0 {
+            rows.push(gap());
+        }
+        if at == Some(index) {
+            highlight = Some(rows.len());
+        }
+        rows.push(row(line, collapsed, i32::from(top) + 2 * i32::from(bottom)));
+    }
+    (rows, highlight)
+}
+
 /// 照目前的寬度與收合狀態重排顯示（折行、收合的檔案），標出要找的那一行
 pub fn render(gui: &Gui) {
     with_window(gui, |_, inspector| {
@@ -117,18 +141,39 @@ pub fn render(gui: &Gui) {
         };
         let columns = wrapped.iter().map(|one| one.text.chars().count()).max().unwrap_or_default();
         inspector.set_view_columns(i32::try_from(columns).unwrap_or(i32::MAX));
+        let files = content.lines.iter().filter(|one| one.kind == Kind::File).count();
+        inspector.set_view_files(i32::try_from(files).unwrap_or_default());
         // 折行之後列數和行號不再一樣：高亮與捲動用「第幾列」
         let wanted = usize::try_from(content.target).ok().filter(|&number| number > 0);
         let at = wanted.and_then(|number| wrapped.iter().position(|one| one.new == Some(number)));
-        inspector.set_view_highlight(at.map_or(0, |index| i32::try_from(index.saturating_add(1)).unwrap_or(0)));
-        inspector.set_view_lines(list(wrapped.iter().map(|one| row(one, &content.collapsed)).collect()));
+        // 有檔案標頭時每個檔案是一張卡片：標頭是上緣、最後一行是下緣，檔案之間插一段空隙
+        let (rows, highlight) = cards(&wrapped, &content.collapsed, files > 0, at);
+        inspector.set_view_highlight(highlight.map_or(0, |index| i32::try_from(index.saturating_add(1)).unwrap_or(0)));
+        inspector.set_view_lines(list(rows));
     });
+}
+
+/// 「一次只看一個檔案」：只展開 `keep`（沒指定就第一個），其他都收合
+fn collapse_to(gui: &Gui, keep: Option<&str>) {
+    let mut state = gui.inspector.borrow_mut();
+    let files: Vec<String> = state.view.lines.iter().filter(|one| one.kind == Kind::File).map(|one| one.text.clone()).collect();
+    let keep = keep.map(str::to_owned).or_else(|| files.first().cloned());
+    state.view.collapsed = files.into_iter().filter(|file| Some(file) != keep.as_ref()).collect();
+}
+
+fn single(gui: &Gui) -> bool {
+    let mut on = false;
+    with_window(gui, |_, inspector| on = inspector.get_view_single());
+    on
 }
 
 /// 內容讀好了：放上畫面；看 commit 時一併填作者、時間、訊息
 fn show_loaded(gui: &Gui, (lines, info): Loaded) {
     let empty = lines.is_empty();
     gui.inspector.borrow_mut().view.lines = lines;
+    if single(gui) {
+        collapse_to(gui, None);
+    }
     with_window(gui, |_, inspector| {
         inspector.set_view_commit(info.is_some());
         if let Some(info) = &info {
@@ -249,13 +294,25 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.on_copy_text(move |text| copy(&copying, &text));
     let toggling = Rc::clone(gui);
     inspector.on_toggle_view_file(move |path| {
-        {
+        let opening = toggling.inspector.borrow().view.collapsed.contains(path.as_str());
+        if opening && single(&toggling) {
+            collapse_to(&toggling, Some(path.as_str()));
+        } else {
             let mut state = toggling.inspector.borrow_mut();
             if !state.view.collapsed.remove(path.as_str()) {
                 state.view.collapsed.insert(path.to_string());
             }
         }
         render(&toggling);
+    });
+    let switching = Rc::clone(gui);
+    inspector.on_single_changed(move || {
+        if single(&switching) {
+            collapse_to(&switching, None);
+        } else {
+            switching.inspector.borrow_mut().view.collapsed.clear();
+        }
+        render(&switching);
     });
     let close_view = Rc::clone(gui);
     inspector.on_close_view(move || with_window(&close_view, |shown, _| shown.set_page(0)));

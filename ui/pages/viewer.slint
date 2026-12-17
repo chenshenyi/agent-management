@@ -1,9 +1,9 @@
 import { PathText } from "../controls/path.slint";
-import { ListView } from "std-widgets.slint";
+import { ListView, ScrollView } from "std-widgets.slint";
 import { Inspector, ViewRow } from "inspector/state.slint";
 import { Theme } from "../theme.slint";
 import { ActionButton, Icon, IconButton } from "../controls/button.slint";
-import { Caption } from "../controls/field.slint";
+import { Caption, SelectableText } from "../controls/field.slint";
 
 component Code inherits Text {
     color: Theme.text;
@@ -25,26 +25,41 @@ component CodeText inherits TextInput {
     selection-foreground-color: Theme.text;
 }
 
+// 拷貝圖示：滑過去變色，拷貝之後換成打勾一下（滑鼠游標不變）
+component CopyIcon inherits Rectangle {
+    in property <bool> hot;
+    in-out property <bool> copied;
+    width: 16px;
+    height: 16px;
+    Timer {
+        interval: 1200ms;
+        running: root.copied;
+        triggered => {
+            root.copied = false;
+        }
+    }
+    Icon {
+        icon: root.copied ? @image-url("../icons/check.svg") : @image-url("../icons/copy.svg");
+        tint: root.copied ? Theme.git-added : root.hot ? Theme.accent : Theme.tertiary;
+        size: 13px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+}
+
 // 資訊標籤：太長就截掉，滑過去看完整內容，點一下拷貝
 component CopyChip inherits Rectangle {
     in property <string> text;
     in property <string> full;
-    in property <image> icon;
     callback copy();
     height: 24px;
     border-radius: 12px;
     background: touch.has-hover ? Theme.control : Theme.control.with-alpha(0.5);
     horizontal-stretch: 0;
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 10px;
+        padding-left: 10px;
+        padding-right: 8px;
         spacing: 5px;
-        if root.icon.width > 0: Icon {
-            icon: root.icon;
-            tint: Theme.secondary;
-            size: 12px;
-            y: (parent.height - self.height) / 2;
-        }
         Text {
             text: root.text;
             color: Theme.text;
@@ -53,17 +68,14 @@ component CopyChip inherits Rectangle {
             overflow: elide;
             max-width: 280px;
         }
-        // 能拷貝的都帶一個拷貝圖示
-        Icon {
-            icon: @image-url("../icons/copy.svg");
-            tint: touch.has-hover ? Theme.accent : Theme.tertiary;
-            size: 12px;
+        icon := CopyIcon {
+            hot: touch.has-hover;
             y: (parent.height - self.height) / 2;
         }
     }
     touch := TouchArea {
-        mouse-cursor: MouseCursor.copy;
         clicked => {
+            icon.copied = true;
             root.copy();
         }
     }
@@ -104,6 +116,16 @@ export component ViewerPage inherits VerticalLayout {
             clicked => {
                 Inspector.wrap-lines = !Inspector.wrap-lines;
                 Inspector.layout-changed();
+            }
+        }
+        if Inspector.view-files > 1: IconButton {
+            icon: @image-url("../icons/file.svg");
+            label: Inspector.view-single ? "一次只看一個檔案（點一下改成全部連續顯示）" : "全部檔案連續顯示（點一下改成一次只看一個）";
+            checked: Inspector.view-single;
+            y: (parent.height - self.height) / 2;
+            clicked => {
+                Inspector.view-single = !Inspector.view-single;
+                Inspector.single-changed();
             }
         }
         if Inspector.view-openable: ActionButton {
@@ -148,7 +170,8 @@ export component ViewerPage inherits VerticalLayout {
         text: Inspector.view-note;
     }
     Rectangle {
-        background: Theme.card;
+        // 有好幾個檔案時，每個檔案自己是一張卡片，容器不上底色，卡片之間才看得到空隙
+        background: Inspector.view-files > 0 ? transparent : Theme.card;
         border-radius: Theme.radius-small;
         list := ListView {
             // 行號欄佔的寬度：看 diff 有新舊兩欄，看檔案只有一欄
@@ -166,13 +189,20 @@ export component ViewerPage inherits VerticalLayout {
             }
             content-width: Inspector.wrap-lines ? self.visible-width : max(self.visible-width, Inspector.view-columns * 7.3px + self.gutter + 10px);
             for line[index] in Inspector.view-lines: Rectangle {
-                height: 18px;
+                height: line.kind == 5 ? 10px : 18px;
                 width: list.content-width;
-                background: line.kind == 1 ? Theme.diff-added
-                    : line.kind == 2 ? Theme.diff-removed
-                    : line.kind == 4 ? Theme.control.with-alpha(0.5)
-                    : index + 1 == Inspector.view-highlight ? Theme.match-background
-                    : transparent;
+                if line.kind != 5: Rectangle {
+                    border-top-left-radius: Math.mod(line.edge, 2) >= 1 ? 8px : 0px;
+                    border-top-right-radius: Math.mod(line.edge, 2) >= 1 ? 8px : 0px;
+                    border-bottom-left-radius: line.edge >= 2 ? 8px : 0px;
+                    border-bottom-right-radius: line.edge >= 2 ? 8px : 0px;
+                    background: line.kind == 1 ? Theme.diff-added
+                        : line.kind == 2 ? Theme.diff-removed
+                        : line.kind == 4 ? Theme.control
+                        : index + 1 == Inspector.view-highlight ? Theme.match-background
+                        : Inspector.view-files > 0 ? Theme.card
+                        : transparent;
+                }
                 if line.kind == 4: Rectangle {
                     HorizontalLayout {
                         padding-left: 6px;
@@ -195,7 +225,7 @@ export component ViewerPage inherits VerticalLayout {
                         }
                     }
                 }
-                if line.kind != 4 && Inspector.view-diff: Code {
+                if line.kind != 4 && line.kind != 5 && Inspector.view-diff: Code {
                     x: 4px;
                     width: 40px;
                     height: 100%;
@@ -203,7 +233,7 @@ export component ViewerPage inherits VerticalLayout {
                     color: Theme.tertiary;
                     horizontal-alignment: right;
                 }
-                if line.kind != 4: Code {
+                if line.kind != 4 && line.kind != 5: Code {
                     x: Inspector.view-diff ? 48px : 4px;
                     width: 40px;
                     height: 100%;
@@ -211,7 +241,7 @@ export component ViewerPage inherits VerticalLayout {
                     color: Theme.tertiary;
                     horizontal-alignment: right;
                 }
-                if line.kind != 4: CodeText {
+                if line.kind != 4 && line.kind != 5: CodeText {
                     x: list.gutter;
                     height: 100%;
                     text: line.text;
@@ -220,38 +250,42 @@ export component ViewerPage inherits VerticalLayout {
             }
         }
     }
-    // commit 訊息：最多兩行，完整的滑過去看，點一下拷貝
+    // commit 訊息：框裡可以捲動，內容不會跑出框；右上角的圖示拷貝
     if Inspector.view-commit && Inspector.view-message != "": Rectangle {
-        height: 46px;
+        height: 72px;
         border-radius: Theme.radius-small;
-        background: footer-touch.has-hover ? Theme.control : Theme.control.with-alpha(0.5);
-        Icon {
-            icon: @image-url("../icons/copy.svg");
-            tint: footer-touch.has-hover ? Theme.accent : Theme.tertiary;
-            size: 12px;
-            x: parent.width - self.width - 10px;
-            y: 6px;
-        }
-        Text {
-            x: 10px;
-            y: 6px;
-            width: parent.width - 40px;
-            height: parent.height - 12px;
-            text: Inspector.view-message;
-            color: Theme.text;
-            font-size: Theme.font-small;
-            wrap: word-wrap;
-            overflow: elide;
-            vertical-alignment: center;
-        }
-        footer-touch := TouchArea {
-            mouse-cursor: MouseCursor.copy;
-            clicked => {
-                Inspector.copy-text(Inspector.view-message);
+        background: Theme.control.with-alpha(0.5);
+        ScrollView {
+            x: 0px;
+            y: 0px;
+            width: parent.width - 36px;
+            height: parent.height;
+            VerticalLayout {
+                padding: 8px;
+                padding-left: 10px;
+                SelectableText {
+                    text: Inspector.view-message;
+                    font-size: Theme.font-small;
+                }
             }
         }
-        Tooltip {
-            text: @markdown("\{Inspector.view-message}");
+        footer-copy := CopyIcon {
+            hot: footer-touch.has-hover;
+            x: parent.width - self.width - 10px;
+            y: 8px;
+        }
+        footer-touch := TouchArea {
+            x: footer-copy.x - 4px;
+            y: footer-copy.y - 4px;
+            width: footer-copy.width + 8px;
+            height: footer-copy.height + 8px;
+            clicked => {
+                footer-copy.copied = true;
+                Inspector.copy-text(Inspector.view-message);
+            }
+            Tooltip {
+                text: @markdown("拷貝訊息");
+            }
         }
     }
 }
