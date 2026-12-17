@@ -64,6 +64,17 @@ export global Theme {
     }
 }
 
+// 卡片裡的一個 agent（session）：是資料夾、repo、worktree 那張卡片的一部分，不是獨立的一列
+export struct AgentRow {
+    key: string,
+    label: string,
+    state: string,
+    // 狀態色：0 一般、1 執行中、2 需要處理、3 完成
+    tone: int,
+    // 開在別處的 session 標出所在的資料夾
+    tag: string,
+}
+
 export struct Row {
     key: string,
     // 匯入的根資料夾（能從清單移除）
@@ -88,6 +99,9 @@ export struct Row {
     expandable: bool,
     expanded: bool,
     attention: bool,
+    // 後面還有子節點（導引線要從這張卡片的 icon 往下接）
+    branching: bool,
+    agents: [AgentRow],
 }
 
 export struct Detail {

@@ -1,5 +1,5 @@
 import { AboutSlint } from "std-widgets.slint";
-import { Detail, Place, Row, Theme } from "theme.slint";
+import { AgentRow, Detail, Place, Row, Theme } from "theme.slint";
 import { DialogKind, Dialogs } from "dialogs/state.slint";
 import { RemovalDialog } from "dialogs/removal.slint";
 import { ConfirmDialog } from "dialogs/confirm.slint";
@@ -18,7 +18,7 @@ import { ViewerPage } from "pages/viewer.slint";
 import { Chrome, TitleBar } from "pages/titlebar.slint";
 import { Edit } from "controls/field.slint";
 
-export { Chrome, Edit, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, SettingRow, Settings }
+export { Chrome, Edit, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, AgentRow, SettingRow, Settings }
 
 export component AppWindow inherits Window {
     title: "Agent Management";

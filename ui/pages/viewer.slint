@@ -55,13 +55,13 @@ component CopyChip inherits Rectangle {
         }
     }
     touch := TouchArea {
-        mouse-cursor: pointer;
+        mouse-cursor: MouseCursor.copy;
         clicked => {
             root.copy();
         }
     }
     Tooltip {
-        text: @markdown("\{root.full}（點一下拷貝）");
+        text: @markdown("\{root.full}");
     }
 }
 
@@ -232,7 +232,7 @@ export component ViewerPage inherits VerticalLayout {
             vertical-alignment: center;
         }
         footer-touch := TouchArea {
-            mouse-cursor: pointer;
+            mouse-cursor: MouseCursor.copy;
             clicked => {
                 Inspector.copy-text(Inspector.view-message);
             }

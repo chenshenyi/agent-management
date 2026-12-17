@@ -1,42 +1,124 @@
 import { ListView } from "std-widgets.slint";
-import { Row, Theme } from "../theme.slint";
+import { AgentRow, Row, Theme } from "../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton } from "../controls/button.slint";
 import { TextField } from "../controls/field.slint";
 import { Inspector } from "inspector/state.slint";
 
-component TreeRow inherits Rectangle {
-    in property <Row> entry;
+// 卡片裡的一個 agent：卡片本身的一部分，縮在卡片的文字底下，不是獨立的一列
+component AgentLine inherits Rectangle {
+    in property <AgentRow> agent;
     in property <bool> selected;
     callback select();
-    // 展開（單擊）或收合（雙擊）
-    callback expand(bool);
-    // 右鍵選單：動作名稱交給外面處理
     callback action(string);
 
-    private property <bool> two-lines: (root.entry.kind == "session" && root.entry.state != "") || root.entry.branch != "" || root.entry.mr != "" || root.entry.agent != "";
+    height: 28px;
+    border-radius: 14px;
+    background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.accent.with-alpha(0.05) : transparent;
+
+    touch := TouchArea {
+        clicked => {
+            root.select();
+        }
+    }
+    ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: "重新命名…";
+                activated => {
+                    root.action("rename");
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: "移除 session 紀錄";
+                activated => {
+                    root.action("remove-session");
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        spacing: 6px;
+        Icon {
+            icon: @image-url("../icons/claude.svg");
+            tint: #d97757;
+            size: 12px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.agent.label;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.agent.tag != "": Text {
+            text: root.agent.tag;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        // 狀態點與狀態（orca 的樣式）
+        if root.agent.state != "": HorizontalLayout {
+            spacing: 4px;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 3px;
+                background: root.agent.tone == 1 ? Theme.git-added
+                    : root.agent.tone == 2 ? Theme.warning
+                    : root.agent.tone == 3 ? Theme.accent
+                    : Theme.tertiary;
+            }
+            Text {
+                text: root.agent.state;
+                color: root.agent.tone == 2 ? Theme.warning : Theme.secondary;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+component TreeRow inherits Rectangle {
+    in property <Row> entry;
+    in property <string> selected;
+    callback select(string);
+    // 展開（單擊）或收合（雙擊）
+    callback expand(bool);
+    // 右鍵選單：卡片本身或裡面的 agent，動作名稱交給外面處理
+    callback action(string, string);
+
+    private property <bool> two-lines: root.entry.branch != "" || root.entry.mr != "" || root.entry.agent != "";
+    private property <length> header: 44px;
+    private property <length> agent-height: 30px;
     // 第一行文字的垂直中心：有第二行時靠上，icon 對齊它，不跟著整張卡片置中
-    private property <length> title-center: root.two-lines ? 16px : self.height / 2;
-    private property <length> step: 12px;
+    private property <length> title-center: root.two-lines ? 16px : root.header / 2;
+    private property <length> step: 16px;
 
-    height: 44px;
+    height: root.header + root.entry.agents.length * root.agent-height + (root.entry.agents.length > 0 ? 4px : 0px);
 
-    // 選到的那一列與它的上層各疊一層底色，上層蓋住自己底下的所有列，左緣就是那一層的縮排
-    // 自己那一層從卡片左緣開始（最上層的資料夾自己不上色）；底下的列往右內推，避開導引線
-    for layer in min(root.entry.shade, 6): Rectangle {
-        x: layer == root.entry.depth ? layer * root.step : layer * root.step + 20px;
+    // 選到的卡片與它的每一層上層各疊一層底色。第 n 層的左緣在「上一層連到它的導引線」右邊留一點空白，
+    // 它自己連到下一層的導引線在底色裡面；最上層的資料夾自己不上色
+    for layer in min(root.entry.shade, 7): Rectangle {
+        x: layer * root.step + 4px;
         width: parent.width - self.x;
-        visible: !(layer == 0 && root.entry.depth == 0);
+        visible: layer >= 1;
         background: Theme.accent.with-alpha(0.06);
     }
 
-    // 導引線：貫穿的直線、連到這一列的轉角與短橫線
+    // 導引線：貫穿的直線、連到這張卡片的轉角（直線與圓弧分開畫，上下列才接得起來）
     for column in max(root.entry.depth - 1, 0): Rectangle {
         x: column * root.step + 14px;
         width: 1px;
         visible: Math.mod(Math.floor(root.entry.guides / Math.pow(2, column)), 2) >= 1;
         background: Theme.guide;
     }
-    // 垂直線（跟轉角同色、不透明，上下列接起來才不會有縫）：最後一個只畫到轉角前
     if root.entry.depth > 0: Rectangle {
         x: (root.entry.depth - 1) * root.step + 14px;
         y: 0px;
@@ -44,7 +126,6 @@ component TreeRow inherits Rectangle {
         height: root.entry.last ? root.title-center - 5px : parent.height;
         background: Theme.guide;
     }
-    // 轉角：圓弧接到短橫線（參考 dribbble 的樹狀樣式）
     if root.entry.depth > 0: Path {
         x: (root.entry.depth - 1) * root.step + 14px;
         y: root.title-center - 5px;
@@ -57,20 +138,27 @@ component TreeRow inherits Rectangle {
         stroke-width: 1px;
         fill: transparent;
     }
+    // 這張卡片自己的子節點：線從它的 icon 底下接到第一個子節點
+    if root.entry.branching: Rectangle {
+        x: root.entry.depth * root.step + 14px;
+        y: root.title-center + 8px;
+        width: 1px;
+        height: parent.height - self.y;
+        background: Theme.guide;
+    }
 
     card := Rectangle {
         x: root.entry.depth * root.step;
         y: 2px;
         width: parent.width - self.x;
-        height: parent.height - 4px;
-        // 圓角做成膠囊形（參考 dribbble 的樹狀樣式）
+        height: root.header - 4px;
+        // 膠囊形，沒有邊框也沒有預設底色；選到與滑過才上色
         border-radius: 12px;
-        // 沒有邊框也沒有預設底色；選到與滑過才上色
-        background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.accent.with-alpha(0.05) : transparent;
+        background: root.entry.key == root.selected ? Theme.accent-soft : touch.has-hover ? Theme.accent.with-alpha(0.05) : transparent;
 
         touch := TouchArea {
             clicked => {
-                root.select();
+                root.select(root.entry.key);
                 if (root.entry.expandable && !root.entry.expanded) {
                     root.expand(true);
                 }
@@ -87,21 +175,14 @@ component TreeRow inherits Rectangle {
                     title: "新增 worktree…";
                     enabled: root.entry.kind == "repository" || root.entry.kind == "worktree";
                     activated => {
-                        root.action("new-worktree");
-                    }
-                }
-                MenuItem {
-                    title: "重新命名…";
-                    enabled: root.entry.kind == "session";
-                    activated => {
-                        root.action("rename");
+                        root.action(root.entry.key, "new-worktree");
                     }
                 }
                 MenuItem {
                     title: "用 " + Inspector.folder-app + " 開啟資料夾";
                     enabled: root.entry.key != "others";
                     activated => {
-                        root.action("open-folder");
+                        root.action(root.entry.key, "open-folder");
                     }
                 }
                 MenuSeparator { }
@@ -109,21 +190,14 @@ component TreeRow inherits Rectangle {
                     title: "從清單移除";
                     enabled: root.entry.is-root;
                     activated => {
-                        root.action("remove-root");
+                        root.action(root.entry.key, "remove-root");
                     }
                 }
                 MenuItem {
                     title: "移除 worktree…";
                     enabled: root.entry.kind == "worktree";
                     activated => {
-                        root.action("remove-worktree");
-                    }
-                }
-                MenuItem {
-                    title: "移除 session 紀錄";
-                    enabled: root.entry.kind == "session";
-                    activated => {
-                        root.action("remove-session");
+                        root.action(root.entry.key, "remove-worktree");
                     }
                 }
             }
@@ -135,14 +209,11 @@ component TreeRow inherits Rectangle {
 
             // icon 跟第一行文字對齊（卡片有兩行時不置中）
             Icon {
-                icon: root.entry.kind == "session" ? @image-url("../icons/claude.svg")
-                    : root.entry.kind == "repository" ? @image-url("../icons/repository.svg")
+                icon: root.entry.kind == "repository" ? @image-url("../icons/repository.svg")
                     : root.entry.kind == "worktree" ? @image-url("../icons/worktree.svg")
                     : @image-url("../icons/folder.svg");
-                // session 用 AI 的品牌色，repo 與 worktree 用強調色
-                tint: root.entry.kind == "session" ? #d97757
-                    : root.entry.kind == "repository" || root.entry.kind == "worktree" ? Theme.accent
-                    : Theme.secondary;
+                // repo 與 worktree 用強調色
+                tint: root.entry.kind == "repository" || root.entry.kind == "worktree" ? Theme.accent : Theme.secondary;
                 size: 14px;
                 y: root.title-center - 2px - self.height / 2;
             }
@@ -158,29 +229,10 @@ component TreeRow inherits Rectangle {
                     font-weight: root.entry.kind == "repository" ? 600 : 400;
                     overflow: elide;
                 }
-                // 第二行：分支、MR、agent 概況（有才畫）
+                // 第二行：分支、MR、收合時的 agent 概況（有才畫）
                 if root.two-lines: HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    // agent 卡片的第二行：狀態點與狀態（orca 的樣式）
-                    if root.entry.kind == "session" && root.entry.state != "": HorizontalLayout {
-                        spacing: 5px;
-                        Rectangle {
-                            width: 6px;
-                            height: 6px;
-                            y: (parent.height - self.height) / 2;
-                            border-radius: 3px;
-                            background: root.entry.tone == 1 ? Theme.git-added
-                                : root.entry.tone == 2 ? Theme.warning
-                                : root.entry.tone == 3 ? Theme.accent
-                                : Theme.tertiary;
-                        }
-                        Text {
-                            text: root.entry.state;
-                            color: root.entry.tone == 2 ? Theme.warning : Theme.secondary;
-                            font-size: Theme.font-small;
-                        }
-                    }
                     if root.entry.branch != "": Text {
                         text: root.entry.branch;
                         color: Theme.secondary;
@@ -203,11 +255,26 @@ component TreeRow inherits Rectangle {
                 }
             }
             Text {
-                text: root.entry.kind == "session" ? "" : root.entry.tag;
+                text: root.entry.tag;
                 color: Theme.tertiary;
                 font-size: Theme.font-small;
                 vertical-alignment: center;
             }
+        }
+    }
+
+    // 這張卡片裡的 agent
+    for agent[index] in root.entry.agents: AgentLine {
+        x: root.entry.depth * root.step + 22px;
+        y: root.header + index * root.agent-height;
+        width: parent.width - self.x;
+        agent: agent;
+        selected: agent.key == root.selected;
+        select => {
+            root.select(agent.key);
+        }
+        action(name) => {
+            root.action(agent.key, name);
         }
     }
 }
@@ -309,15 +376,15 @@ export component Sidebar inherits Rectangle {
         ListView {
             for row in root.rows: TreeRow {
                 entry: row;
-                selected: row.key == root.selected;
-                select => {
-                    root.select(row.key);
+                selected: root.selected;
+                select(key) => {
+                    root.select(key);
                 }
                 expand(open) => {
                     root.expand(row.key, open);
                 }
-                action(name) => {
-                    root.row-action(row.key, name);
+                action(key, name) => {
+                    root.row-action(key, name);
                 }
             }
         }

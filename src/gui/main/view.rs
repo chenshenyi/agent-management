@@ -141,7 +141,7 @@ pub fn apply(window: &AppWindow, frame: Frame, chips: &Chips<'_>) {
     let rows = cards::build(&frame.lines, &frame.roots, &frame.selected, chips);
     // 內容沒變就不換掉清單，捲動位置才不會每秒跳回去
     let current = window.get_rows();
-    if current.row_count() != rows.len() || current.iter().zip(&rows).any(|(old, new)| old != *new) {
+    if current.row_count() != rows.len() || current.iter().zip(&rows).any(|(old, new)| !cards::same(&old, new)) {
         window.set_rows(list(rows));
     }
     window.set_selected(frame.selected.as_str().into());

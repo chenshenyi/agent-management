@@ -3,11 +3,12 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use slint::{Model as _, SharedString};
+use slint::{Model as _, ModelRc, SharedString};
 
 use super::forge::{Forge, Lookup};
 use super::view::Frame;
-use crate::gui::ui::{AppWindow, Row};
+use super::view::list;
+use crate::gui::ui::{AgentRow, AppWindow, Row};
 use crate::model::panel::Display;
 use crate::model::session::{PROVIDER, State};
 use crate::model::workspace::arrange;
@@ -67,23 +68,67 @@ pub fn merge_request_targets(frame: &Frame) -> Vec<(PathBuf, String)> {
         .collect()
 }
 
+/// 一張卡片：資料夾、repo、worktree，或「其他」，加上開在它裡面的 agent
+struct Card<'line> {
+    line: &'line Line,
+    agents: Vec<&'line Line>,
+}
+
+/// 把攤平的列折成卡片：緊接在卡片後面、深一層的 session 是那張卡片裡的 agent（`tree::lines` 把它們排在最前面）
+fn fold(lines: &[Line]) -> Vec<Card<'_>> {
+    let mut cards: Vec<Card<'_>> = Vec::new();
+    for line in lines {
+        match (&line.item, cards.last_mut()) {
+            (Item::Session { .. }, Some(card)) => card.agents.push(line),
+            (Item::Session { .. }, None)
+            | (Item::Folder { .. } | Item::Repository { .. } | Item::Worktree { .. } | Item::Others, _) => {
+                cards.push(Card { line, agents: Vec::new() });
+            }
+        }
+    }
+    cards
+}
+
+fn tone(state: State) -> i32 {
+    match state {
+        State::Running | State::InTerminal => 1,
+        State::NeedsInput | State::NeedsApproval | State::Blocked | State::Failed => 2,
+        State::Done => 3,
+        State::NoReport | State::Interrupted | State::Idle => 0,
+    }
+}
+
+fn agent(line: &Line, chips: &Chips<'_>) -> AgentRow {
+    let state = match &line.item {
+        Item::Session { state, .. } => Some(*state).filter(|_| chips.display.agent),
+        Item::Folder { .. } | Item::Repository { .. } | Item::Worktree { .. } | Item::Others => None,
+    };
+    AgentRow {
+        key: line.item.key().into(),
+        label: line.label.as_str().into(),
+        state: state.map_or_default(State::label).into(),
+        tone: state.map_or(0, tone),
+        tag: line.tag.as_str().into(),
+    }
+}
+
 /// 一列的導引線與底色層數
 pub struct Guide {
     mask: u32,
     last: bool,
     shade: usize,
+    branching: bool,
 }
 
-fn row(line: &Line, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Guide) -> Row {
-    let (kind, state) = match &line.item {
-        Item::Folder { .. } | Item::Others => ("folder", None),
-        Item::Repository { .. } => ("repository", None),
-        Item::Worktree { .. } => ("worktree", None),
-        Item::Session { state, .. } => ("session", Some(*state)),
+fn row(card: &Card<'_>, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Guide) -> Row {
+    let line = card.line;
+    let kind = match &line.item {
+        Item::Folder { .. } | Item::Others | Item::Session { .. } => "folder",
+        Item::Repository { .. } => "repository",
+        Item::Worktree { .. } => "worktree",
     };
     let display = chips.display;
     let (mr, mr_state) = merge_request(line, chips);
-    let is_session = matches!(line.item, Item::Session { .. });
     // worktree 的名稱本來就是分支；不顯示分支時換成資料夾名稱
     let label = match &line.item {
         Item::Worktree { path, .. } if !display.branch => {
@@ -93,6 +138,9 @@ fn row(line: &Line, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Guide)
             line.label.clone()
         }
     };
+    // agent 就在卡片裡面看得到；收合時才用一句話概況
+    let collapsed = line.expandable && !line.expanded;
+    let agents: Vec<AgentRow> = card.agents.iter().map(|one| agent(one, chips)).collect();
     Row {
         key: line.item.key().into(),
         is_root: line.item.key().strip_prefix("dir:").is_some_and(|path| roots.contains(Path::new(path))),
@@ -106,51 +154,56 @@ fn row(line: &Line, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Guide)
         guides: i32::try_from(guide.mask).unwrap_or_default(),
         last: guide.last,
         shade: i32::try_from(guide.shade).unwrap_or_default(),
-        provider: if is_session { PROVIDER.into() } else { SharedString::new() },
-        agent: if display.agent && !is_session { agent_summary(line).into() } else { SharedString::new() },
+        provider: PROVIDER.into(),
+        agent: if display.agent && collapsed { agent_summary(line).into() } else { SharedString::new() },
         label: label.into(),
         tag: line.tag.as_str().into(),
         kind: kind.into(),
-        state: state.filter(|_| display.agent).map_or_default(State::label).into(),
-        tone: match state.filter(|_| display.agent) {
-            Some(State::Running | State::InTerminal) => 1,
-            Some(State::NeedsInput | State::NeedsApproval | State::Blocked | State::Failed) => 2,
-            Some(State::Done) => 3,
-            Some(State::NoReport | State::Interrupted | State::Idle) | None => 0,
-        },
+        state: SharedString::new(),
+        tone: 0,
         depth: i32::try_from(line.depth).unwrap_or(i32::MAX),
         expandable: line.expandable,
         expanded: line.expanded,
-        attention: display.agent
-            && (matches!(state, Some(State::NeedsInput | State::NeedsApproval | State::Blocked | State::Failed))
-                || line.attention > 0),
+        attention: display.agent && collapsed && line.attention > 0,
+        branching: guide.branching,
+        agents: list(agents),
     }
 }
 
-/// 全部的列：導引線與底色層數由攤平的順序算出
+/// 全部的卡片：導引線與底色層數由攤平的順序算出
 pub fn build(lines: &[Line], roots: &BTreeSet<PathBuf>, selected: &str, chips: &Chips<'_>) -> Vec<Row> {
-    let depths: Vec<usize> = lines.iter().map(|line| line.depth).collect();
-    let chosen = lines.iter().position(|line| line.item.key() == selected);
-    let guides = arrange::rails(&depths).into_iter().zip(arrange::shades(&depths, chosen));
-    lines
+    let cards = fold(lines);
+    let depths: Vec<usize> = cards.iter().map(|card| card.line.depth).collect();
+    let chosen = cards
         .iter()
+        .position(|card| card.line.item.key() == selected || card.agents.iter().any(|one| one.item.key() == selected));
+    let guides = arrange::rails(&depths).into_iter().zip(arrange::shades(&depths, chosen));
+    cards
+        .iter()
+        .enumerate()
         .zip(guides)
-        .map(|(line, ((mask, last), shade))| row(line, roots, chips, &Guide { mask, last, shade }))
+        .map(|((index, card), ((mask, last), shade))| {
+            let branching = depths.get(index.saturating_add(1)).is_some_and(|&next| next > card.line.depth);
+            row(card, roots, chips, &Guide { mask, last, shade, branching })
+        })
         .collect()
 }
 
-/// 選到的列換了：馬上重算每一列的底色，不等整份資料算完
+/// 兩列內容一樣嗎：卡片裡的 agent 是另一個 model，不能直接用 `==`（只比指標）
+pub fn same(old: &Row, new: &Row) -> bool {
+    let bare = |row: &Row| Row { agents: ModelRc::default(), ..row.clone() };
+    old.agents.iter().eq(new.agents.iter()) && bare(old) == bare(new)
+}
+
+/// 選到的卡片（或它裡面的 agent）換了：馬上重算每張卡片的底色，不等整份資料算完
 pub fn highlight(window: &AppWindow, selected: &str) {
     window.set_selected(selected.into());
     let rows = window.get_rows();
-    let depths: Vec<usize> = (0..rows.row_count())
-        .filter_map(|index| rows.row_data(index))
-        .map(|row| usize::try_from(row.depth).unwrap_or_default())
-        .collect();
-    let chosen =
-        (0..rows.row_count()).position(|index| rows.row_data(index).is_some_and(|row| row.key.as_str() == selected));
+    let all: Vec<Row> = (0..rows.row_count()).filter_map(|index| rows.row_data(index)).collect();
+    let depths: Vec<usize> = all.iter().map(|row| usize::try_from(row.depth).unwrap_or_default()).collect();
+    let chosen = all.iter().position(|row| row.key.as_str() == selected || row.agents.iter().any(|one| one.key.as_str() == selected));
     for (index, shade) in arrange::shades(&depths, chosen).into_iter().enumerate() {
-        let Some(mut row) = rows.row_data(index) else {
+        let Some(mut row) = all.get(index).cloned() else {
             continue;
         };
         let shade = i32::try_from(shade).unwrap_or_default();

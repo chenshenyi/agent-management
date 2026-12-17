@@ -204,11 +204,9 @@ fn copy(gui: &Gui, text: &str) {
             }
             child.wait()
         });
-    gui.say(&if outcome.is_ok_and(|status| status.success()) {
-        "已拷貝".to_owned()
-    } else {
-        "拷貝失敗".to_owned()
-    });
+    if !outcome.is_ok_and(|status| status.success()) {
+        gui.say("拷貝失敗");
+    }
 }
 
 fn open_external(gui: &Gui) {
