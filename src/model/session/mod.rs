@@ -57,6 +57,9 @@ pub enum Mode {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Exit {
     pub code: Option<i32>,
+    /// 背景執行時因為需要確認而被拒絕的動作（例：`WebFetch：https://…`）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub denied: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +68,8 @@ pub enum State {
     InTerminal,
     Done,
     NeedsInput,
+    /// 有動作因為背景執行沒人能按確認而被拒絕，要在終端機接手才能繼續
+    NeedsApproval,
     Blocked,
     Failed,
     NoReport,
@@ -80,6 +85,9 @@ impl State {
             Some(Mode::Terminal) => return Self::InTerminal,
             None => {}
         }
+        if exit.is_some_and(|one| !one.denied.is_empty()) {
+            return Self::NeedsApproval;
+        }
         if let Some(delivery) = delivery {
             return delivery.report.as_ref().map_or(Self::NoReport, |report| match report.status {
                 Verdict::Done => Self::Done,
@@ -89,7 +97,7 @@ impl State {
             });
         }
         match exit {
-            Some(Exit { code: Some(0) }) => Self::NoReport,
+            Some(Exit { code: Some(0), .. }) => Self::NoReport,
             Some(_) => Self::Failed,
             None => Self::Interrupted,
         }
@@ -102,6 +110,7 @@ impl State {
             Self::InTerminal => "in_terminal",
             Self::Done => "done",
             Self::NeedsInput => "needs_input",
+            Self::NeedsApproval => "needs_approval",
             Self::Blocked => "blocked",
             Self::Failed => "failed",
             Self::NoReport => "no_report",
@@ -116,6 +125,7 @@ impl State {
             Self::InTerminal => "終端機中",
             Self::Done => "完成",
             Self::NeedsInput => "等你回覆",
+            Self::NeedsApproval => "需要確認",
             Self::Blocked => "卡住",
             Self::Failed => "失敗",
             Self::NoReport => "沒有回報",
@@ -138,8 +148,10 @@ mod tests {
             (None, Some(1), State::Failed),
             (None, None, State::Interrupted),
         ];
+        let denied = Exit { code: Some(0), denied: vec!["WebFetch：https://example.com".to_owned()] };
+        assert_eq!(State::derive(None, None, Some(&denied)), State::NeedsApproval);
         for (holder, code, expected) in cases {
-            let exit = code.map(|code| Exit { code: Some(code) });
+            let exit = code.map(|code| Exit { code: Some(code), denied: Vec::new() });
             assert_eq!(State::derive(holder, None, exit.as_ref()), expected, "{holder:?} {code:?}");
         }
     }

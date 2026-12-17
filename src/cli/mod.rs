@@ -87,6 +87,8 @@ enum Action {
     Rename { id: String, title: String },
     /// 用設定的 App 開資料夾
     Folder { path: PathBuf },
+    /// 在資料夾開一個單純的終端機（不是 session）
+    Terminal { path: Option<PathBuf> },
     /// 用設定的 App 開檔案
     OpenFile { path: PathBuf },
     /// 資料夾的待辦清單
@@ -165,6 +167,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Adopt { id, dir, title } => session::adopt(&context, output, &id, dir, title.as_deref()),
         Action::Rename { id, title } => session::rename(&context, output, &id, &title),
         Action::Folder { path } => workspace::folder(&context, &path),
+        Action::Terminal { path } => workspace::terminal(&context, path),
         Action::OpenFile { path } => open_file(&context, &path),
         Action::Todo(action) => todo::run(&context, output, action),
         Action::File(action) => fileops::run(output, action),

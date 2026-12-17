@@ -54,12 +54,15 @@ fn detail(shown: Shown) -> Detail {
         Some(Delivery { report: Some(report), .. }) => Some(report),
         other => {
             let problem = other.map(|one| [one.problem, one.raw].into_iter().flatten().collect::<Vec<_>>());
-            detail.notice = problem.map_or(log, |parts| parts.join("\n\n")).into();
+            detail.notice = problem.map_or_else(|| log.clone(), |parts| parts.join("\n\n")).into();
             let earlier = previous.and_then(|one| one.report);
             detail.previous = earlier.is_some();
             earlier
         }
     };
+    if state == State::NeedsApproval {
+        detail.notice = log.into();
+    }
     if let Some(report) = report {
         detail.summary = report.summary.into();
         detail.changes = bullets(&report.changes);
@@ -112,7 +115,18 @@ pub fn compute(
     {
         let delivery = context.store.delivery(&session.id)?;
         let previous = context.store.previous(&session.id)?;
-        let log = if state == State::Failed { context.store.log_tail(&session.id) } else { String::new() };
+        let log = match state {
+            State::Failed => context.store.log_tail(&session.id),
+            State::NeedsApproval => context.store.approval_notice(&session.id),
+            State::Running
+            | State::InTerminal
+            | State::Done
+            | State::NeedsInput
+            | State::Blocked
+            | State::NoReport
+            | State::Interrupted
+            | State::Idle => String::new(),
+        };
         let config = claude::config_directory(&context.local.home);
         let last_reply = transcripts::last_reply_of(&config, &session.id).unwrap_or_default();
         Some(Shown { session, state, delivery, previous, log, last_reply })

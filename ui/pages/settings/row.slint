@@ -1,7 +1,7 @@
 import { SettingRow, Settings } from "state.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
-import { Caption, TextArea, TextField } from "../../controls/field.slint";
+import { Body, Caption, TextArea, TextField } from "../../controls/field.slint";
 import { Select } from "../../controls/select.slint";
 
 // 區塊裡列與列之間的分隔線
@@ -32,12 +32,9 @@ export component SettingLine inherits Rectangle {
             alignment: center;
             width: 240px;
             spacing: 2px;
-            Text {
+            Body {
                 text: root.setting.label;
-                color: Theme.text;
-                font-size: Theme.font-body;
                 font-weight: 500;
-                wrap: word-wrap;
             }
             Caption {
                 text: root.setting.help;

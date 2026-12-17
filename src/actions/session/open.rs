@@ -5,11 +5,13 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
+
+use jiff::Timestamp;
 
 use crate::actions::{Context, executable};
 use crate::model::session::claude::{self, quote};
-use crate::model::session::{Mode, Session};
+use crate::model::session::{Exit, Mode, Session};
 use crate::system::claude::supports;
 use crate::system::config::SCRIPT_PLACEHOLDER;
 use crate::system::paths::{self, Local};
@@ -92,6 +94,30 @@ fn launch(command: &[String], script: &Path) -> Outcome {
     if status.success() { Ok(()) } else { Err(Problem::Fatal(format!("{program} 開終端機失敗（{status}）"))) }
 }
 
+/// 在資料夾開一個單純的終端機（不是 session）
+pub fn shell(context: &Context, directory: &Path) -> Outcome {
+    if !directory.is_dir() {
+        return Err(Problem::Refused(format!("{} 不是資料夾", directory.display())));
+    }
+    let folder = context.local.cache().join("shell");
+    fs::create_dir_all(&folder).map_err(|error| Problem::io("建立", &folder, &error))?;
+    // 終端機是非同步開腳本的，每次用不同的檔名，舊的一小時後清掉
+    let stale = SystemTime::now().checked_sub(Duration::from_secs(3600));
+    for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+        if entry.metadata().and_then(|one| one.modified()).is_ok_and(|time| Some(time) < stale) {
+            drop(fs::remove_file(entry.path()));
+        }
+    }
+    let name = format!("shell-{}.command", Timestamp::now().as_nanosecond());
+    let script = folder.join(name);
+    let text =
+        format!("#!/bin/sh\ncd {} || exit 1\nexec \"${{SHELL:-/bin/zsh}}\" -l\n", quote(&directory.to_string_lossy()));
+    fs::write(&script, text)
+        .and_then(|()| fs::set_permissions(&script, Permissions::from_mode(0o700)))
+        .map_err(|error| Problem::io("寫入", &script, &error))?;
+    launch(&context.config.terminal.argv(), &script)
+}
+
 /// 用設定的 App 開資料夾
 pub fn folder(context: &Context, directory: &Path) -> Outcome {
     let app = &context.config.open.folder;
@@ -107,6 +133,10 @@ pub fn folder(context: &Context, directory: &Path) -> Outcome {
 pub fn attach(context: &Context, id: &str) -> Outcome {
     let session = context.store.find(id)?;
     let _lease = context.store.acquire(&session.id, Mode::Terminal)?;
+    // 接手就是要來確認的，之前被拒絕的提醒到此為止
+    if let Some(exit) = context.store.exit(&session.id)?.filter(|one| !one.denied.is_empty()) {
+        context.store.save_exit(&session.id, &Exit { denied: Vec::new(), ..exit })?;
+    }
     let settings_file = context.store.cache_directory(&session.id)?.join(SETTINGS);
     fs::write(&settings_file, claude::settings(&executable()?, &session.id, false))
         .map_err(|error| Problem::io("寫入", &settings_file, &error))?;

@@ -12,6 +12,19 @@ component Code inherits Text {
     vertical-alignment: center;
 }
 
+// 內文可以選取、拷貝（一次一行）；行號不是 TextInput，選取時不會跟著進去
+component CodeText inherits TextInput {
+    read-only: true;
+    single-line: true;
+    wrap: no-wrap;
+    color: Theme.text;
+    font-family: "Menlo";
+    font-size: 12px;
+    vertical-alignment: center;
+    selection-background-color: Theme.accent.with-alpha(0.4);
+    selection-foreground-color: Theme.text;
+}
+
 export component ViewerPage inherits VerticalLayout {
     spacing: 8px;
 
@@ -126,7 +139,7 @@ export component ViewerPage inherits VerticalLayout {
                     color: Theme.tertiary;
                     horizontal-alignment: right;
                 }
-                if line.kind != 4: Code {
+                if line.kind != 4: CodeText {
                     x: list.gutter;
                     height: 100%;
                     text: line.text;

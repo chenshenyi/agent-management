@@ -47,6 +47,8 @@ const PROMPT: &str = "依照使用者給的 diff 寫一則 git commit message。
 pub struct OpenWith {
     /// 開資料夾用的 App
     pub folder: String,
+    /// 開純文字檔的 App（沒有指定副檔名的 App 時用）；空的是照系統預設
+    pub text: String,
     /// 看 diff 用的 App；空的是未設定
     pub diff: String,
     /// 副檔名（不含點）→ App
@@ -55,7 +57,7 @@ pub struct OpenWith {
 
 impl Default for OpenWith {
     fn default() -> Self {
-        Self { folder: "Finder".to_owned(), diff: String::new(), files: BTreeMap::new() }
+        Self { folder: "Finder".to_owned(), text: "TextEdit".to_owned(), diff: String::new(), files: BTreeMap::new() }
     }
 }
 
@@ -92,6 +94,8 @@ pub struct Claude {
     pub model: Option<String>,
     /// 只用在無頭執行；接手後的互動 session 照 Claude Code 自己的設定
     pub permission_mode: String,
+    /// 背景執行有動作因為需要確認被拒絕時：`terminal` 自動開終端機接手，`notice` 只在 session 頁提醒
+    pub when_denied: String,
     /// 每次啟動 claude 都加上的參數
     pub extra_args: Vec<String>,
 }
@@ -108,6 +112,7 @@ impl Default for Claude {
             program: "claude".to_owned(),
             model: None,
             permission_mode: "acceptEdits".to_owned(),
+            when_denied: "terminal".to_owned(),
             extra_args: Vec::new(),
         }
     }

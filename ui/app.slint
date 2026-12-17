@@ -43,6 +43,7 @@ export component AppWindow inherits Window {
     callback rescan();
     callback settings();
     callback open-session();
+    callback open-terminal();
     callback new-worktree();
     callback location-settings();
     callback set-parent(int);
@@ -92,6 +93,9 @@ export component AppWindow inherits Window {
         }
         open-session => {
             root.open-session();
+        }
+        open-terminal => {
+            root.open-terminal();
         }
         new-worktree => {
             root.new-worktree();

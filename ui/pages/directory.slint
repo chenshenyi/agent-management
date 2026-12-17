@@ -2,7 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Place, Theme } from "../theme.slint";
 import { Inspector } from "inspector/state.slint";
 import { ActionButton, ButtonStyle } from "../controls/button.slint";
-import { Caption, Heading } from "../controls/field.slint";
+import { Caption, Heading, SelectableLine } from "../controls/field.slint";
 import { Select } from "../controls/select.slint";
 
 // 資料夾、repo、worktree 的頁面：歷史 session。開 session、新增 worktree、設定、用 App 開資料夾在標題列的按鈕
@@ -61,22 +61,18 @@ export component DirectoryPane inherits ScrollView {
                     alignment: center;
                     spacing: 2px;
                     horizontal-stretch: 1;
-                    Text {
+                    SelectableLine {
                         text: entry.title;
-                        color: Theme.text;
-                        font-size: Theme.font-body;
-                        overflow: elide;
                     }
                     // 最後一則 AI 回覆的開頭
-                    if entry.preview != "": Text {
+                    if entry.preview != "": SelectableLine {
                         text: entry.preview;
-                        color: Theme.secondary;
+                        tint: Theme.secondary;
                         font-size: Theme.font-small;
-                        overflow: elide;
                     }
-                    Text {
+                    SelectableLine {
                         text: entry.managed ? entry.when + " · 已在側欄" : entry.when;
-                        color: Theme.tertiary;
+                        tint: Theme.tertiary;
                         font-size: Theme.font-small;
                     }
                 }

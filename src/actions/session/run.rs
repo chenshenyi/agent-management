@@ -10,7 +10,7 @@ use std::time::Duration;
 use crate::actions::{Context, executable};
 use crate::model::session::{
     Exit, Mode, Session, claude,
-    store::{LOG, PROMPT},
+    store::{LOG, OUTPUT, PROMPT},
 };
 use crate::system::claude::supports;
 use crate::system::paths;
@@ -58,14 +58,27 @@ pub fn start(context: &Context, session: &Session, prompt: &str) -> Outcome {
 /// `run` 子命令：執行到 claude 結束
 pub fn execute(context: &Context, id: &str) -> Outcome {
     let session = context.store.find(id)?;
-    let _lease = context.store.acquire(&session.id, Mode::Headless)?;
+    let lease = context.store.acquire(&session.id, Mode::Headless)?;
     let result = run_claude(context, &session);
-    let code = *result.as_ref().unwrap_or(&None);
-    context.store.save_exit(&session.id, &Exit { code })?;
+    let (code, denied) = result.as_ref().map_or((None, Vec::new()), Clone::clone);
+    context.store.save_exit(&session.id, &Exit { code, denied: denied.clone() })?;
+    // 放掉鎖才能開終端機接手
+    drop(lease);
+    if !denied.is_empty() && context.config.claude.when_denied == "terminal" {
+        let prompt = format!(
+            "剛才背景執行時，這些動作因為需要確認被拒絕：\n- {}\n請再試一次，我會在這裡確認。",
+            denied.join("\n- ")
+        );
+        context.store.set_pending(&session.id, Some(&prompt))?;
+        super::open::open(context, &session, false)?;
+    }
     result.map(drop)
 }
 
-fn run_claude(context: &Context, session: &Session) -> Outcome<Option<i32>> {
+/// 結束碼與被拒絕的動作
+type Finished = (Option<i32>, Vec<String>);
+
+fn run_claude(context: &Context, session: &Session) -> Outcome<Finished> {
     let directory = context.store.state_directory(&session.id);
     let log_path = directory.join(LOG);
     let mut log = File::options()
@@ -73,7 +86,15 @@ fn run_claude(context: &Context, session: &Session) -> Outcome<Option<i32>> {
         .append(true)
         .open(&log_path)
         .map_err(|error| Problem::io("開啟", &log_path, &error))?;
-    let outcome = spawn_and_wait(context, session, &log);
+    let outcome = spawn_and_wait(context, session, &log).map(|code| {
+        let output = context.store.state_directory(&session.id).join(OUTPUT);
+        let parsed = fs::read_to_string(&output).ok().and_then(|text| claude::parse_output(&text));
+        // 記錄裡放人看得懂的回覆；不是 JSON 的（例：啟動就失敗）原樣留著
+        let text =
+            parsed.as_ref().map_or_else(|| fs::read_to_string(&output).unwrap_or_default(), |one| one.reply.clone());
+        drop(writeln!(log, "{text}"));
+        (code, parsed.map_or_default(|one| one.denied))
+    });
     if let Err(problem) = &outcome {
         writeln!(log, "{problem}").map_err(|error| Problem::io("寫入", &log_path, &error))?;
     }
@@ -91,13 +112,15 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
     let exists = claude::conversation_exists(&context.local.home, &session.id);
     let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
     let duplicate = |error| Problem::Fatal(format!("無法寫入執行記錄：{error}"));
+    let output_path = context.store.state_directory(&session.id).join(OUTPUT);
+    let output = File::create(&output_path).map_err(|error| Problem::io("建立", &output_path, &error))?;
     let mut command = paths::command(&config.program);
     command
         .args(claude::headless_args(config, &settings_file, &session.id, exists, stable))
         .current_dir(&session.directory)
         .env_remove("CLAUDECODE")
         .stdin(Stdio::piped())
-        .stdout(log.try_clone().map_err(duplicate)?)
+        .stdout(output)
         .stderr(log.try_clone().map_err(duplicate)?);
     let failed = |error| Problem::Fatal(format!("執行 {} 失敗：{error}", config.program));
     let mut child = command.spawn().map_err(failed)?;

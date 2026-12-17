@@ -23,6 +23,8 @@ const HOLDER: &str = "holder.json";
 const LOCK: &str = "run.lock";
 const PENDING: &str = "pending.txt";
 pub const LOG: &str = "run.log";
+/// `--output-format json` 的結果（一行 JSON）
+pub const OUTPUT: &str = "run.json";
 pub const PROMPT: &str = "prompt.txt";
 const LOG_TAIL_LINES: usize = 20;
 
@@ -169,6 +171,18 @@ impl Store {
         read_json(&self.state_directory(id).join(EXIT))
     }
 
+    /// 給人看的說明：背景執行拒絕了哪些動作、要怎麼處理；沒有被拒絕的動作是空的
+    pub fn approval_notice(&self, id: &str) -> String {
+        let denied = self.exit(id).ok().flatten().map_or_default(|one| one.denied);
+        if denied.is_empty() {
+            return String::new();
+        }
+        format!(
+            "背景執行沒人能按確認，這些動作被拒絕了：\n- {}\n按「在終端機查看」接手，在那裡確認。",
+            denied.join("\n- ")
+        )
+    }
+
     pub fn save_exit(&self, id: &str, exit: &Exit) -> Outcome {
         write_json(&self.state_directory(id).join(EXIT), exit)
     }
@@ -199,6 +213,7 @@ impl Store {
             self.data_directory(id).join(PROMPT),
             self.state_directory(id).join(EXIT),
             self.state_directory(id).join(LOG),
+            self.state_directory(id).join(OUTPUT),
         ];
         for path in stale {
             match fs::remove_file(&path) {

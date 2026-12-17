@@ -2,22 +2,66 @@
 
 import { Theme } from "../theme.slint";
 
-export component Heading inherits Text {
+// 唯讀但可以選取、拷貝（Cmd+C、右鍵）的文字。Slint 的 Text 不能選，所以用唯讀的 TextInput
+export component SelectableText inherits TextInput {
+    read-only: true;
+    single-line: false;
+    wrap: word-wrap;
     color: Theme.text;
+    font-size: Theme.font-body;
+    selection-background-color: Theme.accent.with-alpha(0.4);
+    selection-foreground-color: Theme.text;
+    // 唯讀的文字取得焦點時不畫游標
+    cursor-position-changed(position) => { }
+}
+
+// 一行、放不下時切掉（SelectableText 沒有 elide），仍可選取
+export component SelectableLine inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: Theme.text;
+    in property <length> font-size: Theme.font-body;
+    clip: true;
+    preferred-height: line.preferred-height;
+    line := SelectableText {
+        x: 0px;
+        width: max(parent.width, self.preferred-width);
+        text: root.text;
+        color: root.tint;
+        font-size: root.font-size;
+        single-line: true;
+        wrap: no-wrap;
+    }
+}
+
+// Cmd+字母的編輯快捷鍵。注音等非英文鍵盤開著時，系統回報的可能是注音符號（鍵位同大千式），
+// 照字母對不上就貼不上、複製不了，所以兩種都認
+global EditKeys {
+    public pure function action(text: string, shift: bool) -> string {
+        if (text == "v" || text == "ㄒ") {
+            return "paste";
+        } else if (text == "c" || text == "ㄏ") {
+            return "copy";
+        } else if (text == "x" || text == "ㄌ") {
+            return "cut";
+        } else if (text == "a" || text == "ㄇ") {
+            return "select-all";
+        } else if (text == "z" || text == "ㄈ") {
+            return shift ? "redo" : "undo";
+        }
+        return "";
+    }
+}
+
+export component Heading inherits SelectableText {
     font-size: Theme.font-heading;
     font-weight: 600;
 }
 
-export component Body inherits Text {
-    color: Theme.text;
-    font-size: Theme.font-body;
-    wrap: word-wrap;
-}
+export component Body inherits SelectableText { }
 
-export component Caption inherits Text {
+export component Caption inherits SelectableText {
     color: Theme.secondary;
     font-size: Theme.font-small;
-    wrap: word-wrap;
 }
 
 export component TextField inherits Rectangle {
@@ -31,6 +75,16 @@ export component TextField inherits Rectangle {
     out property <bool> has-focus: input.has-focus;
     callback edited(string);
     callback accepted(string);
+    function edit(action: string) -> EventResult {
+        if (action == "paste") { input.paste(); }
+        else if (action == "copy") { input.copy(); }
+        else if (action == "cut") { input.cut(); }
+        else if (action == "select-all") { input.select-all(); }
+        else if (action == "undo") { input.undo(); }
+        else if (action == "redo") { input.redo(); }
+        else { return reject; }
+        return accept;
+    }
     accessible-role: text-input;
     accessible-enabled: root.enabled;
     accessible-value <=> root.text;
@@ -75,6 +129,13 @@ export component TextField inherits Rectangle {
             overflow: elide;
             accessible-role: none;
         }
+        FocusScope {
+            capture-key-pressed(event) => {
+                if (event.modifiers.control && !event.modifiers.alt) {
+                    return root.edit(EditKeys.action(event.text, event.modifiers.shift));
+                }
+                return reject;
+            }
         // 右鍵選單（cupertino LineEdit 也有，自己畫的輸入框要自己加）
         TouchArea {
             mouse-cursor: MouseCursor.text;
@@ -134,10 +195,11 @@ export component TextField inherits Rectangle {
             }
         }
         }
+        }
     }
 }
 
-// 多行輸入框：文字超出高度時跟著游標捲動
+// 多行輸入框：滑鼠滾輪、觸控板可以上下捲；游標移到看不見的地方會自動捲過去
 export component TextArea inherits Rectangle {
     in property <bool> framed: true;
     // Shift+Enter；單獨按 Enter 是換行（輸入法確認選字也用 Enter，不去攔）
@@ -147,6 +209,16 @@ export component TextArea inherits Rectangle {
     in property <bool> enabled <=> input.enabled;
     forward-focus: input;
     min-height: 80px;
+    function edit(action: string) -> EventResult {
+        if (action == "paste") { input.paste(); }
+        else if (action == "copy") { input.copy(); }
+        else if (action == "cut") { input.cut(); }
+        else if (action == "select-all") { input.select-all(); }
+        else if (action == "undo") { input.undo(); }
+        else if (action == "redo") { input.redo(); }
+        else { return reject; }
+        return accept;
+    }
     opacity: root.enabled ? 1 : 0.5;
     border-radius: Theme.radius-small;
     background: Theme.input;
@@ -173,31 +245,37 @@ export component TextArea inherits Rectangle {
                     root.submitted();
                     return accept;
                 }
+                if (event.modifiers.control && !event.modifiers.alt) {
+                    return root.edit(EditKeys.action(event.text, event.modifiers.shift));
+                }
                 return reject;
             }
-        TouchArea {
-            mouse-cursor: MouseCursor.text;
-        input := TextInput {
-            property <length> scroll: 0px;
-            x: 0px;
-            y: self.scroll;
-            width: parent.width;
-            height: max(parent.height, self.preferred-height);
-            single-line: false;
-            wrap: word-wrap;
-            color: Theme.text;
-            font-size: Theme.font-body;
-            selection-background-color: Theme.accent.with-alpha(0.4);
-            selection-foreground-color: Theme.text;
-            cursor-position-changed(position) => {
-                if position.y + self.scroll < 0px {
-                    self.scroll = -position.y;
-                } else if position.y + self.scroll > parent.height - 20px {
-                    self.scroll = parent.height - 20px - position.y;
+            flick := Flickable {
+                content-width: self.width;
+                content-height: input.height;
+                TouchArea {
+                    width: flick.content-width;
+                    height: input.height;
+                    mouse-cursor: MouseCursor.text;
+                    input := TextInput {
+                        width: parent.width;
+                        height: max(flick.height, self.preferred-height);
+                        single-line: false;
+                        wrap: word-wrap;
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        selection-background-color: Theme.accent.with-alpha(0.4);
+                        selection-foreground-color: Theme.text;
+                        cursor-position-changed(position) => {
+                            if position.y + flick.content-y < 0px {
+                                flick.content-y = -position.y;
+                            } else if position.y + 20px + flick.content-y > flick.height {
+                                flick.content-y = flick.height - 20px - position.y;
+                            }
+                        }
+                    }
                 }
             }
-        }
-        }
         }
     }
 }

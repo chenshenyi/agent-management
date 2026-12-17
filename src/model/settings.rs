@@ -4,6 +4,7 @@ use crate::system::config::{Change, Config};
 
 /// Claude Code `--permission-mode` 接受的值
 const PERMISSION_MODES: [&str; 6] = ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
+const WHEN_DENIED: [&str; 2] = ["terminal", "notice"];
 const MODELS: [&str; 4] = ["haiku", "sonnet", "opus", "fable"];
 /// 各副檔名用的 App：`open.files.<副檔名>`
 pub const FILES_PREFIX: &str = "open.files.";
@@ -43,7 +44,7 @@ const fn setting(key: &'static str, section: Section, label: &'static str, help:
     Setting { key, section, label, help, kind }
 }
 
-pub const SETTINGS: [Setting; 10] = [
+pub const SETTINGS: [Setting; 12] = [
     setting("terminal.app", Section::Terminal, "終端機 App", "「終端機」以外的沒有實測過", Kind::App),
     setting(
         "terminal.command",
@@ -58,8 +59,15 @@ pub const SETTINGS: [Setting; 10] = [
         "claude.permission_mode",
         Section::Run,
         "背景執行的權限模式",
-        "背景執行沒人能按確認：需要確認的動作會被拒絕",
+        "背景執行沒人能按確認，需要確認的動作會被拒絕（接手方式見「需要確認時」）",
         Kind::Choice(&PERMISSION_MODES),
+    ),
+    setting(
+        "claude.when_denied",
+        Section::Run,
+        "需要確認時",
+        "terminal：自動開終端機接手，在那裡按確認；notice：只在 session 頁提醒",
+        Kind::Choice(&WHEN_DENIED),
     ),
     setting(
         "claude.extra_args",
@@ -69,6 +77,13 @@ pub const SETTINGS: [Setting; 10] = [
         Kind::List,
     ),
     setting("open.folder", Section::Open, "資料夾", "右側欄文件分頁「開啟資料夾」用的 App", Kind::App),
+    setting(
+        "open.text",
+        Section::Open,
+        "純文字檔",
+        "沒有指定副檔名的 App 時，用它開純文字檔；空的照系統預設",
+        Kind::App,
+    ),
     setting("open.diff", Section::Open, "Diff", "給之後的檢視功能用", Kind::App),
     setting("commit.model", Section::Commit, "模型", "產生 commit message 用的模型", Kind::Suggestions(&MODELS)),
     setting(
@@ -89,8 +104,10 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
         "claude.program" => one(&config.claude.program),
         "claude.model" => one(config.claude.model.as_deref().unwrap_or_default()),
         "claude.permission_mode" => one(&config.claude.permission_mode),
+        "claude.when_denied" => one(&config.claude.when_denied),
         "claude.extra_args" => config.claude.extra_args.clone(),
         "open.folder" => one(&config.open.folder),
+        "open.text" => one(&config.open.text),
         "open.diff" => one(&config.open.diff),
         "commit.model" => one(&config.commit.model),
         "commit.prompt" => one(&config.commit.prompt),

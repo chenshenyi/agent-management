@@ -104,7 +104,18 @@ pub fn show(context: &Context, output: Output, id: &str) -> Outcome {
     let state = context.store.state(&found.id)?;
     let current = context.store.delivery(&found.id)?;
     let previous = context.store.previous(&found.id)?.and_then(|one| one.report);
-    let log = if state == State::Failed { context.store.log_tail(&found.id) } else { String::new() };
+    let log = match state {
+        State::Failed => context.store.log_tail(&found.id),
+        State::NeedsApproval => context.store.approval_notice(&found.id),
+        State::Running
+        | State::InTerminal
+        | State::Done
+        | State::NeedsInput
+        | State::Blocked
+        | State::NoReport
+        | State::Interrupted
+        | State::Idle => String::new(),
+    };
 
     let mut lines =
         vec![format!("{}  {}", found.title, state.label()), format!("工作目錄：{}", found.directory.display())];
@@ -116,14 +127,15 @@ pub fn show(context: &Context, output: Output, id: &str) -> Outcome {
         object.insert("problem".to_owned(), json!(current.as_ref().and_then(|one| one.problem.as_ref())));
         object.insert("log".to_owned(), json!(log));
     }
+    if !log.is_empty() {
+        lines.push(format!("\n{log}"));
+    }
     match current {
         Some(Delivery { report: Some(report), .. }) => lines.extend(report_lines(&report)),
         other => {
             if let Some(delivery) = other {
                 lines.extend(delivery.problem.map(|problem| format!("\n{problem}")));
                 lines.extend(delivery.raw);
-            } else if !log.is_empty() {
-                lines.push(format!("\n{log}"));
             }
             if let Some(report) = previous {
                 lines.push("\n以下是上一次的回報".to_owned());

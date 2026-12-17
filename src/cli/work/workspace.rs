@@ -1,6 +1,7 @@
 //! 根資料夾、樹與 worktree 的命令。
 
 use std::collections::BTreeSet;
+use std::env::current_dir;
 use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
@@ -13,6 +14,7 @@ use crate::cli::output::Output;
 use crate::model::workspace::arrange;
 use crate::model::workspace::tree::{self, Item, Line};
 use crate::system::problem::Outcome;
+use crate::system::problem::Problem;
 
 #[derive(Debug, Subcommand)]
 pub enum Root {
@@ -153,4 +155,13 @@ pub fn tree(context: &Context, output: Output, filter: &str) -> Outcome {
 
 pub fn folder(context: &Context, path: &Path) -> Outcome {
     open::folder(context, path)
+}
+
+/// 沒給路徑時用目前所在的資料夾
+pub fn terminal(context: &Context, path: Option<PathBuf>) -> Outcome {
+    let directory = match path {
+        Some(path) => path,
+        None => current_dir().map_err(|error| Problem::Fatal(format!("讀不到目前的資料夾：{error}")))?,
+    };
+    open::shell(context, &directory)
 }

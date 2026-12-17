@@ -116,7 +116,8 @@ fn row(line: &Line, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Guide)
         expandable: line.expandable,
         expanded: line.expanded,
         attention: display.agent
-            && (matches!(state, Some(State::NeedsInput | State::Blocked | State::Failed)) || line.attention > 0),
+            && (matches!(state, Some(State::NeedsInput | State::NeedsApproval | State::Blocked | State::Failed))
+                || line.attention > 0),
     }
 }
 

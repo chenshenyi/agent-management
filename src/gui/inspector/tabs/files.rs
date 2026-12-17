@@ -126,6 +126,16 @@ pub fn open_folder(gui: &Gui) {
     }
 }
 
+/// 在右側欄正在看的資料夾開單純的終端機
+pub fn open_terminal(gui: &Gui) {
+    let Some(directory) = gui.inspector.borrow().target.as_ref().map(|target| target.directory.clone()) else {
+        return;
+    };
+    if let Err(problem) = open::shell(&gui.context.borrow(), &directory) {
+        gui.say(&problem.to_string());
+    }
+}
+
 /// 清單第 `index` 列的路徑與是不是資料夾
 fn moving_row(gui: &Gui, index: usize) -> Option<(String, bool)> {
     let window = gui.window.upgrade()?;

@@ -61,6 +61,9 @@ pub fn headless_args(
 ) -> Vec<String> {
     let mut args = vec![
         "--print".to_owned(),
+        // 結果裡才有被拒絕的動作清單（`parse_output`）
+        "--output-format".to_owned(),
+        "json".to_owned(),
         "--permission-mode".to_owned(),
         config.permission_mode.clone(),
         "--permission-prompts".to_owned(),
@@ -87,6 +90,35 @@ pub fn terminal_args(
         args.extend(["--".to_owned(), prompt.to_owned()]);
     }
     args
+}
+
+/// `--print --output-format json` 的結果
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Output {
+    pub reply: String,
+    /// 因為需要確認而被拒絕的動作，一個一行
+    pub denied: Vec<String>,
+}
+
+/// 讀無頭執行的輸出；不是 JSON（例：執行就失敗）時回傳 `None`
+pub fn parse_output(text: &str) -> Option<Output> {
+    let value: serde_json::Value = text.lines().rev().find_map(|line| serde_json::from_str(line).ok())?;
+    let reply = value.get("result").and_then(|one| one.as_str()).unwrap_or_default().to_owned();
+    let denied = value
+        .get("permission_denials")
+        .and_then(|one| one.as_array())
+        .map_or_default(|all| all.iter().map(denial).collect());
+    Some(Output { reply, denied })
+}
+
+fn denial(item: &serde_json::Value) -> String {
+    let tool = item.get("tool_name").and_then(|one| one.as_str()).unwrap_or("工具");
+    let input = item.get("tool_input");
+    let detail = ["command", "file_path", "url", "pattern", "path"]
+        .iter()
+        .find_map(|key| input.and_then(|one| one.get(*key)).and_then(|one| one.as_str()))
+        .map_or_else(|| input.map_or_default(ToString::to_string), str::to_owned);
+    format!("{tool}：{}", detail.chars().take(120).collect::<String>())
 }
 
 /// Claude Code 的設定資料夾
@@ -121,6 +153,16 @@ mod tests {
         let flag = "--exclude-dynamic-system-prompt-sections".to_owned();
         assert!(headless_args(&config, Path::new("s.json"), "id", true, true).contains(&flag));
         assert!(terminal_args(&config, Path::new("s.json"), "id", true, None, true).contains(&flag));
+    }
+
+    #[test]
+    fn denied_actions_come_from_the_json_result() {
+        let text = r#"warning
+{"result":"沒辦法","permission_denials":[{"tool_name":"WebFetch","tool_input":{"url":"https://example.com","prompt":"x"}},{"tool_name":"Bash","tool_input":{"command":"rm -r x"}}]}"#;
+        let output = super::parse_output(text).unwrap();
+        assert_eq!(output.reply, "沒辦法");
+        assert_eq!(output.denied, ["WebFetch：https://example.com", "Bash：rm -r x"]);
+        assert!(super::parse_output("boom").is_none());
     }
 
     #[test]

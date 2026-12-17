@@ -2,7 +2,8 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::Write as _;
+use std::fs::File;
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::thread;
@@ -147,15 +148,24 @@ pub fn commit(target: &Target, message: &str) -> Outcome<String> {
     worktree::commit(top, message)
 }
 
-/// 用設定的 App 開檔案：依副檔名，沒設定的照系統預設
+/// 用設定的 App 開檔案：依副檔名；沒指定的純文字檔用 `open.text`，其他照系統預設
 pub fn open_file(context: &Context, file: &Path) -> Outcome {
     let extension = file.extension().map_or_default(|one| one.to_string_lossy().to_lowercase());
+    let open = &context.config.open;
+    let app =
+        open.files.get(&extension).or_else(|| Some(&open.text).filter(|app| !app.is_empty() && is_plain_text(file)));
     let mut command = paths::command("open");
-    if let Some(app) = context.config.open.files.get(&extension) {
+    if let Some(app) = app {
         command.args(["-a", app]);
     }
     let status = command.arg(file).status().map_err(|error| Problem::io("開啟", file, &error))?;
     if status.success() { Ok(()) } else { Err(Problem::Fatal(format!("開不了 {}", file.display()))) }
+}
+
+/// 前 8 KB 沒有 NUL 就當純文字
+fn is_plain_text(file: &Path) -> bool {
+    let mut head = Vec::new();
+    File::open(file).and_then(|opened| opened.take(8192).read_to_end(&mut head)).is_ok_and(|_| !head.contains(&0))
 }
 
 /// 最近的 commit

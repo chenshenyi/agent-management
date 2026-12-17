@@ -27,7 +27,7 @@ pub use layout::{
     set_wrap,
 };
 pub use past::forget as forget_past;
-pub use tabs::files::open_folder;
+pub use tabs::files::{open_folder, open_terminal};
 pub use tabs::ops;
 use tabs::{changes, files, history, search, todo};
 

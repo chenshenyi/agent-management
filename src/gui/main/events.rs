@@ -211,6 +211,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             dialogs::open_new_session(&target, &shown);
         }
     });
+    on!(on_open_terminal, |target| inspector::open_terminal(&target));
     on!(on_set_parent, |target, index| set_parent(&target, index));
     on!(on_open, |target| {
         with_session(&target, "開啟中…", |context, one| open::open(context, one, true), |_, ()| ());
