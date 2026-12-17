@@ -4,13 +4,13 @@ import { ActionButton, ButtonStyle } from "../controls/button.slint";
 import { Caption, TextField } from "../controls/field.slint";
 import { Modal } from "../controls/modal.slint";
 
-export component RenameDialog inherits Modal {
-    heading: Dialogs.rename-heading;
+export component PromptDialog inherits Modal {
+    heading: Dialogs.prompt-heading;
 
     TextField {
-        text <=> Dialogs.rename-text;
+        text <=> Dialogs.prompt-text;
         accepted => {
-            Dialogs.confirm-rename();
+            Dialogs.confirm-prompt();
         }
     }
     if Dialogs.message != "": Caption {
@@ -30,9 +30,9 @@ export component RenameDialog inherits Modal {
         ActionButton {
             text: Dialogs.busy ? "儲存中…" : "儲存";
             kind: ButtonStyle.primary;
-            enabled: !Dialogs.busy && Dialogs.rename-text != "";
+            enabled: !Dialogs.busy && Dialogs.prompt-text != "";
             clicked => {
-                Dialogs.confirm-rename();
+                Dialogs.confirm-prompt();
             }
         }
     }

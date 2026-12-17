@@ -16,6 +16,35 @@ component Line inherits Rectangle {
             Inspector.file-clicked(root.entry.path, root.entry.directory);
         }
     }
+        ContextMenuArea {
+            Menu {
+                MenuItem {
+                    title: "新增檔案…";
+                    activated => {
+                        Inspector.file-action(root.entry.path, root.entry.directory, "new-file");
+                    }
+                }
+                MenuItem {
+                    title: "新增資料夾…";
+                    activated => {
+                        Inspector.file-action(root.entry.path, root.entry.directory, "new-folder");
+                    }
+                }
+                MenuSeparator { }
+                MenuItem {
+                    title: "重新命名…";
+                    activated => {
+                        Inspector.file-action(root.entry.path, root.entry.directory, "rename");
+                    }
+                }
+                MenuItem {
+                    title: "移到垃圾桶…";
+                    activated => {
+                        Inspector.file-action(root.entry.path, root.entry.directory, "trash");
+                    }
+                }
+            }
+        }
     HorizontalLayout {
         padding-left: 4px + root.entry.depth * 12px;
         padding-right: 8px;
@@ -88,9 +117,29 @@ export component FilesTab inherits VerticalLayout {
     if Inspector.files-note != "": Caption {
         text: Inspector.files-note;
     }
-    ListView {
-        for entry in Inspector.files: Line {
-            entry: entry;
+    // 清單的空白處也能右鍵：在根目錄新增
+    Rectangle {
+        vertical-stretch: 1;
+        ContextMenuArea {
+            Menu {
+                MenuItem {
+                    title: "新增檔案…";
+                    activated => {
+                        Inspector.file-action("", true, "new-file");
+                    }
+                }
+                MenuItem {
+                    title: "新增資料夾…";
+                    activated => {
+                        Inspector.file-action("", true, "new-folder");
+                    }
+                }
+            }
+        }
+        ListView {
+            for entry in Inspector.files: Line {
+                entry: entry;
+            }
         }
     }
 }

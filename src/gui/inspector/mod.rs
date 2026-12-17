@@ -3,6 +3,7 @@
 mod changes;
 mod files;
 mod history;
+pub mod ops;
 mod past;
 mod search;
 mod viewer;
@@ -352,6 +353,8 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         past::reload(&reloading);
     });
     files::bind(window, gui);
+    let acting = Rc::clone(gui);
+    inspector.on_file_action(move |path, directory, action| ops::menu(&acting, &path, directory, &action));
     search::bind(window, gui);
     changes::bind(window, gui);
     history::bind(window, gui);

@@ -1,6 +1,6 @@
 // 對話框的內容與事件；由 src/gui/dialogs/ 填寫
 
-export enum DialogKind { none, worktree, removal, replace, rename }
+export enum DialogKind { none, worktree, removal, replace, prompt, confirm }
 
 export global Dialogs {
     in-out property <DialogKind> kind: DialogKind.none;
@@ -14,9 +14,16 @@ export global Dialogs {
     callback confirm-removal();
 
     // 重新命名
-    in property <string> rename-heading;
-    in-out property <string> rename-text;
-    callback confirm-rename();
+    in property <string> prompt-heading;
+    in-out property <string> prompt-text;
+    callback confirm-prompt();
+
+    // 一般的確認
+    in property <string> confirm-heading;
+    in property <string> confirm-body;
+    in property <string> confirm-warning;
+    in property <string> confirm-label;
+    callback confirm-action();
 
     // 取代前的預覽
     in property <string> replace-preview;

@@ -1,0 +1,41 @@
+import { DialogKind, Dialogs } from "state.slint";
+import { Theme } from "../theme.slint";
+import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { Body, Caption } from "../controls/field.slint";
+import { Modal } from "../controls/modal.slint";
+
+// 做之前再確認一次的動作（目前用在移到垃圾桶）
+export component ConfirmDialog inherits Modal {
+    heading: Dialogs.confirm-heading;
+
+    Body {
+        text: Dialogs.confirm-body;
+    }
+    if Dialogs.confirm-warning != "": Caption {
+        text: Dialogs.confirm-warning;
+        color: Theme.warning;
+    }
+    if Dialogs.message != "": Caption {
+        text: Dialogs.message;
+        color: Theme.danger;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        ActionButton {
+            text: "取消";
+            enabled: !Dialogs.busy;
+            clicked => {
+                Dialogs.kind = DialogKind.none;
+            }
+        }
+        ActionButton {
+            text: Dialogs.busy ? "處理中…" : Dialogs.confirm-label;
+            kind: ButtonStyle.danger;
+            enabled: !Dialogs.busy;
+            clicked => {
+                Dialogs.confirm-action();
+            }
+        }
+    }
+}

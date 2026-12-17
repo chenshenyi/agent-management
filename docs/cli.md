@@ -23,6 +23,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 移除 worktree | `worktree rm <路徑> [--apply] [--force]` | `{lines, dirty, applied}` |
 | 開啟資料夾 | `folder <路徑>` | |
 | 右側欄「文件」 | `files [資料夾] [--changed] [--filter 字] [--expand 子資料夾]` | `{entries: [{path, depth, directory, status}], truncated}` |
+| 文件分頁右鍵：新增檔案／資料夾、重新命名、移到垃圾桶 | `file new｜mkdir <路徑> [--dir]`、`file mv <原> <新>`、`file rm <路徑>`（路徑相對 `--dir`，不跑出去、不蓋掉） | `{path}` |
 | 右側欄「搜尋」 | `search <字> [--dir] [--regex] [--case-sensitive] [--include] [--exclude]` | `{files: [{path, matches: [{line, before, found, after}]}], truncated}` |
 | 取代 | `search <字> --replace <換成> [--file 檔案] [--apply]`（沒帶 --apply 只預覽） | `{files: [{path, count}], skipped, total, applied}` |
 | 右側欄「Git」 | `git status [--dir]` | `{branch, changes: [{path, original, staged, unstaged}]}` |

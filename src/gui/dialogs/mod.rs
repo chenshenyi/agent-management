@@ -1,6 +1,6 @@
 //! 蓋在視窗上的對話框：新增與移除 worktree。
 
-mod rename;
+mod prompt;
 mod worktree;
 
 use std::path::PathBuf;
@@ -20,30 +20,48 @@ pub struct State {
     parent: Option<PathBuf>,
     /// 等確認移除的 worktree
     removal: PathBuf,
-    /// 改名中的 session
-    renaming: Option<String>,
+    /// 輸入名稱的對話框按下儲存後要做的事
+    prompt: Option<Prompt>,
+    /// 確認對話框按下確定後要做的事
+    confirm: Option<Confirm>,
 }
 
-fn open(window: &AppWindow, kind: DialogKind) {
+/// 輸入名稱的對話框接下來要做的事；字串是對象（session 的 id，或相對檔案樹根目錄的路徑）
+#[derive(Debug, Clone)]
+pub enum Prompt {
+    RenameSession(String),
+    /// 在這個資料夾裡新增（空字串是根目錄）
+    NewFile(String),
+    NewFolder(String),
+    RenameEntry(String),
+}
+
+/// 確認對話框接下來要做的事
+#[derive(Debug, Clone)]
+pub enum Confirm {
+    Trash(String),
+}
+
+pub fn open(window: &AppWindow, kind: DialogKind) {
     let dialogs = window.global::<Dialogs<'_>>();
     dialogs.set_message(SharedString::new());
     dialogs.set_kind(kind);
 }
 
-fn close(window: &AppWindow) {
+pub fn close(window: &AppWindow) {
     window.global::<Dialogs<'_>>().set_kind(DialogKind::None);
 }
 
 /// 成功就回傳值；失敗把原因顯示在對話框裡
-fn check<T>(window: &AppWindow, outcome: Outcome<T>) -> Option<T> {
+pub fn check<T>(window: &AppWindow, outcome: Outcome<T>) -> Option<T> {
     let message = outcome.as_ref().err().map_or_else(String::new, ToString::to_string);
     window.global::<Dialogs<'_>>().set_message(message.into());
     outcome.ok()
 }
 
-pub use rename::open_for_selected as open_rename;
+pub use prompt::{ask_confirm, ask_name, open_rename_session as open_rename};
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     worktree::bind(window, gui);
-    rename::bind(window, gui);
+    prompt::bind(window, gui);
 }

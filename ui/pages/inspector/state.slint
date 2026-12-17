@@ -149,6 +149,8 @@ export global Inspector {
     callback layout-changed();
     callback refresh();
     callback file-clicked(string, bool);
+    // 右鍵選單：路徑（空字串是根目錄）、是不是資料夾、動作
+    callback file-action(string, bool, string);
     callback filter-changed();
     callback run-search();
     callback open-hit(string, int);

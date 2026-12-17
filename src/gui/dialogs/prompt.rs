@@ -1,0 +1,90 @@
+//! 輸入一個名稱的對話框（重新命名 session、新增與重新命名檔案），以及一般的確認對話框。
+
+use std::rc::Rc;
+
+use slint::ComponentHandle as _;
+
+use super::super::Gui;
+use super::super::inspector::ops;
+use super::super::main::events::selected_session;
+use super::super::ui::{AppWindow, DialogKind, Dialogs};
+use super::{Confirm, Prompt, check, close, open};
+use crate::actions::Context;
+use crate::actions::session;
+use crate::system::problem::Problem;
+
+/// 開輸入名稱的對話框；`initial` 是一開始填的字
+pub fn ask_name(gui: &Gui, window: &AppWindow, heading: &str, initial: &str, then: Prompt) {
+    let dialogs = window.global::<Dialogs<'_>>();
+    dialogs.set_prompt_heading(heading.into());
+    dialogs.set_prompt_text(initial.into());
+    gui.dialog.borrow_mut().prompt = Some(then);
+    open(window, DialogKind::Prompt);
+}
+
+/// 開確認對話框；`warning` 空字串就不顯示
+pub fn ask_confirm(gui: &Gui, window: &AppWindow, texts: [&str; 4], then: Confirm) {
+    let [heading, body, warning, label] = texts;
+    let dialogs = window.global::<Dialogs<'_>>();
+    dialogs.set_confirm_heading(heading.into());
+    dialogs.set_confirm_body(body.into());
+    dialogs.set_confirm_warning(warning.into());
+    dialogs.set_confirm_label(label.into());
+    gui.dialog.borrow_mut().confirm = Some(then);
+    open(window, DialogKind::Confirm);
+}
+
+/// 目前選到的 session 開改名對話框
+pub fn open_rename_session(gui: &Gui, window: &AppWindow) {
+    let Some(found) = selected_session(gui) else {
+        return gui.say("先選一個 session");
+    };
+    ask_name(gui, window, "重新命名 session", &found.title, Prompt::RenameSession(found.id));
+}
+
+fn confirm_prompt(gui: &Gui, window: &AppWindow) {
+    let Some(prompt) = gui.dialog.borrow().prompt.clone() else {
+        return;
+    };
+    let text = window.global::<Dialogs<'_>>().get_prompt_text().to_string();
+    match prompt {
+        Prompt::RenameSession(id) => {
+            let work = move |context: &Context| {
+                let found =
+                    context.store.get(&id)?.ok_or_else(|| Problem::Refused("這個 session 已經不在了".to_owned()))?;
+                session::rename(context, &found, &text)
+            };
+            gui.spawn("儲存中…", work, |done, outcome| {
+                let Some(shown) = done.window.upgrade() else {
+                    return;
+                };
+                if check(&shown, outcome).is_some() {
+                    close(&shown);
+                    done.refresh();
+                }
+            });
+        }
+        Prompt::NewFile(parent) => ops::create(gui, &parent, &text, false),
+        Prompt::NewFolder(parent) => ops::create(gui, &parent, &text, true),
+        Prompt::RenameEntry(path) => ops::rename(gui, &path, &text),
+    }
+}
+
+fn confirm_action(gui: &Gui) {
+    let Some(Confirm::Trash(path)) = gui.dialog.borrow().confirm.clone() else {
+        return;
+    };
+    ops::trash(gui, &path);
+}
+
+pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    let dialogs = window.global::<Dialogs<'_>>();
+    let prompting = Rc::clone(gui);
+    dialogs.on_confirm_prompt(move || {
+        if let Some(shown) = prompting.window.upgrade() {
+            confirm_prompt(&prompting, &shown);
+        }
+    });
+    let confirming = Rc::clone(gui);
+    dialogs.on_confirm_action(move || confirm_action(&confirming));
+}

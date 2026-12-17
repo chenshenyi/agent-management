@@ -2,7 +2,8 @@ import { AboutSlint } from "std-widgets.slint";
 import { Detail, Place, Row, Theme } from "theme.slint";
 import { DialogKind, Dialogs } from "dialogs/state.slint";
 import { RemovalDialog } from "dialogs/removal.slint";
-import { RenameDialog } from "dialogs/rename.slint";
+import { ConfirmDialog } from "dialogs/confirm.slint";
+import { PromptDialog } from "dialogs/prompt.slint";
 import { ReplaceDialog } from "dialogs/replace.slint";
 import { SettingsPage } from "pages/settings/page.slint";
 import { LocationRow, RootRow, SettingRow, Settings } from "pages/settings/state.slint";
@@ -212,5 +213,6 @@ export component AppWindow inherits Window {
     if Dialogs.kind == DialogKind.worktree: WorktreeDialog { }
     if Dialogs.kind == DialogKind.removal: RemovalDialog { }
     if Dialogs.kind == DialogKind.replace: ReplaceDialog { }
-    if Dialogs.kind == DialogKind.rename: RenameDialog { }
+    if Dialogs.kind == DialogKind.prompt: PromptDialog { }
+    if Dialogs.kind == DialogKind.confirm: ConfirmDialog { }
 }

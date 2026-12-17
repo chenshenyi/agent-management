@@ -1,5 +1,6 @@
 //! 命令列與視窗共用的動作。
 
+pub mod fileops;
 pub mod inspect;
 pub mod session;
 pub mod worktree;
