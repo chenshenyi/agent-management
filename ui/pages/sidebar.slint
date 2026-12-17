@@ -16,7 +16,7 @@ component TreeRow inherits Rectangle {
 
     // 每一列是一張小卡片，縮排靠左邊的留白
     card := Rectangle {
-        x: root.entry.depth * Theme.indent;
+        x: root.entry.depth * 12px;
         y: 2px;
         width: parent.width - self.x;
         height: parent.height - 4px;

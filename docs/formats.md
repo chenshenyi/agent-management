@@ -56,3 +56,13 @@ agent 最後一則訊息裡最後一個 `agent-result` 區塊。規則以附加�
 | `parents` | 子 worktree 路徑 → 父 worktree 路徑 |
 
 父節點不在畫面上時，子 worktree 顯示在自己的 repo 底下。
+
+## todos.json
+
+`data` 底下的 `todos.json`（版本 1），讀寫時持有 `state` 底下的 `todos.lock`：
+
+| 鍵 | 內容 |
+|---|---|
+| `lists` | 正規化後的資料夾路徑 → 待辦陣列，新的在後面；空的清單不存 |
+
+每一項：`id`（8 個字元的代號，命令列可以只給開頭）、`text`、`done`、`created_at`（RFC 3339）。

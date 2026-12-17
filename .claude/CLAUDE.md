@@ -48,4 +48,8 @@
 - 2026-12-17（claude 2.1.351）：接續（`--resume`）同一段對話時，系統提示裡的動態段落（git 狀態等）一變，快取前綴就失效，之後的內容整段重寫；
   實測 haiku 追問一次，快取重寫約 9,000 token，加 `--exclude-dynamic-system-prompt-sections` 後約 130～180 token。對話越長差越多，所以兩種啟動方式都帶這個旗標。
 
+- 2026-12-17（macOS 27、Slint 1.19.1）：標題列透明＋內容延伸到標題列底下（winit 的 `with_fullsize_content_view`）時，紅黃綠按鈕位置固定，
+  不能移；從 AppKit 讀出來是中心離視窗頂端 16 pt、右緣 69 pt，標題區照這個對齊（`gui/chrome.rs`）。沒有螢幕錄影權限時 `screencapture` 只會截到全黑。
+- 2026-12-17：`/usr/bin/trash` 把檔案移進使用者的垃圾桶，不需要對 Finder 授權；`claude agents --json` 列出開著的對話（含 `sessionId`），約 0.1 秒。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。
