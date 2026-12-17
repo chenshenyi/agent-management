@@ -5,8 +5,10 @@ pub mod past;
 pub mod run;
 
 use std::env;
-use std::fs;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use jiff::Timestamp;
 use serde_json::Value;
@@ -15,6 +17,7 @@ use uuid::Uuid;
 use super::Context;
 use crate::model::session::{FORMAT_VERSION, Session, claude};
 use crate::model::trust;
+use crate::system::claude::supports;
 use crate::system::git;
 use crate::system::problem::{Outcome, Problem};
 
@@ -76,6 +79,63 @@ pub fn rename(context: &Context, session: &Session, title: &str) -> Outcome<Sess
     let renamed = Session { title: title.to_owned(), ..current };
     context.store.save(&renamed)?;
     Ok(renamed)
+}
+
+/// 讓 agent 呼叫的命令列：`<data>/bin/agent-management` 是一支小腳本，帶著這個程式的 XDG 環境變數再交給目前這支執行檔
+/// （agent 的 shell 不一定繼承環境變數）。路徑沒有空白（`.app` 的路徑有），權限規則與技能裡的指令才好寫；
+/// 每次啟動都檢查並更新，app 搬了位置也跟得上
+fn command_line(context: &Context) -> Outcome<PathBuf> {
+    let script = context.local.data().join("bin").join("agent-management");
+    let exports = context
+        .local
+        .environment()
+        .map(|(name, value)| format!("export {name}={}", claude::quote(&value.to_string_lossy())))
+        .join("\n");
+    let text =
+        format!("#!/bin/sh\n{exports}\nexec {} \"$@\"\n", claude::quote(&super::executable()?.to_string_lossy()));
+    if fs::read_to_string(&script).is_ok_and(|current| current == text) {
+        return Ok(script);
+    }
+    if let Some(parent) = script.parent() {
+        fs::create_dir_all(parent).map_err(|error| Problem::io("建立", parent, &error))?;
+    }
+    drop(fs::remove_file(&script));
+    fs::write(&script, text)
+        .and_then(|()| fs::set_permissions(&script, Permissions::from_mode(0o755)))
+        .map_err(|error| Problem::io("寫入", &script, &error))?;
+    Ok(script)
+}
+
+/// 本程式的外掛（技能）資料夾；內容有變才重寫。放在 cache，不碰 `~/.claude`
+fn plugin_directory(context: &Context, cli: &Path) -> Outcome<PathBuf> {
+    let root = context.local.cache().join("plugin");
+    for (relative, content) in claude::PLUGIN_FILES {
+        let text = content.replace("{CLI}", &cli.to_string_lossy());
+        let path = root.join(relative);
+        if fs::read_to_string(&path).is_ok_and(|current| current == text) {
+            continue;
+        }
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|error| Problem::io("建立", parent, &error))?;
+        }
+        fs::write(&path, text).map_err(|error| Problem::io("寫入", &path, &error))?;
+    }
+    Ok(root)
+}
+
+/// 每個啟動的 claude 都帶的外掛（todo 技能），並放行它的待辦指令（背景執行沒人能按確認）。
+/// 寫不出來或 claude 太舊不認得旗標時就不帶，不影響正常執行
+pub(super) fn launch_extras(command: &mut Command, context: &Context, program: &str) {
+    if !supports(program, claude::PLUGIN_FLAG) {
+        return;
+    }
+    let Ok(cli) = command_line(context) else {
+        return;
+    };
+    if let Ok(plugin) = plugin_directory(context, &cli) {
+        command.arg(claude::PLUGIN_FLAG).arg(plugin);
+        command.arg("--allowedTools").arg(format!("Bash({} todo:*)", cli.display()));
+    }
 }
 
 /// 附件：必須是存在的檔案；回傳絕對路徑

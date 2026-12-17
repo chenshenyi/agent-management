@@ -126,6 +126,8 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
     let output_path = context.store.state_directory(&session.id).join(OUTPUT);
     let output = File::create(&output_path).map_err(|error| Problem::io("建立", &output_path, &error))?;
     let mut command = paths::command(&config.program);
+    // 外掛旗標放在最前面（後面有可變長的 `--add-dir`）
+    super::launch_extras(&mut command, context, &config.program);
     command
         .args(claude::headless_args(config, &settings_file, &session.id, exists, stable))
         .args(access_args(&context.store.access(&session.id)))

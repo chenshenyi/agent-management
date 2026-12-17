@@ -18,7 +18,8 @@ Rules:
 - "status" is one of "done", "needs_input", "blocked", "failed".
 - "summary" is required and non-empty: what the user needs to know, in the user's language.
 - "changes": one entry per file or behaviour you changed. "verification": what you ran and what it showed; say so if you ran nothing.
-- "questions" must be non-empty when status is "needs_input". Ask there instead of using an interactive question tool."#;
+- "questions" must be non-empty when status is "needs_input". Ask there instead of using an interactive question tool.
+- When you find follow-up work you will not do now, record it with the `todo` skill (agent-management:todo) if it is available."#;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -200,6 +200,9 @@ export component AppWindow inherits Window {
                     send(text) => {
                         root.send(text);
                     }
+                    open-settings => {
+                        root.settings();
+                    }
                 }
 
                 if root.page == 1: SettingsPage {

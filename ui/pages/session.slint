@@ -1,8 +1,9 @@
 import { ScrollView } from "std-widgets.slint";
 import { Detail, Theme } from "../theme.slint";
-import { ActionButton, ButtonStyle, IconButton } from "../controls/button.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton } from "../controls/button.slint";
 import { Body, Caption, TextArea } from "../controls/field.slint";
 import { Attach, AttachBar } from "../controls/attach.slint";
+import { PathText } from "../controls/path.slint";
 import { Inspector } from "inspector/state.slint";
 
 component Section inherits VerticalLayout {
@@ -22,6 +23,7 @@ component Section inherits VerticalLayout {
 export component DetailPane inherits VerticalLayout {
     in property <Detail> detail;
     callback send(string);
+    callback open-settings();
 
     public function clear() {
         follow-up.text = "";
@@ -75,45 +77,142 @@ export component DetailPane inherits VerticalLayout {
         }
     }
 
-    if Attach.names.length > 0: AttachBar { }
-    HorizontalLayout {
-        spacing: 8px;
-        follow-up := TextArea {
-            height: 84px;
-            placeholder: (root.detail.state == "閒置" ? "要 agent 做什麼" : "回覆或追加指示") + "（在背景執行；Enter 換行，Shift+Enter 送出）";
-            enabled: root.idle;
-            submitted => {
-                if (root.idle && self.text != "") {
-                    root.send(self.text);
+    // 輸入區（參考 ChatGPT／Codex 的樣式）：大圓角卡片，文字在上，下面一排工具：附加、模型、送出
+    Rectangle {
+        height: 150px;
+        border-radius: 16px;
+        background: Theme.input;
+        border-width: 1px;
+        border-color: follow-up.has-focus ? Theme.accent : Theme.input-border;
+        opacity: root.idle ? 1 : 0.6;
+        VerticalLayout {
+            padding: 10px;
+            padding-left: 14px;
+            padding-right: 12px;
+            spacing: 4px;
+            follow-up := TextArea {
+                framed: false;
+                min-height: 44px;
+                vertical-stretch: 1;
+                placeholder: (root.detail.state == "閒置" ? "要 agent 做什麼" : "回覆或追加指示") + "（在背景執行；Enter 換行，Shift+Enter 送出）";
+                enabled: root.idle;
+                submitted => {
+                    if (root.idle && self.text != "") {
+                        root.send(self.text);
+                    }
                 }
             }
-        }
-        VerticalLayout {
-            width: 96px;
-            alignment: end;
-            spacing: 4px;
+            if Attach.names.length > 0: AttachBar { }
             HorizontalLayout {
-                alignment: end;
+                height: 34px;
+                spacing: 6px;
                 IconButton {
                     icon: @image-url("../icons/paperclip.svg");
                     label: "附加檔案或圖片";
                     enabled: root.idle;
+                    y: (parent.height - self.height) / 2;
                     clicked => {
                         Attach.pick();
                     }
                 }
-            }
-            ActionButton {
-                text: "送出";
-                enabled: root.idle && follow-up.text != "";
-                clicked => {
-                    root.send(follow-up.text);
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                // 這一次用的模型與 effort；點一下到設定去改
+                Rectangle {
+                    height: 28px;
+                    y: (parent.height - self.height) / 2;
+                    width: chip.preferred-width;
+                    border-radius: 14px;
+                    background: chip-touch.has-hover ? Theme.control.with-alpha(0.6) : transparent;
+                    chip := HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 8px;
+                        spacing: 5px;
+                        Icon {
+                            icon: @image-url("../icons/claude.svg");
+                            tint: #d97757;
+                            size: 12px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        Text {
+                            text: Inspector.run-model + " · " + Inspector.run-effort;
+                            color: Theme.text;
+                            font-size: Theme.font-small;
+                            vertical-alignment: center;
+                        }
+                        Icon {
+                            icon: @image-url("../icons/chevron-down.svg");
+                            tint: Theme.secondary;
+                            size: 10px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+                    chip-touch := TouchArea {
+                        clicked => {
+                            root.open-settings();
+                        }
+                        Tooltip {
+                            text: @markdown("模型與 effort 在設定裡改");
+                        }
+                    }
+                }
+                // 送出：圓形的箭頭鈕
+                Rectangle {
+                    width: 32px;
+                    height: 32px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 16px;
+                    background: root.idle && follow-up.text != "" ? Theme.accent : Theme.control;
+                    Icon {
+                        icon: @image-url("../icons/arrow-up.svg");
+                        tint: root.idle && follow-up.text != "" ? Theme.on-accent : Theme.tertiary;
+                        size: 16px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    TouchArea {
+                        enabled: root.idle && follow-up.text != "";
+                        clicked => {
+                            root.send(follow-up.text);
+                        }
+                        Tooltip {
+                            text: @markdown("送出（Shift+Enter）");
+                        }
+                    }
                 }
             }
-            // 這一次會用的模型與 effort（設定裡改）
+        }
+    }
+    // 輸入區下面的小字：這個 session 的資料夾與分支
+    HorizontalLayout {
+        height: 20px;
+        spacing: 10px;
+        padding-left: 6px;
+        alignment: start;
+        Icon {
+            icon: @image-url("../icons/folder.svg");
+            tint: Theme.tertiary;
+            size: 12px;
+            y: (parent.height - self.height) / 2;
+        }
+        PathText {
+            text: Inspector.root;
+            full: Inspector.root-full;
+            y: (parent.height - self.height) / 2;
+            max-width: 360px;
+        }
+        if Inspector.repository && Inspector.branch != "": HorizontalLayout {
+            spacing: 4px;
+            horizontal-stretch: 0;
+            Icon {
+                icon: @image-url("../icons/worktree.svg");
+                tint: Theme.tertiary;
+                size: 12px;
+                y: (parent.height - self.height) / 2;
+            }
             Caption {
-                text: Inspector.run-model + " · " + Inspector.run-effort;
-                horizontal-alignment: center;
+                text: Inspector.branch;
                 wrap: no-wrap;
             }
         }

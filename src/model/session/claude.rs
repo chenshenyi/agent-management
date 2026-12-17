@@ -48,6 +48,46 @@ fn common(config: &Claude, settings_file: &Path, stable_prompt: bool) -> Vec<Str
     args
 }
 
+/// 載入外掛資料夾的旗標；舊版 Claude Code 沒有，用之前要確認（`system::claude::supports`）
+pub const PLUGIN_FLAG: &str = "--plugin-dir";
+/// 本程式給每個啟動的 claude 帶的外掛（只在那一次啟動生效，不寫進 `~/.claude`）：相對路徑與內容。內容裡的 `{CLI}` 換成命令列的路徑
+pub const PLUGIN_FILES: [(&str, &str); 2] = [
+    (
+        ".claude-plugin/plugin.json",
+        r#"{"name": "agent-management", "version": "1", "description": "Agent Management 提供的技能"}
+"#,
+    ),
+    (
+        "skills/todo/SKILL.md",
+        r#"---
+name: todo
+description: 把工作中發現、之後要處理的事記到 Agent Management 右側欄的「待辦」，做完再勾掉。遇到要補的測試、要重構的地方、要追的問題、這次沒做完的後續工作，或使用者要你「記下來」時使用。
+---
+
+# 待辦
+
+待辦是跟著資料夾的清單，使用者在 Agent Management 的右側欄「待辦」分頁看得到。由你自己填，不用等使用者交代。
+
+下面的 `{CLI}` 是 Agent Management 的命令列，要照字面完整照抄；在這個 session 的工作資料夾執行，不要先 `cd` 到別處（待辦記在執行時所在的資料夾）。
+
+## 指令
+
+- 列出：`{CLI} todo list`（加 `--json` 給程式讀）
+- 新增：`{CLI} todo add "一句話"`
+- 完成：`{CLI} todo done <代號>`（`--undo` 改回還沒完成）
+
+## 規則
+
+- 新增前先 `list`，已經有相同或相近的就不要再加。
+- 一項一句話，動詞開頭，具體到別人看了就能動手，例：「補 `parse_files` 的空輸出測試」。
+- 只記「這一次不會做完」的事；你馬上就要做的，直接做。
+- 這次做完了某一項就 `done`。使用者自己加的項目不要移除（不要用 `rm`、`clear`）。
+- 不要把密碼、金鑰、個資寫進待辦。
+- 在最後回報的 `changes` 或 `summary` 提一下你新增了哪些待辦。
+"#,
+    ),
+];
+
 /// 任務後面接上附件：給絕對路徑，請 agent 用 Read 工具看（圖片也一樣）
 pub fn with_attachments(prompt: &str, files: &[PathBuf]) -> String {
     if files.is_empty() {

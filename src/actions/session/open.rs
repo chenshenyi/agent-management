@@ -145,6 +145,8 @@ pub fn attach(context: &Context, id: &str) -> Outcome {
     let prompt = context.store.pending(&session.id);
     let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
     let mut command = paths::command(&config.program);
+    // 外掛旗標要在 `--` 之前
+    super::launch_extras(&mut command, context, &config.program);
     command
         .args(claude::terminal_args(config, &settings_file, &session.id, exists, prompt.as_deref(), stable))
         .current_dir(&session.directory)
