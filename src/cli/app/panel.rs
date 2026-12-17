@@ -53,6 +53,11 @@ pub enum Ui {
         #[arg(long)]
         collapse: bool,
     },
+    /// 中間欄長行自動折行（`--off` 關掉，改橫向捲動）
+    Wrap {
+        #[arg(long)]
+        off: bool,
+    },
     /// 側欄卡片要不要顯示 branch、agent 狀態、MR
     Display {
         item: DisplayItem,
@@ -101,6 +106,7 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         Ui::SearchView { view } => Command::SearchView { view },
         Ui::ChangesView { view } => Command::ChangesView { view },
         Ui::Section { section, collapse } => Command::Section { section, open: !collapse },
+        Ui::Wrap { off } => Command::Wrap { on: !off },
         Ui::Display { item, hide } => Command::Display { item, show: !hide },
         Ui::Split { percent } => Command::Split { percent },
         Ui::Diff { file, staged, dir } => {

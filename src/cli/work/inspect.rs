@@ -118,11 +118,12 @@ fn print_diff(output: Output, found: &[Line]) {
         Kind::Removed => "-",
         Kind::Context => " ",
         Kind::Note => "",
+        Kind::File => "▸ ",
     };
     let lines: Vec<String> = found.iter().map(|line| format!("{}{}", marker(line.kind), line.text)).collect();
     let value: Vec<Value> = found
         .iter()
-        .map(|line| json!({ "old": line.old, "new": line.new, "kind": marker(line.kind), "text": line.text }))
+        .map(|line| json!({ "old": line.old, "new": line.new, "kind": marker(line.kind).trim(), "text": line.text }))
         .collect();
     output.emit(&Value::Array(value), &lines);
 }

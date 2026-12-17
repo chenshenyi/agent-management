@@ -72,11 +72,14 @@ export struct ChangeRow {
     shade: int,
 }
 
-// kind：0 一般、1 新增、2 刪除、3 說明
+// kind：0 一般、1 新增、2 刪除、3 說明、4 檔案標頭
 export struct ViewRow {
     old: string,
     new: string,
     text: string,
+    // 檔案標頭列：路徑與是不是展開著
+    path: string,
+    open: bool,
     kind: int,
 }
 
@@ -171,6 +174,10 @@ export global Inspector {
     in property <int> view-columns;
     // 能不能交給其他 App 開（commit 不行）
     in property <bool> view-openable;
+    // 看的是 diff（有新舊兩欄行號）還是檔案內容（只有一欄）
+    in property <bool> view-diff;
+    // 長行自動折行
+    in-out property <bool> wrap-lines: true;
 
     callback layout-changed();
     callback refresh();
@@ -191,6 +198,8 @@ export global Inspector {
     callback toggle-result(string);
     callback replace(string);
     callback open-external();
+    callback view-resized(int);
+    callback toggle-view-file(string);
     callback open-folder();
     callback close-view();
 }

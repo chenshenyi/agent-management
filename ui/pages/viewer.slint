@@ -2,7 +2,7 @@ import { PathText } from "../controls/path.slint";
 import { ListView } from "std-widgets.slint";
 import { Inspector, ViewRow } from "inspector/state.slint";
 import { Theme } from "../theme.slint";
-import { ActionButton } from "../controls/button.slint";
+import { ActionButton, Icon, IconButton } from "../controls/button.slint";
 import { Caption } from "../controls/field.slint";
 
 component Code inherits Text {
@@ -36,6 +36,16 @@ export component ViewerPage inherits VerticalLayout {
             font-weight: 600;
             y: (parent.height - self.height) / 2;
         }
+        IconButton {
+            icon: @image-url("../icons/wrap.svg");
+            label: Inspector.wrap-lines ? "長行自動折行（點一下改成橫向捲動）" : "橫向捲動（點一下改成自動折行）";
+            checked: Inspector.wrap-lines;
+            y: (parent.height - self.height) / 2;
+            clicked => {
+                Inspector.wrap-lines = !Inspector.wrap-lines;
+                Inspector.layout-changed();
+            }
+        }
         if Inspector.view-openable: ActionButton {
             text: "用 App 開啟";
             clicked => {
@@ -56,19 +66,51 @@ export component ViewerPage inherits VerticalLayout {
         background: Theme.card;
         border-radius: Theme.radius-small;
         list := ListView {
+            // 行號欄佔的寬度：看 diff 有新舊兩欄，看檔案只有一欄
+            property <length> gutter: Inspector.view-diff ? 100px : 52px;
+            // 視窗寬度變了就告訴程式一行放得下幾欄，折行用
+            changed visible-width => {
+                Inspector.view-resized(Math.floor((self.visible-width - self.gutter - 24px) / 7.3px));
+            }
+            init => {
+                Inspector.view-resized(Math.floor((self.visible-width - self.gutter - 24px) / 7.3px));
+            }
             public function scroll() {
                 self.content-x = 0px;
                 self.content-y = -max(0, Inspector.view-highlight - 6) * 18px;
             }
-            content-width: max(self.visible-width, Inspector.view-columns * 7.3px + 110px);
+            content-width: Inspector.wrap-lines ? self.visible-width : max(self.visible-width, Inspector.view-columns * 7.3px + self.gutter + 10px);
             for line[index] in Inspector.view-lines: Rectangle {
                 height: 18px;
                 width: list.content-width;
                 background: line.kind == 1 ? Theme.diff-added
                     : line.kind == 2 ? Theme.diff-removed
+                    : line.kind == 4 ? Theme.control.with-alpha(0.5)
                     : index + 1 == Inspector.view-highlight ? Theme.match-background
                     : transparent;
-                Code {
+                if line.kind == 4: Rectangle {
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        spacing: 6px;
+                        Icon {
+                            icon: line.open ? @image-url("../icons/chevron-down.svg") : @image-url("../icons/chevron-right.svg");
+                            tint: Theme.secondary;
+                            size: 11px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        Code {
+                            text: line.text;
+                            font-weight: 700;
+                        }
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            Inspector.toggle-view-file(line.path);
+                        }
+                    }
+                }
+                if line.kind != 4 && Inspector.view-diff: Code {
                     x: 4px;
                     width: 40px;
                     height: 100%;
@@ -76,16 +118,16 @@ export component ViewerPage inherits VerticalLayout {
                     color: Theme.tertiary;
                     horizontal-alignment: right;
                 }
-                Code {
-                    x: 48px;
+                if line.kind != 4: Code {
+                    x: Inspector.view-diff ? 48px : 4px;
                     width: 40px;
                     height: 100%;
                     text: line.new;
                     color: Theme.tertiary;
                     horizontal-alignment: right;
                 }
-                Code {
-                    x: 100px;
+                if line.kind != 4: Code {
+                    x: list.gutter;
                     height: 100%;
                     text: line.text;
                     color: line.kind == 3 ? Theme.secondary : Theme.text;

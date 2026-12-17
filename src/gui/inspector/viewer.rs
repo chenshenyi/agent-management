@@ -1,6 +1,8 @@
 //! 中間欄的檔案畫面：檔案內容或 diff。
 
+use std::collections::BTreeSet;
 use std::fs;
+use std::mem;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -49,20 +51,62 @@ fn read(source: &Source, target: Option<&Target>) -> Outcome<Vec<Line>> {
     }
 }
 
-fn row(line: &Line) -> ViewRow {
+/// 中間欄現在顯示的內容與怎麼排：重排（折行、收合）不必重讀
+#[derive(Debug)]
+pub struct Content {
+    lines: Vec<Line>,
+    /// 收合中的檔案（commit 裡每個檔案有標頭）
+    collapsed: BTreeSet<String>,
+    /// 一行放得下幾欄（由視窗寬度算出）
+    columns: usize,
+    /// 要標出並捲到的檔案行號（0 是沒有）
+    target: i32,
+}
+
+impl Default for Content {
+    fn default() -> Self {
+        Self { lines: Vec::new(), collapsed: BTreeSet::new(), columns: 100, target: 0 }
+    }
+}
+
+fn row(line: &Line, collapsed: &BTreeSet<String>) -> ViewRow {
     let number = |one: Option<usize>| one.map_or_else(SharedString::new, |value| value.to_string().into());
     ViewRow {
         old: number(line.old),
         // 只看內容時行號放在左欄那一側就好
         new: number(line.new),
         text: line.text.replace('\t', "    ").into(),
+        path: if line.kind == Kind::File { line.text.as_str().into() } else { SharedString::new() },
+        open: line.kind == Kind::File && !collapsed.contains(&line.text),
         kind: match line.kind {
             Kind::Context => 0,
             Kind::Added => 1,
             Kind::Removed => 2,
             Kind::Note => 3,
+            Kind::File => 4,
         },
     }
+}
+
+/// 照目前的寬度與收合狀態重排顯示（折行、收合的檔案），標出要找的那一行
+pub fn render(gui: &Gui) {
+    with_window(gui, |_, inspector| {
+        let state = gui.inspector.borrow();
+        let content = &state.view;
+        let shown = diff::visible(&content.lines, &content.collapsed);
+        let wrapped = if inspector.get_wrap_lines() {
+            diff::wrap(&shown, content.columns)
+        } else {
+            shown.into_iter().cloned().collect()
+        };
+        let columns = wrapped.iter().map(|one| one.text.chars().count()).max().unwrap_or_default();
+        inspector.set_view_columns(i32::try_from(columns).unwrap_or(i32::MAX));
+        // 折行之後列數和行號不再一樣：高亮與捲動用「第幾列」
+        let wanted = usize::try_from(content.target).ok().filter(|&number| number > 0);
+        let at = wanted.and_then(|number| wrapped.iter().position(|one| one.new == Some(number)));
+        inspector.set_view_highlight(at.map_or(0, |index| i32::try_from(index.saturating_add(1)).unwrap_or(0)));
+        inspector.set_view_lines(list(wrapped.iter().map(|one| row(one, &content.collapsed)).collect()));
+    });
 }
 
 /// 在中間欄打開；`line` 是要捲到的行（0 是不捲）
@@ -83,8 +127,15 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         Source::Commit(hash) => SharedString::from(hash.as_str()),
     };
     let openable = !matches!(source, Source::Commit(_));
+    let is_diff = !matches!(source, Source::File(_));
     let target = gui.inspector.borrow().target.clone();
-    gui.inspector.borrow_mut().viewing = Some(source.clone());
+    {
+        let mut state = gui.inspector.borrow_mut();
+        state.viewing = Some(source.clone());
+        state.view.lines.clear();
+        state.view.collapsed.clear();
+        state.view.target = line;
+    }
     with_window(gui, |window, inspector| {
         inspector.set_view_title(title);
         inspector.set_view_path(whole);
@@ -92,23 +143,25 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         inspector.set_view_lines(list(Vec::new()));
         inspector.set_view_highlight(0);
         inspector.set_view_openable(openable);
+        inspector.set_view_diff(is_diff);
         window.set_page(PAGE_VIEWER);
     });
     load(
         gui,
         Load::View,
         move || read(&source, target.as_ref()),
-        move |done, outcome| {
-            with_window(done, |_, inspector| match outcome {
-                Ok(lines) => {
-                    let columns = lines.iter().map(|one| one.text.chars().count()).max().unwrap_or_default();
-                    inspector.set_view_columns(i32::try_from(columns).unwrap_or(i32::MAX));
-                    inspector.set_view_note(if lines.is_empty() { "沒有內容".into() } else { SharedString::new() });
-                    inspector.set_view_lines(list(lines.iter().map(row).collect()));
-                    inspector.set_view_highlight(line);
-                }
-                Err(problem) => inspector.set_view_note(problem.to_string().into()),
-            });
+        move |done, outcome| match outcome {
+            Ok(lines) => {
+                let empty = lines.is_empty();
+                done.inspector.borrow_mut().view.lines = lines;
+                with_window(done, |_, inspector| {
+                    inspector.set_view_note(if empty { "沒有內容".into() } else { SharedString::new() });
+                });
+                render(done);
+            }
+            Err(problem) => {
+                with_window(done, |_, inspector| inspector.set_view_note(problem.to_string().into()));
+            }
         },
     );
 }
@@ -136,6 +189,27 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let inspector = window.global::<Inspector<'_>>();
     let viewing = Rc::clone(gui);
     inspector.on_open_external(move || open_external(&viewing));
+    let resized = Rc::clone(gui);
+    inspector.on_view_resized(move |columns| {
+        let columns = usize::try_from(columns).unwrap_or_default().max(20);
+        let changed = {
+            let mut state = resized.inspector.borrow_mut();
+            mem::replace(&mut state.view.columns, columns) != columns
+        };
+        if changed {
+            render(&resized);
+        }
+    });
+    let toggling = Rc::clone(gui);
+    inspector.on_toggle_view_file(move |path| {
+        {
+            let mut state = toggling.inspector.borrow_mut();
+            if !state.view.collapsed.remove(path.as_str()) {
+                state.view.collapsed.insert(path.to_string());
+            }
+        }
+        render(&toggling);
+    });
     let close_view = Rc::clone(gui);
     inspector.on_close_view(move || with_window(&close_view, |shown, _| shown.set_page(0)));
 }

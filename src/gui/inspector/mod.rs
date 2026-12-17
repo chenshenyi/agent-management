@@ -53,6 +53,7 @@ pub struct State {
     target: Option<Target>,
     expanded: BTreeSet<String>,
     viewing: Option<viewer::Source>,
+    view: viewer::Content,
     found: search::Found,
     selected: selection::Selected,
     /// 最後一次讀到的改動
@@ -76,6 +77,7 @@ impl Default for State {
             target: None,
             expanded: BTreeSet::new(),
             viewing: None,
+            view: viewer::Content::default(),
             found: search::Found::default(),
             selected: selection::Selected::default(),
             changes: Vec::new(),
@@ -251,6 +253,7 @@ fn layout_changed(gui: &Gui) {
                 exclude: inspector.get_exclude().into(),
             },
             search_view: if inspector.get_tree_results() { ListStyle::Tree } else { ListStyle::List },
+            wrap_lines: inspector.get_wrap_lines(),
             display: Display {
                 branch: inspector.get_show_branch(),
                 agent: inspector.get_show_agent(),
@@ -275,6 +278,7 @@ fn layout_changed(gui: &Gui) {
     });
     search::show(gui);
     changes::show_rows(gui);
+    viewer::render(gui);
     // 側欄卡片要顯示的資訊可能變了
     gui.refresh();
     refresh(gui);
@@ -312,6 +316,11 @@ pub fn set_search_view(gui: &Gui, view: ListStyle) {
 
 pub fn set_changes_view(gui: &Gui, view: ListStyle) {
     with_window(gui, |_, inspector| inspector.set_tree_changes(view == ListStyle::Tree));
+    layout_changed(gui);
+}
+
+pub fn set_wrap(gui: &Gui, on: bool) {
+    with_window(gui, |_, inspector| inspector.set_wrap_lines(on));
     layout_changed(gui);
 }
 
@@ -367,6 +376,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.set_exclude(SharedString::from(search.exclude));
     inspector.set_tree_results(layout.search_view == ListStyle::Tree);
     inspector.set_tree_changes(layout.changes_view == ListStyle::Tree);
+    inspector.set_wrap_lines(layout.wrap_lines);
     inspector.set_show_branch(layout.display.branch);
     inspector.set_show_agent(layout.display.agent);
     inspector.set_show_mr(layout.display.mr);

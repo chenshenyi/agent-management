@@ -75,6 +75,10 @@ pub enum Command {
     ChangesView {
         view: ListStyle,
     },
+    /// 中間欄長行自動折行
+    Wrap {
+        on: bool,
+    },
     /// 側欄卡片要不要顯示 branch、Agent 狀態、MR
     Display {
         item: DisplayItem,
@@ -155,6 +159,8 @@ pub struct Layout {
     pub search_view: ListStyle,
     pub changes_view: ListStyle,
     pub display: Display,
+    /// 中間欄長行自動折行
+    pub wrap_lines: bool,
     /// 改動區佔的百分比
     pub git_split: u8,
     pub git_collapsed: Vec<GitSection>,
@@ -182,6 +188,7 @@ impl Default for Layout {
             search_view: ListStyle::default(),
             changes_view: ListStyle::default(),
             display: Display::default(),
+            wrap_lines: true,
             git_split: 55,
             git_collapsed: Vec::new(),
         }
