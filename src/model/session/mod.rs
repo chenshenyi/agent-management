@@ -4,6 +4,7 @@ pub mod claude;
 pub mod hook;
 pub mod report;
 pub mod store;
+pub mod transcripts;
 
 use std::path::PathBuf;
 

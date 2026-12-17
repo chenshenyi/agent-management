@@ -3,6 +3,7 @@
 mod changes;
 mod files;
 mod history;
+mod past;
 mod search;
 mod viewer;
 
@@ -37,6 +38,7 @@ enum Load {
     Git,
     View,
     Message,
+    Past,
 }
 
 type Apply = Box<dyn FnOnce(&Gui) + Send>;
@@ -53,7 +55,7 @@ pub struct State {
     closed_folders: BTreeSet<String>,
     /// 歷史列幾筆
     history_limit: usize,
-    generations: [u64; 5],
+    generations: [u64; 6],
     /// 檔案樹或 git 狀態正在讀
     reading: bool,
     started: Instant,
@@ -72,7 +74,7 @@ impl Default for State {
             changes: Vec::new(),
             closed_folders: BTreeSet::new(),
             history_limit: history::PAGE,
-            generations: [0; 5],
+            generations: [0; 6],
             reading: false,
             started: Instant::now(),
             spent: Duration::ZERO,
@@ -82,14 +84,15 @@ impl Default for State {
     }
 }
 
-const fn slot(generations: &mut [u64; 5], load: Load) -> &mut u64 {
-    let [files, search, git, view, message] = generations;
+const fn slot(generations: &mut [u64; 6], load: Load) -> &mut u64 {
+    let [files, search, git, view, message, past] = generations;
     match load {
         Load::Files => files,
         Load::Search => search,
         Load::Git => git,
         Load::View => view,
         Load::Message => message,
+        Load::Past => past,
     }
 }
 
@@ -211,6 +214,8 @@ pub fn follow_selection(gui: &Gui) {
     search::clear(gui);
     changes::clear(gui);
     history::clear(gui);
+    past::clear(gui);
+    past::reload(gui);
     refresh(gui);
 }
 
@@ -342,10 +347,14 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let arranging = Rc::clone(gui);
     inspector.on_layout_changed(move || layout_changed(&arranging));
     let reloading = Rc::clone(gui);
-    inspector.on_refresh(move || refresh(&reloading));
+    inspector.on_refresh(move || {
+        refresh(&reloading);
+        past::reload(&reloading);
+    });
     files::bind(window, gui);
     search::bind(window, gui);
     changes::bind(window, gui);
     history::bind(window, gui);
+    past::bind(window, gui);
     viewer::bind(window, gui);
 }

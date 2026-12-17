@@ -35,6 +35,15 @@ export struct CommitRow {
     refs: string,
 }
 
+// 資料夾裡 Claude Code 做過的一段對話
+export struct PastRow {
+    id: string,
+    title: string,
+    when: string,
+    // 已經在側欄裡
+    managed: bool,
+}
+
 export struct ChangeRow {
     header: bool,
     // 樹狀顯示的資料夾列
@@ -119,6 +128,10 @@ export global Inspector {
     in-out property <bool> conflicts-open: true;
     in-out property <bool> staged-open: true;
     in-out property <bool> unstaged-open: true;
+
+    // 中間欄的資料夾頁：這個資料夾的歷史對話
+    in property <[PastRow]> past;
+    callback resume-past(string);
 
     // 中間欄的檔案畫面
     in property <string> view-title;

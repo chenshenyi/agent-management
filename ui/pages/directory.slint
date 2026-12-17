@@ -1,6 +1,6 @@
-import { PathText } from "../controls/path.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Place, Theme } from "../theme.slint";
+import { Inspector } from "inspector/state.slint";
 import { ActionButton, ButtonStyle } from "../controls/button.slint";
 import { Caption, Heading, TextArea, TextField } from "../controls/field.slint";
 import { Select } from "../controls/select.slint";
@@ -16,7 +16,6 @@ export component DirectoryPane inherits VerticalLayout {
     callback location-settings();
     callback set-parent(int);
     callback remove-worktree();
-    callback remove-root();
 
     public function clear() {
         title.text = "";
@@ -29,15 +28,7 @@ export component DirectoryPane inherits VerticalLayout {
 
     HorizontalLayout {
         spacing: 8px;
-        Text {
-            text: root.place.title;
-            color: Theme.text;
-            font-size: Theme.font-title;
-            font-weight: 600;
-            overflow: elide;
-            horizontal-stretch: 1;
-            vertical-alignment: center;
-        }
+        alignment: end;
         if root.git: ActionButton {
             text: root.place.kind == "worktree" ? "新增 child worktree" : "新增 worktree";
             has-icon: true;
@@ -54,10 +45,6 @@ export component DirectoryPane inherits VerticalLayout {
                 root.location-settings();
             }
         }
-    }
-    PathText {
-        text: root.place.path;
-        full: root.place.full-path;
     }
 
     ScrollView {
@@ -97,12 +84,44 @@ export component DirectoryPane inherits VerticalLayout {
                 }
             }
 
-            if root.place.is-root: HorizontalLayout {
-                alignment: start;
-                ActionButton {
-                    text: "從清單移除（不動磁碟）";
-                    clicked => {
-                        root.remove-root();
+            Heading {
+                text: "歷史 session";
+            }
+            if Inspector.past.length == 0: Caption {
+                text: "這個資料夾還沒有 Claude Code 對話。";
+            }
+            for entry in Inspector.past: Rectangle {
+                height: 52px;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.card;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 10px;
+                    spacing: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: entry.title;
+                            color: Theme.text;
+                            font-size: Theme.font-body;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: entry.managed ? entry.when + " · 已在側欄" : entry.when;
+                            color: Theme.tertiary;
+                            font-size: Theme.font-small;
+                        }
+                    }
+                    ActionButton {
+                        text: entry.managed ? "查看" : "接續";
+                        y: (parent.height - self.height) / 2;
+                        clicked => {
+                            Inspector.resume-past(entry.id);
+                        }
                     }
                 }
             }

@@ -193,7 +193,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(on_toggle, |target, key| toggle(&target, &key));
     on!(on_add_root, |target| add_root(&target));
     on!(on_rescan, |target| target.rescan());
-    on!(on_remove_root, |target| remove_root(&target));
     on!(on_launch, |target, title, prompt| start(&target, &title, &prompt, false));
     on!(on_view_in_terminal, |target, title, prompt| start(&target, &title, &prompt, true));
     on!(on_set_parent, |target, index| set_parent(&target, index));

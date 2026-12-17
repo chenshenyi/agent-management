@@ -26,6 +26,7 @@ pub fn start(context: &Context, session: &Session, prompt: &str) -> Outcome {
         return Err(Problem::Refused("這個 session 正在使用中".to_owned()));
     }
     session.require_directory().map_err(Problem::Refused)?;
+    super::past::ensure_idle(context, &session.id)?;
     store.clear_outcome(&session.id)?;
     let prompt_file = store.data_directory(&session.id).join(PROMPT);
     fs::write(&prompt_file, prompt).map_err(|error| Problem::io("寫入", &prompt_file, &error))?;

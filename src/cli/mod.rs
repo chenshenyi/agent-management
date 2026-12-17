@@ -59,6 +59,24 @@ enum Action {
     Stop { id: String },
     /// 移除 session 的紀錄（工作目錄不動）
     Rm { id: String },
+    /// 列出資料夾裡 Claude Code 做過的對話（含不是從本程式開的），可用 `adopt` 接續
+    History {
+        /// 資料夾、repo 或 worktree；省略時用目前的資料夾
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        /// 最多列幾段
+        #[arg(short = 'n', long, default_value_t = 30)]
+        limit: usize,
+    },
+    /// 把一段歷史對話納入管理（出現在側欄），之後用 `send`、`open` 接續
+    Adopt {
+        /// 對話 id（`history` 列出的）
+        id: String,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        #[arg(long)]
+        title: Option<String>,
+    },
     /// 改 session 的標題
     Rename { id: String, title: String },
     /// 用設定的 App 開資料夾
@@ -125,6 +143,8 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Open { id, stop } => session::open(&context, &id, stop),
         Action::Stop { id } => session::stop(&context, &id),
         Action::Rm { id } => session::remove(&context, &id),
+        Action::History { dir, limit } => session::history(&context, output, dir, limit),
+        Action::Adopt { id, dir, title } => session::adopt(&context, output, &id, dir, title.as_deref()),
         Action::Rename { id, title } => session::rename(&context, output, &id, &title),
         Action::Folder { path } => workspace::folder(&context, &path),
         Action::OpenFile { path } => open_file(&context, &path),

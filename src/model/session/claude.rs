@@ -77,11 +77,15 @@ pub fn terminal_args(
     args
 }
 
+/// Claude Code 的設定資料夾
+pub fn config_directory(home: &Path) -> PathBuf {
+    env::var_os("CLAUDE_CONFIG_DIR").map_or_else(|| home.join(".claude"), PathBuf::from)
+}
+
 /// Claude Code 是否已經存下這段對話（`<設定目錄>/projects/<工作目錄>/<id>.jsonl`）
 pub fn conversation_exists(home: &Path, id: &str) -> bool {
-    let base = env::var_os("CLAUDE_CONFIG_DIR").map_or_else(|| home.join(".claude"), PathBuf::from);
     let file = format!("{id}.jsonl");
-    fs::read_dir(base.join("projects"))
+    fs::read_dir(config_directory(home).join("projects"))
         .is_ok_and(|entries| entries.filter_map(Result::ok).any(|entry| entry.path().join(&file).is_file()))
 }
 

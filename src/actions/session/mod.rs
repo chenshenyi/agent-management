@@ -1,6 +1,7 @@
 //! 開新 session、交代任務、移除 session。session 只記工作目錄，不建立也不刪除 worktree。
 
 pub mod open;
+pub mod past;
 pub mod run;
 
 use std::env;

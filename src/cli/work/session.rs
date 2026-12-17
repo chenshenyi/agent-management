@@ -9,7 +9,7 @@ use clap::Args;
 use serde_json::{Value, json};
 
 use crate::actions::session::Launch;
-use crate::actions::session::{open as terminal, run as headless};
+use crate::actions::session::{open as terminal, past, run as headless};
 use crate::actions::{Context, session};
 use crate::cli::output::Output;
 use crate::model::session::report::{Delivery, Report};
@@ -145,6 +145,36 @@ pub fn stop(context: &Context, id: &str) -> Outcome {
 
 pub fn remove(context: &Context, id: &str) -> Outcome {
     session::remove(context, &context.store.find(id)?)
+}
+
+fn directory_or_current(dir: Option<PathBuf>) -> Outcome<PathBuf> {
+    dir.map_or_else(|| env::current_dir().map_err(|error| Problem::Fatal(format!("讀不到目前的資料夾：{error}"))), Ok)
+}
+
+pub fn history(context: &Context, output: Output, dir: Option<PathBuf>, limit: usize) -> Outcome {
+    let entries = past::history(context, &directory_or_current(dir)?, limit)?;
+    let value = entries
+        .iter()
+        .map(|one| json!({ "id": one.past.id, "title": one.past.title, "modified": one.modified_label(), "managed": one.managed }))
+        .collect();
+    let lines: Vec<String> = entries
+        .iter()
+        .map(|one| {
+            let mark = if one.managed { "已管理" } else { "" };
+            format!("{}  {}  {mark}  {}", one.past.id, one.modified_label(), one.past.title)
+        })
+        .collect();
+    output.emit(&Value::Array(value), &lines);
+    Ok(())
+}
+
+pub fn adopt(context: &Context, output: Output, id: &str, dir: Option<PathBuf>, title: Option<&str>) -> Outcome {
+    let adopted = past::adopt(context, &directory_or_current(dir)?, id, title)?;
+    output.emit(
+        &json!({ "id": adopted.id, "title": adopted.title }),
+        &[format!("{}  {}", adopted.short_id(), adopted.title)],
+    );
+    Ok(())
 }
 
 pub fn rename(context: &Context, output: Output, id: &str, title: &str) -> Outcome {

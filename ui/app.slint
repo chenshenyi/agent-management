@@ -11,11 +11,11 @@ import { DirectoryPane } from "pages/directory.slint";
 import { DetailPane } from "pages/session.slint";
 import { Sidebar } from "pages/sidebar.slint";
 import { InspectorPanel } from "pages/inspector/panel.slint";
-import { ChangeRow, CommitRow, FileRow, HitRow, Inspector, ViewRow } from "pages/inspector/state.slint";
+import { ChangeRow, CommitRow, FileRow, HitRow, Inspector, PastRow, ViewRow } from "pages/inspector/state.slint";
 import { ViewerPage } from "pages/viewer.slint";
 import { Chrome, TitleBar } from "pages/titlebar.slint";
 
-export { Chrome, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, SettingRow, Settings }
+export { Chrome, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, SettingRow, Settings }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -40,7 +40,6 @@ export component AppWindow inherits Window {
     callback add-root();
     callback rescan();
     callback settings();
-    callback remove-root();
     callback launch(string, string);
     callback view-in-terminal(string, string);
     callback new-worktree();
@@ -146,9 +145,6 @@ export component AppWindow inherits Window {
                     }
                     remove-worktree => {
                         root.remove-worktree();
-                    }
-                    remove-root => {
-                        root.remove-root();
                     }
                 }
 
