@@ -3,6 +3,7 @@
 use std::fs::{self, File};
 use std::io::Write as _;
 use std::os::unix::process::CommandExt as _;
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::thread;
 use std::time::Duration;
@@ -102,7 +103,7 @@ fn run_claude(context: &Context, session: &Session) -> Outcome<Finished> {
 }
 
 /// 附件所在的資料夾；`--add-dir` 是可變長的，放在最後面
-fn access_args(directories: &[std::path::PathBuf]) -> Vec<String> {
+fn access_args(directories: &[PathBuf]) -> Vec<String> {
     if directories.is_empty() {
         return Vec::new();
     }

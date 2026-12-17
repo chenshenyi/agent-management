@@ -195,20 +195,8 @@ fn row_action(gui: &Gui, key: &str, name: &str) {
     }
 }
 
-pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
-    macro_rules! on {
-        ($event:ident, |$target:ident $(, $argument:ident)*| $body:expr) => {{
-            let $target = Rc::clone(gui);
-            window.$event(move |$($argument),*| $body);
-        }};
-    }
-    on!(on_select, |target, key| {
-        if let Some(shown) = target.window.upgrade() {
-            shown.set_page(0);
-        }
-        target.select(&key);
-    });
-    on!(on_filter_changed, |target| target.refresh());
+/// 附件：選檔案、移除
+fn bind_attachments(window: &AppWindow, gui: &Rc<Gui>) {
     let attach = window.global::<Attach<'_>>();
     let picking = Rc::clone(gui);
     attach.on_pick(move || {
@@ -235,6 +223,23 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         }
         removing.show_attachments();
     });
+}
+
+pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    macro_rules! on {
+        ($event:ident, |$target:ident $(, $argument:ident)*| $body:expr) => {{
+            let $target = Rc::clone(gui);
+            window.$event(move |$($argument),*| $body);
+        }};
+    }
+    on!(on_select, |target, key| {
+        if let Some(shown) = target.window.upgrade() {
+            shown.set_page(0);
+        }
+        target.select(&key);
+    });
+    on!(on_filter_changed, |target| target.refresh());
+    bind_attachments(window, gui);
     on!(on_row_action, |target, key, name| row_action(&target, &key, &name));
     on!(on_expand, |target, key, open| expand(&target, &key, open));
     on!(on_add_root, |target| add_root(&target));
