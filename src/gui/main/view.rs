@@ -7,17 +7,15 @@ use std::rc::Rc;
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 
 use super::super::Gui;
-use super::super::ui::{AppWindow, Detail, Inspector, Place, Row};
+use super::super::ui::{AppWindow, Detail, Inspector, Place};
+use super::cards::{self, Chips};
 use super::events::DIRECTORY_PREFIX;
-use super::forge::{Forge, Lookup};
 use crate::actions::Context;
-use crate::model::panel::Display;
 use crate::model::session::report::Delivery;
-use crate::model::session::{PROVIDER, claude, transcripts};
 use crate::model::session::{Session, State};
+use crate::model::session::{claude, transcripts};
 use crate::model::workspace::tree::{self, Item, Line, Snapshot};
 use crate::model::workspace::{Workspace, arrange};
-use crate::system::forge::MrState;
 use crate::system::problem::Outcome;
 
 /// session 頁最多顯示最後回覆的幾個字
@@ -34,112 +32,6 @@ pub fn short(context: &Context, path: &Path) -> SharedString {
 
 pub fn list<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::from(Rc::new(VecModel::from(items)))
-}
-
-/// 卡片第二行的資訊用的設定與資料
-pub struct Chips<'data> {
-    pub display: Display,
-    pub forge: &'data Forge,
-}
-
-fn merge_request(line: &Line, chips: &Chips<'_>) -> (String, i32) {
-    let (Item::Repository { path } | Item::Worktree { path, .. }) = &line.item else {
-        return (String::new(), 0);
-    };
-    if !chips.display.mr || line.branch.is_empty() {
-        return (String::new(), 0);
-    }
-    let Lookup::Fetched(Some(found)) = chips.forge.get(path, &line.branch) else {
-        return (String::new(), 0);
-    };
-    let state = match found.state {
-        MrState::Open => 1,
-        MrState::Draft => 2,
-        MrState::Merged => 3,
-        MrState::Closed => 4,
-    };
-    (format!("#{} {}", found.number, found.state.label()), state)
-}
-
-/// repo 與 worktree 底下 session 的概況：執行中的、需要你處理的
-fn agent_summary(line: &Line) -> String {
-    match (line.running, line.attention) {
-        (0, 0) => String::new(),
-        (running, 0) => format!("{running} 個執行中"),
-        (0, attention) => format!("{attention} 個要處理"),
-        (running, attention) => format!("{running} 個執行中、{attention} 個要處理"),
-    }
-}
-
-/// 要查 MR 的 repo 與 worktree：目錄與分支
-pub fn merge_request_targets(frame: &Frame) -> Vec<(PathBuf, String)> {
-    frame
-        .lines
-        .iter()
-        .filter_map(|line| match &line.item {
-            Item::Repository { path } | Item::Worktree { path, .. } if !line.branch.is_empty() => {
-                Some((path.clone(), line.branch.clone()))
-            }
-            Item::Folder { .. }
-            | Item::Repository { .. }
-            | Item::Worktree { .. }
-            | Item::Session { .. }
-            | Item::Others => None,
-        })
-        .collect()
-}
-
-/// 一列的導引線與底色層數
-pub struct Guide {
-    mask: u32,
-    last: bool,
-    shade: usize,
-}
-
-fn row(line: &Line, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Guide) -> Row {
-    let (kind, state) = match &line.item {
-        Item::Folder { .. } | Item::Others => ("folder", None),
-        Item::Repository { .. } => ("repository", None),
-        Item::Worktree { .. } => ("worktree", None),
-        Item::Session { state, .. } => ("session", Some(*state)),
-    };
-    let display = chips.display;
-    let (mr, mr_state) = merge_request(line, chips);
-    let is_session = matches!(line.item, Item::Session { .. });
-    // worktree 的名稱本來就是分支；不顯示分支時換成資料夾名稱
-    let label = match &line.item {
-        Item::Worktree { path, .. } if !display.branch => {
-            path.file_name().map_or_else(|| line.label.clone(), |name| name.to_string_lossy().into_owned())
-        }
-        Item::Folder { .. } | Item::Repository { .. } | Item::Worktree { .. } | Item::Session { .. } | Item::Others => {
-            line.label.clone()
-        }
-    };
-    Row {
-        key: line.item.key().into(),
-        is_root: line.item.key().strip_prefix("dir:").is_some_and(|path| roots.contains(Path::new(path))),
-        branch: if display.branch && matches!(line.item, Item::Repository { .. }) {
-            line.branch.as_str().into()
-        } else {
-            SharedString::new()
-        },
-        mr: mr.into(),
-        mr_state,
-        guides: i32::try_from(guide.mask).unwrap_or_default(),
-        last: guide.last,
-        shade: i32::try_from(guide.shade).unwrap_or_default(),
-        provider: if is_session { PROVIDER.into() } else { SharedString::new() },
-        agent: if display.agent && !is_session { agent_summary(line).into() } else { SharedString::new() },
-        label: label.into(),
-        tag: line.tag.as_str().into(),
-        kind: kind.into(),
-        state: state.filter(|_| display.agent).map_or_default(State::label).into(),
-        depth: i32::try_from(line.depth).unwrap_or(i32::MAX),
-        expandable: line.expandable,
-        expanded: line.expanded,
-        attention: display.agent
-            && (matches!(state, Some(State::NeedsInput | State::Blocked | State::Failed)) || line.attention > 0),
-    }
 }
 
 fn bullets(items: &[String]) -> SharedString {
@@ -180,7 +72,7 @@ fn detail(shown: Shown) -> Detail {
 
 /// 一次更新要顯示的東西；在背景執行緒算好
 pub struct Frame {
-    lines: Vec<Line>,
+    pub(super) lines: Vec<Line>,
     /// 匯入的根資料夾
     roots: BTreeSet<PathBuf>,
     selected: String,
@@ -230,39 +122,9 @@ pub fn compute(
     Ok(Frame { lines, roots: workspace.roots, selected, detail })
 }
 
-/// 選到的列換了：馬上重算每一列的底色，不等整份資料算完
-pub fn highlight(window: &AppWindow, selected: &str) {
-    window.set_selected(selected.into());
-    let rows = window.get_rows();
-    let depths: Vec<usize> = (0..rows.row_count())
-        .filter_map(|index| rows.row_data(index))
-        .map(|row| usize::try_from(row.depth).unwrap_or_default())
-        .collect();
-    let chosen =
-        (0..rows.row_count()).position(|index| rows.row_data(index).is_some_and(|row| row.key.as_str() == selected));
-    for (index, shade) in arrange::shades(&depths, chosen).into_iter().enumerate() {
-        let Some(mut row) = rows.row_data(index) else {
-            continue;
-        };
-        let shade = i32::try_from(shade).unwrap_or_default();
-        if row.shade != shade {
-            row.shade = shade;
-            rows.set_row_data(index, row);
-        }
-    }
-}
-
 /// 把算好的結果放上視窗。不碰表單，輸入到一半不會被重設
 pub fn apply(window: &AppWindow, frame: Frame, chips: &Chips<'_>) {
-    let depths: Vec<usize> = frame.lines.iter().map(|line| line.depth).collect();
-    let selected = frame.lines.iter().position(|line| line.item.key() == frame.selected);
-    let guides = arrange::rails(&depths).into_iter().zip(arrange::shades(&depths, selected));
-    let rows: Vec<Row> = frame
-        .lines
-        .iter()
-        .zip(guides)
-        .map(|(line, ((mask, last), shade))| row(line, &frame.roots, chips, &Guide { mask, last, shade }))
-        .collect();
+    let rows = cards::build(&frame.lines, &frame.roots, &frame.selected, chips);
     // 內容沒變就不換掉清單，捲動位置才不會每秒跳回去
     let current = window.get_rows();
     if current.row_count() != rows.len() || current.iter().zip(&rows).any(|(old, new)| old != *new) {

@@ -23,8 +23,8 @@ use crate::actions::{Context, worktree};
 use crate::model::panel::{Display, Panel};
 use crate::model::workspace::tree::Snapshot;
 use crate::system::problem::{Outcome, Problem};
+use main::cards::{self, Chips};
 use main::forge::Forge;
-use main::view::Chips;
 use main::{events, external, view};
 use ui::{AppWindow, Detail, Dialogs, Inspector, Place};
 
@@ -117,7 +117,7 @@ impl Gui {
                         mr: inspector.get_show_mr(),
                     };
                     if display.mr {
-                        self.forge.want(view::merge_request_targets(&frame));
+                        self.forge.want(cards::merge_request_targets(&frame));
                     }
                     view::apply(&window, frame, &Chips { display, forge: &self.forge });
                 }
@@ -148,7 +148,7 @@ impl Gui {
         key.clone_into(&mut self.selected.borrow_mut());
         if let Some(window) = self.window.upgrade() {
             window.set_message(SharedString::new());
-            view::highlight(&window, key);
+            cards::highlight(&window, key);
             window.set_place(Place::default());
             window.set_detail(Detail::default());
             window.invoke_selection_changed();

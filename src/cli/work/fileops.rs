@@ -8,6 +8,7 @@ use serde_json::json;
 
 use crate::actions::fileops;
 use crate::cli::output::Output;
+use crate::model::inspect::find::relative::split;
 use crate::system::problem::{Outcome, Problem};
 
 /// 路徑都相對 `--dir`（省略時用目前的資料夾），不能跑到它外面；不會蓋掉已經存在的東西
@@ -42,11 +43,6 @@ pub enum File {
 
 fn root(dir: Option<PathBuf>) -> Outcome<PathBuf> {
     dir.map_or_else(|| env::current_dir().map_err(|error| Problem::Fatal(format!("讀不到目前的資料夾：{error}"))), Ok)
-}
-
-/// 把 `a/b/c` 拆成上一層 `a/b` 與名稱 `c`
-fn split(path: &str) -> (&str, &str) {
-    path.trim_end_matches('/').rsplit_once('/').unwrap_or(("", path))
 }
 
 pub fn run(output: Output, action: File) -> Outcome {

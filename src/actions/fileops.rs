@@ -5,6 +5,7 @@ use std::fs::{self, File};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
+use crate::model::inspect::find::relative::{join, parent_of};
 use crate::system::problem::{Outcome, Problem};
 
 /// macOS 的垃圾桶指令；沒有的系統就不刪（不做永久刪除）
@@ -68,10 +69,6 @@ fn relative_of(root: &Path, full: &Path) -> String {
     full.strip_prefix(real_root).unwrap_or(full).to_string_lossy().into_owned()
 }
 
-fn join(parent: &str, name: &str) -> String {
-    if parent.is_empty() { name.to_owned() } else { format!("{}/{name}", parent.trim_end_matches('/')) }
-}
-
 fn exists_already(full: &Path) -> Outcome {
     if fs::symlink_metadata(full).is_ok() {
         return Err(Problem::Refused(format!(
@@ -120,8 +117,7 @@ pub fn move_entry(root: &Path, from: &str, to: &str) -> Outcome<String> {
 /// 在原本的資料夾裡換名字，回傳新的相對路徑
 pub fn rename(root: &Path, relative: &str, new_name: &str) -> Outcome<String> {
     let name = valid_name(new_name)?;
-    let parent = relative.trim_end_matches('/').rsplit_once('/').map_or("", |(parent, _)| parent);
-    move_entry(root, relative, &join(parent, name))
+    move_entry(root, relative, &join(parent_of(relative), name))
 }
 
 /// 移到垃圾桶（可以從垃圾桶拿回來）

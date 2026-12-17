@@ -6,6 +6,7 @@ use std::path::Path;
 
 use ignore::WalkBuilder;
 
+use super::relative::join;
 use crate::model::inspect::git::changes::Status;
 
 /// 依名稱找時最多列幾個檔案、最多走訪幾個項目
@@ -36,10 +37,6 @@ pub fn statuses<'path>(changed: impl IntoIterator<Item = (&'path str, Status)>) 
         }
     }
     found
-}
-
-fn join(parent: &str, name: &str) -> String {
-    if parent.is_empty() { name.to_owned() } else { format!("{parent}/{name}") }
 }
 
 /// 一個資料夾的直接內容：資料夾在前，各自照名稱

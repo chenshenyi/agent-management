@@ -13,6 +13,7 @@ use crate::gui::inspector::{Load, finished_reading, load, selection, started_rea
 use crate::gui::main::view::list;
 use crate::gui::ui::{AppWindow, FileRow, Inspector};
 use crate::model::inspect::find::files::Entry;
+use crate::model::inspect::find::relative::parent_of;
 use crate::model::inspect::git::changes::Status;
 
 pub const fn status_code(status: Option<Status>) -> i32 {
@@ -142,13 +143,12 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.on_move_file(move |from, row| {
         // 落在資料夾上就放進去，落在檔案上放在它旁邊，超出清單是根目錄
         let target = usize::try_from(row).ok().and_then(|index| moving_row(&moving, index));
-        let folder = target.map_or_else(String::new, |(path, directory)| {
-            if directory {
-                path
-            } else {
-                path.rsplit_once('/').map_or_else(String::new, |(parent, _)| parent.to_owned())
-            }
-        });
+        let folder = target.map_or_else(
+            String::new,
+            |(path, directory)| {
+                if directory { path } else { parent_of(&path).to_owned() }
+            },
+        );
         ops::move_into(&moving, &from, &folder);
     });
     let filter_changed = Rc::clone(gui);

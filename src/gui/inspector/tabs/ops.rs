@@ -10,20 +10,8 @@ use crate::gui::dialogs::{self, Confirm, Prompt, check, close};
 use crate::gui::inspector::viewer::{self, Source};
 use crate::gui::inspector::with_window;
 use crate::gui::ui::AppWindow;
+use crate::model::inspect::find::relative::{join, name_of, parent_of};
 use crate::system::problem::Outcome;
-
-/// 上一層（根目錄是空字串）
-fn parent_of(path: &str) -> &str {
-    path.trim_end_matches('/').rsplit_once('/').map_or("", |(parent, _)| parent)
-}
-
-fn join(folder: &str, name: &str) -> String {
-    if folder.is_empty() { name.to_owned() } else { format!("{}/{name}", folder.trim_end_matches('/')) }
-}
-
-fn name_of(path: &str) -> &str {
-    path.trim_end_matches('/').rsplit_once('/').map_or(path, |(_, name)| name)
-}
 
 fn root(gui: &Gui) -> Option<PathBuf> {
     gui.inspector.borrow().target.as_ref().map(|target| target.directory.clone())
