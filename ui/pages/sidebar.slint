@@ -34,22 +34,27 @@ component TreeRow inherits Rectangle {
         x: column * root.step + 14px;
         width: 1px;
         visible: Math.mod(Math.floor(root.entry.guides / Math.pow(2, column)), 2) >= 1;
-        background: Theme.tertiary.with-alpha(0.55);
+        background: Theme.tertiary.with-alpha(0.45);
     }
-    if root.entry.depth > 0: Rectangle {
+    // 轉角：垂直線在這一列中線前圓弧轉成短橫線（參考 dribbble 的樹狀樣式）；不是最後一個時線繼續往下
+    if root.entry.depth > 0: Path {
         x: (root.entry.depth - 1) * root.step + 14px;
-        // y 不寫的話，有指定高度的元素會被置中，線就斷了
         y: 0px;
-        width: 1px;
-        height: root.entry.last ? root.title-center : parent.height;
-        background: Theme.tertiary.with-alpha(0.55);
+        width: 9px;
+        height: root.title-center;
+        viewbox-width: 9;
+        viewbox-height: self.height / 1px;
+        commands: "M 0.5 0 L 0.5 \{self.height / 1px - 5} Q 0.5 \{self.height / 1px} 5.5 \{self.height / 1px} L 9 \{self.height / 1px}";
+        stroke: Theme.tertiary.with-alpha(0.45);
+        stroke-width: 1px;
+        fill: transparent;
     }
-    if root.entry.depth > 0: Rectangle {
+    if root.entry.depth > 0 && !root.entry.last: Rectangle {
         x: (root.entry.depth - 1) * root.step + 14px;
         y: root.title-center;
-        width: root.step - 6px;
-        height: 1px;
-        background: Theme.tertiary.with-alpha(0.55);
+        width: 1px;
+        height: parent.height - root.title-center;
+        background: Theme.tertiary.with-alpha(0.45);
     }
 
     card := Rectangle {
@@ -57,7 +62,8 @@ component TreeRow inherits Rectangle {
         y: 2px;
         width: parent.width - self.x;
         height: parent.height - 4px;
-        border-radius: 8px;
+        // 圓角做成膠囊形（參考 dribbble 的樹狀樣式）
+        border-radius: 12px;
         // 沒有邊框也沒有預設底色；選到與滑過才上色
         background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.accent.with-alpha(0.05) : transparent;
 
