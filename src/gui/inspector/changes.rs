@@ -13,7 +13,7 @@ use super::history;
 use super::{Load, finished_reading, load, refresh, selection, started_reading, viewer, with_window};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Overview, Target};
-use crate::model::inspect::staging::{self, Area, Row};
+use crate::model::inspect::git::staging::{self, Area, Row};
 use crate::model::session::Mode;
 use crate::system::problem::Problem;
 

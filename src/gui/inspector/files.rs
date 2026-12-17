@@ -11,8 +11,8 @@ use super::super::ui::{AppWindow, FileRow, Inspector};
 use super::{Load, finished_reading, load, ops, selection, started_reading, viewer, with_window};
 use crate::actions::inspect::{self, View};
 use crate::actions::session::open;
-use crate::model::inspect::changes::Status;
-use crate::model::inspect::files::Entry;
+use crate::model::inspect::find::files::Entry;
+use crate::model::inspect::git::changes::Status;
 
 pub const fn status_code(status: Option<Status>) -> i32 {
     match status {

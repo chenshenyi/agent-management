@@ -71,7 +71,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{Row, folders, rows};
-    use crate::model::inspect::search::{FileMatches, Match};
+    use crate::model::inspect::find::search::{FileMatches, Match};
 
     fn file(path: &str) -> FileMatches {
         let found =

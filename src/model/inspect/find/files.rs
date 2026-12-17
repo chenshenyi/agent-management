@@ -6,7 +6,7 @@ use std::path::Path;
 
 use ignore::WalkBuilder;
 
-use super::changes::Status;
+use crate::model::inspect::git::changes::Status;
 
 /// 依名稱找時最多列幾個檔案、最多走訪幾個項目
 pub const MATCH_LIMIT: usize = 500;
@@ -165,7 +165,7 @@ mod tests {
     use std::fs;
 
     use super::{find, from_paths, statuses, tree};
-    use crate::model::inspect::changes::Status;
+    use crate::model::inspect::git::changes::Status;
 
     #[test]
     fn folders_take_the_strongest_status_inside() {

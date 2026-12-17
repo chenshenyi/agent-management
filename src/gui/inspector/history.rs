@@ -11,9 +11,9 @@ use super::super::ui::{AppWindow, CommitRow, Inspector};
 use super::files::status_code;
 use super::{Load, load, refresh, selection, viewer, with_window};
 use crate::actions::inspect;
-use crate::model::inspect::changes::Status;
-use crate::model::inspect::files::{self, Entry};
-use crate::model::inspect::history::{Commit, FileChange};
+use crate::model::inspect::find::files::{self, Entry};
+use crate::model::inspect::git::changes::Status;
+use crate::model::inspect::git::history::{Commit, FileChange};
 
 /// 一次多列幾筆
 pub const PAGE: usize = 200;

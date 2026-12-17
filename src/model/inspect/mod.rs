@@ -1,11 +1,6 @@
-//! 右側欄要的資料：檔案樹、內容搜尋、git 狀態與 diff。
+//! 右側欄與中間欄要的資料：`git/`（狀態、歷史、暫存分區、commit 訊息的提示）、
+//! `find/`（檔案樹、內容搜尋、取代）、`diff`（把 diff 與檔案內容變成畫面上的行）。
 
-pub mod changes;
 pub mod diff;
-pub mod files;
-pub mod history;
-pub mod prompt;
-pub mod replace;
-pub mod results;
-pub mod search;
-pub mod staging;
+pub mod find;
+pub mod git;

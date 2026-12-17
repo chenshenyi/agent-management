@@ -12,9 +12,9 @@ use serde_json::{Value, json};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target, View};
 use crate::cli::output::Output;
-use crate::model::inspect::changes::Status;
 use crate::model::inspect::diff::{Kind, Line};
-use crate::model::inspect::search::{self, Query};
+use crate::model::inspect::find::search::{self, Query};
+use crate::model::inspect::git::changes::Status;
 use crate::system::problem::{Outcome, Problem};
 use crate::system::{forge, git};
 

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::changes::{Change, Status};
-use super::files;
+use crate::model::inspect::find::files;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Area {
@@ -99,7 +99,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{Row, rows};
-    use crate::model::inspect::changes::{Change, Status};
+    use crate::model::inspect::git::changes::{Change, Status};
 
     fn change(path: &str, staged: Option<Status>, unstaged: Option<Status>) -> Change {
         Change { path: path.to_owned(), original: None, staged, unstaged }

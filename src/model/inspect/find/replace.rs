@@ -98,7 +98,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
     use super::replace;
-    use crate::model::inspect::search::Query;
+    use crate::model::inspect::find::search::Query;
 
     #[test]
     fn rewrites_only_what_the_preview_counted() {

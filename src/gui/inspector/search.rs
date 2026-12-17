@@ -16,9 +16,9 @@ use super::super::ui::{AppWindow, DialogKind, Dialogs, HitRow, Inspector};
 use super::{Load, changes, layout_changed, next, selection, viewer, with_window};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
-use crate::model::inspect::replace::Replacement;
-use crate::model::inspect::results::{self, Row};
-use crate::model::inspect::search::{self, FileMatches, Query};
+use crate::model::inspect::find::replace::Replacement;
+use crate::model::inspect::find::results::{self, Row};
+use crate::model::inspect::find::search::{self, FileMatches, Query};
 use crate::system::problem::Outcome;
 
 /// 累積多久送一批給畫面
