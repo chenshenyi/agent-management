@@ -23,6 +23,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | repo 的 worktree 位置 | `worktree location <repo> [<資料夾>｜--reset]` | `{location}` |
 | 移除 worktree | `worktree rm <路徑> [--apply] [--force]` | `{lines, dirty, applied}` |
 | 開啟資料夾 | `folder <路徑>` | |
+| 開啟終端機 | `terminal [路徑]` | 單純的 shell，不是 session；省略路徑用目前的資料夾 |
 | 右側欄「文件」 | `files [資料夾] [--changed] [--filter 字] [--expand 子資料夾]` | `{entries: [{path, depth, directory, status}], truncated}` |
 | 文件分頁右鍵：新增檔案／資料夾、重新命名、移到垃圾桶 | `file new｜mkdir <路徑> [--dir]`、`file mv <原> <新>`、`file rm <路徑>`（路徑相對 `--dir`，不跑出去、不蓋掉） | `{path}` |
 | 右側欄「待辦」 | `todo list｜add <字>｜done <代號> [--undo]｜rm <代號>｜clear [--dir]` | `list`：`[{id, text, done, created_at}]` |

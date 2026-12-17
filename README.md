@@ -7,7 +7,7 @@
 
 - **標題列**（紅黃綠按鈕放在自己的標題列裡）
   - 左右側欄的收合按鈕；右側欄的分頁（文件、搜尋、Git、待辦，圖示加文字）
-  - 依選到的東西出現的動作：開啟 session、新增 worktree、設定、用設定的 App 開資料夾；
+  - 依選到的東西出現的動作：開啟 session、開啟終端機（單純的 shell，不是 session）、新增 worktree、設定、用設定的 App 開資料夾；
     選到 session 時是在終端機查看、停止、移除
 - **左側欄 Workspaces**：匯入的資料夾、repo、worktree 與 session
   - 匯入：自動找出裡面的 git repo，照資料夾結構巢狀顯示；底下沒有 repo 的資料夾不顯示（匯入的根資料夾除外）。
@@ -78,13 +78,15 @@ app = "Terminal"           # App 名稱或路徑
 program = "claude"
 # model = "opus"
 permission_mode = "acceptEdits"   # 背景執行時的權限模式
+when_denied = "terminal"          # 有動作需要確認被拒絕時：terminal 自動開終端機接手，notice 只提醒
 extra_args = []                   # 例：["--allowedTools", "Bash(cargo *)"]
 
 [open]
 folder = "Finder"
+text = "TextEdit"          # 純文字檔（沒指定副檔名的 App 時）；空的照系統預設
 diff = ""                  # 之後的檢視功能用
 
-[open.files]               # 副檔名 → App，之後的檢視功能用
+[open.files]               # 副檔名 → App，優先於 text
 # md = "TextEdit"
 
 [commit]                   # AI 產生 commit message
@@ -117,9 +119,12 @@ model = "haiku"
 - 歷史 session 靠 Claude Code 存在 `~/.claude/projects/` 的紀錄（只讀），標題取第一則使用者訊息；超過 30 段的舊對話不列。
 - MR 只支援 GitHub，要先 `gh auth login`；沒裝、沒登入、沒有 GitHub remote 或連不上時就不顯示，不會報錯。
 - 只支援 Claude Code。
+- 文字可以選取、拷貝：說明文字、session 頁、設定頁整段可選；檢視區一次選一行，跨行選取還沒做。側欄與檔案樹的列是點選用的，不能選字。
 - 背景執行沒有人可以按權限確認：預設 `acceptEdits` 下可以改檔、跑 `git status`、`ls` 這類指令，
   需要確認的指令（實測：`cargo test`、`curl`）會被拒絕。
   要讓 agent 跑測試，用 `extra_args` 的 `--allowedTools` 放行，或改 `permission_mode`。
+  被拒絕的動作會記下來（`--output-format json` 的 `permission_denials`），session 變成「需要確認」，
+  並依 `claude.when_denied` 自動開終端機接手、帶一句「請再試一次」讓你在那裡按確認。
 - 信任紀錄讀 `~/.claude.json`：git repo（含它的 worktree）看主 repo 有沒有信任過，不繼承上層資料夾；讀不出來時直接背景執行。
 - 在終端機裡完成的對話，agent 有交出格式正確的回報才會顯示摘要。
 - 在終端機裡的對話，只有 agent 交出格式正確的回報時才更新畫面。
