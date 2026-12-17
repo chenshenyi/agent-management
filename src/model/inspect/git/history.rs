@@ -14,6 +14,38 @@ pub struct Commit {
     pub subject: String,
 }
 
+/// 一個 commit 的作者、時間與完整訊息
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Info {
+    pub hash: String,
+    pub author: String,
+    pub email: String,
+    pub date: String,
+    pub message: String,
+}
+
+impl Info {
+    /// 給命令列與純文字用的幾行
+    pub fn lines(&self) -> Vec<String> {
+        let mut lines =
+            vec![self.hash.clone(), format!("{} <{}>　{}", self.author, self.email, self.date), String::new()];
+        lines.extend(self.message.lines().map(str::to_owned));
+        lines
+    }
+}
+
+/// 解析 `git show --no-patch --format=%H%x1f%an%x1f%ae%x1f%ad%x1f%B`
+pub fn parse_info(output: &str) -> Option<Info> {
+    let mut fields = output.splitn(5, '\u{1f}');
+    Some(Info {
+        hash: fields.next()?.trim().to_owned(),
+        author: fields.next()?.to_owned(),
+        email: fields.next()?.to_owned(),
+        date: fields.next()?.to_owned(),
+        message: fields.next()?.trim().to_owned(),
+    })
+}
+
 /// 一個 commit 動到的檔案
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileChange {
@@ -70,7 +102,16 @@ pub fn parse(log: &str) -> Vec<Commit> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_hash, parse};
+    use super::{is_hash, parse, parse_info};
+
+    #[test]
+    fn info_keeps_the_whole_message() {
+        let output = "abc\u{1f}王小明\u{1f}a@b.c\u{1f}2026-01-02 03:04:05 +0800\u{1f}標題\n\n內文一行\n內文二行\n";
+        let info = parse_info(output).unwrap();
+        assert_eq!((info.author.as_str(), info.date.as_str()), ("王小明", "2026-01-02 03:04:05 +0800"));
+        assert_eq!(info.message, "標題\n\n內文一行\n內文二行");
+        assert!(parse_info("abc").is_none());
+    }
 
     #[test]
     fn reads_records_and_rejects_non_hashes() {

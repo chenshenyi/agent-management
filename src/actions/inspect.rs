@@ -173,15 +173,23 @@ pub fn log(target: &Target, limit: usize) -> Outcome<Vec<Commit>> {
     Ok(history::parse(&commits::log(target.repository()?, limit)?))
 }
 
+/// 一個 commit 的作者、時間與完整訊息
+pub fn commit_info(target: &Target, hash: &str) -> Outcome<history::Info> {
+    let top = target.repository()?;
+    let output = commits::message(top, checked_hash(hash)?)?;
+    history::parse_info(&output).ok_or_else(|| Problem::Fatal("讀不懂 git show 的輸出".to_owned()))
+}
+
+/// 一個 commit 的改動（不含訊息；merge 跟第一個父節點比）
+pub fn commit_patch(target: &Target, hash: &str) -> Outcome<Vec<diff::Line>> {
+    let top = target.repository()?;
+    Ok(diff::parse_files(&commits::patch(top, checked_hash(hash)?)?))
+}
+
 /// 一個 commit 的訊息與改動
 pub fn show(target: &Target, hash: &str) -> Outcome<Vec<diff::Line>> {
-    let top = target.repository()?;
-    if !history::is_hash(hash) {
-        return Err(Problem::Refused(format!("不是 commit 的 hash：{hash}")));
-    }
-    let header = commits::message(top, hash)?;
-    let mut lines: Vec<diff::Line> = header.trim_end().lines().map(diff::note).collect();
-    lines.extend(diff::parse_files(&commits::patch(top, hash)?));
+    let mut lines: Vec<diff::Line> = commit_info(target, hash)?.lines().iter().map(|line| diff::note(line)).collect();
+    lines.extend(commit_patch(target, hash)?);
     Ok(lines)
 }
 

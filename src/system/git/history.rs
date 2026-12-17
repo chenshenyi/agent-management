@@ -23,7 +23,7 @@ pub fn log(top: &Path, limit: usize) -> Outcome<String> {
 
 /// 訊息與作者。`hash` 由呼叫的一方確認是十六進位
 pub fn message(top: &Path, hash: &str) -> Outcome<String> {
-    let format = "--format=%H%n%an <%ae>　%ad%n%n%B";
+    let format = "--format=%H%x1f%an%x1f%ae%x1f%ad%x1f%B";
     checked(&run(top, &["show", "--no-patch", "--date=iso", format, hash], &[], None)?, "git show ")
 }
 

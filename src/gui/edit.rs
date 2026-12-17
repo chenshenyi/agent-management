@@ -17,13 +17,13 @@ const PASTE_LIMIT: usize = 50_000;
 pub fn bind(window: &AppWindow) {
     let weak = window.as_weak();
     window.global::<Edit<'_>>().on_act(move |action| {
-        let Some(window) = weak.upgrade() else {
+        let Some(shown) = weak.upgrade() else {
             return;
         };
         if action == "paste" {
-            paste(&window);
+            paste(&shown);
         } else {
-            shortcut(&window, &action);
+            shortcut(&shown, &action);
         }
     });
 }

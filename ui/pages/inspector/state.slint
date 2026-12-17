@@ -185,6 +185,13 @@ export global Inspector {
     in property <bool> view-openable;
     // 看的是 diff（有新舊兩欄行號）還是檔案內容（只有一欄）
     in property <bool> view-diff;
+    // 看的是 commit：作者、時間、hash 放在上面，完整訊息放在下面（footer）
+    in property <bool> view-commit;
+    in property <string> view-hash;
+    in property <string> view-short;
+    in property <string> view-author;
+    in property <string> view-date;
+    in property <string> view-message;
     // 長行自動折行
     in-out property <bool> wrap-lines: true;
 
@@ -212,6 +219,8 @@ export global Inspector {
     callback toggle-result(string);
     callback replace(string);
     callback open-external();
+    // 放進剪貼簿
+    callback copy-text(string);
     callback view-resized(int);
     callback toggle-view-file(string);
     callback open-folder();

@@ -25,6 +25,46 @@ component CodeText inherits TextInput {
     selection-foreground-color: Theme.text;
 }
 
+// 資訊標籤：太長就截掉，滑過去看完整內容，點一下拷貝
+component CopyChip inherits Rectangle {
+    in property <string> text;
+    in property <string> full;
+    in property <image> icon;
+    callback copy();
+    height: 24px;
+    border-radius: 12px;
+    background: touch.has-hover ? Theme.control : Theme.control.with-alpha(0.5);
+    horizontal-stretch: 0;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        spacing: 5px;
+        if root.icon.width > 0: Icon {
+            icon: root.icon;
+            tint: Theme.secondary;
+            size: 12px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: 280px;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.copy();
+        }
+    }
+    Tooltip {
+        text: @markdown("\{root.full}（點一下拷貝）");
+    }
+}
+
 export component ViewerPage inherits VerticalLayout {
     spacing: 8px;
 
@@ -69,6 +109,32 @@ export component ViewerPage inherits VerticalLayout {
             text: "關閉";
             clicked => {
                 Inspector.close-view();
+            }
+        }
+    }
+    if Inspector.view-commit: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        CopyChip {
+            icon: @image-url("../icons/git.svg");
+            text: Inspector.view-short;
+            full: Inspector.view-hash;
+            copy => {
+                Inspector.copy-text(Inspector.view-hash);
+            }
+        }
+        CopyChip {
+            text: Inspector.view-author;
+            full: Inspector.view-author;
+            copy => {
+                Inspector.copy-text(Inspector.view-author);
+            }
+        }
+        CopyChip {
+            text: Inspector.view-date;
+            full: Inspector.view-date;
+            copy => {
+                Inspector.copy-text(Inspector.view-date);
             }
         }
     }
@@ -146,6 +212,33 @@ export component ViewerPage inherits VerticalLayout {
                     color: line.kind == 3 ? Theme.secondary : Theme.text;
                 }
             }
+        }
+    }
+    // commit 訊息：最多兩行，完整的滑過去看，點一下拷貝
+    if Inspector.view-commit && Inspector.view-message != "": Rectangle {
+        height: 46px;
+        border-radius: Theme.radius-small;
+        background: footer-touch.has-hover ? Theme.control : Theme.control.with-alpha(0.5);
+        Text {
+            x: 10px;
+            y: 6px;
+            width: parent.width - 20px;
+            height: parent.height - 12px;
+            text: Inspector.view-message;
+            color: Theme.text;
+            font-size: Theme.font-small;
+            wrap: word-wrap;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        footer-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                Inspector.copy-text(Inspector.view-message);
+            }
+        }
+        Tooltip {
+            text: @markdown("\{Inspector.view-message}");
         }
     }
 }

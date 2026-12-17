@@ -2,8 +2,10 @@
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::io::Write as _;
 use std::mem;
 use std::path::PathBuf;
+use std::process::Stdio;
 use std::rc::Rc;
 
 use slint::{ComponentHandle as _, SharedString};
@@ -14,6 +16,8 @@ use super::super::ui::{AppWindow, Inspector, ViewRow};
 use super::{Load, PAGE_VIEWER, load, with_window};
 use crate::actions::inspect::{self, Target};
 use crate::model::inspect::diff::{self, Kind, Line};
+use crate::model::inspect::git::history::Info;
+use crate::system::paths;
 use crate::system::problem::{Outcome, Problem};
 
 /// 比這大的檔案不在畫面上讀
@@ -35,7 +39,10 @@ pub enum Source {
     },
 }
 
-fn read(source: &Source, target: Option<&Target>) -> Outcome<Vec<Line>> {
+/// 內容與（看 commit 時的）作者、時間、訊息
+type Loaded = (Vec<Line>, Option<Info>);
+
+fn read(source: &Source, target: Option<&Target>) -> Outcome<Loaded> {
     match source {
         Source::File(file) => {
             let size = fs::metadata(file).map_err(|error| Problem::io("讀取", file, &error))?.len();
@@ -43,19 +50,19 @@ fn read(source: &Source, target: Option<&Target>) -> Outcome<Vec<Line>> {
                 return Err(Problem::Refused("檔案太大，用 App 開啟".to_owned()));
             }
             let bytes = fs::read(file).map_err(|error| Problem::io("讀取", file, &error))?;
-            Ok(diff::contents(&bytes))
+            Ok((diff::contents(&bytes), None))
         }
         Source::Diff { path, staged } => {
             let target = target.ok_or_else(|| Problem::Refused("沒有選資料夾".to_owned()))?;
-            inspect::diff(target, path, *staged)
+            Ok((inspect::diff(target, path, *staged)?, None))
         }
         Source::Commit(hash) => {
             let target = target.ok_or_else(|| Problem::Refused("沒有選資料夾".to_owned()))?;
-            inspect::show(target, hash)
+            Ok((inspect::commit_patch(target, hash)?, Some(inspect::commit_info(target, hash)?)))
         }
         Source::CommitFile { hash, path } => {
             let target = target.ok_or_else(|| Problem::Refused("沒有選資料夾".to_owned()))?;
-            inspect::show_file(target, hash, path)
+            Ok((inspect::show_file(target, hash, path)?, Some(inspect::commit_info(target, hash)?)))
         }
     }
 }
@@ -118,6 +125,24 @@ pub fn render(gui: &Gui) {
     });
 }
 
+/// 內容讀好了：放上畫面；看 commit 時一併填作者、時間、訊息
+fn show_loaded(gui: &Gui, (lines, info): Loaded) {
+    let empty = lines.is_empty();
+    gui.inspector.borrow_mut().view.lines = lines;
+    with_window(gui, |_, inspector| {
+        inspector.set_view_commit(info.is_some());
+        if let Some(info) = &info {
+            inspector.set_view_short(info.hash.get(..8).unwrap_or(&info.hash).into());
+            inspector.set_view_hash(info.hash.as_str().into());
+            inspector.set_view_author(format!("{} <{}>", info.author, info.email).into());
+            inspector.set_view_date(info.date.as_str().into());
+            inspector.set_view_message(info.message.as_str().into());
+        }
+        inspector.set_view_note(if empty { "沒有內容".into() } else { SharedString::new() });
+    });
+    render(gui);
+}
+
 /// 在中間欄打開；`line` 是要捲到的行（0 是不捲）
 pub fn open(gui: &Gui, source: Source, line: i32) {
     let title = match &source {
@@ -153,6 +178,7 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         inspector.set_view_lines(list(Vec::new()));
         inspector.set_view_highlight(0);
         inspector.set_view_openable(openable);
+        inspector.set_view_commit(false);
         inspector.set_view_diff(is_diff);
         window.set_page(PAGE_VIEWER);
     });
@@ -161,19 +187,28 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         Load::View,
         move || read(&source, target.as_ref()),
         move |done, outcome| match outcome {
-            Ok(lines) => {
-                let empty = lines.is_empty();
-                done.inspector.borrow_mut().view.lines = lines;
-                with_window(done, |_, inspector| {
-                    inspector.set_view_note(if empty { "沒有內容".into() } else { SharedString::new() });
-                });
-                render(done);
-            }
+            Ok(loaded) => show_loaded(done, loaded),
             Err(problem) => {
                 with_window(done, |_, inspector| inspector.set_view_note(problem.to_string().into()));
             }
         },
     );
+}
+
+/// 放進剪貼簿（`pbcopy`）
+fn copy(gui: &Gui, text: &str) {
+    let outcome =
+        paths::command("pbcopy").env("LANG", "en_US.UTF-8").stdin(Stdio::piped()).spawn().and_then(|mut child| {
+            if let Some(mut stdin) = child.stdin.take() {
+                stdin.write_all(text.as_bytes())?;
+            }
+            child.wait()
+        });
+    gui.say(&if outcome.is_ok_and(|status| status.success()) {
+        "已拷貝".to_owned()
+    } else {
+        "拷貝失敗".to_owned()
+    });
 }
 
 fn open_external(gui: &Gui) {
@@ -212,6 +247,8 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             render(&resized);
         }
     });
+    let copying = Rc::clone(gui);
+    inspector.on_copy_text(move |text| copy(&copying, &text));
     let toggling = Rc::clone(gui);
     inspector.on_toggle_view_file(move |path| {
         {
