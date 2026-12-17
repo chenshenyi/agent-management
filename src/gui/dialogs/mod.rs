@@ -1,6 +1,7 @@
 //! 蓋在視窗上的對話框：新增與移除 worktree。
 
 mod prompt;
+mod session;
 mod worktree;
 
 use std::path::PathBuf;
@@ -60,8 +61,10 @@ pub fn check<T>(window: &AppWindow, outcome: Outcome<T>) -> Option<T> {
 }
 
 pub use prompt::{ask_confirm, ask_name, open_rename_session as open_rename};
+pub use session::open_new as open_new_session;
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     worktree::bind(window, gui);
     prompt::bind(window, gui);
+    session::bind(window, gui);
 }

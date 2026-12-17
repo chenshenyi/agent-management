@@ -2,147 +2,82 @@ import { ScrollView } from "std-widgets.slint";
 import { Place, Theme } from "../theme.slint";
 import { Inspector } from "inspector/state.slint";
 import { ActionButton, ButtonStyle } from "../controls/button.slint";
-import { Caption, Heading, TextArea, TextField } from "../controls/field.slint";
+import { Caption, Heading } from "../controls/field.slint";
 import { Select } from "../controls/select.slint";
 
-export component DirectoryPane inherits VerticalLayout {
+// 資料夾、repo、worktree 的頁面：歷史 session。開 session、新增 worktree、設定、用 App 開資料夾在標題列的按鈕
+export component DirectoryPane inherits ScrollView {
     in property <Place> place;
     in property <[string]> parent-labels;
     in-out property <int> parent-index;
 
-    callback launch(string, string);
-    callback view-in-terminal(string, string);
-    callback new-worktree();
-    callback location-settings();
     callback set-parent(int);
     callback remove-worktree();
 
-    public function clear() {
-        title.text = "";
-        prompt.text = "";
-    }
+    VerticalLayout {
+        alignment: start;
+        spacing: 10px;
+        padding-right: 12px;
 
-    private property <bool> git: place.kind == "repository" || place.kind == "worktree";
-
-    spacing: 10px;
-
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: end;
-        if root.git: ActionButton {
-            text: root.place.kind == "worktree" ? "新增 child worktree" : "新增 worktree";
-            has-icon: true;
-            icon: @image-url("../icons/worktree.svg");
-            clicked => {
-                root.new-worktree();
-            }
-        }
-        if root.place.kind == "repository": ActionButton {
-            text: "設定";
-            has-icon: true;
-            icon: @image-url("../icons/gear.svg");
-            clicked => {
-                root.location-settings();
-            }
-        }
-    }
-
-    ScrollView {
-        VerticalLayout {
-            alignment: start;
-            spacing: 10px;
-            padding-right: 12px;
-
-            Heading {
-                text: "開啟 session";
-            }
-            title := TextField {
-                placeholder: "標題（可省略）";
-            }
-            prompt := TextArea {
-                height: 140px;
-                placeholder: "要 agent 做什麼";
-            }
+        // worktree 掛在哪裡、移除：只有這一頁才有，放在最上面，不會被很長的歷史擠到下面
+        if root.place.kind == "worktree": HorizontalLayout {
+            spacing: 8px;
             Caption {
-                text: "任務在背景無頭執行；可以先建立，之後再交代。資料夾還沒在 Claude Code 信任過時，改在終端機開啟讓你確認。";
-            }
-            HorizontalLayout {
-                alignment: end;
-                spacing: 8px;
-                ActionButton {
-                    text: "在終端機開始";
-                    clicked => {
-                        root.view-in-terminal(title.text, prompt.text);
-                    }
-                }
-                ActionButton {
-                    text: prompt.text == "" ? "建立 session" : "開始";
-                    kind: ButtonStyle.primary;
-                    clicked => {
-                        root.launch(title.text, prompt.text);
-                    }
-                }
-            }
-
-            Heading {
-                text: "歷史 session";
-            }
-            if Inspector.past.length == 0: Caption {
-                text: "這個資料夾還沒有 Claude Code 對話。";
-            }
-            for entry in Inspector.past: Rectangle {
-                height: 52px;
-                border-radius: 8px;
-                border-width: 1px;
-                border-color: Theme.border;
-                background: Theme.card;
-                HorizontalLayout {
-                    padding-left: 12px;
-                    padding-right: 10px;
-                    spacing: 10px;
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: 2px;
-                        horizontal-stretch: 1;
-                        Text {
-                            text: entry.title;
-                            color: Theme.text;
-                            font-size: Theme.font-body;
-                            overflow: elide;
-                        }
-                        Text {
-                            text: entry.managed ? entry.when + " · 已在側欄" : entry.when;
-                            color: Theme.tertiary;
-                            font-size: Theme.font-small;
-                        }
-                    }
-                    ActionButton {
-                        text: entry.managed ? "查看" : "接續";
-                        y: (parent.height - self.height) / 2;
-                        clicked => {
-                            Inspector.resume-past(entry.id);
-                        }
-                    }
-                }
-            }
-
-            if root.place.kind == "worktree": Heading {
                 text: "掛在";
+                vertical-alignment: center;
             }
-            if root.place.kind == "worktree": Select {
+            Select {
                 model: root.parent-labels;
                 current-index <=> root.parent-index;
                 selected => {
                     root.set-parent(root.parent-index);
                 }
             }
-            if root.place.kind == "worktree": HorizontalLayout {
-                alignment: start;
+            ActionButton {
+                text: "移除 worktree…";
+                kind: ButtonStyle.danger;
+                clicked => {
+                    root.remove-worktree();
+                }
+            }
+        }
+
+        Heading {
+            text: "歷史 session";
+        }
+        if Inspector.past.length == 0: Caption {
+            text: "這個資料夾還沒有 Claude Code 對話。用上面的「開啟 session」開一個。";
+        }
+        for entry in Inspector.past: Rectangle {
+            height: 52px;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.border;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 10px;
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: entry.title;
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: entry.managed ? entry.when + " · 已在側欄" : entry.when;
+                        color: Theme.tertiary;
+                        font-size: Theme.font-small;
+                    }
+                }
                 ActionButton {
-                    text: "移除 worktree…";
-                    kind: ButtonStyle.danger;
+                    text: entry.managed ? "查看" : "接續";
+                    y: (parent.height - self.height) / 2;
                     clicked => {
-                        root.remove-worktree();
+                        Inspector.resume-past(entry.id);
                     }
                 }
             }

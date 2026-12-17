@@ -80,7 +80,7 @@ fn remove_root(gui: &Gui) {
 }
 
 /// 開新 session；`terminal` 為真直接開終端機，否則交給背景（沒信任過時一樣開終端機）
-fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
+pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
     let path = match selected_directory(gui) {
         Ok(path) => path,
         Err(problem) => return gui.say(&problem.to_string()),
@@ -193,8 +193,11 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(on_toggle, |target, key| toggle(&target, &key));
     on!(on_add_root, |target| add_root(&target));
     on!(on_rescan, |target| target.rescan());
-    on!(on_launch, |target, title, prompt| start(&target, &title, &prompt, false));
-    on!(on_view_in_terminal, |target, title, prompt| start(&target, &title, &prompt, true));
+    on!(on_open_session, |target| {
+        if let Some(shown) = target.window.upgrade() {
+            dialogs::open_new_session(&target, &shown);
+        }
+    });
     on!(on_set_parent, |target, index| set_parent(&target, index));
     on!(on_open, |target| {
         with_session(&target, "開啟中…", |context, one| open::open(context, one, true), |_, ()| ());

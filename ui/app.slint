@@ -3,6 +3,7 @@ import { Detail, Place, Row, Theme } from "theme.slint";
 import { DialogKind, Dialogs } from "dialogs/state.slint";
 import { RemovalDialog } from "dialogs/removal.slint";
 import { ConfirmDialog } from "dialogs/confirm.slint";
+import { SessionDialog } from "dialogs/session.slint";
 import { PromptDialog } from "dialogs/prompt.slint";
 import { ReplaceDialog } from "dialogs/replace.slint";
 import { SettingsPage } from "pages/settings/page.slint";
@@ -41,8 +42,7 @@ export component AppWindow inherits Window {
     callback add-root();
     callback rescan();
     callback settings();
-    callback launch(string, string);
-    callback view-in-terminal(string, string);
+    callback open-session();
     callback new-worktree();
     callback location-settings();
     callback set-parent(int);
@@ -60,16 +60,14 @@ export component AppWindow inherits Window {
     callback selection-changed();
     callback sent();
 
-    selection-changed => {
-        directory.clear();
-    }
     sent => {
         session.clear();
     }
 
     VerticalLayout {
     TitleBar {
-        folder-label: "用 " + Inspector.folder-app + " 開啟資料夾";
+        place-kind: root.place.kind;
+        folder-label: "用 " + Inspector.folder-app + " 開啟";
         folder-enabled: root.place.kind != "" || root.detail.id != "";
         drag => {
             root.drag-window();
@@ -79,6 +77,15 @@ export component AppWindow inherits Window {
         }
         open-folder => {
             Inspector.open-folder();
+        }
+        open-session => {
+            root.open-session();
+        }
+        new-worktree => {
+            root.new-worktree();
+        }
+        location-settings => {
+            root.location-settings();
         }
     }
     HorizontalLayout {
@@ -129,18 +136,6 @@ export component AppWindow inherits Window {
                     place: root.place;
                     parent-labels: root.parent-labels;
                     parent-index <=> root.parent-index;
-                    launch(title, prompt) => {
-                        root.launch(title, prompt);
-                    }
-                    view-in-terminal(title, prompt) => {
-                        root.view-in-terminal(title, prompt);
-                    }
-                    new-worktree => {
-                        root.new-worktree();
-                    }
-                    location-settings => {
-                        root.location-settings();
-                    }
                     set-parent(index) => {
                         root.set-parent(index);
                     }
@@ -215,4 +210,5 @@ export component AppWindow inherits Window {
     if Dialogs.kind == DialogKind.replace: ReplaceDialog { }
     if Dialogs.kind == DialogKind.prompt: PromptDialog { }
     if Dialogs.kind == DialogKind.confirm: ConfirmDialog { }
+    if Dialogs.kind == DialogKind.session: SessionDialog { }
 }

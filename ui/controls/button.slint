@@ -74,6 +74,48 @@ export component ActionButton inherits Rectangle {
 }
 
 
+// 標題列用的小按鈕：圖示加文字
+export component NavButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    height: 24px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: root.enabled && touch.has-hover ? Theme.card-hover : Theme.card;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        spacing: 5px;
+        Icon {
+            icon: root.icon;
+            tint: root.enabled ? Theme.secondary : Theme.tertiary;
+            size: 13px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.text;
+            color: root.enabled ? Theme.text : Theme.tertiary;
+            font-size: Theme.font-small;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
 // 按下去保持開著的小按鈕
 export component ToggleChip inherits Rectangle {
     in property <string> text;

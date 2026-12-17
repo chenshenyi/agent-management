@@ -2,7 +2,7 @@
 
 import { Inspector } from "inspector/state.slint";
 import { Theme } from "../theme.slint";
-import { IconButton } from "../controls/button.slint";
+import { IconButton, NavButton } from "../controls/button.slint";
 
 // 紅黃綠按鈕的實際位置（程式量到後填入；量不到用預設）：中心離視窗頂端的距離、右緣離視窗左邊的距離
 export global Chrome {
@@ -14,7 +14,12 @@ export component TitleBar inherits Rectangle {
     callback drag();
     callback zoom();
     callback open-folder();
+    callback open-session();
+    callback new-worktree();
+    callback location-settings();
+    in property <string> place-kind;
     in property <bool> folder-enabled;
+    // 開資料夾按鈕上的文字，例：「用 Finder 開啟」
     in property <string> folder-label;
 
     // 高度取紅黃綠按鈕中心的兩倍，按鈕與標題區上的圖示才在同一條水平線上
@@ -54,16 +59,45 @@ export component TitleBar inherits Rectangle {
                 }
             }
         }
+        // 中間：依選到的東西出現的動作按鈕，靠右
         Rectangle {
             horizontal-stretch: 1;
-            IconButton {
-                icon: @image-url("../icons/external.svg");
-                label: root.folder-label;
-                enabled: root.folder-enabled;
-                x: parent.width - self.width - (Inspector.right-open ? 10px : 44px);
-                y: (parent.height - self.height) / 2;
-                clicked => {
-                    root.open-folder();
+            HorizontalLayout {
+                alignment: end;
+                padding-right: Inspector.right-open ? 10px : 44px;
+                spacing: 6px;
+                if root.place-kind != "": NavButton {
+                    icon: @image-url("../icons/session.svg");
+                    text: "開啟 session";
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        root.open-session();
+                    }
+                }
+                if root.place-kind == "repository" || root.place-kind == "worktree": NavButton {
+                    icon: @image-url("../icons/worktree.svg");
+                    text: root.place-kind == "worktree" ? "新增 child worktree" : "新增 worktree";
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        root.new-worktree();
+                    }
+                }
+                if root.place-kind == "repository": NavButton {
+                    icon: @image-url("../icons/gear.svg");
+                    text: "設定";
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        root.location-settings();
+                    }
+                }
+                NavButton {
+                    icon: @image-url("../icons/external.svg");
+                    text: root.folder-label;
+                    enabled: root.folder-enabled;
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        root.open-folder();
+                    }
                 }
             }
             if !Inspector.right-open: IconButton {

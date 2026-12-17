@@ -1,6 +1,6 @@
 // 對話框的內容與事件；由 src/gui/dialogs/ 填寫
 
-export enum DialogKind { none, worktree, removal, replace, prompt, confirm }
+export enum DialogKind { none, worktree, removal, replace, prompt, confirm, session }
 
 export global Dialogs {
     in-out property <DialogKind> kind: DialogKind.none;
@@ -17,6 +17,11 @@ export global Dialogs {
     in property <string> prompt-heading;
     in-out property <string> prompt-text;
     callback confirm-prompt();
+
+    // 開啟 session
+    in-out property <string> session-title;
+    in-out property <string> session-prompt;
+    callback start-session(bool);
 
     // 一般的確認
     in property <string> confirm-heading;

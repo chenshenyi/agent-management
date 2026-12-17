@@ -23,7 +23,8 @@ component TreeRow inherits Rectangle {
         border-radius: 8px;
         border-width: 1px;
         border-color: root.selected ? Theme.accent : Theme.border;
-        background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.card-hover : Theme.card;
+        // 平常沒有底色，只有邊框；選到與滑過才上色
+        background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.card-hover : transparent;
 
         touch := TouchArea {
             clicked => {
