@@ -83,6 +83,8 @@ export struct Row {
     guides: int,
     last: bool,
     shade: int,
+    // 在這一列結束的底色裡，最外面那一層是第幾層（沒有是很大的數）；裡面的層要早一點結束
+    shade-end: int,
     provider: string,
     label: string,
     // 卡片第二行的小資訊：分支、MR（狀態 1 開啟 2 草稿 3 已合併 4 已關閉）、agent

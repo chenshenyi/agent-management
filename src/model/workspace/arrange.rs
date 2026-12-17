@@ -42,38 +42,62 @@ pub fn rails(depths: &[usize]) -> Vec<(u32, bool)> {
     found
 }
 
+/// 這一列底下的範圍到哪裡結束（不含）：後面第一個不比它深的列
+fn subtree_end(depths: &[usize], start: usize) -> usize {
+    let depth = depths.get(start).copied().unwrap_or_default();
+    depths
+        .iter()
+        .enumerate()
+        .skip(start.saturating_add(1))
+        .find(|&(_, &next)| next <= depth)
+        .map_or(depths.len(), |(index, _)| index)
+}
+
+/// 選到的那一列和它的每一層上層（由下往上）；上層的深度剛好是 0、1、2…
+fn chain(depths: &[usize], selected: usize) -> Vec<usize> {
+    let mut found = vec![selected];
+    let mut depth = depths.get(selected).copied().unwrap_or_default();
+    for (index, &before) in depths.iter().enumerate().take(selected).rev() {
+        if before < depth {
+            found.push(index);
+            depth = before;
+        }
+    }
+    found
+}
+
 /// 選到的那一列與它的每一層上層，各自畫一層底色蓋住自己底下的所有列：回傳每列疊了幾層。
-/// 上層的深度剛好是 0、1、2…，所以第 j 層的左緣就是第 j 欄
+/// 第 j 層的左緣就是第 j 欄
 pub fn shades(depths: &[usize], selected: Option<usize>) -> Vec<usize> {
     let mut layers = vec![0_usize; depths.len()];
     let Some(selected) = selected else {
         return layers;
     };
-    // 每一列底下的範圍到哪裡結束
-    let end_of = |start: usize| {
-        let depth = depths.get(start).copied().unwrap_or_default();
-        depths
-            .iter()
-            .enumerate()
-            .skip(start.saturating_add(1))
-            .find(|&(_, &next)| next <= depth)
-            .map_or(depths.len(), |(index, _)| index)
-    };
-    // 往上找上層：前面第一個比它淺的列，一路到最上層
-    let mut chain = vec![selected];
-    let mut depth = depths.get(selected).copied().unwrap_or_default();
-    for (index, &before) in depths.iter().enumerate().take(selected).rev() {
-        if before < depth {
-            chain.push(index);
-            depth = before;
-        }
-    }
-    for start in chain {
-        for layer in layers.iter_mut().take(end_of(start)).skip(start) {
+    for start in chain(depths, selected) {
+        for layer in layers.iter_mut().take(subtree_end(depths, start)).skip(start) {
             *layer += 1;
         }
     }
     layers
+}
+
+/// 沒有任何一層在這一列結束
+pub const NO_END: usize = usize::MAX;
+
+/// 每一列：在這一列結束（子樹到這裡為止）的底色，最外面那一層是第幾層；沒有就是 [`NO_END`]。
+/// 在同一列結束的各層，裡面的要比外面的早 padding 結束，上下才分得出層次
+pub fn shade_ends(depths: &[usize], selected: Option<usize>) -> Vec<usize> {
+    let mut ends = vec![NO_END; depths.len()];
+    let Some(selected) = selected else {
+        return ends;
+    };
+    for start in chain(depths, selected) {
+        let depth = depths.get(start).copied().unwrap_or_default();
+        if let Some(slot) = subtree_end(depths, start).checked_sub(1).and_then(|last| ends.get_mut(last)) {
+            *slot = (*slot).min(depth);
+        }
+    }
+    ends
 }
 
 /// 只留下名稱（或標籤）含 `query` 的列與它們的上層，不分大小寫；`query` 空白時原樣回傳。
@@ -117,7 +141,7 @@ pub fn filter(lines: Vec<Line>, query: &str) -> Vec<Line> {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{Item, Line, filter, rails, shades};
+    use super::{Item, Line, NO_END, filter, rails, shade_ends, shades};
 
     #[test]
     fn filter_keeps_matches_with_their_ancestors() {
@@ -151,6 +175,8 @@ mod tests {
         // 選 c：a、b、c 各一層，d 只在 a 底下，e 沒有
         assert_eq!(shades(&depths, Some(2)), [1, 2, 3, 1, 0]);
         assert_eq!(shades(&depths, None), [0; 5]);
+        // b、c 都在第 2 列結束（最外面的是第 1 層），a 在第 3 列結束
+        assert_eq!(shade_ends(&depths, Some(2)), [NO_END, NO_END, 1, 0, NO_END]);
     }
 
     #[test]

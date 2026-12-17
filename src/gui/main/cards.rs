@@ -119,6 +119,7 @@ pub struct Guide {
     mask: u32,
     last: bool,
     shade: usize,
+    shade_end: usize,
     branching: bool,
 }
 
@@ -156,6 +157,7 @@ fn row(card: &Card<'_>, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Gu
         guides: i32::try_from(guide.mask).unwrap_or_default(),
         last: guide.last,
         shade: i32::try_from(guide.shade).unwrap_or_default(),
+        shade_end: end_code(guide.shade_end),
         provider: PROVIDER.into(),
         agent: if display.agent && collapsed { agent_summary(line).into() } else { SharedString::new() },
         label: label.into(),
@@ -179,16 +181,23 @@ pub fn build(lines: &[Line], roots: &BTreeSet<PathBuf>, selected: &str, chips: &
     let chosen = cards
         .iter()
         .position(|card| card.line.item.key() == selected || card.agents.iter().any(|one| one.item.key() == selected));
-    let guides = arrange::rails(&depths).into_iter().zip(arrange::shades(&depths, chosen));
+    let guides = arrange::rails(&depths)
+        .into_iter()
+        .zip(arrange::shades(&depths, chosen).into_iter().zip(arrange::shade_ends(&depths, chosen)));
     cards
         .iter()
         .enumerate()
         .zip(guides)
-        .map(|((index, card), ((mask, last), shade))| {
+        .map(|((index, card), ((mask, last), (shade, shade_end)))| {
             let branching = depths.get(index.saturating_add(1)).is_some_and(|&next| next > card.line.depth);
-            row(card, roots, chips, &Guide { mask, last, shade, branching })
+            row(card, roots, chips, &Guide { mask, last, shade, shade_end, branching })
         })
         .collect()
+}
+
+/// Slint 裡「沒有」用 99
+fn end_code(end: usize) -> i32 {
+    if end == arrange::NO_END { 99 } else { i32::try_from(end).unwrap_or(99) }
 }
 
 /// 兩列內容一樣嗎：卡片裡的 agent 是另一個 model，不能直接用 `==`（只比指標）
@@ -206,13 +215,15 @@ pub fn highlight(window: &AppWindow, selected: &str) {
     let chosen = all
         .iter()
         .position(|row| row.key.as_str() == selected || row.agents.iter().any(|one| one.key.as_str() == selected));
-    for (index, shade) in arrange::shades(&depths, chosen).into_iter().enumerate() {
+    let ends = arrange::shade_ends(&depths, chosen);
+    for (index, (shade, end)) in arrange::shades(&depths, chosen).into_iter().zip(ends).enumerate() {
         let Some(mut row) = all.get(index).cloned() else {
             continue;
         };
-        let shade = i32::try_from(shade).unwrap_or_default();
-        if row.shade != shade {
+        let (shade, end) = (i32::try_from(shade).unwrap_or_default(), end_code(end));
+        if row.shade != shade || row.shade_end != end {
             row.shade = shade;
+            row.shade_end = end;
             rows.set_row_data(index, row);
         }
     }

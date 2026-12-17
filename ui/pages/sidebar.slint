@@ -110,6 +110,8 @@ component TreeRow inherits Rectangle {
     for layer in min(root.entry.shade, 7): Rectangle {
         x: layer * root.step + 4px;
         width: parent.width - self.x;
+        // 在這一列結束的各層，裡面的比外面的早 4px 結束（下緣之間也留白）
+        height: layer >= root.entry.shade-end ? parent.height - max(0, layer - max(root.entry.shade-end, 1)) * 4px : parent.height;
         visible: layer >= 1;
         background: Theme.accent.with-alpha(0.06);
     }
@@ -149,8 +151,9 @@ component TreeRow inherits Rectangle {
         background: Theme.guide;
     }
 
+    // 卡片的 highlight 左緣跟它自己那一層底色的左緣對齊（depth*step+4），不蓋到上一層的底色，一張卡片底下只有一種底色
     card := Rectangle {
-        x: root.entry.depth * root.step;
+        x: root.entry.depth * root.step + 4px;
         y: 2px;
         width: parent.width - self.x;
         height: root.header - 4px;
@@ -212,7 +215,7 @@ component TreeRow inherits Rectangle {
             }
         }
         HorizontalLayout {
-            padding-left: 8px;
+            padding-left: 4px;
             padding-right: 10px;
             spacing: 7px;
 
