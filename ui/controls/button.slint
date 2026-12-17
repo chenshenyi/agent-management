@@ -33,13 +33,11 @@ export component ActionButton inherits Rectangle {
     border-radius: Theme.radius-small;
     // 停用時一律灰字（主要、危險按鈕再加灰底），不靠透明度：只調透明度的話深色模式下藍字、藍底仍然很顯眼，看不出不能按
     private property <bool> filled: kind == ButtonStyle.primary || kind == ButtonStyle.danger;
-    background: !enabled ? (filled ? Theme.field : kind == ButtonStyle.normal ? Theme.card : transparent)
+    background: !enabled ? (filled || kind == ButtonStyle.normal ? Theme.field : transparent)
         : kind == ButtonStyle.primary ? (touch.pressed ? Theme.accent.darker(0.15) : Theme.accent)
         : kind == ButtonStyle.danger ? (touch.has-hover ? Theme.danger-soft.with-alpha(0.25) : Theme.danger-soft)
         : kind == ButtonStyle.ghost ? (touch.has-hover ? Theme.field : transparent)
-        : (touch.has-hover ? Theme.card-hover : Theme.card);
-    border-width: kind == ButtonStyle.normal || (filled && !enabled) ? 1px : 0px;
-    border-color: Theme.border;
+        : (touch.has-hover ? Theme.control-hover : Theme.control);
     animate background { duration: 100ms; }
     private property <color> foreground: !enabled ? Theme.tertiary
         : kind == ButtonStyle.primary ? Theme.on-accent
@@ -86,9 +84,7 @@ export component NavButton inherits Rectangle {
     accessible-action-default => { if root.enabled { root.clicked(); } }
     height: 24px;
     border-radius: 6px;
-    border-width: 1px;
-    border-color: Theme.border;
-    background: root.enabled && touch.has-hover ? Theme.card-hover : Theme.card;
+    background: root.enabled && touch.has-hover ? Theme.control-hover : Theme.control;
     HorizontalLayout {
         padding-left: 8px;
         padding-right: 10px;
@@ -116,10 +112,48 @@ export component NavButton inherits Rectangle {
     }
 }
 
+// 分頁按鈕：圖示加文字，選到的有底色
+export component TabButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> checked;
+    callback clicked();
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.clicked(); }
+    height: 24px;
+    border-radius: 6px;
+    background: root.checked ? Theme.accent-soft : touch.has-hover ? Theme.control : transparent;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 9px;
+        spacing: 4px;
+        Icon {
+            icon: root.icon;
+            tint: root.checked ? Theme.accent : Theme.secondary;
+            size: 13px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.text;
+            color: root.checked ? Theme.accent : Theme.secondary;
+            font-size: Theme.font-small;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
 // 按下去保持開著的小按鈕
 export component ToggleChip inherits Rectangle {
     in property <string> text;
-    in property <bool> framed: true;
     in-out property <bool> checked;
     callback toggled();
     accessible-role: checkbox;
@@ -128,9 +162,7 @@ export component ToggleChip inherits Rectangle {
     accessible-checked: root.checked;
     height: 26px;
     border-radius: 6px;
-    border-width: root.framed ? 1px : 0px;
-    border-color: root.checked ? Theme.accent : Theme.border;
-    background: root.checked ? Theme.accent-soft : touch.has-hover ? Theme.card-hover : Theme.card;
+    background: root.checked ? Theme.accent-soft : touch.has-hover ? Theme.control-hover : Theme.control;
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;

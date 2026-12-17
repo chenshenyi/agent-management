@@ -95,7 +95,6 @@ export component SearchTab inherits VerticalLayout {
     HorizontalLayout {
         spacing: 6px;
         ToggleChip {
-            framed: false;
             text: "大小寫";
             checked <=> Inspector.case-sensitive;
             toggled => {
@@ -103,7 +102,6 @@ export component SearchTab inherits VerticalLayout {
             }
         }
         ToggleChip {
-            framed: false;
             text: "regex";
             checked <=> Inspector.regex;
             toggled => {
@@ -111,7 +109,6 @@ export component SearchTab inherits VerticalLayout {
             }
         }
         ToggleChip {
-            framed: false;
             text: "取代";
             checked <=> Inspector.replacing;
             toggled => {
@@ -119,7 +116,6 @@ export component SearchTab inherits VerticalLayout {
             }
         }
         ToggleChip {
-            framed: false;
             text: "進階";
             checked <=> Inspector.advanced;
         }
@@ -145,6 +141,8 @@ export component SearchTab inherits VerticalLayout {
         }
         ActionButton {
             text: "搜尋";
+            width: 72px;
+            horizontal-stretch: 0;
             kind: ButtonStyle.primary;
             clicked => {
                 Inspector.run-search();
@@ -162,8 +160,9 @@ export component SearchTab inherits VerticalLayout {
             }
         }
         ActionButton {
-            text: "全部取代";
-            kind: ButtonStyle.ghost;
+            text: "取代";
+            width: 72px;
+            horizontal-stretch: 0;
             enabled: Inspector.query != "";
             clicked => {
                 Inspector.replace("");

@@ -2,7 +2,7 @@
 
 import { Inspector } from "inspector/state.slint";
 import { Theme } from "../theme.slint";
-import { IconButton, NavButton } from "../controls/button.slint";
+import { IconButton, NavButton, TabButton } from "../controls/button.slint";
 
 // 紅黃綠按鈕的實際位置（程式量到後填入；量不到用預設）：中心離視窗頂端的距離、右緣離視窗左邊的距離
 export global Chrome {
@@ -125,9 +125,9 @@ export component TitleBar inherits Rectangle {
                     { icon: @image-url("../icons/search.svg"), label: "搜尋" },
                     { icon: @image-url("../icons/git.svg"), label: "Git" },
                     { icon: @image-url("../icons/todo.svg"), label: "待辦" },
-                ]: IconButton {
+                ]: TabButton {
                     icon: tab.icon;
-                    label: tab.label;
+                    text: tab.label;
                     checked: Inspector.tab == index;
                     y: (parent.height - self.height) / 2;
                     clicked => {
