@@ -96,7 +96,7 @@ impl Gui {
         match outcome {
             Ok(frame) if !self.stale.replace(false) => {
                 if let Some(window) = self.window.upgrade() {
-                    view::apply(&window, frame);
+                    view::apply(&window, &self.context.borrow(), frame);
                 }
             }
             Ok(_) => self.refresh(),

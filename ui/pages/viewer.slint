@@ -1,3 +1,4 @@
+import { PathText } from "../controls/path.slint";
 import { ListView } from "std-widgets.slint";
 import { Inspector, ViewRow } from "inspector/state.slint";
 import { Theme } from "../theme.slint";
@@ -27,14 +28,13 @@ export component ViewerPage inherits VerticalLayout {
 
     HorizontalLayout {
         spacing: 8px;
-        Text {
+        PathText {
             text: Inspector.view-title;
-            color: Theme.text;
+            full: Inspector.view-path;
+            tint: Theme.text;
             font-size: Theme.font-heading;
             font-weight: 600;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            overflow: elide;
+            y: (parent.height - self.height) / 2;
         }
         if Inspector.view-openable: ActionButton {
             text: "用 App 開啟";

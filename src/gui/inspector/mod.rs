@@ -194,6 +194,8 @@ pub fn follow_selection(gui: &Gui) {
     with_window(gui, |_, inspector| {
         let root = target.as_ref().map(|one| super::main::view::short(&gui.context.borrow(), &one.directory));
         inspector.set_root(root.unwrap_or_default());
+        let full = target.as_ref().map(|one| one.directory.to_string_lossy().as_ref().into());
+        inspector.set_root_full(full.unwrap_or_default());
         inspector.set_repository(target.as_ref().is_some_and(|one| one.top.is_some()));
     });
     files::clear(gui);

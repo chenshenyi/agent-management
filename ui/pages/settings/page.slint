@@ -1,3 +1,4 @@
+import { PathText } from "../../controls/path.slint";
 import { AboutSlint, ScrollView } from "std-widgets.slint";
 import { LocationRow, RootRow, SettingRow, Settings } from "state.slint";
 import { Divider, SettingLine } from "row.slint";
@@ -191,8 +192,11 @@ export component SettingsPage inherits VerticalLayout {
                             padding: 12px;
                             padding-left: 16px;
                             spacing: 6px;
-                            Body {
+                            PathText {
                                 text: row.label;
+                                full: row.repository;
+                                tint: Theme.text;
+                                font-size: Theme.font-body;
                             }
                             HorizontalLayout {
                                 spacing: 8px;
@@ -245,10 +249,12 @@ export component SettingsPage inherits VerticalLayout {
                             padding: 10px;
                             padding-left: 16px;
                             spacing: 8px;
-                            Body {
+                            PathText {
                                 text: root-row.label;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
+                                full: root-row.path;
+                                tint: Theme.text;
+                                font-size: Theme.font-body;
+                                y: (parent.height - self.height) / 2;
                             }
                             ActionButton {
                                 text: "從清單移除";

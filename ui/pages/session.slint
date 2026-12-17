@@ -1,3 +1,4 @@
+import { PathText } from "../controls/path.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Detail, Theme } from "../theme.slint";
 import { ActionButton, ButtonStyle } from "../controls/button.slint";
@@ -41,8 +42,18 @@ export component DetailPane inherits VerticalLayout {
         font-weight: 600;
         wrap: word-wrap;
     }
-    Caption {
-        text: root.detail.state + " · " + root.detail.directory;
+    HorizontalLayout {
+        spacing: 6px;
+        Caption {
+            text: root.detail.state + " ·";
+            horizontal-stretch: 0;
+            wrap: no-wrap;
+        }
+        PathText {
+            text: root.detail.directory;
+            full: root.detail.full-directory;
+            y: (parent.height - self.height) / 2;
+        }
     }
 
     HorizontalLayout {

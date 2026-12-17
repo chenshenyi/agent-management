@@ -74,11 +74,20 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         }
         Source::Commit(hash) => format!("commit {}", hash.get(..8).unwrap_or(hash)).into(),
     };
+    let top = gui.inspector.borrow().target.as_ref().and_then(|one| one.top.clone());
+    let whole = match &source {
+        Source::File(file) => file.to_string_lossy().as_ref().into(),
+        Source::Diff { path, .. } => {
+            top.map_or_else(|| path.clone(), |top| top.join(path).to_string_lossy().into_owned()).into()
+        }
+        Source::Commit(hash) => SharedString::from(hash.as_str()),
+    };
     let openable = !matches!(source, Source::Commit(_));
     let target = gui.inspector.borrow().target.clone();
     gui.inspector.borrow_mut().viewing = Some(source.clone());
     with_window(gui, |window, inspector| {
         inspector.set_view_title(title);
+        inspector.set_view_path(whole);
         inspector.set_view_note("讀取中…".into());
         inspector.set_view_lines(list(Vec::new()));
         inspector.set_view_highlight(0);

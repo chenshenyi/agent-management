@@ -1,0 +1,45 @@
+// 路徑：放不下時省略前面、保留尾端，停在上面看完整路徑
+
+import { Theme } from "../theme.slint";
+
+export component PathText inherits Rectangle {
+    in property <string> text;
+    in property <string> full: self.text;
+    in property <color> tint: Theme.secondary;
+    in property <length> font-size: Theme.font-small;
+    in property <int> font-weight: 400;
+
+    private property <bool> cut: whole.preferred-width > self.width;
+
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.full;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: whole.preferred-width;
+    height: whole.preferred-height;
+
+    ellipsis := Text {
+        x: 0px;
+        visible: root.cut;
+        text: "…";
+        color: root.tint;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+    }
+    Rectangle {
+        x: root.cut ? ellipsis.preferred-width : 0px;
+        width: max(0px, root.width - self.x);
+        clip: true;
+        whole := Text {
+            x: root.cut ? parent.width - self.width : 0px;
+            width: self.preferred-width;
+            text: root.text;
+            color: root.tint;
+            font-size: root.font-size;
+            font-weight: root.font-weight;
+        }
+    }
+    Tooltip {
+        text: @markdown("\{root.full}");
+    }
+}

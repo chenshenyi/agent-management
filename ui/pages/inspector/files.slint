@@ -1,3 +1,4 @@
+import { PathText } from "../../controls/path.slint";
 import { ListView } from "std-widgets.slint";
 import { FileRow, Inspector, Status } from "state.slint";
 import { Theme } from "../../theme.slint";
@@ -55,13 +56,10 @@ export component FilesTab inherits VerticalLayout {
     spacing: 8px;
     HorizontalLayout {
         spacing: 4px;
-        Text {
+        PathText {
             text: Inspector.root;
-            color: Theme.secondary;
-            font-size: Theme.font-small;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            overflow: elide;
+            full: Inspector.root-full;
+            y: (parent.height - self.height) / 2;
         }
         IconButton {
             icon: @image-url("../../icons/filter.svg");

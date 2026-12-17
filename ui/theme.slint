@@ -72,6 +72,7 @@ export struct Detail {
     title: string,
     state: string,
     directory: string,
+    full-directory: string,
     running: bool,
     in-terminal: bool,
     // 這一次沒有合格回報時的原因或記錄
@@ -90,5 +91,6 @@ export struct Place {
     kind: string,
     title: string,
     path: string,
+    full-path: string,
     is-root: bool,
 }

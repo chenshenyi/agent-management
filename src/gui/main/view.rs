@@ -53,6 +53,7 @@ fn bullets(items: &[String]) -> SharedString {
 }
 
 fn detail(
+    context: &Context,
     session: &Session,
     state: State,
     delivery: Option<Delivery>,
@@ -63,7 +64,8 @@ fn detail(
         id: session.id.as_str().into(),
         title: session.title.as_str().into(),
         state: state.label().into(),
-        directory: session.directory.to_string_lossy().as_ref().into(),
+        directory: short(context, &session.directory),
+        full_directory: session.directory.to_string_lossy().as_ref().into(),
         running: state == State::Running,
         in_terminal: state == State::InTerminal,
         ..Detail::default()
@@ -130,7 +132,7 @@ pub fn compute(
 }
 
 /// 把算好的結果放上視窗。不碰表單，輸入到一半不會被重設
-pub fn apply(window: &AppWindow, frame: Frame) {
+pub fn apply(window: &AppWindow, context: &Context, frame: Frame) {
     let rows: Vec<Row> = frame.lines.iter().map(row).collect();
     // 內容沒變就不換掉清單，捲動位置才不會每秒跳回去
     let current = window.get_rows();
@@ -138,9 +140,9 @@ pub fn apply(window: &AppWindow, frame: Frame) {
         window.set_rows(list(rows));
     }
     window.set_selected(frame.selected.as_str().into());
-    let shown = frame
-        .detail
-        .map_or_default(|shown| detail(&shown.session, shown.state, shown.delivery, shown.previous, shown.log));
+    let shown = frame.detail.map_or_default(|shown| {
+        detail(context, &shown.session, shown.state, shown.delivery, shown.previous, shown.log)
+    });
     window.set_detail(shown);
 }
 
@@ -185,6 +187,7 @@ pub fn place(window: &AppWindow, gui: &Gui) -> Outcome<Vec<Option<PathBuf>>> {
         }
     };
     place.path = short(&context, path);
+    place.full_path = path.to_string_lossy().as_ref().into();
     window.set_place(place);
     Ok(match line.item {
         Item::Worktree { .. } => fill_parents(window, &snapshot, &workspace, path),

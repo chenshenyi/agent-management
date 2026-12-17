@@ -71,6 +71,7 @@ export global Inspector {
     in-out property <int> tab;
     // 目前看的資料夾；空的代表沒有
     in property <string> root;
+    in property <string> root-full;
 
     // 文件
     in property <[FileRow]> files;
@@ -109,6 +110,8 @@ export global Inspector {
 
     // 中間欄的檔案畫面
     in property <string> view-title;
+    // 標題裡的檔案的完整路徑
+    in property <string> view-path;
     in property <string> view-note;
     in property <[ViewRow]> view-lines;
     // 要捲到並標出的行（從 1 起算），0 是沒有
