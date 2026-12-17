@@ -45,6 +45,8 @@ pub enum Confirm {
     RemoveSession,
     /// 把這段歷史對話（id）的紀錄移到垃圾桶
     Past(String),
+    /// 離開設定頁，放棄沒儲存的改動
+    DiscardSettings,
 }
 
 pub fn open(window: &AppWindow, kind: DialogKind) {

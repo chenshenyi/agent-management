@@ -179,6 +179,7 @@ fn row_action(gui: &Gui, key: &str, name: &str) {
     };
     match name {
         "new-worktree" => window.invoke_new_worktree(),
+        "location-settings" => window.invoke_location_settings(),
         "remove-worktree" => window.invoke_remove_worktree(),
         "rename" => dialogs::open_rename(gui, &window),
         "open-folder" => inspector::open_folder(gui),

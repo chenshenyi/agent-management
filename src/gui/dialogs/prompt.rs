@@ -77,6 +77,12 @@ fn confirm_action(gui: &Gui) {
     match action {
         Confirm::Trash(path) => ops::trash(gui, &path),
         Confirm::Past(id) => inspector::forget_past(gui, &id),
+        Confirm::DiscardSettings => {
+            if let Some(shown) = gui.window.upgrade() {
+                close(&shown);
+                super::super::settings::leave(&shown);
+            }
+        }
         Confirm::RemoveSession => {
             if let Some(shown) = gui.window.upgrade() {
                 close(&shown);

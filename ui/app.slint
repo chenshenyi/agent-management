@@ -119,16 +119,11 @@ export component AppWindow inherits Window {
         session-remove => {
             root.remove();
         }
-        folder-label: "用 " + Inspector.folder-app + " 開啟";
-        folder-enabled: root.place.kind != "" || root.detail.id != "";
         drag => {
             root.drag-window();
         }
         zoom => {
             root.zoom-window();
-        }
-        open-folder => {
-            Inspector.open-folder();
         }
         open-session => {
             root.open-session();
@@ -138,9 +133,6 @@ export component AppWindow inherits Window {
         }
         new-worktree => {
             root.new-worktree();
-        }
-        location-settings => {
-            root.location-settings();
         }
     }
     HorizontalLayout {

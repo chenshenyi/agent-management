@@ -13,11 +13,9 @@ export global Chrome {
 export component TitleBar inherits Rectangle {
     callback drag();
     callback zoom();
-    callback open-folder();
     callback open-session();
     callback open-terminal();
     callback new-worktree();
-    callback location-settings();
     callback session-open();
     callback session-stop();
     callback session-remove();
@@ -26,9 +24,7 @@ export component TitleBar inherits Rectangle {
     in property <bool> has-session;
     in property <bool> session-running;
     in property <bool> session-in-terminal;
-    in property <bool> folder-enabled;
     // 開資料夾按鈕上的文字，例：「用 Finder 開啟」
-    in property <string> folder-label;
 
     // 高度取紅黃綠按鈕中心的兩倍，按鈕與標題區上的圖示才在同一條水平線上
     height: max(32px, Chrome.center * 2);
@@ -76,7 +72,7 @@ export component TitleBar inherits Rectangle {
                 spacing: 6px;
                 if root.place-kind != "": NavButton {
                     icon: @image-url("../icons/session.svg");
-                    text: "開啟 session";
+                    text: "session";
                     y: (parent.height - self.height) / 2;
                     clicked => {
                         root.open-session();
@@ -84,7 +80,7 @@ export component TitleBar inherits Rectangle {
                 }
                 if root.place-kind != "": NavButton {
                     icon: @image-url("../icons/terminal.svg");
-                    text: "開啟終端機";
+                    text: "terminal";
                     y: (parent.height - self.height) / 2;
                     clicked => {
                         root.open-terminal();
@@ -92,18 +88,10 @@ export component TitleBar inherits Rectangle {
                 }
                 if root.place-kind == "repository" || root.place-kind == "worktree": NavButton {
                     icon: @image-url("../icons/worktree.svg");
-                    text: root.place-kind == "worktree" ? "新增 child worktree" : "新增 worktree";
+                    text: root.place-kind == "worktree" ? "child worktree" : "worktree";
                     y: (parent.height - self.height) / 2;
                     clicked => {
                         root.new-worktree();
-                    }
-                }
-                if root.place-kind == "repository": NavButton {
-                    icon: @image-url("../icons/gear.svg");
-                    text: "設定";
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.location-settings();
                     }
                 }
                 if root.has-session: NavButton {
@@ -131,15 +119,6 @@ export component TitleBar inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                     clicked => {
                         root.session-remove();
-                    }
-                }
-                NavButton {
-                    icon: @image-url("../icons/external.svg");
-                    text: root.folder-label;
-                    enabled: root.folder-enabled;
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.open-folder();
                     }
                 }
             }

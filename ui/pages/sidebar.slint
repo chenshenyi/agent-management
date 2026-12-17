@@ -99,12 +99,14 @@ component TreeRow inherits Rectangle {
     private property <length> agent-height: 30px;
     // 第一行文字的垂直中心：有第二行時靠上，icon 對齊它，不跟著整張卡片置中
     private property <length> title-center: root.two-lines ? 16px : root.header / 2;
-    private property <length> step: 16px;
+    private property <length> step: 20px;
 
     height: root.header + root.entry.agents.length * root.agent-height + (root.entry.agents.length > 0 ? 4px : 0px);
 
-    // 選到的卡片與它的每一層上層各疊一層底色。第 n 層的左緣在「上一層連到它的導引線」右邊留一點空白，
-    // 它自己連到下一層的導引線在底色裡面；最上層的資料夾自己不上色
+    // 底色（選到的卡片與它的每一層上層，各疊一層，蓋住那一層自己和它底下的所有卡片）。
+    // 橫向的順序：P1→P2 的導引線 > 留白 > P2 底色的左緣 > P2→P3 的導引線 > P3 底色的左緣。
+    // 第 n 層（深度 n）的導引線在 (n-1)*step+14 到 +6（轉角），底色左緣在它後面留 4px，也就是 n*step+4；
+    // 卡片的圖示在 n*step+8，所以底色左緣剛好在圖示前面。最上層（深度 0）自己不上底色
     for layer in min(root.entry.shade, 7): Rectangle {
         x: layer * root.step + 4px;
         width: parent.width - self.x;
@@ -112,7 +114,7 @@ component TreeRow inherits Rectangle {
         background: Theme.accent.with-alpha(0.06);
     }
 
-    // 導引線：貫穿的直線、連到這張卡片的轉角（直線與圓弧分開畫，上下列才接得起來）
+    // 導引線：貫穿的直線，和連到這張卡片的轉角（直線與圓弧分開畫，上下列才接得起來）
     for column in max(root.entry.depth - 1, 0): Rectangle {
         x: column * root.step + 14px;
         width: 1px;
@@ -123,22 +125,22 @@ component TreeRow inherits Rectangle {
         x: (root.entry.depth - 1) * root.step + 14px;
         y: 0px;
         width: 1px;
-        height: root.entry.last ? root.title-center - 5px : parent.height;
+        height: root.entry.last ? root.title-center - 4px : parent.height;
         background: Theme.guide;
     }
     if root.entry.depth > 0: Path {
         x: (root.entry.depth - 1) * root.step + 14px;
-        y: root.title-center - 5px;
-        width: 9px;
-        height: 5px;
-        viewbox-width: 9;
-        viewbox-height: 5;
-        commands: "M 0.5 0 Q 0.5 5 5.5 5 L 9 5";
+        y: root.title-center - 4px;
+        width: 6px;
+        height: 4px;
+        viewbox-width: 6;
+        viewbox-height: 4;
+        commands: "M 0.5 0 Q 0.5 4 4.5 4 L 6 4";
         stroke: Theme.guide;
         stroke-width: 1px;
         fill: transparent;
     }
-    // 這張卡片自己的子節點：線從它的 icon 底下接到第一個子節點
+    // 這張卡片自己的子節點：線從它的圖示底下接到第一個子節點
     if root.entry.branching: Rectangle {
         x: root.entry.depth * root.step + 14px;
         y: root.title-center + 8px;
@@ -183,6 +185,13 @@ component TreeRow inherits Rectangle {
                     enabled: root.entry.key != "others";
                     activated => {
                         root.action(root.entry.key, "open-folder");
+                    }
+                }
+                MenuItem {
+                    title: "設定…";
+                    enabled: root.entry.kind == "repository";
+                    activated => {
+                        root.action(root.entry.key, "location-settings");
                     }
                 }
                 MenuSeparator { }

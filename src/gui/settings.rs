@@ -189,6 +189,25 @@ fn changes(window: &AppWindow) -> Result<Vec<Change>, String> {
     Ok(found)
 }
 
+/// 離開設定頁，回到主畫面
+pub fn leave(window: &AppWindow) {
+    window.set_page(0);
+}
+
+/// 「關閉」：沒有改動直接離開，有的話先問要不要放棄
+fn close(gui: &Gui, window: &AppWindow) {
+    if changes(window).is_ok_and(|found| found.is_empty()) {
+        leave(window);
+    } else {
+        super::dialogs::ask_confirm(
+            gui,
+            window,
+            ["放棄改動", "這一頁有還沒儲存的改動，要放棄嗎？", "", "放棄"],
+            super::dialogs::Confirm::DiscardSettings,
+        );
+    }
+}
+
 /// 設定檔在別處改過：這頁沒有改動就重填，有的話只提醒
 pub fn follow(gui: &Gui, window: &AppWindow) {
     let settings = window.global::<Settings<'_>>();
@@ -324,6 +343,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         }
     });
     on!(settings, on_save, |target, shown| save(&target, &shown));
+    on!(settings, on_close, |target, shown| close(&target, &shown));
     on!(settings, on_reload, |target, shown| finish(&target, &shown, Ok(()), ""));
     on!(settings, on_show_all, |target, _shown| show(&target, None));
     on!(settings, on_reset, |_target, shown, key| reset(&shown, &key));
