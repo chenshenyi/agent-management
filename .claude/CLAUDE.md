@@ -45,4 +45,7 @@
 - 2026-12-17（Slint 1.19.1）：`Text` 只能省略尾端，路徑要省略前面得自己裁切（`ui/controls/path.slint`）；`Tooltip` 的文字要包 `@markdown("\{…}")`，
   插入的字串照字面顯示；要看深色畫面得把 `build.rs` 的樣式暫時改成 `cupertino-dark`。
 
+- 2026-12-17（claude 2.1.351）：接續（`--resume`）同一段對話時，系統提示裡的動態段落（git 狀態等）一變，快取前綴就失效，之後的內容整段重寫；
+  實測 haiku 追問一次，快取重寫約 9,000 token，加 `--exclude-dynamic-system-prompt-sections` 後約 130～180 token。對話越長差越多，所以兩種啟動方式都帶這個旗標。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

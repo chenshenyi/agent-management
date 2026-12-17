@@ -30,6 +30,8 @@ fn common(config: &Claude, settings_file: &Path) -> Vec<String> {
         settings_file.to_string_lossy().into_owned(),
         "--append-system-prompt".to_owned(),
         INSTRUCTIONS.to_owned(),
+        // 系統提示裡隨時會變的段落（git 狀態、時間等）改放進第一則訊息，每次接續的前綴才一致、快取才命中
+        "--exclude-dynamic-system-prompt-sections".to_owned(),
     ];
     if let Some(model) = &config.model {
         args.extend(["--model".to_owned(), model.clone()]);
@@ -95,6 +97,14 @@ mod tests {
         let path = Path::new("/a b/it's");
         assert!(settings(path, "x", true).contains(r"'/a b/it'\\''s' hook 'x' --enforce"));
         assert!(!settings(path, "x", false).contains("--enforce"));
+    }
+
+    #[test]
+    fn every_launch_keeps_the_system_prompt_stable_for_the_cache() {
+        let config = Claude::default();
+        let flag = "--exclude-dynamic-system-prompt-sections".to_owned();
+        assert!(headless_args(&config, Path::new("s.json"), "id", true).contains(&flag));
+        assert!(terminal_args(&config, Path::new("s.json"), "id", true, None).contains(&flag));
     }
 
     #[test]
