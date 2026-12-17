@@ -8,7 +8,7 @@ use slint::{ComponentHandle as _, Model as _};
 use super::super::Gui;
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, FileRow, Inspector};
-use super::{Load, finished_reading, load, selection, started_reading, viewer, with_window};
+use super::{Load, finished_reading, load, ops, selection, started_reading, viewer, with_window};
 use crate::actions::inspect::{self, View};
 use crate::actions::session::open;
 use crate::model::inspect::changes::Status;
@@ -124,12 +124,32 @@ pub fn open_folder(gui: &Gui) {
     }
 }
 
+/// 清單第 `index` 列的路徑與是不是資料夾
+fn moving_row(gui: &Gui, index: usize) -> Option<(String, bool)> {
+    let window = gui.window.upgrade()?;
+    let row = window.global::<Inspector<'_>>().get_files().row_data(index)?;
+    Some((row.path.to_string(), row.directory))
+}
+
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let inspector = window.global::<Inspector<'_>>();
     let file_clicked = Rc::clone(gui);
     inspector.on_file_clicked(move |path, directory| clicked(&file_clicked, &path, directory));
     let opening = Rc::clone(gui);
     inspector.on_open_folder(move || open_folder(&opening));
+    let moving = Rc::clone(gui);
+    inspector.on_move_file(move |from, row| {
+        // 落在資料夾上就放進去，落在檔案上放在它旁邊，超出清單是根目錄
+        let target = usize::try_from(row).ok().and_then(|index| moving_row(&moving, index));
+        let folder = target.map_or_else(String::new, |(path, directory)| {
+            if directory {
+                path
+            } else {
+                path.rsplit_once('/').map_or_else(String::new, |(parent, _)| parent.to_owned())
+            }
+        });
+        ops::move_into(&moving, &from, &folder);
+    });
     let filter_changed = Rc::clone(gui);
     inspector.on_filter_changed(move || load_tree(&filter_changed));
 }

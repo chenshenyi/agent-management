@@ -190,6 +190,10 @@ export global Inspector {
 
     callback layout-changed();
     callback refresh();
+    // 把檔案列拖到別的列：來源路徑、落在第幾列（超出清單是根目錄）
+    callback move-file(string, int);
+    // 拖曳中落在第幾列（-1 是沒有在拖）
+    in-out property <int> drop-index: -1;
     callback file-clicked(string, bool);
     // 右鍵選單：路徑（空字串是根目錄）、是不是資料夾、動作
     callback file-action(string, bool, string);

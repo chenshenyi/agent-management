@@ -16,6 +16,10 @@ fn parent_of(path: &str) -> &str {
     path.trim_end_matches('/').rsplit_once('/').map_or("", |(parent, _)| parent)
 }
 
+fn join(folder: &str, name: &str) -> String {
+    if folder.is_empty() { name.to_owned() } else { format!("{}/{name}", folder.trim_end_matches('/')) }
+}
+
 fn name_of(path: &str) -> &str {
     path.trim_end_matches('/').rsplit_once('/').map_or(path, |(_, name)| name)
 }
@@ -102,6 +106,10 @@ fn run<T: Send + 'static>(
             let Some(shown) = done.window.upgrade() else {
                 return;
             };
+            // 沒有對話框的操作（拖曳）也要看得到失敗的原因
+            if let Err(problem) = &outcome {
+                done.say(&problem.to_string());
+            }
             if let Some(value) = check(&shown, outcome) {
                 close(&shown);
                 after(done, &base, value);
@@ -146,6 +154,30 @@ pub fn rename(gui: &Gui, path: &str, new_name: &str) {
         move |done, base, renamed| {
             rename_expanded(done, &old, &renamed);
             follow_viewer(done, base, &old, Some(&renamed));
+        },
+    );
+}
+
+/// 把 `from` 搬進資料夾 `folder`（空字串是根目錄），名稱不變
+pub fn move_into(gui: &Gui, from: &str, folder: &str) {
+    let name = name_of(from).to_owned();
+    let to = join(folder, &name);
+    if to == from.trim_end_matches('/') {
+        return;
+    }
+    let (from, folder) = (from.to_owned(), folder.to_owned());
+    let old = from.clone();
+    run(
+        gui,
+        "移動中…",
+        move |_, base| fileops::move_entry(base, &from, &to),
+        move |done, base, moved| {
+            rename_expanded(done, &old, &moved);
+            follow_viewer(done, base, &old, Some(&moved));
+            // 目的地要展開，搬過去的才看得到
+            if !folder.is_empty() {
+                done.inspector.borrow_mut().expanded.insert(folder);
+            }
         },
     );
 }
