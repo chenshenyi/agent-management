@@ -12,6 +12,7 @@ use crate::model::session::{
     Exit, Mode, Session, claude,
     store::{LOG, PROMPT},
 };
+use crate::system::claude::supports;
 use crate::system::paths;
 use crate::system::problem::{Outcome, Problem};
 
@@ -88,10 +89,11 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
 
     let config = &context.config.claude;
     let exists = claude::conversation_exists(&context.local.home, &session.id);
+    let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
     let duplicate = |error| Problem::Fatal(format!("無法寫入執行記錄：{error}"));
     let mut command = paths::command(&config.program);
     command
-        .args(claude::headless_args(config, &settings_file, &session.id, exists))
+        .args(claude::headless_args(config, &settings_file, &session.id, exists, stable))
         .current_dir(&session.directory)
         .env_remove("CLAUDECODE")
         .stdin(Stdio::piped())

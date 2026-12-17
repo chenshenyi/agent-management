@@ -24,15 +24,20 @@ pub fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
 
-fn common(config: &Claude, settings_file: &Path) -> Vec<String> {
+/// 系統提示裡隨時會變的段落（git 狀態、時間等）改放進第一則訊息，每次接續的前綴才一致、快取才命中。
+/// 新版 Claude Code 才有，用之前要確認（`system::claude::supports`）
+pub const STABLE_PROMPT_FLAG: &str = "--exclude-dynamic-system-prompt-sections";
+
+fn common(config: &Claude, settings_file: &Path, stable_prompt: bool) -> Vec<String> {
     let mut args = vec![
         "--settings".to_owned(),
         settings_file.to_string_lossy().into_owned(),
         "--append-system-prompt".to_owned(),
         INSTRUCTIONS.to_owned(),
-        // 系統提示裡隨時會變的段落（git 狀態、時間等）改放進第一則訊息，每次接續的前綴才一致、快取才命中
-        "--exclude-dynamic-system-prompt-sections".to_owned(),
     ];
+    if stable_prompt {
+        args.push(STABLE_PROMPT_FLAG.to_owned());
+    }
     if let Some(model) = &config.model {
         args.extend(["--model".to_owned(), model.clone()]);
     }
@@ -47,7 +52,13 @@ fn session_args(id: &str, exists: bool) -> [String; 2] {
 }
 
 /// 無頭執行的參數；提示詞從 stdin 給
-pub fn headless_args(config: &Claude, settings_file: &Path, id: &str, exists: bool) -> Vec<String> {
+pub fn headless_args(
+    config: &Claude,
+    settings_file: &Path,
+    id: &str,
+    exists: bool,
+    stable_prompt: bool,
+) -> Vec<String> {
     let mut args = vec![
         "--print".to_owned(),
         "--permission-mode".to_owned(),
@@ -56,7 +67,7 @@ pub fn headless_args(config: &Claude, settings_file: &Path, id: &str, exists: bo
         "none".to_owned(),
     ];
     args.extend(session_args(id, exists));
-    args.extend(common(config, settings_file));
+    args.extend(common(config, settings_file, stable_prompt));
     args
 }
 
@@ -67,9 +78,10 @@ pub fn terminal_args(
     id: &str,
     exists: bool,
     prompt: Option<&str>,
+    stable_prompt: bool,
 ) -> Vec<String> {
     let mut args = session_args(id, exists).to_vec();
-    args.extend(common(config, settings_file));
+    args.extend(common(config, settings_file, stable_prompt));
     if let Some(prompt) = prompt {
         // `--` 之後的不會被當成參數
         args.extend(["--".to_owned(), prompt.to_owned()]);
@@ -107,19 +119,21 @@ mod tests {
     fn every_launch_keeps_the_system_prompt_stable_for_the_cache() {
         let config = Claude::default();
         let flag = "--exclude-dynamic-system-prompt-sections".to_owned();
-        assert!(headless_args(&config, Path::new("s.json"), "id", true).contains(&flag));
-        assert!(terminal_args(&config, Path::new("s.json"), "id", true, None).contains(&flag));
+        assert!(headless_args(&config, Path::new("s.json"), "id", true, true).contains(&flag));
+        assert!(terminal_args(&config, Path::new("s.json"), "id", true, None, true).contains(&flag));
     }
 
     #[test]
     fn permission_mode_is_only_forced_headless() {
         let config = Claude::default();
-        let headless = headless_args(&config, Path::new("s.json"), "id", false);
-        let terminal = terminal_args(&config, Path::new("s.json"), "id", true, Some("-x"));
+        let headless = headless_args(&config, Path::new("s.json"), "id", false, false);
+        let terminal = terminal_args(&config, Path::new("s.json"), "id", true, Some("-x"), false);
         assert!(terminal.ends_with(&["--".to_owned(), "-x".to_owned()]));
         assert!(headless.windows(2).any(|pair| pair == ["--session-id", "id"]));
         assert!(headless.contains(&"--permission-mode".to_owned()));
         assert!(terminal.windows(2).any(|pair| pair == ["--resume", "id"]));
+        // 舊版不認得的旗標不能帶
+        assert!(!headless.contains(&super::STABLE_PROMPT_FLAG.to_owned()));
         assert!(!terminal.contains(&"--permission-mode".to_owned()));
     }
 }

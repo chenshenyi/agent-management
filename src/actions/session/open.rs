@@ -10,6 +10,7 @@ use std::time::Duration;
 use crate::actions::{Context, executable};
 use crate::model::session::claude::{self, quote};
 use crate::model::session::{Mode, Session};
+use crate::system::claude::supports;
 use crate::system::config::SCRIPT_PLACEHOLDER;
 use crate::system::paths::{self, Local};
 use crate::system::problem::{Outcome, Problem};
@@ -112,9 +113,10 @@ pub fn attach(context: &Context, id: &str) -> Outcome {
     let config = &context.config.claude;
     let exists = claude::conversation_exists(&context.local.home, &session.id);
     let prompt = context.store.pending(&session.id);
+    let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
     let mut command = paths::command(&config.program);
     command
-        .args(claude::terminal_args(config, &settings_file, &session.id, exists, prompt.as_deref()))
+        .args(claude::terminal_args(config, &settings_file, &session.id, exists, prompt.as_deref(), stable))
         .current_dir(&session.directory)
         .env_remove("CLAUDECODE");
     let status = command.status();
