@@ -53,6 +53,13 @@ component CopyChip inherits Rectangle {
             overflow: elide;
             max-width: 280px;
         }
+        // 能拷貝的都帶一個拷貝圖示
+        Icon {
+            icon: @image-url("../icons/copy.svg");
+            tint: touch.has-hover ? Theme.accent : Theme.tertiary;
+            size: 12px;
+            y: (parent.height - self.height) / 2;
+        }
     }
     touch := TouchArea {
         mouse-cursor: MouseCursor.copy;
@@ -116,7 +123,6 @@ export component ViewerPage inherits VerticalLayout {
         spacing: 6px;
         alignment: start;
         CopyChip {
-            icon: @image-url("../icons/git.svg");
             text: Inspector.view-short;
             full: Inspector.view-hash;
             copy => {
@@ -219,10 +225,17 @@ export component ViewerPage inherits VerticalLayout {
         height: 46px;
         border-radius: Theme.radius-small;
         background: footer-touch.has-hover ? Theme.control : Theme.control.with-alpha(0.5);
+        Icon {
+            icon: @image-url("../icons/copy.svg");
+            tint: footer-touch.has-hover ? Theme.accent : Theme.tertiary;
+            size: 12px;
+            x: parent.width - self.width - 10px;
+            y: 6px;
+        }
         Text {
             x: 10px;
             y: 6px;
-            width: parent.width - 20px;
+            width: parent.width - 40px;
             height: parent.height - 12px;
             text: Inspector.view-message;
             color: Theme.text;
