@@ -26,7 +26,9 @@
   - 資料夾、repo、worktree 頁：歷史 session，列出 Claude Code 在這個資料夾做過的對話（包含不是從本程式開的）、
     每段最後一則 AI 回覆的開頭；「接續」納入側欄、「查看」跳到它、「移除」移到垃圾桶。worktree 頁最上面是「掛在」與移除
   - session 頁：結果回報（狀態、摘要、改動、驗證、問題、下一步，格式不對會要求 agent 重寫一次）、最後一則回覆；
-    下面的輸入框回覆或追加指示，在背景執行（Enter 換行、Shift+Enter 送出）
+    下面的輸入框回覆或追加指示，在背景執行（Enter 換行、Shift+Enter 送出；內容超出時右邊有捲動指示）；
+    輸入框旁的迴紋針附加檔案或圖片（檔案選擇器，不支援拖放與貼上圖片），送出時以絕對路徑接在任務後面，所在的資料夾另外開放給 claude 讀；
+    送出鈕下面顯示這一次用的模型與 effort（設定裡改）
   - 檔案畫面：檔案內容（一欄行號）或 diff（新舊兩欄）；長行自動折行（可關，改橫向捲動）；
     看 commit 時，hash、作者、時間做成標籤放在上面，完整訊息放在下面的 footer；太長的截掉，滑過去看完整內容，點一下拷貝；
     commit 裡每個檔案可以收合；太長的路徑省略前面，停在上面看完整路徑
@@ -78,6 +80,7 @@ app = "Terminal"           # App 名稱或路徑
 [claude]
 program = "claude"
 # model = "opus"
+# effort = "high"                 # low、medium、high、xhigh、max；空的照 Claude Code 自己的
 permission_mode = "acceptEdits"   # 背景執行時的權限模式
 when_denied = "terminal"          # 有動作需要確認被拒絕時：terminal 自動開終端機接手，notice 只提醒
 extra_args = []                   # 例：["--allowedTools", "Bash(cargo *)"]

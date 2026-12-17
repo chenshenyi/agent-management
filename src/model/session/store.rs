@@ -190,7 +190,11 @@ impl Store {
     }
 
     pub fn access(&self, id: &str) -> Vec<PathBuf> {
-        fs::read_to_string(self.data_directory(id).join(ACCESS)).unwrap_or_default().lines().map(PathBuf::from).collect()
+        fs::read_to_string(self.data_directory(id).join(ACCESS))
+            .unwrap_or_default()
+            .lines()
+            .map(PathBuf::from)
+            .collect()
     }
 
     pub fn set_access(&self, id: &str, directories: &[PathBuf]) -> Outcome {

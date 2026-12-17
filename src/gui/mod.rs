@@ -86,7 +86,12 @@ impl Gui {
                 .attachments
                 .borrow()
                 .iter()
-                .map(|file| file.file_name().map_or_else(|| file.to_string_lossy(), |name| name.to_string_lossy()).as_ref().into())
+                .map(|file| {
+                    file.file_name()
+                        .map_or_else(|| file.to_string_lossy(), |name| name.to_string_lossy())
+                        .as_ref()
+                        .into()
+                })
                 .collect();
             window.global::<Attach<'_>>().set_names(view::list(names));
         }

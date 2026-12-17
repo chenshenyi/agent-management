@@ -84,7 +84,11 @@ fn checked_attachments(files: &[PathBuf]) -> Outcome<Vec<PathBuf>> {
         .iter()
         .map(|file| {
             let full = fs::canonicalize(file).map_err(|error| Problem::io("開啟附件", file, &error))?;
-            if full.is_file() { Ok(full) } else { Err(Problem::Refused(format!("附件不是檔案：{}", file.display()))) }
+            if full.is_file() {
+                Ok(full)
+            } else {
+                Err(Problem::Refused(format!("附件不是檔案：{}", file.display())))
+            }
         })
         .collect()
 }

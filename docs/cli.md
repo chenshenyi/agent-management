@@ -12,9 +12,9 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 加入資料夾／移除 | `root add <路徑>`、`root rm <路徑>`、`root list` | `list`：路徑陣列 |
 | 側欄卡片的 MR | `mr [--dir]` | `{branch, mr: {number, state, url}｜null}` |
 | 側欄（搜尋框） | `tree [--filter <文字>]` | `{nodes: [{kind, label, path, depth, tag, id, state}], errors}` |
-| 開 session | `new [任務] --dir <資料夾> [--title] [--terminal]` | `{id, directory, launch}` |
+| 開 session | `new [任務] --dir <資料夾> [--title] [--terminal] [--attach <檔案>…]` | `{id, directory, launch}` |
 | session 頁 | `list`、`show <id>` | `{id, title, state, directory, created_at}`；`show` 另有 `report`、`previous_report`、`problem`、`log` |
-| 回覆 | `send <id> <任務>` | `{id, launch}` |
+| 回覆 | `send <id> <任務> [--attach <檔案>…]` | `{id, launch}`；附件以絕對路徑接在任務後面 |
 | 在終端機查看／停止／移除 | `open <id> [--stop]`、`stop <id>`、`rm <id>` | |
 | 歷史對話、接續 | `history [--dir] [-n]`、`adopt <id> [--dir] [--title]`、`forget <id> [--dir]`（移到垃圾桶） | `history`：`[{id, title, preview, modified, managed}]`；`adopt`：`{id, title}` |
 | 改 session 標題（側欄右鍵「重新命名」） | `rename <id> <標題>` | `{id, title}` |
