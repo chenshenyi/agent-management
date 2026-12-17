@@ -10,12 +10,13 @@ use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle as _, SharedString};
 
-use super::super::Gui;
-use super::super::main::view::list;
-use super::super::ui::{AppWindow, DialogKind, Dialogs, HitRow, Inspector};
-use super::{Load, changes, layout_changed, next, selection, viewer, with_window};
+use super::changes;
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
+use crate::gui::Gui;
+use crate::gui::inspector::{Load, layout_changed, next, selection, viewer, with_window};
+use crate::gui::main::view::list;
+use crate::gui::ui::{AppWindow, DialogKind, Dialogs, HitRow, Inspector};
 use crate::model::inspect::find::replace::Replacement;
 use crate::model::inspect::find::results::{self, Row};
 use crate::model::inspect::find::search::{self, FileMatches, Query};

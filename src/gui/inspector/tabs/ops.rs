@@ -2,13 +2,14 @@
 
 use std::path::{Path, PathBuf};
 
-use super::super::Gui;
-use super::super::dialogs::{self, Confirm, Prompt, check, close};
-use super::super::ui::AppWindow;
-use super::viewer::{self, Source};
-use super::{changes, files, with_window};
+use super::{changes, files};
 use crate::actions::Context;
 use crate::actions::fileops;
+use crate::gui::Gui;
+use crate::gui::dialogs::{self, Confirm, Prompt, check, close};
+use crate::gui::inspector::viewer::{self, Source};
+use crate::gui::inspector::with_window;
+use crate::gui::ui::AppWindow;
 use crate::system::problem::Outcome;
 
 /// 上一層（根目錄是空字串）

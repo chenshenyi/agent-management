@@ -5,14 +5,14 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle as _, Model as _, SharedString};
 
-use super::super::Gui;
-use super::super::main::view::list;
-use super::super::ui::{AppWindow, ChangeRow, Inspector};
 use super::files::status_code;
 use super::history;
-use super::{Load, finished_reading, load, refresh, selection, started_reading, viewer, with_window};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Overview, Target};
+use crate::gui::Gui;
+use crate::gui::inspector::{Load, finished_reading, load, refresh, selection, started_reading, viewer, with_window};
+use crate::gui::main::view::list;
+use crate::gui::ui::{AppWindow, ChangeRow, Inspector};
 use crate::model::inspect::git::staging::{self, Area, Row};
 use crate::model::session::Mode;
 use crate::system::problem::Problem;

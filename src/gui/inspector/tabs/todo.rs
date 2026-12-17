@@ -5,11 +5,11 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle as _, SharedString};
 
-use super::super::Gui;
-use super::super::main::view::list;
-use super::super::ui::{AppWindow, Inspector, TodoRow};
-use super::{Load, load, with_window};
 use crate::actions::{Context, todo};
+use crate::gui::Gui;
+use crate::gui::inspector::{Load, load, with_window};
+use crate::gui::main::view::list;
+use crate::gui::ui::{AppWindow, Inspector, TodoRow};
 use crate::model::todo::Item;
 use crate::system::problem::Outcome;
 

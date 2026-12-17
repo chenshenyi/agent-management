@@ -5,12 +5,12 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle as _, Model as _};
 
-use super::super::Gui;
-use super::super::main::view::list;
-use super::super::ui::{AppWindow, CommitRow, Inspector};
 use super::files::status_code;
-use super::{Load, load, refresh, selection, viewer, with_window};
 use crate::actions::inspect;
+use crate::gui::Gui;
+use crate::gui::inspector::{Load, load, refresh, selection, viewer, with_window};
+use crate::gui::main::view::list;
+use crate::gui::ui::{AppWindow, CommitRow, Inspector};
 use crate::model::inspect::find::files::{self, Entry};
 use crate::model::inspect::git::changes::Status;
 use crate::model::inspect::git::history::{Commit, FileChange};
