@@ -13,7 +13,7 @@ use slint::{ComponentHandle as _, SharedString};
 use super::super::Gui;
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, DialogKind, Dialogs, HitRow, Inspector};
-use super::{Load, changes, layout_changed, next, viewer, with_window};
+use super::{Load, changes, layout_changed, next, selection, viewer, with_window};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::model::inspect::replace::Replacement;
@@ -84,6 +84,7 @@ pub fn show(gui: &Gui) {
         let rows = results::rows(&found.files, &folders, &found.collapsed).into_iter().map(row).collect();
         inspector.set_hits(list(rows));
     });
+    selection::paint(gui);
 }
 
 pub fn clear(gui: &Gui) {
@@ -231,6 +232,7 @@ fn confirm(gui: &Gui) {
 }
 
 fn toggle(gui: &Gui, path: &str) {
+    selection::select(gui, |selected| path.clone_into(&mut selected.hit));
     {
         let mut state = gui.inspector.borrow_mut();
         if !state.found.collapsed.remove(path) {
@@ -242,6 +244,7 @@ fn toggle(gui: &Gui, path: &str) {
 
 /// 搜尋結果跳到的檔案
 fn open_hit(gui: &Gui, path: &str, line: i32) {
+    selection::select(gui, |selected| path.clone_into(&mut selected.hit));
     let file = gui.inspector.borrow().target.as_ref().map(|one: &Target| one.directory.join(path));
     if let Some(file) = file {
         viewer::open(gui, viewer::Source::File(file), line);

@@ -9,7 +9,8 @@ import { Caption } from "../../controls/field.slint";
 export component InspectorPanel inherits Rectangle {
     background: Theme.sidebar;
     VerticalLayout {
-        padding: 10px;
+        padding: 4px;
+        padding-top: 8px;
         spacing: 8px;
         if Inspector.root == "": Caption {
             text: "在左邊選資料夾、repo、worktree 或 session。";

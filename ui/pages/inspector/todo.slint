@@ -7,9 +7,6 @@ import { Caption, TextField } from "../../controls/field.slint";
 component Line inherits Rectangle {
     in property <TodoRow> item;
     height: 32px;
-    border-radius: 4px;
-    background: hover.has-hover ? Theme.card-hover : transparent;
-    hover := TouchArea { }
     HorizontalLayout {
         padding-left: 4px;
         padding-right: 2px;
@@ -61,6 +58,7 @@ export component TodoTab inherits VerticalLayout {
     HorizontalLayout {
         spacing: 6px;
         input := TextField {
+            framed: false;
             placeholder: "新增待辦（Enter）";
             accepted(text) => {
                 if (text != "") {

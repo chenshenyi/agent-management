@@ -41,8 +41,7 @@ export component SectionHeader inherits Rectangle {
 component Line inherits Rectangle {
     in property <CommitRow> commit;
     height: 40px;
-    border-radius: 4px;
-    background: touch.has-hover ? Theme.card-hover : transparent;
+    background: root.commit.selected ? Theme.layer(2) : transparent;
     touch := TouchArea {
         clicked => {
             Inspector.open-commit(root.commit.hash);

@@ -8,7 +8,7 @@ use slint::{ComponentHandle as _, Model as _};
 use super::super::Gui;
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, FileRow, Inspector};
-use super::{Load, finished_reading, load, started_reading, viewer, with_window};
+use super::{Load, finished_reading, load, selection, started_reading, viewer, with_window};
 use crate::actions::inspect::{self, View};
 use crate::actions::session::open;
 use crate::model::inspect::changes::Status;
@@ -36,6 +36,7 @@ fn row(entry: &Entry) -> FileRow {
         expanded: entry.expanded,
         status: status_code(entry.status),
         letter: entry.status.map_or("", Status::letter).into(),
+        shade: 0,
     }
 }
 
@@ -48,6 +49,7 @@ fn show(gui: &Gui, rows: Vec<FileRow>, note: &str) {
         }
         inspector.set_files_note(note.into());
     });
+    selection::paint(gui);
 }
 
 pub fn clear(gui: &Gui) {
@@ -92,6 +94,7 @@ fn open_deleted(gui: &Gui, file: &Path) {
 }
 
 fn clicked(gui: &Gui, path: &str, directory: bool) {
+    selection::select(gui, |selected| path.clone_into(&mut selected.file));
     if directory {
         {
             let mut state = gui.inspector.borrow_mut();

@@ -9,8 +9,8 @@ import { Caption, TextArea } from "../../controls/field.slint";
 component Line inherits Rectangle {
     in property <ChangeRow> change;
     height: 28px;
-    border-radius: 4px;
-    background: touch.has-hover ? Theme.card-hover : transparent;
+    border-radius: 0px;
+    background: Theme.layer(root.change.shade);
 
     touch := TouchArea {
         clicked => {
@@ -84,6 +84,7 @@ component Changes inherits VerticalLayout {
     HorizontalLayout {
         spacing: 4px;
         TextArea {
+            framed: false;
             height: 70px;
             text <=> Inspector.commit-message;
             placeholder: "commit 訊息";

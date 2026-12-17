@@ -10,7 +10,7 @@ use super::super::main::view::list;
 use super::super::ui::{AppWindow, ChangeRow, Inspector};
 use super::files::status_code;
 use super::history;
-use super::{Load, finished_reading, load, refresh, started_reading, viewer, with_window};
+use super::{Load, finished_reading, load, refresh, selection, started_reading, viewer, with_window};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Overview, Target};
 use crate::model::inspect::staging::{self, Area, Row};
@@ -82,6 +82,7 @@ pub fn show_rows(gui: &Gui) {
             inspector.set_changes(list(rows));
         }
     });
+    selection::paint(gui);
 }
 
 fn toggle(gui: &Gui, key: &str) {
@@ -94,6 +95,11 @@ fn toggle(gui: &Gui, key: &str) {
                 let mut state = gui.inspector.borrow_mut();
                 if !state.closed_folders.remove(folder) {
                     state.closed_folders.insert(folder.to_owned());
+                }
+                // 資料夾列的鍵是 `區段:路徑`；點它也算選到
+                if let Some((area, path)) = folder.split_once(':') {
+                    path.clone_into(&mut state.selected.change);
+                    state.selected.staged = area == Area::Staged.key();
                 }
             }
         }
@@ -218,6 +224,10 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.on_toggle_change(move |key| toggle(&toggling, &key));
     let opening = Rc::clone(gui);
     inspector.on_open_change(move |path, staged| {
+        selection::select(&opening, |selected| {
+            path.as_str().clone_into(&mut selected.change);
+            selected.staged = staged;
+        });
         viewer::open(&opening, viewer::Source::Diff { path: path.into(), staged }, 0);
     });
 }

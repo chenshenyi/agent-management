@@ -7,7 +7,7 @@ use slint::{ComponentHandle as _, Model as _};
 use super::super::Gui;
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, CommitRow, Inspector};
-use super::{Load, load, refresh, viewer, with_window};
+use super::{Load, load, refresh, selection, viewer, with_window};
 use crate::actions::inspect;
 use crate::model::inspect::history::Commit;
 
@@ -20,6 +20,7 @@ fn row(commit: &Commit) -> CommitRow {
         subject: commit.subject.as_str().into(),
         meta: format!("{} · {} · {}", commit.short, commit.author, commit.when).into(),
         refs: commit.refs.as_str().into(),
+        selected: false,
     }
 }
 
@@ -34,6 +35,7 @@ pub fn show(gui: &Gui, commits: &[Commit], limit: usize) {
         }
         inspector.set_history_more(commits.len() >= limit);
     });
+    selection::paint(gui);
 }
 
 pub fn clear(gui: &Gui) {
@@ -72,7 +74,10 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let generating = Rc::clone(gui);
     inspector.on_generate(move || generate(&generating));
     let opening = Rc::clone(gui);
-    inspector.on_open_commit(move |hash| viewer::open(&opening, viewer::Source::Commit(hash.into()), 0));
+    inspector.on_open_commit(move |hash| {
+        selection::select(&opening, |selected| hash.as_str().clone_into(&mut selected.commit));
+        viewer::open(&opening, viewer::Source::Commit(hash.into()), 0);
+    });
     let paging = Rc::clone(gui);
     inspector.on_load_more(move || {
         {

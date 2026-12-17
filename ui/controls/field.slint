@@ -21,6 +21,8 @@ export component Caption inherits Text {
 }
 
 export component TextField inherits Rectangle {
+    // 外框；右側欄的輸入框不畫（取得焦點時仍會標出來）
+    in property <bool> framed: true;
     in-out property <string> text <=> input.text;
     in property <string> placeholder;
     in property <bool> enabled <=> input.enabled;
@@ -46,7 +48,7 @@ export component TextField inherits Rectangle {
     height: 32px;
     border-radius: Theme.radius-small;
     background: Theme.input;
-    border-width: 1px;
+    border-width: root.framed || input.has-focus ? 1px : 0px;
     border-color: input.has-focus ? Theme.accent : Theme.input-border;
     opacity: root.enabled ? 1 : 0.5;
     // 取得焦點時外圈的光暈
@@ -137,13 +139,14 @@ export component TextField inherits Rectangle {
 
 // 多行輸入框：文字超出高度時跟著游標捲動
 export component TextArea inherits Rectangle {
+    in property <bool> framed: true;
     in-out property <string> text <=> input.text;
     in property <string> placeholder;
     forward-focus: input;
     min-height: 80px;
     border-radius: Theme.radius-small;
     background: Theme.input;
-    border-width: 1px;
+    border-width: root.framed || input.has-focus ? 1px : 0px;
     border-color: input.has-focus ? Theme.accent : Theme.input-border;
 
     Rectangle {

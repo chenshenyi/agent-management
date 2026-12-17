@@ -6,6 +6,7 @@ mod history;
 pub mod ops;
 mod past;
 mod search;
+pub mod selection;
 mod todo;
 mod viewer;
 
@@ -52,6 +53,7 @@ pub struct State {
     expanded: BTreeSet<String>,
     viewing: Option<viewer::Source>,
     found: search::Found,
+    selected: selection::Selected,
     /// 最後一次讀到的改動
     changes: Vec<Change>,
     /// 樹狀顯示時收合中的資料夾
@@ -74,6 +76,7 @@ impl Default for State {
             expanded: BTreeSet::new(),
             viewing: None,
             found: search::Found::default(),
+            selected: selection::Selected::default(),
             changes: Vec::new(),
             closed_folders: BTreeSet::new(),
             history_limit: history::PAGE,
@@ -202,6 +205,7 @@ pub fn follow_selection(gui: &Gui) {
         state.cancel.store(true, Ordering::Relaxed);
         state.expanded.clear();
         state.closed_folders.clear();
+        state.selected = selection::Selected::default();
         state.history_limit = history::PAGE;
         state.reading = false;
         for generation in &mut state.generations {

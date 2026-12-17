@@ -8,8 +8,8 @@ import { Caption, TextField } from "../../controls/field.slint";
 component Line inherits Rectangle {
     in property <HitRow> hit;
     height: 24px;
-    border-radius: 4px;
-    background: touch.has-hover ? Theme.card-hover : transparent;
+    border-radius: 0px;
+    background: Theme.layer(root.hit.shade);
     clip: true;
 
     touch := TouchArea {
@@ -95,6 +95,7 @@ export component SearchTab inherits VerticalLayout {
     HorizontalLayout {
         spacing: 6px;
         ToggleChip {
+            framed: false;
             text: "大小寫";
             checked <=> Inspector.case-sensitive;
             toggled => {
@@ -102,6 +103,7 @@ export component SearchTab inherits VerticalLayout {
             }
         }
         ToggleChip {
+            framed: false;
             text: "regex";
             checked <=> Inspector.regex;
             toggled => {
@@ -109,6 +111,7 @@ export component SearchTab inherits VerticalLayout {
             }
         }
         ToggleChip {
+            framed: false;
             text: "取代";
             checked <=> Inspector.replacing;
             toggled => {
@@ -116,6 +119,7 @@ export component SearchTab inherits VerticalLayout {
             }
         }
         ToggleChip {
+            framed: false;
             text: "進階";
             checked <=> Inspector.advanced;
         }
@@ -132,6 +136,7 @@ export component SearchTab inherits VerticalLayout {
     HorizontalLayout {
         spacing: 6px;
         TextField {
+            framed: false;
             text <=> Inspector.query;
             placeholder: "搜尋內容";
             accepted => {
@@ -149,6 +154,7 @@ export component SearchTab inherits VerticalLayout {
     if Inspector.replacing: HorizontalLayout {
         spacing: 6px;
         TextField {
+            framed: false;
             text <=> Inspector.replacement;
             placeholder: "取代成";
             edited => {
@@ -157,6 +163,7 @@ export component SearchTab inherits VerticalLayout {
         }
         ActionButton {
             text: "全部取代";
+            kind: ButtonStyle.ghost;
             enabled: Inspector.query != "";
             clicked => {
                 Inspector.replace("");
@@ -164,6 +171,7 @@ export component SearchTab inherits VerticalLayout {
         }
     }
     if Inspector.advanced: TextField {
+            framed: false;
         text <=> Inspector.include;
         placeholder: "只找：*.rs, src/**";
         accepted => {
@@ -171,6 +179,7 @@ export component SearchTab inherits VerticalLayout {
         }
     }
     if Inspector.advanced: TextField {
+            framed: false;
         text <=> Inspector.exclude;
         placeholder: "排除：docs/, *.lock";
         accepted => {

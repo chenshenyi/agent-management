@@ -8,8 +8,8 @@ import { Caption, TextField } from "../../controls/field.slint";
 component Line inherits Rectangle {
     in property <FileRow> entry;
     height: 24px;
-    border-radius: 4px;
-    background: touch.has-hover ? Theme.card-hover : transparent;
+    border-radius: 0px;
+    background: Theme.layer(root.entry.shade);
 
     touch := TouchArea {
         clicked => {
@@ -108,6 +108,7 @@ export component FilesTab inherits VerticalLayout {
         }
     }
     TextField {
+            framed: false;
         text <=> Inspector.filter;
         placeholder: "依名稱找檔案";
         edited => {

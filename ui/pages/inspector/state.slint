@@ -11,6 +11,8 @@ export struct FileRow {
     expanded: bool,
     status: int,
     letter: string,
+    // 選到的路徑與它的上層疊了幾層底色
+    shade: int,
 }
 
 export struct HitRow {
@@ -26,6 +28,7 @@ export struct HitRow {
     found: string,
     replaced: string,
     after: string,
+    shade: int,
 }
 
 export struct CommitRow {
@@ -33,6 +36,7 @@ export struct CommitRow {
     subject: string,
     meta: string,
     refs: string,
+    selected: bool,
 }
 
 // 資料夾裡 Claude Code 做過的一段對話
@@ -63,6 +67,7 @@ export struct ChangeRow {
     open: bool,
     letter: string,
     status: int,
+    shade: int,
 }
 
 // kind：0 一般、1 新增、2 刪除、3 說明

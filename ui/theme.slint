@@ -53,6 +53,10 @@ export global Theme {
     out property <length> font-body: 13px;
     out property <length> font-small: 11.5px;
     out property <length> indent: 16px;
+    // 右側欄選到的列：每疊一層加一點，最多六層
+    public pure function layer(count: int) -> color {
+        return count <= 0 ? transparent : Theme.accent.with-alpha(min(count, 6) * 0.07);
+    }
 }
 
 export struct Row {
