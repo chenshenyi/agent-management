@@ -39,7 +39,8 @@ export component PathText inherits Rectangle {
             font-weight: root.font-weight;
         }
     }
-    Tooltip {
+    // 整條都看得到時不必提示
+    if root.cut || root.full != root.text: Tooltip {
         text: @markdown("\{root.full}");
     }
 }

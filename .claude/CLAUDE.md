@@ -42,5 +42,7 @@
 - 2026-12-16：Slint 的 `TextInput` 不設游標，要在外面包 `TouchArea { mouse-cursor: MouseCursor.text; }`；
   `ListView` 內容剛換時立刻設 `content-y` 會被夾回開頭，要晚一點再捲。
 - 2026-12-16：`claude -p --tools "" --no-session-persistence --safe-mode` 不存對話。
+- 2026-12-17（Slint 1.19.1）：`Text` 只能省略尾端，路徑要省略前面得自己裁切（`ui/controls/path.slint`）；`Tooltip` 的文字要包 `@markdown("\{…}")`，
+  插入的字串照字面顯示；要看深色畫面得把 `build.rs` 的樣式暫時改成 `cupertino-dark`。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。
