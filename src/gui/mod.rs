@@ -26,7 +26,7 @@ use crate::system::problem::{Outcome, Problem};
 use main::forge::Forge;
 use main::view::Chips;
 use main::{events, external, view};
-use ui::{AppWindow, Dialogs, Inspector};
+use ui::{AppWindow, Detail, Dialogs, Inspector, Place};
 
 const TICK: Duration = Duration::from_millis(200);
 /// 每幾個 tick 重讀一次 session 狀態
@@ -60,6 +60,8 @@ struct Gui {
     started: Cell<Option<Instant>>,
     spent: Cell<Duration>,
     working: Cell<bool>,
+    /// 選取換了、還沒做完後續（資料夾頁、右側欄）
+    pending_selection: Cell<bool>,
     /// 側欄卡片上的 MR（背景查，記在記憶體）
     forge: Arc<Forge>,
     panel: Panel,
@@ -136,14 +138,32 @@ impl Gui {
         }
     }
 
+    /// 選一列：先立刻上底色、清掉中間區，其餘（資料夾頁、右側欄）排到下一次 `tick` 再做，
+    /// 側欄的反應不必等它們
     fn select(&self, key: &str) {
         key.clone_into(&mut self.selected.borrow_mut());
         if let Some(window) = self.window.upgrade() {
             window.set_message(SharedString::new());
+            window.set_selected(key.into());
+            window.set_place(Place::default());
+            window.set_detail(Detail::default());
             window.invoke_selection_changed();
         }
-        self.fill_form();
+        // 算到一半的舊畫面不能把舊的選取蓋回來
         self.refresh();
+        self.pending_selection.set(true);
+    }
+
+    /// 後面馬上要用到右側欄的資料夾（開 diff、右鍵動作）時用：選完立刻把後續做完
+    fn select_now(&self, key: &str) {
+        self.select(key);
+        self.pending_selection.set(false);
+        self.finish_selection();
+    }
+
+    /// `select` 留到後面做的事
+    fn finish_selection(&self) {
+        self.fill_form();
         inspector::follow_selection(self);
     }
 
@@ -190,6 +210,9 @@ impl Gui {
     fn tick(&self) {
         external::run_panel_commands(self);
         self.show_frame();
+        if self.pending_selection.replace(false) {
+            self.finish_selection();
+        }
         // 背景查到新的 MR：重畫側欄
         if self.forge.take_changed() {
             self.refresh();
@@ -251,6 +274,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         started: Cell::default(),
         spent: Cell::default(),
         working: Cell::default(),
+        pending_selection: Cell::default(),
         forge: Arc::default(),
         panel,
         _window_lock: window_lock,

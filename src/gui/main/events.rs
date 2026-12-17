@@ -160,7 +160,7 @@ pub fn toggle(gui: &Gui, key: &str) {
 
 /// 側欄右鍵選單的動作：先選到那一列，再做跟按鈕一樣的事
 fn row_action(gui: &Gui, key: &str, name: &str) {
-    gui.select(key);
+    gui.select_now(key);
     let Some(window) = gui.window.upgrade() else {
         return;
     };

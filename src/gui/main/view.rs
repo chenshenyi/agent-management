@@ -8,6 +8,7 @@ use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 
 use super::super::Gui;
 use super::super::ui::{AppWindow, Detail, Inspector, Place, Row};
+use super::events::DIRECTORY_PREFIX;
 use super::forge::{Forge, Lookup};
 use crate::actions::Context;
 use crate::model::panel::Display;
@@ -237,41 +238,30 @@ fn session_key(id: &str) -> String {
 pub fn place(window: &AppWindow, gui: &Gui) -> Outcome<Vec<Option<PathBuf>>> {
     let context = gui.context.borrow();
     let snapshot = gui.snapshot.borrow();
-    let workspace = context.workspace.load()?;
-    let selected = gui.selected.borrow();
-    // 按鈕上只寫 App 名稱，設定裡可以是完整路徑
+    // 按鈕上只寫 App 名稱，設定裡可以是完整的路徑
     let folder_app = Path::new(&context.config.open.folder).file_stem().unwrap_or_default().to_string_lossy();
     window.global::<Inspector<'_>>().set_folder_app(folder_app.as_ref().into());
-    // 要找的節點可能收合在樹裡
-    let lines = tree::lines(&snapshot, &workspace, &[], &BTreeSet::new());
-    let Some(line) = lines.iter().find(|line| line.item.key() == *selected) else {
+    let selected = gui.selected.borrow().clone();
+    // 只看資料夾、repo、worktree；種類直接從掃描結果查，不必把整棵樹攤平
+    let Some(path) = selected.strip_prefix(DIRECTORY_PREFIX).map(Path::new).filter(|path| path.is_dir()) else {
         window.set_place(Place::default());
         return Ok(Vec::new());
     };
-    let mut place = Place::default();
-    let path = match &line.item {
-        Item::Folder { path, .. } => {
-            place.kind = "folder".into();
-            path
-        }
-        Item::Repository { path } => {
-            place.kind = "repository".into();
-            path
-        }
-        Item::Worktree { path, .. } => {
-            place.kind = "worktree".into();
-            path
-        }
-        Item::Session { .. } | Item::Others => {
-            window.set_place(Place::default());
-            return Ok(Vec::new());
-        }
+    let is_worktree = snapshot.worktrees.values().flatten().any(|one| one.path == path);
+    let kind = if snapshot.worktrees.contains_key(path) {
+        "repository"
+    } else if is_worktree {
+        "worktree"
+    } else {
+        "folder"
     };
-    window.set_place(place);
-    Ok(match line.item {
-        Item::Worktree { .. } => fill_parents(window, &snapshot, &workspace, path),
-        Item::Folder { .. } | Item::Repository { .. } | Item::Session { .. } | Item::Others => Vec::new(),
-    })
+    window.set_place(Place { kind: kind.into() });
+    if kind == "worktree" {
+        // 只有 worktree 頁需要「掛在」的選項，才讀 workspace.json
+        let workspace = context.workspace.load()?;
+        return Ok(fill_parents(window, &snapshot, &workspace, path));
+    }
+    Ok(Vec::new())
 }
 
 /// `child` 可以改掛的位置：第一項是自己的 repo，不含自己與自己的子 worktree

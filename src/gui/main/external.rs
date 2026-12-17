@@ -54,9 +54,9 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Select { target } => {
                 show_main(gui);
                 if Path::new(&target).is_absolute() {
-                    gui.select(&format!("{DIRECTORY_PREFIX}{target}"));
+                    gui.select_now(&format!("{DIRECTORY_PREFIX}{target}"));
                 } else {
-                    gui.select(&format!("session:{target}"));
+                    gui.select_now(&format!("session:{target}"));
                 }
             }
             Command::Toggle { target } => events::toggle(gui, &format!("{DIRECTORY_PREFIX}{}", target.display())),
@@ -66,7 +66,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Tab { tab } => inspector::set_tab(gui, tab),
             Command::View { path, line } => inspector::show_file(gui, &path, line),
             Command::Commit { directory, hash } => {
-                gui.select(&format!("{DIRECTORY_PREFIX}{}", directory.display()));
+                gui.select_now(&format!("{DIRECTORY_PREFIX}{}", directory.display()));
                 inspector::show_commit(gui, hash);
             }
             Command::SearchView { view } => inspector::set_search_view(gui, view),
@@ -76,7 +76,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Split { percent } => inspector::set_split(gui, percent),
             Command::Diff { directory, file, staged } => {
                 // 先選到那個資料夾，右側欄與 diff 才是同一個 repo
-                gui.select(&format!("{DIRECTORY_PREFIX}{}", directory.display()));
+                gui.select_now(&format!("{DIRECTORY_PREFIX}{}", directory.display()));
                 inspector::show_diff(gui, file, staged);
             }
         }
