@@ -10,6 +10,7 @@ use super::super::main::view::list;
 use super::super::ui::{AppWindow, FileRow, Inspector};
 use super::{Load, finished_reading, load, started_reading, viewer, with_window};
 use crate::actions::inspect::{self, View};
+use crate::actions::session::open;
 use crate::model::inspect::changes::Status;
 use crate::model::inspect::files::Entry;
 
@@ -114,6 +115,16 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let inspector = window.global::<Inspector<'_>>();
     let file_clicked = Rc::clone(gui);
     inspector.on_file_clicked(move |path, directory| clicked(&file_clicked, &path, directory));
+    let opening = Rc::clone(gui);
+    // 開的是文件分頁正在看的資料夾：選到 session 時是它的工作目錄
+    inspector.on_open_folder(move || {
+        let Some(directory) = opening.inspector.borrow().target.as_ref().map(|target| target.directory.clone()) else {
+            return;
+        };
+        if let Err(problem) = open::folder(&opening.context.borrow(), &directory) {
+            opening.say(&problem.to_string());
+        }
+    });
     let filter_changed = Rc::clone(gui);
     inspector.on_filter_changed(move || load_tree(&filter_changed));
 }

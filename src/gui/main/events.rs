@@ -4,9 +4,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use super::super::Gui;
-use slint::ComponentHandle as _;
-
-use super::super::ui::{AppWindow, Inspector};
+use super::super::ui::AppWindow;
 use crate::actions::session::Launch;
 use crate::actions::session::open;
 use crate::actions::{Context, session, worktree};
@@ -172,11 +170,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(on_remove_root, |target| remove_root(&target));
     on!(on_launch, |target, title, prompt| start(&target, &title, &prompt, false));
     on!(on_view_in_terminal, |target, title, prompt| start(&target, &title, &prompt, true));
-    let opening = Rc::clone(gui);
-    window.global::<Inspector<'_>>().on_open_folder(move || {
-        let outcome = selected_directory(&opening).and_then(|path| open::folder(&opening.context.borrow(), &path));
-        report(&opening, outcome);
-    });
     on!(on_set_parent, |target, index| set_parent(&target, index));
     on!(on_open, |target| {
         with_session(&target, "開啟中…", |context, one| open::open(context, one, true), |_, ()| ());
