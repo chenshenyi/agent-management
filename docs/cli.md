@@ -18,6 +18,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 在終端機查看／停止／移除 | `open <id> [--stop]`、`stop <id>`、`rm <id>` | |
 | 歷史對話、接續 | `history [--dir] [-n]`、`adopt <id> [--dir] [--title]`、`forget <id> [--dir]`（移到垃圾桶） | `history`：`[{id, title, preview, modified, managed}]`；`adopt`：`{id, title}` |
 | 改 session 標題（側欄右鍵「重新命名」） | `rename <id> <標題>` | `{id, title}` |
+| 這個 session 自己的模型與 effort（輸入區的模型標籤；空字串清掉、改回設定；不帶旗標只列出） | `options <id> [--model <名稱>] [--effort <等級>]` | `{id, model, effort, own_model, own_effort}` |
 | 新增 worktree | `worktree add <repo> <分支> [--base] [--parent] [--location]` | `{path}` |
 | 掛在 | `worktree parent <worktree> [--under <worktree>]` | |
 | repo 的 worktree 位置 | `worktree location <repo> [<資料夾>｜--reset]` | `{location}` |

@@ -140,7 +140,7 @@ pub fn attach(context: &Context, id: &str) -> Outcome {
     let settings_file = context.store.cache_directory(&session.id)?.join(SETTINGS);
     fs::write(&settings_file, claude::settings(&executable()?, &session.id, false))
         .map_err(|error| Problem::io("寫入", &settings_file, &error))?;
-    let config = &context.config.claude;
+    let config = &claude::for_session(&context.config.claude, &session);
     let exists = claude::conversation_exists(&context.local.home, &session.id);
     let prompt = context.store.pending(&session.id);
     let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);

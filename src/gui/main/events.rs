@@ -150,6 +150,15 @@ fn send(gui: &Gui, prompt: &str) {
     );
 }
 
+fn choose(gui: &Gui, model: Option<String>, effort: Option<String>) {
+    with_session(
+        gui,
+        "儲存中…",
+        move |context, one| session::set_options(context, one, model.as_deref(), effort.as_deref()).map(drop),
+        |done, ()| done.refresh(),
+    );
+}
+
 pub fn remove_session(gui: &Gui) {
     with_session(gui, "移除中…", session::remove, |done, ()| done.select(""));
 }
@@ -258,6 +267,8 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         with_session(&target, "停止中…", open::stop, |_, ()| ());
     });
     on!(on_send, |target, prompt| send(&target, &prompt));
+    on!(on_choose_model, |target, name| choose(&target, Some(name.to_string()), None));
+    on!(on_choose_effort, |target, name| choose(&target, None, Some(name.to_string())));
     on!(on_remove, |target| {
         let Some(shown) = target.window.upgrade() else {
             return;

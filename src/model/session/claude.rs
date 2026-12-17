@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
+use super::Session;
 use super::report::INSTRUCTIONS;
 use crate::system::config::Claude;
 
@@ -27,6 +28,18 @@ pub fn quote(text: &str) -> String {
 /// 系統提示裡隨時會變的段落（git 狀態、時間等）改放進第一則訊息，每次接續的前綴才一致、快取才命中。
 /// 新版 Claude Code 才有，用之前要確認（`system::claude::supports`）
 pub const STABLE_PROMPT_FLAG: &str = "--exclude-dynamic-system-prompt-sections";
+
+/// 這個 session 自己選的模型與 effort 蓋過設定
+pub fn for_session(config: &Claude, session: &Session) -> Claude {
+    let mut chosen = config.clone();
+    if let Some(model) = &session.model {
+        chosen.model = Some(model.clone());
+    }
+    if let Some(effort) = &session.effort {
+        chosen.effort.clone_from(effort);
+    }
+    chosen
+}
 
 fn common(config: &Claude, settings_file: &Path, stable_prompt: bool) -> Vec<String> {
     let mut args = vec![

@@ -28,6 +28,11 @@ pub struct Session {
     pub directory: PathBuf,
     /// RFC 3339
     pub created_at: String,
+    /// 只給這個 session 用的模型與 effort；沒有的照設定
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
 }
 
 impl Session {

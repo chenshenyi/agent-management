@@ -110,6 +110,9 @@ export struct Detail {
     id: string,
     title: string,
     state: string,
+    // 下一次啟動用的模型與 effort
+    model: string,
+    effort: string,
     // 對話裡最後一則 AI 回覆（沒有回報時也看得到做了什麼）
     last-reply: string,
     running: bool,

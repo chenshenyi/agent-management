@@ -274,6 +274,8 @@ mod tests {
             title: id.to_owned(),
             directory: PathBuf::from(directory),
             created_at: String::new(),
+            model: None,
+            effort: None,
         };
         (session, State::Done)
     }

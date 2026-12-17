@@ -119,7 +119,7 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
     let prompt_file = context.store.data_directory(&session.id).join(PROMPT);
     let prompt = fs::read(&prompt_file).map_err(|error| Problem::io("讀取", &prompt_file, &error))?;
 
-    let config = &context.config.claude;
+    let config = &claude::for_session(&context.config.claude, session);
     let exists = claude::conversation_exists(&context.local.home, &session.id);
     let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
     let duplicate = |error| Problem::Fatal(format!("無法寫入執行記錄：{error}"));

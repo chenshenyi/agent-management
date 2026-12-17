@@ -91,6 +91,14 @@ enum Action {
     },
     /// 改 session 的標題
     Rename { id: String, title: String },
+    /// 設定這個 session 自己的模型與 effort（空字串清掉、改回設定；下一次啟動才生效）；不帶旗標只列出目前的
+    Options {
+        id: String,
+        #[arg(long)]
+        model: Option<String>,
+        #[arg(long)]
+        effort: Option<String>,
+    },
     /// 用設定的 App 開資料夾
     Folder { path: PathBuf },
     /// 在資料夾開一個單純的終端機（不是 session）
@@ -172,6 +180,9 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Forget { id, dir } => session::forget(&context, &id, dir),
         Action::Adopt { id, dir, title } => session::adopt(&context, output, &id, dir, title.as_deref()),
         Action::Rename { id, title } => session::rename(&context, output, &id, &title),
+        Action::Options { id, model, effort } => {
+            session::options(&context, output, &id, model.as_deref(), effort.as_deref())
+        }
         Action::Folder { path } => workspace::folder(&context, &path),
         Action::Terminal { path } => workspace::terminal(&context, path),
         Action::OpenFile { path } => open_file(&context, &path),

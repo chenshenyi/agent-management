@@ -340,6 +340,8 @@ mod tests {
             title: String::new(),
             directory: root.path().to_path_buf(),
             created_at: String::new(),
+            model: None,
+            effort: None,
         };
         store.save(&good).unwrap();
         fs::write(root.path().join("sessions/.DS_Store"), "x").unwrap();
@@ -375,6 +377,8 @@ mod tests {
             title: String::new(),
             directory: root.path().to_path_buf(),
             created_at: String::new(),
+            model: None,
+            effort: None,
         };
         fs::write(old.join("session.json"), serde_json::to_vec(&session).unwrap()).unwrap();
         for name in ["run.log", "exit.json", "run.lock", "holder.json", "open.command", "settings-terminal.json"] {

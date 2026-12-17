@@ -39,12 +39,14 @@ fn bullets(items: &[String]) -> SharedString {
 }
 
 fn detail(shown: Shown) -> Detail {
-    let Shown { session, state, delivery, previous, log, last_reply } = shown;
+    let Shown { session, state, delivery, previous, log, last_reply, model, effort } = shown;
     let mut detail = Detail {
         id: session.id.as_str().into(),
         title: session.title.as_str().into(),
         last_reply: last_reply.chars().take(REPLY_CHARS).collect::<String>().into(),
         state: state.label().into(),
+        model: if model.is_empty() { "預設".into() } else { model.into() },
+        effort: if effort.is_empty() { "預設".into() } else { effort.into() },
         running: state == State::Running,
         in_terminal: state == State::InTerminal,
         ..Detail::default()
@@ -90,6 +92,9 @@ struct Shown {
     log: String,
     /// 對話裡最後一則 AI 回覆（可能是空的）
     last_reply: String,
+    /// 下一次啟動會用的模型與 effort（session 自己選的，沒有就照設定）；空的是照 Claude Code 自己的
+    model: String,
+    effort: String,
 }
 
 /// 讀全部的狀態檔。session 很多時要花時間，不在 UI 執行緒做
@@ -129,7 +134,9 @@ pub fn compute(
         };
         let config = claude::config_directory(&context.local.home);
         let last_reply = transcripts::last_reply_of(&config, &session.id).unwrap_or_default();
-        Some(Shown { session, state, delivery, previous, log, last_reply })
+        let chosen = claude::for_session(&context.config.claude, &session);
+        let model = chosen.model.unwrap_or_default();
+        Some(Shown { session, state, delivery, previous, log, last_reply, model, effort: chosen.effort })
     } else {
         None
     };
@@ -160,9 +167,6 @@ pub fn place(window: &AppWindow, gui: &Gui) -> Outcome<Vec<Option<PathBuf>>> {
     let folder_app = Path::new(&context.config.open.folder).file_stem().unwrap_or_default().to_string_lossy();
     let inspector = window.global::<Inspector<'_>>();
     inspector.set_folder_app(folder_app.as_ref().into());
-    let shown = |value: &str| SharedString::from(if value.is_empty() { "預設" } else { value });
-    inspector.set_run_model(shown(context.config.claude.model.as_deref().unwrap_or_default()));
-    inspector.set_run_effort(shown(&context.config.claude.effort));
     let selected = gui.selected.borrow().clone();
     // 只看資料夾、repo、worktree；種類直接從掃描結果查，不必把整棵樹攤平
     let Some(path) = selected.strip_prefix(DIRECTORY_PREFIX).map(Path::new).filter(|path| path.is_dir()) else {

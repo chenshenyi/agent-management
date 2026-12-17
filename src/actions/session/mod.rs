@@ -51,6 +51,8 @@ pub fn create(context: &Context, directory: &Path, title: &str, prompt: &str) ->
         title,
         directory,
         created_at: Timestamp::now().to_string(),
+        model: None,
+        effort: None,
     };
     context.store.save(&session)?;
     Ok(session)
@@ -79,6 +81,26 @@ pub fn rename(context: &Context, session: &Session, title: &str) -> Outcome<Sess
     let renamed = Session { title: title.to_owned(), ..current };
     context.store.save(&renamed)?;
     Ok(renamed)
+}
+
+/// 改這個 session 自己的模型與 effort（`None` 不動、空字串清掉改回設定）；下一次啟動才生效
+pub fn set_options(
+    context: &Context,
+    session: &Session,
+    model: Option<&str>,
+    effort: Option<&str>,
+) -> Outcome<Session> {
+    let current =
+        context.store.get(&session.id)?.ok_or_else(|| Problem::Refused("這個 session 已經不在了".to_owned()))?;
+    let pick = |new: Option<&str>, old: Option<String>| match new.map(str::trim) {
+        None => old,
+        Some("") => None,
+        Some(value) => Some(value.to_owned()),
+    };
+    let changed =
+        Session { model: pick(model, current.model.clone()), effort: pick(effort, current.effort.clone()), ..current };
+    context.store.save(&changed)?;
+    Ok(changed)
 }
 
 /// 讓 agent 呼叫的命令列：`<data>/bin/agent-management` 是一支小腳本，帶著這個程式的 XDG 環境變數再交給目前這支執行檔

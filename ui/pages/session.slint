@@ -23,7 +23,9 @@ component Section inherits VerticalLayout {
 export component DetailPane inherits VerticalLayout {
     in property <Detail> detail;
     callback send(string);
-    callback open-settings();
+    // 只改這個 session 的模型與 effort（「預設」＝清掉、照設定）
+    callback choose-model(string);
+    callback choose-effort(string);
 
     public function clear() {
         follow-up.text = "";
@@ -85,6 +87,14 @@ export component DetailPane inherits VerticalLayout {
         border-width: 1px;
         border-color: follow-up.has-focus ? Theme.accent : Theme.input-border;
         opacity: root.idle ? 1 : 0.6;
+        // 點卡片上任何空白處都落在輸入框（內距、文字下方、工具列空白）
+        TouchArea {
+            mouse-cursor: MouseCursor.text;
+            enabled: root.idle;
+            clicked => {
+                follow-up.focus();
+            }
+        }
         VerticalLayout {
             padding: 10px;
             padding-left: 14px;
@@ -125,6 +135,33 @@ export component DetailPane inherits VerticalLayout {
                     width: chip.preferred-width;
                     border-radius: 14px;
                     background: chip-touch.has-hover ? Theme.control.with-alpha(0.6) : transparent;
+                    chip-menu := ContextMenuArea {
+                        enabled: root.idle;
+                        Menu {
+                            Menu {
+                                title: "模型";
+                                for name in ["預設", "haiku", "sonnet", "opus", "fable"]: MenuItem {
+                                    title: name;
+                                    checkable: true;
+                                    checked: root.detail.model == name;
+                                    activated => {
+                                        root.choose-model(name == "預設" ? "" : name);
+                                    }
+                                }
+                            }
+                            Menu {
+                                title: "Effort";
+                                for name in ["預設", "low", "medium", "high", "xhigh", "max"]: MenuItem {
+                                    title: name;
+                                    checkable: true;
+                                    checked: root.detail.effort == name;
+                                    activated => {
+                                        root.choose-effort(name == "預設" ? "" : name);
+                                    }
+                                }
+                            }
+                        }
+                    }
                     chip := HorizontalLayout {
                         padding-left: 10px;
                         padding-right: 8px;
@@ -136,7 +173,7 @@ export component DetailPane inherits VerticalLayout {
                             y: (parent.height - self.height) / 2;
                         }
                         Text {
-                            text: Inspector.run-model + " · " + Inspector.run-effort;
+                            text: root.detail.model + " · " + root.detail.effort;
                             color: Theme.text;
                             font-size: Theme.font-small;
                             vertical-alignment: center;
@@ -150,10 +187,10 @@ export component DetailPane inherits VerticalLayout {
                     }
                     chip-touch := TouchArea {
                         clicked => {
-                            root.open-settings();
+                            chip-menu.show({ x: 0px, y: 0px });
                         }
                         Tooltip {
-                            text: @markdown("模型與 effort 在設定裡改");
+                            text: @markdown("這個 session 的模型與 effort（下一次送出生效）");
                         }
                     }
                 }

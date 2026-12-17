@@ -235,7 +235,7 @@ export component TextArea inherits Rectangle {
     opacity: root.enabled ? 1 : 0.5;
     border-radius: Theme.radius-small;
     background: Theme.input;
-    border-width: root.framed || input.has-focus ? 1px : 0px;
+    border-width: root.framed ? 1px : 0px;
     border-color: input.has-focus ? Theme.accent : Theme.input-border;
 
     Rectangle {

@@ -205,6 +205,24 @@ pub fn rename(context: &Context, output: Output, id: &str, title: &str) -> Outco
     Ok(())
 }
 
+pub fn options(context: &Context, output: Output, id: &str, model: Option<&str>, effort: Option<&str>) -> Outcome {
+    let found = context.store.find(id)?;
+    let current =
+        if model.is_some() || effort.is_some() { session::set_options(context, &found, model, effort)? } else { found };
+    let shown = |own: &Option<String>, setting: &str| own.clone().unwrap_or_else(|| setting.to_owned());
+    let used_model = shown(&current.model, context.config.claude.model.as_deref().unwrap_or_default());
+    let used_effort = shown(&current.effort, &context.config.claude.effort);
+    output.emit(
+        &json!({ "id": current.id, "model": used_model, "effort": used_effort, "own_model": current.model, "own_effort": current.effort }),
+        &[format!("{} 模型 {} · effort {}", current.short_id(), or_default(&used_model), or_default(&used_effort))],
+    );
+    Ok(())
+}
+
+const fn or_default(value: &str) -> &str {
+    if value.is_empty() { "預設" } else { value }
+}
+
 pub fn run(context: &Context, id: &str) -> Outcome {
     headless::execute(context, id)
 }

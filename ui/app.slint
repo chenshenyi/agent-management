@@ -91,6 +91,8 @@ export component AppWindow inherits Window {
     callback open();
     callback stop();
     callback send(string);
+    callback choose-model(string);
+    callback choose-effort(string);
     callback remove();
     // 由程式呼叫，清掉輸入
     in-out property <string> filter;
@@ -200,8 +202,11 @@ export component AppWindow inherits Window {
                     send(text) => {
                         root.send(text);
                     }
-                    open-settings => {
-                        root.settings();
+                    choose-model(name) => {
+                        root.choose-model(name);
+                    }
+                    choose-effort(name) => {
+                        root.choose-effort(name);
                     }
                 }
 
