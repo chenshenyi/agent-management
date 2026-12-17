@@ -6,7 +6,7 @@
 
 ## 文件分工
 
-- `README.md` 只寫給使用者（功能、安裝、用法、設定、已知限制）。
+- `README.md` 只寫給使用者（功能樹、安裝、用法、設定、已知限制）。功能樹照畫面區域分層（標題列、左側欄、中間區、右側欄、執行 agent、設定、命令列），新增或改掉功能時一起改。
 - `docs/development.md`：環境、mise 任務、程式結構；`docs/formats.md`：回報格式、狀態檔與狀態推導。
 - 改了行為就改對應文件；改了狀態檔的格式要升 `session::FORMAT_VERSION`。
 
@@ -54,5 +54,10 @@
 
 - 2026-12-17：`gh` 的登入設定在 `$XDG_CONFIG_HOME/gh`，測試時把 `XDG_CONFIG_HOME` 指到暫存目錄會讓它變成沒登入；
   測 MR 要帶 `GH_CONFIG_DIR=~/.config/gh`。`gh pr list --head <分支> --state all --json number,state,isDraft,url` 在 repo 資料夾裡執行，約 1.5 秒。
+
+- 2026-12-17（Slint 1.19.1）：`TextInput` 自己吃掉 Enter，要攔 Shift+Enter 得在外面包 `FocusScope { capture-key-pressed(event) => … }`
+  （實測：單按 Enter 仍換行，Shift+Enter 觸發且不多插換行）；`TouchArea` 第二下放開時先 `clicked` 再 `double-clicked`，
+  所以「單擊展開、雙擊收合」要用「設定成」而不是「切換」；`ContextMenuArea` 可以包按鈕，用 `show({x, y})` 在按鈕下彈出，
+  選單項目有 `checkable`／`checked`。`DragArea` 的資料是 Slint 裡不透明的 `data-transfer`，檔案列的拖曳改用 `TouchArea` 自己算落在哪一列。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

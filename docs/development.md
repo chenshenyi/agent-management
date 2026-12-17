@@ -15,22 +15,24 @@
 
 ## 程式結構
 
-| 模組 | 內容 |
+依賴方向：`cli/`、`gui/` → `actions/` → `model/`、`system/`。`actions/` 是視窗與命令列共用的動作；`model/` 是不碰畫面的資料與規則。
+
+| 位置 | 內容 |
 |---|---|
-| `actions/` | 命令列與視窗共用的動作：`session/`（含歷史對話 `past`）、`worktree`、`inspect`（右側欄）、`fileops`（檔案增刪改）、`todo` |
-| `model/session/` | session 的資料與狀態推導、回報格式、Stop hook、狀態檔與鎖、claude 參數 |
-| `model/workspace/` | `workspace.json`、資料夾掃描（`scan`）、把樹攤平成列（`tree`） |
-| `system/` | 錯誤、XDG 位置、設定檔、git（`git/changes` 是狀態、diff、commit） |
-| `model/trust.rs` | Claude Code 是否信任某個資料夾 |
-| `model/settings.rs` | 設定的定義表：設定頁與 `config` 命令都照它 |
-| `model/todo.rs` | 待辦的資料與 `todos.json` 的讀寫（持鎖） |
-| `model/session/transcripts.rs` | 讀 Claude Code 的對話紀錄（只讀），列出某資料夾的歷史 |
-| `model/panel.rs` | 命令列操作開著的視窗、記住的版面 |
-| `model/inspect/` | 右側欄的資料：檔案樹、內容搜尋、git 狀態與 diff 的解析 |
-| `bench/` | 假資料與壓測（獨立的 crate） |
-| `cli/` | 參數解析與輸出 |
-| `gui/` | `main/`（側欄、資料夾與 session 頁）、`inspector/`（右側欄、檔案畫面、檔案操作 `ops`、待辦、歷史對話）、`chrome.rs`（標題列與紅黃綠按鈕）、`settings.rs`、`dialogs/` |
+| `actions/` | 共用的動作：`session/`（開、回覆、停止、歷史對話 `past`）、`worktree`、`inspect`（右側欄）、`fileops`（檔案增刪改）、`todo` |
+| `model/session/` | session 的資料與狀態推導、回報格式、Stop hook、狀態檔與鎖、claude 參數、對話紀錄（`transcripts`，只讀） |
+| `model/workspace/` | `workspace.json`、資料夾掃描（`scan`）、把樹攤平成列（`tree`）、側欄列的整理（`arrange`：搜尋、導引線、底色層數） |
+| `model/inspect/` | `git/`（狀態、歷史、暫存分區、commit 提示）、`find/`（檔案樹、搜尋、取代、相對路徑工具）、`diff`（diff 與檔案內容變成畫面的行、折行、收合） |
+| `model/` 其他 | `trust`（Claude Code 是否信任某資料夾）、`settings`（設定的定義表，設定頁與 `config` 都照它）、`todo`、`panel`（版面與命令列操作視窗的命令） |
+| `system/` | 錯誤、XDG 位置、設定檔、git、`gh`（`forge`） |
+| `cli/` | 參數解析與輸出：`app/`（設定、視窗）、`work/`（session、worktree、檔案、git、待辦） |
+| `gui/main/` | 左側欄與中間區：`cards`（卡片）、`view`（資料計算）、`events`、`external`（命令列送來的視窗命令）、`forge`（MR 快取） |
+| `gui/inspector/` | 右側欄與檔案畫面：`tabs/`（文件、搜尋、Git、待辦，檔案操作 `ops`）、`viewer`、`layout`、`selection`、`past` |
+| `gui/` 其他 | `dialogs/`、`settings`、`chrome`（標題列與紅黃綠按鈕） |
 | `ui/` | `controls/`（自繪元件）、`pages/`、`dialogs/`、`icons/` |
+| `bench/` | 假資料與壓測（獨立的 crate） |
+
+視窗的資料夾與右側欄在選取後 30 ms 才更新（先讓側欄上底色、清掉中間區），所以命令列送來的視窗命令用 `select_now`。
 
 ## 行程
 
