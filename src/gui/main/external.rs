@@ -71,6 +71,7 @@ pub fn run_panel_commands(gui: &Gui) {
             }
             Command::SearchView { view } => inspector::set_search_view(gui, view),
             Command::ChangesView { view } => inspector::set_changes_view(gui, view),
+            Command::Display { item, show } => inspector::set_display(gui, item, show),
             Command::Section { section, open } => inspector::set_section(gui, section, open),
             Command::Split { percent } => inspector::set_split(gui, percent),
             Command::Diff { directory, file, staged } => {

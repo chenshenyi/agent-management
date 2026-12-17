@@ -10,6 +10,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 視窗 | 命令 | `--json` 輸出 |
 |---|---|---|
 | 加入資料夾／移除 | `root add <路徑>`、`root rm <路徑>`、`root list` | `list`：路徑陣列 |
+| 側欄卡片的 MR | `mr [--dir]` | `{branch, mr: {number, state, url}｜null}` |
 | 側欄（搜尋框） | `tree [--filter <文字>]` | `{nodes: [{kind, label, path, depth, tag, id, state}], errors}` |
 | 開 session | `new [任務] --dir <資料夾> [--title] [--terminal]` | `{id, directory, launch}` |
 | session 頁 | `list`、`show <id>` | `{id, title, state, directory, created_at}`；`show` 另有 `report`、`previous_report`、`problem`、`log` |
@@ -33,7 +34,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | Commit | `git commit -m <訊息>` | `{output}` |
 | Git 歷史／看一個 commit | `git log [-n 筆數]`、`git show <hash>` | `log`：`[{hash, author, when, refs, subject}]` |
 | AI 產生 commit message | `git message`（只印出來） | `{message}` |
-| 在中間欄看 commit、切換顯示 | `ui commit <hash>`、`ui search-view list｜tree`、`ui changes-view list｜tree`、`ui section changes｜history｜conflicts｜staged｜unstaged [--collapse]`、`ui split <百分比>` | |
+| 在中間欄看 commit、切換顯示 | `ui commit <hash>`、`ui search-view list｜tree`、`ui changes-view list｜tree`、`ui section changes｜history｜conflicts｜staged｜unstaged [--collapse]`、`ui split <百分比>`、`ui display branch｜agent｜mr [--hide]` | |
 | 用 App 開啟檔案 | `open-file <路徑>` | |
 | 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]` | |
 | 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help}` |

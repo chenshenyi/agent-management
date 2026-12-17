@@ -95,6 +95,10 @@ export global Inspector {
     in-out property <bool> left-open: true;
     in-out property <bool> right-open: true;
     in-out property <int> tab;
+    // 左側欄卡片要不要顯示 branch、Agent 狀態、MR
+    in-out property <bool> show-branch: true;
+    in-out property <bool> show-agent: true;
+    in-out property <bool> show-mr: false;
     // 目前看的資料夾；空的代表沒有
     in property <string> root;
     in property <string> root-full;

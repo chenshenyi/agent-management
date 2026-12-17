@@ -120,6 +120,12 @@ fn describe(line: &Line) -> (Value, String) {
         if let Some(path) = path {
             object.insert("path".to_owned(), json!(path));
         }
+        if !line.branch.is_empty() {
+            object.insert("branch".to_owned(), json!(line.branch));
+        }
+        if line.running > 0 || line.attention > 0 {
+            object.insert("agents".to_owned(), json!({ "running": line.running, "attention": line.attention }));
+        }
         if let Item::Session { id, state } = &line.item {
             object.insert("id".to_owned(), json!(id));
             object.insert("state".to_owned(), json!(state.name()));

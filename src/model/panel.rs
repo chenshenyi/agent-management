@@ -75,6 +75,11 @@ pub enum Command {
     ChangesView {
         view: ListStyle,
     },
+    /// 側欄卡片要不要顯示 branch、Agent 狀態、MR
+    Display {
+        item: DisplayItem,
+        show: bool,
+    },
     /// Git 分頁的區塊展開、收合
     Section {
         section: GitSection,
@@ -91,6 +96,30 @@ pub enum Command {
         staged: bool,
     },
     Rescan,
+}
+
+/// 側欄卡片上可以開關的資訊
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum DisplayItem {
+    Branch,
+    Agent,
+    Mr,
+}
+
+/// 側欄卡片顯示哪些資訊。MR 要呼叫 `gh` 連網，所以預設關
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Display {
+    pub branch: bool,
+    pub agent: bool,
+    pub mr: bool,
+}
+
+impl Default for Display {
+    fn default() -> Self {
+        Self { branch: true, agent: true, mr: false }
+    }
 }
 
 /// 搜尋結果與改動清單怎麼列
@@ -125,6 +154,7 @@ pub struct Layout {
     pub search: SearchOptions,
     pub search_view: ListStyle,
     pub changes_view: ListStyle,
+    pub display: Display,
     /// 改動區佔的百分比
     pub git_split: u8,
     pub git_collapsed: Vec<GitSection>,
@@ -151,6 +181,7 @@ impl Default for Layout {
             search: SearchOptions::default(),
             search_view: ListStyle::default(),
             changes_view: ListStyle::default(),
+            display: Display::default(),
             git_split: 55,
             git_collapsed: Vec::new(),
         }

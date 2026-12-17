@@ -8,11 +8,14 @@ use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 
 use super::super::Gui;
 use super::super::ui::{AppWindow, Detail, Inspector, Place, Row};
+use super::forge::{Forge, Lookup};
 use crate::actions::Context;
+use crate::model::panel::Display;
 use crate::model::session::report::Delivery;
 use crate::model::session::{Session, State};
 use crate::model::workspace::Workspace;
 use crate::model::workspace::tree::{self, Item, Line, Snapshot};
+use crate::system::forge::MrState;
 use crate::system::problem::Outcome;
 
 fn text(path: &Path) -> SharedString {
@@ -28,24 +31,98 @@ pub fn list<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::from(Rc::new(VecModel::from(items)))
 }
 
-fn row(line: &Line, roots: &BTreeSet<PathBuf>) -> Row {
+/// 卡片第二行的資訊用的設定與資料
+pub struct Chips<'data> {
+    pub display: Display,
+    pub forge: &'data Forge,
+}
+
+fn merge_request(line: &Line, chips: &Chips<'_>) -> (String, i32) {
+    let (Item::Repository { path } | Item::Worktree { path, .. }) = &line.item else {
+        return (String::new(), 0);
+    };
+    if !chips.display.mr || line.branch.is_empty() {
+        return (String::new(), 0);
+    }
+    let Lookup::Fetched(Some(found)) = chips.forge.get(path, &line.branch) else {
+        return (String::new(), 0);
+    };
+    let state = match found.state {
+        MrState::Open => 1,
+        MrState::Draft => 2,
+        MrState::Merged => 3,
+        MrState::Closed => 4,
+    };
+    (format!("#{} {}", found.number, found.state.label()), state)
+}
+
+/// repo 與 worktree 底下 session 的概況：執行中的、需要你處理的
+fn agent_summary(line: &Line) -> String {
+    match (line.running, line.attention) {
+        (0, 0) => String::new(),
+        (running, 0) => format!("{running} 個執行中"),
+        (0, attention) => format!("{attention} 個要處理"),
+        (running, attention) => format!("{running} 個執行中、{attention} 個要處理"),
+    }
+}
+
+/// 要查 MR 的 repo 與 worktree：目錄與分支
+pub fn merge_request_targets(frame: &Frame) -> Vec<(PathBuf, String)> {
+    frame
+        .lines
+        .iter()
+        .filter_map(|line| match &line.item {
+            Item::Repository { path } | Item::Worktree { path, .. } if !line.branch.is_empty() => {
+                Some((path.clone(), line.branch.clone()))
+            }
+            Item::Folder { .. }
+            | Item::Repository { .. }
+            | Item::Worktree { .. }
+            | Item::Session { .. }
+            | Item::Others => None,
+        })
+        .collect()
+}
+
+fn row(line: &Line, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>) -> Row {
     let (kind, state) = match &line.item {
         Item::Folder { .. } | Item::Others => ("folder", None),
         Item::Repository { .. } => ("repository", None),
         Item::Worktree { .. } => ("worktree", None),
         Item::Session { state, .. } => ("session", Some(*state)),
     };
+    let display = chips.display;
+    let (mr, mr_state) = merge_request(line, chips);
+    let is_session = matches!(line.item, Item::Session { .. });
+    // worktree 的名稱本來就是分支；不顯示分支時換成資料夾名稱
+    let label = match &line.item {
+        Item::Worktree { path, .. } if !display.branch => {
+            path.file_name().map_or_else(|| line.label.clone(), |name| name.to_string_lossy().into_owned())
+        }
+        Item::Folder { .. } | Item::Repository { .. } | Item::Worktree { .. } | Item::Session { .. } | Item::Others => {
+            line.label.clone()
+        }
+    };
     Row {
         key: line.item.key().into(),
         is_root: line.item.key().strip_prefix("dir:").is_some_and(|path| roots.contains(Path::new(path))),
-        label: line.label.as_str().into(),
+        branch: if display.branch && matches!(line.item, Item::Repository { .. }) {
+            line.branch.as_str().into()
+        } else {
+            SharedString::new()
+        },
+        mr: mr.into(),
+        mr_state,
+        agent: if display.agent && !is_session { agent_summary(line).into() } else { SharedString::new() },
+        label: label.into(),
         tag: line.tag.as_str().into(),
         kind: kind.into(),
-        state: state.map_or_default(State::label).into(),
+        state: state.filter(|_| display.agent).map_or_default(State::label).into(),
         depth: i32::try_from(line.depth).unwrap_or(i32::MAX),
         expandable: line.expandable,
         expanded: line.expanded,
-        attention: matches!(state, Some(State::NeedsInput | State::Blocked | State::Failed)),
+        attention: display.agent
+            && (matches!(state, Some(State::NeedsInput | State::Blocked | State::Failed)) || line.attention > 0),
     }
 }
 
@@ -138,8 +215,8 @@ pub fn compute(
 }
 
 /// 把算好的結果放上視窗。不碰表單，輸入到一半不會被重設
-pub fn apply(window: &AppWindow, frame: Frame) {
-    let rows: Vec<Row> = frame.lines.iter().map(|line| row(line, &frame.roots)).collect();
+pub fn apply(window: &AppWindow, frame: Frame, chips: &Chips<'_>) {
+    let rows: Vec<Row> = frame.lines.iter().map(|line| row(line, &frame.roots, chips)).collect();
     // 內容沒變就不換掉清單，捲動位置才不會每秒跳回去
     let current = window.get_rows();
     if current.row_count() != rows.len() || current.iter().zip(&rows).any(|(old, new)| old != *new) {

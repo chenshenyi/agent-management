@@ -2,4 +2,5 @@
 
 pub mod events;
 pub mod external;
+pub mod forge;
 pub mod view;

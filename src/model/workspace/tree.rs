@@ -51,6 +51,11 @@ pub struct Line {
     pub depth: usize,
     pub expandable: bool,
     pub expanded: bool,
+    /// repo 是主要 checkout 現在的分支，worktree 是它的分支；其他是空的
+    pub branch: String,
+    /// 直接開在這個資料夾的 session：執行中（含在終端機）幾個、需要處理（等回覆、卡住、失敗）幾個
+    pub running: usize,
+    pub attention: usize,
 }
 
 fn name(path: &Path) -> String {
@@ -77,9 +82,39 @@ impl<'data> Builder<'data> {
     fn line(&mut self, item: Item, label: String, tag: String, depth: usize, expandable: bool) -> bool {
         let expanded = !self.collapsed.contains(&item.key());
         if self.hidden == 0 {
-            self.lines.push(Line { item, label, tag, depth, expandable, expanded });
+            self.lines.push(Line {
+                item,
+                label,
+                tag,
+                depth,
+                expandable,
+                expanded,
+                branch: String::new(),
+                running: 0,
+                attention: 0,
+            });
         }
         expanded
+    }
+
+    /// 替剛放進去的那一列補上分支與 session 數（那一列被收合的上層擋住時沒有放，就不補）
+    fn annotate(&mut self, branch: &str, directory: &Path) {
+        if self.hidden != 0 {
+            return;
+        }
+        let (mut running, mut attention) = (0, 0);
+        for (_, state) in self.sessions.get(directory).into_iter().flatten() {
+            match state {
+                State::Running | State::InTerminal => running += 1,
+                State::NeedsInput | State::Blocked | State::Failed => attention += 1,
+                State::Done | State::NoReport | State::Interrupted | State::Idle => {}
+            }
+        }
+        if let Some(line) = self.lines.last_mut() {
+            branch.clone_into(&mut line.branch);
+            line.running = running;
+            line.attention = attention;
+        }
     }
 
     fn sessions_in(&mut self, directory: &Path, depth: usize) {
@@ -109,6 +144,7 @@ impl<'data> Builder<'data> {
             branch: worktree.branch.clone(),
         };
         let expanded = self.line(item, label, tag, depth, self.has_content(&worktree.path));
+        self.annotate(&worktree.branch, &worktree.path);
         self.inside(expanded, |builder| {
             builder.children_of(&worktree.path, depth + 1, repository);
             builder.sessions_in(&worktree.path, depth + 1);
@@ -128,6 +164,7 @@ impl<'data> Builder<'data> {
                 let item = Item::Folder { path: node.path.clone(), root };
                 let expandable = !children.is_empty() || self.has_content(&node.path);
                 let expanded = self.line(item, name(&node.path), String::new(), depth, expandable);
+                self.annotate("", &node.path);
                 self.inside(expanded, |builder| {
                     for child in children {
                         builder.node(child, depth + 1, false);
@@ -152,6 +189,12 @@ impl<'data> Builder<'data> {
         let item = Item::Repository { path: path.to_path_buf() };
         let expandable = !top.is_empty() || self.has_content(path);
         let expanded = self.line(item, name(path), String::new(), depth, expandable);
+        let main_branch = snapshot
+            .worktrees
+            .get(path)
+            .and_then(|all| all.iter().find(|one| one.path == path))
+            .map_or("", |one| one.branch.as_str());
+        self.annotate(main_branch, path);
         self.inside(expanded, |builder| {
             for worktree in top {
                 builder.worktree(path, worktree, depth + 1, path);
@@ -316,6 +359,9 @@ mod tests {
             depth,
             expandable: true,
             expanded: false,
+            branch: String::new(),
+            running: 0,
+            attention: 0,
         };
         let lines = vec![line("root", 0), line("alpha", 1), line("deep", 2), line("beta", 1), line("other", 0)];
         let names = |found: Vec<Line>| found.into_iter().map(|one| one.label).collect::<Vec<_>>();

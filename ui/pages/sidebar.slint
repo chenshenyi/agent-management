@@ -12,7 +12,7 @@ component TreeRow inherits Rectangle {
     // 右鍵選單：動作名稱交給外面處理
     callback action(string);
 
-    height: 42px;
+    height: 48px;
 
     // 每一列是一張小卡片，縮排靠左邊的留白
     card := Rectangle {
@@ -107,18 +107,45 @@ component TreeRow inherits Rectangle {
                 size: 14px;
                 y: (parent.height - self.height) / 2;
             }
-            Text {
-                text: root.entry.label;
-                color: Theme.text;
-                font-size: Theme.font-body;
-                font-weight: root.entry.kind == "repository" ? 600 : 400;
-                vertical-alignment: center;
+            VerticalLayout {
+                alignment: center;
+                spacing: 1px;
                 horizontal-stretch: 1;
-                overflow: elide;
+                Text {
+                    text: root.entry.label;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    font-weight: root.entry.kind == "repository" ? 600 : 400;
+                    overflow: elide;
+                }
+                // 第二行：分支、MR、agent 概況（有才畫）
+                if root.entry.branch != "" || root.entry.mr != "" || root.entry.agent != "": HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    if root.entry.branch != "": Text {
+                        text: root.entry.branch;
+                        color: Theme.secondary;
+                        font-size: Theme.font-small;
+                        overflow: elide;
+                    }
+                    if root.entry.mr != "": Text {
+                        text: root.entry.mr;
+                        color: root.entry.mr-state == 1 ? Theme.git-added
+                            : root.entry.mr-state == 3 ? Theme.accent
+                            : root.entry.mr-state == 4 ? Theme.git-deleted
+                            : Theme.secondary;
+                        font-size: Theme.font-small;
+                    }
+                    if root.entry.agent != "": Text {
+                        text: root.entry.agent;
+                        color: root.entry.attention ? Theme.warning : Theme.tertiary;
+                        font-size: Theme.font-small;
+                    }
+                }
             }
             Text {
                 text: root.entry.kind == "session" ? root.entry.state : root.entry.tag;
-                color: root.entry.attention ? Theme.warning : Theme.tertiary;
+                color: root.entry.attention && root.entry.kind == "session" ? Theme.warning : Theme.tertiary;
                 font-size: Theme.font-small;
                 vertical-alignment: center;
             }
@@ -155,6 +182,45 @@ export component Sidebar inherits Rectangle {
                 font-weight: 700;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
+            }
+            // 版面配置：卡片上要顯示哪些資訊
+            ContextMenuArea {
+                width: 26px;
+                height: 26px;
+                horizontal-stretch: 0;
+                Menu {
+                    MenuItem {
+                        title: "顯示 branch";
+                        checkable: true;
+                        checked <=> Inspector.show-branch;
+                        activated => {
+                            Inspector.layout-changed();
+                        }
+                    }
+                    MenuItem {
+                        title: "顯示 Agent 狀態";
+                        checkable: true;
+                        checked <=> Inspector.show-agent;
+                        activated => {
+                            Inspector.layout-changed();
+                        }
+                    }
+                    MenuItem {
+                        title: "顯示 MR（用 gh 連網查詢）";
+                        checkable: true;
+                        checked <=> Inspector.show-mr;
+                        activated => {
+                            Inspector.layout-changed();
+                        }
+                    }
+                }
+                more := IconButton {
+                    icon: @image-url("../icons/more.svg");
+                    label: "版面配置";
+                    clicked => {
+                        parent.show({ x: 0px, y: self.height });
+                    }
+                }
             }
             IconButton {
                 icon: @image-url("../icons/plus.svg");

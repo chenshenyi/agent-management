@@ -20,11 +20,13 @@ use std::time::{Duration, Instant, SystemTime};
 use slint::{ComponentHandle as _, PlatformError, SharedString, Timer, TimerMode, Weak};
 
 use crate::actions::{Context, worktree};
-use crate::model::panel::Panel;
+use crate::model::panel::{Display, Panel};
 use crate::model::workspace::tree::Snapshot;
 use crate::system::problem::{Outcome, Problem};
+use main::forge::Forge;
+use main::view::Chips;
 use main::{events, external, view};
-use ui::{AppWindow, Dialogs};
+use ui::{AppWindow, Dialogs, Inspector};
 
 const TICK: Duration = Duration::from_millis(200);
 /// 每幾個 tick 重讀一次 session 狀態
@@ -58,6 +60,8 @@ struct Gui {
     started: Cell<Option<Instant>>,
     spent: Cell<Duration>,
     working: Cell<bool>,
+    /// 側欄卡片上的 MR（背景查，記在記憶體）
+    forge: Arc<Forge>,
     panel: Panel,
     /// 持有期間命令列知道視窗開著
     _window_lock: Option<File>,
@@ -100,7 +104,16 @@ impl Gui {
         match outcome {
             Ok(frame) if !self.stale.replace(false) => {
                 if let Some(window) = self.window.upgrade() {
-                    view::apply(&window, frame);
+                    let inspector = window.global::<Inspector<'_>>();
+                    let display = Display {
+                        branch: inspector.get_show_branch(),
+                        agent: inspector.get_show_agent(),
+                        mr: inspector.get_show_mr(),
+                    };
+                    if display.mr {
+                        self.forge.want(view::merge_request_targets(&frame));
+                    }
+                    view::apply(&window, frame, &Chips { display, forge: &self.forge });
                 }
             }
             Ok(_) => self.refresh(),
@@ -177,6 +190,10 @@ impl Gui {
     fn tick(&self) {
         external::run_panel_commands(self);
         self.show_frame();
+        // 背景查到新的 MR：重畫側欄
+        if self.forge.take_changed() {
+            self.refresh();
+        }
         inspector::tick(self);
         while let Ok(finished) = self.jobs.1.try_recv() {
             self.set_busy("");
@@ -234,6 +251,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         started: Cell::default(),
         spent: Cell::default(),
         working: Cell::default(),
+        forge: Arc::default(),
         panel,
         _window_lock: window_lock,
         seen: Cell::default(),

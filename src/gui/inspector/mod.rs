@@ -25,7 +25,7 @@ use super::Gui;
 use super::ui::{AppWindow, Inspector};
 use crate::actions::inspect::Target;
 use crate::model::inspect::changes::Change;
-use crate::model::panel::{GitSection, Layout, ListStyle, SPLIT, SearchOptions, Side, Tab};
+use crate::model::panel::{Display, DisplayItem, GitSection, Layout, ListStyle, SPLIT, SearchOptions, Side, Tab};
 pub use files::open_folder;
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
@@ -250,6 +250,11 @@ fn layout_changed(gui: &Gui) {
                 exclude: inspector.get_exclude().into(),
             },
             search_view: if inspector.get_tree_results() { ListStyle::Tree } else { ListStyle::List },
+            display: Display {
+                branch: inspector.get_show_branch(),
+                agent: inspector.get_show_agent(),
+                mr: inspector.get_show_mr(),
+            },
             changes_view: if inspector.get_tree_changes() { ListStyle::Tree } else { ListStyle::List },
             git_split: u8::try_from(inspector.get_git_split()).unwrap_or(SPLIT.0),
             git_collapsed: [
@@ -269,6 +274,8 @@ fn layout_changed(gui: &Gui) {
     });
     search::show(gui);
     changes::show_rows(gui);
+    // 側欄卡片要顯示的資訊可能變了
+    gui.refresh();
     refresh(gui);
 }
 
@@ -304,6 +311,15 @@ pub fn set_search_view(gui: &Gui, view: ListStyle) {
 
 pub fn set_changes_view(gui: &Gui, view: ListStyle) {
     with_window(gui, |_, inspector| inspector.set_tree_changes(view == ListStyle::Tree));
+    layout_changed(gui);
+}
+
+pub fn set_display(gui: &Gui, item: DisplayItem, show: bool) {
+    with_window(gui, |_, inspector| match item {
+        DisplayItem::Branch => inspector.set_show_branch(show),
+        DisplayItem::Agent => inspector.set_show_agent(show),
+        DisplayItem::Mr => inspector.set_show_mr(show),
+    });
     layout_changed(gui);
 }
 
@@ -350,6 +366,9 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.set_exclude(SharedString::from(search.exclude));
     inspector.set_tree_results(layout.search_view == ListStyle::Tree);
     inspector.set_tree_changes(layout.changes_view == ListStyle::Tree);
+    inspector.set_show_branch(layout.display.branch);
+    inspector.set_show_agent(layout.display.agent);
+    inspector.set_show_mr(layout.display.mr);
     inspector.set_git_split(i32::from(layout.git_split.clamp(SPLIT.0, SPLIT.1)));
     inspector.set_changes_open(!layout.git_collapsed.contains(&GitSection::Changes));
     inspector.set_history_open(!layout.git_collapsed.contains(&GitSection::History));

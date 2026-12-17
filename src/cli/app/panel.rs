@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 
 use crate::actions::Context;
-use crate::model::panel::{Command, GitSection, ListStyle, Panel, Side, Tab};
+use crate::model::panel::{Command, DisplayItem, GitSection, ListStyle, Panel, Side, Tab};
 use crate::system::problem::{Outcome, Problem};
 
 #[derive(Debug, Subcommand)]
@@ -53,6 +53,13 @@ pub enum Ui {
         #[arg(long)]
         collapse: bool,
     },
+    /// 側欄卡片要不要顯示 branch、agent 狀態、MR
+    Display {
+        item: DisplayItem,
+        /// 不顯示（不給是顯示）
+        #[arg(long)]
+        hide: bool,
+    },
     /// 改動區佔的百分比（20～80）
     Split { percent: u8 },
     /// 在中間欄顯示 diff；檔案路徑相對 repo 根目錄
@@ -94,6 +101,7 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         Ui::SearchView { view } => Command::SearchView { view },
         Ui::ChangesView { view } => Command::ChangesView { view },
         Ui::Section { section, collapse } => Command::Section { section, open: !collapse },
+        Ui::Display { item, hide } => Command::Display { item, show: !hide },
         Ui::Split { percent } => Command::Split { percent },
         Ui::Diff { file, staged, dir } => {
             let directory = canonical(dir.as_deref().unwrap_or_else(|| Path::new(".")))?;

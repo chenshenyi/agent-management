@@ -16,6 +16,7 @@ use crate::model::inspect::changes::Status;
 use crate::model::inspect::diff::{Kind, Line};
 use crate::model::inspect::search::{self, Query};
 use crate::system::problem::{Outcome, Problem};
+use crate::system::{forge, git};
 
 #[derive(Debug, Args)]
 pub struct Files {
@@ -129,6 +130,24 @@ fn print_diff(output: Output, found: &[Line]) {
 fn target(dir: Option<PathBuf>) -> Outcome<Target> {
     let current = || env::current_dir().map_err(|error| Problem::Fatal(format!("讀不到目前的資料夾：{error}")));
     Target::open(&dir.map_or_else(current, Ok)?)
+}
+
+/// 目前分支在 GitHub 上最近的 pull request（用已登入的 `gh`，沒有就回報沒有）
+pub fn merge_request(output: Output, dir: Option<PathBuf>) -> Outcome {
+    let target = target(dir)?;
+    let top = target.top.ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))?;
+    let branch = git::changes::branch(&top);
+    let found = forge::lookup(&top, &branch);
+    let value = found.as_ref().map_or_else(
+        || json!({ "branch": branch, "mr": null }),
+        |one| json!({ "branch": branch, "mr": { "number": one.number, "state": one.state.name(), "url": one.url } }),
+    );
+    let line = found.map_or_else(
+        || format!("{branch}：沒有 MR（或 gh 沒登入、沒有 GitHub remote）"),
+        |one| format!("{branch}：#{} {} {}", one.number, one.state.label(), one.url),
+    );
+    output.emit(&value, &[line]);
+    Ok(())
 }
 
 pub fn files(output: Output, args: Files) -> Outcome {

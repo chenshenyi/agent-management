@@ -91,6 +91,11 @@ enum Action {
     File(fileops::File),
     /// 檔案樹與 git 狀態
     Files(inspect::Files),
+    /// 目前分支在 GitHub 上最近的 pull request（側欄卡片的 MR）
+    Mr {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     /// 搜尋資料夾裡的檔案內容
     Search(inspect::Search),
     /// 狀態、diff、暫存與 commit
@@ -156,6 +161,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::OpenFile { path } => open_file(&context, &path),
         Action::Todo(action) => todo::run(&context, output, action),
         Action::File(action) => fileops::run(output, action),
+        Action::Mr { dir } => inspect::merge_request(output, dir),
         Action::Files(args) => inspect::files(output, args),
         Action::Search(args) => inspect::search(output, args),
         Action::Git(action) => inspect::git(&context, output, action),
