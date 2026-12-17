@@ -17,7 +17,14 @@ export component TitleBar inherits Rectangle {
     callback open-session();
     callback new-worktree();
     callback location-settings();
+    callback session-open();
+    callback session-stop();
+    callback session-remove();
     in property <string> place-kind;
+    // 選到 session 時：它的狀態
+    in property <bool> has-session;
+    in property <bool> session-running;
+    in property <bool> session-in-terminal;
     in property <bool> folder-enabled;
     // 開資料夾按鈕上的文字，例：「用 Finder 開啟」
     in property <string> folder-label;
@@ -88,6 +95,33 @@ export component TitleBar inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                     clicked => {
                         root.location-settings();
+                    }
+                }
+                if root.has-session: NavButton {
+                    icon: @image-url("../icons/session.svg");
+                    text: root.session-running ? "停止並在終端機查看" : "在終端機查看";
+                    enabled: !root.session-in-terminal;
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        root.session-open();
+                    }
+                }
+                if root.has-session: NavButton {
+                    icon: @image-url("../icons/close.svg");
+                    text: "停止";
+                    enabled: root.session-running;
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        root.session-stop();
+                    }
+                }
+                if root.has-session: NavButton {
+                    icon: @image-url("../icons/close.svg");
+                    text: "移除";
+                    enabled: !root.session-running && !root.session-in-terminal;
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        root.session-remove();
                     }
                 }
                 NavButton {

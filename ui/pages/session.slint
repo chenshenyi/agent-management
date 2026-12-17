@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Detail, Theme } from "../theme.slint";
 import { ActionButton, ButtonStyle } from "../controls/button.slint";
-import { Body, Caption, TextField } from "../controls/field.slint";
+import { Body, Caption, TextArea } from "../controls/field.slint";
 
 component Section inherits VerticalLayout {
     in property <string> heading;
@@ -19,56 +19,19 @@ component Section inherits VerticalLayout {
 
 export component DetailPane inherits VerticalLayout {
     in property <Detail> detail;
-    callback open();
-    callback stop();
     callback send(string);
-    callback remove();
 
     public function clear() {
         follow-up.text = "";
     }
 
-    // 移除要按兩次；換到別的 session 就重來
-    private property <string> confirming;
     private property <bool> idle: !detail.running && !detail.in-terminal;
 
     spacing: 10px;
 
-    Caption {
+    // 閒置是預設狀態，不特別標出來
+    if root.detail.state != "閒置": Caption {
         text: root.detail.state;
-    }
-
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        ActionButton {
-            text: root.detail.running ? "停止並在終端機查看" : "在終端機查看";
-            kind: ButtonStyle.primary;
-            enabled: !root.detail.in-terminal;
-            clicked => {
-                root.open();
-            }
-        }
-        ActionButton {
-            text: "停止";
-            enabled: root.detail.running;
-            clicked => {
-                root.stop();
-            }
-        }
-        ActionButton {
-            text: root.confirming == root.detail.id ? "再按一次確認移除" : "移除";
-            kind: ButtonStyle.danger;
-            enabled: root.idle;
-            clicked => {
-                if (root.confirming == root.detail.id) {
-                    root.confirming = "";
-                    root.remove();
-                } else {
-                    root.confirming = root.detail.id;
-                }
-            }
-        }
     }
 
     ScrollView {
@@ -108,15 +71,19 @@ export component DetailPane inherits VerticalLayout {
 
     HorizontalLayout {
         spacing: 8px;
-        follow-up := TextField {
-            placeholder: root.detail.state == "閒置" ? "要 agent 做什麼（在背景執行）" : "回覆或追加指示（在背景執行）";
+        follow-up := TextArea {
+            height: 84px;
+            placeholder: (root.detail.state == "閒置" ? "要 agent 做什麼" : "回覆或追加指示") + "（在背景執行；Enter 換行，Shift+Enter 送出）";
             enabled: root.idle;
-            accepted(text) => {
-                root.send(text);
+            submitted => {
+                if (root.idle && self.text != "") {
+                    root.send(self.text);
+                }
             }
         }
         ActionButton {
             text: "送出";
+            y: parent.height - self.height;
             enabled: root.idle && follow-up.text != "";
             clicked => {
                 root.send(follow-up.text);

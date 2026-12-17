@@ -6,7 +6,7 @@ use slint::ComponentHandle as _;
 
 use super::super::Gui;
 use super::super::inspector::ops;
-use super::super::main::events::selected_session;
+use super::super::main::events::{remove_session, selected_session};
 use super::super::ui::{AppWindow, DialogKind, Dialogs};
 use super::{Confirm, Prompt, check, close, open};
 use crate::actions::Context;
@@ -71,10 +71,18 @@ fn confirm_prompt(gui: &Gui, window: &AppWindow) {
 }
 
 fn confirm_action(gui: &Gui) {
-    let Some(Confirm::Trash(path)) = gui.dialog.borrow().confirm.clone() else {
+    let Some(action) = gui.dialog.borrow().confirm.clone() else {
         return;
     };
-    ops::trash(gui, &path);
+    match action {
+        Confirm::Trash(path) => ops::trash(gui, &path),
+        Confirm::RemoveSession => {
+            if let Some(shown) = gui.window.upgrade() {
+                close(&shown);
+            }
+            remove_session(gui);
+        }
+    }
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {

@@ -140,10 +140,14 @@ export component TextField inherits Rectangle {
 // 多行輸入框：文字超出高度時跟著游標捲動
 export component TextArea inherits Rectangle {
     in property <bool> framed: true;
+    // Shift+Enter；單獨按 Enter 是換行（輸入法確認選字也用 Enter，不去攔）
+    callback submitted();
     in-out property <string> text <=> input.text;
     in property <string> placeholder;
+    in property <bool> enabled <=> input.enabled;
     forward-focus: input;
     min-height: 80px;
+    opacity: root.enabled ? 1 : 0.5;
     border-radius: Theme.radius-small;
     background: Theme.input;
     border-width: root.framed || input.has-focus ? 1px : 0px;
@@ -163,6 +167,14 @@ export component TextArea inherits Rectangle {
             color: Theme.placeholder;
             font-size: Theme.font-body;
         }
+        FocusScope {
+            capture-key-pressed(event) => {
+                if (event.text == Key.Return && event.modifiers.shift) {
+                    root.submitted();
+                    return accept;
+                }
+                return reject;
+            }
         TouchArea {
             mouse-cursor: MouseCursor.text;
         input := TextInput {
@@ -184,6 +196,7 @@ export component TextArea inherits Rectangle {
                     self.scroll = parent.height - 20px - position.y;
                 }
             }
+        }
         }
         }
     }

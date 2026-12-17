@@ -144,7 +144,7 @@ fn send(gui: &Gui, prompt: &str) {
     );
 }
 
-fn remove_session(gui: &Gui) {
+pub fn remove_session(gui: &Gui) {
     with_session(gui, "移除中…", session::remove, |done, ()| done.select(""));
 }
 
@@ -206,5 +206,17 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         with_session(&target, "停止中…", open::stop, |_, ()| ());
     });
     on!(on_send, |target, prompt| send(&target, &prompt));
-    on!(on_remove, |target| remove_session(&target));
+    on!(on_remove, |target| {
+        let Some(shown) = target.window.upgrade() else {
+            return;
+        };
+        let title = selected_session(&target).map_or_default(|one| one.title);
+        let body = format!("移除「{title}」的紀錄？工作目錄與 Claude Code 的對話不動，之後可以從歷史 session 再接續。");
+        dialogs::ask_confirm(
+            &target,
+            &shown,
+            ["移除 session 紀錄", &body, "", "移除"],
+            dialogs::Confirm::RemoveSession,
+        );
+    });
 }

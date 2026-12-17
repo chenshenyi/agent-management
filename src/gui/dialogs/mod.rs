@@ -41,6 +41,8 @@ pub enum Prompt {
 #[derive(Debug, Clone)]
 pub enum Confirm {
     Trash(String),
+    /// 移除選到的 session 的紀錄（工作目錄不動）
+    RemoveSession,
 }
 
 pub fn open(window: &AppWindow, kind: DialogKind) {

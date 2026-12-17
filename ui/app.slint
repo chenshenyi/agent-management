@@ -67,6 +67,18 @@ export component AppWindow inherits Window {
     VerticalLayout {
     TitleBar {
         place-kind: root.place.kind;
+        has-session: root.detail.id != "";
+        session-running: root.detail.running;
+        session-in-terminal: root.detail.in-terminal;
+        session-open => {
+            root.open();
+        }
+        session-stop => {
+            root.stop();
+        }
+        session-remove => {
+            root.remove();
+        }
         folder-label: "用 " + Inspector.folder-app + " 開啟";
         folder-enabled: root.place.kind != "" || root.detail.id != "";
         drag => {
@@ -149,17 +161,8 @@ export component AppWindow inherits Window {
                     height: parent.height;
                     visible: root.page == 0 && root.detail.id != "";
                     detail: root.detail;
-                    open => {
-                        root.open();
-                    }
-                    stop => {
-                        root.stop();
-                    }
                     send(text) => {
                         root.send(text);
-                    }
-                    remove => {
-                        root.remove();
                     }
                 }
 

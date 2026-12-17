@@ -14,7 +14,10 @@ export component SessionDialog inherits Modal {
     TextArea {
         height: 140px;
         text <=> Dialogs.session-prompt;
-        placeholder: "要 agent 做什麼";
+        placeholder: "要 agent 做什麼（Enter 換行，Shift+Enter 開始）";
+        submitted => {
+            Dialogs.start-session(false);
+        }
     }
     Caption {
         text: "任務在背景無頭執行；可以先建立，之後再交代。資料夾還沒在 Claude Code 信任過時，改在終端機開啟讓你確認。";
