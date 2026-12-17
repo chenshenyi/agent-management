@@ -6,8 +6,8 @@ import { Caption, TextField } from "../../controls/field.slint";
 
 component Line inherits Rectangle {
     in property <TodoRow> item;
-    height: 32px;
-    HorizontalLayout {
+    height: max(32px, layout.preferred-height + 8px);
+    layout := HorizontalLayout {
         padding-left: 4px;
         padding-right: 2px;
         spacing: 8px;
@@ -40,7 +40,7 @@ component Line inherits Rectangle {
             font-size: Theme.font-body;
             vertical-alignment: center;
             horizontal-stretch: 1;
-            overflow: elide;
+            wrap: word-wrap;
         }
         IconButton {
             icon: @image-url("../../icons/close.svg");

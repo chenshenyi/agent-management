@@ -34,6 +34,8 @@ export struct HitRow {
 export struct CommitRow {
     hash: string,
     subject: string,
+    // 完整的 commit 訊息（滑過去看）
+    message: string,
     meta: string,
     refs: string,
     selected: bool,

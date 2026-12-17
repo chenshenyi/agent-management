@@ -176,6 +176,7 @@ fn single(gui: &Gui) -> bool {
 /// 內容讀好了：放上畫面；看 commit 時一併填作者、時間、訊息
 fn show_loaded(gui: &Gui, (lines, info): Loaded) {
     let empty = lines.is_empty();
+    let viewing = gui.inspector.borrow().viewing.clone();
     gui.inspector.borrow_mut().view.lines = lines;
     if single(gui) {
         collapse_to(gui, None);
@@ -188,6 +189,9 @@ fn show_loaded(gui: &Gui, (lines, info): Loaded) {
             inspector.set_view_author(format!("{} <{}>", info.author, info.email).into());
             inspector.set_view_date(info.date.as_str().into());
             inspector.set_view_message(info.message.as_str().into());
+            if matches!(viewing, Some(Source::Commit(_))) {
+                inspector.set_view_title(info.message.lines().next().unwrap_or("commit").into());
+            }
         }
         inspector.set_view_note(if empty { "沒有內容".into() } else { SharedString::new() });
     });
@@ -201,8 +205,9 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         Source::Diff { path, staged } => {
             format!("{path}（{}）", if *staged { "已暫存的改動" } else { "尚未暫存的改動" }).into()
         }
-        Source::Commit(hash) => format!("commit {}", hash.get(..8).unwrap_or(hash)).into(),
-        Source::CommitFile { hash, path } => format!("{path}（commit {}）", hash.get(..8).unwrap_or(hash)).into(),
+        // commit 的 hash 在上面的標籤裡，標題不重複；commit 讀好後標題換成訊息的第一行
+        Source::Commit(_) => SharedString::from("commit"),
+        Source::CommitFile { path, .. } => SharedString::from(path.as_str()),
     };
     let top = gui.inspector.borrow().target.as_ref().and_then(|one| one.top.clone());
     let whole = match &source {
@@ -210,7 +215,8 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         Source::Diff { path, .. } => {
             top.map_or_else(|| path.clone(), |top| top.join(path).to_string_lossy().into_owned()).into()
         }
-        Source::Commit(hash) | Source::CommitFile { hash, .. } => SharedString::from(hash.as_str()),
+        Source::Commit(hash) => SharedString::from(hash.as_str()),
+        Source::CommitFile { path, .. } => SharedString::from(path.as_str()),
     };
     let openable = !matches!(source, Source::Commit(_) | Source::CommitFile { .. });
     let is_diff = !matches!(source, Source::File(_));

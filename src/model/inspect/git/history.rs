@@ -13,6 +13,8 @@ pub struct Commit {
     /// 指到這裡的分支與 tag
     pub refs: String,
     pub subject: String,
+    /// 完整的訊息（滑過去看）
+    pub message: String,
 }
 
 /// 一個 commit 的作者、時間與完整訊息
@@ -131,14 +133,17 @@ pub fn parse(log: &str) -> Vec<Commit> {
     log.split('\u{1e}')
         .filter_map(|record| {
             let mut fields = record.trim_start_matches('\n').split('\u{1f}').map(str::to_owned);
-            Some(Commit {
+            let mut commit = Commit {
                 hash: fields.next().filter(|hash| !hash.is_empty())?,
                 short: fields.next()?,
                 author: fields.next()?,
                 when: fields.next()?,
                 refs: fields.next()?,
                 subject: fields.next()?,
-            })
+                message: String::new(),
+            };
+            commit.message = fields.next().map_or_else(|| commit.subject.clone(), |full| full.trim().to_owned());
+            Some(commit)
         })
         .collect()
 }

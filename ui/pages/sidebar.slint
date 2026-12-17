@@ -89,7 +89,7 @@ component TreeRow inherits Rectangle {
     in property <Row> entry;
     in property <string> selected;
     callback select(string);
-    // 展開（單擊）或收合（雙擊）
+    // 點圖示：展開或收合（直接指定，不切換）
     callback expand(bool);
     // 右鍵選單：卡片本身或裡面的 agent，動作名稱交給外面處理
     callback action(string, string);
@@ -169,14 +169,6 @@ component TreeRow inherits Rectangle {
         touch := TouchArea {
             clicked => {
                 root.select(root.entry.key);
-                if (root.entry.expandable && !root.entry.expanded) {
-                    root.expand(true);
-                }
-            }
-            double-clicked => {
-                if (root.entry.expandable) {
-                    root.expand(false);
-                }
             }
         }
         ContextMenuArea {
@@ -226,9 +218,10 @@ component TreeRow inherits Rectangle {
 
             // icon 跟第一行文字對齊（卡片有兩行時不置中）
             Icon {
-                icon: root.entry.kind == "repository" ? @image-url("../icons/repository.svg")
+                // repo 與 folder 各有兩種圖示：展開著與收合著；點圖示展開／收合
+                icon: root.entry.kind == "repository" ? (root.entry.expandable && root.entry.expanded ? @image-url("../icons/repository-open.svg") : @image-url("../icons/repository.svg"))
                     : root.entry.kind == "worktree" ? @image-url("../icons/worktree.svg")
-                    : @image-url("../icons/folder.svg");
+                    : (root.entry.expandable && root.entry.expanded ? @image-url("../icons/folder-open.svg") : @image-url("../icons/folder.svg"));
                 // repo 與 worktree 用強調色
                 tint: root.entry.kind == "repository" || root.entry.kind == "worktree" ? Theme.accent : Theme.secondary;
                 size: 14px;
@@ -276,6 +269,19 @@ component TreeRow inherits Rectangle {
                 color: Theme.tertiary;
                 font-size: Theme.font-small;
                 vertical-alignment: center;
+            }
+        }
+        // 圖示：點一下展開或收合（沒有子節點時什麼都不做）
+        TouchArea {
+            x: 0px;
+            y: root.title-center - 2px - 11px;
+            width: 28px;
+            height: 22px;
+            mouse-cursor: root.entry.expandable ? MouseCursor.pointer : MouseCursor.default;
+            clicked => {
+                if (root.entry.expandable) {
+                    root.expand(!root.entry.expanded);
+                }
             }
         }
     }

@@ -7,7 +7,8 @@ import { Caption, TextField } from "../../controls/field.slint";
 
 component Line inherits Rectangle {
     in property <HitRow> hit;
-    height: 24px;
+    // 檔名／資料夾太長就換行；命中的程式碼片段維持一行
+    height: root.hit.kind == 2 ? 24px : max(24px, names.preferred-height + 6px);
     border-radius: 0px;
     background: Theme.layer(root.hit.shade);
     clip: true;
@@ -21,7 +22,8 @@ component Line inherits Rectangle {
             }
         }
     }
-    if root.hit.kind != 2: HorizontalLayout {
+    names := HorizontalLayout {
+        visible: root.hit.kind != 2;
         padding-left: 4px + root.hit.depth * 12px;
         padding-right: 4px;
         spacing: 5px;
@@ -29,14 +31,16 @@ component Line inherits Rectangle {
             icon: root.hit.open ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
             tint: Theme.tertiary;
             size: 11px;
-            y: (parent.height - self.height) / 2;
+            y: 5px;
         }
-        PathText {
+        Text {
             text: root.hit.name;
-            full: root.hit.path;
-            tint: Theme.text;
+            color: Theme.text;
+            font-size: Theme.font-body;
             font-weight: root.hit.kind == 1 ? 600 : 400;
-            y: (parent.height - self.height) / 2;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
         }
         if root.hit.kind == 1: Text {
             text: root.hit.count;
@@ -54,7 +58,8 @@ component Line inherits Rectangle {
             }
         }
     }
-    if root.hit.kind == 2: HorizontalLayout {
+    HorizontalLayout {
+        visible: root.hit.kind == 2;
         padding-left: 20px + root.hit.depth * 12px;
         alignment: start;
         Text {

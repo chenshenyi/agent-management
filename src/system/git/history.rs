@@ -6,7 +6,7 @@ use super::changes::{checked, run};
 use crate::system::problem::Outcome;
 
 /// 欄位以 0x1f、筆與筆以 0x1e 分隔：hash、短 hash、作者、相對時間、refs、標題
-const LOG_FORMAT: &str = "--format=%H%x1f%h%x1f%an%x1f%ar%x1f%D%x1f%s%x1e";
+const LOG_FORMAT: &str = "--format=%H%x1f%h%x1f%an%x1f%ar%x1f%D%x1f%s%x1f%B%x1e";
 
 fn has_commits(top: &Path) -> Outcome<bool> {
     Ok(run(top, &["rev-parse", "--verify", "--quiet", "HEAD"], &[], None)?.status.success())

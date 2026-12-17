@@ -22,6 +22,7 @@ fn row(commit: &Commit, open: bool) -> CommitRow {
     CommitRow {
         hash: commit.hash.as_str().into(),
         subject: commit.subject.as_str().into(),
+        message: commit.message.as_str().into(),
         meta: format!("{} · {} · {}", commit.short, commit.author, commit.when).into(),
         refs: commit.refs.as_str().into(),
         open,

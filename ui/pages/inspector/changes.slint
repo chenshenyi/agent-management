@@ -8,7 +8,7 @@ import { Caption, TextArea } from "../../controls/field.slint";
 
 component Line inherits Rectangle {
     in property <ChangeRow> change;
-    height: 28px;
+    height: max(28px, layout.preferred-height + 8px);
     border-radius: 0px;
     background: Theme.layer(root.change.shade);
 
@@ -21,7 +21,7 @@ component Line inherits Rectangle {
             }
         }
     }
-    HorizontalLayout {
+    layout := HorizontalLayout {
         padding-left: root.change.header ? 2px : (root.change.folder ? 2px : 18px) + root.change.depth * 12px;
         padding-right: 4px;
         spacing: 6px;
@@ -38,7 +38,7 @@ component Line inherits Rectangle {
             font-weight: 600;
             vertical-alignment: center;
             horizontal-stretch: 1;
-            overflow: elide;
+            wrap: word-wrap;
         }
         if root.change.folder: Text {
             text: root.change.label;
@@ -46,14 +46,15 @@ component Line inherits Rectangle {
             font-size: Theme.font-body;
             vertical-alignment: center;
             horizontal-stretch: 1;
-            overflow: elide;
+            wrap: word-wrap;
         }
-        if !root.change.header && !root.change.folder: PathText {
+        if !root.change.header && !root.change.folder: Text {
             text: root.change.label;
-            full: root.change.path;
-            tint: Status.color(root.change.status);
+            color: Status.color(root.change.status);
             font-size: Theme.font-body;
-            y: (parent.height - self.height) / 2;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            wrap: word-wrap;
         }
         Text {
             text: root.change.letter;
@@ -142,7 +143,7 @@ export component ChangesTab inherits VerticalLayout {
             font-size: Theme.font-small;
             vertical-alignment: center;
             horizontal-stretch: 1;
-            overflow: elide;
+            wrap: word-wrap;
         }
         if Inspector.repository: IconButton {
             icon: Inspector.tree-changes ? @image-url("../../icons/list.svg") : @image-url("../../icons/tree.svg");

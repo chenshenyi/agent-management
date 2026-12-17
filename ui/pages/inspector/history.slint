@@ -41,7 +41,7 @@ export component SectionHeader inherits Rectangle {
 
 component Line inherits Rectangle {
     in property <CommitRow> commit;
-    height: 34px;
+    height: root.commit.kind == 0 ? max(34px, head.preferred-height + 6px) : max(28px, file.preferred-height + 6px);
     background: root.commit.selected ? Theme.layer(2) : transparent;
     touch := TouchArea {
         clicked => {
@@ -52,8 +52,13 @@ component Line inherits Rectangle {
             }
         }
     }
+    // 滑過 commit 顯示完整的訊息
+    if root.commit.kind == 0 && root.commit.message != "": Tooltip {
+        text: @markdown("\{root.commit.message}");
+    }
     // commit：展開的箭頭、標題、refs、第二行資訊
-    if root.commit.kind == 0: HorizontalLayout {
+    head := HorizontalLayout {
+        visible: root.commit.kind == 0;
         padding-left: 4px;
         padding-right: 6px;
         spacing: 5px;
@@ -74,26 +79,27 @@ component Line inherits Rectangle {
                     color: Theme.text;
                     font-size: Theme.font-body;
                     horizontal-stretch: 1;
-                    overflow: elide;
+                    wrap: word-wrap;
                 }
                 if root.commit.refs != "": Text {
                     text: root.commit.refs;
                     color: Theme.accent;
                     font-size: Theme.font-small;
                     max-width: 130px;
-                    overflow: elide;
+                    wrap: word-wrap;
                 }
             }
             Text {
                 text: root.commit.meta;
                 color: Theme.tertiary;
                 font-size: Theme.font-small;
-                overflow: elide;
+                wrap: word-wrap;
             }
         }
     }
     // 展開的 commit 底下動到的檔案（照改動清單的平行／樹狀設定）
-    if root.commit.kind != 0: HorizontalLayout {
+    file := HorizontalLayout {
+        visible: root.commit.kind != 0;
         padding-left: 22px + root.commit.depth * 12px;
         padding-right: 8px;
         spacing: 5px;
@@ -104,12 +110,13 @@ component Line inherits Rectangle {
             y: (parent.height - self.height) / 2;
         }
         // 併起來的長路徑（a/b/c.md）放不下時省略前面，滑過去看完整路徑
-        PathText {
+        Text {
             text: root.commit.name;
-            full: root.commit.path;
-            tint: Status.color(root.commit.status);
+            color: Status.color(root.commit.status);
             font-size: Theme.font-body;
-            y: (parent.height - self.height) / 2;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
         }
         Text {
             text: root.commit.letter;

@@ -10,7 +10,8 @@ component Line inherits Rectangle {
     in property <int> index;
     // 這次按下有沒有拖超過門檻；下一次按下才歸零，放開時的 clicked 才知道是拖曳不是點擊
     property <bool> dragged;
-    height: 24px;
+    // 名稱太長就換行，這一列跟著變高
+    height: max(24px, layout.preferred-height + 6px);
     border-radius: 0px;
     background: Inspector.drop-index == root.index && Inspector.drop-index >= 0 ? Theme.accent.with-alpha(0.28) : Theme.layer(root.entry.shade);
 
@@ -65,7 +66,7 @@ component Line inherits Rectangle {
                 }
             }
         }
-    HorizontalLayout {
+    layout := HorizontalLayout {
         padding-left: 4px + root.entry.depth * 12px;
         padding-right: 8px;
         spacing: 5px;
@@ -75,14 +76,14 @@ component Line inherits Rectangle {
                 icon: root.entry.expanded ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
                 tint: Theme.tertiary;
                 size: 11px;
-                y: (parent.height - self.height) / 2;
+                y: 5px;
             }
         }
         Icon {
             icon: root.entry.directory ? @image-url("../../icons/folder.svg") : @image-url("../../icons/file.svg");
             tint: Theme.tertiary;
             size: 13px;
-            y: (parent.height - self.height) / 2;
+            y: 5px;
         }
         Text {
             text: root.entry.name;
@@ -90,7 +91,7 @@ component Line inherits Rectangle {
             font-size: Theme.font-body;
             vertical-alignment: center;
             horizontal-stretch: 1;
-            overflow: elide;
+            wrap: word-wrap;
         }
         Text {
             text: root.entry.directory ? (root.entry.status > 1 ? "•" : "") : root.entry.letter;
@@ -105,10 +106,14 @@ export component FilesTab inherits VerticalLayout {
     spacing: 8px;
     HorizontalLayout {
         spacing: 4px;
-        PathText {
+        // 路徑不截斷，太長就換行
+        Text {
             text: Inspector.root;
-            full: Inspector.root-full;
-            y: (parent.height - self.height) / 2;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
         }
         IconButton {
             icon: @image-url("../../icons/filter.svg");
