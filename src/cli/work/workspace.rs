@@ -129,7 +129,7 @@ fn describe(line: &Line) -> (Value, String) {
     (value, format!("{}{}{tag}{note}", "  ".repeat(line.depth), line.label))
 }
 
-pub fn tree(context: &Context, output: Output) -> Outcome {
+pub fn tree(context: &Context, output: Output, filter: &str) -> Outcome {
     let snapshot = actions::snapshot(context)?;
     let workspace = context.workspace.load()?;
     let mut sessions = Vec::new();
@@ -137,7 +137,7 @@ pub fn tree(context: &Context, output: Output) -> Outcome {
         let state = context.store.state(&one.id)?;
         sessions.push((one, state));
     }
-    let drawn = tree::lines(&snapshot, &workspace, &sessions, &BTreeSet::new());
+    let drawn = tree::filter(tree::lines(&snapshot, &workspace, &sessions, &BTreeSet::new()), filter);
     let (nodes, mut lines): (Vec<Value>, Vec<String>) = drawn.iter().map(describe).unzip();
     lines.extend(snapshot.errors.iter().cloned());
     output.emit(&json!({ "nodes": nodes, "errors": snapshot.errors }), &lines);

@@ -57,6 +57,8 @@ export global Theme {
 
 export struct Row {
     key: string,
+    // 匯入的根資料夾（能從清單移除）
+    is-root: bool,
     label: string,
     tag: string,
     kind: string,

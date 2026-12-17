@@ -1,0 +1,39 @@
+import { DialogKind, Dialogs } from "state.slint";
+import { Theme } from "../theme.slint";
+import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { Caption, TextField } from "../controls/field.slint";
+import { Modal } from "../controls/modal.slint";
+
+export component RenameDialog inherits Modal {
+    heading: Dialogs.rename-heading;
+
+    TextField {
+        text <=> Dialogs.rename-text;
+        accepted => {
+            Dialogs.confirm-rename();
+        }
+    }
+    if Dialogs.message != "": Caption {
+        text: Dialogs.message;
+        color: Theme.danger;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        ActionButton {
+            text: "取消";
+            enabled: !Dialogs.busy;
+            clicked => {
+                Dialogs.kind = DialogKind.none;
+            }
+        }
+        ActionButton {
+            text: Dialogs.busy ? "儲存中…" : "儲存";
+            kind: ButtonStyle.primary;
+            enabled: !Dialogs.busy && Dialogs.rename-text != "";
+            clicked => {
+                Dialogs.confirm-rename();
+            }
+        }
+    }
+}

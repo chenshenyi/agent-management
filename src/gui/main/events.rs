@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use super::super::Gui;
 use super::super::ui::AppWindow;
+use super::super::{Gui, dialogs, inspector};
 use crate::actions::session::Launch;
 use crate::actions::session::open;
 use crate::actions::{Context, session, worktree};
@@ -27,6 +27,13 @@ pub fn selected_directory(gui: &Gui) -> Outcome<PathBuf> {
     let selected = gui.selected.borrow();
     let path = selected.strip_prefix(DIRECTORY_PREFIX);
     path.map(PathBuf::from).ok_or_else(|| Problem::Refused("先選一個資料夾".to_owned()))
+}
+
+/// 選到的 session 的紀錄
+pub fn selected_session(gui: &Gui) -> Option<Session> {
+    let selected = gui.selected.borrow().clone();
+    let id = selected.strip_prefix("session:")?;
+    gui.context.borrow().store.get(id).ok().flatten()
 }
 
 /// 對選到的 session 做一件事（背景執行）
@@ -151,6 +158,23 @@ pub fn toggle(gui: &Gui, key: &str) {
     gui.refresh();
 }
 
+/// 側欄右鍵選單的動作：先選到那一列，再做跟按鈕一樣的事
+fn row_action(gui: &Gui, key: &str, name: &str) {
+    gui.select(key);
+    let Some(window) = gui.window.upgrade() else {
+        return;
+    };
+    match name {
+        "new-worktree" => window.invoke_new_worktree(),
+        "remove-worktree" => window.invoke_remove_worktree(),
+        "rename" => dialogs::open_rename(gui, &window),
+        "open-folder" => inspector::open_folder(gui),
+        "remove-root" => remove_root(gui),
+        "remove-session" => remove_session(gui),
+        _ => {}
+    }
+}
+
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     macro_rules! on {
         ($event:ident, |$target:ident $(, $argument:ident)*| $body:expr) => {{
@@ -164,6 +188,8 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         }
         target.select(&key);
     });
+    on!(on_filter_changed, |target| target.refresh());
+    on!(on_row_action, |target, key, name| row_action(&target, &key, &name));
     on!(on_toggle, |target, key| toggle(&target, &key));
     on!(on_add_root, |target| add_root(&target));
     on!(on_rescan, |target| target.rescan());

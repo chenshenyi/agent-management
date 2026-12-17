@@ -28,7 +28,7 @@ pub fn list<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::from(Rc::new(VecModel::from(items)))
 }
 
-fn row(line: &Line) -> Row {
+fn row(line: &Line, roots: &BTreeSet<PathBuf>) -> Row {
     let (kind, state) = match &line.item {
         Item::Folder { .. } | Item::Others => ("folder", None),
         Item::Repository { .. } => ("repository", None),
@@ -37,6 +37,7 @@ fn row(line: &Line) -> Row {
     };
     Row {
         key: line.item.key().into(),
+        is_root: line.item.key().strip_prefix("dir:").is_some_and(|path| roots.contains(Path::new(path))),
         label: line.label.as_str().into(),
         tag: line.tag.as_str().into(),
         kind: kind.into(),
@@ -94,6 +95,8 @@ fn detail(
 /// 一次更新要顯示的東西；在背景執行緒算好
 pub struct Frame {
     lines: Vec<Line>,
+    /// 匯入的根資料夾
+    roots: BTreeSet<PathBuf>,
     selected: String,
     detail: Option<Shown>,
 }
@@ -111,6 +114,7 @@ pub fn compute(
     context: &Context,
     snapshot: &Snapshot,
     collapsed: &BTreeSet<String>,
+    filter: &str,
     selected: String,
 ) -> Outcome<Frame> {
     let mut sessions = Vec::new();
@@ -118,7 +122,12 @@ pub fn compute(
         let state = context.store.state(&session.id)?;
         sessions.push((session, state));
     }
-    let lines = tree::lines(snapshot, &context.workspace.load()?, &sessions, collapsed);
+    let workspace = context.workspace.load()?;
+    // 搜尋時全部展開，符合的藏在收合的資料夾裡也找得到
+    let searching = !filter.trim().is_empty();
+    let nothing_collapsed = BTreeSet::new();
+    let lines = tree::lines(snapshot, &workspace, &sessions, if searching { &nothing_collapsed } else { collapsed });
+    let lines = tree::filter(lines, filter);
     let detail = if let Some((session, state)) = sessions.into_iter().find(|(one, _)| selected == session_key(&one.id))
     {
         let delivery = context.store.delivery(&session.id)?;
@@ -128,12 +137,12 @@ pub fn compute(
     } else {
         None
     };
-    Ok(Frame { lines, selected, detail })
+    Ok(Frame { lines, roots: workspace.roots, selected, detail })
 }
 
 /// 把算好的結果放上視窗。不碰表單，輸入到一半不會被重設
 pub fn apply(window: &AppWindow, context: &Context, frame: Frame) {
-    let rows: Vec<Row> = frame.lines.iter().map(row).collect();
+    let rows: Vec<Row> = frame.lines.iter().map(|line| row(line, &frame.roots)).collect();
     // 內容沒變就不換掉清單，捲動位置才不會每秒跳回去
     let current = window.get_rows();
     if current.row_count() != rows.len() || current.iter().zip(&rows).any(|(old, new)| old != *new) {

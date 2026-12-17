@@ -147,6 +147,15 @@ pub fn remove(context: &Context, id: &str) -> Outcome {
     session::remove(context, &context.store.find(id)?)
 }
 
+pub fn rename(context: &Context, output: Output, id: &str, title: &str) -> Outcome {
+    let renamed = session::rename(context, &context.store.find(id)?, title)?;
+    output.emit(
+        &json!({ "id": renamed.id, "title": renamed.title }),
+        &[format!("{} {}", renamed.short_id(), renamed.title)],
+    );
+    Ok(())
+}
+
 pub fn run(context: &Context, id: &str) -> Outcome {
     headless::execute(context, id)
 }

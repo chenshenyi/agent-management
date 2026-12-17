@@ -35,7 +35,11 @@ enum Action {
     #[command(subcommand)]
     Worktree(workspace::Worktree),
     /// 顯示資料夾、repo、worktree 與 session 的樹
-    Tree,
+    Tree {
+        /// 只列名稱含這段文字的項目與它們的上層（同側欄的搜尋框）
+        #[arg(long)]
+        filter: Option<String>,
+    },
     /// 開新 session；有任務內容就在背景執行（沒信任過的資料夾改開終端機），沒有就只建立
     New(session::New),
     /// 列出 session
@@ -55,6 +59,8 @@ enum Action {
     Stop { id: String },
     /// 移除 session 的紀錄（工作目錄不動）
     Rm { id: String },
+    /// 改 session 的標題
+    Rename { id: String, title: String },
     /// 用設定的 App 開資料夾
     Folder { path: PathBuf },
     /// 用設定的 App 開檔案
@@ -111,7 +117,7 @@ pub fn run(cli: Cli) -> Outcome {
     match action {
         Action::Root(action) => workspace::root(&context, output, action),
         Action::Worktree(action) => workspace::worktree(&context, output, action),
-        Action::Tree => workspace::tree(&context, output),
+        Action::Tree { filter } => workspace::tree(&context, output, filter.as_deref().unwrap_or_default()),
         Action::New(new) => session::new(&context, output, new),
         Action::List => session::list(&context, output),
         Action::Show { id } => session::show(&context, output, &id),
@@ -119,6 +125,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Open { id, stop } => session::open(&context, &id, stop),
         Action::Stop { id } => session::stop(&context, &id),
         Action::Rm { id } => session::remove(&context, &id),
+        Action::Rename { id, title } => session::rename(&context, output, &id, &title),
         Action::Folder { path } => workspace::folder(&context, &path),
         Action::OpenFile { path } => open_file(&context, &path),
         Action::Files(args) => inspect::files(output, args),

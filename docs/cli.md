@@ -10,11 +10,12 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 視窗 | 命令 | `--json` 輸出 |
 |---|---|---|
 | 加入資料夾／移除 | `root add <路徑>`、`root rm <路徑>`、`root list` | `list`：路徑陣列 |
-| 側欄 | `tree` | `{nodes: [{kind, label, path, depth, tag, id, state}], errors}` |
+| 側欄（搜尋框） | `tree [--filter <文字>]` | `{nodes: [{kind, label, path, depth, tag, id, state}], errors}` |
 | 開 session | `new [任務] --dir <資料夾> [--title] [--terminal]` | `{id, directory, launch}` |
 | session 頁 | `list`、`show <id>` | `{id, title, state, directory, created_at}`；`show` 另有 `report`、`previous_report`、`problem`、`log` |
 | 回覆 | `send <id> <任務>` | `{id, launch}` |
 | 在終端機查看／停止／移除 | `open <id> [--stop]`、`stop <id>`、`rm <id>` | |
+| 改 session 標題（側欄右鍵「重新命名」） | `rename <id> <標題>` | `{id, title}` |
 | 新增 worktree | `worktree add <repo> <分支> [--base] [--parent] [--location]` | `{path}` |
 | 掛在 | `worktree parent <worktree> [--under <worktree>]` | |
 | repo 的 worktree 位置 | `worktree location <repo> [<資料夾>｜--reset]` | `{location}` |

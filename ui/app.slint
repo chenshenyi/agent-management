@@ -2,6 +2,7 @@ import { AboutSlint } from "std-widgets.slint";
 import { Detail, Place, Row, Theme } from "theme.slint";
 import { DialogKind, Dialogs } from "dialogs/state.slint";
 import { RemovalDialog } from "dialogs/removal.slint";
+import { RenameDialog } from "dialogs/rename.slint";
 import { ReplaceDialog } from "dialogs/replace.slint";
 import { SettingsPage } from "pages/settings/page.slint";
 import { LocationRow, RootRow, SettingRow, Settings } from "pages/settings/state.slint";
@@ -51,6 +52,9 @@ export component AppWindow inherits Window {
     callback send(string);
     callback remove();
     // 由程式呼叫，清掉輸入
+    in-out property <string> filter;
+    callback filter-changed();
+    callback row-action(string, string);
     callback drag-window();
     callback zoom-window();
     callback selection-changed();
@@ -84,6 +88,13 @@ export component AppWindow inherits Window {
             rows: root.rows;
             selected: root.selected;
             scanning: root.scanning;
+            filter <=> root.filter;
+            filter-changed => {
+                root.filter-changed();
+            }
+            row-action(key, name) => {
+                root.row-action(key, name);
+            }
             select(key) => {
                 root.select(key);
             }
@@ -205,4 +216,5 @@ export component AppWindow inherits Window {
     if Dialogs.kind == DialogKind.worktree: WorktreeDialog { }
     if Dialogs.kind == DialogKind.removal: RemovalDialog { }
     if Dialogs.kind == DialogKind.replace: ReplaceDialog { }
+    if Dialogs.kind == DialogKind.rename: RenameDialog { }
 }

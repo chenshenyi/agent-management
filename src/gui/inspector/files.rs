@@ -111,20 +111,22 @@ fn clicked(gui: &Gui, path: &str, directory: bool) {
     }
 }
 
+/// 用設定的 App 開右側欄正在看的資料夾：選到 session 時是它的工作目錄
+pub fn open_folder(gui: &Gui) {
+    let Some(directory) = gui.inspector.borrow().target.as_ref().map(|target| target.directory.clone()) else {
+        return;
+    };
+    if let Err(problem) = open::folder(&gui.context.borrow(), &directory) {
+        gui.say(&problem.to_string());
+    }
+}
+
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let inspector = window.global::<Inspector<'_>>();
     let file_clicked = Rc::clone(gui);
     inspector.on_file_clicked(move |path, directory| clicked(&file_clicked, &path, directory));
     let opening = Rc::clone(gui);
-    // 開的是文件分頁正在看的資料夾：選到 session 時是它的工作目錄
-    inspector.on_open_folder(move || {
-        let Some(directory) = opening.inspector.borrow().target.as_ref().map(|target| target.directory.clone()) else {
-            return;
-        };
-        if let Err(problem) = open::folder(&opening.context.borrow(), &directory) {
-            opening.say(&problem.to_string());
-        }
-    });
+    inspector.on_open_folder(move || open_folder(&opening));
     let filter_changed = Rc::clone(gui);
     inspector.on_filter_changed(move || load_tree(&filter_changed));
 }

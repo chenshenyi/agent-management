@@ -43,6 +43,15 @@ fn lights(window: &Window) -> Option<Lights> {
     })
 }
 
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    reason = "像素值遠小於 f32 的精度範圍，轉成畫面用的單精度浮點數"
+)]
+const fn pixels(value: f64) -> f32 {
+    value as f32
+}
+
 /// 視窗出現後量紅黃綠按鈕，讓標題區的高度與按鈕對齊；量不到就用預設值
 pub fn align(window: &AppWindow) {
     let weak = window.as_weak();
@@ -54,12 +63,8 @@ pub fn align(window: &AppWindow) {
             return;
         };
         let chrome = shown.global::<Chrome<'_>>();
-        // 轉成 f32 只是給畫面用，差一點點無妨
-        #[expect(clippy::cast_possible_truncation, reason = "像素值遠小於 f32 的精度範圍")]
-        {
-            chrome.set_center(found.center_y as f32);
-            chrome.set_inset(found.right as f32);
-        }
+        chrome.set_center(pixels(found.center_y));
+        chrome.set_inset(pixels(found.right));
     });
 }
 

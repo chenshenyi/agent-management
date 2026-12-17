@@ -63,6 +63,20 @@ fn trusted(context: &Context, directory: &Path) -> bool {
     trust::is_trusted(&state, directory, toplevel.as_deref(), main.as_ref().map(|one| one.path.as_path()))
 }
 
+/// 改 session 的標題；紀錄用暫存檔加改名寫入，背景正在執行時改也安全
+pub fn rename(context: &Context, session: &Session, title: &str) -> Outcome<Session> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err(Problem::Refused("標題不可以是空的".to_owned()));
+    }
+    // 重新讀一次，避免用過期的內容蓋掉別處剛寫的
+    let current =
+        context.store.get(&session.id)?.ok_or_else(|| Problem::Refused("這個 session 已經不在了".to_owned()))?;
+    let renamed = Session { title: title.to_owned(), ..current };
+    context.store.save(&renamed)?;
+    Ok(renamed)
+}
+
 /// 交代任務：信任過的資料夾在背景無頭執行，否則在終端機開啟
 pub fn dispatch(context: &Context, session: &Session, prompt: &str) -> Outcome<Launch> {
     if prompt.trim().is_empty() {

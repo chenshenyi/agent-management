@@ -1,66 +1,126 @@
 import { ListView } from "std-widgets.slint";
 import { Row, Theme } from "../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton } from "../controls/button.slint";
+import { TextField } from "../controls/field.slint";
+import { Inspector } from "inspector/state.slint";
 
 component TreeRow inherits Rectangle {
     in property <Row> entry;
     in property <bool> selected;
     callback select();
     callback toggle();
+    // 右鍵選單：動作名稱交給外面處理
+    callback action(string);
 
-    height: 28px;
-    border-radius: 6px;
-    background: selected ? Theme.accent-soft : touch.has-hover ? Theme.card-hover : transparent;
+    height: 42px;
 
-    touch := TouchArea {
-        clicked => {
-            root.select();
-        }
-    }
+    // 每一列是一張小卡片，縮排靠左邊的留白
+    card := Rectangle {
+        x: root.entry.depth * Theme.indent;
+        y: 2px;
+        width: parent.width - self.x;
+        height: parent.height - 4px;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: root.selected ? Theme.accent : Theme.border;
+        background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.card-hover : Theme.card;
 
-    HorizontalLayout {
-        padding-left: 4px + root.entry.depth * Theme.indent;
-        padding-right: 8px;
-        spacing: 5px;
-
-        Rectangle {
-            width: 14px;
-            if root.entry.expandable: Icon {
-                icon: root.entry.expanded ? @image-url("../icons/chevron-down.svg") : @image-url("../icons/chevron-right.svg");
-                tint: Theme.tertiary;
-                size: 11px;
-                y: (parent.height - self.height) / 2;
+        touch := TouchArea {
+            clicked => {
+                root.select();
             }
-            TouchArea {
-                enabled: root.entry.expandable;
-                clicked => {
-                    root.toggle();
+        }
+        ContextMenuArea {
+            Menu {
+                MenuItem {
+                    title: "新增 worktree…";
+                    enabled: root.entry.kind == "repository" || root.entry.kind == "worktree";
+                    activated => {
+                        root.action("new-worktree");
+                    }
+                }
+                MenuItem {
+                    title: "重新命名…";
+                    enabled: root.entry.kind == "session";
+                    activated => {
+                        root.action("rename");
+                    }
+                }
+                MenuItem {
+                    title: "用 " + Inspector.folder-app + " 開啟資料夾";
+                    enabled: root.entry.key != "others";
+                    activated => {
+                        root.action("open-folder");
+                    }
+                }
+                MenuSeparator { }
+                MenuItem {
+                    title: "從清單移除";
+                    enabled: root.entry.is-root;
+                    activated => {
+                        root.action("remove-root");
+                    }
+                }
+                MenuItem {
+                    title: "移除 worktree…";
+                    enabled: root.entry.kind == "worktree";
+                    activated => {
+                        root.action("remove-worktree");
+                    }
+                }
+                MenuItem {
+                    title: "移除 session 紀錄";
+                    enabled: root.entry.kind == "session";
+                    activated => {
+                        root.action("remove-session");
+                    }
                 }
             }
         }
-        Icon {
-            icon: root.entry.kind == "repository" ? @image-url("../icons/repository.svg")
-                : root.entry.kind == "worktree" ? @image-url("../icons/worktree.svg")
-                : root.entry.kind == "session" ? @image-url("../icons/session.svg")
-                : @image-url("../icons/folder.svg");
-            tint: root.entry.kind == "repository" || root.entry.kind == "worktree" ? Theme.accent : Theme.secondary;
-            size: 14px;
-            y: (parent.height - self.height) / 2;
-        }
-        Text {
-            text: root.entry.label;
-            color: Theme.text;
-            font-size: Theme.font-body;
-            font-weight: root.entry.kind == "repository" ? 600 : 400;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            overflow: elide;
-        }
-        Text {
-            text: root.entry.kind == "session" ? root.entry.state : root.entry.tag;
-            color: root.entry.attention ? Theme.warning : Theme.tertiary;
-            font-size: Theme.font-small;
-            vertical-alignment: center;
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 10px;
+            spacing: 6px;
+
+            Rectangle {
+                width: 14px;
+                if root.entry.expandable: Icon {
+                    icon: root.entry.expanded ? @image-url("../icons/chevron-down.svg") : @image-url("../icons/chevron-right.svg");
+                    tint: Theme.tertiary;
+                    size: 11px;
+                    y: (parent.height - self.height) / 2;
+                }
+                TouchArea {
+                    enabled: root.entry.expandable;
+                    clicked => {
+                        root.toggle();
+                    }
+                }
+            }
+            Icon {
+                icon: root.entry.kind == "repository" ? @image-url("../icons/repository.svg")
+                    : root.entry.kind == "worktree" ? @image-url("../icons/worktree.svg")
+                    : root.entry.kind == "session" ? @image-url("../icons/session.svg")
+                    : @image-url("../icons/folder.svg");
+                tint: root.entry.kind == "repository" || root.entry.kind == "worktree" ? Theme.accent : Theme.secondary;
+                size: 14px;
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                text: root.entry.label;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                font-weight: root.entry.kind == "repository" ? 600 : 400;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            Text {
+                text: root.entry.kind == "session" ? root.entry.state : root.entry.tag;
+                color: root.entry.attention ? Theme.warning : Theme.tertiary;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+            }
         }
     }
 }
@@ -69,23 +129,35 @@ export component Sidebar inherits Rectangle {
     in property <[Row]> rows;
     in property <string> selected;
     in property <bool> scanning;
+    in-out property <string> filter;
     callback select(string);
     callback toggle(string);
     callback add-root();
     callback rescan();
     callback settings();
+    callback filter-changed();
+    callback row-action(string, string);
 
     background: Theme.sidebar;
 
     VerticalLayout {
         padding: 10px;
-        spacing: 10px;
+        padding-top: 12px;
+        spacing: 8px;
 
         HorizontalLayout {
-            spacing: 8px;
-            ActionButton {
-                text: "加入資料夾";
+            spacing: 2px;
+            Text {
+                text: "Workspaces";
+                color: Theme.secondary;
+                font-size: Theme.font-small;
+                font-weight: 700;
+                vertical-alignment: center;
                 horizontal-stretch: 1;
+            }
+            IconButton {
+                icon: @image-url("../icons/plus.svg");
+                label: "加入資料夾";
                 clicked => {
                     root.add-root();
                 }
@@ -95,10 +167,16 @@ export component Sidebar inherits Rectangle {
                 label: "重新整理";
                 checked: root.scanning;
                 enabled: !root.scanning;
-                y: (parent.height - self.height) / 2;
                 clicked => {
                     root.rescan();
                 }
+            }
+        }
+        TextField {
+            text <=> root.filter;
+            placeholder: "搜尋 worktree、session";
+            edited => {
+                root.filter-changed();
             }
         }
 
@@ -111,6 +189,9 @@ export component Sidebar inherits Rectangle {
                 }
                 toggle => {
                     root.toggle(row.key);
+                }
+                action(name) => {
+                    root.row-action(row.key, name);
                 }
             }
         }

@@ -1,5 +1,6 @@
 //! 蓋在視窗上的對話框：新增與移除 worktree。
 
+mod rename;
 mod worktree;
 
 use std::path::PathBuf;
@@ -19,6 +20,8 @@ pub struct State {
     parent: Option<PathBuf>,
     /// 等確認移除的 worktree
     removal: PathBuf,
+    /// 改名中的 session
+    renaming: Option<String>,
 }
 
 fn open(window: &AppWindow, kind: DialogKind) {
@@ -38,6 +41,9 @@ fn check<T>(window: &AppWindow, outcome: Outcome<T>) -> Option<T> {
     outcome.ok()
 }
 
+pub use rename::open_for_selected as open_rename;
+
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     worktree::bind(window, gui);
+    rename::bind(window, gui);
 }

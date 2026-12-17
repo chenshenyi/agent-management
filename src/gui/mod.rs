@@ -82,9 +82,12 @@ impl Gui {
         let context = self.context.borrow().clone();
         let snapshot = Arc::clone(&self.snapshot.borrow());
         let collapsed = self.collapsed.borrow().clone();
+        let filter = self.window.upgrade().map_or_default(|window| window.get_filter());
         let selected = self.selected.borrow().clone();
         let sender = self.frames.0.clone();
-        drop(thread::spawn(move || drop(sender.send(view::compute(&context, &snapshot, &collapsed, selected)))));
+        drop(thread::spawn(move || {
+            drop(sender.send(view::compute(&context, &snapshot, &collapsed, filter.as_str(), selected)));
+        }));
     }
 
     fn show_frame(&self) {
