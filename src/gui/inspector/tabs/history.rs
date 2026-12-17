@@ -92,7 +92,10 @@ pub fn show(gui: &Gui, commits: &[Commit], limit: usize) {
 
 /// 點 commit：展開或收合它動到的檔案，同時在中間欄看整個 commit
 fn open(gui: &Gui, hash: &str) {
-    selection::select(gui, |selected| hash.clone_into(&mut selected.commit));
+    selection::select(gui, |selected| {
+        hash.clone_into(&mut selected.commit);
+        selected.commit_file.clear();
+    });
     let opening = {
         let mut state = gui.inspector.borrow_mut();
         if state.open_commit.as_deref() == Some(hash) {
@@ -163,6 +166,10 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.on_open_commit(move |hash| open(&opening, &hash));
     let file_opening = Rc::clone(gui);
     inspector.on_open_commit_file(move |hash, path| {
+        selection::select(&file_opening, |selected| {
+            hash.as_str().clone_into(&mut selected.commit);
+            path.as_str().clone_into(&mut selected.commit_file);
+        });
         viewer::open(&file_opening, viewer::Source::CommitFile { hash: hash.into(), path: path.into() }, 0);
     });
     let paging = Rc::clone(gui);

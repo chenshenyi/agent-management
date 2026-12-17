@@ -14,6 +14,8 @@ pub struct Selected {
     /// 選到的改動在已暫存那一區
     pub staged: bool,
     pub commit: String,
+    /// 選到的是這個 commit 底下的某個檔案（空的是選 commit 本身）
+    pub commit_file: String,
 }
 
 /// 逐列套用 `apply`，只有真的變了才寫回，捲動位置才不會跳掉
@@ -45,7 +47,14 @@ pub fn paint(gui: &Gui) {
             let same_area = !row.header && row.staged == selected.staged;
             row.shade = if same_area { layers(&row.path, &selected.change) } else { 0 };
         });
-        restyle(&inspector.get_history(), |row| row.selected = row.kind == 0 && row.hash.as_str() == selected.commit);
+        restyle(&inspector.get_history(), |row| {
+            let in_commit = row.hash.as_str() == selected.commit;
+            row.selected = match row.kind {
+                0 => in_commit && selected.commit_file.is_empty(),
+                2 => in_commit && row.path.as_str() == selected.commit_file,
+                _ => false,
+            };
+        });
     });
 }
 
