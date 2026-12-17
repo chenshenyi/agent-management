@@ -148,6 +148,19 @@ pub fn remove_session(gui: &Gui) {
     with_session(gui, "移除中…", session::remove, |done, ()| done.select(""));
 }
 
+/// 單擊展開、雙擊收合：直接指定要展開還是收合，不切換
+fn expand(gui: &Gui, key: &str, open: bool) {
+    {
+        let mut collapsed = gui.collapsed.borrow_mut();
+        if open {
+            collapsed.remove(key);
+        } else {
+            collapsed.insert(key.to_owned());
+        }
+    }
+    gui.refresh();
+}
+
 pub fn toggle(gui: &Gui, key: &str) {
     {
         let mut collapsed = gui.collapsed.borrow_mut();
@@ -190,7 +203,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     });
     on!(on_filter_changed, |target| target.refresh());
     on!(on_row_action, |target, key, name| row_action(&target, &key, &name));
-    on!(on_toggle, |target, key| toggle(&target, &key));
+    on!(on_expand, |target, key, open| expand(&target, &key, open));
     on!(on_add_root, |target| add_root(&target));
     on!(on_rescan, |target| target.rescan());
     on!(on_open_session, |target| {

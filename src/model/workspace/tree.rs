@@ -58,7 +58,7 @@ pub struct Line {
     pub attention: usize,
 }
 
-fn name(path: &Path) -> String {
+pub(super) fn name(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |name| name.to_string_lossy().into_owned())
 }
 
@@ -256,43 +256,6 @@ pub fn lines(
     builder.lines
 }
 
-/// 只留下名稱（或標籤）含 `query` 的列與它們的上層，不分大小寫；`query` 空白時原樣回傳。
-/// 傳進來的列要是全部展開的；留下的列都不再能收合
-pub fn filter(lines: Vec<Line>, query: &str) -> Vec<Line> {
-    let query = query.trim().to_lowercase();
-    if query.is_empty() {
-        return lines;
-    }
-    // 每一列的上一層：由深度用堆疊求出，符合的列沿著它往上標記，標過的就停，整體只走一遍
-    let mut parents: Vec<Option<usize>> = Vec::with_capacity(lines.len());
-    let mut stack: Vec<(usize, usize)> = Vec::new();
-    for (index, line) in lines.iter().enumerate() {
-        while stack.last().is_some_and(|&(_, depth)| depth >= line.depth) {
-            stack.pop();
-        }
-        parents.push(stack.last().map(|&(parent, _)| parent));
-        stack.push((index, line.depth));
-    }
-    let mut keep = vec![false; lines.len()];
-    for (index, line) in lines.iter().enumerate() {
-        if line.label.to_lowercase().contains(&query) || line.tag.to_lowercase().contains(&query) {
-            let mut current = Some(index);
-            while let Some(at) = current {
-                match keep.get_mut(at) {
-                    Some(marked) if !*marked => *marked = true,
-                    _ => break,
-                }
-                current = parents.get(at).copied().flatten();
-            }
-        }
-    }
-    lines
-        .into_iter()
-        .zip(keep)
-        .filter_map(|(line, kept)| kept.then_some(Line { expandable: false, expanded: true, ..line }))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -347,27 +310,5 @@ mod tests {
     #[test]
     fn collapsed_sessions_do_not_move_to_others() {
         assert_eq!(drawn(&["dir:/r/api"]), ["r", "  api", "  web", "其他", "  lostelsewhere"]);
-    }
-
-    #[test]
-    fn filter_keeps_matches_with_their_ancestors() {
-        use super::{Item, Line, filter};
-        let line = |label: &str, depth: usize| Line {
-            item: Item::Others,
-            label: label.to_owned(),
-            tag: String::new(),
-            depth,
-            expandable: true,
-            expanded: false,
-            branch: String::new(),
-            running: 0,
-            attention: 0,
-        };
-        let lines = vec![line("root", 0), line("alpha", 1), line("deep", 2), line("beta", 1), line("other", 0)];
-        let names = |found: Vec<Line>| found.into_iter().map(|one| one.label).collect::<Vec<_>>();
-        assert_eq!(names(filter(lines.clone(), "DEEP")), ["root", "alpha", "deep"]);
-        assert_eq!(names(filter(lines.clone(), "ta")), ["root", "beta"]);
-        assert_eq!(names(filter(lines.clone(), "  ")).len(), 5);
-        assert_eq!(filter(lines, "zzz"), []);
     }
 }

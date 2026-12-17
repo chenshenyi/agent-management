@@ -1,6 +1,7 @@
 //! 工作區：匯入的根資料夾、每個 repo 的 worktree 位置、worktree 之間的父子關係。
 //! worktree 本身以 git 為準，這裡只記 git 沒有的事。
 
+pub mod arrange;
 pub mod scan;
 pub mod tree;
 

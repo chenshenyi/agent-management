@@ -66,6 +66,11 @@ export struct Row {
     key: string,
     // 匯入的根資料夾（能從清單移除）
     is-root: bool,
+    // 導引線：貫穿的欄（位元）、這一列是不是上層裡最後一個；選取底色疊幾層；session 用哪個 AI 的圖示
+    guides: int,
+    last: bool,
+    shade: int,
+    provider: string,
     label: string,
     // 卡片第二行的小資訊：分支、MR（狀態 1 開啟 2 草稿 3 已合併 4 已關閉）、agent
     branch: string,

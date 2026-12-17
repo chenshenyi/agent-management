@@ -8,27 +8,66 @@ component TreeRow inherits Rectangle {
     in property <Row> entry;
     in property <bool> selected;
     callback select();
-    callback toggle();
+    // 展開（單擊）或收合（雙擊）
+    callback expand(bool);
     // 右鍵選單：動作名稱交給外面處理
     callback action(string);
 
-    height: 48px;
+    private property <bool> two-lines: root.entry.branch != "" || root.entry.mr != "" || root.entry.agent != "";
+    // 第一行文字的垂直中心：有第二行時靠上，icon 對齊它，不跟著整張卡片置中
+    private property <length> title-center: root.two-lines ? 16px : self.height / 2;
+    private property <length> step: 12px;
 
-    // 每一列是一張小卡片，縮排靠左邊的留白
+    height: 44px;
+
+    // 選到的那一列與它的上層各疊一層底色，上層蓋住自己底下的所有列，左緣就是那一層的縮排
+    for layer in min(root.entry.shade, 6): Rectangle {
+        x: layer * root.step;
+        width: parent.width - self.x;
+        background: Theme.accent.with-alpha(0.06);
+    }
+
+    // 導引線：貫穿的直線、連到這一列的轉角與短橫線
+    for column in max(root.entry.depth - 1, 0): Rectangle {
+        x: column * root.step + 14px;
+        width: 1px;
+        visible: Math.mod(Math.floor(root.entry.guides / Math.pow(2, column)), 2) >= 1;
+        background: Theme.border;
+    }
+    if root.entry.depth > 0: Rectangle {
+        x: (root.entry.depth - 1) * root.step + 14px;
+        width: 1px;
+        height: root.entry.last ? root.title-center : parent.height;
+        background: Theme.border;
+    }
+    if root.entry.depth > 0: Rectangle {
+        x: (root.entry.depth - 1) * root.step + 14px;
+        y: root.title-center;
+        width: root.step - 6px;
+        height: 1px;
+        background: Theme.border;
+    }
+
     card := Rectangle {
-        x: root.entry.depth * 12px;
+        x: root.entry.depth * root.step;
         y: 2px;
         width: parent.width - self.x;
         height: parent.height - 4px;
         border-radius: 8px;
-        border-width: 1px;
-        border-color: root.selected ? Theme.accent : Theme.border;
-        // 平常沒有底色，只有邊框；選到與滑過才上色
-        background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.card-hover : transparent;
+        // 沒有邊框也沒有預設底色；選到與滑過才上色
+        background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.control.with-alpha(0.6) : transparent;
 
         touch := TouchArea {
             clicked => {
                 root.select();
+                if (root.entry.expandable && !root.entry.expanded) {
+                    root.expand(true);
+                }
+            }
+            double-clicked => {
+                if (root.entry.expandable) {
+                    root.expand(false);
+                }
             }
         }
         ContextMenuArea {
@@ -81,35 +120,25 @@ component TreeRow inherits Rectangle {
         HorizontalLayout {
             padding-left: 8px;
             padding-right: 10px;
-            spacing: 6px;
+            spacing: 7px;
 
-            Rectangle {
-                width: 14px;
-                if root.entry.expandable: Icon {
-                    icon: root.entry.expanded ? @image-url("../icons/chevron-down.svg") : @image-url("../icons/chevron-right.svg");
-                    tint: Theme.tertiary;
-                    size: 11px;
-                    y: (parent.height - self.height) / 2;
-                }
-                TouchArea {
-                    enabled: root.entry.expandable;
-                    clicked => {
-                        root.toggle();
-                    }
-                }
-            }
+            // icon 跟第一行文字對齊（卡片有兩行時不置中）
             Icon {
-                icon: root.entry.kind == "repository" ? @image-url("../icons/repository.svg")
+                icon: root.entry.kind == "session" ? @image-url("../icons/claude.svg")
+                    : root.entry.kind == "repository" ? @image-url("../icons/repository.svg")
                     : root.entry.kind == "worktree" ? @image-url("../icons/worktree.svg")
-                    : root.entry.kind == "session" ? @image-url("../icons/session.svg")
                     : @image-url("../icons/folder.svg");
-                tint: root.entry.kind == "repository" || root.entry.kind == "worktree" ? Theme.accent : Theme.secondary;
+                // session 用 AI 的品牌色，repo 與 worktree 用強調色
+                tint: root.entry.kind == "session" ? #d97757
+                    : root.entry.kind == "repository" || root.entry.kind == "worktree" ? Theme.accent
+                    : Theme.secondary;
                 size: 14px;
-                y: (parent.height - self.height) / 2;
+                y: root.title-center - 2px - self.height / 2;
             }
             VerticalLayout {
-                alignment: center;
+                alignment: root.two-lines ? start : center;
                 spacing: 1px;
+                padding-top: root.two-lines ? 5px : 0px;
                 horizontal-stretch: 1;
                 Text {
                     text: root.entry.label;
@@ -119,7 +148,7 @@ component TreeRow inherits Rectangle {
                     overflow: elide;
                 }
                 // 第二行：分支、MR、agent 概況（有才畫）
-                if root.entry.branch != "" || root.entry.mr != "" || root.entry.agent != "": HorizontalLayout {
+                if root.two-lines: HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
                     if root.entry.branch != "": Text {
@@ -159,7 +188,7 @@ export component Sidebar inherits Rectangle {
     in property <bool> scanning;
     in-out property <string> filter;
     callback select(string);
-    callback toggle(string);
+    callback expand(string, bool);
     callback add-root();
     callback rescan();
     callback settings();
@@ -254,8 +283,8 @@ export component Sidebar inherits Rectangle {
                 select => {
                     root.select(row.key);
                 }
-                toggle => {
-                    root.toggle(row.key);
+                expand(open) => {
+                    root.expand(row.key, open);
                 }
                 action(name) => {
                     root.row-action(row.key, name);

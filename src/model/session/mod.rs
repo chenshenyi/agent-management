@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 
 use report::{Delivery, Verdict};
 
+/// 目前只支援的 AI（側欄的圖示、之後換別家時用）
+pub const PROVIDER: &str = "claude";
+
 /// 狀態檔的格式版本（docs/formats.md）
 pub const FORMAT_VERSION: u32 = 2;
 

@@ -38,7 +38,7 @@ export component AppWindow inherits Window {
     in-out property <int> page;
 
     callback select(string);
-    callback toggle(string);
+    callback expand(string, bool);
     callback add-root();
     callback rescan();
     callback settings();
@@ -117,8 +117,8 @@ export component AppWindow inherits Window {
             select(key) => {
                 root.select(key);
             }
-            toggle(key) => {
-                root.toggle(key);
+            expand(key, open) => {
+                root.expand(key, open);
             }
             add-root => {
                 root.add-root();

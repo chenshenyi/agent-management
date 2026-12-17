@@ -148,7 +148,7 @@ impl Gui {
         key.clone_into(&mut self.selected.borrow_mut());
         if let Some(window) = self.window.upgrade() {
             window.set_message(SharedString::new());
-            window.set_selected(key.into());
+            view::highlight(&window, key);
             window.set_place(Place::default());
             window.set_detail(Detail::default());
             window.invoke_selection_changed();

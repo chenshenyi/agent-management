@@ -10,6 +10,7 @@ use crate::actions::session::open;
 use crate::actions::worktree::NewWorktree;
 use crate::actions::{Context, worktree as actions};
 use crate::cli::output::Output;
+use crate::model::workspace::arrange;
 use crate::model::workspace::tree::{self, Item, Line};
 use crate::system::problem::Outcome;
 
@@ -143,7 +144,7 @@ pub fn tree(context: &Context, output: Output, filter: &str) -> Outcome {
         let state = context.store.state(&one.id)?;
         sessions.push((one, state));
     }
-    let drawn = tree::filter(tree::lines(&snapshot, &workspace, &sessions, &BTreeSet::new()), filter);
+    let drawn = arrange::filter(tree::lines(&snapshot, &workspace, &sessions, &BTreeSet::new()), filter);
     let (nodes, mut lines): (Vec<Value>, Vec<String>) = drawn.iter().map(describe).unzip();
     lines.extend(snapshot.errors.iter().cloned());
     output.emit(&json!({ "nodes": nodes, "errors": snapshot.errors }), &lines);

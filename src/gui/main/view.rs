@@ -12,10 +12,11 @@ use super::events::DIRECTORY_PREFIX;
 use super::forge::{Forge, Lookup};
 use crate::actions::Context;
 use crate::model::panel::Display;
+use crate::model::session::PROVIDER;
 use crate::model::session::report::Delivery;
 use crate::model::session::{Session, State};
-use crate::model::workspace::Workspace;
 use crate::model::workspace::tree::{self, Item, Line, Snapshot};
+use crate::model::workspace::{Workspace, arrange};
 use crate::system::forge::MrState;
 use crate::system::problem::Outcome;
 
@@ -85,7 +86,14 @@ pub fn merge_request_targets(frame: &Frame) -> Vec<(PathBuf, String)> {
         .collect()
 }
 
-fn row(line: &Line, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>) -> Row {
+/// 一列的導引線與底色層數
+pub struct Guide {
+    mask: u32,
+    last: bool,
+    shade: usize,
+}
+
+fn row(line: &Line, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Guide) -> Row {
     let (kind, state) = match &line.item {
         Item::Folder { .. } | Item::Others => ("folder", None),
         Item::Repository { .. } => ("repository", None),
@@ -114,6 +122,10 @@ fn row(line: &Line, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>) -> Row {
         },
         mr: mr.into(),
         mr_state,
+        guides: i32::try_from(guide.mask).unwrap_or_default(),
+        last: guide.last,
+        shade: i32::try_from(guide.shade).unwrap_or_default(),
+        provider: if is_session { PROVIDER.into() } else { SharedString::new() },
         agent: if display.agent && !is_session { agent_summary(line).into() } else { SharedString::new() },
         label: label.into(),
         tag: line.tag.as_str().into(),
@@ -202,7 +214,7 @@ pub fn compute(
     let searching = !filter.trim().is_empty();
     let nothing_collapsed = BTreeSet::new();
     let lines = tree::lines(snapshot, &workspace, &sessions, if searching { &nothing_collapsed } else { collapsed });
-    let lines = tree::filter(lines, filter);
+    let lines = arrange::filter(lines, filter);
     let detail = if let Some((session, state)) = sessions.into_iter().find(|(one, _)| selected == session_key(&one.id))
     {
         let delivery = context.store.delivery(&session.id)?;
@@ -215,9 +227,39 @@ pub fn compute(
     Ok(Frame { lines, roots: workspace.roots, selected, detail })
 }
 
+/// 選到的列換了：馬上重算每一列的底色，不等整份資料算完
+pub fn highlight(window: &AppWindow, selected: &str) {
+    window.set_selected(selected.into());
+    let rows = window.get_rows();
+    let depths: Vec<usize> = (0..rows.row_count())
+        .filter_map(|index| rows.row_data(index))
+        .map(|row| usize::try_from(row.depth).unwrap_or_default())
+        .collect();
+    let chosen =
+        (0..rows.row_count()).position(|index| rows.row_data(index).is_some_and(|row| row.key.as_str() == selected));
+    for (index, shade) in arrange::shades(&depths, chosen).into_iter().enumerate() {
+        let Some(mut row) = rows.row_data(index) else {
+            continue;
+        };
+        let shade = i32::try_from(shade).unwrap_or_default();
+        if row.shade != shade {
+            row.shade = shade;
+            rows.set_row_data(index, row);
+        }
+    }
+}
+
 /// 把算好的結果放上視窗。不碰表單，輸入到一半不會被重設
 pub fn apply(window: &AppWindow, frame: Frame, chips: &Chips<'_>) {
-    let rows: Vec<Row> = frame.lines.iter().map(|line| row(line, &frame.roots, chips)).collect();
+    let depths: Vec<usize> = frame.lines.iter().map(|line| line.depth).collect();
+    let selected = frame.lines.iter().position(|line| line.item.key() == frame.selected);
+    let guides = arrange::rails(&depths).into_iter().zip(arrange::shades(&depths, selected));
+    let rows: Vec<Row> = frame
+        .lines
+        .iter()
+        .zip(guides)
+        .map(|(line, ((mask, last), shade))| row(line, &frame.roots, chips, &Guide { mask, last, shade }))
+        .collect();
     // 內容沒變就不換掉清單，捲動位置才不會每秒跳回去
     let current = window.get_rows();
     if current.row_count() != rows.len() || current.iter().zip(&rows).any(|(old, new)| old != *new) {

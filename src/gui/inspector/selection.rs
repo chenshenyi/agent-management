@@ -1,10 +1,9 @@
-//! 右側欄各個清單選到的列：存在 `State.selected`，畫面上用 `shade` 或 `selected` 欄位上底色。
+//! 右側欄各個清單選到的列：存在 `State.selected`，畫面上用 `shade`（0 或 1）或 `selected` 欄位上底色。
 
 use slint::{Model as _, ModelRc};
 
 use super::super::Gui;
 use super::with_window;
-use crate::model::inspect::selection::shade;
 
 /// 各清單選到的東西（路徑相對檔案樹根目錄；commit 是 hash）
 #[derive(Debug, Default, Clone)]
@@ -31,21 +30,20 @@ fn restyle<T: Clone + PartialEq + 'static>(model: &ModelRc<T>, apply: impl Fn(&m
     }
 }
 
-fn layers(row: &str, selected: &str, nested: bool) -> i32 {
-    i32::try_from(shade(row, selected, nested)).unwrap_or(i32::MAX)
+/// 選到的那一列的底色深度（`Theme.layer` 的層數）；左側欄才有父子層層疊的底色
+fn layers(row: &str, selected: &str) -> i32 {
+    i32::from(!selected.is_empty() && row == selected) * 2
 }
 
 /// 照目前選到的東西重新上底色
 pub fn paint(gui: &Gui) {
     with_window(gui, |_, inspector| {
         let selected = gui.inspector.borrow().selected.clone();
-        restyle(&inspector.get_files(), |row| row.shade = layers(&row.path, &selected.file, true));
-        let tree_results = inspector.get_tree_results();
-        restyle(&inspector.get_hits(), |row| row.shade = layers(&row.path, &selected.hit, tree_results));
-        let tree_changes = inspector.get_tree_changes();
+        restyle(&inspector.get_files(), |row| row.shade = layers(&row.path, &selected.file));
+        restyle(&inspector.get_hits(), |row| row.shade = layers(&row.path, &selected.hit));
         restyle(&inspector.get_changes(), |row| {
             let same_area = !row.header && row.staged == selected.staged;
-            row.shade = if same_area { layers(&row.path, &selected.change, tree_changes) } else { 0 };
+            row.shade = if same_area { layers(&row.path, &selected.change) } else { 0 };
         });
         restyle(&inspector.get_history(), |row| row.selected = row.hash.as_str() == selected.commit);
     });
