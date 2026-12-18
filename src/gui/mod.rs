@@ -225,6 +225,9 @@ impl Gui {
         self.working.set(!label.is_empty());
         if let Some(window) = self.window.upgrade() {
             window.set_busy(label.into());
+            if label.is_empty() {
+                window.set_sending(SharedString::new());
+            }
             window.global::<Dialogs<'_>>().set_busy(!label.is_empty());
         }
     }

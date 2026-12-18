@@ -3,8 +3,6 @@ import { Detail, Theme } from "../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton } from "../controls/button.slint";
 import { Body, Caption, TextArea } from "../controls/field.slint";
 import { Attach, AttachBar } from "../controls/attach.slint";
-import { PathText } from "../controls/path.slint";
-import { Inspector } from "inspector/state.slint";
 
 component Section inherits VerticalLayout {
     in property <string> heading;
@@ -22,6 +20,8 @@ component Section inherits VerticalLayout {
 
 export component DetailPane inherits VerticalLayout {
     in property <Detail> detail;
+    // 正在把訊息交出去（還沒看到狀態變成執行中）
+    in property <bool> sending;
     callback send(string);
     // 只改這個 session 的模型與 effort（「預設」＝清掉、照設定）
     callback choose-model(string);
@@ -32,11 +32,12 @@ export component DetailPane inherits VerticalLayout {
     }
 
     private property <bool> idle: !detail.running && !detail.in-terminal;
+    private property <bool> working: detail.running || root.sending;
 
     spacing: 10px;
 
-    // 閒置是預設狀態，不特別標出來
-    if root.detail.state != "閒置": Caption {
+    // 閒置是預設狀態；執行中與完成看送出按鈕，只標出需要注意的
+    if root.detail.state != "閒置" && root.detail.state != "執行中" && root.detail.state != "完成": Caption {
         text: root.detail.state;
     }
 
@@ -171,63 +172,43 @@ export component DetailPane inherits VerticalLayout {
                         }
                     }
                 }
-                // 送出：圓形的箭頭鈕
+                // 送出：圓形的箭頭鈕；送出中與執行中改成轉圈
                 Rectangle {
                     width: 32px;
                     height: 32px;
                     y: (parent.height - self.height) / 2;
                     border-radius: 16px;
-                    background: root.idle && follow-up.text != "" ? Theme.accent : Theme.control;
-                    Icon {
+                    property <bool> ready: root.idle && !root.sending && follow-up.text != "";
+                    background: self.ready ? Theme.accent : Theme.control;
+                    if !root.working: Icon {
                         icon: @image-url("../icons/arrow-up.svg");
-                        tint: root.idle && follow-up.text != "" ? Theme.on-accent : Theme.tertiary;
+                        tint: parent.ready ? Theme.on-accent : Theme.tertiary;
                         size: 16px;
                         x: (parent.width - self.width) / 2;
                         y: (parent.height - self.height) / 2;
                     }
+                    if root.working: Image {
+                        source: @image-url("../icons/spinner.svg");
+                        colorize: Theme.accent;
+                        width: 20px;
+                        height: 20px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        transform-rotation: mod(animation-tick(), 900ms) / 900ms * 360deg;
+                    }
                     TouchArea {
-                        enabled: root.idle && follow-up.text != "";
+                        enabled: parent.ready;
                         clicked => {
                             root.send(follow-up.text);
                         }
+                    }
+                    TouchArea {
+                        enabled: !parent.ready;
                         Tooltip {
-                            text: @markdown("送出（Shift+Enter）");
+                            text: root.sending ? @markdown("送出中") : root.detail.running ? @markdown("執行中") : @markdown("送出（Shift+Enter）");
                         }
                     }
                 }
-            }
-        }
-    }
-    // 輸入區下面的小字：這個 session 的資料夾與分支
-    HorizontalLayout {
-        height: 20px;
-        spacing: 10px;
-        padding-left: 6px;
-        alignment: start;
-        Icon {
-            icon: @image-url("../icons/folder.svg");
-            tint: Theme.tertiary;
-            size: 12px;
-            y: (parent.height - self.height) / 2;
-        }
-        PathText {
-            text: Inspector.root;
-            full: Inspector.root-full;
-            y: (parent.height - self.height) / 2;
-            max-width: 360px;
-        }
-        if Inspector.repository && Inspector.branch != "": HorizontalLayout {
-            spacing: 4px;
-            horizontal-stretch: 0;
-            Icon {
-                icon: @image-url("../icons/worktree.svg");
-                tint: Theme.tertiary;
-                size: 12px;
-                y: (parent.height - self.height) / 2;
-            }
-            Caption {
-                text: Inspector.branch;
-                wrap: no-wrap;
             }
         }
     }

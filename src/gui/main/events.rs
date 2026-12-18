@@ -44,7 +44,7 @@ fn with_session<T: Send + 'static>(
     label: &str,
     action: impl FnOnce(&Context, &Session) -> Outcome<T> + Send + 'static,
     then: impl FnOnce(&Gui, T) + Send + 'static,
-) {
+) -> bool {
     let selected = gui.selected.borrow().clone();
     let work = move |context: &Context| {
         let key = |one: &Session| Item::Session { id: one.id.clone(), state: State::Idle }.key();
@@ -56,7 +56,7 @@ fn with_session<T: Send + 'static>(
         if let Some(value) = report(done, outcome) {
             then(done, value);
         }
-    });
+    })
 }
 
 /// 做完會改變樹的動作：成功就重新掃描
@@ -136,7 +136,10 @@ fn set_parent(gui: &Gui, index: i32) {
 fn send(gui: &Gui, prompt: &str) {
     let prompt = prompt.to_owned();
     let files = gui.attachments.borrow().clone();
-    with_session(
+    let Some(id) = selected_session(gui).map(|one| one.id) else {
+        return;
+    };
+    let started = with_session(
         gui,
         "送出中…",
         move |context, one| session::dispatch(context, one, &prompt, &files),
@@ -148,6 +151,9 @@ fn send(gui: &Gui, prompt: &str) {
             announce(done, launch);
         },
     );
+    if started && let Some(window) = gui.window.upgrade() {
+        window.set_sending(id.into());
+    }
 }
 
 /// 改這個 session 的模型或 effort：只寫一個小檔，直接在這裡做，不顯示「儲存中」（會讓畫面抖動）；失敗才說原因
