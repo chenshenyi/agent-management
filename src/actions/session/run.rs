@@ -190,6 +190,7 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
     let mut command = paths::command(&config.program);
     // 外掛旗標放在最前面（後面有可變長的 `--add-dir`）
     super::launch_extras(&mut command, context, &config.program);
+    super::identify(&mut command, config);
     command
         .args(claude::headless_args(config, &session.id, exists, stable))
         .args(access_args(&context.store.access(&session.id)))

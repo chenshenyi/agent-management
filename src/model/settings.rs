@@ -7,6 +7,7 @@ const PERMISSION_MODES: [&str; 6] = ["acceptEdits", "auto", "bypassPermissions",
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 const WHEN_DENIED: [&str; 2] = ["terminal", "notice"];
 const ON_LIMIT: [&str; 2] = ["resume", "notice"];
+const ENTRYPOINTS: [&str; 2] = ["default", "agent-management"];
 const MODELS: [&str; 4] = ["haiku", "sonnet", "opus", "fable"];
 /// 各副檔名用的 App：`open.files.<副檔名>`
 pub const FILES_PREFIX: &str = "open.files.";
@@ -46,7 +47,7 @@ const fn setting(key: &'static str, section: Section, label: &'static str, help:
     Setting { key, section, label, help, kind }
 }
 
-pub const SETTINGS: [Setting; 14] = [
+pub const SETTINGS: [Setting; 15] = [
     setting("terminal.app", Section::Terminal, "終端機 App", "「終端機」以外的沒有實測過", Kind::App),
     setting(
         "terminal.command",
@@ -86,6 +87,13 @@ pub const SETTINGS: [Setting; 14] = [
         Kind::Choice(&ON_LIMIT),
     ),
     setting(
+        "claude.entrypoint",
+        Section::Run,
+        "回報的呼叫端",
+        "default：claude -p 照舊回報 sdk-cli，有回報指出 5 小時額度扣得比較快。agent-management：改用本程式名稱；這是沒有文件的做法，Anthropic 未表態",
+        Kind::Choice(&ENTRYPOINTS),
+    ),
+    setting(
         "claude.extra_args",
         Section::Run,
         "額外參數",
@@ -123,6 +131,7 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
         "claude.permission_mode" => one(&config.claude.permission_mode),
         "claude.when_denied" => one(&config.claude.when_denied),
         "claude.on_limit" => one(&config.claude.on_limit),
+        "claude.entrypoint" => one(&config.claude.entrypoint),
         "claude.extra_args" => config.claude.extra_args.clone(),
         "open.folder" => one(&config.open.folder),
         "open.text" => one(&config.open.text),

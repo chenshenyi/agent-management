@@ -94,6 +94,7 @@ program = "claude"
 permission_mode = "acceptEdits"   # 背景執行時的權限模式
 when_denied = "terminal"          # 有動作需要確認被拒絕時：terminal 自動開終端機接手，notice 只提醒
 on_limit = "resume"               # 額度用完時：resume 等重置後自動接著做，notice 停下來
+entrypoint = "default"            # 回報的呼叫端：default 或 agent-management（見「用量與費用」）
 extra_args = []                   # 例：["--allowedTools", "Bash(cargo *)"]
 
 [open]
@@ -125,6 +126,13 @@ model = "haiku"
 - 額度用完後自動接著做（`claude.on_limit = "resume"`，預設開）：重置後多送一輪，隔了幾小時快取已失效，整段對話要重新寫入快取。
 - 需要確認時（`claude.when_denied = "terminal"`，預設開）：自動開終端機並送一句「請再試一次」。
 - agent 用 `todo` 技能記待辦：每次呼叫工具多一次請求（本機紀錄裡約占背景執行請求數的 1%；要求 agent 邊做邊更新會更多）。
+
+**背景執行的 5 小時額度可能扣得比較快。** 多人回報同樣的 token 量，`claude -p`（回報 `sdk-cli`）比互動模式多扣
+約 1.5～3 倍的 5 小時額度，週額度不受影響（[claude-code#97074](https://github.com/anthropics/claude-code/issues/97074)，
+2026-12-18 時仍開著、沒有官方說明；本程式沒有自己量過倍率）。
+`claude.entrypoint = "agent-management"` 改用本程式的名稱回報，回報指出扣法會跟互動模式相同。它用的是沒有文件的環境變數，
+如果這個加權是刻意的，改名稱可能被視為規避使用限制（[#107106](https://github.com/anthropics/claude-code/issues/107106) 在問，尚無答覆），
+所以預設不開。
 
 本程式不使用 API key。只用訂閱帳號、且沒開 extra usage 時，上面這些只消耗額度，不會多收費；
 開了 extra usage，或環境裡有 `ANTHROPIC_API_KEY`（從終端機接手時會沿用），超出的部分才會計費。

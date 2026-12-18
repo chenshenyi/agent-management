@@ -100,6 +100,8 @@ pub struct Claude {
     pub when_denied: String,
     /// 額度用完時：`resume` 等重置後自動接著做，`notice` 停下來
     pub on_limit: String,
+    /// 無頭執行向 Anthropic 回報的呼叫端：`default` 是 Claude Code 自己的（`sdk-cli`），`agent-management` 用本程式的名稱
+    pub entrypoint: String,
     /// 每次啟動 claude 都加上的參數
     pub extra_args: Vec<String>,
 }
@@ -119,6 +121,7 @@ impl Default for Claude {
             effort: String::new(),
             when_denied: "terminal".to_owned(),
             on_limit: "resume".to_owned(),
+            entrypoint: "default".to_owned(),
             extra_args: Vec::new(),
         }
     }

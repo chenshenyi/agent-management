@@ -76,4 +76,7 @@
 - 2026-12-18（claude 2.1.352）：`claude -p /usage --output-format stream-json --verbose` 不呼叫模型（花費 0），
   `usage_report.rate_limits.limits[]` 有 `kind`（`session`、`weekly_all`…）、`percent`、`resets_at`（RFC 3339）、`scope`。
 
+- 2026-12-18（claude 2.1.352）：`--print` 預設回報 `cc_entrypoint=sdk-cli`（User-Agent 與對話紀錄的 `entrypoint` 相同）；
+  環境變數 `CLAUDE_CODE_ENTRYPOINT=cli` 不改變它，設成別的名稱才會。不冒用別的用戶端名稱。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

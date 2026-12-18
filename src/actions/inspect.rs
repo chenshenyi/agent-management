@@ -9,7 +9,7 @@ use std::process::Stdio;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::Context;
+use super::{Context, session};
 use crate::model::inspect::diff;
 use crate::model::inspect::find::files::{self, Entry};
 use crate::model::inspect::find::replace::{self, Replacement};
@@ -268,7 +268,9 @@ fn ask(context: &Context, input: String) -> Outcome<String> {
     fs::create_dir_all(&directory).map_err(|error| Problem::io("建立", &directory, &error))?;
     let config = &context.config;
     let failed = |error| Problem::Fatal(format!("執行 {} 失敗：{error}", config.claude.program));
-    let mut child = paths::command(&config.claude.program)
+    let mut command = paths::command(&config.claude.program);
+    session::identify(&mut command, &config.claude);
+    let mut child = command
         .args(["--print", "--tools", "", "--no-session-persistence", "--safe-mode", "--strict-mcp-config"])
         .args(["--model", &config.commit.model, "--system-prompt", &config.commit.prompt])
         // 不在 repo 裡跑：那裡的設定與 CLAUDE.md 跟寫訊息無關

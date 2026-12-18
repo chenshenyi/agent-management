@@ -12,6 +12,15 @@ pub const INSTRUCTIONS: &str = "You are running under Agent Management. The user
 Make the final message self-contained, in the user's language: what you did, how you verified it (say so if you ran nothing), and any question you need answered. \
 When you find follow-up work you will not do now, record it with the `todo` skill (agent-management:todo) if it is available.";
 
+/// Claude Code 用它決定回報的呼叫端（沒有文件，2026-12-18 實測）
+pub const ENTRYPOINT_ENV: &str = "CLAUDE_CODE_ENTRYPOINT";
+
+/// 設定 `claude.entrypoint` 對應的值；`None` 是不設。只給本程式自己的名稱，不冒用別的用戶端
+/// （`cli` 在 `--print` 下本來也會被改回 `sdk-cli`）
+pub fn entrypoint(config: &Claude) -> Option<&'static str> {
+    (config.entrypoint == "agent-management").then_some("agent-management")
+}
+
 /// 包成 shell 的單引號字串
 pub fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
@@ -200,6 +209,14 @@ mod tests {
         let flag = "--exclude-dynamic-system-prompt-sections".to_owned();
         assert!(headless_args(&config, "id", true, true).contains(&flag));
         assert!(terminal_args(&config, "id", true, None, true).contains(&flag));
+    }
+
+    #[test]
+    fn only_our_own_name_can_be_reported() {
+        for (value, expected) in [("default", None), ("cli", None), ("agent-management", Some("agent-management"))] {
+            let config = Claude { entrypoint: value.to_owned(), ..Claude::default() };
+            assert_eq!(super::entrypoint(&config), expected, "{value}");
+        }
     }
 
     #[test]

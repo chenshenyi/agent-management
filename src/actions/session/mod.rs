@@ -20,6 +20,7 @@ use crate::model::session::queue::Queued;
 use crate::model::session::{FORMAT_VERSION, Session, claude};
 use crate::model::trust;
 use crate::system::claude::supports;
+use crate::system::config::Claude;
 use crate::system::git;
 use crate::system::problem::{Outcome, Problem};
 
@@ -161,6 +162,14 @@ pub(super) fn launch_extras(command: &mut Command, context: &Context, program: &
     if let Ok(plugin) = plugin_directory(context, &cli) {
         command.arg(claude::PLUGIN_FLAG).arg(plugin);
         command.arg("--allowedTools").arg(format!("Bash({} todo:*)", cli.display()));
+    }
+}
+
+/// 無頭啟動的 claude 要回報的呼叫端。先拿掉繼承來的值（從別的 Claude Code session 裡啟動時會帶著）
+pub(super) fn identify(command: &mut Command, config: &Claude) {
+    command.env_remove(claude::ENTRYPOINT_ENV);
+    if let Some(name) = claude::entrypoint(config) {
+        command.env(claude::ENTRYPOINT_ENV, name);
     }
 }
 
