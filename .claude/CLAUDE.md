@@ -69,7 +69,9 @@
   已移除「編輯」選單（`ui/app.slint`），輸入框的拷貝、貼上等直接呼叫 TextInput 的函式（`copy()`、`paste()`…），右鍵選單也一樣。依原始碼推論，未實機測。
 
 - 2026-12-18（claude 2.1.352）：`-p --output-format stream-json --verbose` 有 `rate_limit_event`，`rate_limit_info` 帶
-  `status`、`resetsAt`（Unix 秒）、`unifiedWindows.five_hour／seven_day.utilization`；只實測到 `allowed`，額度用完的 `rejected` 沒實測。
+  `status`、`resetsAt`（Unix 秒）、`unifiedWindows.five_hour／seven_day.utilization`。額度用完時 `status` 是 `rejected`、
+  結果行 `is_error`、`api_error_status` 429、結束碼 1。測法不花額度：`ANTHROPIC_BASE_URL` 指到本機假 API 回 429 加
+  `anthropic-ratelimit-unified-*` 標頭，配假的 `CLAUDE_CODE_OAUTH_TOKEN` 與暫存的 `CLAUDE_CONFIG_DIR`。
 
 - 2026-12-18（claude 2.1.352）：`claude -p /usage --output-format stream-json --verbose` 不呼叫模型（花費 0），
   `usage_report.rate_limits.limits[]` 有 `kind`（`session`、`weekly_all`…）、`percent`、`resets_at`（RFC 3339）、`scope`。

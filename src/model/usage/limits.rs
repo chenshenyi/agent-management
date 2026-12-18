@@ -54,6 +54,13 @@ pub fn parse(output: &str) -> Option<Limits> {
 mod tests {
     use super::parse;
 
+    /// 真的 claude 2.1.352 撞到 5 小時上限時的事件（對本機假 API 回 429 錄的）
+    #[test]
+    fn real_rejected_event_gives_the_reset_time() {
+        let output = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1797569458,"rateLimitType":"five_hour","isUsingOverage":false,"unifiedWindows":{"five_hour":{"utilization":1,"resetsAt":1797569458,"status":"rejected"},"seven_day":{"utilization":0.3,"resetsAt":1797655858,"status":"allowed"}}}}"#;
+        assert_eq!(parse(output).unwrap().exhausted_until(), Some(1_797_569_458));
+    }
+
     #[test]
     fn last_event_wins_and_full_windows_count() {
         let output = r#"{"type":"system"}
