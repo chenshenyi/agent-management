@@ -109,29 +109,32 @@ fn swap(class: &AnyClass) {
     }
 }
 
-pub fn bind(window: &AppWindow) {
+/// 視窗出現後把輸入法的補強掛上去
+pub fn install_later(window: &AppWindow) {
     let weak = window.as_weak();
     Timer::single_shot(INSTALL_AFTER, move || {
         if let Some(shown) = weak.upgrade() {
             install(shown.window());
         }
     });
-    window.window().on_winit_window_event(|slint_window, event| {
-        let WindowEvent::KeyboardInput { event: key, .. } = event else {
-            return EventResult::Propagate;
-        };
-        if key.state != ElementState::Pressed {
-            return EventResult::Propagate;
-        }
-        let direct = DIRECT.lock().ok().and_then(|mut direct| direct.take());
-        let Some(text) = replacement(direct, key.text.as_deref()) else {
-            return EventResult::Propagate;
-        };
-        let text = text.as_str();
-        slint_window.dispatch_event(SlintEvent::KeyPressed { text: text.into() });
-        slint_window.dispatch_event(SlintEvent::KeyReleased { text: text.into() });
-        EventResult::PreventDefault
-    });
+}
+
+/// 按鍵事件的文字跟輸入法直接給的不一樣時，換成輸入法給的（原本的按鍵事件不再往下送）
+pub fn filter(slint_window: &slint::Window, event: &WindowEvent) -> EventResult {
+    let WindowEvent::KeyboardInput { event: key, .. } = event else {
+        return EventResult::Propagate;
+    };
+    if key.state != ElementState::Pressed {
+        return EventResult::Propagate;
+    }
+    let direct = DIRECT.lock().ok().and_then(|mut direct| direct.take());
+    let Some(text) = replacement(direct, key.text.as_deref()) else {
+        return EventResult::Propagate;
+    };
+    let text = text.as_str();
+    slint_window.dispatch_event(SlintEvent::KeyPressed { text: text.into() });
+    slint_window.dispatch_event(SlintEvent::KeyReleased { text: text.into() });
+    EventResult::PreventDefault
 }
 
 #[cfg(test)]

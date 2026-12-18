@@ -7,6 +7,7 @@ mod edit;
 mod ime;
 mod inspector;
 mod main;
+mod native;
 mod settings;
 mod ui;
 
@@ -299,7 +300,6 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     chrome::bind(&window);
     chrome::align(&window);
     edit::bind(&window);
-    ime::bind(&window);
     let panel = Panel::new(&context.local.state());
     let window_lock = panel.claim()?;
     let gui = Rc::new_cyclic(|me| Gui {
@@ -329,7 +329,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         seen: Cell::default(),
     });
     events::bind(&window, &gui);
-    drop::bind(&window, &gui);
+    native::bind(&window, &gui);
     dialogs::bind(&window, &gui);
     settings::bind(&window, &gui);
     inspector::bind(&window, &gui);

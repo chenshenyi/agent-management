@@ -1,0 +1,18 @@
+//! winit 的視窗事件入口。Slint 一個視窗只留一個事件過濾器（後註冊的會蓋掉前面的），所以全部集中在這裡轉給各功能。
+
+use std::rc::Rc;
+
+use slint::ComponentHandle as _;
+use slint::winit_030::WinitWindowAccessor as _;
+
+use super::ui::AppWindow;
+use super::{Gui, drop, ime};
+
+pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    ime::install_later(window);
+    let gui = Rc::downgrade(gui);
+    window.window().on_winit_window_event(move |slint_window, event| {
+        drop::handle(&gui, event);
+        ime::filter(slint_window, event)
+    });
+}
