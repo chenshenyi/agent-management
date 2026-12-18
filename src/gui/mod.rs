@@ -28,7 +28,7 @@ use crate::model::workspace::tree::Snapshot;
 use crate::system::problem::{Outcome, Problem};
 use main::cards::{self, Chips};
 use main::forge::Forge;
-use main::{events, external, view};
+use main::{events, external, usage, view};
 use ui::{AppWindow, Attach, Detail, Dialogs, Inspector, Place};
 
 /// 選取之後多久再做資料夾頁與右側欄
@@ -38,6 +38,8 @@ const TICK: Duration = Duration::from_millis(200);
 const TICKS_PER_UPDATE: u32 = 5;
 /// 兩次更新至少隔「上次花的時間」的幾倍
 const IDLE_FACTOR: u32 = 4;
+/// 每幾個 tick 更新一次用量
+const TICKS_PER_USAGE: u32 = 150;
 
 /// 背景工作做完後，回到 UI 執行緒要做的事
 type Finished = Box<dyn FnOnce(&Gui) + Send>;
@@ -73,6 +75,7 @@ struct Gui {
     me: RcWeak<Self>,
     /// 側欄卡片上的 MR（背景查，記在記憶體）
     forge: Arc<Forge>,
+    usage: Arc<usage::Monitor>,
     panel: Panel,
     /// 持有期間命令列知道視窗開著
     _window_lock: Option<File>,
@@ -265,6 +268,10 @@ impl Gui {
             self.refresh();
         }
         inspector::tick(self);
+        usage::apply(self);
+        if self.ticks.get().is_multiple_of(TICKS_PER_USAGE) {
+            usage::refresh(&self.usage, self.context.borrow().clone());
+        }
         while let Ok(finished) = self.jobs.1.try_recv() {
             self.set_busy("");
             finished(self);
@@ -325,6 +332,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         attachments: RefCell::default(),
         me: RcWeak::clone(me),
         forge: Arc::default(),
+        usage: Arc::default(),
         panel,
         _window_lock: window_lock,
         seen: Cell::default(),

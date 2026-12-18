@@ -15,10 +15,11 @@ import { Sidebar } from "pages/sidebar.slint";
 import { InspectorPanel } from "pages/inspector/panel.slint";
 import { ChangeRow, CommitRow, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow } from "pages/inspector/state.slint";
 import { ViewerPage } from "pages/viewer.slint";
+import { StatusBar, Usage, UsagePage, UsageRow } from "pages/usage.slint";
 import { Chrome, TitleBar } from "pages/titlebar.slint";
 import { Attach } from "controls/attach.slint";
 
-export { Chrome, Attach, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, AgentRow, SettingRow, Settings }
+export { Usage, UsageRow, Chrome, Attach, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, AgentRow, SettingRow, Settings }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -37,7 +38,7 @@ export component AppWindow inherits Window {
     in property <string> busy;
     // 正在送出訊息的 session id；送出的狀態畫在按鈕上，不另外寫字
     in property <string> sending;
-    // 0 主畫面、1 設定頁、2 檔案畫面
+    // 0 主畫面、1 設定頁、2 檔案畫面、3 用量
     in-out property <int> page;
 
     callback select(string);
@@ -188,6 +189,14 @@ export component AppWindow inherits Window {
                     height: parent.height;
                 }
 
+                if root.page == 3: UsagePage {
+                    width: parent.width;
+                    height: parent.height;
+                    close => {
+                        root.page = 0;
+                    }
+                }
+
                 if root.page == 0 && root.place.kind == "" && root.detail.id == "": VerticalLayout {
                     alignment: center;
                     spacing: 12px;
@@ -216,6 +225,11 @@ export component AppWindow inherits Window {
         InspectorPanel {
             width: Inspector.right-open ? 360px : 0px;
             visible: Inspector.right-open;
+        }
+    }
+    StatusBar {
+        open => {
+            root.page = 3;
         }
     }
     }

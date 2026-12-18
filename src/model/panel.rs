@@ -102,6 +102,8 @@ pub enum Command {
         staged: bool,
     },
     Rescan,
+    /// 打開用量頁
+    Usage,
 }
 
 /// 側欄卡片上可以開關的資訊

@@ -12,7 +12,7 @@ use crate::actions::Context;
 use crate::actions::inspect::open_file;
 use crate::gui;
 use crate::system::problem::Outcome;
-use app::{panel, probe, settings};
+use app::{panel, probe, settings, usage};
 use output::Output;
 use work::{fileops, inspect, session, todo, workspace};
 
@@ -138,6 +138,12 @@ enum Action {
     /// 看與改設定
     #[command(subcommand)]
     Config(settings::Config),
+    /// token 用量（讀本機的 Claude Code 對話紀錄）
+    Usage {
+        /// 看最近幾天
+        #[arg(long, default_value_t = 14)]
+        days: u16,
+    },
     /// 列出本程式在電腦上的位置
     Paths,
     /// 操作開著的視窗
@@ -208,6 +214,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Search(args) => inspect::search(output, args),
         Action::Git(action) => inspect::git(&context, output, action),
         Action::Config(action) => settings::config(&context, output, action),
+        Action::Usage { days } => usage::show(&context, output, days),
         Action::Paths => {
             settings::paths(&context, output);
             Ok(())

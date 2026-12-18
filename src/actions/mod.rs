@@ -5,6 +5,7 @@ pub mod inspect;
 pub mod session;
 pub mod snapshot;
 pub mod todo;
+pub mod usage;
 pub mod worktree;
 
 use std::env;

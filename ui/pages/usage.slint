@@ -1,0 +1,154 @@
+// 用量：視窗底部的狀態列，點開是最近幾天、各模型、各資料夾的 token 用量
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { IconButton } from "../controls/button.slint";
+import { Card } from "../controls/card.slint";
+import { Caption } from "../controls/field.slint";
+
+export struct UsageRow {
+    name: string,
+    value: string,
+    detail: string,
+    // 長條相對這一組最大值的比例，0～1
+    share: float,
+}
+
+export global Usage {
+    in property <string> status: "讀取用量中…";
+    in property <[UsageRow]> days;
+    in property <[UsageRow]> models;
+    in property <[UsageRow]> projects;
+}
+
+export component StatusBar inherits Rectangle {
+    callback open();
+    height: 26px;
+    background: Theme.sidebar;
+    accessible-role: button;
+    accessible-label: Usage.status;
+    accessible-action-default => { root.open(); }
+    Rectangle {
+        y: 0px;
+        height: 1px;
+        background: Theme.border;
+    }
+    Text {
+        x: 12px;
+        height: parent.height;
+        text: Usage.status;
+        color: touch.has-hover ? Theme.text : Theme.secondary;
+        font-size: Theme.font-small;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.open();
+        }
+    }
+}
+
+// 一組長條：同一個色相比大小，數字直接標在旁邊
+component Bars inherits Card {
+    in property <string> heading;
+    in property <[UsageRow]> rows;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 8px;
+        Text {
+            text: root.heading;
+            color: Theme.text;
+            font-size: Theme.font-heading;
+            font-weight: 600;
+        }
+        if root.rows.length == 0: Caption {
+            text: "還沒有資料。";
+        }
+        for row in root.rows: HorizontalLayout {
+            spacing: 10px;
+            Text {
+                width: 180px;
+                text: row.name;
+                color: Theme.text;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                min-width: 40px;
+                height: 16px;
+                Rectangle {
+                    x: 0px;
+                    y: 3px;
+                    height: 10px;
+                    width: row.share <= 0 ? 0px : max(2px, parent.width * row.share);
+                    border-top-right-radius: 4px;
+                    border-bottom-right-radius: 4px;
+                    background: Theme.accent;
+                }
+            }
+            Text {
+                width: 60px;
+                text: row.value;
+                color: Theme.text;
+                font-size: Theme.font-small;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+            Text {
+                width: 170px;
+                text: row.detail;
+                color: Theme.secondary;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+export component UsagePage inherits VerticalLayout {
+    callback close();
+    spacing: 10px;
+    HorizontalLayout {
+        Text {
+            horizontal-stretch: 1;
+            text: "用量";
+            color: Theme.text;
+            font-size: Theme.font-title;
+            font-weight: 600;
+        }
+        IconButton {
+            icon: @image-url("../icons/close.svg");
+            label: "關閉用量";
+            clicked => {
+                root.close();
+            }
+        }
+    }
+    Caption {
+        text: "長條是輸入＋快取寫入＋輸出的 token，來自本機的 Claude Code 對話紀錄（含不是從本程式開的）；不是訂閱方案的剩餘額度。";
+        wrap: word-wrap;
+    }
+    ScrollView {
+        VerticalLayout {
+            alignment: start;
+            spacing: 12px;
+            padding-right: 12px;
+            Bars {
+                heading: "最近 14 天";
+                rows: Usage.days;
+            }
+            Bars {
+                heading: "模型";
+                rows: Usage.models;
+            }
+            Bars {
+                heading: "資料夾";
+                rows: Usage.projects;
+            }
+        }
+    }
+}

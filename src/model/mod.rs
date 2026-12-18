@@ -6,4 +6,5 @@ pub mod session;
 pub mod settings;
 pub mod todo;
 pub mod trust;
+pub mod usage;
 pub mod workspace;

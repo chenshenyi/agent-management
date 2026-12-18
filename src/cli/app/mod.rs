@@ -3,3 +3,4 @@
 pub mod panel;
 pub mod probe;
 pub mod settings;
+pub mod usage;

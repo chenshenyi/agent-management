@@ -62,6 +62,11 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Toggle { target } => events::toggle(gui, &format!("{DIRECTORY_PREFIX}{}", target.display())),
             Command::Settings { repository } => settings::show(gui, repository.as_deref()),
             Command::Rescan => gui.rescan(),
+            Command::Usage => {
+                if let Some(window) = gui.window.upgrade() {
+                    window.set_page(3);
+                }
+            }
             Command::Sidebar { side, open } => inspector::set_sidebar(gui, side, open),
             Command::Tab { tab } => inspector::set_tab(gui, tab),
             Command::View { path, line } => inspector::show_file(gui, &path, line),

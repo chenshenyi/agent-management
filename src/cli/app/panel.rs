@@ -23,6 +23,8 @@ pub enum Ui {
     },
     /// 重新掃描資料夾
     Rescan,
+    /// 打開用量頁
+    Usage,
     /// 展開側欄
     Show { side: Side },
     /// 收合側欄
@@ -95,6 +97,7 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         Ui::Toggle { path } => Command::Toggle { target: canonical(&path)? },
         Ui::Settings { repo } => Command::Settings { repository: repo.as_deref().map(canonical).transpose()? },
         Ui::Rescan => Command::Rescan,
+        Ui::Usage => Command::Usage,
         Ui::Show { side } => Command::Sidebar { side, open: true },
         Ui::Hide { side } => Command::Sidebar { side, open: false },
         Ui::Tab { tab } => Command::Tab { tab },

@@ -19,14 +19,14 @@
 
 | 位置 | 內容 |
 |---|---|
-| `actions/` | 共用的動作：`session/`（開、回覆、停止、排隊 `queue`、歷史對話 `past`）、`worktree`、`inspect`（右側欄）、`fileops`（檔案增刪改）、`todo` |
+| `actions/` | 共用的動作：`session/`（開、回覆、停止、排隊 `queue`、歷史對話 `past`）、`worktree`、`inspect`（右側欄）、`fileops`（檔案增刪改）、`todo`、`usage` |
 | `model/session/` | session 的資料與狀態推導、狀態檔與鎖、排隊的訊息、claude 參數、對話紀錄（`transcripts`，只讀） |
 | `model/workspace/` | `workspace.json`、資料夾掃描（`scan`）、把樹攤平成列（`tree`）、側欄列的整理（`arrange`：搜尋、導引線、底色層數） |
 | `model/inspect/` | `git/`（狀態、歷史、暫存分區、commit 提示）、`find/`（檔案樹、搜尋、取代、相對路徑工具）、`diff`（diff 與檔案內容變成畫面的行、折行、收合） |
-| `model/` 其他 | `trust`（Claude Code 是否信任某資料夾）、`settings`（設定的定義表，設定頁與 `config` 都照它）、`todo`、`panel`（版面與命令列操作視窗的命令） |
+| `model/` 其他 | `trust`（Claude Code 是否信任某資料夾）、`settings`（設定的定義表，設定頁與 `config` 都照它）、`todo`、`usage/`（token 用量與訂閱額度）、`panel`（版面與命令列操作視窗的命令） |
 | `system/` | 錯誤、XDG 位置、設定檔、git、`gh`（`forge`） |
 | `cli/` | 參數解析與輸出：`app/`（設定、視窗）、`work/`（session、worktree、檔案、git、待辦） |
-| `gui/main/` | 左側欄與中間區：`cards`（卡片）、`view`（資料計算）、`events`、`external`（命令列送來的視窗命令）、`forge`（MR 快取） |
+| `gui/main/` | 左側欄與中間區：`cards`（卡片）、`view`（資料計算）、`events`、`external`（命令列送來的視窗命令）、`forge`（MR 快取）、`usage`（狀態列與用量頁） |
 | `gui/inspector/` | 右側欄與檔案畫面：`tabs/`（文件、搜尋、Git、待辦，檔案操作 `ops`）、`viewer`、`layout`、`selection`、`past` |
 | `gui/` 其他 | `dialogs/`、`settings`、`chrome`（標題列與紅黃綠按鈕） |
 | `ui/` | `controls/`（自繪元件）、`pages/`、`dialogs/`、`icons/` |
