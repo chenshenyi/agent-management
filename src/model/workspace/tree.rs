@@ -106,7 +106,7 @@ impl<'data> Builder<'data> {
         for (_, state) in self.sessions.get(directory).into_iter().flatten() {
             match state {
                 State::Running | State::InTerminal => running += 1,
-                State::NeedsApproval | State::Failed => attention += 1,
+                State::NeedsApproval | State::Failed | State::WaitingLimit => attention += 1,
                 State::Done | State::Interrupted | State::Idle => {}
             }
         }

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::actions::session::Launch;
 use crate::actions::session::{open as terminal, past, run as headless};
-use crate::actions::{Context, session, snapshot};
+use crate::actions::{Context, session, snapshot, usage};
 use crate::cli::output::Output;
 use crate::model::session::{Session, State, claude, queue as pending, transcripts};
 use crate::system::problem::{Outcome, Problem};
@@ -110,6 +110,10 @@ pub fn show(context: &Context, output: Output, id: &str) -> Outcome {
     let state = context.store.state(&found.id)?;
     let log = match state {
         State::Failed => context.store.log_tail(&found.id),
+        State::WaitingLimit => context
+            .store
+            .waiting_until(&found.id)
+            .map_or_default(|until| format!("用量上限，{} 之後自動接著做", usage::clock(until))),
         State::NeedsApproval => context.store.approval_notice(&found.id),
         State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => String::new(),
     };

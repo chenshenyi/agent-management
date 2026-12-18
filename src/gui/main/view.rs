@@ -11,6 +11,7 @@ use super::super::ui::{AppWindow, Detail, Inspector, Place};
 use super::cards::{self, Chips};
 use super::events::DIRECTORY_PREFIX;
 use crate::actions::Context;
+use crate::actions::usage;
 use crate::model::session::{Session, State};
 use crate::model::session::{claude, queue, transcripts};
 use crate::model::workspace::tree::{self, Item, Line, Snapshot};
@@ -42,7 +43,7 @@ fn detail(shown: Shown) -> Detail {
         state: state.label().into(),
         model: if model.is_empty() { "預設".into() } else { model.into() },
         effort: if effort.is_empty() { "預設".into() } else { effort.into() },
-        running: state == State::Running,
+        running: matches!(state, State::Running | State::WaitingLimit),
         in_terminal: state == State::InTerminal,
         ..Detail::default()
     };
@@ -91,23 +92,26 @@ pub fn compute(
     let nothing_collapsed = BTreeSet::new();
     let lines = tree::lines(snapshot, &workspace, &sessions, if searching { &nothing_collapsed } else { collapsed });
     let lines = arrange::filter(lines, filter);
-    let detail = if let Some((session, state)) = sessions.into_iter().find(|(one, _)| selected == session_key(&one.id))
-    {
-        let log = match state {
-            State::Failed => context.store.log_tail(&session.id),
-            State::NeedsApproval => context.store.approval_notice(&session.id),
-            State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => String::new(),
+    let detail =
+        if let Some((session, state)) = sessions.into_iter().find(|(one, _)| selected == session_key(&one.id)) {
+            let log = match state {
+                State::Failed => context.store.log_tail(&session.id),
+                State::WaitingLimit => context.store.waiting_until(&session.id).map_or_default(|until| {
+                    format!("用量上限，{} 之後自動接著做；不想等就按停止。", usage::clock(until))
+                }),
+                State::NeedsApproval => context.store.approval_notice(&session.id),
+                State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => String::new(),
+            };
+            let config = claude::config_directory(&context.local.home);
+            let last_reply = transcripts::last_reply_of(&config, &session.id).unwrap_or_default();
+            let chosen = claude::for_session(&context.config.claude, &session);
+            let model = chosen.model.unwrap_or_default();
+            let queued = queue::load(&context.store, &session.id)?;
+            let queued = queued.iter().map(|one| one.prompt.lines().next().unwrap_or_default().into()).collect();
+            Some(Shown { session, state, log, last_reply, model, effort: chosen.effort, queued })
+        } else {
+            None
         };
-        let config = claude::config_directory(&context.local.home);
-        let last_reply = transcripts::last_reply_of(&config, &session.id).unwrap_or_default();
-        let chosen = claude::for_session(&context.config.claude, &session);
-        let model = chosen.model.unwrap_or_default();
-        let queued = queue::load(&context.store, &session.id)?;
-        let queued = queued.iter().map(|one| one.prompt.lines().next().unwrap_or_default().into()).collect();
-        Some(Shown { session, state, log, last_reply, model, effort: chosen.effort, queued })
-    } else {
-        None
-    };
     Ok(Frame { lines, roots: workspace.roots, selected, detail })
 }
 

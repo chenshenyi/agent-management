@@ -1,4 +1,4 @@
-# 格式（session 版本 4、workspace 版本 1）
+# 格式（session 版本 5、workspace 版本 1）
 
 ## 結果
 
@@ -10,11 +10,11 @@
 ## 狀態檔
 
 `<id>` 也是 Claude Code 的 session id。同一個 `sessions/<id>/` 依性質分在三個 XDG 位置：`data`（`session.json`、
-`queue.json`、`prompt.txt`、`pending.txt`、`access.txt`）、`state`（`exit.json`、`queue.lock`、`run.lock`、`holder.json`、`run.log`）、
+`queue.json`、`prompt.txt`、`pending.txt`、`access.txt`）、`state`（`exit.json`、`waiting.json`、`queue.lock`、`run.lock`、`holder.json`、`run.log`）、
 `cache`（`open.command`、`plugin/`、終端機腳本）。
 
 `state` 另有不屬於單一 session 的：`window.json`（版面與搜尋選項）、`window.lock`、`panel/`（給視窗的命令）、
-`workspace.lock`、`migrated`（舊資料搬過的記號）。
+`workspace.lock`、`limits.json`（最近一次看到的訂閱額度）、`migrated`（舊資料搬過的記號）。
 
 | 檔案 | 內容 |
 |---|---|
@@ -25,10 +25,12 @@
 | `pending.txt` | 等終端機帶給 claude 的第一句話；對話建起來後刪掉 |
 | `prompt.txt`、`run.log` | 最近一次的指示、claude 的輸出（失敗時畫面顯示最後 20 行） |
 | `open.command` | 終端機腳本 |
+| `run.json` | 最近一次 claude 的輸出（`stream-json`，一行一個事件） |
+| `waiting.json` | 額度用完、背景行程在等的重置時間（Unix 秒） |
 
 ## 狀態推導
 
-鎖被持有時是「執行中」或「終端機中」；否則看 `exit.json`：有被拒絕的動作是「需要確認」、結束碼 0 是「完成」、其他是「失敗」、
+鎖被持有時是「執行中」（有 `waiting.json` 是「等額度恢復」）或「終端機中」；否則看 `exit.json`：有被拒絕的動作是「需要確認」、結束碼 0 是「完成」、其他是「失敗」、
 沒有這個檔是「中斷」；從沒給過背景任務（沒有 `prompt.txt`）的是「閒置」。結果內容不影響狀態。
 
 ## workspace.json

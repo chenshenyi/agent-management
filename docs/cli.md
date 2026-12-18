@@ -42,12 +42,12 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 用 App 開啟檔案 | `open-file <路徑>` | |
 | 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]` | |
 | 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help}` |
-| 底部狀態列與用量頁（`ui usage` 打開） | `usage [--days <n>]` | `{today, total, days, models, projects}`，每組是 `{name, tokens: {input, output, cache_write, cache_read, replies}}` |
+| 底部狀態列與用量頁（`ui usage` 打開） | `usage [--days <n>]` | `{limits, today, total, days, models, projects}`，每組是 `{name, tokens: {input, output, cache_write, cache_read, replies}}` |
 | （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, worktrees}` |
 | 點側欄、打開設定 | `ui usage`、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--repo]`、`ui rescan` | |
 
 `launch` 是 `background`（背景執行）、`queued`（排在執行中的這一輪後面）、`terminal`、`untrusted`（資料夾沒信任過，改開終端機等人確認）或 `none`（只建立）。
-`state` 是 `running`、`in_terminal`、`done`、`needs_approval`、`failed`、`interrupted`、`idle`。
+`state` 是 `running`、`waiting_limit`、`in_terminal`、`done`、`needs_approval`、`failed`、`interrupted`、`idle`。
 
 `config set` 的清單類設定（`terminal.command`、`claude.extra_args`）一個值是一項；值以 `-` 開頭時直接接在鍵後面即可。
 

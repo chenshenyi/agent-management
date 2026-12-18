@@ -23,6 +23,10 @@ pub fn show(context: &Context, output: Output, days: u16) -> Outcome {
     }
     let report = usage::report(context, &mut Scanner::default(), days);
     let mut lines = vec![line("今天", report.today), line(&format!("最近 {} 天", report.days.len()), report.total)];
+    let quota = usage::quota(&report);
+    if !quota.is_empty() {
+        lines.push(format!("額度  {quota}"));
+    }
     let mut section = |title: &str, shares: &[Share]| {
         lines.push(format!("\n{title}"));
         lines.extend(shares.iter().map(|one| line(&one.name, one.tokens)));

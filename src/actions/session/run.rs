@@ -8,18 +8,28 @@ use std::process::Stdio;
 use std::thread;
 use std::time::Duration;
 
-use crate::actions::{Context, executable};
+use jiff::Timestamp;
+
+use crate::actions::{Context, executable, usage};
 use crate::model::session::queue;
 use crate::model::session::{
     Exit, Mode, Session, claude,
     store::{LOG, OUTPUT, PROMPT},
 };
+use crate::model::usage::limits;
 use crate::system::claude::supports;
 use crate::system::paths;
 use crate::system::problem::{Outcome, Problem};
 
 const WAIT_STEP: Duration = Duration::from_millis(50);
 const WAIT_ATTEMPTS: u32 = 100;
+/// 等額度時多久看一次時間；看牆上時間，電腦睡過也不會多等
+const LIMIT_POLL: Duration = Duration::from_secs(15);
+/// 重置時間之後再多等一下，避免剛好早一步
+const LIMIT_MARGIN: i64 = 60;
+/// 同一次執行最多接著做幾次，避免一直失敗一直重來
+const LIMIT_RETRIES: u32 = 5;
+const CONTINUE: &str = "剛才因為用量上限中斷了。請接著把還沒做完的做完。";
 
 /// 給 session 一段提示詞並在背景執行；session 使用中時拒絕
 pub fn start(context: &Context, session: &Session, prompt: &str) -> Outcome {
@@ -61,9 +71,20 @@ pub fn execute(context: &Context, id: &str) -> Outcome {
     let mut session = context.store.find(id)?;
     let lease = context.store.acquire(&session.id, Mode::Headless)?;
     // 一輪成功就接著送排隊中的訊息；失敗或需要確認時停下來，佇列留著
+    let mut retries = 0;
     let (result, denied) = loop {
         let result = run_claude(context, &session);
-        let (code, denied) = result.as_ref().map_or((None, Vec::new()), Clone::clone);
+        let (code, denied, limited) =
+            result.as_ref().map_or((None, Vec::new(), None), |one| (one.code, one.denied.clone(), one.limited));
+        if let Some(resets_at) = limited
+            && context.config.claude.on_limit == "resume"
+            && retries < LIMIT_RETRIES
+        {
+            retries += 1;
+            wait_for_limit(context, &session, resets_at)?;
+            session = context.store.find(id)?;
+            continue;
+        }
         // 持有佇列鎖直到放掉 run.lock，這段期間送的訊息才不會排進已經沒人收的佇列
         let _queue = queue::lock(&context.store, &session.id)?;
         if code == Some(0) && denied.is_empty() {
@@ -90,8 +111,32 @@ pub fn execute(context: &Context, id: &str) -> Outcome {
     result.map(drop)
 }
 
-/// 結束碼與被拒絕的動作
-type Finished = (Option<i32>, Vec<String>);
+/// 一輪的結果
+struct Finished {
+    code: Option<i32>,
+    /// 被拒絕的動作
+    denied: Vec<String>,
+    /// 額度用完時的重置時間（Unix 秒）
+    limited: Option<i64>,
+}
+
+/// 持有鎖等到額度重置（按停止會整組結束），然後換成「接著做」的提示詞
+fn wait_for_limit(context: &Context, session: &Session, resets_at: i64) -> Outcome {
+    let store = &context.store;
+    let until = resets_at.saturating_add(LIMIT_MARGIN);
+    store.set_waiting(&session.id, Some(until))?;
+    store.append_log(&session.id, &format!("額度用完，{} 之後接著做", usage::clock(until)))?;
+    while Timestamp::now().as_second() < until {
+        thread::sleep(LIMIT_POLL);
+    }
+    store.set_waiting(&session.id, None)?;
+    // 對話還沒建起來的話，原本的任務要再給一次
+    if claude::conversation_exists(&context.local.home, &session.id) {
+        let prompt_file = store.data_directory(&session.id).join(PROMPT);
+        fs::write(&prompt_file, CONTINUE).map_err(|error| Problem::io("寫入", &prompt_file, &error))?;
+    }
+    Ok(())
+}
 
 fn run_claude(context: &Context, session: &Session) -> Outcome<Finished> {
     let directory = context.store.state_directory(&session.id);
@@ -104,11 +149,20 @@ fn run_claude(context: &Context, session: &Session) -> Outcome<Finished> {
     let outcome = spawn_and_wait(context, session, &log).map(|code| {
         let output = context.store.state_directory(&session.id).join(OUTPUT);
         let parsed = fs::read_to_string(&output).ok().and_then(|text| claude::parse_output(&text));
-        // 記錄裡放人看得懂的回覆；不是 JSON 的（例：啟動就失敗）原樣留著
-        let text =
-            parsed.as_ref().map_or_else(|| fs::read_to_string(&output).unwrap_or_default(), |one| one.reply.clone());
+        let raw = fs::read_to_string(&output).unwrap_or_default();
+        let limits = limits::parse(&raw);
+        if let Some(seen) = &limits {
+            limits::save(&context.local.state(), seen);
+        }
+        // 記錄裡放人看得懂的回覆；沒有結果的（例：啟動就失敗）只留不是事件的行
+        let text = parsed.as_ref().map_or_else(
+            || raw.lines().filter(|line| !line.starts_with('{')).collect::<Vec<_>>().join("\n"),
+            |one| one.reply.clone(),
+        );
         drop(writeln!(log, "{text}"));
-        (code, parsed.map_or_default(|one| one.denied))
+        let failed = parsed.as_ref().is_some_and(|one| one.failed);
+        let limited = limits.filter(|_| failed).and_then(|one| one.exhausted_until());
+        Finished { code, denied: parsed.map_or_default(|one| one.denied), limited }
     });
     if let Err(problem) = &outcome {
         writeln!(log, "{problem}").map_err(|error| Problem::io("寫入", &log_path, &error))?;

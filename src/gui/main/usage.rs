@@ -68,9 +68,11 @@ pub fn apply(gui: &Gui) {
     let context = gui.context.borrow();
     let page = window.global::<Usage<'_>>();
     let today = report.today;
+    let quota = usage::quota(&report);
+    let used = if quota.is_empty() { String::new() } else { format!("額度 {quota}　｜　") };
     page.set_status(
         format!(
-            "今日 token　輸出 {} · 輸入 {} · 快取寫入 {} · 快取讀取 {}",
+            "{used}今日 token　輸出 {} · 輸入 {} · 快取寫入 {} · 快取讀取 {}",
             compact(today.output),
             compact(today.input),
             compact(today.cache_write),

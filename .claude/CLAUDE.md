@@ -68,4 +68,7 @@
   所以選單掛 Control+C 等快捷鍵時，程式送出的 Cmd+C 會被選單搶走，輸入框的拷貝、剪下、全選、還原、重做都不會動（只有沒掛快捷鍵的貼上能用）。
   已移除「編輯」選單（`ui/app.slint`），輸入框的拷貝、貼上等直接呼叫 TextInput 的函式（`copy()`、`paste()`…），右鍵選單也一樣。依原始碼推論，未實機測。
 
+- 2026-12-18（claude 2.1.352）：`-p --output-format stream-json --verbose` 有 `rate_limit_event`，`rate_limit_info` 帶
+  `status`、`resetsAt`（Unix 秒）、`unifiedWindows.five_hour／seven_day.utilization`；只實測到 `allowed`，額度用完的 `rejected` 沒實測。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

@@ -110,8 +110,10 @@ pub fn headless_args(config: &Claude, id: &str, exists: bool, stable_prompt: boo
     let mut args = vec![
         "--print".to_owned(),
         // 結果裡才有被拒絕的動作清單（`parse_output`）
+        // 一行一個事件：結果在最後，額度狀態是中間的 `rate_limit_event`（`model::usage::limits`）
         "--output-format".to_owned(),
-        "json".to_owned(),
+        "stream-json".to_owned(),
+        "--verbose".to_owned(),
         "--permission-mode".to_owned(),
         config.permission_mode.clone(),
         "--permission-prompts".to_owned(),
@@ -139,23 +141,28 @@ pub fn terminal_args(
     args
 }
 
-/// `--print --output-format json` 的結果
+/// `--print --output-format stream-json` 的結果
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Output {
     pub reply: String,
     /// 因為需要確認而被拒絕的動作，一個一行
     pub denied: Vec<String>,
+    pub failed: bool,
 }
 
 /// 讀無頭執行的輸出；不是 JSON（例：執行就失敗）時回傳 `None`
 pub fn parse_output(text: &str) -> Option<Output> {
-    let value: serde_json::Value = text.lines().rev().find_map(|line| serde_json::from_str(line).ok())?;
+    let value = text.lines().rev().find_map(|line| {
+        let value: serde_json::Value = serde_json::from_str(line).ok()?;
+        value.get("result").is_some().then_some(value)
+    })?;
+    let failed = value.get("is_error").and_then(serde_json::Value::as_bool).unwrap_or_default();
     let reply = value.get("result").and_then(|one| one.as_str()).unwrap_or_default().to_owned();
     let denied = value
         .get("permission_denials")
         .and_then(|one| one.as_array())
         .map_or_default(|all| all.iter().map(denial).collect());
-    Some(Output { reply, denied })
+    Some(Output { reply, denied, failed })
 }
 
 fn denial(item: &serde_json::Value) -> String {

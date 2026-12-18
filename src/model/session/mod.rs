@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 pub const PROVIDER: &str = "claude";
 
 /// 狀態檔的格式版本（docs/formats.md）
-pub const FORMAT_VERSION: u32 = 4;
+pub const FORMAT_VERSION: u32 = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {
@@ -67,6 +67,8 @@ pub struct Exit {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
     Running,
+    /// 額度用完，背景行程在等重置後接著做
+    WaitingLimit,
     InTerminal,
     Done,
     /// 有動作因為背景執行沒人能按確認而被拒絕，要在終端機接手才能繼續
@@ -97,6 +99,7 @@ impl State {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Running => "running",
+            Self::WaitingLimit => "waiting_limit",
             Self::InTerminal => "in_terminal",
             Self::Done => "done",
             Self::NeedsApproval => "needs_approval",
@@ -109,6 +112,7 @@ impl State {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Running => "執行中",
+            Self::WaitingLimit => "等額度恢復",
             Self::InTerminal => "終端機中",
             Self::Done => "完成",
             Self::NeedsApproval => "需要確認",

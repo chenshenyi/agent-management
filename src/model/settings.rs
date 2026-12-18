@@ -6,6 +6,7 @@ use crate::system::config::{Change, Config};
 const PERMISSION_MODES: [&str; 6] = ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 const WHEN_DENIED: [&str; 2] = ["terminal", "notice"];
+const ON_LIMIT: [&str; 2] = ["resume", "notice"];
 const MODELS: [&str; 4] = ["haiku", "sonnet", "opus", "fable"];
 /// 各副檔名用的 App：`open.files.<副檔名>`
 pub const FILES_PREFIX: &str = "open.files.";
@@ -45,7 +46,7 @@ const fn setting(key: &'static str, section: Section, label: &'static str, help:
     Setting { key, section, label, help, kind }
 }
 
-pub const SETTINGS: [Setting; 13] = [
+pub const SETTINGS: [Setting; 14] = [
     setting("terminal.app", Section::Terminal, "終端機 App", "「終端機」以外的沒有實測過", Kind::App),
     setting(
         "terminal.command",
@@ -76,6 +77,13 @@ pub const SETTINGS: [Setting; 13] = [
         "需要確認時",
         "terminal：自動開終端機接手，在那裡按確認；notice：只在 session 頁提醒",
         Kind::Choice(&WHEN_DENIED),
+    ),
+    setting(
+        "claude.on_limit",
+        Section::Run,
+        "額度用完時",
+        "resume：等額度重置後自動接著做（按停止可取消）；notice：停下來",
+        Kind::Choice(&ON_LIMIT),
     ),
     setting(
         "claude.extra_args",
@@ -114,6 +122,7 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
         "claude.effort" => one(&config.claude.effort),
         "claude.permission_mode" => one(&config.claude.permission_mode),
         "claude.when_denied" => one(&config.claude.when_denied),
+        "claude.on_limit" => one(&config.claude.on_limit),
         "claude.extra_args" => config.claude.extra_args.clone(),
         "open.folder" => one(&config.open.folder),
         "open.text" => one(&config.open.text),

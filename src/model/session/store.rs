@@ -20,6 +20,8 @@ const EXIT: &str = "exit.json";
 const HOLDER: &str = "holder.json";
 const LOCK: &str = "run.lock";
 const PENDING: &str = "pending.txt";
+/// 額度用完、正在等的重置時間（Unix 秒）；只在 `run.lock` 被持有時有意義
+const WAITING: &str = "waiting.json";
 /// 這一輪要讓 claude 多能讀的資料夾（附件所在），一行一個
 const ACCESS: &str = "access.txt";
 pub const LOG: &str = "run.log";
@@ -164,6 +166,21 @@ impl Store {
             .map_err(|error| Problem::io("寫入", &path, &error))
     }
 
+    pub fn waiting_until(&self, id: &str) -> Option<i64> {
+        read_json(&self.state_directory(id).join(WAITING)).ok().flatten()
+    }
+
+    pub fn set_waiting(&self, id: &str, until: Option<i64>) -> Outcome {
+        let path = self.state_directory(id).join(WAITING);
+        let Some(until) = until else {
+            return match fs::remove_file(&path) {
+                Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io("刪除", &path, &error)),
+                _ => Ok(()),
+            };
+        };
+        write_json(&path, &until)
+    }
+
     pub fn exit(&self, id: &str) -> Outcome<Option<Exit>> {
         read_json(&self.state_directory(id).join(EXIT))
     }
@@ -223,6 +240,7 @@ impl Store {
             self.state_directory(id).join(EXIT),
             self.state_directory(id).join(LOG),
             self.state_directory(id).join(OUTPUT),
+            self.state_directory(id).join(WAITING),
         ];
         for path in stale {
             match fs::remove_file(&path) {
@@ -290,6 +308,9 @@ impl Store {
         let state = State::derive(holder, self.exit(id)?.as_ref());
         // 沒給過背景任務就沒有「中斷」可言
         let idle = state == State::Interrupted && !self.data_directory(id).join(PROMPT).exists();
+        if state == State::Running && self.waiting_until(id).is_some() {
+            return Ok(State::WaitingLimit);
+        }
         Ok(if idle { State::Idle } else { state })
     }
 }

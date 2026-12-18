@@ -98,6 +98,8 @@ pub struct Claude {
     pub effort: String,
     /// 背景執行有動作因為需要確認被拒絕時：`terminal` 自動開終端機接手，`notice` 只在 session 頁提醒
     pub when_denied: String,
+    /// 額度用完時：`resume` 等重置後自動接著做，`notice` 停下來
+    pub on_limit: String,
     /// 每次啟動 claude 都加上的參數
     pub extra_args: Vec<String>,
 }
@@ -116,6 +118,7 @@ impl Default for Claude {
             permission_mode: "acceptEdits".to_owned(),
             effort: String::new(),
             when_denied: "terminal".to_owned(),
+            on_limit: "resume".to_owned(),
             extra_args: Vec::new(),
         }
     }

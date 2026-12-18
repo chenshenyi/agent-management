@@ -1,5 +1,7 @@
 //! token 用量：從 Claude Code 存在磁碟上的對話紀錄（只讀）加總每一則回覆的 `message.usage`。
 
+pub mod limits;
+
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
@@ -45,8 +47,10 @@ pub struct Share {
     pub tokens: Tokens,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Report {
+    /// 最近一次背景執行看到的訂閱額度
+    pub limits: Option<limits::Limits>,
     pub today: Tokens,
     /// 期間內的總和
     pub total: Tokens,
