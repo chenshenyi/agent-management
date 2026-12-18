@@ -12,7 +12,7 @@ use crate::actions::Context;
 use crate::actions::inspect::open_file;
 use crate::gui;
 use crate::system::problem::Outcome;
-use app::{panel, probe, settings, usage};
+use app::{panel, probe, settings, system, usage};
 use output::Output;
 use work::{fileops, inspect, session, todo, workspace};
 
@@ -144,6 +144,12 @@ enum Action {
         #[arg(long, default_value_t = 14)]
         days: u16,
     },
+    /// 系統效能（CPU、記憶體、磁碟、網路、電池）
+    System {
+        /// 改成打開「活動監視器」
+        #[arg(long)]
+        activity_monitor: bool,
+    },
     /// 列出本程式在電腦上的位置
     Paths,
     /// 操作開著的視窗
@@ -215,6 +221,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Git(action) => inspect::git(&context, output, action),
         Action::Config(action) => settings::config(&context, output, action),
         Action::Usage { days } => usage::show(&context, output, days),
+        Action::System { activity_monitor } => system::show(output, activity_monitor),
         Action::Paths => {
             settings::paths(&context, output);
             Ok(())

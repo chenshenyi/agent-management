@@ -104,6 +104,19 @@ pub enum Command {
     Rescan,
     /// 打開用量頁
     Usage,
+    /// 不休眠的模式（視窗開著時有效）
+    Awake {
+        mode: AwakeMode,
+    },
+}
+
+/// 不休眠：螢幕保持亮、螢幕可關閉，或照系統設定
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum AwakeMode {
+    Off,
+    Display,
+    System,
 }
 
 /// 側欄卡片上可以開關的資訊

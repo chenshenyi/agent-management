@@ -9,6 +9,7 @@ use slint::ComponentHandle as _;
 use super::super::ui::Usage;
 use super::super::{Gui, inspector, settings};
 use super::events::{self, DIRECTORY_PREFIX};
+use super::system;
 use crate::model::panel::Command;
 use crate::system::config::Config;
 
@@ -65,6 +66,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Toggle { target } => events::toggle(gui, &format!("{DIRECTORY_PREFIX}{}", target.display())),
             Command::Settings { repository } => settings::show(gui, repository.as_deref()),
             Command::Rescan => gui.rescan(),
+            Command::Awake { mode } => system::set_awake(gui, mode),
             Command::Usage => {
                 if let Some(window) = gui.window.upgrade() {
                     window.set_page(3);

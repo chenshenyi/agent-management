@@ -1,0 +1,150 @@
+// 視窗底部的狀態列：左邊是額度（點一下打開用量頁），右邊是不休眠與系統效能
+
+import { Theme } from "../theme.slint";
+import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { Card } from "../controls/card.slint";
+import { Usage } from "usage.slint";
+
+export global System {
+    in property <string> cpu: "–";
+    in property <[string]> lines;
+    // off、display、system
+    in property <string> awake: "off";
+    callback toggle-awake(string);
+    callback open-activity-monitor();
+}
+
+// 狀態列上可以點的一小格
+component Item inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+    width: label.preferred-width + 16px;
+    border-radius: 6px;
+    background: root.active ? Theme.accent-soft : touch.has-hover ? Theme.control : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    label := Text {
+        text: root.text;
+        color: root.active ? Theme.accent : Theme.secondary;
+        font-size: Theme.font-small;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component StatusBar inherits Rectangle {
+    callback open();
+    height: 26px;
+    background: Theme.sidebar;
+    Rectangle {
+        y: 0px;
+        height: 1px;
+        background: Theme.border;
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        spacing: 8px;
+        quota := Rectangle {
+            horizontal-stretch: 1;
+            accessible-role: button;
+            accessible-label: "用量";
+            accessible-action-default => { root.open(); }
+            HorizontalLayout {
+                spacing: 20px;
+                alignment: start;
+                if Usage.limits.length == 0: Text {
+                    text: Usage.updated;
+                    color: Theme.secondary;
+                    font-size: Theme.font-small;
+                    vertical-alignment: center;
+                }
+                for limit in Usage.limits: HorizontalLayout {
+                    spacing: 4px;
+                    Text {
+                        text: round(limit.percent) + "%";
+                        // 快用完時換色
+                        color: limit.percent >= 95 ? Theme.danger : limit.percent >= 80 ? Theme.warning : Theme.text;
+                        font-size: Theme.font-small;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: limit.short-name + "（" + limit.reset-time + "）";
+                        color: Theme.secondary;
+                        font-size: Theme.font-small;
+                        vertical-alignment: center;
+                    }
+                }
+                if Usage.failed && Usage.limits.length > 0: Text {
+                    text: "更新失敗";
+                    color: Theme.warning;
+                    font-size: Theme.font-small;
+                    vertical-alignment: center;
+                }
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.open(); }
+            }
+        }
+        awake-item := Item {
+            text: System.awake == "display" ? "不休眠：螢幕亮" : System.awake == "system" ? "不休眠：螢幕可關" : "不休眠：關";
+            active: System.awake != "off";
+            clicked => { awake-menu.show({ x: awake-item.x, y: 0px }); }
+        }
+        cpu-item := Item {
+            text: "CPU " + System.cpu;
+            clicked => { details.show(); }
+        }
+    }
+    awake-menu := ContextMenuArea {
+        enabled: false;
+        // 錨點放在左上角（沒指定位置的子元素會置中），show 的座標才對得上按鈕
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        Menu {
+            MenuItem {
+                title: "螢幕保持亮";
+                checkable: true;
+                checked: System.awake == "display";
+                activated => { System.toggle-awake("display"); }
+            }
+            MenuItem {
+                title: "螢幕可關閉";
+                checkable: true;
+                checked: System.awake == "system";
+                activated => { System.toggle-awake("system"); }
+            }
+        }
+    }
+    details := PopupWindow {
+        x: root.width - self.width - 8px;
+        y: -self.height - 4px;
+        width: 280px;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        Card {
+            VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+                for line in System.lines: Text {
+                    text: line;
+                    color: Theme.text;
+                    font-size: Theme.font-small;
+                }
+                ActionButton {
+                    text: "打開活動監視器…";
+                    kind: ButtonStyle.ghost;
+                    clicked => { System.open-activity-monitor(); }
+                }
+            }
+        }
+    }
+}

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 
 use crate::actions::Context;
-use crate::model::panel::{Command, DisplayItem, GitSection, ListStyle, Panel, Side, Tab};
+use crate::model::panel::{AwakeMode, Command, DisplayItem, GitSection, ListStyle, Panel, Side, Tab};
 use crate::system::problem::{Outcome, Problem};
 
 #[derive(Debug, Subcommand)]
@@ -25,6 +25,8 @@ pub enum Ui {
     Rescan,
     /// 打開用量頁
     Usage,
+    /// 不休眠：`display` 螢幕保持亮、`system` 螢幕可關閉、`off` 照系統設定
+    Awake { mode: AwakeMode },
     /// 展開側欄
     Show { side: Side },
     /// 收合側欄
@@ -98,6 +100,7 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         Ui::Settings { repo } => Command::Settings { repository: repo.as_deref().map(canonical).transpose()? },
         Ui::Rescan => Command::Rescan,
         Ui::Usage => Command::Usage,
+        Ui::Awake { mode } => Command::Awake { mode },
         Ui::Show { side } => Command::Sidebar { side, open: true },
         Ui::Hide { side } => Command::Sidebar { side, open: false },
         Ui::Tab { tab } => Command::Tab { tab },

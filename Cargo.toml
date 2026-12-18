@@ -34,6 +34,13 @@ slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
 # 讀紅黃綠按鈕在視窗裡的實際位置，標題區才對得齊（`gui/chrome.rs`）；版本跟 winit 用的同一組
 objc2 = "0.5.3"
 objc2-app-kit = { version = "0.2.2", features = ["NSButton", "NSControl", "NSResponder", "NSView", "NSWindow"] }
+# 狀態列的系統效能讀值（`system/metrics`）：Mach、網路介面
+libc = "0.2.191"
+mach2 = "0.7.0"
+# 電池、耗電、磁碟讀寫（IORegistry）與磁碟容量
+objc2-io-kit = "0.3.2"
+objc2-core-foundation = "0.3.2"
+objc2-foundation = "0.3.2"
 # 視窗裡選 repo 資料夾（macOS 原生對話框）
 rfd = "0.18.0"
 

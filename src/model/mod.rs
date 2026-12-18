@@ -2,6 +2,7 @@
 
 pub mod inspect;
 pub mod panel;
+pub mod performance;
 pub mod session;
 pub mod settings;
 pub mod todo;

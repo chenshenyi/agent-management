@@ -43,6 +43,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]` | |
 | 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help}` |
 | 底部狀態列與用量頁（`ui usage` 打開） | `usage [--days <n>]` | `{quota: {updated_at, limits: [{kind, percent, resets_at, model, tokens}]}, today, total, days, models, projects}`，每組是 `{name, tokens: {input, output, cache_write, cache_read, replies}}` |
+| 狀態列的 CPU（點開是系統效能）、打開活動監視器 | `system [--activity-monitor]` | `{cpu, lines}`（`cpu` 是 0～1） |
+| 狀態列的不休眠 | `ui awake off｜display｜system` | |
 | （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, worktrees}` |
 | 點側欄、打開設定 | `ui usage`、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--repo]`、`ui rescan` | |
 

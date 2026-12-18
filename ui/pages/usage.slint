@@ -1,4 +1,4 @@
-// 用量：視窗底部的狀態列，點開是最近幾天、各模型、各資料夾的 token 用量
+// 用量頁：目前額度，與最近幾天、各模型、各資料夾的 token 用量（底部狀態列在 statusbar.slint）
 
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
@@ -52,62 +52,6 @@ component Meter inherits Rectangle {
         width: parent.width * clamp(root.percent / 100, 0, 1);
         border-radius: 4px;
         background: root.percent >= 95 ? Theme.danger : root.percent >= 80 ? Theme.warning : Theme.accent;
-    }
-}
-
-// 目前各段額度的已用比例與重置時間；點一下打開用量頁
-export component StatusBar inherits Rectangle {
-    callback open();
-    height: 26px;
-    background: Theme.sidebar;
-    accessible-role: button;
-    accessible-label: "用量";
-    accessible-action-default => { root.open(); }
-    Rectangle {
-        y: 0px;
-        height: 1px;
-        background: Theme.border;
-    }
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 20px;
-        alignment: start;
-        if Usage.limits.length == 0: Text {
-            text: Usage.updated;
-            color: Theme.secondary;
-            font-size: Theme.font-small;
-            vertical-alignment: center;
-        }
-        for limit in Usage.limits: HorizontalLayout {
-            spacing: 4px;
-            Text {
-                text: round(limit.percent) + "%";
-                // 快用完時換色
-                color: limit.percent >= 95 ? Theme.danger : limit.percent >= 80 ? Theme.warning : Theme.text;
-                font-size: Theme.font-small;
-                font-weight: 700;
-                vertical-alignment: center;
-            }
-            Text {
-                text: limit.short-name + "（" + limit.reset-time + "）";
-                color: Theme.secondary;
-                font-size: Theme.font-small;
-                vertical-alignment: center;
-            }
-        }
-        if Usage.failed && Usage.limits.length > 0: Text {
-            text: "更新失敗";
-            color: Theme.warning;
-            font-size: Theme.font-small;
-            vertical-alignment: center;
-        }
-    }
-    TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.open();
-        }
     }
 }
 
