@@ -6,9 +6,30 @@ import { Caption, TextField } from "../../controls/field.slint";
 
 component Line inherits Rectangle {
     in property <TodoRow> item;
+    callback add-child();
     height: max(32px, layout.preferred-height + 8px);
+    // 右鍵：改類型、加子項目
+    ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: "新增子項目";
+                activated => { root.add-child(); }
+            }
+            MenuSeparator { }
+            for choice in [
+                { kind: "todo", title: "一般待辦" },
+                { kind: "decision", title: "等你決定" },
+                { kind: "review", title: "等 review" },
+                { kind: "running", title: "AI 進行中" },
+            ]: MenuItem {
+                title: choice.title;
+                checkable: true;
+                checked: root.item.kind == choice.kind;
+                activated => { Inspector.set-todo-kind(root.item.id, choice.kind); }
+            }
+        }
     layout := HorizontalLayout {
-        padding-left: 4px;
+        padding-left: 4px + min(root.item.depth, 6) * Theme.indent;
         padding-right: 2px;
         spacing: 8px;
         // 勾選框：點一下切換完成
@@ -34,6 +55,26 @@ component Line inherits Rectangle {
                 }
             }
         }
+        // 停住的原因：完成的不再標
+        if !root.item.done && root.item.kind != "todo": Rectangle {
+            width: 14px;
+            Image {
+                source: root.item.kind == "decision" ? @image-url("../../icons/question.svg")
+                    : root.item.kind == "review" ? @image-url("../../icons/eye.svg")
+                    : @image-url("../../icons/spinner.svg");
+                colorize: root.item.kind == "running" ? Theme.accent : Theme.warning;
+                width: 14px;
+                height: 14px;
+                y: (parent.height - self.height) / 2;
+                transform-rotation: root.item.kind == "running" ? mod(animation-tick(), 900ms) / 900ms * 360deg : 0deg;
+                accessible-label: root.item.kind == "decision" ? "等你決定" : root.item.kind == "review" ? "等 review" : "AI 進行中";
+            }
+            kind-touch := TouchArea {
+                Tooltip {
+                    text: root.item.kind == "decision" ? @markdown("等你決定") : root.item.kind == "review" ? @markdown("等 review") : @markdown("AI 進行中");
+                }
+            }
+        }
         Text {
             text: root.item.text;
             color: root.item.done ? Theme.tertiary : Theme.text;
@@ -51,10 +92,18 @@ component Line inherits Rectangle {
             }
         }
     }
+    }
 }
 
 export component TodoTab inherits VerticalLayout {
     spacing: 8px;
+    // 下一個新增的項目加在哪一項底下
+    property <string> parent-id;
+    property <string> parent-text;
+    function add(text: string) {
+        Inspector.add-todo(text, root.parent-id);
+        root.parent-id = "";
+    }
     HorizontalLayout {
         spacing: 6px;
         input := TextField {
@@ -62,7 +111,7 @@ export component TodoTab inherits VerticalLayout {
             placeholder: "新增待辦（Enter）";
             accepted(text) => {
                 if (text != "") {
-                    Inspector.add-todo(text);
+                    root.add(text);
                     self.text = "";
                 }
             }
@@ -73,8 +122,22 @@ export component TodoTab inherits VerticalLayout {
             enabled: input.text != "";
             y: (parent.height - self.height) / 2;
             clicked => {
-                Inspector.add-todo(input.text);
+                root.add(input.text);
                 input.text = "";
+            }
+        }
+    }
+    if root.parent-id != "": HorizontalLayout {
+        spacing: 4px;
+        Caption {
+            horizontal-stretch: 1;
+            text: "加在「" + root.parent-text + "」底下";
+        }
+        IconButton {
+            icon: @image-url("../../icons/close.svg");
+            label: "改回加在最上層";
+            clicked => {
+                root.parent-id = "";
             }
         }
     }
@@ -88,6 +151,11 @@ export component TodoTab inherits VerticalLayout {
     ListView {
         for item in Inspector.todos: Line {
             item: item;
+            add-child => {
+                root.parent-id = item.id;
+                root.parent-text = item.text;
+                input.focus();
+            }
         }
     }
     if Inspector.todos.length > 0: HorizontalLayout {

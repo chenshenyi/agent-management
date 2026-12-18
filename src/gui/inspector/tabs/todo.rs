@@ -10,11 +10,20 @@ use crate::gui::Gui;
 use crate::gui::inspector::{Load, load, with_window};
 use crate::gui::main::view::list;
 use crate::gui::ui::{AppWindow, Inspector, TodoRow};
-use crate::model::todo::Item;
-use crate::system::problem::Outcome;
+use crate::model::todo::{Item, Kind, outline};
+use crate::system::problem::{Outcome, Problem};
 
-fn row(item: &Item) -> TodoRow {
-    TodoRow { id: item.id.as_str().into(), text: item.text.as_str().into(), done: item.done }
+fn rows(items: &[Item]) -> Vec<TodoRow> {
+    outline(items)
+        .into_iter()
+        .map(|(depth, item)| TodoRow {
+            id: item.id.as_str().into(),
+            text: item.text.as_str().into(),
+            done: item.done,
+            kind: item.kind.name().into(),
+            depth: i32::try_from(depth).unwrap_or_default(),
+        })
+        .collect()
 }
 
 pub fn clear(gui: &Gui) {
@@ -40,7 +49,7 @@ fn run(gui: &Gui, change: impl FnOnce(&Context, &Path) -> Outcome + Send + 'stat
         |done, outcome: Outcome<Vec<Item>>| {
             with_window(done, |_, inspector| match outcome {
                 Ok(items) => {
-                    inspector.set_todos(list(items.iter().map(row).collect()));
+                    inspector.set_todos(list(rows(&items)));
                     inspector.set_todo_message(SharedString::new());
                 }
                 Err(problem) => inspector.set_todo_message(problem.to_string().into()),
@@ -57,9 +66,19 @@ pub fn reload(gui: &Gui) {
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let inspector = window.global::<Inspector<'_>>();
     let adding = Rc::clone(gui);
-    inspector.on_add_todo(move |text| {
-        let text = text.to_string();
-        run(&adding, move |context, directory| todo::add(context, directory, &text).map(drop));
+    inspector.on_add_todo(move |text, parent| {
+        let (text, parent) = (text.to_string(), parent.to_string());
+        run(&adding, move |context, directory| {
+            let parent = Some(parent.as_str()).filter(|id| !id.is_empty());
+            todo::add(context, directory, &text, Kind::Todo, parent).map(drop)
+        });
+    });
+    let marking = Rc::clone(gui);
+    inspector.on_set_todo_kind(move |id, kind| {
+        let (id, kind) = (id.to_string(), kind.to_string());
+        run(&marking, move |context, directory| {
+            todo::set_kind(context, directory, &id, Kind::parse(&kind).map_err(Problem::Refused)?)
+        });
     });
     let toggling = Rc::clone(gui);
     inspector.on_toggle_todo(move |id, done| {

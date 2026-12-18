@@ -29,7 +29,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 開啟終端機 | `terminal [路徑]` | 單純的 shell，不是 session；省略路徑用目前的資料夾 |
 | 右側欄「文件」 | `files [資料夾] [--changed] [--filter 字] [--expand 子資料夾]` | `{entries: [{path, depth, directory, status}], truncated}` |
 | 文件分頁右鍵：新增檔案／資料夾、重新命名、移到垃圾桶 | `file new｜mkdir <路徑> [--dir]`、`file mv <原> <新>`、`file rm <路徑>`（路徑相對 `--dir`，不跑出去、不蓋掉） | `{path}` |
-| 右側欄「待辦」 | `todo list｜add <字>｜done <代號> [--undo]｜rm <代號>｜clear [--dir]` | `list`：`[{id, text, done, created_at}]` |
+| 右側欄「待辦」 | `todo list｜add <字> [--parent <代號>] [--kind <類型>]｜kind <代號> <類型>｜done <代號> [--undo]｜rm <代號>｜clear [--dir]` | `list`：`[{id, text, done, created_at, kind, parent, depth}]` |
 | 右側欄「搜尋」 | `search <字> [--dir] [--regex] [--case-sensitive] [--include] [--exclude]` | `{files: [{path, matches: [{line, before, found, after}]}], truncated}` |
 | 取代 | `search <字> --replace <換成> [--file 檔案] [--apply]`（沒帶 --apply 只預覽） | `{files: [{path, count}], skipped, total, applied}` |
 | 右側欄「Git」 | `git status [--dir]` | `{branch, changes: [{path, original, staged, unstaged}]}` |

@@ -65,6 +65,9 @@ export struct TodoRow {
     id: string,
     text: string,
     done: bool,
+    // todo、decision、review、running
+    kind: string,
+    depth: int,
 }
 
 export struct ChangeRow {
@@ -168,7 +171,9 @@ export global Inspector {
     // 待辦
     in property <[TodoRow]> todos;
     in property <string> todo-message;
-    callback add-todo(string);
+    // 第二個參數是上一層的代號，空的是最上層
+    callback add-todo(string, string);
+    callback set-todo-kind(string, string);
     callback toggle-todo(string, bool);
     callback remove-todo(string);
     callback clear-done-todos();

@@ -45,10 +45,11 @@
 
 ## todos.json
 
-`data` 底下的 `todos.json`（版本 1），讀寫時持有 `state` 底下的 `todos.lock`：
+`data` 底下的 `todos.json`（版本 2；版本 1 的檔案照常讀，缺的欄位用預設），讀寫時持有 `state` 底下的 `todos.lock`：
 
 | 鍵 | 內容 |
 |---|---|
 | `lists` | 正規化後的資料夾路徑 → 待辦陣列，新的在後面；空的清單不存 |
 
-每一項：`id`（8 個字元的代號，命令列可以只給開頭）、`text`、`done`、`created_at`（RFC 3339）。
+每一項：`id`（8 個字元的代號，命令列可以只給開頭）、`text`、`done`、`created_at`（RFC 3339）、
+`kind`（`todo`、`decision`、`review`、`running`）、`parent`（上一層的代號，可省略）。移除一項時它的子項目往上接。

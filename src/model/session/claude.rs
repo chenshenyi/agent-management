@@ -73,7 +73,8 @@ description: 把工作中發現、之後要處理的事記到 Agent Management �
 ## 指令
 
 - 列出：`{CLI} todo list`（加 `--json` 給程式讀）
-- 新增：`{CLI} todo add "一句話"`
+- 新增：`{CLI} todo add "一句話"`（`--parent <代號>` 加在某一項底下；`--kind <類型>`）
+- 改類型：`{CLI} todo kind <代號> <類型>`。類型：`todo` 一般、`decision` 等使用者決定、`review` 等其他人 code review、`running` 你正在做
 - 完成：`{CLI} todo done <代號>`（`--undo` 改回還沒完成）
 
 ## 規則
@@ -81,6 +82,7 @@ description: 把工作中發現、之後要處理的事記到 Agent Management �
 - 新增前先 `list`，已經有相同或相近的就不要再加。
 - 一項一句話，動詞開頭，具體到別人看了就能動手，例：「補 `parse_files` 的空輸出測試」。
 - 只記「這一次不會做完」的事；你馬上就要做的，直接做。
+- 開始做某一項時改成 `running`；停下來時改成停住的原因（`decision`、`review`），或改回 `todo`。
 - 這次做完了某一項就 `done`。使用者自己加的項目不要移除（不要用 `rm`、`clear`）。
 - 不要把密碼、金鑰、個資寫進待辦。
 - 在最後回報的 `changes` 或 `summary` 提一下你新增了哪些待辦。

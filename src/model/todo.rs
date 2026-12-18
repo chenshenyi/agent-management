@@ -1,6 +1,6 @@
 //! 每個資料夾的待辦清單，存在 `todos.json`（XDG data）。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -10,7 +10,49 @@ use serde::{Deserialize, Serialize};
 use crate::system::problem::{Outcome, Problem};
 
 /// 檔案格式版本（docs/formats.md）
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
+
+/// 這一項停在哪裡；完成與否另外記在 `done`
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    #[default]
+    Todo,
+    /// 等使用者決定
+    Decision,
+    /// 等其他人 code review
+    Review,
+    /// AI 正在做
+    Running,
+}
+
+impl Kind {
+    const ALL: [Self; 4] = [Self::Todo, Self::Decision, Self::Review, Self::Running];
+
+    /// 命令列與 `todos.json` 裡的名稱
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Todo => "todo",
+            Self::Decision => "decision",
+            Self::Review => "review",
+            Self::Running => "running",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Todo => "待辦",
+            Self::Decision => "等你決定",
+            Self::Review => "等 review",
+            Self::Running => "AI 進行中",
+        }
+    }
+
+    pub fn parse(name: &str) -> Result<Self, String> {
+        let known = Self::ALL.map(Self::name).join("、");
+        Self::ALL.into_iter().find(|one| one.name() == name).ok_or_else(|| format!("沒有類型 {name}（可用：{known}）"))
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
@@ -20,6 +62,11 @@ pub struct Item {
     pub done: bool,
     /// RFC 3339
     pub created_at: String,
+    #[serde(default)]
+    pub kind: Kind,
+    /// 上一層的代號；沒有是最上層
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
 }
 
 /// 資料夾（正規化過的路徑）→ 它的待辦，新的在後面
@@ -43,6 +90,34 @@ impl Todos {
     pub fn tidy(&mut self) {
         self.lists.retain(|_, items| !items.is_empty());
     }
+}
+
+/// 照巢狀順序排好，附上深度；上一層不在清單裡的當最上層
+pub fn outline(items: &[Item]) -> Vec<(usize, &Item)> {
+    let known: BTreeSet<&str> = items.iter().map(|item| item.id.as_str()).collect();
+    let parent = |item: &Item| item.parent.clone().filter(|id| known.contains(id.as_str()));
+    let mut ordered = Vec::with_capacity(items.len());
+    // 後進先出：倒著放，取出來才是原本的順序
+    let mut pending: Vec<(usize, &Item)> =
+        items.iter().rev().filter(|item| parent(item).is_none()).map(|item| (0, item)).collect();
+    while let Some((depth, item)) = pending.pop() {
+        ordered.push((depth, item));
+        let children = items.iter().rev().filter(|child| parent(child).as_deref() == Some(item.id.as_str()));
+        pending.extend(children.map(|child| (depth.saturating_add(1), child)));
+    }
+    ordered
+}
+
+/// 移除符合的項目；它們的子項目往上接到還在的那一層
+pub fn remove_where(items: &mut Vec<Item>, gone: impl Fn(&Item) -> bool) -> usize {
+    let before = items.len();
+    while let Some(index) = items.iter().position(&gone) {
+        let removed = items.remove(index);
+        for child in items.iter_mut().filter(|child| child.parent.as_ref() == Some(&removed.id)) {
+            child.parent.clone_from(&removed.parent);
+        }
+    }
+    before - items.len()
 }
 
 /// 用代號（或它的開頭）找一項；不唯一或找不到都是錯誤
@@ -100,10 +175,41 @@ impl TodoFile {
 mod tests {
     use std::path::Path;
 
-    use super::{Item, TodoFile, find};
+    use super::{Item, Kind, TodoFile, find, outline, remove_where};
 
     fn item(id: &str) -> Item {
-        Item { id: id.to_owned(), text: id.to_owned(), done: false, created_at: String::new() }
+        Item {
+            id: id.to_owned(),
+            text: id.to_owned(),
+            done: false,
+            created_at: String::new(),
+            kind: Kind::Todo,
+            parent: None,
+        }
+    }
+
+    fn child(id: &str, parent: &str) -> Item {
+        Item { parent: Some(parent.to_owned()), ..item(id) }
+    }
+
+    fn shape(items: &[Item]) -> Vec<(usize, &str)> {
+        outline(items).into_iter().map(|(depth, one)| (depth, one.id.as_str())).collect()
+    }
+
+    #[test]
+    fn outline_nests_and_removal_promotes_children() {
+        let mut items = vec![item("a"), item("b"), child("a1", "a"), child("a11", "a1"), child("lost", "nope")];
+        assert_eq!(shape(&items), [(0, "a"), (1, "a1"), (2, "a11"), (0, "b"), (0, "lost")]);
+        assert_eq!(remove_where(&mut items, |one| one.id == "a1"), 1);
+        assert_eq!(shape(&items), [(0, "a"), (1, "a11"), (0, "b"), (0, "lost")]);
+    }
+
+    #[test]
+    fn version_one_files_still_load() {
+        let text = r#"{"id":"x","text":"t","done":false,"created_at":""}"#;
+        let old: Item = serde_json::from_str(text).unwrap();
+        assert_eq!((old.kind, old.parent), (Kind::Todo, None));
+        assert!(Kind::parse("later").unwrap_err().contains("decision"));
     }
 
     #[test]

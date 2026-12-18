@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::Context;
-use crate::model::todo::{self, Item};
+use crate::model::todo::{self, Item, Kind};
 use crate::system::problem::{Outcome, Problem};
 
 /// 待辦的鍵是正規化過的路徑，同一個資料夾不會因為寫法不同分成兩份
@@ -19,24 +19,38 @@ pub fn list(context: &Context, directory: &Path) -> Outcome<Vec<Item>> {
     Ok(context.todos.load()?.of(&key(directory)?).to_vec())
 }
 
-pub fn add(context: &Context, directory: &Path, text: &str) -> Outcome<Item> {
+/// `parent` 是上一層的代號（可以只給開頭）
+pub fn add(context: &Context, directory: &Path, text: &str, kind: Kind, parent: Option<&str>) -> Outcome<Item> {
     let text = text.trim();
     if text.is_empty() {
         return Err(Problem::Refused("待辦內容不可以是空的".to_owned()));
     }
-    let item = Item {
+    let mut item = Item {
         id: Uuid::new_v4().simple().to_string().chars().take(8).collect(),
         text: text.to_owned(),
         done: false,
         created_at: Timestamp::now().to_string(),
+        kind,
+        parent: None,
     };
     let directory = key(directory)?;
-    let added = item.clone();
-    context.todos.update(move |todos| {
-        todos.items(&directory).push(item);
+    context.todos.update(|todos| {
+        let items = todos.items(&directory);
+        if let Some(prefix) = parent {
+            item.parent = Some(todo::find(items, prefix).map_err(Problem::Refused)?.id.clone());
+        }
+        items.push(item.clone());
         Ok(())
     })?;
-    Ok(added)
+    Ok(item)
+}
+
+pub fn set_kind(context: &Context, directory: &Path, id: &str, kind: Kind) -> Outcome {
+    let (directory, id) = (key(directory)?, id.to_owned());
+    context.todos.update(move |todos| {
+        todo::find(todos.items(&directory), &id).map_err(Problem::Refused)?.kind = kind;
+        Ok(())
+    })
 }
 
 /// 標成完成或還沒完成；`id` 可以只給開頭
@@ -54,7 +68,7 @@ pub fn remove(context: &Context, directory: &Path, id: &str) -> Outcome {
     context.todos.update(move |todos| {
         let items = todos.items(&directory);
         let target = todo::find(items, &id).map_err(Problem::Refused)?.id.clone();
-        items.retain(|item| item.id != target);
+        todo::remove_where(items, |item| item.id == target);
         Ok(())
     })
 }
@@ -64,10 +78,7 @@ pub fn clear_done(context: &Context, directory: &Path) -> Outcome<usize> {
     let directory = key(directory)?;
     let mut removed = 0;
     context.todos.update(|todos| {
-        let items = todos.items(&directory);
-        let before = items.len();
-        items.retain(|item| !item.done);
-        removed = before - items.len();
+        removed = todo::remove_where(todos.items(&directory), |item| item.done);
         Ok(())
     })?;
     Ok(removed)
