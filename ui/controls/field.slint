@@ -117,31 +117,31 @@ export component TextField inherits Rectangle {
             Menu {
                 MenuItem {
                     title: "還原";
-                    activated => { Edit.act("undo"); }
+                    activated => { input.focus(); Edit.act("undo"); }
                 }
                 MenuItem {
                     title: "重做";
-                    activated => { Edit.act("redo"); }
+                    activated => { input.focus(); Edit.act("redo"); }
                 }
                 MenuSeparator { }
                 MenuItem {
                     title: "剪下";
                     enabled: input.has-selection;
-                    activated => { Edit.act("cut"); }
+                    activated => { input.focus(); Edit.act("cut"); }
                 }
                 MenuItem {
                     title: "拷貝";
                     enabled: input.has-selection;
-                    activated => { Edit.act("copy"); }
+                    activated => { input.focus(); Edit.act("copy"); }
                 }
                 MenuItem {
                     title: "貼上";
-                    activated => { Edit.act("paste"); }
+                    activated => { input.focus(); Edit.act("paste"); }
                 }
                 MenuItem {
                     title: "全選";
                     enabled: root.text != "";
-                    activated => { Edit.act("select-all"); }
+                    activated => { input.focus(); Edit.act("select-all"); }
                 }
             }
             input := TextInput {
@@ -208,15 +208,52 @@ export component TextArea inherits Rectangle {
             color: Theme.placeholder;
             font-size: Theme.font-body;
         }
-        FocusScope {
-            capture-key-pressed(event) => {
-                if (event.text == Key.Return && event.modifiers.shift) {
-                    root.submitted();
-                    return accept;
+        // 右鍵選單要包在最外層：右鍵按下會在子元素之前被攔下（見 Slint 的 ContextMenuArea）
+        ContextMenuArea {
+            width: parent.width;
+            height: parent.height;
+            enabled: root.enabled;
+            Menu {
+                MenuItem {
+                    title: "還原";
+                    activated => { input.focus(); Edit.act("undo"); }
                 }
-                return reject;
+                MenuItem {
+                    title: "重做";
+                    activated => { input.focus(); Edit.act("redo"); }
+                }
+                MenuSeparator { }
+                MenuItem {
+                    title: "剪下";
+                    enabled: input.has-selection;
+                    activated => { input.focus(); Edit.act("cut"); }
+                }
+                MenuItem {
+                    title: "拷貝";
+                    enabled: input.has-selection;
+                    activated => { input.focus(); Edit.act("copy"); }
+                }
+                MenuItem {
+                    title: "貼上";
+                    activated => { input.focus(); Edit.act("paste"); }
+                }
+                MenuItem {
+                    title: "全選";
+                    enabled: root.text != "";
+                    activated => { input.focus(); Edit.act("select-all"); }
+                }
             }
-            flick := Flickable {
+            FocusScope {
+                width: parent.width;
+                height: parent.height;
+                capture-key-pressed(event) => {
+                    if (event.text == Key.Return && event.modifiers.shift) {
+                        root.submitted();
+                        return accept;
+                    }
+                    return reject;
+                }
+                flick := Flickable {
                 // 右邊留一條給捲動指示
                 width: parent.width - 8px;
                 content-width: self.width;
@@ -248,6 +285,7 @@ export component TextArea inherits Rectangle {
                         }
                     }
                 }
+            }
             }
         }
         // 內容超出輸入框時，右邊永遠顯示捲動指示（位置與長度跟著內容）
