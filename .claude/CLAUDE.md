@@ -62,5 +62,7 @@
   之後只轉送按鍵本身的半形字元；`gui/ime.rs` 換掉該方法的實作記下輸入法給的字，再在按鍵事件裡改用它（沒用真的注音輸入法實測）。
   Slint 的 `on_winit_window_event` 一個視窗只有一個槽，後註冊的蓋掉前面的，統一放在 `gui/native.rs`。winit 會發 `DroppedFile`（`gui/drop.rs` 接來附加檔案）。
 - 2026-12-18：`pbcopy` 沒設 `LANG` 時把 UTF-8 當成 MacRoman 存，測試貼上要帶 `LANG=en_US.UTF-8`。
+- 2026-12-18（winit 0.30.13、muda）：`LogicalKey` 的字母是用「目前輸入來源」翻譯的，注音作用中 V 鍵給的是「ㄒ」；選單（muda 的 NSMenu）的快捷鍵比對字元，
+  對不上就不觸發。Cmd 組合鍵改在 `gui/native.rs` 用 `PhysicalKey`（硬體鍵碼，與輸入來源無關）判斷，交給 `Edit.act`。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

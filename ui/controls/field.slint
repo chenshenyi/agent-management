@@ -40,24 +40,6 @@ export global Edit {
     callback act(string);
 }
 
-// Cmd+字母的編輯快捷鍵。注音等非英文鍵盤開著時，系統回報的可能是注音符號（鍵位同大千式），
-// 照字母對不上就貼不上、複製不了，所以兩種都認
-global EditKeys {
-    public pure function action(text: string, shift: bool) -> string {
-        if (text == "v" || text == "ㄒ") {
-            return "paste";
-        } else if (text == "c" || text == "ㄏ") {
-            return "copy";
-        } else if (text == "x" || text == "ㄌ") {
-            return "cut";
-        } else if (text == "a" || text == "ㄇ") {
-            return "select-all";
-        } else if (text == "z" || text == "ㄈ") {
-            return shift ? "redo" : "undo";
-        }
-        return "";
-    }
-}
 
 export component Heading inherits SelectableText {
     font-size: Theme.font-heading;
@@ -82,16 +64,6 @@ export component TextField inherits Rectangle {
     out property <bool> has-focus: input.has-focus;
     callback edited(string);
     callback accepted(string);
-    function edit(action: string) -> EventResult {
-        if (action == "paste") { input.paste(); }
-        else if (action == "copy") { input.copy(); }
-        else if (action == "cut") { input.cut(); }
-        else if (action == "select-all") { input.select-all(); }
-        else if (action == "undo") { input.undo(); }
-        else if (action == "redo") { input.redo(); }
-        else { return reject; }
-        return accept;
-    }
     accessible-role: text-input;
     accessible-enabled: root.enabled;
     accessible-value <=> root.text;
@@ -137,12 +109,6 @@ export component TextField inherits Rectangle {
             accessible-role: none;
         }
         FocusScope {
-            capture-key-pressed(event) => {
-                if (event.modifiers.control && !event.modifiers.alt) {
-                    return root.edit(EditKeys.action(event.text, event.modifiers.shift));
-                }
-                return reject;
-            }
         // 右鍵選單（cupertino LineEdit 也有，自己畫的輸入框要自己加）
         TouchArea {
             mouse-cursor: MouseCursor.text;
@@ -151,31 +117,31 @@ export component TextField inherits Rectangle {
             Menu {
                 MenuItem {
                     title: "還原";
-                    activated => { input.undo(); }
+                    activated => { Edit.act("undo"); }
                 }
                 MenuItem {
                     title: "重做";
-                    activated => { input.redo(); }
+                    activated => { Edit.act("redo"); }
                 }
                 MenuSeparator { }
                 MenuItem {
                     title: "剪下";
                     enabled: input.has-selection;
-                    activated => { input.cut(); }
+                    activated => { Edit.act("cut"); }
                 }
                 MenuItem {
                     title: "拷貝";
                     enabled: input.has-selection;
-                    activated => { input.copy(); }
+                    activated => { Edit.act("copy"); }
                 }
                 MenuItem {
                     title: "貼上";
-                    activated => { input.paste(); }
+                    activated => { Edit.act("paste"); }
                 }
                 MenuItem {
                     title: "全選";
                     enabled: root.text != "";
-                    activated => { input.select-all(); }
+                    activated => { Edit.act("select-all"); }
                 }
             }
             input := TextInput {
@@ -222,16 +188,6 @@ export component TextArea inherits Rectangle {
     out property <bool> has-focus: input.has-focus;
     forward-focus: input;
     min-height: 80px;
-    function edit(action: string) -> EventResult {
-        if (action == "paste") { input.paste(); }
-        else if (action == "copy") { input.copy(); }
-        else if (action == "cut") { input.cut(); }
-        else if (action == "select-all") { input.select-all(); }
-        else if (action == "undo") { input.undo(); }
-        else if (action == "redo") { input.redo(); }
-        else { return reject; }
-        return accept;
-    }
     opacity: root.enabled ? 1 : 0.5;
     border-radius: Theme.radius-small;
     background: Theme.input;
@@ -257,9 +213,6 @@ export component TextArea inherits Rectangle {
                 if (event.text == Key.Return && event.modifiers.shift) {
                     root.submitted();
                     return accept;
-                }
-                if (event.modifiers.control && !event.modifiers.alt) {
-                    return root.edit(EditKeys.action(event.text, event.modifiers.shift));
                 }
                 return reject;
             }
