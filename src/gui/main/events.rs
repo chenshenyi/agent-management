@@ -150,13 +150,16 @@ fn send(gui: &Gui, prompt: &str) {
     );
 }
 
-fn choose(gui: &Gui, model: Option<String>, effort: Option<String>) {
-    with_session(
-        gui,
-        "儲存中…",
-        move |context, one| session::set_options(context, one, model.as_deref(), effort.as_deref()).map(drop),
-        |done, ()| done.refresh(),
-    );
+/// 改這個 session 的模型或 effort：只寫一個小檔，直接在這裡做，不顯示「儲存中」（會讓畫面抖動）；失敗才說原因
+fn choose(gui: &Gui, model: Option<&str>, effort: Option<&str>) {
+    let Some(found) = selected_session(gui) else {
+        return;
+    };
+    let outcome = session::set_options(&gui.context.borrow(), &found, model, effort);
+    if let Err(problem) = &outcome {
+        gui.say(&problem.to_string());
+    }
+    gui.refresh();
 }
 
 pub fn remove_session(gui: &Gui) {
@@ -267,8 +270,8 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         with_session(&target, "停止中…", open::stop, |_, ()| ());
     });
     on!(on_send, |target, prompt| send(&target, &prompt));
-    on!(on_choose_model, |target, name| choose(&target, Some(name.to_string()), None));
-    on!(on_choose_effort, |target, name| choose(&target, None, Some(name.to_string())));
+    on!(on_choose_model, |target, name| choose(&target, Some(name.as_str()), None));
+    on!(on_choose_effort, |target, name| choose(&target, None, Some(name.as_str())));
     on!(on_remove, |target| {
         let Some(shown) = target.window.upgrade() else {
             return;
