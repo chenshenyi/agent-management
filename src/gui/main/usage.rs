@@ -101,7 +101,9 @@ fn limit_rows(quota: &Quota, now: i64) -> Vec<LimitRow> {
             name: one.label().into(),
             short_name: one.short_label().into(),
             percent: format!("{:.0}", one.percent).parse::<f32>().unwrap_or_default(),
-            resets: usage::resets(one.resets_at, now).into(),
+            reset_time: usage::reset_time(one).into(),
+            countdown: usage::countdown(one, now).into(),
+            period: usage::period(one, now).into(),
             tokens: format!(
                 "本機這段期間：輸出 {} · 輸入 {} · 快取寫入 {} · 快取讀取 {}",
                 compact(one.tokens.output),
@@ -142,13 +144,10 @@ pub fn apply(gui: &Gui) {
     };
     let context = gui.context.borrow();
     let page = window.global::<Usage<'_>>();
-    let today = report.today;
     let now = Timestamp::now().as_second();
     let problem = gui.usage.problem.lock().ok().and_then(|one| one.clone());
     let updated = report.quota.as_ref().map(|one| format!("更新時間 {}", usage::stamp(one.updated_at)));
-    let checked = report.quota.as_ref().map_or_default(|one| format!(" · {} 更新", usage::clock(one.updated_at)));
-    let failed = if problem.is_some() { "（更新失敗）" } else { "" };
-    page.set_today(format!("今日輸出 {} token{checked}{failed}", compact(today.output)).into());
+    page.set_failed(problem.is_some());
     let updated = match problem {
         Some(reason) => format!("{}　更新失敗：{reason}", updated.unwrap_or_default()),
         None => updated.unwrap_or_else(|| "查詢中…".to_owned()),

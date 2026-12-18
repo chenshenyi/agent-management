@@ -19,8 +19,8 @@ pub struct Limit {
     pub kind: String,
     /// 已用的百分比
     pub percent: f64,
-    /// Unix 秒
-    pub resets_at: i64,
+    /// Unix 秒；沒有是這一段還沒起算，或剛重置、還沒查到新的
+    pub resets_at: Option<i64>,
     /// 只算某個模型的額度時是模型名稱
     pub model: Option<String>,
     /// 這段期間本機對話紀錄裡的 token（不含其他電腦與網頁版）
@@ -41,17 +41,27 @@ impl Limit {
     /// 狀態列用的短名稱
     pub fn short_label(&self) -> String {
         match (self.kind.as_str(), &self.model) {
-            ("session", _) => "5 小時".to_owned(),
-            ("weekly_all", _) => "本週".to_owned(),
-            (_, Some(model)) => format!("本週 {model}"),
+            ("session", _) => "session".to_owned(),
+            ("weekly_all", _) => "week".to_owned(),
+            (_, Some(model)) => format!("week {model}"),
             (other, None) => other.to_owned(),
         }
     }
 
-    /// 這段額度從什麼時候開始算
-    pub fn starts_at(&self) -> i64 {
+    /// 一段有多長（秒）
+    pub fn length(&self) -> i64 {
         let hours = if self.kind == "session" { 5 } else { 7 * 24 };
-        self.resets_at.saturating_sub(hours * 3600)
+        hours * 3600
+    }
+
+    /// 這一段從什麼時候開始算
+    pub fn starts_at(&self) -> Option<i64> {
+        self.resets_at.map(|resets| resets.saturating_sub(self.length()))
+    }
+
+    /// 還沒有任何用量的一段
+    fn idle(kind: &str) -> Self {
+        Self { kind: kind.to_owned(), percent: 0.0, resets_at: None, model: None, tokens: Tokens::default() }
     }
 }
 
@@ -77,11 +87,11 @@ pub fn parse(output: &str, now: i64) -> Option<Quota> {
         value.pointer("/usage_report/rate_limits/limits")?.as_array().cloned()
     })?;
     let limit = |one: &Value| {
-        let resets: Timestamp = one.get("resets_at")?.as_str()?.parse().ok()?;
+        let resets: Option<Timestamp> = one.get("resets_at").and_then(Value::as_str).and_then(|text| text.parse().ok());
         Some(Limit {
             kind: one.get("kind")?.as_str()?.to_owned(),
-            percent: one.get("percent")?.as_f64()?,
-            resets_at: resets.as_second(),
+            percent: one.get("percent").and_then(Value::as_f64).unwrap_or_default(),
+            resets_at: resets.map(Timestamp::as_second),
             model: one.pointer("/scope/model/display_name").and_then(Value::as_str).map(str::to_owned),
             tokens: Tokens::default(),
         })
@@ -89,10 +99,20 @@ pub fn parse(output: &str, now: i64) -> Option<Quota> {
     Some(Quota { updated_at: now, limits: limits.iter().filter_map(limit).collect() })
 }
 
-/// 已經重置的那幾段不列：舊的百分比沒有意義
+/// session 與本週一定列出；已經過了重置時間的歸零，舊的百分比沒有意義
 pub fn load(state: &Path, now: i64) -> Option<Quota> {
     let mut quota: Quota = serde_json::from_slice(&fs::read(state.join(FILE)).ok()?).ok()?;
-    quota.limits.retain(|one| one.resets_at > now);
+    for limit in &mut quota.limits {
+        if limit.resets_at.is_some_and(|resets| resets <= now) {
+            limit.percent = 0.0;
+            limit.resets_at = None;
+        }
+    }
+    for (position, kind) in ["session", "weekly_all"].into_iter().enumerate() {
+        if !quota.limits.iter().any(|one| one.kind == kind) {
+            quota.limits.insert(position.min(quota.limits.len()), Limit::idle(kind));
+        }
+    }
     Some(quota)
 }
 
@@ -114,11 +134,20 @@ mod tests {
 {"type":"assistant","usage_report":{"rate_limits":{"limits":[{"kind":"session","percent":54,"resets_at":"1970-01-01T05:00:00+00:00","scope":null},{"kind":"weekly_all","percent":29,"resets_at":"1970-01-08T00:00:00+00:00","scope":null}]}}}"#;
         let quota = parse(output, 100).unwrap();
         assert_eq!(quota.limits.len(), 2);
-        assert_eq!(quota.limits.first().map(super::Limit::starts_at), Some(0));
+        assert_eq!(quota.limits.first().and_then(super::Limit::starts_at), Some(0));
         let root = tempfile::tempdir().unwrap();
         save(root.path(), &quota).unwrap();
         let later = load(root.path(), 6 * 3600).unwrap();
-        assert_eq!(later.limits.iter().map(|one| one.kind.as_str()).collect::<Vec<_>>(), ["weekly_all"]);
+        let seen: Vec<_> = later.limits.iter().map(|one| (one.kind.as_str(), one.resets_at.is_some())).collect();
+        assert_eq!(seen, [("session", false), ("weekly_all", true)]);
+        // claude 沒回報的那一段也列出來
+        let weekly = parse(
+            r#"{"usage_report":{"rate_limits":{"limits":[{"kind":"weekly_all","percent":1,"resets_at":null}]}}}"#,
+            0,
+        );
+        save(root.path(), &weekly.unwrap()).unwrap();
+        let filled = load(root.path(), 0).unwrap();
+        assert_eq!(filled.limits.iter().map(|one| one.kind.as_str()).collect::<Vec<_>>(), ["session", "weekly_all"]);
         assert!(parse("boom", 0).is_none());
         let local = "{\"local_command_run\":{}}\n{\"type\":\"result\",\"num_turns\":0}";
         for (text, expected) in [(local, false), (r#"{"type":"result","num_turns":1}"#, true), ("boom", false)] {

@@ -31,12 +31,13 @@ pub fn show(context: &Context, output: Output, days: u16) -> Outcome {
     if let Some(quota) = &report.quota {
         lines.push(format!("\n額度（{} 更新）", usage::stamp(quota.updated_at)));
         let now = Timestamp::now().as_second();
-        lines.extend(
-            quota
-                .limits
-                .iter()
-                .map(|one| format!("{}  已用 {:.0}%  {}", one.label(), one.percent, usage::resets(one.resets_at, now))),
-        );
+        for one in &quota.limits {
+            lines.push(format!("{}  已用 {:.0}%  {}", one.label(), one.percent, usage::countdown(one, now)));
+            let period = usage::period(one, now);
+            if !period.is_empty() {
+                lines.push(format!("  {period}"));
+            }
+        }
         lines.extend(quota.limits.iter().map(|one| line(&format!("{}本機", one.label()), one.tokens)));
     }
     let mut section = |title: &str, shares: &[Share]| {

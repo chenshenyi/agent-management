@@ -24,7 +24,9 @@ pub fn report(context: &Context, scanner: &mut Scanner, days: u16) -> Report {
     let mut report = scanner.report(now.to_zoned_datetime(TimeZone::system()).date(), days);
     report.quota = quota::load(&context.local.state(), now.as_second());
     for limit in report.quota.iter_mut().flat_map(|one| &mut one.limits) {
-        limit.tokens = scanner.since(limit.starts_at(), limit.model.as_deref());
+        if let Some(start) = limit.starts_at() {
+            limit.tokens = scanner.since(start, limit.model.as_deref());
+        }
     }
     report
 }
@@ -91,25 +93,49 @@ fn local(seconds: i64, format: &str) -> String {
         .map_or_default(|time| time.to_zoned_datetime(TimeZone::system()).strftime(format).to_string())
 }
 
-/// Unix 秒 → 本地時間的 `月-日 時:分`
+/// Unix 秒 → 本地時間的 `月/日 時:分`
 pub fn clock(seconds: i64) -> String {
-    local(seconds, "%m-%d %H:%M")
+    local(seconds, "%m/%d %H:%M")
 }
 
 /// 查詢時間，帶秒
 pub fn stamp(seconds: i64) -> String {
-    local(seconds, "%m-%d %H:%M:%S")
+    local(seconds, "%m/%d %H:%M:%S")
 }
 
-/// `12-18 12:30 重置（還有 1 小時 5 分）`
-pub fn resets(at: i64, now: i64) -> String {
-    let minutes = at.saturating_sub(now).max(0).checked_div(60).unwrap_or_default();
+/// 一段時間，兩個單位以內：`5 天 5 小時`、`1 小時 5 分`
+pub fn span(seconds: i64) -> String {
+    let minutes = seconds.max(0).checked_div(60).unwrap_or_default();
     let hours = minutes.checked_div(60).unwrap_or_default();
-    let rest = minutes.checked_rem(60).unwrap_or_default();
-    let left = match hours {
-        0 => format!("{rest} 分"),
-        1..24 => format!("{hours} 小時 {rest} 分"),
-        _ => format!("{} 天", hours.checked_div(24).unwrap_or_default()),
+    let days = hours.checked_div(24).unwrap_or_default();
+    let minute = minutes.checked_rem(60).unwrap_or_default();
+    let hour = hours.checked_rem(24).unwrap_or_default();
+    match (days, hours) {
+        (0, 0) => format!("{minute} 分"),
+        (0, _) => format!("{hour} 小時 {minute} 分"),
+        _ => format!("{days} 天 {hour} 小時"),
+    }
+}
+
+/// 重置時間；沒有的是還沒起算
+pub fn reset_time(limit: &quota::Limit) -> String {
+    limit.resets_at.map_or_else(|| "未起算".to_owned(), clock)
+}
+
+/// `下次重置 12/18 12:30（還有 1 小時 5 分）`
+pub fn countdown(limit: &quota::Limit, now: i64) -> String {
+    limit.resets_at.map_or_else(
+        || "目前沒有進行中的週期，下次使用後起算".to_owned(),
+        |resets| format!("下次重置 {}（還有 {}）", clock(resets), span(resets.saturating_sub(now))),
+    )
+}
+
+/// `本期 12/18 07:30 → 12/18 12:30，時間已過 80%`；還沒起算是空字串
+pub fn period(limit: &quota::Limit, now: i64) -> String {
+    let Some((start, resets)) = limit.starts_at().zip(limit.resets_at) else {
+        return String::new();
     };
-    format!("{} 重置（還有 {left}）", clock(at))
+    let elapsed = now.saturating_sub(start).clamp(0, limit.length());
+    let percent = elapsed.saturating_mul(100).checked_div(limit.length()).unwrap_or_default();
+    format!("本期 {} → {}，時間已過 {percent}%", clock(start), clock(resets))
 }

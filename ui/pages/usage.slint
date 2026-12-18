@@ -21,7 +21,11 @@ export struct LimitRow {
     short-name: string,
     // 已用的百分比
     percent: float,
-    resets: string,
+    // 狀態列用的 `月/日 時:分`
+    reset-time: string,
+    // 用量頁的完整重置狀態
+    countdown: string,
+    period: string,
     tokens: string,
 }
 
@@ -30,8 +34,8 @@ export global Usage {
     in property <string> updated: "查詢中…";
     in property <bool> loading;
     callback reload();
-    // 狀態列右邊的次要資訊
-    in property <string> today;
+    // 最近一次查詢失敗，畫面上是舊的數字
+    in property <bool> failed;
     in property <[UsageRow]> days;
     in property <[UsageRow]> models;
     in property <[UsageRow]> projects;
@@ -51,10 +55,10 @@ component Meter inherits Rectangle {
     }
 }
 
-// 主要是目前各段額度的已用比例與重置時間；點一下打開用量頁
+// 目前各段額度的已用比例與重置時間；點一下打開用量頁
 export component StatusBar inherits Rectangle {
     callback open();
-    height: 30px;
+    height: 26px;
     background: Theme.sidebar;
     accessible-role: button;
     accessible-label: "用量";
@@ -67,51 +71,36 @@ export component StatusBar inherits Rectangle {
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
-        spacing: 24px;
+        spacing: 20px;
+        alignment: start;
         if Usage.limits.length == 0: Text {
             text: Usage.updated;
             color: Theme.secondary;
             font-size: Theme.font-small;
             vertical-alignment: center;
-            overflow: elide;
         }
         for limit in Usage.limits: HorizontalLayout {
-            spacing: 8px;
-            horizontal-stretch: 0;
+            spacing: 4px;
             Text {
-                text: limit.short-name;
+                text: round(limit.percent) + "%";
+                // 快用完時換色
+                color: limit.percent >= 95 ? Theme.danger : limit.percent >= 80 ? Theme.warning : Theme.text;
+                font-size: Theme.font-small;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+            Text {
+                text: limit.short-name + "（" + limit.reset-time + "）";
                 color: Theme.secondary;
                 font-size: Theme.font-small;
                 vertical-alignment: center;
             }
-            Meter {
-                width: 80px;
-                y: (parent.height - self.height) / 2;
-                percent: limit.percent;
-            }
-            Text {
-                text: round(limit.percent) + "%";
-                color: Theme.text;
-                font-size: Theme.font-body;
-                font-weight: 600;
-                vertical-alignment: center;
-            }
-            Text {
-                text: limit.resets;
-                color: Theme.text;
-                font-size: Theme.font-small;
-                vertical-alignment: center;
-            }
         }
-        Text {
-            horizontal-stretch: 1;
-            min-width: 0px;
-            text: Usage.today;
-            color: Theme.tertiary;
+        if Usage.failed && Usage.limits.length > 0: Text {
+            text: "更新失敗";
+            color: Theme.warning;
             font-size: Theme.font-small;
-            horizontal-alignment: right;
             vertical-alignment: center;
-            overflow: elide;
         }
     }
     TouchArea {
@@ -233,7 +222,10 @@ component Limits inherits Card {
                 percent: limit.percent;
             }
             Caption {
-                text: limit.resets;
+                text: limit.countdown;
+            }
+            if limit.period != "": Caption {
+                text: limit.period;
             }
             Caption {
                 text: limit.tokens;
