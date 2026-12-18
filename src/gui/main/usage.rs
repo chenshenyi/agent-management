@@ -99,6 +99,7 @@ fn limit_rows(quota: &Quota, now: i64) -> Vec<LimitRow> {
         .iter()
         .map(|one| LimitRow {
             name: one.label().into(),
+            short_name: one.short_label().into(),
             percent: format!("{:.0}", one.percent).parse::<f32>().unwrap_or_default(),
             resets: usage::resets(one.resets_at, now).into(),
             tokens: format!(
@@ -111,15 +112,6 @@ fn limit_rows(quota: &Quota, now: i64) -> Vec<LimitRow> {
             .into(),
         })
         .collect()
-}
-
-/// 狀態列左邊的額度摘要與更新時間
-fn summary(quota: &Quota) -> String {
-    let parts: Vec<String> = quota.limits.iter().map(|one| format!("{} {:.0}%", one.label(), one.percent)).collect();
-    if parts.is_empty() {
-        return String::new();
-    }
-    format!("{}（{} 更新）　｜　", parts.join(" · "), usage::clock(quota.updated_at))
 }
 
 fn rows(shares: &[Share], name: impl Fn(&str) -> SharedString) -> Vec<UsageRow> {
@@ -151,10 +143,12 @@ pub fn apply(gui: &Gui) {
     let context = gui.context.borrow();
     let page = window.global::<Usage<'_>>();
     let today = report.today;
-    let used = report.quota.as_ref().map_or_default(summary);
     let now = Timestamp::now().as_second();
     let problem = gui.usage.problem.lock().ok().and_then(|one| one.clone());
     let updated = report.quota.as_ref().map(|one| format!("更新時間 {}", usage::stamp(one.updated_at)));
+    let checked = report.quota.as_ref().map_or_default(|one| format!(" · {} 更新", usage::clock(one.updated_at)));
+    let failed = if problem.is_some() { "（更新失敗）" } else { "" };
+    page.set_today(format!("今日輸出 {} token{checked}{failed}", compact(today.output)).into());
     let updated = match problem {
         Some(reason) => format!("{}　更新失敗：{reason}", updated.unwrap_or_default()),
         None => updated.unwrap_or_else(|| "查詢中…".to_owned()),
@@ -162,16 +156,6 @@ pub fn apply(gui: &Gui) {
     page.set_updated(updated.into());
     page.set_loading(gui.usage.asking.load(Ordering::Acquire));
     page.set_limits(list(report.quota.as_ref().map_or_default(|one| limit_rows(one, now))));
-    page.set_status(
-        format!(
-            "{used}今日 token　輸出 {} · 輸入 {} · 快取寫入 {} · 快取讀取 {}",
-            compact(today.output),
-            compact(today.input),
-            compact(today.cache_write),
-            compact(today.cache_read)
-        )
-        .into(),
-    );
     page.set_days(list(rows(&report.days, |name| name.into())));
     page.set_models(list(rows(&report.models, |name| name.into())));
     page.set_projects(list(rows(&report.projects, |path| short(&context, path.as_ref()))));

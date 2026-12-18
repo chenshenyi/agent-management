@@ -38,6 +38,16 @@ impl Limit {
         }
     }
 
+    /// 狀態列用的短名稱
+    pub fn short_label(&self) -> String {
+        match (self.kind.as_str(), &self.model) {
+            ("session", _) => "5 小時".to_owned(),
+            ("weekly_all", _) => "本週".to_owned(),
+            (_, Some(model)) => format!("本週 {model}"),
+            (other, None) => other.to_owned(),
+        }
+    }
+
     /// 這段額度從什麼時候開始算
     pub fn starts_at(&self) -> i64 {
         let hours = if self.kind == "session" { 5 } else { 7 * 24 };
