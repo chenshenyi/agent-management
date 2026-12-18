@@ -27,29 +27,26 @@ export component AppWindow inherits Window {
     preferred-height: 780px;
     background: Theme.window;
 
-    // 原生的編輯選單：Cmd+C/V/X/A/Z 由選單接手，不靠鍵盤事件送到輸入框（注音等輸入法開著時送不到）
+    // 編輯選單。只有貼上掛快捷鍵：選單的快捷鍵會先於輸入框處理按鍵（Slint 的 process_menubar_shortcuts），
+    // 其他的快捷鍵掛在這裡會把 Cmd+C 等搶走、輸入框收不到；其他動作的快捷鍵由 gui/native.rs 轉給 Edit.act
     MenuBar {
         Menu {
             title: "編輯";
             MenuItem {
                 title: "還原";
-                shortcut: @keys(Control + Z);
                 activated => { Edit.act("undo"); }
             }
             MenuItem {
                 title: "重做";
-                shortcut: @keys(Control + Shift + Z);
                 activated => { Edit.act("redo"); }
             }
             MenuSeparator { }
             MenuItem {
                 title: "剪下";
-                shortcut: @keys(Control + X);
                 activated => { Edit.act("cut"); }
             }
             MenuItem {
                 title: "拷貝";
-                shortcut: @keys(Control + C);
                 activated => { Edit.act("copy"); }
             }
             MenuItem {
@@ -59,7 +56,6 @@ export component AppWindow inherits Window {
             }
             MenuItem {
                 title: "全選";
-                shortcut: @keys(Control + A);
                 activated => { Edit.act("select-all"); }
             }
         }
