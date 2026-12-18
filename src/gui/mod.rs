@@ -3,7 +3,6 @@
 mod chrome;
 mod dialogs;
 mod drop;
-mod edit;
 mod ime;
 mod inspector;
 mod main;
@@ -299,7 +298,6 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     let window = AppWindow::new().map_err(failed)?;
     chrome::bind(&window);
     chrome::align(&window);
-    edit::bind(&window);
     let panel = Panel::new(&context.local.state());
     let window_lock = panel.claim()?;
     let gui = Rc::new_cyclic(|me| Gui {

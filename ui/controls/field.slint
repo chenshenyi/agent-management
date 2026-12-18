@@ -33,14 +33,6 @@ export component SelectableLine inherits Rectangle {
     }
 }
 
-// 編輯選單（視窗最上面的選單列）要做的事，由 Rust 那邊接手：貼上用 pbpaste 讀剪貼簿。
-// multiline：目前取得焦點的是不是多行輸入框（貼上的換行要不要保留）
-export global Edit {
-    in-out property <bool> multiline;
-    callback act(string);
-}
-
-
 export component Heading inherits SelectableText {
     font-size: Theme.font-heading;
     font-weight: 600;
@@ -108,71 +100,64 @@ export component TextField inherits Rectangle {
             overflow: elide;
             accessible-role: none;
         }
-        FocusScope {
         // 右鍵選單（cupertino LineEdit 也有，自己畫的輸入框要自己加）
         TouchArea {
             mouse-cursor: MouseCursor.text;
-        ContextMenuArea {
-            enabled: root.enabled;
-            Menu {
-                MenuItem {
-                    title: "還原";
-                    activated => { input.focus(); Edit.act("undo"); }
-                }
-                MenuItem {
-                    title: "重做";
-                    activated => { input.focus(); Edit.act("redo"); }
-                }
-                MenuSeparator { }
-                MenuItem {
-                    title: "剪下";
-                    enabled: input.has-selection;
-                    activated => { input.focus(); Edit.act("cut"); }
-                }
-                MenuItem {
-                    title: "拷貝";
-                    enabled: input.has-selection;
-                    activated => { input.focus(); Edit.act("copy"); }
-                }
-                MenuItem {
-                    title: "貼上";
-                    activated => { input.focus(); Edit.act("paste"); }
-                }
-                MenuItem {
-                    title: "全選";
-                    enabled: root.text != "";
-                    activated => { input.focus(); Edit.act("select-all"); }
-                }
-            }
-            input := TextInput {
-                property <length> scroll: 0px;
-                changed has-focus => {
-                    if (self.has-focus) {
-                        Edit.multiline = false;
+            ContextMenuArea {
+                enabled: root.enabled;
+                Menu {
+                    MenuItem {
+                        title: "還原";
+                        activated => { input.focus(); input.undo(); }
+                    }
+                    MenuItem {
+                        title: "重做";
+                        activated => { input.focus(); input.redo(); }
+                    }
+                    MenuSeparator { }
+                    MenuItem {
+                        title: "剪下";
+                        enabled: input.has-selection;
+                        activated => { input.focus(); input.cut(); }
+                    }
+                    MenuItem {
+                        title: "拷貝";
+                        enabled: input.has-selection;
+                        activated => { input.focus(); input.copy(); }
+                    }
+                    MenuItem {
+                        title: "貼上";
+                        activated => { input.focus(); input.paste(); }
+                    }
+                    MenuItem {
+                        title: "全選";
+                        enabled: root.text != "";
+                        activated => { input.focus(); input.select-all(); }
                     }
                 }
-                x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.scroll));
-                width: max(parent.width - self.text-cursor-width, self.preferred-width);
-                height: 100%;
-                single-line: true;
-                vertical-alignment: center;
-                color: Theme.text;
-                font-size: Theme.font-body;
-                selection-background-color: Theme.accent.with-alpha(0.4);
-                selection-foreground-color: Theme.text;
-                accessible-role: none;
-                cursor-position-changed(position) => {
-                    if position.x + self.scroll < 0px {
-                        self.scroll = -position.x;
-                    } else if position.x + self.scroll > parent.width - self.text-cursor-width {
-                        self.scroll = parent.width - position.x - self.text-cursor-width;
+                input := TextInput {
+                    property <length> scroll: 0px;
+                    x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.scroll));
+                    width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                    height: 100%;
+                    single-line: true;
+                    vertical-alignment: center;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    selection-background-color: Theme.accent.with-alpha(0.4);
+                    selection-foreground-color: Theme.text;
+                    accessible-role: none;
+                    cursor-position-changed(position) => {
+                        if position.x + self.scroll < 0px {
+                            self.scroll = -position.x;
+                        } else if position.x + self.scroll > parent.width - self.text-cursor-width {
+                            self.scroll = parent.width - position.x - self.text-cursor-width;
+                        }
                     }
+                    edited => { root.edited(self.text); }
+                    accepted => { root.accepted(self.text); }
                 }
-                edited => { root.edited(self.text); }
-                accepted => { root.accepted(self.text); }
             }
-        }
-        }
         }
     }
 }
@@ -216,31 +201,31 @@ export component TextArea inherits Rectangle {
             Menu {
                 MenuItem {
                     title: "還原";
-                    activated => { input.focus(); Edit.act("undo"); }
+                    activated => { input.focus(); input.undo(); }
                 }
                 MenuItem {
                     title: "重做";
-                    activated => { input.focus(); Edit.act("redo"); }
+                    activated => { input.focus(); input.redo(); }
                 }
                 MenuSeparator { }
                 MenuItem {
                     title: "剪下";
                     enabled: input.has-selection;
-                    activated => { input.focus(); Edit.act("cut"); }
+                    activated => { input.focus(); input.cut(); }
                 }
                 MenuItem {
                     title: "拷貝";
                     enabled: input.has-selection;
-                    activated => { input.focus(); Edit.act("copy"); }
+                    activated => { input.focus(); input.copy(); }
                 }
                 MenuItem {
                     title: "貼上";
-                    activated => { input.focus(); Edit.act("paste"); }
+                    activated => { input.focus(); input.paste(); }
                 }
                 MenuItem {
                     title: "全選";
                     enabled: root.text != "";
-                    activated => { input.focus(); Edit.act("select-all"); }
+                    activated => { input.focus(); input.select-all(); }
                 }
             }
             FocusScope {
@@ -263,11 +248,6 @@ export component TextArea inherits Rectangle {
                     height: input.height;
                     mouse-cursor: MouseCursor.text;
                     input := TextInput {
-                        changed has-focus => {
-                            if (self.has-focus) {
-                                Edit.multiline = true;
-                            }
-                        }
                         width: parent.width;
                         height: max(flick.height, self.preferred-height);
                         single-line: false;
