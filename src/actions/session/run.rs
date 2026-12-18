@@ -151,9 +151,6 @@ fn run_claude(context: &Context, session: &Session) -> Outcome<Finished> {
         let parsed = fs::read_to_string(&output).ok().and_then(|text| claude::parse_output(&text));
         let raw = fs::read_to_string(&output).unwrap_or_default();
         let limits = limits::parse(&raw);
-        if let Some(seen) = &limits {
-            limits::save(&context.local.state(), seen);
-        }
         // 記錄裡放人看得懂的回覆；沒有結果的（例：啟動就失敗）只留不是事件的行
         let text = parsed.as_ref().map_or_else(
             || raw.lines().filter(|line| !line.starts_with('{')).collect::<Vec<_>>().join("\n"),

@@ -4,6 +4,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use slint::ComponentHandle as _;
+
+use super::super::ui::Usage;
 use super::super::{Gui, inspector, settings};
 use super::events::{self, DIRECTORY_PREFIX};
 use crate::model::panel::Command;
@@ -65,6 +68,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Usage => {
                 if let Some(window) = gui.window.upgrade() {
                     window.set_page(3);
+                    window.global::<Usage<'_>>().invoke_reload();
                 }
             }
             Command::Sidebar { side, open } => inspector::set_sidebar(gui, side, open),

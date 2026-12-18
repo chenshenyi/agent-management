@@ -1,5 +1,6 @@
 //! `usage` 命令。
 
+use jiff::Timestamp;
 use serde_json::json;
 
 use crate::actions::{Context, usage};
@@ -21,11 +22,22 @@ pub fn show(context: &Context, output: Output, days: u16) -> Outcome {
     if days == 0 {
         return Err(Problem::Refused("天數至少是 1".to_owned()));
     }
+    let refreshed = usage::refresh_quota(context);
     let report = usage::report(context, &mut Scanner::default(), days);
     let mut lines = vec![line("今天", report.today), line(&format!("最近 {} 天", report.days.len()), report.total)];
-    let quota = usage::quota(&report);
-    if !quota.is_empty() {
-        lines.push(format!("額度  {quota}"));
+    if let Err(usage::QuotaError { reason, .. }) = &refreshed {
+        lines.push(format!("額度查詢失敗：{reason}"));
+    }
+    if let Some(quota) = &report.quota {
+        lines.push(format!("\n額度（{} 更新）", usage::stamp(quota.updated_at)));
+        let now = Timestamp::now().as_second();
+        lines.extend(
+            quota
+                .limits
+                .iter()
+                .map(|one| format!("{}  已用 {:.0}%  {}", one.label(), one.percent, usage::resets(one.resets_at, now))),
+        );
+        lines.extend(quota.limits.iter().map(|one| line(&format!("{}本機", one.label()), one.tokens)));
     }
     let mut section = |title: &str, shares: &[Share]| {
         lines.push(format!("\n{title}"));

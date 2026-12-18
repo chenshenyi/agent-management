@@ -1,17 +1,10 @@
-//! 訂閱額度：`claude -p --output-format stream-json` 的 `rate_limit_event`（2026-12-18 實測有 `status`、`resetsAt`、
-//! `unifiedWindows.five_hour／seven_day` 的使用率）。背景執行完記在 state，狀態列與用量頁顯示最近一次看到的。
+//! 額度用完的偵測：`claude -p --output-format stream-json` 的 `rate_limit_event`（2026-12-18 實測有 `status`、
+//! `resetsAt`、`unifiedWindows.five_hour／seven_day` 的使用率）。畫面上的目前用量看 `quota`。
 
-use std::fs;
-use std::path::Path;
-
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// state 底下的檔名
-pub const FILE: &str = "limits.json";
-
 /// 一段額度（5 小時或 7 天）
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Window {
     /// 用掉的比例，0～1
     pub utilization: f64,
@@ -19,7 +12,7 @@ pub struct Window {
     pub resets_at: i64,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Limits {
     /// `rejected` 是額度用完、這次沒做
     pub status: String,
@@ -35,13 +28,6 @@ impl Limits {
         let windows = [self.five_hour, self.seven_day];
         let full = windows.into_iter().flatten().filter(|one| one.utilization >= 1.0).map(|one| one.resets_at).max();
         full.or_else(|| self.resets_at.filter(|_| self.status == "rejected"))
-    }
-
-    /// 還沒重置的那幾段；過期的使用率沒有意義
-    #[must_use]
-    pub fn current(self, now: i64) -> Self {
-        let fresh = |window: Option<Window>| window.filter(|one| one.resets_at > now);
-        Self { five_hour: fresh(self.five_hour), seven_day: fresh(self.seven_day), ..self }
     }
 }
 
@@ -64,23 +50,12 @@ pub fn parse(output: &str) -> Option<Limits> {
     })
 }
 
-pub fn load(state: &Path) -> Option<Limits> {
-    serde_json::from_slice(&fs::read(state.join(FILE)).ok()?).ok()
-}
-
-/// 只是顯示用的快取，寫不進去不影響執行
-pub fn save(state: &Path, limits: &Limits) {
-    if let Ok(bytes) = serde_json::to_vec(limits) {
-        drop(fs::write(state.join(FILE), bytes));
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Window, parse};
+    use super::parse;
 
     #[test]
-    fn last_event_wins_and_expired_windows_are_dropped() {
+    fn last_event_wins_and_full_windows_count() {
         let output = r#"{"type":"system"}
 {"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":100}}
 {"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":200,"unifiedWindows":{"five_hour":{"utilization":1,"resetsAt":200},"seven_day":{"utilization":0.28,"resetsAt":900}}}}
@@ -91,9 +66,6 @@ mod tests {
         assert_eq!(parse(full).unwrap().exhausted_until(), Some(900));
         let spare = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":200}}"#;
         assert_eq!(parse(spare).unwrap().exhausted_until(), None);
-        let later = limits.current(500);
-        assert_eq!(later.five_hour, None);
-        assert_eq!(later.seven_day, Some(Window { utilization: 0.28, resets_at: 900 }));
         assert!(parse("boom").is_none());
     }
 }

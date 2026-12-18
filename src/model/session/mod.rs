@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 pub const PROVIDER: &str = "claude";
 
 /// 狀態檔的格式版本（docs/formats.md）
-pub const FORMAT_VERSION: u32 = 5;
+pub const FORMAT_VERSION: u32 = 6;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {

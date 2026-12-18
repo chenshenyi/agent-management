@@ -2,7 +2,7 @@
 
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { IconButton } from "../controls/button.slint";
+import { ActionButton, IconButton } from "../controls/button.slint";
 import { Card } from "../controls/card.slint";
 import { Caption } from "../controls/field.slint";
 
@@ -14,7 +14,20 @@ export struct UsageRow {
     share: float,
 }
 
+// 訂閱方案的一段額度
+export struct LimitRow {
+    name: string,
+    // 已用的百分比
+    percent: float,
+    resets: string,
+    tokens: string,
+}
+
 export global Usage {
+    in property <[LimitRow]> limits;
+    in property <string> updated: "查詢中…";
+    in property <bool> loading;
+    callback reload();
     in property <string> status: "讀取用量中…";
     in property <[UsageRow]> days;
     in property <[UsageRow]> models;
@@ -109,6 +122,75 @@ component Bars inherits Card {
     }
 }
 
+// 目前額度：條長是已用比例，快用完時換色（百分比一直寫在旁邊，不只靠顏色）
+component Limits inherits Card {
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 10px;
+            Text {
+                horizontal-stretch: 1;
+                text: "目前額度";
+                color: Theme.text;
+                font-size: Theme.font-heading;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            Caption {
+                text: Usage.updated;
+                vertical-alignment: center;
+            }
+            ActionButton {
+                text: Usage.loading ? "更新中…" : "重新整理";
+                enabled: !Usage.loading;
+                clicked => {
+                    Usage.reload();
+                }
+            }
+        }
+        if Usage.limits.length == 0: Caption {
+            text: "還沒有額度資料。";
+        }
+        for limit in Usage.limits: VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 10px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: limit.name;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                }
+                Text {
+                    text: "已用 " + round(limit.percent) + "%";
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                }
+            }
+            Rectangle {
+                height: 8px;
+                border-radius: 4px;
+                background: Theme.control;
+                Rectangle {
+                    x: 0px;
+                    width: parent.width * clamp(limit.percent / 100, 0, 1);
+                    border-radius: 4px;
+                    background: limit.percent >= 95 ? Theme.danger : limit.percent >= 80 ? Theme.warning : Theme.accent;
+                }
+            }
+            Caption {
+                text: limit.resets;
+            }
+            Caption {
+                text: limit.tokens;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
 export component UsagePage inherits VerticalLayout {
     callback close();
     spacing: 10px;
@@ -129,7 +211,7 @@ export component UsagePage inherits VerticalLayout {
         }
     }
     Caption {
-        text: "長條是輸入＋快取寫入＋輸出的 token，來自本機的 Claude Code 對話紀錄（含不是從本程式開的）；訂閱額度（狀態列左邊）是最近一次背景執行時看到的。";
+        text: "長條是輸入＋快取寫入＋輸出的 token，來自本機的 Claude Code 對話紀錄（含不是從本程式開的）；額度百分比是整個帳號的（claude 的 /usage），token 只算這台電腦；方案的 token 上限沒有公開，所以不換算剩幾個。";
         wrap: word-wrap;
     }
     ScrollView {
@@ -137,6 +219,7 @@ export component UsagePage inherits VerticalLayout {
             alignment: start;
             spacing: 12px;
             padding-right: 12px;
+            Limits { }
             Bars {
                 heading: "最近 14 天";
                 rows: Usage.days;

@@ -71,4 +71,7 @@
 - 2026-12-18（claude 2.1.352）：`-p --output-format stream-json --verbose` 有 `rate_limit_event`，`rate_limit_info` 帶
   `status`、`resetsAt`（Unix 秒）、`unifiedWindows.five_hour／seven_day.utilization`；只實測到 `allowed`，額度用完的 `rejected` 沒實測。
 
+- 2026-12-18（claude 2.1.352）：`claude -p /usage --output-format stream-json --verbose` 不呼叫模型（花費 0），
+  `usage_report.rate_limits.limits[]` 有 `kind`（`session`、`weekly_all`…）、`percent`、`resets_at`（RFC 3339）、`scope`。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

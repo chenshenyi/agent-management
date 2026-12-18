@@ -339,6 +339,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     });
     events::bind(&window, &gui);
     native::bind(&window, &gui);
+    usage::bind(&window, &gui);
     dialogs::bind(&window, &gui);
     settings::bind(&window, &gui);
     inspector::bind(&window, &gui);

@@ -1,4 +1,4 @@
-# 格式（session 版本 5、workspace 版本 1）
+# 格式（session 版本 6、workspace 版本 1）
 
 ## 結果
 
@@ -14,7 +14,7 @@
 `cache`（`open.command`、`plugin/`、終端機腳本）。
 
 `state` 另有不屬於單一 session 的：`window.json`（版面與搜尋選項）、`window.lock`、`panel/`（給視窗的命令）、
-`workspace.lock`、`limits.json`（最近一次看到的訂閱額度）、`migrated`（舊資料搬過的記號）。
+`workspace.lock`、`quota.json`（最近一次查到的訂閱額度與查詢時間）、`migrated`（舊資料搬過的記號）。
 
 | 檔案 | 內容 |
 |---|---|

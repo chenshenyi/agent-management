@@ -1,6 +1,7 @@
 //! token 用量：從 Claude Code 存在磁碟上的對話紀錄（只讀）加總每一則回覆的 `message.usage`。
 
 pub mod limits;
+pub mod quota;
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
@@ -49,8 +50,8 @@ pub struct Share {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Report {
-    /// 最近一次背景執行看到的訂閱額度
-    pub limits: Option<limits::Limits>,
+    /// 最近一次查到的訂閱額度
+    pub quota: Option<quota::Quota>,
     pub today: Tokens,
     /// 期間內的總和
     pub total: Tokens,
@@ -63,6 +64,8 @@ pub struct Report {
 
 #[derive(Debug)]
 struct Reply {
+    /// Unix 秒
+    at: i64,
     date: Date,
     model: String,
     project: String,
@@ -135,6 +138,18 @@ impl Scanner {
         }
     }
 
+    /// `start`（Unix 秒）之後的總和；`model` 有給就只算名稱含它的模型
+    pub fn since(&self, start: i64, model: Option<&str>) -> Tokens {
+        let wanted = model.map(str::to_lowercase);
+        let mut total = Tokens::default();
+        for reply in self.replies.values().filter(|reply| reply.at >= start) {
+            if wanted.as_ref().is_none_or(|name| reply.model.contains(name.as_str())) {
+                total.add(reply.tokens);
+            }
+        }
+        total
+    }
+
     /// 最近 `days` 天（含今天）的彙總
     pub fn report(&self, today: Date, days: u16) -> Report {
         let mut report = Report::default();
@@ -195,6 +210,7 @@ fn parse(value: &Value, zone: &TimeZone) -> Option<(String, Reply)> {
     let time: Timestamp = value.get("timestamp")?.as_str()?.parse().ok()?;
     let text = |one: Option<&Value>| one.and_then(Value::as_str).unwrap_or("不明").to_owned();
     let reply = Reply {
+        at: time.as_second(),
         date: time.to_zoned_datetime(zone.clone()).date(),
         model: text(message.get("model")),
         project: text(value.get("cwd")),
@@ -248,6 +264,7 @@ mod tests {
         let appended = scanner.report(date(2026, 3, 11), 3);
         assert_eq!((appended.total.output, appended.total.replies, appended.today.replies), (12, 2, 0));
         assert_eq!(appended.projects.first().unwrap().name, "/w");
+        assert_eq!((scanner.since(0, None).output, scanner.since(0, Some("x")).output), (12, 0));
     }
 
     #[test]
