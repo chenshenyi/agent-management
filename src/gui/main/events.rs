@@ -142,7 +142,13 @@ fn send(gui: &Gui, prompt: &str) {
     let started = with_session(
         gui,
         "送出中…",
-        move |context, one| session::dispatch(context, one, &prompt, &files),
+        move |context, one| {
+            if prompt.is_empty() {
+                session::queue::resume(context, one)
+            } else {
+                session::dispatch(context, one, &prompt, &files)
+            }
+        },
         |done, launch| {
             done.clear_attachments();
             if let Some(window) = done.window.upgrade() {
@@ -154,6 +160,11 @@ fn send(gui: &Gui, prompt: &str) {
     if started && let Some(window) = gui.window.upgrade() {
         window.set_sending(id.into());
     }
+}
+
+fn unqueue(gui: &Gui, position: i32) {
+    let position = usize::try_from(position).unwrap_or_default();
+    with_session(gui, "移除中…", move |context, one| session::queue::remove(context, one, position), |_, ()| ());
 }
 
 /// 改這個 session 的模型或 effort：只寫一個小檔，直接在這裡做，不顯示「儲存中」（會讓畫面抖動）；失敗才說原因
@@ -276,6 +287,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         with_session(&target, "停止中…", open::stop, |_, ()| ());
     });
     on!(on_send, |target, prompt| send(&target, &prompt));
+    on!(on_unqueue, |target, position| unqueue(&target, position));
     on!(on_choose_model, |target, name| choose(&target, Some(name.as_str()), None));
     on!(on_choose_effort, |target, name| choose(&target, None, Some(name.as_str())));
     on!(on_remove, |target| {

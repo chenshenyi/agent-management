@@ -12,7 +12,7 @@ use super::cards::{self, Chips};
 use super::events::DIRECTORY_PREFIX;
 use crate::actions::Context;
 use crate::model::session::{Session, State};
-use crate::model::session::{claude, transcripts};
+use crate::model::session::{claude, queue, transcripts};
 use crate::model::workspace::tree::{self, Item, Line, Snapshot};
 use crate::model::workspace::{Workspace, arrange};
 use crate::system::problem::Outcome;
@@ -34,7 +34,7 @@ pub fn list<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
 }
 
 fn detail(shown: Shown) -> Detail {
-    let Shown { session, state, log, last_reply, model, effort } = shown;
+    let Shown { session, state, log, last_reply, model, effort, queued } = shown;
     let mut detail = Detail {
         id: session.id.as_str().into(),
         title: session.title.as_str().into(),
@@ -47,6 +47,7 @@ fn detail(shown: Shown) -> Detail {
         ..Detail::default()
     };
     detail.notice = log.into();
+    detail.queued = list(queued);
     detail
 }
 
@@ -68,6 +69,7 @@ struct Shown {
     /// 下一次啟動會用的模型與 effort（session 自己選的，沒有就照設定）；空的是照 Claude Code 自己的
     model: String,
     effort: String,
+    queued: Vec<SharedString>,
 }
 
 /// 讀全部的狀態檔。session 很多時要花時間，不在 UI 執行緒做
@@ -100,7 +102,9 @@ pub fn compute(
         let last_reply = transcripts::last_reply_of(&config, &session.id).unwrap_or_default();
         let chosen = claude::for_session(&context.config.claude, &session);
         let model = chosen.model.unwrap_or_default();
-        Some(Shown { session, state, log, last_reply, model, effort: chosen.effort })
+        let queued = queue::load(&context.store, &session.id)?;
+        let queued = queued.iter().map(|one| one.prompt.lines().next().unwrap_or_default().into()).collect();
+        Some(Shown { session, state, log, last_reply, model, effort: chosen.effort, queued })
     } else {
         None
     };

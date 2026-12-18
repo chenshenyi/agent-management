@@ -1,6 +1,7 @@
 //! 一個 session：一個 git worktree 上的一段 Claude Code 對話。
 
 pub mod claude;
+pub mod queue;
 pub mod store;
 pub mod transcripts;
 
@@ -12,7 +13,7 @@ use serde::{Deserialize, Serialize};
 pub const PROVIDER: &str = "claude";
 
 /// 狀態檔的格式版本（docs/formats.md）
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {

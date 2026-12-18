@@ -54,6 +54,16 @@ enum Action {
         #[arg(long)]
         attach: Vec<PathBuf>,
     },
+    /// 看排隊中的訊息（agent 還在跑時 `send` 的）
+    Queue {
+        id: String,
+        /// 不送第幾則（從 1 起算）
+        #[arg(long)]
+        remove: Option<usize>,
+        /// 上一輪失敗或被停掉時，接著送最前面的一則
+        #[arg(long)]
+        run: bool,
+    },
     /// 在終端機用 resume 接手
     Open {
         id: String,
@@ -176,6 +186,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::List => session::list(&context, output),
         Action::Show { id } => session::show(&context, output, &id),
         Action::Send { id, prompt, attach } => session::send(&context, output, &id, &prompt, &attach),
+        Action::Queue { id, remove, run } => session::queue(&context, output, &id, remove, run),
         Action::Open { id, stop } => session::open(&context, &id, stop),
         Action::Stop { id } => session::stop(&context, &id),
         Action::Rm { id } => session::remove(&context, &id),

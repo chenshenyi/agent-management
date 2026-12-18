@@ -1,7 +1,7 @@
 //! session 的狀態檔：每個 session 一個資料夾。使用中的行程持有 `run.lock`，行程結束時作業系統自動放開。
 
 use std::fs::{self, File, TryLockError};
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::process;
 use std::thread;
@@ -154,6 +154,16 @@ impl Store {
         lines.join("\n")
     }
 
+    pub fn append_log(&self, id: &str, line: &str) -> Outcome {
+        let path = self.state_directory(id).join(LOG);
+        File::options()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .and_then(|mut file| writeln!(file, "{line}"))
+            .map_err(|error| Problem::io("寫入", &path, &error))
+    }
+
     pub fn exit(&self, id: &str) -> Outcome<Option<Exit>> {
         read_json(&self.state_directory(id).join(EXIT))
     }
@@ -284,7 +294,7 @@ impl Store {
     }
 }
 
-fn read_json<T: DeserializeOwned>(path: &Path) -> Outcome<Option<T>> {
+pub(super) fn read_json<T: DeserializeOwned>(path: &Path) -> Outcome<Option<T>> {
     match fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|error| Problem::io("解析", path, &error)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
@@ -293,7 +303,7 @@ fn read_json<T: DeserializeOwned>(path: &Path) -> Outcome<Option<T>> {
 }
 
 /// 先寫暫存檔再 rename，讀的一方不會看到寫一半的內容
-fn write_json(path: &Path, value: &impl Serialize) -> Outcome {
+pub(super) fn write_json(path: &Path, value: &impl Serialize) -> Outcome {
     let bytes = serde_json::to_vec_pretty(value).map_err(|error| Problem::io("序列化", path, &error))?;
     let temporary = path.with_extension(format!("{}.partial", process::id()));
     fs::write(&temporary, bytes).map_err(|error| Problem::io("寫入", &temporary, &error))?;

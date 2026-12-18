@@ -10,7 +10,7 @@ use crate::actions::session::Launch;
 use crate::actions::session::{open as terminal, past, run as headless};
 use crate::actions::{Context, session, snapshot};
 use crate::cli::output::Output;
-use crate::model::session::{Session, State, claude, transcripts};
+use crate::model::session::{Session, State, claude, queue as pending, transcripts};
 use crate::system::problem::{Outcome, Problem};
 
 #[derive(Debug, Args)]
@@ -35,6 +35,7 @@ const fn launched(launch: Option<Launch>) -> (&'static str, Option<&'static str>
         None => ("none", None),
         Some(Launch::Background) => ("background", None),
         Some(Launch::Terminal) => ("terminal", None),
+        Some(Launch::Queued) => ("queued", Some("agent 還在跑，已排在後面")),
         Some(Launch::Untrusted) => ("untrusted", Some("這個資料夾還沒在 Claude Code 信任過，改在終端機開啟")),
     }
 }
@@ -63,6 +64,24 @@ pub fn send(context: &Context, output: Output, id: &str, prompt: &str, attach: &
     let (name, note) = launched(Some(session::dispatch(context, &found, prompt, attach)?));
     let lines: Vec<String> = note.map(str::to_owned).into_iter().collect();
     output.emit(&json!({ "id": found.id, "launch": name }), &lines);
+    Ok(())
+}
+
+pub fn queue(context: &Context, output: Output, id: &str, remove: Option<usize>, run: bool) -> Outcome {
+    let found = context.store.find(id)?;
+    if let Some(position) = remove {
+        session::queue::remove(context, &found, position)?;
+    }
+    if run {
+        session::queue::resume(context, &found)?;
+    }
+    let queued = pending::load(&context.store, &found.id)?;
+    let lines: Vec<String> = queued
+        .iter()
+        .enumerate()
+        .map(|(index, one)| format!("{}  {}", index.saturating_add(1), one.prompt.lines().next().unwrap_or_default()))
+        .collect();
+    output.emit(&json!({ "id": found.id, "queued": queued }), &lines);
     Ok(())
 }
 

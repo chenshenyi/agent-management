@@ -54,6 +54,7 @@ export component AppWindow inherits Window {
     callback open();
     callback stop();
     callback send(string);
+    callback unqueue(int);
     callback choose-model(string);
     callback choose-effort(string);
     callback remove();
@@ -165,6 +166,9 @@ export component AppWindow inherits Window {
                     sending: root.sending != "" && root.sending == root.detail.id;
                     send(text) => {
                         root.send(text);
+                    }
+                    unqueue(position) => {
+                        root.unqueue(position);
                     }
                     choose-model(name) => {
                         root.choose-model(name);

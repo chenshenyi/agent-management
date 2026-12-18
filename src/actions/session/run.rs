@@ -9,6 +9,7 @@ use std::thread;
 use std::time::Duration;
 
 use crate::actions::{Context, executable};
+use crate::model::session::queue;
 use crate::model::session::{
     Exit, Mode, Session, claude,
     store::{LOG, OUTPUT, PROMPT},
@@ -57,13 +58,27 @@ pub fn start(context: &Context, session: &Session, prompt: &str) -> Outcome {
 
 /// `run` 子命令：執行到 claude 結束
 pub fn execute(context: &Context, id: &str) -> Outcome {
-    let session = context.store.find(id)?;
+    let mut session = context.store.find(id)?;
     let lease = context.store.acquire(&session.id, Mode::Headless)?;
-    let result = run_claude(context, &session);
-    let (code, denied) = result.as_ref().map_or((None, Vec::new()), Clone::clone);
-    context.store.save_exit(&session.id, &Exit { code, denied: denied.clone() })?;
-    // 放掉鎖才能開終端機接手
-    drop(lease);
+    // 一輪成功就接著送排隊中的訊息；失敗或需要確認時停下來，佇列留著
+    let (result, denied) = loop {
+        let result = run_claude(context, &session);
+        let (code, denied) = result.as_ref().map_or((None, Vec::new()), Clone::clone);
+        // 持有佇列鎖直到放掉 run.lock，這段期間送的訊息才不會排進已經沒人收的佇列
+        let _queue = queue::lock(&context.store, &session.id)?;
+        if code == Some(0) && denied.is_empty() {
+            session = context.store.find(id)?;
+            match super::queue::prepare_next(context, &session) {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err(problem) => context.store.append_log(&session.id, &format!("排隊中的訊息沒送出：{problem}"))?,
+            }
+        }
+        context.store.save_exit(&session.id, &Exit { code, denied: denied.clone() })?;
+        // 放掉鎖才能開終端機接手
+        drop(lease);
+        break (result, denied);
+    };
     if !denied.is_empty() && context.config.claude.when_denied == "terminal" {
         let prompt = format!(
             "剛才背景執行時，這些動作因為需要確認被拒絕：\n- {}\n請再試一次，我會在這裡確認。",

@@ -119,6 +119,8 @@ export struct Detail {
     in-terminal: bool,
     // 失敗或需要確認時的原因或記錄
     notice: string,
+    // 排隊中訊息的第一行，先送的在前
+    queued: [string],
 }
 
 // 選到的資料夾、repo 或 worktree

@@ -1,4 +1,4 @@
-# 格式（session 版本 3、workspace 版本 1）
+# 格式（session 版本 4、workspace 版本 1）
 
 ## 結果
 
@@ -10,7 +10,7 @@
 ## 狀態檔
 
 `<id>` 也是 Claude Code 的 session id。同一個 `sessions/<id>/` 依性質分在三個 XDG 位置：`data`（`session.json`、
-`prompt.txt`、`pending.txt`、`access.txt`）、`state`（`exit.json`、`run.lock`、`holder.json`、`run.log`）、
+`queue.json`、`prompt.txt`、`pending.txt`、`access.txt`）、`state`（`exit.json`、`queue.lock`、`run.lock`、`holder.json`、`run.log`）、
 `cache`（`open.command`、`plugin/`、終端機腳本）。
 
 `state` 另有不屬於單一 session 的：`window.json`（版面與搜尋選項）、`window.lock`、`panel/`（給視窗的命令）、
@@ -20,6 +20,7 @@
 |---|---|
 | `session.json` | 版本、id、標題、工作目錄、建立時間、這個 session 自己的模型與 effort（可省略） |
 | `exit.json` | 背景執行的結束碼與被拒絕的動作 |
+| `queue.json`、`queue.lock` | 排隊中的訊息（`prompt`、`attachments`），先送的在前；讀改寫時持有 `queue.lock`。背景執行的行程在一輪成功後接著送，失敗、需要確認或停止時留著 |
 | `run.lock`、`holder.json` | 使用中的行程持有鎖；`holder.json` 記模式與 PID |
 | `pending.txt` | 等終端機帶給 claude 的第一句話；對話建起來後刪掉 |
 | `prompt.txt`、`run.log` | 最近一次的指示、claude 的輸出（失敗時畫面顯示最後 20 行） |

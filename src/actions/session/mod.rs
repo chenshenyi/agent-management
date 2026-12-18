@@ -2,6 +2,7 @@
 
 pub mod open;
 pub mod past;
+pub mod queue;
 pub mod run;
 
 use std::env;
@@ -15,6 +16,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::Context;
+use crate::model::session::queue::Queued;
 use crate::model::session::{FORMAT_VERSION, Session, claude};
 use crate::model::trust;
 use crate::system::claude::supports;
@@ -32,6 +34,8 @@ pub enum Launch {
     /// 資料夾還沒信任過，改在終端機開
     Untrusted,
     Terminal,
+    /// agent 還在跑，排在後面
+    Queued,
 }
 
 fn first_line(prompt: &str) -> Option<String> {
@@ -175,12 +179,17 @@ fn checked_attachments(files: &[PathBuf]) -> Outcome<Vec<PathBuf>> {
         .collect()
 }
 
-/// 交代任務：信任過的資料夾在背景無頭執行，否則在終端機開啟。
+/// 交代任務：信任過的資料夾在背景無頭執行，否則在終端機開啟；背景執行中就排隊（`queue`）。
 /// `attachments` 接在任務後面（絕對路徑），背景執行時所在的資料夾另外開放給 claude 讀
 pub fn dispatch(context: &Context, session: &Session, prompt: &str, attachments: &[PathBuf]) -> Outcome<Launch> {
     if prompt.trim().is_empty() {
         return Err(Problem::Refused("任務內容不可以是空的".to_owned()));
     }
+    let message = Queued { prompt: prompt.to_owned(), attachments: checked_attachments(attachments)? };
+    queue::submit(context, session, message)
+}
+
+fn send_now(context: &Context, session: &Session, prompt: &str, attachments: &[PathBuf]) -> Outcome<Launch> {
     let files = checked_attachments(attachments)?;
     let directories: Vec<PathBuf> = files.iter().filter_map(|file| file.parent().map(Path::to_path_buf)).collect();
     context.store.set_access(&session.id, &directories)?;
