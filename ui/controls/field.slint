@@ -284,6 +284,8 @@ export component TextArea inherits Rectangle {
                         height: max(flick.height, self.preferred-height);
                         single-line: false;
                         edited => { root.changed-text(); }
+                        // 游標移開觸發字也要重算，清單才不會留著吃掉 Enter
+                        changed cursor-position-byte-offset => { root.changed-text(); }
                         wrap: word-wrap;
                         color: Theme.text;
                         font-size: Theme.font-body;

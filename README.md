@@ -124,6 +124,7 @@ model = "haiku"
 |---|---|---|
 | `claude -p /usage`（查額度） | 視窗開著時每 2 分鐘、打開用量頁、`usage` 命令 | 0 |
 | `claude agents --json`、`claude --help` | 送出前、啟動時檢查 | 0 |
+| `claude -p /usage`（查指令清單） | 第一次在某個資料夾的輸入框打 `/`、`commands` 命令 | 0 |
 | 背景執行 | 你送出訊息時 | 跟直接用 `claude -p` 一樣多；每次多帶約 560 位元組（附加提示與 `todo` 技能，約 1%） |
 | 產生 commit message | 按下按鈕時 | 1（diff 最多約 100 KB） |
 
