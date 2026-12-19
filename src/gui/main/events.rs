@@ -219,7 +219,8 @@ fn row_action(gui: &Gui, key: &str, name: &str) {
         "rename" => dialogs::open_rename(gui, &window),
         "open-folder" => inspector::open_folder(gui),
         "remove-root" => remove_root(gui),
-        "remove-session" => remove_session(gui),
+        // 快照刪了救不回，跟標題列的「移除」一樣先確認
+        "remove-session" => window.invoke_remove(),
         _ => {}
     }
 }

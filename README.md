@@ -56,7 +56,8 @@
     commit 照你的 git 設定簽章與跑 hooks；訊息框旁的星號按鈕用 AI 寫 commit message
   - 待辦：每個資料夾（repo、worktree 各自）一份清單，勾選完成、移除、清除已完成
   - 改動（選到 session 時才有）：每次送出訊息前自動存一份快照（git，`refs/agent-management/<session id>/`，不動分支、index 與工作目錄；
-    含未追蹤、不含被忽略的檔案；資料夾不是 git repo 就沒有），這裡每一列是一則訊息，點開看那一則訊息到下一則（最後一則到現在）動到的檔案，點檔案在中間看 diff
+    含未追蹤、不含被忽略的檔案；資料夾不是 git repo 就沒有），這裡每一列是一則訊息，點開看那一則訊息到下一則（最後一則到現在）動到的檔案，點檔案在中間看 diff；
+    移除 session 紀錄（或它所在的 worktree）時快照一起刪除
 - **執行 agent**
   - 在背景無頭執行；沒在 Claude Code 信任過的資料夾改開終端機並帶上任務，讓你確認
   - 在終端機開啟：接手對話（預設用 macOS 的「終端機」，可以換），agent 還在跑時會先停掉
@@ -190,7 +191,7 @@ claude 太舊不認得 `--plugin-dir` 時就不帶。
 - 在終端機裡的對話，最後一則回覆要等 Claude Code 把對話寫進磁碟才看得到。
 - 資料很多時（數千個 repo、上萬個 session）掃描要幾秒，狀態更新變慢；數字見 [bench/README.md](bench/README.md)。
 - 視窗裡不能移除有未 commit 改動的 worktree，要用 `worktree rm <路徑> --apply --force`。
-- 有 child worktree 或有 session 正在使用的 worktree 不能移除。移除前會列出要刪的東西：裡面的 session 紀錄、
+- 有 child worktree 或有 session 正在使用的 worktree 不能移除。移除前會列出要刪的東西：裡面的 session 紀錄與快照、
   被 git 忽略的檔案（例：`.env`、build 產物）會一起刪掉。
 - 父子關係只是整理方式：child 不會帶著父 worktree 未 commit 的改動，agent 也只在自己的工作目錄裡工作。
   同一個 repo 的 child 預設從父分支開，其他從該 repo 的 `HEAD`。
