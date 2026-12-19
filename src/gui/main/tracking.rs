@@ -9,8 +9,10 @@ use std::time::{Duration, Instant};
 
 use crate::system::git::{self, Branches};
 
-/// 查過的結果留多久；commit 之後最慢這麼久才看得到
+/// 查過的結果至少留多久；commit 之後最慢這麼久才看得到
 const FRESH: Duration = Duration::from_secs(30);
+/// repo 多的時候每個再多留這麼久：查一個要幾毫秒的 CPU，固定間隔會讓背景一直忙（1000 個是 150 秒重查一輪）
+const PER_REPOSITORY: Duration = Duration::from_millis(150);
 /// 一輪最多查幾個 repo
 const BATCH: usize = 100;
 
@@ -32,7 +34,11 @@ impl Tracking {
     }
 
     fn stale(&self, repository: &Path) -> bool {
-        self.found.lock().is_ok_and(|found| found.get(repository).is_none_or(|(at, _)| at.elapsed() >= FRESH))
+        self.found.lock().is_ok_and(|found| {
+            let count = u32::try_from(found.len()).unwrap_or(u32::MAX);
+            let fresh = FRESH.max(PER_REPOSITORY.saturating_mul(count));
+            found.get(repository).is_none_or(|(at, _)| at.elapsed() >= fresh)
+        })
     }
 
     /// 把還沒查或過期的 repo 排進背景查；已經有一輪在查就等下次
