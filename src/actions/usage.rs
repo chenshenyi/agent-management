@@ -98,9 +98,25 @@ pub fn clock(seconds: i64) -> String {
     local(seconds, "%m/%d %H:%M")
 }
 
+/// Unix 秒 → 本地時間的 `時:分`（額度畫面不列日期）
+fn time_of_day(seconds: i64) -> String {
+    local(seconds, "%H:%M")
+}
+
 /// 查詢時間，帶秒
 pub fn stamp(seconds: i64) -> String {
-    local(seconds, "%m/%d %H:%M:%S")
+    local(seconds, "%H:%M:%S")
+}
+
+/// `4 天後`；不到一天是 `7 小時後`、不到一小時是 `12 分後`
+fn relative(seconds: i64) -> String {
+    let minutes = seconds.max(0).checked_div(60).unwrap_or_default();
+    let hours = minutes.checked_div(60).unwrap_or_default();
+    match hours {
+        0 => format!("{minutes} 分後"),
+        1..24 => format!("{hours} 小時後"),
+        _ => format!("{} 天後", hours.checked_div(24).unwrap_or_default()),
+    }
 }
 
 /// 一段時間，兩個單位以內：`5 天 5 小時`、`1 小時 5 分`
@@ -117,25 +133,64 @@ pub fn span(seconds: i64) -> String {
     }
 }
 
-/// 重置時間；沒有的是還沒起算
-pub fn reset_time(limit: &quota::Limit) -> String {
-    limit.resets_at.map_or_else(|| "未起算".to_owned(), clock)
-}
-
-/// `下次重置 12/18 12:30（還有 1 小時 5 分）`
-pub fn countdown(limit: &quota::Limit, now: i64) -> String {
+/// 狀態列上的重置時間：session 是幾點，週額度是幾天後；沒有的是還沒起算
+pub fn reset_time(limit: &quota::Limit, now: i64) -> String {
     limit.resets_at.map_or_else(
-        || "目前沒有進行中的週期，下次使用後起算".to_owned(),
-        |resets| format!("下次重置 {}（還有 {}）", clock(resets), span(resets.saturating_sub(now))),
+        || "未起算".to_owned(),
+        |resets| if limit.is_session() { time_of_day(resets) } else { relative(resets.saturating_sub(now)) },
     )
 }
 
-/// `本期 12/18 07:30 → 12/18 12:30，時間已過 80%`；還沒起算是空字串
+/// `下次重置 12:30（還有 1 小時 5 分）`、`下次重置在 5 天 5 小時後`
+pub fn countdown(limit: &quota::Limit, now: i64) -> String {
+    let Some(resets) = limit.resets_at else {
+        return "目前沒有進行中的週期，下次使用後起算".to_owned();
+    };
+    let left = span(resets.saturating_sub(now));
+    if limit.is_session() {
+        format!("下次重置 {}（還有 {left}）", time_of_day(resets))
+    } else {
+        format!("下次重置在 {left}後")
+    }
+}
+
+/// `本期 07:30 → 12:30，時間已過 80%`、`本週第 2 天（共 7 天），時間已過 25%`；還沒起算是空字串
 pub fn period(limit: &quota::Limit, now: i64) -> String {
     let Some((start, resets)) = limit.starts_at().zip(limit.resets_at) else {
         return String::new();
     };
     let elapsed = now.saturating_sub(start).clamp(0, limit.length());
     let percent = elapsed.saturating_mul(100).checked_div(limit.length()).unwrap_or_default();
-    format!("本期 {} → {}，時間已過 {percent}%", clock(start), clock(resets))
+    if limit.is_session() {
+        format!("本期 {} → {}，時間已過 {percent}%", time_of_day(start), time_of_day(resets))
+    } else {
+        let day = elapsed.checked_div(24 * 3600).unwrap_or_default().saturating_add(1).min(7);
+        format!("本週第 {day} 天（共 7 天），時間已過 {percent}%")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{countdown, period, reset_time};
+    use crate::model::usage::Tokens;
+    use crate::model::usage::quota::Limit;
+
+    fn limit(kind: &str, resets_at: i64) -> Limit {
+        let resets_at = Some(resets_at);
+        Limit { kind: kind.to_owned(), percent: 0.0, resets_at, model: None, tokens: Tokens::default() }
+    }
+
+    #[test]
+    fn session_shows_a_time_and_week_shows_days_without_dates() {
+        let day = 24 * 3600;
+        // 跨過午夜的 session 只有時間
+        let session = limit("session", day + 1800);
+        assert_eq!(reset_time(&session, day - 1800).len(), "00:00".len());
+        assert!(!countdown(&session, day - 1800).contains('/') && !period(&session, day - 1800).contains('/'));
+        for (left, expected) in [(5 * day, "5 天後"), (day, "1 天後"), (day - 1, "23 小時後"), (90, "1 分後")]
+        {
+            assert_eq!(reset_time(&limit("weekly_all", left), 0), expected, "{left}");
+        }
+        assert_eq!(period(&limit("weekly_all", 6 * day), 0), "本週第 2 天（共 7 天），時間已過 14%");
+    }
 }

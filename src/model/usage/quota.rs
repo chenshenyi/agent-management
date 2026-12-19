@@ -48,9 +48,14 @@ impl Limit {
         }
     }
 
+    /// 5 小時的那一段；其他都是以週計
+    pub fn is_session(&self) -> bool {
+        self.kind == "session"
+    }
+
     /// 一段有多長（秒）
     pub fn length(&self) -> i64 {
-        let hours = if self.kind == "session" { 5 } else { 7 * 24 };
+        let hours = if self.is_session() { 5 } else { 7 * 24 };
         hours * 3600
     }
 

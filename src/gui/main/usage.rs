@@ -101,7 +101,7 @@ fn limit_rows(quota: &Quota, now: i64) -> Vec<LimitRow> {
             name: one.label().into(),
             short_name: one.short_label().into(),
             percent: format!("{:.0}", one.percent).parse::<f32>().unwrap_or_default(),
-            reset_time: usage::reset_time(one).into(),
+            reset_time: usage::reset_time(one, now).into(),
             countdown: usage::countdown(one, now).into(),
             period: usage::period(one, now).into(),
             tokens: format!(
