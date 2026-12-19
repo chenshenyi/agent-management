@@ -21,6 +21,7 @@ import { Chrome, TitleBar } from "pages/titlebar.slint";
 import { Attach } from "controls/attach.slint";
 import { Completion, Insert } from "controls/completion.slint";
 import { Quote } from "controls/quote.slint";
+import { Resizer } from "controls/resizer.slint";
 
 export { Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, AgentRow, SettingRow, Settings }
 
@@ -91,6 +92,8 @@ export component AppWindow inherits Window {
     TitleBar {
         place-kind: root.place.kind;
         has-session: root.detail.id != "";
+        left-width: sidebar.width;
+        right-width: inspector.width;
         session-running: root.detail.running;
         session-in-terminal: root.detail.in-terminal;
         session-open => {
@@ -119,8 +122,12 @@ export component AppWindow inherits Window {
         }
     }
     HorizontalLayout {
-        Sidebar {
-            width: Inspector.left-open ? 300px : 0px;
+        // 側欄用 min／preferred／max 表示寬度：視窗太窄時自己縮，不把視窗撐大
+        sidebar := Sidebar {
+            min-width: Inspector.left-open ? 200px : 0px;
+            preferred-width: Inspector.left-open ? Inspector.left-width : 0px;
+            max-width: self.preferred-width;
+            horizontal-stretch: 0;
             visible: Inspector.left-open;
             rows: root.rows;
             selected: root.selected;
@@ -147,14 +154,26 @@ export component AppWindow inherits Window {
             settings => {
                 root.settings();
             }
+            Resizer {
+                x: parent.width - self.width;
+                height: parent.height;
+                dragged(delta) => {
+                    Inspector.left-width = clamp(sidebar.width + delta,
+                        200px, max(200px, min(520px, root.width - inspector.width - middle.min-width)));
+                }
+                released => {
+                    Inspector.layout-changed();
+                }
+            }
         }
 
-        VerticalLayout {
+        middle := VerticalLayout {
             padding: 16px;
             padding-top: 12px;
             spacing: 8px;
             horizontal-stretch: 1;
             min-width: 420px;
+            preferred-width: 420px;
 
             // 三個畫面疊在一起，依選到的東西顯示其中一個
             Rectangle {
@@ -237,9 +256,23 @@ export component AppWindow inherits Window {
             }
         }
 
-        InspectorPanel {
-            width: Inspector.right-open ? 360px : 0px;
+        inspector := InspectorPanel {
+            min-width: Inspector.right-open ? 260px : 0px;
+            preferred-width: Inspector.right-open ? Inspector.right-width : 0px;
+            max-width: self.preferred-width;
+            horizontal-stretch: 0;
             visible: Inspector.right-open;
+            Resizer {
+                x: 0;
+                height: parent.height;
+                dragged(delta) => {
+                    Inspector.right-width = clamp(inspector.width - delta,
+                        260px, max(260px, min(640px, root.width - sidebar.width - middle.min-width)));
+                }
+                released => {
+                    Inspector.layout-changed();
+                }
+            }
         }
     }
     StatusBar {

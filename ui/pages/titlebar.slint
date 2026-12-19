@@ -20,6 +20,9 @@ export component TitleBar inherits Rectangle {
     callback session-stop();
     callback session-remove();
     in property <string> place-kind;
+    // 下面左右側欄實際的寬度，標題區的兩格跟著對齊
+    in property <length> left-width;
+    in property <length> right-width;
     // 選到 session 時：它的狀態
     in property <bool> has-session;
     in property <bool> session-running;
@@ -47,10 +50,12 @@ export component TitleBar inherits Rectangle {
         background: Theme.border;
     }
 
-    HorizontalLayout {
+    // 三格直接用座標擺：放進版面的話，跟著側欄寬度走會變成循環相依
+    Rectangle {
         // 左側欄那一格：顏色跟下面的側欄接起來；收合後按鈕緊接在紅黃綠按鈕後面
-        Rectangle {
-            width: Inspector.left-open ? 300px : Chrome.inset + 50px;
+        left-cell := Rectangle {
+            x: 0;
+            width: Inspector.left-open ? root.left-width : Chrome.inset + 50px;
             background: Inspector.left-open ? Theme.sidebar : transparent;
             IconButton {
                 icon: @image-url("../icons/panel-left.svg");
@@ -65,7 +70,8 @@ export component TitleBar inherits Rectangle {
         }
         // 中間：依選到的東西出現的動作按鈕，靠右
         Rectangle {
-            horizontal-stretch: 1;
+            x: left-cell.width;
+            width: parent.width - left-cell.width - right-cell.width;
             HorizontalLayout {
                 alignment: end;
                 padding-right: Inspector.right-open ? 10px : 44px;
@@ -134,8 +140,9 @@ export component TitleBar inherits Rectangle {
             }
         }
         // 右側欄那一格：分頁圖示靠左，收合按鈕在右端
-        Rectangle {
-            width: Inspector.right-open ? 360px : 0px;
+        right-cell := Rectangle {
+            x: parent.width - self.width;
+            width: Inspector.right-open ? root.right-width : 0px;
             visible: Inspector.right-open;
             background: Theme.sidebar;
             HorizontalLayout {

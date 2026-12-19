@@ -11,7 +11,9 @@ use super::{
 };
 use crate::gui::Gui;
 use crate::gui::ui::{AppWindow, Inspector};
-use crate::model::panel::{Display, DisplayItem, GitSection, Layout, ListStyle, SPLIT, SearchOptions, Side, Tab};
+use crate::model::panel::{
+    Display, DisplayItem, GitSection, LEFT_WIDTH, Layout, ListStyle, RIGHT_WIDTH, SPLIT, SearchOptions, Side, Tab,
+};
 
 /// 版面改了：存起來、補讀剛打開的分頁
 pub fn layout_changed(gui: &Gui) {
@@ -26,6 +28,8 @@ pub fn layout_changed(gui: &Gui) {
         let layout = Layout {
             left_open: inspector.get_left_open(),
             right_open: inspector.get_right_open(),
+            left_width: pixels(inspector.get_left_width(), LEFT_WIDTH),
+            right_width: pixels(inspector.get_right_width(), RIGHT_WIDTH),
             tab,
             search: SearchOptions {
                 regex: inspector.get_regex(),
@@ -66,6 +70,12 @@ pub fn layout_changed(gui: &Gui) {
     refresh(gui);
 }
 
+/// 畫面上的長度（可能有小數）變成存檔用的整數像素，限制在範圍內
+fn pixels(length: f32, (low, high): (u16, u16)) -> u16 {
+    let rounded = format!("{:.0}", length.clamp(f32::from(low), f32::from(high)));
+    rounded.parse().unwrap_or(low)
+}
+
 const fn tab_index(tab: Tab) -> i32 {
     match tab {
         Tab::Files => 0,
@@ -80,6 +90,21 @@ pub fn set_sidebar(gui: &Gui, side: Side, open: bool) {
     with_window(gui, |_, inspector| match side {
         Side::Left => inspector.set_left_open(open),
         Side::Right => inspector.set_right_open(open),
+    });
+    layout_changed(gui);
+}
+
+/// 設側欄寬度（超出範圍的夾回來），收合中的順便展開
+pub fn set_width(gui: &Gui, side: Side, width: u16) {
+    with_window(gui, |_, inspector| match side {
+        Side::Left => {
+            inspector.set_left_open(true);
+            inspector.set_left_width(f32::from(width.clamp(LEFT_WIDTH.0, LEFT_WIDTH.1)));
+        }
+        Side::Right => {
+            inspector.set_right_open(true);
+            inspector.set_right_width(f32::from(width.clamp(RIGHT_WIDTH.0, RIGHT_WIDTH.1)));
+        }
     });
     layout_changed(gui);
 }
@@ -138,6 +163,8 @@ pub fn restore(window: &AppWindow, gui: &Rc<Gui>) {
     let layout = gui.panel.layout();
     inspector.set_left_open(layout.left_open);
     inspector.set_right_open(layout.right_open);
+    inspector.set_left_width(f32::from(layout.left_width.clamp(LEFT_WIDTH.0, LEFT_WIDTH.1)));
+    inspector.set_right_width(f32::from(layout.right_width.clamp(RIGHT_WIDTH.0, RIGHT_WIDTH.1)));
     inspector.set_tab(tab_index(layout.tab));
     let search = layout.search;
     inspector.set_regex(search.regex);

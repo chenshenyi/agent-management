@@ -40,6 +40,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | AI 產生 commit message | `git message`（只印出來） | `{message}` |
 | 在中間欄看 commit、切換顯示 | `ui commit <hash>`、`ui search-view list｜tree`、`ui changes-view list｜tree`、`ui section changes｜history｜conflicts｜staged｜unstaged [--collapse]`、`ui split <百分比>`、`ui display branch｜agent｜mr [--hide]`、`ui wrap [--off]` | |
 | 用 App 開啟檔案 | `open-file <路徑>` | |
+| 拖曳側欄邊緣調整寬度 | `ui width left｜right <像素>`（左 200～520、右 260～640） | |
 | 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]` | |
 | 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help}` |
 | 底部狀態列與用量頁（`ui usage` 打開） | `usage [--days <n>]` | `{quota: {updated_at, limits: [{kind, percent, resets_at, model, tokens}]}, today, total, days, models, projects}`，每組是 `{name, tokens: {input, output, cache_write, cache_read, replies}}` |

@@ -95,6 +95,11 @@ pub enum Command {
     Split {
         percent: u8,
     },
+    /// 側欄寬度（邏輯像素）
+    Width {
+        side: Side,
+        width: u16,
+    },
     /// 在中間欄顯示 diff；`file` 相對 repo 根目錄
     Diff {
         directory: PathBuf,
@@ -175,6 +180,8 @@ pub enum GitSection {
 pub struct Layout {
     pub left_open: bool,
     pub right_open: bool,
+    pub left_width: u16,
+    pub right_width: u16,
     pub tab: Tab,
     pub search: SearchOptions,
     pub search_view: ListStyle,
@@ -189,6 +196,9 @@ pub struct Layout {
 
 /// 改動區百分比的範圍
 pub const SPLIT: (u8, u8) = (20, 80);
+/// 左、右側欄寬度的範圍；`ui/app.slint` 的拖曳把手用同樣的數字
+pub const LEFT_WIDTH: (u16, u16) = (200, 520);
+pub const RIGHT_WIDTH: (u16, u16) = (260, 640);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -204,6 +214,8 @@ impl Default for Layout {
         Self {
             left_open: true,
             right_open: true,
+            left_width: 300,
+            right_width: 360,
             tab: Tab::default(),
             search: SearchOptions::default(),
             search_view: ListStyle::default(),

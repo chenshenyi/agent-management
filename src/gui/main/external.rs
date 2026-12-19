@@ -76,6 +76,7 @@ pub fn run_panel_commands(gui: &Gui) {
             }
             Command::Sidebar { side, open } => inspector::set_sidebar(gui, side, open),
             Command::Tab { tab } => inspector::set_tab(gui, tab),
+            Command::Width { side, width } => inspector::set_width(gui, side, width),
             Command::View { path, line } => inspector::show_file(gui, &path, line),
             Command::Commit { directory, hash } => {
                 gui.select_now(&format!("{DIRECTORY_PREFIX}{}", directory.display()));

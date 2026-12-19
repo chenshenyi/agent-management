@@ -1,0 +1,26 @@
+// 側欄邊緣的拖曳把手：蓋在側欄上，不佔版面；寬度怎麼改由使用端決定
+
+import { Theme } from "../theme.slint";
+
+export component Resizer inherits TouchArea {
+    // 游標離按下的位置水平移了多少；把手跟著側欄移動，所以每次只回報還沒套用的部分
+    callback dragged(length);
+    callback released();
+
+    width: 6px;
+    mouse-cursor: MouseCursor.col-resize;
+    moved => {
+        root.dragged(root.mouse-x - root.pressed-x);
+    }
+    pointer-event(event) => {
+        if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+            root.released();
+        }
+    }
+
+    if root.has-hover || root.pressed: Rectangle {
+        x: (parent.width - self.width) / 2;
+        width: 2px;
+        background: Theme.accent;
+    }
+}

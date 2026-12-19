@@ -33,6 +33,8 @@ pub enum Ui {
     Show { side: Side },
     /// 收合側欄
     Hide { side: Side },
+    /// 側欄寬度（左 200～520、右 260～640）
+    Width { side: Side, width: u16 },
     /// 右側欄切到某個分頁
     Tab { tab: Tab },
     /// 在中間欄顯示檔案
@@ -106,6 +108,7 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         Ui::Awake { mode } => Command::Awake { mode },
         Ui::Show { side } => Command::Sidebar { side, open: true },
         Ui::Hide { side } => Command::Sidebar { side, open: false },
+        Ui::Width { side, width } => Command::Width { side, width },
         Ui::Tab { tab } => Command::Tab { tab },
         Ui::View { file, line } => Command::View { path: canonical(&file)?, line },
         Ui::Commit { hash, dir } => {

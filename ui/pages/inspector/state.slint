@@ -115,6 +115,9 @@ export global Status {
 export global Inspector {
     in-out property <bool> left-open: true;
     in-out property <bool> right-open: true;
+    // 使用者設的側欄寬度；視窗太窄時畫面上的寬度會比這個小
+    in-out property <length> left-width: 300px;
+    in-out property <length> right-width: 360px;
     in-out property <int> tab;
     // 左側欄卡片要不要顯示 branch、Agent 狀態、MR
     in-out property <bool> show-branch: true;
