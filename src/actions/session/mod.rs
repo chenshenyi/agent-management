@@ -21,7 +21,7 @@ use crate::model::session::{FORMAT_VERSION, Session, claude};
 use crate::model::trust;
 use crate::system::claude::supports;
 use crate::system::config::Claude;
-use crate::system::git;
+use crate::system::git::{self, snapshot};
 use crate::system::problem::{Outcome, Problem};
 
 const TITLE_LIMIT: usize = 32;
@@ -239,6 +239,10 @@ pub fn view(context: &Context, session: &Session, prompt: &str, attachments: &[P
 pub fn remove(context: &Context, session: &Session) -> Outcome {
     if context.store.holder(&session.id)?.is_some() {
         return Err(Problem::Refused("這個 session 正在使用中，先停止它".to_owned()));
+    }
+    // 先刪快照：失敗時紀錄還在，可以再移除一次
+    if let Some(top) = git::toplevel(&session.directory) {
+        snapshot::delete(&top, &session.id)?;
     }
     context.store.delete(&session.id)
 }

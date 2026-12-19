@@ -8,7 +8,7 @@ use super::{Context, session};
 use crate::model::session::Session;
 use crate::model::workspace::scan::{self, Kind, Node};
 use crate::model::workspace::tree::Snapshot;
-use crate::system::git::{self, Worktree};
+use crate::system::git::{self, Worktree, snapshot};
 use crate::system::problem::{Outcome, Problem};
 
 const HOME_PREFIX: &str = "~/";
@@ -258,12 +258,14 @@ pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outco
     let leftovers = git::leftovers(&path)?;
     let dirty = !leftovers.changes.is_empty();
     let mut lines = vec![format!("移除 worktree {}（分支保留）", path.display())];
-    lines.extend(inside.iter().map(|one| format!("刪除 session「{}」的狀態與回報", one.title)));
+    lines.extend(inside.iter().map(|one| format!("刪除 session「{}」的狀態、回報與快照", one.title)));
     lines.extend(listed("被 git 忽略的檔案會一起刪掉：".to_owned(), &leftovers.ignored));
     lines.extend(listed("未 commit 的改動：".to_owned(), &leftovers.changes));
     if apply {
         git::remove_worktree(&repository, &path, force)?;
         for one in &inside {
+            // 資料夾已經不在，快照要從主要的 checkout 刪
+            snapshot::delete(&repository, &one.id)?;
             session::remove(context, one)?;
         }
         context.workspace.update(|latest| {

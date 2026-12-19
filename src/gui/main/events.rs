@@ -295,7 +295,9 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             return;
         };
         let title = selected_session(&target).map_or_default(|one| one.title);
-        let body = format!("移除「{title}」的紀錄？工作目錄與 Claude Code 的對話不動，之後可以從歷史 session 再接續。");
+        let body = format!(
+            "移除「{title}」的紀錄？每次送出訊息前的快照一起刪除，救不回來。工作目錄與 Claude Code 的對話不動，之後可以從歷史 session 再接續。"
+        );
         dialogs::ask_confirm(
             &target,
             &shown,

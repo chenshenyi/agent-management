@@ -36,7 +36,7 @@ paths:
 
 - 同一段對話同時只能有一個行程寫：啟動 claude 前先取得 `Store::acquire` 的鎖，狀態一律由鎖推導，不靠記下的 PID 猜。
 - 停止要等整個行程群組消失，不是等鎖放開。
-- 移除 session 只刪紀錄。移除 worktree 保留分支；有 child、有 session 正在使用、或有未 commit 改動（沒帶 `--force`）時不移除。
+- 移除 session 只刪紀錄與它的快照 refs（`refs/agent-management/<id>/`）。移除 worktree 保留分支；有 child、有 session 正在使用、或有未 commit 改動（沒帶 `--force`）時不移除。
 - 只有 git 列為 linked worktree 的才會移除，repo 主要的 checkout 絕不動。
 - 不寫目標 repo 的 `.claude/settings*.json`；外掛只經 `--plugin-dir` 帶入該次啟動。
 

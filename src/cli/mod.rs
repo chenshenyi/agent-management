@@ -73,7 +73,7 @@ enum Action {
     },
     /// 停止背景執行
     Stop { id: String },
-    /// 移除 session 的紀錄（工作目錄不動）
+    /// 移除 session 的紀錄與快照（工作目錄不動）
     Rm { id: String },
     /// 列出資料夾裡 Claude Code 做過的對話（含不是從本程式開的），可用 `adopt` 接續
     History {

@@ -89,6 +89,15 @@ pub fn take(top: &Path, scratch: &Path, id: &str, message: &str) -> Outcome<Stri
     Ok(hash)
 }
 
+/// 刪掉這個 session 的全部快照；`top` 可以是同一個 repo 的任何一個 checkout
+pub fn delete(top: &Path, id: &str) -> Outcome {
+    let names = git(top, &[], &["for-each-ref", "--format=%(refname)", &format!("{REF_ROOT}/{id}")])?;
+    for name in names.lines() {
+        git(top, &[], &["update-ref", "-d", name])?;
+    }
+    Ok(())
+}
+
 /// 「從 `parent` 到 `tree`」的改動寫成一個 commit，讓一般的 commit 檢視直接用。
 /// 時間固定成快照的時間，同樣的內容永遠是同一個 hash，不會越積越多
 pub fn change(top: &Path, parent: &Snapshot, tree: &str) -> Outcome<String> {
@@ -105,7 +114,7 @@ mod tests {
     use std::path::Path;
     use std::process::Command;
 
-    use super::{list, take, working_tree};
+    use super::{delete, list, take, working_tree};
 
     fn git(top: &Path, args: &[&str]) {
         assert!(Command::new("git").arg("-C").arg(top).args(args).status().unwrap().success(), "git {args:?}");
@@ -145,5 +154,10 @@ mod tests {
         let status = Command::new("git").arg("-C").arg(&top).args(["status", "--porcelain"]).output().unwrap();
         let status = String::from_utf8_lossy(&status.stdout);
         assert!(status.contains(" M a.txt") && status.contains("?? new.txt"), "{status}");
+
+        take(&top, &scratch, "s2", "別的 session").unwrap();
+        delete(&top, "s1").unwrap();
+        assert_eq!(list(&top, "s1").unwrap(), []);
+        assert_eq!(list(&top, "s2").unwrap().len(), 1, "別的 session 的快照要留著");
     }
 }
