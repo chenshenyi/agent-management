@@ -23,7 +23,7 @@ export component CompletionList inherits Rectangle {
     private property <length> line: 24px;
     height: (Completion.items.length == 0 ? 0 : min(Completion.items.length, 8)) * root.line + 26px;
     background: Theme.card;
-    border-radius: Theme.radius-small;
+    border-radius: Theme.radius;
     border-width: 1px;
     border-color: Theme.border;
     clip: true;
@@ -47,7 +47,7 @@ export component CompletionList inherits Rectangle {
             y: index * root.line;
             width: parent.width;
             height: root.line;
-            border-radius: 4px;
+            border-radius: Theme.radius-row;
             background: index == Completion.selected ? Theme.accent-soft : touch.has-hover ? Theme.field : transparent;
             Text {
                 x: 6px;

@@ -4,6 +4,7 @@ import { ActionButton, ButtonStyle } from "../controls/button.slint";
 import { Caption, TextField } from "../controls/field.slint";
 import { Modal } from "../controls/modal.slint";
 import { Select } from "../controls/select.slint";
+import { PathText } from "../controls/path.slint";
 
 export component WorktreeDialog inherits Modal {
     heading: Dialogs.parent-label == "" ? "新增 worktree" : "新增 child worktree";
@@ -39,7 +40,11 @@ export component WorktreeDialog inherits Modal {
         enabled: !Dialogs.branch-exists;
     }
     Caption {
-        text: "放在哪個資料夾（留空用預設：" + Dialogs.default-location + "）";
+        text: "放在哪個資料夾（留空用預設）";
+    }
+    PathText {
+        text: Dialogs.default-location;
+        full: Dialogs.default-location;
     }
     HorizontalLayout {
         spacing: 8px;
@@ -62,6 +67,7 @@ export component WorktreeDialog inherits Modal {
         spacing: 8px;
         ActionButton {
             text: "取消";
+            kind: ButtonStyle.ghost;
             enabled: !Dialogs.busy;
             clicked => {
                 Dialogs.kind = DialogKind.none;

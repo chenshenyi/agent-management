@@ -2,25 +2,29 @@ import { ScrollView } from "std-widgets.slint";
 import { Detail, Theme } from "../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton } from "../controls/button.slint";
 import { Body, Caption, TextArea } from "../controls/field.slint";
+import { Card } from "../controls/card.slint";
 import { Attach, AttachBar } from "../controls/attach.slint";
 import { Completion, CompletionList } from "../controls/completion.slint";
 import { Quote } from "../controls/quote.slint";
 
-component Section inherits VerticalLayout {
+// 回覆與這一次的說明：各自一張卡片
+component Section inherits Card {
     in property <string> heading;
     in property <string> body;
-    spacing: 4px;
-
-    Caption {
-        text: root.heading;
-        font-weight: 600;
-    }
-    Body {
-        text: root.body;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 8px;
+        Caption {
+            text: root.heading;
+            font-weight: 600;
+        }
+        Body {
+            text: root.body;
+        }
     }
 }
 
-export component DetailPane inherits VerticalLayout {
+export component DetailPane inherits Rectangle {
     in property <Detail> detail;
     // 正在把訊息交出去（還沒看到狀態變成執行中）
     in property <bool> sending;
@@ -55,234 +59,243 @@ export component DetailPane inherits VerticalLayout {
     private property <bool> resumable: !detail.running && detail.queued.length > 0;
     private property <bool> working: detail.running || root.sending;
 
-    spacing: 10px;
+    // 回覆與輸入框同寬；視窗再寬也不讓一行字拉太長
+    column := VerticalLayout {
+        width: min(parent.width, Theme.page-width);
+        height: parent.height;
+        x: (parent.width - self.width) / 2;
+        spacing: 8px;
 
-    // 閒置是預設狀態；執行中與完成看送出按鈕，只標出需要注意的
-    if root.detail.state != "閒置" && root.detail.state != "執行中" && root.detail.state != "完成": Caption {
-        text: root.detail.state;
-    }
-
-    ScrollView {
-        VerticalLayout {
-            alignment: start;
-            spacing: 14px;
-            padding-right: 12px;
-            if root.detail.last-reply != "": Section {
-                heading: "最後一則回覆";
-                body: root.detail.last-reply;
-            }
-            if root.detail.notice != "": Section {
-                heading: "這一次";
-                body: root.detail.notice;
-            }
+        // 閒置是預設狀態；執行中與完成看送出按鈕，只標出需要注意的
+        if root.detail.state != "閒置" && root.detail.state != "執行中" && root.detail.state != "完成": Caption {
+            text: root.detail.state;
         }
-    }
 
-    for message[index] in root.detail.queued: Rectangle {
-        height: 28px;
-        border-radius: 14px;
-        background: Theme.control.with-alpha(0.5);
-        HorizontalLayout {
-            padding-left: 12px;
-            padding-right: 4px;
-            spacing: 8px;
-            Caption {
-                text: "排隊中";
-                vertical-alignment: center;
-            }
-            Text {
-                horizontal-stretch: 1;
-                text: message;
-                color: Theme.text;
-                font-size: Theme.font-small;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-            IconButton {
-                icon: @image-url("../icons/close.svg");
-                label: "不送這一則";
-                y: (parent.height - self.height) / 2;
-                clicked => {
-                    root.unqueue(index + 1);
+        ScrollView {
+            VerticalLayout {
+                alignment: start;
+                spacing: 16px;
+                padding-top: 4px;
+                // 卡片跟下面的輸入框對齊；左右 1px 給卡片的框線
+                padding-left: 1px;
+                padding-right: 1px;
+                if root.detail.last-reply != "": Section {
+                    heading: "最後一則回覆";
+                    body: root.detail.last-reply;
+                }
+                if root.detail.notice != "": Section {
+                    heading: "這一次";
+                    body: root.detail.notice;
                 }
             }
         }
-    }
 
-    if Completion.heading != "": CompletionList {
-        chosen(index) => {
-            root.complete(index);
-        }
-    }
-
-    // 輸入區（參考 ChatGPT／Codex 的樣式）：大圓角卡片，文字在上，下面一排工具：附加、模型、送出
-    Rectangle {
-        height: 150px;
-        border-radius: 16px;
-        background: Theme.input;
-        border-width: 1px;
-        border-color: follow-up.has-focus ? Theme.accent : Theme.input-border;
-        opacity: root.open ? 1 : 0.6;
-        // 點卡片上任何空白處都落在輸入框（內距、文字下方、工具列空白）
-        TouchArea {
-            mouse-cursor: MouseCursor.text;
-            enabled: root.open;
-            clicked => {
-                follow-up.focus();
-            }
-        }
-        VerticalLayout {
-            padding: 10px;
-            padding-left: 14px;
-            padding-right: 12px;
-            spacing: 4px;
-            follow-up := TextArea {
-                framed: false;
-                min-height: 44px;
-                vertical-stretch: 1;
-                placeholder: (root.detail.state == "閒置" ? "要 agent 做什麼" : "回覆或追加指示") + (root.detail.running ? "（會排在這一輪後面）" : "（在背景執行；Enter 換行，Shift+Enter 送出）");
-                enabled: root.open;
-                completing: Completion.items.length > 0;
-                changed-text => {
-                    Completion.update(self.text, self.cursor);
-                }
-                completion-key(key) => {
-                    if (key == "up") {
-                        Completion.selected = max(0, Completion.selected - 1);
-                    } else if (key == "down") {
-                        Completion.selected = min(Completion.items.length - 1, Completion.selected + 1);
-                    } else if (key == "pick") {
-                        root.complete(Completion.selected);
-                    } else {
-                        Completion.close();
-                    }
-                }
-                submitted => {
-                    if (root.open && !root.sending && self.text != "") {
-                        root.send(self.text);
-                    }
-                }
-            }
-            if Attach.names.length > 0: AttachBar { }
+        for message[index] in root.detail.queued: Rectangle {
+            height: Theme.control-height;
+            border-radius: self.height / 2;
+            background: Theme.control.with-alpha(0.5);
             HorizontalLayout {
-                height: 34px;
-                spacing: 6px;
+                padding-left: 12px;
+                padding-right: 4px;
+                spacing: 8px;
+                Caption {
+                    text: "排隊中";
+                    vertical-alignment: center;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: message;
+                    color: Theme.text;
+                    font-size: Theme.font-small;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
                 IconButton {
-                    icon: @image-url("../icons/paperclip.svg");
-                    label: "附加檔案或圖片";
-                    enabled: root.open;
+                    icon: @image-url("../icons/close.svg");
+                    label: "不送這一則";
                     y: (parent.height - self.height) / 2;
                     clicked => {
-                        Attach.pick();
+                        root.unqueue(index + 1);
                     }
                 }
-                Rectangle {
-                    horizontal-stretch: 1;
+            }
+        }
+
+        if Completion.heading != "": CompletionList {
+            chosen(index) => {
+                root.complete(index);
+            }
+        }
+
+        // 輸入區（參考 ChatGPT／Codex 的樣式）：大圓角卡片，文字在上，下面一排工具：附加、模型、送出
+        Rectangle {
+            height: 128px;
+            border-radius: Theme.radius;
+            background: Theme.input;
+            border-width: 1px;
+            border-color: follow-up.has-focus ? Theme.accent : Theme.input-border;
+            opacity: root.open ? 1 : 0.6;
+            // 點卡片上任何空白處都落在輸入框（內距、文字下方、工具列空白）
+            TouchArea {
+                mouse-cursor: MouseCursor.text;
+                enabled: root.open;
+                clicked => {
+                    follow-up.focus();
                 }
-                // 這一次用的模型與 effort；點一下到設定去改
-                Rectangle {
-                    height: 28px;
-                    y: (parent.height - self.height) / 2;
-                    width: chip.preferred-width;
-                    border-radius: 14px;
-                    background: chip-touch.has-hover ? Theme.control.with-alpha(0.6) : transparent;
-                    chip-menu := ContextMenuArea {
+            }
+            VerticalLayout {
+                padding: 10px;
+                padding-left: 14px;
+                padding-right: 12px;
+                spacing: 4px;
+                follow-up := TextArea {
+                    framed: false;
+                    min-height: 44px;
+                    vertical-stretch: 1;
+                    placeholder: (root.detail.state == "閒置" ? "要 agent 做什麼" : "回覆或追加指示") + (root.detail.running ? "（會排在這一輪後面）" : "（在背景執行；Enter 換行，Shift+Enter 送出）");
+                    enabled: root.open;
+                    completing: Completion.items.length > 0;
+                    changed-text => {
+                        Completion.update(self.text, self.cursor);
+                    }
+                    completion-key(key) => {
+                        if (key == "up") {
+                            Completion.selected = max(0, Completion.selected - 1);
+                        } else if (key == "down") {
+                            Completion.selected = min(Completion.items.length - 1, Completion.selected + 1);
+                        } else if (key == "pick") {
+                            root.complete(Completion.selected);
+                        } else {
+                            Completion.close();
+                        }
+                    }
+                    submitted => {
+                        if (root.open && !root.sending && self.text != "") {
+                            root.send(self.text);
+                        }
+                    }
+                }
+                if Attach.names.length > 0: AttachBar { }
+                HorizontalLayout {
+                    height: 34px;
+                    spacing: 6px;
+                    IconButton {
+                        icon: @image-url("../icons/paperclip.svg");
+                        label: "附加檔案或圖片";
                         enabled: root.open;
-                        Menu {
+                        y: (parent.height - self.height) / 2;
+                        clicked => {
+                            Attach.pick();
+                        }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                    // 這一次用的模型與 effort；點一下到設定去改
+                    Rectangle {
+                        height: 28px;
+                        y: (parent.height - self.height) / 2;
+                        width: chip.preferred-width;
+                        border-radius: 14px;
+                        background: chip-touch.has-hover ? Theme.control.with-alpha(0.6) : transparent;
+                        chip-menu := ContextMenuArea {
+                            enabled: root.open;
                             Menu {
-                                title: "模型";
-                                for name in ["預設", "haiku", "sonnet", "opus", "fable"]: MenuItem {
-                                    title: name;
-                                    checkable: true;
-                                    checked: root.detail.model == name;
-                                    activated => {
-                                        root.choose-model(name == "預設" ? "" : name);
+                                Menu {
+                                    title: "模型";
+                                    for name in ["預設", "haiku", "sonnet", "opus", "fable"]: MenuItem {
+                                        title: name;
+                                        checkable: true;
+                                        checked: root.detail.model == name;
+                                        activated => {
+                                            root.choose-model(name == "預設" ? "" : name);
+                                        }
+                                    }
+                                }
+                                Menu {
+                                    title: "Effort";
+                                    for name in ["預設", "low", "medium", "high", "xhigh", "max"]: MenuItem {
+                                        title: name;
+                                        checkable: true;
+                                        checked: root.detail.effort == name;
+                                        activated => {
+                                            root.choose-effort(name == "預設" ? "" : name);
+                                        }
                                     }
                                 }
                             }
-                            Menu {
-                                title: "Effort";
-                                for name in ["預設", "low", "medium", "high", "xhigh", "max"]: MenuItem {
-                                    title: name;
-                                    checkable: true;
-                                    checked: root.detail.effort == name;
-                                    activated => {
-                                        root.choose-effort(name == "預設" ? "" : name);
-                                    }
-                                }
+                        }
+                        chip := HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 8px;
+                            spacing: 5px;
+                            Icon {
+                                icon: @image-url("../icons/claude.svg");
+                                tint: #d97757;
+                                size: 12px;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            Text {
+                                text: root.detail.model + " · " + root.detail.effort;
+                                color: Theme.text;
+                                font-size: Theme.font-small;
+                                vertical-alignment: center;
+                            }
+                            Icon {
+                                icon: @image-url("../icons/chevron-down.svg");
+                                tint: Theme.secondary;
+                                size: 10px;
+                                y: (parent.height - self.height) / 2;
+                            }
+                        }
+                        chip-touch := TouchArea {
+                            clicked => {
+                                chip-menu.show({ x: 0px, y: 0px });
+                            }
+                            Tooltip {
+                                text: @markdown("這個 session 的模型與 effort（下一次送出生效）");
                             }
                         }
                     }
-                    chip := HorizontalLayout {
-                        padding-left: 10px;
-                        padding-right: 8px;
-                        spacing: 5px;
-                        Icon {
-                            icon: @image-url("../icons/claude.svg");
-                            tint: #d97757;
-                            size: 12px;
+                    // 送出：圓形的箭頭鈕；送出中與執行中改成轉圈
+                    Rectangle {
+                        width: 32px;
+                        height: 32px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 16px;
+                        property <bool> ready: root.open && !root.sending && (follow-up.text != "" || root.resumable);
+                        background: self.ready ? Theme.accent : Theme.control;
+                        // 執行中打了字就變回箭頭（排隊）
+                        if !root.working || self.ready: Icon {
+                            icon: @image-url("../icons/arrow-up.svg");
+                            tint: parent.ready ? Theme.on-accent : Theme.tertiary;
+                            size: 16px;
+                            x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
                         }
-                        Text {
-                            text: root.detail.model + " · " + root.detail.effort;
-                            color: Theme.text;
-                            font-size: Theme.font-small;
-                            vertical-alignment: center;
-                        }
-                        Icon {
-                            icon: @image-url("../icons/chevron-down.svg");
-                            tint: Theme.secondary;
-                            size: 10px;
+                        if root.working && !self.ready: Image {
+                            source: @image-url("../icons/spinner.svg");
+                            colorize: Theme.accent;
+                            width: 20px;
+                            height: 20px;
+                            x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
+                            transform-rotation: mod(animation-tick(), 900ms) / 900ms * 360deg;
                         }
-                    }
-                    chip-touch := TouchArea {
-                        clicked => {
-                            chip-menu.show({ x: 0px, y: 0px });
+                        TouchArea {
+                            enabled: parent.ready;
+                            clicked => {
+                                root.send(follow-up.text);
+                            }
+                            Tooltip {
+                                text: root.detail.running ? @markdown("排隊（Shift+Enter）") : follow-up.text == "" ? @markdown("送出排隊中的訊息") : @markdown("送出（Shift+Enter）");
+                            }
                         }
-                        Tooltip {
-                            text: @markdown("這個 session 的模型與 effort（下一次送出生效）");
-                        }
-                    }
-                }
-                // 送出：圓形的箭頭鈕；送出中與執行中改成轉圈
-                Rectangle {
-                    width: 32px;
-                    height: 32px;
-                    y: (parent.height - self.height) / 2;
-                    border-radius: 16px;
-                    property <bool> ready: root.open && !root.sending && (follow-up.text != "" || root.resumable);
-                    background: self.ready ? Theme.accent : Theme.control;
-                    // 執行中打了字就變回箭頭（排隊）
-                    if !root.working || self.ready: Icon {
-                        icon: @image-url("../icons/arrow-up.svg");
-                        tint: parent.ready ? Theme.on-accent : Theme.tertiary;
-                        size: 16px;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                    }
-                    if root.working && !self.ready: Image {
-                        source: @image-url("../icons/spinner.svg");
-                        colorize: Theme.accent;
-                        width: 20px;
-                        height: 20px;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        transform-rotation: mod(animation-tick(), 900ms) / 900ms * 360deg;
-                    }
-                    TouchArea {
-                        enabled: parent.ready;
-                        clicked => {
-                            root.send(follow-up.text);
-                        }
-                        Tooltip {
-                            text: root.detail.running ? @markdown("排隊（Shift+Enter）") : follow-up.text == "" ? @markdown("送出排隊中的訊息") : @markdown("送出（Shift+Enter）");
-                        }
-                    }
-                    TouchArea {
-                        enabled: !parent.ready;
-                        Tooltip {
-                            text: root.sending ? @markdown("送出中") : root.detail.running ? @markdown("執行中") : @markdown("送出（Shift+Enter）");
+                        TouchArea {
+                            enabled: !parent.ready;
+                            Tooltip {
+                                text: root.sending ? @markdown("送出中") : root.detail.running ? @markdown("執行中") : @markdown("送出（Shift+Enter）");
+                            }
                         }
                     }
                 }

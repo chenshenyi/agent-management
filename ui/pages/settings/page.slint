@@ -15,248 +15,253 @@ component Title inherits VerticalLayout {
     }
 }
 
-export component SettingsPage inherits VerticalLayout {
-    spacing: 10px;
-
-    HorizontalLayout {
+export component SettingsPage inherits Rectangle {
+    column := VerticalLayout {
+        width: min(parent.width, Theme.page-width);
+        height: parent.height;
+        x: (parent.width - self.width) / 2;
         spacing: 8px;
-        Heading {
-            text: "設定";
-            font-size: Theme.font-title;
-            horizontal-stretch: 1;
-            vertical-alignment: center;
-        }
-        ActionButton {
-            text: "關閉";
-            clicked => {
-                Settings.close();
-            }
-        }
-        ActionButton {
-            text: "儲存";
-            kind: ButtonStyle.primary;
-            clicked => {
-                Settings.save();
-            }
-        }
-    }
-    if Settings.message != "": Caption {
-        text: Settings.message;
-        color: Theme.warning;
-    }
 
-    ScrollView {
-        VerticalLayout {
-            alignment: start;
+        HorizontalLayout {
             spacing: 8px;
-            padding-right: 14px;
-            padding-bottom: 20px;
-
-            if Settings.focus != "": ActionButton {
-                text: "顯示全部設定";
-                kind: ButtonStyle.ghost;
+            Heading {
+                text: "設定";
+                font-size: Theme.font-title;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            ActionButton {
+                text: "關閉";
                 clicked => {
-                    Settings.show-all();
+                    Settings.close();
                 }
             }
-
-            if Settings.focus == "": Title {
-                text: "終端機";
-            }
-            if Settings.focus == "": Card {
-                VerticalLayout {
-                    for row[index] in Settings.terminal: VerticalLayout {
-                        if index > 0: Divider { }
-                        SettingLine {
-                            setting: row;
-                            edited-text(text) => {
-                                Settings.terminal[index].text = text;
-                                Settings.terminal[index].reset = false;
-                            }
-                            edited-choice(choice) => {
-                                Settings.terminal[index].choice = choice;
-                                Settings.terminal[index].reset = false;
-                            }
-                        }
-                    }
+            ActionButton {
+                text: "儲存";
+                kind: ButtonStyle.primary;
+                clicked => {
+                    Settings.save();
                 }
             }
+        }
+        if Settings.message != "": Caption {
+            text: Settings.message;
+            color: Theme.warning;
+        }
 
-            if Settings.focus == "": Title {
-                text: "背景執行";
-            }
-            if Settings.focus == "": Card {
-                VerticalLayout {
-                    for row[index] in Settings.run: VerticalLayout {
-                        if index > 0: Divider { }
-                        SettingLine {
-                            setting: row;
-                            edited-text(text) => {
-                                Settings.run[index].text = text;
-                                Settings.run[index].reset = false;
-                            }
-                            edited-choice(choice) => {
-                                Settings.run[index].choice = choice;
-                                Settings.run[index].reset = false;
-                            }
-                        }
+        ScrollView {
+            VerticalLayout {
+                alignment: start;
+                spacing: 8px;
+                padding-right: 14px;
+                padding-bottom: 20px;
+
+                if Settings.focus != "": ActionButton {
+                    text: "顯示全部設定";
+                    kind: ButtonStyle.ghost;
+                    clicked => {
+                        Settings.show-all();
                     }
                 }
-            }
 
-            if Settings.focus == "": Title {
-                text: "Commit 訊息";
-            }
-            if Settings.focus == "": Card {
-                VerticalLayout {
-                    for row[index] in Settings.commit: VerticalLayout {
-                        if index > 0: Divider { }
-                        SettingLine {
-                            setting: row;
-                            edited-text(text) => {
-                                Settings.commit[index].text = text;
-                                Settings.commit[index].reset = false;
-                            }
-                            edited-choice(choice) => {
-                                Settings.commit[index].choice = choice;
-                                Settings.commit[index].reset = false;
-                            }
-                        }
-                    }
+                if Settings.focus == "": Title {
+                    text: "終端機";
                 }
-            }
-
-            if Settings.focus == "": Title {
-                text: "開啟方式";
-            }
-            if Settings.focus == "": Card {
-                VerticalLayout {
-                    for row[index] in Settings.open: VerticalLayout {
-                        if index > 0: Divider { }
-                        SettingLine {
-                            setting: row;
-                            edited-text(text) => {
-                                Settings.open[index].text = text;
-                                Settings.open[index].reset = false;
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 只在從 repo 右鍵「設定…」進來時顯示（主設定頁不列）
-            if Settings.focus != "": Title {
-                text: "Worktree 位置";
-            }
-            if Settings.focus != "": Card {
-                VerticalLayout {
-                    if Settings.locations.length == 0: HorizontalLayout {
-                        padding: 16px;
-                        Caption {
-                            text: "每個 repo 都用預設位置。要改某個 repo，到它的頁面按「設定」。";
-                        }
-                    }
-                    for row[index] in Settings.locations: VerticalLayout {
-                        if index > 0: Divider { }
-                        VerticalLayout {
-                            padding: 12px;
-                            padding-left: 16px;
-                            spacing: 6px;
-                            PathText {
-                                text: row.label;
-                                full: row.repository;
-                                tint: Theme.text;
-                                font-size: Theme.font-body;
-                            }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                TextField {
-                                    text: row.directory;
-                                    placeholder: "預設：" + row.default-directory;
-                                    edited(text) => {
-                                        Settings.locations[index].directory = text;
-                                    }
-                                    accepted(text) => {
-                                        Settings.save-location(row.repository, text);
-                                    }
+                if Settings.focus == "": Card {
+                    VerticalLayout {
+                        for row[index] in Settings.terminal: VerticalLayout {
+                            if index > 0: Divider { }
+                            SettingLine {
+                                setting: row;
+                                edited-text(text) => {
+                                    Settings.terminal[index].text = text;
+                                    Settings.terminal[index].reset = false;
                                 }
-                                ActionButton {
-                                    text: "選擇…";
-                                    clicked => {
-                                        Settings.pick-location(index);
-                                    }
-                                }
-                                ActionButton {
-                                    text: "套用";
-                                    clicked => {
-                                        Settings.save-location(row.repository, Settings.locations[index].directory);
-                                    }
-                                }
-                                ActionButton {
-                                    text: "預設";
-                                    kind: ButtonStyle.ghost;
-                                    clicked => {
-                                        Settings.save-location(row.repository, "");
-                                    }
+                                edited-choice(choice) => {
+                                    Settings.terminal[index].choice = choice;
+                                    Settings.terminal[index].reset = false;
                                 }
                             }
+                        }
+                    }
+                }
+
+                if Settings.focus == "": Title {
+                    text: "背景執行";
+                }
+                if Settings.focus == "": Card {
+                    VerticalLayout {
+                        for row[index] in Settings.run: VerticalLayout {
+                            if index > 0: Divider { }
+                            SettingLine {
+                                setting: row;
+                                edited-text(text) => {
+                                    Settings.run[index].text = text;
+                                    Settings.run[index].reset = false;
+                                }
+                                edited-choice(choice) => {
+                                    Settings.run[index].choice = choice;
+                                    Settings.run[index].reset = false;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if Settings.focus == "": Title {
+                    text: "Commit 訊息";
+                }
+                if Settings.focus == "": Card {
+                    VerticalLayout {
+                        for row[index] in Settings.commit: VerticalLayout {
+                            if index > 0: Divider { }
+                            SettingLine {
+                                setting: row;
+                                edited-text(text) => {
+                                    Settings.commit[index].text = text;
+                                    Settings.commit[index].reset = false;
+                                }
+                                edited-choice(choice) => {
+                                    Settings.commit[index].choice = choice;
+                                    Settings.commit[index].reset = false;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if Settings.focus == "": Title {
+                    text: "開啟方式";
+                }
+                if Settings.focus == "": Card {
+                    VerticalLayout {
+                        for row[index] in Settings.open: VerticalLayout {
+                            if index > 0: Divider { }
+                            SettingLine {
+                                setting: row;
+                                edited-text(text) => {
+                                    Settings.open[index].text = text;
+                                    Settings.open[index].reset = false;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 只在從 repo 右鍵「設定…」進來時顯示（主設定頁不列）
+                if Settings.focus != "": Title {
+                    text: "Worktree 位置";
+                }
+                if Settings.focus != "": Card {
+                    VerticalLayout {
+                        if Settings.locations.length == 0: HorizontalLayout {
+                            padding: 16px;
                             Caption {
-                                text: "絕對路徑、~/ 開頭，或相對 repo 根目錄。只影響之後新增的。";
+                                text: "每個 repo 都用預設位置。要改某個 repo，到它的頁面按「設定」。";
+                            }
+                        }
+                        for row[index] in Settings.locations: VerticalLayout {
+                            if index > 0: Divider { }
+                            VerticalLayout {
+                                padding: 12px;
+                                padding-left: 16px;
+                                spacing: 6px;
+                                PathText {
+                                    text: row.label;
+                                    full: row.repository;
+                                    tint: Theme.text;
+                                    font-size: Theme.font-body;
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    TextField {
+                                        text: row.directory;
+                                        placeholder: "預設：" + row.default-directory;
+                                        edited(text) => {
+                                            Settings.locations[index].directory = text;
+                                        }
+                                        accepted(text) => {
+                                            Settings.save-location(row.repository, text);
+                                        }
+                                    }
+                                    ActionButton {
+                                        text: "選擇…";
+                                        clicked => {
+                                            Settings.pick-location(index);
+                                        }
+                                    }
+                                    ActionButton {
+                                        text: "套用";
+                                        clicked => {
+                                            Settings.save-location(row.repository, Settings.locations[index].directory);
+                                        }
+                                    }
+                                    ActionButton {
+                                        text: "預設";
+                                        kind: ButtonStyle.ghost;
+                                        clicked => {
+                                            Settings.save-location(row.repository, "");
+                                        }
+                                    }
+                                }
+                                Caption {
+                                    text: "絕對路徑、~/ 開頭，或相對 repo 根目錄。只影響之後新增的。";
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            if Settings.focus == "": Title {
-                text: "匯入的資料夾";
-            }
-            if Settings.focus == "": Card {
-                VerticalLayout {
-                    for root-row[index] in Settings.roots: VerticalLayout {
-                        if index > 0: Divider { }
+                if Settings.focus == "": Title {
+                    text: "匯入的資料夾";
+                }
+                if Settings.focus == "": Card {
+                    VerticalLayout {
+                        for root-row[index] in Settings.roots: VerticalLayout {
+                            if index > 0: Divider { }
+                            HorizontalLayout {
+                                padding: 10px;
+                                padding-left: 16px;
+                                spacing: 8px;
+                                PathText {
+                                    text: root-row.label;
+                                    full: root-row.path;
+                                    tint: Theme.text;
+                                    font-size: Theme.font-body;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                ActionButton {
+                                    text: "從清單移除";
+                                    kind: ButtonStyle.danger;
+                                    clicked => {
+                                        Settings.remove-root(root-row.path);
+                                    }
+                                }
+                            }
+                        }
                         HorizontalLayout {
                             padding: 10px;
                             padding-left: 16px;
-                            spacing: 8px;
-                            PathText {
-                                text: root-row.label;
-                                full: root-row.path;
-                                tint: Theme.text;
-                                font-size: Theme.font-body;
-                                y: (parent.height - self.height) / 2;
-                            }
+                            alignment: start;
                             ActionButton {
-                                text: "從清單移除";
-                                kind: ButtonStyle.danger;
+                                text: "加入資料夾";
                                 clicked => {
-                                    Settings.remove-root(root-row.path);
+                                    Settings.add-root();
                                 }
                             }
                         }
                     }
-                    HorizontalLayout {
-                        padding: 10px;
-                        padding-left: 16px;
-                        alignment: start;
-                        ActionButton {
-                            text: "加入資料夾";
-                            clicked => {
-                                Settings.add-root();
-                            }
-                        }
-                    }
                 }
-            }
 
-            if Settings.focus == "": Title {
-                text: "關於";
-            }
-            if Settings.focus == "": Card {
-                VerticalLayout {
-                    padding: 12px;
-                    AboutSlint {
-                        height: 90px;
+                if Settings.focus == "": Title {
+                    text: "關於";
+                }
+                if Settings.focus == "": Card {
+                    VerticalLayout {
+                        padding: 12px;
+                        AboutSlint {
+                            height: 90px;
+                        }
                     }
                 }
             }

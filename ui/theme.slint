@@ -49,14 +49,20 @@ export global Theme {
     out property <color> diff-removed: dark ? #f8514933 : #f8514926;
     out property <color> match-background: dark ? #9e6a0380 : #ffd33d80;
 
-    out property <length> radius: 12px;
+    // 圓角三級：清單列、控制項（按鈕、輸入框、分頁）、卡片與浮層
+    out property <length> radius-row: 4px;
     out property <length> radius-small: 8px;
+    out property <length> radius: 12px;
+    // 控制項高度兩級：工具列與分頁用小的，頁面與對話框用標準的
+    out property <length> control-compact: 24px;
+    out property <length> control-height: 32px;
+    // 中間欄內容最寬多少，再寬就置中留白
+    out property <length> page-width: 760px;
     out property <length> gap: 12px;
-    out property <length> page-padding: 28px;
-    out property <length> font-title: 22px;
+    out property <length> font-title: 20px;
     out property <length> font-heading: 15px;
     out property <length> font-body: 13px;
-    out property <length> font-small: 11.5px;
+    out property <length> font-small: 12px;
     out property <length> indent: 16px;
     // 右側欄選到的列：每疊一層加一點，最多六層
     public pure function layer(count: int) -> color {

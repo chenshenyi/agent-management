@@ -107,12 +107,11 @@ export component FilesTab inherits VerticalLayout {
     HorizontalLayout {
         spacing: 4px;
         // 路徑不截斷，太長就換行
-        Text {
+        // 只佔一行：放不下省略前面，停在上面看完整路徑
+        PathText {
             text: Inspector.root;
-            color: Theme.secondary;
-            font-size: Theme.font-small;
-            wrap: word-wrap;
-            vertical-alignment: center;
+            full: Inspector.root-full;
+            y: (parent.height - self.height) / 2;
             horizontal-stretch: 1;
         }
         IconButton {

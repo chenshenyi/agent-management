@@ -9,7 +9,7 @@ component SelectItem inherits Rectangle {
     in property <bool> current;
     callback chosen();
     height: 28px;
-    border-radius: 6px;
+    border-radius: Theme.radius-row;
     background: touch.has-hover ? Theme.accent : transparent;
     accessible-role: list-item;
     accessible-label: root.text;
@@ -58,7 +58,7 @@ export component Select inherits Rectangle {
     accessible-action-default => { if root.enabled { popup.show(); } }
     forward-focus: keys;
     min-width: 72px;
-    height: 32px;
+    height: Theme.control-height;
     vertical-stretch: 0;
     border-radius: Theme.radius-small;
     background: !root.enabled ? Theme.field : touch.has-hover ? Theme.card-hover : Theme.input;
@@ -135,7 +135,7 @@ export component Select inherits Rectangle {
         height: min(root.model.length * 28px + 10px, 320px);
         Rectangle {
             background: Theme.card;
-            border-radius: 10px;
+            border-radius: Theme.radius;
             border-width: 1px;
             border-color: Theme.border;
             drop-shadow-blur: 18px;

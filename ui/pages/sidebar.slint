@@ -412,13 +412,16 @@ export component Sidebar inherits Rectangle {
             }
         }
 
-        ActionButton {
-            text: "設定";
-            has-icon: true;
-            icon: @image-url("../icons/gear.svg");
-            kind: ButtonStyle.ghost;
-            clicked => {
-                root.settings();
+        HorizontalLayout {
+            alignment: start;
+            ActionButton {
+                text: "設定";
+                has-icon: true;
+                icon: @image-url("../icons/gear.svg");
+                kind: ButtonStyle.ghost;
+                clicked => {
+                    root.settings();
+                }
             }
         }
     }

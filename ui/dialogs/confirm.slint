@@ -24,6 +24,7 @@ export component ConfirmDialog inherits Modal {
         spacing: 8px;
         ActionButton {
             text: "取消";
+            kind: ButtonStyle.ghost;
             enabled: !Dialogs.busy;
             clicked => {
                 Dialogs.kind = DialogKind.none;

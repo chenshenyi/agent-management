@@ -16,8 +16,9 @@ export component DirectoryPane inherits ScrollView {
 
     VerticalLayout {
         alignment: start;
-        spacing: 10px;
-        padding-right: 12px;
+        spacing: 8px;
+        padding-left: max(0px, (root.visible-width - Theme.page-width) / 2);
+        padding-right: max(12px, (root.visible-width - Theme.page-width) / 2);
 
         // worktree 掛在哪裡、移除：只有這一頁才有，放在最上面，不會被很長的歷史擠到下面
         if root.place.kind == "worktree": HorizontalLayout {
@@ -50,7 +51,8 @@ export component DirectoryPane inherits ScrollView {
         }
         for entry in Inspector.past: Rectangle {
             height: 72px;
-            border-radius: 8px;
+            border-radius: Theme.radius;
+            background: Theme.card;
             border-width: 1px;
             border-color: Theme.border;
             HorizontalLayout {

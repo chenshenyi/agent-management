@@ -200,8 +200,13 @@ fn show_loaded(gui: &Gui, (lines, info): Loaded) {
 
 /// 在中間欄打開；`line` 是要捲到的行（0 是不捲）
 pub fn open(gui: &Gui, source: Source, line: i32) {
+    let directory = gui.inspector.borrow().target.as_ref().map(|one| one.directory.clone());
     let title = match &source {
-        Source::File(file) => short(&gui.context.borrow(), file),
+        // 目前資料夾裡的檔案只寫相對路徑；完整路徑用旁邊的圖示拷貝
+        Source::File(file) => directory.as_deref().and_then(|top| file.strip_prefix(top).ok()).map_or_else(
+            || short(&gui.context.borrow(), file),
+            |relative| SharedString::from(relative.to_string_lossy().as_ref()),
+        ),
         Source::Diff { path, staged } => {
             format!("{path}（{}）", if *staged { "已暫存的改動" } else { "尚未暫存的改動" }).into()
         }

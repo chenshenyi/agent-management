@@ -28,7 +28,7 @@ export component ActionButton inherits Rectangle {
     accessible-label: root.text;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    height: 32px;
+    height: Theme.control-height;
     min-width: 64px;
     border-radius: Theme.radius-small;
     // 停用時一律灰字（主要、危險按鈕再加灰底），不靠透明度：只調透明度的話深色模式下藍字、藍底仍然很顯眼，看不出不能按
@@ -36,13 +36,13 @@ export component ActionButton inherits Rectangle {
     background: !enabled ? (filled || kind == ButtonStyle.normal ? Theme.field : transparent)
         : kind == ButtonStyle.primary ? (touch.pressed ? Theme.accent.darker(0.15) : Theme.accent)
         : kind == ButtonStyle.danger ? (touch.has-hover ? Theme.danger-soft.with-alpha(0.25) : Theme.danger-soft)
-        : kind == ButtonStyle.ghost ? (touch.has-hover ? Theme.field : transparent)
+        : kind == ButtonStyle.ghost ? (touch.has-hover ? Theme.control : transparent)
         : (touch.has-hover ? Theme.control-hover : Theme.control);
     animate background { duration: 100ms; }
     private property <color> foreground: !enabled ? Theme.tertiary
         : kind == ButtonStyle.primary ? Theme.on-accent
         : kind == ButtonStyle.danger ? Theme.danger
-        : kind == ButtonStyle.ghost ? Theme.accent
+        : kind == ButtonStyle.ghost ? Theme.secondary
         : Theme.text;
     HorizontalLayout {
         padding-left: 14px;
@@ -59,7 +59,7 @@ export component ActionButton inherits Rectangle {
             text: root.text;
             color: root.foreground;
             font-size: Theme.font-body;
-            font-weight: kind == ButtonStyle.primary ? 600 : 500;
+            font-weight: 500;
             vertical-alignment: center;
             overflow: elide;
         }
@@ -82,9 +82,9 @@ export component NavButton inherits Rectangle {
     accessible-label: root.text;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    height: 24px;
-    border-radius: 6px;
-    background: root.enabled && touch.has-hover ? Theme.control-hover : Theme.control;
+    height: Theme.control-compact;
+    border-radius: Theme.radius-small;
+    background: root.enabled && touch.has-hover ? Theme.control : transparent;
     HorizontalLayout {
         padding-left: 8px;
         padding-right: 10px;
@@ -122,8 +122,8 @@ export component TabButton inherits Rectangle {
     accessible-label: root.text;
     accessible-checked: root.checked;
     accessible-action-default => { root.clicked(); }
-    height: 24px;
-    border-radius: 6px;
+    height: Theme.control-compact;
+    border-radius: Theme.radius-small;
     background: root.checked ? Theme.accent-soft : touch.has-hover ? Theme.control : transparent;
     HorizontalLayout {
         padding-left: 8px;
@@ -139,7 +139,7 @@ export component TabButton inherits Rectangle {
             text: root.text;
             color: root.checked ? Theme.accent : Theme.secondary;
             font-size: Theme.font-small;
-            font-weight: 600;
+            font-weight: 500;
             vertical-alignment: center;
         }
     }
@@ -160,8 +160,8 @@ export component ToggleChip inherits Rectangle {
     accessible-label: root.text;
     accessible-checkable: true;
     accessible-checked: root.checked;
-    height: 26px;
-    border-radius: 6px;
+    height: Theme.control-compact;
+    border-radius: Theme.radius-small;
     background: root.checked ? Theme.accent-soft : touch.has-hover ? Theme.control-hover : Theme.control;
     HorizontalLayout {
         padding-left: 10px;
@@ -193,9 +193,9 @@ export component IconButton inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-checked: root.checked;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
+    width: Theme.control-compact;
+    height: Theme.control-compact;
+    border-radius: Theme.radius-small;
     background: root.checked ? Theme.accent-soft : root.enabled && touch.has-hover ? Theme.card-hover : transparent;
     Icon {
         icon: root.icon;

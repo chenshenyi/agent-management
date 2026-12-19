@@ -45,12 +45,12 @@ export global Usage {
 component Meter inherits Rectangle {
     in property <float> percent;
     height: 8px;
-    border-radius: 4px;
+    border-radius: Theme.radius-row;
     background: Theme.control;
     Rectangle {
         x: 0px;
         width: parent.width * clamp(root.percent / 100, 0, 1);
-        border-radius: 4px;
+        border-radius: Theme.radius-row;
         background: root.percent >= 95 ? Theme.danger : root.percent >= 80 ? Theme.warning : Theme.accent;
     }
 }
@@ -76,7 +76,7 @@ component Bars inherits Card {
             Text {
                 width: 180px;
                 text: row.name;
-                color: Theme.text;
+                color: row.share <= 0 ? Theme.tertiary : Theme.text;
                 font-size: Theme.font-small;
                 vertical-alignment: center;
                 overflow: elide;
@@ -98,7 +98,7 @@ component Bars inherits Card {
             Text {
                 width: 60px;
                 text: row.value;
-                color: Theme.text;
+                color: row.share <= 0 ? Theme.tertiary : Theme.text;
                 font-size: Theme.font-small;
                 horizontal-alignment: right;
                 vertical-alignment: center;
@@ -106,7 +106,7 @@ component Bars inherits Card {
             Text {
                 width: 170px;
                 text: row.detail;
-                color: Theme.secondary;
+                color: row.share <= 0 ? Theme.tertiary : Theme.secondary;
                 font-size: Theme.font-small;
                 vertical-alignment: center;
                 overflow: elide;
@@ -179,46 +179,51 @@ component Limits inherits Card {
     }
 }
 
-export component UsagePage inherits VerticalLayout {
+export component UsagePage inherits Rectangle {
     callback close();
-    spacing: 10px;
-    HorizontalLayout {
-        Text {
-            horizontal-stretch: 1;
-            text: "用量";
-            color: Theme.text;
-            font-size: Theme.font-title;
-            font-weight: 600;
-        }
-        IconButton {
-            icon: @image-url("../icons/close.svg");
-            label: "關閉用量";
-            clicked => {
-                root.close();
+    column := VerticalLayout {
+        width: min(parent.width, Theme.page-width);
+        height: parent.height;
+        x: (parent.width - self.width) / 2;
+        spacing: 8px;
+        HorizontalLayout {
+            Text {
+                horizontal-stretch: 1;
+                text: "用量";
+                color: Theme.text;
+                font-size: Theme.font-title;
+                font-weight: 600;
+            }
+            IconButton {
+                icon: @image-url("../icons/close.svg");
+                label: "關閉用量";
+                clicked => {
+                    root.close();
+                }
             }
         }
-    }
-    Caption {
-        text: "長條是輸入＋快取寫入＋輸出的 token，來自本機的 Claude Code 對話紀錄（含不是從本程式開的）；額度百分比是整個帳號的（claude 的 /usage），token 只算這台電腦；方案的 token 上限沒有公開，所以不換算剩幾個。";
-        wrap: word-wrap;
-    }
-    ScrollView {
-        VerticalLayout {
-            alignment: start;
-            spacing: 12px;
-            padding-right: 12px;
-            Limits { }
-            Bars {
-                heading: "最近 14 天";
-                rows: Usage.days;
-            }
-            Bars {
-                heading: "模型";
-                rows: Usage.models;
-            }
-            Bars {
-                heading: "資料夾";
-                rows: Usage.projects;
+        ScrollView {
+            VerticalLayout {
+                alignment: start;
+                spacing: 12px;
+                padding-right: 12px;
+                Limits { }
+                Bars {
+                    heading: "最近 14 天";
+                    rows: Usage.days;
+                }
+                Bars {
+                    heading: "模型";
+                    rows: Usage.models;
+                }
+                Bars {
+                    heading: "資料夾";
+                    rows: Usage.projects;
+                }
+                Caption {
+                    text: "長條是輸入＋快取寫入＋輸出的 token，只算這台電腦的對話紀錄；額度百分比是整個帳號的。";
+                    wrap: word-wrap;
+                }
             }
         }
     }
