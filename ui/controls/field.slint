@@ -169,6 +169,10 @@ export component TextArea inherits Rectangle {
     in property <bool> completing;
     callback changed-text();
     callback completion-key(string);
+    // 換成新的內容，不搶焦點
+    public function draft(value: string) {
+        input.text = value;
+    }
     public function place(value: string, position: int) {
         input.text = value;
         input.focus();

@@ -28,7 +28,7 @@ use crate::model::workspace::tree::Snapshot;
 use crate::system::problem::{Outcome, Problem};
 use main::cards::{self, Chips};
 use main::forge::Forge;
-use main::{completion, events, external, system, usage, view};
+use main::{completion, events, external, quote, system, usage, view};
 use ui::{AppWindow, Attach, Completion, Detail, Dialogs, Inspector, Place};
 
 /// 選取之後多久再做資料夾頁與右側欄
@@ -354,6 +354,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     usage::bind(&window, &gui);
     system::bind(&window, &gui);
     completion::bind(&window, &gui);
+    quote::bind(&window, &gui);
     dialogs::bind(&window, &gui);
     settings::bind(&window, &gui);
     inspector::bind(&window, &gui);

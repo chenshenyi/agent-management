@@ -5,6 +5,7 @@ pub mod completion;
 pub mod events;
 pub mod external;
 pub mod forge;
+pub mod quote;
 pub mod system;
 pub mod usage;
 pub mod view;

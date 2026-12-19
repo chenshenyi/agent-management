@@ -25,6 +25,8 @@ pub enum Ui {
     Rescan,
     /// 打開用量頁
     Usage,
+    /// 把文字接到目前 session 的輸入框後面（檔案檢視反白後的「送到對話框」）
+    Compose { text: String },
     /// 不休眠：`display` 螢幕保持亮、`system` 螢幕可關閉、`off` 照系統設定
     Awake { mode: AwakeMode },
     /// 展開側欄
@@ -100,6 +102,7 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         Ui::Settings { repo } => Command::Settings { repository: repo.as_deref().map(canonical).transpose()? },
         Ui::Rescan => Command::Rescan,
         Ui::Usage => Command::Usage,
+        Ui::Compose { text } => Command::Compose { text },
         Ui::Awake { mode } => Command::Awake { mode },
         Ui::Show { side } => Command::Sidebar { side, open: true },
         Ui::Hide { side } => Command::Sidebar { side, open: false },

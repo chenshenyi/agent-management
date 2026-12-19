@@ -104,6 +104,10 @@ pub enum Command {
     Rescan,
     /// 打開用量頁
     Usage,
+    /// 把文字接到目前 session 的輸入框後面
+    Compose {
+        text: String,
+    },
     /// 不休眠的模式（視窗開著時有效）
     Awake {
         mode: AwakeMode,

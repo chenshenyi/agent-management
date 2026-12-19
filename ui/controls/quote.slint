@@ -1,0 +1,54 @@
+// 檔案檢視反白文字時浮出的小窗：把那段送到 session 的輸入框
+
+import { Theme } from "../theme.slint";
+
+export global Quote {
+    // 有沒有 session 可以放
+    in-out property <bool> available;
+    // 目前反白的地方：第幾列、整行文字、起訖（位元組）；anchor 等於 cursor 是沒有反白
+    in-out property <int> row;
+    in-out property <string> line;
+    in-out property <int> anchor;
+    in-out property <int> cursor;
+    callback send(int, string, int, int);
+    // 輸入框原本的文字接上新的
+    pure callback appended(string, string) -> string;
+}
+
+export component QuoteBubble inherits Rectangle {
+    property <bool> sent;
+    width: label.preferred-width + 24px;
+    height: 28px;
+    border-radius: 14px;
+    background: !Quote.available ? Theme.control : touch.pressed ? Theme.accent.darker(0.15) : Theme.accent;
+    drop-shadow-blur: 8px;
+    drop-shadow-color: Theme.popup-shadow;
+    drop-shadow-offset-y: 2px;
+    accessible-role: button;
+    accessible-label: label.text;
+    accessible-action-default => { touch.clicked(); }
+    label := Text {
+        text: !Quote.available ? "先選 session 才能送" : root.sent ? "已放進輸入框" : "送到對話框";
+        color: Quote.available ? Theme.on-accent : Theme.secondary;
+        font-size: Theme.font-small;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    Timer {
+        interval: 900ms;
+        running: root.sent;
+        triggered => {
+            root.sent = false;
+            Quote.anchor = 0;
+            Quote.cursor = 0;
+        }
+    }
+    touch := TouchArea {
+        enabled: Quote.available && !root.sent;
+        mouse-cursor: pointer;
+        clicked => {
+            Quote.send(Quote.row, Quote.line, Quote.anchor, Quote.cursor);
+            root.sent = true;
+        }
+    }
+}

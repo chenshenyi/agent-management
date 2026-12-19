@@ -20,8 +20,9 @@ import { StatusBar, System } from "pages/statusbar.slint";
 import { Chrome, TitleBar } from "pages/titlebar.slint";
 import { Attach } from "controls/attach.slint";
 import { Completion, Insert } from "controls/completion.slint";
+import { Quote } from "controls/quote.slint";
 
-export { Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, AgentRow, SettingRow, Settings }
+export { Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, AgentRow, SettingRow, Settings }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -72,6 +73,18 @@ export component AppWindow inherits Window {
 
     sent => {
         session.clear();
+    }
+
+    // 把文字接到 session 輸入框後面
+    public function compose(text: string) {
+        session.append(text);
+    }
+
+    init => {
+        Quote.available = self.detail.id != "";
+    }
+    changed detail => {
+        Quote.available = self.detail.id != "";
     }
 
     VerticalLayout {

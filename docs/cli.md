@@ -47,6 +47,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 狀態列的不休眠 | `ui awake off｜display｜system` | |
 | 輸入框打 `/` 的指令清單 | `commands [--dir]` | 指令名稱陣列 |
 | 輸入框打 `@` 的檔案清單 | `files --filter <字>` | |
+| 檔案檢視反白後的「送到對話框」 | `ui compose <文字>` | |
 | （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, worktrees}` |
 | 點側欄、打開設定 | `ui usage`、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--repo]`、`ui rescan` | |
 

@@ -4,6 +4,7 @@ import { ActionButton, ButtonStyle, Icon, IconButton } from "../controls/button.
 import { Body, Caption, TextArea } from "../controls/field.slint";
 import { Attach, AttachBar } from "../controls/attach.slint";
 import { Completion, CompletionList } from "../controls/completion.slint";
+import { Quote } from "../controls/quote.slint";
 
 component Section inherits VerticalLayout {
     in property <string> heading;
@@ -33,6 +34,11 @@ export component DetailPane inherits VerticalLayout {
     public function clear() {
         follow-up.text = "";
         Completion.close();
+    }
+
+    // 把引用接到輸入框後面
+    public function append(added: string) {
+        follow-up.draft(Quote.appended(follow-up.text, added));
     }
 
     // 選了補完清單的一項

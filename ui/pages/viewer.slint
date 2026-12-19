@@ -3,6 +3,7 @@ import { Inspector, ViewRow } from "inspector/state.slint";
 import { Theme } from "../theme.slint";
 import { ActionButton, Icon, IconButton } from "../controls/button.slint";
 import { Caption, Heading, SelectableText } from "../controls/field.slint";
+import { Quote, QuoteBubble } from "../controls/quote.slint";
 
 component Code inherits Text {
     color: Theme.text;
@@ -13,6 +14,23 @@ component Code inherits Text {
 
 // 內文可以選取、拷貝（一次一行）；行號不是 TextInput，選取時不會跟著進去
 component CodeText inherits TextInput {
+    in property <int> list-index;
+    // 浮窗要出現的位置（相對視窗）
+    callback marked(length, length);
+    function report() {
+        if (self.anchor-position-byte-offset != self.cursor-position-byte-offset) {
+            Quote.row = self.list-index;
+            Quote.line = self.text;
+            Quote.anchor = self.anchor-position-byte-offset;
+            Quote.cursor = self.cursor-position-byte-offset;
+            self.marked(self.absolute-position.x, self.absolute-position.y);
+        } else if (Quote.row == self.list-index) {
+            Quote.anchor = 0;
+            Quote.cursor = 0;
+        }
+    }
+    changed cursor-position-byte-offset => { self.report(); }
+    changed anchor-position-byte-offset => { self.report(); }
     read-only: true;
     single-line: true;
     wrap: no-wrap;
@@ -85,6 +103,16 @@ component CopyChip inherits Rectangle {
 
 export component ViewerPage inherits VerticalLayout {
     spacing: 8px;
+
+    // 反白那一列的位置（相對視窗）
+    property <length> marked-x;
+    property <length> marked-y;
+    // 換了內容就不留舊的反白
+    property <string> shown: Inspector.view-title;
+    changed shown => {
+        Quote.anchor = 0;
+        Quote.cursor = 0;
+    }
 
     // 要標的行還沒捲到就捲。清單排版完才捲得到後面的行，所以用計時器晚一點做
     property <int> scrolled-to;
@@ -206,6 +234,11 @@ export component ViewerPage inherits VerticalLayout {
                 self.content-x = 0px;
                 self.content-y = -max(0, Inspector.view-highlight - 6) * 18px;
             }
+            // 捲動後浮窗的位置就不對了
+            changed content-y => {
+                Quote.anchor = 0;
+                Quote.cursor = 0;
+            }
             content-width: Inspector.wrap-lines ? self.visible-width : max(self.visible-width, Inspector.view-columns * 7.3px + self.gutter + 10px);
             for line[index] in Inspector.view-lines: Rectangle {
                 height: line.kind == 5 ? 10px : 18px;
@@ -265,8 +298,21 @@ export component ViewerPage inherits VerticalLayout {
                     height: 100%;
                     text: line.text;
                     color: line.kind == 3 ? Theme.secondary : Theme.text;
+                    list-index: index;
+                    marked(x, y) => {
+                        root.marked-x = x;
+                        root.marked-y = y;
+                    }
                 }
             }
+        }
+    }
+    // 浮窗蓋在內容上，不佔版面
+    Rectangle {
+        height: 0px;
+        if Quote.anchor != Quote.cursor: QuoteBubble {
+            x: max(0px, min(root.marked-x - parent.absolute-position.x, parent.width - self.width));
+            y: root.marked-y - parent.absolute-position.y - self.height - 2px;
         }
     }
     // commit 訊息：框裡可以捲動，內容不會跑出框；右上角的圖示拷貝
