@@ -86,7 +86,7 @@ fn launch(command: &[String], script: &Path) -> Outcome {
     let script = script.to_string_lossy();
     let mut parts = command.iter().map(|part| part.replace(SCRIPT_PLACEHOLDER, &script));
     let program = parts.next().ok_or_else(|| Problem::Refused("terminal.command 是空的".to_owned()))?;
-    let status = Command::new(&program)
+    let status = paths::command(&program)
         .args(parts)
         .status()
         .map_err(|error| Problem::Fatal(format!("執行 {program} 失敗：{error}")))?;

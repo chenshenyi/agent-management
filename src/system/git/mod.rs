@@ -91,7 +91,9 @@ fn parse_leftovers(porcelain: &str) -> Leftovers {
 }
 
 pub fn leftovers(worktree: &Path) -> Outcome<Leftovers> {
-    let status = git(worktree, &["-c", "core.quotepath=false", "status", "--porcelain", "--ignored"])?;
+    // 讀狀態時不順手改 index，才不會跟 agent 的 git 指令搶 `index.lock`
+    let args = ["--no-optional-locks", "-c", "core.quotepath=false", "status", "--porcelain", "--ignored"];
+    let status = git(worktree, &args)?;
     Ok(parse_leftovers(&status))
 }
 

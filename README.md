@@ -175,7 +175,7 @@ claude 太舊不認得 `--plugin-dir` 時就不帶。
 - 刪除檔案是移到垃圾桶，用系統的 `/usr/bin/trash`；沒有這個指令的舊 macOS 上會拒絕，不做永久刪除。
 - 歷史 session 靠 Claude Code 存在 `~/.claude/projects/` 的紀錄（只讀），標題取第一則使用者訊息；超過 30 段的舊對話不列。
 - MR 只支援 GitHub，要先 `gh auth login`；沒裝、沒登入、沒有 GitHub remote 或連不上時就不顯示，不會報錯。
-- 輸入框的 Cmd+C/V/X/A/Z 由視窗最上面的「編輯」選單接手；貼上直接讀 `pbpaste`，單行輸入框會把換行換成空白。
+- 沒有「編輯」選單：輸入框的 Cmd+C/V/X/A/Z 由輸入框自己處理（右鍵選單做同樣的事）。
 - 只支援 Claude Code。
 - 文字可以選取、拷貝：說明文字、session 頁、設定頁整段可選；檢視區一次選一行，跨行選取還沒做。側欄與檔案樹的列是點選用的，不能選字。
 - 背景執行沒有人可以按權限確認：預設 `acceptEdits` 下可以改檔、跑 `git status`、`ls` 這類指令，

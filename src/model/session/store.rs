@@ -25,7 +25,7 @@ const WAITING: &str = "waiting.json";
 /// 這一輪要讓 claude 多能讀的資料夾（附件所在），一行一個
 const ACCESS: &str = "access.txt";
 pub const LOG: &str = "run.log";
-/// `--output-format json` 的結果（一行 JSON）
+/// `--output-format stream-json` 的輸出（一行一個事件，結果在最後）
 pub const OUTPUT: &str = "run.json";
 pub const PROMPT: &str = "prompt.txt";
 const LOG_TAIL_LINES: usize = 20;
