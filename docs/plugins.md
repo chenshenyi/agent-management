@@ -1,0 +1,116 @@
+# plugin 結構（設計草案，尚未實作）
+
+目標：核心維持「管理 repo、worktree、session」；終端機、編輯器等是可拿掉的 plugin，用 Rust 寫。
+
+## 別人怎麼做（2026-12-18 查閱）
+
+| 專案 | 機制 | 語言 | 可以學的 |
+|---|---|---|---|
+| [Zed](https://zed.dev/docs/extensions/developing-extensions) | 宣告檔加 WASM（`wasm32-wasip2`） | Rust | 多數擴充只要宣告，不必寫程式 |
+| [Zellij](https://zellij.dev/documentation/plugins) | WASM／WASI | 官方只支援 Rust | 自己的介面就是用 plugin 做的 |
+| [Lapce](https://docs.lapce.dev/development/plugin-development) | WASI | 能編成 WASI 的語言 | 用 `volts` 發佈 |
+| [Helix PR #8675](https://github.com/helix-editor/helix/pull/8675) | 內嵌 Steel（Scheme），查閱時仍是草稿 | Scheme | 引擎藏在 trait 後面，可以換 |
+| [Nushell](https://www.nushell.sh/contributor-book/plugins.html) | 獨立行程，stdio 傳 JSON／MsgPack | Rust crate 或自己實作協定 | 宣告指令簽名，說明與補全自動產生 |
+| [Extism](https://github.com/extism/extism) | WASM 框架 | 多語言 | 包好的主機端 |
+| [abi_stable](https://docs.rs/abi_stable/latest/abi_stable/) | 動態函式庫 | 只有 Rust | 能載入、不能卸載 |
+
+## 本專案的限制
+
+- **Slint 在建置時編成一個 `AppWindow`。** 執行時嵌入別人的元件要用 `ComponentContainer`，1.19.1 裡它是實驗功能，
+  `ComponentFactory` 標著「不小心公開的」。不能當地基。
+- **Slint 型別不能跨動態函式庫，`unsafe_code` 是 deny。** 所以不走 dylib。
+- **產生的 Slint 型別屬於編譯它的 crate。** plugin crate 拿不到主程式的 `AppWindow`。
+- **一個視窗只有一個 winit 事件入口**（`gui/native.rs`）。事件由主程式分派，plugin 不自己註冊。
+- **視窗與命令列一一對應。** plugin 的操作只能註冊一次，兩邊都從它產生。
+- **依賴與執行檔大小**：關掉的 plugin 不能把 `alacritty_terminal`、`ropey` 帶進建置。
+
+## 做法：內建 plugin
+
+plugin 是 workspace 裡的 crate，用 cargo feature 開關；加或改 plugin 要重新建置。**不做執行時載入**（已決定）。
+
+| | 內建（採用） | 執行時載入的 WASM（不做） |
+|---|---|---|
+| 換 plugin | 重新建置 | 放進資料夾就載入，別人不必有原始碼 |
+| 效能 | 原生 | 有序列化與沙箱成本 |
+| 能用的函式庫 | 任何 crate，可以直接開 PTY | 只有主機開放的能力 |
+| 出錯 | 跟主程式一起掛 | 隔離 |
+| 主程式負擔 | 無 | wasmtime、要長期相容的介面版本 |
+
+關鍵：**plugin 不碰 Slint，只交出資料；畫面由主程式畫。** 上面的 Slint 限制因此一起解掉，之後真的要做執行時載入，介面也跨得過去。
+代價是 plugin 只能用主程式提供的畫面元件，要新元件得改主程式。
+
+### 擴充點
+
+| 擴充點 | 現在寫死的例子 |
+|---|---|
+| 右側欄分頁 | 文件、搜尋、Git、待辦 |
+| 中間區畫面 | 檔案檢視、用量頁 |
+| 狀態列項目 | 系統效能、不休眠、額度 |
+| 動作（標題列、右鍵選單、命令列） | MR |
+| 設定區塊 | `model::settings::SETTINGS` |
+| 開啟方式（接手「開終端機」「開檔案」） | `terminal.app`、`open.text` |
+
+「開啟方式」是終端機與編輯器最自然的接點：沒有 plugin 時照現在開外部 App，有 plugin 時設定裡多一個「內建」選項。
+
+### 畫面元件（主程式提供）
+
+- `List`／`Tree`：列、圖示、徽章、右鍵動作
+- `KeyValue`：標籤與值
+- `Lines`：每行是帶樣式的片段，加游標與選取。終端機與編輯器都用它
+- `Form`：輸入框與按鈕
+
+plugin 回傳這些，主程式回送鍵盤、滑鼠、輸入法、大小改變的事件。
+
+### 介面草案
+
+```rust
+pub trait Plugin: Send {
+    fn manifest(&self) -> Manifest;              // id、版本、擴充點、需要的權限
+    fn settings(&self) -> &[Setting];            // 鍵是 plugins.<id>.<名稱>
+    fn actions(&self) -> &[ActionSpec];          // 名稱、參數、說明
+    fn run(&mut self, host: &dyn Host, action: &str, args: &Args) -> Outcome<Value>;
+    fn view(&self, surface: SurfaceId) -> View;  // 上面的畫面元件
+    fn event(&mut self, host: &dyn Host, surface: SurfaceId, event: Event) -> Outcome;
+}
+```
+
+`Host` 是 plugin 能做的全部事情：讀目前選到的資料夾、讀寫自己的資料、起行程、要求重畫。沒有沙箱，靠 code review 約束。
+
+- 命令列：`plugin list`、`plugin <id> <動作> [--json]`。`actions()` 是唯一來源。
+- 設定：`SETTINGS` 從常數陣列改成「內建的加上各 plugin 的」，設定頁與 `config` 照舊。
+- 檔案：XDG 各位置底下的 `agent-management/plugins/<id>/`。現有的 `~/.cache/agent-management/plugin/` 是給 Claude Code 的外掛，
+  兩者容易混淆，實作時把它改名為 `claude-plugin/`。
+- 快捷鍵：主程式持有按鍵表。終端機有焦點時，除了 Cmd 開頭的都直接給它。plugin 不掛選單快捷鍵
+  （Slint 會在焦點元素之前先比對選單列）。
+
+### 目錄
+
+```
+crates/plugin-api/          Plugin、Host、View、Event（不依賴 Slint）
+crates/plugins/terminal/
+crates/plugins/editor/
+src/plugins/                登錄表與 Host 實作
+ui/pages/plugin/            畫面元件
+```
+
+## 終端機與編輯器
+
+| | 依賴（授權都在 `deny.toml` 允許清單；間接依賴未檢查） | 難點 |
+|---|---|---|
+| 終端機 | `alacritty_terminal`（Apache-2.0）、`portable-pty`（MIT） | 中文輸入法的組字、大量輸出時的重畫 |
+| 編輯器 | `ropey`（MIT／Apache-2.0），語法上色之後再加 | 中文輸入法、agent 同時改檔（存檔前比對，不蓋掉較新的內容） |
+
+接 session 時，內建終端機在 PTY 裡跑既有的 `agent-management attach <id>`，鎖與狀態推導不用改。
+差別是關視窗會結束裡面的 claude，外部終端機不會。
+
+[rTerm](https://github.com/Kosava/rTerm) 是 Slint 加 `alacritty_terminal` 的現成例子。它是 GPL-3.0，只參考做法、不抄程式。
+
+## 步驟
+
+每一步一支 PR，做完行為不變或可關掉。
+
+1. **先試最大的風險**：丟棄式原型，`Lines` 元件加注音輸入、大量輸出。不行就改用自繪影像，介面也要跟著改。
+2. 在現有 crate 裡做登錄表，把系統效能與不休眠改成第一個 plugin（小、獨立，拿來驗證介面）。
+3. 拆出 `plugin-api`，再搬 MR 查詢。
+4. 終端機 plugin。同時改掉 README 與 CLAUDE.md 裡「不內嵌終端機」。
+5. 編輯器 plugin。

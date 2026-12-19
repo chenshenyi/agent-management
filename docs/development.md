@@ -46,3 +46,5 @@ open ──開終端機──> agent-management attach <id>  （持有 run.lock�
 關掉視窗不影響背景執行中的 agent。
 
 測試時改了 `XDG_DATA_HOME`，`mise` 會找不到已裝的工具而整套重裝；連 `MISE_DATA_DIR`、`MISE_CONFIG_DIR`、`MISE_STATE_DIR` 一起指回原本的位置。
+
+診斷與還沒接的 claude／git 功能見 [roadmap.md](roadmap.md)，plugin 的設計草案見 [plugins.md](plugins.md)。
