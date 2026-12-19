@@ -21,7 +21,7 @@ plugin 的結構另見 [plugins.md](plugins.md)。這裡列的 claude 旗標除�
 
 使用中：`--print`、`--output-format stream-json`、`--verbose`、`--session-id`、`--resume`、`--model`、`--effort`、`--permission-mode`、
 `--permission-prompts none`、`--append-system-prompt`、`--exclude-dynamic-system-prompt-sections`、`--plugin-dir`、`--add-dir`、
-`--allowedTools`（放行 `todo`）、`--tools ""`、`--no-session-persistence`、`--safe-mode`、`--strict-mcp-config`、`--system-prompt`、
+`--allowedTools`（放行 `todo`）、`--tools ""`、`--no-session-persistence`、`--safe-mode`、`--strict-mcp-config`、`--system-prompt`、`--settings`（查指令清單時關掉 hooks）、
 `/usage`、`agents --json`。
 
 ### 值得接，依價值排序
