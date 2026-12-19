@@ -6,13 +6,13 @@ use slint::ComponentHandle as _;
 use slint::winit_030::WinitWindowAccessor as _;
 
 use super::ui::AppWindow;
-use super::{Gui, drop, ime};
+use super::{Gui, drop};
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
-    ime::install_later(window);
+    am_ime::install_later(window);
     let gui = Rc::downgrade(gui);
     window.window().on_winit_window_event(move |slint_window, event| {
         drop::handle(&gui, event);
-        ime::filter(slint_window, event)
+        am_ime::filter(slint_window, event)
     });
 }

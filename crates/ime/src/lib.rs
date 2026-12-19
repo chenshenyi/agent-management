@@ -17,9 +17,7 @@ use slint::platform::WindowEvent as SlintEvent;
 use slint::winit_030::winit::event::{ElementState, WindowEvent};
 use slint::winit_030::winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
 use slint::winit_030::{EventResult, WinitWindowAccessor as _};
-use slint::{ComponentHandle as _, Timer};
-
-use super::ui::AppWindow;
+use slint::{ComponentHandle, Timer};
 
 /// `insertText:` 之後多久內的按鍵事件才算同一次按鍵
 const SAME_KEY: Duration = Duration::from_millis(100);
@@ -110,7 +108,7 @@ fn swap(class: &AnyClass) {
 }
 
 /// 視窗出現後把輸入法的補強掛上去
-pub fn install_later(window: &AppWindow) {
+pub fn install_later<T: ComponentHandle + 'static>(window: &T) {
     let weak = window.as_weak();
     Timer::single_shot(INSTALL_AFTER, move || {
         if let Some(shown) = weak.upgrade() {

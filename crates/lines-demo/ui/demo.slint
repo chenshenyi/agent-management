@@ -1,0 +1,56 @@
+import { Button } from "std-widgets.slint";
+import { LinesRow, LinesRun, LinesView } from "../../../ui/controls/lines.slint";
+import { Theme } from "../../../ui/theme.slint";
+
+export { LinesRow, LinesRun }
+
+export component DemoWindow inherits Window {
+    title: "Lines 示範";
+    preferred-width: 900px;
+    preferred-height: 640px;
+    background: Theme.window;
+
+    in property <[LinesRow]> rows;
+    in property <int> cursor-row;
+    in property <int> cursor-column;
+    in property <string> status;
+    in-out property <bool> streaming;
+    callback typed(string);
+    callback key(string, bool, bool, bool) -> bool;
+    callback clicked-cell(int, int);
+    callback scrolled(int);
+    callback resized(int, int);
+    forward-focus: view;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Button {
+                text: root.streaming ? "停止輸出" : "大量輸出";
+                clicked => {
+                    root.streaming = !root.streaming;
+                    view.focus-input();
+                }
+            }
+            Text {
+                text: root.status;
+                color: Theme.secondary;
+                vertical-alignment: center;
+            }
+        }
+        view := LinesView {
+            vertical-stretch: 1;
+            rows: root.rows;
+            cursor-row: root.cursor-row;
+            cursor-column: root.cursor-column;
+            typed(text) => { root.typed(text); }
+            key(text, control, alt, shift) => { return root.key(text, control, alt, shift); }
+            clicked-cell(row, column) => { root.clicked-cell(row, column); }
+            scrolled(lines) => { root.scrolled(lines); }
+            resized(columns, rows) => { root.resized(columns, rows); }
+        }
+    }
+}

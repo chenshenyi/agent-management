@@ -1,0 +1,125 @@
+// 等寬格子畫面：帶樣式的行、游標、輸入法。plugin 交資料、主程式用它畫（資料模型見 crates/lines）
+
+import { Theme } from "../theme.slint";
+
+export struct LinesRun {
+    column: int,
+    cells: int,
+    text: string,
+    foreground: color,
+    has-foreground: bool,
+    background: color,
+    has-background: bool,
+    bold: bool,
+}
+
+export struct LinesRow {
+    runs: [LinesRun],
+}
+
+export component LinesView inherits Rectangle {
+    // 只有看得到的那幾行
+    in property <[LinesRow]> rows;
+    // 游標在畫面上的第幾行；捲出畫面時給 -1
+    in property <int> cursor-row;
+    in property <int> cursor-column;
+    // 打出來的字（輸入法確定後的）
+    callback typed(string);
+    // 按鍵：回傳真代表用掉了，否則交給輸入框
+    callback key(string, bool, bool, bool) -> bool;
+    callback clicked-cell(int, int);
+    // 滾輪捲了幾行，正的是往下
+    callback scrolled(int);
+    callback resized(int, int);
+
+    out property <length> cell-width: probe.preferred-width / 10;
+    out property <length> row-height: 18px;
+    // 不滿一行的捲動量先存著
+    private property <length> pending-scroll;
+
+    public function focus-input() {
+        input.focus();
+    }
+    function report-size() {
+        root.resized(floor(root.width / root.cell-width), floor(root.height / root.row-height));
+    }
+
+    forward-focus: input;
+    clip: true;
+    changed width => { root.report-size(); }
+    changed height => { root.report-size(); }
+    init => { root.report-size(); }
+
+    probe := Text {
+        visible: false;
+        text: "0000000000";
+        font-family: "Menlo";
+        font-size: Theme.font-body;
+    }
+    touch := TouchArea {
+        clicked => {
+            input.focus();
+            root.clicked-cell(floor(self.mouse-y / root.row-height), floor(self.mouse-x / root.cell-width));
+        }
+        scroll-event(event) => {
+            root.pending-scroll -= event.delta-y;
+            if (abs(root.pending-scroll / root.row-height) >= 1) {
+                root.scrolled(round(root.pending-scroll / root.row-height));
+                root.pending-scroll = 0px;
+            }
+            accept
+        }
+    }
+    for row[index] in root.rows: Rectangle {
+        y: index * root.row-height;
+        height: root.row-height;
+        for run in row.runs: Rectangle {
+            x: run.column * root.cell-width;
+            width: run.cells * root.cell-width;
+            background: run.has-background ? run.background : transparent;
+            Text {
+                x: 0;
+                height: parent.height;
+                vertical-alignment: center;
+                text: run.text;
+                color: run.has-foreground ? run.foreground : Theme.text;
+                font-family: "Menlo";
+                font-size: Theme.font-body;
+                font-weight: run.bold ? 700 : 400;
+            }
+        }
+    }
+    // 輸入框蓋在游標上：組字中的注音與候選字視窗才會出現在游標旁
+    FocusScope {
+        x: root.cursor-column * root.cell-width;
+        y: root.cursor-row * root.row-height;
+        width: max(root.cell-width * 2, parent.width - self.x);
+        height: root.row-height;
+        capture-key-pressed(event) => {
+            // 組字中的按鍵是輸入法的；Cmd（Slint 在 macOS 叫 control）開頭的留給主程式
+            if (input.preedit-text != "" || event.modifiers.control) {
+                return reject;
+            }
+            if (root.key(event.text, event.modifiers.meta, event.modifiers.alt, event.modifiers.shift)) {
+                return accept;
+            }
+            reject
+        }
+        if input.preedit-text != "": Rectangle {
+            background: Theme.window;
+        }
+        input := TextInput {
+            color: Theme.text;
+            text-cursor-width: 2px;
+            font-family: "Menlo";
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            edited => {
+                if (self.text != "") {
+                    root.typed(self.text);
+                    self.text = "";
+                }
+            }
+        }
+    }
+}

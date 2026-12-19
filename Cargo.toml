@@ -44,6 +44,9 @@ objc2-foundation = "0.3.2"
 # 視窗裡選 repo 資料夾（macOS 原生對話框）
 rfd = "0.18.0"
 
+# 注音等輸入法的修正，主程式與 lines-demo 共用
+am-ime = { path = "crates/ime", version = "0.1.0" }
+
 [build-dependencies]
 # 跟 slint 同一版
 slint-build = "=1.19.1"
@@ -67,7 +70,7 @@ minimum_system_version = "13.0"
 workspace = true
 
 [workspace]
-members = ["bench"]
+members = ["bench", "crates/ime", "crates/lines", "crates/lines-demo"]
 
 [workspace.lints.rust]
 # deny 而不是 forbid：Slint 產生的程式碼（src/gui/ui.rs 的 include_modules!）需要 unsafe，只在那裡 expect

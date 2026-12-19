@@ -3,7 +3,6 @@
 mod chrome;
 mod dialogs;
 mod drop;
-mod ime;
 mod inspector;
 mod main;
 mod native;

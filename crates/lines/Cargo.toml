@@ -1,0 +1,15 @@
+[package]
+name = "am-lines"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Lines 畫面元件的資料：帶樣式的行、游標與輸入事件（不依賴 Slint）"
+license = "MIT"
+publish = false
+
+[dependencies]
+# 全形字占兩格
+unicode-width = "0.2.3"
+
+[lints]
+workspace = true

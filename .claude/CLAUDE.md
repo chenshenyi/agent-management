@@ -59,7 +59,7 @@
   選單項目有 `checkable`／`checked`。`DragArea` 的資料是 Slint 裡不透明的 `data-transfer`，檔案列的拖曳改用 `TouchArea` 自己算落在哪一列。
 
 - 2026-12-18（winit 0.30.13 macOS）：`insertText:` 只在「有組字中的文字」時才送 `Ime::Commit`，輸入法直接插入的字（注音的全形標點）被丟掉，
-  之後只轉送按鍵本身的半形字元；`gui/ime.rs` 換掉該方法的實作記下輸入法給的字，再在按鍵事件裡改用它（沒用真的注音輸入法實測）。
+  之後只轉送按鍵本身的半形字元；`crates/ime` 換掉該方法的實作記下輸入法給的字，再在按鍵事件裡改用它（沒用真的注音輸入法實測）。
   Slint 的 `on_winit_window_event` 一個視窗只有一個槽，後註冊的蓋掉前面的，統一放在 `gui/native.rs`。winit 會發 `DroppedFile`（`gui/drop.rs` 接來附加檔案）。
 - 2026-12-18：`pbcopy` 沒設 `LANG` 時把 UTF-8 當成 MacRoman 存，測試貼上要帶 `LANG=en_US.UTF-8`。
 - 2026-12-18（winit 0.30.13、muda）：`LogicalKey` 的字母是用「目前輸入來源」翻譯的，注音作用中 V 鍵給的是「ㄒ」；推測選單（muda 的 NSMenu）的快捷鍵比對字元，
@@ -78,5 +78,8 @@
 
 - 2026-12-18（claude 2.1.352）：`--print` 預設回報 `cc_entrypoint=sdk-cli`（User-Agent 與對話紀錄的 `entrypoint` 相同）；
   環境變數 `CLAUDE_CODE_ENTRYPOINT=cli` 不改變它，設成別的名稱才會。不冒用別的用戶端名稱。
+
+- 2026-12-19（Slint 1.19.1）：`ListView` 的行數每格畫面都在增減時，設 `content-y` 捲不到底（停在很前面的行）。
+  要跟著輸出捲動的畫面自己管視窗範圍、只給看得到的行（`ui/controls/lines.slint`）。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

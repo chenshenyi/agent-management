@@ -1,0 +1,19 @@
+[package]
+name = "am-lines-demo"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Lines 畫面元件的示範：打字、注音、大量輸出（mise run lines）"
+license = "MIT"
+publish = false
+
+[dependencies]
+am-ime = { path = "../ime", version = "0.1.0" }
+am-lines = { path = "../lines", version = "0.1.0" }
+slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+[lints]
+workspace = true

@@ -56,7 +56,9 @@ plugin 是 workspace 裡的 crate，用 cargo feature 開關；加或改 plugin 
 
 - `List`／`Tree`：列、圖示、徽章、右鍵動作
 - `KeyValue`：標籤與值
-- `Lines`：每行是帶樣式的片段，加游標與選取。終端機與編輯器都用它
+- `Lines`：每行是帶樣式的片段，加游標。終端機與編輯器都用它。**已實作**（`ui/controls/lines.slint`，資料與事件在 `crates/lines`，
+  `mise run lines` 開示範）：只交看得到的那幾行，捲動歷史由交資料的一方管；半形一格、全形兩格；
+  回報打出來的字、按鍵、點擊、捲動行數與畫面大小。選取與複製還沒做
 - `Form`：輸入框與按鈕
 
 plugin 回傳這些，主程式回送鍵盤、滑鼠、輸入法、大小改變的事件。
@@ -86,6 +88,8 @@ pub trait Plugin: Send {
 ### 目錄
 
 ```
+crates/lines/               Lines 的資料與事件（已有；之後併進 plugin-api）
+crates/ime/                 輸入法修正（已有）
 crates/plugin-api/          Plugin、Host、View、Event（不依賴 Slint）
 crates/plugins/terminal/
 crates/plugins/editor/
@@ -109,9 +113,8 @@ ui/pages/plugin/            畫面元件
 
 每一步一支 PR，做完行為不變或可關掉。
 
-1. **先試最大的風險**：丟棄式原型，`Lines` 元件加注音輸入、大量輸出。不行就改用自繪影像，介面也要跟著改。
-   初步結果：每秒約 2900 行、每行六段顏色、保留 5000 行時事件迴圈不卡；強制重畫一格 33～40 ms（含讀回像素，是上限）。
-   前景視窗的畫格數與注音組字要人實際操作，還沒確認。
+1. **先試最大的風險**：`Lines` 元件加注音輸入、大量輸出。元件已做好：每秒約 2900 行、保留 5000 行時事件迴圈不卡，
+   強制重畫一格 9～20 ms（含讀回像素）。**注音組字與前景視窗的順暢度要人實際操作，還沒確認**；不行就改用自繪影像。
 2. 在現有 crate 裡做登錄表，把系統效能與不休眠改成第一個 plugin（小、獨立，拿來驗證介面）。
 3. 拆出 `plugin-api`，再搬 MR 查詢。
 4. 終端機 plugin。同時改掉 README 與 CLAUDE.md 裡「不內嵌終端機」。

@@ -12,6 +12,7 @@
 | `mise run check` | push 前：格式、大檔、密鑰、資料夾規模、clippy、測試、依賴 |
 | `mise run package` | 打包成 .app 並裝到 `~/Applications` |
 | `mise run bench -- …` | 假資料與壓測（[bench/README.md](../bench/README.md)） |
+| `mise run lines` | `Lines` 畫面元件的示範視窗（打字、注音、大量輸出） |
 
 ## 程式結構
 
@@ -31,6 +32,7 @@
 | `gui/` 其他 | `dialogs/`、`settings`、`chrome`（標題列與紅黃綠按鈕） |
 | `ui/` | `controls/`（自繪元件）、`pages/`、`dialogs/`、`icons/` |
 | `bench/` | 假資料與壓測（獨立的 crate） |
+| `crates/` | `ime`（輸入法修正）、`lines`（`Lines` 元件的資料與事件，不依賴 Slint）、`lines-demo`（示範視窗） |
 
 視窗的資料夾與右側欄在選取後 30 ms 才更新（先讓側欄上底色、清掉中間區），所以命令列送來的視窗命令用 `select_now`。
 

@@ -38,6 +38,10 @@ run = "cargo build --release --locked"
 description = "執行本程式（參數接在 -- 後面；沒有參數就開視窗）"
 run = "cargo run --release --quiet --locked --"
 
+[tasks.lines]
+description = "Lines 畫面元件的示範視窗（打字、注音、大量輸出）"
+run = "cargo run --release --quiet --locked --package am-lines-demo"
+
 [tasks.install]
 description = "安裝 [tools] 的工具（Rust、打包與檢查工具）"
 run = "mise install"

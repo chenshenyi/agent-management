@@ -1,0 +1,18 @@
+[package]
+name = "am-ime"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "macOS 輸入法直接插入的字（注音的全形標點）不被 winit 丟掉"
+license = "MIT"
+publish = false
+
+[dependencies]
+# 事件型別與視窗
+slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
+# 換掉 winit 的 view 上的方法
+objc2 = "0.5.3"
+objc2-app-kit = { version = "0.2.2", features = ["NSResponder", "NSView"] }
+
+[lints]
+workspace = true
