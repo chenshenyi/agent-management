@@ -164,6 +164,16 @@ export component TextField inherits Rectangle {
 
 // 多行輸入框：滑鼠滾輪、觸控板可以上下捲；游標移到看不見的地方會自動捲過去
 export component TextArea inherits Rectangle {
+    // 游標位置（位元組）；`completing` 時上下鍵、Tab、Enter、Esc 交給補完清單
+    out property <int> cursor: input.cursor-position-byte-offset;
+    in property <bool> completing;
+    callback changed-text();
+    callback completion-key(string);
+    public function place(value: string, position: int) {
+        input.text = value;
+        input.focus();
+        input.set-selection-offsets(position, position);
+    }
     in property <bool> framed: true;
     // Shift+Enter；單獨按 Enter 是換行（輸入法確認選字也用 Enter，不去攔）
     callback submitted();
@@ -232,6 +242,24 @@ export component TextArea inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
                 capture-key-pressed(event) => {
+                    if (root.completing && !event.modifiers.shift) {
+                        if (event.text == Key.UpArrow) {
+                            root.completion-key("up");
+                            return accept;
+                        }
+                        if (event.text == Key.DownArrow) {
+                            root.completion-key("down");
+                            return accept;
+                        }
+                        if (event.text == Key.Return || event.text == Key.Tab) {
+                            root.completion-key("pick");
+                            return accept;
+                        }
+                        if (event.text == Key.Escape) {
+                            root.completion-key("close");
+                            return accept;
+                        }
+                    }
                     if (event.text == Key.Return && event.modifiers.shift) {
                         root.submitted();
                         return accept;
@@ -251,6 +279,7 @@ export component TextArea inherits Rectangle {
                         width: parent.width;
                         height: max(flick.height, self.preferred-height);
                         single-line: false;
+                        edited => { root.changed-text(); }
                         wrap: word-wrap;
                         color: Theme.text;
                         font-size: Theme.font-body;

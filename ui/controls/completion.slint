@@ -1,0 +1,67 @@
+// 輸入框上方的補完清單：打 `/` 列指令、打 `@` 列檔案。不搶焦點，鍵盤操作由輸入框轉來
+
+import { Theme } from "../theme.slint";
+
+export struct Insert {
+    text: string,
+    cursor: int,
+}
+
+export global Completion {
+    in property <[string]> items;
+    in-out property <int> selected;
+    // 清單開頭的說明（例如「指令」「查詢中…」）
+    in property <string> heading;
+    // 文字或游標變了
+    callback update(string, int);
+    callback pick(int, string, int) -> Insert;
+    callback close();
+}
+
+export component CompletionList inherits Rectangle {
+    callback chosen(int);
+    private property <length> line: 24px;
+    height: (Completion.items.length == 0 ? 0 : min(Completion.items.length, 8)) * root.line + 26px;
+    background: Theme.card;
+    border-radius: Theme.radius-small;
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+    Text {
+        x: 10px;
+        y: 4px;
+        text: Completion.heading;
+        color: Theme.tertiary;
+        font-size: Theme.font-small;
+    }
+    Flickable {
+        x: 4px;
+        y: 22px;
+        width: parent.width - 8px;
+        height: parent.height - 24px;
+        content-height: Completion.items.length * root.line;
+        // 選到的項目保持看得到
+        content-y: -max(0px, (Completion.selected - 7) * root.line);
+        for item[index] in Completion.items: Rectangle {
+            x: 0px;
+            y: index * root.line;
+            width: parent.width;
+            height: root.line;
+            border-radius: 4px;
+            background: index == Completion.selected ? Theme.accent-soft : touch.has-hover ? Theme.field : transparent;
+            Text {
+                x: 6px;
+                width: parent.width - 12px;
+                height: parent.height;
+                text: item;
+                color: Theme.text;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            touch := TouchArea {
+                clicked => { root.chosen(index); }
+            }
+        }
+    }
+}

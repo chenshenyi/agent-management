@@ -150,6 +150,11 @@ enum Action {
         #[arg(long)]
         activity_monitor: bool,
     },
+    /// 資料夾裡可以用的 claude 指令（輸入框打 `/` 列的那些）
+    Commands {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     /// 列出本程式在電腦上的位置
     Paths,
     /// 操作開著的視窗
@@ -222,6 +227,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Config(action) => settings::config(&context, output, action),
         Action::Usage { days } => usage::show(&context, output, days),
         Action::System { activity_monitor } => system::show(output, activity_monitor),
+        Action::Commands { dir } => session::commands(&context, output, dir),
         Action::Paths => {
             settings::paths(&context, output);
             Ok(())

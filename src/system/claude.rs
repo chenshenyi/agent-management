@@ -1,7 +1,13 @@
 //! 問 `claude` 命令支援什麼：旗標是新版才有的，舊版不認得會整個執行失敗，所以先看 `--help`。
 
 use std::collections::HashMap;
+use std::fs::{self, File};
+use std::path::Path;
+use std::process::{self, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{LazyLock, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use super::paths;
 
@@ -21,4 +27,30 @@ pub fn supports(program: &str, flag: &str) -> bool {
         answers.insert(key, found);
     }
     found
+}
+
+/// 查詢最多等多久
+const TIMEOUT: Duration = Duration::from_secs(30);
+const POLL: Duration = Duration::from_millis(50);
+static CAPTURES: AtomicU32 = AtomicU32::new(0);
+
+/// 跑一次查詢用的 claude，回傳它的輸出；太久就停掉。輸出先寫進 `directory` 裡的檔案，等的時候才不會卡在管線
+pub fn capture(mut command: Command, directory: &Path) -> Result<String, String> {
+    let number = CAPTURES.fetch_add(1, Ordering::Relaxed);
+    let path = directory.join(format!("output.{}.{number}.jsonl", process::id()));
+    let failed = |error| format!("執行 claude 失敗：{error}");
+    let output = File::create(&path).map_err(failed)?;
+    let mut child = command.stdin(Stdio::null()).stdout(output).stderr(Stdio::null()).spawn().map_err(failed)?;
+    let started = Instant::now();
+    while child.try_wait().map_err(failed)?.is_none() {
+        if started.elapsed() > TIMEOUT {
+            drop(child.kill());
+            drop(child.wait());
+            return Err("claude 沒有回應".to_owned());
+        }
+        thread::sleep(POLL);
+    }
+    let text = fs::read_to_string(&path).map_err(failed)?;
+    drop(fs::remove_file(&path));
+    Ok(text)
 }

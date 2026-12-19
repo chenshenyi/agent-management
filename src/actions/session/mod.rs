@@ -63,7 +63,7 @@ pub fn create(context: &Context, directory: &Path, title: &str, prompt: &str) ->
     Ok(session)
 }
 
-fn trusted(context: &Context, directory: &Path) -> bool {
+pub(super) fn trusted(context: &Context, directory: &Path) -> bool {
     let base = env::var_os("CLAUDE_CONFIG_DIR").map_or_else(|| context.local.home.clone(), PathBuf::from);
     let Ok(bytes) = fs::read(base.join(".claude.json")) else {
         return true;

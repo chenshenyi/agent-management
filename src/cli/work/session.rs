@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::actions::session::Launch;
 use crate::actions::session::{open as terminal, past, run as headless};
-use crate::actions::{Context, session, snapshot, usage};
+use crate::actions::{Context, commands, session, snapshot, usage};
 use crate::cli::output::Output;
 use crate::model::session::{Session, State, claude, queue as pending, transcripts};
 use crate::system::problem::{Outcome, Problem};
@@ -228,6 +228,13 @@ pub fn snapshots(context: &Context, output: Output, id: &str) -> Outcome {
         })
         .collect();
     output.emit(&Value::Array(value), &lines);
+    Ok(())
+}
+
+pub fn commands(context: &Context, output: Output, dir: Option<PathBuf>) -> Outcome {
+    let list = commands::list(context, &directory_or_current(dir)?).map_err(Problem::Fatal)?;
+    let lines: Vec<String> = list.iter().map(|name| format!("/{name}")).collect();
+    output.emit(&json!(list), &lines);
     Ok(())
 }
 

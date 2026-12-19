@@ -1,9 +1,6 @@
 //! token 用量與訂閱額度；視窗與命令列都呼叫這裡。
 
-use std::fs::{self, File};
-use std::process::{self, Stdio};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::fs;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -11,12 +8,8 @@ use jiff::tz::TimeZone;
 use super::Context;
 use crate::model::session::claude;
 use crate::model::usage::{Report, Scanner, quota};
-use crate::system::claude::supports;
+use crate::system::claude::{capture, supports};
 use crate::system::paths;
-
-/// 查額度最多等多久
-const QUOTA_TIMEOUT: Duration = Duration::from_secs(30);
-const QUOTA_POLL: Duration = Duration::from_millis(50);
 
 pub fn report(context: &Context, scanner: &mut Scanner, days: u16) -> Report {
     scanner.scan(&claude::config_directory(&context.local.home));
@@ -54,31 +47,13 @@ pub fn refresh_quota(context: &Context) -> Result<(), QuotaError> {
     }
     let directory = context.local.cache().join("quota");
     fs::create_dir_all(&directory).map_err(|error| format!("建立 {} 失敗：{error}", directory.display()))?;
-    let path = directory.join(format!("output.{}.jsonl", process::id()));
-    let failed = |error| format!("執行 {program} 失敗：{error}");
-    // 寫進檔案而不是管線，等的時候才不會卡在緩衝區滿了
-    let output = File::create(&path).map_err(failed)?;
-    let mut child = paths::command(program)
+    let mut command = paths::command(program);
+    command
         .args(["-p", "/usage", "--output-format", "stream-json", "--verbose"])
         .args(["--no-session-persistence", "--safe-mode", "--tools", "", "--model", "haiku"])
         .current_dir(&directory)
-        .env_remove("CLAUDECODE")
-        .stdin(Stdio::null())
-        .stdout(output)
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(failed)?;
-    let started = Instant::now();
-    while child.try_wait().map_err(failed)?.is_none() {
-        if started.elapsed() > QUOTA_TIMEOUT {
-            drop(child.kill());
-            drop(child.wait());
-            return Err("查額度逾時".to_owned().into());
-        }
-        thread::sleep(QUOTA_POLL);
-    }
-    let text = fs::read_to_string(&path).map_err(failed)?;
-    drop(fs::remove_file(&path));
+        .env_remove("CLAUDECODE");
+    let text = capture(command, &directory)?;
     if quota::went_to_model(&text) {
         let reason = "這個版本的 claude 把 /usage 送給了模型，已停止自動查詢".to_owned();
         return Err(QuotaError { reason, spent: true });

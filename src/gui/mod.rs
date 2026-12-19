@@ -28,8 +28,8 @@ use crate::model::workspace::tree::Snapshot;
 use crate::system::problem::{Outcome, Problem};
 use main::cards::{self, Chips};
 use main::forge::Forge;
-use main::{events, external, system, usage, view};
-use ui::{AppWindow, Attach, Detail, Dialogs, Inspector, Place};
+use main::{completion, events, external, system, usage, view};
+use ui::{AppWindow, Attach, Completion, Detail, Dialogs, Inspector, Place};
 
 /// 選取之後多久再做資料夾頁與右側欄
 const AFTER_SELECT: Duration = Duration::from_millis(30);
@@ -79,6 +79,7 @@ struct Gui {
     forge: Arc<Forge>,
     usage: Arc<usage::Monitor>,
     system: system::Monitor,
+    completion: completion::State,
     panel: Panel,
     /// 持有期間命令列知道視窗開著
     _window_lock: Option<File>,
@@ -188,6 +189,7 @@ impl Gui {
             cards::highlight(&window, key);
             window.set_place(Place::default());
             window.set_detail(Detail::default());
+            window.global::<Completion<'_>>().invoke_close();
             window.invoke_selection_changed();
         }
         // 算到一半的舊畫面不能把舊的選取蓋回來
@@ -273,6 +275,7 @@ impl Gui {
         inspector::tick(self);
         usage::apply(self);
         system::apply(self);
+        completion::apply_results(self);
         if self.ticks.get().is_multiple_of(TICKS_PER_SAMPLE) {
             system::sample(&self.system);
         }
@@ -341,6 +344,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         forge: Arc::default(),
         usage: Arc::default(),
         system: system::Monitor::default(),
+        completion: completion::State::default(),
         panel,
         _window_lock: window_lock,
         seen: Cell::default(),
@@ -349,6 +353,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     native::bind(&window, &gui);
     usage::bind(&window, &gui);
     system::bind(&window, &gui);
+    completion::bind(&window, &gui);
     dialogs::bind(&window, &gui);
     settings::bind(&window, &gui);
     inspector::bind(&window, &gui);

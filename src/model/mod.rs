@@ -1,5 +1,6 @@
 //! 資料與規則：session、匯入的工作區、設定、面板命令。
 
+pub mod completion;
 pub mod inspect;
 pub mod panel;
 pub mod performance;

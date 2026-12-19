@@ -3,6 +3,7 @@ import { Detail, Theme } from "../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton } from "../controls/button.slint";
 import { Body, Caption, TextArea } from "../controls/field.slint";
 import { Attach, AttachBar } from "../controls/attach.slint";
+import { Completion, CompletionList } from "../controls/completion.slint";
 
 component Section inherits VerticalLayout {
     in property <string> heading;
@@ -31,6 +32,16 @@ export component DetailPane inherits VerticalLayout {
 
     public function clear() {
         follow-up.text = "";
+        Completion.close();
+    }
+
+    // 選了補完清單的一項
+    function complete(index: int) {
+        if (index < 0 || index >= Completion.items.length) {
+            return;
+        }
+        let insert = Completion.pick(index, follow-up.text, follow-up.cursor);
+        follow-up.place(insert.text, insert.cursor);
     }
 
     // 開在終端機時不能送；背景執行中送的會排隊
@@ -92,6 +103,12 @@ export component DetailPane inherits VerticalLayout {
         }
     }
 
+    if Completion.heading != "": CompletionList {
+        chosen(index) => {
+            root.complete(index);
+        }
+    }
+
     // 輸入區（參考 ChatGPT／Codex 的樣式）：大圓角卡片，文字在上，下面一排工具：附加、模型、送出
     Rectangle {
         height: 150px;
@@ -119,6 +136,21 @@ export component DetailPane inherits VerticalLayout {
                 vertical-stretch: 1;
                 placeholder: (root.detail.state == "閒置" ? "要 agent 做什麼" : "回覆或追加指示") + (root.detail.running ? "（會排在這一輪後面）" : "（在背景執行；Enter 換行，Shift+Enter 送出）");
                 enabled: root.open;
+                completing: Completion.items.length > 0;
+                changed-text => {
+                    Completion.update(self.text, self.cursor);
+                }
+                completion-key(key) => {
+                    if (key == "up") {
+                        Completion.selected = max(0, Completion.selected - 1);
+                    } else if (key == "down") {
+                        Completion.selected = min(Completion.items.length - 1, Completion.selected + 1);
+                    } else if (key == "pick") {
+                        root.complete(Completion.selected);
+                    } else {
+                        Completion.close();
+                    }
+                }
                 submitted => {
                     if (root.open && !root.sending && self.text != "") {
                         root.send(self.text);
