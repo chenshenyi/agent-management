@@ -11,6 +11,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 |---|---|---|
 | 加入資料夾／移除 | `root add <路徑>`、`root rm <路徑>`、`root list` | `list`：路徑陣列 |
 | 側欄卡片的 MR | `mr [--dir]` | `{branch, mr: {number, state, url}｜null}` |
+| 側欄卡片分支的 ↑↓（跟上游差幾個 commit） | `git tracking [--dir]` | `{branch, ahead, behind}`（沒有上游是 null） |
 | 側欄（搜尋框） | `tree [--filter <文字>]` | `{nodes: [{kind, label, path, depth, tag, id, state}], errors}` |
 | 開 session | `new [任務] --dir <資料夾> [--title] [--terminal] [--attach <檔案>…]` | `{id, directory, launch}` |
 | session 頁 | `list`、`show <id>` | `{id, title, state, directory, created_at}`；`show` 另有 `last_reply`（對話裡最後一則 AI 回覆）、`log` |

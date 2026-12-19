@@ -4,6 +4,7 @@ pub mod changes;
 pub mod history;
 pub mod snapshot;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -60,6 +61,57 @@ pub fn toplevel(directory: &Path) -> Option<PathBuf> {
 pub fn branches(repository: &Path) -> Outcome<Vec<String>> {
     let names = git(repository, &["for-each-ref", "--format=%(refname:short)", "refs/heads"])?;
     Ok(names.lines().map(str::to_owned).collect())
+}
+
+/// 分支跟它的上游差幾個 commit
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Track {
+    pub ahead: u32,
+    pub behind: u32,
+}
+
+impl Track {
+    /// 例：`↑2 ↓1`；一樣新是空的
+    pub fn label(self) -> String {
+        [('↑', self.ahead), ('↓', self.behind)]
+            .iter()
+            .filter(|(_, count)| *count > 0)
+            .map(|(arrow, count)| format!("{arrow}{count}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+}
+
+/// 有上游的本機分支 → 差距
+pub type Branches = BTreeMap<String, Track>;
+
+/// `分支<tab>上游<tab>ahead 2, behind 1`；沒有上游或上游已經刪掉的不列
+fn parse_tracking(output: &str) -> Branches {
+    output
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let (branch, upstream, difference) = (fields.next()?, fields.next()?, fields.next().unwrap_or_default());
+            if upstream.is_empty() || difference == "gone" {
+                return None;
+            }
+            let mut track = Track::default();
+            for part in difference.split(", ") {
+                match part.split_once(' ') {
+                    Some(("ahead", count)) => track.ahead = count.parse().ok()?,
+                    Some(("behind", count)) => track.behind = count.parse().ok()?,
+                    _ => {}
+                }
+            }
+            Some((branch.to_owned(), track))
+        })
+        .collect()
+}
+
+/// 跟本機記得的上游比（不連網）
+pub fn tracking(repository: &Path) -> Outcome<Branches> {
+    let format = "--format=%(refname:short)%09%(upstream)%09%(upstream:track,nobracket)";
+    Ok(parse_tracking(&git(repository, &["for-each-ref", format, "refs/heads"])?))
 }
 
 /// repo 的全部 worktree，第一筆是主要的 checkout；資料夾已經不在的不列
@@ -151,13 +203,22 @@ pub fn exclude(repository: &Path, directory: &Path) -> Outcome {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{parse_leftovers, parse_worktrees};
+    use super::{Track, parse_leftovers, parse_tracking, parse_worktrees};
 
     #[test]
     fn separates_ignored_files_from_changes() {
         let leftovers = parse_leftovers(" M a.rs\n?? new file\n!! .env\n!! target/\n");
         assert_eq!(leftovers.changes, ["a.rs", "new file"]);
         assert_eq!(leftovers.ignored, [".env", "target/"]);
+    }
+
+    #[test]
+    fn counts_only_branches_that_still_have_an_upstream() {
+        // `trim_end` 之後沒有差距的最後一行會少掉結尾的 tab
+        let found = parse_tracking("a\to/a\tahead 2, behind 1\nb\t\t\nc\to/c\tgone\nd\to/d\tbehind 3\ne\to/e");
+        let labels: Vec<_> = found.iter().map(|(branch, track)| (branch.as_str(), track.label())).collect();
+        assert_eq!(labels, [("a", "↑2 ↓1".to_owned()), ("d", "↓3".to_owned()), ("e", String::new())]);
+        assert_eq!(found["e"], Track::default());
     }
 
     #[test]

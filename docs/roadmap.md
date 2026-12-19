@@ -57,13 +57,12 @@ plugin 的結構另見 [plugins.md](plugins.md)。這裡列的 claude 旗標除�
 ## git 沒接到的指令
 
 已接：`worktree add｜list｜remove`、`status`、`diff`、`add`、`restore --staged`、`rm --cached`、`commit`、`log`、`show`、`check-ignore`、
-`rev-parse`、`for-each-ref`、`show-ref`、`branch --show-current`、`write-tree`、`commit-tree`、`update-ref`。
+`rev-parse`、`for-each-ref`（含跟上游的差距）、`show-ref`、`branch --show-current`、`write-tree`、`commit-tree`、`update-ref`。
 
 每個新操作照規定同時有視窗與命令。
 
 | 順位 | 指令 | 功能 | 呈現 | 風險 |
 |---|---|---|---|---|
-| 1 | `status --porcelain=v2 --branch` | 領先、落後幾個 commit | 側欄卡片的分支旁 `↑2 ↓1` | 唯讀，成本最低 |
 | 1 | `diff <父分支>...HEAD` | 子 worktree 總共改了什麼 | worktree 頁「跟父分支比」 | 唯讀 |
 | 1 | `merge-tree --write-tree` | 不動工作目錄，預先知道兩個 worktree 合併會不會衝突 | 側欄標記 | 會寫入無人參照的物件；大 repo 要背景跑 |
 | 2 | `merge`、`rebase`（含 `--abort`） | 把子 worktree 併回父分支 | worktree 頁按鈕，先預覽 | agent 執行中要擋 |

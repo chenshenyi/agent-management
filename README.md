@@ -16,7 +16,7 @@
   - 卡片：每一列是一張卡片，沒有邊框與預設底色；左邊有 `tree` 那樣的導引線；點 repo 或資料夾的圖示展開、收合（展開時是打開的圖示）；
     選到的卡片與它的每一層上層各疊一層淡底色，上層蓋住自己底下的所有卡片
   - 搜尋：比對名稱、分支、資料夾名稱、session 標題與 id，符合的連同它們的上層一起顯示
-  - 卡片上的資訊（標頭 `⋯` 選單開關）：branch、Agent 狀態（session 的狀態；repo 與 worktree 底下執行中與要處理的數量）、
+  - 卡片上的資訊（標頭 `⋯` 選單開關）：branch（加上跟上游差幾個 commit，例：`↑2 ↓1`；只跟本機記得的上游比，不會自動 fetch）、Agent 狀態（session 的狀態；repo 與 worktree 底下執行中與要處理的數量）、
     MR（GitHub 的 pull request，用你已登入的 `gh` 唯讀查詢，背景查、快取十分鐘，預設關）
   - 右鍵：新增 worktree、重新命名 session、用設定的 App 開資料夾、從清單移除、移除 worktree 或 session 紀錄
   - worktree：「新增 worktree」開對話框選分支名稱、起點與位置；在 worktree 上新增的是 child，可以是別的 repo 的；

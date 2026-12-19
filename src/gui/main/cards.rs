@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use slint::{Model as _, ModelRc, SharedString};
 
 use super::forge::{Forge, Lookup};
+use super::tracking::Tracking;
 use super::view::Frame;
 use super::view::list;
 use crate::gui::ui::{AgentRow, AppWindow, Row};
@@ -19,6 +20,7 @@ use crate::system::forge::MrState;
 pub struct Chips<'data> {
     pub display: Display,
     pub forge: &'data Forge,
+    pub tracking: &'data Tracking,
 }
 
 fn merge_request(line: &Line, chips: &Chips<'_>) -> (String, i32) {
@@ -38,6 +40,32 @@ fn merge_request(line: &Line, chips: &Chips<'_>) -> (String, i32) {
         MrState::Closed => 4,
     };
     (format!("#{} {}", found.number, found.state.label()), state)
+}
+
+/// 卡片第二行的分支：repo 顯示名稱加跟上游的差距；worktree 的名稱已經是分支，只顯示差距
+fn branch(line: &Line, chips: &Chips<'_>) -> SharedString {
+    if !chips.display.branch {
+        return SharedString::new();
+    }
+    match &line.item {
+        Item::Repository { path } => {
+            format!("{} {}", line.branch, chips.tracking.label(path, &line.branch)).trim().into()
+        }
+        Item::Worktree { repository, .. } => chips.tracking.label(repository, &line.branch).into(),
+        Item::Folder { .. } | Item::Session { .. } | Item::Others => SharedString::new(),
+    }
+}
+
+/// 要查跟上游差距的 repo
+pub fn tracking_targets(frame: &Frame) -> BTreeSet<PathBuf> {
+    frame
+        .lines
+        .iter()
+        .filter_map(|line| match &line.item {
+            Item::Repository { path: repository } | Item::Worktree { repository, .. } => Some(repository.clone()),
+            Item::Folder { .. } | Item::Session { .. } | Item::Others => None,
+        })
+        .collect()
 }
 
 /// repo 與 worktree 底下 session 的概況：執行中的、需要你處理的
@@ -147,11 +175,7 @@ fn row(card: &Card<'_>, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Gu
     Row {
         key: line.item.key().into(),
         is_root: line.item.key().strip_prefix("dir:").is_some_and(|path| roots.contains(Path::new(path))),
-        branch: if display.branch && matches!(line.item, Item::Repository { .. }) {
-            line.branch.as_str().into()
-        } else {
-            SharedString::new()
-        },
+        branch: branch(line, chips),
         mr: mr.into(),
         mr_state,
         guides: i32::try_from(guide.mask).unwrap_or_default(),

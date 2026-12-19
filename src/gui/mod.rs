@@ -28,6 +28,7 @@ use crate::model::workspace::tree::Snapshot;
 use crate::system::problem::{Outcome, Problem};
 use main::cards::{self, Chips};
 use main::forge::Forge;
+use main::tracking::Tracking;
 use main::{completion, events, external, quote, system, usage, view};
 use ui::{AppWindow, Attach, Completion, Detail, Dialogs, Inspector, Place};
 
@@ -77,6 +78,8 @@ struct Gui {
     me: RcWeak<Self>,
     /// 側欄卡片上的 MR（背景查，記在記憶體）
     forge: Arc<Forge>,
+    /// 側欄卡片上跟上游的差距
+    tracking: Arc<Tracking>,
     usage: Arc<usage::Monitor>,
     system: system::Monitor,
     completion: completion::State,
@@ -154,7 +157,10 @@ impl Gui {
                     if display.mr {
                         self.forge.want(cards::merge_request_targets(&frame));
                     }
-                    view::apply(&window, frame, &Chips { display, forge: &self.forge });
+                    if display.branch {
+                        self.tracking.want(cards::tracking_targets(&frame));
+                    }
+                    view::apply(&window, frame, &Chips { display, forge: &self.forge, tracking: &self.tracking });
                 }
             }
             Ok(_) => self.refresh(),
@@ -268,8 +274,8 @@ impl Gui {
         if self.pending_selection.replace(false) {
             self.finish_selection();
         }
-        // 背景查到新的 MR：重畫側欄
-        if self.forge.take_changed() {
+        // 背景查到新的 MR 或跟上游的差距：重畫側欄
+        if self.forge.take_changed() | self.tracking.take_changed() {
             self.refresh();
         }
         inspector::tick(self);
@@ -342,6 +348,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         attachments: RefCell::default(),
         me: RcWeak::clone(me),
         forge: Arc::default(),
+        tracking: Arc::default(),
         usage: Arc::default(),
         system: system::Monitor::default(),
         completion: completion::State::default(),

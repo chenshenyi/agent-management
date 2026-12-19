@@ -62,6 +62,11 @@ pub struct Search {
 
 #[derive(Debug, Subcommand)]
 pub enum Git {
+    /// 目前分支跟上游差幾個 commit（側欄卡片的 ↑↓；不連網）
+    Tracking {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     Status {
         #[arg(long)]
         dir: Option<PathBuf>,
@@ -155,6 +160,20 @@ pub fn merge_request(output: Output, dir: Option<PathBuf>) -> Outcome {
     let line = found.map_or_else(
         || format!("{branch}：沒有 MR（或 gh 沒登入、沒有 GitHub remote）"),
         |one| format!("{branch}：#{} {} {}", one.number, one.state.label(), one.url),
+    );
+    output.emit(&value, &[line]);
+    Ok(())
+}
+
+fn tracking(output: Output, dir: Option<PathBuf>) -> Outcome {
+    let target = target(dir)?;
+    let top = target.top.ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))?;
+    let branch = git::changes::branch(&top);
+    let found = git::tracking(&top)?.get(&branch).copied();
+    let value = json!({ "branch": branch, "ahead": found.map(|one| one.ahead), "behind": found.map(|one| one.behind) });
+    let line = found.map_or_else(
+        || format!("{branch}：沒有上游"),
+        |one| format!("{branch}：領先 {}、落後 {}", one.ahead, one.behind),
     );
     output.emit(&value, &[line]);
     Ok(())
@@ -299,6 +318,7 @@ pub fn git(context: &Context, output: Output, action: Git) -> Outcome {
         }
         Git::Show { hash, file, dir } => show(output, &target(dir)?, &hash, file.as_deref())?,
         Git::Files { hash, dir } => commit_files(output, &target(dir)?, &hash)?,
+        Git::Tracking { dir } => tracking(output, dir)?,
         Git::Message { dir } => {
             let message = inspect::message(context, &target(dir)?)?;
             output.emit(&json!({ "message": message }), slice::from_ref(&message));
