@@ -48,7 +48,8 @@ pub enum Event {
     },
 }
 
-/// 按鍵事件的文字（Slint 的 `Key` 代碼）對到哪個按鍵；一般打字回 `None`，交給輸入框
+/// 按鍵事件的文字（Slint 的 `Key` 代碼）對到哪個按鍵；一般打字回 `None`，交給輸入框。
+/// 按住 Control 時 winit 在 macOS 給的是字母本身；控制字元那一段是單按修飾鍵的代碼，不能當成 Control+字母
 #[must_use]
 pub fn key(text: &str, modifiers: Modifiers) -> Option<Key> {
     let mut characters = text.chars();
@@ -70,10 +71,6 @@ pub fn key(text: &str, modifiers: Modifiers) -> Option<Key> {
         '\u{f72c}' => Key::PageUp,
         '\u{f72d}' => Key::PageDown,
         letter if modifiers.control && letter.is_ascii_alphabetic() => Key::Control(letter.to_ascii_lowercase()),
-        // 有些後端給的是控制字元（Control+A 是 1）
-        code @ '\u{1}'..='\u{1a}' if modifiers.control => {
-            Key::Control(char::from(u8::try_from(code).ok()?.saturating_add(b'a' - 1)))
-        }
         _ => return None,
     })
 }
@@ -90,7 +87,9 @@ mod tests {
             ("\n", plain, Some(Key::Enter)),
             ("\u{f700}", plain, Some(Key::Up)),
             ("c", control, Some(Key::Control('c'))),
-            ("\u{3}", control, Some(Key::Control('c'))),
+            // 單按 Control、Shift 的代碼
+            ("\u{17}", control, None),
+            ("\u{10}", control, None),
             ("c", plain, None),
             ("中", plain, None),
             ("ab", control, None),

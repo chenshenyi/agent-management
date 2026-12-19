@@ -94,7 +94,7 @@ crates/plugin-api/          Plugin、Host、View、Event（不依賴 Slint）
 crates/plugins/terminal/
 crates/plugins/editor/
 src/plugins/                登錄表與 Host 實作
-ui/pages/plugin/            畫面元件
+ui/controls/                畫面元件（lines.slint 已有）
 ```
 
 ## 終端機與編輯器

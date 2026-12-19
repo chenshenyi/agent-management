@@ -79,7 +79,9 @@
 - 2026-12-18（claude 2.1.352）：`--print` 預設回報 `cc_entrypoint=sdk-cli`（User-Agent 與對話紀錄的 `entrypoint` 相同）；
   環境變數 `CLAUDE_CODE_ENTRYPOINT=cli` 不改變它，設成別的名稱才會。不冒用別的用戶端名稱。
 
-- 2026-12-19（Slint 1.19.1）：`ListView` 的行數每格畫面都在增減時，設 `content-y` 捲不到底（停在很前面的行）。
-  要跟著輸出捲動的畫面自己管視窗範圍、只給看得到的行（`ui/controls/lines.slint`）。
+- 2026-12-19（Slint 1.19.1）：`ListView` 前面刪、中間插、每 16 ms 一次時，用 `Timer` 延後設 `content-y` 沒有捲到底
+  （沒查是清單本身還是那段捲動邏輯）；`ui/controls/lines.slint` 改成只畫看得到的行。
+- 2026-12-19（Slint 1.19.1、winit 0.30.13 原始碼，沒實機按）：macOS 上 `modifiers.control` 是 Cmd、`modifiers.meta` 是 Control；
+  按住 Control 時按鍵文字是字母本身（照目前輸入來源翻譯）；單按修飾鍵的代碼是 `\u{10}`～`\u{18}`。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

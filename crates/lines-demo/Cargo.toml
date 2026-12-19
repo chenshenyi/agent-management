@@ -8,11 +8,15 @@ license = "MIT"
 publish = false
 
 [dependencies]
+# 注音等輸入法的修正（跟主程式同一份）
 am-ime = { path = "../ime", version = "0.1.0" }
+# Lines 元件的資料與事件
 am-lines = { path = "../lines", version = "0.1.0" }
+# 視窗；跟主程式同一版
 slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
 
 [build-dependencies]
+# 編譯 ui/demo.slint
 slint-build = "=1.19.1"
 
 [lints]
