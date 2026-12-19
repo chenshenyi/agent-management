@@ -184,6 +184,8 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
     let config = &claude::for_session(&context.config.claude, session);
     let exists = claude::conversation_exists(&context.local.home, &session.id);
     let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
+    let [prompts_flag, _] = claude::NO_PROMPTS;
+    let prompts = supports(&config.program, prompts_flag).then_some(claude::NO_PROMPTS);
     let duplicate = |error| Problem::Fatal(format!("無法寫入執行記錄：{error}"));
     let output_path = context.store.state_directory(&session.id).join(OUTPUT);
     let output = File::create(&output_path).map_err(|error| Problem::io("建立", &output_path, &error))?;
@@ -193,6 +195,7 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
     super::identify(&mut command, config);
     command
         .args(claude::headless_args(config, &session.id, exists, stable))
+        .args(prompts.into_iter().flatten())
         .args(access_args(&context.store.access(&session.id)))
         .current_dir(&session.directory)
         .env_remove("CLAUDECODE")

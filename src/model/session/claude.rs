@@ -114,6 +114,10 @@ fn session_args(id: &str, exists: bool) -> [String; 2] {
     [flag.to_owned(), id.to_owned()]
 }
 
+/// 背景執行沒人能按確認，明講沒有人回答權限提示；新版 Claude Code 才有，用之前要確認（`system::claude::supports`）。
+/// 舊版的 `--print` 本來就不會停下來等
+pub const NO_PROMPTS: [&str; 2] = ["--permission-prompts", "none"];
+
 /// 無頭執行的參數；提示詞從 stdin 給
 pub fn headless_args(config: &Claude, id: &str, exists: bool, stable_prompt: bool) -> Vec<String> {
     let mut args = vec![
@@ -125,8 +129,6 @@ pub fn headless_args(config: &Claude, id: &str, exists: bool, stable_prompt: boo
         "--verbose".to_owned(),
         "--permission-mode".to_owned(),
         config.permission_mode.clone(),
-        "--permission-prompts".to_owned(),
-        "none".to_owned(),
     ];
     args.extend(session_args(id, exists));
     args.extend(common(config, stable_prompt));
