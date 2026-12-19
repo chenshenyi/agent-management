@@ -119,8 +119,8 @@ impl Default for Claude {
             model: None,
             permission_mode: "acceptEdits".to_owned(),
             effort: String::new(),
-            when_denied: "terminal".to_owned(),
-            on_limit: "resume".to_owned(),
+            when_denied: "notice".to_owned(),
+            on_limit: "notice".to_owned(),
             entrypoint: "default".to_owned(),
             extra_args: Vec::new(),
         }

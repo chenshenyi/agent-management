@@ -60,8 +60,8 @@
 - **執行 agent**
   - 在背景無頭執行；沒在 Claude Code 信任過的資料夾改開終端機並帶上任務，讓你確認
   - 在終端機開啟：接手對話（預設用 macOS 的「終端機」，可以換），agent 還在跑時會先停掉
-  - 額度用完時背景行程留著等重置，之後自動送一句「接著做」（狀態「等額度恢復」，按停止取消；重開機就不會接；
-    設定 `claude.on_limit = "notice"` 改成停下來）；排隊中的訊息在它之後送
+  - 額度用完時停下來（排隊中的訊息留著）；設定 `claude.on_limit = "resume"` 改成背景行程留著等重置，
+    之後自動送一句「接著做」（狀態「等額度恢復」，按停止取消；重開機就不會接），排隊中的訊息在它之後送
   - 接續對話時系統提示的前綴保持不變，Claude Code 的快取才會命中
 - **設定**：終端機用哪個 App（或自訂指令）、資料夾、diff、純文字檔用哪個 App 開、commit 訊息的模型與提示詞
 - **命令列**：視窗做得到的事都有對應命令（含開著的視窗要顯示什麼），方便讓 AI 操作；對照見 [docs/cli.md](docs/cli.md)
@@ -100,8 +100,8 @@ program = "claude"
 # model = "opus"
 # effort = "high"                 # low、medium、high、xhigh、max；空的照 Claude Code 自己的
 permission_mode = "acceptEdits"   # 背景執行時的權限模式
-when_denied = "terminal"          # 有動作需要確認被拒絕時：terminal 自動開終端機接手，notice 只提醒
-on_limit = "resume"               # 額度用完時：resume 等重置後自動接著做，notice 停下來
+when_denied = "notice"            # 有動作需要確認被拒絕時：notice 只提醒，terminal 自動開終端機接手（會多送一句、花額度）
+on_limit = "notice"               # 額度用完時：notice 停下來，resume 等重置後自動接著做（會花額度）
 entrypoint = "default"            # 回報的呼叫端：default 或 agent-management（見「用量與費用」）
 extra_args = []                   # 例：["--allowedTools", "Bash(cargo *)"]
 
@@ -130,10 +130,10 @@ model = "haiku"
 | 背景執行 | 你送出訊息時 | 跟直接用 `claude -p` 一樣多；每次多帶約 560 位元組（附加提示與 `todo` 技能，約 1%） |
 | 產生 commit message | 按下按鈕時 | 1（diff 最多約 100 KB） |
 
-會自己多用額度的只有這些：
+會在你沒送訊息時多用額度的（前兩項要自己打開）：
 
-- 額度用完後自動接著做（`claude.on_limit = "resume"`，預設開）：重置後多送一輪，隔了幾小時快取已失效，整段對話要重新寫入快取。
-- 需要確認時（`claude.when_denied = "terminal"`，預設開）：自動開終端機並送一句「請再試一次」。
+- 額度用完後自動接著做（`claude.on_limit = "resume"`，預設關）：重置後多送一輪，隔了幾小時快取已失效，整段對話要重新寫入快取。
+- 需要確認時自動接手（`claude.when_denied = "terminal"`，預設關）：自動開終端機並送一句「請再試一次」。
 - agent 用 `todo` 技能記待辦：每次呼叫工具多一次請求（本機紀錄裡約占背景執行請求數的 1%；要求 agent 邊做邊更新會更多）。
 
 **背景執行的 5 小時額度可能扣得比較快。** 多人回報同樣的 token 量，`claude -p`（回報 `sdk-cli`）比互動模式多扣
@@ -184,7 +184,8 @@ claude 太舊不認得 `--plugin-dir` 時就不帶。
   需要確認的指令（實測：`cargo test`、`curl`）會被拒絕。
   要讓 agent 跑測試，用 `extra_args` 的 `--allowedTools` 放行，或改 `permission_mode`。
   被拒絕的動作會記下來（`--output-format json` 的 `permission_denials`），session 變成「需要確認」，
-  並依 `claude.when_denied` 自動開終端機接手、帶一句「請再試一次」讓你在那裡按確認。
+  session 頁列出是哪些動作，按「在終端機查看」接手；
+  `claude.when_denied = "terminal"` 時改成自動開終端機接手、帶一句「請再試一次」讓你在那裡按確認。
 - 信任紀錄讀 `~/.claude.json`：git repo（含它的 worktree）看主 repo 有沒有信任過，不繼承上層資料夾；讀不出來時直接背景執行。
 - 在終端機裡的對話，最後一則回覆要等 Claude Code 把對話寫進磁碟才看得到。
 - 資料很多時（數千個 repo、上萬個 session）掃描要幾秒，狀態更新變慢；數字見 [bench/README.md](bench/README.md)。
