@@ -62,7 +62,7 @@ export component DetailPane inherits Rectangle {
     }
 
     // 換頁回到最上面；同一頁重讀時留在原處
-    private property <int> shown-page: Conversation.current;
+    private property <string> shown-page: root.detail.id + "/" + Conversation.current;
     changed shown-page => {
         replies.content-y = 0px;
     }

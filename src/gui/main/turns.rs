@@ -31,6 +31,8 @@ struct Held {
     log: Log,
     /// `None` 是跟著最新一頁
     chosen: Option<usize>,
+    /// 畫面上有幾頁（含還沒寫進紀錄的那一問）
+    total: usize,
 }
 
 /// 目前選到的 session 的對話；背景的重讀與畫面共用
@@ -95,6 +97,7 @@ impl Conversations {
         if let Some(file) = transcripts::find_file(config, session) {
             held.log.refresh(&file);
         }
+        let chosen = held.chosen;
         let turns = held.log.turns();
         if !context.config.enabled("turns") {
             let reply = turns.iter().rev().find_map(|turn| turn.replies.last());
@@ -102,22 +105,25 @@ impl Conversations {
         }
         let waiting = pending(context, session, state, turns.last());
         let all: Vec<&Turn> = turns.iter().chain(&waiting).collect();
-        let last = all.len().saturating_sub(1);
-        let index = held.chosen.map_or(last, |chosen| chosen.min(last));
+        let total = all.len();
+        let last = total.saturating_sub(1);
+        let index = chosen.map_or(last, |chosen| chosen.min(last));
         let turn = all.get(index);
-        Page {
+        let page = Page {
             paged: true,
             titles: all.iter().enumerate().map(|(row, one)| title(row.saturating_add(1), one)).collect(),
             index,
             question: turn.map_or_default(|one| one.question.clone()),
             replies: turn.map_or_default(|one| limited(&one.replies)),
-        }
+        };
+        held.total = total;
+        page
     }
 
     /// 換頁；`None` 或超過最後一頁是跟著最新的
     pub fn go(&self, chosen: Option<usize>) {
         if let Ok(mut held) = self.0.lock() {
-            let total = held.log.turns().len();
+            let total = held.total;
             held.chosen = chosen.filter(|&page| page.saturating_add(1) < total);
         }
     }
