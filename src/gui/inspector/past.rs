@@ -6,7 +6,7 @@ use slint::ComponentHandle as _;
 
 use super::super::Gui;
 use super::super::dialogs::{self, Confirm, check, close};
-use super::super::main::view::list;
+use super::super::main::view::{list, sync};
 use super::super::ui::{AppWindow, Inspector, PastRow};
 use super::{Load, load, with_window};
 use crate::actions::Context;
@@ -44,8 +44,10 @@ pub fn reload(gui: &Gui) {
         Load::Past,
         move || past::history(&context, &target.directory, LIMIT),
         |done, outcome: Outcome<Vec<Entry>>| {
-            let rows = outcome.unwrap_or_default().iter().map(row).collect();
-            with_window(done, |_, inspector| inspector.set_past(list(rows)));
+            let rows: Vec<_> = outcome.unwrap_or_default().iter().map(row).collect();
+            with_window(done, |_, inspector| {
+                sync(&inspector.get_past(), rows, PartialEq::eq, |new| inspector.set_past(new));
+            });
         },
     );
 }

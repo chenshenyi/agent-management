@@ -9,7 +9,7 @@ use super::files::status_code;
 use crate::actions::inspect;
 use crate::gui::Gui;
 use crate::gui::inspector::{Load, load, refresh, selection, viewer, with_window};
-use crate::gui::main::view::list;
+use crate::gui::main::view::sync;
 use crate::gui::ui::{AppWindow, CommitRow, Inspector};
 use crate::model::inspect::find::files::{self, Entry};
 use crate::model::inspect::git::changes::Status;
@@ -83,7 +83,7 @@ pub fn redraw(gui: &Gui) {
         // 內容沒變就不換清單，捲動位置才不會跳掉
         let current = inspector.get_history();
         if current.row_count() != rows.len() || current.iter().zip(&rows).any(|(old, new)| old != *new) {
-            inspector.set_history(list(rows));
+            sync(&inspector.get_history(), rows, PartialEq::eq, |new| inspector.set_history(new));
         }
     });
     super::snapshots::redraw(gui);

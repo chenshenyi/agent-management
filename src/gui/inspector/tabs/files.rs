@@ -10,7 +10,7 @@ use crate::actions::inspect::{self, View};
 use crate::actions::session::open;
 use crate::gui::Gui;
 use crate::gui::inspector::{Load, finished_reading, load, selection, started_reading, viewer, with_window};
-use crate::gui::main::view::list;
+use crate::gui::main::view::sync;
 use crate::gui::ui::{AppWindow, FileRow, Inspector};
 use crate::model::inspect::find::files::Entry;
 use crate::model::inspect::find::relative::parent_of;
@@ -47,7 +47,7 @@ fn show(gui: &Gui, rows: Vec<FileRow>, note: &str) {
         // 內容沒變就不換清單，捲動位置才不會跳掉
         let current = inspector.get_files();
         if current.row_count() != rows.len() || current.iter().zip(&rows).any(|(old, new)| old != *new) {
-            inspector.set_files(list(rows));
+            sync(&inspector.get_files(), rows, PartialEq::eq, |new| inspector.set_files(new));
         }
         inspector.set_files_note(note.into());
     });

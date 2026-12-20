@@ -5,7 +5,7 @@ use super::history::{file_rows, row};
 use crate::actions::snapshot;
 use crate::gui::Gui;
 use crate::gui::inspector::{Load, load, refresh, with_window};
-use crate::gui::main::view::list;
+use crate::gui::main::view::sync;
 use crate::gui::ui::CommitRow;
 use crate::model::session::Session;
 
@@ -78,7 +78,7 @@ pub fn redraw(gui: &Gui) {
         if slint::Model::row_count(&current) != rows.len()
             || slint::Model::iter(&current).zip(&rows).any(|(old, new)| old != *new)
         {
-            inspector.set_turns(list(rows));
+            sync(&inspector.get_turns(), rows, PartialEq::eq, |new| inspector.set_turns(new));
         }
     });
 }

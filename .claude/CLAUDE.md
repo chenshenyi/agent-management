@@ -85,4 +85,6 @@
 - 2026-12-19（Slint 1.19.1、winit 0.30.13 原始碼，沒實機按）：macOS 上 `modifiers.control` 是 Cmd、`modifiers.meta` 是 Control；
   按住 Control 時按鍵文字是字母本身（照目前輸入來源翻譯）；單按修飾鍵的代碼是 `\u{10}`～`\u{18}`。
 
+- 2026-12-21（Slint 1.19.1）：清單換成新的 model 時，捲動位置回到開頭。定時重讀的清單用 `gui/main/view.rs` 的 `sync` 改在原本的清單上。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

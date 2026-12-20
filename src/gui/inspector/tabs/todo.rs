@@ -8,7 +8,7 @@ use slint::{ComponentHandle as _, SharedString};
 use crate::actions::{Context, todo};
 use crate::gui::Gui;
 use crate::gui::inspector::{Load, load, with_window};
-use crate::gui::main::view::list;
+use crate::gui::main::view::{list, sync};
 use crate::gui::ui::{AppWindow, Inspector, TodoRow};
 use crate::model::todo::{Item, Kind, outline};
 use crate::system::problem::{Outcome, Problem};
@@ -49,7 +49,7 @@ fn run(gui: &Gui, change: impl FnOnce(&Context, &Path) -> Outcome + Send + 'stat
         |done, outcome: Outcome<Vec<Item>>| {
             with_window(done, |_, inspector| match outcome {
                 Ok(items) => {
-                    inspector.set_todos(list(rows(&items)));
+                    sync(&inspector.get_todos(), rows(&items), PartialEq::eq, |new| inspector.set_todos(new));
                     inspector.set_todo_message(SharedString::new());
                 }
                 Err(problem) => inspector.set_todo_message(problem.to_string().into()),

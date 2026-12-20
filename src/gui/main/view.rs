@@ -35,6 +35,29 @@ pub fn list<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::from(Rc::new(VecModel::from(items)))
 }
 
+/// 把清單改成 `rows`：改在原本的清單上（只動有變的列），畫面的捲動位置才不會跳回開頭。
+/// 原本的清單改不了（畫面的預設值）時用 `replace` 整份換掉
+pub fn sync<T: Clone + 'static>(
+    current: &ModelRc<T>,
+    rows: Vec<T>,
+    same: impl Fn(&T, &T) -> bool,
+    replace: impl FnOnce(ModelRc<T>),
+) {
+    let Some(model) = current.as_any().downcast_ref::<VecModel<T>>() else {
+        return replace(list(rows));
+    };
+    while model.row_count() > rows.len() {
+        model.remove(model.row_count().saturating_sub(1));
+    }
+    for (index, row) in rows.into_iter().enumerate() {
+        match model.row_data(index) {
+            Some(old) if same(&old, &row) => {}
+            Some(_) => model.set_row_data(index, row),
+            None => model.push(row),
+        }
+    }
+}
+
 fn detail(shown: Shown) -> Detail {
     let Shown { session, state, log, last_reply, model, effort, queued } = shown;
     let mut detail = Detail {
@@ -128,11 +151,7 @@ pub fn compute(
 /// 把算好的結果放上視窗。不碰表單，輸入到一半不會被重設
 pub fn apply(window: &AppWindow, frame: Frame, chips: &Chips<'_>) {
     let rows = cards::build(&frame.lines, &frame.roots, &frame.selected, chips);
-    // 內容沒變就不換掉清單，捲動位置才不會每秒跳回去
-    let current = window.get_rows();
-    if current.row_count() != rows.len() || current.iter().zip(&rows).any(|(old, new)| !cards::same(&old, new)) {
-        window.set_rows(list(rows));
-    }
+    sync(&window.get_rows(), rows, cards::same, |new| window.set_rows(new));
     window.set_selected(frame.selected.as_str().into());
     window.set_detail(frame.detail.map_or_default(detail));
 }
@@ -193,4 +212,25 @@ fn fill_parents(window: &AppWindow, snapshot: &Snapshot, workspace: &Workspace, 
     window.set_parent_labels(list(labels));
     window.set_parent_index(i32::try_from(current).unwrap_or_default());
     parents
+}
+
+#[cfg(test)]
+mod tests {
+    use slint::{Model as _, ModelRc};
+
+    use super::{list, sync};
+
+    #[test]
+    fn lists_are_edited_in_place() {
+        let model: ModelRc<i32> = list(vec![1, 2, 3]);
+        for wanted in [vec![1, 5], vec![1, 5, 7, 8], Vec::new()] {
+            let mut replaced = false;
+            sync(&model, wanted.clone(), PartialEq::eq, |_| replaced = true);
+            assert!(!replaced, "同一份清單");
+            assert_eq!(model.iter().collect::<Vec<_>>(), wanted);
+        }
+        let mut replaced = false;
+        sync(&ModelRc::default(), vec![1], PartialEq::eq, |_| replaced = true);
+        assert!(replaced, "預設的清單改不了，整份換");
+    }
 }
