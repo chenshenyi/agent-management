@@ -26,7 +26,7 @@ use slint::{ComponentHandle as _, PlatformError, SharedString, Timer, TimerMode,
 use crate::actions::{Context, worktree};
 use crate::model::panel::{Display, Panel};
 use crate::model::workspace::tree::Snapshot;
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
 use main::cards::{self, Chips};
 use main::features;
 use main::monitors::forge::Forge;

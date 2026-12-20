@@ -17,13 +17,15 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::Context;
+use crate::model::session::FORMAT_VERSION;
+use crate::model::session::Session;
+use crate::model::session::claude;
 use crate::model::session::queue::Queued;
-use crate::model::session::{FORMAT_VERSION, Session, claude};
-use crate::model::trust;
 use crate::system::claude::supports;
 use crate::system::config::Claude;
-use crate::system::git::{self, snapshot};
-use crate::system::problem::{Outcome, Problem};
+use am_chat::trust;
+use am_core::problem::{Outcome, Problem};
+use am_git::snapshot;
 
 const TITLE_LIMIT: usize = 32;
 /// 還沒交代任務的 session；第一次交代時換成任務的第一行
@@ -70,8 +72,8 @@ pub(super) fn trusted(context: &Context, directory: &Path) -> bool {
         return true;
     };
     let state: Value = serde_json::from_slice(&bytes).unwrap_or_default();
-    let toplevel = git::toplevel(directory);
-    let main = toplevel.as_ref().and_then(|_| git::worktrees(directory).ok()?.into_iter().next());
+    let toplevel = am_git::toplevel(directory);
+    let main = toplevel.as_ref().and_then(|_| am_git::worktrees(directory).ok()?.into_iter().next());
     trust::is_trusted(&state, directory, toplevel.as_deref(), main.as_ref().map(|one| one.path.as_path()))
 }
 
@@ -243,7 +245,7 @@ pub fn remove(context: &Context, session: &Session) -> Outcome {
         return Err(Problem::Refused("這個 session 正在使用中，先停止它".to_owned()));
     }
     // 先刪快照：失敗時紀錄還在，可以再移除一次
-    if let Some(top) = git::toplevel(&session.directory) {
+    if let Some(top) = am_git::toplevel(&session.directory) {
         snapshot::delete(&top, &session.id)?;
     }
     context.store.delete(&session.id)

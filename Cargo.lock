@@ -136,18 +136,21 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 name = "agent-management"
 version = "0.1.0"
 dependencies = [
+ "am-chat",
+ "am-core",
+ "am-diff",
+ "am-explorer",
+ "am-forge",
+ "am-git",
  "am-ime",
+ "am-market",
+ "am-system",
+ "am-todo",
+ "am-usage",
  "clap",
- "ignore",
  "jiff",
- "libc",
- "mach2",
  "objc2 0.5.3",
  "objc2-app-kit 0.2.2",
- "objc2-core-foundation",
- "objc2-foundation 0.3.2",
- "objc2-io-kit",
- "regex",
  "rfd",
  "serde",
  "serde_json",
@@ -197,6 +200,48 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
+name = "am-chat"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "am-core"
+version = "0.1.0"
+
+[[package]]
+name = "am-diff"
+version = "0.1.0"
+
+[[package]]
+name = "am-explorer"
+version = "0.1.0"
+dependencies = [
+ "ignore",
+ "regex",
+ "tempfile",
+]
+
+[[package]]
+name = "am-forge"
+version = "0.1.0"
+dependencies = [
+ "am-core",
+ "serde_json",
+]
+
+[[package]]
+name = "am-git"
+version = "0.1.0"
+dependencies = [
+ "am-core",
+ "tempfile",
+]
+
+[[package]]
 name = "am-ime"
 version = "0.1.0"
 dependencies = [
@@ -220,6 +265,49 @@ dependencies = [
  "am-lines",
  "slint",
  "slint-build",
+]
+
+[[package]]
+name = "am-market"
+version = "0.1.0"
+dependencies = [
+ "am-core",
+ "serde",
+ "tempfile",
+]
+
+[[package]]
+name = "am-system"
+version = "0.1.0"
+dependencies = [
+ "am-core",
+ "clap",
+ "libc",
+ "mach2",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "objc2-io-kit",
+ "serde",
+]
+
+[[package]]
+name = "am-todo"
+version = "0.1.0"
+dependencies = [
+ "am-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "am-usage"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

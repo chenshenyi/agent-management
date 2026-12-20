@@ -9,8 +9,8 @@ use crate::model::session::Session;
 use crate::model::workspace::scan::{self, Kind, Node};
 use crate::model::workspace::tree::Snapshot;
 use crate::system::config::Change;
-use crate::system::git::{self, Worktree, snapshot};
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
+use am_git::{Worktree, snapshot};
 
 const LOCATION: &str = "worktree.location";
 const HOME_PREFIX: &str = "~/";
@@ -99,7 +99,7 @@ fn list_all(repositories: &[PathBuf]) -> Vec<Listed> {
 fn list_one(repository: &Path) -> Outcome<Vec<Worktree>> {
     let linked = fs::read_dir(repository.join(".git").join("worktrees"));
     if linked.is_ok_and(|mut entries| entries.next().is_some()) {
-        return git::worktrees(repository);
+        return am_git::worktrees(repository);
     }
     let head = repository.join(".git").join("HEAD");
     let content = fs::read_to_string(&head).map_err(|error| Problem::io("讀取", &head, &error))?;
@@ -109,7 +109,7 @@ fn list_one(repository: &Path) -> Outcome<Vec<Worktree>> {
 
 /// `directory` 所在 repo 的主要 checkout
 pub fn main_checkout(directory: &Path) -> Outcome<PathBuf> {
-    let first = git::worktrees(directory)?.into_iter().next();
+    let first = am_git::worktrees(directory)?.into_iter().next();
     first.map(|worktree| worktree.path).ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))
 }
 
@@ -191,15 +191,15 @@ pub fn add(context: &Context, repository: &Path, new: NewWorktree<'_>) -> Outcom
         return Err(Problem::Refused(format!("{} 已經存在", path.display())));
     }
     if let Ok(inside) = directory.strip_prefix(&repository) {
-        git::exclude(&repository, inside)?;
+        am_git::exclude(&repository, inside)?;
     }
     let base = match new.base.trim() {
         // 已經存在的分支直接取出，不套用預設的起點
-        "" if git::branch_exists(&repository, branch) => None,
-        "" => inherited_base(&git::worktrees(&repository)?, parent.as_deref()).map(str::to_owned),
+        "" if am_git::branch_exists(&repository, branch) => None,
+        "" => inherited_base(&am_git::worktrees(&repository)?, parent.as_deref()).map(str::to_owned),
         given => Some(given.to_owned()),
     };
-    git::add_worktree(&repository, &path, branch, base.as_deref())?;
+    am_git::add_worktree(&repository, &path, branch, base.as_deref())?;
     let path = canonical(&path)?;
     context.workspace.update(|workspace| {
         // 同一個路徑以前移除過的關係不沿用
@@ -216,7 +216,7 @@ pub fn set_parent(context: &Context, child: &Path, parent: Option<&Path>) -> Out
     }
     let parent = parent.map(canonical).transpose()?;
     if let Some(parent) = &parent
-        && !git::worktrees(parent)?.iter().any(|worktree| worktree.path == *parent)
+        && !am_git::worktrees(parent)?.iter().any(|worktree| worktree.path == *parent)
     {
         return Err(Problem::Refused(format!("{} 不是 worktree", parent.display())));
     }
@@ -270,14 +270,14 @@ pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outco
             return Err(Problem::Refused(format!("session「{}」還在使用這個 worktree", one.title)));
         }
     }
-    let leftovers = git::leftovers(&path)?;
+    let leftovers = am_git::leftovers(&path)?;
     let dirty = !leftovers.changes.is_empty();
     let mut lines = vec![format!("移除 worktree {}（分支保留）", path.display())];
     lines.extend(inside.iter().map(|one| format!("刪除 session「{}」的狀態、回報與快照", one.title)));
     lines.extend(listed("被 git 忽略的檔案會一起刪掉：".to_owned(), &leftovers.ignored));
     lines.extend(listed("未 commit 的改動：".to_owned(), &leftovers.changes));
     if apply {
-        git::remove_worktree(&repository, &path, force)?;
+        am_git::remove_worktree(&repository, &path, force)?;
         for one in &inside {
             // 資料夾已經不在，快照要從主要的 checkout 刪
             snapshot::delete(&repository, &one.id)?;
@@ -296,7 +296,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::inherited_base;
-    use crate::system::git::Worktree;
+    use am_git::Worktree;
 
     #[test]
     fn base_is_inherited_only_from_a_parent_in_the_same_repository() {

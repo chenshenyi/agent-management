@@ -14,12 +14,15 @@ use crate::actions::Context;
 use crate::actions::config as actions;
 use crate::actions::session::approval;
 use crate::actions::usage;
-use crate::model::session::approval::Ask;
-use crate::model::session::{Session, State};
-use crate::model::session::{claude, queue, transcripts};
+use crate::model::session::Session;
+use crate::model::session::State;
+use crate::model::session::claude;
+use crate::model::session::queue;
 use crate::model::workspace::tree::{self, Item, Line, Snapshot};
 use crate::model::workspace::{Workspace, arrange};
-use crate::system::problem::Outcome;
+use am_chat::approval::Ask;
+use am_chat::transcripts;
+use am_core::problem::Outcome;
 
 /// session 頁最多顯示最後回覆的幾個字
 const REPLY_CHARS: usize = 2000;

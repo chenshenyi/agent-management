@@ -11,8 +11,12 @@ use crate::actions::session::{Launch, approval};
 use crate::actions::session::{open as terminal, past, run as headless};
 use crate::actions::{Context, commands, session, snapshot, usage};
 use crate::cli::output::Output;
-use crate::model::session::{Session, State, claude, queue as pending, transcripts};
-use crate::system::problem::{Outcome, Problem};
+use crate::model::session::Session;
+use crate::model::session::State;
+use crate::model::session::claude;
+use crate::model::session::queue as pending;
+use am_chat::transcripts;
+use am_core::problem::{Outcome, Problem};
 
 #[derive(Debug, Args)]
 pub struct New {

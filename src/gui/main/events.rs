@@ -11,9 +11,10 @@ use super::super::{Gui, dialogs, inspector};
 use crate::actions::session::Launch;
 use crate::actions::session::open;
 use crate::actions::{Context, session, worktree};
-use crate::model::session::{Session, State};
+use crate::model::session::Session;
+use crate::model::session::State;
 use crate::model::workspace::tree::Item;
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
 
 pub const DIRECTORY_PREFIX: &str = "dir:";
 

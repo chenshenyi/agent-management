@@ -1,7 +1,8 @@
 //! 可以改的設定。視窗的設定頁與命令列的 `config` 都照這張表。
 
-use super::plugins::{self, external};
+use super::plugins;
 use crate::system::config::{Change, Config};
+use am_market::external;
 
 /// Claude Code `--permission-mode` 接受的值
 const PERMISSION_MODES: [&str; 6] = ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];

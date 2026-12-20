@@ -10,8 +10,8 @@ use crate::gui::Gui;
 use crate::gui::inspector::{Load, load, with_window};
 use crate::gui::main::view::{list, sync};
 use crate::gui::ui::{AppWindow, Inspector, TodoRow};
-use crate::model::todo::{Item, Kind, outline};
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
+use am_todo::{Item, Kind, outline};
 
 fn rows(items: &[Item]) -> Vec<TodoRow> {
     outline(items)

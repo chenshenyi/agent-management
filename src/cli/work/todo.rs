@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 
 use crate::actions::{Context, todo};
 use crate::cli::output::Output;
-use crate::model::todo::{Kind, outline};
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
+use am_todo::{Kind, outline};
 
 /// 待辦是跟著資料夾（repo、worktree 各自一份）；`--dir` 省略時用目前的資料夾
 #[derive(Debug, Subcommand)]

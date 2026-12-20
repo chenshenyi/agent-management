@@ -7,9 +7,9 @@ use jiff::tz::TimeZone;
 
 use super::Context;
 use crate::model::session::claude;
-use crate::model::usage::{Report, Scanner, quota};
 use crate::system::claude::{capture, supports};
-use crate::system::paths;
+use am_core::paths;
+use am_usage::{Report, Scanner, quota};
 
 pub fn report(context: &Context, scanner: &mut Scanner, days: u16) -> Report {
     scanner.scan(&claude::config_directory(&context.local.home));
@@ -147,8 +147,8 @@ pub fn period(limit: &quota::Limit, now: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{countdown, period, reset_time};
-    use crate::model::usage::Tokens;
-    use crate::model::usage::quota::Limit;
+    use am_usage::Tokens;
+    use am_usage::quota::Limit;
 
     fn limit(kind: &str, resets_at: i64) -> Limit {
         let resets_at = Some(resets_at);

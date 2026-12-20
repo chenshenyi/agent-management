@@ -17,10 +17,10 @@ use crate::gui::Gui;
 use crate::gui::inspector::{Load, layout_changed, next, selection, viewer, with_window};
 use crate::gui::main::view::list;
 use crate::gui::ui::{AppWindow, DialogKind, Dialogs, HitRow, Inspector};
-use crate::model::inspect::find::replace::Replacement;
-use crate::model::inspect::find::results::{self, Row};
-use crate::model::inspect::find::search::{self, FileMatches, Query};
-use crate::system::problem::Outcome;
+use am_core::problem::Outcome;
+use am_explorer::replace::Replacement;
+use am_explorer::results::{self, Row};
+use am_explorer::search::{self, FileMatches, Query};
 
 /// 累積多久送一批給畫面
 const BATCH: Duration = Duration::from_millis(150);

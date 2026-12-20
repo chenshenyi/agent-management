@@ -10,8 +10,8 @@ use crate::gui::dialogs::{self, Confirm, Prompt, check, close};
 use crate::gui::inspector::viewer::{self, Source};
 use crate::gui::inspector::with_window;
 use crate::gui::ui::AppWindow;
-use crate::model::inspect::find::relative::{join, name_of, parent_of};
-use crate::system::problem::Outcome;
+use am_core::problem::Outcome;
+use am_explorer::relative::{join, name_of, parent_of};
 
 fn root(gui: &Gui) -> Option<PathBuf> {
     gui.inspector.borrow().target.as_ref().map(|target| target.directory.clone())

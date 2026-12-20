@@ -1,10 +1,10 @@
 //! 外部 plugin 的位置與讀寫：市集清單與裝好的 plugin 在 data，市集 repo 的複本與建置暫存在 cache。
 
 use crate::actions::Context;
-use crate::model::plugins::external::Manifest;
-use crate::model::plugins::external::valid_name;
-use crate::system::problem::Outcome;
-use crate::system::problem::Problem;
+use am_core::problem::Outcome;
+use am_core::problem::Problem;
+use am_market::external::Manifest;
+use am_market::external::valid_name;
 use serde::Deserialize;
 use serde::Serialize;
 use serde::de::DeserializeOwned;

@@ -21,10 +21,6 @@ serde_json = "1.0.157"
 toml = "1.2.3"
 # 視窗改設定時保留使用者在 config.toml 寫的註解
 toml_edit = "0.25.21"
-# 走訪資料夾並照 .gitignore 略過；include／exclude 的 pattern（ripgrep 的那套）
-ignore = "0.4.35"
-# 搜尋檔案內容
-regex = "1.13.2"
 # 建立時間與回報時間
 jiff = "1.1.1"
 # session 識別碼（claude --session-id 要求 UUID）
@@ -34,16 +30,29 @@ slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
 # 讀紅黃綠按鈕在視窗裡的實際位置，標題區才對得齊（`gui/chrome.rs`）；版本跟 winit 用的同一組
 objc2 = "0.5.3"
 objc2-app-kit = { version = "0.2.2", features = ["NSButton", "NSControl", "NSResponder", "NSView", "NSWindow"] }
-# 狀態列的系統效能讀值（`system/metrics`）：Mach、網路介面
-libc = "0.2.191"
-mach2 = "0.7.0"
-# 電池、耗電、磁碟讀寫（IORegistry）與磁碟容量
-objc2-io-kit = "0.3.2"
-objc2-core-foundation = "0.3.2"
-objc2-foundation = "0.3.2"
 # 視窗裡選 repo 資料夾（macOS 原生對話框）
 rfd = "0.18.0"
 
+# 跟 Claude Code 對話有關的資料
+am-chat = { path = "crates/features/chat", version = "0.1.0" }
+# 錯誤型別、XDG 位置與外部指令
+am-core = { path = "crates/core", version = "0.1.0" }
+# diff 與檔案內容排成畫面的行
+am-diff = { path = "crates/features/diff", version = "0.1.0" }
+# 檔案樹、搜尋取代與 git 輸出的解析
+am-explorer = { path = "crates/features/explorer", version = "0.1.0" }
+# 用 gh 查 pull request
+am-forge = { path = "crates/features/forge", version = "0.1.0" }
+# 呼叫 git：worktree、狀態、歷史與快照
+am-git = { path = "crates/features/git", version = "0.1.0" }
+# 外部 plugin 的市集、協定與沙箱
+am-market = { path = "crates/features/market", version = "0.1.0" }
+# 系統效能與不休眠
+am-system = { path = "crates/features/system", version = "0.1.0" }
+# 每個資料夾的巢狀待辦
+am-todo = { path = "crates/features/todo", version = "0.1.0" }
+# token 用量與訂閱額度
+am-usage = { path = "crates/features/usage", version = "0.1.0" }
 # 注音等輸入法的修正，主程式與 lines-demo 共用
 am-ime = { path = "crates/ime", version = "0.1.0" }
 
@@ -70,7 +79,7 @@ minimum_system_version = "13.0"
 workspace = true
 
 [workspace]
-members = ["bench", "crates/ime", "crates/lines", "crates/lines-demo"]
+members = ["bench", "crates/core", "crates/features/*", "crates/ime", "crates/lines", "crates/lines-demo"]
 
 [workspace.lints.rust]
 # deny 而不是 forbid：Slint 產生的程式碼（src/gui/ui.rs 的 include_modules!）需要 unsafe，只在那裡 expect

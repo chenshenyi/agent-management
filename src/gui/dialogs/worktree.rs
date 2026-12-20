@@ -12,8 +12,7 @@ use super::super::ui::{AppWindow, DialogKind, Dialogs};
 use super::{check, close, open};
 use crate::actions::Context;
 use crate::actions::worktree::{self, NewWorktree};
-use crate::system::git;
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
 
 const HEAD: &str = "HEAD";
 
@@ -29,7 +28,7 @@ fn fill_repository(gui: &Gui, window: &AppWindow) -> Outcome {
     let context = gui.context.borrow();
     let dialogs = window.global::<Dialogs<'_>>();
     let mut bases = vec![HEAD.to_owned()];
-    bases.extend(git::branches(&repository)?);
+    bases.extend(am_git::branches(&repository)?);
     let parent = gui.dialog.borrow().parent.clone();
     let inherited = gui
         .snapshot

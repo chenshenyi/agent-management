@@ -11,9 +11,9 @@ use crate::gui::Gui;
 use crate::gui::inspector::{Load, load, refresh, selection, viewer, with_window};
 use crate::gui::main::view::sync;
 use crate::gui::ui::{AppWindow, CommitRow, Inspector};
-use crate::model::inspect::find::files::{self, Entry};
-use crate::model::inspect::git::changes::Status;
-use crate::model::inspect::git::history::{Commit, FileChange, compact};
+use am_explorer::files::{self, Entry};
+use am_explorer::git::changes::Status;
+use am_explorer::git::history::{Commit, FileChange, compact};
 
 /// 一次多列幾筆
 pub const PAGE: usize = 200;

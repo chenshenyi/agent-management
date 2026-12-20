@@ -12,7 +12,7 @@ use super::super::ui::{AppWindow, DialogKind, Dialogs};
 use super::{Confirm, Prompt, check, close, open};
 use crate::actions::Context;
 use crate::actions::session;
-use crate::system::problem::Problem;
+use am_core::problem::Problem;
 
 /// 開輸入名稱的對話框；`initial` 是一開始填的字
 pub fn ask_name(gui: &Gui, window: &AppWindow, heading: &str, initial: &str, then: Prompt) {

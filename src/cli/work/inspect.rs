@@ -1,5 +1,6 @@
 //! 檔案、搜尋與 git 的命令。
 
+use am_git::changes;
 use std::collections::BTreeSet;
 use std::env;
 use std::path::PathBuf;
@@ -12,11 +13,10 @@ use serde_json::{Value, json};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target, View};
 use crate::cli::output::Output;
-use crate::model::inspect::diff::{Kind, Line};
-use crate::model::inspect::find::search::{self, Query};
-use crate::model::inspect::git::changes::Status;
-use crate::system::problem::{Outcome, Problem};
-use crate::system::{forge, git};
+use am_core::problem::{Outcome, Problem};
+use am_diff::{Kind, Line};
+use am_explorer::git::changes::Status;
+use am_explorer::search::{self, Query};
 
 #[derive(Debug, Args)]
 pub struct Files {
@@ -151,8 +151,8 @@ fn target(dir: Option<PathBuf>) -> Outcome<Target> {
 pub fn merge_request(output: Output, dir: Option<PathBuf>) -> Outcome {
     let target = target(dir)?;
     let top = target.top.ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))?;
-    let branch = git::changes::branch(&top);
-    let found = forge::lookup(&top, &branch);
+    let branch = changes::branch(&top);
+    let found = am_forge::lookup(&top, &branch);
     let value = found.as_ref().map_or_else(
         || json!({ "branch": branch, "mr": null }),
         |one| json!({ "branch": branch, "mr": { "number": one.number, "state": one.state.name(), "url": one.url } }),
@@ -168,8 +168,8 @@ pub fn merge_request(output: Output, dir: Option<PathBuf>) -> Outcome {
 fn tracking(output: Output, dir: Option<PathBuf>) -> Outcome {
     let target = target(dir)?;
     let top = target.top.ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))?;
-    let branch = git::changes::branch(&top);
-    let found = git::tracking(&top)?.get(&branch).copied();
+    let branch = changes::branch(&top);
+    let found = am_git::tracking(&top)?.get(&branch).copied();
     let value = json!({ "branch": branch, "ahead": found.map(|one| one.ahead), "behind": found.map(|one| one.behind) });
     let line = found.map_or_else(
         || format!("{branch}：沒有上游"),

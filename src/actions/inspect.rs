@@ -10,17 +10,16 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::{Context, config, session};
-use crate::model::inspect::diff;
-use crate::model::inspect::find::files::{self, Entry};
-use crate::model::inspect::find::replace::{self, Replacement};
-use crate::model::inspect::find::search::Query;
-use crate::model::inspect::git::changes::{self, Change, Status};
-use crate::model::inspect::git::history::{self, Commit};
-use crate::model::inspect::git::prompt;
 use crate::system::config::Config;
-use crate::system::git::{self, changes as worktree, history as commits};
-use crate::system::paths;
-use crate::system::problem::{Outcome, Problem};
+use am_core::paths;
+use am_core::problem::{Outcome, Problem};
+use am_explorer::files::{self, Entry};
+use am_explorer::git::changes::{self, Change, Status};
+use am_explorer::git::history::{self, Commit};
+use am_explorer::git::prompt;
+use am_explorer::replace::{self, Replacement};
+use am_explorer::search::Query;
+use am_git::{changes as worktree, history as commits};
 
 /// 要看的資料夾與它所在的 repo
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +32,7 @@ pub struct Target {
 impl Target {
     pub fn open(directory: &Path) -> Outcome<Self> {
         let directory = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
-        let top = git::toplevel(&directory);
+        let top = am_git::toplevel(&directory);
         Ok(Self { directory, top })
     }
 
@@ -108,7 +107,7 @@ fn with_original(changes: &[Change], path: &str) -> Vec<String> {
     originals.chain([path.to_owned()]).collect()
 }
 
-pub fn diff(target: &Target, path: &str, staged: bool) -> Outcome<Vec<diff::Line>> {
+pub fn diff(target: &Target, path: &str, staged: bool) -> Outcome<Vec<am_diff::Line>> {
     let top = target.repository()?;
     let found = status(target)?.changes;
     let untracked = found.iter().any(|change| change.path == path && change.unstaged == Some(Status::Untracked));
@@ -117,7 +116,7 @@ pub fn diff(target: &Target, path: &str, staged: bool) -> Outcome<Vec<diff::Line
     } else {
         worktree::diff(top, &with_original(&found, path), staged)?
     };
-    Ok(diff::parse(&text))
+    Ok(am_diff::parse(&text))
 }
 
 /// `paths` 相對 repo 根目錄；空的代表全部
@@ -182,14 +181,15 @@ pub fn commit_info(target: &Target, hash: &str) -> Outcome<history::Info> {
 }
 
 /// 一個 commit 的改動（不含訊息；merge 跟第一個父節點比）
-pub fn commit_patch(target: &Target, hash: &str) -> Outcome<Vec<diff::Line>> {
+pub fn commit_patch(target: &Target, hash: &str) -> Outcome<Vec<am_diff::Line>> {
     let top = target.repository()?;
-    Ok(diff::parse_files(&commits::patch(top, checked_hash(hash)?)?))
+    Ok(am_diff::parse_files(&commits::patch(top, checked_hash(hash)?)?))
 }
 
 /// 一個 commit 的訊息與改動
-pub fn show(target: &Target, hash: &str) -> Outcome<Vec<diff::Line>> {
-    let mut lines: Vec<diff::Line> = commit_info(target, hash)?.lines().iter().map(|line| diff::note(line)).collect();
+pub fn show(target: &Target, hash: &str) -> Outcome<Vec<am_diff::Line>> {
+    let mut lines: Vec<am_diff::Line> =
+        commit_info(target, hash)?.lines().iter().map(|line| am_diff::note(line)).collect();
     lines.extend(commit_patch(target, hash)?);
     Ok(lines)
 }
@@ -205,7 +205,7 @@ pub fn commit_files(target: &Target, hash: &str) -> Outcome<Vec<history::FileCha
 }
 
 /// 一個 commit 裡單一檔案的改動
-pub fn show_file(target: &Target, hash: &str, path: &str) -> Outcome<Vec<diff::Line>> {
+pub fn show_file(target: &Target, hash: &str, path: &str) -> Outcome<Vec<am_diff::Line>> {
     let top = target.repository()?;
     let found = commit_files(target, hash)?;
     let paths: Vec<String> = found
@@ -213,7 +213,7 @@ pub fn show_file(target: &Target, hash: &str, path: &str) -> Outcome<Vec<diff::L
         .find(|one| one.path == path)
         .map(|one| one.original.iter().cloned().chain([one.path.clone()]).collect())
         .ok_or_else(|| Problem::Refused(format!("這個 commit 沒有動 {path}")))?;
-    Ok(diff::parse(&commits::patch_of(top, checked_hash(hash)?, &paths)?))
+    Ok(am_diff::parse(&commits::patch_of(top, checked_hash(hash)?, &paths)?))
 }
 
 /// 搜尋資料夾裡取代；`write` 為假時只算。`expected` 是預覽時的總數，不一樣就不改

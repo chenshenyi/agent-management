@@ -8,7 +8,7 @@ use slint::{ComponentHandle as _, Model as _};
 use super::events::selected_session;
 use crate::gui::Gui;
 use crate::gui::ui::{AppWindow, Inspector, Quote};
-use crate::model::quote;
+use am_chat::quote;
 
 /// 檔案標頭列的 `ViewRow.kind`
 const FILE_ROW: i32 = 4;

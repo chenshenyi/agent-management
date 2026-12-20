@@ -18,11 +18,11 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use crate::model::session::store::Store;
-use crate::model::todo::TodoFile;
 use crate::model::workspace::WorkspaceFile;
 use crate::system::config::Config;
-use crate::system::paths::Local;
-use crate::system::problem::{Outcome, Problem};
+use am_core::paths::Local;
+use am_core::problem::{Outcome, Problem};
+use am_todo::TodoFile;
 
 /// 每個動作要用到的位置與設定
 #[derive(Debug, Clone)]

@@ -1,0 +1,21 @@
+[package]
+name = "am-explorer"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "檔案樹、搜尋取代與 git 輸出的解析"
+license = "MIT"
+publish = false
+
+[dependencies]
+# 搜尋檔案內容
+regex = "1.13.2"
+# 走訪資料夾並照 .gitignore 略過
+ignore = "0.4.35"
+
+[dev-dependencies]
+# 測試用的暫存目錄
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

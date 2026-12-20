@@ -1,0 +1,11 @@
+[package]
+name = "am-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "錯誤型別、XDG 位置與外部指令"
+license = "MIT"
+publish = false
+
+[lints]
+workspace = true

@@ -10,8 +10,9 @@ use std::time::Duration;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use super::{Exit, Mode, Session, State, approval};
-use crate::system::problem::{Outcome, Problem};
+use super::{Exit, Mode, Session, State};
+use am_chat::approval;
+use am_core::problem::{Outcome, Problem};
 
 const SESSIONS: &str = "sessions";
 const MIGRATED: &str = "migrated";

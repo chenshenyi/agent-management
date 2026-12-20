@@ -13,8 +13,8 @@ use super::super::view::{list, short};
 use crate::actions::{Context, usage};
 use crate::gui::Gui;
 use crate::gui::ui::{AppWindow, LimitRow, Usage, UsageRow};
-use crate::model::usage::quota::Quota;
-use crate::model::usage::{Report, Scanner, Share, compact};
+use am_usage::quota::Quota;
+use am_usage::{Report, Scanner, Share, compact};
 
 /// 用量頁看幾天
 pub const DAYS: u16 = 14;

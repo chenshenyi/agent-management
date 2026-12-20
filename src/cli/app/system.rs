@@ -4,8 +4,8 @@ use serde_json::json;
 
 use crate::actions::system;
 use crate::cli::output::Output;
-use crate::model::performance::lines;
-use crate::system::problem::Outcome;
+use am_core::problem::Outcome;
+use am_system::performance::lines;
 
 pub fn show(output: Output, activity_monitor: bool) -> Outcome {
     if activity_monitor {

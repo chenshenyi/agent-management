@@ -1,0 +1,7 @@
+//! 跟 Claude Code 對話有關的資料：對話紀錄、權限確認、信任紀錄、輸入框補完與引用。
+
+pub mod approval;
+pub mod completion;
+pub mod quote;
+pub mod transcripts;
+pub mod trust;

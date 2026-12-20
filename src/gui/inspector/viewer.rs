@@ -15,10 +15,10 @@ use super::super::main::view::{list, short};
 use super::super::ui::{AppWindow, Inspector, ViewRow};
 use super::{Load, PAGE_VIEWER, load, with_window};
 use crate::actions::inspect::{self, Target};
-use crate::model::inspect::diff::{self, Kind, Line};
-use crate::model::inspect::git::history::Info;
-use crate::system::paths;
-use crate::system::problem::{Outcome, Problem};
+use am_core::paths;
+use am_core::problem::{Outcome, Problem};
+use am_diff::{Kind, Line};
+use am_explorer::git::history::Info;
 
 /// 比這大的檔案不在畫面上讀
 const SIZE_LIMIT: u64 = 2 * 1024 * 1024;
@@ -50,7 +50,7 @@ fn read(source: &Source, target: Option<&Target>) -> Outcome<Loaded> {
                 return Err(Problem::Refused("檔案太大，用 App 開啟".to_owned()));
             }
             let bytes = fs::read(file).map_err(|error| Problem::io("讀取", file, &error))?;
-            Ok((diff::contents(&bytes), None))
+            Ok((am_diff::contents(&bytes), None))
         }
         Source::Diff { path, staged } => {
             let target = target.ok_or_else(|| Problem::Refused("沒有選資料夾".to_owned()))?;
@@ -138,9 +138,9 @@ pub fn render(gui: &Gui) {
     with_window(gui, |_, inspector| {
         let state = gui.inspector.borrow();
         let content = &state.view;
-        let shown = diff::visible(&content.lines, &content.collapsed);
+        let shown = am_diff::visible(&content.lines, &content.collapsed);
         let wrapped = if inspector.get_wrap_lines() {
-            diff::wrap(&shown, content.columns)
+            am_diff::wrap(&shown, content.columns)
         } else {
             shown.into_iter().cloned().collect()
         };

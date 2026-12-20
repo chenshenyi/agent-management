@@ -7,10 +7,11 @@ use clap::Subcommand;
 use clap::builder::PossibleValuesParser;
 
 use crate::actions::Context;
-use crate::model::panel::{AwakeMode, Command, DisplayItem, GitSection, ListStyle, Panel, Side, Tab};
+use crate::model::panel::{Command, DisplayItem, GitSection, ListStyle, Panel, Side, Tab};
 use crate::model::plugins;
 use crate::model::settings::PAGES;
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
+use am_system::awake::AwakeMode;
 
 #[derive(Debug, Subcommand)]
 pub enum Ui {

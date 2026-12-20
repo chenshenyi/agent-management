@@ -5,8 +5,8 @@ use std::fs::{self, File};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
-use crate::model::inspect::find::relative::{join, parent_of};
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
+use am_explorer::relative::{join, parent_of};
 
 /// macOS 的垃圾桶指令；沒有的系統就不刪（不做永久刪除）
 const TRASH: &str = "/usr/bin/trash";

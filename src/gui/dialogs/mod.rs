@@ -11,7 +11,7 @@ use slint::{ComponentHandle as _, SharedString};
 
 use super::Gui;
 use super::ui::{AppWindow, DialogKind, Dialogs};
-use crate::system::problem::Outcome;
+use am_core::problem::Outcome;
 
 /// 開著的對話框背後的資料
 #[derive(Debug, Default)]

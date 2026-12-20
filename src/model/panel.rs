@@ -4,12 +4,13 @@ use std::fs::{self, File, TryLockError};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use am_system::awake::AwakeMode;
 use clap::ValueEnum;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
 
 const QUEUE: &str = "panel";
 const LOCK: &str = "window.lock";
@@ -126,15 +127,6 @@ pub enum Command {
     Awake {
         mode: AwakeMode,
     },
-}
-
-/// 不休眠：螢幕保持亮、螢幕可關閉，或照系統設定
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
-#[serde(rename_all = "snake_case")]
-pub enum AwakeMode {
-    Off,
-    Display,
-    System,
 }
 
 /// 側欄卡片上可以開關的資訊

@@ -1,10 +1,8 @@
 //! 一個 session：一個 git worktree 上的一段 Claude Code 對話。
 
-pub mod approval;
 pub mod claude;
 pub mod queue;
 pub mod store;
-pub mod transcripts;
 
 use std::path::PathBuf;
 

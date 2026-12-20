@@ -8,10 +8,12 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::actions::{Context, fileops};
-use crate::model::session::transcripts::{self, Past};
-use crate::model::session::{FORMAT_VERSION, Session, claude};
-use crate::system::paths;
-use crate::system::problem::{Outcome, Problem};
+use crate::model::session::FORMAT_VERSION;
+use crate::model::session::Session;
+use crate::model::session::claude;
+use am_chat::transcripts::{self, Past};
+use am_core::paths;
+use am_core::problem::{Outcome, Problem};
 
 /// 驗證要接管的對話是不是真的在這個資料夾時，最多往前找幾段
 const SEARCH_LIMIT: usize = 500;

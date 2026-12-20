@@ -16,7 +16,7 @@ use super::super::ui::{AppWindow, ExternalRow, ExternalTab, Inspector};
 use super::super::{Gui, inspector};
 use super::{Done, installed};
 use crate::actions::plugins::{self as market, Query};
-use crate::model::plugins::external::{Extension, Response};
+use am_market::external::{Extension, Response};
 
 /// 打字停多久才問
 const TYPING: Duration = Duration::from_millis(250);

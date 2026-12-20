@@ -12,9 +12,9 @@ use crate::gui::Gui;
 use crate::gui::inspector::{Load, finished_reading, load, selection, started_reading, viewer, with_window};
 use crate::gui::main::view::sync;
 use crate::gui::ui::{AppWindow, FileRow, Inspector};
-use crate::model::inspect::find::files::Entry;
-use crate::model::inspect::find::relative::parent_of;
-use crate::model::inspect::git::changes::Status;
+use am_explorer::files::Entry;
+use am_explorer::git::changes::Status;
+use am_explorer::relative::parent_of;
 
 pub const fn status_code(status: Option<Status>) -> i32 {
     match status {

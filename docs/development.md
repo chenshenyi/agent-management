@@ -16,16 +16,16 @@
 
 ## 程式結構
 
-依賴方向：`cli/`、`gui/` → `actions/` → `model/`、`system/`。`actions/` 是視窗與命令列共用的動作；`model/` 是不碰畫面的資料與規則。
+依賴方向：`cli/`、`gui/` → `actions/` → `model/`、`system/` → `crates/`。`actions/` 是視窗與命令列共用的動作；`model/` 是核心的資料與規則；
+各項功能不碰畫面的部分在 `crates/features/`。
 
 | 位置 | 內容 |
 |---|---|
 | `actions/` | 共用的動作：`session/`（開、回覆、停止、排隊 `queue`、權限確認 `approval`、歷史對話 `past`）、`worktree`、`inspect`（右側欄）、`fileops`（檔案增刪改）、`config`（資料夾層級的設定與信任）、`plugins/`（移除與加回、市集、安裝、叫外部 plugin）、`todo`、`usage`、`commands` |
-| `model/session/` | session 的資料與狀態推導、狀態檔與鎖、排隊的訊息、claude 參數、對話紀錄（`transcripts`，只讀） |
+| `model/session/` | session 的資料與狀態推導、狀態檔與鎖、排隊的訊息、claude 參數 |
 | `model/workspace/` | `workspace.json`、資料夾掃描（`scan`）、把樹攤平成列（`tree`）、側欄列的整理（`arrange`：搜尋、導引線、底色層數） |
-| `model/inspect/` | `git/`（狀態、歷史、暫存分區、commit 提示）、`find/`（檔案樹、搜尋、取代、相對路徑工具）、`diff`（diff 與檔案內容變成畫面的行、折行、收合） |
-| `model/` 其他 | `trust`（Claude Code 是否信任某資料夾）、`settings`（設定的定義表，設定頁與 `config` 都照它）、`layers`（資料夾層級的合併規則）、`plugins/`（功能目錄：名稱、tag、原始檔，`build.rs` 照它算行數；`external` 是市集與協定的格式）、`todo`、`completion`（輸入框補完）、`quote`（反白引用）、`usage/`（token 用量與訂閱額度）、`performance/`（系統效能的資料與文字）、`panel`（版面與命令列操作視窗的命令） |
-| `system/` | 錯誤、XDG 位置、設定檔、git、`gh`（`forge`）、不休眠（`awake`）、系統讀值（`metrics/`） |
+| `model/` 其他 | `settings`（設定的定義表，設定頁與 `config` 都照它）、`layers`（資料夾層級的合併規則）、`plugins/`（功能目錄：名稱、tag、原始檔，`build.rs` 照它算行數）、`panel`（版面與命令列操作視窗的命令） |
+| `system/` | 設定檔、呼叫 `claude` |
 | `cli/` | 參數解析與輸出：`app/`（設定、視窗）、`work/`（session、worktree、檔案、git、待辦） |
 | `gui/main/` | 左側欄與中間區：`cards`（卡片）、`view`（資料計算）、`events`、`external`（命令列送來的視窗命令）、`monitors/`（背景查的 MR、領先落後、用量與系統效能） |
 | `gui/inspector/` | 右側欄與檔案畫面：`tabs/`（文件、搜尋、Git、待辦，檔案操作 `ops`）、`viewer`、`layout`、`selection`、`past` |
@@ -33,7 +33,9 @@
 | `gui/` 其他 | `dialogs/`、`settings/`、`chrome`（標題列與紅黃綠按鈕） |
 | `ui/` | `controls/`（自繪元件）、`pages/`、`dialogs/`、`icons/` |
 | `bench/` | 假資料與壓測（獨立的 crate） |
-| `crates/` | `ime`（輸入法修正）、`lines`（`Lines` 元件的資料與事件，不依賴 Slint）、`lines-demo`（示範視窗） |
+| `crates/core/` | 錯誤型別、XDG 位置與外部指令 |
+| `crates/features/` | `chat`（對話紀錄、權限確認、輸入框補完、反白引用、信任判斷）、`diff`（diff 與檔案內容變成畫面的行）、`explorer`（檔案樹、搜尋、取代、git 輸出的解析）、`forge`（`gh` 查 MR）、`git`（worktree、狀態、歷史、快照）、`market`（市集、外部 plugin 的協定與沙箱）、`system`（系統讀值、效能文字、不休眠）、`todo`、`usage`（token 用量與訂閱額度） |
+| `crates/` 其他 | `ime`（輸入法修正）、`lines`（`Lines` 元件的資料與事件，不依賴 Slint）、`lines-demo`（示範視窗） |
 
 視窗的資料夾與右側欄在選取後 30 ms 才更新（先讓側欄上底色、清掉中間區），所以命令列送來的視窗命令用 `select_now`。
 

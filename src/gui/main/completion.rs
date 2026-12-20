@@ -15,8 +15,8 @@ use super::view::list;
 use crate::actions::commands;
 use crate::gui::Gui;
 use crate::gui::ui::{AppWindow, Completion, Insert};
-use crate::model::completion::{Kind, Trigger, apply, detect, rank};
-use crate::model::inspect::find::files;
+use am_chat::completion::{Kind, Trigger, apply, detect, rank};
+use am_explorer::files;
 
 /// 背景查到的結果
 enum Found {

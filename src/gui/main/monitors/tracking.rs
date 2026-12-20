@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::system::git::{self, Branches};
+use am_git::Branches;
 
 /// 查過的結果至少留多久；commit 之後最慢這麼久才看得到
 const FRESH: Duration = Duration::from_secs(30);
@@ -51,7 +51,7 @@ impl Tracking {
         drop(thread::spawn(move || {
             for repository in missing {
                 // 讀不到（例：repo 剛被刪掉）當作沒有
-                let branches = git::tracking(&repository).unwrap_or_default();
+                let branches = am_git::tracking(&repository).unwrap_or_default();
                 if let Ok(mut found) = this.found.lock() {
                     let before = found.insert(repository, (Instant::now(), branches.clone()));
                     if before.map_or_default(|(_, old)| old) != branches {

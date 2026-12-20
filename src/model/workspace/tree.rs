@@ -5,8 +5,9 @@ use std::path::{Path, PathBuf};
 
 use super::Workspace;
 use super::scan::{Kind, Node};
-use crate::model::session::{Session, State};
-use crate::system::git::Worktree;
+use crate::model::session::Session;
+use crate::model::session::State;
+use am_git::Worktree;
 
 /// 「其他」群組的代號
 pub const OTHERS: &str = "others";
@@ -265,7 +266,7 @@ mod tests {
     use crate::model::session::{Session, State};
     use crate::model::workspace::Workspace;
     use crate::model::workspace::scan::{Kind, Node};
-    use crate::system::git::Worktree;
+    use am_git::Worktree;
 
     fn session(id: &str, directory: &str) -> (Session, State) {
         let session = Session {

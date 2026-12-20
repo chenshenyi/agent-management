@@ -10,7 +10,7 @@ use super::super::ui::{AppWindow, DialogKind, Dialogs, MarketRow, OfferRow, Perm
 use super::super::{Gui, addons};
 use crate::actions::Context;
 use crate::actions::plugins as market;
-use crate::model::plugins::sandbox;
+use am_market::sandbox;
 
 pub fn fill(gui: &Gui, window: &AppWindow) {
     let context = gui.context.borrow();

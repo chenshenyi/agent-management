@@ -11,11 +11,12 @@ use super::view::Frame;
 use super::view::list;
 use crate::gui::ui::{AgentRow, AppWindow, Row};
 use crate::model::panel::Display;
-use crate::model::plugins::external::Target;
-use crate::model::session::{PROVIDER, State};
+use crate::model::session::PROVIDER;
+use crate::model::session::State;
 use crate::model::workspace::arrange;
 use crate::model::workspace::tree::{Item, Line};
-use crate::system::forge::MrState;
+use am_forge::MrState;
+use am_market::external::Target;
 
 /// 卡片第二行的資訊用的設定與資料
 pub struct Chips<'data> {

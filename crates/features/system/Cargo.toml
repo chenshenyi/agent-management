@@ -1,0 +1,29 @@
+[package]
+name = "am-system"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "系統效能與不休眠"
+license = "MIT"
+publish = false
+
+[dependencies]
+# 序列化
+serde = { version = "1.0.230", features = ["derive"] }
+# 命令列的值
+clap = { version = "4.6.10", features = ["derive"] }
+# Mach、網路介面
+libc = "0.2.191"
+# Mach
+mach2 = "0.7.0"
+# IORegistry 的型別
+objc2-core-foundation = "0.3.2"
+# 磁碟容量
+objc2-foundation = "0.3.2"
+# 電池、耗電、磁碟讀寫
+objc2-io-kit = "0.3.2"
+# 錯誤型別、XDG 位置與外部指令
+am-core = { path = "../../core", version = "0.1.0" }
+
+[lints]
+workspace = true

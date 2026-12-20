@@ -13,9 +13,9 @@ use crate::gui::Gui;
 use crate::gui::inspector::{Load, finished_reading, load, refresh, selection, started_reading, viewer, with_window};
 use crate::gui::main::view::{list, sync};
 use crate::gui::ui::{AppWindow, ChangeRow, Inspector};
-use crate::model::inspect::git::staging::{self, Area, Row};
 use crate::model::session::Mode;
-use crate::system::problem::Problem;
+use am_core::problem::Problem;
+use am_explorer::git::staging::{self, Area, Row};
 
 fn number(depth: usize) -> i32 {
     i32::try_from(depth).unwrap_or(i32::MAX)

@@ -14,7 +14,7 @@ use crate::actions::session::past::{self, Entry};
 use crate::model::session::Session;
 use crate::model::session::State;
 use crate::model::workspace::tree::Item;
-use crate::system::problem::Outcome;
+use am_core::problem::Outcome;
 
 /// 歷史最多列幾段
 const LIMIT: usize = 30;

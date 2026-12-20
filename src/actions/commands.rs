@@ -6,9 +6,9 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::{Context, config, session};
-use crate::model::usage::quota::went_to_model;
 use crate::system::claude::{capture, supports};
-use crate::system::paths;
+use am_core::paths;
+use am_usage::quota::went_to_model;
 
 /// 向 claude 問指令清單：跑本機指令 `/usage`，讀它開頭列出的清單。不呼叫模型、不跑 hooks、不連 MCP。
 /// 沒信任過的資料夾不在裡面啟動 claude（專案設定可能帶指令），只列得出使用者自己的

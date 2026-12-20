@@ -3,9 +3,10 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::model::performance::{Sampler, Snapshot};
-use crate::system::problem::{Outcome, Problem};
-use crate::system::{metrics, paths};
+use am_core::paths;
+use am_core::problem::{Outcome, Problem};
+use am_system::metrics;
+use am_system::performance::{Sampler, Snapshot};
 
 /// 速率要兩次讀值，命令列讀一次時中間隔多久
 const GAP: Duration = Duration::from_secs(1);

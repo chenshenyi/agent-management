@@ -1,8 +1,6 @@
 //! plugin 目錄的查詢：tag（使用者改過的蓋掉預設）、篩選與搜尋、行數。視窗的 Plugins 頁與 `plugin` 命令共用。
 
 mod catalog;
-pub mod external;
-pub mod sandbox;
 
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -5,8 +5,8 @@ use serde_json::json;
 
 use crate::actions::{Context, usage};
 use crate::cli::output::Output;
-use crate::model::usage::{Scanner, Share, Tokens, compact};
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
+use am_usage::{Scanner, Share, Tokens, compact};
 
 fn line(name: &str, tokens: Tokens) -> String {
     format!(

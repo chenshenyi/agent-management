@@ -10,12 +10,14 @@ use std::time::{Duration, SystemTime};
 use jiff::Timestamp;
 
 use crate::actions::{Context, config, executable};
+use crate::model::session::Exit;
+use crate::model::session::Mode;
+use crate::model::session::Session;
 use crate::model::session::claude::{self, quote};
-use crate::model::session::{Exit, Mode, Session};
 use crate::system::claude::supports;
 use crate::system::config::SCRIPT_PLACEHOLDER;
-use crate::system::paths::{self, Local};
-use crate::system::problem::{Outcome, Problem};
+use am_core::paths::{self, Local};
+use am_core::problem::{Outcome, Problem};
 
 const SCRIPT: &str = "open.command";
 const WAIT_STEP: Duration = Duration::from_millis(50);

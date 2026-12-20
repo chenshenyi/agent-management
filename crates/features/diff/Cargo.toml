@@ -1,0 +1,11 @@
+[package]
+name = "am-diff"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "diff 與檔案內容排成畫面的行"
+license = "MIT"
+publish = false
+
+[lints]
+workspace = true

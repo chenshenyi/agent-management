@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
 
 const VERSION: u32 = 1;
 

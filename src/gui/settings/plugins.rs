@@ -11,10 +11,17 @@ use super::super::ui::{AppWindow, GrantRow, PluginRow, Settings};
 use super::market;
 use crate::actions::executable;
 use crate::actions::plugins::{self as installer, Installed};
-use crate::model::plugins::{Entry, all_tags, filtered, matches, parse_tags, removable, sandbox, size_text};
+use crate::model::plugins::Entry;
+use crate::model::plugins::all_tags;
+use crate::model::plugins::filtered;
+use crate::model::plugins::matches;
+use crate::model::plugins::parse_tags;
+use crate::model::plugins::removable;
+use crate::model::plugins::size_text;
 use crate::model::settings::{DISABLED, SETTINGS, TAGS_PREFIX, change};
 use crate::system::config::Plugins;
-use crate::system::problem::Problem;
+use am_core::problem::Problem;
+use am_market::sandbox;
 
 /// tag 下拉選單的第一項
 const EVERY: &str = "全部 tag";

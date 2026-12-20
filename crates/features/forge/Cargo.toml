@@ -1,0 +1,17 @@
+[package]
+name = "am-forge"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "用 gh 查 pull request"
+license = "MIT"
+publish = false
+
+[dependencies]
+# JSON
+serde_json = "1.0.157"
+# 錯誤型別、XDG 位置與外部指令
+am-core = { path = "../../core", version = "0.1.0" }
+
+[lints]
+workspace = true

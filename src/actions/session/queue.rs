@@ -5,9 +5,12 @@ use std::path::PathBuf;
 
 use super::{Launch, checked_attachments, send_now};
 use crate::actions::{Context, snapshot};
+use crate::model::session::Mode;
+use crate::model::session::Session;
+use crate::model::session::claude;
 use crate::model::session::queue::{self, Queued};
-use crate::model::session::{Mode, Session, claude, store::PROMPT};
-use crate::system::problem::{Outcome, Problem};
+use crate::model::session::store::PROMPT;
+use am_core::problem::{Outcome, Problem};
 
 /// 背景執行中就排隊；閒置但還有排著的（上一輪失敗或被停掉）就接在後面，先送最前面的
 pub(super) fn submit(context: &Context, session: &Session, message: Queued) -> Outcome<Launch> {

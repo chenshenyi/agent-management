@@ -5,7 +5,7 @@ use slint::ComponentHandle as _;
 use super::super::Gui;
 use super::super::ui::{Features, Inspector};
 use super::monitors::system;
-use crate::model::panel::AwakeMode;
+use am_system::awake::AwakeMode;
 
 /// 右側欄分頁（照分頁編號）各自的 plugin
 pub const TABS: [&str; 5] = ["files", "search", "git", "todo", "snapshots"];

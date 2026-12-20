@@ -12,9 +12,9 @@ use super::super::view::list;
 use crate::actions::system;
 use crate::gui::Gui;
 use crate::gui::ui::{AppWindow, System};
-use crate::model::panel::AwakeMode;
-use crate::model::performance::{Sampler, Snapshot, lines, percent};
-use crate::system::awake::Awake;
+use am_system::awake::Awake;
+use am_system::awake::AwakeMode;
+use am_system::performance::{Sampler, Snapshot, lines, percent};
 
 #[derive(Debug)]
 pub struct Monitor {

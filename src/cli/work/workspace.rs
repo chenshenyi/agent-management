@@ -13,8 +13,8 @@ use crate::actions::{Context, worktree as actions};
 use crate::cli::output::Output;
 use crate::model::workspace::arrange;
 use crate::model::workspace::tree::{self, Item, Line};
-use crate::system::problem::Outcome;
-use crate::system::problem::Problem;
+use am_core::problem::Outcome;
+use am_core::problem::Problem;
 
 #[derive(Debug, Subcommand)]
 pub enum Root {

@@ -19,7 +19,7 @@
 
 - **視窗與命令列一一對應**：新增視窗操作就加命令，新增命令就要有視窗操作，兩邊呼叫同一個函式；`docs/cli.md` 的對照表一起改。
   設定一律加在 `model::settings::SETTINGS`，並指定屬於哪個 plugin；新功能或新原始檔登記在 `model/plugins/catalog.rs`。
-- **寫出的檔案一律照 XDG**（data／config／state／cache，見 `system::paths::Local`），不寫其他位置。
+- **寫出的檔案一律照 XDG**（data／config／state／cache，見 `am_core::paths::Local`），不寫其他位置。
   唯一例外是使用者指定要放在資料夾裡的 `.agent-management.toml`（`actions/config.rs`）；讀它之前一定比對信任紀錄。
 - **改到掃描、側欄或狀態讀取時跑壓測**（`bench/README.md`），耗時操作不放在 UI 執行緒。
 1. **一律 `mise run <task>`**（`mise tasks` 列出全部）。
@@ -35,7 +35,7 @@
 - 沒信任過的資料夾，互動模式會先問是否信任；`--print` 不問。
 - 2026-12-16：`mise` 對已信任 repo 開出的 worktree（放在別的位置）不會再要求信任。
 - 2026-12-16 信任提示：git repo 只看主 repo 根目錄（`~/.claude.json` 的 `projects.<路徑>.hasTrustDialogAccepted`），不繼承 repo 外的資料夾；
-  它的 worktree 跟著主 repo；一般資料夾繼承上層。規則在 `src/model/trust.rs`。
+  它的 worktree 跟著主 repo；一般資料夾繼承上層。規則在 `crates/features/chat/src/trust.rs`。
 - 2026-12-16：從 Claude Code 裡啟動的互動 claude（環境帶 `CLAUDE_CODE_*`）不存對話；測接手流程要先清掉這些變數。
 - 2026-12-16：`git check-ignore` 不接受 `--literal-pathspecs`（直接失敗）；`diff --no-index` 有差異時結束碼是 1。
 - 2026-12-16：Slint 的 `TextInput` 不設游標，要在外面包 `TouchArea { mouse-cursor: MouseCursor.text; }`；

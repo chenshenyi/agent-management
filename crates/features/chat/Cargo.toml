@@ -1,0 +1,21 @@
+[package]
+name = "am-chat"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "跟 Claude Code 對話有關的資料"
+license = "MIT"
+publish = false
+
+[dependencies]
+# 序列化
+serde = { version = "1.0.230", features = ["derive"] }
+# JSON
+serde_json = "1.0.157"
+
+[dev-dependencies]
+# 測試用的暫存目錄
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

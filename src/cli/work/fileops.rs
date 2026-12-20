@@ -8,8 +8,8 @@ use serde_json::json;
 
 use crate::actions::fileops;
 use crate::cli::output::Output;
-use crate::model::inspect::find::relative::split;
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
+use am_explorer::relative::split;
 
 /// 路徑都相對 `--dir`（省略時用目前的資料夾），不能跑到它外面；不會蓋掉已經存在的東西
 #[derive(Debug, Subcommand)]

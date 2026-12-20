@@ -8,7 +8,7 @@ use serde_json::json;
 use crate::actions::{Context, worktree};
 use crate::cli::output::Output;
 use crate::model::workspace::tree;
-use crate::system::problem::Outcome;
+use am_core::problem::Outcome;
 
 /// 掃描一次（視窗在背景做），再做一次每秒的更新（視窗在 UI 執行緒做）
 pub fn probe(context: &Context, output: Output) -> Outcome {

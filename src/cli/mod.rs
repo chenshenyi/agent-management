@@ -11,7 +11,7 @@ use clap::{Parser, Subcommand};
 use crate::actions::inspect::open_file;
 use crate::actions::{Context, plugins};
 use crate::gui;
-use crate::system::problem::Outcome;
+use am_core::problem::Outcome;
 use app::{panel, plugin, probe, settings, system, usage};
 use output::Output;
 use work::{fileops, inspect, session, todo, workspace};

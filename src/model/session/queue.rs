@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::store::{Store, read_json, write_json};
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
 
 const QUEUE: &str = "queue.json";
 const QUEUE_LOCK: &str = "queue.lock";

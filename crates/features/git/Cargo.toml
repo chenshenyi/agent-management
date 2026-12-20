@@ -1,0 +1,19 @@
+[package]
+name = "am-git"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "呼叫 git：worktree、狀態、歷史與快照"
+license = "MIT"
+publish = false
+
+[dependencies]
+# 錯誤型別、XDG 位置與外部指令
+am-core = { path = "../../core", version = "0.1.0" }
+
+[dev-dependencies]
+# 測試用的暫存目錄
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

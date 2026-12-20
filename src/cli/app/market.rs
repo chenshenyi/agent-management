@@ -1,5 +1,6 @@
 //! 市集與外部 plugin 的命令。
 
+use am_git::changes;
 use std::fs;
 use std::iter;
 use std::path::Path;
@@ -11,10 +12,9 @@ use serde_json::{Value, json};
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, self as plugins, Query};
 use crate::cli::output::Output;
-use crate::model::plugins::external::{Response, Target};
-use crate::model::plugins::sandbox;
-use crate::system::git;
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
+use am_market::external::{Response, Target};
+use am_market::sandbox;
 
 #[derive(Debug, Subcommand)]
 pub enum Marketplace {
@@ -100,8 +100,8 @@ pub fn act(context: &Context, output: Output, name: &str, action: &str) -> Outco
 
 /// 側欄卡片上的字
 pub fn card(context: &Context, output: Output, name: &str, directory: &Path) -> Outcome {
-    let top = git::toplevel(directory).ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))?;
-    let branch = git::changes::branch(&top);
+    let top = am_git::toplevel(directory).ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))?;
+    let branch = changes::branch(&top);
     let target = Target { path: top.display().to_string(), branch };
     let found = answer(context, name, "card", &Query { targets: vec![target], ..Query::default() })?;
     let lines: Vec<String> = found.chips.iter().map(|one| one.text.clone()).collect();

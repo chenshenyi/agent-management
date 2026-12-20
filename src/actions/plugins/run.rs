@@ -5,12 +5,12 @@ use super::store::Installed;
 use super::store::data;
 use super::store::home;
 use crate::actions::Context;
-use crate::model::plugins::external::PROTOCOL;
-use crate::model::plugins::external::Request;
-use crate::model::plugins::external::Response;
-use crate::model::plugins::external::Target;
-use crate::model::plugins::sandbox;
-use crate::system::plugins as process;
+use am_market::external::PROTOCOL;
+use am_market::external::Request;
+use am_market::external::Response;
+use am_market::external::Target;
+use am_market::process;
+use am_market::sandbox;
 use std::fs;
 use std::path::PathBuf;
 

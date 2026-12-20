@@ -13,7 +13,7 @@ use crate::cli::output::Output;
 use crate::model::layers::Resolved;
 use crate::model::settings::{FILES_PREFIX, Kind, SETTINGS, TAGS_PREFIX, change, values};
 use crate::system::config::{Change, Config as Settings, apply};
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
 
 #[derive(Debug, Subcommand)]
 pub enum Config {

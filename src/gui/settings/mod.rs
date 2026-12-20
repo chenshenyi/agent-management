@@ -17,7 +17,7 @@ use super::main::{cards, external};
 use super::ui::{AppWindow, RootRow, Settings};
 use crate::actions::{config, worktree};
 use crate::system::config::{Change, Config, apply};
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
 
 const PAGE_SETTINGS: i32 = 1;
 

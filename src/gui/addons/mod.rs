@@ -20,7 +20,7 @@ use super::settings;
 use super::ui::{AppWindow, Extra, ExtraAction, System};
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, Installed, Preview, Query};
-use crate::model::plugins::external::{Extension, MIN_INTERVAL, Response, Target};
+use am_market::external::{Extension, MIN_INTERVAL, Response, Target};
 
 /// 沒寫間隔的 plugin 幾秒問一次
 const INTERVAL: u64 = 30;

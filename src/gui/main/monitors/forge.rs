@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::system::forge::{self, MergeRequest};
+use am_forge::MergeRequest;
 
 /// 查過的結果留多久
 const FRESH: Duration = Duration::from_secs(600);
@@ -55,7 +55,7 @@ impl Forge {
         let this = Arc::clone(self);
         drop(thread::spawn(move || {
             for (directory, branch) in missing {
-                let request = forge::lookup(&directory, &branch);
+                let request = am_forge::lookup(&directory, &branch);
                 if let Ok(mut found) = this.found.lock() {
                     found.insert((directory, branch), (Instant::now(), request));
                 }

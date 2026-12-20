@@ -1,4 +1,4 @@
-# plugin 結構（設計草案，尚未實作）
+# plugin 結構
 
 目標：核心維持「管理 repo、worktree、session」；終端機、編輯器等是可拿掉的 plugin，用 Rust 寫。
 
@@ -28,23 +28,24 @@
 
 | | 內建 | 外部（從市集安裝） |
 |---|---|---|
-| 形式 | 本程式裡的功能，登記在 `src/model/plugins/catalog.rs` | git repo 裡的 cargo 套件，安裝時建置 |
+| 形式 | 本程式裡的功能，登記在 `src/model/plugins/catalog.rs`，資料與規則多半在 `crates/features/` | git repo 裡的 cargo 套件，安裝時建置 |
 | 移除 | 停用：畫面與背景工作停掉，程式還在執行檔 | 解除安裝：執行檔一起刪掉 |
 | 能放哪裡 | 任何地方 | 狀態列一格、側欄卡片一段字、右側欄一個分頁 |
 | 出錯 | 跟主程式一起掛 | 獨立行程，只影響自己 |
 
 先前決定不做執行時載入；「從 GitHub 安裝新 plugin」做不到重新建置本程式（裝好的 App 沒有原始碼，依賴檢查也不收 git 來源），
-所以外部 plugin 改成獨立行程。沒有沙箱；之後要沙箱可以加 WASM，協定有版本號。
+所以外部 plugin 改成獨立行程，建置與執行都關在 macOS 沙箱（`sandbox-exec`，預設全部拒絕），只開安裝時同意的權限。
 
-## 市集與協定（版本 1）
+## 市集與協定（版本 2）
 
 - 市集是一個 git repo，清單在 `.agent-management/marketplace.json`：`{name, plugins: [{name, source, description}]}`
   （格式照 Claude Code 的 marketplace，`source` 只支援 repo 裡的相對路徑），用 `名稱@市集` 指定。
 - 每個 plugin 資料夾有 `plugin.json`：`protocol`、`name`、`bin`、`title`、`description`、`version`、`tags`、
-  `contributes`（`statusbar`、`card`）、`interval`（秒，最少 5）、`replaces`（選填）。
+  `contributes`（`statusbar`、`card`、`tab`）、`interval`（秒，最少 5）、`permissions`、`replaces`（選填）。
+- 權限：`read:workspace`、`write:workspace`、`network`、`signal`、`exec:git|date|caffeinate|pgrep|kill`；規則在 `crates/features/market/src/sandbox.rs`。
 - 安裝：`cargo install --locked --path`，裝在 data 底下；釘住預覽時的 commit。git 只走 https、ssh、本機路徑。
 - 每次請求開一次行程：stdin 一個 JSON（`protocol`、`method`、`data`，視情況 `action`、`targets`），stdout 一個 JSON
-  （`text`、`lines`、`actions`、`message`、`chips`；分頁是 `placeholder`、`rows`、`open`）；10 秒沒結束就停掉，最多讀 64 KiB。型別在 `model/plugins/external.rs`。
+  （`text`、`lines`、`actions`、`message`、`chips`；分頁是 `placeholder`、`rows`、`open`）；10 秒沒結束就停掉，最多讀 64 KiB。型別在 `crates/features/market/src/external.rs`。
 - 需要常駐的東西（終端機）這個協定做不到，之後要加長連線的方法。
 
 關鍵：**plugin 不碰 Slint，只交出資料；畫面由主程式畫。** 上面的 Slint 限制因此一起解掉，之後真的要做執行時載入，介面也跨得過去。
@@ -74,7 +75,7 @@
 
 plugin 回傳這些，主程式回送鍵盤、滑鼠、輸入法、大小改變的事件。
 
-### 介面草案
+### 行程內介面（草案，尚未實作）
 
 ```rust
 pub trait Plugin: Send {
@@ -87,7 +88,7 @@ pub trait Plugin: Send {
 }
 ```
 
-`Host` 是 plugin 能做的全部事情：讀目前選到的資料夾、讀寫自己的資料、起行程、要求重畫。沒有沙箱，靠 code review 約束。
+`Host` 是 plugin 能做的全部事情：讀目前選到的資料夾、讀寫自己的資料、起行程、要求重畫。同一個行程裡沒有沙箱，靠 code review 約束。
 
 - 命令列：`plugin list`、`plugin <id> <動作> [--json]`。`actions()` 是唯一來源。
 - 設定：`SETTINGS` 從常數陣列改成「內建的加上各 plugin 的」，設定頁與 `config` 照舊。
@@ -96,7 +97,7 @@ pub trait Plugin: Send {
 - 快捷鍵：主程式持有按鍵表。終端機有焦點時，除了 Cmd 開頭的都直接給它。plugin 不掛選單快捷鍵
   （Slint 會在焦點元素之前先比對選單列）。
 
-### 目錄
+### 目錄（草案）
 
 ```
 crates/lines/               Lines 的資料與事件（已有；之後併進 plugin-api）
@@ -120,16 +121,19 @@ ui/controls/                畫面元件（lines.slint 已有）
 
 [rTerm](https://github.com/Kosava/rTerm) 是 Slint 加 `alacritty_terminal` 的現成例子。它是 GPL-3.0，只參考做法、不抄程式。
 
-## 步驟（內建功能拆成 crate 的部分）
+## 內建功能的套件
 
-每一步一支 PR，做完行為不變或可關掉。
+能脫離主程式的部分放在 `crates/features/<名稱>/`，共用的錯誤型別、XDG 位置與外部指令在 `crates/core/`；清單見 [development.md](development.md)。
+套件之間只有兩種依賴：需要錯誤型別或路徑的依賴 `core`，`explorer` 依賴 `git`。
 
-1. **先試最大的風險**（完成）：`Lines` 元件加注音輸入、大量輸出。每秒約 2900 行、保留 5000 行時事件迴圈不卡，
-   強制重畫一格 9～20 ms（含讀回像素）。2026-12-19 實機確認：大量輸出順、注音候選字正常，不必改用自繪影像。
-   注音下的 Control+字母還沒確認。
-   已有：功能目錄（`src/model/plugins/catalog.rs`）、tag、設定頁的 Plugins 分頁與 `plugin` 命令。目錄只是登記，
-   程式還沒照它拆開，也不能停用。
-2. 在現有 crate 裡做登錄表，把系統效能與不休眠改成第一個 plugin（小、獨立，拿來驗證介面）。
-3. 拆出 `plugin-api`，再搬 MR 查詢。
-4. 終端機 plugin。同時改掉 README 與 CLAUDE.md 裡「不內嵌終端機」。
-5. 編輯器 plugin。
+留在主程式的：畫面、命令列、`actions/` 的串接，以及 session、worktree、資料夾樹這些核心資料。
+拆套件只分開原始碼與依賴方向；停用內建功能時畫面與背景工作停掉，程式仍編進執行檔。
+
+## 還沒做的
+
+1. 登錄表與 `Plugin`／`Host` 介面：讓內建功能的畫面、命令與設定也由各自的套件提供。
+2. 終端機 plugin。同時改掉 README 與 CLAUDE.md 裡「不內嵌終端機」。
+3. 編輯器 plugin。
+
+`Lines` 元件（`ui/controls/lines.slint`、`crates/lines`）是終端機與編輯器的地基：每秒約 2900 行、保留 5000 行時事件迴圈不卡，
+強制重畫一格 9～20 ms（含讀回像素）；大量輸出與注音候選字實機確認過。注音下的 Control+字母、選取與複製還沒做。

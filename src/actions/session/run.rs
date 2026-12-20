@@ -11,15 +11,17 @@ use std::time::Duration;
 use jiff::Timestamp;
 
 use crate::actions::{Context, config, executable, usage};
+use crate::model::session::Exit;
+use crate::model::session::Mode;
+use crate::model::session::Session;
+use crate::model::session::claude;
 use crate::model::session::queue;
-use crate::model::session::{
-    Exit, Mode, Session, approval, claude,
-    store::{LOG, OUTPUT, PROMPT},
-};
-use crate::model::usage::limits;
+use crate::model::session::store::{LOG, OUTPUT, PROMPT};
 use crate::system::claude::supports;
-use crate::system::paths;
-use crate::system::problem::{Outcome, Problem};
+use am_chat::approval;
+use am_core::paths;
+use am_core::problem::{Outcome, Problem};
+use am_usage::limits;
 
 const WAIT_STEP: Duration = Duration::from_millis(50);
 const WAIT_ATTEMPTS: u32 = 100;

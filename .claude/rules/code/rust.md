@@ -7,7 +7,7 @@ paths:
 
 # Rust 守則
 
-適用範圍：`src/`、`ui/`、`build.rs`。lint 與例外寫法見 `lints.md`，註解與命名見 `comments.md`。
+適用範圍：`src/`、`crates/`、`ui/`、`build.rs`。lint 與例外寫法見 `lints.md`，註解與命名見 `comments.md`。
 
 ## 1. 執行與驗證
 
@@ -18,7 +18,7 @@ paths:
 
 ## 2. 錯誤模型
 
-- 純函式預期中的失敗回傳 `Result<T, String>`；有副作用的函式回傳 `Outcome<T>`（`src/system/problem.rs`）。
+- 純函式預期中的失敗回傳 `Result<T, String>`；有副作用的函式回傳 `Outcome<T>`（`crates/core/src/problem.rs`）。
   `Fatal` 結束碼 1；`Refused`（目前狀態不允許、什麼都沒改）結束碼 3。只在 `main` 決定怎麼結束。
 - I/O 錯誤在該函式轉成 `Problem`，訊息寫清楚是哪個檔案、哪一步。
 

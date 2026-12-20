@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 use clap::Parser as _;
 
-use system::problem::Problem;
+use am_core::problem::Problem;
 
 fn main() -> ExitCode {
     let parsed = cli::Cli::parse();

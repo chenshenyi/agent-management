@@ -9,9 +9,13 @@ use super::market;
 use crate::actions::plugins as installer;
 use crate::actions::{Context, plugins};
 use crate::cli::output::Output;
-use crate::model::plugins::{Entry, filtered, matches, removable, size_text};
+use crate::model::plugins::Entry;
+use crate::model::plugins::filtered;
+use crate::model::plugins::matches;
+use crate::model::plugins::removable;
+use crate::model::plugins::size_text;
 use crate::model::settings::SETTINGS;
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
 
 #[derive(Debug, Subcommand)]
 pub enum Plugin {

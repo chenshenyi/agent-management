@@ -8,7 +8,7 @@ use std::path::Path;
 use serde::Deserialize;
 use toml_edit::{Array, DocumentMut, Item, Table, TomlError, value};
 
-use super::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
 
 /// `terminal.command` 裡代表啟動腳本路徑的字樣
 pub const SCRIPT_PLACEHOLDER: &str = "{script}";

@@ -11,8 +11,7 @@ use std::path::{Path, PathBuf};
 use super::Context;
 use crate::model::layers::{FOLDER_FILE, Layer, Resolved, resolve};
 use crate::system::config::{Change, Config, apply};
-use crate::system::git;
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
 
 /// 資料夾設定檔最大多少位元組
 const FILE_LIMIT: u64 = 64 * 1024;
@@ -151,7 +150,7 @@ pub fn set(context: &Context, directory: &Path, changes: &[Change]) -> Outcome {
     }
     // 本機的設定不進版本控制
     if directory.join(".git").is_dir() {
-        git::exclude_file(&directory, FOLDER_FILE)?;
+        am_git::exclude_file(&directory, FOLDER_FILE)?;
     }
     remember(context, &directory, Some(&saved))
 }

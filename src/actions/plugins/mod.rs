@@ -14,7 +14,7 @@ use super::Context;
 use crate::model::plugins;
 use crate::model::settings::{DISABLED, change};
 use crate::system::config::apply;
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
 
 /// 目前停用清單改一項後寫回設定檔
 pub fn set_enabled(context: &Context, id: &str, enabled: bool) -> Outcome {

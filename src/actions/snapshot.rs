@@ -4,10 +4,10 @@
 use std::path::PathBuf;
 
 use super::Context;
-use crate::model::inspect::git::history::Commit;
 use crate::model::session::Session;
-use crate::system::git::{self, snapshot};
-use crate::system::problem::{Outcome, Problem};
+use am_core::problem::{Outcome, Problem};
+use am_explorer::git::history::Commit;
+use am_git::snapshot;
 
 /// 標題最多取這麼多字，完整的任務放在訊息裡
 const SUBJECT_CHARS: usize = 80;
@@ -27,7 +27,7 @@ pub fn take(context: &Context, session: &Session, prompt: &str) {
     if !context.config.enabled("snapshots") {
         return;
     }
-    let Some(top) = git::toplevel(&session.directory) else {
+    let Some(top) = am_git::toplevel(&session.directory) else {
         return;
     };
     let subject: String = prompt.trim().lines().next().unwrap_or_default().chars().take(SUBJECT_CHARS).collect();
@@ -41,8 +41,8 @@ fn scratch(context: &Context) -> PathBuf {
 
 /// 這個 session 每一回合的改動，新的在前
 pub fn turns(context: &Context, session: &Session) -> Outcome<Vec<Turn>> {
-    let top =
-        git::toplevel(&session.directory).ok_or_else(|| Problem::Refused("這裡不是 git repo，沒有快照".to_owned()))?;
+    let top = am_git::toplevel(&session.directory)
+        .ok_or_else(|| Problem::Refused("這裡不是 git repo，沒有快照".to_owned()))?;
     let snapshots = snapshot::list(&top, &session.id)?;
     if snapshots.is_empty() {
         return Ok(Vec::new());

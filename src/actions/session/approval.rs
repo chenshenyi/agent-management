@@ -8,8 +8,8 @@ use std::thread;
 use std::time::Duration;
 
 use crate::actions::Context;
-use crate::model::session::approval::{ANSWER, ASK, Answer, Ask, Incoming, handle, respond};
-use crate::system::problem::{Outcome, Problem};
+use am_chat::approval::{ANSWER, ASK, Answer, Ask, Incoming, handle, respond};
+use am_core::problem::{Outcome, Problem};
 
 const POLL: Duration = Duration::from_millis(200);
 
