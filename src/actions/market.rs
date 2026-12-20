@@ -13,8 +13,8 @@ use serde::{Deserialize, Serialize};
 use super::Context;
 use super::plugins::set_enabled;
 use crate::model::plugins::external::{
-    Extension, Listed, MANIFEST_FILE, MARKETPLACE_FILE, Manifest, Marketplace, PROTOCOL, Request, Response, Target,
-    parse_spec, source_url, valid_name, valid_source,
+    Listed, MANIFEST_FILE, MARKETPLACE_FILE, Manifest, Marketplace, PROTOCOL, Request, Response, Target, parse_spec,
+    source_url, valid_name, valid_source,
 };
 use crate::model::plugins::{exists, removable};
 use crate::system::plugins as process;
@@ -72,6 +72,16 @@ fn root(context: &Context) -> PathBuf {
 
 fn clones(context: &Context) -> PathBuf {
     context.local.cache().join("marketplaces")
+}
+
+/// 安裝、解除安裝後碰一下；開著的視窗看它的修改時間決定要不要重讀清單
+pub fn changed_marker(context: &Context) -> PathBuf {
+    root(context).join("changed")
+}
+
+fn mark_changed(context: &Context) -> Outcome {
+    let file = changed_marker(context);
+    fs::write(&file, "").map_err(|error| Problem::io("寫入", &file, &error))
 }
 
 fn known_file(context: &Context) -> PathBuf {
@@ -258,6 +268,7 @@ pub fn install(context: &Context, preview: &Preview) -> Outcome {
     );
     process::build(&preview.source, &destination, &target)?;
     write(&destination.join("install.json"), &record)?;
+    mark_changed(context)?;
     if let Some(id) = &one.manifest.replaces {
         set_enabled(context, id, false)?;
     }
@@ -270,6 +281,8 @@ pub fn uninstall(context: &Context, name: &str) -> Outcome {
         .find(|one| one.manifest.name == name)
         .ok_or_else(|| Problem::Refused(format!("沒有裝 {name}")))?;
     remove_directory(&home(context, name))?;
+    remove_directory(&root(context).join("data").join(name))?;
+    mark_changed(context)?;
     if let Some(id) = one.manifest.replaces.as_ref().filter(|_| one.restore) {
         set_enabled(context, id, true)?;
     }
@@ -292,14 +305,6 @@ pub fn ask(
     let program = home(context, &manifest.name).join("bin").join(&manifest.bin);
     let text = process::call(&program, &bytes, &context.local.cache().join("plugin-run"))?;
     serde_json::from_str(&text).map_err(|error| format!("{} 的回答看不懂：{error}", manifest.name))
-}
-
-/// 裝好、啟用、而且貢獻到 `extension` 的
-pub fn active(context: &Context, extension: Extension) -> Vec<Installed> {
-    installed(context)
-        .into_iter()
-        .filter(|one| one.manifest.contributes.contains(&extension) && context.config.enabled(&one.manifest.name))
-        .collect()
 }
 
 /// 名稱 → 裝好的 plugin

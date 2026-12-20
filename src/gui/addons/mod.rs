@@ -3,11 +3,12 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Debug, Formatter};
+use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use slint::{ComponentHandle as _, SharedString};
 
@@ -37,6 +38,10 @@ pub struct State {
     busy: RefCell<BTreeSet<(String, &'static str)>>,
     statuses: RefCell<BTreeMap<String, Response>>,
     chips: RefCell<BTreeMap<String, BTreeMap<String, String>>>,
+    /// 裝好的清單，與讀它時 `changed` 記號的修改時間；每秒只看一次修改時間
+    installed: RefCell<Option<(Option<SystemTime>, Vec<Installed>)>>,
+    /// 背景查詢最後一次的錯誤：plugin → 訊息
+    errors: RefCell<BTreeMap<String, String>>,
     /// 側欄上的 repo 與 worktree
     targets: RefCell<Vec<Target>>,
     /// 彈出視窗目前是哪個 plugin 的
@@ -54,6 +59,8 @@ impl Default for State {
             asked: RefCell::default(),
             busy: RefCell::default(),
             statuses: RefCell::default(),
+            installed: RefCell::default(),
+            errors: RefCell::default(),
             chips: RefCell::default(),
             targets: RefCell::default(),
             opened: RefCell::default(),
@@ -83,6 +90,11 @@ impl State {
             }
         }
         joined
+    }
+
+    /// 這個 plugin 背景查詢最後一次為什麼失敗
+    pub fn error(&self, name: &str) -> String {
+        self.errors.borrow().get(name).cloned().unwrap_or_default()
     }
 
     pub fn set_targets(&self, targets: Vec<Target>) {
@@ -117,11 +129,33 @@ fn due(gui: &Gui, plugin: &Installed, method: &'static str) -> bool {
     asked.is_none_or(|at| at.elapsed() >= Duration::from_secs(interval))
 }
 
+/// 裝好的 plugin；安裝或解除安裝過（視窗或命令列）才重讀
+fn installed(gui: &Gui) -> Vec<Installed> {
+    let context = gui.context.borrow();
+    let stamp = fs::metadata(market::changed_marker(&context)).and_then(|one| one.modified()).ok();
+    let mut cached = gui.addons.installed.borrow_mut();
+    match cached.as_ref() {
+        Some((seen, list)) if *seen == stamp => list.clone(),
+        _ => {
+            let list = market::installed(&context);
+            *cached = Some((stamp, list.clone()));
+            list
+        }
+    }
+}
+
 /// 約每秒一次：該問的 plugin 問一下，停用或解除安裝的拿掉
 pub fn poll(gui: &Gui) {
-    let context = gui.context.borrow().clone();
-    let status = market::active(&context, Extension::Statusbar);
-    let cards = market::active(&context, Extension::Card);
+    let all = installed(gui);
+    let active = |extension: Extension| -> Vec<Installed> {
+        let config = &gui.context.borrow().config;
+        all.iter()
+            .filter(|one| one.manifest.contributes.contains(&extension) && config.enabled(&one.manifest.name))
+            .cloned()
+            .collect()
+    };
+    let status = active(Extension::Statusbar);
+    let cards = active(Extension::Card);
     let gone = {
         let mut statuses = gui.addons.statuses.borrow_mut();
         let mut chips = gui.addons.chips.borrow_mut();
@@ -189,6 +223,13 @@ pub fn apply(gui: &Gui) {
 }
 
 fn answered(gui: &Gui, name: String, method: &'static str, answer: Result<Response, String>) {
+    // 背景查詢失敗只記著（plugin 的頁面看得到）；使用者自己按的動作才寫到訊息列
+    if method != "action" {
+        match &answer {
+            Ok(_) => gui.addons.errors.borrow_mut().remove(&name),
+            Err(problem) => gui.addons.errors.borrow_mut().insert(name.clone(), problem.clone()),
+        };
+    }
     match (method, answer) {
         ("card", Ok(found)) => {
             let chips: BTreeMap<String, String> = found.chips.into_iter().map(|one| (one.path, one.text)).collect();
@@ -208,7 +249,8 @@ fn answered(gui: &Gui, name: String, method: &'static str, answer: Result<Respon
             gui.addons.asked.borrow_mut().remove(&(name, "statusbar"));
             poll(gui);
         }
-        (_, Err(problem)) => gui.say(&problem),
+        ("action", Err(problem)) => gui.say(&problem),
+        (_, Err(_)) => {}
     }
 }
 

@@ -137,6 +137,10 @@ export component PluginsSection inherits VerticalLayout {
             vertical-alignment: center;
         }
     }
+    if Settings.plugin.id != "" && Settings.plugin-error != "": Caption {
+        text: "最後一次查詢失敗：" + Settings.plugin-error;
+        color: Theme.warning;
+    }
     if Settings.plugin.id != "" && Settings.plugin.external: HorizontalLayout {
         alignment: start;
         ActionButton {

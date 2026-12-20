@@ -13,7 +13,8 @@ use super::problem::{Outcome, Problem};
 
 /// plugin 回答最久等多久、最多讀多少
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
-const CALL_LIMIT: u64 = 64 * 1024;
+/// 卡片的回答隨 repo 數變大：幾千個 repo 也要放得下
+const CALL_LIMIT: u64 = 8 * 1024 * 1024;
 const POLL: Duration = Duration::from_millis(20);
 
 /// git 只走這些通訊協定：`ext::` 之類的會直接執行指令
@@ -104,9 +105,11 @@ pub fn call(program: &Path, request: &[u8], scratch: &Path) -> Result<String, St
     let mut command = Command::new(program);
     command.stdin(Stdio::piped()).stdout(output).stderr(Stdio::null()).current_dir(scratch);
     let outcome = command.spawn().map_err(failed).and_then(|mut child| {
+        // 另一條執行緒寫：請求比管線緩衝大、plugin 又不讀時，寫會卡住，逾時要照樣算
         if let Some(mut stdin) = child.stdin.take() {
+            let request = request.to_vec();
             // plugin 可以不讀 stdin 就結束
-            drop(stdin.write_all(request));
+            drop(thread::spawn(move || drop(stdin.write_all(&request))));
         }
         finish(&mut child)
     });
@@ -118,4 +121,21 @@ pub fn call(program: &Path, request: &[u8], scratch: &Path) -> Result<String, St
     }
     read.map_err(failed)?;
     Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::call;
+
+    #[test]
+    fn large_requests_and_answers_pass_and_unread_input_does_not_hang() {
+        let scratch = tempfile::tempdir().unwrap();
+        let request = vec![b'x'; 1 << 20];
+        // cat 把讀到的原樣印出來；true 完全不讀就結束
+        let echoed = call(Path::new("/bin/cat"), &request, scratch.path()).unwrap();
+        assert_eq!(echoed.len(), request.len());
+        assert_eq!(call(Path::new("/usr/bin/true"), &request, scratch.path()).unwrap(), "");
+    }
 }

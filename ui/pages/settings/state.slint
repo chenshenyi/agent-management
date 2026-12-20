@@ -79,6 +79,8 @@ export global Settings {
     in-out property <string> search;
     in property <PluginRow> plugin;
     in-out property <string> plugin-tags;
+    // 外部 plugin 背景查詢最後一次的錯誤；沒有是空的
+    in property <string> plugin-error;
     callback filter-plugins();
     callback open-plugin(string);
     callback save-tags(string, string);

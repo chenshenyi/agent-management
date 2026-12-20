@@ -98,6 +98,7 @@ pub fn open(gui: &Gui, window: &AppWindow, id: &str) {
         Some((external_row(&one, &plugins), tags))
     });
     let (shown, tags) = found.unwrap_or_default();
+    settings.set_plugin_error(gui.addons.error(id).into());
     settings.set_plugin(shown);
     settings.set_plugin_tags(tags.join(", ").into());
 }
