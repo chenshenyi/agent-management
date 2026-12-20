@@ -213,4 +213,32 @@ mod tests {
         }
         assert!(Definition::parse("names = [\"x\"]").unwrap_err().contains("extensions"));
     }
+
+    /// 別人寫的規則：過得了 `parse` 的，上色時都不能讓程式中止
+    #[test]
+    fn odd_but_accepted_rules_never_crash() {
+        let odd = [r"\b", r"\b\w*?", r"x*\b", r"\\", r"\p{Han}", r"(?m)$a?.", r"(?i)\b(?:a|中)", r".", r"\s+", r"é|́"];
+        let lines = ["", "a", "中文 é a\\", "\\\\", "xx  ", "/* a */ \"b\\\"", "  ", "é́"];
+        let quoted = |text: &str| format!("'''{text}'''");
+        let mut accepted = 0;
+        for start in odd {
+            for end in odd {
+                for escapable in [false, true] {
+                    let (first, last) = (quoted(start), quoted(end));
+                    let text = format!(
+                        "extensions = [\"x\"]\n[[keywords]]\nkind = \"keyword\"\npattern = {last}\n\
+                         [[blocks]]\nkind = \"string\"\nstart = {first}\nend = {last}\nescapable = {escapable}"
+                    );
+                    let Ok(definition) = Definition::parse(&text) else { continue };
+                    accepted += 1;
+                    let rows = definition.highlight("x", &lines);
+                    for (row, line) in rows.iter().zip(lines) {
+                        let joined: String = row.iter().map(|(part, _)| part.as_str()).collect();
+                        assert_eq!(joined, line, "{start} {end}");
+                    }
+                }
+            }
+        }
+        assert!(accepted > 50, "{accepted}");
+    }
 }

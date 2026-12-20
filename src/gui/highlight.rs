@@ -1,6 +1,10 @@
 //! 語法上色接到畫面：挑啟用中的語言、把 diff 的行分段上色、片段變成 `StyledText`。
 
+use std::cell::RefCell;
+use std::fs;
 use std::iter;
+use std::sync::Arc;
+use std::time::SystemTime;
 
 use am_diff::{Kind as LineKind, Line};
 use am_highlight::{BUILT_IN, Definition, Kind};
@@ -16,9 +20,31 @@ pub type Spans = Vec<(String, Kind)>;
 #[derive(Debug, Default)]
 pub struct Languages(Vec<Definition>);
 
+/// 讀一次留著；安裝、解除安裝或停用清單變了才重讀（跟 `addons` 一樣只看記號的修改時間）
+#[derive(Debug, Default)]
+pub struct Cache(RefCell<Option<(Stamp, Arc<Languages>)>>);
+
+type Stamp = (Option<SystemTime>, Vec<String>);
+
+impl Cache {
+    pub fn current(&self, context: &Context) -> Arc<Languages> {
+        let changed = fs::metadata(plugins::changed_marker(context)).and_then(|one| one.modified()).ok();
+        let stamp = (changed, context.config.plugins.disabled.clone());
+        let mut held = self.0.borrow_mut();
+        if let Some((seen, languages)) = held.as_ref()
+            && *seen == stamp
+        {
+            return Arc::clone(languages);
+        }
+        let languages = Arc::new(Languages::enabled(context));
+        *held = Some((stamp, Arc::clone(&languages)));
+        languages
+    }
+}
+
 impl Languages {
     /// 市集裝的排在前面（同一個副檔名以它為準）
-    pub fn enabled(context: &Context) -> Self {
+    fn enabled(context: &Context) -> Self {
         let config = &context.config;
         let installed = plugins::languages(context);
         let built_in = BUILT_IN.iter().filter(|(id, _)| config.enabled(id)).map(|&(_, text)| text);

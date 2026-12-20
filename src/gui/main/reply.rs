@@ -5,11 +5,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use slint::{ComponentHandle as _, StyledText};
 
 use super::view::list;
-use crate::actions::Context;
 use crate::gui::highlight::{self, Languages};
 use crate::gui::ui::{AppWindow, MarkdownBlock, MarkdownColumn, Reply};
 use crate::gui::{Gui, inspector};
@@ -24,9 +24,8 @@ const CODE_COLOR: &str = "#c0662b";
 pub struct Links {
     directory: PathBuf,
     files: Vec<(PathBuf, u32)>,
-    languages: Languages,
-    /// 排版時停用的 plugin；改了要重排
-    disabled: Vec<String>,
+    /// 排版時用的語言；換了一份要重排
+    languages: Arc<Languages>,
 }
 
 /// 回覆裡的連結指到哪裡；編號就是 `am-file:` 後面那個數字
@@ -103,16 +102,14 @@ impl Links {
 }
 
 /// 回覆或資料夾變了才重排：每次重讀都換掉的話，捲動位置會回到開頭
-pub fn show(state: &State, window: &AppWindow, source: &str, directory: &Path, context: &Context) {
+pub fn show(state: &State, window: &AppWindow, source: &str, directory: &Path, languages: &Arc<Languages>) {
     let reply = window.global::<Reply<'_>>();
     let mut links = state.0.borrow_mut();
-    let disabled = &context.config.plugins.disabled;
-    if reply.get_source() == source && links.directory == directory && links.disabled == *disabled {
+    if reply.get_source() == source && links.directory == directory && Arc::ptr_eq(&links.languages, languages) {
         return;
     }
-    let languages = Languages::enabled(context);
-    let disabled = disabled.clone();
-    *links = Links { directory: directory.to_path_buf(), files: Vec::new(), languages, disabled };
+    let languages = Arc::clone(languages);
+    *links = Links { directory: directory.to_path_buf(), files: Vec::new(), languages };
     reply.set_source(source.into());
     let blocks = am_markdown::blocks(source).into_iter().map(|found| links.block(found)).collect();
     reply.set_blocks(list(blocks));
