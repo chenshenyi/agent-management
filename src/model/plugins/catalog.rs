@@ -67,7 +67,12 @@ pub const PLUGINS: [Plugin; 19] = [
         "Markdown 回覆",
         "把最後一則回覆照 markdown 排版顯示",
         &["中間區"],
-        &["crates/features/markdown/src/lib.rs", "src/gui/main/reply.rs", "ui/pages/markdown.slint"],
+        &[
+            "crates/features/markdown/src/lib.rs",
+            "crates/features/markdown/src/inline.rs",
+            "src/gui/main/reply.rs",
+            "ui/pages/markdown.slint",
+        ],
     ),
     plugin(
         "quote",

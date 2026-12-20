@@ -1,8 +1,12 @@
 //! 把 markdown 切成一塊一塊，畫面各用各的樣子排。行內樣式（粗體、連結、清單符號）留在原文裡給畫面解析；
 //! 畫面解析不了的東西（標題、程式碼、表格、引用、分隔線）在這裡分出來。
 
+mod inline;
+
+use std::mem;
 use std::ops::Range;
 
+pub use inline::{FILE_LINK, decorate, escape, location};
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,8 +15,10 @@ pub enum Block {
     Text(String),
     /// 第幾級與去掉標記的文字
     Heading(u8, String),
-    /// 程式碼區塊的內容或表格的原文：照原樣用等寬字顯示
+    /// 程式碼區塊的內容：照原樣用等寬字顯示
     Code(String),
+    /// 表格各列的儲存格（markdown 原文）；第一列是標頭
+    Table(Vec<Vec<String>>),
     /// 引用裡的 markdown 原文（去掉 `>`）
     Quote(String),
     Rule,
@@ -22,6 +28,7 @@ pub enum Block {
 enum Open {
     Heading(u8, String),
     Code(String),
+    Table(Vec<Vec<String>>),
 }
 
 #[derive(Default)]
@@ -48,10 +55,35 @@ impl Splitter {
         self.pending = self.pending.max(end);
     }
 
+    /// 開始收一塊要讀裡面事件的區塊
+    fn begin(&mut self, source: &str, range: &Range<usize>, open: Open) {
+        self.flush(source, range.start);
+        self.pending = range.end;
+        self.open = Some(open);
+    }
+
     fn special(&mut self, source: &str, range: &Range<usize>, block: Block) {
         self.flush(source, range.start);
         self.blocks.push(block);
         self.pending = range.end;
+    }
+
+    /// 表格裡面的事件：收各列的儲存格
+    fn cell(&mut self, source: &str, event: &Event<'_>, range: Range<usize>) {
+        let Some(Open::Table(rows)) = &mut self.open else {
+            return;
+        };
+        if matches!(event, Event::Start(Tag::TableHead | Tag::TableRow)) {
+            rows.push(Vec::new());
+        } else if matches!(event, Event::Start(Tag::TableCell))
+            && let Some(row) = rows.last_mut()
+        {
+            row.push(source.get(range).unwrap_or_default().trim().trim_matches('|').trim().to_owned());
+        } else if matches!(event, Event::End(TagEnd::Table)) {
+            let finished = mem::take(rows);
+            self.open = None;
+            self.blocks.push(Block::Table(finished));
+        }
     }
 
     fn take(&mut self, source: &str, event: Event<'_>, range: Range<usize>) {
@@ -63,31 +95,24 @@ impl Splitter {
             }
             return;
         }
+        if matches!(self.open, Some(Open::Table(_))) {
+            return self.cell(source, &event, range);
+        }
         match event {
             Event::Start(Tag::BlockQuote(_)) => {
                 let quoted = unquoted(source.get(range.clone()).unwrap_or_default());
                 self.special(source, &range, Block::Quote(quoted));
                 self.inside = 1;
             }
-            Event::Start(Tag::Table(_)) => {
-                let table = source.get(range.clone()).unwrap_or_default().trim_end().to_owned();
-                self.special(source, &range, Block::Code(table));
-                self.inside = 1;
-            }
+            Event::Start(Tag::Table(_)) => self.begin(source, &range, Open::Table(Vec::new())),
             Event::Start(Tag::Heading { level, .. }) => {
-                self.flush(source, range.start);
-                self.pending = range.end;
-                self.open = Some(Open::Heading(depth_of(level), String::new()));
+                self.begin(source, &range, Open::Heading(depth_of(level), String::new()));
             }
-            Event::Start(Tag::CodeBlock(_)) => {
-                self.flush(source, range.start);
-                self.pending = range.end;
-                self.open = Some(Open::Code(String::new()));
-            }
+            Event::Start(Tag::CodeBlock(_)) => self.begin(source, &range, Open::Code(String::new())),
             Event::End(TagEnd::Heading(_) | TagEnd::CodeBlock) => match self.open.take() {
                 Some(Open::Heading(level, text)) => self.blocks.push(Block::Heading(level, text)),
                 Some(Open::Code(text)) => self.blocks.push(Block::Code(text.trim_end_matches('\n').to_owned())),
-                None => {}
+                Some(Open::Table(_)) | None => {}
             },
             Event::Text(text) | Event::Code(text) => {
                 if let Some(Open::Heading(_, collected) | Open::Code(collected)) = &mut self.open {
@@ -167,7 +192,7 @@ mod tests {
             code("fn main() {}\n    // 縮排"),
             Block::Rule,
             Block::Quote("引用\n兩行".to_owned()),
-            code("| a | b |\n|---|---|\n| 1 | 2 |"),
+            Block::Table(vec![vec!["a".to_owned(), "b".to_owned()], vec!["1".to_owned(), "2".to_owned()]]),
         ];
         assert_eq!(blocks(source), expected);
     }

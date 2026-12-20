@@ -2,13 +2,20 @@
 import { Theme } from "../theme.slint";
 import { Body, Heading, SelectableText } from "../controls/field.slint";
 
+export struct MarkdownColumn {
+    cells: [styled-text],
+}
+
 export struct MarkdownBlock {
-    // 0 段落與清單、1 標題、2 程式碼與表格、3 引用、4 分隔線
+    // 0 段落與清單、1 標題、2 程式碼、3 引用、4 分隔線、5 表格
     kind: int,
     // 標題的級數
     level: int,
     text: string,
     styled: styled-text,
+    // 表格：一欄一欄排，欄寬就是最寬那一格
+    columns: [MarkdownColumn],
+    rows: int,
 }
 
 export global Reply {
@@ -16,6 +23,42 @@ export global Reply {
     in-out property <string> source;
     in property <[MarkdownBlock]> blocks;
     callback open-link(string);
+}
+
+// 表格一列的高度：各欄分開排，固定高度列才對得齊
+component Table inherits Flickable {
+    in property <MarkdownBlock> block;
+    private property <length> row-height: 26px;
+    height: root.block.rows * root.row-height;
+    content-width: max(self.width, columns.preferred-width);
+    columns := HorizontalLayout {
+        alignment: start;
+        for column in root.block.columns: VerticalLayout {
+            for cell[row] in column.cells: Rectangle {
+                height: root.row-height;
+                preferred-width: text.preferred-width + 20px;
+                border-color: Theme.border;
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: row == 0 ? Theme.secondary : Theme.border;
+                }
+                text := StyledText {
+                    x: 10px;
+                    y: (parent.height - self.height) / 2;
+                    width: self.preferred-width;
+                    text: cell;
+                    max-lines: 1;
+                    default-color: Theme.text;
+                    default-font-size: Theme.font-body;
+                    link-color: Theme.accent;
+                    link-clicked(link) => {
+                        Reply.open-link(link);
+                    }
+                }
+            }
+        }
+    }
 }
 
 // 可以選取與 Cmd+C 的一段排版文字
@@ -79,6 +122,9 @@ export component Markdown inherits VerticalLayout {
                 text: block.styled;
                 tint: Theme.secondary;
             }
+        }
+        if block.kind == 5: Table {
+            block: block;
         }
         if block.kind == 4: Rectangle {
             height: 1px;

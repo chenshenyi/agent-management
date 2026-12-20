@@ -83,6 +83,7 @@ struct Gui {
     settings_target: RefCell<Option<PathBuf>>,
     /// 外部 plugin
     addons: addons::State,
+    reply: reply::State,
     panel: Panel,
     /// 持有期間命令列知道視窗開著
     _window_lock: Option<File>,
@@ -172,7 +173,8 @@ impl Gui {
                     let tracking = tracked.then_some(&*self.tracking);
                     self.addons.set_targets(cards::external_targets(&frame));
                     let extra = self.addons.chips();
-                    view::apply(&window, frame, &Chips { display, forge: &self.forge, tracking, extra: &extra });
+                    let chips = Chips { display, forge: &self.forge, tracking, extra: &extra };
+                    view::apply(&window, frame, &chips, &self.reply);
                 }
             }
             Ok(_) => self.refresh(),
@@ -326,6 +328,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         completion: completion::State::default(),
         settings_target: RefCell::default(),
         addons: addons::State::default(),
+        reply: reply::State::default(),
         panel,
         _window_lock: window_lock,
         seen: Cell::default(),
@@ -336,7 +339,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     completion::bind(&window, &gui);
     addons::bind(&window, &gui);
     quote::bind(&window, &gui);
-    reply::bind(&window);
+    reply::bind(&window, &gui);
     dialogs::bind(&window, &gui);
     settings::bind(&window, &gui);
     inspector::bind(&window, &gui);

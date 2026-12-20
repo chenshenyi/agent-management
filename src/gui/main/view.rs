@@ -164,12 +164,13 @@ pub fn compute(
 }
 
 /// 把算好的結果放上視窗。不碰表單，輸入到一半不會被重設
-pub fn apply(window: &AppWindow, frame: Frame, chips: &Chips<'_>) {
+pub fn apply(window: &AppWindow, frame: Frame, chips: &Chips<'_>, replies: &reply::State) {
     let rows = cards::build(&frame.lines, &frame.roots, &frame.selected, chips);
     sync(&window.get_rows(), rows, cards::same, |new| window.set_rows(new));
     window.set_selected(frame.selected.as_str().into());
+    let directory = frame.detail.as_ref().map_or_default(|one| one.session.directory.clone());
     let shown = frame.detail.map_or_default(detail);
-    reply::show(window, &shown.last_reply);
+    reply::show(replies, window, &shown.last_reply, &directory);
     window.set_detail(shown);
 }
 

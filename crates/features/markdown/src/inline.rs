@@ -1,0 +1,146 @@
+//! 行內寫法的改寫：行內程式碼換成有顏色的字（畫面元件畫的底色框偏矮），指到檔案的文字變成可以點的連結。
+
+use std::ops::Range;
+
+use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+
+/// 連結的位址開頭；後面是 `file` 回傳的編號
+pub const FILE_LINK: &str = "am-file:";
+
+/// ASCII 標點全部加反斜線，原文才不會被當成 markdown 或 HTML
+#[must_use]
+pub fn escape(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for letter in text.chars() {
+        if letter.is_ascii_punctuation() {
+            escaped.push('\\');
+        }
+        escaped.push(letter);
+    }
+    escaped
+}
+
+/// `路徑:行`、`路徑#L行` 拆成路徑與行號（沒有是 0）
+#[must_use]
+pub fn location(text: &str) -> (&str, u32) {
+    let split = text.split_once("#L").or_else(|| text.split_once(':'));
+    let Some((path, rest)) = split else {
+        return (text, 0);
+    };
+    // `:12:3`、`#L12-L20` 只看第一個數字
+    let digits = rest.split(|letter: char| !letter.is_ascii_digit()).next().unwrap_or_default();
+    digits.parse().map_or((text, 0), |line| (path, line))
+}
+
+fn part_of_path(letter: char) -> bool {
+    letter.is_ascii_alphanumeric() || "_-./~:#".contains(letter)
+}
+
+/// 一段文字裡看起來像路徑的部分（有 `/` 或 `.`）
+fn paths(text: &str) -> Vec<Range<usize>> {
+    let mut found = Vec::new();
+    let mut start = None;
+    for (index, letter) in text.char_indices().chain([(text.len(), ' ')]) {
+        if part_of_path(letter) {
+            start.get_or_insert(index);
+        } else if let Some(begin) = start.take() {
+            let word = text.get(begin..index).unwrap_or_default().trim_end_matches(['.', ':', '-', '#']);
+            if word.contains(['/', '.']) && !word.contains("//") {
+                found.push(begin..begin.saturating_add(word.len()));
+            }
+        }
+    }
+    found
+}
+
+fn colored(text: &str, color: &str) -> String {
+    format!("<font color=\"{color}\">{}</font>", escape(text))
+}
+
+/// `file` 收到可能是檔案位置的字（`路徑`、`路徑:行`），指得到檔案就回傳它的編號
+#[must_use]
+pub fn decorate(source: &str, code_color: &str, mut file: impl FnMut(&str) -> Option<usize>) -> String {
+    let link = |label: &str, index: usize| format!("[{label}]({FILE_LINK}{index})");
+    let mut changes: Vec<(Range<usize>, String)> = Vec::new();
+    // 目前這個連結：原文範圍、目的地、裡面的字
+    let mut inside: Option<(Range<usize>, String, String)> = None;
+    for (event, range) in Parser::new(source).into_offset_iter() {
+        if let Event::Start(Tag::Link { dest_url, .. }) = &event {
+            inside = Some((range, dest_url.to_string(), String::new()));
+        } else if matches!(event, Event::End(TagEnd::Link)) {
+            let Some((whole, destination, label)) = inside.take() else {
+                continue;
+            };
+            if !destination.contains("://")
+                && let Some(index) = file(&destination)
+            {
+                changes.push((whole, link(&escape(&label), index)));
+            }
+        } else if let Event::Code(text) = &event {
+            if let Some((_, _, label)) = &mut inside {
+                label.push_str(text);
+                changes.push((range, colored(text, code_color)));
+                continue;
+            }
+            let shown = colored(text, code_color);
+            changes.push((range, file(text).map_or_else(|| shown.clone(), |index| link(&shown, index))));
+        } else if let Event::Text(text) = &event {
+            if let Some((_, _, label)) = &mut inside {
+                label.push_str(text);
+            } else if source.get(range.clone()) == Some(text.as_ref()) {
+                for found in paths(text) {
+                    let word = text.get(found.clone()).unwrap_or_default();
+                    if let Some(index) = file(word) {
+                        let start = range.start.saturating_add(found.start);
+                        let end = range.start.saturating_add(found.end);
+                        changes.push((start..end, link(&escape(word), index)));
+                    }
+                }
+            }
+        }
+    }
+    // 整個連結換掉時，裡面的改動就不用了
+    changes.sort_by_key(|(range, _)| (range.start, usize::MAX.saturating_sub(range.end)));
+    let mut result = String::with_capacity(source.len());
+    let mut copied = 0;
+    for (range, replacement) in changes {
+        if range.start < copied {
+            continue;
+        }
+        result.push_str(source.get(copied..range.start).unwrap_or_default());
+        result.push_str(&replacement);
+        copied = range.end;
+    }
+    result.push_str(source.get(copied..).unwrap_or_default());
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{decorate, location};
+
+    fn known(name: &str) -> Option<usize> {
+        ["src/a.rs", "src/a.rs:12", "my_file.txt"].iter().position(|one| *one == name)
+    }
+
+    #[test]
+    fn locations_split_into_path_and_line() {
+        assert_eq!(location("src/a.rs:12"), ("src/a.rs", 12));
+        assert_eq!(location("a.rs#L3-L9"), ("a.rs", 3));
+        assert_eq!(location("a.rs:12:4"), ("a.rs", 12));
+        assert_eq!(location("std::fs"), ("std::fs", 0));
+    }
+
+    #[test]
+    fn files_become_links_and_code_gets_a_color() {
+        let shown = |source| decorate(source, "#111111", known);
+        assert_eq!(shown("看 src/a.rs:12。"), "看 [src\\/a\\.rs\\:12](am-file:1)。");
+        assert_eq!(shown("`src/a.rs`"), "[<font color=\"#111111\">src\\/a\\.rs</font>](am-file:0)");
+        assert_eq!(shown("`ls <x>`"), "<font color=\"#111111\">ls \\<x\\></font>");
+        assert_eq!(shown("[這裡](src/a.rs)"), "[這裡](am-file:0)");
+        assert_eq!(shown("my_file.txt."), "[my\\_file\\.txt](am-file:2)。".replace('。', "."));
+        for untouched in ["[網站](https://example.com/src/a.rs)", "https://example.com/x.rs", "沒有 other.rs"] {
+            assert_eq!(shown(untouched), untouched);
+        }
+    }
+}
