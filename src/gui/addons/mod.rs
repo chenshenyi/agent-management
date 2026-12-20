@@ -1,5 +1,7 @@
 //! 視窗裡的外部 plugin：照各自的間隔在背景問它們，把回答放上狀態列與側欄卡片；加市集、安裝也在背景做。
 
+pub mod tab;
+
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Debug, Formatter};
@@ -26,6 +28,8 @@ const INTERVAL: u64 = 30;
 enum Done {
     /// plugin 的回答；`method` 是 `statusbar`、`card` 或 `action`
     Answer(String, &'static str, Box<Result<Response, String>>),
+    /// 分頁的回答；帶世代編號
+    Tab(u64, Box<Result<Response, String>>),
     /// 市集操作或安裝做完：給使用者看的一句話
     Changed(Result<String, String>),
 }
@@ -46,6 +50,7 @@ pub struct State {
     targets: RefCell<Vec<Target>>,
     /// 彈出視窗目前是哪個 plugin 的
     opened: RefCell<String>,
+    pub tab: tab::State,
     /// 等使用者確認的安裝
     pub pending: RefCell<Option<Preview>>,
     /// 市集操作或安裝進行中
@@ -64,6 +69,7 @@ impl Default for State {
             chips: RefCell::default(),
             targets: RefCell::default(),
             opened: RefCell::default(),
+            tab: tab::State::default(),
             pending: RefCell::default(),
             working: Cell::default(),
         }
@@ -147,6 +153,7 @@ fn installed(gui: &Gui) -> Vec<Installed> {
 
 /// 約每秒一次：該問的 plugin 問一下，停用或解除安裝的拿掉
 pub fn poll(gui: &Gui) {
+    tab::buttons(gui);
     let all = installed(gui);
     let active = |extension: Extension| -> Vec<Installed> {
         let config = &gui.context.borrow().config;
@@ -214,6 +221,7 @@ pub fn apply(gui: &Gui) {
                 gui.addons.busy.borrow_mut().remove(&(name.clone(), method));
                 answered(gui, name, method, *answer);
             }
+            Done::Tab(generation, answer) => tab::answered(gui, generation, *answer),
             Done::Changed(outcome) => {
                 gui.addons.working.set(false);
                 gui.addons.asked.borrow_mut().clear();
@@ -267,6 +275,7 @@ pub fn run(gui: &Gui, work: impl FnOnce(&Context) -> Result<String, String> + Se
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    tab::bind(window, gui);
     let system = window.global::<System<'_>>();
     let opening = Rc::clone(gui);
     system.on_open_extra(move |name| {

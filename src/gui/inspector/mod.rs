@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use slint::ComponentHandle as _;
 
 use super::Gui;
+use super::addons;
 use super::main::features;
 use super::ui::{AppWindow, Inspector};
 use crate::actions::inspect::Target;
@@ -82,6 +83,13 @@ pub struct State {
     spent: Duration,
     cancel: Arc<AtomicBool>,
     channel: (Sender<Loaded>, Receiver<Loaded>),
+}
+
+impl State {
+    /// 右側欄目前看的資料夾
+    pub fn directory(&self) -> Option<PathBuf> {
+        self.target.as_ref().map(|one| one.directory.clone())
+    }
 }
 
 impl Default for State {
@@ -162,6 +170,10 @@ pub fn refresh(gui: &Gui) {
     };
     let inspector = window.global::<Inspector<'_>>();
     if !inspector.get_right_open() || gui.inspector.borrow().target.is_none() {
+        return;
+    }
+    // 外部分頁不跟著定時重讀：內容在切換資料夾、點擊與打字時更新
+    if !inspector.get_external_tab().is_empty() {
         return;
     }
     let tab = inspector.get_tab();
@@ -261,6 +273,7 @@ pub fn follow_selection(gui: &Gui) {
     if gui.enabled("past") {
         past::reload(gui);
     }
+    addons::tab::refresh(gui, None);
     refresh(gui);
 }
 

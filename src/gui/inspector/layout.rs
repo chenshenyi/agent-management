@@ -31,6 +31,7 @@ pub fn layout_changed(gui: &Gui) {
             left_width: pixels(inspector.get_left_width(), LEFT_WIDTH),
             right_width: pixels(inspector.get_right_width(), RIGHT_WIDTH),
             tab,
+            external_tab: Some(inspector.get_external_tab().to_string()).filter(|name| !name.is_empty()),
             search: SearchOptions {
                 regex: inspector.get_regex(),
                 case_sensitive: inspector.get_case_sensitive(),
@@ -112,6 +113,7 @@ pub fn set_width(gui: &Gui, side: Side, width: u16) {
 pub fn set_tab(gui: &Gui, tab: Tab) {
     with_window(gui, |_, inspector| {
         inspector.set_right_open(true);
+        inspector.set_external_tab(SharedString::new());
         inspector.set_tab(tab_index(tab));
     });
     layout_changed(gui);
@@ -166,6 +168,7 @@ pub fn restore(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.set_left_width(f32::from(layout.left_width.clamp(LEFT_WIDTH.0, LEFT_WIDTH.1)));
     inspector.set_right_width(f32::from(layout.right_width.clamp(RIGHT_WIDTH.0, RIGHT_WIDTH.1)));
     inspector.set_tab(tab_index(layout.tab));
+    inspector.set_external_tab(layout.external_tab.unwrap_or_default().into());
     let search = layout.search;
     inspector.set_regex(search.regex);
     inspector.set_case_sensitive(search.case_sensitive);

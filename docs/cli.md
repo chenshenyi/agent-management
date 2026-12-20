@@ -54,6 +54,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 解除安裝 | `plugin uninstall <名稱>` | |
 | 外部 plugin 的狀態列一格與它的動作 | `plugin status <名稱>`、`plugin action <名稱> <動作>` | `{text, lines, actions, message}` |
 | 外部 plugin 在卡片上的字 | `plugin card <名稱> [--dir]` | `{chips: [{path, text}]}` |
+| 外部 plugin 的分頁：內容、打字、點一列 | `plugin tab <名稱> [--dir] [--input <字>] [--item <列>]` | `{placeholder, rows, open, message}` |
+| 切到外部分頁 | `ui plugin-tab <名稱>` | |
 | 改 plugin 的 tag（清空回到預設） | `config set plugins.tags.<id> <tag>…`、`config unset plugins.tags.<id>` | |
 | 底部狀態列與用量頁（`ui usage` 打開） | `usage [--days <n>]` | `{quota: {updated_at, limits: [{kind, percent, resets_at, model, tokens}]}, today, total, days, models, projects}`，每組是 `{name, tokens: {input, output, cache_write, cache_read, replies}}` |
 | 狀態列的 CPU（點開是系統效能）、打開活動監視器 | `system [--activity-monitor]` | `{cpu, lines}`（`cpu` 是 0～1） |

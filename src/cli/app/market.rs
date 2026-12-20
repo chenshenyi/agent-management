@@ -1,5 +1,6 @@
 //! 市集與外部 plugin 的命令。
 
+use std::fs;
 use std::iter;
 use std::path::Path;
 use std::slice;
@@ -104,6 +105,33 @@ pub fn card(context: &Context, output: Output, name: &str, directory: &Path) -> 
     let target = Target { path: top.display().to_string(), branch };
     let found = answer(context, name, "card", &Query { targets: vec![target], ..Query::default() })?;
     let lines: Vec<String> = found.chips.iter().map(|one| one.text.clone()).collect();
+    output.emit(&json!(found), &lines);
+    Ok(())
+}
+
+pub fn tab(
+    context: &Context,
+    output: Output,
+    name: &str,
+    directory: &Path,
+    input: Option<String>,
+    item: Option<String>,
+) -> Outcome {
+    let directory = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
+    let query = Query { directory: Some(directory), input, item, ..Query::default() };
+    let found = answer(context, name, "tab", &query)?;
+    let lines: Vec<String> = found
+        .rows
+        .iter()
+        .map(|row| {
+            format!(
+                "{}{}  {}",
+                "  ".repeat(usize::try_from(row.depth.min(20)).unwrap_or_default()),
+                row.text,
+                row.detail
+            )
+        })
+        .collect();
     output.emit(&json!(found), &lines);
     Ok(())
 }

@@ -60,6 +60,10 @@ pub enum Command {
         side: Side,
         open: bool,
     },
+    /// 右側欄切到外部 plugin 的分頁
+    ExternalTab {
+        name: String,
+    },
     /// 右側欄切到某個分頁（收合時展開）
     Tab {
         tab: Tab,
@@ -188,6 +192,8 @@ pub struct Layout {
     pub left_width: u16,
     pub right_width: u16,
     pub tab: Tab,
+    /// 開著的外部分頁（plugin 名稱）；`None` 是內建分頁
+    pub external_tab: Option<String>,
     pub search: SearchOptions,
     pub search_view: ListStyle,
     pub changes_view: ListStyle,
@@ -222,6 +228,7 @@ impl Default for Layout {
             left_width: 300,
             right_width: 360,
             tab: Tab::default(),
+            external_tab: None,
             search: SearchOptions::default(),
             search_view: ListStyle::default(),
             changes_view: ListStyle::default(),

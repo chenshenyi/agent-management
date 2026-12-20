@@ -29,7 +29,7 @@
 | `cli/` | 參數解析與輸出：`app/`（設定、視窗）、`work/`（session、worktree、檔案、git、待辦） |
 | `gui/main/` | 左側欄與中間區：`cards`（卡片）、`view`（資料計算）、`events`、`external`（命令列送來的視窗命令）、`forge`（MR 快取）、`usage`（狀態列與用量頁） |
 | `gui/inspector/` | 右側欄與檔案畫面：`tabs/`（文件、搜尋、Git、待辦，檔案操作 `ops`）、`viewer`、`layout`、`selection`、`past` |
-| `gui/addons/` | 外部 plugin：背景輪詢、狀態列與卡片、市集工作 |
+| `gui/addons/` | 外部 plugin：背景輪詢、狀態列與卡片、分頁（`tab`）、市集工作 |
 | `gui/` 其他 | `dialogs/`、`settings/`、`chrome`（標題列與紅黃綠按鈕） |
 | `ui/` | `controls/`（自繪元件）、`pages/`、`dialogs/`、`icons/` |
 | `bench/` | 假資料與壓測（獨立的 crate） |

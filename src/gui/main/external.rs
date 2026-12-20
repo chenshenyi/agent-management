@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use slint::ComponentHandle as _;
 
 use super::super::ui::Usage;
-use super::super::{Gui, inspector, settings};
+use super::super::{Gui, addons, inspector, settings};
 use super::events::{self, DIRECTORY_PREFIX};
 use super::{quote, system};
 use crate::model::panel::Command;
@@ -86,6 +86,7 @@ pub fn run_panel_commands(gui: &Gui) {
             }
             Command::Sidebar { side, open } => inspector::set_sidebar(gui, side, open),
             Command::Tab { tab } => inspector::set_tab(gui, tab),
+            Command::ExternalTab { name } => addons::tab::select(gui, &name),
             Command::Width { side, width } => inspector::set_width(gui, side, width),
             Command::View { path, line } => inspector::show_file(gui, &path, line),
             Command::Commit { directory, hash } => {

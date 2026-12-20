@@ -160,57 +160,79 @@ export component TitleBar inherits Rectangle {
                 padding-left: 10px;
                 padding-right: 10px;
                 spacing: 2px;
-                if Features.files: TabButton {
-                    icon: @image-url("../icons/folder.svg");
-                    text: "文件";
-                    checked: Inspector.tab == 0;
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        Inspector.tab = 0;
-                        Inspector.layout-changed();
+                // 分頁多到放不下時左右捲動，收合按鈕固定在右端
+                Flickable {
+                    horizontal-stretch: 1;
+                    content-width: max(self.width, strip.preferred-width);
+                    strip := HorizontalLayout {
+                        alignment: start;
+                        spacing: 2px;
+                        if Features.files: TabButton {
+                            icon: @image-url("../icons/folder.svg");
+                            text: "文件";
+                            checked: Inspector.tab == 0 && Inspector.external-tab == "";
+                            y: (parent.height - self.height) / 2;
+                            clicked => {
+                                Inspector.external-tab = "";
+                                Inspector.tab = 0;
+                                Inspector.layout-changed();
+                            }
+                        }
+                        if Features.search: TabButton {
+                            icon: @image-url("../icons/search.svg");
+                            text: "搜尋";
+                            checked: Inspector.tab == 1 && Inspector.external-tab == "";
+                            y: (parent.height - self.height) / 2;
+                            clicked => {
+                                Inspector.external-tab = "";
+                                Inspector.tab = 1;
+                                Inspector.layout-changed();
+                            }
+                        }
+                        if Features.git: TabButton {
+                            icon: @image-url("../icons/git.svg");
+                            text: "Git";
+                            checked: Inspector.tab == 2 && Inspector.external-tab == "";
+                            y: (parent.height - self.height) / 2;
+                            clicked => {
+                                Inspector.external-tab = "";
+                                Inspector.tab = 2;
+                                Inspector.layout-changed();
+                            }
+                        }
+                        if Features.todo: TabButton {
+                            icon: @image-url("../icons/todo.svg");
+                            text: "待辦";
+                            checked: Inspector.tab == 3 && Inspector.external-tab == "";
+                            y: (parent.height - self.height) / 2;
+                            clicked => {
+                                Inspector.external-tab = "";
+                                Inspector.tab = 3;
+                                Inspector.layout-changed();
+                            }
+                        }
+                        if Inspector.session && Features.snapshots: TabButton {
+                            icon: @image-url("../icons/list.svg");
+                            text: "改動";
+                            checked: Inspector.tab == 4 && Inspector.external-tab == "";
+                            y: (parent.height - self.height) / 2;
+                            clicked => {
+                                Inspector.external-tab = "";
+                                Inspector.tab = 4;
+                                Inspector.layout-changed();
+                            }
+                        }
+                        for tab in Inspector.external-tabs: TabButton {
+                            icon: @image-url("../icons/list.svg");
+                            text: tab.title;
+                            checked: Inspector.external-tab == tab.id;
+                            y: (parent.height - self.height) / 2;
+                            clicked => {
+                                Inspector.external-select(tab.id);
+                            }
+                        }
                     }
                 }
-                if Features.search: TabButton {
-                    icon: @image-url("../icons/search.svg");
-                    text: "搜尋";
-                    checked: Inspector.tab == 1;
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        Inspector.tab = 1;
-                        Inspector.layout-changed();
-                    }
-                }
-                if Features.git: TabButton {
-                    icon: @image-url("../icons/git.svg");
-                    text: "Git";
-                    checked: Inspector.tab == 2;
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        Inspector.tab = 2;
-                        Inspector.layout-changed();
-                    }
-                }
-                if Features.todo: TabButton {
-                    icon: @image-url("../icons/todo.svg");
-                    text: "待辦";
-                    checked: Inspector.tab == 3;
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        Inspector.tab = 3;
-                        Inspector.layout-changed();
-                    }
-                }
-                if Inspector.session && Features.snapshots: TabButton {
-                    icon: @image-url("../icons/list.svg");
-                    text: "改動";
-                    checked: Inspector.tab == 4;
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        Inspector.tab = 4;
-                        Inspector.layout-changed();
-                    }
-                }
-                Rectangle { }
                 IconButton {
                     icon: @image-url("../icons/panel-right.svg");
                     label: "收合右側欄";

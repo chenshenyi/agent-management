@@ -30,7 +30,7 @@
 |---|---|---|
 | 形式 | 本程式裡的功能，登記在 `src/model/plugins/catalog.rs` | git repo 裡的 cargo 套件，安裝時建置 |
 | 移除 | 停用：畫面與背景工作停掉，程式還在執行檔 | 解除安裝：執行檔一起刪掉 |
-| 能放哪裡 | 任何地方 | 狀態列一格、側欄卡片一段字 |
+| 能放哪裡 | 任何地方 | 狀態列一格、側欄卡片一段字、右側欄一個分頁 |
 | 出錯 | 跟主程式一起掛 | 獨立行程，只影響自己 |
 
 先前決定不做執行時載入；「從 GitHub 安裝新 plugin」做不到重新建置本程式（裝好的 App 沒有原始碼，依賴檢查也不收 git 來源），
@@ -44,7 +44,7 @@
   `contributes`（`statusbar`、`card`）、`interval`（秒，最少 5）、`replaces`（選填）。
 - 安裝：`cargo install --locked --path`，裝在 data 底下；釘住預覽時的 commit。git 只走 https、ssh、本機路徑。
 - 每次請求開一次行程：stdin 一個 JSON（`protocol`、`method`、`data`，視情況 `action`、`targets`），stdout 一個 JSON
-  （`text`、`lines`、`actions`、`message`、`chips`）；10 秒沒結束就停掉，最多讀 64 KiB。型別在 `model/plugins/external.rs`。
+  （`text`、`lines`、`actions`、`message`、`chips`；分頁是 `placeholder`、`rows`、`open`）；10 秒沒結束就停掉，最多讀 64 KiB。型別在 `model/plugins/external.rs`。
 - 需要常駐的東西（終端機）這個協定做不到，之後要加長連線的方法。
 
 關鍵：**plugin 不碰 Slint，只交出資料；畫面由主程式畫。** 上面的 Slint 限制因此一起解掉，之後真的要做執行時載入，介面也跨得過去。

@@ -52,6 +52,18 @@ pub enum Plugin {
     Status { name: String },
     /// 按外部 plugin 的一個動作
     Action { name: String, action: String },
+    /// 外部 plugin 分頁的內容
+    Tab {
+        name: String,
+        #[arg(long, default_value = ".")]
+        dir: PathBuf,
+        /// 輸入框的字
+        #[arg(long)]
+        input: Option<String>,
+        /// 點哪一列
+        #[arg(long)]
+        item: Option<String>,
+    },
     /// 外部 plugin 在這個 repo 卡片上顯示的字
     Card {
         name: String,
@@ -125,6 +137,7 @@ pub fn run(context: &Context, output: Output, action: Plugin) -> Outcome {
         Plugin::Status { name } => return market::status(context, output, &name),
         Plugin::Action { name, action } => return market::act(context, output, &name, &action),
         Plugin::Card { name, dir } => return market::card(context, output, &name, &dir),
+        Plugin::Tab { name, dir, input, item } => return market::tab(context, output, &name, &dir, input, item),
         Plugin::Enable { id } => plugins::set_enabled(context, &id, true)?,
         Plugin::Disable { id } => plugins::set_enabled(context, &id, false)?,
     }

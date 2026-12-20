@@ -1,0 +1,176 @@
+//! 外部 plugin 的右側欄分頁：內容由 plugin 交（輸入框與一串列），主程式畫。點一列、改輸入框就再問一次；
+//! plugin 可以請主程式在中間欄打開分頁那個資料夾裡的檔案。
+
+use std::cell::{Cell, RefCell};
+use std::fmt::{self, Debug, Formatter};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::thread;
+use std::time::Duration;
+
+use slint::{ComponentHandle as _, ModelRc, SharedString, Timer};
+
+use super::super::main::view::list;
+use super::super::ui::{AppWindow, ExternalRow, ExternalTab, Inspector};
+use super::super::{Gui, inspector};
+use super::{Done, installed};
+use crate::actions::market::{self, Query};
+use crate::model::plugins::external::{Extension, Response};
+
+/// 打字停多久才問
+const TYPING: Duration = Duration::from_millis(250);
+
+#[derive(Default)]
+pub struct State {
+    /// 目前畫面上是哪個 plugin、哪個資料夾的內容
+    shown: RefCell<Option<(String, PathBuf)>>,
+    input: RefCell<String>,
+    /// 只套用最新一次的回答
+    generation: Cell<u64>,
+    typing: Timer,
+}
+
+impl Debug for State {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str("State")
+    }
+}
+
+/// 右側欄上的分頁按鈕：啟用中、貢獻分頁的 plugin
+pub fn buttons(gui: &Gui) {
+    let Some(window) = gui.window.upgrade() else {
+        return;
+    };
+    let config = &gui.context.borrow().config.clone();
+    let found: Vec<ExternalTab> = installed(gui)
+        .iter()
+        .filter(|one| one.manifest.contributes.contains(&Extension::Tab) && config.enabled(&one.manifest.name))
+        .map(|one| ExternalTab { id: one.manifest.name.as_str().into(), title: one.manifest.title.as_str().into() })
+        .collect();
+    let page = window.global::<Inspector<'_>>();
+    let current = page.get_external_tab();
+    let gone = !current.is_empty() && !found.iter().any(|one| one.id == current);
+    // 取代了目前開著的內建分頁：換成它
+    let index = usize::try_from(page.get_tab()).unwrap_or_default();
+    let builtin = super::super::main::features::TABS.get(index).copied().unwrap_or_default();
+    let replacement = installed(gui)
+        .into_iter()
+        .find(|one| one.manifest.replaces.as_deref() == Some(builtin) && !config.enabled(builtin))
+        .map(|one| one.manifest.name)
+        .filter(|name| found.iter().any(|one| one.id == name.as_str()));
+    page.set_external_tabs(list(found));
+    if gone {
+        page.set_external_tab(SharedString::default());
+    }
+    if current.is_empty()
+        && let Some(name) = replacement
+    {
+        select(gui, &name);
+    }
+}
+
+/// 切到某個外部分頁
+pub fn select(gui: &Gui, name: &str) {
+    let Some(window) = gui.window.upgrade() else {
+        return;
+    };
+    let page = window.global::<Inspector<'_>>();
+    page.set_right_open(true);
+    page.set_external_tab(name.into());
+    refresh(gui, None);
+}
+
+/// 分頁開著時照目前的資料夾重問；`item` 是剛點的那一列
+pub fn refresh(gui: &Gui, item: Option<String>) {
+    let Some(window) = gui.window.upgrade() else {
+        return;
+    };
+    let page = window.global::<Inspector<'_>>();
+    let name = page.get_external_tab().to_string();
+    let directory = gui.inspector.borrow().directory();
+    let Some(directory) = directory.filter(|_| !name.is_empty()) else {
+        gui.addons.tab.shown.replace(None);
+        page.set_external_rows(ModelRc::default());
+        return;
+    };
+    let key = (name.clone(), directory.clone());
+    if gui.addons.tab.shown.borrow().as_ref() != Some(&key) {
+        // 換了 plugin 或資料夾：舊的內容與輸入先清掉
+        gui.addons.tab.shown.replace(Some(key));
+        gui.addons.tab.input.borrow_mut().clear();
+        page.set_external_input(SharedString::default());
+        page.set_external_rows(ModelRc::default());
+    }
+    let Some(plugin) = installed(gui).into_iter().find(|one| one.manifest.name == name) else {
+        return;
+    };
+    let generation = gui.addons.tab.generation.get().wrapping_add(1);
+    gui.addons.tab.generation.set(generation);
+    let context = gui.context.borrow().clone();
+    let query = Query {
+        directory: Some(directory),
+        input: Some(gui.addons.tab.input.borrow().clone()),
+        item,
+        ..Query::default()
+    };
+    let sender = gui.addons.results.0.clone();
+    drop(thread::spawn(move || {
+        let answer = market::ask(&context, &plugin, "tab", &query);
+        // 接收端關閉代表視窗已經關了
+        drop(sender.send(Done::Tab(generation, Box::new(answer))));
+    }));
+}
+
+/// 請求打開的檔案一定要在分頁的資料夾裡
+fn inside(directory: &Path, relative: &str) -> Option<PathBuf> {
+    let file = fs::canonicalize(directory.join(relative)).ok()?;
+    let top = fs::canonicalize(directory).ok()?;
+    (file.starts_with(top) && file.is_file()).then_some(file)
+}
+
+pub fn answered(gui: &Gui, generation: u64, answer: Result<Response, String>) {
+    if generation != gui.addons.tab.generation.get() {
+        return;
+    }
+    let Some(window) = gui.window.upgrade() else {
+        return;
+    };
+    let page = window.global::<Inspector<'_>>();
+    let found = match answer {
+        Ok(found) => found,
+        Err(problem) => {
+            page.set_external_note(problem.into());
+            return;
+        }
+    };
+    page.set_external_note(found.message.into());
+    page.set_external_placeholder(found.placeholder.into());
+    let rows = found.rows.into_iter().map(|one| ExternalRow {
+        id: one.id.into(),
+        text: one.text.into(),
+        detail: one.detail.into(),
+        depth: i32::try_from(one.depth.min(20)).unwrap_or_default(),
+    });
+    page.set_external_rows(list(rows.collect()));
+    let directory = gui.addons.tab.shown.borrow().as_ref().map(|(_, directory)| directory.clone());
+    if let Some(open) = found.open
+        && let Some(file) = directory.and_then(|top| inside(&top, &open.path))
+    {
+        inspector::show_file(gui, &file, open.line);
+    }
+}
+
+pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    let page = window.global::<Inspector<'_>>();
+    let picking = Rc::clone(gui);
+    page.on_external_pick(move |id| refresh(&picking, Some(id.to_string())));
+    let choosing = Rc::clone(gui);
+    page.on_external_select(move |name| select(&choosing, &name));
+    let typing = Rc::clone(gui);
+    page.on_external_typed(move |text| {
+        typing.addons.tab.input.replace(text.to_string());
+        let later = Rc::clone(&typing);
+        typing.addons.tab.typing.start(slint::TimerMode::SingleShot, TYPING, move || refresh(&later, None));
+    });
+}

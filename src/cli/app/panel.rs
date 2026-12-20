@@ -48,6 +48,8 @@ pub enum Ui {
     Width { side: Side, width: u16 },
     /// 右側欄切到某個分頁
     Tab { tab: Tab },
+    /// 右側欄切到外部 plugin 的分頁
+    PluginTab { name: String },
     /// 在中間欄顯示檔案
     View {
         file: PathBuf,
@@ -128,6 +130,7 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         Ui::Hide { side } => Command::Sidebar { side, open: false },
         Ui::Width { side, width } => Command::Width { side, width },
         Ui::Tab { tab } => Command::Tab { tab },
+        Ui::PluginTab { name } => Command::ExternalTab { name },
         Ui::View { file, line } => Command::View { path: canonical(&file)?, line },
         Ui::Commit { hash, dir } => {
             let directory = canonical(dir.as_deref().unwrap_or_else(|| Path::new(".")))?;

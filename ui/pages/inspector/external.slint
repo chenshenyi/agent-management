@@ -1,0 +1,54 @@
+// 外部 plugin 的分頁：一個輸入框（plugin 要才有）加一串列
+
+import { ListView } from "std-widgets.slint";
+import { Inspector } from "state.slint";
+import { Theme } from "../../theme.slint";
+import { Caption, TextField } from "../../controls/field.slint";
+
+export component ExternalPane inherits VerticalLayout {
+    spacing: 6px;
+    if Inspector.external-placeholder != "": TextField {
+        text: Inspector.external-input;
+        placeholder: Inspector.external-placeholder;
+        edited(text) => {
+            Inspector.external-input = text;
+            Inspector.external-typed(text);
+        }
+    }
+    if Inspector.external-note != "": Caption {
+        text: Inspector.external-note;
+        color: Theme.warning;
+    }
+    ListView {
+        for row in Inspector.external-rows: Rectangle {
+            height: 24px;
+            border-radius: Theme.radius-small;
+            background: touch.has-hover ? Theme.control : transparent;
+            accessible-role: button;
+            accessible-label: row.text;
+            accessible-action-default => { Inspector.external-pick(row.id); }
+            touch := TouchArea {
+                clicked => { Inspector.external-pick(row.id); }
+            }
+            HorizontalLayout {
+                padding-left: 6px + row.depth * 12px;
+                padding-right: 6px;
+                spacing: 6px;
+                Text {
+                    text: row.text;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: row.detail;
+                    color: Theme.tertiary;
+                    font-size: Theme.font-small;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
