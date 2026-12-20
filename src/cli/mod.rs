@@ -73,6 +73,8 @@ enum Action {
     },
     /// 停止背景執行
     Stop { id: String },
+    #[command(flatten)]
+    Answer(session::Decision),
     /// 移除 session 的紀錄與快照（工作目錄不動）
     Rm { id: String },
     /// 列出資料夾裡 Claude Code 做過的對話（含不是從本程式開的），可用 `adopt` 接續
@@ -215,6 +217,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Queue { id, remove, run } => session::queue(&context, output, &id, remove, run),
         Action::Open { id, stop } => session::open(&context, &id, stop),
         Action::Stop { id } => session::stop(&context, &id),
+        Action::Answer(action) => session::answer(&context, action),
         Action::Rm { id } => session::remove(&context, &id),
         Action::History { dir, limit } => session::history(&context, output, dir, limit),
         Action::Forget { id, dir } => session::forget(&context, &id, dir),

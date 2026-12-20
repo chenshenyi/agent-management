@@ -15,6 +15,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 側欄（搜尋框） | `tree [--filter <文字>]` | `{nodes: [{kind, label, path, depth, tag, id, state}], errors}` |
 | 開 session | `new [任務] --dir <資料夾> [--title] [--terminal] [--attach <檔案>…]` | `{id, directory, launch}` |
 | session 頁 | `list`、`show <id>` | `{id, title, state, directory, created_at}`；`show` 另有 `last_reply`（對話裡最後一則 AI 回覆）、`log` |
+| 回答背景執行的權限確認（session 頁的兩個按鈕） | `approve <id>`、`deny <id>`（Claude Code 裡執行的指令不能用） | |
 | 回覆 | `send <id> <任務> [--attach <檔案>…]` | `{id, launch}`；附件以絕對路徑接在任務後面 |
 | 執行中送出的訊息排隊、拿掉某一則、接著送 | `queue <id> [--remove <n>] [--run]` | `{id, queued: [{prompt, attachments}]}` |
 | 在終端機查看／停止／移除（連同快照） | `open <id> [--stop]`、`stop <id>`、`rm <id>` | |
@@ -67,7 +68,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 點側欄、打開設定 | `ui usage`、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--dir <資料夾>｜--section <分頁>｜--plugin <id>]`、`ui deselect`（點側欄空白處）、`ui rescan` | |
 
 `launch` 是 `background`（背景執行）、`queued`（排在執行中的這一輪後面）、`terminal`、`untrusted`（資料夾沒信任過，改開終端機等人確認）或 `none`（只建立）。
-`state` 是 `running`、`waiting_limit`、`in_terminal`、`done`、`needs_approval`、`failed`、`interrupted`、`idle`。
+`state` 是 `running`、`asking`、`waiting_limit`、`in_terminal`、`done`、`needs_approval`、`failed`、`interrupted`、`idle`。
 
 `config set` 的清單類設定（`terminal.command`、`claude.extra_args`）一個值是一項；值以 `-` 開頭時直接接在鍵後面即可。
 

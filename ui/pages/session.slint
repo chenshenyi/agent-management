@@ -29,6 +29,7 @@ export component DetailPane inherits Rectangle {
     // 正在把訊息交出去（還沒看到狀態變成執行中）
     in property <bool> sending;
     // 空字串是接著送排隊中的訊息
+    callback decide(string, bool);
     callback send(string);
     callback unqueue(int);
     // 只改這個 session 的模型與 effort（「預設」＝清掉、照設定）
@@ -86,6 +87,40 @@ export component DetailPane inherits Rectangle {
                 if root.detail.notice != "": Section {
                     heading: "這一次";
                     body: root.detail.notice;
+                }
+            }
+        }
+
+        if root.detail.ask != "": Card {
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Caption {
+                    text: "claude 要做這件事，需要你同意：";
+                    color: Theme.warning;
+                }
+                ScrollView {
+                    height: min(160px, asked.preferred-height + 4px);
+                    VerticalLayout {
+                        alignment: start;
+                        asked := Body {
+                            text: root.detail.ask;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    ActionButton {
+                        text: "拒絕";
+                        kind: ButtonStyle.danger;
+                        clicked => { root.decide(root.detail.ask-id, false); }
+                    }
+                    ActionButton {
+                        text: "允許這一次";
+                        kind: ButtonStyle.primary;
+                        clicked => { root.decide(root.detail.ask-id, true); }
+                    }
                 }
             }
         }

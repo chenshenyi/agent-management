@@ -1,5 +1,6 @@
 //! 一個 session：一個 git worktree 上的一段 Claude Code 對話。
 
+pub mod approval;
 pub mod claude;
 pub mod queue;
 pub mod store;
@@ -13,7 +14,7 @@ use serde::{Deserialize, Serialize};
 pub const PROVIDER: &str = "claude";
 
 /// 狀態檔的格式版本（docs/formats.md）
-pub const FORMAT_VERSION: u32 = 6;
+pub const FORMAT_VERSION: u32 = 7;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {
@@ -69,6 +70,8 @@ pub enum State {
     Running,
     /// 額度用完，背景行程在等重置後接著做
     WaitingLimit,
+    /// 背景執行停著，等使用者回答能不能做某件事
+    Asking,
     InTerminal,
     Done,
     /// 有動作因為背景執行沒人能按確認而被拒絕，要在終端機接手才能繼續
@@ -100,6 +103,7 @@ impl State {
         match self {
             Self::Running => "running",
             Self::WaitingLimit => "waiting_limit",
+            Self::Asking => "asking",
             Self::InTerminal => "in_terminal",
             Self::Done => "done",
             Self::NeedsApproval => "needs_approval",
@@ -113,6 +117,7 @@ impl State {
         match self {
             Self::Running => "執行中",
             Self::WaitingLimit => "等額度恢復",
+            Self::Asking => "等你確認",
             Self::InTerminal => "終端機中",
             Self::Done => "完成",
             Self::NeedsApproval => "需要確認",

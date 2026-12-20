@@ -13,7 +13,7 @@ use jiff::Timestamp;
 use crate::actions::{Context, config, executable, usage};
 use crate::model::session::queue;
 use crate::model::session::{
-    Exit, Mode, Session, claude,
+    Exit, Mode, Session, approval, claude,
     store::{LOG, OUTPUT, PROMPT},
 };
 use crate::model::usage::limits;
@@ -158,8 +158,12 @@ fn run_claude(context: &Context, session: &Session) -> Outcome<Finished> {
         );
         drop(writeln!(log, "{text}"));
         let failed = parsed.as_ref().is_some_and(|one| one.failed);
+        drop(super::approval::clear(context, &session.id));
         let limited = limits.filter(|_| failed).and_then(|one| one.exhausted_until());
-        Finished { code, denied: parsed.map_or_default(|one| one.denied), limited }
+        // 在本程式回答過的拒絕是使用者決定的，不必再提醒確認
+        let asked = config::config_for(context, &session.directory).claude.when_denied == "ask";
+        let denied = parsed.filter(|_| !asked).map_or_default(|one| one.denied);
+        Finished { code, denied, limited }
     });
     if let Err(problem) = &outcome {
         writeln!(log, "{problem}").map_err(|error| Problem::io("寫入", &log_path, &error))?;
@@ -186,6 +190,9 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
     let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
     let [prompts_flag, _] = claude::NO_PROMPTS;
     let prompts = supports(&config.program, prompts_flag).then_some(claude::NO_PROMPTS);
+    // 要在本程式回答時：claude 把確認交給本程式的 MCP 工具，舊版沒有這個旗標就照原本的拒絕
+    let asking = config.when_denied == "ask" && supports(&config.program, "--permission-prompt-tool");
+    super::approval::clear(context, &session.id)?;
     let duplicate = |error| Problem::Fatal(format!("無法寫入執行記錄：{error}"));
     let output_path = context.store.state_directory(&session.id).join(OUTPUT);
     let output = File::create(&output_path).map_err(|error| Problem::io("建立", &output_path, &error))?;
@@ -195,10 +202,16 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
     super::identify(&mut command, config);
     command
         .args(claude::headless_args(config, &session.id, exists, stable))
-        .args(prompts.into_iter().flatten())
+        .args(if asking {
+            approval::args(&executable()?.to_string_lossy(), &session.id).to_vec()
+        } else {
+            prompts.into_iter().flatten().map(str::to_owned).collect()
+        })
         .args(access_args(&context.store.access(&session.id)))
         .current_dir(&session.directory)
         .env_remove("CLAUDECODE")
+        // 等使用者回答可能很久
+        .env("MCP_TOOL_TIMEOUT", "86400000")
         .stdin(Stdio::piped())
         .stdout(output)
         .stderr(log.try_clone().map_err(duplicate)?);

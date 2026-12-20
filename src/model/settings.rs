@@ -6,7 +6,7 @@ use crate::system::config::{Change, Config};
 /// Claude Code `--permission-mode` 接受的值
 const PERMISSION_MODES: [&str; 6] = ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
-const WHEN_DENIED: [&str; 2] = ["terminal", "notice"];
+const WHEN_DENIED: [&str; 3] = ["ask", "terminal", "notice"];
 const ON_LIMIT: [&str; 2] = ["resume", "notice"];
 const ENTRYPOINTS: [&str; 2] = ["default", "agent-management"];
 const MODELS: [&str; 4] = ["haiku", "sonnet", "opus", "fable"];
@@ -109,14 +109,14 @@ pub const SETTINGS: [Setting; 16] = [
         ("agent", "claude.permission_mode"),
         Section::Run,
         "背景執行的權限模式",
-        "背景執行沒人能按確認，需要確認的動作會被拒絕（接手方式見「需要確認時」）",
+        "需要確認的動作怎麼處理見「需要確認時」",
         Kind::Choice(&PERMISSION_MODES),
     ),
     setting(
         ("agent", "claude.when_denied"),
         Section::Run,
         "需要確認時",
-        "terminal：自動開終端機接手，在那裡按確認；notice：只在 session 頁提醒",
+        "ask：背景執行停著，在 session 頁按允許或拒絕；terminal：自動開終端機接手（多花一輪額度）；notice：拒絕後只提醒",
         Kind::Choice(&WHEN_DENIED),
     ),
     setting(

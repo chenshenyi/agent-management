@@ -3,11 +3,11 @@
 use std::env;
 use std::path::PathBuf;
 
-use clap::Args;
+use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
 use crate::actions::config;
-use crate::actions::session::Launch;
+use crate::actions::session::{Launch, approval};
 use crate::actions::session::{open as terminal, past, run as headless};
 use crate::actions::{Context, commands, session, snapshot, usage};
 use crate::cli::output::Output;
@@ -116,6 +116,9 @@ pub fn show(context: &Context, output: Output, id: &str) -> Outcome {
             .waiting_until(&found.id)
             .map_or_default(|until| format!("用量上限，{} 之後自動接著做", usage::clock(until))),
         State::NeedsApproval => context.store.approval_notice(&found.id),
+        State::Asking => {
+            approval::pending(context, &found.id).map_or_default(|ask| format!("等你確認：{}", ask.text()))
+        }
         State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => String::new(),
     };
     // 結果就是對話裡最後一則 AI 回覆（讀 Claude Code 存在磁碟上的對話紀錄）
@@ -141,6 +144,26 @@ pub fn show(context: &Context, output: Output, id: &str) -> Outcome {
 
 pub fn open(context: &Context, id: &str, stop: bool) -> Outcome {
     terminal::open(context, &context.store.find(id)?, stop)
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Decision {
+    /// 允許背景執行正在等確認的動作
+    Approve { id: String },
+    /// 拒絕它
+    Deny { id: String },
+    /// claude 起的 MCP 伺服器：權限確認
+    #[command(hide = true)]
+    ApprovalServer { id: String },
+}
+
+pub fn answer(context: &Context, decision: Decision) -> Outcome {
+    let (id, allow) = match decision {
+        Decision::Approve { id } => (id, true),
+        Decision::Deny { id } => (id, false),
+        Decision::ApprovalServer { id } => return approval::serve(context, &id),
+    };
+    approval::answer(context, &context.store.find(&id)?.id, None, allow)
 }
 
 pub fn stop(context: &Context, id: &str) -> Outcome {

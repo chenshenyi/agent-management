@@ -12,7 +12,9 @@ use super::cards::{self, Chips};
 use super::events::DIRECTORY_PREFIX;
 use crate::actions::Context;
 use crate::actions::config as actions;
+use crate::actions::session::approval;
 use crate::actions::usage;
+use crate::model::session::approval::Ask;
 use crate::model::session::{Session, State};
 use crate::model::session::{claude, queue, transcripts};
 use crate::model::workspace::tree::{self, Item, Line, Snapshot};
@@ -59,7 +61,7 @@ pub fn sync<T: Clone + 'static>(
 }
 
 fn detail(shown: Shown) -> Detail {
-    let Shown { session, state, log, last_reply, model, effort, queued } = shown;
+    let Shown { session, state, log, last_reply, model, effort, queued, ask } = shown;
     let mut detail = Detail {
         id: session.id.as_str().into(),
         title: session.title.as_str().into(),
@@ -67,12 +69,16 @@ fn detail(shown: Shown) -> Detail {
         state: state.label().into(),
         model: if model.is_empty() { "預設".into() } else { model.into() },
         effort: if effort.is_empty() { "預設".into() } else { effort.into() },
-        running: matches!(state, State::Running | State::WaitingLimit),
+        running: matches!(state, State::Running | State::WaitingLimit | State::Asking),
         in_terminal: state == State::InTerminal,
         ..Detail::default()
     };
     detail.notice = log.into();
     detail.queued = list(queued);
+    if let Some(ask) = ask {
+        detail.ask = ask.text().into();
+        detail.ask_id = ask.id.into();
+    }
     detail
 }
 
@@ -95,6 +101,8 @@ struct Shown {
     model: String,
     effort: String,
     queued: Vec<SharedString>,
+    /// 正在等使用者同意的動作
+    ask: Option<Ask>,
 }
 
 impl Frame {
@@ -132,7 +140,9 @@ pub fn compute(
                     format!("用量上限，{} 之後自動接著做；不想等就按停止。", usage::clock(until))
                 }),
                 State::NeedsApproval => context.store.approval_notice(&session.id),
-                State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => String::new(),
+                State::Asking | State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => {
+                    String::new()
+                }
             };
             let config = claude::config_directory(&context.local.home);
             let last_reply = transcripts::last_reply_of(&config, &session.id).unwrap_or_default();
@@ -141,7 +151,8 @@ pub fn compute(
             let model = chosen.model.unwrap_or_default();
             let queued = queue::load(&context.store, &session.id)?;
             let queued = queued.iter().map(|one| one.prompt.lines().next().unwrap_or_default().into()).collect();
-            Some(Shown { session, state, log, last_reply, model, effort: chosen.effort, queued })
+            let ask = approval::pending(context, &session.id);
+            Some(Shown { session, state, log, last_reply, model, effort: chosen.effort, queued, ask })
         } else {
             None
         };

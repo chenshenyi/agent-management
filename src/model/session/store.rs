@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use super::{Exit, Mode, Session, State};
+use super::{Exit, Mode, Session, State, approval};
 use crate::system::problem::{Outcome, Problem};
 
 const SESSIONS: &str = "sessions";
@@ -310,6 +310,9 @@ impl Store {
         let idle = state == State::Interrupted && !self.data_directory(id).join(PROMPT).exists();
         if state == State::Running && self.waiting_until(id).is_some() {
             return Ok(State::WaitingLimit);
+        }
+        if state == State::Running && self.state_directory(id).join(approval::ASK).exists() {
+            return Ok(State::Asking);
         }
         Ok(if idle { State::Idle } else { state })
     }

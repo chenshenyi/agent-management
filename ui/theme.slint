@@ -129,6 +129,9 @@ export struct Detail {
     notice: string,
     // 排隊中訊息的第一行，先送的在前
     queued: [string],
+    // 背景執行正在等確認的動作與它的代號；沒有是空的
+    ask: string,
+    ask-id: string,
 }
 
 // 選到的資料夾、repo 或 worktree

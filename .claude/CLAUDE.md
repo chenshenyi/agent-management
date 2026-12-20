@@ -87,4 +87,8 @@
 
 - 2026-12-21（Slint 1.19.1）：清單換成新的 model 時，捲動位置回到開頭。定時重讀的清單用 `gui/main/view.rs` 的 `sync` 改在原本的清單上。
 
+- 2026-12-21（claude 2.1.352）：`-p --permission-prompts host --permission-prompt-tool mcp__<伺服器>__<工具>`（加 `--mcp-config`）：需要確認時呼叫該工具，
+  參數 `tool_name`、`input`、`tool_use_id`；回傳文字是 `{"behavior":"allow","updatedInput":…}` 或 `{"behavior":"deny","message":…}`，拒絕的仍列在 `permission_denials`。
+  用本機假 API 回 `tool_use` 測，不花額度。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

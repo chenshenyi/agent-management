@@ -180,6 +180,16 @@ fn choose(gui: &Gui, model: Option<&str>, effort: Option<&str>) {
     gui.refresh();
 }
 
+/// 回答背景執行的權限確認
+fn decide(gui: &Gui, request: String, allow: bool) {
+    with_session(
+        gui,
+        "回覆中…",
+        move |context, one| session::approval::answer(context, &one.id, Some(&request), allow),
+        |_, ()| (),
+    );
+}
+
 pub fn remove_session(gui: &Gui) {
     with_session(gui, "移除中…", session::remove, |done, ()| done.select(""));
 }
@@ -296,6 +306,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     });
     on!(on_send, |target, prompt| send(&target, &prompt));
     on!(on_unqueue, |target, position| unqueue(&target, position));
+    on!(on_decide, |target, request, allow| decide(&target, request.to_string(), allow));
     on!(on_choose_model, |target, name| choose(&target, Some(name.as_str()), None));
     on!(on_choose_effort, |target, name| choose(&target, None, Some(name.as_str())));
     on!(on_remove, |target| {

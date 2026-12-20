@@ -61,6 +61,7 @@
 - **執行 agent**
   - 在背景無頭執行；沒在 Claude Code 信任過的資料夾改開終端機並帶上任務，讓你確認
   - 在終端機開啟：接手對話（預設用 macOS 的「終端機」，可以換），agent 還在跑時會先停掉
+  - 需要你同意的動作（例：執行某個指令）會停下來，在 session 頁按「允許這一次」或「拒絕」
   - 額度用完時停下來（排隊中的訊息留著）；設定 `claude.on_limit = "resume"` 改成背景行程留著等重置，
     之後自動送一句「接著做」（狀態「等額度恢復」，按停止取消；重開機就不會接），排隊中的訊息在它之後送
   - 接續對話時系統提示的前綴保持不變，Claude Code 的快取才會命中
@@ -116,7 +117,7 @@ program = "claude"
 # model = "opus"
 # effort = "high"                 # low、medium、high、xhigh、max；空的照 Claude Code 自己的
 permission_mode = "acceptEdits"   # 背景執行時的權限模式
-when_denied = "notice"            # 有動作需要確認被拒絕時：notice 只提醒，terminal 自動開終端機接手（會多送一句、花額度）
+when_denied = "ask"               # 需要確認時：ask 停著等你在 App 裡回答；notice 拒絕後只提醒；terminal 自動開終端機接手（會多送一句、花額度）
 on_limit = "notice"               # 額度用完時：notice 停下來，resume 等重置後自動接著做（會花額度）
 entrypoint = "default"            # 回報的呼叫端：default 或 agent-management（見「用量與費用」）
 extra_args = []                   # 例：["--allowedTools", "Bash(cargo *)"]
@@ -203,12 +204,11 @@ claude 太舊不認得 `--plugin-dir` 時就不帶。
 - 外部 plugin 能放狀態列、側欄卡片與右側欄分頁（輸入框加一串列，點一列可以在中間欄開檔案）；中間區畫面還不能換。
   外部分頁沒有右鍵選單與拖曳，也不會自己定時更新：換資料夾、點擊、打字時才重問。
 - 文字可以選取、拷貝：說明文字、session 頁、設定頁整段可選；檢視區一次選一行，跨行選取還沒做。側欄與檔案樹的列是點選用的，不能選字。
-- 背景執行沒有人可以按權限確認：預設 `acceptEdits` 下可以改檔、跑 `git status`、`ls` 這類指令，
-  需要確認的指令（實測：`cargo test`、`curl`）會被拒絕。
-  要讓 agent 跑測試，用 `extra_args` 的 `--allowedTools` 放行，或改 `permission_mode`。
-  被拒絕的動作會記下來（`--output-format json` 的 `permission_denials`），session 變成「需要確認」，
-  session 頁列出是哪些動作，按「在終端機查看」接手；
-  `claude.when_denied = "terminal"` 時改成自動開終端機接手、帶一句「請再試一次」讓你在那裡按確認。
+- 背景執行需要確認時（預設 `claude.when_denied = "ask"`）：session 變成「等你確認」，session 頁列出完整的指令與
+  「拒絕」「允許這一次」，命令列是 `approve`、`deny`。沒回答就一直停著（按停止取消），不會自己放行或拒絕；
+  沒有系統通知。哪些動作要問照 Claude Code 的權限模式（`acceptEdits` 下改檔、`git status`、`ls` 不問）。
+  要少被問，用 `extra_args` 的 `--allowedTools` 放行，或改 `permission_mode`。改成 `notice` 是直接拒絕、只提醒，
+  `terminal` 是拒絕後自動開終端機接手。
 - 信任紀錄讀 `~/.claude.json`：git repo（含它的 worktree）看主 repo 有沒有信任過，不繼承上層資料夾；讀不出來時直接背景執行。
 - 在終端機裡的對話，最後一則回覆要等 Claude Code 把對話寫進磁碟才看得到。
 - 資料很多時（數千個 repo、上萬個 session）掃描要幾秒，狀態更新變慢；數字見 [bench/README.md](bench/README.md)。

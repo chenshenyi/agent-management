@@ -1,4 +1,4 @@
-# 格式（session 版本 6、workspace 版本 1）
+# 格式（session 版本 7、workspace 版本 1）
 
 ## 結果
 
@@ -20,6 +20,7 @@
 |---|---|
 | `session.json` | 版本、id、標題、工作目錄、建立時間、這個 session 自己的模型與 effort（可省略） |
 | `exit.json` | 背景執行的結束碼與被拒絕的動作 |
+| `ask.json`、`answer.json` | 背景執行停著等確認的動作（`id`、`tool`、`detail`）與使用者的回答（`id`、`allow`）；答完或一輪結束就刪掉 |
 | `queue.json`、`queue.lock` | 排隊中的訊息（`prompt`、`attachments`），先送的在前；讀改寫時持有 `queue.lock`。背景執行的行程在一輪成功後接著送，失敗、需要確認或停止時留著 |
 | `run.lock`、`holder.json` | 使用中的行程持有鎖；`holder.json` 記模式與 PID |
 | `pending.txt` | 等終端機帶給 claude 的第一句話；對話建起來後刪掉 |
@@ -30,7 +31,7 @@
 
 ## 狀態推導
 
-鎖被持有時是「執行中」（有 `waiting.json` 是「等額度恢復」）或「終端機中」；否則看 `exit.json`：有被拒絕的動作是「需要確認」、結束碼 0 是「完成」、其他是「失敗」、
+鎖被持有時是「執行中」（有 `waiting.json` 是「等額度恢復」、有 `ask.json` 是「等你確認」）或「終端機中」；否則看 `exit.json`：有被拒絕的動作是「需要確認」、結束碼 0 是「完成」、其他是「失敗」、
 沒有這個檔是「中斷」；從沒給過背景任務（沒有 `prompt.txt`）的是「閒置」。結果內容不影響狀態。
 
 ## workspace.json

@@ -20,7 +20,7 @@
 
 | 位置 | 內容 |
 |---|---|
-| `actions/` | 共用的動作：`session/`（開、回覆、停止、排隊 `queue`、歷史對話 `past`）、`worktree`、`inspect`（右側欄）、`fileops`（檔案增刪改）、`config`（資料夾層級的設定與信任）、`plugins/`（移除與加回、市集、安裝、叫外部 plugin）、`todo`、`usage`、`commands` |
+| `actions/` | 共用的動作：`session/`（開、回覆、停止、排隊 `queue`、權限確認 `approval`、歷史對話 `past`）、`worktree`、`inspect`（右側欄）、`fileops`（檔案增刪改）、`config`（資料夾層級的設定與信任）、`plugins/`（移除與加回、市集、安裝、叫外部 plugin）、`todo`、`usage`、`commands` |
 | `model/session/` | session 的資料與狀態推導、狀態檔與鎖、排隊的訊息、claude 參數、對話紀錄（`transcripts`，只讀） |
 | `model/workspace/` | `workspace.json`、資料夾掃描（`scan`）、把樹攤平成列（`tree`）、側欄列的整理（`arrange`：搜尋、導引線、底色層數） |
 | `model/inspect/` | `git/`（狀態、歷史、暫存分區、commit 提示）、`find/`（檔案樹、搜尋、取代、相對路徑工具）、`diff`（diff 與檔案內容變成畫面的行、折行、收合） |
