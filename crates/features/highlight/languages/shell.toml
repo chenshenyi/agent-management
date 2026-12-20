@@ -1,0 +1,2 @@
+names = ["shell", "console", "bash"]
+extensions = ["sh", "bash", "zsh", "fish"]

@@ -1,5 +1,6 @@
 //! 使用者設定檔 `config.toml`；沒有檔案時全部用預設值，不認得的鍵視為錯誤。
 
+use crate::model::plugins;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
@@ -149,6 +150,7 @@ impl Config {
     /// 這個 plugin 有沒有在用
     pub fn enabled(&self, id: &str) -> bool {
         !self.plugins.disabled.iter().any(|one| one == id)
+            && plugins::requires(id).iter().all(|needed| self.enabled(needed))
     }
 
     pub fn load(path: &Path) -> Outcome<Self> {

@@ -9,8 +9,10 @@ use std::rc::Rc;
 use slint::{ComponentHandle as _, StyledText};
 
 use super::view::list;
+use crate::gui::highlight::{self, Languages};
 use crate::gui::ui::{AppWindow, MarkdownBlock, MarkdownColumn, Reply};
 use crate::gui::{Gui, inspector};
+use crate::system::config::Config;
 use am_core::paths;
 use am_markdown::{Block, FILE_LINK};
 
@@ -22,6 +24,7 @@ const CODE_COLOR: &str = "#c0662b";
 pub struct Links {
     directory: PathBuf,
     files: Vec<(PathBuf, u32)>,
+    languages: Languages,
 }
 
 /// 回覆裡的連結指到哪裡；編號就是 `am-file:` 後面那個數字
@@ -62,12 +65,30 @@ impl Links {
         (columns.collect(), rows.len())
     }
 
+    fn code(&self, language: &str, text: &str) -> MarkdownBlock {
+        let text = text.replace('\t', "    ");
+        let lines: Vec<&str> = text.lines().collect();
+        let spans = self.languages.color(language, &lines);
+        let colored = spans.as_ref().is_some_and(|rows| rows.iter().any(|row| highlight::colored(row)));
+        let styled = spans.filter(|_| colored).map(|rows| {
+            let markup: Vec<String> = rows.iter().map(|row| highlight::markup(row)).collect();
+            highlight::styled(&markup.join("\n"), &text)
+        });
+        MarkdownBlock {
+            kind: 2,
+            colored,
+            styled: styled.unwrap_or_default(),
+            text: text.into(),
+            ..MarkdownBlock::default()
+        }
+    }
+
     fn block(&mut self, found: Block) -> MarkdownBlock {
         let kind = |kind| MarkdownBlock { kind, ..MarkdownBlock::default() };
         match found {
             Block::Text(source) => MarkdownBlock { styled: self.styled(&source), ..kind(0) },
             Block::Heading(level, text) => MarkdownBlock { level: level.into(), text: text.into(), ..kind(1) },
-            Block::Code(text) => MarkdownBlock { text: text.into(), ..kind(2) },
+            Block::Code(language, text) => self.code(&language, &text),
             Block::Quote(source) => MarkdownBlock { styled: self.styled(&source), ..kind(3) },
             Block::Rule => kind(4),
             Block::Table(rows) => {
@@ -80,13 +101,14 @@ impl Links {
 }
 
 /// 回覆或資料夾變了才重排：每次重讀都換掉的話，捲動位置會回到開頭
-pub fn show(state: &State, window: &AppWindow, source: &str, directory: &Path) {
+pub fn show(state: &State, window: &AppWindow, source: &str, directory: &Path, config: &Config) {
     let reply = window.global::<Reply<'_>>();
     let mut links = state.0.borrow_mut();
     if reply.get_source() == source && links.directory == directory {
         return;
     }
-    *links = Links { directory: directory.to_path_buf(), files: Vec::new() };
+    let languages = Languages::enabled(config);
+    *links = Links { directory: directory.to_path_buf(), files: Vec::new(), languages };
     reply.set_source(source.into());
     let blocks = am_markdown::blocks(source).into_iter().map(|found| links.block(found)).collect();
     reply.set_blocks(list(blocks));

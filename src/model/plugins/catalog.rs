@@ -10,6 +10,8 @@ pub struct Plugin {
     pub tags: &'static [&'static str],
     /// 屬於它的原始檔（相對 repo 根目錄），行數是畫面上的「大小」
     pub sources: &'static [&'static str],
+    /// 這些 plugin 停用時它也不作用
+    pub requires: &'static [&'static str],
 }
 
 const fn plugin(
@@ -19,10 +21,16 @@ const fn plugin(
     tags: &'static [&'static str],
     sources: &'static [&'static str],
 ) -> Plugin {
-    Plugin { id, title, description, tags, sources }
+    Plugin { id, title, description, tags, sources, requires: &[] }
 }
 
-pub const PLUGINS: [Plugin; 19] = [
+/// 一個語言：資料檔，靠語法上色的引擎
+const fn language(id: &'static str, title: &'static str, sources: &'static [&'static str]) -> Plugin {
+    let tags = &["語法上色"];
+    Plugin { id, title, description: "這個語言的語法上色", tags, sources, requires: &["highlight"] }
+}
+
+pub const PLUGINS: [Plugin; 31] = [
     plugin(
         "agent",
         "背景執行",
@@ -74,6 +82,24 @@ pub const PLUGINS: [Plugin; 19] = [
             "ui/pages/markdown.slint",
         ],
     ),
+    plugin(
+        "highlight",
+        "語法上色",
+        "檔案畫面與回覆裡的程式碼上色；語言各是一個 plugin",
+        &["中間區", "語法上色"],
+        &["crates/features/highlight/src/lib.rs", "src/gui/highlight.rs"],
+    ),
+    language("lang-rust", "Rust", &["crates/features/highlight/languages/rust.toml"]),
+    language("lang-python", "Python", &["crates/features/highlight/languages/python.toml"]),
+    language("lang-javascript", "JavaScript／TypeScript", &["crates/features/highlight/languages/javascript.toml"]),
+    language("lang-c", "C／C++／Objective-C", &["crates/features/highlight/languages/c.toml"]),
+    language("lang-shell", "Shell", &["crates/features/highlight/languages/shell.toml"]),
+    language("lang-go", "Go", &["crates/features/highlight/languages/go.toml"]),
+    language("lang-swift", "Swift", &["crates/features/highlight/languages/swift.toml"]),
+    language("lang-web", "HTML／CSS／XML", &["crates/features/highlight/languages/web.toml"]),
+    language("lang-config", "JSON／TOML／YAML", &["crates/features/highlight/languages/config.toml"]),
+    language("lang-markdown", "Markdown", &["crates/features/highlight/languages/markdown.toml"]),
+    language("lang-other", "其他語言", &["crates/features/highlight/languages/other.toml"]),
     plugin(
         "quote",
         "送到對話框",

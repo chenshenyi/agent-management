@@ -13,6 +13,8 @@ export struct MarkdownBlock {
     level: int,
     text: string,
     styled: styled-text,
+    // 程式碼有上色
+    colored: bool,
     // 表格：一欄一欄排，欄寬就是最寬那一格
     columns: [MarkdownColumn],
     rows: int,
@@ -105,10 +107,29 @@ export component Markdown inherits VerticalLayout {
             background: Theme.field;
             VerticalLayout {
                 padding: 10px;
-                SelectableText {
-                    text: block.text;
-                    font-family: "Menlo";
-                    font-size: Theme.font-small;
+                // 長行橫向捲動：折行的話上色的字跟可選取的字會對不齊
+                Flickable {
+                    height: code.preferred-height;
+                    content-width: max(self.width, code.preferred-width);
+                    if block.colored: StyledText {
+                        x: 0px;
+                        y: 0px;
+                        width: self.preferred-width;
+                        text: block.styled;
+                        default-color: Theme.text;
+                        default-font-family: "Menlo";
+                        default-font-size: Theme.font-small;
+                    }
+                    code := SelectableText {
+                        x: 0px;
+                        y: 0px;
+                        width: max(parent.width, self.preferred-width);
+                        wrap: no-wrap;
+                        text: block.text;
+                        color: block.colored ? Theme.hidden : Theme.text;
+                        font-family: "Menlo";
+                        font-size: Theme.font-small;
+                    }
                 }
             }
         }

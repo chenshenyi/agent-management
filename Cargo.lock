@@ -142,6 +142,7 @@ dependencies = [
  "am-explorer",
  "am-forge",
  "am-git",
+ "am-highlight",
  "am-ime",
  "am-markdown",
  "am-market",
@@ -241,6 +242,16 @@ version = "0.1.0"
 dependencies = [
  "am-core",
  "tempfile",
+]
+
+[[package]]
+name = "am-highlight"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde",
+ "synoptic",
+ "toml",
 ]
 
 [[package]]
@@ -3073,6 +3084,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "nohash-hasher"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451"
+
+[[package]]
 name = "nom"
 version = "7.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4682,6 +4699,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "synoptic"
+version = "3.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7be5646bc093dfdabcbba772c04c110047b738bd823cf3ce52b708f8915a6ad9"
+dependencies = [
+ "nohash-hasher",
+ "regex",
+ "unicode-width",
 ]
 
 [[package]]

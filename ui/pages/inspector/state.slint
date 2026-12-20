@@ -93,6 +93,9 @@ export struct ViewRow {
     old: string,
     new: string,
     text: string,
+    // 語法上色：同樣的字，疊在（透明的）文字下面
+    colored: bool,
+    styled: styled-text,
     // 檔案標頭列：路徑與是不是展開著
     path: string,
     open: bool,

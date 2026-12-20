@@ -1,0 +1,216 @@
+//! 語法上色。語言是一份宣告式的定義（TOML）：副檔名加上規則；沒寫規則的用引擎內建的。
+//! 定義檔不執行任何東西，市集來的語言 plugin 就只是這一個檔。
+
+use regex::RegexBuilder;
+use serde::Deserialize;
+use synoptic::{Highlighter, TokOpt};
+
+/// 內建語言：plugin id 與定義檔
+pub const BUILT_IN: [(&str, &str); 11] = [
+    ("lang-rust", include_str!("../languages/rust.toml")),
+    ("lang-python", include_str!("../languages/python.toml")),
+    ("lang-javascript", include_str!("../languages/javascript.toml")),
+    ("lang-c", include_str!("../languages/c.toml")),
+    ("lang-shell", include_str!("../languages/shell.toml")),
+    ("lang-go", include_str!("../languages/go.toml")),
+    ("lang-swift", include_str!("../languages/swift.toml")),
+    ("lang-web", include_str!("../languages/web.toml")),
+    ("lang-config", include_str!("../languages/config.toml")),
+    ("lang-markdown", include_str!("../languages/markdown.toml")),
+    ("lang-other", include_str!("../languages/other.toml")),
+];
+
+/// 比這長的行不上色
+const LINE_CHARS: usize = 2000;
+/// 定義檔最多幾條規則、一條多長
+const RULES: usize = 200;
+const PATTERN_BYTES: usize = 2000;
+/// 一條規則編譯後最多佔多少
+const COMPILED_BYTES: usize = 256 * 1024;
+
+/// 片段的種類；畫面決定顏色
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Plain,
+    Keyword,
+    Text,
+    Comment,
+    Number,
+    Type,
+    Function,
+}
+
+/// 單一符合的規則
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Word {
+    pub kind: String,
+    pub pattern: String,
+}
+
+/// 有頭有尾、可以跨行的規則
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Delimited {
+    pub kind: String,
+    pub start: String,
+    pub end: String,
+    /// `\` 可以跳脫結尾
+    #[serde(default)]
+    pub escapable: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Definition {
+    /// markdown 程式碼區塊標的語言名稱
+    pub names: Vec<String>,
+    pub extensions: Vec<String>,
+    pub keywords: Vec<Word>,
+    pub blocks: Vec<Delimited>,
+}
+
+fn kind(name: &str) -> Kind {
+    match name {
+        "comment" | "quote" => Kind::Comment,
+        "string" | "character" => Kind::Text,
+        "digit" | "number" | "boolean" => Kind::Number,
+        "keyword" | "header" | "heading" | "tag" => Kind::Keyword,
+        "struct" | "type" | "namespace" | "table" => Kind::Type,
+        "function" | "macro" | "attribute" | "key" | "link" => Kind::Function,
+        _ => Kind::Plain,
+    }
+}
+
+/// 引擎遇到不合法的規則會中止，所以先在這裡擋下
+fn check(pattern: &str) -> Result<(), String> {
+    if pattern.len() > PATTERN_BYTES {
+        return Err("規則太長".to_owned());
+    }
+    let built = RegexBuilder::new(pattern).size_limit(COMPILED_BYTES).build();
+    let expression = built.map_err(|error| format!("規則寫法有錯：{error}"))?;
+    if expression.is_match("") {
+        return Err(format!("規則不能符合空字串：{pattern}"));
+    }
+    Ok(())
+}
+
+impl Definition {
+    /// # Errors
+    ///
+    /// 不是合法的定義檔、規則太多，或某條規則不能用。
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let definition: Self = toml::from_str(text).map_err(|error| format!("語言定義看不懂：{error}"))?;
+        if definition.extensions.is_empty() {
+            return Err("語言定義要有 extensions".to_owned());
+        }
+        if definition.keywords.len().saturating_add(definition.blocks.len()) > RULES {
+            return Err(format!("規則超過 {RULES} 條"));
+        }
+        let words = definition.keywords.iter().map(|one| &one.pattern);
+        let ends = definition.blocks.iter().flat_map(|one| [&one.start, &one.end]);
+        words.chain(ends).try_for_each(|pattern| check(pattern))?;
+        Ok(definition)
+    }
+
+    /// 這份定義認得的副檔名；`name` 是語言名稱時回傳它代表的副檔名
+    #[must_use]
+    pub fn extension_for(&self, name: &str) -> Option<&str> {
+        let name = name.to_lowercase();
+        let own = self.extensions.iter().find(|one| **one == name);
+        let named = self.names.contains(&name).then(|| self.extensions.first()).flatten();
+        own.or(named).map(String::as_str)
+    }
+
+    fn engine(&self, extension: &str) -> Option<Highlighter> {
+        if self.keywords.is_empty() && self.blocks.is_empty() {
+            return synoptic::from_extension(extension, 4);
+        }
+        let mut engine = Highlighter::new(4);
+        for one in &self.blocks {
+            engine.bounded(&one.kind, &one.start, &one.end, one.escapable);
+        }
+        for one in &self.keywords {
+            engine.keyword(&one.kind, &one.pattern);
+        }
+        Some(engine)
+    }
+
+    /// 每一行切成（文字, 種類）；接起來一定等於原本那一行。`lines` 裡的 tab 要先換成空白
+    #[must_use]
+    pub fn highlight(&self, extension: &str, lines: &[&str]) -> Vec<Vec<(String, Kind)>> {
+        let plain = |line: &str| vec![(line.to_owned(), Kind::Plain)];
+        let short = |line: &str| line.chars().take(LINE_CHARS.saturating_add(1)).count() <= LINE_CHARS;
+        let document: Vec<String> =
+            lines.iter().map(|&line| if short(line) { line.to_owned() } else { String::new() }).collect();
+        let Some(mut engine) = self.engine(extension) else {
+            return lines.iter().map(|line| plain(line)).collect();
+        };
+        engine.run(&document);
+        let rows = lines.iter().zip(&document).enumerate().map(|(row, (&line, kept))| {
+            let spans: Vec<(String, Kind)> = engine
+                .line(row, kept)
+                .into_iter()
+                .map(|token| match token {
+                    TokOpt::Some(text, name) => (text, kind(&name)),
+                    TokOpt::None(text) => (text, Kind::Plain),
+                })
+                .collect();
+            let whole: String = spans.iter().map(|(text, _)| text.as_str()).collect();
+            if whole == line { spans } else { plain(line) }
+        });
+        rows.collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BUILT_IN, Definition, Kind};
+
+    #[test]
+    fn every_built_in_definition_loads() {
+        for (id, text) in BUILT_IN {
+            let definition = Definition::parse(text).unwrap();
+            for extension in &definition.extensions {
+                assert!(synoptic::from_extension(extension, 4).is_some(), "{id} {extension}");
+            }
+        }
+    }
+
+    fn kinds(definition: &Definition, extension: &str, line: &str) -> Vec<(String, Kind)> {
+        let spans = definition.highlight(extension, &[line]).remove(0);
+        spans.into_iter().filter(|(_, kind)| *kind != Kind::Plain).collect()
+    }
+
+    #[test]
+    fn built_in_rules_color_keywords_strings_and_comments() {
+        let rust = Definition::parse("extensions = [\"rs\"]\nnames = [\"rust\"]").unwrap();
+        assert_eq!(rust.extension_for("Rust"), Some("rs"));
+        assert_eq!(rust.extension_for("py"), None);
+        let found = kinds(&rust, "rs", "let x = \"中文\"; // 註解");
+        for expected in [("let", Kind::Keyword), ("\"中文\"", Kind::Text), ("// 註解", Kind::Comment)] {
+            assert!(found.contains(&(expected.0.to_owned(), expected.1)), "{expected:?} {found:?}");
+        }
+        // 跨行的註解
+        let rows = rust.highlight("rs", &["/* a", "b */ let"]);
+        assert_eq!(rows[1].first(), Some(&("b */".to_owned(), Kind::Comment)));
+    }
+
+    #[test]
+    fn declared_rules_and_their_limits() {
+        let own = Definition::parse(
+            "extensions = [\"x\"]\n[[keywords]]\nkind = \"keyword\"\npattern = \"go\"\n[[blocks]]\nkind = \"comment\"\nstart = \"<<\"\nend = \">>\"",
+        )
+        .unwrap();
+        assert_eq!(
+            kinds(&own, "x", "go <<a>>"),
+            [("go".to_owned(), Kind::Keyword), ("<<a>>".to_owned(), Kind::Comment)]
+        );
+        for (pattern, reason) in [("(", "寫法有錯"), ("a*", "空字串"), ("a{1000}{1000}", "寫法有錯")] {
+            let text = format!("extensions = [\"x\"]\n[[keywords]]\nkind = \"keyword\"\npattern = \"{pattern}\"");
+            let problem = Definition::parse(&text).unwrap_err();
+            assert!(problem.contains(reason), "{pattern} {problem}");
+        }
+        assert!(Definition::parse("names = [\"x\"]").unwrap_err().contains("extensions"));
+    }
+}

@@ -7,7 +7,7 @@ use std::mem;
 use std::ops::Range;
 
 pub use inline::{FILE_LINK, decorate, escape, location};
-use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Block {
@@ -15,8 +15,8 @@ pub enum Block {
     Text(String),
     /// 第幾級與去掉標記的文字
     Heading(u8, String),
-    /// 程式碼區塊的內容：照原樣用等寬字顯示
-    Code(String),
+    /// 程式碼區塊標的語言（沒標是空的）與內容
+    Code(String, String),
     /// 表格各列的儲存格（markdown 原文）；第一列是標頭
     Table(Vec<Vec<String>>),
     /// 引用裡的 markdown 原文（去掉 `>`）
@@ -27,7 +27,7 @@ pub enum Block {
 /// 正在收集內容的區塊
 enum Open {
     Heading(u8, String),
-    Code(String),
+    Code(String, String),
     Table(Vec<Vec<String>>),
 }
 
@@ -108,14 +108,18 @@ impl Splitter {
             Event::Start(Tag::Heading { level, .. }) => {
                 self.begin(source, &range, Open::Heading(depth_of(level), String::new()));
             }
-            Event::Start(Tag::CodeBlock(_)) => self.begin(source, &range, Open::Code(String::new())),
+            Event::Start(Tag::CodeBlock(kind)) => {
+                self.begin(source, &range, Open::Code(language(&kind), String::new()));
+            }
             Event::End(TagEnd::Heading(_) | TagEnd::CodeBlock) => match self.open.take() {
                 Some(Open::Heading(level, text)) => self.blocks.push(Block::Heading(level, text)),
-                Some(Open::Code(text)) => self.blocks.push(Block::Code(text.trim_end_matches('\n').to_owned())),
+                Some(Open::Code(language, text)) => {
+                    self.blocks.push(Block::Code(language, text.trim_end_matches('\n').to_owned()));
+                }
                 Some(Open::Table(_)) | None => {}
             },
             Event::Text(text) | Event::Code(text) => {
-                if let Some(Open::Heading(_, collected) | Open::Code(collected)) = &mut self.open {
+                if let Some(Open::Heading(_, collected) | Open::Code(_, collected)) = &mut self.open {
                     collected.push_str(&text);
                 }
             }
@@ -151,6 +155,14 @@ const fn depth_of(level: HeadingLevel) -> u8 {
     }
 }
 
+/// ```` ```rust,ignore ```` 的 `rust`
+fn language(kind: &CodeBlockKind<'_>) -> String {
+    let CodeBlockKind::Fenced(info) = kind else {
+        return String::new();
+    };
+    info.split([' ', ',', '{']).next().unwrap_or_default().to_owned()
+}
+
 fn unquoted(source: &str) -> String {
     let lines = source.lines().map(|line| {
         let line = line.trim_start();
@@ -180,7 +192,7 @@ mod tests {
     }
 
     fn code(value: &str) -> Block {
-        Block::Code(value.to_owned())
+        Block::Code(String::new(), value.to_owned())
     }
 
     #[test]
@@ -189,7 +201,7 @@ mod tests {
         let expected = [
             Block::Heading(1, "標題 x".to_owned()),
             text("第一段**粗**\n第二行"),
-            code("fn main() {}\n    // 縮排"),
+            Block::Code("rust".to_owned(), "fn main() {}\n    // 縮排".to_owned()),
             Block::Rule,
             Block::Quote("引用\n兩行".to_owned()),
             Block::Table(vec![vec!["a".to_owned(), "b".to_owned()], vec!["1".to_owned(), "2".to_owned()]]),

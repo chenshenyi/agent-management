@@ -294,11 +294,21 @@ export component ViewerPage inherits VerticalLayout {
                     color: Theme.tertiary;
                     horizontal-alignment: right;
                 }
+                // 上色的字在下面，上面的輸入框字是透明的：選取、拷貝、引用照舊
+                if line.colored: StyledText {
+                    x: list.gutter;
+                    y: (parent.height - self.height) / 2;
+                    width: self.preferred-width;
+                    text: line.styled;
+                    default-color: Theme.text;
+                    default-font-family: "Menlo";
+                    default-font-size: 12px;
+                }
                 if line.kind != 4 && line.kind != 5: CodeText {
                     x: list.gutter;
                     height: 100%;
                     text: line.text;
-                    color: line.kind == 3 ? Theme.secondary : Theme.text;
+                    color: line.colored ? Theme.hidden : line.kind == 3 ? Theme.secondary : Theme.text;
                     list-index: index;
                     marked(x, y) => {
                         root.marked-x = x;

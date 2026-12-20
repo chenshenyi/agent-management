@@ -96,6 +96,15 @@ pub trait Plugin: Send {
 
 同一個行程裡的 plugin 沒有沙箱。命令列不經過這個介面，照舊呼叫套件裡的函式（`system`、`ui awake`、`plugin status｜action｜tab｜card`）。
 
+## 語法上色
+
+引擎是 `am-highlight`（`synoptic`：只用 `regex`，比對時間跟長度成正比）。語言是一份 TOML：副檔名、markdown 標的名稱，
+加上 `[[keywords]]`、`[[blocks]]` 規則；沒寫規則的用引擎內建的。內建的十一個語言（`crates/features/highlight/languages/`）
+各是一個 plugin，依賴 `highlight`。
+
+畫面上是上色的 `StyledText` 墊在字幾乎透明的輸入框下面，選取、拷貝與引用不受影響。量過的大小與速度（5000 行 Rust）：
+`synoptic` 執行檔多約 1.3 MB、44 ms；`syntect`（純 Rust）多約 1.8 MB、374 ms，而且沒有 TOML。
+
 ## 終端機與編輯器
 
 | | 依賴（授權都在 `deny.toml` 允許清單；間接依賴未檢查） | 難點 |
@@ -125,7 +134,6 @@ pub trait Plugin: Send {
 2. 內建功能的命令與設定由各自的套件提供（現在在 `cli/` 與 `model/settings.rs`）。
 3. 終端機 plugin。同時改掉 README 與 CLAUDE.md 裡「不內嵌終端機」。
 4. 編輯器 plugin。
-5. 語法上色。
 
 `Lines` 元件（`ui/controls/lines.slint`、`crates/lines`）是終端機與編輯器的地基：每秒約 2900 行、保留 5000 行時事件迴圈不卡，
 強制重畫一格 9～20 ms（含讀回像素）；大量輸出與注音候選字實機確認過。注音下的 Control+字母、選取與複製還沒做。

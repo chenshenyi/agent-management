@@ -90,5 +90,7 @@
 - 2026-12-21（claude 2.1.352）：`-p --permission-prompts host --permission-prompt-tool mcp__<伺服器>__<工具>`（加 `--mcp-config`）：需要確認時呼叫該工具，
   參數 `tool_name`、`input`、`tool_use_id`；回傳文字是 `{"behavior":"allow","updatedInput":…}` 或 `{"behavior":"deny","message":…}`，拒絕的仍列在 `permission_denials`。
   用本機假 API 回 `tool_use` 測，不花額度。
+- 2026-12-21（Slint 1.19.1）：`TextInput` 的文字顏色全透明時，反白底色也不畫；要疊在別的文字上得用幾乎透明的顏色（`Theme.hidden`）。
+  `StyledText` 的行內程式碼固定換成系統等寬字再縮小，底色框偏矮，沒有屬性可調。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

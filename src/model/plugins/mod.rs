@@ -45,6 +45,11 @@ pub fn size_text(bytes: u64) -> String {
     }
 }
 
+/// 內建 plugin 依賴的其他 plugin
+pub fn requires(id: &str) -> &'static [&'static str] {
+    PLUGINS.iter().find(|one| one.id == id).map_or(&[], |one| one.requires)
+}
+
 pub fn exists(id: &str) -> bool {
     PLUGINS.iter().any(|one| one.id == id)
 }
@@ -101,6 +106,20 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{PLUGINS, Tags, all_tags, entries, filtered, parse_tags};
+
+    #[test]
+    fn requirements_exist_and_do_not_loop() {
+        for plugin in &PLUGINS {
+            let mut wanted: Vec<&str> = plugin.requires.to_vec();
+            let mut steps = 0;
+            while let Some(one) = wanted.pop() {
+                assert!(super::exists(one) && one != plugin.id, "{} → {one}", plugin.id);
+                steps += 1;
+                assert!(steps <= PLUGINS.len(), "{} 的依賴繞圈", plugin.id);
+                wanted.extend(super::requires(one));
+            }
+        }
+    }
 
     #[test]
     fn only_optional_features_can_be_removed() {

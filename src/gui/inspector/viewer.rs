@@ -6,11 +6,13 @@ use std::io::Write as _;
 use std::mem;
 use std::path::PathBuf;
 use std::process::Stdio;
+use std::ptr;
 use std::rc::Rc;
 
-use slint::{ComponentHandle as _, SharedString};
+use slint::{ComponentHandle as _, SharedString, StyledText};
 
 use super::super::Gui;
+use super::super::highlight::{self, Languages, Spans};
 use super::super::main::view::{list, short};
 use super::super::ui::{AppWindow, Inspector, ViewRow};
 use super::{Load, PAGE_VIEWER, load, with_window};
@@ -39,10 +41,21 @@ pub enum Source {
     },
 }
 
-/// 內容與（看 commit 時的）作者、時間、訊息
-type Loaded = (Vec<Line>, Option<Info>);
+/// 內容、每一行的上色片段、（看 commit 時的）作者、時間、訊息
+type Loaded = (Vec<Line>, Vec<Spans>, Option<Info>);
 
-fn read(source: &Source, target: Option<&Target>) -> Outcome<Loaded> {
+fn read(source: &Source, target: Option<&Target>, languages: &Languages) -> Outcome<Loaded> {
+    let (lines, info) = content(source, target)?;
+    let path = match source {
+        Source::File(file) => file.to_string_lossy().into_owned(),
+        Source::Diff { path, .. } | Source::CommitFile { path, .. } => path.clone(),
+        Source::Commit(_) => String::new(),
+    };
+    let colors = languages.lines(&lines, &path);
+    Ok((lines, colors, info))
+}
+
+fn content(source: &Source, target: Option<&Target>) -> Outcome<(Vec<Line>, Option<Info>)> {
     match source {
         Source::File(file) => {
             let size = fs::metadata(file).map_err(|error| Problem::io("讀取", file, &error))?.len();
@@ -71,6 +84,8 @@ fn read(source: &Source, target: Option<&Target>) -> Outcome<Loaded> {
 #[derive(Debug)]
 pub struct Content {
     lines: Vec<Line>,
+    /// 跟 `lines` 一一對應的上色片段
+    colors: Vec<Spans>,
     /// 收合中的檔案（commit 裡每個檔案有標頭）
     collapsed: BTreeSet<String>,
     /// 一行放得下幾欄（由視窗寬度算出）
@@ -81,7 +96,7 @@ pub struct Content {
 
 impl Default for Content {
     fn default() -> Self {
-        Self { lines: Vec::new(), collapsed: BTreeSet::new(), columns: 100, target: 0 }
+        Self { lines: Vec::new(), colors: Vec::new(), collapsed: BTreeSet::new(), columns: 100, target: 0 }
     }
 }
 
@@ -90,14 +105,18 @@ fn gap() -> ViewRow {
     ViewRow { kind: 5, ..ViewRow::default() }
 }
 
-fn row(line: &Line, collapsed: &BTreeSet<String>, edge: i32) -> ViewRow {
+fn row(line: &Line, spans: &Spans, collapsed: &BTreeSet<String>, edge: i32) -> ViewRow {
     let number = |one: Option<usize>| one.map_or_else(SharedString::new, |value| value.to_string().into());
+    let colored = highlight::colored(spans);
+    let text = line.text.replace('\t', "    ");
     ViewRow {
+        colored,
+        styled: if colored { highlight::styled(&highlight::markup(spans), &text) } else { StyledText::default() },
         edge,
         old: number(line.old),
         // 只看內容時行號放在左欄那一側就好
         new: number(line.new),
-        text: line.text.replace('\t', "    ").into(),
+        text: text.into(),
         path: if line.kind == Kind::File { line.text.as_str().into() } else { SharedString::new() },
         open: line.kind == Kind::File && !collapsed.contains(&line.text),
         kind: match line.kind {
@@ -113,6 +132,7 @@ fn row(line: &Line, collapsed: &BTreeSet<String>, edge: i32) -> ViewRow {
 /// 把行排成畫面上的列；`at` 是要標出的行，回傳它變成第幾列
 fn cards(
     lines: &[Line],
+    colors: &[Spans],
     collapsed: &BTreeSet<String>,
     boxed: bool,
     at: Option<usize>,
@@ -128,9 +148,24 @@ fn cards(
         if at == Some(index) {
             highlight = Some(rows.len());
         }
-        rows.push(row(line, collapsed, i32::from(top) + 2 * i32::from(bottom)));
+        let spans = colors.get(index).cloned().unwrap_or_default();
+        rows.push(row(line, &spans, collapsed, i32::from(top) + 2 * i32::from(bottom)));
     }
     (rows, highlight)
+}
+
+/// 顯示中的每一列（收合、折行之後）的上色片段
+fn row_colors(content: &Content, shown: &[&Line], wrapped: &[Line]) -> Vec<Spans> {
+    let mut all = content.lines.iter().zip(&content.colors);
+    let originals: Vec<(&[(String, am_highlight::Kind)], usize)> = shown
+        .iter()
+        .map(|&line| {
+            let spans = all.find(|(one, _)| ptr::eq(*one, line)).map_or(&[][..], |(_, spans)| spans);
+            (spans, line.text.replace('\t', "    ").chars().count())
+        })
+        .collect();
+    let widths: Vec<usize> = wrapped.iter().map(|one| one.text.replace('\t', "    ").chars().count()).collect();
+    highlight::split(&originals, &widths)
 }
 
 /// 照目前的寬度與收合狀態重排顯示（折行、收合的檔案），標出要找的那一行
@@ -142,7 +177,7 @@ pub fn render(gui: &Gui) {
         let wrapped = if inspector.get_wrap_lines() {
             am_diff::wrap(&shown, content.columns)
         } else {
-            shown.into_iter().cloned().collect()
+            shown.iter().map(|&line| line.clone()).collect()
         };
         let columns = wrapped.iter().map(|one| one.text.chars().count()).max().unwrap_or_default();
         inspector.set_view_columns(i32::try_from(columns).unwrap_or(i32::MAX));
@@ -152,7 +187,8 @@ pub fn render(gui: &Gui) {
         let wanted = usize::try_from(content.target).ok().filter(|&number| number > 0);
         let at = wanted.and_then(|number| wrapped.iter().position(|one| one.new == Some(number)));
         // 有檔案標頭時每個檔案是一張卡片：標頭是上緣、最後一行是下緣，檔案之間插一段空隙
-        let (rows, highlight) = cards(&wrapped, &content.collapsed, files > 0, at);
+        let colors = row_colors(content, &shown, &wrapped);
+        let (rows, highlight) = cards(&wrapped, &colors, &content.collapsed, files > 0, at);
         inspector.set_view_highlight(highlight.map_or(0, |index| i32::try_from(index.saturating_add(1)).unwrap_or(0)));
         inspector.set_view_lines(list(rows));
     });
@@ -174,10 +210,14 @@ fn single(gui: &Gui) -> bool {
 }
 
 /// 內容讀好了：放上畫面；看 commit 時一併填作者、時間、訊息
-fn show_loaded(gui: &Gui, (lines, info): Loaded) {
+fn show_loaded(gui: &Gui, (lines, colors, info): Loaded) {
     let empty = lines.is_empty();
     let viewing = gui.inspector.borrow().viewing.clone();
-    gui.inspector.borrow_mut().view.lines = lines;
+    {
+        let mut state = gui.inspector.borrow_mut();
+        state.view.lines = lines;
+        state.view.colors = colors;
+    }
     if single(gui) {
         collapse_to(gui, None);
     }
@@ -244,10 +284,11 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         inspector.set_view_diff(is_diff);
         window.set_page(PAGE_VIEWER);
     });
+    let languages = Languages::enabled(&gui.context.borrow().config);
     load(
         gui,
         Load::View,
-        move || read(&source, target.as_ref()),
+        move || read(&source, target.as_ref(), &languages),
         move |done, outcome| match outcome {
             Ok(loaded) => show_loaded(done, loaded),
             Err(problem) => {
