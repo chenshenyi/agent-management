@@ -47,6 +47,8 @@ pub enum Confirm {
     Past(String),
     /// 離開設定頁，放棄沒儲存的改動
     DiscardSettings,
+    /// 安裝看過的那個 plugin（在 `addons::State::pending`）
+    InstallPlugin,
 }
 
 pub fn open(window: &AppWindow, kind: DialogKind) {

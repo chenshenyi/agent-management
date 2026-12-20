@@ -6,7 +6,24 @@ import { ActionButton, ButtonStyle } from "../controls/button.slint";
 import { Card } from "../controls/card.slint";
 import { Usage } from "usage.slint";
 
+// 外部 plugin 的狀態列格子
+export struct Extra {
+    id: string,
+    text: string,
+}
+
+export struct ExtraAction {
+    id: string,
+    title: string,
+}
+
 export global System {
+    in property <[Extra]> extras;
+    // 打開中那一格的內容
+    in property <[string]> extra-lines;
+    in property <[ExtraAction]> extra-actions;
+    callback open-extra(string);
+    callback extra-action(string);
     in property <string> cpu: "–";
     in property <[string]> lines;
     // off、display、system
@@ -96,6 +113,13 @@ export component StatusBar inherits Rectangle {
                 clicked => { root.open(); }
             }
         }
+        for extra in System.extras: Item {
+            text: extra.text;
+            clicked => {
+                System.open-extra(extra.id);
+                extra-popup.show();
+            }
+        }
         awake-item := Item {
             visible: Features.awake;
             width: Features.awake ? self.natural-width : 0px;
@@ -129,6 +153,28 @@ export component StatusBar inherits Rectangle {
                 checkable: true;
                 checked: System.awake == "system";
                 activated => { System.toggle-awake("system"); }
+            }
+        }
+    }
+    extra-popup := PopupWindow {
+        x: root.width - self.width - 8px;
+        y: -self.height - 4px;
+        width: 280px;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        Card {
+            VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+                for line in System.extra-lines: Text {
+                    text: line;
+                    color: Theme.text;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+                for action in System.extra-actions: ActionButton {
+                    text: action.title;
+                    clicked => { System.extra-action(action.id); }
+                }
             }
         }
     }

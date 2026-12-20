@@ -1,6 +1,6 @@
 //! 可以改的設定。視窗的設定頁與命令列的 `config` 都照這張表。
 
-use super::plugins;
+use super::plugins::{self, external};
 use crate::system::config::{Change, Config};
 
 /// Claude Code `--permission-mode` 接受的值
@@ -221,7 +221,11 @@ pub fn change(key: &str, values: Option<Vec<String>>) -> Result<Change, String> 
         }
     }
     if key == DISABLED
-        && let Some(bad) = values.iter().flatten().find(|id| !plugins::removable(id))
+        // 內建的只有選用功能能停；其他名稱是外部 plugin 的
+        && let Some(bad) = values
+            .iter()
+            .flatten()
+            .find(|id| (plugins::exists(id) && !plugins::removable(id)) || !external::valid_name(id))
     {
         return Err(format!("這個 plugin 不能移除或不存在：{bad}"));
     }

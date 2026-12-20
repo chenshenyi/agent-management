@@ -7,4 +7,5 @@ pub mod forge;
 pub mod git;
 pub mod metrics;
 pub mod paths;
+pub mod plugins;
 pub mod problem;

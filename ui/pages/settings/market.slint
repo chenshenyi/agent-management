@@ -1,0 +1,83 @@
+// Plugins 分頁下半：市集的加入、更新、移除，與安裝市集裡的 plugin
+
+import { Settings } from "state.slint";
+import { Divider } from "row.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Card } from "../../controls/card.slint";
+import { Body, Caption, Heading, TextField } from "../../controls/field.slint";
+
+export component MarketSection inherits VerticalLayout {
+    spacing: 8px;
+    Heading {
+        text: "市集";
+    }
+    Caption {
+        text: "市集是一個放 plugin 的 git repo。安裝會在這台電腦建置並執行裡面的程式，權限跟你一樣，只加信得過的。";
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        TextField {
+            text: Settings.market-source;
+            placeholder: "擁有者/repo、git 網址或本機 repo";
+            horizontal-stretch: 1;
+            edited(text) => { Settings.market-source = text; }
+            accepted(text) => { Settings.add-market(text); }
+        }
+        ActionButton {
+            text: Settings.market-busy ? "處理中…" : "加入市集";
+            enabled: !Settings.market-busy;
+            clicked => { Settings.add-market(Settings.market-source); }
+        }
+    }
+    if Settings.markets.length > 0: Card {
+        VerticalLayout {
+            for market[index] in Settings.markets: VerticalLayout {
+                if index > 0: Divider { }
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 16px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        Body { text: market.name; }
+                        Caption { text: market.url; }
+                    }
+                    ActionButton {
+                        text: "更新";
+                        enabled: !Settings.market-busy;
+                        clicked => { Settings.update-market(market.name); }
+                    }
+                    ActionButton {
+                        text: "移除";
+                        kind: ButtonStyle.danger;
+                        enabled: !Settings.market-busy;
+                        clicked => { Settings.remove-market(market.name); }
+                    }
+                }
+            }
+        }
+    }
+    if Settings.offers.length > 0: Card {
+        VerticalLayout {
+            for offer[index] in Settings.offers: VerticalLayout {
+                if index > 0: Divider { }
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 16px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        Body { text: offer.spec; }
+                        Caption { text: offer.description; }
+                    }
+                    ActionButton {
+                        text: offer.installed ? "重新安裝" : "安裝";
+                        enabled: !Settings.market-busy;
+                        clicked => { Settings.install-plugin(offer.spec); }
+                    }
+                }
+            }
+        }
+    }
+}

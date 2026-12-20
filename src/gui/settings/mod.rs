@@ -1,5 +1,6 @@
 //! 設定頁：分頁、匯入的資料夾與 worktree 位置；列在 `rows`，Plugins 分頁在 `plugins`。儲存走跟命令列 `config` 相同的寫入。
 
+mod market;
 mod plugins;
 mod rows;
 
@@ -63,8 +64,8 @@ pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
         settings.set_rows(rows::all(&config, home));
         let pages = PAGES.map(|(id, title)| PageRow { id: id.into(), title: title.into() });
         settings.set_pages(list(pages.to_vec()));
-        plugins::fill(window, &config.plugins);
     }
+    plugins::fill(gui, window);
     fill_workspace(gui, window)
 }
 
@@ -91,8 +92,7 @@ pub fn show(gui: &Gui, repository: Option<&Path>, section: Option<&str>, plugin:
     if let Err(problem) = outcome {
         settings.set_message(problem.to_string().into());
     }
-    let known = gui.context.borrow().config.plugins.clone();
-    plugins::open(&window, &known, plugin.unwrap_or_default());
+    plugins::open(gui, &window, plugin.unwrap_or_default());
 }
 
 /// 離開設定頁，回到主畫面
@@ -180,7 +180,31 @@ fn change_roots(gui: &Gui, window: &AppWindow, outcome: Outcome) {
     gui.rescan();
 }
 
+pub fn install_confirmed(gui: &Gui) {
+    market::install(gui);
+}
+
+/// 市集操作或安裝做完：重讀設定（安裝可能停用了內建功能），套到整個視窗
+pub fn market_changed(gui: &Gui, outcome: Result<String, String>) {
+    let Some(window) = gui.window.upgrade() else {
+        return;
+    };
+    // 寫一次空的改動：重讀設定檔並套用
+    let reloaded = write(gui, &[]).map_err(|one| one.to_string());
+    let message = outcome.and_then(|done| reloaded.map(|()| done)).unwrap_or_else(|problem| problem);
+    let settings = window.global::<Settings<'_>>();
+    settings.set_market_busy(false);
+    settings.set_message(message.as_str().into());
+    plugins::fill(gui, &window);
+    // 已經離開設定頁的話，在主畫面告訴使用者
+    if window.get_page() != PAGE_SETTINGS {
+        gui.say(&message);
+    }
+    gui.refresh();
+}
+
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    market::bind(window, gui);
     macro_rules! on {
         ($owner:expr, $event:ident, |$target:ident, $shown:ident $(, $argument:ident)*| $body:expr) => {{
             let $target = Rc::clone(gui);
@@ -204,10 +228,10 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(settings, on_show_all, |target, _shown| show(&target, None, Some("worktree"), None));
     on!(settings, on_show_section, |target, _shown, section| show(&target, None, Some(&section), None));
     on!(settings, on_filter_plugins, |target, shown| {
-        plugins::filter(&shown, &target.context.borrow().config.plugins);
+        plugins::filter(&target, &shown);
     });
     on!(settings, on_open_plugin, |target, shown, id| {
-        plugins::open(&shown, &target.context.borrow().config.plugins, &id);
+        plugins::open(&target, &shown, &id);
     });
     on!(settings, on_set_plugin_enabled, |target, shown, id, enabled| {
         plugins::set_enabled(&target, &shown, &id, enabled);

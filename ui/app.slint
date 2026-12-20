@@ -8,7 +8,7 @@ import { PromptDialog } from "dialogs/prompt.slint";
 import { ReplaceDialog } from "dialogs/replace.slint";
 import { SettingsPage } from "pages/settings/page.slint";
 import { SettingsNav } from "pages/settings/nav.slint";
-import { LocationRow, PageRow, PluginRow, RootRow, SettingRow, Settings, PageRow, PluginRow } from "pages/settings/state.slint";
+import { LocationRow, MarketRow, OfferRow, PageRow, PluginRow, RootRow, SettingRow, Settings } from "pages/settings/state.slint";
 import { WorktreeDialog } from "dialogs/worktree.slint";
 import { DirectoryPane } from "pages/directory.slint";
 import { DetailPane } from "pages/session.slint";
@@ -17,7 +17,7 @@ import { InspectorPanel } from "pages/inspector/panel.slint";
 import { ChangeRow, CommitRow, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow } from "pages/inspector/state.slint";
 import { ViewerPage } from "pages/viewer.slint";
 import { LimitRow, Usage, UsagePage, UsageRow } from "pages/usage.slint";
-import { StatusBar, System } from "pages/statusbar.slint";
+import { Extra, ExtraAction, StatusBar, System } from "pages/statusbar.slint";
 import { Chrome, TitleBar } from "pages/titlebar.slint";
 import { Attach } from "controls/attach.slint";
 import { Features } from "pages/features.slint";
@@ -25,7 +25,7 @@ import { Completion, Insert } from "controls/completion.slint";
 import { Quote } from "controls/quote.slint";
 import { Resizer } from "controls/resizer.slint";
 
-export { Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, AgentRow, SettingRow, Settings, PageRow, PluginRow }
+export { Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, AgentRow, SettingRow, Settings, PageRow, PluginRow, MarketRow, OfferRow }
 
 export component AppWindow inherits Window {
     title: "Agent Management";

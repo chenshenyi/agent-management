@@ -7,6 +7,7 @@ use slint::ComponentHandle as _;
 use super::super::Gui;
 use super::super::inspector::{self, ops};
 use super::super::main::events::{remove_session, selected_session};
+use super::super::settings;
 use super::super::ui::{AppWindow, DialogKind, Dialogs};
 use super::{Confirm, Prompt, check, close, open};
 use crate::actions::Context;
@@ -80,8 +81,14 @@ fn confirm_action(gui: &Gui) {
         Confirm::DiscardSettings => {
             if let Some(shown) = gui.window.upgrade() {
                 close(&shown);
-                super::super::settings::leave(&shown);
+                settings::leave(&shown);
             }
+        }
+        Confirm::InstallPlugin => {
+            if let Some(shown) = gui.window.upgrade() {
+                close(&shown);
+            }
+            settings::install_confirmed(gui);
         }
         Confirm::RemoveSession => {
             if let Some(shown) = gui.window.upgrade() {

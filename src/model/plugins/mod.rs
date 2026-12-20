@@ -1,6 +1,7 @@
 //! plugin 目錄的查詢：tag（使用者改過的蓋掉預設）、篩選與搜尋、行數。視窗的 Plugins 頁與 `plugin` 命令共用。
 
 mod catalog;
+pub mod external;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -49,15 +50,17 @@ pub fn filtered(tags: &Tags, tag: &str, query: &str) -> Vec<Entry> {
     let query = query.trim().to_lowercase();
     entries(tags)
         .into_iter()
-        .filter(|entry| tag.is_empty() || entry.tags.iter().any(|one| one == tag))
         .filter(|entry| {
             let plugin = entry.plugin;
-            [plugin.id, plugin.title, plugin.description]
-                .into_iter()
-                .chain(entry.tags.iter().map(String::as_str))
-                .any(|text| text.to_lowercase().contains(&query))
+            matches(&[plugin.id, plugin.title, plugin.description], &entry.tags, tag, &query)
         })
         .collect()
+}
+
+/// 有 `tag`（空的不限），而且 `texts` 或 tag 含 `query`（已轉小寫）
+pub fn matches(texts: &[&str], tags: &[String], tag: &str, query: &str) -> bool {
+    (tag.is_empty() || tags.iter().any(|one| one == tag))
+        && texts.iter().copied().chain(tags.iter().map(String::as_str)).any(|text| text.to_lowercase().contains(query))
 }
 
 /// 用得到的全部 tag，排序過

@@ -39,6 +39,7 @@ paths:
 - 移除 session 只刪紀錄與它的快照 refs（`refs/agent-management/<id>/`）。移除 worktree 保留分支；有 child、有 session 正在使用、或有未 commit 改動（沒帶 `--force`）時不移除。
 - 只有 git 列為 linked worktree 的才會移除，repo 主要的 checkout 絕不動。
 - 不寫目標 repo 的 `.claude/settings*.json`；外掛只經 `--plugin-dir` 帶入該次啟動。
+- 市集 repo 的內容是別人的資料：名稱與路徑先檢查；建置與執行只在使用者看過來源與 commit、明確確認之後。
 
 ## 5. 視窗（Slint）
 

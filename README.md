@@ -72,6 +72,9 @@
     用量、系統效能、不休眠都能移除。移除後畫面與背景工作停掉、相關命令拒絕；程式仍在執行檔裡。
     移除快照後送出訊息不再存快照（舊的留著），移除待辦後 claude 不再拿到 `todo` 技能。
     Workspaces、背景執行、開啟方式、檔案檢視是基本功能，不能移除
+  - 市集：加一個放 plugin 的 git repo（`擁有者/repo`、git 網址或本機路徑），安裝裡面的 plugin。安裝前顯示來源與 commit
+    讓你確認；裝的是看到的那個 commit，要更新得按「更新」再重新安裝。外部 plugin 能在狀態列加一格、在側欄卡片加一段字，
+    也能取代一個內建功能（解除安裝時加回）。格式見 [docs/plugins.md](docs/plugins.md)
 - **命令列**：視窗做得到的事都有對應命令（含開著的視窗要顯示什麼），方便讓 AI 操作；對照見 [docs/cli.md](docs/cli.md)
 
 ## 安裝與使用
@@ -171,9 +174,9 @@ claude 太舊不認得 `--plugin-dir` 時就不帶。
 | 位置 | 內容 |
 |---|---|
 | `~/.config/agent-management/` | `config.toml` |
-| `~/.local/share/agent-management/` | session、匯入的資料夾、待辦、worktree |
+| `~/.local/share/agent-management/` | session、匯入的資料夾、待辦、worktree、市集清單與裝好的 plugin |
 | `~/.local/state/agent-management/` | 執行記錄、鎖、版面與搜尋選項、給視窗的命令 |
-| `~/.cache/agent-management/` | 啟動腳本與外掛 |
+| `~/.cache/agent-management/` | 啟動腳本與外掛、市集 repo 的複本、plugin 建置暫存 |
 
 ## 已知限制
 
@@ -190,6 +193,9 @@ claude 太舊不認得 `--plugin-dir` 時就不帶。
 - MR 只支援 GitHub，要先 `gh auth login`；沒裝、沒登入、沒有 GitHub remote 或連不上時就不顯示，不會報錯。
 - 沒有「編輯」選單：輸入框的 Cmd+C/V/X/A/Z 由輸入框自己處理（右鍵選單做同樣的事）。
 - 只支援 Claude Code。
+- **外部 plugin 沒有沙箱**：安裝就是在你的電腦建置並執行別人的程式，權限跟你一樣（讀得到你的檔案與 `~/.claude` 的登入資料）。
+  只加信得過的市集。建置要裝好 Rust（`cargo`）。
+- 外部 plugin 目前只能放狀態列與側欄卡片；右側欄分頁與中間區畫面還不能換成自己的。
 - 文字可以選取、拷貝：說明文字、session 頁、設定頁整段可選；檢視區一次選一行，跨行選取還沒做。側欄與檔案樹的列是點選用的，不能選字。
 - 背景執行沒有人可以按權限確認：預設 `acceptEdits` 下可以改檔、跑 `git status`、`ls` 這類指令，
   需要確認的指令（實測：`cargo test`、`curl`）會被拒絕。

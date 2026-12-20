@@ -1,5 +1,6 @@
 //! 視窗：定時重讀 session 狀態，事件呼叫 `actions/`；掃描資料夾在背景執行緒。
 
+mod addons;
 mod chrome;
 mod dialogs;
 mod drop;
@@ -83,6 +84,8 @@ struct Gui {
     usage: Arc<usage::Monitor>,
     system: system::Monitor,
     completion: completion::State,
+    /// 外部 plugin
+    addons: addons::State,
     panel: Panel,
     /// 持有期間命令列知道視窗開著
     _window_lock: Option<File>,
@@ -162,7 +165,9 @@ impl Gui {
                         self.tracking.want(cards::tracking_targets(&frame));
                     }
                     let tracking = tracked.then_some(&*self.tracking);
-                    view::apply(&window, frame, &Chips { display, forge: &self.forge, tracking });
+                    self.addons.set_targets(cards::external_targets(&frame));
+                    let extra = self.addons.chips();
+                    view::apply(&window, frame, &Chips { display, forge: &self.forge, tracking, extra: &extra });
                 }
             }
             Ok(_) => self.refresh(),
@@ -289,6 +294,10 @@ impl Gui {
         usage::apply(self);
         system::apply(self);
         completion::apply_results(self);
+        addons::apply(self);
+        if self.ticks.get().is_multiple_of(TICKS_PER_UPDATE) {
+            addons::poll(self);
+        }
         if self.ticks.get().is_multiple_of(TICKS_PER_SAMPLE) && self.enabled("system") {
             system::sample(&self.system);
         }
@@ -359,6 +368,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         usage: Arc::default(),
         system: system::Monitor::default(),
         completion: completion::State::default(),
+        addons: addons::State::default(),
         panel,
         _window_lock: window_lock,
         seen: Cell::default(),
@@ -368,6 +378,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     usage::bind(&window, &gui);
     system::bind(&window, &gui);
     completion::bind(&window, &gui);
+    addons::bind(&window, &gui);
     quote::bind(&window, &gui);
     dialogs::bind(&window, &gui);
     settings::bind(&window, &gui);

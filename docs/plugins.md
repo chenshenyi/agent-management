@@ -24,17 +24,28 @@
 - **視窗與命令列一一對應。** plugin 的操作只能註冊一次，兩邊都從它產生。
 - **依賴與執行檔大小**：關掉的 plugin 不能把 `alacritty_terminal`、`ropey` 帶進建置。
 
-## 做法：內建 plugin
+## 做法：兩種 plugin
 
-plugin 是 workspace 裡的 crate，用 cargo feature 開關；加或改 plugin 要重新建置。**不做執行時載入**（已決定）。
-
-| | 內建（採用） | 執行時載入的 WASM（不做） |
+| | 內建 | 外部（從市集安裝） |
 |---|---|---|
-| 換 plugin | 重新建置 | 放進資料夾就載入，別人不必有原始碼 |
-| 效能 | 原生 | 有序列化與沙箱成本 |
-| 能用的函式庫 | 任何 crate，可以直接開 PTY | 只有主機開放的能力 |
-| 出錯 | 跟主程式一起掛 | 隔離 |
-| 主程式負擔 | 無 | wasmtime、要長期相容的介面版本 |
+| 形式 | 本程式裡的功能，登記在 `src/model/plugins/catalog.rs` | git repo 裡的 cargo 套件，安裝時建置 |
+| 移除 | 停用：畫面與背景工作停掉，程式還在執行檔 | 解除安裝：執行檔一起刪掉 |
+| 能放哪裡 | 任何地方 | 狀態列一格、側欄卡片一段字 |
+| 出錯 | 跟主程式一起掛 | 獨立行程，只影響自己 |
+
+先前決定不做執行時載入；「從 GitHub 安裝新 plugin」做不到重新建置本程式（裝好的 App 沒有原始碼，依賴檢查也不收 git 來源），
+所以外部 plugin 改成獨立行程。沒有沙箱；之後要沙箱可以加 WASM，協定有版本號。
+
+## 市集與協定（版本 1）
+
+- 市集是一個 git repo，清單在 `.agent-management/marketplace.json`：`{name, plugins: [{name, source, description}]}`
+  （格式照 Claude Code 的 marketplace，`source` 只支援 repo 裡的相對路徑），用 `名稱@市集` 指定。
+- 每個 plugin 資料夾有 `plugin.json`：`protocol`、`name`、`bin`、`title`、`description`、`version`、`tags`、
+  `contributes`（`statusbar`、`card`）、`interval`（秒，最少 5）、`replaces`（選填）。
+- 安裝：`cargo install --locked --path`，裝在 data 底下；釘住預覽時的 commit。git 只走 https、ssh、本機路徑。
+- 每次請求開一次行程：stdin 一個 JSON（`protocol`、`method`、`data`，視情況 `action`、`targets`），stdout 一個 JSON
+  （`text`、`lines`、`actions`、`message`、`chips`）；10 秒沒結束就停掉，最多讀 64 KiB。型別在 `model/plugins/external.rs`。
+- 需要常駐的東西（終端機）這個協定做不到，之後要加長連線的方法。
 
 關鍵：**plugin 不碰 Slint，只交出資料；畫面由主程式畫。** 上面的 Slint 限制因此一起解掉，之後真的要做執行時載入，介面也跨得過去。
 代價是 plugin 只能用主程式提供的畫面元件，要新元件得改主程式。
@@ -109,7 +120,7 @@ ui/controls/                畫面元件（lines.slint 已有）
 
 [rTerm](https://github.com/Kosava/rTerm) 是 Slint 加 `alacritty_terminal` 的現成例子。它是 GPL-3.0，只參考做法、不抄程式。
 
-## 步驟
+## 步驟（內建功能拆成 crate 的部分）
 
 每一步一支 PR，做完行為不變或可關掉。
 

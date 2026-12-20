@@ -1,0 +1,113 @@
+//! 市集：加入、更新、移除、安裝與解除安裝。要抓網路或建置的在背景做，安裝前先讓使用者確認。
+
+use std::rc::Rc;
+
+use slint::ComponentHandle as _;
+
+use super::super::dialogs::{Confirm, ask_confirm};
+use super::super::main::view::list;
+use super::super::ui::{AppWindow, MarketRow, OfferRow, Settings};
+use super::super::{Gui, addons};
+use crate::actions::{Context, market};
+
+pub fn fill(gui: &Gui, window: &AppWindow) {
+    let context = gui.context.borrow();
+    let installed = market::by_name(&context);
+    let known = market::marketplaces(&context).unwrap_or_default();
+    let mut offers = Vec::new();
+    for one in &known {
+        for listed in market::listed(&context, &one.name).unwrap_or_default() {
+            offers.push(OfferRow {
+                installed: installed.contains_key(&listed.name),
+                spec: format!("{}@{}", listed.name, one.name).into(),
+                description: listed.description.into(),
+            });
+        }
+    }
+    let settings = window.global::<Settings<'_>>();
+    settings.set_offers(list(offers));
+    let markets = known.iter().map(|one| MarketRow { name: one.name.as_str().into(), url: one.url.as_str().into() });
+    settings.set_markets(list(markets.collect()));
+}
+
+fn say(window: &AppWindow, message: &str) {
+    window.global::<Settings<'_>>().set_message(message.into());
+}
+
+fn start(
+    gui: &Gui,
+    window: &AppWindow,
+    doing: &str,
+    work: impl FnOnce(&Context) -> Result<String, String> + Send + 'static,
+) {
+    if addons::run(gui, work) {
+        window.global::<Settings<'_>>().set_market_busy(true);
+        say(window, doing);
+    }
+}
+
+/// 安裝前：讀出來源與 commit 給使用者看
+fn confirm_install(gui: &Gui, window: &AppWindow, spec: &str) {
+    let preview = market::preview(&gui.context.borrow(), spec);
+    match preview {
+        Ok(found) => {
+            let body = found.lines().join("\n");
+            gui.addons.pending.replace(Some(found));
+            ask_confirm(gui, window, ["安裝 plugin", &body, "", "安裝"], Confirm::InstallPlugin);
+        }
+        Err(problem) => say(window, &problem.to_string()),
+    }
+}
+
+/// 使用者確認了
+pub fn install(gui: &Gui) {
+    let Some(preview) = gui.addons.pending.take() else {
+        return;
+    };
+    let Some(window) = gui.window.upgrade() else {
+        return;
+    };
+    start(gui, &window, "安裝中（要建置，可能幾分鐘）…", move |context| {
+        market::install(context, &preview)
+            .map(|()| format!("已安裝 {}", preview.installed.manifest.name))
+            .map_err(|problem| problem.to_string())
+    });
+}
+
+pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    macro_rules! on {
+        ($event:ident, |$target:ident, $shown:ident, $argument:ident| $body:expr) => {{
+            let $target = Rc::clone(gui);
+            window.global::<Settings<'_>>().$event(move |$argument| {
+                if let Some($shown) = $target.window.upgrade() {
+                    $body;
+                }
+            });
+        }};
+    }
+    on!(on_add_market, |target, shown, source| {
+        let source = source.to_string();
+        start(&target, &shown, "抓取市集中…", move |context| {
+            market::add(context, &source).map(|name| format!("已加入市集 {name}")).map_err(|one| one.to_string())
+        });
+    });
+    on!(on_update_market, |target, shown, name| {
+        let name = name.to_string();
+        start(&target, &shown, "更新中…", move |context| {
+            market::refresh(context, &name).map(|()| format!("已更新 {name}")).map_err(|one| one.to_string())
+        });
+    });
+    on!(on_remove_market, |target, shown, name| {
+        let name = name.to_string();
+        start(&target, &shown, "移除中…", move |context| {
+            market::remove(context, &name).map(|()| format!("已移除市集 {name}")).map_err(|one| one.to_string())
+        });
+    });
+    on!(on_uninstall_plugin, |target, shown, name| {
+        let name = name.to_string();
+        start(&target, &shown, "解除安裝中…", move |context| {
+            market::uninstall(context, &name).map(|()| format!("已解除安裝 {name}")).map_err(|one| one.to_string())
+        });
+    });
+    on!(on_install_plugin, |target, shown, spec| confirm_install(&target, &shown, &spec));
+}

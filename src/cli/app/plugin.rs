@@ -1,11 +1,15 @@
 //! plugin 目錄的命令；改 tag 用 `config set plugins.tags.<id> …`。
 
+use std::path::PathBuf;
+
 use clap::Subcommand;
 use serde_json::{Value, json};
 
+use super::market;
+use crate::actions::market as installer;
 use crate::actions::{Context, plugins};
 use crate::cli::output::Output;
-use crate::model::plugins::{Entry, filtered, removable};
+use crate::model::plugins::{Entry, filtered, matches, removable};
 use crate::model::settings::SETTINGS;
 use crate::system::problem::{Outcome, Problem};
 
@@ -25,6 +29,28 @@ pub enum Plugin {
     Enable { id: String },
     /// 移除 plugin（停用它的畫面與背景工作）
     Disable { id: String },
+    /// plugin 市集
+    #[command(subcommand)]
+    Marketplace(market::Marketplace),
+    /// 從市集安裝：`名稱@市集`
+    Install {
+        spec: String,
+        /// 確認要安裝（會建置並執行它）
+        #[arg(long)]
+        yes: bool,
+    },
+    /// 解除安裝外部 plugin
+    Uninstall { name: String },
+    /// 外部 plugin 狀態列那一格的內容
+    Status { name: String },
+    /// 按外部 plugin 的一個動作
+    Action { name: String, action: String },
+    /// 外部 plugin 在這個 repo 卡片上顯示的字
+    Card {
+        name: String,
+        #[arg(long, default_value = ".")]
+        dir: PathBuf,
+    },
 }
 
 fn value(context: &Context, entry: &Entry) -> Value {
@@ -35,21 +61,38 @@ fn value(context: &Context, entry: &Entry) -> Value {
             "enabled": context.config.enabled(plugin.id), "removable": removable(plugin.id) })
 }
 
+/// 內建的與市集裝的，用同一套 tag 篩選與搜尋
+fn list(context: &Context, output: Output, tag: Option<&str>, search: Option<&str>) {
+    let tags = &context.config.plugins.tags;
+    let (wanted, search) = (tag.unwrap_or_default(), search.unwrap_or_default());
+    let found = filtered(tags, wanted, search);
+    let query = search.trim().to_lowercase();
+    let external: Vec<installer::Installed> = installer::installed(context)
+        .into_iter()
+        .filter(|one| {
+            let manifest = &one.manifest;
+            let own = tags.get(&manifest.name).unwrap_or(&manifest.tags);
+            matches(&[&manifest.name, &manifest.title, &manifest.description], own, wanted, &query)
+        })
+        .collect();
+    let builtin = found.iter().map(|one| {
+        let state = if context.config.enabled(one.plugin.id) { "" } else { "（已移除）" };
+        let labels = one.tags.join("、");
+        format!("{}  {}（{} 行）[{labels}]{state}", one.plugin.id, one.plugin.title, one.lines)
+    });
+    let added = external.iter().map(|one| {
+        let state = if context.config.enabled(&one.manifest.name) { "" } else { "（已停用）" };
+        format!("{}@{}  {}（外部）{state}", one.manifest.name, one.marketplace, one.manifest.title)
+    });
+    let lines: Vec<String> = builtin.chain(added).collect();
+    let values = found.iter().map(|one| value(context, one)).chain(external.iter().map(|one| json!(one))).collect();
+    output.emit(&values, &lines);
+}
+
 pub fn run(context: &Context, output: Output, action: Plugin) -> Outcome {
     let tags = &context.config.plugins.tags;
     match action {
-        Plugin::List { tag, search } => {
-            let found = filtered(tags, tag.as_deref().unwrap_or_default(), search.as_deref().unwrap_or_default());
-            let lines: Vec<String> = found
-                .iter()
-                .map(|one| {
-                    let state = if context.config.enabled(one.plugin.id) { "" } else { "（已移除）" };
-                    let labels = one.tags.join("、");
-                    format!("{}  {}（{} 行）[{labels}]{state}", one.plugin.id, one.plugin.title, one.lines)
-                })
-                .collect();
-            output.emit(&found.iter().map(|one| value(context, one)).collect(), &lines);
-        }
+        Plugin::List { tag, search } => list(context, output, tag.as_deref(), search.as_deref()),
         Plugin::Show { id } => {
             let found = filtered(tags, "", "")
                 .into_iter()
@@ -67,6 +110,12 @@ pub fn run(context: &Context, output: Output, action: Plugin) -> Outcome {
             .collect();
             output.emit(&shown, &lines);
         }
+        Plugin::Marketplace(action) => return market::marketplace(context, output, action),
+        Plugin::Install { spec, yes } => return market::install(context, output, &spec, yes),
+        Plugin::Uninstall { name } => installer::uninstall(context, &name)?,
+        Plugin::Status { name } => return market::status(context, output, &name),
+        Plugin::Action { name, action } => return market::act(context, output, &name, &action),
+        Plugin::Card { name, dir } => return market::card(context, output, &name, &dir),
         Plugin::Enable { id } => plugins::set_enabled(context, &id, true)?,
         Plugin::Disable { id } => plugins::set_enabled(context, &id, false)?,
     }

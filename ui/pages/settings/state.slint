@@ -36,6 +36,20 @@ export struct PluginRow {
     has-settings: bool,
     removable: bool,
     enabled: bool,
+    // 從市集裝的
+    external: bool,
+}
+
+export struct MarketRow {
+    name: string,
+    url: string,
+}
+
+// 市集裡的一個 plugin
+export struct OfferRow {
+    spec: string,
+    description: string,
+    installed: bool,
 }
 
 export struct RootRow {
@@ -69,6 +83,15 @@ export global Settings {
     callback open-plugin(string);
     callback save-tags(string, string);
     callback set-plugin-enabled(string, bool);
+    in property <[MarketRow]> markets;
+    in property <[OfferRow]> offers;
+    in property <bool> market-busy;
+    in-out property <string> market-source;
+    callback add-market(string);
+    callback update-market(string);
+    callback remove-market(string);
+    callback install-plugin(string);
+    callback uninstall-plugin(string);
     callback show-section(string);
     in property <[RootRow]> roots;
     in-out property <[LocationRow]> locations;

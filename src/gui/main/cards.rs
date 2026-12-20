@@ -1,6 +1,6 @@
 //! 側欄的卡片：把攤平的列變成畫面上的資料（導引線、底色層數、分支、MR、agent 概況）。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use slint::{Model as _, ModelRc, SharedString};
@@ -11,6 +11,7 @@ use super::view::Frame;
 use super::view::list;
 use crate::gui::ui::{AgentRow, AppWindow, Row};
 use crate::model::panel::Display;
+use crate::model::plugins::external::Target;
 use crate::model::session::{PROVIDER, State};
 use crate::model::workspace::arrange;
 use crate::model::workspace::tree::{Item, Line};
@@ -22,6 +23,8 @@ pub struct Chips<'data> {
     pub forge: &'data Forge,
     /// 移除了就不顯示
     pub tracking: Option<&'data Tracking>,
+    /// 外部 plugin 的字：資料夾 → 文字
+    pub extra: &'data BTreeMap<PathBuf, String>,
 }
 
 fn merge_request(line: &Line, chips: &Chips<'_>) -> (String, i32) {
@@ -70,6 +73,14 @@ pub fn tracking_targets(frame: &Frame) -> BTreeSet<PathBuf> {
             Item::Repository { path: repository } | Item::Worktree { repository, .. } => Some(repository.clone()),
             Item::Folder { .. } | Item::Session { .. } | Item::Others => None,
         })
+        .collect()
+}
+
+/// 給外部 plugin 的卡片目標
+pub fn external_targets(frame: &Frame) -> Vec<Target> {
+    merge_request_targets(frame)
+        .into_iter()
+        .map(|(path, branch)| Target { path: path.display().to_string(), branch })
         .collect()
 }
 
@@ -181,6 +192,12 @@ fn row(card: &Card<'_>, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Gu
         key: line.item.key().into(),
         is_root: line.item.key().strip_prefix("dir:").is_some_and(|path| roots.contains(Path::new(path))),
         branch: branch(line, chips),
+        extra: match &line.item {
+            Item::Repository { path } | Item::Worktree { path, .. } => {
+                chips.extra.get(path).map_or_default(|text| text.as_str().into())
+            }
+            Item::Folder { .. } | Item::Session { .. } | Item::Others => SharedString::new(),
+        },
         mr: mr.into(),
         mr_state,
         guides: i32::try_from(guide.mask).unwrap_or_default(),
