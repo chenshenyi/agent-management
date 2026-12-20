@@ -7,6 +7,7 @@ use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString};
 
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, SettingRow, Settings};
+use crate::model::layers::Resolved;
 use crate::model::settings::{Kind, SETTINGS, change, values};
 use crate::system::config::{Change, Config};
 
@@ -77,7 +78,8 @@ fn row(config: &Config, key: &str, home: &Path) -> SettingRow {
 }
 
 /// 全部設定的列，照定義表的順序；第一列的標記讓畫面知道哪裡不畫分隔線
-pub fn all(config: &Config, home: &Path) -> ModelRc<SettingRow> {
+pub fn all(found: &Resolved, folder: Option<&Path>, home: &Path) -> ModelRc<SettingRow> {
+    let config = &found.config;
     let mut sections = BTreeSet::new();
     let mut plugins = BTreeSet::new();
     let rows = SETTINGS.iter().map(|one| {
@@ -86,6 +88,14 @@ pub fn all(config: &Config, home: &Path) -> ModelRc<SettingRow> {
         row.plugin = one.plugin.into();
         row.first_in_section = sections.insert(one.section.page());
         row.first_in_plugin = plugins.insert(one.plugin);
+        let origin = found.origins.get(one.key);
+        row.own = origin.is_some() && origin.map(PathBuf::as_path) == folder;
+        row.source = origin
+            .map_or_else(
+                || if found.global.iter().any(|key| key == one.key) { "全域" } else { "預設" }.to_owned(),
+                |directory| directory.file_name().unwrap_or(directory.as_os_str()).to_string_lossy().into_owned(),
+            )
+            .into();
         row
     });
     list(rows.collect())

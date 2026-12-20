@@ -1,6 +1,6 @@
 import { PathText } from "../../controls/path.slint";
 import { AboutSlint, ScrollView } from "std-widgets.slint";
-import { LocationRow, PageRow, PluginRow, RootRow, SettingRow, Settings } from "state.slint";
+import { PageRow, PluginRow, RootRow, SettingRow, Settings, WorktreeLine } from "state.slint";
 import { Divider, SettingCard } from "row.slint";
 import { PluginsSection } from "plugins.slint";
 import { Theme } from "../../theme.slint";
@@ -23,7 +23,7 @@ export component SettingsPage inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             Heading {
-                text: "設定";
+                text: Settings.folder == "" ? "設定：全域" : "設定：" + Settings.folder-label;
                 font-size: Theme.font-title;
                 horizontal-stretch: 1;
                 vertical-alignment: center;
@@ -42,6 +42,28 @@ export component SettingsPage inherits Rectangle {
                 }
             }
         }
+        Caption {
+            text: Settings.folder == "" ? "點左邊的資料夾或 repo，只改它（與底下的）設定。" : Settings.folder + "\n存在這個資料夾的 .agent-management.toml；沒設的往上層繼承。點左側欄空白處回到全域。";
+        }
+        if Settings.untrusted != "": Card {
+            VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+                Caption {
+                    text: "這個資料夾的設定檔不是本程式寫的（可能是 clone 來的或 agent 改的），目前沒套用。內容如下：";
+                    color: Theme.warning;
+                }
+                Body { text: Settings.untrusted; }
+                HorizontalLayout {
+                    alignment: start;
+                    ActionButton {
+                        text: "看過了，信任";
+                        kind: ButtonStyle.danger;
+                        clicked => { Settings.trust-folder(); }
+                    }
+                }
+            }
+        }
         if Settings.message != "": Caption {
             text: Settings.message;
             color: Theme.warning;
@@ -57,72 +79,46 @@ export component SettingsPage inherits Rectangle {
                 if Settings.section != "plugins" || Settings.plugin.id == "": Heading {
                     text: Settings.section-title;
                 }
-                if Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open": SettingCard {
+                if Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open" || Settings.section == "worktree": SettingCard {
                     section: Settings.section;
                 }
                 if Settings.section == "plugins": PluginsSection { }
 
-                if Settings.section == "worktree" && Settings.focus != "": ActionButton {
-                    text: "顯示全部 repo";
-                    kind: ButtonStyle.ghost;
-                    clicked => {
-                        Settings.show-all();
-                    }
+                if Settings.section == "worktree": Heading {
+                    text: "Worktree";
+                    font-size: Theme.font-body;
                 }
                 if Settings.section == "worktree": Card {
                     VerticalLayout {
-                        if Settings.locations.length == 0: HorizontalLayout {
+                        if Settings.worktrees.length == 0: HorizontalLayout {
                             padding: 16px;
                             Caption {
-                                text: "每個 repo 都用預設位置。要改某個 repo，到它的頁面按「設定」。";
+                                text: Settings.folder == "" ? "還沒有任何 worktree。在左邊選 repo 可以只看它的。" : "這裡沒有 worktree。";
                             }
                         }
-                        for row[index] in Settings.locations: VerticalLayout {
+                        for row[index] in Settings.worktrees: VerticalLayout {
                             if index > 0: Divider { }
-                            VerticalLayout {
-                                padding: 12px;
+                            HorizontalLayout {
+                                padding: 10px;
                                 padding-left: 16px;
-                                spacing: 6px;
-                                PathText {
-                                    text: row.label;
-                                    full: row.repository;
-                                    tint: Theme.text;
-                                    font-size: Theme.font-body;
-                                }
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    TextField {
-                                        text: row.directory;
-                                        placeholder: "預設：" + row.default-directory;
-                                        edited(text) => {
-                                            Settings.locations[index].directory = text;
-                                        }
-                                        accepted(text) => {
-                                            Settings.save-location(row.repository, text);
-                                        }
-                                    }
-                                    ActionButton {
-                                        text: "選擇…";
-                                        clicked => {
-                                            Settings.pick-location(index);
-                                        }
-                                    }
-                                    ActionButton {
-                                        text: "套用";
-                                        clicked => {
-                                            Settings.save-location(row.repository, Settings.locations[index].directory);
-                                        }
-                                    }
-                                    ActionButton {
-                                        text: "預設";
-                                        kind: ButtonStyle.ghost;
-                                        clicked => {
-                                            Settings.save-location(row.repository, "");
-                                        }
+                                spacing: 8px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    Body { text: row.branch; }
+                                    PathText {
+                                        text: row.label;
+                                        full: row.path;
+                                        tint: Theme.secondary;
+                                        font-size: Theme.font-small;
                                     }
                                 }
-                                Caption {
-                                    text: "絕對路徑、~/ 開頭，或相對 repo 根目錄。只影響之後新增的。";
+                                ActionButton {
+                                    text: "移除…";
+                                    kind: ButtonStyle.danger;
+                                    y: (parent.height - self.height) / 2;
+                                    clicked => {
+                                        Settings.remove-worktree(row.path);
+                                    }
                                 }
                             }
                         }

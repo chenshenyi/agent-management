@@ -1,12 +1,17 @@
 //! 設定與位置的命令。
 
+use std::fs;
+use std::path::Path;
+
 use clap::Subcommand;
 use serde_json::{Value, json};
 
 use crate::actions::Context;
+use crate::actions::config::{self as actions, Folder};
 use crate::cli::output::Output;
+use crate::model::layers::Resolved;
 use crate::model::settings::{FILES_PREFIX, Kind, SETTINGS, TAGS_PREFIX, change, values};
-use crate::system::config::{Config as Settings, apply};
+use crate::system::config::{Change, Config as Settings, apply};
 use crate::system::problem::{Outcome, Problem};
 
 #[derive(Debug, Subcommand)]
@@ -22,9 +27,15 @@ pub enum Config {
         #[arg(required = true, num_args = 1.., allow_hyphen_values = true, trailing_var_arg = true)]
         values: Vec<String>,
     },
-    /// 回到預設值
+    /// 回到預設值（帶 `--dir` 時是回到繼承）
     Unset {
         key: String,
+    },
+    /// 讓 `--dir` 的資料夾設定檔生效（不是本程式寫的要先看過）
+    Trust {
+        /// 確認信任
+        #[arg(long)]
+        yes: bool,
     },
 }
 
@@ -47,26 +58,73 @@ fn entry(config: &Settings, key: &str) -> Value {
     })
 }
 
-pub fn config(context: &Context, output: Output, action: Config) -> Outcome {
-    let file = context.local.config_file();
+/// 這個鍵的值從哪裡來：`預設`、`全域` 或資料夾
+fn source(found: &Resolved, key: &str) -> String {
+    found.origins.get(key).map_or_else(
+        || if found.global.iter().any(|one| one == key) { "全域" } else { "預設" }.to_owned(),
+        |directory| directory.display().to_string(),
+    )
+}
+
+fn list(context: &Context, output: Output, directory: Option<&Path>) -> Outcome {
+    let found = actions::resolved(context, directory)?;
+    let config = &found.config;
+    let files = config.open.files.keys().map(|extension| format!("{FILES_PREFIX}{extension}"));
+    let tags = config.plugins.tags.keys().map(|id| format!("{TAGS_PREFIX}{id}"));
+    let keys: Vec<String> = SETTINGS.iter().map(|one| one.key.to_owned()).chain(files).chain(tags).collect();
+    let value = keys.iter().map(|key| sourced(&found, key)).collect();
+    let lines: Vec<String> = keys
+        .iter()
+        .map(|key| format!("{key} = {}（{}）", values(config, key).join(" "), source(&found, key)))
+        .chain(found.problems.iter().cloned())
+        .collect();
+    output.emit(&Value::Array(value), &lines);
+    Ok(())
+}
+
+fn sourced(found: &Resolved, key: &str) -> Value {
+    let mut value = entry(&found.config, key);
+    if let Some(object) = value.as_object_mut() {
+        object.insert("source".to_owned(), Value::String(source(found, key)));
+    }
+    value
+}
+
+/// 寫全域設定檔，或某個資料夾的
+fn write(context: &Context, directory: Option<&Path>, change: Change) -> Outcome {
+    match directory {
+        Some(directory) => actions::set(context, directory, &[change]),
+        None => apply(&context.local.config_file(), &[change]),
+    }
+}
+
+fn trust(context: &Context, output: Output, directory: Option<&Path>, yes: bool) -> Outcome {
+    let directory = directory.ok_or_else(|| Problem::Refused("要帶 `--dir`".to_owned()))?;
+    let canonical = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
+    if !yes && let Folder::Untrusted(content) = actions::folder(context, &canonical) {
+        output.emit(&json!({ "content": content }), &[content]);
+        return Err(Problem::Refused("看過上面的內容後，加 `--yes` 才會生效".to_owned()));
+    }
+    actions::trust(context, &canonical)
+}
+
+pub fn config(context: &Context, output: Output, action: Config, directory: Option<&Path>) -> Outcome {
     match action {
-        Config::List => {
-            let config = Settings::load(&file)?;
-            let files = config.open.files.keys().map(|extension| format!("{FILES_PREFIX}{extension}"));
-            let tags = config.plugins.tags.keys().map(|id| format!("{TAGS_PREFIX}{id}"));
-            let keys: Vec<String> = SETTINGS.iter().map(|one| one.key.to_owned()).chain(files).chain(tags).collect();
-            let value = keys.iter().map(|key| entry(&config, key)).collect();
-            let lines: Vec<String> =
-                keys.iter().map(|key| format!("{key} = {}", values(&config, key).join(" "))).collect();
-            output.emit(&Value::Array(value), &lines);
-        }
+        Config::List => return list(context, output, directory),
         Config::Get { key } => {
             change(&key, None).map_err(Problem::Refused)?;
-            let config = Settings::load(&file)?;
-            output.emit(&entry(&config, &key), &values(&config, &key));
+            let found = actions::resolved(context, directory)?;
+            output.emit(&sourced(&found, &key), &values(&found.config, &key));
         }
-        Config::Set { key, values } => apply(&file, &[change(&key, Some(values)).map_err(Problem::Refused)?])?,
-        Config::Unset { key } => apply(&file, &[change(&key, None).map_err(Problem::Refused)?])?,
+        Config::Set { key, values } => {
+            // 值可以用 `-` 開頭，寫在後面的 `--dir` 會被當成值
+            if values.iter().any(|one| one == "--dir") {
+                return Err(Problem::Refused("`--dir` 要寫在 `set` 前面：`config --dir <資料夾> set …`".to_owned()));
+            }
+            write(context, directory, change(&key, Some(values)).map_err(Problem::Refused)?)?;
+        }
+        Config::Unset { key } => write(context, directory, change(&key, None).map_err(Problem::Refused)?)?,
+        Config::Trust { yes } => return trust(context, output, directory, yes),
     }
     Ok(())
 }

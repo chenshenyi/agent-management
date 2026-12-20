@@ -79,7 +79,7 @@ export component TitleBar inherits Rectangle {
                 alignment: end;
                 padding-right: Inspector.right-open || root.settings-mode ? 10px : 44px;
                 spacing: 6px;
-                if root.place-kind != "": NavButton {
+                if !root.settings-mode && root.place-kind != "": NavButton {
                     icon: @image-url("../icons/session.svg");
                     text: "session";
                     y: (parent.height - self.height) / 2;
@@ -87,7 +87,7 @@ export component TitleBar inherits Rectangle {
                         root.open-session();
                     }
                 }
-                if root.place-kind != "": NavButton {
+                if !root.settings-mode && root.place-kind != "": NavButton {
                     icon: @image-url("../icons/terminal.svg");
                     text: "terminal";
                     y: (parent.height - self.height) / 2;
@@ -95,7 +95,7 @@ export component TitleBar inherits Rectangle {
                         root.open-terminal();
                     }
                 }
-                if root.place-kind == "repository" || root.place-kind == "worktree": NavButton {
+                if !root.settings-mode && (root.place-kind == "repository" || root.place-kind == "worktree"): NavButton {
                     icon: @image-url("../icons/worktree.svg");
                     text: root.place-kind == "worktree" ? "child worktree" : "worktree";
                     y: (parent.height - self.height) / 2;
@@ -103,7 +103,7 @@ export component TitleBar inherits Rectangle {
                         root.new-worktree();
                     }
                 }
-                if root.has-session: NavButton {
+                if !root.settings-mode && root.has-session: NavButton {
                     icon: @image-url("../icons/session.svg");
                     text: root.session-running ? "停止並在終端機查看" : "在終端機查看";
                     enabled: !root.session-in-terminal;
@@ -112,7 +112,7 @@ export component TitleBar inherits Rectangle {
                         root.session-open();
                     }
                 }
-                if root.has-session: NavButton {
+                if !root.settings-mode && root.has-session: NavButton {
                     icon: @image-url("../icons/close.svg");
                     text: "停止";
                     enabled: root.session-running;
@@ -121,7 +121,7 @@ export component TitleBar inherits Rectangle {
                         root.session-stop();
                     }
                 }
-                if root.has-session: NavButton {
+                if !root.settings-mode && root.has-session: NavButton {
                     icon: @image-url("../icons/close.svg");
                     text: "移除";
                     enabled: !root.session-running && !root.session-in-terminal;

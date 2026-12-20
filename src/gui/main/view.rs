@@ -11,6 +11,7 @@ use super::super::ui::{AppWindow, Detail, Inspector, Place};
 use super::cards::{self, Chips};
 use super::events::DIRECTORY_PREFIX;
 use crate::actions::Context;
+use crate::actions::config as actions;
 use crate::actions::usage;
 use crate::model::session::{Session, State};
 use crate::model::session::{claude, queue, transcripts};
@@ -73,6 +74,14 @@ struct Shown {
     queued: Vec<SharedString>,
 }
 
+impl Frame {
+    /// 設定頁的側欄：只留資料夾與 repo
+    pub fn folders_only(mut self) -> Self {
+        self.lines.retain(|line| matches!(line.item, Item::Folder { .. } | Item::Repository { .. }));
+        self
+    }
+}
+
 /// 讀全部的狀態檔。session 很多時要花時間，不在 UI 執行緒做
 pub fn compute(
     context: &Context,
@@ -104,7 +113,8 @@ pub fn compute(
             };
             let config = claude::config_directory(&context.local.home);
             let last_reply = transcripts::last_reply_of(&config, &session.id).unwrap_or_default();
-            let chosen = claude::for_session(&context.config.claude, &session);
+            let inherited = actions::config_for(context, &session.directory).claude;
+            let chosen = claude::for_session(&inherited, &session);
             let model = chosen.model.unwrap_or_default();
             let queued = queue::load(&context.store, &session.id)?;
             let queued = queued.iter().map(|one| one.prompt.lines().next().unwrap_or_default().into()).collect();
@@ -136,7 +146,10 @@ pub fn place(window: &AppWindow, gui: &Gui) -> Outcome<Vec<Option<PathBuf>>> {
     let context = gui.context.borrow();
     let snapshot = gui.snapshot.borrow();
     // 按鈕上只寫 App 名稱，設定裡可以是完整的路徑
-    let folder_app = Path::new(&context.config.open.folder).file_stem().unwrap_or_default().to_string_lossy();
+    let shown = gui.selected.borrow().strip_prefix(DIRECTORY_PREFIX).map(PathBuf::from);
+    let opened_with =
+        shown.map_or_else(|| context.config.clone(), |path| actions::config_for(&context, &path)).open.folder;
+    let folder_app = Path::new(&opened_with).file_stem().unwrap_or_default().to_string_lossy();
     let inspector = window.global::<Inspector<'_>>();
     inspector.set_folder_app(folder_app.as_ref().into());
     let selected = gui.selected.borrow().clone();

@@ -55,17 +55,25 @@ pub fn run_panel_commands(gui: &Gui) {
     };
     for command in commands {
         match command {
+            Command::Select { target } if gui.settings_open() => {
+                let path = Path::new(&target);
+                if target.is_empty() || path.is_absolute() {
+                    settings::select(gui, (!target.is_empty()).then(|| path.to_path_buf()));
+                }
+            }
             Command::Select { target } => {
                 show_main(gui);
-                if Path::new(&target).is_absolute() {
+                if target.is_empty() {
+                    gui.select_now("");
+                } else if Path::new(&target).is_absolute() {
                     gui.select_now(&format!("{DIRECTORY_PREFIX}{target}"));
                 } else {
                     gui.select_now(&format!("session:{target}"));
                 }
             }
             Command::Toggle { target } => events::toggle(gui, &format!("{DIRECTORY_PREFIX}{}", target.display())),
-            Command::Settings { repository, section, plugin } => {
-                settings::show(gui, repository.as_deref(), section.as_deref(), plugin.as_deref());
+            Command::Settings { directory, section, plugin } => {
+                settings::show(gui, directory.as_deref(), section.as_deref(), plugin.as_deref());
             }
             Command::Rescan => gui.rescan(),
             Command::Compose { text } => quote::compose(gui, &text),

@@ -8,6 +8,7 @@ mod inspector;
 mod main;
 mod native;
 mod settings;
+mod tick;
 mod ui;
 
 use std::cell::{Cell, RefCell};
@@ -36,14 +37,8 @@ use ui::{AppWindow, Attach, Completion, Detail, Dialogs, Inspector, Place};
 /// 選取之後多久再做資料夾頁與右側欄
 const AFTER_SELECT: Duration = Duration::from_millis(30);
 const TICK: Duration = Duration::from_millis(200);
-/// 每幾個 tick 重讀一次 session 狀態
-const TICKS_PER_UPDATE: u32 = 5;
 /// 兩次更新至少隔「上次花的時間」的幾倍
 const IDLE_FACTOR: u32 = 4;
-/// 每幾個 tick 更新一次用量
-const TICKS_PER_USAGE: u32 = 150;
-/// 每幾個 tick 讀一次系統效能
-const TICKS_PER_SAMPLE: u32 = 10;
 
 /// 背景工作做完後，回到 UI 執行緒要做的事
 type Finished = Box<dyn FnOnce(&Gui) + Send>;
@@ -84,6 +79,8 @@ struct Gui {
     usage: Arc<usage::Monitor>,
     system: system::Monitor,
     completion: completion::State,
+    /// 設定頁正在改哪個資料夾的設定；`None` 是全域
+    settings_target: RefCell<Option<PathBuf>>,
     /// 外部 plugin
     addons: addons::State,
     panel: Panel,
@@ -134,10 +131,18 @@ impl Gui {
         let snapshot = Arc::clone(&self.snapshot.borrow());
         let collapsed = self.collapsed.borrow().clone();
         let filter = self.window.upgrade().map_or_default(|window| window.get_filter());
-        let selected = self.selected.borrow().clone();
+        // 設定頁開著時側欄只列資料夾與 repo，選的是要改設定的那一個
+        let settings = self.settings_open();
+        let selected = if settings {
+            let target = self.settings_target.borrow();
+            target.as_ref().map_or_default(|one| format!("{}{}", events::DIRECTORY_PREFIX, one.display()))
+        } else {
+            self.selected.borrow().clone()
+        };
         let sender = self.frames.0.clone();
         drop(thread::spawn(move || {
-            drop(sender.send(view::compute(&context, &snapshot, &collapsed, filter.as_str(), selected)));
+            let frame = view::compute(&context, &snapshot, &collapsed, filter.as_str(), selected);
+            drop(sender.send(frame.map(|one| if settings { one.folders_only() } else { one })));
         }));
     }
 
@@ -178,6 +183,11 @@ impl Gui {
     /// 資料多到讀一次要很久時拉長間隔，不讓背景一直忙
     fn due(&self) -> bool {
         self.started.get().is_none_or(|started| started.elapsed() >= self.spent.get().saturating_mul(IDLE_FACTOR))
+    }
+
+    /// 中間欄是不是設定頁
+    fn settings_open(&self) -> bool {
+        self.window.upgrade().is_some_and(|window| window.get_page() == 1)
     }
 
     fn enabled(&self, plugin: &str) -> bool {
@@ -279,59 +289,6 @@ impl Gui {
         }));
         true
     }
-
-    fn tick(&self) {
-        external::run_panel_commands(self);
-        self.show_frame();
-        if self.pending_selection.replace(false) {
-            self.finish_selection();
-        }
-        // 背景查到新的 MR 或跟上游的差距：重畫側欄
-        if self.forge.take_changed() | self.tracking.take_changed() {
-            self.refresh();
-        }
-        inspector::tick(self);
-        usage::apply(self);
-        system::apply(self);
-        completion::apply_results(self);
-        addons::apply(self);
-        if self.ticks.get().is_multiple_of(TICKS_PER_UPDATE) {
-            addons::poll(self);
-        }
-        if self.ticks.get().is_multiple_of(TICKS_PER_SAMPLE) && self.enabled("system") {
-            system::sample(&self.system);
-        }
-        if self.ticks.get().is_multiple_of(TICKS_PER_USAGE) && self.enabled("usage") {
-            usage::refresh(&self.usage, self.context.borrow().clone());
-        }
-        while let Ok(finished) = self.jobs.1.try_recv() {
-            self.set_busy("");
-            finished(self);
-        }
-        if let Ok(outcome) = self.scanned.1.try_recv() {
-            if let Some(window) = self.window.upgrade() {
-                window.set_scanning(false);
-            }
-            match outcome {
-                Ok(snapshot) => {
-                    if !snapshot.errors.is_empty() {
-                        self.say(&snapshot.errors.join("\n"));
-                    }
-                    self.snapshot.replace(Arc::new(snapshot));
-                    self.fill_form();
-                    self.refresh();
-                }
-                Err(problem) => self.say(&problem.to_string()),
-            }
-        }
-        self.ticks.set(self.ticks.get().wrapping_add(1));
-        if self.ticks.get().is_multiple_of(TICKS_PER_UPDATE) {
-            external::follow_files(self);
-            if self.due() {
-                self.refresh();
-            }
-        }
-    }
 }
 
 pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
@@ -368,6 +325,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         usage: Arc::default(),
         system: system::Monitor::default(),
         completion: completion::State::default(),
+        settings_target: RefCell::default(),
         addons: addons::State::default(),
         panel,
         _window_lock: window_lock,
@@ -392,6 +350,6 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
 
     let timer = Timer::default();
     let ticking = Rc::clone(&gui);
-    timer.start(TimerMode::Repeated, TICK, move || ticking.tick());
+    timer.start(TimerMode::Repeated, TICK, move || tick::tick(&ticking));
     window.run().map_err(failed)
 }

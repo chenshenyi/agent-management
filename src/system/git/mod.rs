@@ -177,9 +177,17 @@ pub fn remove_worktree(repository: &Path, path: &Path, force: bool) -> Outcome {
 
 /// 把 repo 內的資料夾寫進 `info/exclude`（只在本機生效），worktree 才不會出現在 `git status`
 pub fn exclude(repository: &Path, directory: &Path) -> Outcome {
+    add_exclude(repository, &format!("/{}/", text(directory)?.trim_matches('/')))
+}
+
+/// 同上，排除 repo 根目錄的一個檔
+pub fn exclude_file(repository: &Path, name: &str) -> Outcome {
+    add_exclude(repository, &format!("/{name}"))
+}
+
+fn add_exclude(repository: &Path, line: &str) -> Outcome {
     let common = git(repository, &["rev-parse", "--git-common-dir"])?;
     let file = repository.join(common).join("info").join("exclude");
-    let line = format!("/{}/", text(directory)?.trim_matches('/'));
     let mut content = match fs::read_to_string(&file) {
         Ok(content) => content,
         Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
@@ -191,7 +199,7 @@ pub fn exclude(repository: &Path, directory: &Path) -> Outcome {
     if !content.is_empty() && !content.ends_with('\n') {
         content.push('\n');
     }
-    content.push_str(&line);
+    content.push_str(line);
     content.push('\n');
     if let Some(parent) = file.parent() {
         fs::create_dir_all(parent).map_err(|error| Problem::io("建立", parent, &error))?;

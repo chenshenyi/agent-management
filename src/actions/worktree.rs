@@ -4,13 +4,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
 
-use super::{Context, session};
+use super::{Context, config, session};
 use crate::model::session::Session;
 use crate::model::workspace::scan::{self, Kind, Node};
 use crate::model::workspace::tree::Snapshot;
+use crate::system::config::Change;
 use crate::system::git::{self, Worktree, snapshot};
 use crate::system::problem::{Outcome, Problem};
 
+const LOCATION: &str = "worktree.location";
 const HOME_PREFIX: &str = "~/";
 
 fn canonical(path: &Path) -> Outcome<PathBuf> {
@@ -120,21 +122,34 @@ fn resolve(context: &Context, repository: &Path, directory: &Path) -> PathBuf {
 
 /// 新 worktree 會放在哪個資料夾
 pub fn location(context: &Context, repository: &Path) -> Outcome<PathBuf> {
-    let workspace = context.workspace.load()?;
-    Ok(workspace.worktree_directories.get(repository).map_or_else(
-        || context.local.worktree_directory(repository),
-        |directory| resolve(context, repository, directory),
-    ))
+    let found = config::resolved(context, Some(repository))?;
+    let value = found.config.worktree.location.as_str();
+    let own = found.origins.get(LOCATION).is_some_and(|one| one == repository);
+    if own && !value.is_empty() {
+        return Ok(resolve(context, repository, Path::new(value)));
+    }
+    // 舊版記在 workspace.json 的、屬於這個 repo 自己的位置
+    if let Some(directory) = context.workspace.load()?.worktree_directories.get(repository) {
+        return Ok(resolve(context, repository, directory));
+    }
+    if value.is_empty() {
+        return Ok(context.local.worktree_directory(repository));
+    }
+    let shared = resolve(context, repository, Path::new(value));
+    // 多個 repo 繼承同一個絕對路徑時各用一層，分支同名才不會撞在一起
+    Ok(match repository.file_name() {
+        Some(name) if !shared.starts_with(repository) => shared.join(name),
+        _ => shared,
+    })
 }
 
-/// 改 repo 的預設位置；`None` 回到 XDG 的預設。只影響之後新增的
+/// 改 repo 的預設位置（寫進它的資料夾設定檔）；`None` 回到繼承。只影響之後新增的
 pub fn set_location(context: &Context, repository: &Path, directory: Option<&Path>) -> Outcome {
     let repository = main_checkout(repository)?;
+    let values = directory.map(|one| vec![one.to_string_lossy().into_owned()]);
+    config::set(context, &repository, &[Change { key: LOCATION.to_owned(), values, list: false }])?;
     context.workspace.update(|workspace| {
-        match directory {
-            Some(directory) => drop(workspace.worktree_directories.insert(repository, directory.to_path_buf())),
-            None => drop(workspace.worktree_directories.remove(&repository)),
-        }
+        workspace.worktree_directories.remove(&repository);
         Ok(())
     })
 }

@@ -20,7 +20,7 @@
     MR（GitHub 的 pull request，用你已登入的 `gh` 唯讀查詢，背景查、快取十分鐘，預設關）
   - 右鍵：新增 worktree、重新命名 session、用設定的 App 開資料夾、從清單移除、移除 worktree 或 session 紀錄
   - worktree：「新增 worktree」開對話框選分支名稱、起點與位置；在 worktree 上新增的是 child，可以是別的 repo 的；
-    預設位置 `~/.local/share/agent-management/worktrees/<repo 相對家目錄的路徑>/<分支>`，每個 repo 可在它的「設定」裡改；
+    預設位置 `~/.local/share/agent-management/worktrees/<repo 相對家目錄的路徑>/<分支>`，可在「設定」裡依資料夾改；
     移除前先預覽會發生什麼
   - session 用 AI 的圖示標示（目前都是 Claude）
 - **中間區**
@@ -66,6 +66,11 @@
   - 接續對話時系統提示的前綴保持不變，Claude Code 的快取才會命中
 - **設定**：分頁列在右側欄（終端機、背景執行、Commit 訊息、開啟方式、Plugins、Worktree 位置、匯入的資料夾、關於）；
   切分頁時還沒儲存的改動會留著
+  - 依資料夾分層：設定頁開著時左側欄只列資料夾與 repo。點一個，改的就是它的設定（存在該資料夾的
+    `.agent-management.toml`，git repo 自動排除、不進版本控制）；點空白處回到全域。內層逐項蓋過外層，
+    每一項標出是這裡設的還是繼承自哪裡，「恢復繼承」拿掉這一層的值。plugin 的設定只有全域
+  - 資料夾裡的設定檔只有本程式寫的才套用；clone 來的、agent 或你自己手改的會顯示內容，按「信任」才生效
+  - Worktree 位置分頁同時列出這個層級的 worktree，可以直接移除
   - Plugins：本程式的功能清單，每一個有名稱、說明、tag 與大小（原始碼行數）；依 tag 篩選、搜尋；
     點進去改它的 tag（逗號分隔，清空回到預設）與它自己的設定
   - 移除與加回：歷史對話、補完、送到對話框、文件、搜尋、Git、AI commit message、改動快照、待辦、MR、領先與落後、
@@ -98,7 +103,7 @@ mise run app -- ui select <路徑>
 
 ## 設定
 
-左下角的「設定」頁（分頁在右側欄；某個 repo 的 worktree 位置也能從 repo 右鍵「設定…」進去改），`config` 命令，或直接改 `~/.config/agent-management/config.toml`（視窗存檔時保留你寫的註解）。沒有這個檔時全用預設值：
+左下角的「設定」頁（分頁在右側欄；左側欄點資料夾或 repo 改它自己的設定），`config` 命令，或直接改 `~/.config/agent-management/config.toml`（視窗存檔時保留你寫的註解）。沒有這個檔時全用預設值：
 
 ```toml
 [terminal]

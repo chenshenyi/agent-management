@@ -40,6 +40,10 @@ export component SettingLine inherits Rectangle {
             Caption {
                 text: root.setting.help;
             }
+            if Settings.folder != "": Caption {
+                text: root.setting.reset ? "儲存後恢復繼承" : root.setting.own ? "● 這個資料夾設定的" : "繼承自" + root.setting.source;
+                color: root.setting.own || root.setting.reset ? Theme.accent : Theme.tertiary;
+            }
         }
         VerticalLayout {
             alignment: center;
@@ -79,9 +83,9 @@ export component SettingLine inherits Rectangle {
             }
         }
         ActionButton {
-            text: root.setting.reset ? "儲存後回預設" : "預設";
+            text: Settings.folder != "" ? "恢復繼承" : root.setting.reset ? "儲存後回預設" : "預設";
             kind: ButtonStyle.ghost;
-            enabled: !root.setting.is-default && !root.setting.reset;
+            enabled: (Settings.folder != "" ? root.setting.own : !root.setting.is-default) && !root.setting.reset;
             y: (parent.height - self.height) / 2;
             clicked => {
                 Settings.reset(root.setting.key);

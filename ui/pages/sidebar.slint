@@ -187,13 +187,6 @@ component TreeRow inherits Rectangle {
                         root.action(root.entry.key, "open-folder");
                     }
                 }
-                MenuItem {
-                    title: "設定…";
-                    enabled: root.entry.kind == "repository";
-                    activated => {
-                        root.action(root.entry.key, "location-settings");
-                    }
-                }
                 MenuSeparator { }
                 MenuItem {
                     title: "從清單移除";
@@ -313,6 +306,8 @@ export component Sidebar inherits Rectangle {
     in property <string> selected;
     in property <bool> scanning;
     in-out property <string> filter;
+    // 點在清單的空白處
+    callback deselect();
     callback select(string);
     callback expand(string, bool);
     callback add-root();
@@ -402,7 +397,15 @@ export component Sidebar inherits Rectangle {
             }
         }
 
+        Rectangle {
+            vertical-stretch: 1;
+            // 墊在清單底下：點到沒有卡片的地方
+            TouchArea {
+                clicked => { root.deselect(); }
+            }
         ListView {
+            width: parent.width;
+            height: parent.height;
             for row in root.rows: TreeRow {
                 entry: row;
                 selected: root.selected;
@@ -416,6 +419,7 @@ export component Sidebar inherits Rectangle {
                     root.row-action(key, name);
                 }
             }
+        }
         }
 
         HorizontalLayout {

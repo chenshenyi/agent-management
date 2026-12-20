@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 
-use crate::actions::{Context, executable, usage};
+use crate::actions::{Context, config, executable, usage};
 use crate::model::session::queue;
 use crate::model::session::{
     Exit, Mode, Session, claude,
@@ -77,7 +77,7 @@ pub fn execute(context: &Context, id: &str) -> Outcome {
         let (code, denied, limited) =
             result.as_ref().map_or((None, Vec::new(), None), |one| (one.code, one.denied.clone(), one.limited));
         if let Some(resets_at) = limited
-            && context.config.claude.on_limit == "resume"
+            && config::config_for(context, &session.directory).claude.on_limit == "resume"
             && retries < LIMIT_RETRIES
         {
             retries += 1;
@@ -100,7 +100,7 @@ pub fn execute(context: &Context, id: &str) -> Outcome {
         drop(lease);
         break (result, denied);
     };
-    if !denied.is_empty() && context.config.claude.when_denied == "terminal" {
+    if !denied.is_empty() && config::config_for(context, &session.directory).claude.when_denied == "terminal" {
         let prompt = format!(
             "剛才背景執行時，這些動作因為需要確認被拒絕：\n- {}\n請再試一次，我會在這裡確認。",
             denied.join("\n- ")
@@ -181,7 +181,7 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
     let prompt_file = context.store.data_directory(&session.id).join(PROMPT);
     let prompt = fs::read(&prompt_file).map_err(|error| Problem::io("讀取", &prompt_file, &error))?;
 
-    let config = &claude::for_session(&context.config.claude, session);
+    let config = &claude::for_session(&config::config_for(context, &session.directory).claude, session);
     let exists = claude::conversation_exists(&context.local.home, &session.id);
     let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
     let [prompts_flag, _] = claude::NO_PROMPTS;

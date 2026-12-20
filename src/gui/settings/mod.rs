@@ -1,5 +1,6 @@
-//! 設定頁：分頁、匯入的資料夾與 worktree 位置；列在 `rows`，Plugins 分頁在 `plugins`。儲存走跟命令列 `config` 相同的寫入。
+//! 設定頁：分頁、匯入的資料夾；列在 `rows`，目前的層級在 `folder`，Plugins 分頁在 `plugins`。儲存走跟命令列 `config` 相同的寫入。
 
+mod folder;
 mod market;
 mod plugins;
 mod rows;
@@ -7,92 +8,126 @@ mod rows;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use slint::{ComponentHandle as _, Model as _, SharedString};
+use slint::{ComponentHandle as _, SharedString};
 
 use super::Gui;
-use super::main::external;
+use super::main::events::DIRECTORY_PREFIX;
 use super::main::view::{list, short};
-use super::ui::{AppWindow, LocationRow, PageRow, RootRow, Settings};
-use crate::actions::worktree;
-use crate::model::settings::PAGES;
+use super::main::{cards, external};
+use super::ui::{AppWindow, RootRow, Settings};
+use crate::actions::{config, worktree};
 use crate::system::config::{Change, Config, apply};
 use crate::system::problem::{Outcome, Problem};
 
 const PAGE_SETTINGS: i32 = 1;
 
-/// 匯入的資料夾與各 repo 的 worktree 位置；這兩區改了馬上生效
+/// 匯入的資料夾；改了馬上生效
 fn fill_workspace(gui: &Gui, window: &AppWindow) -> Outcome {
     let context = gui.context.borrow();
-    let settings = window.global::<Settings<'_>>();
-    let workspace = context.workspace.load()?;
-    let roots = workspace
+    let roots = context
+        .workspace
+        .load()?
         .roots
         .iter()
         .map(|path| RootRow { path: path.display().to_string().into(), label: short(&context, path) })
         .collect();
-    settings.set_roots(list(roots));
-    let focus = settings.get_focus();
-    let repositories: Vec<PathBuf> = if focus.is_empty() {
-        workspace.worktree_directories.keys().cloned().collect()
-    } else {
-        vec![PathBuf::from(focus.as_str())]
-    };
-    let locations = repositories
-        .iter()
-        .map(|repository| LocationRow {
-            repository: repository.display().to_string().into(),
-            label: short(&context, repository),
-            directory: workspace
-                .worktree_directories
-                .get(repository)
-                .map_or_default(|path| path.display().to_string())
-                .into(),
-            default_directory: short(&context, &context.local.worktree_directory(repository)),
-        })
-        .collect();
-    settings.set_locations(list(locations));
+    window.global::<Settings<'_>>().set_roots(list(roots));
+    Ok(())
+}
+
+/// 目前層級的設定列
+fn fill_rows(gui: &Gui, window: &AppWindow) -> Outcome {
+    let folder = gui.settings_target.borrow().clone();
+    let context = gui.context.borrow();
+    let found = config::resolved(&context, folder.as_deref())?;
+    let settings = window.global::<Settings<'_>>();
+    settings.set_rows(rows::all(&found, folder.as_deref(), &context.local.home));
+    if !found.problems.is_empty() {
+        settings.set_message(found.problems.join("\n").into());
+    }
     Ok(())
 }
 
 /// 從設定檔重填整頁，沒存的改動丟掉
 pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
-    let settings = window.global::<Settings<'_>>();
-    {
-        let context = gui.context.borrow();
-        let config = Config::load(&context.local.config_file())?;
-        let home = &context.local.home;
-        settings.set_rows(rows::all(&config, home));
-        let pages = PAGES.map(|(id, title)| PageRow { id: id.into(), title: title.into() });
-        settings.set_pages(list(pages.to_vec()));
-    }
+    fill_rows(gui, window)?;
+    folder::fill(gui, window);
     plugins::fill(gui, window);
     fill_workspace(gui, window)
 }
 
-/// 打開設定頁。`section` 是分頁（不給維持上次的）；帶 `repository` 停在它的 worktree 位置，
+/// 打開設定頁。`section` 是分頁（不給維持上次的）；帶 `directory` 改那個資料夾的設定，
 /// 帶 `plugin` 停在那個 plugin 的頁面
-pub fn show(gui: &Gui, repository: Option<&Path>, section: Option<&str>, plugin: Option<&str>) {
+pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: Option<&str>) {
     let Some(window) = gui.window.upgrade() else {
         return;
     };
     let settings = window.global::<Settings<'_>>();
-    settings.set_focus(repository.map_or_default(|path| path.display().to_string()).into());
-    settings.set_message(SharedString::new());
-    let wanted = repository.map(|_| "worktree").or_else(|| plugin.map(|_| "plugins")).or(section);
-    if let Some(wanted) = wanted {
+    let opened = window.get_page() == PAGE_SETTINGS;
+    // 打開設定頁預設看全域；開著的時候換分頁不換層級
+    if !opened || directory.is_some() || plugin.is_some() {
+        gui.settings_target.replace(directory.map(Path::to_path_buf));
+    }
+    if let Some(wanted) = plugin.map(|_| "plugins").or(section) {
         settings.set_section(wanted.into());
     }
-    let current = settings.get_section();
-    let title = PAGES.iter().find(|(id, _)| *id == current.as_str()).map_or("", |(_, title)| title);
-    settings.set_section_title(title.into());
-    let opened = window.get_page() == PAGE_SETTINGS;
+    settings.set_message(SharedString::new());
     window.set_page(PAGE_SETTINGS);
-    // 已經在設定頁時不重填整頁，沒儲存的改動才不會掉
-    let outcome = if opened { fill_workspace(gui, &window) } else { fill(gui, &window) };
+    // 已經在設定頁、層級沒換時不重填整頁，沒儲存的改動才不會掉
+    let outcome = if opened && directory.is_none() {
+        folder::fill(gui, &window);
+        fill_workspace(gui, &window)
+    } else {
+        fill(gui, &window)
+    };
     if let Err(problem) = outcome {
         settings.set_message(problem.to_string().into());
     }
     plugins::open(gui, &window, plugin.unwrap_or_default());
+    highlight(gui, &window);
+}
+
+/// 側欄標出目前改的資料夾
+fn highlight(gui: &Gui, window: &AppWindow) {
+    let key = gui.settings_target.borrow().as_ref().map(|one| format!("{DIRECTORY_PREFIX}{}", one.display()));
+    cards::highlight(window, &key.unwrap_or_default());
+    gui.refresh();
+}
+
+/// 側欄點了資料夾或 repo（`None` 是點空白處，回到全域）。有沒儲存的改動時不換
+pub fn select(gui: &Gui, directory: Option<PathBuf>) {
+    let Some(window) = gui.window.upgrade() else {
+        return;
+    };
+    if *gui.settings_target.borrow() == directory {
+        return;
+    }
+    let settings = window.global::<Settings<'_>>();
+    if !rows::changes(&window).is_ok_and(|found| found.is_empty()) {
+        settings.set_message("這一頁有還沒儲存的改動；先儲存，或按關閉放棄".into());
+        return;
+    }
+    gui.settings_target.replace(directory);
+    settings.set_message(SharedString::new());
+    if let Err(problem) = fill(gui, &window) {
+        settings.set_message(problem.to_string().into());
+    }
+    highlight(gui, &window);
+}
+
+/// 設定裡「移除…」：回主畫面選到那個 worktree，走原本的移除流程
+fn remove_worktree(gui: &Gui, window: &AppWindow, path: &str) {
+    leave(window);
+    gui.select_now(&format!("{DIRECTORY_PREFIX}{path}"));
+    window.invoke_remove_worktree();
+}
+
+fn trust(gui: &Gui, window: &AppWindow) {
+    let Some(folder) = gui.settings_target.borrow().clone() else {
+        return;
+    };
+    let outcome = config::trust(&gui.context.borrow(), &folder);
+    finish(gui, window, outcome, "已信任");
 }
 
 /// 離開設定頁，回到主畫面
@@ -104,6 +139,8 @@ pub fn leave(window: &AppWindow) {
 fn close(gui: &Gui, window: &AppWindow) {
     if rows::changes(window).is_ok_and(|found| found.is_empty()) {
         leave(window);
+        // 側欄馬上換回完整的樹與主畫面的選取
+        gui.refresh();
     } else {
         super::dialogs::ask_confirm(
             gui,
@@ -150,28 +187,11 @@ fn finish(gui: &Gui, window: &AppWindow, outcome: Outcome, done: &str) {
 }
 
 fn save(gui: &Gui, window: &AppWindow) {
-    let outcome = rows::changes(window).map_err(Problem::Refused).and_then(|found| write(gui, &found));
+    let folder = gui.settings_target.borrow().clone();
+    let outcome = rows::changes(window).map_err(Problem::Refused).and_then(|found| {
+        folder.as_ref().map_or_else(|| write(gui, &found), |one| config::set(&gui.context.borrow(), one, &found))
+    });
     finish(gui, window, outcome, "已儲存");
-}
-
-fn save_location(gui: &Gui, window: &AppWindow, repository: &str, directory: &str) {
-    let directory = (!directory.trim().is_empty()).then(|| Path::new(directory.trim()));
-    let outcome = worktree::set_location(&gui.context.borrow(), Path::new(repository), directory)
-        .and_then(|()| fill_workspace(gui, window));
-    let message = outcome.err().map_or_else(|| "已套用".to_owned(), |problem| problem.to_string());
-    window.global::<Settings<'_>>().set_message(message.into());
-}
-
-fn pick_location(window: &AppWindow, index: i32) {
-    let Some(path) = rfd::FileDialog::new().pick_folder() else {
-        return;
-    };
-    let locations = window.global::<Settings<'_>>().get_locations();
-    let index = usize::try_from(index).unwrap_or_default();
-    if let Some(mut row) = locations.row_data(index) {
-        row.directory = path.display().to_string().into();
-        locations.set_row_data(index, row);
-    }
 }
 
 fn change_roots(gui: &Gui, window: &AppWindow, outcome: Outcome) {
@@ -217,15 +237,18 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     }
     let settings = window.global::<Settings<'_>>();
     on!(window, on_settings, |target, _shown| show(&target, None, None, None));
-    on!(window, on_location_settings, |target, _shown| {
-        if let Ok(repository) = super::main::events::selected_directory(&target) {
-            show(&target, Some(&repository), None, None);
+    on!(window, on_deselect, |target, shown| {
+        if shown.get_page() == PAGE_SETTINGS {
+            select(&target, None);
+        } else {
+            target.select("");
         }
     });
+    on!(settings, on_trust_folder, |target, shown| trust(&target, &shown));
+    on!(settings, on_remove_worktree, |target, shown, path| remove_worktree(&target, &shown, &path));
     on!(settings, on_save, |target, shown| save(&target, &shown));
     on!(settings, on_close, |target, shown| close(&target, &shown));
     on!(settings, on_reload, |target, shown| finish(&target, &shown, Ok(()), ""));
-    on!(settings, on_show_all, |target, _shown| show(&target, None, Some("worktree"), None));
     on!(settings, on_show_section, |target, _shown, section| show(&target, None, Some(&section), None));
     on!(settings, on_filter_plugins, |target, shown| {
         plugins::filter(&target, &shown);
@@ -239,10 +262,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(settings, on_save_tags, |target, shown, id, text| plugins::save_tags(&target, &shown, &id, &text));
     on!(settings, on_reset, |_target, shown, key| rows::reset(&shown, &key));
     on!(settings, on_pick_app, |_target, shown, key| rows::pick_app(&shown, &key));
-    on!(settings, on_save_location, |target, shown, repository, directory| {
-        save_location(&target, &shown, &repository, &directory);
-    });
-    on!(settings, on_pick_location, |_target, shown, index| pick_location(&shown, index));
     on!(settings, on_add_root, |target, shown| {
         if let Some(path) = rfd::FileDialog::new().pick_folder() {
             let outcome = worktree::add_root(&target.context.borrow(), &path);

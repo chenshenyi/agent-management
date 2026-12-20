@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime};
 
 use jiff::Timestamp;
 
-use crate::actions::{Context, executable};
+use crate::actions::{Context, config, executable};
 use crate::model::session::claude::{self, quote};
 use crate::model::session::{Exit, Mode, Session};
 use crate::system::claude::supports;
@@ -68,7 +68,7 @@ pub fn open(context: &Context, session: &Session, stop_first: bool) -> Outcome {
     fs::write(&script, script_text(&context.local, &executable()?, &session.id))
         .and_then(|()| fs::set_permissions(&script, Permissions::from_mode(0o700)))
         .map_err(|error| Problem::io("寫入", &script, &error))?;
-    launch(&context.config.terminal.argv(), &script)
+    launch(&config::config_for(context, &session.directory).terminal.argv(), &script)
 }
 
 fn script_text(local: &Local, program: &Path, id: &str) -> String {
@@ -114,12 +114,12 @@ pub fn shell(context: &Context, directory: &Path) -> Outcome {
     fs::write(&script, text)
         .and_then(|()| fs::set_permissions(&script, Permissions::from_mode(0o700)))
         .map_err(|error| Problem::io("寫入", &script, &error))?;
-    launch(&context.config.terminal.argv(), &script)
+    launch(&config::config_for(context, directory).terminal.argv(), &script)
 }
 
 /// 用設定的 App 開資料夾
 pub fn folder(context: &Context, directory: &Path) -> Outcome {
-    let app = &context.config.open.folder;
+    let app = &config::config_for(context, directory).open.folder;
     let status = paths::command("open")
         .args(["-a", app])
         .arg(directory)
@@ -136,7 +136,7 @@ pub fn attach(context: &Context, id: &str) -> Outcome {
     if let Some(exit) = context.store.exit(&session.id)?.filter(|one| !one.denied.is_empty()) {
         context.store.save_exit(&session.id, &Exit { denied: Vec::new(), ..exit })?;
     }
-    let config = &claude::for_session(&context.config.claude, &session);
+    let config = &claude::for_session(&config::config_for(context, &session.directory).claude, &session);
     let exists = claude::conversation_exists(&context.local.home, &session.id);
     let prompt = context.store.pending(&session.id);
     let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);

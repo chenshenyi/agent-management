@@ -23,6 +23,14 @@ pub struct Local {
 }
 
 impl Local {
+    /// 測試用：家目錄與四個 XDG 位置都在 `root` 底下
+    #[cfg(test)]
+    pub fn at(root: &Path) -> Self {
+        let [home, data_home, config_home, state_home, cache_home] =
+            ["home", "data", "config", "state", "cache"].map(|name| root.join(name));
+        Self { home, data_home, config_home, state_home, cache_home }
+    }
+
     pub fn from_environment() -> Outcome<Self> {
         let home = env::var_os("HOME").map(PathBuf::from).ok_or_else(|| Problem::Fatal("沒有設定 HOME".to_owned()))?;
         let xdg = |name: &str, fallback: &str| {

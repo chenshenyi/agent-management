@@ -9,7 +9,7 @@ use std::process::Stdio;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::{Context, session};
+use super::{Context, config, session};
 use crate::model::inspect::diff;
 use crate::model::inspect::find::files::{self, Entry};
 use crate::model::inspect::find::replace::{self, Replacement};
@@ -17,6 +17,7 @@ use crate::model::inspect::find::search::Query;
 use crate::model::inspect::git::changes::{self, Change, Status};
 use crate::model::inspect::git::history::{self, Commit};
 use crate::model::inspect::git::prompt;
+use crate::system::config::Config;
 use crate::system::git::{self, changes as worktree, history as commits};
 use crate::system::paths;
 use crate::system::problem::{Outcome, Problem};
@@ -151,7 +152,7 @@ pub fn commit(target: &Target, message: &str) -> Outcome<String> {
 /// 用設定的 App 開檔案：依副檔名；沒指定的純文字檔用 `open.text`，其他照系統預設
 pub fn open_file(context: &Context, file: &Path) -> Outcome {
     let extension = file.extension().map_or_default(|one| one.to_string_lossy().to_lowercase());
-    let open = &context.config.open;
+    let open = &config::config_for(context, file.parent().unwrap_or(file)).open;
     let app =
         open.files.get(&extension).or_else(|| Some(&open.text).filter(|app| !app.is_empty() && is_plain_text(file)));
     let mut command = paths::command("open");
@@ -259,14 +260,13 @@ pub fn message(context: &Context, target: &Target) -> Outcome<String> {
         }
     }
     let input = prompt::input(&commits::subjects(top, SUBJECTS), &files, &text);
-    Ok(prompt::clean(&ask(context, input)?))
+    Ok(prompt::clean(&ask(context, &config::config_for(context, top), input)?))
 }
 
 /// 跑一次不帶工具、不存對話、不載入任何自訂設定的 claude
-fn ask(context: &Context, input: String) -> Outcome<String> {
+fn ask(context: &Context, config: &Config, input: String) -> Outcome<String> {
     let directory = context.local.cache();
     fs::create_dir_all(&directory).map_err(|error| Problem::io("建立", &directory, &error))?;
-    let config = &context.config;
     let failed = |error| Problem::Fatal(format!("執行 {} 失敗：{error}", config.claude.program));
     let mut command = paths::command(&config.claude.program);
     session::identify(&mut command, &config.claude);

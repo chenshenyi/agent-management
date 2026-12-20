@@ -20,6 +20,7 @@
 - **視窗與命令列一一對應**：新增視窗操作就加命令，新增命令就要有視窗操作，兩邊呼叫同一個函式；`docs/cli.md` 的對照表一起改。
   設定一律加在 `model::settings::SETTINGS`，並指定屬於哪個 plugin；新功能或新原始檔登記在 `model/plugins/catalog.rs`。
 - **寫出的檔案一律照 XDG**（data／config／state／cache，見 `system::paths::Local`），不寫其他位置。
+  唯一例外是使用者指定要放在資料夾裡的 `.agent-management.toml`（`actions/config.rs`）；讀它之前一定比對信任紀錄。
 - **改到掃描、側欄或狀態讀取時跑壓測**（`bench/README.md`），耗時操作不放在 UI 執行緒。
 1. **一律 `mise run <task>`**（`mise tasks` 列出全部）。
 2. **根目錄保持乾淨**、**資料夾項目數**（>5 考慮分層、>12 必拆）、**`.rs` ≤ 400 行**：見 `.claude/rules/repo/folders.md`。

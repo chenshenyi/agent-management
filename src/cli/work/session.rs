@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use clap::Args;
 use serde_json::{Value, json};
 
+use crate::actions::config;
 use crate::actions::session::Launch;
 use crate::actions::session::{open as terminal, past, run as headless};
 use crate::actions::{Context, commands, session, snapshot, usage};
@@ -198,8 +199,9 @@ pub fn options(context: &Context, output: Output, id: &str, model: Option<&str>,
     let current =
         if model.is_some() || effort.is_some() { session::set_options(context, &found, model, effort)? } else { found };
     let shown = |own: &Option<String>, setting: &str| own.clone().unwrap_or_else(|| setting.to_owned());
-    let used_model = shown(&current.model, context.config.claude.model.as_deref().unwrap_or_default());
-    let used_effort = shown(&current.effort, &context.config.claude.effort);
+    let inherited = config::config_for(context, &current.directory).claude;
+    let used_model = shown(&current.model, inherited.model.as_deref().unwrap_or_default());
+    let used_effort = shown(&current.effort, &inherited.effort);
     output.emit(
         &json!({ "id": current.id, "model": used_model, "effort": used_effort, "own_model": current.model, "own_effort": current.effort }),
         &[format!("{} 模型 {} · effort {}", current.short_id(), or_default(&used_model), or_default(&used_effort))],

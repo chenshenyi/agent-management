@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{Context, session};
+use super::{Context, config, session};
 use crate::model::usage::quota::went_to_model;
 use crate::system::claude::{capture, supports};
 use crate::system::paths;
@@ -13,7 +13,7 @@ use crate::system::paths;
 /// 向 claude 問指令清單：跑本機指令 `/usage`，讀它開頭列出的清單。不呼叫模型、不跑 hooks、不連 MCP。
 /// 沒信任過的資料夾不在裡面啟動 claude（專案設定可能帶指令），只列得出使用者自己的
 pub fn list(context: &Context, directory: &Path) -> Result<Vec<String>, String> {
-    let program = &context.config.claude.program;
+    let program = &config::config_for(context, directory).claude.program;
     if !supports(program, "--safe-mode") {
         return Err("claude 跑不起來或版本太舊".to_owned());
     }

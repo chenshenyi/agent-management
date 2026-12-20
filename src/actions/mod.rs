@@ -1,6 +1,7 @@
 //! 命令列與視窗共用的動作。
 
 pub mod commands;
+pub mod config;
 pub mod fileops;
 pub mod inspect;
 pub mod market;
@@ -13,6 +14,8 @@ pub mod usage;
 pub mod worktree;
 
 use std::env;
+#[cfg(test)]
+use std::path::Path;
 use std::path::PathBuf;
 
 use crate::model::session::store::Store;
@@ -44,6 +47,18 @@ impl Context {
         let workspace = WorkspaceFile::new(local.workspace_file(), local.state().join("workspace.lock"));
         let todos = TodoFile::new(local.todos_file(), local.state().join("todos.lock"));
         Ok((Self { local, config, store, workspace, todos }, problem))
+    }
+}
+
+#[cfg(test)]
+impl Context {
+    /// 測試用：所有位置都在 `root` 底下
+    pub fn at(root: &Path) -> Self {
+        let local = Local::at(root);
+        let store = Store::new(&local.data(), &local.state(), &local.cache());
+        let workspace = WorkspaceFile::new(local.workspace_file(), local.state().join("workspace.lock"));
+        let todos = TodoFile::new(local.todos_file(), local.state().join("todos.lock"));
+        Self { local, config: Config::default(), store, workspace, todos }
     }
 }
 

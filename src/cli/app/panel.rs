@@ -16,13 +16,15 @@ use crate::system::problem::{Outcome, Problem};
 pub enum Ui {
     /// 選取資料夾、repo、worktree（路徑）或 session（id）
     Select { target: String },
+    /// 取消選取（點側欄空白處）
+    Deselect,
     /// 展開或收合一個資料夾、repo、worktree
     Toggle { path: PathBuf },
     /// 打開設定頁
     Settings {
-        /// 停在這個 repo 的 worktree 位置
+        /// 改這個資料夾或 repo 的設定（不帶是全域）
         #[arg(long)]
-        repo: Option<PathBuf>,
+        dir: Option<PathBuf>,
         /// 停在哪一個分頁
         #[arg(long, value_parser = PossibleValuesParser::new(PAGES.map(|(id, _)| id)))]
         section: Option<String>,
@@ -101,6 +103,7 @@ fn canonical(path: &Path) -> Outcome<PathBuf> {
 
 pub fn ui(context: &Context, action: Ui) -> Outcome {
     let command = match action {
+        Ui::Deselect => Command::Select { target: String::new() },
         Ui::Select { target } => {
             // 路徑就用路徑，其他當成 session id
             let target = match fs::canonicalize(&target) {
@@ -110,12 +113,12 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
             Command::Select { target }
         }
         Ui::Toggle { path } => Command::Toggle { target: canonical(&path)? },
-        Ui::Settings { repo, section, plugin } => {
+        Ui::Settings { dir, section, plugin } => {
             if let Some(id) = plugin.as_deref().filter(|id| !plugins::exists(id)) {
                 return Err(Problem::Refused(format!("沒有這個 plugin：{id}")));
             }
-            let repository = repo.as_deref().map(canonical).transpose()?;
-            Command::Settings { repository, section, plugin }
+            let directory = dir.as_deref().map(canonical).transpose()?;
+            Command::Settings { directory, section, plugin }
         }
         Ui::Rescan => Command::Rescan,
         Ui::Usage => Command::Usage,

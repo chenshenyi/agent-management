@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use slint::ComponentHandle as _;
 
+use super::super::settings;
 use super::super::ui::{AppWindow, Attach};
 use super::super::{Gui, dialogs, inspector};
 use crate::actions::session::Launch;
@@ -214,7 +215,6 @@ fn row_action(gui: &Gui, key: &str, name: &str) {
     };
     match name {
         "new-worktree" => window.invoke_new_worktree(),
-        "location-settings" => window.invoke_location_settings(),
         "remove-worktree" => window.invoke_remove_worktree(),
         "rename" => dialogs::open_rename(gui, &window),
         "open-folder" => inspector::open_folder(gui),
@@ -264,6 +264,13 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     }
     on!(on_select, |target, key| {
         if let Some(shown) = target.window.upgrade() {
+            // 設定頁開著時，點資料夾或 repo 是換成改它的設定
+            if shown.get_page() == 1 {
+                if let Some(path) = key.strip_prefix(DIRECTORY_PREFIX) {
+                    settings::select(&target, Some(PathBuf::from(path)));
+                }
+                return;
+            }
             shown.set_page(0);
         }
         target.select(&key);

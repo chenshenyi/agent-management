@@ -8,7 +8,7 @@ import { PromptDialog } from "dialogs/prompt.slint";
 import { ReplaceDialog } from "dialogs/replace.slint";
 import { SettingsPage } from "pages/settings/page.slint";
 import { SettingsNav } from "pages/settings/nav.slint";
-import { LocationRow, MarketRow, OfferRow, PageRow, PluginRow, RootRow, SettingRow, Settings } from "pages/settings/state.slint";
+import { MarketRow, OfferRow, PageRow, PluginRow, RootRow, SettingRow, Settings, WorktreeLine } from "pages/settings/state.slint";
 import { WorktreeDialog } from "dialogs/worktree.slint";
 import { DirectoryPane } from "pages/directory.slint";
 import { DetailPane } from "pages/session.slint";
@@ -25,7 +25,7 @@ import { Completion, Insert } from "controls/completion.slint";
 import { Quote } from "controls/quote.slint";
 import { Resizer } from "controls/resizer.slint";
 
-export { Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, AgentRow, SettingRow, Settings, PageRow, PluginRow, MarketRow, OfferRow }
+export { Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, WorktreeLine }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -55,7 +55,7 @@ export component AppWindow inherits Window {
     callback open-session();
     callback open-terminal();
     callback new-worktree();
-    callback location-settings();
+    callback deselect();
     callback set-parent(int);
     callback remove-worktree();
     callback open();
@@ -144,6 +144,9 @@ export component AppWindow inherits Window {
             }
             select(key) => {
                 root.select(key);
+            }
+            deselect => {
+                root.deselect();
             }
             expand(key, open) => {
                 root.expand(key, open);

@@ -2,6 +2,7 @@
 
 pub mod completion;
 pub mod inspect;
+pub mod layers;
 pub mod panel;
 pub mod performance;
 pub mod plugins;

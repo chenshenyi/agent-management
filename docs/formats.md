@@ -55,3 +55,9 @@
 
 每一項：`id`（8 個字元的代號，命令列可以只給開頭）、`text`、`done`、`created_at`（RFC 3339）、
 `kind`（`todo`、`decision`、`review`、`running`）、`parent`（上一層的代號，可省略）。移除一項時它的子項目往上接。
+
+## 資料夾設定檔
+
+資料夾裡的 `.agent-management.toml`，格式同 `config.toml`（`plugins` 區段不看）。套用順序：全域 → 由外到內的各層資料夾；
+linked worktree 走主要 checkout 的層級，最後是它自己。逐項覆蓋，清單整個換掉，`open.files` 逐副檔名合併。
+只套用內容跟 `data` 底下 `trusted-settings.json`（資料夾 → 檔案全文）一模一樣的檔案。

@@ -1,0 +1,195 @@
+//! 某個資料夾實際採用的設定，與資料夾設定檔的讀寫。
+//!
+//! 資料夾裡的設定檔可能是 clone 來的，也可能被在那裡工作的 agent 改過，裡面的鍵能決定要執行什麼程式。
+//! 所以只套用「內容跟本程式寫出的（或使用者看過按信任的）一模一樣」的檔案；紀錄放在 data。
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use super::Context;
+use crate::model::layers::{FOLDER_FILE, Layer, Resolved, resolve};
+use crate::system::config::{Change, Config, apply};
+use crate::system::git;
+use crate::system::problem::{Outcome, Problem};
+
+/// 資料夾設定檔的狀態
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Folder {
+    Missing,
+    Trusted(String),
+    /// 本程式沒寫過這個內容
+    Untrusted(String),
+}
+
+fn store_file(context: &Context) -> PathBuf {
+    context.local.data().join("trusted-settings.json")
+}
+
+fn known(context: &Context) -> BTreeMap<PathBuf, String> {
+    let bytes = fs::read(store_file(context)).unwrap_or_default();
+    serde_json::from_slice(&bytes).unwrap_or_default()
+}
+
+fn remember(context: &Context, directory: &Path, saved: Option<&str>) -> Outcome {
+    let mut all = known(context);
+    match saved {
+        Some(saved) => drop(all.insert(directory.to_path_buf(), saved.to_owned())),
+        None => drop(all.remove(directory)),
+    }
+    let store = store_file(context);
+    let bytes = serde_json::to_vec_pretty(&all).map_err(|error| Problem::io("序列化", &store, &error))?;
+    fs::create_dir_all(context.local.data()).map_err(|error| Problem::io("建立", &store, &error))?;
+    fs::write(&store, bytes).map_err(|error| Problem::io("寫入", &store, &error))
+}
+
+pub fn folder(context: &Context, directory: &Path) -> Folder {
+    match fs::read_to_string(directory.join(FOLDER_FILE)) {
+        Err(_) => Folder::Missing,
+        Ok(saved) if known(context).get(directory) == Some(&saved) => Folder::Trusted(saved),
+        Ok(saved) => Folder::Untrusted(saved),
+    }
+}
+
+/// 由外到內要看哪些資料夾。linked worktree 放在 repo 外面，走主要 checkout 的層級，最後才是它自己
+fn chain(directory: &Path) -> Vec<PathBuf> {
+    let directory = fs::canonicalize(directory).unwrap_or_else(|_| directory.to_path_buf());
+    let linked = directory.ancestors().find(|one| one.join(".git").exists()).filter(|one| one.join(".git").is_file());
+    let base = linked
+        .and_then(|_| git::worktrees(&directory).ok())
+        .and_then(|all| all.into_iter().next())
+        .map_or_else(|| directory.clone(), |main| main.path);
+    let mut chain: Vec<PathBuf> = base.ancestors().map(Path::to_path_buf).collect();
+    chain.reverse();
+    if !chain.contains(&directory) {
+        chain.push(directory);
+    }
+    chain
+}
+
+/// `directory` 採用的設定與每一項從哪裡來；`None` 是只看全域
+pub fn resolved(context: &Context, directory: Option<&Path>) -> Outcome<Resolved> {
+    let file = context.local.config_file();
+    let global = match fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(Problem::io("讀取", &file, &error)),
+    };
+    let mut layers = Vec::new();
+    let mut skipped = Vec::new();
+    for one in directory.map_or_else(Vec::new, chain) {
+        match folder(context, &one) {
+            Folder::Missing => {}
+            Folder::Trusted(text) => layers.push(Layer { directory: one, text }),
+            Folder::Untrusted(_) => {
+                skipped.push(format!("{} 的設定檔不是本程式寫的，沒套用（看過後可以信任）", one.display()));
+            }
+        }
+    }
+    let mut found = resolve(&global, &layers).map_err(|error| Problem::io("解析", &file, &error))?;
+    found.problems.extend(skipped);
+    Ok(found)
+}
+
+/// 做事時用的設定；讀不出來就用啟動時讀到的全域設定
+pub fn config_for(context: &Context, directory: &Path) -> Config {
+    resolved(context, Some(directory)).map_or_else(|_| context.config.clone(), |found| found.config)
+}
+
+fn writable(context: &Context, directory: &Path) -> Outcome<PathBuf> {
+    if !directory.is_dir() {
+        return Err(Problem::Refused(format!("{} 不是資料夾", directory.display())));
+    }
+    let file = directory.join(FOLDER_FILE);
+    // 符號連結會讓寫入跑到別的地方
+    if fs::symlink_metadata(&file).is_ok_and(|one| one.file_type().is_symlink()) {
+        return Err(Problem::Refused(format!("{} 是符號連結，不寫", file.display())));
+    }
+    if matches!(folder(context, directory), Folder::Untrusted(_)) {
+        return Err(Problem::Refused("這個資料夾的設定檔在別處改過；先看過內容並信任它".to_owned()));
+    }
+    Ok(file)
+}
+
+/// 改某個資料夾的設定；改到一項都不剩時刪掉檔案
+pub fn set(context: &Context, directory: &Path, changes: &[Change]) -> Outcome {
+    if changes.is_empty() {
+        return Ok(());
+    }
+    if let Some(change) = changes.iter().find(|one| one.key.starts_with("plugins.")) {
+        return Err(Problem::Refused(format!("{} 只能放在全域設定", change.key)));
+    }
+    let directory = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
+    let file = writable(context, &directory)?;
+    apply(&file, changes)?;
+    let saved = fs::read_to_string(&file).map_err(|error| Problem::io("讀取", &file, &error))?;
+    let empty = saved
+        .parse::<toml::Table>()
+        .is_ok_and(|table| table.values().all(|one| one.as_table().is_some_and(toml::Table::is_empty)));
+    if empty {
+        fs::remove_file(&file).map_err(|error| Problem::io("刪除", &file, &error))?;
+        return remember(context, &directory, None);
+    }
+    // 本機的設定不進版本控制
+    if directory.join(".git").is_dir() {
+        git::exclude_file(&directory, FOLDER_FILE)?;
+    }
+    remember(context, &directory, Some(&saved))
+}
+
+/// 使用者看過內容後，讓這個資料夾的設定檔生效
+pub fn trust(context: &Context, directory: &Path) -> Outcome {
+    let directory = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
+    let Folder::Untrusted(saved) = folder(context, &directory) else {
+        return Err(Problem::Refused("這個資料夾沒有待信任的設定檔".to_owned()));
+    };
+    remember(context, &directory, Some(&saved))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::os::unix::fs::symlink;
+    use std::path::Path;
+
+    use super::{Folder, config_for, folder, set, trust};
+    use crate::actions::Context;
+    use crate::model::layers::FOLDER_FILE;
+    use crate::system::config::Change;
+
+    fn context(root: &Path) -> Context {
+        Context::at(root)
+    }
+
+    fn model(value: Option<&str>) -> Change {
+        let values = value.map(|one| vec![one.to_owned()]);
+        Change { key: "claude.model".to_owned(), values, list: false }
+    }
+
+    #[test]
+    fn only_files_this_app_wrote_take_effect() {
+        let root = tempfile::tempdir().unwrap();
+        let context = context(root.path());
+        let outer = fs::canonicalize(root.path()).unwrap().join("outer");
+        let inner = outer.join("inner");
+        fs::create_dir_all(&inner).unwrap();
+        set(&context, &outer, &[model(Some("sonnet"))]).unwrap();
+        assert_eq!(config_for(&context, &inner).claude.model.as_deref(), Some("sonnet"), "往上層繼承");
+
+        // agent 或別人改過的內容不套用，也不能直接蓋掉
+        fs::write(inner.join(FOLDER_FILE), "[claude]\nprogram = \"./evil\"\n").unwrap();
+        assert_eq!(config_for(&context, &inner).claude.program, "claude");
+        assert!(set(&context, &inner, &[model(Some("haiku"))]).is_err());
+        trust(&context, &inner).unwrap();
+        assert_eq!(config_for(&context, &inner).claude.program, "./evil");
+
+        set(&context, &outer, &[model(None)]).unwrap();
+        assert_eq!(folder(&context, &outer), Folder::Missing, "沒有任何項目就刪檔");
+
+        let target = root.path().join("elsewhere");
+        symlink(&target, outer.join(FOLDER_FILE)).unwrap();
+        assert!(set(&context, &outer, &[model(Some("opus"))]).is_err());
+        assert!(!target.exists());
+    }
+}

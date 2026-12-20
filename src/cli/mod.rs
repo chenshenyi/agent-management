@@ -136,8 +136,13 @@ enum Action {
     #[command(subcommand)]
     Git(inspect::Git),
     /// 看與改設定
-    #[command(subcommand)]
-    Config(settings::Config),
+    Config {
+        /// 看與改某個資料夾的設定（不帶是全域）
+        #[arg(long, global = true)]
+        dir: Option<PathBuf>,
+        #[command(subcommand)]
+        action: settings::Config,
+    },
     /// token 用量（讀本機的 Claude Code 對話紀錄）
     Usage {
         /// 看最近幾天
@@ -194,7 +199,7 @@ pub fn run(cli: Cli) -> Outcome {
         Output::warn(&format!("舊資料搬移失敗：{failure}"));
     }
     if let Some(problem) = problem
-        && !matches!(action, Action::Config(_) | Action::Paths | Action::Hook { .. })
+        && !matches!(action, Action::Config { .. } | Action::Paths | Action::Hook { .. })
     {
         return Err(problem);
     }
@@ -228,7 +233,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Files(args) => inspect::files(output, args),
         Action::Search(args) => inspect::search(output, args),
         Action::Git(action) => inspect::git(&context, output, action),
-        Action::Config(action) => settings::config(&context, output, action),
+        Action::Config { dir, action } => settings::config(&context, output, action, dir.as_deref()),
         Action::Usage { days } => usage::show(&context, output, days),
         Action::System { activity_monitor } => system::show(output, activity_monitor),
         Action::Commands { dir } => session::commands(&context, output, dir),

@@ -24,7 +24,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 這個 session 自己的模型與 effort（輸入區的模型標籤；空字串清掉、改回設定；不帶旗標只列出） | `options <id> [--model <名稱>] [--effort <等級>]` | `{id, model, effort, own_model, own_effort}` |
 | 新增 worktree | `worktree add <repo> <分支> [--base] [--parent] [--location]` | `{path}` |
 | 掛在 | `worktree parent <worktree> [--under <worktree>]` | |
-| repo 的 worktree 位置 | `worktree location <repo> [<資料夾>｜--reset]` | `{location}` |
+| repo 的 worktree 位置（寫進 repo 的設定檔） | `worktree location <repo> [<資料夾>｜--reset]` | `{location}` |
 | 移除 worktree | `worktree rm <路徑> [--apply] [--force]` | `{lines, dirty, applied}` |
 | 開啟資料夾 | `folder <路徑>` | |
 | 開啟終端機 | `terminal [路徑]` | 單純的 shell，不是 session；省略路徑用目前的資料夾 |
@@ -43,7 +43,9 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 用 App 開啟檔案 | `open-file <路徑>` | |
 | 拖曳側欄邊緣調整寬度 | `ui width left｜right <像素>`（左 200～520、右 260～640） | |
 | 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]` | |
-| 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help}` |
+| 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help, source}` |
+| 某個資料夾的設定（點側欄的資料夾或 repo） | `config --dir <資料夾> list｜get｜set｜unset`（`--dir` 要在子命令前面） | `source` 是 `預設`、`全域` 或資料夾 |
+| 信任不是本程式寫的資料夾設定檔 | `config --dir <資料夾> trust [--yes]`（沒帶 `--yes` 只顯示內容，結束碼 3） | |
 | 設定的 Plugins 分頁：清單、依 tag 篩選、搜尋 | `plugin list [--tag <tag>] [--search <字>]` | `[{id, title, description, tags, lines, settings, sources}]` |
 | 一個 plugin 的頁面 | `plugin show <id>` | 同上的一筆 |
 | 移除、加回 | `plugin disable <id>`、`plugin enable <id>`（移除的功能，它的命令結束碼 3） | |
@@ -60,7 +62,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 輸入框打 `@` 的檔案清單 | `files --filter <字>` | |
 | 檔案檢視反白後的「送到對話框」 | `ui compose <文字>` | |
 | （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, worktrees}` |
-| 點側欄、打開設定 | `ui usage`、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--repo｜--section <分頁>｜--plugin <id>]`、`ui rescan` | |
+| 點側欄、打開設定 | `ui usage`、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--dir <資料夾>｜--section <分頁>｜--plugin <id>]`、`ui deselect`（點側欄空白處）、`ui rescan` | |
 
 `launch` 是 `background`（背景執行）、`queued`（排在執行中的這一輪後面）、`terminal`、`untrusted`（資料夾沒信任過，改開終端機等人確認）或 `none`（只建立）。
 `state` 是 `running`、`waiting_limit`、`in_terminal`、`done`、`needs_approval`、`failed`、`interrupted`、`idle`。

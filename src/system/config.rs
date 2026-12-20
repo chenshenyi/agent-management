@@ -21,6 +21,14 @@ pub struct Config {
     pub open: OpenWith,
     pub commit: CommitMessage,
     pub plugins: Plugins,
+    pub worktree: WorktreeSettings,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WorktreeSettings {
+    /// 新 worktree 放哪個資料夾；空的是 XDG 的預設
+    pub location: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]

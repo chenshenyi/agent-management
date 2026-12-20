@@ -19,6 +19,9 @@ export struct SettingRow {
     plugin: string,
     first-in-section: bool,
     first-in-plugin: bool,
+    // 資料夾模式：值從哪裡來、是不是這個資料夾自己設的
+    source: string,
+    own: bool,
 }
 
 export struct PageRow {
@@ -57,11 +60,11 @@ export struct RootRow {
     label: string,
 }
 
-export struct LocationRow {
-    repository: string,
+// 設定頁的 worktree 清單
+export struct WorktreeLine {
+    path: string,
     label: string,
-    directory: string,
-    default-directory: string,
+    branch: string,
 }
 
 export global Settings {
@@ -96,10 +99,15 @@ export global Settings {
     callback uninstall-plugin(string);
     callback show-section(string);
     in property <[RootRow]> roots;
-    in-out property <[LocationRow]> locations;
     in property <string> message;
-    // 從 repo 頁進來時，只看它的位置
-    in property <string> focus;
+    // 正在改哪個資料夾的設定（完整路徑）與顯示用的名稱；空的是全域
+    in property <string> folder;
+    in property <string> folder-label;
+    // 那個資料夾裡不是本程式寫的設定檔內容；沒有是空的
+    in property <string> untrusted;
+    callback trust-folder();
+    in property <[WorktreeLine]> worktrees;
+    callback remove-worktree(string);
 
     callback save();
     callback reload();
@@ -109,7 +117,4 @@ export global Settings {
     callback pick-app(string);
     callback remove-root(string);
     callback add-root();
-    callback pick-location(int);
-    callback save-location(string, string);
-    callback show-all();
 }
