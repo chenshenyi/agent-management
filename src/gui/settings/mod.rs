@@ -126,7 +126,8 @@ fn trust(gui: &Gui, window: &AppWindow) {
     let Some(folder) = gui.settings_target.borrow().clone() else {
         return;
     };
-    let outcome = config::trust(&gui.context.borrow(), &folder);
+    let seen = window.global::<Settings<'_>>().get_untrusted();
+    let outcome = config::trust(&gui.context.borrow(), &folder, &seen);
     finish(gui, window, outcome, "已信任");
 }
 

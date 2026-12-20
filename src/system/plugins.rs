@@ -109,19 +109,19 @@ pub struct Build<'data> {
 
 /// cargo 與 rustc 的實際執行檔。直接用工具鏈的，不經 mise 或 rustup 的代理。
 /// 在 `neutral` 裡問：目前資料夾的工具版本設定（專案的 mise、rust-toolchain）不影響
-fn toolchain(neutral: &Path) -> Outcome<PathBuf> {
+pub fn toolchain(neutral: &Path) -> Outcome<PathBuf> {
     let mut command = paths::command("rustc");
     command.args(["--print", "sysroot"]).current_dir(neutral).stdin(Stdio::null());
     let root = checked(command, "找 Rust 工具鏈（要裝好 Rust）")?;
-    Ok(PathBuf::from(root).join("bin"))
+    Ok(PathBuf::from(root))
 }
 
 /// 先不受限抓依賴（只下載，不執行任何程式），再在沙箱裡離線建置。要跑幾分鐘，不能在畫面的執行緒叫
-pub fn build(build: &Build<'_>, sandbox: &Sandbox) -> Outcome {
+pub fn build(build: &Build<'_>, tools: &Path, sandbox: &Sandbox) -> Outcome {
     for folder in [build.destination, build.target, build.cargo_home, build.temporary] {
         fs::create_dir_all(folder).map_err(|error| Problem::io("建立", folder, &error))?;
     }
-    let tools = toolchain(build.temporary)?;
+    let tools = tools.join("bin");
     let cargo = tools.join("cargo");
     let environment = |command: &mut Command| {
         command
@@ -218,6 +218,8 @@ pub fn call(
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::net::TcpListener;
+    use std::os::unix::net::UnixListener;
     use std::path::{Path, PathBuf};
     use std::process::Stdio;
 
@@ -265,5 +267,46 @@ mod tests {
         assert!(!readable(&[], &plain), "沒同意就讀不到");
         assert!(readable(&["read:workspace"], &plain));
         assert!(!readable(&["read:workspace", "write:workspace"], &key), "秘密即使在匯入的資料夾裡也不給");
+    }
+
+    #[test]
+    fn a_plugin_cannot_escape_through_its_folder_or_the_repository() {
+        let root = tempfile::tempdir().unwrap();
+        let top = fs::canonicalize(root.path()).unwrap();
+        let [data, workspace] = ["data", "workspace"].map(|name| top.join(name));
+        let hooks = workspace.join("repo/.git");
+        for folder in [&data, &hooks] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        let runs = |program: &str, argument: &Path| {
+            let rules = sandbox(program, &["write:workspace"], &data, &workspace, &data.join("secret"));
+            let mut command = rules.command(Path::new(program), &data.join("test.sb")).unwrap();
+            command.arg(argument).stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap().success()
+        };
+        assert!(runs("/usr/bin/touch", &workspace.join("repo/code")), "一般檔案可以寫");
+        assert!(!runs("/usr/bin/touch", &hooks.join("config")), "git 會照它執行");
+        assert!(!runs("/usr/bin/touch", &workspace.join("repo/.envrc")));
+        // 空的資料夾也刪不掉自己（換成連結的第一步）
+        fs::remove_file(data.join("test.sb")).unwrap();
+        assert!(!runs("/bin/rmdir", &data) && data.is_dir());
+    }
+
+    #[test]
+    fn network_permission_reaches_addresses_but_not_local_sockets() {
+        let root = tempfile::Builder::new().prefix("am").tempdir_in("/private/tmp").unwrap();
+        let data = fs::canonicalize(root.path()).unwrap();
+        let socket = data.join("s");
+        let _local = UnixListener::bind(&socket).unwrap();
+        let remote = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = remote.local_addr().unwrap().port().to_string();
+        let connects = |granted: &[&str], arguments: &[&str]| {
+            let rules = sandbox("/usr/bin/nc", granted, &data, &data.join("none"), &data.join("secret"));
+            let mut command = rules.command(Path::new("/usr/bin/nc"), &data.join("test.sb")).unwrap();
+            command.args(arguments).stdin(Stdio::null()).stderr(Stdio::null()).status().unwrap().success()
+        };
+        let address = ["-z", "127.0.0.1", port.as_str()];
+        assert!(!connects(&[], &address), "沒同意就不能連網");
+        assert!(connects(&["network"], &address));
+        assert!(!connects(&["network"], &["-z", "-U", socket.to_str().unwrap()]));
     }
 }

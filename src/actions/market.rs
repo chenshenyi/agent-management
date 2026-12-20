@@ -321,7 +321,7 @@ pub fn install(context: &Context, preview: &Preview, granted: &[String]) -> Outc
         |before| before.restore,
     );
     granted.clone_into(&mut record.granted);
-    build(context, &preview.source, &destination)?;
+    build(context, &preview.source, &one.manifest.name, &one.manifest.bin)?;
     write(&destination.join("install.json"), &record)?;
     mark_changed(context)?;
     if let Some(id) = &one.manifest.replaces {
@@ -338,31 +338,44 @@ fn private_paths(context: &Context) -> Vec<(String, PathBuf)> {
         .collect()
 }
 
-fn build(context: &Context, source: &Path, destination: &Path) -> Outcome {
-    let cache = context.local.cache();
-    let [target, cargo_home, temporary] = ["plugin-build", "plugin-cargo", "plugin-tmp"].map(|name| cache.join(name));
-    for folder in [destination, &target, &cargo_home, &temporary] {
+/// 在只屬於這次安裝的全新資料夾裡建置，再把執行檔搬過去。建置腳本能寫的東西不會留到下一次，
+/// 也碰不到裝好的 plugin
+fn build(context: &Context, source: &Path, name: &str, bin: &str) -> Outcome {
+    let work = context.local.cache().join("plugin-build").join(name);
+    remove_directory(&work)?;
+    let folders = ["root", "target", "cargo", "tmp"].map(|folder| work.join(folder));
+    for folder in &folders {
         fs::create_dir_all(folder).map_err(|error| Problem::io("建立", folder, &error))?;
     }
     // 沙箱比對的是解析過連結的路徑
     let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let writable = [destination, &target, &cargo_home, &temporary].map(real);
-    let private = private_paths(context);
-    let mut parameters: Vec<(String, PathBuf)> =
-        writable.iter().enumerate().map(|(index, path)| (format!("W{index}"), path.clone())).collect();
-    let profile = sandbox::build_profile(writable.len(), private.len());
-    parameters.extend(private);
-    let rules = process::Sandbox { profile, parameters };
+    let writable = folders.map(|folder| real(&folder));
     let [installed_to, built_in, cargo, scratch] = &writable;
+    let tools = process::toolchain(scratch)?;
     let source = real(source);
-    let build = process::Build {
+    let readable = [real(&tools), source.clone()];
+    let mut parameters = vec![("HOME".to_owned(), real(&context.local.home))];
+    parameters.extend(writable.iter().enumerate().map(|(index, path)| (format!("W{index}"), path.clone())));
+    parameters.extend(readable.iter().enumerate().map(|(index, path)| (format!("A{index}"), path.clone())));
+    let rules = process::Sandbox { profile: sandbox::build_profile(writable.len(), readable.len()), parameters };
+    let plan = process::Build {
         source: &source,
         destination: installed_to,
         target: built_in,
         cargo_home: cargo,
         temporary: scratch,
     };
-    process::build(&build, &rules)
+    process::build(&plan, &tools, &rules)?;
+    let built = installed_to.join("bin").join(bin);
+    if !fs::symlink_metadata(&built).is_ok_and(|one| one.is_file()) {
+        return Err(Problem::Fatal(format!("建置完沒有執行檔 {bin}")));
+    }
+    let destination = home(context, name);
+    remove_directory(&destination)?;
+    let folder = destination.join("bin");
+    fs::create_dir_all(&folder).map_err(|error| Problem::io("建立", &folder, &error))?;
+    fs::copy(&built, folder.join(bin)).map_err(|error| Problem::io("安裝", &built, &error))?;
+    remove_directory(&work)
 }
 
 pub fn uninstall(context: &Context, name: &str) -> Outcome {
@@ -401,6 +414,10 @@ fn workspace(context: &Context) -> Vec<PathBuf> {
 pub fn ask(context: &Context, plugin: &Installed, method: &str, query: &Query) -> Result<Response, String> {
     let manifest = &plugin.manifest;
     let folder = data(context, &manifest.name);
+    // plugin 能寫這裡面：換成指向別處的連結的話，不能照著開放那個位置
+    if fs::symlink_metadata(&folder).is_ok_and(|one| !one.is_dir()) {
+        fs::remove_file(&folder).map_err(|error| format!("清不掉 {}：{error}", folder.display()))?;
+    }
     fs::create_dir_all(&folder).map_err(|error| format!("建立不了 plugin 的資料夾：{error}"))?;
     let folder = fs::canonicalize(&folder).map_err(|error| error.to_string())?;
     let request = Request {

@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::slice;
 
 use clap::Subcommand;
 use serde_json::{Value, json};
@@ -101,11 +102,14 @@ fn write(context: &Context, directory: Option<&Path>, change: Change) -> Outcome
 fn trust(context: &Context, output: Output, directory: Option<&Path>, yes: bool) -> Outcome {
     let directory = directory.ok_or_else(|| Problem::Refused("要帶 `--dir`".to_owned()))?;
     let canonical = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
-    if !yes && let Folder::Untrusted(content) = actions::folder(context, &canonical) {
-        output.emit(&json!({ "content": content }), &[content]);
+    let Folder::Untrusted(shown) = actions::folder(context, &canonical) else {
+        return Err(Problem::Refused("這個資料夾沒有待信任的設定檔".to_owned()));
+    };
+    output.emit(&json!({ "content": shown }), slice::from_ref(&shown));
+    if !yes {
         return Err(Problem::Refused("看過上面的內容後，加 `--yes` 才會生效".to_owned()));
     }
-    actions::trust(context, &canonical)
+    actions::trust(context, &canonical, &shown)
 }
 
 pub fn config(context: &Context, output: Output, action: Config, directory: Option<&Path>) -> Outcome {

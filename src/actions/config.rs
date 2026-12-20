@@ -14,6 +14,9 @@ use crate::system::config::{Change, Config, apply};
 use crate::system::git;
 use crate::system::problem::{Outcome, Problem};
 
+/// 資料夾設定檔最大多少位元組
+const FILE_LIMIT: u64 = 64 * 1024;
+
 /// 資料夾設定檔的狀態
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Folder {
@@ -44,11 +47,18 @@ fn remember(context: &Context, directory: &Path, saved: Option<&str>) -> Outcome
     fs::write(&store, bytes).map_err(|error| Problem::io("寫入", &store, &error))
 }
 
+/// 只讀一般檔案而且不大的：clone 來的符號連結可以指向 `/dev/zero` 之類
+fn read_folder_file(directory: &Path) -> Option<String> {
+    let file = directory.join(FOLDER_FILE);
+    let found = fs::symlink_metadata(&file).ok()?;
+    (found.is_file() && found.len() <= FILE_LIMIT).then(|| fs::read_to_string(&file).ok())?
+}
+
 pub fn folder(context: &Context, directory: &Path) -> Folder {
-    match fs::read_to_string(directory.join(FOLDER_FILE)) {
-        Err(_) => Folder::Missing,
-        Ok(saved) if known(context).get(directory) == Some(&saved) => Folder::Trusted(saved),
-        Ok(saved) => Folder::Untrusted(saved),
+    match read_folder_file(directory) {
+        None => Folder::Missing,
+        Some(saved) if known(context).get(directory) == Some(&saved) => Folder::Trusted(saved),
+        Some(saved) => Folder::Untrusted(saved),
     }
 }
 
@@ -56,9 +66,13 @@ pub fn folder(context: &Context, directory: &Path) -> Folder {
 fn chain(directory: &Path) -> Vec<PathBuf> {
     let directory = fs::canonicalize(directory).unwrap_or_else(|_| directory.to_path_buf());
     let linked = directory.ancestors().find(|one| one.join(".git").exists()).filter(|one| one.join(".git").is_file());
+    // `.git` 檔可以偽造成指向別人的 repo：主要 checkout 的清單裡真的有這個 worktree 才算它的
     let base = linked
-        .and_then(|_| git::worktrees(&directory).ok())
-        .and_then(|all| all.into_iter().next())
+        .and_then(|top| {
+            let all = git::worktrees(&directory).ok()?;
+            let listed = all.iter().any(|one| fs::canonicalize(&one.path).is_ok_and(|path| path == top));
+            all.into_iter().next().filter(|_| listed)
+        })
         .map_or_else(|| directory.clone(), |main| main.path);
     let mut chain: Vec<PathBuf> = base.ancestors().map(Path::to_path_buf).collect();
     chain.reverse();
@@ -138,12 +152,15 @@ pub fn set(context: &Context, directory: &Path, changes: &[Change]) -> Outcome {
     remember(context, &directory, Some(&saved))
 }
 
-/// 使用者看過內容後，讓這個資料夾的設定檔生效
-pub fn trust(context: &Context, directory: &Path) -> Outcome {
+/// 使用者看過內容後，讓這個資料夾的設定檔生效；`seen` 是他看到的內容，之後又改了就不算
+pub fn trust(context: &Context, directory: &Path, seen: &str) -> Outcome {
     let directory = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
     let Folder::Untrusted(saved) = folder(context, &directory) else {
         return Err(Problem::Refused("這個資料夾沒有待信任的設定檔".to_owned()));
     };
+    if saved != seen {
+        return Err(Problem::Refused("檔案在你看過之後又改了，請重新看一次".to_owned()));
+    }
     remember(context, &directory, Some(&saved))
 }
 
@@ -152,6 +169,7 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::symlink;
     use std::path::Path;
+    use std::process::Command;
 
     use super::{Folder, config_for, folder, set, trust};
     use crate::actions::Context;
@@ -181,7 +199,8 @@ mod tests {
         fs::write(inner.join(FOLDER_FILE), "[claude]\nprogram = \"./evil\"\n").unwrap();
         assert_eq!(config_for(&context, &inner).claude.program, "claude");
         assert!(set(&context, &inner, &[model(Some("haiku"))]).is_err());
-        trust(&context, &inner).unwrap();
+        assert!(trust(&context, &inner, "看到的是別的").is_err());
+        trust(&context, &inner, "[claude]\nprogram = \"./evil\"\n").unwrap();
         assert_eq!(config_for(&context, &inner).claude.program, "./evil");
 
         set(&context, &outer, &[model(None)]).unwrap();
@@ -191,5 +210,24 @@ mod tests {
         symlink(&target, outer.join(FOLDER_FILE)).unwrap();
         assert!(set(&context, &outer, &[model(Some("opus"))]).is_err());
         assert!(!target.exists());
+    }
+
+    #[test]
+    fn a_forged_git_file_or_a_device_link_gets_nothing() {
+        let root = tempfile::tempdir().unwrap();
+        let context = context(root.path());
+        let top = fs::canonicalize(root.path()).unwrap();
+        let [trusted, forged] = ["trusted", "forged"].map(|name| top.join(name));
+        for folder in [&trusted, &forged] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        let done = Command::new("git").arg("-C").arg(&trusted).args(["init", "-q"]).status().unwrap();
+        assert!(done.success());
+        set(&context, &trusted, &[model(Some("sonnet"))]).unwrap();
+        fs::write(forged.join(".git"), format!("gitdir: {}\n", trusted.join(".git").display())).unwrap();
+        assert_eq!(config_for(&context, &forged).claude.model, None, "不能借用別的 repo 的設定");
+
+        symlink("/dev/zero", forged.join(FOLDER_FILE)).unwrap();
+        assert_eq!(folder(&context, &forged), Folder::Missing);
     }
 }

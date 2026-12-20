@@ -26,7 +26,7 @@ const EXEC: &str = "exec:";
 pub fn describe(permission: &str) -> Option<String> {
     Some(match permission {
         "read:workspace" => "讀取匯入的資料夾與 worktree 裡的檔案".to_owned(),
-        "write:workspace" => "修改匯入的資料夾與 worktree 裡的檔案".to_owned(),
+        "write:workspace" => "修改匯入的資料夾與 worktree 裡的檔案（你之後執行那些程式碼時就不受沙箱限制）".to_owned(),
         "network" => "連網（能把讀得到的內容送出去）".to_owned(),
         "signal" => "查看與停掉你的其他程式".to_owned(),
         other => {
@@ -46,6 +46,9 @@ pub fn search_path() -> String {
     folders.join(":")
 }
 
+/// 就算有寫入權限也不能動的：寫得到的話，git、Claude Code 或本程式之後會在沙箱外照它執行
+const PROTECTED: &str = r#"(deny file-write* (regex #"/\.(git|claude|cargo|vscode)(/|$)") (regex #"/(\.mcp\.json|\.envrc|\.agent-management\.toml|\.?mise(\.local)?\.toml)$"))"#;
+
 /// `sandbox-exec` 的規則。參數：`BIN` 執行檔、`DATA` 它能寫的資料夾、`R0`… 匯入的資料夾、`P0`… 一定不給看的
 pub fn profile(granted: &[String], roots: usize, private: usize) -> String {
     let has = |wanted: &str| granted.iter().any(|one| one == wanted);
@@ -60,6 +63,8 @@ pub fn profile(granted: &[String], roots: usize, private: usize) -> String {
         r#"(allow process-exec (literal (param "BIN")))"#.to_owned(),
         r#"(allow file-read* (literal "/") (subpath "/usr/lib") (subpath "/usr/share") (subpath "/System") (subpath "/private/var/db/dyld") (literal "/dev/null") (literal "/dev/urandom") (literal "/dev/random") (subpath "/private/var/db/timezone") (literal "/private/etc/localtime") (literal (param "BIN")) (subpath (param "DATA")))"#.to_owned(),
         r#"(allow file-write* (subpath (param "DATA")) (literal "/dev/null"))"#.to_owned(),
+        // 不能把自己的資料夾換成指向別處的連結
+        r#"(deny file-write-unlink (literal (param "DATA")))"#.to_owned(),
         "(allow file-read-metadata)".to_owned(),
         "(allow sysctl-read)".to_owned(),
     ];
@@ -69,7 +74,8 @@ pub fn profile(granted: &[String], roots: usize, private: usize) -> String {
     for path in programs {
         rules.push(format!(r#"(allow process-exec (literal "{path}"))(allow file-read* (literal "{path}"))"#));
         if path.ends_with("/git") {
-            rules.push(r#"(allow process-exec (subpath "/Library/Developer/CommandLineTools"))(allow file-read* (subpath "/Library/Developer/CommandLineTools") (subpath "/Library/Apple") (subpath "/private/etc"))"#.to_owned());
+            // 只能跑 git 與它自己的子程式，不含同一套工具裡的 python、clang
+            rules.push(r#"(allow process-exec (subpath "/Library/Developer/CommandLineTools/usr/libexec/git-core"))(allow file-read* (subpath "/Library/Developer/CommandLineTools") (subpath "/Library/Apple") (literal "/private/etc/gitconfig"))"#.to_owned());
         }
         if path.ends_with("/caffeinate") {
             rules.push(
@@ -86,12 +92,16 @@ pub fn profile(granted: &[String], roots: usize, private: usize) -> String {
         }
     }
     if has("network") {
-        rules.push(r#"(allow network*)(allow system-socket)(allow mach-lookup (global-name "com.apple.dnssd.service") (global-name "com.apple.trustd.agent"))(allow file-read* (subpath "/private/etc"))"#.to_owned());
+        // 只給 IP 連線與查 DNS：本機的 socket（例：Docker）不算「連網」
+        rules.push(r#"(allow network-outbound (remote ip) (literal "/private/var/run/mDNSResponder"))(allow network-bind network-inbound (local ip))(allow system-socket)(allow mach-lookup (global-name "com.apple.dnssd.service") (global-name "com.apple.trustd.agent"))(allow file-read* (subpath "/private/etc"))"#.to_owned());
     }
     if has("signal") {
         rules.push(
             r#"(allow process-info*)(allow signal)(allow mach-lookup (global-name "com.apple.sysmond"))"#.to_owned(),
         );
+    }
+    if has("write:workspace") {
+        rules.push(PROTECTED.to_owned());
     }
     // 後面的規則蓋過前面的：放最後
     for index in 0..private {
@@ -100,22 +110,29 @@ pub fn profile(granted: &[String], roots: usize, private: usize) -> String {
     rules.join("\n")
 }
 
-/// 建置 plugin 時的規則（建置腳本是別人的程式）：不連網，只能寫建置用的資料夾，看不到憑證。
-/// 參數：`W0`… 可寫的資料夾、`P0`… 不給看的
-pub fn build_profile(writable: usize, private: usize) -> String {
+/// 建置 plugin 時的規則（建置腳本是別人的程式）：不連網、不叫系統服務（否則能請它開 App 跑到沙箱外），
+/// 只能寫建置用的資料夾，家目錄只讀得到列出的位置。
+/// 參數：`HOME` 家目錄、`W0`… 可寫可讀、`A0`… 只能讀（工具鏈、原始碼）
+pub fn build_profile(writable: usize, readable: usize) -> String {
     let mut rules = vec![
         "(version 1)".to_owned(),
         "(allow default)".to_owned(),
         "(deny network*)".to_owned(),
+        "(deny mach-lookup)".to_owned(),
+        "(deny lsopen)".to_owned(),
+        "(deny appleevent-send)".to_owned(),
+        "(deny signal)".to_owned(),
+        "(allow signal (target same-sandbox))".to_owned(),
         "(deny file-write*)".to_owned(),
         r#"(allow file-write* (literal "/dev/null"))"#.to_owned(),
-        r#"(deny mach-lookup (global-name "com.apple.securityd") (global-name "com.apple.SecurityServer"))"#.to_owned(),
+        r#"(deny file-read* (subpath (param "HOME")))"#.to_owned(),
+        "(allow file-read-metadata)".to_owned(),
     ];
     for index in 0..writable {
-        rules.push(format!(r#"(allow file-write* (subpath (param "W{index}")))"#));
+        rules.push(format!(r#"(allow file-read* file-write* (subpath (param "W{index}")))"#));
     }
-    for index in 0..private {
-        rules.push(format!(r#"(deny file-read* file-write* (subpath (param "P{index}")))"#));
+    for index in 0..readable {
+        rules.push(format!(r#"(allow file-read* (subpath (param "A{index}")))"#));
     }
     rules.join("\n")
 }

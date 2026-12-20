@@ -231,6 +231,13 @@ pub fn apply(gui: &Gui) {
     }
 }
 
+/// 狀態列與卡片上的字最多幾個
+const SHOWN_CHARS: usize = 40;
+
+fn shortened(text: &str) -> String {
+    text.chars().take(SHOWN_CHARS).collect()
+}
+
 fn answered(gui: &Gui, name: String, method: &'static str, answer: Result<Response, String>) {
     // 背景查詢失敗只記著（plugin 的頁面看得到）；使用者自己按的動作才寫到訊息列
     if method != "action" {
@@ -241,14 +248,16 @@ fn answered(gui: &Gui, name: String, method: &'static str, answer: Result<Respon
     }
     match (method, answer) {
         ("card", Ok(found)) => {
-            let chips: BTreeMap<String, String> = found.chips.into_iter().map(|one| (one.path, one.text)).collect();
+            let chips: BTreeMap<String, String> =
+                found.chips.into_iter().map(|one| (one.path, shortened(&one.text))).collect();
             let changed = gui.addons.chips.borrow().get(&name) != Some(&chips);
             if changed {
                 gui.addons.chips.borrow_mut().insert(name, chips);
                 gui.refresh();
             }
         }
-        ("statusbar", Ok(found)) => {
+        ("statusbar", Ok(mut found)) => {
+            found.text = shortened(&found.text);
             gui.addons.statuses.borrow_mut().insert(name, found);
             show_statusbar(gui);
         }
