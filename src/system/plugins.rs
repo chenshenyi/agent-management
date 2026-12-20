@@ -228,9 +228,17 @@ mod tests {
 
     fn sandbox(program: &str, granted: &[&str], data: &Path, workspace: &Path, secret: &Path) -> Sandbox {
         let granted: Vec<String> = granted.iter().map(|&one| one.to_owned()).collect();
-        let parameters = [("BIN", Path::new(program)), ("DATA", data), ("R0", workspace), ("P0", secret)]
-            .map(|(name, path)| (name.to_owned(), path.to_path_buf()));
-        Sandbox { profile: profile(&granted, 1, 1), parameters: parameters.to_vec() }
+        let own = workspace.join("app");
+        let parameters = [
+            ("BIN", Path::new(program)),
+            ("DATA", data),
+            ("R0", workspace),
+            ("O0", &own),
+            ("TREES", &own.join("worktrees")),
+            ("P0", secret),
+        ]
+        .map(|(name, path)| (name.to_owned(), path.to_path_buf()));
+        Sandbox { profile: profile(&granted, &[true], 1, 1), parameters: parameters.to_vec() }
     }
 
     #[test]
@@ -286,6 +294,15 @@ mod tests {
         assert!(runs("/usr/bin/touch", &workspace.join("repo/code")), "一般檔案可以寫");
         assert!(!runs("/usr/bin/touch", &hooks.join("config")), "git 會照它執行");
         assert!(!runs("/usr/bin/touch", &workspace.join("repo/.envrc")));
+        // 匯入的資料夾包住本程式的資料夾或家目錄時
+        for folder in ["app/worktrees/x", "Library/LaunchAgents"] {
+            fs::create_dir_all(workspace.join(folder)).unwrap();
+        }
+        assert!(!runs("/usr/bin/touch", &workspace.join("app/trusted-settings.json")), "本程式自己的檔案");
+        assert!(runs("/usr/bin/touch", &workspace.join("app/worktrees/x/code")));
+        for startup in [".zshrc", "Library/LaunchAgents/x.plist"] {
+            assert!(!runs("/usr/bin/touch", &workspace.join(startup)), "{startup}");
+        }
         // 空的資料夾也刪不掉自己（換成連結的第一步）
         fs::remove_file(data.join("test.sb")).unwrap();
         assert!(!runs("/bin/rmdir", &data) && data.is_dir());

@@ -165,6 +165,7 @@ export component TitleBar inherits Rectangle {
                     horizontal-stretch: 1;
                     content-width: max(self.width, strip.preferred-width);
                     strip := HorizontalLayout {
+                        height: parent.height;
                         alignment: start;
                         spacing: 2px;
                         if Features.files: TabButton {

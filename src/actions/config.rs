@@ -48,32 +48,36 @@ fn remember(context: &Context, directory: &Path, saved: Option<&str>) -> Outcome
 }
 
 /// 只讀一般檔案而且不大的：clone 來的符號連結可以指向 `/dev/zero` 之類
-fn read_folder_file(directory: &Path) -> Option<String> {
-    let file = directory.join(FOLDER_FILE);
-    let found = fs::symlink_metadata(&file).ok()?;
-    (found.is_file() && found.len() <= FILE_LIMIT).then(|| fs::read_to_string(&file).ok())?
+fn read_small(file: &Path) -> Option<String> {
+    let found = fs::symlink_metadata(file).ok()?;
+    (found.is_file() && found.len() <= FILE_LIMIT).then(|| fs::read_to_string(file).ok())?
 }
 
 pub fn folder(context: &Context, directory: &Path) -> Folder {
-    match read_folder_file(directory) {
+    match read_small(&directory.join(FOLDER_FILE)) {
         None => Folder::Missing,
         Some(saved) if known(context).get(directory) == Some(&saved) => Folder::Trusted(saved),
         Some(saved) => Folder::Untrusted(saved),
     }
 }
 
+/// linked worktree 的主要 checkout。`top/.git` 是指向主 repo `.git/worktrees/<名稱>` 的檔案，而且那裡的
+/// `gitdir` 指回來才算：`.git` 檔可以偽造成指向別人的 repo。只讀檔，畫面每秒會問，不叫 git
+fn main_of_worktree(top: &Path) -> Option<PathBuf> {
+    let pointer = read_small(&top.join(".git"))?;
+    let admin = top.join(pointer.trim().strip_prefix("gitdir: ")?);
+    let back = admin.join(read_small(&admin.join("gitdir"))?.trim());
+    let same = fs::canonicalize(back).ok()? == fs::canonicalize(top.join(".git")).ok()?;
+    let worktrees = admin.parent().filter(|one| same && one.file_name().is_some_and(|name| name == "worktrees"))?;
+    let common = worktrees.parent().filter(|one| one.file_name().is_some_and(|name| name == ".git"))?;
+    fs::canonicalize(common.parent()?).ok()
+}
+
 /// 由外到內要看哪些資料夾。linked worktree 放在 repo 外面，走主要 checkout 的層級，最後才是它自己
 fn chain(directory: &Path) -> Vec<PathBuf> {
     let directory = fs::canonicalize(directory).unwrap_or_else(|_| directory.to_path_buf());
-    let linked = directory.ancestors().find(|one| one.join(".git").exists()).filter(|one| one.join(".git").is_file());
-    // `.git` 檔可以偽造成指向別人的 repo：主要 checkout 的清單裡真的有這個 worktree 才算它的
-    let base = linked
-        .and_then(|top| {
-            let all = git::worktrees(&directory).ok()?;
-            let listed = all.iter().any(|one| fs::canonicalize(&one.path).is_ok_and(|path| path == top));
-            all.into_iter().next().filter(|_| listed)
-        })
-        .map_or_else(|| directory.clone(), |main| main.path);
+    let top = directory.ancestors().find(|one| one.join(".git").exists());
+    let base = top.and_then(main_of_worktree).unwrap_or_else(|| directory.clone());
     let mut chain: Vec<PathBuf> = base.ancestors().map(Path::to_path_buf).collect();
     chain.reverse();
     if !chain.contains(&directory) {
@@ -226,6 +230,15 @@ mod tests {
         set(&context, &trusted, &[model(Some("sonnet"))]).unwrap();
         fs::write(forged.join(".git"), format!("gitdir: {}\n", trusted.join(".git").display())).unwrap();
         assert_eq!(config_for(&context, &forged).claude.model, None, "不能借用別的 repo 的設定");
+
+        // 真的 linked worktree 走主要 checkout 的層級
+        let tree = top.join("elsewhere-tree");
+        let git = |arguments: &[&str]| {
+            assert!(Command::new("git").arg("-C").arg(&trusted).args(arguments).status().unwrap().success());
+        };
+        git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a", "--allow-empty"]);
+        git(&["worktree", "add", "-q", tree.to_str().unwrap(), "-b", "feature"]);
+        assert_eq!(config_for(&context, &tree).claude.model.as_deref(), Some("sonnet"));
 
         symlink("/dev/zero", forged.join(FOLDER_FILE)).unwrap();
         assert_eq!(folder(&context, &forged), Folder::Missing);

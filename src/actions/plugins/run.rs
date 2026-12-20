@@ -57,9 +57,17 @@ pub fn ask(context: &Context, plugin: &Installed, method: &str, query: &Query) -
     let program = fs::canonicalize(&program).map_err(|error| format!("找不到 plugin 的執行檔：{error}"))?;
     let roots = workspace(context);
     let private = private_paths(context);
+    let real = |path: PathBuf| fs::canonicalize(&path).unwrap_or(path);
+    let local = &context.local;
+    let own = [local.data(), local.config_file(), local.state(), local.cache()].map(real);
     let mut parameters = vec![("BIN".to_owned(), program.clone()), ("DATA".to_owned(), folder.clone())];
+    parameters.push(("TREES".to_owned(), real(local.data().join("worktrees"))));
     parameters.extend(roots.iter().enumerate().map(|(index, path)| (format!("R{index}"), path.clone())));
-    let profile = sandbox::profile(&plugin.granted, roots.len(), private.len());
+    parameters.extend(own.iter().enumerate().map(|(index, path)| (format!("O{index}"), path.clone())));
+    // 包住整個家目錄的資料夾不給寫：裡面太多會被別的程式自動執行的檔案
+    let home = real(local.home.clone());
+    let writable: Vec<bool> = roots.iter().map(|root| !home.starts_with(root)).collect();
+    let profile = sandbox::profile(&plugin.granted, &writable, own.len(), private.len());
     parameters.extend(private);
     let rules = process::Sandbox { profile, parameters };
     let scratch = context.local.cache().join("plugin-run");

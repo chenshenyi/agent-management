@@ -47,10 +47,11 @@ pub fn search_path() -> String {
 }
 
 /// 就算有寫入權限也不能動的：寫得到的話，git、Claude Code 或本程式之後會在沙箱外照它執行
-const PROTECTED: &str = r#"(deny file-write* (regex #"/\.(git|claude|cargo|vscode)(/|$)") (regex #"/(\.mcp\.json|\.envrc|\.agent-management\.toml|\.?mise(\.local)?\.toml)$"))"#;
+const PROTECTED: &str = r#"(deny file-write* (regex #"/\.(git|claude|cargo|vscode)(/|$)") (regex #"/(\.mcp\.json|\.envrc|\.agent-management\.toml|\.?mise(\.local)?\.toml)$") (regex #"/\.(gitconfig|zshrc|zprofile|zshenv|zlogin|bashrc|bash_profile|profile)$") (regex #"/(\.config/(git|mise|fish)|\.local/bin|Library/LaunchAgents)(/|$)"))"#;
 
-/// `sandbox-exec` 的規則。參數：`BIN` 執行檔、`DATA` 它能寫的資料夾、`R0`… 匯入的資料夾、`P0`… 一定不給看的
-pub fn profile(granted: &[String], roots: usize, private: usize) -> String {
+/// `sandbox-exec` 的規則。參數：`BIN` 執行檔、`DATA` 它能寫的資料夾、`R0`… 匯入的資料夾（`writable` 說哪幾個可以寫）、
+/// `O0`… 本程式自己的資料夾（不給寫）、`TREES` 放 worktree 的資料夾、`P0`… 一定不給看的
+pub fn profile(granted: &[String], writable: &[bool], own: usize, private: usize) -> String {
     let has = |wanted: &str| granted.iter().any(|one| one == wanted);
     let programs: Vec<&str> = PROGRAMS
         .iter()
@@ -83,11 +84,11 @@ pub fn profile(granted: &[String], roots: usize, private: usize) -> String {
             );
         }
     }
-    for index in 0..roots {
+    for (index, &may_write) in writable.iter().enumerate() {
         if has("read:workspace") {
             rules.push(format!(r#"(allow file-read* (subpath (param "R{index}")))"#));
         }
-        if has("write:workspace") {
+        if has("write:workspace") && may_write {
             rules.push(format!(r#"(allow file-write* (subpath (param "R{index}")))"#));
         }
     }
@@ -101,6 +102,11 @@ pub fn profile(granted: &[String], roots: usize, private: usize) -> String {
         );
     }
     if has("write:workspace") {
+        // 匯入的資料夾包住本程式的資料夾時：設定、信任紀錄、裝好的 plugin 不給寫，只開回自己的與 worktree
+        for index in 0..own {
+            rules.push(format!(r#"(deny file-write* (subpath (param "O{index}")))"#));
+        }
+        rules.push(r#"(allow file-write* (subpath (param "DATA")) (subpath (param "TREES")))"#.to_owned());
         rules.push(PROTECTED.to_owned());
     }
     // 後面的規則蓋過前面的：放最後
@@ -147,11 +153,11 @@ mod tests {
 
     #[test]
     fn nothing_is_allowed_without_being_granted() {
-        let none = profile(&[], 2, 1);
+        let none = profile(&[], &[true, true], 1, 1);
         for forbidden in ["network", "process-fork", "R0", "signal", "git"] {
             assert!(!none.contains(forbidden), "{forbidden}");
         }
-        let some = profile(&granted(&["read:workspace", "exec:git", "exec:rm"]), 1, 1);
+        let some = profile(&granted(&["read:workspace", "exec:git", "exec:rm"]), &[true], 1, 1);
         assert!(
             some.contains(r#"(param "R0")"#)
                 && some.contains("usr/bin/git")
