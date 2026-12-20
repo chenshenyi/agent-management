@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use slint::ComponentHandle as _;
 
 use super::Gui;
+use super::main::features;
 use super::ui::{AppWindow, Inspector};
 use crate::actions::inspect::Target;
 use crate::model::inspect::git::changes::Change;
@@ -164,6 +165,10 @@ pub fn refresh(gui: &Gui) {
         return;
     }
     let tab = inspector.get_tab();
+    let plugin = usize::try_from(tab).ok().and_then(|index| features::TABS.get(index));
+    if plugin.is_some_and(|id| !gui.enabled(id)) {
+        return;
+    }
     if tab == 0 {
         files::load_tree(gui);
     } else if tab == 2 {
@@ -253,7 +258,9 @@ pub fn follow_selection(gui: &Gui) {
     history::clear(gui);
     past::clear(gui);
     todo::clear(gui);
-    past::reload(gui);
+    if gui.enabled("past") {
+        past::reload(gui);
+    }
     refresh(gui);
 }
 

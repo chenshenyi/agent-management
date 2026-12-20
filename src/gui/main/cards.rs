@@ -20,7 +20,8 @@ use crate::system::forge::MrState;
 pub struct Chips<'data> {
     pub display: Display,
     pub forge: &'data Forge,
-    pub tracking: &'data Tracking,
+    /// 移除了就不顯示
+    pub tracking: Option<&'data Tracking>,
 }
 
 fn merge_request(line: &Line, chips: &Chips<'_>) -> (String, i32) {
@@ -49,9 +50,13 @@ fn branch(line: &Line, chips: &Chips<'_>) -> SharedString {
     }
     match &line.item {
         Item::Repository { path } => {
-            format!("{} {}", line.branch, chips.tracking.label(path, &line.branch)).trim().into()
+            format!("{} {}", line.branch, chips.tracking.map_or_default(|one| one.label(path, &line.branch)))
+                .trim()
+                .into()
         }
-        Item::Worktree { repository, .. } => chips.tracking.label(repository, &line.branch).into(),
+        Item::Worktree { repository, .. } => {
+            chips.tracking.map_or_default(|one| one.label(repository, &line.branch)).into()
+        }
         Item::Folder { .. } | Item::Session { .. } | Item::Others => SharedString::new(),
     }
 }

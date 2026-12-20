@@ -14,6 +14,8 @@ const MODELS: [&str; 4] = ["haiku", "sonnet", "opus", "fable"];
 pub const FILES_PREFIX: &str = "open.files.";
 /// 某個 plugin 的 tag：`plugins.tags.<id>`
 pub const TAGS_PREFIX: &str = "plugins.tags.";
+/// 移除的 plugin
+pub const DISABLED: &str = "plugins.disabled";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -179,6 +181,7 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
         "open.diff" => one(&config.open.diff),
         "commit.model" => one(&config.commit.model),
         "commit.prompt" => one(&config.commit.prompt),
+        DISABLED => config.plugins.disabled.clone(),
         _ => {
             if let Some(id) = key.strip_prefix(TAGS_PREFIX) {
                 return config.plugins.tags.get(id).cloned().unwrap_or_default();
@@ -190,6 +193,9 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
 }
 
 fn kind_of(key: &str) -> Result<Kind, String> {
+    if key == DISABLED {
+        return Ok(Kind::List);
+    }
     if let Some(id) = key.strip_prefix(TAGS_PREFIX) {
         return if plugins::exists(id) { Ok(Kind::List) } else { Err(format!("沒有這個 plugin：{id}")) };
     }
@@ -214,6 +220,11 @@ pub fn change(key: &str, values: Option<Vec<String>>) -> Result<Change, String> 
             }
         }
     }
+    if key == DISABLED
+        && let Some(bad) = values.iter().flatten().find(|id| !plugins::removable(id))
+    {
+        return Err(format!("這個 plugin 不能移除或不存在：{bad}"));
+    }
     Ok(Change { key: key.to_owned(), values, list: kind == Kind::List })
 }
 
@@ -237,6 +248,7 @@ mod tests {
             ("open.files.a.b", vec!["x"], "英數字"),
             ("nope", vec!["x"], "沒有這個設定"),
             ("plugins.tags.nope", vec!["x"], "沒有這個 plugin"),
+            ("plugins.disabled", vec!["agent"], "不能移除"),
         ];
         for (key, given, reason) in cases {
             let given = given.into_iter().map(str::to_owned).collect();

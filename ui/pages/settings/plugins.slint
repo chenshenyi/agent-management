@@ -28,6 +28,11 @@ component PluginLine inherits Rectangle {
                 font-weight: 600;
                 horizontal-stretch: 1;
             }
+            if !root.plugin.enabled: Text {
+                text: "已移除";
+                color: Theme.warning;
+                font-size: Theme.font-small;
+            }
             Text {
                 text: root.plugin.lines + " 行";
                 color: Theme.tertiary;
@@ -111,6 +116,24 @@ export component PluginsSection inherits VerticalLayout {
     }
     if Settings.plugin.id != "": Caption {
         text: "原始碼 " + Settings.plugin.lines + " 行（編在同一支執行檔裡，沒有各自的磁碟大小）";
+    }
+    if Settings.plugin.id != "" && Settings.plugin.removable: HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        ActionButton {
+            text: Settings.plugin.enabled ? "移除" : "加回";
+            kind: Settings.plugin.enabled ? ButtonStyle.danger : ButtonStyle.primary;
+            clicked => {
+                Settings.set-plugin-enabled(Settings.plugin.id, !Settings.plugin.enabled);
+            }
+        }
+        Caption {
+            text: Settings.plugin.enabled ? "移除後畫面與背景工作都停掉，隨時可以加回。" : "已移除：畫面與背景工作都停著。";
+            vertical-alignment: center;
+        }
+    }
+    if Settings.plugin.id != "" && !Settings.plugin.removable: Caption {
+        text: "這是基本功能，不能移除。";
     }
     if Settings.plugin.id != "": Card {
         VerticalLayout {

@@ -8,8 +8,8 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
-use crate::actions::Context;
 use crate::actions::inspect::open_file;
+use crate::actions::{Context, plugins};
 use crate::gui;
 use crate::system::problem::Outcome;
 use app::{panel, plugin, probe, settings, system, usage};
@@ -198,6 +198,7 @@ pub fn run(cli: Cli) -> Outcome {
     {
         return Err(problem);
     }
+    require_plugin(&context, &action)?;
     match action {
         Action::Root(action) => workspace::root(&context, output, action),
         Action::Worktree(action) => workspace::worktree(&context, output, action),
@@ -239,4 +240,21 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Attach { id } => session::attach(&context, &id),
         Action::Hook { .. } => Ok(()),
     }
+}
+
+/// 屬於某個可移除 plugin 的命令，那個 plugin 被移除時拒絕
+fn require_plugin(context: &Context, action: &Action) -> Outcome {
+    let owners = [
+        ("todo", matches!(action, Action::Todo(_))),
+        ("files", matches!(action, Action::Files(_) | Action::File(_))),
+        ("search", matches!(action, Action::Search(_))),
+        ("git", matches!(action, Action::Git(_))),
+        ("mr", matches!(action, Action::Mr { .. })),
+        ("usage", matches!(action, Action::Usage { .. })),
+        ("system", matches!(action, Action::System { .. })),
+        ("past", matches!(action, Action::History { .. } | Action::Forget { .. } | Action::Adopt { .. })),
+        ("completion", matches!(action, Action::Commands { .. })),
+        ("snapshots", matches!(action, Action::Snapshots { .. })),
+    ];
+    owners.iter().filter(|(_, owned)| *owned).try_for_each(|(id, _)| plugins::require(context, id))
 }

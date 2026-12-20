@@ -3,6 +3,7 @@ import { ListView } from "std-widgets.slint";
 import { ChangeRow, Inspector, Status } from "state.slint";
 import { HistoryList, SectionHeader } from "history.slint";
 import { Theme } from "../../theme.slint";
+import { Features } from "../features.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton } from "../../controls/button.slint";
 import { Caption, TextArea } from "../../controls/field.slint";
 
@@ -90,7 +91,7 @@ component Changes inherits VerticalLayout {
             text <=> Inspector.commit-message;
             placeholder: "commit 訊息";
         }
-        IconButton {
+        if Features.ai-commit: IconButton {
             icon: @image-url("../../icons/sparkles.svg");
             label: "用 AI 產生 commit message";
             checked: Inspector.generating;

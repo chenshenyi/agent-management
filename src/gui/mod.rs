@@ -26,6 +26,7 @@ use crate::model::panel::{Display, Panel};
 use crate::model::workspace::tree::Snapshot;
 use crate::system::problem::{Outcome, Problem};
 use main::cards::{self, Chips};
+use main::features;
 use main::forge::Forge;
 use main::tracking::Tracking;
 use main::{completion, events, external, quote, system, usage, view};
@@ -151,15 +152,17 @@ impl Gui {
                     let display = Display {
                         branch: inspector.get_show_branch(),
                         agent: inspector.get_show_agent(),
-                        mr: inspector.get_show_mr(),
+                        mr: inspector.get_show_mr() && self.enabled("mr"),
                     };
+                    let tracked = self.enabled("tracking");
                     if display.mr {
                         self.forge.want(cards::merge_request_targets(&frame));
                     }
-                    if display.branch {
+                    if display.branch && tracked {
                         self.tracking.want(cards::tracking_targets(&frame));
                     }
-                    view::apply(&window, frame, &Chips { display, forge: &self.forge, tracking: &self.tracking });
+                    let tracking = tracked.then_some(&*self.tracking);
+                    view::apply(&window, frame, &Chips { display, forge: &self.forge, tracking });
                 }
             }
             Ok(_) => self.refresh(),
@@ -172,7 +175,12 @@ impl Gui {
         self.started.get().is_none_or(|started| started.elapsed() >= self.spent.get().saturating_mul(IDLE_FACTOR))
     }
 
+    fn enabled(&self, plugin: &str) -> bool {
+        self.context.borrow().config.enabled(plugin)
+    }
+
     fn fill_form(&self) {
+        features::apply(self);
         let Some(window) = self.window.upgrade() else {
             return;
         };
@@ -281,10 +289,10 @@ impl Gui {
         usage::apply(self);
         system::apply(self);
         completion::apply_results(self);
-        if self.ticks.get().is_multiple_of(TICKS_PER_SAMPLE) {
+        if self.ticks.get().is_multiple_of(TICKS_PER_SAMPLE) && self.enabled("system") {
             system::sample(&self.system);
         }
-        if self.ticks.get().is_multiple_of(TICKS_PER_USAGE) {
+        if self.ticks.get().is_multiple_of(TICKS_PER_USAGE) && self.enabled("usage") {
             usage::refresh(&self.usage, self.context.borrow().clone());
         }
         while let Ok(finished) = self.jobs.1.try_recv() {

@@ -1,6 +1,7 @@
 // 視窗底部的狀態列：左邊是額度（點一下打開用量頁），右邊是不休眠與系統效能
 
 import { Theme } from "../theme.slint";
+import { Features } from "features.slint";
 import { ActionButton, ButtonStyle } from "../controls/button.slint";
 import { Card } from "../controls/card.slint";
 import { Usage } from "usage.slint";
@@ -19,7 +20,8 @@ component Item inherits Rectangle {
     in property <string> text;
     in property <bool> active;
     callback clicked();
-    width: label.preferred-width + 16px;
+    out property <length> natural-width: label.preferred-width + 16px;
+    width: self.natural-width;
     border-radius: Theme.radius-small;
     background: root.active ? Theme.accent-soft : touch.has-hover ? Theme.control : transparent;
     accessible-role: button;
@@ -51,6 +53,7 @@ export component StatusBar inherits Rectangle {
         padding-right: 8px;
         spacing: 8px;
         quota := Rectangle {
+            visible: Features.usage;
             horizontal-stretch: 1;
             accessible-role: button;
             accessible-label: "用量";
@@ -94,11 +97,15 @@ export component StatusBar inherits Rectangle {
             }
         }
         awake-item := Item {
+            visible: Features.awake;
+            width: Features.awake ? self.natural-width : 0px;
             text: System.awake == "display" ? "不休眠：螢幕亮" : System.awake == "system" ? "不休眠：螢幕可關" : "不休眠：關";
             active: System.awake != "off";
             clicked => { awake-menu.show({ x: awake-item.x, y: 0px }); }
         }
         cpu-item := Item {
+            visible: Features.system;
+            width: Features.system ? self.natural-width : 0px;
             text: "CPU " + System.cpu;
             clicked => { details.show(); }
         }

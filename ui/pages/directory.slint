@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Place, Theme } from "../theme.slint";
+import { Features } from "features.slint";
 import { Inspector } from "inspector/state.slint";
 import { ActionButton, ButtonStyle } from "../controls/button.slint";
 import { Caption, Heading, SelectableLine } from "../controls/field.slint";
@@ -43,10 +44,10 @@ export component DirectoryPane inherits ScrollView {
             }
         }
 
-        Heading {
+        if Features.past: Heading {
             text: "歷史 session";
         }
-        if Inspector.past.length == 0: Caption {
+        if Features.past && Inspector.past.length == 0: Caption {
             text: "這個資料夾還沒有 Claude Code 對話。用上面的「開啟 session」開一個。";
         }
         for entry in Inspector.past: Rectangle {

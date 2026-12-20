@@ -4,6 +4,7 @@ import { Theme } from "../theme.slint";
 import { ActionButton, Icon, IconButton } from "../controls/button.slint";
 import { Caption, Heading, SelectableText } from "../controls/field.slint";
 import { Quote, QuoteBubble } from "../controls/quote.slint";
+import { Features } from "features.slint";
 
 component Code inherits Text {
     color: Theme.text;
@@ -310,7 +311,7 @@ export component ViewerPage inherits VerticalLayout {
     // 浮窗蓋在內容上，不佔版面
     Rectangle {
         height: 0px;
-        if Quote.anchor != Quote.cursor: QuoteBubble {
+        if Features.quote && Quote.anchor != Quote.cursor: QuoteBubble {
             x: max(0px, min(root.marked-x - parent.absolute-position.x, parent.width - self.width));
             y: root.marked-y - parent.absolute-position.y - self.height - 2px;
         }

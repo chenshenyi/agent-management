@@ -4,6 +4,7 @@ pub mod cards;
 pub mod completion;
 pub mod events;
 pub mod external;
+pub mod features;
 pub mod forge;
 pub mod quote;
 pub mod system;

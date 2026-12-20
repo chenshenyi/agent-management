@@ -28,6 +28,8 @@ pub struct Config {
 pub struct Plugins {
     /// 使用者改過的 tag：plugin id → tag；沒列的用預設
     pub tags: BTreeMap<String, Vec<String>>,
+    /// 移除（停用）的 plugin
+    pub disabled: Vec<String>,
 }
 
 /// 用 AI 產生 commit message
@@ -136,6 +138,11 @@ impl Default for Claude {
 }
 
 impl Config {
+    /// 這個 plugin 有沒有在用
+    pub fn enabled(&self, id: &str) -> bool {
+        !self.plugins.disabled.iter().any(|one| one == id)
+    }
+
     pub fn load(path: &Path) -> Outcome<Self> {
         match fs::read_to_string(path) {
             Ok(text) => toml::from_str(&text).map_err(|error| Problem::io("解析", path, &error)),

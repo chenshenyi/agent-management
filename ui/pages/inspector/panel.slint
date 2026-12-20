@@ -5,6 +5,7 @@ import { ChangesTab } from "changes.slint";
 import { TodoTab } from "todo.slint";
 import { SnapshotsTab } from "snapshots.slint";
 import { Theme } from "../../theme.slint";
+import { Features } from "../features.slint";
 import { Caption } from "../../controls/field.slint";
 
 export component InspectorPanel inherits Rectangle {
@@ -24,27 +25,27 @@ export component InspectorPanel inherits Rectangle {
             FilesTab {
                 width: parent.width;
                 height: parent.height;
-                visible: Inspector.tab == 0 && Inspector.root != "";
+                visible: Inspector.tab == 0 && Inspector.root != "" && Features.files;
             }
             SearchTab {
                 width: parent.width;
                 height: parent.height;
-                visible: Inspector.tab == 1 && Inspector.root != "";
+                visible: Inspector.tab == 1 && Inspector.root != "" && Features.search;
             }
             ChangesTab {
                 width: parent.width;
                 height: parent.height;
-                visible: Inspector.tab == 2 && Inspector.root != "";
+                visible: Inspector.tab == 2 && Inspector.root != "" && Features.git;
             }
             TodoTab {
                 width: parent.width;
                 height: parent.height;
-                visible: Inspector.tab == 3 && Inspector.root != "";
+                visible: Inspector.tab == 3 && Inspector.root != "" && Features.todo;
             }
             SnapshotsTab {
                 width: parent.width;
                 height: parent.height;
-                visible: Inspector.tab == 4 && Inspector.session;
+                visible: Inspector.tab == 4 && Inspector.session && Features.snapshots;
             }
         }
     }

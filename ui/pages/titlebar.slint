@@ -2,6 +2,7 @@
 
 import { Inspector } from "inspector/state.slint";
 import { Theme } from "../theme.slint";
+import { Features } from "features.slint";
 import { IconButton, NavButton, TabButton } from "../controls/button.slint";
 
 // 紅黃綠按鈕的實際位置（程式量到後填入；量不到用預設）：中心離視窗頂端的距離、右緣離視窗左邊的距離
@@ -159,22 +160,47 @@ export component TitleBar inherits Rectangle {
                 padding-left: 10px;
                 padding-right: 10px;
                 spacing: 2px;
-                for tab[index] in [
-                    { icon: @image-url("../icons/folder.svg"), label: "文件" },
-                    { icon: @image-url("../icons/search.svg"), label: "搜尋" },
-                    { icon: @image-url("../icons/git.svg"), label: "Git" },
-                    { icon: @image-url("../icons/todo.svg"), label: "待辦" },
-                ]: TabButton {
-                    icon: tab.icon;
-                    text: tab.label;
-                    checked: Inspector.tab == index;
+                if Features.files: TabButton {
+                    icon: @image-url("../icons/folder.svg");
+                    text: "文件";
+                    checked: Inspector.tab == 0;
                     y: (parent.height - self.height) / 2;
                     clicked => {
-                        Inspector.tab = index;
+                        Inspector.tab = 0;
                         Inspector.layout-changed();
                     }
                 }
-                if Inspector.session: TabButton {
+                if Features.search: TabButton {
+                    icon: @image-url("../icons/search.svg");
+                    text: "搜尋";
+                    checked: Inspector.tab == 1;
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        Inspector.tab = 1;
+                        Inspector.layout-changed();
+                    }
+                }
+                if Features.git: TabButton {
+                    icon: @image-url("../icons/git.svg");
+                    text: "Git";
+                    checked: Inspector.tab == 2;
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        Inspector.tab = 2;
+                        Inspector.layout-changed();
+                    }
+                }
+                if Features.todo: TabButton {
+                    icon: @image-url("../icons/todo.svg");
+                    text: "待辦";
+                    checked: Inspector.tab == 3;
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        Inspector.tab = 3;
+                        Inspector.layout-changed();
+                    }
+                }
+                if Inspector.session && Features.snapshots: TabButton {
                     icon: @image-url("../icons/list.svg");
                     text: "改動";
                     checked: Inspector.tab == 4;

@@ -153,7 +153,8 @@ fn plugin_directory(context: &Context, cli: &Path) -> Outcome<PathBuf> {
 /// 每個啟動的 claude 都帶的外掛（todo 技能），並放行它的待辦指令（背景執行沒人能按確認）。
 /// 寫不出來或 claude 太舊不認得旗標時就不帶，不影響正常執行
 pub(super) fn launch_extras(command: &mut Command, context: &Context, program: &str) {
-    if !supports(program, claude::PLUGIN_FLAG) {
+    // 給 claude 的外掛只有 `todo` 技能
+    if !context.config.enabled("todo") || !supports(program, claude::PLUGIN_FLAG) {
         return;
     }
     let Ok(cli) = command_line(context) else {

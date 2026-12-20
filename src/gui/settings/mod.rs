@@ -63,7 +63,7 @@ pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
         settings.set_rows(rows::all(&config, home));
         let pages = PAGES.map(|(id, title)| PageRow { id: id.into(), title: title.into() });
         settings.set_pages(list(pages.to_vec()));
-        plugins::fill(window, &config.plugins.tags);
+        plugins::fill(window, &config.plugins);
     }
     fill_workspace(gui, window)
 }
@@ -91,8 +91,8 @@ pub fn show(gui: &Gui, repository: Option<&Path>, section: Option<&str>, plugin:
     if let Err(problem) = outcome {
         settings.set_message(problem.to_string().into());
     }
-    let tags = gui.context.borrow().config.plugins.tags.clone();
-    plugins::open(&window, &tags, plugin.unwrap_or_default());
+    let known = gui.context.borrow().config.plugins.clone();
+    plugins::open(&window, &known, plugin.unwrap_or_default());
 }
 
 /// 離開設定頁，回到主畫面
@@ -204,10 +204,13 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(settings, on_show_all, |target, _shown| show(&target, None, Some("worktree"), None));
     on!(settings, on_show_section, |target, _shown, section| show(&target, None, Some(&section), None));
     on!(settings, on_filter_plugins, |target, shown| {
-        plugins::filter(&shown, &target.context.borrow().config.plugins.tags);
+        plugins::filter(&shown, &target.context.borrow().config.plugins);
     });
     on!(settings, on_open_plugin, |target, shown, id| {
-        plugins::open(&shown, &target.context.borrow().config.plugins.tags, &id);
+        plugins::open(&shown, &target.context.borrow().config.plugins, &id);
+    });
+    on!(settings, on_set_plugin_enabled, |target, shown, id, enabled| {
+        plugins::set_enabled(&target, &shown, &id, enabled);
     });
     on!(settings, on_save_tags, |target, shown, id, text| plugins::save_tags(&target, &shown, &id, &text));
     on!(settings, on_reset, |_target, shown, key| rows::reset(&shown, &key));

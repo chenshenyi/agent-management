@@ -20,6 +20,13 @@ pub struct Entry {
     pub tags: Vec<String>,
 }
 
+/// 可以移除（停用）的；其他的拿掉就不能用了：Workspaces、背景執行、開啟方式、檔案檢視
+const FIXED: [&str; 4] = ["workspaces", "agent", "open-with", "viewer"];
+
+pub fn removable(id: &str) -> bool {
+    exists(id) && !FIXED.contains(&id)
+}
+
 pub fn exists(id: &str) -> bool {
     PLUGINS.iter().any(|one| one.id == id)
 }
@@ -74,6 +81,12 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{PLUGINS, Tags, all_tags, entries, filtered, parse_tags};
+
+    #[test]
+    fn only_optional_features_can_be_removed() {
+        assert!(super::removable("todo") && !super::removable("agent") && !super::removable("nope"));
+        assert!(super::FIXED.iter().all(|id| super::exists(id)));
+    }
 
     #[test]
     fn ids_are_unique_and_every_plugin_has_code() {

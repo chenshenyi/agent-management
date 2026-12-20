@@ -3,6 +3,7 @@
 pub mod commands;
 pub mod fileops;
 pub mod inspect;
+pub mod plugins;
 pub mod session;
 pub mod snapshot;
 pub mod system;
