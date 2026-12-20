@@ -16,7 +16,7 @@ use crate::model::plugins::external::{
     Listed, MANIFEST_FILE, MARKETPLACE_FILE, Manifest, Marketplace, PROTOCOL, Request, Response, Target, parse_spec,
     source_url, valid_name, valid_source,
 };
-use crate::model::plugins::{exists, removable};
+use crate::model::plugins::{exists, removable, sandbox};
 use crate::system::plugins as process;
 use crate::system::problem::{Outcome, Problem};
 
@@ -34,8 +34,9 @@ pub struct Installed {
     pub marketplace: String,
     pub url: String,
     pub commit: String,
-    /// 原始碼行數
-    pub lines: u32,
+    /// 使用者同意的權限；沙箱只照這個給，不看 manifest
+    #[serde(default)]
+    pub granted: Vec<String>,
     /// 安裝時它取代的內建功能原本在用，解除安裝要加回（使用者本來就移除的不動）
     #[serde(default)]
     pub restore: bool,
@@ -57,7 +58,7 @@ impl Preview {
             one.manifest.description.clone(),
             format!("來源：{}", one.url),
             format!("commit：{}", one.commit),
-            format!("原始碼 {} 行。安裝會在這台電腦建置並執行它，權限跟你一樣。", one.lines),
+            "安裝會在這台電腦建置它（沙箱裡、不連網），執行時也在沙箱裡，只給你同意的權限。".to_owned(),
         ];
         if let Some(id) = &one.manifest.replaces {
             lines.push(format!("會取代內建的 {id}（解除安裝時加回）。"));
@@ -188,24 +189,46 @@ pub fn installed(context: &Context) -> Vec<Installed> {
     found
 }
 
-fn count_lines(directory: &Path) -> u32 {
+/// 資料夾裡全部檔案的大小；不跟隨符號連結
+pub fn disk_size(directory: &Path) -> u64 {
     let Ok(entries) = fs::read_dir(directory) else {
         return 0;
     };
     entries
         .filter_map(Result::ok)
-        .map(|entry| {
-            let path = entry.path();
-            // file_type 不跟隨符號連結
-            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                return count_lines(&path);
-            }
-            let source = path.extension().is_some_and(|extension| extension == "rs");
-            let text = if source { fs::read_to_string(&path).unwrap_or_default() } else { String::new() };
-            let lines = text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with("//"));
-            u32::try_from(lines.count()).unwrap_or(u32::MAX)
+        .map(|entry| match entry.metadata() {
+            Ok(found) if found.is_dir() => disk_size(&entry.path()),
+            Ok(found) => found.len(),
+            Err(_) => 0,
         })
-        .fold(0, u32::saturating_add)
+        .fold(0, u64::saturating_add)
+}
+
+/// 裝好的 plugin 佔的磁碟空間：執行檔與它寫的資料
+pub fn installed_size(context: &Context, name: &str) -> u64 {
+    disk_size(&home(context, name)).saturating_add(disk_size(&data(context, name)))
+}
+
+fn data(context: &Context, name: &str) -> PathBuf {
+    root(context).join("data").join(name)
+}
+
+/// repo 裡不能有會改變 cargo 或工具鏈行為的檔案：抓依賴那一步不在沙箱裡
+fn refuse_cargo_configuration(directory: &Path) -> Outcome {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return Ok(());
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name == ".cargo" || name.starts_with("rust-toolchain") {
+            return Err(Problem::Refused(format!("repo 裡有 {name}，會改變建置工具的行為，不安裝")));
+        }
+        if name != ".git" && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            refuse_cargo_configuration(&entry.path())?;
+        }
+    }
+    Ok(())
 }
 
 fn check(manifest: &Manifest, name: &str) -> Result<(), String> {
@@ -217,6 +240,9 @@ fn check(manifest: &Manifest, name: &str) -> Result<(), String> {
     }
     if exists(name) {
         return Err(format!("{name} 跟內建的 plugin 同名"));
+    }
+    if let Some(unknown) = manifest.permissions.iter().find(|one| sandbox::describe(one).is_none()) {
+        return Err(format!("不認得的權限：{unknown}"));
     }
     if let Some(id) = manifest.replaces.as_deref().filter(|id| !removable(id)) {
         return Err(format!("不能取代 {id}"));
@@ -242,31 +268,60 @@ pub fn preview(context: &Context, spec: &str) -> Outcome<Preview> {
     if !inside {
         return Err(Problem::Refused(format!("{} 不在 repo 裡", found.source)));
     }
-    let manifest: Manifest = read(&source.join(MANIFEST_FILE))?
-        .ok_or_else(|| Problem::Refused(format!("{} 裡沒有 {MANIFEST_FILE}", found.source)))?;
+    refuse_cargo_configuration(&clone)?;
+    let file = source.join(MANIFEST_FILE);
+    if fs::symlink_metadata(&file).is_ok_and(|one| one.file_type().is_symlink()) {
+        return Err(Problem::Refused(format!("{MANIFEST_FILE} 是符號連結")));
+    }
+    let manifest: Manifest =
+        read(&file)?.ok_or_else(|| Problem::Refused(format!("{} 裡沒有 {MANIFEST_FILE}", found.source)))?;
     check(&manifest, name).map_err(Problem::Refused)?;
     let commit = process::head(&clone)?;
-    let lines = count_lines(&source);
-    let installed =
-        Installed { manifest, marketplace: market.to_owned(), url: known.url, commit, lines, restore: false };
+    let installed = Installed {
+        manifest,
+        marketplace: market.to_owned(),
+        url: known.url,
+        commit,
+        granted: Vec::new(),
+        restore: false,
+    };
     Ok(Preview { installed, source })
 }
 
-/// 建置並安裝使用者確認過的那一版。要跑幾分鐘
-pub fn install(context: &Context, preview: &Preview) -> Outcome {
+/// 只能同意 plugin 有申請的權限
+fn requested(one: &Installed, granted: &[String]) -> Outcome {
+    let extra = granted.iter().find(|permission| !one.manifest.permissions.contains(permission));
+    extra.map_or(Ok(()), |extra| Err(Problem::Refused(format!("{} 沒有申請 {extra}", one.manifest.name))))
+}
+
+/// 開或關一個已安裝 plugin 的權限
+pub fn set_grant(context: &Context, name: &str, permission: &str, on: bool) -> Outcome {
+    let mut one = by_name(context).remove(name).ok_or_else(|| Problem::Refused(format!("沒有裝 {name}")))?;
+    one.granted.retain(|held| held != permission);
+    if on {
+        one.granted.push(permission.to_owned());
+        requested(&one, &one.granted)?;
+    }
+    write(&home(context, name).join("install.json"), &one)?;
+    mark_changed(context)
+}
+
+/// 建置並安裝使用者確認過的那一版，只給 `granted` 的權限。要跑幾分鐘
+pub fn install(context: &Context, preview: &Preview, granted: &[String]) -> Outcome {
     let one = &preview.installed;
+    requested(one, granted)?;
     if process::head(&clones(context).join(&one.marketplace))? != one.commit {
         return Err(Problem::Refused("確認之後市集內容變了，請重新看一次".to_owned()));
     }
     let destination = home(context, &one.manifest.name);
-    let target = context.local.cache().join("plugin-build");
     let mut record = one.clone();
     // 重新安裝時內建功能早就停了，沿用第一次記下的
     record.restore = read::<Installed>(&destination.join("install.json"))?.map_or_else(
         || one.manifest.replaces.as_deref().is_some_and(|id| context.config.enabled(id)),
         |before| before.restore,
     );
-    process::build(&preview.source, &destination, &target)?;
+    granted.clone_into(&mut record.granted);
+    build(context, &preview.source, &destination)?;
     write(&destination.join("install.json"), &record)?;
     mark_changed(context)?;
     if let Some(id) = &one.manifest.replaces {
@@ -275,13 +330,48 @@ pub fn install(context: &Context, preview: &Preview) -> Outcome {
     Ok(())
 }
 
+fn private_paths(context: &Context) -> Vec<(String, PathBuf)> {
+    sandbox::PRIVATE
+        .iter()
+        .enumerate()
+        .map(|(index, path)| (format!("P{index}"), context.local.home.join(path)))
+        .collect()
+}
+
+fn build(context: &Context, source: &Path, destination: &Path) -> Outcome {
+    let cache = context.local.cache();
+    let [target, cargo_home, temporary] = ["plugin-build", "plugin-cargo", "plugin-tmp"].map(|name| cache.join(name));
+    for folder in [destination, &target, &cargo_home, &temporary] {
+        fs::create_dir_all(folder).map_err(|error| Problem::io("建立", folder, &error))?;
+    }
+    // 沙箱比對的是解析過連結的路徑
+    let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let writable = [destination, &target, &cargo_home, &temporary].map(real);
+    let private = private_paths(context);
+    let mut parameters: Vec<(String, PathBuf)> =
+        writable.iter().enumerate().map(|(index, path)| (format!("W{index}"), path.clone())).collect();
+    let profile = sandbox::build_profile(writable.len(), private.len());
+    parameters.extend(private);
+    let rules = process::Sandbox { profile, parameters };
+    let [installed_to, built_in, cargo, scratch] = &writable;
+    let source = real(source);
+    let build = process::Build {
+        source: &source,
+        destination: installed_to,
+        target: built_in,
+        cargo_home: cargo,
+        temporary: scratch,
+    };
+    process::build(&build, &rules)
+}
+
 pub fn uninstall(context: &Context, name: &str) -> Outcome {
     let one = installed(context)
         .into_iter()
         .find(|one| one.manifest.name == name)
         .ok_or_else(|| Problem::Refused(format!("沒有裝 {name}")))?;
     remove_directory(&home(context, name))?;
-    remove_directory(&root(context).join("data").join(name))?;
+    remove_directory(&data(context, name))?;
     mark_changed(context)?;
     if let Some(id) = one.manifest.replaces.as_ref().filter(|_| one.restore) {
         set_enabled(context, id, true)?;
@@ -289,21 +379,52 @@ pub fn uninstall(context: &Context, name: &str) -> Outcome {
     Ok(())
 }
 
-/// 問裝好的 plugin 一件事
-pub fn ask(
-    context: &Context,
-    plugin: &Installed,
-    method: &str,
-    action: Option<&str>,
-    targets: &[Target],
-) -> Result<Response, String> {
+/// 一次請求除了方法之外要帶的東西
+#[derive(Debug, Default, Clone)]
+pub struct Query {
+    pub action: Option<String>,
+    pub targets: Vec<Target>,
+    /// 分頁：目前看的資料夾、輸入框的字、點的那一列
+    pub directory: Option<PathBuf>,
+    pub input: Option<String>,
+    pub item: Option<String>,
+}
+
+/// 匯入的資料夾與放 worktree 的資料夾：`*:workspace` 權限給的範圍
+fn workspace(context: &Context) -> Vec<PathBuf> {
+    let mut roots = context.workspace.load().map_or_default(|one| one.roots);
+    roots.insert(context.local.data().join("worktrees"));
+    roots.into_iter().filter_map(|one| fs::canonicalize(one).ok()).collect()
+}
+
+/// 問裝好的 plugin 一件事；跑在只有同意過的權限的沙箱裡
+pub fn ask(context: &Context, plugin: &Installed, method: &str, query: &Query) -> Result<Response, String> {
     let manifest = &plugin.manifest;
-    let data = root(context).join("data").join(&manifest.name);
-    fs::create_dir_all(&data).map_err(|error| format!("建立不了 plugin 的資料夾：{error}"))?;
-    let request = Request { protocol: PROTOCOL, method, data: &data, action, targets };
+    let folder = data(context, &manifest.name);
+    fs::create_dir_all(&folder).map_err(|error| format!("建立不了 plugin 的資料夾：{error}"))?;
+    let folder = fs::canonicalize(&folder).map_err(|error| error.to_string())?;
+    let request = Request {
+        protocol: PROTOCOL,
+        method,
+        data: &folder,
+        action: query.action.as_deref(),
+        targets: &query.targets,
+        directory: query.directory.as_deref(),
+        input: query.input.as_deref(),
+        item: query.item.as_deref(),
+    };
     let bytes = serde_json::to_vec(&request).map_err(|error| error.to_string())?;
     let program = home(context, &manifest.name).join("bin").join(&manifest.bin);
-    let text = process::call(&program, &bytes, &context.local.cache().join("plugin-run"))?;
+    let program = fs::canonicalize(&program).map_err(|error| format!("找不到 plugin 的執行檔：{error}"))?;
+    let roots = workspace(context);
+    let private = private_paths(context);
+    let mut parameters = vec![("BIN".to_owned(), program.clone()), ("DATA".to_owned(), folder.clone())];
+    parameters.extend(roots.iter().enumerate().map(|(index, path)| (format!("R{index}"), path.clone())));
+    let profile = sandbox::profile(&plugin.granted, roots.len(), private.len());
+    parameters.extend(private);
+    let rules = process::Sandbox { profile, parameters };
+    let scratch = context.local.cache().join("plugin-run");
+    let text = process::call(&program, &rules, &folder, &sandbox::search_path(), &bytes, &scratch)?;
     serde_json::from_str(&text).map_err(|error| format!("{} 的回答看不懂：{error}", manifest.name))
 }
 

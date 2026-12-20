@@ -1,15 +1,17 @@
 //! Plugins 分頁：清單照 tag 與搜尋字篩選，打開一個看說明、改 tag。
 
+use std::fs;
 use std::iter;
 
 use slint::{ComponentHandle as _, Model as _, SharedString};
 
 use super::super::Gui;
 use super::super::main::view::list;
-use super::super::ui::{AppWindow, PluginRow, Settings};
+use super::super::ui::{AppWindow, GrantRow, PluginRow, Settings};
 use super::market;
+use crate::actions::executable;
 use crate::actions::market::{self as installer, Installed};
-use crate::model::plugins::{Entry, all_tags, filtered, matches, parse_tags, removable};
+use crate::model::plugins::{Entry, all_tags, filtered, matches, parse_tags, removable, sandbox, size_text};
 use crate::model::settings::{DISABLED, SETTINGS, TAGS_PREFIX, change};
 use crate::system::config::Plugins;
 use crate::system::problem::Problem;
@@ -23,7 +25,7 @@ fn row(entry: &Entry, disabled: &[String]) -> PluginRow {
         title: entry.plugin.title.into(),
         description: entry.plugin.description.into(),
         tags: entry.tags.join("、").into(),
-        lines: i32::try_from(entry.lines).unwrap_or(i32::MAX),
+        size: size_text(entry.bytes).into(),
         has_settings: SETTINGS.iter().any(|one| one.plugin == entry.plugin.id),
         removable: removable(entry.plugin.id),
         enabled: !disabled.iter().any(|one| one == entry.plugin.id),
@@ -31,7 +33,7 @@ fn row(entry: &Entry, disabled: &[String]) -> PluginRow {
     }
 }
 
-fn external_row(one: &Installed, plugins: &Plugins) -> PluginRow {
+fn external_row(gui: &Gui, one: &Installed, plugins: &Plugins) -> PluginRow {
     let manifest = &one.manifest;
     let tags = plugins.tags.get(&manifest.name).unwrap_or(&manifest.tags);
     PluginRow {
@@ -39,7 +41,7 @@ fn external_row(one: &Installed, plugins: &Plugins) -> PluginRow {
         title: manifest.title.as_str().into(),
         description: manifest.description.as_str().into(),
         tags: tags.join("、").into(),
-        lines: i32::try_from(one.lines).unwrap_or(i32::MAX),
+        size: size_text(installer::installed_size(&gui.context.borrow(), &manifest.name)).into(),
         has_settings: false,
         removable: true,
         enabled: !plugins.disabled.contains(&manifest.name),
@@ -62,8 +64,9 @@ pub fn filter(gui: &Gui, window: &AppWindow) {
         matches(&[&manifest.name, &manifest.title, &manifest.description], own, &tag, &query)
     });
     let builtin = filtered(&plugins.tags, &tag, &search);
-    let rows =
-        external.map(|one| external_row(one, &plugins)).chain(builtin.iter().map(|one| row(one, &plugins.disabled)));
+    let rows = external
+        .map(|one| external_row(gui, one, &plugins))
+        .chain(builtin.iter().map(|one| row(one, &plugins.disabled)));
     settings.set_plugins(list(rows.collect()));
 }
 
@@ -80,6 +83,8 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     let all: Vec<SharedString> = iter::once(EVERY.into()).chain(tags.into_iter().map(SharedString::from)).collect();
     let kept = all.iter().position(|one| *one == chosen).unwrap_or_default();
     settings.set_tags(list(all));
+    let app = executable().ok().and_then(|path| fs::metadata(path).ok()).map_or(0, |one| one.len());
+    settings.set_app_size(size_text(app).into());
     settings.set_tag_index(i32::try_from(kept).unwrap_or_default());
     filter(gui, window);
     market::fill(gui, window);
@@ -95,9 +100,18 @@ pub fn open(gui: &Gui, window: &AppWindow, id: &str) {
     let found = builtin.map(|one| (row(&one, &plugins.disabled), one.tags)).or_else(|| {
         let one = installer::installed(&gui.context.borrow()).into_iter().find(|one| one.manifest.name == id)?;
         let tags = plugins.tags.get(id).cloned().unwrap_or_else(|| one.manifest.tags.clone());
-        Some((external_row(&one, &plugins), tags))
+        Some((external_row(gui, &one, &plugins), tags))
     });
     let (shown, tags) = found.unwrap_or_default();
+    let grants = installer::by_name(&gui.context.borrow()).remove(id).map_or_default(|one| {
+        let row = |permission: &String| GrantRow {
+            id: permission.as_str().into(),
+            label: sandbox::describe(permission).unwrap_or_else(|| permission.clone()).into(),
+            granted: one.granted.contains(permission),
+        };
+        one.manifest.permissions.iter().map(row).collect()
+    });
+    settings.set_grants(list(grants));
     settings.set_plugin_error(gui.addons.error(id).into());
     settings.set_plugin(shown);
     settings.set_plugin_tags(tags.join(", ").into());
@@ -112,6 +126,14 @@ pub fn save_tags(gui: &Gui, window: &AppWindow, id: &str, text: &str) {
     let message = outcome.err().map_or_else(|| "已套用 tag".to_owned(), |problem| problem.to_string());
     window.global::<Settings<'_>>().set_message(message.into());
     fill(gui, window);
+}
+
+/// 開關一項權限
+pub fn set_grant(gui: &Gui, window: &AppWindow, id: &str, permission: &str, on: bool) {
+    let outcome = installer::set_grant(&gui.context.borrow(), id, permission, on);
+    let message = outcome.err().map_or_else(|| "已更新權限".to_owned(), |problem| problem.to_string());
+    window.global::<Settings<'_>>().set_message(message.into());
+    open(gui, window, id);
 }
 
 /// 移除或加回一個 plugin；馬上套到整個視窗

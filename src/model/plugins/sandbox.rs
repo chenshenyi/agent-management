@@ -1,0 +1,147 @@
+//! 外部 plugin 的權限與 macOS 沙箱（`sandbox-exec`）的規則。路徑一律用參數傳進規則，不拼進規則文字。
+
+/// 可以申請執行的程式：名稱 → 執行檔。不含 `open` 之類能讓別的 App 代跑的
+const PROGRAMS: [(&str, &str); 5] = [
+    ("git", "/Library/Developer/CommandLineTools/usr/bin/git"),
+    ("date", "/bin/date"),
+    ("caffeinate", "/usr/bin/caffeinate"),
+    ("pgrep", "/usr/bin/pgrep"),
+    ("kill", "/bin/kill"),
+];
+/// 執行 plugin 時一定看不到的（在家目錄底下），就算落在匯入的資料夾裡
+pub const PRIVATE: [&str; 9] = [
+    ".ssh",
+    ".claude",
+    ".claude.json",
+    ".aws",
+    ".gnupg",
+    ".netrc",
+    ".git-credentials",
+    ".config/gh",
+    "Library/Keychains",
+];
+const EXEC: &str = "exec:";
+
+/// 給使用者看的說明；不認得的權限是 `None`
+pub fn describe(permission: &str) -> Option<String> {
+    Some(match permission {
+        "read:workspace" => "讀取匯入的資料夾與 worktree 裡的檔案".to_owned(),
+        "write:workspace" => "修改匯入的資料夾與 worktree 裡的檔案".to_owned(),
+        "network" => "連網（能把讀得到的內容送出去）".to_owned(),
+        "signal" => "查看與停掉你的其他程式".to_owned(),
+        other => {
+            let name = other.strip_prefix(EXEC)?;
+            let (_, path) = PROGRAMS.iter().find(|(known, _)| *known == name)?;
+            let extra = if name == "caffeinate" { "（讓電腦保持清醒）" } else { "" };
+            format!("執行 {path}{extra}")
+        }
+    })
+}
+
+/// plugin 的 `PATH`
+pub fn search_path() -> String {
+    let mut folders: Vec<&str> =
+        PROGRAMS.iter().filter_map(|(_, path)| path.rsplit_once('/').map(|one| one.0)).collect();
+    folders.dedup();
+    folders.join(":")
+}
+
+/// `sandbox-exec` 的規則。參數：`BIN` 執行檔、`DATA` 它能寫的資料夾、`R0`… 匯入的資料夾、`P0`… 一定不給看的
+pub fn profile(granted: &[String], roots: usize, private: usize) -> String {
+    let has = |wanted: &str| granted.iter().any(|one| one == wanted);
+    let programs: Vec<&str> = PROGRAMS
+        .iter()
+        .filter(|(name, _)| granted.iter().any(|one| one.strip_prefix(EXEC) == Some(name)))
+        .map(|&(_, path)| path)
+        .collect();
+    let mut rules = vec![
+        "(version 1)".to_owned(),
+        "(deny default)".to_owned(),
+        r#"(allow process-exec (literal (param "BIN")))"#.to_owned(),
+        r#"(allow file-read* (literal "/") (subpath "/usr/lib") (subpath "/usr/share") (subpath "/System") (subpath "/private/var/db/dyld") (literal "/dev/null") (literal "/dev/urandom") (literal "/dev/random") (subpath "/private/var/db/timezone") (literal "/private/etc/localtime") (literal (param "BIN")) (subpath (param "DATA")))"#.to_owned(),
+        r#"(allow file-write* (subpath (param "DATA")) (literal "/dev/null"))"#.to_owned(),
+        "(allow file-read-metadata)".to_owned(),
+        "(allow sysctl-read)".to_owned(),
+    ];
+    if !programs.is_empty() {
+        rules.push("(allow process-fork)".to_owned());
+    }
+    for path in programs {
+        rules.push(format!(r#"(allow process-exec (literal "{path}"))(allow file-read* (literal "{path}"))"#));
+        if path.ends_with("/git") {
+            rules.push(r#"(allow process-exec (subpath "/Library/Developer/CommandLineTools"))(allow file-read* (subpath "/Library/Developer/CommandLineTools") (subpath "/Library/Apple") (subpath "/private/etc"))"#.to_owned());
+        }
+        if path.ends_with("/caffeinate") {
+            rules.push(
+                r#"(allow mach-lookup (global-name "com.apple.PowerManagement.control"))(allow iokit-open)"#.to_owned(),
+            );
+        }
+    }
+    for index in 0..roots {
+        if has("read:workspace") {
+            rules.push(format!(r#"(allow file-read* (subpath (param "R{index}")))"#));
+        }
+        if has("write:workspace") {
+            rules.push(format!(r#"(allow file-write* (subpath (param "R{index}")))"#));
+        }
+    }
+    if has("network") {
+        rules.push(r#"(allow network*)(allow system-socket)(allow mach-lookup (global-name "com.apple.dnssd.service") (global-name "com.apple.trustd.agent"))(allow file-read* (subpath "/private/etc"))"#.to_owned());
+    }
+    if has("signal") {
+        rules.push(
+            r#"(allow process-info*)(allow signal)(allow mach-lookup (global-name "com.apple.sysmond"))"#.to_owned(),
+        );
+    }
+    // 後面的規則蓋過前面的：放最後
+    for index in 0..private {
+        rules.push(format!(r#"(deny file-read* file-write* (subpath (param "P{index}")))"#));
+    }
+    rules.join("\n")
+}
+
+/// 建置 plugin 時的規則（建置腳本是別人的程式）：不連網，只能寫建置用的資料夾，看不到憑證。
+/// 參數：`W0`… 可寫的資料夾、`P0`… 不給看的
+pub fn build_profile(writable: usize, private: usize) -> String {
+    let mut rules = vec![
+        "(version 1)".to_owned(),
+        "(allow default)".to_owned(),
+        "(deny network*)".to_owned(),
+        "(deny file-write*)".to_owned(),
+        r#"(allow file-write* (literal "/dev/null"))"#.to_owned(),
+        r#"(deny mach-lookup (global-name "com.apple.securityd") (global-name "com.apple.SecurityServer"))"#.to_owned(),
+    ];
+    for index in 0..writable {
+        rules.push(format!(r#"(allow file-write* (subpath (param "W{index}")))"#));
+    }
+    for index in 0..private {
+        rules.push(format!(r#"(deny file-read* file-write* (subpath (param "P{index}")))"#));
+    }
+    rules.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{describe, profile, search_path};
+
+    fn granted(all: &[&str]) -> Vec<String> {
+        all.iter().map(|&one| one.to_owned()).collect()
+    }
+
+    #[test]
+    fn nothing_is_allowed_without_being_granted() {
+        let none = profile(&[], 2, 1);
+        for forbidden in ["network", "process-fork", "R0", "signal", "git"] {
+            assert!(!none.contains(forbidden), "{forbidden}");
+        }
+        let some = profile(&granted(&["read:workspace", "exec:git", "exec:rm"]), 1, 1);
+        assert!(
+            some.contains(r#"(param "R0")"#)
+                && some.contains("usr/bin/git")
+                && !some.contains("write* (subpath (param \"R0")
+        );
+        assert!(some.ends_with(r#"(deny file-read* file-write* (subpath (param "P0")))"#), "不給看的放最後");
+        assert!(describe("exec:git").is_some() && describe("exec:rm").is_none() && describe("root").is_none());
+        assert!(search_path().contains("/usr/bin"));
+    }
+}

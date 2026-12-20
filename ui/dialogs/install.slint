@@ -1,0 +1,48 @@
+// 安裝 plugin 前：來源、commit，與逐項同意的權限
+
+import { DialogKind, Dialogs } from "state.slint";
+import { Theme } from "../theme.slint";
+import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { Check } from "../controls/check.slint";
+import { Body, Caption } from "../controls/field.slint";
+import { Modal } from "../controls/modal.slint";
+
+export component InstallDialog inherits Modal {
+    heading: "安裝 plugin";
+
+    Body {
+        text: Dialogs.confirm-body;
+    }
+    if Dialogs.permissions.length == 0: Caption {
+        text: "不需要任何權限：只能讀寫它自己的資料夾。";
+    }
+    if Dialogs.permissions.length > 0: Caption {
+        text: "勾選要給的權限；沒勾的不給（plugin 可能因此不能用）。之後可以在它的頁面改。";
+        color: Theme.warning;
+    }
+    for permission[index] in Dialogs.permissions: Check {
+        text: permission.label;
+        checked: permission.granted;
+        toggled(on) => {
+            Dialogs.permissions[index].granted = on;
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        ActionButton {
+            text: "取消";
+            kind: ButtonStyle.ghost;
+            clicked => {
+                Dialogs.kind = DialogKind.none;
+            }
+        }
+        ActionButton {
+            text: "安裝";
+            kind: ButtonStyle.danger;
+            clicked => {
+                Dialogs.confirm-action();
+            }
+        }
+    }
+}

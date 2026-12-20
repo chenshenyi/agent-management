@@ -2,13 +2,14 @@
 
 use std::rc::Rc;
 
-use slint::ComponentHandle as _;
+use slint::{ComponentHandle as _, Model as _};
 
-use super::super::dialogs::{Confirm, ask_confirm};
+use super::super::dialogs::{Confirm, ask_confirm, open};
 use super::super::main::view::list;
-use super::super::ui::{AppWindow, MarketRow, OfferRow, Settings};
+use super::super::ui::{AppWindow, DialogKind, Dialogs, MarketRow, OfferRow, PermissionRow, Settings};
 use super::super::{Gui, addons};
 use crate::actions::{Context, market};
+use crate::model::plugins::sandbox;
 
 pub fn fill(gui: &Gui, window: &AppWindow) {
     let context = gui.context.borrow();
@@ -52,8 +53,15 @@ fn confirm_install(gui: &Gui, window: &AppWindow, spec: &str) {
     match preview {
         Ok(found) => {
             let body = found.lines().join("\n");
+            let permissions = found.installed.manifest.permissions.iter().map(|one| PermissionRow {
+                id: one.as_str().into(),
+                label: sandbox::describe(one).unwrap_or_else(|| one.clone()).into(),
+                granted: false,
+            });
+            window.global::<Dialogs<'_>>().set_permissions(list(permissions.collect()));
             gui.addons.pending.replace(Some(found));
             ask_confirm(gui, window, ["安裝 plugin", &body, "", "安裝"], Confirm::InstallPlugin);
+            open(window, DialogKind::Install);
         }
         Err(problem) => say(window, &problem.to_string()),
     }
@@ -67,8 +75,15 @@ pub fn install(gui: &Gui) {
     let Some(window) = gui.window.upgrade() else {
         return;
     };
+    let granted: Vec<String> = window
+        .global::<Dialogs<'_>>()
+        .get_permissions()
+        .iter()
+        .filter(|one| one.granted)
+        .map(|one| one.id.to_string())
+        .collect();
     start(gui, &window, "安裝中（要建置，可能幾分鐘）…", move |context| {
-        market::install(context, &preview)
+        market::install(context, &preview, &granted)
             .map(|()| format!("已安裝 {}", preview.installed.manifest.name))
             .map_err(|problem| problem.to_string())
     });

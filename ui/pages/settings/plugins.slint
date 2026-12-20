@@ -7,7 +7,7 @@ import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 import { Body, Caption, Heading, TextField } from "../../controls/field.slint";
 import { Select } from "../../controls/select.slint";
-import { MarketSection } from "market.slint";
+import { Check } from "../../controls/check.slint";
 
 component PluginLine inherits Rectangle {
     in property <PluginRow> plugin;
@@ -35,7 +35,7 @@ component PluginLine inherits Rectangle {
                 font-size: Theme.font-small;
             }
             Text {
-                text: root.plugin.lines + " 行";
+                text: root.plugin.size;
                 color: Theme.tertiary;
                 font-size: Theme.font-small;
             }
@@ -61,9 +61,8 @@ component PluginLine inherits Rectangle {
 
 export component PluginsSection inherits VerticalLayout {
     spacing: 8px;
-    if Settings.plugin.id == "": MarketSection { }
-    if Settings.plugin.id == "": Heading {
-        text: "已安裝";
+    if Settings.plugin.id == "": Caption {
+        text: "內建功能編在同一支執行檔裡（共 " + Settings.app-size + "），列的是各自的原始碼大小；市集裝的是磁碟上的大小。";
     }
     if Settings.plugin.id == "": HorizontalLayout {
         spacing: 8px;
@@ -120,7 +119,7 @@ export component PluginsSection inherits VerticalLayout {
         text: Settings.plugin.description;
     }
     if Settings.plugin.id != "": Caption {
-        text: "原始碼 " + Settings.plugin.lines + " 行" + (Settings.plugin.external ? "（從市集安裝）" : "（編在同一支執行檔裡，沒有各自的磁碟大小）");
+        text: Settings.plugin.external ? "磁碟上 " + Settings.plugin.size + "（從市集安裝）" : "原始碼 " + Settings.plugin.size + "（編在同一支執行檔裡，沒有各自的磁碟大小）";
     }
     if Settings.plugin.id != "" && Settings.plugin.removable: HorizontalLayout {
         alignment: start;
@@ -140,6 +139,27 @@ export component PluginsSection inherits VerticalLayout {
     if Settings.plugin.id != "" && Settings.plugin-error != "": Caption {
         text: "最後一次查詢失敗：" + Settings.plugin-error;
         color: Theme.warning;
+    }
+    if Settings.plugin.id != "" && Settings.plugin.external: Card {
+        VerticalLayout {
+            padding: 12px;
+            padding-left: 16px;
+            spacing: 8px;
+            Body {
+                text: "權限";
+                font-weight: 500;
+            }
+            if Settings.grants.length == 0: Caption {
+                text: "沒有申請任何權限：只能讀寫它自己的資料夾。";
+            }
+            for grant in Settings.grants: Check {
+                text: grant.label;
+                checked: grant.granted;
+                toggled(on) => {
+                    Settings.set-grant(Settings.plugin.id, grant.id, on);
+                }
+            }
+        }
     }
     if Settings.plugin.id != "" && Settings.plugin.external: HorizontalLayout {
         alignment: start;

@@ -5,7 +5,7 @@ use std::path::{Component, Path};
 use serde::{Deserialize, Serialize};
 
 /// 這一版的通訊協定
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 /// 市集清單在 repo 裡的位置
 pub const MARKETPLACE_FILE: &str = ".agent-management/marketplace.json";
 /// plugin 資料夾裡的說明檔
@@ -37,6 +37,8 @@ pub enum Extension {
     Statusbar,
     /// 側欄 repo 與 worktree 卡片上的一段字
     Card,
+    /// 右側欄的一個分頁
+    Tab,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -53,6 +55,9 @@ pub struct Manifest {
     /// cargo 的套件與執行檔名稱
     pub bin: String,
     pub contributes: Vec<Extension>,
+    /// 要哪些權限（`plugins::sandbox` 認得的）；安裝時逐項同意
+    #[serde(default)]
+    pub permissions: Vec<String>,
     /// 幾秒查一次
     #[serde(default)]
     pub interval: u64,
@@ -72,6 +77,13 @@ pub struct Request<'data> {
     pub action: Option<&'data str>,
     #[serde(skip_serializing_if = "<[Target]>::is_empty")]
     pub targets: &'data [Target],
+    /// 分頁：目前看的資料夾與輸入框的字
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub directory: Option<&'data Path>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input: Option<&'data str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item: Option<&'data str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -89,6 +101,30 @@ pub struct Response {
     pub actions: Vec<Action>,
     pub message: String,
     pub chips: Vec<Chip>,
+    /// 分頁：輸入框的提示字（沒有是不顯示輸入框）與各列
+    pub placeholder: String,
+    pub rows: Vec<TabRow>,
+    /// 請主程式在中間欄打開檔案（分頁的資料夾裡的）
+    pub open: Option<Open>,
+}
+
+/// 分頁的一列
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct TabRow {
+    pub id: String,
+    pub text: String,
+    /// 右邊的小字
+    pub detail: String,
+    pub depth: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Open {
+    /// 相對分頁的資料夾
+    pub path: String,
+    #[serde(default)]
+    pub line: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

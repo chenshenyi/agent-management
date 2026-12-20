@@ -1,8 +1,9 @@
 //! 外部 plugin 要跑的外部指令：抓市集的 repo、用 cargo 建置、叫 plugin 行程。
 
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{Read as _, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{self, Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
@@ -64,19 +65,88 @@ pub fn head(clone: &Path) -> Outcome<String> {
     checked(command, "git rev-parse ")
 }
 
-/// 在 `source` 建置並把執行檔裝到 `root/bin`。要跑幾分鐘，不能在畫面的執行緒叫
-pub fn build(source: &Path, root: &Path, target: &Path) -> Outcome {
-    let mut command = paths::command("cargo");
-    command
-        .args(["install", "--locked", "--force", "--path"])
-        .arg(source)
+/// macOS 的沙箱程式；沒有它就不跑 plugin
+const SANDBOX: &str = "/usr/bin/sandbox-exec";
+
+/// 一次沙箱執行：規則與傳給規則的路徑參數
+#[derive(Debug)]
+pub struct Sandbox {
+    pub profile: String,
+    pub parameters: Vec<(String, PathBuf)>,
+}
+
+impl Sandbox {
+    /// 在沙箱裡跑 `program` 的指令；環境變數清空，由呼叫端加需要的
+    fn command(&self, program: &Path, profile: &Path) -> Result<Command, String> {
+        if !Path::new(SANDBOX).is_file() {
+            return Err(format!("沒有 {SANDBOX}，不在沙箱外執行 plugin"));
+        }
+        fs::write(profile, &self.profile).map_err(|error| format!("寫不了沙箱規則：{error}"))?;
+        let mut command = Command::new(SANDBOX);
+        command.arg("-f").arg(profile);
+        for (name, path) in &self.parameters {
+            let mut argument = OsString::from(format!("{name}="));
+            argument.push(path);
+            command.arg("-D").arg(argument);
+        }
+        command.arg(program).env_clear();
+        Ok(command)
+    }
+}
+
+/// 建置要用的位置
+#[derive(Debug)]
+pub struct Build<'data> {
+    /// plugin 的原始碼
+    pub source: &'data Path,
+    /// 執行檔裝到 `destination/bin`
+    pub destination: &'data Path,
+    /// 建置暫存、獨立的 `CARGO_HOME`、暫存檔；建置腳本只能寫這些與 `destination`
+    pub target: &'data Path,
+    pub cargo_home: &'data Path,
+    pub temporary: &'data Path,
+}
+
+/// cargo 與 rustc 的實際執行檔。直接用工具鏈的，不經 mise 或 rustup 的代理。
+/// 在 `neutral` 裡問：目前資料夾的工具版本設定（專案的 mise、rust-toolchain）不影響
+fn toolchain(neutral: &Path) -> Outcome<PathBuf> {
+    let mut command = paths::command("rustc");
+    command.args(["--print", "sysroot"]).current_dir(neutral).stdin(Stdio::null());
+    let root = checked(command, "找 Rust 工具鏈（要裝好 Rust）")?;
+    Ok(PathBuf::from(root).join("bin"))
+}
+
+/// 先不受限抓依賴（只下載，不執行任何程式），再在沙箱裡離線建置。要跑幾分鐘，不能在畫面的執行緒叫
+pub fn build(build: &Build<'_>, sandbox: &Sandbox) -> Outcome {
+    for folder in [build.destination, build.target, build.cargo_home, build.temporary] {
+        fs::create_dir_all(folder).map_err(|error| Problem::io("建立", folder, &error))?;
+    }
+    let tools = toolchain(build.temporary)?;
+    let cargo = tools.join("cargo");
+    let environment = |command: &mut Command| {
+        command
+            .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
+            .env("HOME", build.temporary)
+            .env("CARGO_HOME", build.cargo_home)
+            .env("TMPDIR", build.temporary)
+            .current_dir(build.source)
+            .stdin(Stdio::null());
+    };
+    let mut fetch = Command::new(&cargo);
+    fetch.env_clear().args(["fetch", "--locked"]);
+    environment(&mut fetch);
+    checked(fetch, "cargo fetch（repo 要有 Cargo.lock）")?;
+    let profile = build.temporary.join("build.sb");
+    let mut install = sandbox.command(&cargo, &profile).map_err(Problem::Fatal)?;
+    install
+        .args(["install", "--offline", "--locked", "--force", "--path"])
+        .arg(build.source)
         .arg("--root")
-        .arg(root)
+        .arg(build.destination)
         .arg("--target-dir")
-        .arg(target)
-        .current_dir(source)
-        .stdin(Stdio::null());
-    checked(command, "cargo install（要裝好 Rust，repo 要有 Cargo.lock）").map(drop)
+        .arg(build.target);
+    environment(&mut install);
+    checked(install, "cargo install（在沙箱裡、不連網）").map(drop)
 }
 
 fn finish(child: &mut Child) -> Result<bool, String> {
@@ -94,16 +164,37 @@ fn finish(child: &mut Child) -> Result<bool, String> {
     }
 }
 
-/// 跑一次 plugin：請求寫進 stdin，回傳它印的內容。輸出先寫進 `scratch` 裡的檔案，等的時候才不會卡在管線
-pub fn call(program: &Path, request: &[u8], scratch: &Path) -> Result<String, String> {
+/// 在沙箱裡跑一次 plugin：請求寫進 stdin，回傳它印的內容。`data` 是它能寫的資料夾、也是它的 `HOME`；
+/// 輸出先寫進 `scratch` 裡的檔案，等的時候才不會卡在管線
+pub fn call(
+    program: &Path,
+    sandbox: &Sandbox,
+    data: &Path,
+    search_path: &str,
+    request: &[u8],
+    scratch: &Path,
+) -> Result<String, String> {
     static CALLS: AtomicU32 = AtomicU32::new(0);
     let number = CALLS.fetch_add(1, Ordering::Relaxed);
     let path = scratch.join(format!("plugin.{}.{number}.json", process::id()));
     let failed = |error| format!("執行 plugin 失敗：{error}");
     fs::create_dir_all(scratch).map_err(failed)?;
     let output = File::create(&path).map_err(failed)?;
-    let mut command = Command::new(program);
-    command.stdin(Stdio::piped()).stdout(output).stderr(Stdio::null()).current_dir(scratch);
+    let temporary = data.join("tmp");
+    fs::create_dir_all(&temporary).map_err(failed)?;
+    let profile = scratch.join(format!("plugin.{}.{number}.sb", process::id()));
+    let mut command = sandbox.command(program, &profile)?;
+    command
+        .env("PATH", search_path)
+        .env("HOME", data)
+        .env("TMPDIR", &temporary)
+        .env("LANG", "en_US.UTF-8")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .stdin(Stdio::piped())
+        .stdout(output)
+        .stderr(Stdio::null())
+        .current_dir(data);
     let outcome = command.spawn().map_err(failed).and_then(|mut child| {
         // 另一條執行緒寫：請求比管線緩衝大、plugin 又不讀時，寫會卡住，逾時要照樣算
         if let Some(mut stdin) = child.stdin.take() {
@@ -116,6 +207,7 @@ pub fn call(program: &Path, request: &[u8], scratch: &Path) -> Result<String, St
     let mut text = String::new();
     let read = File::open(&path).and_then(|file| file.take(CALL_LIMIT).read_to_string(&mut text));
     drop(fs::remove_file(&path));
+    drop(fs::remove_file(&profile));
     if !outcome? {
         return Err("plugin 執行失敗".to_owned());
     }
@@ -125,17 +217,53 @@ pub fn call(program: &Path, request: &[u8], scratch: &Path) -> Result<String, St
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::process::Stdio;
 
-    use super::call;
+    use super::{Sandbox, call};
+    use crate::model::plugins::sandbox::profile;
+
+    fn sandbox(program: &str, granted: &[&str], data: &Path, workspace: &Path, secret: &Path) -> Sandbox {
+        let granted: Vec<String> = granted.iter().map(|&one| one.to_owned()).collect();
+        let parameters = [("BIN", Path::new(program)), ("DATA", data), ("R0", workspace), ("P0", secret)]
+            .map(|(name, path)| (name.to_owned(), path.to_path_buf()));
+        Sandbox { profile: profile(&granted, 1, 1), parameters: parameters.to_vec() }
+    }
 
     #[test]
-    fn large_requests_and_answers_pass_and_unread_input_does_not_hang() {
-        let scratch = tempfile::tempdir().unwrap();
+    fn large_requests_pass_and_unread_input_does_not_hang() {
+        let root = tempfile::tempdir().unwrap();
+        let data = fs::canonicalize(root.path()).unwrap();
         let request = vec![b'x'; 1 << 20];
         // cat 把讀到的原樣印出來；true 完全不讀就結束
-        let echoed = call(Path::new("/bin/cat"), &request, scratch.path()).unwrap();
-        assert_eq!(echoed.len(), request.len());
-        assert_eq!(call(Path::new("/usr/bin/true"), &request, scratch.path()).unwrap(), "");
+        for (program, expected) in [("/bin/cat", request.len()), ("/usr/bin/true", 0)] {
+            let rules = sandbox(program, &[], &data, &data, &data.join("secret"));
+            let answer = call(Path::new(program), &rules, &data, "/usr/bin:/bin", &request, &data).unwrap();
+            assert_eq!(answer.len(), expected, "{program}");
+        }
+    }
+
+    #[test]
+    fn only_granted_folders_can_be_read_and_secrets_never() {
+        let root = tempfile::tempdir().unwrap();
+        let top = fs::canonicalize(root.path()).unwrap();
+        let [data, workspace] = ["data", "workspace"].map(|name| top.join(name));
+        let secret = workspace.join(".ssh");
+        for folder in [&data, &secret] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        let plain = workspace.join("code");
+        fs::write(&plain, "code").unwrap();
+        fs::write(secret.join("key"), "key").unwrap();
+        let readable = |granted: &[&str], file: &Path| {
+            let rules = sandbox("/bin/cat", granted, &data, &workspace, &secret);
+            let mut command = rules.command(Path::new("/bin/cat"), &data.join("test.sb")).unwrap();
+            command.arg(file).stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap().success()
+        };
+        let key: PathBuf = secret.join("key");
+        assert!(!readable(&[], &plain), "沒同意就讀不到");
+        assert!(readable(&["read:workspace"], &plain));
+        assert!(!readable(&["read:workspace", "write:workspace"], &key), "秘密即使在匯入的資料夾裡也不給");
     }
 }

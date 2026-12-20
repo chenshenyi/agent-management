@@ -1,17 +1,14 @@
-// Plugins 分頁下半：市集的加入、更新、移除，與安裝市集裡的 plugin
+// 市集分頁：市集的加入、更新、移除，與安裝市集裡的 plugin
 
 import { Settings } from "state.slint";
 import { Divider } from "row.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
-import { Body, Caption, Heading, TextField } from "../../controls/field.slint";
+import { Body, Caption, TextField } from "../../controls/field.slint";
 
 export component MarketSection inherits VerticalLayout {
     spacing: 8px;
-    Heading {
-        text: "市集";
-    }
     Caption {
         text: "市集是一個放 plugin 的 git repo。安裝會在這台電腦建置並執行裡面的程式，權限跟你一樣，只加信得過的。";
     }

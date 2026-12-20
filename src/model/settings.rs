@@ -32,12 +32,13 @@ pub enum Kind {
 }
 
 /// 設定頁的分頁（右側欄列出來的）：代號與名稱
-pub const PAGES: [(&str, &str); 8] = [
+pub const PAGES: [(&str, &str); 9] = [
     ("terminal", "終端機"),
     ("run", "背景執行"),
     ("commit", "Commit 訊息"),
     ("open", "開啟方式"),
     ("plugins", "Plugins"),
+    ("market", "市集"),
     ("worktree", "Worktree 位置"),
     ("roots", "匯入的資料夾"),
     ("about", "關於"),

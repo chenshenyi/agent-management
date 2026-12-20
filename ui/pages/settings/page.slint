@@ -3,6 +3,7 @@ import { AboutSlint, ScrollView } from "std-widgets.slint";
 import { PageRow, PluginRow, RootRow, SettingRow, Settings, WorktreeLine } from "state.slint";
 import { Divider, SettingCard } from "row.slint";
 import { PluginsSection } from "plugins.slint";
+import { MarketSection } from "market.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
@@ -83,6 +84,7 @@ export component SettingsPage inherits Rectangle {
                     section: Settings.section;
                 }
                 if Settings.section == "plugins": PluginsSection { }
+                if Settings.section == "market": MarketSection { }
 
                 if Settings.section == "worktree": Heading {
                     text: "Worktree";

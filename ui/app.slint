@@ -3,12 +3,14 @@ import { AgentRow, Detail, Place, Row, Theme } from "theme.slint";
 import { DialogKind, Dialogs } from "dialogs/state.slint";
 import { RemovalDialog } from "dialogs/removal.slint";
 import { ConfirmDialog } from "dialogs/confirm.slint";
+import { InstallDialog } from "dialogs/install.slint";
+import { PermissionRow } from "dialogs/state.slint";
 import { SessionDialog } from "dialogs/session.slint";
 import { PromptDialog } from "dialogs/prompt.slint";
 import { ReplaceDialog } from "dialogs/replace.slint";
 import { SettingsPage } from "pages/settings/page.slint";
 import { SettingsNav } from "pages/settings/nav.slint";
-import { MarketRow, OfferRow, PageRow, PluginRow, RootRow, SettingRow, Settings, WorktreeLine } from "pages/settings/state.slint";
+import { GrantRow, MarketRow, OfferRow, PageRow, PluginRow, RootRow, SettingRow, Settings, WorktreeLine } from "pages/settings/state.slint";
 import { WorktreeDialog } from "dialogs/worktree.slint";
 import { DirectoryPane } from "pages/directory.slint";
 import { DetailPane } from "pages/session.slint";
@@ -25,7 +27,7 @@ import { Completion, Insert } from "controls/completion.slint";
 import { Quote } from "controls/quote.slint";
 import { Resizer } from "controls/resizer.slint";
 
-export { Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, WorktreeLine }
+export { Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, WorktreeLine, PermissionRow, GrantRow }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -300,5 +302,6 @@ export component AppWindow inherits Window {
     if Dialogs.kind == DialogKind.replace: ReplaceDialog { }
     if Dialogs.kind == DialogKind.prompt: PromptDialog { }
     if Dialogs.kind == DialogKind.confirm: ConfirmDialog { }
+    if Dialogs.kind == DialogKind.install: InstallDialog { }
     if Dialogs.kind == DialogKind.session: SessionDialog { }
 }

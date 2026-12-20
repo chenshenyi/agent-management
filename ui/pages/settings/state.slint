@@ -35,12 +35,20 @@ export struct PluginRow {
     description: string,
     // 「、」分隔
     tags: string,
-    lines: int,
+    // 大小（已排好的文字）
+    size: string,
     has-settings: bool,
     removable: bool,
     enabled: bool,
     // 從市集裝的
     external: bool,
+}
+
+// 外部 plugin 申請的一項權限
+export struct GrantRow {
+    id: string,
+    label: string,
+    granted: bool,
 }
 
 export struct MarketRow {
@@ -82,6 +90,9 @@ export global Settings {
     in-out property <string> search;
     in property <PluginRow> plugin;
     in-out property <string> plugin-tags;
+    in property <string> app-size;
+    in property <[GrantRow]> grants;
+    callback set-grant(string, string, bool);
     // 外部 plugin 背景查詢最後一次的錯誤；沒有是空的
     in property <string> plugin-error;
     callback filter-plugins();

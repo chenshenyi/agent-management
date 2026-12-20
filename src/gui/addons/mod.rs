@@ -17,7 +17,7 @@ use super::main::view::list;
 use super::settings;
 use super::ui::{AppWindow, Extra, ExtraAction, System};
 use crate::actions::Context;
-use crate::actions::market::{self, Installed, Preview};
+use crate::actions::market::{self, Installed, Preview, Query};
 use crate::model::plugins::external::{Extension, MIN_INTERVAL, Response, Target};
 
 /// 沒寫間隔的 plugin 幾秒問一次
@@ -25,7 +25,7 @@ const INTERVAL: u64 = 30;
 
 enum Done {
     /// plugin 的回答；`method` 是 `statusbar`、`card` 或 `action`
-    Answer(String, &'static str, Result<Response, String>),
+    Answer(String, &'static str, Box<Result<Response, String>>),
     /// 市集操作或安裝做完：給使用者看的一句話
     Changed(Result<String, String>),
 }
@@ -112,11 +112,12 @@ fn ask(gui: &Gui, plugin: Installed, method: &'static str, action: Option<String
     gui.addons.asked.borrow_mut().insert(key, Instant::now());
     let context = gui.context.borrow().clone();
     let targets = if method == "card" { gui.addons.targets.borrow().clone() } else { Vec::new() };
+    let query = Query { action, targets, ..Query::default() };
     let sender = gui.addons.results.0.clone();
     drop(thread::spawn(move || {
-        let answer = market::ask(&context, &plugin, method, action.as_deref(), &targets);
+        let answer = market::ask(&context, &plugin, method, &query);
         // 接收端關閉代表視窗已經關了
-        drop(sender.send(Done::Answer(name, method, answer)));
+        drop(sender.send(Done::Answer(name, method, Box::new(answer))));
     }));
 }
 
@@ -211,7 +212,7 @@ pub fn apply(gui: &Gui) {
         match done {
             Done::Answer(name, method, answer) => {
                 gui.addons.busy.borrow_mut().remove(&(name.clone(), method));
-                answered(gui, name, method, answer);
+                answered(gui, name, method, *answer);
             }
             Done::Changed(outcome) => {
                 gui.addons.working.set(false);

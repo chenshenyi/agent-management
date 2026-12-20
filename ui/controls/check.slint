@@ -1,0 +1,44 @@
+// 勾選框加一行字
+
+import { Theme } from "../theme.slint";
+
+export component Check inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked;
+    callback toggled(bool);
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(!root.checked); }
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle {
+            width: 16px;
+            height: 16px;
+            y: (parent.height - self.height) / 2;
+            border-radius: Theme.radius-small;
+            border-width: 1px;
+            border-color: root.checked ? Theme.accent : Theme.tertiary;
+            background: root.checked ? Theme.accent : transparent;
+            if root.checked: Text {
+                text: "✓";
+                color: white;
+                font-size: Theme.font-small;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+        }
+    }
+    TouchArea {
+        clicked => { root.toggled(!root.checked); }
+    }
+}

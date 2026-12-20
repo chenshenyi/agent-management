@@ -9,7 +9,7 @@ use super::market;
 use crate::actions::market as installer;
 use crate::actions::{Context, plugins};
 use crate::cli::output::Output;
-use crate::model::plugins::{Entry, filtered, matches, removable};
+use crate::model::plugins::{Entry, filtered, matches, removable, size_text};
 use crate::model::settings::SETTINGS;
 use crate::system::problem::{Outcome, Problem};
 
@@ -38,7 +38,14 @@ pub enum Plugin {
         /// 確認要安裝（會建置並執行它）
         #[arg(long)]
         yes: bool,
+        /// 同意一項權限（可重複）；沒列的不給
+        #[arg(long)]
+        grant: Vec<String>,
     },
+    /// 給一個裝好的 plugin 一項權限
+    Grant { name: String, permission: String },
+    /// 收回權限
+    Revoke { name: String, permission: String },
     /// 解除安裝外部 plugin
     Uninstall { name: String },
     /// 外部 plugin 狀態列那一格的內容
@@ -57,7 +64,7 @@ fn value(context: &Context, entry: &Entry) -> Value {
     let plugin = entry.plugin;
     let settings: Vec<&str> = SETTINGS.iter().filter(|one| one.plugin == plugin.id).map(|one| one.key).collect();
     json!({ "id": plugin.id, "title": plugin.title, "description": plugin.description,
-            "tags": entry.tags, "lines": entry.lines, "settings": settings, "sources": plugin.sources,
+            "tags": entry.tags, "source_bytes": entry.bytes, "settings": settings, "sources": plugin.sources,
             "enabled": context.config.enabled(plugin.id), "removable": removable(plugin.id) })
 }
 
@@ -78,7 +85,7 @@ fn list(context: &Context, output: Output, tag: Option<&str>, search: Option<&st
     let builtin = found.iter().map(|one| {
         let state = if context.config.enabled(one.plugin.id) { "" } else { "（已移除）" };
         let labels = one.tags.join("、");
-        format!("{}  {}（{} 行）[{labels}]{state}", one.plugin.id, one.plugin.title, one.lines)
+        format!("{}  {}（原始碼 {}）[{labels}]{state}", one.plugin.id, one.plugin.title, size_text(one.bytes))
     });
     let added = external.iter().map(|one| {
         let state = if context.config.enabled(&one.manifest.name) { "" } else { "（已停用）" };
@@ -101,7 +108,7 @@ pub fn run(context: &Context, output: Output, action: Plugin) -> Outcome {
             let shown = value(context, &found);
             let settings = SETTINGS.iter().filter(|one| one.plugin == id).map(|one| format!("設定 {}", one.key));
             let lines: Vec<String> = [
-                format!("{}（{} 行）", found.plugin.title, found.lines),
+                format!("{}（原始碼 {}）", found.plugin.title, size_text(found.bytes)),
                 found.plugin.description.to_owned(),
                 format!("tag：{}", found.tags.join("、")),
             ]
@@ -111,7 +118,9 @@ pub fn run(context: &Context, output: Output, action: Plugin) -> Outcome {
             output.emit(&shown, &lines);
         }
         Plugin::Marketplace(action) => return market::marketplace(context, output, action),
-        Plugin::Install { spec, yes } => return market::install(context, output, &spec, yes),
+        Plugin::Install { spec, yes, grant } => return market::install(context, output, &spec, yes, &grant),
+        Plugin::Grant { name, permission } => installer::set_grant(context, &name, &permission, true)?,
+        Plugin::Revoke { name, permission } => installer::set_grant(context, &name, &permission, false)?,
         Plugin::Uninstall { name } => installer::uninstall(context, &name)?,
         Plugin::Status { name } => return market::status(context, output, &name),
         Plugin::Action { name, action } => return market::act(context, output, &name, &action),

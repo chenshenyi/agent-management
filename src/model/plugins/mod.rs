@@ -2,13 +2,14 @@
 
 mod catalog;
 pub mod external;
+pub mod sandbox;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use catalog::{PLUGINS, Plugin};
 
-// `LINES`：照 `PLUGINS` 的順序，每個 plugin 的行數
-include!(concat!(env!("OUT_DIR"), "/plugin_lines.rs"));
+// `BYTES`：照 `PLUGINS` 的順序，每個 plugin 原始碼的位元組數
+include!(concat!(env!("OUT_DIR"), "/plugin_sizes.rs"));
 
 /// 使用者改過的 tag：plugin id → tag
 pub type Tags = BTreeMap<String, Vec<String>>;
@@ -16,8 +17,8 @@ pub type Tags = BTreeMap<String, Vec<String>>;
 #[derive(Debug, Clone)]
 pub struct Entry {
     pub plugin: &'static Plugin,
-    /// 原始碼行數（不含空行與註解行）
-    pub lines: u32,
+    /// 原始碼大小（位元組）
+    pub bytes: u64,
     pub tags: Vec<String>,
 }
 
@@ -28,6 +29,24 @@ pub fn removable(id: &str) -> bool {
     exists(id) && !FIXED.contains(&id)
 }
 
+/// 位元組數寫成 `12 KB`、`1.4 MB`
+pub fn size_text(bytes: u64) -> String {
+    const KILO: u64 = 1024;
+    const MEGA: u64 = 1024 * 1024;
+    // 只是顯示用的概略值
+    let in_units = |unit: u64, decimals: usize| {
+        let tenths = bytes.saturating_mul(10).checked_div(unit).unwrap_or_default();
+        let whole = tenths.checked_div(10).unwrap_or_default();
+        let tenth = tenths.checked_rem(10).unwrap_or_default();
+        if decimals == 0 { whole.to_string() } else { format!("{whole}.{tenth}") }
+    };
+    match bytes {
+        0..KILO => format!("{bytes} B"),
+        KILO..MEGA => format!("{} KB", in_units(KILO, 0)),
+        _ => format!("{} MB", in_units(MEGA, 1)),
+    }
+}
+
 pub fn exists(id: &str) -> bool {
     PLUGINS.iter().any(|one| one.id == id)
 }
@@ -36,11 +55,11 @@ pub fn exists(id: &str) -> bool {
 pub fn entries(tags: &Tags) -> Vec<Entry> {
     PLUGINS
         .iter()
-        .zip(LINES)
-        .map(|(plugin, lines)| {
+        .zip(BYTES)
+        .map(|(plugin, bytes)| {
             let tags =
                 tags.get(plugin.id).cloned().unwrap_or_else(|| plugin.tags.iter().map(|&one| one.to_owned()).collect());
-            Entry { plugin, lines, tags }
+            Entry { plugin, bytes, tags }
         })
         .collect()
 }
@@ -92,11 +111,16 @@ mod tests {
     }
 
     #[test]
+    fn sizes_are_readable() {
+        assert_eq!([0, 2048, 1_572_864].map(super::size_text), ["0 B", "2 KB", "1.5 MB"]);
+    }
+
+    #[test]
     fn ids_are_unique_and_every_plugin_has_code() {
         let ids: BTreeSet<&str> = PLUGINS.iter().map(|one| one.id).collect();
         assert_eq!(ids.len(), PLUGINS.len());
         for entry in entries(&Tags::new()) {
-            assert!(entry.lines > 0 && !entry.tags.is_empty(), "{}", entry.plugin.id);
+            assert!(entry.bytes > 0 && !entry.tags.is_empty(), "{}", entry.plugin.id);
         }
     }
 
