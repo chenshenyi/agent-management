@@ -41,6 +41,7 @@ paths:
 - 不寫目標 repo 的 `.claude/settings*.json`；外掛只經 `--plugin-dir` 帶入該次啟動。
 - 做事用的設定一律經 `actions::config::config_for(目錄)`，不直接讀 `context.config`（那只是全域）。
 - 市集 repo 的內容是別人的資料：名稱與路徑先檢查；建置與執行只在使用者看過來源與 commit、明確確認之後。
+- `full` 級 plugin 不進沙箱：只在使用者另外信任後安裝，帶 `CLAUDECODE` 的環境一律拒絕（agent 不能自己放行自己）。
 
 ## 5. 視窗（Slint）
 

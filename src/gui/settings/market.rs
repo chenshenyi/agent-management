@@ -9,7 +9,8 @@ use super::super::main::view::list;
 use super::super::ui::{AppWindow, DialogKind, Dialogs, MarketRow, OfferRow, PermissionRow, Settings};
 use super::super::{Gui, addons};
 use crate::actions::Context;
-use crate::actions::plugins as market;
+use crate::actions::plugins::{self as market, Consent};
+use am_market::external::Level;
 use am_market::sandbox;
 
 pub fn fill(gui: &Gui, window: &AppWindow) {
@@ -59,7 +60,10 @@ fn confirm_install(gui: &Gui, window: &AppWindow, spec: &str) {
                 label: sandbox::describe(one).unwrap_or_else(|| one.clone()).into(),
                 granted: false,
             });
-            window.global::<Dialogs<'_>>().set_permissions(list(permissions.collect()));
+            let dialogs = window.global::<Dialogs<'_>>();
+            dialogs.set_permissions(list(permissions.collect()));
+            dialogs.set_trust_required(found.installed.manifest.level == Level::Full);
+            dialogs.set_trusted(false);
             gui.addons.pending.replace(Some(found));
             ask_confirm(gui, window, ["安裝 plugin", &body, "", "安裝"], Confirm::InstallPlugin);
             open(window, DialogKind::Install);
@@ -76,6 +80,7 @@ pub fn install(gui: &Gui) {
     let Some(window) = gui.window.upgrade() else {
         return;
     };
+    let trust = window.global::<Dialogs<'_>>().get_trusted();
     let granted: Vec<String> = window
         .global::<Dialogs<'_>>()
         .get_permissions()
@@ -83,8 +88,9 @@ pub fn install(gui: &Gui) {
         .filter(|one| one.granted)
         .map(|one| one.id.to_string())
         .collect();
-    start(gui, &window, "安裝中（要建置，可能幾分鐘）…", move |context| {
-        market::install(context, &preview, &granted)
+    let consent = Consent { granted, trust };
+    start(gui, &window, "安裝中（要建置的話可能幾分鐘）…", move |context| {
+        market::install(context, &preview, &consent)
             .map(|()| format!("已安裝 {}", preview.installed.manifest.name))
             .map_err(|problem| problem.to_string())
     });

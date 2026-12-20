@@ -175,7 +175,7 @@ impl Gui {
                     self.addons.set_targets(cards::external_targets(&frame));
                     let extra = self.addons.chips();
                     let chips = Chips { display, forge: &self.forge, tracking, extra: &extra };
-                    view::apply(&window, frame, &chips, &self.reply, &self.context.borrow().config);
+                    view::apply(&window, frame, &chips, &self.reply, &self.context.borrow());
                 }
             }
             Ok(_) => self.refresh(),

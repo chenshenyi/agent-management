@@ -10,7 +10,7 @@ use clap::Subcommand;
 use serde_json::{Value, json};
 
 use crate::actions::Context;
-use crate::actions::plugins::{self as market, self as plugins};
+use crate::actions::plugins::{self as market, self as plugins, Consent};
 use crate::cli::output::Output;
 use am_core::problem::{Outcome, Problem};
 use am_market::sandbox;
@@ -52,24 +52,26 @@ pub fn marketplace(context: &Context, output: Output, action: Marketplace) -> Ou
 }
 
 /// 沒帶 `--yes` 只顯示要裝什麼，不建置也不執行。權限預設都不給，`--grant` 逐項同意
-pub fn install(context: &Context, output: Output, spec: &str, yes: bool, grant: &[String]) -> Outcome {
+pub fn install(context: &Context, output: Output, spec: &str, yes: bool, consent: &Consent) -> Outcome {
     let preview = market::preview(context, spec)?;
     let manifest = &preview.installed.manifest;
     let permissions: Vec<String> = manifest
         .permissions
         .iter()
         .map(|one| {
-            let state = if grant.contains(one) { "同意" } else { "不給" };
+            let state = if consent.granted.contains(one) { "同意" } else { "不給" };
             format!("權限 {one}（{state}）：{}", sandbox::describe(one).unwrap_or_default())
         })
         .collect();
     if !yes {
-        let lines: Vec<String> = preview.lines().into_iter().chain(permissions).collect();
+        let also = plugins::required(context, &preview)?;
+        let also = also.iter().map(|one| format!("一起安裝（資料檔）：{}", one.installed.manifest.name));
+        let lines: Vec<String> = preview.lines().into_iter().chain(also).chain(permissions).collect();
         output.emit(&json!(preview.installed), &lines);
         let hint = "看過上面的來源與 commit 後，加 `--yes` 安裝；要給的權限各加一個 `--grant <權限>`";
         return Err(Problem::Refused(hint.to_owned()));
     }
-    market::install(context, &preview, grant)?;
+    market::install(context, &preview, consent)?;
     let lines: Vec<String> = iter::once(format!("已安裝 {}", manifest.name)).chain(permissions).collect();
     output.emit(&json!(preview.installed), &lines);
     Ok(())

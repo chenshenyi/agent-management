@@ -13,8 +13,15 @@ export component InstallDialog inherits Modal {
     Body {
         text: Dialogs.confirm-body;
     }
-    if Dialogs.permissions.length == 0: Caption {
-        text: "不需要任何權限：只能讀寫它自己的資料夾。";
+    if Dialogs.permissions.length == 0 && !Dialogs.trust-required: Caption {
+        text: "不需要任何權限。";
+    }
+    if Dialogs.trust-required: Check {
+        text: "我信任它：讓它不受沙箱限制，跟我自己執行這個程式一樣";
+        checked: Dialogs.trusted;
+        toggled(on) => {
+            Dialogs.trusted = on;
+        }
     }
     if Dialogs.permissions.length > 0: Caption {
         text: "勾選要給的權限；沒勾的不給（plugin 可能因此不能用）。之後可以在它的頁面改。";
@@ -40,6 +47,7 @@ export component InstallDialog inherits Modal {
         ActionButton {
             text: "安裝";
             kind: ButtonStyle.danger;
+            enabled: !Dialogs.trust-required || Dialogs.trusted;
             clicked => {
                 Dialogs.confirm-action();
             }

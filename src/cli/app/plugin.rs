@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::market;
 use crate::actions::plugins as installer;
+use crate::actions::plugins::Consent;
 use crate::actions::{Context, plugins};
 use crate::cli::output::Output;
 use crate::model::plugins::Entry;
@@ -45,6 +46,9 @@ pub enum Plugin {
         /// 同意一項權限（可重複）；沒列的不給
         #[arg(long)]
         grant: Vec<String>,
+        /// 同意讓 `full` 級的 plugin 不受沙箱限制（只能由人下這個指令）
+        #[arg(long)]
+        trust: bool,
     },
     /// 給一個裝好的 plugin 一項權限
     Grant { name: String, permission: String },
@@ -134,7 +138,9 @@ pub fn run(context: &Context, output: Output, action: Plugin) -> Outcome {
             output.emit(&shown, &lines);
         }
         Plugin::Marketplace(action) => return market::marketplace(context, output, action),
-        Plugin::Install { spec, yes, grant } => return market::install(context, output, &spec, yes, &grant),
+        Plugin::Install { spec, yes, grant, trust } => {
+            return market::install(context, output, &spec, yes, &Consent { granted: grant, trust });
+        }
         Plugin::Grant { name, permission } => installer::set_grant(context, &name, &permission, true)?,
         Plugin::Revoke { name, permission } => installer::set_grant(context, &name, &permission, false)?,
         Plugin::Uninstall { name } => installer::uninstall(context, &name)?,

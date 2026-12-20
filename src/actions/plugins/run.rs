@@ -5,6 +5,7 @@ use super::store::Installed;
 use super::store::data;
 use super::store::home;
 use crate::actions::Context;
+use am_market::external::Level;
 use am_market::external::PROTOCOL;
 use am_market::external::Request;
 use am_market::process;
@@ -43,6 +44,11 @@ pub fn ask(context: &Context, plugin: &Installed, method: &str, query: &Query) -
     let bytes = serde_json::to_vec(&request).map_err(|error| error.to_string())?;
     let program = home(context, &manifest.name).join("bin").join(&manifest.bin);
     let program = fs::canonicalize(&program).map_err(|error| format!("找不到 plugin 的執行檔：{error}"))?;
+    let scratch = context.local.cache().join("plugin-run");
+    if manifest.level == Level::Full {
+        let text = process::call(&program, None, &folder, "", &bytes, &scratch)?;
+        return response(&manifest.name, &text);
+    }
     let roots = workspace(context);
     let private = private_paths(context);
     let real = |path: PathBuf| fs::canonicalize(&path).unwrap_or(path);
@@ -58,7 +64,10 @@ pub fn ask(context: &Context, plugin: &Installed, method: &str, query: &Query) -
     let profile = sandbox::profile(&plugin.granted, &writable, own.len(), private.len());
     parameters.extend(private);
     let rules = process::Sandbox { profile, parameters };
-    let scratch = context.local.cache().join("plugin-run");
-    let text = process::call(&program, &rules, &folder, &sandbox::search_path(), &bytes, &scratch)?;
-    serde_json::from_str(&text).map_err(|error| format!("{} 的回答看不懂：{error}", manifest.name))
+    let text = process::call(&program, Some(&rules), &folder, &sandbox::search_path(), &bytes, &scratch)?;
+    response(&manifest.name, &text)
+}
+
+fn response(name: &str, text: &str) -> Result<Response, String> {
+    serde_json::from_str(text).map_err(|error| format!("{name} 的回答看不懂：{error}"))
 }

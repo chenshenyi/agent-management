@@ -14,7 +14,7 @@ use slint::{ComponentHandle as _, ModelRc, SharedString, Timer};
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, ExternalRow, ExternalTab, Inspector};
 use super::super::{Gui, inspector};
-use super::{Done, host, installed};
+use super::{Done, host, installed, market};
 use am_market::external::Extension;
 use am_plugin::{Method, Query, Response};
 
@@ -42,10 +42,12 @@ pub fn buttons(gui: &Gui) {
     let Some(window) = gui.window.upgrade() else {
         return;
     };
-    let config = &gui.context.borrow().config.clone();
-    let found: Vec<ExternalTab> = installed(gui)
+    let context = gui.context.borrow().clone();
+    let config = &context.config;
+    let all = installed(gui);
+    let found: Vec<ExternalTab> = all
         .iter()
-        .filter(|one| one.manifest.contributes.contains(&Extension::Tab) && config.enabled(&one.manifest.name))
+        .filter(|one| one.manifest.contributes.contains(&Extension::Tab) && market::active(&context, &all, one))
         .map(|one| ExternalTab { id: one.manifest.name.as_str().into(), title: one.manifest.title.as_str().into() })
         .collect();
     let page = window.global::<Inspector<'_>>();

@@ -3,6 +3,7 @@
 use crate::actions::Context;
 use am_core::problem::Outcome;
 use am_core::problem::Problem;
+use am_market::external::Level;
 use am_market::external::Manifest;
 use am_market::external::valid_name;
 use serde::Deserialize;
@@ -96,7 +97,11 @@ pub fn installed(context: &Context) -> Vec<Installed> {
     let mut found: Vec<Installed> = entries
         .filter_map(Result::ok)
         .filter_map(|entry| read::<Installed>(&entry.path().join("install.json")).ok().flatten())
-        .filter(|one| valid_name(&one.manifest.name) && valid_name(&one.manifest.bin))
+        // 名稱與 bin 會拿來組路徑；資料型沒有 bin
+        .filter(|one| {
+            let manifest = &one.manifest;
+            valid_name(&manifest.name) && (manifest.level == Level::Data || valid_name(&manifest.bin))
+        })
         .collect();
     found.sort_by(|left, right| left.manifest.name.cmp(&right.manifest.name));
     found

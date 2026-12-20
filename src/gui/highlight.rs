@@ -6,7 +6,8 @@ use am_diff::{Kind as LineKind, Line};
 use am_highlight::{BUILT_IN, Definition, Kind};
 use slint::StyledText;
 
-use crate::system::config::Config;
+use crate::actions::Context;
+use crate::actions::plugins;
 
 /// 一行的片段；空的是不上色
 pub type Spans = Vec<(String, Kind)>;
@@ -16,9 +17,13 @@ pub type Spans = Vec<(String, Kind)>;
 pub struct Languages(Vec<Definition>);
 
 impl Languages {
-    pub fn enabled(config: &Config) -> Self {
-        let enabled = BUILT_IN.iter().filter(|(id, _)| config.enabled(id));
-        Self(enabled.filter_map(|(_, text)| Definition::parse(text).ok()).collect())
+    /// 市集裝的排在前面（同一個副檔名以它為準）
+    pub fn enabled(context: &Context) -> Self {
+        let config = &context.config;
+        let installed = plugins::languages(context);
+        let built_in = BUILT_IN.iter().filter(|(id, _)| config.enabled(id)).map(|&(_, text)| text);
+        let installed = installed.iter().map(String::as_str).filter(|_| config.enabled("highlight"));
+        Self(installed.chain(built_in).filter_map(|text| Definition::parse(text).ok()).collect())
     }
 
     /// `name` 是副檔名或語言名稱；沒有對應的語言就回傳 `None`

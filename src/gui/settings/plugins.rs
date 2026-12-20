@@ -46,7 +46,7 @@ fn external_row(gui: &Gui, one: &Installed, plugins: &Plugins) -> PluginRow {
     PluginRow {
         id: manifest.name.as_str().into(),
         title: manifest.title.as_str().into(),
-        description: manifest.description.as_str().into(),
+        description: format!("{}（{}）", manifest.description, manifest.level.label()).into(),
         tags: tags.join("、").into(),
         size: size_text(installer::installed_size(&gui.context.borrow(), &manifest.name)).into(),
         has_settings: false,

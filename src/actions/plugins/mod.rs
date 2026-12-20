@@ -1,11 +1,13 @@
 //! 移除與加回 plugin。移除只是停用：畫面與背景工作停掉，程式還在執行檔裡。
 
+mod depends;
 mod install;
 mod market;
 mod run;
 mod store;
 
-pub use install::{install, set_grant, uninstall};
+pub use depends::{active, languages, required};
+pub use install::{Consent, install, set_grant, uninstall};
 pub use market::{Preview, add, listed, preview, refresh, remove};
 pub use run::ask;
 pub use store::{Installed, by_name, changed_marker, installed, installed_size, marketplaces};
@@ -33,8 +35,13 @@ pub fn set_enabled(context: &Context, id: &str, enabled: bool) -> Outcome {
 
 /// 要用某個功能前確認沒被移除
 pub fn require(context: &Context, id: &str) -> Outcome {
-    if context.config.enabled(id) {
+    let all = installed(context);
+    let satisfied = all
+        .iter()
+        .find(|one| one.manifest.name == id)
+        .map_or_else(|| context.config.enabled(id), |one| active(context, &all, one));
+    if satisfied {
         return Ok(());
     }
-    Err(Problem::Refused(format!("plugin {id} 已移除；`plugin enable {id}` 加回來")))
+    Err(Problem::Refused(format!("plugin {id} 或它需要的 plugin 已移除；`plugin enable {id}` 加回來")))
 }

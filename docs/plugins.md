@@ -24,7 +24,7 @@
 - **視窗與命令列一一對應。** plugin 的操作只能註冊一次，兩邊都從它產生。
 - **依賴與執行檔大小**：關掉的 plugin 不能把 `alacritty_terminal`、`ropey` 帶進建置。
 
-## 做法：兩種 plugin
+## 做法：內建與外部
 
 | | 內建 | 外部（從市集安裝） |
 |---|---|---|
@@ -34,14 +34,34 @@
 | 出錯 | 跟主程式一起掛 | 獨立行程，只影響自己 |
 
 先前決定不做執行時載入；「從 GitHub 安裝新 plugin」做不到重新建置本程式（裝好的 App 沒有原始碼，依賴檢查也不收 git 來源），
-所以外部 plugin 改成獨立行程，建置與執行都關在 macOS 沙箱（`sandbox-exec`，預設全部拒絕），只開安裝時同意的權限。
+所以外部 plugin 改成獨立行程，預設建置與執行都關在 macOS 沙箱（`sandbox-exec`，預設全部拒絕），只開安裝時同意的權限。
+
+## 安全分級
+
+| 分級 | `plugin.json` 的 `level` | 能做什麼 | 安裝時 |
+|---|---|---|---|
+| 內建 | （編在本程式裡） | 任何事 | — |
+| 資料 | `data` | 只貢獻 `language`：`language` 指定的定義檔（64 KiB 以內），沒有 `bin` 與 `permissions` | 複製檔案 |
+| 沙箱 | `sandbox`（預設；舊的安裝紀錄也是） | 狀態列、卡片、分頁，限同意的權限 | 沙箱裡建置 |
+| 完全信任 | `full` | 同上，執行時不受沙箱限制、環境照使用者的 | 沙箱裡建置；要另外信任（`--trust`／勾選），帶 `CLAUDECODE` 時拒絕 |
+
+完全信任不會比較快：每次請求一樣開一個行程。
+
+## 相依與模組管理
+
+`plugin.json` 的 `requires: [{name, version}]`，`version` 是 cargo 的寫法（不給是任何版本）；`name` 是內建的 id 或同一個市集裡的 plugin。
+
+- 程式碼的共用交給 cargo：plugin 之間共用的部分做成 library crate，用 path 相依。市集的一個 commit 就把版本全部釘住，不需要另一套版本求解。
+- 執行時的相依 cargo 管不到（啟用、停用、同意權限），所以由本程式做：相依鏈裡的資料型一起安裝，會執行程式的要使用者自己裝；
+  停用被依賴的，依賴它的一起失效（啟用回來就恢復）；還有人依賴的不能解除安裝。
+- 內建的相依寫在功能目錄（各語言依賴 `highlight`），測試檢查存在且不繞圈。
 
 ## 市集與協定（版本 2）
 
 - 市集是一個 git repo，清單在 `.agent-management/marketplace.json`：`{name, plugins: [{name, source, description}]}`
   （格式照 Claude Code 的 marketplace，`source` 只支援 repo 裡的相對路徑），用 `名稱@市集` 指定。
 - 每個 plugin 資料夾有 `plugin.json`：`protocol`、`name`、`bin`、`title`、`description`、`version`、`tags`、
-  `contributes`（`statusbar`、`card`、`tab`）、`interval`（秒，最少 5）、`permissions`、`replaces`（選填）。
+  `contributes`（`statusbar`、`card`、`tab`、`language`）、`interval`（秒，最少 5）、`permissions`、`replaces`、`level`、`requires`（選填）。
 - 權限：`read:workspace`、`write:workspace`、`network`、`signal`、`exec:git|date|caffeinate|pgrep|kill`；規則在 `crates/features/market/src/sandbox.rs`。
 - 安裝：`cargo install --locked --path`，裝在 data 底下；釘住預覽時的 commit。git 只走 https、ssh、本機路徑。
 - 每次請求開一次行程：stdin 一個 JSON（`protocol`、`method`、`data`，視情況 `action`、`targets`），stdout 一個 JSON

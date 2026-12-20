@@ -175,9 +175,9 @@ pub fn poll(gui: &Gui) {
     tab::buttons(gui);
     let all = installed(gui);
     let active = |extension: Extension| -> Vec<Installed> {
-        let config = &gui.context.borrow().config;
+        let context = gui.context.borrow();
         all.iter()
-            .filter(|one| one.manifest.contributes.contains(&extension) && config.enabled(&one.manifest.name))
+            .filter(|one| one.manifest.contributes.contains(&extension) && market::active(&context, &all, one))
             .cloned()
             .collect()
     };

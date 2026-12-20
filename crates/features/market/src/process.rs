@@ -182,7 +182,8 @@ fn finish(child: &mut Child) -> Result<bool, String> {
     }
 }
 
-/// 在沙箱裡跑一次 plugin：請求寫進 stdin，回傳它印的內容。`data` 是它能寫的資料夾、也是它的 `HOME`；
+/// 跑一次 plugin：請求寫進 stdin，回傳它印的內容。有 `sandbox` 就關在沙箱裡，`data` 是它能寫的資料夾、也是它的 `HOME`，
+/// `search_path` 是它的 `PATH`；沒有的是使用者完全信任的 plugin，環境照舊。
 /// 輸出先寫進 `scratch` 裡的檔案，等的時候才不會卡在管線
 ///
 /// # Errors
@@ -190,7 +191,7 @@ fn finish(child: &mut Child) -> Result<bool, String> {
 /// 起不了 plugin、超時、結束碼不是 0，或輸出讀不回來。
 pub fn call(
     program: &Path,
-    sandbox: &Sandbox,
+    sandbox: Option<&Sandbox>,
     data: &Path,
     search_path: &str,
     request: &[u8],
@@ -205,18 +206,21 @@ pub fn call(
     let temporary = data.join("tmp");
     fs::create_dir_all(&temporary).map_err(failed)?;
     let profile = scratch.join(format!("plugin.{}.{number}.sb", process::id()));
-    let mut command = sandbox.command(program, &profile)?;
-    command
-        .env("PATH", search_path)
-        .env("HOME", data)
-        .env("TMPDIR", &temporary)
-        .env("LANG", "en_US.UTF-8")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .stdin(Stdio::piped())
-        .stdout(output)
-        .stderr(Stdio::null())
-        .current_dir(data);
+    let mut command = match sandbox {
+        Some(rules) => {
+            let mut command = rules.command(program, &profile)?;
+            command
+                .env("PATH", search_path)
+                .env("HOME", data)
+                .env("TMPDIR", &temporary)
+                .env("LANG", "en_US.UTF-8")
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null");
+            command
+        }
+        None => paths::command(program),
+    };
+    command.stdin(Stdio::piped()).stdout(output).stderr(Stdio::null()).current_dir(data);
     let outcome = command.spawn().map_err(failed).and_then(|mut child| {
         // 另一條執行緒寫：請求比管線緩衝大、plugin 又不讀時，寫會卡住，逾時要照樣算
         if let Some(mut stdin) = child.stdin.take() {
@@ -271,7 +275,7 @@ mod tests {
         // cat 把讀到的原樣印出來；true 完全不讀就結束
         for (program, expected) in [("/bin/cat", request.len()), ("/usr/bin/true", 0)] {
             let rules = sandbox(program, &[], &data, &data, &data.join("secret"));
-            let answer = call(Path::new(program), &rules, &data, "/usr/bin:/bin", &request, &data).unwrap();
+            let answer = call(Path::new(program), Some(&rules), &data, "/usr/bin:/bin", &request, &data).unwrap();
             assert_eq!(answer.len(), expected, "{program}");
         }
     }

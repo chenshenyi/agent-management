@@ -284,7 +284,7 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         inspector.set_view_diff(is_diff);
         window.set_page(PAGE_VIEWER);
     });
-    let languages = Languages::enabled(&gui.context.borrow().config);
+    let languages = Languages::enabled(&gui.context.borrow());
     load(
         gui,
         Load::View,

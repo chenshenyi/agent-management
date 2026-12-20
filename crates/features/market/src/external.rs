@@ -40,6 +40,45 @@ pub enum Extension {
     Card,
     /// 右側欄的一個分頁
     Tab,
+    /// 一個語言的語法上色（只限 `data` 級）
+    Language,
+}
+
+/// plugin 能做到什麼程度
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Level {
+    /// 只有資料檔：不建置、不執行
+    Data,
+    /// 在沙箱裡執行，只有同意的權限
+    #[default]
+    Sandbox,
+    /// 不進沙箱，跟使用者自己跑一個程式一樣
+    Full,
+}
+
+impl Level {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Data => "資料（不執行任何程式）",
+            Self::Sandbox => "沙箱（只有你同意的權限）",
+            Self::Full => "完全信任（不受沙箱限制）",
+        }
+    }
+}
+
+/// 依賴另一個 plugin（內建的 id，或同一個市集裡的名稱）
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Requirement {
+    pub name: String,
+    /// cargo 寫法的版本要求
+    #[serde(default = "any_version")]
+    pub version: String,
+}
+
+fn any_version() -> String {
+    "*".to_owned()
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -53,8 +92,16 @@ pub struct Manifest {
     pub version: String,
     #[serde(default)]
     pub tags: Vec<String>,
-    /// cargo 的套件與執行檔名稱
+    /// cargo 的套件與執行檔名稱（`data` 級沒有）
+    #[serde(default)]
     pub bin: String,
+    #[serde(default)]
+    pub level: Level,
+    /// `data` 級的語言定義檔（plugin 資料夾裡的相對路徑）
+    #[serde(default)]
+    pub language: String,
+    #[serde(default)]
+    pub requires: Vec<Requirement>,
     pub contributes: Vec<Extension>,
     /// 要哪些權限（`plugins::sandbox` 認得的）；安裝時逐項同意
     #[serde(default)]

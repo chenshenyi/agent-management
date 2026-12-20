@@ -1,6 +1,7 @@
 //! 建置、安裝、解除安裝與權限。建置腳本是別人的程式，只在沙箱裡跑。
 
-use super::market::Preview;
+use super::depends::{LANGUAGE_FILE, dependents, required};
+use super::market::{Preview, definition};
 use super::store::read;
 
 use super::set_enabled;
@@ -16,11 +17,35 @@ use super::store::write;
 use crate::actions::Context;
 use am_core::problem::Outcome;
 use am_core::problem::Problem;
+use am_market::external::Level;
 use am_market::process;
 use am_market::sandbox;
+use std::env;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+
+/// 使用者在安裝前同意的事
+#[derive(Debug, Default, Clone)]
+pub struct Consent {
+    /// 沙箱裡給哪些權限
+    pub granted: Vec<String>,
+    /// 同意讓 `full` 級不受沙箱限制
+    pub trust: bool,
+}
+
+impl Consent {
+    /// agent 在背景也能跑命令列，不受沙箱的 plugin 只能由人同意
+    fn trust_allowed(&self) -> Outcome {
+        if !self.trust {
+            return Err(Problem::Refused("這個 plugin 不受沙箱限制；確定信任它才安裝（`--trust`）".to_owned()));
+        }
+        if env::var_os("CLAUDECODE").is_some() {
+            return Err(Problem::Refused("Claude Code 裡不能同意完全信任；請你自己在終端機或視窗安裝".to_owned()));
+        }
+        Ok(())
+    }
+}
 
 /// 只能同意 plugin 有申請的權限
 fn requested(one: &Installed, granted: &[String]) -> Outcome {
@@ -41,9 +66,22 @@ pub fn set_grant(context: &Context, name: &str, permission: &str, on: bool) -> O
 }
 
 /// 建置並安裝使用者確認過的那一版，只給 `granted` 的權限。要跑幾分鐘
-pub fn install(context: &Context, preview: &Preview, granted: &[String]) -> Outcome {
+pub fn install(context: &Context, preview: &Preview, consent: &Consent) -> Outcome {
     let one = &preview.installed;
+    let granted = &consent.granted;
+    if one.manifest.level == Level::Full {
+        consent.trust_allowed()?;
+    }
     requested(one, granted)?;
+    for dependency in required(context, preview)? {
+        place(context, &dependency, &[])?;
+    }
+    place(context, preview, granted)
+}
+
+/// 放進安裝位置（相依的已經處理過）
+fn place(context: &Context, preview: &Preview, granted: &[String]) -> Outcome {
+    let one = &preview.installed;
     if process::head(&clones(context).join(&one.marketplace))? != one.commit {
         return Err(Problem::Refused("確認之後市集內容變了，請重新看一次".to_owned()));
     }
@@ -55,7 +93,15 @@ pub fn install(context: &Context, preview: &Preview, granted: &[String]) -> Outc
         |before| before.restore,
     );
     granted.clone_into(&mut record.granted);
-    build(context, &preview.source, &one.manifest.name, &one.manifest.bin)?;
+    if one.manifest.level == Level::Data {
+        let text = definition(&preview.source, &one.manifest)?;
+        remove_directory(&destination)?;
+        fs::create_dir_all(&destination).map_err(|error| Problem::io("建立", &destination, &error))?;
+        let file = destination.join(LANGUAGE_FILE);
+        fs::write(&file, text).map_err(|error| Problem::io("寫入", &file, &error))?;
+    } else {
+        build(context, &preview.source, &one.manifest.name, &one.manifest.bin)?;
+    }
     write(&destination.join("install.json"), &record)?;
     mark_changed(context)?;
     if let Some(id) = &one.manifest.replaces {
@@ -113,6 +159,10 @@ fn build(context: &Context, source: &Path, name: &str, bin: &str) -> Outcome {
 }
 
 pub fn uninstall(context: &Context, name: &str) -> Outcome {
+    let using = dependents(context, name);
+    if !using.is_empty() {
+        return Err(Problem::Refused(format!("{} 依賴 {name}，先解除安裝它們", using.join("、"))));
+    }
     let one = installed(context)
         .into_iter()
         .find(|one| one.manifest.name == name)

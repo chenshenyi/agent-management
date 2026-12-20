@@ -13,6 +13,9 @@ use crate::model::plugins::exists;
 use crate::model::plugins::removable;
 use am_core::problem::Outcome;
 use am_core::problem::Problem;
+use am_highlight::Definition;
+use am_market::external::Extension;
+use am_market::external::Level;
 use am_market::external::Listed;
 use am_market::external::MANIFEST_FILE;
 use am_market::external::MARKETPLACE_FILE;
@@ -25,6 +28,7 @@ use am_market::external::valid_name;
 use am_market::external::valid_source;
 use am_market::process;
 use am_market::sandbox;
+use semver::VersionReq;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -45,8 +49,17 @@ impl Preview {
             one.manifest.description.clone(),
             format!("來源：{}", one.url),
             format!("commit：{}", one.commit),
-            "安裝會在這台電腦建置它（沙箱裡、不連網），執行時也在沙箱裡，只給你同意的權限。".to_owned(),
+            format!("安全分級：{}", one.manifest.level.label()),
+            match one.manifest.level {
+                Level::Data => "安裝只複製一個定義檔。",
+                Level::Sandbox => "安裝會在這台電腦建置它（沙箱裡、不連網），執行時也在沙箱裡，只給你同意的權限。",
+                Level::Full => "它執行時不受沙箱限制：讀得到你的全部檔案與登入資料、能連網、能執行任何程式。只裝你自己看過原始碼的。",
+            }
+            .to_owned(),
         ];
+        for requirement in &one.manifest.requires {
+            lines.push(format!("需要：{} {}", requirement.name, requirement.version));
+        }
         if let Some(id) = &one.manifest.replaces {
             lines.push(format!("會取代內建的 {id}（解除安裝時加回）。"));
         }
@@ -69,6 +82,9 @@ pub fn listed(context: &Context, market: &str) -> Outcome<Vec<Listed>> {
     plugins.retain(|one| valid_name(&one.name) && valid_source(&one.source));
     Ok(plugins)
 }
+
+/// 語言定義檔的上限
+const DEFINITION_BYTES: u64 = 64 * 1024;
 
 /// 抓下來看清單；只讀檔，不執行 repo 裡的任何東西。回傳市集名稱
 pub fn add(context: &Context, source: &str) -> Outcome<String> {
@@ -132,11 +148,19 @@ fn check(manifest: &Manifest, name: &str) -> Result<(), String> {
     if manifest.protocol != PROTOCOL {
         return Err(format!("plugin 用協定 {}，本程式支援 {PROTOCOL}", manifest.protocol));
     }
-    if manifest.name != name || !valid_name(&manifest.bin) || manifest.contributes.is_empty() {
-        return Err(format!("{MANIFEST_FILE} 的 name、bin 或 contributes 不對"));
+    if manifest.name != name || manifest.contributes.is_empty() {
+        return Err(format!("{MANIFEST_FILE} 的 name 或 contributes 不對"));
     }
     if exists(name) {
         return Err(format!("{name} 跟內建的 plugin 同名"));
+    }
+    level(manifest)?;
+    if let Some(bad) = manifest
+        .requires
+        .iter()
+        .find(|one| !valid_name(&one.name) || one.name == name || VersionReq::parse(&one.version).is_err())
+    {
+        return Err(format!("requires 寫得不對：{} {}", bad.name, bad.version));
     }
     if let Some(unknown) = manifest.permissions.iter().find(|one| sandbox::describe(one).is_none()) {
         return Err(format!("不認得的權限：{unknown}"));
@@ -145,6 +169,38 @@ fn check(manifest: &Manifest, name: &str) -> Result<(), String> {
         return Err(format!("不能取代 {id}"));
     }
     Ok(())
+}
+
+/// 各級能宣告的東西
+fn level(manifest: &Manifest) -> Result<(), String> {
+    let language = manifest.contributes.contains(&Extension::Language);
+    if manifest.level == Level::Data {
+        let only_language = manifest.contributes.iter().all(|one| *one == Extension::Language);
+        let nothing_to_run = manifest.bin.is_empty() && manifest.permissions.is_empty() && manifest.replaces.is_none();
+        if !only_language || !nothing_to_run || !valid_source(&manifest.language) {
+            return Err("data 級只能貢獻 language（指定檔案），不能有 bin、permissions 或 replaces".to_owned());
+        }
+        return Ok(());
+    }
+    if language || !valid_name(&manifest.bin) {
+        return Err(format!("{MANIFEST_FILE} 的 bin 不對，或非 data 級宣告了 language"));
+    }
+    if manifest.level == Level::Full && !manifest.permissions.is_empty() {
+        return Err("full 級不受沙箱限制，不要列 permissions".to_owned());
+    }
+    Ok(())
+}
+
+/// 讀 `data` 級的定義檔並檢查
+pub(super) fn definition(source: &Path, manifest: &Manifest) -> Outcome<String> {
+    let file = source.join(&manifest.language);
+    let found = fs::symlink_metadata(&file).map_err(|error| Problem::io("讀取", &file, &error))?;
+    if !found.is_file() || found.len() > DEFINITION_BYTES {
+        return Err(Problem::Refused(format!("{} 要是 64 KiB 以內的一般檔案", manifest.language)));
+    }
+    let text = fs::read_to_string(&file).map_err(|error| Problem::io("讀取", &file, &error))?;
+    Definition::parse(&text).map_err(Problem::Refused)?;
+    Ok(text)
 }
 
 /// 讀出要裝的東西；不建置、不執行
@@ -173,6 +229,9 @@ pub fn preview(context: &Context, spec: &str) -> Outcome<Preview> {
     let manifest: Manifest =
         read(&file)?.ok_or_else(|| Problem::Refused(format!("{} 裡沒有 {MANIFEST_FILE}", found.source)))?;
     check(&manifest, name).map_err(Problem::Refused)?;
+    if manifest.level == Level::Data {
+        definition(&source, &manifest)?;
+    }
     let commit = process::head(&clone)?;
     let installed = Installed {
         manifest,

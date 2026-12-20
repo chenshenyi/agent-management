@@ -12,6 +12,9 @@ export struct PermissionRow {
 export global Dialogs {
     // 安裝確認：plugin 申請的權限，預設都沒勾
     in-out property <[PermissionRow]> permissions;
+    // 安裝不受沙箱限制的 plugin：要另外勾選信任
+    in property <bool> trust-required;
+    in-out property <bool> trusted;
     in-out property <DialogKind> kind: DialogKind.none;
     in property <string> message;
     // 背景工作進行中
