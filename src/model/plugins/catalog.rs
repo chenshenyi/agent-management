@@ -28,7 +28,13 @@ pub const PLUGINS: [Plugin; 18] = [
         "背景執行",
         "用 claude 在背景執行任務、排隊訊息、額度用完的處理",
         &["核心", "claude"],
-        &["src/actions/session/run.rs", "src/actions/session/queue.rs", "src/model/session/claude.rs"],
+        &[
+            "src/actions/session/run.rs",
+            "src/actions/session/queue.rs",
+            "src/model/session/claude.rs",
+            "src/actions/session/approval.rs",
+            "crates/features/chat/src/approval.rs",
+        ],
     ),
     plugin(
         "open-with",

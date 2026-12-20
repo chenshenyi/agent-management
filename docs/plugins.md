@@ -124,7 +124,7 @@ ui/controls/                畫面元件（lines.slint 已有）
 ## 內建功能的套件
 
 能脫離主程式的部分放在 `crates/features/<名稱>/`，共用的錯誤型別、XDG 位置與外部指令在 `crates/core/`；清單見 [development.md](development.md)。
-套件之間只有兩種依賴：需要錯誤型別或路徑的依賴 `core`，`explorer` 依賴 `git`。
+功能套件彼此不依賴；需要錯誤型別、路徑或外部指令的只依賴 `core`。
 
 留在主程式的：畫面、命令列、`actions/` 的串接，以及 session、worktree、資料夾樹這些核心資料。
 拆套件只分開原始碼與依賴方向；停用內建功能時畫面與背景工作停掉，程式仍編進執行檔。
