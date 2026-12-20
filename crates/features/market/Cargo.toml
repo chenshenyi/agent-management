@@ -8,6 +8,8 @@ license = "MIT"
 publish = false
 
 [dependencies]
+# plugin 的介面與資料型別
+am-plugin = { path = "../../plugin-api", version = "0.1.0" }
 # 序列化
 serde = { version = "1.0.230", features = ["derive"] }
 # 錯誤型別、XDG 位置與外部指令

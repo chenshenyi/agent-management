@@ -29,11 +29,12 @@
 | `cli/` | 參數解析與輸出：`app/`（設定、視窗）、`work/`（session、worktree、檔案、git、待辦） |
 | `gui/main/` | 左側欄與中間區：`cards`（卡片）、`view`（資料計算）、`events`、`external`（命令列送來的視窗命令）、`monitors/`（背景查的 MR、領先落後、用量與系統效能） |
 | `gui/inspector/` | 右側欄與檔案畫面：`tabs/`（文件、搜尋、Git、待辦，檔案操作 `ops`）、`viewer`、`layout`、`selection`、`past` |
-| `gui/addons/` | 外部 plugin：背景輪詢、狀態列與卡片、分頁（`tab`）、市集工作 |
+| `gui/addons/` | plugin 的主機端：內建與外部 plugin（`host`）、背景輪詢、狀態列與卡片、分頁（`tab`）、市集工作 |
 | `gui/` 其他 | `dialogs/`、`settings/`、`chrome`（標題列與紅黃綠按鈕） |
 | `ui/` | `controls/`（自繪元件）、`pages/`、`dialogs/`、`icons/` |
 | `bench/` | 假資料與壓測（獨立的 crate） |
 | `crates/core/` | 錯誤型別、XDG 位置與外部指令 |
+| `crates/plugin-api/` | `Plugin` 介面與 plugin 交給畫面的資料型別 |
 | `crates/features/` | `chat`（對話紀錄、權限確認、輸入框補完、反白引用、信任判斷）、`diff`（diff 與檔案內容變成畫面的行）、`explorer`（檔案樹、搜尋、取代、git 輸出的解析）、`forge`（`gh` 查 MR）、`git`（worktree、狀態、歷史、快照）、`markdown`（把回覆切成排版用的區塊）、`market`（市集、外部 plugin 的協定與沙箱）、`system`（系統讀值、效能文字、不休眠）、`todo`、`usage`（token 用量與訂閱額度） |
 | `crates/` 其他 | `ime`（輸入法修正）、`lines`（`Lines` 元件的資料與事件，不依賴 Slint）、`lines-demo`（示範視窗） |
 

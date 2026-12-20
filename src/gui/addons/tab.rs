@@ -14,9 +14,9 @@ use slint::{ComponentHandle as _, ModelRc, SharedString, Timer};
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, ExternalRow, ExternalTab, Inspector};
 use super::super::{Gui, inspector};
-use super::{Done, installed};
-use crate::actions::plugins::{self as market, Query};
-use am_market::external::{Extension, Response};
+use super::{Done, host, installed};
+use am_market::external::Extension;
+use am_plugin::{Method, Query, Response};
 
 /// 打字停多久才問
 const TYPING: Duration = Duration::from_millis(250);
@@ -116,7 +116,8 @@ pub fn refresh(gui: &Gui, item: Option<String>) {
     };
     let sender = gui.addons.results.0.clone();
     drop(thread::spawn(move || {
-        let answer = market::ask(&context, &plugin, "tab", &query);
+        let plugin = host::external(context, plugin);
+        let answer = host::call(&plugin, Method::Tab, &query);
         // 接收端關閉代表視窗已經關了
         drop(sender.send(Done::Tab(generation, Box::new(answer))));
     }));

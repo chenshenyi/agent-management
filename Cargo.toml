@@ -45,6 +45,8 @@ am-explorer = { path = "crates/features/explorer", version = "0.1.0" }
 am-forge = { path = "crates/features/forge", version = "0.1.0" }
 # 呼叫 git：worktree、狀態、歷史與快照
 am-git = { path = "crates/features/git", version = "0.1.0" }
+# plugin 的介面與資料型別
+am-plugin = { path = "crates/plugin-api", version = "0.1.0" }
 # 把 markdown 切成畫面排版用的區塊
 am-markdown = { path = "crates/features/markdown", version = "0.1.0" }
 # 外部 plugin 的市集、協定與沙箱
@@ -81,7 +83,7 @@ minimum_system_version = "13.0"
 workspace = true
 
 [workspace]
-members = ["bench", "crates/core", "crates/features/*", "crates/ime", "crates/lines", "crates/lines-demo"]
+members = ["bench", "crates/core", "crates/features/*", "crates/ime", "crates/lines", "crates/lines-demo", "crates/plugin-api"]
 
 [workspace.lints.rust]
 # deny 而不是 forbid：Slint 產生的程式碼（src/gui/ui.rs 的 include_modules!）需要 unsafe，只在那裡 expect

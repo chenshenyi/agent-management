@@ -145,6 +145,7 @@ dependencies = [
  "am-ime",
  "am-markdown",
  "am-market",
+ "am-plugin",
  "am-system",
  "am-todo",
  "am-usage",
@@ -280,8 +281,16 @@ name = "am-market"
 version = "0.1.0"
 dependencies = [
  "am-core",
+ "am-plugin",
  "serde",
  "tempfile",
+]
+
+[[package]]
+name = "am-plugin"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
@@ -289,6 +298,7 @@ name = "am-system"
 version = "0.1.0"
 dependencies = [
  "am-core",
+ "am-plugin",
  "clap",
  "libc",
  "mach2",

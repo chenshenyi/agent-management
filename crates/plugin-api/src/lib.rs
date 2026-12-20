@@ -1,0 +1,111 @@
+//! plugin 與本程式之間的介面。plugin 只交出資料（狀態列的一格、卡片上的字、分頁的列、可以按的動作），
+//! 畫面由本程式畫；內建的與市集安裝的實作同一個 [`Plugin`]。
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+
+/// 本程式問 plugin 的事
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Method {
+    Statusbar,
+    Card,
+    Tab,
+    Action,
+}
+
+impl Method {
+    /// 外部 plugin 的協定裡寫的名稱
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Statusbar => "statusbar",
+            Self::Card => "card",
+            Self::Tab => "tab",
+            Self::Action => "action",
+        }
+    }
+}
+
+/// 一次請求除了問什麼之外要帶的東西
+#[derive(Debug, Default, Clone)]
+pub struct Query {
+    pub action: Option<String>,
+    pub targets: Vec<Target>,
+    /// 分頁：目前看的資料夾、輸入框的字、點的那一列
+    pub directory: Option<PathBuf>,
+    pub input: Option<String>,
+    pub item: Option<String>,
+}
+
+pub trait Plugin: Send {
+    /// 隔多久問一次狀態列與卡片
+    fn interval(&self) -> Duration;
+
+    /// 在背景執行緒呼叫，可以慢
+    ///
+    /// # Errors
+    ///
+    /// 做不到時的原因，顯示給使用者。
+    fn call(&mut self, method: Method, query: &Query) -> Result<Response, String>;
+}
+
+/// 側欄上的一個 repo 或 worktree
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Target {
+    pub path: String,
+    pub branch: String,
+}
+
+/// plugin 的回答（外部 plugin 是 stdout 一個 JSON）；每種請求用得到的欄位不同
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Response {
+    pub text: String,
+    /// 狀態列那一格標成作用中
+    pub active: bool,
+    pub lines: Vec<String>,
+    pub actions: Vec<Action>,
+    pub message: String,
+    pub chips: Vec<Chip>,
+    /// 分頁：輸入框的提示字（沒有是不顯示輸入框）與各列
+    pub placeholder: String,
+    pub rows: Vec<TabRow>,
+    /// 請主程式在中間欄打開檔案（分頁的資料夾裡的）
+    pub open: Option<Open>,
+}
+
+/// 分頁的一列
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct TabRow {
+    pub id: String,
+    pub text: String,
+    /// 右邊的小字
+    pub detail: String,
+    pub depth: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Open {
+    /// 相對分頁的資料夾
+    pub path: String,
+    #[serde(default)]
+    pub line: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Action {
+    pub id: String,
+    pub title: String,
+    /// 目前選中的那一項
+    #[serde(default)]
+    pub checked: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Chip {
+    pub path: String,
+    pub text: String,
+}

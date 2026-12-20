@@ -4,12 +4,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use clap::ValueEnum as _;
 use slint::ComponentHandle as _;
 
 use super::super::ui::Usage;
 use super::super::{Gui, addons, inspector, settings};
 use super::events::{self, DIRECTORY_PREFIX};
-use super::monitors::system;
 use super::quote;
 use crate::model::panel::Command;
 use crate::system::config::Config;
@@ -78,7 +78,10 @@ pub fn run_panel_commands(gui: &Gui) {
             }
             Command::Rescan => gui.rescan(),
             Command::Compose { text } => quote::compose(gui, &text),
-            Command::Awake { mode } => system::set_awake(gui, mode),
+            Command::Awake { mode } => {
+                let mode = mode.to_possible_value().map_or_default(|one| one.get_name().to_owned());
+                addons::act(gui, "awake", &mode);
+            }
             Command::Usage => {
                 if let Some(window) = gui.window.upgrade() {
                     window.set_page(3);

@@ -31,7 +31,7 @@ use main::cards::{self, Chips};
 use main::features;
 use main::monitors::forge::Forge;
 use main::monitors::tracking::Tracking;
-use main::monitors::{system, usage};
+use main::monitors::usage;
 use main::{completion, events, external, quote, reply, view};
 use ui::{AppWindow, Attach, Completion, Detail, Dialogs, Inspector, Place};
 
@@ -78,7 +78,6 @@ struct Gui {
     /// 側欄卡片上跟上游的差距
     tracking: Arc<Tracking>,
     usage: Arc<usage::Monitor>,
-    system: system::Monitor,
     completion: completion::State,
     /// 設定頁正在改哪個資料夾的設定；`None` 是全域
     settings_target: RefCell<Option<PathBuf>>,
@@ -324,7 +323,6 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         forge: Arc::default(),
         tracking: Arc::default(),
         usage: Arc::default(),
-        system: system::Monitor::default(),
         completion: completion::State::default(),
         settings_target: RefCell::default(),
         addons: addons::State::default(),
@@ -335,7 +333,6 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     events::bind(&window, &gui);
     native::bind(&window, &gui);
     usage::bind(&window, &gui);
-    system::bind(&window, &gui);
     completion::bind(&window, &gui);
     addons::bind(&window, &gui);
     quote::bind(&window, &gui);

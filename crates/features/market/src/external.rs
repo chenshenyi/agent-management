@@ -2,6 +2,7 @@
 
 use std::path::{Component, Path};
 
+use am_plugin::Target;
 use serde::{Deserialize, Serialize};
 
 /// 這一版的通訊協定
@@ -84,59 +85,6 @@ pub struct Request<'data> {
     pub input: Option<&'data str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub item: Option<&'data str>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Target {
-    pub path: String,
-    pub branch: String,
-}
-
-/// plugin 的回答（stdout 一個 JSON）；每種請求用得到的欄位不同
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(default)]
-pub struct Response {
-    pub text: String,
-    pub lines: Vec<String>,
-    pub actions: Vec<Action>,
-    pub message: String,
-    pub chips: Vec<Chip>,
-    /// 分頁：輸入框的提示字（沒有是不顯示輸入框）與各列
-    pub placeholder: String,
-    pub rows: Vec<TabRow>,
-    /// 請主程式在中間欄打開檔案（分頁的資料夾裡的）
-    pub open: Option<Open>,
-}
-
-/// 分頁的一列
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(default)]
-pub struct TabRow {
-    pub id: String,
-    pub text: String,
-    /// 右邊的小字
-    pub detail: String,
-    pub depth: u32,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct Open {
-    /// 相對分頁的資料夾
-    pub path: String,
-    #[serde(default)]
-    pub line: u32,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct Action {
-    pub id: String,
-    pub title: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct Chip {
-    pub path: String,
-    pub text: String,
 }
 
 /// 名稱會拿來當資料夾名與指令參數：只收小寫英數字與 `-`

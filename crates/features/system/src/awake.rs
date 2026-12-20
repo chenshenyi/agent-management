@@ -1,8 +1,10 @@
 //! 不休眠：開一個 `caffeinate` 跟著本程式的 PID，本程式結束（含當掉）時系統自動收掉。不改 `pmset`。
 
 use std::process::{self, Child, Command, Stdio};
+use std::time::Duration;
 
 use am_core::problem::{Outcome, Problem};
+use am_plugin::{Action, Method, Plugin, Query, Response};
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
@@ -49,6 +51,43 @@ impl Awake {
             .map_err(|error| Problem::Fatal(format!("執行 caffeinate 失敗：{error}")))?;
         self.held = Some((mode, child));
         Ok(())
+    }
+}
+
+/// 狀態列的一格；動作的 id 是按下去要換成的模式
+impl Plugin for Awake {
+    fn interval(&self) -> Duration {
+        Duration::from_secs(60)
+    }
+
+    fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
+        if method == Method::Action {
+            let wanted = query.action.as_deref().and_then(|name| AwakeMode::from_str(name, false).ok());
+            self.set(wanted.unwrap_or(AwakeMode::Off)).map_err(|problem| problem.to_string())?;
+            return Ok(Response::default());
+        }
+        let current = self.mode();
+        let choice = |mode: AwakeMode, id: &str, title: &str| Action {
+            // 按選中的那一項是關掉
+            id: if current == mode { "off" } else { id }.to_owned(),
+            title: title.to_owned(),
+            checked: current == mode,
+        };
+        let text = match current {
+            AwakeMode::Off => "不休眠：關",
+            AwakeMode::Display => "不休眠：螢幕亮",
+            AwakeMode::System => "不休眠：螢幕可關",
+        };
+        Ok(Response {
+            text: text.to_owned(),
+            active: current != AwakeMode::Off,
+            lines: vec!["只在視窗開著時有效；再按一次選中的就恢復照系統設定。".to_owned()],
+            actions: vec![
+                choice(AwakeMode::Display, "display", "螢幕保持亮"),
+                choice(AwakeMode::System, "system", "螢幕可關閉"),
+            ],
+            ..Response::default()
+        })
     }
 }
 

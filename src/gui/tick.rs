@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::main::monitors::{system, usage};
+use super::main::monitors::usage;
 use super::main::{completion, external};
 use super::{Gui, addons, inspector};
 
@@ -10,8 +10,6 @@ use super::{Gui, addons, inspector};
 const TICKS_PER_UPDATE: u32 = 5;
 /// 每幾個 tick 更新一次用量
 const TICKS_PER_USAGE: u32 = 150;
-/// 每幾個 tick 讀一次系統效能
-const TICKS_PER_SAMPLE: u32 = 10;
 
 pub fn tick(gui: &Gui) {
     external::run_panel_commands(gui);
@@ -25,14 +23,10 @@ pub fn tick(gui: &Gui) {
     }
     inspector::tick(gui);
     usage::apply(gui);
-    system::apply(gui);
     completion::apply_results(gui);
     addons::apply(gui);
     if gui.ticks.get().is_multiple_of(TICKS_PER_UPDATE) {
         addons::poll(gui);
-    }
-    if gui.ticks.get().is_multiple_of(TICKS_PER_SAMPLE) && gui.enabled("system") {
-        system::sample(&gui.system);
     }
     if gui.ticks.get().is_multiple_of(TICKS_PER_USAGE) && gui.enabled("usage") {
         usage::refresh(&gui.usage, gui.context.borrow().clone());

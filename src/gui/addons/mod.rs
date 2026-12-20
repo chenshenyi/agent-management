@@ -1,5 +1,6 @@
-//! 視窗裡的外部 plugin：照各自的間隔在背景問它們，把回答放上狀態列與側欄卡片；加市集、安裝也在背景做。
+//! 視窗裡的 plugin：照各自的間隔在背景問它們，把回答放上狀態列與側欄卡片；加市集、安裝也在背景做。
 
+mod host;
 pub mod tab;
 
 use std::cell::{Cell, RefCell};
@@ -10,24 +11,22 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Instant, SystemTime};
 
 use slint::{ComponentHandle as _, SharedString};
 
 use super::Gui;
-use super::main::view::list;
+use super::main::view::sync;
 use super::settings;
 use super::ui::{AppWindow, Extra, ExtraAction, System};
 use crate::actions::Context;
-use crate::actions::plugins::{self as market, Installed, Preview, Query};
-use am_market::external::{Extension, MIN_INTERVAL, Response, Target};
-
-/// 沒寫間隔的 plugin 幾秒問一次
-const INTERVAL: u64 = 30;
+use crate::actions::plugins::{self as market, Installed, Preview};
+use am_market::external::Extension;
+use am_plugin::{Method, Query, Response, Target};
 
 enum Done {
-    /// plugin 的回答；`method` 是 `statusbar`、`card` 或 `action`
-    Answer(String, &'static str, Box<Result<Response, String>>),
+    /// plugin 的回答
+    Answer(String, Method, Box<Result<Response, String>>),
     /// 分頁的回答；帶世代編號
     Tab(u64, Box<Result<Response, String>>),
     /// 市集操作或安裝做完：給使用者看的一句話
@@ -37,9 +36,10 @@ enum Done {
 #[derive(Debug)]
 pub struct State {
     results: (Sender<Done>, Receiver<Done>),
+    builtins: host::Builtins,
     /// 上次問的時間；問的期間不重問
-    asked: RefCell<BTreeMap<(String, &'static str), Instant>>,
-    busy: RefCell<BTreeSet<(String, &'static str)>>,
+    asked: RefCell<BTreeMap<(String, Method), Instant>>,
+    busy: RefCell<BTreeSet<(String, Method)>>,
     statuses: RefCell<BTreeMap<String, Response>>,
     chips: RefCell<BTreeMap<String, BTreeMap<String, String>>>,
     /// 裝好的清單，與讀它時 `changed` 記號的修改時間；每秒只看一次修改時間
@@ -61,6 +61,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             results: mpsc::channel(),
+            builtins: host::Builtins::default(),
             asked: RefCell::default(),
             busy: RefCell::default(),
             statuses: RefCell::default(),
@@ -109,31 +110,49 @@ impl State {
 }
 
 /// 在背景問一個 plugin；同一個問題還沒回來就不重問
-fn ask(gui: &Gui, plugin: Installed, method: &'static str, action: Option<String>) {
-    let name = plugin.manifest.name.clone();
+fn ask(gui: &Gui, name: &str, plugin: host::Shared, method: Method, action: Option<String>) {
+    let name = name.to_owned();
     let key = (name.clone(), method);
     if !gui.addons.busy.borrow_mut().insert(key.clone()) {
         return;
     }
     gui.addons.asked.borrow_mut().insert(key, Instant::now());
-    let context = gui.context.borrow().clone();
-    let targets = if method == "card" { gui.addons.targets.borrow().clone() } else { Vec::new() };
+    let targets = if method == Method::Card { gui.addons.targets.borrow().clone() } else { Vec::new() };
     let query = Query { action, targets, ..Query::default() };
     let sender = gui.addons.results.0.clone();
     drop(thread::spawn(move || {
-        let answer = market::ask(&context, &plugin, method, &query);
+        let answer = host::call(&plugin, method, &query);
         // 接收端關閉代表視窗已經關了
         drop(sender.send(Done::Answer(name, method, Box::new(answer))));
     }));
 }
 
-fn due(gui: &Gui, plugin: &Installed, method: &'static str) -> bool {
-    let interval = match plugin.manifest.interval {
-        0 => INTERVAL,
-        seconds => seconds.max(MIN_INTERVAL),
+/// 依名稱找啟用中或停用中的 plugin（內建的與裝好的）
+fn find(gui: &Gui, name: &str) -> Option<host::Shared> {
+    gui.addons.builtins.get(name).or_else(|| {
+        let context = gui.context.borrow().clone();
+        let plugin = market::by_name(&context).remove(name)?;
+        Some(host::external(context, plugin))
+    })
+}
+
+/// 使用者按了某個 plugin 的動作
+pub fn act(gui: &Gui, name: &str, action: &str) {
+    if let Some(plugin) = find(gui, name) {
+        ask(gui, name, plugin, Method::Action, Some(action.to_owned()));
+    }
+}
+
+/// 到時間了就問
+fn ask_when_due(gui: &Gui, name: &str, plugin: host::Shared, method: Method) {
+    // 鎖著代表正在回答，下次再看
+    let Ok(interval) = plugin.try_lock().map(|held| held.interval()) else {
+        return;
     };
-    let asked = gui.addons.asked.borrow().get(&(plugin.manifest.name.clone(), method)).copied();
-    asked.is_none_or(|at| at.elapsed() >= Duration::from_secs(interval))
+    let asked = gui.addons.asked.borrow().get(&(name.to_owned(), method)).copied();
+    if asked.is_none_or(|at| at.elapsed() >= interval) {
+        ask(gui, name, plugin, method, None);
+    }
 }
 
 /// 裝好的 plugin；安裝或解除安裝過（視窗或命令列）才重讀
@@ -164,11 +183,16 @@ pub fn poll(gui: &Gui) {
     };
     let status = active(Extension::Statusbar);
     let cards = active(Extension::Card);
+    let builtins: Vec<&str> = {
+        let config = &gui.context.borrow().config;
+        gui.addons.builtins.names().filter(|name| config.enabled(name)).collect()
+    };
     let gone = {
         let mut statuses = gui.addons.statuses.borrow_mut();
         let mut chips = gui.addons.chips.borrow_mut();
         let before = (statuses.len(), chips.len());
-        statuses.retain(|name, _| status.iter().any(|one| one.manifest.name == *name));
+        statuses
+            .retain(|name, _| builtins.contains(&name.as_str()) || status.iter().any(|one| one.manifest.name == *name));
         chips.retain(|name, _| cards.iter().any(|one| one.manifest.name == *name));
         before != (statuses.len(), chips.len())
     };
@@ -176,16 +200,18 @@ pub fn poll(gui: &Gui) {
         show_statusbar(gui);
         gui.refresh();
     }
-    for plugin in status {
-        if due(gui, &plugin, "statusbar") {
-            ask(gui, plugin, "statusbar", None);
+    for name in builtins {
+        if let Some(plugin) = gui.addons.builtins.get(name) {
+            ask_when_due(gui, name, plugin, Method::Statusbar);
         }
     }
     let ready = !gui.addons.targets.borrow().is_empty();
-    for plugin in cards {
-        if ready && due(gui, &plugin, "card") {
-            ask(gui, plugin, "card", None);
-        }
+    let cards = if ready { cards } else { Vec::new() };
+    let wanted = status.into_iter().map(|one| (one, Method::Statusbar));
+    for (installed, method) in wanted.chain(cards.into_iter().map(|one| (one, Method::Card))) {
+        let name = installed.manifest.name.clone();
+        let plugin = host::external(gui.context.borrow().clone(), installed);
+        ask_when_due(gui, &name, plugin, method);
     }
 }
 
@@ -195,22 +221,35 @@ fn show_statusbar(gui: &Gui) {
     };
     let statuses = gui.addons.statuses.borrow();
     let system = window.global::<System<'_>>();
-    let extras = statuses.iter().map(|(name, one)| Extra { id: name.as_str().into(), text: one.text.as_str().into() });
-    system.set_extras(list(extras.collect()));
+    let builtins: Vec<&str> = gui.addons.builtins.names().collect();
+    // 裝的在左，內建的照固定順序在最右邊
+    let outside = statuses.iter().filter(|(name, _)| !builtins.contains(&name.as_str()));
+    let inside = builtins.iter().filter_map(|&name| statuses.get_key_value(name));
+    let extras = outside.chain(inside).map(|(name, one)| Extra {
+        id: name.as_str().into(),
+        text: one.text.as_str().into(),
+        active: one.active,
+    });
+    // 原地改：整個換掉的話，正在按的那一格會被重建
+    sync(&system.get_extras(), extras.collect(), PartialEq::eq, |model| system.set_extras(model));
     show_popup(&window, statuses.get(gui.addons.opened.borrow().as_str()));
 }
 
 fn show_popup(window: &AppWindow, found: Option<&Response>) {
     let system = window.global::<System<'_>>();
-    let lines = found.map_or_default(|one| one.lines.iter().map(SharedString::from).collect());
-    system.set_extra_lines(list(lines));
-    let actions = found.map_or_default(|one| {
+    let lines: Vec<SharedString> = found.map_or_default(|one| one.lines.iter().map(SharedString::from).collect());
+    sync(&system.get_extra_lines(), lines, PartialEq::eq, |model| system.set_extra_lines(model));
+    let actions: Vec<ExtraAction> = found.map_or_default(|one| {
         one.actions
             .iter()
-            .map(|one| ExtraAction { id: one.id.as_str().into(), title: one.title.as_str().into() })
+            .map(|one| ExtraAction {
+                id: one.id.as_str().into(),
+                title: one.title.as_str().into(),
+                checked: one.checked,
+            })
             .collect()
     });
-    system.set_extra_actions(list(actions));
+    sync(&system.get_extra_actions(), actions, PartialEq::eq, |model| system.set_extra_actions(model));
 }
 
 /// 每個 tick 收背景的結果
@@ -238,16 +277,16 @@ fn shortened(text: &str) -> String {
     text.chars().take(SHOWN_CHARS).collect()
 }
 
-fn answered(gui: &Gui, name: String, method: &'static str, answer: Result<Response, String>) {
+fn answered(gui: &Gui, name: String, method: Method, answer: Result<Response, String>) {
     // 背景查詢失敗只記著（plugin 的頁面看得到）；使用者自己按的動作才寫到訊息列
-    if method != "action" {
+    if method != Method::Action {
         match &answer {
             Ok(_) => gui.addons.errors.borrow_mut().remove(&name),
             Err(problem) => gui.addons.errors.borrow_mut().insert(name.clone(), problem.clone()),
         };
     }
     match (method, answer) {
-        ("card", Ok(found)) => {
+        (Method::Card, Ok(found)) => {
             let chips: BTreeMap<String, String> =
                 found.chips.into_iter().map(|one| (one.path, shortened(&one.text))).collect();
             let changed = gui.addons.chips.borrow().get(&name) != Some(&chips);
@@ -256,18 +295,20 @@ fn answered(gui: &Gui, name: String, method: &'static str, answer: Result<Respon
                 gui.refresh();
             }
         }
-        ("statusbar", Ok(mut found)) => {
+        (Method::Statusbar, Ok(mut found)) => {
             found.text = shortened(&found.text);
             gui.addons.statuses.borrow_mut().insert(name, found);
             show_statusbar(gui);
         }
         (_, Ok(found)) => {
-            gui.say(&found.message);
+            if !found.message.is_empty() {
+                gui.say(&found.message);
+            }
             // 做完動作馬上重問狀態
-            gui.addons.asked.borrow_mut().remove(&(name, "statusbar"));
+            gui.addons.asked.borrow_mut().remove(&(name, Method::Statusbar));
             poll(gui);
         }
-        ("action", Err(problem)) => gui.say(&problem),
+        (Method::Action, Err(problem)) => gui.say(&problem),
         (_, Err(_)) => {}
     }
 }
@@ -296,9 +337,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let acting = Rc::clone(gui);
     system.on_extra_action(move |action| {
         let name = acting.addons.opened.borrow().clone();
-        let found = market::by_name(&acting.context.borrow()).remove(&name);
-        if let Some(plugin) = found {
-            ask(&acting, plugin, "action", Some(action.to_string()));
-        }
+        act(&acting, &name, action.as_str());
     });
 }

@@ -1,4 +1,4 @@
-// 視窗底部的狀態列：左邊是額度（點一下打開用量頁），右邊是不休眠與系統效能
+// 視窗底部的狀態列：左邊是額度（點一下打開用量頁），右邊是各個 plugin 的格子
 
 import { Theme } from "../theme.slint";
 import { Features } from "features.slint";
@@ -6,15 +6,17 @@ import { ActionButton, ButtonStyle } from "../controls/button.slint";
 import { Card } from "../controls/card.slint";
 import { Usage } from "usage.slint";
 
-// 外部 plugin 的狀態列格子
+// plugin 的狀態列格子
 export struct Extra {
     id: string,
     text: string,
+    active: bool,
 }
 
 export struct ExtraAction {
     id: string,
     title: string,
+    checked: bool,
 }
 
 export global System {
@@ -24,12 +26,6 @@ export global System {
     in property <[ExtraAction]> extra-actions;
     callback open-extra(string);
     callback extra-action(string);
-    in property <string> cpu: "–";
-    in property <[string]> lines;
-    // off、display、system
-    in property <string> awake: "off";
-    callback toggle-awake(string);
-    callback open-activity-monitor();
 }
 
 // 狀態列上可以點的一小格
@@ -115,44 +111,10 @@ export component StatusBar inherits Rectangle {
         }
         for extra in System.extras: Item {
             text: extra.text;
+            active: extra.active;
             clicked => {
                 System.open-extra(extra.id);
                 extra-popup.show();
-            }
-        }
-        awake-item := Item {
-            visible: Features.awake;
-            width: Features.awake ? self.natural-width : 0px;
-            text: System.awake == "display" ? "不休眠：螢幕亮" : System.awake == "system" ? "不休眠：螢幕可關" : "不休眠：關";
-            active: System.awake != "off";
-            clicked => { awake-menu.show({ x: awake-item.x, y: 0px }); }
-        }
-        cpu-item := Item {
-            visible: Features.system;
-            width: Features.system ? self.natural-width : 0px;
-            text: "CPU " + System.cpu;
-            clicked => { details.show(); }
-        }
-    }
-    awake-menu := ContextMenuArea {
-        enabled: false;
-        // 錨點放在左上角（沒指定位置的子元素會置中），show 的座標才對得上按鈕
-        x: 0px;
-        y: 0px;
-        width: 0px;
-        height: 0px;
-        Menu {
-            MenuItem {
-                title: "螢幕保持亮";
-                checkable: true;
-                checked: System.awake == "display";
-                activated => { System.toggle-awake("display"); }
-            }
-            MenuItem {
-                title: "螢幕可關閉";
-                checkable: true;
-                checked: System.awake == "system";
-                activated => { System.toggle-awake("system"); }
             }
         }
     }
@@ -173,29 +135,8 @@ export component StatusBar inherits Rectangle {
                 }
                 for action in System.extra-actions: ActionButton {
                     text: action.title;
+                    kind: action.checked ? ButtonStyle.primary : ButtonStyle.normal;
                     clicked => { System.extra-action(action.id); }
-                }
-            }
-        }
-    }
-    details := PopupWindow {
-        x: root.width - self.width - 8px;
-        y: -self.height - 4px;
-        width: 280px;
-        close-policy: PopupClosePolicy.close-on-click-outside;
-        Card {
-            VerticalLayout {
-                padding: 12px;
-                spacing: 6px;
-                for line in System.lines: Text {
-                    text: line;
-                    color: Theme.text;
-                    font-size: Theme.font-small;
-                }
-                ActionButton {
-                    text: "打開活動監視器…";
-                    kind: ButtonStyle.ghost;
-                    clicked => { System.open-activity-monitor(); }
                 }
             }
         }

@@ -75,39 +75,24 @@
 
 plugin 回傳這些，主程式回送鍵盤、滑鼠、輸入法、大小改變的事件。
 
-### 行程內介面（草案，尚未實作）
+### `Plugin` 介面
+
+型別在 `crates/plugin-api`（不依賴 Slint）：
 
 ```rust
 pub trait Plugin: Send {
-    fn manifest(&self) -> Manifest;              // id、版本、擴充點、需要的權限
-    fn settings(&self) -> &[Setting];            // 鍵是 plugins.<id>.<名稱>
-    fn actions(&self) -> &[ActionSpec];          // 名稱、參數、說明
-    fn run(&mut self, host: &dyn Host, action: &str, args: &Args) -> Outcome<Value>;
-    fn view(&self, surface: SurfaceId) -> View;  // 上面的畫面元件
-    fn event(&mut self, host: &dyn Host, surface: SurfaceId, event: Event) -> Outcome;
+    fn interval(&self) -> Duration;   // 隔多久問一次狀態列與卡片
+    fn call(&mut self, method: Method, query: &Query) -> Result<Response, String>;   // statusbar、card、tab、action
 }
 ```
 
-`Host` 是 plugin 能做的全部事情：讀目前選到的資料夾、讀寫自己的資料、起行程、要求重畫。同一個行程裡沒有沙箱，靠 code review 約束。
+`Response` 就是協定裡 stdout 的 JSON。主機端在 `src/gui/addons/`：排程、在背景執行緒呼叫、把回答畫出來。實作有兩種：
 
-- 命令列：`plugin list`、`plugin <id> <動作> [--json]`。`actions()` 是唯一來源。
-- 設定：`SETTINGS` 從常數陣列改成「內建的加上各 plugin 的」，設定頁與 `config` 照舊。
-- 檔案：XDG 各位置底下的 `agent-management/plugins/<id>/`。現有的 `~/.cache/agent-management/plugin/` 是給 Claude Code 的外掛，
-  兩者容易混淆，實作時把它改名為 `claude-plugin/`。
-- 快捷鍵：主程式持有按鍵表。終端機有焦點時，除了 Cmd 開頭的都直接給它。plugin 不掛選單快捷鍵
-  （Slint 會在焦點元素之前先比對選單列）。
+- 市集裝的：`host::External` 把一次呼叫變成一次沙箱裡的行程。
+- 內建的：系統效能（`am_system::status::Status`）與不休眠（`am_system::awake::Awake`），在本程式裡、狀態留在物件裡。
+  新增一個就在 `addons/host.rs` 的 `Builtins` 登記，名稱用 plugin 目錄的 id。
 
-### 目錄（草案）
-
-```
-crates/lines/               Lines 的資料與事件（已有；之後併進 plugin-api）
-crates/ime/                 輸入法修正（已有）
-crates/plugin-api/          Plugin、Host、View、Event（不依賴 Slint）
-crates/plugins/terminal/
-crates/plugins/editor/
-src/plugins/                登錄表與 Host 實作
-ui/controls/                畫面元件（lines.slint 已有）
-```
+同一個行程裡的 plugin 沒有沙箱。命令列不經過這個介面，照舊呼叫套件裡的函式（`system`、`ui awake`、`plugin status｜action｜tab｜card`）。
 
 ## 終端機與編輯器
 
@@ -131,9 +116,14 @@ ui/controls/                畫面元件（lines.slint 已有）
 
 ## 還沒做的
 
-1. 登錄表與 `Plugin`／`Host` 介面：讓內建功能的畫面、命令與設定也由各自的套件提供。
-2. 終端機 plugin。同時改掉 README 與 CLAUDE.md 裡「不內嵌終端機」。
-3. 編輯器 plugin。
+1. 其他內建功能改走 `Plugin` 介面。目前的型別表達不了的：
+   - MR：要分批回報很多張卡片（一次回一整份的話，最後一筆查完才看得到），狀態還有自己的顏色與欄位。
+   - 右側欄分頁（文件、搜尋、Git、待辦、改動）：有勾選、拖曳、右鍵選單等，`TabRow` 只有一列文字。
+   - 用量、歷史對話、補完、引用、Markdown：掛在各自專屬的畫面上。
+2. 內建功能的命令與設定由各自的套件提供（現在在 `cli/` 與 `model/settings.rs`）。
+3. 終端機 plugin。同時改掉 README 與 CLAUDE.md 裡「不內嵌終端機」。
+4. 編輯器 plugin。
+5. 語法上色。
 
 `Lines` 元件（`ui/controls/lines.slint`、`crates/lines`）是終端機與編輯器的地基：每秒約 2900 行、保留 5000 行時事件迴圈不卡，
 強制重畫一格 9～20 ms（含讀回像素）；大量輸出與注音候選字實機確認過。注音下的 Control+字母、選取與複製還沒做。

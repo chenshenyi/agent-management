@@ -7,7 +7,7 @@ mod store;
 
 pub use install::{install, set_grant, uninstall};
 pub use market::{Preview, add, listed, preview, refresh, remove};
-pub use run::{Query, ask};
+pub use run::ask;
 pub use store::{Installed, by_name, changed_marker, installed, installed_size, marketplaces};
 
 use super::Context;

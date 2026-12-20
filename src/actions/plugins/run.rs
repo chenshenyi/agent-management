@@ -7,23 +7,11 @@ use super::store::home;
 use crate::actions::Context;
 use am_market::external::PROTOCOL;
 use am_market::external::Request;
-use am_market::external::Response;
-use am_market::external::Target;
 use am_market::process;
 use am_market::sandbox;
+use am_plugin::{Query, Response};
 use std::fs;
 use std::path::PathBuf;
-
-/// 一次請求除了方法之外要帶的東西
-#[derive(Debug, Default, Clone)]
-pub struct Query {
-    pub action: Option<String>,
-    pub targets: Vec<Target>,
-    /// 分頁：目前看的資料夾、輸入框的字、點的那一列
-    pub directory: Option<PathBuf>,
-    pub input: Option<String>,
-    pub item: Option<String>,
-}
 
 /// 匯入的資料夾與放 worktree 的資料夾：`*:workspace` 權限給的範圍
 fn workspace(context: &Context) -> Vec<PathBuf> {

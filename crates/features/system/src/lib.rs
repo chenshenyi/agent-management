@@ -3,3 +3,4 @@
 pub mod awake;
 pub mod metrics;
 pub mod performance;
+pub mod status;

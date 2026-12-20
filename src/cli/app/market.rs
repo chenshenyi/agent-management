@@ -10,11 +10,11 @@ use clap::Subcommand;
 use serde_json::{Value, json};
 
 use crate::actions::Context;
-use crate::actions::plugins::{self as market, self as plugins, Query};
+use crate::actions::plugins::{self as market, self as plugins};
 use crate::cli::output::Output;
 use am_core::problem::{Outcome, Problem};
-use am_market::external::{Response, Target};
 use am_market::sandbox;
+use am_plugin::{Query, Response, Target};
 
 #[derive(Debug, Subcommand)]
 pub enum Marketplace {
