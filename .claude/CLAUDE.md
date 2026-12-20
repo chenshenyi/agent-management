@@ -18,7 +18,7 @@
 ## 硬規則
 
 - **視窗與命令列一一對應**：新增視窗操作就加命令，新增命令就要有視窗操作，兩邊呼叫同一個函式；`docs/cli.md` 的對照表一起改。
-  設定一律加在 `model::settings::SETTINGS`。
+  設定一律加在 `model::settings::SETTINGS`，並指定屬於哪個 plugin；新功能或新原始檔登記在 `model/plugins/catalog.rs`。
 - **寫出的檔案一律照 XDG**（data／config／state／cache，見 `system::paths::Local`），不寫其他位置。
 - **改到掃描、側欄或狀態讀取時跑壓測**（`bench/README.md`），耗時操作不放在 UI 執行緒。
 1. **一律 `mise run <task>`**（`mise tasks` 列出全部）。

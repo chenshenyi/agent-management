@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::actions::Context;
 use crate::cli::output::Output;
-use crate::model::settings::{FILES_PREFIX, Kind, SETTINGS, change, values};
+use crate::model::settings::{FILES_PREFIX, Kind, SETTINGS, TAGS_PREFIX, change, values};
 use crate::system::config::{Config as Settings, apply};
 use crate::system::problem::{Outcome, Problem};
 
@@ -30,7 +30,8 @@ pub enum Config {
 
 fn entry(config: &Settings, key: &str) -> Value {
     let found = SETTINGS.iter().find(|one| one.key == key);
-    let kind = found.map_or(Kind::App, |one| one.kind);
+    let other = if key.starts_with(TAGS_PREFIX) { Kind::List } else { Kind::App };
+    let kind = found.map_or(other, |one| one.kind);
     let choices: &[&str] = match kind {
         Kind::Choice(choices) | Kind::Suggestions(choices) => choices,
         Kind::Text | Kind::List | Kind::App | Kind::Multiline => &[],
@@ -52,7 +53,8 @@ pub fn config(context: &Context, output: Output, action: Config) -> Outcome {
         Config::List => {
             let config = Settings::load(&file)?;
             let files = config.open.files.keys().map(|extension| format!("{FILES_PREFIX}{extension}"));
-            let keys: Vec<String> = SETTINGS.iter().map(|one| one.key.to_owned()).chain(files).collect();
+            let tags = config.plugins.tags.keys().map(|id| format!("{TAGS_PREFIX}{id}"));
+            let keys: Vec<String> = SETTINGS.iter().map(|one| one.key.to_owned()).chain(files).chain(tags).collect();
             let value = keys.iter().map(|key| entry(&config, key)).collect();
             let lines: Vec<String> =
                 keys.iter().map(|key| format!("{key} = {}", values(&config, key).join(" "))).collect();
@@ -69,9 +71,11 @@ pub fn config(context: &Context, output: Output, action: Config) -> Outcome {
     Ok(())
 }
 
-pub fn paths(context: &Context, output: Output) {
+#[expect(clippy::unnecessary_wraps, reason = "跟其他命令同一個型別，分派表才能一行一個")]
+pub fn paths(context: &Context, output: Output) -> Outcome {
     let listing = context.local.listing();
     let value = listing.iter().map(|(name, path)| ((*name).to_owned(), json!(path))).collect();
     let lines: Vec<String> = listing.iter().map(|(name, path)| format!("{name}: {}", path.display())).collect();
     output.emit(&Value::Object(value), &lines);
+    Ok(())
 }

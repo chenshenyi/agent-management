@@ -12,7 +12,7 @@ use crate::actions::Context;
 use crate::actions::inspect::open_file;
 use crate::gui;
 use crate::system::problem::Outcome;
-use app::{panel, probe, settings, system, usage};
+use app::{panel, plugin, probe, settings, system, usage};
 use output::Output;
 use work::{fileops, inspect, session, todo, workspace};
 
@@ -155,6 +155,9 @@ enum Action {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
+    /// 本程式的 plugin：功能清單、tag 與設定
+    #[command(subcommand)]
+    Plugin(plugin::Plugin),
     /// 列出本程式在電腦上的位置
     Paths,
     /// 操作開著的視窗
@@ -228,10 +231,8 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Usage { days } => usage::show(&context, output, days),
         Action::System { activity_monitor } => system::show(output, activity_monitor),
         Action::Commands { dir } => session::commands(&context, output, dir),
-        Action::Paths => {
-            settings::paths(&context, output);
-            Ok(())
-        }
+        Action::Plugin(action) => plugin::run(&context, output, action),
+        Action::Paths => settings::paths(&context, output),
         Action::Ui(action) => panel::ui(&context, action),
         Action::Probe => probe::probe(&context, output),
         Action::Run { id } => session::run(&context, &id),

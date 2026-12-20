@@ -1,0 +1,35 @@
+// 設定頁開著時右側欄放的分頁清單
+
+import { Settings } from "state.slint";
+import { Theme } from "../../theme.slint";
+
+export component SettingsNav inherits Rectangle {
+    background: Theme.sidebar;
+    // 蓋住底下的右側欄分頁，不讓點擊穿過去
+    TouchArea { }
+    VerticalLayout {
+        padding: 12px;
+        spacing: 2px;
+        alignment: start;
+        for page in Settings.pages: Rectangle {
+            height: 30px;
+            border-radius: Theme.radius-small;
+            background: page.id == Settings.section ? Theme.accent-soft : touch.has-hover ? Theme.control : transparent;
+            accessible-role: tab;
+            accessible-label: page.title;
+            accessible-checked: page.id == Settings.section;
+            accessible-action-default => { Settings.show-section(page.id); }
+            Text {
+                x: 10px;
+                height: parent.height;
+                vertical-alignment: center;
+                text: page.title;
+                color: page.id == Settings.section ? Theme.accent : Theme.text;
+                font-size: Theme.font-body;
+            }
+            touch := TouchArea {
+                clicked => { Settings.show-section(page.id); }
+            }
+        }
+    }
+}

@@ -14,6 +14,26 @@ export struct SettingRow {
     loaded: string,
     // 按了「預設」還沒儲存
     reset: bool,
+    // 在哪個分頁、屬於哪個 plugin；是不是那個分頁（plugin）的第一列（上面不畫分隔線）
+    section: string,
+    plugin: string,
+    first-in-section: bool,
+    first-in-plugin: bool,
+}
+
+export struct PageRow {
+    id: string,
+    title: string,
+}
+
+export struct PluginRow {
+    id: string,
+    title: string,
+    description: string,
+    // 「、」分隔
+    tags: string,
+    lines: int,
+    has-settings: bool,
 }
 
 export struct RootRow {
@@ -29,10 +49,24 @@ export struct LocationRow {
 }
 
 export global Settings {
-    in-out property <[SettingRow]> terminal;
-    in-out property <[SettingRow]> run;
-    in-out property <[SettingRow]> open;
-    in-out property <[SettingRow]> commit;
+    // 全部設定在同一份清單，畫面挑要顯示的：切分頁時沒儲存的改動還在
+    in-out property <[SettingRow]> rows;
+    in property <[PageRow]> pages;
+    // 目前的分頁（`pages` 的 id）
+    in property <string> section: "terminal";
+    in property <string> section-title;
+
+    // Plugins 分頁：篩選後的清單、下拉選單的 tag（第一個是全部）、打開的那一個（id 空的是清單）
+    in property <[PluginRow]> plugins;
+    in property <[string]> tags;
+    in-out property <int> tag-index;
+    in-out property <string> search;
+    in property <PluginRow> plugin;
+    in-out property <string> plugin-tags;
+    callback filter-plugins();
+    callback open-plugin(string);
+    callback save-tags(string, string);
+    callback show-section(string);
     in property <[RootRow]> roots;
     in-out property <[LocationRow]> locations;
     in property <string> message;

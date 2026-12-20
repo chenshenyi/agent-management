@@ -64,7 +64,9 @@ pub fn run_panel_commands(gui: &Gui) {
                 }
             }
             Command::Toggle { target } => events::toggle(gui, &format!("{DIRECTORY_PREFIX}{}", target.display())),
-            Command::Settings { repository } => settings::show(gui, repository.as_deref()),
+            Command::Settings { repository, section, plugin } => {
+                settings::show(gui, repository.as_deref(), section.as_deref(), plugin.as_deref());
+            }
             Command::Rescan => gui.rescan(),
             Command::Compose { text } => quote::compose(gui, &text),
             Command::Awake { mode } => system::set_awake(gui, mode),

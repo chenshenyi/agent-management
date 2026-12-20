@@ -4,6 +4,7 @@ pub mod completion;
 pub mod inspect;
 pub mod panel;
 pub mod performance;
+pub mod plugins;
 pub mod quote;
 pub mod session;
 pub mod settings;

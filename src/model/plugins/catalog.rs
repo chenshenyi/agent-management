@@ -1,0 +1,215 @@
+// 全部 plugin 的目錄。`build.rs` 也 `include!` 這個檔來算每個 plugin 的行數，所以只放資料、不寫 `//!`、不引用別的模組。
+
+/// 一個功能單位
+#[derive(Debug, Clone, Copy)]
+pub struct Plugin {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub description: &'static str,
+    /// 預設的 tag；使用者改過就用設定裡的（`plugins.tags.<id>`）
+    pub tags: &'static [&'static str],
+    /// 屬於它的原始檔（相對 repo 根目錄），行數是畫面上的「大小」
+    pub sources: &'static [&'static str],
+}
+
+const fn plugin(
+    id: &'static str,
+    title: &'static str,
+    description: &'static str,
+    tags: &'static [&'static str],
+    sources: &'static [&'static str],
+) -> Plugin {
+    Plugin { id, title, description, tags, sources }
+}
+
+pub const PLUGINS: [Plugin; 18] = [
+    plugin(
+        "agent",
+        "背景執行",
+        "用 claude 在背景執行任務、排隊訊息、額度用完的處理",
+        &["核心", "claude"],
+        &["src/actions/session/run.rs", "src/actions/session/queue.rs", "src/model/session/claude.rs"],
+    ),
+    plugin(
+        "open-with",
+        "開啟方式",
+        "在終端機接手對話；用指定的 App 開資料夾與檔案",
+        &["核心", "終端機"],
+        &["src/actions/session/open.rs"],
+    ),
+    plugin(
+        "past",
+        "歷史對話",
+        "列出 Claude Code 在這個資料夾做過的對話，接續或移到垃圾桶",
+        &["claude", "中間區"],
+        &["src/model/session/transcripts.rs", "src/actions/session/past.rs", "src/gui/inspector/past.rs"],
+    ),
+    plugin(
+        "completion",
+        "指令與檔案補完",
+        "輸入框打 / 列出 claude 指令、打 @ 選檔案",
+        &["claude", "中間區"],
+        &[
+            "src/model/completion.rs",
+            "src/actions/commands.rs",
+            "src/gui/main/completion.rs",
+            "ui/controls/completion.slint",
+        ],
+    ),
+    plugin(
+        "quote",
+        "送到對話框",
+        "在檔案畫面反白文字後，帶到輸入框",
+        &["中間區"],
+        &["src/model/quote.rs", "src/gui/main/quote.rs", "ui/controls/quote.slint"],
+    ),
+    plugin(
+        "viewer",
+        "檔案與 diff 檢視",
+        "在中間區看檔案內容、diff 與 commit",
+        &["中間區", "檔案"],
+        &["src/model/inspect/diff.rs", "src/gui/inspector/viewer.rs", "ui/pages/viewer.slint"],
+    ),
+    plugin(
+        "files",
+        "文件",
+        "右側欄的檔案樹與檔案操作",
+        &["右側欄", "檔案"],
+        &[
+            "src/model/inspect/find/files.rs",
+            "src/actions/fileops.rs",
+            "src/cli/work/fileops.rs",
+            "src/gui/inspector/tabs/files.rs",
+            "src/gui/inspector/tabs/ops.rs",
+            "ui/pages/inspector/files.slint",
+        ],
+    ),
+    plugin(
+        "search",
+        "搜尋與取代",
+        "搜尋資料夾裡的檔案內容，預覽後取代",
+        &["右側欄", "檔案"],
+        &[
+            "src/model/inspect/find/search.rs",
+            "src/model/inspect/find/replace.rs",
+            "src/model/inspect/find/results.rs",
+            "src/gui/inspector/tabs/search.rs",
+            "ui/pages/inspector/search.slint",
+        ],
+    ),
+    plugin(
+        "git",
+        "Git",
+        "改動、暫存、commit 與歷史",
+        &["右側欄", "git"],
+        &[
+            "src/system/git/changes.rs",
+            "src/system/git/history.rs",
+            "src/model/inspect/git/changes.rs",
+            "src/model/inspect/git/history.rs",
+            "src/model/inspect/git/staging.rs",
+            "src/gui/inspector/tabs/changes.rs",
+            "src/gui/inspector/tabs/history.rs",
+            "ui/pages/inspector/changes.slint",
+            "ui/pages/inspector/history.slint",
+        ],
+    ),
+    plugin(
+        "ai-commit",
+        "AI commit message",
+        "用 claude 依 diff 寫 commit message",
+        &["git", "claude"],
+        &["src/model/inspect/git/prompt.rs"],
+    ),
+    plugin(
+        "snapshots",
+        "改動快照",
+        "每次送出訊息前存一份快照，看每一回合改了什麼",
+        &["右側欄", "git"],
+        &[
+            "src/system/git/snapshot.rs",
+            "src/actions/snapshot.rs",
+            "src/gui/inspector/tabs/snapshots.rs",
+            "ui/pages/inspector/snapshots.slint",
+        ],
+    ),
+    plugin(
+        "todo",
+        "待辦",
+        "每個資料夾一份巢狀待辦，agent 也能記",
+        &["右側欄", "規劃"],
+        &[
+            "src/model/todo.rs",
+            "src/actions/todo.rs",
+            "src/cli/work/todo.rs",
+            "src/gui/inspector/tabs/todo.rs",
+            "ui/pages/inspector/todo.slint",
+        ],
+    ),
+    plugin(
+        "mr",
+        "GitHub MR",
+        "側欄卡片顯示分支的 pull request",
+        &["左側欄", "git", "連網"],
+        &["src/system/forge.rs", "src/gui/main/forge.rs"],
+    ),
+    plugin(
+        "tracking",
+        "領先與落後",
+        "側欄卡片顯示分支跟上游差幾個 commit",
+        &["左側欄", "git"],
+        &["src/gui/main/tracking.rs"],
+    ),
+    plugin(
+        "usage",
+        "用量與額度",
+        "狀態列的訂閱額度與用量頁",
+        &["狀態列", "claude"],
+        &[
+            "src/model/usage/mod.rs",
+            "src/model/usage/quota.rs",
+            "src/model/usage/limits.rs",
+            "src/actions/usage.rs",
+            "src/cli/app/usage.rs",
+            "src/gui/main/usage.rs",
+            "ui/pages/usage.slint",
+        ],
+    ),
+    plugin(
+        "system",
+        "系統效能",
+        "狀態列的 CPU、記憶體、磁碟、網路與電池",
+        &["狀態列", "系統"],
+        &[
+            "src/system/metrics/mod.rs",
+            "src/system/metrics/disk.rs",
+            "src/system/metrics/energy.rs",
+            "src/system/metrics/host.rs",
+            "src/system/metrics/network.rs",
+            "src/system/metrics/registry.rs",
+            "src/model/performance/mod.rs",
+            "src/model/performance/readings.rs",
+            "src/model/performance/text.rs",
+            "src/actions/system.rs",
+            "src/cli/app/system.rs",
+            "src/gui/main/system.rs",
+        ],
+    ),
+    plugin("awake", "不休眠", "讓電腦在需要時保持清醒", &["狀態列", "系統"], &["src/system/awake.rs"]),
+    plugin(
+        "workspaces",
+        "Workspaces",
+        "匯入資料夾、repo 與 worktree 的樹狀側欄",
+        &["核心", "左側欄"],
+        &[
+            "src/model/workspace/mod.rs",
+            "src/model/workspace/scan.rs",
+            "src/model/workspace/tree.rs",
+            "src/model/workspace/arrange.rs",
+            "src/actions/worktree.rs",
+            "src/cli/work/workspace.rs",
+            "src/gui/main/cards.rs",
+            "ui/pages/sidebar.slint",
+        ],
+    ),
+];

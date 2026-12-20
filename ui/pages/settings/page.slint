@@ -1,21 +1,19 @@
 import { PathText } from "../../controls/path.slint";
 import { AboutSlint, ScrollView } from "std-widgets.slint";
-import { LocationRow, RootRow, SettingRow, Settings } from "state.slint";
-import { Divider, SettingLine } from "row.slint";
+import { LocationRow, PageRow, PluginRow, RootRow, SettingRow, Settings } from "state.slint";
+import { Divider, SettingCard } from "row.slint";
+import { PluginsSection } from "plugins.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 import { Body, Caption, Heading, TextField } from "../../controls/field.slint";
 
-component Title inherits VerticalLayout {
-    in property <string> text;
-    padding-top: 12px;
-    Heading {
-        text: root.text;
-    }
-}
-
 export component SettingsPage inherits Rectangle {
+    // 換分頁或打開、離開一個 plugin 時捲回最上面
+    property <string> shown: Settings.section + "/" + Settings.plugin.id;
+    changed shown => {
+        scroll.content-y = 0px;
+    }
     column := VerticalLayout {
         width: min(parent.width, Theme.page-width);
         height: parent.height;
@@ -49,110 +47,29 @@ export component SettingsPage inherits Rectangle {
             color: Theme.warning;
         }
 
-        ScrollView {
+        scroll := ScrollView {
             VerticalLayout {
                 alignment: start;
                 spacing: 8px;
                 padding-right: 14px;
                 padding-bottom: 20px;
 
-                if Settings.focus != "": ActionButton {
-                    text: "顯示全部設定";
+                if Settings.section != "plugins" || Settings.plugin.id == "": Heading {
+                    text: Settings.section-title;
+                }
+                if Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open": SettingCard {
+                    section: Settings.section;
+                }
+                if Settings.section == "plugins": PluginsSection { }
+
+                if Settings.section == "worktree" && Settings.focus != "": ActionButton {
+                    text: "顯示全部 repo";
                     kind: ButtonStyle.ghost;
                     clicked => {
                         Settings.show-all();
                     }
                 }
-
-                if Settings.focus == "": Title {
-                    text: "終端機";
-                }
-                if Settings.focus == "": Card {
-                    VerticalLayout {
-                        for row[index] in Settings.terminal: VerticalLayout {
-                            if index > 0: Divider { }
-                            SettingLine {
-                                setting: row;
-                                edited-text(text) => {
-                                    Settings.terminal[index].text = text;
-                                    Settings.terminal[index].reset = false;
-                                }
-                                edited-choice(choice) => {
-                                    Settings.terminal[index].choice = choice;
-                                    Settings.terminal[index].reset = false;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if Settings.focus == "": Title {
-                    text: "背景執行";
-                }
-                if Settings.focus == "": Card {
-                    VerticalLayout {
-                        for row[index] in Settings.run: VerticalLayout {
-                            if index > 0: Divider { }
-                            SettingLine {
-                                setting: row;
-                                edited-text(text) => {
-                                    Settings.run[index].text = text;
-                                    Settings.run[index].reset = false;
-                                }
-                                edited-choice(choice) => {
-                                    Settings.run[index].choice = choice;
-                                    Settings.run[index].reset = false;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if Settings.focus == "": Title {
-                    text: "Commit 訊息";
-                }
-                if Settings.focus == "": Card {
-                    VerticalLayout {
-                        for row[index] in Settings.commit: VerticalLayout {
-                            if index > 0: Divider { }
-                            SettingLine {
-                                setting: row;
-                                edited-text(text) => {
-                                    Settings.commit[index].text = text;
-                                    Settings.commit[index].reset = false;
-                                }
-                                edited-choice(choice) => {
-                                    Settings.commit[index].choice = choice;
-                                    Settings.commit[index].reset = false;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if Settings.focus == "": Title {
-                    text: "開啟方式";
-                }
-                if Settings.focus == "": Card {
-                    VerticalLayout {
-                        for row[index] in Settings.open: VerticalLayout {
-                            if index > 0: Divider { }
-                            SettingLine {
-                                setting: row;
-                                edited-text(text) => {
-                                    Settings.open[index].text = text;
-                                    Settings.open[index].reset = false;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 只在從 repo 右鍵「設定…」進來時顯示（主設定頁不列）
-                if Settings.focus != "": Title {
-                    text: "Worktree 位置";
-                }
-                if Settings.focus != "": Card {
+                if Settings.section == "worktree": Card {
                     VerticalLayout {
                         if Settings.locations.length == 0: HorizontalLayout {
                             padding: 16px;
@@ -212,10 +129,7 @@ export component SettingsPage inherits Rectangle {
                     }
                 }
 
-                if Settings.focus == "": Title {
-                    text: "匯入的資料夾";
-                }
-                if Settings.focus == "": Card {
+                if Settings.section == "roots": Card {
                     VerticalLayout {
                         for root-row[index] in Settings.roots: VerticalLayout {
                             if index > 0: Divider { }
@@ -253,10 +167,7 @@ export component SettingsPage inherits Rectangle {
                     }
                 }
 
-                if Settings.focus == "": Title {
-                    text: "關於";
-                }
-                if Settings.focus == "": Card {
+                if Settings.section == "about": Card {
                     VerticalLayout {
                         padding: 12px;
                         AboutSlint {

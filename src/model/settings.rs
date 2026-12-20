@@ -1,5 +1,6 @@
 //! 可以改的設定。視窗的設定頁與命令列的 `config` 都照這張表。
 
+use super::plugins;
 use crate::system::config::{Change, Config};
 
 /// Claude Code `--permission-mode` 接受的值
@@ -11,6 +12,8 @@ const ENTRYPOINTS: [&str; 2] = ["default", "agent-management"];
 const MODELS: [&str; 4] = ["haiku", "sonnet", "opus", "fable"];
 /// 各副檔名用的 App：`open.files.<副檔名>`
 pub const FILES_PREFIX: &str = "open.files.";
+/// 某個 plugin 的 tag：`plugins.tags.<id>`
+pub const TAGS_PREFIX: &str = "plugins.tags.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -26,6 +29,18 @@ pub enum Kind {
     App,
 }
 
+/// 設定頁的分頁（右側欄列出來的）：代號與名稱
+pub const PAGES: [(&str, &str); 8] = [
+    ("terminal", "終端機"),
+    ("run", "背景執行"),
+    ("commit", "Commit 訊息"),
+    ("open", "開啟方式"),
+    ("plugins", "Plugins"),
+    ("worktree", "Worktree 位置"),
+    ("roots", "匯入的資料夾"),
+    ("about", "關於"),
+];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Section {
     Terminal,
@@ -34,8 +49,22 @@ pub enum Section {
     Commit,
 }
 
+impl Section {
+    /// 在 `PAGES` 裡的代號
+    pub const fn page(self) -> &'static str {
+        match self {
+            Self::Terminal => "terminal",
+            Self::Run => "run",
+            Self::Open => "open",
+            Self::Commit => "commit",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Setting {
+    /// 屬於哪個 plugin（`plugins::PLUGINS` 的 id）
+    pub plugin: &'static str,
     pub key: &'static str,
     pub section: Section,
     pub label: &'static str,
@@ -43,75 +72,87 @@ pub struct Setting {
     pub kind: Kind,
 }
 
-const fn setting(key: &'static str, section: Section, label: &'static str, help: &'static str, kind: Kind) -> Setting {
-    Setting { key, section, label, help, kind }
+const fn setting(
+    (plugin, key): (&'static str, &'static str),
+    section: Section,
+    label: &'static str,
+    help: &'static str,
+    kind: Kind,
+) -> Setting {
+    Setting { plugin, key, section, label, help, kind }
 }
 
 pub const SETTINGS: [Setting; 15] = [
-    setting("terminal.app", Section::Terminal, "終端機 App", "「終端機」以外的沒有實測過", Kind::App),
+    setting(("open-with", "terminal.app"), Section::Terminal, "終端機 App", "「終端機」以外的沒有實測過", Kind::App),
     setting(
-        "terminal.command",
+        ("open-with", "terminal.command"),
         Section::Terminal,
         "自訂指令",
         "一行一個參數，不經 shell，要包含 {script}。有填就取代上面的 App",
         Kind::List,
     ),
-    setting("claude.program", Section::Run, "claude 執行檔", "名稱或路徑", Kind::Text),
-    setting("claude.model", Section::Run, "模型", "空的時候照 Claude Code 自己的設定", Kind::Text),
+    setting(("agent", "claude.program"), Section::Run, "claude 執行檔", "名稱或路徑", Kind::Text),
+    setting(("agent", "claude.model"), Section::Run, "模型", "空的時候照 Claude Code 自己的設定", Kind::Text),
     setting(
-        "claude.effort",
+        ("agent", "claude.effort"),
         Section::Run,
         "Effort",
         "思考的力度；空的時候照 Claude Code 自己的設定",
         Kind::Suggestions(&EFFORTS),
     ),
     setting(
-        "claude.permission_mode",
+        ("agent", "claude.permission_mode"),
         Section::Run,
         "背景執行的權限模式",
         "背景執行沒人能按確認，需要確認的動作會被拒絕（接手方式見「需要確認時」）",
         Kind::Choice(&PERMISSION_MODES),
     ),
     setting(
-        "claude.when_denied",
+        ("agent", "claude.when_denied"),
         Section::Run,
         "需要確認時",
         "terminal：自動開終端機接手，在那裡按確認；notice：只在 session 頁提醒",
         Kind::Choice(&WHEN_DENIED),
     ),
     setting(
-        "claude.on_limit",
+        ("agent", "claude.on_limit"),
         Section::Run,
         "額度用完時",
         "resume：等額度重置後自動接著做（按停止可取消）；notice：停下來",
         Kind::Choice(&ON_LIMIT),
     ),
     setting(
-        "claude.entrypoint",
+        ("agent", "claude.entrypoint"),
         Section::Run,
         "回報的呼叫端",
         "default：claude -p 照舊回報 sdk-cli，有回報指出 5 小時額度扣得比較快。agent-management：改用本程式名稱；這是沒有文件的做法，Anthropic 未表態",
         Kind::Choice(&ENTRYPOINTS),
     ),
     setting(
-        "claude.extra_args",
+        ("agent", "claude.extra_args"),
         Section::Run,
         "額外參數",
         "一行一個，每次啟動 claude 都加上。例：--allowedTools 與 Bash(cargo *) 各一行",
         Kind::List,
     ),
-    setting("open.folder", Section::Open, "資料夾", "右側欄文件分頁「開啟資料夾」用的 App", Kind::App),
+    setting(("open-with", "open.folder"), Section::Open, "資料夾", "右側欄文件分頁「開啟資料夾」用的 App", Kind::App),
     setting(
-        "open.text",
+        ("open-with", "open.text"),
         Section::Open,
         "純文字檔",
         "沒有指定副檔名的 App 時，用它開純文字檔；空的照系統預設",
         Kind::App,
     ),
-    setting("open.diff", Section::Open, "Diff", "給之後的檢視功能用", Kind::App),
-    setting("commit.model", Section::Commit, "模型", "產生 commit message 用的模型", Kind::Suggestions(&MODELS)),
+    setting(("open-with", "open.diff"), Section::Open, "Diff", "給之後的檢視功能用", Kind::App),
     setting(
-        "commit.prompt",
+        ("ai-commit", "commit.model"),
+        Section::Commit,
+        "模型",
+        "產生 commit message 用的模型",
+        Kind::Suggestions(&MODELS),
+    ),
+    setting(
+        ("ai-commit", "commit.prompt"),
         Section::Commit,
         "提示詞",
         "給模型的寫法要求；diff 與最近的標題會附在後面",
@@ -139,6 +180,9 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
         "commit.model" => one(&config.commit.model),
         "commit.prompt" => one(&config.commit.prompt),
         _ => {
+            if let Some(id) = key.strip_prefix(TAGS_PREFIX) {
+                return config.plugins.tags.get(id).cloned().unwrap_or_default();
+            }
             let extension = key.strip_prefix(FILES_PREFIX).unwrap_or_default();
             config.open.files.get(extension).map_or_default(|app| one(app))
         }
@@ -146,6 +190,9 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
 }
 
 fn kind_of(key: &str) -> Result<Kind, String> {
+    if let Some(id) = key.strip_prefix(TAGS_PREFIX) {
+        return if plugins::exists(id) { Ok(Kind::List) } else { Err(format!("沒有這個 plugin：{id}")) };
+    }
     if let Some(extension) = key.strip_prefix(FILES_PREFIX) {
         let valid = !extension.is_empty() && extension.chars().all(|one| one.is_ascii_alphanumeric());
         return if valid { Ok(Kind::App) } else { Err(format!("副檔名只能是英數字：{extension}")) };
@@ -173,6 +220,7 @@ pub fn change(key: &str, values: Option<Vec<String>>) -> Result<Change, String> 
 #[cfg(test)]
 mod tests {
     use super::{SETTINGS, change, values};
+    use crate::model::plugins;
     use crate::system::config::Config;
 
     #[test]
@@ -181,12 +229,14 @@ mod tests {
         for setting in SETTINGS {
             values(&config, setting.key);
             assert!(change(setting.key, None).is_ok(), "{}", setting.key);
+            assert!(plugins::exists(setting.plugin), "{}", setting.key);
         }
         let cases = [
             ("claude.permission_mode", vec!["yolo"], "只能是"),
             ("claude.model", vec!["a", "b"], "剛好一個"),
             ("open.files.a.b", vec!["x"], "英數字"),
             ("nope", vec!["x"], "沒有這個設定"),
+            ("plugins.tags.nope", vec!["x"], "沒有這個 plugin"),
         ];
         for (key, given, reason) in cases {
             let given = given.into_iter().map(str::to_owned).collect();

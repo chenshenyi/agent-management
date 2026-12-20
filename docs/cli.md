@@ -44,6 +44,9 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 拖曳側欄邊緣調整寬度 | `ui width left｜right <像素>`（左 200～520、右 260～640） | |
 | 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]` | |
 | 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help}` |
+| 設定的 Plugins 分頁：清單、依 tag 篩選、搜尋 | `plugin list [--tag <tag>] [--search <字>]` | `[{id, title, description, tags, lines, settings, sources}]` |
+| 一個 plugin 的頁面 | `plugin show <id>` | 同上的一筆 |
+| 改 plugin 的 tag（清空回到預設） | `config set plugins.tags.<id> <tag>…`、`config unset plugins.tags.<id>` | |
 | 底部狀態列與用量頁（`ui usage` 打開） | `usage [--days <n>]` | `{quota: {updated_at, limits: [{kind, percent, resets_at, model, tokens}]}, today, total, days, models, projects}`，每組是 `{name, tokens: {input, output, cache_write, cache_read, replies}}` |
 | 狀態列的 CPU（點開是系統效能）、打開活動監視器 | `system [--activity-monitor]` | `{cpu, lines}`（`cpu` 是 0～1） |
 | 狀態列的不休眠 | `ui awake off｜display｜system` | |
@@ -51,7 +54,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 輸入框打 `@` 的檔案清單 | `files --filter <字>` | |
 | 檔案檢視反白後的「送到對話框」 | `ui compose <文字>` | |
 | （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, worktrees}` |
-| 點側欄、打開設定 | `ui usage`、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--repo]`、`ui rescan` | |
+| 點側欄、打開設定 | `ui usage`、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--repo｜--section <分頁>｜--plugin <id>]`、`ui rescan` | |
 
 `launch` 是 `background`（背景執行）、`queued`（排在執行中的這一輪後面）、`terminal`、`untrusted`（資料夾沒信任過，改開終端機等人確認）或 `none`（只建立）。
 `state` 是 `running`、`waiting_limit`、`in_terminal`、`done`、`needs_approval`、`failed`、`interrupted`、`idle`。

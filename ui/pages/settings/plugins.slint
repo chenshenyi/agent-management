@@ -1,0 +1,152 @@
+// 設定的 Plugins 分頁：清單（依 tag 篩選、搜尋），點進去是一個 plugin 的說明、tag 與設定
+
+import { PluginRow, Settings } from "state.slint";
+import { Divider, SettingCard } from "row.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Card } from "../../controls/card.slint";
+import { Body, Caption, Heading, TextField } from "../../controls/field.slint";
+import { Select } from "../../controls/select.slint";
+
+component PluginLine inherits Rectangle {
+    in property <PluginRow> plugin;
+    background: touch.has-hover ? Theme.control : transparent;
+    accessible-role: button;
+    accessible-label: root.plugin.title;
+    accessible-action-default => { Settings.open-plugin(root.plugin.id); }
+    VerticalLayout {
+        padding: 10px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 3px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: root.plugin.title;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: root.plugin.lines + " 行";
+                color: Theme.tertiary;
+                font-size: Theme.font-small;
+            }
+        }
+        Text {
+            text: root.plugin.description;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.plugin.tags;
+            color: Theme.accent;
+            font-size: Theme.font-small;
+            overflow: elide;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Settings.open-plugin(root.plugin.id); }
+    }
+}
+
+export component PluginsSection inherits VerticalLayout {
+    spacing: 8px;
+    if Settings.plugin.id == "": HorizontalLayout {
+        spacing: 8px;
+        TextField {
+            text: Settings.search;
+            placeholder: "搜尋名稱、說明或 tag";
+            horizontal-stretch: 1;
+            edited(text) => {
+                Settings.search = text;
+                Settings.filter-plugins();
+            }
+        }
+        Select {
+            width: 160px;
+            model: Settings.tags;
+            current-index: Settings.tag-index;
+            selected => {
+                Settings.tag-index = self.current-index;
+                Settings.filter-plugins();
+            }
+        }
+    }
+    if Settings.plugin.id == "": Card {
+        VerticalLayout {
+            if Settings.plugins.length == 0: HorizontalLayout {
+                padding: 16px;
+                Caption {
+                    text: "沒有符合的 plugin。";
+                }
+            }
+            for row[index] in Settings.plugins: VerticalLayout {
+                if index > 0: Divider { }
+                PluginLine {
+                    plugin: row;
+                }
+            }
+        }
+    }
+
+    if Settings.plugin.id != "": HorizontalLayout {
+        alignment: start;
+        ActionButton {
+            text: "‹ 全部 plugin";
+            kind: ButtonStyle.ghost;
+            clicked => {
+                Settings.open-plugin("");
+            }
+        }
+    }
+    if Settings.plugin.id != "": Heading {
+        text: Settings.plugin.title;
+    }
+    if Settings.plugin.id != "": Body {
+        text: Settings.plugin.description;
+    }
+    if Settings.plugin.id != "": Caption {
+        text: "原始碼 " + Settings.plugin.lines + " 行（編在同一支執行檔裡，沒有各自的磁碟大小）";
+    }
+    if Settings.plugin.id != "": Card {
+        VerticalLayout {
+            padding: 12px;
+            padding-left: 16px;
+            spacing: 6px;
+            Body {
+                text: "tag";
+                font-weight: 500;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                TextField {
+                    text: Settings.plugin-tags;
+                    placeholder: "用逗號分隔；清空回到預設";
+                    horizontal-stretch: 1;
+                    edited(text) => {
+                        Settings.plugin-tags = text;
+                    }
+                    accepted(text) => {
+                        Settings.save-tags(Settings.plugin.id, text);
+                    }
+                }
+                ActionButton {
+                    text: "套用";
+                    clicked => {
+                        Settings.save-tags(Settings.plugin.id, Settings.plugin-tags);
+                    }
+                }
+            }
+        }
+    }
+    if Settings.plugin.id != "" && Settings.plugin.has-settings: SettingCard {
+        plugin: Settings.plugin.id;
+    }
+    if Settings.plugin.id != "" && !Settings.plugin.has-settings: Caption {
+        text: "這個 plugin 沒有設定項目。";
+    }
+}

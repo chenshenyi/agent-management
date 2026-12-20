@@ -49,6 +49,10 @@ pub enum Command {
     /// 打開設定頁；帶 repo 就停在它的 worktree 位置
     Settings {
         repository: Option<PathBuf>,
+        /// 停在哪一個分頁
+        section: Option<String>,
+        /// 打開某個 plugin 的頁面
+        plugin: Option<String>,
     },
     /// 展開或收合側欄
     Sidebar {

@@ -20,6 +20,14 @@ pub struct Config {
     pub claude: Claude,
     pub open: OpenWith,
     pub commit: CommitMessage,
+    pub plugins: Plugins,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Plugins {
+    /// 使用者改過的 tag：plugin id → tag；沒列的用預設
+    pub tags: BTreeMap<String, Vec<String>>,
 }
 
 /// 用 AI 產生 commit message
@@ -199,7 +207,12 @@ fn edit(text: &str, changes: &[Change]) -> Result<String, String> {
 }
 
 fn table<'parent>(parent: &'parent mut Table, name: &str) -> Result<&'parent mut Table, String> {
-    let item = parent.entry(name).or_insert_with(|| Item::Table(Table::new()));
+    // 只有子表格的上層不寫出自己的標題
+    let item = parent.entry(name).or_insert_with(|| {
+        let mut new = Table::new();
+        new.set_implicit(true);
+        Item::Table(new)
+    });
     item.as_table_mut().ok_or_else(|| format!("{name} 不是 [{name}] 區段，請手動修改"))
 }
 

@@ -64,7 +64,10 @@
   - 額度用完時停下來（排隊中的訊息留著）；設定 `claude.on_limit = "resume"` 改成背景行程留著等重置，
     之後自動送一句「接著做」（狀態「等額度恢復」，按停止取消；重開機就不會接），排隊中的訊息在它之後送
   - 接續對話時系統提示的前綴保持不變，Claude Code 的快取才會命中
-- **設定**：終端機用哪個 App（或自訂指令）、資料夾、diff、純文字檔用哪個 App 開、commit 訊息的模型與提示詞
+- **設定**：分頁列在右側欄（終端機、背景執行、Commit 訊息、開啟方式、Plugins、Worktree 位置、匯入的資料夾、關於）；
+  切分頁時還沒儲存的改動會留著
+  - Plugins：本程式的功能清單，每一個有名稱、說明、tag 與大小（原始碼行數）；依 tag 篩選、搜尋；
+    點進去改它的 tag（逗號分隔，清空回到預設）與它自己的設定。目前只能看與設定，還不能停用
 - **命令列**：視窗做得到的事都有對應命令（含開著的視窗要顯示什麼），方便讓 AI 操作；對照見 [docs/cli.md](docs/cli.md)
 
 ## 安裝與使用
@@ -88,7 +91,7 @@ mise run app -- ui select <路徑>
 
 ## 設定
 
-左下角的「設定」頁（分終端機、背景執行、commit 訊息、開啟方式、匯入的資料夾；worktree 位置從 repo 右鍵「設定…」進去改），`config` 命令，或直接改 `~/.config/agent-management/config.toml`（視窗存檔時保留你寫的註解）。沒有這個檔時全用預設值：
+左下角的「設定」頁（分頁在右側欄；某個 repo 的 worktree 位置也能從 repo 右鍵「設定…」進去改），`config` 命令，或直接改 `~/.config/agent-management/config.toml`（視窗存檔時保留你寫的註解）。沒有這個檔時全用預設值：
 
 ```toml
 [terminal]
@@ -113,6 +116,9 @@ diff = ""                  # 之後的檢視功能用
 
 [open.files]               # 副檔名 → App，優先於 text（只能直接改這個檔或用 `config`，設定頁不列）
 # md = "TextEdit"
+
+[plugins.tags]             # 改過 tag 的 plugin；沒列的用預設（`plugin list` 看 id）
+# todo = ["常用"]
 
 [commit]                   # AI 產生 commit message
 model = "haiku"

@@ -23,6 +23,8 @@ export component TitleBar inherits Rectangle {
     // 下面左右側欄實際的寬度，標題區的兩格跟著對齊
     in property <length> left-width;
     in property <length> right-width;
+    // 設定頁：右側那一格換成標題，分頁在右側欄裡
+    in property <bool> settings-mode;
     // 選到 session 時：它的狀態
     in property <bool> has-session;
     in property <bool> session-running;
@@ -74,7 +76,7 @@ export component TitleBar inherits Rectangle {
             width: parent.width - left-cell.width - right-cell.width;
             HorizontalLayout {
                 alignment: end;
-                padding-right: Inspector.right-open ? 10px : 44px;
+                padding-right: Inspector.right-open || root.settings-mode ? 10px : 44px;
                 spacing: 6px;
                 if root.place-kind != "": NavButton {
                     icon: @image-url("../icons/session.svg");
@@ -128,7 +130,7 @@ export component TitleBar inherits Rectangle {
                     }
                 }
             }
-            if !Inspector.right-open: IconButton {
+            if !Inspector.right-open && !root.settings-mode: IconButton {
                 icon: @image-url("../icons/panel-right.svg");
                 label: "展開右側欄";
                 x: parent.width - self.width - 10px;
@@ -142,10 +144,18 @@ export component TitleBar inherits Rectangle {
         // 右側欄那一格：分頁圖示靠左，收合按鈕在右端
         right-cell := Rectangle {
             x: parent.width - self.width;
-            width: Inspector.right-open ? root.right-width : 0px;
-            visible: Inspector.right-open;
+            width: Inspector.right-open || root.settings-mode ? root.right-width : 0px;
+            visible: Inspector.right-open || root.settings-mode;
             background: Theme.sidebar;
-            HorizontalLayout {
+            if root.settings-mode: Text {
+                x: 22px;
+                height: parent.height;
+                vertical-alignment: center;
+                text: "設定分頁";
+                color: Theme.secondary;
+                font-size: Theme.font-body;
+            }
+            if !root.settings-mode: HorizontalLayout {
                 padding-left: 10px;
                 padding-right: 10px;
                 spacing: 2px;

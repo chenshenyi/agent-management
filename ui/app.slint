@@ -7,7 +7,8 @@ import { SessionDialog } from "dialogs/session.slint";
 import { PromptDialog } from "dialogs/prompt.slint";
 import { ReplaceDialog } from "dialogs/replace.slint";
 import { SettingsPage } from "pages/settings/page.slint";
-import { LocationRow, RootRow, SettingRow, Settings } from "pages/settings/state.slint";
+import { SettingsNav } from "pages/settings/nav.slint";
+import { LocationRow, PageRow, PluginRow, RootRow, SettingRow, Settings, PageRow, PluginRow } from "pages/settings/state.slint";
 import { WorktreeDialog } from "dialogs/worktree.slint";
 import { DirectoryPane } from "pages/directory.slint";
 import { DetailPane } from "pages/session.slint";
@@ -23,7 +24,7 @@ import { Completion, Insert } from "controls/completion.slint";
 import { Quote } from "controls/quote.slint";
 import { Resizer } from "controls/resizer.slint";
 
-export { Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, AgentRow, SettingRow, Settings }
+export { Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, ChangeRow, CommitRow, Detail, FileRow, HitRow, Inspector, PastRow, TodoRow, ViewRow, Dialogs, DialogKind, LocationRow, Place, RootRow, Row, AgentRow, SettingRow, Settings, PageRow, PluginRow }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -94,6 +95,7 @@ export component AppWindow inherits Window {
         has-session: root.detail.id != "";
         left-width: sidebar.width;
         right-width: inspector.width;
+        settings-mode: root.page == 1;
         session-running: root.detail.running;
         session-in-terminal: root.detail.in-terminal;
         session-open => {
@@ -257,11 +259,17 @@ export component AppWindow inherits Window {
         }
 
         inspector := InspectorPanel {
-            min-width: Inspector.right-open ? 260px : 0px;
-            preferred-width: Inspector.right-open ? Inspector.right-width : 0px;
+            // 設定頁的分頁清單也放這裡，收合時照樣要出現
+            property <bool> shown: Inspector.right-open || root.page == 1;
+            min-width: self.shown ? 260px : 0px;
+            preferred-width: self.shown ? Inspector.right-width : 0px;
             max-width: self.preferred-width;
             horizontal-stretch: 0;
-            visible: Inspector.right-open;
+            visible: self.shown;
+            if root.page == 1: SettingsNav {
+                width: parent.width;
+                height: parent.height;
+            }
             Resizer {
                 x: 0;
                 height: parent.height;

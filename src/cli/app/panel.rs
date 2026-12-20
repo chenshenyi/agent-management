@@ -4,9 +4,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
+use clap::builder::PossibleValuesParser;
 
 use crate::actions::Context;
 use crate::model::panel::{AwakeMode, Command, DisplayItem, GitSection, ListStyle, Panel, Side, Tab};
+use crate::model::plugins;
+use crate::model::settings::PAGES;
 use crate::system::problem::{Outcome, Problem};
 
 #[derive(Debug, Subcommand)]
@@ -20,6 +23,12 @@ pub enum Ui {
         /// 停在這個 repo 的 worktree 位置
         #[arg(long)]
         repo: Option<PathBuf>,
+        /// 停在哪一個分頁
+        #[arg(long, value_parser = PossibleValuesParser::new(PAGES.map(|(id, _)| id)))]
+        section: Option<String>,
+        /// 打開某個 plugin 的頁面
+        #[arg(long)]
+        plugin: Option<String>,
     },
     /// 重新掃描資料夾
     Rescan,
@@ -101,7 +110,13 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
             Command::Select { target }
         }
         Ui::Toggle { path } => Command::Toggle { target: canonical(&path)? },
-        Ui::Settings { repo } => Command::Settings { repository: repo.as_deref().map(canonical).transpose()? },
+        Ui::Settings { repo, section, plugin } => {
+            if let Some(id) = plugin.as_deref().filter(|id| !plugins::exists(id)) {
+                return Err(Problem::Refused(format!("沒有這個 plugin：{id}")));
+            }
+            let repository = repo.as_deref().map(canonical).transpose()?;
+            Command::Settings { repository, section, plugin }
+        }
         Ui::Rescan => Command::Rescan,
         Ui::Usage => Command::Usage,
         Ui::Compose { text } => Command::Compose { text },
