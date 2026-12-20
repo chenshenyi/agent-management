@@ -109,3 +109,15 @@ pub struct Chip {
     pub path: String,
     pub text: String,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Method;
+
+    /// 裝好的外部 plugin 靠這些字認得請求
+    #[test]
+    fn method_names_are_part_of_the_protocol() {
+        let names = [Method::Statusbar, Method::Card, Method::Tab, Method::Action].map(Method::name);
+        assert_eq!(names, ["statusbar", "card", "tab", "action"]);
+    }
+}

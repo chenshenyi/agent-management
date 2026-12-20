@@ -45,7 +45,9 @@
 - 權限：`read:workspace`、`write:workspace`、`network`、`signal`、`exec:git|date|caffeinate|pgrep|kill`；規則在 `crates/features/market/src/sandbox.rs`。
 - 安裝：`cargo install --locked --path`，裝在 data 底下；釘住預覽時的 commit。git 只走 https、ssh、本機路徑。
 - 每次請求開一次行程：stdin 一個 JSON（`protocol`、`method`、`data`，視情況 `action`、`targets`），stdout 一個 JSON
-  （`text`、`lines`、`actions`、`message`、`chips`；分頁是 `placeholder`、`rows`、`open`）；10 秒沒結束就停掉，最多讀 64 KiB。型別在 `crates/features/market/src/external.rs`。
+  （`text`、`lines`、`actions`、`message`、`chips`；分頁是 `placeholder`、`rows`、`open`）；10 秒沒結束就停掉，最多讀 64 KiB。
+  選填的 `active`（狀態列那一格標成作用中）與 `actions[].checked`（目前選中的項目）不給就是假。
+- 回答的型別在 `crates/plugin-api`，說明檔與請求的在 `crates/features/market/src/external.rs`。
 - 需要常駐的東西（終端機）這個協定做不到，之後要加長連線的方法。
 
 關鍵：**plugin 不碰 Slint，只交出資料；畫面由主程式畫。** 上面的 Slint 限制因此一起解掉，之後真的要做執行時載入，介面也跨得過去。
@@ -109,7 +111,7 @@ pub trait Plugin: Send {
 ## 內建功能的套件
 
 能脫離主程式的部分放在 `crates/features/<名稱>/`，共用的錯誤型別、XDG 位置與外部指令在 `crates/core/`；清單見 [development.md](development.md)。
-功能套件彼此不依賴；需要錯誤型別、路徑或外部指令的只依賴 `core`。
+功能套件彼此不依賴，只依賴 `core`（錯誤型別、路徑、外部指令）與 `plugin-api`。
 
 留在主程式的：畫面、命令列、`actions/` 的串接，以及 session、worktree、資料夾樹這些核心資料。
 拆套件只分開原始碼與依賴方向；停用內建功能時畫面與背景工作停掉，程式仍編進執行檔。
