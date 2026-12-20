@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle as _, StyledText};
 
-use super::view::list;
+use super::view::{list, sync};
 use crate::gui::highlight::{self, Languages};
 use crate::gui::ui::{AppWindow, MarkdownBlock, MarkdownColumn, Reply};
 use crate::gui::{Gui, inspector};
@@ -102,17 +102,28 @@ impl Links {
 }
 
 /// 回覆或資料夾變了才重排：每次重讀都換掉的話，捲動位置會回到開頭
-pub fn show(state: &State, window: &AppWindow, source: &str, directory: &Path, languages: &Arc<Languages>) {
+pub fn show(state: &State, window: &AppWindow, replies: &[String], directory: &Path, languages: &Arc<Languages>) {
     let reply = window.global::<Reply<'_>>();
     let mut links = state.0.borrow_mut();
-    if reply.get_source() == source && links.directory == directory && Arc::ptr_eq(&links.languages, languages) {
+    // 用不會出現在文字裡的分隔字元接起來當快取的鍵
+    let source = replies.join("\u{1e}");
+    if reply.get_source() == source.as_str() && links.directory == directory && Arc::ptr_eq(&links.languages, languages)
+    {
         return;
     }
     let languages = Arc::clone(languages);
     *links = Links { directory: directory.to_path_buf(), files: Vec::new(), languages };
     reply.set_source(source.into());
-    let blocks = am_markdown::blocks(source).into_iter().map(|found| links.block(found)).collect();
-    reply.set_blocks(list(blocks));
+    // 一則一則切，沒收尾的程式碼區塊才不會吃到下一則；之間畫分隔線
+    let mut blocks = Vec::new();
+    for (index, one) in replies.iter().enumerate() {
+        if index > 0 {
+            blocks.push(links.block(Block::Rule));
+        }
+        blocks.extend(am_markdown::blocks(one).into_iter().map(|found| links.block(found)));
+    }
+    // 原地改：回覆一段段長出來時捲動位置不動
+    sync(&reply.get_blocks(), blocks, PartialEq::eq, |model| reply.set_blocks(model));
 }
 
 /// 回覆是 agent 寫的：網頁連結只開 `http(s)`，檔案只在本程式的檔案畫面裡看

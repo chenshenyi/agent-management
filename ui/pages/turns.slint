@@ -1,0 +1,76 @@
+// 對話分頁：分頁列與這一頁送出的訊息；回覆在 session.slint 的卡片裡
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { Card } from "../controls/card.slint";
+import { Body, Caption } from "../controls/field.slint";
+import { Select } from "../controls/select.slint";
+
+export global Conversation {
+    // 停用分頁時只顯示最後一則回覆
+    in property <bool> paged;
+    // 每一問的編號、時間與第一行
+    in property <[string]> titles;
+    in-out property <int> current;
+    in property <string> question;
+    // 這一頁的回覆原文（沒排版時用）
+    in property <string> answer;
+    // 第幾頁（從 0 起）；-1 是最新
+    callback go(int);
+}
+
+export component Pager inherits HorizontalLayout {
+    spacing: 6px;
+    ActionButton {
+        text: "‹ 上一問";
+        kind: ButtonStyle.ghost;
+        enabled: Conversation.current > 0;
+        clicked => {
+            Conversation.go(Conversation.current - 1);
+        }
+    }
+    Select {
+        horizontal-stretch: 1;
+        model: Conversation.titles;
+        current-index <=> Conversation.current;
+        selected => {
+            Conversation.go(self.current-index);
+        }
+    }
+    ActionButton {
+        text: "下一問 ›";
+        kind: ButtonStyle.ghost;
+        enabled: Conversation.current + 1 < Conversation.titles.length;
+        clicked => {
+            Conversation.go(Conversation.current + 1);
+        }
+    }
+    // 在看舊的那一問時，新的回覆不會把人帶走
+    if Conversation.current + 1 < Conversation.titles.length: ActionButton {
+        text: "到最新";
+        clicked => {
+            Conversation.go(-1);
+        }
+    }
+}
+
+export component Question inherits Card {
+    VerticalLayout {
+        padding: 16px;
+        spacing: 8px;
+        Caption {
+            text: "你送出的訊息";
+            font-weight: 600;
+        }
+        // 很長的訊息在框裡捲
+        ScrollView {
+            height: min(160px, asked.preferred-height + 4px);
+            VerticalLayout {
+                alignment: start;
+                asked := Body {
+                    text: Conversation.question;
+                }
+            }
+        }
+    }
+}

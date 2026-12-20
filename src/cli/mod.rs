@@ -44,8 +44,8 @@ enum Action {
     New(session::New),
     /// 列出 session
     List,
-    /// 顯示一個 session 的回報
-    Show { id: String },
+    /// 顯示一個 session 的回報；加 `--turns` 或 `--turn N` 看每一問與回覆
+    Show(session::Show),
     /// 給既有的 session 下一段指示
     Send {
         id: String,
@@ -212,7 +212,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Tree { filter } => workspace::tree(&context, output, filter.as_deref().unwrap_or_default()),
         Action::New(new) => session::new(&context, output, new),
         Action::List => session::list(&context, output),
-        Action::Show { id } => session::show(&context, output, &id),
+        Action::Show(args) => session::show(&context, output, &args),
         Action::Send { id, prompt, attach } => session::send(&context, output, &id, &prompt, &attach),
         Action::Queue { id, remove, run } => session::queue(&context, output, &id, remove, run),
         Action::Open { id, stop } => session::open(&context, &id, stop),
@@ -263,6 +263,7 @@ fn require_plugin(context: &Context, action: &Action) -> Outcome {
         ("past", matches!(action, Action::History { .. } | Action::Forget { .. } | Action::Adopt { .. })),
         ("completion", matches!(action, Action::Commands { .. })),
         ("snapshots", matches!(action, Action::Snapshots { .. })),
+        ("turns", matches!(action, Action::Show(args) if args.conversation())),
     ];
     owners.iter().filter(|(_, owned)| *owned).try_for_each(|(id, _)| plugins::require(context, id))
 }

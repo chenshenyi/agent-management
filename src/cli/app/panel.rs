@@ -37,6 +37,8 @@ pub enum Ui {
     Rescan,
     /// 打開用量頁
     Usage,
+    /// 目前 session 的對話換到第幾問；不給是最新
+    Turn { page: Option<usize> },
     /// 把文字接到目前 session 的輸入框後面（檔案檢視反白後的「送到對話框」）
     Compose { text: String },
     /// 不休眠：`display` 螢幕保持亮、`system` 螢幕可關閉、`off` 照系統設定
@@ -125,6 +127,7 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         }
         Ui::Rescan => Command::Rescan,
         Ui::Usage => Command::Usage,
+        Ui::Turn { page } => Command::Turn { page },
         Ui::Compose { text } => Command::Compose { text },
         Ui::Awake { mode } => Command::Awake { mode },
         Ui::Show { side } => Command::Sidebar { side, open: true },

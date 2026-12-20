@@ -305,7 +305,10 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(on_stop, |target| {
         with_session(&target, "停止中…", open::stop, |_, ()| ());
     });
-    on!(on_send, |target, prompt| send(&target, &prompt));
+    on!(on_send, |target, prompt| {
+        target.turns.go(None);
+        send(&target, &prompt);
+    });
     on!(on_unqueue, |target, position| unqueue(&target, position));
     on!(on_decide, |target, request, allow| decide(&target, request.to_string(), allow));
     on!(on_choose_model, |target, name| choose(&target, Some(name.as_str()), None));

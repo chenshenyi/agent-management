@@ -1,0 +1,232 @@
+//! 對話紀錄分成一問一答：使用者送出的訊息，和它之後 claude 說的每一段文字（不含工具呼叫與思考）。
+//! 紀錄檔只會往後加，所以記住讀到哪裡，之後只讀新的部分。
+
+use std::fs::File;
+use std::io::{Read as _, Seek as _, SeekFrom};
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+
+/// 一次問答
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Turn {
+    /// 送出的訊息；紀錄從中間開始時是空的
+    pub question: String,
+    /// 照順序的回覆文字
+    pub replies: Vec<String>,
+    /// 送出時間（RFC 3339）
+    pub at: String,
+}
+
+/// 使用者訊息裡的文字；圖片寫成 `[圖片]`。工具結果不是使用者說的話
+fn text_of(content: &Value) -> Option<String> {
+    match content {
+        Value::String(text) => Some(text.clone()),
+        Value::Array(blocks) => {
+            let parts: Vec<&str> = blocks
+                .iter()
+                .filter_map(|block| match block.get("type")?.as_str()? {
+                    "text" => block.get("text")?.as_str(),
+                    "image" => Some("[圖片]"),
+                    _ => None,
+                })
+                .collect();
+            (!parts.is_empty()).then(|| parts.join("\n"))
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::Object(_) => None,
+    }
+}
+
+fn tagged<'text>(text: &'text str, tag: &str) -> Option<&'text str> {
+    let (_, rest) = text.split_once(&format!("<{tag}>"))?;
+    rest.split_once(&format!("</{tag}>")).map(|(inside, _)| inside.trim())
+}
+
+/// 使用者打的訊息；系統塞進來的不算。斜線指令寫回 `/名稱 參數`
+fn typed(text: &str) -> Option<String> {
+    let text = text.trim();
+    if let Some(name) = tagged(text, "command-name") {
+        let arguments = tagged(text, "command-args").unwrap_or_default();
+        return Some(format!("{name} {arguments}").trim().to_owned());
+    }
+    let system = text.starts_with('<') || text.starts_with("Caveat:") || text.starts_with("[Request interrupted");
+    (!text.is_empty() && !system).then(|| text.to_owned())
+}
+
+fn flag(entry: &Value, name: &str) -> bool {
+    entry.get(name).and_then(Value::as_bool) == Some(true)
+}
+
+fn question(entry: &Value) -> Option<String> {
+    let hidden = ["isMeta", "isSidechain", "isCompactSummary", "isVisibleInTranscriptOnly"];
+    if hidden.iter().any(|name| flag(entry, name))
+        || entry.get("promptSource").and_then(Value::as_str) == Some("system")
+    {
+        return None;
+    }
+    match entry.get("type")?.as_str()? {
+        "user" => typed(&text_of(entry.get("message")?.get("content")?)?),
+        // 在終端機裡 agent 還在做事時打的字
+        "attachment" => {
+            let attached = entry.get("attachment")?;
+            let queued = attached.get("type")?.as_str()? == "queued_command"
+                && attached.get("commandMode").and_then(Value::as_str) == Some("prompt");
+            typed(&text_of(queued.then(|| attached.get("prompt")).flatten()?)?)
+        }
+        _ => None,
+    }
+}
+
+fn reply(entry: &Value) -> Option<String> {
+    if entry.get("type")?.as_str()? != "assistant" || flag(entry, "isSidechain") {
+        return None;
+    }
+    let blocks = entry.get("message")?.get("content")?.as_array()?;
+    let text: Vec<&str> = blocks
+        .iter()
+        .filter(|block| block.get("type").and_then(Value::as_str) == Some("text"))
+        .filter_map(|block| block.get("text")?.as_str())
+        .collect();
+    let text = text.join("\n");
+    (!text.trim().is_empty()).then(|| text.trim().to_owned())
+}
+
+/// 紀錄的一行加進 `turns`
+fn add(turns: &mut Vec<Turn>, line: &str) {
+    // 大多數的行是別的東西（工具輸出、請求內容），先擋掉才不必解析
+    let wanted = ["\"type\":\"user\"", "\"type\":\"assistant\"", "\"queued_command\""];
+    if !wanted.iter().any(|one| line.contains(one)) {
+        return;
+    }
+    let Ok(entry) = serde_json::from_str::<Value>(line) else {
+        return;
+    };
+    let at = entry.get("timestamp").and_then(Value::as_str).unwrap_or_default().to_owned();
+    if let Some(question) = question(&entry) {
+        turns.push(Turn { question, replies: Vec::new(), at });
+    } else if let Some(text) = reply(&entry) {
+        if turns.is_empty() {
+            turns.push(Turn { at, ..Turn::default() });
+        }
+        if let Some(last) = turns.last_mut() {
+            last.replies.push(text);
+        }
+    }
+}
+
+/// 一個紀錄檔讀到哪裡與目前的問答
+#[derive(Debug, Default)]
+pub struct Log {
+    path: PathBuf,
+    read: u64,
+    turns: Vec<Turn>,
+}
+
+impl Log {
+    #[must_use]
+    pub fn turns(&self) -> &[Turn] {
+        &self.turns
+    }
+
+    /// 讀新增的部分；換了檔案或檔案變短就從頭來。讀不到時維持原狀
+    pub fn refresh(&mut self, path: &Path) {
+        let Ok(mut file) = File::open(path) else {
+            return;
+        };
+        let length = file.metadata().map_or(0, |found| found.len());
+        if self.path != path || length < self.read {
+            *self = Self { path: path.to_path_buf(), ..Self::default() };
+        }
+        if length == self.read || file.seek(SeekFrom::Start(self.read)).is_err() {
+            return;
+        }
+        let mut bytes = Vec::new();
+        if file.take(length.saturating_sub(self.read)).read_to_end(&mut bytes).is_err() {
+            return;
+        }
+        // 最後一行可能還沒寫完，留到下一次
+        let Some(end) = bytes.iter().rposition(|&byte| byte == b'\n') else {
+            return;
+        };
+        let whole = bytes.get(..=end).unwrap_or_default();
+        for line in String::from_utf8_lossy(whole).lines() {
+            add(&mut self.turns, line);
+        }
+        self.read = self.read.saturating_add(u64::try_from(whole.len()).unwrap_or_default());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::{Log, Turn, add};
+
+    fn line(value: &serde_json::Value) -> String {
+        value.to_string()
+    }
+
+    fn user(content: &str) -> String {
+        line(&serde_json::json!({"type": "user", "message": {"content": content}, "timestamp": "t"}))
+    }
+
+    fn assistant(text: &str) -> String {
+        line(&serde_json::json!({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}))
+    }
+
+    fn questions(turns: &[Turn]) -> Vec<&str> {
+        turns.iter().map(|one| one.question.as_str()).collect()
+    }
+
+    #[test]
+    fn only_what_the_user_typed_starts_a_turn() {
+        let mut turns = Vec::new();
+        let lines = [
+            user("第一問"),
+            assistant("我看看"),
+            line(&serde_json::json!({"type": "user", "message": {"content": [{"type": "tool_result"}]}})),
+            line(&serde_json::json!({"type": "assistant", "message": {"content": [{"type": "tool_use"}]}})),
+            assistant("做完了"),
+            line(&serde_json::json!({"type": "user", "isMeta": true, "message": {"content": "meta"}})),
+            line(&serde_json::json!({"type": "user", "isCompactSummary": true, "message": {"content": "摘要"}})),
+            line(&serde_json::json!({"type": "user", "promptSource": "system", "message": {"content": "通知"}})),
+            line(
+                &serde_json::json!({"type": "assistant", "isSidechain": true, "message": {"content": [{"type": "text", "text": "子代理"}]}}),
+            ),
+            user("<local-command-stdout>x</local-command-stdout>"),
+            user("[Request interrupted by user]"),
+            user("<command-name>/review</command-name><command-args>high</command-args>"),
+            line(
+                &serde_json::json!({"type": "user", "message": {"content": [{"type": "image"}, {"type": "text", "text": "看圖"}]}}),
+            ),
+            line(
+                &serde_json::json!({"type": "attachment", "attachment": {"type": "queued_command", "commandMode": "prompt", "prompt": "插話"}}),
+            ),
+            "不是 JSON \"type\":\"user\"".to_owned(),
+        ];
+        for one in &lines {
+            add(&mut turns, one);
+        }
+        assert_eq!(questions(&turns), ["第一問", "/review high", "[圖片]\n看圖", "插話"]);
+        assert_eq!(turns[0].replies, ["我看看", "做完了"]);
+        assert!(turns[3].replies.is_empty(), "剛送出、還沒回覆的也是一頁");
+    }
+
+    #[test]
+    fn reads_only_what_was_appended() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("a.jsonl");
+        fs::write(&file, format!("{}\n{{\"type\":\"assi", user("問"))).unwrap();
+        let mut log = Log::default();
+        log.refresh(&file);
+        assert_eq!(questions(log.turns()), ["問"]);
+        assert!(log.turns()[0].replies.is_empty(), "沒寫完的那行先不算");
+        // 寫完剩下的部分
+        fs::write(&file, format!("{}\n{}\n", user("問"), assistant("答"))).unwrap();
+        log.refresh(&file);
+        assert_eq!(log.turns()[0].replies, ["答"]);
+        fs::write(&file, format!("{}\n", user("重來"))).unwrap();
+        log.refresh(&file);
+        assert_eq!(questions(log.turns()), ["重來"], "檔案變短就從頭讀");
+    }
+}

@@ -1,6 +1,7 @@
 //! session 的命令。
 
 use std::env;
+use std::iter;
 use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
@@ -16,6 +17,7 @@ use crate::model::session::State;
 use crate::model::session::claude;
 use crate::model::session::queue as pending;
 use am_chat::transcripts;
+use am_chat::turns::Log;
 use am_core::problem::{Outcome, Problem};
 
 #[derive(Debug, Args)]
@@ -110,7 +112,29 @@ pub fn list(context: &Context, output: Output) -> Outcome {
     Ok(())
 }
 
-pub fn show(context: &Context, output: Output, id: &str) -> Outcome {
+#[derive(Debug, Args)]
+pub struct Show {
+    id: String,
+    /// 列出每一問（讀 Claude Code 的對話紀錄）
+    #[arg(long)]
+    turns: bool,
+    /// 只看第幾問與它的回覆（從 1 起）
+    #[arg(long)]
+    turn: Option<usize>,
+}
+
+impl Show {
+    /// 是不是在看一問一答（屬於「對話分頁」plugin）
+    pub const fn conversation(&self) -> bool {
+        self.turns || self.turn.is_some()
+    }
+}
+
+pub fn show(context: &Context, output: Output, args: &Show) -> Outcome {
+    let id = args.id.as_str();
+    if args.conversation() {
+        return turns(context, output, id, args.turn);
+    }
     let found = context.store.find(id)?;
     let state = context.store.state(&found.id)?;
     let log = match state {
@@ -143,6 +167,38 @@ pub fn show(context: &Context, output: Output, id: &str) -> Outcome {
         lines.push(format!("\n{reply}"));
     }
     output.emit(&value, &lines);
+    Ok(())
+}
+
+fn turns(context: &Context, output: Output, id: &str, number: Option<usize>) -> Outcome {
+    let found = context.store.find(id)?;
+    let config = claude::config_directory(&context.local.home);
+    let mut log = Log::default();
+    if let Some(file) = transcripts::find_file(&config, &found.id) {
+        log.refresh(&file);
+    }
+    let all = log.turns().iter().enumerate().map(|(index, turn)| (index.saturating_add(1), turn));
+    let wanted: Vec<_> = all.filter(|(row, _)| number.is_none_or(|wanted| wanted == *row)).collect();
+    if let (Some(asked), true) = (number, wanted.is_empty()) {
+        return Err(Problem::Refused(format!("沒有第 {asked} 問（共 {} 問）", log.turns().len())));
+    }
+    let value = wanted
+        .iter()
+        .map(|(row, turn)| json!({ "turn": row, "at": turn.at, "question": turn.question, "replies": turn.replies }))
+        .collect();
+    // 沒指定哪一問時只列問題
+    let lines: Vec<String> = wanted
+        .iter()
+        .flat_map(|(row, turn)| {
+            let first = turn.question.lines().next().unwrap_or_default();
+            if number.is_none() {
+                vec![format!("{row}. {first}")]
+            } else {
+                iter::once(turn.question.clone()).chain(turn.replies.iter().map(|one| format!("\n{one}"))).collect()
+            }
+        })
+        .collect();
+    output.emit(&Value::Array(value), &lines);
     Ok(())
 }
 

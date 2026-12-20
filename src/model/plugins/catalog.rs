@@ -30,7 +30,7 @@ const fn language(id: &'static str, title: &'static str, sources: &'static [&'st
     Plugin { id, title, description: "這個語言的語法上色", tags, sources, requires: &["highlight"] }
 }
 
-pub const PLUGINS: [Plugin; 31] = [
+pub const PLUGINS: [Plugin; 32] = [
     plugin(
         "agent",
         "背景執行",
@@ -100,6 +100,13 @@ pub const PLUGINS: [Plugin; 31] = [
     language("lang-config", "JSON／TOML／YAML", &["crates/features/highlight/languages/config.toml"]),
     language("lang-markdown", "Markdown", &["crates/features/highlight/languages/markdown.toml"]),
     language("lang-other", "其他語言", &["crates/features/highlight/languages/other.toml"]),
+    plugin(
+        "turns",
+        "對話分頁",
+        "一問一頁：送出的訊息與之後的每段回覆，可以往回翻",
+        &["中間區", "claude"],
+        &["crates/features/chat/src/turns.rs", "src/gui/main/turns.rs", "ui/pages/turns.slint"],
+    ),
     plugin(
         "quote",
         "送到對話框",

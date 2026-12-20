@@ -119,6 +119,10 @@ pub enum Command {
     Rescan,
     /// 打開用量頁
     Usage,
+    /// 對話分頁換到第幾問（從 1 起）；`None` 是最新
+    Turn {
+        page: Option<usize>,
+    },
     /// 把文字接到目前 session 的輸入框後面
     Compose {
         text: String,

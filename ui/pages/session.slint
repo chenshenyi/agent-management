@@ -7,6 +7,7 @@ import { Attach, AttachBar } from "../controls/attach.slint";
 import { Completion, CompletionList } from "../controls/completion.slint";
 import { Quote } from "../controls/quote.slint";
 import { Markdown } from "markdown.slint";
+import { Conversation, Pager, Question } from "turns.slint";
 import { Features } from "features.slint";
 
 // 回覆與這一次的說明：各自一張卡片
@@ -60,6 +61,11 @@ export component DetailPane inherits Rectangle {
         follow-up.place(insert.text, insert.cursor);
     }
 
+    // 換頁回到最上面；同一頁重讀時留在原處
+    private property <int> shown-page: Conversation.current;
+    changed shown-page => {
+        replies.content-y = 0px;
+    }
     // 開在終端機時不能送；背景執行中送的會排隊
     private property <bool> open: !detail.in-terminal;
     private property <bool> resumable: !detail.running && detail.queued.length > 0;
@@ -77,7 +83,9 @@ export component DetailPane inherits Rectangle {
             text: root.detail.state;
         }
 
-        ScrollView {
+        if Conversation.titles.length > 1: Pager { }
+
+        replies := ScrollView {
             VerticalLayout {
                 alignment: start;
                 spacing: 16px;
@@ -85,9 +93,10 @@ export component DetailPane inherits Rectangle {
                 // 卡片跟下面的輸入框對齊；左右 1px 給卡片的框線
                 padding-left: 1px;
                 padding-right: 1px;
-                if root.detail.last-reply != "": Section {
-                    heading: "最後一則回覆";
-                    body: root.detail.last-reply;
+                if Conversation.question != "": Question { }
+                if Conversation.answer != "": Section {
+                    heading: Conversation.paged ? "回覆" : "最後一則回覆";
+                    body: Conversation.answer;
                     formatted: Features.markdown;
                 }
                 if root.detail.notice != "": Section {

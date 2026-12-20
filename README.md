@@ -1,6 +1,6 @@
 # Agent Management
 
-在 Mac 上管理多個 repo、worktree 與 Claude Code agent。agent 在背景無頭執行，你只看它對話裡的最後一則回覆；
+在 Mac 上管理多個 repo、worktree 與 Claude Code agent。agent 在背景無頭執行，你看的是每一問與它的回覆；
 想親自接手時，才在終端機用 `claude --resume` 打開那段對話。
 
 ## 功能樹
@@ -26,7 +26,9 @@
 - **中間區**
   - 資料夾、repo、worktree 頁：歷史 session，列出 Claude Code 在這個資料夾做過的對話（包含不是從本程式開的）、
     每段最後一則 AI 回覆的開頭；「接續」納入側欄、「查看」跳到它、「移除」移到垃圾桶。worktree 頁最上面是「掛在」與移除
-  - session 頁：狀態與最後一則回覆（直接讀 Claude Code 存在磁碟上的對話紀錄，不要求 agent 用特定格式回報）；
+  - session 頁：一問一頁，上面是你送出的訊息，下面是之後 claude 說的每一段文字（不含工具呼叫與思考），直接讀 Claude Code
+    存在磁碟上的對話紀錄，不要求 agent 用特定格式回報。預設停在最新一問；「上一問」「下一問」或下拉清單往回翻，看舊的時候有新回覆不會把你帶走。
+    停用「對話分頁」plugin 就只顯示最後一則回覆；
     回覆照 markdown 排版（標題、清單、表格、程式碼、引用），點網頁連結用瀏覽器開；指到 session 資料夾裡檔案的路徑（`src/a.rs`、
     `src/a.rs:12`、相對連結）點了在檔案畫面打開。想看原文就停用「Markdown 回覆」plugin；
     下面的輸入框回覆或追加指示，在背景執行（Enter 換行、Shift+Enter 送出；內容超出時右邊有捲動指示）；

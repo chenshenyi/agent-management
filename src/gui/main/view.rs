@@ -12,6 +12,7 @@ use super::super::ui::{AppWindow, Detail, Inspector, Place};
 use super::cards::{self, Chips};
 use super::events::DIRECTORY_PREFIX;
 use super::reply;
+use super::turns::{self, Conversations, Page};
 use crate::actions::Context;
 use crate::actions::config as actions;
 use crate::actions::session::approval;
@@ -24,11 +25,7 @@ use crate::model::session::queue;
 use crate::model::workspace::tree::{self, Item, Line, Snapshot};
 use crate::model::workspace::{Workspace, arrange};
 use am_chat::approval::Ask;
-use am_chat::transcripts;
 use am_core::problem::Outcome;
-
-/// session 頁最多顯示最後回覆的幾個字
-const REPLY_CHARS: usize = 2000;
 
 fn text(path: &Path) -> SharedString {
     path.to_string_lossy().as_ref().into()
@@ -67,11 +64,10 @@ pub fn sync<T: Clone + 'static>(
 }
 
 fn detail(shown: Shown) -> Detail {
-    let Shown { session, state, log, last_reply, model, effort, queued, ask } = shown;
+    let Shown { session, state, log, model, effort, queued, ask, .. } = shown;
     let mut detail = Detail {
         id: session.id.as_str().into(),
         title: session.title.as_str().into(),
-        last_reply: last_reply.chars().take(REPLY_CHARS).collect::<String>().into(),
         state: state.label().into(),
         model: if model.is_empty() { "預設".into() } else { model.into() },
         effort: if effort.is_empty() { "預設".into() } else { effort.into() },
@@ -101,8 +97,8 @@ struct Shown {
     session: Session,
     state: State,
     log: String,
-    /// 對話裡最後一則 AI 回覆（可能是空的）
-    last_reply: String,
+    /// 目前看的那一問與它的回覆
+    page: Page,
     /// 下一次啟動會用的模型與 effort（session 自己選的，沒有就照設定）；空的是照 Claude Code 自己的
     model: String,
     effort: String,
@@ -126,6 +122,7 @@ pub fn compute(
     collapsed: &BTreeSet<String>,
     filter: &str,
     selected: String,
+    conversations: &Conversations,
 ) -> Outcome<Frame> {
     let mut sessions = Vec::new();
     for session in context.store.list()? {
@@ -151,14 +148,14 @@ pub fn compute(
                 }
             };
             let config = claude::config_directory(&context.local.home);
-            let last_reply = transcripts::last_reply_of(&config, &session.id).unwrap_or_default();
+            let page = conversations.page(context, &config, &session.id, state);
             let inherited = actions::config_for(context, &session.directory).claude;
             let chosen = claude::for_session(&inherited, &session);
             let model = chosen.model.unwrap_or_default();
             let queued = queue::load(&context.store, &session.id)?;
             let queued = queued.iter().map(|one| one.prompt.lines().next().unwrap_or_default().into()).collect();
             let ask = approval::pending(context, &session.id);
-            Some(Shown { session, state, log, last_reply, model, effort: chosen.effort, queued, ask })
+            Some(Shown { session, state, log, page, model, effort: chosen.effort, queued, ask })
         } else {
             None
         };
@@ -171,9 +168,11 @@ pub fn apply(window: &AppWindow, frame: Frame, chips: &Chips<'_>, replies: &repl
     sync(&window.get_rows(), rows, cards::same, |new| window.set_rows(new));
     window.set_selected(frame.selected.as_str().into());
     let directory = frame.detail.as_ref().map_or_default(|one| one.session.directory.clone());
-    let shown = frame.detail.map_or_default(detail);
-    reply::show(replies, window, &shown.last_reply, &directory, languages);
-    window.set_detail(shown);
+    let empty = Page::default();
+    let page = frame.detail.as_ref().map_or(&empty, |one| &one.page);
+    turns::show(window, page);
+    reply::show(replies, window, &page.replies, &directory, languages);
+    window.set_detail(frame.detail.map_or_default(detail));
 }
 
 fn session_key(id: &str) -> String {

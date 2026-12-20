@@ -33,7 +33,7 @@ use main::features;
 use main::monitors::forge::Forge;
 use main::monitors::tracking::Tracking;
 use main::monitors::usage;
-use main::{completion, events, external, quote, reply, view};
+use main::{completion, events, external, reply, turns, view};
 use ui::{AppWindow, Attach, Completion, Detail, Dialogs, Inspector, Place};
 
 /// 選取之後多久再做資料夾頁與右側欄
@@ -85,6 +85,7 @@ struct Gui {
     /// 外部 plugin
     addons: addons::State,
     reply: reply::State,
+    turns: Arc<turns::Conversations>,
     languages: highlight::Cache,
     panel: Panel,
     /// 持有期間命令列知道視窗開著
@@ -143,8 +144,9 @@ impl Gui {
             self.selected.borrow().clone()
         };
         let sender = self.frames.0.clone();
+        let turns = Arc::clone(&self.turns);
         drop(thread::spawn(move || {
-            let frame = view::compute(&context, &snapshot, &collapsed, filter.as_str(), selected);
+            let frame = view::compute(&context, &snapshot, &collapsed, filter.as_str(), selected, &turns);
             drop(sender.send(frame.map(|one| if settings { one.folders_only() } else { one })));
         }));
     }
@@ -332,6 +334,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         settings_target: RefCell::default(),
         addons: addons::State::default(),
         reply: reply::State::default(),
+        turns: Arc::default(),
         languages: highlight::Cache::default(),
         panel,
         _window_lock: window_lock,
@@ -342,8 +345,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     usage::bind(&window, &gui);
     completion::bind(&window, &gui);
     addons::bind(&window, &gui);
-    quote::bind(&window, &gui);
-    reply::bind(&window, &gui);
+    turns::bind(&window, &gui);
     dialogs::bind(&window, &gui);
     settings::bind(&window, &gui);
     inspector::bind(&window, &gui);
