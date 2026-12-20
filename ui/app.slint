@@ -160,6 +160,7 @@ export component AppWindow inherits Window {
             rescan => {
                 root.rescan();
             }
+            settings-open: root.page == 1;
             settings => {
                 root.settings();
             }

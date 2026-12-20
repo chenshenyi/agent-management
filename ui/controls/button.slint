@@ -23,9 +23,12 @@ export component ActionButton inherits Rectangle {
     in property <bool> has-icon: false;
     in property <ButtonStyle> kind: ButtonStyle.normal;
     in property <bool> enabled: true;
+    // 開關式按鈕目前開著（只有 ghost 樣式有外觀）
+    in property <bool> checked;
     callback clicked();
     accessible-role: button;
     accessible-label: root.text;
+    accessible-checked: root.checked;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
     height: Theme.control-height;
@@ -36,13 +39,13 @@ export component ActionButton inherits Rectangle {
     background: !enabled ? (filled || kind == ButtonStyle.normal ? Theme.field : transparent)
         : kind == ButtonStyle.primary ? (touch.pressed ? Theme.accent.darker(0.15) : Theme.accent)
         : kind == ButtonStyle.danger ? (touch.has-hover ? Theme.danger-soft.with-alpha(0.25) : Theme.danger-soft)
-        : kind == ButtonStyle.ghost ? (touch.has-hover ? Theme.control : transparent)
+        : kind == ButtonStyle.ghost ? (root.checked ? Theme.accent-soft : touch.has-hover ? Theme.control : transparent)
         : (touch.has-hover ? Theme.control-hover : Theme.control);
     animate background { duration: 100ms; }
     private property <color> foreground: !enabled ? Theme.tertiary
         : kind == ButtonStyle.primary ? Theme.on-accent
         : kind == ButtonStyle.danger ? Theme.danger
-        : kind == ButtonStyle.ghost ? Theme.secondary
+        : kind == ButtonStyle.ghost ? (root.checked ? Theme.accent : Theme.secondary)
         : Theme.text;
     HorizontalLayout {
         padding-left: 14px;

@@ -313,6 +313,7 @@ export component Sidebar inherits Rectangle {
     callback add-root();
     callback rescan();
     callback settings();
+    in property <bool> settings-open;
     callback filter-changed();
     callback row-action(string, string);
 
@@ -429,6 +430,7 @@ export component Sidebar inherits Rectangle {
                 has-icon: true;
                 icon: @image-url("../icons/gear.svg");
                 kind: ButtonStyle.ghost;
+                checked: root.settings-open;
                 clicked => {
                     root.settings();
                 }

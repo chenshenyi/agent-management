@@ -104,7 +104,7 @@ mise run app -- ui select <路徑>
 
 ## 設定
 
-左下角的「設定」頁（分頁在右側欄；左側欄點資料夾或 repo 改它自己的設定），`config` 命令，或直接改 `~/.config/agent-management/config.toml`（視窗存檔時保留你寫的註解）。沒有這個檔時全用預設值：
+左下角的「設定」按鈕打開設定頁、再按一次離開（分頁在右側欄；左側欄點資料夾或 repo 改它自己的設定），`config` 命令，或直接改 `~/.config/agent-management/config.toml`（視窗存檔時保留你寫的註解）。沒有這個檔時全用預設值：
 
 ```toml
 [terminal]

@@ -104,7 +104,7 @@ pub fn select(gui: &Gui, directory: Option<PathBuf>) {
     }
     let settings = window.global::<Settings<'_>>();
     if !rows::changes(&window).is_ok_and(|found| found.is_empty()) {
-        settings.set_message("這一頁有還沒儲存的改動；先儲存，或按關閉放棄".into());
+        settings.set_message("這一頁有還沒儲存的改動；先儲存，或再按一次「設定」放棄".into());
         return;
     }
     gui.settings_target.replace(directory);
@@ -136,7 +136,7 @@ pub fn leave(window: &AppWindow) {
     window.set_page(0);
 }
 
-/// 「關閉」：沒有改動直接離開，有的話先問要不要放棄
+/// 離開設定頁：沒有改動直接離開，有的話先問要不要放棄
 fn close(gui: &Gui, window: &AppWindow) {
     if rows::changes(window).is_ok_and(|found| found.is_empty()) {
         leave(window);
@@ -237,7 +237,14 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         }};
     }
     let settings = window.global::<Settings<'_>>();
-    on!(window, on_settings, |target, _shown| show(&target, None, None, None));
+    // 同一顆「設定」按鈕打開與離開
+    on!(window, on_settings, |target, shown| {
+        if shown.get_page() == PAGE_SETTINGS {
+            close(&target, &shown);
+        } else {
+            show(&target, None, None, None);
+        }
+    });
     on!(window, on_deselect, |target, shown| {
         if shown.get_page() == PAGE_SETTINGS {
             select(&target, None);
@@ -248,7 +255,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(settings, on_trust_folder, |target, shown| trust(&target, &shown));
     on!(settings, on_remove_worktree, |target, shown, path| remove_worktree(&target, &shown, &path));
     on!(settings, on_save, |target, shown| save(&target, &shown));
-    on!(settings, on_close, |target, shown| close(&target, &shown));
     on!(settings, on_reload, |target, shown| finish(&target, &shown, Ok(()), ""));
     on!(settings, on_show_section, |target, _shown, section| show(&target, None, Some(&section), None));
     on!(settings, on_filter_plugins, |target, shown| {
