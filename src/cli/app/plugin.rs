@@ -6,7 +6,7 @@ use clap::Subcommand;
 use serde_json::{Value, json};
 
 use super::market;
-use crate::actions::market as installer;
+use crate::actions::plugins as installer;
 use crate::actions::{Context, plugins};
 use crate::cli::output::Output;
 use crate::model::plugins::{Entry, filtered, matches, removable, size_text};

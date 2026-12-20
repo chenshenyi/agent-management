@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use slint::{Model as _, ModelRc, SharedString};
 
-use super::forge::{Forge, Lookup};
-use super::tracking::Tracking;
+use super::monitors::forge::{Forge, Lookup};
+use super::monitors::tracking::Tracking;
 use super::view::Frame;
 use super::view::list;
 use crate::gui::ui::{AgentRow, AppWindow, Row};

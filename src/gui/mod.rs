@@ -29,9 +29,10 @@ use crate::model::workspace::tree::Snapshot;
 use crate::system::problem::{Outcome, Problem};
 use main::cards::{self, Chips};
 use main::features;
-use main::forge::Forge;
-use main::tracking::Tracking;
-use main::{completion, events, external, quote, system, usage, view};
+use main::monitors::forge::Forge;
+use main::monitors::tracking::Tracking;
+use main::monitors::{system, usage};
+use main::{completion, events, external, quote, view};
 use ui::{AppWindow, Attach, Completion, Detail, Dialogs, Inspector, Place};
 
 /// 選取之後多久再做資料夾頁與右側欄

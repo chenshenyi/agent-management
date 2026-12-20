@@ -8,8 +8,8 @@ use std::slice;
 use clap::Subcommand;
 use serde_json::{Value, json};
 
-use crate::actions::market::{self, Query};
-use crate::actions::{Context, plugins};
+use crate::actions::Context;
+use crate::actions::plugins::{self as market, self as plugins, Query};
 use crate::cli::output::Output;
 use crate::model::plugins::external::{Response, Target};
 use crate::model::plugins::sandbox;

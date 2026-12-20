@@ -8,7 +8,7 @@ use std::thread;
 
 use slint::ComponentHandle as _;
 
-use super::view::list;
+use super::super::view::list;
 use crate::actions::system;
 use crate::gui::Gui;
 use crate::gui::ui::{AppWindow, System};

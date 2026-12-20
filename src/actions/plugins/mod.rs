@@ -1,6 +1,16 @@
 //! 移除與加回 plugin。移除只是停用：畫面與背景工作停掉，程式還在執行檔裡。
 
-use super::{Context, market};
+mod install;
+mod market;
+mod run;
+mod store;
+
+pub use install::{install, set_grant, uninstall};
+pub use market::{Preview, add, listed, preview, refresh, remove};
+pub use run::{Query, ask};
+pub use store::{Installed, by_name, changed_marker, installed, installed_size, marketplaces};
+
+use super::Context;
 use crate::model::plugins;
 use crate::model::settings::{DISABLED, change};
 use crate::system::config::apply;
@@ -14,7 +24,7 @@ pub fn set_enabled(context: &Context, id: &str, enabled: bool) -> Outcome {
     if !enabled {
         disabled.push(id.to_owned());
     }
-    if !plugins::exists(id) && !market::installed(context).iter().any(|one| one.manifest.name == id) {
+    if !plugins::exists(id) && !installed(context).iter().any(|one| one.manifest.name == id) {
         return Err(Problem::Refused(format!("沒有這個 plugin：{id}")));
     }
     let values = (!disabled.is_empty()).then_some(disabled);

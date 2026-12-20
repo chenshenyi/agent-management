@@ -4,7 +4,7 @@ use slint::ComponentHandle as _;
 
 use super::super::Gui;
 use super::super::ui::{Features, Inspector};
-use super::system;
+use super::monitors::system;
 use crate::model::panel::AwakeMode;
 
 /// 右側欄分頁（照分頁編號）各自的 plugin

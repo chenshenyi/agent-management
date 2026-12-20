@@ -2,7 +2,8 @@
 
 use std::sync::Arc;
 
-use super::main::{completion, external, system, usage};
+use super::main::monitors::{system, usage};
+use super::main::{completion, external};
 use super::{Gui, addons, inspector};
 
 /// 每幾個 tick 重讀一次 session 狀態

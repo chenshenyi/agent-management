@@ -10,7 +10,7 @@ use super::super::main::view::list;
 use super::super::ui::{AppWindow, GrantRow, PluginRow, Settings};
 use super::market;
 use crate::actions::executable;
-use crate::actions::market::{self as installer, Installed};
+use crate::actions::plugins::{self as installer, Installed};
 use crate::model::plugins::{Entry, all_tags, filtered, matches, parse_tags, removable, sandbox, size_text};
 use crate::model::settings::{DISABLED, SETTINGS, TAGS_PREFIX, change};
 use crate::system::config::Plugins;

@@ -19,7 +19,7 @@ use super::main::view::list;
 use super::settings;
 use super::ui::{AppWindow, Extra, ExtraAction, System};
 use crate::actions::Context;
-use crate::actions::market::{self, Installed, Preview, Query};
+use crate::actions::plugins::{self as market, Installed, Preview, Query};
 use crate::model::plugins::external::{Extension, MIN_INTERVAL, Response, Target};
 
 /// 沒寫間隔的 plugin 幾秒問一次

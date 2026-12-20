@@ -8,7 +8,8 @@ use super::super::dialogs::{Confirm, ask_confirm, open};
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, DialogKind, Dialogs, MarketRow, OfferRow, PermissionRow, Settings};
 use super::super::{Gui, addons};
-use crate::actions::{Context, market};
+use crate::actions::Context;
+use crate::actions::plugins as market;
 use crate::model::plugins::sandbox;
 
 pub fn fill(gui: &Gui, window: &AppWindow) {

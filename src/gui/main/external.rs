@@ -9,7 +9,8 @@ use slint::ComponentHandle as _;
 use super::super::ui::Usage;
 use super::super::{Gui, addons, inspector, settings};
 use super::events::{self, DIRECTORY_PREFIX};
-use super::{quote, system};
+use super::monitors::system;
+use super::quote;
 use crate::model::panel::Command;
 use crate::system::config::Config;
 

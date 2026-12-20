@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use jiff::Timestamp;
 use slint::{ComponentHandle as _, SharedString};
 
-use super::view::{list, short};
+use super::super::view::{list, short};
 use crate::actions::{Context, usage};
 use crate::gui::Gui;
 use crate::gui::ui::{AppWindow, LimitRow, Usage, UsageRow};

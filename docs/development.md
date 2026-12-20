@@ -20,14 +20,14 @@
 
 | 位置 | 內容 |
 |---|---|
-| `actions/` | 共用的動作：`session/`（開、回覆、停止、排隊 `queue`、歷史對話 `past`）、`worktree`、`inspect`（右側欄）、`fileops`（檔案增刪改）、`config`（資料夾層級的設定與信任）、`todo`、`usage`、`commands` |
+| `actions/` | 共用的動作：`session/`（開、回覆、停止、排隊 `queue`、歷史對話 `past`）、`worktree`、`inspect`（右側欄）、`fileops`（檔案增刪改）、`config`（資料夾層級的設定與信任）、`plugins/`（移除與加回、市集、安裝、叫外部 plugin）、`todo`、`usage`、`commands` |
 | `model/session/` | session 的資料與狀態推導、狀態檔與鎖、排隊的訊息、claude 參數、對話紀錄（`transcripts`，只讀） |
 | `model/workspace/` | `workspace.json`、資料夾掃描（`scan`）、把樹攤平成列（`tree`）、側欄列的整理（`arrange`：搜尋、導引線、底色層數） |
 | `model/inspect/` | `git/`（狀態、歷史、暫存分區、commit 提示）、`find/`（檔案樹、搜尋、取代、相對路徑工具）、`diff`（diff 與檔案內容變成畫面的行、折行、收合） |
 | `model/` 其他 | `trust`（Claude Code 是否信任某資料夾）、`settings`（設定的定義表，設定頁與 `config` 都照它）、`layers`（資料夾層級的合併規則）、`plugins/`（功能目錄：名稱、tag、原始檔，`build.rs` 照它算行數；`external` 是市集與協定的格式）、`todo`、`completion`（輸入框補完）、`quote`（反白引用）、`usage/`（token 用量與訂閱額度）、`performance/`（系統效能的資料與文字）、`panel`（版面與命令列操作視窗的命令） |
 | `system/` | 錯誤、XDG 位置、設定檔、git、`gh`（`forge`）、不休眠（`awake`）、系統讀值（`metrics/`） |
 | `cli/` | 參數解析與輸出：`app/`（設定、視窗）、`work/`（session、worktree、檔案、git、待辦） |
-| `gui/main/` | 左側欄與中間區：`cards`（卡片）、`view`（資料計算）、`events`、`external`（命令列送來的視窗命令）、`forge`（MR 快取）、`usage`（狀態列與用量頁） |
+| `gui/main/` | 左側欄與中間區：`cards`（卡片）、`view`（資料計算）、`events`、`external`（命令列送來的視窗命令）、`monitors/`（背景查的 MR、領先落後、用量與系統效能） |
 | `gui/inspector/` | 右側欄與檔案畫面：`tabs/`（文件、搜尋、Git、待辦，檔案操作 `ops`）、`viewer`、`layout`、`selection`、`past` |
 | `gui/addons/` | 外部 plugin：背景輪詢、狀態列與卡片、分頁（`tab`）、市集工作 |
 | `gui/` 其他 | `dialogs/`、`settings/`、`chrome`（標題列與紅黃綠按鈕） |
