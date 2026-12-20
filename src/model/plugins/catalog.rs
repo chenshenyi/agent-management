@@ -22,7 +22,7 @@ const fn plugin(
     Plugin { id, title, description, tags, sources }
 }
 
-pub const PLUGINS: [Plugin; 18] = [
+pub const PLUGINS: [Plugin; 19] = [
     plugin(
         "agent",
         "背景執行",
@@ -61,6 +61,13 @@ pub const PLUGINS: [Plugin; 18] = [
             "src/gui/main/completion.rs",
             "ui/controls/completion.slint",
         ],
+    ),
+    plugin(
+        "markdown",
+        "Markdown 回覆",
+        "把最後一則回覆照 markdown 排版顯示",
+        &["中間區"],
+        &["crates/features/markdown/src/lib.rs", "src/gui/main/reply.rs", "ui/pages/markdown.slint"],
     ),
     plugin(
         "quote",

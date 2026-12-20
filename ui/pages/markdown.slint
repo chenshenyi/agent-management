@@ -1,0 +1,88 @@
+// 回覆的 markdown 排版：區塊由 am-markdown 切好，行內樣式交給 StyledText
+import { Theme } from "../theme.slint";
+import { Body, Heading, SelectableText } from "../controls/field.slint";
+
+export struct MarkdownBlock {
+    // 0 段落與清單、1 標題、2 程式碼與表格、3 引用、4 分隔線
+    kind: int,
+    // 標題的級數
+    level: int,
+    text: string,
+    styled: styled-text,
+}
+
+export global Reply {
+    // blocks 是哪一段文字排出來的
+    in-out property <string> source;
+    in property <[MarkdownBlock]> blocks;
+    callback open-link(string);
+}
+
+// 可以選取與 Cmd+C 的一段排版文字
+component Rich inherits FocusScope {
+    in property <styled-text> text;
+    in property <color> tint: Theme.text;
+    key-pressed(event) => {
+        // macOS 上的 control 是 Cmd
+        if (event.modifiers.control && event.text == "c") {
+            styled.copy();
+            return accept;
+        }
+        reject
+    }
+    // 放在版面裡才會撐滿寬度、靠左
+    VerticalLayout {
+        styled := StyledText {
+            text: root.text;
+            default-color: root.tint;
+            default-font-size: Theme.font-body;
+            link-color: Theme.accent;
+            selectable: true;
+            selection-background-color: Theme.accent.with-alpha(0.4);
+            selection-foreground-color: Theme.text;
+            link-clicked(link) => {
+                Reply.open-link(link);
+            }
+        }
+    }
+}
+
+export component Markdown inherits VerticalLayout {
+    spacing: 10px;
+    for block in Reply.blocks: VerticalLayout {
+        if block.kind == 0: Rich {
+            text: block.styled;
+        }
+        if block.kind == 1: Heading {
+            text: block.text;
+            font-size: block.level <= 1 ? Theme.font-title : block.level == 2 ? Theme.font-heading : Theme.font-body;
+        }
+        if block.kind == 2: Rectangle {
+            border-radius: Theme.radius-small;
+            background: Theme.field;
+            VerticalLayout {
+                padding: 10px;
+                SelectableText {
+                    text: block.text;
+                    font-family: "Menlo";
+                    font-size: Theme.font-small;
+                }
+            }
+        }
+        if block.kind == 3: HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                width: 3px;
+                background: Theme.border;
+            }
+            Rich {
+                text: block.styled;
+                tint: Theme.secondary;
+            }
+        }
+        if block.kind == 4: Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+    }
+}

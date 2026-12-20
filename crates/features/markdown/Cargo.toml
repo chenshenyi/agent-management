@@ -1,0 +1,15 @@
+[package]
+name = "am-markdown"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "把 markdown 切成畫面排版用的區塊"
+license = "MIT"
+publish = false
+
+[dependencies]
+# markdown 解析（Slint 也用它）
+pulldown-cmark = { version = "0.13.6", default-features = false }
+
+[lints]
+workspace = true

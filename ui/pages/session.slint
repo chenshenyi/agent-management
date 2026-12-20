@@ -6,11 +6,15 @@ import { Card } from "../controls/card.slint";
 import { Attach, AttachBar } from "../controls/attach.slint";
 import { Completion, CompletionList } from "../controls/completion.slint";
 import { Quote } from "../controls/quote.slint";
+import { Markdown } from "markdown.slint";
+import { Features } from "features.slint";
 
 // 回覆與這一次的說明：各自一張卡片
 component Section inherits Card {
     in property <string> heading;
     in property <string> body;
+    // 照 markdown 排版（內容在 Reply）
+    in property <bool> formatted;
     VerticalLayout {
         padding: 16px;
         spacing: 8px;
@@ -18,9 +22,10 @@ component Section inherits Card {
             text: root.heading;
             font-weight: 600;
         }
-        Body {
+        if !root.formatted: Body {
             text: root.body;
         }
+        if root.formatted: Markdown { }
     }
 }
 
@@ -83,6 +88,7 @@ export component DetailPane inherits Rectangle {
                 if root.detail.last-reply != "": Section {
                     heading: "最後一則回覆";
                     body: root.detail.last-reply;
+                    formatted: Features.markdown;
                 }
                 if root.detail.notice != "": Section {
                     heading: "這一次";

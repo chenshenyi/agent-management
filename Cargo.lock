@@ -143,6 +143,7 @@ dependencies = [
  "am-forge",
  "am-git",
  "am-ime",
+ "am-markdown",
  "am-market",
  "am-system",
  "am-todo",
@@ -265,6 +266,13 @@ dependencies = [
  "am-lines",
  "slint",
  "slint-build",
+]
+
+[[package]]
+name = "am-markdown"
+version = "0.1.0"
+dependencies = [
+ "pulldown-cmark",
 ]
 
 [[package]]

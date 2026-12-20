@@ -10,6 +10,7 @@ use super::super::Gui;
 use super::super::ui::{AppWindow, Detail, Inspector, Place};
 use super::cards::{self, Chips};
 use super::events::DIRECTORY_PREFIX;
+use super::reply;
 use crate::actions::Context;
 use crate::actions::config as actions;
 use crate::actions::session::approval;
@@ -167,7 +168,9 @@ pub fn apply(window: &AppWindow, frame: Frame, chips: &Chips<'_>) {
     let rows = cards::build(&frame.lines, &frame.roots, &frame.selected, chips);
     sync(&window.get_rows(), rows, cards::same, |new| window.set_rows(new));
     window.set_selected(frame.selected.as_str().into());
-    window.set_detail(frame.detail.map_or_default(detail));
+    let shown = frame.detail.map_or_default(detail);
+    reply::show(window, &shown.last_reply);
+    window.set_detail(shown);
 }
 
 fn session_key(id: &str) -> String {

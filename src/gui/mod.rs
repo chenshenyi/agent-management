@@ -32,7 +32,7 @@ use main::features;
 use main::monitors::forge::Forge;
 use main::monitors::tracking::Tracking;
 use main::monitors::{system, usage};
-use main::{completion, events, external, quote, view};
+use main::{completion, events, external, quote, reply, view};
 use ui::{AppWindow, Attach, Completion, Detail, Dialogs, Inspector, Place};
 
 /// 選取之後多久再做資料夾頁與右側欄
@@ -339,6 +339,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     completion::bind(&window, &gui);
     addons::bind(&window, &gui);
     quote::bind(&window, &gui);
+    reply::bind(&window);
     dialogs::bind(&window, &gui);
     settings::bind(&window, &gui);
     inspector::bind(&window, &gui);

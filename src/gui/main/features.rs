@@ -16,12 +16,25 @@ pub fn apply(gui: &Gui) {
     };
     let (flags, awake) = {
         let config = &gui.context.borrow().config;
-        let flags =
-            ["files", "search", "git", "ai-commit", "todo", "snapshots", "past", "quote", "usage", "system", "awake"]
-                .map(|id| config.enabled(id));
+        let flags = [
+            "files",
+            "search",
+            "git",
+            "ai-commit",
+            "todo",
+            "snapshots",
+            "past",
+            "quote",
+            "markdown",
+            "usage",
+            "system",
+            "awake",
+        ]
+        .map(|id| config.enabled(id));
         (flags, config.enabled("awake"))
     };
-    let [files, search, git, ai_commit, todo, snapshots, past, quote, usage, performance, awake_shown] = flags;
+    let [files, search, git, ai_commit, todo, snapshots, past, quote, markdown, usage, performance, awake_shown] =
+        flags;
     let features = window.global::<Features<'_>>();
     features.set_files(files);
     features.set_search(search);
@@ -31,6 +44,7 @@ pub fn apply(gui: &Gui) {
     features.set_snapshots(snapshots);
     features.set_past(past);
     features.set_quote(quote);
+    features.set_markdown(markdown);
     features.set_usage(usage);
     features.set_system(performance);
     features.set_awake(awake_shown);
