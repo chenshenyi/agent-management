@@ -9,7 +9,8 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use super::Context;
-use crate::model::layers::{FOLDER_FILE, Layer, Resolved, resolve};
+use crate::model::layers::{self, FOLDER_FILE, Grid, Layer, Resolved, resolve};
+use crate::model::settings::SETTINGS;
 use crate::system::config::{Change, Config, apply};
 use am_core::problem::{Outcome, Problem};
 
@@ -85,14 +86,40 @@ fn chain(directory: &Path) -> Vec<PathBuf> {
     chain
 }
 
+/// 全域設定檔的內容；沒有檔案是空的
+fn global_text(context: &Context) -> Outcome<String> {
+    let file = context.local.config_file();
+    match fs::read_to_string(&file) {
+        Ok(text) => Ok(text),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(Problem::io("讀取", &file, &error)),
+    }
+}
+
+/// 逐層表：全域，加上 `directory` 往上每一層：加入側欄的資料夾（含）以下全部列，再往上只列有設定檔的；`None` 只有全域
+pub fn table(context: &Context, directory: Option<&Path>) -> Outcome<Grid> {
+    let target =
+        directory.map(|one| fs::canonicalize(one).map_err(|error| Problem::io("開啟", one, &error))).transpose()?;
+    let roots = context.workspace.load()?.roots;
+    let mut layers = Vec::new();
+    for one in target.as_deref().map_or_else(Vec::new, chain) {
+        // 加入的資料夾（含）以下每一層都列，沒設定檔的也是；再往上只列有設定檔的
+        let shown = Some(&one) == target.as_ref() || roots.iter().any(|root| one.starts_with(root));
+        match folder(context, &one) {
+            Folder::Trusted(text) => layers.push(Layer { directory: one, text }),
+            Folder::Missing if shown => layers.push(Layer { directory: one, text: String::new() }),
+            Folder::Missing | Folder::Untrusted(_) => {}
+        }
+    }
+    let keys: Vec<&str> = SETTINGS.iter().map(|one| one.key).collect();
+    let file = context.local.config_file();
+    layers::table(&global_text(context)?, &layers, &keys).map_err(|error| Problem::io("解析", &file, &error))
+}
+
 /// `directory` 採用的設定與每一項從哪裡來；`None` 是只看全域
 pub fn resolved(context: &Context, directory: Option<&Path>) -> Outcome<Resolved> {
     let file = context.local.config_file();
-    let global = match fs::read_to_string(&file) {
-        Ok(text) => text,
-        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(Problem::io("讀取", &file, &error)),
-    };
+    let global = global_text(context)?;
     let mut layers = Vec::new();
     let mut skipped = Vec::new();
     for one in directory.map_or_else(Vec::new, chain) {

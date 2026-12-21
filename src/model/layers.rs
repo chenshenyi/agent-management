@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use toml::de::Error as TomlError;
 use toml::{Table, Value};
 
+use crate::model::settings::values;
 use crate::system::config::Config;
 
 /// 資料夾裡的設定檔名
@@ -95,14 +96,65 @@ pub fn resolve(global: &str, layers: &[Layer]) -> Result<Resolved, String> {
     Ok(resolved)
 }
 
+/// 逐層表的一格：這一層疊上去之後這一項的值，與是不是這一層自己設的
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cell {
+    pub values: Vec<String>,
+    pub own: bool,
+}
+
+/// 逐層表：欄是全域（`None`）與每一層資料夾（由外到內），列是設定鍵，格子是逐層疊上去的結果
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Grid {
+    pub columns: Vec<Option<PathBuf>>,
+    pub rows: Vec<(String, Vec<Cell>)>,
+}
+
+/// 每疊一層就解析一次，看 `keys` 這幾項在那一層的值；某一層疊不上去時那一欄沿用上一層（原因由 [`resolve`] 回報）
+pub fn table(global: &str, layers: &[Layer], keys: &[&str]) -> Result<Grid, String> {
+    let mut table =
+        Grid { columns: vec![None], rows: keys.iter().map(|key| ((*key).to_owned(), Vec::new())).collect() };
+    for count in 0..=layers.len() {
+        let upto = layers.get(..count).unwrap_or_default();
+        let found = resolve(global, upto)?;
+        let directory = count.checked_sub(1).and_then(|index| layers.get(index)).map(|layer| layer.directory.clone());
+        if directory.is_some() {
+            table.columns.push(directory.clone());
+        }
+        for (key, cells) in &mut table.rows {
+            let own = directory
+                .as_ref()
+                .map_or_else(|| found.global.contains(key), |one| found.origins.get(key.as_str()) == Some(one));
+            cells.push(Cell { values: values(&found.config, key), own });
+        }
+    }
+    Ok(table)
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
 
-    use super::{Layer, resolve};
+    use super::{Layer, resolve, table};
 
     fn layer(directory: &str, text: &str) -> Layer {
         Layer { directory: PathBuf::from(directory), text: text.to_owned() }
+    }
+
+    #[test]
+    fn the_table_shows_every_layer_resolved_so_far() {
+        let global = "[claude]\nmodel = \"opus\"\n";
+        let layers = [layer("/a", ""), layer("/a/b", "[claude]\nmodel = \"haiku\"\n"), layer("/a/b/c", "")];
+        let found = table(global, &layers, &["claude.model", "claude.effort"]).unwrap();
+        assert_eq!(found.columns.len(), 4);
+        let (key, cells) = &found.rows[0];
+        assert_eq!(key, "claude.model");
+        let shown: Vec<(String, bool)> = cells.iter().map(|cell| (cell.values.join(","), cell.own)).collect();
+        assert_eq!(
+            shown,
+            [("opus".into(), true), ("opus".into(), false), ("haiku".into(), true), ("haiku".into(), false)]
+        );
+        assert!(found.rows[1].1.iter().all(|cell| !cell.own), "effort is never set by a layer");
     }
 
     #[test]

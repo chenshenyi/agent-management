@@ -1,0 +1,79 @@
+// 設定的逐層檢視：欄是全域與每一層父層資料夾（由外到內），格子是疊到那一層為止的值；
+// 粗體加底色的是那一層自己設的，灰字是從上一層繼承來的。唯讀
+
+import { Theme } from "../../theme.slint";
+import { Card } from "../../controls/card.slint";
+import { Caption } from "../../controls/field.slint";
+import { Divider } from "row.slint";
+import { Settings } from "state.slint";
+
+component Cell inherits Rectangle {
+    in property <string> text;
+    in property <bool> own;
+    in property <bool> header;
+    // 滑過時顯示的完整路徑
+    in property <string> tip;
+    width: 170px;
+    background: root.own ? Theme.selection : transparent;
+    Text {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: root.text == "" ? "—" : root.text;
+        color: root.header ? Theme.secondary : root.own ? Theme.text : Theme.tertiary;
+        font-size: Theme.font-small;
+        font-weight: root.own || root.header ? 600 : 400;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if root.tip != "": TouchArea {
+        Tooltip {
+            text: @markdown("\{root.tip}");
+        }
+    }
+}
+
+export component LayersTable inherits Card {
+    preferred-height: content.preferred-height;
+    Flickable {
+        height: content.preferred-height;
+        content-width: max(self.width, content.preferred-width);
+        content := VerticalLayout {
+            padding-top: 6px;
+            padding-bottom: 6px;
+            HorizontalLayout {
+                height: 30px;
+                Rectangle {
+                    width: 190px;
+                }
+                for column in Settings.layer-columns: Cell {
+                    header: true;
+                    text: column.label;
+                    tip: column.path;
+                }
+            }
+            Divider { }
+            for row in Settings.layer-rows: VerticalLayout {
+                if row.section == Settings.section: HorizontalLayout {
+                    height: 32px;
+                    Text {
+                        width: 190px;
+                        text: "  " + row.label;
+                        color: Theme.text;
+                        font-size: Theme.font-small;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    for cell in row.cells: Cell {
+                        text: cell.text;
+                        own: cell.own;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component LayersNote inherits Caption {
+    text: Settings.folder == "" ? "目前只有全域；點左邊的資料夾或 repo，這裡會列出它每一層父層資料夾疊上去的值。" : "由左到右是全域、再到每一層父層資料夾，最後是 " + Settings.folder-label + "；粗體加底色是那一層自己設的，灰字是繼承來的。";
+}

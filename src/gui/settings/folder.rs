@@ -13,7 +13,7 @@ use crate::model::settings::PAGES;
 /// 只在全域看得到的分頁
 const GLOBAL_PAGES: [&str; 5] = ["plugins", "theme", "market", "roots", "about"];
 
-/// 分頁清單與目前分頁的標題；在資料夾模式停在全域分頁時換到第一個
+/// 分頁清單；在資料夾模式停在全域分頁時換到第一個
 pub fn pages(window: &AppWindow, folder: Option<&Path>) {
     let settings = window.global::<Settings<'_>>();
     let shown: Vec<PageRow> = PAGES
@@ -24,9 +24,6 @@ pub fn pages(window: &AppWindow, folder: Option<&Path>) {
     if folder.is_some() && GLOBAL_PAGES.contains(&settings.get_section().as_str()) {
         settings.set_section("run".into());
     }
-    let current = settings.get_section();
-    let title = PAGES.iter().find(|(id, _)| *id == current.as_str()).map_or("", |(_, title)| title);
-    settings.set_section_title(title.into());
     settings.set_pages(list(shown));
 }
 

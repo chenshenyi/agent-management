@@ -1,6 +1,7 @@
 //! 設定頁：分頁、匯入的資料夾；列在 `rows`，目前的層級在 `folder`，Plugins 分頁在 `plugins`。儲存走跟命令列 `config` 相同的寫入。
 
 mod folder;
+mod layers;
 mod market;
 mod plugins;
 mod rows;
@@ -52,6 +53,7 @@ fn fill_rows(gui: &Gui, window: &AppWindow) -> Outcome {
 /// 從設定檔重填整頁，沒存的改動丟掉
 pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
     fill_rows(gui, window)?;
+    layers::fill(gui, window)?;
     folder::fill(gui, window);
     plugins::fill(gui, window);
     themes::fill(gui, window);

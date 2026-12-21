@@ -5,10 +5,11 @@ import { Divider, SettingCard } from "row.slint";
 import { PluginsSection } from "plugins.slint";
 import { MarketSection } from "market.slint";
 import { ThemesSection } from "themes.slint";
+import { LayersNote, LayersTable } from "layers.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
-import { Body, Caption, Heading, Subheading, TextField } from "../../controls/field.slint";
+import { Body, Caption, Subheading, TextField } from "../../controls/field.slint";
 
 export component SettingsPage inherits Rectangle {
     // 換分頁或打開、離開一個 plugin 時捲回最上面
@@ -22,13 +23,28 @@ export component SettingsPage inherits Rectangle {
         x: (parent.width - self.width) / 2;
         spacing: 8px;
 
+        // 沒有標題：左側欄選到的資料夾就是現在改的對象；這一列是檢視切換與儲存
+        property <bool> plain: Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open" || Settings.section == "worktree";
         HorizontalLayout {
             spacing: 8px;
-            Heading {
-                text: Settings.folder == "" ? "設定：全域" : "設定：" + Settings.folder-label;
-                font-size: Theme.font-title;
+            if column.plain: ActionButton {
+                text: "目前";
+                kind: ButtonStyle.ghost;
+                checked: !Settings.layered;
+                clicked => {
+                    Settings.layered = false;
+                }
+            }
+            if column.plain: ActionButton {
+                text: "逐層";
+                kind: ButtonStyle.ghost;
+                checked: Settings.layered;
+                clicked => {
+                    Settings.layered = true;
+                }
+            }
+            Rectangle {
                 horizontal-stretch: 1;
-                vertical-alignment: center;
             }
             ActionButton {
                 text: "儲存";
@@ -37,9 +53,6 @@ export component SettingsPage inherits Rectangle {
                     Settings.save();
                 }
             }
-        }
-        Caption {
-            text: Settings.folder == "" ? "點左邊的資料夾或 repo，只改它（與底下的）設定。" : Settings.folder + "\n存在這個資料夾的 .agent-management.toml；沒設的往上層繼承。點左側欄空白處回到全域。";
         }
         if Settings.untrusted != "": Card {
             VerticalLayout {
@@ -72,10 +85,9 @@ export component SettingsPage inherits Rectangle {
                 padding-right: 14px;
                 padding-bottom: 20px;
 
-                if Settings.section != "plugins" || Settings.plugin.id == "": Heading {
-                    text: Settings.section-title;
-                }
-                if Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open" || Settings.section == "worktree": SettingCard {
+                if Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open" || Settings.section == "worktree"): LayersNote { }
+                if Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open" || Settings.section == "worktree"): LayersTable { }
+                if !Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open" || Settings.section == "worktree"): SettingCard {
                     section: Settings.section;
                 }
                 if Settings.section == "plugins": PluginsSection { }
