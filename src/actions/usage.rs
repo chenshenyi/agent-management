@@ -130,6 +130,13 @@ pub fn countdown(limit: &quota::Limit, now: i64) -> String {
     }
 }
 
+/// 這一段額度的時間已經過了多少（千分比，0～1000）；還沒起算是 `None`。用量頁的指示線與 [`period`] 的百分比同源
+pub fn elapsed_permille(limit: &quota::Limit, now: i64) -> Option<i64> {
+    limit.starts_at()?;
+    let elapsed = now.saturating_sub(limit.starts_at()?).clamp(0, limit.length());
+    elapsed.saturating_mul(1000).checked_div(limit.length())
+}
+
 /// `本期 07:30 → 12:30，時間已過 80%`、`本週第 2 天（共 7 天），時間已過 25%`；還沒起算是空字串
 pub fn period(limit: &quota::Limit, now: i64) -> String {
     let Some((start, resets)) = limit.starts_at().zip(limit.resets_at) else {
@@ -147,7 +154,7 @@ pub fn period(limit: &quota::Limit, now: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{countdown, period, reset_time};
+    use super::{countdown, elapsed_permille, period, reset_time};
     use am_usage::Tokens;
     use am_usage::quota::Limit;
 
@@ -167,5 +174,9 @@ mod tests {
             assert_eq!(reset_time(&limit("weekly_all", left), 0), expected, "{left}");
         }
         assert_eq!(period(&limit("weekly_all", 6 * day), 0), "本週第 2 天（共 7 天），時間已過 14%");
+        // 週額度長 7 天：還剩 3.5 天就是過了一半；還沒起算沒有值
+        assert_eq!(elapsed_permille(&limit("weekly_all", 302_400), 0), Some(500));
+        let unstarted = Limit { resets_at: None, ..limit("weekly_all", 0) };
+        assert_eq!(elapsed_permille(&unstarted, 0), None);
     }
 }

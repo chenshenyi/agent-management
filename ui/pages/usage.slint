@@ -26,6 +26,8 @@ export struct LimitRow {
     // 用量頁的完整重置狀態
     countdown: string,
     period: string,
+    // 這一段時間已經過了多少，0～1；還沒起算是 -1
+    elapsed: float,
     tokens: string,
 }
 
@@ -44,6 +46,8 @@ export global Usage {
 // 已用比例的條；快用完時換色（旁邊一定有百分比，不只靠顏色）
 component Meter inherits Rectangle {
     in property <float> percent;
+    // 時間已經過了多少（0～1），畫成一條指示線：條比線長就是用得比時間快；負的不畫
+    in property <float> elapsed: -1;
     height: 8px;
     border-radius: Theme.radius-row;
     background: Theme.control;
@@ -52,6 +56,15 @@ component Meter inherits Rectangle {
         width: parent.width * clamp(root.percent / 100, 0, 1);
         border-radius: Theme.radius-row;
         background: root.percent >= 95 ? Theme.danger : root.percent >= 80 ? Theme.warning : Theme.accent;
+    }
+    if root.elapsed >= 0: Rectangle {
+        x: clamp(parent.width * root.elapsed - self.width / 2, 0px, parent.width - self.width);
+        y: -3px;
+        width: 2px;
+        height: parent.height + 6px;
+        border-radius: 1px;
+        background: Theme.text;
+        accessible-role: none;
     }
 }
 
@@ -164,6 +177,7 @@ component Limits inherits Card {
             }
             Meter {
                 percent: limit.percent;
+                elapsed: limit.elapsed;
             }
             Caption {
                 text: limit.countdown;

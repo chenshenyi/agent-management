@@ -104,6 +104,9 @@ fn limit_rows(quota: &Quota, now: i64) -> Vec<LimitRow> {
             reset_time: usage::reset_time(one, now).into(),
             countdown: usage::countdown(one, now).into(),
             period: usage::period(one, now).into(),
+            elapsed: usage::elapsed_permille(one, now)
+                .and_then(|value| u16::try_from(value).ok())
+                .map_or(-1.0, |value| f32::from(value) / 1000.0),
             tokens: format!(
                 "本機這段期間：輸出 {} · 輸入 {} · 快取寫入 {} · 快取讀取 {}",
                 compact(one.tokens.output),
