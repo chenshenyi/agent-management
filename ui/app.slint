@@ -7,7 +7,6 @@ import { InstallDialog } from "dialogs/install.slint";
 import { PermissionRow } from "dialogs/state.slint";
 import { SessionDialog } from "dialogs/session.slint";
 import { PromptDialog } from "dialogs/prompt.slint";
-import { ReplaceDialog } from "dialogs/replace.slint";
 import { SettingsPage } from "pages/settings/page.slint";
 import { SettingsNav } from "pages/settings/nav.slint";
 import { GrantRow, MarketRow, OfferRow, ThemeRow, PageRow, PluginRow, RootRow, SettingRow, Settings, WorktreeLine, LayerCell, LayerColumn, LayerRow } from "pages/settings/state.slint";
@@ -16,7 +15,7 @@ import { DirectoryPane } from "pages/directory.slint";
 import { DetailPane } from "pages/conversation/session.slint";
 import { Sidebar } from "pages/sidebar.slint";
 import { InspectorPanel } from "pages/inspector/panel.slint";
-import { ExternalAction, ExternalField, ExternalRow, ExternalSegment, ExternalTab, FileRow, Inspector, PastRow, ViewRow } from "pages/inspector/state.slint";
+import { ExternalAction, ExternalField, ExternalRow, ExternalSegment, ExternalTab, Inspector, PastRow, ViewRow } from "pages/inspector/state.slint";
 import { ViewerPage } from "pages/viewer.slint";
 import { LimitRow, Usage, UsagePage, UsageRow } from "pages/usage.slint";
 import { Extra, ExtraAction, StatusBar, System } from "pages/statusbar.slint";
@@ -30,7 +29,7 @@ import { FilterOption, Filters } from "pages/filters.slint";
 import { Conversation, TurnEntry } from "pages/conversation/turns.slint";
 import { MarkdownBlock, MarkdownColumn, Reply } from "pages/conversation/markdown.slint";
 
-export { CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, Detail, FileRow, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, PermissionRow, GrantRow, ExternalAction, ExternalField, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
+export { CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, Detail, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, PermissionRow, GrantRow, ExternalAction, ExternalField, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -307,7 +306,6 @@ export component AppWindow inherits Window {
 
     if Dialogs.kind == DialogKind.worktree: WorktreeDialog { }
     if Dialogs.kind == DialogKind.removal: RemovalDialog { }
-    if Dialogs.kind == DialogKind.replace: ReplaceDialog { }
     if Dialogs.kind == DialogKind.prompt: PromptDialog { }
     if Dialogs.kind == DialogKind.confirm: ConfirmDialog { }
     if Dialogs.kind == DialogKind.install: InstallDialog { }

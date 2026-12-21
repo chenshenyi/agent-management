@@ -19,23 +19,49 @@ global Icons {
             : name == "close" ? @image-url("../../icons/close.svg")
             : name == "search" ? @image-url("../../icons/search.svg")
             : name == "sparkles" ? @image-url("../../icons/sparkles.svg")
-        : name == "minus" ? @image-url("../../icons/minus.svg")
-        : name == "external" ? @image-url("../../icons/external.svg")
+            : name == "minus" ? @image-url("../../icons/minus.svg")
+            : name == "external" ? @image-url("../../icons/external.svg")
+            : name == "folder" ? @image-url("../../icons/folder.svg")
+            : name == "file" ? @image-url("../../icons/file.svg")
+            : name == "filter" ? @image-url("../../icons/filter.svg")
             : @image-url("../../icons/more.svg");
     }
 }
 
 component Line inherits Rectangle {
     in property <ExternalRow> entry;
+    in property <int> index;
+    // 這次按下有沒有拖超過門檻；下一次按下才歸零，放開時的 clicked 才知道是拖曳不是點擊
+    property <bool> dragged;
     private property <color> ink: root.entry.tone == "" ? Theme.text : Theme.tone(root.entry.tone);
     height: max(root.entry.check >= 0 ? 32px : 24px, layout.preferred-height + 8px);
     border-radius: Theme.radius-small;
-    background: root.entry.selected ? Theme.selection : touch.has-hover ? Theme.control : transparent;
+    background: Inspector.drop-index == root.index && Inspector.drop-index >= 0 ? Theme.accent.with-alpha(0.28)
+        : root.entry.selected ? Theme.selection : touch.has-hover ? Theme.control : transparent;
     accessible-role: button;
     accessible-label: root.entry.text;
     accessible-action-default => { Inspector.external-pick(root.entry.id); }
     touch := TouchArea {
-        clicked => { Inspector.external-pick(root.entry.id); }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.dragged = false;
+            }
+            if (event.kind == PointerEventKind.up && root.dragged && root.entry.drag) {
+                Inspector.external-drop(root.entry.id, root.index + Math.floor(self.mouse-y / root.height));
+                Inspector.drop-index = -1;
+            }
+        }
+        moved => {
+            if (root.entry.drag && self.pressed && (Math.abs(self.mouse-x - self.pressed-x) > 6px || Math.abs(self.mouse-y - self.pressed-y) > 6px)) {
+                root.dragged = true;
+                Inspector.drop-index = root.index + Math.floor(self.mouse-y / root.height);
+            }
+        }
+        clicked => {
+            if (!root.dragged) {
+                Inspector.external-pick(root.entry.id);
+            }
+        }
     }
     if root.entry.menu.length > 0: ContextMenuArea {
         Menu {
@@ -87,8 +113,10 @@ component Line inherits Rectangle {
             Image {
                 source: root.entry.icon == "question" ? @image-url("../../icons/question.svg")
                     : root.entry.icon == "eye" ? @image-url("../../icons/eye.svg")
+                    : root.entry.icon == "folder" ? @image-url("../../icons/folder.svg")
+                    : root.entry.icon == "file" ? @image-url("../../icons/file.svg")
                     : @image-url("../../icons/spinner.svg");
-                colorize: root.ink;
+                colorize: root.entry.icon == "folder" || root.entry.icon == "file" ? Theme.tertiary : root.ink;
                 width: 14px;
                 height: 14px;
                 y: (parent.height - self.height) / 2;
@@ -220,9 +248,22 @@ export component ExternalPane inherits VerticalLayout {
     if Inspector.external-empty != "": Caption {
         text: Inspector.external-empty;
     }
-    ListView {
-        for row in Inspector.external-rows: Line {
-            entry: row;
+    // 列表的空白處也能右鍵（例如在根目錄新增）
+    Rectangle {
+        vertical-stretch: 1;
+        if Inspector.external-menu.length > 0: ContextMenuArea {
+            Menu {
+                for action in Inspector.external-menu: MenuItem {
+                    title: action.title;
+                    activated => { Inspector.external-act("", action.id); }
+                }
+            }
+        }
+        ListView {
+            for row[index] in Inspector.external-rows: Line {
+                entry: row;
+                index: index;
+            }
         }
     }
     if Inspector.external-footer.length > 0: HorizontalLayout {

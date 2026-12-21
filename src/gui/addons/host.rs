@@ -4,6 +4,7 @@ use std::fmt::{self, Debug, Formatter};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use super::tabs::files::Files;
 use super::tabs::git::Git;
 use super::tabs::search::Search;
 use super::tabs::snapshots::Snapshots;
@@ -55,7 +56,7 @@ pub fn external(context: Context, installed: Installed, pool: Arc<Pool>) -> Shar
 }
 
 /// 照狀態列上的順序；名稱是 plugin 目錄裡的 id
-pub struct Builtins([(&'static str, Shared, &'static [Method]); 7]);
+pub struct Builtins([(&'static str, Shared, &'static [Method]); 8]);
 
 impl Debug for Builtins {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -67,6 +68,7 @@ impl Builtins {
     pub fn new(context: &Context) -> Self {
         let status = &[Method::Statusbar][..];
         Self([
+            ("files", Arc::new(Mutex::new(Files::new(context.clone()))), &[Method::Tab][..]),
             ("git", Arc::new(Mutex::new(Git::new(context.clone()))), &[Method::Tab][..]),
             ("search", Arc::new(Mutex::new(Search::new(context.clone()))), &[Method::Tab][..]),
             ("snapshots", Arc::new(Mutex::new(Snapshots::new(context.clone()))), &[Method::Tab][..]),

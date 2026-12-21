@@ -1,12 +1,10 @@
 //! 右側欄與中間欄的檔案畫面。讀資料都在背景，只套用最新一次要求的結果。
 
+pub mod folder;
 mod layout;
 mod past;
-pub mod selection;
-mod tabs;
 mod viewer;
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -19,30 +17,25 @@ use super::main::events;
 
 use super::Gui;
 use super::addons;
-use super::main::features;
 use super::ui::{AppWindow, Inspector};
 use crate::actions::Context;
 use crate::actions::inspect::Target;
 use crate::model::session::Mode;
+pub use folder::{copy_folder_path, open_folder, open_terminal};
 pub use layout::{
     layout_changed, set_changes_view, set_display, set_search_view, set_section, set_sidebar, set_tab, set_width,
     set_wrap,
 };
 pub use past::forget as forget_past;
-use tabs::files;
-pub use tabs::files::{copy_folder_path, open_folder, open_terminal};
-pub use tabs::ops;
 pub use viewer::render as render_view;
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
 const REFRESH: Duration = Duration::from_secs(3);
-const IDLE_FACTOR: u32 = 4;
 const PAGE_VIEWER: i32 = 2;
 
 /// 同一類只套用最新一次要求的結果
 #[derive(Debug, Clone, Copy)]
 enum Load {
-    Files,
     View,
     Past,
 }
@@ -52,17 +45,13 @@ type Loaded = (Load, u64, Apply);
 
 pub struct State {
     target: Option<Target>,
-    expanded: BTreeSet<String>,
     viewing: Option<viewer::Source>,
     view: viewer::Content,
     /// 目前選的 session
     session: Option<String>,
-    selected: selection::Selected,
-    generations: [u64; 3],
+    generations: [u64; 2],
     /// 檔案樹或 git 狀態正在讀
-    reading: bool,
     started: Instant,
-    spent: Duration,
     channel: (Sender<Loaded>, Receiver<Loaded>),
 }
 
@@ -77,24 +66,19 @@ impl Default for State {
     fn default() -> Self {
         Self {
             target: None,
-            expanded: BTreeSet::new(),
             viewing: None,
             view: viewer::Content::default(),
             session: None,
-            selected: selection::Selected::default(),
-            generations: [0; 3],
-            reading: false,
+            generations: [0; 2],
             started: Instant::now(),
-            spent: Duration::ZERO,
             channel: mpsc::channel(),
         }
     }
 }
 
-const fn slot(generations: &mut [u64; 3], load: Load) -> &mut u64 {
-    let [files, view, past] = generations;
+const fn slot(generations: &mut [u64; 2], load: Load) -> &mut u64 {
+    let [view, past] = generations;
     match load {
-        Load::Files => files,
         Load::View => view,
         Load::Past => past,
     }
@@ -138,21 +122,11 @@ pub fn refresh(gui: &Gui) {
     if !inspector.get_right_open() || gui.inspector.borrow().target.is_none() {
         return;
     }
-    // 外部分頁不跟著定時重讀：內容在切換資料夾、點擊與打字時更新；內建的待辦分頁很便宜，跟著讀（agent 隨時會加）
     let external = inspector.get_external_tab();
-    if !external.is_empty() {
-        if external == "todo" {
-            addons::tab::poll(gui);
-        }
-        return;
-    }
-    let tab = inspector.get_tab();
-    let plugin = usize::try_from(tab).ok().and_then(|index| features::TABS.get(index));
-    if plugin.is_some_and(|id| !gui.enabled(id)) {
-        return;
-    }
-    if tab == 0 {
-        files::load_tree(gui);
+    // 內建的分頁跟著定時重讀（agent 隨時會改檔案、加待辦；太慢的會自己拉長間隔）；搜尋分頁自己邊找邊更新；
+    // 外部的分頁在切換資料夾、點擊與打字時才更新
+    if external != "search" && gui.addons.is_builtin(external.as_str()) {
+        addons::tab::poll(gui);
     }
 }
 
@@ -168,25 +142,11 @@ pub fn tick(gui: &Gui) {
             apply(gui);
         }
     }
-    let due = {
-        let state = gui.inspector.borrow();
-        !state.reading && state.started.elapsed() >= REFRESH.max(state.spent.saturating_mul(IDLE_FACTOR))
-    };
+    let due = gui.inspector.borrow().started.elapsed() >= REFRESH;
     if due {
+        gui.inspector.borrow_mut().started = Instant::now();
         refresh(gui);
     }
-}
-
-fn started_reading(gui: &Gui) {
-    let mut state = gui.inspector.borrow_mut();
-    state.reading = true;
-    state.started = Instant::now();
-}
-
-fn finished_reading(gui: &Gui) {
-    let mut state = gui.inspector.borrow_mut();
-    state.reading = false;
-    state.spent = state.started.elapsed();
 }
 
 /// 選到的東西代表哪個資料夾
@@ -224,9 +184,6 @@ pub fn follow_selection(gui: &Gui) {
     }
     {
         let mut state = gui.inspector.borrow_mut();
-        state.expanded.clear();
-        state.selected = selection::Selected::default();
-        state.reading = false;
         for generation in &mut state.generations {
             *generation = generation.wrapping_add(1);
         }
@@ -238,7 +195,6 @@ pub fn follow_selection(gui: &Gui) {
         let full = target.as_ref().map(|one| one.directory.to_string_lossy().as_ref().into());
         inspector.set_root_full(full.unwrap_or_default());
     });
-    files::clear(gui);
     past::clear(gui);
     if gui.enabled("past") {
         past::reload(gui);
@@ -256,12 +212,8 @@ pub fn show_file(gui: &Gui, path: &Path, line: u32) {
     viewer::open(gui, viewer::Source::File(path.to_path_buf()), line);
 }
 
-/// 在中間欄看一個 commit（`path` 不空是其中一個檔案的改動），選到的列上底色
+/// 在中間欄看一個 commit（`path` 不空是其中一個檔案的改動）
 pub fn show_commit_at(gui: &Gui, hash: String, path: String) {
-    selection::select(gui, |selected| {
-        selected.commit.clone_from(&hash);
-        selected.commit_file.clone_from(&path);
-    });
     let source = if path.is_empty() { viewer::Source::Commit(hash) } else { viewer::Source::CommitFile { hash, path } };
     viewer::open(gui, source, 0);
 }
@@ -278,17 +230,32 @@ pub fn changes_running(context: &Context, target: &Target) -> bool {
         .any(|one| context.store.holder(&one.id).ok().flatten().is_some_and(|holder| holder.mode == Mode::Headless))
 }
 
+/// 開著的檔案畫面指到被動過的路徑時：改名就跟過去，刪掉就關掉
+pub fn follow_moved(gui: &Gui, base: &Path, old: &str, new: Option<&str>) {
+    let viewing = gui.inspector.borrow().viewing.clone();
+    let Some(viewer::Source::File(file)) = viewing else {
+        return;
+    };
+    let Ok(rest) = file.strip_prefix(base.join(old)) else {
+        return;
+    };
+    match new {
+        // 空的 rest 不能接上去，否則路徑尾巴會多一個 `/`
+        Some(new) => {
+            let moved = if rest.as_os_str().is_empty() { base.join(new) } else { base.join(new).join(rest) };
+            viewer::open(gui, viewer::Source::File(moved), 0);
+        }
+        None => with_window(gui, |window, _| window.set_page(0)),
+    }
+}
+
 /// 檔案在磁碟上被改了：中間欄正在看的檔案重讀
 pub fn reload_view(gui: &Gui) {
     viewer::reload(gui);
 }
 
-/// 在中間欄看工作目錄裡一個檔案的改動，選到的列上底色
+/// 在中間欄看工作目錄裡一個檔案的改動
 pub fn show_change(gui: &Gui, path: String, staged: bool) {
-    selection::select(gui, |selected| {
-        selected.change.clone_from(&path);
-        selected.staged = staged;
-    });
     viewer::open(gui, viewer::Source::Diff { path, staged }, 0);
 }
 
@@ -307,9 +274,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         refresh(&reloading);
         past::reload(&reloading);
     });
-    files::bind(window, gui);
-    let acting = Rc::clone(gui);
-    inspector.on_file_action(move |path, directory, action| ops::menu(&acting, &path, directory, &action));
     past::bind(window, gui);
     viewer::bind(window, gui);
 }

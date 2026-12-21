@@ -78,6 +78,11 @@ impl Debug for Done {
 }
 
 impl State {
+    /// 這個名稱是不是內建的分頁 plugin
+    pub fn is_builtin(&self, name: &str) -> bool {
+        self.builtins.get(name).is_some()
+    }
+
     pub fn new(context: &Context) -> Self {
         Self {
             results: mpsc::channel(),

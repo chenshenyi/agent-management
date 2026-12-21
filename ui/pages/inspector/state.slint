@@ -3,19 +3,6 @@
 import { Theme } from "../../theme.slint";
 import { FilterOption } from "../../controls/filter/menu.slint";
 
-// status：0 無、1 忽略、2 未追蹤、3 新增、4 改名、5 修改、6 刪除、7 衝突
-export struct FileRow {
-    path: string,
-    name: string,
-    depth: int,
-    directory: bool,
-    expanded: bool,
-    status: int,
-    letter: string,
-    // 選到的路徑與它的上層疊了幾層底色
-    shade: int,
-}
-
 // 資料夾裡 Claude Code 做過的一段對話
 export struct PastRow {
     id: string,
@@ -91,19 +78,8 @@ export struct ExternalRow {
     selected: bool,
     strong: bool,
     buttons: [ExternalAction],
-}
-
-export global Status {
-    public pure function color(status: int) -> color {
-        return status == 1 ? Theme.tertiary
-            : status == 2 ? Theme.git-untracked
-            : status == 3 ? Theme.git-added
-            : status == 4 ? Theme.git-renamed
-            : status == 5 ? Theme.git-modified
-            : status == 6 ? Theme.git-deleted
-            : status == 7 ? Theme.git-conflict
-            : Theme.text;
-    }
+    // 可以拖，每一列都是放開的目標
+    drag: bool,
 }
 
 export global Inspector {
@@ -121,6 +97,10 @@ export global Inspector {
     in property <[ExternalAction]> external-footer;
     in property <[ExternalAction]> external-toggles;
     in property <[ExternalAction]> external-commands;
+    // 列表空白處的右鍵選單
+    in property <[ExternalAction]> external-menu;
+    // 拖到第幾列放開（被拖的列代號、落點列號；超出清單是 -1 以外的大數）
+    callback external-drop(string, int);
     in-out property <[ExternalField]> external-fields;
     // 欄位打字或按 Enter：欄位代號、內容、是不是 Enter
     callback external-field(string, string, bool);
@@ -136,7 +116,6 @@ export global Inspector {
     // 使用者設的側欄寬度；視窗太窄時畫面上的寬度會比這個小
     in-out property <length> left-width: 300px;
     in-out property <length> right-width: 360px;
-    in-out property <int> tab;
     // 左側欄卡片要不要顯示 branch、Agent 狀態、MR
     in-out property <bool> show-branch: true;
     in-out property <bool> show-agent: true;
@@ -146,12 +125,6 @@ export global Inspector {
     in property <string> root-full;
     // 開資料夾用的 App 名稱
     in property <string> folder-app;
-
-    // 文件
-    in property <[FileRow]> files;
-    in-out property <string> filter;
-    in-out property <bool> changed-only;
-    in property <string> files-note;
 
     // 選到的是不是 session（改動分頁只有 session 有）
     in property <bool> session;
@@ -192,20 +165,13 @@ export global Inspector {
 
     callback layout-changed();
     callback refresh();
-    // 把檔案列拖到別的列：來源路徑、落在第幾列（超出清單是根目錄）
-    callback move-file(string, int);
     // 拖曳中落在第幾列（-1 是沒有在拖）
     in-out property <int> drop-index: -1;
-    callback file-clicked(string, bool);
-    // 右鍵選單：路徑（空字串是根目錄）、是不是資料夾、動作
-    callback file-action(string, bool, string);
-    callback filter-changed();
     callback open-external();
     // 放進剪貼簿
     callback copy-text(string);
     callback view-resized(int);
     callback toggle-view-file(string);
     callback single-changed();
-    callback open-folder();
     callback close-view();
 }

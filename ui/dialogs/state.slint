@@ -1,6 +1,6 @@
 // 對話框的內容與事件；由 src/gui/dialogs/ 填寫
 
-export enum DialogKind { none, worktree, removal, replace, prompt, confirm, session, install }
+export enum DialogKind { none, worktree, removal, prompt, confirm, session, install }
 
 // 安裝 plugin 時的一項權限
 export struct PermissionRow {
@@ -43,8 +43,6 @@ export global Dialogs {
     callback confirm-action();
 
     // 取代前的預覽
-    in property <string> replace-preview;
-    callback confirm-replace();
 
     // 新增 worktree
     in property <string> parent-label;

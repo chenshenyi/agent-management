@@ -10,11 +10,11 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use super::status_tone;
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::gui::inspector::changes_running;
 use am_core::problem::Outcome;
-use am_explorer::git::changes::Status;
 use am_explorer::git::staging::{self, Area, Row};
 use am_plugin::{Action, Field, Method, Plugin, Query, Response, Show, TabRow};
 
@@ -55,19 +55,6 @@ pub struct Git {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// 狀態對到的語意色
-const fn tone(status: Status) -> &'static str {
-    match status {
-        Status::Added => "git-added",
-        Status::Untracked => "git-untracked",
-        Status::Renamed => "git-renamed",
-        Status::Modified => "git-modified",
-        Status::Deleted => "git-deleted",
-        Status::Conflict => "git-conflict",
-        Status::Ignored => "muted",
-    }
 }
 
 fn button(id: &str, title: &str, icon: &str) -> Action {
@@ -252,7 +239,7 @@ impl Git {
                         text: name.clone(),
                         detail: status.letter().to_owned(),
                         depth: depth(*level),
-                        tone: tone(*status).to_owned(),
+                        tone: status_tone(*status).to_owned(),
                         selected: self.selected == id,
                         buttons: vec![Self::stage_button(*area == Area::Staged)],
                         id,
@@ -362,7 +349,7 @@ impl Git {
                     id: format!("cf:{}{SEPARATOR}{}", commit.hash, file.path),
                     text: file.path,
                     depth: 1,
-                    tone: tone(file.status).to_owned(),
+                    tone: status_tone(file.status).to_owned(),
                     ..TabRow::default()
                 }));
             }

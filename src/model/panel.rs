@@ -187,7 +187,6 @@ pub struct Layout {
     pub right_open: bool,
     pub left_width: u16,
     pub right_width: u16,
-    pub tab: Tab,
     /// 開著的外部分頁（plugin 名稱）；`None` 是內建分頁
     pub external_tab: Option<String>,
     pub display: Display,
@@ -206,7 +205,6 @@ impl Default for Layout {
             right_open: true,
             left_width: 300,
             right_width: 360,
-            tab: Tab::default(),
             external_tab: None,
             display: Display::default(),
             wrap_lines: true,

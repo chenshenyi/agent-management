@@ -42,6 +42,8 @@ pub struct Query {
     pub item: Option<String>,
     /// 分頁：目前選到的 session（沒選 session 是 `None`）
     pub session: Option<String>,
+    /// 分頁：拖放時落在哪一列（列的代號；空字串是根目錄）
+    pub target: Option<String>,
 }
 
 pub trait Plugin: Send {
@@ -92,6 +94,12 @@ pub struct Response {
     pub reload: bool,
     /// 欄位下面的主要按鈕（`disabled` 的畫成灰的）；按了送 `<id>`
     pub commands: Vec<Action>,
+    /// 請主程式問使用者一個名稱（新增、改名）；填好送 `action`＋`item`＋`input`
+    pub prompt: Option<Prompt>,
+    /// 列表空白處的右鍵選單
+    pub menu: Vec<Action>,
+    /// 檔案被改名或刪掉：中間欄正在看的檔案跟過去（`to` 空的是刪掉）
+    pub moved: Vec<Moved>,
     /// 篩選：符合的路徑（要求裡的 `targets` 的子集）
     pub matches: Vec<String>,
     /// 請主程式在中間欄打開檔案（分頁的資料夾裡的）
@@ -101,6 +109,7 @@ pub struct Response {
 }
 
 /// 分頁的一列
+#[expect(clippy::struct_excessive_bools, reason = "一個可選的外觀一個欄位，是 plugin 協定的一部分")]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct TabRow {
@@ -129,6 +138,8 @@ pub struct TabRow {
     pub strong: bool,
     /// 列尾的小按鈕（`icon`、`title` 是說明）；按了送 `<id>`＋`item`
     pub buttons: Vec<Action>,
+    /// 可以拖：拖到別列放開送 `move`＋`item`（被拖的）＋`target`（落在的列）；每一列都是放開的目標
+    pub drag: bool,
 }
 
 /// 一列裡的一段字；樣式：空的是一般，`muted` 淡色，`match` 命中，`removed`、`added` 取代預覽的前後
@@ -155,9 +166,33 @@ pub struct Field {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Confirm {
+    /// 對話框標題與按鈕上的字；空的用預設（取代）
+    pub title: String,
     pub text: String,
+    /// 紅字警告，空的不顯示
+    pub warning: String,
+    pub label: String,
     pub action: String,
     pub item: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Prompt {
+    pub title: String,
+    /// 一開始填的字
+    pub value: String,
+    pub action: String,
+    pub item: String,
+}
+
+/// 一個檔案或資料夾換了路徑（相對分頁的資料夾）
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Moved {
+    pub from: String,
+    /// 空的是刪掉了
+    pub to: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]

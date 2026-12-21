@@ -27,20 +27,20 @@ pub struct State {
     confirm: Option<Confirm>,
 }
 
-/// 輸入名稱的對話框接下來要做的事；字串是對象（session 的 id，或相對檔案樹根目錄的路徑）
+/// 輸入名稱的對話框接下來要做的事；字串是對象（session 的 id）
 #[derive(Debug, Clone)]
 pub enum Prompt {
     RenameSession(String),
-    /// 在這個資料夾裡新增（空字串是根目錄）
-    NewFile(String),
-    NewFolder(String),
-    RenameEntry(String),
+    /// 分頁 plugin 要的名稱：填好送回它的動作與對象
+    Plugin {
+        action: String,
+        item: String,
+    },
 }
 
 /// 確認對話框接下來要做的事
 #[derive(Debug, Clone)]
 pub enum Confirm {
-    Trash(String),
     /// 移除選到的 session 的紀錄（工作目錄不動）
     RemoveSession,
     /// 把這段歷史對話（id）的紀錄移到垃圾桶
@@ -49,6 +49,8 @@ pub enum Confirm {
     DiscardSettings,
     /// 安裝看過的那個 plugin（在 `addons::State::pending`）
     InstallPlugin,
+    /// 分頁 plugin 要使用者確認的動作
+    Plugin { action: String, item: String },
 }
 
 pub fn open(window: &AppWindow, kind: DialogKind) {

@@ -38,6 +38,7 @@ fn same_row(old: &ExternalRow, new: &ExternalRow) -> bool {
         && old.expanded == new.expanded
         && old.selected == new.selected
         && old.strong == new.strong
+        && old.drag == new.drag
         && same_list(&old.menu, &new.menu)
         && same_list(&old.buttons, &new.buttons)
         && same_list(&old.segments, &new.segments)
@@ -60,6 +61,8 @@ pub fn fill(page: &Inspector<'_>, found: &mut Response) {
     sync(&page.get_external_footer(), footer.collect(), PartialEq::eq, |new| page.set_external_footer(new));
     let toggles = mem::take(&mut found.toggles).into_iter().map(|one| action(one, false));
     sync(&page.get_external_toggles(), toggles.collect(), PartialEq::eq, |new| page.set_external_toggles(new));
+    let menu = mem::take(&mut found.menu).into_iter().map(|one| action(one, false));
+    sync(&page.get_external_menu(), menu.collect(), PartialEq::eq, |new| page.set_external_menu(new));
     let commands = mem::take(&mut found.commands).into_iter().map(|one| action(one, false));
     sync(&page.get_external_commands(), commands.collect(), PartialEq::eq, |new| page.set_external_commands(new));
     let rows = mem::take(&mut found.rows).into_iter().map(|one| ExternalRow {
@@ -82,6 +85,7 @@ pub fn fill(page: &Inspector<'_>, found: &mut Response) {
         selected: one.selected,
         strong: one.strong,
         buttons: list(one.buttons.into_iter().map(|item| action(item, false)).collect()),
+        drag: one.drag,
     });
     sync(&page.get_external_rows(), rows.collect(), same_row, |new| page.set_external_rows(new));
 }

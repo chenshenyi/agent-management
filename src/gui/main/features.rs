@@ -2,11 +2,8 @@
 
 use slint::ComponentHandle as _;
 
-use super::super::ui::{Features, Inspector};
+use super::super::ui::Features;
 use super::super::{Gui, addons};
-
-/// 右側欄分頁（照分頁編號）各自的 plugin
-pub const TABS: [&str; 5] = ["files", "search", "git", "todo", "snapshots"];
 
 pub fn apply(gui: &Gui) {
     let Some(window) = gui.window.upgrade() else {
@@ -33,14 +30,5 @@ pub fn apply(gui: &Gui) {
     if !awake {
         // 移除後放開 `caffeinate`
         addons::act(gui, "awake", "off");
-    }
-    // 正開著的分頁被移除：換到第一個還在的
-    let inspector = window.global::<Inspector<'_>>();
-    let shown = [files, search, git, todo, snapshots];
-    let current = usize::try_from(inspector.get_tab()).unwrap_or_default();
-    if !shown.get(current).copied().unwrap_or_default()
-        && let Some(first) = shown.iter().position(|on| *on)
-    {
-        inspector.set_tab(i32::try_from(first).unwrap_or_default());
     }
 }

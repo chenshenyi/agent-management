@@ -5,7 +5,8 @@ use std::rc::Rc;
 use slint::ComponentHandle as _;
 
 use super::super::Gui;
-use super::super::inspector::{self, ops};
+use super::super::addons;
+use super::super::inspector;
 use super::super::main::events::{remove_session, selected_session};
 use super::super::settings;
 use super::super::ui::{AppWindow, DialogKind, Dialogs};
@@ -65,9 +66,10 @@ fn confirm_prompt(gui: &Gui, window: &AppWindow) {
                 }
             });
         }
-        Prompt::NewFile(parent) => ops::create(gui, &parent, &text, false),
-        Prompt::NewFolder(parent) => ops::create(gui, &parent, &text, true),
-        Prompt::RenameEntry(path) => ops::rename(gui, &path, &text),
+        Prompt::Plugin { action, item } => {
+            close(window);
+            addons::tab::act_with_input(gui, Some(item).filter(|one| !one.is_empty()), action, text);
+        }
     }
 }
 
@@ -76,7 +78,12 @@ fn confirm_action(gui: &Gui) {
         return;
     };
     match action {
-        Confirm::Trash(path) => ops::trash(gui, &path),
+        Confirm::Plugin { action, item } => {
+            if let Some(shown) = gui.window.upgrade() {
+                close(&shown);
+            }
+            addons::tab::act_with_input(gui, Some(item).filter(|one| !one.is_empty()), action, String::new());
+        }
         Confirm::Past(id) => inspector::forget_past(gui, &id),
         Confirm::DiscardSettings => {
             if let Some(shown) = gui.window.upgrade() {

@@ -130,9 +130,7 @@ pub const PLUGINS: [Plugin; 22] = [
             "crates/features/explorer/src/files.rs",
             "src/actions/fileops.rs",
             "src/cli/work/fileops.rs",
-            "src/gui/inspector/tabs/files.rs",
-            "src/gui/inspector/tabs/ops.rs",
-            "ui/pages/inspector/files.slint",
+            "src/gui/addons/tabs/files.rs",
         ],
     ),
     plugin(

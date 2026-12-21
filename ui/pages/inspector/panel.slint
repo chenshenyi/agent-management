@@ -1,5 +1,4 @@
 import { Inspector } from "state.slint";
-import { FilesTab } from "files.slint";
 import { ExternalPane } from "external.slint";
 import { Theme } from "../../theme.slint";
 import { Features } from "../features.slint";
@@ -19,11 +18,6 @@ export component InspectorPanel inherits Rectangle {
         // 分頁疊在一起，切換時輸入的東西還在
         Rectangle {
             vertical-stretch: 1;
-            FilesTab {
-                width: parent.width;
-                height: parent.height;
-                visible: Inspector.tab == 0 && Inspector.external-tab == "" && Inspector.root != "" && Features.files;
-            }
             if Inspector.external-tab != "" && Inspector.root != "": ExternalPane {
                 width: parent.width;
                 height: parent.height;

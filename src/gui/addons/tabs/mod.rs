@@ -1,5 +1,6 @@
 //! 內建的右側欄分頁 plugin：用 [`am_plugin::Plugin`] 介面交出列、欄位與按鈕，畫面由通用的分頁畫。
 
+pub mod files;
 pub mod git;
 pub mod search;
 pub mod snapshots;
@@ -9,3 +10,20 @@ pub mod todo;
 mod git_test;
 #[cfg(test)]
 mod search_test;
+
+use am_explorer::git::changes::Status;
+
+/// 檔案狀態對到的語意色（Git 分頁與文件分頁共用）
+pub(super) const fn status_tone(status: Status) -> &'static str {
+    match status {
+        Status::Added => "git-added",
+        Status::Untracked => "git-untracked",
+        Status::Renamed => "git-renamed",
+        Status::Modified => "git-modified",
+        Status::Deleted => "git-deleted",
+        Status::Conflict => "git-conflict",
+        Status::Ignored => "muted",
+    }
+}
+#[cfg(test)]
+mod files_test;

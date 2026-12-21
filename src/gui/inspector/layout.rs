@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use slint::{ComponentHandle as _, SharedString};
+use slint::ComponentHandle as _;
 
 use super::{refresh, viewer, with_window};
 use crate::gui::ui::{AppWindow, Inspector};
@@ -17,7 +17,6 @@ pub fn layout_changed(gui: &Gui) {
             right_open: inspector.get_right_open(),
             left_width: pixels(inspector.get_left_width(), LEFT_WIDTH),
             right_width: pixels(inspector.get_right_width(), RIGHT_WIDTH),
-            tab: Tab::Files,
             external_tab: Some(inspector.get_external_tab().to_string()).filter(|name| !name.is_empty()),
             wrap_lines: inspector.get_wrap_lines(),
             display: Display {
@@ -40,16 +39,6 @@ pub fn layout_changed(gui: &Gui) {
 fn pixels(length: f32, (low, high): (u16, u16)) -> u16 {
     let rounded = format!("{:.0}", length.clamp(f32::from(low), f32::from(high)));
     rounded.parse().unwrap_or(low)
-}
-
-const fn tab_index(tab: Tab) -> i32 {
-    match tab {
-        Tab::Files => 0,
-        Tab::Search => 1,
-        Tab::Git => 2,
-        Tab::Todo => 3,
-        Tab::Snapshots => 4,
-    }
 }
 
 pub fn set_sidebar(gui: &Gui, side: Side, open: bool) {
@@ -75,29 +64,19 @@ pub fn set_width(gui: &Gui, side: Side, width: u16) {
     layout_changed(gui);
 }
 
-/// 走通用分頁的內建分頁 plugin
-const fn plugin_tab(tab: Tab) -> Option<&'static str> {
+/// 內建的分頁各自的 plugin
+const fn plugin_tab(tab: Tab) -> &'static str {
     match tab {
-        Tab::Todo => Some("todo"),
-        Tab::Search => Some("search"),
-        Tab::Git => Some("git"),
-        Tab::Snapshots => Some("snapshots"),
-        Tab::Files => None,
+        Tab::Files => "files",
+        Tab::Search => "search",
+        Tab::Git => "git",
+        Tab::Todo => "todo",
+        Tab::Snapshots => "snapshots",
     }
 }
 
 pub fn set_tab(gui: &Gui, tab: Tab) {
-    // 待辦是內建的分頁 plugin，走通用的分頁
-    if let Some(name) = plugin_tab(tab) {
-        addons::tab::select(gui, name);
-        layout_changed(gui);
-        return;
-    }
-    with_window(gui, |_, inspector| {
-        inspector.set_right_open(true);
-        inspector.set_external_tab(SharedString::new());
-        inspector.set_tab(tab_index(tab));
-    });
+    addons::tab::select(gui, plugin_tab(tab));
     layout_changed(gui);
 }
 
@@ -149,9 +128,7 @@ pub fn restore(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.set_right_open(layout.right_open);
     inspector.set_left_width(f32::from(layout.left_width.clamp(LEFT_WIDTH.0, LEFT_WIDTH.1)));
     inspector.set_right_width(f32::from(layout.right_width.clamp(RIGHT_WIDTH.0, RIGHT_WIDTH.1)));
-    inspector.set_tab(tab_index(layout.tab));
-    let external = layout.external_tab.or_else(|| plugin_tab(layout.tab).map(str::to_owned));
-    inspector.set_external_tab(external.unwrap_or_default().into());
+    inspector.set_external_tab(layout.external_tab.unwrap_or_else(|| "files".to_owned()).into());
     inspector.set_wrap_lines(layout.wrap_lines);
     inspector.set_show_branch(layout.display.branch);
     inspector.set_show_agent(layout.display.agent);

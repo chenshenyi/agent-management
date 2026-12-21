@@ -14,8 +14,9 @@ use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, Timer};
 
+use super::super::dialogs::{self, Confirm, Prompt};
 use super::super::main::view::list;
-use super::super::ui::{AppWindow, DialogKind, Dialogs, ExternalField, ExternalTab, Inspector};
+use super::super::ui::{AppWindow, ExternalField, ExternalTab, Inspector};
 use super::super::{Gui, inspector};
 use super::{Done, host, installed, market, rows};
 use am_market::external::Extension;
@@ -38,10 +39,10 @@ pub struct State {
     started: Cell<Option<Instant>>,
     spent: Cell<Duration>,
     typing: Timer,
+    /// 下一個請求的拖放落點（列的代號）
+    drop_target: RefCell<Option<String>>,
     /// 稍後再問一次（回答說還沒做完）
     again: Timer,
-    /// 等使用者確認的動作
-    confirm: RefCell<Option<am_plugin::Confirm>>,
     /// 欄位的內容已經放進輸入框的是哪個分頁、資料夾（之後輸入框以使用者打的為準）
     fields_for: RefCell<Option<(String, PathBuf)>>,
 }
@@ -51,6 +52,9 @@ const AGAIN: Duration = Duration::from_millis(150);
 
 /// 慢的分頁（大 repo 的 git 狀態）隔多少倍的讀取時間才重讀一次
 const IDLE_FACTOR: u32 = 4;
+
+/// 內建的分頁，照右側欄上的順序
+pub const BUILTIN_TABS: [&str; 5] = ["files", "search", "git", "todo", "snapshots"];
 
 impl Debug for State {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -83,22 +87,23 @@ pub fn buttons(gui: &Gui) {
         found.iter().any(|one| one.id == current)
     };
     let gone = !current.is_empty() && !alive;
-    // 取代了目前開著的內建分頁：換成它
-    let index = usize::try_from(page.get_tab()).unwrap_or_default();
-    let builtin_tab = super::super::main::features::TABS.get(index).copied().unwrap_or_default();
-    let replacement = installed(gui)
-        .into_iter()
-        .find(|one| one.manifest.replaces.as_deref() == Some(builtin_tab) && !config.enabled(builtin_tab))
-        .map(|one| one.manifest.name)
-        .filter(|name| found.iter().any(|one| one.id == name.as_str()));
-    page.set_external_tabs(list(found));
-    if gone {
-        page.set_external_tab(SharedString::default());
-    }
-    if current.is_empty()
-        && let Some(name) = replacement
-    {
-        select(gui, &name);
+    page.set_external_tabs(list(found.clone()));
+    // 目前的分頁沒了（移除、停用、不是 session 了）或還沒有分頁：換成取代它的 plugin，沒有就第一個還在的內建分頁
+    if gone || current.is_empty() {
+        let replacement = installed(gui)
+            .into_iter()
+            .find(|one| {
+                one.manifest.replaces.as_deref() == Some(current.as_str())
+                    && !config.enabled(current.as_str())
+                    && found.iter().any(|tab| tab.id == one.manifest.name.as_str())
+            })
+            .map(|one| one.manifest.name);
+        let session = super::super::main::events::selected_session(gui).is_some();
+        let first = BUILTIN_TABS.iter().find(|name| config.enabled(name) && (**name != "snapshots" || session));
+        let next = replacement.or_else(|| first.map(|name| (*name).to_owned())).unwrap_or_default();
+        if next != current.as_str() {
+            select(gui, &next);
+        }
     }
 }
 
@@ -154,6 +159,7 @@ pub fn refresh(gui: &Gui, item: Option<String>, action: Option<String>) {
         item,
         action,
         session: super::super::main::events::selected_session(gui).map(|one| one.id),
+        target: tab.drop_target.take(),
         ..Query::default()
     };
     {
@@ -165,6 +171,13 @@ pub fn refresh(gui: &Gui, item: Option<String>, action: Option<String>) {
         queue.push_back((name, query));
     }
     pump(gui);
+}
+
+/// 對話框回來的動作：`input` 是使用者填的名稱（確認對話框是空的）
+pub fn act_with_input(gui: &Gui, item: Option<String>, action: String, input: String) {
+    gui.addons.tab.input.replace(input);
+    refresh(gui, item, Some(action));
+    gui.addons.tab.input.borrow_mut().clear();
 }
 
 /// 對一個內建分頁 plugin 做一個動作（命令列用）：做完分頁開著就重畫
@@ -286,11 +299,14 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
         });
     }
     if let Some(confirm) = found.confirm.take() {
-        let dialogs = window.global::<Dialogs<'_>>();
-        dialogs.set_replace_preview(confirm.text.clone().into());
-        dialogs.set_message(SharedString::new());
-        gui.addons.tab.confirm.replace(Some(confirm));
-        dialogs.set_kind(DialogKind::Replace);
+        let title = if confirm.title.is_empty() { "確認".to_owned() } else { confirm.title };
+        let label = if confirm.label.is_empty() { title.clone() } else { confirm.label };
+        let texts = [title.as_str(), confirm.text.as_str(), confirm.warning.as_str(), label.as_str()];
+        dialogs::ask_confirm(gui, &window, texts, Confirm::Plugin { action: confirm.action, item: confirm.item });
+    }
+    if let Some(prompt) = found.prompt.take() {
+        let then = Prompt::Plugin { action: prompt.action, item: prompt.item };
+        dialogs::ask_name(gui, &window, &prompt.title, &prompt.value, then);
     }
     if found.reload {
         inspector::reload_view(gui);
@@ -301,6 +317,11 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
             inspector::show_change(gui, show.path, show.staged);
         } else {
             inspector::show_commit_at(gui, show.commit, show.path);
+        }
+    }
+    for moved in &found.moved {
+        if let Some(base) = directory.as_deref() {
+            inspector::follow_moved(gui, base, &moved.from, Some(moved.to.as_str()).filter(|to| !to.is_empty()));
         }
     }
     if let Some(open) = found.open
@@ -314,6 +335,15 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let page = window.global::<Inspector<'_>>();
     let picking = Rc::clone(gui);
     page.on_external_pick(move |id| refresh(&picking, Some(id.to_string()), None));
+    let dropping = Rc::clone(gui);
+    page.on_external_drop(move |from, index| {
+        // 落在哪一列：超出清單就是根目錄
+        let row = usize::try_from(index)
+            .ok()
+            .and_then(|at| dropping.window.upgrade()?.global::<Inspector<'_>>().get_external_rows().row_data(at));
+        dropping.addons.tab.drop_target.replace(Some(row.map_or_else(String::new, |one| one.id.to_string())));
+        refresh(&dropping, Some(from.to_string()), Some("move".to_owned()));
+    });
     let acting = Rc::clone(gui);
     page.on_external_act(move |row, action| {
         let row = Some(row.to_string()).filter(|id| !id.is_empty());
@@ -339,16 +369,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
                 refresh(&later, None, Some(name.clone()));
             });
         }
-    });
-    let confirming = Rc::clone(gui);
-    window.global::<Dialogs<'_>>().on_confirm_replace(move || {
-        let Some(confirm) = confirming.addons.tab.confirm.take() else {
-            return;
-        };
-        if let Some(shown) = confirming.window.upgrade() {
-            shown.global::<Dialogs<'_>>().set_kind(DialogKind::None);
-        }
-        refresh(&confirming, Some(confirm.item).filter(|item| !item.is_empty()), Some(confirm.action));
     });
     let choosing = Rc::clone(gui);
     page.on_external_select(move |name| select(&choosing, &name));

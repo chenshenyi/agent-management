@@ -164,7 +164,14 @@ impl Search {
         }
         let item = only.clone().unwrap_or_default();
         self.pending = Some((wanted, only, found.total()));
-        Ok(Some(Confirm { text, action: "confirm-replace".to_owned(), item }))
+        Ok(Some(Confirm {
+            title: "取代".to_owned(),
+            text,
+            warning: "直接改寫檔案，沒有復原；有 git 的話可以用 diff 檢查。".to_owned(),
+            action: "confirm-replace".to_owned(),
+            item,
+            ..Confirm::default()
+        }))
     }
 
     /// 確認過的取代；成功後重新搜尋，磁碟上的檔案變了
