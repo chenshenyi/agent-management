@@ -2,7 +2,7 @@
 //! plugin 可以請主程式在中間欄打開分頁那個資料夾裡的檔案。
 
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::{self, Debug, Formatter};
 use std::fs;
 use std::mem;
@@ -33,11 +33,11 @@ pub struct State {
     /// 換了分頁或資料夾就加一：舊的回答回來時丟掉
     token: Cell<u64>,
     /// 同時只有一個請求在跑（plugin 本來就一次做一件事）；其他排隊：動作一個都不丟，單純重讀只留最新一個
-    inflight: Cell<bool>,
+    inflight: RefCell<BTreeSet<String>>,
     queue: RefCell<VecDeque<(String, Query)>>,
     /// 上一個請求什麼時候開始、花了多久：定時重讀太慢時拉長間隔
     started: Cell<Option<Instant>>,
-    spent: Cell<Duration>,
+    spent: RefCell<BTreeMap<String, Duration>>,
     typing: Timer,
     /// 下一個請求的拖放落點（列的代號）
     drop_target: RefCell<Option<String>>,
@@ -121,7 +121,10 @@ pub fn select(gui: &Gui, name: &str) {
 /// 定時重讀：上一次花的時間乘 [`IDLE_FACTOR`] 還沒到就不讀，慢的分頁不會一直占著背景
 pub fn poll(gui: &Gui) {
     let tab = &gui.addons.tab;
-    if tab.started.get().is_some_and(|at| at.elapsed() < tab.spent.get().saturating_mul(IDLE_FACTOR)) {
+    let name =
+        gui.window.upgrade().map_or_default(|window| window.global::<Inspector<'_>>().get_external_tab().to_string());
+    let spent = tab.spent.borrow().get(&name).copied().unwrap_or_default();
+    if tab.started.get().is_some_and(|at| at.elapsed() < spent.saturating_mul(IDLE_FACTOR)) {
         return;
     }
     refresh(gui, None, None);
@@ -196,37 +199,43 @@ pub fn act_builtin(gui: &Gui, name: &str, action: &str) {
     }
 }
 
-/// 沒有請求在跑就送出排隊的下一個
+/// 送出排隊的請求：同一個 plugin 一次只有一個在跑（它本來就一次做一件事），不同的 plugin 可以同時跑，
+/// 切到別的分頁不必等上一個分頁慢的請求做完
 fn pump(gui: &Gui) {
     let tab = &gui.addons.tab;
-    if tab.inflight.get() {
-        return;
-    }
-    let Some((name, query)) = tab.queue.borrow_mut().pop_front() else {
-        return;
-    };
-    let pool = Arc::clone(&gui.addons.pool);
-    let context = gui.context.borrow().clone();
-    // 內建的（待辦、改動）直接用；其他是市集裝的
-    let plugin = if let Some(builtin) = gui.addons.builtins.get(&name) {
-        builtin
-    } else {
-        let Some(found) = installed(gui).into_iter().find(|one| one.manifest.name == name) else {
-            return pump(gui);
+    loop {
+        let next = {
+            let busy = tab.inflight.borrow();
+            let mut queue = tab.queue.borrow_mut();
+            let at = queue.iter().position(|(name, _)| !busy.contains(name));
+            at.and_then(|index| queue.remove(index))
         };
-        host::external(context, found, Arc::clone(&pool))
-    };
-    tab.inflight.set(true);
-    tab.started.set(Some(Instant::now()));
-    let token = tab.token.get();
-    let sender = gui.addons.results.0.clone();
-    drop(thread::spawn(move || {
-        let began = Instant::now();
-        let answer = host::call(&plugin, Method::Tab, &query);
-        // 接收端關閉代表視窗已經關了
-        drop(sender.send(Done::Tab(token, began.elapsed(), Box::new(answer))));
-        pool.finish(&name);
-    }));
+        let Some((name, query)) = next else {
+            return;
+        };
+        let pool = Arc::clone(&gui.addons.pool);
+        let context = gui.context.borrow().clone();
+        // 內建的（待辦、改動）直接用；其他是市集裝的
+        let plugin = if let Some(builtin) = gui.addons.builtins.get(&name) {
+            builtin
+        } else {
+            let Some(found) = installed(gui).into_iter().find(|one| one.manifest.name == name) else {
+                continue;
+            };
+            host::external(context, found, Arc::clone(&pool))
+        };
+        tab.inflight.borrow_mut().insert(name.clone());
+        tab.started.set(Some(Instant::now()));
+        let token = tab.token.get();
+        let sender = gui.addons.results.0.clone();
+        drop(thread::spawn(move || {
+            let began = Instant::now();
+            let answer = host::call(&plugin, Method::Tab, &query);
+            // 接收端關閉代表視窗已經關了
+            drop(sender.send(Done::Tab(name.clone(), token, began.elapsed(), Box::new(answer))));
+            pool.finish(&name);
+        }));
+    }
 }
 
 /// 請求打開的檔案一定要在分頁的資料夾裡
@@ -263,10 +272,10 @@ fn fill_fields(gui: &Gui, page: &Inspector<'_>, fields: Vec<am_plugin::Field>) {
     page.set_external_fields(list(rows.collect()));
 }
 
-pub fn answered(gui: &Gui, token: u64, spent: Duration, answer: Result<Response, String>) {
+pub fn answered(gui: &Gui, name: &str, token: u64, spent: Duration, answer: Result<Response, String>) {
     let tab = &gui.addons.tab;
-    tab.inflight.set(false);
-    tab.spent.set(spent);
+    tab.inflight.borrow_mut().remove(name);
+    tab.spent.borrow_mut().insert(name.to_owned(), spent);
     pump(gui);
     if token != tab.token.get() {
         return;

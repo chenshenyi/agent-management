@@ -1,7 +1,9 @@
 //! 每次送出訊息前的快照，以及「那一回合改了什麼」。命令列與視窗共用。
 //! 快照在 git 裡（見 `system::git::snapshot`）；不是 git repo 的資料夾沒有快照。
 
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use super::Context;
 use crate::model::session::Session;
@@ -39,6 +41,20 @@ fn scratch(context: &Context) -> PathBuf {
     context.local.cache().join("snapshots")
 }
 
+/// 「從這份快照到這棵 tree」的改動 commit：同樣的輸入永遠是同一個 hash，記著就不必每次為每一回合各開一次 git
+fn change_of(top: &Path, one: &snapshot::Snapshot, end: &str) -> Outcome<String> {
+    static MEMO: OnceLock<Mutex<HashMap<(String, String), String>>> = OnceLock::new();
+    let memo = MEMO.get_or_init(Mutex::default);
+    let key = (one.hash.clone(), end.to_owned());
+    let known = memo.lock().unwrap_or_else(PoisonError::into_inner).get(&key).cloned();
+    if let Some(found) = known {
+        return Ok(found);
+    }
+    let made = snapshot::change(top, one, end)?;
+    memo.lock().unwrap_or_else(PoisonError::into_inner).insert(key, made.clone());
+    Ok(made)
+}
+
 /// 這個 session 每一回合的改動，新的在前
 pub fn turns(context: &Context, session: &Session) -> Outcome<Vec<Turn>> {
     let top = am_git::toplevel(&session.directory)
@@ -51,7 +67,7 @@ pub fn turns(context: &Context, session: &Session) -> Outcome<Vec<Turn>> {
     let mut turns = Vec::with_capacity(snapshots.len());
     for (index, one) in snapshots.iter().enumerate() {
         let end = snapshots.get(index + 1).map_or(now.as_str(), |next| next.tree.as_str());
-        let changes = if end == one.tree { None } else { Some(snapshot::change(&top, one, end)?) };
+        let changes = if end == one.tree { None } else { Some(change_of(&top, one, end)?) };
         let subject = one.message.lines().next().unwrap_or_default().to_owned();
         let message = one.message.split_once("\n\n").map_or_else(String::new, |(_, rest)| rest.to_owned());
         turns.push(Turn {
