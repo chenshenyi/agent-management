@@ -83,6 +83,12 @@ export component StatusBar inherits Rectangle {
                 for limit in Usage.limits: HorizontalLayout {
                     spacing: 4px;
                     Text {
+                        text: limit.short-name;
+                        color: Theme.secondary;
+                        font-size: Theme.font-small;
+                        vertical-alignment: center;
+                    }
+                    Text {
                         text: round(limit.percent) + "%";
                         // 快用完時換色
                         color: limit.percent >= 95 ? Theme.danger : limit.percent >= 80 ? Theme.warning : Theme.text;
@@ -91,7 +97,7 @@ export component StatusBar inherits Rectangle {
                         vertical-alignment: center;
                     }
                     Text {
-                        text: limit.short-name + "（" + limit.reset-time + "）";
+                        text: limit.reset-time;
                         color: Theme.secondary;
                         font-size: Theme.font-small;
                         vertical-alignment: center;
