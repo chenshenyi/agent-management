@@ -71,10 +71,12 @@ pub fn filter(gui: &Gui, window: &AppWindow) {
         matches(&[&manifest.name, &manifest.title, &manifest.description], own, &tag, &query)
     });
     let builtin = filtered(&plugins.tags, &tag, &search);
+    let (optional, core): (Vec<Entry>, Vec<Entry>) = builtin.into_iter().partition(|one| removable(one.plugin.id));
     let rows = external
         .map(|one| external_row(gui, one, &plugins))
-        .chain(builtin.iter().map(|one| row(one, &plugins.disabled)));
+        .chain(optional.iter().map(|one| row(one, &plugins.disabled)));
     settings.set_plugins(list(rows.collect()));
+    settings.set_core_plugins(list(core.iter().map(|one| row(one, &plugins.disabled)).collect()));
 }
 
 /// tag 或裝的東西改了：選單、清單與市集重填，原本選的 tag 還在就繼續選它

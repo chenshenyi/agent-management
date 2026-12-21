@@ -4,17 +4,17 @@ use std::fs;
 use std::path::Path;
 use std::rc::Rc;
 use std::slice;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use slint::{ComponentHandle as _, SharedString};
+use slint::ComponentHandle as _;
 
 use super::{quote, reply};
 use crate::actions::Context;
 use crate::gui::Gui;
 use crate::gui::main::view::sync;
-use crate::gui::ui::{AppWindow, Conversation};
+use crate::gui::ui::{AppWindow, Conversation, TurnEntry};
 use crate::model::session::State;
 use crate::model::session::store::PROMPT;
 use am_chat::transcripts;
@@ -22,8 +22,6 @@ use am_chat::turns::{Log, Turn};
 
 /// 一頁最多顯示幾個字的回覆
 const PAGE_CHARS: usize = 60_000;
-/// 頁面清單上每一問顯示幾個字
-const TITLE_CHARS: usize = 40;
 
 #[derive(Debug, Default)]
 struct Held {
@@ -33,6 +31,8 @@ struct Held {
     chosen: Option<usize>,
     /// 畫面上有幾頁（含還沒寫進紀錄的那一問）
     total: usize,
+    /// 彈窗的清單：問題變了才重做，不必每秒複製全部的訊息
+    entries: Option<(Key, Arc<[Entry]>)>,
 }
 
 /// 目前選到的 session 的對話；背景的重讀與畫面共用
@@ -44,20 +44,36 @@ pub struct Conversations(Mutex<Held>);
 pub struct Page {
     /// 分頁停用時只有最後一則回覆
     pub paged: bool,
-    pub titles: Vec<String>,
+    /// 從最新往回
+    pub entries: Arc<[Entry]>,
     pub index: usize,
     pub question: String,
     pub replies: Vec<String>,
 }
 
-fn title(number: usize, turn: &Turn) -> String {
-    let time = turn
-        .at
-        .parse::<Timestamp>()
-        .map_or_default(|at| at.to_zoned_datetime(TimeZone::system()).strftime("%m-%d %H:%M").to_string());
-    let first = turn.question.lines().next().unwrap_or_default();
-    let shortened: String = first.chars().take(TITLE_CHARS).collect();
-    format!("{number}. {time} {shortened}")
+/// 清單要不要重做的依據：問題的數量與最後一問
+type Key = (usize, String);
+
+/// 彈窗裡的一列：第幾問、送出的時間與完整的訊息
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub number: usize,
+    pub time: String,
+    pub text: String,
+}
+
+/// 從最新往回的清單；`number` 是它在對話裡的第幾問（從 1 起）
+fn entries(turns: &[&Turn]) -> Vec<Entry> {
+    let time = |turn: &Turn| {
+        let at = turn.at.parse::<Timestamp>();
+        at.map_or_default(|at| at.to_zoned_datetime(TimeZone::system()).strftime("%m-%d %H:%M").to_string())
+    };
+    let rows = turns.iter().enumerate().map(|(row, turn)| Entry {
+        number: row.saturating_add(1),
+        time: time(turn),
+        text: turn.question.clone(),
+    });
+    rows.rev().collect()
 }
 
 /// 回覆太長時從尾端截掉
@@ -86,6 +102,19 @@ fn pending(context: &Context, session: &str, state: State, last: Option<&Turn>) 
     (!known && !question.is_empty()).then(|| Turn { question: question.to_owned(), ..Turn::default() })
 }
 
+/// 問題的數量或最後一問變了才重做
+fn cached(cache: &mut Option<(Key, Arc<[Entry]>)>, all: &[&Turn]) -> Arc<[Entry]> {
+    let key = (all.len(), all.last().map_or_default(|turn| turn.question.clone()));
+    if let Some((seen, found)) = cache
+        && *seen == key
+    {
+        return Arc::clone(found);
+    }
+    let found: Arc<[Entry]> = entries(all).into();
+    *cache = Some((key, Arc::clone(&found)));
+    found
+}
+
 impl Conversations {
     pub fn page(&self, context: &Context, config: &Path, session: &str, state: State) -> Page {
         let Ok(mut held) = self.0.lock() else {
@@ -97,8 +126,9 @@ impl Conversations {
         if let Some(file) = transcripts::find_file(config, session) {
             held.log.refresh(&file);
         }
-        let chosen = held.chosen;
-        let turns = held.log.turns();
+        let Held { log, chosen, entries: cache, total: shown_total, .. } = &mut *held;
+        let chosen = *chosen;
+        let turns = log.turns();
         if !context.config.enabled("turns") {
             let reply = turns.iter().rev().find_map(|turn| turn.replies.last());
             return Page { replies: limited(reply.map_or(&[], slice::from_ref)), ..Page::default() };
@@ -109,14 +139,15 @@ impl Conversations {
         let last = total.saturating_sub(1);
         let index = chosen.map_or(last, |chosen| chosen.min(last));
         let turn = all.get(index);
+        let found = cached(cache, &all);
         let page = Page {
             paged: true,
-            titles: all.iter().enumerate().map(|(row, one)| title(row.saturating_add(1), one)).collect(),
+            entries: found,
             index,
             question: turn.map_or_default(|one| one.question.clone()),
             replies: turn.map_or_default(|one| limited(&one.replies)),
         };
-        held.total = total;
+        *shown_total = total;
         page
     }
 
@@ -132,15 +163,18 @@ impl Conversations {
 /// 放上分頁列與問題（回覆由 `reply` 排版）
 pub fn show(window: &AppWindow, page: &Page) {
     let conversation = window.global::<Conversation<'_>>();
-    let titles: Vec<SharedString> = page.titles.iter().map(SharedString::from).collect();
-    sync(&conversation.get_titles(), titles, PartialEq::eq, |model| conversation.set_titles(model));
+    let rows = page.entries.iter().map(|one| TurnEntry {
+        number: i32::try_from(one.number).unwrap_or_default(),
+        time: one.time.as_str().into(),
+        text: one.text.as_str().into(),
+    });
+    sync(&conversation.get_entries(), rows.collect(), PartialEq::eq, |model| conversation.set_entries(model));
     conversation.set_paged(page.paged);
     conversation.set_current(i32::try_from(page.index).unwrap_or_default());
     conversation.set_question(page.question.as_str().into());
     conversation.set_answer(page.replies.join("\n\n").into());
 }
 
-/// 對話相關的事件：回覆裡的連結、換頁、檔案畫面的引用
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     reply::bind(window, gui);
     quote::bind(window, gui);
@@ -152,4 +186,21 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
 pub fn jump(gui: &Gui, page: Option<usize>) {
     gui.turns.go(page);
     gui.refresh();
+}
+
+#[cfg(test)]
+mod tests {
+    use am_chat::turns::Turn;
+
+    use super::entries;
+
+    #[test]
+    fn the_list_runs_from_the_newest_back_and_keeps_each_number() {
+        let turn = |text: &str| Turn { question: text.to_owned(), ..Turn::default() };
+        let turns = [turn("一"), turn("二\n第二行"), turn("三")];
+        let all: Vec<&Turn> = turns.iter().collect();
+        let found = entries(&all);
+        let shown: Vec<(usize, &str)> = found.iter().map(|one| (one.number, one.text.as_str())).collect();
+        assert_eq!(shown, [(3, "三"), (2, "二\n第二行"), (1, "一")]);
+    }
 }

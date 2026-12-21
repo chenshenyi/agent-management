@@ -1,22 +1,60 @@
-// 對話分頁：分頁列與這一頁送出的訊息；回覆在 session.slint 的卡片裡
-import { ScrollView } from "std-widgets.slint";
+// 對話分頁：分頁列、往回翻的彈窗與這一頁送出的訊息；回覆在 session.slint 的卡片裡
+import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 import { Body, Caption } from "../../controls/field.slint";
-import { Select } from "../../controls/select.slint";
+
+export struct TurnEntry {
+    // 第幾問（從 1 起）
+    number: int,
+    time: string,
+    text: string,
+}
 
 export global Conversation {
     // 停用分頁時只顯示最後一則回覆
     in property <bool> paged;
-    // 每一問的編號、時間與第一行
-    in property <[string]> titles;
+    // 每一問，從最新往回
+    in property <[TurnEntry]> entries;
+    // 目前是第幾頁（從 0 起）
     in-out property <int> current;
     in property <string> question;
     // 這一頁的回覆原文（沒排版時用）
     in property <string> answer;
-    // 第幾頁（從 0 起）；-1 是最新
+    // 換到第幾頁（從 0 起）；-1 是最新
     callback go(int);
+}
+
+// 彈窗裡的一問：不用 TextInput，點哪裡都選得到
+component TurnRow inherits Rectangle {
+    in property <TurnEntry> entry;
+    callback picked();
+    background: touch.has-hover ? Theme.control : root.entry.number == Conversation.current + 1 ? Theme.accent-soft : transparent;
+    border-radius: Theme.radius-small;
+    accessible-role: button;
+    accessible-label: root.entry.text;
+    accessible-action-default => { root.picked(); }
+    VerticalLayout {
+        padding: 10px;
+        spacing: 4px;
+        Text {
+            text: "第 " + root.entry.number + " 問　" + root.entry.time;
+            color: root.entry.number == Conversation.current + 1 ? Theme.accent : Theme.secondary;
+            font-size: Theme.font-small;
+            font-weight: 600;
+        }
+        Text {
+            text: root.entry.text;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            wrap: word-wrap;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+    }
 }
 
 export component Pager inherits HorizontalLayout {
@@ -29,27 +67,46 @@ export component Pager inherits HorizontalLayout {
             Conversation.go(Conversation.current - 1);
         }
     }
-    Select {
+    ActionButton {
         horizontal-stretch: 1;
-        model: Conversation.titles;
-        current-index <=> Conversation.current;
-        selected => {
-            Conversation.go(self.current-index);
+        text: "第 " + (Conversation.current + 1) + "／" + Conversation.entries.length + " 問 ▾";
+        clicked => {
+            popup.show();
         }
     }
     ActionButton {
         text: "下一問 ›";
         kind: ButtonStyle.ghost;
-        enabled: Conversation.current + 1 < Conversation.titles.length;
+        enabled: Conversation.current + 1 < Conversation.entries.length;
         clicked => {
             Conversation.go(Conversation.current + 1);
         }
     }
     // 在看舊的那一問時，新的回覆不會把人帶走
-    if Conversation.current + 1 < Conversation.titles.length: ActionButton {
+    if Conversation.current + 1 < Conversation.entries.length: ActionButton {
         text: "到最新";
+        kind: ButtonStyle.ghost;
         clicked => {
             Conversation.go(-1);
+        }
+    }
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 4px;
+        width: min(root.width, 640px);
+        height: 420px;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        Card {
+            ListView {
+                for entry[index] in Conversation.entries: TurnRow {
+                    entry: entry;
+                    picked => {
+                        // 清單是從最新往回排的；最新那一問就是跟著最新
+                        Conversation.go(index == 0 ? -1 : entry.number - 1);
+                        popup.close();
+                    }
+                }
+            }
         }
     }
 }

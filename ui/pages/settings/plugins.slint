@@ -85,6 +85,27 @@ export component PluginsSection inherits VerticalLayout {
             }
         }
     }
+    if Settings.plugin.id == "" && Settings.core-plugins.length > 0: Heading {
+        text: "核心功能";
+        font-size: Theme.font-body;
+    }
+    if Settings.plugin.id == "" && Settings.core-plugins.length > 0: Caption {
+        text: "不能移除：沒有它們就不是這個程式了。";
+    }
+    if Settings.plugin.id == "" && Settings.core-plugins.length > 0: Card {
+        VerticalLayout {
+            for row[index] in Settings.core-plugins: VerticalLayout {
+                if index > 0: Divider { }
+                PluginLine {
+                    plugin: row;
+                }
+            }
+        }
+    }
+    if Settings.plugin.id == "": Heading {
+        text: "可以移除或換掉的功能與市集裝的 plugin";
+        font-size: Theme.font-body;
+    }
     if Settings.plugin.id == "": Card {
         VerticalLayout {
             if Settings.plugins.length == 0: HorizontalLayout {

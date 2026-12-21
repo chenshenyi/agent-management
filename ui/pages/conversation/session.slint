@@ -83,7 +83,7 @@ export component DetailPane inherits Rectangle {
             text: root.detail.state;
         }
 
-        if Conversation.titles.length > 1: Pager { }
+        if Conversation.entries.length > 1: Pager { }
 
         replies := ScrollView {
             VerticalLayout {
