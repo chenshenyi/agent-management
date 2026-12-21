@@ -23,16 +23,15 @@ use super::main::features;
 use super::ui::{AppWindow, Inspector};
 use crate::actions::Context;
 use crate::actions::inspect::Target;
-use am_explorer::git::changes::Change;
-use am_explorer::git::history::{Commit, FileChange};
+use crate::model::session::Mode;
 pub use layout::{
-    layout_changed, set_changes_view, set_display, set_search_view, set_section, set_sidebar, set_split, set_tab,
-    set_width, set_wrap,
+    layout_changed, set_changes_view, set_display, set_search_view, set_section, set_sidebar, set_tab, set_width,
+    set_wrap,
 };
 pub use past::forget as forget_past;
+use tabs::files;
 pub use tabs::files::{copy_folder_path, open_folder, open_terminal};
 pub use tabs::ops;
-use tabs::{changes, files, history};
 pub use viewer::render as render_view;
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
@@ -44,11 +43,8 @@ const PAGE_VIEWER: i32 = 2;
 #[derive(Debug, Clone, Copy)]
 enum Load {
     Files,
-    Git,
     View,
-    Message,
     Past,
-    CommitFiles,
 }
 
 type Apply = Box<dyn FnOnce(&Gui) + Send>;
@@ -59,22 +55,10 @@ pub struct State {
     expanded: BTreeSet<String>,
     viewing: Option<viewer::Source>,
     view: viewer::Content,
-    /// 最後一次讀到的 commit 歷史與展開的那一個（動到的檔案）
-    commits: Vec<Commit>,
-    open_commit: Option<String>,
-    commit_files: Vec<FileChange>,
-    /// 選到的 session 每一回合的改動（新的在前）
-
     /// 目前選的 session
     session: Option<String>,
     selected: selection::Selected,
-    /// 最後一次讀到的改動
-    changes: Vec<Change>,
-    /// 樹狀顯示時收合中的資料夾
-    closed_folders: BTreeSet<String>,
-    /// 歷史列幾筆
-    history_limit: usize,
-    generations: [u64; 6],
+    generations: [u64; 3],
     /// 檔案樹或 git 狀態正在讀
     reading: bool,
     started: Instant,
@@ -96,15 +80,9 @@ impl Default for State {
             expanded: BTreeSet::new(),
             viewing: None,
             view: viewer::Content::default(),
-            commits: Vec::new(),
-            open_commit: None,
-            commit_files: Vec::new(),
             session: None,
             selected: selection::Selected::default(),
-            changes: Vec::new(),
-            closed_folders: BTreeSet::new(),
-            history_limit: history::PAGE,
-            generations: [0; 6],
+            generations: [0; 3],
             reading: false,
             started: Instant::now(),
             spent: Duration::ZERO,
@@ -113,15 +91,12 @@ impl Default for State {
     }
 }
 
-const fn slot(generations: &mut [u64; 6], load: Load) -> &mut u64 {
-    let [files, git, view, message, past, commit_files] = generations;
+const fn slot(generations: &mut [u64; 3], load: Load) -> &mut u64 {
+    let [files, view, past] = generations;
     match load {
         Load::Files => files,
-        Load::Git => git,
         Load::View => view,
-        Load::Message => message,
         Load::Past => past,
-        Load::CommitFiles => commit_files,
     }
 }
 
@@ -178,8 +153,6 @@ pub fn refresh(gui: &Gui) {
     }
     if tab == 0 {
         files::load_tree(gui);
-    } else if tab == 2 {
-        changes::load_status(gui);
     }
 }
 
@@ -252,11 +225,7 @@ pub fn follow_selection(gui: &Gui) {
     {
         let mut state = gui.inspector.borrow_mut();
         state.expanded.clear();
-        state.closed_folders.clear();
         state.selected = selection::Selected::default();
-        state.open_commit = None;
-        state.commit_files.clear();
-        state.history_limit = history::PAGE;
         state.reading = false;
         for generation in &mut state.generations {
             *generation = generation.wrapping_add(1);
@@ -268,11 +237,8 @@ pub fn follow_selection(gui: &Gui) {
         inspector.set_root(root.unwrap_or_default());
         let full = target.as_ref().map(|one| one.directory.to_string_lossy().as_ref().into());
         inspector.set_root_full(full.unwrap_or_default());
-        inspector.set_repository(target.as_ref().is_some_and(|one| one.top.is_some()));
     });
     files::clear(gui);
-    changes::clear(gui);
-    history::clear(gui);
     past::clear(gui);
     if gui.enabled("past") {
         past::reload(gui);
@@ -302,12 +268,28 @@ pub fn show_commit_at(gui: &Gui, hash: String, path: String) {
 
 /// 這個 repo 裡有沒有 agent 正在背景執行（取代前提醒用）
 pub fn changes_running(context: &Context, target: &Target) -> bool {
-    changes::running(context, target)
+    let Some(top) = &target.top else {
+        return false;
+    };
+    let sessions = context.store.list().unwrap_or_default();
+    sessions
+        .iter()
+        .filter(|one| one.directory.starts_with(top))
+        .any(|one| context.store.holder(&one.id).ok().flatten().is_some_and(|holder| holder.mode == Mode::Headless))
 }
 
 /// 檔案在磁碟上被改了：中間欄正在看的檔案重讀
 pub fn reload_view(gui: &Gui) {
     viewer::reload(gui);
+}
+
+/// 在中間欄看工作目錄裡一個檔案的改動，選到的列上底色
+pub fn show_change(gui: &Gui, path: String, staged: bool) {
+    selection::select(gui, |selected| {
+        selected.change.clone_from(&path);
+        selected.staged = staged;
+    });
+    viewer::open(gui, viewer::Source::Diff { path, staged }, 0);
 }
 
 pub fn show_diff(gui: &Gui, path: String, staged: bool) {
@@ -328,8 +310,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     files::bind(window, gui);
     let acting = Rc::clone(gui);
     inspector.on_file_action(move |path, directory, action| ops::menu(&acting, &path, directory, &action));
-    changes::bind(window, gui);
-    history::bind(window, gui);
     past::bind(window, gui);
     viewer::bind(window, gui);
 }

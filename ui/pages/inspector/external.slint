@@ -5,7 +5,7 @@ import { ListView } from "std-widgets.slint";
 import { Inspector, ExternalRow } from "state.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton, ToggleChip } from "../../controls/button.slint";
-import { Caption, TextField } from "../../controls/field.slint";
+import { Caption, TextArea, TextField } from "../../controls/field.slint";
 import { FilterMenu, FilterOption } from "../../controls/filter/menu.slint";
 
 // plugin 交的圖示名稱對到圖檔
@@ -19,6 +19,8 @@ global Icons {
             : name == "close" ? @image-url("../../icons/close.svg")
             : name == "search" ? @image-url("../../icons/search.svg")
             : name == "sparkles" ? @image-url("../../icons/sparkles.svg")
+        : name == "minus" ? @image-url("../../icons/minus.svg")
+        : name == "external" ? @image-url("../../icons/external.svg")
             : @image-url("../../icons/more.svg");
     }
 }
@@ -183,15 +185,33 @@ export component ExternalPane inherits VerticalLayout {
             cleared => { Inspector.external-act("", "filter-clear"); }
         }
     }
-    for field[index] in Inspector.external-fields: TextField {
-        framed: false;
-        text: field.text;
-        placeholder: field.placeholder;
-        edited(text) => {
-            Inspector.external-fields[index].text = text;
-            Inspector.external-field(field.id, text, false);
+    for field[index] in Inspector.external-fields: VerticalLayout {
+        if !field.multiline: TextField {
+            framed: false;
+            text: field.text;
+            placeholder: field.placeholder;
+            edited(text) => {
+                Inspector.external-fields[index].text = text;
+                Inspector.external-field(field.id, text, false);
+            }
+            accepted(text) => { Inspector.external-field(field.id, text, true); }
         }
-        accepted(text) => { Inspector.external-field(field.id, text, true); }
+        if field.multiline: TextArea {
+            framed: false;
+            height: 70px;
+            text: field.text;
+            placeholder: field.placeholder;
+            changed-text => {
+                Inspector.external-fields[index].text = self.text;
+                Inspector.external-field(field.id, self.text, false);
+            }
+        }
+    }
+    for command in Inspector.external-commands: ActionButton {
+        text: command.title;
+        kind: ButtonStyle.primary;
+        enabled: !command.disabled;
+        clicked => { Inspector.external-act("", command.id); }
     }
     if Inspector.external-note != "": Caption {
         text: Inspector.external-note;

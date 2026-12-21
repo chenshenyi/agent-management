@@ -158,10 +158,7 @@ pub const PLUGINS: [Plugin; 22] = [
             "crates/features/explorer/src/git/changes.rs",
             "crates/features/explorer/src/git/history.rs",
             "crates/features/explorer/src/git/staging.rs",
-            "src/gui/inspector/tabs/changes.rs",
-            "src/gui/inspector/tabs/history.rs",
-            "ui/pages/inspector/changes.slint",
-            "ui/pages/inspector/history.slint",
+            "src/gui/addons/tabs/git.rs",
         ],
     ),
     plugin(

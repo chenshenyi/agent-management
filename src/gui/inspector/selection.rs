@@ -41,18 +41,6 @@ pub fn paint(gui: &Gui) {
     with_window(gui, |_, inspector| {
         let selected = gui.inspector.borrow().selected.clone();
         restyle(&inspector.get_files(), |row| row.shade = layers(&row.path, &selected.file));
-        restyle(&inspector.get_changes(), |row| {
-            let same_area = !row.header && row.staged == selected.staged;
-            row.shade = if same_area { layers(&row.path, &selected.change) } else { 0 };
-        });
-        restyle(&inspector.get_history(), |row| {
-            let in_commit = row.hash.as_str() == selected.commit;
-            row.selected = match row.kind {
-                0 => in_commit && selected.commit_file.is_empty(),
-                2 => in_commit && row.path.as_str() == selected.commit_file,
-                _ => false,
-            };
-        });
     });
 }
 

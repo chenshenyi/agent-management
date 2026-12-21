@@ -348,6 +348,7 @@ impl Search {
             id: id.to_owned(),
             placeholder: placeholder.to_owned(),
             value: value.to_owned(),
+            ..Field::default()
         };
         let mut found = vec![field("query", "搜尋內容", &own.query)];
         if own.replacing {

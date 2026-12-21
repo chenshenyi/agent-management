@@ -90,6 +90,8 @@ pub struct Response {
     pub pending: bool,
     /// 磁碟上的檔案被這次動作改了：中間欄正在看的檔案重讀
     pub reload: bool,
+    /// 欄位下面的主要按鈕（`disabled` 的畫成灰的）；按了送 `<id>`
+    pub commands: Vec<Action>,
     /// 篩選：符合的路徑（要求裡的 `targets` 的子集）
     pub matches: Vec<String>,
     /// 請主程式在中間欄打開檔案（分頁的資料夾裡的）
@@ -144,6 +146,10 @@ pub struct Field {
     pub placeholder: String,
     /// plugin 記的目前內容（只在第一次打開分頁時放進輸入框，之後輸入框以使用者打的為準）
     pub value: String,
+    /// 多行的輸入框
+    pub multiline: bool,
+    /// 這一次的 `value` 要真的換掉輸入框裡的字（例如 AI 產生的訊息、commit 之後清空）
+    pub replace: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -154,12 +160,17 @@ pub struct Confirm {
     pub item: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Show {
     pub commit: String,
     /// 有路徑是那個檔案在這個 commit 的改動，空的是整個 commit
     #[serde(default)]
     pub path: String,
+    /// 看工作目錄的改動（`path` 相對 repo 根目錄，`commit` 空的）而不是 commit；`staged` 是看已暫存的那一份
+    #[serde(default)]
+    pub diff: bool,
+    #[serde(default)]
+    pub staged: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -183,6 +194,9 @@ pub struct Action {
     /// 圖示名稱（`replace`、`list`、`tree`…，主程式認得的）；空的畫文字
     #[serde(default)]
     pub icon: String,
+    /// 按不下去
+    #[serde(default)]
+    pub disabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

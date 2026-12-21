@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{changes, files};
+use super::files;
 use crate::actions::Context;
 use crate::actions::fileops;
 use crate::gui::Gui;
@@ -36,7 +36,7 @@ pub fn menu(gui: &Gui, path: &str, directory: bool, action: &str) {
 fn ask_trash(gui: &Gui, window: &AppWindow, path: &str) {
     let busy = {
         let target = gui.inspector.borrow().target.clone();
-        target.is_some_and(|target| changes::running(&gui.context.borrow(), &target))
+        target.is_some_and(|target| super::super::changes_running(&gui.context.borrow(), &target))
     };
     let warning = if busy { "有 agent 正在這個 repo 執行，它可能還在用這個檔案" } else { "" };
     let body = format!("把「{path}」移到垃圾桶？可以從垃圾桶拿回來。");

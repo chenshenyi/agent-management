@@ -108,7 +108,6 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Wrap { on } => inspector::set_wrap(gui, on),
             Command::Display { item, show } => inspector::set_display(gui, item, show),
             Command::Section { section, open } => inspector::set_section(gui, section, open),
-            Command::Split { percent } => inspector::set_split(gui, percent),
             Command::Diff { directory, file, staged } => {
                 // 先選到那個資料夾，右側欄與 diff 才是同一個 repo
                 gui.select_now(&format!("{DIRECTORY_PREFIX}{}", directory.display()));

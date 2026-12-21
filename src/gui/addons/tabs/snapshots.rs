@@ -29,13 +29,13 @@ impl Snapshots {
     /// 點了一列：commit 列展開或收合並請主程式看它；檔案列請主程式看那個檔案
     fn pick(&mut self, item: &str) -> Option<Show> {
         if let Some((commit, path)) = item.split_once(SEPARATOR) {
-            return Some(Show { commit: commit.to_owned(), path: path.to_owned() });
+            return Some(Show { commit: commit.to_owned(), path: path.to_owned(), ..Show::default() });
         }
         if item.is_empty() || item == "-" {
             return None;
         }
         self.open = if self.open.as_deref() == Some(item) { None } else { Some(item.to_owned()) };
-        Some(Show { commit: item.to_owned(), path: String::new() })
+        Some(Show { commit: item.to_owned(), ..Show::default() })
     }
 
     const fn tone(status: Status) -> &'static str {

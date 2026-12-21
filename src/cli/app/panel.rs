@@ -91,8 +91,6 @@ pub enum Ui {
         #[arg(long)]
         hide: bool,
     },
-    /// 改動區佔的百分比（20～80）
-    Split { percent: u8 },
     /// 在中間欄顯示 diff；檔案路徑相對 repo 根目錄
     Diff {
         file: String,
@@ -148,7 +146,6 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         Ui::Section { section, collapse } => Command::Section { section, open: !collapse },
         Ui::Wrap { off } => Command::Wrap { on: !off },
         Ui::Display { item, hide } => Command::Display { item, show: !hide },
-        Ui::Split { percent } => Command::Split { percent },
         Ui::Diff { file, staged, dir } => {
             let directory = canonical(dir.as_deref().unwrap_or_else(|| Path::new(".")))?;
             Command::Diff { directory, file, staged }

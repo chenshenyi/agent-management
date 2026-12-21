@@ -101,10 +101,6 @@ pub enum Command {
         section: GitSection,
         open: bool,
     },
-    /// 改動區佔的百分比
-    Split {
-        percent: u8,
-    },
     /// 側欄寬度（邏輯像素）
     Width {
         side: Side,
@@ -194,17 +190,11 @@ pub struct Layout {
     pub tab: Tab,
     /// 開著的外部分頁（plugin 名稱）；`None` 是內建分頁
     pub external_tab: Option<String>,
-    pub changes_view: ListStyle,
     pub display: Display,
     /// 中間欄長行自動折行
     pub wrap_lines: bool,
-    /// 改動區佔的百分比
-    pub git_split: u8,
-    pub git_collapsed: Vec<GitSection>,
 }
 
-/// 改動區百分比的範圍
-pub const SPLIT: (u8, u8) = (20, 80);
 /// 左、右側欄寬度的範圍；`ui/app.slint` 的拖曳把手用同樣的數字
 pub const LEFT_WIDTH: (u16, u16) = (200, 520);
 pub const RIGHT_WIDTH: (u16, u16) = (260, 640);
@@ -218,11 +208,8 @@ impl Default for Layout {
             right_width: 360,
             tab: Tab::default(),
             external_tab: None,
-            changes_view: ListStyle::default(),
             display: Display::default(),
             wrap_lines: true,
-            git_split: 55,
-            git_collapsed: Vec::new(),
         }
     }
 }

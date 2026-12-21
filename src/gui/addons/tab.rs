@@ -223,11 +223,21 @@ fn inside(directory: &Path, relative: &str) -> Option<PathBuf> {
     (file.starts_with(top) && file.is_file()).then_some(file)
 }
 
-/// 欄位：第一次打開這個分頁（資料夾）時放進 plugin 記的內容，之後以使用者打的為準
+/// 欄位：第一次打開這個分頁（資料夾）時放進 plugin 記的內容，之後以使用者打的為準；
+/// plugin 明說要換（`replace`）的才換掉輸入框裡的字
 fn fill_fields(gui: &Gui, page: &Inspector<'_>, fields: Vec<am_plugin::Field>) {
     let key = gui.addons.tab.shown.borrow().clone();
     let first = *gui.addons.tab.fields_for.borrow() != key;
-    if !first && page.get_external_fields().row_count() == fields.len() {
+    let current = page.get_external_fields();
+    let same_shape =
+        current.row_count() == fields.len() && current.iter().zip(&fields).all(|(old, new)| old.id == new.id.as_str());
+    if !first && same_shape {
+        for (index, new) in fields.iter().enumerate().filter(|(_, new)| new.replace) {
+            if let Some(mut old) = current.row_data(index) {
+                old.text = new.value.as_str().into();
+                current.set_row_data(index, old);
+            }
+        }
         return;
     }
     gui.addons.tab.fields_for.replace(key);
@@ -235,6 +245,7 @@ fn fill_fields(gui: &Gui, page: &Inspector<'_>, fields: Vec<am_plugin::Field>) {
         id: one.id.into(),
         placeholder: one.placeholder.into(),
         text: one.value.into(),
+        multiline: one.multiline,
     });
     page.set_external_fields(list(rows.collect()));
 }
@@ -286,7 +297,11 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
     }
     let directory = gui.addons.tab.shown.borrow().as_ref().map(|(_, directory)| directory.clone());
     if let Some(show) = found.show {
-        inspector::show_commit_at(gui, show.commit, show.path);
+        if show.diff {
+            inspector::show_change(gui, show.path, show.staged);
+        } else {
+            inspector::show_commit_at(gui, show.commit, show.path);
+        }
     }
     if let Some(open) = found.open
         && let Some(file) = directory.and_then(|top| inside(&top, &open.path))

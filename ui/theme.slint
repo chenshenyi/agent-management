@@ -158,6 +158,12 @@ export global Theme {
             : name == "danger" ? Theme.danger
             : name == "warning" ? Theme.warning
             : name == "muted" ? Theme.secondary
+            : name == "git-modified" ? Theme.git-modified
+            : name == "git-added" ? Theme.git-added
+            : name == "git-untracked" ? Theme.git-untracked
+            : name == "git-deleted" ? Theme.git-deleted
+            : name == "git-renamed" ? Theme.git-renamed
+            : name == "git-conflict" ? Theme.git-conflict
             : Theme.tertiary;
     }
     // 右側欄選到的列：每疊一層加一點，最多六層

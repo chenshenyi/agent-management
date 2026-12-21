@@ -15,6 +15,7 @@ pub fn action(one: am_plugin::Action, grouped: bool) -> ExternalAction {
         id: one.id.into(),
         title: one.title.into(),
         icon: one.icon.into(),
+        disabled: one.disabled,
         checked: one.checked,
         heading: heading.into(),
     }
@@ -59,6 +60,8 @@ pub fn fill(page: &Inspector<'_>, found: &mut Response) {
     sync(&page.get_external_footer(), footer.collect(), PartialEq::eq, |new| page.set_external_footer(new));
     let toggles = mem::take(&mut found.toggles).into_iter().map(|one| action(one, false));
     sync(&page.get_external_toggles(), toggles.collect(), PartialEq::eq, |new| page.set_external_toggles(new));
+    let commands = mem::take(&mut found.commands).into_iter().map(|one| action(one, false));
+    sync(&page.get_external_commands(), commands.collect(), PartialEq::eq, |new| page.set_external_commands(new));
     let rows = mem::take(&mut found.rows).into_iter().map(|one| ExternalRow {
         id: one.id.into(),
         text: one.text.into(),

@@ -4,30 +4,20 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle as _, SharedString};
 
-use super::{
-    refresh,
-    tabs::{changes, history},
-    viewer, with_window,
-};
+use super::{refresh, viewer, with_window};
 use crate::gui::ui::{AppWindow, Inspector};
 use crate::gui::{Gui, addons};
-use crate::model::panel::{
-    Display, DisplayItem, GitSection, LEFT_WIDTH, Layout, ListStyle, RIGHT_WIDTH, SPLIT, Side, Tab,
-};
+use crate::model::panel::{Display, DisplayItem, GitSection, LEFT_WIDTH, Layout, ListStyle, RIGHT_WIDTH, Side, Tab};
 
 /// 版面改了：存起來、補讀剛打開的分頁
 pub fn layout_changed(gui: &Gui) {
     with_window(gui, |_, inspector| {
-        let tab = match inspector.get_tab() {
-            2 => Tab::Git,
-            _ => Tab::Files,
-        };
         let layout = Layout {
             left_open: inspector.get_left_open(),
             right_open: inspector.get_right_open(),
             left_width: pixels(inspector.get_left_width(), LEFT_WIDTH),
             right_width: pixels(inspector.get_right_width(), RIGHT_WIDTH),
-            tab,
+            tab: Tab::Files,
             external_tab: Some(inspector.get_external_tab().to_string()).filter(|name| !name.is_empty()),
             wrap_lines: inspector.get_wrap_lines(),
             display: Display {
@@ -35,25 +25,11 @@ pub fn layout_changed(gui: &Gui) {
                 agent: inspector.get_show_agent(),
                 mr: inspector.get_show_mr(),
             },
-            changes_view: if inspector.get_tree_changes() { ListStyle::Tree } else { ListStyle::List },
-            git_split: u8::try_from(inspector.get_git_split()).unwrap_or(SPLIT.0),
-            git_collapsed: [
-                (GitSection::Changes, inspector.get_changes_open()),
-                (GitSection::History, inspector.get_history_open()),
-                (GitSection::Conflicts, inspector.get_conflicts_open()),
-                (GitSection::Staged, inspector.get_staged_open()),
-                (GitSection::Unstaged, inspector.get_unstaged_open()),
-            ]
-            .into_iter()
-            .filter_map(|(section, open)| (!open).then_some(section))
-            .collect(),
         };
         if let Err(problem) = gui.panel.save_layout(&layout) {
             gui.say(&problem.to_string());
         }
     });
-    changes::show_rows(gui);
-    history::redraw(gui);
     viewer::render(gui);
     // 側欄卡片要顯示的資訊可能變了
     gui.refresh();
@@ -104,8 +80,9 @@ const fn plugin_tab(tab: Tab) -> Option<&'static str> {
     match tab {
         Tab::Todo => Some("todo"),
         Tab::Search => Some("search"),
+        Tab::Git => Some("git"),
         Tab::Snapshots => Some("snapshots"),
-        Tab::Files | Tab::Git => None,
+        Tab::Files => None,
     }
 }
 
@@ -130,9 +107,10 @@ pub fn set_search_view(gui: &Gui, view: ListStyle) {
     addons::tab::act_builtin(gui, "search", name);
 }
 
+/// 改動清單平行或樹狀：Git 是分頁 plugin，條件記在它那裡
 pub fn set_changes_view(gui: &Gui, view: ListStyle) {
-    with_window(gui, |_, inspector| inspector.set_tree_changes(view == ListStyle::Tree));
-    layout_changed(gui);
+    let name = if view == ListStyle::Tree { "view:tree" } else { "view:list" };
+    addons::tab::act_builtin(gui, "git", name);
 }
 
 pub fn set_wrap(gui: &Gui, on: bool) {
@@ -149,20 +127,18 @@ pub fn set_display(gui: &Gui, item: DisplayItem, show: bool) {
     layout_changed(gui);
 }
 
+/// Git 分頁的區塊展開、收合：記在 Git 分頁 plugin 那裡（上半部整區是衝突、已暫存、改動三個）
 pub fn set_section(gui: &Gui, section: GitSection, open: bool) {
-    with_window(gui, |_, inspector| match section {
-        GitSection::Changes => inspector.set_changes_open(open),
-        GitSection::History => inspector.set_history_open(open),
-        GitSection::Conflicts => inspector.set_conflicts_open(open),
-        GitSection::Staged => inspector.set_staged_open(open),
-        GitSection::Unstaged => inspector.set_unstaged_open(open),
-    });
-    layout_changed(gui);
-}
-
-pub fn set_split(gui: &Gui, percent: u8) {
-    with_window(gui, |_, inspector| inspector.set_git_split(i32::from(percent.clamp(SPLIT.0, SPLIT.1))));
-    layout_changed(gui);
+    let names: &[&str] = match section {
+        GitSection::Changes => &["conflicts", "staged", "unstaged"],
+        GitSection::History => &["history"],
+        GitSection::Conflicts => &["conflicts"],
+        GitSection::Staged => &["staged"],
+        GitSection::Unstaged => &["unstaged"],
+    };
+    for name in names {
+        addons::tab::act_builtin(gui, "git", &format!("{}:{name}", if open { "open" } else { "close" }));
+    }
 }
 
 /// 開視窗時把上次的版面放回畫面
@@ -176,15 +152,8 @@ pub fn restore(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.set_tab(tab_index(layout.tab));
     let external = layout.external_tab.or_else(|| plugin_tab(layout.tab).map(str::to_owned));
     inspector.set_external_tab(external.unwrap_or_default().into());
-    inspector.set_tree_changes(layout.changes_view == ListStyle::Tree);
     inspector.set_wrap_lines(layout.wrap_lines);
     inspector.set_show_branch(layout.display.branch);
     inspector.set_show_agent(layout.display.agent);
     inspector.set_show_mr(layout.display.mr);
-    inspector.set_git_split(i32::from(layout.git_split.clamp(SPLIT.0, SPLIT.1)));
-    inspector.set_changes_open(!layout.git_collapsed.contains(&GitSection::Changes));
-    inspector.set_history_open(!layout.git_collapsed.contains(&GitSection::History));
-    inspector.set_conflicts_open(!layout.git_collapsed.contains(&GitSection::Conflicts));
-    inspector.set_staged_open(!layout.git_collapsed.contains(&GitSection::Staged));
-    inspector.set_unstaged_open(!layout.git_collapsed.contains(&GitSection::Unstaged));
 }
