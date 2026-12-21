@@ -1,0 +1,111 @@
+//! 搜尋分頁 plugin 的測試。
+
+use std::fs;
+use std::path::Path;
+use std::thread;
+use std::time::Duration;
+
+use am_plugin::{Method, Plugin, Query, Response};
+
+use super::search::Search;
+use crate::actions::Context;
+
+fn ask(
+    plugin: &mut Search,
+    directory: &Path,
+    action: Option<&str>,
+    item: Option<&str>,
+    input: Option<&str>,
+) -> Response {
+    let query = Query {
+        directory: Some(directory.to_path_buf()),
+        action: action.map(str::to_owned),
+        item: item.map(str::to_owned),
+        input: input.map(str::to_owned),
+        ..Query::default()
+    };
+    plugin.call(Method::Tab, &query).unwrap()
+}
+
+/// 等搜尋做完（回答的 `pending` 變成假）
+fn settle(plugin: &mut Search, directory: &Path) -> Response {
+    for _ in 0..200 {
+        let found = ask(plugin, directory, None, None, None);
+        if !found.pending {
+            return found;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    panic!("search never finished");
+}
+
+fn ids(response: &Response) -> Vec<&str> {
+    response.rows.iter().map(|row| row.id.as_str()).collect()
+}
+
+/// 舊的搜尋分頁會做的事，通用分頁也都要做得到
+#[test]
+fn everything_the_old_search_tab_did_still_works() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("project");
+    fs::create_dir_all(directory.join("src")).unwrap();
+    fs::write(directory.join("src/a.rs"), "let needle = 1;\nlet other = 2;\n").unwrap();
+    fs::write(directory.join("b.txt"), "a Needle here\n").unwrap();
+    let mut plugin = Search::new(Context::at(root.path()));
+
+    // 沒有條件：只有欄位與開關
+    let first = ask(&mut plugin, &directory, None, None, None);
+    assert_eq!(first.fields.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["query"]);
+    assert!(first.toggles.iter().any(|one| one.id == "regex") && first.rows.is_empty());
+
+    // 打字不搜，Enter 才搜；大小寫不分，結果平行列出
+    ask(&mut plugin, &directory, Some("set:query"), None, Some("needle"));
+    assert_eq!(ask(&mut plugin, &directory, None, None, None).rows.len(), 0);
+    ask(&mut plugin, &directory, Some("submit:query"), None, Some("needle"));
+    let found = settle(&mut plugin, &directory);
+    assert_eq!(ids(&found), ["f:b.txt", "m:b.txt:1", "f:src/a.rs", "m:src/a.rs:1"]);
+    assert_eq!(found.lines, ["2 個檔案、2 處"]);
+    assert_eq!(found.rows[0].expanded, Some(true));
+    assert!(found.rows[1].segments.iter().any(|part| part.style == "match" && part.text == "Needle"));
+
+    // 大小寫要分：只剩一個；regex
+    ask(&mut plugin, &directory, Some("case"), None, None);
+    assert_eq!(ids(&settle(&mut plugin, &directory)), ["f:src/a.rs", "m:src/a.rs:1"]);
+    ask(&mut plugin, &directory, Some("regex"), None, Some(""));
+    ask(&mut plugin, &directory, Some("set:query"), None, Some("ne+dle"));
+    ask(&mut plugin, &directory, Some("run"), None, None);
+    assert_eq!(settle(&mut plugin, &directory).rows.len(), 2);
+
+    // 樹狀顯示：多一層資料夾；點檔案收合，點命中的行開檔案
+    ask(&mut plugin, &directory, Some("view:tree"), None, None);
+    let tree = ask(&mut plugin, &directory, None, None, None);
+    assert_eq!(ids(&tree), ["d:src", "f:src/a.rs", "m:src/a.rs:1"]);
+    let collapsed = ask(&mut plugin, &directory, None, Some("f:src/a.rs"), None);
+    assert_eq!(ids(&collapsed), ["d:src", "f:src/a.rs"]);
+    assert_eq!(collapsed.rows[1].expanded, Some(false));
+    let opened = ask(&mut plugin, &directory, None, Some("m:src/a.rs:1"), None);
+    assert_eq!(opened.open.map(|one| (one.path, one.line)), Some(("src/a.rs".to_owned(), 1)));
+
+    // 進階欄位只在打開時出現
+    assert_eq!(ask(&mut plugin, &directory, Some("advanced"), None, None).fields.len(), 3);
+
+    // 取代：預覽要使用者確認，確認才寫；預覽的文字有數量
+    ask(&mut plugin, &directory, Some("replacing"), None, None);
+    ask(&mut plugin, &directory, Some("set:replacement"), None, Some("thread"));
+    settle(&mut plugin, &directory);
+    let preview = ask(&mut plugin, &directory, Some("replace-all"), None, None);
+    let confirm = preview.confirm.unwrap();
+    assert!(confirm.text.contains("1 個檔案、1 處會換成「thread」"), "{}", confirm.text);
+    assert_eq!(fs::read_to_string(directory.join("src/a.rs")).unwrap(), "let needle = 1;\nlet other = 2;\n");
+    let done = ask(&mut plugin, &directory, Some(&confirm.action), Some(&confirm.item), None);
+    assert!(done.reload && done.message.is_empty(), "{}", done.message);
+    assert_eq!(fs::read_to_string(directory.join("src/a.rs")).unwrap(), "let thread = 1;\nlet other = 2;\n");
+    // 沒有等確認的取代時不能直接確認
+    assert_ne!(ask(&mut plugin, &directory, Some("confirm-replace"), None, None).message, "");
+
+    // 條件記下來：重開（新的 plugin）還在
+    let again = Search::new(Context::at(root.path()));
+    assert!(again.options.regex && again.options.case_sensitive && again.options.tree && again.options.replacing);
+    // 不認得的動作是警告
+    assert_ne!(ask(&mut plugin, &directory, Some("nonsense"), None, None).message, "");
+}

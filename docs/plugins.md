@@ -183,6 +183,13 @@ pub trait Plugin: Send {
 主程式送給分頁 plugin 的請求用 `action`、`item`、`input`：點一列是只有 `item`；勾選框是 `toggle`＋`item`；右鍵選單、篩選、底部按鈕是它們的 `id`
 （右鍵選單帶 `item`）；輸入框按 Enter 是 `submit`＋`input`，送出後輸入框清空；請求另外帶 `session`（目前選到的 session，沒選是沒有）。不認得的 `action` 回 `message`（顯示成警告）。
 
+列還可以有：`segments`（一列由幾段不同樣式的字組成：空的一般、`muted`、`match`、`removed`、`added`）、`expanded`（最前面的展開箭頭，值是展開了沒有；
+點這一列就是切換，由 plugin 記）、`selected`（選取底色）、`strong`（粗體）、`buttons`（列尾的小圖示按鈕，按了送 `<id>`＋`item`；`icon` 是主程式認得的名稱：
+`replace`、`list`、`tree`、`plus`、`refresh`、`close`、`search`、`sparkles`）。回答另有 `toggles`（輸入框上面的一排開關，有 `icon` 的畫成圖示按鈕，按了送 `<id>`）、
+`fields`（主輸入框之外的欄位；打字送 `set:<id>`＋`input`，Enter 送 `submit:<id>`＋`input`，不清空）、`confirm`（請主程式問使用者要不要做，同意送它的 `action`＋`item`）、
+`pending`（還沒做完，主程式稍後再問，搜尋邊找邊累積就這樣）與 `reload`（磁碟上的檔案被改了，中間欄重讀）。
+搜尋分頁就是用這些做的（`gui/addons/tabs/search.rs`），條件存在 `state/search.json`。
+
 ## 內建功能的套件
 
 能脫離主程式的部分放在 `crates/features/<名稱>/`，共用的錯誤型別、XDG 位置與外部指令在 `crates/core/`；清單見 [development.md](development.md)。
@@ -196,7 +203,7 @@ pub trait Plugin: Send {
 1. 其他內建功能改走 `Plugin` 介面。目前的型別表達不了的：
    - 右側欄分頁：**待辦已經走通用分頁**（內建 plugin，`gui/addons/todo.rs`，動作呼叫 `actions::todo`）。
      **改動快照也走通用分頁了**（`gui/addons/snapshots.rs`；回答的 `show` 請主程式在中間欄看一個 commit 或其中一個檔案）。
-     文件、搜尋、Git 還沒有：它們要拖放、行內改名、暫存分區、commit 輸入框與取代預覽，通用分頁的列（勾選框、圖示、右鍵選單）表達不了。
+     **搜尋也走通用分頁了**（欄位、開關、結果樹、取代預覽與確認）。文件與 Git 還沒有：它們要拖放、行內改名、暫存分區、commit 輸入框與取代預覽，通用分頁的列（勾選框、圖示、右鍵選單）表達不了。
    - 用量、歷史對話、補完、引用、Markdown：掛在各自專屬的畫面上。
 2. 內建功能的命令與設定由各自的套件提供（現在在 `cli/` 與 `model/settings.rs`）。
 3. 終端機 plugin（常駐連線已經有了，還差畫面元件的事件回送）。同時改掉 README 與 CLAUDE.md 裡「不內嵌終端機」。

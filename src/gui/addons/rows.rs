@@ -1,0 +1,84 @@
+//! 分頁 plugin 的回答變成畫面上的清單：列、篩選、按鈕、開關。清單原地更新（整份換掉捲動位置會跳回開頭）。
+
+use std::mem;
+
+use slint::{Model as _, ModelRc};
+
+use super::super::main::view::{list, sync};
+use super::super::ui::{ExternalAction, ExternalRow, ExternalSegment, FilterOption, Inspector};
+use am_plugin::Response;
+
+/// 列的右鍵選單項目：有分組標題的是可以勾的（目前選中的有勾）
+pub fn action(one: am_plugin::Action, grouped: bool) -> ExternalAction {
+    let heading = if grouped { one.section } else { String::new() };
+    ExternalAction {
+        id: one.id.into(),
+        title: one.title.into(),
+        icon: one.icon.into(),
+        checked: one.checked,
+        heading: heading.into(),
+    }
+}
+
+fn same_list<T: Clone + PartialEq + 'static>(old: &ModelRc<T>, new: &ModelRc<T>) -> bool {
+    old.row_count() == new.row_count() && old.iter().zip(new.iter()).all(|(left, right)| left == right)
+}
+
+/// 一列有沒有變：選單是 `ModelRc`，直接比會看指標，所以逐項比
+fn same_row(old: &ExternalRow, new: &ExternalRow) -> bool {
+    old.id == new.id
+        && old.text == new.text
+        && old.detail == new.detail
+        && old.depth == new.depth
+        && old.check == new.check
+        && old.icon == new.icon
+        && old.spin == new.spin
+        && old.tone == new.tone
+        && old.expanded == new.expanded
+        && old.selected == new.selected
+        && old.strong == new.strong
+        && same_list(&old.menu, &new.menu)
+        && same_list(&old.buttons, &new.buttons)
+        && same_list(&old.segments, &new.segments)
+}
+
+/// 回答裡的各種清單放上畫面
+pub fn fill(page: &Inspector<'_>, found: &mut Response) {
+    let filters = mem::take(&mut found.filters);
+    page.set_external_empty(found.lines.join("\n").into());
+    let count = filters.iter().filter(|one| one.checked).count();
+    page.set_external_filter_count(i32::try_from(count).unwrap_or(i32::MAX));
+    let mut last = String::new();
+    let options = filters.into_iter().map(|one| {
+        let heading = if one.section == last { String::new() } else { one.section.clone() };
+        last.clone_from(&one.section);
+        FilterOption { key: one.id.into(), label: one.title.into(), heading: heading.into(), on: one.checked }
+    });
+    sync(&page.get_external_filters(), options.collect(), PartialEq::eq, |new| page.set_external_filters(new));
+    let footer = mem::take(&mut found.footer).into_iter().map(|one| action(one, false));
+    sync(&page.get_external_footer(), footer.collect(), PartialEq::eq, |new| page.set_external_footer(new));
+    let toggles = mem::take(&mut found.toggles).into_iter().map(|one| action(one, false));
+    sync(&page.get_external_toggles(), toggles.collect(), PartialEq::eq, |new| page.set_external_toggles(new));
+    let rows = mem::take(&mut found.rows).into_iter().map(|one| ExternalRow {
+        id: one.id.into(),
+        text: one.text.into(),
+        detail: one.detail.into(),
+        depth: i32::try_from(one.depth.min(20)).unwrap_or_default(),
+        check: one.checked.map_or(-1, i32::from),
+        icon: one.icon.into(),
+        spin: one.spin,
+        tone: one.tone.into(),
+        menu: list(one.menu.into_iter().map(|item| action(item, true)).collect()),
+        segments: list(
+            one.segments
+                .into_iter()
+                .map(|part| ExternalSegment { text: part.text.into(), style: part.style.into() })
+                .collect(),
+        ),
+        expanded: one.expanded.map_or(-1, i32::from),
+        selected: one.selected,
+        strong: one.strong,
+        buttons: list(one.buttons.into_iter().map(|item| action(item, false)).collect()),
+    });
+    sync(&page.get_external_rows(), rows.collect(), same_row, |new| page.set_external_rows(new));
+}

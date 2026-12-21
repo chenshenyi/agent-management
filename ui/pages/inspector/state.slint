@@ -16,22 +16,6 @@ export struct FileRow {
     shade: int,
 }
 
-export struct HitRow {
-    // 0 資料夾、1 檔案、2 符合處
-    kind: int,
-    path: string,
-    name: string,
-    depth: int,
-    open: bool,
-    count: int,
-    line: int,
-    before: string,
-    found: string,
-    replaced: string,
-    after: string,
-    shade: int,
-}
-
 export struct CommitRow {
     hash: string,
     subject: string,
@@ -104,9 +88,23 @@ export struct ExternalTab {
 export struct ExternalAction {
     id: string,
     title: string,
+    icon: string,
     checked: bool,
     // 這一項是新一組的第一項時，這組的標題（右鍵選單不用）
     heading: string,
+}
+
+// 一列裡的一段字；style：空的一般、muted、match、removed、added
+export struct ExternalSegment {
+    text: string,
+    style: string,
+}
+
+// 輸入框之外的欄位；text 是使用者打的
+export struct ExternalField {
+    id: string,
+    placeholder: string,
+    text: string,
 }
 
 export struct ExternalRow {
@@ -120,6 +118,12 @@ export struct ExternalRow {
     spin: bool,
     tone: string,
     menu: [ExternalAction],
+    segments: [ExternalSegment],
+    // -1 沒有展開箭頭，0 收著，1 展開
+    expanded: int,
+    selected: bool,
+    strong: bool,
+    buttons: [ExternalAction],
 }
 
 export global Status {
@@ -148,6 +152,10 @@ export global Inspector {
     in property <[FilterOption]> external-filters;
     in property <int> external-filter-count;
     in property <[ExternalAction]> external-footer;
+    in property <[ExternalAction]> external-toggles;
+    in-out property <[ExternalField]> external-fields;
+    // 欄位打字或按 Enter：欄位代號、內容、是不是 Enter
+    callback external-field(string, string, bool);
     callback external-select(string);
     callback external-pick(string);
     callback external-typed(string);
@@ -176,19 +184,6 @@ export global Inspector {
     in-out property <string> filter;
     in-out property <bool> changed-only;
     in property <string> files-note;
-
-    // 搜尋
-    in-out property <string> query;
-    in-out property <string> include;
-    in-out property <string> exclude;
-    in-out property <bool> regex;
-    in-out property <bool> case-sensitive;
-    in-out property <bool> advanced;
-    in-out property <bool> tree-results;
-    in-out property <bool> replacing;
-    in-out property <string> replacement;
-    in property <[HitRow]> hits;
-    in property <string> search-status;
 
     // Git
     in property <[ChangeRow]> changes;
@@ -255,8 +250,6 @@ export global Inspector {
     // 右鍵選單：路徑（空字串是根目錄）、是不是資料夾、動作
     callback file-action(string, bool, string);
     callback filter-changed();
-    callback run-search();
-    callback open-hit(string, int);
     callback open-change(string, bool);
     callback open-remote();
     callback toggle-change(string);
@@ -267,8 +260,6 @@ export global Inspector {
     callback open-commit(string);
     callback open-commit-file(string, string);
     callback load-more();
-    callback toggle-result(string);
-    callback replace(string);
     callback open-external();
     // 放進剪貼簿
     callback copy-text(string);

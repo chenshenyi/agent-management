@@ -144,8 +144,7 @@ pub const PLUGINS: [Plugin; 22] = [
             "crates/features/explorer/src/search.rs",
             "crates/features/explorer/src/replace.rs",
             "crates/features/explorer/src/results.rs",
-            "src/gui/inspector/tabs/search.rs",
-            "ui/pages/inspector/search.slint",
+            "src/gui/addons/tabs/search.rs",
         ],
     ),
     plugin(
@@ -177,14 +176,19 @@ pub const PLUGINS: [Plugin; 22] = [
         "改動快照",
         "每次送出訊息前存一份快照，看每一回合改了什麼",
         &["右側欄", "git"],
-        &["crates/features/git/src/snapshot.rs", "src/actions/snapshot.rs", "src/gui/addons/snapshots.rs"],
+        &["crates/features/git/src/snapshot.rs", "src/actions/snapshot.rs", "src/gui/addons/tabs/snapshots.rs"],
     ),
     plugin(
         "todo",
         "待辦",
         "每個資料夾一份巢狀待辦，agent 也能記",
         &["右側欄", "規劃"],
-        &["crates/features/todo/src/lib.rs", "src/actions/todo.rs", "src/cli/work/todo.rs", "src/gui/addons/todo.rs"],
+        &[
+            "crates/features/todo/src/lib.rs",
+            "src/actions/todo.rs",
+            "src/cli/work/todo.rs",
+            "src/gui/addons/tabs/todo.rs",
+        ],
     ),
     plugin(
         "mr",

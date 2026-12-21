@@ -186,11 +186,9 @@ export component TitleBar inherits Rectangle {
                             if Features.search: TabButton {
                                 icon: @image-url("../icons/search.svg");
                                 text: "搜尋";
-                                checked: Inspector.tab == 1 && Inspector.external-tab == "";
+                                checked: Inspector.external-tab == "search";
                                 clicked => {
-                                    Inspector.external-tab = "";
-                                    Inspector.tab = 1;
-                                    Inspector.layout-changed();
+                                    Inspector.external-select("search");
                                 }
                             }
                             if Features.git: TabButton {

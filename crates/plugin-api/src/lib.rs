@@ -80,6 +80,16 @@ pub struct Response {
     /// 分頁：輸入框旁的篩選選單（`Action::section` 分組，`checked` 是開著的）與底部的按鈕
     pub filters: Vec<Action>,
     pub footer: Vec<Action>,
+    /// 分頁：輸入框上面的一排開關（`checked`；有 `icon` 的畫成圖示按鈕）；按了送 `<id>`
+    pub toggles: Vec<Action>,
+    /// 分頁：主輸入框之外的欄位（取代成、只找哪些檔案…）；打字送 `set:<id>`＋`input`，Enter 送 `submit:<id>`
+    pub fields: Vec<Field>,
+    /// 請主程式問使用者要不要做；同意就送 `action`（帶 `item`），不同意什麼都不送
+    pub confirm: Option<Confirm>,
+    /// 還沒做完（例如搜尋進行中）：主程式稍後會自己再問一次
+    pub pending: bool,
+    /// 磁碟上的檔案被這次動作改了：中間欄正在看的檔案重讀
+    pub reload: bool,
     /// 篩選：符合的路徑（要求裡的 `targets` 的子集）
     pub matches: Vec<String>,
     /// 請主程式在中間欄打開檔案（分頁的資料夾裡的）
@@ -107,6 +117,41 @@ pub struct TabRow {
     pub tone: String,
     /// 右鍵選單
     pub menu: Vec<Action>,
+    /// 有內容就畫成這些片段（各自有樣式）而不是 `text`；`text` 仍是無障礙標籤
+    pub segments: Vec<Segment>,
+    /// 最前面的展開箭頭（有值才畫；值是展開了沒有）。點這一列送出的就是切換，由 plugin 記
+    pub expanded: Option<bool>,
+    /// 正在看的那一列（畫選取底色）
+    pub selected: bool,
+    /// 粗體
+    pub strong: bool,
+    /// 列尾的小按鈕（`icon`、`title` 是說明）；按了送 `<id>`＋`item`
+    pub buttons: Vec<Action>,
+}
+
+/// 一列裡的一段字；樣式：空的是一般，`muted` 淡色，`match` 命中，`removed`、`added` 取代預覽的前後
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Segment {
+    pub text: String,
+    pub style: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Field {
+    pub id: String,
+    pub placeholder: String,
+    /// plugin 記的目前內容（只在第一次打開分頁時放進輸入框，之後輸入框以使用者打的為準）
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Confirm {
+    pub text: String,
+    pub action: String,
+    pub item: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -135,6 +180,9 @@ pub struct Action {
     /// 篩選選單裡的分組標題；其他地方不用
     #[serde(default)]
     pub section: String,
+    /// 圖示名稱（`replace`、`list`、`tree`…，主程式認得的）；空的畫文字
+    #[serde(default)]
+    pub icon: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

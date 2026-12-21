@@ -9,7 +9,6 @@ use super::with_window;
 #[derive(Debug, Default, Clone)]
 pub struct Selected {
     pub file: String,
-    pub hit: String,
     pub change: String,
     /// 選到的改動在已暫存那一區
     pub staged: bool,
@@ -42,7 +41,6 @@ pub fn paint(gui: &Gui) {
     with_window(gui, |_, inspector| {
         let selected = gui.inspector.borrow().selected.clone();
         restyle(&inspector.get_files(), |row| row.shade = layers(&row.path, &selected.file));
-        restyle(&inspector.get_hits(), |row| row.shade = layers(&row.path, &selected.hit));
         restyle(&inspector.get_changes(), |row| {
             let same_area = !row.header && row.staged == selected.staged;
             row.shade = if same_area { layers(&row.path, &selected.change) } else { 0 };

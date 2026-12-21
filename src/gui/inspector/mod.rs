@@ -9,8 +9,6 @@ mod viewer;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -23,6 +21,7 @@ use super::Gui;
 use super::addons;
 use super::main::features;
 use super::ui::{AppWindow, Inspector};
+use crate::actions::Context;
 use crate::actions::inspect::Target;
 use am_explorer::git::changes::Change;
 use am_explorer::git::history::{Commit, FileChange};
@@ -33,7 +32,7 @@ pub use layout::{
 pub use past::forget as forget_past;
 pub use tabs::files::{copy_folder_path, open_folder, open_terminal};
 pub use tabs::ops;
-use tabs::{changes, files, history, search};
+use tabs::{changes, files, history};
 pub use viewer::render as render_view;
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
@@ -45,7 +44,6 @@ const PAGE_VIEWER: i32 = 2;
 #[derive(Debug, Clone, Copy)]
 enum Load {
     Files,
-    Search,
     Git,
     View,
     Message,
@@ -69,7 +67,6 @@ pub struct State {
 
     /// 目前選的 session
     session: Option<String>,
-    found: search::Found,
     selected: selection::Selected,
     /// 最後一次讀到的改動
     changes: Vec<Change>,
@@ -77,12 +74,11 @@ pub struct State {
     closed_folders: BTreeSet<String>,
     /// 歷史列幾筆
     history_limit: usize,
-    generations: [u64; 7],
+    generations: [u64; 6],
     /// 檔案樹或 git 狀態正在讀
     reading: bool,
     started: Instant,
     spent: Duration,
-    cancel: Arc<AtomicBool>,
     channel: (Sender<Loaded>, Receiver<Loaded>),
 }
 
@@ -104,26 +100,23 @@ impl Default for State {
             open_commit: None,
             commit_files: Vec::new(),
             session: None,
-            found: search::Found::default(),
             selected: selection::Selected::default(),
             changes: Vec::new(),
             closed_folders: BTreeSet::new(),
             history_limit: history::PAGE,
-            generations: [0; 7],
+            generations: [0; 6],
             reading: false,
             started: Instant::now(),
             spent: Duration::ZERO,
-            cancel: Arc::default(),
             channel: mpsc::channel(),
         }
     }
 }
 
-const fn slot(generations: &mut [u64; 7], load: Load) -> &mut u64 {
-    let [files, search, git, view, message, past, commit_files] = generations;
+const fn slot(generations: &mut [u64; 6], load: Load) -> &mut u64 {
+    let [files, git, view, message, past, commit_files] = generations;
     match load {
         Load::Files => files,
-        Load::Search => search,
         Load::Git => git,
         Load::View => view,
         Load::Message => message,
@@ -258,7 +251,6 @@ pub fn follow_selection(gui: &Gui) {
     }
     {
         let mut state = gui.inspector.borrow_mut();
-        state.cancel.store(true, Ordering::Relaxed);
         state.expanded.clear();
         state.closed_folders.clear();
         state.selected = selection::Selected::default();
@@ -279,7 +271,6 @@ pub fn follow_selection(gui: &Gui) {
         inspector.set_repository(target.as_ref().is_some_and(|one| one.top.is_some()));
     });
     files::clear(gui);
-    search::clear(gui);
     changes::clear(gui);
     history::clear(gui);
     past::clear(gui);
@@ -309,6 +300,16 @@ pub fn show_commit_at(gui: &Gui, hash: String, path: String) {
     viewer::open(gui, source, 0);
 }
 
+/// 這個 repo 裡有沒有 agent 正在背景執行（取代前提醒用）
+pub fn changes_running(context: &Context, target: &Target) -> bool {
+    changes::running(context, target)
+}
+
+/// 檔案在磁碟上被改了：中間欄正在看的檔案重讀
+pub fn reload_view(gui: &Gui) {
+    viewer::reload(gui);
+}
+
 pub fn show_diff(gui: &Gui, path: String, staged: bool) {
     viewer::open(gui, viewer::Source::Diff { path, staged }, 0);
 }
@@ -327,7 +328,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     files::bind(window, gui);
     let acting = Rc::clone(gui);
     inspector.on_file_action(move |path, directory, action| ops::menu(&acting, &path, directory, &action));
-    search::bind(window, gui);
     changes::bind(window, gui);
     history::bind(window, gui);
     past::bind(window, gui);

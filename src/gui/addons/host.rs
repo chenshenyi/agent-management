@@ -4,8 +4,9 @@ use std::fmt::{self, Debug, Formatter};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use super::snapshots::Snapshots;
-use super::todo::Todo;
+use super::tabs::search::Search;
+use super::tabs::snapshots::Snapshots;
+use super::tabs::todo::Todo;
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, Installed, Pool};
 use am_forge::cards::Cards;
@@ -53,7 +54,7 @@ pub fn external(context: Context, installed: Installed, pool: Arc<Pool>) -> Shar
 }
 
 /// 照狀態列上的順序；名稱是 plugin 目錄裡的 id
-pub struct Builtins([(&'static str, Shared, &'static [Method]); 5]);
+pub struct Builtins([(&'static str, Shared, &'static [Method]); 6]);
 
 impl Debug for Builtins {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -65,6 +66,7 @@ impl Builtins {
     pub fn new(context: &Context) -> Self {
         let status = &[Method::Statusbar][..];
         Self([
+            ("search", Arc::new(Mutex::new(Search::new(context.clone()))), &[Method::Tab][..]),
             ("snapshots", Arc::new(Mutex::new(Snapshots::new(context.clone()))), &[Method::Tab][..]),
             ("todo", Arc::new(Mutex::new(Todo::new(context.clone()))), &[Method::Tab][..]),
             ("awake", Arc::new(Mutex::new(Awake::default())), status),

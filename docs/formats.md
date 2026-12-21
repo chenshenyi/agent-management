@@ -13,7 +13,7 @@
 `queue.json`、`prompt.txt`、`pending.txt`、`access.txt`）、`state`（`exit.json`、`waiting.json`、`queue.lock`、`run.lock`、`holder.json`、`run.log`）、
 `cache`（`open.command`、`plugin/`、終端機腳本）。
 
-`state` 另有不屬於單一 session 的：`window.json`（版面與搜尋選項）、`window.lock`、`panel/`（給視窗的命令）、
+`state` 另有不屬於單一 session 的：`window.json`（版面）、`search.json`（搜尋分頁的條件：搜尋字、regex、大小寫、取代、進階、結果樹狀）、`window.lock`、`panel/`（給視窗的命令）、
 `workspace.lock`、`quota.json`（最近一次查到的訂閱額度與查詢時間）、`migrated`（舊資料搬過的記號）。
 
 | 檔案 | 內容 |

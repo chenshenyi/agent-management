@@ -88,6 +88,7 @@ impl Todo {
             title: kind.label().to_owned(),
             checked: item.kind == kind,
             section: "類型".to_owned(),
+            ..Action::default()
         }));
         menu.push(Action { id: "remove".to_owned(), title: "移除這一項".to_owned(), ..Action::default() });
         TabRow {
@@ -109,6 +110,7 @@ impl Todo {
             id: format!("filter:{key}"),
             title: title.to_owned(),
             section: section.to_owned(),
+            ..Action::default()
         };
         let mut found = vec![option("open".into(), "未完成", "狀態"), option("done".into(), "已完成", "狀態")];
         found.extend(Kind::ALL.map(|kind| option(format!("kind:{}", kind.name()), kind.label(), "類型")));

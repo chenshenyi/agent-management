@@ -194,8 +194,6 @@ pub struct Layout {
     pub tab: Tab,
     /// 開著的外部分頁（plugin 名稱）；`None` 是內建分頁
     pub external_tab: Option<String>,
-    pub search: SearchOptions,
-    pub search_view: ListStyle,
     pub changes_view: ListStyle,
     pub display: Display,
     /// 中間欄長行自動折行
@@ -211,15 +209,6 @@ pub const SPLIT: (u8, u8) = (20, 80);
 pub const LEFT_WIDTH: (u16, u16) = (200, 520);
 pub const RIGHT_WIDTH: (u16, u16) = (260, 640);
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct SearchOptions {
-    pub regex: bool,
-    pub case_sensitive: bool,
-    pub include: String,
-    pub exclude: String,
-}
-
 impl Default for Layout {
     fn default() -> Self {
         Self {
@@ -229,8 +218,6 @@ impl Default for Layout {
             right_width: 360,
             tab: Tab::default(),
             external_tab: None,
-            search: SearchOptions::default(),
-            search_view: ListStyle::default(),
             changes_view: ListStyle::default(),
             display: Display::default(),
             wrap_lines: true,

@@ -6,20 +6,19 @@ use slint::{ComponentHandle as _, SharedString};
 
 use super::{
     refresh,
-    tabs::{changes, history, search},
+    tabs::{changes, history},
     viewer, with_window,
 };
 use crate::gui::ui::{AppWindow, Inspector};
 use crate::gui::{Gui, addons};
 use crate::model::panel::{
-    Display, DisplayItem, GitSection, LEFT_WIDTH, Layout, ListStyle, RIGHT_WIDTH, SPLIT, SearchOptions, Side, Tab,
+    Display, DisplayItem, GitSection, LEFT_WIDTH, Layout, ListStyle, RIGHT_WIDTH, SPLIT, Side, Tab,
 };
 
 /// 版面改了：存起來、補讀剛打開的分頁
 pub fn layout_changed(gui: &Gui) {
     with_window(gui, |_, inspector| {
         let tab = match inspector.get_tab() {
-            1 => Tab::Search,
             2 => Tab::Git,
             _ => Tab::Files,
         };
@@ -30,13 +29,6 @@ pub fn layout_changed(gui: &Gui) {
             right_width: pixels(inspector.get_right_width(), RIGHT_WIDTH),
             tab,
             external_tab: Some(inspector.get_external_tab().to_string()).filter(|name| !name.is_empty()),
-            search: SearchOptions {
-                regex: inspector.get_regex(),
-                case_sensitive: inspector.get_case_sensitive(),
-                include: inspector.get_include().into(),
-                exclude: inspector.get_exclude().into(),
-            },
-            search_view: if inspector.get_tree_results() { ListStyle::Tree } else { ListStyle::List },
             wrap_lines: inspector.get_wrap_lines(),
             display: Display {
                 branch: inspector.get_show_branch(),
@@ -60,7 +52,6 @@ pub fn layout_changed(gui: &Gui) {
             gui.say(&problem.to_string());
         }
     });
-    search::show(gui);
     changes::show_rows(gui);
     history::redraw(gui);
     viewer::render(gui);
@@ -112,8 +103,9 @@ pub fn set_width(gui: &Gui, side: Side, width: u16) {
 const fn plugin_tab(tab: Tab) -> Option<&'static str> {
     match tab {
         Tab::Todo => Some("todo"),
+        Tab::Search => Some("search"),
         Tab::Snapshots => Some("snapshots"),
-        Tab::Files | Tab::Search | Tab::Git => None,
+        Tab::Files | Tab::Git => None,
     }
 }
 
@@ -132,9 +124,10 @@ pub fn set_tab(gui: &Gui, tab: Tab) {
     layout_changed(gui);
 }
 
+/// 搜尋結果平行或樹狀：搜尋是分頁 plugin，條件記在它那裡
 pub fn set_search_view(gui: &Gui, view: ListStyle) {
-    with_window(gui, |_, inspector| inspector.set_tree_results(view == ListStyle::Tree));
-    layout_changed(gui);
+    let name = if view == ListStyle::Tree { "view:tree" } else { "view:list" };
+    addons::tab::act_builtin(gui, "search", name);
 }
 
 pub fn set_changes_view(gui: &Gui, view: ListStyle) {
@@ -183,13 +176,6 @@ pub fn restore(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.set_tab(tab_index(layout.tab));
     let external = layout.external_tab.or_else(|| plugin_tab(layout.tab).map(str::to_owned));
     inspector.set_external_tab(external.unwrap_or_default().into());
-    let search = layout.search;
-    inspector.set_regex(search.regex);
-    inspector.set_case_sensitive(search.case_sensitive);
-    inspector.set_advanced(!search.include.is_empty() || !search.exclude.is_empty());
-    inspector.set_include(SharedString::from(search.include));
-    inspector.set_exclude(SharedString::from(search.exclude));
-    inspector.set_tree_results(layout.search_view == ListStyle::Tree);
     inspector.set_tree_changes(layout.changes_view == ListStyle::Tree);
     inspector.set_wrap_lines(layout.wrap_lines);
     inspector.set_show_branch(layout.display.branch);

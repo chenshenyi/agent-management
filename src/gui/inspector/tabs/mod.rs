@@ -4,4 +4,3 @@ pub mod changes;
 pub mod files;
 pub mod history;
 pub mod ops;
-pub mod search;

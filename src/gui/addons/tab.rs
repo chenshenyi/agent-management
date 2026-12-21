@@ -5,18 +5,19 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::fmt::{self, Debug, Formatter};
 use std::fs;
+use std::mem;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, Timer};
 
-use super::super::main::view::{list, sync};
-use super::super::ui::{AppWindow, ExternalAction, ExternalRow, ExternalTab, FilterOption, Inspector};
+use super::super::main::view::list;
+use super::super::ui::{AppWindow, DialogKind, Dialogs, ExternalField, ExternalTab, Inspector};
 use super::super::{Gui, inspector};
-use super::{Done, host, installed, market};
+use super::{Done, host, installed, market, rows};
 use am_market::external::Extension;
 use am_plugin::{Method, Query, Response};
 
@@ -37,7 +38,16 @@ pub struct State {
     started: Cell<Option<Instant>>,
     spent: Cell<Duration>,
     typing: Timer,
+    /// 稍後再問一次（回答說還沒做完）
+    again: Timer,
+    /// 等使用者確認的動作
+    confirm: RefCell<Option<am_plugin::Confirm>>,
+    /// 欄位的內容已經放進輸入框的是哪個分頁、資料夾（之後輸入框以使用者打的為準）
+    fields_for: RefCell<Option<(String, PathBuf)>>,
 }
+
+/// 回答說還沒做完時多久後再問
+const AGAIN: Duration = Duration::from_millis(150);
 
 /// 慢的分頁（大 repo 的 git 狀態）隔多少倍的讀取時間才重讀一次
 const IDLE_FACTOR: u32 = 4;
@@ -157,6 +167,22 @@ pub fn refresh(gui: &Gui, item: Option<String>, action: Option<String>) {
     pump(gui);
 }
 
+/// 對一個內建分頁 plugin 做一個動作（命令列用）：做完分頁開著就重畫
+pub fn act_builtin(gui: &Gui, name: &str, action: &str) {
+    let Some(plugin) = gui.addons.builtins.get(name) else {
+        return;
+    };
+    let Some(directory) = gui.inspector.borrow().directory() else {
+        return;
+    };
+    let query = Query { directory: Some(directory), action: Some(action.to_owned()), ..Query::default() };
+    drop(host::call(&plugin, Method::Tab, &query));
+    let open = gui.window.upgrade().is_some_and(|window| window.global::<Inspector<'_>>().get_external_tab() == name);
+    if open {
+        refresh(gui, None, None);
+    }
+}
+
 /// 沒有請求在跑就送出排隊的下一個
 fn pump(gui: &Gui) {
     let tab = &gui.addons.tab;
@@ -197,24 +223,20 @@ fn inside(directory: &Path, relative: &str) -> Option<PathBuf> {
     (file.starts_with(top) && file.is_file()).then_some(file)
 }
 
-/// 列的右鍵選單項目：有分組標題的是可以勾的（目前選中的有勾）
-fn action(one: am_plugin::Action, grouped: bool) -> ExternalAction {
-    let heading = if grouped { one.section } else { String::new() };
-    ExternalAction { id: one.id.into(), title: one.title.into(), checked: one.checked, heading: heading.into() }
-}
-
-/// 一列有沒有變：選單是 `ModelRc`，直接比會看指標，所以逐項比
-fn same_row(old: &ExternalRow, new: &ExternalRow) -> bool {
-    old.id == new.id
-        && old.text == new.text
-        && old.detail == new.detail
-        && old.depth == new.depth
-        && old.check == new.check
-        && old.icon == new.icon
-        && old.spin == new.spin
-        && old.tone == new.tone
-        && old.menu.row_count() == new.menu.row_count()
-        && old.menu.iter().zip(new.menu.iter()).all(|(left, right)| left == right)
+/// 欄位：第一次打開這個分頁（資料夾）時放進 plugin 記的內容，之後以使用者打的為準
+fn fill_fields(gui: &Gui, page: &Inspector<'_>, fields: Vec<am_plugin::Field>) {
+    let key = gui.addons.tab.shown.borrow().clone();
+    let first = *gui.addons.tab.fields_for.borrow() != key;
+    if !first && page.get_external_fields().row_count() == fields.len() {
+        return;
+    }
+    gui.addons.tab.fields_for.replace(key);
+    let rows = fields.into_iter().map(|one| ExternalField {
+        id: one.id.into(),
+        placeholder: one.placeholder.into(),
+        text: one.value.into(),
+    });
+    page.set_external_fields(list(rows.collect()));
 }
 
 pub fn answered(gui: &Gui, token: u64, spent: Duration, answer: Result<Response, String>) {
@@ -233,39 +255,35 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
         return;
     };
     let page = window.global::<Inspector<'_>>();
-    let found = match answer {
+    let mut found = match answer {
         Ok(found) => found,
         Err(problem) => {
             page.set_external_note(problem.into());
             return;
         }
     };
-    page.set_external_note(found.message.into());
-    page.set_external_placeholder(found.placeholder.into());
-    page.set_external_empty(found.lines.join("\n").into());
-    let count = found.filters.iter().filter(|one| one.checked).count();
-    page.set_external_filter_count(i32::try_from(count).unwrap_or(i32::MAX));
-    let mut last = String::new();
-    let filters = found.filters.into_iter().map(|one| {
-        let heading = if one.section == last { String::new() } else { one.section.clone() };
-        last.clone_from(&one.section);
-        FilterOption { key: one.id.into(), label: one.title.into(), heading: heading.into(), on: one.checked }
-    });
-    sync(&page.get_external_filters(), filters.collect(), PartialEq::eq, |new| page.set_external_filters(new));
-    let footer = found.footer.into_iter().map(|one| action(one, false));
-    sync(&page.get_external_footer(), footer.collect(), PartialEq::eq, |new| page.set_external_footer(new));
-    let rows = found.rows.into_iter().map(|one| ExternalRow {
-        id: one.id.into(),
-        text: one.text.into(),
-        detail: one.detail.into(),
-        depth: i32::try_from(one.depth.min(20)).unwrap_or_default(),
-        check: one.checked.map_or(-1, i32::from),
-        icon: one.icon.into(),
-        spin: one.spin,
-        tone: one.tone.into(),
-        menu: list(one.menu.into_iter().map(|item| action(item, true)).collect()),
-    });
-    sync(&page.get_external_rows(), rows.collect(), same_row, |new| page.set_external_rows(new));
+    page.set_external_note(mem::take(&mut found.message).into());
+    page.set_external_placeholder(mem::take(&mut found.placeholder).into());
+    rows::fill(&page, &mut found);
+    fill_fields(gui, &page, mem::take(&mut found.fields));
+    if found.pending {
+        let later = Weak::clone(&gui.me);
+        gui.addons.tab.again.start(slint::TimerMode::SingleShot, AGAIN, move || {
+            if let Some(strong) = later.upgrade() {
+                refresh(&strong, None, None);
+            }
+        });
+    }
+    if let Some(confirm) = found.confirm.take() {
+        let dialogs = window.global::<Dialogs<'_>>();
+        dialogs.set_replace_preview(confirm.text.clone().into());
+        dialogs.set_message(SharedString::new());
+        gui.addons.tab.confirm.replace(Some(confirm));
+        dialogs.set_kind(DialogKind::Replace);
+    }
+    if found.reload {
+        inspector::reload_view(gui);
+    }
     let directory = gui.addons.tab.shown.borrow().as_ref().map(|(_, directory)| directory.clone());
     if let Some(show) = found.show {
         inspector::show_commit_at(gui, show.commit, show.path);
@@ -292,6 +310,30 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         submitting.addons.tab.input.replace(text.to_string());
         refresh(&submitting, None, Some("submit".to_owned()));
         submitting.addons.tab.input.borrow_mut().clear();
+    });
+    let editing = Rc::clone(gui);
+    page.on_external_field(move |id, text, submit| {
+        editing.addons.tab.input.replace(text.to_string());
+        if submit {
+            editing.addons.tab.typing.stop();
+            refresh(&editing, None, Some(format!("submit:{id}")));
+        } else {
+            let later = Rc::clone(&editing);
+            let name = format!("set:{id}");
+            editing.addons.tab.typing.start(slint::TimerMode::SingleShot, TYPING, move || {
+                refresh(&later, None, Some(name.clone()));
+            });
+        }
+    });
+    let confirming = Rc::clone(gui);
+    window.global::<Dialogs<'_>>().on_confirm_replace(move || {
+        let Some(confirm) = confirming.addons.tab.confirm.take() else {
+            return;
+        };
+        if let Some(shown) = confirming.window.upgrade() {
+            shown.global::<Dialogs<'_>>().set_kind(DialogKind::None);
+        }
+        refresh(&confirming, Some(confirm.item).filter(|item| !item.is_empty()), Some(confirm.action));
     });
     let choosing = Rc::clone(gui);
     page.on_external_select(move |name| select(&choosing, &name));

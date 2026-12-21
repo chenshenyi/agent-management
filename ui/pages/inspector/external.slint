@@ -4,16 +4,31 @@
 import { ListView } from "std-widgets.slint";
 import { Inspector, ExternalRow } from "state.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle, Icon } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton, ToggleChip } from "../../controls/button.slint";
 import { Caption, TextField } from "../../controls/field.slint";
 import { FilterMenu, FilterOption } from "../../controls/filter/menu.slint";
+
+// plugin 交的圖示名稱對到圖檔
+global Icons {
+    public pure function of(name: string) -> image {
+        return name == "replace" ? @image-url("../../icons/replace.svg")
+            : name == "list" ? @image-url("../../icons/list.svg")
+            : name == "tree" ? @image-url("../../icons/tree.svg")
+            : name == "plus" ? @image-url("../../icons/plus.svg")
+            : name == "refresh" ? @image-url("../../icons/refresh.svg")
+            : name == "close" ? @image-url("../../icons/close.svg")
+            : name == "search" ? @image-url("../../icons/search.svg")
+            : name == "sparkles" ? @image-url("../../icons/sparkles.svg")
+            : @image-url("../../icons/more.svg");
+    }
+}
 
 component Line inherits Rectangle {
     in property <ExternalRow> entry;
     private property <color> ink: root.entry.tone == "" ? Theme.text : Theme.tone(root.entry.tone);
     height: max(root.entry.check >= 0 ? 32px : 24px, layout.preferred-height + 8px);
     border-radius: Theme.radius-small;
-    background: touch.has-hover ? Theme.control : transparent;
+    background: root.entry.selected ? Theme.selection : touch.has-hover ? Theme.control : transparent;
     accessible-role: button;
     accessible-label: root.entry.text;
     accessible-action-default => { Inspector.external-pick(root.entry.id); }
@@ -34,6 +49,12 @@ component Line inherits Rectangle {
         padding-left: 6px + min(root.entry.depth, 6) * Theme.indent;
         padding-right: 6px;
         spacing: 8px;
+        if root.entry.expanded >= 0: Icon {
+            icon: root.entry.expanded == 1 ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
+            tint: Theme.tertiary;
+            size: 11px;
+            y: (parent.height - self.height) / 2;
+        }
         if root.entry.check >= 0: Rectangle {
             width: 18px;
             height: 18px;
@@ -72,13 +93,40 @@ component Line inherits Rectangle {
                 transform-rotation: root.entry.spin ? mod(animation-tick(), 900ms) / 900ms * 360deg : 0deg;
             }
         }
-        Text {
+        if root.entry.segments.length == 0: Text {
             text: root.entry.text;
             color: root.ink;
             font-size: Theme.font-body;
+            font-weight: root.entry.strong ? 600 : 400;
             vertical-alignment: center;
             horizontal-stretch: 1;
             wrap: word-wrap;
+        }
+        if root.entry.segments.length > 0: Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+            HorizontalLayout {
+                alignment: start;
+                for part in root.entry.segments: Rectangle {
+                    background: part.style == "match" ? Theme.match-background
+                        : part.style == "removed" ? Theme.diff-removed
+                        : part.style == "added" ? Theme.diff-added
+                        : transparent;
+                    Text {
+                        text: part.text;
+                        color: part.style == "muted" ? Theme.secondary : Theme.text;
+                        font-size: Theme.font-small;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+        for button in root.entry.buttons: IconButton {
+            icon: Icons.of(button.icon);
+            label: button.title;
+            y: (parent.height - self.height) / 2;
+            height: 22px;
+            clicked => { Inspector.external-act(root.entry.id, button.id); }
         }
         if root.entry.detail != "": Text {
             text: root.entry.detail;
@@ -91,6 +139,22 @@ component Line inherits Rectangle {
 
 export component ExternalPane inherits VerticalLayout {
     spacing: 6px;
+    if Inspector.external-toggles.length > 0: HorizontalLayout {
+        spacing: 6px;
+        for toggle in Inspector.external-toggles: HorizontalLayout {
+            if toggle.icon == "": ToggleChip {
+                text: toggle.title;
+                checked: toggle.checked;
+                toggled => { Inspector.external-act("", toggle.id); }
+            }
+            if toggle.icon != "": IconButton {
+                icon: Icons.of(toggle.icon);
+                label: toggle.title;
+                checked: toggle.checked;
+                clicked => { Inspector.external-act("", toggle.id); }
+            }
+        }
+    }
     if Inspector.external-placeholder != "": HorizontalLayout {
         spacing: 6px;
         TextField {
@@ -118,6 +182,16 @@ export component ExternalPane inherits VerticalLayout {
             toggled(key, on) => { Inspector.external-act("", key); }
             cleared => { Inspector.external-act("", "filter-clear"); }
         }
+    }
+    for field[index] in Inspector.external-fields: TextField {
+        framed: false;
+        text: field.text;
+        placeholder: field.placeholder;
+        edited(text) => {
+            Inspector.external-fields[index].text = text;
+            Inspector.external-field(field.id, text, false);
+        }
+        accepted(text) => { Inspector.external-field(field.id, text, true); }
     }
     if Inspector.external-note != "": Caption {
         text: Inspector.external-note;

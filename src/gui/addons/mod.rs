@@ -2,9 +2,9 @@
 
 pub mod filter;
 mod host;
-mod snapshots;
+mod rows;
 pub mod tab;
-mod todo;
+mod tabs;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
