@@ -115,7 +115,8 @@ export component NavButton inherits Rectangle {
     }
 }
 
-// 分頁按鈕：圖示加文字，選到的有底色
+// 分頁按鈕：圖示加文字，選到的有底色。底色固定是 control-compact 高、在容器裡垂直置中，
+// 容器給多高都不會碰到上下邊緣（標題列的排版把子元件撐滿高度，過去選到的底色因此貼著邊）
 export component TabButton inherits Rectangle {
     in property <image> icon;
     in property <string> text;
@@ -125,9 +126,13 @@ export component TabButton inherits Rectangle {
     accessible-label: root.text;
     accessible-checked: root.checked;
     accessible-action-default => { root.clicked(); }
-    height: Theme.control-compact;
-    border-radius: Theme.radius-small;
-    background: root.checked ? Theme.accent-soft : touch.has-hover ? Theme.control : transparent;
+    preferred-height: Theme.control-compact;
+    pill := Rectangle {
+        height: min(parent.height, Theme.control-compact);
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-small;
+        background: root.checked ? Theme.accent-soft : touch.has-hover ? Theme.control : transparent;
+    }
     HorizontalLayout {
         padding-left: 8px;
         padding-right: 8px;
@@ -147,6 +152,8 @@ export component TabButton inherits Rectangle {
         }
     }
     touch := TouchArea {
+        y: pill.y;
+        height: pill.height;
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
