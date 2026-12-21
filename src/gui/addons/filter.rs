@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use super::super::Gui;
 use super::{ask_when_due, host, installed, market};
@@ -58,7 +59,12 @@ pub fn poll(gui: &Gui) {
             && market::active(&context, &all, one)
     }) {
         let name = one.manifest.name.clone();
-        ask_when_due(gui, &name, host::external(context.clone(), one.clone()), Method::Filter);
+        ask_when_due(
+            gui,
+            &name,
+            host::external(context.clone(), one.clone(), Arc::clone(&gui.addons.pool)),
+            Method::Filter,
+        );
     }
 }
 

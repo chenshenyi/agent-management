@@ -3,12 +3,14 @@
 mod depends;
 mod install;
 mod market;
+mod pool;
 mod run;
 mod store;
 
 pub use depends::{active, languages, required, themes};
 pub use install::{Consent, install, set_grant, uninstall};
 pub use market::{Preview, add, listed, preview, refresh, remove};
+pub use pool::Pool;
 pub use run::ask;
 pub use store::{Installed, by_name, changed_marker, installed, installed_size, marketplaces};
 

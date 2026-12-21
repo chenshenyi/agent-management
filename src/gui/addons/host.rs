@@ -5,9 +5,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::actions::Context;
-use crate::actions::plugins::{self as market, Installed};
+use crate::actions::plugins::{self as market, Installed, Pool};
 use am_forge::cards::Cards;
-use am_market::external::MIN_INTERVAL;
+use am_market::external::{MIN_INTERVAL, PERSISTENT};
 use am_plugin::{Method, Plugin, Query, Response};
 use am_system::awake::Awake;
 use am_system::status::Status;
@@ -20,6 +20,8 @@ const INTERVAL: u64 = 30;
 struct External {
     context: Context,
     installed: Installed,
+    /// 常駐連線（協定 3）共用的行程表
+    pool: Arc<Pool>,
 }
 
 impl Plugin for External {
@@ -31,7 +33,11 @@ impl Plugin for External {
     }
 
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
-        market::ask(&self.context, &self.installed, method.name(), query)
+        if self.installed.manifest.protocol == PERSISTENT {
+            self.pool.ask(&self.context, &self.installed, method.name(), query)
+        } else {
+            market::ask(&self.context, &self.installed, method.name(), query)
+        }
     }
 }
 
@@ -40,8 +46,8 @@ pub fn call(plugin: &Shared, method: Method, query: &Query) -> Result<Response, 
     plugin.lock().map_err(|_poisoned| "這個 plugin 之前當掉了，重開視窗再試".to_owned())?.call(method, query)
 }
 
-pub fn external(context: Context, installed: Installed) -> Shared {
-    Arc::new(Mutex::new(External { context, installed }))
+pub fn external(context: Context, installed: Installed, pool: Arc<Pool>) -> Shared {
+    Arc::new(Mutex::new(External { context, installed, pool }))
 }
 
 /// 照狀態列上的順序；名稱是 plugin 目錄裡的 id

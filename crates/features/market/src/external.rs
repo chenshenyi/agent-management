@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 /// 這一版的通訊協定
 pub const PROTOCOL: u32 = 2;
+/// 常駐連線的版本：一個行程一直開著，一行一個請求、一行一個回答
+pub const PERSISTENT: u32 = 3;
 /// 市集清單在 repo 裡的位置
 pub const MARKETPLACE_FILE: &str = ".agent-management/marketplace.json";
 /// plugin 資料夾裡的說明檔
@@ -128,6 +130,9 @@ pub struct Manifest {
 #[derive(Debug, Clone, Serialize)]
 pub struct Request<'data> {
     pub protocol: u32,
+    /// 常駐連線才有：回答要帶同一個編號
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<u64>,
     pub method: &'data str,
     /// plugin 可以寫東西的資料夾
     pub data: &'data Path,

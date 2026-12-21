@@ -70,7 +70,12 @@
   （`text`、`lines`、`actions`、`message`、`chips`；分頁是 `placeholder`、`rows`、`open`）；10 秒沒結束就停掉，最多讀 64 KiB。
   選填的 `active`（狀態列那一格標成作用中）與 `actions[].checked`（目前選中的項目）不給就是假。
 - 回答的型別在 `crates/plugin-api`，說明檔與請求的在 `crates/features/market/src/external.rs`。
-- 需要常駐的東西（終端機）這個協定做不到，之後要加長連線的方法。
+- 常駐連線（協定 3，`plugin.json` 寫 `"protocol": 3`）：一個 plugin 一個行程，一直開著。stdin 一行一個請求（欄位同上，多一個 `id`），
+  stdout 一行一個回答（帶同一個 `id`）；plugin 也可以隨時主動推一行 `{"update": "statusbar｜card｜tab｜filter", …回答的欄位}`，
+  畫面照它更新（一定排在它之前的回答後面）。沙箱規則與權限跟協定 2 一樣，只是起行程時定一次，所以授權、commit 或匯入的資料夾變了就重開。
+  - 結束：本程式先關 stdin，plugin 該自己結束；300 ms 後還沒結束就強制結束。停用、解除安裝與關視窗都會收掉。
+  - 壞了：行程結束、一行超過 8 MiB 或一個請求 10 秒沒回答，就收掉這個行程，隔 2、4、8…最多 30 秒再開。
+  - 命令列（`plugin status` 等）一次呼叫開一個行程、問完就收，跟協定 2 一樣。
 
 關鍵：**plugin 不碰 Slint，只交出資料；畫面由主程式畫。** 上面的 Slint 限制因此一起解掉，之後真的要做執行時載入，介面也跨得過去。
 代價是 plugin 只能用主程式提供的畫面元件，要新元件得改主程式。
@@ -173,7 +178,7 @@ pub trait Plugin: Send {
    - 右側欄分頁（文件、搜尋、Git、待辦、改動）：有勾選、拖曳、右鍵選單等，`TabRow` 只有一列文字。
    - 用量、歷史對話、補完、引用、Markdown：掛在各自專屬的畫面上。
 2. 內建功能的命令與設定由各自的套件提供（現在在 `cli/` 與 `model/settings.rs`）。
-3. 終端機 plugin。同時改掉 README 與 CLAUDE.md 裡「不內嵌終端機」。
+3. 終端機 plugin（常駐連線已經有了，還差畫面元件的事件回送）。同時改掉 README 與 CLAUDE.md 裡「不內嵌終端機」。
 4. 編輯器 plugin。
 
 `Lines` 元件（`ui/controls/lines.slint`、`crates/lines`）是終端機與編輯器的地基：每秒約 2900 行、保留 5000 行時事件迴圈不卡，

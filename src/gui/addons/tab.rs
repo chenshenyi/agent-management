@@ -6,6 +6,7 @@ use std::fmt::{self, Debug, Formatter};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -117,11 +118,13 @@ pub fn refresh(gui: &Gui, item: Option<String>) {
         ..Query::default()
     };
     let sender = gui.addons.results.0.clone();
+    let pool = Arc::clone(&gui.addons.pool);
     drop(thread::spawn(move || {
-        let plugin = host::external(context, plugin);
+        let plugin = host::external(context, plugin, Arc::clone(&pool));
         let answer = host::call(&plugin, Method::Tab, &query);
         // 接收端關閉代表視窗已經關了
         drop(sender.send(Done::Tab(generation, Box::new(answer))));
+        pool.finish(&name);
     }));
 }
 

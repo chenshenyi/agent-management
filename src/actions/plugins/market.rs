@@ -21,6 +21,7 @@ use am_market::external::MANIFEST_FILE;
 use am_market::external::MARKETPLACE_FILE;
 use am_market::external::Manifest;
 use am_market::external::Marketplace;
+use am_market::external::PERSISTENT;
 use am_market::external::PROTOCOL;
 use am_market::external::parse_spec;
 use am_market::external::source_url;
@@ -146,8 +147,11 @@ fn refuse_cargo_configuration(directory: &Path) -> Outcome {
 }
 
 fn check(manifest: &Manifest, name: &str) -> Result<(), String> {
-    if manifest.protocol != PROTOCOL {
-        return Err(format!("plugin 用協定 {}，本程式支援 {PROTOCOL}", manifest.protocol));
+    if manifest.protocol != PROTOCOL && manifest.protocol != PERSISTENT {
+        return Err(format!(
+            "plugin 用協定 {}，本程式支援 {PROTOCOL}（一次一個行程）與 {PERSISTENT}（常駐）",
+            manifest.protocol
+        ));
     }
     if manifest.name != name || manifest.contributes.is_empty() {
         return Err(format!("{MANIFEST_FILE} 的 name 或 contributes 不對"));

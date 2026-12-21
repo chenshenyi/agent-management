@@ -8,6 +8,8 @@ license = "MIT"
 publish = false
 
 [dependencies]
+# 常駐連線裡每一行是一個 JSON
+serde_json = "1.0.157"
 # plugin 的介面與資料型別
 am-plugin = { path = "../../plugin-api", version = "0.1.0" }
 # 序列化

@@ -87,7 +87,7 @@ pub struct Sandbox {
 
 impl Sandbox {
     /// 在沙箱裡跑 `program` 的指令；環境變數清空，由呼叫端加需要的
-    fn command(&self, program: &Path, profile: &Path) -> Result<Command, String> {
+    pub(crate) fn command(&self, program: &Path, profile: &Path) -> Result<Command, String> {
         if !Path::new(SANDBOX).is_file() {
             return Err(format!("沒有 {SANDBOX}，不在沙箱外執行 plugin"));
         }

@@ -297,6 +297,7 @@ dependencies = [
  "am-core",
  "am-plugin",
  "serde",
+ "serde_json",
  "tempfile",
 ]
 

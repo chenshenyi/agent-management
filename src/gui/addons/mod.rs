@@ -22,7 +22,7 @@ use super::main::view::sync;
 use super::settings;
 use super::ui::{AppWindow, Extra, ExtraAction, Inspector, System};
 use crate::actions::Context;
-use crate::actions::plugins::{self as market, Installed, Preview};
+use crate::actions::plugins::{self as market, Installed, Pool, Preview};
 use am_market::external::Extension;
 use am_plugin::{Method, Query, Response, Target};
 
@@ -61,6 +61,8 @@ pub struct State {
     opened: RefCell<String>,
     pub tab: tab::State,
     pub filter: filter::State,
+    /// 常駐連線的行程
+    pub pool: Arc<Pool>,
     /// 等使用者確認的安裝
     pub pending: RefCell<Option<Preview>>,
     /// 市集操作或安裝進行中
@@ -82,6 +84,7 @@ impl Default for State {
             opened: RefCell::default(),
             tab: tab::State::default(),
             filter: filter::State::default(),
+            pool: Arc::default(),
             pending: RefCell::default(),
             working: Cell::default(),
         }
@@ -131,10 +134,12 @@ fn ask(gui: &Gui, name: &str, plugin: host::Shared, method: Method, action: Opti
     };
     let query = Query { action, targets, ..Query::default() };
     let sender = gui.addons.results.0.clone();
+    let pool = Arc::clone(&gui.addons.pool);
     drop(thread::spawn(move || {
         let answer = host::call(&plugin, method, &query);
         // 接收端關閉代表視窗已經關了
-        drop(sender.send(Done::Answer(name, method, Box::new(answer))));
+        drop(sender.send(Done::Answer(name.clone(), method, Box::new(answer))));
+        pool.finish(&name);
     }));
 }
 
@@ -143,7 +148,7 @@ fn find(gui: &Gui, name: &str) -> Option<host::Shared> {
     gui.addons.builtins.get(name).or_else(|| {
         let context = gui.context.borrow().clone();
         let plugin = market::by_name(&context).remove(name)?;
-        Some(host::external(context, plugin))
+        Some(host::external(context, plugin, Arc::clone(&gui.addons.pool)))
     })
 }
 
@@ -192,6 +197,12 @@ pub fn poll(gui: &Gui) {
             .cloned()
             .collect()
     };
+    // 不在用的 plugin（停用、解除安裝）的常駐行程收掉
+    let names: Vec<String> = {
+        let context = gui.context.borrow();
+        all.iter().filter(|one| market::active(&context, &all, one)).map(|one| one.manifest.name.clone()).collect()
+    };
+    gui.addons.pool.keep_only(&names);
     let status = active(Extension::Statusbar);
     let cards = active(Extension::Card);
     let builtins: Vec<&str> = {
@@ -233,7 +244,7 @@ pub fn poll(gui: &Gui) {
     filter::poll(gui);
     for (installed, method) in wanted.chain(cards.into_iter().map(|one| (one, Method::Card))) {
         let name = installed.manifest.name.clone();
-        let plugin = host::external(gui.context.borrow().clone(), installed);
+        let plugin = host::external(gui.context.borrow().clone(), installed, Arc::clone(&gui.addons.pool));
         ask_when_due(gui, &name, plugin, method);
     }
 }
@@ -277,6 +288,8 @@ fn show_popup(window: &AppWindow, found: Option<&Response>) {
 
 /// 每個 tick 收背景的結果
 pub fn apply(gui: &Gui) {
+    // 常駐的 plugin 主動推來的更新：先取下來，等回答都處理完再套用，才排在它們後面
+    let pushed = gui.addons.pool.updates();
     while let Ok(done) = gui.addons.results.1.try_recv() {
         match done {
             Done::Answer(name, method, answer) => {
@@ -290,6 +303,9 @@ pub fn apply(gui: &Gui) {
                 settings::market_changed(gui, outcome);
             }
         }
+    }
+    for (name, method, found) in pushed {
+        answered(gui, name, method, Ok(found));
     }
 }
 
