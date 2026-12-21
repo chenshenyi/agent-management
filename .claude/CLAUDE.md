@@ -92,5 +92,8 @@
   用本機假 API 回 `tool_use` 測，不花額度。
 - 2026-12-21（Slint 1.19.1）：`TextInput` 的文字顏色全透明時，反白底色也不畫；要疊在別的文字上得用幾乎透明的顏色（`Theme.hidden`）。
   `StyledText` 的行內程式碼固定換成系統等寬字再縮小，底色框偏矮，沒有屬性可調。
+- 2026-12-21：`~/.local/share/agent-management/bin/agent-management`（給 agent 與終端機接手用的啟動腳本）把四個 XDG 位置寫死成真實的位置，
+  測試時設的 `XDG_*` 會被它蓋掉，一切寫進真實的設定與資料。測試一律用 `target/release/agent-management`（或 `mise run app`）；
+  用到安裝版才能做的（例如 `todo`）要先確認沒有帶測試用的環境變數。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。
