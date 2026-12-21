@@ -34,6 +34,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let generated = format!("const BYTES: [u64; {}] = [{}];\n", sizes.len(), sizes.join(", "));
     let out = PathBuf::from(env::var_os("OUT_DIR").ok_or("沒有 OUT_DIR")?);
     fs::write(out.join("plugin_sizes.rs"), generated)?;
-    slint_build::compile_with_config(UI_ENTRY, slint_build::CompilerConfiguration::new().with_style(STYLE.into()))?;
+    // 版面測試（`src/gui/layout_tests.rs`）用元件的除錯資訊找元件；發行版不帶，免得多出來
+    let release = env::var("PROFILE").is_ok_and(|profile| profile == "release");
+    let config = slint_build::CompilerConfiguration::new().with_style(STYLE.into()).with_debug_info(!release);
+    slint_build::compile_with_config(UI_ENTRY, config)?;
     Ok(())
 }

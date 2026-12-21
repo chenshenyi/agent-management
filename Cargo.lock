@@ -152,6 +152,7 @@ dependencies = [
  "am-todo",
  "am-usage",
  "clap",
+ "i-slint-backend-testing",
  "jiff",
  "objc2 0.5.3",
  "objc2-app-kit 0.2.2",

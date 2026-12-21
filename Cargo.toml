@@ -69,6 +69,8 @@ am-ime = { path = "crates/ime", version = "0.1.0" }
 slint-build = "=1.19.1"
 
 [dev-dependencies]
+# 畫面版面的測試：不開真的視窗，直接量元件的位置與大小（版本跟 slint 一起升級）
+i-slint-backend-testing = "=1.19.1"
 # 測試用的暫存目錄
 tempfile = "3.27.0"
 

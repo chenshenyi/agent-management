@@ -1,0 +1,56 @@
+//! 畫面版面的檢查：用 Slint 的測試後端建出真正的視窗，量元件的位置與大小，擋設計規則被破壞。
+//! 規則：選到的底色不貼著容器邊緣（上下至少 `INSET`）；按鈕類的點擊範圍至少 `HIT` 見方。
+//! 元件靠除錯資訊找到（`build.rs` 在非發行版才帶）。
+
+use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
+use slint::ComponentHandle as _;
+
+use super::ui::AppWindow;
+
+/// 底色離容器上下邊緣至少多少（邏輯像素）
+const INSET: f32 = 3.0;
+/// 點擊範圍的最小邊長（跟 `Theme.control-compact` 一樣）
+const HIT: f32 = 24.0;
+/// 按鈕類的元件型別
+const BUTTONS: [&str; 5] = ["TabButton", "IconButton", "ActionButton", "NavButton", "ToggleChip"];
+
+fn window() -> AppWindow {
+    init_no_event_loop();
+    let window = AppWindow::new().unwrap();
+    window.show().unwrap();
+    window
+}
+
+#[test]
+fn a_highlighted_tab_never_touches_the_edge_of_its_row() {
+    let window = window();
+    let tabs: Vec<_> = ElementHandle::find_by_element_type_name(&window, "TabButton").collect();
+    assert!(!tabs.is_empty(), "no tab was found: the debug info may be missing");
+    for tab in &tabs {
+        let label = tab.accessible_label();
+        let (row, top) = (tab.size().height, tab.absolute_position().y);
+        let pills = tab.query_descendants().match_id("TabButton::pill").find_all();
+        assert_eq!(pills.len(), 1, "{label:?} has no highlight element to measure");
+        for pill in pills {
+            let (y, height) = (pill.absolute_position().y - top, pill.size().height);
+            assert!(y >= INSET && y + height <= row - INSET, "{label:?}: highlight {y}+{height} in a row of {row}");
+        }
+    }
+}
+
+#[test]
+fn every_button_is_big_enough_to_hit() {
+    let window = window();
+    let mut measured = 0;
+    for name in BUTTONS {
+        for button in ElementHandle::find_by_element_type_name(&window, name) {
+            measured += 1;
+            let (size, label) = (button.size(), button.accessible_label());
+            if size.width == 0.0 || size.height == 0.0 {
+                continue;
+            }
+            assert!(size.width >= HIT && size.height >= HIT, "{name} {label:?} is {}x{}", size.width, size.height);
+        }
+    }
+    assert!(measured > 5, "only {measured} buttons found");
+}

@@ -6,6 +6,8 @@ mod dialogs;
 mod drop;
 mod highlight;
 mod inspector;
+#[cfg(test)]
+mod layout_tests;
 mod main;
 mod native;
 mod settings;
