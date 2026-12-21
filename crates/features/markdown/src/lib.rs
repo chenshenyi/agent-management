@@ -223,3 +223,39 @@ mod tests {
         assert_eq!(blocks("<div>\nx\n</div>"), [text("<div>\nx\n</div>")]);
     }
 }
+
+#[cfg(test)]
+mod properties {
+    use proptest::prelude::*;
+
+    use super::{blocks, decorate, escape, location};
+
+    proptest! {
+        // agent 的回覆與使用者的訊息是任意文字：怎麼切、怎麼改寫都不能 panic
+        #[test]
+        fn arbitrary_text_never_breaks_the_parsers(source in "(?s).{0,400}") {
+            drop(blocks(&source));
+            drop(decorate(&source, "#ffffff", |_| Some(0)));
+            drop(decorate(&source, "#ffffff", |_| None));
+        }
+
+        #[test]
+        fn every_punctuation_mark_is_escaped(source in "(?s).{0,200}") {
+            let escaped = escape(&source);
+            let mut letters = escaped.chars();
+            while let Some(letter) = letters.next() {
+                if letter == '\\' {
+                    prop_assert!(letters.next().is_some_and(|next| next.is_ascii_punctuation()));
+                } else {
+                    prop_assert!(!letter.is_ascii_punctuation(), "{escaped}");
+                }
+            }
+        }
+
+        #[test]
+        fn a_location_is_a_prefix_of_what_was_given(text in "(?s).{0,80}") {
+            let (path, _) = location(&text);
+            prop_assert!(text.starts_with(path));
+        }
+    }
+}

@@ -55,8 +55,8 @@ description = "檢查 Rust 格式（不改檔）"
 run = "cargo fmt --all --check -- --config-path .config/rustfmt.toml"
 
 [tasks.lint]
-description = "clippy（Cargo.toml 的 [lints] 與 .config/clippy.toml；警告即失敗）"
-run = "cargo clippy --workspace --all-targets --locked"
+description = "clippy（Cargo.toml 的 [lints] 與 .config/clippy.toml；警告即失敗），加上 Slint 編譯器的版面警告"
+run = ".config/lint.sh"
 
 [tasks.test]
 description = "cargo test"

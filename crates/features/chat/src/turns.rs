@@ -230,3 +230,63 @@ mod tests {
         assert_eq!(questions(log.turns()), ["重來"], "檔案變短就從頭讀");
     }
 }
+
+#[cfg(test)]
+mod properties {
+    use std::fs::{self, OpenOptions};
+    use std::io::Write as _;
+
+    use proptest::prelude::*;
+
+    use super::Log;
+
+    fn transcript(texts: &[String]) -> String {
+        let mut all = String::new();
+        for (index, text) in texts.iter().enumerate() {
+            let kind = if index % 2 == 0 { "user" } else { "assistant" };
+            let body = if kind == "user" {
+                serde_json::json!({"type": "user", "message": {"content": text}, "timestamp": "t"})
+            } else {
+                serde_json::json!({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
+            };
+            all.push_str(&body.to_string());
+            all.push('\n');
+        }
+        all
+    }
+
+    proptest! {
+        // 紀錄一直在長：分幾次讀（中間可能停在一行的中間）跟一次讀完要得到一樣的結果
+        #[test]
+        fn reading_in_pieces_equals_reading_at_once(
+            texts in prop::collection::vec("[a-z 你好]{1,20}", 1..8),
+            cuts in prop::collection::vec(0usize..2000, 0..5),
+        ) {
+            let text = transcript(&texts);
+            let directory = tempfile::tempdir().unwrap();
+            let file = directory.path().join("log.jsonl");
+            let mut at_once = Log::default();
+            fs::write(&file, &text).unwrap();
+            at_once.refresh(&file);
+
+            let mut pieces = Log::default();
+            fs::write(&file, "").unwrap();
+            let mut points: Vec<usize> = cuts.iter().map(|cut| cut % (text.len() + 1)).collect();
+            points.push(text.len());
+            points.sort_unstable();
+            let mut written = 0;
+            for point in points {
+                // 切在字元中間的話讀的一端會看到半個字元；紀錄裡只有 ASCII 與完整的字，所以挑字元邊界
+                let mut end = point;
+                while !text.is_char_boundary(end) {
+                    end += 1;
+                }
+                let mut handle = OpenOptions::new().append(true).open(&file).unwrap();
+                handle.write_all(&text.as_bytes()[written..end]).unwrap();
+                written = end;
+                pieces.refresh(&file);
+            }
+            prop_assert_eq!(pieces.turns(), at_once.turns());
+        }
+    }
+}

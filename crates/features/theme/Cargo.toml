@@ -13,5 +13,9 @@ toml = "1.2.3"
 # 主題檔的內容
 serde = { version = "1.0.230", features = ["derive"] }
 
+[dev-dependencies]
+# 屬性測試：任意輸入都不 panic、往返不變
+proptest = "1.12.0"
+
 [lints]
 workspace = true

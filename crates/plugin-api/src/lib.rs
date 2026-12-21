@@ -129,3 +129,25 @@ mod tests {
         assert_eq!(names, ["statusbar", "card", "tab", "action", "filter"]);
     }
 }
+
+#[cfg(test)]
+mod properties {
+    use proptest::prelude::*;
+
+    use super::Response;
+
+    proptest! {
+        // plugin 回來的是任意位元組：讀不懂就是錯誤，不能 panic
+        #[test]
+        fn a_plugins_answer_is_untrusted_input(text in "(?s).{0,400}") {
+            drop(serde_json::from_str::<Response>(&text));
+        }
+
+        #[test]
+        fn a_response_survives_the_wire(text in "(?s).{0,60}", message in "(?s).{0,60}", active: bool) {
+            let response = Response { text, active, message, ..Response::default() };
+            let wire = serde_json::to_string(&response).unwrap();
+            prop_assert_eq!(serde_json::from_str::<Response>(&wire).unwrap(), response);
+        }
+    }
+}

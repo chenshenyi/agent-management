@@ -11,5 +11,9 @@ publish = false
 # markdown 解析（Slint 也用它）
 pulldown-cmark = { version = "0.13.6", default-features = false }
 
+[dev-dependencies]
+# 屬性測試：任意輸入都不 panic、往返不變
+proptest = "1.12.0"
+
 [lints]
 workspace = true

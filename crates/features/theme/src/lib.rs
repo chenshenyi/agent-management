@@ -230,3 +230,32 @@ mod tests {
         assert!(Theme::parse(&"#".repeat(20_000)).unwrap_err().contains("太大"));
     }
 }
+
+#[cfg(test)]
+mod properties {
+    use proptest::prelude::*;
+
+    use super::{Theme, parse_color};
+    use crate::contrast::ratio;
+
+    proptest! {
+        #[test]
+        fn theme_files_are_untrusted_input(text in "(?s).{0,600}") {
+            drop(Theme::parse(&text));
+            drop(parse_color(&text));
+        }
+
+        #[test]
+        fn a_color_survives_being_written_and_read(red: u8, green: u8, blue: u8, alpha: u8) {
+            let text = format!("#{red:02x}{green:02x}{blue:02x}{alpha:02x}");
+            prop_assert_eq!(parse_color(&text), Ok([red, green, blue, alpha]));
+        }
+
+        #[test]
+        fn contrast_is_symmetric_and_at_least_one(first: [u8; 4], second: [u8; 4]) {
+            let (a, b) = (ratio(first, second), ratio(second, first));
+            prop_assert!((a - b).abs() < 1e-9);
+            prop_assert!((1.0..=21.0 + 1e-9).contains(&a));
+        }
+    }
+}
