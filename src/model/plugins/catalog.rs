@@ -78,8 +78,8 @@ pub const PLUGINS: [Plugin; 32] = [
         &[
             "crates/features/markdown/src/lib.rs",
             "crates/features/markdown/src/inline.rs",
-            "src/gui/main/reply.rs",
-            "ui/pages/markdown.slint",
+            "src/gui/main/conversation/reply.rs",
+            "ui/pages/conversation/markdown.slint",
         ],
     ),
     plugin(
@@ -105,14 +105,18 @@ pub const PLUGINS: [Plugin; 32] = [
         "對話分頁",
         "一問一頁：送出的訊息與之後的每段回覆，可以往回翻",
         &["中間區", "claude"],
-        &["crates/features/chat/src/turns.rs", "src/gui/main/turns.rs", "ui/pages/turns.slint"],
+        &[
+            "crates/features/chat/src/turns.rs",
+            "src/gui/main/conversation/turns.rs",
+            "ui/pages/conversation/turns.slint",
+        ],
     ),
     plugin(
         "quote",
         "送到對話框",
         "在檔案畫面反白文字後，帶到輸入框",
         &["中間區"],
-        &["crates/features/chat/src/quote.rs", "src/gui/main/quote.rs", "ui/controls/quote.slint"],
+        &["crates/features/chat/src/quote.rs", "src/gui/main/conversation/quote.rs", "ui/controls/quote.slint"],
     ),
     plugin(
         "viewer",

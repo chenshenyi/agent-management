@@ -1,14 +1,14 @@
 import { ScrollView } from "std-widgets.slint";
-import { Detail, Theme } from "../theme.slint";
-import { ActionButton, ButtonStyle, Icon, IconButton } from "../controls/button.slint";
-import { Body, Caption, TextArea } from "../controls/field.slint";
-import { Card } from "../controls/card.slint";
-import { Attach, AttachBar } from "../controls/attach.slint";
-import { Completion, CompletionList } from "../controls/completion.slint";
-import { Quote } from "../controls/quote.slint";
+import { Detail, Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton } from "../../controls/button.slint";
+import { Body, Caption, TextArea } from "../../controls/field.slint";
+import { Card } from "../../controls/card.slint";
+import { Attach, AttachBar } from "../../controls/attach.slint";
+import { Completion, CompletionList } from "../../controls/completion.slint";
+import { Quote } from "../../controls/quote.slint";
 import { Markdown } from "markdown.slint";
 import { Conversation, Pager, Question } from "turns.slint";
-import { Features } from "features.slint";
+import { Features } from "../features.slint";
 
 // 回覆與這一次的說明：各自一張卡片
 component Section inherits Card {
@@ -161,7 +161,7 @@ export component DetailPane inherits Rectangle {
                     overflow: elide;
                 }
                 IconButton {
-                    icon: @image-url("../icons/close.svg");
+                    icon: @image-url("../../icons/close.svg");
                     label: "不送這一則";
                     y: (parent.height - self.height) / 2;
                     clicked => {
@@ -230,7 +230,7 @@ export component DetailPane inherits Rectangle {
                     height: 34px;
                     spacing: 6px;
                     IconButton {
-                        icon: @image-url("../icons/paperclip.svg");
+                        icon: @image-url("../../icons/paperclip.svg");
                         label: "附加檔案或圖片";
                         enabled: root.open;
                         y: (parent.height - self.height) / 2;
@@ -280,7 +280,7 @@ export component DetailPane inherits Rectangle {
                             padding-right: 8px;
                             spacing: 5px;
                             Icon {
-                                icon: @image-url("../icons/claude.svg");
+                                icon: @image-url("../../icons/claude.svg");
                                 tint: #d97757;
                                 size: 12px;
                                 y: (parent.height - self.height) / 2;
@@ -292,7 +292,7 @@ export component DetailPane inherits Rectangle {
                                 vertical-alignment: center;
                             }
                             Icon {
-                                icon: @image-url("../icons/chevron-down.svg");
+                                icon: @image-url("../../icons/chevron-down.svg");
                                 tint: Theme.secondary;
                                 size: 10px;
                                 y: (parent.height - self.height) / 2;
@@ -317,14 +317,14 @@ export component DetailPane inherits Rectangle {
                         background: self.ready ? Theme.accent : Theme.control;
                         // 執行中打了字就變回箭頭（排隊）
                         if !root.working || self.ready: Icon {
-                            icon: @image-url("../icons/arrow-up.svg");
+                            icon: @image-url("../../icons/arrow-up.svg");
                             tint: parent.ready ? Theme.on-accent : Theme.tertiary;
                             size: 16px;
                             x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
                         }
                         if root.working && !self.ready: Image {
-                            source: @image-url("../icons/spinner.svg");
+                            source: @image-url("../../icons/spinner.svg");
                             colorize: Theme.accent;
                             width: 20px;
                             height: 20px;

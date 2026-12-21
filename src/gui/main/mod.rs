@@ -2,11 +2,9 @@
 
 pub mod cards;
 pub mod completion;
+pub mod conversation;
 pub mod events;
 pub mod external;
 pub mod features;
 pub mod monitors;
-pub mod quote;
-pub mod reply;
-pub mod turns;
 pub mod view;

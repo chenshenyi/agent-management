@@ -10,10 +10,10 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use slint::{ComponentHandle as _, SharedString};
 
-use super::view::sync;
 use super::{quote, reply};
 use crate::actions::Context;
 use crate::gui::Gui;
+use crate::gui::main::view::sync;
 use crate::gui::ui::{AppWindow, Conversation};
 use crate::model::session::State;
 use crate::model::session::store::PROMPT;

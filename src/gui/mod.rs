@@ -29,11 +29,12 @@ use crate::model::panel::{Display, Panel};
 use crate::model::workspace::tree::Snapshot;
 use am_core::problem::{Outcome, Problem};
 use main::cards::{self, Chips};
+use main::conversation::{reply, turns};
 use main::features;
 use main::monitors::forge::Forge;
 use main::monitors::tracking::Tracking;
 use main::monitors::usage;
-use main::{completion, events, external, reply, turns, view};
+use main::{completion, events, external, view};
 use ui::{AppWindow, Attach, Completion, Detail, Dialogs, Inspector, Place};
 
 /// 選取之後多久再做資料夾頁與右側欄

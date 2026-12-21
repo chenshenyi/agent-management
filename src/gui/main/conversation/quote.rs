@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle as _, Model as _};
 
-use super::events::selected_session;
 use crate::gui::Gui;
+use crate::gui::main::events::selected_session;
 use crate::gui::ui::{AppWindow, Inspector, Quote};
 use am_chat::quote;
 

@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle as _, StyledText};
 
-use super::view::{list, sync};
 use crate::gui::highlight::{self, Languages};
+use crate::gui::main::view::{list, sync};
 use crate::gui::ui::{AppWindow, MarkdownBlock, MarkdownColumn, Reply};
 use crate::gui::{Gui, inspector};
 use am_core::paths;
