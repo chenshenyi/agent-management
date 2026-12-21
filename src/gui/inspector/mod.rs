@@ -174,7 +174,7 @@ pub fn refresh(gui: &Gui) {
     let external = inspector.get_external_tab();
     if !external.is_empty() {
         if external == "todo" {
-            addons::tab::refresh(gui, None, None);
+            addons::tab::poll(gui);
         }
         return;
     }

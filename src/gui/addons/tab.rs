@@ -2,17 +2,18 @@
 //! plugin 可以請主程式在中間欄打開分頁那個資料夾裡的檔案。
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::fmt::{self, Debug, Formatter};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle as _, ModelRc, SharedString, Timer};
+use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, Timer};
 
-use super::super::main::view::list;
+use super::super::main::view::{list, sync};
 use super::super::ui::{AppWindow, ExternalAction, ExternalRow, ExternalTab, FilterOption, Inspector};
 use super::super::{Gui, inspector};
 use super::{Done, host, installed, market};
@@ -27,12 +28,19 @@ pub struct State {
     /// 目前畫面上是哪個 plugin、哪個資料夾的內容
     shown: RefCell<Option<(String, PathBuf)>>,
     input: RefCell<String>,
-    /// 最後一次送出的請求編號
-    generation: Cell<u64>,
-    /// 最後一次套用的回答編號：比它舊的回答丟掉，新的都套用（動作的回答不能因為定時重讀又送了一次就被丟掉）
-    applied: Cell<u64>,
+    /// 換了分頁或資料夾就加一：舊的回答回來時丟掉
+    token: Cell<u64>,
+    /// 同時只有一個請求在跑（plugin 本來就一次做一件事）；其他排隊：動作一個都不丟，單純重讀只留最新一個
+    inflight: Cell<bool>,
+    queue: RefCell<VecDeque<(String, Query)>>,
+    /// 上一個請求什麼時候開始、花了多久：定時重讀太慢時拉長間隔
+    started: Cell<Option<Instant>>,
+    spent: Cell<Duration>,
     typing: Timer,
 }
+
+/// 慢的分頁（大 repo 的 git 狀態）隔多少倍的讀取時間才重讀一次
+const IDLE_FACTOR: u32 = 4;
 
 impl Debug for State {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -95,6 +103,15 @@ pub fn select(gui: &Gui, name: &str) {
     refresh(gui, None, None);
 }
 
+/// 定時重讀：上一次花的時間乘 [`IDLE_FACTOR`] 還沒到就不讀，慢的分頁不會一直占著背景
+pub fn poll(gui: &Gui) {
+    let tab = &gui.addons.tab;
+    if tab.started.get().is_some_and(|at| at.elapsed() < tab.spent.get().saturating_mul(IDLE_FACTOR)) {
+        return;
+    }
+    refresh(gui, None, None);
+}
+
 /// 分頁開著時照目前的資料夾重問；`item` 是剛點的那一列，`action` 是列上或底部的動作（`submit` 是 Enter）
 pub fn refresh(gui: &Gui, item: Option<String>, action: Option<String>) {
     let Some(window) = gui.window.upgrade() else {
@@ -103,45 +120,72 @@ pub fn refresh(gui: &Gui, item: Option<String>, action: Option<String>) {
     let page = window.global::<Inspector<'_>>();
     let name = page.get_external_tab().to_string();
     let directory = gui.inspector.borrow().directory();
+    let tab = &gui.addons.tab;
     let Some(directory) = directory.filter(|_| !name.is_empty()) else {
-        gui.addons.tab.shown.replace(None);
+        tab.shown.replace(None);
+        tab.queue.borrow_mut().clear();
         page.set_external_rows(ModelRc::default());
         return;
     };
     let key = (name.clone(), directory.clone());
-    if gui.addons.tab.shown.borrow().as_ref() != Some(&key) {
-        // 換了 plugin 或資料夾：舊的內容與輸入先清掉
-        gui.addons.tab.shown.replace(Some(key));
-        gui.addons.tab.input.borrow_mut().clear();
+    if tab.shown.borrow().as_ref() != Some(&key) {
+        // 換了 plugin 或資料夾：舊的內容、輸入與排隊的請求先清掉，還在跑的那個回來時丟掉
+        tab.shown.replace(Some(key));
+        tab.token.set(tab.token.get().wrapping_add(1));
+        tab.queue.borrow_mut().clear();
+        tab.input.borrow_mut().clear();
         page.set_external_input(SharedString::default());
         page.set_external_rows(ModelRc::default());
     }
-    let pool = Arc::clone(&gui.addons.pool);
-    let context = gui.context.borrow().clone();
-    // 內建的（待辦）直接用；其他是市集裝的
-    let plugin = if let Some(builtin) = gui.addons.builtins.get(&name) {
-        builtin
-    } else {
-        let Some(found) = installed(gui).into_iter().find(|one| one.manifest.name == name) else {
-            return;
-        };
-        host::external(context, found, Arc::clone(&pool))
-    };
-    let generation = gui.addons.tab.generation.get().wrapping_add(1);
-    gui.addons.tab.generation.set(generation);
+    let passive = item.is_none() && action.is_none();
     let query = Query {
         directory: Some(directory),
-        input: Some(gui.addons.tab.input.borrow().clone()),
+        input: Some(tab.input.borrow().clone()),
         item,
         action,
         session: super::super::main::events::selected_session(gui).map(|one| one.id),
         ..Query::default()
     };
+    {
+        let mut queue = tab.queue.borrow_mut();
+        // 排隊中最後一個也只是重讀的話換成這個新的（比較新）；動作不能被換掉
+        if passive && queue.back().is_some_and(|(_, last)| last.item.is_none() && last.action.is_none()) {
+            queue.pop_back();
+        }
+        queue.push_back((name, query));
+    }
+    pump(gui);
+}
+
+/// 沒有請求在跑就送出排隊的下一個
+fn pump(gui: &Gui) {
+    let tab = &gui.addons.tab;
+    if tab.inflight.get() {
+        return;
+    }
+    let Some((name, query)) = tab.queue.borrow_mut().pop_front() else {
+        return;
+    };
+    let pool = Arc::clone(&gui.addons.pool);
+    let context = gui.context.borrow().clone();
+    // 內建的（待辦、改動）直接用；其他是市集裝的
+    let plugin = if let Some(builtin) = gui.addons.builtins.get(&name) {
+        builtin
+    } else {
+        let Some(found) = installed(gui).into_iter().find(|one| one.manifest.name == name) else {
+            return pump(gui);
+        };
+        host::external(context, found, Arc::clone(&pool))
+    };
+    tab.inflight.set(true);
+    tab.started.set(Some(Instant::now()));
+    let token = tab.token.get();
     let sender = gui.addons.results.0.clone();
     drop(thread::spawn(move || {
+        let began = Instant::now();
         let answer = host::call(&plugin, Method::Tab, &query);
         // 接收端關閉代表視窗已經關了
-        drop(sender.send(Done::Tab(generation, Box::new(answer))));
+        drop(sender.send(Done::Tab(token, began.elapsed(), Box::new(answer))));
         pool.finish(&name);
     }));
 }
@@ -159,11 +203,32 @@ fn action(one: am_plugin::Action, grouped: bool) -> ExternalAction {
     ExternalAction { id: one.id.into(), title: one.title.into(), checked: one.checked, heading: heading.into() }
 }
 
-pub fn answered(gui: &Gui, generation: u64, answer: Result<Response, String>) {
-    if generation <= gui.addons.tab.applied.get() {
+/// 一列有沒有變：選單是 `ModelRc`，直接比會看指標，所以逐項比
+fn same_row(old: &ExternalRow, new: &ExternalRow) -> bool {
+    old.id == new.id
+        && old.text == new.text
+        && old.detail == new.detail
+        && old.depth == new.depth
+        && old.check == new.check
+        && old.icon == new.icon
+        && old.spin == new.spin
+        && old.tone == new.tone
+        && old.menu.row_count() == new.menu.row_count()
+        && old.menu.iter().zip(new.menu.iter()).all(|(left, right)| left == right)
+}
+
+pub fn answered(gui: &Gui, token: u64, spent: Duration, answer: Result<Response, String>) {
+    let tab = &gui.addons.tab;
+    tab.inflight.set(false);
+    tab.spent.set(spent);
+    pump(gui);
+    if token != tab.token.get() {
         return;
     }
-    gui.addons.tab.applied.set(generation);
+    apply(gui, answer);
+}
+
+fn apply(gui: &Gui, answer: Result<Response, String>) {
     let Some(window) = gui.window.upgrade() else {
         return;
     };
@@ -186,9 +251,9 @@ pub fn answered(gui: &Gui, generation: u64, answer: Result<Response, String>) {
         last.clone_from(&one.section);
         FilterOption { key: one.id.into(), label: one.title.into(), heading: heading.into(), on: one.checked }
     });
-    page.set_external_filters(list(filters.collect()));
+    sync(&page.get_external_filters(), filters.collect(), PartialEq::eq, |new| page.set_external_filters(new));
     let footer = found.footer.into_iter().map(|one| action(one, false));
-    page.set_external_footer(list(footer.collect()));
+    sync(&page.get_external_footer(), footer.collect(), PartialEq::eq, |new| page.set_external_footer(new));
     let rows = found.rows.into_iter().map(|one| ExternalRow {
         id: one.id.into(),
         text: one.text.into(),
@@ -200,7 +265,7 @@ pub fn answered(gui: &Gui, generation: u64, answer: Result<Response, String>) {
         tone: one.tone.into(),
         menu: list(one.menu.into_iter().map(|item| action(item, true)).collect()),
     });
-    page.set_external_rows(list(rows.collect()));
+    sync(&page.get_external_rows(), rows.collect(), same_row, |new| page.set_external_rows(new));
     let directory = gui.addons.tab.shown.borrow().as_ref().map(|(_, directory)| directory.clone());
     if let Some(show) = found.show {
         inspector::show_commit_at(gui, show.commit, show.path);

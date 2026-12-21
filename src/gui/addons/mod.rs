@@ -15,7 +15,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use slint::{ComponentHandle as _, SharedString};
 
@@ -39,7 +39,7 @@ enum Done {
     /// plugin 的回答
     Answer(String, Method, Box<Result<Response, String>>),
     /// 分頁的回答；帶世代編號
-    Tab(u64, Box<Result<Response, String>>),
+    Tab(u64, Duration, Box<Result<Response, String>>),
     /// 市集操作或安裝做完：給使用者看的一句話
     Changed(Result<String, String>),
 }
@@ -296,7 +296,7 @@ pub fn apply(gui: &Gui) {
                 gui.addons.busy.borrow_mut().remove(&(name.clone(), method));
                 answered(gui, name, method, *answer);
             }
-            Done::Tab(generation, answer) => tab::answered(gui, generation, *answer),
+            Done::Tab(token, spent, answer) => tab::answered(gui, token, spent, *answer),
             Done::Changed(outcome) => {
                 gui.addons.working.set(false);
                 gui.addons.asked.borrow_mut().clear();
