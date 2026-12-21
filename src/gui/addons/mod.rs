@@ -2,6 +2,7 @@
 
 pub mod filter;
 mod host;
+mod snapshots;
 pub mod tab;
 mod todo;
 

@@ -47,16 +47,14 @@ pub fn paint(gui: &Gui) {
             let same_area = !row.header && row.staged == selected.staged;
             row.shade = if same_area { layers(&row.path, &selected.change) } else { 0 };
         });
-        for rows in [inspector.get_history(), inspector.get_turns()] {
-            restyle(&rows, |row| {
-                let in_commit = row.hash.as_str() == selected.commit;
-                row.selected = match row.kind {
-                    0 => in_commit && selected.commit_file.is_empty(),
-                    2 => in_commit && row.path.as_str() == selected.commit_file,
-                    _ => false,
-                };
-            });
-        }
+        restyle(&inspector.get_history(), |row| {
+            let in_commit = row.hash.as_str() == selected.commit;
+            row.selected = match row.kind {
+                0 => in_commit && selected.commit_file.is_empty(),
+                2 => in_commit && row.path.as_str() == selected.commit_file,
+                _ => false,
+            };
+        });
     });
 }
 

@@ -2,7 +2,6 @@ import { Inspector } from "state.slint";
 import { FilesTab } from "files.slint";
 import { SearchTab } from "search.slint";
 import { ChangesTab } from "changes.slint";
-import { SnapshotsTab } from "snapshots.slint";
 import { ExternalPane } from "external.slint";
 import { Theme } from "../../theme.slint";
 import { Features } from "../features.slint";
@@ -40,11 +39,6 @@ export component InspectorPanel inherits Rectangle {
             if Inspector.external-tab != "" && Inspector.root != "": ExternalPane {
                 width: parent.width;
                 height: parent.height;
-            }
-            SnapshotsTab {
-                width: parent.width;
-                height: parent.height;
-                visible: Inspector.tab == 4 && Inspector.external-tab == "" && Inspector.session && Features.snapshots;
             }
         }
     }

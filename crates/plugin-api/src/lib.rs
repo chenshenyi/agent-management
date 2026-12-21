@@ -40,6 +40,8 @@ pub struct Query {
     pub directory: Option<PathBuf>,
     pub input: Option<String>,
     pub item: Option<String>,
+    /// 分頁：目前選到的 session（沒選 session 是 `None`）
+    pub session: Option<String>,
 }
 
 pub trait Plugin: Send {
@@ -82,6 +84,8 @@ pub struct Response {
     pub matches: Vec<String>,
     /// 請主程式在中間欄打開檔案（分頁的資料夾裡的）
     pub open: Option<Open>,
+    /// 請主程式在中間欄看分頁那個資料夾（repo）裡的一個 commit，或其中一個檔案的改動
+    pub show: Option<Show>,
 }
 
 /// 分頁的一列
@@ -103,6 +107,14 @@ pub struct TabRow {
     pub tone: String,
     /// 右鍵選單
     pub menu: Vec<Action>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Show {
+    pub commit: String,
+    /// 有路徑是那個檔案在這個 commit 的改動，空的是整個 commit
+    #[serde(default)]
+    pub path: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

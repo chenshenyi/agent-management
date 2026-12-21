@@ -147,6 +147,9 @@ pub struct Request<'data> {
     pub input: Option<&'data str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub item: Option<&'data str>,
+    /// 分頁：目前選到的 session
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session: Option<&'data str>,
 }
 
 /// 名稱會拿來當資料夾名與指令參數：只收小寫英數字與 `-`

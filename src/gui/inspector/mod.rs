@@ -15,7 +15,9 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slint::ComponentHandle as _;
+use slint::{ComponentHandle as _, SharedString};
+
+use super::main::events;
 
 use super::Gui;
 use super::addons;
@@ -31,7 +33,7 @@ pub use layout::{
 pub use past::forget as forget_past;
 pub use tabs::files::{copy_folder_path, open_folder, open_terminal};
 pub use tabs::ops;
-use tabs::{changes, files, history, search, snapshots};
+use tabs::{changes, files, history, search};
 pub use viewer::render as render_view;
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
@@ -49,7 +51,6 @@ enum Load {
     Message,
     Past,
     CommitFiles,
-    Snapshots,
 }
 
 type Apply = Box<dyn FnOnce(&Gui) + Send>;
@@ -65,7 +66,7 @@ pub struct State {
     open_commit: Option<String>,
     commit_files: Vec<FileChange>,
     /// 選到的 session 每一回合的改動（新的在前）
-    turns: Vec<Commit>,
+
     /// 目前選的 session
     session: Option<String>,
     found: search::Found,
@@ -76,7 +77,7 @@ pub struct State {
     closed_folders: BTreeSet<String>,
     /// 歷史列幾筆
     history_limit: usize,
-    generations: [u64; 8],
+    generations: [u64; 7],
     /// 檔案樹或 git 狀態正在讀
     reading: bool,
     started: Instant,
@@ -102,14 +103,13 @@ impl Default for State {
             commits: Vec::new(),
             open_commit: None,
             commit_files: Vec::new(),
-            turns: Vec::new(),
             session: None,
             found: search::Found::default(),
             selected: selection::Selected::default(),
             changes: Vec::new(),
             closed_folders: BTreeSet::new(),
             history_limit: history::PAGE,
-            generations: [0; 8],
+            generations: [0; 7],
             reading: false,
             started: Instant::now(),
             spent: Duration::ZERO,
@@ -119,8 +119,8 @@ impl Default for State {
     }
 }
 
-const fn slot(generations: &mut [u64; 8], load: Load) -> &mut u64 {
-    let [files, search, git, view, message, past, commit_files, snapshots] = generations;
+const fn slot(generations: &mut [u64; 7], load: Load) -> &mut u64 {
+    let [files, search, git, view, message, past, commit_files] = generations;
     match load {
         Load::Files => files,
         Load::Search => search,
@@ -129,7 +129,6 @@ const fn slot(generations: &mut [u64; 8], load: Load) -> &mut u64 {
         Load::Message => message,
         Load::Past => past,
         Load::CommitFiles => commit_files,
-        Load::Snapshots => snapshots,
     }
 }
 
@@ -188,8 +187,6 @@ pub fn refresh(gui: &Gui) {
         files::load_tree(gui);
     } else if tab == 2 {
         changes::load_status(gui);
-    } else if tab == 4 {
-        snapshots::reload(gui);
     }
 }
 
@@ -236,9 +233,25 @@ fn selected_directory(gui: &Gui) -> Option<PathBuf> {
     gui.context.borrow().store.get(id).ok().flatten().map(|session| session.directory)
 }
 
+/// 選到的是不是 session（「改動」分頁只有 session 有）；換了 session 或選到不是 session 的，改動分頁跟著換
+fn follow_session(gui: &Gui) {
+    let id = events::selected_session(gui).map(|one| one.id);
+    let changed = gui.inspector.borrow().session != id;
+    with_window(gui, |_, inspector| {
+        inspector.set_session(id.is_some());
+        if id.is_none() && inspector.get_external_tab() == "snapshots" {
+            inspector.set_external_tab(SharedString::new());
+        }
+    });
+    if changed {
+        gui.inspector.borrow_mut().session = id;
+        addons::tab::refresh(gui, None, None);
+    }
+}
+
 /// 選取換了資料夾就整個重來
 pub fn follow_selection(gui: &Gui) {
-    snapshots::follow(gui);
+    follow_session(gui);
     let target = selected_directory(gui).and_then(|path| Target::open(&path).ok());
     if gui.inspector.borrow().target == target {
         return;
@@ -284,6 +297,16 @@ pub fn show_commit(gui: &Gui, hash: String) {
 pub fn show_file(gui: &Gui, path: &Path, line: u32) {
     let line = i32::try_from(line).unwrap_or_default();
     viewer::open(gui, viewer::Source::File(path.to_path_buf()), line);
+}
+
+/// 在中間欄看一個 commit（`path` 不空是其中一個檔案的改動），選到的列上底色
+pub fn show_commit_at(gui: &Gui, hash: String, path: String) {
+    selection::select(gui, |selected| {
+        selected.commit.clone_from(&hash);
+        selected.commit_file.clone_from(&path);
+    });
+    let source = if path.is_empty() { viewer::Source::Commit(hash) } else { viewer::Source::CommitFile { hash, path } };
+    viewer::open(gui, source, 0);
 }
 
 pub fn show_diff(gui: &Gui, path: String, staged: bool) {

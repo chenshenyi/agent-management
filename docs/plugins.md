@@ -178,10 +178,10 @@ pub trait Plugin: Send {
 分頁回答的 `rows` 每列可以有：`checked`（有值就畫勾選框，點它送 `toggle`）、`icon`（`question`、`eye`、`spinner`）、`spin`、
 `tone`（語意色，`muted` 是灰掉的完成項）、`menu`（右鍵選單；有 `section` 的項目是可勾的，`checked` 是目前選中）。
 回答另有 `filters`（輸入框旁的篩選選單，`section` 分組、`checked` 是開著的；使用者按了送 `<id>`，清除送 `filter-clear`）
-與 `footer`（底部的按鈕）。`lines` 在沒有列時顯示成一句話。
+與 `footer`（底部的按鈕）。`lines` 顯示在列的上面（常用來說明或「沒有東西」）；`show` 請主程式在中間欄看分頁那個 repo 的一個 commit（`commit`，有 `path` 是其中一個檔案的改動）。
 
 主程式送給分頁 plugin 的請求用 `action`、`item`、`input`：點一列是只有 `item`；勾選框是 `toggle`＋`item`；右鍵選單、篩選、底部按鈕是它們的 `id`
-（右鍵選單帶 `item`）；輸入框按 Enter 是 `submit`＋`input`，送出後輸入框清空。不認得的 `action` 回 `message`（顯示成警告）。
+（右鍵選單帶 `item`）；輸入框按 Enter 是 `submit`＋`input`，送出後輸入框清空；請求另外帶 `session`（目前選到的 session，沒選是沒有）。不認得的 `action` 回 `message`（顯示成警告）。
 
 ## 內建功能的套件
 
@@ -195,8 +195,8 @@ pub trait Plugin: Send {
 
 1. 其他內建功能改走 `Plugin` 介面。目前的型別表達不了的：
    - 右側欄分頁：**待辦已經走通用分頁**（內建 plugin，`gui/addons/todo.rs`，動作呼叫 `actions::todo`）。
-     文件、搜尋、Git、改動還沒有：它們要拖放、行內改名、暫存分區、commit 輸入框與取代預覽，通用分頁的列（勾選框、圖示、右鍵選單）表達不了。
-     改動快照（展開 commit、點檔案開 diff）也還要加「展開」與「開 diff」才行。
+     **改動快照也走通用分頁了**（`gui/addons/snapshots.rs`；回答的 `show` 請主程式在中間欄看一個 commit 或其中一個檔案）。
+     文件、搜尋、Git 還沒有：它們要拖放、行內改名、暫存分區、commit 輸入框與取代預覽，通用分頁的列（勾選框、圖示、右鍵選單）表達不了。
    - 用量、歷史對話、補完、引用、Markdown：掛在各自專屬的畫面上。
 2. 內建功能的命令與設定由各自的套件提供（現在在 `cli/` 與 `model/settings.rs`）。
 3. 終端機 plugin（常駐連線已經有了，還差畫面元件的事件回送）。同時改掉 README 與 CLAUDE.md 裡「不內嵌終端機」。

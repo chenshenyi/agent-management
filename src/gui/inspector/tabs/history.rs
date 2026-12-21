@@ -86,7 +86,6 @@ pub fn redraw(gui: &Gui) {
             sync(&inspector.get_history(), rows, PartialEq::eq, |new| inspector.set_history(new));
         }
     });
-    super::snapshots::redraw(gui);
     selection::paint(gui);
 }
 

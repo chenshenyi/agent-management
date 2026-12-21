@@ -201,12 +201,7 @@ pub const PLUGINS: [Plugin; 36] = [
         "改動快照",
         "每次送出訊息前存一份快照，看每一回合改了什麼",
         &["右側欄", "git"],
-        &[
-            "crates/features/git/src/snapshot.rs",
-            "src/actions/snapshot.rs",
-            "src/gui/inspector/tabs/snapshots.rs",
-            "ui/pages/inspector/snapshots.slint",
-        ],
+        &["crates/features/git/src/snapshot.rs", "src/actions/snapshot.rs", "src/gui/addons/snapshots.rs"],
     ),
     plugin(
         "todo",

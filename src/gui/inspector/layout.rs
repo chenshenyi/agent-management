@@ -21,7 +21,6 @@ pub fn layout_changed(gui: &Gui) {
         let tab = match inspector.get_tab() {
             1 => Tab::Search,
             2 => Tab::Git,
-            4 => Tab::Snapshots,
             _ => Tab::Files,
         };
         let layout = Layout {
@@ -109,10 +108,19 @@ pub fn set_width(gui: &Gui, side: Side, width: u16) {
     layout_changed(gui);
 }
 
+/// 走通用分頁的內建分頁 plugin
+const fn plugin_tab(tab: Tab) -> Option<&'static str> {
+    match tab {
+        Tab::Todo => Some("todo"),
+        Tab::Snapshots => Some("snapshots"),
+        Tab::Files | Tab::Search | Tab::Git => None,
+    }
+}
+
 pub fn set_tab(gui: &Gui, tab: Tab) {
     // 待辦是內建的分頁 plugin，走通用的分頁
-    if tab == Tab::Todo {
-        addons::tab::select(gui, "todo");
+    if let Some(name) = plugin_tab(tab) {
+        addons::tab::select(gui, name);
         layout_changed(gui);
         return;
     }
@@ -173,7 +181,7 @@ pub fn restore(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.set_left_width(f32::from(layout.left_width.clamp(LEFT_WIDTH.0, LEFT_WIDTH.1)));
     inspector.set_right_width(f32::from(layout.right_width.clamp(RIGHT_WIDTH.0, RIGHT_WIDTH.1)));
     inspector.set_tab(tab_index(layout.tab));
-    let external = layout.external_tab.or_else(|| (layout.tab == Tab::Todo).then(|| "todo".to_owned()));
+    let external = layout.external_tab.or_else(|| plugin_tab(layout.tab).map(str::to_owned));
     inspector.set_external_tab(external.unwrap_or_default().into());
     let search = layout.search;
     inspector.set_regex(search.regex);

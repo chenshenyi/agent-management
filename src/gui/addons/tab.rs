@@ -57,7 +57,13 @@ pub fn buttons(gui: &Gui) {
     let current = page.get_external_tab();
     // 內建的分頁 plugin（待辦）不在市集裝的清單裡，看有沒有啟用
     let builtin = gui.addons.builtins.get(current.as_str()).is_some();
-    let alive = if builtin { config.enabled(current.as_str()) } else { found.iter().any(|one| one.id == current) };
+    // 改動分頁只有選到 session 時才有
+    let needs_session = current == "snapshots" && super::super::main::events::selected_session(gui).is_none();
+    let alive = if builtin {
+        config.enabled(current.as_str()) && !needs_session
+    } else {
+        found.iter().any(|one| one.id == current)
+    };
     let gone = !current.is_empty() && !alive;
     // 取代了目前開著的內建分頁：換成它
     let index = usize::try_from(page.get_tab()).unwrap_or_default();
@@ -128,6 +134,7 @@ pub fn refresh(gui: &Gui, item: Option<String>, action: Option<String>) {
         input: Some(gui.addons.tab.input.borrow().clone()),
         item,
         action,
+        session: super::super::main::events::selected_session(gui).map(|one| one.id),
         ..Query::default()
     };
     let sender = gui.addons.results.0.clone();
@@ -195,6 +202,9 @@ pub fn answered(gui: &Gui, generation: u64, answer: Result<Response, String>) {
     });
     page.set_external_rows(list(rows.collect()));
     let directory = gui.addons.tab.shown.borrow().as_ref().map(|(_, directory)| directory.clone());
+    if let Some(show) = found.show {
+        inspector::show_commit_at(gui, show.commit, show.path);
+    }
     if let Some(open) = found.open
         && let Some(file) = directory.and_then(|top| inside(&top, &open.path))
     {

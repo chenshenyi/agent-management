@@ -91,6 +91,7 @@ pub(super) fn request_bytes(
         directory: query.directory.as_deref(),
         input: query.input.as_deref(),
         item: query.item.as_deref(),
+        session: query.session.as_deref(),
     };
     serde_json::to_vec(&request).map_err(|error| error.to_string())
 }
