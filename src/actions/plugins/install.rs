@@ -101,7 +101,7 @@ fn place(context: &Context, preview: &Preview, granted: &[String]) -> Outcome {
         let file = destination.join(if kind == Some(Extension::Theme) { THEME_FILE } else { LANGUAGE_FILE });
         fs::write(&file, text).map_err(|error| Problem::io("寫入", &file, &error))?;
     } else {
-        build(context, &preview.source, &one.manifest.name, &one.manifest.bin)?;
+        build(context, &preview.source, &one.manifest.name, &one.manifest.bin, &one.marketplace)?;
     }
     write(&destination.join("install.json"), &record)?;
     mark_changed(context)?;
@@ -121,7 +121,7 @@ pub(super) fn private_paths(context: &Context) -> Vec<(String, PathBuf)> {
 
 /// 在只屬於這次安裝的全新資料夾裡建置，再把執行檔搬過去。建置腳本能寫的東西不會留到下一次，
 /// 也碰不到裝好的 plugin
-fn build(context: &Context, source: &Path, name: &str, bin: &str) -> Outcome {
+fn build(context: &Context, source: &Path, name: &str, bin: &str, market: &str) -> Outcome {
     let work = context.local.cache().join("plugin-build").join(name);
     remove_directory(&work)?;
     let folders = ["root", "target", "cargo", "tmp"].map(|folder| work.join(folder));
@@ -134,7 +134,8 @@ fn build(context: &Context, source: &Path, name: &str, bin: &str) -> Outcome {
     let [installed_to, built_in, cargo, scratch] = &writable;
     let tools = process::toolchain(scratch)?;
     let source = real(source);
-    let readable = [real(&tools), source.clone()];
+    // cargo 會往上找工作區的 Cargo.toml 與 Cargo.lock，所以整個市集 repo 都要讀得到（寫不行）
+    let readable = [real(&tools), real(&clones(context).join(market))];
     let mut parameters = vec![("HOME".to_owned(), real(&context.local.home))];
     parameters.extend(writable.iter().enumerate().map(|(index, path)| (format!("W{index}"), path.clone())));
     parameters.extend(readable.iter().enumerate().map(|(index, path)| (format!("A{index}"), path.clone())));

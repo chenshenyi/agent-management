@@ -56,7 +56,11 @@
   停用被依賴的，依賴它的一起失效（啟用回來就恢復）；還有人依賴的不能解除安裝。
 - 內建的相依寫在功能目錄（各語言依賴 `highlight`），測試檢查存在且不繞圈。
 
-## 市集與協定（版本 2）
+## 市集與協定
+
+安裝的建置在沙箱裡：整個市集 repo 唯讀（cargo 會往上找工作區的 `Cargo.toml`、`Cargo.lock`），只有建置用的幾個資料夾能寫，也不連網（依賴先在沙箱外抓好）。
+
+### 版本 2
 
 - 市集是一個 git repo，清單在 `.agent-management/marketplace.json`：`{name, plugins: [{name, source, description}]}`
   （格式照 Claude Code 的 marketplace，`source` 只支援 repo 裡的相對路徑），用 `名稱@市集` 指定。
