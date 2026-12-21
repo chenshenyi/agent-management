@@ -118,6 +118,8 @@ enum Action {
     Snapshots { id: String },
     /// 用設定的 App 開資料夾
     Folder { path: PathBuf },
+    /// 把資料夾的完整路徑放進剪貼簿
+    CopyPath { path: PathBuf },
     /// 在資料夾開一個單純的終端機（不是 session）
     Terminal { path: Option<PathBuf> },
     /// 用設定的 App 開檔案
@@ -230,6 +232,7 @@ pub fn run(cli: Cli) -> Outcome {
         }
         Action::Folder { path } => workspace::folder(&context, &path),
         Action::Terminal { path } => workspace::terminal(&context, path),
+        Action::CopyPath { path } => workspace::copy_path(output, &path),
         Action::OpenFile { path } => open_file(&context, &path),
         Action::Todo(action) => todo::run(&context, output, action),
         Action::File(action) => fileops::run(output, action),

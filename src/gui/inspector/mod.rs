@@ -29,7 +29,7 @@ pub use layout::{
     set_width, set_wrap,
 };
 pub use past::forget as forget_past;
-pub use tabs::files::{open_folder, open_terminal};
+pub use tabs::files::{copy_folder_path, open_folder, open_terminal};
 pub use tabs::ops;
 use tabs::{changes, files, history, search, snapshots, todo};
 pub use viewer::render as render_view;

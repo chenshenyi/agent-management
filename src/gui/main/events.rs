@@ -229,6 +229,7 @@ fn row_action(gui: &Gui, key: &str, name: &str) {
         "remove-worktree" => window.invoke_remove_worktree(),
         "rename" => dialogs::open_rename(gui, &window),
         "open-folder" => inspector::open_folder(gui),
+        "copy-path" => inspector::copy_folder_path(gui),
         "remove-root" => remove_root(gui),
         // 快照刪了救不回，跟標題列的「移除」一樣先確認
         "remove-session" => window.invoke_remove(),

@@ -189,6 +189,12 @@ pub fn folder(context: &Context, path: &Path) -> Outcome {
     open::folder(context, path)
 }
 
+pub fn copy_path(output: Output, path: &Path) -> Outcome {
+    let text = open::copy_path(path)?;
+    output.emit(&json!({ "path": text }), &[text]);
+    Ok(())
+}
+
 /// 沒給路徑時用目前所在的資料夾
 pub fn terminal(context: &Context, path: Option<PathBuf>) -> Outcome {
     let directory = match path {

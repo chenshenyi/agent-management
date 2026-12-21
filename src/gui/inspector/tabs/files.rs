@@ -126,6 +126,17 @@ pub fn open_folder(gui: &Gui) {
     }
 }
 
+/// 把右側欄正在看的資料夾的完整路徑放進剪貼簿
+pub fn copy_folder_path(gui: &Gui) {
+    let Some(directory) = gui.inspector.borrow().target.as_ref().map(|target| target.directory.clone()) else {
+        return;
+    };
+    match open::copy_path(&directory) {
+        Ok(path) => gui.say(&format!("已拷貝：{path}")),
+        Err(problem) => gui.say(&problem.to_string()),
+    }
+}
+
 /// 在右側欄正在看的資料夾開單純的終端機
 pub fn open_terminal(gui: &Gui) {
     let Some(directory) = gui.inspector.borrow().target.as_ref().map(|target| target.directory.clone()) else {

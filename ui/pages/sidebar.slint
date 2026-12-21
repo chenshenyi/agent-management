@@ -188,6 +188,13 @@ component TreeRow inherits Rectangle {
                         root.action(root.entry.key, "open-folder");
                     }
                 }
+                MenuItem {
+                    title: "複製路徑";
+                    enabled: root.entry.key != "others";
+                    activated => {
+                        root.action(root.entry.key, "copy-path");
+                    }
+                }
                 MenuSeparator { }
                 MenuItem {
                     title: "從清單移除";

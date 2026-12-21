@@ -1,6 +1,7 @@
 //! 在終端機接手 session，以及停止背景執行。
 
 use std::fs::{self, Permissions};
+use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -128,6 +129,22 @@ pub fn folder(context: &Context, directory: &Path) -> Outcome {
         .status()
         .map_err(|error| Problem::Fatal(format!("執行 open 失敗：{error}")))?;
     if status.success() { Ok(()) } else { Err(Problem::Fatal(format!("用 {app} 開啟失敗"))) }
+}
+
+/// 把資料夾的完整路徑放進剪貼簿（`pbcopy`），回傳放進去的文字；側欄右鍵與 `copy-path` 共用
+pub fn copy_path(directory: &Path) -> Outcome<String> {
+    let full = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
+    let text = full.display().to_string();
+    let mut child = paths::command("pbcopy")
+        .env("LANG", "en_US.UTF-8")
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|error| Problem::Fatal(format!("執行 pbcopy 失敗：{error}")))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(text.as_bytes()).map_err(|error| Problem::Fatal(format!("拷貝失敗：{error}")))?;
+    }
+    let status = child.wait().map_err(|error| Problem::Fatal(format!("拷貝失敗：{error}")))?;
+    if status.success() { Ok(text) } else { Err(Problem::Fatal("拷貝失敗".to_owned())) }
 }
 
 /// `attach` 子命令：在目前的終端機接手對話，直到 claude 結束
