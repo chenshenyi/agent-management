@@ -17,6 +17,9 @@ serde = { version = "1.0.230", features = ["derive"] }
 # 錯誤型別、XDG 位置與外部指令
 am-core = { path = "../../core", version = "0.1.0" }
 
+# 版本要求的比對
+semver = "1.0.28"
+
 [dev-dependencies]
 # 測試用的暫存目錄
 tempfile = "3.27.0"

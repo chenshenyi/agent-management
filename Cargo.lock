@@ -156,7 +156,6 @@ dependencies = [
  "objc2 0.5.3",
  "objc2-app-kit 0.2.2",
  "rfd",
- "semver",
  "serde",
  "serde_json",
  "slint",
@@ -296,6 +295,7 @@ version = "0.1.0"
 dependencies = [
  "am-core",
  "am-plugin",
+ "semver",
  "serde",
  "serde_json",
  "tempfile",

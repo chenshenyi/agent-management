@@ -29,8 +29,8 @@ use am_market::external::valid_name;
 use am_market::external::valid_source;
 use am_market::process;
 use am_market::sandbox;
+use am_market::version;
 use am_theme::Theme;
-use semver::VersionReq;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -163,7 +163,7 @@ fn check(manifest: &Manifest, name: &str) -> Result<(), String> {
     if let Some(bad) = manifest
         .requires
         .iter()
-        .find(|one| !valid_name(&one.name) || one.name == name || VersionReq::parse(&one.version).is_err())
+        .find(|one| !valid_name(&one.name) || one.name == name || !version::valid_requirement(&one.version))
     {
         return Err(format!("requires 寫得不對：{} {}", bad.name, bad.version));
     }

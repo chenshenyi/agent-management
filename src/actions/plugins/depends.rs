@@ -5,7 +5,7 @@ use std::fs;
 
 use am_core::problem::{Outcome, Problem};
 use am_market::external::{Extension, Level, Requirement};
-use semver::{Version, VersionReq};
+use am_market::version;
 
 use super::market::{Preview, preview};
 use super::store::{Installed, by_name, home, installed};
@@ -18,10 +18,7 @@ pub(super) const LANGUAGE_FILE: &str = "language.toml";
 pub(super) const THEME_FILE: &str = "theme.toml";
 
 fn matches(requirement: &Requirement, version: &str) -> bool {
-    let Ok(wanted) = VersionReq::parse(&requirement.version) else {
-        return false;
-    };
-    wanted == VersionReq::STAR || Version::parse(version).is_ok_and(|found| wanted.matches(&found))
+    version::satisfies(&requirement.version, version)
 }
 
 /// 這個外部 plugin 啟用中，而且它要的每一個也都啟用中
