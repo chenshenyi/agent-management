@@ -35,20 +35,27 @@ impl Search {
 pub struct Choice {
     pub key: String,
     pub label: String,
+    /// 選單上的分組標題；待辦與 plugin 組裡選多項是「任一項符合」，其餘都要符合
+    pub section: &'static str,
 }
 
-fn choice(key: &str, label: &str) -> Choice {
-    Choice { key: key.to_owned(), label: label.to_owned() }
+pub const SECTION_SCOPE: &str = "顯示範圍";
+pub const SECTION_TODO: &str = "待辦";
+pub const SECTION_PLUGIN: &str = "來自 plugin";
+
+fn choice(key: &str, label: &str, section: &'static str) -> Choice {
+    Choice { key: key.to_owned(), label: label.to_owned(), section }
 }
 
 /// 內建的篩選；待辦的在待辦 plugin 移除時不列
 pub fn builtin(context: &Context) -> Vec<Choice> {
-    let mut found = vec![choice(REPOS, "只有 repo"), choice(SESSIONS, "有 session 的")];
+    let mut found =
+        vec![choice(REPOS, "只顯示 repo", SECTION_SCOPE), choice(SESSIONS, "只顯示有 session 的", SECTION_SCOPE)];
     if context.config.enabled("todo") {
-        found.push(choice(TODO, "有待辦（任何狀態）"));
-        found.extend(
-            Kind::ALL.map(|kind| choice(&format!("{TODO}:{}", kind.name()), &format!("待辦狀態：{}", kind.label()))),
-        );
+        found.push(choice(TODO, "有未完成的待辦", SECTION_TODO));
+        found.extend(Kind::ALL.map(|kind| {
+            choice(&format!("{TODO}:{}", kind.name()), &format!("類型為「{}」", kind.label()), SECTION_TODO)
+        }));
     }
     found
 }
@@ -58,17 +65,22 @@ pub fn plugin_name(key: &str) -> Option<&str> {
     key.strip_prefix(PLUGIN)
 }
 
-/// 把選了的條件變成 [`Only`]；不認得的代號是錯誤，plugin 還沒回答的先不算
+/// 把選了的條件變成 [`Only`]；不認得的代號是錯誤，plugin 還沒回答的先不算。
+/// 待辦、plugin 各自合成一組（組內任一項符合），組與組之間都要符合
 pub fn resolve(context: &Context, search: &Search) -> Outcome<Only> {
     let mut only = Only::default();
-    let mut todos = None;
+    let mut todos: Option<BTreeSet<PathBuf>> = None;
+    let mut plugins: Option<BTreeSet<PathBuf>> = None;
+    let mut all_todos = None;
     for key in &search.only {
         match key.as_str() {
             REPOS => only.repos = true,
             SESSIONS => only.sessions = true,
             other => {
                 if let Some(name) = plugin_name(other) {
-                    only.folders.extend(search.found.get(name).cloned());
+                    if let Some(found) = search.found.get(name) {
+                        plugins.get_or_insert_with(BTreeSet::new).extend(found.iter().cloned());
+                    }
                 } else if let Some(kind) =
                     other.strip_prefix(TODO).filter(|rest| rest.is_empty() || rest.starts_with(':'))
                 {
@@ -76,16 +88,20 @@ pub fn resolve(context: &Context, search: &Search) -> Outcome<Only> {
                         Some(name) => Some(Kind::parse(name).map_err(Problem::Refused)?),
                         None => None,
                     };
-                    if todos.is_none() {
-                        todos = Some(context.todos.load()?);
+                    if all_todos.is_none() {
+                        all_todos = Some(context.todos.load()?);
                     }
-                    only.folders.extend(todos.as_ref().map(|all| all.open_in(kind)));
+                    if let Some(all) = all_todos.as_ref() {
+                        todos.get_or_insert_with(BTreeSet::new).extend(all.open_in(kind));
+                    }
                 } else {
                     return Err(Problem::Refused(format!("不認得的篩選：{other}")));
                 }
             }
         }
     }
+    only.folders.extend(todos);
+    only.folders.extend(plugins);
     Ok(only)
 }
 
@@ -95,4 +111,48 @@ pub fn run(context: &Context, lines: Vec<Line>, search: &Search) -> Outcome<Vec<
         return Ok(lines);
     }
     Ok(apply(lines, &search.text, &resolve(context, search)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::path::PathBuf;
+
+    use super::{Search, resolve};
+    use crate::actions::Context;
+    use am_todo::{Item, Kind};
+
+    fn item(kind: Kind) -> Item {
+        Item { id: "a".into(), text: "t".into(), done: false, created_at: String::new(), kind, parent: None }
+    }
+
+    fn search(keys: &[&str]) -> Search {
+        Search { only: keys.iter().map(|key| (*key).to_owned()).collect(), ..Search::default() }
+    }
+
+    #[test]
+    fn todo_kinds_are_alternatives_and_other_sections_still_have_to_match() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let context = Context::at(root.path());
+        context
+            .todos
+            .update(|todos| {
+                todos.lists.insert(PathBuf::from("/a"), vec![item(Kind::Decision)]);
+                todos.lists.insert(PathBuf::from("/b"), vec![item(Kind::Review)]);
+                Ok(())
+            })
+            .expect("write todos");
+
+        let both = resolve(&context, &search(&["todo:decision", "todo:review"])).expect("resolve");
+        assert_eq!(both.folders.len(), 1, "same section: one union set");
+        assert_eq!(both.folders[0], BTreeSet::from([PathBuf::from("/a"), PathBuf::from("/b")]));
+
+        let mut with_plugin = search(&["todo:decision", "plugin:x"]);
+        with_plugin.found.insert("x".into(), BTreeSet::from([PathBuf::from("/b")]));
+        assert_eq!(resolve(&context, &with_plugin).expect("resolve").folders.len(), 2, "different sections: AND");
+
+        let waiting = search(&["plugin:x"]);
+        assert!(resolve(&context, &waiting).expect("resolve").folders.is_empty(), "unanswered plugin is ignored");
+        assert!(resolve(&context, &search(&["nope"])).is_err());
+    }
 }

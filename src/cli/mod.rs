@@ -39,7 +39,7 @@ enum Action {
         /// 只列名稱含這段文字的項目與它們的上層（同側欄的搜尋框）
         #[arg(long)]
         filter: Option<String>,
-        /// 只列符合條件的（可重複，都要符合）：`repos`、`sessions`、`todo`、`todo:<類型>`、`plugin:<名稱>`
+        /// 只列符合條件的（可重複；待辦的幾項、plugin 的幾項各自任一項符合，不同組之間都要符合）：`repos`、`sessions`、`todo`、`todo:<類型>`、`plugin:<名稱>`
         #[arg(long)]
         only: Vec<String>,
     },

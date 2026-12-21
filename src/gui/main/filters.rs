@@ -27,14 +27,23 @@ pub fn fill(gui: &Gui) {
     let keys: BTreeSet<String> = all.iter().map(|one| one.key.clone()).collect();
     gui.filters.borrow_mut().retain(|key| keys.contains(key));
     let selected = gui.filters.borrow().clone();
-    let rows = all.iter().map(|one| FilterOption {
-        key: one.key.as_str().into(),
-        label: one.label.as_str().into(),
-        on: selected.contains(&one.key),
-    });
+    let mut last = "";
+    let rows: Vec<FilterOption> = all
+        .iter()
+        .map(|one| {
+            let heading = if one.section == last { "" } else { one.section };
+            last = one.section;
+            FilterOption {
+                key: one.key.as_str().into(),
+                label: one.label.as_str().into(),
+                heading: heading.into(),
+                on: selected.contains(&one.key),
+            }
+        })
+        .collect();
     let shown = window.global::<Filters<'_>>();
-    sync(&shown.get_options(), rows.collect(), PartialEq::eq, |model| shown.set_options(model));
-    shown.set_any(!selected.is_empty());
+    sync(&shown.get_options(), rows, PartialEq::eq, |model| shown.set_options(model));
+    shown.set_count(i32::try_from(selected.len()).unwrap_or(i32::MAX));
 }
 
 /// 命令列的 `ui filter`：換成指定的這幾個
@@ -45,6 +54,8 @@ pub fn set(gui: &Gui, keys: BTreeSet<String>) {
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    let clearing = Rc::clone(gui);
+    window.global::<Filters<'_>>().on_cleared(move || set(&clearing, BTreeSet::new()));
     let toggling = Rc::clone(gui);
     window.global::<Filters<'_>>().on_toggled(move |key, on| {
         {

@@ -1,21 +1,24 @@
 // 側欄搜尋框旁的篩選按鈕：開一個勾選清單
 
 import { Theme } from "../theme.slint";
-import { IconButton } from "../controls/button.slint";
 import { PopupCard } from "../controls/popup/popup-card.slint";
 import { Check } from "../controls/check.slint";
+import { ActionButton, ButtonStyle, IconButton } from "../controls/button.slint";
 
 export struct FilterOption {
     key: string,
     label: string,
+    // 這一項是新一組的第一項時，這組的標題；否則空
+    heading: string,
     on: bool,
 }
 
 export global Filters {
     in property <[FilterOption]> options;
-    // 有任何一項開著
-    in property <bool> any;
+    // 開著的項目數
+    in property <int> count;
     callback toggled(string, bool);
+    callback cleared();
 }
 
 export component FilterButton inherits Rectangle {
@@ -23,8 +26,8 @@ export component FilterButton inherits Rectangle {
     height: Theme.control-compact;
     IconButton {
         icon: @image-url("../icons/filter.svg");
-        label: "篩選 Workspaces";
-        checked: Filters.any;
+        label: Filters.count > 0 ? "篩選 Workspaces（已選 \{Filters.count} 項）" : "篩選 Workspaces";
+        checked: Filters.count > 0;
         clicked => {
             popup.show();
         }
@@ -38,12 +41,28 @@ export component FilterButton inherits Rectangle {
             VerticalLayout {
                 padding: Theme.space-m;
                 spacing: Theme.space-s;
-                for option in Filters.options: Check {
-                    height: 22px;
-                    text: option.label;
-                    checked: option.on;
-                    toggled(on) => {
-                        Filters.toggled(option.key, on);
+                for option in Filters.options: VerticalLayout {
+                    spacing: Theme.space-s;
+                    if option.heading != "": Text {
+                        text: option.heading;
+                        color: Theme.secondary;
+                        font-size: Theme.font-small;
+                        font-weight: 600;
+                    }
+                    Check {
+                        height: 22px;
+                        text: option.label;
+                        checked: option.on;
+                        toggled(on) => {
+                            Filters.toggled(option.key, on);
+                        }
+                    }
+                }
+                if Filters.count > 0: ActionButton {
+                    kind: ButtonStyle.ghost;
+                    text: "清除篩選";
+                    clicked => {
+                        Filters.cleared();
                     }
                 }
             }

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use super::super::Gui;
 use super::{ask_when_due, host, installed, market};
-use crate::actions::filter::{Choice, PLUGIN};
+use crate::actions::filter::{Choice, PLUGIN, SECTION_PLUGIN};
 use am_market::external::Extension;
 use am_plugin::{Method, Response, Target};
 
@@ -40,7 +40,11 @@ pub fn choices(gui: &Gui) -> Vec<Choice> {
         .iter()
         .filter(|one| one.manifest.contributes.contains(&Extension::Filter) && market::active(&context, &all, one));
     wanted
-        .map(|one| Choice { key: format!("{PLUGIN}{}", one.manifest.name), label: one.manifest.title.clone() })
+        .map(|one| Choice {
+            key: format!("{PLUGIN}{}", one.manifest.name),
+            label: one.manifest.title.clone(),
+            section: SECTION_PLUGIN,
+        })
         .collect()
 }
 
