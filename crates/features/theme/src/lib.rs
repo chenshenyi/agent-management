@@ -2,6 +2,7 @@
 //! 沒寫的名稱用預設主題的；不認得的名稱、寫不對的顏色、太大的檔案都擋下來。
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 pub mod contrast;
 
@@ -149,7 +150,8 @@ impl Theme {
     /// 預設主題；編在程式裡，有測試保證讀得進來
     #[must_use]
     pub fn builtin() -> Self {
-        Self::parse(DEFAULT).unwrap_or_default()
+        static PARSED: OnceLock<Theme> = OnceLock::new();
+        PARSED.get_or_init(|| Self::parse(DEFAULT).unwrap_or_default()).clone()
     }
 
     /// 沒寫的名稱用 `base`（預設主題）的

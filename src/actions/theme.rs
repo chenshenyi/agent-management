@@ -39,6 +39,10 @@ pub fn chosen(context: &Context) -> String {
 /// 現在用的主題；選的主題不在了（解除安裝、停用）就退回預設
 pub fn current(context: &Context) -> Theme {
     let wanted = chosen(context);
+    if wanted == DEFAULT {
+        // 最常見的情況不必掃 plugin 資料夾、讀主題檔（這裡每次重畫都會呼叫）
+        return Theme::builtin();
+    }
     let all = list(context);
     let found = all.iter().find(|one| one.name == wanted).or_else(|| all.first());
     found.map_or_else(Theme::builtin, |one| one.theme.clone())

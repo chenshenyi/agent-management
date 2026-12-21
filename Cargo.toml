@@ -74,6 +74,11 @@ slint-build = "=1.19.1"
 # 測試用的暫存目錄
 tempfile = "3.27.0"
 
+# 命令列的端到端測試（跑編好的執行檔，位置全指到暫存資料夾）
+[[test]]
+name = "cli"
+path = "src/cli/e2e.rs"
+
 [package.metadata.bundle]
 name = "Agent Management"
 identifier = "io.github.agent-management"
