@@ -3,6 +3,7 @@ import { AgentRow, Row, Theme } from "../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton } from "../controls/button.slint";
 import { TextField } from "../controls/field.slint";
 import { Inspector } from "inspector/state.slint";
+import { FilterButton } from "filters.slint";
 
 // 卡片裡的一個 agent：卡片本身的一部分，縮在卡片的文字底下，不是獨立的一列
 component AgentLine inherits Rectangle {
@@ -390,11 +391,17 @@ export component Sidebar inherits Rectangle {
                 }
             }
         }
-        TextField {
-            text <=> root.filter;
-            placeholder: "搜尋 worktree、session";
-            edited => {
-                root.filter-changed();
+        HorizontalLayout {
+            spacing: 6px;
+            TextField {
+                text <=> root.filter;
+                placeholder: "搜尋 worktree、session";
+                edited => {
+                    root.filter-changed();
+                }
+            }
+            FilterButton {
+                y: (parent.height - self.height) / 2;
             }
         }
 

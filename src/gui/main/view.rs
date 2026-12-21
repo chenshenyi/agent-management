@@ -15,6 +15,7 @@ use super::conversation::turns::{self, Conversations, Page};
 use super::events::DIRECTORY_PREFIX;
 use crate::actions::Context;
 use crate::actions::config as actions;
+use crate::actions::filter::{self, Search};
 use crate::actions::session::approval;
 use crate::actions::usage;
 use crate::gui::highlight::Languages;
@@ -22,10 +23,11 @@ use crate::model::session::Session;
 use crate::model::session::State;
 use crate::model::session::claude;
 use crate::model::session::queue;
+use crate::model::workspace::Workspace;
 use crate::model::workspace::tree::{self, Item, Line, Snapshot};
-use crate::model::workspace::{Workspace, arrange};
 use am_chat::approval::Ask;
 use am_core::problem::Outcome;
+use am_plugin::Target;
 
 fn text(path: &Path) -> SharedString {
     path.to_string_lossy().as_ref().into()
@@ -91,6 +93,8 @@ pub struct Frame {
     roots: BTreeSet<PathBuf>,
     selected: String,
     detail: Option<Shown>,
+    /// 篩選前全部的 repo 與 worktree（plugin 的篩選問的是這些）
+    pub all_targets: Vec<Target>,
 }
 
 struct Shown {
@@ -120,7 +124,7 @@ pub fn compute(
     context: &Context,
     snapshot: &Snapshot,
     collapsed: &BTreeSet<String>,
-    filter: &str,
+    search: &Search,
     selected: String,
     conversations: &Conversations,
 ) -> Outcome<Frame> {
@@ -131,10 +135,19 @@ pub fn compute(
     }
     let workspace = context.workspace.load()?;
     // 搜尋時全部展開，符合的藏在收合的資料夾裡也找得到
-    let searching = !filter.trim().is_empty();
+    let searching = !search.is_empty();
     let nothing_collapsed = BTreeSet::new();
     let lines = tree::lines(snapshot, &workspace, &sessions, if searching { &nothing_collapsed } else { collapsed });
-    let lines = arrange::filter(lines, filter);
+    let all_targets = lines
+        .iter()
+        .filter_map(|line| match &line.item {
+            Item::Repository { path } | Item::Worktree { path, .. } => {
+                Some(Target { path: path.display().to_string(), branch: line.branch.clone() })
+            }
+            Item::Folder { .. } | Item::Session { .. } | Item::Others => None,
+        })
+        .collect();
+    let lines = filter::run(context, lines, search)?;
     let detail =
         if let Some((session, state)) = sessions.into_iter().find(|(one, _)| selected == session_key(&one.id)) {
             let log = match state {
@@ -159,7 +172,7 @@ pub fn compute(
         } else {
             None
         };
-    Ok(Frame { lines, roots: workspace.roots, selected, detail })
+    Ok(Frame { lines, roots: workspace.roots, selected, detail, all_targets })
 }
 
 /// 把算好的結果放上視窗。不碰表單，輸入到一半不會被重設

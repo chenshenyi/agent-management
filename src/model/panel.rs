@@ -119,6 +119,10 @@ pub enum Command {
     Rescan,
     /// 打開用量頁
     Usage,
+    /// 側欄的篩選換成這幾個（空的是清掉）
+    Filter {
+        keys: Vec<String>,
+    },
     /// 對話分頁換到第幾問（從 1 起）；`None` 是最新
     Turn {
         page: Option<usize>,

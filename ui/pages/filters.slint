@@ -1,0 +1,52 @@
+// 側欄搜尋框旁的篩選按鈕：開一個勾選清單
+
+import { Theme } from "../theme.slint";
+import { IconButton } from "../controls/button.slint";
+import { Card } from "../controls/card.slint";
+import { Check } from "../controls/check.slint";
+
+export struct FilterOption {
+    key: string,
+    label: string,
+    on: bool,
+}
+
+export global Filters {
+    in property <[FilterOption]> options;
+    // 有任何一項開著
+    in property <bool> any;
+    callback toggled(string, bool);
+}
+
+export component FilterButton inherits Rectangle {
+    width: Theme.control-compact;
+    height: Theme.control-compact;
+    IconButton {
+        icon: @image-url("../icons/filter.svg");
+        label: "篩選 Workspaces";
+        checked: Filters.any;
+        clicked => {
+            popup.show();
+        }
+    }
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 4px;
+        width: 240px;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        Card {
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                for option in Filters.options: Check {
+                    height: 22px;
+                    text: option.label;
+                    checked: option.on;
+                    toggled(on) => {
+                        Filters.toggled(option.key, on);
+                    }
+                }
+            }
+        }
+    }
+}

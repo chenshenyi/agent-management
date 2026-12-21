@@ -24,17 +24,18 @@ use std::time::{Duration, Instant, SystemTime};
 
 use slint::{ComponentHandle as _, PlatformError, SharedString, Timer, TimerMode, Weak};
 
+use crate::actions::filter::Search;
 use crate::actions::{Context, worktree};
 use crate::model::panel::{Display, Panel};
 use crate::model::workspace::tree::Snapshot;
 use am_core::problem::{Outcome, Problem};
 use main::cards::{self, Chips};
 use main::conversation::{reply, turns};
-use main::features;
 use main::monitors::forge::Forge;
 use main::monitors::tracking::Tracking;
 use main::monitors::usage;
 use main::{completion, events, external, view};
+use main::{features, filters};
 use ui::{AppWindow, Attach, Completion, Detail, Dialogs, Inspector, Place};
 
 /// 選取之後多久再做資料夾頁與右側欄
@@ -87,6 +88,8 @@ struct Gui {
     addons: addons::State,
     reply: reply::State,
     turns: Arc<turns::Conversations>,
+    /// 側欄選了哪些篩選（`actions::filter` 的代號）
+    filters: RefCell<BTreeSet<String>>,
     languages: highlight::Cache,
     panel: Panel,
     /// 持有期間命令列知道視窗開著
@@ -135,7 +138,7 @@ impl Gui {
         let context = self.context.borrow().clone();
         let snapshot = Arc::clone(&self.snapshot.borrow());
         let collapsed = self.collapsed.borrow().clone();
-        let filter = self.window.upgrade().map_or_default(|window| window.get_filter());
+        let text = self.window.upgrade().map_or_default(|window| window.get_filter().to_string());
         // 設定頁開著時側欄只列資料夾與 repo，選的是要改設定的那一個
         let settings = self.settings_open();
         let selected = if settings {
@@ -144,10 +147,13 @@ impl Gui {
         } else {
             self.selected.borrow().clone()
         };
+        // 設定頁開著時側欄只列資料夾，不套用篩選
+        let only = if settings { BTreeSet::new() } else { self.filters.borrow().clone() };
+        let search = Search { text, only, found: self.addons.filter.found() };
         let sender = self.frames.0.clone();
         let turns = Arc::clone(&self.turns);
         drop(thread::spawn(move || {
-            let frame = view::compute(&context, &snapshot, &collapsed, filter.as_str(), selected, &turns);
+            let frame = view::compute(&context, &snapshot, &collapsed, &search, selected, &turns);
             drop(sender.send(frame.map(|one| if settings { one.folders_only() } else { one })));
         }));
     }
@@ -177,6 +183,8 @@ impl Gui {
                     }
                     let tracking = tracked.then_some(&*self.tracking);
                     self.addons.set_targets(cards::external_targets(&frame));
+                    self.addons.filter.set_targets(frame.all_targets.clone());
+                    filters::fill(self);
                     let extra = self.addons.chips();
                     let chips = Chips { display, forge: &self.forge, tracking, extra: &extra };
                     let languages = self.languages.current(&self.context.borrow());
@@ -336,6 +344,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         addons: addons::State::default(),
         reply: reply::State::default(),
         turns: Arc::default(),
+        filters: RefCell::default(),
         languages: highlight::Cache::default(),
         panel,
         _window_lock: window_lock,
@@ -343,8 +352,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     });
     events::bind(&window, &gui);
     native::bind(&window, &gui);
-    usage::bind(&window, &gui);
-    completion::bind(&window, &gui);
+    main::bind(&window, &gui);
     addons::bind(&window, &gui);
     turns::bind(&window, &gui);
     dialogs::bind(&window, &gui);

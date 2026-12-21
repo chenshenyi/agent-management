@@ -27,7 +27,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    const ALL: [Self; 4] = [Self::Todo, Self::Decision, Self::Review, Self::Running];
+    pub const ALL: [Self; 4] = [Self::Todo, Self::Decision, Self::Review, Self::Running];
 
     /// 命令列與 `todos.json` 裡的名稱
     #[must_use]
@@ -83,6 +83,14 @@ pub struct Todos {
 }
 
 impl Todos {
+    /// 有還沒完成的待辦的資料夾；`kind` 不給是不分類型
+    #[must_use]
+    pub fn open_in(&self, kind: Option<Kind>) -> BTreeSet<PathBuf> {
+        let open = |item: &&Item| !item.done && kind.is_none_or(|wanted| item.kind == wanted);
+        let found = self.lists.iter().filter(|(_, items)| items.iter().any(|item| open(&item)));
+        found.map(|(directory, _)| directory.clone()).collect()
+    }
+
     pub fn of(&self, directory: &Path) -> &[Item] {
         self.lists.get(directory).map_or(&[], Vec::as_slice)
     }

@@ -1,20 +1,22 @@
 //! 根資料夾、樹與 worktree 的命令。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env::current_dir;
 use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
 use serde_json::{Value, json};
 
+use crate::actions::filter::{self, Search};
+use crate::actions::plugins;
 use crate::actions::session::open;
 use crate::actions::worktree::NewWorktree;
 use crate::actions::{Context, worktree as actions};
 use crate::cli::output::Output;
-use crate::model::workspace::arrange;
 use crate::model::workspace::tree::{self, Item, Line};
 use am_core::problem::Outcome;
 use am_core::problem::Problem;
+use am_plugin::{Query, Target};
 
 #[derive(Debug, Subcommand)]
 pub enum Root {
@@ -138,7 +140,7 @@ fn describe(line: &Line) -> (Value, String) {
     (value, format!("{}{}{tag}{note}", "  ".repeat(line.depth), line.label))
 }
 
-pub fn tree(context: &Context, output: Output, filter: &str) -> Outcome {
+pub fn tree(context: &Context, output: Output, filter: &str, only: &[String]) -> Outcome {
     let snapshot = actions::snapshot(context)?;
     let workspace = context.workspace.load()?;
     let mut sessions = Vec::new();
@@ -146,11 +148,41 @@ pub fn tree(context: &Context, output: Output, filter: &str) -> Outcome {
         let state = context.store.state(&one.id)?;
         sessions.push((one, state));
     }
-    let drawn = arrange::filter(tree::lines(&snapshot, &workspace, &sessions, &BTreeSet::new()), filter);
+    let all = tree::lines(&snapshot, &workspace, &sessions, &BTreeSet::new());
+    let mut search = Search { text: filter.to_owned(), only: only.iter().cloned().collect(), ..Search::default() };
+    search.found = plugin_matches(context, &all, &search.only)?;
+    let drawn = filter::run(context, all, &search)?;
     let (nodes, mut lines): (Vec<Value>, Vec<String>) = drawn.iter().map(describe).unzip();
     lines.extend(snapshot.errors.iter().cloned());
     output.emit(&json!({ "nodes": nodes, "errors": snapshot.errors }), &lines);
     Ok(())
+}
+
+/// 選了的 plugin 篩選：問它們哪些 repo 與 worktree 符合
+fn plugin_matches(
+    context: &Context,
+    lines: &[Line],
+    keys: &BTreeSet<String>,
+) -> Outcome<BTreeMap<String, BTreeSet<PathBuf>>> {
+    let targets: Vec<Target> = lines
+        .iter()
+        .filter_map(|line| match &line.item {
+            Item::Repository { path } | Item::Worktree { path, .. } => {
+                Some(Target { path: path.display().to_string(), branch: line.branch.clone() })
+            }
+            Item::Folder { .. } | Item::Session { .. } | Item::Others => None,
+        })
+        .collect();
+    let installed = plugins::by_name(context);
+    let mut found = BTreeMap::new();
+    for name in keys.iter().filter_map(|key| filter::plugin_name(key)) {
+        let one = installed.get(name).ok_or_else(|| Problem::Refused(format!("沒有裝 {name}")))?;
+        plugins::require(context, name)?;
+        let query = Query { targets: targets.clone(), ..Query::default() };
+        let answer = plugins::ask(context, one, "filter", &query).map_err(Problem::Fatal)?;
+        found.insert(name.to_owned(), answer.matches.iter().map(PathBuf::from).collect());
+    }
+    Ok(found)
 }
 
 pub fn folder(context: &Context, path: &Path) -> Outcome {

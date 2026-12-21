@@ -61,7 +61,9 @@
 - 市集是一個 git repo，清單在 `.agent-management/marketplace.json`：`{name, plugins: [{name, source, description}]}`
   （格式照 Claude Code 的 marketplace，`source` 只支援 repo 裡的相對路徑），用 `名稱@市集` 指定。
 - 每個 plugin 資料夾有 `plugin.json`：`protocol`、`name`、`bin`、`title`、`description`、`version`、`tags`、
-  `contributes`（`statusbar`、`card`、`tab`、`language`）、`interval`（秒，最少 5）、`permissions`、`replaces`、`level`、`requires`（選填）。
+  `contributes`（`statusbar`、`card`、`tab`、`filter`、`language`）、`interval`（秒，最少 5）、`permissions`、`replaces`、`level`、`requires`（選填）。
+- `filter`：側欄篩選按鈕的一個選項（標題用 plugin 的 `title`）。選了才問：請求的 `targets` 是側欄全部的 repo 與 worktree，
+  回答的 `matches` 是符合的路徑；結果留著，按 `interval` 重問。`plugin:<名稱>` 是命令列 `tree --only` 的代號。
 - 權限：`read:workspace`、`write:workspace`、`network`、`signal`、`exec:git|date|caffeinate|pgrep|kill`；規則在 `crates/features/market/src/sandbox.rs`。
 - 安裝：`cargo install --locked --path`，裝在 data 底下；釘住預覽時的 commit。git 只走 https、ssh、本機路徑。
 - 每次請求開一次行程：stdin 一個 JSON（`protocol`、`method`、`data`，視情況 `action`、`targets`），stdout 一個 JSON

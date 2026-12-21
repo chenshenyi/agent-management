@@ -1,5 +1,6 @@
 //! 視窗裡的 plugin：照各自的間隔在背景問它們，把回答放上狀態列與側欄卡片；加市集、安裝也在背景做。
 
+pub mod filter;
 mod host;
 pub mod tab;
 
@@ -51,6 +52,7 @@ pub struct State {
     /// 彈出視窗目前是哪個 plugin 的
     opened: RefCell<String>,
     pub tab: tab::State,
+    pub filter: filter::State,
     /// 等使用者確認的安裝
     pub pending: RefCell<Option<Preview>>,
     /// 市集操作或安裝進行中
@@ -71,6 +73,7 @@ impl Default for State {
             targets: RefCell::default(),
             opened: RefCell::default(),
             tab: tab::State::default(),
+            filter: filter::State::default(),
             pending: RefCell::default(),
             working: Cell::default(),
         }
@@ -117,7 +120,11 @@ fn ask(gui: &Gui, name: &str, plugin: host::Shared, method: Method, action: Opti
         return;
     }
     gui.addons.asked.borrow_mut().insert(key, Instant::now());
-    let targets = if method == Method::Card { gui.addons.targets.borrow().clone() } else { Vec::new() };
+    let targets = match method {
+        Method::Card => gui.addons.targets.borrow().clone(),
+        Method::Filter => gui.addons.filter.targets(),
+        Method::Statusbar | Method::Tab | Method::Action => Vec::new(),
+    };
     let query = Query { action, targets, ..Query::default() };
     let sender = gui.addons.results.0.clone();
     drop(thread::spawn(move || {
@@ -208,6 +215,7 @@ pub fn poll(gui: &Gui) {
     let ready = !gui.addons.targets.borrow().is_empty();
     let cards = if ready { cards } else { Vec::new() };
     let wanted = status.into_iter().map(|one| (one, Method::Statusbar));
+    filter::poll(gui);
     for (installed, method) in wanted.chain(cards.into_iter().map(|one| (one, Method::Card))) {
         let name = installed.manifest.name.clone();
         let plugin = host::external(gui.context.borrow().clone(), installed);
@@ -286,6 +294,7 @@ fn answered(gui: &Gui, name: String, method: Method, answer: Result<Response, St
         };
     }
     match (method, answer) {
+        (Method::Filter, Ok(found)) => filter::answered(gui, &name, &found),
         (Method::Card, Ok(found)) => {
             let chips: BTreeMap<String, String> =
                 found.chips.into_iter().map(|one| (one.path, shortened(&one.text))).collect();

@@ -12,6 +12,7 @@ use super::super::ui::Usage;
 use super::super::{Gui, addons, inspector, settings};
 use super::conversation::{quote, turns};
 use super::events::{self, DIRECTORY_PREFIX};
+use super::filters;
 use crate::model::panel::Command;
 use crate::system::config::Config;
 
@@ -85,6 +86,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Rescan => gui.rescan(),
             Command::Compose { text } => quote::compose(gui, &text),
             Command::Awake { mode } => awake(gui, mode),
+            Command::Filter { keys } => filters::set(gui, keys.into_iter().collect()),
             Command::Turn { page } => turns::jump(gui, page.and_then(|number| number.checked_sub(1))),
             Command::Usage => {
                 if let Some(window) = gui.window.upgrade() {

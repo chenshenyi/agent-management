@@ -2,6 +2,7 @@
 //! worktree 本身以 git 為準，這裡只記 git 沒有的事。
 
 pub mod arrange;
+pub mod filter;
 pub mod scan;
 pub mod tree;
 

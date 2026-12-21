@@ -11,7 +11,7 @@ use clap::{Parser, Subcommand};
 use crate::actions::inspect::open_file;
 use crate::actions::{Context, plugins};
 use crate::gui;
-use am_core::problem::Outcome;
+use am_core::problem::{Outcome, Problem};
 use app::{panel, plugin, probe, settings, system, usage};
 use output::Output;
 use work::{fileops, inspect, session, todo, workspace};
@@ -39,6 +39,9 @@ enum Action {
         /// 只列名稱含這段文字的項目與它們的上層（同側欄的搜尋框）
         #[arg(long)]
         filter: Option<String>,
+        /// 只列符合條件的（可重複，都要符合）：`repos`、`sessions`、`todo`、`todo:<類型>`、`plugin:<名稱>`
+        #[arg(long)]
+        only: Vec<String>,
     },
     /// 開新 session；有任務內容就在背景執行（沒信任過的資料夾改開終端機），沒有就只建立
     New(session::New),
@@ -197,19 +200,14 @@ pub fn run(cli: Cli) -> Outcome {
     let Some(action) = cli.command else {
         return gui::run(context, problem.or(migration));
     };
-    if let Some(failure) = migration {
-        Output::warn(&format!("舊資料搬移失敗：{failure}"));
-    }
-    if let Some(problem) = problem
-        && !matches!(action, Action::Config { .. } | Action::Paths | Action::Hook { .. })
-    {
-        return Err(problem);
-    }
+    start_check(&action, problem, migration)?;
     require_plugin(&context, &action)?;
     match action {
         Action::Root(action) => workspace::root(&context, output, action),
         Action::Worktree(action) => workspace::worktree(&context, output, action),
-        Action::Tree { filter } => workspace::tree(&context, output, filter.as_deref().unwrap_or_default()),
+        Action::Tree { filter, only } => {
+            workspace::tree(&context, output, filter.as_deref().unwrap_or_default(), &only)
+        }
         Action::New(new) => session::new(&context, output, new),
         Action::List => session::list(&context, output),
         Action::Show(args) => session::show(&context, output, &args),
@@ -247,6 +245,17 @@ pub fn run(cli: Cli) -> Outcome {
         Action::Run { id } => session::run(&context, &id),
         Action::Attach { id } => session::attach(&context, &id),
         Action::Hook { .. } => Ok(()),
+    }
+}
+
+/// 搬移失敗只警告；設定檔壞了的話，除了修設定的命令以外都不做
+fn start_check(action: &Action, problem: Option<Problem>, migration: Option<Problem>) -> Outcome {
+    if let Some(failure) = migration {
+        Output::warn(&format!("舊資料搬移失敗：{failure}"));
+    }
+    match problem {
+        Some(problem) if !matches!(action, Action::Config { .. } | Action::Paths | Action::Hook { .. }) => Err(problem),
+        Some(_) | None => Ok(()),
     }
 }
 

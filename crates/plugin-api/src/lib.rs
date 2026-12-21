@@ -13,6 +13,8 @@ pub enum Method {
     Card,
     Tab,
     Action,
+    /// 側欄篩選：哪些 repo 與 worktree 符合
+    Filter,
 }
 
 impl Method {
@@ -24,6 +26,7 @@ impl Method {
             Self::Card => "card",
             Self::Tab => "tab",
             Self::Action => "action",
+            Self::Filter => "filter",
         }
     }
 }
@@ -72,6 +75,8 @@ pub struct Response {
     /// 分頁：輸入框的提示字（沒有是不顯示輸入框）與各列
     pub placeholder: String,
     pub rows: Vec<TabRow>,
+    /// 篩選：符合的路徑（要求裡的 `targets` 的子集）
+    pub matches: Vec<String>,
     /// 請主程式在中間欄打開檔案（分頁的資料夾裡的）
     pub open: Option<Open>,
 }
@@ -117,7 +122,7 @@ mod tests {
     /// 裝好的外部 plugin 靠這些字認得請求
     #[test]
     fn method_names_are_part_of_the_protocol() {
-        let names = [Method::Statusbar, Method::Card, Method::Tab, Method::Action].map(Method::name);
-        assert_eq!(names, ["statusbar", "card", "tab", "action"]);
+        let names = [Method::Statusbar, Method::Card, Method::Tab, Method::Action, Method::Filter].map(Method::name);
+        assert_eq!(names, ["statusbar", "card", "tab", "action", "filter"]);
     }
 }

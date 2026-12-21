@@ -42,6 +42,8 @@ pub enum Extension {
     Tab,
     /// 一個語言的語法上色（只限 `data` 級）
     Language,
+    /// 側欄篩選的一個選項（回答哪些 repo 與 worktree 符合）
+    Filter,
 }
 
 /// plugin 能做到什麼程度

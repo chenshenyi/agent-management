@@ -37,6 +37,8 @@ pub enum Ui {
     Rescan,
     /// 打開用量頁
     Usage,
+    /// 側欄的篩選換成這幾個（`repos`、`sessions`、`todo`、`todo:<類型>`、`plugin:<名稱>`）；不給就清掉
+    Filter { keys: Vec<String> },
     /// 目前 session 的對話換到第幾問；不給是最新
     Turn { page: Option<usize> },
     /// 把文字接到目前 session 的輸入框後面（檔案檢視反白後的「送到對話框」）
@@ -127,6 +129,7 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         }
         Ui::Rescan => Command::Rescan,
         Ui::Usage => Command::Usage,
+        Ui::Filter { keys } => Command::Filter { keys },
         Ui::Turn { page } => Command::Turn { page },
         Ui::Compose { text } => Command::Compose { text },
         Ui::Awake { mode } => Command::Awake { mode },
