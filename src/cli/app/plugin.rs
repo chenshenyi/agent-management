@@ -11,6 +11,7 @@ use crate::actions::plugins::Consent;
 use crate::actions::{Context, plugins};
 use crate::cli::output::Output;
 use crate::model::plugins::Entry;
+use crate::model::plugins::enabled;
 use crate::model::plugins::filtered;
 use crate::model::plugins::matches;
 use crate::model::plugins::removable;
@@ -85,7 +86,7 @@ fn value(context: &Context, entry: &Entry) -> Value {
     let settings: Vec<&str> = SETTINGS.iter().filter(|one| one.plugin == plugin.id).map(|one| one.key).collect();
     json!({ "id": plugin.id, "title": plugin.title, "description": plugin.description,
             "tags": entry.tags, "source_bytes": entry.bytes, "settings": settings, "sources": plugin.sources,
-            "enabled": context.config.enabled(plugin.id), "removable": removable(plugin.id) })
+            "enabled": enabled(&context.config, plugin.id), "removable": removable(plugin.id) })
 }
 
 /// 內建的與市集裝的，用同一套 tag 篩選與搜尋
@@ -103,7 +104,7 @@ fn list(context: &Context, output: Output, tag: Option<&str>, search: Option<&st
         })
         .collect();
     let builtin = found.iter().map(|one| {
-        let state = if context.config.enabled(one.plugin.id) { "" } else { "（已移除）" };
+        let state = if enabled(&context.config, one.plugin.id) { "" } else { "（已移除）" };
         let labels = one.tags.join("、");
         format!("{}  {}（原始碼 {}）[{labels}]{state}", one.plugin.id, one.plugin.title, size_text(one.bytes))
     });

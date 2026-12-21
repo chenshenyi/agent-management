@@ -12,6 +12,7 @@ use slint::StyledText;
 
 use crate::actions::Context;
 use crate::actions::plugins;
+use crate::model::plugins as plugins_model;
 
 /// 一行的片段；空的是不上色
 pub type Spans = Vec<(String, Kind)>;
@@ -47,7 +48,7 @@ impl Languages {
     fn enabled(context: &Context) -> Self {
         let config = &context.config;
         let installed = plugins::languages(context);
-        let built_in = BUILT_IN.iter().filter(|(id, _)| config.enabled(id)).map(|&(_, text)| text);
+        let built_in = BUILT_IN.iter().filter(|(id, _)| plugins_model::enabled(config, id)).map(|&(_, text)| text);
         let installed = installed.iter().map(String::as_str).filter(|_| config.enabled("highlight"));
         Self(installed.chain(built_in).filter_map(|text| Definition::parse(text).ok()).collect())
     }

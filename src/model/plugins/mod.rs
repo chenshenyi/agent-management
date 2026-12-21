@@ -2,6 +2,7 @@
 
 mod catalog;
 
+use crate::system::config::Config;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use catalog::{PLUGINS, Plugin};
@@ -43,6 +44,11 @@ pub fn size_text(bytes: u64) -> String {
         KILO..MEGA => format!("{} KB", in_units(KILO, 0)),
         _ => format!("{} MB", in_units(MEGA, 1)),
     }
+}
+
+/// 這個 plugin 在用：自己沒被移除，它依賴的（一路往下）也都沒有
+pub fn enabled(config: &Config, id: &str) -> bool {
+    config.enabled(id) && requires(id).iter().all(|needed| enabled(config, needed))
 }
 
 /// 內建 plugin 依賴的其他 plugin
@@ -105,7 +111,18 @@ pub fn parse_tags(text: &str) -> Vec<String> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{PLUGINS, Tags, all_tags, entries, filtered, parse_tags};
+    use super::{Config, PLUGINS, Tags, all_tags, entries, filtered, parse_tags};
+
+    #[test]
+    fn removing_a_requirement_turns_off_what_needs_it() {
+        let mut config = Config::default();
+        assert!(super::enabled(&config, "lang-rust"));
+        config.plugins.disabled.push("highlight".to_owned());
+        assert!(!super::enabled(&config, "lang-rust") && !super::enabled(&config, "highlight"));
+        assert!(super::enabled(&config, "todo"));
+        config.plugins.disabled = vec!["lang-rust".to_owned()];
+        assert!(!super::enabled(&config, "lang-rust") && super::enabled(&config, "highlight"));
+    }
 
     #[test]
     fn requirements_exist_and_do_not_loop() {

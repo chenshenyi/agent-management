@@ -36,7 +36,7 @@ pub fn active(context: &Context, all: &[Installed], one: &Installed) -> bool {
         for requirement in &next.manifest.requires {
             let name = requirement.name.as_str();
             if plugins::exists(name) {
-                if !context.config.enabled(name) {
+                if !plugins::enabled(&context.config, name) {
                     return false;
                 }
                 continue;
@@ -69,7 +69,7 @@ pub fn required(context: &Context, target: &Preview) -> Outcome<Vec<Preview>> {
         let name = &requirement.name;
         let refused = |reason: String| Err(Problem::Refused(reason));
         if plugins::exists(name) {
-            if !context.config.enabled(name) {
+            if !plugins::enabled(&context.config, name) {
                 return refused(format!("需要內建的 {name}，先 `plugin enable {name}`"));
             }
             continue;

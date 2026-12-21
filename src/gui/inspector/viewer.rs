@@ -8,8 +8,9 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::ptr;
 use std::rc::Rc;
+use std::time::Duration;
 
-use slint::{ComponentHandle as _, SharedString, StyledText};
+use slint::{ComponentHandle as _, SharedString, StyledText, Timer, TimerMode};
 
 use super::super::Gui;
 use super::super::highlight::{self, Languages, Spans};
@@ -21,6 +22,9 @@ use am_core::paths;
 use am_core::problem::{Outcome, Problem};
 use am_diff::{Kind, Line};
 use am_explorer::git::history::Info;
+
+/// 視窗寬度停多久才重排
+const RESIZE_SETTLE: Duration = Duration::from_millis(80);
 
 /// 比這大的檔案不在畫面上讀
 const SIZE_LIMIT: u64 = 2 * 1024 * 1024;
@@ -338,14 +342,18 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let viewing = Rc::clone(gui);
     inspector.on_open_external(move || open_external(&viewing));
     let resized = Rc::clone(gui);
+    // 拖視窗邊緣時一路在變寬度：停下來才重排（折行要重算）；不折行時寬度與排版無關
+    let settling = Timer::default();
     inspector.on_view_resized(move |columns| {
         let columns = usize::try_from(columns).unwrap_or_default().max(20);
         let changed = {
             let mut state = resized.inspector.borrow_mut();
             mem::replace(&mut state.view.columns, columns) != columns
         };
-        if changed {
-            render(&resized);
+        let wrapping = resized.window.upgrade().is_some_and(|shown| shown.global::<Inspector<'_>>().get_wrap_lines());
+        if changed && wrapping {
+            let later = Rc::clone(&resized);
+            settling.start(TimerMode::SingleShot, RESIZE_SETTLE, move || render(&later));
         }
     });
     let copying = Rc::clone(gui);
