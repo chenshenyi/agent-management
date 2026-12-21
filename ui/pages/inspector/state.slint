@@ -97,6 +97,11 @@ export global Inspector {
     in property <[ExternalAction]> external-footer;
     in property <[ExternalAction]> external-toggles;
     in property <[ExternalAction]> external-commands;
+    // 第二串列與分隔線（上面那串佔幾 %）；沒有第二串列就只畫一串
+    in property <[ExternalRow]> external-lower;
+    in-out property <int> external-split: 50;
+    // 拖完分隔線
+    callback external-split-done(int);
     // 列表空白處的右鍵選單
     in property <[ExternalAction]> external-menu;
     // 拖到第幾列放開（被拖的列代號、落點列號；超出清單是 -1 以外的大數）

@@ -1,11 +1,13 @@
 //! session 的狀態檔：每個 session 一個資料夾。使用中的行程持有 `run.lock`，行程結束時作業系統自動放開。
 
+use std::collections::HashMap;
 use std::fs::{self, File, TryLockError};
 use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::process;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -54,12 +56,54 @@ pub struct Store {
     data: PathBuf,
     state: PathBuf,
     cache: PathBuf,
+    /// 讀過的 `session.json` 與 `exit.json`：視窗每秒重讀全部 session，檔案沒變（修改時間與大小一樣）就不必再開、再解析
+    memo: Arc<Mutex<Memo>>,
+}
+
+/// 檔案的「版本」：修改時間加大小；每次寫入都是先寫暫存檔再 rename，一定會變
+type Stamp = (SystemTime, u64);
+
+#[derive(Debug, Default)]
+struct Memo {
+    sessions: HashMap<PathBuf, (Stamp, Session)>,
+    exits: HashMap<PathBuf, (Stamp, Exit)>,
+}
+
+fn stamp(path: &Path) -> Option<Stamp> {
+    let found = fs::metadata(path).ok()?;
+    Some((found.modified().ok()?, found.len()))
+}
+
+/// 檔案沒變就用記著的，變了才讀。檔案不在或讀不懂回傳 `None`（不記）
+fn remembered<T: DeserializeOwned + Clone>(
+    table: &mut HashMap<PathBuf, (Stamp, T)>,
+    path: &Path,
+) -> Outcome<Option<T>> {
+    let Some(now) = stamp(path) else {
+        table.remove(path);
+        return Ok(None);
+    };
+    if let Some((then, value)) = table.get(path)
+        && *then == now
+    {
+        return Ok(Some(value.clone()));
+    }
+    let read = read_json::<T>(path)?;
+    if let Some(value) = &read {
+        table.insert(path.to_path_buf(), (now, value.clone()));
+    }
+    Ok(read)
 }
 
 impl Store {
     /// 三個參數是本程式在各 XDG 位置底下的資料夾
     pub fn new(data: &Path, state: &Path, cache: &Path) -> Self {
-        Self { data: data.join(SESSIONS), state: state.join(SESSIONS), cache: cache.join(SESSIONS) }
+        Self {
+            data: data.join(SESSIONS),
+            state: state.join(SESSIONS),
+            cache: cache.join(SESSIONS),
+            memo: Arc::default(),
+        }
     }
 
     pub fn data_directory(&self, id: &str) -> PathBuf {
@@ -122,10 +166,11 @@ impl Store {
             Err(error) => return Err(Problem::io("讀取", &self.data, &error)),
         };
         let mut sessions = Vec::new();
+        let mut memo = self.memo.lock().unwrap_or_else(PoisonError::into_inner);
         for entry in entries {
             let entry = entry.map_err(|error| Problem::io("讀取", &self.data, &error))?;
             // 不是 session 資料夾的（例：Finder 的 .DS_Store）與讀不懂的略過，其他的照常列出
-            if let Ok(Some(session)) = read_json::<Session>(&entry.path().join(SESSION)) {
+            if let Ok(Some(session)) = remembered(&mut memo.sessions, &entry.path().join(SESSION)) {
                 sessions.push(session);
             }
         }
@@ -183,7 +228,8 @@ impl Store {
     }
 
     pub fn exit(&self, id: &str) -> Outcome<Option<Exit>> {
-        read_json(&self.state_directory(id).join(EXIT))
+        let mut memo = self.memo.lock().unwrap_or_else(PoisonError::into_inner);
+        remembered(&mut memo.exits, &self.state_directory(id).join(EXIT))
     }
 
     /// 給人看的說明：背景執行拒絕了哪些動作、要怎麼處理；沒有被拒絕的動作是空的

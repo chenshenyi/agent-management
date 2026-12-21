@@ -249,7 +249,7 @@ export component ExternalPane inherits VerticalLayout {
         text: Inspector.external-empty;
     }
     // 列表的空白處也能右鍵（例如在根目錄新增）
-    Rectangle {
+    area := Rectangle {
         vertical-stretch: 1;
         if Inspector.external-menu.length > 0: ContextMenuArea {
             Menu {
@@ -259,10 +259,55 @@ export component ExternalPane inherits VerticalLayout {
                 }
             }
         }
+        // 兩串列時：上面那串佔 external-split %，中間的線可以拖；下面那串只有標題（收合）時不佔多的高度
+        property <bool> two: Inspector.external-lower.length > 0;
+        property <length> free: max(0px, self.height - 6px);
+        property <bool> lower-closed: Inspector.external-lower.length <= 1;
+        property <length> top: !self.two ? self.height
+            : self.lower-closed ? max(0px, self.free - 28px)
+            : self.free * Inspector.external-split / 100;
         ListView {
+            y: 0px;
+            width: area.width;
+            height: area.top;
             for row[index] in Inspector.external-rows: Line {
                 entry: row;
                 index: index;
+            }
+        }
+        if area.two: Rectangle {
+            y: area.top;
+            width: parent.width;
+            height: 6px;
+            Rectangle {
+                y: 2px;
+                height: drag.has-hover || drag.pressed ? 2px : 1px;
+                background: drag.has-hover || drag.pressed ? Theme.accent : Theme.border;
+            }
+            drag := TouchArea {
+                enabled: !area.lower-closed;
+                mouse-cursor: area.lower-closed ? MouseCursor.default : MouseCursor.row-resize;
+                moved => {
+                    if (self.pressed && area.free > 0px) {
+                        Inspector.external-split = clamp(
+                            Inspector.external-split + round((self.mouse-y - self.pressed-y) / area.free * 100),
+                            20, 80);
+                    }
+                }
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.up) {
+                        Inspector.external-split-done(Inspector.external-split);
+                    }
+                }
+            }
+        }
+        if area.two: ListView {
+            y: area.top + 6px;
+            width: parent.width;
+            height: area.height - area.top - 6px;
+            for row[index] in Inspector.external-lower: Line {
+                entry: row;
+                index: index + Inspector.external-rows.length;
             }
         }
     }

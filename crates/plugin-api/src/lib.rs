@@ -79,6 +79,10 @@ pub struct Response {
     /// 分頁：輸入框的提示字（沒有是不顯示輸入框）與各列
     pub placeholder: String,
     pub rows: Vec<TabRow>,
+    /// 分頁：第二串列，和 `rows` 之間有一條可以拖的分隔線（各自捲動）；沒有就只有 `rows`
+    pub lower: Vec<TabRow>,
+    /// 上面那串佔多少百分比（20～80）；沒給用 50。拖完分隔線時送 `split:<百分比>`
+    pub split: u8,
     /// 分頁：輸入框旁的篩選選單（`Action::section` 分組，`checked` 是開著的）與底部的按鈕
     pub filters: Vec<Action>,
     pub footer: Vec<Action>,

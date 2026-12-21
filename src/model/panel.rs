@@ -101,6 +101,10 @@ pub enum Command {
         section: GitSection,
         open: bool,
     },
+    /// 改動區佔的百分比（20～80）
+    Split {
+        percent: u8,
+    },
     /// 側欄寬度（邏輯像素）
     Width {
         side: Side,

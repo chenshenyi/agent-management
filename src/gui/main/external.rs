@@ -107,6 +107,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::ChangesView { view } => inspector::set_changes_view(gui, view),
             Command::Wrap { on } => inspector::set_wrap(gui, on),
             Command::Display { item, show } => inspector::set_display(gui, item, show),
+            Command::Split { percent } => inspector::set_split(gui, percent),
             Command::Section { section, open } => inspector::set_section(gui, section, open),
             Command::Diff { directory, file, staged } => {
                 // 先選到那個資料夾，右側欄與 diff 才是同一個 repo

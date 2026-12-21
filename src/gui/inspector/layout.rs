@@ -92,6 +92,11 @@ pub fn set_changes_view(gui: &Gui, view: ListStyle) {
     addons::tab::act_builtin(gui, "git", name);
 }
 
+/// 改動區佔的百分比：記在 Git 分頁 plugin 那裡
+pub fn set_split(gui: &Gui, percent: u8) {
+    addons::tab::act_builtin(gui, "git", &format!("split:{percent}"));
+}
+
 pub fn set_wrap(gui: &Gui, on: bool) {
     with_window(gui, |_, inspector| inspector.set_wrap_lines(on));
     layout_changed(gui);

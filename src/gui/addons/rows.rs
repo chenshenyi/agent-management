@@ -65,27 +65,39 @@ pub fn fill(page: &Inspector<'_>, found: &mut Response) {
     sync(&page.get_external_menu(), menu.collect(), PartialEq::eq, |new| page.set_external_menu(new));
     let commands = mem::take(&mut found.commands).into_iter().map(|one| action(one, false));
     sync(&page.get_external_commands(), commands.collect(), PartialEq::eq, |new| page.set_external_commands(new));
-    let rows = mem::take(&mut found.rows).into_iter().map(|one| ExternalRow {
-        id: one.id.into(),
-        text: one.text.into(),
-        detail: one.detail.into(),
-        depth: i32::try_from(one.depth.min(20)).unwrap_or_default(),
-        check: one.checked.map_or(-1, i32::from),
-        icon: one.icon.into(),
-        spin: one.spin,
-        tone: one.tone.into(),
-        menu: list(one.menu.into_iter().map(|item| action(item, true)).collect()),
-        segments: list(
-            one.segments
-                .into_iter()
-                .map(|part| ExternalSegment { text: part.text.into(), style: part.style.into() })
-                .collect(),
-        ),
-        expanded: one.expanded.map_or(-1, i32::from),
-        selected: one.selected,
-        strong: one.strong,
-        buttons: list(one.buttons.into_iter().map(|item| action(item, false)).collect()),
-        drag: one.drag,
-    });
-    sync(&page.get_external_rows(), rows.collect(), same_row, |new| page.set_external_rows(new));
+    let upper = rows_of(mem::take(&mut found.rows));
+    sync(&page.get_external_rows(), upper, same_row, |new| page.set_external_rows(new));
+    let lower = rows_of(mem::take(&mut found.lower));
+    sync(&page.get_external_lower(), lower, same_row, |new| page.set_external_lower(new));
+    if found.split > 0 {
+        page.set_external_split(i32::from(found.split.clamp(20, 80)));
+    }
+}
+
+/// 回答裡的列變成畫面的列
+fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
+    rows.into_iter()
+        .map(|one| ExternalRow {
+            id: one.id.into(),
+            text: one.text.into(),
+            detail: one.detail.into(),
+            depth: i32::try_from(one.depth.min(20)).unwrap_or_default(),
+            check: one.checked.map_or(-1, i32::from),
+            icon: one.icon.into(),
+            spin: one.spin,
+            tone: one.tone.into(),
+            menu: list(one.menu.into_iter().map(|item| action(item, true)).collect()),
+            segments: list(
+                one.segments
+                    .into_iter()
+                    .map(|part| ExternalSegment { text: part.text.into(), style: part.style.into() })
+                    .collect(),
+            ),
+            expanded: one.expanded.map_or(-1, i32::from),
+            selected: one.selected,
+            strong: one.strong,
+            buttons: list(one.buttons.into_iter().map(|item| action(item, false)).collect()),
+            drag: one.drag,
+        })
+        .collect()
 }

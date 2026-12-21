@@ -335,6 +335,8 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let page = window.global::<Inspector<'_>>();
     let picking = Rc::clone(gui);
     page.on_external_pick(move |id| refresh(&picking, Some(id.to_string()), None));
+    let splitting = Rc::clone(gui);
+    page.on_external_split_done(move |percent| refresh(&splitting, None, Some(format!("split:{percent}"))));
     let dropping = Rc::clone(gui);
     page.on_external_drop(move |from, index| {
         // 落在哪一列：超出清單就是根目錄

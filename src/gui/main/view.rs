@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 
@@ -88,7 +88,7 @@ fn detail(shown: Shown) -> Detail {
 
 /// 一次更新要顯示的東西；在背景執行緒算好
 pub struct Frame {
-    pub(super) lines: Vec<Line>,
+    pub(in crate::gui) lines: Vec<Line>,
     /// 匯入的根資料夾
     roots: BTreeSet<PathBuf>,
     selected: String,
@@ -120,9 +120,34 @@ impl Frame {
 }
 
 /// 讀全部的狀態檔。session 很多時要花時間，不在 UI 執行緒做
+/// 上一次排好的側欄列和它的輸入：輸入全都一樣（每秒重算時絕大多數情況）就直接用，
+/// 不再把上千個 repo 重新排一遍（路徑比對是閒置時最大的一筆開銷）
+type Memo = (Arc<Snapshot>, Workspace, Vec<(Session, State)>, BTreeSet<String>, Vec<Line>);
+
+fn lines_of(
+    snapshot: &Arc<Snapshot>,
+    workspace: &Workspace,
+    sessions: &[(Session, State)],
+    collapsed: &BTreeSet<String>,
+) -> Vec<Line> {
+    static LAST: OnceLock<Mutex<Option<Memo>>> = OnceLock::new();
+    let mut last = LAST.get_or_init(|| Mutex::new(None)).lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((then_snapshot, then_workspace, then_sessions, then_collapsed, found)) = last.as_ref()
+        && Arc::ptr_eq(then_snapshot, snapshot)
+        && then_workspace == workspace
+        && then_sessions == sessions
+        && then_collapsed == collapsed
+    {
+        return found.clone();
+    }
+    let found = tree::lines(snapshot, workspace, sessions, collapsed);
+    *last = Some((Arc::clone(snapshot), workspace.clone(), sessions.to_vec(), collapsed.clone(), found.clone()));
+    found
+}
+
 pub fn compute(
     context: &Context,
-    snapshot: &Snapshot,
+    snapshot: &Arc<Snapshot>,
     collapsed: &BTreeSet<String>,
     search: &Search,
     selected: String,
@@ -137,7 +162,7 @@ pub fn compute(
     // 搜尋時全部展開，符合的藏在收合的資料夾裡也找得到
     let searching = !search.is_empty();
     let nothing_collapsed = BTreeSet::new();
-    let lines = tree::lines(snapshot, &workspace, &sessions, if searching { &nothing_collapsed } else { collapsed });
+    let lines = lines_of(snapshot, &workspace, &sessions, if searching { &nothing_collapsed } else { collapsed });
     let all_targets = lines
         .iter()
         .filter_map(|line| match &line.item {

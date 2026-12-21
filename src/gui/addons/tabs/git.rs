@@ -31,6 +31,8 @@ const SEPARATOR: char = '\u{1f}';
 pub(super) struct Saved {
     pub(super) tree: bool,
     pub(super) closed: BTreeSet<String>,
+    /// 改動區佔的百分比（0 是還沒調過，用預設）
+    pub(super) split: u8,
 }
 
 /// 背景產生 commit 訊息的進度
@@ -180,6 +182,13 @@ impl Git {
             }
             "generate" => self.generate(target.clone()),
             "tree" => self.saved.tree = !self.saved.tree,
+            other if other.starts_with("split:") => {
+                let percent = other
+                    .trim_start_matches("split:")
+                    .parse::<u8>()
+                    .map_err(|error| format!("百分比要是數字：{error}"))?;
+                self.saved.split = percent.clamp(20, 80);
+            }
             "view:tree" => self.saved.tree = true,
             "view:list" => self.saved.tree = false,
             "remote" => {
@@ -265,8 +274,8 @@ impl Git {
         let overview = inspect::status(target).map_err(|problem| problem.to_string())?;
         let mut closed: BTreeSet<String> = self.saved.closed.clone();
         closed.extend(self.folders.iter().cloned());
-        let mut rows = self.change_rows(&staging::rows(&overview.changes, self.saved.tree, &closed));
-        rows.extend(self.history_rows(target)?);
+        let rows = self.change_rows(&staging::rows(&overview.changes, self.saved.tree, &closed));
+        let lower = self.history_rows(target)?;
         // AI 寫好的訊息換進訊息框
         let written = lock(&self.writing).done.take();
         let (replace, mut notice) = match written {
@@ -300,8 +309,11 @@ impl Git {
         };
         let can_commit = overview.changes.iter().any(|one| one.staged.is_some()) && !self.message.trim().is_empty();
         let commands = vec![Action { disabled: !can_commit, ..button("commit", "Commit 已暫存的改動", "") }];
+        let split = if self.saved.split == 0 { 55 } else { self.saved.split };
         Ok(Response {
             rows,
+            lower,
+            split,
             lines,
             message: notice,
             toggles: self.toggles(),

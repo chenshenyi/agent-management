@@ -30,7 +30,7 @@ use slint::{ComponentHandle as _, PlatformError, SharedString, Timer, TimerMode,
 use crate::actions::filter::Search;
 use crate::actions::{Context, worktree};
 use crate::model::panel::{Display, Panel};
-use crate::model::workspace::tree::Snapshot;
+use crate::model::workspace::tree::{Line, Snapshot};
 use am_core::problem::{Outcome, Problem};
 use main::cards::{self, Chips};
 use main::conversation::{reply, turns};
@@ -91,6 +91,9 @@ struct Gui {
     turns: Arc<turns::Conversations>,
     /// 側欄選了哪些篩選（`actions::filter` 的代號）
     filters: RefCell<BTreeSet<String>>,
+    /// 側欄連續幾次重算都沒變、沒有 session 在跑：每次多等一秒（最多 3 秒），閒置時不一直重排
+    quiet: Cell<u32>,
+    last_lines: RefCell<Vec<Line>>,
     /// 目前填進畫面的主題
     theme: theme::Applied,
     languages: highlight::Cache,
@@ -170,6 +173,12 @@ impl Gui {
         // 算的期間選到別的就丟掉，重算
         match outcome {
             Ok(frame) if !self.stale.replace(false) => {
+                let unchanged = *self.last_lines.borrow() == frame.lines;
+                let busy = frame.lines.iter().any(|line| line.running > 0 || line.attention > 0);
+                self.quiet.set(if unchanged && !busy { self.quiet.get().saturating_add(1) } else { 0 });
+                if !unchanged {
+                    self.last_lines.replace(frame.lines.clone());
+                }
                 if let Some(window) = self.window.upgrade() {
                     let inspector = window.global::<Inspector<'_>>();
                     let display = Display {
@@ -198,7 +207,10 @@ impl Gui {
 
     /// 資料多到讀一次要很久時拉長間隔，不讓背景一直忙
     fn due(&self) -> bool {
-        self.started.get().is_none_or(|started| started.elapsed() >= self.spent.get().saturating_mul(IDLE_FACTOR))
+        let quiet = Duration::from_secs(u64::from(self.quiet.get().min(2)));
+        self.started
+            .get()
+            .is_none_or(|started| started.elapsed() >= self.spent.get().saturating_mul(IDLE_FACTOR).max(quiet))
     }
 
     /// 中間欄是不是設定頁
@@ -349,14 +361,14 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         reply: reply::State::default(),
         turns: Arc::default(),
         filters: RefCell::default(),
+        quiet: Cell::default(),
+        last_lines: RefCell::default(),
         theme: theme::Applied::default(),
         languages: highlight::Cache::default(),
         panel,
         _window_lock: window_lock,
         seen: Cell::default(),
     });
-    events::bind(&window, &gui);
-    native::bind(&window, &gui);
     main::bind(&window, &gui);
     addons::bind(&window, &gui);
     dialogs::bind(&window, &gui);

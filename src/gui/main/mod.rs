@@ -12,6 +12,8 @@ pub mod view;
 
 use std::rc::Rc;
 
+use super::native;
+
 use super::Gui;
 use super::theme;
 use super::ui::AppWindow;
@@ -24,4 +26,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     monitors::usage::bind(window, gui);
     filters::bind(window, gui);
     conversation::turns::bind(window, gui);
+    events::bind(window, gui);
+    native::bind(window, gui);
 }

@@ -50,7 +50,8 @@ fn everything_the_old_git_tab_did_still_works() {
 
     // 分區、狀態色、每個檔案與整區都有暫存按鈕；沒有訊息不能 commit
     let first = ask(&mut plugin, &directory, None, None, None);
-    assert_eq!(ids(&first)[..4], ["h:unstaged", "f:unstaged:a.txt", "f:unstaged:src/new.rs", "h:history"]);
+    assert_eq!(ids(&first), ["h:unstaged", "f:unstaged:a.txt", "f:unstaged:src/new.rs"]);
+    assert_eq!((first.lower[0].id.as_str(), first.split), ("h:history", 55));
     assert_eq!(first.rows[1].tone, "git-modified");
     assert_eq!(first.rows[2].tone, "git-untracked");
     assert_eq!(first.rows[0].buttons[0].id, "stage");
@@ -64,7 +65,7 @@ fn everything_the_old_git_tab_did_still_works() {
     assert!(diff.rows[1].selected);
     let closed = ask(&mut plugin, &directory, None, Some("h:unstaged"), None);
     assert_eq!(closed.rows[0].expanded, Some(false));
-    assert_eq!(ids(&closed)[1], "h:history");
+    assert_eq!(ids(&closed), ["h:unstaged"]);
     ask(&mut plugin, &directory, Some("open:unstaged"), None, None);
 
     // 暫存一個檔案：搬到已暫存；取消；整區暫存
@@ -89,13 +90,17 @@ fn everything_the_old_git_tab_did_still_works() {
 
     // 歷史：新的 commit 在最前面，點它展開動到的檔案並請主程式看整個 commit
     let history = ask(&mut plugin, &directory, None, None, None);
-    let commit = history.rows.iter().find(|row| row.text == "兩個檔案").unwrap().id.clone();
+    let commit = history.lower.iter().find(|row| row.text == "兩個檔案").unwrap().id.clone();
     let opened = ask(&mut plugin, &directory, None, Some(&commit), None);
     assert_eq!(
         opened.show.map(|one| (one.commit, one.diff)),
         Some((commit.trim_start_matches("c:").to_owned(), false))
     );
-    assert!(opened.rows.iter().any(|row| row.id.starts_with("cf:") && row.depth == 1));
+    assert!(opened.lower.iter().any(|row| row.id.starts_with("cf:") && row.depth == 1));
+
+    // 分隔線：拖完記下來（夾在 20～80）
+    assert_eq!(ask(&mut plugin, &directory, Some("split:30"), None, None,).split, 30);
+    assert_eq!(ask(&mut plugin, &directory, Some("split:99"), None, None).split, 80);
 
     // 條件記下來；不認得的動作是警告；不是 repo 只說一句話
     assert!(Git::new(Context::at(root.path())).saved.tree);
