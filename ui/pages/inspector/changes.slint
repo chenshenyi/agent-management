@@ -147,6 +147,13 @@ export component ChangesTab inherits VerticalLayout {
             wrap: word-wrap;
         }
         if Inspector.repository: IconButton {
+            icon: @image-url("../../icons/external.svg");
+            label: "在網頁上開 remote";
+            clicked => {
+                Inspector.open-remote();
+            }
+        }
+        if Inspector.repository: IconButton {
             icon: Inspector.tree-changes ? @image-url("../../icons/list.svg") : @image-url("../../icons/tree.svg");
             label: Inspector.tree-changes ? "平行顯示" : "樹狀顯示";
             clicked => {

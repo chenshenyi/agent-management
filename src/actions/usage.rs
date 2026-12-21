@@ -83,14 +83,15 @@ pub fn stamp(seconds: i64) -> String {
     local(seconds, "%H:%M:%S")
 }
 
-/// `4 天後`；不到一天是 `7 小時後`、不到一小時是 `12 分後`
+/// 狀態列上的剩餘時間，兩個單位以內：`2d4h`、不到一天 `7h30m`、不到一小時 `12m`
 fn relative(seconds: i64) -> String {
     let minutes = seconds.max(0).checked_div(60).unwrap_or_default();
     let hours = minutes.checked_div(60).unwrap_or_default();
-    match hours {
-        0 => format!("{minutes} 分後"),
-        1..24 => format!("{hours} 小時後"),
-        _ => format!("{} 天後", hours.checked_div(24).unwrap_or_default()),
+    let days = hours.checked_div(24).unwrap_or_default();
+    match (days, hours) {
+        (0, 0) => format!("{minutes}m"),
+        (0, _) => format!("{hours}h{}m", minutes.checked_rem(60).unwrap_or_default()),
+        _ => format!("{days}d{}h", hours.checked_rem(24).unwrap_or_default()),
     }
 }
 
@@ -108,7 +109,7 @@ pub fn span(seconds: i64) -> String {
     }
 }
 
-/// 狀態列上的重置時間：session 是幾點，週額度是幾天後；沒有的是還沒起算
+/// 狀態列上的重置時間：session 是幾點，週額度是還剩多久（`2d4h`）；沒有的是還沒起算
 pub fn reset_time(limit: &quota::Limit, now: i64) -> String {
     limit.resets_at.map_or_else(
         || "未起算".to_owned(),
@@ -162,8 +163,7 @@ mod tests {
         let session = limit("session", day + 1800);
         assert_eq!(reset_time(&session, day - 1800).len(), "00:00".len());
         assert!(!countdown(&session, day - 1800).contains('/') && !period(&session, day - 1800).contains('/'));
-        for (left, expected) in [(5 * day, "5 天後"), (day, "1 天後"), (day - 1, "23 小時後"), (90, "1 分後")]
-        {
+        for (left, expected) in [(5 * day + 4 * 3600, "5d4h"), (day, "1d0h"), (day - 1, "23h59m"), (90, "1m")] {
             assert_eq!(reset_time(&limit("weekly_all", left), 0), expected, "{left}");
         }
         assert_eq!(period(&limit("weekly_all", 6 * day), 0), "本週第 2 天（共 7 天），時間已過 14%");

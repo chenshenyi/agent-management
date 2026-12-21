@@ -67,6 +67,13 @@ pub enum Git {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
+    /// remote 的網頁位址（`--open` 用瀏覽器開，等於視窗 Git 分頁的按鈕）
+    Remote {
+        #[arg(long)]
+        open: bool,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     Status {
         #[arg(long)]
         dir: Option<PathBuf>,
@@ -319,6 +326,13 @@ pub fn git(context: &Context, output: Output, action: Git) -> Outcome {
         Git::Show { hash, file, dir } => show(output, &target(dir)?, &hash, file.as_deref())?,
         Git::Files { hash, dir } => commit_files(output, &target(dir)?, &hash)?,
         Git::Tracking { dir } => tracking(output, dir)?,
+        Git::Remote { open, dir } => {
+            let url = inspect::remote(&target(dir)?)?;
+            if open {
+                inspect::open_url(&url)?;
+            }
+            output.emit(&json!({ "url": url }), slice::from_ref(&url));
+        }
         Git::Message { dir } => {
             let message = inspect::message(context, &target(dir)?)?;
             output.emit(&json!({ "message": message }), slice::from_ref(&message));

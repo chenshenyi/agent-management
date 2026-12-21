@@ -2,6 +2,7 @@
 
 pub mod changes;
 pub mod history;
+pub mod remote;
 pub mod snapshot;
 
 use std::collections::BTreeMap;

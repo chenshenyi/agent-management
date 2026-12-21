@@ -222,6 +222,21 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     });
     let toggling = Rc::clone(gui);
     inspector.on_toggle_change(move |key| toggle(&toggling, &key));
+    let remote = Rc::clone(gui);
+    inspector.on_open_remote(move || {
+        let Some(target) = remote.inspector.borrow().target.clone() else {
+            return;
+        };
+        remote.spawn(
+            "開啟 remote…",
+            move |_| inspect::remote(&target).and_then(|url| inspect::open_url(&url)),
+            |done, outcome| {
+                if let Err(problem) = outcome {
+                    done.say(&problem.to_string());
+                }
+            },
+        );
+    });
     let opening = Rc::clone(gui);
     inspector.on_open_change(move |path, staged| {
         selection::select(&opening, |selected| {

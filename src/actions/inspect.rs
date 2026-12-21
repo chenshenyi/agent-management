@@ -19,7 +19,7 @@ use am_explorer::git::history::{self, Commit};
 use am_explorer::git::prompt;
 use am_explorer::replace::{self, Replacement};
 use am_explorer::search::Query;
-use am_git::{changes as worktree, history as commits};
+use am_git::{changes as worktree, history as commits, remote};
 
 /// 要看的資料夾與它所在的 repo
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -166,6 +166,19 @@ pub fn open_file(context: &Context, file: &Path) -> Outcome {
 fn is_plain_text(file: &Path) -> bool {
     let mut head = Vec::new();
     File::open(file).and_then(|opened| opened.take(8192).read_to_end(&mut head)).is_ok_and(|_| !head.contains(&0))
+}
+
+/// 這個 repo 的 remote 網頁位址（視窗的按鈕與 `git remote` 共用）；沒有 remote 是錯誤
+pub fn remote(target: &Target) -> Outcome<String> {
+    remote::web_url(target.repository()?)?
+        .ok_or_else(|| Problem::Refused("這個 repo 沒有可以在網頁上開的 remote".to_owned()))
+}
+
+/// 用瀏覽器開網址
+pub fn open_url(url: &str) -> Outcome {
+    let status =
+        paths::command("open").arg(url).status().map_err(|error| Problem::io("開啟", Path::new(url), &error))?;
+    if status.success() { Ok(()) } else { Err(Problem::Fatal(format!("開不了 {url}"))) }
 }
 
 /// 最近的 commit

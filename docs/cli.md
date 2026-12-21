@@ -36,6 +36,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 取代 | `search <字> --replace <換成> [--file 檔案] [--apply]`（沒帶 --apply 只預覽） | `{files: [{path, count}], skipped, total, applied}` |
 | 右側欄「Git」 | `git status [--dir]` | `{branch, changes: [{path, original, staged, unstaged}]}` |
 | diff | `git diff <檔案> [--staged] [--dir]` | `[{old, new, kind, text}]` |
+| Git 分頁的「在網頁上開 remote」按鈕 | `git remote [--open] [--dir]` | `{url}`（`origin`，沒有就第一個 remote；沒有 remote 是錯誤） |
 | 暫存／取消暫存 | `git stage [檔案…]`、`git unstage [檔案…]`（沒給是全部） | |
 | Commit | `git commit -m <訊息>` | `{output}` |
 | Git 歷史／看一個 commit | `git log [-n 筆數]`、`git show <hash> [--file 路徑]`、`git files <hash>` | `log`：`[{hash, author, when, refs, subject}]`；`files`：`[{path, original, status}]` |
