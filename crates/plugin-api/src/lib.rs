@@ -113,6 +113,9 @@ pub struct Action {
 pub struct Chip {
     pub path: String,
     pub text: String,
+    /// 語意色：`success`、`accent`、`danger`、`warning`、`muted`；空的是一般的小字
+    #[serde(default)]
+    pub tone: String,
 }
 
 #[cfg(test)]

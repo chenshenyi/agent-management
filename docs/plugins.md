@@ -113,7 +113,9 @@ pub trait Plugin: Send {
 `Response` 就是協定裡 stdout 的 JSON。主機端在 `src/gui/addons/`：排程、在背景執行緒呼叫、把回答畫出來。實作有兩種：
 
 - 市集裝的：`host::External` 把一次呼叫變成一次沙箱裡的行程。
-- 內建的：系統效能（`am_system::status::Status`）與不休眠（`am_system::awake::Awake`），在本程式裡、狀態留在物件裡。
+- 內建的：系統效能（`am_system::status::Status`）、不休眠（`am_system::awake::Awake`）與卡片上的 MR（`am_forge::cards::Cards`），
+  在本程式裡、狀態留在物件裡。MR 一次問只回傳查好的、沒查的丟到背景，有東西在等時 `interval()` 縮成 1 秒，所以結果是一個個出現。
+  卡片上的小字（`chips`）帶語意色 `tone`：`success`、`accent`、`danger`、`warning`、`muted`。
   新增一個就在 `addons/host.rs` 的 `Builtins` 登記，名稱用 plugin 目錄的 id。
 
 同一個行程裡的 plugin 沒有沙箱。命令列不經過這個介面，照舊呼叫套件裡的函式（`system`、`ui awake`、`plugin status｜action｜tab｜card`）。
@@ -156,7 +158,6 @@ pub trait Plugin: Send {
 ## 還沒做的
 
 1. 其他內建功能改走 `Plugin` 介面。目前的型別表達不了的：
-   - MR：要分批回報很多張卡片（一次回一整份的話，最後一筆查完才看得到），狀態還有自己的顏色與欄位。
    - 右側欄分頁（文件、搜尋、Git、待辦、改動）：有勾選、拖曳、右鍵選單等，`TabRow` 只有一列文字。
    - 用量、歷史對話、補完、引用、Markdown：掛在各自專屬的畫面上。
 2. 內建功能的命令與設定由各自的套件提供（現在在 `cli/` 與 `model/settings.rs`）。

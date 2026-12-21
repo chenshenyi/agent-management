@@ -213,7 +213,7 @@ pub const PLUGINS: [Plugin; 35] = [
         "GitHub MR",
         "側欄卡片顯示分支的 pull request",
         &["左側欄", "git", "連網"],
-        &["crates/features/forge/src/lib.rs", "src/gui/main/monitors/forge.rs"],
+        &["crates/features/forge/src/lib.rs", "crates/features/forge/src/cards.rs"],
     ),
     plugin(
         "tracking",

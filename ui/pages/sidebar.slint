@@ -95,7 +95,7 @@ component TreeRow inherits Rectangle {
     // 右鍵選單：卡片本身或裡面的 agent，動作名稱交給外面處理
     callback action(string, string);
 
-    private property <bool> two-lines: root.entry.branch != "" || root.entry.extra != "" || root.entry.mr != "" || root.entry.agent != "";
+    private property <bool> two-lines: root.entry.branch != "" || root.entry.chips.length > 0 || root.entry.agent != "";
     private property <length> header: 44px;
     private property <length> agent-height: 30px;
     // 第一行文字的垂直中心：有第二行時靠上，icon 對齊它，不跟著整張卡片置中
@@ -243,19 +243,11 @@ component TreeRow inherits Rectangle {
                         font-size: Theme.font-small;
                         overflow: elide;
                     }
-                    if root.entry.extra != "": Text {
-                        text: root.entry.extra;
-                        color: Theme.tertiary;
+                    for chip in root.entry.chips: Text {
+                        text: chip.text;
+                        color: Theme.tone(chip.tone);
                         font-size: Theme.font-small;
                         overflow: elide;
-                    }
-                    if root.entry.mr != "": Text {
-                        text: root.entry.mr;
-                        color: root.entry.mr-state == 1 ? Theme.git-added
-                            : root.entry.mr-state == 3 ? Theme.accent
-                            : root.entry.mr-state == 4 ? Theme.git-deleted
-                            : Theme.secondary;
-                        font-size: Theme.font-small;
                     }
                     if root.entry.agent != "": Text {
                         text: root.entry.agent;

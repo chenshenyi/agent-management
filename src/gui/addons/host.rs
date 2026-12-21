@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, Installed};
+use am_forge::cards::Cards;
 use am_market::external::MIN_INTERVAL;
 use am_plugin::{Method, Plugin, Query, Response};
 use am_system::awake::Awake;
@@ -44,11 +45,16 @@ pub fn external(context: Context, installed: Installed) -> Shared {
 }
 
 /// 照狀態列上的順序；名稱是 plugin 目錄裡的 id
-pub struct Builtins([(&'static str, Shared); 2]);
+pub struct Builtins([(&'static str, Shared, &'static [Method]); 3]);
 
 impl Default for Builtins {
     fn default() -> Self {
-        Self([("awake", Arc::new(Mutex::new(Awake::default()))), ("system", Arc::new(Mutex::new(Status::default())))])
+        let status = &[Method::Statusbar][..];
+        Self([
+            ("awake", Arc::new(Mutex::new(Awake::default())), status),
+            ("system", Arc::new(Mutex::new(Status::default())), status),
+            ("mr", Arc::new(Mutex::new(Cards::default())), &[Method::Card][..]),
+        ])
     }
 }
 
@@ -60,10 +66,15 @@ impl Debug for Builtins {
 
 impl Builtins {
     pub fn get(&self, name: &str) -> Option<Shared> {
-        self.0.iter().find(|(known, _)| *known == name).map(|(_, plugin)| Arc::clone(plugin))
+        self.0.iter().find(|(known, ..)| *known == name).map(|(_, plugin, _)| Arc::clone(plugin))
     }
 
     pub fn names(&self) -> impl Iterator<Item = &'static str> {
-        self.0.iter().map(|(name, _)| *name)
+        self.0.iter().map(|(name, ..)| *name)
+    }
+
+    /// 這個內建 plugin 要定時問哪些事
+    pub fn methods(&self, name: &str) -> &'static [Method] {
+        self.0.iter().find(|(known, ..)| *known == name).map_or(&[], |(_, _, methods)| methods)
     }
 }

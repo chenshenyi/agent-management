@@ -10,6 +10,7 @@ use std::fmt::{self, Debug, Formatter};
 use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Instant, SystemTime};
@@ -19,11 +20,18 @@ use slint::{ComponentHandle as _, SharedString};
 use super::Gui;
 use super::main::view::sync;
 use super::settings;
-use super::ui::{AppWindow, Extra, ExtraAction, System};
+use super::ui::{AppWindow, Extra, ExtraAction, Inspector, System};
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, Installed, Preview};
 use am_market::external::Extension;
 use am_plugin::{Method, Query, Response, Target};
+
+/// 卡片上的一小段字與它的語意色
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChipText {
+    pub text: String,
+    pub tone: String,
+}
 
 enum Done {
     /// plugin 的回答
@@ -42,7 +50,7 @@ pub struct State {
     asked: RefCell<BTreeMap<(String, Method), Instant>>,
     busy: RefCell<BTreeSet<(String, Method)>>,
     statuses: RefCell<BTreeMap<String, Response>>,
-    chips: RefCell<BTreeMap<String, BTreeMap<String, String>>>,
+    chips: RefCell<BTreeMap<String, BTreeMap<String, Vec<ChipText>>>>,
     /// 裝好的清單，與讀它時 `changed` 記號的修改時間；每秒只看一次修改時間
     installed: RefCell<Option<(Option<SystemTime>, Vec<Installed>)>>,
     /// 背景查詢最後一次的錯誤：plugin → 訊息
@@ -87,16 +95,12 @@ impl Debug for Done {
 }
 
 impl State {
-    /// 卡片上要顯示的字：資料夾 → 各 plugin 的字接起來
-    pub fn chips(&self) -> BTreeMap<PathBuf, String> {
-        let mut joined: BTreeMap<PathBuf, String> = BTreeMap::new();
+    /// 卡片上要顯示的小字：資料夾 → 各 plugin 的字，照 plugin 名稱的順序
+    pub fn chips(&self) -> BTreeMap<PathBuf, Vec<ChipText>> {
+        let mut joined: BTreeMap<PathBuf, Vec<ChipText>> = BTreeMap::new();
         for found in self.chips.borrow().values() {
-            for (path, text) in found {
-                let chip = joined.entry(PathBuf::from(path)).or_default();
-                if !chip.is_empty() {
-                    chip.push_str("  ");
-                }
-                chip.push_str(text);
+            for (path, chips) in found {
+                joined.entry(PathBuf::from(path)).or_default().extend(chips.iter().cloned());
             }
         }
         joined
@@ -194,25 +198,36 @@ pub fn poll(gui: &Gui) {
         let config = &gui.context.borrow().config;
         gui.addons.builtins.names().filter(|name| config.enabled(name)).collect()
     };
+    // 「顯示 MR」沒開時不查（要連網）
+    let show_mr = gui.window.upgrade().is_some_and(|window| window.global::<Inspector<'_>>().get_show_mr());
+    let wanted_card = |name: &str| name != "mr" || show_mr;
     let gone = {
         let mut statuses = gui.addons.statuses.borrow_mut();
         let mut chips = gui.addons.chips.borrow_mut();
         let before = (statuses.len(), chips.len());
         statuses
             .retain(|name, _| builtins.contains(&name.as_str()) || status.iter().any(|one| one.manifest.name == *name));
-        chips.retain(|name, _| cards.iter().any(|one| one.manifest.name == *name));
+        chips.retain(|name, _| {
+            let own = builtins.contains(&name.as_str()) && wanted_card(name);
+            own || cards.iter().any(|one| one.manifest.name == *name)
+        });
         before != (statuses.len(), chips.len())
     };
     if gone {
         show_statusbar(gui);
         gui.refresh();
     }
+    let ready = !gui.addons.targets.borrow().is_empty();
     for name in builtins {
-        if let Some(plugin) = gui.addons.builtins.get(name) {
-            ask_when_due(gui, name, plugin, Method::Statusbar);
+        let Some(plugin) = gui.addons.builtins.get(name) else {
+            continue;
+        };
+        for &method in gui.addons.builtins.methods(name) {
+            if method != Method::Card || (ready && wanted_card(name)) {
+                ask_when_due(gui, name, Arc::clone(&plugin), method);
+            }
         }
     }
-    let ready = !gui.addons.targets.borrow().is_empty();
     let cards = if ready { cards } else { Vec::new() };
     let wanted = status.into_iter().map(|one| (one, Method::Statusbar));
     filter::poll(gui);
@@ -296,8 +311,11 @@ fn answered(gui: &Gui, name: String, method: Method, answer: Result<Response, St
     match (method, answer) {
         (Method::Filter, Ok(found)) => filter::answered(gui, &name, &found),
         (Method::Card, Ok(found)) => {
-            let chips: BTreeMap<String, String> =
-                found.chips.into_iter().map(|one| (one.path, shortened(&one.text))).collect();
+            let mut chips: BTreeMap<String, Vec<ChipText>> = BTreeMap::new();
+            for one in found.chips {
+                let text = ChipText { text: shortened(&one.text), tone: one.tone };
+                chips.entry(one.path).or_default().push(text);
+            }
             let changed = gui.addons.chips.borrow().get(&name) != Some(&chips);
             if changed {
                 gui.addons.chips.borrow_mut().insert(name, chips);

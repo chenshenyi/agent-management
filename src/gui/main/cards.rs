@@ -5,46 +5,38 @@ use std::path::{Path, PathBuf};
 
 use slint::{Model as _, ModelRc, SharedString};
 
-use super::monitors::forge::{Forge, Lookup};
 use super::monitors::tracking::Tracking;
 use super::view::Frame;
 use super::view::list;
-use crate::gui::ui::{AgentRow, AppWindow, Row};
+use crate::gui::addons::ChipText;
+use crate::gui::ui::{AgentRow, AppWindow, CardChip, Row};
 use crate::model::panel::Display;
 use crate::model::session::PROVIDER;
 use crate::model::session::State;
 use crate::model::workspace::arrange;
 use crate::model::workspace::tree::{Item, Line};
-use am_forge::MrState;
 use am_plugin::Target;
 
 /// 卡片第二行的資訊用的設定與資料
 pub struct Chips<'data> {
     pub display: Display,
-    pub forge: &'data Forge,
     /// 移除了就不顯示
     pub tracking: Option<&'data Tracking>,
-    /// 外部 plugin 的字：資料夾 → 文字
-    pub extra: &'data BTreeMap<PathBuf, String>,
+    /// plugin 放在卡片上的小字：資料夾 → 一段段字
+    pub extra: &'data BTreeMap<PathBuf, Vec<ChipText>>,
 }
 
-fn merge_request(line: &Line, chips: &Chips<'_>) -> (String, i32) {
-    let (Item::Repository { path } | Item::Worktree { path, .. }) = &line.item else {
-        return (String::new(), 0);
+/// 卡片第二行 plugin 放的小字
+fn card_chips(line: &Line, chips: &Chips<'_>) -> ModelRc<CardChip> {
+    let found = match &line.item {
+        Item::Repository { path } | Item::Worktree { path, .. } => chips.extra.get(path),
+        Item::Folder { .. } | Item::Session { .. } | Item::Others => None,
     };
-    if !chips.display.mr || line.branch.is_empty() {
-        return (String::new(), 0);
-    }
-    let Lookup::Fetched(Some(found)) = chips.forge.get(path, &line.branch) else {
-        return (String::new(), 0);
-    };
-    let state = match found.state {
-        MrState::Open => 1,
-        MrState::Draft => 2,
-        MrState::Merged => 3,
-        MrState::Closed => 4,
-    };
-    (format!("#{} {}", found.number, found.state.label()), state)
+    let shown = found
+        .into_iter()
+        .flatten()
+        .map(|one| CardChip { text: one.text.as_str().into(), tone: one.tone.as_str().into() });
+    list(shown.collect())
 }
 
 /// 卡片第二行的分支：repo 顯示名稱加跟上游的差距；worktree 的名稱已經是分支，只顯示差距
@@ -176,7 +168,6 @@ fn row(card: &Card<'_>, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Gu
         Item::Worktree { .. } => "worktree",
     };
     let display = chips.display;
-    let (mr, mr_state) = merge_request(line, chips);
     // worktree 的名稱本來就是分支；不顯示分支時換成資料夾名稱
     let label = match &line.item {
         Item::Worktree { path, .. } if !display.branch => {
@@ -193,14 +184,7 @@ fn row(card: &Card<'_>, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Gu
         key: line.item.key().into(),
         is_root: line.item.key().strip_prefix("dir:").is_some_and(|path| roots.contains(Path::new(path))),
         branch: branch(line, chips),
-        extra: match &line.item {
-            Item::Repository { path } | Item::Worktree { path, .. } => {
-                chips.extra.get(path).map_or_default(|text| text.as_str().into())
-            }
-            Item::Folder { .. } | Item::Session { .. } | Item::Others => SharedString::new(),
-        },
-        mr: mr.into(),
-        mr_state,
+        chips: card_chips(line, chips),
         guides: i32::try_from(guide.mask).unwrap_or_default(),
         last: guide.last,
         shade: i32::try_from(guide.shade).unwrap_or_default(),

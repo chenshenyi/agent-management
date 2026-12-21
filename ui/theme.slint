@@ -89,6 +89,15 @@ export global Theme {
     // 程式碼（檔案畫面、回覆裡的程式碼區塊）
     out property <length> font-code: 12px;
     out property <length> indent: 16px;
+    // plugin 給的語意色對應到的顏色
+    public pure function tone(name: string) -> color {
+        return name == "success" ? Theme.success
+            : name == "accent" ? Theme.accent
+            : name == "danger" ? Theme.danger
+            : name == "warning" ? Theme.warning
+            : name == "muted" ? Theme.secondary
+            : Theme.tertiary;
+    }
     // 右側欄選到的列：每疊一層加一點，最多六層
     public pure function layer(count: int) -> color {
         return count <= 0 ? transparent : Theme.accent.with-alpha(min(count, 6) * 0.07);
@@ -96,6 +105,12 @@ export global Theme {
 }
 
 // 卡片裡的一個 agent（session）：是資料夾、repo、worktree 那張卡片的一部分，不是獨立的一列
+// 卡片上的一小段字；tone 是 plugin 給的語意色：success、accent、danger、warning、muted，空的是一般
+export struct CardChip {
+    text: string,
+    tone: string,
+}
+
 export struct AgentRow {
     key: string,
     label: string,
@@ -120,10 +135,8 @@ export struct Row {
     label: string,
     // 卡片第二行的小資訊：分支、MR（狀態 1 開啟 2 草稿 3 已合併 4 已關閉）、agent
     branch: string,
-    // 外部 plugin 放在卡片上的字
-    extra: string,
-    mr: string,
-    mr-state: int,
+    // plugin 放在卡片上的小字（內建的 MR 也是）：一段字加語意色
+    chips: [CardChip],
     agent: string,
     tag: string,
     kind: string,

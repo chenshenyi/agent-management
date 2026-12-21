@@ -1,6 +1,8 @@
 //! GitHub 上分支對應的 pull request（MR）：用使用者已經登入的 `gh` 唯讀查詢。
 //! 沒裝 `gh`、沒登入、沒有 GitHub remote、連不上都當作沒有，不報錯。
 
+pub mod cards;
+
 use std::io::Read as _;
 use std::path::Path;
 use std::process::Stdio;

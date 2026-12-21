@@ -31,7 +31,6 @@ use crate::model::workspace::tree::Snapshot;
 use am_core::problem::{Outcome, Problem};
 use main::cards::{self, Chips};
 use main::conversation::{reply, turns};
-use main::monitors::forge::Forge;
 use main::monitors::tracking::Tracking;
 use main::monitors::usage;
 use main::{completion, events, external, view};
@@ -77,7 +76,6 @@ struct Gui {
     /// 自己的弱參照，給延後的工作用
     me: RcWeak<Self>,
     /// 側欄卡片上的 MR（背景查，記在記憶體）
-    forge: Arc<Forge>,
     /// 側欄卡片上跟上游的差距
     tracking: Arc<Tracking>,
     usage: Arc<usage::Monitor>,
@@ -175,9 +173,6 @@ impl Gui {
                         mr: inspector.get_show_mr() && self.enabled("mr"),
                     };
                     let tracked = self.enabled("tracking");
-                    if display.mr {
-                        self.forge.want(cards::merge_request_targets(&frame));
-                    }
                     if display.branch && tracked {
                         self.tracking.want(cards::tracking_targets(&frame));
                     }
@@ -186,7 +181,7 @@ impl Gui {
                     self.addons.filter.set_targets(frame.all_targets.clone());
                     filters::fill(self);
                     let extra = self.addons.chips();
-                    let chips = Chips { display, forge: &self.forge, tracking, extra: &extra };
+                    let chips = Chips { display, tracking, extra: &extra };
                     let languages = self.languages.current(&self.context.borrow(), &window);
                     view::apply(&window, frame, &chips, &self.reply, &languages);
                 }
@@ -336,7 +331,6 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         pending_selection: Cell::default(),
         attachments: RefCell::default(),
         me: RcWeak::clone(me),
-        forge: Arc::default(),
         tracking: Arc::default(),
         usage: Arc::default(),
         completion: completion::State::default(),
