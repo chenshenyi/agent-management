@@ -100,11 +100,17 @@ impl Links {
 }
 
 /// 回覆或資料夾變了才重排：每次重讀都換掉的話，捲動位置會回到開頭
-pub fn show(state: &State, window: &AppWindow, replies: &[String], directory: &Path, languages: &Arc<Languages>) {
+pub fn show(
+    state: &State,
+    window: &AppWindow,
+    (question, replies): (&str, &[String]),
+    directory: &Path,
+    languages: &Arc<Languages>,
+) {
     let reply = window.global::<Reply<'_>>();
     let mut links = state.0.borrow_mut();
     // 用不會出現在文字裡的分隔字元接起來當快取的鍵
-    let source = replies.join("\u{1e}");
+    let source = format!("{question}\u{1d}{}", replies.join("\u{1e}"));
     if reply.get_source() == source.as_str() && links.directory == directory && Arc::ptr_eq(&links.languages, languages)
     {
         return;
@@ -112,6 +118,9 @@ pub fn show(state: &State, window: &AppWindow, replies: &[String], directory: &P
     let languages = Arc::clone(languages);
     *links = Links { directory: directory.to_path_buf(), files: Vec::new(), languages };
     reply.set_source(source.into());
+    // 送出的訊息也照 markdown 排；跟回覆共用同一份檔案連結編號
+    let asked: Vec<MarkdownBlock> = am_markdown::blocks(question).into_iter().map(|found| links.block(found)).collect();
+    sync(&reply.get_question_blocks(), asked, PartialEq::eq, |model| reply.set_question_blocks(model));
     // 一則一則切，沒收尾的程式碼區塊才不會吃到下一則；之間畫分隔線
     let mut blocks = Vec::new();
     for (index, one) in replies.iter().enumerate() {

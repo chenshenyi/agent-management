@@ -5,6 +5,8 @@ import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 import { PopupCard } from "../../controls/popup/popup-card.slint";
 import { Body, Caption } from "../../controls/field.slint";
+import { Features } from "../features.slint";
+import { Markdown, Reply } from "markdown.slint";
 
 export struct TurnEntry {
     // 第幾問（從 1 起）
@@ -122,11 +124,14 @@ export component Question inherits Card {
         }
         // 很長的訊息在框裡捲
         ScrollView {
-            height: min(160px, asked.preferred-height + 4px);
-            VerticalLayout {
+            height: min(160px, body.preferred-height + 4px);
+            body := VerticalLayout {
                 alignment: start;
-                asked := Body {
+                if !Features.markdown: asked := Body {
                     text: Conversation.question;
+                }
+                if Features.markdown: Markdown {
+                    blocks: Reply.question-blocks;
                 }
             }
         }

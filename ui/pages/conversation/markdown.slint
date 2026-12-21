@@ -24,6 +24,8 @@ export global Reply {
     // blocks 是哪一段文字排出來的
     in-out property <string> source;
     in property <[MarkdownBlock]> blocks;
+    // 送出的訊息排出來的區塊
+    in property <[MarkdownBlock]> question-blocks;
     callback open-link(string);
 }
 
@@ -93,8 +95,10 @@ component Rich inherits FocusScope {
 }
 
 export component Markdown inherits VerticalLayout {
+    // 預設是回覆的區塊
+    in property <[MarkdownBlock]> blocks: Reply.blocks;
     spacing: 10px;
-    for block in Reply.blocks: VerticalLayout {
+    for block in root.blocks: VerticalLayout {
         if block.kind == 0: Rich {
             text: block.styled;
         }

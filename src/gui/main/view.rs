@@ -184,7 +184,7 @@ pub fn apply(window: &AppWindow, frame: Frame, chips: &Chips<'_>, replies: &repl
     let empty = Page::default();
     let page = frame.detail.as_ref().map_or(&empty, |one| &one.page);
     turns::show(window, page);
-    reply::show(replies, window, &page.replies, &directory, languages);
+    reply::show(replies, window, (&page.question, &page.replies), &directory, languages);
     window.set_detail(frame.detail.map_or_default(detail));
 }
 
