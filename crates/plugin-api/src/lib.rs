@@ -75,6 +75,9 @@ pub struct Response {
     /// 分頁：輸入框的提示字（沒有是不顯示輸入框）與各列
     pub placeholder: String,
     pub rows: Vec<TabRow>,
+    /// 分頁：輸入框旁的篩選選單（`Action::section` 分組，`checked` 是開著的）與底部的按鈕
+    pub filters: Vec<Action>,
+    pub footer: Vec<Action>,
     /// 篩選：符合的路徑（要求裡的 `targets` 的子集）
     pub matches: Vec<String>,
     /// 請主程式在中間欄打開檔案（分頁的資料夾裡的）
@@ -90,6 +93,16 @@ pub struct TabRow {
     /// 右邊的小字
     pub detail: String,
     pub depth: u32,
+    /// 有值就在最前面畫勾選框（值是勾了沒有）；點它送出 `toggle` 動作
+    pub checked: Option<bool>,
+    /// 勾選框後面的小圖示：`question`、`eye`、`spinner`；空的不畫
+    pub icon: String,
+    /// 圖示轉圈（進行中）
+    pub spin: bool,
+    /// 圖示與文字的語意色：`success`、`accent`、`danger`、`warning`、`muted`；空的是一般
+    pub tone: String,
+    /// 右鍵選單
+    pub menu: Vec<Action>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -100,13 +113,16 @@ pub struct Open {
     pub line: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Action {
     pub id: String,
     pub title: String,
     /// 目前選中的那一項
     #[serde(default)]
     pub checked: bool,
+    /// 篩選選單裡的分組標題；其他地方不用
+    #[serde(default)]
+    pub section: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

@@ -62,14 +62,6 @@ export struct PastRow {
     managed: bool,
 }
 
-export struct TodoRow {
-    id: string,
-    text: string,
-    done: bool,
-    // todo、decision、review、running
-    kind: string,
-    depth: int,
-}
 
 export struct ChangeRow {
     header: bool,
@@ -108,11 +100,26 @@ export struct ExternalTab {
     title: string,
 }
 
+// 分頁列的右鍵選單項目、底部按鈕
+export struct ExternalAction {
+    id: string,
+    title: string,
+    checked: bool,
+    // 這一項是新一組的第一項時，這組的標題（右鍵選單不用）
+    heading: string,
+}
+
 export struct ExternalRow {
     id: string,
     text: string,
     detail: string,
     depth: int,
+    // -1 沒有勾選框，0 沒勾，1 勾了
+    check: int,
+    icon: string,
+    spin: bool,
+    tone: string,
+    menu: [ExternalAction],
 }
 
 export global Status {
@@ -136,9 +143,18 @@ export global Inspector {
     in property <string> external-placeholder;
     in-out property <string> external-input;
     in property <string> external-note;
+    // 沒有列時顯示的一句話
+    in property <string> external-empty;
+    in property <[FilterOption]> external-filters;
+    in property <int> external-filter-count;
+    in property <[ExternalAction]> external-footer;
     callback external-select(string);
     callback external-pick(string);
     callback external-typed(string);
+    // Enter：送出輸入框的字
+    callback external-submit(string);
+    // 列上的動作（第一個是列的代號，空的是不針對哪一列）
+    callback external-act(string, string);
     in-out property <bool> left-open: true;
     in-out property <bool> right-open: true;
     // 使用者設的側欄寬度；視窗太窄時畫面上的寬度會比這個小
@@ -197,19 +213,6 @@ export global Inspector {
     in-out property <bool> staged-open: true;
     in-out property <bool> unstaged-open: true;
 
-    // 待辦
-    in property <[TodoRow]> todos;
-    in property <string> todo-message;
-    in property <[FilterOption]> todo-filter;
-    in property <int> todo-filter-count;
-    callback todo-filter-toggled(string, bool);
-    callback todo-filter-cleared();
-    // 第二個參數是上一層的代號，空的是最上層
-    callback add-todo(string, string);
-    callback set-todo-kind(string, string);
-    callback toggle-todo(string, bool);
-    callback remove-todo(string);
-    callback clear-done-todos();
 
     // 中間欄的資料夾頁：這個資料夾的歷史對話
     in property <[PastRow]> past;

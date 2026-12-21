@@ -213,13 +213,7 @@ pub const PLUGINS: [Plugin; 36] = [
         "待辦",
         "每個資料夾一份巢狀待辦，agent 也能記",
         &["右側欄", "規劃"],
-        &[
-            "crates/features/todo/src/lib.rs",
-            "src/actions/todo.rs",
-            "src/cli/work/todo.rs",
-            "src/gui/inspector/tabs/todo.rs",
-            "ui/pages/inspector/todo.slint",
-        ],
+        &["crates/features/todo/src/lib.rs", "src/actions/todo.rs", "src/cli/work/todo.rs", "src/gui/addons/todo.rs"],
     ),
     plugin(
         "mr",

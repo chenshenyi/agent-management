@@ -71,7 +71,7 @@
 - 權限：`read:workspace`、`write:workspace`、`network`、`signal`、`exec:git|date|caffeinate|pgrep|kill`；規則在 `crates/features/market/src/sandbox.rs`。
 - 安裝：`cargo install --locked --path`，裝在 data 底下；釘住預覽時的 commit。git 只走 https、ssh、本機路徑。
 - 每次請求開一次行程：stdin 一個 JSON（`protocol`、`method`、`data`，視情況 `action`、`targets`），stdout 一個 JSON
-  （`text`、`lines`、`actions`、`message`、`chips`；分頁是 `placeholder`、`rows`、`open`）；10 秒沒結束就停掉，最多讀 64 KiB。
+  （`text`、`lines`、`actions`、`message`、`chips`；分頁是 `placeholder`、`rows`、`filters`、`footer`、`open`）；10 秒沒結束就停掉，最多讀 64 KiB。
   選填的 `active`（狀態列那一格標成作用中）與 `actions[].checked`（目前選中的項目）不給就是假。
 - 回答的型別在 `crates/plugin-api`，說明檔與請求的在 `crates/features/market/src/external.rs`。
 - 常駐連線（協定 3，`plugin.json` 寫 `"protocol": 3`）：一個 plugin 一個行程，一直開著。stdin 一行一個請求（欄位同上，多一個 `id`），
@@ -173,6 +173,16 @@ pub trait Plugin: Send {
 
 [rTerm](https://github.com/Kosava/rTerm) 是 Slint 加 `alacritty_terminal` 的現成例子。它是 GPL-3.0，只參考做法、不抄程式。
 
+## 分頁的列與動作
+
+分頁回答的 `rows` 每列可以有：`checked`（有值就畫勾選框，點它送 `toggle`）、`icon`（`question`、`eye`、`spinner`）、`spin`、
+`tone`（語意色，`muted` 是灰掉的完成項）、`menu`（右鍵選單；有 `section` 的項目是可勾的，`checked` 是目前選中）。
+回答另有 `filters`（輸入框旁的篩選選單，`section` 分組、`checked` 是開著的；使用者按了送 `<id>`，清除送 `filter-clear`）
+與 `footer`（底部的按鈕）。`lines` 在沒有列時顯示成一句話。
+
+主程式送給分頁 plugin 的請求用 `action`、`item`、`input`：點一列是只有 `item`；勾選框是 `toggle`＋`item`；右鍵選單、篩選、底部按鈕是它們的 `id`
+（右鍵選單帶 `item`）；輸入框按 Enter 是 `submit`＋`input`，送出後輸入框清空。不認得的 `action` 回 `message`（顯示成警告）。
+
 ## 內建功能的套件
 
 能脫離主程式的部分放在 `crates/features/<名稱>/`，共用的錯誤型別、XDG 位置與外部指令在 `crates/core/`；清單見 [development.md](development.md)。
@@ -184,7 +194,9 @@ pub trait Plugin: Send {
 ## 還沒做的
 
 1. 其他內建功能改走 `Plugin` 介面。目前的型別表達不了的：
-   - 右側欄分頁（文件、搜尋、Git、待辦、改動）：有勾選、拖曳、右鍵選單等，`TabRow` 只有一列文字。
+   - 右側欄分頁：**待辦已經走通用分頁**（內建 plugin，`gui/addons/todo.rs`，動作呼叫 `actions::todo`）。
+     文件、搜尋、Git、改動還沒有：它們要拖放、行內改名、暫存分區、commit 輸入框與取代預覽，通用分頁的列（勾選框、圖示、右鍵選單）表達不了。
+     改動快照（展開 commit、點檔案開 diff）也還要加「展開」與「開 diff」才行。
    - 用量、歷史對話、補完、引用、Markdown：掛在各自專屬的畫面上。
 2. 內建功能的命令與設定由各自的套件提供（現在在 `cli/` 與 `model/settings.rs`）。
 3. 終端機 plugin（常駐連線已經有了，還差畫面元件的事件回送）。同時改掉 README 與 CLAUDE.md 裡「不內嵌終端機」。

@@ -72,6 +72,7 @@ impl Plugin for Awake {
             id: if current == mode { "off" } else { id }.to_owned(),
             title: title.to_owned(),
             checked: current == mode,
+            ..Action::default()
         };
         let text = match current {
             AwakeMode::Off => "不休眠：關",

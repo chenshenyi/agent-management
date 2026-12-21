@@ -3,6 +3,7 @@
 pub mod filter;
 mod host;
 pub mod tab;
+mod todo;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -69,11 +70,17 @@ pub struct State {
     pub working: Cell<bool>,
 }
 
-impl Default for State {
-    fn default() -> Self {
+impl Debug for Done {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str("Done")
+    }
+}
+
+impl State {
+    pub fn new(context: &Context) -> Self {
         Self {
             results: mpsc::channel(),
-            builtins: host::Builtins::default(),
+            builtins: host::Builtins::new(context),
             asked: RefCell::default(),
             busy: RefCell::default(),
             statuses: RefCell::default(),
@@ -89,15 +96,7 @@ impl Default for State {
             working: Cell::default(),
         }
     }
-}
 
-impl Debug for Done {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str("Done")
-    }
-}
-
-impl State {
     /// 卡片上要顯示的小字：資料夾 → 各 plugin 的字，照 plugin 名稱的順序
     pub fn chips(&self) -> BTreeMap<PathBuf, Vec<ChipText>> {
         let mut joined: BTreeMap<PathBuf, Vec<ChipText>> = BTreeMap::new();

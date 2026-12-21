@@ -9,8 +9,8 @@ use super::{
     tabs::{changes, history, search},
     viewer, with_window,
 };
-use crate::gui::Gui;
 use crate::gui::ui::{AppWindow, Inspector};
+use crate::gui::{Gui, addons};
 use crate::model::panel::{
     Display, DisplayItem, GitSection, LEFT_WIDTH, Layout, ListStyle, RIGHT_WIDTH, SPLIT, SearchOptions, Side, Tab,
 };
@@ -21,7 +21,6 @@ pub fn layout_changed(gui: &Gui) {
         let tab = match inspector.get_tab() {
             1 => Tab::Search,
             2 => Tab::Git,
-            3 => Tab::Todo,
             4 => Tab::Snapshots,
             _ => Tab::Files,
         };
@@ -111,6 +110,12 @@ pub fn set_width(gui: &Gui, side: Side, width: u16) {
 }
 
 pub fn set_tab(gui: &Gui, tab: Tab) {
+    // 待辦是內建的分頁 plugin，走通用的分頁
+    if tab == Tab::Todo {
+        addons::tab::select(gui, "todo");
+        layout_changed(gui);
+        return;
+    }
     with_window(gui, |_, inspector| {
         inspector.set_right_open(true);
         inspector.set_external_tab(SharedString::new());
@@ -168,7 +173,8 @@ pub fn restore(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.set_left_width(f32::from(layout.left_width.clamp(LEFT_WIDTH.0, LEFT_WIDTH.1)));
     inspector.set_right_width(f32::from(layout.right_width.clamp(RIGHT_WIDTH.0, RIGHT_WIDTH.1)));
     inspector.set_tab(tab_index(layout.tab));
-    inspector.set_external_tab(layout.external_tab.unwrap_or_default().into());
+    let external = layout.external_tab.or_else(|| (layout.tab == Tab::Todo).then(|| "todo".to_owned()));
+    inspector.set_external_tab(external.unwrap_or_default().into());
     let search = layout.search;
     inspector.set_regex(search.regex);
     inspector.set_case_sensitive(search.case_sensitive);

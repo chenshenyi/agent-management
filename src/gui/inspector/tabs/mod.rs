@@ -6,4 +6,3 @@ pub mod history;
 pub mod ops;
 pub mod search;
 pub mod snapshots;
-pub mod todo;

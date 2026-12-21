@@ -1,54 +1,143 @@
-// 外部 plugin 的分頁：一個輸入框（plugin 要才有）加一串列
+// 分頁 plugin 的畫面：一個輸入框（plugin 要才有）加篩選選單，一串列（可以有勾選框、圖示、右鍵選單），底部的按鈕。
+// 內建的待辦與市集安裝的 plugin 共用；內容全部由 plugin 交出，這裡只畫
 
 import { ListView } from "std-widgets.slint";
-import { Inspector } from "state.slint";
+import { Inspector, ExternalRow } from "state.slint";
 import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle, Icon } from "../../controls/button.slint";
 import { Caption, TextField } from "../../controls/field.slint";
+import { FilterMenu, FilterOption } from "../../controls/filter/menu.slint";
+
+component Line inherits Rectangle {
+    in property <ExternalRow> entry;
+    private property <color> ink: root.entry.tone == "" ? Theme.text : Theme.tone(root.entry.tone);
+    height: max(root.entry.check >= 0 ? 32px : 24px, layout.preferred-height + 8px);
+    border-radius: Theme.radius-small;
+    background: touch.has-hover ? Theme.control : transparent;
+    accessible-role: button;
+    accessible-label: root.entry.text;
+    accessible-action-default => { Inspector.external-pick(root.entry.id); }
+    touch := TouchArea {
+        clicked => { Inspector.external-pick(root.entry.id); }
+    }
+    if root.entry.menu.length > 0: ContextMenuArea {
+        Menu {
+            for action in root.entry.menu: MenuItem {
+                title: action.title;
+                checkable: action.heading != "";
+                checked: action.checked;
+                activated => { Inspector.external-act(root.entry.id, action.id); }
+            }
+        }
+    }
+    layout := HorizontalLayout {
+        padding-left: 6px + min(root.entry.depth, 6) * Theme.indent;
+        padding-right: 6px;
+        spacing: 8px;
+        if root.entry.check >= 0: Rectangle {
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            border-radius: Theme.radius-row;
+            border-width: 1px;
+            border-color: root.entry.check == 1 ? Theme.accent : Theme.secondary;
+            background: root.entry.check == 1 ? Theme.accent : transparent;
+            accessible-role: checkbox;
+            accessible-checkable: true;
+            accessible-checked: root.entry.check == 1;
+            accessible-label: root.entry.text;
+            accessible-action-default => { Inspector.external-act(root.entry.id, "toggle"); }
+            if root.entry.check == 1: Icon {
+                icon: @image-url("../../icons/check.svg");
+                tint: Theme.on-accent;
+                size: 12px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { Inspector.external-act(root.entry.id, "toggle"); }
+            }
+        }
+        if root.entry.icon != "": Rectangle {
+            width: 14px;
+            Image {
+                source: root.entry.icon == "question" ? @image-url("../../icons/question.svg")
+                    : root.entry.icon == "eye" ? @image-url("../../icons/eye.svg")
+                    : @image-url("../../icons/spinner.svg");
+                colorize: root.ink;
+                width: 14px;
+                height: 14px;
+                y: (parent.height - self.height) / 2;
+                transform-rotation: root.entry.spin ? mod(animation-tick(), 900ms) / 900ms * 360deg : 0deg;
+            }
+        }
+        Text {
+            text: root.entry.text;
+            color: root.ink;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            wrap: word-wrap;
+        }
+        if root.entry.detail != "": Text {
+            text: root.entry.detail;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+    }
+}
 
 export component ExternalPane inherits VerticalLayout {
     spacing: 6px;
-    if Inspector.external-placeholder != "": TextField {
-        text: Inspector.external-input;
-        placeholder: Inspector.external-placeholder;
-        edited(text) => {
-            Inspector.external-input = text;
-            Inspector.external-typed(text);
+    if Inspector.external-placeholder != "": HorizontalLayout {
+        spacing: 6px;
+        TextField {
+            framed: false;
+            text: Inspector.external-input;
+            placeholder: Inspector.external-placeholder;
+            edited(text) => {
+                Inspector.external-input = text;
+                Inspector.external-typed(text);
+            }
+            accepted(text) => {
+                if (text != "") {
+                    Inspector.external-submit(text);
+                    Inspector.external-input = "";
+                    self.text = "";
+                }
+            }
+        }
+        if Inspector.external-filters.length > 0: FilterMenu {
+            y: (parent.height - self.height) / 2;
+            options: Inspector.external-filters;
+            count: Inspector.external-filter-count;
+            label: "篩選";
+            from-right: true;
+            toggled(key, on) => { Inspector.external-act("", key); }
+            cleared => { Inspector.external-act("", "filter-clear"); }
         }
     }
     if Inspector.external-note != "": Caption {
         text: Inspector.external-note;
         color: Theme.warning;
     }
+    if Inspector.external-empty != "": Caption {
+        text: Inspector.external-empty;
+    }
     ListView {
-        for row in Inspector.external-rows: Rectangle {
-            height: 24px;
-            border-radius: Theme.radius-small;
-            background: touch.has-hover ? Theme.control : transparent;
-            accessible-role: button;
-            accessible-label: row.text;
-            accessible-action-default => { Inspector.external-pick(row.id); }
-            touch := TouchArea {
-                clicked => { Inspector.external-pick(row.id); }
-            }
-            HorizontalLayout {
-                padding-left: 6px + row.depth * 12px;
-                padding-right: 6px;
-                spacing: 6px;
-                Text {
-                    text: row.text;
-                    color: Theme.text;
-                    font-size: Theme.font-body;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    horizontal-stretch: 1;
-                }
-                Text {
-                    text: row.detail;
-                    color: Theme.tertiary;
-                    font-size: Theme.font-small;
-                    vertical-alignment: center;
-                }
-            }
+        for row in Inspector.external-rows: Line {
+            entry: row;
+        }
+    }
+    if Inspector.external-footer.length > 0: HorizontalLayout {
+        alignment: end;
+        spacing: 4px;
+        for action in Inspector.external-footer: ActionButton {
+            text: action.title;
+            kind: ButtonStyle.ghost;
+            clicked => { Inspector.external-act("", action.id); }
         }
     }
 }

@@ -31,7 +31,7 @@ pub use layout::{
 pub use past::forget as forget_past;
 pub use tabs::files::{copy_folder_path, open_folder, open_terminal};
 pub use tabs::ops;
-use tabs::{changes, files, history, search, snapshots, todo};
+use tabs::{changes, files, history, search, snapshots};
 pub use viewer::render as render_view;
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
@@ -48,7 +48,6 @@ enum Load {
     View,
     Message,
     Past,
-    Todo,
     CommitFiles,
     Snapshots,
 }
@@ -77,7 +76,7 @@ pub struct State {
     closed_folders: BTreeSet<String>,
     /// 歷史列幾筆
     history_limit: usize,
-    generations: [u64; 9],
+    generations: [u64; 8],
     /// 檔案樹或 git 狀態正在讀
     reading: bool,
     started: Instant,
@@ -110,7 +109,7 @@ impl Default for State {
             changes: Vec::new(),
             closed_folders: BTreeSet::new(),
             history_limit: history::PAGE,
-            generations: [0; 9],
+            generations: [0; 8],
             reading: false,
             started: Instant::now(),
             spent: Duration::ZERO,
@@ -120,8 +119,8 @@ impl Default for State {
     }
 }
 
-const fn slot(generations: &mut [u64; 9], load: Load) -> &mut u64 {
-    let [files, search, git, view, message, past, todo, commit_files, snapshots] = generations;
+const fn slot(generations: &mut [u64; 8], load: Load) -> &mut u64 {
+    let [files, search, git, view, message, past, commit_files, snapshots] = generations;
     match load {
         Load::Files => files,
         Load::Search => search,
@@ -129,7 +128,6 @@ const fn slot(generations: &mut [u64; 9], load: Load) -> &mut u64 {
         Load::View => view,
         Load::Message => message,
         Load::Past => past,
-        Load::Todo => todo,
         Load::CommitFiles => commit_files,
         Load::Snapshots => snapshots,
     }
@@ -173,8 +171,12 @@ pub fn refresh(gui: &Gui) {
     if !inspector.get_right_open() || gui.inspector.borrow().target.is_none() {
         return;
     }
-    // 外部分頁不跟著定時重讀：內容在切換資料夾、點擊與打字時更新
-    if !inspector.get_external_tab().is_empty() {
+    // 外部分頁不跟著定時重讀：內容在切換資料夾、點擊與打字時更新；內建的待辦分頁很便宜，跟著讀（agent 隨時會加）
+    let external = inspector.get_external_tab();
+    if !external.is_empty() {
+        if external == "todo" {
+            addons::tab::refresh(gui, None, None);
+        }
         return;
     }
     let tab = inspector.get_tab();
@@ -186,8 +188,6 @@ pub fn refresh(gui: &Gui) {
         files::load_tree(gui);
     } else if tab == 2 {
         changes::load_status(gui);
-    } else if tab == 3 {
-        todo::reload(gui);
     } else if tab == 4 {
         snapshots::reload(gui);
     }
@@ -270,11 +270,10 @@ pub fn follow_selection(gui: &Gui) {
     changes::clear(gui);
     history::clear(gui);
     past::clear(gui);
-    todo::clear(gui);
     if gui.enabled("past") {
         past::reload(gui);
     }
-    addons::tab::refresh(gui, None);
+    addons::tab::refresh(gui, None, None);
     refresh(gui);
 }
 
@@ -309,6 +308,5 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     changes::bind(window, gui);
     history::bind(window, gui);
     past::bind(window, gui);
-    todo::bind(window, gui);
     viewer::bind(window, gui);
 }

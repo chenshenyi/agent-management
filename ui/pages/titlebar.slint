@@ -206,11 +206,10 @@ export component TitleBar inherits Rectangle {
                             if Features.todo: TabButton {
                                 icon: @image-url("../icons/todo.svg");
                                 text: "待辦";
-                                checked: Inspector.tab == 3 && Inspector.external-tab == "";
+                                checked: Inspector.external-tab == "todo";
                                 clicked => {
-                                    Inspector.external-tab = "";
-                                    Inspector.tab = 3;
-                                    Inspector.layout-changed();
+                                    // 待辦是內建的分頁 plugin，畫面走通用的分頁
+                                    Inspector.external-select("todo");
                                 }
                             }
                             if Inspector.session && Features.snapshots: TabButton {

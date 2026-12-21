@@ -2,7 +2,6 @@ import { Inspector } from "state.slint";
 import { FilesTab } from "files.slint";
 import { SearchTab } from "search.slint";
 import { ChangesTab } from "changes.slint";
-import { TodoTab } from "todo.slint";
 import { SnapshotsTab } from "snapshots.slint";
 import { ExternalPane } from "external.slint";
 import { Theme } from "../../theme.slint";
@@ -37,11 +36,6 @@ export component InspectorPanel inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
                 visible: Inspector.tab == 2 && Inspector.external-tab == "" && Inspector.root != "" && Features.git;
-            }
-            TodoTab {
-                width: parent.width;
-                height: parent.height;
-                visible: Inspector.tab == 3 && Inspector.external-tab == "" && Inspector.root != "" && Features.todo;
             }
             if Inspector.external-tab != "" && Inspector.root != "": ExternalPane {
                 width: parent.width;

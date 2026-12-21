@@ -48,6 +48,7 @@ impl Plugin for Status {
                 id: ACTIVITY_MONITOR.to_owned(),
                 title: "打開活動監視器…".to_owned(),
                 checked: false,
+                ..Action::default()
             }],
             ..Response::default()
         })
