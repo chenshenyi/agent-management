@@ -35,7 +35,7 @@
 | `bench/` | 假資料與壓測（獨立的 crate） |
 | `crates/core/` | 錯誤型別、XDG 位置與外部指令 |
 | `crates/plugin-api/` | `Plugin` 介面與 plugin 交給畫面的資料型別 |
-| `crates/features/` | `chat`（對話紀錄、權限確認、輸入框補完、反白引用、信任判斷）、`diff`（diff 與檔案內容變成畫面的行）、`explorer`（檔案樹、搜尋、取代、git 輸出的解析）、`forge`（`gh` 查 MR）、`git`（worktree、狀態、歷史、快照）、`highlight`（語法上色的引擎與內建語言定義）、`markdown`（把回覆切成排版用的區塊）、`market`（市集、外部 plugin 的協定與沙箱）、`system`（系統讀值、效能文字、不休眠）、`todo`、`usage`（token 用量與訂閱額度） |
+| `crates/features/` | `chat`（對話紀錄、權限確認、輸入框補完、反白引用、信任判斷）、`diff`（diff 與檔案內容變成畫面的行）、`explorer`（檔案樹、搜尋、取代、git 輸出的解析）、`forge`（`gh` 查 MR）、`git`（worktree、狀態、歷史、快照）、`highlight`（語法上色的引擎與內建語言定義）、`markdown`（把回覆切成排版用的區塊）、`theme`（主題檔：語意顏色名稱與預設主題）、`market`（市集、外部 plugin 的協定與沙箱）、`system`（系統讀值、效能文字、不休眠）、`todo`、`usage`（token 用量與訂閱額度） |
 | `crates/` 其他 | `ime`（輸入法修正）、`lines`（`Lines` 元件的資料與事件，不依賴 Slint）、`lines-demo`（示範視窗） |
 
 視窗的資料夾與右側欄在選取後 30 ms 才更新（先讓側欄上底色、清掉中間區），所以命令列送來的視窗命令用 `select_now`。

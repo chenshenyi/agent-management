@@ -13,10 +13,13 @@ pub mod view;
 use std::rc::Rc;
 
 use super::Gui;
+use super::theme;
 use super::ui::AppWindow;
 
 /// 主畫面的補完、篩選與用量的事件
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    // 第一次畫面出來之前先填好顏色
+    theme::refresh(gui);
     completion::bind(window, gui);
     monitors::usage::bind(window, gui);
     filters::bind(window, gui);

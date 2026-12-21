@@ -9,6 +9,7 @@ mod inspector;
 mod main;
 mod native;
 mod settings;
+mod theme;
 mod tick;
 mod ui;
 
@@ -88,6 +89,8 @@ struct Gui {
     turns: Arc<turns::Conversations>,
     /// 側欄選了哪些篩選（`actions::filter` 的代號）
     filters: RefCell<BTreeSet<String>>,
+    /// 目前填進畫面的主題
+    theme: theme::Applied,
     languages: highlight::Cache,
     panel: Panel,
     /// 持有期間命令列知道視窗開著
@@ -207,6 +210,10 @@ impl Gui {
 
     fn fill_form(&self) {
         features::apply(self);
+        if theme::refresh(self) {
+            // 檔案畫面的語法顏色跟著換
+            inspector::render_view(self);
+        }
         let Some(window) = self.window.upgrade() else {
             return;
         };
@@ -339,6 +346,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         reply: reply::State::default(),
         turns: Arc::default(),
         filters: RefCell::default(),
+        theme: theme::Applied::default(),
         languages: highlight::Cache::default(),
         panel,
         _window_lock: window_lock,

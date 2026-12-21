@@ -12,7 +12,7 @@ use crate::actions::inspect::open_file;
 use crate::actions::{Context, plugins};
 use crate::gui;
 use am_core::problem::{Outcome, Problem};
-use app::{panel, plugin, probe, settings, system, usage};
+use app::{panel, plugin, probe, settings, system, theme, usage};
 use output::Output;
 use work::{fileops, inspect, session, todo, workspace};
 
@@ -168,6 +168,9 @@ enum Action {
     /// 本程式的 plugin：功能清單、tag 與設定
     #[command(subcommand)]
     Plugin(plugin::Plugin),
+    /// 主題：列出、換一個、看全部顏色
+    #[command(subcommand)]
+    Theme(theme::Theme),
     /// 列出本程式在電腦上的位置
     Paths,
     /// 操作開著的視窗
@@ -239,6 +242,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::System { activity_monitor } => system::show(output, activity_monitor),
         Action::Commands { dir } => session::commands(&context, output, dir),
         Action::Plugin(action) => plugin::run(&context, output, action),
+        Action::Theme(action) => theme::run(&context, output, action),
         Action::Paths => settings::paths(&context, output),
         Action::Ui(action) => panel::ui(&context, action),
         Action::Probe => probe::probe(&context, output),

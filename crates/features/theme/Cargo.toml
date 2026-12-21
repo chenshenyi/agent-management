@@ -1,0 +1,17 @@
+[package]
+name = "am-theme"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "主題檔：語意化的顏色名稱，深色與淺色各一份"
+license = "MIT"
+publish = false
+
+[dependencies]
+# 主題檔的格式
+toml = "1.2.3"
+# 主題檔的內容
+serde = { version = "1.0.230", features = ["derive"] }
+
+[lints]
+workspace = true

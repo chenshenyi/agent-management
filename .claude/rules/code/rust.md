@@ -47,6 +47,8 @@ paths:
 
 - 畫面在 `ui/`；顏色、圓角、字級、間距、陰影都用 `Theme`（`ui/theme.slint`），不寫字面值；膠囊形狀用 `self.height / 2`。
   浮起來的面板（下拉、彈窗、狀態列小視窗）一律用 `controls/popup/popup-card.slint` 的 `PopupCard`；頁面裡的小標題用 `Subheading`。
+  新增顏色：先在 `crates/features/theme/default.toml`（深色、淺色各一個）與 `TOKENS` 加語意名稱，再加進 `ui/theme.slint` 的 `Colors` 與 `src/gui/theme.rs` 的 `fields!`；
+  不寫字面色碼，主題 plugin 才換得掉。
   Rust 要產生帶顏色的文字（語法上色、行內程式碼）時從 `Theme` 讀（`gui/highlight.rs` 的 `Palette`），不在 Rust 裡寫色碼。
   改完要看過截圖，深淺色都要能讀。
 - 按鈕、輸入框、下拉選單用 `ui/controls/` 的自繪元件，不用 std-widgets 的（只用 ScrollView、ListView、AboutSlint）。

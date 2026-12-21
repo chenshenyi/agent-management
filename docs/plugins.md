@@ -120,6 +120,18 @@ pub trait Plugin: Send {
 
 同一個行程裡的 plugin 沒有沙箱。命令列不經過這個介面，照舊呼叫套件裡的函式（`system`、`ui awake`、`plugin status｜action｜tab｜card`）。
 
+## 主題
+
+顏色一律從 `Theme`（`ui/theme.slint`）來，全部有語意名稱（`window`、`card`、`text`、`accent`、`success`、`syntax-keyword`、`git-added`…）。
+名稱清單在 `crates/features/theme` 的 `TOKENS`，預設主題是同一個資料夾的 `default.toml`（每個名稱深色、淺色各一個）；
+畫面的 `Colors` 與程式裡的 `fields!` 都要跟它一樣，不一樣測試會擋。
+
+主題 plugin 是 `data` 級：`contributes: ["theme"]`、`theme` 指向一份同格式的 TOML（`name`、`[dark]`、`[light]`），
+只寫想換的名稱，沒寫的用預設的；不認得的名稱、寫不對的顏色、超過 16 KiB 都擋下來。市集清單可以標 `"category": "theme"`，市集頁會分在「主題」底下。
+設定 `appearance.theme`（`default` 或主題 plugin 的名稱）；換了開著的視窗馬上跟著換，語法上色與行內程式碼的顏色也是。
+
+不能換的：`std-widgets` 的內部（捲軸）、`AboutSlint`（授權要求原樣顯示），以及疊在上色文字上面的 `Theme.hidden`（刻意看不見）。
+
 ## 語法上色
 
 引擎是 `am-highlight`（`synoptic`：只用 `regex`，比對時間跟長度成正比）。語言是一份 TOML：副檔名（也可以是檔名，例如 git hook）、markdown 標的名稱、`[like]`（沒有自己規則的副檔名借用引擎內建的哪一種，例如 `svg` 用 `xml`），

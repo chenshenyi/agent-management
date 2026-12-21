@@ -1,7 +1,7 @@
 //! 建置、安裝、解除安裝與權限。建置腳本是別人的程式，只在沙箱裡跑。
 
-use super::depends::{LANGUAGE_FILE, dependents, required};
-use super::market::{Preview, definition};
+use super::depends::{LANGUAGE_FILE, THEME_FILE, dependents, required};
+use super::market::{Preview, data_file, definition};
 use super::store::read;
 
 use super::set_enabled;
@@ -17,7 +17,7 @@ use super::store::write;
 use crate::actions::Context;
 use am_core::problem::Outcome;
 use am_core::problem::Problem;
-use am_market::external::Level;
+use am_market::external::{Extension, Level};
 use am_market::process;
 use am_market::sandbox;
 use std::env;
@@ -97,7 +97,8 @@ fn place(context: &Context, preview: &Preview, granted: &[String]) -> Outcome {
         let text = definition(&preview.source, &one.manifest)?;
         remove_directory(&destination)?;
         fs::create_dir_all(&destination).map_err(|error| Problem::io("建立", &destination, &error))?;
-        let file = destination.join(LANGUAGE_FILE);
+        let kind = data_file(&one.manifest).map(|(kind, _)| kind);
+        let file = destination.join(if kind == Some(Extension::Theme) { THEME_FILE } else { LANGUAGE_FILE });
         fs::write(&file, text).map_err(|error| Problem::io("寫入", &file, &error))?;
     } else {
         build(context, &preview.source, &one.manifest.name, &one.manifest.bin)?;

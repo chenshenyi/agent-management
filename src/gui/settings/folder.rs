@@ -11,7 +11,7 @@ use crate::actions::config::{self, Folder};
 use crate::model::settings::PAGES;
 
 /// 只在全域看得到的分頁
-const GLOBAL_PAGES: [&str; 4] = ["plugins", "market", "roots", "about"];
+const GLOBAL_PAGES: [&str; 5] = ["plugins", "theme", "market", "roots", "about"];
 
 /// 分頁清單與目前分頁的標題；在資料夾模式停在全域分頁時換到第一個
 pub fn pages(window: &AppWindow, folder: Option<&Path>) {

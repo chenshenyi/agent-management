@@ -89,9 +89,8 @@ fn content(source: &Source, target: Option<&Target>) -> Outcome<(Vec<Line>, Opti
 #[derive(Debug)]
 pub struct Content {
     lines: Vec<Line>,
-    /// 跟 `lines` 一一對應的上色片段，與上色用的顏色
+    /// 跟 `lines` 一一對應的上色片段
     colors: Vec<Spans>,
-    languages: Arc<Languages>,
     /// 收合中的檔案（commit 裡每個檔案有標頭）
     collapsed: BTreeSet<String>,
     /// 一行放得下幾欄（由視窗寬度算出）
@@ -102,14 +101,7 @@ pub struct Content {
 
 impl Default for Content {
     fn default() -> Self {
-        Self {
-            lines: Vec::new(),
-            colors: Vec::new(),
-            languages: Arc::default(),
-            collapsed: BTreeSet::new(),
-            columns: 100,
-            target: 0,
-        }
+        Self { lines: Vec::new(), colors: Vec::new(), collapsed: BTreeSet::new(), columns: 100, target: 0 }
     }
 }
 
@@ -188,6 +180,8 @@ fn row_colors(content: &Content, shown: &[&Line], wrapped: &[Line]) -> Vec<Spans
 
 /// 照目前的寬度與收合狀態重排顯示（折行、收合的檔案），標出要找的那一行
 pub fn render(gui: &Gui) {
+    // 顏色取現在的（換了主題要跟著換）
+    let palette = current_languages(gui).palette.clone();
     with_window(gui, |_, inspector| {
         let state = gui.inspector.borrow();
         let content = &state.view;
@@ -206,7 +200,7 @@ pub fn render(gui: &Gui) {
         let at = wanted.and_then(|number| wrapped.iter().position(|one| one.new == Some(number)));
         // 有檔案標頭時每個檔案是一張卡片：標頭是上緣、最後一行是下緣，檔案之間插一段空隙
         let colors = row_colors(content, &shown, &wrapped);
-        let (rows, highlight) = cards(&wrapped, &colors, &content.languages.palette, &content.collapsed, files > 0, at);
+        let (rows, highlight) = cards(&wrapped, &colors, &palette, &content.collapsed, files > 0, at);
         inspector.set_view_highlight(highlight.map_or(0, |index| i32::try_from(index.saturating_add(1)).unwrap_or(0)));
         inspector.set_view_lines(list(rows));
     });
@@ -308,7 +302,6 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         window.set_page(PAGE_VIEWER);
     });
     let languages = current_languages(gui);
-    gui.inspector.borrow_mut().view.languages = Arc::clone(&languages);
     load(
         gui,
         Load::View,

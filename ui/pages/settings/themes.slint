@@ -1,0 +1,61 @@
+// 設定的「主題」分頁：預設的與裝好的主題 plugin，挑一個套用
+
+import { Settings } from "state.slint";
+import { Divider } from "row.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Card } from "../../controls/card.slint";
+import { Body, Caption } from "../../controls/field.slint";
+
+// 一排代表色
+component Swatches inherits HorizontalLayout {
+    in property <[color]> colors;
+    spacing: 2px;
+    alignment: start;
+    for one in root.colors: Rectangle {
+        width: 18px;
+        height: 18px;
+        background: one;
+        border-radius: Theme.radius-row;
+        border-width: 1px;
+        border-color: Theme.border;
+    }
+}
+
+export component ThemesSection inherits VerticalLayout {
+    spacing: Theme.space-s;
+    Caption {
+        text: "主題換掉全部的顏色（含語法上色）；深色與淺色各有一組，跟著系統切。主題是不執行任何東西的資料 plugin，到「市集」安裝。";
+    }
+    Card {
+        VerticalLayout {
+            for row[index] in Settings.themes: VerticalLayout {
+                if index > 0: Divider { }
+                HorizontalLayout {
+                    padding: 12px;
+                    padding-left: 16px;
+                    spacing: Theme.space-m;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Body { text: row.title; }
+                        HorizontalLayout {
+                            spacing: Theme.space-m;
+                            Caption { text: "深色"; }
+                            Swatches { colors: row.dark; }
+                            Caption { text: "淺色"; }
+                            Swatches { colors: row.light; }
+                        }
+                    }
+                    ActionButton {
+                        text: row.current ? "使用中" : "套用";
+                        kind: row.current ? ButtonStyle.ghost : ButtonStyle.primary;
+                        enabled: !row.current;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { Settings.use-theme(row.id); }
+                    }
+                }
+            }
+        }
+    }
+}

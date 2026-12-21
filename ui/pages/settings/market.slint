@@ -5,7 +5,7 @@ import { Divider } from "row.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
-import { Body, Caption, TextField } from "../../controls/field.slint";
+import { Body, Caption, Subheading, TextField } from "../../controls/field.slint";
 
 export component MarketSection inherits VerticalLayout {
     spacing: 8px;
@@ -58,6 +58,31 @@ export component MarketSection inherits VerticalLayout {
     if Settings.offers.length > 0: Card {
         VerticalLayout {
             for offer[index] in Settings.offers: VerticalLayout {
+                if index > 0: Divider { }
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 16px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        Body { text: offer.spec; }
+                        Caption { text: offer.description; }
+                    }
+                    ActionButton {
+                        text: offer.installed ? "重新安裝" : "安裝";
+                        enabled: !Settings.market-busy;
+                        clicked => { Settings.install-plugin(offer.spec); }
+                    }
+                }
+            }
+        }
+    }
+    if Settings.theme-offers.length > 0: Subheading {
+        text: "主題";
+    }
+    if Settings.theme-offers.length > 0: Card {
+        VerticalLayout {
+            for offer[index] in Settings.theme-offers: VerticalLayout {
                 if index > 0: Divider { }
                 HorizontalLayout {
                     padding: 10px;

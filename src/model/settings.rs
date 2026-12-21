@@ -33,12 +33,13 @@ pub enum Kind {
 }
 
 /// 設定頁的分頁（右側欄列出來的）：代號與名稱
-pub const PAGES: [(&str, &str); 9] = [
+pub const PAGES: [(&str, &str); 10] = [
     ("terminal", "終端機"),
     ("run", "背景執行"),
     ("commit", "Commit 訊息"),
     ("open", "開啟方式"),
     ("plugins", "Plugins"),
+    ("theme", "主題"),
     ("market", "市集"),
     ("worktree", "Worktree 位置"),
     ("roots", "匯入的資料夾"),
@@ -52,6 +53,7 @@ pub enum Section {
     Open,
     Commit,
     Worktree,
+    Theme,
 }
 
 impl Section {
@@ -63,6 +65,7 @@ impl Section {
             Self::Open => "open",
             Self::Commit => "commit",
             Self::Worktree => "worktree",
+            Self::Theme => "theme",
         }
     }
 }
@@ -88,7 +91,7 @@ const fn setting(
     Setting { plugin, key, section, label, help, kind }
 }
 
-pub const SETTINGS: [Setting; 16] = [
+pub const SETTINGS: [Setting; 17] = [
     setting(("open-with", "terminal.app"), Section::Terminal, "終端機 App", "「終端機」以外的沒有實測過", Kind::App),
     setting(
         ("open-with", "terminal.command"),
@@ -158,6 +161,13 @@ pub const SETTINGS: [Setting; 16] = [
         Kind::Text,
     ),
     setting(
+        ("theme", "appearance.theme"),
+        Section::Theme,
+        "主題",
+        "default 或裝好的主題 plugin 的名稱；在「主題」頁挑",
+        Kind::Text,
+    ),
+    setting(
         ("ai-commit", "commit.model"),
         Section::Commit,
         "模型",
@@ -193,6 +203,7 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
         "commit.model" => one(&config.commit.model),
         "commit.prompt" => one(&config.commit.prompt),
         "worktree.location" => one(&config.worktree.location),
+        "appearance.theme" => one(&config.appearance.theme),
         DISABLED => config.plugins.disabled.clone(),
         _ => {
             if let Some(id) = key.strip_prefix(TAGS_PREFIX) {

@@ -28,6 +28,9 @@ pub struct Listed {
     pub source: String,
     #[serde(default)]
     pub description: String,
+    /// 市集上的分類（例：`theme`）；沒寫是一般 plugin
+    #[serde(default)]
+    pub category: String,
 }
 
 /// plugin 能放東西的地方
@@ -42,6 +45,8 @@ pub enum Extension {
     Tab,
     /// 一個語言的語法上色（只限 `data` 級）
     Language,
+    /// 一個主題（只限 `data` 級）：一份語意色彩檔
+    Theme,
     /// 側欄篩選的一個選項（回答哪些 repo 與 worktree 符合）
     Filter,
 }
@@ -102,6 +107,9 @@ pub struct Manifest {
     /// `data` 級的語言定義檔（plugin 資料夾裡的相對路徑）
     #[serde(default)]
     pub language: String,
+    /// `data` 級：主題檔的路徑
+    #[serde(default)]
+    pub theme: String,
     #[serde(default)]
     pub requires: Vec<Requirement>,
     pub contributes: Vec<Extension>,

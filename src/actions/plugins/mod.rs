@@ -6,7 +6,7 @@ mod market;
 mod run;
 mod store;
 
-pub use depends::{active, languages, required};
+pub use depends::{active, languages, required, themes};
 pub use install::{Consent, install, set_grant, uninstall};
 pub use market::{Preview, add, listed, preview, refresh, remove};
 pub use run::ask;

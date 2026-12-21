@@ -6,4 +6,5 @@ pub mod plugin;
 pub mod probe;
 pub mod settings;
 pub mod system;
+pub mod theme;
 pub mod usage;

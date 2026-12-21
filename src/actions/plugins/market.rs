@@ -28,6 +28,7 @@ use am_market::external::valid_name;
 use am_market::external::valid_source;
 use am_market::process;
 use am_market::sandbox;
+use am_theme::Theme;
 use semver::VersionReq;
 use std::fs;
 use std::path::Path;
@@ -171,19 +172,29 @@ fn check(manifest: &Manifest, name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// `data` 級的檔案：語言定義或主題。回傳（種類、位置）
+pub(super) fn data_file(manifest: &Manifest) -> Option<(Extension, &str)> {
+    match manifest.contributes.as_slice() {
+        [Extension::Language] => Some((Extension::Language, &manifest.language)),
+        [Extension::Theme] => Some((Extension::Theme, &manifest.theme)),
+        _ => None,
+    }
+}
+
 /// 各級能宣告的東西
 fn level(manifest: &Manifest) -> Result<(), String> {
-    let language = manifest.contributes.contains(&Extension::Language);
     if manifest.level == Level::Data {
-        let only_language = manifest.contributes.iter().all(|one| *one == Extension::Language);
         let nothing_to_run = manifest.bin.is_empty() && manifest.permissions.is_empty() && manifest.replaces.is_none();
-        if !only_language || !nothing_to_run || !valid_source(&manifest.language) {
-            return Err("data 級只能貢獻 language（指定檔案），不能有 bin、permissions 或 replaces".to_owned());
+        if !nothing_to_run || !data_file(manifest).is_some_and(|(_, file)| valid_source(file)) {
+            return Err(
+                "data 級只能貢獻一個 language 或 theme（指定檔案），不能有 bin、permissions 或 replaces".to_owned()
+            );
         }
         return Ok(());
     }
-    if language || !valid_name(&manifest.bin) {
-        return Err(format!("{MANIFEST_FILE} 的 bin 不對，或非 data 級宣告了 language"));
+    let data_only = manifest.contributes.iter().any(|one| matches!(one, Extension::Language | Extension::Theme));
+    if data_only || !valid_name(&manifest.bin) {
+        return Err(format!("{MANIFEST_FILE} 的 bin 不對，或非 data 級宣告了 language／theme"));
     }
     if manifest.level == Level::Full && !manifest.permissions.is_empty() {
         return Err("full 級不受沙箱限制，不要列 permissions".to_owned());
@@ -191,15 +202,21 @@ fn level(manifest: &Manifest) -> Result<(), String> {
     Ok(())
 }
 
-/// 讀 `data` 級的定義檔並檢查
+/// 讀 `data` 級的檔案並檢查
 pub(super) fn definition(source: &Path, manifest: &Manifest) -> Outcome<String> {
-    let file = source.join(&manifest.language);
+    let (kind, name) =
+        data_file(manifest).ok_or_else(|| Problem::Refused("data 級要有 language 或 theme".to_owned()))?;
+    let file = source.join(name);
     let found = fs::symlink_metadata(&file).map_err(|error| Problem::io("讀取", &file, &error))?;
     if !found.is_file() || found.len() > DEFINITION_BYTES {
-        return Err(Problem::Refused(format!("{} 要是 64 KiB 以內的一般檔案", manifest.language)));
+        return Err(Problem::Refused(format!("{name} 要是 64 KiB 以內的一般檔案")));
     }
     let text = fs::read_to_string(&file).map_err(|error| Problem::io("讀取", &file, &error))?;
-    Definition::parse(&text).map_err(Problem::Refused)?;
+    if kind == Extension::Theme {
+        drop(Theme::parse(&text).map_err(Problem::Refused)?);
+    } else {
+        drop(Definition::parse(&text).map_err(Problem::Refused)?);
+    }
     Ok(text)
 }
 

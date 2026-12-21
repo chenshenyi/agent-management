@@ -4,6 +4,7 @@ mod folder;
 mod market;
 mod plugins;
 mod rows;
+mod themes;
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -53,6 +54,7 @@ pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
     fill_rows(gui, window)?;
     folder::fill(gui, window);
     plugins::fill(gui, window);
+    themes::fill(gui, window);
     fill_workspace(gui, window)
 }
 
@@ -252,6 +254,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             target.select("");
         }
     });
+    themes::bind(window, gui);
     on!(settings, on_trust_folder, |target, shown| trust(&target, &shown));
     on!(settings, on_remove_worktree, |target, shown, path| remove_worktree(&target, &shown, &path));
     on!(settings, on_save, |target, shown| save(&target, &shown));

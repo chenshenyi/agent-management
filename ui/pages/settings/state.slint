@@ -63,6 +63,15 @@ export struct OfferRow {
     installed: bool,
 }
 
+// 主題頁的一個主題：名稱、是不是現在用的、深色與淺色各幾個代表色
+export struct ThemeRow {
+    id: string,
+    title: string,
+    current: bool,
+    dark: [color],
+    light: [color],
+}
+
 export struct RootRow {
     path: string,
     label: string,
@@ -87,6 +96,9 @@ export global Settings {
     in property <[PluginRow]> plugins;
     // 不能移除的核心功能：列在清單最上面，自己一個區塊
     in property <[PluginRow]> core-plugins;
+    // 主題頁
+    in property <[ThemeRow]> themes;
+    callback use-theme(string);
     in property <[string]> tags;
     in-out property <int> tag-index;
     in-out property <string> search;
@@ -103,6 +115,8 @@ export global Settings {
     callback set-plugin-enabled(string, bool);
     in property <[MarketRow]> markets;
     in property <[OfferRow]> offers;
+    // 市集裡分類是主題的
+    in property <[OfferRow]> theme-offers;
     in property <bool> market-busy;
     in-out property <string> market-source;
     callback add-market(string);

@@ -17,18 +17,20 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     let context = gui.context.borrow();
     let installed = market::by_name(&context);
     let known = market::marketplaces(&context).unwrap_or_default();
-    let mut offers = Vec::new();
+    let (mut offers, mut theme_offers) = (Vec::new(), Vec::new());
     for one in &known {
         for listed in market::listed(&context, &one.name).unwrap_or_default() {
-            offers.push(OfferRow {
+            let row = OfferRow {
                 installed: installed.contains_key(&listed.name),
                 spec: format!("{}@{}", listed.name, one.name).into(),
-                description: listed.description.into(),
-            });
+                description: listed.description.clone().into(),
+            };
+            if listed.category == "theme" { theme_offers.push(row) } else { offers.push(row) }
         }
     }
     let settings = window.global::<Settings<'_>>();
     settings.set_offers(list(offers));
+    settings.set_theme_offers(list(theme_offers));
     let markets = known.iter().map(|one| MarketRow { name: one.name.as_str().into(), url: one.url.as_str().into() });
     settings.set_markets(list(markets.collect()));
 }

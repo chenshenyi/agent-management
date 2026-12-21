@@ -4,6 +4,7 @@ import { PageRow, PluginRow, RootRow, SettingRow, Settings, WorktreeLine } from 
 import { Divider, SettingCard } from "row.slint";
 import { PluginsSection } from "plugins.slint";
 import { MarketSection } from "market.slint";
+import { ThemesSection } from "themes.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
@@ -79,6 +80,7 @@ export component SettingsPage inherits Rectangle {
                 }
                 if Settings.section == "plugins": PluginsSection { }
                 if Settings.section == "market": MarketSection { }
+                if Settings.section == "theme": ThemesSection { }
 
                 if Settings.section == "worktree": Subheading {
                     text: "Worktree";

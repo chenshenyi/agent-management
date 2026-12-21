@@ -21,6 +21,7 @@ use crate::model::plugins::size_text;
 use crate::model::settings::{DISABLED, SETTINGS, TAGS_PREFIX, change};
 use crate::system::config::Plugins;
 use am_core::problem::Problem;
+use am_market::external::Extension;
 use am_market::sandbox;
 
 /// tag 下拉選單的第一項
@@ -67,6 +68,10 @@ pub fn filter(gui: &Gui, window: &AppWindow) {
     let external = installer::installed(&gui.context.borrow());
     let external = external.iter().filter(|one| {
         let manifest = &one.manifest;
+        // 主題在自己的分頁
+        if manifest.contributes == [Extension::Theme] {
+            return false;
+        }
         let own = plugins.tags.get(&manifest.name).unwrap_or(&manifest.tags);
         matches(&[&manifest.name, &manifest.title, &manifest.description], own, &tag, &query)
     });

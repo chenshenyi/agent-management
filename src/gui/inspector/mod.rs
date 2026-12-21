@@ -32,6 +32,7 @@ pub use past::forget as forget_past;
 pub use tabs::files::{open_folder, open_terminal};
 pub use tabs::ops;
 use tabs::{changes, files, history, search, snapshots, todo};
+pub use viewer::render as render_view;
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
 const REFRESH: Duration = Duration::from_secs(3);

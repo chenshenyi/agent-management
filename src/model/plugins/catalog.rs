@@ -30,7 +30,7 @@ const fn language(id: &'static str, title: &'static str, sources: &'static [&'st
     Plugin { id, title, description: "這個語言的語法上色", tags, sources, requires: &["highlight"] }
 }
 
-pub const PLUGINS: [Plugin; 35] = [
+pub const PLUGINS: [Plugin; 36] = [
     plugin(
         "agent",
         "背景執行",
@@ -116,6 +116,19 @@ pub const PLUGINS: [Plugin; 35] = [
             "crates/features/chat/src/turns.rs",
             "src/gui/main/conversation/turns.rs",
             "ui/pages/conversation/turns.slint",
+        ],
+    ),
+    plugin(
+        "theme",
+        "主題",
+        "顏色換成別的主題：預設的與裝好的主題 plugin；全部語意化，語法上色也跟著換",
+        &["外觀", "設定"],
+        &[
+            "crates/features/theme/src/lib.rs",
+            "crates/features/theme/default.toml",
+            "src/actions/theme.rs",
+            "src/gui/theme.rs",
+            "ui/theme.slint",
         ],
     ),
     plugin(

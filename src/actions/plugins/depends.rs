@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::fs;
 
 use am_core::problem::{Outcome, Problem};
-use am_market::external::{Level, Requirement};
+use am_market::external::{Extension, Level, Requirement};
 use semver::{Version, VersionReq};
 
 use super::market::{Preview, preview};
@@ -14,6 +14,8 @@ use crate::model::plugins;
 
 /// 語言定義在安裝位置的檔名
 pub(super) const LANGUAGE_FILE: &str = "language.toml";
+/// 主題在安裝位置的檔名
+pub(super) const THEME_FILE: &str = "theme.toml";
 
 fn matches(requirement: &Requirement, version: &str) -> bool {
     let Ok(wanted) = VersionReq::parse(&requirement.version) else {
@@ -100,9 +102,22 @@ pub fn required(context: &Context, target: &Preview) -> Outcome<Vec<Preview>> {
     Ok(order)
 }
 
+/// 啟用中的主題 plugin：（名稱、標題、主題檔內容）
+pub fn themes(context: &Context) -> Vec<(String, String, String)> {
+    let all = installed(context);
+    let wanted = all.iter().filter(|one| one.manifest.contributes == [Extension::Theme] && active(context, &all, one));
+    wanted
+        .filter_map(|one| {
+            let text = fs::read_to_string(home(context, &one.manifest.name).join(THEME_FILE)).ok()?;
+            Some((one.manifest.name.clone(), one.manifest.title.clone(), text))
+        })
+        .collect()
+}
+
 /// 啟用中的語言 plugin 的定義檔內容
 pub fn languages(context: &Context) -> Vec<String> {
     let all = installed(context);
-    let wanted = all.iter().filter(|one| one.manifest.level == Level::Data && active(context, &all, one));
+    let wanted =
+        all.iter().filter(|one| one.manifest.contributes == [Extension::Language] && active(context, &all, one));
     wanted.filter_map(|one| fs::read_to_string(home(context, &one.manifest.name).join(LANGUAGE_FILE)).ok()).collect()
 }

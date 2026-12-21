@@ -11,7 +11,7 @@ use crate::system::config::Config;
 /// 資料夾裡的設定檔名
 pub const FOLDER_FILE: &str = ".agent-management.toml";
 /// 只能放在全域設定的區段：資料夾的設定檔寫了也不看
-const GLOBAL_ONLY: [&str; 1] = ["plugins"];
+const GLOBAL_ONLY: [&str; 2] = ["plugins", "appearance"];
 
 /// 一個資料夾的設定
 #[derive(Debug, Clone)]

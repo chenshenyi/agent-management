@@ -48,6 +48,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 某個資料夾的設定（點側欄的資料夾或 repo） | `config --dir <資料夾> list｜get｜set｜unset`（`--dir` 要在子命令前面） | `source` 是 `預設`、`全域` 或資料夾 |
 | 信任不是本程式寫的資料夾設定檔 | `config --dir <資料夾> trust [--yes]`（沒帶 `--yes` 只顯示內容，結束碼 3） | |
 | 設定的 Plugins 分頁：清單、依 tag 篩選、搜尋 | `plugin list [--tag <tag>] [--search <字>]` | `[{id, title, description, tags, lines, settings, sources}]` |
+| 設定的「主題」分頁：列出、換、看全部顏色 | `theme list｜use <名稱>｜show [名稱]` | `list`：`[{name, title, current}]`；`show`：`{name, dark, light}` |
 | 一個 plugin 的頁面 | `plugin show <id>` | 同上的一筆 |
 | 移除、加回 | `plugin disable <id>`、`plugin enable <id>`（移除的功能，它的命令結束碼 3） | |
 | 市集：加入、清單、更新、移除 | `plugin marketplace add <來源>｜list｜update <名稱>｜remove <名稱>` | `list`：`[{name, url, plugins: [{name, source, description}]}]` |

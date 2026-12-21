@@ -22,6 +22,15 @@ pub struct Config {
     pub commit: CommitMessage,
     pub plugins: Plugins,
     pub worktree: WorktreeSettings,
+    pub appearance: Appearance,
+}
+
+/// 外觀
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Appearance {
+    /// 主題的名稱：`default`（預設）或裝好的主題 plugin；空的是預設
+    pub theme: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]

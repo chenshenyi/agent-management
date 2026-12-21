@@ -9,6 +9,7 @@ pub mod plugins;
 pub mod session;
 pub mod snapshot;
 pub mod system;
+pub mod theme;
 pub mod todo;
 pub mod usage;
 pub mod worktree;

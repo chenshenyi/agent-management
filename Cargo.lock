@@ -148,6 +148,7 @@ dependencies = [
  "am-market",
  "am-plugin",
  "am-system",
+ "am-theme",
  "am-todo",
  "am-usage",
  "clap",
@@ -319,6 +320,14 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-io-kit",
  "serde",
+]
+
+[[package]]
+name = "am-theme"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml",
 ]
 
 [[package]]
