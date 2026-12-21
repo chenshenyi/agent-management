@@ -225,6 +225,28 @@ mod tests {
 }
 
 #[cfg(test)]
+mod behaviour {
+    use super::{Block, blocks, decorate};
+
+    #[test]
+    fn tables_and_strikethrough_are_understood() {
+        assert!(blocks("|a|b|\n|-|-|\n|1|2|").iter().any(|block| matches!(block, Block::Table(_))));
+        let text = blocks("~~gone~~");
+        assert!(matches!(text.as_slice(), [Block::Text(_)]));
+    }
+
+    #[test]
+    fn only_path_like_words_ask_for_a_file_link() {
+        let mut asked = Vec::new();
+        drop(decorate("see src/a.rs and http://x.com/a and plain", "#fff", |word| {
+            asked.push(word.to_owned());
+            None
+        }));
+        assert_eq!(asked, ["src/a.rs"]);
+    }
+}
+
+#[cfg(test)]
 mod properties {
     use proptest::prelude::*;
 

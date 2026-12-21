@@ -202,6 +202,24 @@ mod tests {
     }
 
     #[test]
+    fn size_and_name_limits_are_exact() {
+        let padded = |size: usize| {
+            let head = "name = \"x\"\n#";
+            format!("{head}{}", "a".repeat(size - head.len()))
+        };
+        assert!(Theme::parse(&padded(16 * 1024)).is_ok());
+        assert!(Theme::parse(&padded(16 * 1024 + 1)).unwrap_err().contains("太大"));
+        assert!(Theme::parse(&format!("name = \"{}\"", "名".repeat(40))).is_ok());
+        assert!(Theme::parse(&format!("name = \"{}\"", "名".repeat(41))).is_err());
+    }
+
+    #[test]
+    fn the_muted_accent_is_derived_too() {
+        let rose = Theme::parse("name = \"r\"\n[dark]\naccent = \"#ff3366\"").unwrap().over(&Theme::builtin());
+        assert_eq!(rose.dark["accent-muted"], [255, 0x33, 0x66, 0xb0]);
+    }
+
+    #[test]
     fn colors_come_in_three_shapes_and_nothing_else() {
         assert_eq!(parse_color("#fff"), Ok([255, 255, 255, 255]));
         assert_eq!(parse_color("#1c1c1e"), Ok([0x1c, 0x1c, 0x1e, 255]));

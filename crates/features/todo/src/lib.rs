@@ -261,6 +261,7 @@ impl TodoFile {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::path::Path;
 
     use super::{Item, Kind, TodoFile, View, find, outline, remove_where, visible};
@@ -282,6 +283,34 @@ mod tests {
 
     fn shape(items: &[Item]) -> Vec<(usize, &str)> {
         outline(items).into_iter().map(|(depth, one)| (depth, one.id.as_str())).collect()
+    }
+
+    #[test]
+    fn open_in_counts_only_unfinished_items_of_the_kind() {
+        use super::Todos;
+        let mut done = item("d");
+        done.done = true;
+        let mut decision = item("e");
+        decision.kind = Kind::Decision;
+        let mut todos = Todos::default();
+        todos.lists.insert("/a".into(), vec![done.clone()]);
+        todos.lists.insert("/b".into(), vec![item("b")]);
+        todos.lists.insert("/c".into(), vec![done, decision]);
+        let names = |kind| todos.open_in(kind).into_iter().map(|path| path.display().to_string()).collect::<Vec<_>>();
+        assert_eq!(names(None), ["/b", "/c"]);
+        assert_eq!(names(Some(Kind::Decision)), ["/c"]);
+        assert_eq!(names(Some(Kind::Review)), Vec::<String>::new());
+    }
+
+    #[test]
+    fn kinds_have_distinct_labels_and_an_empty_view_is_empty() {
+        let labels: BTreeSet<&str> = Kind::ALL.iter().map(|kind| kind.label()).collect();
+        assert_eq!(labels.len(), Kind::ALL.len());
+        assert!(labels.iter().all(|label| !label.is_empty()));
+        assert!(View::default().is_empty());
+        assert!(!View::parse(["done"]).unwrap().is_empty() && !View::parse(["kind:todo"]).unwrap().is_empty());
+        let mut items = vec![item("a"), item("b"), item("c")];
+        assert_eq!(remove_where(&mut items, |one| one.id != "b"), 2);
     }
 
     #[test]

@@ -93,6 +93,15 @@ mod tests {
     }
 
     #[test]
+    fn middle_gray_on_white_is_the_known_ratio() {
+        // 0x77 的灰在白底上是 WCAG 常拿來舉例的 4.48:1
+        let seen = ratio([0x77, 0x77, 0x77, 255], [255, 255, 255, 255]);
+        assert!((seen - 4.48).abs() < 0.02, "{seen}");
+        // 深色那一段（<= 0.03928）走線性公式
+        assert!(ratio([5, 5, 5, 255], [0, 0, 0, 255]) < 1.2);
+    }
+
+    #[test]
     fn the_default_theme_passes() {
         assert_eq!(problems(&Theme::builtin()), Vec::<String>::new());
     }
