@@ -24,13 +24,7 @@ const fn plugin(
     Plugin { id, title, description, tags, sources, requires: &[] }
 }
 
-/// 一個語言：資料檔，靠語法上色的引擎
-const fn language(id: &'static str, title: &'static str, sources: &'static [&'static str]) -> Plugin {
-    let tags = &["語法上色"];
-    Plugin { id, title, description: "這個語言的語法上色", tags, sources, requires: &["highlight"] }
-}
-
-pub const PLUGINS: [Plugin; 36] = [
+pub const PLUGINS: [Plugin; 22] = [
     plugin(
         "agent",
         "背景執行",
@@ -85,28 +79,10 @@ pub const PLUGINS: [Plugin; 36] = [
     plugin(
         "highlight",
         "語法上色",
-        "檔案畫面與回覆裡的程式碼上色；語言各是一個 plugin",
+        "檔案畫面與回覆裡的程式碼上色引擎；語言各是市集裡的資料型 plugin（`lang-*`）",
         &["中間區", "語法上色"],
         &["crates/features/highlight/src/lib.rs", "src/gui/highlight.rs"],
     ),
-    language("lang-rust", "Rust", &["crates/features/highlight/languages/code/rust.toml"]),
-    language("lang-python", "Python", &["crates/features/highlight/languages/code/python.toml"]),
-    language(
-        "lang-javascript",
-        "JavaScript／TypeScript",
-        &["crates/features/highlight/languages/code/javascript.toml"],
-    ),
-    language("lang-c", "C／C++／Objective-C", &["crates/features/highlight/languages/code/c.toml"]),
-    language("lang-shell", "Shell", &["crates/features/highlight/languages/code/shell.toml"]),
-    language("lang-go", "Go", &["crates/features/highlight/languages/code/go.toml"]),
-    language("lang-swift", "Swift", &["crates/features/highlight/languages/code/swift.toml"]),
-    language("lang-web", "HTML／CSS／XML", &["crates/features/highlight/languages/text/web.toml"]),
-    language("lang-config", "JSON／TOML／YAML", &["crates/features/highlight/languages/text/config.toml"]),
-    language("lang-markdown", "Markdown", &["crates/features/highlight/languages/text/markdown.toml"]),
-    language("lang-lean", "Lean 4", &["crates/features/highlight/languages/code/lean.toml"]),
-    language("lang-slint", "Slint", &["crates/features/highlight/languages/code/slint.toml"]),
-    language("lang-ignore", ".gitignore 等", &["crates/features/highlight/languages/text/ignore.toml"]),
-    language("lang-other", "其他語言", &["crates/features/highlight/languages/code/other.toml"]),
     plugin(
         "turns",
         "對話分頁",

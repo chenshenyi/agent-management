@@ -111,18 +111,7 @@ pub fn parse_tags(text: &str) -> Vec<String> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Config, PLUGINS, Tags, all_tags, entries, filtered, parse_tags};
-
-    #[test]
-    fn removing_a_requirement_turns_off_what_needs_it() {
-        let mut config = Config::default();
-        assert!(super::enabled(&config, "lang-rust"));
-        config.plugins.disabled.push("highlight".to_owned());
-        assert!(!super::enabled(&config, "lang-rust") && !super::enabled(&config, "highlight"));
-        assert!(super::enabled(&config, "todo"));
-        config.plugins.disabled = vec!["lang-rust".to_owned()];
-        assert!(!super::enabled(&config, "lang-rust") && super::enabled(&config, "highlight"));
-    }
+    use super::{PLUGINS, Tags, all_tags, entries, filtered, parse_tags};
 
     #[test]
     fn requirements_exist_and_do_not_loop() {

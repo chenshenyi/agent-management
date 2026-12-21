@@ -54,7 +54,7 @@
 - 程式碼的共用交給 cargo：plugin 之間共用的部分做成 library crate，用 path 相依。市集的一個 commit 就把版本全部釘住，不需要另一套版本求解。
 - 執行時的相依 cargo 管不到（啟用、停用、同意權限），所以由本程式做：相依鏈裡的資料型一起安裝，會執行程式的要使用者自己裝；
   停用被依賴的，依賴它的一起失效（啟用回來就恢復）；還有人依賴的不能解除安裝。
-- 內建的相依寫在功能目錄（各語言依賴 `highlight`），測試檢查存在且不繞圈。
+- 內建 plugin 之間的相依寫在功能目錄（目前沒有），測試檢查存在且不繞圈；市集的語言 plugin 依賴內建的 `highlight`。
 
 ## 市集與協定
 
@@ -149,8 +149,8 @@ pub trait Plugin: Send {
 ## 語法上色
 
 引擎是 `am-highlight`（`synoptic`：只用 `regex`，比對時間跟長度成正比）。語言是一份 TOML：副檔名（也可以是檔名，例如 git hook）、markdown 標的名稱、`[like]`（沒有自己規則的副檔名借用引擎內建的哪一種，例如 `svg` 用 `xml`），
-加上 `[[keywords]]`、`[[blocks]]` 規則；沒寫規則的用引擎內建的。內建的十一個語言（`crates/features/highlight/languages/`）
-各是一個 plugin，依賴 `highlight`。
+加上 `[[keywords]]`、`[[blocks]]` 規則；沒寫規則的用引擎內建的。App 不帶任何語言：14 個語言是 `agent-management-plugins` 市集裡的資料型 plugin（`lang-*`，依賴 `highlight`），沒裝就不上色。
+每種副檔名都真的會上色的測試在 `am-highlight`，設 `AM_LANGUAGE_PLUGINS` 指到那個市集的 `plugins/` 資料夾才會跑。
 
 畫面上是上色的 `StyledText` 墊在字幾乎透明的輸入框下面，選取、拷貝與引用不受影響。量過的大小與速度（5000 行 Rust）：
 `synoptic` 執行檔多約 1.3 MB、44 ms；`syntect`（純 Rust）多約 1.8 MB、374 ms，而且沒有 TOML。

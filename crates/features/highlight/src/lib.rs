@@ -1,29 +1,11 @@
 //! 語法上色。語言是一份宣告式的定義（TOML）：副檔名加上規則；沒寫規則的用引擎內建的。
-//! 定義檔不執行任何東西，市集來的語言 plugin 就只是這一個檔。
+//! 定義檔不執行任何東西，語言 plugin 就只是這一個檔；App 不帶任何語言，從市集裝（`agent-management-plugins` 的 `lang-*`）。
 
 use std::collections::BTreeMap;
 
 use regex::RegexBuilder;
 use serde::Deserialize;
 use synoptic::{Highlighter, TokOpt};
-
-/// 內建語言：plugin id 與定義檔
-pub const BUILT_IN: [(&str, &str); 14] = [
-    ("lang-rust", include_str!("../languages/code/rust.toml")),
-    ("lang-python", include_str!("../languages/code/python.toml")),
-    ("lang-javascript", include_str!("../languages/code/javascript.toml")),
-    ("lang-c", include_str!("../languages/code/c.toml")),
-    ("lang-shell", include_str!("../languages/code/shell.toml")),
-    ("lang-go", include_str!("../languages/code/go.toml")),
-    ("lang-swift", include_str!("../languages/code/swift.toml")),
-    ("lang-web", include_str!("../languages/text/web.toml")),
-    ("lang-config", include_str!("../languages/text/config.toml")),
-    ("lang-markdown", include_str!("../languages/text/markdown.toml")),
-    ("lang-lean", include_str!("../languages/code/lean.toml")),
-    ("lang-slint", include_str!("../languages/code/slint.toml")),
-    ("lang-ignore", include_str!("../languages/text/ignore.toml")),
-    ("lang-other", include_str!("../languages/code/other.toml")),
-];
 
 /// 比這長的行不上色
 const LINE_CHARS: usize = 2000;
@@ -172,7 +154,10 @@ impl Definition {
 
 #[cfg(test)]
 mod tests {
-    use super::{BUILT_IN, Definition, Kind};
+    use std::path::PathBuf;
+    use std::{env, fs};
+
+    use super::{Definition, Kind};
 
     /// 每種檔案的一小段範例：一定要有至少一段上了色（引擎遇到不認得的副檔名只會回傳空的，不報錯）
     const SAMPLES: [(&str, &str); 28] = [
@@ -206,9 +191,24 @@ mod tests {
         ("lua", "local x = \"a\" -- c"),
     ];
 
+    /// 語言定義在 plugin repo（`AM_LANGUAGE_PLUGINS` 指到它的 `plugins/` 資料夾）；沒設就跳過
+    fn published() -> Option<Vec<Definition>> {
+        let root = PathBuf::from(env::var_os("AM_LANGUAGE_PLUGINS")?);
+        let mut found = Vec::new();
+        for entry in fs::read_dir(root).unwrap() {
+            let file = entry.unwrap().path().join("language.toml");
+            if let Ok(text) = fs::read_to_string(file) {
+                found.push(Definition::parse(&text).unwrap());
+            }
+        }
+        Some(found)
+    }
+
     #[test]
     fn every_listed_file_type_really_gets_colored() {
-        let definitions: Vec<Definition> = BUILT_IN.iter().map(|(_, text)| Definition::parse(text).unwrap()).collect();
+        let Some(definitions) = published() else {
+            return;
+        };
         for (name, sample) in SAMPLES {
             let found = definitions.iter().find_map(|one| one.extension_for(name).map(|extension| (one, extension)));
             let (definition, extension) = found.unwrap_or_else(|| panic!("沒有語言認得 {name}"));
@@ -216,13 +216,6 @@ mod tests {
             let colored =
                 definition.highlight(extension, &lines).iter().flatten().any(|(_, kind)| *kind != Kind::Plain);
             assert!(colored, "{name} 沒有上到任何顏色");
-        }
-    }
-
-    #[test]
-    fn every_built_in_definition_loads() {
-        for (_, text) in BUILT_IN {
-            Definition::parse(text).unwrap();
         }
     }
 

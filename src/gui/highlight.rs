@@ -7,13 +7,12 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use am_diff::{Kind as LineKind, Line};
-use am_highlight::{BUILT_IN, Definition, Kind};
+use am_highlight::{Definition, Kind};
 use slint::{Color, ComponentHandle as _, StyledText};
 
 use crate::actions::Context;
 use crate::actions::plugins;
 use crate::gui::ui::{AppWindow, Theme};
-use crate::model::plugins as plugins_model;
 
 /// 一行的片段；空的是不上色
 pub type Spans = Vec<(String, Kind)>;
@@ -98,9 +97,8 @@ impl Languages {
     fn enabled(context: &Context, palette: Palette) -> Self {
         let config = &context.config;
         let installed = plugins::languages(context);
-        let built_in = BUILT_IN.iter().filter(|(id, _)| plugins_model::enabled(config, id)).map(|&(_, text)| text);
         let installed = installed.iter().map(String::as_str).filter(|_| config.enabled("highlight"));
-        let definitions = installed.chain(built_in).filter_map(|text| Definition::parse(text).ok()).collect();
+        let definitions = installed.filter_map(|text| Definition::parse(text).ok()).collect();
         Self { definitions, palette }
     }
 
