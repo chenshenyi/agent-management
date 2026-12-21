@@ -89,6 +89,8 @@ struct Gui {
     turns: Arc<turns::Conversations>,
     /// 側欄選了哪些篩選（`actions::filter` 的代號）
     filters: RefCell<BTreeSet<String>>,
+    /// 右側欄待辦的篩選：`open`、`done`、`kind:<類型>`
+    todo_filter: RefCell<BTreeSet<String>>,
     /// 目前填進畫面的主題
     theme: theme::Applied,
     languages: highlight::Cache,
@@ -346,6 +348,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         reply: reply::State::default(),
         turns: Arc::default(),
         filters: RefCell::default(),
+        todo_filter: RefCell::default(),
         theme: theme::Applied::default(),
         languages: highlight::Cache::default(),
         panel,
@@ -356,7 +359,6 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     native::bind(&window, &gui);
     main::bind(&window, &gui);
     addons::bind(&window, &gui);
-    turns::bind(&window, &gui);
     dialogs::bind(&window, &gui);
     settings::bind(&window, &gui);
     inspector::bind(&window, &gui);

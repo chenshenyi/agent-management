@@ -1,0 +1,73 @@
+// 漏斗按鈕加勾選清單：分組標題、清除鈕、已選項數。側欄篩選與右側欄待辦篩選共用
+
+import { Theme } from "../../theme.slint";
+import { PopupCard } from "../popup/popup-card.slint";
+import { Check } from "../check.slint";
+import { ActionButton, ButtonStyle, IconButton } from "../button.slint";
+
+export struct FilterOption {
+    key: string,
+    label: string,
+    // 這一項是新一組的第一項時，這組的標題；否則空
+    heading: string,
+    on: bool,
+}
+
+export component FilterMenu inherits Rectangle {
+    in property <[FilterOption]> options;
+    // 開著的項目數
+    in property <int> count;
+    // 按鈕的說明，例：「篩選 Workspaces」
+    in property <string> label;
+    in property <length> menu-width: 240px;
+    // 清單從按鈕的右緣往左展開（按鈕在右側欄時用），預設從左緣往右
+    in property <bool> from-right: false;
+    callback toggled(string, bool);
+    callback cleared();
+    width: Theme.control-compact;
+    height: Theme.control-compact;
+    IconButton {
+        icon: @image-url("../../icons/filter.svg");
+        label: root.count > 0 ? root.label + "（已選 \{root.count} 項）" : root.label;
+        checked: root.count > 0;
+        clicked => {
+            popup.show();
+        }
+    }
+    popup := PopupWindow {
+        x: root.from-right ? root.width - root.menu-width : 0px;
+        y: root.height + 4px;
+        width: root.menu-width;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        PopupCard {
+            VerticalLayout {
+                padding: Theme.space-m;
+                spacing: Theme.space-s;
+                for option in root.options: VerticalLayout {
+                    spacing: Theme.space-s;
+                    if option.heading != "": Text {
+                        text: option.heading;
+                        color: Theme.secondary;
+                        font-size: Theme.font-small;
+                        font-weight: 600;
+                    }
+                    Check {
+                        height: 22px;
+                        text: option.label;
+                        checked: option.on;
+                        toggled(on) => {
+                            root.toggled(option.key, on);
+                        }
+                    }
+                }
+                if root.count > 0: ActionButton {
+                    kind: ButtonStyle.ghost;
+                    text: "清除篩選";
+                    clicked => {
+                        root.cleared();
+                    }
+                }
+            }
+        }
+    }
+}

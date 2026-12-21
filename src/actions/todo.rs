@@ -19,6 +19,16 @@ pub fn list(context: &Context, directory: &Path) -> Outcome<Vec<Item>> {
     Ok(context.todos.load()?.of(&key(directory)?).to_vec())
 }
 
+/// 照 `keys`（`open`、`done`、`kind:<類型>`）篩過的清單，符合項目的上層也留著
+pub fn list_filtered<'key>(
+    context: &Context,
+    directory: &Path,
+    keys: impl IntoIterator<Item = &'key str>,
+) -> Outcome<Vec<Item>> {
+    let view = am_todo::View::parse(keys).map_err(Problem::Refused)?;
+    Ok(am_todo::visible(&list(context, directory)?, &view))
+}
+
 /// `parent` 是上一層的代號（可以只給開頭）
 pub fn add(context: &Context, directory: &Path, text: &str, kind: Kind, parent: Option<&str>) -> Outcome<Item> {
     let text = text.trim();

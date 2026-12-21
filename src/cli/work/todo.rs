@@ -16,6 +16,15 @@ use am_todo::{Kind, outline};
 pub enum Todo {
     /// 列出待辦
     List {
+        /// 只列這個類型（可重複，任一個符合）：todo、decision、review、running
+        #[arg(long)]
+        kind: Vec<String>,
+        /// 只列還沒完成的
+        #[arg(long, conflicts_with = "done")]
+        open: bool,
+        /// 只列已完成的
+        #[arg(long)]
+        done: bool,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -65,8 +74,11 @@ fn directory(dir: Option<PathBuf>) -> Outcome<PathBuf> {
 
 pub fn run(context: &Context, output: Output, action: Todo) -> Outcome {
     match action {
-        Todo::List { dir } => {
-            let items = todo::list(context, &directory(dir)?)?;
+        Todo::List { kind: kinds, open, done, dir } => {
+            let mut keys: Vec<String> = kinds.iter().map(|name| format!("kind:{name}")).collect();
+            keys.extend(open.then(|| "open".to_owned()));
+            keys.extend(done.then(|| "done".to_owned()));
+            let items = todo::list_filtered(context, &directory(dir)?, keys.iter().map(String::as_str))?;
             let ordered = outline(&items);
             let lines: Vec<String> = ordered
                 .iter()

@@ -105,6 +105,68 @@ impl Todos {
     }
 }
 
+/// 待辦的篩選：類型（選了幾個是任一個）與完成與否（不指定是都要）
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct View {
+    pub kinds: Vec<Kind>,
+    pub done: Option<bool>,
+}
+
+impl View {
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.kinds.is_empty() && self.done.is_none()
+    }
+
+    /// 代號：`open`、`done`、`kind:<類型>`；同時選 `open` 與 `done` 等於沒限制
+    ///
+    /// # Errors
+    ///
+    /// 不認得的代號或類型。
+    pub fn parse<'key>(keys: impl IntoIterator<Item = &'key str>) -> Result<Self, String> {
+        let (mut open, mut done) = (false, false);
+        let mut kinds = Vec::new();
+        for key in keys {
+            match key {
+                "open" => open = true,
+                "done" => done = true,
+                other => match other.strip_prefix("kind:") {
+                    Some(name) => kinds.push(Kind::parse(name)?),
+                    None => return Err(format!("不認得的待辦篩選：{other}")),
+                },
+            }
+        }
+        Ok(Self { kinds, done: if open == done { None } else { Some(done) } })
+    }
+
+    fn matches(&self, item: &Item) -> bool {
+        self.done.is_none_or(|done| item.done == done) && (self.kinds.is_empty() || self.kinds.contains(&item.kind))
+    }
+}
+
+/// 符合 `view` 的項目，加上它們的每一層上層（不符合也留著，階層才看得懂）；順序不變
+#[must_use]
+pub fn visible(items: &[Item], view: &View) -> Vec<Item> {
+    if view.is_empty() {
+        return items.to_vec();
+    }
+    let mut keep: BTreeSet<&str> =
+        items.iter().filter(|item| view.matches(item)).map(|item| item.id.as_str()).collect();
+    loop {
+        let parents: Vec<&str> = items
+            .iter()
+            .filter(|item| keep.contains(item.id.as_str()))
+            .filter_map(|item| item.parent.as_deref())
+            .filter(|id| !keep.contains(id))
+            .collect();
+        if parents.is_empty() {
+            break;
+        }
+        keep.extend(parents);
+    }
+    items.iter().filter(|item| keep.contains(item.id.as_str())).cloned().collect()
+}
+
 /// 照巢狀順序排好，附上深度；上一層不在清單裡的當最上層
 #[must_use]
 pub fn outline(items: &[Item]) -> Vec<(usize, &Item)> {
@@ -201,7 +263,7 @@ impl TodoFile {
 mod tests {
     use std::path::Path;
 
-    use super::{Item, Kind, TodoFile, find, outline, remove_where};
+    use super::{Item, Kind, TodoFile, View, find, outline, remove_where, visible};
 
     fn item(id: &str) -> Item {
         Item {
@@ -220,6 +282,20 @@ mod tests {
 
     fn shape(items: &[Item]) -> Vec<(usize, &str)> {
         outline(items).into_iter().map(|(depth, one)| (depth, one.id.as_str())).collect()
+    }
+
+    #[test]
+    fn a_view_keeps_matches_and_their_ancestors() {
+        let mut items = vec![item("a"), child("a1", "a"), child("a11", "a1"), item("b"), item("c")];
+        items[2].kind = Kind::Decision;
+        items[4].done = true;
+        let ids = |view: &View| visible(&items, view).into_iter().map(|one| one.id).collect::<Vec<_>>();
+        assert_eq!(ids(&View::default()), ["a", "a1", "a11", "b", "c"]);
+        assert_eq!(ids(&View::parse(["kind:decision"]).unwrap()), ["a", "a1", "a11"]);
+        assert_eq!(ids(&View::parse(["done"]).unwrap()), ["c"]);
+        assert_eq!(ids(&View::parse(["open", "kind:decision", "kind:review"]).unwrap()), ["a", "a1", "a11"]);
+        assert_eq!(ids(&View::parse(["open", "done"]).unwrap()), ["a", "a1", "a11", "b", "c"]);
+        assert!(View::parse(["kind:nope"]).is_err() && View::parse(["wat"]).is_err());
     }
 
     #[test]

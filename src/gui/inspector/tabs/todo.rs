@@ -9,7 +9,7 @@ use crate::actions::{Context, todo};
 use crate::gui::Gui;
 use crate::gui::inspector::{Load, load, with_window};
 use crate::gui::main::view::{list, sync};
-use crate::gui::ui::{AppWindow, Inspector, TodoRow};
+use crate::gui::ui::{AppWindow, FilterOption, Inspector, TodoRow};
 use am_core::problem::{Outcome, Problem};
 use am_todo::{Item, Kind, outline};
 
@@ -39,12 +39,13 @@ fn run(gui: &Gui, change: impl FnOnce(&Context, &Path) -> Outcome + Send + 'stat
         return;
     };
     let context = gui.context.borrow().clone();
+    let keys: Vec<String> = gui.todo_filter.borrow().iter().cloned().collect();
     load(
         gui,
         Load::Todo,
         move || {
             change(&context, &target.directory)?;
-            todo::list(&context, &target.directory)
+            todo::list_filtered(&context, &target.directory, keys.iter().map(String::as_str))
         },
         |done, outcome: Outcome<Vec<Item>>| {
             with_window(done, |_, inspector| match outcome {
@@ -58,6 +59,26 @@ fn run(gui: &Gui, change: impl FnOnce(&Context, &Path) -> Outcome + Send + 'stat
     );
 }
 
+/// 篩選選單：狀態與類型兩組
+fn fill_filter(gui: &Gui) {
+    let chosen = gui.todo_filter.borrow().clone();
+    let option = |key: String, label: &str, heading: &str| FilterOption {
+        on: chosen.contains(&key),
+        key: key.into(),
+        label: label.into(),
+        heading: heading.into(),
+    };
+    let mut options = vec![option("open".into(), "未完成", "狀態"), option("done".into(), "已完成", "")];
+    for (index, kind) in Kind::ALL.into_iter().enumerate() {
+        options.push(option(format!("kind:{}", kind.name()), kind.label(), if index == 0 { "類型" } else { "" }));
+    }
+    with_window(gui, |_, inspector| {
+        let count = i32::try_from(chosen.len()).unwrap_or(i32::MAX);
+        sync(&inspector.get_todo_filter(), options, PartialEq::eq, |new| inspector.set_todo_filter(new));
+        inspector.set_todo_filter_count(count);
+    });
+}
+
 /// 重讀目前資料夾的待辦
 pub fn reload(gui: &Gui) {
     run(gui, |_, _| Ok(()));
@@ -65,6 +86,26 @@ pub fn reload(gui: &Gui) {
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let inspector = window.global::<Inspector<'_>>();
+    let choosing = Rc::clone(gui);
+    inspector.on_todo_filter_toggled(move |key, on| {
+        {
+            let mut keys = choosing.todo_filter.borrow_mut();
+            if on {
+                keys.insert(key.to_string());
+            } else {
+                keys.remove(key.as_str());
+            }
+        }
+        fill_filter(&choosing);
+        reload(&choosing);
+    });
+    let unfiltering = Rc::clone(gui);
+    inspector.on_todo_filter_cleared(move || {
+        unfiltering.todo_filter.borrow_mut().clear();
+        fill_filter(&unfiltering);
+        reload(&unfiltering);
+    });
+    fill_filter(gui);
     let adding = Rc::clone(gui);
     inspector.on_add_todo(move |text, parent| {
         let (text, parent) = (text.to_string(), parent.to_string());

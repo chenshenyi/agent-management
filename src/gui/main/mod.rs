@@ -23,4 +23,5 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     completion::bind(window, gui);
     monitors::usage::bind(window, gui);
     filters::bind(window, gui);
+    conversation::turns::bind(window, gui);
 }

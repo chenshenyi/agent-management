@@ -3,6 +3,7 @@ import { Inspector, TodoRow } from "state.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton } from "../../controls/button.slint";
 import { Caption, TextField } from "../../controls/field.slint";
+import { FilterMenu } from "../../controls/filter/menu.slint";
 
 component Line inherits Rectangle {
     in property <TodoRow> item;
@@ -126,6 +127,19 @@ export component TodoTab inherits VerticalLayout {
                 input.text = "";
             }
         }
+        FilterMenu {
+            y: (parent.height - self.height) / 2;
+            options: Inspector.todo-filter;
+            count: Inspector.todo-filter-count;
+            label: "篩選待辦";
+            from-right: true;
+            toggled(key, on) => {
+                Inspector.todo-filter-toggled(key, on);
+            }
+            cleared => {
+                Inspector.todo-filter-cleared();
+            }
+        }
     }
     if root.parent-id != "": HorizontalLayout {
         spacing: 4px;
@@ -146,7 +160,7 @@ export component TodoTab inherits VerticalLayout {
         color: Theme.warning;
     }
     if Inspector.todos.length == 0 && Inspector.todo-message == "": Caption {
-        text: "這個資料夾還沒有待辦。";
+        text: Inspector.todo-filter-count > 0 ? "沒有符合篩選的待辦。" : "這個資料夾還沒有待辦。";
     }
     ListView {
         for item in Inspector.todos: Line {
