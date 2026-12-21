@@ -1,2 +1,0 @@
-names = ["config"]
-extensions = ["json", "jsonc", "json5", "toml", "yaml", "yml", "ini", "cfg", "hcl"]

@@ -30,7 +30,7 @@ const fn language(id: &'static str, title: &'static str, sources: &'static [&'st
     Plugin { id, title, description: "這個語言的語法上色", tags, sources, requires: &["highlight"] }
 }
 
-pub const PLUGINS: [Plugin; 32] = [
+pub const PLUGINS: [Plugin; 35] = [
     plugin(
         "agent",
         "背景執行",
@@ -89,17 +89,24 @@ pub const PLUGINS: [Plugin; 32] = [
         &["中間區", "語法上色"],
         &["crates/features/highlight/src/lib.rs", "src/gui/highlight.rs"],
     ),
-    language("lang-rust", "Rust", &["crates/features/highlight/languages/rust.toml"]),
-    language("lang-python", "Python", &["crates/features/highlight/languages/python.toml"]),
-    language("lang-javascript", "JavaScript／TypeScript", &["crates/features/highlight/languages/javascript.toml"]),
-    language("lang-c", "C／C++／Objective-C", &["crates/features/highlight/languages/c.toml"]),
-    language("lang-shell", "Shell", &["crates/features/highlight/languages/shell.toml"]),
-    language("lang-go", "Go", &["crates/features/highlight/languages/go.toml"]),
-    language("lang-swift", "Swift", &["crates/features/highlight/languages/swift.toml"]),
-    language("lang-web", "HTML／CSS／XML", &["crates/features/highlight/languages/web.toml"]),
-    language("lang-config", "JSON／TOML／YAML", &["crates/features/highlight/languages/config.toml"]),
-    language("lang-markdown", "Markdown", &["crates/features/highlight/languages/markdown.toml"]),
-    language("lang-other", "其他語言", &["crates/features/highlight/languages/other.toml"]),
+    language("lang-rust", "Rust", &["crates/features/highlight/languages/code/rust.toml"]),
+    language("lang-python", "Python", &["crates/features/highlight/languages/code/python.toml"]),
+    language(
+        "lang-javascript",
+        "JavaScript／TypeScript",
+        &["crates/features/highlight/languages/code/javascript.toml"],
+    ),
+    language("lang-c", "C／C++／Objective-C", &["crates/features/highlight/languages/code/c.toml"]),
+    language("lang-shell", "Shell", &["crates/features/highlight/languages/code/shell.toml"]),
+    language("lang-go", "Go", &["crates/features/highlight/languages/code/go.toml"]),
+    language("lang-swift", "Swift", &["crates/features/highlight/languages/code/swift.toml"]),
+    language("lang-web", "HTML／CSS／XML", &["crates/features/highlight/languages/text/web.toml"]),
+    language("lang-config", "JSON／TOML／YAML", &["crates/features/highlight/languages/text/config.toml"]),
+    language("lang-markdown", "Markdown", &["crates/features/highlight/languages/text/markdown.toml"]),
+    language("lang-lean", "Lean 4", &["crates/features/highlight/languages/code/lean.toml"]),
+    language("lang-slint", "Slint", &["crates/features/highlight/languages/code/slint.toml"]),
+    language("lang-ignore", ".gitignore 等", &["crates/features/highlight/languages/text/ignore.toml"]),
+    language("lang-other", "其他語言", &["crates/features/highlight/languages/code/other.toml"]),
     plugin(
         "turns",
         "對話分頁",

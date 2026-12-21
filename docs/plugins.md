@@ -120,7 +120,7 @@ pub trait Plugin: Send {
 
 ## 語法上色
 
-引擎是 `am-highlight`（`synoptic`：只用 `regex`，比對時間跟長度成正比）。語言是一份 TOML：副檔名、markdown 標的名稱，
+引擎是 `am-highlight`（`synoptic`：只用 `regex`，比對時間跟長度成正比）。語言是一份 TOML：副檔名（也可以是檔名，例如 git hook）、markdown 標的名稱、`[like]`（沒有自己規則的副檔名借用引擎內建的哪一種，例如 `svg` 用 `xml`），
 加上 `[[keywords]]`、`[[blocks]]` 規則；沒寫規則的用引擎內建的。內建的十一個語言（`crates/features/highlight/languages/`）
 各是一個 plugin，依賴 `highlight`。
 

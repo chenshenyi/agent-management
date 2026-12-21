@@ -1,23 +1,28 @@
 //! 語法上色。語言是一份宣告式的定義（TOML）：副檔名加上規則；沒寫規則的用引擎內建的。
 //! 定義檔不執行任何東西，市集來的語言 plugin 就只是這一個檔。
 
+use std::collections::BTreeMap;
+
 use regex::RegexBuilder;
 use serde::Deserialize;
 use synoptic::{Highlighter, TokOpt};
 
 /// 內建語言：plugin id 與定義檔
-pub const BUILT_IN: [(&str, &str); 11] = [
-    ("lang-rust", include_str!("../languages/rust.toml")),
-    ("lang-python", include_str!("../languages/python.toml")),
-    ("lang-javascript", include_str!("../languages/javascript.toml")),
-    ("lang-c", include_str!("../languages/c.toml")),
-    ("lang-shell", include_str!("../languages/shell.toml")),
-    ("lang-go", include_str!("../languages/go.toml")),
-    ("lang-swift", include_str!("../languages/swift.toml")),
-    ("lang-web", include_str!("../languages/web.toml")),
-    ("lang-config", include_str!("../languages/config.toml")),
-    ("lang-markdown", include_str!("../languages/markdown.toml")),
-    ("lang-other", include_str!("../languages/other.toml")),
+pub const BUILT_IN: [(&str, &str); 14] = [
+    ("lang-rust", include_str!("../languages/code/rust.toml")),
+    ("lang-python", include_str!("../languages/code/python.toml")),
+    ("lang-javascript", include_str!("../languages/code/javascript.toml")),
+    ("lang-c", include_str!("../languages/code/c.toml")),
+    ("lang-shell", include_str!("../languages/code/shell.toml")),
+    ("lang-go", include_str!("../languages/code/go.toml")),
+    ("lang-swift", include_str!("../languages/code/swift.toml")),
+    ("lang-web", include_str!("../languages/text/web.toml")),
+    ("lang-config", include_str!("../languages/text/config.toml")),
+    ("lang-markdown", include_str!("../languages/text/markdown.toml")),
+    ("lang-lean", include_str!("../languages/code/lean.toml")),
+    ("lang-slint", include_str!("../languages/code/slint.toml")),
+    ("lang-ignore", include_str!("../languages/text/ignore.toml")),
+    ("lang-other", include_str!("../languages/code/other.toml")),
 ];
 
 /// 比這長的行不上色
@@ -66,6 +71,8 @@ pub struct Definition {
     /// markdown 程式碼區塊標的語言名稱
     pub names: Vec<String>,
     pub extensions: Vec<String>,
+    /// 沒有自己規則時，這些副檔名借用引擎內建的哪一種（例：`svg` 用 `xml`）
+    pub like: BTreeMap<String, String>,
     pub keywords: Vec<Word>,
     pub blocks: Vec<Delimited>,
 }
@@ -124,7 +131,7 @@ impl Definition {
 
     fn engine(&self, extension: &str) -> Option<Highlighter> {
         if self.keywords.is_empty() && self.blocks.is_empty() {
-            return synoptic::from_extension(extension, 4);
+            return synoptic::from_extension(self.like.get(extension).map_or(extension, String::as_str), 4);
         }
         let mut engine = Highlighter::new(4);
         for one in &self.blocks {
@@ -167,13 +174,55 @@ impl Definition {
 mod tests {
     use super::{BUILT_IN, Definition, Kind};
 
+    /// 每種檔案的一小段範例：一定要有至少一段上了色（引擎遇到不認得的副檔名只會回傳空的，不報錯）
+    const SAMPLES: [(&str, &str); 28] = [
+        ("rs", "fn main() { let x = \"a\"; } // c"),
+        ("py", "def f(x):  # c\n    return \"s\""),
+        ("js", "const x = \"a\"; // c"),
+        ("ts", "const x: number = 1; // c"),
+        ("c", "int main() { return 0; } // c"),
+        ("go", "func main() { x := \"a\" } // c"),
+        ("swift", "let x = \"a\" // c"),
+        ("sh", "echo \"a\" # c"),
+        ("pre-commit", "echo \"a\" # c"),
+        ("html", "<a href=\"x\">y</a>"),
+        ("css", "a { color: red; } /* c */"),
+        ("svg", "<svg width=\"1\"><path d=\"M0\"/></svg>"),
+        ("json", "{\"a\": 1, \"b\": \"c\"}"),
+        ("jsonl", "{\"a\": 1}"),
+        ("tfstate", "{\"a\": 1}"),
+        ("toml", "a = \"b\" # c"),
+        ("lock", "name = \"b\" # c"),
+        ("yml", "a: \"b\" # c"),
+        ("tf", "resource \"a\" \"b\" {} # c"),
+        ("md", "# 標題\n**粗**"),
+        ("sql", "SELECT 1 -- c"),
+        ("lean", "theorem foo : Nat := by simp -- c"),
+        ("slint", "export component A inherits Rectangle { width: 10px; } // c"),
+        ("gitignore", "# c"),
+        ("gitattributes", "# c"),
+        ("rb", "def f; \"a\"; end # c"),
+        ("java", "class A { int x = 1; } // c"),
+        ("lua", "local x = \"a\" -- c"),
+    ];
+
+    #[test]
+    fn every_listed_file_type_really_gets_colored() {
+        let definitions: Vec<Definition> = BUILT_IN.iter().map(|(_, text)| Definition::parse(text).unwrap()).collect();
+        for (name, sample) in SAMPLES {
+            let found = definitions.iter().find_map(|one| one.extension_for(name).map(|extension| (one, extension)));
+            let (definition, extension) = found.unwrap_or_else(|| panic!("沒有語言認得 {name}"));
+            let lines: Vec<&str> = sample.lines().collect();
+            let colored =
+                definition.highlight(extension, &lines).iter().flatten().any(|(_, kind)| *kind != Kind::Plain);
+            assert!(colored, "{name} 沒有上到任何顏色");
+        }
+    }
+
     #[test]
     fn every_built_in_definition_loads() {
-        for (id, text) in BUILT_IN {
-            let definition = Definition::parse(text).unwrap();
-            for extension in &definition.extensions {
-                assert!(synoptic::from_extension(extension, 4).is_some(), "{id} {extension}");
-            }
+        for (_, text) in BUILT_IN {
+            Definition::parse(text).unwrap();
         }
     }
 
