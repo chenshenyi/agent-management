@@ -19,7 +19,7 @@ export component QuoteBubble inherits Rectangle {
     property <bool> sent;
     width: label.preferred-width + 24px;
     height: 28px;
-    border-radius: 14px;
+    border-radius: self.height / 2;
     background: !Quote.available ? Theme.control : touch.pressed ? Theme.accent.darker(0.15) : Theme.accent;
     drop-shadow-blur: 8px;
     drop-shadow-color: Theme.popup-shadow;

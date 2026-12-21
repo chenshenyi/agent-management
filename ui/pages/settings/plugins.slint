@@ -5,7 +5,7 @@ import { Divider, SettingCard } from "row.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
-import { Body, Caption, Heading, TextField } from "../../controls/field.slint";
+import { Body, Caption, Heading, Subheading, TextField } from "../../controls/field.slint";
 import { Select } from "../../controls/select.slint";
 import { Check } from "../../controls/check.slint";
 
@@ -19,7 +19,7 @@ component PluginLine inherits Rectangle {
         padding: 10px;
         padding-left: 16px;
         padding-right: 16px;
-        spacing: 3px;
+        spacing: 4px;
         HorizontalLayout {
             spacing: 8px;
             Text {
@@ -85,9 +85,8 @@ export component PluginsSection inherits VerticalLayout {
             }
         }
     }
-    if Settings.plugin.id == "" && Settings.core-plugins.length > 0: Heading {
+    if Settings.plugin.id == "" && Settings.core-plugins.length > 0: Subheading {
         text: "核心功能";
-        font-size: Theme.font-body;
     }
     if Settings.plugin.id == "" && Settings.core-plugins.length > 0: Caption {
         text: "不能移除：沒有它們就不是這個程式了。";
@@ -102,9 +101,8 @@ export component PluginsSection inherits VerticalLayout {
             }
         }
     }
-    if Settings.plugin.id == "": Heading {
+    if Settings.plugin.id == "": Subheading {
         text: "可以移除或換掉的功能與市集裝的 plugin";
-        font-size: Theme.font-body;
     }
     if Settings.plugin.id == "": Card {
         VerticalLayout {

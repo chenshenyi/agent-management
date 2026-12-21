@@ -1,0 +1,13 @@
+// 浮在畫面上的面板（下拉選單、彈窗、狀態列的小視窗）：外觀統一在這裡
+
+import { Theme } from "../../theme.slint";
+
+export component PopupCard inherits Rectangle {
+    background: Theme.card;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: Theme.shadow-blur;
+    drop-shadow-offset-y: Theme.shadow-offset;
+    drop-shadow-color: Theme.popup-shadow;
+}

@@ -28,6 +28,20 @@ export global Theme {
     // 開關關著時的底色
     out property <color> switch-off: dark ? #48484e : #d4d4da;
 
+    // Claude 的品牌色：只用在 claude 的圖示
+    out property <color> brand: #d97757;
+    // 卡片的淡陰影（淺色模式才有）
+    out property <color> card-shadow: #0000000d;
+
+    // 語法上色與行內程式碼：深色與淺色底都要讀得到（回覆與檔案畫面用）
+    out property <color> syntax-keyword: dark ? #c792ea : #8e2fa3;
+    out property <color> syntax-text: dark ? #82c991 : #2e7d32;
+    out property <color> syntax-comment: dark ? #8b8b93 : #6e6e76;
+    out property <color> syntax-number: dark ? #e9a84a : #a05a00;
+    out property <color> syntax-type: dark ? #4dc9d9 : #0f6f84;
+    out property <color> syntax-function: dark ? #6cb0ff : #0a5fc2;
+    out property <color> inline-code: dark ? #e9966b : #b4531a;
+
     out property <color> accent: dark ? #0a84ff : #0071e3;
     out property <color> accent-soft: dark ? #0a84ff33 : #0071e31a;
     out property <color> on-accent: #ffffff;
@@ -55,6 +69,13 @@ export global Theme {
     out property <length> radius-row: 4px;
     out property <length> radius-small: 8px;
     out property <length> radius: 12px;
+    // 浮層的陰影
+    out property <length> shadow-blur: 18px;
+    out property <length> shadow-offset: 6px;
+    // 間距三級：緊湊的列、浮層與一般的區塊、卡片與頁面
+    out property <length> space-s: 8px;
+    out property <length> space-m: 12px;
+    out property <length> space-l: 16px;
     // 控制項高度兩級：工具列與分頁用小的，頁面與對話框用標準的
     out property <length> control-compact: 24px;
     out property <length> control-height: 32px;
@@ -65,6 +86,8 @@ export global Theme {
     out property <length> font-heading: 15px;
     out property <length> font-body: 13px;
     out property <length> font-small: 12px;
+    // 程式碼（檔案畫面、回覆裡的程式碼區塊）
+    out property <length> font-code: 12px;
     out property <length> indent: 16px;
     // 右側欄選到的列：每疊一層加一點，最多六層
     public pure function layer(count: int) -> color {

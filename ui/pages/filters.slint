@@ -2,7 +2,7 @@
 
 import { Theme } from "../theme.slint";
 import { IconButton } from "../controls/button.slint";
-import { Card } from "../controls/card.slint";
+import { PopupCard } from "../controls/popup/popup-card.slint";
 import { Check } from "../controls/check.slint";
 
 export struct FilterOption {
@@ -34,10 +34,10 @@ export component FilterButton inherits Rectangle {
         y: root.height + 4px;
         width: 240px;
         close-policy: PopupClosePolicy.close-on-click-outside;
-        Card {
+        PopupCard {
             VerticalLayout {
-                padding: 12px;
-                spacing: 8px;
+                padding: Theme.space-m;
+                spacing: Theme.space-s;
                 for option in Filters.options: Check {
                     height: 22px;
                     text: option.label;

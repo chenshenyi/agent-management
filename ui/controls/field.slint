@@ -40,6 +40,11 @@ export component Heading inherits SelectableText {
 
 export component Body inherits SelectableText { }
 
+// 頁面裡一個區塊的小標題
+export component Subheading inherits Heading {
+    font-size: Theme.font-body;
+}
+
 export component Caption inherits SelectableText {
     color: Theme.secondary;
     font-size: Theme.font-small;

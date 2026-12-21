@@ -31,7 +31,7 @@
 | `gui/inspector/` | 右側欄與檔案畫面：`tabs/`（文件、搜尋、Git、待辦，檔案操作 `ops`）、`viewer`、`layout`、`selection`、`past` |
 | `gui/addons/` | plugin 的主機端：內建與外部 plugin（`host`）、背景輪詢、狀態列與卡片、分頁（`tab`）、市集工作 |
 | `gui/` 其他 | `dialogs/`、`settings/`、`chrome`（標題列與紅黃綠按鈕） |
-| `ui/` | `controls/`（自繪元件）、`pages/`、`dialogs/`、`icons/` |
+| `ui/` | `controls/`（自繪元件；`popup/` 是浮層的外觀）、`pages/`（`conversation/` 是 session 頁、回覆排版與分頁）、`dialogs/`、`icons/` |
 | `bench/` | 假資料與壓測（獨立的 crate） |
 | `crates/core/` | 錯誤型別、XDG 位置與外部指令 |
 | `crates/plugin-api/` | `Plugin` 介面與 plugin 交給畫面的資料型別 |

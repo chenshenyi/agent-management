@@ -8,12 +8,13 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::ptr;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use slint::{ComponentHandle as _, SharedString, StyledText, Timer, TimerMode};
 
 use super::super::Gui;
-use super::super::highlight::{self, Languages, Spans};
+use super::super::highlight::{self, Languages, Palette, Spans};
 use super::super::main::view::{list, short};
 use super::super::ui::{AppWindow, Inspector, ViewRow};
 use super::{Load, PAGE_VIEWER, load, with_window};
@@ -88,8 +89,9 @@ fn content(source: &Source, target: Option<&Target>) -> Outcome<(Vec<Line>, Opti
 #[derive(Debug)]
 pub struct Content {
     lines: Vec<Line>,
-    /// 跟 `lines` 一一對應的上色片段
+    /// 跟 `lines` 一一對應的上色片段，與上色用的顏色
     colors: Vec<Spans>,
+    languages: Arc<Languages>,
     /// 收合中的檔案（commit 裡每個檔案有標頭）
     collapsed: BTreeSet<String>,
     /// 一行放得下幾欄（由視窗寬度算出）
@@ -100,7 +102,14 @@ pub struct Content {
 
 impl Default for Content {
     fn default() -> Self {
-        Self { lines: Vec::new(), colors: Vec::new(), collapsed: BTreeSet::new(), columns: 100, target: 0 }
+        Self {
+            lines: Vec::new(),
+            colors: Vec::new(),
+            languages: Arc::default(),
+            collapsed: BTreeSet::new(),
+            columns: 100,
+            target: 0,
+        }
     }
 }
 
@@ -109,13 +118,17 @@ fn gap() -> ViewRow {
     ViewRow { kind: 5, ..ViewRow::default() }
 }
 
-fn row(line: &Line, spans: &Spans, collapsed: &BTreeSet<String>, edge: i32) -> ViewRow {
+fn row(line: &Line, spans: &Spans, palette: &Palette, collapsed: &BTreeSet<String>, edge: i32) -> ViewRow {
     let number = |one: Option<usize>| one.map_or_else(SharedString::new, |value| value.to_string().into());
     let colored = highlight::colored(spans);
     let text = line.text.replace('\t', "    ");
     ViewRow {
         colored,
-        styled: if colored { highlight::styled(&highlight::markup(spans), &text) } else { StyledText::default() },
+        styled: if colored {
+            highlight::styled(&highlight::markup(spans, palette), &text)
+        } else {
+            StyledText::default()
+        },
         edge,
         old: number(line.old),
         // 只看內容時行號放在左欄那一側就好
@@ -137,6 +150,7 @@ fn row(line: &Line, spans: &Spans, collapsed: &BTreeSet<String>, edge: i32) -> V
 fn cards(
     lines: &[Line],
     colors: &[Spans],
+    palette: &Palette,
     collapsed: &BTreeSet<String>,
     boxed: bool,
     at: Option<usize>,
@@ -153,7 +167,7 @@ fn cards(
             highlight = Some(rows.len());
         }
         let spans = colors.get(index).cloned().unwrap_or_default();
-        rows.push(row(line, &spans, collapsed, i32::from(top) + 2 * i32::from(bottom)));
+        rows.push(row(line, &spans, palette, collapsed, i32::from(top) + 2 * i32::from(bottom)));
     }
     (rows, highlight)
 }
@@ -192,7 +206,7 @@ pub fn render(gui: &Gui) {
         let at = wanted.and_then(|number| wrapped.iter().position(|one| one.new == Some(number)));
         // 有檔案標頭時每個檔案是一張卡片：標頭是上緣、最後一行是下緣，檔案之間插一段空隙
         let colors = row_colors(content, &shown, &wrapped);
-        let (rows, highlight) = cards(&wrapped, &colors, &content.collapsed, files > 0, at);
+        let (rows, highlight) = cards(&wrapped, &colors, &content.languages.palette, &content.collapsed, files > 0, at);
         inspector.set_view_highlight(highlight.map_or(0, |index| i32::try_from(index.saturating_add(1)).unwrap_or(0)));
         inspector.set_view_lines(list(rows));
     });
@@ -242,6 +256,11 @@ fn show_loaded(gui: &Gui, (lines, colors, info): Loaded) {
     render(gui);
 }
 
+/// 啟用中的語言與現在的顏色（視窗不在了就是空的）
+fn current_languages(gui: &Gui) -> Arc<Languages> {
+    gui.window.upgrade().map_or_default(|window| gui.languages.current(&gui.context.borrow(), &window))
+}
+
 /// 在中間欄打開；`line` 是要捲到的行（0 是不捲）
 pub fn open(gui: &Gui, source: Source, line: i32) {
     let directory = gui.inspector.borrow().target.as_ref().map(|one| one.directory.clone());
@@ -288,7 +307,8 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         inspector.set_view_diff(is_diff);
         window.set_page(PAGE_VIEWER);
     });
-    let languages = gui.languages.current(&gui.context.borrow());
+    let languages = current_languages(gui);
+    gui.inspector.borrow_mut().view.languages = Arc::clone(&languages);
     load(
         gui,
         Load::View,

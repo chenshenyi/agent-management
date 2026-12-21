@@ -7,7 +7,7 @@ import { MarketSection } from "market.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
-import { Body, Caption, Heading, TextField } from "../../controls/field.slint";
+import { Body, Caption, Heading, Subheading, TextField } from "../../controls/field.slint";
 
 export component SettingsPage inherits Rectangle {
     // 換分頁或打開、離開一個 plugin 時捲回最上面
@@ -80,9 +80,8 @@ export component SettingsPage inherits Rectangle {
                 if Settings.section == "plugins": PluginsSection { }
                 if Settings.section == "market": MarketSection { }
 
-                if Settings.section == "worktree": Heading {
+                if Settings.section == "worktree": Subheading {
                     text: "Worktree";
-                    font-size: Theme.font-body;
                 }
                 if Settings.section == "worktree": Card {
                     VerticalLayout {

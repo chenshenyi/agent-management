@@ -60,7 +60,7 @@ component Bars inherits Card {
     in property <string> heading;
     in property <[UsageRow]> rows;
     VerticalLayout {
-        padding: 14px;
+        padding: Theme.space-l;
         spacing: 8px;
         Text {
             text: root.heading;
@@ -118,7 +118,7 @@ component Bars inherits Card {
 // 目前額度：條長是已用比例，快用完時換色（百分比一直寫在旁邊，不只靠顏色）
 component Limits inherits Card {
     VerticalLayout {
-        padding: 14px;
+        padding: Theme.space-l;
         spacing: 10px;
         HorizontalLayout {
             spacing: 10px;

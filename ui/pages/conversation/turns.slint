@@ -3,6 +3,7 @@ import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
+import { PopupCard } from "../../controls/popup/popup-card.slint";
 import { Body, Caption } from "../../controls/field.slint";
 
 export struct TurnEntry {
@@ -96,7 +97,7 @@ export component Pager inherits HorizontalLayout {
         width: min(root.width, 640px);
         height: 420px;
         close-policy: PopupClosePolicy.close-on-click-outside;
-        Card {
+        PopupCard {
             ListView {
                 for entry[index] in Conversation.entries: TurnRow {
                     entry: entry;

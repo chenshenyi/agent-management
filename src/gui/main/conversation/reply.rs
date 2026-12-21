@@ -16,9 +16,6 @@ use crate::gui::{Gui, inspector};
 use am_core::paths;
 use am_markdown::{Block, FILE_LINK};
 
-/// 行內程式碼的顏色：深色與淺色底都讀得到
-const CODE_COLOR: &str = "#c0662b";
-
 /// 排版中的回覆：session 的資料夾與回覆裡指到的檔案
 #[derive(Debug, Default)]
 pub struct Links {
@@ -49,7 +46,8 @@ impl Links {
 
     /// 解析不了的行內寫法（例如沒包起來的 `<tag>`）照原文顯示
     fn styled(&mut self, source: &str) -> StyledText {
-        let decorated = am_markdown::decorate(source, CODE_COLOR, |text| self.file(text));
+        let languages = Arc::clone(&self.languages);
+        let decorated = am_markdown::decorate(source, &languages.palette.inline_code, |text| self.file(text));
         StyledText::from_markdown(&decorated).unwrap_or_else(|_| StyledText::from_plain_text(source))
     }
 
@@ -72,7 +70,7 @@ impl Links {
         let spans = self.languages.color(language, &lines);
         let colored = spans.as_ref().is_some_and(|rows| rows.iter().any(|row| highlight::colored(row)));
         let styled = spans.filter(|_| colored).map(|rows| {
-            let markup: Vec<String> = rows.iter().map(|row| highlight::markup(row)).collect();
+            let markup: Vec<String> = rows.iter().map(|row| highlight::markup(row, &self.languages.palette)).collect();
             highlight::styled(&markup.join("\n"), &text)
         });
         MarkdownBlock {

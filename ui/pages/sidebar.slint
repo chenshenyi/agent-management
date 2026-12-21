@@ -13,7 +13,7 @@ component AgentLine inherits Rectangle {
     callback action(string);
 
     height: 28px;
-    border-radius: 14px;
+    border-radius: self.height / 2;
     background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.accent.with-alpha(0.05) : transparent;
 
     touch := TouchArea {
@@ -44,7 +44,7 @@ component AgentLine inherits Rectangle {
         spacing: 6px;
         Icon {
             icon: @image-url("../icons/claude.svg");
-            tint: #d97757;
+            tint: Theme.brand;
             size: 12px;
             y: (parent.height - self.height) / 2;
         }
@@ -70,7 +70,7 @@ component AgentLine inherits Rectangle {
                 width: 6px;
                 height: 6px;
                 y: (parent.height - self.height) / 2;
-                border-radius: 3px;
+                border-radius: Theme.radius-row;
                 background: root.agent.tone == 1 ? Theme.git-added
                     : root.agent.tone == 2 ? Theme.warning
                     : root.agent.tone == 3 ? Theme.accent
@@ -164,7 +164,7 @@ component TreeRow inherits Rectangle {
         width: parent.width - self.x;
         height: root.header - 4px;
         // 膠囊形，沒有邊框也沒有預設底色；選到與滑過才上色
-        border-radius: 12px;
+        border-radius: Theme.radius;
         background: root.entry.key == root.selected ? Theme.accent-soft : touch.has-hover ? Theme.accent.with-alpha(0.05) : transparent;
 
         touch := TouchArea {
@@ -208,7 +208,7 @@ component TreeRow inherits Rectangle {
         HorizontalLayout {
             padding-left: 4px;
             padding-right: 10px;
-            spacing: 7px;
+            spacing: 8px;
 
             // icon 跟第一行文字對齊（卡片有兩行時不置中）
             Icon {

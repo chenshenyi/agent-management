@@ -3,6 +3,7 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Icon } from "button.slint";
+import { PopupCard } from "popup/popup-card.slint";
 
 component SelectItem inherits Rectangle {
     in property <string> text;
@@ -85,7 +86,7 @@ export component Select inherits Rectangle {
     }
     HorizontalLayout {
         padding-left: 10px;
-        padding-right: 9px;
+        padding-right: 8px;
         spacing: 6px;
         Text {
             horizontal-stretch: 1;
@@ -133,14 +134,7 @@ export component Select inherits Rectangle {
         y: root.height + 4px;
         width: max(root.width, 160px);
         height: min(root.model.length * 28px + 10px, 320px);
-        Rectangle {
-            background: Theme.card;
-            border-radius: Theme.radius;
-            border-width: 1px;
-            border-color: Theme.border;
-            drop-shadow-blur: 18px;
-            drop-shadow-offset-y: 6px;
-            drop-shadow-color: Theme.popup-shadow;
+        PopupCard {
             ListView {
                 for item[index] in root.model: SelectItem {
                         text: item;

@@ -26,7 +26,7 @@ component Line inherits Rectangle {
         visible: root.hit.kind != 2;
         padding-left: 4px + root.hit.depth * 12px;
         padding-right: 4px;
-        spacing: 5px;
+        spacing: 6px;
         Icon {
             icon: root.hit.open ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
             tint: Theme.tertiary;

@@ -246,7 +246,7 @@ export component DetailPane inherits Rectangle {
                         height: 28px;
                         y: (parent.height - self.height) / 2;
                         width: chip.preferred-width;
-                        border-radius: 14px;
+                        border-radius: self.height / 2;
                         background: chip-touch.has-hover ? Theme.control.with-alpha(0.6) : transparent;
                         chip-menu := ContextMenuArea {
                             enabled: root.open;
@@ -278,10 +278,10 @@ export component DetailPane inherits Rectangle {
                         chip := HorizontalLayout {
                             padding-left: 10px;
                             padding-right: 8px;
-                            spacing: 5px;
+                            spacing: 6px;
                             Icon {
                                 icon: @image-url("../../icons/claude.svg");
-                                tint: #d97757;
+                                tint: Theme.brand;
                                 size: 12px;
                                 y: (parent.height - self.height) / 2;
                             }
@@ -312,7 +312,7 @@ export component DetailPane inherits Rectangle {
                         width: 32px;
                         height: 32px;
                         y: (parent.height - self.height) / 2;
-                        border-radius: 16px;
+                        border-radius: self.height / 2;
                         property <bool> ready: root.open && !root.sending && (follow-up.text != "" || root.resumable);
                         background: self.ready ? Theme.accent : Theme.control;
                         // 執行中打了字就變回箭頭（排隊）

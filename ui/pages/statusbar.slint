@@ -3,7 +3,7 @@
 import { Theme } from "../theme.slint";
 import { Features } from "features.slint";
 import { ActionButton, ButtonStyle } from "../controls/button.slint";
-import { Card } from "../controls/card.slint";
+import { PopupCard } from "../controls/popup/popup-card.slint";
 import { Usage } from "usage.slint";
 
 // plugin 的狀態列格子
@@ -123,9 +123,9 @@ export component StatusBar inherits Rectangle {
         y: -self.height - 4px;
         width: 280px;
         close-policy: PopupClosePolicy.close-on-click-outside;
-        Card {
+        PopupCard {
             VerticalLayout {
-                padding: 12px;
+                padding: Theme.space-m;
                 spacing: 6px;
                 for line in System.extra-lines: Text {
                     text: line;

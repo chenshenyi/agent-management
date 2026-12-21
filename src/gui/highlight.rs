@@ -8,36 +8,86 @@ use std::time::SystemTime;
 
 use am_diff::{Kind as LineKind, Line};
 use am_highlight::{BUILT_IN, Definition, Kind};
-use slint::StyledText;
+use slint::{Color, ComponentHandle as _, StyledText};
 
 use crate::actions::Context;
 use crate::actions::plugins;
+use crate::gui::ui::{AppWindow, Theme};
 use crate::model::plugins as plugins_model;
 
 /// 一行的片段；空的是不上色
 pub type Spans = Vec<(String, Kind)>;
 
-/// 啟用中的語言
+/// 上色用的顏色（取自 `Theme`，深色與淺色不同）
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Palette {
+    keyword: String,
+    text: String,
+    comment: String,
+    number: String,
+    kind: String,
+    function: String,
+    /// 回覆裡行內程式碼的顏色
+    pub inline_code: String,
+}
+
+fn hex(color: Color) -> String {
+    format!("#{:02x}{:02x}{:02x}", color.red(), color.green(), color.blue())
+}
+
+impl Palette {
+    pub fn read(window: &AppWindow) -> Self {
+        let theme = window.global::<Theme<'_>>();
+        Self {
+            keyword: hex(theme.get_syntax_keyword()),
+            text: hex(theme.get_syntax_text()),
+            comment: hex(theme.get_syntax_comment()),
+            number: hex(theme.get_syntax_number()),
+            kind: hex(theme.get_syntax_type()),
+            function: hex(theme.get_syntax_function()),
+            inline_code: hex(theme.get_inline_code()),
+        }
+    }
+
+    fn of(&self, kind: Kind) -> Option<&str> {
+        match kind {
+            Kind::Plain => None,
+            Kind::Keyword => Some(&self.keyword),
+            Kind::Text => Some(&self.text),
+            Kind::Comment => Some(&self.comment),
+            Kind::Number => Some(&self.number),
+            Kind::Type => Some(&self.kind),
+            Kind::Function => Some(&self.function),
+        }
+    }
+}
+
+/// 啟用中的語言，與畫面現在用的顏色
 #[derive(Debug, Default)]
-pub struct Languages(Vec<Definition>);
+pub struct Languages {
+    definitions: Vec<Definition>,
+    pub palette: Palette,
+}
 
 /// 讀一次留著；安裝、解除安裝或停用清單變了才重讀（跟 `addons` 一樣只看記號的修改時間）
 #[derive(Debug, Default)]
 pub struct Cache(RefCell<Option<(Stamp, Arc<Languages>)>>);
 
-type Stamp = (Option<SystemTime>, Vec<String>);
+type Stamp = (Option<SystemTime>, Vec<String>, Palette);
 
 impl Cache {
-    pub fn current(&self, context: &Context) -> Arc<Languages> {
+    /// 顏色也算在依據裡：換了深淺色就重做
+    pub fn current(&self, context: &Context, window: &AppWindow) -> Arc<Languages> {
         let changed = fs::metadata(plugins::changed_marker(context)).and_then(|one| one.modified()).ok();
-        let stamp = (changed, context.config.plugins.disabled.clone());
+        let palette = Palette::read(window);
+        let stamp = (changed, context.config.plugins.disabled.clone(), palette.clone());
         let mut held = self.0.borrow_mut();
         if let Some((seen, languages)) = held.as_ref()
             && *seen == stamp
         {
             return Arc::clone(languages);
         }
-        let languages = Arc::new(Languages::enabled(context));
+        let languages = Arc::new(Languages::enabled(context, palette));
         *held = Some((stamp, Arc::clone(&languages)));
         languages
     }
@@ -45,18 +95,19 @@ impl Cache {
 
 impl Languages {
     /// 市集裝的排在前面（同一個副檔名以它為準）
-    fn enabled(context: &Context) -> Self {
+    fn enabled(context: &Context, palette: Palette) -> Self {
         let config = &context.config;
         let installed = plugins::languages(context);
         let built_in = BUILT_IN.iter().filter(|(id, _)| plugins_model::enabled(config, id)).map(|&(_, text)| text);
         let installed = installed.iter().map(String::as_str).filter(|_| config.enabled("highlight"));
-        Self(installed.chain(built_in).filter_map(|text| Definition::parse(text).ok()).collect())
+        let definitions = installed.chain(built_in).filter_map(|text| Definition::parse(text).ok()).collect();
+        Self { definitions, palette }
     }
 
     /// `name` 是副檔名或語言名稱；沒有對應的語言就回傳 `None`
     pub fn color(&self, name: &str, lines: &[&str]) -> Option<Vec<Spans>> {
         let (definition, extension) =
-            self.0.iter().find_map(|one| one.extension_for(name).map(|extension| (one, extension)))?;
+            self.definitions.iter().find_map(|one| one.extension_for(name).map(|extension| (one, extension)))?;
         Some(definition.highlight(extension, lines))
     }
 
@@ -145,29 +196,16 @@ pub fn split(lines: &[(&[(String, Kind)], usize)], widths: &[usize]) -> Vec<Span
         .collect()
 }
 
-/// 深色與淺色底都讀得到的顏色
-const fn color(kind: Kind) -> Option<&'static str> {
-    match kind {
-        Kind::Plain => None,
-        Kind::Keyword => Some("#b05cc0"),
-        Kind::Text => Some("#3d9355"),
-        Kind::Comment => Some("#85858d"),
-        Kind::Number => Some("#b87a1e"),
-        Kind::Type => Some("#1f8fa6"),
-        Kind::Function => Some("#3f7fd6"),
-    }
-}
-
 /// 有沒有任何要上色的片段
 pub fn colored(spans: &[(String, Kind)]) -> bool {
     spans.iter().any(|(_, kind)| *kind != Kind::Plain)
 }
 
 /// 一行的 markdown。開頭的零寬空白讓縮排與行首符號照字面顯示
-pub fn markup(spans: &[(String, Kind)]) -> String {
+pub fn markup(spans: &[(String, Kind)], palette: &Palette) -> String {
     let parts = spans.iter().map(|(text, kind)| {
         let text = am_markdown::escape(text);
-        color(*kind).map_or_else(|| text.clone(), |color| format!("<font color=\"{color}\">{text}</font>"))
+        palette.of(*kind).map_or_else(|| text.clone(), |color| format!("<font color=\"{color}\">{text}</font>"))
     });
     iter::once("\u{200b}".to_owned()).chain(parts).collect()
 }

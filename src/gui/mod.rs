@@ -187,7 +187,7 @@ impl Gui {
                     filters::fill(self);
                     let extra = self.addons.chips();
                     let chips = Chips { display, forge: &self.forge, tracking, extra: &extra };
-                    let languages = self.languages.current(&self.context.borrow());
+                    let languages = self.languages.current(&self.context.borrow(), &window);
                     view::apply(&window, frame, &chips, &self.reply, &languages);
                 }
             }

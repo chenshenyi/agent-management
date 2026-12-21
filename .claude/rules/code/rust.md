@@ -45,7 +45,10 @@ paths:
 
 ## 5. 視窗（Slint）
 
-- 畫面在 `ui/`；顏色、圓角、字級用 `Theme`（`ui/theme.slint`）。改完要看過截圖，深淺色都要能讀。
+- 畫面在 `ui/`；顏色、圓角、字級、間距、陰影都用 `Theme`（`ui/theme.slint`），不寫字面值；膠囊形狀用 `self.height / 2`。
+  浮起來的面板（下拉、彈窗、狀態列小視窗）一律用 `controls/popup/popup-card.slint` 的 `PopupCard`；頁面裡的小標題用 `Subheading`。
+  Rust 要產生帶顏色的文字（語法上色、行內程式碼）時從 `Theme` 讀（`gui/highlight.rs` 的 `Palette`），不在 Rust 裡寫色碼。
+  改完要看過截圖，深淺色都要能讀。
 - 按鈕、輸入框、下拉選單用 `ui/controls/` 的自繪元件，不用 std-widgets 的（只用 ScrollView、ListView、AboutSlint）。
 - 設定是完整的頁面（`ui/pages/settings/`），照區塊分 `Card`；對話框（`Modal`）只用在需要輸入或確認的動作：新增與移除 worktree、取代前的預覽、輸入名稱（重新命名、新增檔案）、移到垃圾桶前的確認。
 - 改到視窗事件時把事件實際觸發一次：`RefCell` 重複借用只有執行時才會 panic。

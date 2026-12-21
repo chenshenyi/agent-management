@@ -19,12 +19,12 @@ export component AttachBar inherits Rectangle {
         spacing: 6px;
         for name[index] in Attach.names: Rectangle {
             height: 24px;
-            border-radius: 12px;
+            border-radius: Theme.radius;
             background: Theme.control.with-alpha(0.6);
             HorizontalLayout {
                 padding-left: 10px;
                 padding-right: 6px;
-                spacing: 5px;
+                spacing: 6px;
                 Text {
                     text: name;
                     color: Theme.text;
