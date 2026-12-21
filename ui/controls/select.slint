@@ -64,7 +64,7 @@ export component Select inherits Rectangle {
     border-radius: Theme.radius-small;
     background: !root.enabled ? Theme.field : touch.has-hover ? Theme.card-hover : Theme.input;
     border-width: 1px;
-    border-color: keys.has-focus ? Theme.accent : Theme.input-border;
+    border-color: keys.has-focus ? Theme.focus : Theme.input-border;
     animate background { duration: 100ms; }
 
     function choose(index: int) {
@@ -82,7 +82,7 @@ export component Select inherits Rectangle {
         height: parent.height + 6px;
         border-radius: parent.border-radius + 3px;
         border-width: 3px;
-        border-color: Theme.accent-soft;
+        border-color: Theme.focus.with-alpha(0.3);
     }
     HorizontalLayout {
         padding-left: 10px;

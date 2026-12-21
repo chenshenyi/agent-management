@@ -1,0 +1,106 @@
+//! 主題的對比檢查：算出各組「字在底色上」的對比（WCAG 2 的算法），太低的列出來。
+//! 預設主題與每個主題檔都要過；沒有畫面也能跑。
+
+use std::collections::BTreeMap;
+
+use crate::{Rgba, Theme};
+
+/// 一組要檢查的搭配：前景、疊在哪個底色上、至少幾比一
+struct Pair {
+    foreground: &'static str,
+    /// 前景之前先疊上去的半透明底色（選取底色等），沒有就直接放在 `ground` 上
+    layer: Option<&'static str>,
+    ground: &'static str,
+    minimum: f64,
+}
+
+const fn pair(foreground: &'static str, layer: Option<&'static str>, ground: &'static str, minimum: f64) -> Pair {
+    Pair { foreground, layer, ground, minimum }
+}
+
+/// 內文 4.5；次要文字、重點色上的字與連結 3（按鈕與標籤的字是粗體的小字，WCAG 對大字與介面元件的標準是 3）
+fn pairs() -> Vec<Pair> {
+    let mut all = Vec::new();
+    for ground in ["window", "sidebar", "card", "control"] {
+        all.push(pair("text", None, ground, 4.5));
+        all.push(pair("secondary", None, ground, 3.0));
+    }
+    for ground in ["window", "sidebar", "card"] {
+        all.push(pair("selection-text", Some("selection"), ground, 4.5));
+        all.push(pair("link", None, ground, 3.0));
+    }
+    all.push(pair("on-accent", None, "accent", 3.0));
+    all
+}
+
+fn mix(top: Rgba, bottom: Rgba) -> Rgba {
+    let alpha = u32::from(top[3]);
+    let blend = |above: u8, below: u8| {
+        let value = (u32::from(above) * alpha + u32::from(below) * (255 - alpha) + 127).div_euclid(255);
+        u8::try_from(value).unwrap_or(u8::MAX)
+    };
+    [blend(top[0], bottom[0]), blend(top[1], bottom[1]), blend(top[2], bottom[2]), 255]
+}
+
+fn luminance(color: Rgba) -> f64 {
+    let channel = |value: u8| {
+        let unit = f64::from(value) / 255.0;
+        if unit <= 0.039_28 { unit / 12.92 } else { ((unit + 0.055) / 1.055).powf(2.4) }
+    };
+    0.0722f64.mul_add(channel(color[2]), 0.2126f64.mul_add(channel(color[0]), 0.7152 * channel(color[1])))
+}
+
+#[must_use]
+pub fn ratio(first: Rgba, second: Rgba) -> f64 {
+    let (a, b) = (luminance(first), luminance(second));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+fn check(mode: &str, colors: &BTreeMap<String, Rgba>) -> Vec<String> {
+    let mut found = Vec::new();
+    for one in pairs() {
+        let (Some(foreground), Some(ground)) = (colors.get(one.foreground), colors.get(one.ground)) else {
+            continue;
+        };
+        let ground = mix(*ground, [0, 0, 0, 255]);
+        let ground = one.layer.and_then(|name| colors.get(name)).map_or(ground, |layer| mix(*layer, ground));
+        let seen = ratio(mix(*foreground, ground), ground);
+        if seen < one.minimum {
+            let on = one.layer.map_or_else(|| one.ground.to_owned(), |layer| format!("{layer} 疊在 {}", one.ground));
+            found.push(format!("[{mode}] {} 在 {on} 上只有 {seen:.1}:1（至少 {:.1}:1）", one.foreground, one.minimum));
+        }
+    }
+    found
+}
+
+/// 補完（`Theme::over` 之後）的主題裡對比不夠的搭配；空的就是都過
+#[must_use]
+pub fn problems(theme: &Theme) -> Vec<String> {
+    let mut found = check("dark", &theme.dark);
+    found.extend(check("light", &theme.light));
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{problems, ratio};
+    use crate::Theme;
+
+    #[test]
+    fn the_ratio_matches_the_published_extremes() {
+        assert!((ratio([0, 0, 0, 255], [255, 255, 255, 255]) - 21.0).abs() < 0.01);
+        assert!((ratio([255, 255, 255, 255], [255, 255, 255, 255]) - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_default_theme_passes() {
+        assert_eq!(problems(&Theme::builtin()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_washed_out_theme_is_reported() {
+        let faint = Theme::parse("name = \"f\"\n[dark]\ntext = \"#303030\"").unwrap().over(&Theme::builtin());
+        let found = problems(&faint);
+        assert!(found.iter().any(|line| line.contains("text 在 window")), "{found:?}");
+    }
+}

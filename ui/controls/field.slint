@@ -79,7 +79,7 @@ export component TextField inherits Rectangle {
     border-radius: Theme.radius-small;
     background: Theme.input;
     border-width: root.framed || input.has-focus ? 1px : 0px;
-    border-color: input.has-focus ? Theme.accent : Theme.input-border;
+    border-color: input.has-focus ? Theme.focus : Theme.input-border;
     opacity: root.enabled ? 1 : 0.5;
     // 取得焦點時外圈的光暈
     if input.has-focus: Rectangle {
@@ -89,7 +89,7 @@ export component TextField inherits Rectangle {
         height: parent.height + 6px;
         border-radius: parent.border-radius + 3px;
         border-width: 3px;
-        border-color: Theme.accent-soft;
+        border-color: Theme.focus.with-alpha(0.3);
     }
     Rectangle {
         x: 10px;
@@ -196,7 +196,7 @@ export component TextArea inherits Rectangle {
     border-radius: Theme.radius-small;
     background: Theme.input;
     border-width: root.framed ? 1px : 0px;
-    border-color: input.has-focus ? Theme.accent : Theme.input-border;
+    border-color: input.has-focus ? Theme.focus : Theme.input-border;
 
     Rectangle {
         x: 10px;

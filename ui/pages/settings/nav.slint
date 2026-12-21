@@ -14,7 +14,7 @@ export component SettingsNav inherits Rectangle {
         for page in Settings.pages: Rectangle {
             height: 30px;
             border-radius: Theme.radius-small;
-            background: page.id == Settings.section ? Theme.accent-soft : touch.has-hover ? Theme.control : transparent;
+            background: page.id == Settings.section ? Theme.selection : touch.has-hover ? Theme.control : transparent;
             accessible-role: tab;
             accessible-label: page.title;
             accessible-checked: page.id == Settings.section;
@@ -24,7 +24,7 @@ export component SettingsNav inherits Rectangle {
                 height: parent.height;
                 vertical-alignment: center;
                 text: page.title;
-                color: page.id == Settings.section ? Theme.accent : Theme.text;
+                color: page.id == Settings.section ? Theme.selection-text : Theme.text;
                 font-size: Theme.font-body;
             }
             touch := TouchArea {

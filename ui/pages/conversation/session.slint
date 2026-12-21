@@ -183,7 +183,7 @@ export component DetailPane inherits Rectangle {
             border-radius: Theme.radius;
             background: Theme.input;
             border-width: 1px;
-            border-color: follow-up.has-focus ? Theme.accent : Theme.input-border;
+            border-color: follow-up.has-focus ? Theme.focus : Theme.input-border;
             opacity: root.open ? 1 : 0.6;
             // 點卡片上任何空白處都落在輸入框（內距、文字下方、工具列空白）
             TouchArea {

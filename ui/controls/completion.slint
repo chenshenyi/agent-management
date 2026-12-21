@@ -48,7 +48,7 @@ export component CompletionList inherits Rectangle {
             width: parent.width;
             height: root.line;
             border-radius: Theme.radius-row;
-            background: index == Completion.selected ? Theme.accent-soft : touch.has-hover ? Theme.field : transparent;
+            background: index == Completion.selected ? Theme.selection : touch.has-hover ? Theme.field : transparent;
             Text {
                 x: 6px;
                 width: parent.width - 12px;

@@ -32,6 +32,11 @@ export struct Colors {
     accent: color,
     accent-soft: color,
     on-accent: color,
+    selection: color,
+    selection-text: color,
+    accent-muted: color,
+    link: color,
+    focus: color,
     warning: color,
     warning-soft: color,
     danger: color,
@@ -97,6 +102,11 @@ export global Theme {
     out property <color> accent: dark ? Theme.dark-colors.accent : Theme.light-colors.accent;
     out property <color> accent-soft: dark ? Theme.dark-colors.accent-soft : Theme.light-colors.accent-soft;
     out property <color> on-accent: dark ? Theme.dark-colors.on-accent : Theme.light-colors.on-accent;
+    out property <color> selection: dark ? Theme.dark-colors.selection : Theme.light-colors.selection;
+    out property <color> selection-text: dark ? Theme.dark-colors.selection-text : Theme.light-colors.selection-text;
+    out property <color> accent-muted: dark ? Theme.dark-colors.accent-muted : Theme.light-colors.accent-muted;
+    out property <color> link: dark ? Theme.dark-colors.link : Theme.light-colors.link;
+    out property <color> focus: dark ? Theme.dark-colors.focus : Theme.light-colors.focus;
     out property <color> warning: dark ? Theme.dark-colors.warning : Theme.light-colors.warning;
     out property <color> warning-soft: dark ? Theme.dark-colors.warning-soft : Theme.light-colors.warning-soft;
     out property <color> danger: dark ? Theme.dark-colors.danger : Theme.light-colors.danger;

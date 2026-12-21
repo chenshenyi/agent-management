@@ -39,13 +39,13 @@ export component ActionButton inherits Rectangle {
     background: !enabled ? (filled || kind == ButtonStyle.normal ? Theme.field : transparent)
         : kind == ButtonStyle.primary ? (touch.pressed ? Theme.accent.darker(0.15) : Theme.accent)
         : kind == ButtonStyle.danger ? (touch.has-hover ? Theme.danger-soft.with-alpha(0.25) : Theme.danger-soft)
-        : kind == ButtonStyle.ghost ? (root.checked ? Theme.accent-soft : touch.has-hover ? Theme.control : transparent)
+        : kind == ButtonStyle.ghost ? (root.checked ? Theme.selection : touch.has-hover ? Theme.control : transparent)
         : (touch.has-hover ? Theme.control-hover : Theme.control);
     animate background { duration: 100ms; }
     private property <color> foreground: !enabled ? Theme.tertiary
         : kind == ButtonStyle.primary ? Theme.on-accent
         : kind == ButtonStyle.danger ? Theme.danger
-        : kind == ButtonStyle.ghost ? (root.checked ? Theme.accent : Theme.secondary)
+        : kind == ButtonStyle.ghost ? (root.checked ? Theme.selection-text : Theme.secondary)
         : Theme.text;
     HorizontalLayout {
         padding-left: 14px;
@@ -131,7 +131,7 @@ export component TabButton inherits Rectangle {
         height: min(parent.height, Theme.control-compact);
         y: (parent.height - self.height) / 2;
         border-radius: Theme.radius-small;
-        background: root.checked ? Theme.accent-soft : touch.has-hover ? Theme.control : transparent;
+        background: root.checked ? Theme.selection : touch.has-hover ? Theme.control : transparent;
     }
     HorizontalLayout {
         padding-left: 8px;
@@ -139,13 +139,13 @@ export component TabButton inherits Rectangle {
         spacing: 4px;
         Icon {
             icon: root.icon;
-            tint: root.checked ? Theme.accent : Theme.secondary;
+            tint: root.checked ? Theme.selection-text : Theme.secondary;
             size: 13px;
             y: (parent.height - self.height) / 2;
         }
         Text {
             text: root.text;
-            color: root.checked ? Theme.accent : Theme.secondary;
+            color: root.checked ? Theme.selection-text : Theme.secondary;
             font-size: Theme.font-small;
             font-weight: 500;
             vertical-alignment: center;
@@ -172,13 +172,13 @@ export component ToggleChip inherits Rectangle {
     accessible-checked: root.checked;
     height: Theme.control-compact;
     border-radius: Theme.radius-small;
-    background: root.checked ? Theme.accent-soft : touch.has-hover ? Theme.control-hover : Theme.control;
+    background: root.checked ? Theme.selection : touch.has-hover ? Theme.control-hover : Theme.control;
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
         Text {
             text: root.text;
-            color: root.checked ? Theme.accent : Theme.text;
+            color: root.checked ? Theme.selection-text : Theme.text;
             font-size: Theme.font-small;
             vertical-alignment: center;
         }
@@ -206,10 +206,10 @@ export component IconButton inherits Rectangle {
     width: Theme.control-compact;
     height: Theme.control-compact;
     border-radius: Theme.radius-small;
-    background: root.checked ? Theme.accent-soft : root.enabled && touch.has-hover ? Theme.card-hover : transparent;
+    background: root.checked ? Theme.selection : root.enabled && touch.has-hover ? Theme.card-hover : transparent;
     Icon {
         icon: root.icon;
-        tint: !root.enabled ? Theme.tertiary : root.checked ? Theme.accent : Theme.secondary;
+        tint: !root.enabled ? Theme.tertiary : root.checked ? Theme.selection-text : Theme.secondary;
         size: 15px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;

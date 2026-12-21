@@ -53,7 +53,7 @@ component Table inherits Flickable {
                     max-lines: 1;
                     default-color: Theme.text;
                     default-font-size: Theme.font-body;
-                    link-color: Theme.accent;
+                    link-color: Theme.link;
                     link-clicked(link) => {
                         Reply.open-link(link);
                     }
@@ -81,7 +81,7 @@ component Rich inherits FocusScope {
             text: root.text;
             default-color: root.tint;
             default-font-size: Theme.font-body;
-            link-color: Theme.accent;
+            link-color: Theme.link;
             selectable: true;
             selection-background-color: Theme.accent.with-alpha(0.4);
             selection-foreground-color: Theme.text;

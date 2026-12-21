@@ -31,7 +31,7 @@ export global Conversation {
 component TurnRow inherits Rectangle {
     in property <TurnEntry> entry;
     callback picked();
-    background: touch.has-hover ? Theme.control : root.entry.number == Conversation.current + 1 ? Theme.accent-soft : transparent;
+    background: touch.has-hover ? Theme.control : root.entry.number == Conversation.current + 1 ? Theme.selection : transparent;
     border-radius: Theme.radius-small;
     accessible-role: button;
     accessible-label: root.entry.text;
@@ -41,7 +41,7 @@ component TurnRow inherits Rectangle {
         spacing: 4px;
         Text {
             text: "第 " + root.entry.number + " 問　" + root.entry.time;
-            color: root.entry.number == Conversation.current + 1 ? Theme.accent : Theme.secondary;
+            color: root.entry.number == Conversation.current + 1 ? Theme.selection-text : Theme.secondary;
             font-size: Theme.font-small;
             font-weight: 600;
         }

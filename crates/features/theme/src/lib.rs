@@ -3,6 +3,8 @@
 
 use std::collections::BTreeMap;
 
+pub mod contrast;
+
 use serde::Deserialize;
 
 /// 預設主題
@@ -12,7 +14,7 @@ pub const DEFAULT: &str = include_str!("../default.toml");
 const MAX_BYTES: usize = 16 * 1024;
 
 /// 全部可以換的顏色名稱；`ui/theme.slint` 的 `Colors` 與這裡一一對應（程式裡有測試）
-pub const TOKENS: [&str; 45] = [
+pub const TOKENS: [&str; 50] = [
     "window",
     "sidebar",
     "card",
@@ -41,6 +43,11 @@ pub const TOKENS: [&str; 45] = [
     "accent",
     "accent-soft",
     "on-accent",
+    "selection",
+    "selection-text",
+    "accent-muted",
+    "link",
+    "focus",
     "warning",
     "warning-soft",
     "danger",
@@ -111,6 +118,19 @@ fn colors(table: &BTreeMap<String, String>, mode: &str) -> Result<BTreeMap<Strin
     Ok(found)
 }
 
+/// 重點色分三級：主要動作（`accent`、`on-accent`）最強，選取（`selection`、`selection-text`）次之，
+/// 輔助（`accent-muted` 圖示、`link`、`focus` 外框）最輕。主題沒寫這幾個、但寫了自己的 `accent` 時，
+/// 照自己的 `accent` 推出來（`selection-text` 照自己的 `text`），不會混進預設主題的藍
+fn derived(name: &str, accent: Rgba, soft: Option<Rgba>) -> Option<Rgba> {
+    let with_alpha = |alpha: u8| [accent[0], accent[1], accent[2], alpha];
+    match name {
+        "selection" => Some(soft.unwrap_or_else(|| with_alpha(0x33))),
+        "link" | "focus" => Some(accent),
+        "accent-muted" => Some(with_alpha(0xb0)),
+        _ => None,
+    }
+}
+
 impl Theme {
     /// # Errors
     ///
@@ -137,6 +157,16 @@ impl Theme {
     pub fn over(&self, base: &Self) -> Self {
         let fill = |mine: &BTreeMap<String, Rgba>, theirs: &BTreeMap<String, Rgba>| {
             let mut all = theirs.clone();
+            if let Some(accent) = mine.get("accent") {
+                for name in TOKENS {
+                    if let Some(found) = derived(name, *accent, mine.get("accent-soft").copied()) {
+                        all.insert(name.to_owned(), found);
+                    }
+                }
+            }
+            if let Some(text) = mine.get("text") {
+                all.insert("selection-text".to_owned(), *text);
+            }
             all.extend(mine.iter().map(|(name, color)| (name.clone(), *color)));
             all
         };
@@ -155,6 +185,18 @@ mod tests {
             assert!(theme.dark.contains_key(name) && theme.light.contains_key(name), "{name}");
         }
         assert_eq!((theme.dark.len(), theme.light.len()), (TOKENS.len(), TOKENS.len()));
+    }
+
+    #[test]
+    fn a_theme_with_its_own_accent_derives_the_lighter_tiers_from_it() {
+        let rose = Theme::parse("name = \"r\"\n[dark]\naccent = \"#ff3366\"\naccent-soft = \"#ff336633\"").unwrap();
+        let full = rose.over(&Theme::builtin());
+        assert_eq!(full.dark["selection"], [255, 0x33, 0x66, 0x33]);
+        assert_eq!(full.dark["link"], [255, 0x33, 0x66, 255]);
+        assert_eq!(full.dark["focus"], full.dark["link"]);
+        assert_eq!(full.light["link"], Theme::builtin().light["link"], "the light side did not set an accent");
+        let explicit = Theme::parse("name = \"r\"\n[dark]\naccent = \"#ff3366\"\nlink = \"#00ff00\"").unwrap();
+        assert_eq!(explicit.over(&Theme::builtin()).dark["link"], [0, 255, 0, 255]);
     }
 
     #[test]

@@ -14,7 +14,7 @@ component AgentLine inherits Rectangle {
 
     height: 28px;
     border-radius: self.height / 2;
-    background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.accent.with-alpha(0.05) : transparent;
+    background: root.selected ? Theme.selection : touch.has-hover ? Theme.control : transparent;
 
     touch := TouchArea {
         clicked => {
@@ -165,7 +165,7 @@ component TreeRow inherits Rectangle {
         height: root.header - 4px;
         // 膠囊形，沒有邊框也沒有預設底色；選到與滑過才上色
         border-radius: Theme.radius;
-        background: root.entry.key == root.selected ? Theme.accent-soft : touch.has-hover ? Theme.accent.with-alpha(0.05) : transparent;
+        background: root.entry.key == root.selected ? Theme.selection : touch.has-hover ? Theme.control : transparent;
 
         touch := TouchArea {
             clicked => {
@@ -217,7 +217,7 @@ component TreeRow inherits Rectangle {
                     : root.entry.kind == "worktree" ? @image-url("../icons/worktree.svg")
                     : (root.entry.expandable && root.entry.expanded ? @image-url("../icons/folder-open.svg") : @image-url("../icons/folder.svg"));
                 // repo 與 worktree 用強調色
-                tint: root.entry.kind == "repository" || root.entry.kind == "worktree" ? Theme.accent : Theme.secondary;
+                tint: root.entry.kind == "repository" || root.entry.kind == "worktree" ? Theme.accent-muted : Theme.secondary;
                 size: 14px;
                 y: root.title-center - 2px - self.height / 2;
             }
