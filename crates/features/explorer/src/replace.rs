@@ -162,6 +162,21 @@ mod tests {
     }
 
     #[test]
+    fn captured_text_is_kept_and_can_be_followed_by_letters() {
+        let directory = tempfile::tempdir().unwrap();
+        fs::write(directory.path().join("a"), "get_user(id)\nget_team(id)\n").unwrap();
+        let query = Query {
+            pattern: r"get_(\w+)\((\w+)\)".to_owned(),
+            regex: true,
+            replacement: Some(r"load$1s($2, $9)".to_owned()),
+            ..Query::default()
+        };
+        replace(directory.path(), &query, Scope::default(), true).unwrap();
+        let text = fs::read_to_string(directory.path().join("a")).unwrap();
+        assert_eq!(text, "loadusers(id, $9)\nloadteams(id, $9)\n");
+    }
+
+    #[test]
     fn literal_mode_keeps_dollar_signs() {
         let directory = tempfile::tempdir().unwrap();
         fs::write(directory.path().join("a"), "x.y xzy\n").unwrap();

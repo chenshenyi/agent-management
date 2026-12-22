@@ -35,7 +35,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 右側欄「待辦」 | `todo list [--kind <類型>]… [--open｜--done]｜add <字> [--parent <代號>] [--kind <類型>]｜kind <代號> <類型>｜done <代號> [--undo]｜rm <代號>｜clear [--dir]` | `list`：`[{id, text, done, created_at, kind, parent, depth}]` |
 | 右側欄「快速指令」：新增、編輯、執行、停止、暫停排程、刪除 | `quick list [--all] [--dir]`、`quick add｜set <代號> --terminal <指令> [--close]｜--background <指令> [--timeout 10m] [--retries N] [--parallel] [--notify never｜failure｜always]｜--prompt <內容> [--session new｜top]`（共用 `[--name] [--schedule <排程>] [--catch-up] [--everywhere] [--dir]`；`set` 整個換掉）、`quick run｜stop｜log｜rm <代號>`、`quick pause <代號> [--off]`、`quick due`（跑到時間的排程，視窗開著時會自己做） | `list`：`[{id, name, directory, everywhere, job, schedule, catch_up, paused, next, state, problem}]`；`log`：`{state, started, log, output}`；`due`：`[{name, ok, message}]` |
 | 右側欄「搜尋」 | `search <字> [--dir] [--regex] [--case-sensitive] [--include] [--exclude]` | `{files: [{path, matches: [{line, before, found, after}]}], truncated}` |
-| 取代 | `search <字> --replace <換成> [--file 檔案] [--first] [--apply]`（沒帶 --apply 只預覽） | `{files: [{path, count}], skipped, total, applied}` |
+| 取代 | `search <字> --replace <換成> [--file 檔案] [--first] [--apply]`（沒帶 --apply 只預覽；帶 `--regex` 時 `<換成>` 可以用 `$1`、`$0`、`\u$1` 等，寫法同 VS Code，在 shell 裡要用單引號） | `{files: [{path, count}], skipped, total, applied}` |
 | 右側欄「Git」 | `git status [--dir]` | `{branch, changes: [{path, original, staged, unstaged}]}` |
 | diff | `git diff <檔案> [--staged] [--dir]` | `[{old, new, kind, text}]` |
 | Git 分頁的「在網頁上開 remote」按鈕 | `git remote [--open] [--dir]` | `{url}`（`origin`，沒有就第一個 remote；沒有 remote 是錯誤） |

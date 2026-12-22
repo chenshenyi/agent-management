@@ -8,6 +8,8 @@ use ignore::overrides::{Override, OverrideBuilder};
 use ignore::{Walk, WalkBuilder};
 use regex::{Regex, RegexBuilder};
 
+use crate::template;
+
 /// 最多列幾個符合
 pub const MATCH_LIMIT: usize = 2000;
 /// 比這大的檔案不找
@@ -24,7 +26,7 @@ pub struct Query {
     /// 只找符合其中一個的路徑（gitignore 的寫法）
     pub include: Vec<String>,
     pub exclude: Vec<String>,
-    /// 要換成什麼（只影響預覽的文字與取代）；regex 模式可以用 `$1`
+    /// 要換成什麼（只影響預覽的文字與取代）；regex 模式可以用 `$1`（見 [`template`]）
     pub replacement: Option<String>,
 }
 
@@ -84,7 +86,9 @@ fn excerpt(line: &str, start: usize, end: usize, number: usize, replaced: Option
         before: before.chars().skip(skipped).collect(),
         found: line.get(start..end).unwrap_or_default().chars().take(AFTER).collect(),
         after: line.get(end..).unwrap_or_default().chars().take(AFTER).collect(),
-        replaced: replaced.map(|text| text.chars().take(AFTER).collect()),
+        // 預覽是一行，換行用符號表示
+        replaced: replaced
+            .map(|text| text.chars().take(AFTER).map(|one| if one == '\n' { '↵' } else { one }).collect()),
     }
 }
 
@@ -95,15 +99,10 @@ pub fn matches_in(expression: &Regex, query: &Query, line: &str) -> Vec<(usize, 
         .captures_iter(line)
         .filter_map(|captures| {
             let whole = captures.get(0).filter(|whole| !whole.is_empty())?;
-            let replaced = query.replacement.as_ref().map(|with| {
-                if query.regex {
-                    let mut expanded = String::new();
-                    captures.expand(with, &mut expanded);
-                    expanded
-                } else {
-                    with.clone()
-                }
-            });
+            let replaced = query
+                .replacement
+                .as_ref()
+                .map(|with| if query.regex { template::expand(expression, &captures, with) } else { with.clone() });
             Some((whole.start(), whole.end(), replaced))
         })
         .collect()

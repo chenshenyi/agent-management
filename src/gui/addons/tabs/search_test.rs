@@ -161,3 +161,25 @@ fn replacing_one_skips_files_that_cannot_be_rewritten() {
         assert_eq!(fs::read_to_string(directory.join("b")).unwrap(), "y x\n");
     }
 }
+
+/// 開 regex 時結果列出帶入原文之後的樣子；沒開時提醒 `$1` 只是普通的字
+#[test]
+fn captured_text_shows_in_the_preview_only_with_regex() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("project");
+    fs::create_dir_all(&directory).unwrap();
+    fs::write(directory.join("a.rs"), "get_user()\n").unwrap();
+    let mut plugin = Search::new(Context::at(root.path()));
+    ask(&mut plugin, &directory, Some("set:replacement"), None, Some("load_$1"));
+    ask(&mut plugin, &directory, Some("submit:query"), None, Some(r"get_(\w+)"));
+    settle(&mut plugin, &directory);
+    let plain = ask(&mut plugin, &directory, None, None, None);
+    assert!(plain.lines.iter().any(|line| line.contains("照字面")), "{:?}", plain.lines);
+    ask(&mut plugin, &directory, Some("regex"), None, None);
+    settle(&mut plugin, &directory);
+    let found = ask(&mut plugin, &directory, None, None, None);
+    assert!(!found.lines.iter().any(|line| line.contains("照字面")), "{:?}", found.lines);
+    let added: Vec<_> = found.rows.iter().flat_map(|row| &row.segments).filter(|one| one.style == "added").collect();
+    assert_eq!(added.iter().map(|one| one.text.as_str()).collect::<Vec<_>>(), ["load_user"]);
+    assert!(found.fields.iter().any(|field| field.placeholder.contains("$1")));
+}

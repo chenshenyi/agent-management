@@ -18,6 +18,7 @@ use crate::gui::inspector::changes_running;
 use am_explorer::replace::{self, Replacement, Scope};
 use am_explorer::results::{self, Row};
 use am_explorer::search::{self, FileMatches, Match, Query};
+use am_explorer::template;
 use am_plugin::{Action, Confirm, Field, Method, Open, Plugin, Query as Request, Response, Segment, TabRow};
 
 const INTERVAL: Duration = Duration::from_secs(60);
@@ -137,8 +138,15 @@ impl Search {
         }));
     }
 
-    fn describe(found: &Replacement, with: &str) -> String {
-        let change = if with.is_empty() { "會刪除".to_owned() } else { format!("會換成「{with}」") };
+    fn describe(found: &Replacement, wanted: &Query) -> String {
+        let with = wanted.replacement.as_deref().unwrap_or_default();
+        let change = if with.is_empty() {
+            "會刪除".to_owned()
+        } else if wanted.regex && template::has_reference(with) {
+            format!("會照「{with}」換掉（每一處換成什麼見搜尋結果）")
+        } else {
+            format!("會換成「{with}」")
+        };
         let mut lines = vec![format!("{} 個檔案、{} 處{change}", found.files.len(), found.total())];
         lines.extend(found.files.iter().take(LISTED).map(|file| format!("  {}  {} 處", file.path, file.count)));
         if found.files.len() > LISTED {
@@ -180,7 +188,7 @@ impl Search {
         if found.total() == 0 {
             return Err("沒有符合的".to_owned());
         }
-        let mut text = Self::describe(&found, wanted.replacement.as_deref().unwrap_or_default());
+        let mut text = Self::describe(&found, &wanted);
         if changes_running(&self.context, &target) {
             text = format!("注意：有 agent 正在這個 repo 執行，可能同時在改這些檔案。\n\n{text}");
         }
@@ -346,6 +354,14 @@ impl Search {
             .collect()
     }
 
+    /// 搜尋的狀態；`$1` 在沒開 regex 時只是普通的字，先說一聲
+    fn lines(&self) -> Vec<String> {
+        let status = lock(&self.run.status).clone();
+        let literal = !self.options.regex && template::has_reference(&self.options.replacement);
+        let hint = literal.then(|| "取代文字裡的 $1、$0 會照字面寫入；打開 Regex 才會帶入原文".to_owned());
+        Some(status).filter(|text| !text.is_empty()).into_iter().chain(hint).collect()
+    }
+
     /// 有結果才給樹狀與平行的切換
     fn corner(&self) -> Vec<Action> {
         if lock(&self.run.files).is_empty() {
@@ -376,7 +392,7 @@ impl Search {
             },
             Field {
                 buttons: vec![replace("replace-first", "取代"), replace("replace-all", "全部")],
-                ..field("replacement", "取代成", &own.replacement)
+                ..field("replacement", if own.regex { "取代成（可用 $1）" } else { "取代成" }, &own.replacement)
             },
         ];
         if own.advanced {
@@ -414,12 +430,11 @@ impl Plugin for Search {
             Ok((confirm, open, reload)) => (String::new(), confirm, open, reload),
             Err(problem) => (problem, None, None, false),
         };
-        let status = lock(&self.run.status).clone();
         Ok(Response {
             rows: self.rows(),
             corner: self.corner(),
             fields: self.fields(),
-            lines: if status.is_empty() { Vec::new() } else { vec![status] },
+            lines: self.lines(),
             pending: !self.run.done.load(Ordering::Relaxed),
             message,
             confirm,

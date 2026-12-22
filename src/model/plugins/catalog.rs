@@ -149,6 +149,7 @@ pub const PLUGINS: [Plugin; 25] = [
         &[
             "crates/features/explorer/src/search.rs",
             "crates/features/explorer/src/replace.rs",
+            "crates/features/explorer/src/template.rs",
             "crates/features/explorer/src/results.rs",
             "src/gui/addons/tabs/search.rs",
         ],
