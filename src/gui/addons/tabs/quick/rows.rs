@@ -49,11 +49,10 @@ fn menu(one: &Quick) -> Vec<Action> {
     found
 }
 
-fn details(one: &Quick, latest: Option<&background::Run>, now: &ZonedDateTime, own: bool) -> Vec<TabRow> {
+fn details(one: &Quick, latest: Option<&background::Run>, now: &ZonedDateTime, from: Option<&str>) -> Vec<TabRow> {
     let job = &one.definition.job;
     let mut found: Vec<TabRow> = job.text().lines().map(|text| line(text.to_owned(), "")).collect();
-    if !own {
-        let folder = one.definition.directory.file_name().unwrap_or_default().to_string_lossy();
+    if let Some(folder) = from {
         found.push(line(trf!("From {folder}", folder), "muted"));
     }
     if let Some(schedule) = &one.definition.schedule {
@@ -77,10 +76,13 @@ fn command(context: &Context, one: &Quick, open: bool, now: &ZonedDateTime, here
     let latest = background::latest(context, &one.id);
     let state = latest.as_ref().map(|run| run.state);
     let running = state == Some(State::Running);
-    // 後面有一排按鈕，只放得下一件事：最近一次的結果，沒跑過的寫下一次或種類
+    // 後面有一排按鈕，只放得下一件事：最近一次的結果，沒跑過的寫下一次、來自哪個上層或種類
+    let place = &one.definition.directory;
+    let from = (here != Some(place.as_path())).then(|| place.file_name().unwrap_or_default().to_string_lossy());
     let detail = state
         .map(State::label)
         .or_else(|| one.next(now).map(|next| clock(&next)))
+        .or_else(|| from.as_ref().map(ToString::to_string))
         .unwrap_or_else(|| one.definition.job.label().to_owned());
     let mut buttons = vec![
         button("run", tr("Run"), "play"),
@@ -103,7 +105,7 @@ fn command(context: &Context, one: &Quick, open: bool, now: &ZonedDateTime, here
         ..TabRow::default()
     }];
     if open {
-        found.extend(details(one, latest.as_ref(), now, here == Some(one.definition.directory.as_path())));
+        found.extend(details(one, latest.as_ref(), now, from.as_deref()));
     }
     found
 }

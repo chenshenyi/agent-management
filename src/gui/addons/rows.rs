@@ -104,7 +104,7 @@ fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
             text: one.text.into(),
             detail: one.detail.into(),
             depth: i32::try_from(one.depth.min(20)).unwrap_or_default(),
-            check: one.checked.map_or(0, |checked| if checked { 2 } else { 1 }),
+            check: one.checked.map_or(-1, i32::from),
             icon: one.icon.into(),
             spin: one.spin,
             tone: one.tone.into(),

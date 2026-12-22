@@ -74,8 +74,9 @@ impl Commands {
             Some("resume") => quick::set_paused(&self.context, item, false)?,
             Some("copy") => out.choose = Some(self.places(item)?),
             Some("copy-to") => {
-                let place = input();
-                let made = quick::copy(&self.context, item, Path::new(&place))?;
+                let target = input();
+                let made = quick::copy(&self.context, item, Path::new(&target))?;
+                let place = Path::new(&target).file_name().unwrap_or_default().to_string_lossy();
                 out.message = if made.paused {
                     trf!("Copied to {place}; its schedule is paused there", place)
                 } else {

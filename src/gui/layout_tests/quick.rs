@@ -91,3 +91,17 @@ fn a_refresh_leaves_what_is_being_typed_alone() {
     rows::fields(&inspector, closed.fields, closed.below, false);
     assert_eq!(inspector.get_external_below().row_count(), 1);
 }
+
+#[test]
+fn only_rows_that_can_be_ticked_have_a_checkbox() {
+    let window = window();
+    let inspector = window.global::<Inspector<'_>>();
+    let row = |checked| am_plugin::TabRow { text: "one".to_owned(), checked, ..am_plugin::TabRow::default() };
+    let mut response = am_plugin::Response {
+        rows: vec![row(None), row(Some(false)), row(Some(true))],
+        ..am_plugin::Response::default()
+    };
+    rows::fill(&inspector, &mut response);
+    let shown: Vec<i32> = inspector.get_external_rows().iter().map(|one| one.check).collect();
+    assert_eq!(shown, [-1, 0, 1]);
+}
