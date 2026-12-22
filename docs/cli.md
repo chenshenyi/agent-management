@@ -10,7 +10,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 視窗 | 命令 | `--json` 輸出 |
 |---|---|---|
 | 加入資料夾／移除 | `root add <路徑>`、`root rm <路徑>`、`root list` | `list`：路徑陣列 |
-| 右側欄「GitHub」「GitLab」分頁（目前分支的 MR、開啟中的 MR 與 issue）；點一列用瀏覽器打開 | `github board [--dir] [--open <#12>]`、`gitlab board [--dir] [--open <!12>]` | `{branch, current, requests, issues, problems}` |
+| 右側欄「GitHub」「GitLab」分頁（目前分支的 MR、開啟中的 MR 與 issue）；點一列用瀏覽器打開 | `github board [--dir] [--open <#12>]`、`gitlab board [--dir] [--open <!12>]` | `{branch, current, requests, issues, problems}`；`current` 是 `{request, open, facts, closes, failed: [{name, url, job}], comments: [{url, author, path, line, body}]}`｜null |
+| GitHub、GitLab 分頁的「交給 agent」（失敗的檢查附 log、還沒解決的留言） | `github send checks｜comments [--only <網址>]… [--session <代號>] [--dir]`、`gitlab send …` | `{message}` |
 | GitHub、GitLab 分頁的「開 MR」（AI 寫標題與內文，放進核可，不送出） | `github draft [--dir]`、`gitlab draft [--dir]` | `{id, kind, branch, base, title, body}` |
 | 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]` | `{branch, mr: {number, state, url}｜null}` |
 | 側欄卡片分支的 ↑↓（跟上游差幾個 commit） | `git tracking [--dir]` | `{branch, ahead, behind}`（沒有上游是 null） |

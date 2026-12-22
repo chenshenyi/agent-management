@@ -9,6 +9,7 @@ use clap::Subcommand;
 use serde_json::json;
 
 use crate::actions::inspect::{self, Target};
+use crate::actions::remote::feedback::{self, About};
 use crate::actions::{Context, plugins, remote};
 use crate::cli::output::Output;
 use am_core::locale::tr;
@@ -34,6 +35,19 @@ pub enum Host {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
+    /// Send the failed checks (with their logs) or the open review comments of the current MR to a session
+    Send {
+        #[arg(value_enum)]
+        about: About,
+        /// Only the one with this address (repeatable; `board --json` lists them); all of them when omitted
+        #[arg(long)]
+        only: Vec<String>,
+        /// The session to send it to; the topmost one of the folder when omitted, a new one if there is none
+        #[arg(long)]
+        session: Option<String>,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     /// Latest MR of the current branch (sidebar card)
     Mr {
         #[arg(long)]
@@ -55,6 +69,11 @@ fn lines(board: &Board) -> Vec<String> {
     if let Some(current) = &board.current {
         found.push(line(&current.request));
         found.extend(current.facts.iter().map(|one| format!("    {}", one.text)));
+        found.extend(current.failed.iter().map(|one| format!("    ✗ {}  {}", one.name, one.url)));
+        found.extend(current.comments.iter().map(|one| {
+            let said = one.body.lines().next().unwrap_or_default();
+            format!("    {} {}: {said}  {}", one.place(), one.author, one.url)
+        }));
         found.extend(
             current
                 .closes
@@ -94,6 +113,14 @@ pub fn run(context: &Context, output: Output, forge: Forge, action: Host) -> Out
     match action {
         Host::Board { dir, open } => overview(output, forge, dir, open.as_deref()),
         Host::Draft { dir } => draft(context, output, forge, dir),
+        Host::Send { about, only, session, dir } => {
+            let (top, branch) = place(dir)?;
+            let found = board::fetch(&top, &branch, forge).map_err(Problem::Refused)?;
+            let current = found.current.ok_or_else(|| Problem::Refused(tr("This branch has no MR").to_owned()))?;
+            let told = feedback::send(context, &top, forge, &current, (about, &only), session.as_deref())?;
+            output.emit(&json!({ "message": told }), &[told]);
+            Ok(())
+        }
         Host::Mr { dir } => merge_request(output, forge, dir),
     }
 }

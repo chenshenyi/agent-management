@@ -1,6 +1,6 @@
 //! 內建的 GitHub 與 GitLab plugin，各一份、互不相干：側欄卡片的 MR，加上右側欄自己的分頁
 //! （目前分支的 MR 狀況、開啟中的 MR 與 issue，點一列用瀏覽器打開）。
-//! 還沒有 MR 的分支可以請 AI 起草一個，放進「等待核可」。
+//! 失敗的檢查與留言可以交給 agent 處理；還沒有 MR 的分支可以請 AI 起草一個，放進「等待核可」。
 //! 查詢要連網，所以在背景抓、記著，分頁先畫手上有的。
 
 use std::collections::HashMap;
@@ -10,12 +10,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::actions::inspect::{self, Target};
+use crate::actions::remote::feedback::{self, About};
 use crate::actions::{Context, remote};
 use crate::gui::addons::tabs::progress::Shared;
 use am_core::locale::tr;
 use am_core::trf;
 use am_forge::Forge;
-use am_forge::board::{self, Board, Entry};
+use am_forge::board::{self, Board, Current, Entry};
 use am_forge::cards::Cards;
 use am_git::changes;
 use am_plugin::{Action, Method, Plugin, Query, Response, TabRow};
@@ -23,6 +24,8 @@ use am_plugin::{Action, Method, Plugin, Query, Response, TabRow};
 const INTERVAL: Duration = Duration::from_secs(30);
 /// 查到的結果多久後重查
 const FRESH: Duration = Duration::from_secs(60);
+/// 留言預覽最多幾個字
+const PREVIEW: usize = 400;
 
 #[derive(Debug, Default)]
 struct Slot {
@@ -48,8 +51,8 @@ pub struct Host {
     forge: Forge,
     cards: Cards,
     slots: Slots,
-    /// 請 AI 起草 MR
-    drafting: Shared,
+    /// 請 AI 起草 MR，或把 log、留言交給 agent
+    working: Shared,
 }
 
 fn heading(text: &str) -> TabRow {
@@ -72,6 +75,52 @@ fn entry(one: &Entry, depth: u32) -> TabRow {
     }
 }
 
+fn button(id: &str, title: &str, icon: &str) -> Action {
+    Action { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), ..Action::default() }
+}
+
+/// 失敗的檢查與還沒處理的留言：每一個都能單獨交給 agent，標題那一列是全部
+fn to_handle(current: &Current) -> Vec<TabRow> {
+    let mut found = Vec::new();
+    let send = |title: String, id: &str| TabRow {
+        text: title,
+        depth: 1,
+        buttons: vec![button(id, tr("Send all of them to the agent (uses quota)"), "sparkles")],
+        ..TabRow::default()
+    };
+    if !current.failed.is_empty() {
+        found.push(send(trf!("Failed checks ({count})", count = current.failed.len()), "checks"));
+        found.extend(current.failed.iter().map(|one| TabRow {
+            id: one.url.clone(),
+            text: one.name.clone(),
+            tone: "danger".to_owned(),
+            depth: 2,
+            buttons: vec![button("checks", tr("Send the log to the agent (uses quota)"), "sparkles")],
+            ..TabRow::default()
+        }));
+    }
+    if !current.comments.is_empty() {
+        found.push(send(trf!("Comments to handle ({count})", count = current.comments.len()), "comments"));
+        found.extend(current.comments.iter().map(|one| {
+            let place = one.place();
+            let cut = one.body.chars().count() > PREVIEW;
+            let preview: String = one.body.chars().take(PREVIEW).collect();
+            TabRow {
+                id: one.url.clone(),
+                card: true,
+                label: if place.is_empty() { tr("Comment").to_owned() } else { place },
+                detail: one.author.clone(),
+                body: if cut { format!("{preview}…") } else { preview },
+                more: tr("Open on the web").to_owned(),
+                depth: 1,
+                buttons: vec![button("comments", tr("Send to the agent"), "")],
+                ..TabRow::default()
+            }
+        }));
+    }
+    found
+}
+
 fn rows(board: &Board) -> Vec<TabRow> {
     let mut found = vec![heading(&trf!("Current branch: {branch}", branch = board.branch))];
     if let Some(current) = &board.current {
@@ -87,6 +136,7 @@ fn rows(board: &Board) -> Vec<TabRow> {
             found.push(TabRow { depth: 2, ..muted(tr("Closed by merging")) });
             found.extend(current.closes.iter().map(|one| entry(one, 2)));
         }
+        found.extend(to_handle(current));
     } else {
         found.push(muted(tr("This branch has no MR")));
     }
@@ -99,7 +149,7 @@ fn rows(board: &Board) -> Vec<TabRow> {
 
 impl Host {
     pub fn new(context: Context, forge: Forge) -> Self {
-        Self { context, forge, cards: Cards::new(forge), slots: Slots::default(), drafting: Shared::default() }
+        Self { context, forge, cards: Cards::new(forge), slots: Slots::default(), working: Shared::default() }
     }
 
     /// 開 MR 的按鈕：分支還沒有開啟中的 MR 才有；起草的已經在等核可時改成說一聲
@@ -112,7 +162,7 @@ impl Host {
         if remote::drafted(&self.context, directory, self.forge, &board.branch) {
             return (Vec::new(), Some(tr("An MR for this branch is waiting for you in Approvals").to_owned()));
         }
-        let disabled = self.drafting.busy().is_some();
+        let disabled = self.working.busy().is_some();
         let title = tr("Open an MR (AI writes it, you approve it)").to_owned();
         (vec![Action { id: "draft".to_owned(), title, disabled, ..Action::default() }], None)
     }
@@ -140,9 +190,29 @@ impl Host {
         }));
     }
 
+    /// 交給選到的 session；沒選就給資料夾最上面的
+    fn send(&self, directory: &Path, about: About, query: &Query) {
+        let slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
+        let board = slots.get(directory).and_then(|slot| slot.found.as_ref()?.as_ref().ok());
+        let Some(current) = board.and_then(|board| board.current.clone()) else {
+            return;
+        };
+        drop(slots);
+        let only: Vec<String> = query.item.iter().filter(|url| !url.is_empty()).cloned().collect();
+        let (context, forge, session) = (self.context.clone(), self.forge, query.session.clone());
+        let place = directory.to_path_buf();
+        self.working.start(tr("Sending to the agent…"), move || {
+            feedback::send(&context, &place, forge, &current, (about, &only), session.as_deref())
+        });
+    }
+
     fn show(&self, directory: &Path) -> Response {
-        let drafting = self.drafting.busy();
-        let written = self.drafting.take();
+        let working = self.working.busy();
+        let (told, problem) = match self.working.take() {
+            Some(Ok(told)) => (told, String::new()),
+            Some(Err(problem)) => (String::new(), problem),
+            None => Default::default(),
+        };
         let (pending, found) = self
             .slots
             .lock()
@@ -154,19 +224,16 @@ impl Host {
                 let (commands, waiting) = self.opening(directory, &board);
                 (rows(&board), waiting.into_iter().chain(board.problems).collect(), commands)
             }
-            Some(Err(problem)) => (Vec::new(), vec![problem], Vec::new()),
+            Some(Err(reason)) => (Vec::new(), vec![reason], Vec::new()),
             None => (Vec::new(), Vec::new(), Vec::new()),
         };
-        lines.extend(drafting.map(str::to_owned));
+        lines.extend(working.map(str::to_owned));
+        if !told.is_empty() {
+            lines.push(told);
+        }
         if pending {
             lines.push(tr("Loading…").to_owned());
         }
-        let button = |id: &str, title: &str, icon: &str| Action {
-            id: id.to_owned(),
-            title: title.to_owned(),
-            icon: icon.to_owned(),
-            ..Action::default()
-        };
         let toggles =
             vec![button("web", tr("Open repo on the web"), "external"), button("refresh", tr("Refresh"), "refresh")];
         Response {
@@ -174,8 +241,8 @@ impl Host {
             lines,
             toggles,
             commands,
-            pending: pending || drafting.is_some(),
-            message: written.and_then(Result::err).unwrap_or_default(),
+            pending: pending || working.is_some(),
+            message: problem,
             ..Response::default()
         }
     }
@@ -199,11 +266,16 @@ impl Plugin for Host {
             (None, Some(url)) if url.starts_with("https://") || url.starts_with("http://") => inspect::open_url(url),
             _ => Ok(()),
         };
-        if action == Some("draft") {
-            let (context, forge, place) = (self.context.clone(), self.forge, directory.clone());
-            self.drafting.start(tr("Writing the MR…"), move || {
-                remote::draft(&context, &Target::open(&place)?, forge).map(|item| item.id)
-            });
+        match action {
+            Some("draft") => {
+                let (context, forge, place) = (self.context.clone(), self.forge, directory.clone());
+                self.working.start(tr("Writing the MR…"), move || {
+                    remote::draft(&context, &Target::open(&place)?, forge).map(|_| String::new())
+                });
+            }
+            Some("checks") => self.send(&directory, About::Checks, query),
+            Some("comments") => self.send(&directory, About::Comments, query),
+            _ => {}
         }
         self.refresh(&directory, action == Some("refresh"));
         let mut response = self.show(&directory);
@@ -218,6 +290,7 @@ impl Plugin for Host {
 mod tests {
     use std::time::{Duration, Instant};
 
+    use am_forge::board::feedback::{Check, Comment};
     use am_forge::board::{Board, Current, Entry, Fact};
 
     use super::{FRESH, Slot, rows};
@@ -255,6 +328,8 @@ mod tests {
                 open: true,
                 facts: vec![Fact { text: "Checks: 1 passed".to_owned(), tone: "success" }],
                 closes: vec![entry("#2")],
+                failed: vec![Check { name: "test".to_owned(), url: "https://x/c".to_owned(), job: "1".to_owned() }],
+                comments: vec![Comment { body: "漏".repeat(500), ..Comment::default() }],
             }),
             issues: vec![entry("#2")],
             ..Board::default()
@@ -266,10 +341,16 @@ mod tests {
             (2, "Checks: 1 passed"),
             (2, "Closed by merging"),
             (2, "#2 t"),
+            (1, "Failed checks (1)"),
+            (2, "test"),
+            (1, "Comments to handle (1)"),
+            (1, ""),
             (0, "Open MRs (0)"),
             (0, "Open issues (1)"),
             (1, "#2 t"),
         ];
+        let card = rows(&board).into_iter().find(|row| row.card).unwrap();
+        assert_eq!((card.label.as_str(), card.body.chars().count()), ("Comment", 401));
         assert_eq!(shown, expected.map(|(depth, text)| (depth, text.to_owned())));
         assert!(rows(&Board::default()).iter().any(|row| row.text == "This branch has no MR"));
     }

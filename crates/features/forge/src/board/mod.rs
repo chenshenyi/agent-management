@@ -1,6 +1,7 @@
 //! 一個 repo 的 MR 與 issue 總覽：目前分支的 MR（檢查、review、會關掉的 issue）、開啟中的 MR 與 issue。
 //! 視窗的 GitHub、GitLab 分頁與命令列 `github board`、`gitlab board` 共用。
 
+pub mod feedback;
 mod github;
 mod gitlab;
 
@@ -13,6 +14,7 @@ use serde_json::Value;
 use crate::Forge;
 use am_core::locale::tr;
 use am_core::trf;
+use feedback::{Check, Comment};
 
 /// 清單最多列幾筆
 pub const LIMIT: usize = 30;
@@ -45,6 +47,10 @@ pub struct Current {
     pub facts: Vec<Fact>,
     /// 合併後會關掉的 issue
     pub closes: Vec<Entry>,
+    /// 失敗的檢查
+    pub failed: Vec<Check>,
+    /// 還沒處理的留言
+    pub comments: Vec<Comment>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]

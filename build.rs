@@ -18,6 +18,7 @@ fn size(source: &str) -> Result<u64, Box<dyn Error>> {
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo::rerun-if-changed=src/model/plugins/catalog.rs");
+    println!("cargo::rerun-if-changed=src/model/plugins/tabs.rs");
     let mut sizes = Vec::with_capacity(PLUGINS.len());
     for plugin in PLUGINS {
         let mut total = 0;

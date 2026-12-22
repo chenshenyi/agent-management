@@ -1,0 +1,143 @@
+// 目錄裡右側欄分頁的 plugin；`catalog.rs` 用 `include!` 併進去（單檔太長）。
+
+const SEARCH: Plugin = plugin(
+    "search",
+    msg("Search and replace"),
+    msg("Search file contents in the folder, and replace after a preview"),
+    &[msg("Right sidebar"), msg("Files")],
+    &[
+        "crates/features/explorer/src/search.rs",
+        "crates/features/explorer/src/replace.rs",
+        "crates/features/explorer/src/template.rs",
+        "crates/features/explorer/src/results.rs",
+        "src/gui/addons/tabs/search/mod.rs",
+        "src/gui/addons/tabs/search/view.rs",
+    ],
+);
+
+const GIT: Plugin = plugin(
+    "git",
+    fixed("Git"),
+    msg("Changes, staging, commits, push, pull and history"),
+    &[msg("Right sidebar"), fixed("git")],
+    &[
+        "crates/features/git/src/changes.rs",
+        "crates/features/git/src/history.rs",
+        "crates/features/git/src/sync.rs",
+        "crates/features/explorer/src/git/changes.rs",
+        "crates/features/explorer/src/git/history.rs",
+        "crates/features/explorer/src/git/staging.rs",
+        "src/actions/remote/mod.rs",
+        "src/gui/addons/tabs/git/mod.rs",
+        "src/gui/addons/tabs/git/rows.rs",
+    ],
+);
+
+const AI_COMMIT: Plugin = plugin(
+    "ai-commit",
+    fixed("AI commit message"),
+    msg("Write commit messages from the diff with claude"),
+    &[fixed("git"), fixed("claude")],
+    &["crates/features/explorer/src/git/prompt.rs"],
+);
+
+const SNAPSHOTS: Plugin = plugin(
+    "snapshots",
+    msg("Change snapshots"),
+    msg("Save a snapshot before each message to see what every round changed"),
+    &[msg("Right sidebar"), fixed("git")],
+    &["crates/features/git/src/snapshot.rs", "src/actions/snapshot.rs", "src/gui/addons/tabs/snapshots.rs"],
+);
+
+const TODO: Plugin = plugin(
+    "todo",
+    msg("To-do"),
+    msg("A nested to-do list for each folder; agents can add to it too"),
+    &[msg("Right sidebar"), msg("Planning")],
+    &[
+        "crates/features/todo/src/lib.rs",
+        "src/actions/todo.rs",
+        "src/cli/work/todo.rs",
+        "src/gui/addons/tabs/todo.rs",
+    ],
+);
+
+const QUICK: Plugin = plugin(
+    "quick",
+    msg("Quick commands"),
+    msg("Saved terminal commands, background commands and agent prompts; run them with a click or on a schedule"),
+    &[msg("Right sidebar"), msg("Automation"), fixed("claude")],
+    &[
+        "src/model/quick/mod.rs",
+        "src/model/quick/cron.rs",
+        "src/model/quick/schedule.rs",
+        "src/actions/quick/mod.rs",
+        "src/actions/quick/background.rs",
+        "src/actions/quick/due.rs",
+        "src/cli/work/quick.rs",
+        "src/gui/addons/tabs/quick/mod.rs",
+        "src/gui/addons/tabs/quick/form.rs",
+        "src/gui/addons/tabs/quick/places.rs",
+        "src/gui/addons/tabs/quick/rows.rs",
+    ],
+);
+
+const APPROVAL: Plugin = plugin(
+    "approval",
+    msg("Approvals"),
+    msg(
+        "What agents want to send out (pushes, MRs, comments, merges, Jira…) is listed as cards first, and this app sends it only after you approve; also for acceptance and proposals",
+    ),
+    &[msg("Right sidebar"), msg("Left sidebar"), fixed("claude"), msg("Network")],
+    &[
+        "src/model/approval/mod.rs",
+        "src/model/approval/kind.rs",
+        "src/actions/approval/mod.rs",
+        "src/actions/approval/send.rs",
+        "src/cli/work/approval.rs",
+        "src/gui/addons/tabs/approval/mod.rs",
+        "src/gui/addons/tabs/approval/filter.rs",
+        "src/gui/main/monitors/approval.rs",
+        "ui/pages/inspector/card.slint",
+    ],
+);
+
+const GITHUB: Plugin = plugin(
+    "github",
+    fixed("GitHub"),
+    msg(
+        "Look up pull requests and issues with your signed-in gh: MRs on sidebar cards and the GitHub tab in the right sidebar",
+    ),
+    &[msg("Left sidebar"), msg("Right sidebar"), fixed("git"), msg("Network")],
+    &[
+        "crates/features/forge/src/lib.rs",
+        "crates/features/forge/src/cards.rs",
+        "crates/features/forge/src/github.rs",
+        "crates/features/forge/src/board/mod.rs",
+        "crates/features/forge/src/board/feedback.rs",
+        "crates/features/forge/src/board/github.rs",
+        "src/actions/remote/feedback.rs",
+        "src/gui/addons/tabs/forge.rs",
+        "src/cli/work/forge.rs",
+    ],
+);
+
+const GITLAB: Plugin = plugin(
+    "gitlab",
+    fixed("GitLab"),
+    msg(
+        "Look up merge requests and issues with your signed-in glab: MRs on sidebar cards and the GitLab tab in the right sidebar",
+    ),
+    &[msg("Left sidebar"), msg("Right sidebar"), fixed("git"), msg("Network")],
+    &[
+        "crates/features/forge/src/lib.rs",
+        "crates/features/forge/src/cards.rs",
+        "crates/features/forge/src/gitlab.rs",
+        "crates/features/forge/src/board/mod.rs",
+        "crates/features/forge/src/board/feedback.rs",
+        "crates/features/forge/src/board/gitlab.rs",
+        "src/actions/remote/feedback.rs",
+        "src/gui/addons/tabs/forge.rs",
+        "src/cli/work/forge.rs",
+    ],
+);

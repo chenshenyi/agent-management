@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::feedback::{Check, Comment, joined};
 use super::{Board, Current, Entry, Fact, LIMIT, array, fact, text};
 use crate::{github, run};
 use am_core::locale::{tr, tr_in};
@@ -59,7 +60,7 @@ fn checks(value: &Value) -> Option<Fact> {
         .map(|one| Some(text(one, "conclusion")).filter(|it| !it.is_empty()).unwrap_or_else(|| text(one, "state")))
         .collect();
     let count = |wanted: &[&str]| results.iter().filter(|one| wanted.contains(&one.as_str())).count();
-    let failed = count(&["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
+    let failed = count(&FAILED);
     let waiting = count(&["", "PENDING", "EXPECTED"]);
     let total = results.len();
     (total > 0).then(|| {
@@ -71,6 +72,65 @@ fn checks(value: &Value) -> Option<Fact> {
             fact(trf!("Checks: {total} passed", total), "success")
         }
     })
+}
+
+const FAILED: [&str; 6] = ["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"];
+
+/// 失敗的檢查；GitHub Actions 的網址是 `…/actions/runs/<run>/job/<job>`，有 job 才拿得到 log
+fn failures(value: &Value) -> Vec<Check> {
+    let all = value.get("statusCheckRollup").and_then(Value::as_array);
+    let failed = |one: &&Value| ["conclusion", "state"].iter().any(|key| FAILED.contains(&text(one, key).as_str()));
+    let first = |one: &Value, keys: [&str; 2]| {
+        keys.iter().map(|key| text(one, key)).find(|found| !found.is_empty()).unwrap_or_default()
+    };
+    all.into_iter()
+        .flatten()
+        .filter(failed)
+        .map(|one| {
+            let url = first(one, ["detailsUrl", "targetUrl"]);
+            let job = url.split_once("/actions/runs/").and_then(|(_, rest)| rest.split_once("/job/"));
+            let job = job.map_or_default(|(_, job)| job.chars().take_while(char::is_ascii_digit).collect());
+            Check { name: first(one, ["name", "context"]), url, job }
+        })
+        .collect()
+}
+
+const FEEDBACK: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){\
+reviewThreads(last:50){nodes{isResolved path line comments(first:20){nodes{author{login} body url}}}}\
+reviews(last:20){nodes{author{login} body url}} comments(last:20){nodes{author{login} body url}}}}}";
+
+fn nodes<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> + use<'a> {
+    value.get(key).and_then(|one| one.get("nodes")).and_then(Value::as_array).into_iter().flatten()
+}
+
+/// 還沒解決的留言串、review 的總評，與 MR 下面的留言
+fn comments(value: &Value) -> Vec<Comment> {
+    let Some(request) = value.pointer("/data/repository/pullRequest") else {
+        return Vec::new();
+    };
+    let author = |one: &Value| one.get("author").map_or_default(login);
+    let threads = nodes(request, "reviewThreads")
+        .filter(|one| !one.get("isResolved").and_then(Value::as_bool).unwrap_or_default())
+        .filter_map(|one| {
+            let (who, body) = joined(nodes(one, "comments").map(|note| (author(note), text(note, "body"))))?;
+            let url = nodes(one, "comments").next().map_or_default(|note| text(note, "url"));
+            let line = one.get("line").and_then(Value::as_u64);
+            Some(Comment { url, author: who, path: text(one, "path"), line, body })
+        });
+    let plain = nodes(request, "reviews").chain(nodes(request, "comments")).filter_map(|one| {
+        let (who, body) = joined([(author(one), text(one, "body"))])?;
+        Some(Comment { url: text(one, "url"), author: who, body, ..Comment::default() })
+    });
+    threads.chain(plain).collect()
+}
+
+fn feedback(directory: &Path, number: u64) -> Result<Vec<Comment>, String> {
+    let (number, wanted) = (format!("number={number}"), format!("query={FEEDBACK}"));
+    // `{owner}`、`{repo}` 由 `gh` 換成這個 repo 的
+    let arguments = ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", &number, "-f", &wanted];
+    let found = query(directory, &arguments)?;
+    let value: Value = serde_json::from_str(&found).map_err(|error| error.to_string())?;
+    Ok(comments(&value))
 }
 
 fn current(value: &Value, issues: &[Entry]) -> Current {
@@ -98,7 +158,14 @@ fn current(value: &Value, issues: &[Entry]) -> Current {
     if shown.tone.is_empty() {
         shown = Entry { note: tr_in("state", "Open").to_owned(), tone: "success", ..shown };
     }
-    Current { request: shown, open: text(value, "state") == "OPEN", facts, closes }
+    Current {
+        request: shown,
+        open: text(value, "state") == "OPEN",
+        facts,
+        closes,
+        failed: failures(value),
+        comments: Vec::new(),
+    }
 }
 
 pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
@@ -124,7 +191,14 @@ pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
         // 這個分支沒有 pull request 時 `gh pr view` 是失敗的
         let found = query(directory, &["pr", "view", branch, "--json", CURRENT]).ok();
         let value = found.and_then(|json| serde_json::from_str::<Value>(&json).ok());
-        board.current = value.map(|value| current(&value, &board.issues));
+        board.current = value.as_ref().map(|value| current(value, &board.issues));
+        let number = value.as_ref().and_then(|value| value.get("number")).and_then(Value::as_u64);
+        if let (Some(one), Some(number)) = (board.current.as_mut().filter(|one| one.open), number) {
+            match feedback(directory, number) {
+                Ok(comments) => one.comments = comments,
+                Err(problem) => board.problems.push(problem),
+            }
+        }
     }
     Ok(board)
 }
@@ -133,7 +207,7 @@ pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
 mod tests {
     use serde_json::json;
 
-    use super::{Entry, current};
+    use super::{Entry, comments, current, failures};
 
     #[test]
     fn sums_up_checks_review_and_linked_issues() {
@@ -152,5 +226,41 @@ mod tests {
         let closes: Vec<(&str, &str)> =
             found.closes.iter().map(|one| (one.reference.as_str(), one.title.as_str())).collect();
         assert_eq!(closes, [("#3", "bug"), ("#4", "")]);
+    }
+
+    #[test]
+    fn failed_checks_keep_the_job_their_log_is_in() {
+        let value = json!({ "statusCheckRollup": [
+            { "name": "test", "conclusion": "FAILURE", "detailsUrl": "https://github.com/o/r/actions/runs/1/job/22?pr=3" },
+            { "name": "lint", "conclusion": "SUCCESS", "detailsUrl": "https://github.com/o/r/actions/runs/1/job/23" },
+            { "context": "ci/other", "state": "ERROR", "targetUrl": "https://ci.example.com/9" },
+        ] });
+        let found: Vec<(String, String)> = failures(&value).into_iter().map(|one| (one.name, one.job)).collect();
+        assert_eq!(found, [("test", "22"), ("ci/other", "")].map(|(name, job)| (name.to_owned(), job.to_owned())));
+    }
+
+    #[test]
+    fn only_open_threads_and_written_reviews_are_left() {
+        let note =
+            |who: &str, body: &str| json!({ "author": { "login": who }, "body": body, "url": format!("u/{who}") });
+        let value = json!({ "data": { "repository": { "pullRequest": {
+            "reviewThreads": { "nodes": [
+                { "isResolved": true, "path": "a", "line": 1, "comments": { "nodes": [note("x", "舊的")] } },
+                { "isResolved": false, "path": "b.rs", "line": 7, "comments": { "nodes": [note("mei", "這裡漏了"), note("kai", "對")] } },
+                { "isResolved": false, "path": "c.rs", "line": null, "comments": { "nodes": [note("mei", "過期的行")] } },
+            ] },
+            "reviews": { "nodes": [note("mei", ""), note("kai", "整體不錯")] },
+            "comments": { "nodes": [{ "author": null, "body": "ci", "url": "u" }] },
+        } } } });
+        let found: Vec<(String, String, String)> =
+            comments(&value).into_iter().map(|one| (one.place(), one.author, one.body)).collect();
+        let expected = [
+            ("b.rs:7", "mei", "這裡漏了\n\nkai: 對"),
+            ("c.rs", "mei", "過期的行"),
+            ("", "kai", "整體不錯"),
+            ("", "", "ci"),
+        ];
+        assert_eq!(found, expected.map(|(place, who, text)| (place.to_owned(), who.to_owned(), text.to_owned())));
+        assert_eq!(comments(&json!({})), []);
     }
 }

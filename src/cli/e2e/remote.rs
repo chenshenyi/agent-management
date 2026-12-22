@@ -1,13 +1,16 @@
 //! 推送、拉取與起草 MR 的端到端測試：remote 是本機的 bare repo，claude 是假的腳本。
 
+use std::env;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::thread;
+use std::time::Duration;
 
 use tempfile::TempDir;
 
-use super::end_to_end::{json, run};
+use super::end_to_end::{command, json, run};
 
 fn git(directory: &Path, arguments: &[&str]) -> String {
     let done = Command::new("git").arg("-C").arg(directory).args(arguments).output().unwrap();
@@ -37,6 +40,14 @@ fn stage(root: &Path) -> (PathBuf, PathBuf) {
     save(&one, "a.txt", "one\n");
     git(&one, &["push", "-q", "-u", "origin", "main"]);
     (one, clone("two"))
+}
+
+fn script(folder: &Path, name: &str, body: &str) -> PathBuf {
+    fs::create_dir_all(folder).unwrap();
+    let file = folder.join(name);
+    fs::write(&file, format!("#!/bin/sh\n{body}\n")).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+    file
 }
 
 fn failure(root: &Path, arguments: &[&str]) -> String {
@@ -117,11 +128,10 @@ fn a_drafted_merge_request_waits_for_approval() {
     let root = temporary.path();
     let (one, _) = stage(root);
     let first = one.to_str().unwrap();
-    let program = root.join("claude-fake");
     // 收到的內容留下來給測試看
-    let script = format!("#!/bin/sh\ncat > '{}'\nprintf '加上 b\\n\\n- 新增檔案\\n'\n", root.join("asked").display());
-    fs::write(&program, script).unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let asked = root.join("asked");
+    let program =
+        script(root, "claude-fake", &format!("cat > '{}'\nprintf '加上 b\\n\\n- 新增檔案\\n'", asked.display()));
     assert!(run(root, &["config", "set", "claude.program", program.to_str().unwrap()]).status.success());
 
     assert!(failure(root, &["github", "draft", "--dir", first]).contains("default branch"));
@@ -130,7 +140,7 @@ fn a_drafted_merge_request_waits_for_approval() {
     save(&one, "b.txt", "新的內容\n");
     let made = json(root, &["github", "draft", "--dir", first, "--json"]);
     assert_eq!((&made["title"], &made["body"]), (&"加上 b".into(), &"- 新增檔案".into()), "{made}");
-    let asked = fs::read_to_string(root.join("asked")).unwrap();
+    let asked = fs::read_to_string(asked).unwrap();
     assert!(asked.contains("改 b.txt") && asked.contains("+新的內容"), "{asked}");
 
     // 只是放進核可：remote 上還沒有這個分支；同一個分支不重複起草
@@ -141,4 +151,45 @@ fn a_drafted_merge_request_waits_for_approval() {
     assert_eq!(item["kind"], "github:pr");
     assert_eq!(git(&root.join("origin.git"), &["branch", "--list", "feat"]), "");
     assert!(failure(root, &["github", "draft", "--dir", first]).contains("already waiting"));
+}
+
+/// 假的 `gh`：一個有失敗檢查與一串留言的 MR
+const GH: &str = r#"case "$1 $2" in
+"pr list"|"issue list") echo '[]';;
+"pr view") echo '{"number":3,"title":"t","state":"OPEN","url":"https://x/3","statusCheckRollup":[{"name":"test","conclusion":"FAILURE","detailsUrl":"https://github.com/o/r/actions/runs/1/job/22"}]}';;
+"api graphql") echo '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"isResolved":false,"path":"a.txt","line":1,"comments":{"nodes":[{"author":{"login":"mei"},"body":"漏了一行","url":"https://x/c"}]}}]}}}}}';;
+"run view") [ "$4" = 22 ] && printf 'test\tRun\t2026-12-21T04:21:29.0727298Z assertion failed\ntest\tRun\t2026-12-21T04:21:29.0727298Z ##[error]exit 1\n';;
+*) exit 1;;
+esac"#;
+
+#[test]
+fn failed_checks_and_comments_are_handed_to_a_session() {
+    let temporary = TempDir::new().unwrap();
+    let root = temporary.path();
+    let (one, _) = stage(root);
+    git(&one, &["remote", "set-url", "origin", "https://github.com/o/r.git"]);
+    script(&root.join("bin"), "gh", GH);
+    let told = root.join("told");
+    let claude = format!(
+        "case \"$1\" in agents) echo '[]'; exit 0;; --help|--version) exit 0;; esac\ncat >> '{}'\necho '{{\"type\":\"result\",\"is_error\":false,\"result\":\"ok\"}}'",
+        told.display()
+    );
+    let program = script(root, "claude-fake", &claude);
+    assert!(run(root, &["config", "set", "claude.program", program.to_str().unwrap()]).status.success());
+    let path = format!("{}:{}", root.join("bin").display(), env::var("PATH").unwrap());
+    let send = |arguments: &[&str], expected: &str| {
+        let done = command(root).arg("github").args(arguments).current_dir(&one).env("PATH", &path).output().unwrap();
+        assert!(done.status.success(), "{arguments:?}: {}", String::from_utf8_lossy(&done.stderr));
+        for _ in 0..200 {
+            if fs::read_to_string(&told).is_ok_and(|text| text.contains(expected)) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        panic!("{expected} was not sent: {:?}", fs::read_to_string(&told));
+    };
+    send(&["send", "checks"], "assertion failed\n##[error]exit 1\n```");
+    // 同一個 session 接著收到留言
+    send(&["send", "comments", "--only", "https://x/c"], "## a.txt:1 · mei\nhttps://x/c\n\n```\n漏了一行\n```");
+    assert_eq!(json(root, &["list", "--json"]).as_array().unwrap().len(), 1);
 }

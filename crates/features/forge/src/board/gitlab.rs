@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::feedback::{Check, Comment, joined};
 use super::{Board, Current, Entry, Fact, LIMIT, array, fact, text};
 use crate::{gitlab, run};
 use am_core::locale::{tr, tr_in};
@@ -88,7 +89,56 @@ fn current(value: &Value) -> Current {
     }
     let facts = pipeline(value).into_iter().chain(mergeable(value)).collect();
     let open = !matches!(text(value, "state").as_str(), "merged" | "closed");
-    Current { request: shown, open, facts, closes: Vec::new() }
+    Current { request: shown, open, facts, ..Current::default() }
+}
+
+/// 失敗的工作；允許失敗的不算
+fn failures(jobs: &[Value]) -> Vec<Check> {
+    let counts = |one: &&Value| !one.get("allow_failure").and_then(Value::as_bool).unwrap_or_default();
+    let id = |one: &Value| one.get("id").and_then(Value::as_u64).map_or_default(|id| id.to_string());
+    jobs.iter()
+        .filter(counts)
+        .map(|one| Check { name: text(one, "name"), url: text(one, "web_url"), job: id(one) })
+        .collect()
+}
+
+/// 還沒解決的討論；系統自己寫的（改了標題、推了 commit）不算
+fn comments(discussions: &[Value], request: &str) -> Vec<Comment> {
+    let flag = |one: &Value, key: &str| one.get(key).and_then(Value::as_bool).unwrap_or_default();
+    let read = |one: &Value| {
+        let notes = one.get("notes")?.as_array()?;
+        let first = notes.first()?;
+        if flag(first, "system") || (flag(first, "resolvable") && flag(first, "resolved")) {
+            return None;
+        }
+        let said = notes.iter().map(|note| (note.get("author").map_or_default(username), text(note, "body")));
+        let (author, body) = joined(said)?;
+        let id = first.get("id").and_then(Value::as_u64).unwrap_or_default();
+        let position = first.get("position");
+        Some(Comment {
+            url: format!("{request}#note_{id}"),
+            author,
+            path: position.map_or_default(|at| text(at, "new_path")),
+            line: position.and_then(|at| at.get("new_line")).and_then(Value::as_u64),
+            body,
+        })
+    };
+    discussions.iter().filter_map(read).collect()
+}
+
+/// 失敗的檢查與留言；查不到的原因加進 `problems`
+fn feedback(directory: &Path, value: &Value, request: &str, found: &mut Current, problems: &mut Vec<String>) {
+    let pipeline = value.get("head_pipeline").filter(|one| text(one, "status") == "failed");
+    if let Some(id) = pipeline.and_then(|one| one.get("id")).and_then(Value::as_u64) {
+        match list(directory, &format!("pipelines/{id}/jobs?scope[]=failed&per_page=50")) {
+            Ok(jobs) => found.failed = failures(&jobs),
+            Err(problem) => problems.push(problem),
+        }
+    }
+    match list(directory, &format!("{request}/discussions?per_page=100")) {
+        Ok(all) => found.comments = comments(&all, &found.request.url),
+        Err(problem) => problems.push(problem),
+    }
 }
 
 pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
@@ -113,6 +163,9 @@ pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
             let mut found = current(&value);
             found.closes = list(directory, &format!("{one}/closes_issues"))
                 .map_or_else(|_unsupported| Vec::new(), |all| all.iter().map(issue).collect());
+            if found.open {
+                feedback(directory, &value, &one, &mut found, &mut board.problems);
+            }
             board.current = Some(found);
         }
         Err(problem) => board.problems.push(problem),
@@ -124,7 +177,7 @@ pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
 mod tests {
     use serde_json::json;
 
-    use super::current;
+    use super::{comments, current, failures};
 
     #[test]
     fn sums_up_the_pipeline_and_whether_it_can_merge() {
@@ -136,5 +189,28 @@ mod tests {
         let facts: Vec<&str> = found.facts.iter().map(|one| one.text.as_str()).collect();
         assert_eq!(facts, ["Pipeline: failed", "Nobody has approved yet"]);
         assert_eq!((found.request.reference.as_str(), found.request.note.as_str()), ("!12", "Open"));
+    }
+
+    #[test]
+    fn open_discussions_and_jobs_that_matter_are_left() {
+        let jobs = [
+            json!({ "id": 5, "name": "test", "web_url": "j" }),
+            json!({ "id": 6, "name": "optional", "allow_failure": true }),
+        ];
+        let found: Vec<(String, String)> = failures(&jobs).into_iter().map(|one| (one.name, one.job)).collect();
+        assert_eq!(found, [("test".to_owned(), "5".to_owned())]);
+        let note = |body: &str| json!({ "id": 9, "body": body, "author": { "username": "mei" } });
+        let mut system = note("changed the title");
+        system["system"] = true.into();
+        let mut resolved = note("好了");
+        (resolved["resolvable"], resolved["resolved"]) = (true.into(), true.into());
+        let mut code = note("這裡漏了");
+        (code["resolvable"], code["resolved"]) = (true.into(), false.into());
+        code["position"] = json!({ "new_path": "a.rs", "new_line": 3 });
+        let all = [system, resolved, code, note("看過了")].map(|one| json!({ "notes": [one] }));
+        let left = comments(&all, "u");
+        let shown: Vec<(String, &str, &str)> =
+            left.iter().map(|one| (one.place(), one.url.as_str(), one.body.as_str())).collect();
+        assert_eq!(shown, [("a.rs:3".to_owned(), "u#note_9", "這裡漏了"), (String::new(), "u#note_9", "看過了")]);
     }
 }
