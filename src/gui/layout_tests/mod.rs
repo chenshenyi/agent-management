@@ -14,8 +14,8 @@ use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
 use super::ui::{
-    AppWindow, Attach, Detail, ExternalAction, ExternalField, Features, FilterGroup, FilterOption, Inspector, Pick,
-    QueuedMessage, QuoteTag,
+    AppWindow, Attach, Conversation, Detail, ExternalAction, ExternalField, Features, FilterGroup, FilterOption,
+    Inspector, Pick, QueuedMessage, QuoteTag, TurnEntry,
 };
 
 /// 底色離容器上下邊緣至少多少（邏輯像素）
@@ -316,4 +316,23 @@ fn github_and_gitlab_each_have_their_own_tab() {
     assert_eq!(shown(), ["GitHub", "GitLab"]);
     window.global::<Features<'_>>().set_github(false);
     assert_eq!(shown(), ["GitLab"]);
+}
+
+#[test]
+fn the_jump_to_the_latest_turn_stays_in_place_when_already_there() {
+    let window = window();
+    window.set_detail(Detail { id: "a".into(), ..Detail::default() });
+    let conversation = window.global::<Conversation<'_>>();
+    conversation.set_entries(ModelRc::new(VecModel::from(vec![TurnEntry::default(); 3])));
+    let jump = || {
+        let found = ElementHandle::find_by_element_type_name(&window, "ActionButton")
+            .find(|one| one.accessible_label().is_some_and(|label| label == "到最新"))
+            .unwrap();
+        (found.accessible_enabled(), found.absolute_position().x)
+    };
+    conversation.set_current(0);
+    let (enabled, place) = jump();
+    assert_eq!(enabled, Some(true));
+    conversation.set_current(2);
+    assert_eq!(jump(), (Some(false), place));
 }

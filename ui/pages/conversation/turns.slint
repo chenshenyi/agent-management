@@ -85,10 +85,11 @@ export component Pager inherits HorizontalLayout {
             Conversation.go(Conversation.current + 1);
         }
     }
-    // 在看舊的那一問時，新的回覆不會把人帶走
-    if Conversation.current + 1 < Conversation.entries.length: ActionButton {
+    // 在看舊的那一問時，新的回覆不會把人帶走；已經在最新時留著但不能按，其他按鈕才不會移位
+    ActionButton {
         text: "到最新";
         kind: ButtonStyle.ghost;
+        enabled: Conversation.current + 1 < Conversation.entries.length;
         clicked => {
             Conversation.go(-1);
         }
