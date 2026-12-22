@@ -15,7 +15,7 @@ use am_core::problem::{Outcome, Problem};
 use am_forge::Forge;
 use app::{panel, plugin, probe, settings, system, theme, usage};
 use output::Output;
-use work::{fileops, forge, inspect, quick, session, todo, workspace};
+use work::{approval, fileops, forge, inspect, quick, session, todo, workspace};
 
 #[derive(Debug, Parser)]
 #[command(name = "agent-management", version, about = "管理 Claude Code 的 agent session 與 worktree")]
@@ -129,6 +129,9 @@ enum Action {
     /// 快速指令：存起來的終端機指令、背景指令與給 agent 的話，可以排程
     #[command(subcommand)]
     Quick(quick::Quick),
+    /// 等待核可的項目：agent 提出要送到外面的事，使用者核可後才送
+    #[command(subcommand)]
+    Approval(approval::Approval),
     /// 檔案與資料夾的新增、改名、移動、刪除（移到垃圾桶）
     #[command(subcommand)]
     File(fileops::File),
@@ -213,9 +216,7 @@ pub fn run(cli: Cli) -> Outcome {
     match action {
         Action::Root(action) => workspace::root(&context, output, action),
         Action::Worktree(action) => workspace::worktree(&context, output, action),
-        Action::Tree { filter, only } => {
-            workspace::tree(&context, output, filter.as_deref().unwrap_or_default(), &only)
-        }
+        Action::Tree { filter, only } => workspace::tree(&context, output, filter.as_deref(), &only),
         Action::New(new) => session::new(&context, output, new),
         Action::List => session::list(&context, output),
         Action::Show(args) => session::show(&context, output, &args),
@@ -240,6 +241,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::OpenFile { path } => open_file(&context, &path),
         Action::Todo(action) => todo::run(&context, output, action),
         Action::Quick(action) => quick::run(&context, output, action),
+        Action::Approval(action) => approval::run(&context, output, action),
         Action::File(action) => fileops::run(output, action),
         Action::Github(action) => forge::run(&context, output, Forge::GitHub, action),
         Action::Gitlab(action) => forge::run(&context, output, Forge::GitLab, action),
@@ -277,6 +279,7 @@ fn require_plugin(context: &Context, action: &Action) -> Outcome {
     let owners = [
         ("todo", matches!(action, Action::Todo(_))),
         ("quick", matches!(action, Action::Quick(_))),
+        ("approval", matches!(action, Action::Approval(_))),
         ("files", matches!(action, Action::Files(_) | Action::File(_))),
         ("search", matches!(action, Action::Search(_))),
         ("git", matches!(action, Action::Git(_))),

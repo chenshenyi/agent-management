@@ -10,6 +10,7 @@ use std::time::{Duration, SystemTime};
 
 use jiff::Timestamp;
 
+use crate::actions::approval::SESSION_ENV;
 use crate::actions::{Context, config, executable};
 use crate::model::session::Exit;
 use crate::model::session::Mode;
@@ -169,7 +170,8 @@ pub fn attach(context: &Context, id: &str) -> Outcome {
     command
         .args(claude::terminal_args(config, &session.id, exists, prompt.as_deref(), stable))
         .current_dir(&session.directory)
-        .env_remove("CLAUDECODE");
+        .env_remove("CLAUDECODE")
+        .env(SESSION_ENV, &session.id);
     let status = command.status();
     // 對話沒建起來（例：信任提示選了離開）就留著，下次開啟再帶一次
     if claude::conversation_exists(&context.local.home, &session.id) {

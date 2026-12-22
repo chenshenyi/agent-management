@@ -83,6 +83,23 @@
 `run.lock`（照顧它的行程持有）、`stop`（有這個檔就停）、`result.json`（`{"exit": 結束碼}`、`"timed_out"`、`"stopped"`）。
 鎖被持有是「執行中」，沒有鎖也沒有結果是「中斷」。
 
+## approvals.json
+
+`data` 底下的 `approvals.json`（版本 1），讀寫時持有 `state` 底下的 `approvals.lock`。`items` 是陣列，新的在後面：
+
+| 鍵 | 內容 |
+|---|---|
+| `id`、`kind` | 8 個字元的代號、分類（`github:pr`，全部在 `model/approval/kind.rs`） |
+| `directory`、`repository` | 提出時的資料夾（送出時在這裡執行）；它是放在別處的 worktree 時，主要 repo 的位置 |
+| `session` | 提出它的 session（啟動 claude 時的環境變數 `AGENT_MANAGEMENT_SESSION`） |
+| `content` | `title`、`body`、`target`、`branch`、`base`、`commit`、`project`、`issue_type`、`status`、`file`、`line`、`draft`、`squash`；用不到的省略 |
+| `state` | `pending` → `sending` → `done` 或 `failed`（可以再試）；`rejected` |
+| `created`、`changed` | 提出、最後一次換狀態的時間（Unix 秒） |
+| `note`、`url` | 結果、失敗或退回的原因；送出後的網址 |
+
+核可時在鎖裡先改成 `sending` 才送出，兩邊同時按也只送一次。停在 `sending` 超過 15 分鐘當作 `failed`（送的行程已經不在）。
+處理過的（`done`、`rejected`）只留最近 200 項。
+
 ## 資料夾設定檔
 
 資料夾裡的 `.agent-management.toml`，格式同 `config.toml`（`plugins` 區段不看）。套用順序：全域 → 由外到內的各層資料夾；

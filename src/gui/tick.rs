@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::thread;
 
-use super::main::monitors::usage;
+use super::main::monitors::{approval, usage};
 use super::main::{completion, external};
 use super::{Gui, addons, inspector};
 use crate::actions::quick;
@@ -27,6 +27,7 @@ pub fn tick(gui: &Gui) {
     }
     inspector::tick(gui);
     usage::apply(gui);
+    approval::tick(gui);
     completion::apply_results(gui);
     addons::apply(gui);
     if gui.ticks.get().is_multiple_of(TICKS_PER_UPDATE) {

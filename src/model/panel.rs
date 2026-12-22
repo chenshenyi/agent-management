@@ -37,6 +37,8 @@ pub enum Tab {
     Todo,
     /// 快速指令
     Quick,
+    /// 等待核可
+    Approval,
     /// 各自的 MR 與 issue
     Github,
     Gitlab,

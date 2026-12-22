@@ -146,6 +146,18 @@ pub struct TabRow {
     pub buttons: Vec<Action>,
     /// 可以拖：拖到別列放開送 `move`＋`item`（被拖的）＋`target`（落在的列）；每一列都是放開的目標
     pub drag: bool,
+    /// 畫成一張卡片而不是一列：`text` 是標題，`detail` 是右上角的小字，`buttons` 畫成文字按鈕（`checked` 是主要的），
+    /// `tone` 是狀態那一行的顏色。下面幾個欄位只有卡片用
+    pub card: bool,
+    /// 左上角的分類
+    pub label: String,
+    /// 標題下面的細節
+    pub meta: String,
+    /// 內容預覽（純文字，可以多行）；太長由 plugin 截短，`more` 是展開、收起的連結文字，按了等於點這一列
+    pub body: String,
+    pub more: String,
+    /// 內容下面的狀態或結果
+    pub status: String,
 }
 
 /// 一列裡的一段字；樣式：空的是一般，`muted` 淡色，`match` 命中，`removed`、`added` 取代預覽的前後
@@ -165,6 +177,8 @@ pub struct Field {
     pub value: String,
     /// 多行的輸入框
     pub multiline: bool,
+    /// 多行時高一點，給長內容用
+    pub tall: bool,
     /// 這一次的 `value` 要真的換掉輸入框裡的字（例如 AI 產生的訊息、commit 之後清空）
     pub replace: bool,
     /// 單行輸入框裡面靠右的圖示開關

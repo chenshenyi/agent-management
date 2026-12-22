@@ -131,7 +131,7 @@ fn describe(line: &Line) -> (Value, String) {
     (value, format!("{}{}{tag}{note}", "  ".repeat(line.depth), line.label))
 }
 
-pub fn tree(context: &Context, output: Output, filter: &str, only: &[String]) -> Outcome {
+pub fn tree(context: &Context, output: Output, filter: Option<&str>, only: &[String]) -> Outcome {
     let snapshot = actions::snapshot(context)?;
     let workspace = context.workspace.load()?;
     let mut sessions = Vec::new();
@@ -140,7 +140,11 @@ pub fn tree(context: &Context, output: Output, filter: &str, only: &[String]) ->
         sessions.push((one, state));
     }
     let all = tree::lines(&snapshot, &workspace, &sessions, &BTreeSet::new());
-    let mut search = Search { text: filter.to_owned(), only: only.iter().cloned().collect(), ..Search::default() };
+    let mut search = Search {
+        text: filter.unwrap_or_default().to_owned(),
+        only: only.iter().cloned().collect(),
+        ..Search::default()
+    };
     search.found = plugin_matches(context, &all, &search.only)?;
     let drawn = filter::run(context, all, &search)?;
     let (nodes, mut lines): (Vec<Value>, Vec<String>) = drawn.iter().map(describe).unzip();

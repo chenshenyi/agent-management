@@ -99,4 +99,6 @@
 - 2026-12-22（git 2.54、Claude Code 文件）：worktree 不做實體巢狀，理由與實測見 `docs/formats.md` 的 workspace.json；
   另外 `.git` 是 Claude Code 的受保護路徑，`acceptEdits` 下每次寫入都會問，所以 worktree 也不放在 `.git/` 底下。
 
+- 2026-12-22（claude，用本機假 API 測）：`--allowedTools "Bash(<指令> approval add:*)"` 對多行的單引號參數與 `<<'EOF'` 都放行，沒列的子指令照樣被拒絕。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

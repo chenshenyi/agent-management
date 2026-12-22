@@ -35,7 +35,7 @@ use am_core::problem::{Outcome, Problem};
 use main::cards::{self, Chips};
 use main::conversation::{quote, reply, turns};
 use main::monitors::tracking::Tracking;
-use main::monitors::usage;
+use main::monitors::{approval, usage};
 use main::{completion, events, external, view};
 use main::{features, filters};
 use ui::{AppWindow, Attach, Completion, Detail, Dialogs, Inspector, Place};
@@ -80,10 +80,10 @@ struct Gui {
     quotes: RefCell<Vec<String>>,
     /// 自己的弱參照，給延後的工作用
     me: RcWeak<Self>,
-    /// 側欄卡片上的 MR（背景查，記在記憶體）
     /// 側欄卡片上跟上游的差距
     tracking: Arc<Tracking>,
     usage: Arc<usage::Monitor>,
+    approvals: Arc<approval::Monitor>,
     completion: completion::State,
     /// 設定頁正在改哪個資料夾的設定；`None` 是全域
     settings_target: RefCell<Option<PathBuf>>,
@@ -198,7 +198,8 @@ impl Gui {
                     self.addons.set_targets(cards::external_targets(&frame));
                     self.addons.filter.set_targets(frame.all_targets.clone());
                     filters::fill(self);
-                    let extra = self.addons.chips();
+                    let mut extra = self.addons.chips();
+                    self.approvals.add_chips(&cards::places(&frame), &mut extra);
                     let chips = Chips { display, tracking, extra: &extra };
                     let languages = self.languages.current(&self.context.borrow(), &window);
                     view::apply(&window, frame, &chips, &self.reply, &languages);
@@ -361,6 +362,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         me: RcWeak::clone(me),
         tracking: Arc::default(),
         usage: Arc::default(),
+        approvals: Arc::default(),
         completion: completion::State::default(),
         settings_target: RefCell::default(),
         addons,

@@ -1,0 +1,125 @@
+// 分頁裡的一張卡片：分類與時間、標題、會影響結果的細節、內容預覽、狀態與文字按鈕。內容由 plugin 交（`TabRow::card`）
+
+import { Inspector, ExternalRow } from "state.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Card } from "../../controls/card.slint";
+
+export component EntryCard inherits Rectangle {
+    in property <ExternalRow> entry;
+    height: layout.preferred-height;
+    layout := VerticalLayout {
+        // 側欄最窄時不縮排，按鈕才放得下；右邊讓開捲軸
+        padding-left: root.width < 280px ? 0px : min(root.entry.depth, 6) * Theme.indent;
+        padding-right: 6px;
+        padding-bottom: Theme.space-s;
+        Card {
+            accessible-role: groupbox;
+            accessible-label: root.entry.text;
+            if root.entry.menu.length > 0: ContextMenuArea {
+                Menu {
+                    for action in root.entry.menu: MenuItem {
+                        title: action.title;
+                        activated => { Inspector.external-act(root.entry.id, action.id); }
+                    }
+                }
+            }
+            VerticalLayout {
+                padding: 10px;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text {
+                        text: root.entry.label;
+                        color: Theme.secondary;
+                        font-size: Theme.font-small;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: root.entry.detail;
+                        color: Theme.tertiary;
+                        font-size: Theme.font-small;
+                    }
+                }
+                if root.entry.text != "": Text {
+                    text: root.entry.text;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                if root.entry.meta != "": Text {
+                    text: root.entry.meta;
+                    color: Theme.secondary;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+                if root.entry.body != "": Rectangle {
+                    background: Theme.field;
+                    border-radius: Theme.radius-small;
+                    VerticalLayout {
+                        padding: Theme.space-s;
+                        spacing: 4px;
+                        Text {
+                            text: root.entry.body;
+                            color: Theme.text;
+                            font-size: Theme.font-small;
+                            wrap: word-wrap;
+                        }
+                        if root.entry.more != "": Rectangle {
+                            height: Theme.control-compact;
+                            accessible-role: button;
+                            accessible-label: root.entry.more;
+                            accessible-action-default => { Inspector.external-pick(root.entry.id); }
+                            Text {
+                                x: 0px;
+                                text: root.entry.more;
+                                color: Theme.link;
+                                font-size: Theme.font-small;
+                                vertical-alignment: center;
+                                height: parent.height;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Inspector.external-pick(root.entry.id); }
+                            }
+                        }
+                    }
+                }
+                if root.entry.status != "": HorizontalLayout {
+                    spacing: 6px;
+                    if root.entry.spin: VerticalLayout {
+                        alignment: start;
+                        Image {
+                            source: @image-url("../../icons/spinner.svg");
+                            colorize: Theme.tone(root.entry.tone);
+                            width: 14px;
+                            height: 14px;
+                            transform-rotation: mod(animation-tick(), 900ms) / 900ms * 360deg;
+                        }
+                    }
+                    Text {
+                        text: root.entry.status;
+                        color: Theme.tone(root.entry.tone);
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                }
+                if root.entry.buttons.length > 0: HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    for button in root.entry.buttons: ActionButton {
+                        text: button.title;
+                        // 主要的那一個由 plugin 標（`checked`）
+                        kind: button.checked ? ButtonStyle.primary : ButtonStyle.normal;
+                        enabled: !button.disabled;
+                        height: 28px;
+                        clicked => { Inspector.external-act(root.entry.id, button.id); }
+                    }
+                }
+            }
+        }
+    }
+}

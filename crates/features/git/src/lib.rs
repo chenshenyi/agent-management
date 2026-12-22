@@ -166,6 +166,18 @@ pub fn leftovers(worktree: &Path) -> Outcome<Leftovers> {
     Ok(parse_leftovers(&status))
 }
 
+/// `name` 指的 commit 的完整 hash；沒有這個 commit 是 `None`
+#[must_use]
+pub fn commit_of(repository: &Path, name: &str) -> Option<String> {
+    git(repository, &["rev-parse", "--verify", "--quiet", "--end-of-options", &format!("{name}^{{commit}}")]).ok()
+}
+
+/// 是不是合法的分支（或 tag）名稱；不會被當成旗標
+#[must_use]
+pub fn valid_name(repository: &Path, name: &str) -> bool {
+    !name.starts_with('-') && git(repository, &["check-ref-format", &format!("refs/heads/{name}")]).is_ok()
+}
+
 #[must_use]
 pub fn branch_exists(repository: &Path, branch: &str) -> bool {
     let reference = format!("refs/heads/{branch}");

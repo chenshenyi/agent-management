@@ -89,7 +89,7 @@
 
 | 擴充點 | 現在寫死的例子 |
 |---|---|
-| 右側欄分頁 | 文件、搜尋、Git、待辦、快速指令 |
+| 右側欄分頁 | 文件、搜尋、Git、待辦、快速指令、核可 |
 | 中間區畫面 | 檔案檢視、用量頁 |
 | 狀態列項目 | 系統效能、不休眠、額度 |
 | 動作（標題列、右鍵選單、命令列） | MR |
@@ -184,11 +184,14 @@ pub trait Plugin: Send {
 主程式送給分頁 plugin 的請求用 `action`、`item`、`input`：點一列是只有 `item`；勾選框是 `toggle`＋`item`；右鍵選單、篩選、底部按鈕是它們的 `id`
 （右鍵選單帶 `item`）；輸入框按 Enter 是 `submit`＋`input`，送出後輸入框清空；請求另外帶 `session`（目前選到的 session，沒選是沒有）。不認得的 `action` 回 `message`（顯示成警告）。
 
+`card: true` 的列畫成一張卡片：`label` 左上角的分類、`detail` 右上角的小字、`text` 標題、`meta` 細節、`body` 內容（純文字，太長由 plugin 截短，`more` 是「看全文」之類的連結，按了等於點這一列）、
+`status` 狀態那一行（顏色照 `tone`，`spin` 有轉圈）、`buttons` 畫成文字按鈕（`checked` 的是主要按鈕）。只有上面那串列（`rows`）能放卡片。
+
 列還可以有：`segments`（一列由幾段不同樣式的字組成：空的一般、`muted`、`match`、`removed`、`added`）、`expanded`（最前面的展開箭頭，值是展開了沒有；
 點這一列就是切換，由 plugin 記）、`selected`（選取底色）、`strong`（粗體）、`buttons`（列尾的小圖示按鈕，按了送 `<id>`＋`item`；`icon` 是主程式認得的名稱：
 `replace`、`list`、`tree`、`plus`、`refresh`、`close`、`search`、`sparkles`、`case`、`regex`）。回答另有 `toggles`（輸入框上面的一排開關，有 `icon` 的畫成圖示按鈕，按了送 `<id>`）、
 `corner`（`lines` 那一行右邊的圖示按鈕，按了送 `<id>`）、
-`fields`（主輸入框之外的欄位；打字送 `set:<id>`＋`input`，Enter 送 `submit:<id>`＋`input`，不清空；單行的可以帶 `inner`（框裡靠右的圖示開關）與 `buttons`（框後面的文字按鈕），按了送 `<id>`）、`confirm`（請主程式問使用者要不要做，同意送它的 `action`＋`item`）、
+`fields`（主輸入框之外的欄位；打字送 `set:<id>`＋`input`，Enter 送 `submit:<id>`＋`input`，不清空；多行的 `multiline` 可以加 `tall` 高一點；單行的可以帶 `inner`（框裡靠右的圖示開關）與 `buttons`（框後面的文字按鈕），按了送 `<id>`）、`confirm`（請主程式問使用者要不要做，同意送它的 `action`＋`item`）、
 `pending`（還沒做完，主程式稍後再問，搜尋邊找邊累積就這樣）與 `reload`（磁碟上的檔案被改了，中間欄重讀）。
 搜尋分頁就是用這些做的（`gui/addons/tabs/search.rs`），條件存在 `state/search.json`。
 
@@ -203,7 +206,7 @@ pub trait Plugin: Send {
 ## 還沒做的
 
 1. 其他內建功能改走 `Plugin` 介面。目前的型別表達不了的：
-   - 右側欄分頁：**全部走通用分頁了**（文件、搜尋、Git、待辦、改動；`gui/addons/tabs/`，動作呼叫 `actions::` 的同一組函式）。
+   - 右側欄分頁：**全部走通用分頁了**（文件、搜尋、Git、待辦、快速指令、核可、改動；`gui/addons/tabs/`，動作呼叫 `actions::` 的同一組函式）。
      通用列因此有：勾選框、圖示、語意色、右鍵選單、展開箭頭、片段、選取、列尾按鈕、拖放，回答有篩選、開關、欄位（含多行）、主要按鈕、確認與輸入名稱的對話框、
      `show`（看 commit 或 diff）、`open`、`moved`（檔案改名或刪掉，中間欄跟過去）、`reload`、`pending`。
      Git 分頁改動與歷史兩串列中間有可以拖的分隔線：回答的 `lower` 是第二串列、`split` 是上面佔的百分比，拖完送 `split:<百分比>`。取捨：選到的列只有一層底色（不再有父層疊上去的淡底）。

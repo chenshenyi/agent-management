@@ -140,9 +140,14 @@ fn command_line(context: &Context) -> Outcome<PathBuf> {
 /// 本程式的外掛（技能）資料夾；內容有變才重寫。放在 cache，不碰 `~/.claude`
 fn plugin_directory(context: &Context, cli: &Path) -> Outcome<PathBuf> {
     let root = context.local.cache().join("plugin");
-    for (relative, content) in claude::PLUGIN_FILES {
-        let text = content.replace("{CLI}", &cli.to_string_lossy());
+    for (owner, relative, content) in claude::PLUGIN_FILES {
         let path = root.join(relative);
+        if !owner.is_empty() && !context.config.enabled(owner) {
+            // 移除的功能不能留著教 agent 用它的技能
+            drop(fs::remove_file(&path));
+            continue;
+        }
+        let text = content.replace("{CLI}", &cli.to_string_lossy());
         if fs::read_to_string(&path).is_ok_and(|current| current == text) {
             continue;
         }
@@ -154,11 +159,17 @@ fn plugin_directory(context: &Context, cli: &Path) -> Outcome<PathBuf> {
     Ok(root)
 }
 
-/// 每個啟動的 claude 都帶的外掛（todo 技能），並放行它的待辦指令（背景執行沒人能按確認）。
+/// 每個啟動的 claude 都帶的外掛（待辦與核可的技能），並放行它們的指令（背景執行沒人能按確認）；核可的只放行提出與查看。
 /// 寫不出來或 claude 太舊不認得旗標時就不帶，不影響正常執行
 pub(super) fn launch_extras(command: &mut Command, context: &Context, program: &str) {
-    // 給 claude 的外掛只有 `todo` 技能
-    if !context.config.enabled("todo") || !supports(program, claude::PLUGIN_FLAG) {
+    let mut allowed = Vec::new();
+    if context.config.enabled("todo") {
+        allowed.push("todo:*");
+    }
+    if context.config.enabled("approval") {
+        allowed.extend(["approval kinds:*", "approval list:*", "approval show:*", "approval add:*"]);
+    }
+    if allowed.is_empty() || !supports(program, claude::PLUGIN_FLAG) {
         return;
     }
     let Ok(cli) = command_line(context) else {
@@ -166,7 +177,7 @@ pub(super) fn launch_extras(command: &mut Command, context: &Context, program: &
     };
     if let Ok(plugin) = plugin_directory(context, &cli) {
         command.arg(claude::PLUGIN_FLAG).arg(plugin);
-        command.arg("--allowedTools").arg(format!("Bash({} todo:*)", cli.display()));
+        command.arg("--allowedTools").args(allowed.iter().map(|one| format!("Bash({} {one})", cli.display())));
     }
 }
 

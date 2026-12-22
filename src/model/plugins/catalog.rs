@@ -24,7 +24,7 @@ const fn plugin(
     Plugin { id, title, description, tags, sources, requires: &[] }
 }
 
-pub const PLUGINS: [Plugin; 25] = [
+pub const PLUGINS: [Plugin; 26] = [
     plugin(
         "agent",
         "背景執行",
@@ -207,6 +207,23 @@ pub const PLUGINS: [Plugin; 25] = [
             "src/cli/work/quick.rs",
             "src/gui/addons/tabs/quick/mod.rs",
             "src/gui/addons/tabs/quick/form.rs",
+        ],
+    ),
+    plugin(
+        "approval",
+        "等待核可",
+        "agent 要送到外面的事（推送、開 MR、留言、合併、Jira…）先列成卡片，核可後才由本程式送出；也收驗收與提案",
+        &["右側欄", "左側欄", "claude", "連網"],
+        &[
+            "src/model/approval/mod.rs",
+            "src/model/approval/kind.rs",
+            "src/actions/approval/mod.rs",
+            "src/actions/approval/send.rs",
+            "src/cli/work/approval.rs",
+            "src/gui/addons/tabs/approval/mod.rs",
+            "src/gui/addons/tabs/approval/filter.rs",
+            "src/gui/main/monitors/approval.rs",
+            "ui/pages/inspector/card.slint",
         ],
     ),
     plugin(

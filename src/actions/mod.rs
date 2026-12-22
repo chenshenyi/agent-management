@@ -1,5 +1,6 @@
 //! 命令列與視窗共用的動作。
 
+pub mod approval;
 pub mod commands;
 pub mod config;
 pub mod fileops;
@@ -20,6 +21,7 @@ use std::env;
 use std::path::Path;
 use std::path::PathBuf;
 
+use crate::model::approval::ApprovalFile;
 use crate::model::quick::QuickFile;
 use crate::model::session::store::Store;
 use crate::model::workspace::WorkspaceFile;
@@ -37,6 +39,7 @@ pub struct Context {
     pub workspace: WorkspaceFile,
     pub todos: TodoFile,
     pub quick: QuickFile,
+    pub approvals: ApprovalFile,
 }
 
 impl Context {
@@ -51,7 +54,8 @@ impl Context {
         let workspace = WorkspaceFile::new(local.workspace_file(), local.state().join("workspace.lock"));
         let todos = TodoFile::new(local.todos_file(), local.state().join("todos.lock"));
         let quick = QuickFile::new(local.quick_file(), local.state().join("quick.lock"));
-        Ok((Self { local, config, store, workspace, todos, quick }, problem))
+        let approvals = ApprovalFile::new(local.approvals_file(), local.state().join("approvals.lock"));
+        Ok((Self { local, config, store, workspace, todos, quick, approvals }, problem))
     }
 }
 
@@ -64,7 +68,8 @@ impl Context {
         let workspace = WorkspaceFile::new(local.workspace_file(), local.state().join("workspace.lock"));
         let todos = TodoFile::new(local.todos_file(), local.state().join("todos.lock"));
         let quick = QuickFile::new(local.quick_file(), local.state().join("quick.lock"));
-        Self { local, config: Config::default(), store, workspace, todos, quick }
+        let approvals = ApprovalFile::new(local.approvals_file(), local.state().join("approvals.lock"));
+        Self { local, config: Config::default(), store, workspace, todos, quick, approvals }
     }
 }
 

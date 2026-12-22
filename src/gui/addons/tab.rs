@@ -66,7 +66,8 @@ const AGAIN: Duration = Duration::from_millis(150);
 const IDLE_FACTOR: u32 = 4;
 
 /// 內建的分頁，照右側欄上的順序
-pub const BUILTIN_TABS: [&str; 8] = ["files", "search", "git", "github", "gitlab", "todo", "quick", "snapshots"];
+pub const BUILTIN_TABS: [&str; 9] =
+    ["files", "search", "git", "github", "gitlab", "todo", "quick", "approval", "snapshots"];
 
 impl Debug for State {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {

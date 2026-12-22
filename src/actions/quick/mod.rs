@@ -138,7 +138,14 @@ fn terminal_script(command: &str, close: bool) -> String {
     format!("{run}{ending}trap - INT\nprintf '\\n[結束碼 %s]\\n' \"$code\"\nexec \"${{SHELL:-/bin/zsh}}\" -l\n")
 }
 
-fn prompt(context: &Context, directory: &Path, name: &str, text: &str, receiver: Receiver) -> Outcome<String> {
+/// 把一段話交給資料夾裡的 session；沒送出去就不留新開的
+pub(super) fn prompt(
+    context: &Context,
+    directory: &Path,
+    name: &str,
+    text: &str,
+    receiver: Receiver,
+) -> Outcome<String> {
     // 清單是新的在前，跟側欄的順序一樣
     let top = match receiver {
         Receiver::New => None,

@@ -3,7 +3,9 @@
 
 #[cfg(test)]
 mod end_to_end {
-    use std::fs;
+    use std::env;
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
     use std::process::{Command, Output};
     use std::thread;
@@ -12,16 +14,21 @@ mod end_to_end {
     use serde_json::Value;
     use tempfile::TempDir;
 
-    fn run(root: &Path, arguments: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_agent-management"))
-            .args(arguments)
+    fn command(root: &Path) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_agent-management"));
+        command
             .env("XDG_DATA_HOME", root.join("data"))
             .env("XDG_CONFIG_HOME", root.join("config"))
             .env("XDG_STATE_HOME", root.join("state"))
             .env("XDG_CACHE_HOME", root.join("cache"))
             .env("CLAUDE_CONFIG_DIR", root.join("claude"))
-            .output()
-            .expect("run the binary")
+            // 測試常在 Claude Code 裡跑；要當成 agent 的測試自己設回來
+            .env_remove("CLAUDECODE");
+        command
+    }
+
+    fn run(root: &Path, arguments: &[&str]) -> Output {
+        command(root).args(arguments).output().expect("run the binary")
     }
 
     fn json(root: &Path, arguments: &[&str]) -> Value {
@@ -35,8 +42,18 @@ mod end_to_end {
         let root = TempDir::new().unwrap();
         let paths = json(root.path(), &["paths", "--json"]);
         let prefix = root.path().to_str().unwrap();
-        for key in ["cache", "config_file", "data", "quick_file", "state", "todos_file", "workspace_file", "worktrees"]
-        {
+        let keys = [
+            "approvals_file",
+            "cache",
+            "config_file",
+            "data",
+            "quick_file",
+            "state",
+            "todos_file",
+            "workspace_file",
+            "worktrees",
+        ];
+        for key in keys {
             let value = paths[key].as_str().unwrap();
             assert!(value.starts_with(prefix), "{key} escaped the XDG variables: {value}");
         }
@@ -282,6 +299,60 @@ mod end_to_end {
             let stderr = String::from_utf8_lossy(&refused.stderr);
             assert!(!refused.status.success() && stderr.contains(reason), "{stderr}");
         }
+    }
+
+    /// 真的跑一次「提出 → 核可 → 送出」：遠端是旁邊的 bare repo，`gh` 是把收到的東西記下來的假程式
+    #[test]
+    fn an_approved_pull_request_is_pushed_and_opened_exactly_as_shown() {
+        let root = TempDir::new().unwrap();
+        let work = root.path().join("work");
+        fs::create_dir_all(&work).unwrap();
+        for arguments in [
+            &["init", "-q", "--bare", "../origin.git"][..],
+            &["init", "-q", "-b", "feat"],
+            &["remote", "add", "origin", "../origin.git"],
+            &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"],
+        ] {
+            assert!(Command::new("git").current_dir(&work).args(arguments).status().unwrap().success());
+        }
+        let bin = root.path().join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let said = root.path().join("said");
+        let script = format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{0}'\ncat >> '{0}'\necho https://example.com/pull/3\n",
+            said.display()
+        );
+        fs::write(bin.join("gh"), script).unwrap();
+        fs::set_permissions(bin.join("gh"), Permissions::from_mode(0o755)).unwrap();
+        let path = format!("{}:{}", bin.display(), env::var("PATH").unwrap());
+        let call = |arguments: &[&str], agent: bool| {
+            let mut command = command(root.path());
+            command.args(arguments).current_dir(&work).env("PATH", &path);
+            if agent {
+                command.env("CLAUDECODE", "1");
+            }
+            command.output().unwrap()
+        };
+        let made = call(&["approval", "add", "github:pr", "--title", "標題", "--body", "內容", "--json"], true);
+        let item: Value = serde_json::from_slice(&made.stdout).unwrap();
+        let id = item["id"].as_str().unwrap();
+        // agent 只能提出，不能自己核可、退回或改字
+        for refused in [&["approve", id][..], &["reject", id], &["edit", id, "--title", "x"]] {
+            let output = call(&[&["approval"], refused].concat(), true);
+            assert_eq!(output.status.code(), Some(3), "{refused:?}");
+        }
+        assert!(!said.exists());
+        let sent = call(&["approval", "approve", id], false);
+        assert!(sent.status.success(), "{}", String::from_utf8_lossy(&sent.stderr));
+        assert_eq!(String::from_utf8_lossy(&sent.stdout).trim(), "https://example.com/pull/3");
+        let said = fs::read_to_string(&said).unwrap();
+        assert_eq!(said, "pr\ncreate\n--body-file=-\n--title=標題\n--head=feat\n內容");
+        let origin = root.path().join("origin.git");
+        let pushed = Command::new("git").arg("-C").arg(origin).args(["rev-parse", "feat"]).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&pushed.stdout).trim(), item["content"]["commit"].as_str().unwrap());
+        assert!(!call(&["approval", "approve", id], false).status.success(), "只送一次");
+        let left = call(&["approval", "list", "--json"], false);
+        assert_eq!(String::from_utf8_lossy(&left.stdout).trim(), "[]");
     }
 
     #[test]

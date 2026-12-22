@@ -2,6 +2,14 @@
 
 import { Theme } from "../theme.slint";
 
+// 圖示右上角的紅點：有事情等著使用者
+component Dot inherits Rectangle {
+    width: 7px;
+    height: 7px;
+    border-radius: self.height / 2;
+    background: Theme.danger;
+}
+
 export component Icon inherits Image {
     in property <image> icon;
     in property <string> label;
@@ -123,9 +131,12 @@ export component TabButton inherits Rectangle {
     in property <bool> checked;
     // 放不下時只留圖示，名稱改在滑過時顯示
     in property <bool> icon-only;
+    // 有幾項等著使用者：圖示右上角的紅點，數字在滑過時顯示
+    in property <int> badge;
+    private property <string> hint: root.badge > 0 ? root.text + "（" + root.badge + " 項等你處理）" : root.text;
     callback clicked();
     accessible-role: tab;
-    accessible-label: root.text;
+    accessible-label: root.hint;
     accessible-checked: root.checked;
     accessible-action-default => { root.clicked(); }
     preferred-height: Theme.control-compact;
@@ -161,8 +172,12 @@ export component TabButton inherits Rectangle {
             root.clicked();
         }
     }
+    if root.badge > 0: Dot {
+        x: (root.icon-only ? (Theme.control-compact - 13px) / 2 : 8px) + 9px;
+        y: pill.y + 3px;
+    }
     Tooltip {
-        text: @markdown("\{root.text}");
+        text: @markdown("\{root.hint}");
     }
 }
 
@@ -202,6 +217,7 @@ export component IconButton inherits Rectangle {
     in property <string> label;
     in property <bool> checked;
     in property <bool> enabled: true;
+    in property <bool> dot;
     callback clicked();
     accessible-role: button;
     accessible-label: root.label;
@@ -225,6 +241,10 @@ export component IconButton inherits Rectangle {
         clicked => {
             root.clicked();
         }
+    }
+    if root.dot: Dot {
+        x: parent.width - self.width - 1px;
+        y: 1px;
     }
     Tooltip {
         text: @markdown("\{root.label}");

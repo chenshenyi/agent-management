@@ -6,7 +6,7 @@ pub mod cards;
 mod github;
 mod gitlab;
 
-use std::io::Read;
+use std::io::{Read, Write as _};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread::{self, JoinHandle};
@@ -16,6 +16,10 @@ use am_git::remote;
 
 /// 查一次最多等多久
 const TIMEOUT: Duration = Duration::from_secs(15);
+/// 送出（含推送與它的 hook）最多等多久
+const SENDING: Duration = Duration::from_secs(300);
+/// 等到時間還沒回應；送出東西的命令不代表沒送出去
+pub const NO_ANSWER: &str = "太久沒有回應";
 const STEP: Duration = Duration::from_millis(50);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,6 +77,15 @@ impl Forge {
         }
     }
 
+    /// 在 `directory` 裡跑、不會停下來問話的 `gh` 或 `glab`
+    #[must_use]
+    pub fn command(self, directory: &Path) -> Command {
+        match self {
+            Self::GitHub => github::tool(directory),
+            Self::GitLab => gitlab::tool(directory),
+        }
+    }
+
     /// 這個 remote（網頁位址）是不是自己這一家；主機名稱看不出來（自架）或沒有 remote 時也去試
     fn serves(self, remote: Option<&str>) -> bool {
         let host = remote.and_then(|url| url.split('/').nth(2)).unwrap_or_default();
@@ -116,23 +129,40 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> JoinHandle<String> {
 }
 
 /// 跑一次查詢，最多等 [`TIMEOUT`]；失敗回傳原因（錯誤輸出的第一行）
-fn run(mut command: Command) -> Result<String, String> {
+fn run(command: Command) -> Result<String, String> {
+    wait(command, None, TIMEOUT)
+}
+
+/// 跑一個會送出東西的命令，`input` 從 stdin 給
+///
+/// # Errors
+///
+/// 執行不了、失敗（錯誤輸出的第一行）或太久沒有回應；最後一種不代表沒送出去。
+pub fn execute(command: Command, input: Option<String>) -> Result<String, String> {
+    wait(command, input, SENDING)
+}
+
+fn wait(mut command: Command, input: Option<String>, limit: Duration) -> Result<String, String> {
     let mut child = command
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| format!("執行不了（沒安裝？）：{error}"))?;
     let output = drain(child.stdout.take());
     let errors = drain(child.stderr.take());
+    if let (Some(text), Some(mut pipe)) = (input, child.stdin.take()) {
+        // 對方不讀也不能卡住這裡；沒讀完就結束的話，結束碼會說
+        drop(thread::spawn(move || drop(pipe.write_all(text.as_bytes()))));
+    }
     let started = Instant::now();
     let status = loop {
         match child.try_wait().map_err(|error| error.to_string())? {
             Some(status) => break status,
-            None if started.elapsed() >= TIMEOUT => {
+            None if started.elapsed() >= limit => {
                 drop(child.kill());
                 drop(child.wait());
-                return Err("太久沒有回應".to_owned());
+                return Err(NO_ANSWER.to_owned());
             }
             None => thread::sleep(STEP),
         }
@@ -158,7 +188,18 @@ pub fn lookup(directory: &Path, branch: &str, forge: Forge) -> Option<MergeReque
 
 #[cfg(test)]
 mod tests {
-    use super::Forge;
+    use std::process::Command;
+
+    use super::{Forge, execute};
+
+    #[test]
+    fn what_is_sent_arrives_whole_and_failures_say_why() {
+        let text = "行\n".repeat(50_000);
+        assert_eq!(execute(Command::new("cat"), Some(text.clone())), Ok(text));
+        let mut failing = Command::new("sh");
+        failing.args(["-c", "echo; echo 不行 >&2; exit 1"]);
+        assert_eq!(execute(failing, Some("x".to_owned())), Err("不行".to_owned()));
+    }
 
     #[test]
     fn each_host_only_answers_for_its_own_remotes() {

@@ -134,6 +134,7 @@ export component TitleBar inherits Rectangle {
             if !Inspector.right-open && !root.settings-mode: IconButton {
                 icon: @image-url("../icons/panel-right.svg");
                 label: "展開右側欄";
+                dot: Inspector.approvals > 0;
                 x: parent.width - self.width - 10px;
                 y: (parent.height - self.height) / 2;
                 clicked => {
@@ -158,8 +159,9 @@ export component TitleBar inherits Rectangle {
             }
             if !root.settings-mode: HorizontalLayout {
                 height: parent.height;
-                padding-left: 10px;
-                padding-right: 10px;
+                // 側欄縮到最窄時省一點邊距，全部的分頁圖示才放得下
+                padding-left: root.right-width < 290px ? 6px : 10px;
+                padding-right: self.padding-left;
                 spacing: 2px;
                 // 分頁多到放不下時左右捲動，收合按鈕固定在右端
                 tab-area := Rectangle {
@@ -167,7 +169,7 @@ export component TitleBar inherits Rectangle {
                     // 開著的分頁數；放不下時沒選到的先只留圖示，再窄連選到的也是。用估計的寬度比，才不會跟實際寬度互相依賴
                     property <int> tabs: (Features.files ? 1 : 0) + (Features.search ? 1 : 0) + (Features.git ? 1 : 0)
                         + (Features.github ? 1 : 0) + (Features.gitlab ? 1 : 0) + (Features.todo ? 1 : 0)
-                        + (Features.quick ? 1 : 0) + (Inspector.session && Features.snapshots ? 1 : 0)
+                        + (Features.quick ? 1 : 0) + (Features.approval ? 1 : 0) + (Inspector.session && Features.snapshots ? 1 : 0)
                         + Inspector.external-tabs.length;
                     property <bool> tight: self.width < self.tabs * 72px;
                     property <bool> tightest: self.width < self.tabs * 26px + 64px;
@@ -179,7 +181,7 @@ export component TitleBar inherits Rectangle {
                         strip := HorizontalLayout {
                             height: parent.height;
                             alignment: start;
-                            spacing: 2px;
+                            spacing: tab-area.tightest ? 0px : 2px;
                             if Features.files: TabButton {
                                 icon: @image-url("../icons/folder.svg");
                                 text: "文件";
@@ -242,6 +244,16 @@ export component TitleBar inherits Rectangle {
                                 icon-only: self.checked ? tab-area.tightest : tab-area.tight;
                                 clicked => {
                                     Inspector.external-select("quick");
+                                }
+                            }
+                            if Features.approval: TabButton {
+                                icon: @image-url("../icons/approval.svg");
+                                text: "核可";
+                                badge: Inspector.approvals;
+                                checked: Inspector.external-tab == "approval";
+                                icon-only: self.checked ? tab-area.tightest : tab-area.tight;
+                                clicked => {
+                                    Inspector.external-select("approval");
                                 }
                             }
                             if Inspector.session && Features.snapshots: TabButton {

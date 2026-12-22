@@ -1,5 +1,6 @@
 //! 操作工作內容的命令：session、資料夾與 worktree、檔案與 git。
 
+pub mod approval;
 pub mod fileops;
 pub mod forge;
 pub mod inspect;

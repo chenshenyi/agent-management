@@ -7,6 +7,7 @@ import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton, ToggleChip } from "../../controls/button.slint";
 import { Caption, TextArea, TextField } from "../../controls/field.slint";
 import { FilterTags } from "../../controls/filter/tags.slint";
+import { EntryCard } from "card.slint";
 
 // plugin 交的圖示名稱對到圖檔
 global Icons {
@@ -249,7 +250,7 @@ export component ExternalPane inherits VerticalLayout {
         }
         if field.multiline: TextArea {
             framed: false;
-            height: 70px;
+            height: field.tall ? 200px : 70px;
             text: field.text;
             placeholder: field.placeholder;
             changed-text => {
@@ -321,9 +322,14 @@ export component ExternalPane inherits VerticalLayout {
             y: 0px;
             width: area.width;
             height: area.top;
-            for row[index] in Inspector.external-rows: Line {
-                entry: row;
-                index: index;
+            for row[index] in Inspector.external-rows: VerticalLayout {
+                if !row.card: Line {
+                    entry: row;
+                    index: index;
+                }
+                if row.card: EntryCard {
+                    entry: row;
+                }
             }
         }
         if area.two: Rectangle {

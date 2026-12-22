@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 
+use crate::actions::approval::SESSION_ENV;
 use crate::actions::{Context, config, executable, usage};
 use crate::model::session::Exit;
 use crate::model::session::Mode;
@@ -212,6 +213,7 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
         .args(access_args(&context.store.access(&session.id)))
         .current_dir(&session.directory)
         .env_remove("CLAUDECODE")
+        .env(SESSION_ENV, &session.id)
         // 等使用者回答可能很久
         .env("MCP_TOOL_TIMEOUT", "86400000")
         .stdin(Stdio::piped())

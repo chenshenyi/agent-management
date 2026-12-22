@@ -69,6 +69,15 @@ pub fn tracking_targets(frame: &Frame) -> BTreeSet<PathBuf> {
         .collect()
 }
 
+/// 側欄上的 repo 與 worktree
+pub fn places(frame: &Frame) -> Vec<PathBuf> {
+    let place = |line: &Line| match &line.item {
+        Item::Repository { path } | Item::Worktree { path, .. } => Some(path.clone()),
+        Item::Folder { .. } | Item::Session { .. } | Item::Others => None,
+    };
+    frame.lines.iter().filter_map(place).collect()
+}
+
 /// 給外部 plugin 的卡片目標
 pub fn external_targets(frame: &Frame) -> Vec<Target> {
     merge_request_targets(frame)

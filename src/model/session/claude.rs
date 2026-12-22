@@ -10,7 +10,9 @@ use crate::system::config::Claude;
 /// 附加到系統提示詞：使用者看的是對話裡最後一則訊息
 pub const INSTRUCTIONS: &str = "You are running under Agent Management. The user reads only your final message, not your reasoning or intermediate output. \
 Make the final message self-contained, in the user's language: what you did, how you verified it (say so if you ran nothing), and any question you need answered. \
-When you find follow-up work you will not do now, record it with the `todo` skill (agent-management:todo) if it is available.";
+When you find follow-up work you will not do now, record it with the `todo` skill (agent-management:todo) if it is available. \
+Unless the user told you to do it directly, propose anything that leaves this machine (push, pull request, comment, merge, issue, ticket) \
+with the `approval` skill (agent-management:approval) if it is available, instead of doing it yourself.";
 
 /// Claude Code 用它決定回報的呼叫端（沒有文件，2026-12-18 實測）
 pub const ENTRYPOINT_ENV: &str = "CLAUDE_CODE_ENTRYPOINT";
@@ -59,14 +61,17 @@ fn common(config: &Claude, stable_prompt: bool) -> Vec<String> {
 
 /// 載入外掛資料夾的旗標；舊版 Claude Code 沒有，用之前要確認（`system::claude::supports`）
 pub const PLUGIN_FLAG: &str = "--plugin-dir";
-/// 本程式給每個啟動的 claude 帶的外掛（只在那一次啟動生效，不寫進 `~/.claude`）：相對路徑與內容。內容裡的 `{CLI}` 換成命令列的路徑
-pub const PLUGIN_FILES: [(&str, &str); 2] = [
+/// 本程式給每個啟動的 claude 帶的外掛（只在那一次啟動生效，不寫進 `~/.claude`）：相對路徑與內容。內容裡的 `{CLI}` 換成命令列的路徑。
+/// 最前面是它屬於哪個 plugin（空的是一定要有）
+pub const PLUGIN_FILES: [(&str, &str, &str); 3] = [
     (
+        "",
         ".claude-plugin/plugin.json",
         r#"{"name": "agent-management", "version": "1", "description": "Agent Management 提供的技能"}
 "#,
     ),
     (
+        "todo",
         "skills/todo/SKILL.md",
         r#"---
 name: todo
@@ -97,7 +102,46 @@ description: 把工作中發現、之後要處理的事記到 Agent Management �
 - 在最後一則回覆提一下你新增了哪些待辦。
 "#,
     ),
+    ("approval", "skills/approval/SKILL.md", APPROVAL_SKILL),
 ];
+
+const APPROVAL_SKILL: &str = r"---
+name: approval
+description: 要送到外面或難以收回的事先交給使用者核可：推送分支、開 PR／MR、留 review 或一般留言、核准、合併、關閉、開 issue、發 release、Jira 開單／留言／改狀態、請使用者驗收、提出功能或計畫。使用者沒有明確叫你直接做時，用這個而不是直接執行 git push、gh、glab、acli。
+---
+
+# 等待核可
+
+你提出的項目會變成使用者在 Agent Management「核可」分頁看到的卡片。使用者核可後由 Agent Management 照卡片內容送出，你不用也不要自己再送。
+
+下面的 `{CLI}` 是 Agent Management 的命令列，要照字面完整照抄；在這個 session 的工作資料夾執行，不要先 `cd` 到別處。
+
+## 指令
+
+- 提出：`{CLI} approval add <分類> --title '標題' --body '內容'`（內容可以多行；也可以寫到檔案再用 `--body-file <路徑>`）
+- 看有沒有提過：`{CLI} approval list`（加 `--all` 含處理過的）、`{CLI} approval show <代號>`
+- 全部分類：`{CLI} approval kinds`
+
+## 各分類要給的
+
+- `github:pr`、`gitlab:mr`：`--title`，內容寫說明，`[--base <分支>] [--branch <分支>] [--draft]`。先 commit 好；核可時會推送「提出當下」的 commit 再開
+- `git:push`：`[--branch <分支>]`，只推送
+- `github:pr-comment`、`github:review`、`github:approve`、`github:request-changes`、`github:pr-close`、`github:issue-comment`、`github:issue-close`：`--target <號碼>` 與內容。`github:review` 要留在某一行時加 `--file <路徑> --line <行> --commit <PR 最新的 commit>`
+- `github:merge`、`gitlab:merge`：`--target <號碼> --commit <你看過的最新 commit> [--squash]`（GitHub 用 `gh pr view <號碼> --json headRefOid` 查）
+- `gitlab:mr-comment`、`gitlab:approve`、`gitlab:mr-close`、`gitlab:issue-comment`、`gitlab:issue-close`：`--target <號碼>`，留言要有內容
+- `github:issue`、`gitlab:issue`：標題與內容；`github:release`：`--target <tag> --title --body`
+- `jira:issue`：`--project <代號> --type <類型> --title --body`；`jira:comment`：`--target <單號> --body`；`jira:transition`：`--target <單號> --status <狀態>`
+- `acceptance:android｜ios｜web｜desktop｜other`：請使用者驗收。內容寫清楚怎麼打開、照什麼步驟看、預期看到什麼
+- `proposal:feature｜improvement｜plan`：提出要不要做。核可後會把它交給你開始做
+
+## 規則
+
+- 提出前先 `list`，相同的不要重複提。一張卡片一件事。
+- 內容就是會送出去的全文，用對方看得懂的語言；不要放密碼、金鑰、個資或本機路徑。
+- 不要替使用者核可、退回或改卡片，也不要因為沒核可就改用別的方法送出。
+- 被退回時你會收到原因；改好再提一次新的。
+- 在最後一則回覆說你提了哪些、在等使用者核可。
+";
 
 /// 任務後面接上附件：給絕對路徑，請 agent 用 Read 工具看（圖片也一樣）
 pub fn with_attachments(prompt: &str, files: &[PathBuf]) -> String {

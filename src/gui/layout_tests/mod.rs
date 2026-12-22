@@ -2,6 +2,7 @@
 //! 規則：選到的底色不貼著容器邊緣（上下至少 `INSET`）；按鈕類的點擊範圍至少 `HIT` 見方。
 //! 元件靠除錯資訊找到（`build.rs` 在非發行版才帶）。
 
+mod approval;
 mod queue;
 mod quick;
 mod settings;

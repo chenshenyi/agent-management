@@ -41,9 +41,19 @@ fn same_row(old: &ExternalRow, new: &ExternalRow) -> bool {
         && old.selected == new.selected
         && old.strong == new.strong
         && old.drag == new.drag
+        && same_card(old, new)
         && same_list(&old.menu, &new.menu)
         && same_list(&old.buttons, &new.buttons)
         && same_list(&old.segments, &new.segments)
+}
+
+fn same_card(old: &ExternalRow, new: &ExternalRow) -> bool {
+    old.card == new.card
+        && old.label == new.label
+        && old.meta == new.meta
+        && old.body == new.body
+        && old.more == new.more
+        && old.status == new.status
 }
 
 /// 回答裡的各種清單放上畫面
@@ -110,6 +120,12 @@ fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
             strong: one.strong,
             buttons: list(one.buttons.into_iter().map(|item| action(item, false)).collect()),
             drag: one.drag,
+            card: one.card,
+            label: one.label.into(),
+            meta: one.meta.into(),
+            body: one.body.into(),
+            more: one.more.into(),
+            status: one.status.into(),
         })
         .collect()
 }
@@ -127,6 +143,7 @@ pub fn fields(page: &Inspector<'_>, fields: Vec<am_plugin::Field>, fresh: bool) 
             placeholder: one.placeholder.into(),
             text: one.value.into(),
             multiline: one.multiline,
+            tall: one.tall,
             inner: buttons(one.inner),
             buttons: buttons(one.buttons),
         };
