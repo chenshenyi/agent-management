@@ -267,6 +267,7 @@ export global Settings {
     callback trust-folder();
     in property <[WorktreeLine]> worktrees;
     callback remove-worktree(string);
+    callback clean-worktrees();
 
     // 改了就叫：只寫跟載入時不同的列
     callback save();

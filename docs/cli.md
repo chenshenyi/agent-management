@@ -27,6 +27,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 每次送出訊息前的快照（git 裡的 `refs/agent-management/<id>/`）與每一回合的改動；有改動的回合給 commit，用 `git show <hash>` 看 | `snapshots <id>` | `[{changes, title, message, when}]` |
 | 這個 session 自己的模型與 effort（輸入區的模型標籤；空字串清掉、改回設定；不帶旗標只列出） | `options <id> [--model <名稱>] [--effort <等級>]` | `{id, model, effort, own_model, own_effort}` |
 | 新增 worktree | `worktree add <repo> <分支> [--base] [--parent]` | `{path, notes}`（`notes` 是準備步驟沒做到的事） |
+| 設定「Worktree」分頁的「清理」：列出已合併、沒有未 commit 改動、一段時間沒動過的，移除選到的 | `worktree clean [--days <n>] [--dir <資料夾>]`、`worktree clean <路徑>… --apply` | `[{path, branch, into, active, lines}]`；移除是 `{removed, problems}`，有沒移除成功的結束碼 3 |
 | worktree 頁的準備步驟：看指令跑得怎麼樣、再跑一次、停止 | `worktree setup <路徑> [--run｜--stop]` | `{state, log, notes}`；沒跑過時 `state` 是 `null` |
 | 「掛在」；在側欄拖曳 worktree 換位置 | `worktree parent <worktree> [--under <worktree｜repo>｜--before <worktree>｜--after <worktree>]`（都不帶是回到自己的 repo） | |
 | 移除 worktree | `worktree rm <路徑> [--apply] [--force]` | `{lines, dirty, applied}` |

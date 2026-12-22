@@ -107,7 +107,18 @@ export component SettingsPage inherits Rectangle {
                 if Settings.section == "theme" && Settings.plugin.id == "": ThemesSection { }
                 if Settings.section == "locale" && Settings.plugin.id == "": LocalesSection { }
 
-                if !Settings.layered && Settings.section == "worktree": Subheading { text: @tr("Existing worktrees"); }
+                if !Settings.layered && Settings.section == "worktree": HorizontalLayout {
+                    alignment: space-between;
+                    Subheading {
+                        text: @tr("Existing worktrees");
+                        vertical-alignment: center;
+                    }
+                    ActionButton {
+                        text: @tr("Clean up…");
+                        enabled: Settings.worktrees.length > 0;
+                        clicked => { Settings.clean-worktrees(); }
+                    }
+                }
                 if !Settings.layered && Settings.section == "worktree": Card {
                     VerticalLayout {
                         if Settings.worktrees.length == 0: HorizontalLayout {

@@ -1,5 +1,6 @@
 //! 匯入資料夾、掃描，以及 worktree 的新增、改掛、移除。
 
+pub mod clean;
 pub mod prepare;
 
 use std::collections::BTreeSet;
@@ -285,9 +286,9 @@ fn listed(heading: String, items: &[String]) -> Vec<String> {
 
 /// 資料夾實際放在 `path` 裡面的其他 worktree（手動開的或別的工具開的）。被 git 忽略時 `git worktree remove`
 /// 不會提醒，連同沒 commit 的內容一起刪掉。只認得自己 repo 的、匯入範圍裡的與排過位置的，不逐一翻資料夾
-fn nested(context: &Context, repository: &Path, path: &Path) -> Outcome<BTreeSet<PathBuf>> {
+fn nested(context: &Context, repository: &Path, path: &Path, scanned: &Snapshot) -> Outcome<BTreeSet<PathBuf>> {
     let own = am_git::worktrees(repository)?;
-    let imported = snapshot(context)?.worktrees.into_values().flatten();
+    let imported = scanned.worktrees.values().flatten().cloned();
     let arranged = context.workspace.load()?;
     let known = own.into_iter().chain(imported).map(|one| one.path);
     let known = known.chain(arranged.parents.into_keys()).chain(arranged.order);
@@ -296,6 +297,11 @@ fn nested(context: &Context, repository: &Path, path: &Path) -> Outcome<BTreeSet
 
 /// 移除 worktree 與開在裡面的 session，分支保留。`apply` 為假時只預覽
 pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outcome<Removal> {
+    remove_known(context, path, &snapshot(context)?, apply, force)
+}
+
+/// 同上；`known` 是剛掃描過的，一次處理好幾個時不必每個都重新掃
+fn remove_known(context: &Context, path: &Path, known: &Snapshot, apply: bool, force: bool) -> Outcome<Removal> {
     let path = canonical(path)?;
     let repository = main_checkout(&path)?;
     if repository == path {
@@ -315,7 +321,7 @@ pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outco
         )));
     }
     let within: Vec<String> =
-        nested(context, &repository, &path)?.iter().map(|one| one.display().to_string()).collect();
+        nested(context, &repository, &path, known)?.iter().map(|one| one.display().to_string()).collect();
     if !within.is_empty() {
         let list = within.join(tr(", "));
         return Err(Problem::Refused(trf!(

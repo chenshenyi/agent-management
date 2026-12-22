@@ -190,6 +190,30 @@ pub fn branch_exists(repository: &Path, branch: &str) -> bool {
     git(repository, &["show-ref", "--verify", "--quiet", &reference]).is_ok()
 }
 
+/// `branch` 的內容是不是都已經在預設分支裡，回傳那個分支的名稱。
+/// 比對「合併之後的內容跟預設分支一樣」，所以 squash 或 rebase 合併的也認得；合併之後同一處又改過的會漏掉
+#[must_use]
+pub fn merged_into(repository: &Path, branch: &str) -> Option<String> {
+    let remote = git(repository, &["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).ok();
+    let local = remote.as_deref().and_then(|name| name.strip_prefix("origin/")).map(str::to_owned);
+    let known = remote.into_iter().chain(local);
+    let guessed = ["origin/main", "origin/master", "main", "master"].map(str::to_owned);
+    let tip = commit_of(repository, &format!("refs/heads/{branch}"))?;
+    let mut seen = Vec::new();
+    known.chain(guessed).find(|target| {
+        if target == branch || seen.contains(target) {
+            return false;
+        }
+        seen.push(target.clone());
+        let Some(base) = commit_of(repository, target) else {
+            return false;
+        };
+        let merged = git(repository, &["merge-tree", "--write-tree", &base, &tip]);
+        let tree = git(repository, &["rev-parse", "--verify", "--quiet", &format!("{base}^{{tree}}")]);
+        matches!((merged, tree), (Ok(merged), Ok(tree)) if merged == tree)
+    })
+}
+
 /// 開 worktree。分支已經存在就直接取出（不能同時指定 `base`），否則從 `base` 開新分支
 ///
 /// # Errors

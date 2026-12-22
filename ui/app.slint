@@ -1,9 +1,10 @@
 import { AgentRow, CardChip, Colors, Detail, QueuedMessage, Place, Row, Theme } from "theme.slint";
 import { DialogKind, Dialogs } from "dialogs/state.slint";
 import { RemovalDialog } from "dialogs/removal.slint";
+import { CleanDialog } from "dialogs/clean.slint";
 import { ConfirmDialog } from "dialogs/confirm.slint";
 import { InstallDialog } from "dialogs/install.slint";
-import { PermissionRow } from "dialogs/state.slint";
+import { PermissionRow, UnusedRow } from "dialogs/state.slint";
 import { SessionDialog } from "dialogs/session.slint";
 import { ChooseDialog } from "dialogs/choose.slint";
 import { PromptDialog } from "dialogs/prompt.slint";
@@ -34,7 +35,7 @@ import { QueuePick } from "pages/conversation/queued.slint";
 import { Conversation, TurnEntry } from "pages/conversation/turns.slint";
 import { MarkdownBlock, MarkdownColumn, Reply } from "pages/conversation/markdown.slint";
 
-export { Setup, Waiting, WaitingRow, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
+export { UnusedRow, Setup, Waiting, WaitingRow, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -357,6 +358,7 @@ export component AppWindow inherits Window {
     }
 
     if Dialogs.kind == DialogKind.worktree: WorktreeDialog { }
+    if Dialogs.kind == DialogKind.clean: CleanDialog { }
     if Dialogs.kind == DialogKind.removal: RemovalDialog { }
     if Dialogs.kind == DialogKind.prompt: PromptDialog { }
     if Dialogs.kind == DialogKind.choose: ChooseDialog { }

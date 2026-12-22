@@ -1,6 +1,6 @@
 // 對話框的內容與事件；由 src/gui/dialogs/ 填寫
 
-export enum DialogKind { none, worktree, removal, prompt, confirm, session, install, choose }
+export enum DialogKind { none, worktree, removal, prompt, confirm, session, install, choose, clean }
 
 // 選擇清單的一項
 export struct ChoiceRow {
@@ -17,7 +17,29 @@ export struct PermissionRow {
     granted: bool,
 }
 
+// 可以清掉的 worktree
+export struct UnusedRow {
+    path: string,
+    label: string,
+    branch: string,
+    detail: string,
+    // 會一起刪掉的東西
+    preview: string,
+    picked: bool,
+}
+
 export global Dialogs {
+    // 清理用不到的 worktree；預設一個都不勾
+    in property <[UnusedRow]> unused;
+    in property <int> unused-picked;
+    // 幾天沒動過才列，在 `idle-days` 裡選
+    in property <[string]> idle-days;
+    in-out property <int> idle-index;
+    callback find-unused();
+    // 空的是全部
+    callback pick-unused(string, bool);
+    callback remove-unused();
+
     // 安裝確認：plugin 申請的權限，預設都沒勾
     in-out property <[PermissionRow]> permissions;
     // 安裝不受沙箱限制的 plugin：要另外勾選信任

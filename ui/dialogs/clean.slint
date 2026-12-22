@@ -1,0 +1,94 @@
+import { ScrollView } from "std-widgets.slint";
+import { DialogKind, Dialogs } from "state.slint";
+import { Theme } from "../theme.slint";
+import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { Check } from "../controls/check.slint";
+import { Body, Caption } from "../controls/field.slint";
+import { Modal } from "../controls/modal.slint";
+import { PathText } from "../controls/path.slint";
+import { Select } from "../controls/select.slint";
+
+// 清理用不到的 worktree：勾選後一次移除，每一個都先列出會一起刪掉的東西
+export component CleanDialog inherits Modal {
+    heading: @tr("Clean up worktrees");
+
+    Caption {
+        text: @tr("Merged, with no uncommitted changes and not in use. Branches stay; session records and files ignored by git in the worktree are deleted.");
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Caption {
+            text: @tr("Idle for");
+            vertical-alignment: center;
+        }
+        Select {
+            model: Dialogs.idle-days;
+            current-index <=> Dialogs.idle-index;
+            selected => { Dialogs.find-unused(); }
+        }
+    }
+    if !Dialogs.busy && Dialogs.unused.length == 0 && Dialogs.message == "": Caption {
+        text: @tr("There is nothing to clean up.");
+    }
+    if Dialogs.busy: Caption { text: @tr("Checking worktrees…"); }
+    if Dialogs.unused.length > 0: Check {
+        height: Theme.control-height;
+        text: Dialogs.unused-picked == 0 ? @tr("Select all") : @tr("items" => "{} selected", Dialogs.unused-picked);
+        checked: Dialogs.unused-picked == Dialogs.unused.length;
+        toggled(on) => { Dialogs.pick-unused("", on); }
+    }
+    if Dialogs.unused.length > 0: ScrollView {
+        preferred-height: 300px;
+        VerticalLayout {
+            alignment: start;
+            padding-right: 12px;
+            spacing: 10px;
+            for row in Dialogs.unused: HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: start;
+                    horizontal-stretch: 0;
+                    Check {
+                        width: 24px;
+                        height: 24px;
+                        accessible-label: @tr("Select {}", row.branch);
+                        checked: row.picked;
+                        toggled(on) => { Dialogs.pick-unused(row.path, on); }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Body { text: row.branch; }
+                    PathText {
+                        text: row.label;
+                        full: row.path;
+                    }
+                    Caption { text: row.detail; }
+                    if row.preview != "": Caption { text: row.preview; }
+                }
+            }
+        }
+    }
+    if Dialogs.message != "": Caption {
+        text: Dialogs.message;
+        color: Theme.danger;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        ActionButton {
+            text: @tr("Close");
+            kind: ButtonStyle.ghost;
+            enabled: !Dialogs.busy;
+            clicked => { Dialogs.kind = DialogKind.none; }
+        }
+        ActionButton {
+            text: Dialogs.unused-picked == 0 ? @tr("Remove") : @tr("Remove {}", Dialogs.unused-picked);
+            kind: ButtonStyle.danger;
+            enabled: !Dialogs.busy && Dialogs.unused-picked > 0;
+            clicked => { Dialogs.remove-unused(); }
+        }
+    }
+}

@@ -1,6 +1,7 @@
 //! 蓋在視窗上的對話框：新增與移除 worktree。
 
 mod choose;
+mod clean;
 mod pick;
 mod prompt;
 mod session;
@@ -85,6 +86,7 @@ pub use session::open_new as open_new_session;
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     worktree::bind(window, gui);
+    clean::bind(window, gui);
     prompt::bind(window, gui);
     session::bind(window, gui);
     pick::bind(window, gui);

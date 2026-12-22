@@ -389,6 +389,7 @@ pub const PLUGINS: [Plugin; 29] = [
             "src/model/workspace/tree.rs",
             "src/model/workspace/arrange.rs",
             "src/actions/worktree/mod.rs",
+            "src/actions/worktree/clean.rs",
             "src/actions/worktree/prepare.rs",
             "src/cli/work/workspace.rs",
             "src/gui/main/cards.rs",

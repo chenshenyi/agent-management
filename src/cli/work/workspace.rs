@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::env::current_dir;
 use std::fs;
+use std::iter;
 use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
@@ -12,7 +13,8 @@ use crate::actions::filter::{self, Search};
 use crate::actions::plugins;
 use crate::actions::quick::background::{self, State};
 use crate::actions::session::open;
-use crate::actions::worktree::{NewWorktree, Spot, prepare};
+use crate::actions::usage::clock;
+use crate::actions::worktree::{NewWorktree, Spot, clean, prepare};
 use crate::actions::{Context, worktree as actions};
 use crate::cli::output::Output;
 use crate::model::workspace::tree::{self, Item, Line};
@@ -65,6 +67,18 @@ pub enum Worktree {
         #[arg(long, group = "spot")]
         after: Option<PathBuf>,
     },
+    /// Find worktrees you no longer need: merged, no uncommitted changes and idle for a while. Lists them; give paths and --apply to remove those
+    Clean {
+        paths: Vec<PathBuf>,
+        /// Only list the ones idle for at least this many days
+        #[arg(long, default_value_t = clean::DAYS)]
+        days: u32,
+        /// Only repos in this folder
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        #[arg(long, requires = "paths")]
+        apply: bool,
+    },
     /// Remove it (only a preview without --apply)
     Rm {
         path: PathBuf,
@@ -103,6 +117,10 @@ pub fn worktree(context: &Context, output: Output, action: Worktree) -> Outcome 
             let spot = before.map(Spot::Before).or_else(|| after.map(Spot::After)).unwrap_or(Spot::Under(under));
             actions::place(context, &actions::snapshot(context)?, &path, spot)?;
         }
+        Worktree::Clean { paths, apply: false, .. } if !paths.is_empty() => {
+            return Err(Problem::Refused(tr("Add --apply to remove these worktrees").to_owned()));
+        }
+        Worktree::Clean { paths, days, dir, .. } => clean_up(context, output, &paths, days, dir.as_deref())?,
         Worktree::Rm { path, apply, force } => {
             let removal = actions::remove(context, &path, apply, force)?;
             let value = json!({ "lines": removal.lines, "dirty": removal.dirty, "applied": apply });
@@ -114,6 +132,28 @@ pub fn worktree(context: &Context, output: Output, action: Worktree) -> Outcome 
         }
     }
     Ok(())
+}
+
+fn clean_up(context: &Context, output: Output, paths: &[PathBuf], days: u32, dir: Option<&Path>) -> Outcome {
+    let real = |path: &Path| fs::canonicalize(path).map_err(|error| Problem::io(tr("open"), path, &error));
+    if paths.is_empty() {
+        let found = clean::find(context, dir.map(real).transpose()?.as_deref(), days)?;
+        let value = found.iter().map(|one| {
+            json!({ "path": one.path, "branch": one.branch, "into": one.into, "active": one.active, "lines": one.preview })
+        });
+        let lines = found.iter().flat_map(|one| {
+            let first = format!("{}  {}  {} → {}", clock(one.active), one.path.display(), one.branch, one.into);
+            iter::once(first).chain(one.preview.iter().map(|line| format!("    {line}")))
+        });
+        output.emit(&value.collect(), &lines.collect::<Vec<_>>());
+        return Ok(());
+    }
+    let chosen = paths.iter().map(|one| real(one)).collect::<Outcome<BTreeSet<_>>>()?;
+    let (removed, problems) = clean::remove(context, &chosen, days)?;
+    let mut lines = vec![trf!("Removed {count} worktrees", count = removed)];
+    lines.extend(problems.iter().cloned());
+    output.emit(&json!({ "removed": removed, "problems": problems }), &lines);
+    if problems.is_empty() { Ok(()) } else { Err(Problem::Refused(tr("Some worktrees were not removed").to_owned())) }
 }
 
 /// 印出最後幾行輸出

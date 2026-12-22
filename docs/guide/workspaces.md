@@ -68,6 +68,16 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
 - 不等指令跑完就能開 session；agent 太早開始時可能還沒裝好。
 - 寫在 repo 的 `.agent-management.toml` 而不是你在本程式裡設定的，要先在設定頁[按「信任」](settings.md#每個資料夾自己的設定)才會照做，內容改了要再信任一次。
 
+### 清理用不到的 worktree
+
+「設定 › Workspaces › Worktree」的「清理…」列出可以收掉的 worktree，勾選後一次移除，預設一個都不勾。左側欄點了某個資料夾時只找它底下的 repo。
+
+- 要同時符合：內容都已經在預設分支裡（squash、rebase 合併的也認得）、沒有未 commit 的改動、多久沒動過（預設 14 天，可以改成不限、7 或 30 天）。
+- 每一個都先列出會一起刪掉的 session 紀錄與被忽略的檔案；分支會留著。
+- 有 session 在用、有 child、準備步驟還在跑、用 `git worktree lock` 鎖住、沒有分支（detached）的不列。
+- 沒有 commit 過任何東西的 worktree 也算已合併。合併之後同一處又被改過的可能認不出來，照樣一個一個移除。
+- 只跟本機記得的遠端比，不會先 fetch。按下移除時每一個會再檢查一次，列出之後又動過的不移除。
+
 ### 不能移除的情況
 
 - 有 child worktree，或有 session 正在使用。
