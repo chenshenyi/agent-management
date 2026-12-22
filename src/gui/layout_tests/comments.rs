@@ -14,7 +14,7 @@ fn a_line_number_starts_a_comment_and_its_card_follows_the_line() {
     let window = window();
     window.set_page(2);
     let line = |number: &str| ViewRow { new: number.into(), text: "code".into(), ..ViewRow::default() };
-    let card = ViewRow { kind: 6, edge: 2, path: "id".into(), text: "why\nthis".into(), ..ViewRow::default() };
+    let card = ViewRow { kind: 6, edge: 3, path: "id".into(), text: "why\nthis".into(), ..ViewRow::default() };
     window.global::<Inspector<'_>>().set_view_lines(ModelRc::from([line("1"), card, line("2")]));
     let page = window.global::<Comments<'_>>();
     let picked = Rc::new(RefCell::new(Vec::new()));

@@ -169,7 +169,8 @@ const COMMENTS: Plugin = plugin(
         "src/model/remark.rs",
         "src/actions/remark/mod.rs",
         "src/cli/work/remark.rs",
-        "src/gui/inspector/viewer/comments.rs",
+        "src/gui/inspector/viewer/comments/mod.rs",
+        "src/gui/inspector/viewer/comments/rows.rs",
         "ui/pages/viewer/comments.slint",
     ],
 );

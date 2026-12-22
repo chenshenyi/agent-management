@@ -61,6 +61,12 @@ fn the_agent_gets_the_current_line_and_the_code() {
     assert_eq!(paragraph(&top, &one), "## src/a.rs:4\n\n```\nb\n```\n\nrename");
     fs::write(top.join("src/a.rs"), "gone\n").unwrap();
     assert!(paragraph(&top, &one).starts_with("## src/a.rs:2 (this code has changed"));
+    fs::write(top.join("src/a.rs"), "b\nx\nx\nb\n").unwrap();
+    assert!(paragraph(&top, &one).starts_with("## src/a.rs:1 (the same code is in several places"));
+    // 分不出是哪一處時不留在猜的行上
+    git(&top, &["commit", "-qam", "twice"]);
+    assert_eq!(wording(&top, Forge::GitHub, "7", Some("HEAD"), &one).line, None);
+    git(&top, &["reset", "-q", "--hard", "HEAD~1"]);
     // 刪掉的行取改之前的
     let old = Remark { place: place(&target, "src/a.rs", (3, 3), true).unwrap(), ..one };
     assert!(paragraph(&top, &old).starts_with("## src/a.rs:3 (removed by the change"));

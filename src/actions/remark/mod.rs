@@ -17,7 +17,7 @@ use am_core::locale::{tr, tr_in};
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 use am_forge::{Forge, MrState};
-use am_git::changes;
+use am_git::{changes, sync};
 
 fn refused<T>(reason: &str) -> Outcome<T> {
     Err(Problem::Refused(reason.to_owned()))
@@ -45,18 +45,14 @@ pub fn place(target: &Target, path: &str, (line, last): (usize, usize), removed:
     } else {
         fs::read_to_string(&file).map_err(|error| Problem::io(tr("read"), &file, &error))?
     };
-    let count = last.saturating_sub(line).saturating_add(1);
-    let code: Vec<String> = text.lines().skip(line.saturating_sub(1)).take(count).map(str::to_owned).collect();
-    if line == 0 || last < line || code.len() < count {
-        return Err(Problem::Refused(trf!("{path} has no line {line}", path, line = last)));
-    }
-    Ok(Place { path: path.to_owned(), removed, line, code })
+    let missing = || Problem::Refused(trf!("{path} has no line {line}", path, line = last));
+    Place::take(&numbered(&text), path, removed, (line, last)).ok_or_else(missing)
 }
 
 /// 那幾行現在從第幾行開始；檔案不在了或內容改掉了是 `None`
 pub fn current(target: &Target, place: &Place) -> Option<usize> {
     let text = fs::read_to_string(root(target).join(&place.path)).ok()?;
-    place.find(&numbered(&text))
+    place.find(&numbered(&text)).map(|found| found.line)
 }
 
 pub fn add(context: &Context, target: &Target, place: Place, body: &str) -> Outcome<Remark> {
@@ -156,9 +152,9 @@ fn paragraph(top: &Path, one: &Remark) -> String {
     } else {
         let now = fs::read_to_string(top.join(&place.path)).unwrap_or_default();
         match place.find(&numbered(&now)) {
-            Some(line) => {
-                place.line = line;
-                ""
+            Some(found) => {
+                place.line = found.line;
+                if found.sure { "" } else { tr(" (the same code is in several places; this is the closest one)") }
             }
             None => tr(" (this code has changed since the comment was written)"),
         }
@@ -190,13 +186,13 @@ pub fn send(context: &Context, target: &Target, only: &[String], to: Option<&str
     Ok(told)
 }
 
-/// review 留言：在已經推上去的那一版找得到那幾行，就留在最後一行上，否則引用程式碼當一般留言
+/// review 留言：在已經推上去的那一版確定找得到那幾行，就留在最後一行上，否則引用程式碼當一般留言
 fn wording(top: &Path, forge: Forge, number: &str, head: Option<&str>, one: &Remark) -> Content {
     let place = &one.place;
     let pushed = head.filter(|_| forge == Forge::GitHub && !place.removed);
     let inline = pushed.and_then(|commit| {
         let text = am_git::file_at(top, commit, &place.path)?;
-        let line = place.find(&numbered(&text))?;
+        let line = place.find(&numbered(&text)).filter(|found| found.sure)?.line;
         let last = line.saturating_add(place.code.len().saturating_sub(1));
         Some((commit.to_owned(), u32::try_from(last).ok()?))
     });
@@ -236,7 +232,7 @@ pub fn review(context: &Context, target: &Target, only: &[String]) -> Outcome<us
         Forge::GitHub => "github:review",
         Forge::GitLab => "gitlab:mr-comment",
     };
-    let head = am_git::commit_of(top, "@{upstream}");
+    let head = sync::pushed(top, &branch);
     // 一張一張標：中途失敗時，放好的不會再放一次
     for one in &found {
         approval::add(context, top, kind, wording(top, forge, &number, head.as_deref(), one), None)?;

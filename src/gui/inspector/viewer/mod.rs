@@ -1,7 +1,7 @@
 //! 中間欄的檔案畫面：檔案內容或 diff。
 
 pub mod comments;
-mod picture;
+pub mod picture;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -19,7 +19,7 @@ use slint::{ComponentHandle as _, SharedString, StyledText, Timer, TimerMode};
 use self::picture::Picture;
 use super::super::Gui;
 use super::super::highlight::{self, Languages, Palette, Spans};
-use super::super::main::view::{list, short};
+use super::super::main::view::{list, short, splice};
 use super::super::ui::{AppWindow, Inspector, ViewRow};
 use super::{Load, PAGE_VIEWER, load, with_window};
 use crate::actions::inspect::{self, Target};
@@ -223,7 +223,7 @@ pub fn render(gui: &Gui) {
         let (rows, highlight) =
             comments::decorate(window, &state.comments, content, viewing, target, (rows, highlight));
         inspector.set_view_highlight(highlight.map_or(0, |index| i32::try_from(index.saturating_add(1)).unwrap_or(0)));
-        inspector.set_view_lines(list(rows));
+        splice(&inspector.get_view_lines(), rows, |model| inspector.set_view_lines(model));
     });
 }
 
@@ -271,6 +271,7 @@ fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture }: Loaded) {
             .set_view_note(note.unwrap_or_else(|| if empty { tr("No content").into() } else { SharedString::new() }));
     });
     render(gui);
+    with_window(gui, |_, inspector| inspector.set_view_loaded(inspector.get_view_loaded().wrapping_add(1)));
 }
 
 /// 啟用中的語言與現在的顏色（視窗不在了就是空的）
@@ -333,7 +334,6 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         picture::clear(inspector);
         window.set_page(PAGE_VIEWER);
     });
-    comments::cancel(gui);
     comments::reload(gui);
     let languages = current_languages(gui);
     let scratch = picture::scratch(&gui.context.borrow().local);

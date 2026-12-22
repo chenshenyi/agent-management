@@ -58,6 +58,13 @@ fn remote_of(top: &Path, branch: &str) -> Outcome<String> {
     set.or(origin).ok_or_else(|| Problem::Refused(tr("This repo has no remote").to_owned()))
 }
 
+/// 本機記得的、`branch` 推上去的那一版。看 remote 的同名分支而不是上游：從 `origin/main` 開出來的分支上游是 main
+#[must_use]
+pub fn pushed(top: &Path, branch: &str) -> Option<String> {
+    let remote = remote_of(top, branch).ok()?;
+    crate::commit_of(top, &format!("refs/remotes/{remote}/{branch}"))
+}
+
 /// 不會停下來問帳號密碼
 fn command(top: &Path) -> Command {
     let mut command = paths::command("git");

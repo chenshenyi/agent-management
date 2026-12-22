@@ -187,6 +187,8 @@ export global Inspector {
     in property <[ViewRow]> view-lines;
     // 要捲到並標出的行（從 1 起算），0 是沒有
     in property <int> view-highlight;
+    // 載入過幾次；變了就捲到要標出的行
+    in property <int> view-loaded;
     // 最長那行的字數，決定橫向捲動的寬度
     in property <int> view-columns;
     // 能不能交給其他 App 開（commit 不行）

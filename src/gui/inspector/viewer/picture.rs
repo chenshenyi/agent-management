@@ -7,7 +7,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer, SharedString};
 
+use super::super::super::Gui;
 use super::super::super::ui::Inspector;
+use super::super::with_window;
 use crate::model::plugins::size_text;
 use am_core::locale::tr;
 use am_core::paths::Local;
@@ -65,6 +67,11 @@ pub fn show(inspector: &Inspector<'_>, picture: Picture) -> SharedString {
     inspector.set_view_vector(vector);
     inspector.set_view_picture(true);
     note.into()
+}
+
+/// SVG 看原始碼，或看圖；看別的時沒有作用
+pub fn show_source(gui: &Gui, on: bool) {
+    with_window(gui, |_, inspector| inspector.set_view_source(on && inspector.get_view_vector()));
 }
 
 /// 換別的內容或關掉時放掉圖，不佔著記憶體

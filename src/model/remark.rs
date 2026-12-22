@@ -47,6 +47,17 @@ pub struct Place {
     pub line: usize,
     /// 那幾行的內容，不含換行
     pub code: Vec<String>,
+    /// 前一行與後一行；同樣的程式碼有好幾處時用來分辨
+    pub around: (Option<String>, Option<String>),
+}
+
+/// 那幾行現在在哪裡
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Found {
+    /// 第一行的行號
+    pub line: usize,
+    /// 只有這一處符合；不是的話只是離原本最近的
+    pub sure: bool,
 }
 
 impl Place {
@@ -63,14 +74,34 @@ impl Place {
         }
     }
 
-    /// 現在在 `lines`（行號、內容）的哪裡：內容一樣的裡面離原本行號最近的，回傳第一行的行號
-    pub fn find(&self, lines: &[(usize, &str)]) -> Option<usize> {
-        if self.code.is_empty() {
-            return None;
-        }
-        let same = |window: &&[(usize, &str)]| window.iter().zip(&self.code).all(|((_, text), code)| text == code);
-        let found = lines.windows(self.code.len()).filter(same).filter_map(|window| window.first());
-        found.map(|(number, _)| *number).min_by_key(|number| number.abs_diff(self.line))
+    /// 從 `lines`（行號、內容）取 `first` 到 `last` 行；中間缺了行是 `None`
+    pub fn take(lines: &[(usize, &str)], path: &str, removed: bool, (first, last): (usize, usize)) -> Option<Self> {
+        let text =
+            |wanted: usize| lines.iter().find(|(number, _)| *number == wanted).map(|(_, text)| (*text).to_owned());
+        let code: Vec<String> = (first..=last).map(text).collect::<Option<_>>()?;
+        let around = (first.checked_sub(1).and_then(text), last.checked_add(1).and_then(text));
+        (first > 0 && !code.is_empty()).then(|| Self { path: path.to_owned(), removed, line: first, code, around })
+    }
+
+    /// 現在在 `lines`（行號、內容）的哪裡：內容一樣的裡面，前後也一樣的優先，再取離原本行號最近的
+    pub fn find(&self, lines: &[(usize, &str)]) -> Option<Found> {
+        let count = self.code.len().max(1);
+        let matches: Vec<(usize, bool)> = lines
+            .windows(count)
+            .enumerate()
+            .filter(|(_, window)| window.iter().map(|(_, text)| *text).eq(self.code.iter().map(String::as_str)))
+            .filter_map(|(index, window)| {
+                let text = |at: usize| lines.get(at).map(|(_, text)| *text);
+                let before = index.checked_sub(1).and_then(text);
+                let after = text(index.saturating_add(count));
+                let same = (before, after) == (self.around.0.as_deref(), self.around.1.as_deref());
+                window.first().map(|(number, _)| (*number, same))
+            })
+            .collect();
+        let alike = matches.iter().filter(|(_, same)| *same).count();
+        let nearest = matches.iter().filter(|(_, same)| *same || alike == 0);
+        let line = nearest.map(|(number, _)| *number).min_by_key(|number| number.abs_diff(self.line))?;
+        Some(Found { line, sure: matches.len() == 1 || alike == 1 })
     }
 }
 
@@ -136,15 +167,17 @@ mod tests {
 
     #[test]
     fn the_code_is_found_again_after_lines_move() {
-        let place =
-            Place { path: "a.rs".to_owned(), line: 2, code: vec!["b".to_owned(), "c".to_owned()], ..Place::default() };
         let numbered = |text: &'static str| -> Vec<(usize, &str)> { (1..).zip(text.split(' ')).collect() };
-        assert_eq!(place.find(&numbered("a b c d")), Some(2));
-        assert_eq!(place.find(&numbered("x y a b c d")), Some(4));
-        // 有兩處一樣時取近的
-        assert_eq!(place.find(&numbered("b c x x x b c")), Some(1));
-        // 那幾行被改掉了
-        assert_eq!(place.find(&numbered("a b x c")), None);
+        let place = Place::take(&numbered("a b c d"), "a.rs", false, (2, 3)).unwrap();
         assert_eq!((place.label(), place.last()), ("a.rs:2-3".to_owned(), 3));
+        let find = |text: &'static str| place.find(&numbered(text)).map(|found| (found.line, found.sure));
+        assert_eq!(find("a b c d"), Some((2, true)));
+        assert_eq!(find("x y a b c d"), Some((4, true)));
+        // 有好幾處一樣：前後也一樣的那處；都不像時取近的，但不算確定
+        assert_eq!(find("b c x x a b c d"), Some((6, true)));
+        assert_eq!(find("b c x x x b c"), Some((1, false)));
+        // 那幾行被改掉了
+        assert_eq!(find("a b x c"), None);
+        assert_eq!(Place::take(&numbered("a b"), "a.rs", false, (2, 3)), None);
     }
 }

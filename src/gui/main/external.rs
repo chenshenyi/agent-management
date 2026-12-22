@@ -75,6 +75,11 @@ fn show_usage(gui: &Gui) {
     }
 }
 
+fn show_commit(gui: &Gui, directory: &Path, hash: String) {
+    gui.select_now(&format!("{DIRECTORY_PREFIX}{}", directory.display()));
+    inspector::show_commit(gui, hash);
+}
+
 pub fn run_panel_commands(gui: &Gui) {
     let commands = match gui.panel.take() {
         Ok(commands) => commands,
@@ -118,13 +123,12 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::ExternalTab { name } => addons::tab::choose(gui, &name),
             Command::Width { side, width } => inspector::set_width(gui, side, width),
             Command::View { path, line } => inspector::show_file(gui, &path, line),
-            Command::Commit { directory, hash } => {
-                gui.select_now(&format!("{DIRECTORY_PREFIX}{}", directory.display()));
-                inspector::show_commit(gui, hash);
-            }
+            Command::Commit { directory, hash } => show_commit(gui, &directory, hash),
             Command::SearchView { view } => inspector::set_search_view(gui, view),
             Command::ChangesView { view } => inspector::set_changes_view(gui, view),
             Command::Queue { open } => queue::fold(gui, !open),
+            Command::Comments { open } => inspector::fold_comments(gui, !open),
+            Command::Source { on } => inspector::show_source(gui, on),
             Command::Wrap { on } => inspector::set_wrap(gui, on),
             Command::Display { item, show } => inspector::set_display(gui, item, show),
             Command::Split { percent } => inspector::set_split(gui, percent),

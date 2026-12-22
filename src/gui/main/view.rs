@@ -71,6 +71,28 @@ pub fn sync<T: Clone + 'static>(
     }
 }
 
+/// 跟 [`sync`] 一樣改在原本的清單上，但頭尾相同的不動，只換中間：長清單中間插入或拿掉幾列時，後面的不必重畫
+pub fn splice<T: Clone + PartialEq + 'static>(
+    current: &ModelRc<T>,
+    mut rows: Vec<T>,
+    replace: impl FnOnce(ModelRc<T>),
+) {
+    let Some(model) = current.as_any().downcast_ref::<VecModel<T>>().filter(|model| model.row_count() > 0) else {
+        return replace(list(rows));
+    };
+    let old: Vec<T> = model.iter().collect();
+    let head = old.iter().zip(&rows).take_while(|(before, after)| before == after).count();
+    let rest = old.len().min(rows.len()).saturating_sub(head);
+    let tail = old.iter().rev().zip(rows.iter().rev()).take(rest).take_while(|(before, after)| before == after).count();
+    for _ in head..old.len().saturating_sub(tail) {
+        model.remove(head);
+    }
+    rows.truncate(rows.len().saturating_sub(tail));
+    for (index, row) in rows.into_iter().enumerate().skip(head) {
+        model.insert(index, row);
+    }
+}
+
 fn detail(shown: Shown) -> Detail {
     let Shown { session, state, log, model, effort, held, ask, .. } = shown;
     let mut detail = Detail {
@@ -323,9 +345,11 @@ fn fill_parents(window: &AppWindow, snapshot: &Snapshot, workspace: &Workspace, 
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use slint::{Model as _, ModelRc};
 
-    use super::{list, sync};
+    use super::{list, splice, sync};
 
     #[test]
     fn lists_are_edited_in_place() {
@@ -339,5 +363,18 @@ mod tests {
         let mut replaced = false;
         sync(&ModelRc::default(), vec![1], PartialEq::eq, |_| replaced = true);
         assert!(replaced, "預設的清單改不了, 整份換");
+    }
+
+    #[test]
+    fn only_the_middle_of_a_long_list_changes() {
+        let current = list((1..=5).collect::<Vec<i32>>());
+        for rows in [vec![1, 2, 9, 3, 4, 5], vec![1, 2, 3, 4, 5], vec![1, 1, 5, 5], vec![], vec![7]] {
+            let empty = current.row_count() == 0;
+            let replaced = Cell::new(None);
+            splice(&current, rows.clone(), |model| replaced.set(Some(model)));
+            let replaced = replaced.take();
+            assert_eq!(replaced.is_some(), empty, "{rows:?}");
+            assert_eq!(replaced.unwrap_or_else(|| current.clone()).iter().collect::<Vec<_>>(), rows);
+        }
     }
 }

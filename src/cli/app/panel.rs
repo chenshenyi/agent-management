@@ -104,6 +104,16 @@ pub enum Ui {
         #[arg(long)]
         collapse: bool,
     },
+    /// Show the list of line comments (`--collapse` shows one line)
+    Comments {
+        #[arg(long)]
+        collapse: bool,
+    },
+    /// Show the source of the open SVG (`--off` goes back to the image)
+    Source {
+        #[arg(long)]
+        off: bool,
+    },
     /// Wrap long lines in the middle column (`--off` turns it off and scrolls sideways)
     Wrap {
         #[arg(long)]
@@ -185,6 +195,8 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         Ui::Split { percent } => Command::Split { percent },
         Ui::Section { section, collapse } => Command::Section { section, open: !collapse },
         Ui::Queue { collapse } => Command::Queue { open: !collapse },
+        Ui::Comments { collapse } => Command::Comments { open: !collapse },
+        Ui::Source { off } => Command::Source { on: !off },
         Ui::Wrap { off } => Command::Wrap { on: !off },
         Ui::Display { item, hide } => Command::Display { item, show: !hide },
         Ui::Diff { file, staged, dir } => {

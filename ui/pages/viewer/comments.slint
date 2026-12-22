@@ -4,7 +4,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Inspector } from "../inspector/state.slint";
 import { Features } from "../features.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton } from "../../controls/button.slint";
 import { Caption, TextArea } from "../../controls/field.slint";
 
 export struct CommentRow {
@@ -41,42 +41,67 @@ export global Comments {
     callback clear();
 }
 
+// 卡片上的小按鈕：跟程式碼的一行一樣高
+component CardButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    callback clicked();
+    width: 22px;
+    border-radius: Theme.radius-small;
+    background: touch.has-hover ? Theme.card-hover : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Icon {
+        icon: root.icon;
+        tint: touch.has-hover ? Theme.text : Theme.secondary;
+        size: 12px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 意見卡片的一行；`edge` 加 1 是第一行（有按鈕）、加 2 是最後一行
 export component CommentCard inherits Rectangle {
     in property <string> id;
     in property <string> body;
     in property <bool> sent;
-    border-radius: Theme.radius-small;
+    in property <int> edge;
+    private property <bool> first: Math.mod(root.edge, 2) == 1;
+    border-top-right-radius: root.first ? Theme.radius-small : 0px;
+    border-bottom-right-radius: root.edge >= 2 ? Theme.radius-small : 0px;
     background: Theme.control;
-    border-width: 1px;
-    border-color: root.sent ? Theme.input-border : Theme.accent;
-    clip: true;
+    Rectangle {
+        x: 0px;
+        width: 3px;
+        background: root.sent ? Theme.tertiary : Theme.accent;
+    }
     HorizontalLayout {
-        padding-left: 10px;
+        padding-left: 12px;
         padding-right: 4px;
-        spacing: 2px;
         Text {
             text: root.body;
             color: root.sent ? Theme.secondary : Theme.text;
             font-size: Theme.font-small;
-            wrap: word-wrap;
             overflow: elide;
             vertical-alignment: center;
             horizontal-stretch: 1;
         }
-        IconButton {
-            y: 0px;
+        if root.first: CardButton {
             icon: @image-url("../../icons/check.svg");
             label: @tr("Mark as resolved");
             clicked => { Comments.resolve(root.id, true); }
         }
-        IconButton {
-            y: 0px;
+        if root.first: CardButton {
             icon: @image-url("../../icons/pencil.svg");
             label: @tr("Edit comment");
             clicked => { Comments.edit(root.id); }
         }
-        IconButton {
-            y: 0px;
+        if root.first: CardButton {
             icon: @image-url("../../icons/close.svg");
             label: @tr("Remove comment");
             clicked => { Comments.remove(root.id); }

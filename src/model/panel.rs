@@ -116,6 +116,14 @@ pub enum Command {
     Queue {
         open: bool,
     },
+    /// 逐行意見的清單展開，或收成一行
+    Comments {
+        open: bool,
+    },
+    /// SVG 看原始碼，或看圖
+    Source {
+        on: bool,
+    },
     /// 中間欄長行自動折行
     Wrap {
         on: bool,
