@@ -25,10 +25,20 @@ use am_plugin::{Method, Query, Response};
 /// 打字停多久才問
 const TYPING: Duration = Duration::from_millis(250);
 
+/// 請求在跑時多久收一次結果：等定時工作的話，切分頁會慢上一拍
+const DELIVERY: Duration = Duration::from_millis(10);
+
+/// 分頁畫面的內容屬於誰：plugin、資料夾，改動分頁再加 session
+type Key = (String, PathBuf, Option<String>);
+
 #[derive(Default)]
 pub struct State {
     /// 目前畫面上是哪個 plugin、哪個資料夾的內容
-    shown: RefCell<Option<(String, PathBuf)>>,
+    shown: RefCell<Option<Key>>,
+    /// 改動分頁上一次的回答：切回來先照它畫，新的回來再換掉（重算要開好幾次 git）
+    cache: RefCell<BTreeMap<Key, Response>>,
+    /// 請求在跑時收結果
+    delivery: Timer,
     input: RefCell<String>,
     /// 換了分頁或資料夾就加一：舊的回答回來時丟掉
     token: Cell<u64>,
@@ -44,7 +54,7 @@ pub struct State {
     /// 稍後再問一次（回答說還沒做完）
     again: Timer,
     /// 欄位的內容已經放進輸入框的是哪個分頁、資料夾（之後輸入框以使用者打的為準）
-    fields_for: RefCell<Option<(String, PathBuf)>>,
+    fields_for: RefCell<Option<Key>>,
 }
 
 /// 回答說還沒做完時多久後再問
@@ -145,15 +155,21 @@ pub fn refresh(gui: &Gui, item: Option<String>, action: Option<String>) {
         page.set_external_rows(ModelRc::default());
         return;
     };
-    let key = (name.clone(), directory.clone());
+    let session = super::super::main::events::selected_session(gui).map(|one| one.id);
+    let key = (name.clone(), directory.clone(), session.clone().filter(|_| name == "snapshots"));
     if tab.shown.borrow().as_ref() != Some(&key) {
         // 換了 plugin 或資料夾：舊的內容、輸入與排隊的請求先清掉，還在跑的那個回來時丟掉
-        tab.shown.replace(Some(key));
+        tab.shown.replace(Some(key.clone()));
         tab.token.set(tab.token.get().wrapping_add(1));
         tab.queue.borrow_mut().clear();
         tab.input.borrow_mut().clear();
         page.set_external_input(SharedString::default());
         page.set_external_rows(ModelRc::default());
+        let cached = tab.cache.borrow().get(&key).cloned();
+        if let Some(mut found) = cached {
+            page.set_external_note(SharedString::default());
+            draw(gui, &page, &mut found);
+        }
     }
     let passive = item.is_none() && action.is_none();
     let query = Query {
@@ -161,7 +177,7 @@ pub fn refresh(gui: &Gui, item: Option<String>, action: Option<String>) {
         input: Some(tab.input.borrow().clone()),
         item,
         action,
-        session: super::super::main::events::selected_session(gui).map(|one| one.id),
+        session,
         target: tab.drop_target.take(),
         ..Query::default()
     };
@@ -235,7 +251,33 @@ fn pump(gui: &Gui) {
             drop(sender.send(Done::Tab(name.clone(), token, began.elapsed(), Box::new(answer))));
             pool.finish(&name);
         }));
+        deliver(gui);
     }
+}
+
+/// 有請求在跑就一直收，收完停下
+fn deliver(gui: &Gui) {
+    let timer = &gui.addons.tab.delivery;
+    if timer.running() {
+        return;
+    }
+    let me = Weak::clone(&gui.me);
+    timer.start(slint::TimerMode::Repeated, DELIVERY, move || {
+        let Some(strong) = me.upgrade() else {
+            return;
+        };
+        super::apply(&strong);
+        if strong.addons.tab.inflight.borrow().is_empty() {
+            strong.addons.tab.delivery.stop();
+        }
+    });
+}
+
+/// 畫出回答裡的內容（不含要主程式做的事）
+fn draw(gui: &Gui, page: &Inspector<'_>, found: &mut Response) {
+    page.set_external_placeholder(mem::take(&mut found.placeholder).into());
+    rows::fill(page, found);
+    fill_fields(gui, page, mem::take(&mut found.fields));
 }
 
 /// 請求打開的檔案一定要在分頁的資料夾裡
@@ -296,9 +338,11 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
         }
     };
     page.set_external_note(mem::take(&mut found.message).into());
-    page.set_external_placeholder(mem::take(&mut found.placeholder).into());
-    rows::fill(&page, &mut found);
-    fill_fields(gui, &page, mem::take(&mut found.fields));
+    let shown = gui.addons.tab.shown.borrow().clone();
+    if let Some(key) = shown.filter(|(name, ..)| name == "snapshots") {
+        gui.addons.tab.cache.borrow_mut().insert(key, found.clone());
+    }
+    draw(gui, &page, &mut found);
     if found.pending {
         let later = Weak::clone(&gui.me);
         gui.addons.tab.again.start(slint::TimerMode::SingleShot, AGAIN, move || {
@@ -320,7 +364,7 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
     if found.reload {
         inspector::reload_view(gui);
     }
-    let directory = gui.addons.tab.shown.borrow().as_ref().map(|(_, directory)| directory.clone());
+    let directory = gui.addons.tab.shown.borrow().as_ref().map(|(_, directory, _)| directory.clone());
     if let Some(show) = found.show {
         if show.diff {
             inspector::show_change(gui, show.path, show.staged);
