@@ -6,7 +6,9 @@
 
 ## 文件分工
 
-- `README.md` 只寫給使用者（功能樹、安裝、用法、設定、已知限制）。功能樹照畫面區域分層（標題列、左側欄、中間區、右側欄、執行 agent、設定、命令列），新增或改掉功能時一起改。
+- `README.md` 是門面：一句話介紹、截圖、每個功能一兩句加連結、安裝與開始使用。不寫細節。
+- `docs/guide/` 寫給使用者的細節，一頁一件事，限制寫在所屬的那一頁；`docs/guide/README.md` 照畫面區域列出該看哪一頁。
+  新增或改掉功能時改對應的頁；README 提到的功能變了，README 與截圖（`docs/images/`，拍法見 `docs/development.md`）一起改。
 - `docs/development.md`：環境、mise 任務、程式結構；`docs/formats.md`：結果、狀態檔與狀態推導。
 - 改了行為就改對應文件；改了狀態檔的格式要升 `session::FORMAT_VERSION`。
 

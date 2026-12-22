@@ -1,0 +1,22 @@
+# 使用說明
+
+一頁講一件事。畫面上看到什麼，從這張表找；命令列的完整對照在 [cli.md](../cli.md)。
+
+| 畫面區域 | 有什麼 | 看哪一頁 |
+|---|---|---|
+| 標題列 | 收合左右側欄；依選到的東西出現的動作：開啟 session、開啟終端機（單純的 shell，不是 session）、新增 worktree、設定、用設定的 App 開資料夾；選到 session 時是在終端機查看、停止、移除 | [workspaces](workspaces.md)、[sessions](sessions.md) |
+| 左側欄 | Workspaces：匯入的資料夾、repo、worktree 與 session；左下角是「設定」與「Plugin」 | [workspaces](workspaces.md) |
+| 中間區 | 資料夾、repo、worktree 頁的歷史 session；session 頁的一問一答與輸入框 | [sessions](sessions.md) |
+| 中間區的檔案畫面 | 檔案內容、diff、commit | [review](review.md) |
+| 右側欄 | 文件、搜尋、Git、GitHub、GitLab、改動（選到 session 時才有） | [review](review.md) |
+| 右側欄 | 待辦、快速指令 | [tasks](tasks.md) |
+| 右側欄 | 核可 | [approvals](approvals.md) |
+| 底部狀態列 | 左邊是額度，右邊是不休眠與 CPU | [usage](usage.md) |
+| 設定 | 全域與各資料夾的設定、信任、檔案位置 | [settings](settings.md) |
+| 設定的 Plugins | 核心 plugin、Git 倉庫、語法上色、主題、市集 | [plugins](plugins.md) |
+
+右側欄對應的是選到的資料夾、repo、worktree，或 session 的工作目錄；拖左邊緣調整寬度，下次開啟照舊。
+分頁放不下時，沒選到的只留圖示，滑過顯示名稱。
+
+說明文字、session 頁、設定頁的文字整段都可以選取、拷貝；檔案畫面一次選一行，排版過的回覆一次只能在一段裡選取。
+側欄與檔案樹的列是點選用的，不能選字。沒有「編輯」選單：輸入框的 Cmd+C/V/X/A/Z 由輸入框自己處理，右鍵選單做同樣的事。

@@ -1,0 +1,63 @@
+# 設定
+
+左下角的「設定」按鈕打開設定頁，旁邊的「Plugin」直接到 Plugins 底下的分頁，再按一次離開。
+也可以用 `config` 命令，或直接改 `~/.config/agent-management/config.toml`（視窗存檔時保留你寫的註解）。
+
+分頁列在右側欄，相關的收在同一組，點標題是那一組的第一頁：Agent（背景執行、Commit 訊息）、開啟方式（終端機、資料夾與檔案）、
+Workspaces（匯入的資料夾、Worktree）、[Plugins](plugins.md)（核心 plugin、Git 倉庫、語法上色、主題、市集）、關於。切分頁時還沒儲存的改動會留著。
+Worktree 分頁列出這個層級的 worktree，可以新增、移除。
+
+## 全部的設定
+
+沒有設定檔時全用預設值：
+
+```toml
+[terminal]
+app = "Terminal"           # App 名稱或路徑
+# 自訂指令（不經 shell，{script} 換成啟動腳本）；有這個鍵時取代 app
+# command = ["open", "-na", "Ghostty", "--args", "-e", "{script}"]
+
+[claude]
+program = "claude"
+# model = "opus"
+# effort = "high"                 # low、medium、high、xhigh、max；空的照 Claude Code 自己的
+permission_mode = "acceptEdits"   # 背景執行時的權限模式
+when_denied = "ask"               # 需要確認時：ask 停著等你在 App 裡回答；notice 拒絕後只提醒；terminal 自動開終端機接手（會多送一句、花額度）
+on_limit = "notice"               # 額度用完時：notice 停下來，resume 等重置後自動接著做（會花額度）
+entrypoint = "default"            # 回報的呼叫端：default 或 agent-management（見「用量、費用與狀態列」）
+extra_args = []                   # 例：["--allowedTools", "Bash(cargo *)"]
+
+[open]
+folder = "Finder"
+text = "TextEdit"          # 純文字檔（沒指定副檔名的 App 時）；空的照系統預設
+diff = ""                  # 之後的檢視功能用
+
+[open.files]               # 副檔名 → App，優先於 text（只能直接改這個檔或用 `config`，設定頁不列）
+# md = "TextEdit"
+
+[commit]                   # AI 產生 commit message
+model = "haiku"
+# prompt = "…"
+```
+
+## 每個資料夾自己的設定
+
+設定頁開著時左側欄只列資料夾與 repo。點一個，改的就是它的設定；點空白處回到全域。
+
+- 存在該資料夾的 `.agent-management.toml`，git repo 自動排除、不進版本控制。
+- 內層逐項蓋過外層，每一項標出是這裡設的還是繼承自哪裡，「恢復繼承」拿掉這一層的值。plugin 的設定只有全域。
+- 「Agent」與「開啟方式」底下的分頁有「目前」與「逐層」兩種檢視。「逐層」是唯讀的表：欄是全域與每一層父層資料夾（加入側欄的資料夾以下每一層都列，再往上只列有設定檔的），格子是疊到那一層為止的值，粗體加底色是那一層自己設的、灰字是繼承來的。命令列是 `config [--dir <資料夾>] table`。
+- **信任**：只有本程式寫的設定檔才套用。clone 來的、agent 或你自己手改的會顯示內容，按「信任」才生效。
+
+## 檔案位置
+
+全部照 XDG，`paths` 命令列出實際路徑：
+
+| 位置 | 內容 |
+|---|---|
+| `~/.config/agent-management/` | `config.toml` |
+| `~/.local/share/agent-management/` | session、匯入的資料夾、待辦、快速指令、等待核可的項目、worktree、市集清單與裝好的 plugin |
+| `~/.local/state/agent-management/` | 執行記錄、鎖、版面與搜尋選項、給視窗的命令 |
+| `~/.cache/agent-management/` | 啟動腳本與外掛、市集 repo 的複本、plugin 建置暫存 |
+
+格式見 [formats.md](../formats.md)。

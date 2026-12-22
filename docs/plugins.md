@@ -212,7 +212,7 @@ pub trait Plugin: Send {
      Git 分頁改動與歷史兩串列中間有可以拖的分隔線：回答的 `lower` 是第二串列、`split` 是上面佔的百分比，拖完送 `split:<百分比>`。取捨：選到的列只有一層底色（不再有父層疊上去的淡底）。
    - 用量、歷史對話、補完、引用、Markdown：掛在各自專屬的畫面上。
 2. 內建功能的命令與設定由各自的套件提供（現在在 `cli/` 與 `model/settings.rs`）。
-3. 終端機 plugin（常駐連線已經有了，還差畫面元件的事件回送）。同時改掉 README 與 CLAUDE.md 裡「不內嵌終端機」。
+3. 終端機 plugin（常駐連線已經有了，還差畫面元件的事件回送）。同時改掉 `docs/guide/sessions.md` 的「在終端機接手」與 CLAUDE.md 裡「不內嵌終端機」。
 4. 編輯器 plugin。
 
 `Lines` 元件（`ui/controls/lines.slint`、`crates/lines`）是終端機與編輯器的地基：每秒約 2900 行、保留 5000 行時事件迴圈不卡，

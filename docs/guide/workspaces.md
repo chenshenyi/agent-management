@@ -1,0 +1,64 @@
+# Workspaces 與 worktree
+
+左側欄把散在各處的 repo、worktree 與 session 排成一棵樹，哪個 agent 在跑、哪個在等你，看一眼就知道。
+
+![左側欄：兩個 repo 底下的 worktree 與 session，標著 MR、待核可、執行中與等你確認](../images/worktrees.png)
+
+## 匯入資料夾
+
+按標頭的 `＋` 加入資料夾，程式會找出裡面的 git repo，照資料夾結構巢狀顯示。底下沒有 repo 的資料夾不顯示（匯入的根資料夾除外）。
+旁邊的圖示是重新整理：用命令列改過的結構要按它才會出現。
+
+掃描最多往下 6 層，略過隱藏資料夾、`node_modules`、`target`、`Library`。只有匯入範圍內 repo 的 worktree 會出現在樹裡；別處的 session 列在「其他」。
+
+## 卡片
+
+每一列是一張卡片，左邊有 `tree` 那樣的導引線。點 repo 或資料夾的圖示展開、收合。選到的卡片與它的每一層上層各疊一層淡底色，看得出自己在哪裡。
+session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣調整寬度，下次開啟照舊。
+
+卡片上可以顯示這些資訊，從標頭的 `⋯` 選單開關：
+
+- **branch**：加上跟上游差幾個 commit，例：`↑2 ↓1`。只跟本機記得的上游比，不會自動 fetch；約半分鐘更新一次，repo 很多時更久。
+- **Agent 狀態**：session 的狀態；repo 與 worktree 顯示底下執行中與要處理的數量。
+- **MR**（預設關）：GitHub 的 pull request 用你已登入的 `gh`、GitLab 的 merge request 用 `glab` 唯讀查詢，在背景查，快取十分鐘。
+
+有項目等你核可時，repo 與 worktree 的卡片上另外顯示「待核可 N」。
+
+## 搜尋與篩選
+
+搜尋比對名稱、分支、資料夾名稱、session 標題與 id，符合的連同它們的上層一起顯示。
+
+搜尋框旁的漏斗按鈕是篩選，可以跟搜尋字一起用，選了幾項會顯示在按鈕的說明上，底下有「清除篩選」：
+
+| 組 | 選項 | 同一組選好幾項 |
+|---|---|---|
+| 顯示範圍 | 只顯示 repo、只顯示有 session 的 | 都要符合 |
+| 待辦 | 有未完成的待辦，可再指定類型（待辦／等你決定／等 review／AI 進行中） | 任一項符合 |
+| 來自 plugin | 外部 plugin 加的選項，例如「有未合併的 MR」 | 任一項符合 |
+
+組與組之間都要符合。篩選時全部展開，符合的連同上層資料夾一起顯示。
+
+## 右鍵選單
+
+新增 worktree、重新命名 session、用設定的 App 開資料夾、複製路徑、從清單移除、移除 worktree 或 session 紀錄。
+
+## Worktree
+
+讓每個 agent 在自己的 worktree 裡工作，同時開好幾個也不會互相改到檔案。（同一個資料夾也可以開多個 session，但同時改檔會互相干擾。）
+
+- **新增**：「新增 worktree」開對話框選分支名稱與起點。在 worktree 上新增的是它的 child，可以是別的 repo 的。
+  同一個 repo 的 child 預設從父分支開，其他從該 repo 的 `HEAD`。child 不會帶著父 worktree 未 commit 的改動。
+- **位置**：資料夾由本程式管理，固定放在 `~/.local/share/agent-management/worktrees/<repo 相對家目錄的路徑>/<分支>`。
+- **換位置**：拖曳到另一個 worktree 或 repo（可以是別的 repo）的中間是掛進去，放在上下緣是排在它前後；也可以用 worktree 頁最上面的「掛在」。
+  父子關係與順序只是整理方式，不會搬動磁碟上的資料夾，agent 也只在自己的工作目錄裡工作。拖曳時清單不會自動捲動，要換到看不到的地方用「掛在」。
+- **移除**：先預覽會發生什麼。分支會留著；裡面的 session 紀錄與快照、被 git 忽略的檔案（例：`.env`、build 產物）會一起刪掉。
+
+這些情況不能移除：
+
+- 有 child worktree，或有 session 正在使用。
+- 資料夾裡面還放著別的 worktree，`--force` 也不行。只認得同一個 repo 的與匯入範圍裡的，其他 repo 手動開在裡面的認不出來。
+- 有未 commit 的改動。視窗裡不能移除，要用 `worktree rm <路徑> --apply --force`。
+
+## 規模
+
+資料很多時（數千個 repo、上萬個 session）掃描要幾秒，狀態更新變慢；數字見 [bench/README.md](../../bench/README.md)。

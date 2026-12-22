@@ -57,3 +57,19 @@ open ──開終端機──> agent-management attach <id>  （持有 run.lock�
 測試時改了 `XDG_DATA_HOME`，`mise` 會找不到已裝的工具而整套重裝；連 `MISE_DATA_DIR`、`MISE_CONFIG_DIR`、`MISE_STATE_DIR` 一起指回原本的位置。
 
 診斷與還沒接的 claude／git 功能見 [roadmap.md](roadmap.md)，plugin 的設計草案見 [plugins.md](plugins.md)。
+
+## 除錯：點選標記
+
+Cmd+Option+D 開關，Esc 離開；命令列是 `ui pick [--off]`。整個視窗蓋一層，點哪裡就標記哪裡（十字線與圓圈），
+卡片列出那個位置的座標與由外到內的元件（型別、id、位置、大小）。在卡片輸入想做的調整按 Enter，
+座標、頁面、元件與你寫的調整整理成一段文字，直接送給開發本程式的 session：側欄裡本程式 repo 第一個 worktree 最上面的那個
+（不管目前選到哪裡；agent 還在跑就排隊）。找不到或送不出去時放進剪貼簿。
+
+## README 的截圖
+
+截圖在 `docs/images/`（Git LFS），內容全是虛構的 repo 與對話。改到截圖裡的畫面時重拍，不用真實的資料：
+
+- 把 `HOME` 指到暫存資料夾、清掉 `XDG_*` 與 `CLAUDE*`，畫面上的路徑就只會是 `~/…`；PATH 最前面放假的 `claude`、`gh`。
+  假的 `claude` 寫對話紀錄時 JSON 不能有多餘空格，否則一問一答讀不到。
+- 用 `ui select`、`ui tab`、`ui diff`、`ui usage`、`ui settings` 切畫面，視窗快照用 Slint 的 `take_snapshot`（暫時加，不 commit）。
+- 主視窗深淺色各一張（`docs/images/hero/`），其他只裁相關的區塊。
