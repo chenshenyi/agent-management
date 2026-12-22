@@ -9,6 +9,7 @@ pub mod inspect;
 pub mod look;
 pub mod plugins;
 pub mod quick;
+pub mod remote;
 pub mod session;
 pub mod snapshot;
 pub mod system;

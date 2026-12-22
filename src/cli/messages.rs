@@ -163,7 +163,7 @@ fn walk(folder: &Path, files: &mut Vec<PathBuf>) {
         let name = path.file_stem().unwrap().to_string_lossy().into_owned();
         if path.is_dir() {
             // 示範程式不是 App 的一部分
-            if !["layout_tests", "tests", "lines-demo"].contains(&name.as_str()) {
+            if !["layout_tests", "tests", "e2e", "lines-demo"].contains(&name.as_str()) {
                 walk(&path, files);
             }
             continue;

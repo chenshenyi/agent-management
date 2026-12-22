@@ -11,6 +11,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 |---|---|---|
 | 加入資料夾／移除 | `root add <路徑>`、`root rm <路徑>`、`root list` | `list`：路徑陣列 |
 | 右側欄「GitHub」「GitLab」分頁（目前分支的 MR、開啟中的 MR 與 issue）；點一列用瀏覽器打開 | `github board [--dir] [--open <#12>]`、`gitlab board [--dir] [--open <!12>]` | `{branch, current, requests, issues, problems}` |
+| GitHub、GitLab 分頁的「開 MR」（AI 寫標題與內文，放進核可，不送出） | `github draft [--dir]`、`gitlab draft [--dir]` | `{id, kind, branch, base, title, body}` |
 | 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]` | `{branch, mr: {number, state, url}｜null}` |
 | 側欄卡片分支的 ↑↓（跟上游差幾個 commit） | `git tracking [--dir]` | `{branch, ahead, behind}`（沒有上游是 null） |
 | 側欄（搜尋框與篩選按鈕） | `tree [--filter <文字>] [--only repos｜sessions｜todo｜todo:<類型>｜plugin:<名稱>]…`（可重複；待辦的幾項、plugin 的幾項各自「任一項符合」，不同組之間「都要符合」）；`ui filter [條件…]` 換視窗裡選的篩選 | `{nodes: [{kind, label, path, depth, tag, id, state}], errors}` |
@@ -47,6 +48,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | Git 分頁的「在網頁上開 remote」按鈕 | `git remote [--open] [--dir]` | `{url}`（`origin`，沒有就第一個 remote；沒有 remote 是錯誤） |
 | 暫存／取消暫存 | `git stage [檔案…]`、`git unstage [檔案…]`（沒給是全部） | |
 | Commit | `git commit -m <訊息>` | `{output}` |
+| Git 分頁的「推送」「拉取」；拉取停在衝突時的「繼續 rebase」「放棄合併…」 | `git push [--dir]`、`git pull [--continue｜--abort] [--dir]` | `{message}` |
 | Git 歷史／看一個 commit | `git log [-n 筆數]`、`git show <hash> [--file 路徑]`、`git files <hash>` | `log`：`[{hash, author, when, refs, subject}]`；`files`：`[{path, original, status}]` |
 | AI 產生 commit message | `git message`（只印出來） | `{message}` |
 | 在中間欄看 commit、切換顯示 | `ui commit <hash>`、`ui search-view list｜tree`、`ui changes-view list｜tree`、`ui section changes｜history｜conflicts｜staged｜unstaged [--collapse]`（`changes` 是衝突、已暫存、改動三區）、`ui split <百分比>`、`ui display branch｜agent｜mr [--hide]`、`ui wrap [--off]` | |

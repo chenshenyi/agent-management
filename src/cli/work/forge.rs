@@ -8,9 +8,8 @@ use std::slice;
 use clap::Subcommand;
 use serde_json::json;
 
-use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
-use crate::actions::plugins;
+use crate::actions::{Context, plugins, remote};
 use crate::cli::output::Output;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -28,6 +27,12 @@ pub enum Host {
         /// Open an item in the browser (`#12`, `!12`)
         #[arg(long)]
         open: Option<String>,
+    },
+    /// Let AI write the title and description of an MR for the current branch and put it in Approvals; nothing is sent
+    /// until you approve it
+    Draft {
+        #[arg(long)]
+        dir: Option<PathBuf>,
     },
     /// Latest MR of the current branch (sidebar card)
     Mr {
@@ -88,6 +93,7 @@ pub fn run(context: &Context, output: Output, forge: Forge, action: Host) -> Out
     )?;
     match action {
         Host::Board { dir, open } => overview(output, forge, dir, open.as_deref()),
+        Host::Draft { dir } => draft(context, output, forge, dir),
         Host::Mr { dir } => merge_request(output, forge, dir),
     }
 }
@@ -104,6 +110,23 @@ fn overview(output: Output, forge: Forge, dir: Option<PathBuf>, open: Option<&st
         return Ok(());
     }
     output.emit(&json!(found), &lines(&found));
+    Ok(())
+}
+
+fn draft(context: &Context, output: Output, forge: Forge, dir: Option<PathBuf>) -> Outcome {
+    plugins::require(context, "approval")?;
+    plugins::require(context, "ai-commit")?;
+    let (top, _) = place(dir)?;
+    let item = remote::draft(context, &Target::open(&top)?, forge)?;
+    let lines = [
+        trf!("Waiting for approval: {id}", id = item.id),
+        item.content.title.clone(),
+        String::new(),
+        item.content.body.clone(),
+    ];
+    let value = json!({ "id": item.id, "kind": item.kind, "branch": item.content.branch, "base": item.content.base,
+                        "title": item.content.title, "body": item.content.body });
+    output.emit(&value, &lines);
     Ok(())
 }
 

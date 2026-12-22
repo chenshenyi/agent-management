@@ -77,8 +77,8 @@ impl Builtins {
         let host = &[Method::Card][..];
         Self([
             ("files", Arc::new(Mutex::new(Files::new(context.clone()))), &[Method::Tab][..]),
-            ("github", Arc::new(Mutex::new(Host::new(Forge::GitHub))), host),
-            ("gitlab", Arc::new(Mutex::new(Host::new(Forge::GitLab))), host),
+            ("github", Arc::new(Mutex::new(Host::new(context.clone(), Forge::GitHub))), host),
+            ("gitlab", Arc::new(Mutex::new(Host::new(context.clone(), Forge::GitLab))), host),
             ("git", Arc::new(Mutex::new(Git::new(context.clone()))), &[Method::Tab][..]),
             ("search", Arc::new(Mutex::new(Search::new(context.clone()))), &[Method::Tab][..]),
             ("snapshots", Arc::new(Mutex::new(Snapshots::new(context.clone()))), &[Method::Tab][..]),

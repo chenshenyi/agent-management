@@ -175,8 +175,21 @@ fn wait(mut command: Command, input: Option<String>, limit: Duration) -> Result<
     if status.success() {
         return output.join().map_err(|_panic| tr("Could not read the output").to_owned());
     }
-    let errors = errors.join().unwrap_or_default();
-    Err(errors.lines().find(|line| !line.trim().is_empty()).unwrap_or_else(|| tr("The query failed")).trim().to_owned())
+    Err(reason(&errors.join().unwrap_or_default()))
+}
+
+/// 錯誤輸出裡說明原因的那一行：`git push` 之類的第一行只是 remote 的位址，所以先找看得出是錯誤的
+fn reason(errors: &str) -> String {
+    let mut lines = errors.lines().map(str::trim).filter(|line| !line.is_empty());
+    let telling = ["! [", "fatal:", "error:", "remote: error", "ERROR:"];
+    let first = lines.clone().next().unwrap_or_else(|| tr("The query failed"));
+    let found = telling.iter().find_map(|mark| lines.clone().find(|line| line.starts_with(mark)));
+    // `gh` 等工具的第一行就是原因
+    if first.starts_with("To ") || first.starts_with("From ") || first.starts_with("remote:") {
+        found.or_else(|| lines.next_back()).unwrap_or(first).to_owned()
+    } else {
+        first.to_owned()
+    }
 }
 
 /// `directory` 這個 repo 的 remote（跟查 MR 用的同一個）在哪幾家；沒有 remote 或在本機是空的，
@@ -208,7 +221,16 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use super::{Forge, execute, hosts};
+    use super::{Forge, execute, hosts, reason};
+
+    #[test]
+    fn a_failed_push_says_why_and_not_where() {
+        let rejected = "To github.com:o/r.git\n ! [rejected]  a -> a (fetch first)\nerror: failed to push some refs\n";
+        assert_eq!(reason(rejected), "! [rejected]  a -> a (fetch first)");
+        assert_eq!(reason("From x\n * branch a\nfatal: no\n"), "fatal: no");
+        assert_eq!(reason("\nHTTP 404: Not Found\nerror: y"), "HTTP 404: Not Found");
+        assert_eq!(reason(""), "The query failed");
+    }
 
     #[test]
     fn what_is_sent_arrives_whole_and_failures_say_why() {

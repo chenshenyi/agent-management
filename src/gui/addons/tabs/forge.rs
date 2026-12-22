@@ -1,5 +1,6 @@
 //! 內建的 GitHub 與 GitLab plugin，各一份、互不相干：側欄卡片的 MR，加上右側欄自己的分頁
 //! （目前分支的 MR 狀況、開啟中的 MR 與 issue，點一列用瀏覽器打開）。
+//! 還沒有 MR 的分支可以請 AI 起草一個，放進「等待核可」。
 //! 查詢要連網，所以在背景抓、記著，分頁先畫手上有的。
 
 use std::collections::HashMap;
@@ -9,6 +10,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::actions::inspect::{self, Target};
+use crate::actions::{Context, remote};
+use crate::gui::addons::tabs::progress::Shared;
 use am_core::locale::tr;
 use am_core::trf;
 use am_forge::Forge;
@@ -41,9 +44,12 @@ type Slots = Arc<Mutex<HashMap<PathBuf, Slot>>>;
 
 #[derive(Debug)]
 pub struct Host {
+    context: Context,
     forge: Forge,
     cards: Cards,
     slots: Slots,
+    /// 請 AI 起草 MR
+    drafting: Shared,
 }
 
 fn heading(text: &str) -> TabRow {
@@ -92,8 +98,23 @@ fn rows(board: &Board) -> Vec<TabRow> {
 }
 
 impl Host {
-    pub fn new(forge: Forge) -> Self {
-        Self { forge, cards: Cards::new(forge), slots: Slots::default() }
+    pub fn new(context: Context, forge: Forge) -> Self {
+        Self { context, forge, cards: Cards::new(forge), slots: Slots::default(), drafting: Shared::default() }
+    }
+
+    /// 開 MR 的按鈕：分支還沒有開啟中的 MR 才有；起草的已經在等核可時改成說一聲
+    fn opening(&self, directory: &Path, board: &Board) -> (Vec<Action>, Option<String>) {
+        let enabled = ["approval", "ai-commit"].iter().all(|id| self.context.config.enabled(id));
+        let wanted = enabled && !board.current.as_ref().is_some_and(|one| one.open);
+        if !wanted || remote::base(directory, &board.branch).is_none() {
+            return (Vec::new(), None);
+        }
+        if remote::drafted(&self.context, directory, self.forge, &board.branch) {
+            return (Vec::new(), Some(tr("An MR for this branch is waiting for you in Approvals").to_owned()));
+        }
+        let disabled = self.drafting.busy().is_some();
+        let title = tr("Open an MR (AI writes it, you approve it)").to_owned();
+        (vec![Action { id: "draft".to_owned(), title, disabled, ..Action::default() }], None)
     }
 
     /// 該查的丟到背景查
@@ -120,17 +141,23 @@ impl Host {
     }
 
     fn show(&self, directory: &Path) -> Response {
+        let drafting = self.drafting.busy();
+        let written = self.drafting.take();
         let (pending, found) = self
             .slots
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(directory)
             .map_or((false, None), |slot| (slot.loading, slot.found.clone()));
-        let (rows, mut lines) = match found {
-            Some(Ok(board)) => (rows(&board), board.problems),
-            Some(Err(problem)) => (Vec::new(), vec![problem]),
-            None => (Vec::new(), Vec::new()),
+        let (rows, mut lines, commands) = match found {
+            Some(Ok(board)) => {
+                let (commands, waiting) = self.opening(directory, &board);
+                (rows(&board), waiting.into_iter().chain(board.problems).collect(), commands)
+            }
+            Some(Err(problem)) => (Vec::new(), vec![problem], Vec::new()),
+            None => (Vec::new(), Vec::new(), Vec::new()),
         };
+        lines.extend(drafting.map(str::to_owned));
         if pending {
             lines.push(tr("Loading…").to_owned());
         }
@@ -142,7 +169,15 @@ impl Host {
         };
         let toggles =
             vec![button("web", tr("Open repo on the web"), "external"), button("refresh", tr("Refresh"), "refresh")];
-        Response { rows, lines, toggles, pending, ..Response::default() }
+        Response {
+            rows,
+            lines,
+            toggles,
+            commands,
+            pending: pending || drafting.is_some(),
+            message: written.and_then(Result::err).unwrap_or_default(),
+            ..Response::default()
+        }
     }
 }
 
@@ -164,9 +199,17 @@ impl Plugin for Host {
             (None, Some(url)) if url.starts_with("https://") || url.starts_with("http://") => inspect::open_url(url),
             _ => Ok(()),
         };
+        if action == Some("draft") {
+            let (context, forge, place) = (self.context.clone(), self.forge, directory.clone());
+            self.drafting.start(tr("Writing the MR…"), move || {
+                remote::draft(&context, &Target::open(&place)?, forge).map(|item| item.id)
+            });
+        }
         self.refresh(&directory, action == Some("refresh"));
         let mut response = self.show(&directory);
-        response.message = opened.err().map_or_else(String::new, |problem| problem.to_string());
+        if let Err(problem) = opened {
+            response.message = problem.to_string();
+        }
         Ok(response)
     }
 }
@@ -209,6 +252,7 @@ mod tests {
             branch: "b".to_owned(),
             current: Some(Current {
                 request: entry("#1"),
+                open: true,
                 facts: vec![Fact { text: "Checks: 1 passed".to_owned(), tone: "success" }],
                 closes: vec![entry("#2")],
             }),

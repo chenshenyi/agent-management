@@ -3,10 +3,12 @@
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+use std::thread;
+use std::time::Duration;
 
 use am_plugin::{Method, Plugin, Query, Response};
 
-use super::git::Git;
+use super::Git;
 use crate::actions::Context;
 
 fn git(directory: &Path, arguments: &[&str]) {
@@ -69,8 +71,10 @@ fn everything_the_old_git_tab_did_still_works() {
     ask(&mut plugin, &directory, Some("open:unstaged"), None, None);
 
     // 暫存一個檔案：搬到已暫存；取消；整區暫存
+    ask(&mut plugin, &directory, Some("set:message"), None, Some("還在寫"));
     let staged = ask(&mut plugin, &directory, Some("stage"), Some("f:unstaged:a.txt"), None);
     assert!(staged.reload && ids(&staged).contains(&"f:staged:a.txt"), "{:?}", ids(&staged));
+    assert!(!staged.fields[0].replace && staged.fields[0].value == "還在寫", "staging keeps the message");
     assert!(ask(&mut plugin, &directory, Some("unstage"), Some("f:staged:a.txt"), None).reload);
     let all = ask(&mut plugin, &directory, Some("stage"), Some("h:unstaged"), None);
     assert_eq!(ids(&all)[0], "h:staged");
@@ -108,4 +112,61 @@ fn everything_the_old_git_tab_did_still_works() {
     let plain = root.path().join("plain");
     fs::create_dir_all(&plain).unwrap();
     assert_eq!(ask(&mut plugin, &plain, None, None, None).lines, ["This is not a git repo."]);
+}
+
+/// 推送、拉取在背景做，做完說一聲；停在一半的合併換成放棄的按鈕，按了先問
+#[test]
+fn pushing_and_pulling_run_in_the_background() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("repo");
+    git(root.path(), &["init", "-q", "--bare", "-b", "main", "origin.git"]);
+    git(root.path(), &["clone", "-q", "origin.git", "repo"]);
+    git(&directory, &["checkout", "-q", "-b", "main"]);
+    git(&directory, &["config", "commit.gpgsign", "false"]);
+    let commit = |text: &str| {
+        fs::write(directory.join("a.txt"), text).unwrap();
+        git(&directory, &["add", "."]);
+        git(&directory, &["commit", "-qm", text]);
+    };
+    commit("one");
+    let mut plugin = Git::new(Context::at(root.path()));
+    let buttons = |response: &Response| -> Vec<(String, bool)> {
+        response.commands.iter().map(|one| (one.title.clone(), one.disabled)).collect()
+    };
+    let settle = |tab: &mut Git, action: &str| {
+        let mut found = ask(tab, &directory, Some(action), None, None);
+        for _ in 0..400 {
+            if !found.pending {
+                break;
+            }
+            thread::sleep(Duration::from_millis(25));
+            found = ask(tab, &directory, None, None, None);
+        }
+        assert!(!found.pending);
+        found
+    };
+
+    ask(&mut plugin, &directory, Some("set:message"), None, Some("寫到一半"));
+    let pushed = settle(&mut plugin, "push");
+    assert_eq!((pushed.lines[1].as_str(), pushed.message.as_str()), ("Pushed main", ""));
+    // 推送不會清掉寫到一半的訊息
+    assert!(pushed.reload && !pushed.fields[0].replace);
+    assert_eq!(pushed.fields[0].value, "寫到一半");
+    commit("two");
+    let ahead = ask(&mut plugin, &directory, None, None, None);
+    assert_eq!(
+        buttons(&ahead),
+        [("Commit".to_owned(), true), ("Push ↑1".to_owned(), false), ("Pull".to_owned(), false)]
+    );
+
+    git(&directory, &["checkout", "-q", "-b", "other", "HEAD~1"]);
+    commit("three");
+    let conflicted = Command::new("git").args(["merge", "-q", "main"]).current_dir(&directory).output().unwrap();
+    assert!(!conflicted.status.success());
+    let halted = ask(&mut plugin, &directory, None, None, None);
+    assert_eq!(buttons(&halted), [("Commit".to_owned(), true), ("Abort merge…".to_owned(), false)]);
+    let asked = ask(&mut plugin, &directory, Some("ask-abort"), None, None);
+    assert_eq!(asked.confirm.map(|one| one.action), Some("abort".to_owned()));
+    let back = settle(&mut plugin, "abort");
+    assert_eq!((back.commands.len(), ids(&back)), (3, Vec::new()));
 }

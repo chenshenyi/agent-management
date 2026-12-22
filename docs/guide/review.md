@@ -49,16 +49,23 @@ agent 做完之後，在同一個視窗看它改了什麼、commit，再看 MR �
 
 - **改動**：分成衝突、已暫存、改動三區，可以個別收合，平行或樹狀顯示。樹狀時能整個資料夾暫存與取消暫存。
 - **Commit**：照你的 git 設定簽章與跑 hooks。訊息框旁的星號按鈕用 AI 寫 commit message：把 diff（有暫存就只送暫存的，最多約 100 KB）與最近的標題送給 Claude，每按一次用掉一次額度，結果取代訊息框裡原本的內容。
+- **推送**：把目前分支推到 remote 的同名分支，不會強制推送；沒設上游的順便設好。從 `origin/main` 開出來、上游還指著 main 的分支也只推自己的名稱。remote 比較新時會被拒絕，先拉取再推。
+- **拉取**：合併或 rebase 照你的 git 設定（`pull.rebase`、`pull.ff`），都沒設就合併。有衝突就停在那裡、不自動解：解好、暫存之後 commit（rebase 是按「繼續 rebase」），或按「放棄合併…」回到拉取之前。
 - **歷史**：點 commit 展開它動到的檔案（樹狀時，只有一個子項目的資料夾併成 `a/b/c.md` 一列；太長的省略前面，停在上面看完整路徑），點檔案看那個檔案的改動；「載入更多」往前翻。跟改動之間的線可以拖。
 - **在網頁上開 remote**：`origin` 或第一個 remote 轉成網頁位址。
 
-沒有「捨棄改動」與 push（agent 要推送時走 [核可](approvals.md)）。歷史只列目前分支看得到的 commit，沒有分支線圖；merge 只顯示跟第一個父節點的差異。
+按鈕上的 ↑↓ 只跟本機記得的上游比，拉取之前不知道 remote 有沒有新的。推送與拉取不會問帳號密碼，要先設好 SSH 金鑰或 credential helper。
+
+沒有「捨棄改動」。agent 要推送時走 [核可](approvals.md)。歷史只列目前分支看得到的 commit，沒有分支線圖；merge 只顯示跟第一個父節點的差異。
 
 ## GitHub 與 GitLab
 
 ![GitHub 分頁：目前分支的 PR、檢查、review 狀態，與開啟中的 MR 和 issue](../images/github.png)
 
 目前分支的 MR 與它的檢查、review 狀態、合併後會關掉的 issue，加上開啟中的 MR 與 issue。點一列用瀏覽器打開。
+
+**開 MR**：目前分支還沒有開啟中的 MR 時，上面多一個「開 MR」按鈕：把跟預設分支差的 commit 訊息與 diff（最多約 100 KB）送給 Claude 寫標題與內文，每按一次用掉一次額度，模型是設定裡寫 commit message 的那一個，repo 有 MR 範本就照範本。
+寫好的放進 [核可](approvals.md) 分頁，改完、核可後才推送分支並開 MR。要開著「等待核可」與「AI commit message」兩個 plugin；還沒 commit 的改動不會包含進去。
 
 兩個是獨立的 plugin，都支援自架。要先 `gh auth login`／`glab auth login`；側欄卡片的 MR 在沒裝、沒登入、沒有對應的 remote 或連不上時就不顯示，不會報錯。
 分頁照 repo 的 remote 顯示（有 `origin` 看它，否則第一個）：主機名稱有 `github`／`gitlab` 的只出現那一家；看不出來的自架主機兩家都出現；

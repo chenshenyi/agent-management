@@ -98,7 +98,7 @@ fn current(value: &Value, issues: &[Entry]) -> Current {
     if shown.tone.is_empty() {
         shown = Entry { note: tr_in("state", "Open").to_owned(), tone: "success", ..shown };
     }
-    Current { request: shown, facts, closes }
+    Current { request: shown, open: text(value, "state") == "OPEN", facts, closes }
 }
 
 pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
@@ -148,6 +148,7 @@ mod tests {
         let facts: Vec<&str> = found.facts.iter().map(|one| one.text.as_str()).collect();
         assert_eq!(facts, ["Checks: 1/3 failed", "Review: changes requested", "Conflicts with the target branch"]);
         assert_eq!((found.request.reference.as_str(), found.request.note.as_str()), ("#7", "Open"));
+        assert!(found.open);
         let closes: Vec<(&str, &str)> =
             found.closes.iter().map(|one| (one.reference.as_str(), one.title.as_str())).collect();
         assert_eq!(closes, [("#3", "bug"), ("#4", "")]);

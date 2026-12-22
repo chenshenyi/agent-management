@@ -4,13 +4,11 @@ pub mod approval;
 pub mod files;
 pub mod forge;
 pub mod git;
+mod progress;
 pub mod quick;
 pub mod search;
 pub mod snapshots;
 pub mod todo;
-
-#[cfg(test)]
-mod git_test;
 
 use am_explorer::git::changes::Status;
 

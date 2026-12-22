@@ -40,6 +40,8 @@ pub struct Fact {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Current {
     pub request: Entry,
+    /// 還沒合併也沒關閉
+    pub open: bool,
     pub facts: Vec<Fact>,
     /// 合併後會關掉的 issue
     pub closes: Vec<Entry>,

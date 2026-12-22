@@ -4,6 +4,7 @@ pub mod changes;
 pub mod history;
 pub mod remote;
 pub mod snapshot;
+pub mod sync;
 
 use std::collections::BTreeMap;
 use std::fs;

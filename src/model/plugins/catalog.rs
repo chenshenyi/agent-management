@@ -193,15 +193,18 @@ pub const PLUGINS: [Plugin; 29] = [
     plugin(
         "git",
         fixed("Git"),
-        msg("Changes, staging, commits and history"),
+        msg("Changes, staging, commits, push, pull and history"),
         &[msg("Right sidebar"), fixed("git")],
         &[
             "crates/features/git/src/changes.rs",
             "crates/features/git/src/history.rs",
+            "crates/features/git/src/sync.rs",
             "crates/features/explorer/src/git/changes.rs",
             "crates/features/explorer/src/git/history.rs",
             "crates/features/explorer/src/git/staging.rs",
-            "src/gui/addons/tabs/git.rs",
+            "src/actions/remote.rs",
+            "src/gui/addons/tabs/git/mod.rs",
+            "src/gui/addons/tabs/git/rows.rs",
         ],
     ),
     plugin(

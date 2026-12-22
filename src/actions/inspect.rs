@@ -276,11 +276,12 @@ pub fn message(context: &Context, target: &Target) -> Outcome<String> {
         }
     }
     let input = prompt::input(&commits::subjects(top, SUBJECTS), &files, &text);
-    Ok(prompt::clean(&ask(context, &config::config_for(context, top), input)?))
+    let config = config::config_for(context, top);
+    Ok(prompt::clean(&ask(context, &config, config.commit.prompt(), input)?))
 }
 
-/// 跑一次不帶工具、不存對話、不載入任何自訂設定的 claude
-fn ask(context: &Context, config: &Config, input: String) -> Outcome<String> {
+/// 用寫 commit 訊息的模型跑一次不帶工具、不存對話、不載入任何自訂設定的 claude
+pub fn ask(context: &Context, config: &Config, system: &str, input: String) -> Outcome<String> {
     let directory = context.local.cache();
     fs::create_dir_all(&directory).map_err(|error| Problem::io(tr("create"), &directory, &error))?;
     let failed =
@@ -289,7 +290,7 @@ fn ask(context: &Context, config: &Config, input: String) -> Outcome<String> {
     session::identify(&mut command, &config.claude);
     let mut child = command
         .args(["--print", "--tools", "", "--no-session-persistence", "--safe-mode", "--strict-mcp-config"])
-        .args(["--model", &config.commit.model, "--system-prompt", config.commit.prompt()])
+        .args(["--model", &config.commit.model, "--system-prompt", system])
         // 不在 repo 裡跑：那裡的設定與 CLAUDE.md 跟寫訊息無關
         .current_dir(&directory)
         .env_remove("CLAUDECODE")

@@ -87,7 +87,8 @@ fn current(value: &Value) -> Current {
         shown = Entry { note: tr_in("state", "Open").to_owned(), tone: "success", ..shown };
     }
     let facts = pipeline(value).into_iter().chain(mergeable(value)).collect();
-    Current { request: shown, facts, closes: Vec::new() }
+    let open = !matches!(text(value, "state").as_str(), "merged" | "closed");
+    Current { request: shown, open, facts, closes: Vec::new() }
 }
 
 pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {

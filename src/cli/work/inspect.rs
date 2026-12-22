@@ -10,8 +10,8 @@ use std::sync::atomic::AtomicBool;
 use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
-use crate::actions::Context;
 use crate::actions::inspect::{self, Overview, Target, View};
+use crate::actions::{Context, remote};
 use crate::cli::output::Output;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -108,6 +108,22 @@ pub enum Git {
     Commit {
         #[arg(short, long)]
         message: String,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Push the current branch to the branch of the same name on the remote; never forces
+    Push {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Pull the current branch; stops at conflicts without resolving them
+    Pull {
+        /// Finish a rebase that stopped at conflicts, once they are resolved and staged
+        #[arg(long = "continue", conflicts_with = "abort")]
+        resume: bool,
+        /// Give up a merge or rebase that stopped halfway; resolved conflicts are lost
+        #[arg(long)]
+        abort: bool,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -295,6 +311,10 @@ fn status(output: Output, overview: &Overview) {
     output.emit(&json!({ "branch": overview.branch, "changes": changes }), &lines);
 }
 
+fn say(output: Output, message: String) {
+    output.emit(&json!({ "message": message }), &[message]);
+}
+
 pub fn git(context: &Context, output: Output, action: Git) -> Outcome {
     match action {
         Git::Status { dir } => status(output, &inspect::status(&target(dir)?)?),
@@ -305,6 +325,10 @@ pub fn git(context: &Context, output: Output, action: Git) -> Outcome {
             let printed = inspect::commit(&target(dir)?, &message)?;
             output.emit(&json!({ "output": printed }), &[printed.trim_end().to_owned()]);
         }
+        Git::Push { dir } => say(output, remote::push(&target(dir)?)?),
+        Git::Pull { resume: true, dir, .. } => say(output, remote::resume(&target(dir)?)?),
+        Git::Pull { abort: true, dir, .. } => say(output, remote::abort(&target(dir)?)?),
+        Git::Pull { dir, .. } => say(output, remote::pull(&target(dir)?)?),
         Git::Log { limit, dir } => {
             let found = inspect::log(&target(dir)?, limit)?;
             let value: Vec<Value> = found
