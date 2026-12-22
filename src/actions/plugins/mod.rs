@@ -13,7 +13,7 @@ mod store;
 pub use depends::{active, languages, locales, required, themes};
 pub use install::{Consent, install, set_grant, uninstall};
 pub use locales::{ENGLISH, change_language, discard, download, downloaded, languages_of, missing, set_language};
-pub use market::{OFFICIAL, Preview, add, listed, preview, refresh, remove};
+pub use market::{OFFICIAL, Preview, add, gone, listed, preview, refresh, relocate, remove};
 pub use pool::Pool;
 pub use restart::{hold, waiting};
 pub use run::ask;

@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod language_e2e;
 #[cfg(test)]
+mod market_e2e;
+#[cfg(test)]
 mod scan_e2e;
 
 #[cfg(test)]

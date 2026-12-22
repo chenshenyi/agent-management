@@ -81,6 +81,7 @@ export struct GrantRow {
 export struct MarketRow {
     name: string,
     url: string,
+    gone: bool,
 }
 
 // 市集裡的一個 plugin
@@ -192,10 +193,14 @@ export global Settings {
     // 市集清單不含本程式自己的；`official` 是它的名稱（沒加入是空的），在各 plugin 分頁更新
     in property <[MarketRow]> markets;
     in property <string> official;
+    in property <string> official-url;
+    in property <bool> official-gone;
     in property <[OfferRow]> offers;
     // 打開的市集（名稱與網址；名稱空的是市集清單）與它的 plugin；`offers` 是目前分頁那一類還沒裝的
     in-out property <string> market;
     in property <string> market-url;
+    // 來源是本機的資料夾，但已經不在那裡
+    in property <bool> market-gone;
     in property <[OfferGroup]> market-groups;
     callback open-market(string);
     // 解除安裝清單上勾著的
@@ -205,6 +210,8 @@ export global Settings {
     callback add-market(string);
     callback update-market(string);
     callback remove-market(string);
+    // 市集換了位置：名稱、新的來源
+    callback move-market(string, string);
     callback install-plugin(string);
     callback uninstall-plugin(string);
     callback show-section(string);

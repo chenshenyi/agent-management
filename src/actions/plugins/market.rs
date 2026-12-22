@@ -124,33 +124,78 @@ pub fn listed(context: &Context, market: &str) -> Outcome<Vec<Listed>> {
 /// 語言定義檔的上限
 pub(super) const DEFINITION_BYTES: u64 = 64 * 1024;
 
-/// 抓下來看清單；只讀檔，不執行 repo 裡的任何東西。回傳市集名稱
-pub fn add(context: &Context, source: &str) -> Outcome<String> {
+/// 把來源抓到暫存的位置看清單；只讀檔，不執行 repo 裡的任何東西。回傳（網址、市集名稱）
+fn fetch(context: &Context, source: &str) -> Outcome<(String, String)> {
     let url = source_url(source).map_err(Problem::Refused)?;
-    let staging = clones(context).join(".adding");
+    let staging = staging(context);
     remove_directory(&staging)?;
     fs::create_dir_all(clones(context)).map_err(|error| Problem::io(tr("create"), &clones(context), &error))?;
     process::clone(&url, &staging)?;
     let name = catalog(&staging)?.name;
+    Ok((url, name))
+}
+
+fn staging(context: &Context) -> PathBuf {
+    clones(context).join(".adding")
+}
+
+/// 用剛抓下來的取代這個市集的複本
+fn adopt(context: &Context, name: &str) -> Outcome {
+    let (staging, destination) = (staging(context), clones(context).join(name));
+    remove_directory(&destination)?;
+    fs::rename(&staging, &destination).map_err(|error| Problem::io(tr("move"), &staging, &error))
+}
+
+/// 加入市集。回傳它的名稱
+pub fn add(context: &Context, source: &str) -> Outcome<String> {
+    let (url, name) = fetch(context, source)?;
     let mut known = marketplaces(context)?;
     if known.iter().any(|one| one.name == name && one.url != url) {
         return Err(Problem::Refused(trf!(
-            "There is already another marketplace called {name}; remove it first",
+            "There is already a marketplace called {name} from another place. If it moved, change its location; otherwise remove it first",
             name
         )));
     }
-    let destination = clones(context).join(&name);
-    remove_directory(&destination)?;
-    fs::rename(&staging, &destination).map_err(|error| Problem::io(tr("move"), &staging, &error))?;
+    adopt(context, &name)?;
     known.retain(|one| one.name != name);
     known.push(Known { name: name.clone(), url });
     write(&known_file(context), &known)?;
     Ok(name)
 }
 
-pub fn refresh(context: &Context, market: &str) -> Outcome {
-    if !marketplaces(context)?.iter().any(|one| one.name == market) {
+/// 市集換了位置：改抓新的來源。名稱要一樣，裝好的 plugin 不動。回傳新的網址
+pub fn relocate(context: &Context, market: &str, source: &str) -> Outcome<String> {
+    let mut known = marketplaces(context)?;
+    let Some(one) = known.iter_mut().find(|one| one.name == market) else {
         return Err(Problem::Refused(trf!("No marketplace {market}", market)));
+    };
+    let (url, name) = fetch(context, source)?;
+    if name != market {
+        return Err(Problem::Refused(trf!("That is another marketplace, {name}, not {market}", name, market)));
+    }
+    one.url.clone_from(&url);
+    adopt(context, market)?;
+    write(&known_file(context), &known)?;
+    Ok(url)
+}
+
+/// 來源是這台電腦上的資料夾，但已經不在了（搬走或刪掉）。遠端的不連網就看不出來
+pub fn gone(known: &Known) -> bool {
+    let path = Path::new(known.url.strip_prefix("file://").unwrap_or(&known.url));
+    path.is_absolute() && !path.exists()
+}
+
+pub fn refresh(context: &Context, market: &str) -> Outcome {
+    let known = marketplaces(context)?;
+    let Some(one) = known.iter().find(|one| one.name == market) else {
+        return Err(Problem::Refused(trf!("No marketplace {market}", market)));
+    };
+    if gone(one) {
+        return Err(Problem::Refused(trf!(
+            "Marketplace {market} is no longer at {url}. If it moved, give its new location (`plugin marketplace move {market} <source>`)",
+            market,
+            url = one.url
+        )));
     }
     process::update(&clones(context).join(market))
 }

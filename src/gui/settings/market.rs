@@ -24,7 +24,9 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     let settings = window.global::<Settings<'_>>();
     let page = settings.get_section();
     let opened = settings.get_market();
-    let url = known.iter().find(|one| one.name == opened.as_str()).map(|one| one.url.clone());
+    let shown = known.iter().find(|one| one.name == opened.as_str());
+    let url = shown.map(|one| one.url.clone());
+    settings.set_market_gone(shown.is_some_and(market::gone));
     // 打開的市集被移除了就回清單
     if url.is_none() {
         settings.set_market(SharedString::new());
@@ -58,10 +60,16 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     let groups = groups.map(|(kind, rows)| OfferGroup { title: kind.title().into(), offers: list(rows) });
     settings.set_market_groups(list(groups.collect()));
     settings.set_market_url(url.unwrap_or_default().into());
-    let official = known.iter().any(|one| one.name == market::OFFICIAL);
-    settings.set_official(if official { market::OFFICIAL } else { "" }.into());
+    let official = known.iter().find(|one| one.name == market::OFFICIAL);
+    settings.set_official(official.map_or("", |one| one.name.as_str()).into());
+    settings.set_official_url(official.map_or("", |one| one.url.as_str()).into());
+    settings.set_official_gone(official.is_some_and(market::gone));
     let others = known.iter().filter(|one| one.name != market::OFFICIAL);
-    let markets = others.map(|one| MarketRow { name: one.name.as_str().into(), url: one.url.as_str().into() });
+    let markets = others.map(|one| MarketRow {
+        name: one.name.as_str().into(),
+        url: one.url.as_str().into(),
+        gone: market::gone(one),
+    });
     settings.set_markets(list(markets.collect()));
 }
 
@@ -175,6 +183,17 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
                 .map(|()| trf!("Removed marketplace {name}", name))
                 .map_err(|one| one.to_string())
         });
+    });
+    let mover = Rc::clone(gui);
+    window.global::<Settings<'_>>().on_move_market(move |name, source| {
+        if let Some(shown) = mover.window.upgrade() {
+            let (name, source) = (name.to_string(), source.to_string());
+            start(&mover, &shown, tr("Fetching the marketplace…"), move |context| {
+                market::relocate(context, &name, &source)
+                    .map(|url| trf!("Marketplace {name} is now at {url}", name, url))
+                    .map_err(|one| one.to_string())
+            });
+        }
     });
     on!(on_uninstall_plugin, |target, shown, name| uninstall(&target, &shown, vec![name.to_string()]));
     on!(on_open_market, |target, shown, name| open_market(&target, &shown, &name));

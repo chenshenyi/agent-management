@@ -62,7 +62,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 「重新啟動」（改了要重開才生效的 plugin 之後） | `ui restart` | |
 | 一個 plugin 的頁面 | `plugin show <id>` | 同上的一筆 |
 | 移除、加回（清單上勾幾個一起移除；內建的加回是「可安裝」裡的「安裝」） | `plugin disable <id>…`、`plugin enable <id>…`（移除的功能，它的命令結束碼 3） | |
-| 市集：加入、清單、更新、移除 | `plugin marketplace add <來源>｜list｜update <名稱>｜remove <名稱>` | `list`：`[{name, url, plugins: [{name, source, description}]}]` |
+| 市集：加入、清單、更新、改位置（搬家之後）、移除 | `plugin marketplace add <來源>｜list｜update <名稱>｜move <名稱> <新來源>｜remove <名稱>` | `list`：`[{name, url, gone, plugins: [{name, source, description}]}]` |
 | 安裝（先顯示來源與 commit） | `plugin install <名稱>@<市集> [--yes] [--grant <權限>] [--trust]`（沒帶 `--yes` 只顯示，結束碼 3） | `{manifest, marketplace, url, commit, lines}` |
 | 解除安裝（語法上色頁勾幾個一起做） | `plugin uninstall <名稱>…` | |
 | 語法上色頁的「掃描檔案」：匯入的資料夾用到哪些語言，一次安裝或解除安裝（勾掉的用 `--keep`） | `plugin scan [--install] [--uninstall] [--keep <名稱>]…`；讓視窗打開結果頁是 `ui scan-languages` | `{missing, unsupported, unused, disabled, sources, incomplete}` |

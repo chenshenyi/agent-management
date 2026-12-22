@@ -26,6 +26,8 @@ pub enum Marketplace {
     List,
     /// Fetch the latest contents of a marketplace
     Update { name: String },
+    /// Fetch a marketplace from a new place after it moved (same name; installed plugins stay)
+    Move { name: String, source: String },
     /// Remove a marketplace (installed plugins stay)
     Remove { name: String },
 }
@@ -43,11 +45,17 @@ pub fn marketplace(context: &Context, output: Output, action: Marketplace) -> Ou
                 let plugins = market::listed(context, &known.name)?;
                 lines.push(format!("{}  {}", known.name, known.url));
                 lines.extend(plugins.iter().map(|one| format!("  {}@{}  {}", one.name, known.name, one.description)));
-                values.push(json!({ "name": known.name, "url": known.url, "plugins": plugins }));
+                values.push(
+                    json!({ "name": known.name, "url": known.url, "gone": market::gone(&known), "plugins": plugins }),
+                );
             }
             output.emit(&Value::Array(values), &lines);
         }
         Marketplace::Update { name } => market::refresh(context, &name)?,
+        Marketplace::Move { name, source } => {
+            let url = market::relocate(context, &name, &source)?;
+            output.emit(&json!({ "name": name, "url": url }), &[trf!("Marketplace {name} is now at {url}", name, url)]);
+        }
         Marketplace::Remove { name } => market::remove(context, &name)?,
     }
     Ok(())

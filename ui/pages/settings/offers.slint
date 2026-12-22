@@ -5,7 +5,7 @@ import { Theme } from "../../theme.slint";
 import { Divider } from "row.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
-import { Body, Caption, Subheading } from "../../controls/field.slint";
+import { Body, Caption, Subheading, TextField } from "../../controls/field.slint";
 
 export component OfferCard inherits Card {
     in property <[OfferRow]> offers;
@@ -41,6 +41,38 @@ export component OfferCard inherits Card {
                     }
                 }
             }
+        }
+    }
+}
+
+// 市集換位置：說明原本的不見了，填新的來源
+export component MoveMarket inherits VerticalLayout {
+    in property <string> name;
+    in property <string> url;
+    in property <bool> gone;
+    property <string> source;
+    spacing: 8px;
+    if root.gone: Caption {
+        text: @tr("Marketplace {} is no longer at {}. If it moved, enter its new location; installed plugins keep working.", root.name, root.url);
+        color: Theme.warning;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        TextField {
+            text: root.source;
+            placeholder: @tr("New location: owner/repo, a git URL or a local repo");
+            horizontal-stretch: 1;
+            edited(text) => { root.source = text; }
+            accepted(text) => {
+                if (text != "" && !Settings.market-busy) {
+                    Settings.move-market(root.name, text);
+                }
+            }
+        }
+        ActionButton {
+            text: Settings.market-busy ? @tr("Working…") : @tr("Change location");
+            enabled: root.source != "" && !Settings.market-busy;
+            clicked => { Settings.move-market(root.name, root.source); }
         }
     }
 }
@@ -94,9 +126,14 @@ export component Installable inherits VerticalLayout {
         }
         if root.updatable: ActionButton {
             text: Settings.market-busy ? @tr("Working…") : @tr("Update list");
-            enabled: !Settings.market-busy;
+            enabled: !Settings.market-busy && !Settings.official-gone;
             clicked => { Settings.update-market(Settings.official); }
         }
+    }
+    if root.updatable && Settings.official-gone: MoveMarket {
+        name: Settings.official;
+        url: Settings.official-url;
+        gone: true;
     }
     if Settings.offers.length > 0: OfferCard {
         offers: Settings.offers;

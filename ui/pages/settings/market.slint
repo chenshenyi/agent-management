@@ -2,7 +2,7 @@
 
 import { MarketRow, Settings } from "state.slint";
 import { Divider } from "row.slint";
-import { OfferCard } from "offers.slint";
+import { MoveMarket, OfferCard } from "offers.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
@@ -31,15 +31,15 @@ component MarketLine inherits Rectangle {
                 font-size: Theme.font-body;
             }
             Text {
-                text: root.market.url;
-                color: Theme.secondary;
+                text: root.market.gone ? @tr("Not found: {}", root.market.url) : root.market.url;
+                color: root.market.gone ? Theme.warning : Theme.secondary;
                 font-size: Theme.font-small;
                 overflow: elide;
             }
         }
         ActionButton {
             text: @tr("Update");
-            enabled: !Settings.market-busy;
+            enabled: !Settings.market-busy && !root.market.gone;
             y: (parent.height - self.height) / 2;
             clicked => { Settings.update-market(root.market.name); }
         }
@@ -105,7 +105,7 @@ export component MarketSection inherits VerticalLayout {
         }
         ActionButton {
             text: @tr("Update");
-            enabled: !Settings.market-busy;
+            enabled: !Settings.market-busy && !Settings.market-gone;
             clicked => { Settings.update-market(Settings.market); }
         }
         ActionButton {
@@ -120,6 +120,11 @@ export component MarketSection inherits VerticalLayout {
     }
     if Settings.market != "": Caption {
         text: Settings.market-url;
+    }
+    if Settings.market != "": MoveMarket {
+        name: Settings.market;
+        url: Settings.market-url;
+        gone: Settings.market-gone;
     }
     if Settings.market != "": VerticalLayout {
         spacing: 8px;

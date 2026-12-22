@@ -17,7 +17,7 @@ fn write(file: &Path, text: &str) {
     fs::write(file, text).unwrap();
 }
 
-fn commit(repository: &Path) {
+pub fn commit(repository: &Path) {
     for arguments in [
         &["init", "-q", "-b", "main"][..],
         &["add", "."],
@@ -27,7 +27,7 @@ fn commit(repository: &Path) {
     }
 }
 
-fn market(repository: &Path) {
+pub fn market(repository: &Path) {
     let mut entries = Vec::new();
     for (name, extension) in LANGUAGES {
         entries.push(format!(r#"{{"name":"lang-{name}","source":"{name}","category":"language","description":"x"}}"#));
