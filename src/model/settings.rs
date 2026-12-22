@@ -51,7 +51,7 @@ pub const PAGES: [(&str, &str); 13] = [
 
 /// `plugins` 是這幾頁的群組標題，打開它是第一頁
 pub const PLUGIN_GROUP: &str = "plugins";
-pub const PLUGIN_PAGES: [&str; 4] = ["core", "hosting", "highlight", "theme"];
+pub const PLUGIN_PAGES: [&str; 5] = ["core", "hosting", "highlight", "theme", "market"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Section {

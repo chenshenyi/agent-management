@@ -57,6 +57,7 @@ export component AppWindow inherits Window {
     callback add-root();
     callback rescan();
     callback settings();
+    callback plugins();
     callback open-session();
     callback open-terminal();
     callback new-worktree();
@@ -167,9 +168,13 @@ export component AppWindow inherits Window {
             rescan => {
                 root.rescan();
             }
-            settings-open: root.page == 1;
+            settings-open: root.page == 1 && !Settings.in-plugins;
             settings => {
                 root.settings();
+            }
+            plugins-open: root.page == 1 && Settings.in-plugins;
+            plugins => {
+                root.plugins();
             }
             Resizer {
                 x: parent.width - self.width;

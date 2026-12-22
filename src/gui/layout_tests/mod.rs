@@ -2,6 +2,8 @@
 //! 規則：選到的底色不貼著容器邊緣（上下至少 `INSET`）；按鈕類的點擊範圍至少 `HIT` 見方。
 //! 元件靠除錯資訊找到（`build.rs` 在非發行版才帶）。
 
+mod settings;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -9,8 +11,8 @@ use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
 use super::ui::{
-    AppWindow, Attach, Detail, ExternalAction, ExternalField, Features, FilterGroup, FilterOption, Inspector,
-    MarketRow, OfferRow, Pick, PluginRow, QueuedMessage, QuoteTag, Settings,
+    AppWindow, Attach, Detail, ExternalAction, ExternalField, Features, FilterGroup, FilterOption, Inspector, Pick,
+    QueuedMessage, QuoteTag,
 };
 
 /// 底色離容器上下邊緣至少多少（邏輯像素）
@@ -105,25 +107,6 @@ fn a_toggle_chip_is_only_as_wide_as_its_text() {
 }
 
 #[test]
-fn ticking_a_plugin_row_does_not_open_it_and_survives_counting() {
-    let window = window();
-    window.set_page(1);
-    let settings = window.global::<Settings<'_>>();
-    settings.set_section("core".into());
-    let row = |id: &str| PluginRow { id: id.into(), title: id.into(), removable: true, ..PluginRow::default() };
-    settings.set_plugins(ModelRc::new(VecModel::from(vec![row("a"), row("b")])));
-    let ticked = Rc::new(RefCell::new(Vec::new()));
-    let seen = Rc::clone(&ticked);
-    settings.on_pick(move |id, on| seen.borrow_mut().push((id.to_string(), on)));
-    let boxes: Vec<_> = ElementHandle::find_by_accessible_label(&window, "選取 a").collect();
-    assert_eq!(boxes.len(), 1);
-    for one in boxes {
-        one.invoke_accessible_default_action();
-    }
-    assert_eq!(*ticked.borrow(), [("a".to_owned(), true)]);
-}
-
-#[test]
 fn a_quote_shows_as_a_removable_tag_above_the_input_tools() {
     let window = window();
     window.set_detail(Detail { id: "a".into(), ..Detail::default() });
@@ -182,48 +165,6 @@ fn the_pencil_on_a_queued_message_opens_an_editor() {
     assert!(save() > 0);
     window.invoke_finish_editing();
     assert_eq!(save(), 0);
-}
-
-#[test]
-fn only_an_installed_offer_can_be_uninstalled() {
-    let window = window();
-    window.set_page(1);
-    let settings = window.global::<Settings<'_>>();
-    settings.set_section("highlight".into());
-    let offer = |name: &str, installed| OfferRow { name: name.into(), installed, ..OfferRow::default() };
-    settings.set_offers(ModelRc::new(VecModel::from(vec![offer("a", true), offer("b", false)])));
-    let removed = Rc::new(RefCell::new(Vec::new()));
-    let seen = Rc::clone(&removed);
-    settings.on_uninstall_plugin(move |name| seen.borrow_mut().push(name.to_string()));
-    let buttons = ElementHandle::find_by_accessible_label(&window, "解除安裝");
-    for one in buttons.filter(|one| one.accessible_enabled() == Some(true)) {
-        one.invoke_accessible_default_action();
-    }
-    assert_eq!(*removed.borrow(), ["a"]);
-}
-
-#[test]
-fn a_market_opens_from_its_row() {
-    let window = window();
-    window.set_page(1);
-    let settings = window.global::<Settings<'_>>();
-    settings.set_section("market".into());
-    let market = MarketRow { name: "some-market".into(), url: "u".into() };
-    settings.set_markets(ModelRc::new(VecModel::from(vec![market])));
-    let opened = Rc::new(RefCell::new(String::new()));
-    let seen = Rc::clone(&opened);
-    settings.on_open_market(move |name| *seen.borrow_mut() = name.to_string());
-    let updated = Rc::new(RefCell::new(String::new()));
-    let asked = Rc::clone(&updated);
-    settings.on_update_market(move |name| *asked.borrow_mut() = name.to_string());
-    for button in ElementHandle::find_by_accessible_label(&window, "更新") {
-        button.invoke_accessible_default_action();
-    }
-    assert_eq!((updated.borrow().as_str(), opened.borrow().as_str()), ("some-market", ""));
-    for row in ElementHandle::find_by_accessible_label(&window, "some-market") {
-        row.invoke_accessible_default_action();
-    }
-    assert_eq!(*opened.borrow(), "some-market");
 }
 
 #[test]
@@ -319,47 +260,6 @@ fn switches_sit_inside_the_field_and_its_buttons_after_it() {
     let edge = panes.first().map_or(0.0, |one| one.absolute_position().x + one.size().width);
     let end = advanced.0 + advanced.1;
     assert!(end <= edge + 0.5, "row ends at {end}, pane at {edge}");
-}
-
-#[test]
-fn the_list_can_be_updated_even_when_everything_is_installed() {
-    let window = window();
-    window.set_page(1);
-    let settings = window.global::<Settings<'_>>();
-    settings.set_official("ours".into());
-    let updated = Rc::new(RefCell::new(Vec::new()));
-    let seen = Rc::clone(&updated);
-    settings.on_update_market(move |name| seen.borrow_mut().push(name.to_string()));
-    for (section, expected) in [("core", 1), ("highlight", 1), ("theme", 1), ("hosting", 0), ("market", 0)] {
-        settings.set_section(section.into());
-        updated.borrow_mut().clear();
-        for button in ElementHandle::find_by_element_type_name(&window, "ActionButton")
-            .filter(|one| one.accessible_label().is_some_and(|text| text == "更新清單"))
-        {
-            button.invoke_accessible_default_action();
-        }
-        assert_eq!(*updated.borrow(), vec!["ours"; expected], "{section}");
-    }
-}
-
-#[test]
-fn a_removed_builtin_is_installed_back_without_the_market() {
-    let window = window();
-    window.set_page(1);
-    let settings = window.global::<Settings<'_>>();
-    settings.set_section("hosting".into());
-    settings.set_market_busy(true);
-    let offer = OfferRow { spec: "GitLab".into(), name: "gitlab".into(), builtin: true, ..OfferRow::default() };
-    settings.set_offers(ModelRc::new(VecModel::from(vec![offer])));
-    let asked = Rc::new(RefCell::new(Vec::new()));
-    let seen = Rc::clone(&asked);
-    settings.on_set_plugin_enabled(move |id, on| seen.borrow_mut().push((id.to_string(), on)));
-    for button in ElementHandle::find_by_element_type_name(&window, "ActionButton")
-        .filter(|one| one.accessible_label().is_some_and(|text| text == "安裝"))
-    {
-        button.invoke_accessible_default_action();
-    }
-    assert_eq!(*asked.borrow(), [("gitlab".to_owned(), true)]);
 }
 
 #[test]

@@ -19,6 +19,8 @@ export component Sidebar inherits Rectangle {
     callback rescan();
     callback settings();
     in property <bool> settings-open;
+    callback plugins();
+    in property <bool> plugins-open;
     callback filter-changed();
     callback row-action(string, string);
 
@@ -146,6 +148,16 @@ export component Sidebar inherits Rectangle {
                 checked: root.settings-open;
                 clicked => {
                     root.settings();
+                }
+            }
+            ActionButton {
+                text: "Plugin";
+                has-icon: true;
+                icon: @image-url("../icons/plugin.svg");
+                kind: ButtonStyle.ghost;
+                checked: root.plugins-open;
+                clicked => {
+                    root.plugins();
                 }
             }
         }

@@ -19,7 +19,7 @@ use super::main::{cards, external};
 use super::ui::{AppWindow, RootRow, Settings};
 use crate::actions::plugins::Kind;
 use crate::actions::{config, worktree};
-use crate::model::settings::PLUGIN_GROUP;
+use crate::model::settings::{PAGES, PLUGIN_GROUP};
 use crate::system::config::{Change, Config, apply};
 use am_core::problem::{Outcome, Problem};
 
@@ -70,6 +70,14 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
     };
     let settings = window.global::<Settings<'_>>();
     let opened = window.get_page() == PAGE_SETTINGS;
+    // 正在改某個資料夾時要去只有全域才有的分頁：先回全域；有沒儲存的改動就留在原地
+    let global = plugin.is_some() || market.is_some() || section.is_some_and(|one| folder::GLOBAL_PAGES.contains(&one));
+    if opened && global && directory.is_none() && gui.settings_target.borrow().is_some() {
+        select(gui, None);
+        if gui.settings_target.borrow().is_some() {
+            return;
+        }
+    }
     let target = gui.settings_target.borrow().clone();
     // 打開設定頁預設看全域；開著的時候換分頁不換層級
     if !opened || directory.is_some() || plugin.is_some() || market.is_some() {
@@ -190,6 +198,21 @@ fn close(gui: &Gui, window: &AppWindow) {
     }
 }
 
+/// 左下角的「設定」與「Plugin」：打開那一邊的分頁，已經在那一邊就離開
+fn toggle(gui: &Gui, window: &AppWindow, plugins: bool) {
+    let in_plugins = window.global::<Settings<'_>>().get_in_plugins();
+    if window.get_page() == PAGE_SETTINGS && in_plugins == plugins {
+        return close(gui, window);
+    }
+    let section = if plugins {
+        Some(PLUGIN_GROUP)
+    } else {
+        // 上次停在 Plugins 底下：回到第一個一般分頁
+        PAGES.first().map(|(id, _)| *id).filter(|_| in_plugins)
+    };
+    show(gui, None, section, None, None);
+}
+
 /// 設定檔在別處改過：這頁沒有改動就重填，有的話只提醒
 pub fn follow(gui: &Gui, window: &AppWindow) {
     let settings = window.global::<Settings<'_>>();
@@ -278,13 +301,8 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     }
     let settings = window.global::<Settings<'_>>();
     // 同一顆「設定」按鈕打開與離開
-    on!(window, on_settings, |target, shown| {
-        if shown.get_page() == PAGE_SETTINGS {
-            close(&target, &shown);
-        } else {
-            show(&target, None, None, None, None);
-        }
-    });
+    on!(window, on_settings, |target, shown| toggle(&target, &shown, false));
+    on!(window, on_plugins, |target, shown| toggle(&target, &shown, true));
     on!(window, on_deselect, |target, shown| {
         if shown.get_page() == PAGE_SETTINGS {
             select(&target, None);
