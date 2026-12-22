@@ -5,7 +5,7 @@
 | 畫面區域 | 有什麼 | 看哪一頁 |
 |---|---|---|
 | 標題列 | 收合左右側欄；依選到的東西出現的動作：開啟 session、開啟終端機（單純的 shell，不是 session）、新增 worktree、設定、用設定的 App 開資料夾；選到 session 時是在終端機查看、停止、移除 | [workspaces](workspaces.md)、[sessions](sessions.md) |
-| 左側欄 | Workspaces：匯入的資料夾、repo、worktree 與 session；左下角是「設定」與「Plugin」 | [workspaces](workspaces.md) |
+| 左側欄 | Workspaces：匯入的資料夾、repo、worktree 與 session；左下角是「設定」、「Plugin」與「快捷鍵」 | [workspaces](workspaces.md) |
 | 中間區 | 資料夾、repo、worktree 頁的歷史 session；session 頁的一問一答與輸入框 | [sessions](sessions.md) |
 | 中間區的檔案畫面 | 檔案內容、diff、commit | [review](review.md) |
 | 右側欄 | 文件、搜尋；在 git repo 裡還有 Git、GitHub 或 GitLab（照 remote）、改動（選到 session 時） | [review](review.md) |

@@ -1,4 +1,4 @@
-//! 設定頁：分頁、匯入的資料夾；列在 `rows`，目前的層級在 `folder`，Plugins 分頁在 `plugins`。儲存走跟命令列 `config` 相同的寫入。
+//! 設定頁：分頁、匯入的資料夾；列在 `rows`，目前的層級在 `folder`，Plugins 分頁在 `plugins`。改了就存，走跟命令列 `config` 相同的寫入。
 
 mod folder;
 mod layers;
@@ -13,16 +13,16 @@ mod themes;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use slint::{ComponentHandle as _, SharedString};
+use slint::{ComponentHandle as _, Model as _, SharedString};
 
 use super::main::events::DIRECTORY_PREFIX;
-use super::main::view::{list, short};
+use super::main::view::{list, short, sync};
 use super::main::{cards, external};
-use super::ui::{AppWindow, RootRow, Scan, Settings};
+use super::ui::{AppWindow, RootRow, Scan, SettingRow, Settings};
 use super::{Gui, addons, restart};
 use crate::actions::plugins::Kind;
 use crate::actions::{config, worktree};
-use crate::model::settings::{GROUPS, PLUGIN_GROUP, is_global};
+use crate::model::settings::{GROUPS, PLUGIN_GROUP, SHORTCUTS, is_global};
 use crate::system::config::{Change, Config, apply};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -49,7 +49,9 @@ fn fill_rows(gui: &Gui, window: &AppWindow) -> Outcome {
     let context = gui.context.borrow();
     let found = config::resolved(&context, folder.as_deref())?;
     let settings = window.global::<Settings<'_>>();
-    settings.set_rows(rows::all(&found, folder.as_deref(), &context.local.home));
+    // 改在原本的列上：剛點進去的欄位才不會因為上一欄存檔而失去焦點
+    let all = rows::all(&found, folder.as_deref(), &context.local.home);
+    sync(&settings.get_rows(), all, PartialEq::eq, |rows| settings.set_rows(rows));
     if !found.problems.is_empty() {
         settings.set_message(found.problems.join("\n").into());
     }
@@ -77,6 +79,8 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
     };
     let settings = window.global::<Settings<'_>>();
     let opened = window.get_page() == PAGE_SETTINGS;
+    // 打到一半就換頁：欄位來不及說它失去焦點
+    let saved = flush(gui, &window);
     // 正在改某個資料夾時要去只有全域才有的分頁：先回全域；有沒儲存的改動就留在原地
     let global = plugin.is_some() || market.is_some() || section.is_some_and(is_global);
     if opened && global && directory.is_none() && gui.settings_target.borrow().is_some() {
@@ -106,7 +110,9 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
     }
     settings.set_market(market.unwrap_or_default().into());
     window.global::<Scan<'_>>().set_open(false);
-    settings.set_message(SharedString::new());
+    if saved {
+        settings.set_message(SharedString::new());
+    }
     window.set_page(PAGE_SETTINGS);
     // 已經在設定頁、層級沒換時不重填整頁，沒儲存的改動才不會掉
     let outcome = if opened && *gui.settings_target.borrow() == target {
@@ -136,7 +142,7 @@ fn highlight(gui: &Gui, window: &AppWindow) {
     gui.refresh();
 }
 
-/// 側欄點了資料夾或 repo（`None` 是點空白處，回到全域）。有沒儲存的改動時不換
+/// 側欄點了資料夾或 repo（`None` 是點空白處，回到全域）。改動存不進去時不換
 pub fn select(gui: &Gui, directory: Option<PathBuf>) {
     let Some(window) = gui.window.upgrade() else {
         return;
@@ -145,10 +151,8 @@ pub fn select(gui: &Gui, directory: Option<PathBuf>) {
         return;
     }
     let settings = window.global::<Settings<'_>>();
-    if !rows::changes(&window).is_ok_and(|found| found.is_empty()) {
-        settings.set_message(
-            tr("This page has unsaved changes. Save them, or press Settings again to discard them").into(),
-        );
+    // 上一層還有存不進去的：留在原地，原因已經寫在頁面上
+    if !flush(gui, &window) {
         return;
     }
     gui.settings_target.replace(directory);
@@ -166,22 +170,6 @@ fn remove_worktree(gui: &Gui, window: &AppWindow, path: &str) {
     window.invoke_remove_worktree();
 }
 
-/// 設定裡「新增 worktree…」：回主畫面開同一個對話框，先選好這個層級的第一個 repo（對話框裡可以換）
-fn add_worktree(gui: &Gui, window: &AppWindow) {
-    let folder = gui.settings_target.borrow().clone();
-    let first = {
-        let snapshot = gui.snapshot.borrow();
-        let mut inside = snapshot.worktrees.keys().filter(|one| folder.as_ref().is_none_or(|at| one.starts_with(at)));
-        inside.next().cloned()
-    };
-    let Some(repository) = first else {
-        return window.global::<Settings<'_>>().set_message(tr("There is no git repo here").into());
-    };
-    leave(window);
-    gui.select_now(&format!("{DIRECTORY_PREFIX}{}", repository.display()));
-    window.invoke_new_worktree();
-}
-
 fn trust(gui: &Gui, window: &AppWindow) {
     let Some(folder) = gui.settings_target.borrow().clone() else {
         return;
@@ -196,9 +184,9 @@ pub fn leave(window: &AppWindow) {
     window.set_page(0);
 }
 
-/// 離開設定頁：沒有改動直接離開，有的話先問要不要放棄
+/// 離開設定頁：還有存不進去的改動就先問要不要放棄
 fn close(gui: &Gui, window: &AppWindow) {
-    if rows::changes(window).is_ok_and(|found| found.is_empty()) {
+    if flush(gui, window) {
         leave(window);
         // 側欄馬上換回完整的樹與主畫面的選取
         gui.refresh();
@@ -206,23 +194,33 @@ fn close(gui: &Gui, window: &AppWindow) {
         super::dialogs::ask_confirm(
             gui,
             window,
-            [tr("Discard changes"), tr("This page has unsaved changes. Discard them?"), "", tr("Discard")],
+            [tr("Discard changes"), tr("Some changes could not be saved. Discard them?"), "", tr("Discard")],
             super::dialogs::Confirm::DiscardSettings,
         );
     }
 }
 
-/// 左下角的「設定」與「Plugin」：打開那一邊的分頁，已經在那一邊就離開
-fn toggle(gui: &Gui, window: &AppWindow, plugins: bool) {
-    let in_plugins = window.global::<Settings<'_>>().get_in_plugins();
-    if window.get_page() == PAGE_SETTINGS && in_plugins == plugins {
+/// 現在停在左下角哪一顆按鈕的頁面：Plugins 底下的、快捷鍵，空的是其他設定
+fn side(window: &AppWindow) -> &'static str {
+    let settings = window.global::<Settings<'_>>();
+    match settings.get_section().as_str() {
+        SHORTCUTS => SHORTCUTS,
+        _ if settings.get_in_plugins() => PLUGIN_GROUP,
+        _ => "",
+    }
+}
+
+/// 左下角的「設定」「Plugin」「快捷鍵」：打開那一邊的分頁，已經在那一邊就離開
+fn toggle(gui: &Gui, window: &AppWindow, wanted: &str) {
+    let now = side(window);
+    if window.get_page() == PAGE_SETTINGS && now == wanted {
         return close(gui, window);
     }
-    let section = if plugins {
-        Some(PLUGIN_GROUP)
+    let section = if wanted.is_empty() {
+        // 上次停在另外兩邊：回到第一個一般分頁
+        GROUPS.first().map(|group| group.id).filter(|_| !now.is_empty())
     } else {
-        // 上次停在 Plugins 底下：回到第一個一般分頁
-        GROUPS.first().map(|group| group.id).filter(|_| in_plugins)
+        Some(wanted)
     };
     show(gui, None, section, None, None);
 }
@@ -247,7 +245,7 @@ pub fn relabel(gui: &Gui) {
     let Some(window) = gui.window.upgrade().filter(|window| window.get_page() == PAGE_SETTINGS) else {
         return;
     };
-    let edited = window.global::<Settings<'_>>().get_rows();
+    let edited: Vec<SettingRow> = window.global::<Settings<'_>>().get_rows().iter().collect();
     if let Err(problem) = fill(gui, &window) {
         gui.say(&problem.to_string());
     }
@@ -276,12 +274,46 @@ fn finish(gui: &Gui, window: &AppWindow, outcome: Outcome, done: &str) {
     }
 }
 
-fn save(gui: &Gui, window: &AppWindow) {
+/// 把這一頁改過的存起來；沒改就什麼都不做。存不進去時原因寫在頁面上，改的內容留著，回傳 `false`
+pub fn flush(gui: &Gui, window: &AppWindow) -> bool {
+    let found = match rows::changes(window) {
+        Ok(found) if found.is_empty() => return true,
+        found => found.map_err(Problem::Refused),
+    };
     let folder = gui.settings_target.borrow().clone();
-    let outcome = rows::changes(window).map_err(Problem::Refused).and_then(|found| {
+    let outcome = found.and_then(|found| {
         folder.as_ref().map_or_else(|| write(gui, &found), |one| config::set(&gui.context.borrow(), one, &found))
     });
-    finish(gui, window, outcome, tr("Saved"));
+    let settings = window.global::<Settings<'_>>();
+    let refilled = outcome.and_then(|()| {
+        settings.set_message(SharedString::new());
+        fill_rows(gui, window)?;
+        layers::fill(gui, window)
+    });
+    if let Err(problem) = refilled {
+        settings.set_message(problem.to_string().into());
+        if window.get_page() != PAGE_SETTINGS {
+            gui.say(&problem.to_string());
+        }
+        return false;
+    }
+    folder::fill(gui, window);
+    true
+}
+
+/// 放棄存不進去的改動，離開
+pub fn discard(gui: &Gui, window: &AppWindow) {
+    if let Err(problem) = fill_rows(gui, window) {
+        gui.say(&problem.to_string());
+    }
+    leave(window);
+}
+
+fn add_root(gui: &Gui, window: &AppWindow) {
+    if let Some(path) = rfd::FileDialog::new().pick_folder() {
+        let outcome = worktree::add_root(&gui.context.borrow(), &path);
+        change_roots(gui, window, outcome);
+    }
 }
 
 fn change_roots(gui: &Gui, window: &AppWindow, outcome: Outcome) {
@@ -345,8 +377,9 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     }
     let settings = window.global::<Settings<'_>>();
     // 同一顆「設定」按鈕打開與離開
-    on!(window, on_settings, |target, shown| toggle(&target, &shown, false));
-    on!(window, on_plugins, |target, shown| toggle(&target, &shown, true));
+    on!(window, on_settings, |target, shown| toggle(&target, &shown, ""));
+    on!(window, on_plugins, |target, shown| toggle(&target, &shown, PLUGIN_GROUP));
+    on!(window, on_shortcuts, |target, shown| toggle(&target, &shown, SHORTCUTS));
     on!(window, on_deselect, |target, shown| {
         if shown.get_page() == PAGE_SETTINGS {
             select(&target, None);
@@ -358,31 +391,30 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     locales::bind(window, gui);
     on!(settings, on_restart, |target, _shown| restart::ask(&target));
     on!(settings, on_trust_folder, |target, shown| trust(&target, &shown));
-    on!(settings, on_add_worktree, |target, shown| add_worktree(&target, &shown));
     on!(settings, on_remove_worktree, |target, shown, path| remove_worktree(&target, &shown, &path));
-    on!(settings, on_save, |target, shown| save(&target, &shown));
-    on!(settings, on_reload, |target, shown| finish(&target, &shown, Ok(()), ""));
+    on!(settings, on_save, |target, shown| flush(&target, &shown));
     on!(settings, on_show_section, |target, _shown, section| show(&target, None, Some(&section), None, None));
-    on!(settings, on_filter_plugins, |target, shown| {
-        plugins::filter(&target, &shown);
-    });
-    on!(settings, on_open_plugin, |target, shown, id| {
-        plugins::open(&target, &shown, &id);
-    });
+    on!(settings, on_filter_plugins, |target, shown| plugins::filter(&target, &shown));
+    on!(settings, on_open_plugin, |target, shown, id| plugins::open(&target, &shown, &id));
     on!(settings, on_set_plugin_enabled, |target, shown, id, enabled| {
         plugins::set_enabled(&target, &shown, &[id.to_string()], enabled);
     });
-    on!(settings, on_set_grant, |target, shown, id, permission, on| {
-        plugins::set_grant(&target, &shown, &id, &permission, on);
+    on!(settings, on_set_grant, |target, shown, id, permission, on| plugins::set_grant(
+        &target,
+        &shown,
+        &id,
+        &permission,
+        on
+    ));
+    on!(settings, on_reset, |target, shown, key| {
+        rows::reset(&shown, &key);
+        flush(&target, &shown);
     });
-    on!(settings, on_reset, |_target, shown, key| rows::reset(&shown, &key));
-    on!(settings, on_pick_app, |_target, shown, key| rows::pick_app(&shown, &key));
-    on!(settings, on_add_root, |target, shown| {
-        if let Some(path) = rfd::FileDialog::new().pick_folder() {
-            let outcome = worktree::add_root(&target.context.borrow(), &path);
-            change_roots(&target, &shown, outcome);
-        }
+    on!(settings, on_pick_app, |target, shown, key| {
+        rows::pick_app(&shown, &key);
+        flush(&target, &shown);
     });
+    on!(settings, on_add_root, |target, shown| add_root(&target, &shown));
     on!(settings, on_remove_root, |target, shown, path| {
         let outcome = worktree::remove_root(&target.context.borrow(), Path::new(path.as_str()));
         change_roots(&target, &shown, outcome);

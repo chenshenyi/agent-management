@@ -1,15 +1,18 @@
 # 設定
 
-左下角的「設定」按鈕打開設定頁，旁邊的「Plugin」直接到 Plugins 底下的分頁，再按一次離開。
+左下角的「設定」按鈕打開設定頁，旁邊的「Plugin」直接到 Plugins 底下的分頁，「快捷鍵」列出視窗裡能用的按鍵；再按一次離開。側欄窄的時候「快捷鍵」與「Plugin」依序只顯示圖示。
+改了就存，沒有儲存鈕：選項、「預設」與選 App 按了馬上存，文字欄位在離開欄位或按 Enter 時存。存不進去的（例如格式不對）會寫出原因並留著你打的字，
+離開設定頁時問要不要放棄。用 Cmd+Q 直接結束時，還沒離開的那一格不會存。
+
 也可以用 `config` 命令，或直接改 `~/.config/agent-management/config.toml`（視窗存檔時保留你寫的註解）。
 
 分頁列在右側欄，相關的收在同一組，點標題是那一組的第一頁：Agent（背景執行、Commit 訊息）、開啟方式（終端機、資料夾與檔案）、
-Workspaces（匯入的資料夾、Worktree）、[Plugins](plugins.md)（核心 plugin、Git 倉庫、語法上色、主題、語系、市集）、關於。切分頁時還沒儲存的改動會留著。
+Workspaces（匯入的資料夾、Worktree）、[Plugins](plugins.md)（核心 plugin、Git 倉庫、語法上色、主題、語系、市集）、快捷鍵、關於。
 
 清單上方的搜尋框找分頁、設定與 plugin：名稱、說明、代號（例：`claude.model`）與英文原文都算，打幾個字就要全部出現。
 點一項（或按 Enter 開第一項）跳過去，是設定就標出那一列並捲到看得到。改某個資料夾時只找資料夾能改的。命令列是 `config search <字>…`。
 
-Worktree 分頁列出這個層級的 worktree，可以新增、移除。
+Worktree 分頁列出這個層級的 worktree，可以移除；新增在主畫面的標題列（見 [workspaces](workspaces.md)）。
 
 ## 全部的設定
 

@@ -1,0 +1,40 @@
+// 設定的「快捷鍵」頁：看得到有哪些，不能改
+
+import { Settings } from "state.slint";
+import { Divider } from "row.slint";
+import { Theme } from "../../theme.slint";
+import { Card } from "../../controls/card.slint";
+import { Body, Subheading } from "../../controls/field.slint";
+
+export component ShortcutsSection inherits VerticalLayout {
+    spacing: Theme.space-s;
+    for group in Settings.shortcuts: VerticalLayout {
+        spacing: Theme.space-s;
+        Subheading { text: group.title; }
+        Card {
+            VerticalLayout {
+                for row[index] in group.rows: VerticalLayout {
+                    if index > 0: Divider { }
+                    HorizontalLayout {
+                        padding: 10px;
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: Theme.space-m;
+                        Text {
+                            width: 170px;
+                            text: row.keys;
+                            color: Theme.text;
+                            font-size: Theme.font-body;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                        Body {
+                            text: row.action;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

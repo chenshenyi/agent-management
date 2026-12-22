@@ -189,6 +189,8 @@ enum Action {
     /// Language of the app: list, switch
     #[command(subcommand)]
     Language(language::Language),
+    /// List the keyboard shortcuts of the window
+    Shortcuts,
     /// List where this app keeps its files on this computer
     Paths,
     /// Control the open window
@@ -232,14 +234,15 @@ pub fn parse() -> Cli {
     Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit())
 }
 
+/// 把舊格式的紀錄搬到新的；hook 每次 agent 停下都跑，不做搬移
+fn migrate(context: &Context, command: Option<&Action>) -> Option<Problem> {
+    if matches!(command, Some(Action::Hook { .. })) { None } else { context.store.migrate().err() }
+}
+
 /// `problem` 是設定檔讀不進來的原因：改設定的命令那時也要能用
 pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
     let output = Output::new(cli.json);
-    // hook 每次 agent 停下都跑，不做搬移
-    let migration = match cli.command {
-        Some(Action::Hook { .. }) => None,
-        _ => context.store.migrate().err(),
-    };
+    let migration = migrate(context, cli.command.as_ref());
     let Some(action) = cli.command else {
         return gui::run(context.clone(), problem.or(migration));
     };
@@ -288,6 +291,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Plugin(action) => plugin::run(context, output, action),
         Action::Language(action) => language::run(context, output, action),
         Action::Theme(action) => theme::run(context, output, action),
+        Action::Shortcuts => settings::shortcuts(output),
         Action::Paths => settings::paths(context, output),
         Action::Ui(action) => panel::ui(context, action),
         Action::Probe => probe::probe(context, output),
@@ -303,7 +307,11 @@ fn start_check(action: &Action, problem: Option<Problem>, migration: Option<Prob
         Output::warn(&trf!("Could not migrate old data: {failure}", failure));
     }
     match problem {
-        Some(problem) if !matches!(action, Action::Config { .. } | Action::Paths | Action::Hook { .. }) => Err(problem),
+        Some(problem)
+            if !matches!(action, Action::Config { .. } | Action::Paths | Action::Shortcuts | Action::Hook { .. }) =>
+        {
+            Err(problem)
+        }
         Some(_) | None => Ok(()),
     }
 }

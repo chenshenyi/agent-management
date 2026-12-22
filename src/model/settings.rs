@@ -49,7 +49,7 @@ const fn group(id: &'static str, title: Msg, pages: &'static [(&'static str, Msg
     Group { id, title, pages }
 }
 
-pub const GROUPS: [Group; 5] = [
+pub const GROUPS: [Group; 6] = [
     group("agent", fixed("Agent"), &[("run", msg("Background runs")), ("commit", msg("Commit messages"))]),
     group("opening", msg("Open with"), &[("terminal", msg("Terminal")), ("open", msg("Folders and files"))]),
     group("workspaces", fixed("Workspaces"), &[("roots", msg("Imported folders")), ("worktree", fixed("Worktree"))]),
@@ -65,10 +65,12 @@ pub const GROUPS: [Group; 5] = [
             ("market", msg("Marketplaces")),
         ],
     ),
+    group(SHORTCUTS, msg("Keyboard shortcuts"), &[]),
     group("about", msg("About"), &[]),
 ];
 
 pub const PLUGIN_GROUP: &str = "plugins";
+pub const SHORTCUTS: &str = "shortcuts";
 
 /// 只在全域看得到的分頁；群組是底下全部都只在全域
 pub fn is_global(page: &str) -> bool {

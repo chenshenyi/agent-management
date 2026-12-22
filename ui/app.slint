@@ -9,7 +9,7 @@ import { ChooseDialog } from "dialogs/choose.slint";
 import { PromptDialog } from "dialogs/prompt.slint";
 import { SettingsPage } from "pages/settings/page.slint";
 import { SettingsNav } from "pages/settings/nav.slint";
-import { GrantRow, MarketRow, OfferRow, OfferGroup, ThemeRow, PageRow, PluginRow, RootRow, SettingRow, Settings, WorktreeLine, LayerCell, LayerColumn, LayerRow } from "pages/settings/state.slint";
+import { GrantRow, MarketRow, OfferRow, OfferGroup, ThemeRow, PageRow, PluginRow, RootRow, SettingRow, Settings, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup } from "pages/settings/state.slint";
 import { Scan, ScanRow } from "pages/settings/scan.slint";
 import { WorktreeDialog } from "dialogs/worktree.slint";
 import { DirectoryPane } from "pages/directory.slint";
@@ -33,7 +33,7 @@ import { QueuePick } from "pages/conversation/queued.slint";
 import { Conversation, TurnEntry } from "pages/conversation/turns.slint";
 import { MarkdownBlock, MarkdownColumn, Reply } from "pages/conversation/markdown.slint";
 
-export { TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
+export { TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -61,6 +61,7 @@ export component AppWindow inherits Window {
     callback rescan();
     callback settings();
     callback plugins();
+    callback shortcuts();
     callback open-session();
     callback open-terminal();
     callback new-worktree();
@@ -110,6 +111,12 @@ export component AppWindow inherits Window {
 
     init => {
         Quote.available = self.detail.id != "";
+    }
+    // 從別的路離開設定頁（側欄、用量、檔案）時，打到一半的欄位也要存；沒有改動就什麼都不做
+    changed page => {
+        if root.page != 1 {
+            Settings.save();
+        }
     }
     changed detail => {
         Quote.available = self.detail.id != "";
@@ -182,13 +189,17 @@ export component AppWindow inherits Window {
             rescan => {
                 root.rescan();
             }
-            settings-open: root.page == 1 && !Settings.in-plugins;
+            settings-open: root.page == 1 && !Settings.in-plugins && Settings.section != "shortcuts";
             settings => {
                 root.settings();
             }
             plugins-open: root.page == 1 && Settings.in-plugins;
             plugins => {
                 root.plugins();
+            }
+            shortcuts-open: root.page == 1 && Settings.section == "shortcuts";
+            shortcuts => {
+                root.shortcuts();
             }
             Resizer {
                 x: parent.width - self.width;

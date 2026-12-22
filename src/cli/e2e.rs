@@ -47,6 +47,16 @@ mod end_to_end {
     }
 
     #[test]
+    fn the_shortcuts_are_listed_with_their_place() {
+        let root = TempDir::new().unwrap();
+        let rows = json(root.path(), &["shortcuts", "--json"]);
+        let rows = rows.as_array().unwrap();
+        let send = rows.iter().find(|one| one["place"] == "Message box" && one["keys"] == "Shift+Enter");
+        assert!(send.is_some_and(|one| one["action"].as_str().unwrap().starts_with("Send")), "{rows:?}");
+        assert!(run(root.path(), &["shortcuts"]).status.success());
+    }
+
+    #[test]
     fn every_location_follows_the_xdg_variables() {
         let root = TempDir::new().unwrap();
         let paths = json(root.path(), &["paths", "--json"]);

@@ -5,11 +5,12 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
-use slint::{Color, ComponentHandle as _, LogicalSize, ModelRc, VecModel};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{Color, ComponentHandle as _, LogicalPosition, LogicalSize, Model as _, ModelRc, SharedString, VecModel};
 
 use super::{HIT, window};
 use crate::gui::ui::{HitRow, Inspector, MarketRow, OfferRow, PageRow, PluginRow, SettingRow, Settings, ThemeRow};
-use crate::model::settings::{GROUPS, PLUGIN_GROUP};
+use crate::model::settings::{GROUPS, PLUGIN_GROUP, SHORTCUTS};
 
 #[test]
 fn ticking_a_plugin_row_does_not_open_it_and_survives_counting() {
@@ -143,7 +144,7 @@ fn the_plugin_button_lights_up_on_every_page_under_plugins() {
     let lit = |name: &str| {
         let buttons = ElementHandle::find_by_accessible_label(&window, name);
         buttons
-            .filter(|one| one.type_name().is_some_and(|kind| kind == "ActionButton"))
+            .filter(|one| one.type_name().is_some_and(|kind| kind == "ActionButton" || kind == "IconButton"))
             .any(|one| one.accessible_checked() == Some(true))
     };
     for group in GROUPS {
@@ -151,7 +152,9 @@ fn the_plugin_button_lights_up_on_every_page_under_plugins() {
         for (id, _) in if group.pages.is_empty() { &own } else { group.pages } {
             window.global::<Settings<'_>>().set_section((*id).into());
             let under = group.id == PLUGIN_GROUP;
-            assert_eq!((lit("Plugin"), lit("Settings")), (under, !under), "{id}");
+            let keys = *id == SHORTCUTS;
+            let expected = (under, keys, !under && !keys);
+            assert_eq!((lit("Plugin"), lit("Shortcuts"), lit("Settings")), expected, "{id}");
         }
     }
 }
@@ -165,8 +168,7 @@ fn the_buttons_of_a_setting_stay_inside_the_card() {
     window.global::<Inspector<'_>>().set_right_width(420.0);
     let settings = window.global::<Settings<'_>>();
     settings.set_section("open".into());
-    for (folder, reset, last) in [("", false, "default"), ("", true, "Default on save"), ("/f", false, "Inherit again")]
-    {
+    for (folder, reset, last) in [("", false, "default"), ("/f", false, "Inherit again")] {
         let help = "Opens plain text files when no app is set for the extension; follows the system default when empty";
         let row = SettingRow {
             label: "Plain text files".into(),
@@ -316,5 +318,75 @@ fn every_theme_row_lines_up() {
         let found = columns("ActionButton", labels);
         assert_eq!(found.len(), count, "{labels:?}");
         assert!(found.iter().all(|one| Some(one) == found.first()), "{labels:?}: {found:?}");
+    }
+}
+
+/// 沒有儲存鈕：離開欄位或按 Enter 就存，打字途中不存；存檔重填這幾列時，剛點進去的欄位不能失去焦點
+#[test]
+fn a_field_is_saved_when_it_is_left() {
+    let window = window();
+    window.set_page(1);
+    let settings = window.global::<Settings<'_>>();
+    settings.set_section("run".into());
+    let row = |key: &str| SettingRow { key: key.into(), section: "run".into(), ..SettingRow::default() };
+    settings.set_rows(ModelRc::new(VecModel::from(vec![row("a"), row("b")])));
+    let saved = Rc::new(RefCell::new(Vec::new()));
+    let (seen, weak) = (Rc::clone(&saved), window.as_weak());
+    settings.on_save(move || {
+        let rows = weak.unwrap().global::<Settings<'_>>().get_rows();
+        seen.borrow_mut().push(rows.iter().map(|one| one.text.to_string()).collect::<Vec<_>>());
+        // 跟真的一樣：存好後整份重填
+        for index in 0..rows.row_count() {
+            let filled = SettingRow { is_default: true, ..rows.row_data(index).unwrap() };
+            rows.set_row_data(index, filled);
+        }
+    });
+    let page = ElementHandle::find_by_element_type_name(&window, "SettingsPage").next().unwrap();
+    let press = |key: SharedString| window.window().dispatch_event(WindowEvent::KeyPressed { text: key });
+    let enter = |index: usize| {
+        let field = page.query_descendants().match_type_name("TextField").find_all().into_iter().nth(index).unwrap();
+        let (corner, size) = (field.absolute_position(), field.size());
+        let position = LogicalPosition::new(corner.x + size.width / 2.0, corner.y + size.height / 2.0);
+        let left = PointerEventButton::Left;
+        window.window().dispatch_event(WindowEvent::PointerPressed { position, button: left });
+        window.window().dispatch_event(WindowEvent::PointerReleased { position, button: left });
+        mock_elapsed_time(Duration::from_millis(20));
+    };
+    enter(0);
+    press("x".into());
+    press("y".into());
+    assert!(saved.borrow().is_empty(), "nothing is saved while typing");
+    enter(1);
+    assert_eq!(*saved.borrow(), [["xy", ""]]);
+    press("z".into());
+    press(Key::Return.into());
+    assert_eq!(saved.borrow().last().unwrap(), &["xy", "z"]);
+    let buttons = ElementHandle::find_by_accessible_label(&window, "Save").count();
+    assert_eq!(buttons, 0);
+}
+
+/// 左下角三顆按鈕：放不下時只留圖示，不能跑出側欄，也不能把字截短
+#[test]
+fn the_buttons_under_the_sidebar_fit_at_every_width() {
+    let window = window();
+    for (width, named) in [(200.0, 1), (520.0, 3)] {
+        window.global::<Inspector<'_>>().set_left_width(width);
+        let bar = ElementHandle::find_by_element_type_name(&window, "Sidebar").next().unwrap();
+        let edge = bar.absolute_position().x + bar.size().width;
+        let shown = |kind: &str| {
+            let found = bar.query_descendants().match_type_name(kind).find_all().into_iter();
+            found
+                .filter(|one| {
+                    one.accessible_label()
+                        .is_some_and(|label| ["Settings", "Plugin", "Shortcuts"].contains(&label.as_str()))
+                })
+                .collect::<Vec<_>>()
+        };
+        let (buttons, icons) = (shown("ActionButton"), shown("IconButton"));
+        assert_eq!((buttons.len(), icons.len()), (named, 3 - named), "{width}");
+        for one in buttons.iter().chain(&icons) {
+            let end = one.absolute_position().x + one.size().width;
+            assert!(end <= edge && one.size().width >= HIT, "{:?} ends at {end}/{edge}", one.accessible_label());
+        }
     }
 }

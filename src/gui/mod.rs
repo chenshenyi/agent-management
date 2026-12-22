@@ -431,6 +431,12 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     gui.rescan();
     let _ticking = ticking(&gui);
     window.run().map_err(failed)?;
+    finish(&gui, &window)
+}
+
+/// 視窗關了：存設定頁打到一半的欄位；是按「重新啟動」關的就再開
+fn finish(gui: &Gui, window: &AppWindow) -> Outcome {
+    settings::flush(gui, window);
     if gui.restart.get() { restart::spawn() } else { Ok(()) }
 }
 

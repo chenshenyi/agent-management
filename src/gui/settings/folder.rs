@@ -6,10 +6,11 @@ use slint::{ComponentHandle as _, SharedString};
 
 use super::super::Gui;
 use super::super::main::view::{list, short};
-use super::super::ui::{AppWindow, PageRow, Settings, WorktreeLine};
+use super::super::ui::{AppWindow, PageRow, Settings, ShortcutGroup, ShortcutRow, WorktreeLine};
 use super::search;
 use crate::actions::config::{self, Folder};
 use crate::model::settings::{GROUPS, is_global};
+use crate::model::shortcuts::{PLACES, Place, Shortcut};
 
 /// 群組換成底下第一個看得到的分頁；`folder` 是在改某個資料夾的設定
 pub fn landing(page: &str, folder: bool) -> &str {
@@ -35,6 +36,16 @@ fn listed(folder: bool) -> Vec<PageRow> {
     rows
 }
 
+/// 「快捷鍵」頁的內容
+fn shortcuts() -> Vec<ShortcutGroup> {
+    let row = |one: &Shortcut| ShortcutRow { keys: one.keys.tr().into(), action: one.action.tr().into() };
+    let group = |place: &Place| ShortcutGroup {
+        title: place.title.tr().into(),
+        rows: list(place.shortcuts.iter().map(row).collect()),
+    };
+    PLACES.iter().map(group).collect()
+}
+
 /// 分頁清單；在資料夾模式停在全域分頁時換到第一個
 pub fn pages(window: &AppWindow, folder: Option<&Path>) {
     let settings = window.global::<Settings<'_>>();
@@ -42,6 +53,7 @@ pub fn pages(window: &AppWindow, folder: Option<&Path>) {
         settings.set_section("run".into());
     }
     settings.set_pages(list(listed(folder.is_some())));
+    settings.set_shortcuts(list(shortcuts()));
 }
 
 /// 這個層級的 worktree：資料夾底下全部 repo 的，全域是全部

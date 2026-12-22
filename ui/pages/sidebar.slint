@@ -6,6 +6,38 @@ import { Inspector } from "inspector/state.slint";
 import { FilterButton } from "filters.slint";
 import { TreeRow } from "tree.slint";
 
+component Measured inherits Text {
+    x: 0;
+    y: 0;
+    visible: false;
+    font-size: Theme.font-body;
+    font-weight: 500;
+}
+
+// 左下角的按鈕：放得下時帶名稱，否則只有圖示
+component CornerButton inherits HorizontalLayout {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> named;
+    in property <bool> checked;
+    callback clicked();
+    if root.named: ActionButton {
+        text: root.text;
+        has-icon: true;
+        icon: root.icon;
+        kind: ButtonStyle.ghost;
+        checked: root.checked;
+        clicked => { root.clicked(); }
+    }
+    if !root.named: IconButton {
+        icon: root.icon;
+        label: root.text;
+        checked: root.checked;
+        y: (parent.height - self.height) / 2;
+        clicked => { root.clicked(); }
+    }
+}
+
 export component Sidebar inherits Rectangle {
     in property <[Row]> rows;
     in property <string> selected;
@@ -21,10 +53,21 @@ export component Sidebar inherits Rectangle {
     in property <bool> settings-open;
     callback plugins();
     in property <bool> plugins-open;
+    callback shortcuts();
+    in property <bool> shortcuts-open;
     callback filter-changed();
     callback row-action(string, string);
 
     background: Theme.sidebar;
+
+    // 放不下時依序只留圖示：先快捷鍵，再 Plugin。寬度看使用者拖曳的設定、用看不見的字量：直接量側欄與按鈕會繞回自己。
+    // 49px 是帶名稱的按鈕的左右留白、圖示與間距，20px 是側欄的左右留白
+    private property <length> spare: Inspector.left-width - 20px - settings-name.preferred-width - plugins-name.preferred-width - 2 * 49px;
+    private property <bool> all-named: root.spare >= shortcuts-name.preferred-width + 49px;
+    private property <bool> two-named: root.spare >= Theme.control-height;
+    settings-name := Measured { text: @tr("Settings"); }
+    plugins-name := Measured { text: "Plugin"; }
+    shortcuts-name := Measured { text: @tr("Shortcuts"); }
 
     VerticalLayout {
         padding: 10px;
@@ -150,14 +193,22 @@ export component Sidebar inherits Rectangle {
                     root.settings();
                 }
             }
-            ActionButton {
+            CornerButton {
                 text: "Plugin";
-                has-icon: true;
                 icon: @image-url("../icons/plugin.svg");
-                kind: ButtonStyle.ghost;
+                named: root.two-named;
                 checked: root.plugins-open;
                 clicked => {
                     root.plugins();
+                }
+            }
+            CornerButton {
+                text: @tr("Shortcuts");
+                icon: @image-url("../icons/keyboard.svg");
+                named: root.all-named;
+                checked: root.shortcuts-open;
+                clicked => {
+                    root.shortcuts();
                 }
             }
         }

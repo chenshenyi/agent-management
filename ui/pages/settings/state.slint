@@ -12,7 +12,7 @@ export struct SettingRow {
     is-default: bool,
     // 頁面填入時的值；跟它不同才算改過
     loaded: string,
-    // 按了「預設」還沒儲存
+    // 按了「預設」，等著存
     reset: bool,
     // 在哪個分頁、屬於哪個 plugin；是不是那個分頁（plugin）的第一列（上面不畫分隔線）
     section: string,
@@ -148,7 +148,19 @@ export struct WorktreeLine {
     branch: string,
 }
 
+// 快捷鍵頁：在哪裡有效一組，一列是按鍵與它做什麼
+export struct ShortcutRow {
+    keys: string,
+    action: string,
+}
+
+export struct ShortcutGroup {
+    title: string,
+    rows: [ShortcutRow],
+}
+
 export global Settings {
+    in property <[ShortcutGroup]> shortcuts;
     // 全部設定在同一份清單，畫面挑要顯示的：切分頁時沒儲存的改動還在
     in-out property <[SettingRow]> rows;
     in property <[PageRow]> pages;
@@ -244,12 +256,10 @@ export global Settings {
     in property <string> untrusted;
     callback trust-folder();
     in property <[WorktreeLine]> worktrees;
-    callback add-worktree();
     callback remove-worktree(string);
 
+    // 改了就叫：只寫跟載入時不同的列
     callback save();
-    callback reload();
-    // 離開設定頁；有還沒儲存的改動才會問要不要放棄
     callback reset(string);
     callback pick-app(string);
     callback remove-root(string);

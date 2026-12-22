@@ -89,7 +89,7 @@ fn confirm_action(gui: &Gui) {
         Confirm::DiscardSettings => {
             if let Some(shown) = gui.window.upgrade() {
                 close(&shown);
-                settings::leave(&shown);
+                settings::discard(gui, &shown);
             }
         }
         Confirm::Restart => {

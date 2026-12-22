@@ -7,6 +7,7 @@ import { Scan, ScanSection } from "scan.slint";
 import { MarketSection } from "market.slint";
 import { ThemesSection } from "themes.slint";
 import { LocalesSection, RestartCard } from "locales.slint";
+import { ShortcutsSection } from "shortcuts.slint";
 import { LayersNote, LayersTable } from "layers.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
@@ -33,11 +34,12 @@ export component SettingsPage inherits Rectangle {
         x: (parent.width - self.width) / 2;
         spacing: 8px;
 
-        // 沒有標題：左側欄選到的資料夾就是現在改的對象；這一列是檢視切換與儲存
+        // 沒有標題：左側欄選到的資料夾就是現在改的對象；這一列是檢視切換（改了就存，沒有儲存鈕）
         property <bool> plain: Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open";
-        HorizontalLayout {
+        if column.plain: HorizontalLayout {
+            alignment: start;
             spacing: 8px;
-            if column.plain: ActionButton {
+            ActionButton {
                 text: @tr("settings" => "Current");
                 kind: ButtonStyle.ghost;
                 checked: !Settings.layered;
@@ -45,22 +47,12 @@ export component SettingsPage inherits Rectangle {
                     Settings.layered = false;
                 }
             }
-            if column.plain: ActionButton {
+            ActionButton {
                 text: @tr("By layer");
                 kind: ButtonStyle.ghost;
                 checked: Settings.layered;
                 clicked => {
                     Settings.layered = true;
-                }
-            }
-            Rectangle {
-                horizontal-stretch: 1;
-            }
-            ActionButton {
-                text: @tr("Save");
-                kind: ButtonStyle.primary;
-                clicked => {
-                    Settings.save();
                 }
             }
         }
@@ -108,15 +100,6 @@ export component SettingsPage inherits Rectangle {
                 if Settings.section == "theme" && Settings.plugin.id == "": ThemesSection { }
                 if Settings.section == "locale" && Settings.plugin.id == "": LocalesSection { }
 
-                if Settings.section == "worktree": HorizontalLayout {
-                    alignment: start;
-                    ActionButton {
-                        text: @tr("New worktree…");
-                        clicked => {
-                            Settings.add-worktree();
-                        }
-                    }
-                }
                 if Settings.section == "worktree": Card {
                     VerticalLayout {
                         if Settings.worktrees.length == 0: HorizontalLayout {
@@ -192,6 +175,7 @@ export component SettingsPage inherits Rectangle {
                     }
                 }
 
+                if Settings.section == "shortcuts": ShortcutsSection { }
                 if Settings.section == "about": Card {
                     VerticalLayout {
                         padding: 12px;

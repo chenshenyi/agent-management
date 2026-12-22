@@ -8,4 +8,5 @@ pub mod plugins;
 pub mod quick;
 pub mod session;
 pub mod settings;
+pub mod shortcuts;
 pub mod workspace;

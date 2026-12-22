@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString};
+use slint::{ComponentHandle as _, Model as _, SharedString};
 
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, SettingRow, Settings};
@@ -79,7 +79,7 @@ fn row(config: &Config, key: &str, home: &Path) -> SettingRow {
 }
 
 /// 全部設定的列，照定義表的順序；第一列的標記讓畫面知道哪裡不畫分隔線
-pub fn all(found: &Resolved, folder: Option<&Path>, home: &Path) -> ModelRc<SettingRow> {
+pub fn all(found: &Resolved, folder: Option<&Path>, home: &Path) -> Vec<SettingRow> {
     let config = &found.config;
     let mut sections = BTreeSet::new();
     let mut plugins = BTreeSet::new();
@@ -99,7 +99,7 @@ pub fn all(found: &Resolved, folder: Option<&Path>, home: &Path) -> ModelRc<Sett
             .into();
         row
     });
-    list(rows.collect())
+    rows.collect()
 }
 
 /// 一列目前的值
@@ -141,8 +141,8 @@ pub fn changes(window: &AppWindow) -> Result<Vec<Change>, String> {
 }
 
 /// 整頁重填之後，把重填前改過、還沒儲存的放回去。比索引不比文字：語系換了，選項的字也換了
-pub fn keep_edits(window: &AppWindow, before: &ModelRc<SettingRow>) {
-    for old in before.iter() {
+pub fn keep_edits(window: &AppWindow, before: &[SettingRow]) {
+    for old in before {
         update_row(window, &old.key, |row| {
             if row.loaded == old.loaded && row.choices.row_count() == old.choices.row_count() {
                 row.text = old.text.clone();
