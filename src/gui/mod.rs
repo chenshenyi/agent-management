@@ -229,8 +229,9 @@ impl Gui {
     fn fill_form(&self) {
         features::apply(self);
         if theme::refresh(self) {
-            // 檔案畫面的語法顏色跟著換
+            // 檔案畫面與對話的語法顏色跟著換；對話不等下一次定時重讀
             inspector::render_view(self);
+            self.refresh();
         }
         let Some(window) = self.window.upgrade() else {
             return;
