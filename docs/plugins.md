@@ -186,7 +186,8 @@ pub trait Plugin: Send {
 列還可以有：`segments`（一列由幾段不同樣式的字組成：空的一般、`muted`、`match`、`removed`、`added`）、`expanded`（最前面的展開箭頭，值是展開了沒有；
 點這一列就是切換，由 plugin 記）、`selected`（選取底色）、`strong`（粗體）、`buttons`（列尾的小圖示按鈕，按了送 `<id>`＋`item`；`icon` 是主程式認得的名稱：
 `replace`、`list`、`tree`、`plus`、`refresh`、`close`、`search`、`sparkles`）。回答另有 `toggles`（輸入框上面的一排開關，有 `icon` 的畫成圖示按鈕，按了送 `<id>`）、
-`fields`（主輸入框之外的欄位；打字送 `set:<id>`＋`input`，Enter 送 `submit:<id>`＋`input`，不清空）、`confirm`（請主程式問使用者要不要做，同意送它的 `action`＋`item`）、
+`corner`（`lines` 那一行右邊的圖示按鈕，按了送 `<id>`）、
+`fields`（主輸入框之外的欄位；打字送 `set:<id>`＋`input`，Enter 送 `submit:<id>`＋`input`，不清空；單行的可以帶 `inner`（框裡靠右的圖示開關）與 `buttons`（框後面的文字按鈕），按了送 `<id>`）、`confirm`（請主程式問使用者要不要做，同意送它的 `action`＋`item`）、
 `pending`（還沒做完，主程式稍後再問，搜尋邊找邊累積就這樣）與 `reload`（磁碟上的檔案被改了，中間欄重讀）。
 搜尋分頁就是用這些做的（`gui/addons/tabs/search.rs`），條件存在 `state/search.json`。
 

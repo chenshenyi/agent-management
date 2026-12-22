@@ -16,6 +16,7 @@ use crate::cli::output::Output;
 use am_core::problem::{Outcome, Problem};
 use am_diff::{Kind, Line};
 use am_explorer::git::changes::Status;
+use am_explorer::replace::Scope;
 use am_explorer::search::{self, Query};
 
 #[derive(Debug, Args)]
@@ -33,6 +34,7 @@ pub struct Files {
     expand: Vec<String>,
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "命令列的旗標，一個旗標一個欄位")]
 #[derive(Debug, Args)]
 pub struct Search {
     pattern: String,
@@ -55,6 +57,9 @@ pub struct Search {
     /// 真的改寫檔案
     #[arg(long, requires = "replace")]
     apply: bool,
+    /// 取代時只換第一處
+    #[arg(long, requires = "replace")]
+    first: bool,
     /// 只取代這個檔案（相對搜尋的資料夾）
     #[arg(long, requires = "replace")]
     file: Option<String>,
@@ -226,7 +231,8 @@ pub fn search(output: Output, args: Search) -> Outcome {
     };
     let target = target(args.dir)?;
     if query.replacement.is_some() {
-        return replace(output, &target, &query, args.file.as_deref(), args.apply);
+        let scope = Scope { only: args.file.as_deref(), first: args.first };
+        return replace(output, &target, &query, scope, args.apply);
     }
     let directory = target.directory;
     let mut lines = Vec::new();
@@ -250,8 +256,8 @@ pub fn search(output: Output, args: Search) -> Outcome {
     Ok(())
 }
 
-fn replace(output: Output, target: &Target, query: &Query, only: Option<&str>, apply: bool) -> Outcome {
-    let done = inspect::replace(target, query, only, None, apply)?;
+fn replace(output: Output, target: &Target, query: &Query, scope: Scope<'_>, apply: bool) -> Outcome {
+    let done = inspect::replace(target, query, scope, None, apply)?;
     let files: Vec<Value> = done.files.iter().map(|file| json!({ "path": file.path, "count": file.count })).collect();
     let mut lines: Vec<String> = done.files.iter().map(|file| format!("{}  {} 處", file.path, file.count)).collect();
     lines.extend(done.skipped.iter().map(|path| format!("略過（不是 UTF-8）：{path}")));

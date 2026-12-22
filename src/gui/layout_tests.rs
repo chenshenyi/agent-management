@@ -272,3 +272,45 @@ fn queued_messages_float_over_the_conversation_without_resizing_it() {
         assert!(top >= before.0 && top + height <= before.0 + before.1 + 0.5, "{top}+{height} leaves {before:?}");
     }
 }
+
+#[test]
+fn switches_sit_inside_the_field_and_its_buttons_after_it() {
+    let window = window();
+    let inspector = window.global::<Inspector<'_>>();
+    inspector.set_right_open(true);
+    inspector.set_right_width(260.0);
+    inspector.set_root("/".into());
+    inspector.set_external_tab("search".into());
+    let button = |title: &str| ExternalAction { id: title.into(), title: title.into(), ..ExternalAction::default() };
+    let field = ExternalField {
+        id: "query".into(),
+        placeholder: "搜尋內容".into(),
+        inner: ModelRc::new(VecModel::from(vec![button("大小寫")])),
+        buttons: ModelRc::new(VecModel::from(vec![button("搜尋"), button("進階")])),
+        ..ExternalField::default()
+    };
+    inspector.set_external_fields(ModelRc::new(VecModel::from(vec![field])));
+    // 照元件型別找：分頁鈕也叫「搜尋」
+    let span = |kind: &str, label: &str| {
+        let found: Vec<_> = ElementHandle::find_by_element_type_name(&window, kind)
+            .filter(|one| one.accessible_label().is_some_and(|text| text == label))
+            .collect();
+        assert_eq!(found.len(), 1, "{label}");
+        found.first().map_or((0.0, 0.0), |one| (one.absolute_position().x, one.size().width))
+    };
+    let inputs: Vec<_> = ElementHandle::find_by_element_type_name(&window, "TextField")
+        .filter(|one| one.accessible_placeholder_text().is_some_and(|text| text == "搜尋內容"))
+        .collect();
+    assert_eq!(inputs.len(), 1);
+    let (left, width) = inputs.first().map_or((0.0, 0.0), |one| (one.absolute_position().x, one.size().width));
+    let (inner, search, advanced) =
+        (span("IconButton", "大小寫"), span("ActionButton", "搜尋"), span("ActionButton", "進階"));
+    assert!(inner.0 > left && inner.0 + inner.1 <= left + width, "switch {inner:?} outside input {left}+{width}");
+    assert!(
+        search.0 >= left + width && advanced.0 >= search.0 + search.1,
+        "input {left}+{width}, {search:?} {advanced:?}"
+    );
+    // 側欄最窄時整列仍放得下
+    let end = advanced.0 + advanced.1;
+    assert!(end <= left + 260.0, "row ends at {end}, input starts at {left}, window {:?}", window.window().size());
+}

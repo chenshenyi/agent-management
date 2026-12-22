@@ -55,8 +55,9 @@ fn everything_the_old_search_tab_did_still_works() {
 
     // 沒有條件：只有欄位與開關
     let first = ask(&mut plugin, &directory, None, None, None);
-    assert_eq!(first.fields.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["query"]);
-    assert!(first.toggles.iter().any(|one| one.id == "regex") && first.rows.is_empty());
+    assert_eq!(first.fields.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["query", "replacement"]);
+    assert!(first.fields[0].inner.iter().any(|one| one.id == "regex") && first.rows.is_empty());
+    assert!(first.corner.is_empty() && first.fields[1].buttons.iter().all(|one| one.disabled));
 
     // 打字不搜，Enter 才搜；大小寫不分，結果平行列出
     ask(&mut plugin, &directory, Some("set:query"), None, Some("needle"));
@@ -65,6 +66,7 @@ fn everything_the_old_search_tab_did_still_works() {
     let found = settle(&mut plugin, &directory);
     assert_eq!(ids(&found), ["f:b.txt", "m:b.txt:1", "f:src/a.rs", "m:src/a.rs:1"]);
     assert_eq!(found.lines, ["2 個檔案、2 處"]);
+    assert_eq!(found.corner.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["tree"]);
     assert_eq!(found.rows[0].expanded, Some(true));
     assert!(found.rows[1].segments.iter().any(|part| part.style == "match" && part.text == "Needle"));
 
@@ -87,10 +89,9 @@ fn everything_the_old_search_tab_did_still_works() {
     assert_eq!(opened.open.map(|one| (one.path, one.line)), Some(("src/a.rs".to_owned(), 1)));
 
     // 進階欄位只在打開時出現
-    assert_eq!(ask(&mut plugin, &directory, Some("advanced"), None, None).fields.len(), 3);
+    assert_eq!(ask(&mut plugin, &directory, Some("advanced"), None, None).fields.len(), 4);
 
     // 取代：預覽要使用者確認，確認才寫；預覽的文字有數量
-    ask(&mut plugin, &directory, Some("replacing"), None, None);
     ask(&mut plugin, &directory, Some("set:replacement"), None, Some("thread"));
     settle(&mut plugin, &directory);
     let preview = ask(&mut plugin, &directory, Some("replace-all"), None, None);
@@ -100,12 +101,21 @@ fn everything_the_old_search_tab_did_still_works() {
     let done = ask(&mut plugin, &directory, Some(&confirm.action), Some(&confirm.item), None);
     assert!(done.reload && done.message.is_empty(), "{}", done.message);
     assert_eq!(fs::read_to_string(directory.join("src/a.rs")).unwrap(), "let thread = 1;\nlet other = 2;\n");
+    // 「取代」只換列在最上面的第一處
+    fs::write(directory.join("src/c.rs"), "needle needle\n").unwrap();
+    ask(&mut plugin, &directory, Some("run"), None, None);
+    settle(&mut plugin, &directory);
+    let one = ask(&mut plugin, &directory, Some("replace-first"), None, None).confirm.unwrap();
+    assert!(one.text.contains("1 個檔案、1 處"), "{}", one.text);
+    ask(&mut plugin, &directory, Some(&one.action), Some(&one.item), None);
+    assert_eq!(fs::read_to_string(directory.join("src/c.rs")).unwrap(), "thread needle\n");
     // 沒有等確認的取代時不能直接確認
     assert_ne!(ask(&mut plugin, &directory, Some("confirm-replace"), None, None).message, "");
 
     // 條件記下來：重開（新的 plugin）還在
     let again = Search::new(Context::at(root.path()));
-    assert!(again.options.regex && again.options.case_sensitive && again.options.tree && again.options.replacing);
+    assert!(again.options.regex && again.options.case_sensitive && again.options.tree);
+    assert_eq!(again.options.replacement, "thread");
     // 不認得的動作是警告
     assert_ne!(ask(&mut plugin, &directory, Some("nonsense"), None, None).message, "");
 }

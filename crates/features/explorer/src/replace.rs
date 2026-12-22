@@ -26,15 +26,25 @@ impl Replacement {
     }
 }
 
-/// 換掉一行裡的每一處；行尾的換行原樣保留
-fn rewrite(expression: &regex::Regex, query: &Query, text: &str) -> (String, usize) {
+/// 換哪些
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Scope<'a> {
+    /// 只處理這個檔案（相對搜尋的資料夾）
+    pub only: Option<&'a str>,
+    /// 只換第一處（照搜尋列出的順序）
+    pub first: bool,
+}
+
+/// 換掉一行裡的每一處，最多 `limit` 處；行尾的換行原樣保留
+fn rewrite(expression: &regex::Regex, query: &Query, text: &str, limit: usize) -> (String, usize) {
     let mut output = String::with_capacity(text.len());
     let mut count = 0_usize;
     for line in text.split_inclusive('\n') {
         let content = line.strip_suffix('\n').unwrap_or(line);
         let content = content.strip_suffix('\r').unwrap_or(content);
         let mut copied = 0;
-        for (start, end, replaced) in search::matches_in(expression, query, content) {
+        let left = limit.saturating_sub(count);
+        for (start, end, replaced) in search::matches_in(expression, query, content).into_iter().take(left) {
             output.push_str(line.get(copied..start).unwrap_or_default());
             output.push_str(&replaced.unwrap_or_default());
             copied = end;
@@ -56,12 +66,12 @@ fn write(path: &Path, content: &str) -> Result<(), String> {
     fs::rename(&temporary, path).map_err(failed)
 }
 
-/// `only` 只處理這個檔案（相對 `root`）。`write_files` 為假時只算會換幾處
+/// `write_files` 為假時只算會換幾處
 ///
 /// # Errors
 ///
 /// 沒有要找的字或取代成什麼、regex 或路徑 pattern 寫錯、讀寫檔案失敗。
-pub fn replace(root: &Path, query: &Query, only: Option<&str>, write_files: bool) -> Result<Replacement, String> {
+pub fn replace(root: &Path, query: &Query, scope: Scope<'_>, write_files: bool) -> Result<Replacement, String> {
     if query.pattern.is_empty() || query.replacement.is_none() {
         return Err("要有搜尋的字與取代成什麼".to_owned());
     }
@@ -72,7 +82,7 @@ pub fn replace(root: &Path, query: &Query, only: Option<&str>, write_files: bool
             continue;
         }
         let relative = entry.path().strip_prefix(root).unwrap_or_else(|_| entry.path()).to_string_lossy().into_owned();
-        if only.is_some_and(|wanted| wanted != relative) {
+        if scope.only.is_some_and(|wanted| wanted != relative) {
             continue;
         }
         let Ok(bytes) = fs::read(entry.path()) else {
@@ -85,7 +95,8 @@ pub fn replace(root: &Path, query: &Query, only: Option<&str>, write_files: bool
             done.skipped.push(relative);
             continue;
         };
-        let (changed, count) = rewrite(&expression, query, &text);
+        let limit = if scope.first { 1 } else { usize::MAX };
+        let (changed, count) = rewrite(&expression, query, &text, limit);
         if count == 0 {
             continue;
         }
@@ -93,6 +104,9 @@ pub fn replace(root: &Path, query: &Query, only: Option<&str>, write_files: bool
             write(entry.path(), &changed)?;
         }
         done.files.push(Replaced { path: relative, count });
+        if scope.first {
+            break;
+        }
     }
     Ok(done)
 }
@@ -102,7 +116,7 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
 
-    use super::replace;
+    use super::{Scope, replace};
     use crate::search::Query;
 
     #[test]
@@ -118,9 +132,9 @@ mod tests {
             replacement: Some("def $1$2".to_owned()),
             ..Query::default()
         };
-        let preview = replace(root, &query, None, false).unwrap();
+        let preview = replace(root, &query, Scope::default(), false).unwrap();
         assert_eq!((preview.total(), preview.skipped.clone()), (3, vec!["latin".to_owned()]));
-        assert_eq!(replace(root, &query, None, true).unwrap(), preview);
+        assert_eq!(replace(root, &query, Scope::default(), true).unwrap(), preview);
         assert_eq!(fs::read(root.join("a")).unwrap(), b"def one\r\ndef two def three");
         assert_eq!(fs::read(root.join("latin")).unwrap(), b"fn \xff\n");
         assert_eq!(fs::metadata(root.join("a")).unwrap().permissions().mode() & 0o777, 0o755);
@@ -131,7 +145,20 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         fs::write(directory.path().join("a"), "x.y xzy\n").unwrap();
         let query = Query { pattern: "x.y".to_owned(), replacement: Some("$0".to_owned()), ..Query::default() };
-        replace(directory.path(), &query, None, true).unwrap();
+        replace(directory.path(), &query, Scope::default(), true).unwrap();
         assert_eq!(fs::read_to_string(directory.path().join("a")).unwrap(), "$0 xzy\n");
+    }
+
+    #[test]
+    fn first_changes_a_single_match() {
+        let directory = tempfile::tempdir().unwrap();
+        for name in ["a", "b"] {
+            fs::write(directory.path().join(name), "x x\nx\n").unwrap();
+        }
+        let query = Query { pattern: "x".to_owned(), replacement: Some("y".to_owned()), ..Query::default() };
+        let first = Scope { first: true, ..Scope::default() };
+        assert_eq!(replace(directory.path(), &query, first, true).unwrap().total(), 1);
+        assert_eq!(fs::read_to_string(directory.path().join("a")).unwrap(), "y x\nx\n");
+        assert_eq!(fs::read_to_string(directory.path().join("b")).unwrap(), "x x\nx\n");
     }
 }

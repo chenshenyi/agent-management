@@ -24,6 +24,8 @@ global Icons {
             : name == "folder" ? @image-url("../../icons/folder.svg")
             : name == "file" ? @image-url("../../icons/file.svg")
             : name == "filter" ? @image-url("../../icons/filter.svg")
+            : name == "case" ? @image-url("../../icons/case.svg")
+            : name == "regex" ? @image-url("../../icons/regex.svg")
             : @image-url("../../icons/more.svg");
     }
 }
@@ -217,15 +219,35 @@ export component ExternalPane inherits VerticalLayout {
     }
     for field[index] in Inspector.external-fields: HorizontalLayout {
         spacing: 4px;
-        if !field.multiline: TextField {
-            framed: false;
-            text: field.text;
-            placeholder: field.placeholder;
-            edited(text) => {
-                Inspector.external-fields[index].text = text;
-                Inspector.external-field(field.id, text, false);
+        if !field.multiline: Rectangle {
+            horizontal-stretch: 1;
+            min-width: 120px;
+            height: Theme.control-height;
+            TextField {
+                width: 100%;
+                framed: false;
+                trailing-space: field.inner.length * 26px;
+                text: field.text;
+                placeholder: field.placeholder;
+                edited(text) => {
+                    Inspector.external-fields[index].text = text;
+                    Inspector.external-field(field.id, text, false);
+                }
+                accepted(text) => { Inspector.external-field(field.id, text, true); }
             }
-            accepted(text) => { Inspector.external-field(field.id, text, true); }
+            if field.inner.length > 0: HorizontalLayout {
+                x: parent.width - self.width - 2px;
+                width: self.preferred-width;
+                spacing: 2px;
+                for toggle in field.inner: IconButton {
+                    icon: Icons.of(toggle.icon);
+                    label: toggle.title;
+                    checked: toggle.checked;
+                    height: 24px;
+                    y: (parent.height - self.height) / 2;
+                    clicked => { Inspector.external-act("", toggle.id); }
+                }
+            }
         }
         if field.multiline: TextArea {
             framed: false;
@@ -236,6 +258,13 @@ export component ExternalPane inherits VerticalLayout {
                 Inspector.external-fields[index].text = self.text;
                 Inspector.external-field(field.id, self.text, false);
             }
+        }
+        for button in field.buttons: ActionButton {
+            text: button.title;
+            checked: button.checked;
+            enabled: !button.disabled;
+            y: (parent.height - self.height) / 2;
+            clicked => { Inspector.external-act("", button.id); }
         }
         if index == 0 && Inspector.external-inline.length > 0: HorizontalLayout {
             spacing: 2px;
@@ -258,8 +287,19 @@ export component ExternalPane inherits VerticalLayout {
         text: Inspector.external-note;
         color: Theme.warning;
     }
-    if Inspector.external-empty != "": Caption {
-        text: Inspector.external-empty;
+    if Inspector.external-empty != "" || Inspector.external-corner.length > 0: HorizontalLayout {
+        spacing: 4px;
+        Caption {
+            text: Inspector.external-empty;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        for toggle in Inspector.external-corner: IconButton {
+            icon: Icons.of(toggle.icon);
+            label: toggle.title;
+            checked: toggle.checked;
+            clicked => { Inspector.external-act("", toggle.id); }
+        }
     }
     // 列表的空白處也能右鍵（例如在根目錄新增）
     area := Rectangle {

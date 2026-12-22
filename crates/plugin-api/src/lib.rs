@@ -88,6 +88,8 @@ pub struct Response {
     pub footer: Vec<Action>,
     /// 分頁：輸入框上面的一排開關（`checked`；有 `icon` 的畫成圖示按鈕）；按了送 `<id>`
     pub toggles: Vec<Action>,
+    /// 分頁：`lines` 那一行右邊（結果的右上角）的圖示按鈕
+    pub corner: Vec<Action>,
     /// 分頁：主輸入框之外的欄位（取代成、只找哪些檔案…）；打字送 `set:<id>`＋`input`，Enter 送 `submit:<id>`
     pub fields: Vec<Field>,
     /// 請主程式問使用者要不要做；同意就送 `action`（帶 `item`），不同意什麼都不送
@@ -165,6 +167,10 @@ pub struct Field {
     pub multiline: bool,
     /// 這一次的 `value` 要真的換掉輸入框裡的字（例如 AI 產生的訊息、commit 之後清空）
     pub replace: bool,
+    /// 單行輸入框裡面靠右的圖示開關
+    pub inner: Vec<Action>,
+    /// 單行輸入框後面的文字按鈕
+    pub buttons: Vec<Action>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]

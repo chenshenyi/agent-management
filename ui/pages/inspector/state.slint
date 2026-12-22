@@ -59,6 +59,9 @@ export struct ExternalField {
     placeholder: string,
     text: string,
     multiline: bool,
+    // 輸入框裡面靠右的圖示開關與後面的文字按鈕
+    inner: [ExternalAction],
+    buttons: [ExternalAction],
 }
 
 export struct ExternalRow {
@@ -96,6 +99,8 @@ export global Inspector {
     in property <int> external-filter-count;
     in property <[ExternalAction]> external-footer;
     in property <[ExternalAction]> external-toggles;
+    // 「沒有列時顯示的那句話」右邊（結果右上角）的圖示按鈕
+    in property <[ExternalAction]> external-corner;
     // 輸入框右邊的圖示按鈕
     in property <[ExternalAction]> external-inline;
     in property <[ExternalAction]> external-commands;

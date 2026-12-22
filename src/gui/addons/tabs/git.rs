@@ -306,6 +306,7 @@ impl Git {
             value: replace.clone().unwrap_or_else(|| self.message.clone()),
             multiline: true,
             replace: replace.is_some(),
+            ..Field::default()
         };
         let can_commit = overview.changes.iter().any(|one| one.staged.is_some()) && !self.message.trim().is_empty();
         let commands = vec![Action { disabled: !can_commit, ..button("commit", "Commit 已暫存的改動", "") }];

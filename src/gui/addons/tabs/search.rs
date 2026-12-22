@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::gui::inspector::changes_running;
-use am_explorer::replace::Replacement;
+use am_explorer::replace::{Replacement, Scope};
 use am_explorer::results::{self, Row};
 use am_explorer::search::{self, FileMatches, Match, Query};
 use am_plugin::{Action, Confirm, Field, Method, Open, Plugin, Query as Request, Response, Segment, TabRow};
@@ -33,7 +33,6 @@ pub(super) struct Options {
     pub(super) query: String,
     pub(super) regex: bool,
     pub(super) case_sensitive: bool,
-    pub(super) replacing: bool,
     pub(super) replacement: String,
     pub(super) advanced: bool,
     pub(super) include: String,
@@ -58,8 +57,8 @@ pub struct Search {
     run: Run,
     collapsed: BTreeSet<String>,
     selected: String,
-    /// 等確認的取代：條件、只改哪個檔案、預覽的總數
-    pending: Option<(Query, Option<String>, usize)>,
+    /// 等確認的取代：條件、只改哪個檔案、是不是只改第一處、預覽的總數
+    pending: Option<(Query, Option<String>, bool, usize)>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -102,7 +101,7 @@ impl Search {
             case_sensitive: own.case_sensitive,
             include: patterns(&own.include),
             exclude: patterns(&own.exclude),
-            replacement: own.replacing.then(|| own.replacement.clone()),
+            replacement: Some(own.replacement.clone()),
         }
     }
 
@@ -148,13 +147,18 @@ impl Search {
         lines.join("\n")
     }
 
+    /// 列在最上面的檔案
+    fn first_file(&self) -> Option<String> {
+        self.rows().iter().find_map(|row| row.id.strip_prefix("f:").map(str::to_owned))
+    }
+
     /// 先算會改哪些，回一個要使用者確認的請求；只換一個檔案時 `only` 是它的路徑
-    fn preview(&mut self, only: Option<String>) -> Result<Option<Confirm>, String> {
+    fn preview(&mut self, only: Option<String>, first: bool) -> Result<Option<Confirm>, String> {
         let directory = self.directory.clone().ok_or("沒有選到資料夾")?;
         let target = Target::open(&directory).map_err(|problem| problem.to_string())?;
         let wanted = self.query();
-        let found =
-            inspect::replace(&target, &wanted, only.as_deref(), None, false).map_err(|problem| problem.to_string())?;
+        let scope = Scope { only: only.as_deref(), first };
+        let found = inspect::replace(&target, &wanted, scope, None, false).map_err(|problem| problem.to_string())?;
         if found.total() == 0 {
             return Err("沒有符合的".to_owned());
         }
@@ -163,7 +167,7 @@ impl Search {
             text = format!("注意：有 agent 正在這個 repo 執行，可能同時在改這些檔案。\n\n{text}");
         }
         let item = only.clone().unwrap_or_default();
-        self.pending = Some((wanted, only, found.total()));
+        self.pending = Some((wanted, only, first, found.total()));
         Ok(Some(Confirm {
             title: "取代".to_owned(),
             text,
@@ -177,9 +181,9 @@ impl Search {
     /// 確認過的取代；成功後重新搜尋，磁碟上的檔案變了
     fn confirmed(&mut self) -> Result<(), String> {
         let directory = self.directory.clone().ok_or("沒有選到資料夾")?;
-        let (wanted, only, total) = self.pending.take().ok_or("沒有等確認的取代")?;
+        let (wanted, only, first, total) = self.pending.take().ok_or("沒有等確認的取代")?;
         let target = Target::open(&directory).map_err(|problem| problem.to_string())?;
-        inspect::replace(&target, &wanted, only.as_deref(), Some(total), true)
+        inspect::replace(&target, &wanted, Scope { only: only.as_deref(), first }, Some(total), true)
             .map_err(|problem| problem.to_string())?;
         self.start();
         Ok(())
@@ -203,7 +207,6 @@ impl Search {
         match name {
             "case" => own.case_sensitive = !own.case_sensitive,
             "regex" => own.regex = !own.regex,
-            "replacing" => own.replacing = !own.replacing,
             "advanced" => own.advanced = !own.advanced,
             "tree" => own.tree = !own.tree,
             _ => {}
@@ -240,15 +243,19 @@ impl Search {
                     self.start();
                 }
             }
-            "case" | "regex" | "replacing" => {
+            "case" | "regex" => {
                 self.toggle(action);
                 self.start();
             }
             "advanced" | "tree" => self.toggle(action),
             "view:tree" => self.options.tree = true,
             "view:list" => self.options.tree = false,
-            "replace-all" => confirm = self.preview(None)?,
-            "replace-file" => confirm = self.preview(Some(item.to_owned()))?,
+            "replace-first" => {
+                let file = self.first_file().ok_or("沒有符合的")?;
+                confirm = self.preview(Some(file), true)?;
+            }
+            "replace-all" => confirm = self.preview(None, false)?,
+            "replace-file" => confirm = self.preview(Some(item.to_owned()), false)?,
             "confirm-replace" => {
                 self.confirmed()?;
                 reload = true;
@@ -283,7 +290,7 @@ impl Search {
     fn rows(&self) -> Vec<TabRow> {
         let files = lock(&self.run.files);
         let folders = if self.options.tree { results::folders(&files) } else { Vec::new() };
-        let replacing = self.options.replacing;
+        let replacing = !self.options.replacement.is_empty();
         results::rows(&files, &folders, &self.collapsed)
             .into_iter()
             .map(|row| match row {
@@ -321,32 +328,13 @@ impl Search {
             .collect()
     }
 
-    fn toggles(&self) -> Vec<Action> {
-        let own = &self.options;
-        let switch = |id: &str, title: &str, icon: &str, checked: bool| Action {
-            id: id.to_owned(),
-            title: title.to_owned(),
-            icon: icon.to_owned(),
-            checked,
-            ..Action::default()
-        };
-        let mut found = vec![
-            switch("case", "大小寫", "", own.case_sensitive),
-            switch("regex", "regex", "", own.regex),
-            switch("replacing", "取代", "", own.replacing),
-            switch("advanced", "進階", "", own.advanced),
-            switch(
-                "tree",
-                if own.tree { "平行顯示" } else { "樹狀顯示" },
-                if own.tree { "list" } else { "tree" },
-                false,
-            ),
-            switch("run", "搜尋", "search", false),
-        ];
-        if own.replacing && !own.query.is_empty() {
-            found.push(switch("replace-all", "全部取代", "replace", false));
+    /// 有結果才給樹狀與平行的切換
+    fn corner(&self) -> Vec<Action> {
+        if lock(&self.run.files).is_empty() {
+            return Vec::new();
         }
-        found
+        let (title, icon) = if self.options.tree { ("平行顯示", "list") } else { ("樹狀顯示", "tree") };
+        vec![button("tree", title, icon, false)]
     }
 
     fn fields(&self) -> Vec<Field> {
@@ -357,16 +345,32 @@ impl Search {
             value: value.to_owned(),
             ..Field::default()
         };
-        let mut found = vec![field("query", "搜尋內容", &own.query)];
-        if own.replacing {
-            found.push(field("replacement", "取代成", &own.replacement));
-        }
+        let nothing = lock(&self.run.files).is_empty();
+        let replace = |id: &str, title: &str| Action { disabled: nothing, ..button(id, title, "", false) };
+        let mut found = vec![
+            Field {
+                inner: vec![
+                    button("case", "大小寫", "case", own.case_sensitive),
+                    button("regex", "Regex", "regex", own.regex),
+                ],
+                buttons: vec![button("run", "搜尋", "", false), button("advanced", "進階", "", own.advanced)],
+                ..field("query", "搜尋內容", &own.query)
+            },
+            Field {
+                buttons: vec![replace("replace-first", "取代"), replace("replace-all", "全部")],
+                ..field("replacement", "取代成", &own.replacement)
+            },
+        ];
         if own.advanced {
             found.push(field("include", "只找：*.rs, src/**", &own.include));
             found.push(field("exclude", "排除：docs/, *.lock", &own.exclude));
         }
         found
     }
+}
+
+fn button(id: &str, title: &str, icon: &str, checked: bool) -> Action {
+    Action { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), checked, ..Action::default() }
 }
 
 impl Plugin for Search {
@@ -395,7 +399,7 @@ impl Plugin for Search {
         let status = lock(&self.run.status).clone();
         Ok(Response {
             rows: self.rows(),
-            toggles: self.toggles(),
+            corner: self.corner(),
             fields: self.fields(),
             lines: if status.is_empty() { Vec::new() } else { vec![status] },
             pending: !self.run.done.load(Ordering::Relaxed),

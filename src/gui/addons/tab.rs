@@ -16,7 +16,7 @@ use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, Timer};
 
 use super::super::dialogs::{self, Confirm, Prompt};
 use super::super::main::view::list;
-use super::super::ui::{AppWindow, ExternalField, ExternalTab, Inspector};
+use super::super::ui::{AppWindow, ExternalTab, Inspector};
 use super::super::{Gui, inspector};
 use super::{Done, host, installed, market, rows};
 use am_market::external::Extension;
@@ -287,31 +287,13 @@ fn inside(directory: &Path, relative: &str) -> Option<PathBuf> {
     (file.starts_with(top) && file.is_file()).then_some(file)
 }
 
-/// 欄位：第一次打開這個分頁（資料夾）時放進 plugin 記的內容，之後以使用者打的為準；
-/// plugin 明說要換（`replace`）的才換掉輸入框裡的字
+/// 欄位：第一次打開這個分頁（資料夾）時整組換上，之後只照回答更新（見 [`rows::fields`]）
 fn fill_fields(gui: &Gui, page: &Inspector<'_>, fields: Vec<am_plugin::Field>) {
     let key = gui.addons.tab.shown.borrow().clone();
     let first = *gui.addons.tab.fields_for.borrow() != key;
-    let current = page.get_external_fields();
-    let same_shape =
-        current.row_count() == fields.len() && current.iter().zip(&fields).all(|(old, new)| old.id == new.id.as_str());
-    if !first && same_shape {
-        for (index, new) in fields.iter().enumerate().filter(|(_, new)| new.replace) {
-            if let Some(mut old) = current.row_data(index) {
-                old.text = new.value.as_str().into();
-                current.set_row_data(index, old);
-            }
-        }
-        return;
+    if rows::fields(page, fields, first) {
+        gui.addons.tab.fields_for.replace(key);
     }
-    gui.addons.tab.fields_for.replace(key);
-    let rows = fields.into_iter().map(|one| ExternalField {
-        id: one.id.into(),
-        placeholder: one.placeholder.into(),
-        text: one.value.into(),
-        multiline: one.multiline,
-    });
-    page.set_external_fields(list(rows.collect()));
 }
 
 pub fn answered(gui: &Gui, name: &str, token: u64, spent: Duration, answer: Result<Response, String>) {

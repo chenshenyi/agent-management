@@ -5,7 +5,7 @@ use std::mem;
 use slint::{Model as _, ModelRc};
 
 use super::super::main::view::{list, sync};
-use super::super::ui::{ExternalAction, ExternalRow, ExternalSegment, FilterOption, Inspector};
+use super::super::ui::{ExternalAction, ExternalField, ExternalRow, ExternalSegment, FilterOption, Inspector};
 use am_plugin::Response;
 
 /// 列的右鍵選單項目：有分組標題的是可以勾的（目前選中的有勾）
@@ -67,6 +67,8 @@ pub fn fill(page: &Inspector<'_>, found: &mut Response) {
     sync(&page.get_external_toggles(), toggles.collect(), PartialEq::eq, |new| page.set_external_toggles(new));
     let inline = inline.into_iter().map(|one| action(one, false));
     sync(&page.get_external_inline(), inline.collect(), PartialEq::eq, |new| page.set_external_inline(new));
+    let corner = mem::take(&mut found.corner).into_iter().map(|one| action(one, false));
+    sync(&page.get_external_corner(), corner.collect(), PartialEq::eq, |new| page.set_external_corner(new));
     let menu = mem::take(&mut found.menu).into_iter().map(|one| action(one, false));
     sync(&page.get_external_menu(), menu.collect(), PartialEq::eq, |new| page.set_external_menu(new));
     let commands = mem::take(&mut found.commands).into_iter().map(|one| action(one, false));
@@ -106,4 +108,42 @@ fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
             drag: one.drag,
         })
         .collect()
+}
+
+/// 輸入框之外的欄位。`fresh` 或欄位換了一組時放進 plugin 記的內容（回傳 `true`）；
+/// 之後輸入框的字以使用者打的為準，plugin 明說要換（`replace`）的才換掉，按鈕每次照回答更新
+pub fn fields(page: &Inspector<'_>, fields: Vec<am_plugin::Field>, fresh: bool) -> bool {
+    let current = page.get_external_fields();
+    let same_shape =
+        current.row_count() == fields.len() && current.iter().zip(&fields).all(|(old, new)| old.id == new.id.as_str());
+    let rows = fields.into_iter().map(|one| {
+        let buttons = |all: Vec<am_plugin::Action>| list(all.into_iter().map(|item| action(item, false)).collect());
+        let row = ExternalField {
+            id: one.id.into(),
+            placeholder: one.placeholder.into(),
+            text: one.value.into(),
+            multiline: one.multiline,
+            inner: buttons(one.inner),
+            buttons: buttons(one.buttons),
+        };
+        (row, one.replace)
+    });
+    if fresh || !same_shape {
+        page.set_external_fields(list(rows.map(|(row, _)| row).collect()));
+        return true;
+    }
+    for (index, (mut new, replace)) in rows.enumerate() {
+        let Some(old) = current.row_data(index) else {
+            continue;
+        };
+        if !replace {
+            new.text = old.text.clone();
+        }
+        let unchanged =
+            old.text == new.text && same_list(&old.inner, &new.inner) && same_list(&old.buttons, &new.buttons);
+        if replace || !unchanged {
+            current.set_row_data(index, new);
+        }
+    }
+    false
 }

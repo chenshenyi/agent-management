@@ -17,7 +17,7 @@ use am_explorer::files::{self, Entry};
 use am_explorer::git::changes::{self, Change, Status};
 use am_explorer::git::history::{self, Commit};
 use am_explorer::git::prompt;
-use am_explorer::replace::{self, Replacement};
+use am_explorer::replace::{self, Replacement, Scope};
 use am_explorer::search::Query;
 use am_git::{changes as worktree, history as commits, remote};
 
@@ -233,18 +233,18 @@ pub fn show_file(target: &Target, hash: &str, path: &str) -> Outcome<Vec<am_diff
 pub fn replace(
     target: &Target,
     query: &Query,
-    only: Option<&str>,
+    scope: Scope<'_>,
     expected: Option<usize>,
     write: bool,
 ) -> Outcome<Replacement> {
-    let preview = replace::replace(&target.directory, query, only, false).map_err(Problem::Refused)?;
+    let preview = replace::replace(&target.directory, query, scope, false).map_err(Problem::Refused)?;
     if !write {
         return Ok(preview);
     }
     if expected.is_some_and(|count| count != preview.total()) {
         return Err(Problem::Refused("檔案在預覽之後改過了，請重新預覽".to_owned()));
     }
-    replace::replace(&target.directory, query, only, true).map_err(Problem::Fatal)
+    replace::replace(&target.directory, query, scope, true).map_err(Problem::Fatal)
 }
 
 /// 產生訊息最久等多久
