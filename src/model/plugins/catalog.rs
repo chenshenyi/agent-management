@@ -236,12 +236,15 @@ pub const PLUGINS: [Plugin; 27] = [
         &[msg("Right sidebar"), msg("Automation"), fixed("claude")],
         &[
             "src/model/quick/mod.rs",
+            "src/model/quick/cron.rs",
             "src/model/quick/schedule.rs",
             "src/actions/quick/mod.rs",
             "src/actions/quick/background.rs",
             "src/cli/work/quick.rs",
             "src/gui/addons/tabs/quick/mod.rs",
             "src/gui/addons/tabs/quick/form.rs",
+            "src/gui/addons/tabs/quick/places.rs",
+            "src/gui/addons/tabs/quick/rows.rs",
         ],
     ),
     plugin(

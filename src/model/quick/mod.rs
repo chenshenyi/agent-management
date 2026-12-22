@@ -1,8 +1,9 @@
 //! 快速指令的定義，存在 `quick.json`（XDG data）。
 
+mod cron;
 pub mod schedule;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::ValueEnum;
@@ -16,7 +17,10 @@ use am_core::trf;
 use schedule::Schedule;
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
+
+/// 刪掉的留多久
+pub const KEEP_DELETED: Duration = Duration::from_hours(30 * 24);
 
 /// 排定的時間過了多久還算準時；視窗沒開或電腦睡著而超過的是「錯過」
 const GRACE: Duration = Duration::from_secs(300);
@@ -27,8 +31,9 @@ const GRACE: Duration = Duration::from_secs(300);
 pub enum Notify {
     #[default]
     Never,
+    /// 以前還有「每次都通知」，當作失敗時通知
+    #[serde(alias = "always")]
     Failure,
-    Always,
 }
 
 /// 話交給哪個 session
@@ -37,6 +42,7 @@ pub enum Notify {
 pub enum Receiver {
     #[default]
     New,
+    /// 已經開著的優先，沒有才新開
     #[value(help = tr("The topmost one in the folder; starts one if there is none"))]
     Top,
 }
@@ -96,11 +102,8 @@ impl Job {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Definition {
     pub name: String,
-    /// 在哪個資料夾建立的（正規化過）；排程在這裡執行
+    /// 屬於哪個資料夾（正規化過）；裡面的資料夾都看得到，手動執行時在當時選的那個跑。排程在這裡執行
     pub directory: PathBuf,
-    /// 每個資料夾都列出；手動執行時在當時選的資料夾跑
-    #[serde(default)]
-    pub everywhere: bool,
     pub job: Job,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<Schedule>,
@@ -143,10 +146,22 @@ impl Quick {
         let late = now.duration_since(&planned).unsigned_abs();
         late <= GRACE || self.definition.catch_up
     }
+}
 
-    /// 在 `directory` 看得到的
-    pub fn shown_in(&self, directory: &Path) -> bool {
-        self.definition.everywhere || self.definition.directory == directory
+/// 刪掉的，過了 [`KEEP_DELETED`] 才真的不見
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Deleted {
+    #[serde(flatten)]
+    pub quick: Quick,
+    /// 刪掉的時間（Unix 秒）
+    pub deleted: i64,
+}
+
+impl Deleted {
+    /// 還剩幾天（不足一天算一天）；過期了是 `None`
+    pub fn days_left(&self, now: Timestamp) -> Option<u64> {
+        let gone = u64::try_from(now.as_second().saturating_sub(self.deleted)).unwrap_or_default();
+        KEEP_DELETED.as_secs().checked_sub(gone).filter(|left| *left > 0).map(|left| left.div_ceil(24 * 60 * 60))
     }
 }
 
@@ -155,19 +170,30 @@ impl Quick {
 pub struct Quicks {
     pub version: u32,
     pub commands: Vec<Quick>,
+    /// 近期刪除的，新的在前
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub deleted: Vec<Deleted>,
+}
+
+/// 用代號（或它的開頭）找第幾個；不唯一或找不到都是錯誤
+fn position<'quick>(all: impl Iterator<Item = &'quick Quick>, prefix: &str) -> Outcome<usize> {
+    let mut matching = all.enumerate().filter(|(_, one)| !prefix.is_empty() && one.id.starts_with(prefix));
+    match (matching.next(), matching.next()) {
+        (Some((at, _)), None) => Ok(at),
+        (None, _) => Err(Problem::Refused(trf!("No quick command {prefix}", prefix))),
+        (Some(_), Some(_)) => Err(Problem::Refused(trf!("{prefix} matches more than one; give more of it", prefix))),
+    }
 }
 
 impl Quicks {
-    /// 用代號（或它的開頭）找；不唯一或找不到都是錯誤
     pub fn find(&mut self, prefix: &str) -> Outcome<&mut Quick> {
-        let mut matching = self.commands.iter_mut().filter(|one| !prefix.is_empty() && one.id.starts_with(prefix));
-        match (matching.next(), matching.next()) {
-            (Some(one), None) => Ok(one),
-            (None, _) => Err(Problem::Refused(trf!("No quick command {prefix}", prefix))),
-            (Some(_), Some(_)) => {
-                Err(Problem::Refused(trf!("{prefix} matches more than one; give more of it", prefix)))
-            }
-        }
+        let at = position(self.commands.iter(), prefix)?;
+        self.commands.get_mut(at).ok_or_else(|| Problem::Refused(trf!("No quick command {prefix}", prefix)))
+    }
+
+    /// 近期刪除裡的第幾個
+    pub fn find_deleted(&self, prefix: &str) -> Outcome<usize> {
+        position(self.deleted.iter().map(|one| &one.quick), prefix)
     }
 }
 
@@ -206,7 +232,6 @@ mod tests {
             definition: Definition {
                 name: "n".to_owned(),
                 directory: "/a".into(),
-                everywhere: false,
                 job: Job::Prompt { prompt: "p".to_owned(), session: Receiver::Top },
                 schedule: Some(Schedule::parse(schedule).unwrap()),
                 catch_up: false,
@@ -246,7 +271,7 @@ mod tests {
         let limits = Limits { timeout_seconds: Some(60), ..Limits::default() };
         one.definition.job = Job::Background { command: "make".to_owned(), limits };
         let value = serde_json::to_value(&one).unwrap();
-        assert_eq!((&value["schedule"], &value["job"]["type"]), (&"mon 09:00".into(), &"background".into()));
+        assert_eq!((&value["schedule"], &value["job"]["type"]), (&"0 9 * * 1".into(), &"background".into()));
         assert_eq!(value["job"]["timeout_seconds"], 60);
         assert_eq!(serde_json::from_value::<Quick>(value).unwrap(), one);
     }

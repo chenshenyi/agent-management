@@ -6,14 +6,14 @@ use std::slice;
 use std::time::Duration;
 
 use clap::{ArgGroup, Args, Subcommand};
-use jiff::ZonedDateTime;
+use jiff::{Timestamp, ZonedDateTime};
 use serde_json::{Value, json};
 
 use crate::actions::quick::background::{self, State};
 use crate::actions::{Context, quick};
 use crate::cli::output::Output;
 use crate::model::quick::schedule::{Schedule, parse_duration};
-use crate::model::quick::{Definition, Job, Limits, Notify, Quick as Saved, Receiver};
+use crate::model::quick::{Definition, Deleted, Job, Limits, Notify, Quick as Saved, Receiver};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -21,7 +21,6 @@ use am_core::trf;
 /// `log` 最多印最後幾行
 const LOG_LINES: usize = 1000;
 
-#[expect(clippy::struct_excessive_bools, reason = "一個旗標一個欄位")]
 #[derive(Debug, Args)]
 #[command(group(ArgGroup::new("job").required(true).args(["terminal", "background", "prompt"])))]
 pub struct Given {
@@ -49,33 +48,33 @@ pub struct Given {
     /// Background: may start again while the last run is still going
     #[arg(long, conflicts_with_all = ["terminal", "prompt"])]
     parallel: bool,
-    /// Background: show a system notification when it finishes
+    /// Background: show a system notification when it fails
     #[arg(long, conflicts_with_all = ["terminal", "prompt"], value_enum, default_value_t)]
     notify: Notify,
     /// Agent prompt: start a session, or send it to the topmost one in the folder (starts one if there is none)
     #[arg(long, conflicts_with_all = ["terminal", "background"], value_enum, default_value_t)]
     session: Receiver,
-    /// Schedule: `30m`, `2h`, `09:00`, `mon,fri 09:00`; only runs while the window is open
+    /// Schedule: cron (`"0 9 * * 1-5"`), `09:00`, `mon,fri 09:00`, or every `30m`, `2h`; only runs while the window is open
     #[arg(long, value_parser = Schedule::parse)]
     schedule: Option<Schedule>,
     /// Catch up once on missed schedules when the window opens
     #[arg(long, requires = "schedule")]
     catch_up: bool,
-    /// List it in every folder
-    #[arg(long)]
-    everywhere: bool,
-    /// The current folder when omitted
+    /// The folder it belongs to; folders inside it can use it too. The current folder when omitted
     #[arg(long)]
     dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Subcommand)]
 pub enum Quick {
-    /// List the ones available in a folder
+    /// List the ones a folder can use: its own and those of the folders above it
     List {
         /// List the ones of all folders
         #[arg(long, conflicts_with = "dir")]
         all: bool,
+        /// List recently deleted ones instead (kept for 30 days)
+        #[arg(long)]
+        deleted: bool,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -90,7 +89,7 @@ pub enum Quick {
     /// Run it
     Run {
         id: String,
-        /// Where to run one that is listed in every folder, the current folder when omitted; the others always run in their own folder
+        /// Where to run it, the current folder when omitted; outside the folder it belongs to, it runs in its own folder
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -104,8 +103,21 @@ pub enum Quick {
         #[arg(long)]
         off: bool,
     },
-    /// Delete it with its run records
-    Rm { id: String },
+    /// Copy it to another folder; a copied schedule starts paused
+    Copy {
+        id: String,
+        /// The folder to copy it to
+        to: PathBuf,
+    },
+    /// Delete it; it can be restored for 30 days
+    Rm {
+        id: String,
+        /// Delete a recently deleted one for good, with its run records
+        #[arg(long)]
+        forever: bool,
+    },
+    /// Bring back a recently deleted one
+    Restore { id: String },
     /// Run the commands that are due (an open window does this by itself)
     Due,
     /// 照顧一次背景執行，直到它結束
@@ -140,7 +152,6 @@ fn definition(given: Given) -> Outcome<Definition> {
     Ok(Definition {
         name: given.name,
         directory: directory(given.dir)?,
-        everywhere: given.everywhere,
         job,
         schedule: given.schedule,
         catch_up: given.catch_up,
@@ -157,11 +168,23 @@ fn listed(context: &Context, one: &Saved, now: &ZonedDateTime) -> (Value, String
     parts.extend(next.as_ref().map(|at| trf!("Next: {at}", at)));
     parts.extend(state.map(State::label));
     let value = json!({
-        "id": one.id, "name": definition.name, "directory": definition.directory, "everywhere": definition.everywhere,
+        "id": one.id, "name": definition.name, "directory": definition.directory,
         "job": definition.job, "schedule": definition.schedule, "catch_up": definition.catch_up,
         "paused": one.paused, "next": next, "state": state.map(State::name), "problem": one.problem,
     });
     (value, parts.join("  "))
+}
+
+/// 近期刪除的一個
+fn gone(one: &Deleted, now: Timestamp) -> (Value, String) {
+    let definition = &one.quick.definition;
+    let days = one.days_left(now).unwrap_or_default();
+    let left = trf!("{days} days left", days);
+    let value = json!({
+        "id": one.quick.id, "name": definition.name, "directory": definition.directory, "job": definition.job,
+        "days_left": days,
+    });
+    (value, [one.quick.id.as_str(), definition.job.label(), &definition.name, &left].join("  "))
 }
 
 pub fn run(context: &Context, output: Output, action: Quick) -> Outcome {
@@ -172,9 +195,16 @@ pub fn run(context: &Context, output: Output, action: Quick) -> Outcome {
         );
     };
     match action {
-        Quick::List { all, dir } => {
+        Quick::List { all, deleted, dir } => {
             let place = if all { None } else { Some(directory(dir)?) };
             let now = ZonedDateTime::now();
+            if deleted {
+                let found = quick::deleted(context, place.as_deref())?;
+                let (values, lines): (Vec<Value>, Vec<String>) =
+                    found.iter().map(|one| gone(one, now.timestamp())).unzip();
+                output.emit(&Value::Array(values), &lines);
+                return Ok(());
+            }
             let found = quick::list(context, place.as_deref())?;
             let (values, lines): (Vec<Value>, Vec<String>) = found.iter().map(|one| listed(context, one, &now)).unzip();
             output.emit(&Value::Array(values), &lines);
@@ -199,7 +229,10 @@ pub fn run(context: &Context, output: Output, action: Quick) -> Outcome {
         }
         Quick::Keep { id, moment } => background::keep(context, &id, &moment)?,
         Quick::Pause { id, off } => quick::set_paused(context, &id, !off)?,
-        Quick::Rm { id } => quick::remove(context, &id)?,
+        Quick::Copy { id, to } => saved(&quick::copy(context, &id, &to)?),
+        Quick::Rm { id, forever: true } => quick::purge(context, &id)?,
+        Quick::Rm { id, forever: false } => quick::remove(context, &id)?,
+        Quick::Restore { id } => quick::restore(context, &id)?,
         Quick::Due => {
             let done = quick::run_due(context)?;
             let text = |outcome: &Outcome<String>| outcome.as_ref().map_or_else(ToString::to_string, Clone::clone);

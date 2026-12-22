@@ -289,7 +289,7 @@ fn deliver(gui: &Gui) {
 fn draw(gui: &Gui, page: &Inspector<'_>, found: &mut Response) {
     page.set_external_placeholder(mem::take(&mut found.placeholder).into());
     rows::fill(page, found);
-    fill_fields(gui, page, mem::take(&mut found.fields));
+    fill_fields(gui, page, mem::take(&mut found.fields), mem::take(&mut found.below));
 }
 
 /// 請求打開的檔案一定要在分頁的資料夾裡
@@ -300,10 +300,10 @@ fn inside(directory: &Path, relative: &str) -> Option<PathBuf> {
 }
 
 /// 欄位：第一次打開這個分頁（資料夾）時整組換上，之後只照回答更新（見 [`rows::fields`]）
-fn fill_fields(gui: &Gui, page: &Inspector<'_>, fields: Vec<am_plugin::Field>) {
+fn fill_fields(gui: &Gui, page: &Inspector<'_>, fields: Vec<am_plugin::Field>, below: Vec<am_plugin::Field>) {
     let key = gui.addons.tab.shown.borrow().clone();
     let first = *gui.addons.tab.fields_for.borrow() != key;
-    if rows::fields(page, fields, first) {
+    if rows::fields(page, fields, below, first) {
         gui.addons.tab.fields_for.replace(key);
     }
 }
@@ -354,6 +354,9 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
     if let Some(prompt) = found.prompt.take() {
         let then = Prompt::Plugin { action: prompt.action, item: prompt.item };
         dialogs::ask_name(gui, &window, &prompt.title, &prompt.value, then);
+    }
+    if let Some(choose) = found.choose.take() {
+        dialogs::ask_choice(gui, &window, choose);
     }
     if found.reload {
         inspector::reload_view(gui);

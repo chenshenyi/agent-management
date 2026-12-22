@@ -315,7 +315,6 @@ fn notify(task: &Task, end: End) {
     let wanted = match task.limits.notify {
         Notify::Never => false,
         Notify::Failure => !end.succeeded() && end != End::Stopped,
-        Notify::Always => true,
     };
     if !wanted {
         return;

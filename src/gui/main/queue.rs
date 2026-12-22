@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString};
 
-use super::super::Gui;
 use super::super::ui::{AppWindow, QueuePick, QueuedMessage};
+use super::super::{Gui, inspector};
 use super::events::with_session;
 use super::view::sync;
 use crate::actions::Context;
@@ -153,6 +153,19 @@ fn edit(gui: &Gui, position: i32, original: String, text: String) {
     );
 }
 
+/// 展開或收成一行，記到下次開啟；收起來的時候指著哪一則就不算了
+pub fn fold(gui: &Gui, collapsed: bool) {
+    let Some(window) = gui.window.upgrade() else {
+        return;
+    };
+    let state = window.global::<QueuePick<'_>>();
+    state.set_collapsed(collapsed);
+    state.set_dragging(-1);
+    state.set_hovered(-1);
+    state.set_shown(-1);
+    inspector::layout_changed(gui);
+}
+
 pub fn bind_picking(window: &AppWindow) {
     let shown = window.as_weak();
     window.global::<QueuePick<'_>>().on_pick(move |position, command, shift| {
@@ -165,6 +178,8 @@ pub fn bind_picking(window: &AppWindow) {
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     bind_picking(window);
     let state = window.global::<QueuePick<'_>>();
+    let folding = Rc::clone(gui);
+    state.on_fold(move |collapsed| fold(&folding, collapsed));
     let dropping = Rc::clone(gui);
     state.on_dropped(move |index, gap| dropped(&dropping, index, gap));
     let removing = Rc::clone(gui);

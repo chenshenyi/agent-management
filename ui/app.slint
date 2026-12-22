@@ -5,6 +5,7 @@ import { ConfirmDialog } from "dialogs/confirm.slint";
 import { InstallDialog } from "dialogs/install.slint";
 import { PermissionRow } from "dialogs/state.slint";
 import { SessionDialog } from "dialogs/session.slint";
+import { ChooseDialog } from "dialogs/choose.slint";
 import { PromptDialog } from "dialogs/prompt.slint";
 import { SettingsPage } from "pages/settings/page.slint";
 import { SettingsNav } from "pages/settings/nav.slint";
@@ -319,6 +320,7 @@ export component AppWindow inherits Window {
     if Dialogs.kind == DialogKind.worktree: WorktreeDialog { }
     if Dialogs.kind == DialogKind.removal: RemovalDialog { }
     if Dialogs.kind == DialogKind.prompt: PromptDialog { }
+    if Dialogs.kind == DialogKind.choose: ChooseDialog { }
     if Dialogs.kind == DialogKind.confirm: ConfirmDialog { }
     if Dialogs.kind == DialogKind.install: InstallDialog { }
     if Dialogs.kind == DialogKind.session: SessionDialog { }

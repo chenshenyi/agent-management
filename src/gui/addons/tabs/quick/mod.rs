@@ -1,27 +1,21 @@
 //! 內建的快速指令分頁：清單（執行、停止、最近一次的輸出）與新增、編輯的表單；動作呼叫 `actions::quick`（命令列同一組）。
 
 mod form;
+mod places;
+mod rows;
 
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 
-use jiff::tz::TimeZone;
-use jiff::{Timestamp, ZonedDateTime};
-
-use crate::actions::quick::background::{self, End, State};
-use crate::actions::{Context, quick, usage};
-use crate::model::quick::Quick;
+use crate::actions::{Context, quick};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
-use am_plugin::{Action, Confirm, Method, Plugin, Query, Response, TabRow};
+use am_plugin::{Action, Choose, Confirm, Method, Plugin, Query, Response};
 use form::Form;
 
 const INTERVAL: Duration = Duration::from_secs(5);
-/// 展開時顯示輸出的最後幾行
-const TAIL: usize = 15;
-
 pub struct Commands {
     context: Context,
     /// 開著的表單；`None` 是看清單
@@ -31,33 +25,6 @@ pub struct Commands {
 
 fn button(id: &str, title: &str, icon: &str) -> Action {
     Action { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), ..Action::default() }
-}
-
-fn line(text: String, tone: &str) -> TabRow {
-    TabRow { text, tone: tone.to_owned(), depth: 1, ..TabRow::default() }
-}
-
-fn clock(moment: &ZonedDateTime) -> String {
-    moment.strftime("%m/%d %H:%M").to_string()
-}
-
-const fn tone(state: State) -> &'static str {
-    match state {
-        State::Running => "accent",
-        State::Ended(End::Exit(0)) => "success",
-        State::Ended(End::Stopped) => "muted",
-        State::Ended(End::Exit(_) | End::TimedOut) | State::Interrupted => "danger",
-    }
-}
-
-fn menu(one: &Quick) -> Vec<Action> {
-    let mut found = vec![button("run", tr("Run"), ""), button("edit", tr("Edit…"), "")];
-    if one.definition.schedule.is_some() {
-        let (id, title) = if one.paused { ("resume", tr("Resume schedule")) } else { ("pause", tr("Pause schedule")) };
-        found.push(button(id, title, ""));
-    }
-    found.push(button("remove", tr("Delete…"), ""));
-    found
 }
 
 impl Commands {
@@ -74,12 +41,22 @@ impl Commands {
         Ok(())
     }
 
+    /// 挑要複製到哪裡
+    fn places(&self, item: &str) -> Outcome<Choose> {
+        let one = quick::get(&self.context, item)?;
+        Ok(Choose {
+            title: trf!("Copy “{name}” to", name = one.definition.name),
+            options: places::list(&self.context, &one.definition.directory)?,
+            action: "copy-to".to_owned(),
+            item: one.id,
+        })
+    }
+
     /// 做一個動作；回傳要顯示的字與要問使用者的事
-    fn act(&mut self, directory: &Path, query: &Query) -> Outcome<(String, Option<Confirm>)> {
+    fn act(&mut self, directory: &Path, query: &Query) -> Outcome<Response> {
         let item = query.item.as_deref().unwrap_or_default();
         let input = || query.input.clone().unwrap_or_default();
-        let mut confirm = None;
-        let mut message = String::new();
+        let mut out = Response::default();
         match query.action.as_deref() {
             None if item.is_empty() => {}
             None => {
@@ -91,25 +68,36 @@ impl Commands {
             Some("edit") => self.form = Some(Form::edit(&quick::get(&self.context, item)?)),
             Some("cancel") => self.form = None,
             Some("save") => self.save(directory)?,
-            Some("run") => message = quick::run(&self.context, item, Some(directory))?,
+            Some("run") => out.message = quick::run(&self.context, item, Some(directory))?,
             Some("stop") => quick::stop(&self.context, item)?,
             Some("pause") => quick::set_paused(&self.context, item, true)?,
             Some("resume") => quick::set_paused(&self.context, item, false)?,
-            Some("remove") => {
-                let name = quick::get(&self.context, item)?.definition.name;
-                confirm = Some(Confirm {
+            Some("copy") => out.choose = Some(self.places(item)?),
+            Some("copy-to") => {
+                let place = input();
+                let made = quick::copy(&self.context, item, Path::new(&place))?;
+                out.message = if made.paused {
+                    trf!("Copied to {place}; its schedule is paused there", place)
+                } else {
+                    trf!("Copied to {place}", place)
+                };
+            }
+            Some("remove") => quick::remove(&self.context, item)?,
+            Some("restore") => quick::restore(&self.context, item)?,
+            Some("purge") => {
+                out.confirm = Some(Confirm {
                     title: tr("Delete quick command").to_owned(),
-                    text: trf!("“{name}” and its run history will be deleted.", name),
+                    text: tr("It and its run history will be deleted for good.").to_owned(),
                     label: tr("Delete").to_owned(),
-                    action: "confirm-remove".to_owned(),
+                    action: "confirm-purge".to_owned(),
                     item: item.to_owned(),
                     ..Confirm::default()
                 });
             }
-            Some("confirm-remove") => quick::remove(&self.context, item)?,
+            Some("confirm-purge") => quick::purge(&self.context, item)?,
             Some(other) => self.fill(other, input())?,
         }
-        Ok((message, confirm))
+        Ok(out)
     }
 
     /// 表單裡的標籤與輸入框
@@ -126,63 +114,12 @@ impl Commands {
         if known { Ok(()) } else { Err(Problem::Refused(trf!("Unknown action: {action}", action))) }
     }
 
-    fn details(one: &Quick, latest: Option<&background::Run>, now: &ZonedDateTime) -> Vec<TabRow> {
-        let job = &one.definition.job;
-        let mut found: Vec<TabRow> = job.text().lines().map(|text| line(text.to_owned(), "")).collect();
-        if let Some(schedule) = &one.definition.schedule {
-            let next = one
-                .next(now)
-                .map_or_else(|| tr("Paused").to_owned(), |next| trf!("Next: {clock}", clock = clock(&next)));
-            found.push(line(trf!("{schedule}, {next}", schedule = schedule.label(), next), "muted"));
-        }
-        if !one.problem.is_empty() {
-            found.push(line(trf!("The last scheduled run did not happen: {problem}", problem = one.problem), "danger"));
-        }
-        if let Some(run) = latest {
-            let started = usage::clock(run.started);
-            found.push(line(trf!("started {started}, {state}", started, state = run.state.label()), tone(run.state)));
-            found.extend(background::tail(&run.log, TAIL).into_iter().map(|text| line(text, "muted")));
-        }
-        found
-    }
-
-    fn rows(&self, one: &Quick, now: &ZonedDateTime) -> Vec<TabRow> {
-        let latest = background::latest(&self.context, &one.id);
-        let state = latest.as_ref().map(|run| run.state);
-        let running = state == Some(State::Running);
-        let open = self.expanded.contains(&one.id);
-        let mut detail = vec![one.definition.job.label().to_owned()];
-        detail.extend(one.next(now).map(|next| clock(&next)));
-        detail.extend(state.map(State::label));
-        let mut buttons = vec![button("run", tr("Run"), "play")];
-        if running {
-            buttons.insert(0, button("stop", tr("Stop"), "close"));
-        }
-        let mut found = vec![TabRow {
-            id: one.id.clone(),
-            text: one.definition.name.clone(),
-            detail: detail.join(" · "),
-            icon: if running { "spinner".to_owned() } else { String::new() },
-            spin: running,
-            tone: if one.problem.is_empty() { String::new() } else { "danger".to_owned() },
-            expanded: Some(open),
-            buttons,
-            menu: menu(one),
-            ..TabRow::default()
-        }];
-        if open {
-            found.extend(Self::details(one, latest.as_ref(), now));
-        }
-        found
-    }
-
     fn show(&self, directory: &Path, message: String) -> Outcome<Response> {
         if let Some(form) = &self.form {
             return Ok(form.show(message));
         }
-        let now = Timestamp::now().to_zoned_datetime(TimeZone::system());
-        let all = quick::list(&self.context, Some(directory))?;
-        let lines = if all.is_empty() {
+        let rows = rows::list(&self.context, directory, &self.expanded)?;
+        let lines = if rows.is_empty() {
             vec![tr("No quick commands yet. Press + above to add one.").to_owned()]
         } else {
             Vec::new()
@@ -190,7 +127,7 @@ impl Commands {
         Ok(Response {
             toggles: vec![button("new", tr("New quick command"), "plus")],
             menu: vec![button("new", tr("New quick command…"), "")],
-            rows: all.iter().flat_map(|one| self.rows(one, &now)).collect(),
+            rows,
             lines,
             message,
             ..Response::default()
@@ -208,9 +145,10 @@ impl Plugin for Commands {
             return Ok(Response::default());
         }
         let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
-        let (message, confirm) = self.act(&directory, query).unwrap_or_else(|problem| (problem.to_string(), None));
+        let failed = |problem: Problem| Response { message: problem.to_string(), ..Response::default() };
+        let Response { message, confirm, choose, .. } = self.act(&directory, query).unwrap_or_else(failed);
         let shown = self.show(&directory, message).map_err(|problem| problem.to_string())?;
-        Ok(Response { confirm, ..shown })
+        Ok(Response { confirm, choose, ..shown })
     }
 }
 
@@ -222,8 +160,9 @@ mod tests {
     use am_plugin::{Method, Plugin, Query, Response};
 
     use super::Commands;
-    use crate::actions::{Context, quick};
-    use crate::model::quick::{Job, Limits, Notify, Receiver};
+    use crate::actions::{Context, quick, worktree};
+    use crate::model::quick::schedule::Schedule;
+    use crate::model::quick::{Definition, Job, Limits, Notify, Receiver};
 
     fn ask(plugin: &mut Commands, directory: &Path, action: &str, item: &str, input: &str) -> Response {
         let given = |text: &str| Some(text.to_owned()).filter(|one| !one.is_empty());
@@ -241,6 +180,15 @@ mod tests {
         response.fields.iter().map(|one| (one.id.as_str(), one.value.as_str())).collect()
     }
 
+    fn columns(response: &Response) -> Vec<&str> {
+        let cron = response.below.iter().find(|one| one.id == "cron");
+        cron.into_iter().flat_map(|one| &one.columns).map(|one| one.value.as_str()).collect()
+    }
+
+    fn note(response: &Response) -> &str {
+        response.below.iter().find(|one| one.id == "preview").map_or("", |one| one.placeholder.as_str())
+    }
+
     #[test]
     fn a_background_command_is_made_edited_and_removed() {
         let root = tempfile::tempdir().unwrap();
@@ -251,24 +199,26 @@ mod tests {
         let empty = ask(&mut plugin, &directory, "", "", "");
         assert!(empty.lines[0].contains("No quick commands") && empty.toggles[0].id == "new");
 
-        assert_eq!(fields(&ask(&mut plugin, &directory, "new", "", "")), [("name", ""), ("text", "")]);
+        let form = ask(&mut plugin, &directory, "new", "", "");
+        assert_eq!(fields(&form), [("name", ""), ("text", ""), ("form:close", "")]);
+        // 新增與取消並排；排程沒勾就只有那個勾選框
+        assert_eq!(form.commands.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["save", "cancel"]);
+        assert_eq!((form.below.len(), form.below[0].checked), (1, Some(false)));
         ask(&mut plugin, &directory, "set:text", "", "make test");
-        for chip in
-            ["form:kind:background", "form:notify:failure", "form:when:weekly", "form:days:fri", "form:days:mon"]
-        {
-            ask(&mut plugin, &directory, chip, "", "");
+        for key in ["form:kind:background", "form:notify", "form:schedule"] {
+            ask(&mut plugin, &directory, key, "", "");
         }
         ask(&mut plugin, &directory, "set:timeout", "", "10m");
         ask(&mut plugin, &directory, "set:retries", "", "x");
         // 填錯：留在表單、說原因，打過的字都在
         assert!(ask(&mut plugin, &directory, "save", "", "").message.contains("retries"));
         ask(&mut plugin, &directory, "set:retries", "", "2");
-        assert!(ask(&mut plugin, &directory, "save", "", "").message.contains("time"));
-        let wrong = ask(&mut plugin, &directory, "set:clock", "", "09:00");
-        assert_eq!(
-            fields(&wrong),
-            [("name", ""), ("text", "make test"), ("timeout", "10m"), ("retries", "2"), ("clock", "09:00")]
-        );
+        assert!(note(&ask(&mut plugin, &directory, "set:hour", "", "25")).contains("hour"));
+        assert!(ask(&mut plugin, &directory, "save", "", "").message.contains("25"));
+        ask(&mut plugin, &directory, "set:hour", "", "9");
+        let right = ask(&mut plugin, &directory, "set:weekday", "", "1,5");
+        assert!(note(&right).contains("Every Mon, Fri at 09:00") && note(&right).contains("Next:"), "{}", note(&right));
+        assert_eq!(fields(&right)[1..4], [("text", "make test"), ("timeout", "10m"), ("retries", "2")]);
         let list = ask(&mut plugin, &directory, "save", "", "");
         assert_eq!((list.message.as_str(), list.rows[0].text.as_str()), ("", "make test"));
         let id = list.rows[0].id.clone();
@@ -276,20 +226,28 @@ mod tests {
         let made = quick::get(&context, &id).unwrap();
         let limits = Limits { timeout_seconds: Some(600), retries: 2, parallel: false, notify: Notify::Failure };
         assert_eq!(made.definition.job, Job::Background { command: "make test".to_owned(), limits });
-        assert_eq!(made.definition.schedule.as_ref().unwrap().to_string(), "mon,fri 09:00");
+        assert_eq!(made.definition.schedule.as_ref().unwrap().to_string(), "0 9 * * 1,5");
 
         // 編輯帶出原本的內容，原樣存回去什麼都不變
-        let edit = ask(&mut plugin, &directory, "edit", &id, "");
-        assert_eq!(fields(&edit)[2..], [("timeout", "10m"), ("retries", "2"), ("clock", "09:00")]);
+        assert_eq!(columns(&ask(&mut plugin, &directory, "edit", &id, "")), ["0", "9", "*", "*", "1,5"]);
         ask(&mut plugin, &directory, "save", "", "");
         assert_eq!(quick::get(&context, &id).unwrap(), made);
 
-        // 展開看內容；暫停；刪除要先確認
+        // 展開看內容；暫停；刪掉的在近期刪除裡，可以放回來
         let open = ask(&mut plugin, &directory, "", &id, "");
         assert!(open.rows[1].text == "make test" && open.rows[2].text.contains("Every Mon, Fri at 09:00"));
         let paused = ask(&mut plugin, &directory, "pause", &id, "");
         assert!(paused.rows[2].text.contains("Paused"));
-        let asked = ask(&mut plugin, &directory, "remove", &id, "").confirm.unwrap();
+        assert_eq!(
+            open.rows[0].buttons.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(),
+            ["run", "copy", "remove"]
+        );
+        let gone = ask(&mut plugin, &directory, "remove", &id, "");
+        assert!(gone.confirm.is_none() && gone.rows.len() == 1 && gone.rows[0].text.contains("(1)"));
+        assert_eq!(ask(&mut plugin, &directory, "", "deleted", "").rows[1].detail, "30 days left");
+        assert_eq!(ask(&mut plugin, &directory, "restore", &id, "").rows[0].text, "make test");
+        ask(&mut plugin, &directory, "remove", &id, "");
+        let asked = ask(&mut plugin, &directory, "purge", &id, "").confirm.unwrap();
         assert_eq!(ask(&mut plugin, &directory, &asked.action, &asked.item, "").rows.len(), 0);
     }
 
@@ -301,21 +259,65 @@ mod tests {
         for (action, input) in [
             ("new", ""),
             ("set:text", "看一下 CI"),
-            ("form:option:close", ""),
+            ("form:close", ""),
             ("form:kind:prompt", ""),
-            ("form:session:top", ""),
-            ("form:where:everywhere", ""),
-            ("form:when:every", ""),
-            ("set:interval", "2h"),
+            ("form:reuse", ""),
             ("save", ""),
         ] {
             assert_eq!(ask(&mut plugin, root.path(), action, "", input).message, "", "{action}");
         }
         let made = quick::list(&context, None).unwrap().remove(0).definition;
         assert_eq!(made.job, Job::Prompt { prompt: "看一下 CI".to_owned(), session: Receiver::Top });
-        assert_eq!((made.everywhere, made.schedule.unwrap().to_string()), (true, "2h".to_owned()));
+        assert_eq!(made.schedule, None);
         assert!(ask(&mut plugin, root.path(), "nonsense", "", "").message.is_empty(), "表單關掉後晚到的輸入");
         ask(&mut plugin, root.path(), "new", "", "");
         assert!(ask(&mut plugin, root.path(), "form:nope", "", "").message.contains("Unknown"));
+    }
+
+    #[test]
+    fn an_interval_from_the_command_line_survives_editing() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let mut plugin = Commands::new(context.clone());
+        let definition = Definition {
+            name: String::new(),
+            directory: root.path().to_path_buf(),
+            job: Job::Terminal { command: "ls".to_owned(), close: false },
+            schedule: Some(Schedule::parse("90m").unwrap()),
+            catch_up: false,
+        };
+        let id = quick::save(&context, None, definition).unwrap().id;
+        let form = ask(&mut plugin, root.path(), "edit", &id, "");
+        assert!(columns(&form).iter().all(|one| one.is_empty()) && note(&form).contains("Every 90 min"));
+        ask(&mut plugin, root.path(), "save", "", "");
+        let kept = quick::get(&context, &id).unwrap().definition.schedule.unwrap();
+        assert_eq!(kept.to_string(), "90m");
+        // 只填一欄：不能猜其他欄的意思
+        ask(&mut plugin, root.path(), "edit", &id, "");
+        ask(&mut plugin, root.path(), "set:minute", "", "5");
+        assert!(ask(&mut plugin, root.path(), "save", "", "").message.contains("five"));
+    }
+
+    #[test]
+    fn a_copy_goes_to_the_folder_that_was_picked() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let mut plugin = Commands::new(context.clone());
+        let top = fs::canonicalize(root.path()).unwrap().join("top");
+        let [here, there] = ["here", "there"].map(|name| top.join(name));
+        for directory in [&here, &there] {
+            fs::create_dir_all(directory.join(".git")).unwrap();
+        }
+        worktree::add_root(&context, &top).unwrap();
+        for (action, input) in [("new", ""), ("set:text", "make"), ("save", "")] {
+            ask(&mut plugin, &here, action, "", input);
+        }
+        let id = quick::list(&context, None).unwrap().remove(0).id;
+        let choose = ask(&mut plugin, &here, "copy", &id, "").choose.unwrap();
+        let offered: Vec<&str> = choose.options.iter().map(|one| one.text.as_str()).collect();
+        assert_eq!(offered, ["top", "there"], "現在的資料夾不列");
+        let done = ask(&mut plugin, &here, &choose.action, &choose.item, &choose.options[1].id);
+        assert!(done.message.contains("Copied"));
+        assert_eq!(quick::list(&context, Some(&there)).unwrap().len(), 1);
     }
 }

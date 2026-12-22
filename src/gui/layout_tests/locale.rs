@@ -37,11 +37,11 @@ fn a_field_changes_its_placeholder_and_keeps_what_was_typed() {
     let field = |placeholder: &str| {
         vec![am_plugin::Field { id: "message".to_owned(), placeholder: placeholder.to_owned(), ..Default::default() }]
     };
-    assert!(rows::fields(&page, field("Commit message"), true));
+    assert!(rows::fields(&page, field("Commit message"), Vec::new(), true));
     let mut typed = page.get_external_fields().row_data(0).unwrap();
     typed.text = "半句".into();
     page.get_external_fields().set_row_data(0, typed);
-    assert!(!rows::fields(&page, field("commit 訊息"), false));
+    assert!(!rows::fields(&page, field("commit 訊息"), Vec::new(), false));
     let shown = page.get_external_fields().row_data(0).unwrap();
     assert_eq!((shown.placeholder.as_str(), shown.text.as_str()), ("commit 訊息", "半句"));
 }

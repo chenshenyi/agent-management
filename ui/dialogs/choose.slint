@@ -1,0 +1,71 @@
+// 從清單挑一個：上面打字篩選，點一列就選定
+
+import { ListView } from "std-widgets.slint";
+import { ChoiceRow, DialogKind, Dialogs } from "state.slint";
+import { Theme } from "../theme.slint";
+import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { Caption, TextField } from "../controls/field.slint";
+import { Modal } from "../controls/modal.slint";
+
+component ChoiceLine inherits Rectangle {
+    in property <ChoiceRow> choice;
+    height: 40px;
+    border-radius: Theme.radius-small;
+    background: touch.has-hover ? Theme.control : transparent;
+    accessible-role: button;
+    accessible-label: root.choice.text;
+    accessible-action-default => { Dialogs.chosen(root.choice.id); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Dialogs.chosen(root.choice.id); }
+    }
+    VerticalLayout {
+        alignment: center;
+        padding-left: 8px + min(root.choice.depth, 6) * Theme.indent;
+        padding-right: 8px;
+        Text {
+            text: root.choice.text;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            overflow: elide;
+        }
+        Text {
+            text: root.choice.detail;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            overflow: elide;
+        }
+    }
+}
+
+export component ChooseDialog inherits Modal {
+    heading: Dialogs.choose-heading;
+    filter := TextField {
+        text <=> Dialogs.choose-filter;
+        placeholder: @tr("Filter");
+        edited => { Dialogs.filter-choices(); }
+        accepted => {
+            if (Dialogs.choices.length == 1) {
+                Dialogs.chosen(Dialogs.choices[0].id);
+            }
+        }
+    }
+    init => { filter.focus(); }
+    if Dialogs.choices.length == 0: Caption {
+        text: @tr("Nothing matches.");
+    }
+    ListView {
+        height: 320px;
+        for choice in Dialogs.choices: ChoiceLine {
+            choice: choice;
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        ActionButton {
+            text: @tr("Cancel");
+            kind: ButtonStyle.ghost;
+            clicked => { Dialogs.kind = DialogKind.none; }
+        }
+    }
+}

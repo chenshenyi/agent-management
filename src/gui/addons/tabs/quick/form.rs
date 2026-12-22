@@ -1,13 +1,14 @@
-//! 新增與編輯快速指令的表單：選項是一行一行的標籤，文字是輸入框。
+//! 新增與編輯快速指令的表單：種類是標籤，開關是勾選框，文字是輸入框；排程在按鈕下面。
 
-use std::collections::BTreeSet;
+use std::iter;
 use std::path::{Path, PathBuf};
 
-use crate::model::quick::schedule::{DAYS, Schedule, duration_text, parse_duration};
+use crate::model::quick::schedule::{Schedule, duration_text, parse_duration};
 use crate::model::quick::{Definition, Job, Limits, Notify, Quick, Receiver};
-use am_core::locale::tr;
+use am_core::locale::{Msg, msg_in, tr};
 use am_core::trf;
 use am_plugin::{Action, Field, Response};
+use jiff::ZonedDateTime;
 use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -18,18 +19,21 @@ enum Kind {
     Prompt,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-enum When {
-    #[default]
-    Never,
-    Every,
-    Daily,
-    Weekly,
-}
+/// cron 的五欄：代號、標題
+const CRON: [(&str, Msg); 5] = [
+    ("minute", msg_in("cron", "Min")),
+    ("hour", msg_in("cron", "Hour")),
+    ("day", msg_in("cron", "Day")),
+    ("month", msg_in("cron", "Month")),
+    ("weekday", msg_in("cron", "Week")),
+];
+
+/// 預告接下來幾次
+const UPCOMING: usize = 3;
 
 /// 每種執行方式與排程的內容分開記，換來換去打過的字還在
 #[expect(clippy::struct_excessive_bools, reason = "一個開關一個欄位")]
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Form {
     /// 正在編輯的那一個；新增是 `None`
     id: Option<String>,
@@ -38,28 +42,45 @@ pub struct Form {
     kind: Kind,
     name: String,
     text: String,
-    everywhere: bool,
     close: bool,
     timeout: String,
     retries: String,
     parallel: bool,
-    notify: Notify,
-    receiver: Receiver,
-    when: When,
-    interval: String,
-    clock: String,
-    days: BTreeSet<usize>,
+    notify: bool,
+    /// 優先送進已經開著的 session
+    reuse: bool,
+    scheduled: bool,
+    cron: [String; 5],
+    /// 原本是「每隔一段時間」（只有命令列能設）：五欄都空著就維持原樣
+    interval: Option<Schedule>,
     catch_up: bool,
 }
 
-fn chip(section: &str, id: &str, title: &str, checked: bool) -> Action {
-    Action {
-        id: format!("form:{section}:{id}"),
-        title: title.to_owned(),
-        checked,
-        section: section.to_owned(),
-        ..Action::default()
+impl Default for Form {
+    fn default() -> Self {
+        Self {
+            id: None,
+            directory: None,
+            kind: Kind::default(),
+            name: String::new(),
+            text: String::new(),
+            close: false,
+            timeout: String::new(),
+            retries: String::new(),
+            parallel: false,
+            notify: false,
+            reuse: false,
+            scheduled: false,
+            // 每天早上九點，改起來比五個星號清楚
+            cron: ["0", "9", "*", "*", "*"].map(str::to_owned),
+            interval: None,
+            catch_up: false,
+        }
     }
+}
+
+fn check(id: &str, title: &str, checked: bool) -> Field {
+    Field { checked: Some(checked), ..input(&format!("form:{id}"), title, "") }
 }
 
 fn input(id: &str, placeholder: &str, value: &str) -> Field {
@@ -74,7 +95,6 @@ impl Form {
             directory: Some(definition.directory.clone()),
             name: definition.name.clone(),
             text: definition.job.text().to_owned(),
-            everywhere: definition.everywhere,
             catch_up: definition.catch_up,
             ..Self::default()
         };
@@ -86,24 +106,21 @@ impl Form {
                     limits.timeout_seconds.map_or_default(|seconds| duration_text(Duration::from_secs(seconds)));
                 form.retries = if limits.retries == 0 { String::new() } else { limits.retries.to_string() };
                 form.parallel = limits.parallel;
-                form.notify = limits.notify;
+                form.notify = limits.notify == Notify::Failure;
             }
             Job::Prompt { session, .. } => {
                 form.kind = Kind::Prompt;
-                form.receiver = *session;
+                form.reuse = *session == Receiver::Top;
             }
         }
+        form.scheduled = definition.schedule.is_some();
         match &definition.schedule {
             None => {}
-            Some(schedule @ Schedule::Every { .. }) => {
-                form.when = When::Every;
-                form.interval = schedule.to_string();
+            Some(every @ Schedule::Every { .. }) => {
+                form.interval = Some(every.clone());
+                form.cron = Default::default();
             }
-            Some(Schedule::At { hour, minute, days }) => {
-                form.when = if days.is_empty() { When::Daily } else { When::Weekly };
-                form.clock = format!("{hour:02}:{minute:02}");
-                form.days = days.iter().copied().collect();
-            }
+            Some(Schedule::Cron(cron)) => form.cron.clone_from(&cron.fields),
         }
         form
     }
@@ -119,66 +136,52 @@ impl Form {
             "text" => &mut self.text,
             "timeout" => &mut self.timeout,
             "retries" => &mut self.retries,
-            "interval" => &mut self.interval,
-            "clock" => &mut self.clock,
-            _ => return false,
+            _ => {
+                let at = CRON.iter().position(|(id, _)| *id == field);
+                let Some(column) = at.and_then(|at| self.cron.get_mut(at)) else {
+                    return false;
+                };
+                column
+            }
         };
         *target = value;
         true
     }
 
-    /// 按了一個標籤（`<哪一行>:<哪一個>`）；不認得的回傳 `false`
+    /// 按了一個標籤或勾選框；不認得的回傳 `false`
     pub fn choose(&mut self, key: &str) -> bool {
-        match key {
-            "kind:terminal" => self.kind = Kind::Terminal,
-            "kind:background" => self.kind = Kind::Background,
-            "kind:prompt" => self.kind = Kind::Prompt,
-            "where:here" => self.everywhere = false,
-            "where:everywhere" => self.everywhere = true,
-            "option:close" => self.close = !self.close,
-            "option:parallel" => self.parallel = !self.parallel,
-            "option:catch-up" => self.catch_up = !self.catch_up,
-            "notify:never" => self.notify = Notify::Never,
-            "notify:failure" => self.notify = Notify::Failure,
-            "notify:always" => self.notify = Notify::Always,
-            "session:new" => self.receiver = Receiver::New,
-            "session:top" => self.receiver = Receiver::Top,
-            "when:never" => self.when = When::Never,
-            "when:every" => self.when = When::Every,
-            "when:daily" => self.when = When::Daily,
-            "when:weekly" => self.when = When::Weekly,
-            _ => {
-                let name = key.strip_prefix("days:").unwrap_or_default();
-                let Some(day) = DAYS.iter().position(|(known, _)| *known == name) else {
-                    return false;
+        let flag = match key {
+            "kind:terminal" | "kind:background" | "kind:prompt" => {
+                self.kind = match key {
+                    "kind:background" => Kind::Background,
+                    "kind:prompt" => Kind::Prompt,
+                    _ => Kind::Terminal,
                 };
-                if !self.days.remove(&day) {
-                    self.days.insert(day);
-                }
+                return true;
             }
-        }
+            "close" => &mut self.close,
+            "parallel" => &mut self.parallel,
+            "notify" => &mut self.notify,
+            "reuse" => &mut self.reuse,
+            "schedule" => &mut self.scheduled,
+            "catch-up" => &mut self.catch_up,
+            _ => return false,
+        };
+        *flag = !*flag;
         true
     }
 
     fn schedule(&self) -> Result<Option<Schedule>, String> {
-        let text = match self.when {
-            When::Never => return Ok(None),
-            When::Every if self.interval.contains(':') => {
-                return Err(tr("“Every” needs a length of time, e.g. 30m").to_owned());
-            }
-            When::Every => self.interval.clone(),
-            When::Daily | When::Weekly if !self.clock.contains(':') => {
-                return Err(tr("Enter the time to run at, e.g. 09:00").to_owned());
-            }
-            When::Daily => self.clock.trim().to_owned(),
-            When::Weekly if self.days.is_empty() => return Err(tr("Pick the days of the week").to_owned()),
-            When::Weekly => {
-                let days: Vec<&str> =
-                    self.days.iter().filter_map(|day| DAYS.get(*day)).map(|(name, _)| *name).collect();
-                format!("{} {}", days.join(","), self.clock.trim())
-            }
-        };
-        Schedule::parse(&text).map(Some)
+        if !self.scheduled {
+            return Ok(None);
+        }
+        if self.interval.is_some() && self.cron.iter().all(|one| one.trim().is_empty()) {
+            return Ok(self.interval.clone());
+        }
+        if self.cron.iter().any(|one| one.trim().is_empty()) {
+            return Err(tr("Fill in all five schedule fields; * means any").to_owned());
+        }
+        Schedule::parse(&self.cron.each_ref().map(|one| one.replace(char::is_whitespace, "")).join(" ")).map(Some)
     }
 
     /// 填好的內容；`directory` 是目前選的資料夾，新增時用
@@ -199,70 +202,38 @@ impl Form {
                             .map_err(|_error| trf!("The number of retries has to be 0–255: {retries}", retries))?
                     },
                     parallel: self.parallel,
-                    notify: self.notify,
+                    notify: if self.notify { Notify::Failure } else { Notify::Never },
                 };
                 Job::Background { command: text, limits }
             }
-            Kind::Prompt => Job::Prompt { prompt: text, session: self.receiver },
+            Kind::Prompt => {
+                let session = if self.reuse { Receiver::Top } else { Receiver::New };
+                Job::Prompt { prompt: text, session }
+            }
         };
         Ok(Definition {
             name: self.name.clone(),
             directory: self.directory.clone().unwrap_or_else(|| directory.to_path_buf()),
-            everywhere: self.everywhere,
             job,
             schedule: self.schedule()?,
             catch_up: self.catch_up,
         })
     }
 
-    fn chips(&self) -> Vec<Action> {
-        let mut found = vec![
-            chip("kind", "terminal", tr("Terminal"), self.kind == Kind::Terminal),
-            chip("kind", "background", tr("Background"), self.kind == Kind::Background),
-            chip("kind", "prompt", "Agent", self.kind == Kind::Prompt),
-            chip("where", "here", tr("This folder"), !self.everywhere),
-            chip("where", "everywhere", tr("All folders"), self.everywhere),
+    fn kinds(&self) -> Vec<Action> {
+        let kinds = [
+            ("terminal", tr("Terminal"), Kind::Terminal),
+            ("background", tr("Background"), Kind::Background),
+            ("prompt", "Agent", Kind::Prompt),
         ];
-        match self.kind {
-            Kind::Terminal => found.push(chip("option", "close", tr("Close terminal on success"), self.close)),
-            Kind::Background => {
-                found.push(chip("option", "parallel", tr("Allow several at once"), self.parallel));
-                found.extend(
-                    [
-                        ("never", tr("Do not notify"), Notify::Never),
-                        ("failure", tr("Notify on failure"), Notify::Failure),
-                        ("always", tr("Always notify"), Notify::Always),
-                    ]
-                    .map(|(id, title, value)| chip("notify", id, title, self.notify == value)),
-                );
-            }
-            Kind::Prompt => {
-                found.push(chip("session", "new", tr("Start a new session"), self.receiver == Receiver::New));
-                found.push(chip("session", "top", tr("Send to the top one"), self.receiver == Receiver::Top));
-            }
-        }
-        found.extend(
-            [
-                ("never", tr("No schedule"), When::Never),
-                ("every", tr("Every"), When::Every),
-                ("daily", tr("Every day"), When::Daily),
-                ("weekly", tr("Weekly"), When::Weekly),
-            ]
-            .map(|(id, title, value)| chip("when", id, title, self.when == value)),
-        );
-        if self.when == When::Weekly {
-            found.extend(
-                DAYS.iter()
-                    .enumerate()
-                    .map(|(day, (id, title))| chip("days", id, title.tr(), self.days.contains(&day))),
-            );
-        }
-        if self.when != When::Never {
-            // 跟上面的選項不同行，分組名稱另取
-            let missed = chip("option", "catch-up", tr("Catch up once if missed"), self.catch_up);
-            found.push(Action { section: "missed".to_owned(), ..missed });
-        }
-        found
+        let chip = |(id, title, kind): (&str, &str, Kind)| Action {
+            id: format!("form:kind:{id}"),
+            title: title.to_owned(),
+            checked: self.kind == kind,
+            section: "kind".to_owned(),
+            ..Action::default()
+        };
+        kinds.map(chip).into()
     }
 
     fn fields(&self) -> Vec<Field> {
@@ -271,25 +242,55 @@ impl Form {
             input("name", tr("Name (first line of the content if empty)"), &self.name),
             Field { multiline: true, ..input("text", text, &self.text) },
         ];
-        if self.kind == Kind::Background {
-            found.push(input("timeout", tr("Timeout (e.g. 10m; no limit if empty)"), &self.timeout));
-            found.push(input("retries", tr("Retries on failure (none if empty)"), &self.retries));
+        match self.kind {
+            Kind::Terminal => found.push(check("close", tr("Close terminal on success"), self.close)),
+            Kind::Background => found.extend([
+                input("timeout", tr("Timeout (e.g. 10m; no limit if empty)"), &self.timeout),
+                input("retries", tr("Retries on failure (none if empty)"), &self.retries),
+                check("parallel", tr("Allow several at once"), self.parallel),
+                check("notify", tr("Notify on failure"), self.notify),
+            ]),
+            Kind::Prompt => found.push(check("reuse", tr("Prefer a session that is already open"), self.reuse)),
         }
-        match self.when {
-            When::Never => {}
-            When::Every => found.push(input("interval", tr("How often (e.g. 30m, 2h, 1d)"), &self.interval)),
-            When::Daily | When::Weekly => found.push(input("clock", tr("What time (e.g. 09:00)"), &self.clock)),
+        found
+    }
+
+    /// 接下來幾次，或哪裡寫錯了
+    fn preview(&self, now: &ZonedDateTime) -> String {
+        let schedule = match self.schedule() {
+            Ok(Some(schedule)) => schedule,
+            Ok(None) => return String::new(),
+            Err(problem) => return problem,
+        };
+        let coming = iter::successors(schedule.next(now), |last| schedule.next(last)).take(UPCOMING);
+        let times: Vec<String> = coming.map(|one| one.strftime("%m/%d %H:%M").to_string()).collect();
+        trf!("{schedule}. Next: {times}", schedule = schedule.label(), times = times.join(tr(", ")))
+    }
+
+    /// 按鈕下面的排程
+    fn below(&self) -> Vec<Field> {
+        let mut found = vec![check("schedule", tr("Run on a schedule"), self.scheduled)];
+        if self.scheduled {
+            let columns = CRON.iter().zip(&self.cron).map(|((id, title), value)| input(id, title.tr(), value));
+            let note = |id: &str, text: &str| Field { note: true, ..input(id, text, "") };
+            found.extend([
+                Field { id: "cron".to_owned(), columns: columns.collect(), ..Field::default() },
+                note("preview", &self.preview(&ZonedDateTime::now())),
+                note("syntax", tr("* any, */15 every 15, 1-5 a range, 1,3 several. Week: 0 is Sunday, 1 is Monday.")),
+                check("catch-up", tr("Catch up once if missed"), self.catch_up),
+            ]);
         }
         found
     }
 
     pub fn show(&self, message: String) -> Response {
         let save = if self.id.is_some() { tr("Save") } else { tr("Add") };
+        let button = |id: &str, title: &str| Action { id: id.to_owned(), title: title.to_owned(), ..Action::default() };
         Response {
-            filters: self.chips(),
+            filters: self.kinds(),
             fields: self.fields(),
-            commands: vec![Action { id: "save".to_owned(), title: save.to_owned(), ..Action::default() }],
-            footer: vec![Action { id: "cancel".to_owned(), title: tr("Cancel").to_owned(), ..Action::default() }],
+            commands: vec![button("save", save), button("cancel", tr("Cancel"))],
+            below: self.below(),
             message,
             ..Response::default()
         }

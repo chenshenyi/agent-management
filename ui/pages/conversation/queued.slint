@@ -2,7 +2,7 @@
 
 import { ScrollView } from "std-widgets.slint";
 import { QueuedMessage, Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle, IconButton, NavButton } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton, NavButton } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 import { Caption, TextArea } from "../../controls/field.slint";
 import { PopupCard } from "../../controls/popup/popup-card.slint";
@@ -10,6 +10,9 @@ import { PopupCard } from "../../controls/popup/popup-card.slint";
 // 選取、拖曳與預覽的狀態；索引都從 0 起算，-1 是沒有
 export global QueuePick {
     out property <length> step: Theme.control-height + 4px;
+    // 清單收成一行
+    in-out property <bool> collapsed;
+    callback fold(bool);
     // 選到幾則
     in property <int> count;
     // 上一次點的那一則，Shift 從這裡算起
@@ -124,7 +127,49 @@ component QueuedRow inherits Rectangle {
     }
 }
 
-// 浮在對話上的清單：超過四則就在裡面捲
+// 清單最上面那一行：點了展開或收合；收合時寫幾則與最前面那一則
+component FoldLine inherits Rectangle {
+    in property <int> total;
+    in property <string> first;
+    accessible-role: button;
+    accessible-label: QueuePick.collapsed ? @tr("Show all queued messages") : @tr("Collapse queued messages to one line");
+    accessible-expandable: true;
+    accessible-expanded: !QueuePick.collapsed;
+    accessible-action-default => { QueuePick.fold(!QueuePick.collapsed); }
+    border-radius: Theme.radius-small;
+    background: touch.has-hover ? Theme.control : transparent;
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { QueuePick.fold(!QueuePick.collapsed); }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        Icon {
+            icon: QueuePick.collapsed ? @image-url("../../icons/chevron-right.svg") : @image-url("../../icons/chevron-down.svg");
+            tint: Theme.secondary;
+            size: 13px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: QueuePick.count > 0 && !QueuePick.collapsed ? @tr("{} selected", QueuePick.count) : @tr("{} queued", root.total);
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: QueuePick.collapsed ? root.first : "";
+            color: Theme.text;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+// 浮在對話上的清單：超過四則就在裡面捲，不畫捲軸；兩則以上可以收成一行
 export component QueuedList inherits Rectangle {
     in property <[QueuedMessage]> messages;
     // 正在改的那一則原本的內容；照內容認，順序變了才不會標錯
@@ -132,10 +177,13 @@ export component QueuedList inherits Rectangle {
     in property <string> original;
     callback edit(int, string);
     callback remove(int, string);
-    private property <length> bar: QueuePick.count > 0 ? Theme.control-compact + 6px : 0px;
+    // 只有一則時本來就是一行
+    private property <bool> foldable: root.messages.length > 1;
+    private property <bool> folded: root.foldable && QueuePick.collapsed;
+    private property <length> bar: root.foldable || QueuePick.count > 0 ? Theme.control-compact + 6px : 0px;
     // 放開時會插在第幾則前面
     private property <int> gap: clamp(Math.round((QueuePick.pointer - scroll.content-y) / QueuePick.step), 0, root.messages.length);
-    height: scroll.height + root.bar + 8px;
+    height: root.folded ? Theme.control-compact + 12px : scroll.height + root.bar + 8px;
     border-radius: Theme.radius;
     background: Theme.card;
     border-width: 1px;
@@ -147,22 +195,21 @@ export component QueuedList inherits Rectangle {
     TouchArea {
         scroll-event => { accept }
     }
-    if QueuePick.count > 0: HorizontalLayout {
+    if root.bar > 0: HorizontalLayout {
         x: 6px;
         y: 6px;
         width: parent.width - 12px;
         height: Theme.control-compact;
-        padding-left: 12px;
         spacing: 4px;
-        Text {
+        if root.foldable: FoldLine {
             horizontal-stretch: 1;
-            text: @tr("{} selected", QueuePick.count);
-            color: Theme.secondary;
-            font-size: Theme.font-small;
-            vertical-alignment: center;
-            overflow: elide;
+            total: root.messages.length;
+            first: root.messages[0].summary;
         }
-        NavButton {
+        if !root.foldable: Rectangle {
+            horizontal-stretch: 1;
+        }
+        if QueuePick.count > 0 && !root.folded: NavButton {
             icon: @image-url("../../icons/merge.svg");
             text: @tr("Merge");
             enabled: QueuePick.count > 1;
@@ -170,7 +217,7 @@ export component QueuedList inherits Rectangle {
                 QueuePick.merge-picked();
             }
         }
-        NavButton {
+        if QueuePick.count > 0 && !root.folded: NavButton {
             icon: @image-url("../../icons/close.svg");
             text: @tr("Delete");
             clicked => {
@@ -192,6 +239,9 @@ export component QueuedList inherits Rectangle {
     }
     // ScrollView 四邊各內縮 2px，補回來才不會裁到第一列與最後一列
     scroll := ScrollView {
+        visible: !root.folded;
+        vertical-scrollbar-policy: ScrollBarPolicy.always-off;
+        horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
         x: 4px;
         y: 4px + root.bar;
         width: parent.width - 8px;
@@ -263,6 +313,8 @@ export component QueuePreview inherits Rectangle {
             scroll-event => { accept }
         }
         view := ScrollView {
+            vertical-scrollbar-policy: ScrollBarPolicy.always-off;
+            horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
             width: parent.width;
             height: parent.height;
             content-height: content.preferred-height;

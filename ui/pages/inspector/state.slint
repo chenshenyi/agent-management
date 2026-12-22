@@ -58,6 +58,13 @@ export struct FilterGroup {
     options: [FilterOption],
 }
 
+// 並排的小輸入框裡的一個
+export struct ExternalColumn {
+    id: string,
+    label: string,
+    text: string,
+}
+
 // 輸入框之外的欄位；text 是使用者打的
 export struct ExternalField {
     id: string,
@@ -68,6 +75,11 @@ export struct ExternalField {
     // 輸入框裡面靠右的圖示開關與後面的文字按鈕
     inner: [ExternalAction],
     buttons: [ExternalAction],
+    // 0 不是勾選框，1 沒勾，2 勾了
+    check: int,
+    // 只是一段說明
+    note: bool,
+    columns: [ExternalColumn],
 }
 
 export struct ExternalRow {
@@ -128,6 +140,8 @@ export global Inspector {
     // 拖到第幾列放開（被拖的列代號、落點列號；超出清單是 -1 以外的大數）
     callback external-drop(string, int);
     in-out property <[ExternalField]> external-fields;
+    // 主要按鈕下面的欄位
+    in-out property <[ExternalField]> external-below;
     // 欄位打字或按 Enter：欄位代號、內容、是不是 Enter
     callback external-field(string, string, bool);
     callback external-select(string);

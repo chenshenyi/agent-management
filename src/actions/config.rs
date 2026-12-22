@@ -76,7 +76,7 @@ fn main_of_worktree(top: &Path) -> Option<PathBuf> {
 }
 
 /// 由外到內要看哪些資料夾。linked worktree 放在 repo 外面，走主要 checkout 的層級，最後才是它自己
-fn chain(directory: &Path) -> Vec<PathBuf> {
+pub(super) fn chain(directory: &Path) -> Vec<PathBuf> {
     let directory = fs::canonicalize(directory).unwrap_or_else(|_| directory.to_path_buf());
     let top = directory.ancestors().find(|one| one.join(".git").exists());
     let base = top.and_then(main_of_worktree).unwrap_or_else(|| directory.clone());

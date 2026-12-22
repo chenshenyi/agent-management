@@ -12,7 +12,7 @@ use super::super::ui::Usage;
 use super::super::{Gui, addons, dialogs, inspector, restart, settings};
 use super::conversation::{quote, turns};
 use super::events::{self, DIRECTORY_PREFIX};
-use super::filters;
+use super::{filters, queue};
 use crate::actions::plugins;
 use crate::model::panel::Command;
 use crate::system::config::Config;
@@ -127,6 +127,7 @@ pub fn run_panel_commands(gui: &Gui) {
             }
             Command::SearchView { view } => inspector::set_search_view(gui, view),
             Command::ChangesView { view } => inspector::set_changes_view(gui, view),
+            Command::Queue { open } => queue::fold(gui, !open),
             Command::Wrap { on } => inspector::set_wrap(gui, on),
             Command::Display { item, show } => inspector::set_display(gui, item, show),
             Command::Split { percent } => inspector::set_split(gui, percent),

@@ -95,6 +95,11 @@ pub enum Ui {
         #[arg(long)]
         collapse: bool,
     },
+    /// Show all queued messages (`--collapse` shows one line)
+    Queue {
+        #[arg(long)]
+        collapse: bool,
+    },
     /// Wrap long lines in the middle column (`--off` turns it off and scrolls sideways)
     Wrap {
         #[arg(long)]
@@ -173,6 +178,7 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         Ui::ChangesView { view } => Command::ChangesView { view },
         Ui::Split { percent } => Command::Split { percent },
         Ui::Section { section, collapse } => Command::Section { section, open: !collapse },
+        Ui::Queue { collapse } => Command::Queue { open: !collapse },
         Ui::Wrap { off } => Command::Wrap { on: !off },
         Ui::Display { item, hide } => Command::Display { item, show: !hide },
         Ui::Diff { file, staged, dir } => {

@@ -100,6 +100,10 @@ pub enum Command {
     ChangesView {
         view: ListStyle,
     },
+    /// 排隊中的訊息展開，或收成一行
+    Queue {
+        open: bool,
+    },
     /// 中間欄長行自動折行
     Wrap {
         on: bool,
@@ -205,6 +209,7 @@ pub enum GitSection {
 }
 
 /// 視窗版面與搜尋選項，下次開啟照舊（存在 state）
+#[expect(clippy::struct_excessive_bools, reason = "一個開關一個欄位")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Layout {
@@ -217,6 +222,8 @@ pub struct Layout {
     pub display: Display,
     /// 中間欄長行自動折行
     pub wrap_lines: bool,
+    /// 排隊中的訊息收成一行
+    pub queue_collapsed: bool,
 }
 
 /// 左、右側欄寬度的範圍；`ui/app.slint` 的拖曳把手用同樣的數字
@@ -233,6 +240,7 @@ impl Default for Layout {
             external_tab: None,
             display: Display::default(),
             wrap_lines: true,
+            queue_collapsed: false,
         }
     }
 }

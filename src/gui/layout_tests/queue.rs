@@ -141,6 +141,27 @@ fn resting_on_a_row_shows_the_whole_message() {
 }
 
 #[test]
+fn several_messages_fold_into_one_line() {
+    let window = started(&["甲", "乙", "丙"]);
+    let height = || ElementHandle::find_by_element_type_name(&window, "QueuedList").next().unwrap().size().height;
+    let folds = || ElementHandle::find_by_element_type_name(&window, "FoldLine").count();
+    let rows = || ElementHandle::find_by_element_type_name(&window, "QueuedRow").count();
+    let pick = window.global::<QueuePick<'_>>();
+    let shown = window.as_weak();
+    pick.on_fold(move |collapsed| shown.unwrap().global::<QueuePick<'_>>().set_collapsed(collapsed));
+    let open = height();
+    for line in ElementHandle::find_by_element_type_name(&window, "FoldLine") {
+        line.invoke_accessible_default_action();
+    }
+    assert!(pick.get_collapsed() && height() < 40.0 && open > 100.0, "{open} -> {}", height());
+    // 收起來時看不到其他則
+    assert_eq!((rows(), folds()), (0, 1));
+    // 剩一則就直接顯示那一則，不必展開
+    show(&window, &["丙"]);
+    assert_eq!((rows(), folds()), (1, 0));
+}
+
+#[test]
 fn the_list_is_updated_in_place() {
     let window = started(&["甲", "乙"]);
     let before = window.get_detail().queued;
@@ -156,7 +177,10 @@ fn a_long_list_starts_at_its_first_row_and_scrolls_while_dragging() {
     window.global::<QueuePick<'_>>().on_dropped(move |index, gap| seen.borrow_mut().push((index, gap)));
     let list = ElementHandle::find_by_element_type_name(&window, "QueuedList").next().unwrap();
     let first = ElementHandle::find_by_element_type_name(&window, "QueuedRow").next().unwrap();
-    assert_eq!(first.absolute_position().y - list.absolute_position().y, 6.0);
+    let fold = ElementHandle::find_by_element_type_name(&window, "FoldLine").next().unwrap();
+    let below = fold.absolute_position().y + fold.size().height;
+    assert_eq!(first.absolute_position().y - below, 6.0);
+    assert!(below > list.absolute_position().y);
     let button = PointerEventButton::Left;
     let from = center(&window, 0);
     let to = LogicalPosition::new(from.x, center(&window, 3).y + 12.0);

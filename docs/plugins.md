@@ -207,9 +207,10 @@ pub trait Plugin: Send {
 
 列還可以有：`segments`（一列由幾段不同樣式的字組成：空的一般、`muted`、`match`、`removed`、`added`）、`expanded`（最前面的展開箭頭，值是展開了沒有；
 點這一列就是切換，由 plugin 記）、`selected`（選取底色）、`strong`（粗體）、`buttons`（列尾的小圖示按鈕，按了送 `<id>`＋`item`；`icon` 是主程式認得的名稱：
-`replace`、`list`、`tree`、`plus`、`refresh`、`close`、`search`、`sparkles`、`case`、`regex`）。回答另有 `toggles`（輸入框上面的一排開關，有 `icon` 的畫成圖示按鈕，按了送 `<id>`）、
+`replace`、`list`、`tree`、`plus`、`refresh`、`close`、`copy`、`stop`、`undo`、`search`、`sparkles`、`case`、`regex`）。回答另有 `toggles`（輸入框上面的一排開關，有 `icon` 的畫成圖示按鈕，按了送 `<id>`）、
 `corner`（`lines` 那一行右邊的圖示按鈕，按了送 `<id>`）、
-`fields`（主輸入框之外的欄位；打字送 `set:<id>`＋`input`，Enter 送 `submit:<id>`＋`input`，不清空；多行的 `multiline` 可以加 `tall` 高一點；單行的可以帶 `inner`（框裡靠右的圖示開關）與 `buttons`（框後面的文字按鈕），按了送 `<id>`）、`confirm`（請主程式問使用者要不要做，同意送它的 `action`＋`item`）、
+`fields`（主輸入框之外的欄位；打字送 `set:<id>`＋`input`，Enter 送 `submit:<id>`＋`input`，不清空；多行的 `multiline` 可以加 `tall` 高一點；單行的可以帶 `inner`（框裡靠右的圖示開關）與 `buttons`（框後面的文字按鈕），按了送 `<id>`；`checked` 有值就畫成勾選框，`placeholder` 是旁邊的字，按了送 `<id>`；`note` 只是一段說明；`columns` 是並排的幾個小輸入框，打字送 `set:<那一個的 id>`）、`commands`（欄位下面並排的按鈕，第一個是主要的）、`below`（按鈕下面的欄位，用法同 `fields`）、
+`choose`（請主程式讓使用者從清單挑一個：`title`、`options`（`id`、`text`、`detail`、`depth`），挑了送它的 `action`＋`item`＋`input`＝挑的 `id`）、`confirm`（請主程式問使用者要不要做，同意送它的 `action`＋`item`）、
 `pending`（還沒做完，主程式稍後再問，搜尋邊找邊累積就這樣）與 `reload`（磁碟上的檔案被改了，中間欄重讀）。
 搜尋分頁就是用這些做的（`gui/addons/tabs/search/mod.rs`），條件存在 `state/search.json`。
 

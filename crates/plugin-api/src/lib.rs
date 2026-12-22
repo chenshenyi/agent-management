@@ -98,10 +98,14 @@ pub struct Response {
     pub pending: bool,
     /// 磁碟上的檔案被這次動作改了：中間欄正在看的檔案重讀
     pub reload: bool,
-    /// 欄位下面的主要按鈕（`disabled` 的畫成灰的）；按了送 `<id>`
+    /// 欄位下面並排的按鈕，第一個是主要的（`disabled` 的畫成灰的）；按了送 `<id>`
     pub commands: Vec<Action>,
+    /// `commands` 下面的欄位，用法同 `fields`
+    pub below: Vec<Field>,
     /// 請主程式問使用者一個名稱（新增、改名）；填好送 `action`＋`item`＋`input`
     pub prompt: Option<Prompt>,
+    /// 請主程式讓使用者從清單挑一個；挑了送 `action`＋`item`＋`input`（挑的 `id`）
+    pub choose: Option<Choose>,
     /// 列表空白處的右鍵選單
     pub menu: Vec<Action>,
     /// 檔案被改名或刪掉：中間欄正在看的檔案跟過去（`to` 空的是刪掉）
@@ -170,6 +174,7 @@ pub struct Segment {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "各自獨立的開關，欄位名就是線上格式")]
 pub struct Field {
     pub id: String,
     pub placeholder: String,
@@ -185,6 +190,32 @@ pub struct Field {
     pub inner: Vec<Action>,
     /// 單行輸入框後面的文字按鈕
     pub buttons: Vec<Action>,
+    /// 有值就畫成勾選框（值是勾了沒有），`placeholder` 是旁邊的字；按了送 `<id>`
+    pub checked: Option<bool>,
+    /// 不是輸入框，只是一段說明（`placeholder`）
+    pub note: bool,
+    /// 並排的幾個小輸入框，`placeholder` 是各自上面的標題；打字送 `set:<那一個的 id>`
+    pub columns: Vec<Self>,
+}
+
+/// 請使用者從清單挑一個
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Choose {
+    pub title: String,
+    pub options: Vec<Choice>,
+    pub action: String,
+    pub item: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Choice {
+    pub id: String,
+    pub text: String,
+    /// 下面的小字，搜尋時也看
+    pub detail: String,
+    pub depth: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]

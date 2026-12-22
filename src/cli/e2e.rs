@@ -152,6 +152,12 @@ mod end_to_end {
         assert!(call(&["quick", "run", &endless]) && call(&["quick", "stop", &endless]));
         assert_eq!(ended(&endless).0, "stopped");
         assert!(call(&["quick", "rm", &endless]) && !call(&["quick", "log", &endless]));
+        // 刪掉的可以放回來，紀錄還在；要真的刪掉得再說一次
+        assert_eq!(json(root.path(), &["quick", "list", "--deleted", "--dir", dir, "--json"])[0]["days_left"], 30);
+        assert!(call(&["quick", "restore", &endless]) && call(&["quick", "log", &endless]));
+        assert!(!call(&["quick", "rm", &endless, "--forever"]), "還在清單上的不會一次刪光");
+        assert!(call(&["quick", "rm", &endless]) && call(&["quick", "rm", &endless, "--forever"]));
+        assert!(!call(&["quick", "restore", &endless]));
 
         // 把上次的時間往前撥，等於到時間了；只跑一次
         let timed = add(&["--background", "echo hi", "--schedule", "1m"]);

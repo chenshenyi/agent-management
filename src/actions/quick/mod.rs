@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use jiff::{Timestamp, ZonedDateTime};
 use uuid::Uuid;
 
-use super::{Context, session};
-use crate::model::quick::{Definition, Job, Quick, Receiver};
+use super::{Context, config, session};
+use crate::model::quick::{Definition, Deleted, Job, Quick, Receiver};
 use crate::model::session::claude::quote;
 use am_core::locale::{tr, tr_in};
 use am_core::problem::{Outcome, Problem};
@@ -35,11 +35,16 @@ fn key(directory: &Path) -> Outcome<PathBuf> {
     fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))
 }
 
-/// `directory` 看得到的；不給是全部
+/// `directory` 用得到哪些資料夾的：它自己與每一層父資料夾（worktree 走主要 repo 的層級）
+fn levels(directory: &Path) -> Outcome<Vec<PathBuf>> {
+    key(directory).map(|directory| config::chain(&directory))
+}
+
+/// `directory` 與父層的；不給是全部
 pub fn list(context: &Context, directory: Option<&Path>) -> Outcome<Vec<Quick>> {
     let mut found = context.quick.load()?.commands;
-    if let Some(directory) = directory.map(key).transpose()? {
-        found.retain(|one| one.shown_in(&directory));
+    if let Some(levels) = directory.map(levels).transpose()? {
+        found.retain(|one| levels.contains(&one.definition.directory));
     }
     Ok(found)
 }
@@ -93,17 +98,78 @@ pub fn save(context: &Context, id: Option<&str>, definition: Definition) -> Outc
     Ok(saved)
 }
 
-/// 刪掉定義與執行記錄；還在跑的時候拒絕
+/// 複製一份到別的資料夾；有排程的先暫停，不會多跑一份
+pub fn copy(context: &Context, id: &str, directory: &Path) -> Outcome<Quick> {
+    let mut definition = get(context, id)?.definition;
+    directory.clone_into(&mut definition.directory);
+    let made = save(context, None, definition)?;
+    if made.definition.schedule.is_some() {
+        set_paused(context, &made.id, true)?;
+    }
+    get(context, &made.id)
+}
+
+/// 近期刪除的：`directory` 與父層的，不給是全部
+pub fn deleted(context: &Context, directory: Option<&Path>) -> Outcome<Vec<Deleted>> {
+    let now = Timestamp::now();
+    let mut found = context.quick.load()?.deleted;
+    found.retain(|one| one.days_left(now).is_some());
+    if let Some(levels) = directory.map(levels).transpose()? {
+        found.retain(|one| levels.contains(&one.quick.definition.directory));
+    }
+    Ok(found)
+}
+
+/// 從近期刪除放回來；排程從現在往後算，刪掉期間的不補
+pub fn restore(context: &Context, id: &str) -> Outcome {
+    context.quick.update(|quicks| {
+        let at = quicks.find_deleted(id)?;
+        let mut one = quicks.deleted.remove(at).quick;
+        one.anchor = Timestamp::now().as_second();
+        quicks.commands.push(one);
+        Ok(())
+    })
+}
+
+/// 近期刪除裡的一個現在就刪掉，連執行記錄
+pub fn purge(context: &Context, id: &str) -> Outcome {
+    let mut gone = String::new();
+    context.quick.update(|quicks| {
+        let at = quicks.find_deleted(id)?;
+        gone = quicks.deleted.remove(at).quick.id;
+        Ok(())
+    })?;
+    background::forget(context, &gone)
+}
+
+/// 過期的真的刪掉
+fn sweep(context: &Context) -> Outcome {
+    let now = Timestamp::now();
+    let expired = |one: &Deleted| one.days_left(now).is_none();
+    if !context.quick.load()?.deleted.iter().any(expired) {
+        return Ok(());
+    }
+    let mut gone = Vec::new();
+    context.quick.update(|quicks| {
+        gone = quicks.deleted.extract_if(.., |one| expired(one)).map(|one| one.quick.id).collect();
+        Ok(())
+    })?;
+    gone.iter().try_for_each(|id| background::forget(context, id))
+}
+
+/// 移到近期刪除；還在跑的時候拒絕
 pub fn remove(context: &Context, id: &str) -> Outcome {
     let found = get(context, id)?;
     if background::any_running(context, &found.id) {
         return Err(Problem::Refused(trf!("“{name}” is still running; stop it first", name = found.definition.name)));
     }
     context.quick.update(|quicks| {
-        quicks.commands.retain(|one| one.id != found.id);
+        if let Some(at) = quicks.commands.iter().position(|one| one.id == found.id) {
+            let quick = quicks.commands.remove(at);
+            quicks.deleted.insert(0, Deleted { quick, deleted: Timestamp::now().as_second() });
+        }
         Ok(())
-    })?;
-    background::forget(context, &found.id)
+    })
 }
 
 /// 暫停或恢復排程；恢復後從現在往後算，暫停期間的不補
@@ -173,14 +239,15 @@ pub(super) fn prompt(
     Ok(trf!("{opened} session “{title}”{note}", opened, title = target.title, note))
 }
 
-/// 執行一個，回傳做了什麼。`directory` 是目前選的資料夾，只有每個資料夾都列出的才看它
+/// 執行一個，回傳做了什麼。`directory` 是目前選的資料夾：在指令那個資料夾裡面就在那裡跑，否則在指令自己的資料夾
 pub fn run(context: &Context, id: &str, directory: Option<&Path>) -> Outcome<String> {
     start(context, &get(context, id)?, directory)
 }
 
 fn start(context: &Context, one: &Quick, directory: Option<&Path>) -> Outcome<String> {
-    let Definition { name, directory: own, everywhere, job, .. } = &one.definition;
-    let directory = directory.filter(|_| *everywhere).unwrap_or(own);
+    let Definition { name, directory: own, job, .. } = &one.definition;
+    let inside = |place: &&Path| levels(place).is_ok_and(|levels| levels.contains(own));
+    let directory = directory.filter(inside).unwrap_or(own);
     if !directory.is_dir() {
         return Err(Problem::Refused(trf!("The folder is gone: {directory}", directory = directory.display())));
     }
@@ -201,6 +268,7 @@ fn start(context: &Context, one: &Quick, directory: Option<&Path>) -> Outcome<St
 /// 執行到時間的，回傳各自的名稱與結果；沒能開始的原因記在那一個上。
 /// 先在檔案裡推進時間再執行，兩個視窗同時開著也只跑一次
 pub fn run_due(context: &Context) -> Outcome<Vec<(String, Outcome<String>)>> {
+    sweep(context)?;
     let now = ZonedDateTime::now();
     if !context.quick.load()?.commands.iter().any(|one| one.next(&now).is_some_and(|planned| planned <= now)) {
         return Ok(Vec::new());
@@ -234,16 +302,17 @@ mod tests {
     use std::path::Path;
     use std::process::Command;
 
-    use super::{list, remove, run_due, save, set_paused, terminal_script};
+    use jiff::Timestamp;
+
+    use super::{copy, deleted, list, remove, restore, run_due, save, set_paused, terminal_script};
     use crate::actions::Context;
     use crate::model::quick::schedule::Schedule;
-    use crate::model::quick::{Definition, Job};
+    use crate::model::quick::{Definition, Job, Quicks};
 
     fn definition(directory: &Path, command: &str) -> Definition {
         Definition {
             name: String::new(),
             directory: directory.to_path_buf(),
-            everywhere: false,
             job: Job::Terminal { command: command.to_owned(), close: false },
             schedule: None,
             catch_up: false,
@@ -251,23 +320,21 @@ mod tests {
     }
 
     #[test]
-    fn each_folder_sees_its_own_and_the_shared_ones() {
+    fn a_folder_sees_its_own_and_those_of_its_parents() {
         let root = tempfile::tempdir().unwrap();
         let context = Context::at(root.path());
-        let [here, there] = ["here", "there"].map(|name| root.path().join(name));
+        let [here, there] = ["here", "here/inside"].map(|name| root.path().join(name));
         for directory in [&here, &there] {
             fs::create_dir_all(directory).unwrap();
         }
         assert!(save(&context, None, definition(&here, " \n")).unwrap_err().to_string().contains("to run"));
         let own = save(&context, None, definition(&here, "make test\nsecond")).unwrap();
         assert_eq!(own.definition.name, "make test");
-        let mut shared = definition(&here, "ls");
-        shared.everywhere = true;
-        save(&context, None, shared).unwrap();
+        save(&context, None, definition(&there, "ls")).unwrap();
         let names = |directory: Option<&Path>| -> Vec<String> {
             list(&context, directory).unwrap().into_iter().map(|one| one.definition.name).collect()
         };
-        assert_eq!((names(Some(&here)).len(), names(Some(&there)), names(None).len()), (2, vec!["ls".to_owned()], 2));
+        assert_eq!((names(Some(&here)), names(Some(&there)).len()), (vec!["make test".to_owned()], 2));
 
         // 換掉內容，代號不變；沒有排程的不能暫停
         let changed = save(&context, Some(&own.id), definition(&here, "make")).unwrap();
@@ -275,6 +342,39 @@ mod tests {
         assert!(set_paused(&context, &own.id, true).unwrap_err().to_string().contains("no schedule"));
         remove(&context, &own.id).unwrap();
         assert_eq!(names(None), ["ls"]);
+        assert_eq!((deleted(&context, Some(&there)).unwrap().len(), deleted(&context, None).unwrap().len()), (1, 1));
+        restore(&context, &own.id).unwrap();
+        assert_eq!((names(Some(&here)), deleted(&context, None).unwrap().len()), (vec!["make".to_owned()], 0));
+        // 過了 30 天就真的不見
+        remove(&context, &own.id).unwrap();
+        let age = |days: i64| {
+            let change = |quicks: &mut Quicks| {
+                quicks.deleted[0].deleted = Timestamp::now().as_second() - days * 24 * 60 * 60;
+                Ok(())
+            };
+            context.quick.update(change).unwrap();
+            run_due(&context).unwrap();
+            context.quick.load().unwrap().deleted.len()
+        };
+        assert_eq!((age(29), age(31)), (1, 0));
+        assert!(restore(&context, &own.id).is_err());
+    }
+
+    #[test]
+    fn a_copy_belongs_to_the_other_folder_and_waits_with_its_schedule() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let [here, there] = ["here", "there"].map(|name| root.path().join(name));
+        for directory in [&here, &there] {
+            fs::create_dir_all(directory).unwrap();
+        }
+        let mut wanted = definition(&here, "make");
+        wanted.schedule = Some(Schedule::parse("0 9 * * *").unwrap());
+        let one = save(&context, None, wanted).unwrap();
+        let made = copy(&context, &one.id, &there).unwrap();
+        assert!(made.id != one.id && made.paused && made.definition.directory.ends_with("there"));
+        assert_eq!(made.definition.job, one.definition.job);
+        assert!(!list(&context, Some(&here)).unwrap()[0].paused, "原本的照跑");
     }
 
     #[test]

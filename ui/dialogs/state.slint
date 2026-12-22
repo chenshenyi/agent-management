@@ -1,6 +1,14 @@
 // 對話框的內容與事件；由 src/gui/dialogs/ 填寫
 
-export enum DialogKind { none, worktree, removal, prompt, confirm, session, install }
+export enum DialogKind { none, worktree, removal, prompt, confirm, session, install, choose }
+
+// 選擇清單的一項
+export struct ChoiceRow {
+    id: string,
+    text: string,
+    detail: string,
+    depth: int,
+}
 
 // 安裝 plugin 時的一項權限
 export struct PermissionRow {
@@ -29,6 +37,13 @@ export global Dialogs {
     in property <string> prompt-heading;
     in-out property <string> prompt-text;
     callback confirm-prompt();
+
+    // 從清單挑一個
+    in property <string> choose-heading;
+    in-out property <string> choose-filter;
+    in property <[ChoiceRow]> choices;
+    callback filter-choices();
+    callback chosen(string);
 
     // 開啟 session
     in-out property <string> session-title;

@@ -5,13 +5,13 @@ use std::rc::Rc;
 use slint::ComponentHandle as _;
 
 use super::{refresh, viewer, with_window};
-use crate::gui::ui::{AppWindow, Inspector};
+use crate::gui::ui::{AppWindow, Inspector, QueuePick};
 use crate::gui::{Gui, addons};
 use crate::model::panel::{Display, DisplayItem, GitSection, LEFT_WIDTH, Layout, ListStyle, RIGHT_WIDTH, Side, Tab};
 
 /// 版面改了：存起來、補讀剛打開的分頁
 pub fn layout_changed(gui: &Gui) {
-    with_window(gui, |_, inspector| {
+    with_window(gui, |window, inspector| {
         let layout = Layout {
             left_open: inspector.get_left_open(),
             right_open: inspector.get_right_open(),
@@ -19,6 +19,7 @@ pub fn layout_changed(gui: &Gui) {
             right_width: pixels(inspector.get_right_width(), RIGHT_WIDTH),
             external_tab: Some(inspector.get_external_tab().to_string()).filter(|name| !name.is_empty()),
             wrap_lines: inspector.get_wrap_lines(),
+            queue_collapsed: window.global::<QueuePick<'_>>().get_collapsed(),
             display: Display {
                 branch: inspector.get_show_branch(),
                 agent: inspector.get_show_agent(),
@@ -139,6 +140,7 @@ pub fn restore(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.set_right_width(f32::from(layout.right_width.clamp(RIGHT_WIDTH.0, RIGHT_WIDTH.1)));
     inspector.set_external_tab(layout.external_tab.unwrap_or_else(|| "files".to_owned()).into());
     inspector.set_wrap_lines(layout.wrap_lines);
+    window.global::<QueuePick<'_>>().set_collapsed(layout.queue_collapsed);
     inspector.set_show_branch(layout.display.branch);
     inspector.set_show_agent(layout.display.agent);
     inspector.set_show_mr(layout.display.mr);

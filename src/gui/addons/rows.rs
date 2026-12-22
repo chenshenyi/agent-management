@@ -6,7 +6,7 @@ use slint::{Model as _, ModelRc, SharedString};
 
 use super::super::main::view::{list, sync};
 use super::super::ui::{
-    ExternalAction, ExternalField, ExternalRow, ExternalSegment, FilterGroup, FilterOption, Inspector,
+    ExternalAction, ExternalColumn, ExternalField, ExternalRow, ExternalSegment, FilterGroup, FilterOption, Inspector,
 };
 use am_plugin::Response;
 
@@ -104,7 +104,7 @@ fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
             text: one.text.into(),
             detail: one.detail.into(),
             depth: i32::try_from(one.depth.min(20)).unwrap_or_default(),
-            check: one.checked.map_or(-1, i32::from),
+            check: one.checked.map_or(0, |checked| if checked { 2 } else { 1 }),
             icon: one.icon.into(),
             spin: one.spin,
             tone: one.tone.into(),
@@ -130,28 +130,45 @@ fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
         .collect()
 }
 
-/// 輸入框之外的欄位。`fresh` 或欄位換了一組時放進 plugin 記的內容（回傳 `true`）；
-/// 之後輸入框的字以使用者打的為準，plugin 明說要換（`replace`）的才換掉，按鈕每次照回答更新
-pub fn fields(page: &Inspector<'_>, fields: Vec<am_plugin::Field>, fresh: bool) -> bool {
-    let current = page.get_external_fields();
+fn field(one: am_plugin::Field) -> ExternalField {
+    let buttons = |all: Vec<am_plugin::Action>| list(all.into_iter().map(|item| action(item, false)).collect());
+    let column = |inside: am_plugin::Field| ExternalColumn {
+        id: inside.id.into(),
+        label: inside.placeholder.into(),
+        text: inside.value.into(),
+    };
+    ExternalField {
+        id: one.id.into(),
+        placeholder: one.placeholder.into(),
+        text: one.value.into(),
+        multiline: one.multiline,
+        tall: one.tall,
+        inner: buttons(one.inner),
+        buttons: buttons(one.buttons),
+        check: one.checked.map_or(0, |checked| if checked { 2 } else { 1 }),
+        note: one.note,
+        columns: list(one.columns.into_iter().map(column).collect()),
+    }
+}
+
+/// 一組欄位照回答更新。`fresh` 或欄位換了一組時回傳新的清單，放進 plugin 記的內容；
+/// 之後輸入框的字以使用者打的為準，plugin 明說要換（`replace`）的才換掉，其他每次照回答更新
+fn merge(
+    current: &ModelRc<ExternalField>,
+    fields: Vec<am_plugin::Field>,
+    fresh: bool,
+) -> Option<ModelRc<ExternalField>> {
+    let same = |old: &ExternalField, new: &am_plugin::Field| {
+        old.id == new.id.as_str() && old.columns.row_count() == new.columns.len()
+    };
     let same_shape =
-        current.row_count() == fields.len() && current.iter().zip(&fields).all(|(old, new)| old.id == new.id.as_str());
+        current.row_count() == fields.len() && current.iter().zip(&fields).all(|(old, new)| same(&old, new));
     let rows = fields.into_iter().map(|one| {
-        let buttons = |all: Vec<am_plugin::Action>| list(all.into_iter().map(|item| action(item, false)).collect());
-        let row = ExternalField {
-            id: one.id.into(),
-            placeholder: one.placeholder.into(),
-            text: one.value.into(),
-            multiline: one.multiline,
-            tall: one.tall,
-            inner: buttons(one.inner),
-            buttons: buttons(one.buttons),
-        };
-        (row, one.replace)
+        let replace = one.replace;
+        (field(one), replace)
     });
     if fresh || !same_shape {
-        page.set_external_fields(list(rows.map(|(row, _)| row).collect()));
-        return true;
+        return Some(list(rows.map(|(row, _)| row).collect()));
     }
     for (index, (mut new, replace)) in rows.enumerate() {
         let Some(old) = current.row_data(index) else {
@@ -159,14 +176,30 @@ pub fn fields(page: &Inspector<'_>, fields: Vec<am_plugin::Field>, fresh: bool) 
         };
         if !replace {
             new.text = old.text.clone();
+            // 換掉清單會讓打到一半的小輸入框失去焦點
+            new.columns = old.columns.clone();
         }
         let unchanged = old.placeholder == new.placeholder
             && old.text == new.text
+            && old.check == new.check
             && same_list(&old.inner, &new.inner)
             && same_list(&old.buttons, &new.buttons);
         if replace || !unchanged {
             current.set_row_data(index, new);
         }
     }
-    false
+    None
+}
+
+/// 輸入框之外的欄位，與主要按鈕下面的那一組（見 [`merge`]）。上面那組整組換上時回傳 `true`
+pub fn fields(page: &Inspector<'_>, upper: Vec<am_plugin::Field>, below: Vec<am_plugin::Field>, fresh: bool) -> bool {
+    if let Some(new) = merge(&page.get_external_below(), below, fresh) {
+        page.set_external_below(new);
+    }
+    let replaced = merge(&page.get_external_fields(), upper, fresh);
+    let whole = replaced.is_some();
+    if let Some(new) = replaced {
+        page.set_external_fields(new);
+    }
+    whole
 }

@@ -1,5 +1,6 @@
 //! 蓋在視窗上的對話框：新增與移除 worktree。
 
+mod choose;
 mod pick;
 mod prompt;
 mod session;
@@ -13,6 +14,7 @@ use slint::{ComponentHandle as _, SharedString};
 use super::Gui;
 use super::ui::{AppWindow, DialogKind, Dialogs};
 use am_core::problem::Outcome;
+use am_plugin::Choose;
 
 /// 開著的對話框背後的資料
 #[derive(Debug, Default)]
@@ -26,6 +28,8 @@ pub struct State {
     prompt: Option<Prompt>,
     /// 確認對話框按下確定後要做的事
     confirm: Option<Confirm>,
+    /// 正在挑的清單
+    choose: Option<Choose>,
 }
 
 /// 輸入名稱的對話框接下來要做的事；字串是對象（session 的 id）
@@ -73,6 +77,7 @@ pub fn check<T>(window: &AppWindow, outcome: Outcome<T>) -> Option<T> {
     outcome.ok()
 }
 
+pub use choose::ask as ask_choice;
 pub use pick::handle as handle_pick;
 pub use pick::set as set_pick;
 pub use prompt::{ask_confirm, ask_name, open_rename_session as open_rename};
@@ -83,4 +88,5 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     prompt::bind(window, gui);
     session::bind(window, gui);
     pick::bind(window, gui);
+    choose::bind(window, gui);
 }
