@@ -136,7 +136,7 @@ agent 要執行沒放行的指令時會停下來，列出完整內容，等你�
 
 </td>
 <td width="50%">
-  <a href="docs/guide/tasks.md#快速指令"><img src="docs/images/quick-commands.png" alt="三個快速指令：背景跑完成功的測試、終端機的伺服器、排定時間的 agent" width="100%" /></a>
+  <a href="docs/guide/tasks.md#快速指令"><img src="docs/images/quick-commands.png" alt="四個快速指令：背景跑完成功的測試、終端機的伺服器、排定時間的 agent、來自上層資料夾的 git fetch" width="100%" /></a>
 </td>
 </tr>
 <tr>

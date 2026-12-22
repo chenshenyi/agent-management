@@ -321,4 +321,41 @@ mod tests {
         assert!(done.message.contains("Copied"));
         assert_eq!(quick::list(&context, Some(&there)).unwrap().len(), 1);
     }
+
+    #[test]
+    fn a_result_shows_only_in_the_folder_it_ran_in() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let top = fs::canonicalize(root.path()).unwrap();
+        let [first, second] = ["first", "second"].map(|name| top.join(name));
+        for directory in [&first, &second] {
+            fs::create_dir_all(directory).unwrap();
+        }
+        let mut plugin = Commands::new(context.clone());
+        for (action, input) in [("new", ""), ("form:kind:background", ""), ("set:text", "make"), ("save", "")] {
+            ask(&mut plugin, &top, action, "", input);
+        }
+        let id = quick::list(&context, None).unwrap().remove(0).id;
+        // 從底下的資料夾編輯，仍然屬於上層
+        ask(&mut plugin, &first, "edit", &id, "");
+        ask(&mut plugin, &first, "save", "", "");
+        assert_eq!(quick::get(&context, &id).unwrap().definition.directory, top);
+
+        let run = context.local.state().join("quick").join(&id).join("1");
+        fs::create_dir_all(&run).unwrap();
+        let task =
+            serde_json::json!({ "name": "make", "command": "make", "directory": first, "limits": Limits::default() });
+        fs::write(run.join("job.json"), task.to_string()).unwrap();
+        fs::write(run.join("result.json"), r#"{"exit":0}"#).unwrap();
+        let mut detail = |directory: &Path| ask(&mut plugin, directory, "", "", "").rows[0].detail.clone();
+        assert_eq!(detail(&first), "Succeeded");
+        assert_eq!(detail(&second), top.file_name().unwrap().to_string_lossy());
+
+        // 還在跑的在哪裡都看得到、停得掉
+        let lock = fs::File::create(run.join("run.lock")).unwrap();
+        lock.lock().unwrap();
+        let shown = ask(&mut plugin, &second, "", &id, "");
+        assert_eq!((shown.rows[0].detail.as_str(), shown.rows[0].buttons[0].id.as_str()), ("Running", "stop"));
+        assert!(shown.rows.iter().any(|one| one.text == "Running in first"));
+    }
 }

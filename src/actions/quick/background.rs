@@ -110,6 +110,8 @@ pub struct Run {
     pub state: State,
     /// 開始時間（Unix 秒）
     pub started: i64,
+    /// 在哪個資料夾跑的：上層的指令可以在底下任何一個資料夾執行
+    pub directory: PathBuf,
     pub log: PathBuf,
 }
 
@@ -138,11 +140,20 @@ fn state(run: &Path) -> State {
     result.map_or(State::Interrupted, State::Ended)
 }
 
-pub fn latest(context: &Context, id: &str) -> Option<Run> {
-    let run = runs(&home(context, id)).pop()?;
+/// 最近一次。給了 `here` 就只看在那裡跑的，免得別的資料夾的結果被當成這裡的；
+/// 還在跑的不管在哪裡都算，那時不能刪也停得掉
+pub fn latest(context: &Context, id: &str, here: Option<&Path>) -> Option<Run> {
+    let place = |run: &Path| {
+        let bytes = fs::read(run.join(JOB)).ok()?;
+        serde_json::from_slice::<Task>(&bytes).ok().map(|task| task.directory)
+    };
+    let mut all: Vec<PathBuf> = runs(&home(context, id));
+    all.reverse();
+    let active = all.iter().find(|run| running(run));
+    let run = active.or_else(|| all.iter().find(|run| here.is_none_or(|here| place(run).as_deref() == Some(here))))?;
     let nanoseconds: i128 = run.file_name()?.to_str()?.parse().ok()?;
     let started = Timestamp::from_nanosecond(nanoseconds).ok()?.as_second();
-    Some(Run { state: state(&run), started, log: run.join(LOG) })
+    Some(Run { state: state(run), started, directory: place(run)?, log: run.join(LOG) })
 }
 
 /// 輸出的最後幾行；只讀檔尾，輸出很長也不慢

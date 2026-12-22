@@ -1,10 +1,13 @@
 //! 快速指令的表單：選項最多的時候，最窄的側欄也放得下。
 
+use std::cell::RefCell;
 use std::path::Path;
+use std::rc::Rc;
 
 use am_plugin::{Method, Plugin as _, Query};
 use i_slint_backend_testing::ElementHandle;
-use slint::{ComponentHandle as _, Model as _};
+use slint::platform::{PointerEventButton, WindowEvent};
+use slint::{ComponentHandle as _, LogicalPosition, Model as _};
 
 use super::{HIT, window};
 use crate::actions::Context;
@@ -104,4 +107,79 @@ fn only_rows_that_can_be_ticked_have_a_checkbox() {
     rows::fill(&inspector, &mut response);
     let shown: Vec<i32> = inspector.get_external_rows().iter().map(|one| one.check).collect();
     assert_eq!(shown, [-1, 0, 1]);
+}
+
+#[test]
+fn typing_in_a_cron_column_survives_the_answer_that_follows() {
+    let window = window();
+    let root = tempfile::tempdir().unwrap();
+    let mut plugin = Commands::new(Context::at(root.path()));
+    let inspector = window.global::<Inspector<'_>>();
+    inspector.set_right_open(true);
+    inspector.set_right_width(260.0);
+    inspector.set_root("/".into());
+    inspector.set_external_tab("quick".into());
+    ask(&mut plugin, root.path(), "new");
+    let mut shown = ask(&mut plugin, root.path(), "form:schedule");
+    rows::fill(&inspector, &mut shown);
+    rows::fields(&inspector, shown.fields, shown.below, true);
+    let sent = Rc::new(RefCell::new(Vec::new()));
+    let record = Rc::clone(&sent);
+    inspector.on_external_field(move |id, text, _| record.borrow_mut().push((id.to_string(), text.to_string())));
+
+    let field = ElementHandle::find_by_accessible_label(&window, "Hour").next().unwrap();
+    let (at, size) = (field.absolute_position(), field.size());
+    let position = LogicalPosition::new(at.x + size.width - 4.0, at.y + size.height / 2.0);
+    // 點右邊的留白：游標放在最後
+    let button = PointerEventButton::Left;
+    window.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+    window.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+    let press = |key: &str| window.window().dispatch_event(WindowEvent::KeyPressed { text: key.into() });
+    press(",");
+    // 外掛回答：預告的文字變了（這時還沒打完，所以是錯誤）；接著打的字要落在同一欄
+    let query = Query {
+        directory: Some(root.path().to_path_buf()),
+        action: Some("set:hour".to_owned()),
+        input: Some("9,".to_owned()),
+        ..Query::default()
+    };
+    let answer = plugin.call(Method::Tab, &query).unwrap();
+    rows::fields(&inspector, answer.fields, answer.below, false);
+    press("8");
+    let typed = |text: &str| ("hour".to_owned(), text.to_owned());
+    assert_eq!(*sent.borrow(), [typed("9,"), typed("9,8")]);
+}
+
+#[test]
+fn the_buttons_of_a_running_command_stay_inside_the_narrowest_pane() {
+    let window = window();
+    let inspector = window.global::<Inspector<'_>>();
+    inspector.set_right_open(true);
+    inspector.set_right_width(260.0);
+    inspector.set_root("/".into());
+    inspector.set_external_tab("quick".into());
+    let button = |id: &str| am_plugin::Action {
+        id: id.to_owned(),
+        title: id.to_owned(),
+        icon: id.to_owned(),
+        ..Default::default()
+    };
+    let row = am_plugin::TabRow {
+        id: "a".to_owned(),
+        text: "Update every dependency of the workspace".to_owned(),
+        detail: "Failed (exit code 127)".to_owned(),
+        icon: "spinner".to_owned(),
+        expanded: Some(false),
+        buttons: ["stop", "play", "copy", "close"].map(button).into(),
+        ..am_plugin::TabRow::default()
+    };
+    rows::fill(&inspector, &mut am_plugin::Response { rows: vec![row], ..am_plugin::Response::default() });
+    let pane = ElementHandle::find_by_element_type_name(&window, "ExternalPane").next().unwrap();
+    let edge = pane.absolute_position().x + pane.size().width;
+    let last = ElementHandle::find_by_accessible_label(&window, "close").next().unwrap();
+    let end = last.absolute_position().x + last.size().width;
+    assert!(end <= edge, "{end}/{edge}");
+    let name =
+        ElementHandle::find_by_accessible_label(&window, "Update every dependency of the workspace").next().unwrap();
+    assert!(name.size().width >= 40.0, "{:?}", name.size());
 }

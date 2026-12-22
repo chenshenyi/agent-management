@@ -25,6 +25,10 @@ fn line(text: String, tone: &str) -> TabRow {
     TabRow { text, tone: tone.to_owned(), depth: 1, ..TabRow::default() }
 }
 
+fn folder(path: &Path) -> String {
+    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
 fn clock(moment: &ZonedDateTime) -> String {
     moment.strftime("%m/%d %H:%M").to_string()
 }
@@ -49,11 +53,12 @@ fn menu(one: &Quick) -> Vec<Action> {
     found
 }
 
-fn details(one: &Quick, latest: Option<&background::Run>, now: &ZonedDateTime, from: Option<&str>) -> Vec<TabRow> {
+fn details(one: &Quick, latest: Option<&background::Run>, now: &ZonedDateTime, here: Option<&Path>) -> Vec<TabRow> {
     let job = &one.definition.job;
     let mut found: Vec<TabRow> = job.text().lines().map(|text| line(text.to_owned(), "")).collect();
-    if let Some(folder) = from {
-        found.push(line(trf!("From {folder}", folder), "muted"));
+    let place = &one.definition.directory;
+    if here != Some(place.as_path()) {
+        found.push(line(trf!("From {folder}", folder = folder(place)), "muted"));
     }
     if let Some(schedule) = &one.definition.schedule {
         let next =
@@ -66,6 +71,9 @@ fn details(one: &Quick, latest: Option<&background::Run>, now: &ZonedDateTime, f
     if let Some(run) = latest {
         let started = usage::clock(run.started);
         found.push(line(trf!("started {started}, {state}", started, state = run.state.label()), tone(run.state)));
+        if here != Some(run.directory.as_path()) {
+            found.push(line(trf!("Running in {folder}", folder = folder(&run.directory)), "muted"));
+        }
         found.extend(background::tail(&run.log, TAIL).into_iter().map(|text| line(text, "muted")));
     }
     found
@@ -73,16 +81,15 @@ fn details(one: &Quick, latest: Option<&background::Run>, now: &ZonedDateTime, f
 
 /// 一個指令：一列，展開時下面多幾列
 fn command(context: &Context, one: &Quick, open: bool, now: &ZonedDateTime, here: Option<&Path>) -> Vec<TabRow> {
-    let latest = background::latest(context, &one.id);
+    let latest = background::latest(context, &one.id, here);
     let state = latest.as_ref().map(|run| run.state);
     let running = state == Some(State::Running);
     // 後面有一排按鈕，只放得下一件事：最近一次的結果，沒跑過的寫下一次、來自哪個上層或種類
     let place = &one.definition.directory;
-    let from = (here != Some(place.as_path())).then(|| place.file_name().unwrap_or_default().to_string_lossy());
     let detail = state
         .map(State::label)
         .or_else(|| one.next(now).map(|next| clock(&next)))
-        .or_else(|| from.as_ref().map(ToString::to_string))
+        .or_else(|| (here != Some(place.as_path())).then(|| folder(place)))
         .unwrap_or_else(|| one.definition.job.label().to_owned());
     let mut buttons = vec![
         button("run", tr("Run"), "play"),
@@ -105,7 +112,7 @@ fn command(context: &Context, one: &Quick, open: bool, now: &ZonedDateTime, here
         ..TabRow::default()
     }];
     if open {
-        found.extend(details(one, latest.as_ref(), now, from.as_deref()));
+        found.extend(details(one, latest.as_ref(), now, here));
     }
     found
 }

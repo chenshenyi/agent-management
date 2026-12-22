@@ -1,7 +1,8 @@
 //! 快速指令的命令，跟右側欄「快速指令」分頁同一組動作。
 
 use std::env;
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::slice;
 use std::time::Duration;
 
@@ -158,10 +159,10 @@ fn definition(given: Given) -> Outcome<Definition> {
     })
 }
 
-fn listed(context: &Context, one: &Saved, now: &ZonedDateTime) -> (Value, String) {
+fn listed(context: &Context, one: &Saved, now: &ZonedDateTime, here: Option<&Path>) -> (Value, String) {
     let definition = &one.definition;
     let next = one.next(now).map(|at| at.strftime("%Y-%m-%d %H:%M").to_string());
-    let state = background::latest(context, &one.id).map(|run| run.state);
+    let state = background::latest(context, &one.id, here).map(|run| run.state);
     let mut parts = vec![one.id.clone(), definition.job.label().to_owned(), definition.name.clone()];
     parts.extend(definition.schedule.as_ref().map(Schedule::label));
     parts.extend(one.paused.then(|| tr("Paused").to_owned()));
@@ -206,7 +207,9 @@ pub fn run(context: &Context, output: Output, action: Quick) -> Outcome {
                 return Ok(());
             }
             let found = quick::list(context, place.as_deref())?;
-            let (values, lines): (Vec<Value>, Vec<String>) = found.iter().map(|one| listed(context, one, &now)).unzip();
+            let here = place.and_then(|place| fs::canonicalize(place).ok());
+            let (values, lines): (Vec<Value>, Vec<String>) =
+                found.iter().map(|one| listed(context, one, &now, here.as_deref())).unzip();
             output.emit(&Value::Array(values), &lines);
         }
         Quick::Add(given) => saved(&quick::save(context, None, definition(*given)?)?),
@@ -218,12 +221,12 @@ pub fn run(context: &Context, output: Output, action: Quick) -> Outcome {
         Quick::Stop { id } => quick::stop(context, &id)?,
         Quick::Log { id } => {
             let one = quick::get(context, &id)?;
-            let run = background::latest(context, &one.id).ok_or_else(|| {
+            let run = background::latest(context, &one.id, None).ok_or_else(|| {
                 Problem::Refused(trf!("“{name}” has no background run on record", name = one.definition.name))
             })?;
             let mut lines = background::tail(&run.log, LOG_LINES);
             let state = run.state.label();
-            let value = json!({ "state": run.state.name(), "started": run.started, "log": run.log, "output": lines.join("\n") });
+            let value = json!({ "state": run.state.name(), "started": run.started, "directory": run.directory, "log": run.log, "output": lines.join("\n") });
             lines.push(format!("── {state} ──"));
             output.emit(&value, &lines);
         }

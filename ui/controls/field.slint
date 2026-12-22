@@ -91,6 +91,15 @@ export component TextField inherits Rectangle {
         border-width: 3px;
         border-color: Theme.focus.with-alpha(0.3);
     }
+    // 左右的留白也點得到；很窄的框留白佔了快一半
+    TouchArea {
+        mouse-cursor: MouseCursor.text;
+        enabled: root.enabled;
+        clicked => {
+            input.focus();
+            input.set-selection-offsets(self.mouse-x < 10px ? 0 : 100000, self.mouse-x < 10px ? 0 : 100000);
+        }
+    }
     Rectangle {
         x: 10px;
         width: parent.width - 20px - root.trailing-space;

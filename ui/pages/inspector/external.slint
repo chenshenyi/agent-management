@@ -159,15 +159,21 @@ component Line inherits Rectangle {
                 }
             }
         }
-        for button in root.entry.buttons: IconButton {
-            icon: Icons.of(button.icon);
-            label: button.title;
-            y: (parent.height - self.height) / 2;
-            height: 22px;
-            clicked => { Inspector.external-act(root.entry.id, button.id); }
+        if root.entry.buttons.length > 0: HorizontalLayout {
+            spacing: 2px;
+            for button in root.entry.buttons: IconButton {
+                icon: Icons.of(button.icon);
+                label: button.title;
+                y: (parent.height - self.height) / 2;
+                height: 22px;
+                clicked => { Inspector.external-act(root.entry.id, button.id); }
+            }
         }
         if root.entry.detail != "": Text {
             text: root.entry.detail;
+            // 按鈕多、側欄窄時先縮這裡，不把按鈕擠出去
+            min-width: min(self.preferred-width, 72px);
+            overflow: elide;
             color: Theme.tertiary;
             font-size: Theme.font-small;
             vertical-alignment: center;
