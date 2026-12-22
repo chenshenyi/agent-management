@@ -6,6 +6,7 @@ pub mod forge;
 pub mod inspect;
 pub mod jump;
 pub mod quick;
+pub mod remark;
 pub mod session;
 pub mod todo;
 pub mod waiting;

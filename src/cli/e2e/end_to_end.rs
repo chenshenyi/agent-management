@@ -52,6 +52,7 @@ fn every_location_follows_the_xdg_variables() {
     let prefix = root.path().to_str().unwrap();
     let keys = [
         "approvals_file",
+        "comments_file",
         "cache",
         "config_file",
         "data",

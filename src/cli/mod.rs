@@ -20,7 +20,7 @@ use am_core::trf;
 use am_forge::Forge;
 use app::{language, panel, plugin, probe, settings, system, theme, usage};
 use output::Output;
-use work::{approval, fileops, forge, inspect, jump, quick, session, todo, waiting, workspace};
+use work::{approval, fileops, forge, inspect, jump, quick, remark, session, todo, waiting, workspace};
 
 #[derive(Debug, Parser)]
 #[command(name = "agent-management", version, about = "Manage Claude Code agent sessions and worktrees")]
@@ -124,6 +124,9 @@ enum Action {
     Terminal { path: Option<PathBuf> },
     /// Open a file with the app from the settings
     OpenFile { path: PathBuf },
+    /// Comments on lines of code: write them while looking at changes, then send them all at once
+    #[command(subcommand)]
+    Comment(remark::Comment),
     /// To-do list of a folder
     #[command(subcommand)]
     Todo(todo::Todo),
@@ -278,6 +281,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Terminal { path } => workspace::terminal(context, path),
         Action::CopyPath { path } => workspace::copy_path(output, &path),
         Action::OpenFile { path } => open_file(context, &path),
+        Action::Comment(action) => remark::run(context, output, action),
         Action::Todo(action) => todo::run(context, output, action),
         Action::Quick(action) => quick::run(context, output, action),
         Action::Approval(action) => approval::run(context, output, action),
@@ -326,6 +330,7 @@ fn start_check(action: &Action, problem: Option<Problem>, migration: Option<Prob
 fn require_plugin(context: &Context, action: &Action) -> Outcome {
     let owners = [
         ("todo", matches!(action, Action::Todo(_))),
+        ("comments", matches!(action, Action::Comment(_))),
         // `keep` 是照顧背景指令的那個行程，worktree 的準備步驟也用
         ("quick", matches!(action, Action::Quick(one) if !matches!(one, quick::Quick::Keep { .. }))),
         ("approval", matches!(action, Action::Approval(_))),

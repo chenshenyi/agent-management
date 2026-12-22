@@ -90,6 +90,11 @@ impl Local {
         self.data().join("approvals.json")
     }
 
+    #[must_use]
+    pub fn remarks_file(&self) -> PathBuf {
+        self.data().join("comments.json")
+    }
+
     /// 新 worktree 的預設位置：照 repo 相對家目錄的路徑分層，同名的 repo 不會撞在一起
     #[must_use]
     pub fn worktree_directory(&self, repository: &Path) -> PathBuf {
@@ -105,7 +110,7 @@ impl Local {
 
     /// 本程式在各 XDG 位置的資料夾，給 `paths` 列出
     #[must_use]
-    pub fn listing(&self) -> [(&'static str, PathBuf); 9] {
+    pub fn listing(&self) -> [(&'static str, PathBuf); 10] {
         [
             ("config_file", self.config_file()),
             ("data", self.data()),
@@ -115,6 +120,7 @@ impl Local {
             ("todos_file", self.todos_file()),
             ("quick_file", self.quick_file()),
             ("approvals_file", self.approvals_file()),
+            ("comments_file", self.remarks_file()),
             ("worktrees", self.data().join("worktrees")),
         ]
     }

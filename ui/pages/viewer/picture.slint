@@ -4,7 +4,6 @@ import { Theme } from "../../theme.slint";
 // 圖片：整張放進去，小圖照原本的大小；PDF 的一頁照寬度放大，往下捲
 export component PictureView inherits Rectangle {
     in property <image> source;
-    in property <image> backdrop;
     in property <bool> transparent-parts;
     in property <bool> page;
     in property <bool> vector;
@@ -28,16 +27,7 @@ export component PictureView inherits Rectangle {
             y: max(root.margin, (parent.content-height - self.height) / 2);
             width: root.shown;
             height: root.shown * root.ratio;
-            // 紙是白的；PDF 沒畫的地方是透明的
-            background: root.page ? white : transparent;
-            if root.transparent-parts && !root.page: Image {
-                width: 100%;
-                height: 100%;
-                source: root.backdrop;
-                horizontal-tiling: repeat;
-                vertical-tiling: repeat;
-                image-rendering: pixelated;
-            }
+            background: root.transparent-parts ? Theme.secondary : transparent;
             Image {
                 width: 100%;
                 height: 100%;

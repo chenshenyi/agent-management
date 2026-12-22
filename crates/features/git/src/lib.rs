@@ -179,6 +179,15 @@ pub fn commit_of(repository: &Path, name: &str) -> Option<String> {
     git(repository, &["rev-parse", "--verify", "--quiet", "--end-of-options", &format!("{name}^{{commit}}")]).ok()
 }
 
+/// `path`（相對 repo 根目錄）在某個 commit 裡的內容；那時沒有這個檔案、或不是文字，是 `None`
+#[must_use]
+pub fn file_at(repository: &Path, commit: &str, path: &str) -> Option<String> {
+    let mut command = paths::command("git");
+    command.arg("-C").arg(repository).args(["cat-file", "blob"]).arg(format!("{commit}:{path}"));
+    let output = command.output().ok()?;
+    output.status.success().then(|| String::from_utf8(output.stdout).ok())?
+}
+
 /// 是不是合法的分支（或 tag）名稱；不會被當成旗標
 #[must_use]
 pub fn valid_name(repository: &Path, name: &str) -> bool {

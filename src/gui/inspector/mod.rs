@@ -51,6 +51,7 @@ pub struct State {
     target: Option<Target>,
     viewing: Option<viewer::Source>,
     view: viewer::Content,
+    comments: viewer::comments::State,
     /// 目前選的 session
     session: Option<String>,
     generations: [u64; 3],
@@ -79,6 +80,7 @@ impl Default for State {
             target: None,
             viewing: None,
             view: viewer::Content::default(),
+            comments: viewer::comments::State::default(),
             session: None,
             generations: [0; 3],
             started: Instant::now(),
@@ -178,6 +180,8 @@ pub fn tick(gui: &Gui) {
     if due {
         gui.inspector.borrow_mut().started = Instant::now();
         refresh(gui);
+        // 命令列也會加、標成解決
+        viewer::comments::reload(gui);
         let open = gui.window.upgrade().is_some_and(|window| window.global::<Inspector<'_>>().get_right_open());
         if open && gui.inspector.borrow().looked.elapsed() >= HOSTS {
             addons::tab::look_up(gui, true);

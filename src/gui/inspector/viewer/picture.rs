@@ -21,9 +21,6 @@ pub enum Picture {
     Vector(Vec<u8>),
 }
 
-/// 透明處的格子一格多大（像素）
-const TILE: u32 = 8;
-
 /// 轉檔暫放的檔案；連點幾個檔案時背景會同時轉，名稱不能一樣
 pub fn scratch(paths: &Local) -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -47,18 +44,6 @@ pub fn read(file: &Path, scratch: &Path) -> Outcome<Option<Picture>> {
     Ok(Some(Picture::Pixels { buffer, original: found.original, transparent: found.transparent, page, size }))
 }
 
-/// 黑的白的都看得清楚的灰色格子
-fn backdrop() -> Image {
-    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(TILE.saturating_mul(2), TILE.saturating_mul(2));
-    let width = usize::try_from(TILE).unwrap_or(1);
-    for (index, pixel) in buffer.make_mut_slice().iter_mut().enumerate() {
-        let (across, down) = (index.div_euclid(width).rem_euclid(2), index.div_euclid(width.pow(2) * 2));
-        let shade = if across == down { 0x90 } else { 0x78 };
-        *pixel = Rgba8Pixel::new(shade, shade, shade, u8::MAX);
-    }
-    Image::from_rgba8(buffer)
-}
-
 /// 放上畫面；回傳標題底下的說明
 pub fn show(inspector: &Inspector<'_>, picture: Picture) -> SharedString {
     let (image, transparent, page, vector, note) = match picture {
@@ -75,7 +60,6 @@ pub fn show(inspector: &Inspector<'_>, picture: Picture) -> SharedString {
         },
     };
     inspector.set_view_image(image);
-    inspector.set_view_backdrop(backdrop());
     inspector.set_view_transparent(transparent);
     inspector.set_view_page(page);
     inspector.set_view_vector(vector);

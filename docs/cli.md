@@ -40,6 +40,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 開啟終端機 | `terminal [路徑]` | 單純的 shell，不是 session；省略路徑用目前的資料夾 |
 | 右側欄「文件」 | `files [資料夾] [--changed] [--filter 字] [--expand 子資料夾]` | `{entries: [{path, depth, directory, status}], truncated}` |
 | 文件分頁右鍵：新增檔案／資料夾、重新命名、移到垃圾桶 | `file new｜mkdir <路徑> [--dir]`、`file mv <原> <新>`、`file rm <路徑>`（路徑相對 `--dir`，不跑出去、不蓋掉） | `{path}` |
+| 檔案畫面的逐行意見：點行號寫、改、標成解決、移除、清掉已解決的 | `comment list｜add <檔案> <行或 12-14> <文字> [--removed]｜edit <代號> <文字>｜resolve <代號> [--undo]｜rm <代號>｜clear [--dir]` | `list`：`[{id, path, line, last, removed, code, body, state}]`；`add`：`{id}` |
+| 意見清單的「送給 agent」「當成 MR review…」（後者放進核可，不送出） | `comment send [代號]… [--session <代號>] [--dir]`、`comment review [代號]… [--dir]` | `{message}` |
 | 右側欄「待辦」 | `todo list [--kind <類型>]… [--open｜--done]｜add <字> [--parent <代號>] [--kind <類型>]｜kind <代號> <類型>｜done <代號> [--undo]｜rm <代號>｜clear [--dir]` | `list`：`[{id, text, done, created_at, kind, parent, depth}]` |
 | 右側欄「快速指令」：新增、編輯、執行、停止、暫停排程、複製到別的資料夾、刪除、近期刪除 | `quick list [--all] [--deleted] [--dir]`、`quick add｜set <代號> --terminal <指令> [--close]｜--background <指令> [--timeout 10m] [--retries N] [--parallel] [--notify never｜failure]｜--prompt <內容> [--session new｜top]`（共用 `[--name] [--schedule <排程>] [--catch-up] [--only-if <檢查指令>] [--dir]`；`set` 整個換掉）、`quick run｜stop｜log｜restore <代號>`、`quick copy <代號> <資料夾>`、`quick rm <代號> [--forever]`、`quick pause <代號> [--off]`、`quick due`（跑到時間的排程，視窗開著時會自己做） | `list`：`[{id, name, directory, job, schedule, catch_up, only_if, skipped, paused, next, state, problem}]`；`log`：`{state, started, directory, log, output}`；`state` 是 `running`、`succeeded`、`failed`、`timed_out`、`stopped`、`interrupted`；`due`：`[{name, ok, message}]` |
 | 右側欄「核可」：看、核可並送出、退回、改字、從清單移除、清除已處理 | `approval list [--all] [--kind <分類>]… [--dir]`、`approval show｜approve｜rm <代號>`、`approval reject <代號> [--reason <原因>]`、`approval edit <代號> [--title] [--body]`、`approval clear [--dir]`（`approve`、`reject`、`edit` 在 Claude Code 裡會被拒絕） | `[{id, kind, label, facts, directory, repository, session, content, state, created, changed, note, url}]`；`state` 是 `pending`、`sending`、`done`、`failed`、`rejected` |
@@ -90,7 +92,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 輸入框打 `/` 的指令清單 | `commands [--dir]` | 指令名稱陣列 |
 | 輸入框打 `@` 的檔案清單 | `files --filter <字>` | |
 | 檔案檢視反白後的「送到對話框」（一段引用掛成 `檔名:行號` 標籤，其他文字接在輸入框後面） | `ui compose <文字>` | |
-| （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, quick_file, approvals_file, worktrees}` |
+| （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, quick_file, approvals_file, comments_file, worktrees}` |
 | 點側欄、打開設定（左下角「Plugin」是 `ui settings --section plugins`） | `ui usage`、`ui waiting`、`ui turn [N]`（對話換到第幾問，不給是最新）、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--dir <資料夾>｜--section <分頁>｜--plugin <id>｜--market <名稱>]`、`ui deselect`（點側欄空白處）、`ui rescan` | |
 
 `launch` 是 `background`（背景執行）、`queued`（排在執行中的這一輪後面）、`terminal`、`untrusted`（資料夾沒信任過，改開終端機等人確認）或 `none`（只建立）。

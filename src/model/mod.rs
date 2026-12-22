@@ -6,6 +6,7 @@ pub mod lookup;
 pub mod panel;
 pub mod plugins;
 pub mod quick;
+pub mod remark;
 pub mod session;
 pub mod settings;
 pub mod shortcuts;

@@ -6,30 +6,33 @@ use super::super::ui::{AppWindow, Features};
 use super::super::{Gui, addons};
 use super::monitors::attention::PAGE;
 
+/// 有自己畫面的 plugin；`apply` 照這個順序拆開
+const IDS: [&str; 16] = [
+    "files",
+    "search",
+    "git",
+    "ai-commit",
+    "todo",
+    "snapshots",
+    "past",
+    "quote",
+    "markdown",
+    "usage",
+    "github",
+    "gitlab",
+    "quick",
+    "approval",
+    "attention",
+    "comments",
+];
+
 pub fn apply(gui: &Gui) {
     let Some(window) = gui.window.upgrade() else {
         return;
     };
     let (flags, awake) = {
         let config = &gui.context.borrow().config;
-        let flags = [
-            "files",
-            "search",
-            "git",
-            "ai-commit",
-            "todo",
-            "snapshots",
-            "past",
-            "quote",
-            "markdown",
-            "usage",
-            "github",
-            "gitlab",
-            "quick",
-            "approval",
-            "attention",
-        ]
-        .map(|id| config.enabled(id));
+        let flags = IDS.map(|id| config.enabled(id));
         (flags, config.enabled("awake"))
     };
     let [
@@ -48,6 +51,7 @@ pub fn apply(gui: &Gui) {
         quick,
         approval,
         attention,
+        comments,
     ] = flags;
     let features = window.global::<Features<'_>>();
     features.set_files(files);
@@ -65,6 +69,7 @@ pub fn apply(gui: &Gui) {
     features.set_quick(quick);
     features.set_approval(approval);
     features.set_attention(attention);
+    features.set_comments(comments);
     leave(gui, &window, attention, awake);
 }
 

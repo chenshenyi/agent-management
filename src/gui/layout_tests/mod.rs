@@ -3,6 +3,7 @@
 //! 元件靠除錯資訊找到（`build.rs` 在非發行版才帶）。
 
 mod approval;
+mod comments;
 mod locale;
 mod picture;
 mod queue;

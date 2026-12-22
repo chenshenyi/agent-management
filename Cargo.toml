@@ -185,3 +185,6 @@ mixed_read_write_in_expression = "deny"
 unused_result_ok = "deny"
 cfg_not_test = "deny"
 
+# 依賴在 debug 版也做最低一級的最佳化：不做的話執行檔的 __eh_frame 會超過 16 MB，macOS 的 linker 會警告（警告一律擋下）
+[profile.dev.package."*"]
+opt-level = 1

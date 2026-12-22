@@ -157,3 +157,19 @@ const CHATS: Plugin = plugin(
     &[fixed("claude"), msg("Main area")],
     &["crates/features/chat/src/search.rs", "src/actions/session/search.rs"],
 );
+
+const COMMENTS: Plugin = plugin(
+    "comments",
+    msg("Line comments"),
+    msg(
+        "Click a line number in a file or diff to comment on it, then send all comments to the agent at once or as review comments",
+    ),
+    &[msg("Main area"), fixed("git"), fixed("claude")],
+    &[
+        "src/model/remark.rs",
+        "src/actions/remark/mod.rs",
+        "src/cli/work/remark.rs",
+        "src/gui/inspector/viewer/comments.rs",
+        "ui/pages/viewer/comments.slint",
+    ],
+);

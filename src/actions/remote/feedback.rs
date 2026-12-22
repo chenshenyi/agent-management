@@ -6,6 +6,7 @@ use clap::ValueEnum;
 
 use crate::actions::{Context, quick, session};
 use crate::model::quick::Receiver;
+use am_chat::quote::fenced;
 use am_core::locale::{tr, tr_in};
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -20,15 +21,6 @@ pub enum About {
     Checks,
     #[value(help = tr("Review comments that are not resolved yet"))]
     Comments,
-}
-
-/// 內容放進 code block；圍欄比裡面的都長，內容才不會提早結束它、冒充成使用者說的話
-fn fenced(text: &str) -> String {
-    let mut fence = "```".to_owned();
-    while text.contains(&fence) {
-        fence.push('`');
-    }
-    format!("{fence}\n{text}\n{fence}")
 }
 
 fn checks(directory: &Path, forge: Forge, request: &str, wanted: &[&Check]) -> Outcome<String> {

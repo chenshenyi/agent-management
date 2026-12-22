@@ -1,6 +1,8 @@
 //! 命令列的端到端測試，一個主題一個檔。共用的 `run`、`json` 在 `end_to_end`。
 
 #[cfg(test)]
+mod comments;
+#[cfg(test)]
 mod end_to_end;
 #[cfg(test)]
 mod jump;

@@ -1,5 +1,6 @@
 //! 中間欄的檔案畫面：檔案內容或 diff。
 
+pub mod comments;
 mod picture;
 
 use std::collections::BTreeSet;
@@ -199,7 +200,7 @@ fn row_colors(content: &Content, shown: &[&Line], wrapped: &[Line]) -> Vec<Spans
 pub fn render(gui: &Gui) {
     // 顏色取現在的（換了主題要跟著換）
     let palette = current_languages(gui).palette.clone();
-    with_window(gui, |_, inspector| {
+    with_window(gui, |window, inspector| {
         let state = gui.inspector.borrow();
         let content = &state.view;
         let shown = am_diff::visible(&content.lines, &content.collapsed);
@@ -218,6 +219,9 @@ pub fn render(gui: &Gui) {
         // 有檔案標頭時每個檔案是一張卡片：標頭是上緣、最後一行是下緣，檔案之間插一段空隙
         let colors = row_colors(content, &shown, &wrapped);
         let (rows, highlight) = cards(&wrapped, &colors, &palette, &content.collapsed, files > 0, at);
+        let (viewing, target) = (state.viewing.as_ref(), state.target.as_ref());
+        let (rows, highlight) =
+            comments::decorate(window, &state.comments, content, viewing, target, (rows, highlight));
         inspector.set_view_highlight(highlight.map_or(0, |index| i32::try_from(index.saturating_add(1)).unwrap_or(0)));
         inspector.set_view_lines(list(rows));
     });
@@ -274,10 +278,10 @@ fn current_languages(gui: &Gui) -> Arc<Languages> {
     gui.window.upgrade().map_or_default(|window| gui.languages.current(&gui.context.borrow(), &window))
 }
 
-/// 在中間欄打開；`line` 是要捲到的行（0 是不捲）
-pub fn open(gui: &Gui, source: Source, line: i32) {
+/// 畫面上面的標題
+fn title(gui: &Gui, source: &Source) -> SharedString {
     let directory = gui.inspector.borrow().target.as_ref().map(|one| one.directory.clone());
-    let title = match &source {
+    match source {
         // 目前資料夾裡的檔案只寫相對路徑；完整路徑用旁邊的圖示拷貝
         Source::File(file) => directory.as_deref().and_then(|top| file.strip_prefix(top).ok()).map_or_else(
             || short(&gui.context.borrow(), file),
@@ -292,7 +296,12 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         // commit 的 hash 在上面的標籤裡，標題不重複；commit 讀好後標題換成訊息的第一行
         Source::Commit(_) => SharedString::from("commit"),
         Source::CommitFile { path, .. } => SharedString::from(path.as_str()),
-    };
+    }
+}
+
+/// 在中間欄打開；`line` 是要捲到的行（0 是不捲）
+pub fn open(gui: &Gui, source: Source, line: i32) {
+    let title = title(gui, &source);
     let top = gui.inspector.borrow().target.as_ref().and_then(|one| one.top.clone());
     let whole = match &source {
         Source::File(file) => file.to_string_lossy().as_ref().into(),
@@ -324,6 +333,8 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         picture::clear(inspector);
         window.set_page(PAGE_VIEWER);
     });
+    comments::cancel(gui);
+    comments::reload(gui);
     let languages = current_languages(gui);
     let scratch = picture::scratch(&gui.context.borrow().local);
     load(
@@ -375,6 +386,7 @@ fn open_external(gui: &Gui) {
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    comments::bind(window, gui);
     let inspector = window.global::<Inspector<'_>>();
     let viewing = Rc::clone(gui);
     inspector.on_open_external(move || open_external(&viewing));

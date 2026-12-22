@@ -5,6 +5,7 @@ import { ActionButton, Icon, IconButton } from "../../controls/button.slint";
 import { Caption, Heading, SelectableText } from "../../controls/field.slint";
 import { Quote, QuoteBubble } from "../../controls/quote.slint";
 import { PictureView } from "picture.slint";
+import { CommentCard, CommentPanel, Comments } from "comments.slint";
 import { Features } from "../features.slint";
 
 component Code inherits Text {
@@ -230,7 +231,6 @@ export component ViewerPage inherits VerticalLayout {
     }
     if root.picturing: PictureView {
         source: Inspector.view-image;
-        backdrop: Inspector.view-backdrop;
         transparent-parts: Inspector.view-transparent;
         page: Inspector.view-page;
         vector: Inspector.view-vector;
@@ -263,9 +263,9 @@ export component ViewerPage inherits VerticalLayout {
             }
             content-width: Inspector.wrap-lines ? self.visible-width : max(self.visible-width, Inspector.view-columns * 7.3px + self.gutter + 10px);
             for line[index] in Inspector.view-lines: Rectangle {
-                height: line.kind == 5 ? 10px : 18px;
+                height: line.kind == 5 ? 10px : line.kind == 6 ? line.edge * 16px + 34px : 18px;
                 width: list.content-width;
-                if line.kind != 5: Rectangle {
+                if line.kind < 5: Rectangle {
                     border-top-left-radius: Math.mod(line.edge, 2) >= 1 ? 8px : 0px;
                     border-top-right-radius: Math.mod(line.edge, 2) >= 1 ? 8px : 0px;
                     border-bottom-left-radius: line.edge >= 2 ? 8px : 0px;
@@ -299,7 +299,7 @@ export component ViewerPage inherits VerticalLayout {
                         }
                     }
                 }
-                if line.kind != 4 && line.kind != 5 && Inspector.view-diff: Code {
+                if line.kind < 4 && Inspector.view-diff: Code {
                     x: 4px;
                     width: 40px;
                     height: 100%;
@@ -307,13 +307,54 @@ export component ViewerPage inherits VerticalLayout {
                     color: Theme.tertiary;
                     horizontal-alignment: right;
                 }
-                if line.kind != 4 && line.kind != 5: Code {
+                if line.kind < 4: Code {
                     x: Inspector.view-diff ? 48px : 4px;
                     width: 40px;
                     height: 100%;
                     text: line.new;
                     color: Theme.tertiary;
                     horizontal-alignment: right;
+                }
+                // 點行號留意見；按住 Shift 再點另一行是一段
+                if Features.comments && line.kind < 3 && (line.old != "" || line.new != ""): gutter-touch := TouchArea {
+                    x: 0px;
+                    width: list.gutter - 6px;
+                    mouse-cursor: pointer;
+                    accessible-role: button;
+                    accessible-label: @tr("Comment on line {}", line.new != "" ? line.new : line.old);
+                    accessible-action-default => { Comments.pick(index, false); }
+                    pointer-event(event) => {
+                        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                            Comments.pick(index, event.modifiers.shift);
+                        }
+                    }
+                    if gutter-touch.has-hover: Rectangle {
+                        x: 2px;
+                        y: 1px;
+                        width: 16px;
+                        height: 16px;
+                        border-radius: 4px;
+                        background: Theme.accent;
+                        Icon {
+                            icon: @image-url("../../icons/plus.svg");
+                            tint: Theme.on-accent;
+                            size: 11px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+                }
+                if index >= Comments.from-row && index <= Comments.to-row: Rectangle {
+                    background: Theme.accent.with-alpha(0.18);
+                }
+                if line.kind == 6: CommentCard {
+                    x: list.gutter;
+                    y: 3px;
+                    width: min(640px, list.visible-width - list.gutter - 12px);
+                    height: parent.height - 6px;
+                    id: line.path;
+                    body: line.text;
+                    sent: line.open;
                 }
                 // 上色的字在下面，上面的輸入框字是透明的：選取、拷貝、引用照舊
                 if line.colored: StyledText {
@@ -325,7 +366,7 @@ export component ViewerPage inherits VerticalLayout {
                     default-font-family: "Menlo";
                     default-font-size: Theme.font-code;
                 }
-                if line.kind != 4 && line.kind != 5: CodeText {
+                if line.kind < 4: CodeText {
                     x: list.gutter;
                     height: 100%;
                     text: line.text;
@@ -347,6 +388,7 @@ export component ViewerPage inherits VerticalLayout {
             y: root.marked-y - parent.absolute-position.y - self.height - 2px;
         }
     }
+    if Features.comments && (Comments.writing || Comments.rows.length > 0): CommentPanel { }
     // commit 訊息：框裡可以捲動，內容不會跑出框；右上角的圖示拷貝
     if Inspector.view-commit && Inspector.view-message != "": Rectangle {
         height: 72px;

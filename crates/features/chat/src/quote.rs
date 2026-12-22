@@ -28,6 +28,16 @@ pub fn append(draft: &str, added: &str) -> String {
     if draft.is_empty() || draft.ends_with('\n') { format!("{draft}{added}") } else { format!("{draft}\n{added}") }
 }
 
+/// 放進 code block；圍欄比裡面的都長，內容才不會提早結束它、冒充成使用者說的話
+#[must_use]
+pub fn fenced(text: &str) -> String {
+    let mut fence = "```".to_owned();
+    while text.contains(&fence) {
+        fence.push('`');
+    }
+    format!("{fence}\n{text}\n{fence}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::{append, format, label, selected};

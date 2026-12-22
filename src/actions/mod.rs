@@ -10,6 +10,7 @@ pub mod jump;
 pub mod look;
 pub mod plugins;
 pub mod quick;
+pub mod remark;
 pub mod remote;
 pub mod session;
 pub mod snapshot;
@@ -28,6 +29,7 @@ pub use look::{locale, theme};
 
 use crate::model::approval::ApprovalFile;
 use crate::model::quick::QuickFile;
+use crate::model::remark::RemarkFile;
 use crate::model::session::store::Store;
 use crate::model::workspace::WorkspaceFile;
 use crate::system::config::Config;
@@ -45,6 +47,7 @@ pub struct Context {
     pub todos: TodoFile,
     pub quick: QuickFile,
     pub approvals: ApprovalFile,
+    pub remarks: RemarkFile,
 }
 
 impl Context {
@@ -60,7 +63,8 @@ impl Context {
         let todos = TodoFile::new(local.todos_file(), local.state().join("todos.lock"));
         let quick = QuickFile::new(local.quick_file(), local.state().join("quick.lock"));
         let approvals = ApprovalFile::new(local.approvals_file(), local.state().join("approvals.lock"));
-        Ok((Self { local, config, store, workspace, todos, quick, approvals }, problem))
+        let remarks = RemarkFile::new(local.remarks_file(), local.state().join("comments.lock"));
+        Ok((Self { local, config, store, workspace, todos, quick, approvals, remarks }, problem))
     }
 }
 
@@ -74,7 +78,8 @@ impl Context {
         let todos = TodoFile::new(local.todos_file(), local.state().join("todos.lock"));
         let quick = QuickFile::new(local.quick_file(), local.state().join("quick.lock"));
         let approvals = ApprovalFile::new(local.approvals_file(), local.state().join("approvals.lock"));
-        Self { local, config: Config::default(), store, workspace, todos, quick, approvals }
+        let remarks = RemarkFile::new(local.remarks_file(), local.state().join("comments.lock"));
+        Self { local, config: Config::default(), store, workspace, todos, quick, approvals, remarks }
     }
 }
 

@@ -110,4 +110,7 @@
   SIGTERM 時終端機的輸出要有人讀，否則卡住不結束。`claude agents --json` 在它結束後馬上就沒有那段對話。
   紀錄裡 `stop_reason` 是 `end_turn`／`stop_sequence` 才是做完；接續時 Claude Code 會自己補一則 `model: "<synthetic>"` 的「No response requested.」。
 
+- 2026-12-22（macOS 27）：`sips -s format png` 也讀 PDF，只轉第一頁；沒畫的地方是透明的，`-Z` 指定長邊時重新算圖，字是清楚的。`-Z` 也會放大小圖。
+  debug 執行檔的 `__eh_frame` 超過 16 MB 時 linker 警告（這裡警告一律失敗），所以依賴在 debug 版用 `opt-level = 1`（16.9 → 12.3 MB）。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

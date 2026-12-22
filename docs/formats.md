@@ -109,6 +109,17 @@
 核可時在鎖裡先改成 `sending` 才送出，兩邊同時按也只送一次。停在 `sending` 超過 15 分鐘當作 `failed`（送的行程已經不在）。
 處理過的（`done`、`rejected`）只留最近 200 項。
 
+## comments.json
+
+`data` 底下的 `comments.json`（版本 1），讀寫時持有 `state` 底下的 `comments.lock`。`folders` 是 repo 或 worktree 的根目錄（不在 repo 裡是資料夾）→ 逐行意見，舊的在前：
+
+| 鍵 | 內容 |
+|---|---|
+| `id`、`body`、`created` | 8 個字元的代號、意見、寫下的時間（Unix 秒） |
+| `path`、`line`、`code` | 相對根目錄的路徑、第一行的行號、那幾行的內容。顯示與送出時用內容找現在的位置，有好幾處一樣時取離 `line` 最近的 |
+| `removed` | 是被刪掉的行，`line` 是改之前的行號；不是就省略 |
+| `state` | `open`（還沒送）、`sent`、`resolved` |
+
 ## 語言
 
 `config.toml` 的 `[appearance] language` 是 `default`（英文）或語系 plugin 的名稱；`[plugins.locales]` 是 plugin 名稱 → 語言代號（`en` 是原文），沒列的跟著 App。

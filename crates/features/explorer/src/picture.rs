@@ -99,6 +99,20 @@ fn convert(file: &Path, longest: Option<&str>, scratch: &Path) -> Result<Pixels,
     converted
 }
 
+/// PDF 沒畫的地方是透明的：疊在白紙上，跟印出來一樣，不隨主題變
+fn on_paper(mut page: Pixels) -> Pixels {
+    for [red, green, blue, alpha] in page.bytes.as_chunks_mut::<4>().0 {
+        let clear = u8::MAX - *alpha;
+        for color in [red, green, blue] {
+            let mixed = (u16::from(*color) * u16::from(*alpha)).div_ceil(u16::from(u8::MAX));
+            *color = u8::try_from(mixed).unwrap_or(u8::MAX).saturating_add(clear);
+        }
+        *alpha = u8::MAX;
+    }
+    page.transparent = false;
+    page
+}
+
 /// `scratch` 是轉檔時暫放的檔案，每次呼叫要給不同的
 ///
 /// # Errors
@@ -110,7 +124,7 @@ pub fn read(file: &Path, scratch: &Path) -> Result<Pixels, String> {
         return Err(tr("The file is too large; open it in an app").to_owned());
     }
     if kind(file) == Some(Kind::Page) {
-        return convert(file, Some(PAGE_LONGEST), scratch);
+        return convert(file, Some(PAGE_LONGEST), scratch).map(on_paper);
     }
     let own =
         file.extension().is_some_and(|one| ["png", "jpg", "jpeg"].iter().any(|own| one.eq_ignore_ascii_case(own)));
@@ -125,7 +139,7 @@ mod tests {
 
     use image::{Rgba, RgbaImage};
 
-    use super::{Kind, kind, read};
+    use super::{Kind, Pixels, kind, on_paper, read};
 
     #[test]
     fn the_extension_decides_how_it_is_shown() {
@@ -152,6 +166,14 @@ mod tests {
         let shrunk = read(&wide, &scratch).unwrap();
         assert_eq!((shrunk.width, shrunk.height, shrunk.original), (4096, 5, (8192, 10)));
         assert!(!shrunk.transparent);
+    }
+
+    #[test]
+    fn a_page_is_laid_on_white_paper() {
+        let bytes = vec![0, 0, 0, 0, 0, 0, 0, 255, 200, 0, 0, 128];
+        let page = on_paper(Pixels { width: 3, height: 1, bytes, original: (3, 1), transparent: true });
+        assert_eq!(page.bytes, [255, 255, 255, 255, 0, 0, 0, 255, 228, 127, 127, 255]);
+        assert!(!page.transparent);
     }
 
     #[test]
