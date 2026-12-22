@@ -1,7 +1,9 @@
 //! 排隊：背景執行中送的訊息先記下來，由執行中的行程在這一輪做完後接著送。
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
+use std::slice;
 
 use super::{Launch, checked_attachments, send_now};
 use crate::actions::{Context, snapshot};
@@ -51,33 +53,118 @@ pub fn resume(context: &Context, session: &Session) -> Outcome<Launch> {
     send_head(context, session, queue::load(&context.store, &session.id)?)
 }
 
-/// 拿掉第 `position` 則（從 1 起算）
-pub fn remove(context: &Context, session: &Session, position: usize) -> Outcome {
+/// 指到佇列裡的一則
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chosen {
+    /// 從 1 起算
+    pub position: usize,
+    /// 決定要改時看到的內容；前面的送出去之後順位會往前挪，照內容找回那一則。`None` 只看順位
+    pub expected: Option<String>,
+}
+
+impl From<usize> for Chosen {
+    fn from(position: usize) -> Self {
+        Self { position, expected: None }
+    }
+}
+
+/// 每一則現在在第幾個（從 0 起算）；有一則找不到就全部不算
+fn locate(queue: &[Queued], chosen: &[Chosen]) -> Outcome<BTreeSet<usize>> {
+    let mut found = BTreeSet::new();
+    for one in chosen {
+        let direct = one.position.checked_sub(1).filter(|index| *index < queue.len());
+        let index = match &one.expected {
+            None => direct.ok_or_else(|| Problem::Refused(format!("佇列裡沒有第 {} 則", one.position)))?,
+            Some(text) => {
+                let same = |index: &usize| {
+                    !found.contains(index) && queue.get(*index).is_some_and(|queued| queued.prompt == *text)
+                };
+                direct
+                    .filter(same)
+                    .or_else(|| (0..queue.len()).find(same))
+                    .ok_or_else(|| Problem::Refused("這一則已經送出去或拿掉了".to_owned()))?
+            }
+        };
+        found.insert(index);
+    }
+    if found.is_empty() {
+        return Err(Problem::Refused("沒有指定哪一則".to_owned()));
+    }
+    Ok(found)
+}
+
+/// 分成選到的與其他的，各自照原本的順序
+fn split(queue: Vec<Queued>, picked: &BTreeSet<usize>) -> (Vec<Queued>, Vec<Queued>) {
+    let (inside, outside): (Vec<_>, Vec<_>) =
+        queue.into_iter().enumerate().partition(|(index, _)| picked.contains(index));
+    let plain = |list: Vec<(usize, Queued)>| list.into_iter().map(|(_, one)| one).collect();
+    (plain(inside), plain(outside))
+}
+
+/// 持有佇列鎖改一次；`change` 失敗時什麼都沒改
+fn change(context: &Context, session: &Session, change: impl FnOnce(Vec<Queued>) -> Outcome<Vec<Queued>>) -> Outcome {
     let _lock = queue::lock(&context.store, &session.id)?;
-    let mut queue = queue::load(&context.store, &session.id)?;
-    let index = position.checked_sub(1).filter(|index| *index < queue.len());
-    let index = index.ok_or_else(|| Problem::Refused(format!("佇列裡沒有第 {position} 則")))?;
-    queue.remove(index);
+    let queue = change(queue::load(&context.store, &session.id)?)?;
     queue::save(&context.store, &session.id, &queue)
 }
 
-/// 改第 `position` 則（從 1 起算）的文字，附件不動。`expected` 是開始改時看到的內容：
-/// 前面的送出去之後順位會往前挪，照內容找回那一則；找不到代表它已經送出去或拿掉了
-pub fn edit(context: &Context, session: &Session, position: usize, expected: Option<&str>, prompt: &str) -> Outcome {
+/// 拿掉這幾則
+pub fn remove(context: &Context, session: &Session, chosen: &[Chosen]) -> Outcome {
+    change(context, session, |queue| {
+        let picked = locate(&queue, chosen)?;
+        Ok(split(queue, &picked).1)
+    })
+}
+
+/// 把這幾則照順序合成一則，放在其中最前面那一則的位置：文字中間空一行，附件不重複
+pub fn merge(context: &Context, session: &Session, chosen: &[Chosen]) -> Outcome {
+    change(context, session, |queue| {
+        let picked = locate(&queue, chosen)?;
+        if picked.len() < 2 {
+            return Err(Problem::Refused("至少要兩則才能合併".to_owned()));
+        }
+        let place = picked.first().copied().unwrap_or_default();
+        let (inside, mut rest) = split(queue, &picked);
+        let mut attachments = Vec::new();
+        for file in inside.iter().flat_map(|one| &one.attachments) {
+            if !attachments.contains(file) {
+                attachments.push(file.clone());
+            }
+        }
+        let prompts: Vec<&str> = inside.iter().map(|one| one.prompt.trim_end()).collect();
+        rest.insert(place, Queued { prompt: prompts.join("\n\n"), attachments });
+        Ok(rest)
+    })
+}
+
+/// 把這幾則（照原本的順序）移到 `before` 那一則前面；`None` 是移到最後
+pub fn relocate(context: &Context, session: &Session, chosen: &[Chosen], before: Option<&Chosen>) -> Outcome {
+    change(context, session, |queue| {
+        let picked = locate(&queue, chosen)?;
+        let place = match before {
+            Some(one) => locate(&queue, slice::from_ref(one))?.first().copied().unwrap_or_default(),
+            None => queue.len(),
+        };
+        let place = (0..place).filter(|index| !picked.contains(index)).count();
+        let (inside, mut rest) = split(queue, &picked);
+        rest.splice(place..place, inside);
+        Ok(rest)
+    })
+}
+
+/// 改一則的文字，附件不動
+pub fn edit(context: &Context, session: &Session, chosen: &Chosen, prompt: &str) -> Outcome {
     if prompt.trim().is_empty() {
         return Err(Problem::Refused("任務內容不可以是空的".to_owned()));
     }
-    let _lock = queue::lock(&context.store, &session.id)?;
-    let mut queue = queue::load(&context.store, &session.id)?;
-    let same = |index: &usize| queue.get(*index).is_some_and(|one| expected.is_none_or(|text| one.prompt == text));
-    let index = position
-        .checked_sub(1)
-        .filter(same)
-        .or_else(|| expected.and_then(|text| queue.iter().position(|one| one.prompt == text)));
-    let found = index.and_then(|index| queue.get_mut(index));
-    let found = found.ok_or_else(|| Problem::Refused("這一則已經送出去或拿掉了".to_owned()))?;
-    prompt.clone_into(&mut found.prompt);
-    queue::save(&context.store, &session.id, &queue)
+    change(context, session, |mut queue| {
+        for index in locate(&queue, slice::from_ref(chosen))? {
+            if let Some(found) = queue.get_mut(index) {
+                prompt.clone_into(&mut found.prompt);
+            }
+        }
+        Ok(queue)
+    })
 }
 
 /// 執行中的行程接下一輪：準備好快照、可讀的資料夾與提示詞。呼叫端持有佇列鎖與 `run.lock`。
@@ -104,29 +191,113 @@ pub(super) fn prepare_next(context: &Context, session: &Session) -> Outcome<bool
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::path::PathBuf;
 
-    use super::edit;
+    use super::{Chosen, edit, merge, relocate, remove};
     use crate::actions::{Context, session};
+    use crate::model::session::Session;
     use crate::model::session::queue::{self, Queued};
+
+    struct Bench {
+        _root: tempfile::TempDir,
+        context: Context,
+        session: Session,
+    }
+
+    impl Bench {
+        fn new() -> Self {
+            let root = tempfile::tempdir().unwrap();
+            let context = Context::at(root.path());
+            let directory = root.path().join("work");
+            fs::create_dir_all(&directory).unwrap();
+            let session = session::create(&context, &directory, "t", "").unwrap();
+            Self { _root: root, context, session }
+        }
+
+        /// 每個字一則
+        fn fill(&self, prompts: &str) {
+            let queued = |one: char| Queued { prompt: one.to_string(), attachments: Vec::new() };
+            let all: Vec<Queued> = prompts.chars().map(queued).collect();
+            queue::save(&self.context.store, &self.session.id, &all).unwrap();
+        }
+
+        fn prompts(&self) -> Vec<String> {
+            let all = queue::load(&self.context.store, &self.session.id).unwrap();
+            all.into_iter().map(|one| one.prompt).collect()
+        }
+    }
+
+    fn seen(position: usize, text: &str) -> Chosen {
+        Chosen { position, expected: Some(text.to_owned()) }
+    }
 
     #[test]
     fn editing_follows_the_message_even_after_earlier_ones_were_sent() {
-        let root = tempfile::tempdir().unwrap();
-        let context = Context::at(root.path());
-        let directory = root.path().join("work");
-        fs::create_dir_all(&directory).unwrap();
-        let made = session::create(&context, &directory, "t", "").unwrap();
-        let queued = |prompt: &str| Queued { prompt: prompt.to_owned(), attachments: Vec::new() };
-        let load = || queue::load(&context.store, &made.id).unwrap();
-        queue::save(&context.store, &made.id, &[queued("甲"), queued("乙")]).unwrap();
+        let bench = Bench::new();
         // 畫面上看到「乙」是第 2 則，其實「甲」已經送出去了
-        queue::save(&context.store, &made.id, &[queued("乙"), queued("丙")]).unwrap();
-        edit(&context, &made, 2, Some("乙"), "乙改").unwrap();
-        assert_eq!(load(), [queued("乙改"), queued("丙")]);
-        assert!(edit(&context, &made, 1, Some("甲"), "x").is_err());
-        assert!(edit(&context, &made, 3, None, "x").is_err());
-        assert!(edit(&context, &made, 1, None, " ").is_err());
-        edit(&context, &made, 2, None, "丙改").unwrap();
-        assert_eq!(load(), [queued("乙改"), queued("丙改")]);
+        bench.fill("乙丙");
+        let edit = |chosen: Chosen, text: &str| edit(&bench.context, &bench.session, &chosen, text);
+        edit(seen(2, "乙"), "乙改").unwrap();
+        assert_eq!(bench.prompts(), ["乙改", "丙"]);
+        assert!(edit(seen(1, "甲"), "x").is_err());
+        assert!(edit(3.into(), "x").is_err());
+        assert!(edit(1.into(), " ").is_err());
+        edit(2.into(), "丙改").unwrap();
+        assert_eq!(bench.prompts(), ["乙改", "丙改"]);
+    }
+
+    #[test]
+    fn removing_several_is_all_or_nothing() {
+        let bench = Bench::new();
+        let remove = |chosen: &[Chosen]| remove(&bench.context, &bench.session, chosen);
+        bench.fill("甲乙丙丁");
+        remove(&[4.into(), 2.into()]).unwrap();
+        assert_eq!(bench.prompts(), ["甲", "丙"]);
+        // 其中一則已經送出去：整批不動
+        let gone = remove(&[seen(1, "乙"), seen(2, "丙")]).unwrap_err().to_string();
+        assert!(gone.contains("已經送出去"), "{gone}");
+        assert!(remove(&[]).is_err());
+        assert_eq!(bench.prompts(), ["甲", "丙"]);
+        // 一樣的內容：畫面上選的是三則裡的後兩則，第一則已經送出去
+        bench.fill("同同丙");
+        remove(&[seen(2, "同"), seen(3, "同")]).unwrap();
+        assert_eq!(bench.prompts(), ["丙"]);
+    }
+
+    #[test]
+    fn moving_keeps_the_order_of_what_is_moved() {
+        let bench = Bench::new();
+        let cases: [(&[usize], Option<usize>, &str); 7] = [
+            (&[3], Some(1), "丙甲乙丁"),
+            (&[1], Some(3), "乙甲丙丁"),
+            (&[1], None, "乙丙丁甲"),
+            (&[4, 1], Some(3), "乙甲丁丙"),
+            (&[1, 3], None, "乙丁甲丙"),
+            // 放在自己或緊鄰的位置：不變
+            (&[2], Some(2), "甲乙丙丁"),
+            (&[2], Some(3), "甲乙丙丁"),
+        ];
+        for (picked, before, expected) in cases {
+            bench.fill("甲乙丙丁");
+            let chosen: Vec<Chosen> = picked.iter().copied().map(Chosen::from).collect();
+            relocate(&bench.context, &bench.session, &chosen, before.map(Chosen::from).as_ref()).unwrap();
+            assert_eq!(bench.prompts().concat(), expected, "{picked:?} before {before:?}");
+        }
+        assert!(relocate(&bench.context, &bench.session, &[1.into()], Some(&9.into())).is_err());
+    }
+
+    #[test]
+    fn merging_joins_texts_and_attachments_at_the_first_position() {
+        let bench = Bench::new();
+        let queued = |prompt: &str, files: &[&str]| Queued {
+            prompt: prompt.to_owned(),
+            attachments: files.iter().map(PathBuf::from).collect(),
+        };
+        let all = [queued("甲", &[]), queued("乙\n", &["/a", "/b"]), queued("丙", &[]), queued("丁", &["/b", "/c"])];
+        queue::save(&bench.context.store, &bench.session.id, &all).unwrap();
+        assert!(merge(&bench.context, &bench.session, &[2.into()]).is_err());
+        merge(&bench.context, &bench.session, &[4.into(), 2.into()]).unwrap();
+        let left = queue::load(&bench.context.store, &bench.session.id).unwrap();
+        assert_eq!(left, [queued("甲", &[]), queued("乙\n\n丁", &["/a", "/b", "/c"]), queued("丙", &[])]);
     }
 }

@@ -2,6 +2,7 @@
 //! 規則：選到的底色不貼著容器邊緣（上下至少 `INSET`）；按鈕類的點擊範圍至少 `HIT` 見方。
 //! 元件靠除錯資訊找到（`build.rs` 在非發行版才帶）。
 
+mod queue;
 mod quick;
 mod settings;
 mod tabs;
@@ -154,7 +155,7 @@ fn icon_buttons_sit_to_the_right_of_the_tab_input() {
 #[test]
 fn the_pencil_on_a_queued_message_opens_an_editor() {
     let window = window();
-    let queued = QueuedMessage { summary: "甲".into(), text: "甲\n乙".into() };
+    let queued = QueuedMessage { summary: "甲".into(), text: "甲\n乙".into(), ..QueuedMessage::default() };
     let detail = Detail { id: "a".into(), queued: ModelRc::new(VecModel::from(vec![queued])), ..Detail::default() };
     window.set_detail(detail);
     let save = || ElementHandle::find_by_element_type_name(&window, "QueueEditor").count();
@@ -203,7 +204,7 @@ fn queued_messages_float_over_the_conversation_without_resizing_it() {
         found.first().map_or((0.0, 0.0), |one| (one.absolute_position().y, one.size().height))
     };
     let before = replies();
-    let queued = QueuedMessage { summary: "甲".into(), text: "甲".into() };
+    let queued = QueuedMessage { summary: "甲".into(), text: "甲".into(), ..QueuedMessage::default() };
     let many = ModelRc::new(VecModel::from(vec![queued; 20]));
     window.set_detail(Detail { id: "a".into(), queued: many, ..Detail::default() });
     assert_eq!(replies(), before);

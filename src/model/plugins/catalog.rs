@@ -33,6 +33,7 @@ pub const PLUGINS: [Plugin; 25] = [
         &[
             "src/actions/session/run.rs",
             "src/actions/session/queue.rs",
+            "src/gui/main/queue.rs",
             "src/model/session/claude.rs",
             "src/actions/session/approval.rs",
             "crates/features/chat/src/approval.rs",

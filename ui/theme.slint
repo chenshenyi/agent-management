@@ -220,10 +220,12 @@ export struct Row {
     agents: [AgentRow],
 }
 
-// 一則排隊中的訊息：第一行與全文
+// 一則排隊中的訊息：第一行、全文、附件的檔名
 export struct QueuedMessage {
     summary: string,
     text: string,
+    attachments: string,
+    selected: bool,
 }
 
 export struct Detail {

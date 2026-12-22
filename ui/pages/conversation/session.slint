@@ -7,7 +7,7 @@ import { Attach, AttachBar } from "../../controls/attach.slint";
 import { Completion, CompletionList } from "../../controls/completion.slint";
 import { Quote } from "../../controls/quote.slint";
 import { Markdown } from "markdown.slint";
-import { QueueEditor, QueuedList } from "queued.slint";
+import { QueueEditor, QueuePreview, QueuedList } from "queued.slint";
 import { Conversation, Pager, Question } from "turns.slint";
 import { Features } from "../features.slint";
 
@@ -38,7 +38,8 @@ export component DetailPane inherits Rectangle {
     // 空字串是接著送排隊中的訊息
     callback decide(string, bool);
     callback send(string);
-    callback unqueue(int);
+    // 第幾則、看到的內容
+    callback unqueue(int, string);
     // 第幾則、原本的內容、改成什麼
     callback edit-queued(int, string, string);
     // 正在改第幾則（0 是沒有在改）
@@ -350,13 +351,14 @@ export component DetailPane inherits Rectangle {
         spacing: 8px;
         if root.detail.queued.length > 0: QueuedList {
             messages: root.detail.queued;
-            editing: root.editing;
+            editing: root.editing > 0;
+            original: root.editing-original;
             edit(position, text) => {
                 root.editing = position;
                 root.editing-original = text;
             }
-            remove(position) => {
-                root.unqueue(position);
+            remove(position, text) => {
+                root.unqueue(position, text);
             }
         }
         if root.editing > 0: QueueEditor {
@@ -368,5 +370,14 @@ export component DetailPane inherits Rectangle {
                 root.editing = 0;
             }
         }
+    }
+
+    // 滑過的那一則的完整內容，在清單上方
+    preview := QueuePreview {
+        x: column.x;
+        y: floating.y - self.height - 4px;
+        width: column.width;
+        limit: floating.y - 8px;
+        messages: root.detail.queued;
     }
 }

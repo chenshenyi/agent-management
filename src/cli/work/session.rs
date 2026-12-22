@@ -8,6 +8,7 @@ use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
 use crate::actions::config;
+use crate::actions::session::queue::Chosen;
 use crate::actions::session::{Launch, approval};
 use crate::actions::session::{open as terminal, past, run as headless};
 use crate::actions::{Context, commands, session, snapshot, usage};
@@ -77,9 +78,18 @@ pub fn send(context: &Context, output: Output, id: &str, prompt: &str, attach: &
 /// `queue` 要對佇列做的改動；都不帶就只列出
 #[derive(Debug, Args)]
 pub struct QueueChange {
-    /// 不送第幾則（從 1 起算）
-    #[arg(long)]
-    remove: Option<usize>,
+    /// 不送第幾則（從 1 起算）；多則用逗號隔開
+    #[arg(long, value_name = "N,…", value_delimiter = ',')]
+    remove: Vec<usize>,
+    /// 把這幾則合成一則，放在最前面那一則的位置
+    #[arg(long, value_name = "N,…", value_delimiter = ',', conflicts_with_all = ["remove", "edit", "relocate"])]
+    merge: Vec<usize>,
+    /// 移動這幾則，搭配 `--before`
+    #[arg(long = "move", value_name = "N,…", value_delimiter = ',', conflicts_with_all = ["remove", "edit"])]
+    relocate: Vec<usize>,
+    /// 移到第幾則前面；省略是移到最後
+    #[arg(long, value_name = "N", requires = "relocate")]
+    before: Option<usize>,
     /// 上一輪失敗或被停掉時，接著送最前面的一則
     #[arg(long)]
     run: bool,
@@ -93,10 +103,18 @@ pub struct QueueChange {
 pub fn queue(context: &Context, output: Output, id: &str, change: QueueChange) -> Outcome {
     let found = context.store.find(id)?;
     if let Some((position, text)) = change.edit.zip(change.text) {
-        session::queue::edit(context, &found, position, None, &text)?;
+        session::queue::edit(context, &found, &position.into(), &text)?;
     }
-    if let Some(position) = change.remove {
-        session::queue::remove(context, &found, position)?;
+    let chosen = |positions: Vec<usize>| positions.into_iter().map(Chosen::from).collect::<Vec<_>>();
+    if !change.remove.is_empty() {
+        session::queue::remove(context, &found, &chosen(change.remove))?;
+    }
+    if !change.merge.is_empty() {
+        session::queue::merge(context, &found, &chosen(change.merge))?;
+    }
+    if !change.relocate.is_empty() {
+        let before = change.before.map(Chosen::from);
+        session::queue::relocate(context, &found, &chosen(change.relocate), before.as_ref())?;
     }
     if change.run {
         session::queue::resume(context, &found)?;

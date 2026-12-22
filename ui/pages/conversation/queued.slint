@@ -1,31 +1,105 @@
-// 排隊中的訊息：一則一列（改、拿掉），改的時候在清單下面開一個多行框
+// 排隊中的訊息：一則一列（拖曳換順序、改、拿掉），可以選取幾則一起刪或合併；滑過看全文；改的時候在清單下面開一個多行框
 
 import { ScrollView } from "std-widgets.slint";
 import { QueuedMessage, Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, IconButton, NavButton } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 import { Caption, TextArea } from "../../controls/field.slint";
+import { PopupCard } from "../../controls/popup/popup-card.slint";
+
+// 選取、拖曳與預覽的狀態；索引都從 0 起算，-1 是沒有
+export global QueuePick {
+    out property <length> step: Theme.control-height + 4px;
+    // 選到幾則
+    in property <int> count;
+    // 上一次點的那一則，Shift 從這裡算起
+    in-out property <int> anchor: -1;
+    in-out property <int> dragging: -1;
+    // 拖著的時候指標離清單上緣多遠
+    in-out property <length> pointer;
+    // 滑鼠停在哪一則、正在預覽哪一則
+    in-out property <int> hovered: -1;
+    in-out property <int> shown: -1;
+    // 第幾則、有沒有按 Command、有沒有按 Shift
+    callback pick(int, bool, bool);
+    // 拖著第幾則、放到第幾則前面
+    callback dropped(int, int);
+    callback remove-picked();
+    callback merge-picked();
+}
 
 component QueuedRow inherits Rectangle {
-    in property <string> summary;
+    in property <QueuedMessage> message;
+    in property <int> index;
     // 正在改的這一則標出來
     in property <bool> editing;
+    in property <bool> moving;
     callback edit();
     callback remove();
+    // 拖曳中指標的位置，從這一列的上緣算
+    callback drag(length);
+    callback drop();
+    // 這次按下有沒有拖過
+    private property <bool> dragged;
+    accessible-role: list-item;
+    accessible-label: root.message.summary;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.message.selected;
     height: Theme.control-height;
     border-radius: self.height / 2;
-    background: root.editing ? Theme.selection : Theme.control.with-alpha(0.5);
+    opacity: root.moving ? 0.5 : 1;
+    background: root.message.selected ? Theme.accent.with-alpha(0.28)
+        : root.editing ? Theme.selection
+        : touch.has-hover ? Theme.control : Theme.control.with-alpha(0.5);
+    touch := TouchArea {
+        mouse-cursor: root.moving && self.pressed ? MouseCursor.grabbing : MouseCursor.default;
+        changed has-hover => {
+            if (self.has-hover) {
+                QueuePick.hovered = root.index;
+            } else if (QueuePick.hovered == root.index) {
+                QueuePick.hovered = -1;
+            }
+        }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.dragged = false;
+                QueuePick.dragging = -1;
+            }
+            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                if (QueuePick.dragging == root.index) {
+                    root.drop();
+                } else if (!root.dragged) {
+                    QueuePick.pick(root.index, event.modifiers.control, event.modifiers.shift);
+                }
+                QueuePick.dragging = -1;
+            }
+            if (event.kind == PointerEventKind.cancel) {
+                QueuePick.dragging = -1;
+            }
+        }
+        moved => {
+            if (!root.dragged && self.pressed && Math.abs(self.mouse-y - self.pressed-y) > 6px) {
+                root.dragged = true;
+                QueuePick.dragging = root.index;
+            }
+            if (QueuePick.dragging == root.index) {
+                root.drag(self.mouse-y);
+            }
+        }
+    }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 4px;
         spacing: 8px;
-        Caption {
+        Text {
             text: "排隊中";
+            color: Theme.secondary;
+            font-size: Theme.font-small;
             vertical-alignment: center;
         }
         Text {
             horizontal-stretch: 1;
-            text: root.summary;
+            text: root.message.summary;
             color: Theme.text;
             font-size: Theme.font-small;
             vertical-alignment: center;
@@ -53,11 +127,15 @@ component QueuedRow inherits Rectangle {
 // 浮在對話上的清單：超過四則就在裡面捲
 export component QueuedList inherits Rectangle {
     in property <[QueuedMessage]> messages;
-    // 正在改第幾則（0 是沒有）
-    in property <int> editing;
+    // 正在改的那一則原本的內容；照內容認，順序變了才不會標錯
+    in property <bool> editing;
+    in property <string> original;
     callback edit(int, string);
-    callback remove(int);
-    height: scroll.height + 12px;
+    callback remove(int, string);
+    private property <length> bar: QueuePick.count > 0 ? Theme.control-compact + 6px : 0px;
+    // 放開時會插在第幾則前面
+    private property <int> gap: clamp(Math.round((QueuePick.pointer - scroll.content-y) / QueuePick.step), 0, root.messages.length);
+    height: scroll.height + root.bar + 8px;
     border-radius: Theme.radius;
     background: Theme.card;
     border-width: 1px;
@@ -69,22 +147,152 @@ export component QueuedList inherits Rectangle {
     TouchArea {
         scroll-event => { accept }
     }
-    scroll := ScrollView {
+    if QueuePick.count > 0: HorizontalLayout {
         x: 6px;
         y: 6px;
         width: parent.width - 12px;
-        height: min(rows.preferred-height, 4 * Theme.control-height + 3 * 4px);
-        rows := VerticalLayout {
-            alignment: start;
-            spacing: 4px;
+        height: Theme.control-compact;
+        padding-left: 12px;
+        spacing: 4px;
+        Text {
+            horizontal-stretch: 1;
+            text: "已選 " + QueuePick.count + " 則";
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        NavButton {
+            icon: @image-url("../../icons/merge.svg");
+            text: "合併";
+            enabled: QueuePick.count > 1;
+            clicked => {
+                QueuePick.merge-picked();
+            }
+        }
+        NavButton {
+            icon: @image-url("../../icons/close.svg");
+            text: "刪除";
+            clicked => {
+                QueuePick.remove-picked();
+            }
+        }
+    }
+    // 拖到上下緣時自己捲
+    Timer {
+        interval: 16ms;
+        running: QueuePick.dragging >= 0;
+        triggered => {
+            if (QueuePick.pointer < 12px) {
+                scroll.content-y = min(0px, scroll.content-y + 4px);
+            } else if (QueuePick.pointer > scroll.visible-height - 12px) {
+                scroll.content-y = max(scroll.visible-height - rows.height, scroll.content-y - 4px);
+            }
+        }
+    }
+    // ScrollView 四邊各內縮 2px，補回來才不會裁到第一列與最後一列
+    scroll := ScrollView {
+        x: 4px;
+        y: 4px + root.bar;
+        width: parent.width - 8px;
+        height: min(rows.height, 4 * Theme.control-height + 3 * 4px) + 4px;
+        content-height: rows.height;
+        rows := Rectangle {
+            y: 0px;
+            height: root.messages.length * QueuePick.step - 4px;
             for message[index] in root.messages: QueuedRow {
-                summary: message.summary;
-                editing: root.editing == index + 1;
+                y: index * QueuePick.step;
+                message: message;
+                index: index;
+                editing: root.editing && root.original == message.text;
+                moving: QueuePick.dragging == index
+                    || (QueuePick.dragging >= 0 && message.selected && root.messages[QueuePick.dragging].selected);
                 edit => {
                     root.edit(index + 1, message.text);
                 }
                 remove => {
-                    root.remove(index + 1);
+                    root.remove(index + 1, message.text);
+                }
+                drag(offset) => {
+                    QueuePick.pointer = self.y + offset + scroll.content-y;
+                }
+                drop => {
+                    QueuePick.dropped(index, root.gap);
+                }
+            }
+            if QueuePick.dragging >= 0: Rectangle {
+                y: clamp(root.gap * QueuePick.step - 3px, 0px, parent.height - self.height);
+                height: 2px;
+                border-radius: 1px;
+                background: Theme.accent;
+            }
+        }
+    }
+}
+
+// 滑過的那一則的全文與附件；停一下才出現，移進來可以捲
+export component QueuePreview inherits Rectangle {
+    in property <[QueuedMessage]> messages;
+    // 上面還有多少空間
+    in property <length> limit;
+    private property <int> hovered: QueuePick.hovered;
+    private property <bool> open: QueuePick.shown >= 0 && QueuePick.shown < root.messages.length && QueuePick.dragging < 0;
+    height: card.height;
+    // 停留與離開都等一下：快速經過其他列移到這張卡片上時，內容不會換掉
+    changed hovered => {
+        // 沒在跑的計時器 restart 不會動
+        if (wait.running) {
+            wait.restart();
+        } else {
+            wait.start();
+        }
+    }
+    wait := Timer {
+        interval: 300ms;
+        running: false;
+        triggered => {
+            QueuePick.shown = QueuePick.hovered;
+            self.stop();
+        }
+    }
+    card := PopupCard {
+        width: parent.width;
+        height: root.open ? min(content.preferred-height + 4px, 320px, root.limit) : 0px;
+        visible: root.open;
+        TouchArea {
+            scroll-event => { accept }
+        }
+        view := ScrollView {
+            width: parent.width;
+            height: parent.height;
+            content-height: content.preferred-height;
+            // 換一則就從頭看
+            private property <int> shown: QueuePick.shown;
+            changed shown => {
+                self.content-y = 0px;
+            }
+            TouchArea {
+                y: 0px;
+                width: view.visible-width;
+                height: content.preferred-height;
+                changed has-hover => {
+                    QueuePick.hovered = self.has-hover ? QueuePick.shown : -1;
+                }
+                content := VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+                    Text {
+                        text: root.open ? root.messages[QueuePick.shown].text : "";
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                    if root.open && root.messages[QueuePick.shown].attachments != "": Text {
+                        text: "附件：" + root.messages[QueuePick.shown].attachments;
+                        color: Theme.secondary;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
                 }
             }
         }

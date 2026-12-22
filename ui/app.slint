@@ -27,10 +27,11 @@ import { Quote } from "controls/quote.slint";
 import { Pick, PickOverlay } from "dialogs/pick.slint";
 import { Resizer } from "controls/resizer.slint";
 import { FilterOption, Filters } from "pages/filters.slint";
+import { QueuePick } from "pages/conversation/queued.slint";
 import { Conversation, TurnEntry } from "pages/conversation/turns.slint";
 import { MarkdownBlock, MarkdownColumn, Reply } from "pages/conversation/markdown.slint";
 
-export { TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
+export { TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -67,7 +68,7 @@ export component AppWindow inherits Window {
     callback open();
     callback stop();
     callback send(string);
-    callback unqueue(int);
+    callback unqueue(int, string);
     callback edit-queued(int, string, string);
     public function finish-editing() {
         session.finish-editing();
@@ -227,8 +228,8 @@ export component AppWindow inherits Window {
                     decide(request, allow) => {
                         root.decide(request, allow);
                     }
-                    unqueue(position) => {
-                        root.unqueue(position);
+                    unqueue(position, text) => {
+                        root.unqueue(position, text);
                     }
                     edit-queued(position, original, text) => {
                         root.edit-queued(position, original, text);

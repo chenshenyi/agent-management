@@ -9,6 +9,7 @@ pub mod external;
 pub mod features;
 pub mod filters;
 pub mod monitors;
+pub mod queue;
 pub mod view;
 
 use std::rc::Rc;
@@ -28,6 +29,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     filters::bind(window, gui);
     conversation::turns::bind(window, gui);
     drag::bind(window, gui);
+    queue::bind(window, gui);
     events::bind(window, gui);
     native::bind(window, gui);
 }

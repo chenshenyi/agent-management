@@ -1,6 +1,7 @@
 //! 把樹與 session 狀態轉成視窗要顯示的資料。
 
 use std::collections::BTreeSet;
+use std::mem;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -13,6 +14,7 @@ use super::cards::{self, Chips};
 use super::conversation::reply;
 use super::conversation::turns::{self, Conversations, Page};
 use super::events::DIRECTORY_PREFIX;
+use super::queue as waiting;
 use crate::actions::Context;
 use crate::actions::config as actions;
 use crate::actions::filter::{self, Search};
@@ -66,7 +68,7 @@ pub fn sync<T: Clone + 'static>(
 }
 
 fn detail(shown: Shown) -> Detail {
-    let Shown { session, state, log, model, effort, queued, ask, .. } = shown;
+    let Shown { session, state, log, model, effort, ask, .. } = shown;
     let mut detail = Detail {
         id: session.id.as_str().into(),
         title: session.title.as_str().into(),
@@ -78,7 +80,6 @@ fn detail(shown: Shown) -> Detail {
         ..Detail::default()
     };
     detail.notice = log.into();
-    detail.queued = list(queued);
     if let Some(ask) = ask {
         detail.ask = ask.text().into();
         detail.ask_id = ask.id.into();
@@ -191,13 +192,7 @@ pub fn compute(
             let chosen = claude::for_session(&inherited, &session);
             let model = chosen.model.unwrap_or_default();
             let queued = queue::load(&context.store, &session.id)?;
-            let queued = queued
-                .iter()
-                .map(|one| QueuedMessage {
-                    summary: one.prompt.lines().next().unwrap_or_default().into(),
-                    text: one.prompt.as_str().into(),
-                })
-                .collect();
+            let queued = queued.iter().map(waiting::row).collect();
             let ask = approval::pending(context, &session.id);
             Some(Shown { session, state, log, page, model, effort: chosen.effort, queued, ask })
         } else {
@@ -207,7 +202,13 @@ pub fn compute(
 }
 
 /// 把算好的結果放上視窗。不碰表單，輸入到一半不會被重設
-pub fn apply(window: &AppWindow, frame: Frame, chips: &Chips<'_>, replies: &reply::State, languages: &Arc<Languages>) {
+pub fn apply(
+    window: &AppWindow,
+    mut frame: Frame,
+    chips: &Chips<'_>,
+    replies: &reply::State,
+    languages: &Arc<Languages>,
+) {
     let rows = cards::build(&frame.lines, &frame.roots, &frame.selected, chips);
     sync(&window.get_rows(), rows, cards::same, |new| window.set_rows(new));
     window.set_selected(frame.selected.as_str().into());
@@ -216,7 +217,10 @@ pub fn apply(window: &AppWindow, frame: Frame, chips: &Chips<'_>, replies: &repl
     let page = frame.detail.as_ref().map_or(&empty, |one| &one.page);
     turns::show(window, page);
     reply::show(replies, window, (&page.question, &page.replies), &directory, languages);
-    window.set_detail(frame.detail.map_or_default(detail));
+    let queued = frame.detail.as_mut().map_or_default(|one| mem::take(&mut one.queued));
+    let mut detail = frame.detail.map_or_default(detail);
+    detail.queued = waiting::keep(window, &detail.id, queued);
+    window.set_detail(detail);
 }
 
 fn session_key(id: &str) -> String {

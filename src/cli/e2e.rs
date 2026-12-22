@@ -283,4 +283,31 @@ mod end_to_end {
             assert!(!refused.status.success() && stderr.contains(reason), "{stderr}");
         }
     }
+
+    #[test]
+    fn queued_messages_can_be_moved_merged_and_removed() {
+        let root = TempDir::new().unwrap();
+        let work = root.path().join("work");
+        fs::create_dir_all(&work).unwrap();
+        let made = json(root.path(), &["new", "--dir", work.to_str().unwrap(), "--title", "t", "--json"]);
+        let id = made["id"].as_str().unwrap();
+        let file = root.path().join("data/agent-management/sessions").join(id).join("queue.json");
+        fs::write(&file, r#"[{"prompt":"a"},{"prompt":"b"},{"prompt":"c"},{"prompt":"d"}]"#).unwrap();
+        let cases: [(&[&str], &[&str]); 4] = [
+            (&["--move", "3,4", "--before", "1"], &["c", "d", "a", "b"]),
+            (&["--move", "1"], &["d", "a", "b", "c"]),
+            (&["--merge", "2,4"], &["d", "a\n\nc", "b"]),
+            (&["--remove", "1,3"], &["a\n\nc"]),
+        ];
+        for (change, expected) in cases {
+            let left = json(root.path(), &[&["queue", id, "--json"], change].concat());
+            let prompts: Vec<_> = left["queued"].as_array().unwrap().iter().map(|one| &one["prompt"]).collect();
+            assert_eq!(prompts, expected, "{change:?}");
+        }
+        for refused in
+            [&["--before", "1"][..], &["--remove", "9"], &["--merge", "1"], &["--move", "1", "--remove", "1"]]
+        {
+            assert!(!run(root.path(), &[&["queue", id], refused].concat()).status.success(), "{refused:?}");
+        }
+    }
 }
