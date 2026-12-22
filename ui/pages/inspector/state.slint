@@ -168,6 +168,10 @@ export global Inspector {
 
     // 選到的是不是 session（改動分頁只有 session 有）
     in property <bool> session;
+    // 選到的資料夾是不是 git repo、remote 在不在那一家（由 src/gui/addons/tab/place.rs 填）；不是就不顯示那些分頁
+    in property <bool> repository;
+    in property <bool> on-github;
+    in property <bool> on-gitlab;
 
 
     // 中間欄的資料夾頁：這個資料夾的歷史對話

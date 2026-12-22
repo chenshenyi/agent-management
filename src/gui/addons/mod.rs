@@ -215,7 +215,7 @@ fn forget_removed_hosts(gui: &Gui, active: &[&str]) {
 
 /// 約每秒一次：該問的 plugin 問一下，停用或解除安裝的拿掉
 pub fn poll(gui: &Gui) {
-    tab::buttons(gui);
+    tab::settle(gui);
     let all = installed(gui);
     let active = |extension: Extension| -> Vec<Installed> {
         let context = gui.context.borrow();

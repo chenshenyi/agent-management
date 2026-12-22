@@ -253,6 +253,7 @@ dependencies = [
  "am-plugin",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

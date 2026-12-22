@@ -166,21 +166,26 @@ export component TitleBar inherits Rectangle {
                 // 分頁多到放不下時左右捲動，收合按鈕固定在右端
                 tab-area := Rectangle {
                     horizontal-stretch: 1;
+                    // plugin 啟用，而且選到的資料夾用得到
+                    property <bool> git: Features.git && Inspector.repository;
+                    property <bool> github: Features.github && Inspector.on-github;
+                    property <bool> gitlab: Features.gitlab && Inspector.on-gitlab;
+                    property <bool> snapshots: Features.snapshots && Inspector.repository && Inspector.session;
                     // 開著的分頁數；放不下時沒選到的先只留圖示，再窄連選到的也是。
                     // 不能拿分頁列的實際寬度比（會互相依賴）：名稱的寬度另外量，因為每個語系不一樣長
-                    property <int> tabs: (Features.files ? 1 : 0) + (Features.search ? 1 : 0) + (Features.git ? 1 : 0)
-                        + (Features.github ? 1 : 0) + (Features.gitlab ? 1 : 0) + (Features.todo ? 1 : 0)
-                        + (Features.quick ? 1 : 0) + (Features.approval ? 1 : 0) + (Inspector.session && Features.snapshots ? 1 : 0)
+                    property <int> tabs: (Features.files ? 1 : 0) + (Features.search ? 1 : 0) + (tab-area.git ? 1 : 0)
+                        + (tab-area.github ? 1 : 0) + (tab-area.gitlab ? 1 : 0) + (Features.todo ? 1 : 0)
+                        + (Features.quick ? 1 : 0) + (Features.approval ? 1 : 0) + (tab-area.snapshots ? 1 : 0)
                         + Inspector.external-tabs.length;
                     all-names := Text {
                         visible: false;
                         font-size: Theme.font-small;
                         font-weight: 500;
                         text: (Features.files ? @tr("tab" => "Files") : "") + (Features.search ? @tr("Search") : "")
-                            + (Features.git ? "Git" : "") + (Features.github ? "GitHub" : "") + (Features.gitlab ? "GitLab" : "")
+                            + (tab-area.git ? "Git" : "") + (tab-area.github ? "GitHub" : "") + (tab-area.gitlab ? "GitLab" : "")
                             + (Features.todo ? @tr("To-do") : "") + (Features.quick ? @tr("tab" => "Commands") : "")
                             + (Features.approval ? @tr("tab" => "Approvals") : "")
-                            + (Inspector.session && Features.snapshots ? @tr("Changes") : "");
+                            + (tab-area.snapshots ? @tr("Changes") : "");
                     }
                     chosen-name := Text {
                         visible: false;
@@ -221,7 +226,7 @@ export component TitleBar inherits Rectangle {
                                     Inspector.external-select("search");
                                 }
                             }
-                            if Features.git: TabButton {
+                            if tab-area.git: TabButton {
                                 icon: @image-url("../icons/git.svg");
                                 text: "Git";
                                 checked: Inspector.external-tab == "git";
@@ -230,7 +235,7 @@ export component TitleBar inherits Rectangle {
                                     Inspector.external-select("git");
                                 }
                             }
-                            if Features.github: TabButton {
+                            if tab-area.github: TabButton {
                                 icon: @image-url("../icons/pull-request.svg");
                                 text: "GitHub";
                                 checked: Inspector.external-tab == "github";
@@ -239,7 +244,7 @@ export component TitleBar inherits Rectangle {
                                     Inspector.external-select("github");
                                 }
                             }
-                            if Features.gitlab: TabButton {
+                            if tab-area.gitlab: TabButton {
                                 icon: @image-url("../icons/merge.svg");
                                 text: "GitLab";
                                 checked: Inspector.external-tab == "gitlab";
@@ -277,7 +282,7 @@ export component TitleBar inherits Rectangle {
                                     Inspector.external-select("approval");
                                 }
                             }
-                            if Inspector.session && Features.snapshots: TabButton {
+                            if tab-area.snapshots: TabButton {
                                 icon: @image-url("../icons/list.svg");
                                 text: @tr("Changes");
                                 checked: Inspector.external-tab == "snapshots";

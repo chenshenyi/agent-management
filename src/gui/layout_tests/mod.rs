@@ -320,6 +320,11 @@ fn github_and_gitlab_each_have_their_own_tab() {
         let labels = tabs.filter_map(|tab| tab.accessible_label().map(|label| label.to_string()));
         labels.filter(|label| label.starts_with("Git") && label != "Git").collect()
     };
+    assert!(shown().is_empty(), "nothing is selected yet");
+    let inspector = window.global::<Inspector<'_>>();
+    inspector.set_repository(true);
+    inspector.set_on_github(true);
+    inspector.set_on_gitlab(true);
     assert_eq!(shown(), ["GitHub", "GitLab"]);
     window.global::<Features<'_>>().set_github(false);
     assert_eq!(shown(), ["GitLab"]);

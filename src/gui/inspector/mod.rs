@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle as _, SharedString};
+use slint::ComponentHandle as _;
 
 use super::main::events;
 
@@ -32,6 +32,8 @@ pub use viewer::render as render_view;
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
 const REFRESH: Duration = Duration::from_secs(3);
+/// 右側欄開著時多久重查一次 remote 在哪一家
+const HOSTS: Duration = Duration::from_secs(10);
 const PAGE_VIEWER: i32 = 2;
 
 /// 同一類只套用最新一次要求的結果
@@ -39,6 +41,7 @@ const PAGE_VIEWER: i32 = 2;
 enum Load {
     View,
     Past,
+    Hosts,
 }
 
 type Apply = Box<dyn FnOnce(&Gui) + Send>;
@@ -50,9 +53,11 @@ pub struct State {
     view: viewer::Content,
     /// 目前選的 session
     session: Option<String>,
-    generations: [u64; 2],
+    generations: [u64; 3],
     /// 檔案樹或 git 狀態正在讀
     started: Instant,
+    /// 上次查 remote
+    looked: Instant,
     channel: (Sender<Loaded>, Receiver<Loaded>),
 }
 
@@ -60,6 +65,11 @@ impl State {
     /// 右側欄目前看的資料夾
     pub fn directory(&self) -> Option<PathBuf> {
         self.target.as_ref().map(|one| one.directory.clone())
+    }
+
+    /// 它所在的 repo 的根目錄；不在 git repo 裡是 `None`
+    pub fn top(&self) -> Option<PathBuf> {
+        self.target.as_ref().and_then(|one| one.top.clone())
     }
 }
 
@@ -70,18 +80,20 @@ impl Default for State {
             viewing: None,
             view: viewer::Content::default(),
             session: None,
-            generations: [0; 2],
+            generations: [0; 3],
             started: Instant::now(),
+            looked: Instant::now(),
             channel: mpsc::channel(),
         }
     }
 }
 
-const fn slot(generations: &mut [u64; 2], load: Load) -> &mut u64 {
-    let [view, past] = generations;
+const fn slot(generations: &mut [u64; 3], load: Load) -> &mut u64 {
+    let [view, past, hosts] = generations;
     match load {
         Load::View => view,
         Load::Past => past,
+        Load::Hosts => hosts,
     }
 }
 
@@ -131,6 +143,17 @@ pub fn refresh(gui: &Gui) {
     }
 }
 
+/// 在背景查這個 repo 的 remote 在哪幾家，查好更新分頁
+pub fn load_hosts(gui: &Gui, top: PathBuf) {
+    gui.inspector.borrow_mut().looked = Instant::now();
+    load(
+        gui,
+        Load::Hosts,
+        move || (am_forge::hosts(&top), top),
+        |done, (hosts, top)| addons::tab::found_hosts(done, &top, hosts),
+    );
+}
+
 /// 語言換了：中間欄與過去的對話重填（右側欄的分頁由 `addons` 重問）
 pub fn relabel(gui: &Gui) {
     render_view(gui);
@@ -155,6 +178,10 @@ pub fn tick(gui: &Gui) {
     if due {
         gui.inspector.borrow_mut().started = Instant::now();
         refresh(gui);
+        let open = gui.window.upgrade().is_some_and(|window| window.global::<Inspector<'_>>().get_right_open());
+        if open && gui.inspector.borrow().looked.elapsed() >= HOSTS {
+            addons::tab::look_up(gui, true);
+        }
     }
 }
 
@@ -168,27 +195,31 @@ fn selected_directory(gui: &Gui) -> Option<PathBuf> {
     gui.context.borrow().store.get(id).ok().flatten().map(|session| session.directory)
 }
 
-/// 選到的是不是 session（「改動」分頁只有 session 有）；換了 session 或選到不是 session 的，改動分頁跟著換
-fn follow_session(gui: &Gui) {
+/// 選到的是不是 session（「改動」分頁只有 session 有）；回傳有沒有換
+fn follow_session(gui: &Gui) -> bool {
     let id = events::selected_session(gui).map(|one| one.id);
-    let changed = gui.inspector.borrow().session != id;
-    with_window(gui, |_, inspector| {
-        inspector.set_session(id.is_some());
-        if id.is_none() && inspector.get_external_tab() == "snapshots" {
-            inspector.set_external_tab(SharedString::new());
-        }
-    });
-    if changed {
-        gui.inspector.borrow_mut().session = id;
+    with_window(gui, |_, inspector| inspector.set_session(id.is_some()));
+    let mut state = gui.inspector.borrow_mut();
+    let changed = state.session != id;
+    state.session = id;
+    changed
+}
+
+/// 照選到的地方換分頁，再重讀開著的那一個
+fn follow_tab(gui: &Gui) {
+    if !addons::tab::settle(gui) {
         addons::tab::refresh(gui, None, None);
     }
 }
 
 /// 選取換了資料夾就整個重來
 pub fn follow_selection(gui: &Gui) {
-    follow_session(gui);
+    let switched = follow_session(gui);
     let target = selected_directory(gui).and_then(|path| Target::open(&path).ok());
     if gui.inspector.borrow().target == target {
+        if switched {
+            follow_tab(gui);
+        }
         return;
     }
     {
@@ -208,7 +239,8 @@ pub fn follow_selection(gui: &Gui) {
     if gui.enabled("past") {
         past::reload(gui);
     }
-    addons::tab::refresh(gui, None, None);
+    addons::tab::look_up(gui, false);
+    follow_tab(gui);
     refresh(gui);
 }
 

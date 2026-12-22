@@ -24,6 +24,9 @@ const SENDING: Duration = Duration::from_secs(300);
 pub const NO_ANSWER: Msg = msg("No response for too long");
 const STEP: Duration = Duration::from_millis(50);
 
+/// 一定不是 GitHub 也不是 GitLab 的公開服務；不列在這裡又看不出來的當作可能是自架的
+const ELSEWHERE: [&str; 5] = ["bitbucket.org", "codeberg.org", "dev.azure.com", "ssh.dev.azure.com", "git.sr.ht"];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MrState {
     Open,
@@ -94,7 +97,7 @@ impl Forge {
         match (host.contains("github"), host.contains("gitlab")) {
             (true, _) => self == Self::GitHub,
             (false, true) => self == Self::GitLab,
-            (false, false) => true,
+            (false, false) => !ELSEWHERE.contains(&host),
         }
     }
 }
@@ -176,6 +179,16 @@ fn wait(mut command: Command, input: Option<String>, limit: Duration) -> Result<
     Err(errors.lines().find(|line| !line.trim().is_empty()).unwrap_or_else(|| tr("The query failed")).trim().to_owned())
 }
 
+/// `directory` 這個 repo 的 remote（跟查 MR 用的同一個）在哪幾家；沒有 remote 或在本機是空的，
+/// 主機名稱看不出來（自架）時兩家都算
+#[must_use]
+pub fn hosts(directory: &Path) -> Vec<Forge> {
+    let Some(address) = remote::web_url(directory).ok().flatten() else {
+        return Vec::new();
+    };
+    [Forge::GitHub, Forge::GitLab].into_iter().filter(|forge| forge.serves(Some(&address))).collect()
+}
+
 /// `directory`（repo 或 worktree）裡 `branch` 最近的一個 MR；repo 不在 `forge` 那一家時沒有
 #[must_use]
 pub fn lookup(directory: &Path, branch: &str, forge: Forge) -> Option<MergeRequest> {
@@ -192,7 +205,10 @@ pub fn lookup(directory: &Path, branch: &str, forge: Forge) -> Option<MergeReque
 mod tests {
     use std::process::Command;
 
-    use super::{Forge, execute};
+    use std::fs;
+    use std::path::Path;
+
+    use super::{Forge, execute, hosts};
 
     #[test]
     fn what_is_sent_arrives_whole_and_failures_say_why() {
@@ -210,6 +226,37 @@ mod tests {
         assert_eq!(served(Some("https://gitlab.example.com/g/s/r")), [false, true]);
         // 路徑裡的字不算
         assert_eq!(served(Some("https://code.example.com/gitlab/r")), [true, true]);
+        assert_eq!(served(Some("https://bitbucket.org/o/r")), [false, false]);
         assert_eq!(served(None), [true, true]);
+    }
+
+    #[test]
+    fn hosts_come_from_the_remote_of_the_repo() {
+        let root = tempfile::tempdir().unwrap();
+        let git = |directory: &Path, arguments: &[&str]| {
+            let done = Command::new("git").arg("-C").arg(directory).args(arguments).output().unwrap();
+            assert!(done.status.success(), "{arguments:?}: {}", String::from_utf8_lossy(&done.stderr));
+        };
+        let repository = root.path().join("repo");
+        let inner = repository.join("inner");
+        fs::create_dir_all(&inner).unwrap();
+        assert_eq!(hosts(&repository), [], "not a repo");
+        git(&repository, &["init", "--quiet"]);
+        assert_eq!(hosts(&repository), [], "no remote");
+        git(&repository, &["remote", "add", "origin", "../elsewhere"]);
+        assert_eq!(hosts(&repository), [], "a local remote");
+        for (address, expected) in [
+            ("git@github.com:o/r.git", vec![Forge::GitHub]),
+            ("https://gitlab.example.com/g/r.git", vec![Forge::GitLab]),
+            ("ssh://git@code.example.com/o/r.git", vec![Forge::GitHub, Forge::GitLab]),
+        ] {
+            git(&repository, &["remote", "set-url", "origin", address]);
+            assert_eq!(hosts(&repository), expected, "{address}");
+            assert_eq!(hosts(&inner), expected, "{address} from inside");
+        }
+        let author = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+        git(&repository, &[&author[..], &["commit", "--quiet", "--allow-empty", "--no-verify", "-m", "a"]].concat());
+        git(&repository, &["worktree", "add", "--quiet", "../linked"]);
+        assert_eq!(hosts(&root.path().join("linked")), [Forge::GitHub, Forge::GitLab], "a linked worktree");
     }
 }

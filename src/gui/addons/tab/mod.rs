@@ -1,5 +1,7 @@
 //! 外部 plugin 的右側欄分頁：內容由 plugin 交（輸入框與一串列），主程式畫。點一列、改輸入框就再問一次；
-//! plugin 可以請主程式在中間欄打開分頁那個資料夾裡的檔案。
+//! plugin 可以請主程式在中間欄打開分頁那個資料夾裡的檔案。現在有哪些分頁在 `place`。
+
+mod place;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -15,13 +17,13 @@ use std::time::{Duration, Instant};
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, Timer};
 
 use super::super::dialogs::{self, Confirm, Prompt};
-use super::super::main::view::list;
-use super::super::ui::{AppWindow, ExternalTab, Inspector};
+use super::super::ui::{AppWindow, Inspector};
 use super::super::{Gui, inspector};
-use super::{Done, host, installed, market, rows};
+use super::{Done, host, installed, rows};
 use am_core::locale::tr;
-use am_market::external::Extension;
+use am_forge::Forge;
 use am_plugin::{Method, Query, Response};
+pub use place::{choose, found_hosts, look_up, relabel, settle};
 
 /// 打字停多久才問
 const TYPING: Duration = Duration::from_millis(250);
@@ -58,6 +60,12 @@ pub struct State {
     again: Timer,
     /// 欄位的內容已經放進輸入框的是哪個分頁、資料夾（之後輸入框以使用者打的為準）
     fields_for: RefCell<Option<Key>>,
+    /// 使用者選的分頁；選到的地方沒有它時，畫面上是別的
+    pub wanted: RefCell<String>,
+    /// 查過的 repo（根目錄）的 remote 在哪幾家
+    hosts: RefCell<BTreeMap<PathBuf, Vec<Forge>>>,
+    /// 最近一次查好的；下一個 repo 還沒查好時先照它
+    last_hosts: RefCell<Vec<Forge>>,
 }
 
 /// 回答說還沒做完時多久後再問
@@ -66,70 +74,28 @@ const AGAIN: Duration = Duration::from_millis(150);
 /// 慢的分頁（大 repo 的 git 狀態）隔多少倍的讀取時間才重讀一次
 const IDLE_FACTOR: u32 = 4;
 
-/// 內建的分頁，照右側欄上的順序
-pub const BUILTIN_TABS: [&str; 9] =
-    ["files", "search", "git", "github", "gitlab", "todo", "quick", "approval", "snapshots"];
-
 impl Debug for State {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str("State")
     }
 }
 
-/// 右側欄上的分頁按鈕：啟用中、貢獻分頁的 plugin
-pub fn buttons(gui: &Gui) {
-    let Some(window) = gui.window.upgrade() else {
-        return;
-    };
-    let context = gui.context.borrow().clone();
-    let config = &context.config;
-    let all = installed(gui);
-    let found: Vec<ExternalTab> = all
-        .iter()
-        .filter(|one| one.manifest.contributes.contains(&Extension::Tab) && market::active(&context, &all, one))
-        .map(|one| ExternalTab { id: one.manifest.name.as_str().into(), title: one.manifest.title.as_str().into() })
-        .collect();
-    let page = window.global::<Inspector<'_>>();
-    let current = page.get_external_tab();
-    // 內建的分頁 plugin（待辦）不在市集裝的清單裡，看有沒有啟用
-    let builtin = gui.addons.builtins.get(current.as_str()).is_some();
-    // 改動分頁只有選到 session 時才有
-    let needs_session = current == "snapshots" && super::super::main::events::selected_session(gui).is_none();
-    let alive = if builtin {
-        config.enabled(current.as_str()) && !needs_session
-    } else {
-        found.iter().any(|one| one.id == current)
-    };
-    let gone = !current.is_empty() && !alive;
-    page.set_external_tabs(list(found.clone()));
-    // 目前的分頁沒了（移除、停用、不是 session 了）或還沒有分頁：換成取代它的 plugin，沒有就第一個還在的內建分頁
-    if gone || current.is_empty() {
-        let replacement = installed(gui)
-            .into_iter()
-            .find(|one| {
-                one.manifest.replaces.as_deref() == Some(current.as_str())
-                    && !config.enabled(current.as_str())
-                    && found.iter().any(|tab| tab.id == one.manifest.name.as_str())
-            })
-            .map(|one| one.manifest.name);
-        let session = super::super::main::events::selected_session(gui).is_some();
-        let first = BUILTIN_TABS.iter().find(|name| config.enabled(name) && (**name != "snapshots" || session));
-        let next = replacement.or_else(|| first.map(|name| (*name).to_owned())).unwrap_or_default();
-        if next != current.as_str() {
-            select(gui, &next);
-        }
-    }
-}
-
-/// 切到某個外部分頁
+/// 使用者選了某個分頁：收著的側欄打開，並記住
 pub fn select(gui: &Gui, name: &str) {
     let Some(window) = gui.window.upgrade() else {
         return;
     };
-    let page = window.global::<Inspector<'_>>();
-    page.set_right_open(true);
-    page.set_external_tab(name.into());
-    refresh(gui, None, None);
+    gui.addons.tab.wanted.replace(name.to_owned());
+    window.global::<Inspector<'_>>().set_right_open(true);
+    show(gui, name);
+}
+
+/// 畫面換到某個分頁
+fn show(gui: &Gui, name: &str) {
+    if let Some(window) = gui.window.upgrade() {
+        window.global::<Inspector<'_>>().set_external_tab(name.into());
+        refresh(gui, None, None);
+    }
 }
 
 /// 定時重讀：上一次花的時間乘 [`IDLE_FACTOR`] 還沒到就不讀，慢的分頁不會一直占著背景
@@ -141,13 +107,6 @@ pub fn poll(gui: &Gui) {
     if tab.started.get().is_some_and(|at| at.elapsed() < spent.saturating_mul(IDLE_FACTOR)) {
         return;
     }
-    refresh(gui, None, None);
-}
-
-/// 語言換了：按鈕的名稱重填，記著的舊回答不能再用
-pub fn relabel(gui: &Gui) {
-    gui.addons.tab.cache.borrow_mut().clear();
-    buttons(gui);
     refresh(gui, None, None);
 }
 

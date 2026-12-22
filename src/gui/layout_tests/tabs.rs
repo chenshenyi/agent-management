@@ -30,18 +30,22 @@ fn every_built_in_tab_is_visible_without_scrolling() {
     features.set_git(true);
     features.set_todo(true);
     features.set_quick(true);
-    features.set_github(false);
-    features.set_gitlab(false);
+    features.set_github(true);
+    features.set_gitlab(true);
+    features.set_snapshots(true);
     features.set_approval(false);
     let inspector = window.global::<Inspector<'_>>();
     inspector.set_right_open(true);
     inspector.set_external_tab("git".into());
-    assert_eq!(named(&window, 900.0, 5), 5);
-    features.set_github(true);
-    features.set_gitlab(true);
-    features.set_approval(true);
-    features.set_snapshots(true);
+    // 不是 git repo：跟 git 有關的都不在；是 repo 但 remote 不在 GitHub、GitLab：只多 Git 與改動
     inspector.set_session(true);
+    assert_eq!(named(&window, 900.0, 4), 4);
+    inspector.set_repository(true);
+    assert_eq!(named(&window, 900.0, 6), 6);
+    inspector.set_on_github(true);
+    assert_eq!(named(&window, 900.0, 7), 7);
+    inspector.set_on_gitlab(true);
+    features.set_approval(true);
     inspector.set_approvals(3);
     // 沒選到的只留圖示；最窄時選到的名稱放得下才顯示，不能把別的擠出去（位置在 `named` 裡檢查）
     for (width, chosen, names) in [(360.0, "git", 1), (260.0, "approval", 1)] {
