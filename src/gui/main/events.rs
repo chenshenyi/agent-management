@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use slint::ComponentHandle as _;
 
+use super::super::main::conversation::quote;
 use super::super::settings;
 use super::super::ui::{AppWindow, Attach};
 use super::super::{Gui, dialogs, inspector};
@@ -136,7 +137,7 @@ fn set_parent(gui: &Gui, index: i32) {
 }
 
 fn send(gui: &Gui, prompt: &str) {
-    let prompt = prompt.to_owned();
+    let prompt = quote::with_quotes(gui, prompt);
     let files = gui.attachments.borrow().clone();
     let Some(id) = selected_session(gui).map(|one| one.id) else {
         return;

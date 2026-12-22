@@ -3,49 +3,93 @@
 import { Theme } from "../theme.slint";
 import { Icon } from "button.slint";
 
+// 一段引用的檔案內文：標籤上是 `檔名:行號`，指著看全文
+export struct QuoteTag {
+    label: string,
+    text: string,
+}
+
 export global Attach {
     // 附件的檔名
     in property <[string]> names;
+    // 要接在訊息後面的引用（只有 session 頁）
+    in property <[QuoteTag]> quotes;
     callback pick();
     callback remove(int);
+    callback remove-quote(int);
 }
 
-// 附件列：每個附件一顆標籤，點叉移除
+// 一顆標籤：指著有說明就顯示，點叉移除
+component Tag inherits Rectangle {
+    in property <string> text;
+    in property <string> detail;
+    in property <color> tint: Theme.text;
+    callback removed();
+    height: 24px;
+    border-radius: Theme.radius;
+    background: Theme.control.with-alpha(0.6);
+    if root.detail != "": TouchArea {
+        Tooltip {
+            text: @markdown("\{root.detail}");
+        }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 6px;
+        Text {
+            text: root.text;
+            color: root.tint;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: 180px;
+        }
+        Icon {
+            icon: @image-url("../icons/close.svg");
+            tint: close.has-hover ? Theme.accent : Theme.tertiary;
+            size: 10px;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    close := TouchArea {
+        x: parent.width - 24px;
+        width: 24px;
+        accessible-role: button;
+        accessible-label: "移除 " + root.text;
+        accessible-action-default => {
+            root.removed();
+        }
+        clicked => {
+            root.removed();
+        }
+    }
+}
+
+// 附件列：引用與附件各一顆標籤
 export component AttachBar inherits Rectangle {
+    // 要不要列引用
+    in property <bool> quoting;
     height: 26px;
     clip: true;
     HorizontalLayout {
         alignment: start;
         spacing: 6px;
-        for name[index] in Attach.names: Rectangle {
-            height: 24px;
-            border-radius: Theme.radius;
-            background: Theme.control.with-alpha(0.6);
-            HorizontalLayout {
-                padding-left: 10px;
-                padding-right: 6px;
-                spacing: 6px;
-                Text {
-                    text: name;
-                    color: Theme.text;
-                    font-size: Theme.font-small;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    max-width: 180px;
-                }
-                Icon {
-                    icon: @image-url("../icons/close.svg");
-                    tint: close.has-hover ? Theme.accent : Theme.tertiary;
-                    size: 10px;
-                    y: (parent.height - self.height) / 2;
+        if root.quoting: HorizontalLayout {
+            spacing: 6px;
+            for quote[index] in Attach.quotes: Tag {
+                text: quote.label;
+                detail: quote.text;
+                tint: Theme.accent;
+                removed => {
+                    Attach.remove-quote(index);
                 }
             }
-            close := TouchArea {
-                x: parent.width - 24px;
-                width: 24px;
-                clicked => {
-                    Attach.remove(index);
-                }
+        }
+        for name[index] in Attach.names: Tag {
+            text: name;
+            removed => {
+                Attach.remove(index);
             }
         }
     }

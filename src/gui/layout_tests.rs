@@ -8,7 +8,7 @@ use std::rc::Rc;
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
-use super::ui::{AppWindow, ExternalAction, Inspector, Pick, PluginRow, Settings};
+use super::ui::{AppWindow, Attach, Detail, ExternalAction, Inspector, Pick, PluginRow, QuoteTag, Settings};
 
 /// 底色離容器上下邊緣至少多少（邏輯像素）
 const INSET: f32 = 3.0;
@@ -118,4 +118,17 @@ fn ticking_a_plugin_row_does_not_open_it_and_survives_counting() {
         one.invoke_accessible_default_action();
     }
     assert_eq!(*ticked.borrow(), [("a".to_owned(), true)]);
+}
+
+#[test]
+fn a_quote_shows_as_a_removable_tag_above_the_input_tools() {
+    let window = window();
+    window.set_detail(Detail { id: "a".into(), ..Detail::default() });
+    let tag = QuoteTag { label: "a.rs:3".into(), text: "`src/a.rs:3`\n> x".into() };
+    window.global::<Attach<'_>>().set_quotes(ModelRc::new(VecModel::from(vec![tag])));
+    let removers: Vec<_> = ElementHandle::find_by_accessible_label(&window, "移除 a.rs:3").collect();
+    assert_eq!(removers.len(), 1);
+    for one in removers {
+        assert!(one.size().height >= HIT && one.size().width >= HIT, "{:?}", one.size());
+    }
 }

@@ -33,7 +33,7 @@ use crate::model::panel::{Display, Panel};
 use crate::model::workspace::tree::{Line, Snapshot};
 use am_core::problem::{Outcome, Problem};
 use main::cards::{self, Chips};
-use main::conversation::{reply, turns};
+use main::conversation::{quote, reply, turns};
 use main::monitors::tracking::Tracking;
 use main::monitors::usage;
 use main::{completion, events, external, view};
@@ -76,6 +76,8 @@ struct Gui {
     pending_selection: Cell<bool>,
     /// 要附在下一個任務後面的檔案與圖片（session 頁與開啟 session 對話框共用）
     attachments: RefCell<Vec<PathBuf>>,
+    /// 要接在下一則訊息後面的引用（只有 session 頁），畫成標籤
+    quotes: RefCell<Vec<String>>,
     /// 自己的弱參照，給延後的工作用
     me: RcWeak<Self>,
     /// 側欄卡片上的 MR（背景查，記在記憶體）
@@ -125,7 +127,9 @@ impl Gui {
 
     fn clear_attachments(&self) {
         self.attachments.borrow_mut().clear();
+        self.quotes.borrow_mut().clear();
         self.show_attachments();
+        quote::show(self);
     }
 
     fn say(&self, message: &str) {
@@ -243,7 +247,7 @@ impl Gui {
         key.clone_into(&mut self.selected.borrow_mut());
         if let Some(window) = self.window.upgrade() {
             window.set_message(SharedString::new());
-            if !self.attachments.borrow().is_empty() {
+            if !self.attachments.borrow().is_empty() || !self.quotes.borrow().is_empty() {
                 self.clear_attachments();
             }
             cards::highlight(&window, key);
@@ -352,6 +356,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         working: Cell::default(),
         pending_selection: Cell::default(),
         attachments: RefCell::default(),
+        quotes: RefCell::default(),
         me: RcWeak::clone(me),
         tracking: Arc::default(),
         usage: Arc::default(),
@@ -380,9 +385,14 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         gui.say(&format!("{problem}\n先用預設設定。"));
     }
     gui.rescan();
-
-    let timer = Timer::default();
-    let ticking = Rc::clone(&gui);
-    timer.start(TimerMode::Repeated, TICK, move || tick::tick(&ticking));
+    let _ticking = ticking(&gui);
     window.run().map_err(failed)
+}
+
+/// 定時工作；計時器丟掉就停了
+fn ticking(gui: &Rc<Gui>) -> Timer {
+    let timer = Timer::default();
+    let gui = Rc::clone(gui);
+    timer.start(TimerMode::Repeated, TICK, move || tick::tick(&gui));
+    timer
 }

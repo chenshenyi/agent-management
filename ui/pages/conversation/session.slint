@@ -220,12 +220,14 @@ export component DetailPane inherits Rectangle {
                         }
                     }
                     submitted => {
-                        if (root.open && !root.sending && self.text != "") {
+                        if (root.open && !root.sending && (self.text != "" || Attach.quotes.length > 0)) {
                             root.send(self.text);
                         }
                     }
                 }
-                if Attach.names.length > 0: AttachBar { }
+                if Attach.names.length > 0 || Attach.quotes.length > 0: AttachBar {
+                    quoting: true;
+                }
                 HorizontalLayout {
                     height: 34px;
                     spacing: 6px;
@@ -313,7 +315,7 @@ export component DetailPane inherits Rectangle {
                         height: 32px;
                         y: (parent.height - self.height) / 2;
                         border-radius: self.height / 2;
-                        property <bool> ready: root.open && !root.sending && (follow-up.text != "" || root.resumable);
+                        property <bool> ready: root.open && !root.sending && (follow-up.text != "" || Attach.quotes.length > 0 || root.resumable);
                         background: self.ready ? Theme.accent : Theme.control;
                         // 執行中打了字就變回箭頭（排隊）
                         if !root.working || self.ready: Icon {
@@ -338,7 +340,7 @@ export component DetailPane inherits Rectangle {
                                 root.send(follow-up.text);
                             }
                             Tooltip {
-                                text: root.detail.running ? @markdown("排隊（Shift+Enter）") : follow-up.text == "" ? @markdown("送出排隊中的訊息") : @markdown("送出（Shift+Enter）");
+                                text: root.detail.running ? @markdown("排隊（Shift+Enter）") : follow-up.text == "" && Attach.quotes.length == 0 ? @markdown("送出排隊中的訊息") : @markdown("送出（Shift+Enter）");
                             }
                         }
                         TouchArea {
