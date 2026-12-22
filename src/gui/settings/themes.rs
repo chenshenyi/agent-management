@@ -42,8 +42,9 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let choosing = Rc::clone(gui);
     window.global::<Settings<'_>>().on_use_theme(move |name| {
-        let outcome =
-            theme::change_to(&choosing.context.borrow(), &name).and_then(|found| super::write(&choosing, &[found]));
+        // 先放掉 `borrow`：`write` 要 `borrow_mut` 設定，寫在同一個敘述裡會 panic
+        let change = theme::change_to(&choosing.context.borrow(), &name);
+        let outcome = change.and_then(|found| super::write(&choosing, &[found]));
         let Some(shown) = choosing.window.upgrade() else {
             return;
         };
