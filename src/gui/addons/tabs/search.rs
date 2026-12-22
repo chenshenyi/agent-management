@@ -138,7 +138,8 @@ impl Search {
     }
 
     fn describe(found: &Replacement, with: &str) -> String {
-        let mut lines = vec![format!("{} 個檔案、{} 處會換成「{with}」", found.files.len(), found.total())];
+        let change = if with.is_empty() { "會刪除".to_owned() } else { format!("會換成「{with}」") };
+        let mut lines = vec![format!("{} 個檔案、{} 處{change}", found.files.len(), found.total())];
         lines.extend(found.files.iter().take(LISTED).map(|file| format!("  {}  {} 處", file.path, file.count)));
         if found.files.len() > LISTED {
             lines.push(format!("  …共 {} 個檔案", found.files.len()));
@@ -147,9 +148,14 @@ impl Search {
         lines.join("\n")
     }
 
-    /// 列在最上面的檔案
+    /// 列在最上面的檔案；收合起來的也算，照全部展開的順序
     fn first_file(&self) -> Option<String> {
-        self.rows().iter().find_map(|row| row.id.strip_prefix("f:").map(str::to_owned))
+        let files = lock(&self.run.files);
+        let folders = if self.options.tree { results::folders(&files) } else { Vec::new() };
+        results::rows(&files, &folders, &BTreeSet::new()).into_iter().find_map(|row| match row {
+            Row::File { path, .. } => Some(path.to_owned()),
+            Row::Folder { .. } | Row::Match { .. } => None,
+        })
     }
 
     /// 先算會改哪些，回一個要使用者確認的請求；只換一個檔案時 `only` 是它的路徑

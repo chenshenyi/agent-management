@@ -285,7 +285,7 @@ fn switches_sit_inside_the_field_and_its_buttons_after_it() {
     let field = ExternalField {
         id: "query".into(),
         placeholder: "搜尋內容".into(),
-        inner: ModelRc::new(VecModel::from(vec![button("大小寫")])),
+        inner: ModelRc::new(VecModel::from(vec![button("大小寫"), button("Regex")])),
         buttons: ModelRc::new(VecModel::from(vec![button("搜尋"), button("進階")])),
         ..ExternalField::default()
     };
@@ -310,7 +310,13 @@ fn switches_sit_inside_the_field_and_its_buttons_after_it() {
         search.0 >= left + width && advanced.0 >= search.0 + search.1,
         "input {left}+{width}, {search:?} {advanced:?}"
     );
+    // 打的字不會鑽到圖示底下：留白每個圖示 26px
+    let regex = span("IconButton", "Regex");
+    assert!(inner.0 >= left + width - 52.0 && regex.0 + regex.1 <= left + width, "{inner:?} {regex:?}");
     // 側欄最窄時整列仍放得下
+    let panes: Vec<_> = ElementHandle::find_by_element_type_name(&window, "ExternalPane").collect();
+    assert_eq!(panes.len(), 1);
+    let edge = panes.first().map_or(0.0, |one| one.absolute_position().x + one.size().width);
     let end = advanced.0 + advanced.1;
-    assert!(end <= left + 260.0, "row ends at {end}, input starts at {left}, window {:?}", window.window().size());
+    assert!(end <= edge + 0.5, "row ends at {end}, pane at {edge}");
 }

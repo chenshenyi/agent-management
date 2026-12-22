@@ -221,10 +221,11 @@ export component ExternalPane inherits VerticalLayout {
         spacing: 4px;
         if !field.multiline: Rectangle {
             horizontal-stretch: 1;
-            min-width: 120px;
+            // 後面還有文字按鈕；側欄最窄時整列要放得下
+            min-width: 60px;
             height: Theme.control-height;
             TextField {
-                width: 100%;
+                min-width: 60px;
                 framed: false;
                 trailing-space: field.inner.length * 26px;
                 text: field.text;

@@ -101,14 +101,6 @@ fn everything_the_old_search_tab_did_still_works() {
     let done = ask(&mut plugin, &directory, Some(&confirm.action), Some(&confirm.item), None);
     assert!(done.reload && done.message.is_empty(), "{}", done.message);
     assert_eq!(fs::read_to_string(directory.join("src/a.rs")).unwrap(), "let thread = 1;\nlet other = 2;\n");
-    // 「取代」只換列在最上面的第一處
-    fs::write(directory.join("src/c.rs"), "needle needle\n").unwrap();
-    ask(&mut plugin, &directory, Some("run"), None, None);
-    settle(&mut plugin, &directory);
-    let one = ask(&mut plugin, &directory, Some("replace-first"), None, None).confirm.unwrap();
-    assert!(one.text.contains("1 個檔案、1 處"), "{}", one.text);
-    ask(&mut plugin, &directory, Some(&one.action), Some(&one.item), None);
-    assert_eq!(fs::read_to_string(directory.join("src/c.rs")).unwrap(), "thread needle\n");
     // 沒有等確認的取代時不能直接確認
     assert_ne!(ask(&mut plugin, &directory, Some("confirm-replace"), None, None).message, "");
 
@@ -118,4 +110,27 @@ fn everything_the_old_search_tab_did_still_works() {
     assert_eq!(again.options.replacement, "thread");
     // 不認得的動作是警告
     assert_ne!(ask(&mut plugin, &directory, Some("nonsense"), None, None).message, "");
+}
+
+/// 「取代」只換列出的第一個檔案的第一處；樹狀時資料夾全收著也一樣
+#[test]
+fn replacing_one_takes_the_first_listed_match() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("project");
+    fs::create_dir_all(directory.join("src")).unwrap();
+    fs::write(directory.join("src/c.rs"), "needle needle\n").unwrap();
+    fs::write(directory.join("src/d.rs"), "needle\n").unwrap();
+    let mut plugin = Search::new(Context::at(root.path()));
+    ask(&mut plugin, &directory, Some("set:replacement"), None, Some("thread"));
+    ask(&mut plugin, &directory, Some("view:tree"), None, None);
+    ask(&mut plugin, &directory, Some("submit:query"), None, Some("needle"));
+    settle(&mut plugin, &directory);
+    ask(&mut plugin, &directory, None, Some("d:src"), None);
+    let found = ask(&mut plugin, &directory, Some("replace-first"), None, None);
+    let confirm = found.confirm.unwrap();
+    assert_eq!(confirm.item, "src/c.rs");
+    assert!(confirm.text.contains("1 個檔案、1 處"), "{}", confirm.text);
+    ask(&mut plugin, &directory, Some(&confirm.action), Some(&confirm.item), None);
+    assert_eq!(fs::read_to_string(directory.join("src/c.rs")).unwrap(), "thread needle\n");
+    assert_eq!(fs::read_to_string(directory.join("src/d.rs")).unwrap(), "needle\n");
 }
