@@ -8,7 +8,7 @@ use slint::{ComponentHandle as _, ModelRc, VecModel};
 
 use super::window;
 use crate::gui::ui::{MarketRow, OfferRow, PluginRow, Settings};
-use crate::model::settings::{PAGES, PLUGIN_GROUP, PLUGIN_PAGES};
+use crate::model::settings::{GROUPS, PLUGIN_GROUP};
 
 #[test]
 fn ticking_a_plugin_row_does_not_open_it_and_survives_counting() {
@@ -122,9 +122,12 @@ fn the_plugin_button_lights_up_on_every_page_under_plugins() {
             .filter(|one| one.type_name().is_some_and(|kind| kind == "ActionButton"))
             .any(|one| one.accessible_checked() == Some(true))
     };
-    for (id, _) in PAGES.iter().filter(|(id, _)| *id != PLUGIN_GROUP) {
-        window.global::<Settings<'_>>().set_section((*id).into());
-        let under = PLUGIN_PAGES.contains(id);
-        assert_eq!((lit("Plugin"), lit("設定")), (under, !under), "{id}");
+    for group in GROUPS {
+        let own = [(group.id, group.title)];
+        for (id, _) in if group.pages.is_empty() { &own } else { group.pages } {
+            window.global::<Settings<'_>>().set_section((*id).into());
+            let under = group.id == PLUGIN_GROUP;
+            assert_eq!((lit("Plugin"), lit("設定")), (under, !under), "{id}");
+        }
     }
 }

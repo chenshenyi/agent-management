@@ -1,5 +1,7 @@
 //! 可以改的設定。視窗的設定頁與命令列的 `config` 都照這張表。
 
+use std::iter;
+
 use super::plugins;
 use crate::system::config::{Change, Config};
 use am_market::external;
@@ -30,26 +32,43 @@ pub enum Kind {
     App,
 }
 
-/// 設定頁的分頁（右側欄列出來的）：代號與名稱
-pub const PAGES: [(&str, &str); 13] = [
-    ("terminal", "終端機"),
-    ("run", "背景執行"),
-    ("commit", "Commit 訊息"),
-    ("open", "開啟方式"),
-    ("plugins", "Plugins"),
-    ("core", "核心 plugin"),
-    ("hosting", "Git 倉庫"),
-    ("highlight", "語法上色"),
-    ("theme", "主題"),
-    ("market", "市集"),
-    ("worktree", "Worktree"),
-    ("roots", "匯入的資料夾"),
-    ("about", "關於"),
+/// 設定頁的一組分頁（右側欄列出來的）：代號與名稱
+#[derive(Debug, Clone, Copy)]
+pub struct Group {
+    pub id: &'static str,
+    pub title: &'static str,
+    /// 底下的分頁；標題打開第一頁。空的是標題自己就是一頁
+    pub pages: &'static [(&'static str, &'static str)],
+}
+
+const fn group(id: &'static str, title: &'static str, pages: &'static [(&'static str, &'static str)]) -> Group {
+    Group { id, title, pages }
+}
+
+pub const GROUPS: [Group; 5] = [
+    group("agent", "Agent", &[("run", "背景執行"), ("commit", "Commit 訊息")]),
+    group("opening", "開啟方式", &[("terminal", "終端機"), ("open", "資料夾與檔案")]),
+    group("workspaces", "Workspaces", &[("roots", "匯入的資料夾"), ("worktree", "Worktree")]),
+    group(
+        PLUGIN_GROUP,
+        "Plugins",
+        &[
+            ("core", "核心 plugin"),
+            ("hosting", "Git 倉庫"),
+            ("highlight", "語法上色"),
+            ("theme", "主題"),
+            ("market", "市集"),
+        ],
+    ),
+    group("about", "關於", &[]),
 ];
 
-/// `plugins` 是這幾頁的群組標題，打開它是第一頁
 pub const PLUGIN_GROUP: &str = "plugins";
-pub const PLUGIN_PAGES: [&str; 5] = ["core", "hosting", "highlight", "theme", "market"];
+
+/// 全部分頁與群組的代號
+pub fn page_ids() -> impl Iterator<Item = &'static str> {
+    GROUPS.iter().flat_map(|group| iter::once(group.id).chain(group.pages.iter().map(|(id, _)| *id)))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Section {
@@ -61,7 +80,7 @@ pub enum Section {
 }
 
 impl Section {
-    /// 在 `PAGES` 裡的代號
+    /// 在 `GROUPS` 裡的代號
     pub const fn page(self) -> &'static str {
         match self {
             Self::Terminal => "terminal",

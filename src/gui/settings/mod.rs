@@ -19,7 +19,7 @@ use super::main::{cards, external};
 use super::ui::{AppWindow, RootRow, Settings};
 use crate::actions::plugins::Kind;
 use crate::actions::{config, worktree};
-use crate::model::settings::{PAGES, PLUGIN_GROUP};
+use crate::model::settings::{GROUPS, PLUGIN_GROUP};
 use crate::system::config::{Change, Config, apply};
 use am_core::problem::{Outcome, Problem};
 
@@ -86,8 +86,7 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
     let before = settings.get_section();
     let of_plugin = plugin.map(|id| Kind::of_id(&gui.context.borrow(), id).page());
     if let Some(wanted) = of_plugin.or(section) {
-        let wanted = if wanted == PLUGIN_GROUP { Kind::Core.page() } else { wanted };
-        settings.set_section(wanted.into());
+        settings.set_section(folder::landing(wanted, gui.settings_target.borrow().is_some()).into());
     }
     // 換分頁時上一頁的搜尋與篩選不帶過去
     if settings.get_section() != before {
@@ -208,7 +207,7 @@ fn toggle(gui: &Gui, window: &AppWindow, plugins: bool) {
         Some(PLUGIN_GROUP)
     } else {
         // 上次停在 Plugins 底下：回到第一個一般分頁
-        PAGES.first().map(|(id, _)| *id).filter(|_| in_plugins)
+        GROUPS.first().map(|group| group.id).filter(|_| in_plugins)
     };
     show(gui, None, section, None, None);
 }

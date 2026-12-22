@@ -8,30 +8,51 @@ use super::super::Gui;
 use super::super::main::view::{list, short};
 use super::super::ui::{AppWindow, PageRow, Settings, WorktreeLine};
 use crate::actions::config::{self, Folder};
-use crate::model::settings::{PAGES, PLUGIN_GROUP, PLUGIN_PAGES};
+use crate::model::settings::{GROUPS, Group, PLUGIN_GROUP};
 
-/// 只在全域看得到的分頁
+/// 只在全域看得到的分頁；群組是底下全部都只在全域
 pub fn is_global(page: &str) -> bool {
-    page == PLUGIN_GROUP || PLUGIN_PAGES.contains(&page) || ["roots", "about"].contains(&page)
+    GROUPS.iter().find(|group| group.id == page).map_or_else(
+        || page == "roots" || GROUPS.iter().any(|group| group.id == PLUGIN_GROUP && holds(group, page)),
+        |group| group.id == PLUGIN_GROUP || group.pages.iter().all(|(id, _)| is_global(id)),
+    )
+}
+
+fn holds(group: &Group, page: &str) -> bool {
+    group.pages.iter().any(|(id, _)| *id == page)
+}
+
+/// 群組換成底下第一個看得到的分頁；`folder` 是在改某個資料夾的設定
+pub fn landing(page: &str, folder: bool) -> &str {
+    let group = GROUPS.iter().find(|group| group.id == page);
+    let first = group.and_then(|group| group.pages.iter().find(|(id, _)| !folder || !is_global(id)));
+    first.map_or(page, |(id, _)| id)
+}
+
+/// 右側欄的清單：群組標題與底下的分頁；`folder` 時沒有只在全域的
+fn listed(folder: bool) -> Vec<PageRow> {
+    let row = |id: &str, title: &str, header: bool, child: bool| PageRow {
+        id: id.into(),
+        title: title.into(),
+        header,
+        child,
+    };
+    let mut rows = Vec::new();
+    for group in GROUPS.iter().filter(|group| !folder || !is_global(group.id)) {
+        rows.push(row(group.id, group.title, !group.pages.is_empty(), false));
+        let inside = group.pages.iter().filter(|(id, _)| !folder || !is_global(id));
+        rows.extend(inside.map(|(id, title)| row(id, title, false, true)));
+    }
+    rows
 }
 
 /// 分頁清單；在資料夾模式停在全域分頁時換到第一個
 pub fn pages(window: &AppWindow, folder: Option<&Path>) {
     let settings = window.global::<Settings<'_>>();
-    let shown: Vec<PageRow> = PAGES
-        .iter()
-        .filter(|(id, _)| folder.is_none() || !is_global(id))
-        .map(|&(id, title)| PageRow {
-            id: id.into(),
-            title: title.into(),
-            header: id == PLUGIN_GROUP,
-            child: PLUGIN_PAGES.contains(&id),
-        })
-        .collect();
     if folder.is_some() && is_global(&settings.get_section()) {
         settings.set_section("run".into());
     }
-    settings.set_pages(list(shown));
+    settings.set_pages(list(listed(folder.is_some())));
 }
 
 /// 這個層級的 worktree：資料夾底下全部 repo 的，全域是全部
@@ -69,20 +90,39 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
 
 #[cfg(test)]
 mod tests {
-    use super::is_global;
+    use super::{is_global, landing, listed};
     use crate::actions::plugins::Kind;
-    use crate::model::settings::{PAGES, PLUGIN_GROUP, PLUGIN_PAGES};
+    use crate::model::settings::{PLUGIN_GROUP, SETTINGS, page_ids};
 
     #[test]
-    fn every_page_under_plugins_exists_and_is_global_only() {
-        let listed = |page: &str| PAGES.iter().any(|(id, _)| *id == page);
-        assert!(listed(PLUGIN_GROUP) && is_global(PLUGIN_GROUP));
-        for page in PLUGIN_PAGES {
-            assert!(listed(page) && is_global(page), "{page}");
+    fn every_setting_and_plugin_kind_has_a_page() {
+        for setting in SETTINGS {
+            assert!(page_ids().any(|id| id == setting.section.page()), "{}", setting.key);
         }
         for kind in Kind::ALL {
-            assert!(PLUGIN_PAGES.contains(&kind.page()), "{kind:?}");
+            assert!(page_ids().any(|id| id == kind.page()) && is_global(kind.page()), "{kind:?}");
         }
-        assert!(!is_global("run") && !is_global("worktree"));
+    }
+
+    #[test]
+    fn a_folder_only_lists_groups_with_something_of_its_own() {
+        let ids = |folder: bool| listed(folder).iter().map(|row| row.id.to_string()).collect::<Vec<_>>();
+        assert_eq!(ids(false), page_ids().collect::<Vec<_>>());
+        assert_eq!(ids(true), ["agent", "run", "commit", "opening", "terminal", "open", "workspaces", "worktree"]);
+    }
+
+    #[test]
+    fn a_group_opens_its_first_visible_page() {
+        let cases = [
+            ("agent", false, "run"),
+            ("workspaces", false, "roots"),
+            ("workspaces", true, "worktree"),
+            (PLUGIN_GROUP, false, "core"),
+            ("about", false, "about"),
+            ("commit", true, "commit"),
+        ];
+        for (page, folder, expected) in cases {
+            assert_eq!(landing(page, folder), expected, "{page} folder={folder}");
+        }
     }
 }

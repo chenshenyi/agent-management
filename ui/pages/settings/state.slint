@@ -127,8 +127,8 @@ export global Settings {
     in-out property <[SettingRow]> rows;
     in property <[PageRow]> pages;
     // 目前的分頁（`pages` 的 id）
-    in property <string> section: "terminal";
-    // 停在 Plugins 底下的分頁（跟 `model::settings::PLUGIN_PAGES` 一樣）
+    in property <string> section: "run";
+    // 停在 Plugins 底下的分頁（跟 `model::settings::GROUPS` 的 `plugins` 一樣）
     out property <bool> in-plugins: self.section == "core" || self.section == "hosting" || self.section == "highlight"
         || self.section == "theme" || self.section == "market";
     // 設定分頁的兩種檢視：目前（可以改）與逐層（唯讀，每個值在全域與各層父層資料夾疊上去的樣子）

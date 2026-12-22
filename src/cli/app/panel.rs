@@ -10,7 +10,7 @@ use crate::actions::Context;
 use crate::actions::plugins as installer;
 use crate::model::panel::{Command, DisplayItem, GitSection, ListStyle, Panel, Side, Tab};
 use crate::model::plugins;
-use crate::model::settings::PAGES;
+use crate::model::settings::page_ids;
 use am_core::problem::{Outcome, Problem};
 use am_system::awake::AwakeMode;
 
@@ -27,8 +27,8 @@ pub enum Ui {
         /// 改這個資料夾或 repo 的設定（不帶是全域）
         #[arg(long)]
         dir: Option<PathBuf>,
-        /// 停在哪一個分頁
-        #[arg(long, value_parser = PossibleValuesParser::new(PAGES.map(|(id, _)| id)))]
+        /// 停在哪一個分頁；給一組的代號（例：`agent`）是它的第一頁
+        #[arg(long, value_parser = PossibleValuesParser::new(page_ids()))]
         section: Option<String>,
         /// 打開某個 plugin 的頁面
         #[arg(long)]
