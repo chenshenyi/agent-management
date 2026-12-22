@@ -1,7 +1,8 @@
 //! Plugins 分頁：清單照 tag 與搜尋字篩選，打開一個看說明、改 tag。
 
-use std::fs;
+use std::collections::BTreeSet;
 use std::iter;
+use std::rc::Rc;
 
 use slint::{ComponentHandle as _, Model as _, SharedString};
 
@@ -9,7 +10,6 @@ use super::super::Gui;
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, GrantRow, PluginRow, Settings};
 use super::market;
-use crate::actions::executable;
 use crate::actions::plugins::{self as installer, Installed};
 use crate::model::plugins::Entry;
 use crate::model::plugins::all_tags;
@@ -38,6 +38,7 @@ fn row(entry: &Entry, disabled: &[String]) -> PluginRow {
         removable: removable(entry.plugin.id),
         enabled: !disabled.iter().any(|one| one == entry.plugin.id),
         external: false,
+        picked: false,
     }
 }
 
@@ -54,6 +55,7 @@ fn external_row(gui: &Gui, one: &Installed, plugins: &Plugins) -> PluginRow {
         removable: true,
         enabled: !plugins.disabled.contains(&manifest.name),
         external: true,
+        picked: false,
     }
 }
 
@@ -77,11 +79,44 @@ pub fn filter(gui: &Gui, window: &AppWindow) {
     });
     let builtin = filtered(&plugins.tags, &tag, &search);
     let (optional, core): (Vec<Entry>, Vec<Entry>) = builtin.into_iter().partition(|one| removable(one.plugin.id));
-    let rows = external
+    // 重列之後勾選留著；篩掉看不見的不算，才不會移除到沒看到的
+    let picked = picked(&settings);
+    let rows: Vec<PluginRow> = external
         .map(|one| external_row(gui, one, &plugins))
-        .chain(optional.iter().map(|one| row(one, &plugins.disabled)));
-    settings.set_plugins(list(rows.collect()));
+        .chain(optional.iter().map(|one| row(one, &plugins.disabled)))
+        .map(|one| PluginRow { picked: picked.contains(one.id.as_str()), ..one })
+        .collect();
+    let count = rows.iter().filter(|one| one.picked).count();
+    settings.set_picked_count(i32::try_from(count).unwrap_or(i32::MAX));
+    settings.set_plugins(list(rows));
     settings.set_core_plugins(list(core.iter().map(|one| row(one, &plugins.disabled)).collect()));
+}
+
+/// 清單上勾著的 plugin
+fn picked(settings: &Settings<'_>) -> BTreeSet<String> {
+    settings.get_plugins().iter().filter(|one| one.picked).map(|one| one.id.to_string()).collect()
+}
+
+/// 勾或取消清單上的一列；`id` 是 `None` 代表全部
+pub fn pick(window: &AppWindow, id: Option<&str>, on: bool) {
+    let settings = window.global::<Settings<'_>>();
+    let rows = settings.get_plugins();
+    for index in 0..rows.row_count() {
+        if let Some(mut one) = rows.row_data(index)
+            && id.is_none_or(|id| one.id == id)
+        {
+            one.picked = on;
+            rows.set_row_data(index, one);
+        }
+    }
+    settings.set_picked_count(i32::try_from(picked(&settings).len()).unwrap_or(i32::MAX));
+}
+
+/// 移除或加回勾著的全部；做完清掉勾選
+pub fn set_picked_enabled(gui: &Gui, window: &AppWindow, enabled: bool) {
+    let ids: Vec<String> = picked(&window.global::<Settings<'_>>()).into_iter().collect();
+    pick(window, None, false);
+    set_enabled(gui, window, &ids, enabled);
 }
 
 /// tag 或裝的東西改了：選單、清單與市集重填，原本選的 tag 還在就繼續選它
@@ -97,8 +132,6 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     let all: Vec<SharedString> = iter::once(EVERY.into()).chain(tags.into_iter().map(SharedString::from)).collect();
     let kept = all.iter().position(|one| *one == chosen).unwrap_or_default();
     settings.set_tags(list(all));
-    let app = executable().ok().and_then(|path| fs::metadata(path).ok()).map_or(0, |one| one.len());
-    settings.set_app_size(size_text(app).into());
     settings.set_tag_index(i32::try_from(kept).unwrap_or_default());
     filter(gui, window);
     market::fill(gui, window);
@@ -150,12 +183,12 @@ pub fn set_grant(gui: &Gui, window: &AppWindow, id: &str, permission: &str, on: 
     open(gui, window, id);
 }
 
-/// 移除或加回一個 plugin；馬上套到整個視窗
-pub fn set_enabled(gui: &Gui, window: &AppWindow, id: &str, enabled: bool) {
+/// 移除或加回幾個 plugin；馬上套到整個視窗
+pub fn set_enabled(gui: &Gui, window: &AppWindow, ids: &[String], enabled: bool) {
     let mut disabled = gui.context.borrow().config.plugins.disabled.clone();
-    disabled.retain(|one| one != id);
+    disabled.retain(|one| !ids.contains(one));
     if !enabled {
-        disabled.push(id.to_owned());
+        disabled.extend_from_slice(ids);
     }
     let outcome = change(DISABLED, (!disabled.is_empty()).then_some(disabled))
         .map_err(Problem::Refused)
@@ -165,4 +198,27 @@ pub fn set_enabled(gui: &Gui, window: &AppWindow, id: &str, enabled: bool) {
     window.global::<Settings<'_>>().set_message(message.into());
     fill(gui, window);
     gui.refresh();
+}
+
+/// 清單上的勾選與批量移除、加回
+pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    let settings = window.global::<Settings<'_>>();
+    let weak = window.as_weak();
+    settings.on_pick(move |id, on| {
+        if let Some(shown) = weak.upgrade() {
+            pick(&shown, Some(&id), on);
+        }
+    });
+    let all = window.as_weak();
+    settings.on_pick_all(move |on| {
+        if let Some(shown) = all.upgrade() {
+            pick(&shown, None, on);
+        }
+    });
+    let target = Rc::clone(gui);
+    settings.on_set_picked_enabled(move |enabled| {
+        if let Some(shown) = target.window.upgrade() {
+            set_picked_enabled(&target, &shown, enabled);
+        }
+    });
 }

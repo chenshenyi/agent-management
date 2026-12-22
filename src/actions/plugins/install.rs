@@ -3,6 +3,7 @@
 use super::depends::{LANGUAGE_FILE, THEME_FILE, dependents, required};
 use super::market::{Preview, data_file, definition};
 use super::store::read;
+use std::slice;
 
 use super::set_enabled;
 use super::store::Installed;
@@ -106,7 +107,7 @@ fn place(context: &Context, preview: &Preview, granted: &[String]) -> Outcome {
     write(&destination.join("install.json"), &record)?;
     mark_changed(context)?;
     if let Some(id) = &one.manifest.replaces {
-        set_enabled(context, id, false)?;
+        set_enabled(context, slice::from_ref(id), false)?;
     }
     Ok(())
 }
@@ -173,7 +174,7 @@ pub fn uninstall(context: &Context, name: &str) -> Outcome {
     remove_directory(&data(context, name))?;
     mark_changed(context)?;
     if let Some(id) = one.manifest.replaces.as_ref().filter(|_| one.restore) {
-        set_enabled(context, id, true)?;
+        set_enabled(context, slice::from_ref(id), true)?;
     }
     Ok(())
 }

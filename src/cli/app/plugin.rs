@@ -31,10 +31,16 @@ pub enum Plugin {
     },
     /// 一個 plugin 的說明與它的設定
     Show { id: String },
-    /// 加回移除掉的 plugin
-    Enable { id: String },
-    /// 移除 plugin（停用它的畫面與背景工作）
-    Disable { id: String },
+    /// 加回移除掉的 plugin（可以一次給幾個）
+    Enable {
+        #[arg(required = true)]
+        ids: Vec<String>,
+    },
+    /// 移除 plugin（停用它的畫面與背景工作；可以一次給幾個）
+    Disable {
+        #[arg(required = true)]
+        ids: Vec<String>,
+    },
     /// plugin 市集
     #[command(subcommand)]
     Marketplace(market::Marketplace),
@@ -149,8 +155,8 @@ pub fn run(context: &Context, output: Output, action: Plugin) -> Outcome {
         Plugin::Action { name, action } => return market::act(context, output, &name, &action),
         Plugin::Card { name, dir } => return market::card(context, output, &name, &dir),
         Plugin::Tab { name, dir, input, item } => return market::tab(context, output, &name, &dir, input, item),
-        Plugin::Enable { id } => plugins::set_enabled(context, &id, true)?,
-        Plugin::Disable { id } => plugins::set_enabled(context, &id, false)?,
+        Plugin::Enable { ids } => plugins::set_enabled(context, &ids, true)?,
+        Plugin::Disable { ids } => plugins::set_enabled(context, &ids, false)?,
     }
     Ok(())
 }

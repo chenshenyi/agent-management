@@ -62,6 +62,8 @@ export struct PluginRow {
     enabled: bool,
     // 從市集裝的
     external: bool,
+    // 清單上勾著（批量移除用）
+    picked: bool,
 }
 
 // 外部 plugin 申請的一項權限
@@ -127,7 +129,11 @@ export global Settings {
     in-out property <string> search;
     in property <PluginRow> plugin;
     in-out property <string> plugin-tags;
-    in property <string> app-size;
+    // 清單上勾了幾個，與批量移除、加回
+    in property <int> picked-count;
+    callback pick(string, bool);
+    callback pick-all(bool);
+    callback set-picked-enabled(bool);
     in property <[GrantRow]> grants;
     callback set-grant(string, string, bool);
     // 外部 plugin 背景查詢最後一次的錯誤；沒有是空的

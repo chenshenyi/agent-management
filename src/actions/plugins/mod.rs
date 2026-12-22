@@ -20,15 +20,17 @@ use crate::model::settings::{DISABLED, change};
 use crate::system::config::apply;
 use am_core::problem::{Outcome, Problem};
 
-/// 目前停用清單改一項後寫回設定檔
-pub fn set_enabled(context: &Context, id: &str, enabled: bool) -> Outcome {
+/// 停用清單改幾項後寫回設定檔；有一個不認得就都不改
+pub fn set_enabled(context: &Context, ids: &[String], enabled: bool) -> Outcome {
     let file = context.local.config_file();
     let mut disabled = context.config.plugins.disabled.clone();
-    disabled.retain(|one| one != id);
+    disabled.retain(|one| !ids.contains(one));
     if !enabled {
-        disabled.push(id.to_owned());
+        disabled.extend_from_slice(ids);
     }
-    if !plugins::exists(id) && !installed(context).iter().any(|one| one.manifest.name == id) {
+    let found = installed(context);
+    let unknown = ids.iter().find(|id| !plugins::exists(id) && !found.iter().any(|one| one.manifest.name == **id));
+    if let Some(id) = unknown {
         return Err(Problem::Refused(format!("沒有這個 plugin：{id}")));
     }
     let values = (!disabled.is_empty()).then_some(disabled);

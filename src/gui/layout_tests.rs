@@ -2,10 +2,13 @@
 //! 規則：選到的底色不貼著容器邊緣（上下至少 `INSET`）；按鈕類的點擊範圍至少 `HIT` 見方。
 //! 元件靠除錯資訊找到（`build.rs` 在非發行版才帶）。
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
-use super::ui::{AppWindow, ExternalAction, Inspector, Pick};
+use super::ui::{AppWindow, ExternalAction, Inspector, Pick, PluginRow, Settings};
 
 /// 底色離容器上下邊緣至少多少（邏輯像素）
 const INSET: f32 = 3.0;
@@ -96,4 +99,23 @@ fn a_toggle_chip_is_only_as_wide_as_its_text() {
             assert!(spare <= 24.0, "{:?} is {spare} wider than its text", chip.accessible_label());
         }
     }
+}
+
+#[test]
+fn ticking_a_plugin_row_does_not_open_it_and_survives_counting() {
+    let window = window();
+    window.set_page(1);
+    let settings = window.global::<Settings<'_>>();
+    settings.set_section("plugins".into());
+    let row = |id: &str| PluginRow { id: id.into(), title: id.into(), removable: true, ..PluginRow::default() };
+    settings.set_plugins(ModelRc::new(VecModel::from(vec![row("a"), row("b")])));
+    let ticked = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&ticked);
+    settings.on_pick(move |id, on| seen.borrow_mut().push((id.to_string(), on)));
+    let boxes: Vec<_> = ElementHandle::find_by_accessible_label(&window, "選取 a").collect();
+    assert_eq!(boxes.len(), 1);
+    for one in boxes {
+        one.invoke_accessible_default_action();
+    }
+    assert_eq!(*ticked.borrow(), [("a".to_owned(), true)]);
 }

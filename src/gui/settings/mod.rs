@@ -230,6 +230,7 @@ pub fn market_changed(gui: &Gui, outcome: Result<String, String>) {
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     market::bind(window, gui);
+    plugins::bind(window, gui);
     macro_rules! on {
         ($owner:expr, $event:ident, |$target:ident, $shown:ident $(, $argument:ident)*| $body:expr) => {{
             let $target = Rc::clone(gui);
@@ -269,7 +270,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         plugins::open(&target, &shown, &id);
     });
     on!(settings, on_set_plugin_enabled, |target, shown, id, enabled| {
-        plugins::set_enabled(&target, &shown, &id, enabled);
+        plugins::set_enabled(&target, &shown, &[id.to_string()], enabled);
     });
     on!(settings, on_set_grant, |target, shown, id, permission, on| {
         plugins::set_grant(&target, &shown, &id, &permission, on);

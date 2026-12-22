@@ -17,7 +17,8 @@ component PluginLine inherits Rectangle {
     accessible-action-default => { Settings.open-plugin(root.plugin.id); }
     VerticalLayout {
         padding: 10px;
-        padding-left: 16px;
+        // 可以移除的左邊留給勾選框
+        padding-left: root.plugin.removable ? 44px : 16px;
         padding-right: 16px;
         spacing: 4px;
         HorizontalLayout {
@@ -57,13 +58,22 @@ component PluginLine inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { Settings.open-plugin(root.plugin.id); }
     }
+    // 放在整列的點擊範圍之上：點它只勾選，不打開
+    if root.plugin.removable: Check {
+        x: 16px;
+        y: 6px;
+        width: 24px;
+        height: 24px;
+        accessible-label: "選取 " + root.plugin.title;
+        checked: root.plugin.picked;
+        toggled(on) => {
+            Settings.pick(root.plugin.id, on);
+        }
+    }
 }
 
 export component PluginsSection inherits VerticalLayout {
     spacing: 8px;
-    if Settings.plugin.id == "": Caption {
-        text: "內建功能編在同一支執行檔裡（共 " + Settings.app-size + "），列的是各自的原始碼大小；市集裝的是磁碟上的大小。";
-    }
     if Settings.plugin.id == "": HorizontalLayout {
         spacing: 8px;
         TextField {
@@ -88,9 +98,6 @@ export component PluginsSection inherits VerticalLayout {
     if Settings.plugin.id == "" && Settings.core-plugins.length > 0: Subheading {
         text: "核心功能";
     }
-    if Settings.plugin.id == "" && Settings.core-plugins.length > 0: Caption {
-        text: "不能移除：沒有它們就不是這個程式了。";
-    }
     if Settings.plugin.id == "" && Settings.core-plugins.length > 0: Card {
         VerticalLayout {
             for row[index] in Settings.core-plugins: VerticalLayout {
@@ -103,6 +110,35 @@ export component PluginsSection inherits VerticalLayout {
     }
     if Settings.plugin.id == "": Subheading {
         text: "可以移除或換掉的功能與市集裝的 plugin";
+    }
+    // 勾幾個一起移除或加回
+    if Settings.plugin.id == "" && Settings.plugins.length > 0: HorizontalLayout {
+        padding-left: 16px;
+        spacing: 8px;
+        Check {
+            text: Settings.picked-count == 0 ? "全選" : "已選 " + Settings.picked-count + " 個";
+            checked: Settings.picked-count == Settings.plugins.length;
+            horizontal-stretch: 1;
+            height: Theme.control-height;
+            toggled(on) => {
+                Settings.pick-all(on);
+            }
+        }
+        ActionButton {
+            text: "加回";
+            enabled: Settings.picked-count > 0;
+            clicked => {
+                Settings.set-picked-enabled(true);
+            }
+        }
+        ActionButton {
+            text: "移除";
+            kind: ButtonStyle.danger;
+            enabled: Settings.picked-count > 0;
+            clicked => {
+                Settings.set-picked-enabled(false);
+            }
+        }
     }
     if Settings.plugin.id == "": Card {
         VerticalLayout {
