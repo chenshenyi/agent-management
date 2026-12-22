@@ -1,0 +1,313 @@
+//! 快速指令：存起來的終端機指令、背景指令與給 agent 的話，手動或照排程執行。視窗與命令列都呼叫這裡。
+
+pub mod background;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use jiff::{Timestamp, ZonedDateTime};
+use uuid::Uuid;
+
+use super::{Context, session};
+use crate::model::quick::{Definition, Job, Quick, Receiver};
+use crate::model::session::claude::quote;
+use am_core::problem::{Outcome, Problem};
+
+/// 沒取名字時用內容的第一行，最長幾個字
+const NAME_LIMIT: usize = 40;
+
+/// 成功後關掉 macOS「終端機」的那個視窗：腳本結束後它預設留著。視窗裡還有別的分頁就不關
+const CLOSE: &str = r#"on run argv
+delay 0.5
+tell application "Terminal"
+repeat with one in windows
+if (count of tabs of one) is 1 and tty of tab 1 of one is item 1 of argv then
+close one saving no
+return
+end if
+end repeat
+end tell
+end run"#;
+
+fn key(directory: &Path) -> Outcome<PathBuf> {
+    fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))
+}
+
+/// `directory` 看得到的；不給是全部
+pub fn list(context: &Context, directory: Option<&Path>) -> Outcome<Vec<Quick>> {
+    let mut found = context.quick.load()?.commands;
+    if let Some(directory) = directory.map(key).transpose()? {
+        found.retain(|one| one.shown_in(&directory));
+    }
+    Ok(found)
+}
+
+pub fn get(context: &Context, id: &str) -> Outcome<Quick> {
+    context.quick.load()?.find(id).cloned()
+}
+
+/// 檢查並整理使用者填的內容
+fn checked(mut definition: Definition) -> Outcome<Definition> {
+    let text = definition.job.text().trim();
+    if text.is_empty() {
+        return Err(Problem::Refused("還沒寫要執行什麼".to_owned()));
+    }
+    definition.name = match definition.name.trim() {
+        "" => text.lines().next().unwrap_or_default().chars().take(NAME_LIMIT).collect(),
+        name => name.to_owned(),
+    };
+    definition.directory = key(&definition.directory)?;
+    Ok(definition)
+}
+
+/// 新增；給 `id` 是整個換掉那一個（執行記錄留著）
+pub fn save(context: &Context, id: Option<&str>, definition: Definition) -> Outcome<Quick> {
+    let definition = checked(definition)?;
+    let now = Timestamp::now().as_second();
+    let fresh = Quick {
+        id: Uuid::new_v4().simple().to_string().chars().take(8).collect(),
+        definition: definition.clone(),
+        paused: false,
+        anchor: now,
+        problem: String::new(),
+    };
+    let mut saved = fresh.clone();
+    context.quick.update(|quicks| {
+        let Some(id) = id else {
+            quicks.commands.push(fresh);
+            return Ok(());
+        };
+        let found = quicks.find(id)?;
+        // 排程沒改就照原本的節奏
+        if found.definition.schedule != definition.schedule {
+            found.anchor = now;
+            found.paused = false;
+        }
+        found.definition = definition;
+        found.problem.clear();
+        saved = found.clone();
+        Ok(())
+    })?;
+    Ok(saved)
+}
+
+/// 刪掉定義與執行記錄；還在跑的時候拒絕
+pub fn remove(context: &Context, id: &str) -> Outcome {
+    let found = get(context, id)?;
+    if background::any_running(context, &found.id) {
+        return Err(Problem::Refused(format!("「{}」還在跑，先停止", found.definition.name)));
+    }
+    context.quick.update(|quicks| {
+        quicks.commands.retain(|one| one.id != found.id);
+        Ok(())
+    })?;
+    background::forget(context, &found.id)
+}
+
+/// 暫停或恢復排程；恢復後從現在往後算，暫停期間的不補
+pub fn set_paused(context: &Context, id: &str, paused: bool) -> Outcome {
+    context.quick.update(|quicks| {
+        let found = quicks.find(id)?;
+        if found.definition.schedule.is_none() {
+            return Err(Problem::Refused(format!("「{}」沒有排程", found.definition.name)));
+        }
+        found.paused = paused;
+        found.anchor = Timestamp::now().as_second();
+        Ok(())
+    })
+}
+
+/// 停掉正在跑的背景指令
+pub fn stop(context: &Context, id: &str) -> Outcome {
+    background::stop(context, &get(context, id)?.id)
+}
+
+fn terminal_script(command: &str, close: bool) -> String {
+    // 按 Ctrl+C 只停掉指令，不連這個腳本一起停
+    let run = format!("trap : INT\n\"${{SHELL:-/bin/zsh}}\" -lic {}\ncode=$?\n", quote(command));
+    let ending = if close {
+        format!(
+            "if [ \"$code\" -eq 0 ]; then\n\
+             [ \"$TERM_PROGRAM\" = Apple_Terminal ] && \
+             (nohup /usr/bin/osascript -e {} \"$(tty)\" </dev/null >/dev/null 2>&1 &)\nexit 0\nfi\n",
+            quote(CLOSE)
+        )
+    } else {
+        String::new()
+    };
+    format!("{run}{ending}trap - INT\nprintf '\\n[結束碼 %s]\\n' \"$code\"\nexec \"${{SHELL:-/bin/zsh}}\" -l\n")
+}
+
+fn prompt(context: &Context, directory: &Path, name: &str, text: &str, receiver: Receiver) -> Outcome<String> {
+    // 清單是新的在前，跟側欄的順序一樣
+    let top = match receiver {
+        Receiver::New => None,
+        Receiver::Top => context.store.list()?.into_iter().find(|one| one.directory == directory),
+    };
+    let opened = if top.is_some() { "已送進" } else { "已新開" };
+    let created = top.is_none();
+    let target = top.map_or_else(|| session::create(context, directory, name, text), Ok)?;
+    let launch = session::dispatch(context, &target, text, &[]);
+    if created && launch.is_err() {
+        // 沒送出去就不留空的 session，排程一直失敗時才不會越積越多
+        session::remove(context, &target)?;
+    }
+    let note = match launch? {
+        session::Launch::Queued => "（agent 還在跑，排在後面）",
+        session::Launch::Untrusted => "（這個資料夾還沒信任過，已改開終端機）",
+        session::Launch::Background | session::Launch::Terminal => "",
+    };
+    Ok(format!("{opened} session「{}」{note}", target.title))
+}
+
+/// 執行一個，回傳做了什麼。`directory` 是目前選的資料夾，只有每個資料夾都列出的才看它
+pub fn run(context: &Context, id: &str, directory: Option<&Path>) -> Outcome<String> {
+    start(context, &get(context, id)?, directory)
+}
+
+fn start(context: &Context, one: &Quick, directory: Option<&Path>) -> Outcome<String> {
+    let Definition { name, directory: own, everywhere, job, .. } = &one.definition;
+    let directory = directory.filter(|_| *everywhere).unwrap_or(own);
+    if !directory.is_dir() {
+        return Err(Problem::Refused(format!("資料夾不在了：{}", directory.display())));
+    }
+    let directory = key(directory)?;
+    match job {
+        Job::Terminal { command, close } => {
+            session::open::in_terminal(context, &directory, &terminal_script(command, *close))?;
+            Ok(format!("已在終端機執行「{name}」"))
+        }
+        Job::Background { command, limits } => {
+            background::start(context, &one.id, name, &directory, command, limits)?;
+            Ok(format!("「{name}」在背景執行"))
+        }
+        Job::Prompt { prompt: text, session } => prompt(context, &directory, name, text, *session),
+    }
+}
+
+/// 執行到時間的，回傳各自的名稱與結果；沒能開始的原因記在那一個上。
+/// 先在檔案裡推進時間再執行，兩個視窗同時開著也只跑一次
+pub fn run_due(context: &Context) -> Outcome<Vec<(String, Outcome<String>)>> {
+    let now = ZonedDateTime::now();
+    if !context.quick.load()?.commands.iter().any(|one| one.next(&now).is_some_and(|planned| planned <= now)) {
+        return Ok(Vec::new());
+    }
+    let mut due = Vec::new();
+    context.quick.update(|quicks| {
+        due.extend(quicks.commands.iter_mut().filter_map(|one| one.take_due(&now).then(|| one.clone())));
+        Ok(())
+    })?;
+    let mut done = Vec::new();
+    for one in due {
+        let outcome = start(context, &one, None);
+        let problem = outcome.as_ref().err().map_or_default(ToString::to_string);
+        if problem != one.problem {
+            context.quick.update(|quicks| {
+                // 剛好被刪掉就不用記了
+                if let Ok(found) = quicks.find(&one.id) {
+                    found.problem = problem;
+                }
+                Ok(())
+            })?;
+        }
+        done.push((one.definition.name, outcome));
+    }
+    Ok(done)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::Path;
+    use std::process::Command;
+
+    use super::{list, remove, run_due, save, set_paused, terminal_script};
+    use crate::actions::Context;
+    use crate::model::quick::schedule::Schedule;
+    use crate::model::quick::{Definition, Job};
+
+    fn definition(directory: &Path, command: &str) -> Definition {
+        Definition {
+            name: String::new(),
+            directory: directory.to_path_buf(),
+            everywhere: false,
+            job: Job::Terminal { command: command.to_owned(), close: false },
+            schedule: None,
+            catch_up: false,
+        }
+    }
+
+    #[test]
+    fn each_folder_sees_its_own_and_the_shared_ones() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let [here, there] = ["here", "there"].map(|name| root.path().join(name));
+        for directory in [&here, &there] {
+            fs::create_dir_all(directory).unwrap();
+        }
+        assert!(save(&context, None, definition(&here, " \n")).unwrap_err().to_string().contains("還沒寫"));
+        let own = save(&context, None, definition(&here, "make test\nsecond")).unwrap();
+        assert_eq!(own.definition.name, "make test");
+        let mut shared = definition(&here, "ls");
+        shared.everywhere = true;
+        save(&context, None, shared).unwrap();
+        let names = |directory: Option<&Path>| -> Vec<String> {
+            list(&context, directory).unwrap().into_iter().map(|one| one.definition.name).collect()
+        };
+        assert_eq!((names(Some(&here)).len(), names(Some(&there)), names(None).len()), (2, vec!["ls".to_owned()], 2));
+
+        // 換掉內容，代號不變；沒有排程的不能暫停
+        let changed = save(&context, Some(&own.id), definition(&here, "make")).unwrap();
+        assert_eq!((changed.id.as_str(), names(Some(&here))[0].as_str()), (own.id.as_str(), "make"));
+        assert!(set_paused(&context, &own.id, true).unwrap_err().to_string().contains("沒有排程"));
+        remove(&context, &own.id).unwrap();
+        assert_eq!(names(None), ["ls"]);
+    }
+
+    #[test]
+    fn a_schedule_that_cannot_start_says_why() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let directory = root.path().join("gone");
+        fs::create_dir_all(&directory).unwrap();
+        let mut wanted = definition(&directory, "ls");
+        wanted.schedule = Some(Schedule::parse("1m").unwrap());
+        let one = save(&context, None, wanted).unwrap();
+        assert_eq!(run_due(&context).unwrap().len(), 0);
+        context
+            .quick
+            .update(|quicks| {
+                quicks.find(&one.id)?.anchor -= 61;
+                Ok(())
+            })
+            .unwrap();
+        fs::remove_dir_all(&directory).unwrap();
+        let done = run_due(&context).unwrap();
+        assert!(done.len() == 1 && done[0].1.is_err());
+        assert!(list(&context, None).unwrap()[0].problem.contains("資料夾不在了"));
+        assert_eq!(run_due(&context).unwrap().len(), 0);
+    }
+
+    /// 最後的互動 shell 換成 `true`，真的跑一次腳本
+    #[test]
+    fn the_terminal_script_keeps_the_window_unless_it_may_close() {
+        let shell = tempfile::tempdir().unwrap();
+        let fake = shell.path().join("sh");
+        fs::write(&fake, "#!/bin/sh\n[ \"$1\" = -lic ] && exec /bin/sh -c \"$2\"\necho SHELL\n").unwrap();
+        assert!(Command::new("chmod").arg("+x").arg(&fake).status().unwrap().success());
+        let cases = [
+            ("echo \"it's\"", false, "it's\n\n[結束碼 0]\nSHELL\n"),
+            ("echo done", true, "done\n"),
+            ("exit 3", true, "\n[結束碼 3]\nSHELL\n"),
+        ];
+        for (command, close, expected) in cases {
+            let output = Command::new("/bin/sh")
+                .args(["-c", &terminal_script(command, close)])
+                .env("SHELL", &fake)
+                .env("TERM_PROGRAM", "test")
+                .output()
+                .unwrap();
+            assert_eq!(String::from_utf8_lossy(&output.stdout), expected, "{command} {close}");
+        }
+    }
+}

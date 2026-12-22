@@ -47,7 +47,7 @@ pub fn stop(context: &Context, session: &Session) -> Outcome {
 }
 
 /// 對行程群組送訊號；群組已經不存在時回傳 `false`
-fn signal_group(signal: &str, group: &str) -> Outcome<bool> {
+pub(in crate::actions) fn signal_group(signal: &str, group: &str) -> Outcome<bool> {
     Command::new("/bin/kill")
         .args(["-s", signal, "--", group])
         .stderr(Stdio::null())
@@ -98,6 +98,11 @@ fn launch(command: &[String], script: &Path) -> Outcome {
 
 /// 在資料夾開一個單純的終端機（不是 session）
 pub fn shell(context: &Context, directory: &Path) -> Outcome {
+    in_terminal(context, directory, "exec \"${SHELL:-/bin/zsh}\" -l\n")
+}
+
+/// 開終端機、進到資料夾，執行一段 `sh` 腳本
+pub(in crate::actions) fn in_terminal(context: &Context, directory: &Path, body: &str) -> Outcome {
     if !directory.is_dir() {
         return Err(Problem::Refused(format!("{} 不是資料夾", directory.display())));
     }
@@ -112,8 +117,7 @@ pub fn shell(context: &Context, directory: &Path) -> Outcome {
     }
     let name = format!("shell-{}.command", Timestamp::now().as_nanosecond());
     let script = folder.join(name);
-    let text =
-        format!("#!/bin/sh\ncd {} || exit 1\nexec \"${{SHELL:-/bin/zsh}}\" -l\n", quote(&directory.to_string_lossy()));
+    let text = format!("#!/bin/sh\ncd {} || exit 1\n{body}", quote(&directory.to_string_lossy()));
     fs::write(&script, text)
         .and_then(|()| fs::set_permissions(&script, Permissions::from_mode(0o700)))
         .map_err(|error| Problem::io("寫入", &script, &error))?;

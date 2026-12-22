@@ -3,6 +3,7 @@
 pub mod files;
 pub mod forge;
 pub mod git;
+pub mod quick;
 pub mod search;
 pub mod snapshots;
 pub mod todo;

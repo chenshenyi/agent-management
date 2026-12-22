@@ -15,7 +15,7 @@ use am_core::problem::{Outcome, Problem};
 use am_forge::Forge;
 use app::{panel, plugin, probe, settings, system, theme, usage};
 use output::Output;
-use work::{fileops, forge, inspect, session, todo, workspace};
+use work::{fileops, forge, inspect, quick, session, todo, workspace};
 
 #[derive(Debug, Parser)]
 #[command(name = "agent-management", version, about = "管理 Claude Code 的 agent session 與 worktree")]
@@ -126,6 +126,9 @@ enum Action {
     /// 資料夾的待辦清單
     #[command(subcommand)]
     Todo(todo::Todo),
+    /// 快速指令：存起來的終端機指令、背景指令與給 agent 的話，可以排程
+    #[command(subcommand)]
+    Quick(quick::Quick),
     /// 檔案與資料夾的新增、改名、移動、刪除（移到垃圾桶）
     #[command(subcommand)]
     File(fileops::File),
@@ -236,6 +239,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::CopyPath { path } => workspace::copy_path(output, &path),
         Action::OpenFile { path } => open_file(&context, &path),
         Action::Todo(action) => todo::run(&context, output, action),
+        Action::Quick(action) => quick::run(&context, output, action),
         Action::File(action) => fileops::run(output, action),
         Action::Github(action) => forge::run(&context, output, Forge::GitHub, action),
         Action::Gitlab(action) => forge::run(&context, output, Forge::GitLab, action),
@@ -272,6 +276,7 @@ fn start_check(action: &Action, problem: Option<Problem>, migration: Option<Prob
 fn require_plugin(context: &Context, action: &Action) -> Outcome {
     let owners = [
         ("todo", matches!(action, Action::Todo(_))),
+        ("quick", matches!(action, Action::Quick(_))),
         ("files", matches!(action, Action::Files(_) | Action::File(_))),
         ("search", matches!(action, Action::Search(_))),
         ("git", matches!(action, Action::Git(_))),

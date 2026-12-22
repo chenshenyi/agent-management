@@ -1,13 +1,17 @@
 //! 視窗的定時工作：收背景結果、到時間就重讀。
 
 use std::sync::Arc;
+use std::thread;
 
 use super::main::monitors::usage;
 use super::main::{completion, external};
 use super::{Gui, addons, inspector};
+use crate::actions::quick;
 
 /// 每幾個 tick 重讀一次 session 狀態
 const TICKS_PER_UPDATE: u32 = 5;
+/// 每幾個 tick 看一次快速指令的排程到了沒
+const TICKS_PER_SCHEDULE: u32 = 50;
 /// 每幾個 tick 更新一次用量
 const TICKS_PER_USAGE: u32 = 150;
 
@@ -30,6 +34,11 @@ pub fn tick(gui: &Gui) {
     }
     if gui.ticks.get().is_multiple_of(TICKS_PER_USAGE) && gui.enabled("usage") {
         usage::refresh(&gui.usage, gui.context.borrow().clone());
+    }
+    if gui.ticks.get().is_multiple_of(TICKS_PER_SCHEDULE) && gui.enabled("quick") {
+        let context = gui.context.borrow().clone();
+        // 沒能開始的原因記在那個指令上，分頁會顯示
+        drop(thread::spawn(move || drop(quick::run_due(&context))));
     }
     while let Ok(finished) = gui.jobs.1.try_recv() {
         gui.set_busy("");

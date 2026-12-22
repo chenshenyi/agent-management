@@ -7,6 +7,7 @@ use std::time::Duration;
 use super::tabs::files::Files;
 use super::tabs::forge::Host;
 use super::tabs::git::Git;
+use super::tabs::quick::Commands;
 use super::tabs::search::Search;
 use super::tabs::snapshots::Snapshots;
 use super::tabs::todo::Todo;
@@ -57,7 +58,7 @@ pub fn external(context: Context, installed: Installed, pool: Arc<Pool>) -> Shar
 }
 
 /// 照狀態列上的順序；名稱是 plugin 目錄裡的 id
-pub struct Builtins([(&'static str, Shared, &'static [Method]); 9]);
+pub struct Builtins([(&'static str, Shared, &'static [Method]); 10]);
 
 impl Debug for Builtins {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -77,6 +78,7 @@ impl Builtins {
             ("search", Arc::new(Mutex::new(Search::new(context.clone()))), &[Method::Tab][..]),
             ("snapshots", Arc::new(Mutex::new(Snapshots::new(context.clone()))), &[Method::Tab][..]),
             ("todo", Arc::new(Mutex::new(Todo::new(context.clone()))), &[Method::Tab][..]),
+            ("quick", Arc::new(Mutex::new(Commands::new(context.clone()))), &[Method::Tab][..]),
             ("awake", Arc::new(Mutex::new(Awake::default())), status),
             ("system", Arc::new(Mutex::new(Status::default())), status),
         ])

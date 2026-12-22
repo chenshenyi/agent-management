@@ -49,6 +49,8 @@ pub struct State {
     started: Cell<Option<Instant>>,
     spent: RefCell<BTreeMap<String, Duration>>,
     typing: Timer,
+    /// 打了還沒送出去的欄位：按按鈕或換欄位時先送，才不會漏掉最後幾個字
+    typed: RefCell<Option<String>>,
     /// 下一個請求的拖放落點（列的代號）
     drop_target: RefCell<Option<String>>,
     /// 稍後再問一次（回答說還沒做完）
@@ -64,7 +66,7 @@ const AGAIN: Duration = Duration::from_millis(150);
 const IDLE_FACTOR: u32 = 4;
 
 /// 內建的分頁，照右側欄上的順序
-pub const BUILTIN_TABS: [&str; 7] = ["files", "search", "git", "github", "gitlab", "todo", "snapshots"];
+pub const BUILTIN_TABS: [&str; 8] = ["files", "search", "git", "github", "gitlab", "todo", "quick", "snapshots"];
 
 impl Debug for State {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -163,6 +165,7 @@ pub fn refresh(gui: &Gui, item: Option<String>, action: Option<String>) {
         tab.token.set(tab.token.get().wrapping_add(1));
         tab.queue.borrow_mut().clear();
         tab.input.borrow_mut().clear();
+        tab.typed.take();
         page.set_external_input(SharedString::default());
         page.set_external_rows(ModelRc::default());
         let cached = tab.cache.borrow().get(&key).cloned();
@@ -366,6 +369,15 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
     }
 }
 
+/// 欄位裡打了還沒送的字現在就送
+fn flush(gui: &Gui) {
+    let tab = &gui.addons.tab;
+    if let Some(name) = tab.typed.take() {
+        tab.typing.stop();
+        refresh(gui, None, Some(name));
+    }
+}
+
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let page = window.global::<Inspector<'_>>();
     let picking = Rc::clone(gui);
@@ -383,6 +395,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     });
     let acting = Rc::clone(gui);
     page.on_external_act(move |row, action| {
+        flush(&acting);
         let row = Some(row.to_string()).filter(|id| !id.is_empty());
         refresh(&acting, row, Some(action.to_string()));
     });
@@ -395,16 +408,17 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     });
     let editing = Rc::clone(gui);
     page.on_external_field(move |id, text, submit| {
+        let name = format!("set:{id}");
+        if submit || editing.addons.tab.typed.borrow().as_ref().is_some_and(|other| *other != name) {
+            flush(&editing);
+        }
         editing.addons.tab.input.replace(text.to_string());
         if submit {
-            editing.addons.tab.typing.stop();
             refresh(&editing, None, Some(format!("submit:{id}")));
         } else {
             let later = Rc::clone(&editing);
-            let name = format!("set:{id}");
-            editing.addons.tab.typing.start(slint::TimerMode::SingleShot, TYPING, move || {
-                refresh(&later, None, Some(name.clone()));
-            });
+            editing.addons.tab.typed.replace(Some(name));
+            editing.addons.tab.typing.start(slint::TimerMode::SingleShot, TYPING, move || flush(&later));
         }
     });
     let choosing = Rc::clone(gui);

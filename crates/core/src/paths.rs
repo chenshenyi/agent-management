@@ -78,6 +78,11 @@ impl Local {
         self.data().join("todos.json")
     }
 
+    #[must_use]
+    pub fn quick_file(&self) -> PathBuf {
+        self.data().join("quick.json")
+    }
+
     /// 新 worktree 的預設位置：照 repo 相對家目錄的路徑分層，同名的 repo 不會撞在一起
     #[must_use]
     pub fn worktree_directory(&self, repository: &Path) -> PathBuf {
@@ -93,7 +98,7 @@ impl Local {
 
     /// 本程式在各 XDG 位置的資料夾，給 `paths` 列出
     #[must_use]
-    pub fn listing(&self) -> [(&'static str, PathBuf); 7] {
+    pub fn listing(&self) -> [(&'static str, PathBuf); 8] {
         [
             ("config_file", self.config_file()),
             ("data", self.data()),
@@ -101,6 +106,7 @@ impl Local {
             ("cache", self.cache()),
             ("workspace_file", self.workspace_file()),
             ("todos_file", self.todos_file()),
+            ("quick_file", self.quick_file()),
             ("worktrees", self.data().join("worktrees")),
         ]
     }

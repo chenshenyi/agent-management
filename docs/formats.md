@@ -64,6 +64,25 @@
 每一項：`id`（8 個字元的代號，命令列可以只給開頭）、`text`、`done`、`created_at`（RFC 3339）、
 `kind`（`todo`、`decision`、`review`、`running`）、`parent`（上一層的代號，可省略）。移除一項時它的子項目往上接。
 
+## quick.json
+
+`data` 底下的 `quick.json`（版本 1），讀寫時持有 `state` 底下的 `quick.lock`。`commands` 是快速指令的陣列：
+
+| 鍵 | 內容 |
+|---|---|
+| `id`、`name` | 8 個字元的代號、名稱 |
+| `directory`、`everywhere` | 建立時的資料夾（排程在這裡執行）、是不是每個資料夾都列出 |
+| `job` | `type` 是 `terminal`（`command`、`close`）、`background`（`command`、`timeout_seconds`、`retries`、`parallel`、`notify`）或 `prompt`（`prompt`、`session`：`new`、`top`） |
+| `schedule` | `30m`／`2h`／`1d`、`09:00`、`mon,fri 09:00`；沒有排程就省略 |
+| `anchor` | 下一次從這個時間（Unix 秒）往後算；觸發時先往前推進才執行，兩個視窗同時開著也只跑一次 |
+| `catch_up`、`paused`、`problem` | 錯過時補跑、暫停中、上次排程沒能開始的原因 |
+
+排定的時間過了 5 分鐘以上才輪到（視窗沒開、電腦睡著）算錯過。
+
+背景執行每次一個資料夾 `state` 的 `quick/<代號>/<開始時間，奈秒>/`，留最近 10 次：`job.json`（這一次跑什麼）、`output.log`、
+`run.lock`（照顧它的行程持有）、`stop`（有這個檔就停）、`result.json`（`{"exit": 結束碼}`、`"timed_out"`、`"stopped"`）。
+鎖被持有是「執行中」，沒有鎖也沒有結果是「中斷」。
+
 ## 資料夾設定檔
 
 資料夾裡的 `.agent-management.toml`，格式同 `config.toml`（`plugins` 區段不看）。套用順序：全域 → 由外到內的各層資料夾；

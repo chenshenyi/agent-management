@@ -6,6 +6,7 @@ pub mod fileops;
 pub mod filter;
 pub mod inspect;
 pub mod plugins;
+pub mod quick;
 pub mod session;
 pub mod snapshot;
 pub mod system;
@@ -19,6 +20,7 @@ use std::env;
 use std::path::Path;
 use std::path::PathBuf;
 
+use crate::model::quick::QuickFile;
 use crate::model::session::store::Store;
 use crate::model::workspace::WorkspaceFile;
 use crate::system::config::Config;
@@ -34,6 +36,7 @@ pub struct Context {
     pub store: Store,
     pub workspace: WorkspaceFile,
     pub todos: TodoFile,
+    pub quick: QuickFile,
 }
 
 impl Context {
@@ -47,7 +50,8 @@ impl Context {
         let store = Store::new(&local.data(), &local.state(), &local.cache());
         let workspace = WorkspaceFile::new(local.workspace_file(), local.state().join("workspace.lock"));
         let todos = TodoFile::new(local.todos_file(), local.state().join("todos.lock"));
-        Ok((Self { local, config, store, workspace, todos }, problem))
+        let quick = QuickFile::new(local.quick_file(), local.state().join("quick.lock"));
+        Ok((Self { local, config, store, workspace, todos, quick }, problem))
     }
 }
 
@@ -59,7 +63,8 @@ impl Context {
         let store = Store::new(&local.data(), &local.state(), &local.cache());
         let workspace = WorkspaceFile::new(local.workspace_file(), local.state().join("workspace.lock"));
         let todos = TodoFile::new(local.todos_file(), local.state().join("todos.lock"));
-        Self { local, config: Config::default(), store, workspace, todos }
+        let quick = QuickFile::new(local.quick_file(), local.state().join("quick.lock"));
+        Self { local, config: Config::default(), store, workspace, todos, quick }
     }
 }
 

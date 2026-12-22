@@ -7,13 +7,12 @@ pub mod scan;
 pub mod tree;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{self, File};
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use am_core::problem::{Outcome, Problem};
+use am_core::file;
+use am_core::problem::Outcome;
 
 const VERSION: u32 = 2;
 
@@ -102,30 +101,16 @@ impl WorkspaceFile {
     }
 
     pub fn load(&self) -> Outcome<Workspace> {
-        match fs::read(&self.path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| Problem::io("解析", &self.path, &error)),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(Workspace::default()),
-            Err(error) => Err(Problem::io("讀取", &self.path, &error)),
-        }
+        file::load(&self.path)
     }
 
     /// 讀、改、寫整段持有鎖，視窗與命令列同時改不會互相蓋掉
     pub fn update(&self, change: impl FnOnce(&mut Workspace) -> Outcome) -> Outcome {
-        let failed = |error| Problem::io("寫入", &self.path, &error);
-        for file in [&self.path, &self.lock] {
-            if let Some(parent) = file.parent() {
-                fs::create_dir_all(parent).map_err(failed)?;
-            }
-        }
-        let lock = File::options().create(true).truncate(false).write(true).open(&self.lock).map_err(failed)?;
-        lock.lock().map_err(failed)?;
-        let mut workspace = self.load()?;
-        change(&mut workspace)?;
-        workspace.version = VERSION;
-        let bytes = serde_json::to_vec_pretty(&workspace).map_err(|error| Problem::io("序列化", &self.path, &error))?;
-        let temporary = self.path.with_extension("partial");
-        fs::write(&temporary, bytes).map_err(failed)?;
-        fs::rename(&temporary, &self.path).map_err(failed)
+        file::update(&self.path, &self.lock, |workspace: &mut Workspace| {
+            change(workspace)?;
+            workspace.version = VERSION;
+            Ok(())
+        })
     }
 }
 

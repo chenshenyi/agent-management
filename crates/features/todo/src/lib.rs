@@ -1,13 +1,12 @@
 //! 每個資料夾的待辦清單，存在 `todos.json`（XDG data）。
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{self, File};
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use am_core::problem::{Outcome, Problem};
+use am_core::file;
+use am_core::problem::Outcome;
 
 /// 檔案格式版本（docs/formats.md）
 pub const VERSION: u32 = 2;
@@ -227,11 +226,7 @@ impl TodoFile {
     ///
     /// 讀不到或解析不了待辦檔。
     pub fn load(&self) -> Outcome<Todos> {
-        match fs::read(&self.path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| Problem::io("解析", &self.path, &error)),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(Todos::default()),
-            Err(error) => Err(Problem::io("讀取", &self.path, &error)),
-        }
+        file::load(&self.path)
     }
 
     /// 讀、改、寫整段持有鎖，視窗與命令列同時改不會互相蓋掉
@@ -240,22 +235,12 @@ impl TodoFile {
     ///
     /// 上鎖、讀寫待辦檔失敗，或 `change` 回傳錯誤。
     pub fn update(&self, change: impl FnOnce(&mut Todos) -> Outcome) -> Outcome {
-        let failed = |error| Problem::io("寫入", &self.path, &error);
-        for file in [&self.path, &self.lock] {
-            if let Some(parent) = file.parent() {
-                fs::create_dir_all(parent).map_err(failed)?;
-            }
-        }
-        let lock = File::options().create(true).truncate(false).write(true).open(&self.lock).map_err(failed)?;
-        lock.lock().map_err(failed)?;
-        let mut todos = self.load()?;
-        change(&mut todos)?;
-        todos.tidy();
-        todos.version = VERSION;
-        let bytes = serde_json::to_vec_pretty(&todos).map_err(|error| Problem::io("序列化", &self.path, &error))?;
-        let temporary = self.path.with_extension("partial");
-        fs::write(&temporary, bytes).map_err(failed)?;
-        fs::rename(&temporary, &self.path).map_err(failed)
+        file::update(&self.path, &self.lock, |todos: &mut Todos| {
+            change(todos)?;
+            todos.tidy();
+            todos.version = VERSION;
+            Ok(())
+        })
     }
 }
 

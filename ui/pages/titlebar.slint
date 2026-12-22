@@ -162,8 +162,15 @@ export component TitleBar inherits Rectangle {
                 padding-right: 10px;
                 spacing: 2px;
                 // 分頁多到放不下時左右捲動，收合按鈕固定在右端
-                Rectangle {
+                tab-area := Rectangle {
                     horizontal-stretch: 1;
+                    // 開著的分頁數；放不下時沒選到的先只留圖示，再窄連選到的也是。用估計的寬度比，才不會跟實際寬度互相依賴
+                    property <int> tabs: (Features.files ? 1 : 0) + (Features.search ? 1 : 0) + (Features.git ? 1 : 0)
+                        + (Features.github ? 1 : 0) + (Features.gitlab ? 1 : 0) + (Features.todo ? 1 : 0)
+                        + (Features.quick ? 1 : 0) + (Inspector.session && Features.snapshots ? 1 : 0)
+                        + Inspector.external-tabs.length;
+                    property <bool> tight: self.width < self.tabs * 72px;
+                    property <bool> tightest: self.width < self.tabs * 26px + 64px;
                     Flickable {
                         width: parent.width;
                         height: parent.height;
@@ -177,6 +184,7 @@ export component TitleBar inherits Rectangle {
                                 icon: @image-url("../icons/folder.svg");
                                 text: "文件";
                                 checked: Inspector.external-tab == "files";
+                                icon-only: self.checked ? tab-area.tightest : tab-area.tight;
                                 clicked => {
                                     Inspector.external-select("files");
                                 }
@@ -185,6 +193,7 @@ export component TitleBar inherits Rectangle {
                                 icon: @image-url("../icons/search.svg");
                                 text: "搜尋";
                                 checked: Inspector.external-tab == "search";
+                                icon-only: self.checked ? tab-area.tightest : tab-area.tight;
                                 clicked => {
                                     Inspector.external-select("search");
                                 }
@@ -193,22 +202,25 @@ export component TitleBar inherits Rectangle {
                                 icon: @image-url("../icons/git.svg");
                                 text: "Git";
                                 checked: Inspector.external-tab == "git";
+                                icon-only: self.checked ? tab-area.tightest : tab-area.tight;
                                 clicked => {
                                     Inspector.external-select("git");
                                 }
                             }
                             if Features.github: TabButton {
-                                icon: @image-url("../icons/external.svg");
+                                icon: @image-url("../icons/pull-request.svg");
                                 text: "GitHub";
                                 checked: Inspector.external-tab == "github";
+                                icon-only: self.checked ? tab-area.tightest : tab-area.tight;
                                 clicked => {
                                     Inspector.external-select("github");
                                 }
                             }
                             if Features.gitlab: TabButton {
-                                icon: @image-url("../icons/external.svg");
+                                icon: @image-url("../icons/merge.svg");
                                 text: "GitLab";
                                 checked: Inspector.external-tab == "gitlab";
+                                icon-only: self.checked ? tab-area.tightest : tab-area.tight;
                                 clicked => {
                                     Inspector.external-select("gitlab");
                                 }
@@ -217,15 +229,26 @@ export component TitleBar inherits Rectangle {
                                 icon: @image-url("../icons/todo.svg");
                                 text: "待辦";
                                 checked: Inspector.external-tab == "todo";
+                                icon-only: self.checked ? tab-area.tightest : tab-area.tight;
                                 clicked => {
                                     // 待辦是內建的分頁 plugin，畫面走通用的分頁
                                     Inspector.external-select("todo");
+                                }
+                            }
+                            if Features.quick: TabButton {
+                                icon: @image-url("../icons/play.svg");
+                                text: "快速指令";
+                                checked: Inspector.external-tab == "quick";
+                                icon-only: self.checked ? tab-area.tightest : tab-area.tight;
+                                clicked => {
+                                    Inspector.external-select("quick");
                                 }
                             }
                             if Inspector.session && Features.snapshots: TabButton {
                                 icon: @image-url("../icons/list.svg");
                                 text: "改動";
                                 checked: Inspector.external-tab == "snapshots";
+                                icon-only: self.checked ? tab-area.tightest : tab-area.tight;
                                 clicked => {
                                     Inspector.external-select("snapshots");
                                 }
@@ -234,6 +257,7 @@ export component TitleBar inherits Rectangle {
                                 icon: @image-url("../icons/list.svg");
                                 text: tab.title;
                                 checked: Inspector.external-tab == tab.id;
+                                icon-only: self.checked ? tab-area.tightest : tab-area.tight;
                                 clicked => {
                                     Inspector.external-select(tab.id);
                                 }

@@ -24,7 +24,7 @@ const fn plugin(
     Plugin { id, title, description, tags, sources, requires: &[] }
 }
 
-pub const PLUGINS: [Plugin; 24] = [
+pub const PLUGINS: [Plugin; 25] = [
     plugin(
         "agent",
         "背景執行",
@@ -190,6 +190,21 @@ pub const PLUGINS: [Plugin; 24] = [
             "src/actions/todo.rs",
             "src/cli/work/todo.rs",
             "src/gui/addons/tabs/todo.rs",
+        ],
+    ),
+    plugin(
+        "quick",
+        "快速指令",
+        "存起來的終端機指令、背景指令與給 agent 的話，按一下執行，也可以排程",
+        &["右側欄", "自動化", "claude"],
+        &[
+            "src/model/quick/mod.rs",
+            "src/model/quick/schedule.rs",
+            "src/actions/quick/mod.rs",
+            "src/actions/quick/background.rs",
+            "src/cli/work/quick.rs",
+            "src/gui/addons/tabs/quick/mod.rs",
+            "src/gui/addons/tabs/quick/form.rs",
         ],
     ),
     plugin(

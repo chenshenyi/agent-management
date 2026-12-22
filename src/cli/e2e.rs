@@ -6,6 +6,8 @@ mod end_to_end {
     use std::fs;
     use std::path::Path;
     use std::process::{Command, Output};
+    use std::thread;
+    use std::time::Duration;
 
     use serde_json::Value;
     use tempfile::TempDir;
@@ -33,7 +35,8 @@ mod end_to_end {
         let root = TempDir::new().unwrap();
         let paths = json(root.path(), &["paths", "--json"]);
         let prefix = root.path().to_str().unwrap();
-        for key in ["cache", "config_file", "data", "state", "todos_file", "workspace_file", "worktrees"] {
+        for key in ["cache", "config_file", "data", "quick_file", "state", "todos_file", "workspace_file", "worktrees"]
+        {
             let value = paths[key].as_str().unwrap();
             assert!(value.starts_with(prefix), "{key} escaped the XDG variables: {value}");
         }
@@ -83,6 +86,69 @@ mod end_to_end {
         assert!(!run(root.path(), &["worktree", "parent", &ui, "--before", &slash]).status.success());
         call(&["worktree", "parent", &ui]);
         assert_eq!(tree(), "0work 1api 2a-b 1web 2ui 3a/b");
+    }
+
+    /// 真的在背景跑：成功、逾時後重試、停止、不重疊，與到時間的排程
+    #[test]
+    fn quick_commands_run_in_the_background_with_limits() {
+        let root = TempDir::new().unwrap();
+        let place = root.path().join("project");
+        fs::create_dir_all(&place).unwrap();
+        let dir = place.to_str().unwrap();
+        let add = |arguments: &[&str]| {
+            let made = json(root.path(), &[&["quick", "add", "--dir", dir, "--json"], arguments].concat());
+            made["id"].as_str().unwrap().to_owned()
+        };
+        let ended = |id: &str| {
+            for _ in 0..200 {
+                let log = json(root.path(), &["quick", "log", id, "--json"]);
+                if log["state"] != "執行中" {
+                    return (log["state"].as_str().unwrap().to_owned(), log["output"].as_str().unwrap().to_owned());
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+            panic!("{id} never finished");
+        };
+        let call = |arguments: &[&str]| run(root.path(), arguments).status.success();
+
+        let good = add(&["--background", "pwd; echo oops >&2"]);
+        assert!(call(&["quick", "run", &good]));
+        let here = fs::canonicalize(&place).unwrap();
+        assert_eq!(ended(&good), ("成功".to_owned(), format!("{}\noops", here.display())));
+
+        // 逾時連它開的子行程一起結束，再試一次
+        let slow = add(&["--background", "echo go; sleep 60 & wait", "--timeout", "1s", "--retries", "1"]);
+        assert!(call(&["quick", "run", &slow]));
+        assert!(!call(&["quick", "run", &slow]), "上一次還沒跑完");
+        assert!(!call(&["quick", "rm", &slow]), "還在跑不能刪");
+        let (state, output) = ended(&slow);
+        assert_eq!((state.as_str(), output.matches("go").count()), ("逾時", 2), "{output}");
+
+        let endless = add(&["--background", "trap '' TERM; echo go; while :; do sleep 0.1; done", "--retries", "5"]);
+        assert!(call(&["quick", "run", &endless]) && call(&["quick", "stop", &endless]));
+        assert_eq!(ended(&endless).0, "已停止");
+        assert!(call(&["quick", "rm", &endless]) && !call(&["quick", "log", &endless]));
+
+        // 把上次的時間往前撥，等於到時間了；只跑一次
+        let timed = add(&["--background", "echo hi", "--schedule", "1m"]);
+        let file = root.path().join("data/agent-management/quick.json");
+        let mut saved: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        let commands = saved["commands"].as_array_mut().unwrap();
+        let one = commands.iter_mut().find(|one| one["id"] == timed.as_str()).unwrap();
+        one["anchor"] = (one["anchor"].as_i64().unwrap() - 61).into();
+        fs::write(&file, saved.to_string()).unwrap();
+        assert_eq!(json(root.path(), &["quick", "due", "--json"])[0]["ok"], true);
+        assert_eq!(ended(&timed), ("成功".to_owned(), "hi".to_owned()));
+        assert_eq!(json(root.path(), &["quick", "due", "--json"]), serde_json::json!([]));
+        for bad in [
+            &["--background", "x", "--close"][..],
+            &["--terminal", "x", "--retries", "2"],
+            &["--prompt", "x", "--timeout", "1m"],
+            &["--terminal", "x", "--schedule", "9"],
+            &["--name", "x"],
+        ] {
+            assert!(!call(&[&["quick", "add"], bad].concat()), "{bad:?}");
+        }
     }
 
     /// 被 git 忽略的巢狀 worktree，git 自己不會攔，會連沒 commit 的檔案一起刪掉

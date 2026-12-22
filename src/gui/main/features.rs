@@ -24,11 +24,12 @@ pub fn apply(gui: &Gui) {
             "usage",
             "github",
             "gitlab",
+            "quick",
         ]
         .map(|id| config.enabled(id));
         (flags, config.enabled("awake"))
     };
-    let [files, search, git, ai_commit, todo, snapshots, past, quote, markdown, usage, github, gitlab] = flags;
+    let [files, search, git, ai_commit, todo, snapshots, past, quote, markdown, usage, github, gitlab, quick] = flags;
     let features = window.global::<Features<'_>>();
     features.set_files(files);
     features.set_search(search);
@@ -42,6 +43,7 @@ pub fn apply(gui: &Gui) {
     features.set_usage(usage);
     features.set_github(github);
     features.set_gitlab(gitlab);
+    features.set_quick(quick);
     if !awake {
         // 移除後放開 `caffeinate`
         addons::act(gui, "awake", "off");

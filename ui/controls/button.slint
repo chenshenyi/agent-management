@@ -121,6 +121,8 @@ export component TabButton inherits Rectangle {
     in property <image> icon;
     in property <string> text;
     in property <bool> checked;
+    // 放不下時只留圖示，名稱改在滑過時顯示
+    in property <bool> icon-only;
     callback clicked();
     accessible-role: tab;
     accessible-label: root.text;
@@ -134,8 +136,8 @@ export component TabButton inherits Rectangle {
         background: root.checked ? Theme.selection : touch.has-hover ? Theme.control : transparent;
     }
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
+        padding-left: root.icon-only ? (Theme.control-compact - 13px) / 2 : 8px;
+        padding-right: self.padding-left;
         spacing: 4px;
         Icon {
             icon: root.icon;
@@ -143,7 +145,7 @@ export component TabButton inherits Rectangle {
             size: 13px;
             y: (parent.height - self.height) / 2;
         }
-        Text {
+        if !root.icon-only: Text {
             text: root.text;
             color: root.checked ? Theme.selection-text : Theme.secondary;
             font-size: Theme.font-small;
@@ -158,6 +160,9 @@ export component TabButton inherits Rectangle {
         clicked => {
             root.clicked();
         }
+    }
+    Tooltip {
+        text: @markdown("\{root.text}");
     }
 }
 
