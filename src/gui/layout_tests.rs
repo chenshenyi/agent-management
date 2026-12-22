@@ -249,3 +249,26 @@ fn the_caret_of_an_empty_text_area_sits_where_its_placeholder_starts() {
     }
     assert!(measured > 0, "no text area was found");
 }
+
+#[test]
+fn queued_messages_float_over_the_conversation_without_resizing_it() {
+    let window = window();
+    window.set_detail(Detail { id: "a".into(), ..Detail::default() });
+    let replies = || {
+        let found: Vec<_> = ElementHandle::find_by_element_id(&window, "DetailPane::replies").collect();
+        assert_eq!(found.len(), 1);
+        found.first().map_or((0.0, 0.0), |one| (one.absolute_position().y, one.size().height))
+    };
+    let before = replies();
+    let queued = QueuedMessage { summary: "甲".into(), text: "甲".into() };
+    let many = ModelRc::new(VecModel::from(vec![queued; 20]));
+    window.set_detail(Detail { id: "a".into(), queued: many, ..Detail::default() });
+    assert_eq!(replies(), before);
+    let lists: Vec<_> = ElementHandle::find_by_element_type_name(&window, "QueuedList").collect();
+    assert_eq!(lists.len(), 1);
+    for list in lists {
+        let (top, height) = (list.absolute_position().y, list.size().height);
+        assert!(height < 200.0, "twenty messages make the list {height} tall");
+        assert!(top >= before.0 && top + height <= before.0 + before.1 + 0.5, "{top}+{height} leaves {before:?}");
+    }
+}

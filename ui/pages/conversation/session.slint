@@ -7,7 +7,7 @@ import { Attach, AttachBar } from "../../controls/attach.slint";
 import { Completion, CompletionList } from "../../controls/completion.slint";
 import { Quote } from "../../controls/quote.slint";
 import { Markdown } from "markdown.slint";
-import { QueueEditor, QueuedRow } from "queued.slint";
+import { QueueEditor, QueuedList } from "queued.slint";
 import { Conversation, Pager, Question } from "turns.slint";
 import { Features } from "../features.slint";
 
@@ -108,6 +108,8 @@ export component DetailPane inherits Rectangle {
                 // 卡片跟下面的輸入框對齊；左右 1px 給卡片的框線
                 padding-left: 1px;
                 padding-right: 1px;
+                // 排隊清單蓋住的那一段留白，最後的內容才捲得出來
+                padding-bottom: floating.height;
                 if Conversation.question != "": Question { }
                 if Conversation.answer != "": Section {
                     heading: Conversation.paged ? "回覆" : "最後一則回覆";
@@ -152,27 +154,6 @@ export component DetailPane inherits Rectangle {
                         clicked => { root.decide(root.detail.ask-id, true); }
                     }
                 }
-            }
-        }
-
-        for message[index] in root.detail.queued: QueuedRow {
-            summary: message.summary;
-            editing: root.editing == index + 1;
-            edit => {
-                root.editing = index + 1;
-                root.editing-original = message.text;
-            }
-            remove => {
-                root.unqueue(index + 1);
-            }
-        }
-        if root.editing > 0: QueueEditor {
-            original: root.editing-original;
-            save(text) => {
-                root.edit-queued(root.editing, root.editing-original, text);
-            }
-            cancel => {
-                root.editing = 0;
             }
         }
 
@@ -356,6 +337,35 @@ export component DetailPane inherits Rectangle {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // 排隊中的訊息浮在對話下緣，不推擠版面；貼著對話區的底，不會擋到同意卡片、補完清單與輸入框
+    floating := VerticalLayout {
+        x: column.x;
+        y: replies.y + replies.height - self.height;
+        width: column.width;
+        height: self.preferred-height;
+        spacing: 8px;
+        if root.detail.queued.length > 0: QueuedList {
+            messages: root.detail.queued;
+            editing: root.editing;
+            edit(position, text) => {
+                root.editing = position;
+                root.editing-original = text;
+            }
+            remove(position) => {
+                root.unqueue(position);
+            }
+        }
+        if root.editing > 0: QueueEditor {
+            original: root.editing-original;
+            save(text) => {
+                root.edit-queued(root.editing, root.editing-original, text);
+            }
+            cancel => {
+                root.editing = 0;
             }
         }
     }

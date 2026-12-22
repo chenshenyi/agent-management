@@ -1,11 +1,12 @@
 // 排隊中的訊息：一則一列（改、拿掉），改的時候在清單下面開一個多行框
 
-import { Theme } from "../../theme.slint";
+import { ScrollView } from "std-widgets.slint";
+import { QueuedMessage, Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 import { Caption, TextArea } from "../../controls/field.slint";
 
-export component QueuedRow inherits Rectangle {
+component QueuedRow inherits Rectangle {
     in property <string> summary;
     // 正在改的這一則標出來
     in property <bool> editing;
@@ -44,6 +45,47 @@ export component QueuedRow inherits Rectangle {
             y: (parent.height - self.height) / 2;
             clicked => {
                 root.remove();
+            }
+        }
+    }
+}
+
+// 浮在對話上的清單：超過四則就在裡面捲
+export component QueuedList inherits Rectangle {
+    in property <[QueuedMessage]> messages;
+    // 正在改第幾則（0 是沒有）
+    in property <int> editing;
+    callback edit(int, string);
+    callback remove(int);
+    height: scroll.height + 12px;
+    border-radius: Theme.radius;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 16px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: Theme.card-shadow;
+    // 空白處的點擊與滾輪不要穿到底下的對話
+    TouchArea {
+        scroll-event => { accept }
+    }
+    scroll := ScrollView {
+        x: 6px;
+        y: 6px;
+        width: parent.width - 12px;
+        height: min(rows.preferred-height, 4 * Theme.control-height + 3 * 4px);
+        rows := VerticalLayout {
+            alignment: start;
+            spacing: 4px;
+            for message[index] in root.messages: QueuedRow {
+                summary: message.summary;
+                editing: root.editing == index + 1;
+                edit => {
+                    root.edit(index + 1, message.text);
+                }
+                remove => {
+                    root.remove(index + 1);
+                }
             }
         }
     }
