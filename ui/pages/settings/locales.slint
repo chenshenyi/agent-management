@@ -1,7 +1,7 @@
 // 設定的「語系」分頁：英文與裝好的語系 plugin，挑一個；其他 plugin 自己的語言；要重新啟動才生效的提示
 
 import { Settings } from "state.slint";
-import { Divider } from "row.slint";
+import { Divider, PickButtons } from "row.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
@@ -27,19 +27,11 @@ export component LocalesSection inherits VerticalLayout {
                         Body { text: row.title; }
                         Caption { text: row.code; }
                     }
-                    if row.removable: ActionButton {
-                        text: @tr("Uninstall");
-                        kind: ButtonStyle.danger;
-                        enabled: !Settings.market-busy;
-                        y: (parent.height - self.height) / 2;
-                        clicked => { Settings.uninstall-plugin(row.id); }
-                    }
-                    ActionButton {
-                        text: row.current ? @tr("In use") : @tr("Apply");
-                        kind: row.current ? ButtonStyle.ghost : ButtonStyle.primary;
-                        enabled: !row.current;
-                        y: (parent.height - self.height) / 2;
-                        clicked => { Settings.use-locale(row.id); }
+                    PickButtons {
+                        current: row.current;
+                        removable: row.removable;
+                        apply => { Settings.use-locale(row.id); }
+                        uninstall => { Settings.uninstall-plugin(row.id); }
                     }
                 }
             }

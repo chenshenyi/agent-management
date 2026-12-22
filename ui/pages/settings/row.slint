@@ -11,6 +11,42 @@ export component Divider inherits Rectangle {
     background: Theme.border;
 }
 
+// 主題、語系一列右邊的按鈕。兩種狀態的「套用」一樣寬，每一列的「解除安裝」才會對齊
+export component PickButtons inherits HorizontalLayout {
+    in property <bool> current;
+    in property <bool> removable;
+    callback apply();
+    callback uninstall();
+    spacing: Theme.space-m;
+    if root.removable: ActionButton {
+        text: @tr("Uninstall");
+        kind: ButtonStyle.danger;
+        enabled: !Settings.market-busy;
+        y: (parent.height - self.height) / 2;
+        clicked => { root.uninstall(); }
+    }
+    Rectangle {
+        width: max(in-use.preferred-width, use.preferred-width);
+        // 只用來量寬度
+        in-use := ActionButton {
+            visible: false;
+            text: @tr("In use");
+        }
+        use := ActionButton {
+            visible: false;
+            text: @tr("Apply");
+        }
+        ActionButton {
+            width: parent.width;
+            text: root.current ? @tr("In use") : @tr("Apply");
+            kind: root.current ? ButtonStyle.ghost : ButtonStyle.primary;
+            enabled: !root.current;
+            y: (parent.height - self.height) / 2;
+            clicked => { root.apply(); }
+        }
+    }
+}
+
 // 一列：左邊名稱與說明，右邊控制項與「預設」
 export component SettingLine inherits Rectangle {
     in property <SettingRow> setting;

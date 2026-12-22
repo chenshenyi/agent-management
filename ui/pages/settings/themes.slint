@@ -1,9 +1,8 @@
 // 設定的「主題」分頁：預設的與裝好的主題 plugin，挑一個套用
 
 import { Settings } from "state.slint";
-import { Divider } from "row.slint";
+import { Divider, PickButtons } from "row.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 import { Body, Caption } from "../../controls/field.slint";
 import { DisabledPlugins, Installable } from "offers.slint";
@@ -40,7 +39,9 @@ export component ThemesSection inherits VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 4px;
                         Body { text: row.title; }
+                        // 靠左排：右邊按鈕少的列比較寬，平分的話色塊就跟別列對不齊
                         HorizontalLayout {
+                            alignment: start;
                             spacing: Theme.space-m;
                             Caption { text: @tr("Dark"); }
                             Swatches { colors: row.dark; }
@@ -48,19 +49,11 @@ export component ThemesSection inherits VerticalLayout {
                             Swatches { colors: row.light; }
                         }
                     }
-                    if row.removable: ActionButton {
-                        text: @tr("Uninstall");
-                        kind: ButtonStyle.danger;
-                        enabled: !Settings.market-busy;
-                        y: (parent.height - self.height) / 2;
-                        clicked => { Settings.uninstall-plugin(row.id); }
-                    }
-                    ActionButton {
-                        text: row.current ? @tr("In use") : @tr("Apply");
-                        kind: row.current ? ButtonStyle.ghost : ButtonStyle.primary;
-                        enabled: !row.current;
-                        y: (parent.height - self.height) / 2;
-                        clicked => { Settings.use-theme(row.id); }
+                    PickButtons {
+                        current: row.current;
+                        removable: row.removable;
+                        apply => { Settings.use-theme(row.id); }
+                        uninstall => { Settings.uninstall-plugin(row.id); }
                     }
                 }
             }

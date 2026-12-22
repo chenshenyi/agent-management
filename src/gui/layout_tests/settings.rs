@@ -5,10 +5,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
-use slint::{ComponentHandle as _, LogicalSize, ModelRc, VecModel};
+use slint::{Color, ComponentHandle as _, LogicalSize, ModelRc, VecModel};
 
 use super::{HIT, window};
-use crate::gui::ui::{HitRow, Inspector, MarketRow, OfferRow, PageRow, PluginRow, SettingRow, Settings};
+use crate::gui::ui::{HitRow, Inspector, MarketRow, OfferRow, PageRow, PluginRow, SettingRow, Settings, ThemeRow};
 use crate::model::settings::{GROUPS, PLUGIN_GROUP};
 
 #[test]
@@ -285,4 +285,36 @@ fn a_found_setting_is_scrolled_into_view() {
         mock_elapsed_time(Duration::from_millis(50));
     }
     assert!(inside(17) && !inside(0));
+}
+
+/// 預設的主題不能解除安裝、使用中的按鈕字不同：色塊與按鈕仍要跟別列對齊
+#[test]
+fn every_theme_row_lines_up() {
+    let window = window();
+    window.set_page(1);
+    let settings = window.global::<Settings<'_>>();
+    settings.set_section("theme".into());
+    let colors = || ModelRc::new(VecModel::from(vec![Color::default(); 5]));
+    let row =
+        |removable, current| ThemeRow { removable, current, dark: colors(), light: colors(), ..ThemeRow::default() };
+    settings.set_themes(ModelRc::new(VecModel::from(vec![row(false, false), row(true, true), row(true, false)])));
+    let section = ElementHandle::find_by_element_type_name(&window, "ThemesSection").next().unwrap();
+    let columns = |kind: &str, labels: &[&str]| -> Vec<(f32, f32)> {
+        let found = section.query_descendants().match_type_name(kind).find_all();
+        let shown = found.iter().filter(|one| {
+            one.size().height > 0.0
+                && (labels.is_empty() || one.accessible_label().is_some_and(|text| labels.contains(&text.as_str())))
+        });
+        shown.map(|one| (one.absolute_position().x, one.size().width)).collect()
+    };
+    let swatches = columns("Swatches", &[]);
+    assert_eq!(swatches.len(), 6);
+    for pair in swatches.chunks(2) {
+        assert_eq!(Some(pair), swatches.chunks(2).next());
+    }
+    for (labels, count) in [(&["Uninstall"][..], 2), (&["Apply", "In use"][..], 3)] {
+        let found = columns("ActionButton", labels);
+        assert_eq!(found.len(), count, "{labels:?}");
+        assert!(found.iter().all(|one| Some(one) == found.first()), "{labels:?}: {found:?}");
+    }
 }
