@@ -20,7 +20,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 回覆 | `send <id> <任務> [--attach <檔案>…]` | `{id, launch}`；附件以絕對路徑接在任務後面 |
 | 執行中送出的訊息排隊：編輯、拿掉或合併幾則、換順序（省略 `--before` 是移到最後）、接著送 | `queue <id> [--edit <n> --text <文字>] [--remove <n,…>] [--merge <n,…>] [--move <n,…> [--before <n>]] [--run]` | `{id, queued: [{prompt, attachments}]}` |
 | 排隊清單展開、收成一行 | `ui queue [--collapse]` | |
-| 在終端機查看／停止／移除（連同快照） | `open <id> [--stop]`、`stop <id>`、`rm <id>` | |
+| 在終端機查看／停止（開在終端機的也能結束，等於「結束終端機，在這裡接手」）／移除（連同快照） | `open <id> [--stop]`、`stop <id>`、`rm <id>` | |
+| 從斷掉的地方接著做（狀態是「中斷」時） | `continue <id>` | `{id, launch}` |
 | 歷史對話、接續 | `history [--dir] [-n]`、`adopt <id> [--dir] [--title]`、`forget <id> [--dir]`（移到垃圾桶） | `history`：`[{id, title, preview, modified, managed}]`；`adopt`：`{id, title}` |
 | 改 session 標題（側欄右鍵「重新命名」） | `rename <id> <標題>` | `{id, title}` |
 | 每次送出訊息前的快照（git 裡的 `refs/agent-management/<id>/`）與每一回合的改動；有改動的回合給 commit，用 `git show <hash>` 看 | `snapshots <id>` | `[{changes, title, message, when}]` |

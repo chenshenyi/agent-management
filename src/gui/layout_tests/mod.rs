@@ -9,6 +9,7 @@ mod quick;
 mod scan;
 mod settings;
 mod tabs;
+mod terminal;
 
 use std::cell::RefCell;
 use std::rc::Rc;

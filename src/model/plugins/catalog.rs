@@ -46,7 +46,7 @@ pub const PLUGINS: [Plugin; 27] = [
         msg("Open with"),
         msg("Take over conversations in a terminal; open folders and files in the apps you choose"),
         &[msg("Core"), msg("Terminal")],
-        &["src/actions/session/open.rs"],
+        &["src/actions/session/open.rs", "src/actions/session/attach.rs", "src/gui/main/handover.rs"],
     ),
     plugin(
         "past",

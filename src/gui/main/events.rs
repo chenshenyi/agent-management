@@ -120,7 +120,7 @@ pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
     });
 }
 
-fn announce(gui: &Gui, launch: Launch) {
+pub fn announce(gui: &Gui, launch: Launch) {
     if launch == Launch::Untrusted {
         gui.say(tr("This folder is not trusted in Claude Code yet, so it opens in a terminal. Once you trust it, sessions run in the background."));
     }

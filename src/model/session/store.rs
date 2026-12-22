@@ -347,9 +347,10 @@ impl Store {
 
     pub fn state(&self, id: &str) -> Outcome<State> {
         let holder = self.holder(id)?.map(|holder| holder.mode);
-        let state = State::derive(holder, self.exit(id)?.as_ref());
+        let exit = self.exit(id)?;
+        let state = State::derive(holder, exit.as_ref());
         // 沒給過背景任務就沒有「中斷」可言
-        let idle = state == State::Interrupted && !self.data_directory(id).join(PROMPT).exists();
+        let idle = state == State::Interrupted && exit.is_none() && !self.data_directory(id).join(PROMPT).exists();
         if state == State::Running && self.waiting_until(id).is_some() {
             return Ok(State::WaitingLimit);
         }

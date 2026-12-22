@@ -1,6 +1,7 @@
 //! 開新 session、交代任務、移除 session。session 只記工作目錄，不建立也不刪除 worktree。
 
 pub mod approval;
+pub mod attach;
 pub mod open;
 pub mod past;
 pub mod queue;
@@ -20,6 +21,7 @@ use uuid::Uuid;
 use super::Context;
 use crate::model::session::FORMAT_VERSION;
 use crate::model::session::Session;
+use crate::model::session::State;
 use crate::model::session::claude;
 use crate::model::session::queue::Queued;
 use crate::system::claude::supports;
@@ -217,6 +219,16 @@ pub fn dispatch(context: &Context, session: &Session, prompt: &str, attachments:
     }
     let message = Queued { prompt: prompt.to_owned(), attachments: checked_attachments(attachments)? };
     queue::submit(context, session, message)
+}
+
+const CARRY_ON: Msg = msg("You were cut off before you finished. Please finish what is left.");
+
+/// 上一輪被切斷（停止，或終端機關掉）時，在背景接著做
+pub fn carry_on(context: &Context, session: &Session) -> Outcome<Launch> {
+    if context.store.state(&session.id)? != State::Interrupted {
+        return Err(Problem::Refused(tr("The last turn was not cut off; send a message instead").to_owned()));
+    }
+    dispatch(context, session, CARRY_ON.tr(), &[])
 }
 
 fn send_now(context: &Context, session: &Session, prompt: &str, attachments: &[PathBuf]) -> Outcome<Launch> {

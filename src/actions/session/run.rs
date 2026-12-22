@@ -61,6 +61,8 @@ pub fn start(context: &Context, session: &Session, prompt: &str) -> Outcome {
     let reaper = thread::spawn(move || child.wait());
     for _ in 0..WAIT_ATTEMPTS {
         if store.holder(&session.id)?.is_some() || store.exit(&session.id)?.is_some() {
+            // 信任提示選了離開而留下的那句：已經改在這裡做，下次開終端機不能再送一次
+            store.set_pending(&session.id, None)?;
             return Ok(());
         }
         if reaper.is_finished() {
@@ -102,7 +104,7 @@ pub fn execute(context: &Context, id: &str) -> Outcome {
                     .append_log(&session.id, &trf!("The queued message was not sent: {problem}", problem))?,
             }
         }
-        context.store.save_exit(&session.id, &Exit { code, denied: denied.clone() })?;
+        context.store.save_exit(&session.id, &Exit { code, denied: denied.clone(), cut: false })?;
         // 放掉鎖才能開終端機接手
         drop(lease);
         break (result, denied);

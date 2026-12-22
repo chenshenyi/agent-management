@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::actions::config;
 use crate::actions::session::queue::Chosen;
-use crate::actions::session::{Launch, approval};
+use crate::actions::session::{Launch, approval, attach};
 use crate::actions::session::{open as terminal, past, run as headless};
 use crate::actions::{Context, commands, session, snapshot, usage};
 use crate::cli::output::Output;
@@ -76,6 +76,14 @@ pub fn new(context: &Context, output: Output, new: New) -> Outcome {
 pub fn send(context: &Context, output: Output, id: &str, prompt: &str, attach: &[PathBuf]) -> Outcome {
     let found = context.store.find(id)?;
     let (name, note) = launched(Some(session::dispatch(context, &found, prompt, attach)?));
+    let lines: Vec<String> = note.map(str::to_owned).into_iter().collect();
+    output.emit(&json!({ "id": found.id, "launch": name }), &lines);
+    Ok(())
+}
+
+pub fn carry_on(context: &Context, output: Output, id: &str) -> Outcome {
+    let found = context.store.find(id)?;
+    let (name, note) = launched(Some(session::carry_on(context, &found)?));
     let lines: Vec<String> = note.map(str::to_owned).into_iter().collect();
     output.emit(&json!({ "id": found.id, "launch": name }), &lines);
     Ok(())
@@ -381,7 +389,7 @@ pub fn run(context: &Context, id: &str) -> Outcome {
 }
 
 pub fn attach(context: &Context, id: &str) -> Outcome {
-    terminal::attach(context, id)
+    attach::run(context, id)
 }
 
 /// 把回報送給開發本程式的 session

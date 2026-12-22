@@ -76,6 +76,8 @@ struct Gui {
     started: Cell<Option<Instant>>,
     spent: Cell<Duration>,
     working: Cell<bool>,
+    /// 使用者按了「結束終端機，在這裡接手」，狀態還沒更新：更新後把游標放進輸入框
+    taking_over: Cell<bool>,
     /// 選取換了、還沒做完後續（資料夾頁、右側欄）
     pending_selection: Cell<bool>,
     /// 要附在下一個任務後面的檔案與圖片（session 頁與開啟 session 對話框共用）
@@ -392,6 +394,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         started: Cell::default(),
         spent: Cell::default(),
         working: Cell::default(),
+        taking_over: Cell::default(),
         pending_selection: Cell::default(),
         attachments: RefCell::default(),
         quotes: RefCell::default(),

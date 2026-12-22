@@ -18,19 +18,6 @@ use am_core::trf;
 /// 沒取名字時用內容的第一行，最長幾個字
 const NAME_LIMIT: usize = 40;
 
-/// 成功後關掉 macOS「終端機」的那個視窗：腳本結束後它預設留著。視窗裡還有別的分頁就不關
-const CLOSE: &str = r#"on run argv
-delay 0.5
-tell application "Terminal"
-repeat with one in windows
-if (count of tabs of one) is 1 and tty of tab 1 of one is item 1 of argv then
-close one saving no
-return
-end if
-end repeat
-end tell
-end run"#;
-
 fn key(directory: &Path) -> Outcome<PathBuf> {
     fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))
 }
@@ -198,7 +185,7 @@ fn terminal_script(command: &str, close: bool) -> String {
             "if [ \"$code\" -eq 0 ]; then\n\
              [ \"$TERM_PROGRAM\" = Apple_Terminal ] && \
              (nohup /usr/bin/osascript -e {} \"$(tty)\" </dev/null >/dev/null 2>&1 &)\nexit 0\nfi\n",
-            quote(CLOSE)
+            quote(session::attach::CLOSE)
         )
     } else {
         String::new()

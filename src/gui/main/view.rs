@@ -80,6 +80,7 @@ fn detail(shown: Shown) -> Detail {
         effort: effort.into(),
         running: matches!(state, State::Running | State::WaitingLimit | State::Asking),
         in_terminal: state == State::InTerminal,
+        cut: state == State::Interrupted,
         ..Detail::default()
     };
     detail.notice = log.into();

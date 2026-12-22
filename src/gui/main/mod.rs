@@ -8,6 +8,7 @@ pub mod events;
 pub mod external;
 pub mod features;
 pub mod filters;
+mod handover;
 pub mod monitors;
 pub mod queue;
 pub mod view;
@@ -31,5 +32,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     drag::bind(window, gui);
     queue::bind(window, gui);
     events::bind(window, gui);
+    handover::bind(window, gui);
     native::bind(window, gui);
 }

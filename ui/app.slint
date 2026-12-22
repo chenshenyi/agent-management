@@ -92,6 +92,16 @@ export component AppWindow inherits Window {
         session.clear();
     }
 
+    // 接著做被切斷的那一輪
+    callback carry-on();
+    // 結束終端機那一邊，在這裡接手
+    callback take-over();
+    // 選著的 session 從終端機回來了
+    callback returned();
+    public function focus-reply() {
+        session.focus-reply();
+    }
+
     // 把文字接到 session 輸入框後面
     public function compose(text: string) {
         session.append(text);
@@ -230,6 +240,9 @@ export component AppWindow inherits Window {
                     decide(request, allow) => {
                         root.decide(request, allow);
                     }
+                    carry-on => { root.carry-on(); }
+                    take-over => { root.take-over(); }
+                    returned => { root.returned(); }
                     unqueue(position, text) => {
                         root.unqueue(position, text);
                     }

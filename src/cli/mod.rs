@@ -76,7 +76,9 @@ enum Action {
         #[arg(long)]
         stop: bool,
     },
-    /// Stop a background run
+    /// Pick up a turn that was cut off (stopped, or its terminal was closed), in the background
+    Continue { id: String },
+    /// Stop a background run, or end the terminal it is open in, so you can go on here
     Stop { id: String },
     #[command(flatten)]
     Answer(session::Decision),
@@ -253,6 +255,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Send { id, prompt, attach } => session::send(context, output, &id, &prompt, &attach),
         Action::Queue { id, change } => session::queue(context, output, &id, change),
         Action::Open { id, stop } => session::open(context, &id, stop),
+        Action::Continue { id } => session::carry_on(context, output, &id),
         Action::Stop { id } => session::stop(context, &id),
         Action::Answer(action) => session::answer(context, action),
         Action::Rm { id } => session::remove(context, &id),

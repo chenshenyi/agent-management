@@ -106,4 +106,8 @@
 
 - 2026-12-22（Slint 1.19.1）：`@tr` 可以接執行時的翻譯（`gui/locale.rs`），換語系後要叫它更新，畫面上的 `@tr` 才重算；Rust 設進屬性的字不會自己變。
 
+- 2026-12-22（claude 2.1.355，用本機假 API 測）：互動模式收到 SIGHUP（關掉終端機視窗）約 0.35 秒結束，SIGTERM 約 0.6 秒；都不會在紀錄裡留下寫到一半的回覆。
+  SIGTERM 時終端機的輸出要有人讀，否則卡住不結束。`claude agents --json` 在它結束後馬上就沒有那段對話。
+  紀錄裡 `stop_reason` 是 `end_turn`／`stop_sequence` 才是做完；接續時 Claude Code 會自己補一則 `model: "<synthetic>"` 的「No response requested.」。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

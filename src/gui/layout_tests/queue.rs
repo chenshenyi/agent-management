@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle as _, LogicalPosition, Model as _, SharedString};
+use slint::{ComponentHandle as _, LogicalPosition, Model as _, ModelRc, SharedString, VecModel};
 
 use super::window;
 use crate::gui::main::queue;
@@ -14,6 +14,10 @@ use crate::gui::ui::{AppWindow, Detail, QueuePick, QueuedMessage};
 
 fn message(text: &str) -> QueuedMessage {
     QueuedMessage { summary: text.into(), text: text.into(), ..QueuedMessage::default() }
+}
+
+pub fn one(text: &str) -> ModelRc<QueuedMessage> {
+    ModelRc::new(VecModel::from(vec![message(text)]))
 }
 
 fn show(window: &AppWindow, texts: &[&str]) {

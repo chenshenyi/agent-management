@@ -239,6 +239,8 @@ export struct Detail {
     effort: string,
     running: bool,
     in-terminal: bool,
+    // 上一輪沒做完就停了
+    cut: bool,
     // 失敗或需要確認時的原因或記錄
     notice: string,
     // 排隊中的訊息，先送的在前

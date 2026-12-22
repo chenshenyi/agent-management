@@ -31,6 +31,28 @@ component Section inherits Card {
     }
 }
 
+// 輸入框上面的一行說明，加一顆按鈕
+component Notice inherits Card {
+    in property <string> text;
+    in property <string> action;
+    callback clicked();
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 12px;
+        Caption {
+            horizontal-stretch: 1;
+            text: root.text;
+            vertical-alignment: center;
+        }
+        if root.action != "": ActionButton {
+            text: root.action;
+            kind: ButtonStyle.primary;
+            y: (parent.height - self.height) / 2;
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
 export component DetailPane inherits Rectangle {
     in property <Detail> detail;
     // 正在把訊息交出去（還沒看到狀態變成執行中）
@@ -38,6 +60,9 @@ export component DetailPane inherits Rectangle {
     // 空字串是接著送排隊中的訊息
     callback decide(string, bool);
     callback send(string);
+    callback carry-on();
+    callback take-over();
+    callback returned();
     // 第幾則、看到的內容
     callback unqueue(int, string);
     // 第幾則、原本的內容、改成什麼
@@ -61,6 +86,21 @@ export component DetailPane inherits Rectangle {
     public function clear() {
         follow-up.text = "";
         Completion.close();
+    }
+
+    public function focus-reply() {
+        follow-up.focus();
+    }
+
+    // 同一個 session 從「終端機中」變成可以用；換選別的 session 不算
+    private property <string> away;
+    private property <string> whereabouts: root.detail.id + (root.detail.in-terminal ? "/away" : "");
+    changed whereabouts => {
+        let back = root.away != "" && root.away == root.detail.id && !root.detail.in-terminal;
+        root.away = root.detail.in-terminal ? root.detail.id : "";
+        if (back) {
+            root.returned();
+        }
     }
 
     // 把引用接到輸入框後面
@@ -155,6 +195,19 @@ export component DetailPane inherits Rectangle {
                     }
                 }
             }
+        }
+
+        if root.detail.in-terminal: Notice {
+            text: @tr("This conversation is open in a terminal. Close that window to go on here; a turn still in progress there is cut off.");
+            action: @tr("End it and go on here");
+            clicked => { root.take-over(); }
+        }
+
+        if root.detail.cut && !root.sending: Notice {
+            text: @tr("The agent was cut off before it finished. What it was still writing is not in the record.");
+            // 還有排隊的就用送出鈕接著送
+            action: root.detail.queued.length == 0 ? @tr("Pick up where it left off") : "";
+            clicked => { root.carry-on(); }
         }
 
         if Completion.heading != "": CompletionList {

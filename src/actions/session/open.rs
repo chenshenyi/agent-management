@@ -10,13 +10,10 @@ use std::time::{Duration, SystemTime};
 
 use jiff::Timestamp;
 
-use crate::actions::approval::SESSION_ENV;
 use crate::actions::{Context, config, executable};
-use crate::model::session::Exit;
 use crate::model::session::Mode;
 use crate::model::session::Session;
-use crate::model::session::claude::{self, quote};
-use crate::system::claude::supports;
+use crate::model::session::claude::quote;
 use crate::system::config::SCRIPT_PLACEHOLDER;
 use am_core::locale::tr;
 use am_core::paths::{self, Local};
@@ -27,13 +24,13 @@ const SCRIPT: &str = "open.command";
 const WAIT_STEP: Duration = Duration::from_millis(50);
 const WAIT_ATTEMPTS: u32 = 100;
 
-/// 停止背景執行中的 session；沒在跑時什麼都不做
+/// 停下來，等到真的結束、可以在這裡接著用為止：背景執行的停掉，開在終端機裡的結束那一邊。沒人在用時什麼都不做
 pub fn stop(context: &Context, session: &Session) -> Outcome {
     let Some(holder) = context.store.holder(&session.id)? else {
         return Ok(());
     };
     if holder.mode == Mode::Terminal {
-        return Err(Problem::Refused(tr("This session is open in a terminal; end it there").to_owned()));
+        return end_terminal(context, session, &holder.pid.to_string());
     }
     // claude 收到 TERM 後還要一會兒才結束；整組都不見了才能接手，否則兩邊同時寫同一段對話
     let group = format!("-{}", holder.pid);
@@ -49,7 +46,21 @@ pub fn stop(context: &Context, session: &Session) -> Outcome {
     Err(Problem::Fatal(tr("Could not stop the background run").to_owned()))
 }
 
-/// 對行程群組送訊號；群組已經不存在時回傳 `false`
+/// 請終端機裡的 `attach` 結束 claude 並收尾，做完才放開鎖
+fn end_terminal(context: &Context, session: &Session, pid: &str) -> Outcome {
+    signal_group("TERM", pid)?;
+    // `attach` 自己最多等幾秒才強制結束 claude，這裡等得比它久
+    for _ in 0..WAIT_ATTEMPTS.saturating_mul(2) {
+        if context.store.holder(&session.id)?.is_none() {
+            // 更新前開的終端機不會收尾，claude 可能還在；這時說清楚，不讓兩邊同時寫
+            return super::past::ensure_idle(context, &session.id);
+        }
+        thread::sleep(WAIT_STEP);
+    }
+    Err(Problem::Fatal(tr("The terminal did not end; close its window yourself").to_owned()))
+}
+
+/// 對行程群組（`-編號`）或一個行程送訊號；群組已經不存在時回傳 `false`
 pub(in crate::actions) fn signal_group(signal: &str, group: &str) -> Outcome<bool> {
     Command::new("/bin/kill")
         .args(["-s", signal, "--", group])
@@ -163,34 +174,4 @@ pub fn copy_path(directory: &Path) -> Outcome<String> {
     }
     let status = child.wait().map_err(|error| Problem::Fatal(trf!("Could not copy: {error}", error)))?;
     if status.success() { Ok(text) } else { Err(Problem::Fatal(tr("Could not copy").to_owned())) }
-}
-
-/// `attach` 子命令：在目前的終端機接手對話，直到 claude 結束
-pub fn attach(context: &Context, id: &str) -> Outcome {
-    let session = context.store.find(id)?;
-    let _lease = context.store.acquire(&session.id, Mode::Terminal)?;
-    // 接手就是要來確認的，之前被拒絕的提醒到此為止
-    if let Some(exit) = context.store.exit(&session.id)?.filter(|one| !one.denied.is_empty()) {
-        context.store.save_exit(&session.id, &Exit { denied: Vec::new(), ..exit })?;
-    }
-    let config = &claude::for_session(&config::config_for(context, &session.directory).claude, &session);
-    let exists = claude::conversation_exists(&context.local.home, &session.id);
-    let prompt = context.store.pending(&session.id);
-    let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
-    let mut command = paths::command(&config.program);
-    // 外掛旗標要在 `--` 之前
-    super::launch_extras(&mut command, context, &config.program);
-    command
-        .args(claude::terminal_args(config, &session.id, exists, prompt.as_deref(), stable))
-        .current_dir(&session.directory)
-        .env_remove("CLAUDECODE")
-        .env(SESSION_ENV, &session.id);
-    let status = command.status();
-    // 對話沒建起來（例：信任提示選了離開）就留著，下次開啟再帶一次
-    if claude::conversation_exists(&context.local.home, &session.id) {
-        context.store.set_pending(&session.id, None)?;
-    }
-    status
-        .map(drop)
-        .map_err(|error| Problem::Fatal(trf!("Could not run {program}: {error}", program = config.program, error)))
 }

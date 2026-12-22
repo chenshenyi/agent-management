@@ -4,6 +4,7 @@ pub mod claude;
 pub mod queue;
 pub mod store;
 
+use std::ops::Not;
 use std::path::PathBuf;
 
 use am_core::locale::tr;
@@ -14,7 +15,7 @@ use serde::{Deserialize, Serialize};
 pub const PROVIDER: &str = "claude";
 
 /// 狀態檔的格式版本（docs/formats.md）
-pub const FORMAT_VERSION: u32 = 7;
+pub const FORMAT_VERSION: u32 = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {
@@ -56,13 +57,16 @@ pub enum Mode {
     Terminal,
 }
 
-/// 無頭執行結束的紀錄
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// 最近一段（背景執行，或在終端機裡）怎麼結束的
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Exit {
     pub code: Option<i32>,
     /// 背景執行時因為需要確認而被拒絕的動作（例：`WebFetch：https://…`）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub denied: Vec<String>,
+    /// 終端機關掉時 agent 還沒做完
+    #[serde(default, skip_serializing_if = "Not::not")]
+    pub cut: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,6 +96,7 @@ impl State {
         }
         match exit {
             Some(one) if !one.denied.is_empty() => Self::NeedsApproval,
+            Some(one) if one.cut => Self::Interrupted,
             Some(Exit { code: Some(0), .. }) => Self::Done,
             Some(_) => Self::Failed,
             None => Self::Interrupted,
@@ -141,10 +146,12 @@ mod tests {
             (None, Some(1), State::Failed),
             (None, None, State::Interrupted),
         ];
-        let denied = Exit { code: Some(0), denied: vec!["WebFetch: https://example.com".to_owned()] };
+        let denied = Exit { code: Some(0), denied: vec!["WebFetch: https://example.com".to_owned()], cut: false };
+        let cut = Exit { cut: true, ..Exit::default() };
+        assert_eq!(State::derive(None, Some(&cut)), State::Interrupted);
         assert_eq!(State::derive(None, Some(&denied)), State::NeedsApproval);
         for (holder, code, expected) in cases {
-            let exit = code.map(|code| Exit { code: Some(code), denied: Vec::new() });
+            let exit = code.map(|code| Exit { code: Some(code), ..Exit::default() });
             assert_eq!(State::derive(holder, exit.as_ref()), expected, "{holder:?} {code:?}");
         }
     }
