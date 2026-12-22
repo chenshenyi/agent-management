@@ -8,10 +8,10 @@ use super::super::Gui;
 use super::super::main::view::{list, short};
 use super::super::ui::{AppWindow, PageRow, Settings, WorktreeLine};
 use crate::actions::config::{self, Folder};
-use crate::model::settings::PAGES;
+use crate::model::settings::{PAGES, PLUGIN_GROUP, PLUGIN_PAGES};
 
 /// 只在全域看得到的分頁
-const GLOBAL_PAGES: [&str; 5] = ["plugins", "theme", "market", "roots", "about"];
+const GLOBAL_PAGES: [&str; 7] = ["plugins", "core", "highlight", "theme", "market", "roots", "about"];
 
 /// 分頁清單；在資料夾模式停在全域分頁時換到第一個
 pub fn pages(window: &AppWindow, folder: Option<&Path>) {
@@ -19,7 +19,12 @@ pub fn pages(window: &AppWindow, folder: Option<&Path>) {
     let shown: Vec<PageRow> = PAGES
         .iter()
         .filter(|(id, _)| folder.is_none() || !GLOBAL_PAGES.contains(id))
-        .map(|&(id, title)| PageRow { id: id.into(), title: title.into() })
+        .map(|&(id, title)| PageRow {
+            id: id.into(),
+            title: title.into(),
+            header: id == PLUGIN_GROUP,
+            child: PLUGIN_PAGES.contains(&id),
+        })
         .collect();
     if folder.is_some() && GLOBAL_PAGES.contains(&settings.get_section().as_str()) {
         settings.set_section("run".into());

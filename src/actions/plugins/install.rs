@@ -161,20 +161,26 @@ fn build(context: &Context, source: &Path, name: &str, bin: &str, market: &str) 
     remove_directory(&work)
 }
 
-pub fn uninstall(context: &Context, name: &str) -> Outcome {
-    let using = dependents(context, name);
-    if !using.is_empty() {
-        return Err(Problem::Refused(format!("{} 依賴 {name}，先解除安裝它們", using.join("、"))));
+/// 解除安裝幾個：有一個裝不掉（沒裝、清單外的還依賴它）就都不動
+pub fn uninstall(context: &Context, names: &[String]) -> Outcome {
+    let all = installed(context);
+    let mut enable = names.to_vec();
+    for name in names {
+        let using: Vec<String> = dependents(context, name).into_iter().filter(|one| !names.contains(one)).collect();
+        if !using.is_empty() {
+            return Err(Problem::Refused(format!("{} 依賴 {name}，先解除安裝它們", using.join("、"))));
+        }
+        let one = all
+            .iter()
+            .find(|one| one.manifest.name == *name)
+            .ok_or_else(|| Problem::Refused(format!("沒有裝 {name}")))?;
+        enable.extend(one.manifest.replaces.clone().filter(|_| one.restore));
     }
-    let one = installed(context)
-        .into_iter()
-        .find(|one| one.manifest.name == name)
-        .ok_or_else(|| Problem::Refused(format!("沒有裝 {name}")))?;
-    remove_directory(&home(context, name))?;
-    remove_directory(&data(context, name))?;
-    mark_changed(context)?;
-    if let Some(id) = one.manifest.replaces.as_ref().filter(|_| one.restore) {
-        set_enabled(context, slice::from_ref(id), true)?;
+    // 停用清單裡的名字一起拿掉（不然裝回來還是停用的）；解除安裝後就不認得它了，所以先寫
+    set_enabled(context, &enable, true)?;
+    for name in names {
+        remove_directory(&home(context, name))?;
+        remove_directory(&data(context, name))?;
     }
-    Ok(())
+    mark_changed(context)
 }

@@ -24,6 +24,7 @@ fn row(name: &str, title: &str, current: bool, found: &Theme) -> ThemeRow {
         id: name.into(),
         title: title.into(),
         current,
+        removable: name != theme::DEFAULT,
         dark: list(swatches(&found.dark)),
         light: list(swatches(&found.light)),
     }

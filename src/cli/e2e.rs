@@ -83,4 +83,29 @@ mod end_to_end {
         let themes = json(root.path(), &["theme", "list", "--json"]);
         assert!(themes.to_string().contains("default"), "{themes}");
     }
+
+    #[test]
+    fn uninstalling_forgets_that_the_plugin_was_disabled() {
+        let root = TempDir::new().unwrap();
+        let installed = root.path().join("data/agent-management/plugins/installed");
+        for name in ["lang-a", "lang-b"] {
+            fs::create_dir_all(installed.join(name)).unwrap();
+            let manifest = serde_json::json!({ "name": name, "title": name, "version": "1.0.0", "protocol": 2,
+                "description": "", "level": "data", "contributes": ["language"], "language": "l.toml" });
+            let record = serde_json::json!({ "manifest": manifest, "marketplace": "m", "url": "u", "commit": "c" });
+            fs::write(installed.join(name).join("install.json"), record.to_string()).unwrap();
+        }
+        let ids = |kind: &str| {
+            let listed = json(root.path(), &["plugin", "list", "--kind", kind, "--json"]);
+            let all = listed.as_array().unwrap().iter();
+            all.filter_map(|one| one["manifest"]["name"].as_str().map(str::to_owned)).collect::<Vec<_>>()
+        };
+        assert_eq!(ids("highlight"), ["lang-a", "lang-b"]);
+        assert_eq!(ids("core"), Vec::<String>::new());
+        assert!(run(root.path(), &["plugin", "disable", "lang-a", "lang-b"]).status.success());
+        assert!(run(root.path(), &["plugin", "uninstall", "lang-a", "lang-b"]).status.success());
+        assert_eq!(ids("highlight"), Vec::<String>::new());
+        let config = fs::read_to_string(root.path().join("config/agent-management/config.toml")).unwrap();
+        assert!(!config.contains("lang-"), "{config}");
+    }
 }

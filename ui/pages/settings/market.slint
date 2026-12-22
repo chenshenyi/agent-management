@@ -1,18 +1,57 @@
-// 市集分頁：市集的加入、更新、移除，與安裝市集裡的 plugin
+// 市集分頁：管理市集的清單；點一個市集，安裝與解除安裝它裡面的 plugin
 
-import { Settings } from "state.slint";
+import { MarketRow, Settings } from "state.slint";
 import { Divider } from "row.slint";
+import { OfferCard } from "offers.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
-import { Body, Caption, Subheading, TextField } from "../../controls/field.slint";
+import { Body, Caption, Heading, Subheading, TextField } from "../../controls/field.slint";
+
+// 清單上的一個市集：整列點了打開
+component MarketLine inherits Rectangle {
+    in property <MarketRow> market;
+    background: touch.has-hover ? Theme.control : transparent;
+    accessible-role: button;
+    accessible-label: root.market.name;
+    accessible-action-default => { Settings.open-market(root.market.name); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Settings.open-market(root.market.name); }
+    }
+    HorizontalLayout {
+        padding: 10px;
+        padding-left: 16px;
+        spacing: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Text {
+                text: root.market.name;
+                color: Theme.text;
+                font-size: Theme.font-body;
+            }
+            Text {
+                text: root.market.url;
+                color: Theme.secondary;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+        Text {
+            text: "›";
+            color: Theme.tertiary;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+        }
+    }
+}
 
 export component MarketSection inherits VerticalLayout {
     spacing: 8px;
-    Caption {
+    if Settings.market == "": Caption {
         text: "市集是一個放 plugin 的 git repo。安裝前會顯示它的安全分級：只有資料、在沙箱裡執行，或完全信任。只加信得過的。";
     }
-    HorizontalLayout {
+    if Settings.market == "": HorizontalLayout {
         spacing: 8px;
         TextField {
             text: Settings.market-source;
@@ -27,78 +66,54 @@ export component MarketSection inherits VerticalLayout {
             clicked => { Settings.add-market(Settings.market-source); }
         }
     }
-    if Settings.markets.length > 0: Card {
+    if Settings.market == "" && Settings.markets.length > 0: Card {
         VerticalLayout {
-            for market[index] in Settings.markets: VerticalLayout {
+            for one[index] in Settings.markets: VerticalLayout {
                 if index > 0: Divider { }
-                HorizontalLayout {
-                    padding: 10px;
-                    padding-left: 16px;
-                    spacing: 8px;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        Body { text: market.name; }
-                        Caption { text: market.url; }
-                    }
-                    ActionButton {
-                        text: "更新";
-                        enabled: !Settings.market-busy;
-                        clicked => { Settings.update-market(market.name); }
-                    }
-                    ActionButton {
-                        text: "移除";
-                        kind: ButtonStyle.danger;
-                        enabled: !Settings.market-busy;
-                        clicked => { Settings.remove-market(market.name); }
-                    }
+                MarketLine {
+                    market: one;
                 }
             }
         }
     }
-    if Settings.offers.length > 0: Card {
-        VerticalLayout {
-            for offer[index] in Settings.offers: VerticalLayout {
-                if index > 0: Divider { }
-                HorizontalLayout {
-                    padding: 10px;
-                    padding-left: 16px;
-                    spacing: 8px;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        Body { text: offer.spec; }
-                        Caption { text: offer.description; }
-                    }
-                    ActionButton {
-                        text: offer.installed ? "重新安裝" : "安裝";
-                        enabled: !Settings.market-busy;
-                        clicked => { Settings.install-plugin(offer.spec); }
-                    }
-                }
-            }
+
+    if Settings.market != "": HorizontalLayout {
+        spacing: 8px;
+        ActionButton {
+            text: "‹ 全部市集";
+            kind: ButtonStyle.ghost;
+            clicked => { Settings.open-market(""); }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        ActionButton {
+            text: "更新";
+            enabled: !Settings.market-busy;
+            clicked => { Settings.update-market(Settings.market); }
+        }
+        ActionButton {
+            text: "移除市集";
+            kind: ButtonStyle.danger;
+            enabled: !Settings.market-busy;
+            clicked => { Settings.remove-market(Settings.market); }
         }
     }
-    if Settings.theme-offers.length > 0: Subheading {
-        text: "主題";
+    if Settings.market != "": Heading {
+        text: Settings.market;
     }
-    if Settings.theme-offers.length > 0: Card {
-        VerticalLayout {
-            for offer[index] in Settings.theme-offers: VerticalLayout {
-                if index > 0: Divider { }
-                HorizontalLayout {
-                    padding: 10px;
-                    padding-left: 16px;
-                    spacing: 8px;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        Body { text: offer.spec; }
-                        Caption { text: offer.description; }
-                    }
-                    ActionButton {
-                        text: offer.installed ? "重新安裝" : "安裝";
-                        enabled: !Settings.market-busy;
-                        clicked => { Settings.install-plugin(offer.spec); }
-                    }
-                }
+    if Settings.market != "": Caption {
+        text: Settings.market-url;
+    }
+    if Settings.market != "": VerticalLayout {
+        spacing: 8px;
+        for group in Settings.market-groups: VerticalLayout {
+            spacing: 8px;
+            Subheading {
+                text: group.title;
+            }
+            OfferCard {
+                offers: group.offers;
             }
         }
     }

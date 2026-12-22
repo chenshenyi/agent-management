@@ -80,8 +80,8 @@ pub fn run_panel_commands(gui: &Gui) {
                 }
             }
             Command::Toggle { target } => events::toggle(gui, &format!("{DIRECTORY_PREFIX}{}", target.display())),
-            Command::Settings { directory, section, plugin } => {
-                settings::show(gui, directory.as_deref(), section.as_deref(), plugin.as_deref());
+            Command::Settings { directory, section, plugin, market } => {
+                settings::show(gui, directory.as_deref(), section.as_deref(), plugin.as_deref(), market.as_deref());
             }
             Command::Rescan => gui.rescan(),
             Command::Compose { text } => quote::compose(gui, &text),

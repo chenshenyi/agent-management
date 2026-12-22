@@ -10,7 +10,7 @@ use super::super::Gui;
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, GrantRow, PluginRow, Settings};
 use super::market;
-use crate::actions::plugins::{self as installer, Installed};
+use crate::actions::plugins::{self as installer, Installed, Kind};
 use crate::model::plugins::Entry;
 use crate::model::plugins::all_tags;
 use crate::model::plugins::filtered;
@@ -21,7 +21,6 @@ use crate::model::plugins::size_text;
 use crate::model::settings::{DISABLED, SETTINGS, TAGS_PREFIX, change};
 use crate::system::config::Plugins;
 use am_core::problem::Problem;
-use am_market::external::Extension;
 use am_market::sandbox;
 
 /// tag 下拉選單的第一項
@@ -59,25 +58,28 @@ fn external_row(gui: &Gui, one: &Installed, plugins: &Plugins) -> PluginRow {
     }
 }
 
-/// 照目前的下拉選單與搜尋字重列；市集裝的排在前面
+/// 照目前的分頁、下拉選單與搜尋字重列；市集裝的排在前面
 pub fn filter(gui: &Gui, window: &AppWindow) {
     let plugins = gui.context.borrow().config.plugins.clone();
     let settings = window.global::<Settings<'_>>();
     let index = usize::try_from(settings.get_tag_index()).unwrap_or_default();
     let tag = settings.get_tags().row_data(index).filter(|_| index > 0).unwrap_or_default();
     let search = settings.get_search();
+    let page = settings.get_section();
     let query = search.trim().to_lowercase();
     let external = installer::installed(&gui.context.borrow());
     let external = external.iter().filter(|one| {
         let manifest = &one.manifest;
-        // 主題在自己的分頁
-        if manifest.contributes == [Extension::Theme] {
+        // 主題頁有自己的清單
+        let kind = Kind::of(&manifest.contributes);
+        if kind == Kind::Theme || kind.page() != page.as_str() {
             return false;
         }
         let own = plugins.tags.get(&manifest.name).unwrap_or(&manifest.tags);
         matches(&[&manifest.name, &manifest.title, &manifest.description], own, &tag, &query)
     });
-    let builtin = filtered(&plugins.tags, &tag, &search);
+    let mut builtin = filtered(&plugins.tags, &tag, &search);
+    builtin.retain(|_| page.as_str() == Kind::Core.page());
     let (optional, core): (Vec<Entry>, Vec<Entry>) = builtin.into_iter().partition(|one| removable(one.plugin.id));
     // 重列之後勾選留著；篩掉看不見的不算，才不會移除到沒看到的
     let picked = picked(&settings);
@@ -93,7 +95,7 @@ pub fn filter(gui: &Gui, window: &AppWindow) {
 }
 
 /// 清單上勾著的 plugin
-fn picked(settings: &Settings<'_>) -> BTreeSet<String> {
+pub fn picked(settings: &Settings<'_>) -> BTreeSet<String> {
     settings.get_plugins().iter().filter(|one| one.picked).map(|one| one.id.to_string()).collect()
 }
 

@@ -57,6 +57,8 @@ pub enum Command {
         section: Option<String>,
         /// 打開某個 plugin 的頁面
         plugin: Option<String>,
+        /// 打開某個市集
+        market: Option<String>,
     },
     /// 展開或收合側欄
     Sidebar {

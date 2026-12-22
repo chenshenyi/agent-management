@@ -2,37 +2,76 @@
 
 use std::rc::Rc;
 
-use slint::{ComponentHandle as _, Model as _};
+use slint::{ComponentHandle as _, Model as _, SharedString};
 
 use super::super::dialogs::{Confirm, ask_confirm, open};
 use super::super::main::view::list;
-use super::super::ui::{AppWindow, DialogKind, Dialogs, MarketRow, OfferRow, PermissionRow, Settings};
+use super::super::ui::{AppWindow, DialogKind, Dialogs, MarketRow, OfferGroup, OfferRow, PermissionRow, Settings};
 use super::super::{Gui, addons};
+use super::plugins;
 use crate::actions::Context;
-use crate::actions::plugins::{self as market, Consent};
+use crate::actions::plugins::{self as market, Consent, Kind};
 use am_market::external::Level;
 use am_market::sandbox;
 
+/// 市集清單、打開的那個市集，與目前分頁那一類還沒裝的
 pub fn fill(gui: &Gui, window: &AppWindow) {
     let context = gui.context.borrow();
     let installed = market::by_name(&context);
     let known = market::marketplaces(&context).unwrap_or_default();
-    let (mut offers, mut theme_offers) = (Vec::new(), Vec::new());
+    let settings = window.global::<Settings<'_>>();
+    let page = settings.get_section();
+    let opened = settings.get_market();
+    let url = known.iter().find(|one| one.name == opened.as_str()).map(|one| one.url.clone());
+    // 打開的市集被移除了就回清單
+    if url.is_none() {
+        settings.set_market(SharedString::new());
+    }
+    let mut offers = Vec::new();
+    let mut groups = Kind::ALL.map(|kind| (kind, Vec::new()));
     for one in &known {
         for listed in market::listed(&context, &one.name).unwrap_or_default() {
+            let found = installed.get(&listed.name);
+            let kind = Kind::of_category(&listed.category);
             let row = OfferRow {
-                installed: installed.contains_key(&listed.name),
+                // 別的市集的同名 plugin 不算：解除安裝會刪錯
+                installed: found.is_some_and(|have| have.marketplace == one.name),
                 spec: format!("{}@{}", listed.name, one.name).into(),
-                description: listed.description.clone().into(),
+                name: listed.name.into(),
+                description: listed.description.into(),
             };
-            if listed.category == "theme" { theme_offers.push(row) } else { offers.push(row) }
+            if found.is_none() && kind.page() == page.as_str() {
+                offers.push(row.clone());
+            }
+            if one.name == opened.as_str()
+                && let Some((_, rows)) = groups.iter_mut().find(|(wanted, _)| *wanted == kind)
+            {
+                rows.push(row);
+            }
         }
     }
-    let settings = window.global::<Settings<'_>>();
     settings.set_offers(list(offers));
-    settings.set_theme_offers(list(theme_offers));
+    let groups = groups.into_iter().filter(|(_, rows)| !rows.is_empty());
+    let groups = groups.map(|(kind, rows)| OfferGroup { title: kind.title().into(), offers: list(rows) });
+    settings.set_market_groups(list(groups.collect()));
+    settings.set_market_url(url.unwrap_or_default().into());
     let markets = known.iter().map(|one| MarketRow { name: one.name.as_str().into(), url: one.url.as_str().into() });
     settings.set_markets(list(markets.collect()));
+}
+
+/// 打開一個市集（空的回清單）
+pub fn open_market(gui: &Gui, window: &AppWindow, name: &str) {
+    window.global::<Settings<'_>>().set_market(name.into());
+    fill(gui, window);
+}
+
+/// 解除安裝一個或幾個，在背景做
+fn uninstall(gui: &Gui, window: &AppWindow, names: Vec<String>) {
+    start(gui, window, "解除安裝中…", move |context| {
+        market::uninstall(context, &names)
+            .map(|()| format!("已解除安裝 {}", names.join("、")))
+            .map_err(|one| one.to_string())
+    });
 }
 
 fn say(window: &AppWindow, message: &str) {
@@ -127,11 +166,15 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             market::remove(context, &name).map(|()| format!("已移除市集 {name}")).map_err(|one| one.to_string())
         });
     });
-    on!(on_uninstall_plugin, |target, shown, name| {
-        let name = name.to_string();
-        start(&target, &shown, "解除安裝中…", move |context| {
-            market::uninstall(context, &name).map(|()| format!("已解除安裝 {name}")).map_err(|one| one.to_string())
-        });
+    on!(on_uninstall_plugin, |target, shown, name| uninstall(&target, &shown, vec![name.to_string()]));
+    on!(on_open_market, |target, shown, name| open_market(&target, &shown, &name));
+    let target = Rc::clone(gui);
+    window.global::<Settings<'_>>().on_uninstall_picked(move || {
+        if let Some(shown) = target.window.upgrade() {
+            let names = plugins::picked(&shown.global::<Settings<'_>>()).into_iter().collect();
+            plugins::pick(&shown, None, false);
+            uninstall(&target, &shown, names);
+        }
     });
     on!(on_install_plugin, |target, shown, spec| confirm_install(&target, &shown, &spec));
 }

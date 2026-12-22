@@ -17,7 +17,9 @@ use super::main::events::DIRECTORY_PREFIX;
 use super::main::view::{list, short};
 use super::main::{cards, external};
 use super::ui::{AppWindow, RootRow, Settings};
+use crate::actions::plugins::Kind;
 use crate::actions::{config, worktree};
+use crate::model::settings::PLUGIN_GROUP;
 use crate::system::config::{Change, Config, apply};
 use am_core::problem::{Outcome, Problem};
 
@@ -61,8 +63,8 @@ pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
 }
 
 /// 打開設定頁。`section` 是分頁（不給維持上次的）；帶 `directory` 改那個資料夾的設定，
-/// 帶 `plugin` 停在那個 plugin 的頁面
-pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: Option<&str>) {
+/// 帶 `plugin` 停在那個 plugin 的頁面，帶 `market` 打開那個市集
+pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: Option<&str>, market: Option<&str>) {
     let Some(window) = gui.window.upgrade() else {
         return;
     };
@@ -72,14 +74,25 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
     if !opened || directory.is_some() || plugin.is_some() {
         gui.settings_target.replace(directory.map(Path::to_path_buf));
     }
-    if let Some(wanted) = plugin.map(|_| "plugins").or(section) {
+    let before = settings.get_section();
+    let of_plugin = plugin.map(|id| Kind::of_id(&gui.context.borrow(), id).page());
+    if let Some(wanted) = of_plugin.or(section) {
+        let wanted = if wanted == PLUGIN_GROUP { Kind::Core.page() } else { wanted };
         settings.set_section(wanted.into());
     }
+    // 換分頁時上一頁的搜尋與篩選不帶過去
+    if settings.get_section() != before {
+        settings.set_search(SharedString::new());
+        settings.set_tag_index(0);
+    }
+    settings.set_market(market.unwrap_or_default().into());
     settings.set_message(SharedString::new());
     window.set_page(PAGE_SETTINGS);
     // 已經在設定頁、層級沒換時不重填整頁，沒儲存的改動才不會掉
     let outcome = if opened && directory.is_none() {
         folder::fill(gui, &window);
+        plugins::fill(gui, &window);
+        themes::fill(gui, &window);
         fill_workspace(gui, &window)
     } else {
         fill(gui, &window)
@@ -221,6 +234,7 @@ pub fn market_changed(gui: &Gui, outcome: Result<String, String>) {
     settings.set_market_busy(false);
     settings.set_message(message.as_str().into());
     plugins::fill(gui, &window);
+    themes::fill(gui, &window);
     // 已經離開設定頁的話，在主畫面告訴使用者
     if window.get_page() != PAGE_SETTINGS {
         gui.say(&message);
@@ -247,7 +261,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         if shown.get_page() == PAGE_SETTINGS {
             close(&target, &shown);
         } else {
-            show(&target, None, None, None);
+            show(&target, None, None, None, None);
         }
     });
     on!(window, on_deselect, |target, shown| {
@@ -262,7 +276,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(settings, on_remove_worktree, |target, shown, path| remove_worktree(&target, &shown, &path));
     on!(settings, on_save, |target, shown| save(&target, &shown));
     on!(settings, on_reload, |target, shown| finish(&target, &shown, Ok(()), ""));
-    on!(settings, on_show_section, |target, _shown, section| show(&target, None, Some(&section), None));
+    on!(settings, on_show_section, |target, _shown, section| show(&target, None, Some(&section), None, None));
     on!(settings, on_filter_plugins, |target, shown| {
         plugins::filter(&target, &shown);
     });

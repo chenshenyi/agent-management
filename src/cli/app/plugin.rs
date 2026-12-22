@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::market;
 use crate::actions::plugins as installer;
-use crate::actions::plugins::Consent;
+use crate::actions::plugins::{Consent, Kind};
 use crate::actions::{Context, plugins};
 use crate::cli::output::Output;
 use crate::model::plugins::Entry;
@@ -28,6 +28,9 @@ pub enum Plugin {
         /// 名稱、說明、id 或 tag 含這段文字
         #[arg(long)]
         search: Option<String>,
+        /// 只列一類：設定頁 Plugins 底下的分頁
+        #[arg(long)]
+        kind: Option<Kind>,
     },
     /// 一個 plugin 的說明與它的設定
     Show { id: String },
@@ -61,8 +64,11 @@ pub enum Plugin {
     Grant { name: String, permission: String },
     /// 收回權限
     Revoke { name: String, permission: String },
-    /// 解除安裝外部 plugin
-    Uninstall { name: String },
+    /// 解除安裝外部 plugin（可以一次給幾個）
+    Uninstall {
+        #[arg(required = true)]
+        names: Vec<String>,
+    },
     /// 外部 plugin 狀態列那一格的內容
     Status { name: String },
     /// 按外部 plugin 的一個動作
@@ -96,15 +102,19 @@ fn value(context: &Context, entry: &Entry) -> Value {
 }
 
 /// 內建的與市集裝的，用同一套 tag 篩選與搜尋
-fn list(context: &Context, output: Output, tag: Option<&str>, search: Option<&str>) {
+fn list(context: &Context, output: Output, tag: Option<&str>, search: Option<&str>, kind: Option<Kind>) {
     let tags = &context.config.plugins.tags;
     let (wanted, search) = (tag.unwrap_or_default(), search.unwrap_or_default());
-    let found = filtered(tags, wanted, search);
+    let mut found = filtered(tags, wanted, search);
+    found.retain(|_| kind.is_none_or(|one| one == Kind::Core));
     let query = search.trim().to_lowercase();
     let external: Vec<installer::Installed> = installer::installed(context)
         .into_iter()
         .filter(|one| {
             let manifest = &one.manifest;
+            if kind.is_some_and(|only| only != Kind::of(&manifest.contributes)) {
+                return false;
+            }
             let own = tags.get(&manifest.name).unwrap_or(&manifest.tags);
             matches(&[&manifest.name, &manifest.title, &manifest.description], own, wanted, &query)
         })
@@ -126,7 +136,7 @@ fn list(context: &Context, output: Output, tag: Option<&str>, search: Option<&st
 pub fn run(context: &Context, output: Output, action: Plugin) -> Outcome {
     let tags = &context.config.plugins.tags;
     match action {
-        Plugin::List { tag, search } => list(context, output, tag.as_deref(), search.as_deref()),
+        Plugin::List { tag, search, kind } => list(context, output, tag.as_deref(), search.as_deref(), kind),
         Plugin::Show { id } => {
             let found = filtered(tags, "", "")
                 .into_iter()
@@ -150,7 +160,7 @@ pub fn run(context: &Context, output: Output, action: Plugin) -> Outcome {
         }
         Plugin::Grant { name, permission } => installer::set_grant(context, &name, &permission, true)?,
         Plugin::Revoke { name, permission } => installer::set_grant(context, &name, &permission, false)?,
-        Plugin::Uninstall { name } => installer::uninstall(context, &name)?,
+        Plugin::Uninstall { names } => installer::uninstall(context, &names)?,
         Plugin::Status { name } => return market::status(context, output, &name),
         Plugin::Action { name, action } => return market::act(context, output, &name, &action),
         Plugin::Card { name, dir } => return market::card(context, output, &name, &dir),

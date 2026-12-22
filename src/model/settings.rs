@@ -33,18 +33,24 @@ pub enum Kind {
 }
 
 /// 設定頁的分頁（右側欄列出來的）：代號與名稱
-pub const PAGES: [(&str, &str); 10] = [
+pub const PAGES: [(&str, &str); 12] = [
     ("terminal", "終端機"),
     ("run", "背景執行"),
     ("commit", "Commit 訊息"),
     ("open", "開啟方式"),
     ("plugins", "Plugins"),
+    ("core", "核心 plugin"),
+    ("highlight", "語法上色"),
     ("theme", "主題"),
     ("market", "市集"),
     ("worktree", "Worktree 位置"),
     ("roots", "匯入的資料夾"),
     ("about", "關於"),
 ];
+
+/// `plugins` 是這幾頁的群組標題，打開它是第一頁
+pub const PLUGIN_GROUP: &str = "plugins";
+pub const PLUGIN_PAGES: [&str; 3] = ["core", "highlight", "theme"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Section {

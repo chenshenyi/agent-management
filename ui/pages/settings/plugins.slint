@@ -8,6 +8,7 @@ import { Card } from "../../controls/card.slint";
 import { Body, Caption, Heading, Subheading, TextField } from "../../controls/field.slint";
 import { Select } from "../../controls/select.slint";
 import { Check } from "../../controls/check.slint";
+import { OfferCard } from "offers.slint";
 
 component PluginLine inherits Rectangle {
     in property <PluginRow> plugin;
@@ -109,7 +110,7 @@ export component PluginsSection inherits VerticalLayout {
         }
     }
     if Settings.plugin.id == "": Subheading {
-        text: "可以移除或換掉的功能與市集裝的 plugin";
+        text: Settings.section == "highlight" ? "裝好的語言" : "可以移除或換掉的功能與市集裝的 plugin";
     }
     // 勾幾個一起移除或加回
     if Settings.plugin.id == "" && Settings.plugins.length > 0: HorizontalLayout {
@@ -125,18 +126,27 @@ export component PluginsSection inherits VerticalLayout {
             }
         }
         ActionButton {
-            text: "加回";
+            text: Settings.section == "highlight" ? "啟用" : "加回";
             enabled: Settings.picked-count > 0;
             clicked => {
                 Settings.set-picked-enabled(true);
             }
         }
-        ActionButton {
+        if Settings.section != "highlight": ActionButton {
             text: "移除";
             kind: ButtonStyle.danger;
             enabled: Settings.picked-count > 0;
             clicked => {
                 Settings.set-picked-enabled(false);
+            }
+        }
+        // 語言都是市集裝的：不要的直接刪掉，回到下面可安裝的清單
+        if Settings.section == "highlight": ActionButton {
+            text: "解除安裝";
+            kind: ButtonStyle.danger;
+            enabled: Settings.picked-count > 0 && !Settings.market-busy;
+            clicked => {
+                Settings.uninstall-picked();
             }
         }
     }
@@ -155,6 +165,13 @@ export component PluginsSection inherits VerticalLayout {
                 }
             }
         }
+    }
+
+    if Settings.plugin.id == "" && Settings.offers.length > 0: Subheading {
+        text: "可安裝";
+    }
+    if Settings.plugin.id == "" && Settings.offers.length > 0: OfferCard {
+        offers: Settings.offers;
     }
 
     if Settings.plugin.id != "": HorizontalLayout {

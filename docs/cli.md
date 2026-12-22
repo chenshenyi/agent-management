@@ -53,13 +53,13 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 某個資料夾的設定（點側欄的資料夾或 repo） | `config --dir <資料夾> list｜get｜set｜unset`（`--dir` 要在子命令前面） | `source` 是 `預設`、`全域` 或資料夾 |
 | 設定頁的「逐層」檢視：每個設定在全域與每一層父層資料夾疊上去之後的值 | `config [--dir <資料夾>] table` | `{columns, rows: [{key, label, cells: [{values, own}]}]}`（`own` 是那一層自己設的；欄是全域、加入側欄的資料夾（含）以下每一層、再往上有設定檔的層） |
 | 信任不是本程式寫的資料夾設定檔 | `config --dir <資料夾> trust [--yes]`（沒帶 `--yes` 只顯示內容，結束碼 3） | |
-| 設定的 Plugins 分頁：清單、依 tag 篩選、搜尋 | `plugin list [--tag <tag>] [--search <字>]` | `[{id, title, description, tags, lines, settings, sources}]` |
+| 設定的 Plugins 底下三頁（核心 plugin、語法上色、主題）：清單、依 tag 篩選、搜尋 | `plugin list [--kind core｜highlight｜theme] [--tag <tag>] [--search <字>]` | `[{id, title, description, tags, lines, settings, sources}]` |
 | 設定的「主題」分頁：列出、換、看全部顏色 | `theme list｜use <名稱>｜show [名稱]` | `list`：`[{name, title, current}]`；`show`：`{name, dark, light}` |
 | 一個 plugin 的頁面 | `plugin show <id>` | 同上的一筆 |
 | 移除、加回（清單上勾幾個一起做） | `plugin disable <id>…`、`plugin enable <id>…`（移除的功能，它的命令結束碼 3） | |
 | 市集：加入、清單、更新、移除 | `plugin marketplace add <來源>｜list｜update <名稱>｜remove <名稱>` | `list`：`[{name, url, plugins: [{name, source, description}]}]` |
 | 安裝（先顯示來源與 commit） | `plugin install <名稱>@<市集> [--yes] [--grant <權限>] [--trust]`（沒帶 `--yes` 只顯示，結束碼 3） | `{manifest, marketplace, url, commit, lines}` |
-| 解除安裝 | `plugin uninstall <名稱>` | |
+| 解除安裝（語法上色頁勾幾個一起做） | `plugin uninstall <名稱>…` | |
 | 外部 plugin 的狀態列一格與它的動作 | `plugin status <名稱>`、`plugin action <名稱> <動作>` | `{text, lines, actions, message}` |
 | 外部 plugin 在卡片上的字 | `plugin card <名稱> [--dir]` | `{chips: [{path, text}]}` |
 | 外部 plugin 的分頁：內容、打字、點一列 | `plugin tab <名稱> [--dir] [--input <字>] [--item <列>]` | `{placeholder, rows, open, message}` |
@@ -72,7 +72,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 輸入框打 `@` 的檔案清單 | `files --filter <字>` | |
 | 檔案檢視反白後的「送到對話框」（一段引用掛成 `檔名:行號` 標籤，其他文字接在輸入框後面） | `ui compose <文字>` | |
 | （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, worktrees}` |
-| 點側欄、打開設定 | `ui usage`、`ui turn [N]`（對話換到第幾問，不給是最新）、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--dir <資料夾>｜--section <分頁>｜--plugin <id>]`、`ui deselect`（點側欄空白處）、`ui rescan` | |
+| 點側欄、打開設定 | `ui usage`、`ui turn [N]`（對話換到第幾問，不給是最新）、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--dir <資料夾>｜--section <分頁>｜--plugin <id>｜--market <名稱>]`、`ui deselect`（點側欄空白處）、`ui rescan` | |
 
 `launch` 是 `background`（背景執行）、`queued`（排在執行中的這一輪後面）、`terminal`、`untrusted`（資料夾沒信任過，改開終端機等人確認）或 `none`（只建立）。
 `state` 是 `running`、`asking`、`waiting_limit`、`in_terminal`、`done`、`needs_approval`、`failed`、`interrupted`、`idle`。

@@ -1,0 +1,39 @@
+// 市集裡的 plugin 清單：安裝，裝好的可以重新安裝或解除安裝
+
+import { OfferRow, Settings } from "state.slint";
+import { Divider } from "row.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Card } from "../../controls/card.slint";
+import { Body, Caption } from "../../controls/field.slint";
+
+export component OfferCard inherits Card {
+    in property <[OfferRow]> offers;
+    VerticalLayout {
+        for offer[index] in root.offers: VerticalLayout {
+            if index > 0: Divider { }
+            HorizontalLayout {
+                padding: 10px;
+                padding-left: 16px;
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Body { text: offer.spec; }
+                    Caption { text: offer.description; }
+                }
+                if offer.installed: ActionButton {
+                    text: "解除安裝";
+                    kind: ButtonStyle.danger;
+                    enabled: !Settings.market-busy;
+                    y: (parent.height - self.height) / 2;
+                    clicked => { Settings.uninstall-plugin(offer.name); }
+                }
+                ActionButton {
+                    text: offer.installed ? "重新安裝" : "安裝";
+                    enabled: !Settings.market-busy;
+                    y: (parent.height - self.height) / 2;
+                    clicked => { Settings.install-plugin(offer.spec); }
+                }
+            }
+        }
+    }
+}

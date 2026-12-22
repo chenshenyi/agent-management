@@ -13,7 +13,7 @@ import { Body, Caption, Subheading, TextField } from "../../controls/field.slint
 
 export component SettingsPage inherits Rectangle {
     // 換分頁或打開、離開一個 plugin 時捲回最上面
-    property <string> shown: Settings.section + "/" + Settings.plugin.id;
+    property <string> shown: Settings.section + "/" + Settings.plugin.id + "/" + Settings.market;
     changed shown => {
         scroll.content-y = 0px;
     }
@@ -90,9 +90,10 @@ export component SettingsPage inherits Rectangle {
                 if !Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open" || Settings.section == "worktree"): SettingCard {
                     section: Settings.section;
                 }
-                if Settings.section == "plugins": PluginsSection { }
+                // 主題頁平常是主題清單；打開某個主題 plugin 時跟另外兩頁一樣是它的詳細頁
+                if Settings.section == "core" || Settings.section == "highlight" || (Settings.section == "theme" && Settings.plugin.id != ""): PluginsSection { }
                 if Settings.section == "market": MarketSection { }
-                if Settings.section == "theme": ThemesSection { }
+                if Settings.section == "theme" && Settings.plugin.id == "": ThemesSection { }
 
                 if Settings.section == "worktree": Subheading {
                     text: "Worktree";

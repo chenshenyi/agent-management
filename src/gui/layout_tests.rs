@@ -9,8 +9,8 @@ use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
 use super::ui::{
-    AppWindow, Attach, Detail, ExternalAction, ExternalField, Inspector, Pick, PluginRow, QueuedMessage, QuoteTag,
-    Settings,
+    AppWindow, Attach, Detail, ExternalAction, ExternalField, Inspector, MarketRow, OfferRow, Pick, PluginRow,
+    QueuedMessage, QuoteTag, Settings,
 };
 
 /// 底色離容器上下邊緣至少多少（邏輯像素）
@@ -109,7 +109,7 @@ fn ticking_a_plugin_row_does_not_open_it_and_survives_counting() {
     let window = window();
     window.set_page(1);
     let settings = window.global::<Settings<'_>>();
-    settings.set_section("plugins".into());
+    settings.set_section("core".into());
     let row = |id: &str| PluginRow { id: id.into(), title: id.into(), removable: true, ..PluginRow::default() };
     settings.set_plugins(ModelRc::new(VecModel::from(vec![row("a"), row("b")])));
     let ticked = Rc::new(RefCell::new(Vec::new()));
@@ -182,4 +182,39 @@ fn the_pencil_on_a_queued_message_opens_an_editor() {
     assert!(save() > 0);
     window.invoke_finish_editing();
     assert_eq!(save(), 0);
+}
+
+#[test]
+fn only_an_installed_offer_can_be_uninstalled() {
+    let window = window();
+    window.set_page(1);
+    let settings = window.global::<Settings<'_>>();
+    settings.set_section("highlight".into());
+    let offer = |name: &str, installed| OfferRow { name: name.into(), installed, ..OfferRow::default() };
+    settings.set_offers(ModelRc::new(VecModel::from(vec![offer("a", true), offer("b", false)])));
+    let removed = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&removed);
+    settings.on_uninstall_plugin(move |name| seen.borrow_mut().push(name.to_string()));
+    let buttons = ElementHandle::find_by_accessible_label(&window, "解除安裝");
+    for one in buttons.filter(|one| one.accessible_enabled() == Some(true)) {
+        one.invoke_accessible_default_action();
+    }
+    assert_eq!(*removed.borrow(), ["a"]);
+}
+
+#[test]
+fn a_market_opens_from_its_row() {
+    let window = window();
+    window.set_page(1);
+    let settings = window.global::<Settings<'_>>();
+    settings.set_section("market".into());
+    let market = MarketRow { name: "some-market".into(), url: "u".into() };
+    settings.set_markets(ModelRc::new(VecModel::from(vec![market])));
+    let opened = Rc::new(RefCell::new(String::new()));
+    let seen = Rc::clone(&opened);
+    settings.on_open_market(move |name| *seen.borrow_mut() = name.to_string());
+    for row in ElementHandle::find_by_accessible_label(&window, "some-market") {
+        row.invoke_accessible_default_action();
+    }
+    assert_eq!(*opened.borrow(), "some-market");
 }

@@ -5,7 +5,8 @@ import { Divider } from "row.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
-import { Body, Caption } from "../../controls/field.slint";
+import { Body, Caption, Subheading } from "../../controls/field.slint";
+import { OfferCard } from "offers.slint";
 
 // 一排代表色
 component Swatches inherits HorizontalLayout {
@@ -25,7 +26,7 @@ component Swatches inherits HorizontalLayout {
 export component ThemesSection inherits VerticalLayout {
     spacing: Theme.space-s;
     Caption {
-        text: "主題換掉全部的顏色（含語法上色）；深色與淺色各有一組，跟著系統切。主題是不執行任何東西的資料 plugin，到「市集」安裝。";
+        text: "主題換掉全部的顏色（含語法上色）；深色與淺色各有一組，跟著系統切。主題是不執行任何東西的資料 plugin，在下面安裝。";
     }
     Card {
         VerticalLayout {
@@ -47,6 +48,13 @@ export component ThemesSection inherits VerticalLayout {
                             Swatches { colors: row.light; }
                         }
                     }
+                    if row.removable: ActionButton {
+                        text: "解除安裝";
+                        kind: ButtonStyle.danger;
+                        enabled: !Settings.market-busy;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { Settings.uninstall-plugin(row.id); }
+                    }
                     ActionButton {
                         text: row.current ? "使用中" : "套用";
                         kind: row.current ? ButtonStyle.ghost : ButtonStyle.primary;
@@ -57,5 +65,11 @@ export component ThemesSection inherits VerticalLayout {
                 }
             }
         }
+    }
+    if Settings.offers.length > 0: Subheading {
+        text: "可安裝";
+    }
+    if Settings.offers.length > 0: OfferCard {
+        offers: Settings.offers;
     }
 }

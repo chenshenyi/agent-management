@@ -12,19 +12,20 @@ export component SettingsNav inherits Rectangle {
         spacing: 2px;
         alignment: start;
         for page in Settings.pages: Rectangle {
+            property <bool> selected: !page.header && page.id == Settings.section;
             height: 30px;
             border-radius: Theme.radius-small;
-            background: page.id == Settings.section ? Theme.selection : touch.has-hover ? Theme.control : transparent;
+            background: self.selected ? Theme.selection : touch.has-hover ? Theme.control : transparent;
             accessible-role: tab;
             accessible-label: page.title;
-            accessible-checked: page.id == Settings.section;
+            accessible-checked: self.selected;
             accessible-action-default => { Settings.show-section(page.id); }
             Text {
-                x: 10px;
+                x: page.child ? 24px : 10px;
                 height: parent.height;
                 vertical-alignment: center;
                 text: page.title;
-                color: page.id == Settings.section ? Theme.selection-text : Theme.text;
+                color: parent.selected ? Theme.selection-text : page.header ? Theme.secondary : Theme.text;
                 font-size: Theme.font-body;
             }
             touch := TouchArea {

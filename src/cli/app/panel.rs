@@ -7,6 +7,7 @@ use clap::Subcommand;
 use clap::builder::PossibleValuesParser;
 
 use crate::actions::Context;
+use crate::actions::plugins as installer;
 use crate::model::panel::{Command, DisplayItem, GitSection, ListStyle, Panel, Side, Tab};
 use crate::model::plugins;
 use crate::model::settings::PAGES;
@@ -32,6 +33,9 @@ pub enum Ui {
         /// 打開某個 plugin 的頁面
         #[arg(long)]
         plugin: Option<String>,
+        /// 打開某個市集（停在市集分頁）
+        #[arg(long, conflicts_with_all = ["plugin", "section", "dir"])]
+        market: Option<String>,
     },
     /// 重新掃描資料夾
     Rescan,
@@ -126,12 +130,19 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
             Command::Select { target }
         }
         Ui::Toggle { path } => Command::Toggle { target: canonical(&path)? },
-        Ui::Settings { dir, section, plugin } => {
-            if let Some(id) = plugin.as_deref().filter(|id| !plugins::exists(id)) {
+        Ui::Settings { dir, section, plugin, market } => {
+            let installed = installer::by_name(context);
+            if let Some(id) = plugin.as_deref().filter(|id| !plugins::exists(id) && !installed.contains_key(*id)) {
                 return Err(Problem::Refused(format!("沒有這個 plugin：{id}")));
             }
             let directory = dir.as_deref().map(canonical).transpose()?;
-            Command::Settings { directory, section, plugin }
+            if let Some(name) = market.as_deref()
+                && !installer::marketplaces(context)?.iter().any(|one| one.name == name)
+            {
+                return Err(Problem::Refused(format!("沒有市集 {name}")));
+            }
+            let section = section.or_else(|| market.as_ref().map(|_| "market".to_owned()));
+            Command::Settings { directory, section, plugin, market }
         }
         Ui::Rescan => Command::Rescan,
         Ui::Pick { off } => Command::Pick { on: !off },
