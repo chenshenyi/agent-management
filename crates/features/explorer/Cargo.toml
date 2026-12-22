@@ -14,6 +14,8 @@ am-core = { path = "../../core", version = "0.1.0" }
 regex = "1.13.2"
 # 走訪資料夾並照 .gitignore 略過
 ignore = "0.4.35"
+# 解 PNG 與 JPEG（圖片預覽）。slint 已經帶著同一版同樣的格式，不會多編東西
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 
 [dev-dependencies]
 # 測試用的暫存目錄

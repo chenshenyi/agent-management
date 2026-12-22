@@ -1,10 +1,11 @@
 import { ListView, ScrollView } from "std-widgets.slint";
-import { Inspector, ViewRow } from "inspector/state.slint";
-import { Theme } from "../theme.slint";
-import { ActionButton, Icon, IconButton } from "../controls/button.slint";
-import { Caption, Heading, SelectableText } from "../controls/field.slint";
-import { Quote, QuoteBubble } from "../controls/quote.slint";
-import { Features } from "features.slint";
+import { Inspector, ViewRow } from "../inspector/state.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, Icon, IconButton } from "../../controls/button.slint";
+import { Caption, Heading, SelectableText } from "../../controls/field.slint";
+import { Quote, QuoteBubble } from "../../controls/quote.slint";
+import { PictureView } from "picture.slint";
+import { Features } from "../features.slint";
 
 component Code inherits Text {
     color: Theme.text;
@@ -57,7 +58,7 @@ component CopyIcon inherits Rectangle {
         }
     }
     Icon {
-        icon: root.copied ? @image-url("../icons/check.svg") : @image-url("../icons/copy.svg");
+        icon: root.copied ? @image-url("../../icons/check.svg") : @image-url("../../icons/copy.svg");
         tint: root.copied ? Theme.git-added : root.hot ? Theme.accent : Theme.tertiary;
         size: 13px;
         x: (parent.width - self.width) / 2;
@@ -104,6 +105,9 @@ component CopyChip inherits Rectangle {
 
 export component ViewerPage inherits VerticalLayout {
     spacing: 8px;
+
+    // 現在畫的是圖，不是一行一行的內容
+    property <bool> picturing: Inspector.view-picture && !Inspector.view-source;
 
     // 反白那一列的位置（相對視窗）
     property <length> marked-x;
@@ -157,8 +161,14 @@ export component ViewerPage inherits VerticalLayout {
                 }
             }
         }
-        IconButton {
-            icon: @image-url("../icons/wrap.svg");
+        if Inspector.view-vector: ActionButton {
+            text: Inspector.view-source ? @tr("Show image") : @tr("Show source");
+            clicked => {
+                Inspector.view-source = !Inspector.view-source;
+            }
+        }
+        if !root.picturing: IconButton {
+            icon: @image-url("../../icons/wrap.svg");
             label: Inspector.wrap-lines ? @tr("Long lines wrap (click to scroll sideways instead)") : @tr("Scrolling sideways (click to wrap long lines instead)");
             checked: Inspector.wrap-lines;
             y: (parent.height - self.height) / 2;
@@ -168,7 +178,7 @@ export component ViewerPage inherits VerticalLayout {
             }
         }
         if Inspector.view-files > 1: IconButton {
-            icon: @image-url("../icons/file.svg");
+            icon: @image-url("../../icons/file.svg");
             label: Inspector.view-single ? @tr("One file at a time (click to show all files in a row)") : @tr("All files in a row (click to show one at a time)");
             checked: Inspector.view-single;
             y: (parent.height - self.height) / 2;
@@ -218,7 +228,17 @@ export component ViewerPage inherits VerticalLayout {
     if Inspector.view-note != "": Caption {
         text: Inspector.view-note;
     }
+    if root.picturing: PictureView {
+        source: Inspector.view-image;
+        backdrop: Inspector.view-backdrop;
+        transparent-parts: Inspector.view-transparent;
+        page: Inspector.view-page;
+        vector: Inspector.view-vector;
+    }
     Rectangle {
+        visible: !root.picturing;
+        min-height: root.picturing ? 0px : 60px;
+        max-height: root.picturing ? 0px : 100000px;
         // 有好幾個檔案時，每個檔案自己是一張卡片，容器不上底色，卡片之間才看得到空隙
         background: Inspector.view-files > 0 ? transparent : Theme.card;
         border-radius: Theme.radius-small;
@@ -262,7 +282,7 @@ export component ViewerPage inherits VerticalLayout {
                         padding-left: 6px;
                         spacing: 6px;
                         Icon {
-                            icon: line.open ? @image-url("../icons/chevron-down.svg") : @image-url("../icons/chevron-right.svg");
+                            icon: line.open ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
                             tint: Theme.secondary;
                             size: 11px;
                             y: (parent.height - self.height) / 2;

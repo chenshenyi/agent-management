@@ -195,6 +195,17 @@ export global Inspector {
     in property <bool> view-diff;
     // 看的是 commit：作者、時間、hash 放在上面，完整訊息放在下面（footer）
     in property <bool> view-commit;
+    // 看的是圖片或 PDF 的第一頁
+    in property <bool> view-picture;
+    in property <image> view-image;
+    // 有透明的地方才鋪在圖底下的格子
+    in property <image> view-backdrop;
+    in property <bool> view-transparent;
+    // PDF：照寬度放大，往下捲
+    in property <bool> view-page;
+    // SVG：可以換成看原始碼
+    in property <bool> view-vector;
+    in-out property <bool> view-source;
     in property <string> view-hash;
     in property <string> view-short;
     in property <string> view-author;

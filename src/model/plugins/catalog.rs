@@ -163,9 +163,16 @@ pub const PLUGINS: [Plugin; 31] = [
     plugin(
         "viewer",
         msg("File and diff viewer"),
-        msg("See files, diffs and commits in the main area"),
+        msg("See files, images, diffs and commits in the main area"),
         &[msg("Main area"), msg("Files")],
-        &["crates/features/diff/src/lib.rs", "src/gui/inspector/viewer.rs", "ui/pages/viewer.slint"],
+        &[
+            "crates/features/diff/src/lib.rs",
+            "crates/features/explorer/src/picture.rs",
+            "src/gui/inspector/viewer/picture.rs",
+            "src/gui/inspector/viewer/mod.rs",
+            "ui/pages/viewer/viewer.slint",
+            "ui/pages/viewer/picture.slint",
+        ],
     ),
     plugin(
         "files",

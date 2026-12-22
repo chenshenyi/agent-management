@@ -4,6 +4,7 @@
 
 mod approval;
 mod locale;
+mod picture;
 mod queue;
 mod quick;
 mod scan;

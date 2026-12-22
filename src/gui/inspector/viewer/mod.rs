@@ -1,10 +1,12 @@
 //! 中間欄的檔案畫面：檔案內容或 diff。
 
+mod picture;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write as _;
 use std::mem;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::ptr;
 use std::rc::Rc;
@@ -13,6 +15,7 @@ use std::time::Duration;
 
 use slint::{ComponentHandle as _, SharedString, StyledText, Timer, TimerMode};
 
+use self::picture::Picture;
 use super::super::Gui;
 use super::super::highlight::{self, Languages, Palette, Spans};
 use super::super::main::view::{list, short};
@@ -48,10 +51,22 @@ pub enum Source {
     },
 }
 
-/// 內容、每一行的上色片段、（看 commit 時的）作者、時間、訊息
-type Loaded = (Vec<Line>, Vec<Spans>, Option<Info>);
+/// 背景讀好的內容
+#[derive(Default)]
+struct Loaded {
+    lines: Vec<Line>,
+    /// 每一行的上色片段
+    colors: Vec<Spans>,
+    /// 看 commit 時的作者、時間、訊息
+    info: Option<Info>,
+    picture: Option<Picture>,
+}
 
-fn read(source: &Source, target: Option<&Target>, languages: &Languages) -> Outcome<Loaded> {
+fn read(source: &Source, target: Option<&Target>, languages: &Languages, scratch: &Path) -> Outcome<Loaded> {
+    let picture = if let Source::File(file) = source { picture::read(file, scratch)? } else { None };
+    if matches!(picture, Some(Picture::Pixels { .. })) {
+        return Ok(Loaded { picture, ..Loaded::default() });
+    }
     let (lines, info) = content(source, target)?;
     let path = match source {
         Source::File(file) => file.to_string_lossy().into_owned(),
@@ -59,7 +74,7 @@ fn read(source: &Source, target: Option<&Target>, languages: &Languages) -> Outc
         Source::Commit(_) => String::new(),
     };
     let colors = languages.lines(&lines, &path);
-    Ok((lines, colors, info))
+    Ok(Loaded { lines, colors, info, picture })
 }
 
 fn content(source: &Source, target: Option<&Target>) -> Outcome<(Vec<Line>, Option<Info>)> {
@@ -224,8 +239,8 @@ fn single(gui: &Gui) -> bool {
 }
 
 /// 內容讀好了：放上畫面；看 commit 時一併填作者、時間、訊息
-fn show_loaded(gui: &Gui, (lines, colors, info): Loaded) {
-    let empty = lines.is_empty();
+fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture }: Loaded) {
+    let empty = lines.is_empty() && picture.is_none();
     let viewing = gui.inspector.borrow().viewing.clone();
     {
         let mut state = gui.inspector.borrow_mut();
@@ -247,7 +262,9 @@ fn show_loaded(gui: &Gui, (lines, colors, info): Loaded) {
                 inspector.set_view_title(info.message.lines().next().unwrap_or("commit").into());
             }
         }
-        inspector.set_view_note(if empty { tr("No content").into() } else { SharedString::new() });
+        let note = picture.map(|one| picture::show(inspector, one));
+        inspector
+            .set_view_note(note.unwrap_or_else(|| if empty { tr("No content").into() } else { SharedString::new() }));
     });
     render(gui);
 }
@@ -304,13 +321,15 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         inspector.set_view_openable(openable);
         inspector.set_view_commit(false);
         inspector.set_view_diff(is_diff);
+        picture::clear(inspector);
         window.set_page(PAGE_VIEWER);
     });
     let languages = current_languages(gui);
+    let scratch = picture::scratch(&gui.context.borrow().local);
     load(
         gui,
         Load::View,
-        move || read(&source, target.as_ref(), &languages),
+        move || read(&source, target.as_ref(), &languages, &scratch),
         move |done, outcome| match outcome {
             Ok(loaded) => show_loaded(done, loaded),
             Err(problem) => {
@@ -399,7 +418,12 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         render(&switching);
     });
     let close_view = Rc::clone(gui);
-    inspector.on_close_view(move || with_window(&close_view, |shown, _| shown.set_page(0)));
+    inspector.on_close_view(move || {
+        with_window(&close_view, |shown, page| {
+            shown.set_page(0);
+            picture::clear(page);
+        });
+    });
 }
 
 /// 暫存或 commit 之後，開著的 diff 重讀
