@@ -274,4 +274,15 @@ fn a_found_setting_is_scrolled_into_view() {
         }
         assert!(inside(index), "{index}");
     }
+    // 從別的分頁跳過來：頁面先回到最上面、列重新建立，再捲到那一列
+    settings.set_section("commit".into());
+    mock_elapsed_time(Duration::from_millis(50));
+    assert!(!inside(0));
+    settings.set_section("run".into());
+    settings.set_found("key17".into());
+    settings.set_found_request(5);
+    for _ in 0..3 {
+        mock_elapsed_time(Duration::from_millis(50));
+    }
+    assert!(inside(17) && !inside(0));
 }

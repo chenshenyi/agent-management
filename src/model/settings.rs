@@ -109,6 +109,11 @@ impl Section {
             Self::Language => "locale",
         }
     }
+
+    /// 那一頁是不是一列一個設定；主題與語系頁是自己的清單
+    pub const fn has_rows(self) -> bool {
+        !matches!(self, Self::Theme | Self::Language)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

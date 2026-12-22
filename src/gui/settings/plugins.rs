@@ -9,7 +9,7 @@ use slint::{ComponentHandle as _, Model as _, SharedString};
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, GrantRow, OfferRow, PluginRow, Settings};
 use super::super::{Gui, restart};
-use super::{locales, market, themes};
+use super::{locales, market, search, themes};
 use crate::actions::plugins::{self as installer, Installed, Kind};
 use crate::model::plugins::Entry;
 use crate::model::plugins::all_tags;
@@ -164,6 +164,7 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     settings.set_tag_index(i32::try_from(kept).unwrap_or_default());
     filter(gui, window);
     market::fill(gui, window);
+    search::fill(gui, window);
     let opened = settings.get_plugin().id;
     open(gui, window, &opened);
 }

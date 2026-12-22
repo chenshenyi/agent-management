@@ -203,6 +203,10 @@ pub fn trust(context: &Context, directory: &Path, seen: &str) -> Outcome {
 
 /// 在設定頁裡找分頁、設定與 plugin（移除掉的內建 plugin 不算）；`folder` 只找資料夾能改的
 pub fn search(context: &Context, words: &str, folder: bool) -> Vec<Hit> {
+    // 沒有要找 plugin 時不讀裝了哪些
+    if folder || words.trim().is_empty() {
+        return lookup::find(words, folder, Vec::new());
+    }
     let candidate = |id: &str, page: &'static str, title: &str, texts: Vec<String>| Candidate {
         hit: Hit { page, key: "", plugin: id.to_owned(), title: title.to_owned(), place: lookup::place(page) },
         texts,

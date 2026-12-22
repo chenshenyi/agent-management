@@ -38,7 +38,9 @@ pub fn place(page: &str) -> String {
 }
 
 fn of_page(id: &'static str, title: Msg, group: Msg) -> Candidate {
-    let texts = both(title).into_iter().chain(both(group)).chain(iter::once(id.to_owned())).collect();
+    // 沒有自己一列的設定（主題、語系）跳不過去，它的字算在分頁上
+    let inside = SETTINGS.iter().filter(|one| one.section.page() == id && !one.section.has_rows()).flat_map(words);
+    let texts = both(title).into_iter().chain(both(group)).chain(iter::once(id.to_owned())).chain(inside).collect();
     let hit = Hit {
         page: id,
         key: "",
@@ -49,15 +51,20 @@ fn of_page(id: &'static str, title: Msg, group: Msg) -> Candidate {
     Candidate { hit, texts }
 }
 
-fn of_setting(one: &Setting) -> Candidate {
+/// 一個設定的名稱、說明、代號與選項
+fn words(one: &Setting) -> Vec<String> {
     let choices: &[&str] = match one.kind {
         Kind::Choice(choices) | Kind::Suggestions(choices) => choices,
         Kind::Text | Kind::List | Kind::App | Kind::Multiline => &[],
     };
-    let page = one.section.page();
     let texts = both(one.label).into_iter().chain(both(one.help)).chain(iter::once(one.key.to_owned()));
+    texts.chain(choices.iter().map(|&choice| choice.to_owned())).collect()
+}
+
+fn of_setting(one: &Setting) -> Candidate {
+    let page = one.section.page();
     Candidate {
-        texts: texts.chain(choices.iter().map(|&choice| choice.to_owned())).collect(),
+        texts: words(one),
         hit: Hit { page, key: one.key, plugin: String::new(), title: one.label.tr().to_owned(), place: place(page) },
     }
 }
@@ -68,7 +75,8 @@ fn built_in(folder: bool) -> Vec<Candidate> {
         let own = group.pages.is_empty().then(|| of_page(group.id, group.title, group.title));
         own.into_iter().chain(group.pages.iter().map(|(id, title)| of_page(id, *title, group.title)))
     });
-    let mut found: Vec<Candidate> = pages.chain(SETTINGS.iter().map(of_setting)).collect();
+    let mut found: Vec<Candidate> =
+        pages.chain(SETTINGS.iter().filter(|one| one.section.has_rows()).map(of_setting)).collect();
     found.retain(|one| !folder || !is_global(one.hit.page));
     found
 }
@@ -126,6 +134,8 @@ mod tests {
             ("commit prompt", "commit.prompt"),
             ("marketplace", "market"),
             ("about", "about"),
+            ("appearance.theme", "theme"),
+            ("appearance.language", "locale"),
             ("to-do", "todo"),
         ] {
             assert_eq!(names(words, false).first().map(String::as_str), Some(first), "{words}");

@@ -116,7 +116,7 @@ agent 要執行沒放行的指令時會停下來，列出完整內容，等你�
 
 ### GitHub 與 GitLab
 
-目前分支的 MR、檢查過了沒、有沒有人核准、合併後會關掉哪個 issue。用你已經登入的 `gh`、`glab` 查。
+目前分支的 MR、檢查過了沒、有沒有人核准、合併後會關掉哪個 issue。用你已經登入的 `gh`、`glab` 查；分頁照 repo 的 remote 出現。
 
 [說明 →](docs/guide/review.md#github-與-gitlab)
 
