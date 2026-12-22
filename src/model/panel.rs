@@ -47,6 +47,18 @@ pub enum Tab {
     Snapshots,
 }
 
+/// 快速跳轉找什麼
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum JumpTo {
+    #[value(help = tr("Folders, repos, worktrees and sessions (Cmd+K)"))]
+    Places,
+    #[value(help = tr("Files in the selected folder (Cmd+P)"))]
+    Files,
+    #[value(help = tr("What was said in all conversations (Shift+Cmd+F)"))]
+    Chats,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum Command {
@@ -142,6 +154,10 @@ pub enum Command {
     Usage,
     /// 打開待處理總覽
     Waiting,
+    /// 打開快速跳轉（已經開著同一種就關掉）
+    Jump {
+        to: JumpTo,
+    },
     /// 側欄的篩選換成這幾個（空的是清掉）
     Filter {
         keys: Vec<String>,

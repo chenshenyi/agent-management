@@ -132,8 +132,19 @@ pub fn from_paths<'path>(
 }
 
 /// 路徑含 `filter`（不分大小寫）的檔案，照 `.gitignore` 略過。回傳的布林值代表被上限截掉
+#[must_use]
 pub fn find(root: &Path, filter: &str) -> (Vec<String>, bool) {
     let wanted = filter.to_lowercase();
+    walk(root, MATCH_LIMIT, |path| path.to_lowercase().contains(&wanted))
+}
+
+/// 全部的檔案，照 `.gitignore` 略過；布林值代表檔案太多、沒有走完
+#[must_use]
+pub fn all(root: &Path) -> (Vec<String>, bool) {
+    walk(root, VISIT_LIMIT, |_| true)
+}
+
+fn walk(root: &Path, limit: usize, wanted: impl Fn(&str) -> bool) -> (Vec<String>, bool) {
     let mut found = Vec::new();
     let walk = WalkBuilder::new(root)
         .hidden(false)
@@ -141,14 +152,14 @@ pub fn find(root: &Path, filter: &str) -> (Vec<String>, bool) {
         .filter_entry(|entry| entry.file_name() != ".git")
         .build();
     for (visited, entry) in walk.filter_map(Result::ok).enumerate() {
-        if visited >= VISIT_LIMIT || found.len() >= MATCH_LIMIT {
+        if visited >= VISIT_LIMIT || found.len() >= limit {
             return (found, true);
         }
         if entry.file_type().is_some_and(|kind| !kind.is_dir() && !kind.is_symlink())
             && let Ok(relative) = entry.path().strip_prefix(root)
         {
             let relative = relative.to_string_lossy().into_owned();
-            if relative.to_lowercase().contains(&wanted) {
+            if wanted(&relative) {
                 found.push(relative);
             }
         }

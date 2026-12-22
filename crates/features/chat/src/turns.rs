@@ -115,6 +115,16 @@ fn add(turns: &mut Vec<Turn>, line: &str) {
     }
 }
 
+/// 整份紀錄的問答
+#[must_use]
+pub fn parse(text: &str) -> Vec<Turn> {
+    let mut turns = Vec::new();
+    for line in text.lines() {
+        add(&mut turns, line);
+    }
+    turns
+}
+
 /// 對話停在哪裡
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Ending {

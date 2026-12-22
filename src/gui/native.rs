@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use slint::ComponentHandle as _;
-use slint::winit_030::WinitWindowAccessor as _;
+use slint::winit_030::{EventResult, WinitWindowAccessor as _};
 
 use super::main::handover;
 use super::ui::AppWindow;
@@ -16,6 +16,9 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         handover::note_typing(&gui, event);
         drop::handle(&gui, event);
         dialogs::handle_pick(&gui, event);
+        if dialogs::jump::handle(&gui, event) {
+            return EventResult::PreventDefault;
+        }
         am_ime::filter(slint_window, event)
     });
 }

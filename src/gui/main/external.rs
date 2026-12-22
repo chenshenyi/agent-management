@@ -63,12 +63,6 @@ pub fn follow_files(gui: &Gui) {
     }
 }
 
-fn show_main(gui: &Gui) {
-    if let Some(window) = gui.window.upgrade() {
-        window.set_page(0);
-    }
-}
-
 fn awake(gui: &Gui, mode: AwakeMode) {
     let mode = mode.to_possible_value().map_or_default(|one| one.get_name().to_owned());
     addons::act(gui, "awake", &mode);
@@ -95,7 +89,7 @@ pub fn run_panel_commands(gui: &Gui) {
                 }
             }
             Command::Select { target } => {
-                show_main(gui);
+                events::show_main(gui);
                 if target.is_empty() {
                     gui.select_now("");
                 } else if Path::new(&target).is_absolute() {
@@ -117,6 +111,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Filter { keys } => filters::set(gui, keys.into_iter().collect()),
             Command::Turn { page } => turns::jump(gui, page.and_then(|number| number.checked_sub(1))),
             Command::Usage => show_usage(gui),
+            Command::Jump { to } => dialogs::jump::show(gui, to),
             Command::Waiting => attention::show_page(gui),
             Command::Sidebar { side, open } => inspector::set_sidebar(gui, side, open),
             Command::Tab { tab } => inspector::set_tab(gui, tab),

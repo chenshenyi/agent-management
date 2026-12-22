@@ -9,6 +9,7 @@ pub mod past;
 pub mod queue;
 pub mod report;
 pub mod run;
+pub mod search;
 
 use std::env;
 use std::fs::{self, Permissions};

@@ -34,6 +34,8 @@ struct Held {
     total: usize,
     /// 彈窗的清單：問題變了才重做，不必每秒複製全部的訊息
     entries: Option<(Key, Arc<[Entry]>)>,
+    /// 選到這個 session 時要停在第幾問（從搜尋跳過來的）
+    wanted: Option<(String, usize)>,
 }
 
 /// 目前選到的 session 的對話；背景的重讀與畫面共用
@@ -122,13 +124,16 @@ impl Conversations {
             return Page::default();
         };
         if held.session != session {
-            *held = Held { session: session.to_owned(), ..Held::default() };
+            *held = Held { session: session.to_owned(), wanted: held.wanted.take(), ..Held::default() };
+        }
+        let jumped = held.wanted.as_ref().is_some_and(|(id, _)| id == session);
+        if jumped {
+            held.chosen = held.wanted.take().map(|(_, page)| page);
         }
         if let Some(file) = transcripts::find_file(config, session) {
             held.log.refresh(&file);
         }
         let Held { log, chosen, entries: cache, total: shown_total, .. } = &mut *held;
-        let chosen = *chosen;
         let turns = log.turns();
         if !context.config.enabled("turns") {
             let reply = turns.iter().rev().find_map(|turn| turn.replies.last());
@@ -138,7 +143,7 @@ impl Conversations {
         let all: Vec<&Turn> = turns.iter().chain(&waiting).collect();
         let total = all.len();
         let last = total.saturating_sub(1);
-        let index = chosen.map_or(last, |chosen| chosen.min(last));
+        let index = chosen.map_or(last, |page| page.min(last));
         let turn = all.get(index);
         let found = cached(cache, &all);
         let page = Page {
@@ -149,7 +154,18 @@ impl Conversations {
             replies: turn.map_or_default(|one| limited(&one.replies)),
         };
         *shown_total = total;
+        // 跳到的就是最後一問時，之後跟著新的
+        if jumped && index == last {
+            *chosen = None;
+        }
         page
+    }
+
+    /// 下次讀到 `session` 時停在第幾問；它可能還沒選到
+    pub fn open_at(&self, session: &str, page: usize) {
+        if let Ok(mut held) = self.0.lock() {
+            held.wanted = Some((session.to_owned(), page));
+        }
     }
 
     /// 換頁；`None` 或超過最後一頁是跟著最新的

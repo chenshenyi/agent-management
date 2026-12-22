@@ -3,6 +3,7 @@
 pub mod approval;
 pub mod completion;
 pub mod quote;
+pub mod search;
 pub mod transcripts;
 pub mod trust;
 pub mod turns;

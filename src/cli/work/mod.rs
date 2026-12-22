@@ -4,6 +4,7 @@ pub mod approval;
 pub mod fileops;
 pub mod forge;
 pub mod inspect;
+pub mod jump;
 pub mod quick;
 pub mod session;
 pub mod todo;

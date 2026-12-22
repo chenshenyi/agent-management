@@ -172,6 +172,7 @@ agent 要執行沒放行的指令時會停下來，列出完整內容，等你�
 **還有這些：**
 
 - **[每件事都有命令](docs/cli.md)**：視窗做得到的，命令列也做得到，agent 可以自己操作。
+- **[快速跳轉](docs/guide/workspaces.md#快速跳轉)**：Cmd+K 找 repo、worktree、session，Cmd+P 找檔案，Shift+Cmd+F 搜尋所有對話裡說過的話。
 - **[待處理與通知](docs/guide/attention.md)**：等你回答的、失敗的、做完還沒看的、要核可的集中一處；你在用別的 App 時跳 macOS 通知。
 - **[待辦](docs/guide/tasks.md#待辦)**：每個資料夾一份，agent 會把之後要處理的事自己記進來。
 - **[引用到對話](docs/guide/sessions.md#送出訊息)**：在檔案或 diff 裡反白，帶著 `檔名:行號` 送給 agent。

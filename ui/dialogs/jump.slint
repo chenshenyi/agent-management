@@ -1,0 +1,177 @@
+// 快速跳轉：Cmd+K 找資料夾與 session、Cmd+P 找檔案、Shift+Cmd+F 找對話內文。打字篩選，上下鍵選、Enter 打開
+
+import { DialogKind, Dialogs } from "state.slint";
+import { Theme } from "../theme.slint";
+import { Card } from "../controls/card.slint";
+import { Caption, TextField } from "../controls/field.slint";
+
+export struct JumpRow {
+    // folder、repository、worktree、session、file、chat
+    kind: string,
+    title: string,
+    detail: string,
+    // 右邊的小字
+    note: string,
+    // 對話內文：找到的字與前後文
+    before: string,
+    found: string,
+    after: string,
+}
+
+export global Jump {
+    in property <string> placeholder;
+    // 清單是空的時說明原因；還在找時說一聲
+    in property <string> hint;
+    in-out property <string> query;
+    in property <[JumpRow]> rows;
+    in-out property <int> selected;
+    callback edited();
+    callback chosen(int);
+}
+
+component JumpLine inherits Rectangle {
+    in property <JumpRow> entry;
+    in property <bool> selected;
+    callback chosen();
+    height: 44px;
+    border-radius: Theme.radius-small;
+    background: root.selected ? Theme.selection : touch.has-hover ? Theme.control : transparent;
+    accessible-role: button;
+    accessible-label: root.entry.title;
+    accessible-action-default => { root.chosen(); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.chosen(); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                width: 16px;
+                height: 16px;
+                colorize: Theme.secondary;
+                source: root.entry.kind == "folder" ? @image-url("../icons/folder.svg")
+                    : root.entry.kind == "repository" ? @image-url("../icons/repository.svg")
+                    : root.entry.kind == "worktree" ? @image-url("../icons/worktree.svg")
+                    : root.entry.kind == "file" ? @image-url("../icons/file.svg")
+                    : @image-url("../icons/session.svg");
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            if root.entry.found == "": Text {
+                text: root.entry.title;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                overflow: elide;
+            }
+            if root.entry.found != "": HorizontalLayout {
+                Text {
+                    text: root.entry.before;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                }
+                Text {
+                    text: root.entry.found;
+                    color: Theme.accent;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                }
+                Text {
+                    text: root.entry.after;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+            }
+            if root.entry.detail != "": Text {
+                text: root.entry.detail;
+                color: Theme.secondary;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+        if root.entry.note != "": Text {
+            text: root.entry.note;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component JumpDialog inherits Rectangle {
+    private property <length> line: 44px;
+    private property <int> shown: 9;
+    background: Theme.scrim;
+    // 點外面就關掉
+    TouchArea {
+        clicked => { Dialogs.kind = DialogKind.none; }
+    }
+    Card {
+        y: min(100px, parent.height * 0.12);
+        width: min(parent.width - 80px, 640px);
+        height: min(parent.height - self.y - 20px, self.preferred-height);
+        // 卡片上的空白不算點外面
+        TouchArea { }
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            FocusScope {
+                height: field.height;
+                capture-key-pressed(event) => {
+                    if (event.text == Key.UpArrow) {
+                        Jump.selected = max(0, Jump.selected - 1);
+                        return accept;
+                    }
+                    if (event.text == Key.DownArrow) {
+                        Jump.selected = max(0, min(Jump.rows.length - 1, Jump.selected + 1));
+                        return accept;
+                    }
+                    if (event.text == Key.Escape) {
+                        Dialogs.kind = DialogKind.none;
+                        return accept;
+                    }
+                    return reject;
+                }
+                field := TextField {
+                    width: parent.width;
+                    text <=> Jump.query;
+                    placeholder: Jump.placeholder;
+                    edited => { Jump.edited(); }
+                    accepted => { Jump.chosen(Jump.selected); }
+                }
+            }
+            if Jump.hint != "": Caption {
+                text: Jump.hint;
+            }
+            if Jump.rows.length > 0: list := Flickable {
+                height: min(Jump.rows.length, root.shown) * root.line;
+                content-width: self.width;
+                content-height: Jump.rows.length * root.line;
+                // 選到的那一列保持看得到；滑鼠捲動時不動它
+                property <int> selected: Jump.selected;
+                changed selected => {
+                    if (self.selected * root.line + self.content-y < 0px) {
+                        self.content-y = -self.selected * root.line;
+                    } else if ((self.selected + 1) * root.line + self.content-y > self.height) {
+                        self.content-y = self.height - (self.selected + 1) * root.line;
+                    }
+                }
+                for entry[index] in Jump.rows: JumpLine {
+                    y: index * root.line;
+                    width: parent.width;
+                    entry: entry;
+                    selected: index == Jump.selected;
+                    chosen => { Jump.chosen(index); }
+                }
+            }
+        }
+    }
+    init => { field.focus(); }
+}

@@ -20,7 +20,7 @@ use am_core::trf;
 use am_forge::Forge;
 use app::{language, panel, plugin, probe, settings, system, theme, usage};
 use output::Output;
-use work::{approval, fileops, forge, inspect, quick, session, todo, waiting, workspace};
+use work::{approval, fileops, forge, inspect, jump, quick, session, todo, waiting, workspace};
 
 #[derive(Debug, Parser)]
 #[command(name = "agent-management", version, about = "Manage Claude Code agent sessions and worktrees")]
@@ -113,13 +113,7 @@ enum Action {
     /// Rename a session
     Rename { id: String, title: String },
     /// Set the model and effort of this session (an empty string goes back to the settings; takes effect on the next start); without flags, only show the current ones
-    Options {
-        id: String,
-        #[arg(long)]
-        model: Option<String>,
-        #[arg(long)]
-        effort: Option<String>,
-    },
+    Options(session::Options),
     /// List the snapshots taken before each message of a session and what that turn changed (changed ones come with a commit for `show <hash>`)
     Snapshots { id: String },
     /// Open a folder with the app from the settings
@@ -161,6 +155,8 @@ enum Action {
     Gitlab(forge::Host),
     /// Search the contents of files in a folder
     Search(inspect::Search),
+    #[command(flatten)]
+    Find(jump::Find),
     /// Status, diffs, staging and commits
     #[command(subcommand)]
     Git(inspect::Git),
@@ -277,9 +273,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Report { text } => session::report(context, output, &text),
         Action::Rename { id, title } => session::rename(context, output, &id, &title),
         Action::Snapshots { id } => session::snapshots(context, output, &id),
-        Action::Options { id, model, effort } => {
-            session::options(context, output, &id, model.as_deref(), effort.as_deref())
-        }
+        Action::Options(args) => session::options(context, output, &args),
         Action::Folder { path } => workspace::folder(context, &path),
         Action::Terminal { path } => workspace::terminal(context, path),
         Action::CopyPath { path } => workspace::copy_path(output, &path),
@@ -294,6 +288,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Gitlab(action) => forge::run(context, output, Forge::GitLab, action),
         Action::Files(args) => inspect::files(output, args),
         Action::Search(args) => inspect::search(output, args),
+        Action::Find(action) => jump::run(context, output, action),
         Action::Git(action) => inspect::git(context, output, action),
         Action::Config { dir, action } => settings::config(context, output, action, dir.as_deref()),
         Action::Usage { days } => usage::show(context, output, days),
@@ -338,6 +333,8 @@ fn require_plugin(context: &Context, action: &Action) -> Outcome {
         ("files", matches!(action, Action::Files(_) | Action::File(_))),
         ("search", matches!(action, Action::Search(_))),
         ("git", matches!(action, Action::Git(_))),
+        ("jump", matches!(action, Action::Find(jump::Find::Jump(_)))),
+        ("chats", matches!(action, Action::Find(jump::Find::Chats(_)))),
         ("pick", matches!(action, Action::Report { .. })),
         ("usage", matches!(action, Action::Usage { .. })),
         ("system", matches!(action, Action::System { .. })),

@@ -29,7 +29,7 @@ const fn plugin(
 // 右側欄分頁的那幾個
 include!("tabs.rs");
 
-pub const PLUGINS: [Plugin; 29] = [
+pub const PLUGINS: [Plugin; 31] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -184,6 +184,8 @@ pub const PLUGINS: [Plugin; 29] = [
     AI_COMMIT,
     SNAPSHOTS,
     TODO,
+    JUMP,
+    CHATS,
     QUICK,
     APPROVAL,
     GITHUB,

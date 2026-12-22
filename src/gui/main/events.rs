@@ -27,6 +27,13 @@ pub fn session_key(id: &str) -> String {
     Item::Session { id: id.to_owned(), state: State::Idle }.key()
 }
 
+/// 回到主畫面（從設定、檔案、用量…）
+pub fn show_main(gui: &Gui) {
+    if let Some(window) = gui.window.upgrade() {
+        window.set_page(0);
+    }
+}
+
 /// 選到一列，收合中的上層都打開，側欄才看得到它
 pub fn reveal(gui: &Gui, key: &str) {
     let ancestors = {

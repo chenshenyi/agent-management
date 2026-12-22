@@ -95,6 +95,7 @@ struct Gui {
     approvals: Arc<approval::Monitor>,
     attention: attention::State,
     completion: completion::State,
+    jump: dialogs::jump::State,
     /// 設定頁正在改哪個資料夾的設定；`None` 是全域
     settings_target: RefCell<Option<PathBuf>>,
     /// 外部 plugin
@@ -414,6 +415,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         approvals: Arc::default(),
         attention: attention::State::default(),
         completion: completion::State::default(),
+        jump: dialogs::jump::State::default(),
         settings_target: RefCell::default(),
         addons,
         scan: settings::scan::State::default(),

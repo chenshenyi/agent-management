@@ -26,6 +26,11 @@ thread_local! {
     static MODIFIERS: Cell<ModifiersState> = const { Cell::new(ModifiersState::empty()) };
 }
 
+/// 現在按著的修飾鍵
+pub fn held() -> ModifiersState {
+    MODIFIERS.with(Cell::get)
+}
+
 /// 開或關點選模式；關掉時清掉標記
 pub fn set(gui: &Gui, on: bool) {
     let Some(window) = gui.window.upgrade() else {
@@ -58,7 +63,7 @@ pub fn handle(gui: &Weak<Gui>, event: &WindowEvent) {
     if event.state != ElementState::Pressed || event.repeat {
         return;
     }
-    let held = MODIFIERS.with(Cell::get);
+    let held = held();
     let Some(gui) = gui.upgrade() else {
         return;
     };

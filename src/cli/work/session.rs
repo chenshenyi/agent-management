@@ -342,8 +342,18 @@ pub fn rename(context: &Context, output: Output, id: &str, title: &str) -> Outco
     Ok(())
 }
 
-pub fn options(context: &Context, output: Output, id: &str, model: Option<&str>, effort: Option<&str>) -> Outcome {
-    let found = context.store.find(id)?;
+#[derive(Debug, Args)]
+pub struct Options {
+    id: String,
+    #[arg(long)]
+    model: Option<String>,
+    #[arg(long)]
+    effort: Option<String>,
+}
+
+pub fn options(context: &Context, output: Output, args: &Options) -> Outcome {
+    let (model, effort) = (args.model.as_deref(), args.effort.as_deref());
+    let found = context.store.find(&args.id)?;
     let current =
         if model.is_some() || effort.is_some() { session::set_options(context, &found, model, effort)? } else { found };
     let shown = |own: &Option<String>, setting: &str| own.clone().unwrap_or_else(|| setting.to_owned());

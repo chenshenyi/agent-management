@@ -8,7 +8,7 @@ use clap::builder::PossibleValuesParser;
 
 use crate::actions::Context;
 use crate::actions::plugins as installer;
-use crate::model::panel::{Command, DisplayItem, GitSection, ListStyle, Panel, Side, Tab};
+use crate::model::panel::{Command, DisplayItem, GitSection, JumpTo, ListStyle, Panel, Side, Tab};
 use crate::model::plugins;
 use crate::model::settings::page_ids;
 use am_core::locale::tr;
@@ -55,6 +55,8 @@ pub enum Ui {
     Usage,
     /// Open the list of everything waiting for you
     Waiting,
+    /// Open the quick jump box; closes it when the same one is already open
+    Jump { to: JumpTo },
     /// Set the sidebar filters (`repos`, `sessions`, `todo`, `todo:<type>`, `plugin:<name>`); none clears them
     Filter { keys: Vec<String> },
     /// Go to a turn of the current session's conversation; the latest when omitted
@@ -163,6 +165,7 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         Ui::Restart => Command::Restart,
         Ui::Usage => Command::Usage,
         Ui::Waiting => Command::Waiting,
+        Ui::Jump { to } => Command::Jump { to },
         Ui::Filter { keys } => Command::Filter { keys },
         Ui::Turn { page } => Command::Turn { page },
         Ui::Compose { text } => Command::Compose { text },

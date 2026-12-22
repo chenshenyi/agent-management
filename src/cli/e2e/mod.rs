@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod end_to_end;
 #[cfg(test)]
+mod jump;
+#[cfg(test)]
 mod language;
 #[cfg(test)]
 mod market;

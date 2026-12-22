@@ -6,6 +6,7 @@ pub mod config;
 pub mod fileops;
 pub mod filter;
 pub mod inspect;
+pub mod jump;
 pub mod look;
 pub mod plugins;
 pub mod quick;

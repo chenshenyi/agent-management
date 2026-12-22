@@ -30,6 +30,7 @@ pub fn tick(gui: &Gui) {
     approval::tick(gui);
     attention::tick(gui);
     completion::apply_results(gui);
+    dialogs::jump::apply_results(gui);
     addons::apply(gui);
     if gui.ticks.get().is_multiple_of(TICKS_PER_UPDATE) {
         dialogs::worktree::show_setup(gui);

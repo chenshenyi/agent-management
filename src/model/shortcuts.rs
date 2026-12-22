@@ -67,6 +67,9 @@ pub const PLACES: [Place; 6] = [
     Place {
         title: msg("Anywhere"),
         shortcuts: &[
+            key("Cmd+K", msg("Go to a folder, repo, worktree or session")),
+            key("Cmd+P", msg("Go to a file in the selected folder")),
+            key("Shift+Cmd+F", msg("Search what was said in all conversations")),
             key(
                 "Cmd+Option+D",
                 msg("Turn the debugging picker on or off: click anything and type the change you want"),

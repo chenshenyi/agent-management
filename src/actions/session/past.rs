@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::SystemTime;
 
 use jiff::{Timestamp, tz::TimeZone};
 use serde_json::Value;
@@ -28,13 +29,17 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// 最後一次改動的本地時間，例：`2026-12-17 10:02`
     pub fn modified_label(&self) -> String {
-        Timestamp::try_from(self.past.modified).map_or_else(
-            |_| String::new(),
-            |stamp| stamp.to_zoned_datetime(TimeZone::system()).strftime("%Y-%m-%d %H:%M").to_string(),
-        )
+        modified_label(self.past.modified)
     }
+}
+
+/// 最後一次改動的本地時間，例：`2026-12-17 10:02`
+pub fn modified_label(modified: SystemTime) -> String {
+    Timestamp::try_from(modified).map_or_else(
+        |_| String::new(),
+        |stamp| stamp.to_zoned_datetime(TimeZone::system()).strftime("%Y-%m-%d %H:%M").to_string(),
+    )
 }
 
 pub fn history(context: &Context, directory: &Path, limit: usize) -> Outcome<Vec<Entry>> {

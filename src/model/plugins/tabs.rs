@@ -1,4 +1,4 @@
-// 目錄裡右側欄分頁的 plugin；`catalog.rs` 用 `include!` 併進去（單檔太長）。
+// 目錄裡右側欄分頁與快速跳轉的 plugin；`catalog.rs` 用 `include!` 併進去（單檔太長）。
 
 const SEARCH: Plugin = plugin(
     "search",
@@ -140,4 +140,20 @@ const GITLAB: Plugin = plugin(
         "src/gui/addons/tabs/forge.rs",
         "src/cli/work/forge.rs",
     ],
+);
+
+const JUMP: Plugin = plugin(
+    "jump",
+    msg("Quick jump"),
+    msg("Cmd+K finds a folder, repo, worktree or session; Cmd+P finds a file in the selected folder"),
+    &[msg("Main area")],
+    &["src/actions/jump.rs", "src/cli/work/jump.rs", "src/gui/dialogs/jump.rs", "ui/dialogs/jump.slint"],
+);
+
+const CHATS: Plugin = plugin(
+    "chats",
+    msg("Conversation search"),
+    msg("Shift+Cmd+F searches what you and the agent said in all Claude Code conversations on this computer and goes to that turn"),
+    &[fixed("claude"), msg("Main area")],
+    &["crates/features/chat/src/search.rs", "src/actions/session/search.rs"],
 );

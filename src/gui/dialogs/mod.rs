@@ -2,6 +2,7 @@
 
 mod choose;
 mod clean;
+pub mod jump;
 mod pick;
 mod prompt;
 mod session;
@@ -91,4 +92,5 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     session::bind(window, gui);
     pick::bind(window, gui);
     choose::bind(window, gui);
+    jump::bind(window, gui);
 }
