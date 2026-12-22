@@ -219,6 +219,7 @@ impl Plugin for Bookmarks {
             return Ok(Response::default());
         }
         let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
+        self.context.refresh();
         let failed = |problem: Problem| Response { message: problem.to_string(), ..Response::default() };
         let Response { message, confirm, choose, .. } = self.act(&directory, query).unwrap_or_else(failed);
         let shown = self.show(&directory, message).map_err(|problem| problem.to_string())?;
@@ -288,5 +289,24 @@ mod tests {
         assert_eq!((asked.rows.len(), asked.confirm.unwrap().action.as_str()), (2, "confirm-remove"));
         assert_eq!(texts(&ask(&mut plugin, &web, "confirm-remove", &id, "")), [(0, "localhost:5173")]);
         assert!(ask(&mut plugin, &web, "nonsense", "", "").message.contains("Unknown action"));
+    }
+    /// 視窗開著時移除或加回「網頁」，分頁要馬上跟上，不然點書籤會開錯地方
+    #[test]
+    fn removing_the_web_page_while_open_is_noticed() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let file = context.local.config_file();
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let mut plugin = Bookmarks::new(context);
+        ask(&mut plugin, root.path(), "new", "", "");
+        ask(&mut plugin, root.path(), "submit:address", "", "localhost:5173");
+        let mut offers_browser = |disabled: &str| {
+            fs::write(&file, format!("[plugins]\ndisabled = [{disabled}]\n")).unwrap();
+            let shown = ask(&mut plugin, root.path(), "", "", "");
+            shown.rows[0].menu.iter().any(|one| one.id == "browser")
+        };
+        assert!(offers_browser(""));
+        assert!(!offers_browser("\"webview\""));
+        assert!(offers_browser(""));
     }
 }

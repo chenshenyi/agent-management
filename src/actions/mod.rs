@@ -71,6 +71,13 @@ impl Context {
         let bookmarks = BookmarkFile::new(local.bookmarks_file(), local.state().join("bookmarks.lock"));
         Ok((Self { local, config, store, workspace, todos, quick, approvals, remarks, bookmarks }, problem))
     }
+
+    /// 重讀設定檔。視窗開著時一直留著的複本（分頁 plugin）回答之前用，才跟得上設定的改動；讀不懂時留著原本的
+    pub fn refresh(&mut self) {
+        if let Ok(config) = Config::load(&self.local.config_file()) {
+            self.config = config;
+        }
+    }
 }
 
 #[cfg(test)]

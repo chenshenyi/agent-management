@@ -258,6 +258,7 @@ impl Plugin for Host {
             return self.cards.call(method, query);
         }
         let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
+        self.context.refresh();
         let action = query.action.as_deref();
         let opened = match (action, query.item.as_deref()) {
             (Some("web"), _) => Target::open(&directory)
