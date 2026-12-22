@@ -120,6 +120,8 @@ pub const PLUGINS: [Plugin; 36] = [
         &[msg("Appearance"), msg("Settings")],
         &[
             "crates/features/theme/src/lib.rs",
+            "crates/features/theme/src/names.rs",
+            "crates/features/theme/src/contrast.rs",
             "crates/features/theme/default.toml",
             "src/actions/look/theme.rs",
             "src/gui/theme.rs",

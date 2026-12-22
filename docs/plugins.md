@@ -125,7 +125,7 @@ pub trait Plugin: Send {
 - 市集裝的：`host::External` 把一次呼叫變成一次沙箱裡的行程。
 - 內建的：系統效能（`am_system::status::Status`）、不休眠（`am_system::awake::Awake`）與 GitHub、GitLab（各一份 `tabs::forge::Host`，卡片加分頁），
   在本程式裡、狀態留在物件裡。MR 一次問只回傳查好的、沒查的丟到背景，有東西在等時 `interval()` 縮成 1 秒，所以結果是一個個出現。
-  卡片上的小字（`chips`）帶語意色 `tone`：`success`、`accent`、`danger`、`warning`、`muted`。
+  卡片上的小字（`chips`）帶語意色 `tone`：`success`、`accent`、`danger`、`warning`、`muted`，MR 的狀態是 `mr-open`、`mr-draft`、`mr-merged`、`mr-closed`。
   新增一個就在 `addons/host.rs` 的 `Builtins` 登記，名稱用 plugin 目錄的 id。
 
 同一個行程裡的 plugin 沒有沙箱。命令列不經過這個介面，照舊呼叫套件裡的函式（`system`、`ui awake`、`plugin status｜action｜tab｜card`）。
@@ -137,7 +137,7 @@ pub trait Plugin: Send {
 畫面的 `Colors` 與程式裡的 `fields!` 都要跟它一樣，不一樣或畫面上沒用到，測試會擋。
 
 主題 plugin 是 `data` 級：`contributes: ["theme"]`、`theme` 指向一份同格式的 TOML（`name`、`[dark]`、`[light]`），
-只寫想換的名稱，沒寫的用預設的；不認得的名稱、寫不對的顏色、超過 16 KiB 都擋下來。市集清單的 `category` 決定列在哪裡：`"language"` 在設定的語法上色頁、`"theme"` 在主題頁、`"locale"` 在語系頁，其他（含沒寫）在核心 plugin 頁；市集自己的頁面也照這四類分組。
+只寫想換的名稱，沒寫的先從相近的名稱推，再沒有才用預設的；不認得的名稱、寫不對的顏色、超過 16 KiB 都擋下來。市集清單的 `category` 決定列在哪裡：`"language"` 在設定的語法上色頁、`"theme"` 在主題頁、`"locale"` 在語系頁，其他（含沒寫）在核心 plugin 頁；市集自己的頁面也照這四類分組。
 設定 `appearance.theme`（`default` 或主題 plugin 的名稱）；換了開著的視窗馬上跟著換，語法上色與行內程式碼的顏色也是。
 
 重點色分三級，各有自己的名稱：主要動作（`accent`、`on-accent`：主要按鈕、送出、勾選）、選取（`selection`、`selection-text`：選到的列、分頁、設定頁籤；
@@ -147,7 +147,7 @@ pub trait Plugin: Send {
 `button` 用 `control`，`selection` 用 `accent-soft`，`link`、`focus`、`checkbox`、`progress` 用 `accent`，`state-*` 與 `mr-*` 用 `success`、`warning`、`danger` 等，
 `syntax-macro`、`syntax-attribute` 用 `syntax-function`。全部規則在同一個檔案的 `DERIVED`。所以只寫十幾個顏色也是完整的主題，要更細再一個一個加。
 不再使用的名稱（`RETIRED`）寫了照樣能裝，只是沒有作用。
-`am_theme::contrast::problems` 算每組字與底色的對比（內文 4.5:1、次要文字、連結、圖示、語法與狀態顏色 3:1，標題列、側欄、右側欄、卡片等每一種底色都算；預設主題的測試必須全過），寫主題時可以拿來對。
+`am_theme::contrast::problems` 算每組字與底色的對比（內文 4.5:1、次要文字、連結、圖示、語法與狀態顏色 3:1，標題列、側欄、右側欄、卡片等底色都算，程式碼也算 diff 的底色；預設主題的測試必須全過），寫主題時可以拿來對。
 
 不能換的：`std-widgets` 的內部（捲軸）、`AboutSlint`（授權要求原樣顯示），以及疊在上色文字上面的 `Theme.hidden`（刻意看不見）。
 
