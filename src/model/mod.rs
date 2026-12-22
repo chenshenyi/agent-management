@@ -2,6 +2,7 @@
 
 pub mod approval;
 pub mod layers;
+pub mod lookup;
 pub mod panel;
 pub mod plugins;
 pub mod quick;

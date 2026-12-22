@@ -8,7 +8,7 @@
 | 左側欄 | Workspaces：匯入的資料夾、repo、worktree 與 session；左下角是「設定」與「Plugin」 | [workspaces](workspaces.md) |
 | 中間區 | 資料夾、repo、worktree 頁的歷史 session；session 頁的一問一答與輸入框 | [sessions](sessions.md) |
 | 中間區的檔案畫面 | 檔案內容、diff、commit | [review](review.md) |
-| 右側欄 | 文件、搜尋、Git、GitHub、GitLab、改動（選到 session 時才有） | [review](review.md) |
+| 右側欄 | 文件、搜尋；在 git repo 裡還有 Git、GitHub 或 GitLab（照 remote）、改動（選到 session 時） | [review](review.md) |
 | 右側欄 | 待辦、快速指令 | [tasks](tasks.md) |
 | 右側欄 | 核可 | [approvals](approvals.md) |
 | 底部狀態列 | 左邊是額度，右邊是不休眠與 CPU | [usage](usage.md) |
@@ -16,6 +16,7 @@
 | 設定的 Plugins | 核心 plugin、Git 倉庫、語法上色、主題、語系（換語言）、市集 | [plugins](plugins.md) |
 
 右側欄對應的是選到的資料夾、repo、worktree，或 session 的工作目錄；拖左邊緣調整寬度，下次開啟照舊。
+只列選到的資料夾用得到的分頁：不是 git repo 就沒有 Git、GitHub、GitLab、改動。原本開著的分頁在這裡沒有時先顯示別的，回到有的資料夾會自己換回來。
 分頁放不下時，沒選到的只留圖示，滑過顯示名稱。
 
 說明文字、session 頁、設定頁的文字整段都可以選取、拷貝；檔案畫面一次選一行，排版過的回覆一次只能在一段裡選取。

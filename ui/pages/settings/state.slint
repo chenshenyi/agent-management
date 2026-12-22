@@ -52,6 +52,15 @@ export struct PageRow {
     title: string,
 }
 
+// 搜尋框找到的一項：打開 `page`；`key` 是那一頁的一個設定，`plugin` 是那個 plugin 的頁面（沒有是空的）
+export struct HitRow {
+    page: string,
+    key: string,
+    plugin: string,
+    title: string,
+    place: string,
+}
+
 export struct PluginRow {
     id: string,
     title: string,
@@ -148,6 +157,17 @@ export global Settings {
     // 停在 Plugins 底下的分頁（跟 `model::settings::GROUPS` 的 `plugins` 一樣）
     out property <bool> in-plugins: self.section == "core" || self.section == "hosting" || self.section == "highlight"
         || self.section == "theme" || self.section == "locale" || self.section == "market";
+    // 右側欄的搜尋框；空的時候列分頁
+    in-out property <string> query;
+    in property <[HitRow]> hits;
+    callback look();
+    callback open-hit(HitRow);
+    // 從搜尋跳到的設定：標出那一列，每次跳 `found-request` 加一；列把自己的位置寫回來，頁面捲過去
+    in-out property <string> found;
+    in-out property <int> found-request;
+    in-out property <length> found-y;
+    in-out property <length> found-height;
+    in-out property <int> found-moves;
     // 設定分頁的兩種檢視：目前（可以改）與逐層（唯讀，每個值在全域與各層父層資料夾疊上去的樣子）
     in-out property <bool> layered;
     in property <[LayerColumn]> layer-columns;

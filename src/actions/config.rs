@@ -9,7 +9,10 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use super::Context;
+use super::plugins::{self as installer, Kind};
 use crate::model::layers::{self, FOLDER_FILE, Grid, Layer, Resolved, resolve};
+use crate::model::lookup::{self, Candidate, Hit};
+use crate::model::plugins;
 use crate::model::settings::SETTINGS;
 use crate::system::config::{Change, Config, apply};
 use am_core::locale::tr;
@@ -196,6 +199,31 @@ pub fn trust(context: &Context, directory: &Path, seen: &str) -> Outcome {
         return Err(Problem::Refused(tr("The file changed after you read it; please look at it again").to_owned()));
     }
     remember(context, &directory, Some(&saved))
+}
+
+/// 在設定頁裡找分頁、設定與 plugin（移除掉的內建 plugin 不算）；`folder` 只找資料夾能改的
+pub fn search(context: &Context, words: &str, folder: bool) -> Vec<Hit> {
+    let candidate = |id: &str, page: &'static str, title: &str, texts: Vec<String>| Candidate {
+        hit: Hit { page, key: "", plugin: id.to_owned(), title: title.to_owned(), place: lookup::place(page) },
+        texts,
+    };
+    let disabled = &context.config.plugins.disabled;
+    let builtin = plugins::entries().into_iter().filter(|one| !disabled.iter().any(|id| id == one.plugin.id));
+    let mut found: Vec<Candidate> = builtin
+        .map(|one| {
+            let (title, text) = (one.plugin.title, one.plugin.description);
+            let own = [one.plugin.id, title.source(), text.tr(), text.source()].map(str::to_owned);
+            let texts = own.into_iter().chain(one.tags).collect();
+            candidate(one.plugin.id, Kind::of_builtin(one.plugin.id).page(), title.tr(), texts)
+        })
+        .collect();
+    found.extend(installer::installed(context).into_iter().map(|one| {
+        let manifest = one.manifest;
+        let page = Kind::of(&manifest.contributes).page();
+        let texts = [manifest.name.clone(), manifest.description].into_iter().chain(manifest.tags).collect();
+        candidate(&manifest.name, page, &manifest.title, texts)
+    }));
+    lookup::find(words, folder, found)
 }
 
 #[cfg(test)]

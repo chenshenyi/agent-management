@@ -52,8 +52,9 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 點選標記卡片的「送出」：送給本程式 repo 第一個 worktree 最上面的 session | `report <文字>` | `{id, title}` |
 | 用 App 開啟檔案 | `open-file <路徑>` | |
 | 拖曳側欄邊緣調整寬度 | `ui width left｜right <像素>`（左 200～520、右 260～640） | |
-| 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜github｜gitlab｜todo｜quick｜approval`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]` | |
+| 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜github｜gitlab｜todo｜quick｜approval`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]`（選到的資料夾沒有那個分頁時，視窗說明原因、不切換） | |
 | 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help, source}` |
+| 設定頁右側欄的搜尋框 | `config [--dir <資料夾>] search <字>…`；打開找到的用 `ui settings --section <page>` 或 `--plugin <plugin>` | `[{page, key, plugin, title, place}]`（`key`、`plugin` 沒有是 `null`） |
 | 某個資料夾的設定（點側欄的資料夾或 repo） | `config --dir <資料夾> list｜get｜set｜unset`（`--dir` 要在子命令前面） | `source` 是 `default`、`global` 或資料夾 |
 | 設定頁的「逐層」檢視：每個設定在全域與每一層父層資料夾疊上去之後的值 | `config [--dir <資料夾>] table` | `{columns, rows: [{key, label, cells: [{values, own}]}]}`（`own` 是那一層自己設的；欄是 `global`、加入側欄的資料夾（含）以下每一層、再往上有設定檔的層） |
 | 信任不是本程式寫的資料夾設定檔 | `config --dir <資料夾> trust [--yes]`（沒帶 `--yes` 只顯示內容，結束碼 3） | |

@@ -19,6 +19,14 @@ export component SettingsPage inherits Rectangle {
     changed shown => {
         scroll.content-y = 0px;
     }
+    // 從搜尋跳到的設定不在畫面上：捲到看得到
+    property <int> moves: Settings.found-moves;
+    changed moves => {
+        let y = Settings.found-y - scroll.absolute-position.y;
+        if (y < 0px || y + Settings.found-height > scroll.visible-height) {
+            scroll.content-y = clamp(scroll.content-y - y + 12px, min(0px, scroll.visible-height - scroll.content-height), 0px);
+        }
+    }
     column := VerticalLayout {
         width: min(parent.width, Theme.page-width);
         height: parent.height;

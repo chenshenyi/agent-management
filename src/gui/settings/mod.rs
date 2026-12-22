@@ -7,6 +7,7 @@ mod market;
 mod plugins;
 mod rows;
 pub mod scan;
+mod search;
 mod themes;
 
 use std::path::{Path, PathBuf};
@@ -21,7 +22,7 @@ use super::ui::{AppWindow, RootRow, Scan, Settings};
 use super::{Gui, addons, restart};
 use crate::actions::plugins::Kind;
 use crate::actions::{config, worktree};
-use crate::model::settings::{GROUPS, PLUGIN_GROUP};
+use crate::model::settings::{GROUPS, PLUGIN_GROUP, is_global};
 use crate::system::config::{Change, Config, apply};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -77,7 +78,7 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
     let settings = window.global::<Settings<'_>>();
     let opened = window.get_page() == PAGE_SETTINGS;
     // 正在改某個資料夾時要去只有全域才有的分頁：先回全域；有沒儲存的改動就留在原地
-    let global = plugin.is_some() || market.is_some() || section.is_some_and(folder::is_global);
+    let global = plugin.is_some() || market.is_some() || section.is_some_and(is_global);
     if opened && global && directory.is_none() && gui.settings_target.borrow().is_some() {
         select(gui, None);
         if gui.settings_target.borrow().is_some() {
@@ -89,6 +90,10 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
     if !opened || directory.is_some() || plugin.is_some() || market.is_some() {
         gui.settings_target.replace(directory.map(Path::to_path_buf));
     }
+    if !opened {
+        search::clear(&window);
+    }
+    settings.set_found(SharedString::new());
     let before = settings.get_section();
     let of_plugin = plugin.map(|id| Kind::of_id(&gui.context.borrow(), id).page());
     if let Some(wanted) = of_plugin.or(section) {
@@ -327,6 +332,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     market::bind(window, gui);
     scan::bind(window, gui);
     plugins::bind(window, gui);
+    search::bind(window, gui);
     macro_rules! on {
         ($owner:expr, $event:ident, |$target:ident, $shown:ident $(, $argument:ident)*| $body:expr) => {{
             let $target = Rc::clone(gui);

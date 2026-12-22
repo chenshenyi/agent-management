@@ -1,7 +1,45 @@
-// 設定頁開著時右側欄放的分頁清單
+// 設定頁開著時右側欄放的：搜尋框，與分頁清單（有搜尋字時是找到的項目）
 
-import { Settings } from "state.slint";
+import { ScrollView } from "std-widgets.slint";
+import { HitRow, Settings } from "state.slint";
 import { Theme } from "../../theme.slint";
+import { Caption, TextField } from "../../controls/field.slint";
+import { IconButton } from "../../controls/button.slint";
+
+component NavRow inherits Rectangle {
+    in property <bool> selected;
+    callback clicked <=> touch.clicked;
+    border-radius: Theme.radius-small;
+    background: self.selected ? Theme.selection : touch.has-hover ? Theme.control : transparent;
+    touch := TouchArea { }
+}
+
+// 找到的一項：名稱與它在哪個分頁
+component HitLine inherits NavRow {
+    in property <HitRow> hit;
+    height: 44px;
+    accessible-role: button;
+    accessible-label: root.hit.place == "" ? root.hit.title : root.hit.title + ", " + root.hit.place;
+    accessible-action-default => { root.clicked(); }
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        alignment: center;
+        spacing: 1px;
+        Text {
+            text: root.hit.title;
+            color: root.selected ? Theme.selection-text : Theme.text;
+            font-size: Theme.font-body;
+            overflow: elide;
+        }
+        if root.hit.place != "": Text {
+            text: root.hit.place;
+            color: root.selected ? Theme.selection-text : Theme.secondary;
+            font-size: Theme.font-small;
+            overflow: elide;
+        }
+    }
+}
 
 export component SettingsNav inherits Rectangle {
     background: Theme.sidebar;
@@ -9,27 +47,66 @@ export component SettingsNav inherits Rectangle {
     TouchArea { }
     VerticalLayout {
         padding: 12px;
-        spacing: 2px;
-        alignment: start;
-        for page in Settings.pages: Rectangle {
-            property <bool> selected: !page.header && page.id == Settings.section;
-            height: 30px;
-            border-radius: Theme.radius-small;
-            background: self.selected ? Theme.selection : touch.has-hover ? Theme.control : transparent;
-            accessible-role: tab;
-            accessible-label: page.title;
-            accessible-checked: self.selected;
-            accessible-action-default => { Settings.show-section(page.id); }
-            Text {
-                x: page.child ? 24px : 10px;
-                height: parent.height;
-                vertical-alignment: center;
-                text: page.title;
-                color: parent.selected ? Theme.selection-text : page.header ? Theme.secondary : Theme.text;
-                font-size: Theme.font-body;
+        spacing: 8px;
+        Rectangle {
+            height: Theme.control-height;
+            field := TextField {
+                width: 100%;
+                text <=> Settings.query;
+                placeholder: @tr("Search settings");
+                trailing-space: 26px;
+                edited => { Settings.look(); }
+                // Enter 打開第一個
+                accepted => {
+                    if Settings.hits.length > 0 {
+                        Settings.open-hit(Settings.hits[0]);
+                    }
+                }
             }
-            touch := TouchArea {
-                clicked => { Settings.show-section(page.id); }
+            if Settings.query != "": IconButton {
+                x: parent.width - self.width - 3px;
+                y: (parent.height - self.height) / 2;
+                icon: @image-url("../../icons/close.svg");
+                label: @tr("Clear search");
+                clicked => {
+                    Settings.query = "";
+                    Settings.look();
+                    field.focus();
+                }
+            }
+        }
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                spacing: 2px;
+                alignment: start;
+                if Settings.query != "" && Settings.hits.length == 0: Caption {
+                    text: Settings.folder == "" ? @tr("Nothing found") : @tr("Nothing found among the settings of this folder");
+                }
+                for hit in Settings.query == "" ? [] : Settings.hits: HitLine {
+                    hit: hit;
+                    selected: hit.key != "" ? Settings.found == hit.key
+                        : hit.plugin != "" ? Settings.plugin.id == hit.plugin
+                        : Settings.found == "" && Settings.plugin.id == "" && Settings.section == hit.page;
+                    clicked => { Settings.open-hit(hit); }
+                }
+                for page in Settings.query == "" ? Settings.pages : []: NavRow {
+                    selected: !page.header && page.id == Settings.section;
+                    height: 30px;
+                    accessible-role: tab;
+                    accessible-label: page.title;
+                    accessible-checked: self.selected;
+                    accessible-action-default => { Settings.show-section(page.id); }
+                    clicked => { Settings.show-section(page.id); }
+                    Text {
+                        x: page.child ? 24px : 10px;
+                        height: parent.height;
+                        vertical-alignment: center;
+                        text: page.title;
+                        color: parent.selected ? Theme.selection-text : page.header ? Theme.secondary : Theme.text;
+                        font-size: Theme.font-body;
+                    }
+                }
             }
         }
     }

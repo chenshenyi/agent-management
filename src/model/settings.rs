@@ -70,6 +70,18 @@ pub const GROUPS: [Group; 5] = [
 
 pub const PLUGIN_GROUP: &str = "plugins";
 
+/// 只在全域看得到的分頁；群組是底下全部都只在全域
+pub fn is_global(page: &str) -> bool {
+    GROUPS.iter().find(|group| group.id == page).map_or_else(
+        || page == "roots" || GROUPS.iter().any(|group| group.id == PLUGIN_GROUP && holds(group, page)),
+        |group| group.id == PLUGIN_GROUP || group.pages.iter().all(|(id, _)| is_global(id)),
+    )
+}
+
+fn holds(group: &Group, page: &str) -> bool {
+    group.pages.iter().any(|(id, _)| *id == page)
+}
+
 /// 全部分頁與群組的代號
 pub fn page_ids() -> impl Iterator<Item = &'static str> {
     GROUPS.iter().flat_map(|group| iter::once(group.id).chain(group.pages.iter().map(|(id, _)| *id)))

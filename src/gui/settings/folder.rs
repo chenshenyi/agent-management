@@ -7,20 +7,9 @@ use slint::{ComponentHandle as _, SharedString};
 use super::super::Gui;
 use super::super::main::view::{list, short};
 use super::super::ui::{AppWindow, PageRow, Settings, WorktreeLine};
+use super::search;
 use crate::actions::config::{self, Folder};
-use crate::model::settings::{GROUPS, Group, PLUGIN_GROUP};
-
-/// 只在全域看得到的分頁；群組是底下全部都只在全域
-pub fn is_global(page: &str) -> bool {
-    GROUPS.iter().find(|group| group.id == page).map_or_else(
-        || page == "roots" || GROUPS.iter().any(|group| group.id == PLUGIN_GROUP && holds(group, page)),
-        |group| group.id == PLUGIN_GROUP || group.pages.iter().all(|(id, _)| is_global(id)),
-    )
-}
-
-fn holds(group: &Group, page: &str) -> bool {
-    group.pages.iter().any(|(id, _)| *id == page)
-}
+use crate::model::settings::{GROUPS, is_global};
 
 /// 群組換成底下第一個看得到的分頁；`folder` 是在改某個資料夾的設定
 pub fn landing(page: &str, folder: bool) -> &str {
@@ -85,14 +74,15 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     let name = folder.as_deref().and_then(Path::file_name);
     settings.set_folder_label(name.map_or_else(SharedString::new, |one| one.to_string_lossy().as_ref().into()));
     pages(window, folder.as_deref());
+    search::fill(gui, window);
     settings.set_worktrees(list(worktrees(gui, folder.as_deref())));
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{is_global, landing, listed};
+    use super::{landing, listed};
     use crate::actions::plugins::Kind;
-    use crate::model::settings::{PLUGIN_GROUP, SETTINGS, page_ids};
+    use crate::model::settings::{PLUGIN_GROUP, SETTINGS, is_global, page_ids};
 
     #[test]
     fn every_setting_and_plugin_kind_has_a_page() {

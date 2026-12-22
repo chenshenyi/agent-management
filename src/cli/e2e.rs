@@ -114,6 +114,22 @@ mod end_to_end {
         assert_eq!(tree(), "0work 1api 2a-b 1web 2ui 3a/b");
     }
 
+    /// 設定頁搜尋框的結果：設定、分頁與 plugin；資料夾只有它能改的，移除掉的內建 plugin 不列
+    #[test]
+    fn settings_can_be_searched() {
+        let root = TempDir::new().unwrap();
+        let found = |arguments: &[&str]| -> Vec<(String, Value)> {
+            let hits = json(root.path(), &[arguments, &["--json"]].concat()).as_array().unwrap().clone();
+            hits.iter().map(|hit| (hit["page"].as_str().unwrap().to_owned(), hit["plugin"].clone())).collect()
+        };
+        assert_eq!(found(&["config", "search", "claude.on_limit"]), [("run".to_owned(), Value::Null)]);
+        assert_eq!(found(&["config", "search", "gitlab"]), [("hosting".to_owned(), Value::from("gitlab"))]);
+        let dir = root.path().to_str().unwrap();
+        assert_eq!(found(&["config", "--dir", dir, "search", "gitlab"]), []);
+        assert!(run(root.path(), &["config", "set", "plugins.disabled", "gitlab"]).status.success());
+        assert_eq!(found(&["config", "search", "gitlab"]), []);
+    }
+
     /// 真的在背景跑：成功、逾時後重試、停止、不重疊，與到時間的排程
     #[test]
     fn quick_commands_run_in_the_background_with_limits() {

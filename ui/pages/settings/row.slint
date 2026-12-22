@@ -17,6 +17,23 @@ export component SettingLine inherits Rectangle {
     callback edited-text(string);
     callback edited-choice(int);
 
+    // 從搜尋跳到這一列：等版面排好再回報位置，頁面照它捲
+    property <int> request: Settings.found != "" && Settings.found == root.setting.key ? Settings.found-request : 0;
+    property <bool> placing;
+    changed request => { root.placing = root.request != 0; }
+    init => { root.placing = root.request != 0; }
+    background: root.request != 0 ? Theme.accent-soft : transparent;
+    Timer {
+        interval: 30ms;
+        running: root.placing;
+        triggered => {
+            root.placing = false;
+            Settings.found-y = root.absolute-position.y;
+            Settings.found-height = root.height;
+            Settings.found-moves += 1;
+        }
+    }
+
     changed setting => {
         if root.setting.kind == 2 || root.setting.kind == 4 {
             area.text = root.setting.text;

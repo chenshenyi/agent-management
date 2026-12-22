@@ -61,11 +61,12 @@ agent 做完之後，在同一個視窗看它改了什麼、commit，再看 MR �
 目前分支的 MR 與它的檢查、review 狀態、合併後會關掉的 issue，加上開啟中的 MR 與 issue。點一列用瀏覽器打開。
 
 兩個是獨立的 plugin，都支援自架。要先 `gh auth login`／`glab auth login`；側欄卡片的 MR 在沒裝、沒登入、沒有對應的 remote 或連不上時就不顯示，不會報錯。
-用哪個工具看 remote 的主機名稱，名稱裡沒有 `github`／`gitlab` 的自架主機兩個都會試。
+分頁照 repo 的 remote 顯示（有 `origin` 看它，否則第一個）：主機名稱有 `github`／`gitlab` 的只出現那一家；看不出來的自架主機兩家都出現；
+沒有 remote、remote 在本機，或在 Bitbucket、Codeberg、Azure DevOps、SourceHut 的都不出現。加上或換掉 remote 後約十秒內更新。側欄卡片的 MR 用同一個判斷，只有看不到 remote 時兩個都會試。
 
 ## 改動（每一回合）
 
-選到 session 時多一個「改動」分頁：每一列是一則訊息，點開看那一則到下一則（最後一則到現在）動到的檔案，點檔案在中間看 diff。
+選到 git repo 裡的 session 時多一個「改動」分頁：每一列是一則訊息，點開看那一則到下一則（最後一則到現在）動到的檔案，點檔案在中間看 diff。
 
 做法是每次送出訊息前自動存一份快照（git，`refs/agent-management/<session id>/`），不動分支、index 與工作目錄；含未追蹤、不含被忽略的檔案。
 資料夾不是 git repo 就沒有。移除 session 紀錄（或它所在的 worktree）時快照一起刪除。

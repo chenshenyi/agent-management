@@ -2,12 +2,13 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
-use i_slint_backend_testing::ElementHandle;
+use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use slint::{ComponentHandle as _, LogicalSize, ModelRc, VecModel};
 
-use super::window;
-use crate::gui::ui::{Inspector, MarketRow, OfferRow, PluginRow, SettingRow, Settings};
+use super::{HIT, window};
+use crate::gui::ui::{HitRow, Inspector, MarketRow, OfferRow, PageRow, PluginRow, SettingRow, Settings};
 use crate::model::settings::{GROUPS, PLUGIN_GROUP};
 
 #[test]
@@ -188,5 +189,89 @@ fn the_buttons_of_a_setting_stay_inside_the_card() {
                 (button.absolute_position().x + button.size().width, button.size().width - text.size().width);
             assert!(end <= edge && spare >= 28.0, "{label}: ends at {end}/{edge}, {spare} around its text");
         }
+    }
+}
+
+/// 打字時游標留在搜尋框；結果在最窄的側欄也放得下、點得到；清掉字就回到分頁清單
+#[test]
+fn searching_lists_results_in_place_of_the_pages() {
+    let window = window();
+    window.set_page(1);
+    window.global::<Inspector<'_>>().set_right_width(260.0);
+    let settings = window.global::<Settings<'_>>();
+    let page = PageRow { id: "run".into(), title: "Background runs".into(), ..PageRow::default() };
+    settings.set_pages(ModelRc::new(VecModel::from(vec![page])));
+    let weak = window.as_weak();
+    settings.on_look(move || {
+        let shown = weak.unwrap();
+        let state = shown.global::<Settings<'_>>();
+        let hit = HitRow {
+            key: "claude.on_limit".into(),
+            title: "A name that is a good deal longer than the sidebar is wide at its narrowest".into(),
+            place: "Agent › Background runs".into(),
+            ..HitRow::default()
+        };
+        let count = if state.get_query() == "none" { 0 } else { 2 };
+        state.set_hits(ModelRc::new(VecModel::from(vec![hit; count])));
+    });
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&opened);
+    settings.on_open_hit(move |hit| seen.borrow_mut().push(hit.key.to_string()));
+    let nav = ElementHandle::find_by_element_type_name(&window, "SettingsNav").next().unwrap();
+    let lines = |kind: &str| nav.query_descendants().match_type_name(kind).find_all();
+    let field = lines("TextField").pop().unwrap();
+    assert!(lines("HitLine").is_empty());
+    field.set_accessible_value("quota");
+    let hits = lines("HitLine");
+    assert_eq!((hits.len(), settings.get_query().as_str()), (2, "quota"));
+    assert!(ElementHandle::find_by_accessible_label(&window, "Background runs").next().is_none());
+    let edge = nav.absolute_position().x + nav.size().width;
+    let below = field.absolute_position().y + field.size().height;
+    for hit in &hits {
+        assert!(hit.absolute_position().y >= below, "a result is under the search box");
+        assert!(hit.absolute_position().x + hit.size().width <= edge && hit.size().height >= HIT);
+        hit.invoke_accessible_default_action();
+    }
+    assert_eq!(*opened.borrow(), ["claude.on_limit", "claude.on_limit"]);
+    field.set_accessible_value("none");
+    assert_eq!((lines("HitLine").len(), lines("Caption").len()), (0, 1), "says that nothing was found");
+    ElementHandle::find_by_accessible_label(&window, "Clear search").next().unwrap().invoke_accessible_default_action();
+    assert_eq!(settings.get_query(), "");
+    assert!(ElementHandle::find_by_accessible_label(&window, "Background runs").next().is_some());
+}
+
+#[test]
+fn a_found_setting_is_scrolled_into_view() {
+    let window = window();
+    window.window().set_size(LogicalSize::new(1280.0, 500.0));
+    window.set_page(1);
+    let settings = window.global::<Settings<'_>>();
+    settings.set_section("run".into());
+    let row = |index: usize| SettingRow {
+        key: format!("key{index}").into(),
+        text: format!("value {index}").into(),
+        section: "run".into(),
+        ..SettingRow::default()
+    };
+    settings.set_rows(ModelRc::new(VecModel::from((0..20).map(row).collect::<Vec<_>>())));
+    let page = ElementHandle::find_by_element_type_name(&window, "SettingsPage").next().unwrap();
+    let view = page.query_descendants().match_type_name("ScrollView").find_first().unwrap();
+    // 捲到看不見的列找不到；用欄位的內容認是哪一列
+    let inside = |index: usize| {
+        let wanted = format!("value {index}");
+        page.query_descendants().match_type_name("TextField").find_all().iter().any(|field| {
+            let top = field.absolute_position().y - view.absolute_position().y;
+            let whole = top >= 0.0 && top + field.size().height <= view.size().height;
+            whole && field.accessible_value().is_some_and(|text| text == wanted.as_str())
+        })
+    };
+    assert!(inside(0) && !inside(15));
+    for (request, index) in [(1, 15), (2, 0), (3, 19), (4, 19)] {
+        settings.set_found(format!("key{index}").into());
+        settings.set_found_request(request);
+        for _ in 0..3 {
+            mock_elapsed_time(Duration::from_millis(50));
+        }
+        assert!(inside(index), "{index}");
     }
 }

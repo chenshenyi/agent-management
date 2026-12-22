@@ -23,6 +23,11 @@ pub enum Config {
     List,
     /// Table by layer: every setting after stacking global and each parent folder (`*` marks a value set by that layer); `--dir` is the innermost layer
     Table,
+    /// Search the settings page: pages, settings and plugins whose name, description or key has every word
+    Search {
+        #[arg(required = true, num_args = 1..)]
+        words: Vec<String>,
+    },
     Get {
         key: String,
     },
@@ -132,6 +137,24 @@ fn sourced(found: &Resolved, key: &str) -> Value {
     value
 }
 
+/// 跟設定頁搜尋框一樣的結果；一行一項：打開它要用的代號、名稱與所在的分頁
+fn search(context: &Context, output: Output, words: &str, folder: bool) {
+    let hits = actions::search(context, words, folder);
+    let value = hits.iter().map(|hit| {
+        let own = |text: &str| (!text.is_empty()).then(|| text.to_owned());
+        json!({ "page": hit.page, "key": own(hit.key), "plugin": own(&hit.plugin), "title": hit.title, "place": hit.place })
+    });
+    let lines: Vec<String> = hits
+        .iter()
+        .map(|hit| {
+            let id = [hit.key, hit.plugin.as_str(), hit.page].into_iter().find(|one| !one.is_empty());
+            let place = if hit.place.is_empty() { String::new() } else { format!(" ({})", hit.place) };
+            format!("{}: {}{place}", id.unwrap_or_default(), hit.title)
+        })
+        .collect();
+    output.emit(&value.collect(), &lines);
+}
+
 /// 寫全域設定檔，或某個資料夾的
 fn write(context: &Context, directory: Option<&Path>, change: Change) -> Outcome {
     match directory {
@@ -157,6 +180,7 @@ pub fn config(context: &Context, output: Output, action: Config, directory: Opti
     match action {
         Config::List => return list(context, output, directory),
         Config::Table => return table(context, output, directory),
+        Config::Search { words } => search(context, output, &words.join(" "), directory.is_some()),
         Config::Get { key } => {
             change(&key, None).map_err(Problem::Refused)?;
             let found = actions::resolved(context, directory)?;
