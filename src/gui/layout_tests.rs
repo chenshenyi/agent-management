@@ -9,7 +9,8 @@ use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
 use super::ui::{
-    AppWindow, Attach, Detail, ExternalAction, ExternalField, Inspector, Pick, PluginRow, QuoteTag, Settings,
+    AppWindow, Attach, Detail, ExternalAction, ExternalField, Inspector, Pick, PluginRow, QueuedMessage, QuoteTag,
+    Settings,
 };
 
 /// 底色離容器上下邊緣至少多少（邏輯像素）
@@ -163,4 +164,22 @@ fn icon_buttons_sit_to_the_right_of_the_tab_input() {
         );
         assert!(at.y >= input.y && at.y + shown.size().height <= input.y + beside.size().height);
     }
+}
+
+#[test]
+fn the_pencil_on_a_queued_message_opens_an_editor() {
+    let window = window();
+    let queued = QueuedMessage { summary: "甲".into(), text: "甲\n乙".into() };
+    let detail = Detail { id: "a".into(), queued: ModelRc::new(VecModel::from(vec![queued])), ..Detail::default() };
+    window.set_detail(detail);
+    let save = || ElementHandle::find_by_element_type_name(&window, "QueueEditor").count();
+    assert_eq!(save(), 0);
+    let pencils: Vec<_> = ElementHandle::find_by_accessible_label(&window, "編輯這一則").collect();
+    assert_eq!(pencils.len(), 1);
+    for pencil in pencils {
+        pencil.invoke_accessible_default_action();
+    }
+    assert!(save() > 0);
+    window.invoke_finish_editing();
+    assert_eq!(save(), 0);
 }

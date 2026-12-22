@@ -74,12 +74,31 @@ pub fn send(context: &Context, output: Output, id: &str, prompt: &str, attach: &
     Ok(())
 }
 
-pub fn queue(context: &Context, output: Output, id: &str, remove: Option<usize>, run: bool) -> Outcome {
+/// `queue` 要對佇列做的改動；都不帶就只列出
+#[derive(Debug, Args)]
+pub struct QueueChange {
+    /// 不送第幾則（從 1 起算）
+    #[arg(long)]
+    remove: Option<usize>,
+    /// 上一輪失敗或被停掉時，接著送最前面的一則
+    #[arg(long)]
+    run: bool,
+    /// 改第幾則（從 1 起算）的文字，搭配 `--text`
+    #[arg(long, requires = "text")]
+    edit: Option<usize>,
+    #[arg(long, requires = "edit")]
+    text: Option<String>,
+}
+
+pub fn queue(context: &Context, output: Output, id: &str, change: QueueChange) -> Outcome {
     let found = context.store.find(id)?;
-    if let Some(position) = remove {
+    if let Some((position, text)) = change.edit.zip(change.text) {
+        session::queue::edit(context, &found, position, None, &text)?;
+    }
+    if let Some(position) = change.remove {
         session::queue::remove(context, &found, position)?;
     }
-    if run {
+    if change.run {
         session::queue::resume(context, &found)?;
     }
     let queued = pending::load(&context.store, &found.id)?;

@@ -61,6 +61,25 @@ pub fn remove(context: &Context, session: &Session, position: usize) -> Outcome 
     queue::save(&context.store, &session.id, &queue)
 }
 
+/// 改第 `position` 則（從 1 起算）的文字，附件不動。`expected` 是開始改時看到的內容：
+/// 前面的送出去之後順位會往前挪，照內容找回那一則；找不到代表它已經送出去或拿掉了
+pub fn edit(context: &Context, session: &Session, position: usize, expected: Option<&str>, prompt: &str) -> Outcome {
+    if prompt.trim().is_empty() {
+        return Err(Problem::Refused("任務內容不可以是空的".to_owned()));
+    }
+    let _lock = queue::lock(&context.store, &session.id)?;
+    let mut queue = queue::load(&context.store, &session.id)?;
+    let same = |index: &usize| queue.get(*index).is_some_and(|one| expected.is_none_or(|text| one.prompt == text));
+    let index = position
+        .checked_sub(1)
+        .filter(same)
+        .or_else(|| expected.and_then(|text| queue.iter().position(|one| one.prompt == text)));
+    let found = index.and_then(|index| queue.get_mut(index));
+    let found = found.ok_or_else(|| Problem::Refused("這一則已經送出去或拿掉了".to_owned()))?;
+    prompt.clone_into(&mut found.prompt);
+    queue::save(&context.store, &session.id, &queue)
+}
+
 /// 執行中的行程接下一輪：準備好快照、可讀的資料夾與提示詞。呼叫端持有佇列鎖與 `run.lock`。
 /// 回傳 `false` 是沒有下一則
 pub(super) fn prepare_next(context: &Context, session: &Session) -> Outcome<bool> {
@@ -80,4 +99,34 @@ pub(super) fn prepare_next(context: &Context, session: &Session) -> Outcome<bool
         .map_err(|error| Problem::io("寫入", &prompt_file, &error))?;
     queue::save(store, &session.id, &queue)?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::edit;
+    use crate::actions::{Context, session};
+    use crate::model::session::queue::{self, Queued};
+
+    #[test]
+    fn editing_follows_the_message_even_after_earlier_ones_were_sent() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let directory = root.path().join("work");
+        fs::create_dir_all(&directory).unwrap();
+        let made = session::create(&context, &directory, "t", "").unwrap();
+        let queued = |prompt: &str| Queued { prompt: prompt.to_owned(), attachments: Vec::new() };
+        let load = || queue::load(&context.store, &made.id).unwrap();
+        queue::save(&context.store, &made.id, &[queued("甲"), queued("乙")]).unwrap();
+        // 畫面上看到「乙」是第 2 則，其實「甲」已經送出去了
+        queue::save(&context.store, &made.id, &[queued("乙"), queued("丙")]).unwrap();
+        edit(&context, &made, 2, Some("乙"), "乙改").unwrap();
+        assert_eq!(load(), [queued("乙改"), queued("丙")]);
+        assert!(edit(&context, &made, 1, Some("甲"), "x").is_err());
+        assert!(edit(&context, &made, 3, None, "x").is_err());
+        assert!(edit(&context, &made, 1, None, " ").is_err());
+        edit(&context, &made, 2, None, "丙改").unwrap();
+        assert_eq!(load(), [queued("乙改"), queued("丙改")]);
+    }
 }

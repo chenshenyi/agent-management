@@ -7,6 +7,7 @@ import { Attach, AttachBar } from "../../controls/attach.slint";
 import { Completion, CompletionList } from "../../controls/completion.slint";
 import { Quote } from "../../controls/quote.slint";
 import { Markdown } from "markdown.slint";
+import { QueueEditor, QueuedRow } from "queued.slint";
 import { Conversation, Pager, Question } from "turns.slint";
 import { Features } from "../features.slint";
 
@@ -38,6 +39,20 @@ export component DetailPane inherits Rectangle {
     callback decide(string, bool);
     callback send(string);
     callback unqueue(int);
+    // 第幾則、原本的內容、改成什麼
+    callback edit-queued(int, string, string);
+    // 正在改第幾則（0 是沒有在改）
+    private property <int> editing;
+    private property <string> editing-original;
+    // 換了 session 就不改了
+    private property <string> shown-session: root.detail.id;
+    changed shown-session => {
+        root.editing = 0;
+    }
+    // 存好了
+    public function finish-editing() {
+        self.editing = 0;
+    }
     // 只改這個 session 的模型與 effort（「預設」＝清掉、照設定）
     callback choose-model(string);
     callback choose-effort(string);
@@ -140,34 +155,24 @@ export component DetailPane inherits Rectangle {
             }
         }
 
-        for message[index] in root.detail.queued: Rectangle {
-            height: Theme.control-height;
-            border-radius: self.height / 2;
-            background: Theme.control.with-alpha(0.5);
-            HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 4px;
-                spacing: 8px;
-                Caption {
-                    text: "排隊中";
-                    vertical-alignment: center;
-                }
-                Text {
-                    horizontal-stretch: 1;
-                    text: message;
-                    color: Theme.text;
-                    font-size: Theme.font-small;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-                IconButton {
-                    icon: @image-url("../../icons/close.svg");
-                    label: "不送這一則";
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.unqueue(index + 1);
-                    }
-                }
+        for message[index] in root.detail.queued: QueuedRow {
+            summary: message.summary;
+            editing: root.editing == index + 1;
+            edit => {
+                root.editing = index + 1;
+                root.editing-original = message.text;
+            }
+            remove => {
+                root.unqueue(index + 1);
+            }
+        }
+        if root.editing > 0: QueueEditor {
+            original: root.editing-original;
+            save(text) => {
+                root.edit-queued(root.editing, root.editing-original, text);
+            }
+            cancel => {
+                root.editing = 0;
             }
         }
 

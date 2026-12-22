@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 
 use super::super::Gui;
-use super::super::ui::{AppWindow, Detail, Inspector, Place};
+use super::super::ui::{AppWindow, Detail, Inspector, Place, QueuedMessage};
 use super::cards::{self, Chips};
 use super::conversation::reply;
 use super::conversation::turns::{self, Conversations, Page};
@@ -106,7 +106,7 @@ struct Shown {
     /// 下一次啟動會用的模型與 effort（session 自己選的，沒有就照設定）；空的是照 Claude Code 自己的
     model: String,
     effort: String,
-    queued: Vec<SharedString>,
+    queued: Vec<QueuedMessage>,
     /// 正在等使用者同意的動作
     ask: Option<Ask>,
 }
@@ -191,7 +191,13 @@ pub fn compute(
             let chosen = claude::for_session(&inherited, &session);
             let model = chosen.model.unwrap_or_default();
             let queued = queue::load(&context.store, &session.id)?;
-            let queued = queued.iter().map(|one| one.prompt.lines().next().unwrap_or_default().into()).collect();
+            let queued = queued
+                .iter()
+                .map(|one| QueuedMessage {
+                    summary: one.prompt.lines().next().unwrap_or_default().into(),
+                    text: one.prompt.as_str().into(),
+                })
+                .collect();
             let ask = approval::pending(context, &session.id);
             Some(Shown { session, state, log, page, model, effort: chosen.effort, queued, ask })
         } else {

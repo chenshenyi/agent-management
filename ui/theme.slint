@@ -220,6 +220,12 @@ export struct Row {
     agents: [AgentRow],
 }
 
+// 一則排隊中的訊息：第一行與全文
+export struct QueuedMessage {
+    summary: string,
+    text: string,
+}
+
 export struct Detail {
     id: string,
     title: string,
@@ -231,8 +237,8 @@ export struct Detail {
     in-terminal: bool,
     // 失敗或需要確認時的原因或記錄
     notice: string,
-    // 排隊中訊息的第一行，先送的在前
-    queued: [string],
+    // 排隊中的訊息，先送的在前
+    queued: [QueuedMessage],
     // 背景執行正在等確認的動作與它的代號；沒有是空的
     ask: string,
     ask-id: string,

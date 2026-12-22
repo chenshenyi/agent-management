@@ -1,4 +1,4 @@
-import { AgentRow, CardChip, Colors, Detail, Place, Row, Theme } from "theme.slint";
+import { AgentRow, CardChip, Colors, Detail, QueuedMessage, Place, Row, Theme } from "theme.slint";
 import { DialogKind, Dialogs } from "dialogs/state.slint";
 import { RemovalDialog } from "dialogs/removal.slint";
 import { ConfirmDialog } from "dialogs/confirm.slint";
@@ -29,7 +29,7 @@ import { FilterOption, Filters } from "pages/filters.slint";
 import { Conversation, TurnEntry } from "pages/conversation/turns.slint";
 import { MarkdownBlock, MarkdownColumn, Reply } from "pages/conversation/markdown.slint";
 
-export { Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, PermissionRow, GrantRow, ExternalAction, ExternalField, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
+export { Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, PermissionRow, GrantRow, ExternalAction, ExternalField, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -66,6 +66,10 @@ export component AppWindow inherits Window {
     callback stop();
     callback send(string);
     callback unqueue(int);
+    callback edit-queued(int, string, string);
+    public function finish-editing() {
+        session.finish-editing();
+    }
     callback decide(string, bool);
     callback choose-model(string);
     callback choose-effort(string);
@@ -219,6 +223,9 @@ export component AppWindow inherits Window {
                     }
                     unqueue(position) => {
                         root.unqueue(position);
+                    }
+                    edit-queued(position, original, text) => {
+                        root.edit-queued(position, original, text);
                     }
                     choose-model(name) => {
                         root.choose-model(name);

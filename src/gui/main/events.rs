@@ -170,6 +170,21 @@ fn unqueue(gui: &Gui, position: i32) {
     with_session(gui, "移除中…", move |context, one| session::queue::remove(context, one, position), |_, ()| ());
 }
 
+fn edit_queued(gui: &Gui, position: i32, original: String, text: String) {
+    let position = usize::try_from(position).unwrap_or_default();
+    with_session(
+        gui,
+        "儲存中…",
+        move |context, one| session::queue::edit(context, one, position, Some(&original), &text),
+        |done, ()| {
+            if let Some(window) = done.window.upgrade() {
+                window.invoke_finish_editing();
+            }
+            done.refresh();
+        },
+    );
+}
+
 /// 改這個 session 的模型或 effort：只寫一個小檔，直接在這裡做，不顯示「儲存中」（會讓畫面抖動）；失敗才說原因
 fn choose(gui: &Gui, model: Option<&str>, effort: Option<&str>) {
     let Some(found) = selected_session(gui) else {
@@ -268,6 +283,16 @@ fn bind_attachments(window: &AppWindow, gui: &Rc<Gui>) {
     });
 }
 
+/// 排隊中的訊息：拿掉、改
+fn bind_queue(window: &AppWindow, gui: &Rc<Gui>) {
+    let removing = Rc::clone(gui);
+    window.on_unqueue(move |position| unqueue(&removing, position));
+    let editing = Rc::clone(gui);
+    window.on_edit_queued(move |position, original, text| {
+        edit_queued(&editing, position, original.to_string(), text.to_string());
+    });
+}
+
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     macro_rules! on {
         ($event:ident, |$target:ident $(, $argument:ident)*| $body:expr) => {{
@@ -311,7 +336,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         target.turns.go(None);
         send(&target, &prompt);
     });
-    on!(on_unqueue, |target, position| unqueue(&target, position));
+    bind_queue(window, gui);
     on!(on_decide, |target, request, allow| decide(&target, request.to_string(), allow));
     on!(on_choose_model, |target, name| choose(&target, Some(name.as_str()), None));
     on!(on_choose_effort, |target, name| choose(&target, None, Some(name.as_str())));

@@ -1,0 +1,94 @@
+// 排隊中的訊息：一則一列（改、拿掉），改的時候在清單下面開一個多行框
+
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
+import { Card } from "../../controls/card.slint";
+import { Caption, TextArea } from "../../controls/field.slint";
+
+export component QueuedRow inherits Rectangle {
+    in property <string> summary;
+    // 正在改的這一則標出來
+    in property <bool> editing;
+    callback edit();
+    callback remove();
+    height: Theme.control-height;
+    border-radius: self.height / 2;
+    background: root.editing ? Theme.selection : Theme.control.with-alpha(0.5);
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 4px;
+        spacing: 8px;
+        Caption {
+            text: "排隊中";
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.summary;
+            color: Theme.text;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        IconButton {
+            icon: @image-url("../../icons/pencil.svg");
+            label: "編輯這一則";
+            y: (parent.height - self.height) / 2;
+            clicked => {
+                root.edit();
+            }
+        }
+        IconButton {
+            icon: @image-url("../../icons/close.svg");
+            label: "不送這一則";
+            y: (parent.height - self.height) / 2;
+            clicked => {
+                root.remove();
+            }
+        }
+    }
+}
+
+// 放在清單外面：清單重讀時裡面打到一半的字不會不見
+export component QueueEditor inherits Card {
+    // 打開時（或換一則改時）放進框裡的內容
+    in property <string> original;
+    callback save(string);
+    callback cancel();
+    changed original => {
+        area.draft(root.original);
+    }
+    init => {
+        area.draft(root.original);
+    }
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        Caption {
+            text: "編輯排隊中的訊息（Shift+Enter 儲存）";
+        }
+        area := TextArea {
+            height: 120px;
+            submitted => {
+                root.save(self.text);
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            ActionButton {
+                text: "取消";
+                clicked => {
+                    root.cancel();
+                }
+            }
+            ActionButton {
+                text: "儲存";
+                kind: ButtonStyle.primary;
+                clicked => {
+                    root.save(area.text);
+                }
+            }
+        }
+    }
+}
