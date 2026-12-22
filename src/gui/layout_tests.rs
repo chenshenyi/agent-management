@@ -3,9 +3,9 @@
 //! 元件靠除錯資訊找到（`build.rs` 在非發行版才帶）。
 
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
-use slint::ComponentHandle as _;
+use slint::{ComponentHandle as _, ModelRc, VecModel};
 
-use super::ui::{AppWindow, Pick};
+use super::ui::{AppWindow, ExternalAction, Inspector, Pick};
 
 /// 底色離容器上下邊緣至少多少（邏輯像素）
 const INSET: f32 = 3.0;
@@ -72,6 +72,28 @@ fn the_pick_card_holds_its_buttons_even_with_long_lines() {
         for button in buttons {
             let end = button.absolute_position().y + button.size().height;
             assert!(end <= bottom, "button ends at {end}, card at {bottom}");
+        }
+    }
+}
+
+#[test]
+fn a_toggle_chip_is_only_as_wide_as_its_text() {
+    let window = window();
+    let inspector = window.global::<Inspector<'_>>();
+    let toggle = |title: &str| ExternalAction { id: title.into(), title: title.into(), ..ExternalAction::default() };
+    inspector.set_right_open(true);
+    inspector.set_right_width(480.0);
+    inspector.set_root("/".into());
+    inspector.set_external_tab("search".into());
+    inspector.set_external_toggles(ModelRc::new(VecModel::from(vec![toggle("大小寫"), toggle("Regex")])));
+    let chips: Vec<_> = ElementHandle::find_by_element_type_name(&window, "ToggleChip").collect();
+    assert_eq!(chips.len(), 2);
+    for chip in chips {
+        let texts = chip.query_descendants().match_inherits("Text").find_all();
+        assert_eq!(texts.len(), 1);
+        for text in texts {
+            let spare = chip.size().width - text.size().width;
+            assert!(spare <= 24.0, "{:?} is {spare} wider than its text", chip.accessible_label());
         }
     }
 }

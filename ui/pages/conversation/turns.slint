@@ -42,7 +42,8 @@ component TurnRow inherits Rectangle {
         padding: 10px;
         spacing: 4px;
         Text {
-            text: "第 " + root.entry.number + " 問　" + root.entry.time;
+            horizontal-stretch: 1;
+        text: "第 " + root.entry.number + " 問　" + root.entry.time;
             color: root.entry.number == Conversation.current + 1 ? Theme.selection-text : Theme.secondary;
             font-size: Theme.font-small;
             font-weight: 600;
@@ -62,8 +63,6 @@ component TurnRow inherits Rectangle {
 
 export component Pager inherits HorizontalLayout {
     spacing: 6px;
-    // 按鈕照文字寬度，不撐滿整排
-    alignment: center;
     ActionButton {
         text: "‹ 上一問";
         kind: ButtonStyle.ghost;

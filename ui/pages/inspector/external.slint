@@ -171,6 +171,8 @@ export component ExternalPane inherits VerticalLayout {
     spacing: 6px;
     if Inspector.external-toggles.length > 0: HorizontalLayout {
         spacing: 6px;
+        // 開關照文字寬度，不分掉整排
+        alignment: start;
         for toggle in Inspector.external-toggles: HorizontalLayout {
             if toggle.icon == "": ToggleChip {
                 text: toggle.title;
