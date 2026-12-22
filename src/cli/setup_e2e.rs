@@ -1,0 +1,57 @@
+//! 新 worktree 的準備步驟的端到端測試：設定、信任、背景的指令。
+
+use std::fs;
+use std::thread;
+use std::time::Duration;
+
+use serde_json::Value;
+use tempfile::TempDir;
+
+use super::end_to_end::{json, run};
+use super::scan_e2e::commit;
+
+#[test]
+fn a_new_worktree_is_set_up_only_with_trusted_settings() {
+    let root = TempDir::new().unwrap();
+    let repository = root.path().join("api");
+    fs::create_dir_all(&repository).unwrap();
+    fs::write(repository.join(".gitignore"), ".env\n").unwrap();
+    commit(&repository);
+    fs::write(repository.join(".env"), "KEY=1").unwrap();
+    let at = repository.to_str().unwrap();
+    let settle = |path: &str| -> Value {
+        for _ in 0..200 {
+            let found = json(root.path(), &["worktree", "setup", path, "--json"]);
+            if found["state"] != "running" {
+                return found;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        Value::Null
+    };
+
+    // 不是本程式寫的設定檔：什麼都不做，並說明原因
+    let settings = "[worktree]\ncopy = [\".env\"]\ncommand = \"echo ready > done.txt; echo hello\"\n";
+    fs::write(repository.join(".agent-management.toml"), settings).unwrap();
+    let skipped = json(root.path(), &["worktree", "add", at, "one", "--json"]);
+    let one = skipped["path"].as_str().unwrap();
+    assert_eq!(skipped["notes"].as_array().unwrap().len(), 1, "{skipped}");
+    assert!(!fs::exists(format!("{one}/.env")).unwrap());
+    assert_eq!(settle(one)["state"], Value::Null);
+
+    assert!(run(root.path(), &["config", "--dir", at, "trust", "--yes"]).status.success());
+    let added = json(root.path(), &["worktree", "add", at, "two", "--json"]);
+    let two = added["path"].as_str().unwrap();
+    assert_eq!(added["notes"], Value::Array(Vec::new()));
+    let done = settle(two);
+    assert_eq!((&done["state"], &done["log"][0]), (&"succeeded".into(), &"hello".into()), "{done}");
+    assert_eq!(fs::read_to_string(format!("{two}/.env")).unwrap(), "KEY=1");
+    assert!(fs::exists(format!("{two}/done.txt")).unwrap());
+
+    // 重跑：已經有的檔案不覆蓋
+    fs::write(format!("{two}/.env"), "KEY=2").unwrap();
+    let again = json(root.path(), &["worktree", "setup", two, "--run", "--json"]);
+    assert_eq!(again["notes"].as_array().unwrap().len(), 1);
+    assert_eq!(settle(two)["state"], "succeeded");
+    assert_eq!(fs::read_to_string(format!("{two}/.env")).unwrap(), "KEY=2");
+}

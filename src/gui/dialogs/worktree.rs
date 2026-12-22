@@ -6,12 +6,13 @@ use std::rc::Rc;
 use slint::{ComponentHandle as _, Model as _, SharedString};
 
 use super::super::Gui;
-use super::super::main::events::{DIRECTORY_PREFIX, selected_directory};
+use super::super::main::events::{DIRECTORY_PREFIX, report, selected_directory};
 use super::super::main::view::{list, short};
-use super::super::ui::{AppWindow, DialogKind, Dialogs};
+use super::super::ui::{AppWindow, DialogKind, Dialogs, Setup};
 use super::{check, close, open};
 use crate::actions::Context;
-use crate::actions::worktree::{self, NewWorktree};
+use crate::actions::quick::background::{self, State};
+use crate::actions::worktree::{self, NewWorktree, prepare};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 
@@ -98,11 +99,12 @@ fn create(gui: &Gui, window: &AppWindow) {
         let Some(shown) = done.window.upgrade() else {
             return;
         };
-        if let Some(path) = check(&shown, outcome) {
+        if let Some(added) = check(&shown, outcome) {
             close(&shown);
             done.collapsed.borrow_mut().remove(&opened_from);
             done.rescan();
-            done.select(&format!("{DIRECTORY_PREFIX}{}", path.display()));
+            done.select(&format!("{DIRECTORY_PREFIX}{}", added.path.display()));
+            done.say(&added.notes.join("\n"));
         }
     });
 }
@@ -147,6 +149,57 @@ fn confirm_removal(gui: &Gui) {
     });
 }
 
+/// 標題寫輸出的最後幾行
+const LOG_LINES: usize = 12;
+
+/// worktree 頁上的準備步驟：選到的 worktree 最近一次跑得怎麼樣
+pub fn show_setup(gui: &Gui) {
+    let Some(window) = gui.window.upgrade() else {
+        return;
+    };
+    let wanted = window.get_page() == 0 && window.get_place().kind == "worktree";
+    let Some(path) = wanted.then(|| selected_directory(gui).ok()).flatten() else {
+        return;
+    };
+    let latest = prepare::latest(&gui.context.borrow(), &path);
+    let shown = window.global::<Setup<'_>>();
+    shown.set_running(latest.as_ref().is_some_and(|one| one.state == State::Running));
+    shown.set_failed(latest.as_ref().is_some_and(|one| matches!(one.state, State::Ended(end) if !end.succeeded())));
+    let log = latest.as_ref().map_or_default(|one| background::tail(&one.log, LOG_LINES).join("\n"));
+    shown.set_log(log.into());
+    shown.set_state(latest.map_or_default(|one| one.state.label()).into());
+}
+
+fn repeat_setup(gui: &Gui) {
+    let Ok(path) = selected_directory(gui) else {
+        return;
+    };
+    gui.spawn(
+        tr("Setting up…"),
+        move |context| prepare::run(context, &path),
+        |done, outcome| {
+            if let Some(notes) = report(done, outcome) {
+                done.say(&notes.join("\n"));
+            }
+            show_setup(done);
+        },
+    );
+}
+
+fn stop_setup(gui: &Gui) {
+    let Ok(path) = selected_directory(gui) else {
+        return;
+    };
+    gui.spawn(
+        tr("Stopping…"),
+        move |context| prepare::stop(context, &path),
+        |done, outcome| {
+            report(done, outcome);
+            show_setup(done);
+        },
+    );
+}
+
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     macro_rules! on {
         ($owner:expr, $event:ident, |$target:ident, $shown:ident| $body:expr) => {{
@@ -158,6 +211,9 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             });
         }};
     }
+    let setup = window.global::<Setup<'_>>();
+    on!(setup, on_repeat, |target, _shown| repeat_setup(&target));
+    on!(setup, on_stop, |target, _shown| stop_setup(&target));
     let dialogs = window.global::<Dialogs<'_>>();
     on!(window, on_new_worktree, |target, shown| {
         if let Err(problem) = open_create(&target, &shown) {

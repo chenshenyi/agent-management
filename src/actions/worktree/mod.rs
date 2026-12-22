@@ -1,10 +1,13 @@
 //! 匯入資料夾、掃描，以及 worktree 的新增、改掛、移除。
 
+pub mod prepare;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
 
+use super::quick::background::State;
 use super::{Context, session};
 use crate::model::session::Session;
 use crate::model::workspace::scan::{self, Kind, Node};
@@ -145,7 +148,15 @@ pub fn inherited_base<'list>(worktrees: &'list [Worktree], parent: Option<&Path>
     found.map(|worktree| worktree.branch.as_str()).filter(|branch| !branch.is_empty())
 }
 
-pub fn add(context: &Context, repository: &Path, new: NewWorktree<'_>) -> Outcome<PathBuf> {
+/// 開好的 worktree
+#[derive(Debug)]
+pub struct Added {
+    pub path: PathBuf,
+    /// 準備步驟沒做到的事；worktree 照樣能用
+    pub notes: Vec<String>,
+}
+
+pub fn add(context: &Context, repository: &Path, new: NewWorktree<'_>) -> Outcome<Added> {
     let branch = new.branch.trim();
     if branch.is_empty() {
         return Err(Problem::Refused(tr("The branch name cannot be empty").to_owned()));
@@ -172,7 +183,8 @@ pub fn add(context: &Context, repository: &Path, new: NewWorktree<'_>) -> Outcom
         workspace.forget(&path);
         workspace.set_parent(&path, parent.as_deref()).map_err(Problem::Refused)
     })?;
-    Ok(path)
+    let notes = prepare::run(context, &path).unwrap_or_else(|problem| vec![problem.to_string()]);
+    Ok(Added { path, notes })
 }
 
 /// 側欄裡的一個位置
@@ -318,6 +330,11 @@ pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outco
             return Err(Problem::Refused(trf!("Session “{title}” is still using this worktree", title = one.title)));
         }
     }
+    if prepare::latest(context, &path).is_some_and(|run| run.state == State::Running) {
+        return Err(Problem::Refused(
+            tr("The setup command is still running in this worktree; wait for it or stop it first").to_owned(),
+        ));
+    }
     let leftovers = am_git::leftovers(&path)?;
     let dirty = !leftovers.changes.is_empty();
     let mut lines = vec![trf!("Remove worktree {path} (the branch stays)", path = path.display())];
@@ -337,6 +354,7 @@ pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outco
             latest.forget(&path);
             Ok(())
         })?;
+        prepare::forget(context, &path)?;
     }
     Ok(Removal { lines, dirty })
 }

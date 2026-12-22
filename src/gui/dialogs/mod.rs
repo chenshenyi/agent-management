@@ -4,7 +4,7 @@ mod choose;
 mod pick;
 mod prompt;
 mod session;
-mod worktree;
+pub mod worktree;
 
 use std::path::PathBuf;
 use std::rc::Rc;

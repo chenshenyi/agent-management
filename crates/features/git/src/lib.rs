@@ -221,6 +221,12 @@ pub fn remove_worktree(repository: &Path, path: &Path, force: bool) -> Outcome {
     git(repository, &args).map(drop)
 }
 
+/// `path`（相對 `directory`）是不是被忽略。只比對資料夾的規則（`node_modules/`）對符號連結不算數
+#[must_use]
+pub fn ignored(directory: &Path, path: &Path) -> bool {
+    text(path).is_ok_and(|path| git(directory, &["check-ignore", "--quiet", "--", path]).is_ok())
+}
+
 /// 把 repo 內的資料夾寫進 `info/exclude`（只在本機生效），worktree 才不會出現在 `git status`
 ///
 /// # Errors

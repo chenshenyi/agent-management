@@ -8,6 +8,8 @@ mod market_e2e;
 #[cfg(test)]
 mod scan_e2e;
 #[cfg(test)]
+mod setup_e2e;
+#[cfg(test)]
 mod terminal_e2e;
 #[cfg(test)]
 mod waiting_e2e;

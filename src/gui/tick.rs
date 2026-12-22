@@ -5,7 +5,7 @@ use std::thread;
 
 use super::main::monitors::{approval, attention, usage};
 use super::main::{completion, external};
-use super::{Gui, addons, inspector};
+use super::{Gui, addons, dialogs, inspector};
 use crate::actions::quick;
 
 /// 每幾個 tick 重讀一次 session 狀態
@@ -32,6 +32,7 @@ pub fn tick(gui: &Gui) {
     completion::apply_results(gui);
     addons::apply(gui);
     if gui.ticks.get().is_multiple_of(TICKS_PER_UPDATE) {
+        dialogs::worktree::show_setup(gui);
         addons::poll(gui);
     }
     if gui.ticks.get().is_multiple_of(TICKS_PER_USAGE) && gui.enabled("usage") {

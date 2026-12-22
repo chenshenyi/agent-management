@@ -190,7 +190,7 @@ fn open_lock(path: &Path) -> Outcome<File> {
 }
 
 /// 開始執行，不等它做完
-pub(super) fn start(
+pub(in crate::actions) fn start(
     context: &Context,
     id: &str,
     name: &str,
@@ -265,7 +265,7 @@ pub fn stop(context: &Context, id: &str) -> Outcome {
 }
 
 /// 刪掉執行記錄
-pub(super) fn forget(context: &Context, id: &str) -> Outcome {
+pub(in crate::actions) fn forget(context: &Context, id: &str) -> Outcome {
     let home = home(context, id);
     if !home.exists() {
         return Ok(());

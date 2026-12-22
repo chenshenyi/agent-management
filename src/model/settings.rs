@@ -95,6 +95,7 @@ pub enum Section {
     Run,
     Open,
     Commit,
+    Worktree,
     Theme,
     Language,
 }
@@ -107,6 +108,7 @@ impl Section {
             Self::Run => "run",
             Self::Open => "open",
             Self::Commit => "commit",
+            Self::Worktree => "worktree",
             Self::Theme => "theme",
             Self::Language => "locale",
         }
@@ -139,7 +141,7 @@ const fn setting(
     Setting { plugin, key, section, label, help, kind }
 }
 
-pub const SETTINGS: [Setting; 17] = [
+pub const SETTINGS: [Setting; 20] = [
     setting(
         ("open-with", "terminal.app"),
         Section::Terminal,
@@ -226,6 +228,31 @@ pub const SETTINGS: [Setting; 17] = [
     ),
     setting(("open-with", "open.diff"), Section::Open, fixed("Diff"), msg("For a viewer to come"), Kind::App),
     setting(
+        ("workspaces", "worktree.copy"),
+        Section::Worktree,
+        msg("Files to copy"),
+        msg(
+            "One path per line, relative to the repo, for example .env. Copied from the repo into each new worktree; files that are already there stay as they are",
+        ),
+        Kind::List,
+    ),
+    setting(
+        ("workspaces", "worktree.share"),
+        Section::Worktree,
+        msg("Folders to share"),
+        msg(
+            "One path per line, relative to the repo, for example node_modules. The worktree gets a symbolic link, so changes in one place show up in all of them",
+        ),
+        Kind::List,
+    ),
+    setting(
+        ("workspaces", "worktree.command"),
+        Section::Worktree,
+        msg("Command to run"),
+        msg("Runs in the background in each new worktree with your shell, for example npm install"),
+        Kind::Multiline,
+    ),
+    setting(
         ("theme", "appearance.theme"),
         Section::Theme,
         msg("Theme"),
@@ -268,13 +295,14 @@ const fn part(id: &'static str, page: &'static str, title: Option<Msg>) -> Part 
 }
 
 /// 照這個順序由上往下排；`SETTINGS` 裡同一個小節的要放在一起
-pub const PARTS: [Part; 7] = [
+pub const PARTS: [Part; 8] = [
     part("terminal", "terminal", None),
     part("model", "run", Some(msg("Model"))),
     part("permission", "run", Some(msg("Permissions"))),
     part("limit", "run", Some(msg("When the quota runs out"))),
     part("advanced", "run", Some(msg("Advanced"))),
     part("open", "open", None),
+    part("worktree", "worktree", Some(msg("New worktrees"))),
     part("commit", "commit", None),
 ];
 
@@ -308,6 +336,9 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
         "open.folder" => one(&config.open.folder),
         "open.text" => one(&config.open.text),
         "open.diff" => one(&config.open.diff),
+        "worktree.copy" => config.worktree.copy.clone(),
+        "worktree.share" => config.worktree.share.clone(),
+        "worktree.command" => one(&config.worktree.command),
         "commit.model" => one(&config.commit.model),
         "commit.prompt" => one(config.commit.prompt()),
         "appearance.theme" => one(&config.appearance.theme),

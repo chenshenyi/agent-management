@@ -331,7 +331,8 @@ fn start_check(action: &Action, problem: Option<Problem>, migration: Option<Prob
 fn require_plugin(context: &Context, action: &Action) -> Outcome {
     let owners = [
         ("todo", matches!(action, Action::Todo(_))),
-        ("quick", matches!(action, Action::Quick(_))),
+        // `keep` 是照顧背景指令的那個行程，worktree 的準備步驟也用
+        ("quick", matches!(action, Action::Quick(one) if !matches!(one, quick::Quick::Keep { .. }))),
         ("approval", matches!(action, Action::Approval(_))),
         ("attention", matches!(action, Action::Waiting(_) | Action::Mute { .. } | Action::Ui(panel::Ui::Waiting))),
         ("files", matches!(action, Action::Files(_) | Action::File(_))),

@@ -23,9 +23,21 @@ pub struct Config {
     pub open: OpenWith,
     pub commit: CommitMessage,
     pub plugins: Plugins,
-    /// 以前可以指定 worktree 放哪裡；現在不看，舊設定檔還有這一段時不能因此整份讀不進來
-    pub worktree: BTreeMap<String, String>,
+    pub worktree: WorktreeSetup,
     pub appearance: Appearance,
+}
+
+/// 新 worktree 的準備步驟。路徑都相對 repo 根目錄。
+/// 沒有 `deny_unknown_fields`：以前這一段可以指定位置（`location`），舊設定檔不能因此整份讀不進來
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct WorktreeSetup {
+    /// 從 repo 複製過去的檔案或資料夾
+    pub copy: Vec<String>,
+    /// 用符號連結共用的檔案或資料夾
+    pub share: Vec<String>,
+    /// 在 worktree 裡執行的指令（使用者的 shell）
+    pub command: String,
 }
 
 /// 外觀

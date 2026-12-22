@@ -12,7 +12,7 @@ import { SettingsNav } from "pages/settings/nav.slint";
 import { GrantRow, MarketRow, OfferRow, OfferGroup, ThemeRow, PageRow, PluginRow, RootRow, SettingRow, PartRow, Settings, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup } from "pages/settings/state.slint";
 import { Scan, ScanRow } from "pages/settings/scan.slint";
 import { WorktreeDialog } from "dialogs/worktree.slint";
-import { DirectoryPane } from "pages/directory.slint";
+import { DirectoryPane, Setup } from "pages/directory.slint";
 import { DetailPane } from "pages/conversation/session.slint";
 import { Sidebar } from "pages/sidebar.slint";
 import { TreeDrag } from "pages/tree.slint";
@@ -34,7 +34,7 @@ import { QueuePick } from "pages/conversation/queued.slint";
 import { Conversation, TurnEntry } from "pages/conversation/turns.slint";
 import { MarkdownBlock, MarkdownColumn, Reply } from "pages/conversation/markdown.slint";
 
-export { Waiting, WaitingRow, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
+export { Setup, Waiting, WaitingRow, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
 
 export component AppWindow inherits Window {
     title: "Agent Management";

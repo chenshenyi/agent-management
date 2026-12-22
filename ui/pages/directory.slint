@@ -3,8 +3,56 @@ import { Place, Theme } from "../theme.slint";
 import { Features } from "features.slint";
 import { Inspector } from "inspector/state.slint";
 import { ActionButton, ButtonStyle } from "../controls/button.slint";
-import { Caption, Heading, SelectableLine } from "../controls/field.slint";
+import { Body, Caption, Heading, SelectableLine } from "../controls/field.slint";
+import { Card } from "../controls/card.slint";
 import { Select } from "../controls/select.slint";
+
+// 新 worktree 的準備步驟最近一次跑得怎麼樣（由 src/gui/dialogs/worktree.rs 填）
+export global Setup {
+    // 空的是沒跑過
+    in property <string> state;
+    in property <bool> running;
+    in property <bool> failed;
+    in property <string> log;
+    callback repeat();
+    callback stop();
+}
+
+component SetupCard inherits Card {
+    VerticalLayout {
+        padding: 12px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: @tr("Setup command") + "  " + Setup.state;
+                color: Setup.failed ? Theme.warning : Theme.text;
+                font-size: Theme.font-body;
+                font-weight: 500;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            if Setup.running: ActionButton {
+                text: @tr("Stop");
+                kind: ButtonStyle.ghost;
+                clicked => { Setup.stop(); }
+            }
+            if !Setup.running: ActionButton {
+                text: @tr("Run again");
+                kind: ButtonStyle.ghost;
+                clicked => { Setup.repeat(); }
+            }
+        }
+        // 成功了就不必看輸出
+        if (Setup.running || Setup.failed) && Setup.log != "": Body {
+            text: Setup.log;
+            font-family: "Menlo";
+            font-size: Theme.font-small;
+            color: Theme.secondary;
+        }
+    }
+}
 
 // 資料夾、repo、worktree 的頁面：歷史 session。開 session、新增 worktree、設定、用 App 開資料夾在標題列的按鈕
 export component DirectoryPane inherits ScrollView {
@@ -43,6 +91,8 @@ export component DirectoryPane inherits ScrollView {
                 }
             }
         }
+
+        if root.place.kind == "worktree" && Setup.state != "": SetupCard { }
 
         if Features.past: Heading {
             text: @tr("Past sessions");

@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::env::current_dir;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
@@ -9,8 +10,9 @@ use serde_json::{Value, json};
 
 use crate::actions::filter::{self, Search};
 use crate::actions::plugins;
+use crate::actions::quick::background::{self, State};
 use crate::actions::session::open;
-use crate::actions::worktree::{NewWorktree, Spot};
+use crate::actions::worktree::{NewWorktree, Spot, prepare};
 use crate::actions::{Context, worktree as actions};
 use crate::cli::output::Output;
 use crate::model::workspace::tree::{self, Item, Line};
@@ -39,6 +41,16 @@ pub enum Worktree {
         /// Put it under this worktree (may belong to another repo)
         #[arg(long)]
         parent: Option<PathBuf>,
+    },
+    /// Setup of a worktree (copy, share and run what the settings say): show how the command went
+    Setup {
+        path: PathBuf,
+        /// Do all the steps again; files that are already there stay as they are
+        #[arg(long)]
+        run: bool,
+        /// Stop the command
+        #[arg(long, conflicts_with = "run")]
+        stop: bool,
     },
     /// Move it to another place in the sidebar; without options it goes back under its own repo. The folder on disk does not move
     Parent {
@@ -81,9 +93,12 @@ pub fn worktree(context: &Context, output: Output, action: Worktree) -> Outcome 
     match action {
         Worktree::Add { repository, branch, base, parent } => {
             let new = NewWorktree { branch: &branch, base: &base, parent: parent.as_deref() };
-            let path = actions::add(context, &repository, new)?;
-            output.emit(&json!({ "path": path }), &[path.display().to_string()]);
+            let added = actions::add(context, &repository, new)?;
+            added.notes.iter().for_each(|note| Output::warn(note));
+            let value = json!({ "path": added.path, "notes": added.notes });
+            output.emit(&value, &[added.path.display().to_string()]);
         }
+        Worktree::Setup { path, run, stop } => setup(context, output, &path, run, stop)?,
         Worktree::Parent { path, under, before, after } => {
             let spot = before.map(Spot::Before).or_else(|| after.map(Spot::After)).unwrap_or(Spot::Under(under));
             actions::place(context, &actions::snapshot(context)?, &path, spot)?;
@@ -98,6 +113,26 @@ pub fn worktree(context: &Context, output: Output, action: Worktree) -> Outcome 
             output.emit(&value, &lines);
         }
     }
+    Ok(())
+}
+
+/// 印出最後幾行輸出
+const SETUP_LINES: usize = 200;
+
+fn setup(context: &Context, output: Output, path: &Path, run: bool, stop: bool) -> Outcome {
+    let path = &fs::canonicalize(path).map_err(|error| Problem::io(tr("open"), path, &error))?;
+    let notes = if run { prepare::run(context, path)? } else { Vec::new() };
+    if stop {
+        prepare::stop(context, path)?;
+    }
+    let latest = prepare::latest(context, path);
+    let log = latest.as_ref().map_or_default(|one| background::tail(&one.log, SETUP_LINES));
+    let state = latest.map(|one| one.state);
+    let value = json!({ "state": state.map(State::name), "log": log, "notes": notes });
+    let mut lines = notes;
+    lines.push(state.map_or_else(|| tr("The setup command has not run here").to_owned(), State::label));
+    lines.extend(log);
+    output.emit(&value, &lines);
     Ok(())
 }
 

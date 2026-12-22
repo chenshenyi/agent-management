@@ -35,7 +35,7 @@ export component SettingsPage inherits Rectangle {
         spacing: 8px;
 
         // 沒有標題：左側欄選到的資料夾就是現在改的對象；這一列是檢視切換（改了就存，沒有儲存鈕）
-        property <bool> plain: Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open";
+        property <bool> plain: Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open" || Settings.section == "worktree";
         if column.plain: HorizontalLayout {
             alignment: start;
             spacing: 8px;
@@ -88,9 +88,9 @@ export component SettingsPage inherits Rectangle {
                 padding-right: 14px;
                 padding-bottom: 20px;
 
-                if Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open"): LayersNote { }
-                if Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open"): LayersTable { }
-                if !Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open"): VerticalLayout {
+                if Settings.layered && column.plain: LayersNote { }
+                if Settings.layered && column.plain: LayersTable { }
+                if !Settings.layered && column.plain: VerticalLayout {
                     for part in Settings.parts: VerticalLayout {
                         if part.page == Settings.section: VerticalLayout {
                             padding-bottom: Theme.space-s;
@@ -107,7 +107,8 @@ export component SettingsPage inherits Rectangle {
                 if Settings.section == "theme" && Settings.plugin.id == "": ThemesSection { }
                 if Settings.section == "locale" && Settings.plugin.id == "": LocalesSection { }
 
-                if Settings.section == "worktree": Card {
+                if !Settings.layered && Settings.section == "worktree": Subheading { text: @tr("Existing worktrees"); }
+                if !Settings.layered && Settings.section == "worktree": Card {
                     VerticalLayout {
                         if Settings.worktrees.length == 0: HorizontalLayout {
                             padding: 16px;

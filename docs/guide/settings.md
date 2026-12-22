@@ -14,7 +14,7 @@ Workspaces（匯入的資料夾、Worktree）、[Plugins](plugins.md)（核心 p
 
 「背景執行」分成模型、權限、額度用完時、進階四個小節。
 
-Worktree 分頁列出這個層級的 worktree，可以移除；新增在主畫面的標題列（見 [workspaces](workspaces.md)）。
+Worktree 分頁有[新 worktree 的準備步驟](workspaces.md#新-worktree-的準備步驟)，下面列出這個層級的 worktree，可以移除；新增在主畫面的標題列。
 
 ## 全部的設定
 
@@ -43,6 +43,11 @@ diff = ""                  # 之後的檢視功能用
 
 [open.files]               # 副檔名 → App，優先於 text（只能直接改這個檔或用 `config`，設定頁不列）
 # md = "TextEdit"
+
+[worktree]                 # 新 worktree 的準備步驟，路徑相對 repo 根目錄
+# copy = [".env"]
+# share = ["node_modules"]
+# command = "npm install"
 
 [commit]                   # AI 產生 commit message
 model = "haiku"

@@ -53,10 +53,26 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
   父子關係與順序只是整理方式，不會搬動磁碟上的資料夾，agent 也只在自己的工作目錄裡工作。拖曳時清單不會自動捲動，要換到看不到的地方用「掛在」。
 - **移除**：先預覽會發生什麼。分支會留著；裡面的 session 紀錄與快照、被 git 忽略的檔案（例：`.env`、build 產物）會一起刪掉。
 
-這些情況不能移除：
+### 新 worktree 的準備步驟
+
+新的 worktree 只有進了版本控制的檔案。在「設定 › Workspaces › Worktree」可以替全部 repo 或某一個 repo（左側欄點它）設定，新增時照做：
+
+| 設定 | 做什麼 |
+|---|---|
+| 要複製的檔案（`worktree.copy`） | 從 repo 複製，例：`.env`。一行一個路徑，相對 repo 根目錄，也可以是資料夾 |
+| 要共用的資料夾（`worktree.share`） | 用符號連結指回 repo，例：`node_modules`。改一邊等於改全部；分支之間相依套件不同時改用下面的指令安裝 |
+| 要跑的指令（`worktree.command`） | 用你的 shell 在新的 worktree 裡背景執行，例：`npm install`。可以多行 |
+
+- worktree 已經有的檔案不覆蓋；repo 沒有的、指到 repo 外面的略過並說明原因。被 `.gitignore` 忽略的資料夾共用之後，連結也會加進本機的排除清單。
+- 指令的狀態顯示在 worktree 頁最上面，失敗時附輸出的最後幾行，可以停止、再跑一次。命令列是 `worktree setup <路徑> [--run｜--stop]`。
+- 不等指令跑完就能開 session；agent 太早開始時可能還沒裝好。
+- 寫在 repo 的 `.agent-management.toml` 而不是你在本程式裡設定的，要先在設定頁[按「信任」](settings.md#每個資料夾自己的設定)才會照做，內容改了要再信任一次。
+
+### 不能移除的情況
 
 - 有 child worktree，或有 session 正在使用。
 - 資料夾裡面還放著別的 worktree，`--force` 也不行。只認得同一個 repo 的與匯入範圍裡的，其他 repo 手動開在裡面的認不出來。
+- 準備步驟的指令還在跑。
 - 有未 commit 的改動。視窗裡不能移除，要用 `worktree rm <路徑> --apply --force`。
 
 ## 規模

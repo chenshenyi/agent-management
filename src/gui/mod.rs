@@ -314,6 +314,7 @@ impl Gui {
     fn finish_selection(&self) {
         self.fill_form();
         inspector::follow_selection(self);
+        dialogs::worktree::show_setup(self);
     }
 
     fn rescan(&self) {
