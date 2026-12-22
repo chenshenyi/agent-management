@@ -172,6 +172,7 @@ Other agents work on this computer at the same time. Heavy commands wait in one 
 
 - `run` and `wait` return after 100 seconds at the latest. Exit code 3 with “has not ended yet” is not a failure: the command is still in line or running. Call `wait` with the id it printed until it ends, and never queue it again. `--for 9m` waits longer; then also give the Bash tool a timeout of 600000.
 - Do not finish your turn while a command whose result you need is still in the queue.
+- Exception: when it says the queue is paused, waiting does not help. Do not resume the queue or run the command directly to get around it; tell the user the id and that the queue is paused, and finish your turn.
 - Queue only heavy work that ends by itself. Run quick commands (git, searching, a single test, checking one file) directly, and never queue servers, watchers or anything that asks for input: they would block the line.
 - One heavy job per call. Do not start heavy commands in the background to get around the line.
 - Do not stop, clear, pause or reorder what others queued, and do not change how many run at once.

@@ -73,4 +73,5 @@ Claude Code 的 `-p`（無頭）模式沒有內建的待辦工具（實測 2.1.3
 - 只管排進這個佇列的。agent 本身、終端機裡自己跑的指令都不受影響；你自己在 pueue 的其他群組也不會動到。
 - 排隊執行的指令照你對 agent 的權限設定詢問，不會自動放行。你允許過 `Bash(cargo test:*)`，排隊時是另一個指令，會再問一次；
   要一起允許的話，在「額外參數」加 `--allowedTools` 與 `Bash(~/.local/share/agent-management/bin/agent-management pueue run -- cargo test:*)`（路徑寫完整的，不要用 `~`）。
+- 重開機（或 `pueued` 重啟）時，還有指令在排隊的話，pueue 會自動暫停佇列，要按「恢復」才會繼續。暫停中 agent 不會一直等，會停下來告訴你。
 - pueue 會把每個指令的環境變數記在它自己的狀態檔。已結束的只留最近 30 個，按「清除已結束」會全部清掉。

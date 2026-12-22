@@ -148,7 +148,8 @@ impl Queue {
         }
     }
 
-    fn details(&self, one: &Task) -> Vec<TabRow> {
+    /// `latest`：是同一個快速指令最近的那一筆
+    fn details(&self, one: &Task, latest: bool) -> Vec<TabRow> {
         // 單行的跟標題一樣；快速指令的是包過的，不必給人看
         let whole = !matches!(one.origin, Origin::Quick(_));
         let text = Some(&one.command).filter(|text| whole && text.lines().count() > 1);
@@ -157,7 +158,8 @@ impl Queue {
         found.push(line(one.directory.clone()));
         found.extend(self.source(&one.origin).map(line));
         let output = match &one.origin {
-            // 快速指令的輸出寫在它自己的記錄裡
+            // 快速指令的輸出寫在它自己的記錄裡，這裡只有最近一次的
+            Origin::Quick(_) if !latest => None,
             Origin::Quick(id) => {
                 background::latest(&self.context, id, None).map(|run| background::tail(&run.log, TAIL))
             }
@@ -181,7 +183,8 @@ impl Queue {
             let open = self.expanded.contains(&one.code);
             let mut found = vec![row(one, self.name(one), open, now)];
             if open {
-                found.extend(self.details(one));
+                let latest = board.tasks.iter().rev().find(|other| other.origin == one.origin);
+                found.extend(self.details(one, latest == Some(*one)));
             }
             found
         });

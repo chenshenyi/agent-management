@@ -112,7 +112,13 @@ fn report(output: Output, one: &Task, lines: usize) -> Outcome {
         text.push(format!("── {state} ──"));
     }
     output.emit(&value, &text);
+    // 暫停中一直等也等不到，叫 agent 停下來問
+    let paused = one.phase == Phase::Waiting && pueue::board()?.paused;
     match one.phase {
+        Phase::Waiting if paused => Err(Problem::Refused(trf!(
+            "{id} is in line, but the queue is paused, so waiting does not help. Tell the user; do not queue it again",
+            id = one.code
+        ))),
         Phase::Ended { .. } if one.phase.name() == "succeeded" => Ok(()),
         Phase::Ended { .. } => Err(Problem::Fatal(state)),
         Phase::Waiting | Phase::Running { .. } => Err(Problem::Refused(trf!(
@@ -145,6 +151,8 @@ pub fn run(output: Output, action: Pueue) -> Outcome {
                 output.emit(&json!({ "id": code }), &[trf!("{code} is in the queue", code)]);
                 return Ok(());
             }
+            // 等到一半被砍掉時，代號已經印出來了，不會再排一次
+            Output::warn(&trf!("{code} is in the queue", code));
             report(output, &pueue::wait(&code, limit)?, lines)
         }
         Pueue::Wait { id, limit, lines } => report(output, &pueue::wait(&id, limit)?, lines),

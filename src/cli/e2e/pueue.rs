@@ -226,13 +226,16 @@ fn the_queue_can_be_paused_widened_and_loses_what_a_stopped_session_queued() {
     stage.text(&["pueue", "pause"]);
     stage.block("never");
     assert_eq!(stage.states()[2], "waiting");
+    let (code, reason) = stage.failure(&["pueue", "run", "--for", "1s", "--", "true"]);
+    assert!(code == 3 && reason.contains("queue is paused"), "{code} {reason}");
+    stage.text(&["pueue", "stop", reason.split_whitespace().next().unwrap()]);
     stage.text(&["pueue", "pause", "--off"]);
     assert_eq!(stage.states()[2], "running");
     stage.text(&["pueue", "parallel", "1"]);
 
     removed(stage.0.path());
-    let (code, reason) = stage.failure(&["pueue", "run", "--", "true"]);
-    assert!(code == 3 && reason.contains("brew install pueue"), "{reason}");
+    let missing = stage.failure(&["pueue", "run", "--", "true"]);
+    assert!(missing.0 == 3 && missing.1.contains("brew install pueue"), "{missing:?}");
 }
 
 #[test]
