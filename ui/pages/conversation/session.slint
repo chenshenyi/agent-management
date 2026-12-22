@@ -61,6 +61,7 @@ export component DetailPane inherits Rectangle {
     callback decide(string, bool);
     callback send(string);
     callback carry-on();
+    callback release-queue();
     callback take-over();
     callback returned();
     // 第幾則、看到的內容
@@ -207,6 +208,12 @@ export component DetailPane inherits Rectangle {
             text: @tr("The agent was cut off before it finished. What it was still writing is not in the record.");
             action: @tr("Pick up where it left off");
             clicked => { root.carry-on(); }
+        }
+
+        if root.detail.queue-held && !root.sending: Notice {
+            text: @tr("The queued messages are on hold because you took over in a terminal. Reorder, edit or remove them; nothing is sent until you confirm.");
+            action: @tr("Send in this order");
+            clicked => { root.release-queue(); }
         }
 
         if Completion.heading != "": CompletionList {

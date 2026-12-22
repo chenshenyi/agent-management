@@ -72,3 +72,19 @@ fn a_cut_off_turn_offers_to_continue() {
         assert_eq!(buttons(&window, "Pick up where it left off"), usize::from(cut));
     }
 }
+
+#[test]
+fn a_held_queue_is_only_sent_with_the_button() {
+    let window = window();
+    let released = Rc::new(Cell::new(0));
+    let count = Rc::clone(&released);
+    window.on_release_queue(move || count.set(count.get() + 1));
+    show(&window, "a", false);
+    assert_eq!(buttons(&window, "Send in this order"), 0);
+    window.set_detail(Detail { id: "a".into(), queue_held: true, ..Detail::default() });
+    let button = ElementHandle::find_by_element_type_name(&window, "ActionButton")
+        .find(|one| one.accessible_label().is_some_and(|text| text == "Send in this order"))
+        .unwrap();
+    button.invoke_accessible_default_action();
+    assert_eq!(released.get(), 1);
+}

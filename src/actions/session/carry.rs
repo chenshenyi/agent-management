@@ -31,7 +31,7 @@ fn words(context: &Context, session: &Session) -> Outcome<String> {
     Ok(if known { CARRY_ON.tr().to_owned() } else { original })
 }
 
-/// 排隊中的訊息留著，這一輪成功後會自己接著送。附件的權限與標題都照舊，所以不走一般的送出
+/// 排隊中的訊息留著，這一輪成功後會自己接著送（在終端機接手過的先暫停，等使用者確認）。附件的權限與標題都照舊，所以不走一般的送出
 pub fn on(context: &Context, session: &Session) -> Outcome<Launch> {
     let _lock = queue::lock(&context.store, &session.id)?;
     if context.store.state(&session.id)? != State::Interrupted {

@@ -166,3 +166,39 @@ fn a_task_stopped_before_it_was_recorded_is_sent_again() {
     }
     panic!("it did not finish: {}", stage.state());
 }
+
+/// 在終端機接手過：排著的先暫停，送新的、那一輪做完都不會帶出來；確認之後才照新的順序送
+#[test]
+fn the_queue_waits_for_confirmation_after_a_takeover() {
+    let stage = Stage::new();
+    let root = stage.root.path();
+    let queue = root.join("data/agent-management/sessions").join(&stage.id).join("queue.json");
+    fs::write(&queue, r#"[{"prompt":"first"},{"prompt":"second"}]"#).unwrap();
+    let mut attach = stage.open("done");
+    assert!(!run(root, &["queue", &stage.id, "--run"]).status.success(), "still in the terminal");
+    assert!(run(root, &["stop", &stage.id]).status.success());
+    attach.wait().unwrap();
+    let held = || json(root, &["queue", &stage.id, "--json"]);
+    assert_eq!(held()["held"], true);
+    let log = root.join("claude/projects/x").join(format!("{}.jsonl", stage.id));
+    let text = || fs::read_to_string(&log).unwrap_or_default();
+    stage.send();
+    for _ in 0..200 {
+        if text().contains("next") && stage.state() == "done" {
+            break;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert!(text().contains("next") && !text().contains("first") && !text().contains("second"), "{}", text());
+    assert_eq!((held()["held"].clone(), held()["queued"].as_array().unwrap().len()), (true.into(), 2));
+    assert!(run(root, &["queue", &stage.id, "--move", "2", "--before", "1", "--run"]).status.success());
+    for _ in 0..200 {
+        if text().contains("first") && stage.state() == "done" {
+            assert!(text().find("second") < text().find("first"), "{}", text());
+            assert_eq!(held()["held"], false);
+            return;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    panic!("the queue was not sent: {}", text());
+}

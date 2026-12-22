@@ -16,7 +16,8 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
-/// 背景執行中就排隊；閒置但還有排著的（上一輪失敗或被停掉）就接在後面，先送最前面的
+/// 背景執行中就排隊；閒置但還有排著的（上一輪失敗或被停掉）就接在後面，先送最前面的。
+/// 佇列暫停中（在終端機接手過）就只送這一則，排著的不動
 pub(super) fn submit(context: &Context, session: &Session, message: Queued) -> Outcome<Launch> {
     let store = &context.store;
     let _lock = queue::lock(&context.store, &session.id)?;
@@ -27,7 +28,7 @@ pub(super) fn submit(context: &Context, session: &Session, message: Queued) -> O
         queue::save(store, &session.id, &queue)?;
         return Ok(Launch::Queued);
     }
-    if queue.is_empty() {
+    if queue.is_empty() || queue::held(store, &session.id) {
         return send_now(context, session, &message.prompt, &message.attachments);
     }
     // 送出成功才寫回：送不出去時呼叫端會保留這則訊息，寫進佇列的話就重複了
@@ -43,13 +44,25 @@ fn send_head(context: &Context, session: &Session, mut queue: Vec<Queued>) -> Ou
     let head = queue.remove(0);
     let launch = send_now(context, session, &head.prompt, &head.attachments)?;
     queue::save(&context.store, &session.id, &queue)?;
+    queue::hold(&context.store, &session.id, false)?;
     Ok(launch)
 }
 
-/// 閒置時接著送排隊中的訊息
+/// 終端機接手了：排著的先暫停，使用者確認（[`resume`]）才送
+pub(super) fn pause(context: &Context, session: &Session) -> Outcome {
+    let _lock = queue::lock(&context.store, &session.id)?;
+    queue::hold(&context.store, &session.id, true)
+}
+
+/// 照現在的順序接著送排隊中的訊息，暫停中的放行；背景執行中就等這一輪做完
 pub fn resume(context: &Context, session: &Session) -> Outcome<Launch> {
     let _lock = queue::lock(&context.store, &session.id)?;
-    if context.store.holder(&session.id)?.is_some() {
+    let holder = context.store.holder(&session.id)?.map(|holder| holder.mode);
+    if holder == Some(Mode::Headless) && queue::held(&context.store, &session.id) {
+        queue::hold(&context.store, &session.id, false)?;
+        return Ok(Launch::Queued);
+    }
+    if holder.is_some() {
         return Err(Problem::Refused(tr("This session is in use").to_owned()));
     }
     send_head(context, session, queue::load(&context.store, &session.id)?)
@@ -172,11 +185,11 @@ pub fn edit(context: &Context, session: &Session, chosen: &Chosen, prompt: &str)
 }
 
 /// 執行中的行程接下一輪：準備好快照、可讀的資料夾與提示詞。呼叫端持有佇列鎖與 `run.lock`。
-/// 回傳 `false` 是沒有下一則
+/// 回傳 `false` 是沒有下一則，或暫停中
 pub(super) fn prepare_next(context: &Context, session: &Session) -> Outcome<bool> {
     let store = &context.store;
     let mut queue = queue::load(store, &session.id)?;
-    if queue.is_empty() {
+    if queue.is_empty() || queue::held(store, &session.id) {
         return Ok(false);
     }
     let next = queue.remove(0);

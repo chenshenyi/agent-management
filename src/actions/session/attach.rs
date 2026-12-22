@@ -112,6 +112,7 @@ pub fn run(context: &Context, id: &str) -> Outcome {
     let session = context.store.find(id)?;
     let signals = Signals::listen()?;
     let _lease = context.store.acquire(&session.id, Mode::Terminal)?;
+    super::queue::pause(context, &session)?;
     // 接手就是要來確認的，之前被拒絕的提醒到此為止
     if let Some(exit) = context.store.exit(&session.id)?.filter(|one| !one.denied.is_empty()) {
         context.store.save_exit(&session.id, &Exit { denied: Vec::new(), ..exit })?;

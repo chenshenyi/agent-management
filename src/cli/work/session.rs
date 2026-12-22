@@ -104,7 +104,7 @@ pub struct QueueChange {
     /// Move them before this message; to the end when omitted
     #[arg(long, value_name = "N", requires = "relocate")]
     before: Option<usize>,
-    /// Continue with the first message after the last run failed or was stopped
+    /// Send the queued messages in this order, after the last run failed or was stopped, or after they were put on hold because you took over in a terminal
     #[arg(long)]
     run: bool,
     /// Change the text of this message (counted from 1), together with `--text`
@@ -134,12 +134,16 @@ pub fn queue(context: &Context, output: Output, id: &str, change: QueueChange) -
         session::queue::resume(context, &found)?;
     }
     let queued = pending::load(&context.store, &found.id)?;
+    let held = pending::held(&context.store, &found.id);
+    let note =
+        held.then(|| tr("On hold since you took over in a terminal; `--run` sends them in this order").to_owned());
     let lines: Vec<String> = queued
         .iter()
         .enumerate()
         .map(|(index, one)| format!("{}  {}", index.saturating_add(1), one.prompt.lines().next().unwrap_or_default()))
+        .chain(note)
         .collect();
-    output.emit(&json!({ "id": found.id, "queued": queued }), &lines);
+    output.emit(&json!({ "id": found.id, "queued": queued, "held": held }), &lines);
     Ok(())
 }
 

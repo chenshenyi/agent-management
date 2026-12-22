@@ -94,6 +94,7 @@ export component AppWindow inherits Window {
 
     // 接著做被切斷的那一輪
     callback carry-on();
+    callback release-queue();
     // 結束終端機那一邊，在這裡接手
     callback take-over();
     // 選著的 session 從終端機回來了
@@ -241,6 +242,7 @@ export component AppWindow inherits Window {
                         root.decide(request, allow);
                     }
                     carry-on => { root.carry-on(); }
+                    release-queue => { root.release-queue(); }
                     take-over => { root.take-over(); }
                     returned => { root.returned(); }
                     unqueue(position, text) => {

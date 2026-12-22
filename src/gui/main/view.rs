@@ -70,7 +70,7 @@ pub fn sync<T: Clone + 'static>(
 }
 
 fn detail(shown: Shown) -> Detail {
-    let Shown { session, state, log, model, effort, ask, .. } = shown;
+    let Shown { session, state, log, model, effort, held, ask, .. } = shown;
     let mut detail = Detail {
         id: session.id.as_str().into(),
         title: session.title.as_str().into(),
@@ -81,6 +81,8 @@ fn detail(shown: Shown) -> Detail {
         running: matches!(state, State::Running | State::WaitingLimit | State::Asking),
         in_terminal: state == State::InTerminal,
         cut: state == State::Interrupted,
+        // 還在終端機裡時沒有東西能確認
+        queue_held: held && state != State::InTerminal,
         ..Detail::default()
     };
     detail.notice = log.into();
@@ -112,6 +114,8 @@ struct Shown {
     model: String,
     effort: String,
     queued: Vec<QueuedMessage>,
+    /// 排隊的暫停中，等使用者確認順序
+    held: bool,
     /// 正在等使用者同意的動作
     ask: Option<Ask>,
 }
@@ -199,9 +203,10 @@ pub fn compute(
         let chosen = claude::for_session(&inherited, &session);
         let model = chosen.model.unwrap_or_default();
         let queued = queue::load(&context.store, &session.id)?;
+        let held = queue::held(&context.store, &session.id);
         let queued = queued.iter().map(waiting::row).collect();
         let ask = approval::pending(context, &session.id);
-        Some(Shown { session, state, log, page, model, effort: chosen.effort, queued, ask })
+        Some(Shown { session, state, log, page, model, effort: chosen.effort, queued, held, ask })
     } else {
         None
     };

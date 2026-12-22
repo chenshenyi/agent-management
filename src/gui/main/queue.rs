@@ -7,7 +7,7 @@ use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString};
 
 use super::super::ui::{AppWindow, QueuePick, QueuedMessage};
 use super::super::{Gui, inspector};
-use super::events::with_session;
+use super::events::{announce, with_session};
 use super::view::sync;
 use crate::actions::Context;
 use crate::actions::session::queue::{self, Chosen};
@@ -196,6 +196,13 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     window.on_unqueue(move |position, text| {
         let one = Chosen { position: index_of(position).unwrap_or_default(), expected: Some(text.to_string()) };
         run(&dismissing, tr("Removing…"), move |context, session| queue::remove(context, session, &[one]));
+    });
+    let releasing = Rc::clone(gui);
+    window.on_release_queue(move || {
+        with_session(&releasing, tr("Sending…"), queue::resume, |done, launch| {
+            announce(done, launch);
+            done.refresh();
+        });
     });
     let editing = Rc::clone(gui);
     window.on_edit_queued(move |position, original, text| {
