@@ -6,12 +6,14 @@ use serde_json::Value;
 
 use super::{Board, Current, Entry, Fact, LIMIT, array, fact, text};
 use crate::{gitlab, run};
+use am_core::locale::{tr, tr_in};
+use am_core::trf;
 
 fn query(directory: &Path, endpoint: &str) -> Result<String, String> {
     let mut command = gitlab::tool(directory);
     // `:id` 由 `glab` 換成這個 repo 的專案
     command.args(["api", &format!("projects/:id/{endpoint}")]);
-    run(command).map_err(|problem| format!("glab：{problem}"))
+    run(command).map_err(|problem| trf!("glab: {problem}", problem))
 }
 
 fn list(directory: &Path, endpoint: &str) -> Result<Vec<Value>, String> {
@@ -29,10 +31,17 @@ fn username(value: &Value) -> String {
 fn request(value: &Value) -> Entry {
     let draft = value.get("draft").and_then(Value::as_bool).unwrap_or_default();
     let (note, tone) = match (text(value, "state").as_str(), draft) {
-        ("merged", _) => ("已合併".to_owned(), "accent"),
-        ("closed", _) => ("已關閉".to_owned(), "danger"),
-        (_, true) => ("草稿".to_owned(), "muted"),
-        _ => (value.get("author").map(username).filter(|one| !one.is_empty()).unwrap_or_else(|| "開啟".to_owned()), ""),
+        ("merged", _) => (tr("Merged").to_owned(), "accent"),
+        ("closed", _) => (tr("Closed").to_owned(), "danger"),
+        (_, true) => (tr("Draft").to_owned(), "muted"),
+        _ => (
+            value
+                .get("author")
+                .map(username)
+                .filter(|one| !one.is_empty())
+                .unwrap_or_else(|| tr_in("state", "Open").to_owned()),
+            "",
+        ),
     };
     let reference = format!("!{}", number(value));
     Entry { reference, title: text(value, "title"), url: text(value, "web_url"), note, tone }
@@ -40,7 +49,7 @@ fn request(value: &Value) -> Entry {
 
 fn issue(value: &Value) -> Entry {
     let assignees = value.get("assignees").and_then(Value::as_array);
-    let note = assignees.into_iter().flatten().map(username).collect::<Vec<_>>().join("、");
+    let note = assignees.into_iter().flatten().map(username).collect::<Vec<_>>().join(tr(", "));
     let reference = format!("#{}", number(value));
     Entry { reference, title: text(value, "title"), url: text(value, "web_url"), note, tone: "" }
 }
@@ -50,32 +59,32 @@ fn pipeline(value: &Value) -> Option<Fact> {
     let found = value.get("head_pipeline").filter(|one| !one.is_null()).or_else(|| value.get("pipeline"))?;
     let status = found.get("status")?.as_str()?;
     Some(match status {
-        "success" => fact("pipeline：通過", "success"),
-        "failed" => fact("pipeline：失敗", "danger"),
-        "canceled" | "skipped" => fact(format!("pipeline：{status}"), "muted"),
-        _ => fact(format!("pipeline：進行中（{status}）"), "warning"),
+        "success" => fact(tr("Pipeline: passed"), "success"),
+        "failed" => fact(tr("Pipeline: failed"), "danger"),
+        "canceled" | "skipped" => fact(trf!("Pipeline: {status}", status), "muted"),
+        _ => fact(trf!("Pipeline: running ({status})", status), "warning"),
     })
 }
 
 /// 能不能合併
 fn mergeable(value: &Value) -> Option<Fact> {
     Some(match text(value, "detailed_merge_status").as_str() {
-        "mergeable" => fact("可以合併", "success"),
-        "not_approved" => fact("還沒有人核准", "warning"),
-        "requested_changes" => fact("review：要求修改", "danger"),
-        "conflict" => fact("跟目標分支有衝突", "danger"),
-        "discussions_not_resolved" => fact("還有沒解決的討論", "warning"),
-        "need_rebase" => fact("需要 rebase", "warning"),
-        "ci_must_pass" => fact("pipeline 要先通過", "warning"),
+        "mergeable" => fact(tr("Ready to merge"), "success"),
+        "not_approved" => fact(tr("Nobody has approved yet"), "warning"),
+        "requested_changes" => fact(tr("Review: changes requested"), "danger"),
+        "conflict" => fact(tr("Conflicts with the target branch"), "danger"),
+        "discussions_not_resolved" => fact(tr("There are unresolved discussions"), "warning"),
+        "need_rebase" => fact(tr("Needs a rebase"), "warning"),
+        "ci_must_pass" => fact(tr("The pipeline has to pass first"), "warning"),
         "" | "not_open" | "draft_status" | "checking" | "unchecked" | "preparing" | "ci_still_running" => return None,
-        other => fact(format!("還不能合併（{other}）"), "warning"),
+        other => fact(trf!("Cannot be merged yet ({other})", other), "warning"),
     })
 }
 
 fn current(value: &Value) -> Current {
     let mut shown = request(value);
     if shown.tone.is_empty() {
-        shown = Entry { note: "開啟".to_owned(), tone: "success", ..shown };
+        shown = Entry { note: tr_in("state", "Open").to_owned(), tone: "success", ..shown };
     }
     let facts = pipeline(value).into_iter().chain(mergeable(value)).collect();
     Current { request: shown, facts, closes: Vec::new() }
@@ -124,7 +133,7 @@ mod tests {
         });
         let found = current(&value);
         let facts: Vec<&str> = found.facts.iter().map(|one| one.text.as_str()).collect();
-        assert_eq!(facts, ["pipeline：失敗", "還沒有人核准"]);
-        assert_eq!((found.request.reference.as_str(), found.request.note.as_str()), ("!12", "開啟"));
+        assert_eq!(facts, ["Pipeline: failed", "Nobody has approved yet"]);
+        assert_eq!((found.request.reference.as_str(), found.request.note.as_str()), ("!12", "Open"));
     }
 }

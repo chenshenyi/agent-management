@@ -1,6 +1,6 @@
 # 使用說明
 
-一頁講一件事。畫面上看到什麼，從這張表找；命令列的完整對照在 [cli.md](../cli.md)。
+一頁講一件事。畫面上看到什麼，從這張表找，名稱照繁體中文的介面寫（App 內建英文，[換語言](plugins.md#語系)）；命令列的完整對照在 [cli.md](../cli.md)。
 
 | 畫面區域 | 有什麼 | 看哪一頁 |
 |---|---|---|
@@ -13,7 +13,7 @@
 | 右側欄 | 核可 | [approvals](approvals.md) |
 | 底部狀態列 | 左邊是額度，右邊是不休眠與 CPU | [usage](usage.md) |
 | 設定 | 全域與各資料夾的設定、信任、檔案位置 | [settings](settings.md) |
-| 設定的 Plugins | 核心 plugin、Git 倉庫、語法上色、主題、市集 | [plugins](plugins.md) |
+| 設定的 Plugins | 核心 plugin、Git 倉庫、語法上色、主題、語系（換語言）、市集 | [plugins](plugins.md) |
 
 右側欄對應的是選到的資料夾、repo、worktree，或 session 的工作目錄；拖左邊緣調整寬度，下次開啟照舊。
 分頁放不下時，沒選到的只留圖示，滑過顯示名稱。

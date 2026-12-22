@@ -15,6 +15,8 @@ use am_core::paths;
 use serde_json::Value;
 
 use crate::process::Sandbox;
+use am_core::locale::tr;
+use am_core::trf;
 
 /// 一個請求最久等多久；超過就結束這個行程，下次重開
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
@@ -56,7 +58,7 @@ pub fn start(
     scratch: &Path,
 ) -> Result<Session, String> {
     static STARTS: AtomicU32 = AtomicU32::new(0);
-    let failed = |error: io::Error| format!("執行 plugin 失敗：{error}");
+    let failed = |error: io::Error| trf!("Could not run the plugin: {error}", error);
     let number = STARTS.fetch_add(1, Ordering::Relaxed);
     fs::create_dir_all(scratch).map_err(failed)?;
     let temporary = data.join("tmp");
@@ -82,7 +84,7 @@ pub fn start(
         failed(error)
     })?;
     let input = child.stdin.take();
-    let output = child.stdout.take().ok_or_else(|| "plugin 沒有輸出".to_owned())?;
+    let output = child.stdout.take().ok_or_else(|| tr("The plugin gave no output").to_owned())?;
     let (sender, lines) = mpsc::channel();
     drop(thread::spawn(move || {
         let mut reader = BufReader::new(output);
@@ -115,8 +117,11 @@ impl Session {
         self.next = self.next.saturating_add(1);
         let mut bytes = build(id)?;
         bytes.push(b'\n');
-        let input = self.input.as_mut().ok_or_else(|| "plugin 已經結束".to_owned())?;
-        input.write_all(&bytes).and_then(|()| input.flush()).map_err(|error| format!("送不給 plugin：{error}"))?;
+        let input = self.input.as_mut().ok_or_else(|| tr("The plugin has already exited").to_owned())?;
+        input
+            .write_all(&bytes)
+            .and_then(|()| input.flush())
+            .map_err(|error| trf!("Could not send to the plugin: {error}", error))?;
         let started = Instant::now();
         loop {
             let left = REQUEST_TIMEOUT.saturating_sub(started.elapsed());
@@ -129,9 +134,9 @@ impl Session {
                 }
                 Err(RecvTimeoutError::Timeout) => {
                     self.stop();
-                    return Err("plugin 沒有回應".to_owned());
+                    return Err(tr("The plugin did not respond").to_owned());
                 }
-                Err(RecvTimeoutError::Disconnected) => return Err("plugin 結束了".to_owned()),
+                Err(RecvTimeoutError::Disconnected) => return Err(tr("The plugin exited").to_owned()),
             }
         }
     }

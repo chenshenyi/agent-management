@@ -10,6 +10,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use am_core::locale::tr;
 use am_core::lock::{self, Held};
 use am_core::problem::{Outcome, Problem};
 
@@ -35,14 +36,14 @@ pub enum Tab {
     Search,
     Git,
     Todo,
-    /// 快速指令
+    #[value(help = tr("Quick commands"))]
     Quick,
-    /// 等待核可
+    #[value(help = tr("Waiting for approval"))]
     Approval,
-    /// 各自的 MR 與 issue
+    #[value(help = tr("MRs and issues of each host"))]
     Github,
     Gitlab,
-    /// 選到 session 時才有：每次送出訊息前的快照與那一回合的改動
+    #[value(help = tr("Only with a session selected: snapshots before each message and what that turn changed"))]
     Snapshots,
 }
 
@@ -129,6 +130,8 @@ pub enum Command {
         staged: bool,
     },
     Rescan,
+    /// 關掉視窗再開一次
+    Restart,
     /// 打開用量頁
     Usage,
     /// 側欄的篩選換成這幾個（空的是清掉）
@@ -190,10 +193,10 @@ pub enum ListStyle {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
 #[serde(rename_all = "snake_case")]
 pub enum GitSection {
-    /// 上半部整區
+    #[value(help = tr("The whole upper half"))]
     Changes,
     History,
-    /// 改動清單裡的三個分區
+    #[value(help = tr("The three groups in the list of changes"))]
     Conflicts,
     Staged,
     Unstaged,
@@ -246,18 +249,18 @@ impl Panel {
 
     fn lock_file(&self) -> Outcome<File> {
         let path = self.state.join(LOCK);
-        fs::create_dir_all(&self.state).map_err(|error| Problem::io("建立", &self.state, &error))?;
+        fs::create_dir_all(&self.state).map_err(|error| Problem::io(tr("create"), &self.state, &error))?;
         File::options()
             .create(true)
             .truncate(false)
             .write(true)
             .open(&path)
-            .map_err(|error| Problem::io("開啟", &path, &error))
+            .map_err(|error| Problem::io(tr("open"), &path, &error))
     }
 
     /// 視窗開著時持有回傳的鎖；並清掉沒開的時候留下的命令。已經有別的視窗時回傳 `None`
     pub fn claim(&self) -> Outcome<Option<Held>> {
-        let failed = |error| Problem::io("鎖定", &self.state, &error);
+        let failed = |error| Problem::io(tr("lock"), &self.state, &error);
         let held = Held::acquire(self.lock_file()?, LOCK_ATTEMPTS).map_err(failed)?;
         if held.is_some() {
             self.take()?;
@@ -266,16 +269,16 @@ impl Panel {
     }
 
     pub fn send(&self, command: &Command) -> Outcome {
-        let unlocked = |error| Problem::io("鎖定", &self.state, &error);
+        let unlocked = |error| Problem::io(tr("lock"), &self.state, &error);
         if !lock::is_held(&self.lock_file()?).map_err(unlocked)? {
-            return Err(Problem::Refused("視窗沒有開著".to_owned()));
+            return Err(Problem::Refused(tr("The window is not open").to_owned()));
         }
         let queue = self.state.join(QUEUE);
-        let failed = |error| Problem::io("寫入", &queue, &error);
+        let failed = |error| Problem::io(tr("write"), &queue, &error);
         fs::create_dir_all(&queue).map_err(failed)?;
         // 檔名照時間排，先送的先做
         let name = format!("{}-{}", Timestamp::now().as_nanosecond(), Uuid::new_v4().simple());
-        let bytes = serde_json::to_vec(command).map_err(|error| Problem::io("序列化", &queue, &error))?;
+        let bytes = serde_json::to_vec(command).map_err(|error| Problem::io(tr("serialize"), &queue, &error))?;
         let partial = queue.join(format!("{name}.partial"));
         fs::write(&partial, bytes).map_err(failed)?;
         fs::rename(&partial, queue.join(format!("{name}.json"))).map_err(failed)
@@ -288,9 +291,9 @@ impl Panel {
 
     pub fn save_layout(&self, layout: &Layout) -> Outcome {
         let path = self.state.join(LAYOUT);
-        let bytes = serde_json::to_vec(layout).map_err(|error| Problem::io("序列化", &path, &error))?;
-        fs::create_dir_all(&self.state).map_err(|error| Problem::io("建立", &self.state, &error))?;
-        fs::write(&path, bytes).map_err(|error| Problem::io("寫入", &path, &error))
+        let bytes = serde_json::to_vec(layout).map_err(|error| Problem::io(tr("serialize"), &path, &error))?;
+        fs::create_dir_all(&self.state).map_err(|error| Problem::io(tr("create"), &self.state, &error))?;
+        fs::write(&path, bytes).map_err(|error| Problem::io(tr("write"), &path, &error))
     }
 
     /// 取出排隊中的命令
@@ -299,7 +302,7 @@ impl Panel {
         let entries = match fs::read_dir(&queue) {
             Ok(entries) => entries,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(error) => return Err(Problem::io("讀取", &queue, &error)),
+            Err(error) => return Err(Problem::io(tr("read"), &queue, &error)),
         };
         let mut files: Vec<PathBuf> = entries
             .filter_map(Result::ok)
@@ -309,8 +312,8 @@ impl Panel {
         files.sort();
         let mut commands = Vec::new();
         for file in files {
-            let bytes = fs::read(&file).map_err(|error| Problem::io("讀取", &file, &error))?;
-            fs::remove_file(&file).map_err(|error| Problem::io("刪除", &file, &error))?;
+            let bytes = fs::read(&file).map_err(|error| Problem::io(tr("read"), &file, &error))?;
+            fs::remove_file(&file).map_err(|error| Problem::io(tr("delete"), &file, &error))?;
             commands.extend(serde_json::from_slice(&bytes).ok());
         }
         Ok(commands)
@@ -325,7 +328,7 @@ mod tests {
     fn commands_arrive_in_order_only_while_the_window_is_open() {
         let root = tempfile::tempdir().unwrap();
         let panel = Panel::new(root.path());
-        assert!(panel.send(&Command::Rescan).unwrap_err().to_string().contains("沒有開著"));
+        assert!(panel.send(&Command::Rescan).unwrap_err().to_string().contains("not open"));
         let window = panel.claim().unwrap();
         assert!(window.is_some());
         assert!(panel.claim().unwrap().is_none());

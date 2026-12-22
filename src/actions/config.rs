@@ -12,7 +12,9 @@ use super::Context;
 use crate::model::layers::{self, FOLDER_FILE, Grid, Layer, Resolved, resolve};
 use crate::model::settings::SETTINGS;
 use crate::system::config::{Change, Config, apply};
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 /// 資料夾設定檔最大多少位元組
 const FILE_LIMIT: u64 = 64 * 1024;
@@ -42,9 +44,9 @@ fn remember(context: &Context, directory: &Path, saved: Option<&str>) -> Outcome
         None => drop(all.remove(directory)),
     }
     let store = store_file(context);
-    let bytes = serde_json::to_vec_pretty(&all).map_err(|error| Problem::io("序列化", &store, &error))?;
-    fs::create_dir_all(context.local.data()).map_err(|error| Problem::io("建立", &store, &error))?;
-    fs::write(&store, bytes).map_err(|error| Problem::io("寫入", &store, &error))
+    let bytes = serde_json::to_vec_pretty(&all).map_err(|error| Problem::io(tr("serialize"), &store, &error))?;
+    fs::create_dir_all(context.local.data()).map_err(|error| Problem::io(tr("create"), &store, &error))?;
+    fs::write(&store, bytes).map_err(|error| Problem::io(tr("write"), &store, &error))
 }
 
 /// 只讀一般檔案而且不大的：clone 來的符號連結可以指向 `/dev/zero` 之類
@@ -92,14 +94,14 @@ fn global_text(context: &Context) -> Outcome<String> {
     match fs::read_to_string(&file) {
         Ok(text) => Ok(text),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
-        Err(error) => Err(Problem::io("讀取", &file, &error)),
+        Err(error) => Err(Problem::io(tr("read"), &file, &error)),
     }
 }
 
 /// 逐層表：全域，加上 `directory` 往上每一層：加入側欄的資料夾（含）以下全部列，再往上只列有設定檔的；`None` 只有全域
 pub fn table(context: &Context, directory: Option<&Path>) -> Outcome<Grid> {
     let target =
-        directory.map(|one| fs::canonicalize(one).map_err(|error| Problem::io("開啟", one, &error))).transpose()?;
+        directory.map(|one| fs::canonicalize(one).map_err(|error| Problem::io(tr("open"), one, &error))).transpose()?;
     let roots = context.workspace.load()?.roots;
     let mut layers = Vec::new();
     for one in target.as_deref().map_or_else(Vec::new, chain) {
@@ -113,7 +115,7 @@ pub fn table(context: &Context, directory: Option<&Path>) -> Outcome<Grid> {
     }
     let keys: Vec<&str> = SETTINGS.iter().map(|one| one.key).collect();
     let file = context.local.config_file();
-    layers::table(&global_text(context)?, &layers, &keys).map_err(|error| Problem::io("解析", &file, &error))
+    layers::table(&global_text(context)?, &layers, &keys).map_err(|error| Problem::io(tr("parse"), &file, &error))
 }
 
 /// `directory` 採用的設定與每一項從哪裡來；`None` 是只看全域
@@ -127,11 +129,11 @@ pub fn resolved(context: &Context, directory: Option<&Path>) -> Outcome<Resolved
             Folder::Missing => {}
             Folder::Trusted(text) => layers.push(Layer { directory: one, text }),
             Folder::Untrusted(_) => {
-                skipped.push(format!("{} 的設定檔不是本程式寫的，沒套用（看過後可以信任）", one.display()));
+                skipped.push(trf!("The settings file in {display} was not written by this app, so it is not applied (you can trust it after reading it)", display = one.display()));
             }
         }
     }
-    let mut found = resolve(&global, &layers).map_err(|error| Problem::io("解析", &file, &error))?;
+    let mut found = resolve(&global, &layers).map_err(|error| Problem::io(tr("parse"), &file, &error))?;
     found.problems.extend(skipped);
     Ok(found)
 }
@@ -143,15 +145,17 @@ pub fn config_for(context: &Context, directory: &Path) -> Config {
 
 fn writable(context: &Context, directory: &Path) -> Outcome<PathBuf> {
     if !directory.is_dir() {
-        return Err(Problem::Refused(format!("{} 不是資料夾", directory.display())));
+        return Err(Problem::Refused(trf!("{directory} is not a folder", directory = directory.display())));
     }
     let file = directory.join(FOLDER_FILE);
     // 符號連結會讓寫入跑到別的地方
     if fs::symlink_metadata(&file).is_ok_and(|one| one.file_type().is_symlink()) {
-        return Err(Problem::Refused(format!("{} 是符號連結，不寫", file.display())));
+        return Err(Problem::Refused(trf!("{file} is a symbolic link; not writing to it", file = file.display())));
     }
     if matches!(folder(context, directory), Folder::Untrusted(_)) {
-        return Err(Problem::Refused("這個資料夾的設定檔在別處改過；先看過內容並信任它".to_owned()));
+        return Err(Problem::Refused(
+            tr("The settings file of this folder was changed elsewhere; read it and trust it first").to_owned(),
+        ));
     }
     Ok(file)
 }
@@ -162,17 +166,17 @@ pub fn set(context: &Context, directory: &Path, changes: &[Change]) -> Outcome {
         return Ok(());
     }
     if let Some(change) = changes.iter().find(|one| one.key.starts_with("plugins.")) {
-        return Err(Problem::Refused(format!("{} 只能放在全域設定", change.key)));
+        return Err(Problem::Refused(trf!("{key} can only be set globally", key = change.key)));
     }
-    let directory = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
+    let directory = fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))?;
     let file = writable(context, &directory)?;
     apply(&file, changes)?;
-    let saved = fs::read_to_string(&file).map_err(|error| Problem::io("讀取", &file, &error))?;
+    let saved = fs::read_to_string(&file).map_err(|error| Problem::io(tr("read"), &file, &error))?;
     let empty = saved
         .parse::<toml::Table>()
         .is_ok_and(|table| table.values().all(|one| one.as_table().is_some_and(toml::Table::is_empty)));
     if empty {
-        fs::remove_file(&file).map_err(|error| Problem::io("刪除", &file, &error))?;
+        fs::remove_file(&file).map_err(|error| Problem::io(tr("delete"), &file, &error))?;
         return remember(context, &directory, None);
     }
     // 本機的設定不進版本控制
@@ -184,12 +188,12 @@ pub fn set(context: &Context, directory: &Path, changes: &[Change]) -> Outcome {
 
 /// 使用者看過內容後，讓這個資料夾的設定檔生效；`seen` 是他看到的內容，之後又改了就不算
 pub fn trust(context: &Context, directory: &Path, seen: &str) -> Outcome {
-    let directory = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
+    let directory = fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))?;
     let Folder::Untrusted(saved) = folder(context, &directory) else {
-        return Err(Problem::Refused("這個資料夾沒有待信任的設定檔".to_owned()));
+        return Err(Problem::Refused(tr("This folder has no settings file waiting to be trusted").to_owned()));
     };
     if saved != seen {
-        return Err(Problem::Refused("檔案在你看過之後又改了，請重新看一次".to_owned()));
+        return Err(Problem::Refused(tr("The file changed after you read it; please look at it again").to_owned()));
     }
     remember(context, &directory, Some(&saved))
 }

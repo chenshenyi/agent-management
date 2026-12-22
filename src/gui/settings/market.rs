@@ -11,6 +11,8 @@ use super::super::{Gui, addons};
 use super::plugins;
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, Consent, Kind};
+use am_core::locale::tr;
+use am_core::trf;
 use am_market::external::Level;
 use am_market::sandbox;
 
@@ -71,9 +73,9 @@ pub fn open_market(gui: &Gui, window: &AppWindow, name: &str) {
 
 /// 解除安裝一個或幾個，在背景做
 fn uninstall(gui: &Gui, window: &AppWindow, names: Vec<String>) {
-    start(gui, window, "解除安裝中…", move |context| {
+    start(gui, window, tr("Uninstalling…"), move |context| {
         market::uninstall(context, &names)
-            .map(|()| format!("已解除安裝 {}", names.join("、")))
+            .map(|()| trf!("Uninstalled {names}", names = names.join(tr(", "))))
             .map_err(|one| one.to_string())
     });
 }
@@ -110,7 +112,7 @@ fn confirm_install(gui: &Gui, window: &AppWindow, spec: &str) {
             dialogs.set_trust_required(found.installed.manifest.level == Level::Full);
             dialogs.set_trusted(false);
             gui.addons.pending.replace(Some(found));
-            ask_confirm(gui, window, ["安裝 plugin", &body, "", "安裝"], Confirm::InstallPlugin);
+            ask_confirm(gui, window, [tr("Install plugin"), &body, "", tr("Install")], Confirm::InstallPlugin);
             open(window, DialogKind::Install);
         }
         Err(problem) => say(window, &problem.to_string()),
@@ -134,9 +136,9 @@ pub fn install(gui: &Gui) {
         .map(|one| one.id.to_string())
         .collect();
     let consent = Consent { granted, trust };
-    start(gui, &window, "安裝中（要建置的話可能幾分鐘）…", move |context| {
+    start(gui, &window, tr("Installing (building can take a few minutes)…"), move |context| {
         market::install(context, &preview, &consent)
-            .map(|()| format!("已安裝 {}", preview.installed.manifest.name))
+            .map(|()| trf!("Installed {name}", name = preview.installed.manifest.name))
             .map_err(|problem| problem.to_string())
     });
 }
@@ -154,20 +156,24 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     }
     on!(on_add_market, |target, shown, source| {
         let source = source.to_string();
-        start(&target, &shown, "抓取市集中…", move |context| {
-            market::add(context, &source).map(|name| format!("已加入市集 {name}")).map_err(|one| one.to_string())
+        start(&target, &shown, tr("Fetching the marketplace…"), move |context| {
+            market::add(context, &source)
+                .map(|name| trf!("Added marketplace {name}", name))
+                .map_err(|one| one.to_string())
         });
     });
     on!(on_update_market, |target, shown, name| {
         let name = name.to_string();
-        start(&target, &shown, "更新中…", move |context| {
-            market::refresh(context, &name).map(|()| format!("已更新 {name}")).map_err(|one| one.to_string())
+        start(&target, &shown, tr("Updating…"), move |context| {
+            market::refresh(context, &name).map(|()| trf!("Updated {name}", name)).map_err(|one| one.to_string())
         });
     });
     on!(on_remove_market, |target, shown, name| {
         let name = name.to_string();
-        start(&target, &shown, "移除中…", move |context| {
-            market::remove(context, &name).map(|()| format!("已移除市集 {name}")).map_err(|one| one.to_string())
+        start(&target, &shown, tr("Removing…"), move |context| {
+            market::remove(context, &name)
+                .map(|()| trf!("Removed marketplace {name}", name))
+                .map_err(|one| one.to_string())
         });
     });
     on!(on_uninstall_plugin, |target, shown, name| uninstall(&target, &shown, vec![name.to_string()]));

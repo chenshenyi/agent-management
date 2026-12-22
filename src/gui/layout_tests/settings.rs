@@ -4,10 +4,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use i_slint_backend_testing::ElementHandle;
-use slint::{ComponentHandle as _, ModelRc, VecModel};
+use slint::{ComponentHandle as _, LogicalSize, ModelRc, VecModel};
 
 use super::window;
-use crate::gui::ui::{MarketRow, OfferRow, PluginRow, Settings};
+use crate::gui::ui::{Inspector, MarketRow, OfferRow, PluginRow, SettingRow, Settings};
 use crate::model::settings::{GROUPS, PLUGIN_GROUP};
 
 #[test]
@@ -21,7 +21,7 @@ fn ticking_a_plugin_row_does_not_open_it_and_survives_counting() {
     let ticked = Rc::new(RefCell::new(Vec::new()));
     let seen = Rc::clone(&ticked);
     settings.on_pick(move |id, on| seen.borrow_mut().push((id.to_string(), on)));
-    let boxes: Vec<_> = ElementHandle::find_by_accessible_label(&window, "選取 a").collect();
+    let boxes: Vec<_> = ElementHandle::find_by_accessible_label(&window, "Select a").collect();
     assert_eq!(boxes.len(), 1);
     for one in boxes {
         one.invoke_accessible_default_action();
@@ -40,7 +40,7 @@ fn only_an_installed_offer_can_be_uninstalled() {
     let removed = Rc::new(RefCell::new(Vec::new()));
     let seen = Rc::clone(&removed);
     settings.on_uninstall_plugin(move |name| seen.borrow_mut().push(name.to_string()));
-    let buttons = ElementHandle::find_by_accessible_label(&window, "解除安裝");
+    let buttons = ElementHandle::find_by_accessible_label(&window, "Uninstall");
     for one in buttons.filter(|one| one.accessible_enabled() == Some(true)) {
         one.invoke_accessible_default_action();
     }
@@ -61,7 +61,7 @@ fn a_market_opens_from_its_row() {
     let updated = Rc::new(RefCell::new(String::new()));
     let asked = Rc::clone(&updated);
     settings.on_update_market(move |name| *asked.borrow_mut() = name.to_string());
-    for button in ElementHandle::find_by_accessible_label(&window, "更新") {
+    for button in ElementHandle::find_by_accessible_label(&window, "Update") {
         button.invoke_accessible_default_action();
     }
     assert_eq!((updated.borrow().as_str(), opened.borrow().as_str()), ("some-market", ""));
@@ -84,7 +84,7 @@ fn the_list_can_be_updated_even_when_everything_is_installed() {
         settings.set_section(section.into());
         updated.borrow_mut().clear();
         for button in ElementHandle::find_by_element_type_name(&window, "ActionButton")
-            .filter(|one| one.accessible_label().is_some_and(|text| text == "更新清單"))
+            .filter(|one| one.accessible_label().is_some_and(|text| text == "Update list"))
         {
             button.invoke_accessible_default_action();
         }
@@ -105,7 +105,7 @@ fn a_removed_builtin_is_installed_back_without_the_market() {
     let seen = Rc::clone(&asked);
     settings.on_set_plugin_enabled(move |id, on| seen.borrow_mut().push((id.to_string(), on)));
     for button in ElementHandle::find_by_element_type_name(&window, "ActionButton")
-        .filter(|one| one.accessible_label().is_some_and(|text| text == "安裝"))
+        .filter(|one| one.accessible_label().is_some_and(|text| text == "Install"))
     {
         button.invoke_accessible_default_action();
     }
@@ -127,7 +127,43 @@ fn the_plugin_button_lights_up_on_every_page_under_plugins() {
         for (id, _) in if group.pages.is_empty() { &own } else { group.pages } {
             window.global::<Settings<'_>>().set_section((*id).into());
             let under = group.id == PLUGIN_GROUP;
-            assert_eq!((lit("Plugin"), lit("設定")), (under, !under), "{id}");
+            assert_eq!((lit("Plugin"), lit("Settings")), (under, !under), "{id}");
+        }
+    }
+}
+
+/// 選 App 的列按鈕最多：視窗窄的時候縮的是說明，按鈕不能跑出卡片，也不能擠到字被截掉
+#[test]
+fn the_buttons_of_a_setting_stay_inside_the_card() {
+    let window = window();
+    window.window().set_size(LogicalSize::new(1280.0, 780.0));
+    window.set_page(1);
+    window.global::<Inspector<'_>>().set_right_width(420.0);
+    let settings = window.global::<Settings<'_>>();
+    settings.set_section("open".into());
+    for (folder, reset, last) in [("", false, "default"), ("", true, "Default on save"), ("/f", false, "Inherit again")]
+    {
+        let help = "Opens plain text files when no app is set for the extension; follows the system default when empty";
+        let row = SettingRow {
+            label: "Plain text files".into(),
+            help: help.into(),
+            kind: 3,
+            section: "open".into(),
+            reset,
+            ..SettingRow::default()
+        };
+        settings.set_folder(folder.into());
+        settings.set_rows(ModelRc::new(VecModel::from(vec![row])));
+        let card = ElementHandle::find_by_element_type_name(&window, "SettingCard").next().unwrap();
+        let edge = card.absolute_position().x + card.size().width;
+        let view = ElementHandle::find_by_element_type_name(&window, "ScrollView").last().unwrap();
+        assert!(edge <= view.absolute_position().x + view.size().width, "{last}: the card is wider than the page");
+        for label in ["Choose…", last] {
+            let button = ElementHandle::find_by_accessible_label(&window, label).next().unwrap();
+            let text = button.query_descendants().match_inherits("Text").find_first().unwrap();
+            let (end, spare) =
+                (button.absolute_position().x + button.size().width, button.size().width - text.size().width);
+            assert!(end <= edge && spare >= 28.0, "{label}: ends at {end}/{edge}, {spare} around its text");
         }
     }
 }

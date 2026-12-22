@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use crate::model::quick::schedule::{DAYS, Schedule, duration_text, parse_duration};
 use crate::model::quick::{Definition, Job, Limits, Notify, Quick, Receiver};
+use am_core::locale::tr;
+use am_core::trf;
 use am_plugin::{Action, Field, Response};
 use std::time::Duration;
 
@@ -161,13 +163,15 @@ impl Form {
     fn schedule(&self) -> Result<Option<Schedule>, String> {
         let text = match self.when {
             When::Never => return Ok(None),
-            When::Every if self.interval.contains(':') => return Err("「每隔」要填時間長度，例：30m".to_owned()),
+            When::Every if self.interval.contains(':') => {
+                return Err(tr("“Every” needs a length of time, e.g. 30m").to_owned());
+            }
             When::Every => self.interval.clone(),
             When::Daily | When::Weekly if !self.clock.contains(':') => {
-                return Err("要填幾點執行，例：09:00".to_owned());
+                return Err(tr("Enter the time to run at, e.g. 09:00").to_owned());
             }
             When::Daily => self.clock.trim().to_owned(),
-            When::Weekly if self.days.is_empty() => return Err("選一下星期幾".to_owned()),
+            When::Weekly if self.days.is_empty() => return Err(tr("Pick the days of the week").to_owned()),
             When::Weekly => {
                 let days: Vec<&str> =
                     self.days.iter().filter_map(|day| DAYS.get(*day)).map(|(name, _)| *name).collect();
@@ -190,7 +194,9 @@ impl Form {
                     retries: if retries.is_empty() {
                         0
                     } else {
-                        retries.parse().map_err(|_error| format!("重試次數要是 0～255：{retries}"))?
+                        retries
+                            .parse()
+                            .map_err(|_error| trf!("The number of retries has to be 0–255: {retries}", retries))?
                     },
                     parallel: self.parallel,
                     notify: self.notify,
@@ -211,77 +217,79 @@ impl Form {
 
     fn chips(&self) -> Vec<Action> {
         let mut found = vec![
-            chip("kind", "terminal", "終端機", self.kind == Kind::Terminal),
-            chip("kind", "background", "背景", self.kind == Kind::Background),
+            chip("kind", "terminal", tr("Terminal"), self.kind == Kind::Terminal),
+            chip("kind", "background", tr("Background"), self.kind == Kind::Background),
             chip("kind", "prompt", "Agent", self.kind == Kind::Prompt),
-            chip("where", "here", "這個資料夾", !self.everywhere),
-            chip("where", "everywhere", "所有資料夾", self.everywhere),
+            chip("where", "here", tr("This folder"), !self.everywhere),
+            chip("where", "everywhere", tr("All folders"), self.everywhere),
         ];
         match self.kind {
-            Kind::Terminal => found.push(chip("option", "close", "成功後關閉終端機", self.close)),
+            Kind::Terminal => found.push(chip("option", "close", tr("Close terminal on success"), self.close)),
             Kind::Background => {
-                found.push(chip("option", "parallel", "可以同時跑多個", self.parallel));
+                found.push(chip("option", "parallel", tr("Allow several at once"), self.parallel));
                 found.extend(
                     [
-                        ("never", "不通知", Notify::Never),
-                        ("failure", "失敗時通知", Notify::Failure),
-                        ("always", "都通知", Notify::Always),
+                        ("never", tr("Do not notify"), Notify::Never),
+                        ("failure", tr("Notify on failure"), Notify::Failure),
+                        ("always", tr("Always notify"), Notify::Always),
                     ]
                     .map(|(id, title, value)| chip("notify", id, title, self.notify == value)),
                 );
             }
             Kind::Prompt => {
-                found.push(chip("session", "new", "新開 session", self.receiver == Receiver::New));
-                found.push(chip("session", "top", "送進最上面的", self.receiver == Receiver::Top));
+                found.push(chip("session", "new", tr("Start a new session"), self.receiver == Receiver::New));
+                found.push(chip("session", "top", tr("Send to the top one"), self.receiver == Receiver::Top));
             }
         }
         found.extend(
             [
-                ("never", "不排程", When::Never),
-                ("every", "每隔", When::Every),
-                ("daily", "每天", When::Daily),
-                ("weekly", "每週", When::Weekly),
+                ("never", tr("No schedule"), When::Never),
+                ("every", tr("Every"), When::Every),
+                ("daily", tr("Every day"), When::Daily),
+                ("weekly", tr("Weekly"), When::Weekly),
             ]
             .map(|(id, title, value)| chip("when", id, title, self.when == value)),
         );
         if self.when == When::Weekly {
             found.extend(
-                DAYS.iter().enumerate().map(|(day, (id, title))| chip("days", id, title, self.days.contains(&day))),
+                DAYS.iter()
+                    .enumerate()
+                    .map(|(day, (id, title))| chip("days", id, title.tr(), self.days.contains(&day))),
             );
         }
         if self.when != When::Never {
             // 跟上面的選項不同行，分組名稱另取
-            let missed = chip("option", "catch-up", "錯過時補跑一次", self.catch_up);
+            let missed = chip("option", "catch-up", tr("Catch up once if missed"), self.catch_up);
             found.push(Action { section: "missed".to_owned(), ..missed });
         }
         found
     }
 
     fn fields(&self) -> Vec<Field> {
-        let text = if self.kind == Kind::Prompt { "要交給 agent 的話" } else { "要執行的指令" };
+        let text = if self.kind == Kind::Prompt { tr("What to tell the agent") } else { tr("Command to run") };
         let mut found = vec![
-            input("name", "名稱（空的用內容第一行）", &self.name),
+            input("name", tr("Name (first line of the content if empty)"), &self.name),
             Field { multiline: true, ..input("text", text, &self.text) },
         ];
         if self.kind == Kind::Background {
-            found.push(input("timeout", "逾時（例：10m；空的不限）", &self.timeout));
-            found.push(input("retries", "失敗時重試幾次（空的不重試）", &self.retries));
+            found.push(input("timeout", tr("Timeout (e.g. 10m; no limit if empty)"), &self.timeout));
+            found.push(input("retries", tr("Retries on failure (none if empty)"), &self.retries));
         }
         match self.when {
             When::Never => {}
-            When::Every => found.push(input("interval", "每隔多久（例：30m、2h、1d）", &self.interval)),
-            When::Daily | When::Weekly => found.push(input("clock", "幾點（例：09:00）", &self.clock)),
+            When::Every => found.push(input("interval", tr("How often (e.g. 30m, 2h, 1d)"), &self.interval)),
+            When::Daily | When::Weekly => found.push(input("clock", tr("What time (e.g. 09:00)"), &self.clock)),
         }
         found
     }
 
     pub fn show(&self, message: String) -> Response {
-        let save = if self.id.is_some() { "儲存" } else { "新增" };
+        let save = if self.id.is_some() { tr("Save") } else { tr("Add") };
         Response {
             filters: self.chips(),
             fields: self.fields(),
             commands: vec![Action { id: "save".to_owned(), title: save.to_owned(), ..Action::default() }],
-            footer: vec![Action { id: "cancel".to_owned(), title: "取消".to_owned(), ..Action::default() }],
+            footer: vec![Action { id: "cancel".to_owned(), title: tr("Cancel").to_owned(), ..Action::default() }],
             message,
             ..Response::default()
         }

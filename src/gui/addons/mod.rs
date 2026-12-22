@@ -21,8 +21,8 @@ use slint::{ComponentHandle as _, SharedString};
 
 use super::Gui;
 use super::main::view::sync;
-use super::settings;
 use super::ui::{AppWindow, Extra, ExtraAction, Inspector, System};
+use super::{restart, settings};
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, Installed, Pool, Preview};
 use am_market::external::Extension;
@@ -189,6 +189,19 @@ fn installed(gui: &Gui) -> Vec<Installed> {
             list
         }
     }
+}
+
+/// 語言換了或 plugin 裝過：清單重讀，每個 plugin 馬上重問
+pub fn forget(gui: &Gui) {
+    gui.addons.installed.replace(None);
+    gui.addons.asked.borrow_mut().clear();
+    restart::show(gui);
+}
+
+/// 語言換了：右側欄的分頁、狀態列與卡片重問
+pub fn relabel(gui: &Gui) {
+    forget(gui);
+    tab::relabel(gui);
 }
 
 /// 移除的 GitHub、GitLab 忘掉上次問的時間：加回來馬上重問，不等下一輪

@@ -9,18 +9,20 @@ use super::{Context, session};
 use crate::model::session::Session;
 use crate::model::workspace::scan::{self, Kind, Node};
 use crate::model::workspace::tree::{self, Snapshot};
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_git::{Worktree, snapshot};
 
 fn canonical(path: &Path) -> Outcome<PathBuf> {
-    fs::canonicalize(path).map_err(|error| Problem::io("開啟", path, &error))
+    fs::canonicalize(path).map_err(|error| Problem::io(tr("open"), path, &error))
 }
 
 pub fn add_root(context: &Context, path: &Path) -> Outcome {
     let path = canonical(path)?;
     context.workspace.update(|workspace| {
         if let Some(outer) = workspace.roots.iter().find(|root| path.starts_with(root)) {
-            return Err(Problem::Refused(format!("已經包含在匯入的 {} 裡", outer.display())));
+            return Err(Problem::Refused(trf!("Already included in the imported {outer}", outer = outer.display())));
         }
         // 新的根包住舊的根時，舊的併進來
         workspace.roots.retain(|root| !root.starts_with(&path));
@@ -37,7 +39,7 @@ pub fn remove_root(context: &Context, path: &Path) -> Outcome {
         if workspace.roots.remove(&path) {
             Ok(())
         } else {
-            Err(Problem::Refused(format!("沒有匯入 {}", path.display())))
+            Err(Problem::Refused(trf!("{path} is not imported", path = path.display())))
         }
     })
 }
@@ -69,7 +71,9 @@ pub fn snapshot(context: &Context) -> Outcome<Snapshot> {
     for (repository, listed) in list_all(&found) {
         match listed {
             Ok(worktrees) => drop(snapshot.worktrees.insert(repository, worktrees)),
-            Err(problem) => snapshot.errors.push(format!("{}：{problem}", repository.display())),
+            Err(problem) => {
+                snapshot.errors.push(trf!("{repository}: {problem}", repository = repository.display(), problem));
+            }
         }
     }
     Ok(snapshot)
@@ -99,7 +103,7 @@ fn list_one(repository: &Path) -> Outcome<Vec<Worktree>> {
         return am_git::worktrees(repository);
     }
     let head = repository.join(".git").join("HEAD");
-    let content = fs::read_to_string(&head).map_err(|error| Problem::io("讀取", &head, &error))?;
+    let content = fs::read_to_string(&head).map_err(|error| Problem::io(tr("read"), &head, &error))?;
     let branch = content.trim().strip_prefix("ref: refs/heads/").unwrap_or_default().to_owned();
     Ok(vec![Worktree { path: repository.to_path_buf(), branch }])
 }
@@ -107,7 +111,7 @@ fn list_one(repository: &Path) -> Outcome<Vec<Worktree>> {
 /// `directory` 所在 repo 的主要 checkout
 pub fn main_checkout(directory: &Path) -> Outcome<PathBuf> {
     let first = am_git::worktrees(directory)?.into_iter().next();
-    first.map(|worktree| worktree.path).ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))
+    first.map(|worktree| worktree.path).ok_or_else(|| Problem::Refused(tr("This is not a git repo").to_owned()))
 }
 
 /// 分支名稱換成一層資料夾名稱
@@ -144,7 +148,7 @@ pub fn inherited_base<'list>(worktrees: &'list [Worktree], parent: Option<&Path>
 pub fn add(context: &Context, repository: &Path, new: NewWorktree<'_>) -> Outcome<PathBuf> {
     let branch = new.branch.trim();
     if branch.is_empty() {
-        return Err(Problem::Refused("分支名稱不可以是空的".to_owned()));
+        return Err(Problem::Refused(tr("The branch name cannot be empty").to_owned()));
     }
     let repository = main_checkout(repository)?;
     let parent = new.parent.map(canonical).transpose()?;
@@ -196,9 +200,12 @@ impl Spot {
 pub fn place(context: &Context, snapshot: &Snapshot, child: &Path, spot: Spot) -> Outcome {
     let child = canonical(child)?;
     let spot = spot.canonical()?;
-    let missing = |path: &Path| Problem::Refused(format!("{} 不是側欄裡的 worktree", path.display()));
+    let missing =
+        |path: &Path| Problem::Refused(trf!("{path} is not a worktree in the sidebar", path = path.display()));
     if snapshot.worktrees.contains_key(&child) {
-        return Err(Problem::Refused("repo 本身的位置照資料夾結構，不能改掛".to_owned()));
+        return Err(Problem::Refused(
+            tr("The repo itself follows the folder structure and cannot be moved elsewhere").to_owned(),
+        ));
     }
     let repository = snapshot
         .worktrees
@@ -259,7 +266,7 @@ fn listed(heading: String, items: &[String]) -> Vec<String> {
     let mut lines = vec![heading];
     lines.extend(items.iter().take(LISTED).map(|item| format!("  {item}")));
     if items.len() > LISTED {
-        lines.push(format!("  …共 {} 項", items.len()));
+        lines.push(trf!("  …{items} in total", items = items.len()));
     }
     lines
 }
@@ -280,7 +287,7 @@ pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outco
     let path = canonical(path)?;
     let repository = main_checkout(&path)?;
     if repository == path {
-        return Err(Problem::Refused("這是 repo 本身，不是可以移除的 worktree".to_owned()));
+        return Err(Problem::Refused(tr("This is the repo itself, not a worktree that can be removed").to_owned()));
     }
     let workspace = context.workspace.load()?;
     let children: Vec<String> = workspace
@@ -290,27 +297,35 @@ pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outco
         .map(|child| child.display().to_string())
         .collect();
     if !children.is_empty() {
-        return Err(Problem::Refused(format!("先移除或改掛子 worktree：{}", children.join("、"))));
+        return Err(Problem::Refused(trf!(
+            "Remove or move the child worktrees first: {children}",
+            children = children.join(tr(", "))
+        )));
     }
     let within: Vec<String> =
         nested(context, &repository, &path)?.iter().map(|one| one.display().to_string()).collect();
     if !within.is_empty() {
-        let list = within.join("、");
-        return Err(Problem::Refused(format!("這個資料夾裡面還有別的 worktree，會一起被刪掉；先移除它們：{list}")));
+        let list = within.join(tr(", "));
+        return Err(Problem::Refused(trf!(
+            "There are other worktrees inside this folder that would be deleted with it; remove them first: {list}",
+            list
+        )));
     }
     let inside: Vec<Session> =
         context.store.list()?.into_iter().filter(|session| session.directory.starts_with(&path)).collect();
     for one in &inside {
         if context.store.holder(&one.id)?.is_some() {
-            return Err(Problem::Refused(format!("session「{}」還在使用這個 worktree", one.title)));
+            return Err(Problem::Refused(trf!("Session “{title}” is still using this worktree", title = one.title)));
         }
     }
     let leftovers = am_git::leftovers(&path)?;
     let dirty = !leftovers.changes.is_empty();
-    let mut lines = vec![format!("移除 worktree {}（分支保留）", path.display())];
-    lines.extend(inside.iter().map(|one| format!("刪除 session「{}」的狀態、回報與快照", one.title)));
-    lines.extend(listed("被 git 忽略的檔案會一起刪掉：".to_owned(), &leftovers.ignored));
-    lines.extend(listed("未 commit 的改動：".to_owned(), &leftovers.changes));
+    let mut lines = vec![trf!("Remove worktree {path} (the branch stays)", path = path.display())];
+    lines.extend(
+        inside.iter().map(|one| trf!("Delete the state, report and snapshots of session “{title}”", title = one.title)),
+    );
+    lines.extend(listed(tr("Files ignored by git are deleted too:").to_owned(), &leftovers.ignored));
+    lines.extend(listed(tr("Uncommitted changes:").to_owned(), &leftovers.changes));
     if apply {
         am_git::remove_worktree(&repository, &path, force)?;
         for one in &inside {

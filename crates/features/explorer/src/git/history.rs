@@ -2,6 +2,7 @@
 
 use super::changes::Status;
 use crate::files::Entry;
+use am_core::trf;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Commit {
@@ -30,8 +31,11 @@ pub struct Info {
 impl Info {
     /// 給命令列與純文字用的幾行
     pub fn lines(&self) -> Vec<String> {
-        let mut lines =
-            vec![self.hash.clone(), format!("{} <{}>　{}", self.author, self.email, self.date), String::new()];
+        let mut lines = vec![
+            self.hash.clone(),
+            trf!("{author} <{email}>  {date}", author = self.author, email = self.email, date = self.date),
+            String::new(),
+        ];
         lines.extend(self.message.lines().map(str::to_owned));
         lines
     }

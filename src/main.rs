@@ -8,13 +8,18 @@ mod system;
 
 use std::process::ExitCode;
 
-use clap::Parser as _;
-
+use actions::{Context, locale};
 use am_core::problem::Problem;
 
 fn main() -> ExitCode {
-    let parsed = cli::Cli::parse();
-    match cli::run(parsed) {
+    // 先套語系再解析：說明文字也要翻
+    let loaded = Context::load_lenient();
+    if let Ok((context, _)) = &loaded {
+        locale::activate(context);
+    }
+    let parsed = cli::parse();
+    let outcome = loaded.and_then(|(context, problem)| cli::run(parsed, &context, problem));
+    match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
             report_failure(&problem);

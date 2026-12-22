@@ -4,7 +4,22 @@ use i_slint_backend_testing::ElementHandle;
 use slint::ComponentHandle as _;
 
 use super::{HIT, window};
-use crate::gui::ui::{Features, Inspector};
+use crate::gui::ui::{AppWindow, Features, Inspector};
+
+/// 每個分頁都在收合按鈕左邊、點得到；回傳有幾個帶名稱
+fn named(window: &AppWindow, width: f32, tabs: usize) -> usize {
+    window.global::<Inspector<'_>>().set_right_width(width);
+    let toggle = ElementHandle::find_by_accessible_label(window, "Collapse right sidebar").last().unwrap();
+    let edge = toggle.absolute_position().x;
+    let found: Vec<_> = ElementHandle::find_by_element_type_name(window, "TabButton").collect();
+    assert_eq!(found.len(), tabs, "{width}");
+    for tab in &found {
+        let end = tab.absolute_position().x + tab.size().width;
+        let label = tab.accessible_label();
+        assert!(end <= edge && tab.size().width >= HIT, "{label:?} ends at {end}/{edge} in a pane of {width}");
+    }
+    found.iter().filter(|tab| !tab.query_descendants().match_inherits("Text").find_all().is_empty()).count()
+}
 
 #[test]
 fn every_built_in_tab_is_visible_without_scrolling() {
@@ -13,32 +28,27 @@ fn every_built_in_tab_is_visible_without_scrolling() {
     features.set_files(true);
     features.set_search(true);
     features.set_git(true);
-    features.set_github(true);
-    features.set_gitlab(true);
     features.set_todo(true);
     features.set_quick(true);
-    features.set_approval(true);
-    features.set_snapshots(true);
+    features.set_github(false);
+    features.set_gitlab(false);
+    features.set_approval(false);
     let inspector = window.global::<Inspector<'_>>();
     inspector.set_right_open(true);
+    inspector.set_external_tab("git".into());
+    assert_eq!(named(&window, 900.0, 5), 5);
+    features.set_github(true);
+    features.set_gitlab(true);
+    features.set_approval(true);
+    features.set_snapshots(true);
     inspector.set_session(true);
     inspector.set_approvals(3);
-    inspector.set_external_tab("quick".into());
-    for (width, named) in [(900.0, 9), (360.0, 1), (260.0, 0)] {
-        inspector.set_right_width(width);
-        let toggle = ElementHandle::find_by_accessible_label(&window, "收合右側欄").last().unwrap();
-        let edge = toggle.absolute_position().x;
-        let tabs: Vec<_> = ElementHandle::find_by_element_type_name(&window, "TabButton").collect();
-        assert_eq!(tabs.len(), 9, "{width}");
-        for tab in &tabs {
-            let end = tab.absolute_position().x + tab.size().width;
-            let label = tab.accessible_label();
-            assert!(end <= edge && tab.size().width >= HIT, "{label:?} ends at {end}/{edge} in a pane of {width}");
-        }
-        let texts = tabs.iter().filter(|tab| !tab.query_descendants().match_inherits("Text").find_all().is_empty());
-        assert_eq!(texts.count(), named, "tabs with a name in a pane of {width}");
+    // 沒選到的只留圖示；最窄時選到的名稱放得下才顯示，不能把別的擠出去（位置在 `named` 裡檢查）
+    for (width, chosen, names) in [(360.0, "git", 1), (260.0, "approval", 1)] {
+        inspector.set_external_tab(chosen.into());
+        assert_eq!(named(&window, width, 9), names, "{chosen} in a pane of {width}");
     }
-    assert_eq!(ElementHandle::find_by_accessible_label(&window, "核可（3 項等你處理）").count(), 1);
+    assert_eq!(ElementHandle::find_by_accessible_label(&window, "Approvals (3 waiting for you)").count(), 1);
     let dots = |tab: &ElementHandle| tab.query_descendants().match_inherits("Dot").find_all().len();
     let marked = ElementHandle::find_by_element_type_name(&window, "TabButton").filter(|tab| dots(tab) == 1).count();
     assert_eq!(marked, 1, "only the tab with something waiting has a dot");

@@ -9,38 +9,39 @@ use serde_json::{Value, json};
 use crate::actions::{Context, todo};
 use crate::cli::output::Output;
 use am_core::problem::{Outcome, Problem};
+use am_core::{trf, trn};
 use am_todo::{Kind, outline};
 
 /// 待辦是跟著資料夾（repo、worktree 各自一份）；`--dir` 省略時用目前的資料夾
 #[derive(Debug, Subcommand)]
 pub enum Todo {
-    /// 列出待辦
+    /// List to-dos
     List {
-        /// 只列這個類型（可重複，任一個符合）：todo、decision、review、running
+        /// Only this type (repeatable, any of them matches): todo, decision, review, running
         #[arg(long)]
         kind: Vec<String>,
-        /// 只列還沒完成的
+        /// Only the unfinished ones
         #[arg(long, conflicts_with = "done")]
         open: bool,
-        /// 只列已完成的
+        /// Only the finished ones
         #[arg(long)]
         done: bool,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 新增一項
+    /// Add one
     Add {
         text: String,
-        /// 加在哪一項底下（代號）
+        /// Put it under this one (id)
         #[arg(long)]
         parent: Option<String>,
-        /// todo、decision（等使用者決定）、review（等 code review）、running（AI 進行中）
+        /// todo, decision (needs your decision), review (waiting for code review), running (AI is working on it)
         #[arg(long, default_value = "todo")]
         kind: String,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 標成完成（`--undo` 改回還沒完成）；代號可以只給開頭
+    /// Mark as done (`--undo` marks it unfinished again); the start of the id is enough
     Done {
         id: String,
         #[arg(long)]
@@ -48,20 +49,20 @@ pub enum Todo {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 改類型：todo、decision、review、running
+    /// Change the type: todo, decision, review, running
     Kind {
         id: String,
         kind: String,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 移除一項；子項目往上接
+    /// Remove one; its children move up
     Rm {
         id: String,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 移除全部已完成的
+    /// Remove all finished ones
     Clear {
         #[arg(long)]
         dir: Option<PathBuf>,
@@ -69,7 +70,13 @@ pub enum Todo {
 }
 
 fn directory(dir: Option<PathBuf>) -> Outcome<PathBuf> {
-    dir.map_or_else(|| env::current_dir().map_err(|error| Problem::Fatal(format!("讀不到目前的資料夾：{error}"))), Ok)
+    dir.map_or_else(
+        || {
+            env::current_dir()
+                .map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
+        },
+        Ok,
+    )
 }
 
 pub fn run(context: &Context, output: Output, action: Todo) -> Outcome {
@@ -85,7 +92,7 @@ pub fn run(context: &Context, output: Output, action: Todo) -> Outcome {
                 .map(|(depth, one)| {
                     let mark = if one.done { "x" } else { " " };
                     let kind =
-                        if one.kind == Kind::Todo { String::new() } else { format!("（{}）", one.kind.label()) };
+                        if one.kind == Kind::Todo { String::new() } else { trf!(" ({kind})", kind = one.kind.label()) };
                     format!("{}  {}[{mark}]  {}{kind}", one.id, "  ".repeat(*depth), one.text)
                 })
                 .collect();
@@ -112,7 +119,10 @@ pub fn run(context: &Context, output: Output, action: Todo) -> Outcome {
         Todo::Rm { id, dir } => todo::remove(context, &directory(dir)?, &id)?,
         Todo::Clear { dir } => {
             let removed = todo::clear_done(context, &directory(dir)?)?;
-            output.emit(&json!({ "removed": removed }), &[format!("移除 {removed} 項")]);
+            output.emit(
+                &json!({ "removed": removed }),
+                &[trn!(removed, "Removed {removed} item" | "Removed {removed} items")],
+            );
         }
     }
     Ok(())

@@ -13,30 +13,32 @@ use crate::cli::output::Output;
 use crate::model::layers::Resolved;
 use crate::model::settings::{FILES_PREFIX, Kind, SETTINGS, change, values};
 use crate::system::config::{Change, Config as Settings, apply};
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 #[derive(Debug, Subcommand)]
 pub enum Config {
-    /// 列出全部設定與目前的值
+    /// List all settings and their current values
     List,
-    /// 逐層表：每個設定在全域與各層父層資料夾疊上去之後的值（`*` 是那一層自己設的）；`--dir` 是最內層
+    /// Table by layer: every setting after stacking global and each parent folder (`*` marks a value set by that layer); `--dir` is the innermost layer
     Table,
     Get {
         key: String,
     },
-    /// 改一個設定；清單類的每個值是一項
+    /// Change a setting; for lists, every value is one item
     Set {
         key: String,
         #[arg(required = true, num_args = 1.., allow_hyphen_values = true, trailing_var_arg = true)]
         values: Vec<String>,
     },
-    /// 回到預設值（帶 `--dir` 時是回到繼承）
+    /// Go back to the default (with `--dir`, go back to inheriting)
     Unset {
         key: String,
     },
-    /// 讓 `--dir` 的資料夾設定檔生效（不是本程式寫的要先看過）
+    /// Let the settings file in the `--dir` folder take effect (read it first if this app did not write it)
     Trust {
-        /// 確認信任
+        /// Confirm that you trust it
         #[arg(long)]
         yes: bool,
     },
@@ -55,17 +57,24 @@ fn entry(config: &Settings, key: &str) -> Value {
         "default": values(&Settings::default(), key),
         "list": kind == Kind::List,
         "choices": choices,
-        "label": found.map_or("", |one| one.label),
-        "help": found.map_or("", |one| one.help),
+        "label": found.map_or("", |one| one.label.tr()),
+        "help": found.map_or("", |one| one.help.tr()),
     })
 }
 
-/// 這個鍵的值從哪裡來：`預設`、`全域` 或資料夾
+/// 這個鍵的值從哪裡來：`default`、`global` 或資料夾（JSON 用，不隨語言變）
 fn source(found: &Resolved, key: &str) -> String {
-    found.origins.get(key).map_or_else(
-        || if found.global.iter().any(|one| one == key) { "全域" } else { "預設" }.to_owned(),
-        |directory| directory.display().to_string(),
-    )
+    let fixed = if found.global.iter().any(|one| one == key) { "global" } else { "default" };
+    found.origins.get(key).map_or_else(|| fixed.to_owned(), |directory| directory.display().to_string())
+}
+
+/// [`source`] 給人看的
+fn source_label(found: &Resolved, key: &str) -> String {
+    match source(found, key).as_str() {
+        "global" => tr("global").to_owned(),
+        "default" => tr("default").to_owned(),
+        directory => directory.to_owned(),
+    }
 }
 
 fn list(context: &Context, output: Output, directory: Option<&Path>) -> Outcome {
@@ -76,27 +85,34 @@ fn list(context: &Context, output: Output, directory: Option<&Path>) -> Outcome 
     let value = keys.iter().map(|key| sourced(&found, key)).collect();
     let lines: Vec<String> = keys
         .iter()
-        .map(|key| format!("{key} = {}（{}）", values(config, key).join(" "), source(&found, key)))
+        .map(|key| {
+            trf!(
+                "{key} = {values} ({source})",
+                key,
+                values = values(config, key).join(" "),
+                source = source_label(&found, key)
+            )
+        })
         .chain(found.problems.iter().cloned())
         .collect();
     output.emit(&Value::Array(value), &lines);
     Ok(())
 }
 
-/// 欄的名稱：全域，或資料夾的完整路徑
-fn column(directory: Option<&Path>) -> String {
-    directory.map_or_else(|| "全域".to_owned(), |one| one.display().to_string())
+/// 欄的名稱：`global`（給人看時翻譯），或資料夾的完整路徑
+fn column(directory: Option<&Path>, global: &str) -> String {
+    directory.map_or_else(|| global.to_owned(), |one| one.display().to_string())
 }
 
 fn table(context: &Context, output: Output, directory: Option<&Path>) -> Outcome {
     let grid = actions::table(context, directory)?;
-    let columns: Vec<String> = grid.columns.iter().map(|one| column(one.as_deref())).collect();
+    let columns = |global| grid.columns.iter().map(|one| column(one.as_deref(), global)).collect::<Vec<_>>();
     let rows = grid.rows.iter().map(|(key, cells)| {
-        let label = SETTINGS.iter().find(|one| one.key == key).map_or("", |one| one.label);
+        let label = SETTINGS.iter().find(|one| one.key == key).map_or("", |one| one.label.tr());
         let cells: Vec<Value> = cells.iter().map(|cell| json!({ "values": cell.values, "own": cell.own })).collect();
         json!({ "key": key, "label": label, "cells": cells })
     });
-    let mut lines = vec![format!("欄（由外到內）：{}", columns.join(" → "))];
+    let mut lines = vec![trf!("Columns (outer to inner): {columns}", columns = columns(tr("global")).join(" → "))];
     lines.extend(grid.rows.iter().map(|(key, cells)| {
         let shown: Vec<String> = cells
             .iter()
@@ -104,7 +120,7 @@ fn table(context: &Context, output: Output, directory: Option<&Path>) -> Outcome
             .collect();
         format!("{key}: {}", shown.join(" | "))
     }));
-    output.emit(&json!({ "columns": columns, "rows": rows.collect::<Vec<_>>() }), &lines);
+    output.emit(&json!({ "columns": columns("global"), "rows": rows.collect::<Vec<_>>() }), &lines);
     Ok(())
 }
 
@@ -125,14 +141,14 @@ fn write(context: &Context, directory: Option<&Path>, change: Change) -> Outcome
 }
 
 fn trust(context: &Context, output: Output, directory: Option<&Path>, yes: bool) -> Outcome {
-    let directory = directory.ok_or_else(|| Problem::Refused("要帶 `--dir`".to_owned()))?;
-    let canonical = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
+    let directory = directory.ok_or_else(|| Problem::Refused(tr("`--dir` is required").to_owned()))?;
+    let canonical = fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))?;
     let Folder::Untrusted(shown) = actions::folder(context, &canonical) else {
-        return Err(Problem::Refused("這個資料夾沒有待信任的設定檔".to_owned()));
+        return Err(Problem::Refused(tr("This folder has no settings file waiting to be trusted").to_owned()));
     };
     output.emit(&json!({ "content": shown }), slice::from_ref(&shown));
     if !yes {
-        return Err(Problem::Refused("看過上面的內容後，加 `--yes` 才會生效".to_owned()));
+        return Err(Problem::Refused(tr("Once you have read the content above, add `--yes` to apply it").to_owned()));
     }
     actions::trust(context, &canonical, &shown)
 }
@@ -149,7 +165,9 @@ pub fn config(context: &Context, output: Output, action: Config, directory: Opti
         Config::Set { key, values } => {
             // 值可以用 `-` 開頭，寫在後面的 `--dir` 會被當成值
             if values.iter().any(|one| one == "--dir") {
-                return Err(Problem::Refused("`--dir` 要寫在 `set` 前面：`config --dir <資料夾> set …`".to_owned()));
+                return Err(Problem::Refused(
+                    tr("Write `--dir` before `set`: `config --dir <folder> set …`").to_owned(),
+                ));
             }
             write(context, directory, change(&key, Some(values)).map_err(Problem::Refused)?)?;
         }

@@ -13,6 +13,8 @@ use super::super::view::{list, short};
 use crate::actions::{Context, usage};
 use crate::gui::Gui;
 use crate::gui::ui::{AppWindow, LimitRow, Usage, UsageRow};
+use am_core::locale::tr_in;
+use am_core::trf;
 use am_usage::quota::Quota;
 use am_usage::{Report, Scanner, Share, compact};
 
@@ -107,13 +109,7 @@ fn limit_rows(quota: &Quota, now: i64) -> Vec<LimitRow> {
             elapsed: usage::elapsed_permille(one, now)
                 .and_then(|value| u16::try_from(value).ok())
                 .map_or(-1.0, |value| f32::from(value) / 1000.0),
-            tokens: format!(
-                "本機這段期間：輸出 {} · 輸入 {} · 快取寫入 {} · 快取讀取 {}",
-                compact(one.tokens.output),
-                compact(one.tokens.input),
-                compact(one.tokens.cache_write),
-                compact(one.tokens.cache_read)
-            )
+            tokens: trf!("On this computer in this period: output {output} · input {input} · cache write {cache_write} · cache read {cache_read}", output = compact(one.tokens.output), input = compact(one.tokens.input), cache_write = compact(one.tokens.cache_write), cache_read = compact(one.tokens.cache_read))
             .into(),
         })
         .collect()
@@ -129,8 +125,12 @@ fn rows(shares: &[Share], name: impl Fn(&str) -> SharedString) -> Vec<UsageRow> 
             UsageRow {
                 name: name(&one.name),
                 value: compact(one.tokens.fresh()).into(),
-                detail: format!("輸出 {} · 快取讀取 {}", compact(one.tokens.output), compact(one.tokens.cache_read))
-                    .into(),
+                detail: trf!(
+                    "output {output} · cache read {cache_read}",
+                    output = compact(one.tokens.output),
+                    cache_read = compact(one.tokens.cache_read)
+                )
+                .into(),
                 share: f32::from(u16::try_from(share).unwrap_or_default()) / 1000.0,
             }
         })
@@ -149,11 +149,12 @@ pub fn apply(gui: &Gui) {
     let page = window.global::<Usage<'_>>();
     let now = Timestamp::now().as_second();
     let problem = gui.usage.problem.lock().ok().and_then(|one| one.clone());
-    let updated = report.quota.as_ref().map(|one| format!("更新時間 {}", usage::stamp(one.updated_at)));
+    let updated =
+        report.quota.as_ref().map(|one| trf!("Updated {updated_at}", updated_at = usage::stamp(one.updated_at)));
     page.set_failed(problem.is_some());
     let updated = match problem {
-        Some(reason) => format!("{}　更新失敗：{reason}", updated.unwrap_or_default()),
-        None => updated.unwrap_or_else(|| "查詢中…".to_owned()),
+        Some(reason) => trf!("{updated}  Could not update: {reason}", updated = updated.unwrap_or_default(), reason),
+        None => updated.unwrap_or_else(|| tr_in("usage", "Loading…").to_owned()),
     };
     page.set_updated(updated.into());
     page.set_loading(gui.usage.asking.load(Ordering::Acquire));

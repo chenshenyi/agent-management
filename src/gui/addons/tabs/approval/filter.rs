@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use crate::model::approval::Item;
 use crate::model::approval::kind::SERVICES;
+use am_core::locale::tr;
 use am_plugin::Action;
 
 /// 標籤列不會自動換行，一行放幾個
@@ -69,14 +70,14 @@ impl Filter {
         };
         let pending = items.iter().filter(|one| !one.state.handled()).count();
         let mut found = vec![
-            option("state:pending".into(), counted("待核可", pending), "state".into(), !self.handled),
-            option("state:handled".into(), "已處理".into(), "state".into(), self.handled),
+            option("state:pending".into(), counted(tr("Pending"), pending), "state".into(), !self.handled),
+            option("state:handled".into(), tr("Handled").into(), "state".into(), self.handled),
         ];
         let count =
             |wanted: &dyn Fn(&str) -> bool| items.iter().filter(|one| self.in_state(one) && wanted(&one.kind)).count();
         for (line, services) in SERVICES.chunks(PER_LINE).enumerate() {
             found.extend(services.iter().map(|service| {
-                let title = counted(service.label, count(&|kind| service_of(kind) == service.id));
+                let title = counted(service.label.tr(), count(&|kind| service_of(kind) == service.id));
                 let on = self.services.contains(service.id);
                 option(format!("service:{}", service.id), title, format!("service{line}"), on)
             }));
@@ -85,7 +86,7 @@ impl Filter {
             for (line, kinds) in service.kinds.chunks(PER_LINE).enumerate() {
                 found.extend(kinds.iter().map(|kind| {
                     let name = format!("{}:{}", service.id, kind.id);
-                    let mut title = counted(kind.label, count(&|one| one == name));
+                    let mut title = counted(kind.label.tr(), count(&|one| one == name));
                     if self.services.len() > 1 {
                         title = format!("{} {title}", service.label);
                     }
@@ -118,14 +119,17 @@ mod tests {
         };
         let titles = |chosen: &Filter| chosen.options(&all).into_iter().map(|one| one.title).collect::<Vec<_>>();
         assert_eq!(shown(&filter), ["github:pr", "github:issue", "jira:issue"]);
-        assert_eq!(titles(&filter), ["待核可 3", "已處理", "GitHub 2", "GitLab", "Jira 1", "Git", "驗收", "提案"]);
+        assert_eq!(
+            titles(&filter),
+            ["Pending 3", "Handled", "GitHub 2", "GitLab", "Jira 1", "Git", "Acceptance", "Proposal"]
+        );
 
         assert!(filter.toggle("service:github") && filter.toggle("kind:github:pr"));
         assert_eq!(shown(&filter), ["github:pr"]);
-        assert!(titles(&filter).contains(&"開 PR 1".to_owned()));
+        assert!(titles(&filter).contains(&"Open PR 1".to_owned()));
         filter.toggle("service:jira");
         assert_eq!(shown(&filter), ["github:pr", "jira:issue"]);
-        assert!(titles(&filter).contains(&"Jira 開單 1".to_owned()));
+        assert!(titles(&filter).contains(&"Jira Create issue 1".to_owned()));
         filter.toggle("service:github");
         filter.toggle("service:jira");
         assert_eq!(shown(&filter).len(), 3);

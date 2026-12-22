@@ -10,15 +10,16 @@ use crate::actions::theme;
 use crate::cli::output::Output;
 use am_core::problem::Outcome;
 use am_core::problem::Problem;
+use am_core::trf;
 use am_theme::{Rgba, TOKENS};
 
 #[derive(Debug, Subcommand)]
 pub enum Theme {
-    /// 列出主題（預設的與裝好的主題 plugin），標出現在用的
+    /// List themes (the default and installed theme plugins) and mark the one in use
     List,
-    /// 換主題；開著的視窗會跟著換
+    /// Change the theme; an open window follows
     Use { name: String },
-    /// 一個主題的全部顏色（深色與淺色）
+    /// All colors of a theme (dark and light)
     Show { name: Option<String> },
 }
 
@@ -44,7 +45,7 @@ pub fn run(context: &Context, output: Output, action: Theme) -> Outcome {
             let found = all
                 .iter()
                 .find(|one| one.name == wanted)
-                .ok_or_else(|| Problem::Refused(format!("沒有主題 {wanted}（`theme list` 列出全部）")))?;
+                .ok_or_else(|| Problem::Refused(trf!("No theme {wanted} (`theme list` shows all of them)", wanted)))?;
             let hex = |color: &Rgba| format!("#{:02x}{:02x}{:02x}{:02x}", color[0], color[1], color[2], color[3]);
             let lines: Vec<String> = TOKENS
                 .iter()

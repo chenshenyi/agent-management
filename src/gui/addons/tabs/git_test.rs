@@ -56,7 +56,7 @@ fn everything_the_old_git_tab_did_still_works() {
     assert_eq!(first.rows[2].tone, "git-untracked");
     assert_eq!(first.rows[0].buttons[0].id, "stage");
     assert!(first.commands[0].disabled);
-    assert!(first.lines[0].starts_with("分支 "));
+    assert!(first.lines[0].starts_with("Branch "));
 
     // 點檔案：請主程式看它的 diff；點標題：收合
     let diff = ask(&mut plugin, &directory, None, Some("f:unstaged:a.txt"), None);
@@ -107,5 +107,5 @@ fn everything_the_old_git_tab_did_still_works() {
     assert_ne!(ask(&mut plugin, &directory, Some("nonsense"), None, None).message, "");
     let plain = root.path().join("plain");
     fs::create_dir_all(&plain).unwrap();
-    assert_eq!(ask(&mut plugin, &plain, None, None, None).lines, ["這裡不是 git repo。"]);
+    assert_eq!(ask(&mut plugin, &plain, None, None, None).lines, ["This is not a git repo."]);
 }

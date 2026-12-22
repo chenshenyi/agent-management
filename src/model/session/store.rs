@@ -13,8 +13,10 @@ use serde::{Deserialize, Serialize};
 
 use super::{Exit, Mode, Session, State};
 use am_chat::approval;
+use am_core::locale::tr;
 use am_core::lock::{self, Held};
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 const SESSIONS: &str = "sessions";
 const MIGRATED: &str = "migrated";
@@ -115,7 +117,7 @@ impl Store {
     /// 資料夾不在就建
     pub fn cache_directory(&self, id: &str) -> Outcome<PathBuf> {
         let directory = self.cache.join(id);
-        fs::create_dir_all(&directory).map_err(|error| Problem::io("建立", &directory, &error))?;
+        fs::create_dir_all(&directory).map_err(|error| Problem::io(tr("create"), &directory, &error))?;
         Ok(directory)
     }
 
@@ -126,13 +128,13 @@ impl Store {
             return Ok(());
         }
         let gone = |result: io::Result<()>, path: &Path| match result {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io("搬移", path, &error)),
+            Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io(tr("move"), path, &error)),
             _ => Ok(()),
         };
         for session in self.list()? {
             let old = self.data_directory(&session.id);
             let new = self.state_directory(&session.id);
-            fs::create_dir_all(&new).map_err(|error| Problem::io("建立", &new, &error))?;
+            fs::create_dir_all(&new).map_err(|error| Problem::io(tr("create"), &new, &error))?;
             for name in [LOG, EXIT] {
                 gone(fs::rename(old.join(name), new.join(name)), &old.join(name))?;
             }
@@ -143,15 +145,15 @@ impl Store {
         let lock = self.data.with_file_name("workspace.lock");
         gone(fs::remove_file(&lock), &lock)?;
         if let Some(parent) = marker.parent() {
-            fs::create_dir_all(parent).map_err(|error| Problem::io("建立", parent, &error))?;
+            fs::create_dir_all(parent).map_err(|error| Problem::io(tr("create"), parent, &error))?;
         }
-        fs::write(&marker, "").map_err(|error| Problem::io("寫入", &marker, &error))
+        fs::write(&marker, "").map_err(|error| Problem::io(tr("write"), &marker, &error))
     }
 
     pub fn save(&self, session: &Session) -> Outcome {
         let directory = self.data_directory(&session.id);
         for one in [&directory, &self.state_directory(&session.id)] {
-            fs::create_dir_all(one).map_err(|error| Problem::io("建立", one, &error))?;
+            fs::create_dir_all(one).map_err(|error| Problem::io(tr("create"), one, &error))?;
         }
         write_json(&directory.join(SESSION), session)
     }
@@ -161,12 +163,12 @@ impl Store {
         let entries = match fs::read_dir(&self.data) {
             Ok(entries) => entries,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(error) => return Err(Problem::io("讀取", &self.data, &error)),
+            Err(error) => return Err(Problem::io(tr("read"), &self.data, &error)),
         };
         let mut sessions = Vec::new();
         let mut memo = self.memo.lock().unwrap_or_else(PoisonError::into_inner);
         for entry in entries {
-            let entry = entry.map_err(|error| Problem::io("讀取", &self.data, &error))?;
+            let entry = entry.map_err(|error| Problem::io(tr("read"), &self.data, &error))?;
             // 不是 session 資料夾的（例：Finder 的 .DS_Store）與讀不懂的略過，其他的照常列出
             if let Ok(Some(session)) = remembered(&mut memo.sessions, &entry.path().join(SESSION)) {
                 sessions.push(session);
@@ -186,8 +188,8 @@ impl Store {
         let mut matches = self.list()?.into_iter().filter(|session| session.id.starts_with(prefix));
         match (matches.next(), matches.next()) {
             (Some(session), None) if !prefix.is_empty() => Ok(session),
-            (None, _) => Err(Problem::Refused(format!("沒有 session {prefix}"))),
-            _ => Err(Problem::Refused(format!("{prefix} 對到不只一個 session，請打長一點"))),
+            (None, _) => Err(Problem::Refused(trf!("No session {prefix}", prefix))),
+            _ => Err(Problem::Refused(trf!("{prefix} matches more than one session; type more of it", prefix))),
         }
     }
 
@@ -207,7 +209,7 @@ impl Store {
             .append(true)
             .open(&path)
             .and_then(|mut file| writeln!(file, "{line}"))
-            .map_err(|error| Problem::io("寫入", &path, &error))
+            .map_err(|error| Problem::io(tr("write"), &path, &error))
     }
 
     pub fn waiting_until(&self, id: &str) -> Option<i64> {
@@ -218,7 +220,7 @@ impl Store {
         let path = self.state_directory(id).join(WAITING);
         let Some(until) = until else {
             return match fs::remove_file(&path) {
-                Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io("刪除", &path, &error)),
+                Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io(tr("delete"), &path, &error)),
                 _ => Ok(()),
             };
         };
@@ -236,9 +238,9 @@ impl Store {
         if denied.is_empty() {
             return String::new();
         }
-        format!(
-            "背景執行沒人能按確認，這些動作被拒絕了：\n- {}\n按「在終端機查看」接手，在那裡確認。",
-            denied.join("\n- ")
+        trf!(
+            "Nobody can confirm things while it runs in the background, so these actions were denied:\n- {denied}\nPress “View in terminal” to take over and confirm them there.",
+            denied = denied.join("\n- ")
         )
     }
 
@@ -259,7 +261,7 @@ impl Store {
         let text: Vec<String> = directories.iter().map(|one| one.to_string_lossy().into_owned()).collect();
         let outcome = if text.is_empty() { fs::remove_file(&path) } else { fs::write(&path, text.join("\n")) };
         match outcome {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io("寫入", &path, &error)),
+            Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io(tr("write"), &path, &error)),
             _ => Ok(()),
         }
     }
@@ -273,7 +275,7 @@ impl Store {
         let path = self.data_directory(id).join(PENDING);
         let outcome = prompt.map_or_else(|| fs::remove_file(&path), |text| fs::write(&path, text));
         match outcome {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io("寫入", &path, &error)),
+            Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io(tr("write"), &path, &error)),
             _ => Ok(()),
         }
     }
@@ -291,7 +293,7 @@ impl Store {
             match fs::remove_file(&path) {
                 Ok(()) => {}
                 Err(error) if error.kind() == ErrorKind::NotFound => {}
-                Err(error) => return Err(Problem::io("刪除", &path, &error)),
+                Err(error) => return Err(Problem::io(tr("delete"), &path, &error)),
             }
         }
         Ok(())
@@ -301,7 +303,7 @@ impl Store {
         for directory in [self.data_directory(id), self.state_directory(id), self.cache.join(id)] {
             match fs::remove_dir_all(&directory) {
                 Err(error) if error.kind() != ErrorKind::NotFound => {
-                    return Err(Problem::io("刪除", &directory, &error));
+                    return Err(Problem::io(tr("delete"), &directory, &error));
                 }
                 _ => {}
             }
@@ -311,21 +313,21 @@ impl Store {
 
     fn lock_file(&self, id: &str) -> Outcome<File> {
         let directory = self.state_directory(id);
-        fs::create_dir_all(&directory).map_err(|error| Problem::io("建立", &directory, &error))?;
+        fs::create_dir_all(&directory).map_err(|error| Problem::io(tr("create"), &directory, &error))?;
         let path = directory.join(LOCK);
         File::options()
             .create(true)
             .truncate(false)
             .write(true)
             .open(&path)
-            .map_err(|error| Problem::io("開啟", &path, &error))
+            .map_err(|error| Problem::io(tr("open"), &path, &error))
     }
 
     pub fn acquire(&self, id: &str, mode: Mode) -> Outcome<Lease> {
-        let failed = |error| Problem::io("鎖定", &self.state_directory(id), &error);
+        let failed = |error| Problem::io(tr("lock"), &self.state_directory(id), &error);
         let lock = Held::acquire(self.lock_file(id)?, LOCK_ATTEMPTS)
             .map_err(failed)?
-            .ok_or_else(|| Problem::Refused("這個 session 正在使用中".to_owned()))?;
+            .ok_or_else(|| Problem::Refused(tr("This session is in use").to_owned()))?;
         write_json(&self.state_directory(id).join(HOLDER), &Holder { mode, pid: process::id() })?;
         Ok(Lease { _lock: lock })
     }
@@ -335,7 +337,7 @@ impl Store {
         if !self.state_directory(id).join(LOCK).exists() {
             return Ok(None);
         }
-        let failed = |error| Problem::io("鎖定", &self.state_directory(id), &error);
+        let failed = |error| Problem::io(tr("lock"), &self.state_directory(id), &error);
         if lock::is_held(&self.lock_file(id)?).map_err(failed)? {
             read_json(&self.state_directory(id).join(HOLDER))
         } else {
@@ -360,18 +362,18 @@ impl Store {
 
 pub(super) fn read_json<T: DeserializeOwned>(path: &Path) -> Outcome<Option<T>> {
     match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|error| Problem::io("解析", path, &error)),
+        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|error| Problem::io(tr("parse"), path, &error)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(Problem::io("讀取", path, &error)),
+        Err(error) => Err(Problem::io(tr("read"), path, &error)),
     }
 }
 
 /// 先寫暫存檔再 rename，讀的一方不會看到寫一半的內容
 pub(super) fn write_json(path: &Path, value: &impl Serialize) -> Outcome {
-    let bytes = serde_json::to_vec_pretty(value).map_err(|error| Problem::io("序列化", path, &error))?;
+    let bytes = serde_json::to_vec_pretty(value).map_err(|error| Problem::io(tr("serialize"), path, &error))?;
     let temporary = path.with_extension(format!("{}.partial", process::id()));
-    fs::write(&temporary, bytes).map_err(|error| Problem::io("寫入", &temporary, &error))?;
-    fs::rename(&temporary, path).map_err(|error| Problem::io("寫入", path, &error))
+    fs::write(&temporary, bytes).map_err(|error| Problem::io(tr("write"), &temporary, &error))?;
+    fs::rename(&temporary, path).map_err(|error| Problem::io(tr("write"), path, &error))
 }
 
 #[cfg(test)]

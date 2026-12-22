@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use crate::actions::inspect::{self, Target};
 use crate::actions::{Context, snapshot};
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_explorer::git::changes::Status;
 use am_plugin::{Method, Plugin, Query, Response, Show, TabRow};
 
@@ -52,7 +54,7 @@ impl Snapshots {
             .context
             .store
             .get(session_id)?
-            .ok_or_else(|| Problem::Refused("這個 session 已經不在了".to_owned()))?;
+            .ok_or_else(|| Problem::Refused(tr("This session is gone").to_owned()))?;
         let turns = snapshot::turns(&self.context, &session)?;
         let mut rows = Vec::new();
         for turn in turns {
@@ -62,7 +64,7 @@ impl Snapshots {
             rows.push(TabRow {
                 id: if changed { commit.hash.clone() } else { "-".to_owned() },
                 text: commit.subject.clone(),
-                detail: if changed { commit.when.clone() } else { format!("沒有改動 · {}", commit.when) },
+                detail: if changed { commit.when.clone() } else { trf!("No changes · {when}", when = commit.when) },
                 tone: if changed { String::new() } else { "muted".to_owned() },
                 ..TabRow::default()
             });
@@ -92,16 +94,22 @@ impl Plugin for Snapshots {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let directory = query.directory.clone().ok_or_else(|| "沒有選到資料夾".to_owned())?;
+        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
         let Some(session) = query.session.as_deref() else {
-            return Ok(Response { lines: vec!["選到 session 才有快照。".to_owned()], ..Response::default() });
+            return Ok(Response {
+                lines: vec![tr("Select a session to see its snapshots.").to_owned()],
+                ..Response::default()
+            });
         };
         let show = query.item.as_deref().filter(|_| query.action.is_none()).and_then(|item| self.pick(item));
         let rows = self.rows(&directory, session).map_err(|problem| problem.to_string())?;
         let lines = if rows.is_empty() {
-            vec!["還沒有快照（資料夾要是 git repo，送出訊息時才會存）。".to_owned()]
+            vec![
+                tr("No snapshots yet (the folder has to be a git repo; one is saved when a message is sent).")
+                    .to_owned(),
+            ]
         } else {
-            vec!["每次送出訊息前的快照，與那一則訊息之後改動的檔案。".to_owned()]
+            vec![tr("A snapshot from before each message, and the files changed after it.").to_owned()]
         };
         Ok(Response { rows, lines, show, ..Response::default() })
     }
@@ -154,7 +162,10 @@ mod tests {
             tab.call(Method::Tab, &query).unwrap()
         };
 
-        assert_eq!(ask(&mut plugin, None).lines, ["每次送出訊息前的快照，與那一則訊息之後改動的檔案。"]);
+        assert_eq!(
+            ask(&mut plugin, None).lines,
+            ["A snapshot from before each message, and the files changed after it."]
+        );
         let listed = ask(&mut plugin, None);
         assert_eq!(listed.rows.len(), 1);
         assert_eq!(listed.rows[0].text, "第一則訊息");
@@ -174,6 +185,6 @@ mod tests {
         assert_eq!(closed.rows.len(), 1);
         // 沒選 session 的提示
         let none = plugin.call(Method::Tab, &Query { directory: Some(directory.clone()), ..Query::default() }).unwrap();
-        assert_eq!(none.lines, ["選到 session 才有快照。"]);
+        assert_eq!(none.lines, ["Select a session to see its snapshots."]);
     }
 }

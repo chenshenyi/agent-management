@@ -2,15 +2,19 @@
 
 mod depends;
 mod install;
+mod locales;
 mod market;
 mod pool;
+mod restart;
 mod run;
 mod store;
 
-pub use depends::{active, languages, required, themes};
+pub use depends::{active, languages, locales, required, themes};
 pub use install::{Consent, install, set_grant, uninstall};
+pub use locales::{ENGLISH, change_language, discard, download, downloaded, languages_of, missing, set_language};
 pub use market::{OFFICIAL, Preview, add, listed, preview, refresh, remove};
 pub use pool::Pool;
+pub use restart::{hold, waiting};
 pub use run::ask;
 pub use store::{Installed, by_name, changed_marker, installed, installed_size, marketplaces};
 
@@ -18,7 +22,9 @@ use super::Context;
 use crate::model::plugins;
 use crate::model::settings::{DISABLED, change};
 use crate::system::config::apply;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_market::external::Extension;
 
 /// 代管 git 倉庫的內建 plugin，各自查自己那一家的 MR 與 issue
@@ -27,18 +33,20 @@ pub const HOSTS: [&str; 2] = ["github", "gitlab"];
 /// 設定裡 Plugins 底下的分頁；每個 plugin 歸其中一個
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Kind {
-    /// 內建功能與一般的市集 plugin
+    #[value(help = tr("Built-in features and ordinary marketplace plugins"))]
     Core,
-    /// 代管 git 倉庫的服務：GitHub、GitLab
+    #[value(help = tr("Services that host git repos: GitHub, GitLab"))]
     Hosting,
-    /// 語法上色的語言
+    #[value(help = tr("Languages for syntax highlighting"))]
     Highlight,
-    /// 主題
+    #[value(help = tr("Themes"))]
     Theme,
+    #[value(help = tr("Languages of the interface"))]
+    Locale,
 }
 
 impl Kind {
-    pub const ALL: [Self; 4] = [Self::Core, Self::Hosting, Self::Highlight, Self::Theme];
+    pub const ALL: [Self; 5] = [Self::Core, Self::Hosting, Self::Highlight, Self::Theme, Self::Locale];
 
     /// 分頁的代號
     pub const fn page(self) -> &'static str {
@@ -47,15 +55,17 @@ impl Kind {
             Self::Hosting => "hosting",
             Self::Highlight => "highlight",
             Self::Theme => "theme",
+            Self::Locale => "locale",
         }
     }
 
-    pub const fn title(self) -> &'static str {
+    pub fn title(self) -> &'static str {
         match self {
-            Self::Core => "核心 plugin",
-            Self::Hosting => "Git 倉庫",
-            Self::Highlight => "語法上色",
-            Self::Theme => "主題",
+            Self::Core => tr("Core plugins"),
+            Self::Hosting => tr("Git hosting"),
+            Self::Highlight => tr("Syntax highlighting"),
+            Self::Theme => tr("Themes"),
+            Self::Locale => tr("Languages"),
         }
     }
 
@@ -64,6 +74,7 @@ impl Kind {
         match contributes {
             [Extension::Language] => Self::Highlight,
             [Extension::Theme] => Self::Theme,
+            [Extension::Locale] => Self::Locale,
             _ => Self::Core,
         }
     }
@@ -73,6 +84,7 @@ impl Kind {
         match category {
             "language" => Self::Highlight,
             "theme" => Self::Theme,
+            "locale" => Self::Locale,
             _ => Self::Core,
         }
     }
@@ -99,7 +111,7 @@ pub fn set_enabled(context: &Context, ids: &[String], enabled: bool) -> Outcome 
     let found = installed(context);
     let unknown = ids.iter().find(|id| !plugins::exists(id) && !found.iter().any(|one| one.manifest.name == **id));
     if let Some(id) = unknown {
-        return Err(Problem::Refused(format!("沒有這個 plugin：{id}")));
+        return Err(Problem::Refused(trf!("No such plugin: {id}", id)));
     }
     let values = (!disabled.is_empty()).then_some(disabled);
     apply(&file, &[change(DISABLED, values).map_err(Problem::Refused)?])
@@ -115,5 +127,5 @@ pub fn require(context: &Context, id: &str) -> Outcome {
     if satisfied {
         return Ok(());
     }
-    Err(Problem::Refused(format!("plugin {id} 或它需要的 plugin 已移除；`plugin enable {id}` 加回來")))
+    Err(Problem::Refused(trf!("Plugin {id} or one it needs was removed; bring it back with `plugin enable {id}`", id)))
 }

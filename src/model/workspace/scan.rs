@@ -1,5 +1,6 @@
 //! 掃描匯入的資料夾：repo 是葉子，底下沒有任何 repo 的資料夾不列（根資料夾除外）。
 
+use am_core::trf;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -57,7 +58,7 @@ fn visit(path: PathBuf, depth: usize) -> Option<Node> {
 
 /// 掃一個根資料夾；讀不到（不存在或沒有權限）時回傳原因
 pub fn scan(root: &Path) -> Result<Node, String> {
-    fs::read_dir(root).map_err(|error| format!("讀不到 {}：{error}", root.display()))?;
+    fs::read_dir(root).map_err(|error| trf!("Could not read {root}: {error}", root = root.display(), error))?;
     let kind = if is_repository(root) { Kind::Repository } else { Kind::Folder(children(root, 1)) };
     Ok(Node { path: root.to_path_buf(), kind })
 }
@@ -102,6 +103,6 @@ mod tests {
     fn root_is_kept_even_without_repositories() {
         let directory = tempfile::tempdir().unwrap();
         assert_eq!(scan(directory.path()).unwrap().kind, Kind::Folder(Vec::new()));
-        assert!(scan(&directory.path().join("missing")).unwrap_err().contains("讀不到"));
+        assert!(scan(&directory.path().join("missing")).unwrap_err().contains("Could not read"));
     }
 }

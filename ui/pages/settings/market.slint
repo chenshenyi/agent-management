@@ -38,13 +38,13 @@ component MarketLine inherits Rectangle {
             }
         }
         ActionButton {
-            text: "更新";
+            text: @tr("Update");
             enabled: !Settings.market-busy;
             y: (parent.height - self.height) / 2;
             clicked => { Settings.update-market(root.market.name); }
         }
         ActionButton {
-            text: "移除";
+            text: @tr("Remove");
             kind: ButtonStyle.danger;
             enabled: !Settings.market-busy;
             y: (parent.height - self.height) / 2;
@@ -62,25 +62,25 @@ component MarketLine inherits Rectangle {
 export component MarketSection inherits VerticalLayout {
     spacing: 8px;
     if Settings.market == "": Caption {
-        text: "市集是一個放 plugin 的 git repo。安裝前會顯示它的安全分級：只有資料、在沙箱裡執行，或完全信任。只加信得過的。";
+        text: @tr("A marketplace is a git repo with plugins. Before installing, you see each plugin's safety level: data only, sandboxed, or fully trusted. Only add ones you trust.");
     }
     if Settings.market == "": HorizontalLayout {
         spacing: 8px;
         TextField {
             text: Settings.market-source;
-            placeholder: "擁有者/repo、git 網址或本機 repo";
+            placeholder: @tr("owner/repo, a git URL or a local repo");
             horizontal-stretch: 1;
             edited(text) => { Settings.market-source = text; }
             accepted(text) => { Settings.add-market(text); }
         }
         ActionButton {
-            text: Settings.market-busy ? "處理中…" : "加入市集";
+            text: Settings.market-busy ? @tr("Working…") : @tr("Add marketplace");
             enabled: !Settings.market-busy;
             clicked => { Settings.add-market(Settings.market-source); }
         }
     }
     if Settings.market == "" && Settings.markets.length == 0: Caption {
-        text: "還沒有加入其他市集。";
+        text: @tr("No other marketplaces yet.");
     }
     if Settings.market == "" && Settings.markets.length > 0: Card {
         VerticalLayout {
@@ -96,7 +96,7 @@ export component MarketSection inherits VerticalLayout {
     if Settings.market != "": HorizontalLayout {
         spacing: 8px;
         ActionButton {
-            text: "‹ 全部市集";
+            text: @tr("‹ All marketplaces");
             kind: ButtonStyle.ghost;
             clicked => { Settings.open-market(""); }
         }
@@ -104,12 +104,12 @@ export component MarketSection inherits VerticalLayout {
             horizontal-stretch: 1;
         }
         ActionButton {
-            text: "更新";
+            text: @tr("Update");
             enabled: !Settings.market-busy;
             clicked => { Settings.update-market(Settings.market); }
         }
         ActionButton {
-            text: "移除市集";
+            text: @tr("Remove marketplace");
             kind: ButtonStyle.danger;
             enabled: !Settings.market-busy;
             clicked => { Settings.remove-market(Settings.market); }

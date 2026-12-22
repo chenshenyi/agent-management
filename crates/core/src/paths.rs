@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
 use super::problem::{Outcome, Problem};
+use crate::locale::tr;
 
 const APP_DIR: &str = "agent-management";
 /// 從 Finder 打開 .app 時拿到的 PATH，裡面找不到使用者安裝的工具
@@ -37,7 +38,8 @@ impl Local {
     ///
     /// 沒有設定 `HOME`。
     pub fn from_environment() -> Outcome<Self> {
-        let home = env::var_os("HOME").map(PathBuf::from).ok_or_else(|| Problem::Fatal("沒有設定 HOME".to_owned()))?;
+        let home =
+            env::var_os("HOME").map(PathBuf::from).ok_or_else(|| Problem::Fatal(tr("HOME is not set").to_owned()))?;
         let xdg = |name: &str, fallback: &str| {
             env::var_os(name)
                 .map(PathBuf::from)

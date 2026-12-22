@@ -11,111 +11,115 @@ use crate::actions::plugins as installer;
 use crate::model::panel::{Command, DisplayItem, GitSection, ListStyle, Panel, Side, Tab};
 use crate::model::plugins;
 use crate::model::settings::page_ids;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_system::awake::AwakeMode;
 
 #[derive(Debug, Subcommand)]
 pub enum Ui {
-    /// 選取資料夾、repo、worktree（路徑）或 session（id）
+    /// Select a folder, repo or worktree (path) or a session (id)
     Select { target: String },
-    /// 取消選取（點側欄空白處）
+    /// Clear the selection (like clicking the empty part of the sidebar)
     Deselect,
-    /// 展開或收合一個資料夾、repo、worktree
+    /// Expand or collapse a folder, repo or worktree
     Toggle { path: PathBuf },
-    /// 打開設定頁
+    /// Open the settings page
     Settings {
-        /// 改這個資料夾或 repo 的設定（不帶是全域）
+        /// Change the settings of this folder or repo (global when omitted)
         #[arg(long)]
         dir: Option<PathBuf>,
-        /// 停在哪一個分頁；給一組的代號（例：`agent`）是它的第一頁
+        /// Page to open; the id of a group (such as `agent`) means its first page
         #[arg(long, value_parser = PossibleValuesParser::new(page_ids()))]
         section: Option<String>,
-        /// 打開某個 plugin 的頁面
+        /// Open the page of a plugin
         #[arg(long)]
         plugin: Option<String>,
-        /// 打開某個市集（停在市集分頁）
+        /// Open a marketplace (on the marketplace page)
         #[arg(long, conflicts_with_all = ["plugin", "section", "dir"])]
         market: Option<String>,
     },
-    /// 重新掃描資料夾
+    /// Scan the folders again
     Rescan,
-    /// 開除錯用的點選標記：點視窗任何位置標記它、查出有哪些元件，輸入想做的調整（Cmd+Option+D 也行）
+    /// Turn on the debugging picker: click anywhere in the window to mark it, see which elements are there and type the change you want (also Cmd+Option+D)
     Pick {
-        /// 關掉
+        /// Turn it off
         #[arg(long)]
         off: bool,
     },
-    /// 打開用量頁
+    /// Close the window and open it again (for plugins that need a restart); unsent text is lost
+    Restart,
+    /// Open the usage page
     Usage,
-    /// 側欄的篩選換成這幾個（`repos`、`sessions`、`todo`、`todo:<類型>`、`plugin:<名稱>`）；不給就清掉
+    /// Set the sidebar filters (`repos`, `sessions`, `todo`, `todo:<type>`, `plugin:<name>`); none clears them
     Filter { keys: Vec<String> },
-    /// 目前 session 的對話換到第幾問；不給是最新
+    /// Go to a turn of the current session's conversation; the latest when omitted
     Turn { page: Option<usize> },
-    /// 把文字接到目前 session 的輸入框後面（檔案檢視反白後的「送到對話框」）
+    /// Append text to the input box of the current session (“Send to chat” on a selection in the file view)
     Compose { text: String },
-    /// 不休眠：`display` 螢幕保持亮、`system` 螢幕可關閉、`off` 照系統設定
+    /// Stay awake: `display` keeps the screen on, `system` lets the screen turn off, `off` follows the system settings
     Awake { mode: AwakeMode },
-    /// 展開側欄
+    /// Expand a sidebar
     Show { side: Side },
-    /// 收合側欄
+    /// Collapse a sidebar
     Hide { side: Side },
-    /// 側欄寬度（左 200～520、右 260～640）
+    /// Sidebar width (left 200–520, right 260–640)
     Width { side: Side, width: u16 },
-    /// 右側欄切到某個分頁
+    /// Switch the right sidebar to a tab
     Tab { tab: Tab },
-    /// 右側欄切到外部 plugin 的分頁
+    /// Switch the right sidebar to the tab of an external plugin
     PluginTab { name: String },
-    /// 在中間欄顯示檔案
+    /// Show a file in the middle column
     View {
         file: PathBuf,
-        /// 捲到這一行並標出
+        /// Scroll to this line and mark it
         #[arg(long, default_value_t = 0)]
         line: u32,
     },
-    /// 在中間欄顯示一個 commit
+    /// Show a commit in the middle column
     Commit {
         hash: String,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 搜尋結果平行或樹狀
+    /// Search results as a flat list or a tree
     SearchView { view: ListStyle },
-    /// 改動清單平行或樹狀
+    /// Changes as a flat list or a tree
     ChangesView { view: ListStyle },
-    /// 展開或收合 Git 分頁的區塊
+    /// Expand or collapse a section of the Git tab
     Section {
         section: GitSection,
-        /// 收合（不給是展開）
+        /// Collapse it (expands when omitted)
         #[arg(long)]
         collapse: bool,
     },
-    /// 中間欄長行自動折行（`--off` 關掉，改橫向捲動）
+    /// Wrap long lines in the middle column (`--off` turns it off and scrolls sideways)
     Wrap {
         #[arg(long)]
         off: bool,
     },
-    /// 側欄卡片要不要顯示 branch、agent 狀態、MR
+    /// Show the branch, agent status or MR on sidebar cards
     Display {
         item: DisplayItem,
-        /// 不顯示（不給是顯示）
+        /// Hide it (shows it when omitted)
         #[arg(long)]
         hide: bool,
     },
-    /// 改動區佔的百分比（20～80）
+    /// Share of the height taken by the changes area, in percent (20–80)
     Split { percent: u8 },
-    /// 在中間欄顯示 diff；檔案路徑相對 repo 根目錄
+    /// Show a diff in the middle column; the path is relative to the repo root
     Diff {
         file: String,
         #[arg(long)]
         staged: bool,
-        /// repo 裡的資料夾；省略時用目前的
+        /// A folder in the repo; the current one when omitted
         #[arg(long)]
         dir: Option<PathBuf>,
     },
 }
 
 fn canonical(path: &Path) -> Outcome<PathBuf> {
-    fs::canonicalize(path).map_err(|error| Problem::io("開啟", path, &error))
+    fs::canonicalize(path).map_err(|error| Problem::io(tr("open"), path, &error))
 }
 
 pub fn ui(context: &Context, action: Ui) -> Outcome {
@@ -133,19 +137,20 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         Ui::Settings { dir, section, plugin, market } => {
             let installed = installer::by_name(context);
             if let Some(id) = plugin.as_deref().filter(|id| !plugins::exists(id) && !installed.contains_key(*id)) {
-                return Err(Problem::Refused(format!("沒有這個 plugin：{id}")));
+                return Err(Problem::Refused(trf!("No such plugin: {id}", id)));
             }
             let directory = dir.as_deref().map(canonical).transpose()?;
             if let Some(name) = market.as_deref()
                 && !installer::marketplaces(context)?.iter().any(|one| one.name == name)
             {
-                return Err(Problem::Refused(format!("沒有市集 {name}")));
+                return Err(Problem::Refused(trf!("No marketplace {name}", name)));
             }
             let section = section.or_else(|| market.as_ref().map(|_| "market".to_owned()));
             Command::Settings { directory, section, plugin, market }
         }
         Ui::Rescan => Command::Rescan,
         Ui::Pick { off } => Command::Pick { on: !off },
+        Ui::Restart => Command::Restart,
         Ui::Usage => Command::Usage,
         Ui::Filter { keys } => Command::Filter { keys },
         Ui::Turn { page } => Command::Turn { page },

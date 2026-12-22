@@ -1,10 +1,12 @@
 //! 主題：有哪些、現在用哪個、換一個。視窗與命令列都呼叫這裡。
 
-use super::Context;
-use super::plugins;
+use crate::actions::Context;
+use crate::actions::plugins;
 use crate::model::settings::change;
 use crate::system::config::{Change, apply};
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_theme::Theme;
 
 /// 預設主題的名稱
@@ -21,7 +23,7 @@ pub struct Entry {
 /// 預設的，加上裝好而且在用的主題 plugin；每個都已經用預設補齊
 pub fn list(context: &Context) -> Vec<Entry> {
     let base = Theme::builtin();
-    let mut found = vec![Entry { name: DEFAULT.to_owned(), title: base.name.clone(), theme: base.clone() }];
+    let mut found = vec![Entry { name: DEFAULT.to_owned(), title: tr("Default").to_owned(), theme: base.clone() }];
     for (name, title, text) in plugins::themes(context) {
         if let Ok(theme) = Theme::parse(&text) {
             found.push(Entry { name, title, theme: theme.over(&base) });
@@ -51,7 +53,7 @@ pub fn current(context: &Context) -> Theme {
 /// 換主題要寫的設定；名稱要在 [`list`] 裡。視窗與命令列都用它，再各自寫進設定檔
 pub fn change_to(context: &Context, name: &str) -> Outcome<Change> {
     if !list(context).iter().any(|one| one.name == name) {
-        return Err(Problem::Refused(format!("沒有主題 {name}（`theme list` 列出全部）")));
+        return Err(Problem::Refused(trf!("No theme {name} (`theme list` shows all of them)", name)));
     }
     let values = (name != DEFAULT).then(|| vec![name.to_owned()]);
     change("appearance.theme", values).map_err(Problem::Refused)

@@ -26,7 +26,7 @@ export component FilterMenu inherits Rectangle {
     height: Theme.control-compact;
     IconButton {
         icon: @image-url("../../icons/filter.svg");
-        label: root.count > 0 ? root.label + "（已選 \{root.count} 項）" : root.label;
+        label: root.count > 0 ? @tr("{} ({} selected)", root.label, root.count) : root.label;
         checked: root.count > 0;
         clicked => {
             popup.show();
@@ -60,7 +60,7 @@ export component FilterMenu inherits Rectangle {
                 }
                 if root.count > 0: ActionButton {
                     kind: ButtonStyle.ghost;
-                    text: "清除篩選";
+                    text: @tr("Clear filters");
                     clicked => {
                         root.cleared();
                     }

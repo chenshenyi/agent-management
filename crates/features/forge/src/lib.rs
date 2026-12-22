@@ -12,6 +12,8 @@ use std::process::{Command, Stdio};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use am_core::locale::{Msg, msg, tr, tr_in};
+use am_core::trf;
 use am_git::remote;
 
 /// 查一次最多等多久
@@ -19,7 +21,7 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 /// 送出（含推送與它的 hook）最多等多久
 const SENDING: Duration = Duration::from_secs(300);
 /// 等到時間還沒回應；送出東西的命令不代表沒送出去
-pub const NO_ANSWER: &str = "太久沒有回應";
+pub const NO_ANSWER: Msg = msg("No response for too long");
 const STEP: Duration = Duration::from_millis(50);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,12 +34,12 @@ pub enum MrState {
 
 impl MrState {
     #[must_use]
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Open => "開啟",
-            Self::Draft => "草稿",
-            Self::Merged => "已合併",
-            Self::Closed => "已關閉",
+            Self::Open => tr_in("state", "Open"),
+            Self::Draft => tr("Draft"),
+            Self::Merged => tr("Merged"),
+            Self::Closed => tr("Closed"),
         }
     }
 
@@ -148,7 +150,7 @@ fn wait(mut command: Command, input: Option<String>, limit: Duration) -> Result<
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|error| format!("執行不了（沒安裝？）：{error}"))?;
+        .map_err(|error| trf!("Could not run it (not installed?): {error}", error))?;
     let output = drain(child.stdout.take());
     let errors = drain(child.stderr.take());
     if let (Some(text), Some(mut pipe)) = (input, child.stdin.take()) {
@@ -162,16 +164,16 @@ fn wait(mut command: Command, input: Option<String>, limit: Duration) -> Result<
             None if started.elapsed() >= limit => {
                 drop(child.kill());
                 drop(child.wait());
-                return Err(NO_ANSWER.to_owned());
+                return Err(NO_ANSWER.tr().to_owned());
             }
             None => thread::sleep(STEP),
         }
     };
     if status.success() {
-        return output.join().map_err(|_panic| "讀不到輸出".to_owned());
+        return output.join().map_err(|_panic| tr("Could not read the output").to_owned());
     }
     let errors = errors.join().unwrap_or_default();
-    Err(errors.lines().find(|line| !line.trim().is_empty()).unwrap_or("查詢失敗").trim().to_owned())
+    Err(errors.lines().find(|line| !line.trim().is_empty()).unwrap_or_else(|| tr("The query failed")).trim().to_owned())
 }
 
 /// `directory`（repo 或 worktree）裡 `branch` 最近的一個 MR；repo 不在 `forge` 那一家時沒有

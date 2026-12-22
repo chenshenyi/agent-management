@@ -8,23 +8,23 @@ import { Body, Caption } from "../controls/field.slint";
 import { Modal } from "../controls/modal.slint";
 
 export component InstallDialog inherits Modal {
-    heading: "安裝 plugin";
+    heading: @tr("Install plugin");
 
     Body {
         text: Dialogs.confirm-body;
     }
     if Dialogs.permissions.length == 0 && !Dialogs.trust-required: Caption {
-        text: "不需要任何權限。";
+        text: @tr("No permissions needed.");
     }
     if Dialogs.trust-required: Check {
-        text: "我信任它：讓它不受沙箱限制，跟我自己執行這個程式一樣";
+        text: @tr("I trust it: run it outside the sandbox, as if I ran the program myself");
         checked: Dialogs.trusted;
         toggled(on) => {
             Dialogs.trusted = on;
         }
     }
     if Dialogs.permissions.length > 0: Caption {
-        text: "勾選要給的權限；沒勾的不給（plugin 可能因此不能用）。之後可以在它的頁面改。";
+        text: @tr("Check the permissions to give. Anything left unchecked is not given (the plugin may not work without it). You can change this later on its page.");
         color: Theme.warning;
     }
     for permission[index] in Dialogs.permissions: Check {
@@ -38,14 +38,14 @@ export component InstallDialog inherits Modal {
         alignment: end;
         spacing: 8px;
         ActionButton {
-            text: "取消";
+            text: @tr("Cancel");
             kind: ButtonStyle.ghost;
             clicked => {
                 Dialogs.kind = DialogKind.none;
             }
         }
         ActionButton {
-            text: "安裝";
+            text: @tr("Install");
             kind: ButtonStyle.danger;
             enabled: !Dialogs.trust-required || Dialogs.trusted;
             clicked => {

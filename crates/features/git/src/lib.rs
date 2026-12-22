@@ -10,8 +10,10 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use am_core::locale::tr;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 /// `git worktree list` 的一筆
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,16 +29,20 @@ fn git(directory: &Path, args: &[&str]) -> Outcome<String> {
         .arg(directory)
         .args(args)
         .output()
-        .map_err(|error| Problem::io("執行 git 於", directory, &error))?;
+        .map_err(|error| Problem::io(tr("run git in"), directory, &error))?;
     if !output.status.success() {
         let message = String::from_utf8_lossy(&output.stderr);
-        return Err(Problem::Fatal(format!("git {} 失敗：{}", args.join(" "), message.trim())));
+        return Err(Problem::Fatal(trf!(
+            "git {args} failed: {message}",
+            args = args.join(" "),
+            message = message.trim()
+        )));
     }
     Ok(String::from_utf8_lossy(&output.stdout).trim_end().to_owned())
 }
 
 fn text(path: &Path) -> Outcome<&str> {
-    path.to_str().ok_or_else(|| Problem::Fatal(format!("路徑不是 UTF-8：{}", path.display())))
+    path.to_str().ok_or_else(|| Problem::Fatal(trf!("The path is not UTF-8: {path}", path = path.display())))
 }
 
 fn parse_worktrees(porcelain: &str) -> Vec<Worktree> {
@@ -193,7 +199,9 @@ pub fn add_worktree(repository: &Path, path: &Path, branch: &str, base: Option<&
     let exists = branch_exists(repository, branch);
     let path = text(path)?;
     match (exists, base) {
-        (true, Some(_)) => Err(Problem::Refused(format!("分支 {branch} 已經存在，不能再指定起點"))),
+        (true, Some(_)) => {
+            Err(Problem::Refused(trf!("Branch {branch} already exists, so it cannot be given a start point", branch)))
+        }
         (true, None) => git(repository, &["worktree", "add", path, branch]).map(drop),
         (false, base) => git(repository, &["worktree", "add", "-b", branch, path, base.unwrap_or("HEAD")]).map(drop),
     }
@@ -237,7 +245,7 @@ fn add_exclude(repository: &Path, line: &str) -> Outcome {
     let mut content = match fs::read_to_string(&file) {
         Ok(content) => content,
         Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(Problem::io("讀取", &file, &error)),
+        Err(error) => return Err(Problem::io(tr("read"), &file, &error)),
     };
     if content.lines().any(|existing| existing == line) {
         return Ok(());
@@ -248,9 +256,9 @@ fn add_exclude(repository: &Path, line: &str) -> Outcome {
     content.push_str(line);
     content.push('\n');
     if let Some(parent) = file.parent() {
-        fs::create_dir_all(parent).map_err(|error| Problem::io("建立", parent, &error))?;
+        fs::create_dir_all(parent).map_err(|error| Problem::io(tr("create"), parent, &error))?;
     }
-    fs::write(&file, content).map_err(|error| Problem::io("寫入", &file, &error))
+    fs::write(&file, content).map_err(|error| Problem::io(tr("write"), &file, &error))
 }
 
 #[cfg(test)]

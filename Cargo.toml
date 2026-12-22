@@ -32,6 +32,10 @@ objc2 = "0.5.3"
 objc2-app-kit = { version = "0.2.2", features = ["NSButton", "NSControl", "NSResponder", "NSView", "NSWindow"] }
 # 除錯用的點選標記：查某個位置有哪些元件；版面測試也用它不開真的視窗量元件（版本跟 slint 一起升級）
 i-slint-backend-testing = "=1.19.1"
+# `@tr` 的文字在執行時照語系換（`gui/locale.rs`）：接自己的翻譯來源要用 slint 的內部介面，同一版一起升級
+i-slint-core = { version = "=1.19.1", default-features = false, features = ["std", "tr"] }
+# 上面那個介面的 trait；換個名字，免得跟 `am_core::locale::tr` 混在一起
+slint-tr = { package = "tr", version = "0.1.11", default-features = false }
 # 視窗裡選 repo 資料夾（macOS 原生對話框）
 rfd = "0.18.0"
 
@@ -69,6 +73,8 @@ am-ime = { path = "crates/ime", version = "0.1.0" }
 [build-dependencies]
 # 跟 slint 同一版
 slint-build = "=1.19.1"
+# plugin 目錄（`catalog.rs`，`build.rs` 也讀）的文字型別
+am-core = { path = "crates/core", version = "0.1.0" }
 
 [dev-dependencies]
 # 測試用的暫存目錄

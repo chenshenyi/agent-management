@@ -7,7 +7,9 @@ use std::path::Path;
 use super::{Launch, dispatch};
 use crate::actions::{Context, worktree};
 use crate::model::session::Session;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 fn is_this_app(repository: &Path) -> bool {
     let name = format!("name = \"{}\"", env!("CARGO_PKG_NAME"));
@@ -22,11 +24,13 @@ pub fn target(context: &Context) -> Outcome<Session> {
         .iter()
         .find(|(repository, _)| is_this_app(repository))
         .and_then(|(_, listed)| listed.first())
-        .ok_or_else(|| Problem::Refused("側欄裡沒有本程式的 repo，先把它加進來".to_owned()))?;
-    let directory = fs::canonicalize(&first.path).map_err(|error| Problem::io("開啟", &first.path, &error))?;
+        .ok_or_else(|| Problem::Refused(tr("The sidebar does not have this app's repo; add it first").to_owned()))?;
+    let directory = fs::canonicalize(&first.path).map_err(|error| Problem::io(tr("open"), &first.path, &error))?;
     // 清單是新的在前，跟側欄的順序一樣
     let found = context.store.list()?.into_iter().find(|one| one.directory == directory);
-    found.ok_or_else(|| Problem::Refused(format!("{} 還沒有 session，先開一個", directory.display())))
+    found.ok_or_else(|| {
+        Problem::Refused(trf!("{directory} has no session yet; start one first", directory = directory.display()))
+    })
 }
 
 /// 交給那個 session（還在跑就排隊）

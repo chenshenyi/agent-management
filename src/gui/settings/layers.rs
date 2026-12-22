@@ -9,16 +9,17 @@ use super::super::main::view::list;
 use super::super::ui::{AppWindow, LayerCell, LayerColumn, LayerRow, Settings};
 use crate::actions::config;
 use crate::model::settings::SETTINGS;
+use am_core::locale::tr;
 use am_core::problem::Outcome;
 
 /// 一格的字：清單類的值用「、」接，太長的留給畫面切掉
 fn text(values: &[String]) -> String {
-    values.join("、").replace('\n', " ")
+    values.join(tr(", ")).replace('\n', " ")
 }
 
 fn name(directory: Option<&Path>) -> String {
     directory.map_or_else(
-        || "全域".to_owned(),
+        || tr("global").to_owned(),
         |one| one.file_name().unwrap_or(one.as_os_str()).to_string_lossy().into_owned(),
     )
 }
@@ -39,7 +40,7 @@ pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
             cells.iter().map(|cell| LayerCell { text: text(&cell.values).into(), own: cell.own }).collect();
         Some(LayerRow {
             key: key.as_str().into(),
-            label: setting.label.into(),
+            label: setting.label.tr().into(),
             section: setting.section.page().into(),
             cells: ModelRc::from(cells.as_slice()),
         })

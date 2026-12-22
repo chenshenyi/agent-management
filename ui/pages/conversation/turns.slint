@@ -42,7 +42,7 @@ component TurnRow inherits Rectangle {
         padding: 10px;
         spacing: 4px;
         Text {
-            text: "第 " + root.entry.number + " 問　" + root.entry.time;
+            text: @tr("Question {}  {}", root.entry.number, root.entry.time);
             color: root.entry.number == Conversation.current + 1 ? Theme.selection-text : Theme.secondary;
             font-size: Theme.font-small;
             font-weight: 600;
@@ -63,7 +63,7 @@ component TurnRow inherits Rectangle {
 export component Pager inherits HorizontalLayout {
     spacing: 6px;
     ActionButton {
-        text: "‹ 上一問";
+        text: @tr("‹ Previous");
         kind: ButtonStyle.ghost;
         enabled: Conversation.current > 0;
         clicked => {
@@ -72,13 +72,13 @@ export component Pager inherits HorizontalLayout {
     }
     ActionButton {
         horizontal-stretch: 1;
-        text: "第 " + (Conversation.current + 1) + "／" + Conversation.entries.length + " 問 ▾";
+        text: @tr("Question {} / {} ▾", Conversation.current + 1, Conversation.entries.length);
         clicked => {
             popup.show();
         }
     }
     ActionButton {
-        text: "下一問 ›";
+        text: @tr("Next ›");
         kind: ButtonStyle.ghost;
         enabled: Conversation.current + 1 < Conversation.entries.length;
         clicked => {
@@ -87,7 +87,7 @@ export component Pager inherits HorizontalLayout {
     }
     // 在看舊的那一問時，新的回覆不會把人帶走；已經在最新時留著但不能按，其他按鈕才不會移位
     ActionButton {
-        text: "到最新";
+        text: @tr("Latest");
         kind: ButtonStyle.ghost;
         enabled: Conversation.current + 1 < Conversation.entries.length;
         clicked => {
@@ -120,7 +120,7 @@ export component Question inherits Card {
         padding: 16px;
         spacing: 8px;
         Caption {
-            text: "你送出的訊息";
+            text: @tr("Your message");
             font-weight: 600;
         }
         // 很長的訊息在框裡捲

@@ -10,7 +10,9 @@ use crate::actions::inspect::{self, Target, View};
 use crate::actions::session::open;
 use crate::actions::{Context, config, fileops};
 use crate::gui::inspector::changes_running;
+use am_core::locale::tr;
 use am_core::problem::Problem;
+use am_core::trf;
 use am_explorer::git::changes::Status;
 use am_explorer::relative::{join, name_of, parent_of};
 use am_plugin::{Action, Confirm, Field, Method, Moved, Open, Plugin, Prompt, Query, Response, Show, TabRow};
@@ -106,14 +108,14 @@ impl Files {
         let path = path_of(item);
         let busy = Target::open(directory).is_ok_and(|target| changes_running(&self.context, &target));
         Confirm {
-            title: "移到垃圾桶".to_owned(),
-            text: format!("把「{path}」移到垃圾桶？可以從垃圾桶拿回來。"),
+            title: tr("Move to Trash").to_owned(),
+            text: trf!("Move “{path}” to the Trash? You can get it back from there.", path),
             warning: if busy {
-                "有 agent 正在這個 repo 執行，它可能還在用這個檔案".to_owned()
+                tr("An agent is working in this repo and may still be using this file").to_owned()
             } else {
                 String::new()
             },
-            label: "移到垃圾桶".to_owned(),
+            label: tr("Move to Trash").to_owned(),
             action: "do-trash".to_owned(),
             item: item.to_owned(),
         }
@@ -195,9 +197,9 @@ impl Files {
             "open-folder" => open::folder(&self.context, directory).map_err(fail)?,
             "new-file" | "new-folder" => {
                 let (title, next) = if action == "new-file" {
-                    ("新增檔案", "create-file")
+                    (tr("New file"), "create-file")
                 } else {
-                    ("新增資料夾", "create-folder")
+                    (tr("New folder"), "create-folder")
                 };
                 out.prompt = Some(Prompt {
                     title: title.to_owned(),
@@ -208,7 +210,7 @@ impl Files {
             }
             "rename" => {
                 out.prompt = Some(Prompt {
-                    title: "重新命名".to_owned(),
+                    title: tr("Rename").to_owned(),
                     value: name_of(path_of(item)).to_owned(),
                     action: "do-rename".to_owned(),
                     item: item.to_owned(),
@@ -218,7 +220,7 @@ impl Files {
             "create-file" | "create-folder" | "do-rename" | "do-trash" | "move" => {
                 self.edit(action, query, directory, &mut out)?;
             }
-            other => return Err(format!("不認得的文件動作：{other}")),
+            other => return Err(trf!("Unknown file action: {other}", other)),
         }
         Ok(out)
     }
@@ -228,10 +230,10 @@ impl Files {
             View { expanded: self.expanded.clone(), changed_only: self.changed_only, filter: self.filter.clone() };
         let (entries, truncated) = inspect::files(target, &view).map_err(|problem| problem.to_string())?;
         let menu = vec![
-            button("new-file", "新增檔案…", ""),
-            button("new-folder", "新增資料夾…", ""),
-            button("rename", "重新命名…", ""),
-            button("trash", "移到垃圾桶…", ""),
+            button("new-file", tr("New file…"), ""),
+            button("new-folder", tr("New folder…"), ""),
+            button("rename", tr("Rename…"), ""),
+            button("trash", tr("Move to Trash…"), ""),
         ];
         let rows = entries
             .into_iter()
@@ -274,7 +276,7 @@ impl Plugin for Files {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let directory = query.directory.clone().ok_or("沒有選到資料夾")?;
+        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected"))?;
         if self.directory.as_ref() != Some(&directory) {
             // 換了資料夾：展開的與選到的是上一個的
             self.expanded.clear();
@@ -289,21 +291,21 @@ impl Plugin for Files {
         let (rows, truncated) = self.rows(&target)?;
         let app = config::config_for(&self.context, &directory).open.folder;
         let toggles = vec![
-            Action { checked: self.changed_only, ..button("changed-only", "只看改動", "filter") },
-            button("open-folder", &format!("用 {app} 開啟資料夾"), "external"),
-            button("refresh", "重新整理", "refresh"),
+            Action { checked: self.changed_only, ..button("changed-only", tr("Changed only"), "filter") },
+            button("open-folder", &trf!("Open folder in {app}", app), "external"),
+            button("refresh", tr("Refresh"), "refresh"),
         ];
         Ok(Response {
             rows,
             toggles,
             fields: vec![Field {
                 id: "filter".to_owned(),
-                placeholder: "依名稱找檔案".to_owned(),
+                placeholder: tr("Find files by name").to_owned(),
                 value: self.filter.clone(),
                 ..Field::default()
             }],
-            lines: if truncated { vec!["太多，只列前面的".to_owned()] } else { Vec::new() },
-            menu: vec![button("new-file", "新增檔案…", ""), button("new-folder", "新增資料夾…", "")],
+            lines: if truncated { vec![tr("Too many, only the first ones are listed").to_owned()] } else { Vec::new() },
+            menu: vec![button("new-file", tr("New file…"), ""), button("new-folder", tr("New folder…"), "")],
             message,
             prompt: out.prompt,
             confirm: out.confirm,

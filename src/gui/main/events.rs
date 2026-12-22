@@ -15,7 +15,9 @@ use crate::actions::{Context, session, worktree};
 use crate::model::session::Session;
 use crate::model::session::State;
 use crate::model::workspace::tree::Item;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 pub const DIRECTORY_PREFIX: &str = "dir:";
 
@@ -31,7 +33,7 @@ pub fn report<T>(gui: &Gui, outcome: Outcome<T>) -> Option<T> {
 pub fn selected_directory(gui: &Gui) -> Outcome<PathBuf> {
     let selected = gui.selected.borrow();
     let path = selected.strip_prefix(DIRECTORY_PREFIX);
-    path.map(PathBuf::from).ok_or_else(|| Problem::Refused("先選一個資料夾".to_owned()))
+    path.map(PathBuf::from).ok_or_else(|| Problem::Refused(tr("Select a folder first").to_owned()))
 }
 
 /// 選到的 session 的紀錄
@@ -52,7 +54,7 @@ pub fn with_session<T: Send + 'static>(
     let work = move |context: &Context| {
         let key = |one: &Session| Item::Session { id: one.id.clone(), state: State::Idle }.key();
         let found = context.store.list()?.into_iter().find(|one| key(one) == selected);
-        let found = found.ok_or_else(|| Problem::Refused("這個 session 已經不在了".to_owned()))?;
+        let found = found.ok_or_else(|| Problem::Refused(tr("This session is gone").to_owned()))?;
         action(context, &found)
     };
     gui.spawn(label, work, move |done, outcome| {
@@ -105,7 +107,7 @@ pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
         };
         Ok((created, launch))
     };
-    gui.spawn("開啟中…", work, move |done, outcome: Outcome<_>| {
+    gui.spawn(tr("Opening…"), work, move |done, outcome: Outcome<_>| {
         if let Some((created, launch)) = report(done, outcome) {
             // 收合中的上層要打開，新的 session 才看得到
             done.collapsed.borrow_mut().remove(&parent);
@@ -120,7 +122,7 @@ pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
 
 fn announce(gui: &Gui, launch: Launch) {
     if launch == Launch::Untrusted {
-        gui.say("這個資料夾還沒在 Claude Code 信任過，改在終端機開啟。信任之後就會在背景執行。");
+        gui.say(tr("This folder is not trusted in Claude Code yet, so it opens in a terminal. Once you trust it, sessions run in the background."));
     }
 }
 
@@ -128,7 +130,7 @@ fn set_parent(gui: &Gui, index: i32) {
     let outcome = {
         let parents = gui.parents.borrow();
         let parent = usize::try_from(index).ok().and_then(|index| parents.get(index));
-        parent.ok_or_else(|| Problem::Refused("先選父 worktree".to_owned())).and_then(|parent| {
+        parent.ok_or_else(|| Problem::Refused(tr("Select the parent worktree first").to_owned())).and_then(|parent| {
             let spot = worktree::Spot::Under(parent.clone());
             worktree::place(&gui.context.borrow(), &gui.snapshot.borrow(), &selected_directory(gui)?, spot)
         })
@@ -145,7 +147,7 @@ fn send(gui: &Gui, prompt: &str) {
     };
     let started = with_session(
         gui,
-        "送出中…",
+        tr("Sending…"),
         move |context, one| {
             if prompt.is_empty() {
                 session::queue::resume(context, one)
@@ -182,14 +184,14 @@ fn choose(gui: &Gui, model: Option<&str>, effort: Option<&str>) {
 fn decide(gui: &Gui, request: String, allow: bool) {
     with_session(
         gui,
-        "回覆中…",
+        tr("Replying…"),
         move |context, one| session::approval::answer(context, &one.id, Some(&request), allow),
         |_, ()| (),
     );
 }
 
 pub fn remove_session(gui: &Gui) {
-    with_session(gui, "移除中…", session::remove, |done, ()| done.select(""));
+    with_session(gui, tr("Removing…"), session::remove, |done, ()| done.select(""));
 }
 
 /// 單擊展開、雙擊收合：直接指定要展開還是收合，不切換
@@ -239,7 +241,7 @@ fn bind_attachments(window: &AppWindow, gui: &Rc<Gui>) {
     let attach = window.global::<Attach<'_>>();
     let picking = Rc::clone(gui);
     attach.on_pick(move || {
-        let Some(files) = rfd::FileDialog::new().set_title("附加檔案或圖片").pick_files() else {
+        let Some(files) = rfd::FileDialog::new().set_title(tr("Attach files or images")).pick_files() else {
             return;
         };
         {
@@ -298,10 +300,10 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(on_open_terminal, |target| inspector::open_terminal(&target));
     on!(on_set_parent, |target, index| set_parent(&target, index));
     on!(on_open, |target| {
-        with_session(&target, "開啟中…", |context, one| open::open(context, one, true), |_, ()| ());
+        with_session(&target, tr("Opening…"), |context, one| open::open(context, one, true), |_, ()| ());
     });
     on!(on_stop, |target| {
-        with_session(&target, "停止中…", open::stop, |_, ()| ());
+        with_session(&target, tr("Stopping…"), open::stop, |_, ()| ());
     });
     on!(on_send, |target, prompt| {
         target.turns.go(None);
@@ -315,13 +317,14 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             return;
         };
         let title = selected_session(&target).map_or_default(|one| one.title);
-        let body = format!(
-            "移除「{title}」的紀錄？每次送出訊息前的快照一起刪除，救不回來。工作目錄與 Claude Code 的對話不動，之後可以從歷史 session 再接續。"
+        let body = trf!(
+            "Remove the record of “{title}”? The snapshots taken before each message are deleted too and cannot be recovered. The working directory and the Claude Code conversation stay; you can resume it later from past sessions.",
+            title
         );
         dialogs::ask_confirm(
             &target,
             &shown,
-            ["移除 session 紀錄", &body, "", "移除"],
+            [tr("Remove session record"), &body, "", tr("Remove")],
             dialogs::Confirm::RemoveSession,
         );
     });

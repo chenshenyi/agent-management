@@ -37,14 +37,14 @@ component AgentLine inherits Rectangle {
     ContextMenuArea {
         Menu {
             MenuItem {
-                title: "重新命名…";
+                title: @tr("Rename…");
                 activated => {
                     root.action("rename");
                 }
             }
             MenuSeparator { }
             MenuItem {
-                title: "移除 session 紀錄";
+                title: @tr("Remove session record");
                 activated => {
                     root.action("remove-session");
                 }
@@ -231,21 +231,21 @@ export component TreeRow inherits Rectangle {
         ContextMenuArea {
             Menu {
                 MenuItem {
-                    title: "新增 worktree…";
+                    title: @tr("New worktree…");
                     enabled: root.entry.kind == "repository" || root.entry.kind == "worktree";
                     activated => {
                         root.action(root.entry.key, "new-worktree");
                     }
                 }
                 MenuItem {
-                    title: "用 " + Inspector.folder-app + " 開啟資料夾";
+                    title: @tr("Open folder in {}", Inspector.folder-app);
                     enabled: root.entry.key != "others";
                     activated => {
                         root.action(root.entry.key, "open-folder");
                     }
                 }
                 MenuItem {
-                    title: "複製路徑";
+                    title: @tr("Copy path");
                     enabled: root.entry.key != "others";
                     activated => {
                         root.action(root.entry.key, "copy-path");
@@ -253,14 +253,14 @@ export component TreeRow inherits Rectangle {
                 }
                 MenuSeparator { }
                 MenuItem {
-                    title: "從清單移除";
+                    title: @tr("Remove from the list");
                     enabled: root.entry.is-root;
                     activated => {
                         root.action(root.entry.key, "remove-root");
                     }
                 }
                 MenuItem {
-                    title: "移除 worktree…";
+                    title: @tr("Remove worktree…");
                     enabled: root.entry.kind == "worktree";
                     activated => {
                         root.action(root.entry.key, "remove-worktree");

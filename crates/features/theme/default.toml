@@ -1,5 +1,5 @@
 # 預設主題：每個顏色一個語意名稱，深色與淺色各一份。主題 plugin 用同樣的格式，沒寫的名稱用這份的
-name = "預設"
+name = "Default"
 
 [dark]
 window = "#1c1c1e"

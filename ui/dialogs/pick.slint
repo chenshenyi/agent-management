@@ -43,7 +43,7 @@ export component PickOverlay inherits Rectangle {
         border-radius: self.height / 2;
         background: Theme.danger;
         hint := Text {
-            text: "除錯：點一下要調整的位置（Esc 離開）";
+            text: @tr("Debug: click what you want to change (Esc to leave)");
             color: Theme.on-accent;
             font-size: Theme.font-small;
             horizontal-alignment: center;
@@ -112,7 +112,7 @@ export component PickOverlay inherits Rectangle {
                 overflow: elide;
             }
             note := TextField {
-                placeholder: "想做的調整（Enter 送出）";
+                placeholder: @tr("The change you want (Enter to send)");
                 accepted(text) => {
                     Pick.submit(text);
                 }
@@ -127,13 +127,13 @@ export component PickOverlay inherits Rectangle {
                 spacing: 8px;
                 alignment: end;
                 ActionButton {
-                    text: "離開";
+                    text: @tr("Leave");
                     clicked => {
                         Pick.cancel();
                     }
                 }
                 ActionButton {
-                    text: "送出";
+                    text: @tr("Send");
                     kind: ButtonStyle.primary;
                     clicked => {
                         Pick.submit(note.text);

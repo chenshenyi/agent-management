@@ -8,6 +8,7 @@ use toml::{Table, Value};
 
 use crate::model::settings::values;
 use crate::system::config::Config;
+use am_core::trf;
 
 /// 資料夾裡的設定檔名
 pub const FOLDER_FILE: &str = ".agent-management.toml";
@@ -69,7 +70,9 @@ pub fn resolve(global: &str, layers: &[Layer]) -> Result<Resolved, String> {
     let mut resolved = Resolved { config: read(&merged)?, ..Resolved::default() };
     keys(&merged, "", &mut resolved.global);
     for layer in layers {
-        let skip = |reason: String| format!("{} 的設定沒套用：{reason}", layer.directory.display());
+        let skip = |reason: String| {
+            trf!("The settings in {directory} are not applied: {reason}", directory = layer.directory.display(), reason)
+        };
         let mut table: Table = match layer.text.parse() {
             Ok(table) => table,
             Err(error) => {

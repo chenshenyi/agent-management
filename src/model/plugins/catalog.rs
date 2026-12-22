@@ -1,13 +1,15 @@
-// 全部 plugin 的目錄。`build.rs` 也 `include!` 這個檔來算每個 plugin 的行數，所以只放資料、不寫 `//!`、不引用別的模組。
+// 全部 plugin 的目錄。`build.rs` 也 `include!` 這個檔來算每個 plugin 的行數，所以只放資料、不寫 `//!`、不引用 `am-core` 以外的東西。
+
+use am_core::locale::{Msg, fixed, msg, msg_in};
 
 /// 一個功能單位
 #[derive(Debug, Clone, Copy)]
 pub struct Plugin {
     pub id: &'static str,
-    pub title: &'static str,
-    pub description: &'static str,
+    pub title: Msg,
+    pub description: Msg,
     /// 做 plugin 的人定的分類，使用者不能改
-    pub tags: &'static [&'static str],
+    pub tags: &'static [Msg],
     /// 屬於它的原始檔（相對 repo 根目錄），行數是畫面上的「大小」
     pub sources: &'static [&'static str],
     /// 這些 plugin 停用時它也不作用
@@ -16,20 +18,20 @@ pub struct Plugin {
 
 const fn plugin(
     id: &'static str,
-    title: &'static str,
-    description: &'static str,
-    tags: &'static [&'static str],
+    title: Msg,
+    description: Msg,
+    tags: &'static [Msg],
     sources: &'static [&'static str],
 ) -> Plugin {
     Plugin { id, title, description, tags, sources, requires: &[] }
 }
 
-pub const PLUGINS: [Plugin; 26] = [
+pub const PLUGINS: [Plugin; 27] = [
     plugin(
         "agent",
-        "背景執行",
-        "用 claude 在背景執行任務、排隊訊息、額度用完的處理",
-        &["核心", "claude"],
+        msg("Background runs"),
+        msg("Run tasks in the background with claude, queue messages, and handle running out of quota"),
+        &[msg("Core"), fixed("claude")],
         &[
             "src/actions/session/run.rs",
             "src/actions/session/queue.rs",
@@ -41,23 +43,23 @@ pub const PLUGINS: [Plugin; 26] = [
     ),
     plugin(
         "open-with",
-        "開啟方式",
-        "在終端機接手對話；用指定的 App 開資料夾與檔案",
-        &["核心", "終端機"],
+        msg("Open with"),
+        msg("Take over conversations in a terminal; open folders and files in the apps you choose"),
+        &[msg("Core"), msg("Terminal")],
         &["src/actions/session/open.rs"],
     ),
     plugin(
         "past",
-        "歷史對話",
-        "列出 Claude Code 在這個資料夾做過的對話，接續或移到垃圾桶",
-        &["claude", "中間區"],
+        msg("Past conversations"),
+        msg("List the conversations Claude Code had in this folder; resume them or move them to the Trash"),
+        &[fixed("claude"), msg("Main area")],
         &["crates/features/chat/src/transcripts.rs", "src/actions/session/past.rs", "src/gui/inspector/past.rs"],
     ),
     plugin(
         "completion",
-        "指令與檔案補完",
-        "輸入框打 / 列出 claude 指令、打 @ 選檔案",
-        &["claude", "中間區"],
+        msg("Command and file completion"),
+        msg("Type / in the input box for claude commands, or @ to pick a file"),
+        &[fixed("claude"), msg("Main area")],
         &[
             "crates/features/chat/src/completion.rs",
             "src/actions/commands.rs",
@@ -67,9 +69,9 @@ pub const PLUGINS: [Plugin; 26] = [
     ),
     plugin(
         "markdown",
-        "Markdown 回覆",
-        "把最後一則回覆照 markdown 排版顯示",
-        &["中間區"],
+        msg("Markdown replies"),
+        msg("Show the last reply formatted as markdown"),
+        &[msg("Main area")],
         &[
             "crates/features/markdown/src/lib.rs",
             "crates/features/markdown/src/inline.rs",
@@ -79,16 +81,18 @@ pub const PLUGINS: [Plugin; 26] = [
     ),
     plugin(
         "highlight",
-        "語法上色",
-        "檔案畫面與回覆裡的程式碼上色引擎；語言各是市集裡的資料型 plugin（`lang-*`）",
-        &["中間區", "語法上色"],
+        msg("Syntax highlighting"),
+        msg(
+            "The engine that colors code in files and replies; each language is a data plugin in the marketplace (`lang-*`)",
+        ),
+        &[msg("Main area"), msg("Syntax highlighting")],
         &["crates/features/highlight/src/lib.rs", "src/gui/highlight.rs"],
     ),
     plugin(
         "turns",
-        "對話分頁",
-        "一問一頁：送出的訊息與之後的每段回覆，可以往回翻",
-        &["中間區", "claude"],
+        msg("Conversation pages"),
+        msg("One question per page: the message you sent and every reply after it, with paging back"),
+        &[msg("Main area"), fixed("claude")],
         &[
             "crates/features/chat/src/turns.rs",
             "src/gui/main/conversation/turns.rs",
@@ -97,43 +101,65 @@ pub const PLUGINS: [Plugin; 26] = [
     ),
     plugin(
         "theme",
-        "主題",
-        "顏色換成別的主題：預設的與裝好的主題 plugin；全部語意化，語法上色也跟著換",
-        &["外觀", "設定"],
+        msg("Themes"),
+        msg(
+            "Switch colors to another theme: the default one or an installed theme plugin. All colors are semantic, so syntax highlighting changes too",
+        ),
+        &[msg("Appearance"), msg("Settings")],
         &[
             "crates/features/theme/src/lib.rs",
             "crates/features/theme/default.toml",
-            "src/actions/theme.rs",
+            "src/actions/look/theme.rs",
             "src/gui/theme.rs",
             "ui/theme.slint",
         ],
     ),
     plugin(
+        "locale",
+        msg("Languages"),
+        msg(
+            "Switch the language of the whole app: English, or an installed language plugin. Other plugins can follow it or use a language of their own",
+        ),
+        &[msg("Appearance"), msg("Settings")],
+        &[
+            "crates/core/src/locale.rs",
+            "crates/features/market/src/locale.rs",
+            "src/actions/look/locale.rs",
+            "src/actions/plugins/locales.rs",
+            "src/cli/app/language.rs",
+            "src/gui/locale.rs",
+            "src/gui/settings/locales.rs",
+            "ui/pages/settings/locales.slint",
+        ],
+    ),
+    plugin(
         "quote",
-        "送到對話框",
-        "在檔案畫面反白文字後，帶到輸入框",
-        &["中間區"],
+        msg("Send to input"),
+        msg("Select text in a file and bring it to the input box"),
+        &[msg("Main area")],
         &["crates/features/chat/src/quote.rs", "src/gui/main/conversation/quote.rs", "ui/controls/quote.slint"],
     ),
     plugin(
         "pick",
-        "點選標記",
-        "除錯用：點視窗任何位置標記它、查出有哪些元件，輸入想做的調整後整理成一段文字給 agent",
-        &["除錯"],
+        msg("Pick and mark"),
+        msg(
+            "For debugging: click anywhere in the window to mark it and see which elements are there, then describe the change you want and send it to an agent as text",
+        ),
+        &[msg("Debug")],
         &["src/gui/dialogs/pick.rs", "ui/dialogs/pick.slint"],
     ),
     plugin(
         "viewer",
-        "檔案與 diff 檢視",
-        "在中間區看檔案內容、diff 與 commit",
-        &["中間區", "檔案"],
+        msg("File and diff viewer"),
+        msg("See files, diffs and commits in the main area"),
+        &[msg("Main area"), msg("Files")],
         &["crates/features/diff/src/lib.rs", "src/gui/inspector/viewer.rs", "ui/pages/viewer.slint"],
     ),
     plugin(
         "files",
-        "文件",
-        "右側欄的檔案樹與檔案操作",
-        &["右側欄", "檔案"],
+        msg_in("tab", "Files"),
+        msg("The file tree and file actions in the right sidebar"),
+        &[msg("Right sidebar"), msg("Files")],
         &[
             "crates/features/explorer/src/files.rs",
             "src/actions/fileops.rs",
@@ -143,22 +169,23 @@ pub const PLUGINS: [Plugin; 26] = [
     ),
     plugin(
         "search",
-        "搜尋與取代",
-        "搜尋資料夾裡的檔案內容，預覽後取代",
-        &["右側欄", "檔案"],
+        msg("Search and replace"),
+        msg("Search file contents in the folder, and replace after a preview"),
+        &[msg("Right sidebar"), msg("Files")],
         &[
             "crates/features/explorer/src/search.rs",
             "crates/features/explorer/src/replace.rs",
             "crates/features/explorer/src/template.rs",
             "crates/features/explorer/src/results.rs",
-            "src/gui/addons/tabs/search.rs",
+            "src/gui/addons/tabs/search/mod.rs",
+            "src/gui/addons/tabs/search/view.rs",
         ],
     ),
     plugin(
         "git",
-        "Git",
-        "改動、暫存、commit 與歷史",
-        &["右側欄", "git"],
+        fixed("Git"),
+        msg("Changes, staging, commits and history"),
+        &[msg("Right sidebar"), fixed("git")],
         &[
             "crates/features/git/src/changes.rs",
             "crates/features/git/src/history.rs",
@@ -170,23 +197,23 @@ pub const PLUGINS: [Plugin; 26] = [
     ),
     plugin(
         "ai-commit",
-        "AI commit message",
-        "用 claude 依 diff 寫 commit message",
-        &["git", "claude"],
+        fixed("AI commit message"),
+        msg("Write commit messages from the diff with claude"),
+        &[fixed("git"), fixed("claude")],
         &["crates/features/explorer/src/git/prompt.rs"],
     ),
     plugin(
         "snapshots",
-        "改動快照",
-        "每次送出訊息前存一份快照，看每一回合改了什麼",
-        &["右側欄", "git"],
+        msg("Change snapshots"),
+        msg("Save a snapshot before each message to see what every round changed"),
+        &[msg("Right sidebar"), fixed("git")],
         &["crates/features/git/src/snapshot.rs", "src/actions/snapshot.rs", "src/gui/addons/tabs/snapshots.rs"],
     ),
     plugin(
         "todo",
-        "待辦",
-        "每個資料夾一份巢狀待辦，agent 也能記",
-        &["右側欄", "規劃"],
+        msg("To-do"),
+        msg("A nested to-do list for each folder; agents can add to it too"),
+        &[msg("Right sidebar"), msg("Planning")],
         &[
             "crates/features/todo/src/lib.rs",
             "src/actions/todo.rs",
@@ -196,9 +223,9 @@ pub const PLUGINS: [Plugin; 26] = [
     ),
     plugin(
         "quick",
-        "快速指令",
-        "存起來的終端機指令、背景指令與給 agent 的話，按一下執行，也可以排程",
-        &["右側欄", "自動化", "claude"],
+        msg("Quick commands"),
+        msg("Saved terminal commands, background commands and agent prompts; run them with a click or on a schedule"),
+        &[msg("Right sidebar"), msg("Automation"), fixed("claude")],
         &[
             "src/model/quick/mod.rs",
             "src/model/quick/schedule.rs",
@@ -211,9 +238,11 @@ pub const PLUGINS: [Plugin; 26] = [
     ),
     plugin(
         "approval",
-        "等待核可",
-        "agent 要送到外面的事（推送、開 MR、留言、合併、Jira…）先列成卡片，核可後才由本程式送出；也收驗收與提案",
-        &["右側欄", "左側欄", "claude", "連網"],
+        msg("Approvals"),
+        msg(
+            "What agents want to send out (pushes, MRs, comments, merges, Jira…) is listed as cards first, and this app sends it only after you approve; also for acceptance and proposals",
+        ),
+        &[msg("Right sidebar"), msg("Left sidebar"), fixed("claude"), msg("Network")],
         &[
             "src/model/approval/mod.rs",
             "src/model/approval/kind.rs",
@@ -228,9 +257,11 @@ pub const PLUGINS: [Plugin; 26] = [
     ),
     plugin(
         "github",
-        "GitHub",
-        "用已登入的 gh 查 pull request 與 issue：側欄卡片的 MR、右側欄的 GitHub 分頁",
-        &["左側欄", "右側欄", "git", "連網"],
+        fixed("GitHub"),
+        msg(
+            "Look up pull requests and issues with your signed-in gh: MRs on sidebar cards and the GitHub tab in the right sidebar",
+        ),
+        &[msg("Left sidebar"), msg("Right sidebar"), fixed("git"), msg("Network")],
         &[
             "crates/features/forge/src/lib.rs",
             "crates/features/forge/src/cards.rs",
@@ -243,9 +274,11 @@ pub const PLUGINS: [Plugin; 26] = [
     ),
     plugin(
         "gitlab",
-        "GitLab",
-        "用已登入的 glab 查 merge request 與 issue：側欄卡片的 MR、右側欄的 GitLab 分頁",
-        &["左側欄", "右側欄", "git", "連網"],
+        fixed("GitLab"),
+        msg(
+            "Look up merge requests and issues with your signed-in glab: MRs on sidebar cards and the GitLab tab in the right sidebar",
+        ),
+        &[msg("Left sidebar"), msg("Right sidebar"), fixed("git"), msg("Network")],
         &[
             "crates/features/forge/src/lib.rs",
             "crates/features/forge/src/cards.rs",
@@ -258,16 +291,16 @@ pub const PLUGINS: [Plugin; 26] = [
     ),
     plugin(
         "tracking",
-        "領先與落後",
-        "側欄卡片顯示分支跟上游差幾個 commit",
-        &["左側欄", "git"],
+        msg("Ahead and behind"),
+        msg("Show on sidebar cards how many commits a branch differs from its upstream"),
+        &[msg("Left sidebar"), fixed("git")],
         &["src/gui/main/monitors/tracking.rs"],
     ),
     plugin(
         "usage",
-        "用量與額度",
-        "狀態列的訂閱額度與用量頁",
-        &["狀態列", "claude"],
+        msg("Usage and quota"),
+        msg("The subscription quota in the status bar and the usage page"),
+        &[msg("Status bar"), fixed("claude")],
         &[
             "crates/features/usage/src/lib.rs",
             "crates/features/usage/src/quota.rs",
@@ -280,9 +313,9 @@ pub const PLUGINS: [Plugin; 26] = [
     ),
     plugin(
         "system",
-        "系統效能",
-        "狀態列的 CPU、記憶體、磁碟、網路與電池",
-        &["狀態列", "系統"],
+        msg("System performance"),
+        msg("CPU, memory, disk, network and battery in the status bar"),
+        &[msg("Status bar"), msg("System")],
         &[
             "crates/features/system/src/metrics/mod.rs",
             "crates/features/system/src/metrics/disk.rs",
@@ -298,12 +331,18 @@ pub const PLUGINS: [Plugin; 26] = [
             "src/cli/app/system.rs",
         ],
     ),
-    plugin("awake", "不休眠", "讓電腦在需要時保持清醒", &["狀態列", "系統"], &["crates/features/system/src/awake.rs"]),
+    plugin(
+        "awake",
+        msg("Keep awake"),
+        msg("Keep the computer awake when you need it"),
+        &[msg("Status bar"), msg("System")],
+        &["crates/features/system/src/awake.rs"],
+    ),
     plugin(
         "workspaces",
-        "Workspaces",
-        "匯入資料夾、repo 與 worktree 的樹狀側欄",
-        &["核心", "左側欄"],
+        fixed("Workspaces"),
+        msg("The sidebar tree of imported folders, repos and worktrees"),
+        &[msg("Core"), msg("Left sidebar")],
         &[
             "src/model/workspace/mod.rs",
             "src/model/workspace/scan.rs",

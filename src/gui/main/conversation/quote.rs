@@ -10,6 +10,7 @@ use crate::gui::main::events::selected_session;
 use crate::gui::main::view::list;
 use crate::gui::ui::{AppWindow, Attach, Inspector, Quote, QuoteTag};
 use am_chat::quote;
+use am_core::locale::tr;
 
 /// 檔案標頭列的 `ViewRow.kind`
 const FILE_ROW: i32 = 4;
@@ -59,7 +60,7 @@ pub fn compose(gui: &Gui, text: &str) {
         return;
     };
     if selected_session(gui).is_none() {
-        return gui.say("先選一個 session，才有輸入框可以放");
+        return gui.say(tr("Select a session first; there is no input box to put it in"));
     }
     if quote::label(text).is_none() {
         window.invoke_compose(text.into());

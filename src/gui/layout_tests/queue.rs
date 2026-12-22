@@ -62,7 +62,7 @@ fn selected(window: &AppWindow) -> String {
 /// 批次按鈕有幾顆（選取列上的；標題列的按鈕是同一種元件，照名稱分）
 fn buttons(window: &AppWindow) -> usize {
     ElementHandle::find_by_element_type_name(window, "NavButton")
-        .filter(|one| one.accessible_label().is_some_and(|label| label == "合併" || label == "刪除"))
+        .filter(|one| one.accessible_label().is_some_and(|label| label == "Merge" || label == "Delete"))
         .count()
 }
 

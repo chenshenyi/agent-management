@@ -14,7 +14,9 @@ use super::status_tone;
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::gui::inspector::changes_running;
+use am_core::locale::tr;
 use am_core::problem::Outcome;
+use am_core::trf;
 use am_explorer::git::staging::{self, Area, Row};
 use am_plugin::{Action, Field, Method, Plugin, Query, Response, Show, TabRow};
 
@@ -186,7 +188,7 @@ impl Git {
                 let percent = other
                     .trim_start_matches("split:")
                     .parse::<u8>()
-                    .map_err(|error| format!("百分比要是數字：{error}"))?;
+                    .map_err(|error| trf!("The percentage has to be a number: {error}", error))?;
                 self.saved.split = percent.clamp(20, 80);
             }
             "view:tree" => self.saved.tree = true,
@@ -202,7 +204,7 @@ impl Git {
                 } else if let Some(name) = other.strip_prefix("close:") {
                     self.saved.closed.insert(name.to_owned());
                 } else {
-                    return Err(format!("不認得的 Git 動作：{other}"));
+                    return Err(trf!("Unknown Git action: {other}", other));
                 }
             }
         }
@@ -215,14 +217,14 @@ impl Git {
             .map(|one| match one {
                 Row::Header { area, count, open } => {
                     let heading = match area {
-                        Area::Conflicts => "衝突",
-                        Area::Staged => "已暫存",
-                        Area::Unstaged => "改動",
+                        Area::Conflicts => tr("Conflicts"),
+                        Area::Staged => tr("Staged"),
+                        Area::Unstaged => tr("Changes"),
                     };
                     let staged = *area == Area::Staged;
                     let id = format!("h:{}", area.key());
                     TabRow {
-                        text: format!("{heading}（{count}）"),
+                        text: trf!("{heading} ({count})", heading, count),
                         expanded: Some(*open),
                         strong: true,
                         buttons: vec![Self::stage_button(staged)],
@@ -260,7 +262,7 @@ impl Git {
     }
 
     fn stage_button(staged: bool) -> Action {
-        if staged { button("unstage", "取消暫存", "minus") } else { button("stage", "暫存", "plus") }
+        if staged { button("unstage", tr("Unstage"), "minus") } else { button("stage", tr("Stage"), "plus") }
     }
 
     /// 目前整個分頁的內容
@@ -290,26 +292,26 @@ impl Git {
             self.message.clear();
         }
         let busy = lock(&self.writing).busy;
-        let mut lines = vec![format!("分支 {}", overview.branch)];
+        let mut lines = vec![trf!("Branch {branch}", branch = overview.branch)];
         if busy {
-            lines.push("產生訊息中…".to_owned());
+            lines.push(tr("Writing the message…").to_owned());
         }
         if changes_running(&self.context, target) {
-            lines.push("有 agent 正在這個 repo 執行，commit 前先確認它做完了".to_owned());
+            lines.push(tr("An agent is working in this repo; make sure it is done before you commit").to_owned());
         }
         if notice.is_empty() {
             notice = message;
         }
         let field = Field {
             id: "message".to_owned(),
-            placeholder: "commit 訊息".to_owned(),
+            placeholder: tr("Commit message").to_owned(),
             value: replace.clone().unwrap_or_else(|| self.message.clone()),
             multiline: true,
             replace: replace.is_some(),
             ..Field::default()
         };
         let can_commit = overview.changes.iter().any(|one| one.staged.is_some()) && !self.message.trim().is_empty();
-        let commands = vec![Action { disabled: !can_commit, ..button("commit", "Commit 已暫存的改動", "") }];
+        let commands = vec![Action { disabled: !can_commit, ..button("commit", tr("Commit staged changes"), "") }];
         let split = if self.saved.split == 0 { 55 } else { self.saved.split };
         Ok(Response {
             rows,
@@ -331,7 +333,7 @@ impl Git {
         let open = !self.saved.closed.contains("history");
         let mut rows = vec![TabRow {
             id: "h:history".to_owned(),
-            text: "歷史".to_owned(),
+            text: tr("History").to_owned(),
             expanded: Some(open),
             strong: true,
             ..TabRow::default()
@@ -370,7 +372,7 @@ impl Git {
         if more {
             rows.push(TabRow {
                 id: "more".to_owned(),
-                text: "載入更多…".to_owned(),
+                text: tr("Load more…").to_owned(),
                 tone: "muted".to_owned(),
                 ..TabRow::default()
             });
@@ -384,19 +386,19 @@ impl Git {
                 checked: false,
                 ..button(
                     "tree",
-                    if self.saved.tree { "平行顯示" } else { "樹狀顯示" },
+                    if self.saved.tree { tr("Show as list") } else { tr("Show as tree") },
                     if self.saved.tree { "list" } else { "tree" },
                 )
             },
-            button("remote", "在網頁上開 remote", "external"),
-            button("refresh", "重新整理", "refresh"),
+            button("remote", tr("Open remote on the web"), "external"),
+            button("refresh", tr("Refresh"), "refresh"),
         ];
         if self.context.config.enabled("ai-commit") {
             let busy = lock(&self.writing).busy;
             found.push(Action {
                 checked: busy,
                 disabled: busy,
-                ..button("generate", "用 AI 產生 commit message", "sparkles")
+                ..button("generate", tr("Write a commit message with AI"), "sparkles")
             });
         }
         found
@@ -412,10 +414,10 @@ impl Plugin for Git {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let directory = query.directory.clone().ok_or("沒有選到資料夾")?;
+        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected"))?;
         let target = Target::open(&directory).map_err(|problem| problem.to_string())?;
         if target.top.is_none() {
-            return Ok(Response { lines: vec!["這裡不是 git repo。".to_owned()], ..Response::default() });
+            return Ok(Response { lines: vec![tr("This is not a git repo.").to_owned()], ..Response::default() });
         }
         let (message, show, reload) = match self.act(query, &target) {
             Ok((show, reload)) => (String::new(), show, reload),

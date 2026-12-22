@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 use super::run::{open_session, request_bytes, response, workspace};
 use super::store::Installed;
 use crate::actions::Context;
+use am_core::locale::tr;
+use am_core::trf;
 use am_market::session::Session;
 use am_plugin::{Method, Query, Response};
 use serde_json::Value;
@@ -64,9 +66,12 @@ impl Pool {
     /// 問一件事；行程還沒開就開，開了又壞就回報錯誤（下次重開）
     pub fn ask(&self, context: &Context, plugin: &Installed, method: &str, query: &Query) -> Result<Response, String> {
         let name = plugin.manifest.name.as_str();
-        let entry = self.entry(name).ok_or_else(|| "plugin 的連線表壞了".to_owned())?;
+        let entry = self.entry(name).ok_or_else(|| tr("The plugin connection table is broken").to_owned())?;
         entry.inflight.store(true, Ordering::Release);
-        let mut held = entry.slot.lock().map_err(|_poisoned| "plugin 的連線壞了，重開視窗再試".to_owned())?;
+        let mut held = entry
+            .slot
+            .lock()
+            .map_err(|_poisoned| tr("The plugin connection is broken; reopen the window and try again").to_owned())?;
         let key = key_of(context, plugin);
         if held.key != key {
             *held = Slot { key, ..Slot::default() };
@@ -76,7 +81,7 @@ impl Pool {
         }
         if held.session.is_none() {
             if held.retry_at.is_some_and(|at| Instant::now() < at) {
-                return Err(format!("{name} 剛才壞了，稍後自動重開"));
+                return Err(trf!("{name} just broke; it will restart by itself in a moment", name));
             }
             match open_session(context, plugin) {
                 Ok((opened, folder)) => {
@@ -93,7 +98,7 @@ impl Pool {
         let outcome = held
             .session
             .as_mut()
-            .ok_or_else(|| "plugin 沒有開起來".to_owned())
+            .ok_or_else(|| tr("The plugin did not start").to_owned())
             .and_then(|one| one.request(|id| request_bytes(plugin, &folder, method, query, Some(id))));
         // 等回答時收到的更新：同一種畫面的被這個回答取代了，其他的留著
         let before: Vec<String> = held.session.as_mut().map_or_default(Session::take_early);

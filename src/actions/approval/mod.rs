@@ -13,7 +13,9 @@ use crate::model::approval::kind::{self, Kind, Need};
 use crate::model::approval::{Content, Item, State};
 use crate::model::quick::Receiver;
 use crate::model::session::Session;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_git::changes;
 
 /// 啟動 claude 時帶著自己的 session id，它提出的項目才知道是誰提的
@@ -26,7 +28,7 @@ fn refused<T>(reason: impl Into<String>) -> Outcome<T> {
 }
 
 fn key(directory: &Path) -> Outcome<PathBuf> {
-    fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))
+    fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))
 }
 
 /// 分類的全名換成給人看的，例：`GitHub · 開 PR`
@@ -50,13 +52,13 @@ pub fn facts(item: &Item) -> String {
     parts.extend((!one.project.is_empty()).then(|| format!("{} {}", one.project, one.issue_type)));
     parts.extend((!one.status.is_empty()).then(|| format!("→ {}", one.status)));
     if !one.branch.is_empty() {
-        parts.push(format!("推送 {short} 到 {}", one.branch));
+        parts.push(trf!("push {short} to {branch}", short, branch = one.branch));
     } else if !short.is_empty() {
         parts.push(format!("commit {short}"));
     }
-    parts.extend((!one.base.is_empty()).then(|| format!("合併進 {}", one.base)));
+    parts.extend((!one.base.is_empty()).then(|| trf!("merge into {base}", base = one.base)));
     parts.extend(one.line.map(|line| format!("{}:{line}", one.file)));
-    parts.extend(one.draft.then(|| "草稿".to_owned()));
+    parts.extend(one.draft.then(|| tr("Draft").to_owned()));
     parts.extend(one.squash.then(|| "squash".to_owned()));
     parts.join(" · ")
 }
@@ -76,7 +78,7 @@ fn is_number(text: &str) -> bool {
 fn full_commit(directory: &Path, name: &str) -> Outcome<String> {
     let whole = name.len() == 40 && name.chars().all(|one| one.is_ascii_hexdigit());
     let found = am_git::commit_of(directory, name).or_else(|| whole.then(|| name.to_owned()));
-    found.ok_or_else(|| Problem::Refused(format!("找不到 commit「{name}」，給完整的 40 個字")))
+    found.ok_or_else(|| Problem::Refused(trf!("No commit “{name}”; give the full 40-character hash", name)))
 }
 
 fn check_need(directory: &Path, name: &str, need: Need, content: &mut Content) -> Outcome {
@@ -84,30 +86,33 @@ fn check_need(directory: &Path, name: &str, need: Need, content: &mut Content) -
         if text.is_empty() { refused(missing) } else { Ok(()) }
     };
     match need {
-        Need::Title => given(&content.title, "要給標題（--title）"),
-        Need::Body => given(&content.body, "要給內容（--body 或 --body-file）"),
-        Need::IssueType => given(&content.issue_type, "要給單的類型（--type，例：Task）"),
-        Need::Status => given(&content.status, "要給新的狀態（--status）"),
+        Need::Title => given(&content.title, tr("A title is required (--title)")),
+        Need::Body => given(&content.body, tr("Content is required (--body or --body-file)")),
+        Need::IssueType => given(&content.issue_type, tr("The issue type is required (--type, e.g. Task)")),
+        Need::Status => given(&content.status, tr("The new status is required (--status)")),
         Need::Project if is_project(&content.project) => Ok(()),
-        Need::Project => refused("要給 Jira 專案代號（--project，例：TEAM）"),
+        Need::Project => refused(tr("The Jira project key is required (--project, e.g. TEAM)")),
         Need::Target if name.starts_with("jira:") => match content.target.rsplit_once('-') {
             Some((project, number)) if is_project(project) && is_number(number) => Ok(()),
-            _ => refused("要給 Jira 單號（--target，例：TEAM-12）"),
+            _ => refused(tr("The Jira issue key is required (--target, e.g. TEAM-12)")),
         },
         Need::Target => {
             content.target = content.target.trim_start_matches(['#', '!']).to_owned();
-            if is_number(&content.target) { Ok(()) } else { refused("要給號碼（--target，例：12）") }
+            if is_number(&content.target) { Ok(()) } else { refused(tr("A number is required (--target, e.g. 12)")) }
         }
         Need::Tag => {
             if content.target.is_empty() || !am_git::valid_name(directory, &content.target) {
-                return refused("要給 tag（--target，例：v1.2.0）");
+                return refused(tr("A tag is required (--target, e.g. v1.2.0)"));
             }
             let at = if content.commit.is_empty() { "HEAD" } else { content.commit.as_str() };
             content.commit = full_commit(directory, at)?;
             Ok(())
         }
         Need::Commit => {
-            given(&content.commit, "要給看過的那個 commit（--commit），之後又有新的就不會做")?;
+            given(
+                &content.commit,
+                tr("The commit you reviewed is required (--commit); nothing is done if there is a newer one"),
+            )?;
             content.commit = full_commit(directory, &content.commit)?;
             Ok(())
         }
@@ -116,7 +121,7 @@ fn check_need(directory: &Path, name: &str, need: Need, content: &mut Content) -
                 content.branch = changes::branch(directory);
             }
             if content.branch.is_empty() || !am_git::branch_exists(directory, &content.branch) {
-                return refused(format!("沒有本機分支「{}」（--branch）", content.branch));
+                return refused(trf!("No local branch “{branch}” (--branch)", branch = content.branch));
             }
             let at = if content.commit.is_empty() {
                 format!("refs/heads/{}", content.branch)
@@ -154,17 +159,17 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
 
 fn check_text(content: &Content) -> Outcome {
     if content.title.lines().count() > 1 {
-        return refused("標題只能有一行");
+        return refused(tr("The title has to be a single line"));
     }
     if content.body.chars().count() > BODY_LIMIT {
-        return refused(format!("內容太長，最多 {BODY_LIMIT} 個字"));
+        return refused(trf!("The content is too long, at most {body_limit} characters", body_limit = BODY_LIMIT));
     }
     Ok(())
 }
 
 fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Content> {
     let Some((service, wanted)) = kind::find(name) else {
-        return refused(format!("沒有「{name}」這個分類，用 `approval kinds` 看全部"));
+        return refused(trf!("No category “{name}”; see all of them with `approval kinds`", name));
     };
     for text in [&mut content.title, &mut content.body, &mut content.target, &mut content.branch, &mut content.base] {
         *text = text.trim().to_owned();
@@ -174,18 +179,18 @@ fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Conten
     }
     check_text(&content)?;
     if matches!(service.id, "github" | "gitlab" | "git") && am_git::toplevel(directory).is_none() {
-        return refused(format!("{} 不在 git repo 裡", directory.display()));
+        return refused(trf!("{directory} is not in a git repo", directory = directory.display()));
     }
     let mut content = only_used(name, wanted, content);
     for need in wanted.needs {
         check_need(directory, name, *need, &mut content)?;
     }
     if !content.base.is_empty() && !am_git::valid_name(directory, &content.base) {
-        return refused(format!("「{}」不是分支名稱（--base）", content.base));
+        return refused(trf!("“{base}” is not a branch name (--base)", base = content.base));
     }
     if !content.file.is_empty() {
         if content.line.is_none() {
-            return refused("留在程式碼上的留言要給行號（--line）");
+            return refused(tr("A comment on code needs a line number (--line)"));
         }
         check_need(directory, name, Need::Commit, &mut content)?;
     }
@@ -244,7 +249,7 @@ fn change(context: &Context, id: &str, apply: impl FnOnce(&mut Item)) -> Outcome
         let found = all.find(id)?;
         found.settle(now);
         if !found.state.waiting() {
-            return refused(format!("這一項{}，不能再改", found.state.label()));
+            return refused(trf!("This item is {state} and can no longer be changed", state = found.state.label()));
         }
         apply(found);
         found.changed = now;
@@ -265,13 +270,13 @@ pub fn begin(context: &Context, id: &str) -> Outcome<Item> {
 /// 核可的提案交給 agent：提出它的 session 還在就接著做，不然新開一個
 fn hand_over(context: &Context, item: &Item) -> Outcome<String> {
     let Content { title, body, .. } = &item.content;
-    let text = format!("使用者核可了這個提案，請開始做。\n\n# {title}\n\n{body}");
+    let text = trf!("The user approved this proposal. Please start working on it.\n\n# {title}\n\n{body}", title, body);
     let Some(origin) = origin(context, item)? else {
         return quick::prompt(context, &item.directory, title, &text, Receiver::New);
     };
     let launch = session::dispatch(context, &origin, &text, &[])?;
-    let queued = if launch == session::Launch::Queued { "（還在跑，排在後面）" } else { "" };
-    Ok(format!("已交給 session「{}」{queued}", origin.title))
+    let queued = if launch == session::Launch::Queued { tr(" (still running, queued behind it)") } else { "" };
+    Ok(trf!("Handed to session “{title}”{queued}", title = origin.title, queued))
 }
 
 fn origin(context: &Context, item: &Item) -> Outcome<Option<Session>> {
@@ -281,7 +286,7 @@ fn origin(context: &Context, item: &Item) -> Outcome<Option<Session>> {
 /// 照內容送出並記下結果；要一段時間，在背景執行緒叫
 pub fn finish(context: &Context, item: &Item) -> Outcome<Item> {
     let outcome = match item.kind.split_once(':') {
-        Some(("acceptance", _)) => Ok("驗收通過".to_owned()),
+        Some(("acceptance", _)) => Ok(tr("Accepted").to_owned()),
         Some(("proposal", _)) => hand_over(context, item),
         _ => send::send(item),
     };
@@ -291,7 +296,12 @@ pub fn finish(context: &Context, item: &Item) -> Outcome<Item> {
         Ok(output) => {
             saved.state = State::Done;
             saved.url = send::url_in(&output);
-            output.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("已送出").clone_into(&mut saved.note);
+            output
+                .lines()
+                .map(str::trim)
+                .find(|line| !line.is_empty())
+                .unwrap_or_else(|| tr("Sent"))
+                .clone_into(&mut saved.note);
         }
         Err(problem) => {
             saved.state = State::Failed;
@@ -313,20 +323,23 @@ pub fn reject(context: &Context, id: &str, reason: &str) -> Outcome<String> {
         reason.clone_into(&mut item.note);
     })?;
     if reason.is_empty() {
-        return Ok("已退回".to_owned());
+        return Ok(tr("Sent back").to_owned());
     }
     let Some(origin) = origin(context, &item)? else {
-        return Ok("已退回；提出它的 session 不在了，原因只記在這裡".to_owned());
+        return Ok(tr("Sent back. The session that proposed it is gone, so the reason is only kept here").to_owned());
     };
-    let text = format!(
-        "使用者退回了你提的「{}」（{}，代號 {}）。原因：\n\n{reason}\n\n需要的話改好再提一次。",
-        item.content.title,
-        label(&item.kind),
-        item.id
+    let text = trf!(
+        "The user sent back your “{title}” ({kind}, id {id}). Reason:\n\n{reason}\n\nIf it is still needed, fix it and propose it again.",
+        title = item.content.title,
+        kind = label(&item.kind),
+        id = item.id,
+        reason
     );
     Ok(match session::dispatch(context, &origin, &text, &[]) {
-        Ok(_) => format!("已退回，原因交給 session「{}」", origin.title),
-        Err(problem) => format!("已退回，但原因沒交給 session「{}」：{problem}", origin.title),
+        Ok(_) => trf!("Sent back; the reason went to session “{title}”", title = origin.title),
+        Err(problem) => {
+            trf!("Sent back, but the reason did not reach session “{title}”: {problem}", title = origin.title, problem)
+        }
     })
 }
 
@@ -352,7 +365,7 @@ pub fn remove(context: &Context, id: &str) -> Outcome {
     let found = get(context, id)?;
     context.approvals.update(|all| {
         if all.find(&found.id)?.state == State::Sending && found.state == State::Sending {
-            return refused("正在送出，等它結束再移除");
+            return refused(tr("It is being sent; remove it once that finishes"));
         }
         all.items.retain(|one| one.id != found.id);
         Ok(())

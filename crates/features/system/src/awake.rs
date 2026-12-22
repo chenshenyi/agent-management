@@ -3,7 +3,9 @@
 use std::process::{self, Child, Command, Stdio};
 use std::time::Duration;
 
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_plugin::{Action, Method, Plugin, Query, Response};
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
@@ -48,7 +50,7 @@ impl Awake {
             .args([flag, "-w", &process::id().to_string()])
             .stdin(Stdio::null())
             .spawn()
-            .map_err(|error| Problem::Fatal(format!("執行 caffeinate 失敗：{error}")))?;
+            .map_err(|error| Problem::Fatal(trf!("Could not run caffeinate: {error}", error)))?;
         self.held = Some((mode, child));
         Ok(())
     }
@@ -75,17 +77,20 @@ impl Plugin for Awake {
             ..Action::default()
         };
         let text = match current {
-            AwakeMode::Off => "不休眠：關",
-            AwakeMode::Display => "不休眠：螢幕亮",
-            AwakeMode::System => "不休眠：螢幕可關",
+            AwakeMode::Off => tr("Keep awake: off"),
+            AwakeMode::Display => tr("Keep awake: display on"),
+            AwakeMode::System => tr("Keep awake: display may sleep"),
         };
         Ok(Response {
             text: text.to_owned(),
             active: current != AwakeMode::Off,
-            lines: vec!["只在視窗開著時有效；再按一次選中的就恢復照系統設定。".to_owned()],
+            lines: vec![
+                tr("Only works while the window is open. Press the selected one again to follow the system settings.")
+                    .to_owned(),
+            ],
             actions: vec![
-                choice(AwakeMode::Display, "display", "螢幕保持亮"),
-                choice(AwakeMode::System, "system", "螢幕可關閉"),
+                choice(AwakeMode::Display, "display", tr("Keep the display on")),
+                choice(AwakeMode::System, "system", tr("Let the display sleep")),
             ],
             ..Response::default()
         })

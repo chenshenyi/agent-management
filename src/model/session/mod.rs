@@ -6,6 +6,8 @@ pub mod store;
 
 use std::path::PathBuf;
 
+use am_core::locale::tr;
+use am_core::trf;
 use serde::{Deserialize, Serialize};
 
 /// 目前只支援的 AI（側欄的圖示、之後換別家時用）
@@ -41,7 +43,7 @@ impl Session {
         if self.directory.is_dir() {
             Ok(())
         } else {
-            Err(format!("工作目錄已經不在了：{}", self.directory.display()))
+            Err(trf!("The working directory is gone: {directory}", directory = self.directory.display()))
         }
     }
 }
@@ -111,17 +113,17 @@ impl State {
         }
     }
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Running => "執行中",
-            Self::WaitingLimit => "等額度恢復",
-            Self::Asking => "等你確認",
-            Self::InTerminal => "終端機中",
-            Self::Done => "完成",
-            Self::NeedsApproval => "需要確認",
-            Self::Failed => "失敗",
-            Self::Interrupted => "中斷",
-            Self::Idle => "閒置",
+            Self::Running => tr("Running"),
+            Self::WaitingLimit => tr("Waiting for quota"),
+            Self::Asking => tr("Needs your answer"),
+            Self::InTerminal => tr("In terminal"),
+            Self::Done => tr("Done"),
+            Self::NeedsApproval => tr("Needs permission"),
+            Self::Failed => tr("Failed"),
+            Self::Interrupted => tr("Interrupted"),
+            Self::Idle => tr("Idle"),
         }
     }
 }
@@ -139,7 +141,7 @@ mod tests {
             (None, Some(1), State::Failed),
             (None, None, State::Interrupted),
         ];
-        let denied = Exit { code: Some(0), denied: vec!["WebFetch：https://example.com".to_owned()] };
+        let denied = Exit { code: Some(0), denied: vec!["WebFetch: https://example.com".to_owned()] };
         assert_eq!(State::derive(None, Some(&denied)), State::NeedsApproval);
         for (holder, code, expected) in cases {
             let exit = code.map(|code| Exit { code: Some(code), denied: Vec::new() });

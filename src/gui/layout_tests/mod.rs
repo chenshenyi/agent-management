@@ -3,6 +3,7 @@
 //! 元件靠除錯資訊找到（`build.rs` 在非發行版才帶）。
 
 mod approval;
+mod locale;
 mod queue;
 mod quick;
 mod settings;
@@ -74,7 +75,7 @@ fn the_pick_card_holds_its_buttons_even_with_long_lines() {
     pick.set_active(true);
     pick.set_marked(true);
     pick.set_target("很長的元件描述 ".repeat(40).into());
-    pick.set_result("已複製到剪貼簿，也放進輸入框".into());
+    pick.set_result("已複製到剪貼簿, 也放進輸入框".into());
     let cards: Vec<_> = ElementHandle::find_by_element_id(&window, "PickOverlay::card").collect();
     assert_eq!(cards.len(), 1);
     for card in cards {
@@ -97,7 +98,7 @@ fn a_toggle_chip_is_only_as_wide_as_its_text() {
     inspector.set_right_width(480.0);
     inspector.set_root("/".into());
     inspector.set_external_tab("search".into());
-    inspector.set_external_toggles(ModelRc::new(VecModel::from(vec![toggle("大小寫"), toggle("Regex")])));
+    inspector.set_external_toggles(ModelRc::new(VecModel::from(vec![toggle("Match case"), toggle("Regex")])));
     let chips: Vec<_> = ElementHandle::find_by_element_type_name(&window, "ToggleChip").collect();
     assert_eq!(chips.len(), 2);
     for chip in chips {
@@ -116,7 +117,7 @@ fn a_quote_shows_as_a_removable_tag_above_the_input_tools() {
     window.set_detail(Detail { id: "a".into(), ..Detail::default() });
     let tag = QuoteTag { label: "a.rs:3".into(), text: "`src/a.rs:3`\n> x".into() };
     window.global::<Attach<'_>>().set_quotes(ModelRc::new(VecModel::from(vec![tag])));
-    let removers: Vec<_> = ElementHandle::find_by_accessible_label(&window, "移除 a.rs:3").collect();
+    let removers: Vec<_> = ElementHandle::find_by_accessible_label(&window, "Remove a.rs:3").collect();
     assert_eq!(removers.len(), 1);
     for one in removers {
         assert!(one.size().height >= HIT && one.size().width >= HIT, "{:?}", one.size());
@@ -132,13 +133,13 @@ fn icon_buttons_sit_to_the_right_of_the_tab_input() {
     inspector.set_root("/".into());
     inspector.set_external_tab("files".into());
     let field =
-        ExternalField { id: "filter".into(), placeholder: "依名稱找檔案".into(), ..ExternalField::default() };
+        ExternalField { id: "filter".into(), placeholder: "Find files by name".into(), ..ExternalField::default() };
     inspector.set_external_fields(ModelRc::new(VecModel::from(vec![field])));
     let button = ExternalAction { id: "refresh".into(), title: "重讀分頁".into(), ..ExternalAction::default() };
     inspector.set_external_inline(ModelRc::new(VecModel::from(vec![button])));
     let inputs: Vec<_> = ElementHandle::find_by_accessible_label(&window, "重讀分頁").collect();
     let fields: Vec<_> = ElementHandle::find_by_element_type_name(&window, "TextField")
-        .filter(|one| one.accessible_placeholder_text().is_some_and(|text| text == "依名稱找檔案"))
+        .filter(|one| one.accessible_placeholder_text().is_some_and(|text| text == "Find files by name"))
         .collect();
     assert_eq!((inputs.len(), fields.len()), (1, 1));
     for (shown, beside) in inputs.iter().zip(&fields) {
@@ -161,7 +162,7 @@ fn the_pencil_on_a_queued_message_opens_an_editor() {
     window.set_detail(detail);
     let save = || ElementHandle::find_by_element_type_name(&window, "QueueEditor").count();
     assert_eq!(save(), 0);
-    let pencils: Vec<_> = ElementHandle::find_by_accessible_label(&window, "編輯這一則").collect();
+    let pencils: Vec<_> = ElementHandle::find_by_accessible_label(&window, "Edit this message").collect();
     assert_eq!(pencils.len(), 1);
     for pencil in pencils {
         pencil.invoke_accessible_default_action();
@@ -229,9 +230,9 @@ fn switches_sit_inside_the_field_and_its_buttons_after_it() {
     let button = |title: &str| ExternalAction { id: title.into(), title: title.into(), ..ExternalAction::default() };
     let field = ExternalField {
         id: "query".into(),
-        placeholder: "搜尋內容".into(),
-        inner: ModelRc::new(VecModel::from(vec![button("大小寫"), button("Regex")])),
-        buttons: ModelRc::new(VecModel::from(vec![button("搜尋"), button("進階")])),
+        placeholder: "Search contents".into(),
+        inner: ModelRc::new(VecModel::from(vec![button("Match case"), button("Regex")])),
+        buttons: ModelRc::new(VecModel::from(vec![button("Search"), button("More")])),
         ..ExternalField::default()
     };
     inspector.set_external_fields(ModelRc::new(VecModel::from(vec![field])));
@@ -244,12 +245,12 @@ fn switches_sit_inside_the_field_and_its_buttons_after_it() {
         found.first().map_or((0.0, 0.0), |one| (one.absolute_position().x, one.size().width))
     };
     let inputs: Vec<_> = ElementHandle::find_by_element_type_name(&window, "TextField")
-        .filter(|one| one.accessible_placeholder_text().is_some_and(|text| text == "搜尋內容"))
+        .filter(|one| one.accessible_placeholder_text().is_some_and(|text| text == "Search contents"))
         .collect();
     assert_eq!(inputs.len(), 1);
     let (left, width) = inputs.first().map_or((0.0, 0.0), |one| (one.absolute_position().x, one.size().width));
     let (inner, search, advanced) =
-        (span("IconButton", "大小寫"), span("ActionButton", "搜尋"), span("ActionButton", "進階"));
+        (span("IconButton", "Match case"), span("ActionButton", "Search"), span("ActionButton", "More"));
     assert!(inner.0 > left && inner.0 + inner.1 <= left + width, "switch {inner:?} outside input {left}+{width}");
     assert!(
         search.0 >= left + width && advanced.0 >= search.0 + search.1,
@@ -274,19 +275,22 @@ fn filter_tags_take_one_line_per_group_below_the_input() {
     inspector.set_right_width(260.0);
     inspector.set_root("/".into());
     inspector.set_external_tab("todo".into());
-    inspector.set_external_placeholder("新增待辦（Enter）".into());
+    inspector.set_external_placeholder("New to-do (Enter)".into());
     let group = |labels: &[&str]| {
         let option = |label: &&str| FilterOption { key: (*label).into(), label: (*label).into(), ..Default::default() };
         FilterGroup { options: ModelRc::new(VecModel::from(labels.iter().map(option).collect::<Vec<_>>())) }
     };
-    let groups = vec![group(&["未完成", "已完成"]), group(&["待辦", "等你決定", "等 review", "AI 進行中"])];
+    let groups = vec![
+        group(&["Not done", "Completed"]),
+        group(&["To-do", "Needs your decision", "Waiting for review", "AI working"]),
+    ];
     inspector.set_external_filters(ModelRc::new(VecModel::from(groups)));
     let asked = Rc::new(RefCell::new(Vec::new()));
     let seen = Rc::clone(&asked);
     inspector.on_external_act(move |_, action| seen.borrow_mut().push(action.to_string()));
 
     let input = ElementHandle::find_by_element_type_name(&window, "TextField")
-        .find(|one| one.accessible_placeholder_text().is_some_and(|text| text == "新增待辦（Enter）"))
+        .find(|one| one.accessible_placeholder_text().is_some_and(|text| text == "New to-do (Enter)"))
         .map(|one| one.absolute_position().y + one.size().height)
         .unwrap();
     let edge = ElementHandle::find_by_element_type_name(&window, "ExternalPane")
@@ -327,7 +331,7 @@ fn the_jump_to_the_latest_turn_stays_in_place_when_already_there() {
     conversation.set_entries(ModelRc::new(VecModel::from(vec![TurnEntry::default(); 3])));
     let jump = || {
         let found = ElementHandle::find_by_element_type_name(&window, "ActionButton")
-            .find(|one| one.accessible_label().is_some_and(|label| label == "到最新"))
+            .find(|one| one.accessible_label().is_some_and(|label| label == "Latest"))
             .unwrap();
         (found.accessible_enabled(), found.absolute_position().x)
     };

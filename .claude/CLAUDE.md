@@ -21,6 +21,7 @@
 
 - **視窗與命令列一一對應**：新增視窗操作就加命令，新增命令就要有視窗操作，兩邊呼叫同一個函式；`docs/cli.md` 的對照表一起改。
   設定一律加在 `model::settings::SETTINGS`，並指定屬於哪個 plugin；新功能或新原始檔登記在 `model/plugins/catalog.rs`。
+- **顯示文字寫英文、經 `tr`**，加了或改了句子就到 plugin 市集 repo 補 `locale-*` 並用 `AM_LOCALES` 檢查（`docs/development.md` 的「顯示文字」）。
 - **寫出的檔案一律照 XDG**（data／config／state／cache，見 `am_core::paths::Local`），不寫其他位置。
   唯一例外是使用者指定要放在資料夾裡的 `.agent-management.toml`（`actions/config.rs`）；讀它之前一定比對信任紀錄。
 - **改到掃描、側欄或狀態讀取時跑壓測**（`bench/README.md`），耗時操作不放在 UI 執行緒。
@@ -102,5 +103,7 @@
   另外 `.git` 是 Claude Code 的受保護路徑，`acceptEdits` 下每次寫入都會問，所以 worktree 也不放在 `.git/` 底下。
 
 - 2026-12-22（claude，用本機假 API 測）：`--allowedTools "Bash(<指令> approval add:*)"` 對多行的單引號參數與 `<<'EOF'` 都放行，沒列的子指令照樣被拒絕。
+
+- 2026-12-22（Slint 1.19.1）：`@tr` 可以接執行時的翻譯（`gui/locale.rs`），換語系後要叫它更新，畫面上的 `@tr` 才重算；Rust 設進屬性的字不會自己變。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

@@ -5,7 +5,9 @@ use std::fs::{self, File};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_explorer::relative::{join, parent_of};
 
 /// macOS 的垃圾桶指令；沒有的系統就不刪（不做永久刪除）
@@ -21,7 +23,7 @@ fn refused<T>(message: &str) -> Outcome<T> {
 fn valid_name(name: &str) -> Outcome<&str> {
     let name = name.trim();
     if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\0']) {
-        return refused("名稱不可以是空的，也不能含 / 或是 . 與 ..");
+        return refused(tr("A name cannot be empty, contain /, or be . or .."));
     }
     Ok(name)
 }
@@ -36,30 +38,33 @@ fn resolve(root: &Path, relative: &str, must_exist: bool) -> Outcome<PathBuf> {
             Component::Normal(name) => safe.push(name),
             Component::CurDir => {}
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
-                return refused("路徑要在資料夾裡面，不能用 .. 或絕對路徑");
+                return refused(tr("The path has to be inside the folder, without .. or an absolute path"));
             }
         }
     }
     if safe.as_os_str().is_empty() && must_exist {
-        return refused("不能對資料夾本身操作");
+        return refused(tr("This cannot be done to the folder itself"));
     }
     if safe.components().next().is_some_and(|first| first.as_os_str() == PROTECTED) {
-        return refused("不動 .git");
+        return refused(tr(".git is left alone"));
     }
-    let real_root = fs::canonicalize(root).map_err(|error| Problem::io("開啟", root, &error))?;
+    let real_root = fs::canonicalize(root).map_err(|error| Problem::io(tr("open"), root, &error))?;
     let full = real_root.join(&safe);
     // 上一層要真的在根目錄裡（路徑中間有連結指到外面也不行）
     if let Some(parent) = full.parent() {
         if !parent.is_dir() {
-            return Err(Problem::Refused(format!("上一層資料夾不存在：{}", relative_of(root, parent))));
+            return Err(Problem::Refused(trf!(
+                "The parent folder does not exist: {parent}",
+                parent = relative_of(root, parent)
+            )));
         }
-        let real_parent = fs::canonicalize(parent).map_err(|error| Problem::io("開啟", parent, &error))?;
+        let real_parent = fs::canonicalize(parent).map_err(|error| Problem::io(tr("open"), parent, &error))?;
         if !real_parent.starts_with(&real_root) {
-            return refused("路徑要在資料夾裡面");
+            return refused(tr("The path has to be inside the folder"));
         }
     }
     if must_exist && fs::symlink_metadata(&full).is_err() {
-        return Err(Problem::Refused(format!("找不到 {}", safe.display())));
+        return Err(Problem::Refused(trf!("Could not find {safe}", safe = safe.display())));
     }
     Ok(full)
 }
@@ -71,9 +76,9 @@ fn relative_of(root: &Path, full: &Path) -> String {
 
 fn exists_already(full: &Path) -> Outcome {
     if fs::symlink_metadata(full).is_ok() {
-        return Err(Problem::Refused(format!(
-            "已經有叫 {} 的東西",
-            full.file_name().unwrap_or_default().to_string_lossy()
+        return Err(Problem::Refused(trf!(
+            "There is already something called {name}",
+            name = full.file_name().unwrap_or_default().to_string_lossy()
         )));
     }
     Ok(())
@@ -85,7 +90,11 @@ pub fn create_file(root: &Path, parent: &str, name: &str) -> Outcome<String> {
     let full = resolve(root, &relative, false)?;
     exists_already(&full)?;
     // create_new：搶在檢查之後才出現也一樣失敗，不會蓋掉
-    File::options().write(true).create_new(true).open(&full).map_err(|error| Problem::io("建立", &full, &error))?;
+    File::options()
+        .write(true)
+        .create_new(true)
+        .open(&full)
+        .map_err(|error| Problem::io(tr("create"), &full, &error))?;
     Ok(relative_of(root, &full))
 }
 
@@ -95,7 +104,7 @@ pub fn create_folder(root: &Path, parent: &str, name: &str) -> Outcome<String> {
     let relative = join(parent, valid_name(name)?);
     let full = resolve(root, &relative, false)?;
     exists_already(&full)?;
-    fs::create_dir(&full).map_err(|error| Problem::io("建立", &full, &error))?;
+    fs::create_dir(&full).map_err(|error| Problem::io(tr("create"), &full, &error))?;
     Ok(relative_of(root, &full))
 }
 
@@ -104,13 +113,13 @@ pub fn move_entry(root: &Path, from: &str, to: &str) -> Outcome<String> {
     let source = resolve(root, from, true)?;
     let target = resolve(root, to, false)?;
     if source == target {
-        return refused("新舊位置一樣");
+        return refused(tr("The old and new locations are the same"));
     }
     if target.starts_with(&source) {
-        return refused("不能搬進自己裡面");
+        return refused(tr("Cannot move it into itself"));
     }
     exists_already(&target)?;
-    fs::rename(&source, &target).map_err(|error| Problem::io("搬移", &source, &error))?;
+    fs::rename(&source, &target).map_err(|error| Problem::io(tr("move"), &source, &error))?;
     Ok(relative_of(root, &target))
 }
 
@@ -128,16 +137,18 @@ pub fn trash(root: &Path, relative: &str) -> Outcome {
 /// 把一個絕對路徑移到垃圾桶；沒有 `/usr/bin/trash` 的系統不做永久刪除
 pub fn move_to_trash(full: &Path) -> Outcome {
     if !Path::new(TRASH).is_file() {
-        return refused("這個 macOS 沒有 trash 指令，不做永久刪除；請在 Finder 刪除");
+        return refused(tr(
+            "This macOS has no trash command, and nothing is deleted permanently; delete it in Finder instead",
+        ));
     }
     let output = Command::new(TRASH)
         .arg("--stopOnError")
         .arg(full)
         .output()
-        .map_err(|error| Problem::io("執行", Path::new(TRASH), &error))?;
+        .map_err(|error| Problem::io(tr("run"), Path::new(TRASH), &error))?;
     if !output.status.success() || fs::symlink_metadata(full).is_ok() {
         let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        return Err(Problem::Fatal(format!("移到垃圾桶失敗：{detail}")));
+        return Err(Problem::Fatal(trf!("Could not move it to the Trash: {detail}", detail)));
     }
     Ok(())
 }
@@ -168,7 +179,7 @@ mod tests {
         fs::write(root.path().join("a"), "a").unwrap();
         fs::write(root.path().join("b"), "b").unwrap();
         assert_eq!(rename(root.path(), "a", "c").unwrap(), "c");
-        assert!(rename(root.path(), "c", "b").unwrap_err().to_string().contains("已經有"));
+        assert!(rename(root.path(), "c", "b").unwrap_err().to_string().contains("already"));
         assert_eq!(move_entry(root.path(), "c", "d/c").unwrap(), "d/c");
         for (from, to) in [("d", "d/inner/d"), ("b", "../b"), ("missing", "z"), ("b", "/tmp/z"), ("d", "d")] {
             assert!(move_entry(root.path(), from, to).is_err(), "{from} → {to}");

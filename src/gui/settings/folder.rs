@@ -39,9 +39,9 @@ fn listed(folder: bool) -> Vec<PageRow> {
     };
     let mut rows = Vec::new();
     for group in GROUPS.iter().filter(|group| !folder || !is_global(group.id)) {
-        rows.push(row(group.id, group.title, !group.pages.is_empty(), false));
+        rows.push(row(group.id, group.title.tr(), !group.pages.is_empty(), false));
         let inside = group.pages.iter().filter(|(id, _)| !folder || !is_global(id));
-        rows.extend(inside.map(|(id, title)| row(id, title, false, true)));
+        rows.extend(inside.map(|(id, title)| row(id, title.tr(), false, true)));
     }
     rows
 }

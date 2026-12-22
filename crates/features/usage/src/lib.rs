@@ -9,6 +9,7 @@ use std::fs::{self, File};
 use std::io::{BufRead as _, BufReader, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 
+use am_core::locale::tr;
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -210,7 +211,7 @@ fn parse(value: &Value, zone: &TimeZone) -> Option<(String, Reply)> {
         return None;
     }
     let time: Timestamp = value.get("timestamp")?.as_str()?.parse().ok()?;
-    let text = |one: Option<&Value>| one.and_then(Value::as_str).unwrap_or("不明").to_owned();
+    let text = |one: Option<&Value>| one.and_then(Value::as_str).unwrap_or_else(|| tr("unknown")).to_owned();
     let reply = Reply {
         at: time.as_second(),
         date: time.to_zoned_datetime(zone.clone()).date(),

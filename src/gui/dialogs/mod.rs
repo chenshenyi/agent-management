@@ -48,6 +48,8 @@ pub enum Confirm {
     Past(String),
     /// 離開設定頁，放棄沒儲存的改動
     DiscardSettings,
+    /// 關掉視窗再開一次
+    Restart,
     /// 安裝看過的那個 plugin（在 `addons::State::pending`）
     InstallPlugin,
     /// 分頁 plugin 要使用者確認的動作

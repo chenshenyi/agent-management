@@ -27,12 +27,12 @@ pub fn fill(gui: &Gui) {
     let keys: BTreeSet<String> = all.iter().map(|one| one.key.clone()).collect();
     gui.filters.borrow_mut().retain(|key| keys.contains(key));
     let selected = gui.filters.borrow().clone();
-    let mut last = "";
+    let mut last = None;
     let rows: Vec<FilterOption> = all
         .iter()
         .map(|one| {
-            let heading = if one.section == last { "" } else { one.section };
-            last = one.section;
+            let heading = if last == Some(one.section) { "" } else { one.section.tr() };
+            last = Some(one.section);
             FilterOption {
                 key: one.key.as_str().into(),
                 label: one.label.as_str().into(),

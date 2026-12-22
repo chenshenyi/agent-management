@@ -5,6 +5,7 @@ import { Divider, SettingCard } from "row.slint";
 import { PluginsSection } from "plugins.slint";
 import { MarketSection } from "market.slint";
 import { ThemesSection } from "themes.slint";
+import { LocalesSection, RestartCard } from "locales.slint";
 import { LayersNote, LayersTable } from "layers.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
@@ -28,7 +29,7 @@ export component SettingsPage inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             if column.plain: ActionButton {
-                text: "目前";
+                text: @tr("settings" => "Current");
                 kind: ButtonStyle.ghost;
                 checked: !Settings.layered;
                 clicked => {
@@ -36,7 +37,7 @@ export component SettingsPage inherits Rectangle {
                 }
             }
             if column.plain: ActionButton {
-                text: "逐層";
+                text: @tr("By layer");
                 kind: ButtonStyle.ghost;
                 checked: Settings.layered;
                 clicked => {
@@ -47,7 +48,7 @@ export component SettingsPage inherits Rectangle {
                 horizontal-stretch: 1;
             }
             ActionButton {
-                text: "儲存";
+                text: @tr("Save");
                 kind: ButtonStyle.primary;
                 clicked => {
                     Settings.save();
@@ -59,20 +60,21 @@ export component SettingsPage inherits Rectangle {
                 padding: 12px;
                 spacing: 6px;
                 Caption {
-                    text: "這個資料夾的設定檔不是本程式寫的（可能是 clone 來的或 agent 改的），目前沒套用。內容如下：";
+                    text: @tr("The settings file in this folder was not written by this app (it may come from a clone or an agent), so it is not applied. It says:");
                     color: Theme.warning;
                 }
                 Body { text: Settings.untrusted; }
                 HorizontalLayout {
                     alignment: start;
                     ActionButton {
-                        text: "看過了，信任";
+                        text: @tr("I have read it; trust it");
                         kind: ButtonStyle.danger;
                         clicked => { Settings.trust-folder(); }
                     }
                 }
             }
         }
+        if Settings.in-plugins && Settings.waiting != "": RestartCard { }
         if Settings.message != "": Caption {
             text: Settings.message;
             color: Theme.warning;
@@ -90,15 +92,16 @@ export component SettingsPage inherits Rectangle {
                 if !Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open"): SettingCard {
                     section: Settings.section;
                 }
-                // 主題頁平常是主題清單；打開某個主題 plugin 時跟另外兩頁一樣是它的詳細頁
-                if Settings.section == "core" || Settings.section == "hosting" || Settings.section == "highlight" || (Settings.section == "theme" && Settings.plugin.id != ""): PluginsSection { }
+                // 主題與語系頁平常是自己的清單；打開某個 plugin 時跟另外兩頁一樣是它的詳細頁
+                if Settings.section == "core" || Settings.section == "hosting" || Settings.section == "highlight" || ((Settings.section == "theme" || Settings.section == "locale") && Settings.plugin.id != ""): PluginsSection { }
                 if Settings.section == "market": MarketSection { }
                 if Settings.section == "theme" && Settings.plugin.id == "": ThemesSection { }
+                if Settings.section == "locale" && Settings.plugin.id == "": LocalesSection { }
 
                 if Settings.section == "worktree": HorizontalLayout {
                     alignment: start;
                     ActionButton {
-                        text: "新增 worktree…";
+                        text: @tr("New worktree…");
                         clicked => {
                             Settings.add-worktree();
                         }
@@ -109,7 +112,7 @@ export component SettingsPage inherits Rectangle {
                         if Settings.worktrees.length == 0: HorizontalLayout {
                             padding: 16px;
                             Caption {
-                                text: Settings.folder == "" ? "還沒有任何 worktree。在左邊選 repo 可以只看它的。" : "這裡沒有 worktree。";
+                                text: Settings.folder == "" ? @tr("There are no worktrees yet. Select a repo on the left to see only its own.") : @tr("There are no worktrees here.");
                             }
                         }
                         for row[index] in Settings.worktrees: VerticalLayout {
@@ -129,7 +132,7 @@ export component SettingsPage inherits Rectangle {
                                     }
                                 }
                                 ActionButton {
-                                    text: "移除…";
+                                    text: @tr("Remove…");
                                     kind: ButtonStyle.danger;
                                     y: (parent.height - self.height) / 2;
                                     clicked => {
@@ -157,7 +160,7 @@ export component SettingsPage inherits Rectangle {
                                     y: (parent.height - self.height) / 2;
                                 }
                                 ActionButton {
-                                    text: "從清單移除";
+                                    text: @tr("Remove from the list");
                                     kind: ButtonStyle.danger;
                                     clicked => {
                                         Settings.remove-root(root-row.path);
@@ -170,7 +173,7 @@ export component SettingsPage inherits Rectangle {
                             padding-left: 16px;
                             alignment: start;
                             ActionButton {
-                                text: "加入資料夾";
+                                text: @tr("Add folder");
                                 clicked => {
                                     Settings.add-root();
                                 }

@@ -11,8 +11,10 @@ use std::time::{Duration, Instant};
 
 use super::{Context, config, session};
 use crate::system::config::Config;
+use am_core::locale::tr;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_explorer::files::{self, Entry};
 use am_explorer::git::changes::{self, Change, Status};
 use am_explorer::git::history::{self, Commit};
@@ -31,13 +33,13 @@ pub struct Target {
 
 impl Target {
     pub fn open(directory: &Path) -> Outcome<Self> {
-        let directory = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
+        let directory = fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))?;
         let top = am_git::toplevel(&directory);
         Ok(Self { directory, top })
     }
 
     fn repository(&self) -> Outcome<&Path> {
-        self.top.as_deref().ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))
+        self.top.as_deref().ok_or_else(|| Problem::Refused(tr("This is not a git repo").to_owned()))
     }
 
     /// 資料夾相對 repo 根目錄的前綴（結尾帶 `/`，在根目錄時是空字串）
@@ -140,10 +142,10 @@ pub fn unstage(target: &Target, paths: &[String]) -> Outcome {
 pub fn commit(target: &Target, message: &str) -> Outcome<String> {
     let top = target.repository()?;
     if message.trim().is_empty() {
-        return Err(Problem::Refused("commit 訊息不可以是空的".to_owned()));
+        return Err(Problem::Refused(tr("The commit message cannot be empty").to_owned()));
     }
     if !status(target)?.changes.iter().any(|change| change.staged.is_some()) {
-        return Err(Problem::Refused("沒有已暫存的改動".to_owned()));
+        return Err(Problem::Refused(tr("There are no staged changes").to_owned()));
     }
     worktree::commit(top, message)
 }
@@ -158,8 +160,8 @@ pub fn open_file(context: &Context, file: &Path) -> Outcome {
     if let Some(app) = app {
         command.args(["-a", app]);
     }
-    let status = command.arg(file).status().map_err(|error| Problem::io("開啟", file, &error))?;
-    if status.success() { Ok(()) } else { Err(Problem::Fatal(format!("開不了 {}", file.display()))) }
+    let status = command.arg(file).status().map_err(|error| Problem::io(tr("open"), file, &error))?;
+    if status.success() { Ok(()) } else { Err(Problem::Fatal(trf!("Could not open {file}", file = file.display()))) }
 }
 
 /// 前 8 KB 沒有 NUL 就當純文字
@@ -171,14 +173,14 @@ fn is_plain_text(file: &Path) -> bool {
 /// 這個 repo 的 remote 網頁位址（視窗的按鈕與 `git remote` 共用）；沒有 remote 是錯誤
 pub fn remote(target: &Target) -> Outcome<String> {
     remote::web_url(target.repository()?)?
-        .ok_or_else(|| Problem::Refused("這個 repo 沒有可以在網頁上開的 remote".to_owned()))
+        .ok_or_else(|| Problem::Refused(tr("This repo has no remote that can be opened on the web").to_owned()))
 }
 
 /// 用瀏覽器開網址
 pub fn open_url(url: &str) -> Outcome {
     let status =
-        paths::command("open").arg(url).status().map_err(|error| Problem::io("開啟", Path::new(url), &error))?;
-    if status.success() { Ok(()) } else { Err(Problem::Fatal(format!("開不了 {url}"))) }
+        paths::command("open").arg(url).status().map_err(|error| Problem::io(tr("open"), Path::new(url), &error))?;
+    if status.success() { Ok(()) } else { Err(Problem::Fatal(trf!("Could not open {url}", url))) }
 }
 
 /// 最近的 commit
@@ -190,7 +192,8 @@ pub fn log(target: &Target, limit: usize) -> Outcome<Vec<Commit>> {
 pub fn commit_info(target: &Target, hash: &str) -> Outcome<history::Info> {
     let top = target.repository()?;
     let output = commits::message(top, checked_hash(hash)?)?;
-    history::parse_info(&output).ok_or_else(|| Problem::Fatal("讀不懂 git show 的輸出".to_owned()))
+    history::parse_info(&output)
+        .ok_or_else(|| Problem::Fatal(tr("Could not understand the output of git show").to_owned()))
 }
 
 /// 一個 commit 的改動（不含訊息；merge 跟第一個父節點比）
@@ -208,7 +211,7 @@ pub fn show(target: &Target, hash: &str) -> Outcome<Vec<am_diff::Line>> {
 }
 
 fn checked_hash(hash: &str) -> Outcome<&str> {
-    if history::is_hash(hash) { Ok(hash) } else { Err(Problem::Refused(format!("不是 commit 的 hash：{hash}"))) }
+    if history::is_hash(hash) { Ok(hash) } else { Err(Problem::Refused(trf!("Not a commit hash: {hash}", hash))) }
 }
 
 /// 一個 commit 動到的檔案
@@ -225,7 +228,7 @@ pub fn show_file(target: &Target, hash: &str, path: &str) -> Outcome<Vec<am_diff
         .iter()
         .find(|one| one.path == path)
         .map(|one| one.original.iter().cloned().chain([one.path.clone()]).collect())
-        .ok_or_else(|| Problem::Refused(format!("這個 commit 沒有動 {path}")))?;
+        .ok_or_else(|| Problem::Refused(trf!("This commit does not touch {path}", path)))?;
     Ok(am_diff::parse(&commits::patch_of(top, checked_hash(hash)?, &paths)?))
 }
 
@@ -242,7 +245,7 @@ pub fn replace(
         return Ok(preview);
     }
     if expected.is_some_and(|count| count != preview.total()) {
-        return Err(Problem::Refused("檔案在預覽之後改過了，請重新預覽".to_owned()));
+        return Err(Problem::Refused(tr("A file changed after the preview; please preview again").to_owned()));
     }
     replace::replace(&target.directory, query, scope, true).map_err(Problem::Fatal)
 }
@@ -264,7 +267,7 @@ pub fn message(context: &Context, target: &Target) -> Outcome<String> {
         .map(|change| format!("{} {}", change.overall().letter(), change.path))
         .collect();
     if files.is_empty() {
-        return Err(Problem::Refused("沒有改動".to_owned()));
+        return Err(Problem::Refused(tr("No changes").to_owned()));
     }
     let mut text = worktree::diff(top, &[], staged)?;
     if !staged {
@@ -279,13 +282,14 @@ pub fn message(context: &Context, target: &Target) -> Outcome<String> {
 /// 跑一次不帶工具、不存對話、不載入任何自訂設定的 claude
 fn ask(context: &Context, config: &Config, input: String) -> Outcome<String> {
     let directory = context.local.cache();
-    fs::create_dir_all(&directory).map_err(|error| Problem::io("建立", &directory, &error))?;
-    let failed = |error| Problem::Fatal(format!("執行 {} 失敗：{error}", config.claude.program));
+    fs::create_dir_all(&directory).map_err(|error| Problem::io(tr("create"), &directory, &error))?;
+    let failed =
+        |error| Problem::Fatal(trf!("Could not run {program}: {error}", program = config.claude.program, error));
     let mut command = paths::command(&config.claude.program);
     session::identify(&mut command, &config.claude);
     let mut child = command
         .args(["--print", "--tools", "", "--no-session-persistence", "--safe-mode", "--strict-mcp-config"])
-        .args(["--model", &config.commit.model, "--system-prompt", &config.commit.prompt])
+        .args(["--model", &config.commit.model, "--system-prompt", config.commit.prompt()])
         // 不在 repo 裡跑：那裡的設定與 CLAUDE.md 跟寫訊息無關
         .current_dir(&directory)
         .env_remove("CLAUDECODE")
@@ -300,7 +304,7 @@ fn ask(context: &Context, config: &Config, input: String) -> Outcome<String> {
         if started.elapsed() >= MESSAGE_TIMEOUT {
             child.kill().map_err(failed)?;
             child.wait().map_err(failed)?;
-            return Err(Problem::Fatal("claude 太久沒有回應".to_owned()));
+            return Err(Problem::Fatal(tr("claude did not respond for too long").to_owned()));
         }
         thread::sleep(MESSAGE_POLL);
     }
@@ -310,5 +314,5 @@ fn ask(context: &Context, config: &Config, input: String) -> Outcome<String> {
         return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
     }
     let detail = [&output.stderr, &output.stdout].map(|bytes| String::from_utf8_lossy(bytes).trim().to_owned());
-    Err(Problem::Fatal(format!("claude 產生訊息失敗：{}", detail.join("\n").trim())))
+    Err(Problem::Fatal(trf!("claude could not write the message: {detail}", detail = detail.join("\n").trim())))
 }

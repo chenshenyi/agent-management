@@ -12,7 +12,9 @@ use crate::model::session::Session;
 use crate::model::session::claude;
 use crate::model::session::queue::{self, Queued};
 use crate::model::session::store::PROMPT;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 /// 背景執行中就排隊；閒置但還有排著的（上一輪失敗或被停掉）就接在後面，先送最前面的
 pub(super) fn submit(context: &Context, session: &Session, message: Queued) -> Outcome<Launch> {
@@ -36,7 +38,7 @@ pub(super) fn submit(context: &Context, session: &Session, message: Queued) -> O
 /// 送出最前面的一則；送不出去就留在佇列裡
 fn send_head(context: &Context, session: &Session, mut queue: Vec<Queued>) -> Outcome<Launch> {
     if queue.is_empty() {
-        return Err(Problem::Refused("沒有排隊中的訊息".to_owned()));
+        return Err(Problem::Refused(tr("No queued messages").to_owned()));
     }
     let head = queue.remove(0);
     let launch = send_now(context, session, &head.prompt, &head.attachments)?;
@@ -48,7 +50,7 @@ fn send_head(context: &Context, session: &Session, mut queue: Vec<Queued>) -> Ou
 pub fn resume(context: &Context, session: &Session) -> Outcome<Launch> {
     let _lock = queue::lock(&context.store, &session.id)?;
     if context.store.holder(&session.id)?.is_some() {
-        return Err(Problem::Refused("這個 session 正在使用中".to_owned()));
+        return Err(Problem::Refused(tr("This session is in use").to_owned()));
     }
     send_head(context, session, queue::load(&context.store, &session.id)?)
 }
@@ -74,7 +76,9 @@ fn locate(queue: &[Queued], chosen: &[Chosen]) -> Outcome<BTreeSet<usize>> {
     for one in chosen {
         let direct = one.position.checked_sub(1).filter(|index| *index < queue.len());
         let index = match &one.expected {
-            None => direct.ok_or_else(|| Problem::Refused(format!("佇列裡沒有第 {} 則", one.position)))?,
+            None => direct.ok_or_else(|| {
+                Problem::Refused(trf!("There is no message {position} in the queue", position = one.position))
+            })?,
             Some(text) => {
                 let same = |index: &usize| {
                     !found.contains(index) && queue.get(*index).is_some_and(|queued| queued.prompt == *text)
@@ -82,13 +86,13 @@ fn locate(queue: &[Queued], chosen: &[Chosen]) -> Outcome<BTreeSet<usize>> {
                 direct
                     .filter(same)
                     .or_else(|| (0..queue.len()).find(same))
-                    .ok_or_else(|| Problem::Refused("這一則已經送出去或拿掉了".to_owned()))?
+                    .ok_or_else(|| Problem::Refused(tr("This message has already been sent or removed").to_owned()))?
             }
         };
         found.insert(index);
     }
     if found.is_empty() {
-        return Err(Problem::Refused("沒有指定哪一則".to_owned()));
+        return Err(Problem::Refused(tr("No message was given").to_owned()));
     }
     Ok(found)
 }
@@ -121,7 +125,7 @@ pub fn merge(context: &Context, session: &Session, chosen: &[Chosen]) -> Outcome
     change(context, session, |queue| {
         let picked = locate(&queue, chosen)?;
         if picked.len() < 2 {
-            return Err(Problem::Refused("至少要兩則才能合併".to_owned()));
+            return Err(Problem::Refused(tr("Merging needs at least two messages").to_owned()));
         }
         let place = picked.first().copied().unwrap_or_default();
         let (inside, mut rest) = split(queue, &picked);
@@ -155,7 +159,7 @@ pub fn relocate(context: &Context, session: &Session, chosen: &[Chosen], before:
 /// 改一則的文字，附件不動
 pub fn edit(context: &Context, session: &Session, chosen: &Chosen, prompt: &str) -> Outcome {
     if prompt.trim().is_empty() {
-        return Err(Problem::Refused("任務內容不可以是空的".to_owned()));
+        return Err(Problem::Refused(tr("The task cannot be empty").to_owned()));
     }
     change(context, session, |mut queue| {
         for index in locate(&queue, slice::from_ref(chosen))? {
@@ -183,7 +187,7 @@ pub(super) fn prepare_next(context: &Context, session: &Session) -> Outcome<bool
     store.clear_outcome(&session.id)?;
     let prompt_file = store.data_directory(&session.id).join(PROMPT);
     fs::write(&prompt_file, claude::with_attachments(&next.prompt, &files))
-        .map_err(|error| Problem::io("寫入", &prompt_file, &error))?;
+        .map_err(|error| Problem::io(tr("write"), &prompt_file, &error))?;
     queue::save(store, &session.id, &queue)?;
     Ok(true)
 }
@@ -255,7 +259,7 @@ mod tests {
         assert_eq!(bench.prompts(), ["甲", "丙"]);
         // 其中一則已經送出去：整批不動
         let gone = remove(&[seen(1, "乙"), seen(2, "丙")]).unwrap_err().to_string();
-        assert!(gone.contains("已經送出去"), "{gone}");
+        assert!(gone.contains("already been sent"), "{gone}");
         assert!(remove(&[]).is_err());
         assert_eq!(bench.prompts(), ["甲", "丙"]);
         // 一樣的內容：畫面上選的是三則裡的後兩則，第一則已經送出去

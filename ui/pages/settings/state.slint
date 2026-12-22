@@ -115,6 +115,22 @@ export struct RootRow {
     label: string,
 }
 
+// 語系頁的一個語系
+export struct LocaleRow {
+    id: string,
+    title: string,
+    code: string,
+    current: bool,
+    removable: bool,
+}
+
+// 一個 plugin 的一種翻譯
+export struct TranslationRow {
+    code: string,
+    title: string,
+    downloaded: bool,
+}
+
 // 設定頁的 worktree 清單
 export struct WorktreeLine {
     path: string,
@@ -130,7 +146,7 @@ export global Settings {
     in property <string> section: "run";
     // 停在 Plugins 底下的分頁（跟 `model::settings::GROUPS` 的 `plugins` 一樣）
     out property <bool> in-plugins: self.section == "core" || self.section == "hosting" || self.section == "highlight"
-        || self.section == "theme" || self.section == "market";
+        || self.section == "theme" || self.section == "locale" || self.section == "market";
     // 設定分頁的兩種檢視：目前（可以改）與逐層（唯讀，每個值在全域與各層父層資料夾疊上去的樣子）
     in-out property <bool> layered;
     in property <[LayerColumn]> layer-columns;
@@ -143,6 +159,20 @@ export global Settings {
     // 主題頁
     in property <[ThemeRow]> themes;
     callback use-theme(string);
+    // 語系頁：App 的語系，與市集有這個語言、還沒下載翻譯的 plugin（名稱，沒有是空的）
+    in property <[LocaleRow]> locales;
+    in property <string> untranslated;
+    callback use-locale(string);
+    callback download-translations();
+    // 打開的外部 plugin 的語言：下拉選單（第一個是跟著 App）與市集有的翻譯
+    in property <[string]> plugin-languages;
+    in property <int> plugin-language;
+    in property <[TranslationRow]> translations;
+    callback use-plugin-language(int);
+    callback set-translation(string, bool);
+    // 重新啟動才會生效的 plugin 名稱；沒有是空的
+    in property <string> waiting;
+    callback restart();
     in property <[string]> tags;
     in-out property <int> tag-index;
     in-out property <string> search;

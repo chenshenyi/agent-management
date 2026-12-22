@@ -56,7 +56,7 @@ component Tag inherits Rectangle {
         x: parent.width - 24px;
         width: 24px;
         accessible-role: button;
-        accessible-label: "移除 " + root.text;
+        accessible-label: @tr("Remove {}", root.text);
         accessible-action-default => {
             root.removed();
         }

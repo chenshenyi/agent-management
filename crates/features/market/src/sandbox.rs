@@ -1,5 +1,8 @@
 //! 外部 plugin 的權限與 macOS 沙箱（`sandbox-exec`）的規則。路徑一律用參數傳進規則，不拼進規則文字。
 
+use am_core::locale::tr;
+use am_core::trf;
+
 /// 可以申請執行的程式：名稱 → 執行檔。不含 `open` 之類能讓別的 App 代跑的
 const PROGRAMS: [(&str, &str); 5] = [
     ("git", "/Library/Developer/CommandLineTools/usr/bin/git"),
@@ -26,15 +29,18 @@ const EXEC: &str = "exec:";
 #[must_use]
 pub fn describe(permission: &str) -> Option<String> {
     Some(match permission {
-        "read:workspace" => "讀取匯入的資料夾與 worktree 裡的檔案".to_owned(),
-        "write:workspace" => "修改匯入的資料夾與 worktree 裡的檔案（你之後執行那些程式碼時就不受沙箱限制）".to_owned(),
-        "network" => "連網（能把讀得到的內容送出去）".to_owned(),
-        "signal" => "查看與停掉你的其他程式".to_owned(),
+        "read:workspace" => tr("Read files in the imported folders and worktrees").to_owned(),
+        "write:workspace" => {
+            tr("Change files in the imported folders and worktrees (code you run from there later is not sandboxed)")
+                .to_owned()
+        }
+        "network" => tr("Use the network (it can send out anything it can read)").to_owned(),
+        "signal" => tr("See and stop your other programs").to_owned(),
         other => {
             let name = other.strip_prefix(EXEC)?;
             let (_, path) = PROGRAMS.iter().find(|(known, _)| *known == name)?;
-            let extra = if name == "caffeinate" { "（讓電腦保持清醒）" } else { "" };
-            format!("執行 {path}{extra}")
+            let extra = if name == "caffeinate" { tr(" (keeps the computer awake)") } else { "" };
+            trf!("Run {path}{extra}", path, extra)
         }
     })
 }

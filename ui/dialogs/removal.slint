@@ -6,7 +6,7 @@ import { Body, Caption } from "../controls/field.slint";
 import { Modal } from "../controls/modal.slint";
 
 export component RemovalDialog inherits Modal {
-    heading: "移除 worktree";
+    heading: @tr("Remove worktree");
 
     ScrollView {
         preferred-height: 260px;
@@ -19,7 +19,7 @@ export component RemovalDialog inherits Modal {
         }
     }
     if Dialogs.removal-blocked: Caption {
-        text: "有未 commit 的改動。先 commit 或清掉；確定要丟棄的話，用命令列 worktree rm --apply --force。";
+        text: @tr("There are uncommitted changes. Commit or clear them first; to throw them away, use worktree rm --apply --force on the command line.");
         color: Theme.warning;
     }
     if Dialogs.message != "": Caption {
@@ -30,7 +30,7 @@ export component RemovalDialog inherits Modal {
         alignment: end;
         spacing: 8px;
         ActionButton {
-            text: "取消";
+            text: @tr("Cancel");
             kind: ButtonStyle.ghost;
             enabled: !Dialogs.busy;
             clicked => {
@@ -38,7 +38,7 @@ export component RemovalDialog inherits Modal {
             }
         }
         ActionButton {
-            text: Dialogs.busy ? "移除中…" : "移除";
+            text: Dialogs.busy ? @tr("Removing…") : @tr("Remove");
             kind: ButtonStyle.danger;
             enabled: !Dialogs.busy && !Dialogs.removal-blocked;
             clicked => {

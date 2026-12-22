@@ -12,6 +12,7 @@ use crate::model::session::FORMAT_VERSION;
 use crate::model::session::Session;
 use crate::model::session::claude;
 use am_chat::transcripts::{self, Past};
+use am_core::locale::tr;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
 
@@ -37,7 +38,7 @@ impl Entry {
 }
 
 pub fn history(context: &Context, directory: &Path, limit: usize) -> Outcome<Vec<Entry>> {
-    let directory = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
+    let directory = fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))?;
     let found = transcripts::list(&claude::config_directory(&context.local.home), &directory, limit);
     let mut entries = Vec::with_capacity(found.len());
     for past in found {
@@ -61,7 +62,7 @@ pub fn active_ids(context: &Context) -> Vec<String> {
 /// 對話正開在別處時拒絕：同時寫同一段對話會壞掉
 pub fn ensure_idle(context: &Context, id: &str) -> Outcome {
     if active_ids(context).iter().any(|active| active == id) {
-        return Err(Problem::Refused("這段對話正在 Claude Code 裡開著（終端機或背景），先結束它再接續".to_owned()));
+        return Err(Problem::Refused(tr("This conversation is open in Claude Code (in a terminal or in the background); end it there before resuming it").to_owned()));
     }
     Ok(())
 }
@@ -70,19 +71,19 @@ pub fn ensure_idle(context: &Context, id: &str) -> Outcome {
 /// 這也會讓它從 Claude Code 自己的 resume 清單消失。在側欄裡、或正開在別處的不動
 pub fn forget(context: &Context, directory: &Path, id: &str) -> Outcome {
     if Uuid::parse_str(id).is_err() {
-        return Err(Problem::Refused("不是有效的對話 id".to_owned()));
+        return Err(Problem::Refused(tr("Not a valid conversation id").to_owned()));
     }
-    let directory = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
+    let directory = fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))?;
     let config = claude::config_directory(&context.local.home);
     if !transcripts::list(&config, &directory, SEARCH_LIMIT).iter().any(|one| one.id == id) {
-        return Err(Problem::Refused("這個資料夾的歷史裡沒有這段對話".to_owned()));
+        return Err(Problem::Refused(tr("The history of this folder does not have this conversation").to_owned()));
     }
     if context.store.get(id)?.is_some() {
-        return Err(Problem::Refused("這段對話在側欄裡，先從側欄移除它".to_owned()));
+        return Err(Problem::Refused(tr("This conversation is in the sidebar; remove it from there first").to_owned()));
     }
     ensure_idle(context, id)?;
-    let file =
-        transcripts::find_file(&config, id).ok_or_else(|| Problem::Refused("找不到這段對話的紀錄".to_owned()))?;
+    let file = transcripts::find_file(&config, id)
+        .ok_or_else(|| Problem::Refused(tr("Could not find the record of this conversation").to_owned()))?;
     // 同名的資料夾放這段對話的附屬資料（子 agent 等），一起移走
     let companion = file.with_extension("");
     fileops::move_to_trash(&file)?;
@@ -95,17 +96,17 @@ pub fn forget(context: &Context, directory: &Path, id: &str) -> Outcome {
 /// 把 `directory` 的一段歷史對話納入管理（已經在管理中就直接回傳）。標題省略時用對話的第一句
 pub fn adopt(context: &Context, directory: &Path, id: &str, title: Option<&str>) -> Outcome<Session> {
     if Uuid::parse_str(id).is_err() {
-        return Err(Problem::Refused("不是有效的對話 id".to_owned()));
+        return Err(Problem::Refused(tr("Not a valid conversation id").to_owned()));
     }
     if let Some(existing) = context.store.get(id)? {
         return Ok(existing);
     }
-    let directory = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
+    let directory = fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))?;
     let found = transcripts::list(&claude::config_directory(&context.local.home), &directory, SEARCH_LIMIT);
     let past = found
         .into_iter()
         .find(|one| one.id == id)
-        .ok_or_else(|| Problem::Refused("這個資料夾的歷史裡沒有這段對話".to_owned()))?;
+        .ok_or_else(|| Problem::Refused(tr("The history of this folder does not have this conversation").to_owned()))?;
     ensure_idle(context, id)?;
     let created_at = Timestamp::try_from(past.modified).unwrap_or_else(|_| Timestamp::now()).to_string();
     let title = title.map(str::trim).filter(|one| !one.is_empty()).map_or(past.title, str::to_owned);

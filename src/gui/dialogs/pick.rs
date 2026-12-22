@@ -15,6 +15,8 @@ use crate::actions::Context;
 use crate::actions::session::{self, Launch};
 use crate::gui::ui::{AppWindow, Pick};
 use crate::gui::{Gui, inspector};
+use am_core::locale::tr;
+use am_core::trf;
 
 /// 最多列出幾層元件（由內往外數）
 const DEPTH: usize = 8;
@@ -75,7 +77,7 @@ fn describe(element: &ElementHandle) -> Option<String> {
     let label = element
         .accessible_label()
         .filter(|label| !label.is_empty())
-        .map_or_else(String::new, |label| format!(" 「{label}」"));
+        .map_or_else(String::new, |label| trf!(" “{label}”", label));
     let (at, size) = (element.absolute_position(), element.size());
     Some(format!("{kind}{id}{label} @({:.0}, {:.0}) {:.0}×{:.0}", at.x, at.y, size.width, size.height))
 }
@@ -109,12 +111,16 @@ fn report(window: &AppWindow, selected: &str, note: &str) -> String {
     let (x, y) = (pick.get_mark_x(), pick.get_mark_y());
     let (width, height) = window_size(window);
     let elements = elements_at(window, x, y).iter().map(|line| format!("- {line}")).collect::<Vec<_>>().join("\n");
-    format!(
-        "畫面調整（Agent Management 視窗 {width:.0}×{height:.0}，座標是邏輯像素）\n\
-         標記位置：({x:.0}, {y:.0})，頁面 {}，選到 `{selected}`\n\
-         該位置的元件（外→內）：\n{elements}\n想做的調整：{}",
-        window.get_page(),
-        note.trim()
+    trf!(
+        "UI adjustment (Agent Management window {width}×{height}, coordinates in logical pixels)\nMarked position: ({x}, {y}), page {page}, selected `{selected}`\nElements there (outer → inner):\n{elements}\nWanted change: {note}",
+        width = format!("{width:.0}"),
+        height = format!("{height:.0}"),
+        x = format!("{x:.0}"),
+        y = format!("{y:.0}"),
+        page = window.get_page(),
+        selected,
+        elements,
+        note = note.trim()
     )
 }
 
@@ -128,18 +134,18 @@ fn say_result(gui: &Gui, text: &str) {
 fn deliver(gui: &Gui, text: String) {
     let kept = text.clone();
     let work = move |context: &Context| session::report::send(context, &text);
-    gui.spawn("送出中…", work, move |done, outcome| match outcome {
+    gui.spawn(tr("Sending…"), work, move |done, outcome| match outcome {
         Ok((found, launch)) => {
             let how = match launch {
-                Launch::Queued => "agent 還在跑，已排隊給",
-                Launch::Untrusted => "資料夾還沒信任過，改在終端機開啟：",
-                Launch::Background | Launch::Terminal => "已送給",
+                Launch::Queued => tr("The agent is still running; queued for"),
+                Launch::Untrusted => tr("The folder is not trusted yet; opened in a terminal:"),
+                Launch::Background | Launch::Terminal => tr("Sent to"),
             };
-            say_result(done, &format!("{how}「{}」", found.title));
+            say_result(done, &trf!("{how} “{title}”", how, title = found.title));
         }
         Err(problem) => {
             inspector::copy_text(done, &kept);
-            say_result(done, &format!("送不出去：{problem}（內容已複製到剪貼簿）"));
+            say_result(done, &trf!("Could not send it: {problem} (the text was copied to the clipboard)", problem));
         }
     });
 }
@@ -162,7 +168,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             return;
         };
         if note.trim().is_empty() {
-            shown.global::<Pick<'_>>().set_result("先輸入想做的調整".into());
+            shown.global::<Pick<'_>>().set_result(tr("Enter the change you want first").into());
             return;
         }
         let selected = submitting.selected.borrow().clone();
@@ -203,7 +209,7 @@ mod tests {
         pick.set_mark_x(300.0);
         pick.set_mark_y(100.0);
         let text = report(&window, "session:a", " 把這裡加高 ");
-        assert!(text.contains("標記位置：(300, 100)"), "{text}");
-        assert!(text.contains("想做的調整：把這裡加高"), "{text}");
+        assert!(text.contains("Marked position: (300, 100)"), "{text}");
+        assert!(text.contains("Wanted change: 把這裡加高"), "{text}");
     }
 }

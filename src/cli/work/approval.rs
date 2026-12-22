@@ -12,85 +12,87 @@ use crate::actions::{Context, approval};
 use crate::cli::output::Output;
 use crate::model::approval::kind::SERVICES;
 use crate::model::approval::{Content, Item, State};
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::{trf, trn};
 
 #[derive(Debug, Args)]
 pub struct Given {
-    /// 分類，例：`github:pr`（`kinds` 列出全部）
+    /// Category, such as `github:pr` (`kinds` lists all of them)
     kind: String,
     #[arg(long, default_value = "")]
     title: String,
-    /// 內容（markdown）
+    /// Contents (markdown)
     #[arg(long, default_value = "")]
     body: String,
-    /// 從檔案讀內容，`-` 是 stdin
+    /// Read the contents from a file; `-` is stdin
     #[arg(long, conflicts_with = "body")]
     body_file: Option<PathBuf>,
-    /// MR、issue 的號碼、Jira 單號，或 release 的 tag
+    /// Number of the MR or issue, Jira key, or tag of the release
     #[arg(long, default_value = "")]
     target: String,
-    /// 要推送、開 MR 的分支；省略時用目前的
+    /// Branch to push or open an MR from; the current one when omitted
     #[arg(long, default_value = "")]
     branch: String,
-    /// 開 MR：合併進哪個分支；省略時用 repo 的預設
+    /// For an MR: branch to merge into; the default branch of the repo when omitted
     #[arg(long, default_value = "")]
     base: String,
-    /// 合併與留在程式碼上的留言必填；推送、開 MR、release 省略時用現在的
+    /// Required for merging and for comments on code; the current commit when omitted for pushes, MRs and releases
     #[arg(long, default_value = "")]
     commit: String,
-    /// Jira 專案代號
+    /// Jira project key
     #[arg(long, default_value = "")]
     project: String,
-    /// Jira 單的類型，例：Task
+    /// Type of the Jira issue, such as Task
     #[arg(long = "type", default_value = "")]
     issue_type: String,
-    /// Jira 要改成的狀態
+    /// Status to move the Jira issue to
     #[arg(long, default_value = "")]
     status: String,
-    /// review 留言留在哪個檔案（連同 `--line`、`--commit`）
+    /// File to leave the review comment on (with `--line` and `--commit`)
     #[arg(long, default_value = "", requires = "line")]
     file: String,
     #[arg(long, requires = "file")]
     line: Option<u32>,
-    /// 開成草稿
+    /// Open it as a draft
     #[arg(long)]
     draft: bool,
-    /// 合併時用 squash
+    /// Squash when merging
     #[arg(long)]
     squash: bool,
-    /// 省略時用目前的資料夾
+    /// The current folder when omitted
     #[arg(long)]
     dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Subcommand)]
 pub enum Approval {
-    /// 列出全部分類
+    /// List all categories
     Kinds,
-    /// 列出資料夾（含底下的）等待核可的
+    /// List what is waiting for approval in a folder (and below it)
     List {
-        /// 連處理過的也列
+        /// Also list the ones already handled
         #[arg(long)]
         all: bool,
-        /// 只列這個分類（可重複）：`github` 或 `github:pr`
+        /// Only this category (repeatable): `github` or `github:pr`
         #[arg(long)]
         kind: Vec<String>,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 看一項的全部內容
+    /// Show everything about an item
     Show { id: String },
-    /// 提出一項，等使用者核可
+    /// Propose an item and wait for approval
     Add(Box<Given>),
-    /// 核可並送出（agent 不能用）
+    /// Approve and send (agents cannot use this)
     Approve { id: String },
-    /// 退回；有原因就交給提出它的 session（agent 不能用）
+    /// Reject; a reason is passed on to the session that proposed it (agents cannot use this)
     Reject {
         id: String,
         #[arg(long, default_value = "")]
         reason: String,
     },
-    /// 核可前改標題或內容（agent 不能用）
+    /// Change the title or contents before approving (agents cannot use this)
     Edit {
         id: String,
         #[arg(long)]
@@ -98,9 +100,9 @@ pub enum Approval {
         #[arg(long)]
         body: Option<String>,
     },
-    /// 收回、從清單拿掉一項
+    /// Withdraw an item and take it off the list
     Rm { id: String },
-    /// 清掉資料夾裡處理過的
+    /// Clear the handled items of a folder
     Clear {
         #[arg(long)]
         dir: Option<PathBuf>,
@@ -110,13 +112,21 @@ pub enum Approval {
 /// 擋 agent 順手替使用者核可。不是安全邊界：同一個使用者的程式要改檔案還是改得到
 fn only_user() -> Outcome {
     if env::var_os("CLAUDECODE").is_some() {
-        return Err(Problem::Refused("這個指令要由使用者自己執行，agent 不能替他決定".to_owned()));
+        return Err(Problem::Refused(
+            tr("Only the user can run this command; an agent cannot decide for them").to_owned(),
+        ));
     }
     Ok(())
 }
 
 fn directory(dir: Option<PathBuf>) -> Outcome<PathBuf> {
-    dir.map_or_else(|| env::current_dir().map_err(|error| Problem::Fatal(format!("讀不到目前的資料夾：{error}"))), Ok)
+    dir.map_or_else(
+        || {
+            env::current_dir()
+                .map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
+        },
+        Ok,
+    )
 }
 
 fn body(given: &str, file: Option<&Path>) -> Outcome<String> {
@@ -124,10 +134,12 @@ fn body(given: &str, file: Option<&Path>) -> Outcome<String> {
         None => Ok(given.to_owned()),
         Some(path) if path == Path::new("-") => {
             let mut text = String::new();
-            io::stdin().read_to_string(&mut text).map_err(|error| Problem::Fatal(format!("讀不到 stdin：{error}")))?;
+            io::stdin()
+                .read_to_string(&mut text)
+                .map_err(|error| Problem::Fatal(trf!("Could not read stdin: {error}", error)))?;
             Ok(text)
         }
-        Some(path) => fs::read_to_string(path).map_err(|error| Problem::io("讀取", path, &error)),
+        Some(path) => fs::read_to_string(path).map_err(|error| Problem::io(tr("read"), path, &error)),
     }
 }
 
@@ -157,7 +169,10 @@ fn shown(item: &Item) -> Vec<String> {
 
 fn kinds(output: Output) {
     let all = SERVICES.iter().flat_map(|service| {
-        service.kinds.iter().map(move |kind| (format!("{}:{}", service.id, kind.id), service.label, kind.label))
+        service
+            .kinds
+            .iter()
+            .map(move |kind| (format!("{}:{}", service.id, kind.id), service.label.tr(), kind.label.tr()))
     });
     let (values, lines): (Vec<Value>, Vec<String>) = all
         .map(|(id, service, label)| {
@@ -230,7 +245,7 @@ pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
         Approval::Rm { id } => approval::remove(context, &id)?,
         Approval::Clear { dir } => {
             let count = approval::clear(context, &directory(dir)?)?;
-            output.emit(&json!({ "removed": count }), &[format!("清掉 {count} 項")]);
+            output.emit(&json!({ "removed": count }), &[trn!(count, "Cleared {count} item" | "Cleared {count} items")]);
         }
     }
     Ok(())

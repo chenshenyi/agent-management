@@ -92,7 +92,7 @@ component QueuedRow inherits Rectangle {
         padding-right: 4px;
         spacing: 8px;
         Text {
-            text: "排隊中";
+            text: @tr("Queued");
             color: Theme.secondary;
             font-size: Theme.font-small;
             vertical-alignment: center;
@@ -107,7 +107,7 @@ component QueuedRow inherits Rectangle {
         }
         IconButton {
             icon: @image-url("../../icons/pencil.svg");
-            label: "編輯這一則";
+            label: @tr("Edit this message");
             y: (parent.height - self.height) / 2;
             clicked => {
                 root.edit();
@@ -115,7 +115,7 @@ component QueuedRow inherits Rectangle {
         }
         IconButton {
             icon: @image-url("../../icons/close.svg");
-            label: "不送這一則";
+            label: @tr("Do not send this message");
             y: (parent.height - self.height) / 2;
             clicked => {
                 root.remove();
@@ -156,7 +156,7 @@ export component QueuedList inherits Rectangle {
         spacing: 4px;
         Text {
             horizontal-stretch: 1;
-            text: "已選 " + QueuePick.count + " 則";
+            text: @tr("{} selected", QueuePick.count);
             color: Theme.secondary;
             font-size: Theme.font-small;
             vertical-alignment: center;
@@ -164,7 +164,7 @@ export component QueuedList inherits Rectangle {
         }
         NavButton {
             icon: @image-url("../../icons/merge.svg");
-            text: "合併";
+            text: @tr("Merge");
             enabled: QueuePick.count > 1;
             clicked => {
                 QueuePick.merge-picked();
@@ -172,7 +172,7 @@ export component QueuedList inherits Rectangle {
         }
         NavButton {
             icon: @image-url("../../icons/close.svg");
-            text: "刪除";
+            text: @tr("Delete");
             clicked => {
                 QueuePick.remove-picked();
             }
@@ -288,7 +288,7 @@ export component QueuePreview inherits Rectangle {
                         wrap: word-wrap;
                     }
                     if root.open && root.messages[QueuePick.shown].attachments != "": Text {
-                        text: "附件：" + root.messages[QueuePick.shown].attachments;
+                        text: @tr("Attachments: {}", root.messages[QueuePick.shown].attachments);
                         color: Theme.secondary;
                         font-size: Theme.font-small;
                         wrap: word-wrap;
@@ -315,7 +315,7 @@ export component QueueEditor inherits Card {
         padding: 12px;
         spacing: 8px;
         Caption {
-            text: "編輯排隊中的訊息（Shift+Enter 儲存）";
+            text: @tr("Edit the queued message (Shift+Enter to save)");
         }
         area := TextArea {
             height: 120px;
@@ -327,13 +327,13 @@ export component QueueEditor inherits Card {
             alignment: end;
             spacing: 8px;
             ActionButton {
-                text: "取消";
+                text: @tr("Cancel");
                 clicked => {
                     root.cancel();
                 }
             }
             ActionButton {
-                text: "儲存";
+                text: @tr("Save");
                 kind: ButtonStyle.primary;
                 clicked => {
                     root.save(area.text);

@@ -1,5 +1,6 @@
 //! 市集：加入、更新、移除，與安裝前讀出要給使用者看的內容（只讀檔，不執行）。
 
+use super::locales;
 use super::store::Installed;
 use super::store::Known;
 use super::store::clones;
@@ -11,8 +12,10 @@ use super::store::write;
 use crate::actions::Context;
 use crate::model::plugins::exists;
 use crate::model::plugins::removable;
+use am_core::locale::{self, tr};
 use am_core::problem::Outcome;
 use am_core::problem::Problem;
+use am_core::trf;
 use am_highlight::Definition;
 use am_market::external::Extension;
 use am_market::external::Level;
@@ -27,10 +30,12 @@ use am_market::external::parse_spec;
 use am_market::external::source_url;
 use am_market::external::valid_name;
 use am_market::external::valid_source;
+use am_market::locale::{APP_BYTES, AppLocale, PluginLocale, valid_code};
 use am_market::process;
 use am_market::sandbox;
 use am_market::version;
 use am_theme::Theme;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -42,31 +47,42 @@ pub const OFFICIAL: &str = "am-plugins";
 #[derive(Debug, Clone)]
 pub struct Preview {
     pub installed: Installed,
+    /// App 現在的語言有的話，拿它的名稱與說明給使用者看
+    locale: PluginLocale,
     pub(super) source: PathBuf,
 }
 
 impl Preview {
     /// 確認前要讓使用者看到的每一件事
     pub fn lines(&self) -> Vec<String> {
-        let one = &self.installed;
+        let mut one = self.installed.clone();
+        locales::put(&mut one.manifest, &self.locale);
+        let one = &one;
         let mut lines = vec![
-            format!("{}（{}）{}", one.manifest.title, one.manifest.name, one.manifest.version),
+            trf!("{title} ({name}) {version}", title = one.manifest.title, name = one.manifest.name, version = one.manifest.version),
             one.manifest.description.clone(),
-            format!("來源：{}", one.url),
-            format!("commit：{}", one.commit),
-            format!("安全分級：{}", one.manifest.level.label()),
+            trf!("Source: {url}", url = one.url),
+            trf!("commit: {commit}", commit = one.commit),
+            trf!("Safety level: {level}", level = one.manifest.level.label()),
             match one.manifest.level {
-                Level::Data => "安裝只複製一個定義檔。",
-                Level::Sandbox => "安裝會在這台電腦建置它（沙箱裡、不連網），執行時也在沙箱裡，只給你同意的權限。",
-                Level::Full => "它執行時不受沙箱限制：讀得到你的全部檔案與登入資料、能連網、能執行任何程式。只裝你自己看過原始碼的。",
+                Level::Data => tr("Installing only copies a definition file."),
+                Level::Sandbox => tr("Installing builds it on this computer (sandboxed, offline). It also runs in the sandbox, with only the permissions you allow."),
+                Level::Full => tr("It runs outside the sandbox: it can read all your files and credentials, use the network and run any program. Only install it if you have read its source."),
             }
             .to_owned(),
         ];
         for requirement in &one.manifest.requires {
-            lines.push(format!("需要：{} {}", requirement.name, requirement.version));
+            lines.push(trf!("Needs: {name} {version}", name = requirement.name, version = requirement.version));
         }
         if let Some(id) = &one.manifest.replaces {
-            lines.push(format!("會取代內建的 {id}（解除安裝時加回）。"));
+            lines.push(trf!("Replaces the built-in {id} (it comes back when you uninstall this).", id));
+        }
+        if !one.manifest.locales.is_empty() {
+            let codes: Vec<&str> = one.manifest.locales.keys().map(String::as_str).collect();
+            lines.push(trf!("Languages besides English: {codes}", codes = codes.join(tr(", "))));
+        }
+        if one.manifest.restart {
+            lines.push(tr("Takes effect after the window is restarted.").to_owned());
         }
         lines
     }
@@ -74,9 +90,14 @@ impl Preview {
 
 fn catalog(clone: &Path) -> Outcome<Marketplace> {
     let file = clone.join(MARKETPLACE_FILE);
-    let found: Marketplace = read(&file)?.ok_or_else(|| Problem::Refused(format!("repo 裡沒有 {MARKETPLACE_FILE}")))?;
+    let found: Marketplace = read(&file)?.ok_or_else(|| {
+        Problem::Refused(trf!("The repo has no {marketplace_file}", marketplace_file = MARKETPLACE_FILE))
+    })?;
     if !valid_name(&found.name) {
-        return Err(Problem::Refused(format!("市集名稱只能是小寫英數字與 -：{}", found.name)));
+        return Err(Problem::Refused(trf!(
+            "A marketplace name can only use lowercase letters, digits and -: {name}",
+            name = found.name
+        )));
     }
     Ok(found)
 }
@@ -85,27 +106,35 @@ fn catalog(clone: &Path) -> Outcome<Marketplace> {
 pub fn listed(context: &Context, market: &str) -> Outcome<Vec<Listed>> {
     let mut plugins = catalog(&clones(context).join(market))?.plugins;
     plugins.retain(|one| valid_name(&one.name) && valid_source(&one.source));
+    for one in &mut plugins {
+        if let Some(text) = one.locales.get(locale::code()) {
+            one.description.clone_from(text);
+        }
+    }
     Ok(plugins)
 }
 
 /// 語言定義檔的上限
-const DEFINITION_BYTES: u64 = 64 * 1024;
+pub(super) const DEFINITION_BYTES: u64 = 64 * 1024;
 
 /// 抓下來看清單；只讀檔，不執行 repo 裡的任何東西。回傳市集名稱
 pub fn add(context: &Context, source: &str) -> Outcome<String> {
     let url = source_url(source).map_err(Problem::Refused)?;
     let staging = clones(context).join(".adding");
     remove_directory(&staging)?;
-    fs::create_dir_all(clones(context)).map_err(|error| Problem::io("建立", &clones(context), &error))?;
+    fs::create_dir_all(clones(context)).map_err(|error| Problem::io(tr("create"), &clones(context), &error))?;
     process::clone(&url, &staging)?;
     let name = catalog(&staging)?.name;
     let mut known = marketplaces(context)?;
     if known.iter().any(|one| one.name == name && one.url != url) {
-        return Err(Problem::Refused(format!("已經有另一個叫 {name} 的市集，先移除它")));
+        return Err(Problem::Refused(trf!(
+            "There is already another marketplace called {name}; remove it first",
+            name
+        )));
     }
     let destination = clones(context).join(&name);
     remove_directory(&destination)?;
-    fs::rename(&staging, &destination).map_err(|error| Problem::io("搬移", &staging, &error))?;
+    fs::rename(&staging, &destination).map_err(|error| Problem::io(tr("move"), &staging, &error))?;
     known.retain(|one| one.name != name);
     known.push(Known { name: name.clone(), url });
     write(&known_file(context), &known)?;
@@ -114,7 +143,7 @@ pub fn add(context: &Context, source: &str) -> Outcome<String> {
 
 pub fn refresh(context: &Context, market: &str) -> Outcome {
     if !marketplaces(context)?.iter().any(|one| one.name == market) {
-        return Err(Problem::Refused(format!("沒有市集 {market}")));
+        return Err(Problem::Refused(trf!("No marketplace {market}", market)));
     }
     process::update(&clones(context).join(market))
 }
@@ -125,7 +154,7 @@ pub fn remove(context: &Context, market: &str) -> Outcome {
     let before = known.len();
     known.retain(|one| one.name != market);
     if known.len() == before {
-        return Err(Problem::Refused(format!("沒有市集 {market}")));
+        return Err(Problem::Refused(trf!("No marketplace {market}", market)));
     }
     write(&known_file(context), &known)?;
     remove_directory(&clones(context).join(market))
@@ -140,7 +169,10 @@ fn refuse_cargo_configuration(directory: &Path) -> Outcome {
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if name == ".cargo" || name.starts_with("rust-toolchain") {
-            return Err(Problem::Refused(format!("repo 裡有 {name}，會改變建置工具的行為，不安裝")));
+            return Err(Problem::Refused(trf!(
+                "The repo contains {name}, which changes how the build tools behave; not installing it",
+                name
+            )));
         }
         if name != ".git" && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             refuse_cargo_configuration(&entry.path())?;
@@ -151,30 +183,35 @@ fn refuse_cargo_configuration(directory: &Path) -> Outcome {
 
 fn check(manifest: &Manifest, name: &str) -> Result<(), String> {
     if manifest.protocol != PROTOCOL && manifest.protocol != PERSISTENT {
-        return Err(format!(
-            "plugin 用協定 {}，本程式支援 {PROTOCOL}（一次一個行程）與 {PERSISTENT}（常駐）",
-            manifest.protocol
+        return Err(trf!(
+            "The plugin uses protocol {protocol}; this app supports {supported} (one process per request) and {persistent} (persistent)",
+            protocol = manifest.protocol,
+            supported = PROTOCOL,
+            persistent = PERSISTENT
         ));
     }
     if manifest.name != name || manifest.contributes.is_empty() {
-        return Err(format!("{MANIFEST_FILE} 的 name 或 contributes 不對"));
+        return Err(trf!("The name or contributes in {manifest_file} is not valid", manifest_file = MANIFEST_FILE));
     }
     if exists(name) {
-        return Err(format!("{name} 跟內建的 plugin 同名"));
+        return Err(trf!("{name} has the same name as a built-in plugin", name));
     }
     level(manifest)?;
+    if let Some(code) = manifest.locales.iter().find(|(code, file)| !valid_code(code) || !valid_source(file)) {
+        return Err(trf!("Invalid entry in locales: {code}", code = code.0));
+    }
     if let Some(bad) = manifest
         .requires
         .iter()
         .find(|one| !valid_name(&one.name) || one.name == name || !version::valid_requirement(&one.version))
     {
-        return Err(format!("requires 寫得不對：{} {}", bad.name, bad.version));
+        return Err(trf!("Invalid entry in requires: {name} {version}", name = bad.name, version = bad.version));
     }
     if let Some(unknown) = manifest.permissions.iter().find(|one| sandbox::describe(one).is_none()) {
-        return Err(format!("不認得的權限：{unknown}"));
+        return Err(trf!("Unknown permission: {unknown}", unknown));
     }
     if let Some(id) = manifest.replaces.as_deref().filter(|id| !removable(id)) {
-        return Err(format!("不能取代 {id}"));
+        return Err(trf!("Cannot replace {id}", id));
     }
     Ok(())
 }
@@ -184,6 +221,7 @@ pub(super) fn data_file(manifest: &Manifest) -> Option<(Extension, &str)> {
     match manifest.contributes.as_slice() {
         [Extension::Language] => Some((Extension::Language, &manifest.language)),
         [Extension::Theme] => Some((Extension::Theme, &manifest.theme)),
+        [Extension::Locale] => Some((Extension::Locale, &manifest.locale)),
         _ => None,
     }
 }
@@ -194,64 +232,76 @@ fn level(manifest: &Manifest) -> Result<(), String> {
         let nothing_to_run = manifest.bin.is_empty() && manifest.permissions.is_empty() && manifest.replaces.is_none();
         if !nothing_to_run || !data_file(manifest).is_some_and(|(_, file)| valid_source(file)) {
             return Err(
-                "data 級只能貢獻一個 language 或 theme（指定檔案），不能有 bin、permissions 或 replaces".to_owned()
+                tr("A data-level plugin contributes exactly one language, theme or locale (naming its file) and has no bin, permissions or replaces").to_owned()
             );
         }
         return Ok(());
     }
-    let data_only = manifest.contributes.iter().any(|one| matches!(one, Extension::Language | Extension::Theme));
+    let data_only = manifest
+        .contributes
+        .iter()
+        .any(|one| matches!(one, Extension::Language | Extension::Theme | Extension::Locale));
     if data_only || !valid_name(&manifest.bin) {
-        return Err(format!("{MANIFEST_FILE} 的 bin 不對，或非 data 級宣告了 language／theme"));
+        return Err(trf!(
+            "The bin in {manifest_file} is not valid, or a plugin that is not data-level declares language/theme/locale",
+            manifest_file = MANIFEST_FILE
+        ));
     }
     if manifest.level == Level::Full && !manifest.permissions.is_empty() {
-        return Err("full 級不受沙箱限制，不要列 permissions".to_owned());
+        return Err(tr("A full-level plugin is not sandboxed, so it must not list permissions").to_owned());
     }
     Ok(())
 }
 
 /// 讀 `data` 級的檔案並檢查
 pub(super) fn definition(source: &Path, manifest: &Manifest) -> Outcome<String> {
-    let (kind, name) =
-        data_file(manifest).ok_or_else(|| Problem::Refused("data 級要有 language 或 theme".to_owned()))?;
+    let (kind, name) = data_file(manifest)
+        .ok_or_else(|| Problem::Refused(tr("A data-level plugin needs a language, a theme or a locale").to_owned()))?;
     let file = source.join(name);
-    let found = fs::symlink_metadata(&file).map_err(|error| Problem::io("讀取", &file, &error))?;
-    if !found.is_file() || found.len() > DEFINITION_BYTES {
-        return Err(Problem::Refused(format!("{name} 要是 64 KiB 以內的一般檔案")));
+    let found = fs::symlink_metadata(&file).map_err(|error| Problem::io(tr("read"), &file, &error))?;
+    // 整個 App 的翻譯比語言定義與主題大得多
+    let limit = if kind == Extension::Locale { APP_BYTES } else { DEFINITION_BYTES };
+    if !found.is_file() || found.len() > limit {
+        let size = limit.checked_div(1024).unwrap_or_default();
+        return Err(Problem::Refused(trf!("{name} has to be a regular file of at most {size} KiB", name, size)));
     }
-    let text = fs::read_to_string(&file).map_err(|error| Problem::io("讀取", &file, &error))?;
-    if kind == Extension::Theme {
-        drop(Theme::parse(&text).map_err(Problem::Refused)?);
-    } else {
-        drop(Definition::parse(&text).map_err(Problem::Refused)?);
-    }
+    let text = fs::read_to_string(&file).map_err(|error| Problem::io(tr("read"), &file, &error))?;
+    let checked = match kind {
+        Extension::Theme => Theme::parse(&text).map(drop),
+        Extension::Locale => AppLocale::parse(&text).map(drop),
+        Extension::Language | Extension::Statusbar | Extension::Card | Extension::Tab | Extension::Filter => {
+            Definition::parse(&text).map(drop)
+        }
+    };
+    checked.map_err(Problem::Refused)?;
     Ok(text)
 }
 
 /// 讀出要裝的東西；不建置、不執行
 pub fn preview(context: &Context, spec: &str) -> Outcome<Preview> {
     let (name, market) = parse_spec(spec).map_err(Problem::Refused)?;
-    let known = marketplaces(context)?
-        .into_iter()
-        .find(|one| one.name == market)
-        .ok_or_else(|| Problem::Refused(format!("沒有市集 {market}（先 `plugin marketplace add`）")))?;
+    let known = marketplaces(context)?.into_iter().find(|one| one.name == market).ok_or_else(|| {
+        Problem::Refused(trf!("No marketplace {market} (run `plugin marketplace add` first)", market))
+    })?;
     let clone = clones(context).join(market);
     let found = listed(context, market)?
         .into_iter()
         .find(|one| one.name == name)
-        .ok_or_else(|| Problem::Refused(format!("市集 {market} 沒有 {name}")))?;
+        .ok_or_else(|| Problem::Refused(trf!("Marketplace {market} has no {name}", market, name)))?;
     let source = clone.join(&found.source);
     let inside =
         source.canonicalize().ok().zip(clone.canonicalize().ok()).is_some_and(|(one, top)| one.starts_with(top));
     if !inside {
-        return Err(Problem::Refused(format!("{} 不在 repo 裡", found.source)));
+        return Err(Problem::Refused(trf!("{source} is not inside the repo", source = found.source)));
     }
     refuse_cargo_configuration(&clone)?;
     let file = source.join(MANIFEST_FILE);
     if fs::symlink_metadata(&file).is_ok_and(|one| one.file_type().is_symlink()) {
-        return Err(Problem::Refused(format!("{MANIFEST_FILE} 是符號連結")));
+        return Err(Problem::Refused(trf!("{manifest_file} is a symbolic link", manifest_file = MANIFEST_FILE)));
     }
-    let manifest: Manifest =
-        read(&file)?.ok_or_else(|| Problem::Refused(format!("{} 裡沒有 {MANIFEST_FILE}", found.source)))?;
+    let manifest: Manifest = read(&file)?.ok_or_else(|| {
+        Problem::Refused(trf!("{source} has no {manifest_file}", source = found.source, manifest_file = MANIFEST_FILE))
+    })?;
     check(&manifest, name).map_err(Problem::Refused)?;
     if manifest.level == Level::Data {
         definition(&source, &manifest)?;
@@ -264,6 +314,10 @@ pub fn preview(context: &Context, spec: &str) -> Outcome<Preview> {
         commit,
         granted: Vec::new(),
         restore: false,
+        locale: String::new(),
+        messages: BTreeMap::new(),
     };
-    Ok(Preview { installed, source })
+    let own = locales::from_source(&clone, &source, &installed.manifest, locale::code());
+    let locale = own.ok().and_then(|text| PluginLocale::parse(&text).ok()).unwrap_or_default();
+    Ok(Preview { installed, locale, source })
 }

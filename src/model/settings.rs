@@ -4,6 +4,8 @@ use std::iter;
 
 use super::plugins;
 use crate::system::config::{Change, Config};
+use am_core::locale::{Msg, fixed, msg, tr};
+use am_core::trf;
 use am_market::external;
 
 /// Claude Code `--permission-mode` 接受的值
@@ -17,6 +19,8 @@ const MODELS: [&str; 4] = ["haiku", "sonnet", "opus", "fable"];
 pub const FILES_PREFIX: &str = "open.files.";
 /// 移除的 plugin
 pub const DISABLED: &str = "plugins.disabled";
+/// 某個外部 plugin 自己選的語言：`plugins.locales.<名稱>`
+pub const LOCALES_PREFIX: &str = "plugins.locales.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -36,31 +40,32 @@ pub enum Kind {
 #[derive(Debug, Clone, Copy)]
 pub struct Group {
     pub id: &'static str,
-    pub title: &'static str,
+    pub title: Msg,
     /// 底下的分頁；標題打開第一頁。空的是標題自己就是一頁
-    pub pages: &'static [(&'static str, &'static str)],
+    pub pages: &'static [(&'static str, Msg)],
 }
 
-const fn group(id: &'static str, title: &'static str, pages: &'static [(&'static str, &'static str)]) -> Group {
+const fn group(id: &'static str, title: Msg, pages: &'static [(&'static str, Msg)]) -> Group {
     Group { id, title, pages }
 }
 
 pub const GROUPS: [Group; 5] = [
-    group("agent", "Agent", &[("run", "背景執行"), ("commit", "Commit 訊息")]),
-    group("opening", "開啟方式", &[("terminal", "終端機"), ("open", "資料夾與檔案")]),
-    group("workspaces", "Workspaces", &[("roots", "匯入的資料夾"), ("worktree", "Worktree")]),
+    group("agent", fixed("Agent"), &[("run", msg("Background runs")), ("commit", msg("Commit messages"))]),
+    group("opening", msg("Open with"), &[("terminal", msg("Terminal")), ("open", msg("Folders and files"))]),
+    group("workspaces", fixed("Workspaces"), &[("roots", msg("Imported folders")), ("worktree", fixed("Worktree"))]),
     group(
         PLUGIN_GROUP,
-        "Plugins",
+        fixed("Plugins"),
         &[
-            ("core", "核心 plugin"),
-            ("hosting", "Git 倉庫"),
-            ("highlight", "語法上色"),
-            ("theme", "主題"),
-            ("market", "市集"),
+            ("core", msg("Core plugins")),
+            ("hosting", msg("Git hosting")),
+            ("highlight", msg("Syntax highlighting")),
+            ("theme", msg("Themes")),
+            ("locale", msg("Languages")),
+            ("market", msg("Marketplaces")),
         ],
     ),
-    group("about", "關於", &[]),
+    group("about", msg("About"), &[]),
 ];
 
 pub const PLUGIN_GROUP: &str = "plugins";
@@ -77,6 +82,7 @@ pub enum Section {
     Open,
     Commit,
     Theme,
+    Language,
 }
 
 impl Section {
@@ -88,6 +94,7 @@ impl Section {
             Self::Open => "open",
             Self::Commit => "commit",
             Self::Theme => "theme",
+            Self::Language => "locale",
         }
     }
 }
@@ -98,102 +105,133 @@ pub struct Setting {
     pub plugin: &'static str,
     pub key: &'static str,
     pub section: Section,
-    pub label: &'static str,
-    pub help: &'static str,
+    pub label: Msg,
+    pub help: Msg,
     pub kind: Kind,
 }
 
 const fn setting(
     (plugin, key): (&'static str, &'static str),
     section: Section,
-    label: &'static str,
-    help: &'static str,
+    label: Msg,
+    help: Msg,
     kind: Kind,
 ) -> Setting {
     Setting { plugin, key, section, label, help, kind }
 }
 
-pub const SETTINGS: [Setting; 16] = [
-    setting(("open-with", "terminal.app"), Section::Terminal, "終端機 App", "「終端機」以外的沒有實測過", Kind::App),
+pub const SETTINGS: [Setting; 17] = [
+    setting(
+        ("open-with", "terminal.app"),
+        Section::Terminal,
+        msg("Terminal app"),
+        msg("Anything other than “Terminal” has not been tested"),
+        Kind::App,
+    ),
     setting(
         ("open-with", "terminal.command"),
         Section::Terminal,
-        "自訂指令",
-        "一行一個參數，不經 shell，要包含 {script}。有填就取代上面的 App",
+        msg("Custom command"),
+        msg(
+            "One argument per line, not run through a shell; it has to contain {script}. Replaces the app above when set",
+        ),
         Kind::List,
     ),
-    setting(("agent", "claude.program"), Section::Run, "claude 執行檔", "名稱或路徑", Kind::Text),
-    setting(("agent", "claude.model"), Section::Run, "模型", "空的時候照 Claude Code 自己的設定", Kind::Text),
+    setting(("agent", "claude.program"), Section::Run, msg("claude executable"), msg("A name or a path"), Kind::Text),
+    setting(
+        ("agent", "claude.model"),
+        Section::Run,
+        msg("Model"),
+        msg("Follows Claude Code's own settings when empty"),
+        Kind::Text,
+    ),
     setting(
         ("agent", "claude.effort"),
         Section::Run,
-        "Effort",
-        "思考的力度；空的時候照 Claude Code 自己的設定",
+        fixed("Effort"),
+        msg("How hard to think; follows Claude Code's own settings when empty"),
         Kind::Suggestions(&EFFORTS),
     ),
     setting(
         ("agent", "claude.permission_mode"),
         Section::Run,
-        "背景執行的權限模式",
-        "需要確認的動作怎麼處理見「需要確認時」",
+        msg("Permission mode for background runs"),
+        msg("How actions that need permission are handled is set in “When permission is needed”"),
         Kind::Choice(&PERMISSION_MODES),
     ),
     setting(
         ("agent", "claude.when_denied"),
         Section::Run,
-        "需要確認時",
-        "ask：背景執行停著，在 session 頁按允許或拒絕；terminal：自動開終端機接手（多花一輪額度）；notice：拒絕後只提醒",
+        msg("When permission is needed"),
+        msg(
+            "ask: the background run waits, and you allow or deny it on the session page; terminal: opens a terminal to take over (uses one more round of quota); notice: denies it and only tells you",
+        ),
         Kind::Choice(&WHEN_DENIED),
     ),
     setting(
         ("agent", "claude.on_limit"),
         Section::Run,
-        "額度用完時",
-        "resume：等額度重置後自動接著做（按停止可取消）；notice：停下來",
+        msg("When the quota runs out"),
+        msg("resume: continues by itself once the quota resets (press Stop to cancel); notice: stops"),
         Kind::Choice(&ON_LIMIT),
     ),
     setting(
         ("agent", "claude.entrypoint"),
         Section::Run,
-        "回報的呼叫端",
-        "default：claude -p 照舊回報 sdk-cli，有回報指出 5 小時額度扣得比較快。agent-management：改用本程式名稱；這是沒有文件的做法，Anthropic 未表態",
+        msg("Reported client"),
+        msg(
+            "default: claude -p keeps reporting sdk-cli, which some report uses up the 5-hour quota faster. agent-management: reports this app's name instead; this is undocumented, and Anthropic has not commented on it",
+        ),
         Kind::Choice(&ENTRYPOINTS),
     ),
     setting(
         ("agent", "claude.extra_args"),
         Section::Run,
-        "額外參數",
-        "一行一個，每次啟動 claude 都加上。例：--allowedTools 與 Bash(cargo *) 各一行",
+        msg("Extra arguments"),
+        msg("One per line, added every time claude starts. For example --allowedTools and Bash(cargo *) on two lines"),
         Kind::List,
     ),
-    setting(("open-with", "open.folder"), Section::Open, "資料夾", "右側欄文件分頁「開啟資料夾」用的 App", Kind::App),
+    setting(
+        ("open-with", "open.folder"),
+        Section::Open,
+        msg("Folders"),
+        msg("The app used by “Open folder” in the Files tab of the right sidebar"),
+        Kind::App,
+    ),
     setting(
         ("open-with", "open.text"),
         Section::Open,
-        "純文字檔",
-        "沒有指定副檔名的 App 時，用它開純文字檔；空的照系統預設",
+        msg("Plain text files"),
+        msg("Opens plain text files when no app is set for the extension; follows the system default when empty"),
         Kind::App,
     ),
-    setting(("open-with", "open.diff"), Section::Open, "Diff", "給之後的檢視功能用", Kind::App),
+    setting(("open-with", "open.diff"), Section::Open, fixed("Diff"), msg("For a viewer to come"), Kind::App),
     setting(
         ("theme", "appearance.theme"),
         Section::Theme,
-        "主題",
-        "default 或裝好的主題 plugin 的名稱；在「主題」頁挑",
+        msg("Theme"),
+        msg("default, or the name of an installed theme plugin; pick one on the Themes page"),
+        Kind::Text,
+    ),
+    setting(
+        ("locale", "appearance.language"),
+        Section::Language,
+        msg("Language"),
+        msg("default (English), or the name of an installed language plugin; pick one on the Languages page"),
         Kind::Text,
     ),
     setting(
         ("ai-commit", "commit.model"),
         Section::Commit,
-        "模型",
-        "產生 commit message 用的模型",
+        msg("Model"),
+        msg("The model that writes commit messages"),
         Kind::Suggestions(&MODELS),
     ),
     setting(
         ("ai-commit", "commit.prompt"),
         Section::Commit,
-        "提示詞",
-        "給模型的寫法要求；diff 與最近的標題會附在後面",
+        msg("Prompt"),
+        msg("What you ask of the message; the diff and recent subjects are added after it"),
         Kind::Multiline,
     ),
 ];
@@ -216,10 +254,14 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
         "open.text" => one(&config.open.text),
         "open.diff" => one(&config.open.diff),
         "commit.model" => one(&config.commit.model),
-        "commit.prompt" => one(&config.commit.prompt),
+        "commit.prompt" => one(config.commit.prompt()),
         "appearance.theme" => one(&config.appearance.theme),
+        "appearance.language" => one(&config.appearance.language),
         DISABLED => config.plugins.disabled.clone(),
         _ => {
+            if let Some(name) = key.strip_prefix(LOCALES_PREFIX) {
+                return config.plugins.locales.get(name).map_or_default(|code| one(code));
+            }
             let extension = key.strip_prefix(FILES_PREFIX).unwrap_or_default();
             config.open.files.get(extension).map_or_default(|app| one(app))
         }
@@ -230,12 +272,19 @@ fn kind_of(key: &str) -> Result<Kind, String> {
     if key == DISABLED {
         return Ok(Kind::List);
     }
+    if key.strip_prefix(LOCALES_PREFIX).is_some_and(external::valid_name) {
+        return Ok(Kind::Text);
+    }
     if let Some(extension) = key.strip_prefix(FILES_PREFIX) {
         let valid = !extension.is_empty() && extension.chars().all(|one| one.is_ascii_alphanumeric());
-        return if valid { Ok(Kind::App) } else { Err(format!("副檔名只能是英數字：{extension}")) };
+        return if valid {
+            Ok(Kind::App)
+        } else {
+            Err(trf!("An extension can only use letters and digits: {extension}", extension))
+        };
     }
     let found = SETTINGS.iter().find(|one| one.key == key);
-    found.map(|one| one.kind).ok_or_else(|| format!("沒有這個設定：{key}（`config list` 列出全部）"))
+    found.map(|one| one.kind).ok_or_else(|| trf!("No such setting: {key} (`config list` shows all of them)", key))
 }
 
 /// 檢查鍵與值。`values` 是 `None` 代表回到預設
@@ -245,9 +294,11 @@ pub fn change(key: &str, values: Option<Vec<String>>) -> Result<Change, String> 
         match (kind, given.as_slice()) {
             (Kind::List, _) | (Kind::Text | Kind::App | Kind::Multiline | Kind::Suggestions(_), [_]) => {}
             (Kind::Choice(choices), [value]) if choices.contains(&value.as_str()) => {}
-            (Kind::Choice(choices), _) => return Err(format!("{key} 只能是：{}", choices.join("、"))),
+            (Kind::Choice(choices), _) => {
+                return Err(trf!("{key} can only be: {choices}", key, choices = choices.join(tr(", "))));
+            }
             (Kind::Text | Kind::App | Kind::Multiline | Kind::Suggestions(_), _) => {
-                return Err(format!("{key} 要剛好一個值"));
+                return Err(trf!("{key} takes exactly one value", key));
             }
         }
     }
@@ -258,7 +309,7 @@ pub fn change(key: &str, values: Option<Vec<String>>) -> Result<Change, String> 
             .flatten()
             .find(|id| (plugins::exists(id) && !plugins::removable(id)) || !external::valid_name(id))
     {
-        return Err(format!("這個 plugin 不能移除或不存在：{bad}"));
+        return Err(trf!("This plugin cannot be removed or does not exist: {bad}", bad));
     }
     Ok(Change { key: key.to_owned(), values, list: kind == Kind::List })
 }
@@ -278,12 +329,12 @@ mod tests {
             assert!(plugins::exists(setting.plugin), "{}", setting.key);
         }
         let cases = [
-            ("claude.permission_mode", vec!["yolo"], "只能是"),
-            ("claude.model", vec!["a", "b"], "剛好一個"),
-            ("open.files.a.b", vec!["x"], "英數字"),
-            ("nope", vec!["x"], "沒有這個設定"),
-            ("plugins.tags.todo", vec!["x"], "沒有這個設定"),
-            ("plugins.disabled", vec!["agent"], "不能移除"),
+            ("claude.permission_mode", vec!["yolo"], "can only be"),
+            ("claude.model", vec!["a", "b"], "exactly one"),
+            ("open.files.a.b", vec!["x"], "letters"),
+            ("nope", vec!["x"], "No such setting"),
+            ("plugins.tags.todo", vec!["x"], "No such setting"),
+            ("plugins.disabled", vec!["agent"], "cannot be removed"),
         ];
         for (key, given, reason) in cases {
             let given = given.into_iter().map(str::to_owned).collect();

@@ -28,7 +28,9 @@ use crate::model::session::queue;
 use crate::model::workspace::Workspace;
 use crate::model::workspace::tree::{self, Item, Line, Snapshot};
 use am_chat::approval::Ask;
+use am_core::locale::tr;
 use am_core::problem::Outcome;
+use am_core::trf;
 use am_plugin::Target;
 
 fn text(path: &Path) -> SharedString {
@@ -72,9 +74,10 @@ fn detail(shown: Shown) -> Detail {
     let mut detail = Detail {
         id: session.id.as_str().into(),
         title: session.title.as_str().into(),
-        state: state.label().into(),
-        model: if model.is_empty() { "預設".into() } else { model.into() },
-        effort: if effort.is_empty() { "預設".into() } else { effort.into() },
+        state: if matches!(state, State::Idle | State::Running | State::Done) { "" } else { state.label() }.into(),
+        idle: state == State::Idle,
+        model: model.into(),
+        effort: effort.into(),
         running: matches!(state, State::Running | State::WaitingLimit | State::Asking),
         in_terminal: state == State::InTerminal,
         ..Detail::default()
@@ -174,30 +177,33 @@ pub fn compute(
         })
         .collect();
     let lines = filter::run(context, lines, search)?;
-    let detail =
-        if let Some((session, state)) = sessions.into_iter().find(|(one, _)| selected == session_key(&one.id)) {
-            let log = match state {
-                State::Failed => context.store.log_tail(&session.id),
-                State::WaitingLimit => context.store.waiting_until(&session.id).map_or_default(|until| {
-                    format!("用量上限，{} 之後自動接著做；不想等就按停止。", usage::clock(until))
-                }),
-                State::NeedsApproval => context.store.approval_notice(&session.id),
-                State::Asking | State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => {
-                    String::new()
-                }
-            };
-            let config = claude::config_directory(&context.local.home);
-            let page = conversations.page(context, &config, &session.id, state);
-            let inherited = actions::config_for(context, &session.directory).claude;
-            let chosen = claude::for_session(&inherited, &session);
-            let model = chosen.model.unwrap_or_default();
-            let queued = queue::load(&context.store, &session.id)?;
-            let queued = queued.iter().map(waiting::row).collect();
-            let ask = approval::pending(context, &session.id);
-            Some(Shown { session, state, log, page, model, effort: chosen.effort, queued, ask })
-        } else {
-            None
+    let detail = if let Some((session, state)) = sessions.into_iter().find(|(one, _)| selected == session_key(&one.id))
+    {
+        let log = match state {
+            State::Failed => context.store.log_tail(&session.id),
+            State::WaitingLimit => context.store.waiting_until(&session.id).map_or_default(|until| {
+                trf!(
+                    "Usage limit reached; it continues by itself after {until}. Press Stop if you do not want to wait.",
+                    until = usage::clock(until)
+                )
+            }),
+            State::NeedsApproval => context.store.approval_notice(&session.id),
+            State::Asking | State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => {
+                String::new()
+            }
         };
+        let config = claude::config_directory(&context.local.home);
+        let page = conversations.page(context, &config, &session.id, state);
+        let inherited = actions::config_for(context, &session.directory).claude;
+        let chosen = claude::for_session(&inherited, &session);
+        let model = chosen.model.unwrap_or_default();
+        let queued = queue::load(&context.store, &session.id)?;
+        let queued = queued.iter().map(waiting::row).collect();
+        let ask = approval::pending(context, &session.id);
+        Some(Shown { session, state, log, page, model, effort: chosen.effort, queued, ask })
+    } else {
+        None
+    };
     Ok(Frame { lines, roots: workspace.roots, selected, detail, all_targets })
 }
 
@@ -264,7 +270,7 @@ pub fn place(window: &AppWindow, gui: &Gui) -> Outcome<Vec<Option<PathBuf>>> {
 /// `child` 可以改掛的位置：第一項是自己的 repo，不含自己與自己的子 worktree
 fn fill_parents(window: &AppWindow, snapshot: &Snapshot, workspace: &Workspace, child: &Path) -> Vec<Option<PathBuf>> {
     let mut parents = vec![None];
-    let mut labels = vec![SharedString::from("自己的 repo 底下")];
+    let mut labels = vec![SharedString::from(tr("Under its own repo"))];
     let mut current = 0;
     for (owner, worktrees) in &snapshot.worktrees {
         for one in worktrees.iter().filter(|one| !workspace.descends_from(&one.path, child)) {
@@ -298,6 +304,6 @@ mod tests {
         }
         let mut replaced = false;
         sync(&ModelRc::default(), vec![1], PartialEq::eq, |_| replaced = true);
-        assert!(replaced, "預設的清單改不了，整份換");
+        assert!(replaced, "預設的清單改不了, 整份換");
     }
 }

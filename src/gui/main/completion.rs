@@ -16,6 +16,7 @@ use crate::actions::commands;
 use crate::gui::Gui;
 use crate::gui::ui::{AppWindow, Completion, Insert};
 use am_chat::completion::{Kind, Trigger, apply, detect, rank};
+use am_core::locale::tr;
 use am_explorer::files;
 
 /// 背景查到的結果
@@ -70,11 +71,11 @@ fn close(gui: &Gui) {
 
 fn show_commands(gui: &Gui, trigger: &Trigger, directory: &PathBuf) {
     match gui.completion.commands.borrow().get(directory) {
-        None => show(gui, "查詢指令中…", Vec::new()),
+        None => show(gui, tr("Looking up commands…"), Vec::new()),
         Some(Err(reason)) => show(gui, reason, Vec::new()),
         Some(Ok(all)) => {
             let found = rank(all, &trigger.query);
-            show(gui, if found.is_empty() { "沒有符合的指令" } else { "指令" }, found);
+            show(gui, if found.is_empty() { tr("No matching commands") } else { tr("Commands") }, found);
         }
     }
 }
@@ -122,7 +123,7 @@ pub fn apply_results(gui: &Gui) {
     while let Ok(found) = gui.completion.results.1.try_recv() {
         match found {
             Found::Files(generation, files) if generation == gui.completion.generation.get() => {
-                show(gui, if files.is_empty() { "沒有符合的檔案" } else { "檔案" }, files);
+                show(gui, if files.is_empty() { tr("No matching files") } else { tr("Files") }, files);
             }
             Found::Files(..) => {}
             Found::Commands(directory, list) => {

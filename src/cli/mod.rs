@@ -1,26 +1,31 @@
 //! 參數解析與分派；邏輯在 `actions/`。每個視窗操作都有對應的命令（docs/cli.md）。
 
 mod app;
+#[cfg(test)]
+mod messages;
 mod output;
 mod work;
 
 use std::path::PathBuf;
 
-use clap::{Parser, Subcommand};
+use clap::builder::StyledStr;
+use clap::{Arg, Command, CommandFactory as _, FromArgMatches as _, Parser, Subcommand};
 
 use crate::actions::inspect::open_file;
 use crate::actions::{Context, plugins};
 use crate::gui;
+use am_core::locale::lookup;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_forge::Forge;
-use app::{panel, plugin, probe, settings, system, theme, usage};
+use app::{language, panel, plugin, probe, settings, system, theme, usage};
 use output::Output;
 use work::{approval, fileops, forge, inspect, quick, session, todo, workspace};
 
 #[derive(Debug, Parser)]
-#[command(name = "agent-management", version, about = "管理 Claude Code 的 agent session 與 worktree")]
+#[command(name = "agent-management", version, about = "Manage Claude Code agent sessions and worktrees")]
 pub struct Cli {
-    /// 輸出 JSON（給程式與 AI 讀）
+    /// Print JSON (for programs and AI)
     #[arg(long, global = true)]
     json: bool,
     #[command(subcommand)]
@@ -29,83 +34,83 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Action {
-    /// 匯入的根資料夾
+    /// Imported root folders
     #[command(subcommand)]
     Root(workspace::Root),
-    /// worktree
+    /// Worktrees
     #[command(subcommand)]
     Worktree(workspace::Worktree),
-    /// 顯示資料夾、repo、worktree 與 session 的樹
+    /// Show the tree of folders, repos, worktrees and sessions
     Tree {
-        /// 只列名稱含這段文字的項目與它們的上層（同側欄的搜尋框）
+        /// Only items whose name contains this text, and their parents (like the search box in the sidebar)
         #[arg(long)]
         filter: Option<String>,
-        /// 只列符合條件的（可重複；待辦的幾項、plugin 的幾項各自任一項符合，不同組之間都要符合）：`repos`、`sessions`、`todo`、`todo:<類型>`、`plugin:<名稱>`
+        /// Only matching items (repeatable; any one of the to-do filters and any one of the plugin filters has to match, and different groups all have to match): `repos`, `sessions`, `todo`, `todo:<type>`, `plugin:<name>`
         #[arg(long)]
         only: Vec<String>,
     },
-    /// 開新 session；有任務內容就在背景執行（沒信任過的資料夾改開終端機），沒有就只建立
+    /// Start a session; with a task it runs in the background (in a terminal if the folder is not trusted yet), without one it is only created
     New(session::New),
-    /// 列出 session
+    /// List sessions
     List,
-    /// 顯示一個 session 的回報；加 `--turns` 或 `--turn N` 看每一問與回覆
+    /// Show the report of a session; `--turns` or `--turn N` shows its turns and replies
     Show(session::Show),
-    /// 給既有的 session 下一段指示
+    /// Give an existing session its next instruction
     Send {
         id: String,
         prompt: String,
-        /// 附帶檔案或圖片（可以重複）
+        /// Attach a file or image (repeatable)
         #[arg(long)]
         attach: Vec<PathBuf>,
     },
-    /// 看排隊中的訊息（agent 還在跑時 `send` 的）
+    /// Show queued messages (from `send` while the agent was running)
     Queue {
         id: String,
         #[command(flatten)]
         change: session::QueueChange,
     },
-    /// 在終端機用 resume 接手
+    /// Take over in a terminal with resume
     Open {
         id: String,
-        /// agent 還在跑時先停掉
+        /// Stop the agent first if it is running
         #[arg(long)]
         stop: bool,
     },
-    /// 停止背景執行
+    /// Stop a background run
     Stop { id: String },
     #[command(flatten)]
     Answer(session::Decision),
-    /// 移除 session 的紀錄與快照（工作目錄不動）
+    /// Remove the record and snapshots of a session (the working folder stays)
     Rm { id: String },
-    /// 列出資料夾裡 Claude Code 做過的對話（含不是從本程式開的），可用 `adopt` 接續
+    /// List the Claude Code conversations of a folder (also those not started here); continue one with `adopt`
     History {
-        /// 資料夾、repo 或 worktree；省略時用目前的資料夾
+        /// Folder, repo or worktree; the current folder when omitted
         #[arg(long)]
         dir: Option<PathBuf>,
-        /// 最多列幾段
+        /// How many to list at most
         #[arg(short = 'n', long, default_value_t = 30)]
         limit: usize,
     },
-    /// 把 `history` 列出的一段歷史對話移到垃圾桶（Claude Code 的 resume 清單也會少掉它）
+    /// Move a conversation listed by `history` to the Trash (it also leaves Claude Code's resume list)
     Forget {
         id: String,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 把一段歷史對話納入管理（出現在側欄），之後用 `send`、`open` 接續
+    /// Manage a past conversation here (it appears in the sidebar), then continue it with `send` or `open`
     Adopt {
-        /// 對話 id（`history` 列出的）
+        /// Conversation id (listed by `history`)
         id: String,
         #[arg(long)]
         dir: Option<PathBuf>,
         #[arg(long)]
         title: Option<String>,
     },
-    /// 把一段回報送給開發本程式的 session（點選標記的「送出」）：本程式 repo 第一個 worktree 最上面的 session
+    /// Send a report to the session that develops this app (“Send” in the picker): the topmost session in the first worktree of this app's repo
     Report { text: String },
-    /// 改 session 的標題
+    /// Rename a session
     Rename { id: String, title: String },
-    /// 設定這個 session 自己的模型與 effort（空字串清掉、改回設定；下一次啟動才生效）；不帶旗標只列出目前的
+    /// Set the model and effort of this session (an empty string goes back to the settings; takes effect on the next start); without flags, only show the current ones
     Options {
         id: String,
         #[arg(long)]
@@ -113,75 +118,78 @@ enum Action {
         #[arg(long)]
         effort: Option<String>,
     },
-    /// 列出 session 每次送出訊息前的快照與那一回合的改動（有改動的給 commit，用 `show <hash>` 看）
+    /// List the snapshots taken before each message of a session and what that turn changed (changed ones come with a commit for `show <hash>`)
     Snapshots { id: String },
-    /// 用設定的 App 開資料夾
+    /// Open a folder with the app from the settings
     Folder { path: PathBuf },
-    /// 把資料夾的完整路徑放進剪貼簿
+    /// Copy the full path of a folder to the clipboard
     CopyPath { path: PathBuf },
-    /// 在資料夾開一個單純的終端機（不是 session）
+    /// Open a plain terminal in a folder (not a session)
     Terminal { path: Option<PathBuf> },
-    /// 用設定的 App 開檔案
+    /// Open a file with the app from the settings
     OpenFile { path: PathBuf },
-    /// 資料夾的待辦清單
+    /// To-do list of a folder
     #[command(subcommand)]
     Todo(todo::Todo),
-    /// 快速指令：存起來的終端機指令、背景指令與給 agent 的話，可以排程
+    /// Quick commands: saved terminal commands, background commands and agent prompts, which can be scheduled
     #[command(subcommand)]
     Quick(quick::Quick),
-    /// 等待核可的項目：agent 提出要送到外面的事，使用者核可後才送
+    /// Items waiting for approval: things an agent wants to send out, sent only after you approve them
     #[command(subcommand)]
     Approval(approval::Approval),
-    /// 檔案與資料夾的新增、改名、移動、刪除（移到垃圾桶）
+    /// Create, rename, move and delete files and folders (deleting moves them to the Trash)
     #[command(subcommand)]
     File(fileops::File),
-    /// 檔案樹與 git 狀態
+    /// File tree and git status
     Files(inspect::Files),
-    /// GitHub 的 pull request 與 issue
+    /// GitHub pull requests and issues
     #[command(subcommand)]
     Github(forge::Host),
-    /// GitLab 的 merge request 與 issue
+    /// GitLab merge requests and issues
     #[command(subcommand)]
     Gitlab(forge::Host),
-    /// 搜尋資料夾裡的檔案內容
+    /// Search the contents of files in a folder
     Search(inspect::Search),
-    /// 狀態、diff、暫存與 commit
+    /// Status, diffs, staging and commits
     #[command(subcommand)]
     Git(inspect::Git),
-    /// 看與改設定
+    /// View and change settings
     Config {
-        /// 看與改某個資料夾的設定（不帶是全域）
+        /// View and change the settings of a folder (global when omitted)
         #[arg(long, global = true)]
         dir: Option<PathBuf>,
         #[command(subcommand)]
         action: settings::Config,
     },
-    /// token 用量（讀本機的 Claude Code 對話紀錄）
+    /// Token usage (read from the Claude Code conversations on this computer)
     Usage {
-        /// 看最近幾天
+        /// How many recent days to show
         #[arg(long, default_value_t = 14)]
         days: u16,
     },
-    /// 系統效能（CPU、記憶體、磁碟、網路、電池）
+    /// System performance (CPU, memory, disk, network, battery)
     System {
-        /// 改成打開「活動監視器」
+        /// Open Activity Monitor instead
         #[arg(long)]
         activity_monitor: bool,
     },
-    /// 資料夾裡可以用的 claude 指令（輸入框打 `/` 列的那些）
+    /// Claude commands available in a folder (what typing `/` in the input box lists)
     Commands {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 本程式的 plugin：功能清單、tag 與設定
+    /// Plugins of this app: features, tags and settings
     #[command(subcommand)]
     Plugin(plugin::Plugin),
-    /// 主題：列出、換一個、看全部顏色
+    /// Themes: list, switch, show all colors
     #[command(subcommand)]
     Theme(theme::Theme),
-    /// 列出本程式在電腦上的位置
+    /// Language of the app: list, switch
+    #[command(subcommand)]
+    Language(language::Language),
+    /// List where this app keeps its files on this computer
     Paths,
-    /// 操作開著的視窗
+    /// Control the open window
     #[command(subcommand)]
     Ui(panel::Ui),
     #[command(hide = true)]
@@ -199,66 +207,89 @@ enum Action {
     },
 }
 
-pub fn run(cli: Cli) -> Outcome {
+/// 說明文字換成現在的語系
+fn translated(command: Command) -> Command {
+    let text = |found: Option<&StyledStr>| found.map(ToString::to_string).map(|one| look_up(&one));
+    let (about, long_about) = (text(command.get_about()), text(command.get_long_about()));
+    let command = command.mut_args(|arg| {
+        let (help, long) = (text(arg.get_help()), text(arg.get_long_help()));
+        let arg = help.into_iter().fold(arg, Arg::help);
+        long.into_iter().fold(arg, Arg::long_help)
+    });
+    let command = about.into_iter().fold(command, Command::about);
+    long_about.into_iter().fold(command, Command::long_about).mut_subcommands(translated)
+}
+
+fn look_up(source: &str) -> String {
+    lookup("", source).unwrap_or(source).to_owned()
+}
+
+/// 解析參數；不對就印出說明並結束
+pub fn parse() -> Cli {
+    let matches = translated(Cli::command()).get_matches();
+    Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit())
+}
+
+/// `problem` 是設定檔讀不進來的原因：改設定的命令那時也要能用
+pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
     let output = Output::new(cli.json);
-    // 改設定的命令要在設定檔寫壞時也能用
-    let (context, problem) = Context::load_lenient()?;
     // hook 每次 agent 停下都跑，不做搬移
     let migration = match cli.command {
         Some(Action::Hook { .. }) => None,
         _ => context.store.migrate().err(),
     };
     let Some(action) = cli.command else {
-        return gui::run(context, problem.or(migration));
+        return gui::run(context.clone(), problem.or(migration));
     };
     start_check(&action, problem, migration)?;
-    require_plugin(&context, &action)?;
+    require_plugin(context, &action)?;
     match action {
-        Action::Root(action) => workspace::root(&context, output, action),
-        Action::Worktree(action) => workspace::worktree(&context, output, action),
-        Action::Tree { filter, only } => workspace::tree(&context, output, filter.as_deref(), &only),
-        Action::New(new) => session::new(&context, output, new),
-        Action::List => session::list(&context, output),
-        Action::Show(args) => session::show(&context, output, &args),
-        Action::Send { id, prompt, attach } => session::send(&context, output, &id, &prompt, &attach),
-        Action::Queue { id, change } => session::queue(&context, output, &id, change),
-        Action::Open { id, stop } => session::open(&context, &id, stop),
-        Action::Stop { id } => session::stop(&context, &id),
-        Action::Answer(action) => session::answer(&context, action),
-        Action::Rm { id } => session::remove(&context, &id),
-        Action::History { dir, limit } => session::history(&context, output, dir, limit),
-        Action::Forget { id, dir } => session::forget(&context, &id, dir),
-        Action::Adopt { id, dir, title } => session::adopt(&context, output, &id, dir, title.as_deref()),
-        Action::Report { text } => session::report(&context, output, &text),
-        Action::Rename { id, title } => session::rename(&context, output, &id, &title),
-        Action::Snapshots { id } => session::snapshots(&context, output, &id),
+        Action::Root(action) => workspace::root(context, output, action),
+        Action::Worktree(action) => workspace::worktree(context, output, action),
+        Action::Tree { filter, only } => workspace::tree(context, output, filter.as_deref(), &only),
+        Action::New(new) => session::new(context, output, new),
+        Action::List => session::list(context, output),
+        Action::Show(args) => session::show(context, output, &args),
+        Action::Send { id, prompt, attach } => session::send(context, output, &id, &prompt, &attach),
+        Action::Queue { id, change } => session::queue(context, output, &id, change),
+        Action::Open { id, stop } => session::open(context, &id, stop),
+        Action::Stop { id } => session::stop(context, &id),
+        Action::Answer(action) => session::answer(context, action),
+        Action::Rm { id } => session::remove(context, &id),
+        Action::History { dir, limit } => session::history(context, output, dir, limit),
+        Action::Forget { id, dir } => session::forget(context, &id, dir),
+        Action::Adopt { id, dir, title } => session::adopt(context, output, &id, dir, title.as_deref()),
+        Action::Report { text } => session::report(context, output, &text),
+        Action::Rename { id, title } => session::rename(context, output, &id, &title),
+        Action::Snapshots { id } => session::snapshots(context, output, &id),
         Action::Options { id, model, effort } => {
-            session::options(&context, output, &id, model.as_deref(), effort.as_deref())
+            session::options(context, output, &id, model.as_deref(), effort.as_deref())
         }
-        Action::Folder { path } => workspace::folder(&context, &path),
-        Action::Terminal { path } => workspace::terminal(&context, path),
+        Action::Folder { path } => workspace::folder(context, &path),
+        Action::Terminal { path } => workspace::terminal(context, path),
         Action::CopyPath { path } => workspace::copy_path(output, &path),
-        Action::OpenFile { path } => open_file(&context, &path),
-        Action::Todo(action) => todo::run(&context, output, action),
-        Action::Quick(action) => quick::run(&context, output, action),
-        Action::Approval(action) => approval::run(&context, output, action),
+        Action::OpenFile { path } => open_file(context, &path),
+        Action::Todo(action) => todo::run(context, output, action),
+        Action::Quick(action) => quick::run(context, output, action),
+        Action::Approval(action) => approval::run(context, output, action),
         Action::File(action) => fileops::run(output, action),
-        Action::Github(action) => forge::run(&context, output, Forge::GitHub, action),
-        Action::Gitlab(action) => forge::run(&context, output, Forge::GitLab, action),
+        Action::Github(action) => forge::run(context, output, Forge::GitHub, action),
+        Action::Gitlab(action) => forge::run(context, output, Forge::GitLab, action),
         Action::Files(args) => inspect::files(output, args),
         Action::Search(args) => inspect::search(output, args),
-        Action::Git(action) => inspect::git(&context, output, action),
-        Action::Config { dir, action } => settings::config(&context, output, action, dir.as_deref()),
-        Action::Usage { days } => usage::show(&context, output, days),
+        Action::Git(action) => inspect::git(context, output, action),
+        Action::Config { dir, action } => settings::config(context, output, action, dir.as_deref()),
+        Action::Usage { days } => usage::show(context, output, days),
         Action::System { activity_monitor } => system::show(output, activity_monitor),
-        Action::Commands { dir } => session::commands(&context, output, dir),
-        Action::Plugin(action) => plugin::run(&context, output, action),
-        Action::Theme(action) => theme::run(&context, output, action),
-        Action::Paths => settings::paths(&context, output),
-        Action::Ui(action) => panel::ui(&context, action),
-        Action::Probe => probe::probe(&context, output),
-        Action::Run { id } => session::run(&context, &id),
-        Action::Attach { id } => session::attach(&context, &id),
+        Action::Commands { dir } => session::commands(context, output, dir),
+        Action::Plugin(action) => plugin::run(context, output, action),
+        Action::Language(action) => language::run(context, output, action),
+        Action::Theme(action) => theme::run(context, output, action),
+        Action::Paths => settings::paths(context, output),
+        Action::Ui(action) => panel::ui(context, action),
+        Action::Probe => probe::probe(context, output),
+        Action::Run { id } => session::run(context, &id),
+        Action::Attach { id } => session::attach(context, &id),
         Action::Hook { .. } => Ok(()),
     }
 }
@@ -266,7 +297,7 @@ pub fn run(cli: Cli) -> Outcome {
 /// 搬移失敗只警告；設定檔壞了的話，除了修設定的命令以外都不做
 fn start_check(action: &Action, problem: Option<Problem>, migration: Option<Problem>) -> Outcome {
     if let Some(failure) = migration {
-        Output::warn(&format!("舊資料搬移失敗：{failure}"));
+        Output::warn(&trf!("Could not migrate old data: {failure}", failure));
     }
     match problem {
         Some(problem) if !matches!(action, Action::Config { .. } | Action::Paths | Action::Hook { .. }) => Err(problem),

@@ -1,0 +1,128 @@
+// 設定的「語系」分頁：英文與裝好的語系 plugin，挑一個；其他 plugin 自己的語言；要重新啟動才生效的提示
+
+import { Settings } from "state.slint";
+import { Divider } from "row.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Card } from "../../controls/card.slint";
+import { Body, Caption } from "../../controls/field.slint";
+import { Select } from "../../controls/select.slint";
+import { DisabledPlugins, Installable } from "offers.slint";
+
+export component LocalesSection inherits VerticalLayout {
+    spacing: Theme.space-s;
+    Caption {
+        text: @tr("The language of the whole app, the command line included. English is built in; the others are data plugins that run no code; install them below.");
+    }
+    Card {
+        VerticalLayout {
+            for row[index] in Settings.locales: VerticalLayout {
+                if index > 0: Divider { }
+                HorizontalLayout {
+                    padding: 12px;
+                    padding-left: 16px;
+                    spacing: Theme.space-m;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        Body { text: row.title; }
+                        Caption { text: row.code; }
+                    }
+                    if row.removable: ActionButton {
+                        text: @tr("Uninstall");
+                        kind: ButtonStyle.danger;
+                        enabled: !Settings.market-busy;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { Settings.uninstall-plugin(row.id); }
+                    }
+                    ActionButton {
+                        text: row.current ? @tr("In use") : @tr("Apply");
+                        kind: row.current ? ButtonStyle.ghost : ButtonStyle.primary;
+                        enabled: !row.current;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { Settings.use-locale(row.id); }
+                    }
+                }
+            }
+        }
+    }
+    // 其他 plugin 的翻譯要另外下載
+    if Settings.untranslated != "": Card {
+        HorizontalLayout {
+            padding: 12px;
+            padding-left: 16px;
+            spacing: Theme.space-m;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Body { text: @tr("Translations of other plugins"); }
+                Caption { text: @tr("Available in this language but not downloaded: {}", Settings.untranslated); }
+            }
+            ActionButton {
+                text: @tr("Download all");
+                y: (parent.height - self.height) / 2;
+                clicked => { Settings.download-translations(); }
+            }
+        }
+    }
+    DisabledPlugins { }
+    Installable { }
+}
+
+// 一個外部 plugin 的語言：跟著 App 或自己選，市集有的才能下載
+export component PluginLanguages inherits Card {
+    VerticalLayout {
+        padding: 12px;
+        padding-left: 16px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: Theme.space-m;
+            Body {
+                text: @tr("Language");
+                font-weight: 500;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            Select {
+                width: 220px;
+                model: Settings.plugin-languages;
+                current-index: Settings.plugin-language;
+                selected => { Settings.use-plugin-language(self.current-index); }
+            }
+        }
+        if Settings.translations.length == 0: Caption {
+            text: @tr("The marketplace has no translations for it.");
+        }
+        for one in Settings.translations: HorizontalLayout {
+            spacing: Theme.space-m;
+            Body {
+                text: one.title;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            ActionButton {
+                text: one.downloaded ? @tr("Remove") : @tr("Download");
+                kind: one.downloaded ? ButtonStyle.danger : ButtonStyle.normal;
+                clicked => { Settings.set-translation(one.code, !one.downloaded); }
+            }
+        }
+    }
+}
+
+// 說明檔寫了要重新啟動的 plugin 改過：視窗還是原來的樣子
+export component RestartCard inherits Card {
+    HorizontalLayout {
+        padding: 12px;
+        padding-left: 16px;
+        spacing: Theme.space-m;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Body { text: @tr("Restart to apply"); }
+            Caption { text: @tr("Takes effect after a restart: {}", Settings.waiting); }
+        }
+        ActionButton {
+            text: @tr("Restart");
+            kind: ButtonStyle.primary;
+            y: (parent.height - self.height) / 2;
+            clicked => { Settings.restart(); }
+        }
+    }
+}

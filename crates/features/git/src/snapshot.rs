@@ -6,8 +6,10 @@ use std::fs;
 use std::path::Path;
 use std::process;
 
+use am_core::locale::tr;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 const REF_ROOT: &str = "refs/agent-management";
 const IDENTITY: [(&str, &str); 4] = [
@@ -31,7 +33,7 @@ pub struct Snapshot {
 }
 
 fn git(top: &Path, environment: &[(&str, &OsStr)], args: &[&str]) -> Outcome<String> {
-    let failed = |error| Problem::io("執行 git 於", top, &error);
+    let failed = |error| Problem::io(tr("run git in"), top, &error);
     let output = paths::command("git")
         .arg("-C")
         .arg(top)
@@ -42,7 +44,7 @@ fn git(top: &Path, environment: &[(&str, &OsStr)], args: &[&str]) -> Outcome<Str
         .map_err(failed)?;
     if !output.status.success() {
         let detail = String::from_utf8_lossy(&output.stderr);
-        return Err(Problem::Fatal(format!("git {} 失敗：{}", args.join(" "), detail.trim())));
+        return Err(Problem::Fatal(trf!("git {args} failed: {detail}", args = args.join(" "), detail = detail.trim())));
     }
     Ok(String::from_utf8_lossy(&output.stdout).trim_end().to_owned())
 }
@@ -53,7 +55,7 @@ fn git(top: &Path, environment: &[(&str, &OsStr)], args: &[&str]) -> Outcome<Str
 ///
 /// 建不了暫存資料夾，或 git 失敗。
 pub fn working_tree(top: &Path, scratch: &Path) -> Outcome<String> {
-    fs::create_dir_all(scratch).map_err(|error| Problem::io("建立", scratch, &error))?;
+    fs::create_dir_all(scratch).map_err(|error| Problem::io(tr("create"), scratch, &error))?;
     let index = scratch.join(format!("index-{}", process::id()));
     let real = git(top, &[], &["rev-parse", "--git-path", "index"])?;
     drop(fs::copy(top.join(real), &index));

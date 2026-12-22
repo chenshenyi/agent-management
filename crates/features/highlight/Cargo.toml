@@ -8,6 +8,8 @@ license = "MIT"
 publish = false
 
 [dependencies]
+# 語系
+am-core = { path = "../../core", version = "0.1.0" }
 # 語法上色的引擎與內建語言規則（只用 regex，比對時間跟長度成正比）
 synoptic = "3.0.2"
 # 檢查語言 plugin 帶來的規則

@@ -1,5 +1,6 @@
 //! 把 unified diff 與檔案內容變成畫面上的行：解析、收合檔案、依寬度折行。
 
+use am_core::locale::tr;
 use std::collections::BTreeSet;
 use std::mem;
 
@@ -39,7 +40,7 @@ pub fn note(text: &str) -> Line {
 fn limited(mut lines: Vec<Line>) -> Vec<Line> {
     if lines.len() > LINE_LIMIT {
         lines.truncate(LINE_LIMIT);
-        lines.push(note("…太長，後面不顯示"));
+        lines.push(note(tr("…too long, the rest is not shown")));
     }
     lines
 }
@@ -77,7 +78,7 @@ fn parse_with(diff: &str, headers: bool) -> Vec<Line> {
         }
         if !inside {
             if raw.starts_with("Binary files") {
-                lines.push(note("二進位檔，不顯示內容"));
+                lines.push(note(tr("Binary file, not shown")));
             } else if raw.starts_with("rename ") || raw.starts_with("new file") || raw.starts_with("deleted file") {
                 lines.push(note(raw));
             }
@@ -162,7 +163,7 @@ pub fn wrap(lines: &[&Line], columns: usize) -> Vec<Line> {
 #[must_use]
 pub fn contents(bytes: &[u8]) -> Vec<Line> {
     if bytes.iter().take(8192).any(|&byte| byte == 0) {
-        return vec![note("二進位檔，不顯示內容")];
+        return vec![note(tr("Binary file, not shown"))];
     }
     let text = String::from_utf8_lossy(bytes);
     let lines = text.lines().take(LINE_LIMIT.saturating_add(1)).enumerate().map(|(index, line)| Line {
@@ -195,7 +196,7 @@ mod tests {
 
     #[test]
     fn binary_content_is_not_shown() {
-        assert!(contents(b"a\0b").first().unwrap().text.contains("二進位"));
+        assert!(contents(b"a\0b").first().unwrap().text.contains("Binary"));
     }
 
     #[test]

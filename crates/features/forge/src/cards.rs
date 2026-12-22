@@ -157,10 +157,10 @@ mod tests {
         assert_eq!(
             shown,
             [
-                ("/a", "#7 開啟", "success"),
-                ("/b", "#7 草稿", "muted"),
-                ("/c", "#7 已合併", "accent"),
-                ("/d", "#7 已關閉", "danger"),
+                ("/a", "#7 Open", "success"),
+                ("/b", "#7 Draft", "muted"),
+                ("/c", "#7 Merged", "accent"),
+                ("/d", "#7 Closed", "danger"),
             ]
         );
         assert_eq!(missing, [("/new".to_owned(), "x".to_owned())]);

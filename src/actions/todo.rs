@@ -7,12 +7,13 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::Context;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_todo::{Item, Kind};
 
 /// 待辦的鍵是正規化過的路徑，同一個資料夾不會因為寫法不同分成兩份
 fn key(directory: &Path) -> Outcome<PathBuf> {
-    fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))
+    fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))
 }
 
 pub fn list(context: &Context, directory: &Path) -> Outcome<Vec<Item>> {
@@ -33,7 +34,7 @@ pub fn list_filtered<'key>(
 pub fn add(context: &Context, directory: &Path, text: &str, kind: Kind, parent: Option<&str>) -> Outcome<Item> {
     let text = text.trim();
     if text.is_empty() {
-        return Err(Problem::Refused("待辦內容不可以是空的".to_owned()));
+        return Err(Problem::Refused(tr("A to-do cannot be empty").to_owned()));
     }
     let mut item = Item {
         id: Uuid::new_v4().simple().to_string().chars().take(8).collect(),

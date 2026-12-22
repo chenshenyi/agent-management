@@ -8,11 +8,12 @@ use super::super::Gui;
 use super::super::addons;
 use super::super::inspector;
 use super::super::main::events::{remove_session, selected_session};
-use super::super::settings;
 use super::super::ui::{AppWindow, DialogKind, Dialogs};
+use super::super::{restart, settings};
 use super::{Confirm, Prompt, check, close, open};
 use crate::actions::Context;
 use crate::actions::session;
+use am_core::locale::tr;
 use am_core::problem::Problem;
 
 /// 開輸入名稱的對話框；`initial` 是一開始填的字
@@ -39,9 +40,9 @@ pub fn ask_confirm(gui: &Gui, window: &AppWindow, texts: [&str; 4], then: Confir
 /// 目前選到的 session 開改名對話框
 pub fn open_rename_session(gui: &Gui, window: &AppWindow) {
     let Some(found) = selected_session(gui) else {
-        return gui.say("先選一個 session");
+        return gui.say(tr("Select a session first"));
     };
-    ask_name(gui, window, "重新命名 session", &found.title, Prompt::RenameSession(found.id));
+    ask_name(gui, window, tr("Rename session"), &found.title, Prompt::RenameSession(found.id));
 }
 
 fn confirm_prompt(gui: &Gui, window: &AppWindow) {
@@ -53,10 +54,10 @@ fn confirm_prompt(gui: &Gui, window: &AppWindow) {
         Prompt::RenameSession(id) => {
             let work = move |context: &Context| {
                 let found =
-                    context.store.get(&id)?.ok_or_else(|| Problem::Refused("這個 session 已經不在了".to_owned()))?;
+                    context.store.get(&id)?.ok_or_else(|| Problem::Refused(tr("This session is gone").to_owned()))?;
                 session::rename(context, &found, &text)
             };
-            gui.spawn("儲存中…", work, |done, outcome| {
+            gui.spawn(tr("Saving…"), work, |done, outcome| {
                 let Some(shown) = done.window.upgrade() else {
                     return;
                 };
@@ -90,6 +91,12 @@ fn confirm_action(gui: &Gui) {
                 close(&shown);
                 settings::leave(&shown);
             }
+        }
+        Confirm::Restart => {
+            if let Some(shown) = gui.window.upgrade() {
+                close(&shown);
+            }
+            restart::start(gui);
         }
         Confirm::InstallPlugin => {
             if let Some(shown) = gui.window.upgrade() {

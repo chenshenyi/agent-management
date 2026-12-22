@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use am_plugin::{Method, Plugin, Query, Response};
 
-use super::search::Search;
+use super::Search;
 use crate::actions::Context;
 
 fn ask(
@@ -65,7 +65,7 @@ fn everything_the_old_search_tab_did_still_works() {
     ask(&mut plugin, &directory, Some("submit:query"), None, Some("needle"));
     let found = settle(&mut plugin, &directory);
     assert_eq!(ids(&found), ["f:b.txt", "m:b.txt:1", "f:src/a.rs", "m:src/a.rs:1"]);
-    assert_eq!(found.lines, ["2 個檔案、2 處"]);
+    assert_eq!(found.lines, ["Matches: 2 · files: 2"]);
     assert_eq!(found.corner.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["tree"]);
     assert_eq!(found.rows[0].expanded, Some(true));
     assert!(found.rows[1].segments.iter().any(|part| part.style == "match" && part.text == "Needle"));
@@ -96,7 +96,7 @@ fn everything_the_old_search_tab_did_still_works() {
     settle(&mut plugin, &directory);
     let preview = ask(&mut plugin, &directory, Some("replace-all"), None, None);
     let confirm = preview.confirm.unwrap();
-    assert!(confirm.text.contains("1 個檔案、1 處會換成「thread」"), "{}", confirm.text);
+    assert!(confirm.text.contains("Matches: 1 · files: 1 · to be replaced with “thread”"), "{}", confirm.text);
     assert_eq!(fs::read_to_string(directory.join("src/a.rs")).unwrap(), "let needle = 1;\nlet other = 2;\n");
     let done = ask(&mut plugin, &directory, Some(&confirm.action), Some(&confirm.item), None);
     assert!(done.reload && done.message.is_empty(), "{}", done.message);
@@ -129,7 +129,7 @@ fn replacing_one_takes_the_first_listed_match() {
     let found = ask(&mut plugin, &directory, Some("replace-first"), None, None);
     let confirm = found.confirm.unwrap();
     assert_eq!(confirm.item, "src/c.rs");
-    assert!(confirm.text.contains("1 個檔案、1 處"), "{}", confirm.text);
+    assert!(confirm.text.contains("Matches: 1 · files: 1"), "{}", confirm.text);
     ask(&mut plugin, &directory, Some(&confirm.action), Some(&confirm.item), None);
     assert_eq!(fs::read_to_string(directory.join("src/c.rs")).unwrap(), "thread needle\n");
     assert_eq!(fs::read_to_string(directory.join("src/d.rs")).unwrap(), "needle\n");
@@ -174,11 +174,11 @@ fn captured_text_shows_in_the_preview_only_with_regex() {
     ask(&mut plugin, &directory, Some("submit:query"), None, Some(r"get_(\w+)"));
     settle(&mut plugin, &directory);
     let plain = ask(&mut plugin, &directory, None, None, None);
-    assert!(plain.lines.iter().any(|line| line.contains("照字面")), "{:?}", plain.lines);
+    assert!(plain.lines.iter().any(|line| line.contains("as they are")), "{:?}", plain.lines);
     ask(&mut plugin, &directory, Some("regex"), None, None);
     settle(&mut plugin, &directory);
     let found = ask(&mut plugin, &directory, None, None, None);
-    assert!(!found.lines.iter().any(|line| line.contains("照字面")), "{:?}", found.lines);
+    assert!(!found.lines.iter().any(|line| line.contains("as they are")), "{:?}", found.lines);
     let added: Vec<_> = found.rows.iter().flat_map(|row| &row.segments).filter(|one| one.style == "added").collect();
     assert_eq!(added.iter().map(|one| one.text.as_str()).collect::<Vec<_>>(), ["load_user"]);
     assert!(found.fields.iter().any(|field| field.placeholder.contains("$1")));

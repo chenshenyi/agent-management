@@ -12,22 +12,24 @@ use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::actions::plugins;
 use crate::cli::output::Output;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_forge::Forge;
 use am_forge::board::{self, Board, Entry};
 use am_git::changes;
 
 #[derive(Debug, Subcommand)]
 pub enum Host {
-    /// MR 與 issue 總覽（右側欄的分頁）：目前分支的 MR、開啟中的 MR 與 issue
+    /// Overview of MRs and issues (the tab in the right sidebar): the MR of the current branch, open MRs and issues
     Board {
         #[arg(long)]
         dir: Option<PathBuf>,
-        /// 用瀏覽器打開這一筆（`#12`、`!12`）
+        /// Open an item in the browser (`#12`, `!12`)
         #[arg(long)]
         open: Option<String>,
     },
-    /// 目前分支最近的 MR（側欄卡片）
+    /// Latest MR of the current branch (sidebar card)
     Mr {
         #[arg(long)]
         dir: Option<PathBuf>,
@@ -44,17 +46,22 @@ fn line(entry: &Entry) -> String {
 }
 
 fn lines(board: &Board) -> Vec<String> {
-    let mut found = vec![format!("目前分支 {}", board.branch)];
+    let mut found = vec![trf!("Current branch: {branch}", branch = board.branch)];
     if let Some(current) = &board.current {
         found.push(line(&current.request));
         found.extend(current.facts.iter().map(|one| format!("    {}", one.text)));
-        found.extend(current.closes.iter().map(|one| format!("    會關掉 {} {}", one.reference, one.title)));
+        found.extend(
+            current
+                .closes
+                .iter()
+                .map(|one| trf!("    closes {reference} {title}", reference = one.reference, title = one.title)),
+        );
     } else {
-        found.push("  沒有 MR".to_owned());
+        found.push(tr("  No MR").to_owned());
     }
-    found.push("開啟中的 MR".to_owned());
+    found.push(tr("Open MRs").to_owned());
     found.extend(board.requests.iter().map(line));
-    found.push("開啟中的 issue".to_owned());
+    found.push(tr("Open issues").to_owned());
     found.extend(board.issues.iter().map(line));
     found.extend(board.problems.iter().cloned());
     found
@@ -62,9 +69,11 @@ fn lines(board: &Board) -> Vec<String> {
 
 /// 所在 repo 的最上層與目前分支
 fn place(dir: Option<PathBuf>) -> Outcome<(PathBuf, String)> {
-    let current = || env::current_dir().map_err(|error| Problem::Fatal(format!("讀不到目前的資料夾：{error}")));
+    let current = || {
+        env::current_dir().map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
+    };
     let target = Target::open(&dir.map_or_else(current, Ok)?)?;
-    let top = target.top.ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))?;
+    let top = target.top.ok_or_else(|| Problem::Refused(tr("This is not a git repo").to_owned()))?;
     let branch = changes::branch(&top);
     Ok((top, branch))
 }
@@ -89,7 +98,7 @@ fn overview(output: Output, forge: Forge, dir: Option<PathBuf>, open: Option<&st
     if let Some(reference) = open {
         let entry = entries(&found)
             .find(|one| one.reference == reference)
-            .ok_or_else(|| Problem::Refused(format!("清單裡沒有 {reference}")))?;
+            .ok_or_else(|| Problem::Refused(trf!("{reference} is not in the list", reference)))?;
         inspect::open_url(&entry.url)?;
         output.emit(&json!({ "url": entry.url }), slice::from_ref(&entry.url));
         return Ok(());
@@ -106,8 +115,22 @@ fn merge_request(output: Output, forge: Forge, dir: Option<PathBuf>) -> Outcome 
         |one| json!({ "branch": branch, "mr": { "number": one.number, "state": one.state.name(), "url": one.url } }),
     );
     let line = found.map_or_else(
-        || format!("{branch}：沒有 {} 的 MR（或沒安裝、沒登入查詢工具）", forge.name()),
-        |one| format!("{branch}：{} {} {}", one.reference(), one.state.label(), one.url),
+        || {
+            trf!(
+                "{branch}: no MR on {name} (or its command-line tool is not installed or signed in)",
+                branch,
+                name = forge.name()
+            )
+        },
+        |one| {
+            trf!(
+                "{branch}: {reference} {state} {url}",
+                branch,
+                reference = one.reference(),
+                state = one.state.label(),
+                url = one.url
+            )
+        },
     );
     output.emit(&value, &[line]);
     Ok(())

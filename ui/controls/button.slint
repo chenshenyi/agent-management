@@ -133,7 +133,7 @@ export component TabButton inherits Rectangle {
     in property <bool> icon-only;
     // 有幾項等著使用者：圖示右上角的紅點，數字在滑過時顯示
     in property <int> badge;
-    private property <string> hint: root.badge > 0 ? root.text + "（" + root.badge + " 項等你處理）" : root.text;
+    private property <string> hint: root.badge > 0 ? @tr("{} ({} waiting for you)", root.text, root.badge) : root.text;
     callback clicked();
     accessible-role: tab;
     accessible-label: root.hint;

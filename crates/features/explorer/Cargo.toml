@@ -8,6 +8,8 @@ license = "MIT"
 publish = false
 
 [dependencies]
+# 語系
+am-core = { path = "../../core", version = "0.1.0" }
 # 搜尋檔案內容
 regex = "1.13.2"
 # 走訪資料夾並照 .gitignore 略過

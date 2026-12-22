@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use crate::actions::session::open;
 use crate::gui::Gui;
+use am_core::trf;
 
 /// 右側欄正在看的資料夾；選到 session 時是它的工作目錄
 fn directory(gui: &Gui) -> Option<PathBuf> {
@@ -26,7 +27,7 @@ pub fn copy_folder_path(gui: &Gui) {
         return;
     };
     match open::copy_path(&directory) {
-        Ok(path) => gui.say(&format!("已拷貝：{path}")),
+        Ok(path) => gui.say(&trf!("Copied: {path}", path)),
         Err(problem) => gui.say(&problem.to_string()),
     }
 }

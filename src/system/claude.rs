@@ -9,7 +9,9 @@ use std::sync::{LazyLock, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use am_core::locale::tr;
 use am_core::paths;
+use am_core::trf;
 
 static ANSWERS: LazyLock<Mutex<HashMap<(String, String), bool>>> = LazyLock::new(Mutex::default);
 
@@ -38,7 +40,7 @@ static CAPTURES: AtomicU32 = AtomicU32::new(0);
 pub fn capture(mut command: Command, directory: &Path) -> Result<String, String> {
     let number = CAPTURES.fetch_add(1, Ordering::Relaxed);
     let path = directory.join(format!("output.{}.{number}.jsonl", process::id()));
-    let failed = |error| format!("執行 claude 失敗：{error}");
+    let failed = |error| trf!("Could not run claude: {error}", error);
     let output = File::create(&path).map_err(failed)?;
     let mut child = command.stdin(Stdio::null()).stdout(output).stderr(Stdio::null()).spawn().map_err(failed)?;
     let started = Instant::now();
@@ -46,7 +48,7 @@ pub fn capture(mut command: Command, directory: &Path) -> Result<String, String>
         if started.elapsed() > TIMEOUT {
             drop(child.kill());
             drop(child.wait());
-            return Err("claude 沒有回應".to_owned());
+            return Err(tr("claude did not respond").to_owned());
         }
         thread::sleep(POLL);
     }

@@ -15,6 +15,7 @@ use crate::gui::Gui;
 use crate::gui::addons::ChipText;
 use crate::gui::ui::Inspector;
 use crate::model::approval::Item;
+use am_core::trf;
 
 /// 檔案沒變也多久重讀一次：送到一半中斷的要靠時間才看得出來
 const RELOAD: Duration = Duration::from_secs(60);
@@ -71,7 +72,7 @@ impl Monitor {
             }
         }
         for (path, count) in counts {
-            let chip = ChipText { text: format!("待核可 {count}"), tone: "danger".to_owned() };
+            let chip = ChipText { text: trf!("Approvals: {count}", count), tone: "danger".to_owned() };
             chips.entry(path.clone()).or_default().push(chip);
         }
     }
@@ -112,6 +113,9 @@ mod tests {
         let mut chips = BTreeMap::new();
         monitor.add_chips(&["/w/api".into(), "/w/api/tree/x".into(), "/w/ap".into()], &mut chips);
         let texts: Vec<(PathBuf, String)> = chips.into_iter().map(|(path, all)| (path, all[0].text.clone())).collect();
-        assert_eq!(texts, [("/w/api".into(), "待核可 2".to_owned()), ("/w/api/tree/x".into(), "待核可 1".to_owned())]);
+        assert_eq!(
+            texts,
+            [("/w/api".into(), "Approvals: 2".to_owned()), ("/w/api/tree/x".into(), "Approvals: 1".to_owned())]
+        );
     }
 }

@@ -131,6 +131,14 @@ pub fn refresh(gui: &Gui) {
     }
 }
 
+/// 語言換了：中間欄與過去的對話重填（右側欄的分頁由 `addons` 重問）
+pub fn relabel(gui: &Gui) {
+    render_view(gui);
+    if gui.enabled("past") {
+        past::reload(gui);
+    }
+}
+
 /// 定時：套用背景結果，需要時重讀
 pub fn tick(gui: &Gui) {
     loop {

@@ -31,7 +31,10 @@ export component SettingLine inherits Rectangle {
         spacing: 12px;
         VerticalLayout {
             alignment: center;
-            width: 240px;
+            // 視窗窄、按鈕的字長（每個語言不同）時先縮說明，按鈕的字才不會被截掉
+            min-width: 120px;
+            preferred-width: 240px;
+            max-width: 240px;
             spacing: 2px;
             Body {
                 text: root.setting.label;
@@ -41,7 +44,7 @@ export component SettingLine inherits Rectangle {
                 text: root.setting.help;
             }
             if Settings.folder != "": Caption {
-                text: root.setting.reset ? "儲存後恢復繼承" : root.setting.own ? "● 這個資料夾設定的" : "繼承自" + root.setting.source;
+                text: root.setting.reset ? @tr("Inherits after saving") : root.setting.own ? @tr("● Set in this folder") : @tr("Inherited from {}", root.setting.source);
                 color: root.setting.own || root.setting.reset ? Theme.accent : Theme.tertiary;
             }
         }
@@ -52,7 +55,7 @@ export component SettingLine inherits Rectangle {
                 visible: root.setting.kind == 0 || root.setting.kind == 3;
                 height: self.visible ? 32px : 0px;
                 text: root.setting.text;
-                placeholder: "預設";
+                placeholder: @tr("default");
                 edited(text) => {
                     root.edited-text(text);
                 }
@@ -76,14 +79,16 @@ export component SettingLine inherits Rectangle {
             }
         }
         if root.setting.kind == 3: ActionButton {
-            text: "選擇…";
+            text: @tr("Choose…");
+            min-width: max(64px, self.preferred-width);
             y: (parent.height - self.height) / 2;
             clicked => {
                 Settings.pick-app(root.setting.key);
             }
         }
         ActionButton {
-            text: Settings.folder != "" ? "恢復繼承" : root.setting.reset ? "儲存後回預設" : "預設";
+            text: Settings.folder != "" ? @tr("Inherit again") : root.setting.reset ? @tr("Default on save") : @tr("default");
+            min-width: max(64px, self.preferred-width);
             kind: ButtonStyle.ghost;
             enabled: (Settings.folder != "" ? root.setting.own : !root.setting.is-default) && !root.setting.reset;
             y: (parent.height - self.height) / 2;

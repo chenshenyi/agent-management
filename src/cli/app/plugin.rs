@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use clap::Subcommand;
 use serde_json::{Value, json};
 
-use super::market;
+use super::{language, market};
 use crate::actions::plugins as installer;
 use crate::actions::plugins::{Consent, Kind};
 use crate::actions::{Context, plugins};
@@ -17,75 +17,80 @@ use crate::model::plugins::matches;
 use crate::model::plugins::removable;
 use crate::model::plugins::size_text;
 use crate::model::settings::SETTINGS;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 #[derive(Debug, Subcommand)]
 pub enum Plugin {
-    /// 列出 plugin（可依 tag 篩選、搜尋）
+    /// List plugins (filter by tag, search)
     List {
         #[arg(long)]
         tag: Option<String>,
-        /// 名稱、說明、id 或 tag 含這段文字
+        /// Text in the name, description, id or a tag
         #[arg(long)]
         search: Option<String>,
-        /// 只列一類：設定頁 Plugins 底下的分頁
+        /// Only one kind: a page under Plugins in the settings
         #[arg(long)]
         kind: Option<Kind>,
     },
-    /// 一個 plugin 的說明與它的設定
+    /// Description and settings of a plugin
     Show { id: String },
-    /// 加回移除掉的 plugin（可以一次給幾個）
+    /// Add removed plugins back (several at once is fine)
     Enable {
         #[arg(required = true)]
         ids: Vec<String>,
     },
-    /// 移除 plugin（停用它的畫面與背景工作；可以一次給幾個）
+    /// Remove plugins (stops their screens and background work; several at once is fine)
     Disable {
         #[arg(required = true)]
         ids: Vec<String>,
     },
-    /// plugin 市集
+    /// Plugin marketplaces
     #[command(subcommand)]
     Marketplace(market::Marketplace),
-    /// 從市集安裝：`名稱@市集`
+    /// Install from a marketplace: `name@marketplace`
     Install {
         spec: String,
-        /// 確認要安裝（會建置並執行它）
+        /// Confirm the installation (this builds and runs it)
         #[arg(long)]
         yes: bool,
-        /// 同意一項權限（可重複）；沒列的不給
+        /// Allow a permission (repeatable); anything not listed is not given
         #[arg(long)]
         grant: Vec<String>,
-        /// 同意讓 `full` 級的 plugin 不受沙箱限制（只能由人下這個指令）
+        /// Let a `full` plugin run outside the sandbox (only a person may run this)
         #[arg(long)]
         trust: bool,
     },
-    /// 給一個裝好的 plugin 一項權限
+    /// Give an installed plugin a permission
     Grant { name: String, permission: String },
-    /// 收回權限
+    /// Take a permission back
     Revoke { name: String, permission: String },
-    /// 解除安裝外部 plugin（可以一次給幾個）
+    /// Uninstall external plugins (several at once is fine)
     Uninstall {
         #[arg(required = true)]
         names: Vec<String>,
     },
-    /// 外部 plugin 狀態列那一格的內容
+    /// Languages of installed plugins: they follow the app, or use one of their own
+    #[command(subcommand)]
+    Language(language::PluginLanguage),
+    /// Contents of an external plugin's status bar item
     Status { name: String },
-    /// 按外部 plugin 的一個動作
+    /// Run an action of an external plugin
     Action { name: String, action: String },
-    /// 外部 plugin 分頁的內容
+    /// Contents of an external plugin's tab
     Tab {
         name: String,
         #[arg(long, default_value = ".")]
         dir: PathBuf,
-        /// 輸入框的字
+        /// Text of the input box
         #[arg(long)]
         input: Option<String>,
-        /// 點哪一列
+        /// Which row is clicked
         #[arg(long)]
         item: Option<String>,
     },
-    /// 外部 plugin 在這個 repo 卡片上顯示的字
+    /// What an external plugin shows on the card of this repo
     Card {
         name: String,
         #[arg(long, default_value = ".")]
@@ -96,7 +101,7 @@ pub enum Plugin {
 fn value(context: &Context, entry: &Entry) -> Value {
     let plugin = entry.plugin;
     let settings: Vec<&str> = SETTINGS.iter().filter(|one| one.plugin == plugin.id).map(|one| one.key).collect();
-    json!({ "id": plugin.id, "title": plugin.title, "description": plugin.description,
+    json!({ "id": plugin.id, "title": plugin.title.tr(), "description": plugin.description.tr(),
             "tags": entry.tags, "source_bytes": entry.bytes, "settings": settings, "sources": plugin.sources,
             "enabled": enabled(&context.config, plugin.id), "removable": removable(plugin.id) })
 }
@@ -118,13 +123,26 @@ fn list(context: &Context, output: Output, tag: Option<&str>, search: Option<&st
         })
         .collect();
     let builtin = found.iter().map(|one| {
-        let state = if enabled(&context.config, one.plugin.id) { "" } else { "（已移除）" };
-        let labels = one.tags.join("、");
-        format!("{}  {}（原始碼 {}）[{labels}]{state}", one.plugin.id, one.plugin.title, size_text(one.bytes))
+        let state = if enabled(&context.config, one.plugin.id) { "" } else { tr(" (removed)") };
+        let labels = one.tags.join(tr(", "));
+        trf!(
+            "{id}  {title} ({size} of source) [{labels}]{state}",
+            id = one.plugin.id,
+            title = one.plugin.title,
+            size = size_text(one.bytes),
+            labels,
+            state
+        )
     });
     let added = external.iter().map(|one| {
-        let state = if context.config.enabled(&one.manifest.name) { "" } else { "（已停用）" };
-        format!("{}@{}  {}（外部）{state}", one.manifest.name, one.marketplace, one.manifest.title)
+        let state = if context.config.enabled(&one.manifest.name) { "" } else { tr(" (disabled)") };
+        trf!(
+            "{name}@{marketplace}  {title} (external){state}",
+            name = one.manifest.name,
+            marketplace = one.marketplace,
+            title = one.manifest.title,
+            state
+        )
     });
     let lines: Vec<String> = builtin.chain(added).collect();
     let values = found.iter().map(|one| value(context, one)).chain(external.iter().map(|one| json!(one))).collect();
@@ -138,13 +156,14 @@ pub fn run(context: &Context, output: Output, action: Plugin) -> Outcome {
             let found = filtered("", "")
                 .into_iter()
                 .find(|one| one.plugin.id == id)
-                .ok_or_else(|| Problem::Refused(format!("沒有這個 plugin：{id}")))?;
+                .ok_or_else(|| Problem::Refused(trf!("No such plugin: {id}", id)))?;
             let shown = value(context, &found);
-            let settings = SETTINGS.iter().filter(|one| one.plugin == id).map(|one| format!("設定 {}", one.key));
+            let settings =
+                SETTINGS.iter().filter(|one| one.plugin == id).map(|one| trf!("setting {key}", key = one.key));
             let lines: Vec<String> = [
-                format!("{}（原始碼 {}）", found.plugin.title, size_text(found.bytes)),
-                found.plugin.description.to_owned(),
-                format!("tag：{}", found.tags.join("、")),
+                trf!("{title} ({size} of source)", title = found.plugin.title, size = size_text(found.bytes)),
+                found.plugin.description.tr().to_owned(),
+                trf!("tags: {tags}", tags = found.tags.join(tr(", "))),
             ]
             .into_iter()
             .chain(settings)
@@ -158,6 +177,7 @@ pub fn run(context: &Context, output: Output, action: Plugin) -> Outcome {
         Plugin::Grant { name, permission } => installer::set_grant(context, &name, &permission, true)?,
         Plugin::Revoke { name, permission } => installer::set_grant(context, &name, &permission, false)?,
         Plugin::Uninstall { names } => installer::uninstall(context, &names)?,
+        Plugin::Language(action) => return language::plugin(context, output, action),
         Plugin::Status { name } => return market::status(context, output, &name),
         Plugin::Action { name, action } => return market::act(context, output, &name, &action),
         Plugin::Card { name, dir } => return market::card(context, output, &name, &dir),

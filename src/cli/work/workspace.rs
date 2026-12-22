@@ -14,8 +14,10 @@ use crate::actions::worktree::{NewWorktree, Spot};
 use crate::actions::{Context, worktree as actions};
 use crate::cli::output::Output;
 use crate::model::workspace::tree::{self, Item, Line};
+use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::problem::Problem;
+use am_core::trf;
 use am_plugin::{Query, Target};
 
 #[derive(Debug, Subcommand)]
@@ -27,36 +29,36 @@ pub enum Root {
 
 #[derive(Debug, Subcommand)]
 pub enum Worktree {
-    /// 新增 worktree
+    /// Create a worktree
     Add {
         repository: PathBuf,
         branch: String,
-        /// 起點
+        /// Starting point
         #[arg(long, default_value = "")]
         base: String,
-        /// 掛在哪個 worktree 底下（可以是別的 repo 的）
+        /// Put it under this worktree (may belong to another repo)
         #[arg(long)]
         parent: Option<PathBuf>,
     },
-    /// 換到側欄的另一個位置；都不帶是回到自己的 repo 底下。磁碟上的資料夾不動
+    /// Move it to another place in the sidebar; without options it goes back under its own repo. The folder on disk does not move
     Parent {
         path: PathBuf,
-        /// 掛在這個 worktree 或 repo 底下（可以是別的 repo 的），排在最後
+        /// Put it last under this worktree or repo (may be another repo)
         #[arg(long, group = "spot")]
         under: Option<PathBuf>,
-        /// 跟這個 worktree 同一層，排在它前面
+        /// Same level as this worktree, before it
         #[arg(long, group = "spot")]
         before: Option<PathBuf>,
-        /// 跟這個 worktree 同一層，排在它後面
+        /// Same level as this worktree, after it
         #[arg(long, group = "spot")]
         after: Option<PathBuf>,
     },
-    /// 移除（沒帶 --apply 只預覽）
+    /// Remove it (only a preview without --apply)
     Rm {
         path: PathBuf,
         #[arg(long)]
         apply: bool,
-        /// 有未 commit 的改動也移除
+        /// Remove it even with uncommitted changes
         #[arg(long)]
         force: bool,
     },
@@ -91,7 +93,7 @@ pub fn worktree(context: &Context, output: Output, action: Worktree) -> Outcome 
             let value = json!({ "lines": removal.lines, "dirty": removal.dirty, "applied": apply });
             let mut lines = removal.lines;
             if !apply {
-                lines.push("（預覽；加 --apply 執行）".to_owned());
+                lines.push(tr(" (preview; add --apply to do it)").to_owned());
             }
             output.emit(&value, &lines);
         }
@@ -171,7 +173,7 @@ fn plugin_matches(
     let installed = plugins::by_name(context);
     let mut found = BTreeMap::new();
     for name in keys.iter().filter_map(|key| filter::plugin_name(key)) {
-        let one = installed.get(name).ok_or_else(|| Problem::Refused(format!("沒有裝 {name}")))?;
+        let one = installed.get(name).ok_or_else(|| Problem::Refused(trf!("{name} is not installed", name)))?;
         plugins::require(context, name)?;
         let query = Query { targets: targets.clone(), ..Query::default() };
         let answer = plugins::ask(context, one, "filter", &query).map_err(Problem::Fatal)?;
@@ -194,7 +196,9 @@ pub fn copy_path(output: Output, path: &Path) -> Outcome {
 pub fn terminal(context: &Context, path: Option<PathBuf>) -> Outcome {
     let directory = match path {
         Some(path) => path,
-        None => current_dir().map_err(|error| Problem::Fatal(format!("讀不到目前的資料夾：{error}")))?,
+        None => {
+            current_dir().map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))?
+        }
     };
     open::shell(context, &directory)
 }

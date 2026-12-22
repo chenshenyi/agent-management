@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use am_core::file;
+use am_core::locale::tr;
 use am_core::problem::Outcome;
 
 const VERSION: u32 = 2;
@@ -65,7 +66,7 @@ impl Workspace {
             return Ok(());
         };
         if self.descends_from(parent, child) {
-            return Err("不能掛到自己或自己的子 worktree 底下".to_owned());
+            return Err(tr("A worktree cannot be moved under itself or its own children").to_owned());
         }
         self.parents.insert(child.to_path_buf(), parent.to_path_buf());
         Ok(())
@@ -128,7 +129,7 @@ mod tests {
         workspace.set_parent(c, Some(b)).unwrap();
         for child in [a, b] {
             let error = workspace.set_parent(child, Some(c)).unwrap_err();
-            assert!(error.contains("子 worktree"), "{child:?} {error}");
+            assert!(error.contains("its own children"), "{child:?} {error}");
         }
         // 手改檔案造成的環不能讓追父節點停不下來
         workspace.parents.insert(a.to_path_buf(), c.to_path_buf());

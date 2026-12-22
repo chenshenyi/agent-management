@@ -62,7 +62,7 @@ export component TitleBar inherits Rectangle {
             background: Inspector.left-open ? Theme.sidebar : transparent;
             IconButton {
                 icon: @image-url("../icons/panel-left.svg");
-                label: Inspector.left-open ? "收合左側欄" : "展開左側欄";
+                label: Inspector.left-open ? @tr("Collapse left sidebar") : @tr("Expand left sidebar");
                 x: Inspector.left-open ? parent.width - self.width - 10px : Chrome.inset + 12px;
                 y: (parent.height - self.height) / 2;
                 clicked => {
@@ -105,7 +105,7 @@ export component TitleBar inherits Rectangle {
                 }
                 if !root.settings-mode && root.has-session: NavButton {
                     icon: @image-url("../icons/session.svg");
-                    text: root.session-running ? "停止並在終端機查看" : "在終端機查看";
+                    text: root.session-running ? @tr("Stop and view in terminal") : @tr("View in terminal");
                     enabled: !root.session-in-terminal;
                     y: (parent.height - self.height) / 2;
                     clicked => {
@@ -114,7 +114,7 @@ export component TitleBar inherits Rectangle {
                 }
                 if !root.settings-mode && root.has-session: NavButton {
                     icon: @image-url("../icons/close.svg");
-                    text: "停止";
+                    text: @tr("Stop");
                     enabled: root.session-running;
                     y: (parent.height - self.height) / 2;
                     clicked => {
@@ -123,7 +123,7 @@ export component TitleBar inherits Rectangle {
                 }
                 if !root.settings-mode && root.has-session: NavButton {
                     icon: @image-url("../icons/close.svg");
-                    text: "移除";
+                    text: @tr("Remove");
                     enabled: !root.session-running && !root.session-in-terminal;
                     y: (parent.height - self.height) / 2;
                     clicked => {
@@ -133,7 +133,7 @@ export component TitleBar inherits Rectangle {
             }
             if !Inspector.right-open && !root.settings-mode: IconButton {
                 icon: @image-url("../icons/panel-right.svg");
-                label: "展開右側欄";
+                label: @tr("Expand right sidebar");
                 dot: Inspector.approvals > 0;
                 x: parent.width - self.width - 10px;
                 y: (parent.height - self.height) / 2;
@@ -153,7 +153,7 @@ export component TitleBar inherits Rectangle {
                 x: 22px;
                 height: parent.height;
                 vertical-alignment: center;
-                text: "設定分頁";
+                text: @tr("Settings pages");
                 color: Theme.secondary;
                 font-size: Theme.font-body;
             }
@@ -166,13 +166,34 @@ export component TitleBar inherits Rectangle {
                 // 分頁多到放不下時左右捲動，收合按鈕固定在右端
                 tab-area := Rectangle {
                     horizontal-stretch: 1;
-                    // 開著的分頁數；放不下時沒選到的先只留圖示，再窄連選到的也是。用估計的寬度比，才不會跟實際寬度互相依賴
+                    // 開著的分頁數；放不下時沒選到的先只留圖示，再窄連選到的也是。
+                    // 不能拿分頁列的實際寬度比（會互相依賴）：名稱的寬度另外量，因為每個語系不一樣長
                     property <int> tabs: (Features.files ? 1 : 0) + (Features.search ? 1 : 0) + (Features.git ? 1 : 0)
                         + (Features.github ? 1 : 0) + (Features.gitlab ? 1 : 0) + (Features.todo ? 1 : 0)
                         + (Features.quick ? 1 : 0) + (Features.approval ? 1 : 0) + (Inspector.session && Features.snapshots ? 1 : 0)
                         + Inspector.external-tabs.length;
-                    property <bool> tight: self.width < self.tabs * 72px;
-                    property <bool> tightest: self.width < self.tabs * 26px + 64px;
+                    all-names := Text {
+                        visible: false;
+                        font-size: Theme.font-small;
+                        font-weight: 500;
+                        text: (Features.files ? @tr("tab" => "Files") : "") + (Features.search ? @tr("Search") : "")
+                            + (Features.git ? "Git" : "") + (Features.github ? "GitHub" : "") + (Features.gitlab ? "GitLab" : "")
+                            + (Features.todo ? @tr("To-do") : "") + (Features.quick ? @tr("tab" => "Commands") : "")
+                            + (Features.approval ? @tr("tab" => "Approvals") : "")
+                            + (Inspector.session && Features.snapshots ? @tr("Changes") : "");
+                    }
+                    chosen-name := Text {
+                        visible: false;
+                        font-size: Theme.font-small;
+                        font-weight: 500;
+                        text: Inspector.external-tab == "files" ? @tr("tab" => "Files") : Inspector.external-tab == "search" ? @tr("Search")
+                            : Inspector.external-tab == "github" ? "GitHub" : Inspector.external-tab == "gitlab" ? "GitLab"
+                            : Inspector.external-tab == "todo" ? @tr("To-do") : Inspector.external-tab == "quick" ? @tr("tab" => "Commands")
+                            : Inspector.external-tab == "approval" ? @tr("tab" => "Approvals") : Inspector.external-tab == "snapshots" ? @tr("Changes") : "";
+                    }
+                    // 名稱以外每個分頁佔 35px（圖示、邊距與間隔）
+                    property <bool> tight: self.width < max(self.tabs * 72px, all-names.preferred-width + self.tabs * 36px);
+                    property <bool> tightest: self.width < self.tabs * 26px + max(64px, chosen-name.preferred-width + 12px);
                     Flickable {
                         width: parent.width;
                         height: parent.height;
@@ -184,7 +205,7 @@ export component TitleBar inherits Rectangle {
                             spacing: tab-area.tightest ? 0px : 2px;
                             if Features.files: TabButton {
                                 icon: @image-url("../icons/folder.svg");
-                                text: "文件";
+                                text: @tr("tab" => "Files");
                                 checked: Inspector.external-tab == "files";
                                 icon-only: self.checked ? tab-area.tightest : tab-area.tight;
                                 clicked => {
@@ -193,7 +214,7 @@ export component TitleBar inherits Rectangle {
                             }
                             if Features.search: TabButton {
                                 icon: @image-url("../icons/search.svg");
-                                text: "搜尋";
+                                text: @tr("Search");
                                 checked: Inspector.external-tab == "search";
                                 icon-only: self.checked ? tab-area.tightest : tab-area.tight;
                                 clicked => {
@@ -229,7 +250,7 @@ export component TitleBar inherits Rectangle {
                             }
                             if Features.todo: TabButton {
                                 icon: @image-url("../icons/todo.svg");
-                                text: "待辦";
+                                text: @tr("To-do");
                                 checked: Inspector.external-tab == "todo";
                                 icon-only: self.checked ? tab-area.tightest : tab-area.tight;
                                 clicked => {
@@ -239,7 +260,7 @@ export component TitleBar inherits Rectangle {
                             }
                             if Features.quick: TabButton {
                                 icon: @image-url("../icons/play.svg");
-                                text: "快速指令";
+                                text: @tr("tab" => "Commands");
                                 checked: Inspector.external-tab == "quick";
                                 icon-only: self.checked ? tab-area.tightest : tab-area.tight;
                                 clicked => {
@@ -248,7 +269,7 @@ export component TitleBar inherits Rectangle {
                             }
                             if Features.approval: TabButton {
                                 icon: @image-url("../icons/approval.svg");
-                                text: "核可";
+                                text: @tr("tab" => "Approvals");
                                 badge: Inspector.approvals;
                                 checked: Inspector.external-tab == "approval";
                                 icon-only: self.checked ? tab-area.tightest : tab-area.tight;
@@ -258,7 +279,7 @@ export component TitleBar inherits Rectangle {
                             }
                             if Inspector.session && Features.snapshots: TabButton {
                                 icon: @image-url("../icons/list.svg");
-                                text: "改動";
+                                text: @tr("Changes");
                                 checked: Inspector.external-tab == "snapshots";
                                 icon-only: self.checked ? tab-area.tightest : tab-area.tight;
                                 clicked => {
@@ -279,7 +300,7 @@ export component TitleBar inherits Rectangle {
                 }
                 IconButton {
                     icon: @image-url("../icons/panel-right.svg");
-                    label: "收合右側欄";
+                    label: @tr("Collapse right sidebar");
                     y: (parent.height - self.height) / 2;
                     clicked => {
                         Inspector.right-open = false;

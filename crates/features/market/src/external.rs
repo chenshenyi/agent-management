@@ -1,7 +1,10 @@
 //! 外部 plugin 的格式：市集清單、plugin 自己的說明、跟 plugin 行程交換的訊息。都是別人寫的資料，先檢查再用。
 
+use std::collections::BTreeMap;
 use std::path::{Component, Path};
 
+use am_core::locale::tr;
+use am_core::trf;
 use am_plugin::Target;
 use serde::{Deserialize, Serialize};
 
@@ -30,9 +33,12 @@ pub struct Listed {
     pub source: String,
     #[serde(default)]
     pub description: String,
-    /// 市集上的分類：`language`、`theme` 各列在設定的語法上色、主題頁，其他（含沒寫）列在核心 plugin
+    /// 市集上的分類：`language`、`theme`、`locale` 各列在設定的語法上色、主題、語系頁，其他（含沒寫）列在核心 plugin
     #[serde(default)]
     pub category: String,
+    /// 語系代號 → 那個語言的說明
+    #[serde(default)]
+    pub locales: BTreeMap<String, String>,
 }
 
 /// plugin 能放東西的地方
@@ -49,6 +55,8 @@ pub enum Extension {
     Language,
     /// 一個主題（只限 `data` 級）：一份語意色彩檔
     Theme,
+    /// 整個 App 的一種語言（只限 `data` 級）：一份英文原文對翻譯的檔
+    Locale,
     /// 側欄篩選的一個選項（回答哪些 repo 與 worktree 符合）
     Filter,
 }
@@ -68,11 +76,11 @@ pub enum Level {
 
 impl Level {
     #[must_use]
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Data => "資料（不執行任何程式）",
-            Self::Sandbox => "沙箱（只有你同意的權限）",
-            Self::Full => "完全信任（不受沙箱限制）",
+            Self::Data => tr("Data (runs no code)"),
+            Self::Sandbox => tr("Sandboxed (only the permissions you allow)"),
+            Self::Full => tr("Fully trusted (outside the sandbox)"),
         }
     }
 }
@@ -112,6 +120,15 @@ pub struct Manifest {
     /// `data` 級：主題檔的路徑
     #[serde(default)]
     pub theme: String,
+    /// `data` 級：語系檔的路徑
+    #[serde(default)]
+    pub locale: String,
+    /// 這個 plugin 自己的翻譯：語系代號 → 檔案（plugin 資料夾裡的相對路徑）；安裝時只複製要的
+    #[serde(default)]
+    pub locales: BTreeMap<String, String>,
+    /// 安裝、更新、停用或解除安裝後，要重新啟動視窗才生效
+    #[serde(default)]
+    pub restart: bool,
     #[serde(default)]
     pub requires: Vec<Requirement>,
     pub contributes: Vec<Extension>,
@@ -150,6 +167,11 @@ pub struct Request<'data> {
     /// 分頁：目前選到的 session
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session: Option<&'data str>,
+    /// 要用哪個語言回答；沒有翻譯可用時是 `en`
+    pub locale: &'data str,
+    /// 那個語言的翻譯（plugin 的語系檔裡的 `messages`）
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub messages: &'data BTreeMap<String, String>,
 }
 
 /// 名稱會拿來當資料夾名與指令參數：只收小寫英數字與 `-`
@@ -176,7 +198,7 @@ pub fn valid_source(source: &str) -> bool {
 pub fn source_url(source: &str) -> Result<String, String> {
     let source = source.trim();
     if source.is_empty() || source.starts_with('-') {
-        return Err(format!("不是可用的來源：{source}"));
+        return Err(trf!("Not a usable source: {source}", source));
     }
     let part = |one: &str| {
         !one.is_empty()
@@ -197,7 +219,7 @@ pub fn source_url(source: &str) -> Result<String, String> {
 pub fn parse_spec(spec: &str) -> Result<(&str, &str), String> {
     spec.split_once('@')
         .filter(|(name, market)| valid_name(name) && valid_name(market))
-        .ok_or_else(|| format!("要寫成 名稱@市集：{spec}"))
+        .ok_or_else(|| trf!("Write it as name@marketplace: {spec}", spec))
 }
 
 #[cfg(test)]

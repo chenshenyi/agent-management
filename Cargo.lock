@@ -153,6 +153,7 @@ dependencies = [
  "am-usage",
  "clap",
  "i-slint-backend-testing",
+ "i-slint-core",
  "jiff",
  "objc2 0.5.3",
  "objc2-app-kit 0.2.2",
@@ -164,6 +165,7 @@ dependencies = [
  "tempfile",
  "toml",
  "toml_edit",
+ "tr",
  "uuid",
 ]
 
@@ -208,6 +210,7 @@ checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 name = "am-chat"
 version = "0.1.0"
 dependencies = [
+ "am-core",
  "proptest",
  "serde",
  "serde_json",
@@ -226,11 +229,15 @@ dependencies = [
 [[package]]
 name = "am-diff"
 version = "0.1.0"
+dependencies = [
+ "am-core",
+]
 
 [[package]]
 name = "am-explorer"
 version = "0.1.0"
 dependencies = [
+ "am-core",
  "ignore",
  "regex",
  "tempfile",
@@ -259,6 +266,7 @@ dependencies = [
 name = "am-highlight"
 version = "0.1.0"
 dependencies = [
+ "am-core",
  "regex",
  "serde",
  "synoptic",
@@ -309,6 +317,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "toml",
 ]
 
 [[package]]
@@ -339,6 +348,7 @@ dependencies = [
 name = "am-theme"
 version = "0.1.0"
 dependencies = [
+ "am-core",
  "proptest",
  "serde",
  "toml",
@@ -358,6 +368,7 @@ dependencies = [
 name = "am-usage"
 version = "0.1.0"
 dependencies = [
+ "am-core",
  "jiff",
  "serde",
  "serde_json",
@@ -2229,6 +2240,7 @@ dependencies = [
  "swash",
  "sys-locale",
  "taffy",
+ "tr",
  "unicode-linebreak",
  "unicode-script",
  "unicode-segmentation",
@@ -5113,6 +5125,12 @@ name = "toml_writer"
 version = "1.2.0+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
+
+[[package]]
+name = "tr"
+version = "0.1.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "79d30c7e79732253d80e9d619007002c8f3a362b0816e37340af648d4e2c6092"
 
 [[package]]
 name = "tracing"

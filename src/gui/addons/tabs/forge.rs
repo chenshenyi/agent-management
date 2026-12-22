@@ -9,6 +9,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::actions::inspect::{self, Target};
+use am_core::locale::tr;
+use am_core::trf;
 use am_forge::Forge;
 use am_forge::board::{self, Board, Entry};
 use am_forge::cards::Cards;
@@ -65,7 +67,7 @@ fn entry(one: &Entry, depth: u32) -> TabRow {
 }
 
 fn rows(board: &Board) -> Vec<TabRow> {
-    let mut found = vec![heading(&format!("目前分支 {}", board.branch))];
+    let mut found = vec![heading(&trf!("Current branch: {branch}", branch = board.branch))];
     if let Some(current) = &board.current {
         found.push(entry(&current.request, 1));
         found.extend(current.facts.iter().map(|one| TabRow {
@@ -76,14 +78,14 @@ fn rows(board: &Board) -> Vec<TabRow> {
             ..TabRow::default()
         }));
         if !current.closes.is_empty() {
-            found.push(TabRow { depth: 2, ..muted("合併後會關掉") });
+            found.push(TabRow { depth: 2, ..muted(tr("Closed by merging")) });
             found.extend(current.closes.iter().map(|one| entry(one, 2)));
         }
     } else {
-        found.push(muted("這個分支沒有 MR"));
+        found.push(muted(tr("This branch has no MR")));
     }
-    for (title, list) in [("開啟中的 MR", &board.requests), ("開啟中的 issue", &board.issues)] {
-        found.push(heading(&format!("{title}（{}）", list.len())));
+    for (title, list) in [(tr("Open MRs"), &board.requests), (tr("Open issues"), &board.issues)] {
+        found.push(heading(&trf!("{title} ({list})", title, list = list.len())));
         found.extend(list.iter().map(|one| entry(one, 1)));
     }
     found
@@ -110,7 +112,7 @@ impl Host {
         drop(thread::spawn(move || {
             let found = Target::open(&directory)
                 .map_err(|problem| problem.to_string())
-                .and_then(|target| target.top.ok_or_else(|| "這裡不是 git repo".to_owned()))
+                .and_then(|target| target.top.ok_or_else(|| tr("This is not a git repo").to_owned()))
                 .and_then(|top| board::fetch(&top, &changes::branch(&top), host));
             let done = Slot { loading: false, at: Some(Instant::now()), found: Some(found) };
             shared.lock().unwrap_or_else(PoisonError::into_inner).insert(directory, done);
@@ -130,7 +132,7 @@ impl Host {
             None => (Vec::new(), Vec::new()),
         };
         if pending {
-            lines.push("讀取中…".to_owned());
+            lines.push(tr("Loading…").to_owned());
         }
         let button = |id: &str, title: &str, icon: &str| Action {
             id: id.to_owned(),
@@ -138,7 +140,8 @@ impl Host {
             icon: icon.to_owned(),
             ..Action::default()
         };
-        let toggles = vec![button("web", "在網頁上開 repo", "external"), button("refresh", "重新整理", "refresh")];
+        let toggles =
+            vec![button("web", tr("Open repo on the web"), "external"), button("refresh", tr("Refresh"), "refresh")];
         Response { rows, lines, toggles, pending, ..Response::default() }
     }
 }
@@ -152,7 +155,7 @@ impl Plugin for Host {
         if method != Method::Tab {
             return self.cards.call(method, query);
         }
-        let directory = query.directory.clone().ok_or_else(|| "沒有選到資料夾".to_owned())?;
+        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
         let action = query.action.as_deref();
         let opened = match (action, query.item.as_deref()) {
             (Some("web"), _) => Target::open(&directory)
@@ -206,7 +209,7 @@ mod tests {
             branch: "b".to_owned(),
             current: Some(Current {
                 request: entry("#1"),
-                facts: vec![Fact { text: "檢查：1 項通過".to_owned(), tone: "success" }],
+                facts: vec![Fact { text: "Checks: 1 passed".to_owned(), tone: "success" }],
                 closes: vec![entry("#2")],
             }),
             issues: vec![entry("#2")],
@@ -214,16 +217,16 @@ mod tests {
         };
         let shown: Vec<(u32, String)> = rows(&board).into_iter().map(|row| (row.depth, row.text)).collect();
         let expected = [
-            (0, "目前分支 b"),
+            (0, "Current branch: b"),
             (1, "#1 t"),
-            (2, "檢查：1 項通過"),
-            (2, "合併後會關掉"),
+            (2, "Checks: 1 passed"),
+            (2, "Closed by merging"),
             (2, "#2 t"),
-            (0, "開啟中的 MR（0）"),
-            (0, "開啟中的 issue（1）"),
+            (0, "Open MRs (0)"),
+            (0, "Open issues (1)"),
             (1, "#2 t"),
         ];
         assert_eq!(shown, expected.map(|(depth, text)| (depth, text.to_owned())));
-        assert!(rows(&Board::default()).iter().any(|row| row.text == "這個分支沒有 MR"));
+        assert!(rows(&Board::default()).iter().any(|row| row.text == "This branch has no MR"));
     }
 }

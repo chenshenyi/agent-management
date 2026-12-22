@@ -19,8 +19,10 @@ use super::super::main::view::{list, short};
 use super::super::ui::{AppWindow, Inspector, ViewRow};
 use super::{Load, PAGE_VIEWER, load, with_window};
 use crate::actions::inspect::{self, Target};
+use am_core::locale::tr;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_diff::{Kind, Line};
 use am_explorer::git::history::Info;
 
@@ -63,23 +65,23 @@ fn read(source: &Source, target: Option<&Target>, languages: &Languages) -> Outc
 fn content(source: &Source, target: Option<&Target>) -> Outcome<(Vec<Line>, Option<Info>)> {
     match source {
         Source::File(file) => {
-            let size = fs::metadata(file).map_err(|error| Problem::io("讀取", file, &error))?.len();
+            let size = fs::metadata(file).map_err(|error| Problem::io(tr("read"), file, &error))?.len();
             if size > SIZE_LIMIT {
-                return Err(Problem::Refused("檔案太大，用 App 開啟".to_owned()));
+                return Err(Problem::Refused(tr("The file is too large; open it in an app").to_owned()));
             }
-            let bytes = fs::read(file).map_err(|error| Problem::io("讀取", file, &error))?;
+            let bytes = fs::read(file).map_err(|error| Problem::io(tr("read"), file, &error))?;
             Ok((am_diff::contents(&bytes), None))
         }
         Source::Diff { path, staged } => {
-            let target = target.ok_or_else(|| Problem::Refused("沒有選資料夾".to_owned()))?;
+            let target = target.ok_or_else(|| Problem::Refused(tr("No folder selected").to_owned()))?;
             Ok((inspect::diff(target, path, *staged)?, None))
         }
         Source::Commit(hash) => {
-            let target = target.ok_or_else(|| Problem::Refused("沒有選資料夾".to_owned()))?;
+            let target = target.ok_or_else(|| Problem::Refused(tr("No folder selected").to_owned()))?;
             Ok((inspect::commit_patch(target, hash)?, Some(inspect::commit_info(target, hash)?)))
         }
         Source::CommitFile { hash, path } => {
-            let target = target.ok_or_else(|| Problem::Refused("沒有選資料夾".to_owned()))?;
+            let target = target.ok_or_else(|| Problem::Refused(tr("No folder selected").to_owned()))?;
             Ok((inspect::show_file(target, hash, path)?, Some(inspect::commit_info(target, hash)?)))
         }
     }
@@ -245,7 +247,7 @@ fn show_loaded(gui: &Gui, (lines, colors, info): Loaded) {
                 inspector.set_view_title(info.message.lines().next().unwrap_or("commit").into());
             }
         }
-        inspector.set_view_note(if empty { "沒有內容".into() } else { SharedString::new() });
+        inspector.set_view_note(if empty { tr("No content").into() } else { SharedString::new() });
     });
     render(gui);
 }
@@ -264,9 +266,12 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
             || short(&gui.context.borrow(), file),
             |relative| SharedString::from(relative.to_string_lossy().as_ref()),
         ),
-        Source::Diff { path, staged } => {
-            format!("{path}（{}）", if *staged { "已暫存的改動" } else { "尚未暫存的改動" }).into()
-        }
+        Source::Diff { path, staged } => trf!(
+            "{path} ({staged})",
+            path,
+            staged = if *staged { tr("staged changes") } else { tr("unstaged changes") }
+        )
+        .into(),
         // commit 的 hash 在上面的標籤裡，標題不重複；commit 讀好後標題換成訊息的第一行
         Source::Commit(_) => SharedString::from("commit"),
         Source::CommitFile { path, .. } => SharedString::from(path.as_str()),
@@ -293,7 +298,7 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
     with_window(gui, |window, inspector| {
         inspector.set_view_title(title);
         inspector.set_view_path(whole);
-        inspector.set_view_note("讀取中…".into());
+        inspector.set_view_note(tr("Loading…").into());
         inspector.set_view_lines(list(Vec::new()));
         inspector.set_view_highlight(0);
         inspector.set_view_openable(openable);
@@ -325,7 +330,7 @@ pub fn copy(gui: &Gui, text: &str) {
             child.wait()
         });
     if !outcome.is_ok_and(|status| status.success()) {
-        gui.say("拷貝失敗");
+        gui.say(tr("Could not copy"));
     }
 }
 

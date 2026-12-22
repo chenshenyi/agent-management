@@ -33,7 +33,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 右側欄「文件」 | `files [資料夾] [--changed] [--filter 字] [--expand 子資料夾]` | `{entries: [{path, depth, directory, status}], truncated}` |
 | 文件分頁右鍵：新增檔案／資料夾、重新命名、移到垃圾桶 | `file new｜mkdir <路徑> [--dir]`、`file mv <原> <新>`、`file rm <路徑>`（路徑相對 `--dir`，不跑出去、不蓋掉） | `{path}` |
 | 右側欄「待辦」 | `todo list [--kind <類型>]… [--open｜--done]｜add <字> [--parent <代號>] [--kind <類型>]｜kind <代號> <類型>｜done <代號> [--undo]｜rm <代號>｜clear [--dir]` | `list`：`[{id, text, done, created_at, kind, parent, depth}]` |
-| 右側欄「快速指令」：新增、編輯、執行、停止、暫停排程、刪除 | `quick list [--all] [--dir]`、`quick add｜set <代號> --terminal <指令> [--close]｜--background <指令> [--timeout 10m] [--retries N] [--parallel] [--notify never｜failure｜always]｜--prompt <內容> [--session new｜top]`（共用 `[--name] [--schedule <排程>] [--catch-up] [--everywhere] [--dir]`；`set` 整個換掉）、`quick run｜stop｜log｜rm <代號>`、`quick pause <代號> [--off]`、`quick due`（跑到時間的排程，視窗開著時會自己做） | `list`：`[{id, name, directory, everywhere, job, schedule, catch_up, paused, next, state, problem}]`；`log`：`{state, started, log, output}`；`due`：`[{name, ok, message}]` |
+| 右側欄「快速指令」：新增、編輯、執行、停止、暫停排程、刪除 | `quick list [--all] [--dir]`、`quick add｜set <代號> --terminal <指令> [--close]｜--background <指令> [--timeout 10m] [--retries N] [--parallel] [--notify never｜failure｜always]｜--prompt <內容> [--session new｜top]`（共用 `[--name] [--schedule <排程>] [--catch-up] [--everywhere] [--dir]`；`set` 整個換掉）、`quick run｜stop｜log｜rm <代號>`、`quick pause <代號> [--off]`、`quick due`（跑到時間的排程，視窗開著時會自己做） | `list`：`[{id, name, directory, everywhere, job, schedule, catch_up, paused, next, state, problem}]`；`log`：`{state, started, log, output}`；`state` 是 `running`、`succeeded`、`failed`、`timed_out`、`stopped`、`interrupted`；`due`：`[{name, ok, message}]` |
 | 右側欄「核可」：看、核可並送出、退回、改字、從清單移除、清除已處理 | `approval list [--all] [--kind <分類>]… [--dir]`、`approval show｜approve｜rm <代號>`、`approval reject <代號> [--reason <原因>]`、`approval edit <代號> [--title] [--body]`、`approval clear [--dir]`（`approve`、`reject`、`edit` 在 Claude Code 裡會被拒絕） | `[{id, kind, label, facts, directory, repository, session, content, state, created, changed, note, url}]`；`state` 是 `pending`、`sending`、`done`、`failed`、`rejected` |
 | （agent 提出要核可的事）；分類清單 | `approval add <分類> [--title] [--body｜--body-file <檔案｜->] [--target] [--branch] [--base] [--commit] [--project] [--type] [--status] [--file --line] [--draft] [--squash] [--dir]`、`approval kinds` | `add`：同上的一筆；`kinds`：`[{id, service, label}]` |
 | 右側欄「搜尋」 | `search <字> [--dir] [--regex] [--case-sensitive] [--include] [--exclude]` | `{files: [{path, matches: [{line, before, found, after}]}], truncated}` |
@@ -52,11 +52,14 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 拖曳側欄邊緣調整寬度 | `ui width left｜right <像素>`（左 200～520、右 260～640） | |
 | 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜github｜gitlab｜todo｜quick｜approval`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]` | |
 | 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help, source}` |
-| 某個資料夾的設定（點側欄的資料夾或 repo） | `config --dir <資料夾> list｜get｜set｜unset`（`--dir` 要在子命令前面） | `source` 是 `預設`、`全域` 或資料夾 |
-| 設定頁的「逐層」檢視：每個設定在全域與每一層父層資料夾疊上去之後的值 | `config [--dir <資料夾>] table` | `{columns, rows: [{key, label, cells: [{values, own}]}]}`（`own` 是那一層自己設的；欄是全域、加入側欄的資料夾（含）以下每一層、再往上有設定檔的層） |
+| 某個資料夾的設定（點側欄的資料夾或 repo） | `config --dir <資料夾> list｜get｜set｜unset`（`--dir` 要在子命令前面） | `source` 是 `default`、`global` 或資料夾 |
+| 設定頁的「逐層」檢視：每個設定在全域與每一層父層資料夾疊上去之後的值 | `config [--dir <資料夾>] table` | `{columns, rows: [{key, label, cells: [{values, own}]}]}`（`own` 是那一層自己設的；欄是 `global`、加入側欄的資料夾（含）以下每一層、再往上有設定檔的層） |
 | 信任不是本程式寫的資料夾設定檔 | `config --dir <資料夾> trust [--yes]`（沒帶 `--yes` 只顯示內容，結束碼 3） | |
-| 設定的 Plugins 底下四頁（核心 plugin、Git 倉庫、語法上色、主題）：清單、依 tag 篩選、搜尋 | `plugin list [--kind core｜hosting｜highlight｜theme] [--tag <tag>] [--search <字>]` | `[{id, title, description, tags, lines, settings, sources}]` |
+| 設定的 Plugins 底下五頁（核心 plugin、Git 倉庫、語法上色、主題、語系）：清單、依 tag 篩選、搜尋 | `plugin list [--kind core｜hosting｜highlight｜theme｜locale] [--tag <tag>] [--search <字>]` | `[{id, title, description, tags, lines, settings, sources}]` |
 | 設定的「主題」分頁：列出、換、看全部顏色 | `theme list｜use <名稱>｜show [名稱]` | `list`：`[{name, title, current}]`；`show`：`{name, dark, light}` |
+| 設定的「語系」分頁：列出、換整個 App 的語言 | `language list｜use <名稱或代號>` | `[{name, code, title, current}]` |
+| plugin 頁的「語言」：各 plugin 現在用的、下載與移除翻譯、選一種（不給代號是跟著 App）；「全部下載」是不帶名稱的 `add` | `plugin language list [名稱…]｜add <代號> [名稱…]｜remove <代號> [名稱…]｜use <名稱> [代號]` | `list`：`[{name, using, chosen, downloaded, available}]` |
+| 「重新啟動」（改了要重開才生效的 plugin 之後） | `ui restart` | |
 | 一個 plugin 的頁面 | `plugin show <id>` | 同上的一筆 |
 | 移除、加回（清單上勾幾個一起移除；內建的加回是「可安裝」裡的「安裝」） | `plugin disable <id>…`、`plugin enable <id>…`（移除的功能，它的命令結束碼 3） | |
 | 市集：加入、清單、更新、移除 | `plugin marketplace add <來源>｜list｜update <名稱>｜remove <名稱>` | `list`：`[{name, url, plugins: [{name, source, description}]}]` |
@@ -77,6 +80,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 
 `launch` 是 `background`（背景執行）、`queued`（排在執行中的這一輪後面）、`terminal`、`untrusted`（資料夾沒信任過，改開終端機等人確認）或 `none`（只建立）。
 `state` 是 `running`、`asking`、`waiting_limit`、`in_terminal`、`done`、`needs_approval`、`failed`、`interrupted`、`idle`。
+
+說明與輸出用設定的語言（`language use`）；JSON 的欄位名與 `state`、`source` 這類代號固定是英文，`title`、`label`、`help`、`message` 是給人看的字，會跟著換。
 
 `config set` 的清單類設定（`terminal.command`、`claude.extra_args`）一個值是一項；值以 `-` 開頭時直接接在鍵後面即可。
 

@@ -8,7 +8,9 @@ use jiff::tz::TimeZone;
 use super::Context;
 use crate::model::session::claude;
 use crate::system::claude::{capture, supports};
+use am_core::locale::tr;
 use am_core::paths;
+use am_core::trf;
 use am_usage::{Report, Scanner, quota};
 
 pub fn report(context: &Context, scanner: &mut Scanner, days: u16) -> Report {
@@ -43,10 +45,11 @@ pub fn refresh_quota(context: &Context) -> Result<(), QuotaError> {
     let program = &context.config.claude.program;
     // 太舊的版本可能把 `/usage` 當成提示詞送給模型
     if !supports(program, "--safe-mode") {
-        return Err("claude 跑不起來或版本太舊".to_owned().into());
+        return Err(tr("claude does not run or is too old").to_owned().into());
     }
     let directory = context.local.cache().join("quota");
-    fs::create_dir_all(&directory).map_err(|error| format!("建立 {} 失敗：{error}", directory.display()))?;
+    fs::create_dir_all(&directory)
+        .map_err(|error| trf!("Could not create {directory}: {error}", directory = directory.display(), error))?;
     let mut command = paths::command(program);
     command
         .args(["-p", "/usage", "--output-format", "stream-json", "--verbose"])
@@ -55,12 +58,14 @@ pub fn refresh_quota(context: &Context) -> Result<(), QuotaError> {
         .env_remove("CLAUDECODE");
     let text = capture(command, &directory)?;
     if quota::went_to_model(&text) {
-        let reason = "這個版本的 claude 把 /usage 送給了模型，已停止自動查詢".to_owned();
+        let reason =
+            tr("This version of claude sent /usage to the model, so automatic queries have stopped").to_owned();
         return Err(QuotaError { reason, spent: true });
     }
     let found = quota::parse(&text, Timestamp::now().as_second())
-        .ok_or_else(|| "claude 沒有回報額度（要訂閱帳號）".to_owned())?;
-    Ok(quota::save(&context.local.state(), &found).map_err(|error| format!("記錄額度失敗：{error}"))?)
+        .ok_or_else(|| tr("claude did not report a quota (a subscription is needed)").to_owned())?;
+    Ok(quota::save(&context.local.state(), &found)
+        .map_err(|error| trf!("Could not record the quota: {error}", error))?)
 }
 
 fn local(seconds: i64, format: &str) -> String {
@@ -103,16 +108,16 @@ pub fn span(seconds: i64) -> String {
     let minute = minutes.checked_rem(60).unwrap_or_default();
     let hour = hours.checked_rem(24).unwrap_or_default();
     match (days, hours) {
-        (0, 0) => format!("{minute} 分"),
-        (0, _) => format!("{hour} 小時 {minute} 分"),
-        _ => format!("{days} 天 {hour} 小時"),
+        (0, 0) => trf!("{minute}m", minute),
+        (0, _) => trf!("{hour}h {minute}m", hour, minute),
+        _ => trf!("{days}d {hour}h", days, hour),
     }
 }
 
 /// 狀態列上的重置時間：session 是幾點，週額度是還剩多久（`2d4h`）；沒有的是還沒起算
 pub fn reset_time(limit: &quota::Limit, now: i64) -> String {
     limit.resets_at.map_or_else(
-        || "未起算".to_owned(),
+        || tr("not started").to_owned(),
         |resets| if limit.is_session() { time_of_day(resets) } else { relative(resets.saturating_sub(now)) },
     )
 }
@@ -120,13 +125,13 @@ pub fn reset_time(limit: &quota::Limit, now: i64) -> String {
 /// `下次重置 12:30（還有 1 小時 5 分）`、`下次重置在 5 天 5 小時後`
 pub fn countdown(limit: &quota::Limit, now: i64) -> String {
     let Some(resets) = limit.resets_at else {
-        return "目前沒有進行中的週期，下次使用後起算".to_owned();
+        return tr("No period is running; it starts with the next use").to_owned();
     };
     let left = span(resets.saturating_sub(now));
     if limit.is_session() {
-        format!("下次重置 {}（還有 {left}）", time_of_day(resets))
+        trf!("Resets {time} ({left} left)", time = time_of_day(resets), left)
     } else {
-        format!("下次重置在 {left}後")
+        trf!("Resets in {left}", left)
     }
 }
 
@@ -145,10 +150,15 @@ pub fn period(limit: &quota::Limit, now: i64) -> String {
     let elapsed = now.saturating_sub(start).clamp(0, limit.length());
     let percent = elapsed.saturating_mul(100).checked_div(limit.length()).unwrap_or_default();
     if limit.is_session() {
-        format!("本期 {} → {}，時間已過 {percent}%", time_of_day(start), time_of_day(resets))
+        trf!(
+            "This period: {start} → {end}, {percent}% of the time has passed",
+            start = time_of_day(start),
+            end = time_of_day(resets),
+            percent
+        )
     } else {
         let day = elapsed.checked_div(24 * 3600).unwrap_or_default().saturating_add(1).min(7);
-        format!("本週第 {day} 天（共 7 天），時間已過 {percent}%")
+        trf!("Day {day} of 7 this week, {percent}% of the time has passed", day, percent)
     }
 }
 
@@ -173,7 +183,7 @@ mod tests {
         for (left, expected) in [(5 * day + 4 * 3600, "5d4h"), (day, "1d0h"), (day - 1, "23h59m"), (90, "1m")] {
             assert_eq!(reset_time(&limit("weekly_all", left), 0), expected, "{left}");
         }
-        assert_eq!(period(&limit("weekly_all", 6 * day), 0), "本週第 2 天（共 7 天），時間已過 14%");
+        assert_eq!(period(&limit("weekly_all", 6 * day), 0), "Day 2 of 7 this week, 14% of the time has passed");
         // 週額度長 7 天：還剩 3.5 天就是過了一半；還沒起算沒有值
         assert_eq!(elapsed_permille(&limit("weekly_all", 302_400), 0), Some(500));
         let unstarted = Limit { resets_at: None, ..limit("weekly_all", 0) };

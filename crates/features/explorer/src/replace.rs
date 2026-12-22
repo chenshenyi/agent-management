@@ -4,6 +4,8 @@ use std::fs;
 use std::path::Path;
 
 use super::search::{self, Query};
+use am_core::locale::tr;
+use am_core::trf;
 
 /// 一個檔案裡會換幾處
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,7 +82,7 @@ pub fn rewritable(path: &Path) -> bool {
 
 /// 先寫旁邊的暫存檔再 rename，權限照原檔
 fn write(path: &Path, content: &str) -> Result<(), String> {
-    let failed = |error| format!("改寫 {} 失敗：{error}", path.display());
+    let failed = |error| trf!("Could not rewrite {path}: {error}", path = path.display(), error);
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let temporary = path.with_file_name(format!(".{name}.agent-management-replace"));
     let permissions = fs::metadata(path).map_err(failed)?.permissions();
@@ -96,7 +98,7 @@ fn write(path: &Path, content: &str) -> Result<(), String> {
 /// 沒有要找的字或取代成什麼、regex 或路徑 pattern 寫錯、讀寫檔案失敗。
 pub fn replace(root: &Path, query: &Query, scope: Scope<'_>, write_files: bool) -> Result<Replacement, String> {
     if query.pattern.is_empty() || query.replacement.is_none() {
-        return Err("要有搜尋的字與取代成什麼".to_owned());
+        return Err(tr("Both the text to find and its replacement are needed").to_owned());
     }
     let expression = search::expression(query)?;
     let mut done = Replacement::default();

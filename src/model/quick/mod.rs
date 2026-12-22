@@ -10,7 +10,9 @@ use jiff::{Timestamp, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
 use am_core::file;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use schedule::Schedule;
 
 /// 檔案格式版本（docs/formats.md）
@@ -35,7 +37,7 @@ pub enum Notify {
 pub enum Receiver {
     #[default]
     New,
-    /// 資料夾裡最上面的；沒有就開新的
+    #[value(help = tr("The topmost one in the folder; starts one if there is none"))]
     Top,
 }
 
@@ -81,10 +83,10 @@ impl Job {
         }
     }
 
-    pub const fn label(&self) -> &'static str {
+    pub fn label(&self) -> &'static str {
         match self {
-            Self::Terminal { .. } => "終端機",
-            Self::Background { .. } => "背景",
+            Self::Terminal { .. } => tr("Terminal"),
+            Self::Background { .. } => tr("Background"),
             Self::Prompt { .. } => "Agent",
         }
     }
@@ -161,8 +163,10 @@ impl Quicks {
         let mut matching = self.commands.iter_mut().filter(|one| !prefix.is_empty() && one.id.starts_with(prefix));
         match (matching.next(), matching.next()) {
             (Some(one), None) => Ok(one),
-            (None, _) => Err(Problem::Refused(format!("找不到快速指令 {prefix}"))),
-            (Some(_), Some(_)) => Err(Problem::Refused(format!("{prefix} 對到不只一個，給長一點"))),
+            (None, _) => Err(Problem::Refused(trf!("No quick command {prefix}", prefix))),
+            (Some(_), Some(_)) => {
+                Err(Problem::Refused(trf!("{prefix} matches more than one; give more of it", prefix)))
+            }
         }
     }
 }

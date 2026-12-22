@@ -1,23 +1,25 @@
 //! 建置、安裝、解除安裝與權限。建置腳本是別人的程式，只在沙箱裡跑。
 
-use super::depends::{LANGUAGE_FILE, THEME_FILE, dependents, required};
+use super::depends::{LANGUAGE_FILE, LOCALE_FILE, THEME_FILE, dependents, required};
+use super::locales;
 use super::market::{Preview, data_file, definition};
-use super::store::read;
 use std::slice;
 
 use super::set_enabled;
 use super::store::Installed;
-use super::store::by_name;
 use super::store::clones;
 use super::store::data;
 use super::store::home;
 use super::store::installed;
 use super::store::mark_changed;
+use super::store::record;
 use super::store::remove_directory;
 use super::store::write;
 use crate::actions::Context;
+use am_core::locale::{self, tr};
 use am_core::problem::Outcome;
 use am_core::problem::Problem;
+use am_core::trf;
 use am_market::external::{Extension, Level};
 use am_market::process;
 use am_market::sandbox;
@@ -39,10 +41,12 @@ impl Consent {
     /// agent 在背景也能跑命令列，不受沙箱的 plugin 只能由人同意
     fn trust_allowed(&self) -> Outcome {
         if !self.trust {
-            return Err(Problem::Refused("這個 plugin 不受沙箱限制；確定信任它才安裝（`--trust`）".to_owned()));
+            return Err(Problem::Refused(
+                tr("This plugin is not sandboxed; install it only if you are sure you trust it (`--trust`)").to_owned(),
+            ));
         }
         if env::var_os("CLAUDECODE").is_some() {
-            return Err(Problem::Refused("Claude Code 裡不能同意完全信任；請你自己在終端機或視窗安裝".to_owned()));
+            return Err(Problem::Refused(tr("Full trust cannot be given from inside Claude Code; install it yourself in a terminal or in the window").to_owned()));
         }
         Ok(())
     }
@@ -51,12 +55,14 @@ impl Consent {
 /// 只能同意 plugin 有申請的權限
 fn requested(one: &Installed, granted: &[String]) -> Outcome {
     let extra = granted.iter().find(|permission| !one.manifest.permissions.contains(permission));
-    extra.map_or(Ok(()), |extra| Err(Problem::Refused(format!("{} 沒有申請 {extra}", one.manifest.name))))
+    extra.map_or(Ok(()), |extra| {
+        Err(Problem::Refused(trf!("{name} did not ask for {extra}", name = one.manifest.name, extra)))
+    })
 }
 
 /// 開或關一個已安裝 plugin 的權限
 pub fn set_grant(context: &Context, name: &str, permission: &str, on: bool) -> Outcome {
-    let mut one = by_name(context).remove(name).ok_or_else(|| Problem::Refused(format!("沒有裝 {name}")))?;
+    let mut one = record(context, name)?.ok_or_else(|| Problem::Refused(trf!("{name} is not installed", name)))?;
     one.granted.retain(|held| held != permission);
     if on {
         one.granted.push(permission.to_owned());
@@ -84,26 +90,44 @@ pub fn install(context: &Context, preview: &Preview, consent: &Consent) -> Outco
 fn place(context: &Context, preview: &Preview, granted: &[String]) -> Outcome {
     let one = &preview.installed;
     if process::head(&clones(context).join(&one.marketplace))? != one.commit {
-        return Err(Problem::Refused("確認之後市集內容變了，請重新看一次".to_owned()));
+        return Err(Problem::Refused(
+            tr("The marketplace changed after you confirmed; please look at it again").to_owned(),
+        ));
     }
     let destination = home(context, &one.manifest.name);
     let mut record = one.clone();
     // 重新安裝時內建功能早就停了，沿用第一次記下的
-    record.restore = read::<Installed>(&destination.join("install.json"))?.map_or_else(
+    record.restore = self::record(context, &one.manifest.name)?.map_or_else(
         || one.manifest.replaces.as_deref().is_some_and(|id| context.config.enabled(id)),
         |before| before.restore,
     );
     granted.clone_into(&mut record.granted);
+    // 原本下載的語言與 App 現在的語言；這一版沒有的就不帶
+    let mut codes = locales::downloaded(context, &one.manifest.name);
+    codes.push(locale::code().to_owned());
+    codes.sort();
+    codes.dedup();
+    codes.retain(|code| one.manifest.locales.contains_key(code));
+    let top = clones(context).join(&one.marketplace);
+    let texts = codes
+        .into_iter()
+        .map(|code| locales::from_source(&top, &preview.source, &one.manifest, &code).map(|text| (code, text)));
+    let texts: Vec<(String, String)> = texts.collect::<Outcome<_>>()?;
     if one.manifest.level == Level::Data {
         let text = definition(&preview.source, &one.manifest)?;
         remove_directory(&destination)?;
-        fs::create_dir_all(&destination).map_err(|error| Problem::io("建立", &destination, &error))?;
+        fs::create_dir_all(&destination).map_err(|error| Problem::io(tr("create"), &destination, &error))?;
         let kind = data_file(&one.manifest).map(|(kind, _)| kind);
-        let file = destination.join(if kind == Some(Extension::Theme) { THEME_FILE } else { LANGUAGE_FILE });
-        fs::write(&file, text).map_err(|error| Problem::io("寫入", &file, &error))?;
+        let file = destination.join(match kind {
+            Some(Extension::Theme) => THEME_FILE,
+            Some(Extension::Locale) => LOCALE_FILE,
+            _ => LANGUAGE_FILE,
+        });
+        fs::write(&file, text).map_err(|error| Problem::io(tr("write"), &file, &error))?;
     } else {
         build(context, &preview.source, &one.manifest.name, &one.manifest.bin, &one.marketplace)?;
     }
+    locales::store(context, &one.manifest.name, &texts)?;
     write(&destination.join("install.json"), &record)?;
     mark_changed(context)?;
     if let Some(id) = &one.manifest.replaces {
@@ -127,7 +151,7 @@ fn build(context: &Context, source: &Path, name: &str, bin: &str, market: &str) 
     remove_directory(&work)?;
     let folders = ["root", "target", "cargo", "tmp"].map(|folder| work.join(folder));
     for folder in &folders {
-        fs::create_dir_all(folder).map_err(|error| Problem::io("建立", folder, &error))?;
+        fs::create_dir_all(folder).map_err(|error| Problem::io(tr("create"), folder, &error))?;
     }
     // 沙箱比對的是解析過連結的路徑
     let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
@@ -151,13 +175,13 @@ fn build(context: &Context, source: &Path, name: &str, bin: &str, market: &str) 
     process::build(&plan, &tools, &rules)?;
     let built = installed_to.join("bin").join(bin);
     if !fs::symlink_metadata(&built).is_ok_and(|one| one.is_file()) {
-        return Err(Problem::Fatal(format!("建置完沒有執行檔 {bin}")));
+        return Err(Problem::Fatal(trf!("The build did not produce the executable {bin}", bin)));
     }
     let destination = home(context, name);
     remove_directory(&destination)?;
     let folder = destination.join("bin");
-    fs::create_dir_all(&folder).map_err(|error| Problem::io("建立", &folder, &error))?;
-    fs::copy(&built, folder.join(bin)).map_err(|error| Problem::io("安裝", &built, &error))?;
+    fs::create_dir_all(&folder).map_err(|error| Problem::io(tr("create"), &folder, &error))?;
+    fs::copy(&built, folder.join(bin)).map_err(|error| Problem::io(tr("install"), &built, &error))?;
     remove_directory(&work)
 }
 
@@ -168,12 +192,16 @@ pub fn uninstall(context: &Context, names: &[String]) -> Outcome {
     for name in names {
         let using: Vec<String> = dependents(context, name).into_iter().filter(|one| !names.contains(one)).collect();
         if !using.is_empty() {
-            return Err(Problem::Refused(format!("{} 依賴 {name}，先解除安裝它們", using.join("、"))));
+            return Err(Problem::Refused(trf!(
+                "{using} depend on {name}; uninstall them first",
+                using = using.join(tr(", ")),
+                name
+            )));
         }
         let one = all
             .iter()
             .find(|one| one.manifest.name == *name)
-            .ok_or_else(|| Problem::Refused(format!("沒有裝 {name}")))?;
+            .ok_or_else(|| Problem::Refused(trf!("{name} is not installed", name)))?;
         enable.extend(one.manifest.replaces.clone().filter(|_| one.restore));
     }
     // 停用清單裡的名字一起拿掉（不然裝回來還是停用的）；解除安裝後就不認得它了，所以先寫

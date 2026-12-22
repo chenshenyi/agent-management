@@ -8,6 +8,8 @@ use am_plugin::{Action, Method, Plugin, Query, Response};
 
 use crate::metrics;
 use crate::performance::{Sampler, lines, percent};
+use am_core::locale::tr;
+use am_core::trf;
 
 const ACTIVITY_MONITOR: &str = "activity-monitor";
 
@@ -18,8 +20,8 @@ pub fn open_activity_monitor() -> Outcome {
     let status = paths::command("open")
         .args(["-a", "Activity Monitor"])
         .status()
-        .map_err(|error| Problem::Fatal(format!("執行 open 失敗：{error}")))?;
-    if status.success() { Ok(()) } else { Err(Problem::Fatal("打不開活動監視器".to_owned())) }
+        .map_err(|error| Problem::Fatal(trf!("Could not run open: {error}", error)))?;
+    if status.success() { Ok(()) } else { Err(Problem::Fatal(tr("Could not open Activity Monitor").to_owned())) }
 }
 
 /// 速率要跟上一次的讀值比，所以讀值留在這裡
@@ -46,7 +48,7 @@ impl Plugin for Status {
             lines: lines(&snapshot),
             actions: vec![Action {
                 id: ACTIVITY_MONITOR.to_owned(),
-                title: "打開活動監視器…".to_owned(),
+                title: tr("Open Activity Monitor…").to_owned(),
                 checked: false,
                 ..Action::default()
             }],

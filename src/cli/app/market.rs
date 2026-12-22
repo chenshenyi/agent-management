@@ -12,19 +12,21 @@ use serde_json::{Value, json};
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, self as plugins, Consent};
 use crate::cli::output::Output;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_market::sandbox;
 use am_plugin::{Query, Response, Target};
 
 #[derive(Debug, Subcommand)]
 pub enum Marketplace {
-    /// 加入市集：`擁有者/repo`、git 網址或本機的 repo
+    /// Add a marketplace: `owner/repo`, a git URL or a repo on this computer
     Add { source: String },
-    /// 列出市集與裡面的 plugin
+    /// List marketplaces and the plugins in them
     List,
-    /// 抓市集最新的內容
+    /// Fetch the latest contents of a marketplace
     Update { name: String },
-    /// 移除市集（裝好的 plugin 不動）
+    /// Remove a marketplace (installed plugins stay)
     Remove { name: String },
 }
 
@@ -32,7 +34,7 @@ pub fn marketplace(context: &Context, output: Output, action: Marketplace) -> Ou
     match action {
         Marketplace::Add { source } => {
             let name = market::add(context, &source)?;
-            output.emit(&json!({ "name": name }), &[format!("已加入市集 {name}")]);
+            output.emit(&json!({ "name": name }), &[trf!("Added marketplace {name}", name)]);
         }
         Marketplace::List => {
             let mut values = Vec::new();
@@ -59,26 +61,36 @@ pub fn install(context: &Context, output: Output, spec: &str, yes: bool, consent
         .permissions
         .iter()
         .map(|one| {
-            let state = if consent.granted.contains(one) { "同意" } else { "不給" };
-            format!("權限 {one}（{state}）：{}", sandbox::describe(one).unwrap_or_default())
+            let state = if consent.granted.contains(one) { tr("allowed") } else { tr("not given") };
+            trf!(
+                "Permission {one} ({state}): {describe}",
+                one,
+                state,
+                describe = sandbox::describe(one).unwrap_or_default()
+            )
         })
         .collect();
     if !yes {
         let also = plugins::required(context, &preview)?;
-        let also = also.iter().map(|one| format!("一起安裝（資料檔）：{}", one.installed.manifest.name));
+        let also = also.iter().map(|one| trf!("Also installs (data only): {name}", name = one.installed.manifest.name));
         let lines: Vec<String> = preview.lines().into_iter().chain(also).chain(permissions).collect();
         output.emit(&json!(preview.installed), &lines);
-        let hint = "看過上面的來源與 commit 後，加 `--yes` 安裝；要給的權限各加一個 `--grant <權限>`";
+        let hint = tr(
+            "Once you have checked the source and commit above, add `--yes` to install; add a `--grant <permission>` for each permission you want to give",
+        );
         return Err(Problem::Refused(hint.to_owned()));
     }
     market::install(context, &preview, consent)?;
-    let lines: Vec<String> = iter::once(format!("已安裝 {}", manifest.name)).chain(permissions).collect();
+    let restart = manifest.restart.then(|| tr("Takes effect after the window is restarted.").to_owned());
+    let done = iter::once(trf!("Installed {name}", name = manifest.name));
+    let lines: Vec<String> = done.chain(restart).chain(permissions).collect();
     output.emit(&json!(preview.installed), &lines);
     Ok(())
 }
 
 fn answer(context: &Context, name: &str, method: &str, query: &Query) -> Outcome<Response> {
-    let plugin = market::by_name(context).remove(name).ok_or_else(|| Problem::Refused(format!("沒有裝 {name}")))?;
+    let plugin =
+        market::by_name(context).remove(name).ok_or_else(|| Problem::Refused(trf!("{name} is not installed", name)))?;
     plugins::require(context, name)?;
     market::ask(context, &plugin, method, query).map_err(Problem::Fatal)
 }
@@ -88,7 +100,7 @@ pub fn status(context: &Context, output: Output, name: &str) -> Outcome {
     let found = answer(context, name, "statusbar", &Query::default())?;
     let lines: Vec<String> = iter::once(found.text.clone())
         .chain(found.lines.iter().cloned())
-        .chain(found.actions.iter().map(|one| format!("動作 {}：{}", one.id, one.title)))
+        .chain(found.actions.iter().map(|one| trf!("Action {id}: {title}", id = one.id, title = one.title)))
         .collect();
     output.emit(&json!(found), &lines);
     Ok(())
@@ -102,7 +114,7 @@ pub fn act(context: &Context, output: Output, name: &str, action: &str) -> Outco
 
 /// 側欄卡片上的字
 pub fn card(context: &Context, output: Output, name: &str, directory: &Path) -> Outcome {
-    let top = am_git::toplevel(directory).ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))?;
+    let top = am_git::toplevel(directory).ok_or_else(|| Problem::Refused(tr("This is not a git repo").to_owned()))?;
     let branch = changes::branch(&top);
     let target = Target { path: top.display().to_string(), branch };
     let found = answer(context, name, "card", &Query { targets: vec![target], ..Query::default() })?;
@@ -119,7 +131,7 @@ pub fn tab(
     input: Option<String>,
     item: Option<String>,
 ) -> Outcome {
-    let directory = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
+    let directory = fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))?;
     let query = Query { directory: Some(directory), input, item, ..Query::default() };
     let found = answer(context, name, "tab", &query)?;
     let lines: Vec<String> = found

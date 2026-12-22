@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::{Rgba, Theme};
+use am_core::trf;
 
 /// 一組要檢查的搭配：前景、疊在哪個底色上、至少幾比一
 struct Pair {
@@ -66,8 +67,18 @@ fn check(mode: &str, colors: &BTreeMap<String, Rgba>) -> Vec<String> {
         let ground = one.layer.and_then(|name| colors.get(name)).map_or(ground, |layer| mix(*layer, ground));
         let seen = ratio(mix(*foreground, ground), ground);
         if seen < one.minimum {
-            let on = one.layer.map_or_else(|| one.ground.to_owned(), |layer| format!("{layer} 疊在 {}", one.ground));
-            found.push(format!("[{mode}] {} 在 {on} 上只有 {seen:.1}:1（至少 {:.1}:1）", one.foreground, one.minimum));
+            let on = one.layer.map_or_else(
+                || one.ground.to_owned(),
+                |layer| trf!("{layer} over {ground}", layer, ground = one.ground),
+            );
+            found.push(trf!(
+                "[{mode}] {foreground} on {on} is only {seen}:1 (at least {minimum}:1)",
+                mode,
+                foreground = one.foreground,
+                on,
+                seen = format!("{seen:.1}"),
+                minimum = format!("{:.1}", one.minimum)
+            ));
         }
     }
     found
@@ -110,6 +121,6 @@ mod tests {
     fn a_washed_out_theme_is_reported() {
         let faint = Theme::parse("name = \"f\"\n[dark]\ntext = \"#303030\"").unwrap().over(&Theme::builtin());
         let found = problems(&faint);
-        assert!(found.iter().any(|line| line.contains("text 在 window")), "{found:?}");
+        assert!(found.iter().any(|line| line.contains("text on window")), "{found:?}");
     }
 }

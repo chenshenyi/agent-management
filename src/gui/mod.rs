@@ -8,8 +8,10 @@ mod highlight;
 mod inspector;
 #[cfg(test)]
 mod layout_tests;
+mod locale;
 mod main;
 mod native;
+mod restart;
 mod settings;
 mod theme;
 mod tick;
@@ -22,7 +24,7 @@ use std::rc::{Rc, Weak as RcWeak};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle as _, PlatformError, SharedString, Timer, TimerMode, Weak};
 
@@ -30,8 +32,10 @@ use crate::actions::filter::Search;
 use crate::actions::{Context, plugins, worktree};
 use crate::model::panel::{Display, Panel};
 use crate::model::workspace::tree::{Line, Snapshot};
+use am_core::locale::tr;
 use am_core::lock::Held;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use main::cards::{self, Chips};
 use main::conversation::{quote, reply, turns};
 use main::monitors::tracking::Tracking;
@@ -102,8 +106,11 @@ struct Gui {
     panel: Panel,
     /// 持有期間命令列知道視窗開著
     _window_lock: Option<Held>,
-    /// workspace.json、config.toml 上次看到的修改時間
-    seen: Cell<(Option<SystemTime>, Option<SystemTime>)>,
+    seen: Cell<external::Stamps>,
+    /// 目前畫面上的語系
+    locale: locale::Applied,
+    /// 關掉之後要再開一次
+    restart: Cell<bool>,
 }
 
 impl Gui {
@@ -229,6 +236,9 @@ impl Gui {
 
     fn fill_form(&self) {
         features::apply(self);
+        if locale::refresh(self) {
+            self.relabel();
+        }
         if theme::refresh(self) {
             // 檔案畫面與對話的語法顏色跟著換；對話不等下一次定時重讀
             inspector::render_view(self);
@@ -241,6 +251,15 @@ impl Gui {
             Ok(parents) => drop(self.parents.replace(parents)),
             Err(problem) => window.set_message(problem.to_string().into()),
         }
+    }
+
+    /// 語系換了：`@tr` 的字自己會換，這裡重填程式放上去的字
+    fn relabel(&self) {
+        addons::relabel(self);
+        settings::relabel(self);
+        inspector::relabel(self);
+        usage::refresh(&self.usage, self.context.borrow().clone());
+        self.refresh();
     }
 
     /// 選一列：先立刻上底色、清掉中間區，其餘（資料夾頁、右側欄）排到下一次 `tick` 再做，
@@ -314,7 +333,7 @@ impl Gui {
         then: impl FnOnce(&Self, T) + Send + 'static,
     ) -> bool {
         if self.working.get() {
-            self.say("上一個動作還在進行，等它做完");
+            self.say(tr("The previous action is still running; wait for it to finish"));
             return false;
         }
         self.set_busy(label);
@@ -329,12 +348,27 @@ impl Gui {
     }
 }
 
-pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
-    let failed = |error: PlatformError| Problem::Fatal(format!("無法開視窗：{error}"));
-    chrome::select_backend().map_err(failed)?;
-    let window = AppWindow::new().map_err(failed)?;
+fn open() -> Result<AppWindow, PlatformError> {
+    chrome::select_backend()?;
+    let window = AppWindow::new()?;
+    locale::install()?;
     chrome::bind(&window);
     chrome::align(&window);
+    Ok(window)
+}
+
+fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    main::bind(window, gui);
+    addons::bind(window, gui);
+    dialogs::bind(window, gui);
+    settings::bind(window, gui);
+    inspector::bind(window, gui);
+}
+
+pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
+    let failed = |error: PlatformError| Problem::Fatal(trf!("Could not open the window: {error}", error));
+    let window = open().map_err(failed)?;
+    plugins::hold(&context);
     let panel = Panel::new(&context.local.state());
     let window_lock = panel.claim()?;
     let addons = addons::State::new(&context);
@@ -376,20 +410,19 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         panel,
         _window_lock: window_lock,
         seen: Cell::default(),
+        locale: locale::Applied::default(),
+        restart: Cell::default(),
     });
-    main::bind(&window, &gui);
-    addons::bind(&window, &gui);
-    dialogs::bind(&window, &gui);
-    settings::bind(&window, &gui);
-    inspector::bind(&window, &gui);
+    bind(&window, &gui);
     gui.seen.set(external::stamps(&gui));
     gui.refresh();
     if let Some(problem) = problem {
-        gui.say(&format!("{problem}\n先用預設設定。"));
+        gui.say(&trf!("{problem}\nUsing the default settings for now.", problem));
     }
     gui.rescan();
     let _ticking = ticking(&gui);
-    window.run().map_err(failed)
+    window.run().map_err(failed)?;
+    if gui.restart.get() { restart::spawn() } else { Ok(()) }
 }
 
 /// 定時工作；計時器丟掉就停了

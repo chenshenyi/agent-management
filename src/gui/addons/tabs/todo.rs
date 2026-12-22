@@ -5,7 +5,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::actions::{Context, todo};
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_plugin::{Action, Method, Plugin, Query, Response, TabRow};
 use am_todo::{Item, Kind, View, outline, visible};
 
@@ -63,7 +65,7 @@ impl Todo {
                 } else if let Some(name) = other.strip_prefix("kind:") {
                     todo::set_kind(context, directory, item, Kind::parse(name).map_err(Problem::Refused)?)
                 } else {
-                    Err(Problem::Refused(format!("不認得的待辦動作：{other}")))
+                    Err(Problem::Refused(trf!("Unknown to-do action: {other}", other)))
                 }
             }
         }
@@ -78,15 +80,15 @@ impl Todo {
             (false, Kind::Running) => ("spinner", "accent", true),
         };
         let mut menu =
-            vec![Action { id: "add-child".to_owned(), title: "新增子項目".to_owned(), ..Action::default() }];
+            vec![Action { id: "add-child".to_owned(), title: tr("Add child item").to_owned(), ..Action::default() }];
         menu.extend(Kind::ALL.map(|kind| Action {
             id: format!("kind:{}", kind.name()),
             title: kind.label().to_owned(),
             checked: item.kind == kind,
-            section: "類型".to_owned(),
+            section: tr("Type").to_owned(),
             ..Action::default()
         }));
-        menu.push(Action { id: "remove".to_owned(), title: "移除這一項".to_owned(), ..Action::default() });
+        menu.push(Action { id: "remove".to_owned(), title: tr("Remove this item").to_owned(), ..Action::default() });
         TabRow {
             id: item.id.clone(),
             text: item.text.clone(),
@@ -108,8 +110,11 @@ impl Todo {
             section: section.to_owned(),
             ..Action::default()
         };
-        let mut found = vec![option("open".into(), "未完成", "狀態"), option("done".into(), "已完成", "狀態")];
-        found.extend(Kind::ALL.map(|kind| option(format!("kind:{}", kind.name()), kind.label(), "類型")));
+        let mut found = vec![
+            option("open".into(), tr("Not done"), tr("Status")),
+            option("done".into(), tr("Completed"), tr("Status")),
+        ];
+        found.extend(Kind::ALL.map(|kind| option(format!("kind:{}", kind.name()), kind.label(), tr("Type"))));
         found
     }
 
@@ -121,21 +126,26 @@ impl Todo {
         let mut footer = Vec::new();
         if self.parent.is_some() {
             footer.push(Action {
-                id: "top-level".to_owned(), title: "改回加在最上層".to_owned(), ..Action::default()
+                id: "top-level".to_owned(),
+                title: tr("Add at the top level instead").to_owned(),
+                ..Action::default()
             });
         }
         if all.iter().any(|one| one.done) {
-            footer
-                .push(Action { id: "clear-done".to_owned(), title: "清除已完成".to_owned(), ..Action::default() });
+            footer.push(Action {
+                id: "clear-done".to_owned(),
+                title: tr("Clear completed").to_owned(),
+                ..Action::default()
+            });
         }
         let placeholder = self
             .parent
             .as_ref()
-            .map_or_else(|| "新增待辦（Enter）".to_owned(), |(_, text)| format!("加在「{text}」底下（Enter）"));
+            .map_or_else(|| tr("New to-do (Enter)").to_owned(), |(_, text)| trf!("Add under “{text}” (Enter)", text));
         let empty = if all.is_empty() {
-            "這個資料夾還沒有待辦。"
+            tr("This folder has no to-dos yet.")
         } else if shown.is_empty() {
-            "沒有符合篩選的待辦。"
+            tr("No to-dos match the filter.")
         } else {
             ""
         };
@@ -153,7 +163,7 @@ impl Plugin for Todo {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let directory = query.directory.clone().ok_or_else(|| "沒有選到資料夾".to_owned())?;
+        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
         let message = self.act(&directory, query).err().map_or_else(String::new, |problem| problem.to_string());
         self.show(&directory, message).map_err(|problem| problem.to_string())
     }
@@ -198,11 +208,11 @@ mod tests {
         fs::create_dir_all(&directory).unwrap();
         let mut plugin = Todo::new(Context::at(root.path()));
 
-        assert_eq!(ask(&mut plugin, &directory, None, None, None).lines, ["這個資料夾還沒有待辦。"]);
+        assert_eq!(ask(&mut plugin, &directory, None, None, None).lines, ["This folder has no to-dos yet."]);
         ask(&mut plugin, &directory, Some("submit"), None, Some("第一項"));
         let first = ask(&mut plugin, &directory, None, None, None);
         let id = first.rows[0].id.clone();
-        assert_eq!(first.placeholder, "新增待辦（Enter）");
+        assert_eq!(first.placeholder, "New to-do (Enter)");
         assert_eq!(first.rows[0].checked, Some(false));
 
         // 新增子項目：之後的 Enter 加在它底下，加完回到最上層
@@ -210,7 +220,7 @@ mod tests {
         assert!(waiting.placeholder.contains("第一項") && waiting.footer.iter().any(|one| one.id == "top-level"));
         let nested = ask(&mut plugin, &directory, Some("submit"), None, Some("子項目"));
         assert_eq!(texts(&nested), [(0, "第一項"), (1, "子項目")]);
-        assert_eq!(ask(&mut plugin, &directory, None, None, None).placeholder, "新增待辦（Enter）");
+        assert_eq!(ask(&mut plugin, &directory, None, None, None).placeholder, "New to-do (Enter)");
 
         // 類型：選單有勾、圖示照類型
         let kind = ask(&mut plugin, &directory, Some("kind:decision"), Some(&id), None);
@@ -231,7 +241,7 @@ mod tests {
 
         // 篩選與移除
         let filtered = ask(&mut plugin, &directory, Some("filter:kind:review"), None, None);
-        assert_eq!(filtered.lines, ["沒有符合篩選的待辦。"]);
+        assert_eq!(filtered.lines, ["No to-dos match the filter."]);
         assert!(filtered.filters.iter().any(|one| one.id == "filter:kind:review" && one.checked));
         ask(&mut plugin, &directory, Some("filter:kind:review"), None, None);
         let sub = ask(&mut plugin, &directory, None, None, None).rows[0].id.clone();

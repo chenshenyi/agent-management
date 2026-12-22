@@ -13,6 +13,7 @@ use crate::actions::Context;
 use crate::actions::session::queue::{self, Chosen};
 use crate::model::session::Session;
 use crate::model::session::queue::Queued;
+use am_core::locale::tr;
 use am_core::problem::Outcome;
 
 /// 畫面上的一則
@@ -22,7 +23,7 @@ pub fn row(one: &Queued) -> QueuedMessage {
     QueuedMessage {
         summary: one.prompt.lines().next().unwrap_or_default().into(),
         text: one.prompt.as_str().into(),
-        attachments: names.join("、").into(),
+        attachments: names.join(tr(", ")).into(),
         selected: false,
     }
 }
@@ -134,14 +135,14 @@ fn dropped(gui: &Gui, index: i32, gap: i32) {
     };
     let rows: Vec<QueuedMessage> = window.get_detail().queued.iter().collect();
     let (moved, before) = moving(&rows, index, gap);
-    run(gui, "移動中…", move |context, one| queue::relocate(context, one, &moved, before.as_ref()));
+    run(gui, tr("Moving…"), move |context, one| queue::relocate(context, one, &moved, before.as_ref()));
 }
 
 fn edit(gui: &Gui, position: i32, original: String, text: String) {
     let chosen = Chosen { position: index_of(position).unwrap_or_default(), expected: Some(original) };
     with_session(
         gui,
-        "儲存中…",
+        tr("Saving…"),
         move |context, one| queue::edit(context, one, &chosen, &text),
         |done, ()| {
             if let Some(window) = done.window.upgrade() {
@@ -169,17 +170,17 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let removing = Rc::clone(gui);
     state.on_remove_picked(move || {
         let picked = removing.window.upgrade().map_or_default(|now| selection(&now));
-        run(&removing, "移除中…", move |context, one| queue::remove(context, one, &picked));
+        run(&removing, tr("Removing…"), move |context, one| queue::remove(context, one, &picked));
     });
     let merging = Rc::clone(gui);
     state.on_merge_picked(move || {
         let picked = merging.window.upgrade().map_or_default(|now| selection(&now));
-        run(&merging, "合併中…", move |context, one| queue::merge(context, one, &picked));
+        run(&merging, tr("Merging…"), move |context, one| queue::merge(context, one, &picked));
     });
     let dismissing = Rc::clone(gui);
     window.on_unqueue(move |position, text| {
         let one = Chosen { position: index_of(position).unwrap_or_default(), expected: Some(text.to_string()) };
-        run(&dismissing, "移除中…", move |context, session| queue::remove(context, session, &[one]));
+        run(&dismissing, tr("Removing…"), move |context, session| queue::remove(context, session, &[one]));
     });
     let editing = Rc::clone(gui);
     window.on_edit_queued(move |position, original, text| {

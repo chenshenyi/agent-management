@@ -6,6 +6,8 @@ use serde_json::Value;
 
 use super::{Board, Current, Entry, Fact, LIMIT, array, fact, text};
 use crate::{github, run};
+use am_core::locale::{tr, tr_in};
+use am_core::trf;
 
 const CURRENT: &str =
     "number,title,state,isDraft,url,reviewDecision,statusCheckRollup,mergeable,closingIssuesReferences";
@@ -13,7 +15,7 @@ const CURRENT: &str =
 fn query(directory: &Path, args: &[&str]) -> Result<String, String> {
     let mut command = github::tool(directory);
     command.args(args);
-    run(command).map_err(|problem| format!("gh：{problem}"))
+    run(command).map_err(|problem| trf!("gh: {problem}", problem))
 }
 
 fn number(value: &Value) -> String {
@@ -27,17 +29,24 @@ fn login(value: &Value) -> String {
 fn request(value: &Value) -> Entry {
     let draft = value.get("isDraft").and_then(Value::as_bool).unwrap_or_default();
     let (note, tone) = match (text(value, "state").as_str(), draft) {
-        ("MERGED", _) => ("已合併".to_owned(), "accent"),
-        ("CLOSED", _) => ("已關閉".to_owned(), "danger"),
-        (_, true) => ("草稿".to_owned(), "muted"),
-        _ => (value.get("author").map(login).filter(|one| !one.is_empty()).unwrap_or_else(|| "開啟".to_owned()), ""),
+        ("MERGED", _) => (tr("Merged").to_owned(), "accent"),
+        ("CLOSED", _) => (tr("Closed").to_owned(), "danger"),
+        (_, true) => (tr("Draft").to_owned(), "muted"),
+        _ => (
+            value
+                .get("author")
+                .map(login)
+                .filter(|one| !one.is_empty())
+                .unwrap_or_else(|| tr_in("state", "Open").to_owned()),
+            "",
+        ),
     };
     Entry { reference: number(value), title: text(value, "title"), url: text(value, "url"), note, tone }
 }
 
 fn issue(value: &Value) -> Entry {
     let assignees = value.get("assignees").and_then(Value::as_array);
-    let note = assignees.into_iter().flatten().map(login).collect::<Vec<_>>().join("、");
+    let note = assignees.into_iter().flatten().map(login).collect::<Vec<_>>().join(tr(", "));
     Entry { reference: number(value), title: text(value, "title"), url: text(value, "url"), note, tone: "" }
 }
 
@@ -55,11 +64,11 @@ fn checks(value: &Value) -> Option<Fact> {
     let total = results.len();
     (total > 0).then(|| {
         if failed > 0 {
-            fact(format!("檢查：{failed}／{total} 失敗"), "danger")
+            fact(trf!("Checks: {failed}/{total} failed", failed, total), "danger")
         } else if waiting > 0 {
-            fact(format!("檢查：{waiting}／{total} 進行中"), "warning")
+            fact(trf!("Checks: {waiting}/{total} running", waiting, total), "warning")
         } else {
-            fact(format!("檢查：{total} 項通過"), "success")
+            fact(trf!("Checks: {total} passed", total), "success")
         }
     })
 }
@@ -67,13 +76,13 @@ fn checks(value: &Value) -> Option<Fact> {
 fn current(value: &Value, issues: &[Entry]) -> Current {
     let mut facts: Vec<Fact> = checks(value).into_iter().collect();
     facts.extend(match text(value, "reviewDecision").as_str() {
-        "APPROVED" => Some(fact("review：已核准", "success")),
-        "CHANGES_REQUESTED" => Some(fact("review：要求修改", "danger")),
-        "REVIEW_REQUIRED" => Some(fact("review：還沒有人核准", "warning")),
+        "APPROVED" => Some(fact(tr("Review: approved"), "success")),
+        "CHANGES_REQUESTED" => Some(fact(tr("Review: changes requested"), "danger")),
+        "REVIEW_REQUIRED" => Some(fact(tr("Review: nobody has approved yet"), "warning")),
         _ => None,
     });
     if text(value, "mergeable") == "CONFLICTING" {
-        facts.push(fact("跟目標分支有衝突", "danger"));
+        facts.push(fact(tr("Conflicts with the target branch"), "danger"));
     }
     let closing = value.get("closingIssuesReferences").and_then(Value::as_array);
     let closes = closing
@@ -87,7 +96,7 @@ fn current(value: &Value, issues: &[Entry]) -> Current {
         .collect();
     let mut shown = request(value);
     if shown.tone.is_empty() {
-        shown = Entry { note: "開啟".to_owned(), tone: "success", ..shown };
+        shown = Entry { note: tr_in("state", "Open").to_owned(), tone: "success", ..shown };
     }
     Current { request: shown, facts, closes }
 }
@@ -137,8 +146,8 @@ mod tests {
         let known = [Entry { reference: "#3".to_owned(), title: "bug".to_owned(), ..Entry::default() }];
         let found = current(&value, &known);
         let facts: Vec<&str> = found.facts.iter().map(|one| one.text.as_str()).collect();
-        assert_eq!(facts, ["檢查：1／3 失敗", "review：要求修改", "跟目標分支有衝突"]);
-        assert_eq!((found.request.reference.as_str(), found.request.note.as_str()), ("#7", "開啟"));
+        assert_eq!(facts, ["Checks: 1/3 failed", "Review: changes requested", "Conflicts with the target branch"]);
+        assert_eq!((found.request.reference.as_str(), found.request.note.as_str()), ("#7", "Open"));
         let closes: Vec<(&str, &str)> =
             found.closes.iter().map(|one| (one.reference.as_str(), one.title.as_str())).collect();
         assert_eq!(closes, [("#3", "bug"), ("#4", "")]);

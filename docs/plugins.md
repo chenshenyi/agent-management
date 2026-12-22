@@ -41,7 +41,7 @@
 | 分級 | `plugin.json` 的 `level` | 能做什麼 | 安裝時 |
 |---|---|---|---|
 | 內建 | （編在本程式裡） | 任何事 | — |
-| 資料 | `data` | 只貢獻 `language`：`language` 指定的定義檔（64 KiB 以內），沒有 `bin` 與 `permissions` | 複製檔案 |
+| 資料 | `data` | 只貢獻 `language`、`theme` 或 `locale` 其中一種：同名欄位指定的定義檔（大小有上限），沒有 `bin` 與 `permissions` | 複製檔案 |
 | 沙箱 | `sandbox`（預設；舊的安裝紀錄也是） | 狀態列、卡片、分頁，限同意的權限 | 沙箱裡建置 |
 | 完全信任 | `full` | 同上，執行時不受沙箱限制、環境照使用者的 | 沙箱裡建置；要另外信任（`--trust`／勾選），帶 `CLAUDECODE` 時拒絕 |
 
@@ -65,13 +65,13 @@
 - 市集是一個 git repo，清單在 `.agent-management/marketplace.json`：`{name, plugins: [{name, source, description}]}`
   （格式照 Claude Code 的 marketplace，`source` 只支援 repo 裡的相對路徑），用 `名稱@市集` 指定。
 - 每個 plugin 資料夾有 `plugin.json`：`protocol`、`name`、`bin`、`title`、`description`、`version`、`tags`、
-  `contributes`（`statusbar`、`card`、`tab`、`filter`、`language`）、`interval`（秒，最少 5）、`permissions`、`replaces`、`level`、`requires`（選填）。
+  `contributes`（`statusbar`、`card`、`tab`、`filter`、`language`、`theme`、`locale`）、`interval`（秒，最少 5）、`permissions`、`replaces`、`level`、`requires`、`locales`、`restart`（選填，後兩個見「語系」與「要重新啟動的 plugin」）。
   `tags` 由做 plugin 的人定，使用者只能拿來篩選，不能改。
 - `filter`：側欄篩選按鈕的一個選項（標題用 plugin 的 `title`）。選了才問：請求的 `targets` 是側欄全部的 repo 與 worktree，
   回答的 `matches` 是符合的路徑；結果留著，按 `interval` 重問。`plugin:<名稱>` 是命令列 `tree --only` 的代號。
 - 權限：`read:workspace`、`write:workspace`、`network`、`signal`、`exec:git|date|caffeinate|pgrep|kill`；規則在 `crates/features/market/src/sandbox.rs`。
 - 安裝：`cargo install --locked --path`，裝在 data 底下；釘住預覽時的 commit。git 只走 https、ssh、本機路徑。
-- 每次請求開一次行程：stdin 一個 JSON（`protocol`、`method`、`data`，視情況 `action`、`targets`），stdout 一個 JSON
+- 每次請求開一次行程：stdin 一個 JSON（`protocol`、`method`、`data`、`locale`，有翻譯時 `messages`，視情況 `action`、`targets`），stdout 一個 JSON
   （`text`、`lines`、`actions`、`message`、`chips`；分頁是 `placeholder`、`rows`、`filters`、`footer`、`open`）；10 秒沒結束就停掉，最多讀 64 KiB。
   選填的 `active`（狀態列那一格標成作用中）與 `actions[].checked`（目前選中的項目）不給就是假。
 - 回答的型別在 `crates/plugin-api`，說明檔與請求的在 `crates/features/market/src/external.rs`。
@@ -137,7 +137,7 @@ pub trait Plugin: Send {
 畫面的 `Colors` 與程式裡的 `fields!` 都要跟它一樣，不一樣測試會擋。
 
 主題 plugin 是 `data` 級：`contributes: ["theme"]`、`theme` 指向一份同格式的 TOML（`name`、`[dark]`、`[light]`），
-只寫想換的名稱，沒寫的用預設的；不認得的名稱、寫不對的顏色、超過 16 KiB 都擋下來。市集清單的 `category` 決定列在哪裡：`"language"` 在設定的語法上色頁、`"theme"` 在主題頁，其他（含沒寫）在核心 plugin 頁；市集自己的頁面也照這三類分組。
+只寫想換的名稱，沒寫的用預設的；不認得的名稱、寫不對的顏色、超過 16 KiB 都擋下來。市集清單的 `category` 決定列在哪裡：`"language"` 在設定的語法上色頁、`"theme"` 在主題頁、`"locale"` 在語系頁，其他（含沒寫）在核心 plugin 頁；市集自己的頁面也照這四類分組。
 設定 `appearance.theme`（`default` 或主題 plugin 的名稱）；換了開著的視窗馬上跟著換，語法上色與行內程式碼的顏色也是。
 
 重點色分三級，各有自己的名稱：主要動作（`accent`、`on-accent`：主要按鈕、送出、勾選）、選取（`selection`、`selection-text`：選到的列、分頁、設定頁籤；
@@ -146,6 +146,24 @@ pub trait Plugin: Send {
 `am_theme::contrast::problems` 算每組字與底色的對比（內文 4.5:1、次要文字與連結 3:1；預設主題的測試必須全過），寫主題時可以拿來對。
 
 不能換的：`std-widgets` 的內部（捲軸）、`AboutSlint`（授權要求原樣顯示），以及疊在上色文字上面的 `Theme.hidden`（刻意看不見）。
+
+## 語系
+
+程式、`plugin.json` 與市集清單裡的字都是英文原文，翻譯把原文對到另一種語言；沒翻到或佔位（`{name}`）對不上的那一句顯示英文。
+
+- **App 的語系**是 `data` 級 plugin：`contributes: ["locale"]`、`locale` 指向一份 TOML：`code`（例 `zh-Hant`）、`name`（它自己語言的名稱）、
+  `[messages]`（原文 = 翻譯）。同一句英文在不同地方翻法不同時，鍵寫成 `原文##情境`。設定 `appearance.language` 是它的 plugin 名稱。
+- **一個 plugin 自己的翻譯**：`plugin.json` 的 `locales: {"zh-Hant": "locales/zh-Hant.toml"}`，檔案裡有 `title`、`description`、`tags` 與 `[messages]`，都可以不寫。
+  安裝時只複製 App 現在用的語言，其他的由使用者下載；選了哪個記在 `plugins.locales`。市集清單的每一項也可以帶 `locales`（代號 → 說明的翻譯）。
+- 會執行的 plugin 從請求的 `locale`（代號，`en` 是原文）與 `messages` 拿到翻譯，自己換好再回答。
+
+句子怎麼加、怎麼檢查漏翻見 [development.md](development.md#顯示文字)。
+
+## 要重新啟動的 plugin
+
+`plugin.json` 寫 `"restart": true`（不寫是 `false`）：安裝、更新、停用或解除安裝之後，開著的視窗照舊用開啟時的樣子，
+設定頁顯示要重新啟動的提示與按鈕，重開才換。給會影響整個視窗、中途換掉會讓畫面前後不一致的 plugin 用；一般的不用寫。
+只影響視窗，命令列每次都是新的行程，馬上照新的。
 
 ## 語法上色
 
@@ -193,7 +211,7 @@ pub trait Plugin: Send {
 `corner`（`lines` 那一行右邊的圖示按鈕，按了送 `<id>`）、
 `fields`（主輸入框之外的欄位；打字送 `set:<id>`＋`input`，Enter 送 `submit:<id>`＋`input`，不清空；多行的 `multiline` 可以加 `tall` 高一點；單行的可以帶 `inner`（框裡靠右的圖示開關）與 `buttons`（框後面的文字按鈕），按了送 `<id>`）、`confirm`（請主程式問使用者要不要做，同意送它的 `action`＋`item`）、
 `pending`（還沒做完，主程式稍後再問，搜尋邊找邊累積就這樣）與 `reload`（磁碟上的檔案被改了，中間欄重讀）。
-搜尋分頁就是用這些做的（`gui/addons/tabs/search.rs`），條件存在 `state/search.json`。
+搜尋分頁就是用這些做的（`gui/addons/tabs/search/mod.rs`），條件存在 `state/search.json`。
 
 ## 內建功能的套件
 

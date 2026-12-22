@@ -23,7 +23,7 @@ export component ConfirmDialog inherits Modal {
         alignment: end;
         spacing: 8px;
         ActionButton {
-            text: "取消";
+            text: @tr("Cancel");
             kind: ButtonStyle.ghost;
             enabled: !Dialogs.busy;
             clicked => {
@@ -31,7 +31,7 @@ export component ConfirmDialog inherits Modal {
             }
         }
         ActionButton {
-            text: Dialogs.busy ? "處理中…" : Dialogs.confirm-label;
+            text: Dialogs.busy ? @tr("Working…") : Dialogs.confirm-label;
             kind: ButtonStyle.danger;
             enabled: !Dialogs.busy;
             clicked => {

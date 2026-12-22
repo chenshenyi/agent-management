@@ -75,5 +75,5 @@ export component LayersTable inherits Card {
 }
 
 export component LayersNote inherits Caption {
-    text: Settings.folder == "" ? "目前只有全域；點左邊的資料夾或 repo，這裡會列出它每一層父層資料夾疊上去的值。" : "由左到右是全域、再到每一層父層資料夾，最後是 " + Settings.folder-label + "；粗體加底色是那一層自己設的，灰字是繼承來的。";
+    text: Settings.folder == "" ? @tr("Only the global settings are shown. Select a folder or repo on the left to see the values from each of its parent folders here.") : @tr("From left to right: global, then each parent folder, ending with {}. Bold on a background is set at that layer; gray is inherited.", Settings.folder-label);
 }

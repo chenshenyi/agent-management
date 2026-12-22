@@ -1,5 +1,8 @@
 //! 產生 commit message 時送給模型的內容。
 
+use am_core::locale::tr;
+use am_core::trf;
+
 /// 送出的 diff 最多幾個位元組
 const DIFF_LIMIT: usize = 100 * 1024;
 
@@ -17,11 +20,14 @@ pub fn input(subjects: &str, files: &[String], diff: &str) -> String {
     let text = if subjects.trim().is_empty() {
         String::new()
     } else {
-        format!("這個 repo 最近的 commit 標題（參考語言與寫法）：\n{}\n\n", subjects.trim())
+        trf!(
+            "Recent commit subjects in this repo (follow their language and style):\n{subjects}\n\n",
+            subjects = subjects.trim()
+        )
     };
     let shown = truncated(diff, DIFF_LIMIT);
-    let note = if shown.len() < diff.len() { "\n（diff 太長，後面省略）" } else { "" };
-    [text, format!("改到的檔案：\n{}\n\ndiff：\n{shown}{note}\n", files.join("\n"))].concat()
+    let note = if shown.len() < diff.len() { tr("\n(the diff is too long, the rest is left out)") } else { "" };
+    [text, trf!("Changed files:\n{files}\n\ndiff:\n{shown}{note}\n", files = files.join("\n"), shown, note)].concat()
 }
 
 /// 模型偶爾把整段包在 code block 裡
@@ -40,7 +46,7 @@ mod tests {
     #[test]
     fn long_diffs_are_cut_on_a_character_boundary() {
         let text = input("", &["a".to_owned()], &"中".repeat(DIFF_LIMIT));
-        assert!(text.contains("省略") && text.len() < DIFF_LIMIT + 200);
+        assert!(text.contains("left out") && text.len() < DIFF_LIMIT + 200);
     }
 
     #[test]

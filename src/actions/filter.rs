@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use super::Context;
 use crate::model::workspace::filter::{Only, apply};
 use crate::model::workspace::tree::Line;
+use am_core::locale::{Msg, msg, tr};
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_todo::Kind;
 
 pub const REPOS: &str = "repos";
@@ -36,25 +38,25 @@ pub struct Choice {
     pub key: String,
     pub label: String,
     /// 選單上的分組標題；待辦與 plugin 組裡選多項是「任一項符合」，其餘都要符合
-    pub section: &'static str,
+    pub section: Msg,
 }
 
-pub const SECTION_SCOPE: &str = "顯示範圍";
-pub const SECTION_TODO: &str = "待辦";
-pub const SECTION_PLUGIN: &str = "來自 plugin";
+pub const SECTION_SCOPE: Msg = msg("Show");
+pub const SECTION_TODO: Msg = msg("To-do");
+pub const SECTION_PLUGIN: Msg = msg("From plugins");
 
-fn choice(key: &str, label: &str, section: &'static str) -> Choice {
+fn choice(key: &str, label: &str, section: Msg) -> Choice {
     Choice { key: key.to_owned(), label: label.to_owned(), section }
 }
 
 /// 內建的篩選；待辦的在待辦 plugin 移除時不列
 pub fn builtin(context: &Context) -> Vec<Choice> {
     let mut found =
-        vec![choice(REPOS, "只顯示 repo", SECTION_SCOPE), choice(SESSIONS, "只顯示有 session 的", SECTION_SCOPE)];
+        vec![choice(REPOS, tr("Repos only"), SECTION_SCOPE), choice(SESSIONS, tr("With sessions only"), SECTION_SCOPE)];
     if context.config.enabled("todo") {
-        found.push(choice(TODO, "有未完成的待辦", SECTION_TODO));
+        found.push(choice(TODO, tr("Has unfinished to-dos"), SECTION_TODO));
         found.extend(Kind::ALL.map(|kind| {
-            choice(&format!("{TODO}:{}", kind.name()), &format!("類型為「{}」", kind.label()), SECTION_TODO)
+            choice(&format!("{TODO}:{}", kind.name()), &trf!("Type is “{kind}”", kind = kind.label()), SECTION_TODO)
         }));
     }
     found
@@ -95,7 +97,7 @@ pub fn resolve(context: &Context, search: &Search) -> Outcome<Only> {
                         todos.get_or_insert_with(BTreeSet::new).extend(all.open_in(kind));
                     }
                 } else {
-                    return Err(Problem::Refused(format!("不認得的篩選：{other}")));
+                    return Err(Problem::Refused(trf!("Unknown filter: {other}", other)));
                 }
             }
         }

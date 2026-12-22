@@ -100,6 +100,11 @@
 核可時在鎖裡先改成 `sending` 才送出，兩邊同時按也只送一次。停在 `sending` 超過 15 分鐘當作 `failed`（送的行程已經不在）。
 處理過的（`done`、`rejected`）只留最近 200 項。
 
+## 語言
+
+`config.toml` 的 `[appearance] language` 是 `default`（英文）或語系 plugin 的名稱；`[plugins.locales]` 是 plugin 名稱 → 語言代號（`en` 是原文），沒列的跟著 App。
+下載的翻譯在裝好的 plugin 旁邊的 `locales/<代號>.toml`。
+
 ## 資料夾設定檔
 
 資料夾裡的 `.agent-management.toml`，格式同 `config.toml`（`plugins` 區段不看）。套用順序：全域 → 由外到內的各層資料夾；

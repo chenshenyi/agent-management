@@ -9,28 +9,45 @@ use clap::ValueEnum as _;
 use slint::ComponentHandle as _;
 
 use super::super::ui::Usage;
-use super::super::{Gui, addons, dialogs, inspector, settings};
+use super::super::{Gui, addons, dialogs, inspector, restart, settings};
 use super::conversation::{quote, turns};
 use super::events::{self, DIRECTORY_PREFIX};
 use super::filters;
+use crate::actions::plugins;
 use crate::model::panel::Command;
 use crate::system::config::Config;
 
-/// workspace.json、config.toml 的修改時間
-pub fn stamps(gui: &Gui) -> (Option<SystemTime>, Option<SystemTime>) {
+/// 視窗跟著看的檔案上次看到的修改時間
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Stamps {
+    workspace: Option<SystemTime>,
+    config: Option<SystemTime>,
+    /// 安裝、解除安裝 plugin 或下載翻譯之後的記號
+    plugins: Option<SystemTime>,
+}
+
+pub fn stamps(gui: &Gui) -> Stamps {
     let context = gui.context.borrow();
     let modified = |path: PathBuf| fs::metadata(path).and_then(|metadata| metadata.modified()).ok();
-    (modified(context.local.workspace_file()), modified(context.local.config_file()))
+    Stamps {
+        workspace: modified(context.local.workspace_file()),
+        config: modified(context.local.config_file()),
+        plugins: modified(plugins::changed_marker(&context)),
+    }
 }
 
 /// 命令列（或手動）改了工作區或設定檔就跟上
 pub fn follow_files(gui: &Gui) {
     let now = stamps(gui);
     let before = gui.seen.replace(now);
-    if now.0 != before.0 {
+    if now.workspace != before.workspace {
         gui.rescan();
     }
-    if now.1 != before.1 {
+    if now.plugins != before.plugins {
+        // 用的語系或主題可能剛被裝上或解除安裝
+        addons::forget(gui);
+    }
+    if now.config != before.config || now.plugins != before.plugins {
         let loaded = Config::load(&gui.context.borrow().local.config_file());
         match loaded {
             Ok(config) => {
@@ -84,6 +101,7 @@ pub fn run_panel_commands(gui: &Gui) {
                 settings::show(gui, directory.as_deref(), section.as_deref(), plugin.as_deref(), market.as_deref());
             }
             Command::Rescan => gui.rescan(),
+            Command::Restart => restart::start(gui),
             Command::Compose { text } => quote::compose(gui, &text),
             Command::Awake { mode } => awake(gui, mode),
             Command::Pick { on } => dialogs::set_pick(gui, on),

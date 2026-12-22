@@ -2,6 +2,7 @@
 
 mod folder;
 mod layers;
+mod locales;
 mod market;
 mod plugins;
 mod rows;
@@ -12,15 +13,16 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle as _, SharedString};
 
-use super::Gui;
 use super::main::events::DIRECTORY_PREFIX;
 use super::main::view::{list, short};
 use super::main::{cards, external};
 use super::ui::{AppWindow, RootRow, Settings};
+use super::{Gui, addons, restart};
 use crate::actions::plugins::Kind;
 use crate::actions::{config, worktree};
 use crate::model::settings::{GROUPS, PLUGIN_GROUP};
 use crate::system::config::{Change, Config, apply};
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 
 const PAGE_SETTINGS: i32 = 1;
@@ -59,6 +61,8 @@ pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
     folder::fill(gui, window);
     plugins::fill(gui, window);
     themes::fill(gui, window);
+    locales::fill(gui, window);
+    restart::show(gui);
     fill_workspace(gui, window)
 }
 
@@ -104,6 +108,7 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
         if page == "market" || Kind::ALL.iter().any(|one| one.page() == page.as_str()) {
             plugins::fill(gui, &window);
             themes::fill(gui, &window);
+            locales::fill(gui, &window);
         }
         fill_workspace(gui, &window)
     } else {
@@ -133,7 +138,9 @@ pub fn select(gui: &Gui, directory: Option<PathBuf>) {
     }
     let settings = window.global::<Settings<'_>>();
     if !rows::changes(&window).is_ok_and(|found| found.is_empty()) {
-        settings.set_message("這一頁有還沒儲存的改動；先儲存，或再按一次「設定」放棄".into());
+        settings.set_message(
+            tr("This page has unsaved changes. Save them, or press Settings again to discard them").into(),
+        );
         return;
     }
     gui.settings_target.replace(directory);
@@ -160,7 +167,7 @@ fn add_worktree(gui: &Gui, window: &AppWindow) {
         inside.next().cloned()
     };
     let Some(repository) = first else {
-        return window.global::<Settings<'_>>().set_message("這裡沒有 git repo".into());
+        return window.global::<Settings<'_>>().set_message(tr("There is no git repo here").into());
     };
     leave(window);
     gui.select_now(&format!("{DIRECTORY_PREFIX}{}", repository.display()));
@@ -173,7 +180,7 @@ fn trust(gui: &Gui, window: &AppWindow) {
     };
     let seen = window.global::<Settings<'_>>().get_untrusted();
     let outcome = config::trust(&gui.context.borrow(), &folder, &seen);
-    finish(gui, window, outcome, "已信任");
+    finish(gui, window, outcome, tr("Trusted"));
 }
 
 /// 離開設定頁，回到主畫面
@@ -191,7 +198,7 @@ fn close(gui: &Gui, window: &AppWindow) {
         super::dialogs::ask_confirm(
             gui,
             window,
-            ["放棄改動", "這一頁有還沒儲存的改動，要放棄嗎？", "", "放棄"],
+            [tr("Discard changes"), tr("This page has unsaved changes. Discard them?"), "", tr("Discard")],
             super::dialogs::Confirm::DiscardSettings,
         );
     }
@@ -221,8 +228,22 @@ pub fn follow(gui: &Gui, window: &AppWindow) {
     if rows::changes(window).is_ok_and(|found| found.is_empty()) {
         finish(gui, window, Ok(()), "");
     } else {
-        settings.set_message("設定檔在別處改過；儲存只會寫你在這一頁改的項目".into());
+        settings.set_message(
+            tr("The settings file was changed elsewhere; saving only writes what you changed on this page").into(),
+        );
     }
+}
+
+/// 語系換了：整頁重填，還沒儲存的改動照樣留著
+pub fn relabel(gui: &Gui) {
+    let Some(window) = gui.window.upgrade().filter(|window| window.get_page() == PAGE_SETTINGS) else {
+        return;
+    };
+    let edited = window.global::<Settings<'_>>().get_rows();
+    if let Err(problem) = fill(gui, &window) {
+        gui.say(&problem.to_string());
+    }
+    rows::keep_edits(&window, &edited);
 }
 
 fn write(gui: &Gui, changes: &[Change]) -> Outcome {
@@ -252,7 +273,7 @@ fn save(gui: &Gui, window: &AppWindow) {
     let outcome = rows::changes(window).map_err(Problem::Refused).and_then(|found| {
         folder.as_ref().map_or_else(|| write(gui, &found), |one| config::set(&gui.context.borrow(), one, &found))
     });
-    finish(gui, window, outcome, "已儲存");
+    finish(gui, window, outcome, tr("Saved"));
 }
 
 fn change_roots(gui: &Gui, window: &AppWindow, outcome: Outcome) {
@@ -278,6 +299,8 @@ pub fn market_changed(gui: &Gui, outcome: Result<String, String>) {
     settings.set_message(message.as_str().into());
     plugins::fill(gui, &window);
     themes::fill(gui, &window);
+    locales::fill(gui, &window);
+    addons::forget(gui);
     // 已經離開設定頁的話，在主畫面告訴使用者
     if window.get_page() != PAGE_SETTINGS {
         gui.say(&message);
@@ -310,6 +333,8 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         }
     });
     themes::bind(window, gui);
+    locales::bind(window, gui);
+    on!(settings, on_restart, |target, _shown| restart::ask(&target));
     on!(settings, on_trust_folder, |target, shown| trust(&target, &shown));
     on!(settings, on_add_worktree, |target, shown| add_worktree(&target, &shown));
     on!(settings, on_remove_worktree, |target, shown, path| remove_worktree(&target, &shown, &path));

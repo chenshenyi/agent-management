@@ -6,8 +6,10 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::model::approval::{Content, Item};
+use am_core::locale::tr;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_forge::Forge;
 
 /// 一個命令與它的 stdin
@@ -158,7 +160,7 @@ pub fn steps(item: &Item) -> Outcome<Vec<Step>> {
         "acceptance" | "proposal" => Some(Vec::new()),
         _ => None,
     };
-    found.ok_or_else(|| Problem::Refused(format!("這一版不會送出「{}」", item.kind)))
+    found.ok_or_else(|| Problem::Refused(trf!("This version does not send “{kind}”", kind = item.kind)))
 }
 
 /// 跑完回傳最後一個命令的輸出
@@ -166,8 +168,8 @@ pub fn send(item: &Item) -> Outcome<String> {
     let mut output = String::new();
     for one in steps(item)? {
         output = am_forge::execute(one.command, one.input).map_err(|reason| {
-            let unsure = if reason == am_forge::NO_ANSWER {
-                "，可能已經送出；再試之前先到網站上看一下"
+            let unsure = if reason == am_forge::NO_ANSWER.tr() {
+                tr(". It may already have been sent; check the website before trying again")
             } else {
                 ""
             };

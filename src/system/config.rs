@@ -8,7 +8,9 @@ use std::path::Path;
 use serde::Deserialize;
 use toml_edit::{Array, DocumentMut, Item, Table, TomlError, value};
 
+use am_core::locale::{Msg, msg, tr};
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 /// `terminal.command` 裡代表啟動腳本路徑的字樣
 pub const SCRIPT_PLACEHOLDER: &str = "{script}";
@@ -32,6 +34,8 @@ pub struct Config {
 pub struct Appearance {
     /// 主題的名稱：`default`（預設）或裝好的主題 plugin；空的是預設
     pub theme: String,
+    /// 語系 plugin 的名稱；空的或 `default` 是英文
+    pub language: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -41,6 +45,8 @@ pub struct Plugins {
     pub tags: BTreeMap<String, Vec<String>>,
     /// 移除（停用）的 plugin
     pub disabled: Vec<String>,
+    /// 自己選語言的 plugin → 語系代號（`en` 是英文原文）；不在裡面的跟著 App
+    pub locales: BTreeMap<String, String>,
 }
 
 /// 用 AI 產生 commit message
@@ -48,20 +54,25 @@ pub struct Plugins {
 #[serde(default, deny_unknown_fields)]
 pub struct CommitMessage {
     pub model: String,
-    /// 系統提示詞；diff 從 stdin 給
+    /// 系統提示詞；diff 從 stdin 給。空的是內建的那一段（照現在的語系），用 `prompt()` 讀
     pub prompt: String,
+}
+
+impl CommitMessage {
+    pub fn prompt(&self) -> &str {
+        if self.prompt.is_empty() { PROMPT.tr() } else { &self.prompt }
+    }
 }
 
 impl Default for CommitMessage {
     fn default() -> Self {
-        Self { model: "haiku".to_owned(), prompt: PROMPT.to_owned() }
+        Self { model: "haiku".to_owned(), prompt: String::new() }
     }
 }
 
-const PROMPT: &str = "依照使用者給的 diff 寫一則 git commit message。\n\
-第一行是摘要（50 字以內），空一行後條列改了什麼、為什麼。\n\
-語言與寫法跟著最近的 commit 標題；沒有的話用繁體中文。\n\
-只輸出訊息本身，不要說明文字，不要 code block。";
+const PROMPT: Msg = msg(
+    "Write a git commit message for the diff the user gives you.\nThe first line is a summary (50 characters or fewer). After a blank line, list what changed and why.\nFollow the language and style of the recent commit subjects; if there are none, use English.\nOutput only the message itself: no explanation and no code block.",
+);
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -156,9 +167,9 @@ impl Config {
 
     pub fn load(path: &Path) -> Outcome<Self> {
         match fs::read_to_string(path) {
-            Ok(text) => toml::from_str(&text).map_err(|error| Problem::io("解析", path, &error)),
+            Ok(text) => toml::from_str(&text).map_err(|error| Problem::io(tr("parse"), path, &error)),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(Self::default()),
-            Err(error) => Err(Problem::io("讀取", path, &error)),
+            Err(error) => Err(Problem::io(tr("read"), path, &error)),
         }
     }
 }
@@ -177,13 +188,13 @@ pub fn apply(path: &Path, changes: &[Change]) -> Outcome {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(Problem::io("讀取", path, &error)),
+        Err(error) => return Err(Problem::io(tr("read"), path, &error)),
     };
-    let updated = edit(&text, changes).map_err(|error| Problem::io("修改", path, &error))?;
+    let updated = edit(&text, changes).map_err(|error| Problem::io(tr("edit"), path, &error))?;
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| Problem::io("建立", parent, &error))?;
+        fs::create_dir_all(parent).map_err(|error| Problem::io(tr("create"), parent, &error))?;
     }
-    fs::write(path, updated).map_err(|error| Problem::io("寫入", path, &error))
+    fs::write(path, updated).map_err(|error| Problem::io(tr("write"), path, &error))
 }
 
 fn edit(text: &str, changes: &[Change]) -> Result<String, String> {
@@ -207,7 +218,7 @@ fn edit(text: &str, changes: &[Change]) -> Result<String, String> {
                 match section.get_mut(name).and_then(Item::as_value_mut) {
                     Some(old) => {
                         let decor = old.decor().clone();
-                        *old = new.into_value().map_err(|_item| format!("{name} 寫不進去"))?;
+                        *old = new.into_value().map_err(|_item| trf!("Could not write {name}", name))?;
                         *old.decor_mut() = decor;
                     }
                     None => drop(section.insert(name, new)),
@@ -219,7 +230,10 @@ fn edit(text: &str, changes: &[Change]) -> Result<String, String> {
     let config: Config = toml::from_str(&updated).map_err(|error| error.to_string())?;
     let command = &config.terminal.command;
     if !command.is_empty() && !command.iter().any(|part| part.contains(SCRIPT_PLACEHOLDER)) {
-        return Err(format!("terminal.command 要包含 {SCRIPT_PLACEHOLDER}"));
+        return Err(trf!(
+            "terminal.command has to contain {script_placeholder}",
+            script_placeholder = SCRIPT_PLACEHOLDER
+        ));
     }
     Ok(updated)
 }
@@ -231,7 +245,7 @@ fn table<'parent>(parent: &'parent mut Table, name: &str) -> Result<&'parent mut
         new.set_implicit(true);
         Item::Table(new)
     });
-    item.as_table_mut().ok_or_else(|| format!("{name} 不是 [{name}] 區段，請手動修改"))
+    item.as_table_mut().ok_or_else(|| trf!("{name} is not a [{name}] section; please fix it by hand", name))
 }
 
 #[cfg(test)]

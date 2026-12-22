@@ -45,18 +45,18 @@ fn a_card_shows_what_will_be_sent_and_can_be_approved_once() {
     let (_root, context, directories) = setup(&["work"]);
     let directory = &directories[0];
     let mut plugin = Approvals::new(context.clone());
-    assert!(ask(&mut plugin, directory, "", "", "").lines[0].contains("沒有等待核可"));
+    assert!(ask(&mut plugin, directory, "", "", "").lines[0].contains("Nothing is waiting"));
     let body: String = (1..=20).map(|line| format!("第 {line} 行")).collect::<Vec<_>>().join("\n");
     let id = propose(&context, directory, "acceptance:web", "看一下登入頁", &body);
 
     let shown = ask(&mut plugin, directory, "", "", "");
     let row = &shown.rows[0];
-    assert!(row.card && row.label == "驗收 · Web" && row.text == "看一下登入頁");
-    assert!(row.body.ends_with("第 8 行…") && row.more.contains("20 行"));
+    assert!(row.card && row.label == "Acceptance · Web" && row.text == "看一下登入頁");
+    assert!(row.body.ends_with("第 8 行…") && row.more.contains("20 lines"));
     let buttons: Vec<&str> = row.buttons.iter().map(|one| one.title.as_str()).collect();
-    assert_eq!(buttons, ["核可", "退回…", "編輯…"]);
+    assert_eq!(buttons, ["Approve", "Send back…", "Edit…"]);
     let open = ask(&mut plugin, directory, "", &id, "");
-    assert!(open.rows[0].body.contains("第 20 行") && open.rows[0].more == "收起");
+    assert!(open.rows[0].body.contains("第 20 行") && open.rows[0].more == "Show less");
 
     ask(&mut plugin, directory, "approve", &id, "");
     while ask(&mut plugin, directory, "", "", "").pending {
@@ -65,7 +65,7 @@ fn a_card_shows_what_will_be_sent_and_can_be_approved_once() {
     assert_eq!(approval::get(&context, &id).unwrap().state, State::Done);
     assert_eq!(ask(&mut plugin, directory, "", "", "").rows, []);
     let handled = ask(&mut plugin, directory, "state:handled", "", "");
-    assert!(handled.rows[0].status.starts_with("已完成") && handled.rows[0].buttons.is_empty());
+    assert!(handled.rows[0].status.starts_with("Completed") && handled.rows[0].buttons.is_empty());
     assert_eq!(ask(&mut plugin, directory, "clear", "", "").rows, []);
 }
 
@@ -89,24 +89,24 @@ fn several_folders_are_grouped_and_can_be_folded() {
 fn rewording_and_sending_back_happen_in_a_form() {
     let (_root, context, directories) = setup(&["work"]);
     let directory = &directories[0];
-    let id = propose(&context, directory, "proposal:feature", "通知", "做完要通知");
+    let id = propose(&context, directory, "proposal:feature", "passed on", "做完要通知");
     let mut plugin = Approvals::new(context.clone());
     let form = ask(&mut plugin, directory, "edit", &id, "");
     let values: Vec<&str> = form.fields.iter().map(|one| one.value.as_str()).collect();
-    assert_eq!(values, ["通知", "做完要通知"]);
+    assert_eq!(values, ["passed on", "做完要通知"]);
     ask(&mut plugin, directory, "set:body", "", "");
-    assert!(ask(&mut plugin, directory, "submit-form", "", "").message.contains("內容"));
+    assert!(ask(&mut plugin, directory, "submit-form", "", "").message.contains("Content"));
     ask(&mut plugin, directory, "set:body", "", "失敗也要通知");
     assert_eq!(ask(&mut plugin, directory, "submit-form", "", "").rows[0].body, "失敗也要通知");
 
-    assert!(ask(&mut plugin, directory, "reject", &id, "").lines[0].contains("通知"));
+    assert!(ask(&mut plugin, directory, "reject", &id, "").lines[0].contains("passed on"));
     ask(&mut plugin, directory, "cancel", "", "");
     ask(&mut plugin, directory, "reject", &id, "");
     ask(&mut plugin, directory, "set:reason", "", "先不用");
     assert_eq!(ask(&mut plugin, directory, "submit-form", "", "").rows, []);
     let item = approval::get(&context, &id).unwrap();
     assert_eq!((item.state, item.note.as_str()), (State::Rejected, "先不用"));
-    assert!(ask(&mut plugin, directory, "nonsense", "", "").message.contains("不認得"));
+    assert!(ask(&mut plugin, directory, "nonsense", "", "").message.contains("Unknown"));
 }
 
 #[test]

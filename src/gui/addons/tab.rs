@@ -19,6 +19,7 @@ use super::super::main::view::list;
 use super::super::ui::{AppWindow, ExternalTab, Inspector};
 use super::super::{Gui, inspector};
 use super::{Done, host, installed, market, rows};
+use am_core::locale::tr;
 use am_market::external::Extension;
 use am_plugin::{Method, Query, Response};
 
@@ -140,6 +141,13 @@ pub fn poll(gui: &Gui) {
     if tab.started.get().is_some_and(|at| at.elapsed() < spent.saturating_mul(IDLE_FACTOR)) {
         return;
     }
+    refresh(gui, None, None);
+}
+
+/// 語言換了：按鈕的名稱重填，記著的舊回答不能再用
+pub fn relabel(gui: &Gui) {
+    gui.addons.tab.cache.borrow_mut().clear();
+    buttons(gui);
     refresh(gui, None, None);
 }
 
@@ -338,7 +346,7 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
         });
     }
     if let Some(confirm) = found.confirm.take() {
-        let title = if confirm.title.is_empty() { "確認".to_owned() } else { confirm.title };
+        let title = if confirm.title.is_empty() { tr("Confirm").to_owned() } else { confirm.title };
         let label = if confirm.label.is_empty() { title.clone() } else { confirm.label };
         let texts = [title.as_str(), confirm.text.as_str(), confirm.warning.as_str(), label.as_str()];
         dialogs::ask_confirm(gui, &window, texts, Confirm::Plugin { action: confirm.action, item: confirm.item });

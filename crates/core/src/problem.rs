@@ -1,5 +1,6 @@
 //! 錯誤模型：有副作用的函式回傳 `Outcome<T>`，只在 `main` 決定結束碼。
 
+use crate::trf;
 use std::fmt;
 use std::path::Path;
 
@@ -18,7 +19,7 @@ pub enum Problem {
 impl Problem {
     /// 把 I/O 或解析錯誤寫成「哪一步、哪個檔案、原因」
     pub fn io(step: &str, path: &Path, error: &impl fmt::Display) -> Self {
-        Self::Fatal(format!("{step} {} 失敗：{error}", path.display()))
+        Self::Fatal(trf!("Could not {step} {path}: {error}", step, path = path.display(), error))
     }
 
     #[must_use]

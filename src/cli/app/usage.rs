@@ -5,48 +5,61 @@ use serde_json::json;
 
 use crate::actions::{Context, usage};
 use crate::cli::output::Output;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::{trf, trn};
 use am_usage::{Scanner, Share, Tokens, compact};
 
 fn line(name: &str, tokens: Tokens) -> String {
-    format!(
-        "{name}  輸出 {} · 輸入 {} · 快取寫入 {} · 快取讀取 {}",
-        compact(tokens.output),
-        compact(tokens.input),
-        compact(tokens.cache_write),
-        compact(tokens.cache_read)
+    trf!(
+        "{name}  output {output} · input {input} · cache write {cache_write} · cache read {cache_read}",
+        name,
+        output = compact(tokens.output),
+        input = compact(tokens.input),
+        cache_write = compact(tokens.cache_write),
+        cache_read = compact(tokens.cache_read)
     )
 }
 
 pub fn show(context: &Context, output: Output, days: u16) -> Outcome {
     if days == 0 {
-        return Err(Problem::Refused("天數至少是 1".to_owned()));
+        return Err(Problem::Refused(tr("The number of days has to be at least 1").to_owned()));
     }
     let refreshed = usage::refresh_quota(context);
     let report = usage::report(context, &mut Scanner::default(), days);
-    let mut lines = vec![line("今天", report.today), line(&format!("最近 {} 天", report.days.len()), report.total)];
+    let mut lines = vec![
+        line(tr("Today"), report.today),
+        line(&trn!(days = report.days.len(), "Last {days} day" | "Last {days} days"), report.total),
+    ];
     if let Err(usage::QuotaError { reason, .. }) = &refreshed {
-        lines.push(format!("額度查詢失敗：{reason}"));
+        lines.push(trf!("Could not query the quota: {reason}", reason));
     }
     if let Some(quota) = &report.quota {
-        lines.push(format!("\n額度（{} 更新）", usage::stamp(quota.updated_at)));
+        lines.push(trf!("\nQuota (updated {updated_at})", updated_at = usage::stamp(quota.updated_at)));
         let now = Timestamp::now().as_second();
         for one in &quota.limits {
-            lines.push(format!("{}  已用 {:.0}%  {}", one.label(), one.percent, usage::countdown(one, now)));
+            lines.push(trf!(
+                "{label}  {percent}% used  {now}",
+                label = one.label(),
+                percent = format!("{:.0}", one.percent),
+                now = usage::countdown(one, now)
+            ));
             let period = usage::period(one, now);
             if !period.is_empty() {
                 lines.push(format!("  {period}"));
             }
         }
-        lines.extend(quota.limits.iter().map(|one| line(&format!("{}本機", one.label()), one.tokens)));
+        lines.extend(
+            quota.limits.iter().map(|one| line(&trf!("{label} on this computer", label = one.label()), one.tokens)),
+        );
     }
     let mut section = |title: &str, shares: &[Share]| {
         lines.push(format!("\n{title}"));
         lines.extend(shares.iter().map(|one| line(&one.name, one.tokens)));
     };
-    section("每天", &report.days);
-    section("模型", &report.models);
-    section("資料夾", &report.projects);
+    section(tr("By day"), &report.days);
+    section(tr("Models"), &report.models);
+    section(tr("Folders"), &report.projects);
     output.emit(&json!(report), &lines);
     Ok(())
 }

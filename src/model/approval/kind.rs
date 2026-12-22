@@ -1,5 +1,7 @@
 //! 核可項目的分類：兩層，先是送到哪裡，再是做什麼。視窗的篩選、命令列與檢查都從這份清單來。
 
+use am_core::locale::{Msg, fixed, msg};
+
 /// 除了標題與內容之外的欄位
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Need {
@@ -22,7 +24,7 @@ pub enum Need {
 pub struct Kind {
     /// 存檔與命令列用的名稱
     pub id: &'static str,
-    pub label: &'static str,
+    pub label: Msg,
     pub needs: &'static [Need],
     /// 難以收回，核可時再問一次
     pub grave: bool,
@@ -31,78 +33,78 @@ pub struct Kind {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Service {
     pub id: &'static str,
-    pub label: &'static str,
+    pub label: Msg,
     pub kinds: &'static [Kind],
 }
 
-const fn kind(id: &'static str, label: &'static str, needs: &'static [Need]) -> Kind {
+const fn kind(id: &'static str, label: Msg, needs: &'static [Need]) -> Kind {
     Kind { id, label, needs, grave: false }
 }
 
-const fn grave(id: &'static str, label: &'static str, needs: &'static [Need]) -> Kind {
+const fn grave(id: &'static str, label: Msg, needs: &'static [Need]) -> Kind {
     Kind { id, label, needs, grave: true }
 }
 
 pub const SERVICES: [Service; 6] = [
     Service {
         id: "github",
-        label: "GitHub",
+        label: fixed("GitHub"),
         kinds: &[
-            kind("pr", "開 PR", &[Need::Title, Need::Branch]),
-            kind("pr-comment", "PR 留言", &[Need::Target, Need::Body]),
-            kind("review", "Review 留言", &[Need::Target, Need::Body]),
-            kind("approve", "核准 PR", &[Need::Target]),
-            kind("request-changes", "要求修改", &[Need::Target, Need::Body]),
-            grave("merge", "合併 PR", &[Need::Target, Need::Commit]),
-            grave("pr-close", "關閉 PR", &[Need::Target]),
-            kind("issue", "開 issue", &[Need::Title, Need::Body]),
-            kind("issue-comment", "issue 留言", &[Need::Target, Need::Body]),
-            kind("issue-close", "關閉 issue", &[Need::Target]),
-            grave("release", "發 release", &[Need::Title, Need::Tag, Need::Body]),
+            kind("pr", msg("Open PR"), &[Need::Title, Need::Branch]),
+            kind("pr-comment", msg("PR comment"), &[Need::Target, Need::Body]),
+            kind("review", msg("Review comment"), &[Need::Target, Need::Body]),
+            kind("approve", msg("Approve PR"), &[Need::Target]),
+            kind("request-changes", msg("Request changes"), &[Need::Target, Need::Body]),
+            grave("merge", msg("Merge PR"), &[Need::Target, Need::Commit]),
+            grave("pr-close", msg("Close PR"), &[Need::Target]),
+            kind("issue", msg("Open issue"), &[Need::Title, Need::Body]),
+            kind("issue-comment", msg("Issue comment"), &[Need::Target, Need::Body]),
+            kind("issue-close", msg("Close issue"), &[Need::Target]),
+            grave("release", msg("Publish release"), &[Need::Title, Need::Tag, Need::Body]),
         ],
     },
     Service {
         id: "gitlab",
-        label: "GitLab",
+        label: fixed("GitLab"),
         kinds: &[
-            kind("mr", "開 MR", &[Need::Title, Need::Branch]),
-            kind("mr-comment", "MR 留言", &[Need::Target, Need::Body]),
-            kind("approve", "核准 MR", &[Need::Target]),
-            grave("merge", "合併 MR", &[Need::Target, Need::Commit]),
-            grave("mr-close", "關閉 MR", &[Need::Target]),
-            kind("issue", "開 issue", &[Need::Title, Need::Body]),
-            kind("issue-comment", "issue 留言", &[Need::Target, Need::Body]),
-            kind("issue-close", "關閉 issue", &[Need::Target]),
+            kind("mr", msg("Open MR"), &[Need::Title, Need::Branch]),
+            kind("mr-comment", msg("MR comment"), &[Need::Target, Need::Body]),
+            kind("approve", msg("Approve MR"), &[Need::Target]),
+            grave("merge", msg("Merge MR"), &[Need::Target, Need::Commit]),
+            grave("mr-close", msg("Close MR"), &[Need::Target]),
+            kind("issue", msg("Open issue"), &[Need::Title, Need::Body]),
+            kind("issue-comment", msg("Issue comment"), &[Need::Target, Need::Body]),
+            kind("issue-close", msg("Close issue"), &[Need::Target]),
         ],
     },
     Service {
         id: "jira",
-        label: "Jira",
+        label: fixed("Jira"),
         kinds: &[
-            kind("issue", "開單", &[Need::Title, Need::Project, Need::IssueType]),
-            kind("comment", "留言", &[Need::Target, Need::Body]),
-            kind("transition", "改狀態", &[Need::Target, Need::Status]),
+            kind("issue", msg("Create issue"), &[Need::Title, Need::Project, Need::IssueType]),
+            kind("comment", msg("Comment"), &[Need::Target, Need::Body]),
+            kind("transition", msg("Change status"), &[Need::Target, Need::Status]),
         ],
     },
-    Service { id: "git", label: "Git", kinds: &[kind("push", "推送分支", &[Need::Branch])] },
+    Service { id: "git", label: fixed("Git"), kinds: &[kind("push", msg("Push branch"), &[Need::Branch])] },
     Service {
         id: "acceptance",
-        label: "驗收",
+        label: msg("Acceptance"),
         kinds: &[
-            kind("android", "Android", &[Need::Title, Need::Body]),
-            kind("ios", "iOS", &[Need::Title, Need::Body]),
-            kind("web", "Web", &[Need::Title, Need::Body]),
-            kind("desktop", "桌面", &[Need::Title, Need::Body]),
-            kind("other", "其他", &[Need::Title, Need::Body]),
+            kind("android", fixed("Android"), &[Need::Title, Need::Body]),
+            kind("ios", fixed("iOS"), &[Need::Title, Need::Body]),
+            kind("web", fixed("Web"), &[Need::Title, Need::Body]),
+            kind("desktop", msg("Desktop"), &[Need::Title, Need::Body]),
+            kind("other", msg("Other"), &[Need::Title, Need::Body]),
         ],
     },
     Service {
         id: "proposal",
-        label: "提案",
+        label: msg("Proposal"),
         kinds: &[
-            kind("feature", "新功能", &[Need::Title, Need::Body]),
-            kind("improvement", "改善", &[Need::Title, Need::Body]),
-            kind("plan", "計畫", &[Need::Title, Need::Body]),
+            kind("feature", msg("New feature"), &[Need::Title, Need::Body]),
+            kind("improvement", msg("Improvement"), &[Need::Title, Need::Body]),
+            kind("plan", msg("Plan"), &[Need::Title, Need::Body]),
         ],
     },
 ];

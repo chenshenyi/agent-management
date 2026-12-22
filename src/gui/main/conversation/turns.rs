@@ -19,6 +19,7 @@ use crate::model::session::State;
 use crate::model::session::store::PROMPT;
 use am_chat::transcripts;
 use am_chat::turns::{Log, Turn};
+use am_core::locale::tr;
 
 /// 一頁最多顯示幾個字的回覆
 const PAGE_CHARS: usize = 60_000;
@@ -86,7 +87,7 @@ fn limited(replies: &[String]) -> Vec<String> {
         let truncated = cut.len() < reply.len();
         shown.push(cut);
         if truncated {
-            shown.push("（太長，後面不顯示；用 `turns` 命令看全文）".to_owned());
+            shown.push(tr("(too long, the rest is not shown; use the `turns` command to see everything)").to_owned());
             break;
         }
     }
@@ -197,10 +198,10 @@ mod tests {
     #[test]
     fn the_list_runs_from_the_newest_back_and_keeps_each_number() {
         let turn = |text: &str| Turn { question: text.to_owned(), ..Turn::default() };
-        let turns = [turn("一"), turn("二\n第二行"), turn("三")];
+        let turns = [turn("Mon"), turn("二\n第二行"), turn("Wed")];
         let all: Vec<&Turn> = turns.iter().collect();
         let found = entries(&all);
         let shown: Vec<(usize, &str)> = found.iter().map(|one| (one.number, one.text.as_str())).collect();
-        assert_eq!(shown, [(3, "三"), (2, "二\n第二行"), (1, "一")]);
+        assert_eq!(shown, [(3, "Wed"), (2, "二\n第二行"), (1, "Mon")]);
     }
 }

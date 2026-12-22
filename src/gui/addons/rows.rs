@@ -160,8 +160,10 @@ pub fn fields(page: &Inspector<'_>, fields: Vec<am_plugin::Field>, fresh: bool) 
         if !replace {
             new.text = old.text.clone();
         }
-        let unchanged =
-            old.text == new.text && same_list(&old.inner, &new.inner) && same_list(&old.buttons, &new.buttons);
+        let unchanged = old.placeholder == new.placeholder
+            && old.text == new.text
+            && same_list(&old.inner, &new.inner)
+            && same_list(&old.buttons, &new.buttons);
         if replace || !unchanged {
             current.set_row_data(index, new);
         }

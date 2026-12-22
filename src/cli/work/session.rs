@@ -19,37 +19,43 @@ use crate::model::session::claude;
 use crate::model::session::queue as pending;
 use am_chat::transcripts;
 use am_chat::turns::Log;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 #[derive(Debug, Args)]
 pub struct New {
-    /// 任務內容
+    /// The task
     prompt: Option<String>,
-    /// 資料夾、repo 或 worktree；省略時用目前的資料夾
+    /// Folder, repo or worktree; the current folder when omitted
     #[arg(long)]
     dir: Option<PathBuf>,
     #[arg(long, default_value = "")]
     title: String,
-    /// 直接在終端機開，任務當第一句話
+    /// Open it in a terminal right away, with the task as the first message
     #[arg(long)]
     terminal: bool,
-    /// 附帶檔案或圖片（可以重複）
+    /// Attach a file or image (repeatable)
     #[arg(long)]
     attach: Vec<PathBuf>,
 }
 
-const fn launched(launch: Option<Launch>) -> (&'static str, Option<&'static str>) {
+fn launched(launch: Option<Launch>) -> (&'static str, Option<&'static str>) {
     match launch {
         None => ("none", None),
         Some(Launch::Background) => ("background", None),
         Some(Launch::Terminal) => ("terminal", None),
-        Some(Launch::Queued) => ("queued", Some("agent 還在跑，已排在後面")),
-        Some(Launch::Untrusted) => ("untrusted", Some("這個資料夾還沒在 Claude Code 信任過，改在終端機開啟")),
+        Some(Launch::Queued) => ("queued", Some(tr("The agent is still running; queued behind it"))),
+        Some(Launch::Untrusted) => {
+            ("untrusted", Some(tr("This folder is not trusted in Claude Code yet, so it opens in a terminal")))
+        }
     }
 }
 
 pub fn new(context: &Context, output: Output, new: New) -> Outcome {
-    let current = || env::current_dir().map_err(|error| Problem::Fatal(format!("讀不到目前的資料夾：{error}")));
+    let current = || {
+        env::current_dir().map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
+    };
     let directory = new.dir.map_or_else(current, Ok)?;
     let prompt = new.prompt.unwrap_or_default();
     let created = session::create(context, &directory, &new.title, &prompt)?;
@@ -78,22 +84,22 @@ pub fn send(context: &Context, output: Output, id: &str, prompt: &str, attach: &
 /// `queue` 要對佇列做的改動；都不帶就只列出
 #[derive(Debug, Args)]
 pub struct QueueChange {
-    /// 不送第幾則（從 1 起算）；多則用逗號隔開
+    /// Drop these messages (counted from 1); separate several with commas
     #[arg(long, value_name = "N,…", value_delimiter = ',')]
     remove: Vec<usize>,
-    /// 把這幾則合成一則，放在最前面那一則的位置
+    /// Merge these messages into one, at the place of the first of them
     #[arg(long, value_name = "N,…", value_delimiter = ',', conflicts_with_all = ["remove", "edit", "relocate"])]
     merge: Vec<usize>,
-    /// 移動這幾則，搭配 `--before`
+    /// Move these messages, together with `--before`
     #[arg(long = "move", value_name = "N,…", value_delimiter = ',', conflicts_with_all = ["remove", "edit"])]
     relocate: Vec<usize>,
-    /// 移到第幾則前面；省略是移到最後
+    /// Move them before this message; to the end when omitted
     #[arg(long, value_name = "N", requires = "relocate")]
     before: Option<usize>,
-    /// 上一輪失敗或被停掉時，接著送最前面的一則
+    /// Continue with the first message after the last run failed or was stopped
     #[arg(long)]
     run: bool,
-    /// 改第幾則（從 1 起算）的文字，搭配 `--text`
+    /// Change the text of this message (counted from 1), together with `--text`
     #[arg(long, requires = "text")]
     edit: Option<usize>,
     #[arg(long, requires = "edit")]
@@ -152,10 +158,10 @@ pub fn list(context: &Context, output: Output) -> Outcome {
 #[derive(Debug, Args)]
 pub struct Show {
     id: String,
-    /// 列出每一問（讀 Claude Code 的對話紀錄）
+    /// List every turn (read from the Claude Code conversation)
     #[arg(long)]
     turns: bool,
-    /// 只看第幾問與它的回覆（從 1 起）
+    /// Only this turn and its reply (counted from 1)
     #[arg(long)]
     turn: Option<usize>,
 }
@@ -176,22 +182,22 @@ pub fn show(context: &Context, output: Output, args: &Show) -> Outcome {
     let state = context.store.state(&found.id)?;
     let log = match state {
         State::Failed => context.store.log_tail(&found.id),
-        State::WaitingLimit => context
-            .store
-            .waiting_until(&found.id)
-            .map_or_default(|until| format!("用量上限，{} 之後自動接著做", usage::clock(until))),
+        State::WaitingLimit => context.store.waiting_until(&found.id).map_or_default(|until| {
+            trf!("Usage limit reached; continuing by itself after {until}", until = usage::clock(until))
+        }),
         State::NeedsApproval => context.store.approval_notice(&found.id),
-        State::Asking => {
-            approval::pending(context, &found.id).map_or_default(|ask| format!("等你確認：{}", ask.text()))
-        }
+        State::Asking => approval::pending(context, &found.id)
+            .map_or_default(|ask| trf!("Waiting for your permission: {text}", text = ask.text())),
         State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => String::new(),
     };
     // 結果就是對話裡最後一則 AI 回覆（讀 Claude Code 存在磁碟上的對話紀錄）
     let config = claude::config_directory(&context.local.home);
     let reply = transcripts::last_reply_of(&config, &found.id).unwrap_or_default();
 
-    let mut lines =
-        vec![format!("{}  {}", found.title, state.label()), format!("工作目錄：{}", found.directory.display())];
+    let mut lines = vec![
+        format!("{}  {}", found.title, state.label()),
+        trf!("Working directory: {directory}", directory = found.directory.display()),
+    ];
     let mut value = summary(&found, state);
     if let Some(object) = value.as_object_mut() {
         object.insert("last_reply".to_owned(), json!(reply));
@@ -217,7 +223,11 @@ fn turns(context: &Context, output: Output, id: &str, number: Option<usize>) -> 
     let all = log.turns().iter().enumerate().map(|(index, turn)| (index.saturating_add(1), turn));
     let wanted: Vec<_> = all.filter(|(row, _)| number.is_none_or(|wanted| wanted == *row)).collect();
     if let (Some(asked), true) = (number, wanted.is_empty()) {
-        return Err(Problem::Refused(format!("沒有第 {asked} 問（共 {} 問）", log.turns().len())));
+        return Err(Problem::Refused(trf!(
+            "There is no question {asked} ({turns} in total)",
+            asked,
+            turns = log.turns().len()
+        )));
     }
     let value = wanted
         .iter()
@@ -245,9 +255,9 @@ pub fn open(context: &Context, id: &str, stop: bool) -> Outcome {
 
 #[derive(Debug, Subcommand)]
 pub enum Decision {
-    /// 允許背景執行正在等確認的動作
+    /// Allow the action a background run is waiting to confirm
     Approve { id: String },
-    /// 拒絕它
+    /// Deny it
     Deny { id: String },
     /// claude 起的 MCP 伺服器：權限確認
     #[command(hide = true)]
@@ -272,7 +282,13 @@ pub fn remove(context: &Context, id: &str) -> Outcome {
 }
 
 fn directory_or_current(dir: Option<PathBuf>) -> Outcome<PathBuf> {
-    dir.map_or_else(|| env::current_dir().map_err(|error| Problem::Fatal(format!("讀不到目前的資料夾：{error}"))), Ok)
+    dir.map_or_else(
+        || {
+            env::current_dir()
+                .map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
+        },
+        Ok,
+    )
 }
 
 pub fn history(context: &Context, output: Output, dir: Option<PathBuf>, limit: usize) -> Outcome {
@@ -284,7 +300,7 @@ pub fn history(context: &Context, output: Output, dir: Option<PathBuf>, limit: u
     let lines: Vec<String> = entries
         .iter()
         .map(|one| {
-            let mark = if one.managed { "已管理" } else { "" };
+            let mark = if one.managed { tr("managed") } else { "" };
             format!("{}  {}  {mark}  {}", one.past.id, one.modified_label(), one.past.title)
         })
         .collect();
@@ -324,13 +340,13 @@ pub fn options(context: &Context, output: Output, id: &str, model: Option<&str>,
     let used_effort = shown(&current.effort, &inherited.effort);
     output.emit(
         &json!({ "id": current.id, "model": used_model, "effort": used_effort, "own_model": current.model, "own_effort": current.effort }),
-        &[format!("{} 模型 {} · effort {}", current.short_id(), or_default(&used_model), or_default(&used_effort))],
+        &[trf!("{short_id} model {model} · effort {effort}", short_id = current.short_id(), model = or_default(&used_model), effort = or_default(&used_effort))],
     );
     Ok(())
 }
 
-const fn or_default(value: &str) -> &str {
-    if value.is_empty() { "預設" } else { value }
+fn or_default(value: &str) -> &str {
+    if value.is_empty() { tr("default") } else { value }
 }
 
 pub fn snapshots(context: &Context, output: Output, id: &str) -> Outcome {
@@ -345,7 +361,7 @@ pub fn snapshots(context: &Context, output: Output, id: &str) -> Outcome {
             let mark = turn
                 .changes
                 .as_deref()
-                .map_or_else(|| "（沒有改動）".to_owned(), |hash| hash.chars().take(7).collect());
+                .map_or_else(|| tr("(no changes)").to_owned(), |hash| hash.chars().take(7).collect());
             format!("{mark}  {}  {}", turn.commit.when, turn.commit.subject)
         })
         .collect();
@@ -372,9 +388,11 @@ pub fn attach(context: &Context, id: &str) -> Outcome {
 pub fn report(context: &Context, output: Output, text: &str) -> Outcome {
     let (session, launch) = session::report::send(context, text)?;
     let line = match launch {
-        Launch::Queued => format!("agent 還在跑，已排隊給「{}」", session.title),
-        Launch::Untrusted => format!("資料夾還沒信任過，改在終端機開啟「{}」", session.title),
-        Launch::Background | Launch::Terminal => format!("已送給「{}」", session.title),
+        Launch::Queued => trf!("The agent is still running; queued for “{title}”", title = session.title),
+        Launch::Untrusted => {
+            trf!("The folder is not trusted yet; opened “{title}” in a terminal", title = session.title)
+        }
+        Launch::Background | Launch::Terminal => trf!("Sent to “{title}”", title = session.title),
     };
     output.emit(&json!({ "id": session.id, "title": session.title }), &[line]);
     Ok(())

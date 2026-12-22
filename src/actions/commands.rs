@@ -7,7 +7,9 @@ use serde_json::Value;
 
 use super::{Context, config, session};
 use crate::system::claude::{capture, supports};
+use am_core::locale::tr;
 use am_core::paths;
+use am_core::trf;
 use am_usage::quota::went_to_model;
 
 /// 向 claude 問指令清單：跑本機指令 `/usage`，讀它開頭列出的清單。不呼叫模型、不跑 hooks、不連 MCP。
@@ -15,10 +17,11 @@ use am_usage::quota::went_to_model;
 pub fn list(context: &Context, directory: &Path) -> Result<Vec<String>, String> {
     let program = &config::config_for(context, directory).claude.program;
     if !supports(program, "--safe-mode") {
-        return Err("claude 跑不起來或版本太舊".to_owned());
+        return Err(tr("claude does not run or is too old").to_owned());
     }
     let scratch = context.local.cache().join("commands");
-    fs::create_dir_all(&scratch).map_err(|error| format!("建立 {} 失敗：{error}", scratch.display()))?;
+    fs::create_dir_all(&scratch)
+        .map_err(|error| trf!("Could not create {scratch}: {error}", scratch = scratch.display(), error))?;
     let trusted = session::trusted(context, directory);
     let mut command = paths::command(program);
     command
@@ -29,9 +32,9 @@ pub fn list(context: &Context, directory: &Path) -> Result<Vec<String>, String> 
     session::launch_extras(&mut command, context, program);
     let output = capture(command, &scratch)?;
     if went_to_model(&output) {
-        return Err("這個版本的 claude 沒辦法列指令".to_owned());
+        return Err(tr("This version of claude cannot list its commands").to_owned());
     }
-    parse(&output).ok_or_else(|| "claude 沒有回報指令清單".to_owned())
+    parse(&output).ok_or_else(|| tr("claude did not report a command list").to_owned())
 }
 
 /// `system/init` 事件的指令清單，扣掉只能在終端機用的

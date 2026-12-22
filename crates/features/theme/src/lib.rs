@@ -6,6 +6,8 @@ use std::sync::OnceLock;
 
 pub mod contrast;
 
+use am_core::locale::tr;
+use am_core::trf;
 use serde::Deserialize;
 
 /// 預設主題
@@ -94,10 +96,10 @@ struct File {
 ///
 /// 不是這幾種寫法。
 pub fn parse_color(text: &str) -> Result<Rgba, String> {
-    let digits = text.strip_prefix('#').ok_or_else(|| format!("顏色要寫成 #rrggbb：{text}"))?;
+    let digits = text.strip_prefix('#').ok_or_else(|| trf!("Write colors as #rrggbb: {text}", text))?;
     let nibble = |letter: char| letter.to_digit(16).and_then(|one| u8::try_from(one).ok());
     let values: Option<Vec<u8>> = digits.chars().map(nibble).collect();
-    let values = values.ok_or_else(|| format!("顏色要寫成 #rrggbb：{text}"))?;
+    let values = values.ok_or_else(|| trf!("Write colors as #rrggbb: {text}", text))?;
     let byte = |high: u8, low: u8| high.saturating_mul(16).saturating_add(low);
     let found = match values.as_slice() {
         [r, g, b] => Some([r.saturating_mul(17), g.saturating_mul(17), b.saturating_mul(17), 255]),
@@ -105,16 +107,19 @@ pub fn parse_color(text: &str) -> Result<Rgba, String> {
         [r1, r2, g1, g2, b1, b2, a1, a2] => Some([byte(*r1, *r2), byte(*g1, *g2), byte(*b1, *b2), byte(*a1, *a2)]),
         _ => None,
     };
-    found.ok_or_else(|| format!("顏色要寫成 #rrggbb：{text}"))
+    found.ok_or_else(|| trf!("Write colors as #rrggbb: {text}", text))
 }
 
 fn colors(table: &BTreeMap<String, String>, mode: &str) -> Result<BTreeMap<String, Rgba>, String> {
     let mut found = BTreeMap::new();
     for (name, text) in table {
         if !TOKENS.contains(&name.as_str()) {
-            return Err(format!("[{mode}] 沒有這個顏色名稱：{name}"));
+            return Err(trf!("[{mode}] no such color name: {name}", mode, name));
         }
-        found.insert(name.clone(), parse_color(text).map_err(|problem| format!("[{mode}] {name}：{problem}"))?);
+        found.insert(
+            name.clone(),
+            parse_color(text).map_err(|problem| trf!("[{mode}] {name}: {problem}", mode, name, problem))?,
+        );
     }
     Ok(found)
 }
@@ -138,11 +143,12 @@ impl Theme {
     /// 太大、不是合法的 TOML、有不認得的顏色名稱或寫不對的顏色。
     pub fn parse(text: &str) -> Result<Self, String> {
         if text.len() > MAX_BYTES {
-            return Err("主題檔太大".to_owned());
+            return Err(tr("The theme file is too large").to_owned());
         }
-        let file: File = toml::from_str(text).map_err(|error| format!("主題檔看不懂：{error}"))?;
+        let file: File =
+            toml::from_str(text).map_err(|error| trf!("Could not understand the theme file: {error}", error))?;
         if file.name.trim().is_empty() || file.name.chars().count() > 40 {
-            return Err("主題要有名稱（40 字以內）".to_owned());
+            return Err(tr("A theme needs a name (40 characters or fewer)").to_owned());
         }
         Ok(Self { name: file.name, dark: colors(&file.dark, "dark")?, light: colors(&file.light, "light")? })
     }
@@ -208,7 +214,7 @@ mod tests {
             format!("{head}{}", "a".repeat(size - head.len()))
         };
         assert!(Theme::parse(&padded(16 * 1024)).is_ok());
-        assert!(Theme::parse(&padded(16 * 1024 + 1)).unwrap_err().contains("太大"));
+        assert!(Theme::parse(&padded(16 * 1024 + 1)).unwrap_err().contains("too large"));
         assert!(Theme::parse(&format!("name = \"{}\"", "名".repeat(40))).is_ok());
         assert!(Theme::parse(&format!("name = \"{}\"", "名".repeat(41))).is_err());
     }
@@ -237,15 +243,15 @@ mod tests {
         assert_eq!(full.dark["text"], Theme::builtin().dark["text"]);
         assert_eq!(full.light["window"], Theme::builtin().light["window"]);
         for (text, reason) in [
-            ("name = \"x\"\n[dark]\nnope = \"#000000\"", "沒有這個顏色名稱"),
-            ("name = \"x\"\n[dark]\nwindow = \"red\"", "顏色要寫成"),
-            ("[dark]", "看不懂"),
-            ("name = \"\"", "名稱"),
-            ("name = \"x\"\nextra = 1", "看不懂"),
+            ("name = \"x\"\n[dark]\nnope = \"#000000\"", "no such color name"),
+            ("name = \"x\"\n[dark]\nwindow = \"red\"", "#rrggbb"),
+            ("[dark]", "understand"),
+            ("name = \"\"", "name"),
+            ("name = \"x\"\nextra = 1", "understand"),
         ] {
             assert!(Theme::parse(text).unwrap_err().contains(reason), "{text}");
         }
-        assert!(Theme::parse(&"#".repeat(20_000)).unwrap_err().contains("太大"));
+        assert!(Theme::parse(&"#".repeat(20_000)).unwrap_err().contains("too large"));
     }
 }
 

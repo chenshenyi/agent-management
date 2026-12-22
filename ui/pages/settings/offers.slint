@@ -1,6 +1,7 @@
 // 市集裡的 plugin 清單：安裝，裝好的可以重新安裝或解除安裝
 
 import { OfferRow, Settings } from "state.slint";
+import { Theme } from "../../theme.slint";
 import { Divider } from "row.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
@@ -21,14 +22,14 @@ export component OfferCard inherits Card {
                     Caption { text: offer.description; }
                 }
                 if offer.installed: ActionButton {
-                    text: "解除安裝";
+                    text: @tr("Uninstall");
                     kind: ButtonStyle.danger;
                     enabled: !Settings.market-busy;
                     y: (parent.height - self.height) / 2;
                     clicked => { Settings.uninstall-plugin(offer.name); }
                 }
                 ActionButton {
-                    text: offer.installed ? "重新安裝" : "安裝";
+                    text: offer.installed ? @tr("Reinstall") : @tr("Install");
                     enabled: offer.builtin || !Settings.market-busy;
                     y: (parent.height - self.height) / 2;
                     clicked => {
@@ -37,6 +38,40 @@ export component OfferCard inherits Card {
                         } else {
                             Settings.install-plugin(offer.spec);
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 主題與語系頁：停用中的，加回來才能用
+export component DisabledPlugins inherits VerticalLayout {
+    spacing: Theme.space-s;
+    if Settings.plugins.length > 0: Subheading {
+        text: @tr("Disabled");
+    }
+    if Settings.plugins.length > 0: Card {
+        VerticalLayout {
+            for row[index] in Settings.plugins: VerticalLayout {
+                if index > 0: Divider { }
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 16px;
+                    spacing: 8px;
+                    Body {
+                        text: row.title;
+                        horizontal-stretch: 1;
+                    }
+                    ActionButton {
+                        text: @tr("Uninstall");
+                        kind: ButtonStyle.danger;
+                        enabled: !Settings.market-busy;
+                        clicked => { Settings.uninstall-plugin(row.id); }
+                    }
+                    ActionButton {
+                        text: @tr("Enable");
+                        clicked => { Settings.set-plugin-enabled(row.id, true); }
                     }
                 }
             }
@@ -53,12 +88,12 @@ export component Installable inherits VerticalLayout {
     if Settings.offers.length > 0 || root.updatable: HorizontalLayout {
         spacing: 8px;
         Subheading {
-            text: "可安裝";
+            text: @tr("Available");
             vertical-alignment: center;
             horizontal-stretch: 1;
         }
         if root.updatable: ActionButton {
-            text: Settings.market-busy ? "處理中…" : "更新清單";
+            text: Settings.market-busy ? @tr("Working…") : @tr("Update list");
             enabled: !Settings.market-busy;
             clicked => { Settings.update-market(Settings.official); }
         }
@@ -67,6 +102,6 @@ export component Installable inherits VerticalLayout {
         offers: Settings.offers;
     }
     if Settings.offers.length == 0 && root.updatable: Caption {
-        text: "都裝好了。";
+        text: @tr("Everything is installed.");
     }
 }

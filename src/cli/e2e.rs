@@ -2,6 +2,9 @@
 //! 擋兩種事：位置寫到別處（測試與使用者的真實資料混在一起），與命令列的輸出格式悄悄變掉。
 
 #[cfg(test)]
+mod language_e2e;
+
+#[cfg(test)]
 mod end_to_end {
     use std::env;
     use std::fs::{self, Permissions};
@@ -14,7 +17,7 @@ mod end_to_end {
     use serde_json::Value;
     use tempfile::TempDir;
 
-    fn command(root: &Path) -> Command {
+    pub fn command(root: &Path) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_agent-management"));
         command
             .env("XDG_DATA_HOME", root.join("data"))
@@ -27,11 +30,11 @@ mod end_to_end {
         command
     }
 
-    fn run(root: &Path, arguments: &[&str]) -> Output {
+    pub fn run(root: &Path, arguments: &[&str]) -> Output {
         command(root).args(arguments).output().expect("run the binary")
     }
 
-    fn json(root: &Path, arguments: &[&str]) -> Value {
+    pub fn json(root: &Path, arguments: &[&str]) -> Value {
         let output = run(root, arguments);
         assert!(output.status.success(), "{arguments:?}: {}", String::from_utf8_lossy(&output.stderr));
         serde_json::from_slice(&output.stdout).expect("json output")
@@ -119,7 +122,7 @@ mod end_to_end {
         let ended = |id: &str| {
             for _ in 0..200 {
                 let log = json(root.path(), &["quick", "log", id, "--json"]);
-                if log["state"] != "執行中" {
+                if log["state"] != "running" {
                     return (log["state"].as_str().unwrap().to_owned(), log["output"].as_str().unwrap().to_owned());
                 }
                 thread::sleep(Duration::from_millis(50));
@@ -131,7 +134,7 @@ mod end_to_end {
         let good = add(&["--background", "pwd; echo oops >&2"]);
         assert!(call(&["quick", "run", &good]));
         let here = fs::canonicalize(&place).unwrap();
-        assert_eq!(ended(&good), ("成功".to_owned(), format!("{}\noops", here.display())));
+        assert_eq!(ended(&good), ("succeeded".to_owned(), format!("{}\noops", here.display())));
 
         // 逾時連它開的子行程一起結束，再試一次
         let slow = add(&["--background", "echo go; sleep 60 & wait", "--timeout", "1s", "--retries", "1"]);
@@ -139,11 +142,11 @@ mod end_to_end {
         assert!(!call(&["quick", "run", &slow]), "上一次還沒跑完");
         assert!(!call(&["quick", "rm", &slow]), "還在跑不能刪");
         let (state, output) = ended(&slow);
-        assert_eq!((state.as_str(), output.matches("go").count()), ("逾時", 2), "{output}");
+        assert_eq!((state.as_str(), output.matches("go").count()), ("timed_out", 2), "{output}");
 
         let endless = add(&["--background", "trap '' TERM; echo go; while :; do sleep 0.1; done", "--retries", "5"]);
         assert!(call(&["quick", "run", &endless]) && call(&["quick", "stop", &endless]));
-        assert_eq!(ended(&endless).0, "已停止");
+        assert_eq!(ended(&endless).0, "stopped");
         assert!(call(&["quick", "rm", &endless]) && !call(&["quick", "log", &endless]));
 
         // 把上次的時間往前撥，等於到時間了；只跑一次
@@ -155,7 +158,7 @@ mod end_to_end {
         one["anchor"] = (one["anchor"].as_i64().unwrap() - 61).into();
         fs::write(&file, saved.to_string()).unwrap();
         assert_eq!(json(root.path(), &["quick", "due", "--json"])[0]["ok"], true);
-        assert_eq!(ended(&timed), ("成功".to_owned(), "hi".to_owned()));
+        assert_eq!(ended(&timed), ("succeeded".to_owned(), "hi".to_owned()));
         assert_eq!(json(root.path(), &["quick", "due", "--json"]), serde_json::json!([]));
         for bad in [
             &["--background", "x", "--close"][..],
@@ -294,7 +297,7 @@ mod end_to_end {
         assert!(run(root.path(), &["plugin", "disable", "gitlab"]).status.success());
         assert_eq!(hosting(), [("github".to_owned(), true), ("gitlab".to_owned(), false)]);
         // 這個 repo 在 GitLab：那個 plugin 移除了就拒絕，GitHub 的說不是它的
-        for (host, reason) in [("gitlab", "plugin gitlab"), ("github", "不在 GitHub")] {
+        for (host, reason) in [("gitlab", "Plugin gitlab"), ("github", "not on GitHub")] {
             let refused = run(root.path(), &[host, "board", "--dir", dir]);
             let stderr = String::from_utf8_lossy(&refused.stderr);
             assert!(!refused.status.success() && stderr.contains(reason), "{stderr}");

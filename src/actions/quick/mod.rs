@@ -11,7 +11,9 @@ use uuid::Uuid;
 use super::{Context, session};
 use crate::model::quick::{Definition, Job, Quick, Receiver};
 use crate::model::session::claude::quote;
+use am_core::locale::{tr, tr_in};
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 /// 沒取名字時用內容的第一行，最長幾個字
 const NAME_LIMIT: usize = 40;
@@ -30,7 +32,7 @@ end tell
 end run"#;
 
 fn key(directory: &Path) -> Outcome<PathBuf> {
-    fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))
+    fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))
 }
 
 /// `directory` 看得到的；不給是全部
@@ -50,7 +52,7 @@ pub fn get(context: &Context, id: &str) -> Outcome<Quick> {
 fn checked(mut definition: Definition) -> Outcome<Definition> {
     let text = definition.job.text().trim();
     if text.is_empty() {
-        return Err(Problem::Refused("還沒寫要執行什麼".to_owned()));
+        return Err(Problem::Refused(tr("There is nothing to run yet").to_owned()));
     }
     definition.name = match definition.name.trim() {
         "" => text.lines().next().unwrap_or_default().chars().take(NAME_LIMIT).collect(),
@@ -95,7 +97,7 @@ pub fn save(context: &Context, id: Option<&str>, definition: Definition) -> Outc
 pub fn remove(context: &Context, id: &str) -> Outcome {
     let found = get(context, id)?;
     if background::any_running(context, &found.id) {
-        return Err(Problem::Refused(format!("「{}」還在跑，先停止", found.definition.name)));
+        return Err(Problem::Refused(trf!("“{name}” is still running; stop it first", name = found.definition.name)));
     }
     context.quick.update(|quicks| {
         quicks.commands.retain(|one| one.id != found.id);
@@ -109,7 +111,7 @@ pub fn set_paused(context: &Context, id: &str, paused: bool) -> Outcome {
     context.quick.update(|quicks| {
         let found = quicks.find(id)?;
         if found.definition.schedule.is_none() {
-            return Err(Problem::Refused(format!("「{}」沒有排程", found.definition.name)));
+            return Err(Problem::Refused(trf!("“{name}” has no schedule", name = found.definition.name)));
         }
         found.paused = paused;
         found.anchor = Timestamp::now().as_second();
@@ -135,7 +137,11 @@ fn terminal_script(command: &str, close: bool) -> String {
     } else {
         String::new()
     };
-    format!("{run}{ending}trap - INT\nprintf '\\n[結束碼 %s]\\n' \"$code\"\nexec \"${{SHELL:-/bin/zsh}}\" -l\n")
+    trf!(
+        "{run}{ending}trap - INT\nprintf '\\n[exit code %s]\\n' \"$code\"\nexec \"${{SHELL:-/bin/zsh}}\" -l\n",
+        run,
+        ending
+    )
 }
 
 /// 把一段話交給資料夾裡的 session；沒送出去就不留新開的
@@ -151,7 +157,7 @@ pub(super) fn prompt(
         Receiver::New => None,
         Receiver::Top => context.store.list()?.into_iter().find(|one| one.directory == directory),
     };
-    let opened = if top.is_some() { "已送進" } else { "已新開" };
+    let opened = if top.is_some() { tr_in("quick", "Sent to") } else { tr("Started") };
     let created = top.is_none();
     let target = top.map_or_else(|| session::create(context, directory, name, text), Ok)?;
     let launch = session::dispatch(context, &target, text, &[]);
@@ -160,11 +166,11 @@ pub(super) fn prompt(
         session::remove(context, &target)?;
     }
     let note = match launch? {
-        session::Launch::Queued => "（agent 還在跑，排在後面）",
-        session::Launch::Untrusted => "（這個資料夾還沒信任過，已改開終端機）",
+        session::Launch::Queued => tr(" (the agent is still running, queued behind it)"),
+        session::Launch::Untrusted => tr(" (this folder is not trusted yet, so it was opened in a terminal)"),
         session::Launch::Background | session::Launch::Terminal => "",
     };
-    Ok(format!("{opened} session「{}」{note}", target.title))
+    Ok(trf!("{opened} session “{title}”{note}", opened, title = target.title, note))
 }
 
 /// 執行一個，回傳做了什麼。`directory` 是目前選的資料夾，只有每個資料夾都列出的才看它
@@ -176,17 +182,17 @@ fn start(context: &Context, one: &Quick, directory: Option<&Path>) -> Outcome<St
     let Definition { name, directory: own, everywhere, job, .. } = &one.definition;
     let directory = directory.filter(|_| *everywhere).unwrap_or(own);
     if !directory.is_dir() {
-        return Err(Problem::Refused(format!("資料夾不在了：{}", directory.display())));
+        return Err(Problem::Refused(trf!("The folder is gone: {directory}", directory = directory.display())));
     }
     let directory = key(directory)?;
     match job {
         Job::Terminal { command, close } => {
             session::open::in_terminal(context, &directory, &terminal_script(command, *close))?;
-            Ok(format!("已在終端機執行「{name}」"))
+            Ok(trf!("Running “{name}” in a terminal", name))
         }
         Job::Background { command, limits } => {
             background::start(context, &one.id, name, &directory, command, limits)?;
-            Ok(format!("「{name}」在背景執行"))
+            Ok(trf!("“{name}” is running in the background", name))
         }
         Job::Prompt { prompt: text, session } => prompt(context, &directory, name, text, *session),
     }
@@ -252,7 +258,7 @@ mod tests {
         for directory in [&here, &there] {
             fs::create_dir_all(directory).unwrap();
         }
-        assert!(save(&context, None, definition(&here, " \n")).unwrap_err().to_string().contains("還沒寫"));
+        assert!(save(&context, None, definition(&here, " \n")).unwrap_err().to_string().contains("to run"));
         let own = save(&context, None, definition(&here, "make test\nsecond")).unwrap();
         assert_eq!(own.definition.name, "make test");
         let mut shared = definition(&here, "ls");
@@ -266,7 +272,7 @@ mod tests {
         // 換掉內容，代號不變；沒有排程的不能暫停
         let changed = save(&context, Some(&own.id), definition(&here, "make")).unwrap();
         assert_eq!((changed.id.as_str(), names(Some(&here))[0].as_str()), (own.id.as_str(), "make"));
-        assert!(set_paused(&context, &own.id, true).unwrap_err().to_string().contains("沒有排程"));
+        assert!(set_paused(&context, &own.id, true).unwrap_err().to_string().contains("no schedule"));
         remove(&context, &own.id).unwrap();
         assert_eq!(names(None), ["ls"]);
     }
@@ -291,7 +297,7 @@ mod tests {
         fs::remove_dir_all(&directory).unwrap();
         let done = run_due(&context).unwrap();
         assert!(done.len() == 1 && done[0].1.is_err());
-        assert!(list(&context, None).unwrap()[0].problem.contains("資料夾不在了"));
+        assert!(list(&context, None).unwrap()[0].problem.contains("gone"));
         assert_eq!(run_due(&context).unwrap().len(), 0);
     }
 
@@ -303,9 +309,9 @@ mod tests {
         fs::write(&fake, "#!/bin/sh\n[ \"$1\" = -lic ] && exec /bin/sh -c \"$2\"\necho SHELL\n").unwrap();
         assert!(Command::new("chmod").arg("+x").arg(&fake).status().unwrap().success());
         let cases = [
-            ("echo \"it's\"", false, "it's\n\n[結束碼 0]\nSHELL\n"),
+            ("echo \"it's\"", false, "it's\n\n[exit code 0]\nSHELL\n"),
             ("echo done", true, "done\n"),
-            ("exit 3", true, "\n[結束碼 3]\nSHELL\n"),
+            ("exit 3", true, "\n[exit code 3]\nSHELL\n"),
         ];
         for (command, close, expected) in cases {
             let output = Command::new("/bin/sh")

@@ -8,6 +8,8 @@ license = "MIT"
 publish = false
 
 [dependencies]
+# 語系
+am-core = { path = "../../core", version = "0.1.0" }
 # 序列化
 serde = { version = "1.0.230", features = ["derive"] }
 # JSON

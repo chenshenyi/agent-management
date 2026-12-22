@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use am_core::file;
+use am_core::locale::tr;
 use am_core::problem::Outcome;
+use am_core::trf;
 
 /// 檔案格式版本（docs/formats.md）
 pub const VERSION: u32 = 2;
@@ -40,12 +42,12 @@ impl Kind {
     }
 
     #[must_use]
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Todo => "待辦",
-            Self::Decision => "等你決定",
-            Self::Review => "等 review",
-            Self::Running => "AI 進行中",
+            Self::Todo => tr("To-do"),
+            Self::Decision => tr("Needs your decision"),
+            Self::Review => tr("Waiting for review"),
+            Self::Running => tr("AI working"),
         }
     }
 
@@ -53,8 +55,11 @@ impl Kind {
     ///
     /// 沒有這個類型。
     pub fn parse(name: &str) -> Result<Self, String> {
-        let known = Self::ALL.map(Self::name).join("、");
-        Self::ALL.into_iter().find(|one| one.name() == name).ok_or_else(|| format!("沒有類型 {name}（可用：{known}）"))
+        let known = Self::ALL.map(Self::name).join(tr(", "));
+        Self::ALL
+            .into_iter()
+            .find(|one| one.name() == name)
+            .ok_or_else(|| trf!("No such type: {name} (available: {known})", name, known))
     }
 }
 
@@ -131,7 +136,7 @@ impl View {
                 "done" => done = true,
                 other => match other.strip_prefix("kind:") {
                     Some(name) => kinds.push(Kind::parse(name)?),
-                    None => return Err(format!("不認得的待辦篩選：{other}")),
+                    None => return Err(trf!("Unknown to-do filter: {other}", other)),
                 },
             }
         }
@@ -204,8 +209,8 @@ pub fn find<'items>(items: &'items mut [Item], prefix: &str) -> Result<&'items m
     let mut matching = items.iter_mut().filter(|item| !prefix.is_empty() && item.id.starts_with(prefix));
     match (matching.next(), matching.next()) {
         (Some(item), None) => Ok(item),
-        (None, _) => Err(format!("找不到待辦 {prefix}")),
-        (Some(_), Some(_)) => Err(format!("{prefix} 對到不只一項，給長一點")),
+        (None, _) => Err(trf!("No to-do {prefix}", prefix)),
+        (Some(_), Some(_)) => Err(trf!("{prefix} matches more than one item; give more of it", prefix)),
     }
 }
 
@@ -332,8 +337,8 @@ mod tests {
     fn ids_match_by_unique_prefix() {
         let mut items = [item("ab12"), item("ab34"), item("cd56")];
         assert_eq!(find(&mut items, "cd").unwrap().id, "cd56");
-        assert!(find(&mut items, "ab").unwrap_err().contains("不只一項"));
-        assert!(find(&mut items, "zz").unwrap_err().contains("找不到"));
+        assert!(find(&mut items, "ab").unwrap_err().contains("more than one"));
+        assert!(find(&mut items, "zz").unwrap_err().contains("No to-do"));
         assert!(find(&mut items, "").is_err());
     }
 

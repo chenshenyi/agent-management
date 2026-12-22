@@ -6,10 +6,10 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle as _, Model as _, SharedString};
 
-use super::super::Gui;
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, GrantRow, OfferRow, PluginRow, Settings};
-use super::{market, themes};
+use super::super::{Gui, restart};
+use super::{locales, market, themes};
 use crate::actions::plugins::{self as installer, Installed, Kind};
 use crate::model::plugins::Entry;
 use crate::model::plugins::all_tags;
@@ -19,18 +19,20 @@ use crate::model::plugins::removable;
 use crate::model::plugins::size_text;
 use crate::model::settings::{DISABLED, SETTINGS, change};
 use crate::system::config::Plugins;
+use am_core::locale::{Msg, msg, tr};
 use am_core::problem::Problem;
+use am_core::trf;
 use am_market::sandbox;
 
 /// tag 下拉選單的第一項
-const EVERY: &str = "全部 tag";
+const EVERY: Msg = msg("All tags");
 
 fn row(entry: &Entry, disabled: &[String]) -> PluginRow {
     PluginRow {
         id: entry.plugin.id.into(),
-        title: entry.plugin.title.into(),
-        description: entry.plugin.description.into(),
-        tags: entry.tags.join("、").into(),
+        title: entry.plugin.title.tr().into(),
+        description: entry.plugin.description.tr().into(),
+        tags: entry.tags.join(tr(", ")).into(),
         size: size_text(entry.bytes).into(),
         has_settings: SETTINGS.iter().any(|one| one.plugin == entry.plugin.id),
         removable: removable(entry.plugin.id),
@@ -46,8 +48,13 @@ fn external_row(gui: &Gui, one: &Installed, plugins: &Plugins) -> PluginRow {
     PluginRow {
         id: manifest.name.as_str().into(),
         title: manifest.title.as_str().into(),
-        description: format!("{}（{}）", manifest.description, manifest.level.label()).into(),
-        tags: manifest.tags.join("、").into(),
+        description: trf!(
+            "{description} ({level})",
+            description = manifest.description,
+            level = manifest.level.label()
+        )
+        .into(),
+        tags: manifest.tags.join(tr(", ")).into(),
         size: size_text(installer::installed_size(&gui.context.borrow(), &manifest.name)).into(),
         has_settings: false,
         removable: true,
@@ -68,9 +75,9 @@ pub fn removed(plugins: &Plugins, page: &str) -> Vec<OfferRow> {
     let mut found = filtered("", "");
     found.retain(|one| page == Kind::of_builtin(one.plugin.id).page() && gone(one, plugins));
     let row = |one: Entry| OfferRow {
-        spec: one.plugin.title.into(),
+        spec: one.plugin.title.tr().into(),
         name: one.plugin.id.into(),
-        description: one.plugin.description.into(),
+        description: one.plugin.description.tr().into(),
         installed: false,
         builtin: true,
     };
@@ -89,9 +96,9 @@ pub fn filter(gui: &Gui, window: &AppWindow) {
     let external = installer::installed(&gui.context.borrow());
     let external = external.iter().filter(|one| {
         let manifest = &one.manifest;
-        // 主題頁有自己的清單，這裡只補上它沒列的：停用中的
+        // 主題與語系頁有自己的清單，這裡只補上它們沒列的：停用中的
         let kind = Kind::of(&manifest.contributes);
-        let listed = kind == Kind::Theme && !plugins.disabled.contains(&manifest.name);
+        let listed = matches!(kind, Kind::Theme | Kind::Locale) && !plugins.disabled.contains(&manifest.name);
         if listed || kind.page() != page.as_str() {
             return false;
         }
@@ -150,7 +157,8 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     for one in installer::installed(&gui.context.borrow()) {
         tags.extend(one.manifest.tags);
     }
-    let all: Vec<SharedString> = iter::once(EVERY.into()).chain(tags.into_iter().map(SharedString::from)).collect();
+    let all: Vec<SharedString> =
+        iter::once(EVERY.tr().into()).chain(tags.into_iter().map(SharedString::from)).collect();
     let kept = all.iter().position(|one| *one == chosen).unwrap_or_default();
     settings.set_tags(list(all));
     settings.set_tag_index(i32::try_from(kept).unwrap_or_default());
@@ -180,12 +188,13 @@ pub fn open(gui: &Gui, window: &AppWindow, id: &str) {
     settings.set_grants(list(grants));
     settings.set_plugin_error(gui.addons.error(id).into());
     settings.set_plugin(shown.unwrap_or_default());
+    locales::fill_plugin(gui, window, id);
 }
 
 /// 開關一項權限
 pub fn set_grant(gui: &Gui, window: &AppWindow, id: &str, permission: &str, on: bool) {
     let outcome = installer::set_grant(&gui.context.borrow(), id, permission, on);
-    let message = outcome.err().map_or_else(|| "已更新權限".to_owned(), |problem| problem.to_string());
+    let message = outcome.err().map_or_else(|| tr("Permission updated").to_owned(), |problem| problem.to_string());
     window.global::<Settings<'_>>().set_message(message.into());
     open(gui, window, id);
 }
@@ -203,10 +212,10 @@ pub fn set_enabled(gui: &Gui, window: &AppWindow, ids: &[String], enabled: bool)
     // 市集裝的是停用（檔案還在），內建的叫移除
     let external = installer::by_name(&gui.context.borrow());
     let done = match (ids.iter().all(|id| external.contains_key(id)), enabled) {
-        (true, true) => "已啟用",
-        (true, false) => "已停用",
-        (false, true) => "已安裝",
-        (false, false) => "已移除",
+        (true, true) => tr("Enabled"),
+        (true, false) => tr("Disabled"),
+        (false, true) => tr("Installed"),
+        (false, false) => tr("Removed"),
     };
     let message = outcome.err().map_or_else(|| done.to_owned(), |problem| problem.to_string());
     window.global::<Settings<'_>>().set_message(message.into());
@@ -218,6 +227,8 @@ pub fn set_enabled(gui: &Gui, window: &AppWindow, ids: &[String], enabled: bool)
     }
     fill(gui, window);
     themes::fill(gui, window);
+    locales::fill(gui, window);
+    restart::show(gui);
     gui.refresh();
 }
 

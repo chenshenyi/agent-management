@@ -10,11 +10,12 @@ use super::super::ui::{AppWindow, SettingRow, Settings};
 use crate::model::layers::Resolved;
 use crate::model::settings::{Kind, SETTINGS, change, values};
 use crate::system::config::{Change, Config};
+use am_core::locale::{Msg, msg, tr};
 
 const TERMINAL_APP: &str = "terminal.app";
 const TERMINALS: [&str; 7] = ["Terminal", "iTerm", "Ghostty", "Warp", "kitty", "Alacritty", "WezTerm"];
 /// 可以不設定的下拉選單，代表「沒有值」的那一項
-const UNSET: &str = "預設";
+const UNSET: Msg = msg("default");
 const KIND_TEXT: i32 = 0;
 const KIND_CHOICE: i32 = 1;
 const KIND_LIST: i32 = 2;
@@ -37,8 +38,8 @@ fn row(config: &Config, key: &str, home: &Path) -> SettingRow {
     let text = values(config, key).join("\n");
     let mut row = SettingRow {
         key: key.into(),
-        label: found.map_or_else(String::new, |one| one.label.to_owned()).into(),
-        help: found.map_or("", |one| one.help).into(),
+        label: found.map_or_else(String::new, |one| one.label.tr().to_owned()).into(),
+        help: found.map_or("", |one| one.help.tr()).into(),
         is_default: values(config, key) == values(&Config::default(), key),
         text: text.as_str().into(),
         loaded: text.as_str().into(),
@@ -53,7 +54,7 @@ fn row(config: &Config, key: &str, home: &Path) -> SettingRow {
             }
             // 沒有值要有自己的一項，否則停在第一個選項，一儲存就寫進去
             if text.is_empty() {
-                all.insert(0, UNSET.to_owned());
+                all.insert(0, UNSET.tr().to_owned());
             }
             Some(all)
         }
@@ -92,7 +93,7 @@ pub fn all(found: &Resolved, folder: Option<&Path>, home: &Path) -> ModelRc<Sett
         row.own = origin.is_some() && origin.map(PathBuf::as_path) == folder;
         row.source = origin
             .map_or_else(
-                || if found.global.iter().any(|key| key == one.key) { "全域" } else { "預設" }.to_owned(),
+                || if found.global.iter().any(|key| key == one.key) { tr("global") } else { tr("default") }.to_owned(),
                 |directory| directory.file_name().unwrap_or(directory.as_os_str()).to_string_lossy().into_owned(),
             )
             .into();
@@ -105,8 +106,9 @@ pub fn all(found: &Resolved, folder: Option<&Path>, home: &Path) -> ModelRc<Sett
 fn current(row: &SettingRow) -> Vec<String> {
     let text = if row.kind == KIND_CHOICE {
         let index = usize::try_from(row.choice).unwrap_or_default();
-        let chosen = row.choices.row_data(index).filter(|one| one != UNSET);
-        chosen.unwrap_or_default()
+        // 沒有值時第一項是 `UNSET`（見 `row`）。看位置不看字：選項本身也可能就叫 default
+        let unset = index == 0 && row.loaded.is_empty();
+        row.choices.row_data(index).filter(|_| !unset).unwrap_or_default()
     } else {
         row.text.clone()
     };
@@ -136,6 +138,19 @@ pub fn changes(window: &AppWindow) -> Result<Vec<Change>, String> {
         }
     }
     Ok(found)
+}
+
+/// 整頁重填之後，把重填前改過、還沒儲存的放回去。比索引不比文字：語系換了，選項的字也換了
+pub fn keep_edits(window: &AppWindow, before: &ModelRc<SettingRow>) {
+    for old in before.iter() {
+        update_row(window, &old.key, |row| {
+            if row.loaded == old.loaded && row.choices.row_count() == old.choices.row_count() {
+                row.text = old.text.clone();
+                row.choice = old.choice;
+                row.reset = old.reset;
+            }
+        });
+    }
 }
 
 /// 改某一列

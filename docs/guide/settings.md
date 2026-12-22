@@ -4,7 +4,7 @@
 也可以用 `config` 命令，或直接改 `~/.config/agent-management/config.toml`（視窗存檔時保留你寫的註解）。
 
 分頁列在右側欄，相關的收在同一組，點標題是那一組的第一頁：Agent（背景執行、Commit 訊息）、開啟方式（終端機、資料夾與檔案）、
-Workspaces（匯入的資料夾、Worktree）、[Plugins](plugins.md)（核心 plugin、Git 倉庫、語法上色、主題、市集）、關於。切分頁時還沒儲存的改動會留著。
+Workspaces（匯入的資料夾、Worktree）、[Plugins](plugins.md)（核心 plugin、Git 倉庫、語法上色、主題、語系、市集）、關於。切分頁時還沒儲存的改動會留著。
 Worktree 分頁列出這個層級的 worktree，可以新增、移除。
 
 ## 全部的設定
@@ -39,6 +39,9 @@ diff = ""                  # 之後的檢視功能用
 model = "haiku"
 # prompt = "…"
 ```
+
+介面的語言也在這個檔：`[appearance]` 的 `language` 是 `default`（英文）或語系 plugin 的名稱，`[plugins.locales]` 是各 plugin 自己的語言；
+平常在「語系」分頁與 plugin 頁上改，見 [plugins](plugins.md#語系)。
 
 ## 每個資料夾自己的設定
 

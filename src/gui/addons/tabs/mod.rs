@@ -11,8 +11,6 @@ pub mod todo;
 
 #[cfg(test)]
 mod git_test;
-#[cfg(test)]
-mod search_test;
 
 use am_explorer::git::changes::Status;
 

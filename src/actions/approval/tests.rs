@@ -36,25 +36,25 @@ fn missing_or_strange_details_are_refused_when_proposed() {
     let (root, context, directory) = project();
     let to = |target: &str| Content { target: target.to_owned(), ..written("t", "b") };
     for (kind, content, reason) in [
-        ("github:nope", written("t", "b"), "沒有「github:nope」"),
-        ("github:issue", written("", "b"), "標題"),
-        ("github:issue", written("a\nb", "b"), "一行"),
-        ("github:issue", written("t", &"x".repeat(60_001)), "太長"),
-        ("github:pr-comment", to("-1"), "號碼"),
+        ("github:nope", written("t", "b"), "No category “github:nope”"),
+        ("github:issue", written("", "b"), "title"),
+        ("github:issue", written("a\nb", "b"), "single line"),
+        ("github:issue", written("t", &"x".repeat(60_001)), "too long"),
+        ("github:pr-comment", to("-1"), "number"),
         ("github:merge", to("12"), "--commit"),
-        ("github:merge", Content { commit: "nope".to_owned(), ..to("12") }, "找不到 commit"),
-        ("github:pr", Content { branch: "gone".to_owned(), ..written("t", "") }, "沒有本機分支"),
-        ("github:pr", Content { base: "-x".to_owned(), ..written("t", "") }, "不是分支名稱"),
+        ("github:merge", Content { commit: "nope".to_owned(), ..to("12") }, "No commit"),
+        ("github:pr", Content { branch: "gone".to_owned(), ..written("t", "") }, "No local branch"),
+        ("github:pr", Content { base: "-x".to_owned(), ..written("t", "") }, "not a branch name"),
         ("github:release", to("-v1"), "tag"),
-        ("github:review", Content { file: "a.rs".to_owned(), ..to("12") }, "行號"),
-        ("jira:comment", to("team-1"), "單號"),
-        ("jira:issue", Content { project: "x".to_owned(), ..written("t", "") }, "專案代號"),
+        ("github:review", Content { file: "a.rs".to_owned(), ..to("12") }, "line number"),
+        ("jira:comment", to("team-1"), "Jira issue key"),
+        ("jira:issue", Content { project: "x".to_owned(), ..written("t", "") }, "project"),
     ] {
         let refused = add(&context, &directory, kind, content, None).unwrap_err().to_string();
         assert!(refused.contains(reason), "{kind}: {refused}");
     }
     let outside = add(&context, root.path(), "github:issue", written("t", "b"), None).unwrap_err();
-    assert!(outside.to_string().contains("不在 git repo"));
+    assert!(outside.to_string().contains("git repo"));
     assert_eq!(list(&context, None).unwrap(), []);
 }
 
@@ -64,12 +64,12 @@ fn a_push_sends_the_commit_that_was_shown_once() {
     let extra = Content { target: "9".to_owned(), draft: true, ..Content::default() };
     let item = add(&context, &directory, "git:push", extra, None).unwrap();
     // 用不到的欄位不留在卡片上
-    assert_eq!(facts(&item), format!("推送 {} 到 feat", item.content.commit.get(..7).unwrap()));
+    assert_eq!(facts(&item), format!("push {} to feat", item.content.commit.get(..7).unwrap()));
     git(&directory, &["commit", "-q", "--allow-empty", "-m", "later"]);
 
     let started = begin(&context, item.id.get(..4).unwrap()).unwrap();
     for again in [begin(&context, &item.id).err(), reject(&context, &item.id, "").err()] {
-        assert!(again.unwrap().to_string().contains("送出中"));
+        assert!(again.unwrap().to_string().contains("Sending"));
     }
     assert!(remove(&context, &item.id).is_err() && edit(&context, &item.id, Some("x"), None).is_err());
     assert_eq!(finish(&context, &started).unwrap().state, State::Done);
@@ -113,15 +113,15 @@ fn the_user_can_reword_an_item_and_send_it_back() {
     let changed = edit(&context, &item.id, Some(" c "), None).unwrap();
     assert_eq!((changed.content.title.as_str(), changed.content.body.as_str()), ("c", "b"));
     // 沒寫原因不叫醒 agent
-    assert_eq!(reject(&context, &item.id, " ").unwrap(), "已退回");
+    assert_eq!(reject(&context, &item.id, " ").unwrap(), "Sent back");
     let Item { state, .. } = get(&context, &item.id).unwrap();
     assert_eq!(state, State::Rejected);
 
     let accepted = add(&context, &directory, "acceptance:ios", written("a", "b"), Some("unknown")).unwrap();
     assert_eq!(accepted.session, None);
     let done = finish(&context, &begin(&context, &accepted.id).unwrap()).unwrap();
-    assert_eq!((done.state, done.note.as_str()), (State::Done, "驗收通過"));
+    assert_eq!((done.state, done.note.as_str()), (State::Done, "Accepted"));
     let gone = add(&context, &directory, "proposal:plan", written("a", "b"), None).unwrap();
-    assert!(reject(&context, &gone.id, "先不要").unwrap().contains("不在了"));
+    assert!(reject(&context, &gone.id, "先不要").unwrap().contains("gone"));
     assert_eq!(get(&context, &gone.id).unwrap().note, "先不要");
 }

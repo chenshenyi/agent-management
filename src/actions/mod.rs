@@ -6,20 +6,23 @@ pub mod config;
 pub mod fileops;
 pub mod filter;
 pub mod inspect;
+pub mod look;
 pub mod plugins;
 pub mod quick;
 pub mod session;
 pub mod snapshot;
 pub mod system;
-pub mod theme;
 pub mod todo;
 pub mod usage;
 pub mod worktree;
 
+use am_core::trf;
 use std::env;
 #[cfg(test)]
 use std::path::Path;
 use std::path::PathBuf;
+
+pub use look::{locale, theme};
 
 use crate::model::approval::ApprovalFile;
 use crate::model::quick::QuickFile;
@@ -75,5 +78,5 @@ impl Context {
 
 /// 本程式的路徑，hook 與終端機腳本用它回頭呼叫
 pub fn executable() -> Outcome<PathBuf> {
-    env::current_exe().map_err(|error| Problem::Fatal(format!("找不到本程式的路徑：{error}")))
+    env::current_exe().map_err(|error| Problem::Fatal(trf!("Could not find the path of this app: {error}", error)))
 }

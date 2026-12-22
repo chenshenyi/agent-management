@@ -14,7 +14,9 @@ use crate::actions::session::past::{self, Entry};
 use crate::model::session::Session;
 use crate::model::session::State;
 use crate::model::workspace::tree::Item;
+use am_core::locale::tr;
 use am_core::problem::Outcome;
+use am_core::trf;
 
 /// 歷史最多列幾段
 const LIMIT: usize = 30;
@@ -58,7 +60,7 @@ fn resume(gui: &Gui, id: &str) {
     };
     let id = id.to_owned();
     let work = move |context: &Context| -> Outcome<Session> { past::adopt(context, &target.directory, &id, None) };
-    gui.spawn("接續中…", work, |done, outcome| {
+    gui.spawn(tr("Resuming…"), work, |done, outcome| {
         let adopted = outcome.map_err(|problem| done.say(&problem.to_string())).ok();
         if let Some(session) = adopted {
             done.select(&Item::Session { id: session.id, state: State::Idle }.key());
@@ -74,7 +76,7 @@ pub fn forget(gui: &Gui, id: &str) {
     };
     let id = id.to_owned();
     let work = move |context: &Context| past::forget(context, &target.directory, &id);
-    gui.spawn("移到垃圾桶…", work, |done, outcome| {
+    gui.spawn(tr("Move to Trash…"), work, |done, outcome| {
         let Some(shown) = done.window.upgrade() else {
             return;
         };
@@ -94,7 +96,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             return;
         };
         let body =
-            format!("把歷史對話「{title}」移到垃圾桶？Claude Code 自己的 resume 清單也會少掉它，可以從垃圾桶拿回來。");
-        dialogs::ask_confirm(&asking, &shown, ["移除歷史對話", &body, "", "移到垃圾桶"], Confirm::Past(id.to_string()));
+            trf!("Move the past conversation “{title}” to the Trash? It also disappears from Claude Code's own resume list. You can get it back from the Trash.", title);
+        dialogs::ask_confirm(&asking, &shown, [tr("Remove past conversation"), &body, "", tr("Move to Trash")], Confirm::Past(id.to_string()));
     });
 }

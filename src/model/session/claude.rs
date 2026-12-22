@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 use super::Session;
 use crate::system::config::Claude;
+use am_core::locale::{Msg, fixed, msg, tr};
+use am_core::trf;
 
 /// 附加到系統提示詞：使用者看的是對話裡最後一則訊息
 pub const INSTRUCTIONS: &str = "You are running under Agent Management. The user reads only your final message, not your reasoning or intermediate output. \
@@ -61,87 +63,89 @@ fn common(config: &Claude, stable_prompt: bool) -> Vec<String> {
 
 /// 載入外掛資料夾的旗標；舊版 Claude Code 沒有，用之前要確認（`system::claude::supports`）
 pub const PLUGIN_FLAG: &str = "--plugin-dir";
-/// 本程式給每個啟動的 claude 帶的外掛（只在那一次啟動生效，不寫進 `~/.claude`）：相對路徑與內容。內容裡的 `{CLI}` 換成命令列的路徑。
+/// 本程式給每個啟動的 claude 帶的外掛（只在那一次啟動生效，不寫進 `~/.claude`）：相對路徑與內容。內容裡的 `{CLI}` 換成命令列的路徑，`{ABOUT}` 是說明。
 /// 最前面是它屬於哪個 plugin（空的是一定要有）
-pub const PLUGIN_FILES: [(&str, &str, &str); 3] = [
+pub const PLUGIN_FILES: [(&str, &str, Msg); 3] = [
     (
         "",
         ".claude-plugin/plugin.json",
-        r#"{"name": "agent-management", "version": "1", "description": "Agent Management 提供的技能"}
+        fixed(
+            r#"{"name": "agent-management", "version": "1", "description": "{ABOUT}"}
 "#,
+        ),
     ),
     (
         "todo",
         "skills/todo/SKILL.md",
-        r#"---
+        msg(r#"---
 name: todo
-description: 把工作中發現、之後要處理的事記到 Agent Management 右側欄的「待辦」，做完再勾掉。遇到要補的測試、要重構的地方、要追的問題、這次沒做完的後續工作，或使用者要你「記下來」時使用。
+description: Record things found while working that should be handled later in the To-do list in Agent Management's right sidebar, and check them off when done. Use it for tests to add, code to refactor, problems to follow up, work left unfinished this time, or when the user asks you to note something down.
 ---
 
-# 待辦
+# To-do
 
-待辦是跟著資料夾的清單，使用者在 Agent Management 的右側欄「待辦」分頁看得到。由你自己填，不用等使用者交代。
+To-dos are a list that belongs to a folder. The user sees them on the To-do tab in the right sidebar of Agent Management. Fill it in yourself; you do not have to wait to be asked.
 
-下面的 `{CLI}` 是 Agent Management 的命令列，要照字面完整照抄；在這個 session 的工作資料夾執行，不要先 `cd` 到別處（待辦記在執行時所在的資料夾）。
+`{CLI}` below is the command line of Agent Management; copy it exactly as written. Run it in this session's working folder and do not `cd` elsewhere first (to-dos are stored for the folder you run it in).
 
-## 指令
+## Commands
 
-- 列出：`{CLI} todo list`（加 `--json` 給程式讀）
-- 新增：`{CLI} todo add "一句話"`（`--parent <代號>` 加在某一項底下；`--kind <類型>`）
-- 改類型：`{CLI} todo kind <代號> <類型>`。類型：`todo` 一般、`decision` 等使用者決定、`review` 等其他人 code review、`running` 你正在做
-- 完成：`{CLI} todo done <代號>`（`--undo` 改回還沒完成）
+- List: `{CLI} todo list` (add `--json` for programs)
+- Add: `{CLI} todo add "one sentence"` (`--parent <id>` adds it under an item; `--kind <type>`)
+- Change type: `{CLI} todo kind <id> <type>`. Types: `todo` normal, `decision` waiting for the user to decide, `review` waiting for someone else's code review, `running` you are working on it
+- Done: `{CLI} todo done <id>` (`--undo` marks it as not done again)
 
-## 規則
+## Rules
 
-- 新增前先 `list`，已經有相同或相近的就不要再加。
-- 一項一句話，動詞開頭，具體到別人看了就能動手，例：「補 `parse_files` 的空輸出測試」。
-- 只記「這一次不會做完」的事；你馬上就要做的，直接做。
-- 開始做某一項時改成 `running`；停下來時改成停住的原因（`decision`、`review`），或改回 `todo`。
-- 這次做完了某一項就 `done`。使用者自己加的項目不要移除（不要用 `rm`、`clear`）。
-- 不要把密碼、金鑰、個資寫進待辦。
-- 在最後一則回覆提一下你新增了哪些待辦。
-"#,
+- Run `list` before adding, and do not add something that is already there or nearly the same.
+- One sentence per item, starting with a verb, specific enough for someone else to act on, e.g. “Add a test for empty output in `parse_files`”.
+- Only record what will not be finished this time; if you are about to do it, just do it.
+- When you start on an item, change it to `running`; when you stop, change it to the reason (`decision`, `review`) or back to `todo`.
+- Mark an item `done` when you finish it. Do not remove items the user added (do not use `rm` or `clear`).
+- Do not put passwords, keys or personal data in to-dos.
+- Mention in your last reply which to-dos you added.
+"#),
     ),
     ("approval", "skills/approval/SKILL.md", APPROVAL_SKILL),
 ];
 
-const APPROVAL_SKILL: &str = r"---
+const APPROVAL_SKILL: Msg = msg(r"---
 name: approval
-description: 要送到外面或難以收回的事先交給使用者核可：推送分支、開 PR／MR、留 review 或一般留言、核准、合併、關閉、開 issue、發 release、Jira 開單／留言／改狀態、請使用者驗收、提出功能或計畫。使用者沒有明確叫你直接做時，用這個而不是直接執行 git push、gh、glab、acli。
+description: Hand anything that goes out or is hard to take back to the user for approval first: pushing branches, opening PRs/MRs, leaving review or ordinary comments, approving, merging, closing, opening issues, publishing releases, creating, commenting on or moving Jira issues, asking the user to test something, and proposing features or plans. Unless the user clearly told you to do it directly, use this instead of running git push, gh, glab or acli yourself.
 ---
 
-# 等待核可
+# Approvals
 
-你提出的項目會變成使用者在 Agent Management「核可」分頁看到的卡片。使用者核可後由 Agent Management 照卡片內容送出，你不用也不要自己再送。
+What you propose becomes a card on the Approvals tab in Agent Management. Once the user approves it, Agent Management sends it exactly as written on the card. You do not have to, and must not, send it yourself.
 
-下面的 `{CLI}` 是 Agent Management 的命令列，要照字面完整照抄；在這個 session 的工作資料夾執行，不要先 `cd` 到別處。
+`{CLI}` below is the command line of Agent Management; copy it exactly as written. Run it in this session's working folder and do not `cd` elsewhere first.
 
-## 指令
+## Commands
 
-- 提出：`{CLI} approval add <分類> --title '標題' --body '內容'`（內容可以多行；也可以寫到檔案再用 `--body-file <路徑>`）
-- 看有沒有提過：`{CLI} approval list`（加 `--all` 含處理過的）、`{CLI} approval show <代號>`
-- 全部分類：`{CLI} approval kinds`
+- Propose: `{CLI} approval add <category> --title 'title' --body 'content'` (the content can have several lines; you can also write it to a file and use `--body-file <path>`)
+- See what was proposed: `{CLI} approval list` (add `--all` to include handled ones), `{CLI} approval show <id>`
+- All categories: `{CLI} approval kinds`
 
-## 各分類要給的
+## What each category needs
 
-- `github:pr`、`gitlab:mr`：`--title`，內容寫說明，`[--base <分支>] [--branch <分支>] [--draft]`。先 commit 好；核可時會推送「提出當下」的 commit 再開
-- `git:push`：`[--branch <分支>]`，只推送
-- `github:pr-comment`、`github:review`、`github:approve`、`github:request-changes`、`github:pr-close`、`github:issue-comment`、`github:issue-close`：`--target <號碼>` 與內容。`github:review` 要留在某一行時加 `--file <路徑> --line <行> --commit <PR 最新的 commit>`
-- `github:merge`、`gitlab:merge`：`--target <號碼> --commit <你看過的最新 commit> [--squash]`（GitHub 用 `gh pr view <號碼> --json headRefOid` 查）
-- `gitlab:mr-comment`、`gitlab:approve`、`gitlab:mr-close`、`gitlab:issue-comment`、`gitlab:issue-close`：`--target <號碼>`，留言要有內容
-- `github:issue`、`gitlab:issue`：標題與內容；`github:release`：`--target <tag> --title --body`
-- `jira:issue`：`--project <代號> --type <類型> --title --body`；`jira:comment`：`--target <單號> --body`；`jira:transition`：`--target <單號> --status <狀態>`
-- `acceptance:android｜ios｜web｜desktop｜other`：請使用者驗收。內容寫清楚怎麼打開、照什麼步驟看、預期看到什麼
-- `proposal:feature｜improvement｜plan`：提出要不要做。核可後會把它交給你開始做
+- `github:pr`, `gitlab:mr`: `--title`, the description as content, `[--base <branch>] [--branch <branch>] [--draft]`. Commit first; approving pushes the commit from the moment you proposed it and then opens the PR/MR
+- `git:push`: `[--branch <branch>]`, only pushes
+- `github:pr-comment`, `github:review`, `github:approve`, `github:request-changes`, `github:pr-close`, `github:issue-comment`, `github:issue-close`: `--target <number>` and content. To leave a `github:review` on a line, add `--file <path> --line <line> --commit <latest commit of the PR>`
+- `github:merge`, `gitlab:merge`: `--target <number> --commit <latest commit you reviewed> [--squash]` (on GitHub, find it with `gh pr view <number> --json headRefOid`)
+- `gitlab:mr-comment`, `gitlab:approve`, `gitlab:mr-close`, `gitlab:issue-comment`, `gitlab:issue-close`: `--target <number>`; comments need content
+- `github:issue`, `gitlab:issue`: title and content; `github:release`: `--target <tag> --title --body`
+- `jira:issue`: `--project <key> --type <type> --title --body`; `jira:comment`: `--target <issue key> --body`; `jira:transition`: `--target <issue key> --status <status>`
+- `acceptance:android|ios|web|desktop|other`: ask the user to test something. Explain how to open it, which steps to follow and what to expect
+- `proposal:feature|improvement|plan`: ask whether something should be done. Once approved, it is handed to you to start on
 
-## 規則
+## Rules
 
-- 提出前先 `list`，相同的不要重複提。一張卡片一件事。
-- 內容就是會送出去的全文，用對方看得懂的語言；不要放密碼、金鑰、個資或本機路徑。
-- 不要替使用者核可、退回或改卡片，也不要因為沒核可就改用別的方法送出。
-- 被退回時你會收到原因；改好再提一次新的。
-- 在最後一則回覆說你提了哪些、在等使用者核可。
-";
+- Run `list` before proposing, and do not propose the same thing twice. One thing per card.
+- The content is sent in full as written. Use a language the reader understands, and leave out passwords, keys, personal data and local paths.
+- Do not approve, send back or edit cards for the user, and do not send something another way because it was not approved.
+- When something is sent back you are told why; fix it and propose it again as a new card.
+- Say in your last reply what you proposed and that it is waiting for the user's approval.
+");
 
 /// 任務後面接上附件：給絕對路徑，請 agent 用 Read 工具看（圖片也一樣）
 pub fn with_attachments(prompt: &str, files: &[PathBuf]) -> String {
@@ -149,7 +153,11 @@ pub fn with_attachments(prompt: &str, files: &[PathBuf]) -> String {
         return prompt.to_owned();
     }
     let list: Vec<String> = files.iter().map(|file| format!("- {}", file.display())).collect();
-    format!("{}\n\n附件（絕對路徑，用 Read 工具看；圖片也是）：\n{}", prompt.trim_end(), list.join("\n"))
+    trf!(
+        "{prompt}\n\nAttachments (absolute paths; look at them with the Read tool, images too):\n{list}",
+        prompt = prompt.trim_end(),
+        list = list.join("\n")
+    )
 }
 
 /// 對話已經存在就接續，否則用指定的 id 建立
@@ -221,13 +229,13 @@ pub fn parse_output(text: &str) -> Option<Output> {
 }
 
 fn denial(item: &serde_json::Value) -> String {
-    let tool = item.get("tool_name").and_then(|one| one.as_str()).unwrap_or("工具");
+    let tool = item.get("tool_name").and_then(|one| one.as_str()).unwrap_or_else(|| tr("Tool"));
     let input = item.get("tool_input");
     let detail = ["command", "file_path", "url", "pattern", "path"]
         .iter()
         .find_map(|key| input.and_then(|one| one.get(*key)).and_then(|one| one.as_str()))
         .map_or_else(|| input.map_or_default(ToString::to_string), str::to_owned);
-    format!("{tool}：{}", detail.chars().take(120).collect::<String>())
+    trf!("{tool}: {detail}", tool, detail = detail.chars().take(120).collect::<String>())
 }
 
 /// Claude Code 的設定資料夾
@@ -271,7 +279,7 @@ mod tests {
         assert_eq!(super::with_attachments("看一下", &[]), "看一下");
         assert_eq!(
             super::with_attachments("看一下\n", &files),
-            "看一下\n\n附件（絕對路徑，用 Read 工具看；圖片也是）：\n- /a/b.png\n- /c d/e.txt"
+            "看一下\n\nAttachments (absolute paths; look at them with the Read tool, images too):\n- /a/b.png\n- /c d/e.txt"
         );
     }
 
@@ -281,7 +289,7 @@ mod tests {
 {"result":"沒辦法","permission_denials":[{"tool_name":"WebFetch","tool_input":{"url":"https://example.com","prompt":"x"}},{"tool_name":"Bash","tool_input":{"command":"rm -r x"}}]}"#;
         let output = super::parse_output(text).unwrap();
         assert_eq!(output.reply, "沒辦法");
-        assert_eq!(output.denied, ["WebFetch：https://example.com", "Bash：rm -r x"]);
+        assert_eq!(output.denied, ["WebFetch: https://example.com", "Bash: rm -r x"]);
         assert!(super::parse_output("boom").is_none());
     }
 

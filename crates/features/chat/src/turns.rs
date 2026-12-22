@@ -5,6 +5,7 @@ use std::fs::File;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 
+use am_core::locale::tr;
 use serde_json::Value;
 
 /// 一次問答
@@ -27,7 +28,7 @@ fn text_of(content: &Value) -> Option<String> {
                 .iter()
                 .filter_map(|block| match block.get("type")?.as_str()? {
                     "text" => block.get("text")?.as_str(),
-                    "image" => Some("[圖片]"),
+                    "image" => Some(tr("[image]")),
                     _ => None,
                 })
                 .collect();
@@ -207,7 +208,7 @@ mod tests {
         for one in &lines {
             add(&mut turns, one);
         }
-        assert_eq!(questions(&turns), ["第一問", "/review high", "[圖片]\n看圖", "插話"]);
+        assert_eq!(questions(&turns), ["第一問", "/review high", "[image]\n看圖", "插話"]);
         assert_eq!(turns[0].replies, ["我看看", "做完了"]);
         assert!(turns[3].replies.is_empty(), "剛送出、還沒回覆的也是一頁");
     }

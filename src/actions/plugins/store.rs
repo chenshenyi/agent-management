@@ -1,6 +1,8 @@
 //! 外部 plugin 的位置與讀寫：市集清單與裝好的 plugin 在 data，市集 repo 的複本與建置暫存在 cache。
 
+use super::locales::localized;
 use crate::actions::Context;
+use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::problem::Problem;
 use am_market::external::Level;
@@ -35,6 +37,11 @@ pub struct Installed {
     /// 安裝時它取代的內建功能原本在用，解除安裝要加回（使用者本來就移除的不動）
     #[serde(default)]
     pub restore: bool,
+    /// 現在用哪個語言（空的是英文原文）與它的翻譯；讀出來時才填，不存檔
+    #[serde(skip)]
+    pub locale: String,
+    #[serde(skip)]
+    pub messages: BTreeMap<String, String>,
 }
 
 pub(super) fn root(context: &Context) -> PathBuf {
@@ -52,7 +59,7 @@ pub fn changed_marker(context: &Context) -> PathBuf {
 
 pub(super) fn mark_changed(context: &Context) -> Outcome {
     let file = changed_marker(context);
-    fs::write(&file, "").map_err(|error| Problem::io("寫入", &file, &error))
+    fs::write(&file, "").map_err(|error| Problem::io(tr("write"), &file, &error))
 }
 
 pub(super) fn known_file(context: &Context) -> PathBuf {
@@ -65,23 +72,23 @@ pub(super) fn home(context: &Context, name: &str) -> PathBuf {
 
 pub(super) fn read<T: DeserializeOwned>(path: &Path) -> Outcome<Option<T>> {
     match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|error| Problem::io("解析", path, &error)),
+        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|error| Problem::io(tr("parse"), path, &error)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(Problem::io("讀取", path, &error)),
+        Err(error) => Err(Problem::io(tr("read"), path, &error)),
     }
 }
 
 pub(super) fn write(path: &Path, value: &impl Serialize) -> Outcome {
-    let bytes = serde_json::to_vec_pretty(value).map_err(|error| Problem::io("序列化", path, &error))?;
+    let bytes = serde_json::to_vec_pretty(value).map_err(|error| Problem::io(tr("serialize"), path, &error))?;
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| Problem::io("建立", parent, &error))?;
+        fs::create_dir_all(parent).map_err(|error| Problem::io(tr("create"), parent, &error))?;
     }
-    fs::write(path, bytes).map_err(|error| Problem::io("寫入", path, &error))
+    fs::write(path, bytes).map_err(|error| Problem::io(tr("write"), path, &error))
 }
 
 pub(super) fn remove_directory(path: &Path) -> Outcome {
     match fs::remove_dir_all(path) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io("刪除", path, &error)),
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io(tr("delete"), path, &error)),
         _ => Ok(()),
     }
 }
@@ -90,6 +97,7 @@ pub fn marketplaces(context: &Context) -> Outcome<Vec<Known>> {
     Ok(read(&known_file(context))?.unwrap_or_default())
 }
 
+/// 裝好的 plugin，名稱、說明與 tag 換成現在的語言。要寫回 `install.json` 的從 [`record`] 讀
 pub fn installed(context: &Context) -> Vec<Installed> {
     let Ok(entries) = fs::read_dir(root(context).join("installed")) else {
         return Vec::new();
@@ -102,9 +110,15 @@ pub fn installed(context: &Context) -> Vec<Installed> {
             let manifest = &one.manifest;
             valid_name(&manifest.name) && (manifest.level == Level::Data || valid_name(&manifest.bin))
         })
+        .map(|one| localized(context, one))
         .collect();
     found.sort_by(|left, right| left.manifest.name.cmp(&right.manifest.name));
     found
+}
+
+/// 一個裝好的 plugin 存檔的樣子（英文原文）
+pub(super) fn record(context: &Context, name: &str) -> Outcome<Option<Installed>> {
+    if valid_name(name) { read(&home(context, name).join("install.json")) } else { Ok(None) }
 }
 
 /// 資料夾裡全部檔案的大小；不跟隨符號連結

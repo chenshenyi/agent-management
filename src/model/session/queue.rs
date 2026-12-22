@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::store::{Store, read_json, write_json};
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 
 const QUEUE: &str = "queue.json";
@@ -28,15 +29,15 @@ pub struct QueueLock {
 
 pub fn lock(store: &Store, id: &str) -> Outcome<QueueLock> {
     let directory = store.state_directory(id);
-    fs::create_dir_all(&directory).map_err(|error| Problem::io("建立", &directory, &error))?;
+    fs::create_dir_all(&directory).map_err(|error| Problem::io(tr("create"), &directory, &error))?;
     let path = directory.join(QUEUE_LOCK);
     let lock = File::options()
         .create(true)
         .truncate(false)
         .write(true)
         .open(&path)
-        .map_err(|error| Problem::io("開啟", &path, &error))?;
-    lock.lock().map_err(|error| Problem::io("鎖定", &path, &error))?;
+        .map_err(|error| Problem::io(tr("open"), &path, &error))?;
+    lock.lock().map_err(|error| Problem::io(tr("lock"), &path, &error))?;
     Ok(QueueLock { _lock: lock })
 }
 
@@ -52,7 +53,7 @@ pub fn save(store: &Store, id: &str, queue: &[Queued]) -> Outcome {
         return write_json(&path, &queue);
     }
     match fs::remove_file(&path) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io("刪除", &path, &error)),
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io(tr("delete"), &path, &error)),
         _ => Ok(()),
     }
 }

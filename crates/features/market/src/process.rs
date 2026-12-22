@@ -9,8 +9,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use am_core::locale::tr;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 /// plugin 回答最久等多久、最多讀多少
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
@@ -33,12 +35,13 @@ fn git(directory: Option<&Path>) -> Command {
 }
 
 fn checked(mut command: Command, what: &str) -> Outcome<String> {
-    let output = command.output().map_err(|error| Problem::Fatal(format!("{what}：執行不了（{error}）")))?;
+    let output =
+        command.output().map_err(|error| Problem::Fatal(trf!("{what}: could not run ({error})", what, error)))?;
     if !output.status.success() {
         let detail = String::from_utf8_lossy(&output.stderr);
         let mut tail: Vec<&str> = detail.lines().rev().take(8).collect();
         tail.reverse();
-        return Err(Problem::Fatal(format!("{what}失敗：{}", tail.join("\n"))));
+        return Err(Problem::Fatal(trf!("{what} failed: {tail}", what, tail = tail.join("\n"))));
     }
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
@@ -89,9 +92,9 @@ impl Sandbox {
     /// 在沙箱裡跑 `program` 的指令；環境變數清空，由呼叫端加需要的
     pub(crate) fn command(&self, program: &Path, profile: &Path) -> Result<Command, String> {
         if !Path::new(SANDBOX).is_file() {
-            return Err(format!("沒有 {SANDBOX}，不在沙箱外執行 plugin"));
+            return Err(trf!("{sandbox} is missing; plugins are not run outside the sandbox", sandbox = SANDBOX));
         }
-        fs::write(profile, &self.profile).map_err(|error| format!("寫不了沙箱規則：{error}"))?;
+        fs::write(profile, &self.profile).map_err(|error| trf!("Could not write the sandbox rules: {error}", error))?;
         let mut command = Command::new(SANDBOX);
         command.arg("-f").arg(profile);
         for (name, path) in &self.parameters {
@@ -126,7 +129,7 @@ pub struct Build<'data> {
 pub fn toolchain(neutral: &Path) -> Outcome<PathBuf> {
     let mut command = paths::command("rustc");
     command.args(["--print", "sysroot"]).current_dir(neutral).stdin(Stdio::null());
-    let root = checked(command, "找 Rust 工具鏈（要裝好 Rust）")?;
+    let root = checked(command, tr("Looking for the Rust toolchain (Rust has to be installed)"))?;
     Ok(PathBuf::from(root))
 }
 
@@ -137,7 +140,7 @@ pub fn toolchain(neutral: &Path) -> Outcome<PathBuf> {
 /// 建不了資料夾、抓依賴或建置失敗。
 pub fn build(build: &Build<'_>, tools: &Path, sandbox: &Sandbox) -> Outcome {
     for folder in [build.destination, build.target, build.cargo_home, build.temporary] {
-        fs::create_dir_all(folder).map_err(|error| Problem::io("建立", folder, &error))?;
+        fs::create_dir_all(folder).map_err(|error| Problem::io(tr("create"), folder, &error))?;
     }
     let tools = tools.join("bin");
     let cargo = tools.join("cargo");
@@ -153,7 +156,7 @@ pub fn build(build: &Build<'_>, tools: &Path, sandbox: &Sandbox) -> Outcome {
     let mut fetch = Command::new(&cargo);
     fetch.env_clear().args(["fetch", "--locked"]);
     environment(&mut fetch);
-    checked(fetch, "cargo fetch（repo 要有 Cargo.lock）")?;
+    checked(fetch, tr("cargo fetch (the repo needs a Cargo.lock)"))?;
     let profile = build.temporary.join("build.sb");
     let mut install = sandbox.command(&cargo, &profile).map_err(Problem::Fatal)?;
     install
@@ -164,7 +167,7 @@ pub fn build(build: &Build<'_>, tools: &Path, sandbox: &Sandbox) -> Outcome {
         .arg("--target-dir")
         .arg(build.target);
     environment(&mut install);
-    checked(install, "cargo install（在沙箱裡、不連網）").map(drop)
+    checked(install, tr("cargo install (sandboxed, offline)")).map(drop)
 }
 
 fn finish(child: &mut Child) -> Result<bool, String> {
@@ -176,7 +179,7 @@ fn finish(child: &mut Child) -> Result<bool, String> {
         if started.elapsed() > CALL_TIMEOUT {
             drop(child.kill());
             drop(child.wait());
-            return Err("plugin 沒有回應".to_owned());
+            return Err(tr("The plugin did not respond").to_owned());
         }
         thread::sleep(POLL);
     }
@@ -200,7 +203,7 @@ pub fn call(
     static CALLS: AtomicU32 = AtomicU32::new(0);
     let number = CALLS.fetch_add(1, Ordering::Relaxed);
     let path = scratch.join(format!("plugin.{}.{number}.json", process::id()));
-    let failed = |error| format!("執行 plugin 失敗：{error}");
+    let failed = |error| trf!("Could not run the plugin: {error}", error);
     fs::create_dir_all(scratch).map_err(failed)?;
     let output = File::create(&path).map_err(failed)?;
     let temporary = data.join("tmp");
@@ -235,7 +238,7 @@ pub fn call(
     drop(fs::remove_file(&path));
     drop(fs::remove_file(&profile));
     if !outcome? {
-        return Err("plugin 執行失敗".to_owned());
+        return Err(tr("The plugin failed").to_owned());
     }
     read.map_err(failed)?;
     Ok(text)

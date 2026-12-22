@@ -1,6 +1,8 @@
 //! 背景執行時的權限確認：claude 需要確認時呼叫本程式的 MCP 工具，本程式等使用者回答。
 //! 這裡是檔案格式與 MCP（JSON-RPC 一行一則）訊息的純函式。
 
+use am_core::locale::{Msg, msg};
+use am_core::trf;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -13,7 +15,7 @@ pub const SERVER: &str = "agent-management";
 pub const TOOL: &str = "approve";
 /// 給使用者看的內容最多幾個字
 const SHOWN_CHARS: usize = 4000;
-const DENIED: &str = "使用者在 Agent Management 按了拒絕";
+const DENIED: Msg = msg("The user pressed Deny in Agent Management");
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ask {
@@ -27,7 +29,7 @@ pub struct Ask {
 impl Ask {
     #[must_use]
     pub fn text(&self) -> String {
-        format!("{}：{}", self.tool, self.detail)
+        trf!("{tool}: {detail}", tool = self.tool, detail = self.detail)
     }
 }
 
@@ -81,7 +83,7 @@ fn detail(input: &Value) -> String {
         return text;
     }
     let head: String = text.chars().take(SHOWN_CHARS).collect();
-    format!("{head}…（太長，後面沒有顯示；看不完整就拒絕）")
+    trf!("{head}… (too long, the rest is not shown; deny it if you need to see everything)", head)
 }
 
 pub fn handle(line: &str) -> Incoming {
@@ -122,7 +124,7 @@ pub fn respond(request: &Value, input: &Value, allow: bool) -> String {
     let decision = if allow {
         json!({ "behavior": "allow", "updatedInput": input })
     } else {
-        json!({ "behavior": "deny", "message": DENIED })
+        json!({ "behavior": "deny", "message": DENIED.tr() })
     };
     reply(request, &json!({ "content": [{ "type": "text", "text": decision.to_string() }] }))
 }
@@ -139,7 +141,7 @@ mod tests {
         let Incoming::Ask { request, ask, input } = handle(call) else {
             panic!("要問使用者");
         };
-        assert_eq!((ask.id.as_str(), ask.text().as_str()), ("2-t1", "Bash：rm x"));
+        assert_eq!((ask.id.as_str(), ask.text().as_str()), ("2-t1", "Bash: rm x"));
         for (allow, behavior) in [(true, "allow"), (false, "deny")] {
             let answer: Value = serde_json::from_str(&respond(&request, &input, allow)).unwrap();
             let text = answer["result"]["content"][0]["text"].as_str().unwrap();
@@ -151,7 +153,7 @@ mod tests {
         let Incoming::Ask { ask: cut, .. } = handle(&long.to_string()) else {
             panic!();
         };
-        assert!(cut.detail.ends_with("就拒絕）") && cut.detail.chars().count() < 4100);
+        assert!(cut.detail.ends_with("everything)") && cut.detail.chars().count() < 4100);
         assert!(args("am", "s").contains(&"mcp__agent-management__approve".to_owned()));
     }
 }

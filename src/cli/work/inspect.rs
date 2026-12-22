@@ -11,9 +11,11 @@ use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
 use crate::actions::Context;
-use crate::actions::inspect::{self, Target, View};
+use crate::actions::inspect::{self, Overview, Target, View};
 use crate::cli::output::Output;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::{trf, trn};
 use am_diff::{Kind, Line};
 use am_explorer::git::changes::Status;
 use am_explorer::replace::Scope;
@@ -21,15 +23,15 @@ use am_explorer::search::{self, Query};
 
 #[derive(Debug, Args)]
 pub struct Files {
-    /// 資料夾；省略時用目前的
+    /// Folder; the current one when omitted
     dir: Option<PathBuf>,
-    /// 只看有改動的
+    /// Only what has changed
     #[arg(long)]
     changed: bool,
-    /// 路徑含這段字的
+    /// Only paths containing this text
     #[arg(long, default_value = "")]
     filter: String,
-    /// 展開這個子資料夾（可以給多次）
+    /// Expand this subfolder (repeatable)
     #[arg(long)]
     expand: Vec<String>,
 }
@@ -38,41 +40,41 @@ pub struct Files {
 #[derive(Debug, Args)]
 pub struct Search {
     pattern: String,
-    /// 資料夾；省略時用目前的
+    /// Folder; the current one when omitted
     #[arg(long)]
     dir: Option<PathBuf>,
     #[arg(long)]
     regex: bool,
     #[arg(long)]
     case_sensitive: bool,
-    /// 只找符合的路徑（可以給多次）
+    /// Only paths that match (repeatable)
     #[arg(long)]
     include: Vec<String>,
-    /// 排除符合的路徑（可以給多次）
+    /// Leave out paths that match (repeatable)
     #[arg(long)]
     exclude: Vec<String>,
-    /// 把符合的換成這段字（沒帶 --apply 只預覽）
+    /// Replace matches with this text (only a preview without --apply)
     #[arg(long)]
     replace: Option<String>,
-    /// 真的改寫檔案
+    /// Really rewrite the files
     #[arg(long, requires = "replace")]
     apply: bool,
-    /// 取代時只換第一處
+    /// Replace only the first match
     #[arg(long, requires = "replace")]
     first: bool,
-    /// 只取代這個檔案（相對搜尋的資料夾）
+    /// Replace only in this file (relative to the searched folder)
     #[arg(long, requires = "replace")]
     file: Option<String>,
 }
 
 #[derive(Debug, Subcommand)]
 pub enum Git {
-    /// 目前分支跟上游差幾個 commit（側欄卡片的 ↑↓；不連網）
+    /// How many commits the current branch is ahead of or behind its upstream (↑↓ on the sidebar card; offline)
     Tracking {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// remote 的網頁位址（`--open` 用瀏覽器開，等於視窗 Git 分頁的按鈕）
+    /// Web address of the remote (`--open` opens it in the browser, like the button in the Git tab)
     Remote {
         #[arg(long)]
         open: bool,
@@ -83,7 +85,7 @@ pub enum Git {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 一個檔案的 diff；路徑相對 repo 根目錄
+    /// Diff of a file; the path is relative to the repo root
     Diff {
         path: String,
         #[arg(long)]
@@ -91,13 +93,13 @@ pub enum Git {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 暫存；沒給路徑是全部
+    /// Stage; everything when no path is given
     Stage {
         paths: Vec<String>,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 取消暫存；沒給路徑是全部
+    /// Unstage; everything when no path is given
     Unstage {
         paths: Vec<String>,
         #[arg(long)]
@@ -109,29 +111,29 @@ pub enum Git {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// commit 歷史
+    /// Commit history
     Log {
         #[arg(short = 'n', long, default_value_t = 50)]
         limit: usize,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 一個 commit 的訊息與改動；`--file` 只看其中一個檔案
+    /// Message and changes of a commit; `--file` shows only one of its files
     Show {
         hash: String,
-        /// 只看這個檔案（相對 repo 根目錄）
+        /// Only this file (relative to the repo root)
         #[arg(long)]
         file: Option<String>,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 一個 commit 動到哪些檔案
+    /// Files touched by a commit
     Files {
         hash: String,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 用 AI 依改動寫一則 commit message（只印出來，不 commit）
+    /// Let AI write a commit message from the changes (only prints it, does not commit)
     Message {
         #[arg(long)]
         dir: Option<PathBuf>,
@@ -155,19 +157,21 @@ fn print_diff(output: Output, found: &[Line]) {
 }
 
 fn target(dir: Option<PathBuf>) -> Outcome<Target> {
-    let current = || env::current_dir().map_err(|error| Problem::Fatal(format!("讀不到目前的資料夾：{error}")));
+    let current = || {
+        env::current_dir().map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
+    };
     Target::open(&dir.map_or_else(current, Ok)?)
 }
 
 fn tracking(output: Output, dir: Option<PathBuf>) -> Outcome {
     let target = target(dir)?;
-    let top = target.top.ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))?;
+    let top = target.top.ok_or_else(|| Problem::Refused(tr("This is not a git repo").to_owned()))?;
     let branch = changes::branch(&top);
     let found = am_git::tracking(&top)?.get(&branch).copied();
     let value = json!({ "branch": branch, "ahead": found.map(|one| one.ahead), "behind": found.map(|one| one.behind) });
     let line = found.map_or_else(
-        || format!("{branch}：沒有上游"),
-        |one| format!("{branch}：領先 {}、落後 {}", one.ahead, one.behind),
+        || trf!("{branch}: no upstream", branch),
+        |one| trf!("{branch}: {ahead} ahead, {behind} behind", branch, ahead = one.ahead, behind = one.behind),
     );
     output.emit(&value, &[line]);
     Ok(())
@@ -196,7 +200,7 @@ pub fn files(output: Output, args: Files) -> Outcome {
         })
         .collect();
     if truncated {
-        lines.push("…太多，只列前面的".to_owned());
+        lines.push(tr("…too many, only the first ones are listed").to_owned());
     }
     output.emit(&json!({ "entries": value, "truncated": truncated }), &lines);
     Ok(())
@@ -232,7 +236,7 @@ pub fn search(output: Output, args: Search) -> Outcome {
     })
     .map_err(Problem::Refused)?;
     if summary.truncated {
-        lines.push("…太多，只列前面的".to_owned());
+        lines.push(tr("…too many, only the first ones are listed").to_owned());
     }
     output.emit(&json!({ "files": files, "truncated": summary.truncated }), &lines);
     Ok(())
@@ -241,10 +245,14 @@ pub fn search(output: Output, args: Search) -> Outcome {
 fn replace(output: Output, target: &Target, query: &Query, scope: Scope<'_>, apply: bool) -> Outcome {
     let done = inspect::replace(target, query, scope, None, apply)?;
     let files: Vec<Value> = done.files.iter().map(|file| json!({ "path": file.path, "count": file.count })).collect();
-    let mut lines: Vec<String> = done.files.iter().map(|file| format!("{}  {} 處", file.path, file.count)).collect();
-    lines.extend(done.skipped.iter().map(|path| format!("略過（不是 UTF-8）：{path}")));
-    let verb = if apply { "已取代" } else { "（預覽；加 --apply 執行）" };
-    lines.push(format!("{verb} {} 處", done.total()));
+    let mut lines: Vec<String> = done
+        .files
+        .iter()
+        .map(|file| trn!(count = file.count, "{path}  {count} match" | "{path}  {count} matches", path = file.path))
+        .collect();
+    lines.extend(done.skipped.iter().map(|path| trf!("Skipped (not UTF-8): {path}", path)));
+    let verb = if apply { tr("Replaced") } else { tr(" (preview; add --apply to do it)") };
+    lines.push(trn!(total = done.total(), "{verb} {total} match" | "{verb} {total} matches", verb));
     let value = json!({ "files": files, "skipped": done.skipped, "total": done.total(), "applied": apply });
     output.emit(&value, &lines);
     Ok(())
@@ -270,25 +278,26 @@ fn commit_files(output: Output, target: &Target, hash: &str) -> Outcome {
     Ok(())
 }
 
+fn status(output: Output, overview: &Overview) {
+    let changes: Vec<Value> = overview
+        .changes
+        .iter()
+        .map(|change| {
+            json!({ "path": change.path, "original": change.original,
+                    "staged": change.staged.map(Status::name), "unstaged": change.unstaged.map(Status::name) })
+        })
+        .collect();
+    let mut lines = vec![trf!("Branch: {branch}", branch = overview.branch)];
+    lines.extend(overview.changes.iter().map(|change| {
+        let letter = |status: Option<Status>| status.map_or(" ", Status::letter);
+        format!("{}{} {}", letter(change.staged), letter(change.unstaged), change.path)
+    }));
+    output.emit(&json!({ "branch": overview.branch, "changes": changes }), &lines);
+}
+
 pub fn git(context: &Context, output: Output, action: Git) -> Outcome {
     match action {
-        Git::Status { dir } => {
-            let overview = inspect::status(&target(dir)?)?;
-            let changes: Vec<Value> = overview
-                .changes
-                .iter()
-                .map(|change| {
-                    json!({ "path": change.path, "original": change.original,
-                            "staged": change.staged.map(Status::name), "unstaged": change.unstaged.map(Status::name) })
-                })
-                .collect();
-            let mut lines = vec![format!("分支：{}", overview.branch)];
-            lines.extend(overview.changes.iter().map(|change| {
-                let letter = |status: Option<Status>| status.map_or(" ", Status::letter);
-                format!("{}{} {}", letter(change.staged), letter(change.unstaged), change.path)
-            }));
-            output.emit(&json!({ "branch": overview.branch, "changes": changes }), &lines);
-        }
+        Git::Status { dir } => status(output, &inspect::status(&target(dir)?)?),
         Git::Diff { path, staged, dir } => print_diff(output, &inspect::diff(&target(dir)?, &path, staged)?),
         Git::Stage { paths, dir } => inspect::stage(&target(dir)?, &paths)?,
         Git::Unstage { paths, dir } => inspect::unstage(&target(dir)?, &paths)?,
@@ -307,7 +316,15 @@ pub fn git(context: &Context, output: Output, action: Git) -> Outcome {
                 .collect();
             let lines: Vec<String> = found
                 .iter()
-                .map(|one| format!("{}  {}  （{}，{}）", one.short, one.subject, one.author, one.when))
+                .map(|one| {
+                    trf!(
+                        "{short}  {subject}  ({author}, {when})",
+                        short = one.short,
+                        subject = one.subject,
+                        author = one.author,
+                        when = one.when
+                    )
+                })
                 .collect();
             output.emit(&Value::Array(value), &lines);
         }

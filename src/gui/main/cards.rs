@@ -15,6 +15,7 @@ use crate::model::session::PROVIDER;
 use crate::model::session::State;
 use crate::model::workspace::arrange;
 use crate::model::workspace::tree::{Item, Line};
+use am_core::trf;
 use am_plugin::Target;
 
 /// 卡片第二行的資訊用的設定與資料
@@ -90,9 +91,9 @@ pub fn external_targets(frame: &Frame) -> Vec<Target> {
 fn agent_summary(line: &Line) -> String {
     match (line.running, line.attention) {
         (0, 0) => String::new(),
-        (running, 0) => format!("{running} 個執行中"),
-        (0, attention) => format!("{attention} 個要處理"),
-        (running, attention) => format!("{running} 個執行中、{attention} 個要處理"),
+        (running, 0) => trf!("{running} running", running),
+        (0, attention) => trf!("{attention} need attention", attention),
+        (running, attention) => trf!("{running} running, {attention} need attention", running, attention),
     }
 }
 

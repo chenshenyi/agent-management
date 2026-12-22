@@ -14,6 +14,7 @@ use super::tabs::snapshots::Snapshots;
 use super::tabs::todo::Todo;
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, Installed, Pool};
+use am_core::locale::tr;
 use am_forge::Forge;
 use am_market::external::{MIN_INTERVAL, PERSISTENT};
 use am_plugin::{Method, Plugin, Query, Response};
@@ -51,7 +52,10 @@ impl Plugin for External {
 
 /// 問一件事；要在背景執行緒叫
 pub fn call(plugin: &Shared, method: Method, query: &Query) -> Result<Response, String> {
-    plugin.lock().map_err(|_poisoned| "這個 plugin 之前當掉了，重開視窗再試".to_owned())?.call(method, query)
+    plugin
+        .lock()
+        .map_err(|_poisoned| tr("This plugin crashed earlier; reopen the window and try again").to_owned())?
+        .call(method, query)
 }
 
 pub fn external(context: Context, installed: Installed, pool: Arc<Pool>) -> Shared {

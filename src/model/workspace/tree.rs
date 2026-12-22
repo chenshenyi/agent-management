@@ -7,6 +7,7 @@ use super::Workspace;
 use super::scan::{Kind, Node};
 use crate::model::session::Session;
 use crate::model::session::State;
+use am_core::locale::tr;
 use am_git::Worktree;
 
 /// 「其他」群組的代號
@@ -240,7 +241,7 @@ pub fn lines(
     // 不在樹上的 session 也要看得到
     let others: Vec<_> = sessions.iter().filter(|(session, _)| !builder.placed.contains(&session.id)).collect();
     if !others.is_empty() {
-        let expanded = builder.line(Item::Others, "其他".to_owned(), String::new(), 0, true);
+        let expanded = builder.line(Item::Others, tr("Other").to_owned(), String::new(), 0, true);
         builder.inside(expanded, |inner| {
             for (session, state) in others {
                 let item = Item::Session { id: session.id.clone(), state: *state };
@@ -300,12 +301,12 @@ mod tests {
     #[test]
     fn child_worktree_nests_across_repositories() {
         let expected =
-            ["r", "  api", "    feature", "      uiweb", "        child", "  web", "其他", "  lostelsewhere"];
+            ["r", "  api", "    feature", "      uiweb", "        child", "  web", "Other", "  lostelsewhere"];
         assert_eq!(drawn(&[]), expected);
     }
 
     #[test]
     fn collapsed_sessions_do_not_move_to_others() {
-        assert_eq!(drawn(&["dir:/r/api"]), ["r", "  api", "  web", "其他", "  lostelsewhere"]);
+        assert_eq!(drawn(&["dir:/r/api"]), ["r", "  api", "  web", "Other", "  lostelsewhere"]);
     }
 }

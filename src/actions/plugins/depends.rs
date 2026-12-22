@@ -8,21 +8,30 @@ use am_market::external::{Extension, Level, Requirement};
 use am_market::version;
 
 use super::market::{Preview, preview};
+use super::restart;
 use super::store::{Installed, by_name, home, installed};
 use crate::actions::Context;
 use crate::model::plugins;
+use am_core::trf;
 
 /// 語言定義在安裝位置的檔名
 pub(super) const LANGUAGE_FILE: &str = "language.toml";
 /// 主題在安裝位置的檔名
 pub(super) const THEME_FILE: &str = "theme.toml";
+/// 語系檔在安裝位置的檔名
+pub(super) const LOCALE_FILE: &str = "messages.toml";
 
 fn matches(requirement: &Requirement, version: &str) -> bool {
     version::satisfies(&requirement.version, version)
 }
 
-/// 這個外部 plugin 啟用中，而且它要的每一個也都啟用中
+/// 這個外部 plugin 現在在用。要重新啟動才生效的，在視窗裡維持開視窗時的樣子
 pub fn active(context: &Context, all: &[Installed], one: &Installed) -> bool {
+    restart::verdict(one).unwrap_or_else(|| active_now(context, all, one))
+}
+
+/// 這個外部 plugin 啟用中，而且它要的每一個也都啟用中
+pub(super) fn active_now(context: &Context, all: &[Installed], one: &Installed) -> bool {
     let mut pending = vec![one];
     let mut seen = BTreeSet::new();
     while let Some(next) = pending.pop() {
@@ -69,7 +78,7 @@ pub fn required(context: &Context, target: &Preview) -> Outcome<Vec<Preview>> {
         let refused = |reason: String| Err(Problem::Refused(reason));
         if plugins::exists(name) {
             if !plugins::enabled(&context.config, name) {
-                return refused(format!("需要內建的 {name}，先 `plugin enable {name}`"));
+                return refused(trf!("Needs the built-in {name}; run `plugin enable {name}` first", name));
             }
             continue;
         }
@@ -78,7 +87,12 @@ pub fn required(context: &Context, target: &Preview) -> Outcome<Vec<Preview>> {
                 continue;
             }
             let version = &found.manifest.version;
-            return refused(format!("需要 {name} {}，裝的是 {version}；先解除安裝再重裝", requirement.version));
+            return refused(trf!(
+                "Needs {name} {required}, but {version} is installed; uninstall it and install it again",
+                name,
+                required = requirement.version,
+                version
+            ));
         }
         if !seen.insert(name.clone()) {
             continue;
@@ -86,10 +100,19 @@ pub fn required(context: &Context, target: &Preview) -> Outcome<Vec<Preview>> {
         let found = preview(context, &format!("{name}@{market}"))?;
         let manifest = &found.installed.manifest;
         if !matches(&requirement, &manifest.version) {
-            return refused(format!("需要 {name} {}，市集裡是 {}", requirement.version, manifest.version));
+            return refused(trf!(
+                "Needs {name} {version}, but the marketplace has {available}",
+                name,
+                version = requirement.version,
+                available = manifest.version
+            ));
         }
         if manifest.level != Level::Data {
-            return refused(format!("需要先安裝 {name}@{market}（它會執行程式，要你自己看過並同意）"));
+            return refused(trf!(
+                "Install {name}@{market} first (it runs code, so you have to look at it and agree yourself)",
+                name,
+                market
+            ));
         }
         pending.extend(manifest.requires.iter().cloned());
         order.push(found);
@@ -99,22 +122,29 @@ pub fn required(context: &Context, target: &Preview) -> Outcome<Vec<Preview>> {
     Ok(order)
 }
 
-/// 啟用中的主題 plugin：（名稱、標題、主題檔內容）
-pub fn themes(context: &Context) -> Vec<(String, String, String)> {
+/// 啟用中、只貢獻 `extension` 的資料型 plugin：（名稱、標題、檔案內容）
+fn texts(context: &Context, extension: Extension, file: &str) -> Vec<(String, String, String)> {
     let all = installed(context);
-    let wanted = all.iter().filter(|one| one.manifest.contributes == [Extension::Theme] && active(context, &all, one));
+    let wanted = all.iter().filter(|one| one.manifest.contributes == [extension] && active(context, &all, one));
     wanted
         .filter_map(|one| {
-            let text = fs::read_to_string(home(context, &one.manifest.name).join(THEME_FILE)).ok()?;
+            let text = fs::read_to_string(home(context, &one.manifest.name).join(file)).ok()?;
             Some((one.manifest.name.clone(), one.manifest.title.clone(), text))
         })
         .collect()
 }
 
+/// 啟用中的主題 plugin：（名稱、標題、主題檔內容）
+pub fn themes(context: &Context) -> Vec<(String, String, String)> {
+    texts(context, Extension::Theme, THEME_FILE)
+}
+
+/// 啟用中的語系 plugin：（名稱、標題、語系檔內容）
+pub fn locales(context: &Context) -> Vec<(String, String, String)> {
+    texts(context, Extension::Locale, LOCALE_FILE)
+}
+
 /// 啟用中的語言 plugin 的定義檔內容
 pub fn languages(context: &Context) -> Vec<String> {
-    let all = installed(context);
-    let wanted =
-        all.iter().filter(|one| one.manifest.contributes == [Extension::Language] && active(context, &all, one));
-    wanted.filter_map(|one| fs::read_to_string(home(context, &one.manifest.name).join(LANGUAGE_FILE)).ok()).collect()
+    texts(context, Extension::Language, LANGUAGE_FILE).into_iter().map(|(_, _, text)| text).collect()
 }

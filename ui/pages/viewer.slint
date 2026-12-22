@@ -146,19 +146,20 @@ export component ViewerPage inherits VerticalLayout {
                     y: 3px;
                 }
                 title-touch := TouchArea {
+                    property <string> hint: @tr("Copy {}", Inspector.view-path);
                     clicked => {
                         title-copy.copied = true;
                         Inspector.copy-text(Inspector.view-path);
                     }
                     Tooltip {
-                        text: @markdown("拷貝 \{Inspector.view-path}");
+                        text: @markdown("\{title-touch.hint}");
                     }
                 }
             }
         }
         IconButton {
             icon: @image-url("../icons/wrap.svg");
-            label: Inspector.wrap-lines ? "長行自動折行（點一下改成橫向捲動）" : "橫向捲動（點一下改成自動折行）";
+            label: Inspector.wrap-lines ? @tr("Long lines wrap (click to scroll sideways instead)") : @tr("Scrolling sideways (click to wrap long lines instead)");
             checked: Inspector.wrap-lines;
             y: (parent.height - self.height) / 2;
             clicked => {
@@ -168,7 +169,7 @@ export component ViewerPage inherits VerticalLayout {
         }
         if Inspector.view-files > 1: IconButton {
             icon: @image-url("../icons/file.svg");
-            label: Inspector.view-single ? "一次只看一個檔案（點一下改成全部連續顯示）" : "全部檔案連續顯示（點一下改成一次只看一個）";
+            label: Inspector.view-single ? @tr("One file at a time (click to show all files in a row)") : @tr("All files in a row (click to show one at a time)");
             checked: Inspector.view-single;
             y: (parent.height - self.height) / 2;
             clicked => {
@@ -177,13 +178,13 @@ export component ViewerPage inherits VerticalLayout {
             }
         }
         if Inspector.view-openable: ActionButton {
-            text: "用 App 開啟";
+            text: @tr("Open in app");
             clicked => {
                 Inspector.open-external();
             }
         }
         ActionButton {
-            text: "關閉";
+            text: @tr("Close");
             clicked => {
                 Inspector.close-view();
             }
@@ -351,6 +352,7 @@ export component ViewerPage inherits VerticalLayout {
             y: 8px;
         }
         footer-touch := TouchArea {
+            property <string> hint: @tr("Copy message");
             x: footer-copy.x - 4px;
             y: footer-copy.y - 4px;
             width: footer-copy.width + 8px;
@@ -360,7 +362,7 @@ export component ViewerPage inherits VerticalLayout {
                 Inspector.copy-text(Inspector.view-message);
             }
             Tooltip {
-                text: @markdown("拷貝訊息");
+                text: @markdown("\{footer-touch.hint}");
             }
         }
     }

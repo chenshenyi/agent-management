@@ -33,7 +33,7 @@ export struct LimitRow {
 
 export global Usage {
     in property <[LimitRow]> limits;
-    in property <string> updated: "查詢中…";
+    in property <string> updated: @tr("usage" => "Loading…");
     in property <bool> loading;
     callback reload();
     // 最近一次查詢失敗，畫面上是舊的數字
@@ -82,7 +82,7 @@ component Bars inherits Card {
             font-weight: 600;
         }
         if root.rows.length == 0: Caption {
-            text: "還沒有資料。";
+            text: @tr("No data yet.");
         }
         for row in root.rows: HorizontalLayout {
             spacing: 10px;
@@ -137,7 +137,7 @@ component Limits inherits Card {
             spacing: 10px;
             Text {
                 horizontal-stretch: 1;
-                text: "目前額度";
+                text: @tr("Current quota");
                 color: Theme.text;
                 font-size: Theme.font-heading;
                 font-weight: 600;
@@ -148,7 +148,7 @@ component Limits inherits Card {
                 vertical-alignment: center;
             }
             ActionButton {
-                text: Usage.loading ? "更新中…" : "重新整理";
+                text: Usage.loading ? @tr("Updating…") : @tr("Refresh");
                 enabled: !Usage.loading;
                 clicked => {
                     Usage.reload();
@@ -156,7 +156,7 @@ component Limits inherits Card {
             }
         }
         if Usage.limits.length == 0: Caption {
-            text: "還沒有額度資料。";
+            text: @tr("No quota data yet.");
         }
         for limit in Usage.limits: VerticalLayout {
             spacing: 4px;
@@ -169,7 +169,7 @@ component Limits inherits Card {
                     font-size: Theme.font-body;
                 }
                 Text {
-                    text: "已用 " + round(limit.percent) + "%";
+                    text: @tr("{}% used", round(limit.percent));
                     color: Theme.text;
                     font-size: Theme.font-body;
                     font-weight: 600;
@@ -203,14 +203,14 @@ export component UsagePage inherits Rectangle {
         HorizontalLayout {
             Text {
                 horizontal-stretch: 1;
-                text: "用量";
+                text: @tr("Usage");
                 color: Theme.text;
                 font-size: Theme.font-title;
                 font-weight: 600;
             }
             IconButton {
                 icon: @image-url("../icons/close.svg");
-                label: "關閉用量";
+                label: @tr("Close usage");
                 clicked => {
                     root.close();
                 }
@@ -223,19 +223,19 @@ export component UsagePage inherits Rectangle {
                 padding-right: 12px;
                 Limits { }
                 Bars {
-                    heading: "最近 14 天";
+                    heading: @tr("Last 14 days");
                     rows: Usage.days;
                 }
                 Bars {
-                    heading: "模型";
+                    heading: @tr("usage" => "Models");
                     rows: Usage.models;
                 }
                 Bars {
-                    heading: "資料夾";
+                    heading: @tr("Folders");
                     rows: Usage.projects;
                 }
                 Caption {
-                    text: "長條是輸入＋快取寫入＋輸出的 token，只算這台電腦的對話紀錄；額度百分比是整個帳號的。";
+                    text: @tr("Bars show input + cache write + output tokens from the conversations on this computer only; quota percentages are for the whole account.");
                     wrap: word-wrap;
                 }
             }

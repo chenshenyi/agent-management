@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use am_core::file;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 /// 檔案格式版本（docs/formats.md）
 const VERSION: u32 = 1;
@@ -30,13 +32,13 @@ pub enum State {
 }
 
 impl State {
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Pending => "待核可",
-            Self::Sending => "送出中",
-            Self::Done => "已完成",
-            Self::Failed => "沒送成",
-            Self::Rejected => "已退回",
+            Self::Pending => tr("Pending"),
+            Self::Sending => tr("Sending"),
+            Self::Done => tr("Completed"),
+            Self::Failed => tr("Not sent"),
+            Self::Rejected => tr("Sent back"),
         }
     }
 
@@ -120,7 +122,7 @@ impl Item {
     pub fn settle(&mut self, now: i64) {
         if self.state == State::Sending && now.saturating_sub(self.changed) > SENDING_LIMIT {
             self.state = State::Failed;
-            "送到一半中斷了，可能已經送出；再核可之前先到網站上看一下".clone_into(&mut self.note);
+            tr("It was interrupted while sending and may already have been sent; check the website before approving it again").clone_into(&mut self.note);
         }
     }
 }
@@ -138,8 +140,10 @@ impl Approvals {
         let mut matching = self.items.iter_mut().filter(|one| !prefix.is_empty() && one.id.starts_with(prefix));
         match (matching.next(), matching.next()) {
             (Some(one), None) => Ok(one),
-            (None, _) => Err(Problem::Refused(format!("找不到核可項目 {prefix}"))),
-            (Some(_), Some(_)) => Err(Problem::Refused(format!("{prefix} 對到不只一個，給長一點"))),
+            (None, _) => Err(Problem::Refused(trf!("No approval item {prefix}", prefix))),
+            (Some(_), Some(_)) => {
+                Err(Problem::Refused(trf!("{prefix} matches more than one; give more of it", prefix)))
+            }
         }
     }
 
@@ -223,7 +227,7 @@ mod tests {
         one.settle(100 + SENDING_LIMIT);
         assert_eq!(one.state, State::Sending);
         one.settle(101 + SENDING_LIMIT);
-        assert!(one.state.waiting() && one.note.contains("可能已經送出"));
+        assert!(one.state.waiting() && one.note.contains("may already have been sent"));
 
         let item = |id: usize, state| Item { id: id.to_string(), state, ..Item::default() };
         let mut all = Approvals::default();

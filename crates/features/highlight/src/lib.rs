@@ -3,6 +3,8 @@
 
 use std::collections::BTreeMap;
 
+use am_core::locale::tr;
+use am_core::trf;
 use regex::RegexBuilder;
 use serde::Deserialize;
 use synoptic::{Highlighter, TokOpt};
@@ -74,12 +76,12 @@ fn kind(name: &str) -> Kind {
 /// 引擎遇到不合法的規則會中止，所以先在這裡擋下
 fn check(pattern: &str) -> Result<(), String> {
     if pattern.len() > PATTERN_BYTES {
-        return Err("規則太長".to_owned());
+        return Err(tr("The rule is too long").to_owned());
     }
     let built = RegexBuilder::new(pattern).size_limit(COMPILED_BYTES).build();
-    let expression = built.map_err(|error| format!("規則寫法有錯：{error}"))?;
+    let expression = built.map_err(|error| trf!("Invalid rule: {error}", error))?;
     if expression.is_match("") {
-        return Err(format!("規則不能符合空字串：{pattern}"));
+        return Err(trf!("A rule must not match an empty string: {pattern}", pattern));
     }
     Ok(())
 }
@@ -89,12 +91,13 @@ impl Definition {
     ///
     /// 不是合法的定義檔、規則太多，或某條規則不能用。
     pub fn parse(text: &str) -> Result<Self, String> {
-        let definition: Self = toml::from_str(text).map_err(|error| format!("語言定義看不懂：{error}"))?;
+        let definition: Self = toml::from_str(text)
+            .map_err(|error| trf!("Could not understand the language definition: {error}", error))?;
         if definition.extensions.is_empty() {
-            return Err("語言定義要有 extensions".to_owned());
+            return Err(tr("A language definition needs extensions").to_owned());
         }
         if definition.keywords.len().saturating_add(definition.blocks.len()) > RULES {
-            return Err(format!("規則超過 {RULES} 條"));
+            return Err(trf!("More than {rules} rules", rules = RULES));
         }
         let words = definition.keywords.iter().map(|one| &one.pattern);
         let ends = definition.blocks.iter().flat_map(|one| [&one.start, &one.end]);
@@ -274,7 +277,7 @@ mod tests {
             kinds(&own, "x", "go <<a>>"),
             [("go".to_owned(), Kind::Keyword), ("<<a>>".to_owned(), Kind::Comment)]
         );
-        for (pattern, reason) in [("(", "寫法有錯"), ("a*", "空字串"), ("a{1000}{1000}", "寫法有錯")] {
+        for (pattern, reason) in [("(", "Invalid rule"), ("a*", "empty"), ("a{1000}{1000}", "Invalid rule")] {
             let text = format!("extensions = [\"x\"]\n[[keywords]]\nkind = \"keyword\"\npattern = \"{pattern}\"");
             let problem = Definition::parse(&text).unwrap_err();
             assert!(problem.contains(reason), "{pattern} {problem}");

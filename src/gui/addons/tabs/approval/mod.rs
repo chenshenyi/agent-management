@@ -11,7 +11,9 @@ use std::time::Duration;
 
 use crate::actions::{Context, approval, inspect, usage};
 use crate::model::approval::{Item, State, kind};
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::{trf, trn};
 use am_plugin::{Action, Confirm, Field, Method, Plugin, Query, Response, TabRow};
 use filter::Filter;
 
@@ -53,7 +55,10 @@ fn preview(body: &str) -> (String, String) {
     if !long && lines <= PREVIEW_LINES {
         return (text, String::new());
     }
-    (format!("{}…", text.trim_end()), format!("看全文（{lines} 行、{} 字）", body.chars().count()))
+    (
+        format!("{}…", text.trim_end()),
+        trf!("Show everything ({lines} lines, {chars} characters)", lines, chars = body.chars().count()),
+    )
 }
 
 const fn tone(state: State) -> &'static str {
@@ -69,30 +74,30 @@ const fn tone(state: State) -> &'static str {
 fn card(item: &Item, expanded: bool, depth: u32) -> TabRow {
     let (short, more) = preview(&item.content.body);
     let (body, more) = match (more.is_empty(), expanded) {
-        (false, true) => (item.content.body.clone(), "收起".to_owned()),
+        (false, true) => (item.content.body.clone(), tr("Show less").to_owned()),
         _ => (short, more),
     };
     let status = match (item.state, item.note.is_empty()) {
         (State::Pending, _) => String::new(),
         (state, true) => state.label().to_owned(),
-        (state, false) => format!("{}：{}", state.label(), item.note),
+        (state, false) => trf!("{state}: {note}", state = state.label(), note = item.note),
     };
     let mut buttons = Vec::new();
     let mut menu = Vec::new();
     if item.state.waiting() {
-        let title = if item.state == State::Failed { "再試" } else { "核可" };
+        let title = if item.state == State::Failed { tr("Try again") } else { tr("Approve") };
         buttons.push(Action { checked: true, ..button("approve", title) });
-        buttons.push(button("reject", "退回…"));
+        buttons.push(button("reject", tr("Send back…")));
         // 只推送、核准之類的沒有字可以改
         if !item.content.title.is_empty() || !item.content.body.is_empty() {
-            buttons.push(button("edit", "編輯…"));
+            buttons.push(button("edit", tr("Edit…")));
         }
     }
     if !item.url.is_empty() {
-        buttons.push(button("open", "在網頁上看"));
+        buttons.push(button("open", tr("View on the web")));
     }
     if item.state != State::Sending {
-        menu.push(button("remove", "從清單移除"));
+        menu.push(button("remove", tr("Remove from the list")));
     }
     TabRow {
         id: item.id.clone(),
@@ -158,8 +163,8 @@ impl Approvals {
         Ok(Some(Confirm {
             title: approval::label(&item.kind),
             text: format!("{}\n{}", item.content.title, approval::facts(&item)).trim().to_owned(),
-            warning: "送出後很難收回。".to_owned(),
-            label: "核可並送出".to_owned(),
+            warning: tr("It is hard to take back once sent.").to_owned(),
+            label: tr("Approve and send").to_owned(),
             action: "confirm-approve".to_owned(),
             item: item.id,
         }))
@@ -200,13 +205,18 @@ impl Approvals {
             Some("submit-form") => message = self.submit()?,
             Some("open") => inspect::open_url(&approval::get(&self.context, item)?.url)?,
             Some("remove") => approval::remove(&self.context, item)?,
-            Some("clear") => message = format!("清掉 {} 項", approval::clear(&self.context, directory)?),
+            Some("clear") => {
+                message = trn!(
+                    cleared = approval::clear(&self.context, directory)?,
+                    "Cleared {cleared} item" | "Cleared {cleared} items"
+                );
+            }
             Some(other) => {
                 let typed = other.split_once(':').filter(|(verb, _)| matches!(*verb, "set" | "submit"));
                 if let Some((_, field)) = typed {
                     self.fill(field, query.input.clone().unwrap_or_default());
                 } else if !self.filter.toggle(other) {
-                    return Err(Problem::Refused(format!("不認得的動作：{other}")));
+                    return Err(Problem::Refused(trf!("Unknown action: {other}", other)));
                 }
             }
         }
@@ -245,21 +255,25 @@ impl Approvals {
         };
         let (heading, submit, fields) = match form {
             Form::Edit { title, body, .. } => (
-                "核可前改字；存檔後還是要按核可才會送出。".to_owned(),
-                "儲存",
-                vec![field("title", "標題", title, false), field("body", "內容", body, true)],
+                tr("Edit the text before approving; after saving, it is still sent only when you press Approve.")
+                    .to_owned(),
+                tr("Save"),
+                vec![field("title", tr("Title"), title, false), field("body", tr("Content"), body, true)],
             ),
             Form::Reject { title, reason, .. } => (
-                format!("退回「{title}」。寫了原因會交給提出它的 session，它會接著改；空白就只是不要這一項。"),
-                "退回",
-                vec![field("reason", "原因（可以不寫）", reason, true)],
+                trf!(
+                    "Send back “{title}”. If you give a reason, it goes to the session that proposed this, which then revises it; leave it empty to just drop the item.",
+                    title
+                ),
+                tr("Send back"),
+                vec![field("reason", tr("Reason (optional)"), reason, true)],
             ),
         };
         Response {
             lines: vec![heading],
             fields,
             commands: vec![button("submit-form", submit)],
-            footer: vec![button("cancel", "取消")],
+            footer: vec![button("cancel", tr("Cancel"))],
             message,
             ..Response::default()
         }
@@ -302,9 +316,11 @@ impl Approvals {
         let all = approval::list(&self.context, Some(directory))?;
         let shown: Vec<&Item> = all.iter().filter(|one| self.filter.accepts(one)).collect();
         let empty = match (all.is_empty(), shown.is_empty(), self.filter.handled) {
-            (true, ..) => "沒有等待核可的項目。agent 要推送、開 MR、留言或請你驗收時會列在這裡。",
-            (false, true, false) => "沒有符合的項目在等你核可。",
-            (false, true, true) => "沒有符合的項目。",
+            (true, ..) => tr(
+                "Nothing is waiting for approval. When an agent wants to push, open an MR, comment or ask you to test something, it is listed here.",
+            ),
+            (false, true, false) => tr("No matching items are waiting for your approval."),
+            (false, true, true) => tr("No matching items."),
             (false, false, _) => "",
         };
         let clearable = self.filter.handled && all.iter().any(|one| one.state.handled());
@@ -312,7 +328,7 @@ impl Approvals {
             filters: self.filter.options(&all),
             rows: self.rows(directory, &shown),
             lines: if empty.is_empty() { Vec::new() } else { vec![empty.to_owned()] },
-            footer: if clearable { vec![button("clear", "清除已處理")] } else { Vec::new() },
+            footer: if clearable { vec![button("clear", tr("Clear handled"))] } else { Vec::new() },
             pending: self.sending.load(Ordering::Acquire) > 0,
             message,
             ..Response::default()
@@ -329,7 +345,7 @@ impl Plugin for Approvals {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let directory = query.directory.clone().ok_or_else(|| "沒有選到資料夾".to_owned())?;
+        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
         // 存的是正規化過的路徑，要跟它比
         let directory = directory.canonicalize().unwrap_or(directory);
         let (message, confirm) = self.act(&directory, query).unwrap_or_else(|problem| (problem.to_string(), None));

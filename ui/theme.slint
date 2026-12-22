@@ -231,8 +231,10 @@ export struct QueuedMessage {
 export struct Detail {
     id: string,
     title: string,
+    // 需要注意的狀態（等你確認、失敗…）；閒置、執行中與完成是空的，看送出按鈕就知道
     state: string,
-    // 下一次啟動用的模型與 effort
+    idle: bool,
+    // 下一次啟動用的模型與 effort；空的是預設
     model: string,
     effort: string,
     running: bool,

@@ -6,11 +6,13 @@ use std::io::Write as _;
 use std::path::Path;
 use std::process::{Output, Stdio};
 
+use am_core::locale::tr;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 pub(super) fn run(directory: &Path, args: &[&str], paths_after: &[String], input: Option<&str>) -> Outcome<Output> {
-    let failed = |error| Problem::io("執行 git 於", directory, &error);
+    let failed = |error| Problem::io(tr("run git in"), directory, &error);
     let mut command = paths::command("git");
     command.arg("-C").arg(directory).args(["--no-optional-locks", "-c", "core.quotepath=false"]);
     // 路徑照字面比對，檔名裡的 `*` 之類不當成 pattern；不帶路徑的命令不加（check-ignore 不接受）
@@ -32,7 +34,7 @@ pub(super) fn checked(output: &Output, what: &str) -> Outcome<String> {
         return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
     }
     let detail = [&output.stderr, &output.stdout].map(|bytes| String::from_utf8_lossy(bytes).trim().to_owned());
-    Err(Problem::Fatal(format!("{what}失敗：{}", detail.join("\n").trim())))
+    Err(Problem::Fatal(trf!("{what} failed: {detail}", what, detail = detail.join("\n").trim())))
 }
 
 /// `status --porcelain=v2 -z` 的原始輸出
@@ -98,7 +100,7 @@ pub fn diff_untracked(top: &Path, file: &str) -> Outcome<String> {
 ///
 /// git 執行不了或回報失敗。
 pub fn stage(top: &Path, files: &[String]) -> Outcome {
-    checked(&run(top, &["add", "-A", "--"], files, None)?, "暫存").map(drop)
+    checked(&run(top, &["add", "-A", "--"], files, None)?, tr("Staging")).map(drop)
 }
 
 /// # Errors
@@ -108,7 +110,7 @@ pub fn unstage(top: &Path, files: &[String]) -> Outcome {
     // 還沒有任何 commit 時沒有 HEAD 可以還原
     let born = run(top, &["rev-parse", "--verify", "--quiet", "HEAD"], &[], None)?.status.success();
     let args: &[&str] = if born { &["restore", "--staged", "--"] } else { &["rm", "-r", "-q", "--cached", "--"] };
-    checked(&run(top, args, files, None)?, "取消暫存").map(drop)
+    checked(&run(top, args, files, None)?, tr("Unstaging")).map(drop)
 }
 
 /// 照使用者的 git 設定 commit（簽章、hooks 都照舊）

@@ -63,7 +63,7 @@ pub fn entries() -> Vec<Entry> {
         .iter()
         .zip(BYTES)
         .map(|(plugin, bytes)| {
-            let tags = plugin.tags.iter().map(|&one| one.to_owned()).collect();
+            let tags = plugin.tags.iter().map(|one| one.tr().to_owned()).collect();
             Entry { plugin, bytes, tags }
         })
         .collect()
@@ -76,7 +76,7 @@ pub fn filtered(tag: &str, query: &str) -> Vec<Entry> {
         .into_iter()
         .filter(|entry| {
             let plugin = entry.plugin;
-            matches(&[plugin.id, plugin.title, plugin.description], &entry.tags, tag, &query)
+            matches(&[plugin.id, plugin.title.tr(), plugin.description.tr()], &entry.tags, tag, &query)
         })
         .collect()
 }
@@ -137,8 +137,8 @@ mod tests {
         let ids = |tag: &str, query: &str| -> Vec<&str> {
             filtered(tag, query).iter().map(|entry| entry.plugin.id).collect()
         };
-        assert_eq!(ids("連網", "PULL"), ["github"]);
-        assert!(ids("連網", "").contains(&"gitlab") && !ids("連網", "").contains(&"files"));
-        assert!(all_tags().contains("連網"));
+        assert_eq!(ids("Network", "PULL"), ["github"]);
+        assert!(ids("Network", "").contains(&"gitlab") && !ids("Network", "").contains(&"files"));
+        assert!(all_tags().contains("Network"));
     }
 }

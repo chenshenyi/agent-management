@@ -112,30 +112,30 @@ export component TextField inherits Rectangle {
                 enabled: root.enabled;
                 Menu {
                     MenuItem {
-                        title: "還原";
+                        title: @tr("Undo");
                         activated => { input.focus(); input.undo(); }
                     }
                     MenuItem {
-                        title: "重做";
+                        title: @tr("Redo");
                         activated => { input.focus(); input.redo(); }
                     }
                     MenuSeparator { }
                     MenuItem {
-                        title: "剪下";
+                        title: @tr("Cut");
                         enabled: input.has-selection;
                         activated => { input.focus(); input.cut(); }
                     }
                     MenuItem {
-                        title: "拷貝";
+                        title: @tr("Copy");
                         enabled: input.has-selection;
                         activated => { input.focus(); input.copy(); }
                     }
                     MenuItem {
-                        title: "貼上";
+                        title: @tr("Paste");
                         activated => { input.focus(); input.paste(); }
                     }
                     MenuItem {
-                        title: "全選";
+                        title: @tr("Select All");
                         enabled: root.text != "";
                         activated => { input.focus(); input.select-all(); }
                     }
@@ -219,30 +219,30 @@ export component TextArea inherits Rectangle {
             enabled: root.enabled;
             Menu {
                 MenuItem {
-                    title: "還原";
+                    title: @tr("Undo");
                     activated => { input.focus(); input.undo(); }
                 }
                 MenuItem {
-                    title: "重做";
+                    title: @tr("Redo");
                     activated => { input.focus(); input.redo(); }
                 }
                 MenuSeparator { }
                 MenuItem {
-                    title: "剪下";
+                    title: @tr("Cut");
                     enabled: input.has-selection;
                     activated => { input.focus(); input.cut(); }
                 }
                 MenuItem {
-                    title: "拷貝";
+                    title: @tr("Copy");
                     enabled: input.has-selection;
                     activated => { input.focus(); input.copy(); }
                 }
                 MenuItem {
-                    title: "貼上";
+                    title: @tr("Paste");
                     activated => { input.focus(); input.paste(); }
                 }
                 MenuItem {
-                    title: "全選";
+                    title: @tr("Select All");
                     enabled: root.text != "";
                     activated => { input.focus(); input.select-all(); }
                 }

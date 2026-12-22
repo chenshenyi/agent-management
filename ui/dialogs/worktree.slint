@@ -6,10 +6,10 @@ import { Modal } from "../controls/modal.slint";
 import { Select } from "../controls/select.slint";
 
 export component WorktreeDialog inherits Modal {
-    heading: Dialogs.parent-label == "" ? "新增 worktree" : "新增 child worktree";
+    heading: Dialogs.parent-label == "" ? @tr("New worktree") : @tr("New child worktree");
 
     if Dialogs.parent-label != "": Caption {
-        text: "掛在 " + Dialogs.parent-label + " 底下";
+        text: @tr("Under {}", Dialogs.parent-label);
     }
     Caption {
         text: "Repo";
@@ -22,7 +22,7 @@ export component WorktreeDialog inherits Modal {
         }
     }
     Caption {
-        text: "分支名稱";
+        text: @tr("Branch name");
     }
     TextField {
         text <=> Dialogs.branch;
@@ -31,7 +31,7 @@ export component WorktreeDialog inherits Modal {
         }
     }
     Caption {
-        text: Dialogs.branch-exists ? "這個分支已經存在，會直接取出" : "起點";
+        text: Dialogs.branch-exists ? @tr("This branch already exists and will be checked out") : @tr("Start point");
     }
     Select {
         model: Dialogs.bases;
@@ -46,7 +46,7 @@ export component WorktreeDialog inherits Modal {
         alignment: end;
         spacing: 8px;
         ActionButton {
-            text: "取消";
+            text: @tr("Cancel");
             kind: ButtonStyle.ghost;
             enabled: !Dialogs.busy;
             clicked => {
@@ -54,7 +54,7 @@ export component WorktreeDialog inherits Modal {
             }
         }
         ActionButton {
-            text: Dialogs.busy ? "新增中…" : "新增";
+            text: Dialogs.busy ? @tr("Creating…") : @tr("worktree" => "Create");
             kind: ButtonStyle.primary;
             enabled: !Dialogs.busy && Dialogs.branch != "";
             clicked => {

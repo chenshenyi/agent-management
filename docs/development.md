@@ -58,6 +58,27 @@ open ──開終端機──> agent-management attach <id>  （持有 run.lock�
 
 診斷與還沒接的 claude／git 功能見 [roadmap.md](roadmap.md)，plugin 的設計草案見 [plugins.md](plugins.md)。
 
+## 顯示文字
+
+畫面與命令列的字在程式裡一律寫英文，翻譯在 plugin 市集 repo 的 `plugins/locale-*/messages.toml`：
+
+| 在哪裡 | 怎麼寫 |
+|---|---|
+| Rust 的一句 | `tr("Stop")`；帶資料的 `trf!("{name} is not installed", name)`；有單複數的 `trn!` |
+| `const`／`static` 的表 | `msg("Stop")`，顯示時 `.tr()` |
+| `.slint` | `@tr("Stop")`、`@tr("{} files", count)` |
+| 同一句英文要兩種翻法 | 帶情境：`tr_in("state", "Open")`、`@tr("state" => "Open")` |
+| 命令列說明 | 命令與參數的 `///` 就是原文，執行時才翻 |
+
+給程式看的值（JSON 的狀態、來源）不經過 `tr`。測試會擋寫死的中文。加了或改了句子之後補翻譯並檢查：
+
+```sh
+AM_MESSAGES=<檔案> cargo test --bin agent-management messages            # 全部的句子，語系檔的樣子
+AM_LOCALES=<市集 repo>/plugins cargo test --bin agent-management messages # 每個語系都翻齊、沒有多的、佔位相同
+```
+
+`.slint` 的 `@tr` 由 `gui/locale.rs` 接到同一份翻譯表；換語系時 Slint 自己重算，Rust 填進畫面的字由各處的 `relabel` 重填。
+
 ## 除錯：點選標記
 
 Cmd+Option+D 開關，Esc 離開；命令列是 `ui pick [--off]`。整個視窗蓋一層，點哪裡就標記哪裡（十字線與圓圈），

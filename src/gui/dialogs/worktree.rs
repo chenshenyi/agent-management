@@ -12,6 +12,7 @@ use super::super::ui::{AppWindow, DialogKind, Dialogs};
 use super::{check, close, open};
 use crate::actions::Context;
 use crate::actions::worktree::{self, NewWorktree};
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 
 const HEAD: &str = "HEAD";
@@ -19,7 +20,7 @@ const HEAD: &str = "HEAD";
 fn chosen(gui: &Gui, window: &AppWindow) -> Outcome<PathBuf> {
     let index = usize::try_from(window.global::<Dialogs<'_>>().get_repository_index()).ok();
     let found = index.and_then(|index| gui.dialog.borrow().repositories.get(index).cloned());
-    found.ok_or_else(|| Problem::Refused("先選 repo".to_owned()))
+    found.ok_or_else(|| Problem::Refused(tr("Select a repo first").to_owned()))
 }
 
 /// 依選到的 repo 列出起點
@@ -93,7 +94,7 @@ fn create(gui: &Gui, window: &AppWindow) {
         let new = NewWorktree { branch: &branch, base: &base, parent: parent.as_deref() };
         worktree::add(context, &repository, new)
     };
-    gui.spawn("新增 worktree 中…", work, move |done, outcome| {
+    gui.spawn(tr("Creating worktree…"), work, move |done, outcome| {
         let Some(shown) = done.window.upgrade() else {
             return;
         };
@@ -114,7 +115,7 @@ fn open_removal(gui: &Gui) {
     };
     let target = path.clone();
     let work = move |context: &Context| worktree::remove(context, &target, false, false);
-    gui.spawn("檢查 worktree 中…", work, move |done, outcome| {
+    gui.spawn(tr("Checking worktree…"), work, move |done, outcome| {
         let Some(shown) = done.window.upgrade() else {
             return;
         };
@@ -134,7 +135,7 @@ fn open_removal(gui: &Gui) {
 fn confirm_removal(gui: &Gui) {
     let path = gui.dialog.borrow().removal.clone();
     let work = move |context: &Context| worktree::remove(context, &path, true, false);
-    gui.spawn("移除 worktree 中…", work, |done, outcome| {
+    gui.spawn(tr("Removing worktree…"), work, |done, outcome| {
         let Some(shown) = done.window.upgrade() else {
             return;
         };

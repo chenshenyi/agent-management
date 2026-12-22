@@ -25,7 +25,7 @@ export component DirectoryPane inherits ScrollView {
         if root.place.kind == "worktree": HorizontalLayout {
             spacing: 8px;
             Caption {
-                text: "掛在";
+                text: @tr("worktree" => "Under");
                 vertical-alignment: center;
             }
             Select {
@@ -36,7 +36,7 @@ export component DirectoryPane inherits ScrollView {
                 }
             }
             ActionButton {
-                text: "移除 worktree…";
+                text: @tr("Remove worktree…");
                 kind: ButtonStyle.danger;
                 clicked => {
                     root.remove-worktree();
@@ -45,10 +45,10 @@ export component DirectoryPane inherits ScrollView {
         }
 
         if Features.past: Heading {
-            text: "歷史 session";
+            text: @tr("Past sessions");
         }
         if Features.past && Inspector.past.length == 0: Caption {
-            text: "這個資料夾還沒有 Claude Code 對話。用上面的「開啟 session」開一個。";
+            text: @tr("This folder has no Claude Code conversations yet. Start one with “Open session” above.");
         }
         for entry in Inspector.past: Rectangle {
             height: 72px;
@@ -74,13 +74,13 @@ export component DirectoryPane inherits ScrollView {
                         font-size: Theme.font-small;
                     }
                     SelectableLine {
-                        text: entry.managed ? entry.when + " · 已在側欄" : entry.when;
+                        text: entry.managed ? @tr("{} · in the sidebar", entry.when) : entry.when;
                         tint: Theme.tertiary;
                         font-size: Theme.font-small;
                     }
                 }
                 ActionButton {
-                    text: "移除";
+                    text: @tr("Remove");
                     kind: ButtonStyle.ghost;
                     y: (parent.height - self.height) / 2;
                     clicked => {
@@ -88,7 +88,7 @@ export component DirectoryPane inherits ScrollView {
                     }
                 }
                 ActionButton {
-                    text: entry.managed ? "查看" : "接續";
+                    text: entry.managed ? @tr("View") : @tr("Resume");
                     y: (parent.height - self.height) / 2;
                     clicked => {
                         Inspector.resume-past(entry.id);

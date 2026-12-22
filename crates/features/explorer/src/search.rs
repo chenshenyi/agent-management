@@ -9,6 +9,7 @@ use ignore::{Walk, WalkBuilder};
 use regex::{Regex, RegexBuilder};
 
 use crate::template;
+use am_core::trf;
 
 /// 最多列幾個符合
 pub const MATCH_LIMIT: usize = 2000;
@@ -65,16 +66,16 @@ pub fn expression(query: &Query) -> Result<Regex, String> {
     RegexBuilder::new(&pattern)
         .case_insensitive(!query.case_sensitive)
         .build()
-        .map_err(|error| format!("regex 寫法有錯：{error}"))
+        .map_err(|error| trf!("Invalid regex: {error}", error))
 }
 
 fn overrides(root: &Path, query: &Query) -> Result<Override, String> {
     let mut builder = OverrideBuilder::new(root);
     let excluded = query.exclude.iter().map(|one| format!("!{one}"));
     for pattern in query.include.iter().cloned().chain(excluded) {
-        builder.add(&pattern).map_err(|error| format!("路徑 pattern 寫法有錯：{error}"))?;
+        builder.add(&pattern).map_err(|error| trf!("Invalid path pattern: {error}", error))?;
     }
-    builder.build().map_err(|error| format!("路徑 pattern 寫法有錯：{error}"))
+    builder.build().map_err(|error| trf!("Invalid path pattern: {error}", error))
 }
 
 /// 符合處與前後文；太長的行兩端截掉

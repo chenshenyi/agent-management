@@ -28,7 +28,7 @@ export component QuoteBubble inherits Rectangle {
     accessible-label: label.text;
     accessible-action-default => { touch.clicked(); }
     label := Text {
-        text: !Quote.available ? "先選 session 才能送" : root.sent ? "已放進輸入框" : "送到對話框";
+        text: !Quote.available ? @tr("Select a session to send this") : root.sent ? @tr("Added to the input box") : @tr("Send to input");
         color: Quote.available ? Theme.on-accent : Theme.secondary;
         font-size: Theme.font-small;
         horizontal-alignment: center;

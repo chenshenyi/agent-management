@@ -25,12 +25,14 @@ use crate::model::session::queue::Queued;
 use crate::system::claude::supports;
 use crate::system::config::Claude;
 use am_chat::trust;
+use am_core::locale::{Msg, msg, tr};
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_git::snapshot;
 
 const TITLE_LIMIT: usize = 32;
 /// 還沒交代任務的 session；第一次交代時換成任務的第一行
-const UNTITLED: &str = "新的 session";
+const UNTITLED: Msg = msg("New session");
 
 /// 任務交到哪裡去了
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,9 +51,9 @@ fn first_line(prompt: &str) -> Option<String> {
 
 /// 建立 session 的紀錄；`title` 空白時取任務的第一行
 pub fn create(context: &Context, directory: &Path, title: &str, prompt: &str) -> Outcome<Session> {
-    let directory = fs::canonicalize(directory).map_err(|error| Problem::io("開啟", directory, &error))?;
+    let directory = fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))?;
     let title = match title.trim() {
-        "" => first_line(prompt).unwrap_or_else(|| UNTITLED.to_owned()),
+        "" => first_line(prompt).unwrap_or_else(|| UNTITLED.tr().to_owned()),
         given => given.to_owned(),
     };
     let session = Session {
@@ -82,11 +84,11 @@ pub(super) fn trusted(context: &Context, directory: &Path) -> bool {
 pub fn rename(context: &Context, session: &Session, title: &str) -> Outcome<Session> {
     let title = title.trim();
     if title.is_empty() {
-        return Err(Problem::Refused("標題不可以是空的".to_owned()));
+        return Err(Problem::Refused(tr("The title cannot be empty").to_owned()));
     }
     // 重新讀一次，避免用過期的內容蓋掉別處剛寫的
     let current =
-        context.store.get(&session.id)?.ok_or_else(|| Problem::Refused("這個 session 已經不在了".to_owned()))?;
+        context.store.get(&session.id)?.ok_or_else(|| Problem::Refused(tr("This session is gone").to_owned()))?;
     let renamed = Session { title: title.to_owned(), ..current };
     context.store.save(&renamed)?;
     Ok(renamed)
@@ -100,7 +102,7 @@ pub fn set_options(
     effort: Option<&str>,
 ) -> Outcome<Session> {
     let current =
-        context.store.get(&session.id)?.ok_or_else(|| Problem::Refused("這個 session 已經不在了".to_owned()))?;
+        context.store.get(&session.id)?.ok_or_else(|| Problem::Refused(tr("This session is gone").to_owned()))?;
     let pick = |new: Option<&str>, old: Option<String>| match new.map(str::trim) {
         None => old,
         Some("") => None,
@@ -128,12 +130,12 @@ fn command_line(context: &Context) -> Outcome<PathBuf> {
         return Ok(script);
     }
     if let Some(parent) = script.parent() {
-        fs::create_dir_all(parent).map_err(|error| Problem::io("建立", parent, &error))?;
+        fs::create_dir_all(parent).map_err(|error| Problem::io(tr("create"), parent, &error))?;
     }
     drop(fs::remove_file(&script));
     fs::write(&script, text)
         .and_then(|()| fs::set_permissions(&script, Permissions::from_mode(0o755)))
-        .map_err(|error| Problem::io("寫入", &script, &error))?;
+        .map_err(|error| Problem::io(tr("write"), &script, &error))?;
     Ok(script)
 }
 
@@ -147,14 +149,17 @@ fn plugin_directory(context: &Context, cli: &Path) -> Outcome<PathBuf> {
             drop(fs::remove_file(&path));
             continue;
         }
-        let text = content.replace("{CLI}", &cli.to_string_lossy());
+        let text = content
+            .tr()
+            .replace("{CLI}", &cli.to_string_lossy())
+            .replace("{ABOUT}", tr("Skills provided by Agent Management"));
         if fs::read_to_string(&path).is_ok_and(|current| current == text) {
             continue;
         }
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|error| Problem::io("建立", parent, &error))?;
+            fs::create_dir_all(parent).map_err(|error| Problem::io(tr("create"), parent, &error))?;
         }
-        fs::write(&path, text).map_err(|error| Problem::io("寫入", &path, &error))?;
+        fs::write(&path, text).map_err(|error| Problem::io(tr("write"), &path, &error))?;
     }
     Ok(root)
 }
@@ -194,11 +199,11 @@ fn checked_attachments(files: &[PathBuf]) -> Outcome<Vec<PathBuf>> {
     files
         .iter()
         .map(|file| {
-            let full = fs::canonicalize(file).map_err(|error| Problem::io("開啟附件", file, &error))?;
+            let full = fs::canonicalize(file).map_err(|error| Problem::io(tr("open the attachment"), file, &error))?;
             if full.is_file() {
                 Ok(full)
             } else {
-                Err(Problem::Refused(format!("附件不是檔案：{}", file.display())))
+                Err(Problem::Refused(trf!("The attachment is not a file: {file}", file = file.display())))
             }
         })
         .collect()
@@ -208,7 +213,7 @@ fn checked_attachments(files: &[PathBuf]) -> Outcome<Vec<PathBuf>> {
 /// `attachments` 接在任務後面（絕對路徑），背景執行時所在的資料夾另外開放給 claude 讀
 pub fn dispatch(context: &Context, session: &Session, prompt: &str, attachments: &[PathBuf]) -> Outcome<Launch> {
     if prompt.trim().is_empty() {
-        return Err(Problem::Refused("任務內容不可以是空的".to_owned()));
+        return Err(Problem::Refused(tr("The task cannot be empty").to_owned()));
     }
     let message = Queued { prompt: prompt.to_owned(), attachments: checked_attachments(attachments)? };
     queue::submit(context, session, message)
@@ -221,7 +226,7 @@ fn send_now(context: &Context, session: &Session, prompt: &str, attachments: &[P
     super::snapshot::take(context, session, prompt);
     let titled = prompt;
     let prompt = &claude::with_attachments(prompt, &files);
-    if session.title == UNTITLED
+    if [UNTITLED.tr(), UNTITLED.source()].contains(&session.title.as_str())
         && let Some(title) = first_line(titled)
     {
         context.store.save(&Session { title, ..session.clone() })?;
@@ -241,7 +246,7 @@ pub fn view(context: &Context, session: &Session, prompt: &str, attachments: &[P
         super::snapshot::take(context, session, prompt);
     }
     if context.store.holder(&session.id)?.is_some() {
-        return Err(Problem::Refused("這個 session 正在使用中".to_owned()));
+        return Err(Problem::Refused(tr("This session is in use").to_owned()));
     }
     if !prompt.trim().is_empty() {
         context.store.clear_outcome(&session.id)?;
@@ -254,7 +259,7 @@ pub fn view(context: &Context, session: &Session, prompt: &str, attachments: &[P
 /// 刪掉 session 的狀態與回報；工作目錄與 Claude Code 的對話記錄保留
 pub fn remove(context: &Context, session: &Session) -> Outcome {
     if context.store.holder(&session.id)?.is_some() {
-        return Err(Problem::Refused("這個 session 正在使用中，先停止它".to_owned()));
+        return Err(Problem::Refused(tr("This session is in use; stop it first").to_owned()));
     }
     // 先刪快照：失敗時紀錄還在，可以再移除一次
     if let Some(top) = am_git::toplevel(&session.directory) {

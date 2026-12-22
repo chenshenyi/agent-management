@@ -14,7 +14,7 @@ export global Filters {
 export component FilterButton inherits FilterMenu {
     options: Filters.options;
     count: Filters.count;
-    label: "篩選 Workspaces";
+    label: @tr("Filter Workspaces");
     toggled(key, on) => {
         Filters.toggled(key, on);
     }

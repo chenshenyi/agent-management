@@ -11,6 +11,8 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::Forge;
+use am_core::locale::tr;
+use am_core::trf;
 
 /// 清單最多列幾筆
 pub const LIMIT: usize = 30;
@@ -62,7 +64,7 @@ fn text(value: &Value, key: &str) -> String {
 }
 
 fn array(json: &str) -> Result<Vec<Value>, String> {
-    serde_json::from_str(json).map_err(|error| format!("看不懂回傳的內容：{error}"))
+    serde_json::from_str(json).map_err(|error| trf!("Could not understand the response: {error}", error))
 }
 
 /// 向 `forge` 查 `directory` 這個 repo；`branch` 空的就不查目前分支
@@ -71,13 +73,13 @@ fn array(json: &str) -> Result<Vec<Value>, String> {
 ///
 /// repo 不在那一家、`gh`／`glab` 沒安裝、沒登入、沒有 remote 或連不上。
 pub fn fetch(directory: &Path, branch: &str, forge: Forge) -> Result<Board, String> {
-    let address = remote::web_url(directory).ok().flatten().ok_or("這個資料夾沒有認得的 git remote")?;
+    let address = remote::web_url(directory).ok().flatten().ok_or_else(|| tr("This folder has no known git remote"))?;
     if !forge.serves(Some(&address)) {
-        return Err(format!("這個 repo 不在 {}（{address}）", forge.name()));
+        return Err(trf!("This repo is not on {name} ({address})", name = forge.name(), address));
     }
     let found = match forge {
         Forge::GitHub => github::fetch(directory, branch),
         Forge::GitLab => gitlab::fetch(directory, branch),
     };
-    found.map_err(|problem| format!("{problem}\n需要安裝並登入 {}。", forge.tool()))
+    found.map_err(|problem| trf!("{problem}\n{tool} has to be installed and signed in.", problem, tool = forge.tool()))
 }

@@ -20,8 +20,10 @@ use crate::model::session::queue;
 use crate::model::session::store::{LOG, OUTPUT, PROMPT};
 use crate::system::claude::supports;
 use am_chat::approval;
+use am_core::locale::{Msg, msg, tr};
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_usage::limits;
 
 const WAIT_STEP: Duration = Duration::from_millis(50);
@@ -32,19 +34,19 @@ const LIMIT_POLL: Duration = Duration::from_secs(15);
 const LIMIT_MARGIN: i64 = 60;
 /// 同一次執行最多接著做幾次，避免一直失敗一直重來
 const LIMIT_RETRIES: u32 = 5;
-const CONTINUE: &str = "剛才因為用量上限中斷了。請接著把還沒做完的做完。";
+const CONTINUE: Msg = msg("You were just cut off by the usage limit. Please finish what is left.");
 
 /// 給 session 一段提示詞並在背景執行；session 使用中時拒絕
 pub fn start(context: &Context, session: &Session, prompt: &str) -> Outcome {
     let store = &context.store;
     if store.holder(&session.id)?.is_some() {
-        return Err(Problem::Refused("這個 session 正在使用中".to_owned()));
+        return Err(Problem::Refused(tr("This session is in use").to_owned()));
     }
     session.require_directory().map_err(Problem::Refused)?;
     super::past::ensure_idle(context, &session.id)?;
     store.clear_outcome(&session.id)?;
     let prompt_file = store.data_directory(&session.id).join(PROMPT);
-    fs::write(&prompt_file, prompt).map_err(|error| Problem::io("寫入", &prompt_file, &error))?;
+    fs::write(&prompt_file, prompt).map_err(|error| Problem::io(tr("write"), &prompt_file, &error))?;
 
     let program = executable()?;
     let mut child = paths::command(&program)
@@ -55,7 +57,7 @@ pub fn start(context: &Context, session: &Session, prompt: &str) -> Outcome {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|error| Problem::io("啟動", &program, &error))?;
+        .map_err(|error| Problem::io(tr("start"), &program, &error))?;
     let reaper = thread::spawn(move || child.wait());
     for _ in 0..WAIT_ATTEMPTS {
         if store.holder(&session.id)?.is_some() || store.exit(&session.id)?.is_some() {
@@ -66,7 +68,7 @@ pub fn start(context: &Context, session: &Session, prompt: &str) -> Outcome {
         }
         thread::sleep(WAIT_STEP);
     }
-    Err(Problem::Fatal("背景執行沒有啟動".to_owned()))
+    Err(Problem::Fatal(tr("The background run did not start").to_owned()))
 }
 
 /// `run` 子命令：執行到 claude 結束
@@ -95,7 +97,9 @@ pub fn execute(context: &Context, id: &str) -> Outcome {
             match super::queue::prepare_next(context, &session) {
                 Ok(true) => continue,
                 Ok(false) => {}
-                Err(problem) => context.store.append_log(&session.id, &format!("排隊中的訊息沒送出：{problem}"))?,
+                Err(problem) => context
+                    .store
+                    .append_log(&session.id, &trf!("The queued message was not sent: {problem}", problem))?,
             }
         }
         context.store.save_exit(&session.id, &Exit { code, denied: denied.clone() })?;
@@ -104,9 +108,9 @@ pub fn execute(context: &Context, id: &str) -> Outcome {
         break (result, denied);
     };
     if !denied.is_empty() && config::config_for(context, &session.directory).claude.when_denied == "terminal" {
-        let prompt = format!(
-            "剛才背景執行時，這些動作因為需要確認被拒絕：\n- {}\n請再試一次，我會在這裡確認。",
-            denied.join("\n- ")
+        let prompt = trf!(
+            "While running in the background just now, these actions were denied because they need permission:\n- {denied}\nPlease try again; I will confirm them here.",
+            denied = denied.join("\n- ")
         );
         context.store.set_pending(&session.id, Some(&prompt))?;
         super::open::open(context, &session, false)?;
@@ -128,7 +132,7 @@ fn wait_for_limit(context: &Context, session: &Session, resets_at: i64) -> Outco
     let store = &context.store;
     let until = resets_at.saturating_add(LIMIT_MARGIN);
     store.set_waiting(&session.id, Some(until))?;
-    store.append_log(&session.id, &format!("額度用完，{} 之後接著做", usage::clock(until)))?;
+    store.append_log(&session.id, &trf!("Out of quota; continuing after {until}", until = usage::clock(until)))?;
     while Timestamp::now().as_second() < until {
         thread::sleep(LIMIT_POLL);
     }
@@ -136,7 +140,7 @@ fn wait_for_limit(context: &Context, session: &Session, resets_at: i64) -> Outco
     // 對話還沒建起來的話，原本的任務要再給一次
     if claude::conversation_exists(&context.local.home, &session.id) {
         let prompt_file = store.data_directory(&session.id).join(PROMPT);
-        fs::write(&prompt_file, CONTINUE).map_err(|error| Problem::io("寫入", &prompt_file, &error))?;
+        fs::write(&prompt_file, CONTINUE.tr()).map_err(|error| Problem::io(tr("write"), &prompt_file, &error))?;
     }
     Ok(())
 }
@@ -148,7 +152,7 @@ fn run_claude(context: &Context, session: &Session) -> Outcome<Finished> {
         .create(true)
         .append(true)
         .open(&log_path)
-        .map_err(|error| Problem::io("開啟", &log_path, &error))?;
+        .map_err(|error| Problem::io(tr("open"), &log_path, &error))?;
     let outcome = spawn_and_wait(context, session, &log).map(|code| {
         let output = context.store.state_directory(&session.id).join(OUTPUT);
         let raw = fs::read_to_string(&output).unwrap_or_default();
@@ -169,7 +173,7 @@ fn run_claude(context: &Context, session: &Session) -> Outcome<Finished> {
         Finished { code, denied, limited }
     });
     if let Err(problem) = &outcome {
-        writeln!(log, "{problem}").map_err(|error| Problem::io("寫入", &log_path, &error))?;
+        writeln!(log, "{problem}").map_err(|error| Problem::io(tr("write"), &log_path, &error))?;
     }
     outcome
 }
@@ -186,7 +190,7 @@ fn access_args(directories: &[PathBuf]) -> Vec<String> {
 
 fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<Option<i32>> {
     let prompt_file = context.store.data_directory(&session.id).join(PROMPT);
-    let prompt = fs::read(&prompt_file).map_err(|error| Problem::io("讀取", &prompt_file, &error))?;
+    let prompt = fs::read(&prompt_file).map_err(|error| Problem::io(tr("read"), &prompt_file, &error))?;
 
     let config = &claude::for_session(&config::config_for(context, &session.directory).claude, session);
     let exists = claude::conversation_exists(&context.local.home, &session.id);
@@ -196,9 +200,9 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
     // 要在本程式回答時：claude 把確認交給本程式的 MCP 工具，舊版沒有這個旗標就照原本的拒絕
     let asking = config.when_denied == "ask" && supports(&config.program, "--permission-prompt-tool");
     super::approval::clear(context, &session.id)?;
-    let duplicate = |error| Problem::Fatal(format!("無法寫入執行記錄：{error}"));
+    let duplicate = |error| Problem::Fatal(trf!("Could not write the run record: {error}", error));
     let output_path = context.store.state_directory(&session.id).join(OUTPUT);
-    let output = File::create(&output_path).map_err(|error| Problem::io("建立", &output_path, &error))?;
+    let output = File::create(&output_path).map_err(|error| Problem::io(tr("create"), &output_path, &error))?;
     let mut command = paths::command(&config.program);
     // 外掛旗標放在最前面（後面有可變長的 `--add-dir`）
     super::launch_extras(&mut command, context, &config.program);
@@ -219,7 +223,7 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
         .stdin(Stdio::piped())
         .stdout(output)
         .stderr(log.try_clone().map_err(duplicate)?);
-    let failed = |error| Problem::Fatal(format!("執行 {} 失敗：{error}", config.program));
+    let failed = |error| Problem::Fatal(trf!("Could not run {program}: {error}", program = config.program, error));
     let mut child = command.spawn().map_err(failed)?;
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(&prompt).map_err(failed)?;

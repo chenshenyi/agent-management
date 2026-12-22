@@ -94,8 +94,7 @@ export component DetailPane inherits Rectangle {
         x: (parent.width - self.width) / 2;
         spacing: 8px;
 
-        // 閒置是預設狀態；執行中與完成看送出按鈕，只標出需要注意的
-        if root.detail.state != "閒置" && root.detail.state != "執行中" && root.detail.state != "完成": Caption {
+        if root.detail.state != "": Caption {
             text: root.detail.state;
         }
 
@@ -113,12 +112,12 @@ export component DetailPane inherits Rectangle {
                 padding-bottom: floating.height;
                 if Conversation.question != "": Question { }
                 if Conversation.answer != "": Section {
-                    heading: Conversation.paged ? "回覆" : "最後一則回覆";
+                    heading: Conversation.paged ? @tr("Reply") : @tr("Last reply");
                     body: Conversation.answer;
                     formatted: Features.markdown;
                 }
                 if root.detail.notice != "": Section {
-                    heading: "這一次";
+                    heading: @tr("This time");
                     body: root.detail.notice;
                 }
             }
@@ -129,7 +128,7 @@ export component DetailPane inherits Rectangle {
                 padding: 12px;
                 spacing: 8px;
                 Caption {
-                    text: "claude 要做這件事，需要你同意：";
+                    text: @tr("claude wants to do this and needs your permission:");
                     color: Theme.warning;
                 }
                 ScrollView {
@@ -145,12 +144,12 @@ export component DetailPane inherits Rectangle {
                     alignment: end;
                     spacing: 8px;
                     ActionButton {
-                        text: "拒絕";
+                        text: @tr("Deny");
                         kind: ButtonStyle.danger;
                         clicked => { root.decide(root.detail.ask-id, false); }
                     }
                     ActionButton {
-                        text: "允許這一次";
+                        text: @tr("Allow once");
                         kind: ButtonStyle.primary;
                         clicked => { root.decide(root.detail.ask-id, true); }
                     }
@@ -189,7 +188,7 @@ export component DetailPane inherits Rectangle {
                     framed: false;
                     min-height: 44px;
                     vertical-stretch: 1;
-                    placeholder: (root.detail.state == "閒置" ? "要 agent 做什麼" : "回覆或追加指示") + (root.detail.running ? "（會排在這一輪後面）" : "（在背景執行；Enter 換行，Shift+Enter 送出）");
+                    placeholder: (root.detail.idle ? @tr("What the agent should do") : @tr("Reply or add instructions")) + (root.detail.running ? @tr(" (queued behind this round)") : @tr(" (runs in the background; Enter for a new line, Shift+Enter to send)"));
                     enabled: root.open;
                     completing: Completion.items.length > 0;
                     changed-text => {
@@ -220,7 +219,7 @@ export component DetailPane inherits Rectangle {
                     spacing: 6px;
                     IconButton {
                         icon: @image-url("../../icons/paperclip.svg");
-                        label: "附加檔案或圖片";
+                        label: @tr("Attach files or images");
                         enabled: root.open;
                         y: (parent.height - self.height) / 2;
                         clicked => {
@@ -241,24 +240,24 @@ export component DetailPane inherits Rectangle {
                             enabled: root.open;
                             Menu {
                                 Menu {
-                                    title: "模型";
-                                    for name in ["預設", "haiku", "sonnet", "opus", "fable"]: MenuItem {
-                                        title: name;
+                                    title: @tr("usage" => "Models");
+                                    for name in ["", "haiku", "sonnet", "opus", "fable"]: MenuItem {
+                                        title: name == "" ? @tr("default") : name;
                                         checkable: true;
                                         checked: root.detail.model == name;
                                         activated => {
-                                            root.choose-model(name == "預設" ? "" : name);
+                                            root.choose-model(name);
                                         }
                                     }
                                 }
                                 Menu {
                                     title: "Effort";
-                                    for name in ["預設", "low", "medium", "high", "xhigh", "max"]: MenuItem {
-                                        title: name;
+                                    for name in ["", "low", "medium", "high", "xhigh", "max"]: MenuItem {
+                                        title: name == "" ? @tr("default") : name;
                                         checkable: true;
                                         checked: root.detail.effort == name;
                                         activated => {
-                                            root.choose-effort(name == "預設" ? "" : name);
+                                            root.choose-effort(name);
                                         }
                                     }
                                 }
@@ -275,7 +274,7 @@ export component DetailPane inherits Rectangle {
                                 y: (parent.height - self.height) / 2;
                             }
                             Text {
-                                text: root.detail.model + " · " + root.detail.effort;
+                                text: (root.detail.model == "" ? @tr("default") : root.detail.model) + " · " + (root.detail.effort == "" ? @tr("default") : root.detail.effort);
                                 color: Theme.text;
                                 font-size: Theme.font-small;
                                 vertical-alignment: center;
@@ -288,11 +287,12 @@ export component DetailPane inherits Rectangle {
                             }
                         }
                         chip-touch := TouchArea {
+                            property <string> hint: @tr("Model and effort of this session (from the next message)");
                             clicked => {
                                 chip-menu.show({ x: 0px, y: 0px });
                             }
                             Tooltip {
-                                text: @markdown("這個 session 的模型與 effort（下一次送出生效）");
+                                text: @markdown("\{chip-touch.hint}");
                             }
                         }
                     }
@@ -321,19 +321,21 @@ export component DetailPane inherits Rectangle {
                             y: (parent.height - self.height) / 2;
                             transform-rotation: mod(animation-tick(), 900ms) / 900ms * 360deg;
                         }
-                        TouchArea {
+                        send-touch := TouchArea {
+                            property <string> hint: root.detail.running ? @tr("Queue (Shift+Enter)") : follow-up.text == "" && Attach.quotes.length == 0 ? @tr("Send the queued messages") : @tr("Send (Shift+Enter)");
                             enabled: parent.ready;
                             clicked => {
                                 root.send(follow-up.text);
                             }
                             Tooltip {
-                                text: root.detail.running ? @markdown("排隊（Shift+Enter）") : follow-up.text == "" && Attach.quotes.length == 0 ? @markdown("送出排隊中的訊息") : @markdown("送出（Shift+Enter）");
+                                text: @markdown("\{send-touch.hint}");
                             }
                         }
-                        TouchArea {
+                        wait-touch := TouchArea {
+                            property <string> hint: root.sending ? @tr("Sending") : root.detail.running ? @tr("Running") : @tr("Send (Shift+Enter)");
                             enabled: !parent.ready;
                             Tooltip {
-                                text: root.sending ? @markdown("送出中") : root.detail.running ? @markdown("執行中") : @markdown("送出（Shift+Enter）");
+                                text: @markdown("\{wait-touch.hint}");
                             }
                         }
                     }

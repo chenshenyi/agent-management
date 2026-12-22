@@ -8,32 +8,34 @@ use serde_json::json;
 
 use crate::actions::fileops;
 use crate::cli::output::Output;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_explorer::relative::split;
 
 /// 路徑都相對 `--dir`（省略時用目前的資料夾），不能跑到它外面；不會蓋掉已經存在的東西
 #[derive(Debug, Subcommand)]
 pub enum File {
-    /// 新增空檔案
+    /// Create an empty file
     New {
         path: String,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 新增資料夾
+    /// Create a folder
     Mkdir {
         path: String,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 改名或搬移
+    /// Rename or move
     Mv {
         from: String,
         to: String,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// 移到垃圾桶（可以拿回來）
+    /// Move to the Trash (can be put back)
     Rm {
         path: String,
         #[arg(long)]
@@ -42,25 +44,31 @@ pub enum File {
 }
 
 fn root(dir: Option<PathBuf>) -> Outcome<PathBuf> {
-    dir.map_or_else(|| env::current_dir().map_err(|error| Problem::Fatal(format!("讀不到目前的資料夾：{error}"))), Ok)
+    dir.map_or_else(
+        || {
+            env::current_dir()
+                .map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
+        },
+        Ok,
+    )
 }
 
 pub fn run(output: Output, action: File) -> Outcome {
     let (created, message) = match action {
         File::New { path, dir } => {
             let (parent, name) = split(&path);
-            (fileops::create_file(&root(dir)?, parent, name)?, "已新增")
+            (fileops::create_file(&root(dir)?, parent, name)?, tr("Created"))
         }
         File::Mkdir { path, dir } => {
             let (parent, name) = split(&path);
-            (fileops::create_folder(&root(dir)?, parent, name)?, "已新增資料夾")
+            (fileops::create_folder(&root(dir)?, parent, name)?, tr("Created folder"))
         }
-        File::Mv { from, to, dir } => (fileops::move_entry(&root(dir)?, &from, &to)?, "已移到"),
+        File::Mv { from, to, dir } => (fileops::move_entry(&root(dir)?, &from, &to)?, tr("Moved to")),
         File::Rm { path, dir } => {
             fileops::trash(&root(dir)?, &path)?;
-            (path, "已移到垃圾桶")
+            (path, tr("Moved to the Trash"))
         }
     };
-    output.emit(&json!({ "path": created }), &[format!("{message}：{created}")]);
+    output.emit(&json!({ "path": created }), &[trf!("{message}: {created}", message, created)]);
     Ok(())
 }

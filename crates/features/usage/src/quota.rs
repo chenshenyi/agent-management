@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::Tokens;
+use am_core::locale::tr;
+use am_core::trf;
 
 /// state 底下的檔名
 const FILE: &str = "quota.json";
@@ -32,9 +34,9 @@ impl Limit {
     #[must_use]
     pub fn label(&self) -> String {
         match (self.kind.as_str(), &self.model) {
-            ("session", _) => "目前 session（5 小時）".to_owned(),
-            ("weekly_all", _) => "本週（所有模型）".to_owned(),
-            (_, Some(model)) => format!("本週（{model}）"),
+            ("session", _) => tr("Current session (5 hours)").to_owned(),
+            ("weekly_all", _) => tr("This week (all models)").to_owned(),
+            (_, Some(model)) => trf!("This week ({model})", model),
             (other, None) => other.to_owned(),
         }
     }

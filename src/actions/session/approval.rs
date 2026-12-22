@@ -9,7 +9,9 @@ use std::time::Duration;
 
 use crate::actions::Context;
 use am_chat::approval::{ANSWER, ASK, Answer, Ask, Incoming, handle, respond};
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 const POLL: Duration = Duration::from_millis(200);
 
@@ -27,7 +29,7 @@ pub fn clear(context: &Context, id: &str) -> Outcome {
     for name in [ASK, ANSWER] {
         let file = path(context, id, name);
         match fs::remove_file(&file) {
-            Err(error) if error.kind() != ErrorKind::NotFound => return Err(Problem::io("刪除", &file, &error)),
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(Problem::io(tr("delete"), &file, &error)),
             _ => {}
         }
     }
@@ -38,27 +40,30 @@ pub fn clear(context: &Context, id: &str) -> Outcome {
 pub fn answer(context: &Context, id: &str, request: Option<&str>, allow: bool) -> Outcome {
     // claude 的工具跑出來的指令不能替使用者回答
     if env::var_os("CLAUDECODE").is_some() {
-        return Err(Problem::Refused("Claude Code 裡執行的指令不能回答權限確認".to_owned()));
+        return Err(Problem::Refused(
+            tr("Commands run inside Claude Code cannot answer permission requests").to_owned(),
+        ));
     }
-    let asked = pending(context, id).ok_or_else(|| Problem::Refused("沒有在等確認的動作".to_owned()))?;
+    let asked =
+        pending(context, id).ok_or_else(|| Problem::Refused(tr("No action is waiting for permission").to_owned()))?;
     if request.is_some_and(|request| request != asked.id) {
-        return Err(Problem::Refused("那個動作已經回答過了".to_owned()));
+        return Err(Problem::Refused(tr("That action has already been answered").to_owned()));
     }
     let file = path(context, id, ANSWER);
-    let bytes =
-        serde_json::to_vec(&Answer { id: asked.id, allow }).map_err(|error| Problem::io("序列化", &file, &error))?;
+    let bytes = serde_json::to_vec(&Answer { id: asked.id, allow })
+        .map_err(|error| Problem::io(tr("serialize"), &file, &error))?;
     let temporary = file.with_extension("partial");
-    fs::write(&temporary, bytes).map_err(|error| Problem::io("寫入", &temporary, &error))?;
-    fs::rename(&temporary, &file).map_err(|error| Problem::io("寫入", &file, &error))
+    fs::write(&temporary, bytes).map_err(|error| Problem::io(tr("write"), &temporary, &error))?;
+    fs::rename(&temporary, &file).map_err(|error| Problem::io(tr("write"), &file, &error))
 }
 
 fn wait(context: &Context, id: &str, ask: &Ask) -> Outcome<bool> {
     clear(context, id)?;
     let file = path(context, id, ASK);
-    let bytes = serde_json::to_vec(ask).map_err(|error| Problem::io("序列化", &file, &error))?;
+    let bytes = serde_json::to_vec(ask).map_err(|error| Problem::io(tr("serialize"), &file, &error))?;
     let temporary = file.with_extension("partial");
-    fs::write(&temporary, bytes).map_err(|error| Problem::io("寫入", &temporary, &error))?;
-    fs::rename(&temporary, &file).map_err(|error| Problem::io("寫入", &file, &error))?;
+    fs::write(&temporary, bytes).map_err(|error| Problem::io(tr("write"), &temporary, &error))?;
+    fs::rename(&temporary, &file).map_err(|error| Problem::io(tr("write"), &file, &error))?;
     loop {
         let answered = fs::read(path(context, id, ANSWER)).ok();
         if let Some(answer) = answered.and_then(|found| serde_json::from_slice::<Answer>(&found).ok())
@@ -73,7 +78,7 @@ fn wait(context: &Context, id: &str, ask: &Ask) -> Outcome<bool> {
 
 /// MCP 伺服器：一行一則訊息，直到 claude 關掉輸入。要問使用者的那一則會停在這裡等
 pub fn serve(context: &Context, id: &str) -> Outcome {
-    let failed = |error| Problem::Fatal(format!("權限確認的伺服器出錯：{error}"));
+    let failed = |error| Problem::Fatal(trf!("The permission server failed: {error}", error));
     let mut output = stdout().lock();
     for line in stdin().lock().lines() {
         let answer = match handle(&line.map_err(failed)?) {

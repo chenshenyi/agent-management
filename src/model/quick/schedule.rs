@@ -3,13 +3,22 @@
 use std::fmt::{self, Display, Formatter};
 use std::time::Duration;
 
+use am_core::locale::{Msg, msg, tr};
+use am_core::trf;
 use jiff::civil::time;
 use jiff::{Span, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
 /// 命令列與檔案裡的名稱、畫面上的字，星期一在前
-pub const DAYS: [(&str, &str); 7] =
-    [("mon", "一"), ("tue", "二"), ("wed", "三"), ("thu", "四"), ("fri", "五"), ("sat", "六"), ("sun", "日")];
+pub const DAYS: [(&str, Msg); 7] = [
+    ("mon", msg("Mon")),
+    ("tue", msg("Tue")),
+    ("wed", msg("Wed")),
+    ("thu", msg("Thu")),
+    ("fri", msg("Fri")),
+    ("sat", msg("Sat")),
+    ("sun", msg("Sun")),
+];
 
 const MINUTE: u64 = 60;
 const HOUR: u64 = 60 * MINUTE;
@@ -32,7 +41,7 @@ pub enum Schedule {
 
 /// `90s`、`10m`、`2h`、`1d`；最長一年
 pub fn parse_duration(text: &str) -> Result<Duration, String> {
-    let bad = || format!("看不懂的時間長度：{text}（例：90s、10m、2h、1d）");
+    let bad = || trf!("Could not understand the length of time: {text} (e.g. 90s, 10m, 2h, 1d)", text);
     let text = text.trim();
     let unit = match text.chars().last() {
         Some('s') => 1,
@@ -65,18 +74,20 @@ impl Schedule {
             let seconds = parse_duration(&text)?.as_secs();
             return match seconds.checked_div(MINUTE) {
                 Some(minutes) if minutes > 0 && seconds.is_multiple_of(MINUTE) => Ok(Self::Every { minutes }),
-                Some(_) | None => Err("排程最短一分鐘，以分鐘為單位".to_owned()),
+                Some(_) | None => Err(tr("A schedule is at least one minute, in whole minutes").to_owned()),
             };
         }
         let (days, clock) = text.rsplit_once(' ').unwrap_or(("", &text));
-        let bad = || format!("看不懂的時間：{clock}（例：09:00）");
+        let bad = || trf!("Could not understand the time: {clock} (e.g. 09:00)", clock);
         let (hour, minute) = clock.split_once(':').ok_or_else(bad)?;
         let digits = |part: &str, limit: i8| part.parse::<i8>().ok().filter(|value| (0..limit).contains(value));
         let (hour, minute) = digits(hour, 24).zip(digits(minute, 60)).ok_or_else(bad)?;
         let mut found = Vec::new();
         for name in days.split(',').map(str::trim).filter(|name| !name.is_empty()) {
             let day = DAYS.iter().position(|(known, _)| *known == name);
-            found.push(day.ok_or_else(|| format!("看不懂的星期：{name}（mon、tue、wed、thu、fri、sat、sun）"))?);
+            found.push(day.ok_or_else(|| {
+                trf!("Could not understand the day of the week: {name} (mon, tue, wed, thu, fri, sat, sun)", name)
+            })?);
         }
         found.sort_unstable();
         found.dedup();
@@ -88,15 +99,18 @@ impl Schedule {
         match self {
             Self::Every { minutes } => {
                 let text = duration_text(Duration::from_secs(minutes.saturating_mul(MINUTE)));
-                let unit = [('d', " 天"), ('h', " 小時"), ('m', " 分鐘")];
+                let unit = [('d', tr(" d")), ('h', tr(" h")), ('m', tr(" min"))];
                 let found =
                     unit.iter().find_map(|(letter, name)| Some(format!("{}{name}", text.strip_suffix(*letter)?)));
-                format!("每 {}", found.unwrap_or(text))
+                trf!("Every {text}", text = found.unwrap_or(text))
             }
-            Self::At { hour, minute, days } if days.is_empty() => format!("每天 {hour:02}:{minute:02}"),
+            Self::At { hour, minute, days } if days.is_empty() => {
+                trf!("Every day at {time}", time = format!("{hour:02}:{minute:02}"))
+            }
             Self::At { hour, minute, days } => {
-                let names: Vec<&str> = days.iter().filter_map(|day| DAYS.get(*day)).map(|(_, name)| *name).collect();
-                format!("每週{} {hour:02}:{minute:02}", names.join("、"))
+                let names: Vec<&str> =
+                    days.iter().filter_map(|day| DAYS.get(*day)).map(|(_, name)| name.tr()).collect();
+                trf!("Every {names} at {time}", names = names.join(tr(", ")), time = format!("{hour:02}:{minute:02}"))
             }
         }
     }
@@ -152,11 +166,11 @@ mod tests {
     #[test]
     fn text_survives_a_round_trip_and_reads_well() {
         let cases = [
-            ("30m", "30m", "每 30 分鐘"),
-            ("120m", "2h", "每 2 小時"),
-            ("1d", "1d", "每 1 天"),
-            ("9:05", "09:05", "每天 09:05"),
-            ("Fri, mon 09:00", "mon,fri 09:00", "每週一、五 09:00"),
+            ("30m", "30m", "Every 30 min"),
+            ("120m", "2h", "Every 2 h"),
+            ("1d", "1d", "Every 1 d"),
+            ("9:05", "09:05", "Every day at 09:05"),
+            ("Fri, mon 09:00", "mon,fri 09:00", "Every Mon, Fri at 09:00"),
         ];
         for (given, written, label) in cases {
             let schedule = Schedule::parse(given).unwrap();

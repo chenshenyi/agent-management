@@ -1,11 +1,13 @@
 //! 叫裝好的 plugin 做事：組出它的沙箱，只開使用者同意過的權限。
 
 use super::install::private_paths;
+use super::locales::ENGLISH;
 use super::pool::Pool;
 use super::store::Installed;
 use super::store::data;
 use super::store::home;
 use crate::actions::Context;
+use am_core::trf;
 use am_market::external::Level;
 use am_market::external::PERSISTENT;
 use am_market::external::PROTOCOL;
@@ -37,12 +39,14 @@ pub(super) fn launch(context: &Context, plugin: &Installed) -> Result<Launch, St
     let folder = data(context, &manifest.name);
     // plugin 能寫這裡面：換成指向別處的連結的話，不能照著開放那個位置
     if fs::symlink_metadata(&folder).is_ok_and(|one| !one.is_dir()) {
-        fs::remove_file(&folder).map_err(|error| format!("清不掉 {}：{error}", folder.display()))?;
+        fs::remove_file(&folder)
+            .map_err(|error| trf!("Could not clear {folder}: {error}", folder = folder.display(), error))?;
     }
-    fs::create_dir_all(&folder).map_err(|error| format!("建立不了 plugin 的資料夾：{error}"))?;
+    fs::create_dir_all(&folder).map_err(|error| trf!("Could not create the plugin's folder: {error}", error))?;
     let folder = fs::canonicalize(&folder).map_err(|error| error.to_string())?;
     let program = home(context, &manifest.name).join("bin").join(&manifest.bin);
-    let program = fs::canonicalize(&program).map_err(|error| format!("找不到 plugin 的執行檔：{error}"))?;
+    let program =
+        fs::canonicalize(&program).map_err(|error| trf!("Could not find the plugin's executable: {error}", error))?;
     if manifest.level == Level::Full {
         return Ok(Launch { program, rules: None, folder, search_path: String::new() });
     }
@@ -92,6 +96,8 @@ pub(super) fn request_bytes(
         input: query.input.as_deref(),
         item: query.item.as_deref(),
         session: query.session.as_deref(),
+        locale: if plugin.locale.is_empty() { ENGLISH } else { &plugin.locale },
+        messages: &plugin.messages,
     };
     serde_json::to_vec(&request).map_err(|error| error.to_string())
 }
@@ -119,5 +125,6 @@ pub fn ask(context: &Context, plugin: &Installed, method: &str, query: &Query) -
 }
 
 pub(super) fn response(name: &str, text: &str) -> Result<Response, String> {
-    serde_json::from_str(text).map_err(|error| format!("{name} 的回答看不懂：{error}"))
+    serde_json::from_str(text)
+        .map_err(|error| trf!("Could not understand the answer from {name}: {error}", name, error))
 }

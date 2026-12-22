@@ -48,7 +48,7 @@ export component Sidebar inherits Rectangle {
                 horizontal-stretch: 0;
                 Menu {
                     MenuItem {
-                        title: "顯示 branch";
+                        title: @tr("Show branch");
                         checkable: true;
                         checked <=> Inspector.show-branch;
                         activated => {
@@ -56,7 +56,7 @@ export component Sidebar inherits Rectangle {
                         }
                     }
                     MenuItem {
-                        title: "顯示 Agent 狀態";
+                        title: @tr("Show agent status");
                         checkable: true;
                         checked <=> Inspector.show-agent;
                         activated => {
@@ -64,7 +64,7 @@ export component Sidebar inherits Rectangle {
                         }
                     }
                     MenuItem {
-                        title: "顯示 MR（用 gh、glab 連網查詢）";
+                        title: @tr("Show MRs (looked up online with gh and glab)");
                         checkable: true;
                         checked <=> Inspector.show-mr;
                         activated => {
@@ -74,7 +74,7 @@ export component Sidebar inherits Rectangle {
                 }
                 more := IconButton {
                     icon: @image-url("../icons/more.svg");
-                    label: "版面配置";
+                    label: @tr("Layout");
                     clicked => {
                         parent.show({ x: 0px, y: self.height });
                     }
@@ -82,14 +82,14 @@ export component Sidebar inherits Rectangle {
             }
             IconButton {
                 icon: @image-url("../icons/plus.svg");
-                label: "加入資料夾";
+                label: @tr("Add folder");
                 clicked => {
                     root.add-root();
                 }
             }
             IconButton {
                 icon: @image-url("../icons/refresh.svg");
-                label: "重新整理";
+                label: @tr("Refresh");
                 checked: root.scanning;
                 enabled: !root.scanning;
                 clicked => {
@@ -101,7 +101,7 @@ export component Sidebar inherits Rectangle {
             spacing: 6px;
             TextField {
                 text <=> root.filter;
-                placeholder: "搜尋 worktree、session";
+                placeholder: @tr("Search worktrees, sessions");
                 edited => {
                     root.filter-changed();
                 }
@@ -141,7 +141,7 @@ export component Sidebar inherits Rectangle {
         HorizontalLayout {
             alignment: start;
             ActionButton {
-                text: "設定";
+                text: @tr("Settings");
                 has-icon: true;
                 icon: @image-url("../icons/gear.svg");
                 kind: ButtonStyle.ghost;

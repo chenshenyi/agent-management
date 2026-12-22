@@ -7,6 +7,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 
 use super::Context;
 use crate::model::session::Session;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_explorer::git::history::Commit;
 use am_git::snapshot;
@@ -58,7 +59,7 @@ fn change_of(top: &Path, one: &snapshot::Snapshot, end: &str) -> Outcome<String>
 /// 這個 session 每一回合的改動，新的在前
 pub fn turns(context: &Context, session: &Session) -> Outcome<Vec<Turn>> {
     let top = am_git::toplevel(&session.directory)
-        .ok_or_else(|| Problem::Refused("這裡不是 git repo，沒有快照".to_owned()))?;
+        .ok_or_else(|| Problem::Refused(tr("This is not a git repo, so there are no snapshots").to_owned()))?;
     let snapshots = snapshot::list(&top, &session.id)?;
     if snapshots.is_empty() {
         return Ok(Vec::new());

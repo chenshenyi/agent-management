@@ -16,9 +16,11 @@ use serde::{Deserialize, Serialize};
 use crate::actions::session::open::signal_group;
 use crate::actions::{Context, executable};
 use crate::model::quick::{Limits, Notify};
+use am_core::locale::tr;
 use am_core::lock::{self, Held};
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 const JOB: &str = "job.json";
 const LOG: &str = "output.log";
@@ -64,10 +66,10 @@ impl End {
 
     pub fn label(self) -> String {
         match self {
-            Self::Exit(0) => "成功".to_owned(),
-            Self::Exit(code) => format!("失敗（結束碼 {code}）"),
-            Self::TimedOut => "逾時".to_owned(),
-            Self::Stopped => "已停止".to_owned(),
+            Self::Exit(0) => tr("Succeeded").to_owned(),
+            Self::Exit(code) => trf!("Failed (exit code {code})", code),
+            Self::TimedOut => tr("Timed out").to_owned(),
+            Self::Stopped => tr("Stopped").to_owned(),
         }
     }
 }
@@ -81,11 +83,23 @@ pub enum State {
 }
 
 impl State {
+    /// 給程式讀的名稱，不跟著語系變
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Ended(End::Exit(0)) => "succeeded",
+            Self::Ended(End::Exit(_)) => "failed",
+            Self::Ended(End::TimedOut) => "timed_out",
+            Self::Ended(End::Stopped) => "stopped",
+            Self::Interrupted => "interrupted",
+        }
+    }
+
     pub fn label(self) -> String {
         match self {
-            Self::Running => "執行中".to_owned(),
+            Self::Running => tr("Running").to_owned(),
             Self::Ended(end) => end.label(),
-            Self::Interrupted => "中斷".to_owned(),
+            Self::Interrupted => tr("Interrupted").to_owned(),
         }
     }
 }
@@ -152,13 +166,13 @@ pub fn any_running(context: &Context, id: &str) -> bool {
 }
 
 fn save(path: &Path, value: &impl Serialize) -> Outcome {
-    let bytes = serde_json::to_vec(value).map_err(|error| Problem::io("序列化", path, &error))?;
-    fs::write(path, bytes).map_err(|error| Problem::io("寫入", path, &error))
+    let bytes = serde_json::to_vec(value).map_err(|error| Problem::io(tr("serialize"), path, &error))?;
+    fs::write(path, bytes).map_err(|error| Problem::io(tr("write"), path, &error))
 }
 
 fn open_lock(path: &Path) -> Outcome<File> {
     let opened = File::options().create(true).truncate(false).write(true).open(path);
-    opened.map_err(|error| Problem::io("開啟", path, &error))
+    opened.map_err(|error| Problem::io(tr("open"), path, &error))
 }
 
 /// 開始執行，不等它做完
@@ -171,12 +185,12 @@ pub(super) fn start(
     limits: &Limits,
 ) -> Outcome {
     let home = home(context, id);
-    fs::create_dir_all(&home).map_err(|error| Problem::io("建立", &home, &error))?;
+    fs::create_dir_all(&home).map_err(|error| Problem::io(tr("create"), &home, &error))?;
     // 視窗、排程與命令列同時按下去時，一個一個來
-    let failed = |error| Problem::io("鎖定", &home, &error);
+    let failed = |error| Problem::io(tr("lock"), &home, &error);
     let starting = Held::acquire(open_lock(&home.join("start.lock"))?, LOCK_ATTEMPTS).map_err(failed)?;
     if starting.is_none() || (!limits.parallel && any_running(context, id)) {
-        return Err(Problem::Refused(format!("「{name}」上一次還沒跑完")));
+        return Err(Problem::Refused(trf!("The previous run of “{name}” has not finished", name)));
     }
     let past = runs(&home);
     for old in past.iter().take(past.len().saturating_sub(KEPT.saturating_sub(1))).filter(|run| !running(run)) {
@@ -184,7 +198,7 @@ pub(super) fn start(
     }
     let moment = Timestamp::now().as_nanosecond().to_string();
     let run = home.join(&moment);
-    fs::create_dir_all(&run).map_err(|error| Problem::io("建立", &run, &error))?;
+    fs::create_dir_all(&run).map_err(|error| Problem::io(tr("create"), &run, &error))?;
     let task = Task {
         name: name.to_owned(),
         command: command.to_owned(),
@@ -201,7 +215,7 @@ pub(super) fn start(
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|error| Problem::io("啟動", &program, &error))?;
+        .map_err(|error| Problem::io(tr("start"), &program, &error))?;
     let reaper = thread::spawn(move || keeper.wait());
     for _ in 0..START_ATTEMPTS {
         if running(&run) || run.join(RESULT).exists() {
@@ -213,7 +227,11 @@ pub(super) fn start(
         thread::sleep(STEP);
     }
     // 剛好在兩次檢查之間做完也算開始過
-    if run.join(RESULT).exists() { Ok(()) } else { Err(Problem::Fatal("背景執行沒有啟動".to_owned())) }
+    if run.join(RESULT).exists() {
+        Ok(())
+    } else {
+        Err(Problem::Fatal(tr("The background run did not start").to_owned()))
+    }
 }
 
 /// 停掉正在跑的（全部），等到真的結束；沒在跑時什麼都不做
@@ -221,7 +239,7 @@ pub fn stop(context: &Context, id: &str) -> Outcome {
     let active: Vec<PathBuf> = runs(&home(context, id)).into_iter().filter(|run| running(run)).collect();
     for run in &active {
         let marker = run.join(STOP);
-        fs::write(&marker, "").map_err(|error| Problem::io("寫入", &marker, &error))?;
+        fs::write(&marker, "").map_err(|error| Problem::io(tr("write"), &marker, &error))?;
     }
     for _ in 0..STOP_ATTEMPTS {
         if !active.iter().any(|run| running(run)) {
@@ -229,7 +247,7 @@ pub fn stop(context: &Context, id: &str) -> Outcome {
         }
         thread::sleep(STEP);
     }
-    Err(Problem::Fatal("停不下背景指令".to_owned()))
+    Err(Problem::Fatal(tr("Could not stop the background command").to_owned()))
 }
 
 /// 刪掉執行記錄
@@ -238,7 +256,7 @@ pub(super) fn forget(context: &Context, id: &str) -> Outcome {
     if !home.exists() {
         return Ok(());
     }
-    fs::remove_dir_all(&home).map_err(|error| Problem::io("刪除", &home, &error))
+    fs::remove_dir_all(&home).map_err(|error| Problem::io(tr("delete"), &home, &error))
 }
 
 /// 先請整個群組結束，不聽再強制。`child` 要一邊收，否則群組一直都在
@@ -255,13 +273,13 @@ fn end(child: &mut Child) -> Outcome {
             thread::sleep(STEP);
         }
     }
-    Err(Problem::Fatal("停不下背景指令".to_owned()))
+    Err(Problem::Fatal(tr("Could not stop the background command").to_owned()))
 }
 
 fn attempt(task: &Task, log: &File, stop: &Path) -> Outcome<End> {
-    let copy = || log.try_clone().map_err(|error| Problem::Fatal(format!("無法寫入記錄：{error}")));
+    let copy = || log.try_clone().map_err(|error| Problem::Fatal(trf!("Could not write the log: {error}", error)));
     let shell = env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_owned());
-    let failed = |error| Problem::Fatal(format!("執行 {shell} 失敗：{error}"));
+    let failed = |error| Problem::Fatal(trf!("Could not run {shell}: {error}", shell, error));
     let mut child = paths::command(&shell)
         // 使用者自己寫的指令，照他的 shell 解讀
         .args(["-lc", &task.command])
@@ -312,14 +330,17 @@ fn notify(task: &Task, end: End) {
 pub fn keep(context: &Context, id: &str, moment: &str) -> Outcome {
     let run = home(context, id).join(moment);
     let job = run.join(JOB);
-    let bytes = fs::read(&job).map_err(|error| Problem::io("讀取", &job, &error))?;
-    let task: Task = serde_json::from_slice(&bytes).map_err(|error| Problem::io("解析", &job, &error))?;
-    let failed = |error| Problem::io("鎖定", &run, &error);
+    let bytes = fs::read(&job).map_err(|error| Problem::io(tr("read"), &job, &error))?;
+    let task: Task = serde_json::from_slice(&bytes).map_err(|error| Problem::io(tr("parse"), &job, &error))?;
+    let failed = |error| Problem::io(tr("lock"), &run, &error);
     let held = Held::acquire(open_lock(&run.join(LOCK))?, LOCK_ATTEMPTS).map_err(failed)?;
-    let _held = held.ok_or_else(|| Problem::Refused("這一次已經在跑了".to_owned()))?;
+    let _held = held.ok_or_else(|| Problem::Refused(tr("This run is already in progress").to_owned()))?;
     let path = run.join(LOG);
-    let mut log =
-        File::options().create(true).append(true).open(&path).map_err(|error| Problem::io("開啟", &path, &error))?;
+    let mut log = File::options()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .map_err(|error| Problem::io(tr("open"), &path, &error))?;
     let stop = run.join(STOP);
     let mut tries = 0;
     let end = loop {
@@ -334,7 +355,7 @@ pub fn keep(context: &Context, id: &str, moment: &str) -> Outcome {
             break end;
         }
         tries = tries.saturating_add(1);
-        drop(writeln!(log, "── {}，第 {tries} 次重試 ──", end.label()));
+        drop(writeln!(log, "{}", trf!("── {end}, retry {tries} ──", end = end.label(), tries)));
     };
     save(&run.join(RESULT), &end)?;
     notify(&task, end);

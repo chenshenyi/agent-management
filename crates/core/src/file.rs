@@ -8,6 +8,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use super::problem::{Outcome, Problem};
+use crate::locale::tr;
 
 /// 檔案不存在時是預設值
 ///
@@ -16,9 +17,9 @@ use super::problem::{Outcome, Problem};
 /// 讀不到或解析不了。
 pub fn load<T: DeserializeOwned + Default>(path: &Path) -> Outcome<T> {
     match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| Problem::io("解析", path, &error)),
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| Problem::io(tr("parse"), path, &error)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(T::default()),
-        Err(error) => Err(Problem::io("讀取", path, &error)),
+        Err(error) => Err(Problem::io(tr("read"), path, &error)),
     }
 }
 
@@ -30,7 +31,7 @@ pub fn update<T: DeserializeOwned + Default + Serialize>(
     lock: &Path,
     change: impl FnOnce(&mut T) -> Outcome,
 ) -> Outcome {
-    let failed = |error| Problem::io("寫入", path, &error);
+    let failed = |error| Problem::io(tr("write"), path, &error);
     for file in [path, lock] {
         if let Some(parent) = file.parent() {
             fs::create_dir_all(parent).map_err(failed)?;
@@ -40,7 +41,7 @@ pub fn update<T: DeserializeOwned + Default + Serialize>(
     held.lock().map_err(failed)?;
     let mut content = load(path)?;
     change(&mut content)?;
-    let bytes = serde_json::to_vec_pretty(&content).map_err(|error| Problem::io("序列化", path, &error))?;
+    let bytes = serde_json::to_vec_pretty(&content).map_err(|error| Problem::io(tr("serialize"), path, &error))?;
     let temporary = path.with_extension("partial");
     fs::write(&temporary, bytes).map_err(failed)?;
     fs::rename(&temporary, path).map_err(failed)
