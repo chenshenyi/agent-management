@@ -22,3 +22,5 @@ mod setup;
 mod terminal;
 #[cfg(test)]
 mod waiting;
+#[cfg(test)]
+mod web;

@@ -1,6 +1,7 @@
 //! 資料與規則：session、匯入的工作區、設定、面板命令、快速指令、等待核可的項目。
 
 pub mod approval;
+pub mod bookmark;
 pub mod layers;
 pub mod lookup;
 pub mod panel;
@@ -8,6 +9,7 @@ pub mod plugins;
 pub mod pueue;
 pub mod quick;
 pub mod remark;
+pub mod safari;
 pub mod session;
 pub mod settings;
 pub mod shortcuts;

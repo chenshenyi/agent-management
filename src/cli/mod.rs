@@ -4,6 +4,7 @@ mod app;
 #[cfg(test)]
 mod messages;
 mod output;
+mod web;
 mod work;
 
 use std::path::PathBuf;
@@ -136,6 +137,8 @@ enum Action {
     /// Heavy commands (builds, whole test suites) wait in line in pueue instead of all running at once; needs pueue
     #[command(subcommand)]
     Pueue(pueue::Pueue),
+    #[command(flatten)]
+    Browse(web::Browse),
     /// Items waiting for approval: things an agent wants to send out, sent only after you approve them
     #[command(subcommand)]
     Approval(approval::Approval),
@@ -151,16 +154,14 @@ enum Action {
     /// Create, rename, move and delete files and folders (deleting moves them to the Trash)
     #[command(subcommand)]
     File(fileops::File),
-    /// File tree and git status
-    Files(inspect::Files),
+    #[command(flatten)]
+    Look(inspect::Look),
     /// GitHub pull requests and issues
     #[command(subcommand)]
     Github(forge::Host),
     /// GitLab merge requests and issues
     #[command(subcommand)]
     Gitlab(forge::Host),
-    /// Search the contents of files in a folder
-    Search(inspect::Search),
     #[command(flatten)]
     Find(jump::Find),
     /// Status, diffs, staging and commits
@@ -287,14 +288,14 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Todo(action) => todo::run(context, output, action),
         Action::Quick(action) => quick::run(context, output, action),
         Action::Pueue(action) => pueue::run(output, action),
+        Action::Browse(action) => web::run(context, output, action),
         Action::Approval(action) => approval::run(context, output, action),
         Action::Waiting(action) => waiting::run(context, output, action),
         Action::Mute { id, off } => waiting::mute(context, &id, !off),
         Action::File(action) => fileops::run(output, action),
         Action::Github(action) => forge::run(context, output, Forge::GitHub, action),
         Action::Gitlab(action) => forge::run(context, output, Forge::GitLab, action),
-        Action::Files(args) => inspect::files(output, args),
-        Action::Search(args) => inspect::search(output, args),
+        Action::Look(action) => inspect::look(output, action),
         Action::Find(action) => jump::run(context, output, action),
         Action::Git(action) => inspect::git(context, output, action),
         Action::Config { dir, action } => settings::config(context, output, action, dir.as_deref()),
@@ -337,10 +338,13 @@ fn require_plugin(context: &Context, action: &Action) -> Outcome {
         // `keep` 是照顧背景指令的那個行程，worktree 的準備步驟也用
         ("quick", matches!(action, Action::Quick(one) if !matches!(one, quick::Quick::Keep { .. }))),
         ("pueue", matches!(action, Action::Pueue(_))),
+        ("bookmarks", matches!(action, Action::Browse(web::Browse::Bookmark(_)))),
+        ("webview", matches!(action, Action::Browse(web::Browse::Web(_)))),
+        ("safari-cookies", matches!(action, Action::Browse(web::Browse::Cookies(_)))),
         ("approval", matches!(action, Action::Approval(_))),
         ("attention", matches!(action, Action::Waiting(_) | Action::Mute { .. } | Action::Ui(panel::Ui::Waiting))),
-        ("files", matches!(action, Action::Files(_) | Action::File(_))),
-        ("search", matches!(action, Action::Search(_))),
+        ("files", matches!(action, Action::Look(inspect::Look::Files(_)) | Action::File(_))),
+        ("search", matches!(action, Action::Look(inspect::Look::Search(_)))),
         ("git", matches!(action, Action::Git(_))),
         ("jump", matches!(action, Action::Find(jump::Find::Jump(_)))),
         ("chats", matches!(action, Action::Find(jump::Find::Chats(_)))),

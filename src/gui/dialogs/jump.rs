@@ -297,22 +297,36 @@ fn open_chat(gui: &Gui, id: &str, turn: usize) {
     events::reveal(gui, &session_key(id));
 }
 
-/// 這個快捷鍵要找什麼。照按鍵本身的字母；注音等輸入來源給的不是字母，就照實體按鍵的位置
-fn shortcut(key: &Key, physical: PhysicalKey, held: ModifiersState) -> Option<JumpTo> {
+/// 按住 Cmd 的是哪個鍵（小寫）、有沒有按 Shift
+pub fn command_key(key: &Key, physical: PhysicalKey) -> Option<(char, bool)> {
+    with_command(key, physical, pick::held())
+}
+
+/// 照按鍵本身的字；注音等輸入來源給的不是英文字，就照實體按鍵的位置
+fn with_command(key: &Key, physical: PhysicalKey, held: ModifiersState) -> Option<(char, bool)> {
     if !held.super_key() || held.control_key() || held.alt_key() {
         return None;
     }
     let typed = match key {
-        Key::Character(text) => text.chars().next().filter(char::is_ascii_alphabetic),
+        Key::Character(text) => text.chars().next().filter(char::is_ascii_graphic),
         Key::Named(_) | Key::Unidentified(_) | Key::Dead(_) => None,
     };
     let letter = typed.map(|one| one.to_ascii_lowercase()).or(match physical {
         PhysicalKey::Code(KeyCode::KeyK) => Some('k'),
         PhysicalKey::Code(KeyCode::KeyP) => Some('p'),
         PhysicalKey::Code(KeyCode::KeyF) => Some('f'),
+        PhysicalKey::Code(KeyCode::KeyL) => Some('l'),
+        PhysicalKey::Code(KeyCode::KeyR) => Some('r'),
+        PhysicalKey::Code(KeyCode::BracketLeft) => Some('['),
+        PhysicalKey::Code(KeyCode::BracketRight) => Some(']'),
         PhysicalKey::Code(_) | PhysicalKey::Unidentified(_) => None,
     })?;
-    match (letter, held.shift_key()) {
+    Some((letter, held.shift_key()))
+}
+
+/// 這個快捷鍵要找什麼
+fn shortcut(key: &Key, physical: PhysicalKey, held: ModifiersState) -> Option<JumpTo> {
+    match with_command(key, physical, held)? {
         ('k', false) => Some(JumpTo::Places),
         ('p', false) => Some(JumpTo::Files),
         ('f', true) => Some(JumpTo::Chats),

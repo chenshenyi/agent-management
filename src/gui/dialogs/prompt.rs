@@ -9,7 +9,7 @@ use super::super::addons;
 use super::super::inspector;
 use super::super::main::events::{remove_session, selected_session};
 use super::super::ui::{AppWindow, DialogKind, Dialogs};
-use super::super::{restart, settings};
+use super::super::{restart, settings, web};
 use super::{Confirm, Prompt, check, close, open};
 use crate::actions::Context;
 use crate::actions::session;
@@ -97,6 +97,12 @@ fn confirm_action(gui: &Gui) {
                 close(&shown);
             }
             restart::start(gui);
+        }
+        Confirm::ClearWebsites => {
+            if let Some(shown) = gui.window.upgrade() {
+                close(&shown);
+            }
+            web::clear(gui);
         }
         Confirm::InstallPlugin => {
             if let Some(shown) = gui.window.upgrade() {

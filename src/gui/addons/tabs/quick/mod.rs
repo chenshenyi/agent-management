@@ -1,13 +1,13 @@
 //! 內建的快速指令分頁：清單（執行、停止、最近一次的輸出）與新增、編輯的表單；動作呼叫 `actions::quick`（命令列同一組）。
 
 mod form;
-mod places;
 mod rows;
 
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 
+use super::places;
 use crate::actions::{Context, quick};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};

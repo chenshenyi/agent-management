@@ -5,10 +5,8 @@ pub mod picture;
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::Write as _;
 use std::mem;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::ptr;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -23,8 +21,8 @@ use super::super::main::view::{list, short, splice};
 use super::super::ui::{AppWindow, Inspector, ViewRow};
 use super::{Load, PAGE_VIEWER, load, with_window};
 use crate::actions::inspect::{self, Target};
+use crate::actions::session::open;
 use am_core::locale::tr;
-use am_core::paths;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_diff::{Kind, Line};
@@ -350,17 +348,10 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
     );
 }
 
-/// 放進剪貼簿（`pbcopy`）
+/// 放進剪貼簿
 pub fn copy(gui: &Gui, text: &str) {
-    let outcome =
-        paths::command("pbcopy").env("LANG", "en_US.UTF-8").stdin(Stdio::piped()).spawn().and_then(|mut child| {
-            if let Some(mut stdin) = child.stdin.take() {
-                stdin.write_all(text.as_bytes())?;
-            }
-            child.wait()
-        });
-    if !outcome.is_ok_and(|status| status.success()) {
-        gui.say(tr("Could not copy"));
+    if let Err(problem) = open::copy(text) {
+        gui.say(&problem.to_string());
     }
 }
 

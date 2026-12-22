@@ -7,7 +7,7 @@ use slint::winit_030::{EventResult, WinitWindowAccessor as _};
 
 use super::main::handover;
 use super::ui::AppWindow;
-use super::{Gui, dialogs, drop};
+use super::{Gui, dialogs, drop, web};
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     am_ime::install_later(window);
@@ -17,6 +17,9 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         drop::handle(&gui, event);
         dialogs::handle_pick(&gui, event);
         if dialogs::jump::handle(&gui, event) {
+            return EventResult::PreventDefault;
+        }
+        if web::handle(&gui, event) {
             return EventResult::PreventDefault;
         }
         am_ime::filter(slint_window, event)

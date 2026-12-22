@@ -58,6 +58,8 @@ pub enum Confirm {
     Restart,
     /// 安裝看過的那個 plugin（在 `addons::State::pending`）
     InstallPlugin,
+    /// 刪掉網頁存在這個 App 的所有資料
+    ClearWebsites,
     /// 分頁 plugin 要使用者確認的動作
     Plugin { action: String, item: String },
 }

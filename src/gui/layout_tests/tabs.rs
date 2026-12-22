@@ -1,7 +1,7 @@
 //! 右側欄的分頁列：內建分頁全開時，預設寬度與最窄都看得到每一個。
 
 use i_slint_backend_testing::ElementHandle;
-use slint::ComponentHandle as _;
+use slint::{ComponentHandle as _, LogicalSize};
 
 use super::{HIT, window};
 use crate::gui::ui::{AppWindow, Features, Inspector};
@@ -24,6 +24,7 @@ fn named(window: &AppWindow, width: f32, tabs: usize) -> usize {
 #[test]
 fn every_built_in_tab_is_visible_without_scrolling() {
     let window = window();
+    window.window().set_size(LogicalSize::new(1800.0, 800.0));
     let features = window.global::<Features<'_>>();
     features.set_files(true);
     features.set_search(true);
@@ -31,6 +32,7 @@ fn every_built_in_tab_is_visible_without_scrolling() {
     features.set_todo(true);
     features.set_quick(true);
     features.set_pueue(true);
+    features.set_bookmarks(true);
     features.set_github(true);
     features.set_gitlab(true);
     features.set_snapshots(true);
@@ -40,18 +42,18 @@ fn every_built_in_tab_is_visible_without_scrolling() {
     inspector.set_external_tab("git".into());
     // 不是 git repo：跟 git 有關的都不在；是 repo 但 remote 不在 GitHub、GitLab：只多 Git 與改動
     inspector.set_session(true);
-    assert_eq!(named(&window, 900.0, 5), 5);
+    assert_eq!(named(&window, 900.0, 6), 6);
     inspector.set_repository(true);
-    assert_eq!(named(&window, 900.0, 7), 7);
-    inspector.set_on_github(true);
     assert_eq!(named(&window, 900.0, 8), 8);
+    inspector.set_on_github(true);
+    assert_eq!(named(&window, 1000.0, 9), 9);
     inspector.set_on_gitlab(true);
     features.set_approval(true);
     inspector.set_approvals(3);
     // 沒選到的只留圖示；最窄時選到的名稱放得下才顯示，不能把別的擠出去（位置在 `named` 裡檢查）
     for (width, chosen, names) in [(360.0, "git", 1), (260.0, "approval", 1)] {
         inspector.set_external_tab(chosen.into());
-        assert_eq!(named(&window, width, 10), names, "{chosen} in a pane of {width}");
+        assert_eq!(named(&window, width, 11), names, "{chosen} in a pane of {width}");
     }
     assert_eq!(ElementHandle::find_by_accessible_label(&window, "Approvals (3 waiting for you)").count(), 1);
     let dots = |tab: &ElementHandle| tab.query_descendants().match_inherits("Dot").find_all().len();

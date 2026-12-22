@@ -1,4 +1,4 @@
-//! 快速指令可以複製到的地方：側欄裡的資料夾、repo 與 worktree。
+//! 快速指令與書籤可以放的地方：側欄裡的資料夾、repo 與 worktree。
 
 use std::path::Path;
 
@@ -34,7 +34,7 @@ fn add(context: &Context, all: &Snapshot, node: &Node, depth: u32, found: &mut V
     }
 }
 
-/// 照側欄的層級；`except` 是指令現在的資料夾
+/// 照側欄的層級；`except` 是它現在的資料夾
 pub fn list(context: &Context, except: &Path) -> Outcome<Vec<Choice>> {
     let all = worktree::snapshot(context)?;
     let mut found = Vec::new();

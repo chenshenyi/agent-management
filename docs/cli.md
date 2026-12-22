@@ -47,6 +47,9 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 右側欄「快速指令」：新增、編輯、執行、停止、暫停排程、複製到別的資料夾、刪除、近期刪除 | `quick list [--all] [--deleted] [--dir]`、`quick add｜set <代號> --terminal <指令> [--close]｜--background <指令> [--timeout 10m] [--retries N] [--parallel] [--notify never｜failure] [--queue]｜--prompt <內容> [--session new｜top]`（共用 `[--name] [--schedule <排程>] [--catch-up] [--only-if <檢查指令>] [--dir]`；`set` 整個換掉）、`quick run｜stop｜log｜restore <代號>`、`quick copy <代號> <資料夾>`、`quick rm <代號> [--forever]`、`quick pause <代號> [--off]`、`quick due`（跑到時間的排程，視窗開著時會自己做） | `list`：`[{id, name, directory, job, schedule, catch_up, only_if, skipped, paused, next, state, problem}]`；`log`：`{state, started, directory, log, output}`；`state` 是 `waiting`（在 pueue 裡排隊）、`running`、`succeeded`、`failed`、`timed_out`、`stopped`、`interrupted`；`due`：`[{name, ok, message}]` |
 | 右側欄「Pueue」：看、排進去、停止或移出佇列、清除已結束、暫停、一次幾個 | `pueue list`、`pueue run --no-wait [--dir] -- <指令>`、`pueue log｜stop <代號>`、`pueue clear`、`pueue pause [--off]`、`pueue parallel <個數>` | `list`：`{running, parallel, paused, tasks: [{id, command, directory, state, pueue_id}]}`（`running` 是 pueue 有沒有在跑）；`state` 是 `waiting`、`running`、`succeeded`、`failed`、`stopped`；`log`：`{id, state, output}` |
 | （agent 排指令並等結果） | `pueue run [--for 100s] [--lines 200] [--dir] -- <指令>`、`pueue wait <代號> [--for] [--lines]`（指令失敗是 1，時間到還沒做完是 3） | `{id, state, label, output}` |
+| 中間區的網頁：打開、上下頁、重新載入、用瀏覽器開啟、關閉、清除網站資料 | `web show｜open <網址> [--browser]｜back｜forward｜reload｜browser｜close｜clear`（`clear` 只在視窗裡問，按了才刪） | |
+| 右側欄「書籤」：看、新增、編輯、搬到別的資料夾、移除、打開 | `bookmark list [--all｜--dir]`、`bookmark add <網址> [--title] [--dir]`、`bookmark edit <代號> [--title] [--address]`、`bookmark move <代號> <資料夾>`、`bookmark rm <代號>`、`bookmark open <代號> [--browser]` | `list`：`[{id, title, address, directory}]`（自己的在前，再往上層）；`add`、`edit`、`move`：同上的一筆 |
+| 網頁的「從 Safari 匯入 cookie…」 | `cookies import [網站]…`（只打開對話框並填好網站，要在視窗裡按下才會讀） | |
 | 右側欄「核可」：看、核可並送出、退回、改字、從清單移除、清除已處理 | `approval list [--all] [--kind <分類>]… [--dir]`、`approval show｜approve｜rm <代號>`、`approval reject <代號> [--reason <原因>]`、`approval edit <代號> [--title] [--body]`、`approval clear [--dir]`（`approve`、`reject`、`edit` 在 Claude Code 裡會被拒絕） | `[{id, kind, label, facts, directory, repository, session, content, state, created, changed, note, url}]`；`state` 是 `pending`、`sending`、`done`、`failed`、`rejected` |
 | （agent 提出要核可的事）；分類清單 | `approval add <分類> [--title] [--body｜--body-file <檔案｜->] [--target] [--branch] [--base] [--commit] [--project] [--type] [--status] [--file --line] [--draft] [--squash] [--dir]`、`approval kinds` | `add`：同上的一筆；`kinds`：`[{id, service, group, label}]`；`list --kind` 可以給服務 `github`、組 `github/pr` 或單一分類 `github:pr` |
 | 右側欄「搜尋」 | `search <字> [--dir] [--regex] [--case-sensitive] [--include] [--exclude]` | `{files: [{path, matches: [{line, before, found, after}]}], truncated}` |
@@ -64,7 +67,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 點選標記卡片的「送出」：送給本程式 repo 第一個 worktree 最上面的 session | `report <文字>` | `{id, title}` |
 | 用 App 開啟檔案 | `open-file <路徑>` | |
 | 拖曳側欄邊緣調整寬度 | `ui width left｜right <像素>`（左 200～520、右 260～640） | |
-| 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜github｜gitlab｜todo｜quick｜pueue｜approval`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]`（選到的資料夾沒有那個分頁時，視窗說明原因、不切換） | |
+| 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜github｜gitlab｜todo｜quick｜pueue｜bookmarks｜approval`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]`（選到的資料夾沒有那個分頁時，視窗說明原因、不切換） | |
 | 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help, source}` |
 | 快捷鍵頁 | `shortcuts` | `[{place, keys, action}]` |
 | 設定頁右側欄的搜尋框 | `config [--dir <資料夾>] search <字>…`；打開找到的用 `ui settings --section <page>` 或 `--plugin <plugin>` | `[{page, key, plugin, title, place}]`（`key`、`plugin` 沒有是 `null`） |
@@ -95,7 +98,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 輸入框打 `/` 的指令清單 | `commands [--dir]` | 指令名稱陣列 |
 | 輸入框打 `@` 的檔案清單 | `files --filter <字>` | |
 | 檔案檢視反白後的「送到對話框」（一段引用掛成 `檔名:行號` 標籤，其他文字接在輸入框後面） | `ui compose <文字>` | |
-| （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, quick_file, approvals_file, comments_file, worktrees}` |
+| （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, quick_file, approvals_file, comments_file, bookmarks_file, worktrees}` |
 | 點側欄、打開設定（左下角「Plugin」是 `ui settings --section plugins`） | `ui usage`、`ui waiting`、`ui turn [N]`（對話換到第幾問，不給是最新）、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--dir <資料夾>｜--section <分頁>｜--plugin <id>｜--market <名稱>]`、`ui deselect`（點側欄空白處）、`ui rescan` | |
 
 `launch` 是 `background`（背景執行）、`queued`（排在執行中的這一輪後面）、`terminal`、`untrusted`（資料夾沒信任過，改開終端機等人確認）或 `none`（只建立）。

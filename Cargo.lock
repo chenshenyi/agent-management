@@ -152,6 +152,7 @@ dependencies = [
  "am-theme",
  "am-todo",
  "am-usage",
+ "am-webview",
  "clap",
  "i-slint-backend-testing",
  "i-slint-core",
@@ -390,6 +391,19 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "am-webview"
+version = "0.1.0"
+dependencies = [
+ "am-core",
+ "block2 0.5.1",
+ "objc2 0.5.3",
+ "objc2-app-kit 0.2.2",
+ "objc2-foundation 0.2.2",
+ "objc2-web-kit",
+ "slint",
 ]
 
 [[package]]
@@ -3594,6 +3608,19 @@ dependencies = [
  "block2 0.5.1",
  "objc2 0.5.3",
  "objc2-core-location",
+ "objc2-foundation 0.2.2",
+]
+
+[[package]]
+name = "objc2-web-kit"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "68bc69301064cebefc6c4c90ce9cba69225239e4b8ff99d445a2b5563797da65"
+dependencies = [
+ "bitflags 2.13.2",
+ "block2 0.5.1",
+ "objc2 0.5.3",
+ "objc2-app-kit 0.2.2",
  "objc2-foundation 0.2.2",
 ]
 

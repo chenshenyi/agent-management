@@ -78,7 +78,7 @@ const QUICK: Plugin = plugin(
         "src/cli/work/quick.rs",
         "src/gui/addons/tabs/quick/mod.rs",
         "src/gui/addons/tabs/quick/form.rs",
-        "src/gui/addons/tabs/quick/places.rs",
+        "src/gui/addons/tabs/places.rs",
         "src/gui/addons/tabs/quick/rows.rs",
     ],
 );
@@ -190,3 +190,47 @@ const COMMENTS: Plugin = plugin(
         "ui/pages/viewer/comments.slint",
     ],
 );
+
+const BOOKMARKS: Plugin = plugin(
+    "bookmarks",
+    msg("Bookmarks"),
+    msg(
+        "Web pages saved for each folder; folders inside it see them too. Opens them in the built-in web page, or in your browser when that plugin is removed",
+    ),
+    &[msg("Right sidebar"), msg("Web")],
+    &["src/model/bookmark.rs", "src/actions/web/bookmarks.rs", "src/gui/addons/tabs/bookmarks.rs"],
+);
+
+const WEBVIEW: Plugin = plugin(
+    "webview",
+    msg("Web page"),
+    msg("Look at web pages in the middle of the window, such as the site you are working on"),
+    &[msg("Main area"), msg("Web"), msg("Network")],
+    &[
+        "crates/webview/src/lib.rs",
+        "crates/webview/src/page.rs",
+        "crates/webview/src/delegate.rs",
+        "src/actions/web/mod.rs",
+        "src/cli/web.rs",
+        "src/gui/web/mod.rs",
+        "src/gui/web/place.rs",
+        "ui/pages/web.slint",
+    ],
+);
+
+const SAFARI_COOKIES: Plugin = Plugin {
+    requires: &["webview"],
+    ..plugin(
+        "safari-cookies",
+        msg("Safari cookies"),
+        msg("Copy cookies from Safari into the built-in web page, so you are signed in there too; only when you ask, for the sites you choose"),
+        &[msg("Main area"), msg("Web")],
+        &[
+            "crates/webview/src/cookies.rs",
+            "src/model/safari.rs",
+            "src/actions/web/safari.rs",
+            "src/gui/web/cookies.rs",
+            "ui/dialogs/cookies.slint",
+        ],
+    )
+};

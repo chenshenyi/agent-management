@@ -18,6 +18,7 @@ pub mod snapshot;
 pub mod system;
 pub mod todo;
 pub mod usage;
+pub mod web;
 pub mod worktree;
 
 use am_core::trf;
@@ -29,6 +30,7 @@ use std::path::PathBuf;
 pub use look::{locale, theme};
 
 use crate::model::approval::ApprovalFile;
+use crate::model::bookmark::BookmarkFile;
 use crate::model::quick::QuickFile;
 use crate::model::remark::RemarkFile;
 use crate::model::session::store::Store;
@@ -49,6 +51,7 @@ pub struct Context {
     pub quick: QuickFile,
     pub approvals: ApprovalFile,
     pub remarks: RemarkFile,
+    pub bookmarks: BookmarkFile,
 }
 
 impl Context {
@@ -65,7 +68,8 @@ impl Context {
         let quick = QuickFile::new(local.quick_file(), local.state().join("quick.lock"));
         let approvals = ApprovalFile::new(local.approvals_file(), local.state().join("approvals.lock"));
         let remarks = RemarkFile::new(local.remarks_file(), local.state().join("comments.lock"));
-        Ok((Self { local, config, store, workspace, todos, quick, approvals, remarks }, problem))
+        let bookmarks = BookmarkFile::new(local.bookmarks_file(), local.state().join("bookmarks.lock"));
+        Ok((Self { local, config, store, workspace, todos, quick, approvals, remarks, bookmarks }, problem))
     }
 }
 
@@ -80,7 +84,8 @@ impl Context {
         let quick = QuickFile::new(local.quick_file(), local.state().join("quick.lock"));
         let approvals = ApprovalFile::new(local.approvals_file(), local.state().join("approvals.lock"));
         let remarks = RemarkFile::new(local.remarks_file(), local.state().join("comments.lock"));
-        Self { local, config: Config::default(), store, workspace, todos, quick, approvals, remarks }
+        let bookmarks = BookmarkFile::new(local.bookmarks_file(), local.state().join("bookmarks.lock"));
+        Self { local, config: Config::default(), store, workspace, todos, quick, approvals, remarks, bookmarks }
     }
 }
 

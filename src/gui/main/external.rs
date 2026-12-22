@@ -9,7 +9,7 @@ use clap::ValueEnum as _;
 use slint::ComponentHandle as _;
 
 use super::super::ui::Usage;
-use super::super::{Gui, addons, dialogs, inspector, restart, settings};
+use super::super::{Gui, addons, dialogs, inspector, restart, settings, web};
 use super::conversation::{quote, turns};
 use super::events::{self, DIRECTORY_PREFIX};
 use super::monitors::attention;
@@ -109,6 +109,7 @@ pub fn run_panel_commands(gui: &Gui) {
             }
             Command::ScanLanguages => settings::scan::open(gui),
             Command::Rescan => gui.rescan(),
+            Command::Web(action) => web::act(gui, action),
             Command::Restart => restart::start(gui),
             Command::Compose { text } => quote::compose(gui, &text),
             Command::Awake { mode } => awake(gui, mode),

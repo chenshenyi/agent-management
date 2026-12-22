@@ -12,6 +12,7 @@
 | 右側欄 | 文件、搜尋；在 git repo 裡還有 Git、GitHub 或 GitLab（照 remote）、改動（選到 session 時） | [review](review.md) |
 | 右側欄 | 待辦、快速指令、Pueue（吃資源的指令排隊） | [tasks](tasks.md) |
 | 右側欄 | 核可 | [approvals](approvals.md) |
+| 標題列的地球按鈕、右側欄「書籤」 | 中間區的網頁、每個資料夾的書籤、匯入 Safari 的 cookie | [web](web.md) |
 | 底部狀態列 | 左邊是額度，右邊是不休眠與 CPU | [usage](usage.md) |
 | 設定 | 全域與各資料夾的設定、信任、檔案位置 | [settings](settings.md) |
 | 設定的 Plugins | 核心 plugin、Git 倉庫、語法上色、主題、語系（換語言）、市集 | [plugins](plugins.md) |

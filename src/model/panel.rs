@@ -40,6 +40,7 @@ pub enum Tab {
     Quick,
     #[value(help = tr("Heavy commands waiting in line"))]
     Pueue,
+    Bookmarks,
     #[value(help = tr("Waiting for approval"))]
     Approval,
     #[value(help = tr("MRs and issues of each host"))]
@@ -184,9 +185,35 @@ pub enum Command {
     Pick {
         on: bool,
     },
+    /// 中間的網頁
+    Web(Web),
     /// 不休眠的模式（視窗開著時有效）
     Awake {
         mode: AwakeMode,
+    },
+}
+
+/// 對中間的網頁做的事
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum Web {
+    /// 換到網頁那一頁，停在上次的地方
+    Show,
+    /// 完整的網址
+    Open {
+        address: String,
+    },
+    Back,
+    Forward,
+    Reload,
+    /// 目前這一頁改用預設的瀏覽器打開
+    Browser,
+    Close,
+    /// 問使用者要不要刪掉所有網站資料
+    Clear,
+    /// 打開匯入 Safari cookie 的對話框，先填好這些網站
+    Import {
+        sites: String,
     },
 }
 

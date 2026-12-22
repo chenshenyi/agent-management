@@ -29,6 +29,8 @@ global Icons {
             : name == "filter" ? @image-url("../../icons/filter.svg")
             : name == "copy" ? @image-url("../../icons/copy.svg")
             : name == "stop" ? @image-url("../../icons/stop.svg")
+            : name == "pencil" ? @image-url("../../icons/pencil.svg")
+            : name == "globe" ? @image-url("../../icons/globe.svg")
             : name == "undo" ? @image-url("../../icons/undo.svg")
             : name == "case" ? @image-url("../../icons/case.svg")
             : name == "regex" ? @image-url("../../icons/regex.svg")
@@ -122,6 +124,7 @@ component Line inherits Rectangle {
                 source: root.entry.icon == "question" ? @image-url("../../icons/question.svg")
                     : root.entry.icon == "eye" ? @image-url("../../icons/eye.svg")
                     : root.entry.icon == "folder" ? @image-url("../../icons/folder.svg")
+                    : root.entry.icon == "bookmark" ? @image-url("../../icons/bookmark.svg")
                     : root.entry.icon == "file" ? @image-url("../../icons/file.svg")
                     : @image-url("../../icons/spinner.svg");
                 colorize: root.entry.icon == "folder" || root.entry.icon == "file" ? Theme.tertiary : root.ink;

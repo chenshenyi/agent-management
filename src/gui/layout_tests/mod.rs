@@ -12,6 +12,7 @@ mod scan;
 mod settings;
 mod tabs;
 mod terminal;
+mod web;
 
 use std::cell::RefCell;
 use std::rc::Rc;

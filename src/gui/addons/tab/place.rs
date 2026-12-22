@@ -18,8 +18,8 @@ use am_forge::Forge;
 use am_market::external::Extension;
 
 /// 內建的分頁，照右側欄上的順序
-const BUILTIN_TABS: [&str; 10] =
-    ["files", "search", "git", "github", "gitlab", "todo", "quick", "pueue", "approval", "snapshots"];
+const BUILTIN_TABS: [&str; 11] =
+    ["files", "search", "git", "github", "gitlab", "todo", "quick", "pueue", "bookmarks", "approval", "snapshots"];
 
 /// 選到的地方有什麼
 #[derive(Debug, Clone, Default)]
@@ -181,10 +181,13 @@ mod tests {
 
     #[test]
     fn git_tabs_follow_the_folder_and_its_remote() {
-        let always = ["files", "search", "todo", "quick", "pueue", "approval"];
+        let always = ["files", "search", "todo", "quick", "pueue", "bookmarks", "approval"];
         // 不是 git repo：上一個 repo 的 remote 還記著也不算
         assert_eq!(tabs(false, true, &[Forge::GitHub, Forge::GitLab]), always);
-        assert_eq!(tabs(true, false, &[]), ["files", "search", "git", "todo", "quick", "pueue", "approval"]);
+        assert_eq!(
+            tabs(true, false, &[]),
+            ["files", "search", "git", "todo", "quick", "pueue", "bookmarks", "approval"]
+        );
         assert_eq!(tabs(true, false, &[Forge::GitHub]).get(3).map(String::as_str), Some("github"));
         assert_eq!(tabs(true, true, &[Forge::GitLab]).get(3).map(String::as_str), Some("gitlab"));
         assert_eq!(tabs(true, true, &[Forge::GitHub, Forge::GitLab]), BUILTIN_TABS);

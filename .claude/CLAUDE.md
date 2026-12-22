@@ -23,7 +23,8 @@
   設定一律加在 `model::settings::SETTINGS`，並指定屬於哪個 plugin；新功能或新原始檔登記在 `model/plugins/catalog.rs`。
 - **顯示文字寫英文、經 `tr`**，加了或改了句子就到 plugin 市集 repo 補 `locale-*` 並用 `AM_LOCALES` 檢查（`docs/development.md` 的「顯示文字」）。
 - **寫出的檔案一律照 XDG**（data／config／state／cache，見 `am_core::paths::Local`），不寫其他位置。
-  唯一例外是使用者指定要放在資料夾裡的 `.agent-management.toml`（`actions/config.rs`）；讀它之前一定比對信任紀錄。
+  自己寫的檔案唯一例外是使用者指定要放在資料夾裡的 `.agent-management.toml`（`actions/config.rs`）；讀它之前一定比對信任紀錄。
+  網頁的 cookie 與快取由 WebKit 存在 `~/Library` 底下，系統不給換位置（`docs/formats.md` 的「網站資料」）。
 - **改到掃描、側欄或狀態讀取時跑壓測**（`bench/README.md`），耗時操作不放在 UI 執行緒。
 1. **一律 `mise run <task>`**（`mise tasks` 列出全部）。
 2. **根目錄保持乾淨**、**資料夾項目數**（>5 考慮分層、>12 必拆）、**`.rs` ≤ 400 行**：見 `.claude/rules/repo/folders.md`。
@@ -115,5 +116,9 @@
 
 - 2026-12-22（Slint 1.19.1）：`ListView` 用平均列高估位置，插入或拿掉高度不同的列，畫面會偏移；要插東西就做成跟其他列一樣高的好幾列
   （`viewer/comments/rows.rs`）。視窗沒在畫面上時不排版，`content-height` 停在舊的值，要捲動得等它更新。
+
+- 2026-12-22（macOS 27、WKWebView 疊在 Slint 視窗上）：原生子視圖一定在 Slint 畫的東西上面，對話框、選單會被蓋住，所以要先藏起來；Slint 的快照拍不到它。
+  沒有「編輯」選單時網頁裡的 Cmd+C/V/X/A 不會動，要自己轉送（`crates/webview/src/page.rs`）；還原用 `undoManager`，`sendAction` 送 `undo:` 沒反應。
+  `NSHTTPCookie` 接受空的網域，自己擋；到期時間最多留 400 天。`Cookies.binarycookies` 的格式見 `src/model/safari.rs`。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

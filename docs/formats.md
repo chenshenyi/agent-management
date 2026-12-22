@@ -127,6 +127,17 @@
 | `removed` | 是被刪掉的行，`line` 是改之前的行號；不是就省略 |
 | `state` | `open`（還沒送）、`sent`、`resolved` |
 
+## bookmarks.json
+
+`data` 底下的 `bookmarks.json`（版本 1），讀寫時持有 `state` 底下的 `bookmarks.lock`。每一筆：`id`（8 個字元的代號）、`title`、`address`（完整的 `http(s)://`）、`directory`（正規化後的資料夾路徑）。
+繼承在讀的時候算：一個資料夾用得到自己的，加上每一層父層資料夾的。
+
+## 網站資料
+
+網頁的 cookie、快取由 WebKit 的 `WKWebsiteDataStore` 存在 `~/Library/WebKit`、`~/Library/HTTPStorages` 與 `~/Library/Caches` 底下以 bundle id 命名的資料夾。
+這是唯一不照 XDG 的資料：系統沒有提供換位置的方法。沒有 bundle id 時（直接跑執行檔、測試）改用不落地的，結束就沒了。
+Safari 的 cookie 只讀不寫，讀出來直接交給 WebKit，不經過本程式的檔案、記錄或命令列輸出。
+
 ## 語言
 
 `config.toml` 的 `[appearance] language` 是 `default`（英文）或語系 plugin 的名稱；`[plugins.locales]` 是 plugin 名稱 → 語言代號（`en` 是原文），沒列的跟著 App。

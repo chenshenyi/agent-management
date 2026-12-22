@@ -166,10 +166,16 @@ pub fn folder(context: &Context, directory: &Path) -> Outcome {
     if status.success() { Ok(()) } else { Err(Problem::Fatal(trf!("Could not open it with {app}", app))) }
 }
 
-/// 把資料夾的完整路徑放進剪貼簿（`pbcopy`），回傳放進去的文字；側欄右鍵與 `copy-path` 共用
+/// 把資料夾的完整路徑放進剪貼簿，回傳放進去的文字；側欄右鍵與 `copy-path` 共用
 pub fn copy_path(directory: &Path) -> Outcome<String> {
     let full = fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))?;
     let text = full.display().to_string();
+    copy(&text)?;
+    Ok(text)
+}
+
+/// 把文字放進剪貼簿（`pbcopy`）
+pub fn copy(text: &str) -> Outcome {
     let mut child = paths::command("pbcopy")
         .env("LANG", "en_US.UTF-8")
         .stdin(Stdio::piped())
@@ -179,5 +185,5 @@ pub fn copy_path(directory: &Path) -> Outcome<String> {
         stdin.write_all(text.as_bytes()).map_err(|error| Problem::Fatal(trf!("Could not copy: {error}", error)))?;
     }
     let status = child.wait().map_err(|error| Problem::Fatal(trf!("Could not copy: {error}", error)))?;
-    if status.success() { Ok(text) } else { Err(Problem::Fatal(tr("Could not copy").to_owned())) }
+    if status.success() { Ok(()) } else { Err(Problem::Fatal(tr("Could not copy").to_owned())) }
 }

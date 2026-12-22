@@ -124,7 +124,7 @@ pub fn require(context: &Context, id: &str) -> Outcome {
     let satisfied = all
         .iter()
         .find(|one| one.manifest.name == id)
-        .map_or_else(|| context.config.enabled(id), |one| active(context, &all, one));
+        .map_or_else(|| plugins::enabled(&context.config, id), |one| active(context, &all, one));
     if satisfied {
         return Ok(());
     }

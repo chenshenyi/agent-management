@@ -24,7 +24,7 @@ const fn click(keys: Msg, action: Msg) -> Shortcut {
     Shortcut { keys, action }
 }
 
-pub const PLACES: [Place; 6] = [
+pub const PLACES: [Place; 7] = [
     Place {
         title: msg("Message box"),
         shortcuts: &[
@@ -54,6 +54,14 @@ pub const PLACES: [Place; 6] = [
             key("Cmd+C, Cmd+X, Cmd+V", msg("Copy, cut, paste")),
             key("Cmd+A", msg("Select all")),
             key("Cmd+Z, Shift+Cmd+Z", msg("Undo, redo")),
+        ],
+    },
+    Place {
+        title: msg("Web page"),
+        shortcuts: &[
+            key("Cmd+L", msg("Type an address")),
+            key("Cmd+R", msg("Reload")),
+            key("Cmd+[, Cmd+]", msg("Back, forward")),
         ],
     },
     Place {

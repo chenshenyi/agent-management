@@ -16,6 +16,7 @@ mod settings;
 mod theme;
 mod tick;
 mod ui;
+mod web;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -118,6 +119,7 @@ struct Gui {
     seen: Cell<external::Stamps>,
     /// 目前畫面上的語系
     locale: locale::Applied,
+    web: web::State,
     /// 關掉之後要再開一次
     restart: Cell<bool>,
 }
@@ -377,6 +379,7 @@ fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     dialogs::bind(window, gui);
     settings::bind(window, gui);
     inspector::bind(window, gui);
+    web::bind(window, gui);
 }
 
 pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
@@ -430,6 +433,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         _window_lock: window_lock,
         seen: Cell::default(),
         locale: locale::Applied::default(),
+        web: web::State::default(),
         restart: Cell::default(),
     });
     start(&window, &gui, problem);

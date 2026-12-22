@@ -193,7 +193,22 @@ fn tracking(output: Output, dir: Option<PathBuf>) -> Outcome {
     Ok(())
 }
 
-pub fn files(output: Output, args: Files) -> Outcome {
+#[derive(Debug, Subcommand)]
+pub enum Look {
+    /// File tree and git status
+    Files(Files),
+    /// Search the contents of files in a folder
+    Search(Search),
+}
+
+pub fn look(output: Output, action: Look) -> Outcome {
+    match action {
+        Look::Files(args) => files(output, args),
+        Look::Search(args) => search(output, args),
+    }
+}
+
+fn files(output: Output, args: Files) -> Outcome {
     let view = View {
         expanded: args.expand.into_iter().collect::<BTreeSet<_>>(),
         changed_only: args.changed,
@@ -222,7 +237,7 @@ pub fn files(output: Output, args: Files) -> Outcome {
     Ok(())
 }
 
-pub fn search(output: Output, args: Search) -> Outcome {
+fn search(output: Output, args: Search) -> Outcome {
     let query = Query {
         pattern: args.pattern,
         regex: args.regex,

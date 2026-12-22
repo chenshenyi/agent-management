@@ -53,6 +53,7 @@ fn every_location_follows_the_xdg_variables() {
     let keys = [
         "approvals_file",
         "comments_file",
+        "bookmarks_file",
         "cache",
         "config_file",
         "data",

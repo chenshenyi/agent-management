@@ -73,8 +73,10 @@ model = "haiku"
 | 位置 | 內容 |
 |---|---|
 | `~/.config/agent-management/` | `config.toml` |
-| `~/.local/share/agent-management/` | session、匯入的資料夾、待辦、快速指令、等待核可的項目、worktree、市集清單與裝好的 plugin |
+| `~/.local/share/agent-management/` | session、匯入的資料夾、待辦、快速指令、書籤、等待核可的項目、worktree、市集清單與裝好的 plugin |
 | `~/.local/state/agent-management/` | 執行記錄、鎖、版面與搜尋選項、給視窗的命令 |
 | `~/.cache/agent-management/` | 啟動腳本與外掛、市集 repo 的複本、plugin 建置暫存 |
+
+例外是[網頁](web.md)的 cookie 與快取：由 macOS 的 WebKit 存在 `~/Library/` 底下，位置不能改；用「清除網站資料…」刪除。
 
 格式見 [formats.md](../formats.md)。

@@ -20,6 +20,9 @@ export component TitleBar inherits Rectangle {
     callback session-open();
     callback session-stop();
     callback session-remove();
+    // 換到網頁，再按一次回到主畫面
+    callback web();
+    in property <bool> web-open;
     in property <string> place-kind;
     // 下面左右側欄實際的寬度，標題區的兩格跟著對齊
     in property <length> left-width;
@@ -79,6 +82,15 @@ export component TitleBar inherits Rectangle {
                 alignment: end;
                 padding-right: Inspector.right-open || root.settings-mode ? 10px : 44px;
                 spacing: 6px;
+                if Features.webview && !root.settings-mode: IconButton {
+                    icon: @image-url("../icons/globe.svg");
+                    label: root.web-open ? @tr("Leave the web page") : @tr("Web page");
+                    checked: root.web-open;
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        root.web();
+                    }
+                }
                 if !root.settings-mode && root.place-kind != "": NavButton {
                     icon: @image-url("../icons/session.svg");
                     text: "session";
@@ -175,7 +187,7 @@ export component TitleBar inherits Rectangle {
                     // 不能拿分頁列的實際寬度比（會互相依賴）：名稱的寬度另外量，因為每個語系不一樣長
                     property <int> tabs: (Features.files ? 1 : 0) + (Features.search ? 1 : 0) + (tab-area.git ? 1 : 0)
                         + (tab-area.github ? 1 : 0) + (tab-area.gitlab ? 1 : 0) + (Features.todo ? 1 : 0)
-                        + (Features.quick ? 1 : 0) + (Features.pueue ? 1 : 0) + (Features.approval ? 1 : 0) + (tab-area.snapshots ? 1 : 0)
+                        + (Features.quick ? 1 : 0) + (Features.pueue ? 1 : 0) + (Features.bookmarks ? 1 : 0) + (Features.approval ? 1 : 0) + (tab-area.snapshots ? 1 : 0)
                         + Inspector.external-tabs.length;
                     all-names := Text {
                         visible: false;
@@ -184,7 +196,7 @@ export component TitleBar inherits Rectangle {
                         text: (Features.files ? @tr("tab" => "Files") : "") + (Features.search ? @tr("Search") : "")
                             + (tab-area.git ? "Git" : "") + (tab-area.github ? "GitHub" : "") + (tab-area.gitlab ? "GitLab" : "")
                             + (Features.todo ? @tr("To-do") : "") + (Features.quick ? @tr("tab" => "Commands") : "")
-                            + (Features.pueue ? "Pueue" : "") + (Features.approval ? @tr("tab" => "Approvals") : "")
+                            + (Features.pueue ? "Pueue" : "") + (Features.bookmarks ? @tr("Bookmarks") : "") + (Features.approval ? @tr("tab" => "Approvals") : "")
                             + (tab-area.snapshots ? @tr("Changes") : "");
                     }
                     chosen-name := Text {
@@ -194,7 +206,7 @@ export component TitleBar inherits Rectangle {
                         text: Inspector.external-tab == "files" ? @tr("tab" => "Files") : Inspector.external-tab == "search" ? @tr("Search")
                             : Inspector.external-tab == "github" ? "GitHub" : Inspector.external-tab == "gitlab" ? "GitLab"
                             : Inspector.external-tab == "todo" ? @tr("To-do") : Inspector.external-tab == "quick" ? @tr("tab" => "Commands")
-                            : Inspector.external-tab == "pueue" ? "Pueue" : Inspector.external-tab == "approval" ? @tr("tab" => "Approvals") : Inspector.external-tab == "snapshots" ? @tr("Changes") : "";
+                            : Inspector.external-tab == "pueue" ? "Pueue" : Inspector.external-tab == "bookmarks" ? @tr("Bookmarks") : Inspector.external-tab == "approval" ? @tr("tab" => "Approvals") : Inspector.external-tab == "snapshots" ? @tr("Changes") : "";
                     }
                     // 名稱以外每個分頁佔 35px（圖示、邊距與間隔）
                     property <bool> tight: self.width < max(self.tabs * 72px, all-names.preferred-width + self.tabs * 36px);
@@ -279,6 +291,15 @@ export component TitleBar inherits Rectangle {
                                 icon-only: self.checked ? tab-area.tightest : tab-area.tight;
                                 clicked => {
                                     Inspector.external-select("pueue");
+                                }
+                            }
+                            if Features.bookmarks: TabButton {
+                                icon: @image-url("../icons/bookmark.svg");
+                                text: @tr("Bookmarks");
+                                checked: Inspector.external-tab == "bookmarks";
+                                icon-only: self.checked ? tab-area.tightest : tab-area.tight;
+                                clicked => {
+                                    Inspector.external-select("bookmarks");
                                 }
                             }
                             if Features.approval: TabButton {

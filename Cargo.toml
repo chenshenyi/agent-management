@@ -73,6 +73,8 @@ am-usage = { path = "crates/features/usage", version = "0.1.0" }
 am-ime = { path = "crates/ime", version = "0.1.0" }
 # 系統通知與 Dock 圖示上的數字
 am-notify = { path = "crates/notify", version = "0.1.0" }
+# 疊在視窗上的系統網頁元件
+am-webview = { path = "crates/webview", version = "0.1.0" }
 
 [build-dependencies]
 # 跟 slint 同一版
@@ -98,13 +100,15 @@ short_description = "管理 Claude Code 的 agent session"
 
 [package.metadata.bundle.osx]
 minimum_system_version = "13.0"
+# 網頁 plugin 要能開本機開發中的 http 網站
+osx_info_plist_exts = ["packaging/web.plist"]
 
 # 只能更嚴，不能放寬（.claude/rules/code/lints.md）；例外用最小範圍的 #[expect(lint, reason = "...")]
 [lints]
 workspace = true
 
 [workspace]
-members = ["bench", "crates/core", "crates/features/*", "crates/ime", "crates/lines", "crates/lines-demo", "crates/notify", "crates/plugin-api"]
+members = ["bench", "crates/core", "crates/features/*", "crates/ime", "crates/lines", "crates/lines-demo", "crates/notify", "crates/plugin-api", "crates/webview"]
 
 [workspace.lints.rust]
 # deny 而不是 forbid：Slint 產生的程式碼（src/gui/ui.rs 的 include_modules!）需要 unsafe，只在那裡 expect

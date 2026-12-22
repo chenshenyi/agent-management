@@ -3,11 +3,12 @@
 use slint::ComponentHandle as _;
 
 use super::super::ui::{AppWindow, Features};
-use super::super::{Gui, addons};
+use super::super::{Gui, addons, web};
 use super::monitors::attention::PAGE;
+use crate::model::plugins;
 
 /// 有自己畫面的 plugin；`apply` 照這個順序拆開
-const IDS: [&str; 17] = [
+const IDS: [&str; 20] = [
     "files",
     "search",
     "git",
@@ -25,6 +26,9 @@ const IDS: [&str; 17] = [
     "approval",
     "attention",
     "comments",
+    "bookmarks",
+    "webview",
+    "safari-cookies",
 ];
 
 pub fn apply(gui: &Gui) {
@@ -33,7 +37,7 @@ pub fn apply(gui: &Gui) {
     };
     let (flags, awake) = {
         let config = &gui.context.borrow().config;
-        let flags = IDS.map(|id| config.enabled(id));
+        let flags = IDS.map(|id| plugins::enabled(config, id));
         (flags, config.enabled("awake"))
     };
     let [
@@ -54,6 +58,9 @@ pub fn apply(gui: &Gui) {
         approval,
         attention,
         comments,
+        bookmarks,
+        webview,
+        safari_cookies,
     ] = flags;
     let features = window.global::<Features<'_>>();
     features.set_files(files);
@@ -73,6 +80,12 @@ pub fn apply(gui: &Gui) {
     features.set_approval(approval);
     features.set_attention(attention);
     features.set_comments(comments);
+    features.set_bookmarks(bookmarks);
+    features.set_webview(webview);
+    features.set_safari_cookies(safari_cookies);
+    if !webview {
+        web::close(gui, &window);
+    }
     leave(gui, &window, attention, awake);
 }
 

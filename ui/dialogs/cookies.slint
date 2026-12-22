@@ -1,0 +1,49 @@
+import { DialogKind, Dialogs } from "state.slint";
+import { Theme } from "../theme.slint";
+import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { Body, Caption, TextField } from "../controls/field.slint";
+import { Modal } from "../controls/modal.slint";
+import { Web } from "../pages/web.slint";
+
+// 匯入 Safari 的 cookie：按下匯入才去讀
+export component CookiesDialog inherits Modal {
+    heading: @tr("Import cookies from Safari");
+
+    Body {
+        text: @tr("You will be signed in to these sites here too, as in Safari. The cookies are kept with the website data of this app; “Clear website data” removes them.");
+    }
+    TextField {
+        text <=> Web.sites;
+        placeholder: @tr("Sites, such as github.com, example.com (all sites if empty)");
+        enabled: !Dialogs.busy;
+        accepted => { Web.import-confirmed(); }
+    }
+    if Web.sites == "": Caption {
+        text: @tr("The cookies of every site will be copied.");
+        color: Theme.warning;
+    }
+    if Dialogs.message != "": Caption {
+        text: Dialogs.message;
+        color: Theme.danger;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        if Web.denied: ActionButton {
+            text: @tr("Open System Settings");
+            clicked => { Web.open-privacy(); }
+        }
+        ActionButton {
+            text: @tr("Cancel");
+            kind: ButtonStyle.ghost;
+            enabled: !Dialogs.busy;
+            clicked => { Dialogs.kind = DialogKind.none; }
+        }
+        ActionButton {
+            text: Dialogs.busy ? @tr("Importing…") : @tr("Import");
+            kind: ButtonStyle.primary;
+            enabled: !Dialogs.busy;
+            clicked => { Web.import-confirmed(); }
+        }
+    }
+}

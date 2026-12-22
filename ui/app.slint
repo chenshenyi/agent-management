@@ -24,6 +24,8 @@ import { ViewerPage } from "pages/viewer/viewer.slint";
 import { CommentRow, Comments } from "pages/viewer/comments.slint";
 import { Waiting, WaitingPage, WaitingRow } from "pages/waiting.slint";
 import { LimitRow, Usage, UsagePage, UsageRow } from "pages/usage.slint";
+import { Web, WebPage } from "pages/web.slint";
+import { CookiesDialog } from "dialogs/cookies.slint";
 import { Extra, ExtraAction, StatusBar, System } from "pages/statusbar.slint";
 import { Chrome, TitleBar } from "pages/titlebar.slint";
 import { Attach, QuoteTag } from "controls/attach.slint";
@@ -37,7 +39,7 @@ import { QueuePick } from "pages/conversation/queued.slint";
 import { Conversation, TurnEntry } from "pages/conversation/turns.slint";
 import { MarkdownBlock, MarkdownColumn, Reply } from "pages/conversation/markdown.slint";
 
-export { CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Waiting, WaitingRow, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
+export { Web, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Waiting, WaitingRow, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -56,7 +58,7 @@ export component AppWindow inherits Window {
     in property <string> busy;
     // 正在送出訊息的 session id；送出的狀態畫在按鈕上，不另外寫字
     in property <string> sending;
-    // 0 主畫面、1 設定頁、2 檔案畫面、3 用量、4 待處理總覽
+    // 0 主畫面、1 設定頁、2 檔案畫面、3 用量、4 待處理總覽、5 網頁
     in-out property <int> page;
 
     callback select(string);
@@ -118,9 +120,15 @@ export component AppWindow inherits Window {
     }
     // 從別的路離開設定頁（側欄、用量、檔案）時，打到一半的欄位也要存；沒有改動就什麼都不做
     changed page => {
+        Web.moved();
         if root.page != 1 {
             Settings.save();
         }
+    }
+    // 對話框打開時網頁要讓開
+    property <DialogKind> dialog: Dialogs.kind;
+    changed dialog => {
+        Web.moved();
     }
     changed detail => {
         Quote.available = self.detail.id != "";
@@ -133,6 +141,14 @@ export component AppWindow inherits Window {
         left-width: sidebar.width;
         right-width: inspector.width;
         settings-mode: root.page == 1;
+        web-open: root.page == 5;
+        web => {
+            if root.page == 5 {
+                root.page = 0;
+            } else {
+                Web.act("show");
+            }
+        }
         session-running: root.detail.running;
         session-in-terminal: root.detail.in-terminal;
         session-open => {
@@ -304,6 +320,11 @@ export component AppWindow inherits Window {
                     }
                 }
 
+                if root.page == 5: WebPage {
+                    width: parent.width;
+                    height: parent.height;
+                }
+
                 if root.page == 0 && root.place.kind == "" && root.detail.id == "": VerticalLayout {
                     alignment: center;
                     spacing: 12px;
@@ -365,6 +386,7 @@ export component AppWindow inherits Window {
     if Dialogs.kind == DialogKind.prompt: PromptDialog { }
     if Dialogs.kind == DialogKind.choose: ChooseDialog { }
     if Dialogs.kind == DialogKind.jump: JumpDialog { }
+    if Dialogs.kind == DialogKind.cookies: CookiesDialog { }
     if Dialogs.kind == DialogKind.confirm: ConfirmDialog { }
     if Dialogs.kind == DialogKind.install: InstallDialog { }
     if Dialogs.kind == DialogKind.session: SessionDialog { }

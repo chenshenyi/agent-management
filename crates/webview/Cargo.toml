@@ -1,0 +1,23 @@
+[package]
+name = "am-webview"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "疊在 Slint 視窗上的系統網頁元件（WKWebView）與它的 cookie"
+license = "MIT"
+publish = false
+
+[dependencies]
+# 顯示文字的翻譯
+am-core = { path = "../core", version = "0.1.0" }
+# 視窗與它的 NSView
+slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
+# 系統的網頁元件；版本跟 winit 用的同一組
+objc2 = "0.5.3"
+block2 = "0.5.1"
+objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSBundle", "NSDate", "NSDictionary", "NSError", "NSGeometry", "NSHTTPCookie", "NSSet", "NSString", "NSUndoManager", "NSURL", "NSURLRequest", "NSURLResponse", "NSValue"] }
+objc2-app-kit = { version = "0.2.2", features = ["NSAlert", "NSApplication", "NSButton", "NSControl", "NSEvent", "NSOpenPanel", "NSPanel", "NSResponder", "NSSavePanel", "NSText", "NSTextField", "NSView", "NSWindow"] }
+objc2-web-kit = { version = "0.2.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKBackForwardList", "WKFrameInfo", "WKHTTPCookieStore", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKNavigationResponse", "WKOpenPanelParameters", "WKUIDelegate", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKWindowFeatures"] }
+
+[lints]
+workspace = true
