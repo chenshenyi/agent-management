@@ -78,5 +78,9 @@ impl Context {
 
 /// 本程式的路徑，hook 與終端機腳本用它回頭呼叫
 pub fn executable() -> Outcome<PathBuf> {
+    // 單元測試的執行檔把子命令當成測試篩選，叫自己會又跑起同一個測試，不斷繁殖
+    if cfg!(test) {
+        return Ok(PathBuf::from("/usr/bin/false"));
+    }
     env::current_exe().map_err(|error| Problem::Fatal(trf!("Could not find the path of this app: {error}", error)))
 }

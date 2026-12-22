@@ -377,7 +377,8 @@ mod tests {
 
     #[test]
     fn every_row_is_in_a_part_of_its_page_and_parts_stay_together() {
-        let mut order: Vec<_> = SETTINGS.iter().filter(|one| one.section.has_rows()).map(|one| one.part()).collect();
+        let mut order: Vec<_> =
+            SETTINGS.iter().filter(|one| one.section.has_rows()).map(super::Setting::part).collect();
         for one in SETTINGS.iter().filter(|one| one.section.has_rows()) {
             assert!(PARTS.iter().any(|part| part.id == one.part() && part.page == one.section.page()), "{}", one.key);
         }

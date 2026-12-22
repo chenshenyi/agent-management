@@ -41,6 +41,9 @@ const PATIENCE: Duration = Duration::from_secs(5);
 /// 強制結束之後，照顧它的行程還要一點時間收尾
 const STOP_ATTEMPTS: u32 = 200;
 
+/// 排程前的檢查指令最多跑多久（秒）
+const CHECK_LIMIT: u64 = 60;
+
 /// 這一次要跑什麼；之後改定義不影響已經開始的
 #[derive(Debug, Serialize, Deserialize)]
 struct Task {
@@ -287,7 +290,8 @@ fn end(child: &mut Child) -> Outcome {
     Err(Problem::Fatal(tr("Could not stop the background command").to_owned()))
 }
 
-fn attempt(task: &Task, log: &File, stop: &Path) -> Outcome<End> {
+/// `stop` 是有了就停下來的檔案
+fn attempt(task: &Task, log: &File, stop: Option<&Path>) -> Outcome<End> {
     let copy = || log.try_clone().map_err(|error| Problem::Fatal(trf!("Could not write the log: {error}", error)));
     let shell = env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_owned());
     let failed = |error| Problem::Fatal(trf!("Could not run {shell}: {error}", shell, error));
@@ -308,7 +312,7 @@ fn attempt(task: &Task, log: &File, stop: &Path) -> Outcome<End> {
             let code = status.code().unwrap_or_else(|| 128_i32.saturating_add(status.signal().unwrap_or_default()));
             return Ok(End::Exit(code));
         }
-        let wanted = if stop.exists() {
+        let wanted = if stop.is_some_and(Path::exists) {
             Some(End::Stopped)
         } else {
             limit.filter(|limit| began.elapsed() >= *limit).map(|_| End::TimedOut)
@@ -319,6 +323,20 @@ fn attempt(task: &Task, log: &File, stop: &Path) -> Outcome<End> {
         }
         thread::sleep(STEP);
     }
+}
+
+/// 跑排程前的檢查指令，等它做完；輸出不留
+pub(super) fn check(directory: &Path, command: &str) -> Outcome<End> {
+    let nowhere = Path::new("/dev/null");
+    let log = File::options().write(true).open(nowhere).map_err(|error| Problem::io(tr("open"), nowhere, &error))?;
+    let task = Task {
+        name: String::new(),
+        command: command.to_owned(),
+        directory: directory.to_path_buf(),
+        limits: Limits { timeout_seconds: Some(CHECK_LIMIT), ..Limits::default() },
+    };
+    // 沒有人能中途停它，時間到就結束
+    attempt(&task, &log, None)
 }
 
 /// 跳系統通知；跳不出來不影響結果
@@ -354,7 +372,7 @@ pub fn keep(context: &Context, id: &str, moment: &str) -> Outcome {
     let stop = run.join(STOP);
     let mut tries = 0;
     let end = loop {
-        let end = match attempt(&task, &log, &stop) {
+        let end = match attempt(&task, &log, Some(&stop)) {
             Ok(end) => end,
             Err(problem) => {
                 drop(writeln!(log, "{problem}"));

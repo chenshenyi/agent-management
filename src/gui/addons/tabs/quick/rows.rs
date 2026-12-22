@@ -65,6 +65,13 @@ fn details(one: &Quick, latest: Option<&background::Run>, now: &ZonedDateTime, h
             one.next(now).map_or_else(|| tr("Paused").to_owned(), |next| trf!("Next: {clock}", clock = clock(&next)));
         found.push(line(trf!("{schedule}, {next}", schedule = schedule.label(), next), "muted"));
     }
+    if !one.definition.only_if.is_empty() {
+        found.push(line(trf!("Only if this succeeds: {command}", command = one.definition.only_if), "muted"));
+    }
+    if let Some(skipped) = one.skipped {
+        let text = quick::due::skipped_text(skipped.code);
+        found.push(line(format!("{}  {text}", usage::clock(skipped.at)), "muted"));
+    }
     if !one.problem.is_empty() {
         found.push(line(trf!("The last scheduled run did not happen: {problem}", problem = one.problem), "danger"));
     }

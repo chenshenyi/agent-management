@@ -286,6 +286,7 @@ mod tests {
             job: Job::Terminal { command: "ls".to_owned(), close: false },
             schedule: Some(Schedule::parse("90m").unwrap()),
             catch_up: false,
+            only_if: String::new(),
         };
         let id = quick::save(&context, None, definition).unwrap().id;
         let form = ask(&mut plugin, root.path(), "edit", &id, "");

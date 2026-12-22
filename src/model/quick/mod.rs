@@ -110,6 +110,18 @@ pub struct Definition {
     /// 錯過的排程補跑一次；否則等下一次
     #[serde(default)]
     pub catch_up: bool,
+    /// 排程到了先跑這個指令，結束碼不是 0 就跳過這一次；空的是一律執行。手動執行不檢查
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub only_if: String,
+}
+
+/// 排程檢查沒過，跳過的那一次
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Skipped {
+    /// Unix 秒
+    pub at: i64,
+    /// 檢查指令的結束碼
+    pub code: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,6 +139,9 @@ pub struct Quick {
     /// 上一次排程沒能開始的原因
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub problem: String,
+    /// 上一次排程是檢查沒過而跳過的
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skipped: Option<Skipped>,
 }
 
 impl Quick {
@@ -235,10 +250,12 @@ mod tests {
                 job: Job::Prompt { prompt: "p".to_owned(), session: Receiver::Top },
                 schedule: Some(Schedule::parse(schedule).unwrap()),
                 catch_up: false,
+                only_if: String::new(),
             },
             paused: false,
             anchor: anchor.parse::<ZonedDateTime>().unwrap().timestamp().as_second(),
             problem: String::new(),
+            skipped: None,
         }
     }
 

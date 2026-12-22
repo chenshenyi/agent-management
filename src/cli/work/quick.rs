@@ -61,6 +61,9 @@ pub struct Given {
     /// Catch up once on missed schedules when the window opens
     #[arg(long, requires = "schedule")]
     catch_up: bool,
+    /// Before a scheduled run, run this command first and skip this time unless it succeeds (exit code 0)
+    #[arg(long, value_name = tr("COMMAND"), requires = "schedule", default_value = "")]
+    only_if: String,
     /// The folder it belongs to; folders inside it can use it too. The current folder when omitted
     #[arg(long)]
     dir: Option<PathBuf>,
@@ -156,6 +159,7 @@ fn definition(given: Given) -> Outcome<Definition> {
         job,
         schedule: given.schedule,
         catch_up: given.catch_up,
+        only_if: given.only_if,
     })
 }
 
@@ -171,6 +175,7 @@ fn listed(context: &Context, one: &Saved, now: &ZonedDateTime, here: Option<&Pat
     let value = json!({
         "id": one.id, "name": definition.name, "directory": definition.directory,
         "job": definition.job, "schedule": definition.schedule, "catch_up": definition.catch_up,
+        "only_if": definition.only_if, "skipped": one.skipped,
         "paused": one.paused, "next": next, "state": state.map(State::name), "problem": one.problem,
     });
     (value, parts.join("  "))
@@ -237,7 +242,7 @@ pub fn run(context: &Context, output: Output, action: Quick) -> Outcome {
         Quick::Rm { id, forever: false } => quick::remove(context, &id)?,
         Quick::Restore { id } => quick::restore(context, &id)?,
         Quick::Due => {
-            let done = quick::run_due(context)?;
+            let done = quick::due::run_due(context)?;
             let text = |outcome: &Outcome<String>| outcome.as_ref().map_or_else(ToString::to_string, Clone::clone);
             let values =
                 done.iter().map(|(name, one)| json!({ "name": name, "ok": one.is_ok(), "message": text(one) }));

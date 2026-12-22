@@ -54,6 +54,8 @@ pub struct Form {
     /// 原本是「每隔一段時間」（只有命令列能設）：五欄都空著就維持原樣
     interval: Option<Schedule>,
     catch_up: bool,
+    /// 排程前的檢查指令
+    only_if: String,
 }
 
 impl Default for Form {
@@ -75,6 +77,7 @@ impl Default for Form {
             cron: ["0", "9", "*", "*", "*"].map(str::to_owned),
             interval: None,
             catch_up: false,
+            only_if: String::new(),
         }
     }
 }
@@ -96,6 +99,7 @@ impl Form {
             name: definition.name.clone(),
             text: definition.job.text().to_owned(),
             catch_up: definition.catch_up,
+            only_if: definition.only_if.clone(),
             ..Self::default()
         };
         match &definition.job {
@@ -136,6 +140,7 @@ impl Form {
             "text" => &mut self.text,
             "timeout" => &mut self.timeout,
             "retries" => &mut self.retries,
+            "only-if" => &mut self.only_if,
             _ => {
                 let at = CRON.iter().position(|(id, _)| *id == field);
                 let Some(column) = at.and_then(|at| self.cron.get_mut(at)) else {
@@ -217,6 +222,7 @@ impl Form {
             job,
             schedule: self.schedule()?,
             catch_up: self.catch_up,
+            only_if: if self.scheduled { self.only_if.clone() } else { String::new() },
         })
     }
 
@@ -278,6 +284,7 @@ impl Form {
                 note("preview", &self.preview(&ZonedDateTime::now())),
                 note("syntax", tr("* any, */15 every 15, 1-5 a range, 1,3 several. Week: 0 is Sunday, 1 is Monday.")),
                 check("catch-up", tr("Catch up once if missed"), self.catch_up),
+                input("only-if", tr("Check first: skip unless this command succeeds"), &self.only_if),
             ]);
         }
         found

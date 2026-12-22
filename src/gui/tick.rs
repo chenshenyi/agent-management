@@ -39,7 +39,7 @@ pub fn tick(gui: &Gui) {
     if gui.ticks.get().is_multiple_of(TICKS_PER_SCHEDULE) && gui.enabled("quick") {
         let context = gui.context.borrow().clone();
         // 沒能開始的原因記在那個指令上，分頁會顯示
-        drop(thread::spawn(move || drop(quick::run_due(&context))));
+        drop(thread::spawn(move || drop(quick::due::run_due(&context))));
     }
     while let Ok(finished) = gui.jobs.1.try_recv() {
         gui.set_busy("");

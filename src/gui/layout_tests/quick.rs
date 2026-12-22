@@ -49,7 +49,7 @@ fn every_option_of_the_quick_command_form_fits_the_narrowest_pane() {
             .collect()
     };
     // 各種類的勾選框（含排程與補跑）、輸入框（名稱、逾時…加上 cron 五欄）
-    for (kind, checks, inputs) in [("terminal", 3, 6), ("background", 4, 8), ("prompt", 3, 6)] {
+    for (kind, checks, inputs) in [("terminal", 3, 7), ("background", 4, 9), ("prompt", 3, 7)] {
         let mut response = ask(&mut plugin, root.path(), &format!("form:kind:{kind}"));
         rows::fill(&inspector, &mut response);
         rows::fields(&inspector, response.fields, response.below, true);

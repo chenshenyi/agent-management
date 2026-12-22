@@ -78,6 +78,7 @@
 | `schedule` | cron 五欄（`0 9 * * 1-5`）或 `30m`／`2h`／`1d`；沒有排程就省略 |
 | `anchor` | 下一次從這個時間（Unix 秒）往後算；觸發時先往前推進才執行，兩個視窗同時開著也只跑一次 |
 | `catch_up`、`paused`、`problem` | 錯過時補跑、暫停中、上次排程沒能開始的原因 |
+| `only_if`、`skipped` | 排程前的檢查指令（沒有就省略）；上次因檢查沒過而跳過時的 `{at, code}`（Unix 秒、結束碼） |
 
 `deleted` 是近期刪除的陣列，欄位相同，多一個 `deleted`（刪除時間，Unix 秒）；超過 30 天的連執行紀錄一起清掉。
 版本 1 的檔案照讀：`09:00` 這類排程讀成 cron，`notify` 的 `always` 當成 `failure`，`everywhere` 不再使用。

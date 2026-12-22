@@ -1,11 +1,12 @@
 //! 快速指令：存起來的終端機指令、背景指令與給 agent 的話，手動或照排程執行。視窗與命令列都呼叫這裡。
 
 pub mod background;
+pub mod due;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use jiff::{Timestamp, ZonedDateTime};
+use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::{Context, config, session};
@@ -51,6 +52,7 @@ fn checked(mut definition: Definition) -> Outcome<Definition> {
         name => name.to_owned(),
     };
     definition.directory = key(&definition.directory)?;
+    definition.only_if = definition.only_if.trim().to_owned();
     Ok(definition)
 }
 
@@ -64,6 +66,7 @@ pub fn save(context: &Context, id: Option<&str>, definition: Definition) -> Outc
         paused: false,
         anchor: now,
         problem: String::new(),
+        skipped: None,
     };
     let mut saved = fresh.clone();
     context.quick.update(|quicks| {
@@ -79,6 +82,7 @@ pub fn save(context: &Context, id: Option<&str>, definition: Definition) -> Outc
         }
         found.definition = definition;
         found.problem.clear();
+        found.skipped = None;
         saved = found.clone();
         Ok(())
     })?;
@@ -127,21 +131,6 @@ pub fn purge(context: &Context, id: &str) -> Outcome {
         Ok(())
     })?;
     background::forget(context, &gone)
-}
-
-/// 過期的真的刪掉
-fn sweep(context: &Context) -> Outcome {
-    let now = Timestamp::now();
-    let expired = |one: &Deleted| one.days_left(now).is_none();
-    if !context.quick.load()?.deleted.iter().any(expired) {
-        return Ok(());
-    }
-    let mut gone = Vec::new();
-    context.quick.update(|quicks| {
-        gone = quicks.deleted.extract_if(.., |one| expired(one)).map(|one| one.quick.id).collect();
-        Ok(())
-    })?;
-    gone.iter().try_for_each(|id| background::forget(context, id))
 }
 
 /// 移到近期刪除；還在跑的時候拒絕
@@ -252,37 +241,6 @@ fn start(context: &Context, one: &Quick, directory: Option<&Path>) -> Outcome<St
     }
 }
 
-/// 執行到時間的，回傳各自的名稱與結果；沒能開始的原因記在那一個上。
-/// 先在檔案裡推進時間再執行，兩個視窗同時開著也只跑一次
-pub fn run_due(context: &Context) -> Outcome<Vec<(String, Outcome<String>)>> {
-    sweep(context)?;
-    let now = ZonedDateTime::now();
-    if !context.quick.load()?.commands.iter().any(|one| one.next(&now).is_some_and(|planned| planned <= now)) {
-        return Ok(Vec::new());
-    }
-    let mut due = Vec::new();
-    context.quick.update(|quicks| {
-        due.extend(quicks.commands.iter_mut().filter_map(|one| one.take_due(&now).then(|| one.clone())));
-        Ok(())
-    })?;
-    let mut done = Vec::new();
-    for one in due {
-        let outcome = start(context, &one, None);
-        let problem = outcome.as_ref().err().map_or_default(ToString::to_string);
-        if problem != one.problem {
-            context.quick.update(|quicks| {
-                // 剛好被刪掉就不用記了
-                if let Ok(found) = quicks.find(&one.id) {
-                    found.problem = problem;
-                }
-                Ok(())
-            })?;
-        }
-        done.push((one.definition.name, outcome));
-    }
-    Ok(done)
-}
-
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -291,7 +249,8 @@ mod tests {
 
     use jiff::Timestamp;
 
-    use super::{copy, deleted, list, remove, restore, run_due, save, set_paused, terminal_script};
+    use super::due::run_due;
+    use super::{copy, deleted, list, remove, restore, save, set_paused, terminal_script};
     use crate::actions::Context;
     use crate::model::quick::schedule::Schedule;
     use crate::model::quick::{Definition, Job, Quicks};
@@ -303,6 +262,7 @@ mod tests {
             job: Job::Terminal { command: command.to_owned(), close: false },
             schedule: None,
             catch_up: false,
+            only_if: String::new(),
         }
     }
 
@@ -362,30 +322,6 @@ mod tests {
         assert!(made.id != one.id && made.paused && made.definition.directory.ends_with("there"));
         assert_eq!(made.definition.job, one.definition.job);
         assert!(!list(&context, Some(&here)).unwrap()[0].paused, "原本的照跑");
-    }
-
-    #[test]
-    fn a_schedule_that_cannot_start_says_why() {
-        let root = tempfile::tempdir().unwrap();
-        let context = Context::at(root.path());
-        let directory = root.path().join("gone");
-        fs::create_dir_all(&directory).unwrap();
-        let mut wanted = definition(&directory, "ls");
-        wanted.schedule = Some(Schedule::parse("1m").unwrap());
-        let one = save(&context, None, wanted).unwrap();
-        assert_eq!(run_due(&context).unwrap().len(), 0);
-        context
-            .quick
-            .update(|quicks| {
-                quicks.find(&one.id)?.anchor -= 61;
-                Ok(())
-            })
-            .unwrap();
-        fs::remove_dir_all(&directory).unwrap();
-        let done = run_due(&context).unwrap();
-        assert!(done.len() == 1 && done[0].1.is_err());
-        assert!(list(&context, None).unwrap()[0].problem.contains("gone"));
-        assert_eq!(run_due(&context).unwrap().len(), 0);
     }
 
     /// 最後的互動 shell 換成 `true`，真的跑一次腳本

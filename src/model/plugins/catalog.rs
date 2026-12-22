@@ -241,6 +241,7 @@ pub const PLUGINS: [Plugin; 27] = [
             "src/model/quick/schedule.rs",
             "src/actions/quick/mod.rs",
             "src/actions/quick/background.rs",
+            "src/actions/quick/due.rs",
             "src/cli/work/quick.rs",
             "src/gui/addons/tabs/quick/mod.rs",
             "src/gui/addons/tabs/quick/form.rs",
