@@ -217,7 +217,7 @@ mod tests {
     #[test]
     fn every_kind_can_be_sent_and_text_is_never_taken_for_a_flag() {
         for service in &SERVICES {
-            for kind in service.kinds {
+            for (_, kind) in service.kinds() {
                 let name = format!("{}:{}", service.id, kind.id);
                 let made = steps(&item(&name)).unwrap();
                 assert_eq!(made.is_empty(), ["acceptance", "proposal"].contains(&service.id), "{name}");

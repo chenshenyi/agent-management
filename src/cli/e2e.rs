@@ -377,6 +377,12 @@ mod end_to_end {
         let made = call(&["approval", "add", "github:pr", "--title", "標題", "--body", "內容", "--json"], true);
         let item: Value = serde_json::from_slice(&made.stdout).unwrap();
         let id = item["id"].as_str().unwrap();
+        for (kind, count) in [("github", 1), ("github/pr", 1), ("github:pr", 1), ("github/issue", 0), ("gitlab/mr", 0)]
+        {
+            let listed = call(&["approval", "list", "--kind", kind, "--json"], true);
+            let found: Value = serde_json::from_slice(&listed.stdout).unwrap();
+            assert_eq!(found.as_array().unwrap().len(), count, "{kind}");
+        }
         // agent 只能提出，不能自己核可、退回或改字
         for refused in [&["approve", id][..], &["reject", id], &["edit", id, "--title", "x"]] {
             let output = call(&[&["approval"], refused].concat(), true);

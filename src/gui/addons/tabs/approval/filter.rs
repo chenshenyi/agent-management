@@ -1,9 +1,9 @@
-//! 核可分頁的篩選：待核可或處理過的、送到哪裡，選了一個服務再展開它的細項。
+//! 核可分頁的篩選：待核可或處理過的、送到哪裡；選了才往下展開一層（GitHub → PR → 開 PR）。
 
 use std::collections::BTreeSet;
 
 use crate::model::approval::Item;
-use crate::model::approval::kind::SERVICES;
+use crate::model::approval::kind::{Kind, SERVICES, covers, place};
 use am_core::locale::tr;
 use am_plugin::Action;
 
@@ -15,11 +15,23 @@ pub struct Filter {
     /// 看處理過的；不然是等著核可與送出中的
     pub handled: bool,
     services: BTreeSet<String>,
+    /// `github/pr`
+    groups: BTreeSet<String>,
+    /// `github:pr`
     kinds: BTreeSet<String>,
 }
 
 fn service_of(kind: &str) -> &str {
     kind.split_once(':').map_or(kind, |(service, _)| service)
+}
+
+/// 分類屬於哪一組，寫成 `github/pr`
+fn group_of(kind: &str) -> Option<String> {
+    place(kind).map(|(service, group, _)| format!("{}/{}", service.id, group.id))
+}
+
+fn option(id: String, title: String, section: String, checked: bool) -> Action {
+    Action { id, title, section, checked, ..Action::default() }
 }
 
 fn counted(label: &str, count: usize) -> String {
@@ -39,7 +51,12 @@ impl Filter {
             Some(("service", name)) => {
                 flip(&mut self.services, name);
                 // 收起來的細項不能還在篩
+                self.groups.retain(|group| group.split_once('/').is_none_or(|(service, _)| service != name));
                 self.kinds.retain(|kind| service_of(kind) != name);
+            }
+            Some(("group", name)) => {
+                flip(&mut self.groups, name);
+                self.kinds.retain(|kind| !covers(name, kind));
             }
             Some(("kind", name)) => flip(&mut self.kinds, name),
             _ => return false,
@@ -51,51 +68,77 @@ impl Filter {
         item.state.handled() == self.handled
     }
 
+    /// 每一層各自看：同一個上層底下有選的，就要是選到的其中一個
     pub fn accepts(&self, item: &Item) -> bool {
         let service = service_of(&item.kind);
-        let narrowed = self.kinds.iter().any(|kind| service_of(kind) == service);
+        let group = group_of(&item.kind);
+        let beside = |other: &String| other.split_once('/').is_some_and(|(of, _)| of == service);
         self.in_state(item)
             && (self.services.is_empty() || self.services.contains(service))
-            && (!narrowed || self.kinds.contains(&item.kind))
+            && (!self.groups.iter().any(beside) || group.as_ref().is_some_and(|one| self.groups.contains(one)))
+            && (!self.kinds.iter().any(|kind| group_of(kind) == group) || self.kinds.contains(&item.kind))
     }
 
     /// 標籤；數字是目前狀態底下的
     pub fn options(&self, items: &[Item]) -> Vec<Action> {
-        let option = |id: String, title: String, section: String, checked: bool| Action {
-            id,
-            title,
-            section,
-            checked,
-            ..Action::default()
-        };
         let pending = items.iter().filter(|one| !one.state.handled()).count();
         let mut found = vec![
             option("state:pending".into(), counted(tr("Pending"), pending), "state".into(), !self.handled),
             option("state:handled".into(), tr("Handled").into(), "state".into(), self.handled),
         ];
-        let count =
-            |wanted: &dyn Fn(&str) -> bool| items.iter().filter(|one| self.in_state(one) && wanted(&one.kind)).count();
         for (line, services) in SERVICES.chunks(PER_LINE).enumerate() {
             found.extend(services.iter().map(|service| {
-                let title = counted(service.label.tr(), count(&|kind| service_of(kind) == service.id));
+                let title = counted(service.label.tr(), self.count(items, service.id));
                 let on = self.services.contains(service.id);
                 option(format!("service:{}", service.id), title, format!("service{line}"), on)
             }));
         }
+        // 同時展開好幾個服務時，寫出是哪一個的
+        let several = self.services.len() > 1;
         for service in SERVICES.iter().filter(|one| self.services.contains(one.id)) {
-            for (line, kinds) in service.kinds.chunks(PER_LINE).enumerate() {
-                found.extend(kinds.iter().map(|kind| {
-                    let name = format!("{}:{}", service.id, kind.id);
-                    let mut title = counted(kind.label.tr(), count(&|one| one == name));
-                    if self.services.len() > 1 {
-                        title = format!("{} {title}", service.label);
-                    }
-                    let on = self.kinds.contains(&name);
-                    option(format!("kind:{name}"), title, format!("{}{line}", service.id), on)
+            let prefix = if several { format!("{} ", service.label) } else { String::new() };
+            // 沒有分組的直接列細項
+            if let [only] = service.groups {
+                found.extend(self.kinds(items, service.id, &prefix, service.id, only.kinds));
+                continue;
+            }
+            for (line, groups) in service.groups.chunks(PER_LINE).enumerate() {
+                found.extend(groups.iter().map(|group| {
+                    let name = format!("{}/{}", service.id, group.id);
+                    let title = format!("{prefix}{}", counted(group.label.tr(), self.count(items, &name)));
+                    let on = self.groups.contains(&name);
+                    option(format!("group:{name}"), title, format!("{}{line}", service.id), on)
                 }));
+            }
+            for group in service.groups {
+                let name = format!("{}/{}", service.id, group.id);
+                if self.groups.contains(&name) {
+                    // 緊接在寫了服務名稱的那一組下面，不再重複，窄的側欄才放得下
+                    found.extend(self.kinds(items, service.id, "", &name, group.kinds));
+                }
             }
         }
         found
+    }
+
+    fn count(&self, items: &[Item], wanted: &str) -> usize {
+        items.iter().filter(|one| self.in_state(one) && covers(wanted, &one.kind)).count()
+    }
+
+    /// 一組底下的細項；只有一種的不必再展開
+    fn kinds(&self, items: &[Item], service: &str, prefix: &str, section: &str, kinds: &[Kind]) -> Vec<Action> {
+        if kinds.len() < 2 {
+            return Vec::new();
+        }
+        let shown = kinds.chunks(PER_LINE).enumerate().flat_map(|(line, some)| {
+            some.iter().map(move |kind| {
+                let name = format!("{service}:{}", kind.id);
+                let title = format!("{prefix}{}", counted(kind.label.tr(), self.count(items, &name)));
+                let on = self.kinds.contains(&name);
+                option(format!("kind:{name}"), title, format!("{section}{line}"), on)
+            })
+        });
+        shown.collect()
     }
 }
 
@@ -109,6 +152,7 @@ mod tests {
         let item = |kind: &str, state| Item { kind: kind.to_owned(), state, ..Item::default() };
         let all = [
             item("github:pr", State::Pending),
+            item("github:merge", State::Pending),
             item("github:issue", State::Failed),
             item("jira:issue", State::Sending),
             item("git:push", State::Done),
@@ -118,21 +162,40 @@ mod tests {
             all.iter().filter(|one| chosen.accepts(one)).map(|one| one.kind.as_str()).collect::<Vec<_>>()
         };
         let titles = |chosen: &Filter| chosen.options(&all).into_iter().map(|one| one.title).collect::<Vec<_>>();
-        assert_eq!(shown(&filter), ["github:pr", "github:issue", "jira:issue"]);
+        assert_eq!(shown(&filter), ["github:pr", "github:merge", "github:issue", "jira:issue"]);
         assert_eq!(
             titles(&filter),
-            ["Pending 3", "Handled", "GitHub 2", "GitLab", "Jira 1", "Git", "Acceptance", "Proposal"]
+            ["Pending 4", "Handled", "GitHub 3", "GitLab", "Jira 1", "Git", "Acceptance", "Proposal"]
         );
 
-        assert!(filter.toggle("service:github") && filter.toggle("kind:github:pr"));
-        assert_eq!(shown(&filter), ["github:pr"]);
-        assert!(titles(&filter).contains(&"Open PR 1".to_owned()));
+        // 一次只長出一層
+        filter.toggle("service:github");
+        assert_eq!(titles(&filter)[8..], ["PR 2", "Issue 1", "Release"]);
+        filter.toggle("group:github/pr");
+        assert_eq!(shown(&filter), ["github:pr", "github:merge"]);
+        assert_eq!(titles(&filter)[11..13], ["Open PR 1", "PR comment"]);
+        filter.toggle("kind:github:merge");
+        assert_eq!(shown(&filter), ["github:merge"]);
+        // 選了 PR 的細項，不影響同時選的另一組
+        filter.toggle("group:github/issue");
+        assert_eq!(shown(&filter), ["github:merge", "github:issue"]);
+        // 收起一組，它的細項不能還在篩
+        filter.toggle("group:github/pr");
+        filter.toggle("group:github/pr");
+        assert_eq!(shown(&filter), ["github:pr", "github:merge", "github:issue"]);
+
         filter.toggle("service:jira");
-        assert_eq!(shown(&filter), ["github:pr", "jira:issue"]);
+        assert_eq!(shown(&filter).len(), 4);
         assert!(titles(&filter).contains(&"Jira Create issue 1".to_owned()));
+        assert!(titles(&filter).contains(&"GitHub PR 2".to_owned()));
+        assert!(titles(&filter).contains(&"Open PR 1".to_owned()));
         filter.toggle("service:github");
         filter.toggle("service:jira");
-        assert_eq!(shown(&filter).len(), 3);
+        assert_eq!(shown(&filter).len(), 4);
+        // 只有一種的不展開
+        filter.toggle("service:git");
+        assert_eq!(titles(&filter).len(), 8);
+        filter.toggle("service:git");
         filter.toggle("state:handled");
         assert_eq!(shown(&filter), ["git:push"]);
         assert!(!filter.toggle("nonsense"));

@@ -1,4 +1,4 @@
-//! 核可項目的分類：兩層，先是送到哪裡，再是做什麼。視窗的篩選、命令列與檢查都從這份清單來。
+//! 核可項目的分類：先是送到哪裡，再是做什麼；項目多的服務中間再分一組（PR、issue）。視窗的篩選、命令列與檢查都從這份清單來。
 
 use am_core::locale::{Msg, fixed, msg};
 
@@ -31,10 +31,24 @@ pub struct Kind {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Service {
+pub struct Group {
+    /// 不分組的服務只有一組，`id` 是空的
     pub id: &'static str,
     pub label: Msg,
     pub kinds: &'static [Kind],
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Service {
+    pub id: &'static str,
+    pub label: Msg,
+    pub groups: &'static [Group],
+}
+
+impl Service {
+    pub fn kinds(&self) -> impl Iterator<Item = (&'static Group, &'static Kind)> + use<> {
+        self.groups.iter().flat_map(|group| group.kinds.iter().map(move |kind| (group, kind)))
+    }
 }
 
 const fn kind(id: &'static str, label: Msg, needs: &'static [Need]) -> Kind {
@@ -45,73 +59,139 @@ const fn grave(id: &'static str, label: Msg, needs: &'static [Need]) -> Kind {
     Kind { id, label, needs, grave: true }
 }
 
-pub const SERVICES: [Service; 6] = [
+const fn group(id: &'static str, label: &'static str, kinds: &'static [Kind]) -> Group {
+    Group { id, label: fixed(label), kinds }
+}
+
+pub static SERVICES: [Service; 6] = [
     Service {
         id: "github",
         label: fixed("GitHub"),
-        kinds: &[
-            kind("pr", msg("Open PR"), &[Need::Title, Need::Branch]),
-            kind("pr-comment", msg("PR comment"), &[Need::Target, Need::Body]),
-            kind("review", msg("Review comment"), &[Need::Target, Need::Body]),
-            kind("approve", msg("Approve PR"), &[Need::Target]),
-            kind("request-changes", msg("Request changes"), &[Need::Target, Need::Body]),
-            grave("merge", msg("Merge PR"), &[Need::Target, Need::Commit]),
-            grave("pr-close", msg("Close PR"), &[Need::Target]),
-            kind("issue", msg("Open issue"), &[Need::Title, Need::Body]),
-            kind("issue-comment", msg("Issue comment"), &[Need::Target, Need::Body]),
-            kind("issue-close", msg("Close issue"), &[Need::Target]),
-            grave("release", msg("Publish release"), &[Need::Title, Need::Tag, Need::Body]),
+        groups: &[
+            group(
+                "pr",
+                "PR",
+                &[
+                    kind("pr", msg("Open PR"), &[Need::Title, Need::Branch]),
+                    kind("pr-comment", msg("PR comment"), &[Need::Target, Need::Body]),
+                    kind("review", msg("Review comment"), &[Need::Target, Need::Body]),
+                    kind("approve", msg("Approve PR"), &[Need::Target]),
+                    kind("request-changes", msg("Request changes"), &[Need::Target, Need::Body]),
+                    grave("merge", msg("Merge PR"), &[Need::Target, Need::Commit]),
+                    grave("pr-close", msg("Close PR"), &[Need::Target]),
+                ],
+            ),
+            group(
+                "issue",
+                "Issue",
+                &[
+                    kind("issue", msg("Open issue"), &[Need::Title, Need::Body]),
+                    kind("issue-comment", msg("Issue comment"), &[Need::Target, Need::Body]),
+                    kind("issue-close", msg("Close issue"), &[Need::Target]),
+                ],
+            ),
+            group(
+                "release",
+                "Release",
+                &[grave("release", msg("Publish release"), &[Need::Title, Need::Tag, Need::Body])],
+            ),
         ],
     },
     Service {
         id: "gitlab",
         label: fixed("GitLab"),
-        kinds: &[
-            kind("mr", msg("Open MR"), &[Need::Title, Need::Branch]),
-            kind("mr-comment", msg("MR comment"), &[Need::Target, Need::Body]),
-            kind("approve", msg("Approve MR"), &[Need::Target]),
-            grave("merge", msg("Merge MR"), &[Need::Target, Need::Commit]),
-            grave("mr-close", msg("Close MR"), &[Need::Target]),
-            kind("issue", msg("Open issue"), &[Need::Title, Need::Body]),
-            kind("issue-comment", msg("Issue comment"), &[Need::Target, Need::Body]),
-            kind("issue-close", msg("Close issue"), &[Need::Target]),
+        groups: &[
+            group(
+                "mr",
+                "MR",
+                &[
+                    kind("mr", msg("Open MR"), &[Need::Title, Need::Branch]),
+                    kind("mr-comment", msg("MR comment"), &[Need::Target, Need::Body]),
+                    kind("approve", msg("Approve MR"), &[Need::Target]),
+                    grave("merge", msg("Merge MR"), &[Need::Target, Need::Commit]),
+                    grave("mr-close", msg("Close MR"), &[Need::Target]),
+                ],
+            ),
+            group(
+                "issue",
+                "Issue",
+                &[
+                    kind("issue", msg("Open issue"), &[Need::Title, Need::Body]),
+                    kind("issue-comment", msg("Issue comment"), &[Need::Target, Need::Body]),
+                    kind("issue-close", msg("Close issue"), &[Need::Target]),
+                ],
+            ),
         ],
     },
     Service {
         id: "jira",
         label: fixed("Jira"),
-        kinds: &[
-            kind("issue", msg("Create issue"), &[Need::Title, Need::Project, Need::IssueType]),
-            kind("comment", msg("Comment"), &[Need::Target, Need::Body]),
-            kind("transition", msg("Change status"), &[Need::Target, Need::Status]),
-        ],
+        groups: &[group(
+            "",
+            "",
+            &[
+                kind("issue", msg("Create issue"), &[Need::Title, Need::Project, Need::IssueType]),
+                kind("comment", msg("Comment"), &[Need::Target, Need::Body]),
+                kind("transition", msg("Change status"), &[Need::Target, Need::Status]),
+            ],
+        )],
     },
-    Service { id: "git", label: fixed("Git"), kinds: &[kind("push", msg("Push branch"), &[Need::Branch])] },
+    Service {
+        id: "git",
+        label: fixed("Git"),
+        groups: &[group("", "", &[kind("push", msg("Push branch"), &[Need::Branch])])],
+    },
     Service {
         id: "acceptance",
         label: msg("Acceptance"),
-        kinds: &[
-            kind("android", fixed("Android"), &[Need::Title, Need::Body]),
-            kind("ios", fixed("iOS"), &[Need::Title, Need::Body]),
-            kind("web", fixed("Web"), &[Need::Title, Need::Body]),
-            kind("desktop", msg("Desktop"), &[Need::Title, Need::Body]),
-            kind("other", msg("Other"), &[Need::Title, Need::Body]),
-        ],
+        groups: &[group(
+            "",
+            "",
+            &[
+                kind("android", fixed("Android"), &[Need::Title, Need::Body]),
+                kind("ios", fixed("iOS"), &[Need::Title, Need::Body]),
+                kind("web", fixed("Web"), &[Need::Title, Need::Body]),
+                kind("desktop", msg("Desktop"), &[Need::Title, Need::Body]),
+                kind("other", msg("Other"), &[Need::Title, Need::Body]),
+            ],
+        )],
     },
     Service {
         id: "proposal",
         label: msg("Proposal"),
-        kinds: &[
-            kind("feature", msg("New feature"), &[Need::Title, Need::Body]),
-            kind("improvement", msg("Improvement"), &[Need::Title, Need::Body]),
-            kind("plan", msg("Plan"), &[Need::Title, Need::Body]),
-        ],
+        groups: &[group(
+            "",
+            "",
+            &[
+                kind("feature", msg("New feature"), &[Need::Title, Need::Body]),
+                kind("improvement", msg("Improvement"), &[Need::Title, Need::Body]),
+                kind("plan", msg("Plan"), &[Need::Title, Need::Body]),
+            ],
+        )],
     },
 ];
 
 /// `github:pr` 這樣的全名
 pub fn find(name: &str) -> Option<(&'static Service, &'static Kind)> {
-    let (service, kind) = name.split_once(':')?;
+    place(name).map(|(service, _, kind)| (service, kind))
+}
+
+/// 全名在哪個服務的哪一組
+pub fn place(name: &str) -> Option<(&'static Service, &'static Group, &'static Kind)> {
+    let (service, wanted) = name.split_once(':')?;
     let service = SERVICES.iter().find(|one| one.id == service)?;
-    Some((service, service.kinds.iter().find(|one| one.id == kind)?))
+    let (group, kind) = service.kinds().find(|(_, one)| one.id == wanted)?;
+    Some((service, group, kind))
+}
+
+/// 篩選用的名稱有沒有包含這個分類：服務 `github`、組 `github/pr` 或全名 `github:pr`
+pub fn covers(wanted: &str, name: &str) -> bool {
+    if wanted == name {
+        return true;
+    }
+    let service = name.split_once(':').map_or(name, |(service, _)| service);
+    match wanted.split_once('/') {
+        None => wanted == service,
+        Some((of, wanted)) => of == service && place(name).is_some_and(|(_, group, _)| group.id == wanted),
+    }
 }

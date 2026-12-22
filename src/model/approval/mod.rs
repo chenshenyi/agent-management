@@ -200,7 +200,7 @@ mod tests {
     fn every_kind_has_its_own_name() {
         let names: Vec<String> = SERVICES
             .iter()
-            .flat_map(|service| service.kinds.iter().map(|kind| format!("{}:{}", service.id, kind.id)))
+            .flat_map(|service| service.kinds().map(|(_, kind)| format!("{}:{}", service.id, kind.id)))
             .collect();
         assert_eq!(names.iter().collect::<BTreeSet<_>>().len(), names.len());
         for name in &names {

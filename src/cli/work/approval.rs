@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::actions::{Context, approval};
 use crate::cli::output::Output;
-use crate::model::approval::kind::SERVICES;
+use crate::model::approval::kind::{SERVICES, covers};
 use crate::model::approval::{Content, Item, State};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -74,7 +74,7 @@ pub enum Approval {
         /// Also list the ones already handled
         #[arg(long)]
         all: bool,
-        /// Only this category (repeatable): `github` or `github:pr`
+        /// Only this category (repeatable): `github`, `github/pr` (everything about PRs) or `github:pr` (opening one)
         #[arg(long)]
         kind: Vec<String>,
         #[arg(long)]
@@ -169,14 +169,16 @@ fn shown(item: &Item) -> Vec<String> {
 
 fn kinds(output: Output) {
     let all = SERVICES.iter().flat_map(|service| {
-        service
-            .kinds
-            .iter()
-            .map(move |kind| (format!("{}:{}", service.id, kind.id), service.label.tr(), kind.label.tr()))
+        service.kinds().map(move |(group, kind)| {
+            (format!("{}:{}", service.id, kind.id), service.label.tr(), group, kind.label.tr())
+        })
     });
     let (values, lines): (Vec<Value>, Vec<String>) = all
-        .map(|(id, service, label)| {
-            (json!({ "id": id, "service": service, "label": label }), format!("{id}  {service} · {label}"))
+        .map(|(id, service, group, label)| {
+            (
+                json!({ "id": id, "service": service, "group": group.id, "label": label }),
+                format!("{id}  {service} · {label}"),
+            )
         })
         .unzip();
     output.emit(&Value::Array(values), &lines);
@@ -197,11 +199,7 @@ pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
         Approval::Kinds => kinds(output),
         Approval::List { all, kind, dir } => {
             let mut found = approval::list(context, Some(&directory(dir)?))?;
-            let wanted = |one: &Item| {
-                kind.iter().any(|name| {
-                    one.kind == *name || one.kind.split_once(':').is_some_and(|(service, _)| service == name)
-                })
-            };
+            let wanted = |one: &Item| kind.iter().any(|name| covers(name, &one.kind));
             found.retain(|one| (all || !one.state.handled()) && (kind.is_empty() || wanted(one)));
             let lines: Vec<String> = found.iter().map(heading).collect();
             output.emit(&Value::Array(found.iter().map(value).collect()), &lines);

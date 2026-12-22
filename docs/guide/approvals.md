@@ -8,16 +8,16 @@ agent 要推送、開 MR、留言、合併、開單時先提出來，一件一�
 
 - **卡片**：分類、標題、會影響結果的細節（哪個 MR、推送哪個 commit 到哪個分支…）與內容預覽，長的可以展開全文。
 - **按鈕**：核可；退回（寫了原因就交給提出它的 session 接著改）；編輯（送出前自己改標題與內容）。合併、關閉 MR、發 release 會再問一次。送出後可以打開網頁，沒送成的寫出原因、可以再試。
-- **篩選**：待核可／已處理，與 GitHub、GitLab、Jira、Git、驗收、提案；選了一個就在下面展開它的細項（開 PR、Review 留言、開單、Android…）。
+- **篩選**：待核可／已處理，與 GitHub、GitLab、Jira、Git、驗收、提案；選了一個才在下面多一層：GitHub 是 PR、Issue、Release，GitLab 是 MR、Issue，再點 PR 才列出開 PR、Review 留言、合併這些細項；Jira、驗收、提案直接列細項。
 - **多個資料夾**：底下有好幾個資料夾的項目時先列資料夾，可以各自收合。
 - **紅點**：目前的資料夾有項目等你核可時，「核可」圖示上有紅點（右側欄收合時在展開按鈕上），滑過顯示有幾項；側欄的卡片顯示「待核可 N」。
 
 ## 分類
 
-| 分類 | 細項 | 核可後 |
+| 分類 | 細項（粗體是篩選的中間一層） | 核可後 |
 |---|---|---|
-| GitHub | 開 PR、PR 留言、Review 留言（可以留在某一行）、核准、要求修改、合併、關閉 PR、開 issue、issue 留言、關閉 issue、發 release | 用你已登入的 `gh` 送出 |
-| GitLab | 開 MR、MR 留言、核准、合併、關閉 MR、開 issue、issue 留言、關閉 issue | 用你已登入的 `glab` 送出 |
+| GitHub | **PR**：開 PR、PR 留言、Review 留言（可以留在某一行）、核准、要求修改、合併、關閉 PR；**Issue**：開 issue、issue 留言、關閉 issue；**Release**：發 release | 用你已登入的 `gh` 送出 |
+| GitLab | **MR**：開 MR、MR 留言、核准、合併、關閉 MR；**Issue**：開 issue、issue 留言、關閉 issue | 用你已登入的 `glab` 送出 |
 | Jira | 開單、留言、改狀態 | 用你已登入的 [Atlassian CLI](https://developer.atlassian.com/cloud/acli/guides/how-to-get-started/)（`acli`）送出 |
 | Git | 推送分支 | 推到 `origin` |
 | 驗收 | Android、iOS、Web、桌面、其他 | 只記下通過，不送出任何東西 |
