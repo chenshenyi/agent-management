@@ -18,6 +18,9 @@ done
 iconutil -c icns "$ICONSET" -o "$ICON_DIR/AppIcon.icns"
 
 cargo bundle --release --format osx
+# 整包重新簽一次（ad-hoc）：連結器只簽了執行檔、沒有綁定 Info.plist，macOS 不讓這樣的 App 送通知
+codesign --force --sign - --identifier io.github.agent-management "target/release/bundle/osx/$APP_NAME"
+codesign --verify --strict "target/release/bundle/osx/$APP_NAME"
 mkdir -p "$INSTALL_DIR"
 rm -rf "${INSTALL_DIR:?}/$APP_NAME"
 ditto "target/release/bundle/osx/$APP_NAME" "$INSTALL_DIR/$APP_NAME"

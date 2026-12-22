@@ -1,5 +1,6 @@
 import { AgentRow, Row, Theme } from "../theme.slint";
 import { Icon } from "../controls/button.slint";
+import { Features } from "features.slint";
 import { Inspector } from "inspector/state.slint";
 
 // 拖曳 worktree 換位置。拖著的與目標都記代號，不記第幾列：清單每秒更新，列可能增減
@@ -40,6 +41,14 @@ component AgentLine inherits Rectangle {
                 title: @tr("Rename…");
                 activated => {
                     root.action("rename");
+                }
+            }
+            if Features.attention: MenuItem {
+                title: @tr("Mute notifications");
+                checkable: true;
+                checked: root.agent.quiet;
+                activated => {
+                    root.action(root.agent.quiet ? "unmute" : "mute");
                 }
             }
             MenuSeparator { }

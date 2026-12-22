@@ -12,6 +12,7 @@ use super::super::ui::Usage;
 use super::super::{Gui, addons, dialogs, inspector, restart, settings};
 use super::conversation::{quote, turns};
 use super::events::{self, DIRECTORY_PREFIX};
+use super::monitors::attention;
 use super::{filters, queue};
 use crate::actions::plugins;
 use crate::model::panel::Command;
@@ -116,6 +117,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Filter { keys } => filters::set(gui, keys.into_iter().collect()),
             Command::Turn { page } => turns::jump(gui, page.and_then(|number| number.checked_sub(1))),
             Command::Usage => show_usage(gui),
+            Command::Waiting => attention::show_page(gui),
             Command::Sidebar { side, open } => inspector::set_sidebar(gui, side, open),
             Command::Tab { tab } => inspector::set_tab(gui, tab),
             Command::ExternalTab { name } => addons::tab::choose(gui, &name),

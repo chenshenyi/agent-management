@@ -17,7 +17,7 @@ use super::open::signal_group;
 use crate::actions::approval::SESSION_ENV;
 use crate::actions::{Context, config};
 use crate::model::session::claude;
-use crate::model::session::{Exit, Mode};
+use crate::model::session::{Exit, Mode, marks};
 use crate::system::claude::supports;
 use am_chat::transcripts;
 use am_chat::turns::{self, Ending};
@@ -144,6 +144,8 @@ pub fn run(context: &Context, id: &str) -> Outcome {
         let exit = Exit { code: Some(0), denied: Vec::new(), cut: after.unfinished };
         context.store.save_exit(&session.id, &exit)?;
     }
+    // 結果是在終端機裡看著出來的
+    marks::mark_seen(&context.store, &session.id)?;
     if signals.wanted.load(Ordering::Relaxed) {
         close_window();
     }

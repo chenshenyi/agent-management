@@ -20,7 +20,7 @@ use am_core::trf;
 use am_forge::Forge;
 use app::{language, panel, plugin, probe, settings, system, theme, usage};
 use output::Output;
-use work::{approval, fileops, forge, inspect, quick, session, todo, workspace};
+use work::{approval, fileops, forge, inspect, quick, session, todo, waiting, workspace};
 
 #[derive(Debug, Parser)]
 #[command(name = "agent-management", version, about = "Manage Claude Code agent sessions and worktrees")]
@@ -139,6 +139,15 @@ enum Action {
     /// Items waiting for approval: things an agent wants to send out, sent only after you approve them
     #[command(subcommand)]
     Approval(approval::Approval),
+    /// Everything waiting for you in all folders: sessions that need an answer, failed or finished since you last looked, and items waiting for approval
+    Waiting(waiting::Waiting),
+    /// Stop notifications about a session; it also no longer counts as waiting for you
+    Mute {
+        id: String,
+        /// Turn them on again
+        #[arg(long)]
+        off: bool,
+    },
     /// Create, rename, move and delete files and folders (deleting moves them to the Trash)
     #[command(subcommand)]
     File(fileops::File),
@@ -278,6 +287,8 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Todo(action) => todo::run(context, output, action),
         Action::Quick(action) => quick::run(context, output, action),
         Action::Approval(action) => approval::run(context, output, action),
+        Action::Waiting(action) => waiting::run(context, output, action),
+        Action::Mute { id, off } => waiting::mute(context, &id, !off),
         Action::File(action) => fileops::run(output, action),
         Action::Github(action) => forge::run(context, output, Forge::GitHub, action),
         Action::Gitlab(action) => forge::run(context, output, Forge::GitLab, action),
@@ -322,6 +333,7 @@ fn require_plugin(context: &Context, action: &Action) -> Outcome {
         ("todo", matches!(action, Action::Todo(_))),
         ("quick", matches!(action, Action::Quick(_))),
         ("approval", matches!(action, Action::Approval(_))),
+        ("attention", matches!(action, Action::Waiting(_) | Action::Mute { .. } | Action::Ui(panel::Ui::Waiting))),
         ("files", matches!(action, Action::Files(_) | Action::File(_))),
         ("search", matches!(action, Action::Search(_))),
         ("git", matches!(action, Action::Git(_))),

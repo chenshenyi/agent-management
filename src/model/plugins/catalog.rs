@@ -26,7 +26,7 @@ const fn plugin(
     Plugin { id, title, description, tags, sources, requires: &[] }
 }
 
-pub const PLUGINS: [Plugin; 27] = [
+pub const PLUGINS: [Plugin; 29] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -302,6 +302,33 @@ pub const PLUGINS: [Plugin; 27] = [
             "src/cli/work/forge.rs",
         ],
     ),
+    plugin(
+        "attention",
+        msg("Waiting for you"),
+        msg(
+            "One list of everything waiting for you in all folders: sessions that need an answer, failed or finished, and items waiting for approval",
+        ),
+        &[msg("Left sidebar"), msg("Main area")],
+        &[
+            "src/actions/session/attention.rs",
+            "src/cli/work/waiting.rs",
+            "src/gui/main/monitors/attention.rs",
+            "src/model/session/marks.rs",
+            "ui/pages/waiting.slint",
+        ],
+    ),
+    Plugin {
+        requires: &["attention"],
+        ..plugin(
+            "notify",
+            msg("Notifications"),
+            msg(
+                "A macOS notification when a background session finishes, fails or needs an answer, or something new waits for approval, and the number on the Dock icon",
+            ),
+            &[msg("System")],
+            &["crates/notify/src/lib.rs"],
+        )
+    },
     plugin(
         "tracking",
         msg("Ahead and behind"),

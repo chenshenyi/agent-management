@@ -27,6 +27,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     theme::refresh(gui);
     completion::bind(window, gui);
     monitors::usage::bind(window, gui);
+    monitors::attention::bind(window, gui);
     filters::bind(window, gui);
     conversation::turns::bind(window, gui);
     drag::bind(window, gui);

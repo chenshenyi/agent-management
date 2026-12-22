@@ -7,4 +7,5 @@ pub mod inspect;
 pub mod quick;
 pub mod session;
 pub mod todo;
+pub mod waiting;
 pub mod workspace;

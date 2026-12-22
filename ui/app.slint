@@ -19,6 +19,7 @@ import { TreeDrag } from "pages/tree.slint";
 import { InspectorPanel } from "pages/inspector/panel.slint";
 import { ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, ExternalTab, Inspector, PastRow, ViewRow } from "pages/inspector/state.slint";
 import { ViewerPage } from "pages/viewer.slint";
+import { Waiting, WaitingPage, WaitingRow } from "pages/waiting.slint";
 import { LimitRow, Usage, UsagePage, UsageRow } from "pages/usage.slint";
 import { Extra, ExtraAction, StatusBar, System } from "pages/statusbar.slint";
 import { Chrome, TitleBar } from "pages/titlebar.slint";
@@ -33,7 +34,7 @@ import { QueuePick } from "pages/conversation/queued.slint";
 import { Conversation, TurnEntry } from "pages/conversation/turns.slint";
 import { MarkdownBlock, MarkdownColumn, Reply } from "pages/conversation/markdown.slint";
 
-export { TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
+export { Waiting, WaitingRow, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -52,7 +53,7 @@ export component AppWindow inherits Window {
     in property <string> busy;
     // 正在送出訊息的 session id；送出的狀態畫在按鈕上，不另外寫字
     in property <string> sending;
-    // 0 主畫面、1 設定頁、2 檔案畫面、3 用量
+    // 0 主畫面、1 設定頁、2 檔案畫面、3 用量、4 待處理總覽
     in-out property <int> page;
 
     callback select(string);
@@ -189,6 +190,10 @@ export component AppWindow inherits Window {
             rescan => {
                 root.rescan();
             }
+            waiting-open: root.page == 4;
+            waiting => {
+                root.page = root.page == 4 ? 0 : 4;
+            }
             settings-open: root.page == 1 && !Settings.in-plugins && Settings.section != "shortcuts";
             settings => {
                 root.settings();
@@ -281,6 +286,14 @@ export component AppWindow inherits Window {
                 }
 
                 if root.page == 3: UsagePage {
+                    width: parent.width;
+                    height: parent.height;
+                    close => {
+                        root.page = 0;
+                    }
+                }
+
+                if root.page == 4: WaitingPage {
                     width: parent.width;
                     height: parent.height;
                     close => {

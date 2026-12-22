@@ -19,6 +19,7 @@ mod ui;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
+use std::mem;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak as RcWeak};
 use std::sync::Arc;
@@ -39,7 +40,7 @@ use am_core::trf;
 use main::cards::{self, Chips};
 use main::conversation::{quote, reply, turns};
 use main::monitors::tracking::Tracking;
-use main::monitors::{approval, usage};
+use main::monitors::{approval, attention, usage};
 use main::{completion, events, external, view};
 use main::{features, filters};
 use ui::{AppWindow, Attach, Completion, Detail, Dialogs, Inspector, Place};
@@ -92,6 +93,7 @@ struct Gui {
     tracking: Arc<Tracking>,
     usage: Arc<usage::Monitor>,
     approvals: Arc<approval::Monitor>,
+    attention: attention::State,
     completion: completion::State,
     /// 設定頁正在改哪個資料夾的設定；`None` 是全域
     settings_target: RefCell<Option<PathBuf>>,
@@ -175,7 +177,9 @@ impl Gui {
         let search = Search { text, only, found: self.addons.filter.found() };
         let sender = self.frames.0.clone();
         let turns = Arc::clone(&self.turns);
+        let watching = self.window.upgrade().is_some_and(|window| attention::watching(&window));
         drop(thread::spawn(move || {
+            let selected = view::Selection { key: selected, watching };
             let frame = view::compute(&context, &snapshot, &collapsed, &search, selected, &turns);
             drop(sender.send(frame.map(|one| if settings { one.folders_only() } else { one })));
         }));
@@ -189,7 +193,7 @@ impl Gui {
         self.spent.set(self.started.get().map_or(Duration::ZERO, |started| started.elapsed()));
         // 算的期間選到別的就丟掉，重算
         match outcome {
-            Ok(frame) if !self.stale.replace(false) => {
+            Ok(mut frame) if !self.stale.replace(false) => {
                 let unchanged = *self.last_lines.borrow() == frame.lines;
                 let busy = frame.lines.iter().any(|line| line.running > 0 || line.attention > 0);
                 self.quiet.set(if unchanged && !busy { self.quiet.get().saturating_add(1) } else { 0 });
@@ -207,13 +211,15 @@ impl Gui {
                     if display.branch && tracked {
                         self.tracking.want(cards::tracking_targets(&frame));
                     }
+                    attention::update(self, &window, mem::take(&mut frame.waiting));
                     let tracking = tracked.then_some(&*self.tracking);
                     self.addons.set_targets(cards::external_targets(&frame));
                     self.addons.filter.set_targets(frame.all_targets.clone());
                     filters::fill(self);
                     let mut extra = self.addons.chips();
                     self.approvals.add_chips(&cards::places(&frame), &mut extra);
-                    let chips = Chips { display, tracking, extra: &extra };
+                    let quiet = mem::take(&mut frame.quiet);
+                    let chips = Chips { display, tracking, extra: &extra, quiet: &quiet };
                     let languages = self.languages.current(&self.context.borrow(), &window);
                     view::apply(&window, frame, &chips, &self.reply, &languages);
                 }
@@ -405,6 +411,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         tracking: Arc::default(),
         usage: Arc::default(),
         approvals: Arc::default(),
+        attention: attention::State::default(),
         completion: completion::State::default(),
         settings_target: RefCell::default(),
         addons,
@@ -422,16 +429,20 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         locale: locale::Applied::default(),
         restart: Cell::default(),
     });
-    bind(&window, &gui);
-    gui.seen.set(external::stamps(&gui));
+    start(&window, &gui, problem);
+    let _ticking = ticking(&gui);
+    window.run().map_err(failed)?;
+    finish(&gui, &window)
+}
+
+fn start(window: &AppWindow, gui: &Rc<Gui>, problem: Option<Problem>) {
+    bind(window, gui);
+    gui.seen.set(external::stamps(gui));
     gui.refresh();
     if let Some(problem) = problem {
         gui.say(&trf!("{problem}\nUsing the default settings for now.", problem));
     }
     gui.rescan();
-    let _ticking = ticking(&gui);
-    window.run().map_err(failed)?;
-    finish(&gui, &window)
 }
 
 /// 視窗關了：存設定頁打到一半的欄位；是按「重新啟動」關的就再開

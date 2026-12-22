@@ -146,6 +146,7 @@ dependencies = [
  "am-ime",
  "am-markdown",
  "am-market",
+ "am-notify",
  "am-plugin",
  "am-system",
  "am-theme",
@@ -322,6 +323,17 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
+]
+
+[[package]]
+name = "am-notify"
+version = "0.1.0"
+dependencies = [
+ "block2 0.5.1",
+ "objc2 0.5.3",
+ "objc2-app-kit 0.2.2",
+ "objc2-foundation 0.2.2",
+ "objc2-user-notifications",
 ]
 
 [[package]]

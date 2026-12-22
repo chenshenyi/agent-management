@@ -45,7 +45,7 @@ agent 要做需要確認的事（例：執行某個指令）時會停下來，se
 
 ![claude 要執行 npm install，等你按拒絕或允許這一次](../images/permission.png)
 
-按「允許這一次」或「拒絕」，命令列是 `approve`、`deny`。沒回答就一直停著（按停止取消），不會自己放行或拒絕，也沒有系統通知。
+按「允許這一次」或「拒絕」，命令列是 `approve`、`deny`。沒回答就一直停著（按停止取消），不會自己放行或拒絕；你在用別的 App 時會[跳通知](attention.md#通知)。
 
 哪些動作要問，照 Claude Code 的權限模式：`acceptEdits` 下改檔、`git status`、`ls` 不問。要少被問，用 `extra_args` 的 `--allowedTools` 放行，或改 `permission_mode`。
 這是預設的 `claude.when_denied = "ask"`；改成 `notice` 是直接拒絕、只提醒，`terminal` 是拒絕後自動開終端機接手。見 [設定](settings.md)。

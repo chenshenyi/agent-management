@@ -25,6 +25,8 @@ pub struct Chips<'data> {
     pub tracking: Option<&'data Tracking>,
     /// plugin 放在卡片上的小字：資料夾 → 一段段字
     pub extra: &'data BTreeMap<PathBuf, Vec<ChipText>>,
+    /// 關掉通知的 session（id）
+    pub quiet: &'data BTreeSet<String>,
 }
 
 /// 卡片第二行 plugin 放的小字
@@ -158,6 +160,7 @@ fn agent(line: &Line, chips: &Chips<'_>) -> AgentRow {
         state: state.map_or_default(State::label).into(),
         tone: state.map_or(0, tone),
         tag: line.tag.as_str().into(),
+        quiet: matches!(&line.item, Item::Session { id, .. } if chips.quiet.contains(id)),
     }
 }
 

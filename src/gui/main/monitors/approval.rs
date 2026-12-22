@@ -10,6 +10,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use slint::ComponentHandle as _;
 
+use crate::actions::session::attention::{self, Entry};
 use crate::actions::{Context, approval};
 use crate::gui::Gui;
 use crate::gui::addons::ChipText;
@@ -55,6 +56,16 @@ impl Monitor {
             }
             this.busy.store(false, Ordering::Release);
         }));
+    }
+
+    /// 讀過至少一次了
+    pub fn loaded(&self) -> bool {
+        self.read.lock().is_ok_and(|read| read.is_some())
+    }
+
+    /// 等著核可的項目，給待處理總覽
+    pub fn entries(&self) -> Vec<Entry> {
+        self.waiting.lock().map_or_default(|all| attention::approvals(&all))
     }
 
     /// 側欄卡片上的「待核可 N」：算在最裡面的那個 repo 或 worktree，不重複算在外層

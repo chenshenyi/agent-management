@@ -216,6 +216,24 @@ impl<'data> Builder<'data> {
     }
 }
 
+/// 一列的所有上層（`Item::key`）；`lines` 是全部展開的樹
+pub fn ancestors(lines: &[Line], key: &str) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    let Some(position) = lines.iter().position(|one| one.item.key() == key) else {
+        return found;
+    };
+    let mut depth = usize::MAX;
+    for line in lines.iter().take(position.saturating_add(1)).rev() {
+        if line.depth < depth {
+            if depth != usize::MAX {
+                found.insert(line.item.key());
+            }
+            depth = line.depth;
+        }
+    }
+    found
+}
+
 pub fn lines(
     snapshot: &Snapshot,
     workspace: &Workspace,
@@ -257,7 +275,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::PathBuf;
 
-    use super::{Snapshot, lines};
+    use super::{Line, Snapshot, ancestors, lines};
     use crate::model::session::{Session, State};
     use crate::model::workspace::Workspace;
     use crate::model::workspace::scan::{Kind, Node};
@@ -276,7 +294,7 @@ mod tests {
         (session, State::Done)
     }
 
-    fn drawn(collapsed: &[&str]) -> Vec<String> {
+    fn built(collapsed: &[&str]) -> Vec<Line> {
         let repository = |path: &str| Node { path: PathBuf::from(path), kind: Kind::Repository };
         let worktree = |path: &str, branch: &str| Worktree { path: PathBuf::from(path), branch: branch.to_owned() };
         let mut snapshot = Snapshot {
@@ -293,6 +311,10 @@ mod tests {
         let sessions = [session("child", "/w/web"), session("lost", "/elsewhere")];
         let collapsed: BTreeSet<String> = collapsed.iter().map(|&key| key.to_owned()).collect();
         lines(&snapshot, &workspace, &sessions, &collapsed)
+    }
+
+    fn drawn(collapsed: &[&str]) -> Vec<String> {
+        built(collapsed)
             .into_iter()
             .map(|line| format!("{}{}{}", "  ".repeat(line.depth), line.label, line.tag))
             .collect()
@@ -303,6 +325,14 @@ mod tests {
         let expected =
             ["r", "  api", "    feature", "      uiweb", "        child", "  web", "Other", "  lostelsewhere"];
         assert_eq!(drawn(&[]), expected);
+    }
+
+    #[test]
+    fn the_ancestors_of_a_row_are_the_ones_to_expand() {
+        let all = built(&[]);
+        let of = |key: &str| ancestors(&all, key).into_iter().collect::<Vec<_>>();
+        assert_eq!(of("session:child"), ["dir:/r", "dir:/r/api", "dir:/w/api", "dir:/w/web"]);
+        assert!(of("dir:/r").is_empty() && of("dir:/nowhere").is_empty());
     }
 
     #[test]

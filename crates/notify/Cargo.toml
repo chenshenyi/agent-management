@@ -1,0 +1,19 @@
+[package]
+name = "am-notify"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "macOS 的系統通知、Dock 圖示上的數字，與工作期間不讓系統放慢計時器"
+license = "MIT"
+publish = false
+
+[dependencies]
+# 系統通知要從 App 自己送出，點了才會回到這個 App；版本跟 winit 用的同一組
+objc2 = "0.5.3"
+block2 = "0.5.1"
+objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSBundle", "NSDictionary", "NSError", "NSProcessInfo", "NSSet", "NSString"] }
+objc2-app-kit = { version = "0.2.2", features = ["NSApplication", "NSDockTile", "NSResponder"] }
+objc2-user-notifications = { version = "0.2.2", default-features = false, features = ["std", "bitflags", "block2", "NSString_UserNotifications", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+
+[lints]
+workspace = true

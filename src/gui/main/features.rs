@@ -2,8 +2,9 @@
 
 use slint::ComponentHandle as _;
 
-use super::super::ui::Features;
+use super::super::ui::{AppWindow, Features};
 use super::super::{Gui, addons};
+use super::monitors::attention::PAGE;
 
 pub fn apply(gui: &Gui) {
     let Some(window) = gui.window.upgrade() else {
@@ -26,12 +27,28 @@ pub fn apply(gui: &Gui) {
             "gitlab",
             "quick",
             "approval",
+            "attention",
         ]
         .map(|id| config.enabled(id));
         (flags, config.enabled("awake"))
     };
-    let [files, search, git, ai_commit, todo, snapshots, past, quote, markdown, usage, github, gitlab, quick, approval] =
-        flags;
+    let [
+        files,
+        search,
+        git,
+        ai_commit,
+        todo,
+        snapshots,
+        past,
+        quote,
+        markdown,
+        usage,
+        github,
+        gitlab,
+        quick,
+        approval,
+        attention,
+    ] = flags;
     let features = window.global::<Features<'_>>();
     features.set_files(files);
     features.set_search(search);
@@ -47,6 +64,15 @@ pub fn apply(gui: &Gui) {
     features.set_gitlab(gitlab);
     features.set_quick(quick);
     features.set_approval(approval);
+    features.set_attention(attention);
+    leave(gui, &window, attention, awake);
+}
+
+/// 移除之後收掉還開著的
+fn leave(gui: &Gui, window: &AppWindow, attention: bool, awake: bool) {
+    if !attention && window.get_page() == PAGE {
+        window.set_page(0);
+    }
     if !awake {
         // 移除後放開 `caffeinate`
         addons::act(gui, "awake", "off");

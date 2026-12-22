@@ -53,6 +53,8 @@ pub enum Ui {
     Restart,
     /// Open the usage page
     Usage,
+    /// Open the list of everything waiting for you
+    Waiting,
     /// Set the sidebar filters (`repos`, `sessions`, `todo`, `todo:<type>`, `plugin:<name>`); none clears them
     Filter { keys: Vec<String> },
     /// Go to a turn of the current session's conversation; the latest when omitted
@@ -160,6 +162,7 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
         Ui::Pick { off } => Command::Pick { on: !off },
         Ui::Restart => Command::Restart,
         Ui::Usage => Command::Usage,
+        Ui::Waiting => Command::Waiting,
         Ui::Filter { keys } => Command::Filter { keys },
         Ui::Turn { page } => Command::Turn { page },
         Ui::Compose { text } => Command::Compose { text },

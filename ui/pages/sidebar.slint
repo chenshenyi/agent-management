@@ -5,6 +5,8 @@ import { TextField } from "../controls/field.slint";
 import { Inspector } from "inspector/state.slint";
 import { FilterButton } from "filters.slint";
 import { TreeRow } from "tree.slint";
+import { Features } from "features.slint";
+import { WaitingEntry } from "waiting.slint";
 
 component Measured inherits Text {
     x: 0;
@@ -49,6 +51,8 @@ export component Sidebar inherits Rectangle {
     callback expand(string, bool);
     callback add-root();
     callback rescan();
+    callback waiting();
+    in property <bool> waiting-open;
     callback settings();
     in property <bool> settings-open;
     callback plugins();
@@ -151,6 +155,13 @@ export component Sidebar inherits Rectangle {
             }
             FilterButton {
                 y: (parent.height - self.height) / 2;
+            }
+        }
+
+        if Features.attention: WaitingEntry {
+            checked: root.waiting-open;
+            clicked => {
+                root.waiting();
             }
         }
 

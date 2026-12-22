@@ -140,6 +140,8 @@ pub enum Command {
     Restart,
     /// 打開用量頁
     Usage,
+    /// 打開待處理總覽
+    Waiting,
     /// 側欄的篩選換成這幾個（空的是清掉）
     Filter {
         keys: Vec<String>,

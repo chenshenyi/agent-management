@@ -1,0 +1,196 @@
+// 待處理總覽：所有資料夾裡等著使用者的事，點了跳過去
+
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton } from "../controls/button.slint";
+import { Card } from "../controls/card.slint";
+import { Caption } from "../controls/field.slint";
+import { PathText } from "../controls/path.slint";
+
+export struct WaitingRow {
+    // 這一次的代號（同一個 session 再做完一次是另一件事）
+    event: string,
+    kind: string,
+    label: string,
+    title: string,
+    place: string,
+    time: string,
+    // 看過了，還沒處理
+    seen: bool,
+    // 能標成看過的：要回答的與等待核可的處理了才會消失
+    dismissible: bool,
+}
+
+export global Waiting {
+    in property <[WaitingRow]> rows;
+    // 還沒看過、也沒有靜音的有幾項
+    in property <int> count;
+    callback open(string);
+    callback dismiss(string);
+    callback dismiss-all();
+}
+
+// 側欄上的入口；數字是還沒看過的有幾項
+export component WaitingEntry inherits Rectangle {
+    in property <bool> checked;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: @tr("Waiting for you");
+    accessible-description: Waiting.count;
+    accessible-action-default => { root.clicked(); }
+    height: Theme.control-height;
+    border-radius: Theme.radius;
+    background: root.checked ? Theme.selection : touch.has-hover ? Theme.control : transparent;
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+        Icon {
+            icon: @image-url("../icons/todo.svg");
+            tint: Waiting.count > 0 ? Theme.accent : Theme.secondary;
+            size: 14px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: @tr("Waiting for you");
+            color: Theme.text;
+            font-size: Theme.font-body;
+            font-weight: 500;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if Waiting.count > 0: Rectangle {
+            width: max(20px, number.preferred-width + 12px);
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.height / 2;
+            background: Theme.accent;
+            number := Text {
+                text: Waiting.count;
+                color: Theme.on-accent;
+                font-size: Theme.font-small;
+                font-weight: 600;
+            }
+        }
+    }
+}
+
+component Entry inherits Rectangle {
+    in property <WaitingRow> entry;
+    private property <bool> urgent: root.entry.kind == "asking" || root.entry.kind == "needs_approval" || root.entry.kind == "failed";
+    height: 60px;
+    accessible-role: button;
+    accessible-label: root.entry.label + " " + root.entry.title;
+    accessible-action-default => { Waiting.open(root.entry.event); }
+    card := Card {
+        height: 54px;
+        background: touch.has-hover ? Theme.control : Theme.card;
+        opacity: root.entry.seen ? 0.65 : 1;
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Waiting.open(root.entry.event); }
+        }
+        HorizontalLayout {
+            padding-left: Theme.space-l;
+            padding-right: 8px;
+            spacing: 12px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 3px;
+                horizontal-stretch: 1;
+                Text {
+                    text: root.entry.title;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    font-weight: 500;
+                    overflow: elide;
+                }
+                PathText {
+                    text: root.entry.place;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 3px;
+                horizontal-stretch: 0;
+                Text {
+                    text: root.entry.label;
+                    color: root.urgent ? Theme.warning : Theme.secondary;
+                    font-size: Theme.font-small;
+                    font-weight: 600;
+                    horizontal-alignment: right;
+                }
+                if root.entry.time != "": Text {
+                    text: root.entry.time;
+                    color: Theme.tertiary;
+                    font-size: Theme.font-small;
+                    horizontal-alignment: right;
+                }
+            }
+            Rectangle {
+                width: 28px;
+                horizontal-stretch: 0;
+                if root.entry.dismissible && !root.entry.seen: IconButton {
+                    icon: @image-url("../icons/check.svg");
+                    label: @tr("Mark as seen");
+                    y: (parent.height - self.height) / 2;
+                    clicked => { Waiting.dismiss(root.entry.event); }
+                }
+            }
+        }
+    }
+}
+
+export component WaitingPage inherits Rectangle {
+    callback close();
+    VerticalLayout {
+        width: min(parent.width, Theme.page-width);
+        height: parent.height;
+        x: (parent.width - self.width) / 2;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("Waiting for you");
+                color: Theme.text;
+                font-size: Theme.font-title;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+            ActionButton {
+                text: @tr("Mark all as seen");
+                kind: ButtonStyle.ghost;
+                enabled: Waiting.count > 0;
+                clicked => { Waiting.dismiss-all(); }
+            }
+            IconButton {
+                icon: @image-url("../icons/close.svg");
+                label: @tr("Close");
+                y: (parent.height - self.height) / 2;
+                clicked => { root.close(); }
+            }
+        }
+        Caption {
+            text: @tr("Sessions that need an answer, failed, or finished since you last looked, and items waiting for approval, from every folder.");
+            wrap: word-wrap;
+        }
+        if Waiting.rows.length == 0: Text {
+            text: @tr("Nothing is waiting for you.");
+            color: Theme.secondary;
+            vertical-stretch: 1;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if Waiting.rows.length > 0: ListView {
+            vertical-stretch: 1;
+            for row in Waiting.rows: Entry {
+                entry: row;
+            }
+        }
+    }
+}

@@ -1,5 +1,6 @@
 //! 視窗事件 → `actions/`。
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -14,12 +15,30 @@ use crate::actions::session::open;
 use crate::actions::{Context, session, worktree};
 use crate::model::session::Session;
 use crate::model::session::State;
-use crate::model::workspace::tree::Item;
+use crate::model::session::marks;
+use crate::model::workspace::tree::{self, Item};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
 pub const DIRECTORY_PREFIX: &str = "dir:";
+
+pub fn session_key(id: &str) -> String {
+    Item::Session { id: id.to_owned(), state: State::Idle }.key()
+}
+
+/// 選到一列，收合中的上層都打開，側欄才看得到它
+pub fn reveal(gui: &Gui, key: &str) {
+    let ancestors = {
+        let context = gui.context.borrow();
+        let sessions =
+            context.store.list().unwrap_or_default().into_iter().map(|one| (one, State::Idle)).collect::<Vec<_>>();
+        let workspace = context.workspace.load().unwrap_or_default();
+        tree::ancestors(&tree::lines(&gui.snapshot.borrow(), &workspace, &sessions, &BTreeSet::new()), key)
+    };
+    gui.collapsed.borrow_mut().retain(|one| !ancestors.contains(one));
+    gui.select_now(key);
+}
 
 /// 顯示動作的結果（失敗原因），回傳成功時的值
 pub fn report<T>(gui: &Gui, outcome: Outcome<T>) -> Option<T> {
@@ -217,6 +236,13 @@ pub fn toggle(gui: &Gui, key: &str) {
     gui.refresh();
 }
 
+fn mute(gui: &Gui, on: bool) {
+    if let Some(session) = selected_session(gui) {
+        let outcome = marks::set_quiet(&gui.context.borrow().store, &session.id, on);
+        report(gui, outcome);
+    }
+}
+
 /// 側欄右鍵選單的動作：先選到那一列，再做跟按鈕一樣的事
 fn row_action(gui: &Gui, key: &str, name: &str) {
     gui.select_now(key);
@@ -227,6 +253,7 @@ fn row_action(gui: &Gui, key: &str, name: &str) {
         "new-worktree" => window.invoke_new_worktree(),
         "remove-worktree" => window.invoke_remove_worktree(),
         "rename" => dialogs::open_rename(gui, &window),
+        "mute" | "unmute" => mute(gui, name == "mute"),
         "open-folder" => inspector::open_folder(gui),
         "copy-path" => inspector::copy_folder_path(gui),
         "remove-root" => remove_root(gui),

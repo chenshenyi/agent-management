@@ -11,7 +11,7 @@ use std::time::SystemTime;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use super::{Exit, Mode, Session, State};
+use super::{Exit, Mode, Session, State, marks};
 use am_chat::approval;
 use am_core::locale::tr;
 use am_core::lock::{self, Held};
@@ -230,6 +230,11 @@ impl Store {
     pub fn exit(&self, id: &str) -> Outcome<Option<Exit>> {
         let mut memo = self.memo.lock().unwrap_or_else(PoisonError::into_inner);
         remembered(&mut memo.exits, &self.state_directory(id).join(EXIT))
+    }
+
+    /// 最近一段是什麼時候結束的
+    pub fn ended(&self, id: &str) -> Option<SystemTime> {
+        marks::modified(&self.state_directory(id).join(EXIT))
     }
 
     /// 給人看的說明：背景執行拒絕了哪些動作、要怎麼處理；沒有被拒絕的動作是空的

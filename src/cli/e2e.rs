@@ -9,6 +9,8 @@ mod market_e2e;
 mod scan_e2e;
 #[cfg(test)]
 mod terminal_e2e;
+#[cfg(test)]
+mod waiting_e2e;
 
 #[cfg(test)]
 mod end_to_end {

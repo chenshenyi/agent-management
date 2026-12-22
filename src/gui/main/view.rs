@@ -13,17 +13,19 @@ use super::super::ui::{AppWindow, Detail, Inspector, Place, QueuedMessage};
 use super::cards::{self, Chips};
 use super::conversation::reply;
 use super::conversation::turns::{self, Conversations, Page};
-use super::events::DIRECTORY_PREFIX;
+use super::events::{DIRECTORY_PREFIX, session_key};
 use super::queue as waiting;
 use crate::actions::Context;
 use crate::actions::config as actions;
 use crate::actions::filter::{self, Search};
 use crate::actions::session::approval;
+use crate::actions::session::attention::{self, Entry, Kind};
 use crate::actions::usage;
 use crate::gui::highlight::Languages;
 use crate::model::session::Session;
 use crate::model::session::State;
 use crate::model::session::claude;
+use crate::model::session::marks;
 use crate::model::session::queue;
 use crate::model::workspace::Workspace;
 use crate::model::workspace::tree::{self, Item, Line, Snapshot};
@@ -102,6 +104,32 @@ pub struct Frame {
     detail: Option<Shown>,
     /// 篩選前全部的 repo 與 worktree（plugin 的篩選問的是這些）
     pub all_targets: Vec<Target>,
+    /// 等著使用者的 session
+    pub waiting: Vec<Entry>,
+    /// 關掉通知的 session（id）
+    pub quiet: BTreeSet<String>,
+}
+
+/// 側欄選到的列
+pub struct Selection {
+    pub key: String,
+    /// 使用者正看著它：結果出來就算看過
+    pub watching: bool,
+}
+
+/// 等著使用者的 session；正在看的那一個標成看過
+fn waiting_sessions(context: &Context, sessions: &[(Session, State)], shown: &Selection) -> Outcome<Vec<Entry>> {
+    let mut found = attention::sessions(context, sessions)?;
+    let watched = found
+        .iter()
+        .position(|one| shown.watching && !one.seen && one.kind != Kind::Asking && shown.key == session_key(&one.id));
+    if let Some(entry) = watched.map(|index| found.remove(index)) {
+        marks::mark_seen(&context.store, &entry.id)?;
+        if entry.kind != Kind::Done {
+            found.push(Entry { seen: true, ..entry });
+        }
+    }
+    Ok(found)
 }
 
 struct Shown {
@@ -159,7 +187,7 @@ pub fn compute(
     snapshot: &Arc<Snapshot>,
     collapsed: &BTreeSet<String>,
     search: &Search,
-    selected: String,
+    selection: Selection,
     conversations: &Conversations,
 ) -> Outcome<Frame> {
     let mut sessions = Vec::new();
@@ -167,6 +195,10 @@ pub fn compute(
         let state = context.store.state(&session.id)?;
         sessions.push((session, state));
     }
+    let waiting = waiting_sessions(context, &sessions, &selection)?;
+    let selected = selection.key;
+    let ids = sessions.iter().map(|(one, _)| &one.id);
+    let quiet = ids.filter(|id| marks::quiet(&context.store, id)).cloned().collect();
     let workspace = context.workspace.load()?;
     // 搜尋時全部展開，符合的藏在收合的資料夾裡也找得到
     let searching = !search.is_empty();
@@ -210,7 +242,7 @@ pub fn compute(
     } else {
         None
     };
-    Ok(Frame { lines, roots: workspace.roots, selected, detail, all_targets })
+    Ok(Frame { lines, roots: workspace.roots, selected, detail, all_targets, waiting, quiet })
 }
 
 /// 把算好的結果放上視窗。不碰表單，輸入到一半不會被重設
@@ -233,10 +265,6 @@ pub fn apply(
     let mut detail = frame.detail.map_or_default(detail);
     detail.queued = waiting::keep(window, &detail.id, queued);
     window.set_detail(detail);
-}
-
-fn session_key(id: &str) -> String {
-    Item::Session { id: id.to_owned(), state: State::Idle }.key()
 }
 
 /// 選取或重新掃描後填一次資料夾頁；回傳「掛在」各選項代表的父節點
