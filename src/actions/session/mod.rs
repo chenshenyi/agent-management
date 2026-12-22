@@ -4,6 +4,7 @@ pub mod approval;
 pub mod open;
 pub mod past;
 pub mod queue;
+pub mod report;
 pub mod run;
 
 use std::env;

@@ -1,5 +1,6 @@
 //! 除錯用的「點選標記」：開著時點畫面上任何位置就標記那裡、查出那裡有哪些元件，
-//! 輸入想做的調整後，連同位置與元件整理成一段文字，放進剪貼簿（選到 session 時也放進它的輸入框），貼給 agent 就知道要改哪裡。
+//! 輸入想做的調整後，連同位置與元件整理成一段文字，直接送給開發本程式的 session（`actions/session/report.rs`）；
+//! 送不出去就放進剪貼簿。
 //! 開關：Cmd+Option+D、命令列 `ui pick`；Esc 離開。元件靠除錯資訊找到（`build.rs`）。
 
 use std::cell::Cell;
@@ -10,8 +11,8 @@ use slint::ComponentHandle as _;
 use slint::winit_030::winit::event::{ElementState, WindowEvent};
 use slint::winit_030::winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 
-use crate::gui::main::conversation::quote;
-use crate::gui::main::events::selected_session;
+use crate::actions::Context;
+use crate::actions::session::{self, Launch};
 use crate::gui::ui::{AppWindow, Pick};
 use crate::gui::{Gui, inspector};
 
@@ -117,6 +118,32 @@ fn report(window: &AppWindow, selected: &str, note: &str) -> String {
     )
 }
 
+fn say_result(gui: &Gui, text: &str) {
+    if let Some(window) = gui.window.upgrade() {
+        window.global::<Pick<'_>>().set_result(text.into());
+    }
+}
+
+/// 在背景送出；失敗把文字留在剪貼簿，打的字才不會白費
+fn deliver(gui: &Gui, text: String) {
+    let kept = text.clone();
+    let work = move |context: &Context| session::report::send(context, &text);
+    gui.spawn("送出中…", work, move |done, outcome| match outcome {
+        Ok((found, launch)) => {
+            let how = match launch {
+                Launch::Queued => "agent 還在跑，已排隊給",
+                Launch::Untrusted => "資料夾還沒信任過，改在終端機開啟：",
+                Launch::Background | Launch::Terminal => "已送給",
+            };
+            say_result(done, &format!("{how}「{}」", found.title));
+        }
+        Err(problem) => {
+            inspector::copy_text(done, &kept);
+            say_result(done, &format!("送不出去：{problem}（內容已複製到剪貼簿）"));
+        }
+    });
+}
+
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let pick = window.global::<Pick<'_>>();
     let weak = window.as_weak();
@@ -139,14 +166,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             return;
         }
         let selected = submitting.selected.borrow().clone();
-        let text = report(&shown, &selected, &note);
-        inspector::copy_text(&submitting, &text);
-        let mut result = "已複製到剪貼簿".to_owned();
-        if selected_session(&submitting).is_some() {
-            quote::compose(&submitting, &text);
-            result.push_str("，也放進輸入框");
-        }
-        shown.global::<Pick<'_>>().set_result(result.into());
+        deliver(&submitting, report(&shown, &selected, &note));
     });
     let cancelling = Rc::clone(gui);
     pick.on_cancel(move || set(&cancelling, false));

@@ -104,6 +104,8 @@ enum Action {
         #[arg(long)]
         title: Option<String>,
     },
+    /// 把一段回報送給開發本程式的 session（點選標記的「送出」）：本程式 repo 第一個 worktree 最上面的 session
+    Report { text: String },
     /// 改 session 的標題
     Rename { id: String, title: String },
     /// 設定這個 session 自己的模型與 effort（空字串清掉、改回設定；下一次啟動才生效）；不帶旗標只列出目前的
@@ -233,6 +235,7 @@ pub fn run(cli: Cli) -> Outcome {
         Action::History { dir, limit } => session::history(&context, output, dir, limit),
         Action::Forget { id, dir } => session::forget(&context, &id, dir),
         Action::Adopt { id, dir, title } => session::adopt(&context, output, &id, dir, title.as_deref()),
+        Action::Report { text } => session::report(&context, output, &text),
         Action::Rename { id, title } => session::rename(&context, output, &id, &title),
         Action::Snapshots { id } => session::snapshots(&context, output, &id),
         Action::Options { id, model, effort } => {
@@ -282,6 +285,7 @@ fn require_plugin(context: &Context, action: &Action) -> Outcome {
         ("files", matches!(action, Action::Files(_) | Action::File(_))),
         ("search", matches!(action, Action::Search(_))),
         ("git", matches!(action, Action::Git(_))),
+        ("pick", matches!(action, Action::Report { .. })),
         ("mr", matches!(action, Action::Mr { .. })),
         ("forge", matches!(action, Action::Forge { .. })),
         ("usage", matches!(action, Action::Usage { .. })),

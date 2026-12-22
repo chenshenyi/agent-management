@@ -45,6 +45,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | AI 產生 commit message | `git message`（只印出來） | `{message}` |
 | 在中間欄看 commit、切換顯示 | `ui commit <hash>`、`ui search-view list｜tree`、`ui changes-view list｜tree`、`ui section changes｜history｜conflicts｜staged｜unstaged [--collapse]`（`changes` 是衝突、已暫存、改動三區）、`ui split <百分比>`、`ui display branch｜agent｜mr [--hide]`、`ui wrap [--off]` | |
 | 除錯用的點選標記（Cmd+Option+D） | `ui pick [--off]` | |
+| 點選標記卡片的「送出」：送給本程式 repo 第一個 worktree 最上面的 session | `report <文字>` | `{id, title}` |
 | 用 App 開啟檔案 | `open-file <路徑>` | |
 | 拖曳側欄邊緣調整寬度 | `ui width left｜right <像素>`（左 200～520、右 260～640） | |
 | 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜todo｜forge`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]` | |

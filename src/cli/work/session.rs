@@ -330,3 +330,15 @@ pub fn run(context: &Context, id: &str) -> Outcome {
 pub fn attach(context: &Context, id: &str) -> Outcome {
     terminal::attach(context, id)
 }
+
+/// 把回報送給開發本程式的 session
+pub fn report(context: &Context, output: Output, text: &str) -> Outcome {
+    let (session, launch) = session::report::send(context, text)?;
+    let line = match launch {
+        Launch::Queued => format!("agent 還在跑，已排隊給「{}」", session.title),
+        Launch::Untrusted => format!("資料夾還沒信任過，改在終端機開啟「{}」", session.title),
+        Launch::Background | Launch::Terminal => format!("已送給「{}」", session.title),
+    };
+    output.emit(&json!({ "id": session.id, "title": session.title }), &[line]);
+    Ok(())
+}
