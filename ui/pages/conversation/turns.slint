@@ -33,7 +33,7 @@ export global Conversation {
 component TurnRow inherits Rectangle {
     in property <TurnEntry> entry;
     callback picked();
-    background: touch.has-hover ? Theme.control : root.entry.number == Conversation.current + 1 ? Theme.selection : transparent;
+    background: touch.has-hover ? Theme.hover : root.entry.number == Conversation.current + 1 ? Theme.selection : transparent;
     border-radius: Theme.radius-small;
     accessible-role: button;
     accessible-label: root.entry.text;
@@ -116,6 +116,7 @@ export component Pager inherits HorizontalLayout {
 }
 
 export component Question inherits Card {
+    background: Theme.message;
     VerticalLayout {
         padding: 16px;
         spacing: 8px;

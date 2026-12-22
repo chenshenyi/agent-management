@@ -5,6 +5,10 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 pub mod contrast;
+mod names;
+
+pub use names::TOKENS;
+use names::{DERIVED, RETIRED};
 
 use am_core::locale::tr;
 use am_core::trf;
@@ -15,60 +19,6 @@ pub const DEFAULT: &str = include_str!("../default.toml");
 
 /// 主題檔最大多少
 const MAX_BYTES: usize = 16 * 1024;
-
-/// 全部可以換的顏色名稱；`ui/theme.slint` 的 `Colors` 與這裡一一對應（程式裡有測試）
-pub const TOKENS: [&str; 50] = [
-    "window",
-    "sidebar",
-    "card",
-    "card-hover",
-    "guide",
-    "control",
-    "control-hover",
-    "field",
-    "border",
-    "text",
-    "secondary",
-    "tertiary",
-    "input",
-    "input-border",
-    "placeholder",
-    "switch-off",
-    "brand",
-    "card-shadow",
-    "syntax-keyword",
-    "syntax-text",
-    "syntax-comment",
-    "syntax-number",
-    "syntax-type",
-    "syntax-function",
-    "inline-code",
-    "accent",
-    "accent-soft",
-    "on-accent",
-    "selection",
-    "selection-text",
-    "accent-muted",
-    "link",
-    "focus",
-    "warning",
-    "warning-soft",
-    "danger",
-    "danger-soft",
-    "success",
-    "success-soft",
-    "scrim",
-    "popup-shadow",
-    "git-modified",
-    "git-added",
-    "git-untracked",
-    "git-deleted",
-    "git-renamed",
-    "git-conflict",
-    "diff-added",
-    "diff-removed",
-    "match-background",
-];
 
 /// 紅、綠、藍、透明度
 pub type Rgba = [u8; 4];
@@ -113,6 +63,9 @@ pub fn parse_color(text: &str) -> Result<Rgba, String> {
 fn colors(table: &BTreeMap<String, String>, mode: &str) -> Result<BTreeMap<String, Rgba>, String> {
     let mut found = BTreeMap::new();
     for (name, text) in table {
+        if RETIRED.contains(&name.as_str()) {
+            continue;
+        }
         if !TOKENS.contains(&name.as_str()) {
             return Err(trf!("[{mode}] no such color name: {name}", mode, name));
         }
@@ -122,19 +75,6 @@ fn colors(table: &BTreeMap<String, String>, mode: &str) -> Result<BTreeMap<Strin
         );
     }
     Ok(found)
-}
-
-/// 重點色分三級：主要動作（`accent`、`on-accent`）最強，選取（`selection`、`selection-text`）次之，
-/// 輔助（`accent-muted` 圖示、`link`、`focus` 外框）最輕。主題沒寫這幾個、但寫了自己的 `accent` 時，
-/// 照自己的 `accent` 推出來（`selection-text` 照自己的 `text`），不會混進預設主題的藍
-fn derived(name: &str, accent: Rgba, soft: Option<Rgba>) -> Option<Rgba> {
-    let with_alpha = |alpha: u8| [accent[0], accent[1], accent[2], alpha];
-    match name {
-        "selection" => Some(soft.unwrap_or_else(|| with_alpha(0x33))),
-        "link" | "focus" => Some(accent),
-        "accent-muted" => Some(with_alpha(0xb0)),
-        _ => None,
-    }
 }
 
 impl Theme {
@@ -164,18 +104,16 @@ impl Theme {
     #[must_use]
     pub fn over(&self, base: &Self) -> Self {
         let fill = |mine: &BTreeMap<String, Rgba>, theirs: &BTreeMap<String, Rgba>| {
-            let mut all = theirs.clone();
-            if let Some(accent) = mine.get("accent") {
-                for name in TOKENS {
-                    if let Some(found) = derived(name, *accent, mine.get("accent-soft").copied()) {
-                        all.insert(name.to_owned(), found);
-                    }
+            let mut own = mine.clone();
+            for (name, parent, change) in DERIVED {
+                if !own.contains_key(name)
+                    && let Some(found) = own.get(parent).copied()
+                {
+                    own.insert(name.to_owned(), change.apply(found));
                 }
             }
-            if let Some(text) = mine.get("text") {
-                all.insert("selection-text".to_owned(), *text);
-            }
-            all.extend(mine.iter().map(|(name, color)| (name.clone(), *color)));
+            let mut all = theirs.clone();
+            all.extend(own);
             all
         };
         Self { name: self.name.clone(), dark: fill(&self.dark, &base.dark), light: fill(&self.light, &base.light) }

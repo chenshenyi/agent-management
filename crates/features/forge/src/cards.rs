@@ -40,10 +40,10 @@ pub struct Cards {
 /// 這個狀態在卡片上的語意色
 const fn tone(state: MrState) -> &'static str {
     match state {
-        MrState::Open => "success",
-        MrState::Draft => "muted",
-        MrState::Merged => "accent",
-        MrState::Closed => "danger",
+        MrState::Open => "mr-open",
+        MrState::Draft => "mr-draft",
+        MrState::Merged => "mr-merged",
+        MrState::Closed => "mr-closed",
     }
 }
 
@@ -157,10 +157,10 @@ mod tests {
         assert_eq!(
             shown,
             [
-                ("/a", "#7 Open", "success"),
-                ("/b", "#7 Draft", "muted"),
-                ("/c", "#7 Merged", "accent"),
-                ("/d", "#7 Closed", "danger"),
+                ("/a", "#7 Open", "mr-open"),
+                ("/b", "#7 Draft", "mr-draft"),
+                ("/c", "#7 Merged", "mr-merged"),
+                ("/d", "#7 Closed", "mr-closed"),
             ]
         );
         assert_eq!(missing, [("/new".to_owned(), "x".to_owned())]);

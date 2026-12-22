@@ -91,14 +91,14 @@ export component Select inherits Rectangle {
         Text {
             horizontal-stretch: 1;
             text: root.current-value == "" ? root.placeholder : root.current-value;
-            color: !root.enabled ? Theme.tertiary : root.current-value == "" ? Theme.placeholder : Theme.text;
+            color: !root.enabled ? Theme.disabled : root.current-value == "" ? Theme.placeholder : Theme.text;
             font-size: Theme.font-body;
             vertical-alignment: center;
             overflow: elide;
         }
         Icon {
             icon: @image-url("../icons/chevron-down.svg");
-            tint: root.enabled ? Theme.secondary : Theme.tertiary;
+            tint: root.enabled ? Theme.icon : Theme.disabled;
             size: 12px;
             y: (parent.height - self.height) / 2;
         }

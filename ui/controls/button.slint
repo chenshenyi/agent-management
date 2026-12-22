@@ -7,7 +7,7 @@ component Dot inherits Rectangle {
     width: 7px;
     height: 7px;
     border-radius: self.height / 2;
-    background: Theme.danger;
+    background: Theme.badge;
 }
 
 export component Icon inherits Image {
@@ -45,16 +45,16 @@ export component ActionButton inherits Rectangle {
     // 停用時一律灰字（主要、危險按鈕再加灰底），不靠透明度：只調透明度的話深色模式下藍字、藍底仍然很顯眼，看不出不能按
     private property <bool> filled: kind == ButtonStyle.primary || kind == ButtonStyle.danger;
     background: !enabled ? (filled || kind == ButtonStyle.normal ? Theme.field : transparent)
-        : kind == ButtonStyle.primary ? (touch.pressed ? Theme.accent.darker(0.15) : Theme.accent)
+        : kind == ButtonStyle.primary ? (touch.has-hover ? Theme.accent-hover : Theme.accent)
         : kind == ButtonStyle.danger ? (touch.has-hover ? Theme.danger-soft.with-alpha(0.25) : Theme.danger-soft)
-        : kind == ButtonStyle.ghost ? (root.checked ? Theme.selection : touch.has-hover ? Theme.control : transparent)
-        : (touch.has-hover ? Theme.control-hover : Theme.control);
+        : kind == ButtonStyle.ghost ? (root.checked ? Theme.selection : touch.has-hover ? Theme.hover : transparent)
+        : (touch.has-hover ? Theme.button-hover : Theme.button);
     animate background { duration: 100ms; }
-    private property <color> foreground: !enabled ? Theme.tertiary
+    private property <color> foreground: !enabled ? Theme.disabled
         : kind == ButtonStyle.primary ? Theme.on-accent
         : kind == ButtonStyle.danger ? Theme.danger
         : kind == ButtonStyle.ghost ? (root.checked ? Theme.selection-text : Theme.secondary)
-        : Theme.text;
+        : Theme.button-text;
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 14px;
@@ -95,20 +95,20 @@ export component NavButton inherits Rectangle {
     accessible-action-default => { if root.enabled { root.clicked(); } }
     height: Theme.control-compact;
     border-radius: Theme.radius-small;
-    background: root.enabled && touch.has-hover ? Theme.control : transparent;
+    background: root.enabled && touch.has-hover ? Theme.hover : transparent;
     HorizontalLayout {
         padding-left: 8px;
         padding-right: 10px;
         spacing: 6px;
         Icon {
             icon: root.icon;
-            tint: root.enabled ? Theme.secondary : Theme.tertiary;
+            tint: root.enabled ? Theme.icon : Theme.disabled;
             size: 13px;
             y: (parent.height - self.height) / 2;
         }
         Text {
             text: root.text;
-            color: root.enabled ? Theme.text : Theme.tertiary;
+            color: root.enabled ? Theme.text : Theme.disabled;
             font-size: Theme.font-small;
             font-weight: 500;
             vertical-alignment: center;
@@ -144,7 +144,7 @@ export component TabButton inherits Rectangle {
         height: min(parent.height, Theme.control-compact);
         y: (parent.height - self.height) / 2;
         border-radius: Theme.radius-small;
-        background: root.checked ? Theme.selection : touch.has-hover ? Theme.control : transparent;
+        background: root.checked ? Theme.tab-selected : touch.has-hover ? Theme.hover : transparent;
     }
     HorizontalLayout {
         padding-left: root.icon-only ? (Theme.control-compact - 13px) / 2 : 8px;
@@ -152,13 +152,13 @@ export component TabButton inherits Rectangle {
         spacing: 4px;
         Icon {
             icon: root.icon;
-            tint: root.checked ? Theme.selection-text : Theme.secondary;
+            tint: root.checked ? Theme.tab-selected-text : Theme.icon;
             size: 13px;
             y: (parent.height - self.height) / 2;
         }
         if !root.icon-only: Text {
             text: root.text;
-            color: root.checked ? Theme.selection-text : Theme.secondary;
+            color: root.checked ? Theme.tab-selected-text : Theme.secondary;
             font-size: Theme.font-small;
             font-weight: 500;
             vertical-alignment: center;
@@ -230,7 +230,7 @@ export component IconButton inherits Rectangle {
     background: root.checked ? Theme.selection : root.enabled && touch.has-hover ? Theme.card-hover : transparent;
     Icon {
         icon: root.icon;
-        tint: !root.enabled ? Theme.tertiary : root.checked ? Theme.selection-text : Theme.secondary;
+        tint: !root.enabled ? Theme.disabled : root.checked ? Theme.selection-text : Theme.icon;
         size: 15px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;

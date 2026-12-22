@@ -11,7 +11,7 @@ component ChoiceLine inherits Rectangle {
     in property <ChoiceRow> choice;
     height: 40px;
     border-radius: Theme.radius-small;
-    background: touch.has-hover ? Theme.control : transparent;
+    background: touch.has-hover ? Theme.hover : transparent;
     accessible-role: button;
     accessible-label: root.choice.text;
     accessible-action-default => { Dialogs.chosen(root.choice.id); }

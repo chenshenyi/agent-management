@@ -30,9 +30,9 @@ fn login(value: &Value) -> String {
 fn request(value: &Value) -> Entry {
     let draft = value.get("isDraft").and_then(Value::as_bool).unwrap_or_default();
     let (note, tone) = match (text(value, "state").as_str(), draft) {
-        ("MERGED", _) => (tr("Merged").to_owned(), "accent"),
-        ("CLOSED", _) => (tr("Closed").to_owned(), "danger"),
-        (_, true) => (tr("Draft").to_owned(), "muted"),
+        ("MERGED", _) => (tr("Merged").to_owned(), "mr-merged"),
+        ("CLOSED", _) => (tr("Closed").to_owned(), "mr-closed"),
+        (_, true) => (tr("Draft").to_owned(), "mr-draft"),
         _ => (
             value
                 .get("author")
@@ -156,7 +156,7 @@ fn current(value: &Value, issues: &[Entry]) -> Current {
         .collect();
     let mut shown = request(value);
     if shown.tone.is_empty() {
-        shown = Entry { note: tr_in("state", "Open").to_owned(), tone: "success", ..shown };
+        shown = Entry { note: tr_in("state", "Open").to_owned(), tone: "mr-open", ..shown };
     }
     Current {
         request: shown,

@@ -11,7 +11,7 @@ import { Body, Caption, Heading, Subheading, TextField } from "../../controls/fi
 // 清單上的一個市集：整列點了打開
 component MarketLine inherits Rectangle {
     in property <MarketRow> market;
-    background: touch.has-hover ? Theme.control : transparent;
+    background: touch.has-hover ? Theme.hover : transparent;
     accessible-role: button;
     accessible-label: root.market.name;
     accessible-action-default => { Settings.open-market(root.market.name); }

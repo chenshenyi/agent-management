@@ -37,7 +37,7 @@ export component TitleBar inherits Rectangle {
 
     // 高度取紅黃綠按鈕中心的兩倍，按鈕與標題區上的圖示才在同一條水平線上
     height: max(32px, Chrome.center * 2);
-    background: Theme.window;
+    background: Theme.titlebar;
 
     // 空白處可以拖動視窗，雙擊縮放
     TouchArea {
@@ -53,7 +53,7 @@ export component TitleBar inherits Rectangle {
     Rectangle {
         y: parent.height - 1px;
         height: 1px;
-        background: Theme.border;
+        background: Theme.separator;
     }
 
     // 三格直接用座標擺：放進版面的話，跟著側欄寬度走會變成循環相依
@@ -160,7 +160,7 @@ export component TitleBar inherits Rectangle {
             x: parent.width - self.width;
             width: Inspector.right-open || root.settings-mode ? root.right-width : 0px;
             visible: Inspector.right-open || root.settings-mode;
-            background: Theme.sidebar;
+            background: Theme.inspector;
             if root.settings-mode: Text {
                 x: 22px;
                 height: parent.height;

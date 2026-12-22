@@ -27,8 +27,18 @@ pub enum Kind {
     Text,
     Comment,
     Number,
+    Boolean,
     Type,
+    Namespace,
     Function,
+    Macro,
+    Attribute,
+    Key,
+    Link,
+    Tag,
+    Heading,
+    Operator,
+    Reference,
 }
 
 /// 單一符合的規則
@@ -67,10 +77,20 @@ fn kind(name: &str) -> Kind {
     match name {
         "comment" | "quote" => Kind::Comment,
         "string" | "character" => Kind::Text,
-        "digit" | "number" | "boolean" => Kind::Number,
-        "keyword" | "header" | "heading" | "tag" => Kind::Keyword,
-        "struct" | "type" | "namespace" | "table" => Kind::Type,
-        "function" | "macro" | "attribute" | "key" | "link" => Kind::Function,
+        "digit" | "number" => Kind::Number,
+        "boolean" => Kind::Boolean,
+        "keyword" => Kind::Keyword,
+        "tag" => Kind::Tag,
+        "header" | "heading" => Kind::Heading,
+        "struct" | "type" => Kind::Type,
+        "namespace" | "table" => Kind::Namespace,
+        "function" => Kind::Function,
+        "macro" => Kind::Macro,
+        "attribute" => Kind::Attribute,
+        "key" => Kind::Key,
+        "link" => Kind::Link,
+        "operator" => Kind::Operator,
+        "reference" => Kind::Reference,
         _ => Kind::Plain,
     }
 }

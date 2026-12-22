@@ -40,7 +40,7 @@ export component WaitingEntry inherits Rectangle {
     accessible-action-default => { root.clicked(); }
     height: Theme.control-height;
     border-radius: Theme.radius;
-    background: root.checked ? Theme.selection : touch.has-hover ? Theme.control : transparent;
+    background: root.checked ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
     touch := TouchArea {
         clicked => { root.clicked(); }
     }
@@ -50,7 +50,7 @@ export component WaitingEntry inherits Rectangle {
         spacing: 8px;
         Icon {
             icon: @image-url("../icons/todo.svg");
-            tint: Waiting.count > 0 ? Theme.accent : Theme.secondary;
+            tint: Waiting.count > 0 ? Theme.accent : Theme.icon;
             size: 14px;
             y: (parent.height - self.height) / 2;
         }
@@ -88,7 +88,7 @@ component Entry inherits Rectangle {
     accessible-action-default => { Waiting.open(root.entry.event); }
     card := Card {
         height: 54px;
-        background: touch.has-hover ? Theme.control : Theme.card;
+        background: touch.has-hover ? Theme.hover : Theme.card;
         opacity: root.entry.seen ? 0.65 : 1;
         touch := TouchArea {
             mouse-cursor: pointer;

@@ -14,7 +14,7 @@ import { PluginLanguages } from "locales.slint";
 
 component PluginLine inherits Rectangle {
     in property <PluginRow> plugin;
-    background: touch.has-hover ? Theme.control : transparent;
+    background: touch.has-hover ? Theme.hover : transparent;
     accessible-role: button;
     accessible-label: root.plugin.title;
     accessible-action-default => { Settings.open-plugin(root.plugin.id); }

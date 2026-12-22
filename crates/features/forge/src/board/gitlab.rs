@@ -32,9 +32,9 @@ fn username(value: &Value) -> String {
 fn request(value: &Value) -> Entry {
     let draft = value.get("draft").and_then(Value::as_bool).unwrap_or_default();
     let (note, tone) = match (text(value, "state").as_str(), draft) {
-        ("merged", _) => (tr("Merged").to_owned(), "accent"),
-        ("closed", _) => (tr("Closed").to_owned(), "danger"),
-        (_, true) => (tr("Draft").to_owned(), "muted"),
+        ("merged", _) => (tr("Merged").to_owned(), "mr-merged"),
+        ("closed", _) => (tr("Closed").to_owned(), "mr-closed"),
+        (_, true) => (tr("Draft").to_owned(), "mr-draft"),
         _ => (
             value
                 .get("author")
@@ -85,7 +85,7 @@ fn mergeable(value: &Value) -> Option<Fact> {
 fn current(value: &Value) -> Current {
     let mut shown = request(value);
     if shown.tone.is_empty() {
-        shown = Entry { note: tr_in("state", "Open").to_owned(), tone: "success", ..shown };
+        shown = Entry { note: tr_in("state", "Open").to_owned(), tone: "mr-open", ..shown };
     }
     let facts = pipeline(value).into_iter().chain(mergeable(value)).collect();
     let open = !matches!(text(value, "state").as_str(), "merged" | "closed");

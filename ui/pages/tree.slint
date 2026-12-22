@@ -28,7 +28,7 @@ component AgentLine inherits Rectangle {
 
     height: 28px;
     border-radius: self.height / 2;
-    background: root.selected ? Theme.selection : touch.has-hover ? Theme.control : transparent;
+    background: root.selected ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
 
     touch := TouchArea {
         clicked => {
@@ -93,14 +93,14 @@ component AgentLine inherits Rectangle {
                 height: 6px;
                 y: (parent.height - self.height) / 2;
                 border-radius: Theme.radius-row;
-                background: root.agent.tone == 1 ? Theme.git-added
-                    : root.agent.tone == 2 ? Theme.warning
-                    : root.agent.tone == 3 ? Theme.accent
-                    : Theme.tertiary;
+                background: root.agent.tone == 1 ? Theme.state-running
+                    : root.agent.tone == 2 ? Theme.state-attention
+                    : root.agent.tone == 3 ? Theme.state-done
+                    : Theme.state-idle;
             }
             Text {
                 text: root.agent.state;
-                color: root.agent.tone == 2 ? Theme.warning : Theme.secondary;
+                color: root.agent.tone == 2 ? Theme.state-attention : Theme.secondary;
                 font-size: Theme.font-small;
                 vertical-alignment: center;
             }
@@ -148,7 +148,7 @@ export component TreeRow inherits Rectangle {
         border-top-right-radius: layer == root.entry.depth ? 12px : 0px;
         border-bottom-left-radius: layer >= root.entry.shade-end ? 12px : 0px;
         border-bottom-right-radius: layer >= root.entry.shade-end ? 12px : 0px;
-        background: Theme.accent.with-alpha(0.06);
+        background: Theme.tree-highlight.with-alpha(0.06);
     }
 
     // 導引線：貫穿的直線，和連到這張卡片的轉角（直線與圓弧分開畫，上下列才接得起來）
@@ -194,7 +194,7 @@ export component TreeRow inherits Rectangle {
         height: root.header - 4px;
         // 膠囊形，沒有邊框也沒有預設底色；選到與滑過才上色
         border-radius: Theme.radius;
-        background: root.zone == 2 ? Theme.accent.with-alpha(0.28) : root.entry.key == root.selected ? Theme.selection : touch.has-hover ? Theme.control : transparent;
+        background: root.zone == 2 ? Theme.drop-target : root.entry.key == root.selected ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
 
         touch := TouchArea {
             property <length> offset: self.mouse-y + card.y;
@@ -288,8 +288,8 @@ export component TreeRow inherits Rectangle {
                 icon: root.entry.kind == "repository" ? (root.entry.expandable && root.entry.expanded ? @image-url("../icons/repository-open.svg") : @image-url("../icons/repository.svg"))
                     : root.entry.kind == "worktree" ? @image-url("../icons/worktree.svg")
                     : (root.entry.expandable && root.entry.expanded ? @image-url("../icons/folder-open.svg") : @image-url("../icons/folder.svg"));
-                // repo 與 worktree 用強調色
-                tint: root.entry.kind == "repository" || root.entry.kind == "worktree" ? Theme.accent-muted : Theme.secondary;
+                // 種類各有自己的顏色
+                tint: root.entry.kind == "repository" ? Theme.icon-repository : root.entry.kind == "worktree" ? Theme.icon-worktree : Theme.icon-folder;
                 size: 14px;
                 y: root.title-center - 2px - self.height / 2;
             }
@@ -323,7 +323,7 @@ export component TreeRow inherits Rectangle {
                     }
                     if root.entry.agent != "": Text {
                         text: root.entry.agent;
-                        color: root.entry.attention ? Theme.warning : Theme.tertiary;
+                        color: root.entry.attention ? Theme.state-attention : Theme.tertiary;
                         font-size: Theme.font-small;
                     }
                 }

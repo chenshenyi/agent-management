@@ -50,12 +50,12 @@ component Meter inherits Rectangle {
     in property <float> elapsed: -1;
     height: 8px;
     border-radius: Theme.radius-row;
-    background: Theme.control;
+    background: Theme.progress-track;
     Rectangle {
         x: 0px;
         width: parent.width * clamp(root.percent / 100, 0, 1);
         border-radius: Theme.radius-row;
-        background: root.percent >= 95 ? Theme.danger : root.percent >= 80 ? Theme.warning : Theme.accent;
+        background: root.percent >= 95 ? Theme.danger : root.percent >= 80 ? Theme.warning : Theme.progress;
     }
     if root.elapsed >= 0: Rectangle {
         x: clamp(parent.width * root.elapsed - self.width / 2, 0px, parent.width - self.width);
@@ -105,7 +105,7 @@ component Bars inherits Card {
                     width: row.share <= 0 ? 0px : max(2px, parent.width * row.share);
                     border-top-right-radius: 4px;
                     border-bottom-right-radius: 4px;
-                    background: Theme.accent;
+                    background: Theme.progress;
                 }
             }
             Text {

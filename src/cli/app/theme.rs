@@ -51,7 +51,7 @@ pub fn run(context: &Context, output: Output, action: Theme) -> Outcome {
                 .iter()
                 .map(|token| {
                     let pair = |mode: &BTreeMap<String, Rgba>| mode.get(*token).map_or_default(hex);
-                    format!("{token:<18} {}  {}", pair(&found.theme.dark), pair(&found.theme.light))
+                    format!("{token:<20} {}  {}", pair(&found.theme.dark), pair(&found.theme.light))
                 })
                 .collect();
             output.emit(&json!({ "name": found.name, "dark": found.theme.dark, "light": found.theme.light }), &lines);

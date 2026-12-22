@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::{Rgba, Theme};
+use crate::{Rgba, TOKENS, Theme};
 use am_core::trf;
 
 /// 一組要檢查的搭配：前景、疊在哪個底色上、至少幾比一
@@ -15,39 +15,51 @@ struct Pair {
     minimum: f64,
 }
 
-const CODE: [&str; 7] = [
-    "syntax-keyword",
-    "syntax-text",
-    "syntax-comment",
-    "syntax-number",
-    "syntax-type",
-    "syntax-function",
-    "inline-code",
-];
+/// 放得下文字的底色
+const SURFACES: [&str; 8] = ["window", "titlebar", "sidebar", "inspector", "statusbar", "card", "message", "popup"];
+
+/// 會出現在程式碼與內文裡的顏色
+fn code() -> impl Iterator<Item = &'static str> {
+    TOKENS.into_iter().filter(|name| name.starts_with("syntax-")).chain(["inline-code", "link"])
+}
+
+/// 側欄、清單與對話裡表示狀態的字、圓點與圖示
+fn marks() -> impl Iterator<Item = &'static str> {
+    let states = TOKENS.into_iter().filter(|name| name.starts_with("mr-") || name.starts_with("git-"));
+    let icons = ["icon", "icon-folder", "icon-repository", "icon-worktree"];
+    states.chain(icons).chain(["success", "warning", "danger", "state-running", "state-attention", "state-done"])
+}
 
 const fn pair(foreground: &'static str, layer: Option<&'static str>, ground: &'static str, minimum: f64) -> Pair {
     Pair { foreground, layer, ground, minimum }
 }
 
-/// 內文 4.5；次要文字、重點色上的字與連結、程式碼與狀態 3（按鈕與標籤的字是粗體的小字，WCAG 對大字與介面元件的標準是 3）
+/// 內文 4.5；次要文字、重點色上的字與連結、程式碼、狀態與圖示 3（按鈕與標籤的字是粗體的小字，WCAG 對大字與介面元件的標準是 3）
 fn pairs() -> Vec<Pair> {
     let mut all = Vec::new();
-    for ground in ["window", "sidebar", "card", "control"] {
+    for ground in SURFACES {
+        all.push(pair("text", None, ground, 4.5));
+        all.push(pair("secondary", None, ground, 3.0));
+        all.extend(marks().map(|name| pair(name, None, ground, 3.0)));
+    }
+    for ground in ["control", "hover"] {
         all.push(pair("text", None, ground, 4.5));
         all.push(pair("secondary", None, ground, 3.0));
     }
-    for ground in ["window", "sidebar", "card"] {
+    all.extend(["button", "button-hover"].map(|ground| pair("button-text", None, ground, 4.5)));
+    for ground in ["window", "sidebar", "inspector", "card"] {
         all.push(pair("selection-text", Some("selection"), ground, 4.5));
-        all.push(pair("link", None, ground, 3.0));
+        all.push(pair("tab-selected-text", Some("tab-selected"), ground, 4.5));
     }
-    all.push(pair("on-accent", None, "accent", 3.0));
-    // 程式碼與狀態（git 的字母、成功失敗）
-    for ground in ["window", "card", "field"] {
-        all.extend(CODE.map(|name| pair(name, None, ground, 3.0)));
+    all.extend(["accent", "accent-hover", "checkbox"].map(|ground| pair("on-accent", None, ground, 3.0)));
+    for ground in ["window", "card", "message", "field", "code-background"] {
+        all.extend(code().map(|name| pair(name, None, ground, 3.0)));
     }
-    for ground in ["window", "sidebar", "card", "field"] {
-        all.extend(["success", "warning", "danger"].map(|name| pair(name, None, ground, 3.0)));
+    for ground in ["card", "message"] {
+        all.push(pair("heading", None, ground, 4.5));
+        all.push(pair("quote-text", None, ground, 3.0));
     }
+    all.extend(["success", "warning", "danger"].map(|name| pair(name, None, "field", 3.0)));
     all
 }
 

@@ -32,46 +32,77 @@ macro_rules! fields {
 
 fields!(
     window,
+    titlebar,
     sidebar,
+    inspector,
+    statusbar,
     card,
     card_hover,
-    guide,
-    control,
-    control_hover,
+    message,
+    popup,
+    code_background,
     field,
+    input,
+    hover,
     border,
+    separator,
+    popup_border,
+    input_border,
+    guide,
+    scrim,
+    card_shadow,
+    popup_shadow,
     text,
     secondary,
     tertiary,
-    input,
-    input_border,
     placeholder,
-    switch_off,
-    brand,
-    card_shadow,
-    syntax_keyword,
-    syntax_text,
-    syntax_comment,
-    syntax_number,
-    syntax_type,
-    syntax_function,
+    disabled,
+    link,
+    heading,
+    quote_text,
+    quote_bar,
+    table_border,
     inline_code,
+    control,
+    control_hover,
+    button,
+    button_hover,
+    button_text,
+    checkbox,
+    progress,
+    progress_track,
+    badge,
     accent,
+    accent_hover,
     accent_soft,
+    accent_muted,
     on_accent,
+    focus,
     selection,
     selection_text,
-    accent_muted,
-    link,
-    focus,
+    tab_selected,
+    tab_selected_text,
+    text_selection,
+    tree_highlight,
+    drop_target,
+    icon,
+    icon_folder,
+    icon_file,
+    icon_repository,
+    icon_worktree,
+    brand,
     warning,
-    warning_soft,
     danger,
     danger_soft,
     success,
-    success_soft,
-    scrim,
-    popup_shadow,
+    state_running,
+    state_attention,
+    state_done,
+    state_idle,
+    mr_open,
+    mr_draft,
+    mr_merged,
+    mr_closed,
     git_modified,
     git_added,
     git_untracked,
@@ -80,7 +111,27 @@ fields!(
     git_conflict,
     diff_added,
     diff_removed,
+    diff_header,
+    line_number,
+    line_highlight,
     match_background,
+    comment_range,
+    syntax_keyword,
+    syntax_text,
+    syntax_comment,
+    syntax_number,
+    syntax_boolean,
+    syntax_type,
+    syntax_namespace,
+    syntax_function,
+    syntax_macro,
+    syntax_attribute,
+    syntax_key,
+    syntax_link,
+    syntax_tag,
+    syntax_heading,
+    syntax_operator,
+    syntax_reference,
 );
 
 /// 上次填進去的；一樣就不重填
@@ -113,9 +164,42 @@ pub fn refresh(gui: &Gui) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::path::Path;
+
     use am_theme::TOKENS;
 
     use super::FIELDS;
+
+    fn read_screens(folder: &Path, into: &mut String) {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                read_screens(&path, into);
+            } else if path.extension().is_some_and(|one| one == "slint") {
+                into.push_str(&fs::read_to_string(path).unwrap());
+            }
+        }
+    }
+
+    #[test]
+    fn every_color_shows_up_somewhere() {
+        let mut screens = String::new();
+        read_screens(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ui"), &mut screens);
+        let used = |name: &str| {
+            let whole = format!("Theme.{name}");
+            screens.match_indices(&whole).any(|(at, _)| {
+                let next = screens.get(at + whole.len()..).and_then(|rest| rest.chars().next());
+                !next.is_some_and(|one| one == '-' || one.is_alphanumeric())
+            })
+        };
+        // 語法上色與行內程式碼的顏色由程式讀（`gui/highlight.rs`）
+        let missing: Vec<_> = TOKENS
+            .into_iter()
+            .filter(|name| !name.starts_with("syntax-") && *name != "inline-code" && !used(name))
+            .collect();
+        assert_eq!(missing, Vec::<&str>::new());
+    }
 
     #[test]
     fn the_screen_and_the_theme_file_use_the_same_names() {

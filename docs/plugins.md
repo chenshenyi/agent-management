@@ -133,17 +133,21 @@ pub trait Plugin: Send {
 ## 主題
 
 顏色一律從 `Theme`（`ui/theme.slint`）來，全部有語意名稱（`window`、`card`、`text`、`accent`、`success`、`syntax-keyword`、`git-added`…）。
-名稱清單在 `crates/features/theme` 的 `TOKENS`，預設主題是同一個資料夾的 `default.toml`（每個名稱深色、淺色各一個）；
-畫面的 `Colors` 與程式裡的 `fields!` 都要跟它一樣，不一樣測試會擋。
+名稱清單在 `crates/features/theme/src/names.rs` 的 `TOKENS`（101 個，照底色、線與陰影、文字、按鈕與控制項、重點色與選取、圖示、狀態、git 與 diff、語法上色分組），預設主題是同一個資料夾的 `default.toml`（每個名稱深色、淺色各一個）；
+畫面的 `Colors` 與程式裡的 `fields!` 都要跟它一樣，不一樣或畫面上沒用到，測試會擋。
 
 主題 plugin 是 `data` 級：`contributes: ["theme"]`、`theme` 指向一份同格式的 TOML（`name`、`[dark]`、`[light]`），
 只寫想換的名稱，沒寫的用預設的；不認得的名稱、寫不對的顏色、超過 16 KiB 都擋下來。市集清單的 `category` 決定列在哪裡：`"language"` 在設定的語法上色頁、`"theme"` 在主題頁、`"locale"` 在語系頁，其他（含沒寫）在核心 plugin 頁；市集自己的頁面也照這四類分組。
 設定 `appearance.theme`（`default` 或主題 plugin 的名稱）；換了開著的視窗馬上跟著換，語法上色與行內程式碼的顏色也是。
 
 重點色分三級，各有自己的名稱：主要動作（`accent`、`on-accent`：主要按鈕、送出、勾選）、選取（`selection`、`selection-text`：選到的列、分頁、設定頁籤；
-預設是中性的淡底，不用藍）、輔助（`accent-muted` 圖示、`link` 連結、`focus` 輸入框外框）。主題寫了自己的 `accent` 卻沒寫後面這幾個時，
-`selection` 取它的 `accent-soft`（沒有就 `accent` 淡淡一層）、`link`、`focus` 取它的 `accent`、`selection-text` 取它的 `text`，不會混進預設的藍。
-`am_theme::contrast::problems` 算每組字與底色的對比（內文 4.5:1、次要文字、連結、語法與狀態顏色 3:1；預設主題的測試必須全過），寫主題時可以拿來對。
+預設是中性的淡底，不用藍）、輔助（`accent-muted`、`link` 連結、`focus` 輸入框外框）。
+
+細的名稱沒寫時從粗的推出來，不會混進預設主題的顏色：`titlebar` 用 `window`，`inspector`、`statusbar` 用 `sidebar`，`popup`、`message` 用 `card`，
+`button` 用 `control`，`selection` 用 `accent-soft`，`link`、`focus`、`checkbox`、`progress` 用 `accent`，`state-*` 與 `mr-*` 用 `success`、`warning`、`danger` 等，
+`syntax-macro`、`syntax-attribute` 用 `syntax-function`。全部規則在同一個檔案的 `DERIVED`。所以只寫十幾個顏色也是完整的主題，要更細再一個一個加。
+不再使用的名稱（`RETIRED`）寫了照樣能裝，只是沒有作用。
+`am_theme::contrast::problems` 算每組字與底色的對比（內文 4.5:1、次要文字、連結、圖示、語法與狀態顏色 3:1，標題列、側欄、右側欄、卡片等每一種底色都算；預設主題的測試必須全過），寫主題時可以拿來對。
 
 不能換的：`std-widgets` 的內部（捲軸）、`AboutSlint`（授權要求原樣顯示），以及疊在上色文字上面的 `Theme.hidden`（刻意看不見）。
 

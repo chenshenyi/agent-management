@@ -41,7 +41,7 @@ component CodeText inherits TextInput {
     font-family: "Menlo";
     font-size: Theme.font-code;
     vertical-alignment: center;
-    selection-background-color: Theme.accent.with-alpha(0.4);
+    selection-background-color: Theme.text-selection;
     selection-foreground-color: Theme.text;
 }
 
@@ -74,7 +74,7 @@ component CopyChip inherits Rectangle {
     callback copy();
     height: 24px;
     border-radius: Theme.radius;
-    background: touch.has-hover ? Theme.control : Theme.control.with-alpha(0.5);
+    background: touch.has-hover ? Theme.hover : Theme.control.with-alpha(0.5);
     horizontal-stretch: 0;
     HorizontalLayout {
         padding-left: 10px;
@@ -275,8 +275,8 @@ export component ViewerPage inherits VerticalLayout {
                     border-bottom-right-radius: line.edge >= 2 ? 8px : 0px;
                     background: line.kind == 1 ? Theme.diff-added
                         : line.kind == 2 ? Theme.diff-removed
-                        : line.kind == 4 ? Theme.control
-                        : index + 1 == Inspector.view-highlight ? Theme.match-background
+                        : line.kind == 4 ? Theme.diff-header
+                        : index + 1 == Inspector.view-highlight ? Theme.line-highlight
                         : Inspector.view-files > 0 ? Theme.card
                         : transparent;
                 }
@@ -307,7 +307,7 @@ export component ViewerPage inherits VerticalLayout {
                     width: 40px;
                     height: 100%;
                     text: line.old;
-                    color: Theme.tertiary;
+                    color: Theme.line-number;
                     horizontal-alignment: right;
                 }
                 if line.kind < 4: Code {
@@ -315,7 +315,7 @@ export component ViewerPage inherits VerticalLayout {
                     width: 40px;
                     height: 100%;
                     text: line.new;
-                    color: Theme.tertiary;
+                    color: Theme.line-number;
                     horizontal-alignment: right;
                 }
                 // 點行號留意見；按住 Shift 再點另一行是一段
@@ -348,7 +348,7 @@ export component ViewerPage inherits VerticalLayout {
                     }
                 }
                 if index >= Comments.from-row && index <= Comments.to-row: Rectangle {
-                    background: Theme.accent.with-alpha(0.18);
+                    background: Theme.comment-range;
                 }
                 if line.kind == 6: CommentCard {
                     x: list.gutter;

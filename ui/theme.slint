@@ -5,46 +5,77 @@ import { Palette } from "std-widgets.slint";
 // 全部可以換的顏色：主題檔（`crates/features/theme/default.toml`）一份深色、一份淺色，開視窗時由程式填進 `Theme`
 export struct Colors {
     window: color,
+    titlebar: color,
     sidebar: color,
+    inspector: color,
+    statusbar: color,
     card: color,
     card-hover: color,
-    guide: color,
-    control: color,
-    control-hover: color,
+    message: color,
+    popup: color,
+    code-background: color,
     field: color,
+    input: color,
+    hover: color,
     border: color,
+    separator: color,
+    popup-border: color,
+    input-border: color,
+    guide: color,
+    scrim: color,
+    card-shadow: color,
+    popup-shadow: color,
     text: color,
     secondary: color,
     tertiary: color,
-    input: color,
-    input-border: color,
     placeholder: color,
-    switch-off: color,
-    brand: color,
-    card-shadow: color,
-    syntax-keyword: color,
-    syntax-text: color,
-    syntax-comment: color,
-    syntax-number: color,
-    syntax-type: color,
-    syntax-function: color,
+    disabled: color,
+    link: color,
+    heading: color,
+    quote-text: color,
+    quote-bar: color,
+    table-border: color,
     inline-code: color,
+    control: color,
+    control-hover: color,
+    button: color,
+    button-hover: color,
+    button-text: color,
+    checkbox: color,
+    progress: color,
+    progress-track: color,
+    badge: color,
     accent: color,
+    accent-hover: color,
     accent-soft: color,
+    accent-muted: color,
     on-accent: color,
+    focus: color,
     selection: color,
     selection-text: color,
-    accent-muted: color,
-    link: color,
-    focus: color,
+    tab-selected: color,
+    tab-selected-text: color,
+    text-selection: color,
+    tree-highlight: color,
+    drop-target: color,
+    icon: color,
+    icon-folder: color,
+    icon-file: color,
+    icon-repository: color,
+    icon-worktree: color,
+    brand: color,
     warning: color,
-    warning-soft: color,
     danger: color,
     danger-soft: color,
     success: color,
-    success-soft: color,
-    scrim: color,
-    popup-shadow: color,
+    state-running: color,
+    state-attention: color,
+    state-done: color,
+    state-idle: color,
+    mr-open: color,
+    mr-draft: color,
+    mr-merged: color,
+    mr-closed: color,
     git-modified: color,
     git-added: color,
     git-untracked: color,
@@ -53,7 +84,27 @@ export struct Colors {
     git-conflict: color,
     diff-added: color,
     diff-removed: color,
+    diff-header: color,
+    line-number: color,
+    line-highlight: color,
     match-background: color,
+    comment-range: color,
+    syntax-keyword: color,
+    syntax-text: color,
+    syntax-comment: color,
+    syntax-number: color,
+    syntax-boolean: color,
+    syntax-type: color,
+    syntax-namespace: color,
+    syntax-function: color,
+    syntax-macro: color,
+    syntax-attribute: color,
+    syntax-key: color,
+    syntax-link: color,
+    syntax-tag: color,
+    syntax-heading: color,
+    syntax-operator: color,
+    syntax-reference: color,
 }
 
 export global Theme {
@@ -62,61 +113,104 @@ export global Theme {
     in-out property <Colors> light-colors;
     out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
 
-    out property <color> window: dark ? Theme.dark-colors.window : Theme.light-colors.window;
-    out property <color> sidebar: dark ? Theme.dark-colors.sidebar : Theme.light-colors.sidebar;
-    out property <color> card: dark ? Theme.dark-colors.card : Theme.light-colors.card;
-    out property <color> card-hover: dark ? Theme.dark-colors.card-hover : Theme.light-colors.card-hover;
-    // 沒有外框的按鈕底色：要在白色卡片、視窗底與側欄上都看得出來
-    // 樹的導引線：不透明的灰，上下列的線接起來才不會有縫
-    out property <color> guide: dark ? Theme.dark-colors.guide : Theme.light-colors.guide;
-    out property <color> control: dark ? Theme.dark-colors.control : Theme.light-colors.control;
-    out property <color> control-hover: dark ? Theme.dark-colors.control-hover : Theme.light-colors.control-hover;
     // 疊在上色文字上面的輸入框用：看不出來，但不能全透明（全透明時 Slint 連反白底色都不畫）
     out property <color> hidden: #80808001;
+
+    // 底色
+    out property <color> window: dark ? Theme.dark-colors.window : Theme.light-colors.window;
+    out property <color> titlebar: dark ? Theme.dark-colors.titlebar : Theme.light-colors.titlebar;
+    out property <color> sidebar: dark ? Theme.dark-colors.sidebar : Theme.light-colors.sidebar;
+    out property <color> inspector: dark ? Theme.dark-colors.inspector : Theme.light-colors.inspector;
+    out property <color> statusbar: dark ? Theme.dark-colors.statusbar : Theme.light-colors.statusbar;
+    out property <color> card: dark ? Theme.dark-colors.card : Theme.light-colors.card;
+    out property <color> card-hover: dark ? Theme.dark-colors.card-hover : Theme.light-colors.card-hover;
+    out property <color> message: dark ? Theme.dark-colors.message : Theme.light-colors.message;
+    out property <color> popup: dark ? Theme.dark-colors.popup : Theme.light-colors.popup;
+    out property <color> code-background: dark ? Theme.dark-colors.code-background : Theme.light-colors.code-background;
     out property <color> field: dark ? Theme.dark-colors.field : Theme.light-colors.field;
+    out property <color> input: dark ? Theme.dark-colors.input : Theme.light-colors.input;
+    // 滑過的列與分頁
+    out property <color> hover: dark ? Theme.dark-colors.hover : Theme.light-colors.hover;
+
+    // 線與陰影
     out property <color> border: dark ? Theme.dark-colors.border : Theme.light-colors.border;
+    out property <color> separator: dark ? Theme.dark-colors.separator : Theme.light-colors.separator;
+    out property <color> popup-border: dark ? Theme.dark-colors.popup-border : Theme.light-colors.popup-border;
+    // 邊框與提示字要在卡片上看得清楚（深色時 border、tertiary 對比不夠）
+    out property <color> input-border: dark ? Theme.dark-colors.input-border : Theme.light-colors.input-border;
+    // 樹的導引線：不透明的灰，上下列的線接起來才不會有縫
+    out property <color> guide: dark ? Theme.dark-colors.guide : Theme.light-colors.guide;
+    out property <color> scrim: dark ? Theme.dark-colors.scrim : Theme.light-colors.scrim;
+    // 卡片的淡陰影（淺色模式才有）
+    out property <color> card-shadow: dark ? Theme.dark-colors.card-shadow : Theme.light-colors.card-shadow;
+    out property <color> popup-shadow: dark ? Theme.dark-colors.popup-shadow : Theme.light-colors.popup-shadow;
+
+    // 文字
     out property <color> text: dark ? Theme.dark-colors.text : Theme.light-colors.text;
     out property <color> secondary: dark ? Theme.dark-colors.secondary : Theme.light-colors.secondary;
     out property <color> tertiary: dark ? Theme.dark-colors.tertiary : Theme.light-colors.tertiary;
-    // 輸入框：邊框與提示字要在卡片上看得清楚（深色時 border、tertiary 對比不夠）
-    out property <color> input: dark ? Theme.dark-colors.input : Theme.light-colors.input;
-    out property <color> input-border: dark ? Theme.dark-colors.input-border : Theme.light-colors.input-border;
     out property <color> placeholder: dark ? Theme.dark-colors.placeholder : Theme.light-colors.placeholder;
-    // 開關關著時的底色
-    out property <color> switch-off: dark ? Theme.dark-colors.switch-off : Theme.light-colors.switch-off;
-
-    // Claude 的品牌色：只用在 claude 的圖示
-    out property <color> brand: dark ? Theme.dark-colors.brand : Theme.light-colors.brand;
-    // 卡片的淡陰影（淺色模式才有）
-    out property <color> card-shadow: dark ? Theme.dark-colors.card-shadow : Theme.light-colors.card-shadow;
-
-    // 語法上色與行內程式碼：深色與淺色底都要讀得到（回覆與檔案畫面用）
-    out property <color> syntax-keyword: dark ? Theme.dark-colors.syntax-keyword : Theme.light-colors.syntax-keyword;
-    out property <color> syntax-text: dark ? Theme.dark-colors.syntax-text : Theme.light-colors.syntax-text;
-    out property <color> syntax-comment: dark ? Theme.dark-colors.syntax-comment : Theme.light-colors.syntax-comment;
-    out property <color> syntax-number: dark ? Theme.dark-colors.syntax-number : Theme.light-colors.syntax-number;
-    out property <color> syntax-type: dark ? Theme.dark-colors.syntax-type : Theme.light-colors.syntax-type;
-    out property <color> syntax-function: dark ? Theme.dark-colors.syntax-function : Theme.light-colors.syntax-function;
+    out property <color> disabled: dark ? Theme.dark-colors.disabled : Theme.light-colors.disabled;
+    out property <color> link: dark ? Theme.dark-colors.link : Theme.light-colors.link;
+    out property <color> heading: dark ? Theme.dark-colors.heading : Theme.light-colors.heading;
+    out property <color> quote-text: dark ? Theme.dark-colors.quote-text : Theme.light-colors.quote-text;
+    out property <color> quote-bar: dark ? Theme.dark-colors.quote-bar : Theme.light-colors.quote-bar;
+    out property <color> table-border: dark ? Theme.dark-colors.table-border : Theme.light-colors.table-border;
     out property <color> inline-code: dark ? Theme.dark-colors.inline-code : Theme.light-colors.inline-code;
 
+    // 按鈕與控制項
+    // 沒有外框的按鈕底色：要在白色卡片、視窗底與側欄上都看得出來
+    out property <color> control: dark ? Theme.dark-colors.control : Theme.light-colors.control;
+    out property <color> control-hover: dark ? Theme.dark-colors.control-hover : Theme.light-colors.control-hover;
+    out property <color> button: dark ? Theme.dark-colors.button : Theme.light-colors.button;
+    out property <color> button-hover: dark ? Theme.dark-colors.button-hover : Theme.light-colors.button-hover;
+    out property <color> button-text: dark ? Theme.dark-colors.button-text : Theme.light-colors.button-text;
+    out property <color> checkbox: dark ? Theme.dark-colors.checkbox : Theme.light-colors.checkbox;
+    out property <color> progress: dark ? Theme.dark-colors.progress : Theme.light-colors.progress;
+    out property <color> progress-track: dark ? Theme.dark-colors.progress-track : Theme.light-colors.progress-track;
+    out property <color> badge: dark ? Theme.dark-colors.badge : Theme.light-colors.badge;
+
+    // 重點色與選取
     out property <color> accent: dark ? Theme.dark-colors.accent : Theme.light-colors.accent;
+    // 主要按鈕滑過與按下
+    out property <color> accent-hover: dark ? Theme.dark-colors.accent-hover : Theme.light-colors.accent-hover;
     out property <color> accent-soft: dark ? Theme.dark-colors.accent-soft : Theme.light-colors.accent-soft;
+    out property <color> accent-muted: dark ? Theme.dark-colors.accent-muted : Theme.light-colors.accent-muted;
     out property <color> on-accent: dark ? Theme.dark-colors.on-accent : Theme.light-colors.on-accent;
+    out property <color> focus: dark ? Theme.dark-colors.focus : Theme.light-colors.focus;
     out property <color> selection: dark ? Theme.dark-colors.selection : Theme.light-colors.selection;
     out property <color> selection-text: dark ? Theme.dark-colors.selection-text : Theme.light-colors.selection-text;
-    out property <color> accent-muted: dark ? Theme.dark-colors.accent-muted : Theme.light-colors.accent-muted;
-    out property <color> link: dark ? Theme.dark-colors.link : Theme.light-colors.link;
-    out property <color> focus: dark ? Theme.dark-colors.focus : Theme.light-colors.focus;
+    out property <color> tab-selected: dark ? Theme.dark-colors.tab-selected : Theme.light-colors.tab-selected;
+    out property <color> tab-selected-text: dark ? Theme.dark-colors.tab-selected-text : Theme.light-colors.tab-selected-text;
+    out property <color> text-selection: dark ? Theme.dark-colors.text-selection : Theme.light-colors.text-selection;
+    // 選到的列往上每一層疊的底色，由 `layer` 調濃淡
+    out property <color> tree-highlight: dark ? Theme.dark-colors.tree-highlight : Theme.light-colors.tree-highlight;
+    out property <color> drop-target: dark ? Theme.dark-colors.drop-target : Theme.light-colors.drop-target;
+
+    // 圖示
+    out property <color> icon: dark ? Theme.dark-colors.icon : Theme.light-colors.icon;
+    out property <color> icon-folder: dark ? Theme.dark-colors.icon-folder : Theme.light-colors.icon-folder;
+    out property <color> icon-file: dark ? Theme.dark-colors.icon-file : Theme.light-colors.icon-file;
+    out property <color> icon-repository: dark ? Theme.dark-colors.icon-repository : Theme.light-colors.icon-repository;
+    out property <color> icon-worktree: dark ? Theme.dark-colors.icon-worktree : Theme.light-colors.icon-worktree;
+    // Claude 的品牌色：只用在 claude 的圖示
+    out property <color> brand: dark ? Theme.dark-colors.brand : Theme.light-colors.brand;
+
+    // 狀態
     out property <color> warning: dark ? Theme.dark-colors.warning : Theme.light-colors.warning;
-    out property <color> warning-soft: dark ? Theme.dark-colors.warning-soft : Theme.light-colors.warning-soft;
     out property <color> danger: dark ? Theme.dark-colors.danger : Theme.light-colors.danger;
     out property <color> danger-soft: dark ? Theme.dark-colors.danger-soft : Theme.light-colors.danger-soft;
     out property <color> success: dark ? Theme.dark-colors.success : Theme.light-colors.success;
-    out property <color> success-soft: dark ? Theme.dark-colors.success-soft : Theme.light-colors.success-soft;
-    out property <color> scrim: dark ? Theme.dark-colors.scrim : Theme.light-colors.scrim;
-    // 浮在上面的選單（表格的欄位選單）的陰影
-    out property <color> popup-shadow: dark ? Theme.dark-colors.popup-shadow : Theme.light-colors.popup-shadow;
-    // git 狀態與 diff
+    out property <color> state-running: dark ? Theme.dark-colors.state-running : Theme.light-colors.state-running;
+    out property <color> state-attention: dark ? Theme.dark-colors.state-attention : Theme.light-colors.state-attention;
+    out property <color> state-done: dark ? Theme.dark-colors.state-done : Theme.light-colors.state-done;
+    out property <color> state-idle: dark ? Theme.dark-colors.state-idle : Theme.light-colors.state-idle;
+    out property <color> mr-open: dark ? Theme.dark-colors.mr-open : Theme.light-colors.mr-open;
+    out property <color> mr-draft: dark ? Theme.dark-colors.mr-draft : Theme.light-colors.mr-draft;
+    out property <color> mr-merged: dark ? Theme.dark-colors.mr-merged : Theme.light-colors.mr-merged;
+    out property <color> mr-closed: dark ? Theme.dark-colors.mr-closed : Theme.light-colors.mr-closed;
+
+    // git 與 diff
     out property <color> git-modified: dark ? Theme.dark-colors.git-modified : Theme.light-colors.git-modified;
     out property <color> git-added: dark ? Theme.dark-colors.git-added : Theme.light-colors.git-added;
     out property <color> git-untracked: dark ? Theme.dark-colors.git-untracked : Theme.light-colors.git-untracked;
@@ -125,7 +219,29 @@ export global Theme {
     out property <color> git-conflict: dark ? Theme.dark-colors.git-conflict : Theme.light-colors.git-conflict;
     out property <color> diff-added: dark ? Theme.dark-colors.diff-added : Theme.light-colors.diff-added;
     out property <color> diff-removed: dark ? Theme.dark-colors.diff-removed : Theme.light-colors.diff-removed;
+    out property <color> diff-header: dark ? Theme.dark-colors.diff-header : Theme.light-colors.diff-header;
+    out property <color> line-number: dark ? Theme.dark-colors.line-number : Theme.light-colors.line-number;
+    out property <color> line-highlight: dark ? Theme.dark-colors.line-highlight : Theme.light-colors.line-highlight;
     out property <color> match-background: dark ? Theme.dark-colors.match-background : Theme.light-colors.match-background;
+    out property <color> comment-range: dark ? Theme.dark-colors.comment-range : Theme.light-colors.comment-range;
+
+    // 語法上色
+    out property <color> syntax-keyword: dark ? Theme.dark-colors.syntax-keyword : Theme.light-colors.syntax-keyword;
+    out property <color> syntax-text: dark ? Theme.dark-colors.syntax-text : Theme.light-colors.syntax-text;
+    out property <color> syntax-comment: dark ? Theme.dark-colors.syntax-comment : Theme.light-colors.syntax-comment;
+    out property <color> syntax-number: dark ? Theme.dark-colors.syntax-number : Theme.light-colors.syntax-number;
+    out property <color> syntax-boolean: dark ? Theme.dark-colors.syntax-boolean : Theme.light-colors.syntax-boolean;
+    out property <color> syntax-type: dark ? Theme.dark-colors.syntax-type : Theme.light-colors.syntax-type;
+    out property <color> syntax-namespace: dark ? Theme.dark-colors.syntax-namespace : Theme.light-colors.syntax-namespace;
+    out property <color> syntax-function: dark ? Theme.dark-colors.syntax-function : Theme.light-colors.syntax-function;
+    out property <color> syntax-macro: dark ? Theme.dark-colors.syntax-macro : Theme.light-colors.syntax-macro;
+    out property <color> syntax-attribute: dark ? Theme.dark-colors.syntax-attribute : Theme.light-colors.syntax-attribute;
+    out property <color> syntax-key: dark ? Theme.dark-colors.syntax-key : Theme.light-colors.syntax-key;
+    out property <color> syntax-link: dark ? Theme.dark-colors.syntax-link : Theme.light-colors.syntax-link;
+    out property <color> syntax-tag: dark ? Theme.dark-colors.syntax-tag : Theme.light-colors.syntax-tag;
+    out property <color> syntax-heading: dark ? Theme.dark-colors.syntax-heading : Theme.light-colors.syntax-heading;
+    out property <color> syntax-operator: dark ? Theme.dark-colors.syntax-operator : Theme.light-colors.syntax-operator;
+    out property <color> syntax-reference: dark ? Theme.dark-colors.syntax-reference : Theme.light-colors.syntax-reference;
 
     // 圓角三級：清單列、控制項（按鈕、輸入框、分頁）、卡片與浮層
     out property <length> radius-row: 4px;
@@ -158,6 +274,10 @@ export global Theme {
             : name == "danger" ? Theme.danger
             : name == "warning" ? Theme.warning
             : name == "muted" ? Theme.secondary
+            : name == "mr-open" ? Theme.mr-open
+            : name == "mr-draft" ? Theme.mr-draft
+            : name == "mr-merged" ? Theme.mr-merged
+            : name == "mr-closed" ? Theme.mr-closed
             : name == "git-modified" ? Theme.git-modified
             : name == "git-added" ? Theme.git-added
             : name == "git-untracked" ? Theme.git-untracked
@@ -168,7 +288,7 @@ export global Theme {
     }
     // 右側欄選到的列：每疊一層加一點，最多六層
     public pure function layer(count: int) -> color {
-        return count <= 0 ? transparent : Theme.accent.with-alpha(min(count, 6) * 0.07);
+        return count <= 0 ? transparent : Theme.tree-highlight.with-alpha(min(count, 6) * 0.07);
     }
 }
 

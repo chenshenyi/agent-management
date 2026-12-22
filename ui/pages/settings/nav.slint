@@ -10,7 +10,7 @@ component NavRow inherits Rectangle {
     in property <bool> selected;
     callback clicked <=> touch.clicked;
     border-radius: Theme.radius-small;
-    background: self.selected ? Theme.selection : touch.has-hover ? Theme.control : transparent;
+    background: self.selected ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
     touch := TouchArea { }
 }
 

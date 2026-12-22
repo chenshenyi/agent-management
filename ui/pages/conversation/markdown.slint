@@ -41,11 +41,10 @@ component Table inherits Flickable {
             for cell[row] in column.cells: Rectangle {
                 height: root.row-height;
                 preferred-width: text.preferred-width + 20px;
-                border-color: Theme.border;
                 Rectangle {
                     y: parent.height - 1px;
                     height: 1px;
-                    background: row == 0 ? Theme.secondary : Theme.border;
+                    background: row == 0 ? Theme.secondary : Theme.table-border;
                 }
                 text := StyledText {
                     x: 10px;
@@ -85,7 +84,7 @@ component Rich inherits FocusScope {
             default-font-size: Theme.font-body;
             link-color: Theme.link;
             selectable: true;
-            selection-background-color: Theme.accent.with-alpha(0.4);
+            selection-background-color: Theme.text-selection;
             selection-foreground-color: Theme.text;
             link-clicked(link) => {
                 Reply.open-link(link);
@@ -104,11 +103,12 @@ export component Markdown inherits VerticalLayout {
         }
         if block.kind == 1: Heading {
             text: block.text;
+            color: Theme.heading;
             font-size: block.level <= 1 ? Theme.font-title : block.level == 2 ? Theme.font-heading : Theme.font-body;
         }
         if block.kind == 2: Rectangle {
             border-radius: Theme.radius-small;
-            background: Theme.field;
+            background: Theme.code-background;
             VerticalLayout {
                 padding: 10px;
                 // 長行橫向捲動：折行的話上色的字跟可選取的字會對不齊
@@ -141,11 +141,11 @@ export component Markdown inherits VerticalLayout {
             spacing: 10px;
             Rectangle {
                 width: 3px;
-                background: Theme.border;
+                background: Theme.quote-bar;
             }
             Rich {
                 text: block.styled;
-                tint: Theme.secondary;
+                tint: Theme.quote-text;
             }
         }
         if block.kind == 5: Table {
@@ -153,7 +153,7 @@ export component Markdown inherits VerticalLayout {
         }
         if block.kind == 4: Rectangle {
             height: 1px;
-            background: Theme.border;
+            background: Theme.separator;
         }
     }
 }

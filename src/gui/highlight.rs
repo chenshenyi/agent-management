@@ -17,48 +17,56 @@ use crate::gui::ui::{AppWindow, Theme};
 /// 一行的片段；空的是不上色
 pub type Spans = Vec<(String, Kind)>;
 
-/// 上色用的顏色（取自 `Theme`，深色與淺色不同）
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct Palette {
-    keyword: String,
-    text: String,
-    comment: String,
-    number: String,
-    kind: String,
-    function: String,
-    /// 回覆裡行內程式碼的顏色
-    pub inline_code: String,
-}
-
 fn hex(color: Color) -> String {
     format!("#{:02x}{:02x}{:02x}", color.red(), color.green(), color.blue())
 }
 
-impl Palette {
-    pub fn read(window: &AppWindow) -> Self {
-        let theme = window.global::<Theme<'_>>();
-        Self {
-            keyword: hex(theme.get_syntax_keyword()),
-            text: hex(theme.get_syntax_text()),
-            comment: hex(theme.get_syntax_comment()),
-            number: hex(theme.get_syntax_number()),
-            kind: hex(theme.get_syntax_type()),
-            function: hex(theme.get_syntax_function()),
-            inline_code: hex(theme.get_inline_code()),
+/// 每一種片段用 `Theme` 的哪個顏色
+macro_rules! palette {
+    ($($kind:ident => $field:ident, $getter:ident);* $(;)?) => {
+        /// 上色用的顏色（取自 `Theme`，深色與淺色不同）；跟一般文字同色的不留，畫面少切幾段
+        #[derive(Debug, Default, Clone, PartialEq, Eq)]
+        pub struct Palette {
+            $($field: Option<String>,)*
+            /// 回覆裡行內程式碼的顏色
+            pub inline_code: String,
         }
-    }
 
-    fn of(&self, kind: Kind) -> Option<&str> {
-        match kind {
-            Kind::Plain => None,
-            Kind::Keyword => Some(&self.keyword),
-            Kind::Text => Some(&self.text),
-            Kind::Comment => Some(&self.comment),
-            Kind::Number => Some(&self.number),
-            Kind::Type => Some(&self.kind),
-            Kind::Function => Some(&self.function),
+        impl Palette {
+            pub fn read(window: &AppWindow) -> Self {
+                let theme = window.global::<Theme<'_>>();
+                let plain = theme.get_text();
+                let shown = |color: Color| (color != plain).then(|| hex(color));
+                Self { $($field: shown(theme.$getter()),)* inline_code: hex(theme.get_inline_code()) }
+            }
+
+            fn of(&self, kind: Kind) -> Option<&str> {
+                match kind {
+                    Kind::Plain => None,
+                    $(Kind::$kind => self.$field.as_deref(),)*
+                }
+            }
         }
-    }
+    };
+}
+
+palette! {
+    Keyword => keyword, get_syntax_keyword;
+    Text => text, get_syntax_text;
+    Comment => comment, get_syntax_comment;
+    Number => number, get_syntax_number;
+    Boolean => boolean, get_syntax_boolean;
+    Type => type_name, get_syntax_type;
+    Namespace => namespace, get_syntax_namespace;
+    Function => function, get_syntax_function;
+    Macro => macro_name, get_syntax_macro;
+    Attribute => attribute, get_syntax_attribute;
+    Key => key, get_syntax_key;
+    Link => link, get_syntax_link;
+    Tag => tag, get_syntax_tag;
+    Heading => heading, get_syntax_heading;
+    Operator => operator, get_syntax_operator;
+    Reference => reference, get_syntax_reference;
 }
 
 /// 啟用中的語言，與畫面現在用的顏色

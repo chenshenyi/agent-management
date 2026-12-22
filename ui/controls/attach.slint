@@ -80,7 +80,7 @@ export component AttachBar inherits Rectangle {
             for quote[index] in Attach.quotes: Tag {
                 text: quote.label;
                 detail: quote.text;
-                tint: Theme.accent;
+                tint: Theme.accent-muted;
                 removed => {
                     Attach.remove-quote(index);
                 }

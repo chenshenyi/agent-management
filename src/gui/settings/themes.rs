@@ -11,8 +11,8 @@ use super::super::ui::{AppWindow, Settings, ThemeRow};
 use crate::actions::theme;
 use am_theme::{Rgba, Theme};
 
-/// 每個主題挑幾個顏色當代表：底、卡片、強調、文字、警告
-const SWATCHES: [&str; 5] = ["window", "card", "accent", "text", "warning"];
+/// 每個主題挑幾個顏色當代表：底色、強調、文字、狀態與程式碼
+const SWATCHES: [&str; 6] = ["window", "text", "accent", "success", "warning", "syntax-keyword"];
 
 fn swatches(table: &BTreeMap<String, Rgba>) -> Vec<Color> {
     let pick = SWATCHES.iter().filter_map(|name| table.get(*name));

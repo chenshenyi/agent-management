@@ -53,7 +53,7 @@ component QueuedRow inherits Rectangle {
     opacity: root.moving ? 0.5 : 1;
     background: root.message.selected ? Theme.accent.with-alpha(0.28)
         : root.editing ? Theme.selection
-        : touch.has-hover ? Theme.control : Theme.control.with-alpha(0.5);
+        : touch.has-hover ? Theme.hover : Theme.control.with-alpha(0.5);
     touch := TouchArea {
         mouse-cursor: root.moving && self.pressed ? MouseCursor.grabbing : MouseCursor.default;
         changed has-hover => {
@@ -137,7 +137,7 @@ component FoldLine inherits Rectangle {
     accessible-expanded: !QueuePick.collapsed;
     accessible-action-default => { QueuePick.fold(!QueuePick.collapsed); }
     border-radius: Theme.radius-small;
-    background: touch.has-hover ? Theme.control : transparent;
+    background: touch.has-hover ? Theme.hover : transparent;
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { QueuePick.fold(!QueuePick.collapsed); }
