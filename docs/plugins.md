@@ -122,7 +122,7 @@ pub trait Plugin: Send {
 `Response` 就是協定裡 stdout 的 JSON。主機端在 `src/gui/addons/`：排程、在背景執行緒呼叫、把回答畫出來。實作有兩種：
 
 - 市集裝的：`host::External` 把一次呼叫變成一次沙箱裡的行程。
-- 內建的：系統效能（`am_system::status::Status`）、不休眠（`am_system::awake::Awake`）與卡片上的 MR（`am_forge::cards::Cards`），
+- 內建的：系統效能（`am_system::status::Status`）、不休眠（`am_system::awake::Awake`）與 GitHub、GitLab（各一份 `tabs::forge::Host`，卡片加分頁），
   在本程式裡、狀態留在物件裡。MR 一次問只回傳查好的、沒查的丟到背景，有東西在等時 `interval()` 縮成 1 秒，所以結果是一個個出現。
   卡片上的小字（`chips`）帶語意色 `tone`：`success`、`accent`、`danger`、`warning`、`muted`。
   新增一個就在 `addons/host.rs` 的 `Builtins` 登記，名稱用 plugin 目錄的 id。

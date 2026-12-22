@@ -12,6 +12,7 @@ use crate::actions::inspect::open_file;
 use crate::actions::{Context, plugins};
 use crate::gui;
 use am_core::problem::{Outcome, Problem};
+use am_forge::Forge;
 use app::{panel, plugin, probe, settings, system, theme, usage};
 use output::Output;
 use work::{fileops, forge, inspect, session, todo, workspace};
@@ -130,19 +131,12 @@ enum Action {
     File(fileops::File),
     /// 檔案樹與 git 狀態
     Files(inspect::Files),
-    /// MR 與 issue 總覽（右側欄「MR」分頁）：目前分支的 MR、開啟中的 MR 與 issue
-    Forge {
-        #[arg(long)]
-        dir: Option<PathBuf>,
-        /// 用瀏覽器打開這一筆（`#12`、`!12`）
-        #[arg(long)]
-        open: Option<String>,
-    },
-    /// 目前分支最近的 MR（側欄卡片的 MR）
-    Mr {
-        #[arg(long)]
-        dir: Option<PathBuf>,
-    },
+    /// GitHub 的 pull request 與 issue
+    #[command(subcommand)]
+    Github(forge::Host),
+    /// GitLab 的 merge request 與 issue
+    #[command(subcommand)]
+    Gitlab(forge::Host),
     /// 搜尋資料夾裡的檔案內容
     Search(inspect::Search),
     /// 狀態、diff、暫存與 commit
@@ -243,8 +237,8 @@ pub fn run(cli: Cli) -> Outcome {
         Action::OpenFile { path } => open_file(&context, &path),
         Action::Todo(action) => todo::run(&context, output, action),
         Action::File(action) => fileops::run(output, action),
-        Action::Mr { dir } => inspect::merge_request(&context, output, dir),
-        Action::Forge { dir, open } => forge::run(&context, output, dir, open.as_deref()),
+        Action::Github(action) => forge::run(&context, output, Forge::GitHub, action),
+        Action::Gitlab(action) => forge::run(&context, output, Forge::GitLab, action),
         Action::Files(args) => inspect::files(output, args),
         Action::Search(args) => inspect::search(output, args),
         Action::Git(action) => inspect::git(&context, output, action),
@@ -282,8 +276,6 @@ fn require_plugin(context: &Context, action: &Action) -> Outcome {
         ("search", matches!(action, Action::Search(_))),
         ("git", matches!(action, Action::Git(_))),
         ("pick", matches!(action, Action::Report { .. })),
-        ("mr", matches!(action, Action::Mr { .. })),
-        ("forge", matches!(action, Action::Forge { .. })),
         ("usage", matches!(action, Action::Usage { .. })),
         ("system", matches!(action, Action::System { .. })),
         ("past", matches!(action, Action::History { .. } | Action::Forget { .. } | Action::Adopt { .. })),

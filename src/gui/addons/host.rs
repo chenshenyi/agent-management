@@ -5,15 +5,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::tabs::files::Files;
-use super::tabs::forge::Forge;
+use super::tabs::forge::Host;
 use super::tabs::git::Git;
 use super::tabs::search::Search;
 use super::tabs::snapshots::Snapshots;
 use super::tabs::todo::Todo;
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, Installed, Pool};
-use am_forge::SharedHosts;
-use am_forge::cards::Cards;
+use am_forge::Forge;
 use am_market::external::{MIN_INTERVAL, PERSISTENT};
 use am_plugin::{Method, Plugin, Query, Response};
 use am_system::awake::Awake;
@@ -67,18 +66,19 @@ impl Debug for Builtins {
 }
 
 impl Builtins {
-    pub fn new(context: &Context, hosts: &SharedHosts) -> Self {
+    pub fn new(context: &Context) -> Self {
         let status = &[Method::Statusbar][..];
+        let host = &[Method::Card][..];
         Self([
             ("files", Arc::new(Mutex::new(Files::new(context.clone()))), &[Method::Tab][..]),
-            ("forge", Arc::new(Mutex::new(Forge::new(hosts.clone()))), &[Method::Tab][..]),
+            ("github", Arc::new(Mutex::new(Host::new(Forge::GitHub))), host),
+            ("gitlab", Arc::new(Mutex::new(Host::new(Forge::GitLab))), host),
             ("git", Arc::new(Mutex::new(Git::new(context.clone()))), &[Method::Tab][..]),
             ("search", Arc::new(Mutex::new(Search::new(context.clone()))), &[Method::Tab][..]),
             ("snapshots", Arc::new(Mutex::new(Snapshots::new(context.clone()))), &[Method::Tab][..]),
             ("todo", Arc::new(Mutex::new(Todo::new(context.clone()))), &[Method::Tab][..]),
             ("awake", Arc::new(Mutex::new(Awake::default())), status),
             ("system", Arc::new(Mutex::new(Status::default())), status),
-            ("mr", Arc::new(Mutex::new(Cards::new(hosts.clone()))), &[Method::Card][..]),
         ])
     }
 

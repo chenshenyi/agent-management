@@ -1,0 +1,63 @@
+//! GitHub 的 pull request：用使用者已經登入的 `gh` 唯讀查詢。
+
+use std::path::Path;
+use std::process::Command;
+
+use serde_json::Value;
+
+use am_core::paths;
+
+use crate::{Forge, MergeRequest, MrState};
+
+/// 在 `directory` 裡跑、不會停下來問話的 `gh`
+pub fn tool(directory: &Path) -> Command {
+    let mut command = paths::command("gh");
+    command.current_dir(directory).env("GH_PROMPT_DISABLED", "1").env("GH_NO_UPDATE_NOTIFIER", "1");
+    command
+}
+
+/// `directory` 裡查 `branch` 最近一個 pull request 的命令
+pub fn command(directory: &Path, branch: &str) -> Command {
+    let mut command = tool(directory);
+    command.args(["pr", "list", "--head", branch, "--state", "all", "--limit", "1"]);
+    command.args(["--json", "number,state,isDraft,url"]);
+    command
+}
+
+/// 解析 `gh pr list --json number,state,isDraft,url` 的輸出，取第一筆
+pub fn parse(json: &str) -> Option<MergeRequest> {
+    let listed: Value = serde_json::from_str(json).ok()?;
+    let first = listed.as_array()?.first()?;
+    let draft = first.get("isDraft").and_then(Value::as_bool).unwrap_or(false);
+    let state = match first.get("state")?.as_str()? {
+        "OPEN" if draft => MrState::Draft,
+        "OPEN" => MrState::Open,
+        "MERGED" => MrState::Merged,
+        _ => MrState::Closed,
+    };
+    Some(MergeRequest {
+        forge: Forge::GitHub,
+        number: first.get("number")?.as_u64()?,
+        state,
+        url: first.get("url").and_then(Value::as_str).unwrap_or_default().to_owned(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+    use crate::MrState;
+
+    #[test]
+    fn reads_the_first_pull_request() {
+        let draft = r#"[{"number":7,"state":"OPEN","isDraft":true,"url":"https://github.com/o/r/pull/7"}]"#;
+        let found = parse(draft).unwrap();
+        assert_eq!((found.number, found.state), (7, MrState::Draft));
+        for (state, expected) in [("OPEN", MrState::Open), ("MERGED", MrState::Merged), ("CLOSED", MrState::Closed)] {
+            let json = format!(r#"[{{"number":1,"state":"{state}","isDraft":false,"url":""}}]"#);
+            assert_eq!(parse(&json).unwrap().state, expected, "{state}");
+        }
+        assert_eq!(parse("[]"), None);
+        assert_eq!(parse("not json"), None);
+    }
+}

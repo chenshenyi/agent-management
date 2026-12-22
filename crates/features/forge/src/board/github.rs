@@ -5,13 +5,13 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::{Board, Current, Entry, Fact, LIMIT, array, fact, text};
-use crate::{gh, run};
+use crate::{github, run};
 
 const CURRENT: &str =
     "number,title,state,isDraft,url,reviewDecision,statusCheckRollup,mergeable,closingIssuesReferences";
 
 fn query(directory: &Path, args: &[&str]) -> Result<String, String> {
-    let mut command = gh(directory);
+    let mut command = github::tool(directory);
     command.args(args);
     run(command).map_err(|problem| format!("gh：{problem}"))
 }

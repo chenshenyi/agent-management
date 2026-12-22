@@ -1,4 +1,5 @@
-//! 內建的「MR」分頁：目前分支的 MR 狀況、開啟中的 MR 與 issue。點一列用瀏覽器打開。
+//! 內建的 GitHub 與 GitLab plugin，各一份、互不相干：側欄卡片的 MR，加上右側欄自己的分頁
+//! （目前分支的 MR 狀況、開啟中的 MR 與 issue，點一列用瀏覽器打開）。
 //! 查詢要連網，所以在背景抓、記著，分頁先畫手上有的。
 
 use std::collections::HashMap;
@@ -8,8 +9,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::actions::inspect::{self, Target};
+use am_forge::Forge;
 use am_forge::board::{self, Board, Entry};
-use am_forge::{Hosts, SharedHosts};
+use am_forge::cards::Cards;
 use am_git::changes;
 use am_plugin::{Action, Method, Plugin, Query, Response, TabRow};
 
@@ -20,17 +22,18 @@ const FRESH: Duration = Duration::from_secs(60);
 #[derive(Debug, Default)]
 struct Slot {
     loading: bool,
-    /// 什麼時候、問哪幾家查到的
-    at: Option<(Instant, Hosts)>,
+    /// 什麼時候查到的
+    at: Option<Instant>,
     found: Option<Result<Board, String>>,
 }
 
 type Slots = Arc<Mutex<HashMap<PathBuf, Slot>>>;
 
-#[derive(Debug, Default)]
-pub struct Forge {
+#[derive(Debug)]
+pub struct Host {
+    forge: Forge,
+    cards: Cards,
     slots: Slots,
-    hosts: SharedHosts,
 }
 
 fn heading(text: &str) -> TabRow {
@@ -78,22 +81,18 @@ fn rows(board: &Board) -> Vec<TabRow> {
     found
 }
 
-impl Forge {
-    pub fn new(hosts: SharedHosts) -> Self {
-        Self { slots: Slots::default(), hosts }
+impl Host {
+    pub fn new(forge: Forge) -> Self {
+        Self { forge, cards: Cards::new(forge), slots: Slots::default() }
     }
 
     /// 沒查過或放太久就丟到背景查
     fn refresh(&self, directory: &Path, force: bool) {
-        let hosts = self.hosts.get();
+        let host = self.forge;
         let mut slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
         let slot = slots.entry(directory.to_path_buf()).or_default();
-        if slot.loading || (!force && slot.at.is_some_and(|(at, asked)| asked == hosts && at.elapsed() < FRESH)) {
+        if slot.loading || (!force && slot.at.is_some_and(|at| at.elapsed() < FRESH)) {
             return;
-        }
-        // 停用或加回一家之後，之前查到的不再算數
-        if slot.at.is_some_and(|(_, asked)| asked != hosts) {
-            slot.found = None;
         }
         slot.loading = true;
         drop(slots);
@@ -103,8 +102,8 @@ impl Forge {
             let found = Target::open(&directory)
                 .map_err(|problem| problem.to_string())
                 .and_then(|target| target.top.ok_or_else(|| "這裡不是 git repo".to_owned()))
-                .and_then(|top| board::fetch(&top, &changes::branch(&top), hosts));
-            let done = Slot { loading: false, at: Some((Instant::now(), hosts)), found: Some(found) };
+                .and_then(|top| board::fetch(&top, &changes::branch(&top), host));
+            let done = Slot { loading: false, at: Some(Instant::now()), found: Some(found) };
             shared.lock().unwrap_or_else(PoisonError::into_inner).insert(directory, done);
         }));
     }
@@ -135,14 +134,14 @@ impl Forge {
     }
 }
 
-impl Plugin for Forge {
+impl Plugin for Host {
     fn interval(&self) -> Duration {
-        INTERVAL
+        INTERVAL.min(self.cards.interval())
     }
 
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
-            return Ok(Response::default());
+            return self.cards.call(method, query);
         }
         let directory = query.directory.clone().ok_or_else(|| "沒有選到資料夾".to_owned())?;
         let action = query.action.as_deref();

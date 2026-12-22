@@ -3,19 +3,15 @@
 
 pub mod board;
 pub mod cards;
+mod github;
 mod gitlab;
 
 use std::io::Read;
-use std::mem;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use serde_json::Value;
-
-use am_core::paths;
 use am_git::remote;
 
 /// 查一次最多等多久
@@ -60,52 +56,30 @@ pub enum Forge {
     GitLab,
 }
 
-/// 要問哪幾家（使用者可以各自停用）
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Hosts {
-    pub github: bool,
-    pub gitlab: bool,
-}
-
-impl Hosts {
-    pub const ALL: Self = Self { github: true, gitlab: true };
-
-    const fn has(self, forge: Forge) -> bool {
-        match forge {
-            Forge::GitHub => self.github,
-            Forge::GitLab => self.gitlab,
-        }
-    }
-}
-
-/// 視窗開著時會變的 [`Hosts`]：設定一改，查詢的一方下一次就照新的
-#[derive(Debug, Clone)]
-pub struct SharedHosts(Arc<Mutex<Hosts>>);
-
-impl Default for SharedHosts {
-    fn default() -> Self {
-        Self(Arc::new(Mutex::new(Hosts::ALL)))
-    }
-}
-
-impl SharedHosts {
-    #[must_use]
-    pub fn get(&self) -> Hosts {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// 回傳有沒有變
-    pub fn set(&self, hosts: Hosts) -> bool {
-        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        mem::replace(&mut *held, hosts) != hosts
-    }
-}
-
 impl Forge {
-    const fn name(self) -> &'static str {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
         match self {
             Self::GitHub => "GitHub",
             Self::GitLab => "GitLab",
+        }
+    }
+
+    /// 查詢用的指令
+    const fn tool(self) -> &'static str {
+        match self {
+            Self::GitHub => "gh",
+            Self::GitLab => "glab",
+        }
+    }
+
+    /// 這個 remote（網頁位址）是不是自己這一家；主機名稱看不出來（自架）或沒有 remote 時也去試
+    fn serves(self, remote: Option<&str>) -> bool {
+        let host = remote.and_then(|url| url.split('/').nth(2)).unwrap_or_default();
+        match (host.contains("github"), host.contains("gitlab")) {
+            (true, _) => self == Self::GitHub,
+            (false, true) => self == Self::GitLab,
+            (false, false) => true,
         }
     }
 }
@@ -128,51 +102,6 @@ pub struct MergeRequest {
     pub number: u64,
     pub state: MrState,
     pub url: String,
-}
-
-/// 解析 `gh pr list --json number,state,isDraft,url` 的輸出，取第一筆
-pub fn parse(json: &str) -> Option<MergeRequest> {
-    let listed: Value = serde_json::from_str(json).ok()?;
-    let first = listed.as_array()?.first()?;
-    let draft = first.get("isDraft").and_then(Value::as_bool).unwrap_or(false);
-    let state = match first.get("state")?.as_str()? {
-        "OPEN" if draft => MrState::Draft,
-        "OPEN" => MrState::Open,
-        "MERGED" => MrState::Merged,
-        _ => MrState::Closed,
-    };
-    Some(MergeRequest {
-        forge: Forge::GitHub,
-        number: first.get("number")?.as_u64()?,
-        state,
-        url: first.get("url").and_then(Value::as_str).unwrap_or_default().to_owned(),
-    })
-}
-
-/// 照 remote 的網頁位址決定問誰；主機名稱看不出來（自架）或沒有 remote 就兩個都試
-fn candidates(remote: Option<&str>) -> &'static [Forge] {
-    let host = remote.and_then(|url| url.split('/').nth(2)).unwrap_or_default();
-    if host.contains("github") {
-        &[Forge::GitHub]
-    } else if host.contains("gitlab") {
-        &[Forge::GitLab]
-    } else {
-        &[Forge::GitHub, Forge::GitLab]
-    }
-}
-
-/// 在 `directory` 裡跑、不會停下來問話的 `gh`
-fn gh(directory: &Path) -> Command {
-    let mut command = paths::command("gh");
-    command.current_dir(directory).env("GH_PROMPT_DISABLED", "1").env("GH_NO_UPDATE_NOTIFIER", "1");
-    command
-}
-
-fn github(directory: &Path, branch: &str) -> Command {
-    let mut command = gh(directory);
-    command.args(["pr", "list", "--head", branch, "--state", "all", "--limit", "1"]);
-    command.args(["--json", "number,state,isDraft,url"]);
-    command
 }
 
 /// 在另一個執行緒讀完：輸出超過管線緩衝區時，不邊讀的話子行程會卡住
@@ -215,42 +144,29 @@ fn run(mut command: Command) -> Result<String, String> {
     Err(errors.lines().find(|line| !line.trim().is_empty()).unwrap_or("查詢失敗").trim().to_owned())
 }
 
-/// `directory`（repo 或 worktree）裡 `branch` 最近的一個 MR；只問 `hosts` 裡在用的
+/// `directory`（repo 或 worktree）裡 `branch` 最近的一個 MR；repo 不在 `forge` 那一家時沒有
 #[must_use]
-pub fn lookup(directory: &Path, branch: &str, hosts: Hosts) -> Option<MergeRequest> {
-    if branch.is_empty() {
+pub fn lookup(directory: &Path, branch: &str, forge: Forge) -> Option<MergeRequest> {
+    if branch.is_empty() || !forge.serves(remote::web_url(directory).ok().flatten().as_deref()) {
         return None;
     }
-    let address = remote::web_url(directory).ok().flatten();
-    candidates(address.as_deref()).iter().filter(|forge| hosts.has(**forge)).find_map(|forge| match forge {
-        Forge::GitHub => parse(&run(github(directory, branch)).ok()?),
+    match forge {
+        Forge::GitHub => github::parse(&run(github::command(directory, branch)).ok()?),
         Forge::GitLab => gitlab::parse(&run(gitlab::command(directory, branch)).ok()?),
-    })
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Forge, MrState, candidates, parse};
+    use super::Forge;
 
     #[test]
-    fn reads_the_first_pull_request() {
-        let draft = r#"[{"number":7,"state":"OPEN","isDraft":true,"url":"https://github.com/o/r/pull/7"}]"#;
-        let found = parse(draft).unwrap();
-        assert_eq!((found.number, found.state), (7, MrState::Draft));
-        for (state, expected) in [("OPEN", MrState::Open), ("MERGED", MrState::Merged), ("CLOSED", MrState::Closed)] {
-            let json = format!(r#"[{{"number":1,"state":"{state}","isDraft":false,"url":""}}]"#);
-            assert_eq!(parse(&json).unwrap().state, expected, "{state}");
-        }
-        assert_eq!(parse("[]"), None);
-        assert_eq!(parse("not json"), None);
-    }
-
-    #[test]
-    fn the_remote_host_picks_the_tool() {
-        assert_eq!(candidates(Some("https://github.com/o/r")), [Forge::GitHub]);
-        assert_eq!(candidates(Some("https://gitlab.example.com/g/s/r")), [Forge::GitLab]);
+    fn each_host_only_answers_for_its_own_remotes() {
+        let served = |remote| [Forge::GitHub, Forge::GitLab].map(|forge| forge.serves(remote));
+        assert_eq!(served(Some("https://github.com/o/r")), [true, false]);
+        assert_eq!(served(Some("https://gitlab.example.com/g/s/r")), [false, true]);
         // 路徑裡的字不算
-        assert_eq!(candidates(Some("https://code.example.com/gitlab/r")), [Forge::GitHub, Forge::GitLab]);
-        assert_eq!(candidates(None), [Forge::GitHub, Forge::GitLab]);
+        assert_eq!(served(Some("https://code.example.com/gitlab/r")), [true, true]);
+        assert_eq!(served(None), [true, true]);
     }
 }

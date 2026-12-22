@@ -9,8 +9,8 @@ use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
 use super::ui::{
-    AppWindow, Attach, Detail, ExternalAction, ExternalField, FilterGroup, FilterOption, Inspector, MarketRow,
-    OfferRow, Pick, PluginRow, QueuedMessage, QuoteTag, Settings,
+    AppWindow, Attach, Detail, ExternalAction, ExternalField, Features, FilterGroup, FilterOption, Inspector,
+    MarketRow, OfferRow, Pick, PluginRow, QueuedMessage, QuoteTag, Settings,
 };
 
 /// 底色離容器上下邊緣至少多少（邏輯像素）
@@ -400,4 +400,17 @@ fn filter_tags_take_one_line_per_group_below_the_input() {
         tag.invoke_accessible_default_action();
     }
     assert_eq!(asked.borrow().len(), 6);
+}
+
+#[test]
+fn github_and_gitlab_each_have_their_own_tab() {
+    let window = window();
+    let shown = || -> Vec<String> {
+        let tabs = ElementHandle::find_by_element_type_name(&window, "TabButton");
+        let labels = tabs.filter_map(|tab| tab.accessible_label().map(|label| label.to_string()));
+        labels.filter(|label| label.starts_with("Git") && label != "Git").collect()
+    };
+    assert_eq!(shown(), ["GitHub", "GitLab"]);
+    window.global::<Features<'_>>().set_github(false);
+    assert_eq!(shown(), ["GitLab"]);
 }

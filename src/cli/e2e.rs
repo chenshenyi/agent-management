@@ -172,9 +172,11 @@ mod end_to_end {
         assert_eq!(hosting(), [("github".to_owned(), true), ("gitlab".to_owned(), true)]);
         assert!(run(root.path(), &["plugin", "disable", "gitlab"]).status.success());
         assert_eq!(hosting(), [("github".to_owned(), true), ("gitlab".to_owned(), false)]);
-        // 這個 repo 在 GitLab：直接說被移除，不會改去問 GitHub
-        let refused = run(root.path(), &["forge", "--dir", dir]);
-        let stderr = String::from_utf8_lossy(&refused.stderr);
-        assert!(!refused.status.success() && stderr.contains("GitLab 已移除"), "{stderr}");
+        // 這個 repo 在 GitLab：那個 plugin 移除了就拒絕，GitHub 的說不是它的
+        for (host, reason) in [("gitlab", "plugin gitlab"), ("github", "不在 GitHub")] {
+            let refused = run(root.path(), &[host, "board", "--dir", dir]);
+            let stderr = String::from_utf8_lossy(&refused.stderr);
+            assert!(!refused.status.success() && stderr.contains(reason), "{stderr}");
+        }
     }
 }

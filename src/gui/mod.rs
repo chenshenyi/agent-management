@@ -28,7 +28,7 @@ use std::time::{Duration, Instant, SystemTime};
 use slint::{ComponentHandle as _, PlatformError, SharedString, Timer, TimerMode, Weak};
 
 use crate::actions::filter::Search;
-use crate::actions::{Context, worktree};
+use crate::actions::{Context, plugins, worktree};
 use crate::model::panel::{Display, Panel};
 use crate::model::workspace::tree::{Line, Snapshot};
 use am_core::problem::{Outcome, Problem};
@@ -188,7 +188,7 @@ impl Gui {
                     let display = Display {
                         branch: inspector.get_show_branch(),
                         agent: inspector.get_show_agent(),
-                        mr: inspector.get_show_mr() && self.enabled("mr"),
+                        mr: inspector.get_show_mr() && plugins::HOSTS.iter().any(|one| self.enabled(one)),
                     };
                     let tracked = self.enabled("tracking");
                     if display.branch && tracked {

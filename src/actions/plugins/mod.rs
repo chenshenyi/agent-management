@@ -17,18 +17,12 @@ pub use store::{Installed, by_name, changed_marker, installed, installed_size, m
 use super::Context;
 use crate::model::plugins;
 use crate::model::settings::{DISABLED, change};
-use crate::system::config::{Config, apply};
+use crate::system::config::apply;
 use am_core::problem::{Outcome, Problem};
-use am_forge::Hosts;
 use am_market::external::Extension;
 
-const GITHUB: &str = "github";
-const GITLAB: &str = "gitlab";
-
-/// 查 MR 與 issue 時要問哪幾家
-pub fn hosts(config: &Config) -> Hosts {
-    Hosts { github: config.enabled(GITHUB), gitlab: config.enabled(GITLAB) }
-}
+/// 代管 git 倉庫的內建 plugin，各自查自己那一家的 MR 與 issue
+pub const HOSTS: [&str; 2] = ["github", "gitlab"];
 
 /// 設定裡 Plugins 底下的分頁；每個 plugin 歸其中一個
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -85,7 +79,7 @@ impl Kind {
 
     /// 內建的
     pub fn of_builtin(id: &str) -> Self {
-        if [GITHUB, GITLAB].contains(&id) { Self::Hosting } else { Self::Core }
+        if HOSTS.contains(&id) { Self::Hosting } else { Self::Core }
     }
 
     /// 內建或裝好的
