@@ -1,0 +1,368 @@
+import { AgentRow, Row, Theme } from "../theme.slint";
+import { Icon } from "../controls/button.slint";
+import { Inspector } from "inspector/state.slint";
+
+// 拖曳 worktree 換位置。拖著的與目標都記代號，不記第幾列：清單每秒更新，列可能增減
+export global TreeDrag {
+    // 每張卡片的高度：標頭、每個 agent、有 agent 時多留的底（算落點的程式讀同一份）
+    out property <length> header: 44px;
+    out property <length> agent: 30px;
+    out property <length> agents-padding: 4px;
+    // 正在拖的卡片；空的是沒在拖
+    in-out property <string> key;
+    // 指到的卡片（放不下的地方是空的）與哪裡：1 前面、2 掛進去、3 後面
+    in-out property <string> target;
+    in-out property <int> zone;
+    // 垂直位置，從拖著的那張卡片的上緣算
+    callback moved(length);
+    callback dropped(length);
+}
+
+// 卡片裡的一個 agent：卡片本身的一部分，縮在卡片的文字底下，不是獨立的一列
+component AgentLine inherits Rectangle {
+    in property <AgentRow> agent;
+    in property <bool> selected;
+    callback select();
+    callback action(string);
+
+    height: 28px;
+    border-radius: self.height / 2;
+    background: root.selected ? Theme.selection : touch.has-hover ? Theme.control : transparent;
+
+    touch := TouchArea {
+        clicked => {
+            root.select();
+        }
+    }
+    ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: "重新命名…";
+                activated => {
+                    root.action("rename");
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: "移除 session 紀錄";
+                activated => {
+                    root.action("remove-session");
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        spacing: 6px;
+        Icon {
+            icon: @image-url("../icons/claude.svg");
+            tint: Theme.brand;
+            size: 12px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.agent.label;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.agent.tag != "": Text {
+            text: root.agent.tag;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        // 狀態點與狀態（orca 的樣式）
+        if root.agent.state != "": HorizontalLayout {
+            spacing: 4px;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                y: (parent.height - self.height) / 2;
+                border-radius: Theme.radius-row;
+                background: root.agent.tone == 1 ? Theme.git-added
+                    : root.agent.tone == 2 ? Theme.warning
+                    : root.agent.tone == 3 ? Theme.accent
+                    : Theme.tertiary;
+            }
+            Text {
+                text: root.agent.state;
+                color: root.agent.tone == 2 ? Theme.warning : Theme.secondary;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+export component TreeRow inherits Rectangle {
+    in property <Row> entry;
+    in property <string> selected;
+    // 清單看得到的範圍（視窗座標）：拖到外面不算
+    in property <length> view-top;
+    in property <length> view-height;
+    callback select(string);
+    // 點圖示：展開或收合（直接指定，不切換）
+    callback expand(bool);
+    // 右鍵選單：卡片本身或裡面的 agent，動作名稱交給外面處理
+    callback action(string, string);
+
+    private property <bool> two-lines: root.entry.branch != "" || root.entry.chips.length > 0 || root.entry.agent != "";
+    private property <length> header: TreeDrag.header;
+    private property <length> agent-height: TreeDrag.agent;
+    // 這次按下有沒有拖過；下一次按下才歸零，放開時的 clicked 才知道不是點擊
+    private property <bool> dragged;
+    private property <int> zone: TreeDrag.key != "" && TreeDrag.target == root.entry.key ? TreeDrag.zone : 0;
+    // 第一行文字的垂直中心：有第二行時靠上，icon 對齊它，不跟著整張卡片置中
+    private property <length> title-center: root.two-lines ? 16px : root.header / 2;
+    private property <length> step: 20px;
+
+    height: root.header + root.entry.agents.length * root.agent-height + (root.entry.agents.length > 0 ? TreeDrag.agents-padding : 0px);
+    opacity: TreeDrag.key == root.entry.key ? 0.5 : 1;
+
+    // 底色（選到的卡片與它的每一層上層，各疊一層，蓋住那一層自己和它底下的所有卡片）。
+    // 橫向的順序：P1→P2 的導引線 > 留白 > P2 底色的左緣 > P2→P3 的導引線 > P3 底色的左緣。
+    // 第 n 層（深度 n）的導引線在 (n-1)*step+14 到 +6（轉角），底色左緣在它後面留 4px，也就是 n*step+4；
+    // 卡片的圖示在 n*step+8，所以底色左緣剛好在圖示前面。最上層（深度 0）自己不上底色
+    for layer in min(root.entry.shade, 7): Rectangle {
+        x: layer * root.step + 4px;
+        width: parent.width - self.x;
+        // 在這一列結束的各層，裡面的比外面的早 4px 結束（下緣之間也留白）
+        height: layer >= root.entry.shade-end ? parent.height - max(0, layer - max(root.entry.shade-end, 1)) * 4px : parent.height;
+        visible: layer >= 1;
+        // 圓角跟卡片的膠囊一致：只在這一層的第一列（上）與最後一列（下）
+        border-top-left-radius: layer == root.entry.depth ? 12px : 0px;
+        border-top-right-radius: layer == root.entry.depth ? 12px : 0px;
+        border-bottom-left-radius: layer >= root.entry.shade-end ? 12px : 0px;
+        border-bottom-right-radius: layer >= root.entry.shade-end ? 12px : 0px;
+        background: Theme.accent.with-alpha(0.06);
+    }
+
+    // 導引線：貫穿的直線，和連到這張卡片的轉角（直線與圓弧分開畫，上下列才接得起來）
+    for column in max(root.entry.depth - 1, 0): Rectangle {
+        x: column * root.step + 14px;
+        width: 1px;
+        visible: Math.mod(Math.floor(root.entry.guides / Math.pow(2, column)), 2) >= 1;
+        background: Theme.guide;
+    }
+    if root.entry.depth > 0: Rectangle {
+        x: (root.entry.depth - 1) * root.step + 14px;
+        y: 0px;
+        width: 1px;
+        height: root.entry.last ? root.title-center - 4px : parent.height;
+        background: Theme.guide;
+    }
+    if root.entry.depth > 0: Path {
+        x: (root.entry.depth - 1) * root.step + 14px;
+        y: root.title-center - 4px;
+        width: 6px;
+        height: 4px;
+        viewbox-width: 6;
+        viewbox-height: 4;
+        commands: "M 0.5 0 Q 0.5 4 4.5 4 L 6 4";
+        stroke: Theme.guide;
+        stroke-width: 1px;
+        fill: transparent;
+    }
+    // 這張卡片自己的子節點：線從它的圖示底下接到第一個子節點
+    if root.entry.branching: Rectangle {
+        x: root.entry.depth * root.step + 14px;
+        y: root.title-center + 8px;
+        width: 1px;
+        height: parent.height - self.y;
+        background: Theme.guide;
+    }
+
+    // 卡片的 highlight 左緣跟它自己那一層底色的左緣對齊（depth*step+4），不蓋到上一層的底色，一張卡片底下只有一種底色
+    card := Rectangle {
+        x: root.entry.depth * root.step + 4px;
+        y: 2px;
+        width: parent.width - self.x;
+        height: root.header - 4px;
+        // 膠囊形，沒有邊框也沒有預設底色；選到與滑過才上色
+        border-radius: Theme.radius;
+        background: root.zone == 2 ? Theme.accent.with-alpha(0.28) : root.entry.key == root.selected ? Theme.selection : touch.has-hover ? Theme.control : transparent;
+
+        touch := TouchArea {
+            property <length> offset: self.mouse-y + card.y;
+            property <bool> inside: self.absolute-position.y + self.mouse-y >= root.view-top
+                && self.absolute-position.y + self.mouse-y < root.view-top + root.view-height
+                && self.mouse-x + card.x >= 0px && self.mouse-x + card.x < root.width;
+            mouse-cursor: root.dragged && self.pressed ? MouseCursor.grabbing : MouseCursor.default;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) {
+                    root.dragged = false;
+                    TreeDrag.key = "";
+                }
+                if (event.kind == PointerEventKind.up && TreeDrag.key != "") {
+                    if (self.inside) {
+                        TreeDrag.dropped(self.offset);
+                    }
+                    TreeDrag.key = "";
+                }
+                if (event.kind == PointerEventKind.cancel) {
+                    TreeDrag.key = "";
+                }
+            }
+            moved => {
+                if (!root.dragged && self.pressed && root.entry.kind == "worktree"
+                    && (Math.abs(self.mouse-x - self.pressed-x) > 6px || Math.abs(self.mouse-y - self.pressed-y) > 6px)) {
+                    root.dragged = true;
+                    TreeDrag.key = root.entry.key;
+                }
+                if (TreeDrag.key != "") {
+                    if (self.inside) {
+                        TreeDrag.moved(self.offset);
+                    } else {
+                        TreeDrag.target = "";
+                    }
+                }
+            }
+            clicked => {
+                if (!root.dragged) {
+                    root.select(root.entry.key);
+                }
+            }
+        }
+        ContextMenuArea {
+            Menu {
+                MenuItem {
+                    title: "新增 worktree…";
+                    enabled: root.entry.kind == "repository" || root.entry.kind == "worktree";
+                    activated => {
+                        root.action(root.entry.key, "new-worktree");
+                    }
+                }
+                MenuItem {
+                    title: "用 " + Inspector.folder-app + " 開啟資料夾";
+                    enabled: root.entry.key != "others";
+                    activated => {
+                        root.action(root.entry.key, "open-folder");
+                    }
+                }
+                MenuItem {
+                    title: "複製路徑";
+                    enabled: root.entry.key != "others";
+                    activated => {
+                        root.action(root.entry.key, "copy-path");
+                    }
+                }
+                MenuSeparator { }
+                MenuItem {
+                    title: "從清單移除";
+                    enabled: root.entry.is-root;
+                    activated => {
+                        root.action(root.entry.key, "remove-root");
+                    }
+                }
+                MenuItem {
+                    title: "移除 worktree…";
+                    enabled: root.entry.kind == "worktree";
+                    activated => {
+                        root.action(root.entry.key, "remove-worktree");
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 4px;
+            padding-right: 10px;
+            spacing: 8px;
+
+            // icon 跟第一行文字對齊（卡片有兩行時不置中）
+            Icon {
+                // repo 與 folder 各有兩種圖示：展開著與收合著；點圖示展開／收合
+                icon: root.entry.kind == "repository" ? (root.entry.expandable && root.entry.expanded ? @image-url("../icons/repository-open.svg") : @image-url("../icons/repository.svg"))
+                    : root.entry.kind == "worktree" ? @image-url("../icons/worktree.svg")
+                    : (root.entry.expandable && root.entry.expanded ? @image-url("../icons/folder-open.svg") : @image-url("../icons/folder.svg"));
+                // repo 與 worktree 用強調色
+                tint: root.entry.kind == "repository" || root.entry.kind == "worktree" ? Theme.accent-muted : Theme.secondary;
+                size: 14px;
+                y: root.title-center - 2px - self.height / 2;
+            }
+            VerticalLayout {
+                alignment: root.two-lines ? start : center;
+                spacing: 1px;
+                padding-top: root.two-lines ? 5px : 0px;
+                horizontal-stretch: 1;
+                Text {
+                    text: root.entry.label;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    font-weight: root.entry.kind == "repository" ? 600 : 400;
+                    overflow: elide;
+                }
+                // 第二行：分支、MR、收合時的 agent 概況（有才畫）
+                if root.two-lines: HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    if root.entry.branch != "": Text {
+                        text: root.entry.branch;
+                        color: Theme.secondary;
+                        font-size: Theme.font-small;
+                        overflow: elide;
+                    }
+                    for chip in root.entry.chips: Text {
+                        text: chip.text;
+                        color: Theme.tone(chip.tone);
+                        font-size: Theme.font-small;
+                        overflow: elide;
+                    }
+                    if root.entry.agent != "": Text {
+                        text: root.entry.agent;
+                        color: root.entry.attention ? Theme.warning : Theme.tertiary;
+                        font-size: Theme.font-small;
+                    }
+                }
+            }
+            Text {
+                text: root.entry.tag;
+                color: Theme.tertiary;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+            }
+        }
+        // 圖示：點一下展開或收合（沒有子節點時什麼都不做）
+        TouchArea {
+            x: 0px;
+            y: root.title-center - 2px - 11px;
+            width: 28px;
+            height: 22px;
+            mouse-cursor: root.entry.expandable ? MouseCursor.pointer : MouseCursor.default;
+            clicked => {
+                if (root.entry.expandable) {
+                    root.expand(!root.entry.expanded);
+                }
+            }
+        }
+    }
+
+    // 這張卡片裡的 agent
+    for agent[index] in root.entry.agents: AgentLine {
+        x: root.entry.depth * root.step + 22px;
+        y: root.header + index * root.agent-height;
+        width: parent.width - self.x;
+        agent: agent;
+        selected: agent.key == root.selected;
+        select => {
+            root.select(agent.key);
+        }
+        action(name) => {
+            root.action(agent.key, name);
+        }
+    }
+
+    // 拖曳時的插入位置；放在展開著的卡片後面就是它的第一個子節點
+    if root.zone == 1 || root.zone == 3: Rectangle {
+        x: (root.entry.depth + (root.zone == 3 && root.entry.branching ? 1 : 0)) * root.step + 4px;
+        y: root.zone == 1 ? 0px : parent.height - self.height;
+        width: parent.width - self.x;
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.accent;
+    }
+}

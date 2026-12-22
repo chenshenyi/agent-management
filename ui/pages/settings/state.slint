@@ -186,6 +186,7 @@ export global Settings {
     in property <string> untrusted;
     callback trust-folder();
     in property <[WorktreeLine]> worktrees;
+    callback add-worktree();
     callback remove-worktree(string);
 
     callback save();

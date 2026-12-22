@@ -24,9 +24,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 改 session 標題（側欄右鍵「重新命名」） | `rename <id> <標題>` | `{id, title}` |
 | 每次送出訊息前的快照（git 裡的 `refs/agent-management/<id>/`）與每一回合的改動；有改動的回合給 commit，用 `git show <hash>` 看 | `snapshots <id>` | `[{changes, title, message, when}]` |
 | 這個 session 自己的模型與 effort（輸入區的模型標籤；空字串清掉、改回設定；不帶旗標只列出） | `options <id> [--model <名稱>] [--effort <等級>]` | `{id, model, effort, own_model, own_effort}` |
-| 新增 worktree | `worktree add <repo> <分支> [--base] [--parent] [--location]` | `{path}` |
-| 掛在 | `worktree parent <worktree> [--under <worktree>]` | |
-| repo 的 worktree 位置（寫進 repo 的設定檔） | `worktree location <repo> [<資料夾>｜--reset]` | `{location}` |
+| 新增 worktree | `worktree add <repo> <分支> [--base] [--parent]` | `{path}` |
+| 「掛在」；在側欄拖曳 worktree 換位置 | `worktree parent <worktree> [--under <worktree｜repo>｜--before <worktree>｜--after <worktree>]`（都不帶是回到自己的 repo） | |
 | 移除 worktree | `worktree rm <路徑> [--apply] [--force]` | `{lines, dirty, applied}` |
 | 開啟資料夾 | `folder <路徑>` | |
 | 側欄右鍵「複製路徑」 | `copy-path <路徑>` | `{path}`（完整路徑，已放進剪貼簿） |

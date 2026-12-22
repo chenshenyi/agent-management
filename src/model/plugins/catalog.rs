@@ -276,7 +276,9 @@ pub const PLUGINS: [Plugin; 26] = [
             "src/actions/worktree.rs",
             "src/cli/work/workspace.rs",
             "src/gui/main/cards.rs",
+            "src/gui/main/drag.rs",
             "ui/pages/sidebar.slint",
+            "ui/pages/tree.slint",
         ],
     ),
 ];

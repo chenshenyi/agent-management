@@ -1,4 +1,4 @@
-//! 工作區：匯入的根資料夾、每個 repo 的 worktree 位置、worktree 之間的父子關係。
+//! 工作區：匯入的根資料夾、worktree 之間的父子關係與順序。
 //! worktree 本身以 git 為準，這裡只記 git 沒有的事。
 
 pub mod arrange;
@@ -15,17 +15,17 @@ use serde::{Deserialize, Serialize};
 
 use am_core::problem::{Outcome, Problem};
 
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Workspace {
     pub version: u32,
     pub roots: BTreeSet<PathBuf>,
-    /// repo → 新 worktree 放的資料夾（絕對路徑，或相對 repo 根目錄）
-    pub worktree_directories: BTreeMap<PathBuf, PathBuf>,
     /// 子 worktree → 父 worktree（可以分屬不同 repo）
     pub parents: BTreeMap<PathBuf, PathBuf>,
+    /// 使用者排過的順序：同一層的 worktree 照它排，沒列到的照原順序接在後面。只有同層之間的先後有意義
+    pub order: Vec<PathBuf>,
 }
 
 impl Workspace {
@@ -70,6 +70,22 @@ impl Workspace {
         }
         self.parents.insert(child.to_path_buf(), parent.to_path_buf());
         Ok(())
+    }
+
+    /// 改掛並排在 `siblings`（那一層現在的順序，不含 `child`）的第 `at` 個；超過就是最後
+    pub fn place(&mut self, child: &Path, parent: Option<&Path>, siblings: &[&Path], at: usize) -> Result<(), String> {
+        self.set_parent(child, parent)?;
+        let (before, after) = siblings.split_at(at.min(siblings.len()));
+        let level: Vec<PathBuf> = before.iter().chain([&child]).chain(after).map(|one| one.to_path_buf()).collect();
+        self.order.retain(|one| !level.contains(one));
+        self.order.extend(level);
+        Ok(())
+    }
+
+    /// worktree 不在了：它的位置一起忘掉
+    pub fn forget(&mut self, path: &Path) {
+        self.parents.remove(path);
+        self.order.retain(|one| one != path);
     }
 }
 

@@ -63,16 +63,36 @@ pub(super) fn name(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |name| name.to_string_lossy().into_owned())
 }
 
+/// 父節點（worktree 或 repo）→ 掛在它底下的 (repo, worktree)，已照順序排好
+type Children<'data> = BTreeMap<&'data Path, Vec<(&'data Path, &'data Worktree)>>;
+
+/// 每個 worktree 掛在哪裡。父節點不在畫面上（已移除或不在匯入範圍）時回到自己的 repo 底下
+pub fn children<'data>(snapshot: &'data Snapshot, workspace: &'data Workspace) -> Children<'data> {
+    let known: BTreeSet<&Path> = snapshot.worktrees.values().flatten().map(|one| one.path.as_path()).collect();
+    let mut found = Children::new();
+    for (repository, worktrees) in &snapshot.worktrees {
+        for worktree in worktrees.iter().filter(|one| one.path != *repository) {
+            let parent = workspace.parent_of(&worktree.path).filter(|parent| known.contains(parent));
+            found.entry(parent.unwrap_or(repository)).or_default().push((repository.as_path(), worktree));
+        }
+    }
+    let ranks: BTreeMap<&Path, usize> =
+        workspace.order.iter().enumerate().map(|(rank, path)| (path.as_path(), rank)).collect();
+    for (parent, level) in &mut found {
+        // 沒排過的：自己 repo 的在前，別的 repo 掛過來的在後
+        level.sort_by_key(|(repository, worktree)| {
+            (ranks.get(worktree.path.as_path()).copied().unwrap_or(usize::MAX), repository != parent)
+        });
+    }
+    found
+}
+
 struct Builder<'data> {
     snapshot: &'data Snapshot,
-    workspace: &'data Workspace,
     /// 工作目錄 → 開在那裡的 session，照清單原本的順序
     sessions: BTreeMap<&'data Path, Vec<(&'data Session, State)>>,
-    /// 掃描到的全部 worktree
-    known: BTreeSet<&'data Path>,
     collapsed: &'data BTreeSet<String>,
-    /// 父 worktree → (repo, 子 worktree)
-    children: BTreeMap<PathBuf, Vec<(&'data Path, &'data Worktree)>>,
+    children: Children<'data>,
     placed: BTreeSet<String>,
     lines: Vec<Line>,
     /// 收合中的祖先：底下的列照走（session 才算放過了）但不輸出
@@ -179,16 +199,8 @@ impl<'data> Builder<'data> {
 
     fn repository(&mut self, path: &'data Path, depth: usize) {
         let snapshot = self.snapshot;
-        let workspace = self.workspace;
-        let top: Vec<&Worktree> = snapshot
-            .worktrees
-            .get(path)
-            .into_iter()
-            .flatten()
-            .filter(|worktree| worktree.path != path && self.shown_parent(workspace, &worktree.path).is_none())
-            .collect();
         let item = Item::Repository { path: path.to_path_buf() };
-        let expandable = !top.is_empty() || self.has_content(path);
+        let expandable = self.has_content(path);
         let expanded = self.line(item, name(path), String::new(), depth, expandable);
         let main_branch = snapshot
             .worktrees
@@ -198,17 +210,8 @@ impl<'data> Builder<'data> {
         self.annotate(main_branch, path);
         self.inside(expanded, |builder| {
             builder.sessions_in(path, depth + 1);
-            for worktree in top {
-                builder.worktree(path, worktree, depth + 1, path);
-            }
             builder.children_of(path, depth + 1, path);
         });
-    }
-
-    /// 父節點不在畫面上（已移除或不在匯入範圍）時回到自己的 repo 底下
-    fn shown_parent<'workspace>(&self, workspace: &'workspace Workspace, child: &Path) -> Option<&'workspace Path> {
-        let parent = workspace.parent_of(child)?;
-        self.known.contains(parent).then_some(parent)
     }
 }
 
@@ -224,22 +227,13 @@ pub fn lines(
     }
     let mut builder = Builder {
         snapshot,
-        workspace,
         sessions: by_directory,
-        known: snapshot.worktrees.values().flatten().map(|worktree| worktree.path.as_path()).collect(),
         collapsed,
-        children: BTreeMap::new(),
+        children: children(snapshot, workspace),
         placed: BTreeSet::new(),
         lines: Vec::new(),
         hidden: 0,
     };
-    for (repository, worktrees) in &snapshot.worktrees {
-        for worktree in worktrees.iter().filter(|worktree| worktree.path != *repository) {
-            if let Some(parent) = builder.shown_parent(workspace, &worktree.path) {
-                builder.children.entry(parent.to_path_buf()).or_default().push((repository, worktree));
-            }
-        }
-    }
     for root in &snapshot.roots {
         builder.node(root, 0, true);
     }

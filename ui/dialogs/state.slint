@@ -55,9 +55,4 @@ export global Dialogs {
     callback repository-changed();
     callback branch-edited();
     callback create-worktree();
-
-    // 新 worktree 的位置
-    in-out property <string> location;
-    in property <string> default-location;
-    callback pick-location();
 }

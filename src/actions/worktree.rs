@@ -4,16 +4,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
 
-use super::{Context, config, session};
+use super::{Context, session};
 use crate::model::session::Session;
 use crate::model::workspace::scan::{self, Kind, Node};
-use crate::model::workspace::tree::Snapshot;
-use crate::system::config::Change;
+use crate::model::workspace::tree::{self, Snapshot};
 use am_core::problem::{Outcome, Problem};
 use am_git::{Worktree, snapshot};
-
-const LOCATION: &str = "worktree.location";
-const HOME_PREFIX: &str = "~/";
 
 fn canonical(path: &Path) -> Outcome<PathBuf> {
     fs::canonicalize(path).map_err(|error| Problem::io("開啟", path, &error))
@@ -113,50 +109,21 @@ pub fn main_checkout(directory: &Path) -> Outcome<PathBuf> {
     first.map(|worktree| worktree.path).ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))
 }
 
-fn resolve(context: &Context, repository: &Path, directory: &Path) -> PathBuf {
-    directory
-        .to_str()
-        .and_then(|text| text.strip_prefix(HOME_PREFIX))
-        .map_or_else(|| repository.join(directory), |rest| context.local.home.join(rest))
-}
-
-/// 新 worktree 會放在哪個資料夾
-pub fn location(context: &Context, repository: &Path) -> Outcome<PathBuf> {
-    let found = config::resolved(context, Some(repository))?;
-    let value = found.config.worktree.location.as_str();
-    let own = found.origins.get(LOCATION).is_some_and(|one| one == repository);
-    if own && !value.is_empty() {
-        return Ok(resolve(context, repository, Path::new(value)));
-    }
-    // 舊版記在 workspace.json 的、屬於這個 repo 自己的位置
-    if let Some(directory) = context.workspace.load()?.worktree_directories.get(repository) {
-        return Ok(resolve(context, repository, directory));
-    }
-    if value.is_empty() {
-        return Ok(context.local.worktree_directory(repository));
-    }
-    let shared = resolve(context, repository, Path::new(value));
-    // 多個 repo 繼承同一個絕對路徑時各用一層，分支同名才不會撞在一起
-    Ok(match repository.file_name() {
-        Some(name) if !shared.starts_with(repository) => shared.join(name),
-        _ => shared,
-    })
-}
-
-/// 改 repo 的預設位置（寫進它的資料夾設定檔）；`None` 回到繼承。只影響之後新增的
-pub fn set_location(context: &Context, repository: &Path, directory: Option<&Path>) -> Outcome {
-    let repository = main_checkout(repository)?;
-    let values = directory.map(|one| vec![one.to_string_lossy().into_owned()]);
-    config::set(context, &repository, &[Change { key: LOCATION.to_owned(), values, list: false }])?;
-    context.workspace.update(|workspace| {
-        workspace.worktree_directories.remove(&repository);
-        Ok(())
-    })
-}
-
 /// 分支名稱換成一層資料夾名稱
 fn folder_name(branch: &str) -> String {
     branch.replace(['/', '\\'], "-")
+}
+
+/// 還沒被用掉的資料夾：`a/b` 與 `a-b` 會換成同一個名稱，後來的加上編號
+fn free_path(directory: &Path, name: &str) -> PathBuf {
+    let first = directory.join(name);
+    if !first.exists() {
+        return first;
+    }
+    (2_u32..=u32::MAX)
+        .map(|number| directory.join(format!("{name}-{number}")))
+        .find(|path| !path.exists())
+        .unwrap_or(first)
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -164,8 +131,6 @@ pub struct NewWorktree<'input> {
     pub branch: &'input str,
     /// 起點；空的時候，同一個 repo 的子 worktree 用父分支，其他用 repo 的 `HEAD`
     pub base: &'input str,
-    /// 放在哪個資料夾；空的時候用 repo 的預設位置
-    pub location: &'input str,
     pub parent: Option<&'input Path>,
 }
 
@@ -182,14 +147,10 @@ pub fn add(context: &Context, repository: &Path, new: NewWorktree<'_>) -> Outcom
     }
     let repository = main_checkout(repository)?;
     let parent = new.parent.map(canonical).transpose()?;
-    let directory = match new.location.trim() {
-        "" => location(context, &repository)?,
-        given => resolve(context, &repository, Path::new(given)),
-    };
-    let path = directory.join(folder_name(branch));
-    if path.exists() {
-        return Err(Problem::Refused(format!("{} 已經存在", path.display())));
-    }
+    // 位置由本程式決定、平放：agent 的對話記在工作目錄底下，巢狀與順序只是側欄的排法，不搬動資料夾
+    let directory = context.local.worktree_directory(&repository);
+    let path = free_path(&directory, &folder_name(branch));
+    // 家目錄本身是 repo 時，這個位置在 repo 裡面
     if let Ok(inside) = directory.strip_prefix(&repository) {
         am_git::exclude(&repository, inside)?;
     }
@@ -203,24 +164,80 @@ pub fn add(context: &Context, repository: &Path, new: NewWorktree<'_>) -> Outcom
     let path = canonical(&path)?;
     context.workspace.update(|workspace| {
         // 同一個路徑以前移除過的關係不沿用
-        workspace.parents.remove(&path);
+        workspace.forget(&path);
         workspace.set_parent(&path, parent.as_deref()).map_err(Problem::Refused)
     })?;
     Ok(path)
 }
 
-pub fn set_parent(context: &Context, child: &Path, parent: Option<&Path>) -> Outcome {
+/// 側欄裡的一個位置
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Spot {
+    /// 掛在這個 worktree 或 repo 底下，排在最後；`None` 是自己的 repo
+    Under(Option<PathBuf>),
+    /// 跟這個 worktree 同一層，排在它前面
+    Before(PathBuf),
+    /// 跟這個 worktree 同一層，排在它後面
+    After(PathBuf),
+}
+
+impl Spot {
+    fn canonical(self) -> Outcome<Self> {
+        Ok(match self {
+            Self::Under(parent) => Self::Under(parent.as_deref().map(canonical).transpose()?),
+            Self::Before(sibling) => Self::Before(canonical(&sibling)?),
+            Self::After(sibling) => Self::After(canonical(&sibling)?),
+        })
+    }
+}
+
+/// 把 worktree 換到側欄的另一個位置（可以在別的 repo 底下）。磁碟上的資料夾不動
+pub fn place(context: &Context, snapshot: &Snapshot, child: &Path, spot: Spot) -> Outcome {
     let child = canonical(child)?;
-    if main_checkout(&child)? == child {
+    let spot = spot.canonical()?;
+    let missing = |path: &Path| Problem::Refused(format!("{} 不是側欄裡的 worktree", path.display()));
+    if snapshot.worktrees.contains_key(&child) {
         return Err(Problem::Refused("repo 本身的位置照資料夾結構，不能改掛".to_owned()));
     }
-    let parent = parent.map(canonical).transpose()?;
-    if let Some(parent) = &parent
-        && !am_git::worktrees(parent)?.iter().any(|worktree| worktree.path == *parent)
-    {
-        return Err(Problem::Refused(format!("{} 不是 worktree", parent.display())));
-    }
-    context.workspace.update(|workspace| workspace.set_parent(&child, parent.as_deref()).map_err(Problem::Refused))
+    let repository = snapshot
+        .worktrees
+        .iter()
+        .find(|(_, all)| all.iter().any(|one| one.path == child))
+        .map(|(repository, _)| repository.as_path())
+        .ok_or_else(|| missing(&child))?;
+    context.workspace.update(|workspace| {
+        let before = workspace.clone();
+        let levels = tree::children(snapshot, &before);
+        let level_of = |sibling: &Path| {
+            let found = levels.iter().find(|(_, level)| level.iter().any(|(_, one)| one.path == sibling));
+            found.map(|(parent, _)| *parent).ok_or_else(|| missing(sibling))
+        };
+        let parent = match &spot {
+            Spot::Under(None) => repository,
+            Spot::Under(Some(parent)) => parent,
+            Spot::Before(sibling) | Spot::After(sibling) if *sibling == child => return Ok(()),
+            Spot::Before(sibling) | Spot::After(sibling) => level_of(sibling)?,
+        };
+        if !snapshot.worktrees.values().flatten().any(|one| one.path == parent) {
+            return Err(missing(parent));
+        }
+        let siblings: Vec<&Path> = levels
+            .get(parent)
+            .into_iter()
+            .flatten()
+            .map(|(_, one)| one.path.as_path())
+            .filter(|one| *one != child)
+            .collect();
+        let index_of = |sibling: &Path| siblings.iter().position(|one| *one == sibling).unwrap_or(siblings.len());
+        let at = match &spot {
+            Spot::Under(_) => siblings.len(),
+            Spot::Before(sibling) => index_of(sibling),
+            Spot::After(sibling) => index_of(sibling).saturating_add(1),
+        };
+        // 自己的 repo 是預設，不記
+        let parent = (parent != repository).then_some(parent);
+        workspace.place(&child, parent, &siblings, at).map_err(Problem::Refused)
+    })
 }
 
 /// 清單最多列幾項
@@ -284,7 +301,7 @@ pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outco
             session::remove(context, one)?;
         }
         context.workspace.update(|latest| {
-            latest.parents.remove(&path);
+            latest.forget(&path);
             Ok(())
         })?;
     }
@@ -293,10 +310,21 @@ pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outco
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::path::{Path, PathBuf};
 
-    use super::inherited_base;
+    use super::{free_path, inherited_base};
     use am_git::Worktree;
+
+    #[test]
+    fn a_taken_folder_name_gets_a_number() {
+        let root = tempfile::TempDir::new().unwrap();
+        for expected in ["a-b", "a-b-2", "a-b-3"] {
+            let path = free_path(root.path(), "a-b");
+            assert_eq!(path, root.path().join(expected));
+            fs::create_dir_all(path).unwrap();
+        }
+    }
 
     #[test]
     fn base_is_inherited_only_from_a_parent_in_the_same_repository() {

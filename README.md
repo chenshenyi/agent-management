@@ -23,8 +23,9 @@
   - 卡片上的資訊（標頭 `⋯` 選單開關）：branch（加上跟上游差幾個 commit，例：`↑2 ↓1`；只跟本機記得的上游比，不會自動 fetch；約半分鐘更新一次，repo 很多時更久）、Agent 狀態（session 的狀態；repo 與 worktree 底下執行中與要處理的數量）、
     MR（GitHub 的 pull request 用你已登入的 `gh`、GitLab 的 merge request 用 `glab` 唯讀查詢，背景查、快取十分鐘，預設關）
   - 右鍵：新增 worktree、重新命名 session、用設定的 App 開資料夾、複製路徑、從清單移除、移除 worktree 或 session 紀錄
-  - worktree：「新增 worktree」開對話框選分支名稱、起點與位置；在 worktree 上新增的是 child，可以是別的 repo 的；
-    預設位置 `~/.local/share/agent-management/worktrees/<repo 相對家目錄的路徑>/<分支>`，可在「設定」裡依資料夾改；
+  - worktree：「新增 worktree」開對話框選分支名稱與起點；在 worktree 上新增的是 child，可以是別的 repo 的；
+    資料夾由本程式管理，固定放在 `~/.local/share/agent-management/worktrees/<repo 相對家目錄的路徑>/<分支>`；
+    拖曳可以換位置：放在另一個 worktree 或 repo（可以是別的 repo）的中間是掛進去，放在上下緣是排在它前後；
     移除前先預覽會發生什麼
   - session 用 AI 的圖示標示（目前都是 Claude）
 - **中間區**
@@ -76,16 +77,16 @@
     之後自動送一句「接著做」（狀態「等額度恢復」，按停止取消；重開機就不會接），排隊中的訊息在它之後送
   - 接續對話時系統提示的前綴保持不變，Claude Code 的快取才會命中
 - **設定**：分頁列在右側欄（終端機、背景執行、Commit 訊息、開啟方式、Plugins（底下是核心 plugin、Git 倉庫、語法上色、主題）、市集、
-  Worktree 位置、匯入的資料夾、關於）；
+  Worktree、匯入的資料夾、關於）；
   切分頁時還沒儲存的改動會留著
   - 主題：全部的顏色（介面、git、diff、語法上色、行內程式碼）都有語意名稱，深色與淺色各一組。預設主題編在程式裡，
     別人的主題是不執行任何東西的資料 plugin（主題頁下面安裝與解除安裝），換了馬上套用，不必重開；沒寫的顏色用預設的。命令列 `theme list｜use｜show`
   - 依資料夾分層：設定頁開著時左側欄只列資料夾與 repo。點一個，改的就是它的設定（存在該資料夾的
     `.agent-management.toml`，git repo 自動排除、不進版本控制）；點空白處回到全域。內層逐項蓋過外層，
     每一項標出是這裡設的還是繼承自哪裡，「恢復繼承」拿掉這一層的值。plugin 的設定只有全域
-  - 設定頁沒有大標題；每個設定分頁（終端機、背景執行、Commit 訊息、開啟方式、Worktree 位置）上方有「目前」與「逐層」兩種檢視：「逐層」是唯讀的表，欄是全域與每一層父層資料夾（加入側欄的資料夾以下每一層都列，再往上只列有設定檔的），格子是疊到那一層為止的值，粗體加底色是那一層自己設的、灰字是繼承來的；命令列是 `config [--dir <資料夾>] table`
+  - 設定頁沒有大標題；每個設定分頁（終端機、背景執行、Commit 訊息、開啟方式）上方有「目前」與「逐層」兩種檢視：「逐層」是唯讀的表，欄是全域與每一層父層資料夾（加入側欄的資料夾以下每一層都列，再往上只列有設定檔的），格子是疊到那一層為止的值，粗體加底色是那一層自己設的、灰字是繼承來的；命令列是 `config [--dir <資料夾>] table`
   - 資料夾裡的設定檔只有本程式寫的才套用；clone 來的、agent 或你自己手改的會顯示內容，按「信任」才生效
-  - Worktree 位置分頁同時列出這個層級的 worktree，可以直接移除
+  - Worktree 分頁列出這個層級的 worktree，可以新增、移除
   - Plugins 分成四頁，各自列出裝好的與市集裡可安裝的；「更新清單」抓本程式自己的市集最新內容，裝好的在它的頁面按「重新安裝」換成新版。
   - 核心 plugin：本程式的功能與一般的市集 plugin，每一個有名稱、說明、tag 與大小（原始碼行數）；依 tag 篩選、搜尋；
     點進去改它的 tag（逗號分隔，清空回到預設）與它自己的設定
@@ -245,7 +246,7 @@ claude 太舊不認得 `--plugin-dir` 時就不帶。
 - 視窗裡不能移除有未 commit 改動的 worktree，要用 `worktree rm <路徑> --apply --force`。
 - 有 child worktree 或有 session 正在使用的 worktree 不能移除。移除前會列出要刪的東西：裡面的 session 紀錄與快照、
   被 git 忽略的檔案（例：`.env`、build 產物）會一起刪掉。
-- 父子關係只是整理方式：child 不會帶著父 worktree 未 commit 的改動，agent 也只在自己的工作目錄裡工作。
+- 父子關係與順序只是整理方式，拖曳不會搬動磁碟上的資料夾；拖曳時清單不會自動捲動，要換到看不到的地方用 worktree 頁的「掛在」。child 不會帶著父 worktree 未 commit 的改動，agent 也只在自己的工作目錄裡工作。
   同一個 repo 的 child 預設從父分支開，其他從該 repo 的 `HEAD`。
 - 同一個資料夾可以開多個 session，同時改檔會互相干擾。
 - 只有匯入範圍內 repo 的 worktree 會出現在樹裡；別處的 session 列在「其他」。

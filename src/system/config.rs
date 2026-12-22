@@ -21,7 +21,8 @@ pub struct Config {
     pub open: OpenWith,
     pub commit: CommitMessage,
     pub plugins: Plugins,
-    pub worktree: WorktreeSettings,
+    /// 以前可以指定 worktree 放哪裡；現在不看，舊設定檔還有這一段時不能因此整份讀不進來
+    pub worktree: BTreeMap<String, String>,
     pub appearance: Appearance,
 }
 
@@ -31,13 +32,6 @@ pub struct Config {
 pub struct Appearance {
     /// 主題的名稱：`default`（預設）或裝好的主題 plugin；空的是預設
     pub theme: String,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct WorktreeSettings {
-    /// 新 worktree 放哪個資料夾；空的是 XDG 的預設
-    pub location: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -274,6 +268,12 @@ mod tests {
     fn refuses_a_command_without_the_script() {
         let error = edit("", &[change("terminal.command", Some(&["kitty"]), true)]).unwrap_err();
         assert!(error.contains("{script}"), "{error}");
+    }
+
+    #[test]
+    fn a_retired_worktree_location_does_not_break_the_file() {
+        let config: Config = toml::from_str("[worktree]\nlocation = \"~/wt\"\n[claude]\nmodel = \"opus\"\n").unwrap();
+        assert_eq!(config.claude.model.as_deref(), Some("opus"));
     }
 
     #[test]

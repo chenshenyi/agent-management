@@ -1,4 +1,4 @@
-//! 新增 worktree 與 repo 的 worktree 位置。
+//! 新增與移除 worktree。
 
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -22,10 +22,9 @@ fn chosen(gui: &Gui, window: &AppWindow) -> Outcome<PathBuf> {
     found.ok_or_else(|| Problem::Refused("先選 repo".to_owned()))
 }
 
-/// 依選到的 repo 列出起點與預設位置
+/// 依選到的 repo 列出起點
 fn fill_repository(gui: &Gui, window: &AppWindow) -> Outcome {
     let repository = chosen(gui, window)?;
-    let context = gui.context.borrow();
     let dialogs = window.global::<Dialogs<'_>>();
     let mut bases = vec![HEAD.to_owned()];
     bases.extend(am_git::branches(&repository)?);
@@ -39,7 +38,6 @@ fn fill_repository(gui: &Gui, window: &AppWindow) -> Outcome {
     let index = inherited.and_then(|branch| bases.iter().position(|one| *one == branch)).unwrap_or_default();
     dialogs.set_bases(list(bases.iter().map(SharedString::from).collect()));
     dialogs.set_base_index(i32::try_from(index).unwrap_or_default());
-    dialogs.set_default_location(short(&context, &worktree::location(&context, &repository)?));
     check_branch(window);
     Ok(())
 }
@@ -67,7 +65,6 @@ fn open_create(gui: &Gui, window: &AppWindow) -> Outcome {
     }
     dialogs.set_repository_index(i32::try_from(index).unwrap_or_default());
     dialogs.set_branch(SharedString::new());
-    dialogs.set_location(SharedString::new());
     {
         let mut state = gui.dialog.borrow_mut();
         state.repositories = repositories;
@@ -89,12 +86,11 @@ fn create(gui: &Gui, window: &AppWindow) {
     // 已經存在的分支直接取出，不帶起點
     let base = if dialogs.get_branch_exists() { String::new() } else { selected_base.to_string() };
     let branch = dialogs.get_branch().to_string();
-    let location = dialogs.get_location().to_string();
     let parent = gui.dialog.borrow().parent.clone();
     let opened_from = gui.selected.borrow().clone();
     dialogs.set_message(SharedString::new());
     let work = move |context: &Context| {
-        let new = NewWorktree { branch: &branch, base: &base, location: &location, parent: parent.as_deref() };
+        let new = NewWorktree { branch: &branch, base: &base, parent: parent.as_deref() };
         worktree::add(context, &repository, new)
     };
     gui.spawn("新增 worktree 中…", work, move |done, outcome| {
@@ -172,9 +168,4 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(dialogs, on_create_worktree, |target, shown| create(&target, &shown));
     on!(window, on_remove_worktree, |target, _shown| open_removal(&target));
     on!(dialogs, on_confirm_removal, |target, _shown| confirm_removal(&target));
-    on!(dialogs, on_pick_location, |target, shown| {
-        if let Some(path) = rfd::FileDialog::new().pick_folder() {
-            shown.global::<Dialogs<'_>>().set_location(path.display().to_string().into());
-        }
-    });
 }

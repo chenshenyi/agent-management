@@ -129,7 +129,8 @@ fn set_parent(gui: &Gui, index: i32) {
         let parents = gui.parents.borrow();
         let parent = usize::try_from(index).ok().and_then(|index| parents.get(index));
         parent.ok_or_else(|| Problem::Refused("先選父 worktree".to_owned())).and_then(|parent| {
-            worktree::set_parent(&gui.context.borrow(), &selected_directory(gui)?, parent.as_deref())
+            let spot = worktree::Spot::Under(parent.clone());
+            worktree::place(&gui.context.borrow(), &gui.snapshot.borrow(), &selected_directory(gui)?, spot)
         })
     };
     report(gui, outcome);

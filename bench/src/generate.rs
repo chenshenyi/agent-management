@@ -134,7 +134,7 @@ pub fn generate(sandbox: &Sandbox, shape: Shape) -> Result<(), String> {
         }
         worktrees.push(path);
     }
-    let workspace = json!({ "version": 1, "roots": [tree], "worktree_directories": {}, "parents": parents });
+    let workspace = json!({ "version": 2, "roots": [tree], "parents": parents });
     write(&sandbox.data().join("workspace.json"), &workspace.to_string())?;
 
     let directories: Vec<&PathBuf> = worktrees.iter().chain(&repositories).collect();

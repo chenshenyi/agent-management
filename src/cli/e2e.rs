@@ -40,6 +40,52 @@ mod end_to_end {
     }
 
     #[test]
+    fn worktrees_are_ordered_and_nested_across_repositories() {
+        let root = TempDir::new().unwrap();
+        let work = root.path().join("work");
+        for name in ["api", "web"] {
+            let repository = work.join(name);
+            fs::create_dir_all(&repository).unwrap();
+            for arguments in [
+                &["init", "-q", "-b", "main"][..],
+                &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"],
+            ] {
+                assert!(Command::new("git").arg("-C").arg(&repository).args(arguments).status().unwrap().success());
+            }
+        }
+        // 舊設定檔還寫著位置：讀得進來，但不照它放
+        let config = root.path().join("config").join("agent-management");
+        fs::create_dir_all(&config).unwrap();
+        fs::write(config.join("config.toml"), "[worktree]\nlocation = \"/nowhere\"\n").unwrap();
+        let call = |arguments: &[&str]| {
+            let output = run(root.path(), arguments);
+            assert!(output.status.success(), "{arguments:?}: {}", String::from_utf8_lossy(&output.stderr));
+        };
+        call(&["root", "add", work.to_str().unwrap()]);
+        let add = |repository: &str, branch: &str| {
+            let at = work.join(repository);
+            let made = json(root.path(), &["worktree", "add", at.to_str().unwrap(), branch, "--json"]);
+            made["path"].as_str().unwrap().to_owned()
+        };
+        let [slash, dash, ui] = [add("api", "a/b"), add("api", "a-b"), add("web", "ui")];
+        assert!(slash.ends_with("/a-b") && dash.ends_with("/a-b-2"), "{slash} {dash}");
+        let tree = || {
+            let nodes = json(root.path(), &["tree", "--json"])["nodes"].as_array().unwrap().clone();
+            let shown = nodes.iter().map(|one| format!("{}{}", one["depth"], one["label"].as_str().unwrap()));
+            shown.collect::<Vec<_>>().join(" ")
+        };
+        call(&["worktree", "parent", &ui, "--before", &dash]);
+        call(&["worktree", "parent", &slash, "--after", &dash]);
+        assert_eq!(tree(), "0work 1api 2ui 2a-b 2a/b 1web");
+        call(&["worktree", "parent", &slash, "--under", &ui]);
+        assert_eq!(tree(), "0work 1api 2ui 3a/b 2a-b 1web");
+        assert!(!run(root.path(), &["worktree", "parent", &ui, "--under", &slash]).status.success());
+        assert!(!run(root.path(), &["worktree", "parent", &ui, "--before", &slash]).status.success());
+        call(&["worktree", "parent", &ui]);
+        assert_eq!(tree(), "0work 1api 2a-b 1web 2ui 3a/b");
+    }
+
+    #[test]
     fn todos_can_be_added_filtered_and_finished() {
         let root = TempDir::new().unwrap();
         let directory = root.path().join("project");

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::actions::filter::{self, Search};
 use crate::actions::plugins;
 use crate::actions::session::open;
-use crate::actions::worktree::NewWorktree;
+use crate::actions::worktree::{NewWorktree, Spot};
 use crate::actions::{Context, worktree as actions};
 use crate::cli::output::Output;
 use crate::model::workspace::tree::{self, Item, Line};
@@ -37,23 +37,19 @@ pub enum Worktree {
         /// 掛在哪個 worktree 底下（可以是別的 repo 的）
         #[arg(long)]
         parent: Option<PathBuf>,
-        /// 放在哪個資料夾
-        #[arg(long, default_value = "")]
-        location: String,
     },
-    /// 改掛到另一個 worktree 底下；不帶 --under 回到自己的 repo 底下
+    /// 換到側欄的另一個位置；都不帶是回到自己的 repo 底下。磁碟上的資料夾不動
     Parent {
         path: PathBuf,
-        #[arg(long)]
+        /// 掛在這個 worktree 或 repo 底下（可以是別的 repo 的），排在最後
+        #[arg(long, group = "spot")]
         under: Option<PathBuf>,
-    },
-    /// 看或改 repo 的預設 worktree 位置
-    Location {
-        repository: PathBuf,
-        directory: Option<PathBuf>,
-        /// 回到 XDG 的預設
-        #[arg(long, conflicts_with = "directory")]
-        reset: bool,
+        /// 跟這個 worktree 同一層，排在它前面
+        #[arg(long, group = "spot")]
+        before: Option<PathBuf>,
+        /// 跟這個 worktree 同一層，排在它後面
+        #[arg(long, group = "spot")]
+        after: Option<PathBuf>,
     },
     /// 移除（沒帶 --apply 只預覽）
     Rm {
@@ -81,19 +77,14 @@ pub fn root(context: &Context, output: Output, action: Root) -> Outcome {
 
 pub fn worktree(context: &Context, output: Output, action: Worktree) -> Outcome {
     match action {
-        Worktree::Add { repository, branch, base, parent, location } => {
-            let new = NewWorktree { branch: &branch, base: &base, location: &location, parent: parent.as_deref() };
+        Worktree::Add { repository, branch, base, parent } => {
+            let new = NewWorktree { branch: &branch, base: &base, parent: parent.as_deref() };
             let path = actions::add(context, &repository, new)?;
             output.emit(&json!({ "path": path }), &[path.display().to_string()]);
         }
-        Worktree::Parent { path, under } => actions::set_parent(context, &path, under.as_deref())?,
-        Worktree::Location { repository, directory, reset } => {
-            if directory.is_some() || reset {
-                actions::set_location(context, &repository, directory.as_deref())?;
-            }
-            let repository = actions::main_checkout(&repository)?;
-            let location = actions::location(context, &repository)?;
-            output.emit(&json!({ "location": location }), &[location.display().to_string()]);
+        Worktree::Parent { path, under, before, after } => {
+            let spot = before.map(Spot::Before).or_else(|| after.map(Spot::After)).unwrap_or(Spot::Under(under));
+            actions::place(context, &actions::snapshot(context)?, &path, spot)?;
         }
         Worktree::Rm { path, apply, force } => {
             let removal = actions::remove(context, &path, apply, force)?;

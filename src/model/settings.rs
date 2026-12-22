@@ -44,7 +44,7 @@ pub const PAGES: [(&str, &str); 13] = [
     ("highlight", "語法上色"),
     ("theme", "主題"),
     ("market", "市集"),
-    ("worktree", "Worktree 位置"),
+    ("worktree", "Worktree"),
     ("roots", "匯入的資料夾"),
     ("about", "關於"),
 ];
@@ -59,7 +59,6 @@ pub enum Section {
     Run,
     Open,
     Commit,
-    Worktree,
     Theme,
 }
 
@@ -71,7 +70,6 @@ impl Section {
             Self::Run => "run",
             Self::Open => "open",
             Self::Commit => "commit",
-            Self::Worktree => "worktree",
             Self::Theme => "theme",
         }
     }
@@ -98,7 +96,7 @@ const fn setting(
     Setting { plugin, key, section, label, help, kind }
 }
 
-pub const SETTINGS: [Setting; 17] = [
+pub const SETTINGS: [Setting; 16] = [
     setting(("open-with", "terminal.app"), Section::Terminal, "終端機 App", "「終端機」以外的沒有實測過", Kind::App),
     setting(
         ("open-with", "terminal.command"),
@@ -161,13 +159,6 @@ pub const SETTINGS: [Setting; 17] = [
     ),
     setting(("open-with", "open.diff"), Section::Open, "Diff", "給之後的檢視功能用", Kind::App),
     setting(
-        ("workspaces", "worktree.location"),
-        Section::Worktree,
-        "新 worktree 放哪裡",
-        "絕對路徑、~/ 開頭，或相對 repo 根目錄；從上層繼承的絕對路徑會再加 repo 名稱。空的用預設，只影響之後新增的",
-        Kind::Text,
-    ),
-    setting(
         ("theme", "appearance.theme"),
         Section::Theme,
         "主題",
@@ -209,7 +200,6 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
         "open.diff" => one(&config.open.diff),
         "commit.model" => one(&config.commit.model),
         "commit.prompt" => one(&config.commit.prompt),
-        "worktree.location" => one(&config.worktree.location),
         "appearance.theme" => one(&config.appearance.theme),
         DISABLED => config.plugins.disabled.clone(),
         _ => {

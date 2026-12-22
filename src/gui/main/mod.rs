@@ -3,6 +3,7 @@
 pub mod cards;
 pub mod completion;
 pub mod conversation;
+pub mod drag;
 pub mod events;
 pub mod external;
 pub mod features;
@@ -26,6 +27,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     monitors::usage::bind(window, gui);
     filters::bind(window, gui);
     conversation::turns::bind(window, gui);
+    drag::bind(window, gui);
     events::bind(window, gui);
     native::bind(window, gui);
 }

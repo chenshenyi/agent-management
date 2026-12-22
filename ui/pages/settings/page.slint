@@ -9,7 +9,7 @@ import { LayersNote, LayersTable } from "layers.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
-import { Body, Caption, Subheading, TextField } from "../../controls/field.slint";
+import { Body, Caption, TextField } from "../../controls/field.slint";
 
 export component SettingsPage inherits Rectangle {
     // 換分頁或打開、離開一個 plugin 時捲回最上面
@@ -24,7 +24,7 @@ export component SettingsPage inherits Rectangle {
         spacing: 8px;
 
         // 沒有標題：左側欄選到的資料夾就是現在改的對象；這一列是檢視切換與儲存
-        property <bool> plain: Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open" || Settings.section == "worktree";
+        property <bool> plain: Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open";
         HorizontalLayout {
             spacing: 8px;
             if column.plain: ActionButton {
@@ -85,9 +85,9 @@ export component SettingsPage inherits Rectangle {
                 padding-right: 14px;
                 padding-bottom: 20px;
 
-                if Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open" || Settings.section == "worktree"): LayersNote { }
-                if Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open" || Settings.section == "worktree"): LayersTable { }
-                if !Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open" || Settings.section == "worktree"): SettingCard {
+                if Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open"): LayersNote { }
+                if Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open"): LayersTable { }
+                if !Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open"): SettingCard {
                     section: Settings.section;
                 }
                 // 主題頁平常是主題清單；打開某個主題 plugin 時跟另外兩頁一樣是它的詳細頁
@@ -95,8 +95,14 @@ export component SettingsPage inherits Rectangle {
                 if Settings.section == "market": MarketSection { }
                 if Settings.section == "theme" && Settings.plugin.id == "": ThemesSection { }
 
-                if Settings.section == "worktree": Subheading {
-                    text: "Worktree";
+                if Settings.section == "worktree": HorizontalLayout {
+                    alignment: start;
+                    ActionButton {
+                        text: "新增 worktree…";
+                        clicked => {
+                            Settings.add-worktree();
+                        }
+                    }
                 }
                 if Settings.section == "worktree": Card {
                     VerticalLayout {

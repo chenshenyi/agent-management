@@ -96,4 +96,7 @@
   測試時設的 `XDG_*` 會被它蓋掉，一切寫進真實的設定與資料。測試一律用 `target/release/agent-management`（或 `mise run app`）；
   用到安裝版才能做的（例如 `todo`）要先確認沒有帶測試用的環境變數。
 
+- 2026-12-22（git 2.54、Claude Code 文件）：worktree 不做實體巢狀，理由與實測見 `docs/formats.md` 的 workspace.json；
+  另外 `.git` 是 Claude Code 的受保護路徑，`acceptEdits` 下每次寫入都會問，所以 worktree 也不放在 `.git/` 底下。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

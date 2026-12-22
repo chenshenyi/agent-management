@@ -41,10 +41,17 @@
 | 鍵 | 內容 |
 |---|---|
 | `roots` | 匯入的根資料夾 |
-| `worktree_directories` | repo → 新 worktree 放的資料夾（絕對、`~/` 開頭，或相對 repo 根目錄） |
-| `parents` | 子 worktree 路徑 → 父 worktree 路徑 |
+| `parents` | 子 worktree 路徑 → 父 worktree（或別的 repo）的路徑 |
+| `order` | 使用者排過的 worktree 路徑；只看同一層之間的先後，沒列到的照原順序接在後面 |
 
-父節點不在畫面上時，子 worktree 顯示在自己的 repo 底下。
+父節點不在畫面上時，子 worktree 顯示在自己的 repo 底下。版本 2 拿掉 `worktree_directories`、加上 `order`；版本 1 照常讀。
+
+巢狀只記在這裡，磁碟上一律平放在 `data` 底下的 `worktrees/`。不做實體巢狀的理由（git 2.54 實測）：
+
+- `.git/worktrees/<名稱>` 是 git 自己的管理資料夾，worktree 放進去，`HEAD`、`index` 等會變成未追蹤的檔案。
+- worktree 放在另一個 worktree 裡（同 repo 或不同 repo）git 都接受，但外層會看到未追蹤的資料夾；排除之後，
+  `git worktree remove` 外層會不警告地連內層一起刪，包括內層未 commit 的改動。搬動外層則要在每個 repo 各自 `worktree repair`。
+- 對話照工作目錄存，搬動資料夾就接不起來。
 
 ## todos.json
 

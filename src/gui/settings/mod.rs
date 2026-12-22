@@ -144,6 +144,22 @@ fn remove_worktree(gui: &Gui, window: &AppWindow, path: &str) {
     window.invoke_remove_worktree();
 }
 
+/// 設定裡「新增 worktree…」：回主畫面開同一個對話框，先選好這個層級的第一個 repo（對話框裡可以換）
+fn add_worktree(gui: &Gui, window: &AppWindow) {
+    let folder = gui.settings_target.borrow().clone();
+    let first = {
+        let snapshot = gui.snapshot.borrow();
+        let mut inside = snapshot.worktrees.keys().filter(|one| folder.as_ref().is_none_or(|at| one.starts_with(at)));
+        inside.next().cloned()
+    };
+    let Some(repository) = first else {
+        return window.global::<Settings<'_>>().set_message("這裡沒有 git repo".into());
+    };
+    leave(window);
+    gui.select_now(&format!("{DIRECTORY_PREFIX}{}", repository.display()));
+    window.invoke_new_worktree();
+}
+
 fn trust(gui: &Gui, window: &AppWindow) {
     let Some(folder) = gui.settings_target.borrow().clone() else {
         return;
@@ -278,6 +294,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     });
     themes::bind(window, gui);
     on!(settings, on_trust_folder, |target, shown| trust(&target, &shown));
+    on!(settings, on_add_worktree, |target, shown| add_worktree(&target, &shown));
     on!(settings, on_remove_worktree, |target, shown, path| remove_worktree(&target, &shown, &path));
     on!(settings, on_save, |target, shown| save(&target, &shown));
     on!(settings, on_reload, |target, shown| finish(&target, &shown, Ok(()), ""));
