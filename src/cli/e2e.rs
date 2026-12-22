@@ -3,6 +3,8 @@
 
 #[cfg(test)]
 mod language_e2e;
+#[cfg(test)]
+mod scan_e2e;
 
 #[cfg(test)]
 mod end_to_end {

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use am_diff::{Kind as LineKind, Line};
-use am_highlight::{Definition, Kind};
+use am_highlight::{Definition, Kind, files};
 use slint::{Color, ComponentHandle as _, StyledText};
 
 use crate::actions::Context;
@@ -109,19 +109,13 @@ impl Languages {
         Some(definition.highlight(extension, lines))
     }
 
-    /// 檔案路徑的語言：副檔名，沒有的用檔名（`Makefile`）
-    fn name(path: &str) -> &str {
-        let file = path.rsplit('/').next().unwrap_or(path);
-        file.rsplit_once('.').map_or(file, |(_, extension)| extension)
-    }
-
     fn fill(&self, lines: &[Line], rows: &[usize], path: &str, found: &mut [Spans]) {
         let texts: Vec<String> =
             rows.iter().filter_map(|&row| lines.get(row)).map(|line| line.text.replace('\t', "    ")).collect();
         let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
-        let by_name = self.color(Self::name(path), &texts);
+        let by_name = self.color(files::name(path), &texts);
         // 沒有副檔名的腳本看第一行的 `#!`
-        let colored = by_name.or_else(|| shebang(texts.first()?).and_then(|name| self.color(&name, &texts)));
+        let colored = by_name.or_else(|| files::shebang(texts.first()?).and_then(|name| self.color(&name, &texts)));
         let Some(colored) = colored else {
             return;
         };
@@ -197,14 +191,6 @@ pub fn split(lines: &[(&[(String, Kind)], usize)], widths: &[usize]) -> Vec<Span
         .collect()
 }
 
-/// `#!/usr/bin/env python3` 這類第一行指的語言名稱（`python`）
-fn shebang(first: &str) -> Option<String> {
-    let mut words = first.strip_prefix("#!")?.split_whitespace();
-    let program = words.next()?.rsplit('/').next()?;
-    let name = if program == "env" { words.next()? } else { program };
-    Some(name.trim_end_matches(|letter: char| letter.is_ascii_digit() || letter == '.').to_owned())
-}
-
 /// 有沒有任何要上色的片段
 pub fn colored(spans: &[(String, Kind)]) -> bool {
     spans.iter().any(|(_, kind)| *kind != Kind::Plain)
@@ -227,7 +213,7 @@ pub fn styled(markdown: &str, plain: &str) -> StyledText {
 mod tests {
     use am_highlight::Kind;
 
-    use super::{shebang, split};
+    use super::split;
 
     #[test]
     fn wrapped_rows_share_the_spans_of_their_line() {
@@ -237,13 +223,5 @@ mod tests {
         let texts: Vec<Vec<&str>> =
             found.iter().map(|row| row.iter().map(|(text, _)| text.as_str()).collect()).collect();
         assert_eq!(texts, [vec!["ab", "c"], vec!["de"], vec![], vec!["z"]]);
-    }
-
-    #[test]
-    fn scripts_without_an_extension_are_recognised_by_their_first_line() {
-        assert_eq!(shebang("#!/bin/sh").as_deref(), Some("sh"));
-        assert_eq!(shebang("#!/usr/bin/env python3").as_deref(), Some("python"));
-        assert_eq!(shebang("#!/usr/bin/env -S bash").as_deref(), Some("-S"));
-        assert_eq!(shebang("echo"), None);
     }
 }

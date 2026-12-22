@@ -267,9 +267,11 @@ name = "am-highlight"
 version = "0.1.0"
 dependencies = [
  "am-core",
+ "ignore",
  "regex",
  "serde",
  "synoptic",
+ "tempfile",
  "toml",
 ]
 

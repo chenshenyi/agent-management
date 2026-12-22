@@ -1,6 +1,8 @@
 //! 語法上色。語言是一份宣告式的定義（TOML）：副檔名加上規則；沒寫規則的用引擎內建的。
 //! 定義檔不執行任何東西，語言 plugin 就只是這一個檔；App 不帶任何語言，從市集裝（`agent-management-plugins` 的 `lang-*`）。
 
+pub mod files;
+
 use std::collections::BTreeMap;
 
 use am_core::locale::tr;

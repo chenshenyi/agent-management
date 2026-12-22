@@ -3,6 +3,7 @@ import { AboutSlint, ScrollView } from "std-widgets.slint";
 import { PageRow, PluginRow, RootRow, SettingRow, Settings, WorktreeLine } from "state.slint";
 import { Divider, SettingCard } from "row.slint";
 import { PluginsSection } from "plugins.slint";
+import { Scan, ScanSection } from "scan.slint";
 import { MarketSection } from "market.slint";
 import { ThemesSection } from "themes.slint";
 import { LocalesSection, RestartCard } from "locales.slint";
@@ -93,7 +94,8 @@ export component SettingsPage inherits Rectangle {
                     section: Settings.section;
                 }
                 // 主題與語系頁平常是自己的清單；打開某個 plugin 時跟另外兩頁一樣是它的詳細頁
-                if Settings.section == "core" || Settings.section == "hosting" || Settings.section == "highlight" || ((Settings.section == "theme" || Settings.section == "locale") && Settings.plugin.id != ""): PluginsSection { }
+                if Settings.section == "highlight" && Scan.open: ScanSection { }
+                if Settings.section == "core" || Settings.section == "hosting" || (Settings.section == "highlight" && !Scan.open) || ((Settings.section == "theme" || Settings.section == "locale") && Settings.plugin.id != ""): PluginsSection { }
                 if Settings.section == "market": MarketSection { }
                 if Settings.section == "theme" && Settings.plugin.id == "": ThemesSection { }
                 if Settings.section == "locale" && Settings.plugin.id == "": LocalesSection { }

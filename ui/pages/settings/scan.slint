@@ -1,0 +1,185 @@
+// 語法上色的掃描結果：匯入的資料夾用到哪些語言。三個區塊：該裝的、還沒有 plugin 的、裝了沒用到的
+
+import { Divider } from "row.slint";
+import { Settings } from "state.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Card } from "../../controls/card.slint";
+import { Check } from "../../controls/check.slint";
+import { Body, Caption, Heading, Subheading } from "../../controls/field.slint";
+
+// 一個語言 plugin；沒有 plugin 的檔案類型只用 title 與 detail
+export struct ScanRow {
+    name: string,
+    title: string,
+    // 有哪些檔案與幾個
+    detail: string,
+    picked: bool,
+}
+
+export global Scan {
+    in-out property <bool> open;
+    // 在走訪資料夾，還沒有結果
+    in property <bool> scanning;
+    // 掃不了的原因
+    in property <string> problem;
+    in property <[ScanRow]> missing;
+    in property <[ScanRow]> unsupported;
+    in property <[ScanRow]> unused;
+    in property <int> missing-picked;
+    in property <int> unused-picked;
+    // `unsupported` 太多時沒列出來的幾種
+    in property <int> more;
+    // 安裝的來源與 commit、停用中的語言、沒看完的資料夾；沒有是空的
+    in property <string> source;
+    in property <string> disabled;
+    in property <string> warning;
+    callback start();
+    // 勾選 `missing`（true）或 `unused` 的一列；名稱空的是全部
+    callback pick(bool, string, bool);
+    callback install();
+    callback uninstall();
+}
+
+// 有勾選框的一區：標題、全選、一鍵做完
+component PickSection inherits VerticalLayout {
+    in property <string> title;
+    in property <string> note;
+    in property <string> empty;
+    in property <string> action;
+    in property <ButtonStyle> kind;
+    in property <[ScanRow]> rows;
+    in property <int> picked;
+    callback pick(string, bool);
+    callback run();
+    spacing: Theme.space-s;
+    Subheading { text: root.title; }
+    if root.note != "" && root.rows.length > 0: Caption { text: root.note; }
+    if root.rows.length > 0: HorizontalLayout {
+        padding-left: 16px;
+        spacing: Theme.space-s;
+        Check {
+            text: root.picked == 0 ? @tr("Select all") : @tr("items" => "{} selected", root.picked);
+            checked: root.picked == root.rows.length;
+            horizontal-stretch: 1;
+            height: Theme.control-height;
+            toggled(on) => { root.pick("", on); }
+        }
+        ActionButton {
+            text: root.action;
+            kind: root.kind;
+            enabled: root.picked > 0 && !Settings.market-busy;
+            clicked => { root.run(); }
+        }
+    }
+    Card {
+        VerticalLayout {
+            if root.rows.length == 0: HorizontalLayout {
+                padding: 16px;
+                Caption { text: root.empty; }
+            }
+            for row[index] in root.rows: VerticalLayout {
+                if index > 0: Divider { }
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 12px;
+                    Check {
+                        width: 24px;
+                        accessible-label: @tr("Select {}", row.title);
+                        checked: row.picked;
+                        toggled(on) => { root.pick(row.name, on); }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        Body { text: row.title; }
+                        if row.detail != "": Caption { text: row.detail; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component ScanSection inherits VerticalLayout {
+    spacing: Theme.space-s;
+    HorizontalLayout {
+        alignment: space-between;
+        ActionButton {
+            text: @tr("‹ All plugins");
+            kind: ButtonStyle.ghost;
+            clicked => { Scan.open = false; }
+        }
+        ActionButton {
+            text: Scan.scanning ? @tr("Scanning…") : @tr("Scan again");
+            enabled: !Settings.market-busy;
+            clicked => { Scan.start(); }
+        }
+    }
+    Heading { text: @tr("File types in your folders"); }
+    Caption {
+        text: @tr("Looks at the text files in every folder in the sidebar. Files that .gitignore leaves out are not counted.");
+    }
+    if Scan.problem != "": Caption {
+        text: Scan.problem;
+        color: Theme.warning;
+    }
+    if Scan.warning != "": Caption {
+        text: Scan.warning;
+        color: Theme.warning;
+    }
+    if !Scan.scanning && Scan.problem == "": VerticalLayout {
+        spacing: Theme.space-m;
+        PickSection {
+            title: @tr("In your files, not installed");
+            note: Scan.source;
+            empty: @tr("Every language that has a plugin is installed.");
+            action: @tr("Install selected");
+            kind: ButtonStyle.primary;
+            rows: Scan.missing;
+            picked: Scan.missing-picked;
+            pick(name, on) => { Scan.pick(true, name, on); }
+            run => { Scan.install(); }
+        }
+        if Scan.disabled != "": Caption {
+            text: @tr("Installed but disabled: {}", Scan.disabled);
+        }
+        VerticalLayout {
+            spacing: Theme.space-s;
+            Subheading { text: @tr("In your files, no plugin yet"); }
+            Card {
+                VerticalLayout {
+                    if Scan.unsupported.length == 0: HorizontalLayout {
+                        padding: 16px;
+                        Caption { text: @tr("Every file type has a plugin."); }
+                    }
+                    for row[index] in Scan.unsupported: VerticalLayout {
+                        if index > 0: Divider { }
+                        VerticalLayout {
+                            padding: 10px;
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            Body { text: row.title; }
+                            Caption { text: row.detail; }
+                        }
+                    }
+                }
+            }
+            if Scan.more > 0: Caption {
+                text: @tr("And {} more types with fewer files.", Scan.more);
+            }
+        }
+        PickSection {
+            title: @tr("Installed, not in your files");
+            note: @tr("Code blocks in replies use these languages too; clear the ones you want to keep.");
+            empty: @tr("Every installed language is used.");
+            action: @tr("Uninstall selected");
+            kind: ButtonStyle.danger;
+            rows: Scan.unused;
+            picked: Scan.unused-picked;
+            pick(name, on) => { Scan.pick(false, name, on); }
+            run => { Scan.uninstall(); }
+        }
+    }
+}

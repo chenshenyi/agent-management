@@ -39,6 +39,8 @@ pub enum Ui {
         #[arg(long, conflicts_with_all = ["plugin", "section", "dir"])]
         market: Option<String>,
     },
+    /// Open the syntax highlighting page and scan which file types the folders contain
+    ScanLanguages,
     /// Scan the folders again
     Rescan,
     /// Turn on the debugging picker: click anywhere in the window to mark it, see which elements are there and type the change you want (also Cmd+Option+D)
@@ -148,6 +150,7 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
             let section = section.or_else(|| market.as_ref().map(|_| "market".to_owned()));
             Command::Settings { directory, section, plugin, market }
         }
+        Ui::ScanLanguages => Command::ScanLanguages,
         Ui::Rescan => Command::Rescan,
         Ui::Pick { off } => Command::Pick { on: !off },
         Ui::Restart => Command::Restart,

@@ -21,6 +21,7 @@ use slint::{ComponentHandle as _, SharedString};
 
 use super::Gui;
 use super::main::view::sync;
+use super::settings::scan::Scanned;
 use super::ui::{AppWindow, Extra, ExtraAction, Inspector, System};
 use super::{restart, settings};
 use crate::actions::Context;
@@ -42,6 +43,8 @@ enum Done {
     Tab(String, u64, Duration, Box<Result<Response, String>>),
     /// 市集操作或安裝做完：給使用者看的一句話
     Changed(Result<String, String>),
+    /// 語言掃描，或照它的結果安裝、解除安裝
+    Scanned(Box<Scanned>),
 }
 
 #[derive(Debug)]
@@ -327,6 +330,13 @@ pub fn apply(gui: &Gui) {
                 gui.addons.asked.borrow_mut().clear();
                 settings::market_changed(gui, outcome);
             }
+            Done::Scanned(found) => {
+                gui.addons.working.set(false);
+                if found.done.is_some() {
+                    gui.addons.asked.borrow_mut().clear();
+                }
+                settings::scanned(gui, *found);
+            }
         }
     }
     for (name, method, found) in pushed {
@@ -383,12 +393,21 @@ fn answered(gui: &Gui, name: String, method: Method, answer: Result<Response, St
 
 /// 在背景做市集操作或安裝（要抓網路或建置）；一次一件
 pub fn run(gui: &Gui, work: impl FnOnce(&Context) -> Result<String, String> + Send + 'static) -> bool {
+    background(gui, move |context| Done::Changed(work(context)))
+}
+
+/// 掃描語言，跟市集操作排同一個隊：一次一件
+pub fn scan(gui: &Gui, work: impl FnOnce(&Context) -> Scanned + Send + 'static) -> bool {
+    background(gui, move |context| Done::Scanned(Box::new(work(context))))
+}
+
+fn background(gui: &Gui, work: impl FnOnce(&Context) -> Done + Send + 'static) -> bool {
     if gui.addons.working.replace(true) {
         return false;
     }
     let context = gui.context.borrow().clone();
     let sender = gui.addons.results.0.clone();
-    drop(thread::spawn(move || drop(sender.send(Done::Changed(work(&context))))));
+    drop(thread::spawn(move || drop(sender.send(work(&context)))));
     true
 }
 

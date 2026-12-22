@@ -73,6 +73,13 @@ fn awake(gui: &Gui, mode: AwakeMode) {
     addons::act(gui, "awake", &mode);
 }
 
+fn show_usage(gui: &Gui) {
+    if let Some(window) = gui.window.upgrade() {
+        window.set_page(3);
+        window.global::<Usage<'_>>().invoke_reload();
+    }
+}
+
 pub fn run_panel_commands(gui: &Gui) {
     let commands = match gui.panel.take() {
         Ok(commands) => commands,
@@ -100,6 +107,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Settings { directory, section, plugin, market } => {
                 settings::show(gui, directory.as_deref(), section.as_deref(), plugin.as_deref(), market.as_deref());
             }
+            Command::ScanLanguages => settings::scan::open(gui),
             Command::Rescan => gui.rescan(),
             Command::Restart => restart::start(gui),
             Command::Compose { text } => quote::compose(gui, &text),
@@ -107,12 +115,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Pick { on } => dialogs::set_pick(gui, on),
             Command::Filter { keys } => filters::set(gui, keys.into_iter().collect()),
             Command::Turn { page } => turns::jump(gui, page.and_then(|number| number.checked_sub(1))),
-            Command::Usage => {
-                if let Some(window) = gui.window.upgrade() {
-                    window.set_page(3);
-                    window.global::<Usage<'_>>().invoke_reload();
-                }
-            }
+            Command::Usage => show_usage(gui),
             Command::Sidebar { side, open } => inspector::set_sidebar(gui, side, open),
             Command::Tab { tab } => inspector::set_tab(gui, tab),
             Command::ExternalTab { name } => addons::tab::select(gui, &name),

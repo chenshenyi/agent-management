@@ -86,7 +86,15 @@ pub const PLUGINS: [Plugin; 27] = [
             "The engine that colors code in files and replies; each language is a data plugin in the marketplace (`lang-*`)",
         ),
         &[msg("Main area"), msg("Syntax highlighting")],
-        &["crates/features/highlight/src/lib.rs", "src/gui/highlight.rs"],
+        &[
+            "crates/features/highlight/src/lib.rs",
+            "crates/features/highlight/src/files.rs",
+            "src/actions/plugins/scan.rs",
+            "src/cli/app/scan.rs",
+            "src/gui/highlight.rs",
+            "src/gui/settings/scan.rs",
+            "ui/pages/settings/scan.slint",
+        ],
     ),
     plugin(
         "turns",

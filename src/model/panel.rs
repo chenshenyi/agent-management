@@ -130,6 +130,8 @@ pub enum Command {
         staged: bool,
     },
     Rescan,
+    /// 打開語法上色頁並掃描有哪些檔案類型
+    ScanLanguages,
     /// 關掉視窗再開一次
     Restart,
     /// 打開用量頁

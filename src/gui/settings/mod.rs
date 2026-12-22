@@ -6,6 +6,7 @@ mod locales;
 mod market;
 mod plugins;
 mod rows;
+pub mod scan;
 mod themes;
 
 use std::path::{Path, PathBuf};
@@ -16,7 +17,7 @@ use slint::{ComponentHandle as _, SharedString};
 use super::main::events::DIRECTORY_PREFIX;
 use super::main::view::{list, short};
 use super::main::{cards, external};
-use super::ui::{AppWindow, RootRow, Settings};
+use super::ui::{AppWindow, RootRow, Scan, Settings};
 use super::{Gui, addons, restart};
 use crate::actions::plugins::Kind;
 use crate::actions::{config, worktree};
@@ -62,6 +63,7 @@ pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
     plugins::fill(gui, window);
     themes::fill(gui, window);
     locales::fill(gui, window);
+    scan::fill(gui, window);
     restart::show(gui);
     fill_workspace(gui, window)
 }
@@ -98,6 +100,7 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
         settings.set_tag_index(0);
     }
     settings.set_market(market.unwrap_or_default().into());
+    window.global::<Scan<'_>>().set_open(false);
     settings.set_message(SharedString::new());
     window.set_page(PAGE_SETTINGS);
     // 已經在設定頁、層級沒換時不重填整頁，沒儲存的改動才不會掉
@@ -308,8 +311,21 @@ pub fn market_changed(gui: &Gui, outcome: Result<String, String>) {
     gui.refresh();
 }
 
+/// 掃描做完，或照它的結果裝好、移除了
+pub fn scanned(gui: &Gui, found: scan::Scanned) {
+    let Some(window) = gui.window.upgrade() else {
+        return;
+    };
+    window.global::<Settings<'_>>().set_market_busy(false);
+    scan::finished(gui, &window, found.result);
+    if let Some(done) = found.done {
+        market_changed(gui, done);
+    }
+}
+
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     market::bind(window, gui);
+    scan::bind(window, gui);
     plugins::bind(window, gui);
     macro_rules! on {
         ($owner:expr, $event:ident, |$target:ident, $shown:ident $(, $argument:ident)*| $body:expr) => {{

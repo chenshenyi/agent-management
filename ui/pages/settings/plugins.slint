@@ -9,6 +9,7 @@ import { Body, Caption, Heading, Subheading, TextField } from "../../controls/fi
 import { Select } from "../../controls/select.slint";
 import { Check } from "../../controls/check.slint";
 import { Installable } from "offers.slint";
+import { Scan } from "scan.slint";
 import { PluginLanguages } from "locales.slint";
 
 component PluginLine inherits Rectangle {
@@ -108,6 +109,21 @@ export component PluginsSection inherits VerticalLayout {
                     plugin: row;
                 }
             }
+        }
+    }
+    // 看匯入的資料夾用到哪些語言
+    if Settings.plugin.id == "" && Settings.section == "highlight": HorizontalLayout {
+        spacing: 12px;
+        ActionButton {
+            text: @tr("Scan files");
+            enabled: !Settings.market-busy;
+            y: (parent.height - self.height) / 2;
+            clicked => { Scan.start(); }
+        }
+        Caption {
+            text: @tr("Finds which languages your folders use: what to install, and what you no longer need.");
+            vertical-alignment: center;
+            horizontal-stretch: 1;
         }
     }
     if Settings.plugin.id == "": Subheading {

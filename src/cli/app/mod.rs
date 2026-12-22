@@ -5,6 +5,7 @@ pub mod market;
 pub mod panel;
 pub mod plugin;
 pub mod probe;
+mod scan;
 pub mod settings;
 pub mod system;
 pub mod theme;

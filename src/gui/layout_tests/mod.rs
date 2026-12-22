@@ -6,6 +6,7 @@ mod approval;
 mod locale;
 mod queue;
 mod quick;
+mod scan;
 mod settings;
 mod tabs;
 

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use clap::Subcommand;
 use serde_json::{Value, json};
 
-use super::{language, market};
+use super::{language, market, scan};
 use crate::actions::plugins as installer;
 use crate::actions::plugins::{Consent, Kind};
 use crate::actions::{Context, plugins};
@@ -71,6 +71,8 @@ pub enum Plugin {
         #[arg(required = true)]
         names: Vec<String>,
     },
+    /// Scan the folders in the sidebar for file types: languages to install, types no plugin colors, installed languages without files
+    Scan(scan::Scan),
     /// Languages of installed plugins: they follow the app, or use one of their own
     #[command(subcommand)]
     Language(language::PluginLanguage),
@@ -177,6 +179,7 @@ pub fn run(context: &Context, output: Output, action: Plugin) -> Outcome {
         Plugin::Grant { name, permission } => installer::set_grant(context, &name, &permission, true)?,
         Plugin::Revoke { name, permission } => installer::set_grant(context, &name, &permission, false)?,
         Plugin::Uninstall { names } => installer::uninstall(context, &names)?,
+        Plugin::Scan(wanted) => return scan::run(context, output, &wanted),
         Plugin::Language(action) => return language::plugin(context, output, action),
         Plugin::Status { name } => return market::status(context, output, &name),
         Plugin::Action { name, action } => return market::act(context, output, &name, &action),

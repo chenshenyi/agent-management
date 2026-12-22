@@ -53,6 +53,13 @@ pub struct Preview {
 }
 
 impl Preview {
+    /// 現在的語言的名稱
+    pub(super) fn title(&self) -> String {
+        let mut manifest = self.installed.manifest.clone();
+        locales::put(&mut manifest, &self.locale);
+        manifest.title
+    }
+
     /// 確認前要讓使用者看到的每一件事
     pub fn lines(&self) -> Vec<String> {
         let mut one = self.installed.clone();

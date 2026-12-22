@@ -93,6 +93,8 @@ struct Gui {
     settings_target: RefCell<Option<PathBuf>>,
     /// 外部 plugin
     addons: addons::State,
+    /// 語言掃描的結果
+    scan: settings::scan::State,
     reply: reply::State,
     turns: Arc<turns::Conversations>,
     /// 側欄選了哪些篩選（`actions::filter` 的代號）
@@ -400,6 +402,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         completion: completion::State::default(),
         settings_target: RefCell::default(),
         addons,
+        scan: settings::scan::State::default(),
         reply: reply::State::default(),
         turns: Arc::default(),
         filters: RefCell::default(),

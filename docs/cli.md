@@ -65,6 +65,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 市集：加入、清單、更新、移除 | `plugin marketplace add <來源>｜list｜update <名稱>｜remove <名稱>` | `list`：`[{name, url, plugins: [{name, source, description}]}]` |
 | 安裝（先顯示來源與 commit） | `plugin install <名稱>@<市集> [--yes] [--grant <權限>] [--trust]`（沒帶 `--yes` 只顯示，結束碼 3） | `{manifest, marketplace, url, commit, lines}` |
 | 解除安裝（語法上色頁勾幾個一起做） | `plugin uninstall <名稱>…` | |
+| 語法上色頁的「掃描檔案」：匯入的資料夾用到哪些語言，一次安裝或解除安裝（勾掉的用 `--keep`） | `plugin scan [--install] [--uninstall] [--keep <名稱>]…`；讓視窗打開結果頁是 `ui scan-languages` | `{missing, unsupported, unused, disabled, sources, incomplete}` |
 | 外部 plugin 的狀態列一格與它的動作 | `plugin status <名稱>`、`plugin action <名稱> <動作>` | `{text, lines, actions, message}` |
 | 外部 plugin 在卡片上的字 | `plugin card <名稱> [--dir]` | `{chips: [{path, text}]}` |
 | 外部 plugin 的分頁：內容、打字、點一列 | `plugin tab <名稱> [--dir] [--input <字>] [--item <列>]` | `{placeholder, rows, open, message}` |

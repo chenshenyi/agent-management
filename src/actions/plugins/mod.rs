@@ -7,6 +7,7 @@ mod market;
 mod pool;
 mod restart;
 mod run;
+pub mod scan;
 mod store;
 
 pub use depends::{active, languages, locales, required, themes};
