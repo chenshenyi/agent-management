@@ -8,7 +8,9 @@ use std::rc::Rc;
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
-use super::ui::{AppWindow, Attach, Detail, ExternalAction, Inspector, Pick, PluginRow, QuoteTag, Settings};
+use super::ui::{
+    AppWindow, Attach, Detail, ExternalAction, ExternalField, Inspector, Pick, PluginRow, QuoteTag, Settings,
+};
 
 /// 底色離容器上下邊緣至少多少（邏輯像素）
 const INSET: f32 = 3.0;
@@ -130,5 +132,35 @@ fn a_quote_shows_as_a_removable_tag_above_the_input_tools() {
     assert_eq!(removers.len(), 1);
     for one in removers {
         assert!(one.size().height >= HIT && one.size().width >= HIT, "{:?}", one.size());
+    }
+}
+
+#[test]
+fn icon_buttons_sit_to_the_right_of_the_tab_input() {
+    let window = window();
+    let inspector = window.global::<Inspector<'_>>();
+    inspector.set_right_open(true);
+    inspector.set_right_width(480.0);
+    inspector.set_root("/".into());
+    inspector.set_external_tab("files".into());
+    let field =
+        ExternalField { id: "filter".into(), placeholder: "依名稱找檔案".into(), ..ExternalField::default() };
+    inspector.set_external_fields(ModelRc::new(VecModel::from(vec![field])));
+    let button = ExternalAction { id: "refresh".into(), title: "重讀分頁".into(), ..ExternalAction::default() };
+    inspector.set_external_inline(ModelRc::new(VecModel::from(vec![button])));
+    let inputs: Vec<_> = ElementHandle::find_by_accessible_label(&window, "重讀分頁").collect();
+    let fields: Vec<_> = ElementHandle::find_by_element_type_name(&window, "TextField")
+        .filter(|one| one.accessible_placeholder_text().is_some_and(|text| text == "依名稱找檔案"))
+        .collect();
+    assert_eq!((inputs.len(), fields.len()), (1, 1));
+    for (shown, beside) in inputs.iter().zip(&fields) {
+        let (at, input) = (shown.absolute_position(), beside.absolute_position());
+        assert!(
+            at.x >= input.x + beside.size().width,
+            "button at {}, input ends {}",
+            at.x,
+            input.x + beside.size().width
+        );
+        assert!(at.y >= input.y && at.y + shown.size().height <= input.y + beside.size().height);
     }
 }

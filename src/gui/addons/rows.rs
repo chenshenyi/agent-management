@@ -59,8 +59,14 @@ pub fn fill(page: &Inspector<'_>, found: &mut Response) {
     sync(&page.get_external_filters(), options.collect(), PartialEq::eq, |new| page.set_external_filters(new));
     let footer = mem::take(&mut found.footer).into_iter().map(|one| action(one, false));
     sync(&page.get_external_footer(), footer.collect(), PartialEq::eq, |new| page.set_external_footer(new));
-    let toggles = mem::take(&mut found.toggles).into_iter().map(|one| action(one, false));
+    // 第一個欄位是單行輸入框時，圖示按鈕放在它右邊；文字開關與其他情況排在上面一排
+    let beside = found.fields.first().is_some_and(|field| !field.multiline);
+    let (inline, toggles): (Vec<_>, Vec<_>) =
+        mem::take(&mut found.toggles).into_iter().partition(|one| beside && !one.icon.is_empty());
+    let toggles = toggles.into_iter().map(|one| action(one, false));
     sync(&page.get_external_toggles(), toggles.collect(), PartialEq::eq, |new| page.set_external_toggles(new));
+    let inline = inline.into_iter().map(|one| action(one, false));
+    sync(&page.get_external_inline(), inline.collect(), PartialEq::eq, |new| page.set_external_inline(new));
     let menu = mem::take(&mut found.menu).into_iter().map(|one| action(one, false));
     sync(&page.get_external_menu(), menu.collect(), PartialEq::eq, |new| page.set_external_menu(new));
     let commands = mem::take(&mut found.commands).into_iter().map(|one| action(one, false));

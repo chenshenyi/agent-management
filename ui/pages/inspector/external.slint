@@ -215,7 +215,8 @@ export component ExternalPane inherits VerticalLayout {
             cleared => { Inspector.external-act("", "filter-clear"); }
         }
     }
-    for field[index] in Inspector.external-fields: VerticalLayout {
+    for field[index] in Inspector.external-fields: HorizontalLayout {
+        spacing: 4px;
         if !field.multiline: TextField {
             framed: false;
             text: field.text;
@@ -234,6 +235,16 @@ export component ExternalPane inherits VerticalLayout {
             changed-text => {
                 Inspector.external-fields[index].text = self.text;
                 Inspector.external-field(field.id, self.text, false);
+            }
+        }
+        if index == 0 && Inspector.external-inline.length > 0: HorizontalLayout {
+            spacing: 2px;
+            for toggle in Inspector.external-inline: IconButton {
+                icon: Icons.of(toggle.icon);
+                label: toggle.title;
+                checked: toggle.checked;
+                y: (parent.height - self.height) / 2;
+                clicked => { Inspector.external-act("", toggle.id); }
             }
         }
     }
