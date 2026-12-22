@@ -32,7 +32,7 @@ component PluginLine inherits Rectangle {
                 horizontal-stretch: 1;
             }
             if !root.plugin.enabled: Text {
-                text: "已移除";
+                text: root.plugin.external ? "已停用" : "已移除";
                 color: Theme.warning;
                 font-size: Theme.font-small;
             }

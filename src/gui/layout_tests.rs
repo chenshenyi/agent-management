@@ -213,6 +213,13 @@ fn a_market_opens_from_its_row() {
     let opened = Rc::new(RefCell::new(String::new()));
     let seen = Rc::clone(&opened);
     settings.on_open_market(move |name| *seen.borrow_mut() = name.to_string());
+    let updated = Rc::new(RefCell::new(String::new()));
+    let asked = Rc::clone(&updated);
+    settings.on_update_market(move |name| *asked.borrow_mut() = name.to_string());
+    for button in ElementHandle::find_by_accessible_label(&window, "更新") {
+        button.invoke_accessible_default_action();
+    }
+    assert_eq!((updated.borrow().as_str(), opened.borrow().as_str()), ("some-market", ""));
     for row in ElementHandle::find_by_accessible_label(&window, "some-market") {
         row.invoke_accessible_default_action();
     }

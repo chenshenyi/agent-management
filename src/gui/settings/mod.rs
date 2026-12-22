@@ -70,8 +70,9 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
     };
     let settings = window.global::<Settings<'_>>();
     let opened = window.get_page() == PAGE_SETTINGS;
+    let target = gui.settings_target.borrow().clone();
     // 打開設定頁預設看全域；開著的時候換分頁不換層級
-    if !opened || directory.is_some() || plugin.is_some() {
+    if !opened || directory.is_some() || plugin.is_some() || market.is_some() {
         gui.settings_target.replace(directory.map(Path::to_path_buf));
     }
     let before = settings.get_section();
@@ -89,10 +90,14 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
     settings.set_message(SharedString::new());
     window.set_page(PAGE_SETTINGS);
     // 已經在設定頁、層級沒換時不重填整頁，沒儲存的改動才不會掉
-    let outcome = if opened && directory.is_none() {
+    let outcome = if opened && *gui.settings_target.borrow() == target {
         folder::fill(gui, &window);
-        plugins::fill(gui, &window);
-        themes::fill(gui, &window);
+        // 這幾頁的清單跟著分頁走；其他分頁不必讀 plugin 與市集
+        let page = settings.get_section();
+        if page == "market" || Kind::ALL.iter().any(|one| one.page() == page.as_str()) {
+            plugins::fill(gui, &window);
+            themes::fill(gui, &window);
+        }
         fill_workspace(gui, &window)
     } else {
         fill(gui, &window)

@@ -195,7 +195,14 @@ pub fn set_enabled(gui: &Gui, window: &AppWindow, ids: &[String], enabled: bool)
     let outcome = change(DISABLED, (!disabled.is_empty()).then_some(disabled))
         .map_err(Problem::Refused)
         .and_then(|found| super::write(gui, &[found]));
-    let done = if enabled { "已加回" } else { "已移除" };
+    // 市集裝的是停用（檔案還在），內建的叫移除
+    let external = installer::by_name(&gui.context.borrow());
+    let done = match (ids.iter().all(|id| external.contains_key(id)), enabled) {
+        (true, true) => "已啟用",
+        (true, false) => "已停用",
+        (false, true) => "已加回",
+        (false, false) => "已移除",
+    };
     let message = outcome.err().map_or_else(|| done.to_owned(), |problem| problem.to_string());
     window.global::<Settings<'_>>().set_message(message.into());
     fill(gui, window);

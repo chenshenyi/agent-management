@@ -136,7 +136,7 @@ pub trait Plugin: Send {
 畫面的 `Colors` 與程式裡的 `fields!` 都要跟它一樣，不一樣測試會擋。
 
 主題 plugin 是 `data` 級：`contributes: ["theme"]`、`theme` 指向一份同格式的 TOML（`name`、`[dark]`、`[light]`），
-只寫想換的名稱，沒寫的用預設的；不認得的名稱、寫不對的顏色、超過 16 KiB 都擋下來。市集清單可以標 `"category": "theme"`，市集頁會分在「主題」底下。
+只寫想換的名稱，沒寫的用預設的；不認得的名稱、寫不對的顏色、超過 16 KiB 都擋下來。市集清單的 `category` 決定列在哪裡：`"language"` 在設定的語法上色頁、`"theme"` 在主題頁，其他（含沒寫）在核心 plugin 頁；市集自己的頁面也照這三類分組。
 設定 `appearance.theme`（`default` 或主題 plugin 的名稱）；換了開著的視窗馬上跟著換，語法上色與行內程式碼的顏色也是。
 
 重點色分三級，各有自己的名稱：主要動作（`accent`、`on-accent`：主要按鈕、送出、勾選）、選取（`selection`、`selection-text`：選到的列、分頁、設定頁籤；

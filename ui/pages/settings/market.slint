@@ -37,6 +37,19 @@ component MarketLine inherits Rectangle {
                 overflow: elide;
             }
         }
+        ActionButton {
+            text: "更新";
+            enabled: !Settings.market-busy;
+            y: (parent.height - self.height) / 2;
+            clicked => { Settings.update-market(root.market.name); }
+        }
+        ActionButton {
+            text: "移除";
+            kind: ButtonStyle.danger;
+            enabled: !Settings.market-busy;
+            y: (parent.height - self.height) / 2;
+            clicked => { Settings.remove-market(root.market.name); }
+        }
         Text {
             text: "›";
             color: Theme.tertiary;

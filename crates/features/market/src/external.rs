@@ -30,7 +30,7 @@ pub struct Listed {
     pub source: String,
     #[serde(default)]
     pub description: String,
-    /// 市集上的分類（例：`theme`）；沒寫是一般 plugin
+    /// 市集上的分類：`language`、`theme` 各列在設定的語法上色、主題頁，其他（含沒寫）列在核心 plugin
     #[serde(default)]
     pub category: String,
 }
