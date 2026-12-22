@@ -9,6 +9,7 @@ use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{Color, ComponentHandle as _, LogicalPosition, LogicalSize, Model as _, ModelRc, SharedString, VecModel};
 
 use super::{HIT, window};
+use crate::gui::settings::folder::parts;
 use crate::gui::ui::{HitRow, Inspector, MarketRow, OfferRow, PageRow, PluginRow, SettingRow, Settings, ThemeRow};
 use crate::model::settings::{GROUPS, PLUGIN_GROUP, SHORTCUTS};
 
@@ -168,6 +169,7 @@ fn the_buttons_of_a_setting_stay_inside_the_card() {
     window.global::<Inspector<'_>>().set_right_width(420.0);
     let settings = window.global::<Settings<'_>>();
     settings.set_section("open".into());
+    settings.set_parts(ModelRc::new(VecModel::from(parts())));
     for (folder, reset, last) in [("", false, "default"), ("/f", false, "Inherit again")] {
         let help = "Opens plain text files when no app is set for the extension; follows the system default when empty";
         let row = SettingRow {
@@ -175,6 +177,7 @@ fn the_buttons_of_a_setting_stay_inside_the_card() {
             help: help.into(),
             kind: 3,
             section: "open".into(),
+            part: "open".into(),
             reset,
             ..SettingRow::default()
         };
@@ -249,10 +252,12 @@ fn a_found_setting_is_scrolled_into_view() {
     window.set_page(1);
     let settings = window.global::<Settings<'_>>();
     settings.set_section("run".into());
+    settings.set_parts(ModelRc::new(VecModel::from(parts())));
     let row = |index: usize| SettingRow {
         key: format!("key{index}").into(),
         text: format!("value {index}").into(),
         section: "run".into(),
+        part: "model".into(),
         ..SettingRow::default()
     };
     settings.set_rows(ModelRc::new(VecModel::from((0..20).map(row).collect::<Vec<_>>())));
@@ -281,6 +286,7 @@ fn a_found_setting_is_scrolled_into_view() {
     mock_elapsed_time(Duration::from_millis(50));
     assert!(!inside(0));
     settings.set_section("run".into());
+    settings.set_parts(ModelRc::new(VecModel::from(parts())));
     settings.set_found("key17".into());
     settings.set_found_request(5);
     for _ in 0..3 {
@@ -328,7 +334,8 @@ fn a_field_is_saved_when_it_is_left() {
     window.set_page(1);
     let settings = window.global::<Settings<'_>>();
     settings.set_section("run".into());
-    let row = |key: &str| SettingRow { key: key.into(), section: "run".into(), ..SettingRow::default() };
+    settings.set_parts(ModelRc::new(VecModel::from(parts())));
+    let row = |key: &str| SettingRow { key: key.into(), part: "model".into(), ..SettingRow::default() };
     settings.set_rows(ModelRc::new(VecModel::from(vec![row("a"), row("b")])));
     let saved = Rc::new(RefCell::new(Vec::new()));
     let (seen, weak) = (Rc::clone(&saved), window.as_weak());

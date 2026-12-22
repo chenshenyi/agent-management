@@ -81,13 +81,14 @@ fn row(config: &Config, key: &str, home: &Path) -> SettingRow {
 /// 全部設定的列，照定義表的順序；第一列的標記讓畫面知道哪裡不畫分隔線
 pub fn all(found: &Resolved, folder: Option<&Path>, home: &Path) -> Vec<SettingRow> {
     let config = &found.config;
-    let mut sections = BTreeSet::new();
+    let mut parts = BTreeSet::new();
     let mut plugins = BTreeSet::new();
     let rows = SETTINGS.iter().map(|one| {
         let mut row = row(config, one.key, home);
         row.section = one.section.page().into();
         row.plugin = one.plugin.into();
-        row.first_in_section = sections.insert(one.section.page());
+        row.part = one.part().into();
+        row.first_in_part = parts.insert(one.part());
         row.first_in_plugin = plugins.insert(one.plugin);
         let origin = found.origins.get(one.key);
         row.own = origin.is_some() && origin.map(PathBuf::as_path) == folder;

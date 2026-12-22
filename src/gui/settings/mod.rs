@@ -1,6 +1,6 @@
 //! 設定頁：分頁、匯入的資料夾；列在 `rows`，目前的層級在 `folder`，Plugins 分頁在 `plugins`。改了就存，走跟命令列 `config` 相同的寫入。
 
-mod folder;
+pub mod folder;
 mod layers;
 mod locales;
 mod market;

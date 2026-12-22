@@ -156,7 +156,6 @@ pub const SETTINGS: [Setting; 17] = [
         ),
         Kind::List,
     ),
-    setting(("agent", "claude.program"), Section::Run, msg("claude executable"), msg("A name or a path"), Kind::Text),
     setting(
         ("agent", "claude.model"),
         Section::Run,
@@ -194,6 +193,7 @@ pub const SETTINGS: [Setting; 17] = [
         msg("resume: continues by itself once the quota resets (press Stop to cancel); notice: stops"),
         Kind::Choice(&ON_LIMIT),
     ),
+    setting(("agent", "claude.program"), Section::Run, msg("claude executable"), msg("A name or a path"), Kind::Text),
     setting(
         ("agent", "claude.entrypoint"),
         Section::Run,
@@ -254,6 +254,42 @@ pub const SETTINGS: [Setting; 17] = [
         Kind::Multiline,
     ),
 ];
+
+/// 一頁裡的一個小節；`title` 是 `None` 的那一頁不分
+#[derive(Debug, Clone, Copy)]
+pub struct Part {
+    pub id: &'static str,
+    pub page: &'static str,
+    pub title: Option<Msg>,
+}
+
+const fn part(id: &'static str, page: &'static str, title: Option<Msg>) -> Part {
+    Part { id, page, title }
+}
+
+/// 照這個順序由上往下排；`SETTINGS` 裡同一個小節的要放在一起
+pub const PARTS: [Part; 7] = [
+    part("terminal", "terminal", None),
+    part("model", "run", Some(msg("Model"))),
+    part("permission", "run", Some(msg("Permissions"))),
+    part("limit", "run", Some(msg("When the quota runs out"))),
+    part("advanced", "run", Some(msg("Advanced"))),
+    part("open", "open", None),
+    part("commit", "commit", None),
+];
+
+impl Setting {
+    /// 在哪個小節（[`PARTS`] 的代號）
+    pub fn part(&self) -> &'static str {
+        match self.key {
+            "claude.model" | "claude.effort" => "model",
+            "claude.permission_mode" | "claude.when_denied" => "permission",
+            "claude.on_limit" => "limit",
+            _ if self.section == Section::Run => "advanced",
+            _ => self.section.page(),
+        }
+    }
+}
 
 /// 目前的值；沒有值是空清單
 pub fn values(config: &Config, key: &str) -> Vec<String> {
@@ -335,9 +371,19 @@ pub fn change(key: &str, values: Option<Vec<String>>) -> Result<Change, String> 
 
 #[cfg(test)]
 mod tests {
-    use super::{SETTINGS, change, values};
+    use super::{PARTS, SETTINGS, change, values};
     use crate::model::plugins;
     use crate::system::config::Config;
+
+    #[test]
+    fn every_row_is_in_a_part_of_its_page_and_parts_stay_together() {
+        let mut order: Vec<_> = SETTINGS.iter().filter(|one| one.section.has_rows()).map(|one| one.part()).collect();
+        for one in SETTINGS.iter().filter(|one| one.section.has_rows()) {
+            assert!(PARTS.iter().any(|part| part.id == one.part() && part.page == one.section.page()), "{}", one.key);
+        }
+        order.dedup();
+        assert_eq!(order, PARTS.map(|one| one.id));
+    }
 
     #[test]
     fn every_setting_is_readable_and_checked() {

@@ -167,12 +167,12 @@ export component SettingLine inherits Rectangle {
 
 // 一張卡片：某個分頁的設定，或某個 plugin 的設定
 export component SettingCard inherits Card {
-    in property <string> section;
+    in property <string> part;
     in property <string> plugin;
     VerticalLayout {
         for row[index] in Settings.rows: VerticalLayout {
-            if root.plugin == "" ? row.section == root.section : row.plugin == root.plugin: VerticalLayout {
-                if root.plugin == "" ? !row.first-in-section : !row.first-in-plugin: Divider { }
+            if root.plugin == "" ? row.part == root.part : row.plugin == root.plugin: VerticalLayout {
+                if root.plugin == "" ? !row.first-in-part : !row.first-in-plugin: Divider { }
                 SettingLine {
                     setting: row;
                     edited-text(text) => {

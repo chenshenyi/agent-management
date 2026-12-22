@@ -6,11 +6,12 @@ use slint::{ComponentHandle as _, SharedString};
 
 use super::super::Gui;
 use super::super::main::view::{list, short};
-use super::super::ui::{AppWindow, PageRow, Settings, ShortcutGroup, ShortcutRow, WorktreeLine};
+use super::super::ui::{AppWindow, PageRow, PartRow, Settings, ShortcutGroup, ShortcutRow, WorktreeLine};
 use super::search;
 use crate::actions::config::{self, Folder};
-use crate::model::settings::{GROUPS, is_global};
+use crate::model::settings::{GROUPS, PARTS, Part, is_global};
 use crate::model::shortcuts::{PLACES, Place, Shortcut};
+use am_core::locale::Msg;
 
 /// 群組換成底下第一個看得到的分頁；`folder` 是在改某個資料夾的設定
 pub fn landing(page: &str, folder: bool) -> &str {
@@ -54,6 +55,14 @@ pub fn pages(window: &AppWindow, folder: Option<&Path>) {
     }
     settings.set_pages(list(listed(folder.is_some())));
     settings.set_shortcuts(list(shortcuts()));
+    settings.set_parts(list(parts()));
+}
+
+/// 每一頁分成哪些小節
+pub fn parts() -> Vec<PartRow> {
+    let row =
+        |one: Part| PartRow { id: one.id.into(), page: one.page.into(), title: one.title.map_or("", Msg::tr).into() };
+    PARTS.map(row).into()
 }
 
 /// 這個層級的 worktree：資料夾底下全部 repo 的，全域是全部

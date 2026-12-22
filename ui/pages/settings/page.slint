@@ -12,7 +12,7 @@ import { LayersNote, LayersTable } from "layers.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
-import { Body, Caption, TextField } from "../../controls/field.slint";
+import { Body, Caption, Subheading } from "../../controls/field.slint";
 
 export component SettingsPage inherits Rectangle {
     // 換分頁或打開、離開一個 plugin 時捲回最上面
@@ -90,8 +90,15 @@ export component SettingsPage inherits Rectangle {
 
                 if Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open"): LayersNote { }
                 if Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open"): LayersTable { }
-                if !Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open"): SettingCard {
-                    section: Settings.section;
+                if !Settings.layered && (Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open"): VerticalLayout {
+                    for part in Settings.parts: VerticalLayout {
+                        if part.page == Settings.section: VerticalLayout {
+                            padding-bottom: Theme.space-s;
+                            spacing: Theme.space-s;
+                            if part.title != "": Subheading { text: part.title; }
+                            SettingCard { part: part.id; }
+                        }
+                    }
                 }
                 // 主題與語系頁平常是自己的清單；打開某個 plugin 時跟另外兩頁一樣是它的詳細頁
                 if Settings.section == "highlight" && Scan.open: ScanSection { }

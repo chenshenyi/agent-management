@@ -12,6 +12,8 @@ Workspaces（匯入的資料夾、Worktree）、[Plugins](plugins.md)（核心 p
 清單上方的搜尋框找分頁、設定與 plugin：名稱、說明、代號（例：`claude.model`）與英文原文都算，打幾個字就要全部出現。
 點一項（或按 Enter 開第一項）跳過去，是設定就標出那一列並捲到看得到。改某個資料夾時只找資料夾能改的。命令列是 `config search <字>…`。
 
+「背景執行」分成模型、權限、額度用完時、進階四個小節。
+
 Worktree 分頁列出這個層級的 worktree，可以移除；新增在主畫面的標題列（見 [workspaces](workspaces.md)）。
 
 ## 全部的設定

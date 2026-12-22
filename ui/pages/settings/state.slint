@@ -14,14 +14,23 @@ export struct SettingRow {
     loaded: string,
     // 按了「預設」，等著存
     reset: bool,
-    // 在哪個分頁、屬於哪個 plugin；是不是那個分頁（plugin）的第一列（上面不畫分隔線）
+    // 在哪個分頁、屬於哪個 plugin；是不是那個 plugin 的第一列（上面不畫分隔線）
     section: string,
     plugin: string,
-    first-in-section: bool,
+    // 在那一頁的哪個小節（一個小節一張卡片）；是不是它的第一列
+    part: string,
+    first-in-part: bool,
     first-in-plugin: bool,
     // 資料夾模式：值從哪裡來、是不是這個資料夾自己設的
     source: string,
     own: bool,
+}
+
+// 設定頁的一個小節；沒有標題的那一頁只有一張卡片
+export struct PartRow {
+    id: string,
+    page: string,
+    title: string,
 }
 
 // 逐層檢視的欄：全域或一層資料夾（label 是資料夾名稱，path 是完整路徑）
@@ -163,6 +172,7 @@ export global Settings {
     in property <[ShortcutGroup]> shortcuts;
     // 全部設定在同一份清單，畫面挑要顯示的：切分頁時沒儲存的改動還在
     in-out property <[SettingRow]> rows;
+    in property <[PartRow]> parts;
     in property <[PageRow]> pages;
     // 目前的分頁（`pages` 的 id）
     in property <string> section: "run";
