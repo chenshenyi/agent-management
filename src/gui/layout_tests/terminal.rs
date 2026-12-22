@@ -65,12 +65,10 @@ fn the_reply_box_takes_typing_right_after_coming_back() {
 }
 
 #[test]
-fn a_cut_off_turn_offers_to_continue_unless_messages_are_queued() {
+fn a_cut_off_turn_offers_to_continue() {
     let window = window();
-    let label = "Pick up where it left off";
-    window.set_detail(Detail { id: "a".into(), cut: true, ..Detail::default() });
-    assert_eq!(buttons(&window, label), 1);
-    let queued = super::queue::one("later");
-    window.set_detail(Detail { id: "a".into(), cut: true, queued, ..Detail::default() });
-    assert_eq!(buttons(&window, label), 0);
+    for cut in [true, false] {
+        window.set_detail(Detail { id: "a".into(), cut, ..Detail::default() });
+        assert_eq!(buttons(&window, "Pick up where it left off"), usize::from(cut));
+    }
 }

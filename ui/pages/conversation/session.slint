@@ -44,7 +44,7 @@ component Notice inherits Card {
             text: root.text;
             vertical-alignment: center;
         }
-        if root.action != "": ActionButton {
+        ActionButton {
             text: root.action;
             kind: ButtonStyle.primary;
             y: (parent.height - self.height) / 2;
@@ -205,8 +205,7 @@ export component DetailPane inherits Rectangle {
 
         if root.detail.cut && !root.sending: Notice {
             text: @tr("The agent was cut off before it finished. What it was still writing is not in the record.");
-            // 還有排隊的就用送出鈕接著送
-            action: root.detail.queued.length == 0 ? @tr("Pick up where it left off") : "";
+            action: @tr("Pick up where it left off");
             clicked => { root.carry-on(); }
         }
 

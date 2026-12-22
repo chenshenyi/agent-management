@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::actions::config;
 use crate::actions::session::queue::Chosen;
-use crate::actions::session::{Launch, approval, attach};
+use crate::actions::session::{Launch, approval, attach, carry};
 use crate::actions::session::{open as terminal, past, run as headless};
 use crate::actions::{Context, commands, session, snapshot, usage};
 use crate::cli::output::Output;
@@ -83,7 +83,7 @@ pub fn send(context: &Context, output: Output, id: &str, prompt: &str, attach: &
 
 pub fn carry_on(context: &Context, output: Output, id: &str) -> Outcome {
     let found = context.store.find(id)?;
-    let (name, note) = launched(Some(session::carry_on(context, &found)?));
+    let (name, note) = launched(Some(carry::on(context, &found)?));
     let lines: Vec<String> = note.map(str::to_owned).into_iter().collect();
     output.emit(&json!({ "id": found.id, "launch": name }), &lines);
     Ok(())

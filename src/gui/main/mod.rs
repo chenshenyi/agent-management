@@ -8,7 +8,7 @@ pub mod events;
 pub mod external;
 pub mod features;
 pub mod filters;
-mod handover;
+pub mod handover;
 pub mod monitors;
 pub mod queue;
 pub mod view;

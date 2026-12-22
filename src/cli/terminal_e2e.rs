@@ -128,7 +128,10 @@ fn stop_ends_the_terminal_and_a_cut_off_turn_can_continue() {
     assert!(stopped.status.success(), "{}", String::from_utf8_lossy(&stopped.stderr));
     attach.wait().unwrap();
     assert_eq!(stage.state(), "interrupted");
+    let access = root.join("data/agent-management/sessions").join(&stage.id).join("access.txt");
+    fs::write(&access, "/tmp").unwrap();
     assert!(run(root, &["continue", &stage.id]).status.success());
+    assert_eq!(fs::read_to_string(&access).unwrap(), "/tmp", "附件的權限留著");
     for _ in 0..200 {
         if stage.state() == "done" {
             assert!(!run(root, &["continue", &stage.id]).status.success(), "做完了就沒有東西要接著做");
@@ -137,4 +140,29 @@ fn stop_ends_the_terminal_and_a_cut_off_turn_can_continue() {
         thread::sleep(Duration::from_millis(50));
     }
     panic!("it did not continue: {}", stage.state());
+}
+
+/// 剛送出就被停掉：claude 還沒把任務寫進對話，接著做要重送原本的任務，標題、附件權限與排隊的都不能弄丟
+#[test]
+fn a_task_stopped_before_it_was_recorded_is_sent_again() {
+    let stage = Stage::new();
+    let root = stage.root.path();
+    let data = root.join("data/agent-management/sessions").join(&stage.id);
+    fs::write(data.join("prompt.txt"), "the original task").unwrap();
+    fs::write(data.join("access.txt"), "/tmp").unwrap();
+    fs::write(data.join("queue.json"), r#"[{"prompt":"later","attachments":[]}]"#).unwrap();
+    assert_eq!(stage.state(), "interrupted");
+    assert!(run(root, &["continue", &stage.id]).status.success());
+    let log = root.join("claude/projects/x").join(format!("{}.jsonl", stage.id));
+    for _ in 0..200 {
+        let text = fs::read_to_string(&log).unwrap_or_default();
+        if stage.state() == "done" && text.contains("later") {
+            let (first, second) = (text.find("the original task"), text.find("later"));
+            assert!(first.is_some() && first < second, "{text}");
+            assert_eq!(json(root, &["show", &stage.id, "--json"])["title"], "t");
+            return;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    panic!("it did not finish: {}", stage.state());
 }
