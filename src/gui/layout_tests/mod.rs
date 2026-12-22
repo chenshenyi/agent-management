@@ -229,7 +229,7 @@ fn switches_sit_inside_the_field_and_its_buttons_after_it() {
     let window = window();
     let inspector = window.global::<Inspector<'_>>();
     inspector.set_right_open(true);
-    inspector.set_right_width(260.0);
+    inspector.set_right_width(304.0);
     inspector.set_root("/".into());
     inspector.set_external_tab("search".into());
     let button = |title: &str| ExternalAction { id: title.into(), title: title.into(), ..ExternalAction::default() };
@@ -277,7 +277,7 @@ fn filter_tags_take_one_line_per_group_below_the_input() {
     let window = window();
     let inspector = window.global::<Inspector<'_>>();
     inspector.set_right_open(true);
-    inspector.set_right_width(260.0);
+    inspector.set_right_width(304.0);
     inspector.set_root("/".into());
     inspector.set_external_tab("todo".into());
     inspector.set_external_placeholder("New to-do (Enter)".into());

@@ -8,11 +8,13 @@ import { Web } from "../pages/web.slint";
 // 匯入 Safari 的 cookie：按下匯入才去讀
 export component CookiesDialog inherits Modal {
     heading: @tr("Import cookies from Safari");
+    // 空的是匯入全部，所以打的字一定要進這一格，不能留在後面的網址列
+    init => { sites.focus(); }
 
     Body {
         text: @tr("You will be signed in to these sites here too, as in Safari. The cookies are kept with the website data of this app; “Clear website data” removes them.");
     }
-    TextField {
+    sites := TextField {
         text <=> Web.sites;
         placeholder: @tr("Sites, such as github.com, example.com (all sites if empty)");
         enabled: !Dialogs.busy;

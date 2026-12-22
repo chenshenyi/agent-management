@@ -69,7 +69,7 @@ pub enum Ui {
     Show { side: Side },
     /// Collapse a sidebar
     Hide { side: Side },
-    /// Sidebar width (left 200–520, right 260–640)
+    /// Sidebar width (left 200–520, right 304–640)
     Width { side: Side, width: u16 },
     /// Switch the right sidebar to a tab
     Tab { tab: Tab },

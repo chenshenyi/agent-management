@@ -350,7 +350,7 @@ export component AppWindow inherits Window {
         inspector := InspectorPanel {
             // 設定頁的分頁清單也放這裡，收合時照樣要出現
             property <bool> shown: Inspector.right-open || root.page == 1;
-            min-width: self.shown ? 260px : 0px;
+            min-width: self.shown ? 304px : 0px;
             preferred-width: self.shown ? Inspector.right-width : 0px;
             max-width: self.preferred-width;
             horizontal-stretch: 0;
@@ -364,7 +364,7 @@ export component AppWindow inherits Window {
                 height: parent.height;
                 dragged(delta) => {
                     Inspector.right-width = clamp(inspector.width - delta,
-                        260px, max(260px, min(640px, root.width - sidebar.width - middle.min-width)));
+                        304px, max(304px, min(640px, root.width - sidebar.width - middle.min-width)));
                 }
                 released => {
                     Inspector.layout-changed();

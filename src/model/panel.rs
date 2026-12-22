@@ -283,7 +283,7 @@ pub struct Layout {
 
 /// 左、右側欄寬度的範圍；`ui/app.slint` 的拖曳把手用同樣的數字
 pub const LEFT_WIDTH: (u16, u16) = (200, 520);
-pub const RIGHT_WIDTH: (u16, u16) = (260, 640);
+pub const RIGHT_WIDTH: (u16, u16) = (304, 640);
 
 impl Default for Layout {
     fn default() -> Self {

@@ -27,7 +27,7 @@ fn every_option_of_the_quick_command_form_fits_the_narrowest_pane() {
     let mut plugin = Commands::new(Context::at(root.path()));
     let inspector = window.global::<Inspector<'_>>();
     inspector.set_right_open(true);
-    inspector.set_right_width(260.0);
+    inspector.set_right_width(304.0);
     inspector.set_root("/".into());
     inspector.set_external_tab("quick".into());
     ask(&mut plugin, root.path(), "new");
@@ -116,7 +116,7 @@ fn typing_in_a_cron_column_survives_the_answer_that_follows() {
     let mut plugin = Commands::new(Context::at(root.path()));
     let inspector = window.global::<Inspector<'_>>();
     inspector.set_right_open(true);
-    inspector.set_right_width(260.0);
+    inspector.set_right_width(304.0);
     inspector.set_root("/".into());
     inspector.set_external_tab("quick".into());
     ask(&mut plugin, root.path(), "new");
@@ -155,7 +155,7 @@ fn the_buttons_of_a_running_command_stay_inside_the_narrowest_pane() {
     let window = window();
     let inspector = window.global::<Inspector<'_>>();
     inspector.set_right_open(true);
-    inspector.set_right_width(260.0);
+    inspector.set_right_width(304.0);
     inspector.set_root("/".into());
     inspector.set_external_tab("quick".into());
     let button = |id: &str| am_plugin::Action {

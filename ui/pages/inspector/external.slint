@@ -29,8 +29,6 @@ global Icons {
             : name == "filter" ? @image-url("../../icons/filter.svg")
             : name == "copy" ? @image-url("../../icons/copy.svg")
             : name == "stop" ? @image-url("../../icons/stop.svg")
-            : name == "pencil" ? @image-url("../../icons/pencil.svg")
-            : name == "globe" ? @image-url("../../icons/globe.svg")
             : name == "undo" ? @image-url("../../icons/undo.svg")
             : name == "case" ? @image-url("../../icons/case.svg")
             : name == "regex" ? @image-url("../../icons/regex.svg")
@@ -176,6 +174,7 @@ component Line inherits Rectangle {
             text: root.entry.detail;
             // 按鈕多、側欄窄時先縮這裡，不把按鈕擠出去
             min-width: min(self.preferred-width, 72px);
+            max-width: max(72px, root.width * 0.4);
             overflow: elide;
             color: Theme.tertiary;
             font-size: Theme.font-small;

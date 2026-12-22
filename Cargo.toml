@@ -101,7 +101,7 @@ short_description = "管理 Claude Code 的 agent session"
 [package.metadata.bundle.osx]
 minimum_system_version = "13.0"
 # 網頁 plugin 要能開本機開發中的 http 網站
-osx_info_plist_exts = ["packaging/web.plist"]
+info_plist_exts = ["packaging/web.plist"]
 
 # 只能更嚴，不能放寬（.claude/rules/code/lints.md）；例外用最小範圍的 #[expect(lint, reason = "...")]
 [lints]

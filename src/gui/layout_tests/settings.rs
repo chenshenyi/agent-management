@@ -202,7 +202,7 @@ fn the_buttons_of_a_setting_stay_inside_the_card() {
 fn searching_lists_results_in_place_of_the_pages() {
     let window = window();
     window.set_page(1);
-    window.global::<Inspector<'_>>().set_right_width(260.0);
+    window.global::<Inspector<'_>>().set_right_width(304.0);
     let settings = window.global::<Settings<'_>>();
     let page = PageRow { id: "run".into(), title: "Background runs".into(), ..PageRow::default() };
     settings.set_pages(ModelRc::new(VecModel::from(vec![page])));

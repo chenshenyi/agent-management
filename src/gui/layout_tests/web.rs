@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use slint::ComponentHandle as _;
+use slint::platform::WindowEvent;
 
 use super::{HIT, window};
 use crate::gui::ui::{DialogKind, Dialogs, Features, Web};
@@ -37,4 +38,24 @@ fn the_import_dialog_offers_the_settings_only_when_refused() {
     assert!(shown("Import") && !shown("Open System Settings"));
     window.global::<Web<'_>>().set_denied(true);
     assert!(shown("Open System Settings"));
+}
+
+/// 網站留空是匯入全部，所以打的字一定要進對話框，不能跑到後面的網址列
+#[test]
+fn typing_goes_to_the_dialog_not_the_address_behind_it() {
+    let window = window();
+    window.set_page(5);
+    let web = window.global::<Web<'_>>();
+    let settle = || mock_elapsed_time(Duration::from_millis(50));
+    let press = |key: &str| window.window().dispatch_event(WindowEvent::KeyPressed { text: key.into() });
+    settle();
+    web.set_focus_address(1);
+    settle();
+    press("a");
+    assert_eq!((web.get_typing(), web.get_sites().as_str()), (true, ""), "the address has the cursor first");
+    window.global::<Dialogs<'_>>().set_kind(DialogKind::Cookies);
+    settle();
+    press("b");
+    settle();
+    assert_eq!((web.get_typing(), web.get_sites().as_str()), (false, "b"));
 }

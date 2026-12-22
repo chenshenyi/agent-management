@@ -11,6 +11,8 @@ fn named(window: &AppWindow, width: f32, tabs: usize) -> usize {
     window.global::<Inspector<'_>>().set_right_width(width);
     let toggle = ElementHandle::find_by_accessible_label(window, "Collapse right sidebar").last().unwrap();
     let edge = toggle.absolute_position().x;
+    let right = window.window().size().to_logical(window.window().scale_factor()).width;
+    assert!(edge + toggle.size().width <= right, "the collapse button leaves the window in a pane of {width}");
     let found: Vec<_> = ElementHandle::find_by_element_type_name(window, "TabButton").collect();
     assert_eq!(found.len(), tabs, "{width}");
     for tab in &found {
@@ -50,8 +52,8 @@ fn every_built_in_tab_is_visible_without_scrolling() {
     inspector.set_on_gitlab(true);
     features.set_approval(true);
     inspector.set_approvals(3);
-    // 沒選到的只留圖示；最窄時選到的名稱放得下才顯示，不能把別的擠出去（位置在 `named` 裡檢查）
-    for (width, chosen, names) in [(360.0, "git", 1), (260.0, "approval", 1)] {
+    // 沒選到的只留圖示；選到的名稱放得下才顯示，不能把別的擠出去（位置在 `named` 裡檢查）
+    for (width, chosen, names) in [(420.0, "git", 1), (304.0, "approval", 0)] {
         inspector.set_external_tab(chosen.into());
         assert_eq!(named(&window, width, 11), names, "{chosen} in a pane of {width}");
     }

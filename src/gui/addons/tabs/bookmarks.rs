@@ -166,11 +166,8 @@ impl Bookmarks {
             detail: if detail == one.title { String::new() } else { detail.to_owned() },
             depth,
             icon: "bookmark".to_owned(),
-            buttons: vec![
-                button("browser", tr("Open in browser"), "external"),
-                button("edit", tr("Edit…"), "pencil"),
-                button("remove", tr("Remove…"), "close"),
-            ],
+            // 編輯、移除只在右鍵選單：側欄最窄時按鈕多了，名稱會被擠成一欄
+            buttons: vec![button("browser", tr("Open in browser"), "external")],
             menu,
             ..TabRow::default()
         }

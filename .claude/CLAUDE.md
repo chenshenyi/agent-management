@@ -119,6 +119,6 @@
 
 - 2026-12-22（macOS 27、WKWebView 疊在 Slint 視窗上）：原生子視圖一定在 Slint 畫的東西上面，對話框、選單會被蓋住，所以要先藏起來；Slint 的快照拍不到它。
   沒有「編輯」選單時網頁裡的 Cmd+C/V/X/A 不會動，要自己轉送（`crates/webview/src/page.rs`）；還原用 `undoManager`，`sendAction` 送 `undo:` 沒反應。
-  `NSHTTPCookie` 接受空的網域，自己擋；到期時間最多留 400 天。`Cookies.binarycookies` 的格式見 `src/model/safari.rs`。
+  `NSHTTPCookie` 接受空的網域，自己擋；到期時間最多留 400 天。正式包的網站資料不理會 `HOME`、`XDG_*`，測試也會寫進真實的 `~/Library`，測完要清；直接跑執行檔（沒有 bundle id）才不落地。`Cookies.binarycookies` 的格式見 `src/model/safari.rs`。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

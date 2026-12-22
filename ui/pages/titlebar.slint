@@ -172,12 +172,14 @@ export component TitleBar inherits Rectangle {
             if !root.settings-mode: HorizontalLayout {
                 height: parent.height;
                 // 側欄縮到最窄時省一點邊距，全部的分頁圖示才放得下
-                padding-left: root.right-width < 290px ? 6px : 10px;
+                padding-left: root.right-width < 320px ? 6px : 10px;
                 padding-right: self.padding-left;
                 spacing: 2px;
                 // 分頁多到放不下時左右捲動，收合按鈕固定在右端
                 tab-area := Rectangle {
                     horizontal-stretch: 1;
+                    // 不寫的話會被下面量寬度用的隱藏文字撐開，把收合按鈕擠出視窗
+                    min-width: 0px;
                     // plugin 啟用，而且選到的資料夾用得到
                     property <bool> git: Features.git && Inspector.repository;
                     property <bool> github: Features.github && Inspector.on-github;

@@ -80,12 +80,21 @@ fn show_commit(gui: &Gui, directory: &Path, hash: String) {
     inspector::show_commit(gui, hash);
 }
 
+/// 命令列送來、還沒做的
+fn waiting(gui: &Gui) -> Vec<Command> {
+    let commands = gui.panel.take().unwrap_or_else(|problem| {
+        gui.say(&problem.to_string());
+        Vec::new()
+    });
+    if !commands.is_empty() {
+        // 命令前面可能剛改過設定（加回 plugin 再打開它），先跟上再做
+        follow_files(gui);
+    }
+    commands
+}
+
 pub fn run_panel_commands(gui: &Gui) {
-    let commands = match gui.panel.take() {
-        Ok(commands) => commands,
-        Err(problem) => return gui.say(&problem.to_string()),
-    };
-    for command in commands {
+    for command in waiting(gui) {
         match command {
             Command::Select { target } if gui.settings_open() => {
                 let path = Path::new(&target);

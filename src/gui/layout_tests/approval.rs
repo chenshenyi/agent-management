@@ -27,7 +27,7 @@ fn approval_cards_and_filters_fit_the_narrowest_pane() {
     }
     let inspector = window.global::<Inspector<'_>>();
     inspector.set_right_open(true);
-    inspector.set_right_width(260.0);
+    inspector.set_right_width(304.0);
     inspector.set_root("/".into());
     inspector.set_external_tab("approval".into());
     let mut plugin = Approvals::new(context);
