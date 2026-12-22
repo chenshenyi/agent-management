@@ -154,6 +154,7 @@ impl Definition {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::path::PathBuf;
     use std::{env, fs};
 
@@ -216,6 +217,31 @@ mod tests {
             let colored =
                 definition.highlight(extension, &lines).iter().flatten().any(|(_, kind)| *kind != Kind::Plain);
             assert!(colored, "{name} 沒有上到任何顏色");
+        }
+    }
+
+    /// 一種語言一個 plugin：沒有兩個搶同一個副檔名，列出來的副檔名也都真的有規則
+    #[test]
+    fn languages_do_not_overlap_and_have_no_dead_extensions() {
+        let mut owned = BTreeSet::new();
+        for definition in published().unwrap_or_default() {
+            for extension in &definition.extensions {
+                assert!(owned.insert(extension.clone()), "兩個語言都認 {extension}");
+                let sample = [
+                    "\"a\" 'b' 12 # c",
+                    "# c",
+                    "// c",
+                    "-- c",
+                    "% c",
+                    "; c",
+                    "! c",
+                    "/* c */",
+                    "<a b=\"c\">",
+                    "@@ -1 +1 @@",
+                ];
+                let rows = definition.highlight(extension, &sample);
+                assert!(rows.iter().flatten().any(|(_, kind)| *kind != Kind::Plain), "{extension} 沒有規則");
+            }
         }
     }
 
