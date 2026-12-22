@@ -62,6 +62,8 @@ component TurnRow inherits Rectangle {
 
 export component Pager inherits HorizontalLayout {
     spacing: 6px;
+    // 按鈕照文字寬度，不撐滿整排
+    alignment: center;
     ActionButton {
         text: "‹ 上一問";
         kind: ButtonStyle.ghost;
@@ -71,7 +73,6 @@ export component Pager inherits HorizontalLayout {
         }
     }
     ActionButton {
-        horizontal-stretch: 1;
         text: "第 " + (Conversation.current + 1) + "／" + Conversation.entries.length + " 問 ▾";
         clicked => {
             popup.show();

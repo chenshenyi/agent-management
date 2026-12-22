@@ -5,7 +5,7 @@
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
 use slint::ComponentHandle as _;
 
-use super::ui::AppWindow;
+use super::ui::{AppWindow, Pick};
 
 /// 底色離容器上下邊緣至少多少（邏輯像素）
 const INSET: f32 = 3.0;
@@ -53,4 +53,25 @@ fn every_button_is_big_enough_to_hit() {
         }
     }
     assert!(measured > 5, "only {measured} buttons found");
+}
+
+#[test]
+fn the_pick_card_holds_its_buttons_even_with_long_lines() {
+    let window = window();
+    let pick = window.global::<Pick<'_>>();
+    pick.set_active(true);
+    pick.set_marked(true);
+    pick.set_target("很長的元件描述 ".repeat(40).into());
+    pick.set_result("已複製到剪貼簿，也放進輸入框".into());
+    let cards: Vec<_> = ElementHandle::find_by_element_id(&window, "PickOverlay::card").collect();
+    assert_eq!(cards.len(), 1);
+    for card in cards {
+        let bottom = card.absolute_position().y + card.size().height;
+        let buttons: Vec<_> = card.query_descendants().match_inherits("ActionButton").find_all();
+        assert_eq!(buttons.len(), 2);
+        for button in buttons {
+            let end = button.absolute_position().y + button.size().height;
+            assert!(end <= bottom, "button ends at {end}, card at {bottom}");
+        }
+    }
 }

@@ -85,7 +85,7 @@ export component PickOverlay inherits Rectangle {
 
     if Pick.marked: card := Rectangle {
         width: 400px;
-        height: column.preferred-height + 24px;
+        height: column.preferred-height;
         x: clamp(Pick.mark-x + 16px, 8px, max(8px, root.width - self.width - 8px));
         y: Pick.mark-y + 16px + self.height > root.height - 8px ? max(8px, Pick.mark-y - 16px - self.height) : Pick.mark-y + 16px;
         border-radius: Theme.radius;
@@ -100,46 +100,46 @@ export component PickOverlay inherits Rectangle {
         init => {
             note.focus();
         }
-            column := VerticalLayout {
-                x: 12px;
-                y: 12px;
-                width: parent.width - 24px;
+        column := VerticalLayout {
+            width: parent.width;
+            padding: 12px;
+            spacing: 8px;
+            Text {
+                text: Pick.target;
+                color: Theme.secondary;
+                font-size: Theme.font-small;
+                // 一個元件一行，放不下就截掉：換行的話卡片高度會算少，按鈕跑到框外
+                overflow: elide;
+            }
+            note := TextField {
+                placeholder: "想做的調整（Enter 送出）";
+                accepted(text) => {
+                    Pick.submit(text);
+                }
+            }
+            if Pick.result != "": Text {
+                text: Pick.result;
+                color: Theme.accent;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
                 spacing: 8px;
-                Text {
-                    text: Pick.target;
-                    color: Theme.secondary;
-                    font-size: Theme.font-small;
-                    wrap: word-wrap;
-                }
-                note := TextField {
-                    placeholder: "想做的調整（Enter 送出）";
-                    accepted(text) => {
-                        Pick.submit(text);
+                alignment: end;
+                ActionButton {
+                    text: "離開";
+                    clicked => {
+                        Pick.cancel();
                     }
                 }
-                if Pick.result != "": Text {
-                    text: Pick.result;
-                    color: Theme.accent;
-                    font-size: Theme.font-small;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: end;
-                    ActionButton {
-                        text: "離開";
-                        clicked => {
-                            Pick.cancel();
-                        }
-                    }
-                    ActionButton {
-                        text: "送出";
-                        kind: ButtonStyle.primary;
-                        clicked => {
-                            Pick.submit(note.text);
-                        }
+                ActionButton {
+                    text: "送出";
+                    kind: ButtonStyle.primary;
+                    clicked => {
+                        Pick.submit(note.text);
                     }
                 }
             }
+        }
     }
 }

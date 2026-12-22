@@ -79,20 +79,19 @@ fn describe(element: &ElementHandle) -> Option<String> {
     Some(format!("{kind}{id}{label} @({:.0}, {:.0}) {:.0}×{:.0}", at.x, at.y, size.width, size.height))
 }
 
-/// 點的位置有哪些元件，由外往內；點選面板自己的元件不算
+/// 點的位置有哪些元件，由外往內。查的時候先把浮層藏起來（走訪會跳過看不見的元件），才不會只列出它自己
 fn elements_at(window: &AppWindow, x: f32, y: f32) -> Vec<String> {
+    let pick = window.global::<Pick<'_>>();
+    let active = pick.get_active();
+    pick.set_active(false);
     let found = ElementQuery::from_root(window)
-        .match_descendants()
         .match_predicate(move |element| {
             let (at, size) = (element.absolute_position(), element.size());
             x >= at.x && x < at.x + size.width && y >= at.y && y < at.y + size.height
         })
         .find_all();
-    let mut lines: Vec<String> = found
-        .iter()
-        .filter(|element| !element.id().is_some_and(|id| id.starts_with("PickOverlay")))
-        .filter_map(describe)
-        .collect();
+    let mut lines: Vec<String> = found.iter().filter_map(describe).collect();
+    pick.set_active(active);
     lines.dedup();
     let skip = lines.len().saturating_sub(DEPTH);
     lines.split_off(skip)
@@ -164,11 +163,14 @@ mod tests {
         init_no_event_loop();
         let window = AppWindow::new().unwrap();
         window.show().unwrap();
+        // 開著浮層時查的是它底下的元件
+        window.global::<Pick<'_>>().set_active(true);
         let lines = elements_at(&window, 300.0, 100.0);
         assert!(!lines.is_empty(), "no element found: the debug info may be missing");
         assert!(lines.len() <= DEPTH);
         assert!(lines.iter().all(|line| line.contains('@')), "{lines:?}");
-        assert!(lines.iter().all(|line| !line.contains("PickOverlay")), "{lines:?}");
+        assert!(lines.iter().any(|line| line.contains("AppWindow::middle")), "{lines:?}");
+        assert!(window.global::<Pick<'_>>().get_active());
         assert_eq!(elements_at(&window, -50.0, -50.0).len(), 0);
     }
 
