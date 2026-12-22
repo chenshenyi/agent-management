@@ -276,7 +276,8 @@ export component TextArea inherits Rectangle {
                     return reject;
                 }
                 flick := Flickable {
-                // 右邊留一條給捲動指示
+                // 右邊留一條給捲動指示；不寫 x 會被置中，游標就跟提示文字對不齊
+                x: 0px;
                 width: parent.width - 8px;
                 content-width: self.width;
                 content-height: input.height;

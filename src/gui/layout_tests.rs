@@ -225,3 +225,27 @@ fn a_market_opens_from_its_row() {
     }
     assert_eq!(*opened.borrow(), "some-market");
 }
+
+#[test]
+fn the_caret_of_an_empty_text_area_sits_where_its_placeholder_starts() {
+    let window = window();
+    window.set_detail(Detail { id: "a".into(), ..Detail::default() });
+    let mut measured = 0;
+    for area in ElementHandle::find_by_element_type_name(&window, "TextArea") {
+        let texts = area.query_descendants().match_inherits("Text").find_all();
+        let inputs = area.query_descendants().match_inherits("TextInput").find_all();
+        for (text, input) in texts.first().into_iter().zip(inputs.first()) {
+            measured += 1;
+            let (placeholder, caret) = (text.absolute_position(), input.absolute_position());
+            assert!(
+                (placeholder.x - caret.x).abs() < 0.5 && (placeholder.y - caret.y).abs() < 0.5,
+                "placeholder at {},{} but input at {},{}",
+                placeholder.x,
+                placeholder.y,
+                caret.x,
+                caret.y
+            );
+        }
+    }
+    assert!(measured > 0, "no text area was found");
+}
