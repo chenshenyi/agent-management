@@ -81,6 +81,15 @@ fn a_scan_sorts_the_languages_and_changes_only_what_was_asked_for() {
     assert_eq!(report["missing"][0]["types"][0]["files"], 2);
     assert_eq!(names(&report, "unsupported", "type"), [".gitignore", ".zz"]);
     assert_eq!(names(&report, "unused", "name"), ["lang-c", "lang-d"]);
+    // 一種檔案在哪些位置
+    let places = scan(&["--files", ".aa"]);
+    let paths: Vec<&str> = places["paths"].as_array().unwrap().iter().map(|one| one.as_str().unwrap()).collect();
+    assert_eq!(places["files"], 2);
+    assert!(paths[0].ends_with("/code/1.aa") && paths[1].ends_with("/code/2.aa"), "{paths:?}");
+    let refused = run(root.path(), &["plugin", "scan", "--files", ".nope"]);
+    assert_eq!(refused.status.code(), Some(3));
+    let gone = run(root.path(), &["open-file", "--reveal", code.join("gone").to_str().unwrap()]);
+    assert_eq!(gone.status.code(), Some(3));
     // 停用但用得到的：不是沒裝，也不是沒用到
     call(&["plugin", "disable", "lang-b"]);
     let without_b = scan(&[]);

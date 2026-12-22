@@ -7,7 +7,7 @@ use i_slint_backend_testing::ElementHandle;
 use slint::{ComponentHandle as _, LogicalSize, ModelRc, VecModel};
 
 use super::window;
-use crate::gui::ui::{AppWindow, Scan, ScanRow, Settings};
+use crate::gui::ui::{AppWindow, Scan, ScanFile, ScanRow, Settings};
 
 fn page() -> AppWindow {
     let window = window();
@@ -73,4 +73,30 @@ fn ticks_and_buttons_belong_to_their_own_section() {
     // 一個都沒勾就不能按
     scan.set_unused_picked(0);
     assert!(buttons(&window, "Uninstall selected").iter().all(|one| one.accessible_enabled() == Some(false)));
+}
+
+#[test]
+fn a_row_lists_where_its_files_are() {
+    let window = page();
+    let scan = window.global::<Scan<'_>>();
+    scan.set_open(true);
+    let done = Rc::new(RefCell::new(Vec::new()));
+    let (views, reveals) = (Rc::clone(&done), Rc::clone(&done));
+    scan.on_view(move |name| views.borrow_mut().push(format!("view {name}")));
+    scan.on_reveal(move |path| reveals.borrow_mut().push(format!("reveal {path}")));
+    let press = |label: &str| {
+        for one in ElementHandle::find_by_accessible_label(&window, label) {
+            one.invoke_accessible_default_action();
+        }
+    };
+    // 沒有檔案的那一區沒有這個按鈕
+    for title in ["new", "unknown", "old"] {
+        press(&format!("See where the {title} files are"));
+    }
+    scan.set_files(ModelRc::new(VecModel::from(vec![ScanFile { path: "/home/a.x".into(), shown: "~/a.x".into() }])));
+    press("Show ~/a.x in Finder");
+    scan.set_viewed("unknown".into());
+    press("Show ~/a.x in Finder");
+    press("Hide where the unknown files are");
+    assert_eq!(*done.borrow(), ["view new", "view unknown", "reveal /home/a.x", "view unknown"]);
 }

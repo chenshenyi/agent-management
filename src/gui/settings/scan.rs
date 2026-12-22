@@ -2,15 +2,18 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::slice;
 use std::sync::Arc;
 
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString};
 
-use super::super::main::view::{list, short};
-use super::super::ui::{AppWindow, Scan, ScanRow, Settings};
+use super::super::main::view::{list, short, text};
+use super::super::ui::{AppWindow, Scan, ScanFile, ScanRow, Settings};
 use super::super::{Gui, addons};
 use crate::actions::Context;
+use crate::actions::inspect;
 use crate::actions::plugins::Kind;
 use crate::actions::plugins::scan::{self, Language, Report};
 use am_core::locale::tr;
@@ -77,6 +80,7 @@ pub fn finished(gui: &Gui, window: &AppWindow, result: Outcome) {
 fn forget(page: &Scan<'_>) {
     page.set_missing(ModelRc::default());
     page.set_unused(ModelRc::default());
+    page.set_viewed(SharedString::new());
 }
 
 /// 沒勾的那些；重填後照樣不勾
@@ -117,7 +121,8 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     page.set_missing_picked(count(&page.get_missing()));
     page.set_unused_picked(count(&page.get_unused()));
     let unsupported = report.unsupported.iter().take(SHOWN).map(|one| ScanRow {
-        name: one.name.as_str().into(),
+        // 用標籤當名稱：`.run` 與 `run` 是兩種
+        name: one.label.as_str().into(),
         title: format!("{} ({})", one.label, one.files).into(),
         detail: trf!("For example {file}", file = short(&context, &one.example)).into(),
         picked: false,
@@ -135,6 +140,29 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     page.set_source(sources.collect::<Vec<_>>().join("\n").into());
     page.set_disabled(report.disabled.join(tr(", ")).into());
     page.set_warning(scan::warning(report).unwrap_or_default().into());
+    let viewed = page.get_viewed();
+    locate(&context, &page, report, &viewed);
+}
+
+/// 列出一列（語言 plugin 或檔案類型）的檔案位置；空的或已經不在結果裡就收起來
+fn locate(context: &Context, page: &Scan<'_>, report: &Report, name: &str) {
+    let language = report.missing.iter().find(|one| one.name == name).map(|one| one.types.as_slice());
+    let kind = || report.unsupported.iter().find(|one| one.label == name).map(slice::from_ref);
+    let places = language.or_else(kind).map(scan::places);
+    page.set_viewed(if places.is_some() { name.into() } else { SharedString::new() });
+    let places = places.unwrap_or_default();
+    let file = |one: &PathBuf| ScanFile { path: text(one), shown: short(context, one) };
+    page.set_files(list(places.paths.iter().map(file).collect()));
+    page.set_files_more(i32::try_from(places.more).unwrap_or(i32::MAX));
+}
+
+/// 按「查看」：展開這一列的檔案位置，再按一次收起來
+fn view(gui: &Gui, window: &AppWindow, name: &str) {
+    let page = window.global::<Scan<'_>>();
+    if let Some((_, report)) = gui.scan.0.borrow().as_ref() {
+        let wanted = if page.get_viewed() == name { "" } else { name };
+        locate(&gui.context.borrow(), &page, report, wanted);
+    }
 }
 
 /// 勾或取消一列；名稱空的是整區
@@ -196,6 +224,20 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     page.on_pick(move |missing, name, on| {
         if let Some(shown) = weak.upgrade() {
             pick(&shown, missing, &name, on);
+        }
+    });
+    let viewing = Rc::clone(gui);
+    page.on_view(move |name| {
+        if let Some(shown) = viewing.window.upgrade() {
+            view(&viewing, &shown, &name);
+        }
+    });
+    let revealing = Rc::clone(gui);
+    page.on_reveal(move |path| {
+        if let Some(shown) = revealing.window.upgrade() {
+            let problem = inspect::reveal(Path::new(path.as_str())).err();
+            let message = problem.map_or_default(|one| one.to_string());
+            shown.global::<Settings<'_>>().set_message(message.into());
         }
     });
     macro_rules! on {

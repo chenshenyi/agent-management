@@ -173,6 +173,20 @@ pub fn uninstall_unused(context: &Context, report: &Report, names: &[String]) ->
     uninstall(context, &chosen)
 }
 
+/// 掃到的一批檔案在哪裡；`more` 是沒列出來的有幾個
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Places {
+    pub paths: Vec<PathBuf>,
+    pub more: usize,
+}
+
+/// 這些類型的檔案在哪裡
+pub fn places(types: &[FileType]) -> Places {
+    let paths: Vec<PathBuf> = types.iter().flat_map(|one| one.paths.iter().cloned()).collect();
+    let files = types.iter().map(|one| one.files).fold(0_usize, usize::saturating_add);
+    Places { more: files.saturating_sub(paths.len()), paths }
+}
+
 /// 一個語言有哪些檔案：`.ts (12), .tsx (3)`
 pub fn summary(types: &[FileType]) -> String {
     let each: Vec<String> = types.iter().map(|one| format!("{} ({})", one.label, one.files)).collect();

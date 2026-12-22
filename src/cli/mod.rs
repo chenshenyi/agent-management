@@ -7,12 +7,12 @@ mod output;
 mod web;
 mod work;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::builder::StyledStr;
 use clap::{Arg, Command, CommandFactory as _, FromArgMatches as _, Parser, Subcommand};
 
-use crate::actions::inspect::open_file;
+use crate::actions::inspect::{open_file, reveal};
 use crate::actions::{Context, plugins};
 use crate::gui;
 use am_core::locale::lookup;
@@ -124,7 +124,12 @@ enum Action {
     /// Open a plain terminal in a folder (not a session)
     Terminal { path: Option<PathBuf> },
     /// Open a file with the app from the settings
-    OpenFile { path: PathBuf },
+    OpenFile {
+        path: PathBuf,
+        /// Select it in Finder instead of opening it
+        #[arg(long)]
+        reveal: bool,
+    },
     /// Comments on lines of code: write them while looking at changes, then send them all at once
     #[command(subcommand)]
     Comment(remark::Comment),
@@ -251,6 +256,10 @@ fn migrate(context: &Context, command: Option<&Action>) -> Option<Problem> {
     if matches!(command, Some(Action::Hook { .. })) { None } else { context.store.migrate().err() }
 }
 
+fn open(context: &Context, path: &Path, in_finder: bool) -> Outcome {
+    if in_finder { reveal(path) } else { open_file(context, path) }
+}
+
 /// `problem` 是設定檔讀不進來的原因：改設定的命令那時也要能用
 pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
     let output = Output::new(cli.json);
@@ -283,7 +292,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Folder { path } => workspace::folder(context, &path),
         Action::Terminal { path } => workspace::terminal(context, path),
         Action::CopyPath { path } => workspace::copy_path(output, &path),
-        Action::OpenFile { path } => open_file(context, &path),
+        Action::OpenFile { path, reveal } => open(context, &path, reveal),
         Action::Comment(action) => remark::run(context, output, action),
         Action::Todo(action) => todo::run(context, output, action),
         Action::Quick(action) => quick::run(context, output, action),

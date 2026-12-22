@@ -35,7 +35,7 @@ use am_core::problem::Outcome;
 use am_core::trf;
 use am_plugin::Target;
 
-fn text(path: &Path) -> SharedString {
+pub fn text(path: &Path) -> SharedString {
     path.to_string_lossy().as_ref().into()
 }
 

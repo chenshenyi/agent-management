@@ -16,6 +16,9 @@ const HEAD_BYTES: u64 = 8192;
 /// 一種副檔名看過幾個檔都不是文字，就當成不是文字類型
 const TRIES: usize = 20;
 
+/// 一種檔案最多記住幾個位置
+pub const KEPT: usize = 200;
+
 /// 檔案路徑的語言名稱：副檔名，沒有的用檔名（`Makefile`）
 #[must_use]
 pub fn name(path: &str) -> &str {
@@ -42,6 +45,8 @@ pub struct FileType {
     pub files: usize,
     /// 其中一個檔案
     pub example: PathBuf,
+    /// 檔案的位置，照路徑排；最多 [`KEPT`] 個
+    pub paths: Vec<PathBuf>,
     /// 這些檔案第一行 `#!` 指的程式
     scripts: BTreeSet<String>,
 }
@@ -86,6 +91,9 @@ struct Tally {
 impl Tally {
     fn add(&mut self, path: &Path, dotted: bool) {
         self.kind.files = self.kind.files.saturating_add(1);
+        if self.kind.paths.len() < KEPT {
+            self.kind.paths.push(path.to_path_buf());
+        }
         // 沒有副檔名的每個都可能是不同語言的腳本，全部要看；有副檔名的確認是文字就夠了
         if dotted && (self.text || self.tried >= TRIES) {
             return;
@@ -154,6 +162,9 @@ fn scan_up_to(roots: &BTreeSet<PathBuf>, limit: usize) -> Found {
         }
     }
     let mut types: Vec<FileType> = found.into_values().filter(|one| one.text).map(|one| one.kind).collect();
+    for one in &mut types {
+        one.paths.sort();
+    }
     types.sort_by(|left, right| right.files.cmp(&left.files).then_with(|| left.label.cmp(&right.label)));
     Found { types, incomplete }
 }
@@ -163,7 +174,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::fs;
 
-    use super::{Definition, scan, scan_up_to, shebang};
+    use super::{Definition, KEPT, scan, scan_up_to, shebang};
     use std::path::PathBuf;
 
     #[test]
@@ -202,12 +213,24 @@ mod tests {
         let shown: Vec<(&str, usize)> = found.types.iter().map(|one| (one.label.as_str(), one.files)).collect();
         assert_eq!(shown, [(".rs", 2), ("run", 2), (".gitignore", 1), (".txt", 1), ("LICENSE", 1)]);
         assert_eq!(found.incomplete, Vec::<PathBuf>::new());
+        assert_eq!(found.types[0].paths, [root.join("a/one.RS"), root.join("a/two.rs")]);
+        assert_eq!(found.types[1].paths, [root.join("bin/deep/run"), root.join("bin/run")]);
         let language = |text: &str| Definition::parse(text).unwrap();
         let used = |text: &str| found.types.iter().filter(|one| one.matches(&language(text))).count();
         assert_eq!(used("extensions = [\"rs\"]"), 1);
         assert_eq!(used("extensions = [\"js\"]"), 0);
         // 同名的腳本各是不同語言，兩種都算用到
         assert_eq!((used("extensions = [\"sh\"]"), used("extensions = [\"py\"]\nnames = [\"python\"]")), (1, 1));
+    }
+
+    #[test]
+    fn only_so_many_places_are_kept_but_every_file_is_counted() {
+        let directory = tempfile::tempdir().unwrap();
+        for index in 0..=KEPT {
+            fs::write(directory.path().join(format!("{index}.rs")), "x").unwrap();
+        }
+        let found = scan(&BTreeSet::from([directory.path().to_path_buf()]));
+        assert_eq!((found.types[0].files, found.types[0].paths.len()), (KEPT + 1, KEPT));
     }
 
     #[test]

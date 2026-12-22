@@ -1,5 +1,7 @@
 //! `plugin scan`：匯入的資料夾用到哪些語言，照結果安裝或解除安裝。
 
+use std::slice;
+
 use clap::Args;
 use serde_json::{Value, json};
 
@@ -9,7 +11,7 @@ use crate::cli::output::Output;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
-use am_highlight::files::FileType;
+use am_highlight::files::{FileType, Found};
 
 #[derive(Debug, Args)]
 pub struct Scan {
@@ -22,6 +24,9 @@ pub struct Scan {
     /// Leave this plugin as it is (repeatable), for example `lang-diff`
     #[arg(long)]
     keep: Vec<String>,
+    /// Only list where the files of this type are, for example `.rs` or `Makefile`
+    #[arg(long, value_name = "TYPE", conflicts_with_all = ["install", "uninstall", "keep"])]
+    files: Option<String>,
 }
 
 fn kind(one: &FileType) -> Value {
@@ -65,8 +70,26 @@ fn lines(report: &Report) -> Vec<String> {
     lines
 }
 
+/// 一種檔案在哪些位置
+fn locate(output: Output, found: &Found, label: &str) -> Outcome {
+    let Some(kind) = found.types.iter().find(|one| one.label.eq_ignore_ascii_case(label)) else {
+        return Err(Problem::Refused(trf!("No {label} files in the folders", label)));
+    };
+    let places = scan::places(slice::from_ref(kind));
+    let mut lines: Vec<String> = places.paths.iter().map(|one| one.display().to_string()).collect();
+    if places.more > 0 {
+        lines.push(trf!("And {count} more files.", count = places.more));
+    }
+    output.emit(&json!({ "type": kind.label, "files": kind.files, "paths": places.paths }), &lines);
+    Ok(())
+}
+
 pub fn run(context: &Context, output: Output, wanted: &Scan) -> Outcome {
-    let report = scan::report(context, &scan::scan(context)?)?;
+    let found = scan::scan(context)?;
+    if let Some(label) = &wanted.files {
+        return locate(output, &found, label);
+    }
+    let report = scan::report(context, &found)?;
     let names = |all: &[Language]| -> Vec<String> {
         all.iter().map(|one| one.name.clone()).filter(|one| !wanted.keep.contains(one)).collect()
     };

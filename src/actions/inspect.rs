@@ -164,6 +164,17 @@ pub fn open_file(context: &Context, file: &Path) -> Outcome {
     if status.success() { Ok(()) } else { Err(Problem::Fatal(trf!("Could not open {file}", file = file.display()))) }
 }
 
+/// 在 Finder 裡選取這個檔案，確認它在哪裡
+pub fn reveal(file: &Path) -> Outcome {
+    // `open -R` 對不存在的檔案也可能不報錯
+    if !file.exists() {
+        return Err(Problem::Refused(trf!("{file} is not there any more", file = file.display())));
+    }
+    let status = paths::command("open").arg("-R").arg(file).status();
+    let status = status.map_err(|error| Problem::io(tr("open"), file, &error))?;
+    if status.success() { Ok(()) } else { Err(Problem::Fatal(trf!("Could not open {file}", file = file.display()))) }
+}
+
 /// 前 8 KB 沒有 NUL 就當純文字
 fn is_plain_text(file: &Path) -> bool {
     let mut head = Vec::new();

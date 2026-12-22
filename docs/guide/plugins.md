@@ -68,9 +68,11 @@ Shell 含沒有副檔名的 git hook 與看 `#!` 的腳本。沒裝語言，或�
 - **裝了，但檔案裡沒有**：按一下全部解除安裝，想留的先取消勾選。回覆裡的程式碼區塊也用這些語言上色，
   例如常看 diff 就留著 `lang-diff`。別的 plugin 依賴的不會列出來。
 
+前兩區每一列有「查看」：展開這些檔案的完整位置（一種最多列 200 個），點一個就在 Finder 裡選取它。
+
 裝了但停用中的另外寫一行。被 `.gitignore` 排除的、空的與二進位檔不算；放在這些資料夾以外的 worktree 不掃。
 有資料夾讀不完整時會寫出來，第三區預設都不勾。命令列是 `plugin scan [--install] [--uninstall] [--keep <名稱>]`，
-沒帶 `--install`、`--uninstall` 只列出來；讀不完整時不做 `--uninstall`。
+沒帶 `--install`、`--uninstall` 只列出來；讀不完整時不做 `--uninstall`。`plugin scan --files .rs` 列出一種檔案的位置。
 
 ## 市集
 
