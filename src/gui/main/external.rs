@@ -9,7 +9,7 @@ use clap::ValueEnum as _;
 use slint::ComponentHandle as _;
 
 use super::super::ui::Usage;
-use super::super::{Gui, addons, inspector, settings};
+use super::super::{Gui, addons, dialogs, inspector, settings};
 use super::conversation::{quote, turns};
 use super::events::{self, DIRECTORY_PREFIX};
 use super::filters;
@@ -86,6 +86,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Rescan => gui.rescan(),
             Command::Compose { text } => quote::compose(gui, &text),
             Command::Awake { mode } => awake(gui, mode),
+            Command::Pick { on } => dialogs::set_pick(gui, on),
             Command::Filter { keys } => filters::set(gui, keys.into_iter().collect()),
             Command::Turn { page } => turns::jump(gui, page.and_then(|number| number.checked_sub(1))),
             Command::Usage => {

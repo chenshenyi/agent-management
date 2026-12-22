@@ -35,6 +35,12 @@ pub enum Ui {
     },
     /// 重新掃描資料夾
     Rescan,
+    /// 開除錯用的點選標記：點視窗任何位置標記它、查出有哪些元件，輸入想做的調整（Cmd+Option+D 也行）
+    Pick {
+        /// 關掉
+        #[arg(long)]
+        off: bool,
+    },
     /// 打開用量頁
     Usage,
     /// 側欄的篩選換成這幾個（`repos`、`sessions`、`todo`、`todo:<類型>`、`plugin:<名稱>`）；不給就清掉
@@ -128,6 +134,7 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
             Command::Settings { directory, section, plugin }
         }
         Ui::Rescan => Command::Rescan,
+        Ui::Pick { off } => Command::Pick { on: !off },
         Ui::Usage => Command::Usage,
         Ui::Filter { keys } => Command::Filter { keys },
         Ui::Turn { page } => Command::Turn { page },

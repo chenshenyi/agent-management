@@ -27,6 +27,7 @@ pub use layout::{
     set_width, set_wrap,
 };
 pub use past::forget as forget_past;
+pub use viewer::copy as copy_text;
 pub use viewer::render as render_view;
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）

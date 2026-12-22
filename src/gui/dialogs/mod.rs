@@ -1,5 +1,6 @@
 //! 蓋在視窗上的對話框：新增與移除 worktree。
 
+mod pick;
 mod prompt;
 mod session;
 mod worktree;
@@ -70,6 +71,8 @@ pub fn check<T>(window: &AppWindow, outcome: Outcome<T>) -> Option<T> {
     outcome.ok()
 }
 
+pub use pick::handle as handle_pick;
+pub use pick::set as set_pick;
 pub use prompt::{ask_confirm, ask_name, open_rename_session as open_rename};
 pub use session::open_new as open_new_session;
 
@@ -77,4 +80,5 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     worktree::bind(window, gui);
     prompt::bind(window, gui);
     session::bind(window, gui);
+    pick::bind(window, gui);
 }

@@ -30,6 +30,8 @@ slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
 # 讀紅黃綠按鈕在視窗裡的實際位置，標題區才對得齊（`gui/chrome.rs`）；版本跟 winit 用的同一組
 objc2 = "0.5.3"
 objc2-app-kit = { version = "0.2.2", features = ["NSButton", "NSControl", "NSResponder", "NSView", "NSWindow"] }
+# 除錯用的點選標記：查某個位置有哪些元件；版面測試也用它不開真的視窗量元件（版本跟 slint 一起升級）
+i-slint-backend-testing = "=1.19.1"
 # 視窗裡選 repo 資料夾（macOS 原生對話框）
 rfd = "0.18.0"
 
@@ -69,8 +71,6 @@ am-ime = { path = "crates/ime", version = "0.1.0" }
 slint-build = "=1.19.1"
 
 [dev-dependencies]
-# 畫面版面的測試：不開真的視窗，直接量元件的位置與大小（版本跟 slint 一起升級）
-i-slint-backend-testing = "=1.19.1"
 # 測試用的暫存目錄
 tempfile = "3.27.0"
 

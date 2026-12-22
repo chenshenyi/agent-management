@@ -131,6 +131,10 @@ pub enum Command {
     Compose {
         text: String,
     },
+    /// 開或關除錯用的點選標記
+    Pick {
+        on: bool,
+    },
     /// 不休眠的模式（視窗開著時有效）
     Awake {
         mode: AwakeMode,

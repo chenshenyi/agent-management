@@ -1,0 +1,145 @@
+// 除錯用的「點選標記」：開著時整個畫面蓋一層，點哪裡就標記哪裡、查出那裡有哪些元件，再輸入想做的調整
+
+import { Theme } from "../theme.slint";
+import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { TextField } from "../controls/field.slint";
+
+export global Pick {
+    in-out property <bool> active;
+    // 已經點了一個位置
+    in-out property <bool> marked;
+    in-out property <length> mark-x;
+    in-out property <length> mark-y;
+    // 點到的位置有哪些元件，由程式填
+    in-out property <string> target;
+    // 送出之後顯示的結果（已複製、已放進輸入框…）
+    in-out property <string> result;
+    callback picked(length, length);
+    callback submit(string);
+    callback cancel();
+}
+
+export component PickOverlay inherits Rectangle {
+    visible: Pick.active;
+
+    // 先蓋住整個畫面接點擊，不讓底下的元件動作
+    TouchArea {
+        mouse-cursor: crosshair;
+        clicked => {
+            Pick.result = "";
+            Pick.mark-x = self.mouse-x;
+            Pick.mark-y = self.mouse-y;
+            Pick.marked = true;
+            Pick.picked(self.mouse-x, self.mouse-y);
+        }
+    }
+
+    // 提示：還沒點的時候
+    if !Pick.marked: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 44px;
+        width: hint.preferred-width + 24px;
+        height: 28px;
+        border-radius: self.height / 2;
+        background: Theme.danger;
+        hint := Text {
+            text: "除錯：點一下要調整的位置（Esc 離開）";
+            color: Theme.on-accent;
+            font-size: Theme.font-small;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    if Pick.marked: Rectangle {
+        // 十字線與圓圈
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        Rectangle {
+            x: 0px;
+            y: Pick.mark-y;
+            width: parent.width;
+            height: 1px;
+            background: Theme.danger.with-alpha(0.5);
+        }
+        Rectangle {
+            x: Pick.mark-x;
+            y: 0px;
+            width: 1px;
+            height: parent.height;
+            background: Theme.danger.with-alpha(0.5);
+        }
+        Rectangle {
+            x: Pick.mark-x - 8px;
+            y: Pick.mark-y - 8px;
+            width: 16px;
+            height: 16px;
+            border-radius: 8px;
+            border-width: 2px;
+            border-color: Theme.danger;
+            background: Theme.danger.with-alpha(0.25);
+        }
+    }
+
+    if Pick.marked: card := Rectangle {
+        width: 400px;
+        height: column.preferred-height + 24px;
+        x: clamp(Pick.mark-x + 16px, 8px, max(8px, root.width - self.width - 8px));
+        y: Pick.mark-y + 16px + self.height > root.height - 8px ? max(8px, Pick.mark-y - 16px - self.height) : Pick.mark-y + 16px;
+        border-radius: Theme.radius;
+        background: Theme.window;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: Theme.popup-shadow;
+        drop-shadow-offset-y: 4px;
+        // 點卡片本身不重新標記
+        TouchArea { }
+        init => {
+            note.focus();
+        }
+            column := VerticalLayout {
+                x: 12px;
+                y: 12px;
+                width: parent.width - 24px;
+                spacing: 8px;
+                Text {
+                    text: Pick.target;
+                    color: Theme.secondary;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+                note := TextField {
+                    placeholder: "想做的調整（Enter 送出）";
+                    accepted(text) => {
+                        Pick.submit(text);
+                    }
+                }
+                if Pick.result != "": Text {
+                    text: Pick.result;
+                    color: Theme.accent;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    ActionButton {
+                        text: "離開";
+                        clicked => {
+                            Pick.cancel();
+                        }
+                    }
+                    ActionButton {
+                        text: "送出";
+                        kind: ButtonStyle.primary;
+                        clicked => {
+                            Pick.submit(note.text);
+                        }
+                    }
+                }
+            }
+    }
+}

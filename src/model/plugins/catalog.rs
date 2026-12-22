@@ -24,7 +24,7 @@ const fn plugin(
     Plugin { id, title, description, tags, sources, requires: &[] }
 }
 
-pub const PLUGINS: [Plugin; 22] = [
+pub const PLUGINS: [Plugin; 23] = [
     plugin(
         "agent",
         "背景執行",
@@ -113,6 +113,13 @@ pub const PLUGINS: [Plugin; 22] = [
         "在檔案畫面反白文字後，帶到輸入框",
         &["中間區"],
         &["crates/features/chat/src/quote.rs", "src/gui/main/conversation/quote.rs", "ui/controls/quote.slint"],
+    ),
+    plugin(
+        "pick",
+        "點選標記",
+        "除錯用：點視窗任何位置標記它、查出有哪些元件，輸入想做的調整後整理成一段文字給 agent",
+        &["除錯"],
+        &["src/gui/dialogs/pick.rs", "ui/dialogs/pick.slint"],
     ),
     plugin(
         "viewer",

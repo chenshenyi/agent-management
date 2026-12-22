@@ -316,7 +316,7 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
 }
 
 /// 放進剪貼簿（`pbcopy`）
-fn copy(gui: &Gui, text: &str) {
+pub fn copy(gui: &Gui, text: &str) {
     let outcome =
         paths::command("pbcopy").env("LANG", "en_US.UTF-8").stdin(Stdio::piped()).spawn().and_then(|mut child| {
             if let Some(mut stdin) = child.stdin.take() {

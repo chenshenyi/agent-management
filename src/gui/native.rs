@@ -6,13 +6,14 @@ use slint::ComponentHandle as _;
 use slint::winit_030::WinitWindowAccessor as _;
 
 use super::ui::AppWindow;
-use super::{Gui, drop};
+use super::{Gui, dialogs, drop};
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     am_ime::install_later(window);
     let gui = Rc::downgrade(gui);
     window.window().on_winit_window_event(move |slint_window, event| {
         drop::handle(&gui, event);
+        dialogs::handle_pick(&gui, event);
         am_ime::filter(slint_window, event)
     });
 }
