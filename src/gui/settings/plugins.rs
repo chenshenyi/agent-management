@@ -1,4 +1,4 @@
-//! Plugins 分頁：清單照 tag 與搜尋字篩選，打開一個看說明、改 tag。
+//! Plugins 分頁：清單照 tag 與搜尋字篩選，打開一個看說明。
 
 use std::collections::BTreeSet;
 use std::iter;
@@ -15,10 +15,9 @@ use crate::model::plugins::Entry;
 use crate::model::plugins::all_tags;
 use crate::model::plugins::filtered;
 use crate::model::plugins::matches;
-use crate::model::plugins::parse_tags;
 use crate::model::plugins::removable;
 use crate::model::plugins::size_text;
-use crate::model::settings::{DISABLED, SETTINGS, TAGS_PREFIX, change};
+use crate::model::settings::{DISABLED, SETTINGS, change};
 use crate::system::config::Plugins;
 use am_core::problem::Problem;
 use am_market::sandbox;
@@ -44,12 +43,11 @@ fn row(entry: &Entry, disabled: &[String]) -> PluginRow {
 
 fn external_row(gui: &Gui, one: &Installed, plugins: &Plugins) -> PluginRow {
     let manifest = &one.manifest;
-    let tags = plugins.tags.get(&manifest.name).unwrap_or(&manifest.tags);
     PluginRow {
         id: manifest.name.as_str().into(),
         title: manifest.title.as_str().into(),
         description: format!("{}（{}）", manifest.description, manifest.level.label()).into(),
-        tags: tags.join("、").into(),
+        tags: manifest.tags.join("、").into(),
         size: size_text(installer::installed_size(&gui.context.borrow(), &manifest.name)).into(),
         has_settings: false,
         removable: true,
@@ -67,7 +65,7 @@ fn gone(entry: &Entry, plugins: &Plugins) -> bool {
 
 /// 這個分頁移除掉的內建 plugin：跟市集裡還沒裝的列在一起，裝回來就是加回
 pub fn removed(plugins: &Plugins, page: &str) -> Vec<OfferRow> {
-    let mut found = filtered(&plugins.tags, "", "");
+    let mut found = filtered("", "");
     found.retain(|one| page == Kind::of_builtin(one.plugin.id).page() && gone(one, plugins));
     let row = |one: Entry| OfferRow {
         spec: one.plugin.title.into(),
@@ -97,10 +95,9 @@ pub fn filter(gui: &Gui, window: &AppWindow) {
         if listed || kind.page() != page.as_str() {
             return false;
         }
-        let own = plugins.tags.get(&manifest.name).unwrap_or(&manifest.tags);
-        matches(&[&manifest.name, &manifest.title, &manifest.description], own, &tag, &query)
+        matches(&[&manifest.name, &manifest.title, &manifest.description], &manifest.tags, &tag, &query)
     });
-    let mut builtin = filtered(&plugins.tags, &tag, &search);
+    let mut builtin = filtered(&tag, &search);
     // 移除掉的不列在這裡，列在下面的「可安裝」（`removed`）
     builtin.retain(|one| page.as_str() == Kind::of_builtin(one.plugin.id).page() && !gone(one, &plugins));
     let (optional, core): (Vec<Entry>, Vec<Entry>) = builtin.into_iter().partition(|one| removable(one.plugin.id));
@@ -144,15 +141,14 @@ pub fn set_picked_enabled(gui: &Gui, window: &AppWindow, enabled: bool) {
     set_enabled(gui, window, &ids, enabled);
 }
 
-/// tag 或裝的東西改了：選單、清單與市集重填，原本選的 tag 還在就繼續選它
+/// 裝的東西改了：選單、清單與市集重填，原本選的 tag 還在就繼續選它
 pub fn fill(gui: &Gui, window: &AppWindow) {
-    let plugins = gui.context.borrow().config.plugins.clone();
     let settings = window.global::<Settings<'_>>();
     let index = usize::try_from(settings.get_tag_index()).unwrap_or_default();
     let chosen = settings.get_tags().row_data(index).unwrap_or_default();
-    let mut tags = all_tags(&plugins.tags);
+    let mut tags = all_tags();
     for one in installer::installed(&gui.context.borrow()) {
-        tags.extend(plugins.tags.get(&one.manifest.name).cloned().unwrap_or(one.manifest.tags));
+        tags.extend(one.manifest.tags);
     }
     let all: Vec<SharedString> = iter::once(EVERY.into()).chain(tags.into_iter().map(SharedString::from)).collect();
     let kept = all.iter().position(|one| *one == chosen).unwrap_or_default();
@@ -168,13 +164,11 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
 pub fn open(gui: &Gui, window: &AppWindow, id: &str) {
     let plugins = gui.context.borrow().config.plugins.clone();
     let settings = window.global::<Settings<'_>>();
-    let builtin = filtered(&plugins.tags, "", "").into_iter().find(|one| one.plugin.id == id);
-    let found = builtin.map(|one| (row(&one, &plugins.disabled), one.tags)).or_else(|| {
+    let builtin = filtered("", "").into_iter().find(|one| one.plugin.id == id);
+    let shown = builtin.map(|one| row(&one, &plugins.disabled)).or_else(|| {
         let one = installer::installed(&gui.context.borrow()).into_iter().find(|one| one.manifest.name == id)?;
-        let tags = plugins.tags.get(id).cloned().unwrap_or_else(|| one.manifest.tags.clone());
-        Some((external_row(gui, &one, &plugins), tags))
+        Some(external_row(gui, &one, &plugins))
     });
-    let (shown, tags) = found.unwrap_or_default();
     let grants = installer::by_name(&gui.context.borrow()).remove(id).map_or_default(|one| {
         let row = |permission: &String| GrantRow {
             id: permission.as_str().into(),
@@ -185,19 +179,7 @@ pub fn open(gui: &Gui, window: &AppWindow, id: &str) {
     });
     settings.set_grants(list(grants));
     settings.set_plugin_error(gui.addons.error(id).into());
-    settings.set_plugin(shown);
-    settings.set_plugin_tags(tags.join(", ").into());
-}
-
-/// 寫進 `plugins.tags.<id>`（清空是回到預設）。只重填 plugin 的部分，設定列沒儲存的改動不動
-pub fn save_tags(gui: &Gui, window: &AppWindow, id: &str, text: &str) {
-    let tags = parse_tags(text);
-    let outcome = change(&format!("{TAGS_PREFIX}{id}"), (!tags.is_empty()).then_some(tags))
-        .map_err(Problem::Refused)
-        .and_then(|found| super::write(gui, &[found]));
-    let message = outcome.err().map_or_else(|| "已套用 tag".to_owned(), |problem| problem.to_string());
-    window.global::<Settings<'_>>().set_message(message.into());
-    fill(gui, window);
+    settings.set_plugin(shown.unwrap_or_default());
 }
 
 /// 開關一項權限

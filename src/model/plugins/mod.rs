@@ -1,17 +1,14 @@
-//! plugin 目錄的查詢：tag（使用者改過的蓋掉預設）、篩選與搜尋、行數。視窗的 Plugins 頁與 `plugin` 命令共用。
+//! plugin 目錄的查詢：tag（做 plugin 的人定的，使用者不能改）、篩選與搜尋、行數。視窗的 Plugins 頁與 `plugin` 命令共用。
 
 mod catalog;
 
 use crate::system::config::Config;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 pub use catalog::{PLUGINS, Plugin};
 
 // `BYTES`：照 `PLUGINS` 的順序，每個 plugin 原始碼的位元組數
 include!(concat!(env!("OUT_DIR"), "/plugin_sizes.rs"));
-
-/// 使用者改過的 tag：plugin id → tag
-pub type Tags = BTreeMap<String, Vec<String>>;
 
 #[derive(Debug, Clone)]
 pub struct Entry {
@@ -61,22 +58,21 @@ pub fn exists(id: &str) -> bool {
 }
 
 /// 全部 plugin，照目錄的順序
-pub fn entries(tags: &Tags) -> Vec<Entry> {
+pub fn entries() -> Vec<Entry> {
     PLUGINS
         .iter()
         .zip(BYTES)
         .map(|(plugin, bytes)| {
-            let tags =
-                tags.get(plugin.id).cloned().unwrap_or_else(|| plugin.tags.iter().map(|&one| one.to_owned()).collect());
+            let tags = plugin.tags.iter().map(|&one| one.to_owned()).collect();
             Entry { plugin, bytes, tags }
         })
         .collect()
 }
 
 /// 有 `tag`（空的不限）、而且 id、名稱、說明或 tag 含 `query`（不分大小寫）的
-pub fn filtered(tags: &Tags, tag: &str, query: &str) -> Vec<Entry> {
+pub fn filtered(tag: &str, query: &str) -> Vec<Entry> {
     let query = query.trim().to_lowercase();
-    entries(tags)
+    entries()
         .into_iter()
         .filter(|entry| {
             let plugin = entry.plugin;
@@ -92,26 +88,15 @@ pub fn matches(texts: &[&str], tags: &[String], tag: &str, query: &str) -> bool 
 }
 
 /// 用得到的全部 tag，排序過
-pub fn all_tags(tags: &Tags) -> BTreeSet<String> {
-    entries(tags).into_iter().flat_map(|entry| entry.tags).collect()
-}
-
-/// 使用者打的一串 tag（逗號或頓號分隔）拆開，去掉空白與重複
-pub fn parse_tags(text: &str) -> Vec<String> {
-    let mut found: Vec<String> = Vec::new();
-    for tag in text.split([',', '，', '、']).map(str::trim).filter(|one| !one.is_empty()) {
-        if !found.iter().any(|one| one == tag) {
-            found.push(tag.to_owned());
-        }
-    }
-    found
+pub fn all_tags() -> BTreeSet<String> {
+    entries().into_iter().flat_map(|entry| entry.tags).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{PLUGINS, Tags, all_tags, entries, filtered, parse_tags};
+    use super::{PLUGINS, all_tags, entries, filtered};
 
     #[test]
     fn requirements_exist_and_do_not_loop() {
@@ -142,22 +127,18 @@ mod tests {
     fn ids_are_unique_and_every_plugin_has_code() {
         let ids: BTreeSet<&str> = PLUGINS.iter().map(|one| one.id).collect();
         assert_eq!(ids.len(), PLUGINS.len());
-        for entry in entries(&Tags::new()) {
+        for entry in entries() {
             assert!(entry.bytes > 0 && !entry.tags.is_empty(), "{}", entry.plugin.id);
         }
     }
 
     #[test]
-    fn user_tags_replace_the_defaults_and_can_be_filtered() {
-        let tags = Tags::from([("todo".to_owned(), parse_tags("常用，常用、 我的 ,"))]);
+    fn plugins_are_found_by_tag_and_text() {
         let ids = |tag: &str, query: &str| -> Vec<&str> {
-            filtered(&tags, tag, query).iter().map(|entry| entry.plugin.id).collect()
+            filtered(tag, query).iter().map(|entry| entry.plugin.id).collect()
         };
-        assert_eq!(ids("我的", ""), ["todo"]);
-        assert_eq!(ids("", "常用"), ["todo"]);
         assert_eq!(ids("連網", "PULL"), ["github"]);
-        assert!(!ids("規劃", "").contains(&"todo"), "預設的 tag 被取代");
-        assert!(all_tags(&tags).contains("常用"));
-        assert_eq!(parse_tags(" "), Vec::<String>::new());
+        assert!(ids("連網", "").contains(&"gitlab") && !ids("連網", "").contains(&"files"));
+        assert!(all_tags().contains("連網"));
     }
 }

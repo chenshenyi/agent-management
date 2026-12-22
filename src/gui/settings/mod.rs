@@ -329,7 +329,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(settings, on_set_grant, |target, shown, id, permission, on| {
         plugins::set_grant(&target, &shown, &id, &permission, on);
     });
-    on!(settings, on_save_tags, |target, shown, id, text| plugins::save_tags(&target, &shown, &id, &text));
     on!(settings, on_reset, |_target, shown, key| rows::reset(&shown, &key));
     on!(settings, on_pick_app, |_target, shown, key| rows::pick_app(&shown, &key));
     on!(settings, on_add_root, |target, shown| {

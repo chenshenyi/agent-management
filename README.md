@@ -89,7 +89,7 @@
   - Worktree 分頁列出這個層級的 worktree，可以新增、移除
   - Plugins 底下的前四頁各自列出裝好的與市集裡可安裝的；「更新清單」抓本程式自己的市集最新內容，裝好的在它的頁面按「重新安裝」換成新版。
   - 核心 plugin：本程式的功能與一般的市集 plugin，每一個有名稱、說明、tag 與大小（原始碼行數）；依 tag 篩選、搜尋；
-    點進去改它的 tag（逗號分隔，清空回到預設）與它自己的設定
+    點進去看說明、改它自己的設定。tag 是做 plugin 的人定的，不能改
   - Git 倉庫：GitHub 與 GitLab 是兩個獨立的 plugin，各有自己的側欄 MR、右側欄分頁與命令（`github`、`gitlab`），各自移除或加回
   - 語法上色：裝好的語言，勾幾個一次啟用或解除安裝
   - 核心 plugin 清單最上面是「核心功能」（不能移除的四個），下面是可以移除或換掉的與市集裝的。
@@ -155,9 +155,6 @@ diff = ""                  # 之後的檢視功能用
 
 [open.files]               # 副檔名 → App，優先於 text（只能直接改這個檔或用 `config`，設定頁不列）
 # md = "TextEdit"
-
-[plugins.tags]             # 改過 tag 的 plugin；沒列的用預設（`plugin list` 看 id）
-# todo = ["常用"]
 
 [commit]                   # AI 產生 commit message
 model = "haiku"

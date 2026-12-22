@@ -6,7 +6,7 @@ pub struct Plugin {
     pub id: &'static str,
     pub title: &'static str,
     pub description: &'static str,
-    /// 預設的 tag；使用者改過就用設定裡的（`plugins.tags.<id>`）
+    /// 做 plugin 的人定的分類，使用者不能改
     pub tags: &'static [&'static str],
     /// 屬於它的原始檔（相對 repo 根目錄），行數是畫面上的「大小」
     pub sources: &'static [&'static str],

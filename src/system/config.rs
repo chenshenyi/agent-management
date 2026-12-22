@@ -37,7 +37,7 @@ pub struct Appearance {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Plugins {
-    /// 使用者改過的 tag：plugin id → tag；沒列的用預設
+    /// 以前可以改 plugin 的 tag；現在不看，舊設定檔還有這一段時不能因此整份讀不進來
     pub tags: BTreeMap<String, Vec<String>>,
     /// 移除（停用）的 plugin
     pub disabled: Vec<String>,
@@ -271,8 +271,11 @@ mod tests {
     }
 
     #[test]
-    fn a_retired_worktree_location_does_not_break_the_file() {
-        let config: Config = toml::from_str("[worktree]\nlocation = \"~/wt\"\n[claude]\nmodel = \"opus\"\n").unwrap();
+    fn retired_settings_do_not_break_the_file() {
+        let config: Config = toml::from_str(
+            "[worktree]\nlocation = \"~/wt\"\n[plugins.tags]\ntodo = [\"x\"]\n[claude]\nmodel = \"opus\"\n",
+        )
+        .unwrap();
         assert_eq!(config.claude.model.as_deref(), Some("opus"));
     }
 

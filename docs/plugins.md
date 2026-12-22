@@ -66,6 +66,7 @@
   （格式照 Claude Code 的 marketplace，`source` 只支援 repo 裡的相對路徑），用 `名稱@市集` 指定。
 - 每個 plugin 資料夾有 `plugin.json`：`protocol`、`name`、`bin`、`title`、`description`、`version`、`tags`、
   `contributes`（`statusbar`、`card`、`tab`、`filter`、`language`）、`interval`（秒，最少 5）、`permissions`、`replaces`、`level`、`requires`（選填）。
+  `tags` 由做 plugin 的人定，使用者只能拿來篩選，不能改。
 - `filter`：側欄篩選按鈕的一個選項（標題用 plugin 的 `title`）。選了才問：請求的 `targets` 是側欄全部的 repo 與 worktree，
   回答的 `matches` 是符合的路徑；結果留著，按 `interval` 重問。`plugin:<名稱>` 是命令列 `tree --only` 的代號。
 - 權限：`read:workspace`、`write:workspace`、`network`、`signal`、`exec:git|date|caffeinate|pgrep|kill`；規則在 `crates/features/market/src/sandbox.rs`。

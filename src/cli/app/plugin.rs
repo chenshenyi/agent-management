@@ -1,4 +1,4 @@
-//! plugin 目錄的命令；改 tag 用 `config set plugins.tags.<id> …`。
+//! plugin 目錄的命令。
 
 use std::path::PathBuf;
 
@@ -103,9 +103,8 @@ fn value(context: &Context, entry: &Entry) -> Value {
 
 /// 內建的與市集裝的，用同一套 tag 篩選與搜尋
 fn list(context: &Context, output: Output, tag: Option<&str>, search: Option<&str>, kind: Option<Kind>) {
-    let tags = &context.config.plugins.tags;
     let (wanted, search) = (tag.unwrap_or_default(), search.unwrap_or_default());
-    let mut found = filtered(tags, wanted, search);
+    let mut found = filtered(wanted, search);
     found.retain(|one| kind.is_none_or(|only| only == Kind::of_builtin(one.plugin.id)));
     let query = search.trim().to_lowercase();
     let external: Vec<installer::Installed> = installer::installed(context)
@@ -115,8 +114,7 @@ fn list(context: &Context, output: Output, tag: Option<&str>, search: Option<&st
             if kind.is_some_and(|only| only != Kind::of(&manifest.contributes)) {
                 return false;
             }
-            let own = tags.get(&manifest.name).unwrap_or(&manifest.tags);
-            matches(&[&manifest.name, &manifest.title, &manifest.description], own, wanted, &query)
+            matches(&[&manifest.name, &manifest.title, &manifest.description], &manifest.tags, wanted, &query)
         })
         .collect();
     let builtin = found.iter().map(|one| {
@@ -134,11 +132,10 @@ fn list(context: &Context, output: Output, tag: Option<&str>, search: Option<&st
 }
 
 pub fn run(context: &Context, output: Output, action: Plugin) -> Outcome {
-    let tags = &context.config.plugins.tags;
     match action {
         Plugin::List { tag, search, kind } => list(context, output, tag.as_deref(), search.as_deref(), kind),
         Plugin::Show { id } => {
-            let found = filtered(tags, "", "")
+            let found = filtered("", "")
                 .into_iter()
                 .find(|one| one.plugin.id == id)
                 .ok_or_else(|| Problem::Refused(format!("沒有這個 plugin：{id}")))?;

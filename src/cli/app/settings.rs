@@ -11,7 +11,7 @@ use crate::actions::Context;
 use crate::actions::config::{self as actions, Folder};
 use crate::cli::output::Output;
 use crate::model::layers::Resolved;
-use crate::model::settings::{FILES_PREFIX, Kind, SETTINGS, TAGS_PREFIX, change, values};
+use crate::model::settings::{FILES_PREFIX, Kind, SETTINGS, change, values};
 use crate::system::config::{Change, Config as Settings, apply};
 use am_core::problem::{Outcome, Problem};
 
@@ -44,8 +44,7 @@ pub enum Config {
 
 fn entry(config: &Settings, key: &str) -> Value {
     let found = SETTINGS.iter().find(|one| one.key == key);
-    let other = if key.starts_with(TAGS_PREFIX) { Kind::List } else { Kind::App };
-    let kind = found.map_or(other, |one| one.kind);
+    let kind = found.map_or(Kind::App, |one| one.kind);
     let choices: &[&str] = match kind {
         Kind::Choice(choices) | Kind::Suggestions(choices) => choices,
         Kind::Text | Kind::List | Kind::App | Kind::Multiline => &[],
@@ -73,8 +72,7 @@ fn list(context: &Context, output: Output, directory: Option<&Path>) -> Outcome 
     let found = actions::resolved(context, directory)?;
     let config = &found.config;
     let files = config.open.files.keys().map(|extension| format!("{FILES_PREFIX}{extension}"));
-    let tags = config.plugins.tags.keys().map(|id| format!("{TAGS_PREFIX}{id}"));
-    let keys: Vec<String> = SETTINGS.iter().map(|one| one.key.to_owned()).chain(files).chain(tags).collect();
+    let keys: Vec<String> = SETTINGS.iter().map(|one| one.key.to_owned()).chain(files).collect();
     let value = keys.iter().map(|key| sourced(&found, key)).collect();
     let lines: Vec<String> = keys
         .iter()

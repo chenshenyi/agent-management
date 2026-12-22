@@ -147,7 +147,6 @@ export global Settings {
     in-out property <int> tag-index;
     in-out property <string> search;
     in property <PluginRow> plugin;
-    in-out property <string> plugin-tags;
     // 清單上勾了幾個，與批量移除、加回
     in property <int> picked-count;
     callback pick(string, bool);
@@ -159,7 +158,6 @@ export global Settings {
     in property <string> plugin-error;
     callback filter-plugins();
     callback open-plugin(string);
-    callback save-tags(string, string);
     callback set-plugin-enabled(string, bool);
     // 市集清單不含本程式自己的；`official` 是它的名稱（沒加入是空的），在各 plugin 分頁更新
     in property <[MarketRow]> markets;

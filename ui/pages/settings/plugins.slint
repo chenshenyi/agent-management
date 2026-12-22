@@ -189,6 +189,10 @@ export component PluginsSection inherits VerticalLayout {
     if Settings.plugin.id != "": Body {
         text: Settings.plugin.description;
     }
+    if Settings.plugin.id != "" && Settings.plugin.tags != "": Caption {
+        text: Settings.plugin.tags;
+        color: Theme.accent;
+    }
     if Settings.plugin.id != "": Caption {
         text: Settings.plugin.external ? "磁碟上 " + Settings.plugin.size + "（從市集安裝）" : "原始碼 " + Settings.plugin.size + "（編在同一支執行檔裡，沒有各自的磁碟大小）";
     }
@@ -253,37 +257,6 @@ export component PluginsSection inherits VerticalLayout {
     }
     if Settings.plugin.id != "" && !Settings.plugin.removable: Caption {
         text: "這是基本功能，不能移除。";
-    }
-    if Settings.plugin.id != "": Card {
-        VerticalLayout {
-            padding: 12px;
-            padding-left: 16px;
-            spacing: 6px;
-            Body {
-                text: "tag";
-                font-weight: 500;
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                TextField {
-                    text: Settings.plugin-tags;
-                    placeholder: "用逗號分隔；清空回到預設";
-                    horizontal-stretch: 1;
-                    edited(text) => {
-                        Settings.plugin-tags = text;
-                    }
-                    accepted(text) => {
-                        Settings.save-tags(Settings.plugin.id, text);
-                    }
-                }
-                ActionButton {
-                    text: "套用";
-                    clicked => {
-                        Settings.save-tags(Settings.plugin.id, Settings.plugin-tags);
-                    }
-                }
-            }
-        }
     }
     if Settings.plugin.id != "" && Settings.plugin.has-settings: SettingCard {
         plugin: Settings.plugin.id;

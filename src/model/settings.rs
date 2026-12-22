@@ -13,8 +13,6 @@ const ENTRYPOINTS: [&str; 2] = ["default", "agent-management"];
 const MODELS: [&str; 4] = ["haiku", "sonnet", "opus", "fable"];
 /// 各副檔名用的 App：`open.files.<副檔名>`
 pub const FILES_PREFIX: &str = "open.files.";
-/// 某個 plugin 的 tag：`plugins.tags.<id>`
-pub const TAGS_PREFIX: &str = "plugins.tags.";
 /// 移除的 plugin
 pub const DISABLED: &str = "plugins.disabled";
 
@@ -203,9 +201,6 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
         "appearance.theme" => one(&config.appearance.theme),
         DISABLED => config.plugins.disabled.clone(),
         _ => {
-            if let Some(id) = key.strip_prefix(TAGS_PREFIX) {
-                return config.plugins.tags.get(id).cloned().unwrap_or_default();
-            }
             let extension = key.strip_prefix(FILES_PREFIX).unwrap_or_default();
             config.open.files.get(extension).map_or_default(|app| one(app))
         }
@@ -215,9 +210,6 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
 fn kind_of(key: &str) -> Result<Kind, String> {
     if key == DISABLED {
         return Ok(Kind::List);
-    }
-    if let Some(id) = key.strip_prefix(TAGS_PREFIX) {
-        return if plugins::exists(id) { Ok(Kind::List) } else { Err(format!("沒有這個 plugin：{id}")) };
     }
     if let Some(extension) = key.strip_prefix(FILES_PREFIX) {
         let valid = !extension.is_empty() && extension.chars().all(|one| one.is_ascii_alphanumeric());
@@ -271,7 +263,7 @@ mod tests {
             ("claude.model", vec!["a", "b"], "剛好一個"),
             ("open.files.a.b", vec!["x"], "英數字"),
             ("nope", vec!["x"], "沒有這個設定"),
-            ("plugins.tags.nope", vec!["x"], "沒有這個 plugin"),
+            ("plugins.tags.todo", vec!["x"], "沒有這個設定"),
             ("plugins.disabled", vec!["agent"], "不能移除"),
         ];
         for (key, given, reason) in cases {
