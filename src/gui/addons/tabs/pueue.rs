@@ -149,7 +149,11 @@ impl Queue {
     }
 
     fn details(&self, one: &Task) -> Vec<TabRow> {
-        let mut found: Vec<TabRow> = one.command.lines().map(|text| line(text.to_owned())).collect();
+        // 單行的跟標題一樣；快速指令的是包過的，不必給人看
+        let whole = !matches!(one.origin, Origin::Quick(_));
+        let text = Some(&one.command).filter(|text| whole && text.lines().count() > 1);
+        let mut found: Vec<TabRow> =
+            text.into_iter().flat_map(|text| text.lines()).map(|text| line(text.to_owned())).collect();
         found.push(line(one.directory.clone()));
         found.extend(self.source(&one.origin).map(line));
         let output = match &one.origin {
