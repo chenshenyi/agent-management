@@ -54,10 +54,6 @@ impl Todo {
                 self.parent = None;
                 Ok(())
             }
-            "filter-clear" => {
-                self.filter.clear();
-                Ok(())
-            }
             other => {
                 if let Some(key) = other.strip_prefix("filter:") {
                     if !self.filter.remove(key) {
@@ -237,7 +233,7 @@ mod tests {
         let filtered = ask(&mut plugin, &directory, Some("filter:kind:review"), None, None);
         assert_eq!(filtered.lines, ["沒有符合篩選的待辦。"]);
         assert!(filtered.filters.iter().any(|one| one.id == "filter:kind:review" && one.checked));
-        ask(&mut plugin, &directory, Some("filter-clear"), None, None);
+        ask(&mut plugin, &directory, Some("filter:kind:review"), None, None);
         let sub = ask(&mut plugin, &directory, None, None, None).rows[0].id.clone();
         assert_eq!(texts(&ask(&mut plugin, &directory, Some("remove"), Some(&sub), None)), []);
         assert_ne!(ask(&mut plugin, &directory, Some("nonsense"), None, None).message, "");

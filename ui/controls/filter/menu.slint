@@ -1,4 +1,4 @@
-// 漏斗按鈕加勾選清單：分組標題、清除鈕、已選項數。側欄篩選與右側欄待辦篩選共用
+// 漏斗按鈕加勾選清單：分組標題、清除鈕、已選項數（側欄的篩選）
 
 import { Theme } from "../../theme.slint";
 import { PopupCard } from "../popup/popup-card.slint";
@@ -20,8 +20,6 @@ export component FilterMenu inherits Rectangle {
     // 按鈕的說明，例：「篩選 Workspaces」
     in property <string> label;
     in property <length> menu-width: 240px;
-    // 清單從按鈕的右緣往左展開（按鈕在右側欄時用），預設從左緣往右
-    in property <bool> from-right: false;
     callback toggled(string, bool);
     callback cleared();
     width: Theme.control-compact;
@@ -35,7 +33,7 @@ export component FilterMenu inherits Rectangle {
         }
     }
     popup := PopupWindow {
-        x: root.from-right ? root.width - root.menu-width : 0px;
+        x: 0px;
         y: root.height + 4px;
         width: root.menu-width;
         close-policy: PopupClosePolicy.close-on-click-outside;

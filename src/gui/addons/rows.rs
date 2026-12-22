@@ -2,10 +2,12 @@
 
 use std::mem;
 
-use slint::{Model as _, ModelRc};
+use slint::{Model as _, ModelRc, SharedString};
 
 use super::super::main::view::{list, sync};
-use super::super::ui::{ExternalAction, ExternalField, ExternalRow, ExternalSegment, FilterOption, Inspector};
+use super::super::ui::{
+    ExternalAction, ExternalField, ExternalRow, ExternalSegment, FilterGroup, FilterOption, Inspector,
+};
 use am_plugin::Response;
 
 /// 列的右鍵選單項目：有分組標題的是可以勾的（目前選中的有勾）
@@ -48,15 +50,17 @@ fn same_row(old: &ExternalRow, new: &ExternalRow) -> bool {
 pub fn fill(page: &Inspector<'_>, found: &mut Response) {
     let filters = mem::take(&mut found.filters);
     page.set_external_empty(found.lines.join("\n").into());
-    let count = filters.iter().filter(|one| one.checked).count();
-    page.set_external_filter_count(i32::try_from(count).unwrap_or(i32::MAX));
-    let mut last = String::new();
-    let options = filters.into_iter().map(|one| {
-        let heading = if one.section == last { String::new() } else { one.section.clone() };
-        last.clone_from(&one.section);
-        FilterOption { key: one.id.into(), label: one.title.into(), heading: heading.into(), on: one.checked }
+    let groups = filters.chunk_by(|left, right| left.section == right.section).map(|group| {
+        let option = |one: &am_plugin::Action| FilterOption {
+            key: one.id.as_str().into(),
+            label: one.title.as_str().into(),
+            heading: SharedString::new(),
+            on: one.checked,
+        };
+        FilterGroup { options: list(group.iter().map(option).collect()) }
     });
-    sync(&page.get_external_filters(), options.collect(), PartialEq::eq, |new| page.set_external_filters(new));
+    let same = |old: &FilterGroup, new: &FilterGroup| same_list(&old.options, &new.options);
+    sync(&page.get_external_filters(), groups.collect(), same, |new| page.set_external_filters(new));
     let footer = mem::take(&mut found.footer).into_iter().map(|one| action(one, false));
     sync(&page.get_external_footer(), footer.collect(), PartialEq::eq, |new| page.set_external_footer(new));
     // 第一個欄位是單行輸入框時，圖示按鈕放在它右邊；文字開關與其他情況排在上面一排

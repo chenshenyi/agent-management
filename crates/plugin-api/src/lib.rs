@@ -83,7 +83,7 @@ pub struct Response {
     pub lower: Vec<TabRow>,
     /// 上面那串佔多少百分比（20～80）；沒給用 50。拖完分隔線時送 `split:<百分比>`
     pub split: u8,
-    /// 分頁：輸入框旁的篩選選單（`Action::section` 分組，`checked` 是開著的）與底部的按鈕
+    /// 分頁：輸入框下面的篩選標籤（`Action::section` 相同的一行，`checked` 是開著的）與底部的按鈕
     pub filters: Vec<Action>,
     pub footer: Vec<Action>,
     /// 分頁：輸入框上面的一排開關（`checked`；有 `icon` 的畫成圖示按鈕）；按了送 `<id>`
@@ -233,7 +233,7 @@ pub struct Action {
     /// 目前選中的那一項
     #[serde(default)]
     pub checked: bool,
-    /// 篩選選單裡的分組標題；其他地方不用
+    /// 篩選標籤的分組，同一組一行；其他地方不用
     #[serde(default)]
     pub section: String,
     /// 圖示名稱（`replace`、`list`、`tree`…，主程式認得的）；空的畫文字

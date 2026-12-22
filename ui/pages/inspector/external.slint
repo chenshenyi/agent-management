@@ -1,4 +1,4 @@
-// 分頁 plugin 的畫面：一個輸入框（plugin 要才有）加篩選選單，一串列（可以有勾選框、圖示、右鍵選單），底部的按鈕。
+// 分頁 plugin 的畫面：一個輸入框（plugin 要才有）加一組一行的篩選標籤，一串列（可以有勾選框、圖示、右鍵選單），底部的按鈕。
 // 內建的待辦與市集安裝的 plugin 共用；內容全部由 plugin 交出，這裡只畫
 
 import { ListView } from "std-widgets.slint";
@@ -6,7 +6,7 @@ import { Inspector, ExternalRow } from "state.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton, ToggleChip } from "../../controls/button.slint";
 import { Caption, TextArea, TextField } from "../../controls/field.slint";
-import { FilterMenu, FilterOption } from "../../controls/filter/menu.slint";
+import { FilterTags } from "../../controls/filter/tags.slint";
 
 // plugin 交的圖示名稱對到圖檔
 global Icons {
@@ -207,15 +207,11 @@ export component ExternalPane inherits VerticalLayout {
                 }
             }
         }
-        if Inspector.external-filters.length > 0: FilterMenu {
-            y: (parent.height - self.height) / 2;
-            options: Inspector.external-filters;
-            count: Inspector.external-filter-count;
-            label: "篩選";
-            from-right: true;
-            toggled(key, on) => { Inspector.external-act("", key); }
-            cleared => { Inspector.external-act("", "filter-clear"); }
-        }
+    }
+    // 篩選直接列在輸入框下面，一組一行
+    for group in Inspector.external-filters: FilterTags {
+        options: group.options;
+        toggled(key) => { Inspector.external-act("", key); }
     }
     for field[index] in Inspector.external-fields: HorizontalLayout {
         spacing: 4px;

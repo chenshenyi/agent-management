@@ -9,8 +9,8 @@ use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
 use super::ui::{
-    AppWindow, Attach, Detail, ExternalAction, ExternalField, Inspector, MarketRow, OfferRow, Pick, PluginRow,
-    QueuedMessage, QuoteTag, Settings,
+    AppWindow, Attach, Detail, ExternalAction, ExternalField, FilterGroup, FilterOption, Inspector, MarketRow,
+    OfferRow, Pick, PluginRow, QueuedMessage, QuoteTag, Settings,
 };
 
 /// 底色離容器上下邊緣至少多少（邏輯像素）
@@ -360,4 +360,44 @@ fn a_removed_builtin_is_installed_back_without_the_market() {
         button.invoke_accessible_default_action();
     }
     assert_eq!(*asked.borrow(), [("gitlab".to_owned(), true)]);
+}
+
+#[test]
+fn filter_tags_take_one_line_per_group_below_the_input() {
+    let window = window();
+    let inspector = window.global::<Inspector<'_>>();
+    inspector.set_right_open(true);
+    inspector.set_right_width(260.0);
+    inspector.set_root("/".into());
+    inspector.set_external_tab("todo".into());
+    inspector.set_external_placeholder("新增待辦（Enter）".into());
+    let group = |labels: &[&str]| {
+        let option = |label: &&str| FilterOption { key: (*label).into(), label: (*label).into(), ..Default::default() };
+        FilterGroup { options: ModelRc::new(VecModel::from(labels.iter().map(option).collect::<Vec<_>>())) }
+    };
+    let groups = vec![group(&["未完成", "已完成"]), group(&["待辦", "等你決定", "等 review", "AI 進行中"])];
+    inspector.set_external_filters(ModelRc::new(VecModel::from(groups)));
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&asked);
+    inspector.on_external_act(move |_, action| seen.borrow_mut().push(action.to_string()));
+
+    let input = ElementHandle::find_by_element_type_name(&window, "TextField")
+        .find(|one| one.accessible_placeholder_text().is_some_and(|text| text == "新增待辦（Enter）"))
+        .map(|one| one.absolute_position().y + one.size().height)
+        .unwrap();
+    let edge = ElementHandle::find_by_element_type_name(&window, "ExternalPane")
+        .map(|one| one.absolute_position().x + one.size().width)
+        .next()
+        .unwrap();
+    let tags: Vec<_> = ElementHandle::find_by_element_type_name(&window, "FilterTag").collect();
+    assert_eq!(tags.len(), 6);
+    let mut lines: Vec<f32> = tags.iter().map(|one| one.absolute_position().y).collect();
+    lines.dedup();
+    assert!(lines.len() == 2 && lines.iter().all(|line| *line >= input), "{lines:?} below {input}");
+    for tag in &tags {
+        let end = tag.absolute_position().x + tag.size().width;
+        assert!(end <= edge + 0.5 && tag.size().width >= HIT, "{:?} ends at {end}/{edge}", tag.accessible_label());
+        tag.invoke_accessible_default_action();
+    }
+    assert_eq!(asked.borrow().len(), 6);
 }

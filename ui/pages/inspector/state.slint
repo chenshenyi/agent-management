@@ -53,6 +53,11 @@ export struct ExternalSegment {
     style: string,
 }
 
+// 一組篩選，畫成一行標籤
+export struct FilterGroup {
+    options: [FilterOption],
+}
+
 // 輸入框之外的欄位；text 是使用者打的
 export struct ExternalField {
     id: string,
@@ -95,8 +100,7 @@ export global Inspector {
     in property <string> external-note;
     // 沒有列時顯示的一句話
     in property <string> external-empty;
-    in property <[FilterOption]> external-filters;
-    in property <int> external-filter-count;
+    in property <[FilterGroup]> external-filters;
     in property <[ExternalAction]> external-footer;
     in property <[ExternalAction]> external-toggles;
     // 「沒有列時顯示的那句話」右邊（結果右上角）的圖示按鈕

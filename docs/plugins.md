@@ -177,7 +177,7 @@ pub trait Plugin: Send {
 
 分頁回答的 `rows` 每列可以有：`checked`（有值就畫勾選框，點它送 `toggle`）、`icon`（`question`、`eye`、`spinner`）、`spin`、
 `tone`（語意色，`muted` 是灰掉的完成項）、`menu`（右鍵選單；有 `section` 的項目是可勾的，`checked` 是目前選中）。
-回答另有 `filters`（輸入框旁的篩選選單，`section` 分組、`checked` 是開著的；使用者按了送 `<id>`，清除送 `filter-clear`）
+回答另有 `filters`（輸入框下面的篩選標籤，`section` 相同的一行、`checked` 是開著的；使用者按了送 `<id>`）
 與 `footer`（底部的按鈕）。`lines` 顯示在列的上面（常用來說明或「沒有東西」）；`show` 請主程式在中間欄看分頁那個 repo 的一個 commit（`commit`，有 `path` 是其中一個檔案的改動）。
 
 主程式送給分頁 plugin 的請求用 `action`、`item`、`input`：點一列是只有 `item`；勾選框是 `toggle`＋`item`；右鍵選單、篩選、底部按鈕是它們的 `id`
