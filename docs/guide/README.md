@@ -10,7 +10,7 @@
 | 中間區 | 資料夾、repo、worktree 頁的歷史 session；session 頁的一問一答與輸入框 | [sessions](sessions.md) |
 | 中間區的檔案畫面 | 檔案內容、圖片、diff、commit、逐行意見 | [review](review.md) |
 | 右側欄 | 文件、搜尋；在 git repo 裡還有 Git、GitHub 或 GitLab（照 remote）、改動（選到 session 時） | [review](review.md) |
-| 右側欄 | 待辦、快速指令 | [tasks](tasks.md) |
+| 右側欄 | 待辦、快速指令、Pueue（吃資源的指令排隊） | [tasks](tasks.md) |
 | 右側欄 | 核可 | [approvals](approvals.md) |
 | 底部狀態列 | 左邊是額度，右邊是不休眠與 CPU | [usage](usage.md) |
 | 設定 | 全域與各資料夾的設定、信任、檔案位置 | [settings](settings.md) |

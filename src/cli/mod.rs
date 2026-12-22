@@ -18,7 +18,7 @@ use am_core::locale::lookup;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_forge::Forge;
-use app::{language, panel, plugin, probe, settings, system, theme, usage};
+use app::{language, panel, plugin, probe, pueue, settings, system, theme, usage};
 use output::Output;
 use work::{approval, fileops, forge, inspect, jump, quick, remark, session, todo, waiting, workspace};
 
@@ -133,6 +133,9 @@ enum Action {
     /// Quick commands: saved terminal commands, background commands and agent prompts, which can be scheduled
     #[command(subcommand)]
     Quick(quick::Quick),
+    /// Heavy commands (builds, whole test suites) wait in line in pueue instead of all running at once; needs pueue
+    #[command(subcommand)]
+    Pueue(pueue::Pueue),
     /// Items waiting for approval: things an agent wants to send out, sent only after you approve them
     #[command(subcommand)]
     Approval(approval::Approval),
@@ -254,8 +257,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
     let Some(action) = cli.command else {
         return gui::run(context.clone(), problem.or(migration));
     };
-    start_check(&action, problem, migration)?;
-    require_plugin(context, &action)?;
+    start_check(context, &action, problem, migration)?;
     match action {
         Action::Root(action) => workspace::root(context, output, action),
         Action::Worktree(action) => workspace::worktree(context, output, action),
@@ -284,6 +286,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Comment(action) => remark::run(context, output, action),
         Action::Todo(action) => todo::run(context, output, action),
         Action::Quick(action) => quick::run(context, output, action),
+        Action::Pueue(action) => pueue::run(output, action),
         Action::Approval(action) => approval::run(context, output, action),
         Action::Waiting(action) => waiting::run(context, output, action),
         Action::Mute { id, off } => waiting::mute(context, &id, !off),
@@ -311,8 +314,8 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
     }
 }
 
-/// 搬移失敗只警告；設定檔壞了的話，除了修設定的命令以外都不做
-fn start_check(action: &Action, problem: Option<Problem>, migration: Option<Problem>) -> Outcome {
+/// 搬移失敗只警告；設定檔壞了的話，除了修設定的命令以外都不做；命令的 plugin 被移除時也拒絕
+fn start_check(context: &Context, action: &Action, problem: Option<Problem>, migration: Option<Problem>) -> Outcome {
     if let Some(failure) = migration {
         Output::warn(&trf!("Could not migrate old data: {failure}", failure));
     }
@@ -322,7 +325,7 @@ fn start_check(action: &Action, problem: Option<Problem>, migration: Option<Prob
         {
             Err(problem)
         }
-        Some(_) | None => Ok(()),
+        Some(_) | None => require_plugin(context, action),
     }
 }
 
@@ -333,6 +336,7 @@ fn require_plugin(context: &Context, action: &Action) -> Outcome {
         ("comments", matches!(action, Action::Comment(_))),
         // `keep` 是照顧背景指令的那個行程，worktree 的準備步驟也用
         ("quick", matches!(action, Action::Quick(one) if !matches!(one, quick::Quick::Keep { .. }))),
+        ("pueue", matches!(action, Action::Pueue(_))),
         ("approval", matches!(action, Action::Approval(_))),
         ("attention", matches!(action, Action::Waiting(_) | Action::Mute { .. } | Action::Ui(panel::Ui::Waiting))),
         ("files", matches!(action, Action::Files(_) | Action::File(_))),

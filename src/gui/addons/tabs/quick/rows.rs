@@ -37,7 +37,7 @@ const fn tone(state: State) -> &'static str {
     match state {
         State::Running => "accent",
         State::Ended(End::Exit(0)) => "success",
-        State::Ended(End::Stopped) => "muted",
+        State::Waiting | State::Ended(End::Stopped) => "muted",
         State::Ended(End::Exit(_) | End::TimedOut) | State::Interrupted => "danger",
     }
 }
@@ -90,7 +90,7 @@ fn details(one: &Quick, latest: Option<&background::Run>, now: &ZonedDateTime, h
 fn command(context: &Context, one: &Quick, open: bool, now: &ZonedDateTime, here: Option<&Path>) -> Vec<TabRow> {
     let latest = background::latest(context, &one.id, here);
     let state = latest.as_ref().map(|run| run.state);
-    let running = state == Some(State::Running);
+    let running = state.is_some_and(State::active);
     // 後面有一排按鈕，只放得下一件事：最近一次的結果，沒跑過的寫下一次、來自哪個上層或種類
     let place = &one.definition.directory;
     let detail = state
@@ -111,7 +111,7 @@ fn command(context: &Context, one: &Quick, open: bool, now: &ZonedDateTime, here
         text: one.definition.name.clone(),
         detail,
         icon: if running { "spinner".to_owned() } else { String::new() },
-        spin: running,
+        spin: state == Some(State::Running),
         tone: if one.problem.is_empty() { String::new() } else { "danger".to_owned() },
         expanded: Some(open),
         buttons,

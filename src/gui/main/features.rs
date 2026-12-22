@@ -7,7 +7,7 @@ use super::super::{Gui, addons};
 use super::monitors::attention::PAGE;
 
 /// 有自己畫面的 plugin；`apply` 照這個順序拆開
-const IDS: [&str; 16] = [
+const IDS: [&str; 17] = [
     "files",
     "search",
     "git",
@@ -21,6 +21,7 @@ const IDS: [&str; 16] = [
     "github",
     "gitlab",
     "quick",
+    "pueue",
     "approval",
     "attention",
     "comments",
@@ -49,6 +50,7 @@ pub fn apply(gui: &Gui) {
         github,
         gitlab,
         quick,
+        pueue,
         approval,
         attention,
         comments,
@@ -67,6 +69,7 @@ pub fn apply(gui: &Gui) {
     features.set_github(github);
     features.set_gitlab(gitlab);
     features.set_quick(quick);
+    features.set_pueue(pueue);
     features.set_approval(approval);
     features.set_attention(attention);
     features.set_comments(comments);

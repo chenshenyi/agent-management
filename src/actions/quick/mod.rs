@@ -2,6 +2,7 @@
 
 pub mod background;
 pub mod due;
+mod queued;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,7 +10,7 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 use uuid::Uuid;
 
-use super::{Context, config, session};
+use super::{Context, config, plugins, pueue, session};
 use crate::model::quick::{Definition, Deleted, Job, Quick, Receiver};
 use crate::model::session::claude::quote;
 use am_core::locale::{tr, tr_in};
@@ -228,8 +229,17 @@ fn start(context: &Context, one: &Quick, directory: Option<&Path>) -> Outcome<St
             Ok(trf!("Running “{name}” in a terminal", name))
         }
         Job::Background { command, limits } => {
+            if limits.queue {
+                // 不能排隊就不跑：直接跑正是使用者要避免的
+                plugins::require(context, pueue::PLUGIN)?;
+                pueue::require()?;
+            }
             background::start(context, &one.id, name, &directory, command, limits)?;
-            Ok(trf!("“{name}” is running in the background", name))
+            Ok(if limits.queue {
+                trf!("“{name}” is in the queue and runs when it is its turn", name)
+            } else {
+                trf!("“{name}” is running in the background", name)
+            })
         }
         Job::Prompt { prompt: text, session } => prompt(context, &directory, name, text, *session),
     }

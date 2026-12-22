@@ -22,7 +22,7 @@ toml = "1.2.3"
 # 視窗改設定時保留使用者在 config.toml 寫的註解
 toml_edit = "0.25.21"
 # 建立時間與回報時間
-jiff = "1.1.1"
+jiff = { version = "1.1.1", features = ["serde"] }
 # 接手的終端機被關掉時（SIGHUP）先收尾再結束；標準函式庫接不了訊號
 signal-hook = { version = "0.3", default-features = false }
 # session 識別碼（claude --session-id 要求 UUID）

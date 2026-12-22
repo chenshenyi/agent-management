@@ -225,7 +225,8 @@ mod tests {
         let id = list.rows[0].id.clone();
 
         let made = quick::get(&context, &id).unwrap();
-        let limits = Limits { timeout_seconds: Some(600), retries: 2, parallel: false, notify: Notify::Failure };
+        let limits =
+            Limits { timeout_seconds: Some(600), retries: 2, parallel: false, notify: Notify::Failure, queue: false };
         assert_eq!(made.definition.job, Job::Background { command: "make test".to_owned(), limits });
         assert_eq!(made.definition.schedule.as_ref().unwrap().to_string(), "0 9 * * 1,5");
 

@@ -9,6 +9,7 @@ pub mod inspect;
 pub mod jump;
 pub mod look;
 pub mod plugins;
+pub mod pueue;
 pub mod quick;
 pub mod remark;
 pub mod remote;

@@ -38,6 +38,8 @@ pub enum Tab {
     Todo,
     #[value(help = tr("Quick commands"))]
     Quick,
+    #[value(help = tr("Heavy commands waiting in line"))]
+    Pueue,
     #[value(help = tr("Waiting for approval"))]
     Approval,
     #[value(help = tr("MRs and issues of each host"))]

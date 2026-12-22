@@ -22,6 +22,7 @@ use am_core::trf;
 /// `log` 最多印最後幾行
 const LOG_LINES: usize = 1000;
 
+#[expect(clippy::struct_excessive_bools, reason = "一個旗標一個欄位")]
 #[derive(Debug, Args)]
 #[command(group(ArgGroup::new("job").required(true).args(["terminal", "background", "prompt"])))]
 pub struct Given {
@@ -52,6 +53,9 @@ pub struct Given {
     /// Background: show a system notification when it fails
     #[arg(long, conflicts_with_all = ["terminal", "prompt"], value_enum, default_value_t)]
     notify: Notify,
+    /// Background: wait in line in pueue with other heavy commands; the timeout counts from when its turn comes
+    #[arg(long, conflicts_with_all = ["terminal", "prompt"])]
+    queue: bool,
     /// Agent prompt: start a session, or send it to the topmost one in the folder (starts one if there is none)
     #[arg(long, conflicts_with_all = ["terminal", "background"], value_enum, default_value_t)]
     session: Receiver,
@@ -148,6 +152,7 @@ fn definition(given: Given) -> Outcome<Definition> {
             retries: given.retries,
             parallel: given.parallel,
             notify: given.notify,
+            queue: given.queue,
         };
         Job::Background { command, limits }
     } else {

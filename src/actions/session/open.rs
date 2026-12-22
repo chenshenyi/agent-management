@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime};
 
 use jiff::Timestamp;
 
-use crate::actions::{Context, config, executable};
+use crate::actions::{Context, config, executable, pueue};
 use crate::model::session::Mode;
 use crate::model::session::Session;
 use crate::model::session::claude::quote;
@@ -26,6 +26,12 @@ const WAIT_ATTEMPTS: u32 = 100;
 
 /// 停下來，等到真的結束、可以在這裡接著用為止：背景執行的停掉，開在終端機裡的結束那一邊。沒人在用時什麼都不做
 pub fn stop(context: &Context, session: &Session) -> Outcome {
+    end(context, session)?;
+    // 它排進 pueue 的指令不在它的行程群組裡，另外停
+    pueue::stop_session(context, &session.id)
+}
+
+fn end(context: &Context, session: &Session) -> Outcome {
     let Some(holder) = context.store.holder(&session.id)? else {
         return Ok(());
     };

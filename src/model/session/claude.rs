@@ -14,7 +14,8 @@ pub const INSTRUCTIONS: &str = "You are running under Agent Management. The user
 Make the final message self-contained, in the user's language: what you did, how you verified it (say so if you ran nothing), and any question you need answered. \
 When you find follow-up work you will not do now, record it with the `todo` skill (agent-management:todo) if it is available. \
 Unless the user told you to do it directly, propose anything that leaves this machine (push, pull request, comment, merge, issue, ticket) \
-with the `approval` skill (agent-management:approval) if it is available, instead of doing it yourself.";
+with the `approval` skill (agent-management:approval) if it is available, instead of doing it yourself. \
+Run builds, whole test suites and other commands that keep the CPU or memory busy through the `pueue` skill (agent-management:pueue) if it is available.";
 
 /// Claude Code 用它決定回報的呼叫端（沒有文件，2026-12-18 實測）
 pub const ENTRYPOINT_ENV: &str = "CLAUDE_CODE_ENTRYPOINT";
@@ -65,7 +66,7 @@ fn common(config: &Claude, stable_prompt: bool) -> Vec<String> {
 pub const PLUGIN_FLAG: &str = "--plugin-dir";
 /// 本程式給每個啟動的 claude 帶的外掛（只在那一次啟動生效，不寫進 `~/.claude`）：相對路徑與內容。內容裡的 `{CLI}` 換成命令列的路徑，`{ABOUT}` 是說明。
 /// 最前面是它屬於哪個 plugin（空的是一定要有）
-pub const PLUGIN_FILES: [(&str, &str, Msg); 3] = [
+pub const PLUGIN_FILES: [(&str, &str, Msg); 4] = [
     (
         "",
         ".claude-plugin/plugin.json",
@@ -107,6 +108,7 @@ To-dos are a list that belongs to a folder. The user sees them on the To-do tab 
 "#),
     ),
     ("approval", "skills/approval/SKILL.md", APPROVAL_SKILL),
+    ("pueue", "skills/pueue/SKILL.md", PUEUE_SKILL),
 ];
 
 const APPROVAL_SKILL: Msg = msg(r"---
@@ -145,6 +147,34 @@ What you propose becomes a card on the Approvals tab in Agent Management. Once t
 - Do not approve, send back or edit cards for the user, and do not send something another way because it was not approved.
 - When something is sent back you are told why; fix it and propose it again as a new card.
 - Say in your last reply what you proposed and that it is waiting for the user's approval.
+");
+
+const PUEUE_SKILL: Msg = msg(r"---
+name: pueue
+description: Run commands that keep the CPU or memory busy through the queue of this computer, so that several agents do not overload it at once: full builds, whole test suites, linting a whole project, Docker image builds, bundling, large data processing, local model runs. Use it before running any such command, instead of running it directly.
+---
+
+# Heavy commands
+
+Other agents work on this computer at the same time. Heavy commands wait in one line, and only a few run at once (one, unless the user changed it).
+
+`{CLI}` below is the command line of Agent Management; copy it exactly as written.
+
+## Commands
+
+- Run: `{CLI} pueue run -- cargo test --workspace`. It waits for its turn, runs in the current folder with the current environment, prints the last 200 lines of output (`--lines <n>` for more) and succeeds only if the command did
+- With shell syntax, pass one quoted argument: `{CLI} pueue run -- 'npm ci && npm run build'`
+- Go on waiting: `{CLI} pueue wait <id>`
+- Look: `{CLI} pueue list`, `{CLI} pueue log <id>`
+- Give up on one you queued: `{CLI} pueue stop <id>`
+
+## Rules
+
+- `run` and `wait` return after 100 seconds at the latest. Exit code 3 with “has not ended yet” is not a failure: the command is still in line or running. Call `wait` with the id it printed until it ends, and never queue it again. `--for 9m` waits longer; then also give the Bash tool a timeout of 600000.
+- Do not finish your turn while a command whose result you need is still in the queue.
+- Queue only heavy work that ends by itself. Run quick commands (git, searching, a single test, checking one file) directly, and never queue servers, watchers or anything that asks for input: they would block the line.
+- One heavy job per call. Do not start heavy commands in the background to get around the line.
+- Do not stop, clear, pause or reorder what others queued, and do not change how many run at once.
 ");
 
 /// 任務後面接上附件：給絕對路徑，請 agent 用 Read 工具看（圖片也一樣）

@@ -58,6 +58,9 @@ pub struct Limits {
     /// 上一次還沒跑完也能再跑一個
     pub parallel: bool,
     pub notify: Notify,
+    /// 排進 pueue，輪到才跑
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub queue: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

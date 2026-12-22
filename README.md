@@ -172,6 +172,7 @@ agent 要執行沒放行的指令時會停下來，列出完整內容，等你�
 **還有這些：**
 
 - **[每件事都有命令](docs/cli.md)**：視窗做得到的，命令列也做得到，agent 可以自己操作。
+- **[吃資源的指令排隊](docs/guide/tasks.md#pueue)**：agent 的建置與整套測試排進 pueue，一次只跑一個，電腦不會被壓垮（要先裝 pueue）。
 - **[快速跳轉](docs/guide/workspaces.md#快速跳轉)**：Cmd+K 找 repo、worktree、session，Cmd+P 找檔案，Shift+Cmd+F 搜尋所有對話裡說過的話。
 - **[逐行留意見](docs/guide/review.md#逐行留意見)**：看 diff 時點行號寫意見，看完一次交給 agent，或當成 PR 的 review 留言。
 - **[待處理與通知](docs/guide/attention.md)**：等你回答的、失敗的、做完還沒看的、要核可的集中一處；你在用別的 App 時跳 macOS 通知。

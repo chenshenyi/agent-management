@@ -89,8 +89,14 @@
 排定的時間過了 5 分鐘以上才輪到（視窗沒開、電腦睡著）算錯過。
 
 背景執行每次一個資料夾 `state` 的 `quick/<代號>/<開始時間，奈秒>/`，留最近 10 次：`job.json`（這一次跑什麼）、`output.log`、
-`run.lock`（照顧它的行程持有）、`stop`（有這個檔就停）、`result.json`（`{"exit": 結束碼}`、`"timed_out"`、`"stopped"`）。
-鎖被持有是「執行中」，沒有鎖也沒有結果是「中斷」。
+`run.lock`（照顧它的行程持有）、`stop`（有這個檔就停）、`waiting`（排進 pueue 而且還沒輪到）、`result.json`（`{"exit": 結束碼}`、`"timed_out"`、`"stopped"`）。
+鎖被持有是「執行中」（有 `waiting` 是「等待輪到」），沒有鎖也沒有結果是「中斷」。
+
+## pueue
+
+佇列存在 pueue 自己那裡，本程式不另外存：只用 `agent-management` 這個群組，標籤是 `<代號> [session｜quick <id>]`。
+代號由本程式產生，因為 pueue 的編號清掉之後會重複使用。格式照 pueue 4 的 `status --json`（`src/model/pueue.rs`），
+它帶著每個指令的全部環境變數，只取需要的欄位、不印也不記。
 
 ## approvals.json
 

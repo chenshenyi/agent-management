@@ -11,6 +11,8 @@ mod language;
 #[cfg(test)]
 mod market;
 #[cfg(test)]
+mod pueue;
+#[cfg(test)]
 mod remote;
 #[cfg(test)]
 mod scan;

@@ -21,7 +21,7 @@ use jiff::Timestamp;
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::Context;
+use super::{Context, pueue};
 use crate::model::session::FORMAT_VERSION;
 use crate::model::session::Session;
 use crate::model::session::claude;
@@ -143,13 +143,13 @@ fn command_line(context: &Context) -> Outcome<PathBuf> {
     Ok(script)
 }
 
-/// 本程式的外掛（技能）資料夾；內容有變才重寫。放在 cache，不碰 `~/.claude`
-fn plugin_directory(context: &Context, cli: &Path) -> Outcome<PathBuf> {
+/// 本程式的外掛（技能）資料夾；內容有變才重寫；`queue` 是 pueue 能不能用。放在 cache，不碰 `~/.claude`
+fn plugin_directory(context: &Context, cli: &Path, queue: bool) -> Outcome<PathBuf> {
     let root = context.local.cache().join("plugin");
     for (owner, relative, content) in claude::PLUGIN_FILES {
         let path = root.join(relative);
-        if !owner.is_empty() && !context.config.enabled(owner) {
-            // 移除的功能不能留著教 agent 用它的技能
+        if !owner.is_empty() && (!context.config.enabled(owner) || (owner == pueue::PLUGIN && !queue)) {
+            // 移除或用不了的功能不能留著教 agent 用它的技能
             drop(fs::remove_file(&path));
             continue;
         }
@@ -168,23 +168,34 @@ fn plugin_directory(context: &Context, cli: &Path) -> Outcome<PathBuf> {
     Ok(root)
 }
 
-/// 每個啟動的 claude 都帶的外掛（待辦與核可的技能），並放行它們的指令（背景執行沒人能按確認）；核可的只放行提出與查看。
-/// 寫不出來或 claude 太舊不認得旗標時就不帶，不影響正常執行
-pub(super) fn launch_extras(command: &mut Command, context: &Context, program: &str) {
-    let mut allowed = Vec::new();
+/// 不必問使用者的指令
+fn allowed(context: &Context, queue: bool) -> Vec<&'static str> {
+    let mut found = Vec::new();
     if context.config.enabled("todo") {
-        allowed.push("todo:*");
+        found.push("todo:*");
     }
     if context.config.enabled("approval") {
-        allowed.extend(["approval kinds:*", "approval list:*", "approval show:*", "approval add:*"]);
+        found.extend(["approval kinds:*", "approval list:*", "approval show:*", "approval add:*"]);
     }
+    if queue {
+        // `pueue run` 能執行任何指令，不能放行：照使用者原本的權限規則問
+        found.extend(["pueue list:*", "pueue log:*", "pueue wait:*"]);
+    }
+    found
+}
+
+/// 每個啟動的 claude 都帶的外掛（待辦、排隊與核可的技能），並放行它們的指令（背景執行沒人能按確認）；核可的只放行提出與查看。
+/// 寫不出來或 claude 太舊不認得旗標時就不帶，不影響正常執行
+pub(super) fn launch_extras(command: &mut Command, context: &Context, program: &str) {
+    let queue = context.config.enabled(pueue::PLUGIN) && pueue::installed();
+    let allowed = allowed(context, queue);
     if allowed.is_empty() || !supports(program, claude::PLUGIN_FLAG) {
         return;
     }
     let Ok(cli) = command_line(context) else {
         return;
     };
-    if let Ok(plugin) = plugin_directory(context, &cli) {
+    if let Ok(plugin) = plugin_directory(context, &cli, queue) {
         command.arg(claude::PLUGIN_FLAG).arg(plugin);
         command.arg("--allowedTools").args(allowed.iter().map(|one| format!("Bash({} {one})", cli.display())));
     }
@@ -270,4 +281,21 @@ pub fn remove(context: &Context, session: &Session) -> Outcome {
         snapshot::delete(&top, &session.id)?;
     }
     context.store.delete(&session.id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::allowed;
+    use crate::actions::Context;
+
+    /// 放行 `pueue run` 等於讓 agent 不經確認執行任何指令
+    #[test]
+    fn queueing_a_command_is_never_allowed_without_asking() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let found = allowed(&context, true);
+        assert!(found.contains(&"pueue wait:*"));
+        assert!(!found.iter().any(|one| one.starts_with("pueue run") || one.starts_with("pueue:")), "{found:?}");
+        assert!(!allowed(&context, false).iter().any(|one| one.starts_with("pueue")));
+    }
 }

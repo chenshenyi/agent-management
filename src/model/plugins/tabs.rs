@@ -74,11 +74,27 @@ const QUICK: Plugin = plugin(
         "src/actions/quick/mod.rs",
         "src/actions/quick/background.rs",
         "src/actions/quick/due.rs",
+        "src/actions/quick/queued.rs",
         "src/cli/work/quick.rs",
         "src/gui/addons/tabs/quick/mod.rs",
         "src/gui/addons/tabs/quick/form.rs",
         "src/gui/addons/tabs/quick/places.rs",
         "src/gui/addons/tabs/quick/rows.rs",
+    ],
+);
+
+const PUEUE: Plugin = plugin(
+    "pueue",
+    fixed("Pueue"),
+    msg(
+        "Heavy commands (builds, whole test suites) wait in line instead of all running at once, so the CPU and memory are not overloaded; agents queue theirs too. Needs pueue: brew install pueue",
+    ),
+    &[msg("Right sidebar"), msg("Automation"), fixed("claude"), msg("System")],
+    &[
+        "src/model/pueue.rs",
+        "src/actions/pueue.rs",
+        "src/cli/app/pueue.rs",
+        "src/gui/addons/tabs/pueue.rs",
     ],
 );
 

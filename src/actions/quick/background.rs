@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use super::queued::{self, Place};
 use crate::actions::session::open::signal_group;
 use crate::actions::{Context, executable};
 use crate::model::quick::{Limits, Notify};
@@ -28,6 +29,8 @@ const LOCK: &str = "run.lock";
 const RESULT: &str = "result.json";
 /// 有這個檔就停下來
 const STOP: &str = "stop";
+/// 排進 pueue、還沒輪到時有這個檔
+const WAITING: &str = "waiting";
 /// 看輸出時最多往回讀多少
 const TAIL_BYTES: u64 = 64 * 1024;
 /// 留最近幾次的記錄
@@ -79,6 +82,8 @@ impl End {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
+    /// 在 pueue 裡排隊，還沒輪到
+    Waiting,
     Running,
     Ended(End),
     /// 照顧它的行程不見了（例：重新開機）
@@ -86,9 +91,15 @@ pub enum State {
 }
 
 impl State {
+    /// 還沒結束
+    pub const fn active(self) -> bool {
+        matches!(self, Self::Waiting | Self::Running)
+    }
+
     /// 給程式讀的名稱，不跟著語系變
     pub const fn name(self) -> &'static str {
         match self {
+            Self::Waiting => "waiting",
             Self::Running => "running",
             Self::Ended(End::Exit(0)) => "succeeded",
             Self::Ended(End::Exit(_)) => "failed",
@@ -100,6 +111,7 @@ impl State {
 
     pub fn label(self) -> String {
         match self {
+            Self::Waiting => tr("Waiting its turn").to_owned(),
             Self::Running => tr("Running").to_owned(),
             Self::Ended(end) => end.label(),
             Self::Interrupted => tr("Interrupted").to_owned(),
@@ -137,7 +149,7 @@ fn running(run: &Path) -> bool {
 fn state(run: &Path) -> State {
     // 先看鎖再看結果：反過來的話，剛好在中間結束會被當成中斷
     if running(run) {
-        return State::Running;
+        return if run.join(WAITING).exists() { State::Waiting } else { State::Running };
     }
     let result = fs::read(run.join(RESULT)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
     result.map_or(State::Interrupted, State::Ended)
@@ -370,9 +382,16 @@ pub fn keep(context: &Context, id: &str, moment: &str) -> Outcome {
         .open(&path)
         .map_err(|error| Problem::io(tr("open"), &path, &error))?;
     let stop = run.join(STOP);
+    let waiting = run.join(WAITING);
+    let place = Place { id, directory: &task.directory, log: &path, stop: &stop, waiting: &waiting };
     let mut tries = 0;
     let end = loop {
-        let end = match attempt(&task, &log, Some(&stop)) {
+        let done = if task.limits.queue {
+            queued::attempt(&place, &task.command, task.limits.timeout_seconds)
+        } else {
+            attempt(&task, &log, Some(&stop))
+        };
+        let end = match done {
             Ok(end) => end,
             Err(problem) => {
                 drop(writeln!(log, "{problem}"));

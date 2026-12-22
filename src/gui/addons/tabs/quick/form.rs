@@ -47,6 +47,8 @@ pub struct Form {
     retries: String,
     parallel: bool,
     notify: bool,
+    /// 排進 pueue
+    queue: bool,
     /// 優先送進已經開著的 session
     reuse: bool,
     scheduled: bool,
@@ -71,6 +73,7 @@ impl Default for Form {
             retries: String::new(),
             parallel: false,
             notify: false,
+            queue: false,
             reuse: false,
             scheduled: false,
             // 每天早上九點，改起來比五個星號清楚
@@ -111,6 +114,7 @@ impl Form {
                 form.retries = if limits.retries == 0 { String::new() } else { limits.retries.to_string() };
                 form.parallel = limits.parallel;
                 form.notify = limits.notify == Notify::Failure;
+                form.queue = limits.queue;
             }
             Job::Prompt { session, .. } => {
                 form.kind = Kind::Prompt;
@@ -167,6 +171,7 @@ impl Form {
             "close" => &mut self.close,
             "parallel" => &mut self.parallel,
             "notify" => &mut self.notify,
+            "queue" => &mut self.queue,
             "reuse" => &mut self.reuse,
             "schedule" => &mut self.scheduled,
             "catch-up" => &mut self.catch_up,
@@ -208,6 +213,7 @@ impl Form {
                     },
                     parallel: self.parallel,
                     notify: if self.notify { Notify::Failure } else { Notify::Never },
+                    queue: self.queue,
                 };
                 Job::Background { command: text, limits }
             }
@@ -255,6 +261,7 @@ impl Form {
                 input("retries", tr("Retries on failure (none if empty)"), &self.retries),
                 check("parallel", tr("Allow several at once"), self.parallel),
                 check("notify", tr("Notify on failure"), self.notify),
+                check("queue", tr("Wait in line in pueue (heavy command)"), self.queue),
             ]),
             Kind::Prompt => found.push(check("reuse", tr("Prefer a session that is already open"), self.reuse)),
         }
