@@ -7,7 +7,9 @@ use std::slice;
 
 use serde_json::json;
 
+use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
+use crate::actions::plugins::hosts;
 use crate::cli::output::Output;
 use am_core::problem::{Outcome, Problem};
 use am_forge::board::{self, Board, Entry};
@@ -39,11 +41,11 @@ fn lines(board: &Board) -> Vec<String> {
     found
 }
 
-pub fn run(output: Output, dir: Option<PathBuf>, open: Option<&str>) -> Outcome {
+pub fn run(context: &Context, output: Output, dir: Option<PathBuf>, open: Option<&str>) -> Outcome {
     let current = || env::current_dir().map_err(|error| Problem::Fatal(format!("讀不到目前的資料夾：{error}")));
     let target = Target::open(&dir.map_or_else(current, Ok)?)?;
     let top = target.top.ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))?;
-    let found = board::fetch(&top, &changes::branch(&top)).map_err(Problem::Refused)?;
+    let found = board::fetch(&top, &changes::branch(&top), hosts(&context.config)).map_err(Problem::Refused)?;
     if let Some(reference) = open {
         let entry = entries(&found)
             .find(|one| one.reference == reference)

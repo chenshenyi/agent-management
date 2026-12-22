@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target, View};
+use crate::actions::plugins::hosts;
 use crate::cli::output::Output;
 use am_core::problem::{Outcome, Problem};
 use am_diff::{Kind, Line};
@@ -160,17 +161,17 @@ fn target(dir: Option<PathBuf>) -> Outcome<Target> {
 }
 
 /// 目前分支最近的 MR（用已登入的 `gh` 或 `glab`，沒有就回報沒有）
-pub fn merge_request(output: Output, dir: Option<PathBuf>) -> Outcome {
+pub fn merge_request(context: &Context, output: Output, dir: Option<PathBuf>) -> Outcome {
     let target = target(dir)?;
     let top = target.top.ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))?;
     let branch = changes::branch(&top);
-    let found = am_forge::lookup(&top, &branch);
+    let found = am_forge::lookup(&top, &branch, hosts(&context.config));
     let value = found.as_ref().map_or_else(
         || json!({ "branch": branch, "mr": null }),
         |one| json!({ "branch": branch, "mr": { "number": one.number, "state": one.state.name(), "url": one.url } }),
     );
     let line = found.map_or_else(
-        || format!("{branch}：沒有 MR（或 gh／glab 沒安裝、沒登入）"),
+        || format!("{branch}：沒有 MR（或 gh／glab 沒安裝、沒登入、被移除）"),
         |one| format!("{branch}：{} {} {}", one.reference(), one.state.label(), one.url),
     );
     output.emit(&value, &[line]);

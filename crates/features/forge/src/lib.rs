@@ -6,8 +6,10 @@ pub mod cards;
 mod gitlab;
 
 use std::io::Read;
+use std::mem;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -56,6 +58,56 @@ impl MrState {
 pub enum Forge {
     GitHub,
     GitLab,
+}
+
+/// 要問哪幾家（使用者可以各自停用）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Hosts {
+    pub github: bool,
+    pub gitlab: bool,
+}
+
+impl Hosts {
+    pub const ALL: Self = Self { github: true, gitlab: true };
+
+    const fn has(self, forge: Forge) -> bool {
+        match forge {
+            Forge::GitHub => self.github,
+            Forge::GitLab => self.gitlab,
+        }
+    }
+}
+
+/// 視窗開著時會變的 [`Hosts`]：設定一改，查詢的一方下一次就照新的
+#[derive(Debug, Clone)]
+pub struct SharedHosts(Arc<Mutex<Hosts>>);
+
+impl Default for SharedHosts {
+    fn default() -> Self {
+        Self(Arc::new(Mutex::new(Hosts::ALL)))
+    }
+}
+
+impl SharedHosts {
+    #[must_use]
+    pub fn get(&self) -> Hosts {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// 回傳有沒有變
+    pub fn set(&self, hosts: Hosts) -> bool {
+        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        mem::replace(&mut *held, hosts) != hosts
+    }
+}
+
+impl Forge {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::GitHub => "GitHub",
+            Self::GitLab => "GitLab",
+        }
+    }
 }
 
 impl MergeRequest {
@@ -163,14 +215,14 @@ fn run(mut command: Command) -> Result<String, String> {
     Err(errors.lines().find(|line| !line.trim().is_empty()).unwrap_or("查詢失敗").trim().to_owned())
 }
 
-/// `directory`（repo 或 worktree）裡 `branch` 最近的一個 MR
+/// `directory`（repo 或 worktree）裡 `branch` 最近的一個 MR；只問 `hosts` 裡在用的
 #[must_use]
-pub fn lookup(directory: &Path, branch: &str) -> Option<MergeRequest> {
+pub fn lookup(directory: &Path, branch: &str, hosts: Hosts) -> Option<MergeRequest> {
     if branch.is_empty() {
         return None;
     }
     let address = remote::web_url(directory).ok().flatten();
-    candidates(address.as_deref()).iter().find_map(|forge| match forge {
+    candidates(address.as_deref()).iter().filter(|forge| hosts.has(**forge)).find_map(|forge| match forge {
         Forge::GitHub => parse(&run(github(directory, branch)).ok()?),
         Forge::GitLab => gitlab::parse(&run(gitlab::command(directory, branch)).ok()?),
     })

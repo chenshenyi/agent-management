@@ -155,7 +155,7 @@ mod tests {
         };
         assert_eq!(ids("我的", ""), ["todo"]);
         assert_eq!(ids("", "常用"), ["todo"]);
-        assert_eq!(ids("連網", "PULL"), ["mr"]);
+        assert_eq!(ids("連網", "PULL"), ["mr", "github"]);
         assert!(!ids("規劃", "").contains(&"todo"), "預設的 tag 被取代");
         assert!(all_tags(&tags).contains("常用"));
         assert_eq!(parse_tags(" "), Vec::<String>::new());

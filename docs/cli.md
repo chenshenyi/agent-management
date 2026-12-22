@@ -53,7 +53,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 某個資料夾的設定（點側欄的資料夾或 repo） | `config --dir <資料夾> list｜get｜set｜unset`（`--dir` 要在子命令前面） | `source` 是 `預設`、`全域` 或資料夾 |
 | 設定頁的「逐層」檢視：每個設定在全域與每一層父層資料夾疊上去之後的值 | `config [--dir <資料夾>] table` | `{columns, rows: [{key, label, cells: [{values, own}]}]}`（`own` 是那一層自己設的；欄是全域、加入側欄的資料夾（含）以下每一層、再往上有設定檔的層） |
 | 信任不是本程式寫的資料夾設定檔 | `config --dir <資料夾> trust [--yes]`（沒帶 `--yes` 只顯示內容，結束碼 3） | |
-| 設定的 Plugins 底下三頁（核心 plugin、語法上色、主題）：清單、依 tag 篩選、搜尋 | `plugin list [--kind core｜highlight｜theme] [--tag <tag>] [--search <字>]` | `[{id, title, description, tags, lines, settings, sources}]` |
+| 設定的 Plugins 底下四頁（核心 plugin、Git 倉庫、語法上色、主題）：清單、依 tag 篩選、搜尋 | `plugin list [--kind core｜hosting｜highlight｜theme] [--tag <tag>] [--search <字>]` | `[{id, title, description, tags, lines, settings, sources}]` |
 | 設定的「主題」分頁：列出、換、看全部顏色 | `theme list｜use <名稱>｜show [名稱]` | `list`：`[{name, title, current}]`；`show`：`{name, dark, light}` |
 | 一個 plugin 的頁面 | `plugin show <id>` | 同上的一筆 |
 | 移除、加回（清單上勾幾個一起做） | `plugin disable <id>…`、`plugin enable <id>…`（移除的功能，它的命令結束碼 3） | |

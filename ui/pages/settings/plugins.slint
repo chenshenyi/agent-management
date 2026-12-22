@@ -110,7 +110,7 @@ export component PluginsSection inherits VerticalLayout {
         }
     }
     if Settings.plugin.id == "": Subheading {
-        text: Settings.section == "highlight" ? "裝好的語言" : "可以移除或換掉的功能與市集裝的 plugin";
+        text: Settings.section == "highlight" ? "裝好的語言" : Settings.section == "hosting" ? "要查哪幾家的 MR 與 issue" : "可以移除或換掉的功能與市集裝的 plugin";
     }
     // 勾幾個一起移除或加回
     if Settings.plugin.id == "" && Settings.plugins.length > 0: HorizontalLayout {

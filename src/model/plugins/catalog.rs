@@ -24,7 +24,7 @@ const fn plugin(
     Plugin { id, title, description, tags, sources, requires: &[] }
 }
 
-pub const PLUGINS: [Plugin; 24] = [
+pub const PLUGINS: [Plugin; 26] = [
     plugin(
         "agent",
         "背景執行",
@@ -197,24 +197,28 @@ pub const PLUGINS: [Plugin; 24] = [
         "GitHub／GitLab MR",
         "側欄卡片顯示分支的 pull request／merge request",
         &["左側欄", "git", "連網"],
-        &[
-            "crates/features/forge/src/lib.rs",
-            "crates/features/forge/src/gitlab.rs",
-            "crates/features/forge/src/cards.rs",
-        ],
+        &["crates/features/forge/src/lib.rs", "crates/features/forge/src/cards.rs"],
     ),
     plugin(
         "forge",
         "MR 與 issue 分頁",
         "右側欄看目前分支的 MR 狀況、開啟中的 MR 與 issue（GitHub／GitLab）",
         &["右側欄", "git", "連網"],
-        &[
-            "crates/features/forge/src/board/mod.rs",
-            "crates/features/forge/src/board/github.rs",
-            "crates/features/forge/src/board/gitlab.rs",
-            "src/gui/addons/tabs/forge.rs",
-            "src/cli/work/forge.rs",
-        ],
+        &["crates/features/forge/src/board/mod.rs", "src/gui/addons/tabs/forge.rs", "src/cli/work/forge.rs"],
+    ),
+    plugin(
+        "github",
+        "GitHub",
+        "用已登入的 gh 查 pull request 與 issue；移除後卡片、MR 分頁與命令列都不問它",
+        &["git", "連網"],
+        &["crates/features/forge/src/board/github.rs"],
+    ),
+    plugin(
+        "gitlab",
+        "GitLab",
+        "用已登入的 glab 查 merge request 與 issue；移除後卡片、MR 分頁與命令列都不問它",
+        &["git", "連網"],
+        &["crates/features/forge/src/gitlab.rs", "crates/features/forge/src/board/gitlab.rs"],
     ),
     plugin(
         "tracking",

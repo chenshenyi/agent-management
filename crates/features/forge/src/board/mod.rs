@@ -10,7 +10,7 @@ use am_git::remote;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::{Forge, candidates};
+use crate::{Forge, Hosts, candidates};
 
 /// 清單最多列幾筆
 pub const LIMIT: usize = 30;
@@ -65,15 +65,20 @@ fn array(json: &str) -> Result<Vec<Value>, String> {
     serde_json::from_str(json).map_err(|error| format!("看不懂回傳的內容：{error}"))
 }
 
-/// 查 `directory` 這個 repo；`branch` 空的就不查目前分支
+/// 查 `directory` 這個 repo，只問 `hosts` 裡在用的；`branch` 空的就不查目前分支
 ///
 /// # Errors
 ///
-/// `gh`／`glab` 沒安裝、沒登入、沒有對應的 remote 或連不上。
-pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
+/// 對應的那一家停用了、`gh`／`glab` 沒安裝、沒登入、沒有對應的 remote 或連不上。
+pub fn fetch(directory: &Path, branch: &str, hosts: Hosts) -> Result<Board, String> {
     let address = remote::web_url(directory).ok().flatten().ok_or("這個資料夾沒有認得的 git remote")?;
+    let possible = candidates(Some(&address));
+    if !possible.iter().any(|forge| hosts.has(*forge)) {
+        let names: Vec<&str> = possible.iter().map(|forge| forge.name()).collect();
+        return Err(format!("{} 已移除；到設定的「Git 倉庫」加回來", names.join("、")));
+    }
     let mut failures = Vec::new();
-    for forge in candidates(Some(&address)) {
+    for forge in possible.iter().filter(|forge| hosts.has(**forge)) {
         let found = match forge {
             Forge::GitHub => github::fetch(directory, branch),
             Forge::GitLab => gitlab::fetch(directory, branch),
@@ -83,5 +88,6 @@ pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
             Err(problem) => failures.push(problem),
         }
     }
+    failures.push("需要安裝並登入 gh（GitHub）或 glab（GitLab）。".to_owned());
     Err(failures.join("\n"))
 }

@@ -106,7 +106,7 @@ fn list(context: &Context, output: Output, tag: Option<&str>, search: Option<&st
     let tags = &context.config.plugins.tags;
     let (wanted, search) = (tag.unwrap_or_default(), search.unwrap_or_default());
     let mut found = filtered(tags, wanted, search);
-    found.retain(|_| kind.is_none_or(|one| one == Kind::Core));
+    found.retain(|one| kind.is_none_or(|only| only == Kind::of_builtin(one.plugin.id)));
     let query = search.trim().to_lowercase();
     let external: Vec<installer::Installed> = installer::installed(context)
         .into_iter()

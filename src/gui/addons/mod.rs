@@ -25,6 +25,7 @@ use super::settings;
 use super::ui::{AppWindow, Extra, ExtraAction, Inspector, System};
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, Installed, Pool, Preview};
+use am_forge::SharedHosts;
 use am_market::external::Extension;
 use am_plugin::{Method, Query, Response, Target};
 
@@ -48,6 +49,8 @@ enum Done {
 pub struct State {
     results: (Sender<Done>, Receiver<Done>),
     builtins: host::Builtins,
+    /// 要問哪幾家代管服務；跟查 MR 的內建 plugin 共用
+    hosts: SharedHosts,
     /// 上次問的時間；問的期間不重問
     asked: RefCell<BTreeMap<(String, Method), Instant>>,
     busy: RefCell<BTreeSet<(String, Method)>>,
@@ -84,9 +87,12 @@ impl State {
     }
 
     pub fn new(context: &Context) -> Self {
+        let hosts = SharedHosts::default();
+        hosts.set(market::hosts(&context.config));
         Self {
             results: mpsc::channel(),
-            builtins: host::Builtins::new(context),
+            builtins: host::Builtins::new(context, &hosts),
+            hosts,
             asked: RefCell::default(),
             busy: RefCell::default(),
             statuses: RefCell::default(),
@@ -192,6 +198,18 @@ fn installed(gui: &Gui) -> Vec<Installed> {
 }
 
 /// 約每秒一次：該問的 plugin 問一下，停用或解除安裝的拿掉
+/// 停用或加回 GitHub、GitLab：卡片與「MR」分頁馬上照新的重查，不等下一輪
+pub fn apply_hosts(gui: &Gui) {
+    let hosts = market::hosts(&gui.context.borrow().config);
+    if !gui.addons.hosts.set(hosts) {
+        return;
+    }
+    gui.addons.asked.borrow_mut().remove(&("mr".to_owned(), Method::Card));
+    if gui.window.upgrade().is_some_and(|window| window.global::<Inspector<'_>>().get_external_tab() == "forge") {
+        tab::refresh(gui, None, None);
+    }
+}
+
 pub fn poll(gui: &Gui) {
     tab::buttons(gui);
     let all = installed(gui);

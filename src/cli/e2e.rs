@@ -108,4 +108,27 @@ mod end_to_end {
         let config = fs::read_to_string(root.path().join("config/agent-management/config.toml")).unwrap();
         assert!(!config.contains("lang-"), "{config}");
     }
+
+    #[test]
+    fn github_and_gitlab_are_managed_on_their_own() {
+        let root = TempDir::new().unwrap();
+        let repository = root.path().join("project");
+        fs::create_dir_all(&repository).unwrap();
+        let dir = repository.to_str().unwrap();
+        for arguments in [&["init", "-q"][..], &["remote", "add", "origin", "https://gitlab.example.com/a/b.git"]] {
+            assert!(Command::new("git").arg("-C").arg(dir).args(arguments).status().unwrap().success());
+        }
+        let hosting = || {
+            let listed = json(root.path(), &["plugin", "list", "--kind", "hosting", "--json"]);
+            let all = listed.as_array().unwrap().iter();
+            all.map(|one| (one["id"].as_str().unwrap().to_owned(), one["enabled"] == true)).collect::<Vec<_>>()
+        };
+        assert_eq!(hosting(), [("github".to_owned(), true), ("gitlab".to_owned(), true)]);
+        assert!(run(root.path(), &["plugin", "disable", "gitlab"]).status.success());
+        assert_eq!(hosting(), [("github".to_owned(), true), ("gitlab".to_owned(), false)]);
+        // 這個 repo 在 GitLab：直接說被移除，不會改去問 GitHub
+        let refused = run(root.path(), &["forge", "--dir", dir]);
+        let stderr = String::from_utf8_lossy(&refused.stderr);
+        assert!(!refused.status.success() && stderr.contains("GitLab 已移除"), "{stderr}");
+    }
 }

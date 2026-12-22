@@ -91,7 +91,7 @@ export component SettingsPage inherits Rectangle {
                     section: Settings.section;
                 }
                 // 主題頁平常是主題清單；打開某個主題 plugin 時跟另外兩頁一樣是它的詳細頁
-                if Settings.section == "core" || Settings.section == "highlight" || (Settings.section == "theme" && Settings.plugin.id != ""): PluginsSection { }
+                if Settings.section == "core" || Settings.section == "hosting" || Settings.section == "highlight" || (Settings.section == "theme" && Settings.plugin.id != ""): PluginsSection { }
                 if Settings.section == "market": MarketSection { }
                 if Settings.section == "theme" && Settings.plugin.id == "": ThemesSection { }
 

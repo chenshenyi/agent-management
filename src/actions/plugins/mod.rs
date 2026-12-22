@@ -17,15 +17,26 @@ pub use store::{Installed, by_name, changed_marker, installed, installed_size, m
 use super::Context;
 use crate::model::plugins;
 use crate::model::settings::{DISABLED, change};
-use crate::system::config::apply;
+use crate::system::config::{Config, apply};
 use am_core::problem::{Outcome, Problem};
+use am_forge::Hosts;
 use am_market::external::Extension;
 
-/// 設定裡 Plugins 底下的三個分頁；每個 plugin 歸其中一個
+const GITHUB: &str = "github";
+const GITLAB: &str = "gitlab";
+
+/// 查 MR 與 issue 時要問哪幾家
+pub fn hosts(config: &Config) -> Hosts {
+    Hosts { github: config.enabled(GITHUB), gitlab: config.enabled(GITLAB) }
+}
+
+/// 設定裡 Plugins 底下的分頁；每個 plugin 歸其中一個
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Kind {
     /// 內建功能與一般的市集 plugin
     Core,
+    /// 代管 git 倉庫的服務：GitHub、GitLab
+    Hosting,
     /// 語法上色的語言
     Highlight,
     /// 主題
@@ -33,12 +44,13 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Self; 3] = [Self::Core, Self::Highlight, Self::Theme];
+    pub const ALL: [Self; 4] = [Self::Core, Self::Hosting, Self::Highlight, Self::Theme];
 
     /// 分頁的代號
     pub const fn page(self) -> &'static str {
         match self {
             Self::Core => "core",
+            Self::Hosting => "hosting",
             Self::Highlight => "highlight",
             Self::Theme => "theme",
         }
@@ -47,6 +59,7 @@ impl Kind {
     pub const fn title(self) -> &'static str {
         match self {
             Self::Core => "核心 plugin",
+            Self::Hosting => "Git 倉庫",
             Self::Highlight => "語法上色",
             Self::Theme => "主題",
         }
@@ -70,9 +83,14 @@ impl Kind {
         }
     }
 
-    /// 內建的都算核心
+    /// 內建的
+    pub fn of_builtin(id: &str) -> Self {
+        if [GITHUB, GITLAB].contains(&id) { Self::Hosting } else { Self::Core }
+    }
+
+    /// 內建或裝好的
     pub fn of_id(context: &Context, id: &str) -> Self {
-        by_name(context).get(id).map_or(Self::Core, |one| Self::of(&one.manifest.contributes))
+        by_name(context).get(id).map_or_else(|| Self::of_builtin(id), |one| Self::of(&one.manifest.contributes))
     }
 }
 

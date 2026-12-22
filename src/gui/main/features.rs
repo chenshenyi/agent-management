@@ -29,6 +29,7 @@ pub fn apply(gui: &Gui) {
     features.set_markdown(markdown);
     features.set_usage(usage);
     features.set_forge(forge);
+    addons::apply_hosts(gui);
     if !awake {
         // 移除後放開 `caffeinate`
         addons::act(gui, "awake", "off");

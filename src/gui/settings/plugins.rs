@@ -79,7 +79,7 @@ pub fn filter(gui: &Gui, window: &AppWindow) {
         matches(&[&manifest.name, &manifest.title, &manifest.description], own, &tag, &query)
     });
     let mut builtin = filtered(&plugins.tags, &tag, &search);
-    builtin.retain(|_| page.as_str() == Kind::Core.page());
+    builtin.retain(|one| page.as_str() == Kind::of_builtin(one.plugin.id).page());
     let (optional, core): (Vec<Entry>, Vec<Entry>) = builtin.into_iter().partition(|one| removable(one.plugin.id));
     // 重列之後勾選留著；篩掉看不見的不算，才不會移除到沒看到的
     let picked = picked(&settings);
