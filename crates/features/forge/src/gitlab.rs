@@ -11,14 +11,22 @@ use crate::{Forge, MergeRequest, MrState};
 
 /// `directory` 裡查 `branch` 最近一個 merge request 的命令；主機與專案由 `glab` 照 git remote 決定
 pub fn command(directory: &Path, branch: &str) -> Command {
-    let mut command = paths::command("glab");
+    let mut command = tool(directory);
+    command.args(["mr", "list", "--source-branch", branch, "--all", "--per-page", "1"]).args([
+        "--order",
+        "created_at",
+        "--sort",
+        "desc",
+        "--output",
+        "json",
+    ]);
     command
-        .args(["mr", "list", "--source-branch", branch, "--all", "--per-page", "1"])
-        .args(["--order", "created_at", "--sort", "desc", "--output", "json"])
-        .current_dir(directory)
-        .env("GLAB_NO_PROMPT", "1")
-        .env("GLAB_CHECK_UPDATE", "false")
-        .env("NO_COLOR", "1");
+}
+
+/// 在 `directory` 裡跑、不會停下來問話的 `glab`
+pub fn tool(directory: &Path) -> Command {
+    let mut command = paths::command("glab");
+    command.current_dir(directory).env("GLAB_NO_PROMPT", "1").env("GLAB_CHECK_UPDATE", "false").env("NO_COLOR", "1");
     command
 }
 

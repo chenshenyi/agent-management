@@ -24,7 +24,7 @@ const fn plugin(
     Plugin { id, title, description, tags, sources, requires: &[] }
 }
 
-pub const PLUGINS: [Plugin; 23] = [
+pub const PLUGINS: [Plugin; 24] = [
     plugin(
         "agent",
         "背景執行",
@@ -201,6 +201,19 @@ pub const PLUGINS: [Plugin; 23] = [
             "crates/features/forge/src/lib.rs",
             "crates/features/forge/src/gitlab.rs",
             "crates/features/forge/src/cards.rs",
+        ],
+    ),
+    plugin(
+        "forge",
+        "MR 與 issue 分頁",
+        "右側欄看目前分支的 MR 狀況、開啟中的 MR 與 issue（GitHub／GitLab）",
+        &["右側欄", "git", "連網"],
+        &[
+            "crates/features/forge/src/board/mod.rs",
+            "crates/features/forge/src/board/github.rs",
+            "crates/features/forge/src/board/gitlab.rs",
+            "src/gui/addons/tabs/forge.rs",
+            "src/cli/work/forge.rs",
         ],
     ),
     plugin(

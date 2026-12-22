@@ -10,6 +10,8 @@ publish = false
 [dependencies]
 # plugin 的介面與資料型別
 am-plugin = { path = "../../plugin-api", version = "0.1.0" }
+# 總覽資料給命令列輸出
+serde = { version = "1.0.230", features = ["derive"] }
 # JSON
 serde_json = "1.0.157"
 # 讀 remote 的網址，決定問 GitHub 還是 GitLab

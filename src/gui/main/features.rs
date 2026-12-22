@@ -11,11 +11,12 @@ pub fn apply(gui: &Gui) {
     };
     let (flags, awake) = {
         let config = &gui.context.borrow().config;
-        let flags = ["files", "search", "git", "ai-commit", "todo", "snapshots", "past", "quote", "markdown", "usage"]
-            .map(|id| config.enabled(id));
+        let flags =
+            ["files", "search", "git", "ai-commit", "todo", "snapshots", "past", "quote", "markdown", "usage", "forge"]
+                .map(|id| config.enabled(id));
         (flags, config.enabled("awake"))
     };
-    let [files, search, git, ai_commit, todo, snapshots, past, quote, markdown, usage] = flags;
+    let [files, search, git, ai_commit, todo, snapshots, past, quote, markdown, usage, forge] = flags;
     let features = window.global::<Features<'_>>();
     features.set_files(files);
     features.set_search(search);
@@ -27,6 +28,7 @@ pub fn apply(gui: &Gui) {
     features.set_quote(quote);
     features.set_markdown(markdown);
     features.set_usage(usage);
+    features.set_forge(forge);
     if !awake {
         // 移除後放開 `caffeinate`
         addons::act(gui, "awake", "off");

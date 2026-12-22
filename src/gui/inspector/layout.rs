@@ -71,6 +71,7 @@ const fn plugin_tab(tab: Tab) -> &'static str {
         Tab::Search => "search",
         Tab::Git => "git",
         Tab::Todo => "todo",
+        Tab::Forge => "forge",
         Tab::Snapshots => "snapshots",
     }
 }

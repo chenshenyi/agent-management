@@ -238,6 +238,7 @@ dependencies = [
  "am-core",
  "am-git",
  "am-plugin",
+ "serde",
  "serde_json",
 ]
 

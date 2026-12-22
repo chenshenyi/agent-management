@@ -197,6 +197,14 @@ export component TitleBar inherits Rectangle {
                                     Inspector.external-select("git");
                                 }
                             }
+                            if Features.forge: TabButton {
+                                icon: @image-url("../icons/external.svg");
+                                text: "MR";
+                                checked: Inspector.external-tab == "forge";
+                                clicked => {
+                                    Inspector.external-select("forge");
+                                }
+                            }
                             if Features.todo: TabButton {
                                 icon: @image-url("../icons/todo.svg");
                                 text: "待辦";

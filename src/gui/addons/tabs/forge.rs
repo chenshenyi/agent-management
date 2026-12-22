@@ -1,0 +1,191 @@
+//! 內建的「MR」分頁：目前分支的 MR 狀況、開啟中的 MR 與 issue。點一列用瀏覽器打開。
+//! 查詢要連網，所以在背景抓、記著，分頁先畫手上有的。
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::actions::inspect::{self, Target};
+use am_forge::board::{self, Board, Entry};
+use am_git::changes;
+use am_plugin::{Action, Method, Plugin, Query, Response, TabRow};
+
+const INTERVAL: Duration = Duration::from_secs(30);
+/// 查到的結果多久後重查
+const FRESH: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Default)]
+struct Slot {
+    loading: bool,
+    at: Option<Instant>,
+    found: Option<Result<Board, String>>,
+}
+
+type Slots = Arc<Mutex<HashMap<PathBuf, Slot>>>;
+
+#[derive(Debug, Default)]
+pub struct Forge {
+    slots: Slots,
+}
+
+fn heading(text: &str) -> TabRow {
+    TabRow { text: text.to_owned(), strong: true, ..TabRow::default() }
+}
+
+fn muted(text: &str) -> TabRow {
+    TabRow { text: text.to_owned(), depth: 1, tone: "muted".to_owned(), ..TabRow::default() }
+}
+
+/// 列的代號是網址：點了就打開它
+fn entry(one: &Entry, depth: u32) -> TabRow {
+    TabRow {
+        id: one.url.clone(),
+        text: format!("{} {}", one.reference, one.title),
+        detail: one.note.clone(),
+        tone: one.tone.to_owned(),
+        depth,
+        ..TabRow::default()
+    }
+}
+
+fn rows(board: &Board) -> Vec<TabRow> {
+    let mut found = vec![heading(&format!("目前分支 {}", board.branch))];
+    if let Some(current) = &board.current {
+        found.push(entry(&current.request, 1));
+        found.extend(current.facts.iter().map(|one| TabRow {
+            id: current.request.url.clone(),
+            text: one.text.clone(),
+            tone: one.tone.to_owned(),
+            depth: 2,
+            ..TabRow::default()
+        }));
+        if !current.closes.is_empty() {
+            found.push(TabRow { depth: 2, ..muted("合併後會關掉") });
+            found.extend(current.closes.iter().map(|one| entry(one, 2)));
+        }
+    } else {
+        found.push(muted("這個分支沒有 MR"));
+    }
+    for (title, list) in [("開啟中的 MR", &board.requests), ("開啟中的 issue", &board.issues)] {
+        found.push(heading(&format!("{title}（{}）", list.len())));
+        found.extend(list.iter().map(|one| entry(one, 1)));
+    }
+    found
+}
+
+impl Forge {
+    /// 沒查過或放太久就丟到背景查
+    fn refresh(&self, directory: &Path, force: bool) {
+        let mut slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
+        let slot = slots.entry(directory.to_path_buf()).or_default();
+        if slot.loading || (!force && slot.at.is_some_and(|at| at.elapsed() < FRESH)) {
+            return;
+        }
+        slot.loading = true;
+        drop(slots);
+        let shared = Arc::clone(&self.slots);
+        let directory = directory.to_path_buf();
+        drop(thread::spawn(move || {
+            let found = Target::open(&directory)
+                .map_err(|problem| problem.to_string())
+                .and_then(|target| target.top.ok_or_else(|| "這裡不是 git repo".to_owned()))
+                .and_then(|top| board::fetch(&top, &changes::branch(&top)));
+            let done = Slot { loading: false, at: Some(Instant::now()), found: Some(found) };
+            shared.lock().unwrap_or_else(PoisonError::into_inner).insert(directory, done);
+        }));
+    }
+
+    fn show(&self, directory: &Path) -> Response {
+        let (pending, found) = self
+            .slots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(directory)
+            .map_or((false, None), |slot| (slot.loading, slot.found.clone()));
+        let (rows, mut lines) = match found {
+            Some(Ok(board)) => (rows(&board), board.problems),
+            Some(Err(problem)) => {
+                (Vec::new(), vec![problem, "需要安裝並登入 gh（GitHub）或 glab（GitLab）。".to_owned()])
+            }
+            None => (Vec::new(), Vec::new()),
+        };
+        if pending {
+            lines.push("讀取中…".to_owned());
+        }
+        let button = |id: &str, title: &str, icon: &str| Action {
+            id: id.to_owned(),
+            title: title.to_owned(),
+            icon: icon.to_owned(),
+            ..Action::default()
+        };
+        let toggles = vec![button("web", "在網頁上開 repo", "external"), button("refresh", "重新整理", "refresh")];
+        Response { rows, lines, toggles, pending, ..Response::default() }
+    }
+}
+
+impl Plugin for Forge {
+    fn interval(&self) -> Duration {
+        INTERVAL
+    }
+
+    fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
+        if method != Method::Tab {
+            return Ok(Response::default());
+        }
+        let directory = query.directory.clone().ok_or_else(|| "沒有選到資料夾".to_owned())?;
+        let action = query.action.as_deref();
+        let opened = match (action, query.item.as_deref()) {
+            (Some("web"), _) => Target::open(&directory)
+                .and_then(|target| inspect::remote(&target))
+                .and_then(|url| inspect::open_url(&url)),
+            (None, Some(url)) if url.starts_with("https://") || url.starts_with("http://") => inspect::open_url(url),
+            _ => Ok(()),
+        };
+        self.refresh(&directory, action == Some("refresh"));
+        let mut response = self.show(&directory);
+        response.message = opened.err().map_or_else(String::new, |problem| problem.to_string());
+        Ok(response)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use am_forge::board::{Board, Current, Entry, Fact};
+
+    use super::rows;
+
+    #[test]
+    fn lays_out_the_current_branch_then_the_open_lists() {
+        let entry = |reference: &str| Entry {
+            reference: reference.to_owned(),
+            title: "t".to_owned(),
+            url: format!("https://x/{reference}"),
+            ..Entry::default()
+        };
+        let board = Board {
+            branch: "b".to_owned(),
+            current: Some(Current {
+                request: entry("#1"),
+                facts: vec![Fact { text: "檢查：1 項通過".to_owned(), tone: "success" }],
+                closes: vec![entry("#2")],
+            }),
+            issues: vec![entry("#2")],
+            ..Board::default()
+        };
+        let shown: Vec<(u32, String)> = rows(&board).into_iter().map(|row| (row.depth, row.text)).collect();
+        let expected = [
+            (0, "目前分支 b"),
+            (1, "#1 t"),
+            (2, "檢查：1 項通過"),
+            (2, "合併後會關掉"),
+            (2, "#2 t"),
+            (0, "開啟中的 MR（0）"),
+            (0, "開啟中的 issue（1）"),
+            (1, "#2 t"),
+        ];
+        assert_eq!(shown, expected.map(|(depth, text)| (depth, text.to_owned())));
+        assert!(rows(&Board::default()).iter().any(|row| row.text == "這個分支沒有 MR"));
+    }
+}

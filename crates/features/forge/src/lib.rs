@@ -1,13 +1,14 @@
 //! 分支對應的 MR：GitHub 的 pull request 用使用者已經登入的 `gh`、GitLab 的 merge request 用 `glab`，唯讀查詢。
 //! 沒裝、沒登入、沒有對應的 remote、連不上都當作沒有，不報錯。
 
+pub mod board;
 pub mod cards;
 mod gitlab;
 
-use std::io::Read as _;
+use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -108,34 +109,58 @@ fn candidates(remote: Option<&str>) -> &'static [Forge] {
     }
 }
 
-fn github(directory: &Path, branch: &str) -> Command {
+/// 在 `directory` 裡跑、不會停下來問話的 `gh`
+fn gh(directory: &Path) -> Command {
     let mut command = paths::command("gh");
-    command
-        .args(["pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", "number,state,isDraft,url"])
-        .current_dir(directory)
-        .env("GH_PROMPT_DISABLED", "1")
-        .env("GH_NO_UPDATE_NOTIFIER", "1");
+    command.current_dir(directory).env("GH_PROMPT_DISABLED", "1").env("GH_NO_UPDATE_NOTIFIER", "1");
     command
 }
 
-/// 跑一次查詢，最多等 [`TIMEOUT`]；失敗是 `None`
-fn output(mut command: Command) -> Option<String> {
-    let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+fn github(directory: &Path, branch: &str) -> Command {
+    let mut command = gh(directory);
+    command.args(["pr", "list", "--head", branch, "--state", "all", "--limit", "1"]);
+    command.args(["--json", "number,state,isDraft,url"]);
+    command
+}
+
+/// 在另一個執行緒讀完：輸出超過管線緩衝區時，不邊讀的話子行程會卡住
+fn drain(pipe: Option<impl Read + Send + 'static>) -> JoinHandle<String> {
+    thread::spawn(move || {
+        let mut found = String::new();
+        if let Some(mut pipe) = pipe {
+            drop(pipe.read_to_string(&mut found));
+        }
+        found
+    })
+}
+
+/// 跑一次查詢，最多等 [`TIMEOUT`]；失敗回傳原因（錯誤輸出的第一行）
+fn run(mut command: Command) -> Result<String, String> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("執行不了（沒安裝？）：{error}"))?;
+    let output = drain(child.stdout.take());
+    let errors = drain(child.stderr.take());
     let started = Instant::now();
     let status = loop {
-        match child.try_wait().ok()? {
+        match child.try_wait().map_err(|error| error.to_string())? {
             Some(status) => break status,
             None if started.elapsed() >= TIMEOUT => {
                 drop(child.kill());
                 drop(child.wait());
-                return None;
+                return Err("太久沒有回應".to_owned());
             }
             None => thread::sleep(STEP),
         }
     };
-    let mut found = String::new();
-    child.stdout.take()?.read_to_string(&mut found).ok()?;
-    status.success().then_some(found)
+    if status.success() {
+        return output.join().map_err(|_panic| "讀不到輸出".to_owned());
+    }
+    let errors = errors.join().unwrap_or_default();
+    Err(errors.lines().find(|line| !line.trim().is_empty()).unwrap_or("查詢失敗").trim().to_owned())
 }
 
 /// `directory`（repo 或 worktree）裡 `branch` 最近的一個 MR
@@ -146,8 +171,8 @@ pub fn lookup(directory: &Path, branch: &str) -> Option<MergeRequest> {
     }
     let address = remote::web_url(directory).ok().flatten();
     candidates(address.as_deref()).iter().find_map(|forge| match forge {
-        Forge::GitHub => parse(&output(github(directory, branch))?),
-        Forge::GitLab => gitlab::parse(&output(gitlab::command(directory, branch))?),
+        Forge::GitHub => parse(&run(github(directory, branch)).ok()?),
+        Forge::GitLab => gitlab::parse(&run(gitlab::command(directory, branch)).ok()?),
     })
 }
 
