@@ -15,11 +15,21 @@ struct Pair {
     minimum: f64,
 }
 
+const CODE: [&str; 7] = [
+    "syntax-keyword",
+    "syntax-text",
+    "syntax-comment",
+    "syntax-number",
+    "syntax-type",
+    "syntax-function",
+    "inline-code",
+];
+
 const fn pair(foreground: &'static str, layer: Option<&'static str>, ground: &'static str, minimum: f64) -> Pair {
     Pair { foreground, layer, ground, minimum }
 }
 
-/// 內文 4.5；次要文字、重點色上的字與連結 3（按鈕與標籤的字是粗體的小字，WCAG 對大字與介面元件的標準是 3）
+/// 內文 4.5；次要文字、重點色上的字與連結、程式碼與狀態 3（按鈕與標籤的字是粗體的小字，WCAG 對大字與介面元件的標準是 3）
 fn pairs() -> Vec<Pair> {
     let mut all = Vec::new();
     for ground in ["window", "sidebar", "card", "control"] {
@@ -31,6 +41,13 @@ fn pairs() -> Vec<Pair> {
         all.push(pair("link", None, ground, 3.0));
     }
     all.push(pair("on-accent", None, "accent", 3.0));
+    // 程式碼與狀態（git 的字母、成功失敗）
+    for ground in ["window", "card", "field"] {
+        all.extend(CODE.map(|name| pair(name, None, ground, 3.0)));
+    }
+    for ground in ["window", "sidebar", "card", "field"] {
+        all.extend(["success", "warning", "danger"].map(|name| pair(name, None, ground, 3.0)));
+    }
     all
 }
 
@@ -94,6 +111,10 @@ pub fn problems(theme: &Theme) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::env;
+    use std::fs;
+    use std::path::PathBuf;
+
     use super::{problems, ratio};
     use crate::Theme;
 
@@ -115,6 +136,24 @@ mod tests {
     #[test]
     fn the_default_theme_passes() {
         assert_eq!(problems(&Theme::builtin()), Vec::<String>::new());
+    }
+
+    /// `AM_LOCALES` 指到 plugin repo 的 `plugins/` 時，市集的主題也要過
+    #[test]
+    fn the_themes_in_the_marketplace_pass() {
+        let Some(root) = env::var_os("AM_LOCALES").map(PathBuf::from) else {
+            return;
+        };
+        let mut seen = 0;
+        for entry in fs::read_dir(root).unwrap() {
+            let Ok(text) = fs::read_to_string(entry.unwrap().path().join("theme.toml")) else {
+                continue;
+            };
+            let theme = Theme::parse(&text).unwrap().over(&Theme::builtin());
+            assert_eq!(problems(&theme), Vec::<String>::new(), "{}", theme.name);
+            seen += 1;
+        }
+        assert!(seen > 0, "no theme was checked");
     }
 
     #[test]
