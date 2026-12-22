@@ -5,11 +5,11 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
-use slint::ComponentHandle as _;
-use slint::platform::{Key, WindowEvent};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle as _, LogicalPosition, ModelRc, VecModel};
 
 use super::window;
-use crate::gui::ui::{AppWindow, Detail};
+use crate::gui::ui::{AppWindow, Detail, QueuedMessage};
 
 fn show(window: &AppWindow, id: &str, in_terminal: bool) {
     window.set_detail(Detail { id: id.into(), in_terminal, ..Detail::default() });
@@ -87,4 +87,19 @@ fn a_held_queue_is_only_sent_with_the_button() {
         .unwrap();
     button.invoke_accessible_default_action();
     assert_eq!(released.get(), 1);
+    // 輸入框空著時，送出鈕只有沒暫停時才接著送排隊的
+    let sent = Rc::new(Cell::new(0));
+    let seen = Rc::clone(&sent);
+    window.on_send(move |_| seen.set(seen.get() + 1));
+    for (queue_held, expected) in [(true, 0), (false, 1)] {
+        let queued = ModelRc::new(VecModel::from(vec![QueuedMessage::default()]));
+        window.set_detail(Detail { id: "a".into(), queue_held, queued, ..Detail::default() });
+        let place = ElementHandle::find_by_element_id(&window, "DetailPane::send-touch").next().unwrap();
+        let (corner, size) = (place.absolute_position(), place.size());
+        let position = LogicalPosition::new(corner.x + size.width / 2.0, corner.y + size.height / 2.0);
+        let left = PointerEventButton::Left;
+        window.window().dispatch_event(WindowEvent::PointerPressed { position, button: left });
+        window.window().dispatch_event(WindowEvent::PointerReleased { position, button: left });
+        assert_eq!(sent.get(), expected, "held: {queue_held}");
+    }
 }

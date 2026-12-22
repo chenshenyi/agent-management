@@ -125,7 +125,7 @@ export component DetailPane inherits Rectangle {
     }
     // 開在終端機時不能送；背景執行中送的會排隊
     private property <bool> open: !detail.in-terminal;
-    private property <bool> resumable: !detail.running && detail.queued.length > 0;
+    private property <bool> resumable: !detail.running && detail.queued.length > 0 && !detail.queue-held;
     private property <bool> working: detail.running || root.sending;
 
     // 回覆與輸入框同寬；視窗再寬也不讓一行字拉太長
