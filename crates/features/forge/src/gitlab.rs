@@ -1,0 +1,65 @@
+//! GitLab 的 merge request：用使用者已經登入的 `glab` 唯讀查詢。
+
+use std::path::Path;
+use std::process::Command;
+
+use serde_json::Value;
+
+use am_core::paths;
+
+use crate::{Forge, MergeRequest, MrState};
+
+/// `directory` 裡查 `branch` 最近一個 merge request 的命令；主機與專案由 `glab` 照 git remote 決定
+pub fn command(directory: &Path, branch: &str) -> Command {
+    let mut command = paths::command("glab");
+    command
+        .args(["mr", "list", "--source-branch", branch, "--all", "--per-page", "1"])
+        .args(["--order", "created_at", "--sort", "desc", "--output", "json"])
+        .current_dir(directory)
+        .env("GLAB_NO_PROMPT", "1")
+        .env("GLAB_CHECK_UPDATE", "false")
+        .env("NO_COLOR", "1");
+    command
+}
+
+/// 解析 `glab mr list --output json` 的輸出（GitLab API 的 merge request 陣列），取第一筆
+pub fn parse(json: &str) -> Option<MergeRequest> {
+    let listed: Value = serde_json::from_str(json).ok()?;
+    let first = listed.as_array()?.first()?;
+    let draft = first.get("draft").and_then(Value::as_bool).unwrap_or(false);
+    let state = match first.get("state")?.as_str()? {
+        "opened" | "locked" if draft => MrState::Draft,
+        "opened" | "locked" => MrState::Open,
+        "merged" => MrState::Merged,
+        _ => MrState::Closed,
+    };
+    Some(MergeRequest {
+        forge: Forge::GitLab,
+        number: first.get("iid")?.as_u64()?,
+        state,
+        url: first.get("web_url").and_then(Value::as_str).unwrap_or_default().to_owned(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+    use crate::{Forge, MrState};
+
+    #[test]
+    fn reads_the_first_merge_request() {
+        for (state, draft, expected) in [
+            ("opened", false, MrState::Open),
+            ("opened", true, MrState::Draft),
+            ("locked", false, MrState::Open),
+            ("merged", false, MrState::Merged),
+            ("closed", true, MrState::Closed),
+        ] {
+            let json = format!(r#"[{{"id":900,"iid":12,"state":"{state}","draft":{draft},"web_url":"u"}}]"#);
+            let found = parse(&json).unwrap();
+            assert_eq!((found.forge, found.number, found.state), (Forge::GitLab, 12, expected), "{state}");
+        }
+        assert_eq!(parse("[]"), None);
+        assert_eq!(parse("No open merge requests"), None);
+    }
+}

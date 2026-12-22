@@ -154,7 +154,7 @@ fn target(dir: Option<PathBuf>) -> Outcome<Target> {
     Target::open(&dir.map_or_else(current, Ok)?)
 }
 
-/// 目前分支在 GitHub 上最近的 pull request（用已登入的 `gh`，沒有就回報沒有）
+/// 目前分支最近的 MR（用已登入的 `gh` 或 `glab`，沒有就回報沒有）
 pub fn merge_request(output: Output, dir: Option<PathBuf>) -> Outcome {
     let target = target(dir)?;
     let top = target.top.ok_or_else(|| Problem::Refused("這裡不是 git repo".to_owned()))?;
@@ -165,8 +165,8 @@ pub fn merge_request(output: Output, dir: Option<PathBuf>) -> Outcome {
         |one| json!({ "branch": branch, "mr": { "number": one.number, "state": one.state.name(), "url": one.url } }),
     );
     let line = found.map_or_else(
-        || format!("{branch}：沒有 MR（或 gh 沒登入、沒有 GitHub remote）"),
-        |one| format!("{branch}：#{} {} {}", one.number, one.state.label(), one.url),
+        || format!("{branch}：沒有 MR（或 gh／glab 沒安裝、沒登入）"),
+        |one| format!("{branch}：{} {} {}", one.reference(), one.state.label(), one.url),
     );
     output.emit(&value, &[line]);
     Ok(())

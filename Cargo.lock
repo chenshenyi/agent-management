@@ -236,6 +236,7 @@ name = "am-forge"
 version = "0.1.0"
 dependencies = [
  "am-core",
+ "am-git",
  "am-plugin",
  "serde_json",
 ]

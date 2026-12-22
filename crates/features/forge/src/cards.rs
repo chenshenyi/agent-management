@@ -57,7 +57,7 @@ impl Shared {
             match found.get(&key) {
                 Some((at, request)) if at.elapsed() < FRESH => {
                     if let Some(mr) = request {
-                        let text = format!("#{} {}", mr.number, mr.state.label());
+                        let text = format!("{} {}", mr.reference(), mr.state.label());
                         chips.push(Chip { path: target.path.clone(), text, tone: tone(mr.state).to_owned() });
                     }
                 }
@@ -110,6 +110,7 @@ mod tests {
     use am_plugin::Target;
 
     use super::{Cards, MergeRequest, MrState};
+    use crate::Forge;
 
     fn target(path: &str, branch: &str) -> Target {
         Target { path: path.to_owned(), branch: branch.to_owned() }
@@ -120,7 +121,8 @@ mod tests {
         let cards = Cards::default();
         {
             let mut found = cards.shared.found.lock().unwrap();
-            let request = |number, state| Some(MergeRequest { number, state, url: String::new() });
+            let request =
+                |number, state| Some(MergeRequest { forge: Forge::GitHub, number, state, url: String::new() });
             for (name, state) in
                 [("a", MrState::Open), ("b", MrState::Draft), ("c", MrState::Merged), ("d", MrState::Closed)]
             {

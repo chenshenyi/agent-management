@@ -21,7 +21,7 @@
     只顯示 repo、只顯示有 session 的、有未完成的待辦（可再指定類型：待辦／等你決定／等 review／AI 進行中）；
     外部 plugin 可以加自己的選項（例如「有未合併的 MR」）。篩選時全部展開，符合的連同上層資料夾一起顯示
   - 卡片上的資訊（標頭 `⋯` 選單開關）：branch（加上跟上游差幾個 commit，例：`↑2 ↓1`；只跟本機記得的上游比，不會自動 fetch；約半分鐘更新一次，repo 很多時更久）、Agent 狀態（session 的狀態；repo 與 worktree 底下執行中與要處理的數量）、
-    MR（GitHub 的 pull request，用你已登入的 `gh` 唯讀查詢，背景查、快取十分鐘，預設關）
+    MR（GitHub 的 pull request 用你已登入的 `gh`、GitLab 的 merge request 用 `glab` 唯讀查詢，背景查、快取十分鐘，預設關）
   - 右鍵：新增 worktree、重新命名 session、用設定的 App 開資料夾、複製路徑、從清單移除、移除 worktree 或 session 紀錄
   - worktree：「新增 worktree」開對話框選分支名稱、起點與位置；在 worktree 上新增的是 child，可以是別的 repo 的；
     預設位置 `~/.local/share/agent-management/worktrees/<repo 相對家目錄的路徑>/<分支>`，可在「設定」裡依資料夾改；
@@ -213,7 +213,8 @@ claude 太舊不認得 `--plugin-dir` 時就不帶。
 - 一般資料夾（不在 repo 裡）沒有 git 狀態，即使裡面有多個 repo。
 - 刪除檔案是移到垃圾桶，用系統的 `/usr/bin/trash`；沒有這個指令的舊 macOS 上會拒絕，不做永久刪除。
 - 歷史 session 靠 Claude Code 存在 `~/.claude/projects/` 的紀錄（只讀），標題取第一則使用者訊息；超過 30 段的舊對話不列。
-- MR 只支援 GitHub，要先 `gh auth login`；沒裝、沒登入、沒有 GitHub remote 或連不上時就不顯示，不會報錯。
+- MR 支援 GitHub 與 GitLab（含自架），要先 `gh auth login`／`glab auth login`；沒裝、沒登入、沒有對應的 remote 或連不上時就不顯示，
+  不會報錯。用哪個工具看 remote 的主機名稱，名稱裡沒有 `github`／`gitlab` 的自架主機兩個都試。
 - 沒有「編輯」選單：輸入框的 Cmd+C/V/X/A/Z 由輸入框自己處理（右鍵選單做同樣的事）。
 - 只支援 Claude Code。
 - **外部 plugin 分三級**，安裝前會顯示：「資料」只有一個定義檔（例如語法上色的語言），不執行任何東西；「沙箱」在 macOS

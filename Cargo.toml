@@ -43,7 +43,7 @@ am-core = { path = "crates/core", version = "0.1.0" }
 am-diff = { path = "crates/features/diff", version = "0.1.0" }
 # 檔案樹、搜尋取代與 git 輸出的解析
 am-explorer = { path = "crates/features/explorer", version = "0.1.0" }
-# 用 gh 查 pull request
+# 用 gh、glab 查分支的 MR
 am-forge = { path = "crates/features/forge", version = "0.1.0" }
 # 呼叫 git：worktree、狀態、歷史與快照
 am-git = { path = "crates/features/git", version = "0.1.0" }

@@ -194,10 +194,14 @@ pub const PLUGINS: [Plugin; 23] = [
     ),
     plugin(
         "mr",
-        "GitHub MR",
-        "側欄卡片顯示分支的 pull request",
+        "GitHub／GitLab MR",
+        "側欄卡片顯示分支的 pull request／merge request",
         &["左側欄", "git", "連網"],
-        &["crates/features/forge/src/lib.rs", "crates/features/forge/src/cards.rs"],
+        &[
+            "crates/features/forge/src/lib.rs",
+            "crates/features/forge/src/gitlab.rs",
+            "crates/features/forge/src/cards.rs",
+        ],
     ),
     plugin(
         "tracking",
