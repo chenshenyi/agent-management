@@ -3,9 +3,13 @@ name = "am-core"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
-description = "錯誤型別、XDG 位置與外部指令"
+description = "錯誤型別、XDG 位置、外部指令與檔案鎖"
 license = "MIT"
 publish = false
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# 測試用的暫存目錄
+tempfile = "3.27.0"

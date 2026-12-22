@@ -1,19 +1,19 @@
 //! session 的狀態檔：每個 session 一個資料夾。使用中的行程持有 `run.lock`，行程結束時作業系統自動放開。
 
 use std::collections::HashMap;
-use std::fs::{self, File, TryLockError};
+use std::fs::{self, File};
 use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::{Exit, Mode, Session, State};
 use am_chat::approval;
+use am_core::lock::{self, Held};
 use am_core::problem::{Outcome, Problem};
 
 const SESSIONS: &str = "sessions";
@@ -33,9 +33,7 @@ pub const OUTPUT: &str = "run.json";
 pub const PROMPT: &str = "prompt.txt";
 const LOG_TAIL_LINES: usize = 20;
 
-/// 別的行程查狀態時會短暫鎖住檔案，取得鎖要重試
 const LOCK_ATTEMPTS: u32 = 20;
-const LOCK_RETRY: Duration = Duration::from_millis(25);
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct Holder {
@@ -47,7 +45,7 @@ pub struct Holder {
 /// 持有期間其他行程不能使用這個 session
 #[derive(Debug)]
 pub struct Lease {
-    _lock: File,
+    _lock: Held,
 }
 
 /// 一個 session 的檔案分三處放：`data` 是內容與回報，`state` 是執行記錄與鎖，`cache` 是每次啟動重寫的腳本與設定
@@ -324,18 +322,12 @@ impl Store {
     }
 
     pub fn acquire(&self, id: &str, mode: Mode) -> Outcome<Lease> {
-        let lock = self.lock_file(id)?;
-        for _ in 0..LOCK_ATTEMPTS {
-            match lock.try_lock() {
-                Ok(()) => {
-                    write_json(&self.state_directory(id).join(HOLDER), &Holder { mode, pid: process::id() })?;
-                    return Ok(Lease { _lock: lock });
-                }
-                Err(TryLockError::WouldBlock) => thread::sleep(LOCK_RETRY),
-                Err(TryLockError::Error(error)) => return Err(Problem::io("鎖定", &self.state_directory(id), &error)),
-            }
-        }
-        Err(Problem::Refused("這個 session 正在使用中".to_owned()))
+        let failed = |error| Problem::io("鎖定", &self.state_directory(id), &error);
+        let lock = Held::acquire(self.lock_file(id)?, LOCK_ATTEMPTS)
+            .map_err(failed)?
+            .ok_or_else(|| Problem::Refused("這個 session 正在使用中".to_owned()))?;
+        write_json(&self.state_directory(id).join(HOLDER), &Holder { mode, pid: process::id() })?;
+        Ok(Lease { _lock: lock })
     }
 
     pub fn holder(&self, id: &str) -> Outcome<Option<Holder>> {
@@ -343,10 +335,11 @@ impl Store {
         if !self.state_directory(id).join(LOCK).exists() {
             return Ok(None);
         }
-        match self.lock_file(id)?.try_lock_shared() {
-            Ok(()) => Ok(None),
-            Err(TryLockError::WouldBlock) => read_json(&self.state_directory(id).join(HOLDER)),
-            Err(TryLockError::Error(error)) => Err(Problem::io("鎖定", &self.state_directory(id), &error)),
+        let failed = |error| Problem::io("鎖定", &self.state_directory(id), &error);
+        if lock::is_held(&self.lock_file(id)?).map_err(failed)? {
+            read_json(&self.state_directory(id).join(HOLDER))
+        } else {
+            Ok(None)
         }
     }
 

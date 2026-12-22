@@ -85,6 +85,44 @@ mod end_to_end {
         assert_eq!(tree(), "0work 1api 2a-b 1web 2ui 3a/b");
     }
 
+    /// 被 git 忽略的巢狀 worktree，git 自己不會攔，會連沒 commit 的檔案一起刪掉
+    #[test]
+    fn removing_a_worktree_never_takes_another_one_inside_it() {
+        let root = TempDir::new().unwrap();
+        let work = root.path().join("work");
+        let git = |at: &Path, arguments: &[&str]| {
+            assert!(Command::new("git").arg("-C").arg(at).args(arguments).status().unwrap().success(), "{arguments:?}");
+        };
+        for name in ["api", "web"] {
+            let repository = work.join(name);
+            fs::create_dir_all(&repository).unwrap();
+            git(&repository, &["init", "-q", "-b", "main"]);
+            git(
+                &repository,
+                &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"],
+            );
+        }
+        fs::write(work.join("api/.git/info/exclude"), "/inner-*/\n").unwrap();
+        assert!(run(root.path(), &["root", "add", work.to_str().unwrap()]).status.success());
+        let api = work.join("api");
+        let made = json(root.path(), &["worktree", "add", api.to_str().unwrap(), "outer", "--json"]);
+        let outer = Path::new(made["path"].as_str().unwrap()).to_path_buf();
+        for name in ["api", "web"] {
+            let inner = outer.join(format!("inner-{name}"));
+            git(&work.join(name), &["worktree", "add", "-q", "-b", "inner", inner.to_str().unwrap()]);
+            fs::write(inner.join("draft"), "x").unwrap();
+            for extra in [&[][..], &["--apply"], &["--apply", "--force"]] {
+                let output = run(root.path(), &[&["worktree", "rm", outer.to_str().unwrap()], extra].concat());
+                assert!(!output.status.success(), "{name} {extra:?}");
+                assert!(String::from_utf8_lossy(&output.stderr).contains(&format!("inner-{name}")), "{name} {extra:?}");
+                assert!(inner.join("draft").exists(), "{name} {extra:?}");
+            }
+            git(&work.join(name), &["worktree", "remove", "--force", inner.to_str().unwrap()]);
+        }
+        assert!(run(root.path(), &["worktree", "rm", outer.to_str().unwrap(), "--apply"]).status.success());
+        assert!(!outer.exists());
+    }
+
     #[test]
     fn todos_can_be_added_filtered_and_finished() {
         let root = TempDir::new().unwrap();

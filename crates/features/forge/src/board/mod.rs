@@ -1,5 +1,5 @@
 //! 一個 repo 的 MR 與 issue 總覽：目前分支的 MR（檢查、review、會關掉的 issue）、開啟中的 MR 與 issue。
-//! 視窗的GitHub、GitLab 分頁與命令列 `github board`、`gitlab board` 共用。
+//! 視窗的 GitHub、GitLab 分頁與命令列 `github board`、`gitlab board` 共用。
 
 mod github;
 mod gitlab;

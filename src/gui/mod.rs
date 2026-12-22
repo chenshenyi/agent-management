@@ -17,7 +17,6 @@ mod ui;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
-use std::fs::File;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak as RcWeak};
 use std::sync::Arc;
@@ -31,6 +30,7 @@ use crate::actions::filter::Search;
 use crate::actions::{Context, plugins, worktree};
 use crate::model::panel::{Display, Panel};
 use crate::model::workspace::tree::{Line, Snapshot};
+use am_core::lock::Held;
 use am_core::problem::{Outcome, Problem};
 use main::cards::{self, Chips};
 use main::conversation::{quote, reply, turns};
@@ -101,7 +101,7 @@ struct Gui {
     languages: highlight::Cache,
     panel: Panel,
     /// 持有期間命令列知道視窗開著
-    _window_lock: Option<File>,
+    _window_lock: Option<Held>,
     /// workspace.json、config.toml 上次看到的修改時間
     seen: Cell<(Option<SystemTime>, Option<SystemTime>)>,
 }

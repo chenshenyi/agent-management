@@ -27,6 +27,14 @@ struct Slot {
     found: Option<Result<Board, String>>,
 }
 
+impl Slot {
+    /// 要不要（再）查：沒查過、放太久，或查到的是切換之前的分支
+    fn wants(&self, branch: &str, force: bool) -> bool {
+        let switched = matches!(&self.found, Some(Ok(board)) if board.branch != branch);
+        !self.loading && (force || switched || self.at.is_none_or(|at| at.elapsed() >= FRESH))
+    }
+}
+
 type Slots = Arc<Mutex<HashMap<PathBuf, Slot>>>;
 
 #[derive(Debug)]
@@ -86,12 +94,13 @@ impl Host {
         Self { forge, cards: Cards::new(forge), slots: Slots::default() }
     }
 
-    /// 沒查過或放太久就丟到背景查
+    /// 該查的丟到背景查
     fn refresh(&self, directory: &Path, force: bool) {
         let host = self.forge;
+        let branch = changes::branch(directory);
         let mut slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
         let slot = slots.entry(directory.to_path_buf()).or_default();
-        if slot.loading || (!force && slot.at.is_some_and(|at| at.elapsed() < FRESH)) {
+        if !slot.wants(&branch, force) {
             return;
         }
         slot.loading = true;
@@ -161,9 +170,29 @@ impl Plugin for Host {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use am_forge::board::{Board, Current, Entry, Fact};
 
-    use super::rows;
+    use super::{FRESH, Slot, rows};
+
+    #[test]
+    fn asks_again_after_a_branch_switch_or_when_old() {
+        let slot = |age: Duration| Slot {
+            loading: false,
+            at: Instant::now().checked_sub(age),
+            found: Some(Ok(Board { branch: "a".to_owned(), ..Board::default() })),
+        };
+        assert!(Slot::default().wants("a", false));
+        assert!(!slot(Duration::ZERO).wants("a", false));
+        assert!(slot(Duration::ZERO).wants("b", false));
+        assert!(slot(Duration::ZERO).wants("a", true));
+        assert!(slot(FRESH).wants("a", false));
+        // 查失敗的不知道是哪個分支，照時間；查到一半不重複查
+        let failed = Slot { found: Some(Err("x".to_owned())), ..slot(Duration::ZERO) };
+        assert!(!failed.wants("b", false));
+        assert!(!Slot { loading: true, ..slot(FRESH) }.wants("b", true));
+    }
 
     #[test]
     fn lays_out_the_current_branch_then_the_open_lists() {

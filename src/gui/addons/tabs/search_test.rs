@@ -134,3 +134,30 @@ fn replacing_one_takes_the_first_listed_match() {
     assert_eq!(fs::read_to_string(directory.join("src/c.rs")).unwrap(), "thread needle\n");
     assert_eq!(fs::read_to_string(directory.join("src/d.rs")).unwrap(), "needle\n");
 }
+
+/// 搜尋會列不是 UTF-8 的檔案，但不能改寫：「取代」找下一個能改的，不能說沒有符合的
+#[test]
+fn replacing_one_skips_files_that_cannot_be_rewritten() {
+    for tree in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().join("project");
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join("a"), b"x \xff\n").unwrap();
+        let mut plugin = Search::new(Context::at(root.path()));
+        plugin.options.tree = tree;
+        ask(&mut plugin, &directory, Some("set:replacement"), None, Some("y"));
+        ask(&mut plugin, &directory, Some("submit:query"), None, Some("x"));
+        settle(&mut plugin, &directory);
+        let refused = ask(&mut plugin, &directory, Some("replace-first"), None, None);
+        assert!(refused.confirm.is_none() && refused.message.contains("UTF-8"), "{}", refused.message);
+
+        fs::write(directory.join("b"), "x x\n").unwrap();
+        ask(&mut plugin, &directory, Some("run"), None, None);
+        assert_eq!(ids(&settle(&mut plugin, &directory))[0], "f:a");
+        let asked = ask(&mut plugin, &directory, Some("replace-first"), None, None);
+        assert_eq!(asked.confirm.unwrap().item, "b");
+        ask(&mut plugin, &directory, Some("confirm-replace"), None, None);
+        assert_eq!(fs::read(directory.join("a")).unwrap(), b"x \xff\n");
+        assert_eq!(fs::read_to_string(directory.join("b")).unwrap(), "y x\n");
+    }
+}

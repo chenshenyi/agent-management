@@ -149,4 +149,26 @@ mod tests {
         workspace.parents.insert(a.to_path_buf(), c.to_path_buf());
         assert_eq!(workspace.parent_of(a), None);
     }
+
+    #[test]
+    fn placing_keeps_the_rest_of_the_level_in_order() {
+        let [a, b, c, other] = ["/a", "/b", "/c", "/other"].map(Path::new);
+        let mut workspace = Workspace { order: vec![other.to_path_buf()], ..Workspace::default() };
+        workspace.place(c, None, &[a, b], 1).unwrap();
+        assert_eq!(workspace.order, [other, a, c, b]);
+        // 超過就是最後；換到別的節點底下，原本那一層不動
+        workspace.place(a, None, &[c, b], 99).unwrap();
+        assert_eq!(workspace.order, [other, c, b, a]);
+        workspace.place(b, Some(c), &[], 0).unwrap();
+        assert_eq!(workspace.parent_of(b), Some(c));
+        assert_eq!(workspace.order, [other, c, a, b]);
+
+        // 被拒絕時什麼都不改
+        let before = workspace.clone();
+        workspace.place(c, Some(b), &[], 0).unwrap_err();
+        assert_eq!(workspace, before);
+
+        workspace.forget(b);
+        assert_eq!((workspace.parent_of(b), workspace.order.contains(&b.to_path_buf())), (None, false));
+    }
 }

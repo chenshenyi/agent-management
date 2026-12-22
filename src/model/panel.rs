@@ -1,6 +1,6 @@
 //! 從命令列操作開著的視窗：命令寫成檔案放在 state，視窗讀到就執行並刪掉。
 
-use std::fs::{self, File, TryLockError};
+use std::fs::{self, File};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -10,10 +10,13 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use am_core::lock::{self, Held};
 use am_core::problem::{Outcome, Problem};
 
 const QUEUE: &str = "panel";
 const LOCK: &str = "window.lock";
+/// 命令列查視窗有沒有開著的那一下會搶到鎖，試幾次再放棄：沒拿到鎖的視窗收不到命令
+const LOCK_ATTEMPTS: u32 = 5;
 
 /// 哪一邊的側欄
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
@@ -248,24 +251,20 @@ impl Panel {
             .map_err(|error| Problem::io("開啟", &path, &error))
     }
 
-    /// 視窗開著時持有回傳的檔案；並清掉沒開的時候留下的命令。已經有別的視窗時回傳 `None`
-    pub fn claim(&self) -> Outcome<Option<File>> {
-        let lock = self.lock_file()?;
-        match lock.try_lock() {
-            Ok(()) => {
-                self.take()?;
-                Ok(Some(lock))
-            }
-            Err(TryLockError::WouldBlock) => Ok(None),
-            Err(TryLockError::Error(error)) => Err(Problem::io("鎖定", &self.state, &error)),
+    /// 視窗開著時持有回傳的鎖；並清掉沒開的時候留下的命令。已經有別的視窗時回傳 `None`
+    pub fn claim(&self) -> Outcome<Option<Held>> {
+        let failed = |error| Problem::io("鎖定", &self.state, &error);
+        let held = Held::acquire(self.lock_file()?, LOCK_ATTEMPTS).map_err(failed)?;
+        if held.is_some() {
+            self.take()?;
         }
+        Ok(held)
     }
 
     pub fn send(&self, command: &Command) -> Outcome {
-        match self.lock_file()?.try_lock_shared() {
-            Ok(()) => return Err(Problem::Refused("視窗沒有開著".to_owned())),
-            Err(TryLockError::WouldBlock) => {}
-            Err(TryLockError::Error(error)) => return Err(Problem::io("鎖定", &self.state, &error)),
+        let unlocked = |error| Problem::io("鎖定", &self.state, &error);
+        if !lock::is_held(&self.lock_file()?).map_err(unlocked)? {
+            return Err(Problem::Refused("視窗沒有開著".to_owned()));
         }
         let queue = self.state.join(QUEUE);
         let failed = |error| Problem::io("寫入", &queue, &error);
@@ -324,6 +323,8 @@ mod tests {
         let panel = Panel::new(root.path());
         assert!(panel.send(&Command::Rescan).unwrap_err().to_string().contains("沒有開著"));
         let window = panel.claim().unwrap();
+        assert!(window.is_some());
+        assert!(panel.claim().unwrap().is_none());
         let commands = [Command::Rescan, Command::Select { target: "a".to_owned() }];
         for command in &commands {
             panel.send(command).unwrap();
@@ -331,5 +332,6 @@ mod tests {
         assert_eq!(panel.take().unwrap(), commands);
         assert_eq!(panel.take().unwrap(), []);
         drop(window);
+        assert!(panel.send(&Command::Rescan).is_err());
     }
 }

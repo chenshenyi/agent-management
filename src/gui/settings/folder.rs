@@ -11,14 +11,16 @@ use crate::actions::config::{self, Folder};
 use crate::model::settings::{PAGES, PLUGIN_GROUP, PLUGIN_PAGES};
 
 /// 只在全域看得到的分頁
-pub const GLOBAL_PAGES: [&str; 8] = ["plugins", "core", "hosting", "highlight", "theme", "market", "roots", "about"];
+pub fn is_global(page: &str) -> bool {
+    page == PLUGIN_GROUP || PLUGIN_PAGES.contains(&page) || ["roots", "about"].contains(&page)
+}
 
 /// 分頁清單；在資料夾模式停在全域分頁時換到第一個
 pub fn pages(window: &AppWindow, folder: Option<&Path>) {
     let settings = window.global::<Settings<'_>>();
     let shown: Vec<PageRow> = PAGES
         .iter()
-        .filter(|(id, _)| folder.is_none() || !GLOBAL_PAGES.contains(id))
+        .filter(|(id, _)| folder.is_none() || !is_global(id))
         .map(|&(id, title)| PageRow {
             id: id.into(),
             title: title.into(),
@@ -26,7 +28,7 @@ pub fn pages(window: &AppWindow, folder: Option<&Path>) {
             child: PLUGIN_PAGES.contains(&id),
         })
         .collect();
-    if folder.is_some() && GLOBAL_PAGES.contains(&settings.get_section().as_str()) {
+    if folder.is_some() && is_global(&settings.get_section()) {
         settings.set_section("run".into());
     }
     settings.set_pages(list(shown));
@@ -63,4 +65,24 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     settings.set_folder_label(name.map_or_else(SharedString::new, |one| one.to_string_lossy().as_ref().into()));
     pages(window, folder.as_deref());
     settings.set_worktrees(list(worktrees(gui, folder.as_deref())));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_global;
+    use crate::actions::plugins::Kind;
+    use crate::model::settings::{PAGES, PLUGIN_GROUP, PLUGIN_PAGES};
+
+    #[test]
+    fn every_page_under_plugins_exists_and_is_global_only() {
+        let listed = |page: &str| PAGES.iter().any(|(id, _)| *id == page);
+        assert!(listed(PLUGIN_GROUP) && is_global(PLUGIN_GROUP));
+        for page in PLUGIN_PAGES {
+            assert!(listed(page) && is_global(page), "{page}");
+        }
+        for kind in Kind::ALL {
+            assert!(PLUGIN_PAGES.contains(&kind.page()), "{kind:?}");
+        }
+        assert!(!is_global("run") && !is_global("worktree"));
+    }
 }

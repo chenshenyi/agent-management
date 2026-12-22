@@ -50,7 +50,7 @@
 
 - `.git/worktrees/<名稱>` 是 git 自己的管理資料夾，worktree 放進去，`HEAD`、`index` 等會變成未追蹤的檔案。
 - worktree 放在另一個 worktree 裡（同 repo 或不同 repo）git 都接受，但外層會看到未追蹤的資料夾；排除之後，
-  `git worktree remove` 外層會不警告地連內層一起刪，包括內層未 commit 的改動。搬動外層則要在每個 repo 各自 `worktree repair`。
+  `git worktree remove` 外層會不警告地連內層一起刪，包括內層未 commit 的改動（所以 `worktree::remove` 先檢查裡面有沒有別的 worktree，有就拒絕）。搬動外層則要在每個 repo 各自 `worktree repair`。
 - 對話照工作目錄存，搬動資料夾就接不起來。
 
 ## todos.json

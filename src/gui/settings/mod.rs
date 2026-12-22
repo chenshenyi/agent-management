@@ -71,7 +71,7 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
     let settings = window.global::<Settings<'_>>();
     let opened = window.get_page() == PAGE_SETTINGS;
     // 正在改某個資料夾時要去只有全域才有的分頁：先回全域；有沒儲存的改動就留在原地
-    let global = plugin.is_some() || market.is_some() || section.is_some_and(|one| folder::GLOBAL_PAGES.contains(&one));
+    let global = plugin.is_some() || market.is_some() || section.is_some_and(folder::is_global);
     if opened && global && directory.is_none() && gui.settings_target.borrow().is_some() {
         select(gui, None);
         if gui.settings_target.borrow().is_some() {

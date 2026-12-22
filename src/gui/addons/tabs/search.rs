@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::gui::inspector::changes_running;
-use am_explorer::replace::{Replacement, Scope};
+use am_explorer::replace::{self, Replacement, Scope};
 use am_explorer::results::{self, Row};
 use am_explorer::search::{self, FileMatches, Match, Query};
 use am_plugin::{Action, Confirm, Field, Method, Open, Plugin, Query as Request, Response, Segment, TabRow};
@@ -148,14 +148,26 @@ impl Search {
         lines.join("\n")
     }
 
-    /// 列在最上面的檔案；收合起來的也算，照全部展開的順序
-    fn first_file(&self) -> Option<String> {
+    /// 列出的檔案，由上到下；收合起來的也算，照全部展開的順序
+    fn listed(&self) -> Vec<String> {
         let files = lock(&self.run.files);
         let folders = if self.options.tree { results::folders(&files) } else { Vec::new() };
-        results::rows(&files, &folders, &BTreeSet::new()).into_iter().find_map(|row| match row {
-            Row::File { path, .. } => Some(path.to_owned()),
+        let path = |row| match row {
+            Row::File { path, .. } => Some(str::to_owned(path)),
             Row::Folder { .. } | Row::Match { .. } => None,
-        })
+        };
+        results::rows(&files, &folders, &BTreeSet::new()).into_iter().filter_map(path).collect()
+    }
+
+    /// 列在最上面、而且可以改寫的檔案
+    fn first_file(&self) -> Result<String, String> {
+        let directory = self.directory.as_deref().ok_or("沒有選到資料夾")?;
+        let listed = self.listed();
+        if listed.is_empty() {
+            return Err("沒有符合的".to_owned());
+        }
+        let first = listed.into_iter().find(|path| replace::rewritable(&directory.join(path)));
+        first.ok_or_else(|| "符合的檔案都不是 UTF-8，不能改寫".to_owned())
     }
 
     /// 先算會改哪些，回一個要使用者確認的請求；只換一個檔案時 `only` 是它的路徑
@@ -257,7 +269,7 @@ impl Search {
             "view:tree" => self.options.tree = true,
             "view:list" => self.options.tree = false,
             "replace-first" => {
-                let file = self.first_file().ok_or("沒有符合的")?;
+                let file = self.first_file()?;
                 confirm = self.preview(Some(file), true)?;
             }
             "replace-all" => confirm = self.preview(None, false)?,

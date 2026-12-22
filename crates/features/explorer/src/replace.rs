@@ -55,6 +55,29 @@ fn rewrite(expression: &regex::Regex, query: &Query, text: &str, limit: usize) -
     (output, count)
 }
 
+enum Content {
+    Text(String),
+    /// 搜尋會列，但改寫會弄壞它
+    NotUtf8,
+    /// 二進位或讀不到，搜尋也不列
+    Hidden,
+}
+
+fn read(path: &Path) -> Content {
+    match fs::read(path) {
+        Ok(bytes) if !bytes.iter().take(8192).any(|&byte| byte == 0) => {
+            String::from_utf8(bytes).map_or(Content::NotUtf8, Content::Text)
+        }
+        Ok(_) | Err(_) => Content::Hidden,
+    }
+}
+
+/// 搜尋列出來的檔案不一定都能取代：不是 UTF-8 的不敢改寫
+#[must_use]
+pub fn rewritable(path: &Path) -> bool {
+    matches!(read(path), Content::Text(_))
+}
+
 /// 先寫旁邊的暫存檔再 rename，權限照原檔
 fn write(path: &Path, content: &str) -> Result<(), String> {
     let failed = |error| format!("改寫 {} 失敗：{error}", path.display());
@@ -85,15 +108,13 @@ pub fn replace(root: &Path, query: &Query, scope: Scope<'_>, write_files: bool) 
         if scope.only.is_some_and(|wanted| wanted != relative) {
             continue;
         }
-        let Ok(bytes) = fs::read(entry.path()) else {
-            continue;
-        };
-        if bytes.iter().take(8192).any(|&byte| byte == 0) {
-            continue;
-        }
-        let Ok(text) = String::from_utf8(bytes) else {
-            done.skipped.push(relative);
-            continue;
+        let text = match read(entry.path()) {
+            Content::Text(text) => text,
+            Content::NotUtf8 => {
+                done.skipped.push(relative);
+                continue;
+            }
+            Content::Hidden => continue,
         };
         let limit = if scope.first { 1 } else { usize::MAX };
         let (changed, count) = rewrite(&expression, query, &text, limit);

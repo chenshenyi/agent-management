@@ -1,5 +1,6 @@
 //! 匯入資料夾、掃描，以及 worktree 的新增、改掛、移除。
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -263,6 +264,17 @@ fn listed(heading: String, items: &[String]) -> Vec<String> {
     lines
 }
 
+/// 資料夾實際放在 `path` 裡面的其他 worktree（手動開的或別的工具開的）。被 git 忽略時 `git worktree remove`
+/// 不會提醒，連同沒 commit 的內容一起刪掉。只認得自己 repo 的、匯入範圍裡的與排過位置的，不逐一翻資料夾
+fn nested(context: &Context, repository: &Path, path: &Path) -> Outcome<BTreeSet<PathBuf>> {
+    let own = am_git::worktrees(repository)?;
+    let imported = snapshot(context)?.worktrees.into_values().flatten();
+    let arranged = context.workspace.load()?;
+    let known = own.into_iter().chain(imported).map(|one| one.path);
+    let known = known.chain(arranged.parents.into_keys()).chain(arranged.order);
+    Ok(known.filter(|one| one != path && one.starts_with(path) && one.is_dir()).collect())
+}
+
 /// 移除 worktree 與開在裡面的 session，分支保留。`apply` 為假時只預覽
 pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outcome<Removal> {
     let path = canonical(path)?;
@@ -279,6 +291,12 @@ pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outco
         .collect();
     if !children.is_empty() {
         return Err(Problem::Refused(format!("先移除或改掛子 worktree：{}", children.join("、"))));
+    }
+    let within: Vec<String> =
+        nested(context, &repository, &path)?.iter().map(|one| one.display().to_string()).collect();
+    if !within.is_empty() {
+        let list = within.join("、");
+        return Err(Problem::Refused(format!("這個資料夾裡面還有別的 worktree，會一起被刪掉；先移除它們：{list}")));
     }
     let inside: Vec<Session> =
         context.store.list()?.into_iter().filter(|session| session.directory.starts_with(&path)).collect();
