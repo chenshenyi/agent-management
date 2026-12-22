@@ -29,9 +29,15 @@ export component OfferCard inherits Card {
                 }
                 ActionButton {
                     text: offer.installed ? "重新安裝" : "安裝";
-                    enabled: !Settings.market-busy;
+                    enabled: offer.builtin || !Settings.market-busy;
                     y: (parent.height - self.height) / 2;
-                    clicked => { Settings.install-plugin(offer.spec); }
+                    clicked => {
+                        if (offer.builtin) {
+                            Settings.set-plugin-enabled(offer.name, true);
+                        } else {
+                            Settings.install-plugin(offer.spec);
+                        }
+                    }
                 }
             }
         }
@@ -40,15 +46,18 @@ export component OfferCard inherits Card {
 
 // Plugins 各分頁下面的「可安裝」：還沒裝的，與抓市集最新內容的按鈕
 export component Installable inherits VerticalLayout {
+    // 這一頁的 plugin 有沒有來自市集的
+    in property <bool> from-market: true;
+    property <bool> updatable: root.from-market && Settings.official != "";
     spacing: 8px;
-    if Settings.offers.length > 0 || Settings.official != "": HorizontalLayout {
+    if Settings.offers.length > 0 || root.updatable: HorizontalLayout {
         spacing: 8px;
         Subheading {
             text: "可安裝";
             vertical-alignment: center;
             horizontal-stretch: 1;
         }
-        if Settings.official != "": ActionButton {
+        if root.updatable: ActionButton {
             text: Settings.market-busy ? "處理中…" : "更新清單";
             enabled: !Settings.market-busy;
             clicked => { Settings.update-market(Settings.official); }
@@ -57,7 +66,7 @@ export component Installable inherits VerticalLayout {
     if Settings.offers.length > 0: OfferCard {
         offers: Settings.offers;
     }
-    if Settings.offers.length == 0 && Settings.official != "": Caption {
+    if Settings.offers.length == 0 && root.updatable: Caption {
         text: "都裝好了。";
     }
 }

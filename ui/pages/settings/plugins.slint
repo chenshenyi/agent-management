@@ -32,7 +32,7 @@ component PluginLine inherits Rectangle {
                 horizontal-stretch: 1;
             }
             if !root.plugin.enabled: Text {
-                text: root.plugin.external ? "已停用" : "已移除";
+                text: "已停用";
                 color: Theme.warning;
                 font-size: Theme.font-small;
             }
@@ -125,8 +125,9 @@ export component PluginsSection inherits VerticalLayout {
                 Settings.pick-all(on);
             }
         }
-        ActionButton {
-            text: Settings.section == "highlight" ? "啟用" : "加回";
+        // 停用中還留在清單上的只有市集裝的
+        if Settings.section != "hosting": ActionButton {
+            text: "啟用";
             enabled: Settings.picked-count > 0;
             clicked => {
                 Settings.set-picked-enabled(true);
@@ -167,8 +168,10 @@ export component PluginsSection inherits VerticalLayout {
         }
     }
 
-    // GitHub、GitLab 是內建的，那一頁沒有可安裝的
-    if Settings.plugin.id == "" && Settings.section != "hosting": Installable { }
+    // GitHub、GitLab 是內建的：那一頁只有移除掉的，沒有市集的
+    if Settings.plugin.id == "": Installable {
+        from-market: Settings.section != "hosting";
+    }
 
     if Settings.plugin.id != "": HorizontalLayout {
         alignment: start;
@@ -193,14 +196,14 @@ export component PluginsSection inherits VerticalLayout {
         alignment: start;
         spacing: 8px;
         ActionButton {
-            text: Settings.plugin.external ? (Settings.plugin.enabled ? "停用" : "啟用") : Settings.plugin.enabled ? "移除" : "加回";
+            text: Settings.plugin.external ? (Settings.plugin.enabled ? "停用" : "啟用") : Settings.plugin.enabled ? "移除" : "安裝";
             kind: Settings.plugin.enabled ? ButtonStyle.danger : ButtonStyle.primary;
             clicked => {
                 Settings.set-plugin-enabled(Settings.plugin.id, !Settings.plugin.enabled);
             }
         }
         Caption {
-            text: Settings.plugin.enabled ? "停掉之後畫面與背景工作都不跑，隨時可以開回來。" : "停著：畫面與背景工作都不跑。";
+            text: Settings.plugin.enabled && !Settings.plugin.external ? "移除後從清單拿掉，畫面與背景工作都不跑；要用再到「可安裝」裝回來。" : Settings.plugin.enabled ? "停掉之後畫面與背景工作都不跑，隨時可以開回來。" : "停著：畫面與背景工作都不跑。";
             vertical-alignment: center;
         }
     }

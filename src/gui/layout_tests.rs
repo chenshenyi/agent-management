@@ -341,3 +341,23 @@ fn the_list_can_be_updated_even_when_everything_is_installed() {
         assert_eq!(*updated.borrow(), vec!["ours"; expected], "{section}");
     }
 }
+
+#[test]
+fn a_removed_builtin_is_installed_back_without_the_market() {
+    let window = window();
+    window.set_page(1);
+    let settings = window.global::<Settings<'_>>();
+    settings.set_section("hosting".into());
+    settings.set_market_busy(true);
+    let offer = OfferRow { spec: "GitLab".into(), name: "gitlab".into(), builtin: true, ..OfferRow::default() };
+    settings.set_offers(ModelRc::new(VecModel::from(vec![offer])));
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&asked);
+    settings.on_set_plugin_enabled(move |id, on| seen.borrow_mut().push((id.to_string(), on)));
+    for button in ElementHandle::find_by_element_type_name(&window, "ActionButton")
+        .filter(|one| one.accessible_label().is_some_and(|text| text == "安裝"))
+    {
+        button.invoke_accessible_default_action();
+    }
+    assert_eq!(*asked.borrow(), [("gitlab".to_owned(), true)]);
+}

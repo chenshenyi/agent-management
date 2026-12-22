@@ -89,6 +89,8 @@ export struct OfferRow {
     name: string,
     description: string,
     installed: bool,
+    // 移除掉的內建 plugin：不經市集，裝回來就是加回
+    builtin: bool,
 }
 
 // 打開一個市集時，一類 plugin 一組

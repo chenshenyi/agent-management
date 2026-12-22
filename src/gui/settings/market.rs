@@ -27,7 +27,7 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     if url.is_none() {
         settings.set_market(SharedString::new());
     }
-    let mut offers = Vec::new();
+    let mut offers = plugins::removed(&context.config.plugins, &page);
     let mut groups = Kind::ALL.map(|kind| (kind, Vec::new()));
     for one in &known {
         for listed in market::listed(&context, &one.name).unwrap_or_default() {
@@ -39,6 +39,7 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
                 spec: format!("{}@{}", listed.name, one.name).into(),
                 name: listed.name.into(),
                 description: listed.description.into(),
+                builtin: false,
             };
             if found.is_none() && kind.page() == page.as_str() {
                 offers.push(row.clone());

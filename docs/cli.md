@@ -56,7 +56,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 設定的 Plugins 底下四頁（核心 plugin、Git 倉庫、語法上色、主題）：清單、依 tag 篩選、搜尋 | `plugin list [--kind core｜hosting｜highlight｜theme] [--tag <tag>] [--search <字>]` | `[{id, title, description, tags, lines, settings, sources}]` |
 | 設定的「主題」分頁：列出、換、看全部顏色 | `theme list｜use <名稱>｜show [名稱]` | `list`：`[{name, title, current}]`；`show`：`{name, dark, light}` |
 | 一個 plugin 的頁面 | `plugin show <id>` | 同上的一筆 |
-| 移除、加回（清單上勾幾個一起做） | `plugin disable <id>…`、`plugin enable <id>…`（移除的功能，它的命令結束碼 3） | |
+| 移除、加回（清單上勾幾個一起移除；內建的加回是「可安裝」裡的「安裝」） | `plugin disable <id>…`、`plugin enable <id>…`（移除的功能，它的命令結束碼 3） | |
 | 市集：加入、清單、更新、移除 | `plugin marketplace add <來源>｜list｜update <名稱>｜remove <名稱>` | `list`：`[{name, url, plugins: [{name, source, description}]}]` |
 | 安裝（先顯示來源與 commit） | `plugin install <名稱>@<市集> [--yes] [--grant <權限>] [--trust]`（沒帶 `--yes` 只顯示，結束碼 3） | `{manifest, marketplace, url, commit, lines}` |
 | 解除安裝（語法上色頁勾幾個一起做） | `plugin uninstall <名稱>…` | |

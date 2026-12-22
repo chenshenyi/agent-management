@@ -8,7 +8,7 @@ use slint::{ComponentHandle as _, Model as _, SharedString};
 
 use super::super::Gui;
 use super::super::main::view::list;
-use super::super::ui::{AppWindow, GrantRow, PluginRow, Settings};
+use super::super::ui::{AppWindow, GrantRow, OfferRow, PluginRow, Settings};
 use super::{market, themes};
 use crate::actions::plugins::{self as installer, Installed, Kind};
 use crate::model::plugins::Entry;
@@ -60,6 +60,25 @@ fn external_row(gui: &Gui, one: &Installed, plugins: &Plugins) -> PluginRow {
     }
 }
 
+/// 內建的被移除了
+fn gone(entry: &Entry, plugins: &Plugins) -> bool {
+    removable(entry.plugin.id) && plugins.disabled.iter().any(|one| one == entry.plugin.id)
+}
+
+/// 這個分頁移除掉的內建 plugin：跟市集裡還沒裝的列在一起，裝回來就是加回
+pub fn removed(plugins: &Plugins, page: &str) -> Vec<OfferRow> {
+    let mut found = filtered(&plugins.tags, "", "");
+    found.retain(|one| page == Kind::of_builtin(one.plugin.id).page() && gone(one, plugins));
+    let row = |one: Entry| OfferRow {
+        spec: one.plugin.title.into(),
+        name: one.plugin.id.into(),
+        description: one.plugin.description.into(),
+        installed: false,
+        builtin: true,
+    };
+    found.into_iter().map(row).collect()
+}
+
 /// 照目前的分頁、下拉選單與搜尋字重列；市集裝的排在前面
 pub fn filter(gui: &Gui, window: &AppWindow) {
     let plugins = gui.context.borrow().config.plugins.clone();
@@ -82,7 +101,8 @@ pub fn filter(gui: &Gui, window: &AppWindow) {
         matches(&[&manifest.name, &manifest.title, &manifest.description], own, &tag, &query)
     });
     let mut builtin = filtered(&plugins.tags, &tag, &search);
-    builtin.retain(|one| page.as_str() == Kind::of_builtin(one.plugin.id).page());
+    // 移除掉的不列在這裡，列在下面的「可安裝」（`removed`）
+    builtin.retain(|one| page.as_str() == Kind::of_builtin(one.plugin.id).page() && !gone(one, &plugins));
     let (optional, core): (Vec<Entry>, Vec<Entry>) = builtin.into_iter().partition(|one| removable(one.plugin.id));
     // 重列之後勾選留著；篩掉看不見的不算，才不會移除到沒看到的
     let picked = picked(&settings);
@@ -203,11 +223,17 @@ pub fn set_enabled(gui: &Gui, window: &AppWindow, ids: &[String], enabled: bool)
     let done = match (ids.iter().all(|id| external.contains_key(id)), enabled) {
         (true, true) => "已啟用",
         (true, false) => "已停用",
-        (false, true) => "已加回",
+        (false, true) => "已安裝",
         (false, false) => "已移除",
     };
     let message = outcome.err().map_or_else(|| done.to_owned(), |problem| problem.to_string());
     window.global::<Settings<'_>>().set_message(message.into());
+    // 移除了正打開的內建 plugin：它不在清單上了，回到清單
+    let settings = window.global::<Settings<'_>>();
+    let opened = settings.get_plugin().id;
+    if !enabled && ids.iter().any(|id| opened == id.as_str() && !external.contains_key(id)) {
+        settings.set_plugin(PluginRow::default());
+    }
     fill(gui, window);
     themes::fill(gui, window);
     gui.refresh();
@@ -234,4 +260,23 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             set_picked_enabled(&target, &shown, enabled);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::removed;
+    use crate::system::config::Plugins;
+
+    #[test]
+    fn removed_builtins_are_offered_on_their_own_page() {
+        let disabled = ["todo", "gitlab", "agent", "lang-c"].map(str::to_owned).to_vec();
+        let plugins = Plugins { disabled, ..Plugins::default() };
+        let names = |page: &str| -> Vec<String> {
+            removed(&plugins, page).into_iter().map(|one| one.name.to_string()).collect()
+        };
+        // 不能移除的（agent）與市集裝的（lang-c）都不算
+        assert_eq!(names("core"), ["todo"]);
+        assert_eq!(names("hosting"), ["gitlab"]);
+        assert_eq!(names("highlight"), Vec::<String>::new());
+    }
 }
