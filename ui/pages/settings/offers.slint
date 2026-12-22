@@ -4,7 +4,7 @@ import { OfferRow, Settings } from "state.slint";
 import { Divider } from "row.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
-import { Body, Caption } from "../../controls/field.slint";
+import { Body, Caption, Subheading } from "../../controls/field.slint";
 
 export component OfferCard inherits Card {
     in property <[OfferRow]> offers;
@@ -35,5 +35,29 @@ export component OfferCard inherits Card {
                 }
             }
         }
+    }
+}
+
+// Plugins 各分頁下面的「可安裝」：還沒裝的，與抓市集最新內容的按鈕
+export component Installable inherits VerticalLayout {
+    spacing: 8px;
+    if Settings.offers.length > 0 || Settings.official != "": HorizontalLayout {
+        spacing: 8px;
+        Subheading {
+            text: "可安裝";
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if Settings.official != "": ActionButton {
+            text: Settings.market-busy ? "處理中…" : "更新清單";
+            enabled: !Settings.market-busy;
+            clicked => { Settings.update-market(Settings.official); }
+        }
+    }
+    if Settings.offers.length > 0: OfferCard {
+        offers: Settings.offers;
+    }
+    if Settings.offers.length == 0 && Settings.official != "": Caption {
+        text: "都裝好了。";
     }
 }

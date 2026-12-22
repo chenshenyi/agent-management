@@ -35,6 +35,9 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
+/// 本程式自己的市集：plugin 直接在各分頁安裝與更新，視窗的市集清單不列它
+pub const OFFICIAL: &str = "am-plugins";
+
 /// 安裝前給使用者看的內容
 #[derive(Debug, Clone)]
 pub struct Preview {

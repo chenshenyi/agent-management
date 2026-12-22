@@ -9,7 +9,7 @@ use slint::{ComponentHandle as _, Model as _, SharedString};
 use super::super::Gui;
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, GrantRow, PluginRow, Settings};
-use super::market;
+use super::{market, themes};
 use crate::actions::plugins::{self as installer, Installed, Kind};
 use crate::model::plugins::Entry;
 use crate::model::plugins::all_tags;
@@ -37,6 +37,7 @@ fn row(entry: &Entry, disabled: &[String]) -> PluginRow {
         removable: removable(entry.plugin.id),
         enabled: !disabled.iter().any(|one| one == entry.plugin.id),
         external: false,
+        spec: SharedString::new(),
         picked: false,
     }
 }
@@ -54,6 +55,7 @@ fn external_row(gui: &Gui, one: &Installed, plugins: &Plugins) -> PluginRow {
         removable: true,
         enabled: !plugins.disabled.contains(&manifest.name),
         external: true,
+        spec: format!("{}@{}", manifest.name, one.marketplace).into(),
         picked: false,
     }
 }
@@ -70,9 +72,10 @@ pub fn filter(gui: &Gui, window: &AppWindow) {
     let external = installer::installed(&gui.context.borrow());
     let external = external.iter().filter(|one| {
         let manifest = &one.manifest;
-        // 主題頁有自己的清單
+        // 主題頁有自己的清單，這裡只補上它沒列的：停用中的
         let kind = Kind::of(&manifest.contributes);
-        if kind == Kind::Theme || kind.page() != page.as_str() {
+        let listed = kind == Kind::Theme && !plugins.disabled.contains(&manifest.name);
+        if listed || kind.page() != page.as_str() {
             return false;
         }
         let own = plugins.tags.get(&manifest.name).unwrap_or(&manifest.tags);
@@ -206,6 +209,7 @@ pub fn set_enabled(gui: &Gui, window: &AppWindow, ids: &[String], enabled: bool)
     let message = outcome.err().map_or_else(|| done.to_owned(), |problem| problem.to_string());
     window.global::<Settings<'_>>().set_message(message.into());
     fill(gui, window);
+    themes::fill(gui, window);
     gui.refresh();
 }
 

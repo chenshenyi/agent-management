@@ -320,3 +320,24 @@ fn switches_sit_inside_the_field_and_its_buttons_after_it() {
     let end = advanced.0 + advanced.1;
     assert!(end <= edge + 0.5, "row ends at {end}, pane at {edge}");
 }
+
+#[test]
+fn the_list_can_be_updated_even_when_everything_is_installed() {
+    let window = window();
+    window.set_page(1);
+    let settings = window.global::<Settings<'_>>();
+    settings.set_official("ours".into());
+    let updated = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&updated);
+    settings.on_update_market(move |name| seen.borrow_mut().push(name.to_string()));
+    for (section, expected) in [("core", 1), ("highlight", 1), ("theme", 1), ("hosting", 0), ("market", 0)] {
+        settings.set_section(section.into());
+        updated.borrow_mut().clear();
+        for button in ElementHandle::find_by_element_type_name(&window, "ActionButton")
+            .filter(|one| one.accessible_label().is_some_and(|text| text == "更新清單"))
+        {
+            button.invoke_accessible_default_action();
+        }
+        assert_eq!(*updated.borrow(), vec!["ours"; expected], "{section}");
+    }
+}

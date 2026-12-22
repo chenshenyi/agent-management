@@ -65,6 +65,8 @@ export struct PluginRow {
     enabled: bool,
     // 從市集裝的
     external: bool,
+    // `名稱@市集`；內建的是空的
+    spec: string,
     // 清單上勾著（批量移除用）
     picked: bool,
 }
@@ -154,7 +156,9 @@ export global Settings {
     callback open-plugin(string);
     callback save-tags(string, string);
     callback set-plugin-enabled(string, bool);
+    // 市集清單不含本程式自己的；`official` 是它的名稱（沒加入是空的），在各 plugin 分頁更新
     in property <[MarketRow]> markets;
+    in property <string> official;
     in property <[OfferRow]> offers;
     // 打開的市集（名稱與網址；名稱空的是市集清單）與它的 plugin；`offers` 是目前分頁那一類還沒裝的
     in-out property <string> market;

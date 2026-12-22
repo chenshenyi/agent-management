@@ -8,7 +8,7 @@ import { Card } from "../../controls/card.slint";
 import { Body, Caption, Heading, Subheading, TextField } from "../../controls/field.slint";
 import { Select } from "../../controls/select.slint";
 import { Check } from "../../controls/check.slint";
-import { OfferCard } from "offers.slint";
+import { Installable } from "offers.slint";
 
 component PluginLine inherits Rectangle {
     in property <PluginRow> plugin;
@@ -167,12 +167,8 @@ export component PluginsSection inherits VerticalLayout {
         }
     }
 
-    if Settings.plugin.id == "" && Settings.offers.length > 0: Subheading {
-        text: "可安裝";
-    }
-    if Settings.plugin.id == "" && Settings.offers.length > 0: OfferCard {
-        offers: Settings.offers;
-    }
+    // GitHub、GitLab 是內建的，那一頁沒有可安裝的
+    if Settings.plugin.id == "" && Settings.section != "hosting": Installable { }
 
     if Settings.plugin.id != "": HorizontalLayout {
         alignment: start;
@@ -235,6 +231,14 @@ export component PluginsSection inherits VerticalLayout {
     }
     if Settings.plugin.id != "" && Settings.plugin.external: HorizontalLayout {
         alignment: start;
+        spacing: 8px;
+        ActionButton {
+            text: "重新安裝";
+            enabled: !Settings.market-busy;
+            clicked => {
+                Settings.install-plugin(Settings.plugin.spec);
+            }
+        }
         ActionButton {
             text: "解除安裝";
             kind: ButtonStyle.danger;

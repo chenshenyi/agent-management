@@ -6,7 +6,7 @@ import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 import { Body, Caption, Subheading } from "../../controls/field.slint";
-import { OfferCard } from "offers.slint";
+import { Installable } from "offers.slint";
 
 // 一排代表色
 component Swatches inherits HorizontalLayout {
@@ -66,10 +66,35 @@ export component ThemesSection inherits VerticalLayout {
             }
         }
     }
-    if Settings.offers.length > 0: Subheading {
-        text: "可安裝";
+    // 停用中的主題不能套用，上面不列
+    if Settings.plugins.length > 0: Subheading {
+        text: "已停用";
     }
-    if Settings.offers.length > 0: OfferCard {
-        offers: Settings.offers;
+    if Settings.plugins.length > 0: Card {
+        VerticalLayout {
+            for row[index] in Settings.plugins: VerticalLayout {
+                if index > 0: Divider { }
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 16px;
+                    spacing: 8px;
+                    Body {
+                        text: row.title;
+                        horizontal-stretch: 1;
+                    }
+                    ActionButton {
+                        text: "解除安裝";
+                        kind: ButtonStyle.danger;
+                        enabled: !Settings.market-busy;
+                        clicked => { Settings.uninstall-plugin(row.id); }
+                    }
+                    ActionButton {
+                        text: "啟用";
+                        clicked => { Settings.set-plugin-enabled(row.id, true); }
+                    }
+                }
+            }
+        }
     }
+    Installable { }
 }

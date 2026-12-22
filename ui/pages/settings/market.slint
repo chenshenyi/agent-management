@@ -79,6 +79,9 @@ export component MarketSection inherits VerticalLayout {
             clicked => { Settings.add-market(Settings.market-source); }
         }
     }
+    if Settings.market == "" && Settings.markets.length == 0: Caption {
+        text: "還沒有加入其他市集。";
+    }
     if Settings.market == "" && Settings.markets.length > 0: Card {
         VerticalLayout {
             for one[index] in Settings.markets: VerticalLayout {

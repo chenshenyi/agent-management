@@ -55,7 +55,10 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     let groups = groups.map(|(kind, rows)| OfferGroup { title: kind.title().into(), offers: list(rows) });
     settings.set_market_groups(list(groups.collect()));
     settings.set_market_url(url.unwrap_or_default().into());
-    let markets = known.iter().map(|one| MarketRow { name: one.name.as_str().into(), url: one.url.as_str().into() });
+    let official = known.iter().any(|one| one.name == market::OFFICIAL);
+    settings.set_official(if official { market::OFFICIAL } else { "" }.into());
+    let others = known.iter().filter(|one| one.name != market::OFFICIAL);
+    let markets = others.map(|one| MarketRow { name: one.name.as_str().into(), url: one.url.as_str().into() });
     settings.set_markets(list(markets.collect()));
 }
 
