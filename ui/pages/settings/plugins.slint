@@ -218,6 +218,7 @@ export component PluginsSection inherits VerticalLayout {
         spacing: 8px;
         ActionButton {
             text: Settings.plugin.external ? (Settings.plugin.enabled ? @tr("Disable") : @tr("Enable")) : Settings.plugin.enabled ? @tr("Remove") : @tr("Install");
+            min-width: self.preferred-width;
             kind: Settings.plugin.enabled ? ButtonStyle.danger : ButtonStyle.primary;
             clicked => {
                 Settings.set-plugin-enabled(Settings.plugin.id, !Settings.plugin.enabled);

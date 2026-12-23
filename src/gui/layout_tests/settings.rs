@@ -397,3 +397,19 @@ fn the_buttons_under_the_sidebar_fit_at_every_width() {
         }
     }
 }
+
+#[test]
+fn the_remove_button_is_not_squeezed_by_the_note_beside_it() {
+    let window = window();
+    window.set_page(1);
+    let settings = window.global::<Settings<'_>>();
+    settings.set_section("core".into());
+    settings.set_plugin(PluginRow { id: "a".into(), removable: true, enabled: true, ..PluginRow::default() });
+    let width = |across: f32| {
+        window.window().set_size(LogicalSize::new(across, 800.0));
+        mock_elapsed_time(Duration::from_millis(50));
+        ElementHandle::find_by_accessible_label(&window, "Remove").next().map(|one| one.size().width)
+    };
+    assert!(width(4000.0).is_some_and(|roomy| roomy > HIT));
+    assert_eq!(width(1100.0), width(4000.0));
+}
