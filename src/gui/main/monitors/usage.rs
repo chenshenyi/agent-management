@@ -13,6 +13,7 @@ use super::super::view::{list, short};
 use crate::actions::{Context, usage};
 use crate::gui::Gui;
 use crate::gui::ui::{AppWindow, LimitRow, Usage, UsageRow};
+use crate::system::clock;
 use am_core::locale::tr_in;
 use am_core::trf;
 use am_usage::quota::Quota;
@@ -152,7 +153,7 @@ pub fn apply(gui: &Gui) {
     let now = Timestamp::now().as_second();
     let problem = gui.usage.problem.lock().ok().and_then(|one| one.clone());
     let updated =
-        report.quota.as_ref().map(|one| trf!("Updated {updated_at}", updated_at = usage::stamp(one.updated_at)));
+        report.quota.as_ref().map(|one| trf!("Updated {updated_at}", updated_at = clock::stamp(one.updated_at)));
     page.set_failed(problem.is_some());
     let updated = match problem {
         Some(reason) => trf!("{updated}  Could not update: {reason}", updated = updated.unwrap_or_default(), reason),

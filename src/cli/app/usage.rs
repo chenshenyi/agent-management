@@ -5,6 +5,7 @@ use serde_json::json;
 
 use crate::actions::{Context, usage};
 use crate::cli::output::Output;
+use crate::system::clock;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
@@ -35,7 +36,7 @@ pub fn show(context: &Context, output: Output, days: u16) -> Outcome {
         lines.push(trf!("Could not query the quota: {reason}", reason));
     }
     if let Some(quota) = &report.quota {
-        lines.push(trf!("\nQuota (updated {updated_at})", updated_at = usage::stamp(quota.updated_at)));
+        lines.push(trf!("\nQuota (updated {updated_at})", updated_at = clock::stamp(quota.updated_at)));
         let now = Timestamp::now().as_second();
         for one in &quota.limits {
             lines.push(trf!(

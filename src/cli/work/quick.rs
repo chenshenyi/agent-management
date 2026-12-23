@@ -10,11 +10,13 @@ use clap::{ArgGroup, Args, Subcommand};
 use jiff::{Timestamp, ZonedDateTime};
 use serde_json::{Value, json};
 
-use crate::actions::quick::background::{self, State};
+use crate::actions::background::{self, State};
 use crate::actions::{Context, quick};
 use crate::cli::output::Output;
+use crate::model::background::{Limits, Notify};
 use crate::model::quick::schedule::{Schedule, parse_duration};
-use crate::model::quick::{Definition, Deleted, Job, Limits, Notify, Quick as Saved, Receiver};
+use crate::model::quick::{Definition, Deleted, Job, Quick as Saved};
+use crate::model::session::Receiver;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;

@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 
+use crate::actions::background;
 use crate::actions::pueue::{self, Look};
-use crate::actions::quick::background;
 use crate::actions::{Context, quick};
 use crate::model::pueue::{Board, End, Origin, Phase, Task};
 use am_core::locale::tr;

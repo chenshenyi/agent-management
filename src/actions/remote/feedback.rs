@@ -4,8 +4,8 @@ use std::path::Path;
 
 use clap::ValueEnum;
 
-use crate::actions::{Context, quick, session};
-use crate::model::quick::Receiver;
+use crate::actions::{Context, session};
+use crate::model::session::Receiver;
 use am_chat::quote::fenced;
 use am_core::locale::{tr, tr_in};
 use am_core::problem::{Outcome, Problem};
@@ -81,7 +81,7 @@ pub fn send(
         }
     };
     let Some(id) = to else {
-        return quick::prompt(context, directory, &request, &text, Receiver::Top);
+        return session::deliver(context, directory, &request, &text, Receiver::Top);
     };
     let found = context.store.find(id)?;
     let queued = session::dispatch(context, &found, &text, &[])? == session::Launch::Queued;

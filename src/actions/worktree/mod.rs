@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
 
-use super::quick::background::State;
+use super::background::State;
 use super::{Context, session};
 use crate::model::session::Session;
 use crate::model::workspace::scan::{self, Kind, Node};

@@ -8,6 +8,7 @@ use jiff::tz::TimeZone;
 use super::Context;
 use crate::model::session::claude;
 use crate::system::claude::{capture, supports};
+use crate::system::clock::time_of_day;
 use am_core::locale::tr;
 use am_core::paths;
 use am_core::trf;
@@ -66,26 +67,6 @@ pub fn refresh_quota(context: &Context) -> Result<(), QuotaError> {
         .ok_or_else(|| tr("claude did not report a quota (a subscription is needed)").to_owned())?;
     Ok(quota::save(&context.local.state(), &found)
         .map_err(|error| trf!("Could not record the quota: {error}", error))?)
-}
-
-fn local(seconds: i64, format: &str) -> String {
-    Timestamp::from_second(seconds)
-        .map_or_default(|time| time.to_zoned_datetime(TimeZone::system()).strftime(format).to_string())
-}
-
-/// Unix 秒 → 本地時間的 `月/日 時:分`
-pub fn clock(seconds: i64) -> String {
-    local(seconds, "%m/%d %H:%M")
-}
-
-/// Unix 秒 → 本地時間的 `時:分`（額度畫面不列日期）
-fn time_of_day(seconds: i64) -> String {
-    local(seconds, "%H:%M")
-}
-
-/// 查詢時間，帶秒
-pub fn stamp(seconds: i64) -> String {
-    local(seconds, "%H:%M:%S")
 }
 
 /// 狀態列上的剩餘時間，兩個單位以內：`2d4h`、不到一天 `7h30m`、不到一小時 `12m`

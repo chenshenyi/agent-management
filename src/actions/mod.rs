@@ -1,6 +1,7 @@
 //! 命令列與視窗共用的動作。
 
 pub mod approval;
+pub mod background;
 pub mod commands;
 pub mod config;
 pub mod fileops;

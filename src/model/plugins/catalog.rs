@@ -43,6 +43,13 @@ pub const PLUGINS: [Plugin; 36] = [
             "src/model/session/claude.rs",
             "src/actions/session/approval.rs",
             "crates/features/chat/src/approval.rs",
+            "crates/features/chat/src/transcripts.rs",
+            "crates/features/chat/src/turns.rs",
+            "src/model/session/marks.rs",
+            "src/model/background.rs",
+            "src/actions/session/deliver.rs",
+            "src/actions/background/mod.rs",
+            "src/actions/background/queued.rs",
         ],
     ),
     plugin(
@@ -57,7 +64,7 @@ pub const PLUGINS: [Plugin; 36] = [
         msg("Past conversations"),
         msg("List the conversations Claude Code had in this folder; resume them or move them to the Trash"),
         &[fixed("claude"), msg("Main area")],
-        &["crates/features/chat/src/transcripts.rs", "src/actions/session/past.rs", "src/gui/inspector/past.rs"],
+        &["src/actions/session/past.rs", "src/gui/inspector/past.rs"],
     ),
     plugin(
         "completion",
@@ -105,11 +112,7 @@ pub const PLUGINS: [Plugin; 36] = [
         msg("Conversation pages"),
         msg("One question per page: the message you sent and every reply after it, with paging back"),
         &[msg("Main area"), fixed("claude")],
-        &[
-            "crates/features/chat/src/turns.rs",
-            "src/gui/main/conversation/turns.rs",
-            "ui/pages/conversation/turns.slint",
-        ],
+        &["src/gui/main/conversation/turns.rs", "ui/pages/conversation/turns.slint"],
     ),
     plugin(
         "theme",
@@ -215,7 +218,6 @@ pub const PLUGINS: [Plugin; 36] = [
             "src/actions/session/attention.rs",
             "src/cli/work/waiting.rs",
             "src/gui/main/monitors/attention.rs",
-            "src/model/session/marks.rs",
             "ui/pages/waiting.slint",
         ],
     ),

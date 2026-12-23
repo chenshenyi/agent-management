@@ -9,8 +9,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use crate::actions::{Context, approval, inspect, usage};
+use crate::actions::{Context, approval, inspect};
 use crate::model::approval::{Item, State, kind};
+use crate::system::clock;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
@@ -102,7 +103,7 @@ fn card(item: &Item, expanded: bool, depth: u32) -> TabRow {
     TabRow {
         id: item.id.clone(),
         text: item.content.title.clone(),
-        detail: usage::clock(item.created),
+        detail: clock::clock(item.created),
         depth,
         card: true,
         label: approval::label(&item.kind),

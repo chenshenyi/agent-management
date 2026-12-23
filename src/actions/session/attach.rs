@@ -14,7 +14,7 @@ use signal_hook::consts::{SIGHUP, SIGTERM};
 use signal_hook::flag;
 
 use super::open::signal_group;
-use crate::actions::approval::SESSION_ENV;
+use crate::actions::session::SESSION_ENV;
 use crate::actions::{Context, config};
 use crate::model::session::claude;
 use crate::model::session::{Exit, Mode, marks};

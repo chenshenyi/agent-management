@@ -6,10 +6,11 @@ pub mod schedule;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use clap::ValueEnum;
 use jiff::{Timestamp, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
+use super::background::Limits;
+use super::session::Receiver;
 use am_core::file;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -24,44 +25,6 @@ pub const KEEP_DELETED: Duration = Duration::from_hours(30 * 24);
 
 /// 排定的時間過了多久還算準時；視窗沒開或電腦睡著而超過的是「錯過」
 const GRACE: Duration = Duration::from_secs(300);
-
-/// 背景執行完要不要跳系統通知
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
-#[serde(rename_all = "snake_case")]
-pub enum Notify {
-    #[default]
-    Never,
-    /// 以前還有「每次都通知」，當作失敗時通知
-    #[serde(alias = "always")]
-    Failure,
-}
-
-/// 話交給哪個 session
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
-#[serde(rename_all = "snake_case")]
-pub enum Receiver {
-    #[default]
-    New,
-    /// 已經開著的優先，沒有才新開
-    #[value(help = tr("The topmost one in the folder; starts one if there is none"))]
-    Top,
-}
-
-/// 背景執行的條件
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Limits {
-    /// 每一次最多跑幾秒；`None` 不限
-    pub timeout_seconds: Option<u64>,
-    /// 失敗或逾時後再試幾次
-    pub retries: u8,
-    /// 上一次還沒跑完也能再跑一個
-    pub parallel: bool,
-    pub notify: Notify,
-    /// 排進 pueue，輪到才跑
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub queue: bool,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]

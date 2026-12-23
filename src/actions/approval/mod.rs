@@ -8,18 +8,16 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 use uuid::Uuid;
 
-use super::{Context, quick, session};
+use super::{Context, session};
 use crate::model::approval::kind::{self, Kind, Need};
 use crate::model::approval::{Content, Item, State};
-use crate::model::quick::Receiver;
+use crate::model::session::Receiver;
 use crate::model::session::Session;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_git::changes;
 
-/// 啟動 claude 時帶著自己的 session id，它提出的項目才知道是誰提的
-pub const SESSION_ENV: &str = "AGENT_MANAGEMENT_SESSION";
 /// GitHub 的上限是 65536 個字
 const BODY_LIMIT: usize = 60_000;
 
@@ -272,7 +270,7 @@ fn hand_over(context: &Context, item: &Item) -> Outcome<String> {
     let Content { title, body, .. } = &item.content;
     let text = trf!("The user approved this proposal. Please start working on it.\n\n# {title}\n\n{body}", title, body);
     let Some(origin) = origin(context, item)? else {
-        return quick::prompt(context, &item.directory, title, &text, Receiver::New);
+        return session::deliver(context, &item.directory, title, &text, Receiver::New);
     };
     let launch = session::dispatch(context, &origin, &text, &[])?;
     let queued = if launch == session::Launch::Queued { tr(" (still running, queued behind it)") } else { "" };

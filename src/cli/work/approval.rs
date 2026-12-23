@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
+use crate::actions::session::SESSION_ENV;
 use crate::actions::{Context, approval};
 use crate::cli::output::Output;
 use crate::model::approval::kind::{SERVICES, covers};
@@ -224,7 +225,7 @@ pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
                 draft: given.draft,
                 squash: given.squash,
             };
-            let session = env::var(approval::SESSION_ENV).ok();
+            let session = env::var(SESSION_ENV).ok();
             emit(&approval::add(context, &directory(given.dir)?, &given.kind, wording, session.as_deref())?);
         }
         Approval::Approve { id } => {

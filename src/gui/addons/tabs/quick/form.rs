@@ -3,8 +3,10 @@
 use std::iter;
 use std::path::{Path, PathBuf};
 
+use crate::model::background::{Limits, Notify};
 use crate::model::quick::schedule::{Schedule, duration_text, parse_duration};
-use crate::model::quick::{Definition, Job, Limits, Notify, Quick, Receiver};
+use crate::model::quick::{Definition, Job, Quick};
+use crate::model::session::Receiver;
 use am_core::locale::{Msg, msg_in, tr};
 use am_core::trf;
 use am_plugin::{Action, Field, Response};

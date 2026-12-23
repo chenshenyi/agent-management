@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 
-use crate::actions::approval::SESSION_ENV;
-use crate::actions::{Context, config, executable, usage};
+use crate::actions::session::SESSION_ENV;
+use crate::actions::{Context, config, executable};
 use crate::model::session::Exit;
 use crate::model::session::Mode;
 use crate::model::session::Session;
@@ -19,6 +19,7 @@ use crate::model::session::claude;
 use crate::model::session::queue;
 use crate::model::session::store::{LOG, OUTPUT, PROMPT};
 use crate::system::claude::supports;
+use crate::system::clock;
 use am_chat::approval;
 use am_core::locale::{Msg, msg, tr};
 use am_core::paths;
@@ -134,7 +135,7 @@ fn wait_for_limit(context: &Context, session: &Session, resets_at: i64) -> Outco
     let store = &context.store;
     let until = resets_at.saturating_add(LIMIT_MARGIN);
     store.set_waiting(&session.id, Some(until))?;
-    store.append_log(&session.id, &trf!("Out of quota; continuing after {until}", until = usage::clock(until)))?;
+    store.append_log(&session.id, &trf!("Out of quota; continuing after {until}", until = clock::clock(until)))?;
     while Timestamp::now().as_second() < until {
         thread::sleep(LIMIT_POLL);
     }

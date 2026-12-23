@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 
-use super::background::End;
+use super::End;
 use crate::actions::pueue;
 use crate::model::pueue::{End as Ending, Origin, Phase};
 use crate::model::session::claude::quote;

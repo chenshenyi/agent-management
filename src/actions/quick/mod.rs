@@ -1,8 +1,6 @@
 //! 快速指令：存起來的終端機指令、背景指令與給 agent 的話，手動或照排程執行。視窗與命令列都呼叫這裡。
 
-pub mod background;
 pub mod due;
-mod queued;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,10 +8,10 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 use uuid::Uuid;
 
-use super::{Context, config, plugins, pueue, session};
-use crate::model::quick::{Definition, Deleted, Job, Quick, Receiver};
+use super::{Context, background, config, plugins, pueue, session};
+use crate::model::quick::{Definition, Deleted, Job, Quick};
 use crate::model::session::claude::quote;
-use am_core::locale::{tr, tr_in};
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
@@ -187,29 +185,6 @@ fn terminal_script(command: &str, close: bool) -> String {
     )
 }
 
-/// 把一段話交給資料夾裡的 session；沒送出去就不留新開的
-pub fn prompt(context: &Context, directory: &Path, name: &str, text: &str, receiver: Receiver) -> Outcome<String> {
-    // 清單是新的在前，跟側欄的順序一樣
-    let top = match receiver {
-        Receiver::New => None,
-        Receiver::Top => context.store.list()?.into_iter().find(|one| one.directory == directory),
-    };
-    let opened = if top.is_some() { tr_in("quick", "Sent to") } else { tr("Started") };
-    let created = top.is_none();
-    let target = top.map_or_else(|| session::create(context, directory, name, text), Ok)?;
-    let launch = session::dispatch(context, &target, text, &[]);
-    if created && launch.is_err() {
-        // 沒送出去就不留空的 session，排程一直失敗時才不會越積越多
-        session::remove(context, &target)?;
-    }
-    let note = match launch? {
-        session::Launch::Queued => tr(" (the agent is still running, queued behind it)"),
-        session::Launch::Untrusted => tr(" (this folder is not trusted yet, so it was opened in a terminal)"),
-        session::Launch::Background | session::Launch::Terminal => "",
-    };
-    Ok(trf!("{opened} session “{title}”{note}", opened, title = target.title, note))
-}
-
 /// 執行一個，回傳做了什麼。`directory` 是目前選的資料夾：在指令那個資料夾裡面就在那裡跑，否則在指令自己的資料夾
 pub fn run(context: &Context, id: &str, directory: Option<&Path>) -> Outcome<String> {
     start(context, &get(context, id)?, directory)
@@ -241,7 +216,7 @@ fn start(context: &Context, one: &Quick, directory: Option<&Path>) -> Outcome<St
                 trf!("“{name}” is running in the background", name)
             })
         }
-        Job::Prompt { prompt: text, session } => prompt(context, &directory, name, text, *session),
+        Job::Prompt { prompt: text, session } => session::deliver(context, &directory, name, text, *session),
     }
 }
 

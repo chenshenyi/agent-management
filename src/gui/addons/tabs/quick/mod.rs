@@ -162,8 +162,10 @@ mod tests {
 
     use super::Commands;
     use crate::actions::{Context, quick, worktree};
+    use crate::model::background::{Limits, Notify};
     use crate::model::quick::schedule::Schedule;
-    use crate::model::quick::{Definition, Job, Limits, Notify, Receiver};
+    use crate::model::quick::{Definition, Job};
+    use crate::model::session::Receiver;
 
     fn ask(plugin: &mut Commands, directory: &Path, action: &str, item: &str, input: &str) -> Response {
         let given = |text: &str| Some(text.to_owned()).filter(|one| !one.is_empty());

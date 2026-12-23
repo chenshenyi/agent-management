@@ -8,9 +8,9 @@ use std::os::unix::fs::symlink;
 use std::path::{Component, Path, PathBuf};
 
 use super::main_checkout;
-use crate::actions::quick::background::{self, Run};
+use crate::actions::background::{self, Run};
 use crate::actions::{Context, config};
-use crate::model::quick::Limits;
+use crate::model::background::Limits;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;

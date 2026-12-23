@@ -11,12 +11,13 @@ use crate::actions::config;
 use crate::actions::session::queue::Chosen;
 use crate::actions::session::{Launch, approval, attach, carry};
 use crate::actions::session::{open as terminal, past, run as headless};
-use crate::actions::{Context, commands, session, snapshot, usage};
+use crate::actions::{Context, commands, session, snapshot};
 use crate::cli::output::Output;
 use crate::model::session::Session;
 use crate::model::session::State;
 use crate::model::session::claude;
 use crate::model::session::queue as pending;
+use crate::system::clock;
 use am_chat::transcripts;
 use am_chat::turns::Log;
 use am_core::locale::tr;
@@ -195,7 +196,7 @@ pub fn show(context: &Context, output: Output, args: &Show) -> Outcome {
     let log = match state {
         State::Failed => context.store.log_tail(&found.id),
         State::WaitingLimit => context.store.waiting_until(&found.id).map_or_default(|until| {
-            trf!("Usage limit reached; continuing by itself after {until}", until = usage::clock(until))
+            trf!("Usage limit reached; continuing by itself after {until}", until = clock::clock(until))
         }),
         State::NeedsApproval => context.store.approval_notice(&found.id),
         State::Asking => approval::pending(context, &found.id)

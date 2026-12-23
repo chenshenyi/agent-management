@@ -1,5 +1,7 @@
-//! 背景執行一個快速指令：另外起一個本程式的行程照顧它（逾時、重試、記錄、通知），視窗關掉也不受影響。
+//! 背景執行一個指令（快速指令、worktree 的準備步驟）：另外起一個本程式的行程照顧它（逾時、重試、記錄、通知），視窗關掉也不受影響。
 //! 每次執行一個資料夾：`state/quick/<代號>/<開始時間>/`。
+
+mod queued;
 
 use std::env;
 use std::fs::{self, File};
@@ -13,15 +15,15 @@ use std::time::{Duration, Instant};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::queued::{self, Place};
 use crate::actions::session::open::signal_group;
 use crate::actions::{Context, executable};
-use crate::model::quick::{Limits, Notify};
+use crate::model::background::{Limits, Notify};
 use am_core::locale::tr;
 use am_core::lock::{self, Held};
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
+use queued::Place;
 
 const JOB: &str = "job.json";
 const LOG: &str = "output.log";

@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 use am_core::locale::tr;
 use am_core::trf;
+use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 /// 目前只支援的 AI（側欄的圖示、之後換別家時用）
@@ -48,6 +49,17 @@ impl Session {
             Err(trf!("The working directory is gone: {directory}", directory = self.directory.display()))
         }
     }
+}
+
+/// 話交給哪個 session
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum Receiver {
+    #[default]
+    New,
+    /// 已經開著的優先，沒有才新開
+    #[value(help = tr("The topmost one in the folder; starts one if there is none"))]
+    Top,
 }
 
 /// 誰正在使用這個 session

@@ -20,7 +20,6 @@ use crate::actions::config as actions;
 use crate::actions::filter::{self, Search};
 use crate::actions::session::approval;
 use crate::actions::session::attention::{self, Entry, Kind};
-use crate::actions::usage;
 use crate::gui::highlight::Languages;
 use crate::model::session::Session;
 use crate::model::session::State;
@@ -29,6 +28,7 @@ use crate::model::session::marks;
 use crate::model::session::queue;
 use crate::model::workspace::Workspace;
 use crate::model::workspace::tree::{self, Item, Line, Snapshot};
+use crate::system::clock;
 use am_chat::approval::Ask;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
@@ -243,7 +243,7 @@ pub fn compute(
             State::WaitingLimit => context.store.waiting_until(&session.id).map_or_default(|until| {
                 trf!(
                     "Usage limit reached; it continues by itself after {until}. Press Stop if you do not want to wait.",
-                    until = usage::clock(until)
+                    until = clock::clock(until)
                 )
             }),
             State::NeedsApproval => context.store.approval_notice(&session.id),

@@ -8,10 +8,10 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::inspect::Target;
-use super::{Context, approval, plugins, quick, session};
+use super::{Context, approval, plugins, session};
 use crate::model::approval::Content;
-use crate::model::quick::Receiver;
 use crate::model::remark::{self, Place, Remark, State};
+use crate::model::session::Receiver;
 use am_chat::quote::fenced;
 use am_core::locale::{tr, tr_in};
 use am_core::problem::{Outcome, Problem};
@@ -180,7 +180,7 @@ pub fn send(context: &Context, target: &Target, only: &[String], to: Option<&str
         let note = if queued { tr(" (the agent is still running, queued behind it)") } else { "" };
         trf!("{opened} session “{title}”{note}", opened = tr_in("quick", "Sent to"), title = receiver.title, note)
     } else {
-        quick::prompt(context, top, tr("Comments on the changes"), &text, Receiver::Top)?
+        session::deliver(context, top, tr("Comments on the changes"), &text, Receiver::Top)?
     };
     mark_sent(context, target, &found)?;
     Ok(told)

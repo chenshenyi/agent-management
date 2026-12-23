@@ -8,9 +8,10 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
 
 use super::button;
-use crate::actions::quick::background::{self, End, State};
-use crate::actions::{Context, quick, usage};
+use crate::actions::background::{self, End, State};
+use crate::actions::{Context, quick};
 use crate::model::quick::{Deleted, Quick};
+use crate::system::clock::clock as unix_clock;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::{trf, trn};
@@ -70,13 +71,13 @@ fn details(one: &Quick, latest: Option<&background::Run>, now: &ZonedDateTime, h
     }
     if let Some(skipped) = one.skipped {
         let text = quick::due::skipped_text(skipped.code);
-        found.push(line(format!("{}  {text}", usage::clock(skipped.at)), "muted"));
+        found.push(line(format!("{}  {text}", unix_clock(skipped.at)), "muted"));
     }
     if !one.problem.is_empty() {
         found.push(line(trf!("The last scheduled run did not happen: {problem}", problem = one.problem), "danger"));
     }
     if let Some(run) = latest {
-        let started = usage::clock(run.started);
+        let started = unix_clock(run.started);
         found.push(line(trf!("started {started}, {state}", started, state = run.state.label()), tone(run.state)));
         if here != Some(run.directory.as_path()) {
             found.push(line(trf!("Running in {folder}", folder = folder(&run.directory)), "muted"));

@@ -4,6 +4,7 @@ pub mod approval;
 pub mod attach;
 pub mod attention;
 pub mod carry;
+mod deliver;
 pub mod open;
 pub mod past;
 pub mod queue;
@@ -21,6 +22,8 @@ use jiff::Timestamp;
 use serde_json::Value;
 use uuid::Uuid;
 
+pub use deliver::deliver;
+
 use super::{Context, pueue};
 use crate::model::session::FORMAT_VERSION;
 use crate::model::session::Session;
@@ -34,6 +37,8 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_git::snapshot;
 
+/// 啟動 claude 時帶著自己的 session id，它提出的核可與排的指令才知道是誰的
+pub const SESSION_ENV: &str = "AGENT_MANAGEMENT_SESSION";
 const TITLE_LIMIT: usize = 32;
 /// 還沒交代任務的 session；第一次交代時換成任務的第一行
 const UNTITLED: Msg = msg("New session");

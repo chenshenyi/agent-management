@@ -7,8 +7,8 @@ use std::time::Duration;
 use clap::Subcommand;
 use serde_json::{Value, json};
 
-use crate::actions::approval::SESSION_ENV;
 use crate::actions::pueue::{self, Look};
+use crate::actions::session::SESSION_ENV;
 use crate::cli::output::Output;
 use crate::model::pueue::{Origin, Phase, Task};
 use crate::model::quick::schedule::parse_duration;
