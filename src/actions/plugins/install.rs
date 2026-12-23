@@ -42,7 +42,8 @@ impl Consent {
     fn trust_allowed(&self) -> Outcome {
         if !self.trust {
             return Err(Problem::Refused(
-                tr("This extension is not sandboxed; install it only if you are sure you trust it (`--trust`)").to_owned(),
+                tr("This extension is not sandboxed; install it only if you are sure you trust it (`--trust`)")
+                    .to_owned(),
             ));
         }
         if env::var_os("CLAUDECODE").is_some() {

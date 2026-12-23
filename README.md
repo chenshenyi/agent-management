@@ -156,6 +156,20 @@ agent 要執行沒放行的指令時會停下來，列出完整內容，等你�
 <tr>
 <td width="50%" valign="middle">
 
+### Claude Code 也在這裡管
+
+版本與登入、它的 plugin 與技能佔多少 context、MCP 伺服器連上沒，以及 agent 會讀到的 `CLAUDE.md` 與記憶，不用進終端機就能看、能改。
+
+[說明 →](docs/guide/claude-code.md)
+
+</td>
+<td width="50%">
+  <a href="docs/guide/claude-code.md"><img src="docs/images/claude-code.png" alt="設定的技能頁：每個技能從哪裡來、每一輪佔多少 token、用過幾次，右邊是停用按鈕" width="100%" /></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
 ### 主題、語系與 extension
 
 十幾種主題、59 種語言的語法上色；介面內建英文，繁體與簡體中文裝了就能換。內建功能不用的可以移除，也能從別人的市集安裝。

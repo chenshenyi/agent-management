@@ -10,6 +10,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::settings::page_owner;
 use am_core::locale::tr;
 use am_core::lock::{self, Held};
 use am_core::problem::{Outcome, Problem};
@@ -41,6 +42,8 @@ pub enum Tab {
     #[value(help = tr("Heavy commands waiting in line"))]
     Pueue,
     Bookmarks,
+    #[value(help = tr("CLAUDE.md files, rules and what Claude Code remembered"))]
+    Memory,
     #[value(help = tr("Waiting for approval"))]
     Approval,
     #[value(help = tr("MRs and issues of each host"))]
@@ -61,6 +64,7 @@ impl Tab {
             Self::Quick => "quick",
             Self::Pueue => "pueue",
             Self::Bookmarks => "bookmarks",
+            Self::Memory => "memory",
             Self::Approval => "approval",
             Self::Github => "github",
             Self::Gitlab => "gitlab",
@@ -230,11 +234,11 @@ pub enum Command {
 
 impl Command {
     /// 做這件事的 plugin；`None` 是核心的，一直都能用
-    pub const fn plugin(&self) -> Option<&'static str> {
+    pub fn plugin(&self) -> Option<&'static str> {
         Some(match self {
+            Self::Settings { section, .. } => return page_owner(section.as_deref()?),
             Self::Select { .. }
             | Self::Toggle { .. }
-            | Self::Settings { .. }
             | Self::Sidebar { .. }
             | Self::ExternalTab { .. }
             | Self::View { .. }

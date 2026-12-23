@@ -31,7 +31,7 @@ include!("tabs.rs");
 // 對話頁上的
 include!("conversation.rs");
 
-pub const PLUGINS: [Plugin; 39] = [
+pub const PLUGINS: [Plugin; 41] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -78,6 +78,26 @@ pub const PLUGINS: [Plugin; 39] = [
         msg("Take over conversations in a terminal; open folders and files in the apps you choose"),
         &[msg("Core"), msg("Terminal")],
         &["src/actions/session/open.rs", "src/actions/session/attach.rs", "src/gui/main/handover.rs"],
+    ),
+    plugin(
+        "claude-code",
+        msg("Claude Code management"),
+        msg(
+            "See the version and sign-in of Claude Code, and manage its own plugins, skills and MCP servers in the settings",
+        ),
+        &[fixed("claude"), msg("Network")],
+        &[
+            "src/actions/claude/mod.rs",
+            "src/actions/claude/status.rs",
+            "src/actions/claude/plugins.rs",
+            "src/actions/claude/skills.rs",
+            "src/actions/claude/mcp.rs",
+            "src/actions/claude/off.rs",
+            "src/cli/claude.rs",
+            "src/gui/settings/claude/mod.rs",
+            "src/gui/settings/claude/rows.rs",
+            "ui/pages/settings/claude/manage.slint",
+        ],
     ),
     plugin(
         "past",
@@ -225,6 +245,7 @@ pub const PLUGINS: [Plugin; 39] = [
     QUICK,
     PUEUE,
     BOOKMARKS,
+    MEMORY,
     WEBVIEW,
     SAFARI_COOKIES,
     APPROVAL,

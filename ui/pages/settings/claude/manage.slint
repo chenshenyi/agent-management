@@ -1,0 +1,200 @@
+// 設定頁的「Claude Code」：版本與登入、它的 plugin 與技能、MCP 伺服器。四頁同一種清單，由 src/gui/settings/claude 填
+import { Theme } from "../../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../../controls/button.slint";
+import { Card } from "../../../controls/card.slint";
+import { Body, Caption, Subheading, TextArea, TextField } from "../../../controls/field.slint";
+import { Select } from "../../../controls/select.slint";
+import { Settings } from "../state.slint";
+import { Divider } from "../row.slint";
+
+export struct ClaudeButton {
+    id: string,
+    title: string,
+    danger: bool,
+}
+
+export struct ClaudeItem {
+    id: string,
+    title: string,
+    detail: string,
+    // 停用中：字淡一點
+    off: bool,
+    // 要使用者處理
+    warning: bool,
+    // 跟上一列不同時，上面畫小標題；沒有是空的
+    group: string,
+    buttons: [ClaudeButton],
+}
+
+export global ClaudeCode {
+    in property <[ClaudeItem]> items;
+    // 更新或安裝檢查印的字
+    in property <string> output;
+    in property <string> problem;
+    in property <bool> busy;
+    // 查到過一次
+    in property <bool> loaded;
+    // 市集裡可以裝的查過了
+    in property <bool> offered;
+    in-out property <string> search;
+    callback refresh();
+    // 按鈕、對象
+    callback press(string, string);
+    callback look();
+    callback filter();
+    // 新增 MCP 伺服器的表單
+    in-out property <bool> adding;
+    in-out property <string> new-name;
+    in-out property <int> new-type;
+    in-out property <string> new-target;
+    in-out property <string> new-secrets;
+    callback add-server();
+}
+
+component ItemLine inherits HorizontalLayout {
+    in property <ClaudeItem> item;
+    padding: 10px;
+    padding-left: 16px;
+    spacing: 8px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+        Body {
+            text: root.item.title;
+            color: root.item.off ? Theme.tertiary : Theme.text;
+        }
+        if root.item.detail != "": Caption {
+            text: root.item.detail;
+            color: root.item.warning ? Theme.warning : root.item.off ? Theme.tertiary : Theme.secondary;
+        }
+    }
+    for button in root.item.buttons: ActionButton {
+        y: (parent.height - self.height) / 2;
+        text: button.title;
+        accessible-description: root.item.title;
+        kind: button.danger ? ButtonStyle.danger : ButtonStyle.normal;
+        enabled: !ClaudeCode.busy;
+        clicked => { ClaudeCode.press(button.id, root.item.id); }
+    }
+}
+
+component AddServer inherits Card {
+    VerticalLayout {
+        padding: 16px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            TextField {
+                horizontal-stretch: 1;
+                text <=> ClaudeCode.new-name;
+                placeholder: @tr("Name");
+            }
+            Select {
+                width: 180px;
+                model: [@tr("Address (HTTP)"), @tr("Address (SSE)"), @tr("Command on this computer")];
+                current-index: ClaudeCode.new-type;
+                selected => { ClaudeCode.new-type = self.current-index; }
+            }
+        }
+        TextField {
+            text <=> ClaudeCode.new-target;
+            placeholder: ClaudeCode.new-type == 2 ? @tr("Command and arguments, such as npx -y some-server") : "https://example.com/mcp";
+        }
+        TextArea {
+            height: 80px;
+            text <=> ClaudeCode.new-secrets;
+            placeholder: ClaudeCode.new-type == 2 ? @tr("Environment variables, one NAME=value per line (optional)") : @tr("Headers, one NAME=value per line (optional)");
+        }
+        Caption { text: @tr("Claude Code keeps these in its own settings; this app does not show or store them."); }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            ActionButton {
+                text: @tr("Add");
+                kind: ButtonStyle.primary;
+                enabled: !ClaudeCode.busy && ClaudeCode.new-name != "" && ClaudeCode.new-target != "";
+                clicked => { ClaudeCode.add-server(); }
+            }
+            ActionButton {
+                text: @tr("Cancel");
+                clicked => {
+                    ClaudeCode.new-secrets = "";
+                    ClaudeCode.adding = false;
+                }
+            }
+        }
+    }
+}
+
+export component ClaudeSection inherits VerticalLayout {
+    property <bool> plugins: Settings.section == "claude-plugins";
+    property <bool> servers: Settings.section == "claude-mcp";
+    spacing: 8px;
+    alignment: start;
+    Caption {
+        text: root.plugins ? @tr("These belong to Claude Code, not to this app (its own are called extensions). Changes also apply to claude in a terminal.")
+            : root.servers ? @tr("Servers that Claude Code can use in every folder. Opening this page connects to each of them. “Disable” only affects agents started by this app, from their next start.")
+            : Settings.section == "claude-skills" ? @tr("Every skill takes some context in each turn, used or not. “Disable” only affects agents started by this app, from their next start. Skills of a plugin follow that plugin.")
+            : @tr("Nothing is looked up online or updated until you press a button.");
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        ActionButton {
+            text: ClaudeCode.busy ? @tr("Working…") : @tr("Refresh");
+            enabled: !ClaudeCode.busy;
+            clicked => { ClaudeCode.refresh(); }
+        }
+        if root.plugins && !ClaudeCode.offered: ActionButton {
+            text: @tr("Find plugins to install");
+            enabled: !ClaudeCode.busy;
+            clicked => { ClaudeCode.look(); }
+        }
+        if root.servers && !ClaudeCode.adding: ActionButton {
+            text: @tr("Add server…");
+            clicked => { ClaudeCode.adding = true; }
+        }
+        if Settings.section == "claude-version": ActionButton {
+            text: @tr("Check the installation");
+            enabled: !ClaudeCode.busy;
+            clicked => { ClaudeCode.press("doctor", ""); }
+        }
+    }
+    if root.plugins && ClaudeCode.offered: TextField {
+        text <=> ClaudeCode.search;
+        placeholder: @tr("Search the marketplaces of Claude Code");
+        edited => { ClaudeCode.filter(); }
+    }
+    if root.servers && ClaudeCode.adding: AddServer { }
+    if ClaudeCode.problem != "": Caption {
+        text: ClaudeCode.problem;
+        color: Theme.danger;
+    }
+    if ClaudeCode.loaded && ClaudeCode.items.length == 0: Card {
+        HorizontalLayout {
+            padding: 16px;
+            Caption { text: @tr("There are none yet."); }
+        }
+    }
+    if ClaudeCode.items.length > 0: Card {
+        VerticalLayout {
+            for item[index] in ClaudeCode.items: VerticalLayout {
+                property <bool> first: item.group != "" && (index == 0 || ClaudeCode.items[index - 1].group != item.group);
+                if index > 0: Divider { }
+                if self.first: HorizontalLayout {
+                    padding-left: 16px;
+                    padding-top: 12px;
+                    Subheading { text: item.group; }
+                }
+                ItemLine { item: item; }
+            }
+        }
+    }
+    if ClaudeCode.output != "": Card {
+        VerticalLayout {
+            padding: 16px;
+            Body { text: ClaudeCode.output; }
+        }
+    }
+}

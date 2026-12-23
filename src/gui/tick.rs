@@ -5,7 +5,7 @@ use std::thread;
 
 use super::main::monitors::{approval, attention, usage};
 use super::main::{completion, external};
-use super::{Gui, addons, dialogs, inspector};
+use super::{Gui, addons, dialogs, inspector, settings};
 use crate::actions::quick;
 
 /// 每幾個 tick 重讀一次 session 狀態
@@ -43,6 +43,9 @@ pub fn tick(gui: &Gui) {
         let context = gui.context.borrow().clone();
         // 沒能開始的原因記在那個指令上，分頁會顯示
         drop(thread::spawn(move || drop(quick::due::run_due(&context))));
+    }
+    if gui.ticks.get().is_multiple_of(TICKS_PER_USAGE) {
+        settings::claude::check_sign_in(gui);
     }
     while let Ok(finished) = gui.jobs.1.try_recv() {
         gui.set_busy("");

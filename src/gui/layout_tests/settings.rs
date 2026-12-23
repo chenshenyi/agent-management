@@ -376,7 +376,9 @@ fn a_field_is_saved_when_it_is_left() {
 #[test]
 fn the_buttons_under_the_sidebar_fit_at_every_width() {
     let window = window();
-    for (width, named) in [(200.0, 1), (520.0, 3)] {
+    // 設得寬、視窗卻窄的時候，側欄會被壓到比設定的小
+    for (across, width, named) in [(1400.0, 200.0, 1), (1400.0, 520.0, 3), (960.0, 320.0, 1)] {
+        window.window().set_size(LogicalSize::new(across, 800.0));
         window.global::<Inspector<'_>>().set_left_width(width);
         let bar = ElementHandle::find_by_element_type_name(&window, "Sidebar").next().unwrap();
         let edge = bar.absolute_position().x + bar.size().width;

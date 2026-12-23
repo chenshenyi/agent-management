@@ -65,6 +65,13 @@
 `data` 底下的 `allowed.json`（版本 1），讀寫時持有 `state` 底下的 `allowed.lock`。`folders` 是資料夾（git repo 是主要 checkout）→ 規則陣列，寫法照 Claude Code 的權限規則。
 啟動 claude 時跟輸出風格、使用者在 `extra_args` 自己寫的 `--settings` 合成一份帶進去。讀不懂時當作沒有規則（照樣會問），也不會被蓋掉。
 
+## claude-code.json、sign-in.json
+
+`data` 底下的 `claude-code.json`（版本 1），讀寫時持有 `state` 底下的 `claude-code.lock`：`skills` 與 `servers` 是在本程式停用的技能與 MCP 伺服器名稱。
+啟動 claude 時換成 `--settings` 的 `skillOverrides`（`{"<技能>": "off"}`）與 `deniedMcpServers`（`[{"serverName": …}]`），跟上面的合成一份。讀不懂時當作沒有停用。
+
+`state` 底下的 `sign-in.json` 是上次查到的登入狀態：`checked`（Unix 秒）、`signed_in`、`method`、`plan`、`expires`。待處理的提醒只看它，不執行 claude。
+
 ## todos.json
 
 `data` 底下的 `todos.json`（版本 2；版本 1 的檔案照常讀，缺的欄位用預設），讀寫時持有 `state` 底下的 `todos.lock`：

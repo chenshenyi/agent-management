@@ -205,6 +205,14 @@ const BOOKMARKS: Plugin = plugin(
     &["src/model/bookmark.rs", "src/actions/web/bookmarks.rs", "src/gui/addons/tabs/bookmarks.rs"],
 );
 
+const MEMORY: Plugin = plugin(
+    "memory",
+    msg("CLAUDE.md and memory"),
+    msg("See and edit the instruction files agents read in a folder and what Claude Code remembered, and have an agent write a CLAUDE.md"),
+    &[msg("Right sidebar"), fixed("claude")],
+    &["src/actions/claude/memory.rs", "src/gui/addons/tabs/memory.rs", "src/cli/memory.rs"],
+);
+
 const WEBVIEW: Plugin = plugin(
     "webview",
     msg("Web page"),

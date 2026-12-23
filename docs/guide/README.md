@@ -11,10 +11,12 @@
 | 中間區的檔案畫面 | 檔案內容、圖片、diff、commit、逐行意見 | [review](review.md) |
 | 右側欄 | 文件、搜尋；在 git repo 裡還有 Git、GitHub 或 GitLab（照 remote）、改動（選到 session 時） | [review](review.md) |
 | 右側欄 | 待辦、快速指令、Pueue（吃資源的指令排隊） | [tasks](tasks.md) |
+| 右側欄的「記憶」 | agent 會讀到的 `CLAUDE.md`、rules 與 Claude Code 記住的 | [claude-code](claude-code.md#claudemd-與記憶) |
 | 右側欄 | 核可 | [approvals](approvals.md) |
 | 標題列的地球按鈕、右側欄「書籤」 | 中間區的網頁、每個資料夾的書籤、匯入 Safari 的 cookie | [web](web.md) |
 | 底部狀態列 | 左邊是額度，右邊是不休眠與 CPU | [usage](usage.md) |
 | 設定 | 全域與各資料夾的設定、信任、檔案位置 | [settings](settings.md) |
+| 設定的 Claude Code | 版本與登入、Claude Code 的 plugin 與技能、MCP 伺服器 | [claude-code](claude-code.md) |
 | 設定的 Extensions | 核心 extension、Git 倉庫、語法上色、主題、語系（換語言）、市集 | [extensions](extensions.md) |
 
 右側欄對應的是選到的資料夾、repo、worktree，或 session 的工作目錄；拖左邊緣調整寬度，下次開啟照舊。

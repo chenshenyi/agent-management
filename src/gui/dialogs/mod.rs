@@ -15,6 +15,7 @@ use std::rc::Rc;
 use slint::{ComponentHandle as _, SharedString};
 
 use super::Gui;
+use super::settings::claude;
 use super::ui::{AppWindow, DialogKind, Dialogs};
 use am_core::problem::Outcome;
 use am_plugin::Choose;
@@ -59,6 +60,8 @@ pub enum Confirm {
     Restart,
     /// 安裝看過的那個 plugin（在 `addons::State::pending`）
     InstallPlugin,
+    /// 設定頁「Claude Code」要使用者確認的動作
+    Claude { page: claude::Page, action: String, item: String },
     /// 刪掉網頁存在這個 App 的所有資料
     ClearWebsites,
     /// 分頁 plugin 要使用者確認的動作

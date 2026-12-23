@@ -35,6 +35,7 @@ fn every_built_in_tab_is_visible_without_scrolling() {
     features.set_quick(true);
     features.set_pueue(true);
     features.set_bookmarks(true);
+    features.set_memory(true);
     features.set_github(true);
     features.set_gitlab(true);
     features.set_snapshots(true);
@@ -44,18 +45,20 @@ fn every_built_in_tab_is_visible_without_scrolling() {
     inspector.set_external_tab("git".into());
     // 不是 git repo：跟 git 有關的都不在；是 repo 但 remote 不在 GitHub、GitLab：只多 Git 與改動
     inspector.set_session(true);
-    assert_eq!(named(&window, 900.0, 6), 6);
+    assert_eq!(named(&window, 1000.0, 7), 7);
     inspector.set_repository(true);
-    assert_eq!(named(&window, 900.0, 8), 8);
-    inspector.set_on_github(true);
     assert_eq!(named(&window, 1000.0, 9), 9);
+    inspector.set_on_github(true);
+    assert_eq!(named(&window, 1100.0, 10), 10);
     inspector.set_on_gitlab(true);
     features.set_approval(true);
     inspector.set_approvals(3);
     // 沒選到的只留圖示；選到的名稱放得下才顯示，不能把別的擠出去（位置在 `named` 裡檢查）
-    for (width, chosen, names) in [(420.0, "git", 1), (304.0, "approval", 0)] {
+    // 最窄時放得下 11 個；同時有 GitHub 與 GitLab remote 的 repo 才會有 12 個，那時左右捲
+    for (width, chosen, tabs, names) in [(450.0, "git", 12, 1), (304.0, "approval", 11, 0)] {
+        inspector.set_on_gitlab(tabs == 12);
         inspector.set_external_tab(chosen.into());
-        assert_eq!(named(&window, width, 11), names, "{chosen} in a pane of {width}");
+        assert_eq!(named(&window, width, tabs), names, "{chosen} in a pane of {width}");
     }
     assert_eq!(ElementHandle::find_by_accessible_label(&window, "Approvals (3 waiting for you)").count(), 1);
     let dots = |tab: &ElementHandle| tab.query_descendants().match_inherits("Dot").find_all().len();

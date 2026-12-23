@@ -140,9 +140,9 @@ impl Stage {
         (done.status.code().unwrap(), String::from_utf8(done.stderr).unwrap())
     }
 
-    /// 佔住位置，直到 `work/<name>` 出現；回傳代號
+    /// 佔住位置，直到 `work/<name>` 出現或測試的資料夾刪掉（不留下空轉的行程）；回傳代號
     fn block(&self, name: &str) -> String {
-        let script = format!("while [ ! -e {name} ]; do sleep 0.05; done");
+        let script = format!("while [ ! -e {name} ] && [ -d '{}' ]; do sleep 0.05; done", self.work().display());
         let made = self.json(&["pueue", "run", "--no-wait", "--json", "--", &script]);
         made["id"].as_str().unwrap().to_owned()
     }

@@ -25,6 +25,7 @@
 - **顯示文字寫英文、經 `tr`**，加了或改了句子就到 plugin 市集 repo 補 `locale-*` 並用 `AM_LOCALES` 檢查（`docs/development.md` 的「顯示文字」）。
 - **寫出的檔案一律照 XDG**（data／config／state／cache，見 `am_core::paths::Local`），不寫其他位置。
   自己寫的檔案唯一例外是使用者指定要放在資料夾裡的 `.agent-management.toml`（`actions/config.rs`）；讀它之前一定比對信任紀錄。
+  使用者要改的 `CLAUDE.md`、rules 與記憶（`actions/claude/memory.rs`）照原位置寫，只碰清單列得出來的。
   網頁的 cookie 與快取由 WebKit 存在 `~/Library` 底下，系統不給換位置（`docs/formats.md` 的「網站資料」）。
 - **改到掃描、側欄或狀態讀取時跑壓測**（`bench/README.md`），耗時操作不放在 UI 執行緒。
 1. **一律 `mise run <task>`**（`mise tasks` 列出全部）。
@@ -134,5 +135,10 @@
     `/context`、`/goal clear` 不觸發 hook。
   - `/context` 印 markdown 表格；`/compact <要保留什麼>`（用額度）的結果是空字串，紀錄檔多一筆 `compact_boundary`。`/skills`、`/memory` 在 `-p` 不能用。
   - `--settings '<JSON>'` 的 `outputStyle`、`permissions.allow` 都有效。
+
+- 2026-12-23（claude 2.1.356，都不呼叫模型）：
+  - `claude auth status --json` 有 `loggedIn`、`authMethod`、`loginExpiresAt`、`subscriptionType`，也有信箱與組織（不要讀出來）。`claude plugin list [--available] --json`、`claude mcp list --json`（一行一個 JSON，說明沒寫）可用；
+    `claude mcp list` 的文字輸出會印指令參數，不要用。`claude mcp add-json <名稱> -` 從 stdin 讀。
+  - `claude -p /skill-doctor` 印固定寬度的表格，沒有 JSON。停用技能與 MCP 伺服器沒有命令，`--settings` 的 `skillOverrides`、`deniedMcpServers` 有效，`disabledMcpServers` 沒有效果。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

@@ -307,8 +307,9 @@ fn level(manifest: &Manifest) -> Result<(), String> {
 
 /// 讀 `data` 級的檔案並檢查
 pub(super) fn definition(source: &Path, manifest: &Manifest) -> Outcome<String> {
-    let (kind, name) = data_file(manifest)
-        .ok_or_else(|| Problem::Refused(tr("A data-level extension needs a language, a theme or a locale").to_owned()))?;
+    let (kind, name) = data_file(manifest).ok_or_else(|| {
+        Problem::Refused(tr("A data-level extension needs a language, a theme or a locale").to_owned())
+    })?;
     let file = source.join(name);
     let found = fs::symlink_metadata(&file).map_err(|error| Problem::io(tr("read"), &file, &error))?;
     // 整個 App 的翻譯比語言定義與主題大得多

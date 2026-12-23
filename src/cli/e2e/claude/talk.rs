@@ -9,8 +9,8 @@ use std::time::Duration;
 use serde_json::Value;
 use tempfile::TempDir;
 
-use super::end_to_end::{json, run};
-use super::plugins::scan::commit;
+use crate::end_to_end::{json, run};
+use crate::plugins::scan::commit;
 
 /// 目標：寫下設定與一次沒達成的檢查；清掉也寫紀錄。旁問只回答，不寫紀錄。分支複製一份
 const FAKE: &str = r#"#!/bin/sh
@@ -43,7 +43,7 @@ fn ok(root: &Path, arguments: &[&str]) {
     assert!(output.status.success(), "{arguments:?}: {}", String::from_utf8_lossy(&output.stderr));
 }
 
-fn until(what: &str, ready: impl Fn() -> bool) {
+pub fn until(what: &str, ready: impl Fn() -> bool) {
     for _ in 0..100 {
         if ready() {
             return;

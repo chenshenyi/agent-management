@@ -3,18 +3,20 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use slint::ComponentHandle as _;
 use slint::winit_030::WinitWindowAccessor as _;
 use slint::winit_030::winit::window::Window;
+use slint::{ComponentHandle as _, SharedString};
 
 use super::super::super::Gui;
 use super::super::super::inspector;
+use super::super::super::settings;
 use super::super::super::ui::{AppWindow, Waiting, WaitingRow};
 use super::super::events::{self, DIRECTORY_PREFIX};
 use super::super::view::{short, sync};
 use crate::actions::session::attention::{self, Entry, Kind, Watch};
 use crate::model::panel::Tab;
 use crate::model::session::marks;
+use crate::model::settings::CLAUDE_VERSION;
 use crate::system::clock::clock;
 use am_core::locale::tr;
 use am_core::trf;
@@ -83,8 +85,12 @@ fn notify(gui: &Gui, entries: &[Entry], present: bool) {
         return notifier.send(SEVERAL, &title, &names.join(tr(", ")));
     }
     for one in news {
-        let place = one.directory.file_name().map_or_default(|name| name.to_string_lossy().into_owned());
-        notifier.send(&one.event, &one.title, &format!("{} · {place}", one.kind.label()));
+        let place = one.directory.file_name().filter(|_| one.kind != Kind::SignIn);
+        let detail = match place {
+            Some(name) => format!("{} · {}", one.kind.label(), name.to_string_lossy()),
+            None => one.kind.label().to_owned(),
+        };
+        notifier.send(&one.event, &one.title, &detail);
     }
 }
 
@@ -114,7 +120,8 @@ fn show(gui: &Gui, window: &AppWindow, entries: &[Entry]) {
         kind: one.kind.name().into(),
         label: one.kind.label().into(),
         title: one.title.as_str().into(),
-        place: short(&context, &one.directory),
+        // 登入不屬於哪個資料夾
+        place: if one.kind == Kind::SignIn { SharedString::new() } else { short(&context, &one.directory) },
         time: one.at.map_or_default(clock).into(),
         seen: one.seen,
         dismissible: matches!(one.kind, Kind::Planned | Kind::Denied | Kind::Failed | Kind::Done),
@@ -132,7 +139,9 @@ pub fn open(gui: &Gui, entry: &Entry) {
     if let Some(window) = gui.window.upgrade() {
         window.set_page(0);
     }
-    if entry.kind == Kind::Approval {
+    if entry.kind == Kind::SignIn {
+        settings::show(gui, None, Some(CLAUDE_VERSION), None, None);
+    } else if entry.kind == Kind::Approval {
         events::reveal(gui, &format!("{DIRECTORY_PREFIX}{}", entry.directory.display()));
         inspector::set_tab(gui, Tab::Approval);
     } else {

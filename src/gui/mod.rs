@@ -103,6 +103,7 @@ struct Gui {
     addons: addons::State,
     /// 語言掃描的結果
     scan: settings::scan::State,
+    claude: settings::claude::State,
     reply: reply::State,
     turns: Arc<turns::Conversations>,
     /// 側欄選了哪些篩選（`actions::filter` 的代號）
@@ -426,6 +427,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         settings_target: RefCell::default(),
         addons,
         scan: settings::scan::State::default(),
+        claude: settings::claude::State::default(),
         reply: reply::State::default(),
         turns: Arc::default(),
         filters: RefCell::default(),

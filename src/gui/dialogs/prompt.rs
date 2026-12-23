@@ -104,6 +104,12 @@ fn confirm_action(gui: &Gui) {
             }
             web::clear(gui);
         }
+        Confirm::Claude { page, action, item } => {
+            if let Some(shown) = gui.window.upgrade() {
+                close(&shown);
+            }
+            settings::claude::confirmed(gui, page, &action, &item);
+        }
         Confirm::InstallPlugin => {
             if let Some(shown) = gui.window.upgrade() {
                 close(&shown);

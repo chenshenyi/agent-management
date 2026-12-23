@@ -1,6 +1,10 @@
 //! 可以改的設定。視窗的設定頁與命令列的 `config` 都照這張表。
 
-use std::iter;
+mod pages;
+
+pub use pages::{
+    CLAUDE_PLUGINS, CLAUDE_VERSION, GROUPS, MCP, PLUGIN_GROUP, SHORTCUTS, SKILLS, is_global, page_ids, page_owner,
+};
 
 use super::plugins;
 use crate::system::config::{Change, Config};
@@ -34,66 +38,6 @@ pub enum Kind {
     Multiline,
     /// App 名稱或路徑
     App,
-}
-
-/// 設定頁的一組分頁（右側欄列出來的）：代號與名稱
-#[derive(Debug, Clone, Copy)]
-pub struct Group {
-    pub id: &'static str,
-    pub title: Msg,
-    /// 底下的分頁；標題打開第一頁。空的是標題自己就是一頁
-    pub pages: &'static [(&'static str, Msg)],
-}
-
-const fn group(id: &'static str, title: Msg, pages: &'static [(&'static str, Msg)]) -> Group {
-    Group { id, title, pages }
-}
-
-pub const GROUPS: [Group; 6] = [
-    group(
-        "agent",
-        fixed("Agent"),
-        &[("run", msg("Background runs")), ("allowed", msg("Allowed actions")), ("commit", msg("Commit messages"))],
-    ),
-    group("opening", msg("Open with"), &[("terminal", msg("Terminal")), ("open", msg("Folders and files"))]),
-    group("workspaces", fixed("Workspaces"), &[("roots", msg("Imported folders")), ("worktree", fixed("Worktree"))]),
-    group(
-        PLUGIN_GROUP,
-        fixed("Extensions"),
-        &[
-            ("core", msg("Core extensions")),
-            ("hosting", msg("Git hosting")),
-            ("highlight", msg("Syntax highlighting")),
-            ("theme", msg("Themes")),
-            ("locale", msg("Languages")),
-            ("market", msg("Marketplaces")),
-        ],
-    ),
-    group(SHORTCUTS, msg("Keyboard shortcuts"), &[]),
-    group("about", msg("About"), &[]),
-];
-
-pub const PLUGIN_GROUP: &str = "plugins";
-pub const SHORTCUTS: &str = "shortcuts";
-
-/// 只在全域看得到的分頁；群組是底下全部都只在全域
-pub fn is_global(page: &str) -> bool {
-    GROUPS.iter().find(|group| group.id == page).map_or_else(
-        || {
-            matches!(page, "roots" | "allowed")
-                || GROUPS.iter().any(|group| group.id == PLUGIN_GROUP && holds(group, page))
-        },
-        |group| group.id == PLUGIN_GROUP || group.pages.iter().all(|(id, _)| is_global(id)),
-    )
-}
-
-fn holds(group: &Group, page: &str) -> bool {
-    group.pages.iter().any(|(id, _)| *id == page)
-}
-
-/// 全部分頁與群組的代號
-pub fn page_ids() -> impl Iterator<Item = &'static str> {
-    GROUPS.iter().flat_map(|group| iter::once(group.id).chain(group.pages.iter().map(|(id, _)| *id)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

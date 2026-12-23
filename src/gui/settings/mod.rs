@@ -1,6 +1,6 @@
 //! 設定頁：分頁、匯入的資料夾；列在 `rows`，目前的層級在 `folder`，Plugins 分頁在 `plugins`。改了就存，走跟命令列 `config` 相同的寫入。
 
-mod claude;
+pub mod claude;
 pub mod folder;
 mod layers;
 mod locales;
@@ -69,7 +69,7 @@ pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
     themes::fill(gui, window);
     locales::fill(gui, window);
     scan::fill(gui, window);
-    claude::allowed::fill(gui, window);
+    claude::fill(gui, window);
     restart::show(gui);
     fill_workspace(gui, window)
 }
@@ -127,9 +127,7 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
             themes::fill(gui, &window);
             locales::fill(gui, &window);
         }
-        if page == claude::allowed::PAGE {
-            claude::allowed::fill(gui, &window);
-        }
+        claude::fill(gui, &window);
         fill_workspace(gui, &window)
     } else {
         fill(gui, &window)
@@ -139,6 +137,9 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
     }
     plugins::open(gui, &window, plugin.unwrap_or_default());
     highlight(gui, &window);
+    if !opened || settings.get_section() != before {
+        claude::opened(gui, &window);
+    }
 }
 
 /// 側欄標出目前改的資料夾
@@ -367,7 +368,7 @@ pub fn scanned(gui: &Gui, found: scan::Scanned) {
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
-    claude::allowed::bind(window, gui);
+    claude::bind(window, gui);
     market::bind(window, gui);
     scan::bind(window, gui);
     plugins::bind(window, gui);

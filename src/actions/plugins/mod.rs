@@ -137,5 +137,8 @@ pub fn require(context: &Context, id: &str) -> Outcome {
     if satisfied {
         return Ok(());
     }
-    Err(Problem::Refused(trf!("Extension {id} or one it needs was removed; bring it back with `extension enable {id}`", id)))
+    Err(Problem::Refused(trf!(
+        "Extension {id} or one it needs was removed; bring it back with `extension enable {id}`",
+        id
+    )))
 }

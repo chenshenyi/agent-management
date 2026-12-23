@@ -6,6 +6,7 @@ use std::iter;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::actions::claude::status;
 use crate::actions::{Context, approval as approvals};
 use crate::model::approval::{Item, kind};
 use crate::model::session::{Session, State, marks};
@@ -22,6 +23,8 @@ const SINCE: &str = "attention.since";
 pub enum Kind {
     /// 停著等使用者回答能不能做
     Asking,
+    /// Claude Code 沒登入或快到期：之後的都做不了
+    SignIn,
     /// 計畫寫好了，等使用者看
     Planned,
     /// 有動作被拒絕，要在終端機確認
@@ -37,6 +40,7 @@ impl Kind {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Asking => "asking",
+            Self::SignIn => "sign_in",
             Self::Planned => "plan_ready",
             Self::Denied => "needs_approval",
             Self::Approval => "approval",
@@ -48,6 +52,7 @@ impl Kind {
     pub fn label(self) -> &'static str {
         match self {
             Self::Asking => tr("Waiting for your answer"),
+            Self::SignIn => tr("Sign in again"),
             Self::Planned => tr("Plan to review"),
             Self::Denied => tr("Needs confirmation in a terminal"),
             Self::Approval => tr("Waiting for approval"),
@@ -179,6 +184,21 @@ fn approval_title(item: &Item) -> String {
     text.unwrap_or_else(|| kind::find(&item.kind).map_or_default(|(_, one)| one.label.tr().to_owned()))
 }
 
+/// Claude Code 的登入要處理；看上次查到的，不執行 claude
+pub fn sign_in(context: &Context) -> Option<Entry> {
+    let (event, title) = status::reminder(context, seconds(SystemTime::now())?)?;
+    Some(Entry {
+        event,
+        kind: Kind::SignIn,
+        id: String::new(),
+        title: format!("Claude Code · {title}"),
+        directory: context.local.home.clone(),
+        at: None,
+        seen: false,
+        quiet: false,
+    })
+}
+
 /// 等待核可的項目
 pub fn approvals(items: &[Item]) -> Vec<Entry> {
     let waiting = items.iter().filter(|one| one.state.waiting());
@@ -211,6 +231,7 @@ pub fn list(context: &Context) -> Outcome<Vec<Entry>> {
         all.push((session, state));
     }
     let mut found = sessions(context, &all)?;
+    found.extend(sign_in(context));
     if context.enabled("approval") {
         found.extend(approvals(&approvals::list(context, None)?));
     }

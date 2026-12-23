@@ -189,7 +189,7 @@ export component TitleBar inherits Rectangle {
                     // 不能拿分頁列的實際寬度比（會互相依賴）：名稱的寬度另外量，因為每個語系不一樣長
                     property <int> tabs: (Features.files ? 1 : 0) + (Features.search ? 1 : 0) + (tab-area.git ? 1 : 0)
                         + (tab-area.github ? 1 : 0) + (tab-area.gitlab ? 1 : 0) + (Features.todo ? 1 : 0)
-                        + (Features.quick ? 1 : 0) + (Features.pueue ? 1 : 0) + (Features.bookmarks ? 1 : 0) + (Features.approval ? 1 : 0) + (tab-area.snapshots ? 1 : 0)
+                        + (Features.quick ? 1 : 0) + (Features.pueue ? 1 : 0) + (Features.bookmarks ? 1 : 0) + (Features.memory ? 1 : 0) + (Features.approval ? 1 : 0) + (tab-area.snapshots ? 1 : 0)
                         + Inspector.external-tabs.length;
                     all-names := Text {
                         visible: false;
@@ -198,7 +198,7 @@ export component TitleBar inherits Rectangle {
                         text: (Features.files ? @tr("tab" => "Files") : "") + (Features.search ? @tr("Search") : "")
                             + (tab-area.git ? "Git" : "") + (tab-area.github ? "GitHub" : "") + (tab-area.gitlab ? "GitLab" : "")
                             + (Features.todo ? @tr("To-do") : "") + (Features.quick ? @tr("tab" => "Commands") : "")
-                            + (Features.pueue ? "Pueue" : "") + (Features.bookmarks ? @tr("Bookmarks") : "") + (Features.approval ? @tr("tab" => "Approvals") : "")
+                            + (Features.pueue ? "Pueue" : "") + (Features.bookmarks ? @tr("Bookmarks") : "") + (Features.memory ? @tr("tab" => "Memory") : "") + (Features.approval ? @tr("tab" => "Approvals") : "")
                             + (tab-area.snapshots ? @tr("Changes") : "");
                     }
                     chosen-name := Text {
@@ -208,7 +208,7 @@ export component TitleBar inherits Rectangle {
                         text: Inspector.external-tab == "files" ? @tr("tab" => "Files") : Inspector.external-tab == "search" ? @tr("Search")
                             : Inspector.external-tab == "github" ? "GitHub" : Inspector.external-tab == "gitlab" ? "GitLab"
                             : Inspector.external-tab == "todo" ? @tr("To-do") : Inspector.external-tab == "quick" ? @tr("tab" => "Commands")
-                            : Inspector.external-tab == "pueue" ? "Pueue" : Inspector.external-tab == "bookmarks" ? @tr("Bookmarks") : Inspector.external-tab == "approval" ? @tr("tab" => "Approvals") : Inspector.external-tab == "snapshots" ? @tr("Changes") : "";
+                            : Inspector.external-tab == "pueue" ? "Pueue" : Inspector.external-tab == "bookmarks" ? @tr("Bookmarks") : Inspector.external-tab == "memory" ? @tr("tab" => "Memory") : Inspector.external-tab == "approval" ? @tr("tab" => "Approvals") : Inspector.external-tab == "snapshots" ? @tr("Changes") : "";
                     }
                     // 名稱以外每個分頁佔 35px（圖示、邊距與間隔）
                     property <bool> tight: self.width < max(self.tabs * 72px, all-names.preferred-width + self.tabs * 36px);
@@ -302,6 +302,15 @@ export component TitleBar inherits Rectangle {
                                 icon-only: self.checked ? tab-area.tightest : tab-area.tight;
                                 clicked => {
                                     Inspector.external-select("bookmarks");
+                                }
+                            }
+                            if Features.memory: TabButton {
+                                icon: @image-url("../icons/memory.svg");
+                                text: @tr("tab" => "Memory");
+                                checked: Inspector.external-tab == "memory";
+                                icon-only: self.checked ? tab-area.tightest : tab-area.tight;
+                                clicked => {
+                                    Inspector.external-select("memory");
                                 }
                             }
                             if Features.approval: TabButton {

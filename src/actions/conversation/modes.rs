@@ -4,6 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use super::allowed::{self, refuse_agents};
+use crate::actions::claude::off;
 use crate::actions::{Context, config};
 use crate::model::session::Session;
 use crate::model::session::claude;
@@ -58,11 +59,12 @@ pub fn set(context: &Context, session: &Session, change: Change<'_>) -> Outcome<
     Ok(changed)
 }
 
-/// 啟動這個 session 的 claude 用的設定：自己的選擇蓋過設定，輸出風格與「以後都允許」的規則放進 `--settings`
+/// 啟動這個 session 的 claude 用的設定：自己的選擇蓋過設定，輸出風格、「以後都允許」的規則與停用的技能、MCP 伺服器放進 `--settings`
 pub fn launch(context: &Context, session: &Session) -> Claude {
     let mut chosen = claude::for_session(&config::config_for(context, &session.directory).claude, session);
     let rules = allowed::rules(context, &session.directory);
     chosen.extra_args = claude::with_settings(chosen.extra_args, session.output_style.as_deref(), &rules);
+    chosen.extra_args = off::apply(context, chosen.extra_args);
     chosen
 }
 

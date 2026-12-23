@@ -37,7 +37,6 @@ extension 的結構另見 [extensions.md](extensions.md)。這裡列的 claude �
 | `--from-pr` | 從 PR 接回當初的對話 | 側欄 MR 標籤的右鍵 | — |
 | `--agent`、`--agents`、`--mcp-config` | 每個 session 選 agent 與 MCP | 輸入區的模型標籤旁 | — |
 | `ultrareview` | 雲端多 agent 審查分支 | repo／worktree 頁按鈕 | 費用，按之前要確認 |
-| `mcp list`、`extension list`、`doctor` | 看目前裝了什麼、環境有沒有問題 | 設定頁一個唯讀區塊 | — |
 
 每個新旗標都先經 `system::claude::supports`。
 

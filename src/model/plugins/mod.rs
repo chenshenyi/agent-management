@@ -2,7 +2,7 @@
 
 mod catalog;
 
-use super::settings::SETTINGS;
+use super::settings::{SETTINGS, page_owner};
 use crate::system::config::Config;
 use std::collections::BTreeSet;
 
@@ -51,6 +51,9 @@ pub fn enabled(config: &Config, id: &str) -> bool {
 
 /// 設定頁的這個分頁有東西可改：它列的設定不是全都屬於移除掉的 plugin
 pub fn page_used(config: &Config, page: &str) -> bool {
+    if page_owner(page).is_some_and(|id| !enabled(config, id)) {
+        return false;
+    }
     let mut own = SETTINGS.iter().filter(|one| one.section.has_rows() && one.section.page() == page).peekable();
     own.peek().is_none() || own.any(|one| enabled(config, one.plugin))
 }

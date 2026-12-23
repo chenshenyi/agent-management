@@ -68,10 +68,9 @@ impl Pool {
         let name = plugin.manifest.name.as_str();
         let entry = self.entry(name).ok_or_else(|| tr("The extension connection table is broken").to_owned())?;
         entry.inflight.store(true, Ordering::Release);
-        let mut held = entry
-            .slot
-            .lock()
-            .map_err(|_poisoned| tr("The extension connection is broken; reopen the window and try again").to_owned())?;
+        let mut held = entry.slot.lock().map_err(|_poisoned| {
+            tr("The extension connection is broken; reopen the window and try again").to_owned()
+        })?;
         let key = key_of(context, plugin);
         if held.key != key {
             *held = Slot { key, ..Slot::default() };

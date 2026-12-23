@@ -158,9 +158,14 @@ pub struct Selection {
 /// 等著使用者的 session；正在看的那一個標成看過
 fn waiting_sessions(context: &Context, sessions: &[(Session, State)], shown: &Selection) -> Outcome<Vec<Entry>> {
     let mut found = attention::sessions(context, sessions)?;
-    let watched = found
-        .iter()
-        .position(|one| shown.watching && !one.seen && one.kind != Kind::Asking && shown.key == session_key(&one.id));
+    found.extend(attention::sign_in(context));
+    let watched = found.iter().position(|one| {
+        shown.watching
+            && !one.seen
+            && one.kind != Kind::Asking
+            && one.kind != Kind::SignIn
+            && shown.key == session_key(&one.id)
+    });
     if let Some(entry) = watched.map(|index| found.remove(index)) {
         marks::mark_seen(&context.store, &entry.id)?;
         if entry.kind != Kind::Done {

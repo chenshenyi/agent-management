@@ -2,6 +2,7 @@
 
 pub mod approval;
 pub mod background;
+pub mod claude;
 pub mod commands;
 pub mod config;
 pub mod conversation;

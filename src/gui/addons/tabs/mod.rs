@@ -5,6 +5,7 @@ pub mod bookmarks;
 pub mod files;
 pub mod forge;
 pub mod git;
+pub mod memory;
 mod places;
 mod progress;
 pub mod pueue;

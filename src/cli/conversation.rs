@@ -70,6 +70,17 @@ pub enum Talk {
         #[arg(long, value_name = "BRANCH")]
         worktree: Option<String>,
     },
+    /// List the snapshots taken before each message of a session and what that turn changed (changed ones come with a commit for `show <hash>`)
+    Snapshots { id: String },
+    /// Put the files back to how they were before a message was sent; the conversation, the branch and the index stay. Without `--apply`, only list what would change
+    Restore {
+        id: String,
+        /// Which snapshot (`number` in `snapshots`)
+        number: usize,
+        /// Do it; a snapshot of the files as they are now is saved first
+        #[arg(long)]
+        apply: bool,
+    },
     /// What agents may do in a folder without asking
     #[command(subcommand)]
     Allowed(Allowed),
@@ -115,6 +126,7 @@ impl Talk {
             Self::Context { .. } | Self::Compact { .. } => Some("context"),
             Self::Goal { .. } => Some("goal"),
             Self::Aside { .. } => Some("aside"),
+            Self::Snapshots { .. } | Self::Restore { .. } => Some("snapshots"),
         }
     }
 }
@@ -211,7 +223,7 @@ fn split_off(context: &Context, output: Output, session: &Session, title: &str, 
     Ok(())
 }
 
-pub fn snapshots(context: &Context, output: Output, id: &str) -> Outcome {
+fn snapshots(context: &Context, output: Output, id: &str) -> Outcome {
     let turns = snapshot::turns(context, &context.store.find(id)?)?;
     let value = turns
         .iter()
@@ -232,7 +244,7 @@ pub fn snapshots(context: &Context, output: Output, id: &str) -> Outcome {
 }
 
 /// 不帶 `apply` 只列出會變的檔案
-pub fn restore(context: &Context, output: Output, id: &str, number: usize, apply: bool) -> Outcome {
+fn restore(context: &Context, output: Output, id: &str, number: usize, apply: bool) -> Outcome {
     let session = context.store.find(id)?;
     let found = restore::preview(context, &session, number)?;
     if apply {
@@ -254,6 +266,8 @@ pub fn run(context: &Context, output: Output, action: Talk) -> Outcome {
     match action {
         Talk::Continue { id } => return session::carry_on(context, output, &id),
         Talk::Stop { id } => return session::stop(context, &id),
+        Talk::Snapshots { id } => return snapshots(context, output, &id),
+        Talk::Restore { id, number, apply } => return restore(context, output, &id, number, apply),
         Talk::Tasks { id } => show_tasks(context, output, &context.store.find(&id)?.id),
         Talk::Context { id, details } => return show_context(context, output, &id, details),
         Talk::Compact { id, keep } => {

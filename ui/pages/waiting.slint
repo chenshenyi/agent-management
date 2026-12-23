@@ -81,7 +81,7 @@ export component WaitingEntry inherits Rectangle {
 
 component Entry inherits Rectangle {
     in property <WaitingRow> entry;
-    private property <bool> urgent: root.entry.kind == "asking" || root.entry.kind == "needs_approval" || root.entry.kind == "failed";
+    private property <bool> urgent: root.entry.kind == "asking" || root.entry.kind == "sign_in" || root.entry.kind == "needs_approval" || root.entry.kind == "failed";
     height: 60px;
     accessible-role: button;
     accessible-label: root.entry.label + " " + root.entry.title;
@@ -109,7 +109,7 @@ component Entry inherits Rectangle {
                     font-weight: 500;
                     overflow: elide;
                 }
-                PathText {
+                if root.entry.place != "": PathText {
                     text: root.entry.place;
                 }
             }

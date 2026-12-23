@@ -4,7 +4,7 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::Session;
 use crate::system::config::Claude;
@@ -102,6 +102,24 @@ pub fn with_settings(args: Vec<String>, style: Option<&str>, rules: &[String]) -
 pub fn without_hooks(args: Vec<String>) -> Vec<String> {
     edit_settings(args, |fields| {
         fields.insert("disableAllHooks".to_owned(), true.into());
+        Some(())
+    })
+}
+
+/// 不載入這些技能，也不連這些 MCP 伺服器；都沒有時照原本的
+pub fn without(args: Vec<String>, skills: &[String], servers: &[String]) -> Vec<String> {
+    if skills.is_empty() && servers.is_empty() {
+        return args;
+    }
+    edit_settings(args, |fields| {
+        if !skills.is_empty() {
+            let own = fields.entry("skillOverrides").or_insert_with(|| Value::Object(Map::new()));
+            own.as_object_mut()?.extend(skills.iter().map(|name| (name.clone(), "off".into())));
+        }
+        if !servers.is_empty() {
+            let own = fields.entry("deniedMcpServers").or_insert_with(|| Value::Array(Vec::new()));
+            own.as_array_mut()?.extend(servers.iter().map(|name| json!({ "serverName": name })));
+        }
         Some(())
     })
 }

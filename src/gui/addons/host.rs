@@ -9,6 +9,7 @@ use super::tabs::bookmarks::Bookmarks;
 use super::tabs::files::Files;
 use super::tabs::forge::Host;
 use super::tabs::git::Git;
+use super::tabs::memory::Memory;
 use super::tabs::pueue::Queue;
 use super::tabs::quick::Commands;
 use super::tabs::search::Search;
@@ -65,7 +66,7 @@ pub fn external(context: Context, installed: Installed, pool: Arc<Pool>) -> Shar
 }
 
 /// 照狀態列上的順序；名稱是 plugin 目錄裡的 id
-pub struct Builtins([(&'static str, Shared, &'static [Method]); 13]);
+pub struct Builtins([(&'static str, Shared, &'static [Method]); 14]);
 
 impl Debug for Builtins {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -88,6 +89,7 @@ impl Builtins {
             ("quick", Arc::new(Mutex::new(Commands::new(context.clone()))), &[Method::Tab][..]),
             ("pueue", Arc::new(Mutex::new(Queue::new(context.clone()))), &[Method::Tab][..]),
             ("bookmarks", Arc::new(Mutex::new(Bookmarks::new(context.clone()))), &[Method::Tab][..]),
+            ("memory", Arc::new(Mutex::new(Memory::new(context.clone()))), &[Method::Tab][..]),
             ("approval", Arc::new(Mutex::new(Approvals::new(context.clone()))), &[Method::Tab][..]),
             ("awake", Arc::new(Mutex::new(Awake::default())), status),
             ("system", Arc::new(Mutex::new(Status::default())), status),

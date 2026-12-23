@@ -1,7 +1,9 @@
 //! 參數解析與分派；邏輯在 `actions/`。每個視窗操作都有對應的命令（docs/cli.md）。
 
 mod app;
+mod claude;
 mod conversation;
+mod memory;
 #[cfg(test)]
 mod messages;
 mod output;
@@ -116,17 +118,6 @@ enum Action {
     Rename { id: String, title: String },
     /// Set the model and effort of this session (an empty string goes back to the settings; takes effect on the next start); without flags, only show the current ones
     Options(session::Options),
-    /// List the snapshots taken before each message of a session and what that turn changed (changed ones come with a commit for `show <hash>`)
-    Snapshots { id: String },
-    /// Put the files back to how they were before a message was sent; the conversation, the branch and the index stay. Without `--apply`, only list what would change
-    Restore {
-        id: String,
-        /// Which snapshot (`number` in `snapshots`)
-        number: usize,
-        /// Do it; a snapshot of the files as they are now is saved first
-        #[arg(long)]
-        apply: bool,
-    },
     /// Open a folder with the app from the settings
     Folder { path: PathBuf },
     /// Copy the full path of a folder to the clipboard
@@ -154,6 +145,12 @@ enum Action {
     Pueue(pueue::Pueue),
     #[command(flatten)]
     Browse(web::Browse),
+    /// Claude Code itself: version and sign-in, its plugins and skills, MCP servers
+    #[command(subcommand)]
+    Claude(claude::Claude),
+    /// Instruction files agents read in a folder (`CLAUDE.md` and rules) and what Claude Code remembered
+    #[command(subcommand)]
+    Memory(memory::Memory),
     /// Items waiting for approval: things an agent wants to send out, sent only after you approve them
     #[command(subcommand)]
     Approval(approval::Approval),
@@ -296,8 +293,6 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Adopt { id, dir, title } => session::adopt(context, output, &id, dir, title.as_deref()),
         Action::Report { text } => session::report(context, output, &text),
         Action::Rename { id, title } => session::rename(context, output, &id, &title),
-        Action::Snapshots { id } => conversation::snapshots(context, output, &id),
-        Action::Restore { id, number, apply } => conversation::restore(context, output, &id, number, apply),
         Action::Options(args) => session::options(context, output, &args),
         Action::Folder { path } => workspace::folder(context, &path),
         Action::Terminal { path } => workspace::terminal(context, path),
@@ -308,6 +303,8 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Quick(action) => quick::run(context, output, action),
         Action::Pueue(action) => pueue::run(output, action),
         Action::Browse(action) => web::run(context, output, action),
+        Action::Claude(action) => claude::run(context, output, action),
+        Action::Memory(action) => memory::run(context, output, action),
         Action::Approval(action) => approval::run(context, output, action),
         Action::Waiting(action) => waiting::run(context, output, action),
         Action::Mute { id, off } => waiting::mute(context, &id, !off),

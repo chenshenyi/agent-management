@@ -32,9 +32,13 @@ fn listed(config: &Config, folder: bool) -> Vec<PageRow> {
     };
     let mut rows = Vec::new();
     for group in GROUPS.iter().filter(|group| !folder || !is_global(group.id)) {
-        rows.push(row(group.id, group.title.tr(), !group.pages.is_empty(), false));
         let inside = group.pages.iter().filter(|(id, _)| (!folder || !is_global(id)) && page_used(config, id));
-        rows.extend(inside.map(|(id, title)| row(id, title.tr(), false, true)));
+        let mut inside = inside.map(|(id, title)| row(id, title.tr(), false, true)).peekable();
+        // 底下的分頁都不在了，標題也不列
+        if group.pages.is_empty() || inside.peek().is_some() {
+            rows.push(row(group.id, group.title.tr(), !group.pages.is_empty(), false));
+        }
+        rows.extend(inside);
     }
     rows
 }
@@ -51,10 +55,11 @@ fn shortcuts(config: &Config) -> Vec<ShortcutGroup> {
         .collect()
 }
 
-/// 分頁清單；在資料夾模式停在全域分頁時換到第一個
+/// 分頁清單；在資料夾模式停在全域分頁，或那一頁的功能被移除時換到第一個
 pub fn pages(window: &AppWindow, config: &Config, folder: Option<&Path>) {
     let settings = window.global::<Settings<'_>>();
-    if folder.is_some() && is_global(&settings.get_section()) {
+    let section = settings.get_section();
+    if folder.is_some() && is_global(&section) || !page_used(config, &section) {
         settings.set_section("run".into());
     }
     settings.set_pages(list(listed(config, folder.is_some())));
