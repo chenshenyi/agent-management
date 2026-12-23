@@ -86,7 +86,7 @@ fn the_list_can_be_updated_even_when_everything_is_installed() {
     for (section, expected) in [("core", 1), ("highlight", 1), ("theme", 1), ("hosting", 0), ("market", 0)] {
         settings.set_section(section.into());
         updated.borrow_mut().clear();
-        for button in ElementHandle::find_by_element_type_name(&window, "ActionButton")
+        for button in ElementHandle::find_by_element_type_name(&window, "IconButton")
             .filter(|one| one.accessible_label().is_some_and(|text| text == "Update list"))
         {
             button.invoke_accessible_default_action();
@@ -102,14 +102,16 @@ fn a_moved_marketplace_asks_for_its_new_location() {
     let settings = window.global::<Settings<'_>>();
     settings.set_section("theme".into());
     settings.set_official("ours".into());
-    let buttons = |label: &str| {
-        let all = ElementHandle::find_by_element_type_name(&window, "ActionButton");
+    let found = |kind: &str, label: &str| {
+        let all = ElementHandle::find_by_element_type_name(&window, kind);
         all.filter(|one| one.accessible_label().is_some_and(|text| text == label)).collect::<Vec<_>>()
     };
+    let buttons = |label: &str| found("ActionButton", label);
     // 還在原位時不多一個輸入框
     assert_eq!(buttons("Change location").len(), 0);
     settings.set_official_gone(true);
-    assert!(buttons("Update list").iter().all(|one| one.accessible_enabled() == Some(false)));
+    let update = found("IconButton", "Update list");
+    assert_eq!(update.iter().map(ElementHandle::accessible_enabled).collect::<Vec<_>>(), [Some(false)]);
     let empty = buttons("Change location");
     assert_eq!(empty.iter().map(ElementHandle::accessible_enabled).collect::<Vec<_>>(), [Some(false)]);
     // 打開的市集隨時可以改

@@ -3,7 +3,7 @@
 import { OfferRow, Settings } from "state.slint";
 import { Theme } from "../../theme.slint";
 import { Divider } from "row.slint";
-import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 import { Body, Caption, Subheading, TextField } from "../../controls/field.slint";
 
@@ -124,9 +124,11 @@ export component Installable inherits VerticalLayout {
             vertical-alignment: center;
             horizontal-stretch: 1;
         }
-        if root.updatable: ActionButton {
-            text: Settings.market-busy ? @tr("Working…") : @tr("Update list");
+        if root.updatable: IconButton {
+            icon: @image-url("../../icons/refresh.svg");
+            label: Settings.market-busy ? @tr("Working…") : @tr("Update list");
             enabled: !Settings.market-busy && !Settings.official-gone;
+            y: (parent.height - self.height) / 2;
             clicked => { Settings.update-market(Settings.official); }
         }
     }
