@@ -3,35 +3,24 @@
 //! 送不出去就放進剪貼簿。
 //! 開關：Cmd+Option+D、命令列 `ui pick`；Esc 離開。元件靠除錯資訊找到（`build.rs`）。
 
-use std::cell::Cell;
 use std::rc::{Rc, Weak};
 
 use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::ComponentHandle as _;
 use slint::winit_030::winit::event::{ElementState, WindowEvent};
-use slint::winit_030::winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
+use slint::winit_030::winit::keyboard::{KeyCode, PhysicalKey};
 
 use crate::actions::Context;
 use crate::actions::session::{self, Launch};
 use crate::gui::ui::{AppWindow, Pick};
-use crate::gui::{Gui, inspector};
+use crate::gui::{Gui, inspector, native};
 use am_core::locale::tr;
 use am_core::trf;
 
 /// 最多列出幾層元件（由內往外數）
 const DEPTH: usize = 8;
 
-thread_local! {
-    /// 目前按著的修飾鍵（winit 的鍵盤事件不帶，要自己記）
-    static MODIFIERS: Cell<ModifiersState> = const { Cell::new(ModifiersState::empty()) };
-}
-
-/// 現在按著的修飾鍵
-pub fn held() -> ModifiersState {
-    MODIFIERS.with(Cell::get)
-}
-
-/// 開或關點選模式；關掉時清掉標記
+/// 開或關點選模式；關掉時清掉標記。plugin 被移除時打不開
 pub fn set(gui: &Gui, on: bool) {
     let Some(window) = gui.window.upgrade() else {
         return;
@@ -39,7 +28,7 @@ pub fn set(gui: &Gui, on: bool) {
     let pick = window.global::<Pick<'_>>();
     pick.set_marked(false);
     pick.set_result("".into());
-    pick.set_active(on);
+    pick.set_active(on && gui.enabled("pick"));
 }
 
 fn toggle(gui: &Gui) {
@@ -54,16 +43,13 @@ fn active(gui: &Gui) -> bool {
 
 /// 快捷鍵與 Esc；用實體按鍵比對，不受輸入法影響
 pub fn handle(gui: &Weak<Gui>, event: &WindowEvent) {
-    if let WindowEvent::ModifiersChanged(modifiers) = event {
-        MODIFIERS.with(|held| held.set(modifiers.state()));
-    }
     let WindowEvent::KeyboardInput { event, .. } = event else {
         return;
     };
     if event.state != ElementState::Pressed || event.repeat {
         return;
     }
-    let held = held();
+    let held = native::held();
     let Some(gui) = gui.upgrade() else {
         return;
     };

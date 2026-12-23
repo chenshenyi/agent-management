@@ -204,7 +204,7 @@ pub fn stop(code: &str) -> Outcome {
 
 /// 停掉一個 session 時，它排的也不必再跑；pueue 沒在用時什麼都不做
 pub fn stop_session(context: &Context, id: &str) -> Outcome {
-    if !context.config.enabled(PLUGIN) {
+    if !context.enabled(PLUGIN) {
         return Ok(());
     }
     let Ok(Look::Ready(board)) = look() else {

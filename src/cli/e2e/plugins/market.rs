@@ -4,8 +4,8 @@ use std::fs;
 
 use tempfile::TempDir;
 
+use super::scan::{commit, market};
 use crate::end_to_end::{json, run};
-use crate::scan::{commit, market};
 
 #[test]
 fn a_moved_marketplace_can_be_pointed_at_its_new_place() {

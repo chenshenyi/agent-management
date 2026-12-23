@@ -53,7 +53,7 @@ fn choice(key: &str, label: &str, section: Msg) -> Choice {
 pub fn builtin(context: &Context) -> Vec<Choice> {
     let mut found =
         vec![choice(REPOS, tr("Repos only"), SECTION_SCOPE), choice(SESSIONS, tr("With sessions only"), SECTION_SCOPE)];
-    if context.config.enabled("todo") {
+    if context.enabled("todo") {
         found.push(choice(TODO, tr("Has unfinished to-dos"), SECTION_TODO));
         found.extend(Kind::ALL.map(|kind| {
             choice(&format!("{TODO}:{}", kind.name()), &trf!("Type is “{kind}”", kind = kind.label()), SECTION_TODO)

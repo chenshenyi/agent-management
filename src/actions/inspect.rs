@@ -9,7 +9,7 @@ use std::process::Stdio;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::{Context, config, session};
+use super::{Context, config, plugins, session};
 use crate::system::config::Config;
 use am_core::locale::tr;
 use am_core::paths;
@@ -269,6 +269,7 @@ const SUBJECTS: usize = 10;
 
 /// 用 claude 依改動寫一則 commit message。有暫存就只看暫存的，否則看全部
 pub fn message(context: &Context, target: &Target) -> Outcome<String> {
+    plugins::require(context, "ai-commit")?;
     let top = target.repository()?;
     let found = status(target)?.changes;
     let staged = found.iter().any(|change| change.staged.is_some());

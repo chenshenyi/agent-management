@@ -26,10 +26,19 @@ use crate::system::config::apply;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
+use am_forge::Forge;
 use am_market::external::Extension;
 
 /// 代管 git 倉庫的內建 plugin，各自查自己那一家的 MR 與 issue
-pub const HOSTS: [&str; 2] = ["github", "gitlab"];
+pub const HOSTS: [&str; 2] = [host(Forge::GitHub), host(Forge::GitLab)];
+
+/// 這一家的 plugin，也是它的分頁
+pub const fn host(forge: Forge) -> &'static str {
+    match forge {
+        Forge::GitHub => "github",
+        Forge::GitLab => "gitlab",
+    }
+}
 
 /// 設定裡 Plugins 底下的分頁；每個 plugin 歸其中一個
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -124,7 +133,7 @@ pub fn require(context: &Context, id: &str) -> Outcome {
     let satisfied = all
         .iter()
         .find(|one| one.manifest.name == id)
-        .map_or_else(|| plugins::enabled(&context.config, id), |one| active(context, &all, one));
+        .map_or_else(|| context.enabled(id), |one| active(context, &all, one));
     if satisfied {
         return Ok(());
     }

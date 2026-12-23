@@ -9,7 +9,6 @@ use crate::actions::Context;
 use crate::actions::session::open;
 use crate::actions::web::{self, bookmarks, short};
 use crate::model::bookmark::Bookmark;
-use crate::model::plugins;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -155,7 +154,7 @@ impl Bookmarks {
             button("move", tr("Move to…"), ""),
             button("remove", tr("Remove…"), ""),
         ];
-        if !plugins::enabled(&self.context.config, web::PLUGIN) {
+        if !self.context.enabled(web::PLUGIN) {
             // 沒有網頁 plugin 時「打開」就是用瀏覽器
             menu.retain(|action| action.id != "browser");
         }

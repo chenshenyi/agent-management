@@ -125,7 +125,7 @@ pub fn report(context: &Context, found: &Found) -> Outcome<Report> {
                 let title = one.manifest.title.clone();
                 report.unused.push(Language { name: name.clone(), title, spec, types: Vec::new() });
             }
-        } else if !context.config.enabled(name) {
+        } else if !context.config.kept(name) {
             report.disabled.push(one.manifest.title.clone());
         }
     }

@@ -1,30 +1,45 @@
 //! 鍵盤與滑鼠的快捷操作一覽：設定的「快捷鍵」頁與命令列的 `shortcuts` 都照這張表。
 //! 按鍵寫死在各處的畫面裡，加了或改了要一起改這裡。
 
+use super::plugins;
+use crate::system::config::Config;
 use am_core::locale::{Msg, fixed, msg};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Shortcut {
+    /// 屬於哪個 plugin；空的一直都在
+    plugin: &'static str,
     pub keys: Msg,
     pub action: Msg,
 }
 
 /// 在哪裡有效，與那裡的快捷操作
 #[derive(Debug, Clone, Copy)]
-pub struct Place {
-    pub title: Msg,
-    pub shortcuts: &'static [Shortcut],
+struct Place {
+    title: Msg,
+    shortcuts: &'static [Shortcut],
 }
 
 const fn key(keys: &'static str, action: Msg) -> Shortcut {
-    Shortcut { keys: fixed(keys), action }
+    Shortcut { plugin: "", keys: fixed(keys), action }
 }
 
 const fn click(keys: Msg, action: Msg) -> Shortcut {
-    Shortcut { keys, action }
+    Shortcut { plugin: "", keys, action }
 }
 
-pub const PLACES: [Place; 7] = [
+const fn of(plugin: &'static str, shortcut: Shortcut) -> Shortcut {
+    Shortcut { plugin, ..shortcut }
+}
+
+/// 現在有效的：移除掉的 plugin 的不算，一個都不剩的地方也不列
+pub fn places(config: &Config) -> Vec<(Msg, Vec<&'static Shortcut>)> {
+    let kept = |one: &&Shortcut| one.plugin.is_empty() || plugins::enabled(config, one.plugin);
+    let all = PLACES.iter().map(|place| (place.title, place.shortcuts.iter().filter(kept).collect::<Vec<_>>()));
+    all.filter(|(_, shortcuts)| !shortcuts.is_empty()).collect()
+}
+
+const PLACES: [Place; 7] = [
     Place {
         title: msg("Message box"),
         shortcuts: &[
@@ -35,9 +50,9 @@ pub const PLACES: [Place; 7] = [
     Place {
         title: msg("Completing / and @"),
         shortcuts: &[
-            key("↑ ↓", msg("Choose from the list")),
-            key("Enter, Tab", msg("Insert the chosen one")),
-            key("Esc", msg("Close the list")),
+            of("completion", key("↑ ↓", msg("Choose from the list"))),
+            of("completion", key("Enter, Tab", msg("Insert the chosen one"))),
+            of("completion", key("Esc", msg("Close the list"))),
         ],
     },
     Place {
@@ -59,9 +74,9 @@ pub const PLACES: [Place; 7] = [
     Place {
         title: msg("Web page"),
         shortcuts: &[
-            key("Cmd+L", msg("Type an address")),
-            key("Cmd+R", msg("Reload")),
-            key("Cmd+[, Cmd+]", msg("Back, forward")),
+            of("webview", key("Cmd+L", msg("Type an address"))),
+            of("webview", key("Cmd+R", msg("Reload"))),
+            of("webview", key("Cmd+[, Cmd+]", msg("Back, forward"))),
         ],
     },
     Place {
@@ -75,14 +90,17 @@ pub const PLACES: [Place; 7] = [
     Place {
         title: msg("Anywhere"),
         shortcuts: &[
-            key("Cmd+K", msg("Go to a folder, repo, worktree or session")),
-            key("Cmd+P", msg("Go to a file in the selected folder")),
-            key("Shift+Cmd+F", msg("Search what was said in all conversations")),
-            key(
-                "Cmd+Option+D",
-                msg("Turn the debugging picker on or off: click anything and type the change you want"),
+            of("jump", key("Cmd+K", msg("Go to a folder, repo, worktree or session"))),
+            of("jump", key("Cmd+P", msg("Go to a file in the selected folder"))),
+            of("chats", key("Shift+Cmd+F", msg("Search what was said in all conversations"))),
+            of(
+                "pick",
+                key(
+                    "Cmd+Option+D",
+                    msg("Turn the debugging picker on or off: click anything and type the change you want"),
+                ),
             ),
-            key("Esc", msg("Leave the debugging picker")),
+            of("pick", key("Esc", msg("Leave the debugging picker"))),
         ],
     },
 ];

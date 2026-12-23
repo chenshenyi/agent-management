@@ -12,7 +12,7 @@ use super::super::ui::Usage;
 use super::super::{Gui, addons, dialogs, inspector, restart, settings, web};
 use super::conversation::{quote, turns};
 use super::events::{self, DIRECTORY_PREFIX};
-use super::monitors::attention;
+use super::monitors::{attention, usage};
 use super::{filters, queue};
 use crate::actions::plugins;
 use crate::model::panel::Command;
@@ -70,7 +70,7 @@ fn awake(gui: &Gui, mode: AwakeMode) {
 
 fn show_usage(gui: &Gui) {
     if let Some(window) = gui.window.upgrade() {
-        window.set_page(3);
+        window.set_page(usage::PAGE);
         window.global::<Usage<'_>>().invoke_reload();
     }
 }

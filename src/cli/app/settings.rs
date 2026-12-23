@@ -12,7 +12,7 @@ use crate::actions::config::{self as actions, Folder};
 use crate::cli::output::Output;
 use crate::model::layers::Resolved;
 use crate::model::settings::{FILES_PREFIX, Kind, SETTINGS, change, values};
-use crate::model::shortcuts::PLACES;
+use crate::model::shortcuts::places;
 use crate::system::config::{Change, Config as Settings, apply};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -214,8 +214,9 @@ pub fn config(context: &Context, output: Output, action: Config, directory: Opti
 }
 
 #[expect(clippy::unnecessary_wraps, reason = "跟其他命令同一個型別，分派表才能一行一個")]
-pub fn shortcuts(output: Output) -> Outcome {
-    let all = || PLACES.iter().flat_map(|place| place.shortcuts.iter().map(move |one| (place.title.tr(), one)));
+pub fn shortcuts(context: &Context, output: Output) -> Outcome {
+    let found = places(&context.config);
+    let all = || found.iter().flat_map(|(title, shortcuts)| shortcuts.iter().map(move |one| (title.tr(), one)));
     let value = all().map(|(place, one)| json!({ "place": place, "keys": one.keys.tr(), "action": one.action.tr() }));
     let lines: Vec<String> =
         all().map(|(place, one)| format!("{place}  {}  {}", one.keys.tr(), one.action.tr())).collect();

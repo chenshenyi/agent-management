@@ -94,8 +94,7 @@ fn external(gui: &Gui) -> Vec<ExternalTab> {
 
 /// 現在看得到的分頁：內建的照順序在前，外部的在後
 fn offered(gui: &Gui, place: &Place, outside: &[ExternalTab]) -> Vec<String> {
-    let config = &gui.context.borrow().config;
-    let builtin = BUILTIN_TABS.iter().filter(|name| config.enabled(name) && place.suits(name));
+    let builtin = BUILTIN_TABS.iter().filter(|name| gui.enabled(name) && place.suits(name));
     builtin.map(|name| (*name).to_owned()).chain(outside.iter().map(|one| one.id.to_string())).collect()
 }
 

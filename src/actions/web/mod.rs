@@ -7,7 +7,6 @@ use std::net::Ipv4Addr;
 
 use super::{Context, inspect};
 use crate::model::panel::{Command, Panel, Web};
-use crate::model::plugins;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -57,11 +56,7 @@ pub fn send(context: &Context, action: Web) -> Outcome {
 /// 在視窗裡打開網址；`browser` 或沒有網頁 plugin 時用預設的瀏覽器
 pub fn open(context: &Context, text: &str, browser: bool) -> Outcome {
     let address = address(text)?;
-    if browser || !plugins::enabled(&context.config, PLUGIN) {
-        inspect::open_url(&address)
-    } else {
-        send(context, Web::Open { address })
-    }
+    if browser || !context.enabled(PLUGIN) { inspect::open_url(&address) } else { send(context, Web::Open { address }) }
 }
 
 /// 給人看的簡短網址：網域加路徑

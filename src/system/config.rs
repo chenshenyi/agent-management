@@ -170,8 +170,8 @@ impl Default for Claude {
 }
 
 impl Config {
-    /// 這個 plugin 沒有被使用者移除。它依賴的有沒有在用另外看 `model::plugins::enabled`
-    pub fn enabled(&self, id: &str) -> bool {
+    /// 這個 plugin 沒有被使用者移除。要不要做它的事問 `Context::enabled`：它依賴的被移除時也不做
+    pub fn kept(&self, id: &str) -> bool {
         !self.plugins.disabled.iter().any(|one| one == id)
     }
 

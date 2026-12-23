@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use super::inspect::{self, Target};
-use super::{Context, approval, config};
+use super::{Context, approval, config, plugins};
 use crate::model::approval::{Content, Item};
 use am_core::locale::{Msg, msg, tr};
 use am_core::problem::{Outcome, Problem};
@@ -87,6 +87,9 @@ const fn kind(forge: Forge) -> &'static str {
     }
 }
 
+/// 起草 MR 要用到的 plugin：AI 寫、放進「等待核可」
+pub const DRAFTING: [&str; 2] = ["ai-commit", "approval"];
+
 /// 這個分支的 MR 是不是已經起草、還在等核可
 pub fn drafted(context: &Context, top: &Path, forge: Forge, branch: &str) -> bool {
     let waiting = |one: &Item| one.kind == kind(forge) && one.content.branch == branch && one.state.waiting();
@@ -102,6 +105,7 @@ pub fn base(top: &Path, branch: &str) -> Option<(String, String)> {
 
 /// 請 AI 依目前分支的 commit 寫標題與內文，放進「等待核可」
 pub fn draft(context: &Context, target: &Target, forge: Forge) -> Outcome<Item> {
+    DRAFTING.iter().try_for_each(|id| plugins::require(context, id))?;
     let refused = |reason: String| Err(Problem::Refused(reason));
     let top = top(target)?;
     let branch = sync::upstream(top).branch;

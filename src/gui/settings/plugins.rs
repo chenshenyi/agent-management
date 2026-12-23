@@ -17,8 +17,9 @@ use crate::model::plugins::filtered;
 use crate::model::plugins::matches;
 use crate::model::plugins::removable;
 use crate::model::plugins::size_text;
+use crate::model::plugins::{PLUGINS, enabled, requires};
 use crate::model::settings::{DISABLED, SETTINGS, change};
-use crate::system::config::Plugins;
+use crate::system::config::{Config, Plugins};
 use am_core::locale::{Msg, msg, tr};
 use am_core::problem::Problem;
 use am_core::trf;
@@ -27,16 +28,27 @@ use am_market::sandbox;
 /// tag 下拉選單的第一項
 const EVERY: Msg = msg("All tags");
 
-fn row(entry: &Entry, disabled: &[String]) -> PluginRow {
+/// 說明；自己沒被移除、但它要的被移除了就加註為什麼沒在作用
+fn described(entry: &Entry, config: &Config) -> String {
+    let (id, text) = (entry.plugin.id, entry.plugin.description.tr());
+    if enabled(config, id) || !config.kept(id) {
+        return text.to_owned();
+    }
+    let names: Vec<&str> =
+        PLUGINS.iter().filter(|one| requires(id).contains(&one.id)).map(|one| one.title.tr()).collect();
+    trf!("{text} (not working now: it needs {names}, which was removed)", text, names = names.join(tr(", ")))
+}
+
+fn row(entry: &Entry, config: &Config) -> PluginRow {
     PluginRow {
         id: entry.plugin.id.into(),
         title: entry.plugin.title.tr().into(),
-        description: entry.plugin.description.tr().into(),
+        description: described(entry, config).into(),
         tags: entry.tags.join(tr(", ")).into(),
         size: size_text(entry.bytes).into(),
         has_settings: SETTINGS.iter().any(|one| one.plugin == entry.plugin.id),
         removable: removable(entry.plugin.id),
-        enabled: !disabled.iter().any(|one| one == entry.plugin.id),
+        enabled: config.kept(entry.plugin.id),
         external: false,
         spec: SharedString::new(),
         picked: false,
@@ -86,7 +98,8 @@ pub fn removed(plugins: &Plugins, page: &str) -> Vec<OfferRow> {
 
 /// 照目前的分頁、下拉選單與搜尋字重列；市集裝的排在前面
 pub fn filter(gui: &Gui, window: &AppWindow) {
-    let plugins = gui.context.borrow().config.plugins.clone();
+    let config = gui.context.borrow().config.clone();
+    let plugins = &config.plugins;
     let settings = window.global::<Settings<'_>>();
     let index = usize::try_from(settings.get_tag_index()).unwrap_or_default();
     let tag = settings.get_tags().row_data(index).filter(|_| index > 0).unwrap_or_default();
@@ -106,19 +119,19 @@ pub fn filter(gui: &Gui, window: &AppWindow) {
     });
     let mut builtin = filtered(&tag, &search);
     // 移除掉的不列在這裡，列在下面的「可安裝」（`removed`）
-    builtin.retain(|one| page.as_str() == Kind::of_builtin(one.plugin.id).page() && !gone(one, &plugins));
+    builtin.retain(|one| page.as_str() == Kind::of_builtin(one.plugin.id).page() && !gone(one, plugins));
     let (optional, core): (Vec<Entry>, Vec<Entry>) = builtin.into_iter().partition(|one| removable(one.plugin.id));
     // 重列之後勾選留著；篩掉看不見的不算，才不會移除到沒看到的
     let picked = picked(&settings);
     let rows: Vec<PluginRow> = external
-        .map(|one| external_row(gui, one, &plugins))
-        .chain(optional.iter().map(|one| row(one, &plugins.disabled)))
+        .map(|one| external_row(gui, one, plugins))
+        .chain(optional.iter().map(|one| row(one, &config)))
         .map(|one| PluginRow { picked: picked.contains(one.id.as_str()), ..one })
         .collect();
     let count = rows.iter().filter(|one| one.picked).count();
     settings.set_picked_count(i32::try_from(count).unwrap_or(i32::MAX));
     settings.set_plugins(list(rows));
-    settings.set_core_plugins(list(core.iter().map(|one| row(one, &plugins.disabled)).collect()));
+    settings.set_core_plugins(list(core.iter().map(|one| row(one, &config)).collect()));
 }
 
 /// 清單上勾著的 plugin
@@ -171,12 +184,12 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
 
 /// 打開一個 plugin 的頁面；空的或不認得的回到清單
 pub fn open(gui: &Gui, window: &AppWindow, id: &str) {
-    let plugins = gui.context.borrow().config.plugins.clone();
+    let config = gui.context.borrow().config.clone();
     let settings = window.global::<Settings<'_>>();
     let builtin = filtered("", "").into_iter().find(|one| one.plugin.id == id);
-    let shown = builtin.map(|one| row(&one, &plugins.disabled)).or_else(|| {
+    let shown = builtin.map(|one| row(&one, &config)).or_else(|| {
         let one = installer::installed(&gui.context.borrow()).into_iter().find(|one| one.manifest.name == id)?;
-        Some(external_row(gui, &one, &plugins))
+        Some(external_row(gui, &one, &config.plugins))
     });
     let grants = installer::by_name(&gui.context.borrow()).remove(id).map_or_default(|one| {
         let row = |permission: &String| GrantRow {

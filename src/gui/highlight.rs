@@ -103,10 +103,8 @@ impl Cache {
 impl Languages {
     /// 市集裝的排在前面（同一個副檔名以它為準）
     fn enabled(context: &Context, palette: Palette) -> Self {
-        let config = &context.config;
         let installed = plugins::languages(context);
-        let installed = installed.iter().map(String::as_str).filter(|_| config.enabled("highlight"));
-        let definitions = installed.filter_map(|text| Definition::parse(text).ok()).collect();
+        let definitions = installed.iter().filter_map(|text| Definition::parse(text).ok()).collect();
         Self { definitions, palette }
     }
 

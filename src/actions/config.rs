@@ -226,9 +226,13 @@ pub fn trust(context: &Context, directory: &Path, seen: &str) -> Outcome {
 
 /// 在設定頁裡找分頁、設定與 plugin（移除掉的內建 plugin 不算）；`folder` 只找資料夾能改的
 pub fn search(context: &Context, words: &str, folder: bool) -> Vec<Hit> {
+    let used = |mut hits: Vec<Hit>| {
+        hits.retain(|hit| plugins::page_used(&context.config, hit.page));
+        hits
+    };
     // 沒有要找 plugin 時不讀裝了哪些
     if folder || words.trim().is_empty() {
-        return lookup::find(words, folder, Vec::new());
+        return used(lookup::find(words, folder, Vec::new()));
     }
     let candidate = |id: &str, page: &'static str, title: &str, texts: Vec<String>| Candidate {
         hit: Hit { page, key: "", plugin: id.to_owned(), title: title.to_owned(), place: lookup::place(page) },
@@ -250,7 +254,7 @@ pub fn search(context: &Context, words: &str, folder: bool) -> Vec<Hit> {
         let texts = [manifest.name.clone(), manifest.description].into_iter().chain(manifest.tags).collect();
         candidate(&manifest.name, page, &manifest.title, texts)
     }));
-    lookup::find(words, folder, found)
+    used(lookup::find(words, folder, found))
 }
 
 #[cfg(test)]

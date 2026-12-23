@@ -66,25 +66,8 @@ pub fn set_width(gui: &Gui, side: Side, width: u16) {
     layout_changed(gui);
 }
 
-/// 內建的分頁各自的 plugin
-const fn plugin_tab(tab: Tab) -> &'static str {
-    match tab {
-        Tab::Files => "files",
-        Tab::Search => "search",
-        Tab::Git => "git",
-        Tab::Todo => "todo",
-        Tab::Quick => "quick",
-        Tab::Pueue => "pueue",
-        Tab::Bookmarks => "bookmarks",
-        Tab::Approval => "approval",
-        Tab::Github => "github",
-        Tab::Gitlab => "gitlab",
-        Tab::Snapshots => "snapshots",
-    }
-}
-
 pub fn set_tab(gui: &Gui, tab: Tab) {
-    addons::tab::choose(gui, plugin_tab(tab));
+    addons::tab::choose(gui, tab.plugin());
     layout_changed(gui);
 }
 

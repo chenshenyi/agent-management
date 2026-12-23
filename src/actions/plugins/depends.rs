@@ -38,13 +38,13 @@ pub(super) fn active_now(context: &Context, all: &[Installed], one: &Installed) 
         if !seen.insert(next.manifest.name.as_str()) {
             continue;
         }
-        if !context.config.enabled(&next.manifest.name) {
+        if !context.config.kept(&next.manifest.name) {
             return false;
         }
         for requirement in &next.manifest.requires {
             let name = requirement.name.as_str();
             if plugins::exists(name) {
-                if !plugins::enabled(&context.config, name) {
+                if !context.enabled(name) {
                     return false;
                 }
                 continue;
@@ -77,7 +77,7 @@ pub fn required(context: &Context, target: &Preview) -> Outcome<Vec<Preview>> {
         let name = &requirement.name;
         let refused = |reason: String| Err(Problem::Refused(reason));
         if plugins::exists(name) {
-            if !plugins::enabled(&context.config, name) {
+            if !context.enabled(name) {
                 return refused(trf!("Needs the built-in {name}; run `plugin enable {name}` first", name));
             }
             continue;
@@ -122,8 +122,11 @@ pub fn required(context: &Context, target: &Preview) -> Outcome<Vec<Preview>> {
     Ok(order)
 }
 
-/// 啟用中、只貢獻 `extension` 的資料型 plugin：（名稱、標題、檔案內容）
-fn texts(context: &Context, extension: Extension, file: &str) -> Vec<(String, String, String)> {
+/// 啟用中、只貢獻 `extension` 的資料型 plugin：（名稱、標題、檔案內容）。用它們的內建 plugin（`engine`）被移除時一個都沒有
+fn texts(context: &Context, engine: &str, extension: Extension, file: &str) -> Vec<(String, String, String)> {
+    if !context.enabled(engine) {
+        return Vec::new();
+    }
     let all = installed(context);
     let wanted = all.iter().filter(|one| one.manifest.contributes == [extension] && active(context, &all, one));
     wanted
@@ -136,15 +139,15 @@ fn texts(context: &Context, extension: Extension, file: &str) -> Vec<(String, St
 
 /// 啟用中的主題 plugin：（名稱、標題、主題檔內容）
 pub fn themes(context: &Context) -> Vec<(String, String, String)> {
-    texts(context, Extension::Theme, THEME_FILE)
+    texts(context, "theme", Extension::Theme, THEME_FILE)
 }
 
 /// 啟用中的語系 plugin：（名稱、標題、語系檔內容）
 pub fn locales(context: &Context) -> Vec<(String, String, String)> {
-    texts(context, Extension::Locale, LOCALE_FILE)
+    texts(context, "locale", Extension::Locale, LOCALE_FILE)
 }
 
 /// 啟用中的語言 plugin 的定義檔內容
 pub fn languages(context: &Context) -> Vec<String> {
-    texts(context, Extension::Language, LANGUAGE_FILE).into_iter().map(|(_, _, text)| text).collect()
+    texts(context, "highlight", Extension::Language, LANGUAGE_FILE).into_iter().map(|(_, _, text)| text).collect()
 }

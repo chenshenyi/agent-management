@@ -148,7 +148,7 @@ fn plugin_directory(context: &Context, cli: &Path, queue: bool) -> Outcome<PathB
     let root = context.local.cache().join("plugin");
     for (owner, relative, content) in claude::PLUGIN_FILES {
         let path = root.join(relative);
-        if !owner.is_empty() && (!context.config.enabled(owner) || (owner == pueue::PLUGIN && !queue)) {
+        if !owner.is_empty() && (!context.enabled(owner) || (owner == pueue::PLUGIN && !queue)) {
             // 移除或用不了的功能不能留著教 agent 用它的技能
             drop(fs::remove_file(&path));
             continue;
@@ -171,10 +171,10 @@ fn plugin_directory(context: &Context, cli: &Path, queue: bool) -> Outcome<PathB
 /// 不必問使用者的指令
 fn allowed(context: &Context, queue: bool) -> Vec<&'static str> {
     let mut found = Vec::new();
-    if context.config.enabled("todo") {
+    if context.enabled("todo") {
         found.push("todo:*");
     }
-    if context.config.enabled("approval") {
+    if context.enabled("approval") {
         found.extend(["approval kinds:*", "approval list:*", "approval show:*", "approval add:*"]);
     }
     if queue {
@@ -187,7 +187,7 @@ fn allowed(context: &Context, queue: bool) -> Vec<&'static str> {
 /// 每個啟動的 claude 都帶的外掛（待辦、排隊與核可的技能），並放行它們的指令（背景執行沒人能按確認）；核可的只放行提出與查看。
 /// 寫不出來或 claude 太舊不認得旗標時就不帶，不影響正常執行
 pub(super) fn launch_extras(command: &mut Command, context: &Context, program: &str) {
-    let queue = context.config.enabled(pueue::PLUGIN) && pueue::installed();
+    let queue = context.enabled(pueue::PLUGIN) && pueue::installed();
     let allowed = allowed(context, queue);
     if allowed.is_empty() || !supports(program, claude::PLUGIN_FLAG) {
         return;

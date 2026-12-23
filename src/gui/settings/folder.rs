@@ -9,8 +9,10 @@ use super::super::main::view::{list, short};
 use super::super::ui::{AppWindow, PageRow, PartRow, Settings, ShortcutGroup, ShortcutRow, WorktreeLine};
 use super::search;
 use crate::actions::config::{self, Folder};
+use crate::model::plugins::page_used;
 use crate::model::settings::{GROUPS, PARTS, Part, is_global};
-use crate::model::shortcuts::{PLACES, Place, Shortcut};
+use crate::model::shortcuts::{Shortcut, places};
+use crate::system::config::Config;
 use am_core::locale::Msg;
 
 /// 群組換成底下第一個看得到的分頁；`folder` 是在改某個資料夾的設定
@@ -20,8 +22,8 @@ pub fn landing(page: &str, folder: bool) -> &str {
     first.map_or(page, |(id, _)| id)
 }
 
-/// 右側欄的清單：群組標題與底下的分頁；`folder` 時沒有只在全域的
-fn listed(folder: bool) -> Vec<PageRow> {
+/// 右側欄的清單：群組標題與底下的分頁，不列整頁都屬於移除掉的 plugin 的；`folder` 時沒有只在全域的
+fn listed(config: &Config, folder: bool) -> Vec<PageRow> {
     let row = |id: &str, title: &str, header: bool, child: bool| PageRow {
         id: id.into(),
         title: title.into(),
@@ -31,30 +33,32 @@ fn listed(folder: bool) -> Vec<PageRow> {
     let mut rows = Vec::new();
     for group in GROUPS.iter().filter(|group| !folder || !is_global(group.id)) {
         rows.push(row(group.id, group.title.tr(), !group.pages.is_empty(), false));
-        let inside = group.pages.iter().filter(|(id, _)| !folder || !is_global(id));
+        let inside = group.pages.iter().filter(|(id, _)| (!folder || !is_global(id)) && page_used(config, id));
         rows.extend(inside.map(|(id, title)| row(id, title.tr(), false, true)));
     }
     rows
 }
 
 /// 「快捷鍵」頁的內容
-fn shortcuts() -> Vec<ShortcutGroup> {
+fn shortcuts(config: &Config) -> Vec<ShortcutGroup> {
     let row = |one: &Shortcut| ShortcutRow { keys: one.keys.tr().into(), action: one.action.tr().into() };
-    let group = |place: &Place| ShortcutGroup {
-        title: place.title.tr().into(),
-        rows: list(place.shortcuts.iter().map(row).collect()),
-    };
-    PLACES.iter().map(group).collect()
+    let found = places(config).into_iter();
+    found
+        .map(|(title, shortcuts)| ShortcutGroup {
+            title: title.tr().into(),
+            rows: list(shortcuts.into_iter().map(row).collect()),
+        })
+        .collect()
 }
 
 /// 分頁清單；在資料夾模式停在全域分頁時換到第一個
-pub fn pages(window: &AppWindow, folder: Option<&Path>) {
+pub fn pages(window: &AppWindow, config: &Config, folder: Option<&Path>) {
     let settings = window.global::<Settings<'_>>();
     if folder.is_some() && is_global(&settings.get_section()) {
         settings.set_section("run".into());
     }
-    settings.set_pages(list(listed(folder.is_some())));
-    settings.set_shortcuts(list(shortcuts()));
+    settings.set_pages(list(listed(config, folder.is_some())));
+    settings.set_shortcuts(list(shortcuts(config)));
     settings.set_parts(list(parts()));
 }
 
@@ -94,7 +98,7 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     settings.set_folder(folder.as_ref().map_or_default(|one| one.display().to_string()).into());
     let name = folder.as_deref().and_then(Path::file_name);
     settings.set_folder_label(name.map_or_else(SharedString::new, |one| one.to_string_lossy().as_ref().into()));
-    pages(window, folder.as_deref());
+    pages(window, &gui.context.borrow().config, folder.as_deref());
     search::fill(gui, window);
     settings.set_worktrees(list(worktrees(gui, folder.as_deref())));
 }
@@ -104,6 +108,7 @@ mod tests {
     use super::{landing, listed};
     use crate::actions::plugins::Kind;
     use crate::model::settings::{PLUGIN_GROUP, SETTINGS, is_global, page_ids};
+    use crate::system::config::Config;
 
     #[test]
     fn every_setting_and_plugin_kind_has_a_page() {
@@ -117,7 +122,8 @@ mod tests {
 
     #[test]
     fn a_folder_only_lists_groups_with_something_of_its_own() {
-        let ids = |folder: bool| listed(folder).iter().map(|row| row.id.to_string()).collect::<Vec<_>>();
+        let ids =
+            |folder: bool| listed(&Config::default(), folder).iter().map(|row| row.id.to_string()).collect::<Vec<_>>();
         assert_eq!(ids(false), page_ids().collect::<Vec<_>>());
         assert_eq!(ids(true), ["agent", "run", "commit", "opening", "terminal", "open", "workspaces", "worktree"]);
     }

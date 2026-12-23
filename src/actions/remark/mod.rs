@@ -8,7 +8,7 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::inspect::Target;
-use super::{Context, approval, quick, session};
+use super::{Context, approval, plugins, quick, session};
 use crate::model::approval::Content;
 use crate::model::quick::Receiver;
 use crate::model::remark::{self, Place, Remark, State};
@@ -216,12 +216,14 @@ fn wording(top: &Path, forge: Forge, number: &str, head: Option<&str>, one: &Rem
 
 /// 每則一張卡片放進核可，由使用者看過才送到目前分支的 MR；回傳放了幾張
 pub fn review(context: &Context, target: &Target, only: &[String]) -> Outcome<usize> {
+    plugins::require(context, "approval")?;
     let found = chosen(context, target, only)?;
     let Some(top) = &target.top else {
         return refused(tr("This is not a git repo"));
     };
     let branch = changes::branch(top);
-    let open = am_forge::hosts(top).into_iter().find_map(|forge| {
+    let hosts = am_forge::hosts(top).into_iter().filter(|forge| context.enabled(plugins::host(*forge)));
+    let open = hosts.into_iter().find_map(|forge| {
         let one = am_forge::lookup(top, &branch, forge)?;
         matches!(one.state, MrState::Open | MrState::Draft).then_some((forge, one.number.to_string()))
     });

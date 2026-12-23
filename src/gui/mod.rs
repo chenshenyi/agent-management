@@ -220,7 +220,9 @@ impl Gui {
                     self.addons.filter.set_targets(frame.all_targets.clone());
                     filters::fill(self);
                     let mut extra = self.addons.chips();
-                    self.approvals.add_chips(&cards::places(&frame), &mut extra);
+                    if self.enabled("approval") {
+                        self.approvals.add_chips(&cards::places(&frame), &mut extra);
+                    }
                     let quiet = mem::take(&mut frame.quiet);
                     let chips = Chips { display, tracking, extra: &extra, quiet: &quiet };
                     let languages = self.languages.current(&self.context.borrow(), &window);
@@ -246,7 +248,7 @@ impl Gui {
     }
 
     fn enabled(&self, plugin: &str) -> bool {
-        self.context.borrow().config.enabled(plugin)
+        self.context.borrow().enabled(plugin)
     }
 
     fn fill_form(&self) {

@@ -206,7 +206,7 @@ pub fn list(context: &Context) -> Outcome<Vec<Entry>> {
         all.push((session, state));
     }
     let mut found = sessions(context, &all)?;
-    if context.config.enabled("approval") {
+    if context.enabled("approval") {
         found.extend(approvals(&approvals::list(context, None)?));
     }
     sort(&mut found);

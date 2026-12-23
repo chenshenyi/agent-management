@@ -98,7 +98,7 @@ fn place(context: &Context, preview: &Preview, granted: &[String]) -> Outcome {
     let mut record = one.clone();
     // 重新安裝時內建功能早就停了，沿用第一次記下的
     record.restore = self::record(context, &one.manifest.name)?.map_or_else(
-        || one.manifest.replaces.as_deref().is_some_and(|id| context.config.enabled(id)),
+        || one.manifest.replaces.as_deref().is_some_and(|id| context.config.kept(id)),
         |before| before.restore,
     );
     granted.clone_into(&mut record.granted);

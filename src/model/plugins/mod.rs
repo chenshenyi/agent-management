@@ -2,6 +2,7 @@
 
 mod catalog;
 
+use super::settings::SETTINGS;
 use crate::system::config::Config;
 use std::collections::BTreeSet;
 
@@ -45,7 +46,13 @@ pub fn size_text(bytes: u64) -> String {
 
 /// 這個 plugin 在用：自己沒被移除，它依賴的（一路往下）也都沒有
 pub fn enabled(config: &Config, id: &str) -> bool {
-    config.enabled(id) && requires(id).iter().all(|needed| enabled(config, needed))
+    config.kept(id) && requires(id).iter().all(|needed| enabled(config, needed))
+}
+
+/// 設定頁的這個分頁有東西可改：它列的設定不是全都屬於移除掉的 plugin
+pub fn page_used(config: &Config, page: &str) -> bool {
+    let mut own = SETTINGS.iter().filter(|one| one.section.has_rows() && one.section.page() == page).peekable();
+    own.peek().is_none() || own.any(|one| enabled(config, one.plugin))
 }
 
 /// 內建 plugin 依賴的其他 plugin

@@ -9,14 +9,13 @@ use crate::actions::web::safari::{self, Failure, PLUGIN, SETTINGS};
 use crate::actions::{Context, inspect};
 use crate::gui::ui::{AppWindow, DialogKind, Dialogs, Web};
 use crate::gui::{Gui, dialogs};
-use crate::model::plugins;
 use am_core::locale::tr;
 use am_core::trn;
 use am_webview::Cookie;
 
 /// 打開對話框，先填好 `sites`；開著別的對話框時不蓋上去
 pub fn ask(gui: &Gui, window: &AppWindow, sites: &str) {
-    if !plugins::enabled(&gui.context.borrow().config, PLUGIN) {
+    if !gui.context.borrow().enabled(PLUGIN) {
         return gui.say(tr("The Safari cookies plugin was removed"));
     }
     if window.global::<Dialogs<'_>>().get_kind() != DialogKind::None {

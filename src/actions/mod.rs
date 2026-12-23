@@ -31,6 +31,7 @@ pub use look::{locale, theme};
 
 use crate::model::approval::ApprovalFile;
 use crate::model::bookmark::BookmarkFile;
+use crate::model::plugins as catalog;
 use crate::model::quick::QuickFile;
 use crate::model::remark::RemarkFile;
 use crate::model::session::store::Store;
@@ -70,6 +71,11 @@ impl Context {
         let remarks = RemarkFile::new(local.remarks_file(), local.state().join("comments.lock"));
         let bookmarks = BookmarkFile::new(local.bookmarks_file(), local.state().join("bookmarks.lock"));
         Ok((Self { local, config, store, workspace, todos, quick, approvals, remarks, bookmarks }, problem))
+    }
+
+    /// 這個 plugin（內建或外部的名稱）在用：沒被移除，它依賴的內建 plugin 也沒有
+    pub fn enabled(&self, plugin: &str) -> bool {
+        catalog::enabled(&self.config, plugin)
     }
 
     /// 重讀設定檔。視窗開著時一直留著的複本（分頁 plugin）回答之前用，才跟得上設定的改動；讀不懂時留著原本的

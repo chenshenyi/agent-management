@@ -1,101 +1,61 @@
-//! 把停用清單套到視窗上：藏掉移除的畫面；背景工作由各處照 `Config::enabled` 跳過。
+//! 把停用清單套到視窗上：藏掉移除的畫面、收掉還開著的；背景工作由各處照 `Context::enabled` 跳過。
 
 use slint::ComponentHandle as _;
 
 use super::super::ui::{AppWindow, Features};
-use super::super::{Gui, addons, web};
-use super::monitors::attention::PAGE;
-use crate::model::plugins;
-
-/// 有自己畫面的 plugin；`apply` 照這個順序拆開
-const IDS: [&str; 20] = [
-    "files",
-    "search",
-    "git",
-    "ai-commit",
-    "todo",
-    "snapshots",
-    "past",
-    "quote",
-    "markdown",
-    "usage",
-    "github",
-    "gitlab",
-    "quick",
-    "pueue",
-    "approval",
-    "attention",
-    "comments",
-    "bookmarks",
-    "webview",
-    "safari-cookies",
-];
+use super::super::{Gui, addons, dialogs, web};
+use super::monitors::{attention, usage};
 
 pub fn apply(gui: &Gui) {
     let Some(window) = gui.window.upgrade() else {
         return;
     };
-    let (flags, awake) = {
-        let config = &gui.context.borrow().config;
-        let flags = IDS.map(|id| plugins::enabled(config, id));
-        (flags, config.enabled("awake"))
-    };
-    let [
-        files,
-        search,
-        git,
-        ai_commit,
-        todo,
-        snapshots,
-        past,
-        quote,
-        markdown,
-        usage,
-        github,
-        gitlab,
-        quick,
-        pueue,
-        approval,
-        attention,
-        comments,
-        bookmarks,
-        webview,
-        safari_cookies,
-    ] = flags;
     let features = window.global::<Features<'_>>();
-    features.set_files(files);
-    features.set_search(search);
-    features.set_git(git);
-    features.set_ai_commit(ai_commit);
-    features.set_todo(todo);
-    features.set_snapshots(snapshots);
-    features.set_past(past);
-    features.set_quote(quote);
-    features.set_markdown(markdown);
-    features.set_usage(usage);
-    features.set_github(github);
-    features.set_gitlab(gitlab);
-    features.set_quick(quick);
-    features.set_pueue(pueue);
-    features.set_approval(approval);
-    features.set_attention(attention);
-    features.set_comments(comments);
-    features.set_bookmarks(bookmarks);
-    features.set_webview(webview);
-    features.set_safari_cookies(safari_cookies);
-    if !webview {
-        web::close(gui, &window);
+    // 有自己畫面的 plugin
+    macro_rules! show {
+        ($($id:literal => $set:ident),+ $(,)?) => { $(features.$set(gui.enabled($id));)+ };
     }
-    leave(gui, &window, attention, awake);
+    show! {
+        "files" => set_files,
+        "search" => set_search,
+        "git" => set_git,
+        "ai-commit" => set_ai_commit,
+        "todo" => set_todo,
+        "snapshots" => set_snapshots,
+        "past" => set_past,
+        "quote" => set_quote,
+        "markdown" => set_markdown,
+        "usage" => set_usage,
+        "github" => set_github,
+        "gitlab" => set_gitlab,
+        "quick" => set_quick,
+        "pueue" => set_pueue,
+        "approval" => set_approval,
+        "attention" => set_attention,
+        "comments" => set_comments,
+        "bookmarks" => set_bookmarks,
+        "webview" => set_webview,
+        "safari-cookies" => set_safari_cookies,
+    }
+    leave(gui, &window);
 }
 
-/// 移除之後收掉還開著的
-fn leave(gui: &Gui, window: &AppWindow, attention: bool, awake: bool) {
-    if !attention && window.get_page() == PAGE {
+/// 移除之後收掉還開著的：它的頁面、對話框與還在做的事
+fn leave(gui: &Gui, window: &AppWindow) {
+    let page = window.get_page();
+    if [("attention", attention::PAGE), ("usage", usage::PAGE)].iter().any(|(id, own)| page == *own && !gui.enabled(id))
+    {
         window.set_page(0);
     }
-    if !awake {
-        // 移除後放開 `caffeinate`
+    if !gui.enabled("webview") {
+        web::close(gui, window);
+    }
+    if !gui.enabled("pick") {
+        dialogs::set_pick(gui, false);
+    }
+    dialogs::jump::leave(gui, window);
+    if !gui.enabled("awake") {
+        // 放開 `caffeinate`
         addons::act(gui, "awake", "off");
     }
 }

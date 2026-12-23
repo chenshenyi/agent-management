@@ -17,8 +17,8 @@ use slint::{ComponentHandle as _, Model as _, SharedString, VecModel};
 use super::super::main::events::{self, session_key};
 use super::super::main::view::{list, short};
 use super::super::ui::{AppWindow, DialogKind, Dialogs, Jump, JumpRow};
-use super::super::{Gui, inspector};
-use super::{close, open, pick};
+use super::super::{Gui, inspector, native};
+use super::{close, open};
 use crate::actions::Context;
 use crate::actions::jump::{self, Place};
 use crate::actions::session::{past, search};
@@ -71,13 +71,6 @@ impl Default for State {
     }
 }
 
-const fn plugin(to: JumpTo) -> &'static str {
-    match to {
-        JumpTo::Places | JumpTo::Files => "jump",
-        JumpTo::Chats => "chats",
-    }
-}
-
 /// 打開；已經開著同一種就關掉，開著別的對話框時不蓋上去
 pub fn show(gui: &Gui, to: JumpTo) {
     let Some(window) = gui.window.upgrade() else {
@@ -85,7 +78,7 @@ pub fn show(gui: &Gui, to: JumpTo) {
     };
     let kind = window.global::<Dialogs<'_>>().get_kind();
     let shown = kind == DialogKind::Jump;
-    if !gui.enabled(plugin(to)) || !(shown || kind == DialogKind::None) {
+    if !gui.enabled(to.plugin()) || !(shown || kind == DialogKind::None) {
         return;
     }
     if shown && gui.jump.to.get() == to {
@@ -115,6 +108,13 @@ pub fn show(gui: &Gui, to: JumpTo) {
         JumpTo::Chats => {}
     }
     update(gui, &window);
+}
+
+/// 開著的那一種被移除了就關掉
+pub fn leave(gui: &Gui, window: &AppWindow) {
+    if window.global::<Dialogs<'_>>().get_kind() == DialogKind::Jump && !gui.enabled(gui.jump.to.get().plugin()) {
+        close(window);
+    }
 }
 
 fn clear(gui: &Gui, window: &AppWindow) {
@@ -299,7 +299,7 @@ fn open_chat(gui: &Gui, id: &str, turn: usize) {
 
 /// 按住 Cmd 的是哪個鍵（小寫）、有沒有按 Shift
 pub fn command_key(key: &Key, physical: PhysicalKey) -> Option<(char, bool)> {
-    with_command(key, physical, pick::held())
+    with_command(key, physical, native::held())
 }
 
 /// 照按鍵本身的字；注音等輸入來源給的不是英文字，就照實體按鍵的位置
@@ -342,7 +342,7 @@ pub fn handle(gui: &Weak<Gui>, event: &WindowEvent) -> bool {
     if event.state != ElementState::Pressed || event.repeat {
         return false;
     }
-    let to = shortcut(&event.logical_key, event.physical_key, pick::held());
+    let to = shortcut(&event.logical_key, event.physical_key, native::held());
     let Some((to, gui)) = to.zip(gui.upgrade()) else {
         return false;
     };

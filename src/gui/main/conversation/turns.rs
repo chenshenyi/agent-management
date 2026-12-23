@@ -135,7 +135,7 @@ impl Conversations {
         }
         let Held { log, chosen, entries: cache, total: shown_total, .. } = &mut *held;
         let turns = log.turns();
-        if !context.config.enabled("turns") {
+        if !context.enabled("turns") {
             let reply = turns.iter().rev().find_map(|turn| turn.replies.last());
             return Page { replies: limited(reply.map_or(&[], slice::from_ref)), ..Page::default() };
         }

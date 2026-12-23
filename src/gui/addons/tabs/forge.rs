@@ -154,7 +154,7 @@ impl Host {
 
     /// 開 MR 的按鈕：分支還沒有開啟中的 MR 才有；起草的已經在等核可時改成說一聲
     fn opening(&self, directory: &Path, board: &Board) -> (Vec<Action>, Option<String>) {
-        let enabled = ["approval", "ai-commit"].iter().all(|id| self.context.config.enabled(id));
+        let enabled = remote::DRAFTING.iter().all(|id| self.context.enabled(id));
         let wanted = enabled && !board.current.as_ref().is_some_and(|one| one.open);
         if !wanted || remote::base(directory, &board.branch).is_none() {
             return (Vec::new(), None);

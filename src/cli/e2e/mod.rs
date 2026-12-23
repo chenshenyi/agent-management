@@ -7,15 +7,11 @@ mod end_to_end;
 #[cfg(test)]
 mod jump;
 #[cfg(test)]
-mod language;
-#[cfg(test)]
-mod market;
+mod plugins;
 #[cfg(test)]
 mod pueue;
 #[cfg(test)]
 mod remote;
-#[cfg(test)]
-mod scan;
 #[cfg(test)]
 mod setup;
 #[cfg(test)]

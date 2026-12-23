@@ -18,6 +18,8 @@ use am_core::trf;
 use am_usage::quota::Quota;
 use am_usage::{Report, Scanner, Share, compact};
 
+/// 用量頁在中間欄的頁碼
+pub const PAGE: i32 = 3;
 /// 用量頁看幾天
 pub const DAYS: u16 = 14;
 /// 額度超過多久就自動重查

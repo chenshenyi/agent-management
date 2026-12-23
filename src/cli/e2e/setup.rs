@@ -8,7 +8,7 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 use super::end_to_end::{json, run};
-use super::scan::commit;
+use super::plugins::scan::commit;
 
 #[test]
 fn a_new_worktree_is_set_up_only_with_trusted_settings() {

@@ -27,7 +27,7 @@ pub struct Turn {
 
 /// 送出訊息前存一份快照。盡力而為：存不起來（不是 git repo、git 出錯）不擋送出
 pub fn take(context: &Context, session: &Session, prompt: &str) {
-    if !context.config.enabled("snapshots") {
+    if !context.enabled("snapshots") {
         return;
     }
     let Some(top) = am_git::toplevel(&session.directory) else {

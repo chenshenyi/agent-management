@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote::feedback::{self, About};
-use crate::actions::{Context, plugins, remote};
+use crate::actions::{Context, remote};
 use crate::cli::output::Output;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -103,13 +103,6 @@ fn place(dir: Option<PathBuf>) -> Outcome<(PathBuf, String)> {
 }
 
 pub fn run(context: &Context, output: Output, forge: Forge, action: Host) -> Outcome {
-    plugins::require(
-        context,
-        match forge {
-            Forge::GitHub => "github",
-            Forge::GitLab => "gitlab",
-        },
-    )?;
     match action {
         Host::Board { dir, open } => overview(output, forge, dir, open.as_deref()),
         Host::Draft { dir } => draft(context, output, forge, dir),
@@ -141,8 +134,6 @@ fn overview(output: Output, forge: Forge, dir: Option<PathBuf>, open: Option<&st
 }
 
 fn draft(context: &Context, output: Output, forge: Forge, dir: Option<PathBuf>) -> Outcome {
-    plugins::require(context, "approval")?;
-    plugins::require(context, "ai-commit")?;
     let (top, _) = place(dir)?;
     let item = remote::draft(context, &Target::open(&top)?, forge)?;
     let lines = [

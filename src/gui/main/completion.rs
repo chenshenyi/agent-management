@@ -81,7 +81,7 @@ fn show_commands(gui: &Gui, trigger: &Trigger, directory: &PathBuf) {
 }
 
 fn update(gui: &Gui, text: &str, cursor: i32) {
-    if !gui.context.borrow().config.enabled("completion") {
+    if !gui.context.borrow().enabled("completion") {
         return close(gui);
     }
     let trigger = usize::try_from(cursor).ok().and_then(|cursor| detect(text, cursor));

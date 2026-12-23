@@ -4,6 +4,7 @@ mod app;
 #[cfg(test)]
 mod messages;
 mod output;
+mod owner;
 mod web;
 mod work;
 
@@ -21,6 +22,7 @@ use am_core::trf;
 use am_forge::Forge;
 use app::{language, panel, plugin, probe, pueue, settings, system, theme, usage};
 use output::Output;
+use owner::owners;
 use work::{approval, fileops, forge, inspect, jump, quick, remark, session, todo, waiting, workspace};
 
 #[derive(Debug, Parser)]
@@ -314,7 +316,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Plugin(action) => plugin::run(context, output, action),
         Action::Language(action) => language::run(context, output, action),
         Action::Theme(action) => theme::run(context, output, action),
-        Action::Shortcuts => settings::shortcuts(output),
+        Action::Shortcuts => settings::shortcuts(context, output),
         Action::Paths => settings::paths(context, output),
         Action::Ui(action) => panel::ui(context, action),
         Action::Probe => probe::probe(context, output),
@@ -335,35 +337,6 @@ fn start_check(context: &Context, action: &Action, problem: Option<Problem>, mig
         {
             Err(problem)
         }
-        Some(_) | None => require_plugin(context, action),
+        Some(_) | None => owners(action).into_iter().try_for_each(|id| plugins::require(context, id)),
     }
-}
-
-/// 屬於某個可移除 plugin 的命令，那個 plugin 被移除時拒絕
-fn require_plugin(context: &Context, action: &Action) -> Outcome {
-    let owners = [
-        ("todo", matches!(action, Action::Todo(_))),
-        ("comments", matches!(action, Action::Comment(_))),
-        // `keep` 是照顧背景指令的那個行程，worktree 的準備步驟也用
-        ("quick", matches!(action, Action::Quick(one) if !matches!(one, quick::Quick::Keep { .. }))),
-        ("pueue", matches!(action, Action::Pueue(_))),
-        ("bookmarks", matches!(action, Action::Browse(web::Browse::Bookmark(_)))),
-        ("webview", matches!(action, Action::Browse(web::Browse::Web(_)))),
-        ("safari-cookies", matches!(action, Action::Browse(web::Browse::Cookies(_)))),
-        ("approval", matches!(action, Action::Approval(_))),
-        ("attention", matches!(action, Action::Waiting(_) | Action::Mute { .. } | Action::Ui(panel::Ui::Waiting))),
-        ("files", matches!(action, Action::Look(inspect::Look::Files(_)) | Action::File(_))),
-        ("search", matches!(action, Action::Look(inspect::Look::Search(_)))),
-        ("git", matches!(action, Action::Git(_))),
-        ("jump", matches!(action, Action::Find(jump::Find::Jump(_)))),
-        ("chats", matches!(action, Action::Find(jump::Find::Chats(_)))),
-        ("pick", matches!(action, Action::Report { .. })),
-        ("usage", matches!(action, Action::Usage { .. })),
-        ("system", matches!(action, Action::System { .. })),
-        ("past", matches!(action, Action::History { .. } | Action::Forget { .. } | Action::Adopt { .. })),
-        ("completion", matches!(action, Action::Commands { .. })),
-        ("snapshots", matches!(action, Action::Snapshots { .. })),
-        ("turns", matches!(action, Action::Show(args) if args.conversation())),
-    ];
-    owners.iter().filter(|(_, owned)| *owned).try_for_each(|(id, _)| plugins::require(context, id))
 }

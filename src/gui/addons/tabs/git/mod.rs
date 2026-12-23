@@ -327,7 +327,7 @@ impl Git {
             button("remote", tr("Open remote on the web"), "external"),
             button("refresh", tr("Refresh"), "refresh"),
         ];
-        if self.context.config.enabled("ai-commit") {
+        if self.context.enabled("ai-commit") {
             let busy = self.writing.busy().is_some();
             found.push(Action {
                 checked: busy,

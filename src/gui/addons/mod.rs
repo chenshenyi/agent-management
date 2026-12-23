@@ -232,10 +232,7 @@ pub fn poll(gui: &Gui) {
     gui.addons.pool.keep_only(&names);
     let status = active(Extension::Statusbar);
     let cards = active(Extension::Card);
-    let builtins: Vec<&str> = {
-        let config = &gui.context.borrow().config;
-        gui.addons.builtins.names().filter(|name| config.enabled(name)).collect()
-    };
+    let builtins: Vec<&str> = gui.addons.builtins.names().filter(|name| gui.enabled(name)).collect();
     forget_removed_hosts(gui, &builtins);
     // 「顯示 MR」沒開時不查（要連網）
     let show_mr = gui.window.upgrade().is_some_and(|window| window.global::<Inspector<'_>>().get_show_mr());

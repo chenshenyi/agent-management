@@ -105,7 +105,7 @@ fn value(context: &Context, entry: &Entry) -> Value {
     let settings: Vec<&str> = SETTINGS.iter().filter(|one| one.plugin == plugin.id).map(|one| one.key).collect();
     json!({ "id": plugin.id, "title": plugin.title.tr(), "description": plugin.description.tr(),
             "tags": entry.tags, "source_bytes": entry.bytes, "settings": settings, "sources": plugin.sources,
-            "enabled": enabled(&context.config, plugin.id), "removable": removable(plugin.id) })
+            "enabled": enabled(&context.config, plugin.id), "removable": removable(plugin.id), "requires": plugin.requires })
 }
 
 /// 內建的與市集裝的，用同一套 tag 篩選與搜尋
@@ -137,7 +137,7 @@ fn list(context: &Context, output: Output, tag: Option<&str>, search: Option<&st
         )
     });
     let added = external.iter().map(|one| {
-        let state = if context.config.enabled(&one.manifest.name) { "" } else { tr(" (disabled)") };
+        let state = if context.config.kept(&one.manifest.name) { "" } else { tr(" (disabled)") };
         trf!(
             "{name}@{marketplace}  {title} (external){state}",
             name = one.manifest.name,
