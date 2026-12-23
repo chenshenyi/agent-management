@@ -29,6 +29,8 @@ export global Reply {
     in property <[MarkdownBlock]> blocks;
     // 送出的訊息排出來的區塊
     in property <[MarkdownBlock]> question-blocks;
+    // 等著看的計畫
+    in property <[MarkdownBlock]> plan-blocks;
     callback open-link(string);
     // 放進剪貼簿
     callback copy(string);

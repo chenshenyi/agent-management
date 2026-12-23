@@ -28,7 +28,9 @@ pub(super) fn submit(context: &Context, session: &Session, message: Queued) -> O
         queue::save(store, &session.id, &queue)?;
         return Ok(Launch::Queued);
     }
-    if queue.is_empty() || queue::held(store, &session.id) {
+    // 有計畫等著看時送的是對計畫的回應，排著的等它定案
+    let planned = store.exit(&session.id)?.is_some_and(|one| one.planned);
+    if queue.is_empty() || planned || queue::held(store, &session.id) {
         return send_now(context, session, &message.prompt, &message.attachments);
     }
     // 送出成功才寫回：送不出去時呼叫端會保留這則訊息，寫進佇列的話就重複了

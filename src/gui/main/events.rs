@@ -10,7 +10,10 @@ use super::super::main::conversation::quote;
 use super::super::settings;
 use super::super::ui::{AppWindow, Attach};
 use super::super::{Gui, dialogs, inspector};
+use crate::actions::conversation::modes::{self, Change};
+use crate::actions::conversation::plan;
 use crate::actions::session::Launch;
+use crate::actions::session::approval::Verdict;
 use crate::actions::session::open;
 use crate::actions::{Context, conversation, session, worktree};
 use crate::model::session::Session;
@@ -194,12 +197,12 @@ fn send(gui: &Gui, prompt: &str) {
     }
 }
 
-/// 改這個 session 的模型或 effort：只寫一個小檔，直接在這裡做，不顯示「儲存中」（會讓畫面抖動）；失敗才說原因
-fn choose(gui: &Gui, model: Option<&str>, effort: Option<&str>) {
+/// 改這個 session 的模型、effort、權限模式或輸出風格：只寫一個小檔，直接在這裡做，不顯示「儲存中」（會讓畫面抖動）；失敗才說原因
+fn choose(gui: &Gui, change: Change<'_>) {
     let Some(found) = selected_session(gui) else {
         return;
     };
-    let outcome = session::set_options(&gui.context.borrow(), &found, model, effort);
+    let outcome = modes::set(&gui.context.borrow(), &found, change);
     if let Err(problem) = &outcome {
         gui.say(&problem.to_string());
     }
@@ -207,11 +210,18 @@ fn choose(gui: &Gui, model: Option<&str>, effort: Option<&str>) {
 }
 
 /// 回答背景執行的權限確認
-fn decide(gui: &Gui, request: String, allow: bool) {
+fn decide(gui: &Gui, request: String, allow: bool, rule: String) {
     with_session(
         gui,
         tr("Replying…"),
-        move |context, one| session::approval::answer(context, &one.id, Some(&request), allow),
+        move |context, one| {
+            let verdict = match (allow, rule.as_str()) {
+                (false, _) => Verdict::Deny,
+                (true, "") => Verdict::Once,
+                (true, rule) => Verdict::Always(rule),
+            };
+            session::approval::answer(context, &one.id, Some(&request), verdict)
+        },
         |_, ()| (),
     );
 }
@@ -318,14 +328,40 @@ fn bind_attachments(window: &AppWindow, gui: &Rc<Gui>) {
     });
 }
 
+/// 接一個視窗事件
+macro_rules! on {
+    ($window:ident, $gui:ident, $event:ident, |$target:ident $(, $argument:ident)*| $body:expr) => {{
+        let $target = Rc::clone($gui);
+        $window.$event(move |$($argument),*| $body);
+    }};
+}
+
+/// 回答 agent 與改這個 session 的選擇
+fn bind_answers(window: &AppWindow, gui: &Rc<Gui>) {
+    on!(window, gui, on_decide, |target, request, allow, rule| decide(
+        &target,
+        request.to_string(),
+        allow,
+        rule.to_string()
+    ));
+    on!(window, gui, on_approve_plan, |target| {
+        with_session(&target, tr("Sending…"), plan::approve, announce);
+    });
+    on!(window, gui, on_choose, |target, what, value| {
+        let (value, none) = (Some(value.as_str()), Change::default());
+        let change = match what.as_str() {
+            "model" => Change { model: value, ..none },
+            "effort" => Change { effort: value, ..none },
+            "mode" => Change { mode: value, ..none },
+            _ => Change { style: value, ..none },
+        };
+        choose(&target, change);
+    });
+}
+
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
-    macro_rules! on {
-        ($event:ident, |$target:ident $(, $argument:ident)*| $body:expr) => {{
-            let $target = Rc::clone(gui);
-            window.$event(move |$($argument),*| $body);
-        }};
-    }
-    on!(on_select, |target, key| {
+    bind_answers(window, gui);
+    on!(window, gui, on_select, |target, key| {
         if let Some(shown) = target.window.upgrade() {
             // 設定頁開著時，點資料夾或 repo 是換成改它的設定
             if shown.get_page() == 1 {
@@ -338,33 +374,30 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         }
         target.select(&key);
     });
-    on!(on_filter_changed, |target| target.refresh());
+    on!(window, gui, on_filter_changed, |target| target.refresh());
     bind_attachments(window, gui);
-    on!(on_row_action, |target, key, name| row_action(&target, &key, &name));
-    on!(on_expand, |target, key, open| expand(&target, &key, open));
-    on!(on_add_root, |target| add_root(&target));
-    on!(on_rescan, |target| target.rescan());
-    on!(on_open_session, |target| {
+    on!(window, gui, on_row_action, |target, key, name| row_action(&target, &key, &name));
+    on!(window, gui, on_expand, |target, key, open| expand(&target, &key, open));
+    on!(window, gui, on_add_root, |target| add_root(&target));
+    on!(window, gui, on_rescan, |target| target.rescan());
+    on!(window, gui, on_open_session, |target| {
         if let Some(shown) = target.window.upgrade() {
             dialogs::open_new_session(&target, &shown);
         }
     });
-    on!(on_open_terminal, |target| inspector::open_terminal(&target));
-    on!(on_set_parent, |target, index| set_parent(&target, index));
-    on!(on_open, |target| {
+    on!(window, gui, on_open_terminal, |target| inspector::open_terminal(&target));
+    on!(window, gui, on_set_parent, |target, index| set_parent(&target, index));
+    on!(window, gui, on_open, |target| {
         with_session(&target, tr("Opening…"), |context, one| open::open(context, one, true), |_, ()| ());
     });
-    on!(on_stop, |target| {
+    on!(window, gui, on_stop, |target| {
         with_session(&target, tr("Stopping…"), open::stop, |_, ()| ());
     });
-    on!(on_send, |target, prompt| {
+    on!(window, gui, on_send, |target, prompt| {
         target.turns.go(None);
         send(&target, &prompt);
     });
-    on!(on_decide, |target, request, allow| decide(&target, request.to_string(), allow));
-    on!(on_choose_model, |target, name| choose(&target, Some(name.as_str()), None));
-    on!(on_choose_effort, |target, name| choose(&target, None, Some(name.as_str())));
-    on!(on_remove, |target| {
+    on!(window, gui, on_remove, |target| {
         let Some(shown) = target.window.upgrade() else {
             return;
         };

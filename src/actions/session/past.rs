@@ -116,7 +116,7 @@ pub fn adopt(context: &Context, directory: &Path, id: &str, title: Option<&str>)
     let created_at = Timestamp::try_from(past.modified).unwrap_or_else(|_| Timestamp::now()).to_string();
     let title = title.map(str::trim).filter(|one| !one.is_empty()).map_or(past.title, str::to_owned);
     let session =
-        Session { version: FORMAT_VERSION, id: id.to_owned(), title, directory, created_at, model: None, effort: None };
+        Session { version: FORMAT_VERSION, id: id.to_owned(), title, directory, created_at, ..Session::default() };
     context.store.save(&session)?;
     Ok(session)
 }

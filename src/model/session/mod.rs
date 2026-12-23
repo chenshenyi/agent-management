@@ -17,9 +17,9 @@ use serde::{Deserialize, Serialize};
 pub const PROVIDER: &str = "claude";
 
 /// 狀態檔的格式版本（docs/formats.md）
-pub const FORMAT_VERSION: u32 = 8;
+pub const FORMAT_VERSION: u32 = 9;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {
     pub version: u32,
     /// 同時是 Claude Code 的 session id
@@ -29,11 +29,16 @@ pub struct Session {
     pub directory: PathBuf,
     /// RFC 3339
     pub created_at: String,
-    /// 只給這個 session 用的模型與 effort；沒有的照設定
+    /// 以下只給這個 session 用；沒有的照設定
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
+    /// Claude Code 的 `--permission-mode`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_style: Option<String>,
 }
 
 impl Session {
@@ -80,6 +85,9 @@ pub struct Exit {
     /// 終端機關掉時 agent 還沒做完
     #[serde(default, skip_serializing_if = "Not::not")]
     pub cut: bool,
+    /// 只規劃時寫好了計畫，等使用者看
+    #[serde(default, skip_serializing_if = "Not::not")]
+    pub planned: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,6 +97,8 @@ pub enum State {
     WaitingLimit,
     /// 背景執行停著，等使用者回答能不能做某件事
     Asking,
+    /// 計畫寫好了，等使用者看過再動手
+    Planned,
     InTerminal,
     Done,
     /// 有動作因為背景執行沒人能按確認而被拒絕，要在終端機接手才能繼續
@@ -110,6 +120,7 @@ impl State {
         match exit {
             Some(one) if !one.denied.is_empty() => Self::NeedsApproval,
             Some(one) if one.cut => Self::Interrupted,
+            Some(Exit { code: Some(0), planned: true, .. }) => Self::Planned,
             Some(Exit { code: Some(0), .. }) => Self::Done,
             Some(_) => Self::Failed,
             None => Self::Interrupted,
@@ -127,6 +138,7 @@ impl State {
             Self::Running => "running",
             Self::WaitingLimit => "waiting_limit",
             Self::Asking => "asking",
+            Self::Planned => "plan_ready",
             Self::InTerminal => "in_terminal",
             Self::Done => "done",
             Self::NeedsApproval => "needs_approval",
@@ -141,6 +153,7 @@ impl State {
             Self::Running => tr("Running"),
             Self::WaitingLimit => tr("Waiting for quota"),
             Self::Asking => tr("Needs your answer"),
+            Self::Planned => tr("Plan to review"),
             Self::InTerminal => tr("In terminal"),
             Self::Done => tr("Done"),
             Self::NeedsApproval => tr("Needs permission"),
@@ -164,8 +177,13 @@ mod tests {
             (None, Some(1), State::Failed),
             (None, None, State::Interrupted),
         ];
-        let denied = Exit { code: Some(0), denied: vec!["WebFetch: https://example.com".to_owned()], cut: false };
+        let denied =
+            Exit { code: Some(0), denied: vec!["WebFetch: https://example.com".to_owned()], ..Exit::default() };
         let cut = Exit { cut: true, ..Exit::default() };
+        let planned = Exit { code: Some(0), planned: true, ..Exit::default() };
+        assert_eq!(State::derive(None, Some(&planned)), State::Planned);
+        assert_eq!(State::derive(Some(Mode::Headless), Some(&planned)), State::Running);
+        assert_eq!(State::derive(None, Some(&Exit { code: Some(1), ..planned })), State::Failed);
         assert_eq!(State::derive(None, Some(&cut)), State::Interrupted);
         assert_eq!(State::derive(None, Some(&denied)), State::NeedsApproval);
         for (holder, code, expected) in cases {

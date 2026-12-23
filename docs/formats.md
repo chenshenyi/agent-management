@@ -10,7 +10,7 @@
 ## 狀態檔
 
 `<id>` 也是 Claude Code 的 session id。同一個 `sessions/<id>/` 依性質分在三個 XDG 位置：`data`（`session.json`、
-`queue.json`、`queue.held`、`quiet`、`prompt.txt`、`pending.txt`、`access.txt`）、`state`（`exit.json`、`seen`、`waiting.json`、`queue.lock`、`run.lock`、`holder.json`、`run.log`、`run.json`、`window`）、
+`queue.json`、`queue.held`、`quiet`、`prompt.txt`、`pending.txt`、`plan.md`、`access.txt`）、`state`（`exit.json`、`seen`、`waiting.json`、`queue.lock`、`run.lock`、`holder.json`、`run.log`、`run.json`、`window`）、
 `cache`（`open.command`、`plugin/`、終端機腳本）。
 
 `state` 另有不屬於單一 session 的：`window.json`（版面）、`search.json`（搜尋分頁的條件：搜尋字、regex、大小寫、取代、進階、結果樹狀）、`window.lock`、`panel/`（給視窗的命令）、
@@ -19,14 +19,15 @@
 
 | 檔案 | 內容 |
 |---|---|
-| `session.json` | 版本、id、標題、工作目錄、建立時間、這個 session 自己的模型與 effort（可省略） |
-| `exit.json` | 最近一段怎麼結束的：背景執行的結束碼與被拒絕的動作；在終端機裡有新進展時也會寫（結束碼 0，做到一半就關掉的多 `cut: true`） |
-| `ask.json`、`answer.json` | 背景執行停著等確認的動作（`id`、`tool`、`detail`）與使用者的回答（`id`、`allow`）；答完或一輪結束就刪掉 |
+| `session.json` | 版本、id、標題、工作目錄、建立時間、這個 session 自己的 `model`、`effort`、`permission_mode`、`output_style`（可省略；後兩個是版本 9 加的，舊版照常讀） |
+| `exit.json` | 最近一段怎麼結束的：背景執行的結束碼與被拒絕的動作；在終端機裡有新進展時也會寫（結束碼 0，做到一半就關掉的多 `cut: true`）；只規劃時寫好了計畫是 `planned: true` |
+| `ask.json`、`answer.json` | 背景執行停著等確認的動作（`id`、`tool`、`detail`、建議的 `rule`）與使用者的回答（`id`、`allow`、以後都允許的 `rule`）；答完或一輪結束就刪掉 |
 | `queue.json`、`queue.lock` | 排隊中的訊息（`prompt`、`attachments`），先送的在前；讀改寫時持有 `queue.lock`。背景執行的行程在一輪成功後接著送，失敗、需要確認或停止時留著 |
 | `queue.held` | 空檔案：在終端機接手過，排隊中的先暫停，使用者確認後刪掉；佇列空了也會刪 |
 | `seen` | 空檔案：修改時間是最後一次看這個 session 結果的時間，比 `exit.json` 新就是看過了 |
 | `quiet` | 空檔案：使用者關掉了這個 session 的通知，也不算進待處理的數字 |
 | `run.lock`、`holder.json` | 使用中的行程持有鎖；`holder.json` 記模式與 PID |
+| `plan.md` | 只規劃時寫的最近一份計畫；`exit.json` 有 `planned` 時才是等著看的 |
 | `pending.txt` | 等終端機帶給 claude 的第一句話；對話建起來後刪掉 |
 | `prompt.txt`、`run.log` | 最近一次的指示、claude 的輸出（失敗時畫面顯示最後 20 行） |
 | `open.command` | 終端機腳本 |
@@ -36,7 +37,7 @@
 
 ## 狀態推導
 
-鎖被持有時是「執行中」（有 `waiting.json` 是「等額度恢復」、有 `ask.json` 是「等你確認」）或「終端機中」；否則看 `exit.json`：有被拒絕的動作是「需要確認」、有 `cut` 是「中斷」、結束碼 0 是「完成」、其他是「失敗」、
+鎖被持有時是「執行中」（有 `waiting.json` 是「等額度恢復」、有 `ask.json` 是「等你確認」）或「終端機中」；否則看 `exit.json`：有被拒絕的動作是「需要確認」、有 `cut` 是「中斷」、有 `planned` 是「計畫等你看」、結束碼 0 是「完成」、其他是「失敗」、
 沒有這個檔是「中斷」；從沒給過背景任務（沒有 `prompt.txt`）的是「閒置」。
 終端機由 `attach` 照顧：視窗關掉時等 claude 真的結束、記下結果才放開鎖。做完沒有看對話紀錄主線最後一筆（`end_turn` 等是做完，停在使用者的訊息或工具呼叫是沒做完）。結果內容不影響狀態。
 
@@ -58,6 +59,11 @@
 - worktree 放在另一個 worktree 裡（同 repo 或不同 repo）git 都接受，但外層會看到未追蹤的資料夾；排除之後，
   `git worktree remove` 外層會不警告地連內層一起刪，包括內層未 commit 的改動（所以 `worktree::remove` 先檢查裡面有沒有別的 worktree，有就拒絕）。搬動外層則要在每個 repo 各自 `worktree repair`。
 - 對話照工作目錄存，搬動資料夾就接不起來。
+
+## allowed.json
+
+`data` 底下的 `allowed.json`（版本 1），讀寫時持有 `state` 底下的 `allowed.lock`。`folders` 是資料夾（git repo 是主要 checkout）→ 規則陣列，寫法照 Claude Code 的權限規則。
+啟動 claude 時跟輸出風格、使用者在 `extra_args` 自己寫的 `--settings` 合成一份帶進去。讀不懂時當作沒有規則（照樣會問），也不會被蓋掉。
 
 ## todos.json
 

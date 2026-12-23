@@ -117,7 +117,7 @@ fn show(gui: &Gui, window: &AppWindow, entries: &[Entry]) {
         place: short(&context, &one.directory),
         time: one.at.map_or_default(clock).into(),
         seen: one.seen,
-        dismissible: matches!(one.kind, Kind::Denied | Kind::Failed | Kind::Done),
+        dismissible: matches!(one.kind, Kind::Planned | Kind::Denied | Kind::Failed | Kind::Done),
     });
     sync(&shown.get_rows(), rows.collect(), PartialEq::eq, |new| shown.set_rows(new));
     shown.set_count(i32::try_from(attention::count(entries)).unwrap_or(i32::MAX));

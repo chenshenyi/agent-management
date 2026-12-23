@@ -8,6 +8,7 @@ import { MarketSection } from "market.slint";
 import { ThemesSection } from "themes.slint";
 import { LocalesSection, RestartCard } from "locales.slint";
 import { ShortcutsSection } from "shortcuts.slint";
+import { AllowedSection } from "claude/allowed.slint";
 import { LayersNote, LayersTable } from "layers.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
@@ -160,6 +161,7 @@ export component SettingsPage inherits Rectangle {
                     }
                 }
 
+                if Settings.section == "allowed": AllowedSection { }
                 if Settings.section == "roots": Card {
                     VerticalLayout {
                         for root-row[index] in Settings.roots: VerticalLayout {

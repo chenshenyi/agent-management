@@ -7,6 +7,8 @@ mod end_to_end;
 #[cfg(test)]
 mod jump;
 #[cfg(test)]
+mod plan;
+#[cfg(test)]
 mod plugins;
 #[cfg(test)]
 mod pueue;

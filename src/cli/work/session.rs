@@ -8,6 +8,9 @@ use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
 use crate::actions::config;
+use crate::actions::conversation::modes::{self, Change};
+use crate::actions::conversation::plan;
+use crate::actions::session::approval::Verdict;
 use crate::actions::session::queue::Chosen;
 use crate::actions::session::{Launch, approval, attach, carry};
 use crate::actions::session::{open as terminal, past, run as headless};
@@ -204,6 +207,7 @@ pub fn show(context: &Context, output: Output, args: &Show) -> Outcome {
         State::NeedsApproval => context.store.approval_notice(&found.id),
         State::Asking => approval::pending(context, &found.id)
             .map_or_default(|ask| trf!("Waiting for your permission: {text}", text = ask.text())),
+        State::Planned => plan::waiting(context, &found.id).unwrap_or_default(),
         State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => String::new(),
     };
     // 結果就是對話裡最後一則 AI 回覆（讀 Claude Code 存在磁碟上的對話紀錄）
@@ -272,7 +276,12 @@ pub fn open(context: &Context, id: &str, stop: bool) -> Outcome {
 #[derive(Debug, Subcommand)]
 pub enum Decision {
     /// Allow the action a background run is waiting to confirm
-    Approve { id: String },
+    Approve {
+        id: String,
+        /// Also allow it from now on in this folder, with this rule, such as `Bash(npm install *)`; without a value, the suggested one
+        #[arg(long, num_args = 0..=1, default_missing_value = "")]
+        always: Option<String>,
+    },
     /// Deny it
     Deny { id: String },
     /// claude 起的 MCP 伺服器：權限確認
@@ -281,12 +290,20 @@ pub enum Decision {
 }
 
 pub fn answer(context: &Context, decision: Decision) -> Outcome {
-    let (id, allow) = match decision {
-        Decision::Approve { id } => (id, true),
-        Decision::Deny { id } => (id, false),
+    let (id, always) = match decision {
+        Decision::Approve { id, always } => (id, always),
+        Decision::Deny { id } => return approval::answer(context, &context.store.find(&id)?.id, None, Verdict::Deny),
         Decision::ApprovalServer { id } => return approval::serve(context, &id),
     };
-    approval::answer(context, &context.store.find(&id)?.id, None, allow)
+    let id = context.store.find(&id)?.id;
+    let suggested = || approval::pending(context, &id).and_then(|one| one.rule);
+    let none =
+        || Problem::Refused(tr("There is no rule to suggest for this action; write one after --always").to_owned());
+    let rule = match always.as_deref() {
+        Some("") => Some(suggested().ok_or_else(none)?),
+        given => given.map(str::to_owned),
+    };
+    approval::answer(context, &id, None, rule.as_deref().map_or(Verdict::Once, Verdict::Always))
 }
 
 pub fn stop(context: &Context, id: &str) -> Outcome {
@@ -297,7 +314,7 @@ pub fn remove(context: &Context, id: &str) -> Outcome {
     session::remove(context, &context.store.find(id)?)
 }
 
-fn directory_or_current(dir: Option<PathBuf>) -> Outcome<PathBuf> {
+pub fn directory_or_current(dir: Option<PathBuf>) -> Outcome<PathBuf> {
     dir.map_or_else(
         || {
             env::current_dir()
@@ -353,20 +370,32 @@ pub struct Options {
     model: Option<String>,
     #[arg(long)]
     effort: Option<String>,
+    /// Permission mode of background runs; `plan` only writes a plan and changes nothing until you approve it
+    #[arg(long)]
+    mode: Option<String>,
+    /// Output style of Claude Code, such as Explanatory or Learning
+    #[arg(long)]
+    style: Option<String>,
 }
 
 pub fn options(context: &Context, output: Output, args: &Options) -> Outcome {
-    let (model, effort) = (args.model.as_deref(), args.effort.as_deref());
+    let change = Change {
+        model: args.model.as_deref(),
+        effort: args.effort.as_deref(),
+        mode: args.mode.as_deref(),
+        style: args.style.as_deref(),
+    };
     let found = context.store.find(&args.id)?;
-    let current =
-        if model.is_some() || effort.is_some() { session::set_options(context, &found, model, effort)? } else { found };
+    let current = if change.is_empty() { found } else { modes::set(context, &found, change)? };
     let shown = |own: &Option<String>, setting: &str| own.clone().unwrap_or_else(|| setting.to_owned());
     let inherited = config::config_for(context, &current.directory).claude;
     let used_model = shown(&current.model, inherited.model.as_deref().unwrap_or_default());
     let used_effort = shown(&current.effort, &inherited.effort);
+    let used_mode = shown(&current.permission_mode, &inherited.permission_mode);
+    let style = current.output_style.as_deref().unwrap_or_default();
     output.emit(
-        &json!({ "id": current.id, "model": used_model, "effort": used_effort, "own_model": current.model, "own_effort": current.effort }),
-        &[trf!("{short_id} model {model} · effort {effort}", short_id = current.short_id(), model = or_default(&used_model), effort = or_default(&used_effort))],
+        &json!({ "id": current.id, "model": used_model, "effort": used_effort, "own_model": current.model, "own_effort": current.effort, "mode": used_mode, "own_mode": current.permission_mode, "style": current.output_style }),
+        &[trf!("{short_id} model {model} · effort {effort} · permission mode {mode} · output style {style}", short_id = current.short_id(), model = or_default(&used_model), effort = or_default(&used_effort), mode = used_mode, style = or_default(style))],
     );
     Ok(())
 }

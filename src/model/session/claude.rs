@@ -4,8 +4,11 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use serde_json::{Map, Value};
+
 use super::Session;
 use crate::system::config::Claude;
+use am_chat::approval::PLAN_TOOL;
 use am_core::locale::{Msg, fixed, msg, tr};
 use am_core::trf;
 
@@ -44,7 +47,52 @@ pub fn for_session(config: &Claude, session: &Session) -> Claude {
     if let Some(effort) = &session.effort {
         chosen.effort.clone_from(effort);
     }
+    if let Some(mode) = &session.permission_mode {
+        chosen.permission_mode.clone_from(mode);
+    }
     chosen
+}
+
+/// `--settings` 只能帶一份：把輸出風格與放行的規則跟使用者在 `extra_args` 裡自己寫的合在一起。
+/// 使用者寫的讀不懂時整份照他的，本程式的不帶（規則沒帶到只是照樣會問）
+pub fn with_settings(args: Vec<String>, style: Option<&str>, rules: &[String]) -> Vec<String> {
+    const FLAG: &str = "--settings";
+    if style.is_none() && rules.is_empty() {
+        return args;
+    }
+    let mut own = Value::Object(Map::new());
+    let mut rest = Vec::with_capacity(args.len());
+    let mut all = args.iter();
+    while let Some(arg) = all.next() {
+        let given = if arg == FLAG { all.next() } else { None };
+        let given = given.map(String::as_str).or_else(|| arg.strip_prefix(FLAG)?.strip_prefix('='));
+        let Some(given) = given else {
+            rest.push(arg.clone());
+            continue;
+        };
+        let text = if given.trim_start().starts_with('{') { Ok(given.to_owned()) } else { fs::read_to_string(given) };
+        match text.ok().and_then(|text| serde_json::from_str(&text).ok()) {
+            Some(found @ Value::Object(_)) => own = found,
+            _ => return args,
+        }
+    }
+    let Some(fields) = own.as_object_mut() else {
+        return args;
+    };
+    if let Some(style) = style {
+        fields.insert("outputStyle".to_owned(), style.into());
+    }
+    if !rules.is_empty() {
+        let permissions = fields.entry("permissions").or_insert_with(|| Value::Object(Map::new()));
+        let allow =
+            permissions.as_object_mut().map(|one| one.entry("allow").or_insert_with(|| Value::Array(Vec::new())));
+        let Some(allow) = allow.and_then(Value::as_array_mut) else {
+            return args;
+        };
+        allow.extend(rules.iter().map(|rule| rule.as_str().into()));
+    }
+    // 放最前面：後面可能有可變長的旗標（`--allowedTools`）
+    [FLAG.to_owned(), own.to_string()].into_iter().chain(rest).collect()
 }
 
 fn common(config: &Claude, stable_prompt: bool) -> Vec<String> {
@@ -226,10 +274,15 @@ pub fn terminal_args(
     config: &Claude,
     id: &str,
     exists: bool,
+    mode: Option<&str>,
     prompt: Option<&str>,
     stable_prompt: bool,
 ) -> Vec<String> {
     let mut args = session_args(id, exists).to_vec();
+    // 設定的權限模式是給背景執行的；這個 session 自己選的才帶進終端機
+    if let Some(mode) = mode {
+        args.extend(["--permission-mode".to_owned(), mode.to_owned()]);
+    }
     args.extend(common(config, stable_prompt));
     if let Some(prompt) = prompt {
         // `--` 之後的不會被當成參數
@@ -244,25 +297,28 @@ pub struct Output {
     pub reply: String,
     /// 因為需要確認而被拒絕的動作，一個一行
     pub denied: Vec<String>,
+    /// 只規劃時寫好的計畫
+    pub plan: Option<String>,
     pub failed: bool,
 }
 
 /// 讀無頭執行的輸出；不是 JSON（例：執行就失敗）時回傳 `None`
 pub fn parse_output(text: &str) -> Option<Output> {
     let value = text.lines().rev().find_map(|line| {
-        let value: serde_json::Value = serde_json::from_str(line).ok()?;
+        let value: Value = serde_json::from_str(line).ok()?;
         value.get("result").is_some().then_some(value)
     })?;
-    let failed = value.get("is_error").and_then(serde_json::Value::as_bool).unwrap_or_default();
+    let failed = value.get("is_error").and_then(Value::as_bool).unwrap_or_default();
     let reply = value.get("result").and_then(|one| one.as_str()).unwrap_or_default().to_owned();
-    let denied = value
-        .get("permission_denials")
-        .and_then(|one| one.as_array())
-        .map_or_default(|all| all.iter().map(denial).collect());
-    Some(Output { reply, denied, failed })
+    let refused = value.get("permission_denials").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    let planned = |item: &&Value| item.get("tool_name").and_then(Value::as_str) == Some(PLAN_TOOL);
+    let denied = refused.iter().filter(|item| !planned(item)).map(denial).collect();
+    // 改過幾次的話最後一份才算
+    let plan = refused.iter().rev().find(planned).and_then(|item| item.get("tool_input")?.get("plan")?.as_str());
+    Some(Output { reply, denied, plan: plan.map(str::to_owned), failed })
 }
 
-fn denial(item: &serde_json::Value) -> String {
+fn denial(item: &Value) -> String {
     let tool = item.get("tool_name").and_then(|one| one.as_str()).unwrap_or_else(|| tr("Tool"));
     let input = item.get("tool_input");
     let detail = ["command", "file_path", "url", "pattern", "path"]
@@ -296,7 +352,7 @@ mod tests {
         let config = Claude::default();
         let flag = "--exclude-dynamic-system-prompt-sections".to_owned();
         assert!(headless_args(&config, "id", true, true).contains(&flag));
-        assert!(terminal_args(&config, "id", true, None, true).contains(&flag));
+        assert!(terminal_args(&config, "id", true, None, None, true).contains(&flag));
     }
 
     #[test]
@@ -318,6 +374,32 @@ mod tests {
     }
 
     #[test]
+    fn a_plan_is_not_a_denied_action() {
+        let text = r#"{"result":"ok","permission_denials":[{"tool_name":"ExitPlanMode","tool_input":{"plan":"old"}},{"tool_name":"ExitPlanMode","tool_input":{"plan":"new"}}]}"#;
+        let output = super::parse_output(text).unwrap();
+        assert_eq!((output.plan.as_deref(), output.denied.len()), (Some("new"), 0));
+    }
+
+    #[test]
+    fn settings_are_merged_into_the_ones_the_user_wrote() {
+        let args = |all: &[&str]| all.iter().map(|&one| one.to_owned()).collect::<Vec<_>>();
+        let rules = args(&["Bash(b)"]);
+        let own =
+            args(&["--allowedTools", "X", "--settings", r#"{"permissions":{"allow":["Bash(a)"],"deny":["Y"]},"z":1}"#]);
+        assert_eq!(super::with_settings(own.clone(), None, &[]), own);
+        let merged = super::with_settings(own, Some("Learning"), &rules);
+        assert_eq!(merged[0], "--settings");
+        assert_eq!(merged[2..], args(&["--allowedTools", "X"]));
+        let found: serde_json::Value = serde_json::from_str(&merged[1]).unwrap();
+        let expected = serde_json::json!({ "outputStyle": "Learning", "z": 1, "permissions": { "allow": ["Bash(a)", "Bash(b)"], "deny": ["Y"] } });
+        assert_eq!(found, expected);
+        // 讀不懂的照使用者的
+        for broken in [args(&["--settings", "{"]), args(&["--settings=/nowhere/settings.json"])] {
+            assert_eq!(super::with_settings(broken.clone(), None, &rules), broken);
+        }
+    }
+
+    #[test]
     fn denied_actions_come_from_the_json_result() {
         let text = r#"warning
 {"result":"沒辦法","permission_denials":[{"tool_name":"WebFetch","tool_input":{"url":"https://example.com","prompt":"x"}},{"tool_name":"Bash","tool_input":{"command":"rm -r x"}}]}"#;
@@ -331,7 +413,7 @@ mod tests {
     fn permission_mode_is_only_forced_headless() {
         let config = Claude::default();
         let headless = headless_args(&config, "id", false, false);
-        let terminal = terminal_args(&config, "id", true, Some("-x"), false);
+        let terminal = terminal_args(&config, "id", true, None, Some("-x"), false);
         assert!(terminal.ends_with(&["--".to_owned(), "-x".to_owned()]));
         assert!(headless.windows(2).any(|pair| pair == ["--session-id", "id"]));
         assert!(headless.contains(&"--permission-mode".to_owned()));
@@ -339,5 +421,8 @@ mod tests {
         // 舊版不認得的旗標不能帶
         assert!(!headless.contains(&super::STABLE_PROMPT_FLAG.to_owned()));
         assert!(!terminal.contains(&"--permission-mode".to_owned()));
+        // 自己選了只規劃的，接手之後也不會直接動手
+        let planning = terminal_args(&config, "id", true, Some("plan"), None, false);
+        assert!(planning.windows(2).any(|pair| pair == ["--permission-mode", "plan"]));
     }
 }

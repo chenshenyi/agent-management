@@ -22,6 +22,8 @@ const SINCE: &str = "attention.since";
 pub enum Kind {
     /// 停著等使用者回答能不能做
     Asking,
+    /// 計畫寫好了，等使用者看
+    Planned,
     /// 有動作被拒絕，要在終端機確認
     Denied,
     /// 要送出的事等著核可
@@ -35,6 +37,7 @@ impl Kind {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Asking => "asking",
+            Self::Planned => "plan_ready",
             Self::Denied => "needs_approval",
             Self::Approval => "approval",
             Self::Failed => "failed",
@@ -45,6 +48,7 @@ impl Kind {
     pub fn label(self) -> &'static str {
         match self {
             Self::Asking => tr("Waiting for your answer"),
+            Self::Planned => tr("Plan to review"),
             Self::Denied => tr("Needs confirmation in a terminal"),
             Self::Approval => tr("Waiting for approval"),
             Self::Failed => tr("Failed"),
@@ -133,6 +137,7 @@ pub fn sessions(context: &Context, all: &[(Session, State)]) -> Outcome<Vec<Entr
     for (session, state) in all {
         let kind = match state {
             State::Asking => Kind::Asking,
+            State::Planned => Kind::Planned,
             State::NeedsApproval => Kind::Denied,
             State::Failed => Kind::Failed,
             State::Done => Kind::Done,

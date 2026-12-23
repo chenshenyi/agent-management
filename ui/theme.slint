@@ -352,6 +352,12 @@ export struct QueuedMessage {
     selected: bool,
 }
 
+// 一種權限模式
+export struct ModeOption {
+    id: string,
+    title: string,
+}
+
 export struct Detail {
     id: string,
     title: string,
@@ -361,6 +367,15 @@ export struct Detail {
     // 下一次啟動用的模型與 effort；空的是預設
     model: string,
     effort: string,
+    // 自己選的權限模式（空的照設定）與它的名稱、可以選的
+    mode: string,
+    mode-label: string,
+    modes: [ModeOption],
+    style: string,
+    styles: [string],
+    // 寫好了計畫等使用者看，與它的原文
+    planned: bool,
+    plan: string,
     running: bool,
     in-terminal: bool,
     // 上一輪沒做完就停了
@@ -374,6 +389,8 @@ export struct Detail {
     // 背景執行正在等確認的動作與它的代號；沒有是空的
     ask: string,
     ask-id: string,
+    // 「以後都允許」先填好的規則；想不出來是空的
+    ask-rule: string,
 }
 
 // 選到的資料夾、repo 或 worktree

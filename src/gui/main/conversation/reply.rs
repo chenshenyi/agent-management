@@ -105,14 +105,14 @@ impl Links {
 pub fn show(
     state: &State,
     window: &AppWindow,
-    (question, replies): (&str, &[String]),
+    (question, replies, plan): (&str, &[String], &str),
     directory: &Path,
     languages: &Arc<Languages>,
 ) {
     let reply = window.global::<Reply<'_>>();
     let mut links = state.0.borrow_mut();
     // 用不會出現在文字裡的分隔字元接起來當快取的鍵
-    let source = format!("{question}\u{1d}{}", replies.join("\u{1e}"));
+    let source = format!("{question}\u{1d}{plan}\u{1d}{}", replies.join("\u{1e}"));
     if reply.get_source() == source.as_str() && links.directory == directory && Arc::ptr_eq(&links.languages, languages)
     {
         return;
@@ -123,6 +123,8 @@ pub fn show(
     // 送出的訊息也照 markdown 排；跟回覆共用同一份檔案連結編號
     let asked: Vec<MarkdownBlock> = am_markdown::blocks(question).into_iter().map(|found| links.block(found)).collect();
     sync(&reply.get_question_blocks(), asked, PartialEq::eq, |model| reply.set_question_blocks(model));
+    let planned: Vec<MarkdownBlock> = am_markdown::blocks(plan).into_iter().map(|found| links.block(found)).collect();
+    sync(&reply.get_plan_blocks(), planned, PartialEq::eq, |model| reply.set_plan_blocks(model));
     // 一則一則切，沒收尾的程式碼區塊才不會吃到下一則；之間畫分隔線
     let mut blocks = Vec::new();
     for (index, one) in replies.iter().enumerate() {

@@ -1,7 +1,10 @@
-//! 對一段對話做的事：背景任務、context 用量與壓縮、匯出。
+//! 對一段對話做的事：背景任務、context 用量與壓縮、匯出、權限模式與計畫。
 
+pub mod allowed;
 pub mod context;
 pub mod export;
+pub mod modes;
+pub mod plan;
 
 use crate::actions::Context;
 use crate::model::session::State;

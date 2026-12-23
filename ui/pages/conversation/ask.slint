@@ -1,0 +1,83 @@
+// 背景執行停著等使用者回答：能不能做這件事
+import { ScrollView } from "std-widgets.slint";
+import { Detail, Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Body, Caption, TextField } from "../../controls/field.slint";
+import { Card } from "../../controls/card.slint";
+
+export component AskCard inherits Card {
+    in property <Detail> detail;
+    // 允許嗎、以後都允許的規則（空的是只這一次）
+    callback decide(bool, string);
+    // 正在看要放行的規則
+    private property <bool> always;
+    private property <string> rule;
+    function confirm() {
+        if root.rule != "" {
+            root.decide(true, root.rule);
+        }
+    }
+    private property <string> shown: root.detail.ask-id;
+    changed shown => {
+        root.always = false;
+    }
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        Caption {
+            text: @tr("claude wants to do this and needs your permission:");
+            color: Theme.warning;
+        }
+        ScrollView {
+            height: min(160px, asked.preferred-height + 4px);
+            VerticalLayout {
+                alignment: start;
+                asked := Body {
+                    text: root.detail.ask;
+                }
+            }
+        }
+        if root.always: Caption {
+            text: @tr("From now on nothing in this folder asks again for what matches this rule. * stands for anything. You can remove it in Settings, under “Allowed actions”.");
+        }
+        if root.always: TextField {
+            text <=> root.rule;
+            accepted => { root.confirm(); }
+        }
+        if !root.always: HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            ActionButton {
+                text: @tr("Deny");
+                kind: ButtonStyle.danger;
+                clicked => { root.decide(false, ""); }
+            }
+            ActionButton {
+                text: @tr("Always allow in this folder…");
+                clicked => {
+                    root.rule = root.detail.ask-rule;
+                    root.always = true;
+                }
+            }
+            ActionButton {
+                text: @tr("Allow once");
+                kind: ButtonStyle.primary;
+                clicked => { root.decide(true, ""); }
+            }
+        }
+        if root.always: HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            ActionButton {
+                text: @tr("Back");
+                kind: ButtonStyle.ghost;
+                clicked => { root.always = false; }
+            }
+            ActionButton {
+                text: @tr("Save the rule and allow");
+                kind: ButtonStyle.primary;
+                clicked => { root.confirm(); }
+            }
+        }
+    }
+}

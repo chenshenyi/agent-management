@@ -6,7 +6,9 @@ import { Card } from "../../controls/card.slint";
 import { Attach, AttachBar } from "../../controls/attach.slint";
 import { Completion, CompletionList } from "../../controls/completion.slint";
 import { Quote } from "../../controls/quote.slint";
-import { Markdown } from "markdown.slint";
+import { AskCard } from "ask.slint";
+import { ModelChip } from "model.slint";
+import { Markdown, Reply } from "markdown.slint";
 import { ContextChip, Insight, TaskList } from "insight.slint";
 import { QueueEditor, QueuePreview, QueuedList } from "queued.slint";
 import { Conversation, Pager, Question } from "turns.slint";
@@ -68,8 +70,9 @@ export component DetailPane inherits Rectangle {
     in property <Detail> detail;
     // 正在把訊息交出去（還沒看到狀態變成執行中）
     in property <bool> sending;
+    // 哪一次請求、允許嗎、以後都允許的規則（空的是只這一次）
+    callback decide(string, bool, string);
     // 空字串是接著送排隊中的訊息
-    callback decide(string, bool);
     callback send(string);
     callback carry-on();
     callback release-queue();
@@ -91,9 +94,10 @@ export component DetailPane inherits Rectangle {
     public function finish-editing() {
         self.editing = 0;
     }
-    // 只改這個 session 的模型與 effort（「預設」＝清掉、照設定）
-    callback choose-model(string);
-    callback choose-effort(string);
+    // 只改這個 session：哪一項、改成什麼（空的＝清掉、照設定）
+    callback choose(string, string);
+    // 照寫好的計畫做
+    callback approve-plan();
 
     public function clear() {
         follow-up.text = "";
@@ -169,6 +173,31 @@ export component DetailPane inherits Rectangle {
                     formatted: Features.markdown;
                     copyable: true;
                 }
+                if root.detail.planned: Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 8px;
+                        HorizontalLayout {
+                            Caption {
+                                horizontal-stretch: 1;
+                                text: @tr("Plan");
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            IconButton {
+                                icon: @image-url("../../icons/copy.svg");
+                                label: @tr("Copy the plan");
+                                clicked => { Reply.copy(root.detail.plan); }
+                            }
+                        }
+                        if Features.markdown: Markdown {
+                            blocks: Reply.plan-blocks;
+                        }
+                        if !Features.markdown: Body {
+                            text: root.detail.plan;
+                        }
+                    }
+                }
                 if root.detail.notice != "": Section {
                     heading: @tr("This time");
                     body: root.detail.notice;
@@ -178,38 +207,15 @@ export component DetailPane inherits Rectangle {
 
         if Insight.tasks.length > 0: TaskList { }
 
-        if root.detail.ask != "": Card {
-            VerticalLayout {
-                padding: 12px;
-                spacing: 8px;
-                Caption {
-                    text: @tr("claude wants to do this and needs your permission:");
-                    color: Theme.warning;
-                }
-                ScrollView {
-                    height: min(160px, asked.preferred-height + 4px);
-                    VerticalLayout {
-                        alignment: start;
-                        asked := Body {
-                            text: root.detail.ask;
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    alignment: end;
-                    spacing: 8px;
-                    ActionButton {
-                        text: @tr("Deny");
-                        kind: ButtonStyle.danger;
-                        clicked => { root.decide(root.detail.ask-id, false); }
-                    }
-                    ActionButton {
-                        text: @tr("Allow once");
-                        kind: ButtonStyle.primary;
-                        clicked => { root.decide(root.detail.ask-id, true); }
-                    }
-                }
-            }
+        if root.detail.ask != "": AskCard {
+            detail: root.detail;
+            decide(allow, rule) => { root.decide(root.detail.ask-id, allow, rule); }
+        }
+
+        if root.detail.planned && !root.sending: Notice {
+            text: @tr("The plan is ready and no file has been changed. Start it, or send a message saying what to change.");
+            action: @tr("Carry out the plan");
+            clicked => { root.approve-plan(); }
         }
 
         if root.detail.in-terminal: Notice {
@@ -305,72 +311,11 @@ export component DetailPane inherits Rectangle {
                     if Insight.context != "": ContextChip {
                         y: (parent.height - self.height) / 2;
                     }
-                    // 這一次用的模型與 effort；點一下到設定去改
-                    Rectangle {
-                        height: 28px;
+                    ModelChip {
                         y: (parent.height - self.height) / 2;
-                        width: chip.preferred-width;
-                        border-radius: self.height / 2;
-                        background: chip-touch.has-hover ? Theme.control.with-alpha(0.6) : transparent;
-                        chip-menu := ContextMenuArea {
-                            enabled: root.open;
-                            Menu {
-                                Menu {
-                                    title: @tr("usage" => "Models");
-                                    for name in ["", "haiku", "sonnet", "opus", "fable"]: MenuItem {
-                                        title: name == "" ? @tr("default") : name;
-                                        checkable: true;
-                                        checked: root.detail.model == name;
-                                        activated => {
-                                            root.choose-model(name);
-                                        }
-                                    }
-                                }
-                                Menu {
-                                    title: "Effort";
-                                    for name in ["", "low", "medium", "high", "xhigh", "max"]: MenuItem {
-                                        title: name == "" ? @tr("default") : name;
-                                        checkable: true;
-                                        checked: root.detail.effort == name;
-                                        activated => {
-                                            root.choose-effort(name);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        chip := HorizontalLayout {
-                            padding-left: 10px;
-                            padding-right: 8px;
-                            spacing: 6px;
-                            Icon {
-                                icon: @image-url("../../icons/claude.svg");
-                                tint: Theme.brand;
-                                size: 12px;
-                                y: (parent.height - self.height) / 2;
-                            }
-                            Text {
-                                text: (root.detail.model == "" ? @tr("default") : root.detail.model) + " · " + (root.detail.effort == "" ? @tr("default") : root.detail.effort);
-                                color: Theme.text;
-                                font-size: Theme.font-small;
-                                vertical-alignment: center;
-                            }
-                            Icon {
-                                icon: @image-url("../../icons/chevron-down.svg");
-                                tint: Theme.secondary;
-                                size: 10px;
-                                y: (parent.height - self.height) / 2;
-                            }
-                        }
-                        chip-touch := TouchArea {
-                            property <string> hint: @tr("Model and effort of this session (from the next message)");
-                            clicked => {
-                                chip-menu.show({ x: 0px, y: 0px });
-                            }
-                            Tooltip {
-                                text: @markdown("\{chip-touch.hint}");
-                            }
-                        }
+                        detail: root.detail;
+                        open: root.open;
+                        choose(what, value) => { root.choose(what, value); }
                     }
                     // 送出：圓形的箭頭鈕；送出中與執行中改成轉圈
                     Rectangle {

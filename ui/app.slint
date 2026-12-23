@@ -1,4 +1,4 @@
-import { AgentRow, CardChip, Colors, Detail, QueuedMessage, Place, Row, Theme } from "theme.slint";
+import { AgentRow, CardChip, Colors, Detail, ModeOption, QueuedMessage, Place, Row, Theme } from "theme.slint";
 import { DialogKind, Dialogs } from "dialogs/state.slint";
 import { RemovalDialog } from "dialogs/removal.slint";
 import { CleanDialog } from "dialogs/clean.slint";
@@ -10,6 +10,7 @@ import { Jump, JumpDialog, JumpRow } from "dialogs/jump.slint";
 import { ChooseDialog } from "dialogs/choose.slint";
 import { PromptDialog } from "dialogs/prompt.slint";
 import { SettingsPage } from "pages/settings/page.slint";
+import { Allowed, RuleGroup } from "pages/settings/claude/allowed.slint";
 import { SettingsNav } from "pages/settings/nav.slint";
 import { GrantRow, MarketRow, OfferRow, OfferGroup, ThemeRow, PageRow, PluginRow, RootRow, SettingRow, PartRow, Settings, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup } from "pages/settings/state.slint";
 import { Scan, ScanFile, ScanRow } from "pages/settings/scan.slint";
@@ -41,7 +42,7 @@ import { QueuePick } from "pages/conversation/queued.slint";
 import { Conversation, TurnEntry } from "pages/conversation/turns.slint";
 import { MarkdownBlock, MarkdownColumn, Reply } from "pages/conversation/markdown.slint";
 
-export { ContextRow, Insight, TaskRow, Web, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Waiting, WaitingRow, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
+export { Allowed, RuleGroup, ModeOption, ContextRow, Insight, TaskRow, Web, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Waiting, WaitingRow, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, ExternalTab, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -84,9 +85,9 @@ export component AppWindow inherits Window {
     public function finish-editing() {
         session.finish-editing();
     }
-    callback decide(string, bool);
-    callback choose-model(string);
-    callback choose-effort(string);
+    callback decide(string, bool, string);
+    callback choose(string, string);
+    callback approve-plan();
     callback remove();
     // 由程式呼叫，清掉輸入
     in-out property <string> filter;
@@ -275,8 +276,8 @@ export component AppWindow inherits Window {
                     send(text) => {
                         root.send(text);
                     }
-                    decide(request, allow) => {
-                        root.decide(request, allow);
+                    decide(request, allow, rule) => {
+                        root.decide(request, allow, rule);
                     }
                     carry-on => { root.carry-on(); }
                     release-queue => { root.release-queue(); }
@@ -288,11 +289,11 @@ export component AppWindow inherits Window {
                     edit-queued(position, original, text) => {
                         root.edit-queued(position, original, text);
                     }
-                    choose-model(name) => {
-                        root.choose-model(name);
+                    choose(what, value) => {
+                        root.choose(what, value);
                     }
-                    choose-effort(name) => {
-                        root.choose-effort(name);
+                    approve-plan => {
+                        root.approve-plan();
                     }
                 }
 

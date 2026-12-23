@@ -1,0 +1,104 @@
+// 這個 session 用的模型、effort、權限模式與輸出風格；點一下改，下一次送出生效
+import { Detail, Theme } from "../../theme.slint";
+import { Icon } from "../../controls/button.slint";
+
+export component ModelChip inherits Rectangle {
+    in property <Detail> detail;
+    in property <bool> open;
+    // 改哪一項（model、effort、mode、style）、改成什麼（空的照設定）
+    callback choose(string, string);
+    height: 28px;
+    width: chip.preferred-width;
+    border-radius: self.height / 2;
+    background: chip-touch.has-hover ? Theme.control.with-alpha(0.6) : transparent;
+    accessible-role: button;
+    accessible-label: chip-touch.hint;
+    accessible-action-default => { menu.show({ x: 0px, y: 0px }); }
+    menu := ContextMenuArea {
+        enabled: root.open;
+        Menu {
+            Menu {
+                title: @tr("usage" => "Models");
+                for name in ["", "haiku", "sonnet", "opus", "fable"]: MenuItem {
+                    title: name == "" ? @tr("default") : name;
+                    checkable: true;
+                    checked: root.detail.model == name;
+                    activated => { root.choose("model", name); }
+                }
+            }
+            Menu {
+                title: "Effort";
+                for name in ["", "low", "medium", "high", "xhigh", "max"]: MenuItem {
+                    title: name == "" ? @tr("default") : name;
+                    checkable: true;
+                    checked: root.detail.effort == name;
+                    activated => { root.choose("effort", name); }
+                }
+            }
+            Menu {
+                title: @tr("Permission mode");
+                for one in root.detail.modes: MenuItem {
+                    title: one.title;
+                    checkable: true;
+                    checked: root.detail.mode == one.id;
+                    activated => { root.choose("mode", one.id); }
+                }
+            }
+            Menu {
+                title: @tr("Output style");
+                MenuItem {
+                    title: @tr("default");
+                    checkable: true;
+                    checked: root.detail.style == "";
+                    activated => { root.choose("style", ""); }
+                }
+                for name in root.detail.styles: MenuItem {
+                    title: name;
+                    checkable: true;
+                    checked: root.detail.style == name;
+                    activated => { root.choose("style", name); }
+                }
+            }
+        }
+    }
+    chip := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 6px;
+        Icon {
+            icon: @image-url("../../icons/claude.svg");
+            tint: Theme.brand;
+            size: 12px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: (root.detail.model == "" ? @tr("default") : root.detail.model) + " · " + (root.detail.effort == "" ? @tr("default") : root.detail.effort)
+                + (root.detail.style == "" ? "" : " · " + root.detail.style);
+            color: Theme.text;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        // 自己選的權限模式要一眼看得到
+        if root.detail.mode != "": Text {
+            text: root.detail.mode-label;
+            color: Theme.accent;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        Icon {
+            icon: @image-url("../../icons/chevron-down.svg");
+            tint: Theme.secondary;
+            size: 10px;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    chip-touch := TouchArea {
+        property <string> hint: @tr("Model, effort, permission mode and output style of this session (from the next message)");
+        clicked => {
+            menu.show({ x: 0px, y: 0px });
+        }
+        Tooltip {
+            text: @markdown("\{chip-touch.hint}");
+        }
+    }
+}

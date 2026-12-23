@@ -399,14 +399,24 @@ mod tests {
             title: String::new(),
             directory: root.path().to_path_buf(),
             created_at: String::new(),
-            model: None,
-            effort: None,
+            ..Session::default()
         };
         store.save(&good).unwrap();
         fs::write(root.path().join("sessions/.DS_Store"), "x").unwrap();
         fs::create_dir_all(store.data_directory("broken")).unwrap();
         fs::write(store.data_directory("broken").join("session.json"), "{").unwrap();
         assert_eq!(store.list().unwrap(), [good]);
+    }
+
+    #[test]
+    fn a_session_from_the_previous_version_still_loads() {
+        let root = tempfile::tempdir().unwrap();
+        let store = Store::new(root.path(), root.path(), root.path());
+        fs::create_dir_all(store.data_directory("old")).unwrap();
+        let text = r#"{"version":8,"id":"old","title":"t","directory":"/x","created_at":"c","model":"haiku"}"#;
+        fs::write(store.data_directory("old").join("session.json"), text).unwrap();
+        let found = store.get("old").unwrap().unwrap();
+        assert_eq!((found.model.as_deref(), found.permission_mode, found.output_style), (Some("haiku"), None, None));
     }
 
     #[test]
@@ -422,8 +432,7 @@ mod tests {
             title: String::new(),
             directory: root.path().to_path_buf(),
             created_at: String::new(),
-            model: None,
-            effort: None,
+            ..Session::default()
         };
         fs::write(old.join("session.json"), serde_json::to_vec(&session).unwrap()).unwrap();
         for name in ["run.log", "exit.json", "run.lock", "holder.json", "open.command", "settings-terminal.json"] {

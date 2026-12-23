@@ -6,6 +6,7 @@ pub mod completion;
 pub mod context;
 pub mod export;
 pub mod quote;
+pub mod rules;
 pub mod search;
 pub mod transcripts;
 pub mod trust;

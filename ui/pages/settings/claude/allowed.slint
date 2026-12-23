@@ -1,0 +1,70 @@
+// 「可以直接做的事」頁：在確認卡片按過「以後都允許」的規則，一個資料夾一組
+import { PathText } from "../../../controls/path.slint";
+import { Theme } from "../../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../../controls/button.slint";
+import { Card } from "../../../controls/card.slint";
+import { Body, Caption } from "../../../controls/field.slint";
+import { Divider } from "../row.slint";
+
+export struct RuleGroup {
+    // 完整路徑與顯示用的
+    folder: string,
+    label: string,
+    rules: [string],
+}
+
+export global Allowed {
+    in property <[RuleGroup]> groups;
+    in property <string> problem;
+    callback remove(string, string);
+}
+
+export component AllowedSection inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    Caption {
+        text: @tr("Agents started here do these without asking. Rules are added on the session page when an agent asks for permission; they are kept by this app and never written into the repo.");
+    }
+    if Allowed.problem != "": Caption {
+        text: Allowed.problem;
+        color: Theme.danger;
+    }
+    if Allowed.groups.length == 0 && Allowed.problem == "": Card {
+        HorizontalLayout {
+            padding: 16px;
+            Caption { text: @tr("There are no rules yet."); }
+        }
+    }
+    for group in Allowed.groups: VerticalLayout {
+        spacing: 6px;
+        padding-top: 6px;
+        PathText {
+            text: group.label;
+            full: group.folder;
+            tint: Theme.text;
+            font-size: Theme.font-body;
+        }
+        Card {
+            VerticalLayout {
+                for rule[index] in group.rules: VerticalLayout {
+                    if index > 0: Divider { }
+                    HorizontalLayout {
+                        padding: 10px;
+                        padding-left: 16px;
+                        spacing: 8px;
+                        Body {
+                            horizontal-stretch: 1;
+                            text: rule;
+                            vertical-alignment: center;
+                        }
+                        ActionButton {
+                            text: @tr("Remove");
+                            kind: ButtonStyle.danger;
+                            clicked => { Allowed.remove(group.folder, rule); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

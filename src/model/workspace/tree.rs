@@ -128,7 +128,9 @@ impl<'data> Builder<'data> {
         for (_, state) in self.sessions.get(directory).into_iter().flatten() {
             match state {
                 State::Running | State::InTerminal => running += 1,
-                State::NeedsApproval | State::Failed | State::WaitingLimit | State::Asking => attention += 1,
+                State::NeedsApproval | State::Failed | State::WaitingLimit | State::Asking | State::Planned => {
+                    attention += 1;
+                }
                 State::Done | State::Interrupted | State::Idle => {}
             }
         }
@@ -288,8 +290,7 @@ mod tests {
             title: id.to_owned(),
             directory: PathBuf::from(directory),
             created_at: String::new(),
-            model: None,
-            effort: None,
+            ..Session::default()
         };
         (session, State::Done)
     }

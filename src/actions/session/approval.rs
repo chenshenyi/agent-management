@@ -8,6 +8,7 @@ use std::thread;
 use std::time::Duration;
 
 use crate::actions::Context;
+use crate::actions::conversation::allowed;
 use am_chat::approval::{ANSWER, ASK, Answer, Ask, Incoming, handle, respond};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -36,8 +37,17 @@ pub fn clear(context: &Context, id: &str) -> Outcome {
     Ok(())
 }
 
+/// 使用者的決定
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict<'rule> {
+    Deny,
+    Once,
+    /// 存成這個資料夾的規則，以後都不問
+    Always(&'rule str),
+}
+
 /// 回答目前的請求；`request` 是使用者看到的那一個（不給是目前的）
-pub fn answer(context: &Context, id: &str, request: Option<&str>, allow: bool) -> Outcome {
+pub fn answer(context: &Context, id: &str, request: Option<&str>, verdict: Verdict<'_>) -> Outcome {
     // claude 的工具跑出來的指令不能替使用者回答
     if env::var_os("CLAUDECODE").is_some() {
         return Err(Problem::Refused(
@@ -49,15 +59,23 @@ pub fn answer(context: &Context, id: &str, request: Option<&str>, allow: bool) -
     if request.is_some_and(|request| request != asked.id) {
         return Err(Problem::Refused(tr("That action has already been answered").to_owned()));
     }
+    let rule = match verdict {
+        Verdict::Always(rule) => {
+            let session = context.store.find(id)?;
+            allowed::add(context, &session.directory, rule)?;
+            Some(rule.trim().to_owned())
+        }
+        Verdict::Once | Verdict::Deny => None,
+    };
     let file = path(context, id, ANSWER);
-    let bytes = serde_json::to_vec(&Answer { id: asked.id, allow })
+    let bytes = serde_json::to_vec(&Answer { id: asked.id, allow: verdict != Verdict::Deny, rule })
         .map_err(|error| Problem::io(tr("serialize"), &file, &error))?;
     let temporary = file.with_extension("partial");
     fs::write(&temporary, bytes).map_err(|error| Problem::io(tr("write"), &temporary, &error))?;
     fs::rename(&temporary, &file).map_err(|error| Problem::io(tr("write"), &file, &error))
 }
 
-fn wait(context: &Context, id: &str, ask: &Ask) -> Outcome<bool> {
+fn wait(context: &Context, id: &str, ask: &Ask) -> Outcome<Answer> {
     clear(context, id)?;
     let file = path(context, id, ASK);
     let bytes = serde_json::to_vec(ask).map_err(|error| Problem::io(tr("serialize"), &file, &error))?;
@@ -70,7 +88,7 @@ fn wait(context: &Context, id: &str, ask: &Ask) -> Outcome<bool> {
             && answer.id == ask.id
         {
             clear(context, id)?;
-            return Ok(answer.allow);
+            return Ok(answer);
         }
         thread::sleep(POLL);
     }
@@ -83,7 +101,7 @@ pub fn serve(context: &Context, id: &str) -> Outcome {
     for line in stdin().lock().lines() {
         let answer = match handle(&line.map_err(failed)?) {
             Incoming::Reply(reply) => reply,
-            Incoming::Ask { request, ask, input } => respond(&request, &input, wait(context, id, &ask)?),
+            Incoming::Ask { request, ask, input } => respond(&request, &input, &wait(context, id, &ask)?),
             Incoming::Ignore => continue,
         };
         writeln!(output, "{answer}").and_then(|()| output.flush()).map_err(failed)?;

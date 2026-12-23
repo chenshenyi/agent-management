@@ -11,6 +11,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 
 use crate::actions::conversation::context::remember;
+use crate::actions::conversation::{modes, plan};
 use crate::actions::session::SESSION_ENV;
 use crate::actions::{Context, config, executable};
 use crate::model::session::Exit;
@@ -97,7 +98,12 @@ pub fn execute(context: &Context, id: &str) -> Outcome {
         }
         // 持有佇列鎖直到放掉 run.lock，這段期間送的訊息才不會排進已經沒人收的佇列
         let _queue = queue::lock(&context.store, &session.id)?;
-        if code == Some(0) && denied.is_empty() {
+        // 計畫等使用者看：排隊中的先不送，不然還沒看就接著做別的
+        let planned = result.as_ref().is_ok_and(|one| one.plan.is_some()) && code == Some(0);
+        if let Ok(Finished { plan: Some(text), .. }) = &result {
+            plan::save(context, &session.id, text)?;
+        }
+        if code == Some(0) && denied.is_empty() && !planned {
             session = context.store.find(id)?;
             match super::queue::prepare_next(context, &session) {
                 Ok(true) => continue,
@@ -107,7 +113,7 @@ pub fn execute(context: &Context, id: &str) -> Outcome {
                     .append_log(&session.id, &trf!("The queued message was not sent: {problem}", problem))?,
             }
         }
-        context.store.save_exit(&session.id, &Exit { code, denied: denied.clone(), cut: false })?;
+        context.store.save_exit(&session.id, &Exit { code, denied: denied.clone(), cut: false, planned })?;
         // 放掉鎖才能開終端機接手
         drop(lease);
         break (result, denied);
@@ -128,6 +134,8 @@ struct Finished {
     code: Option<i32>,
     /// 被拒絕的動作
     denied: Vec<String>,
+    /// 只規劃時寫好的計畫
+    plan: Option<String>,
     /// 額度用完時的重置時間（Unix 秒）
     limited: Option<i64>,
 }
@@ -177,8 +185,8 @@ fn run_claude(context: &Context, session: &Session) -> Outcome<Finished> {
         let limited = limits.filter(|_| failed).and_then(|one| one.exhausted_until());
         // 在本程式回答過的拒絕是使用者決定的，不必再提醒確認
         let asked = config::config_for(context, &session.directory).claude.when_denied == "ask";
-        let denied = parsed.filter(|_| !asked).map_or_default(|one| one.denied);
-        Finished { code, denied, limited }
+        let (denied, plan) = parsed.map_or_default(|one| (one.denied, one.plan));
+        Finished { code, denied: if asked { Vec::new() } else { denied }, plan, limited }
     });
     if let Err(problem) = &outcome {
         writeln!(log, "{problem}").map_err(|error| Problem::io(tr("write"), &log_path, &error))?;
@@ -198,7 +206,7 @@ fn access_args(directories: &[PathBuf]) -> Vec<String> {
 
 /// 照這個 session 的設定啟動 claude 的命令；確認方式、提示詞與輸出由呼叫端決定
 pub fn command(context: &Context, session: &Session) -> Command {
-    let config = &claude::for_session(&config::config_for(context, &session.directory).claude, session);
+    let config = &modes::launch(context, session);
     let exists = claude::conversation_exists(&context.local.home, &session.id);
     let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
     let mut command = paths::command(&config.program);

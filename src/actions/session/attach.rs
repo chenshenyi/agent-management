@@ -14,8 +14,9 @@ use signal_hook::consts::{SIGHUP, SIGTERM};
 use signal_hook::flag;
 
 use super::open::signal_group;
+use crate::actions::Context;
+use crate::actions::conversation::modes;
 use crate::actions::session::SESSION_ENV;
-use crate::actions::{Context, config};
 use crate::model::session::claude;
 use crate::model::session::{Exit, Mode, marks};
 use crate::system::claude::supports;
@@ -117,7 +118,7 @@ pub fn run(context: &Context, id: &str) -> Outcome {
     if let Some(exit) = context.store.exit(&session.id)?.filter(|one| !one.denied.is_empty()) {
         context.store.save_exit(&session.id, &Exit { denied: Vec::new(), ..exit })?;
     }
-    let config = &claude::for_session(&config::config_for(context, &session.directory).claude, &session);
+    let config = &modes::launch(context, &session);
     let exists = claude::conversation_exists(&context.local.home, &session.id);
     let prompt = context.store.pending(&session.id);
     let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
@@ -126,7 +127,14 @@ pub fn run(context: &Context, id: &str) -> Outcome {
     // 外掛旗標要在 `--` 之前
     super::launch_extras(&mut command, context, &config.program);
     command
-        .args(claude::terminal_args(config, &session.id, exists, prompt.as_deref(), stable))
+        .args(claude::terminal_args(
+            config,
+            &session.id,
+            exists,
+            session.permission_mode.as_deref(),
+            prompt.as_deref(),
+            stable,
+        ))
         .current_dir(&session.directory)
         .env_remove("CLAUDECODE")
         .env(SESSION_ENV, &session.id);
@@ -141,7 +149,7 @@ pub fn run(context: &Context, id: &str) -> Outcome {
     // 只是打開看看就維持原本的結果；做了事就以終端機裡的為準
     let after = ending(context, &session.id);
     if after.activity != before.activity {
-        let exit = Exit { code: Some(0), denied: Vec::new(), cut: after.unfinished };
+        let exit = Exit { code: Some(0), cut: after.unfinished, ..Exit::default() };
         context.store.save_exit(&session.id, &exit)?;
     }
     // 結果是在終端機裡看著出來的

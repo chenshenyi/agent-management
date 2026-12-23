@@ -20,7 +20,9 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 搜尋對話（Shift+Cmd+F） | `chats <文字> [-n <筆數>]`；打開視窗裡的是 `ui jump chats` | `{chats: [{id, directory, title, turn, who, modified, before, found, after}], truncated}`（`turn` 從 1 起；`who` 是 `user`、`agent`） |
 | 開 session | `new [任務] --dir <資料夾> [--title] [--terminal] [--attach <檔案>…]` | `{id, directory, launch}` |
 | session 頁 | `list`、`show <id>`、`show <id> --turns｜--turn <N>`（每一問與回覆：`[{turn, at, question, replies}]`） | `{id, title, state, directory, created_at}`；`show` 另有 `last_reply`（對話裡最後一則 AI 回覆）、`log` |
-| 回答背景執行的權限確認（session 頁的兩個按鈕） | `approve <id>`、`deny <id>`（Claude Code 裡執行的指令不能用） | |
+| 回答背景執行的權限確認（session 頁的確認卡片；`--always` 是「這個資料夾以後都允許」，不寫規則就用建議的） | `approve <id> [--always [規則]]`、`deny <id>`（Claude Code 裡執行的指令不能用） | |
+| 設定的「可以直接做的事」：列出、加、刪規則 | `allowed list`、`allowed add <規則> [--dir]`（Claude Code 裡執行的指令不能用）、`allowed rm <規則> [--dir]` | `{<資料夾>: [規則]}` |
+| 只規劃時寫好的計畫，與「照這個做」 | `plan <id>`、`plan <id> --approve`（後者在 Claude Code 裡不能用） | 計畫全文；`--approve` 是 `{id, launch}` |
 | 回覆 | `send <id> <任務> [--attach <檔案>…]` | `{id, launch}`；附件以絕對路徑接在任務後面 |
 | 執行中送出的訊息排隊：編輯、拿掉或合併幾則、換順序（省略 `--before` 是移到最後）、照這個順序接著送（在終端機接手後暫停的也是用它放行） | `queue <id> [--edit <n> --text <文字>] [--remove <n,…>] [--merge <n,…>] [--move <n,…> [--before <n>]] [--run]` | `{id, queued: [{prompt, attachments}], held}`（`held` 是暫停中） |
 | 排隊清單展開、收成一行 | `ui queue [--collapse]` | |
@@ -33,7 +35,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 歷史對話、接續 | `history [--dir] [-n]`、`adopt <id> [--dir] [--title]`、`forget <id> [--dir]`（移到垃圾桶） | `history`：`[{id, title, preview, modified, managed}]`；`adopt`：`{id, title}` |
 | 改 session 標題（側欄右鍵「重新命名」） | `rename <id> <標題>` | `{id, title}` |
 | 每次送出訊息前的快照（git 裡的 `refs/agent-management/<id>/`）與每一回合的改動；有改動的回合給 commit，用 `git show <hash>` 看 | `snapshots <id>` | `[{changes, title, message, when}]` |
-| 這個 session 自己的模型與 effort（輸入區的模型標籤；空字串清掉、改回設定；不帶旗標只列出） | `options <id> [--model <名稱>] [--effort <等級>]` | `{id, model, effort, own_model, own_effort}` |
+| 這個 session 自己的模型、effort、權限模式與輸出風格（輸入區的模型標籤；空字串清掉、改回設定；不帶旗標只列出；Claude Code 裡執行的指令不能改 `--mode`） | `options <id> [--model <名稱>] [--effort <等級>] [--mode <權限模式>] [--style <輸出風格>]` | `{id, model, effort, mode, own_model, own_effort, own_mode, style}` |
 | 新增 worktree | `worktree add <repo> <分支> [--base] [--parent]` | `{path, notes}`（`notes` 是準備步驟沒做到的事） |
 | 設定「Worktree」分頁的「清理」：列出已合併、沒有未 commit 改動、一段時間沒動過的，移除選到的 | `worktree clean [--days <n>] [--dir <資料夾>]`、`worktree clean <路徑>… --apply` | `[{path, branch, into, active, lines}]`；移除是 `{removed, problems}`，有沒移除成功的結束碼 3 |
 | worktree 頁的準備步驟：看指令跑得怎麼樣、再跑一次、停止 | `worktree setup <路徑> [--run｜--stop]` | `{state, log, notes}`；沒跑過時 `state` 是 `null` |

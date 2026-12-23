@@ -9,7 +9,7 @@ use am_core::trf;
 use am_market::external;
 
 /// Claude Code `--permission-mode` 接受的值
-const PERMISSION_MODES: [&str; 6] = ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
+pub const PERMISSION_MODES: [&str; 6] = ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 const WHEN_DENIED: [&str; 3] = ["ask", "terminal", "notice"];
 const ON_LIMIT: [&str; 2] = ["resume", "notice"];
@@ -50,7 +50,11 @@ const fn group(id: &'static str, title: Msg, pages: &'static [(&'static str, Msg
 }
 
 pub const GROUPS: [Group; 6] = [
-    group("agent", fixed("Agent"), &[("run", msg("Background runs")), ("commit", msg("Commit messages"))]),
+    group(
+        "agent",
+        fixed("Agent"),
+        &[("run", msg("Background runs")), ("allowed", msg("Allowed actions")), ("commit", msg("Commit messages"))],
+    ),
     group("opening", msg("Open with"), &[("terminal", msg("Terminal")), ("open", msg("Folders and files"))]),
     group("workspaces", fixed("Workspaces"), &[("roots", msg("Imported folders")), ("worktree", fixed("Worktree"))]),
     group(
@@ -75,7 +79,10 @@ pub const SHORTCUTS: &str = "shortcuts";
 /// 只在全域看得到的分頁；群組是底下全部都只在全域
 pub fn is_global(page: &str) -> bool {
     GROUPS.iter().find(|group| group.id == page).map_or_else(
-        || page == "roots" || GROUPS.iter().any(|group| group.id == PLUGIN_GROUP && holds(group, page)),
+        || {
+            matches!(page, "roots" | "allowed")
+                || GROUPS.iter().any(|group| group.id == PLUGIN_GROUP && holds(group, page))
+        },
         |group| group.id == PLUGIN_GROUP || group.pages.iter().all(|(id, _)| is_global(id)),
     )
 }

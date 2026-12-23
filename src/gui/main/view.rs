@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 
 use super::super::Gui;
-use super::super::ui::{AppWindow, Detail, Inspector, Place, QueuedMessage};
+use super::super::ui::{AppWindow, Detail, Inspector, ModeOption, Place, QueuedMessage};
 use super::cards::{self, Chips};
 use super::conversation::insight::{self, Background};
 use super::conversation::reply;
@@ -18,6 +18,7 @@ use super::events::{DIRECTORY_PREFIX, session_key};
 use super::queue as waiting;
 use crate::actions::Context;
 use crate::actions::config as actions;
+use crate::actions::conversation::{modes, plan};
 use crate::actions::filter::{self, Search};
 use crate::actions::session::approval;
 use crate::actions::session::attention::{self, Entry, Kind};
@@ -94,8 +95,11 @@ pub fn splice<T: Clone + PartialEq + 'static>(
     }
 }
 
+/// 選單上的權限模式；完全不問的只在設定與命令列選得到
+const MODES: [&str; 5] = ["", "plan", "manual", "acceptEdits", "auto"];
+
 fn detail(shown: Shown) -> Detail {
-    let Shown { session, state, log, model, effort, held, ask, .. } = shown;
+    let Shown { session, state, log, model, effort, styles, plan, held, ask, .. } = shown;
     let mut detail = Detail {
         id: session.id.as_str().into(),
         title: session.title.as_str().into(),
@@ -103,6 +107,13 @@ fn detail(shown: Shown) -> Detail {
         idle: state == State::Idle,
         model: model.into(),
         effort: effort.into(),
+        mode_label: modes::mode_label(session.permission_mode.as_deref().unwrap_or_default()).into(),
+        mode: session.permission_mode.unwrap_or_default().into(),
+        modes: list(MODES.map(|id| ModeOption { id: id.into(), title: modes::mode_label(id).into() }).to_vec()),
+        style: session.output_style.unwrap_or_default().into(),
+        styles: list(styles.into_iter().map(Into::into).collect()),
+        planned: plan.is_some(),
+        plan: plan.unwrap_or_default().into(),
         running: state.working(),
         in_terminal: state == State::InTerminal,
         cut: state == State::Interrupted,
@@ -114,6 +125,7 @@ fn detail(shown: Shown) -> Detail {
     if let Some(ask) = ask {
         detail.ask = ask.text().into();
         detail.ask_id = ask.id.into();
+        detail.ask_rule = ask.rule.unwrap_or_default().into();
     }
     detail
 }
@@ -166,6 +178,10 @@ struct Shown {
     /// 下一次啟動會用的模型與 effort（session 自己選的，沒有就照設定）；空的是照 Claude Code 自己的
     model: String,
     effort: String,
+    /// 可以選的輸出風格
+    styles: Vec<String>,
+    /// 等著看的計畫
+    plan: Option<String>,
     queued: Vec<QueuedMessage>,
     /// 排隊的暫停中，等使用者確認順序
     held: bool,
@@ -218,9 +234,13 @@ fn shown_session(context: &Context, session: Session, state: State, conversation
             )
         }),
         State::NeedsApproval => context.store.approval_notice(&session.id),
-        State::Asking | State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => {
-            String::new()
-        }
+        State::Asking
+        | State::Planned
+        | State::Running
+        | State::InTerminal
+        | State::Done
+        | State::Interrupted
+        | State::Idle => String::new(),
     };
     let config = claude::config_directory(&context.local.home);
     let page = conversations.page(context, &config, &session.id, state);
@@ -231,7 +251,9 @@ fn shown_session(context: &Context, session: Session, state: State, conversation
     let held = queue::held(&context.store, &session.id);
     let queued = queued.iter().map(waiting::row).collect();
     let ask = approval::pending(context, &session.id);
-    Ok(Shown { session, state, log, page, model, effort: chosen.effort, queued, held, ask })
+    let styles = modes::styles(context, &session.directory);
+    let plan = plan::waiting(context, &session.id);
+    Ok(Shown { session, state, log, page, model, effort: chosen.effort, styles, plan, queued, held, ask })
 }
 
 pub fn compute(
@@ -286,8 +308,9 @@ pub fn apply(
     let directory = frame.detail.as_ref().map_or_default(|one| one.session.directory.clone());
     let empty = Page::default();
     let page = frame.detail.as_ref().map_or(&empty, |one| &one.page);
+    let plan = frame.detail.as_ref().and_then(|one| one.plan.as_deref());
     turns::show(window, page);
-    reply::show(replies, window, (&page.question, &page.replies), &directory, languages);
+    reply::show(replies, window, (&page.question, &page.replies, plan.unwrap_or_default()), &directory, languages);
     let queued = frame.detail.as_mut().map_or_default(|one| mem::take(&mut one.queued));
     let tasks = frame.detail.as_ref().and_then(|one| chips.background.get(&one.session.id));
     insight::show(window, frame.detail.as_ref().and_then(|one| one.page.fill), tasks.map_or(&[], Vec::as_slice));
