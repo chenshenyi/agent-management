@@ -145,6 +145,7 @@ export component DetailPane inherits Rectangle {
     private property <string> shown-page: root.detail.id + "/" + Conversation.current;
     changed shown-page => {
         replies.content-y = 0px;
+        Conversation.expanded = false;
     }
     // 開在終端機時不能送；背景執行中送的會排隊
     private property <bool> open: !detail.in-terminal;

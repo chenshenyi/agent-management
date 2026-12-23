@@ -152,6 +152,10 @@ pub enum Command {
     Queue {
         open: bool,
     },
+    /// 很長的送出訊息展開，或只露出開頭
+    Message {
+        open: bool,
+    },
     /// 背景任務的清單展開，或收成一行
     Tasks {
         open: bool,
@@ -244,6 +248,7 @@ impl Command {
             | Self::View { .. }
             | Self::Commit { .. }
             | Self::Queue { .. }
+            | Self::Message { .. }
             | Self::Tasks { .. }
             | Self::Source { .. }
             | Self::Wrap { .. }

@@ -18,6 +18,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
+use slint::platform::update_timers_and_animations;
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
 use super::ui::{
@@ -350,4 +351,28 @@ fn the_jump_to_the_latest_turn_stays_in_place_when_already_there() {
     assert_eq!(enabled, Some(true));
     conversation.set_current(2);
     assert_eq!(jump(), (Some(false), place));
+}
+
+#[test]
+fn a_long_message_is_cut_until_expanded_and_folds_again_on_another_turn() {
+    let window = window();
+    window.global::<Features<'_>>().set_markdown(false);
+    window.set_detail(Detail { id: "a".into(), ..Detail::default() });
+    let conversation = window.global::<Conversation<'_>>();
+    let measure = || {
+        let toggle = ElementHandle::find_by_element_type_name(&window, "ActionButton")
+            .find(|one| one.accessible_label().is_some_and(|label| label == "Show all" || label == "Show less"));
+        let card = ElementHandle::find_by_element_type_name(&window, "Question").next().unwrap();
+        (card.size().height, toggle)
+    };
+    conversation.set_question("one line".into());
+    assert!(measure().1.is_none());
+    conversation.set_question("line\n".repeat(60).into());
+    let (cut, toggle) = measure();
+    toggle.unwrap().invoke_accessible_default_action();
+    let (whole, _) = measure();
+    assert!(cut < 280.0 && whole > 900.0, "{cut} {whole}");
+    conversation.set_current(1);
+    update_timers_and_animations();
+    assert!((measure().0 - cut).abs() < 1.0);
 }

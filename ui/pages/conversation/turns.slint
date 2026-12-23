@@ -1,5 +1,5 @@
 // 對話分頁：分頁列、往回翻的彈窗與這一頁送出的訊息；回覆在 session.slint 的卡片裡
-import { ListView, ScrollView } from "std-widgets.slint";
+import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
@@ -23,6 +23,8 @@ export global Conversation {
     // 目前是第幾頁（從 0 起）
     in-out property <int> current;
     in property <string> question;
+    // 很長的訊息展開著；換頁或換 session 就收回去
+    in-out property <bool> expanded;
     // 這一頁的回覆原文（沒排版時用）
     in property <string> answer;
     // 換到第幾頁（從 0 起）；-1 是最新
@@ -135,17 +137,48 @@ export component Question inherits Card {
                 clicked => { Reply.copy(Conversation.question); }
             }
         }
-        // 很長的訊息在框裡捲
-        ScrollView {
-            height: min(160px, body.preferred-height + 4px);
-            body := VerticalLayout {
-                alignment: start;
-                if !Features.markdown: asked := Body {
-                    text: Conversation.question;
+        // 很長的訊息先露出開頭，按了才展開；不在框裡另外捲。
+        // 裡面的東西都自己定位：要不要有按鈕看文字多高，文字多高看寬度，按鈕不能再影響寬度
+        shown := Rectangle {
+            min-width: 0px;
+            // 只多出一兩行就不收，免得展開也沒多看到什麼
+            private property <bool> long: body.preferred-height > 200px;
+            private property <bool> cut: self.long && !Conversation.expanded;
+            private property <length> visible-height: self.cut ? 160px : body.preferred-height;
+            height: self.visible-height + (self.long ? 8px + Theme.control-height : 0px);
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: shown.visible-height;
+                clip: true;
+                body := VerticalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: self.preferred-height;
+                    alignment: start;
+                    if !Features.markdown: asked := Body {
+                        text: Conversation.question;
+                    }
+                    if Features.markdown: Markdown {
+                        blocks: Reply.question-blocks;
+                    }
                 }
-                if Features.markdown: Markdown {
-                    blocks: Reply.question-blocks;
+                // 淡出：看得出後面還有
+                if shown.cut: Rectangle {
+                    y: parent.height - self.height;
+                    height: 40px;
+                    background: @linear-gradient(180deg, Theme.message.with-alpha(0) 0%, Theme.message 100%);
                 }
+            }
+            if shown.long: ActionButton {
+                x: (parent.width - self.width) / 2;
+                y: parent.height - self.height;
+                width: self.preferred-width;
+                text: Conversation.expanded ? @tr("Show less") : @tr("Show all");
+                kind: ButtonStyle.ghost;
+                clicked => { Conversation.expanded = !Conversation.expanded; }
             }
         }
     }

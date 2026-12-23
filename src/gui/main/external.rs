@@ -141,6 +141,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::SearchView { view } => inspector::set_search_view(gui, view),
             Command::ChangesView { view } => inspector::set_changes_view(gui, view),
             Command::Queue { open } => queue::fold(gui, !open),
+            Command::Message { open } => turns::unfold(gui, open),
             Command::Tasks { open } => insight::fold(gui, !open),
             Command::Context => dialogs::conversation::context::show(gui),
             Command::Comments { open } => inspector::fold_comments(gui, !open),

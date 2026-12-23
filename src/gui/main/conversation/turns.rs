@@ -225,6 +225,13 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     window.global::<Conversation<'_>>().on_go(move |page| jump(&chosen, usize::try_from(page).ok()));
 }
 
+/// 很長的送出訊息展開，或只露出開頭
+pub fn unfold(gui: &Gui, open: bool) {
+    if let Some(window) = gui.window.upgrade() {
+        window.global::<Conversation<'_>>().set_expanded(open);
+    }
+}
+
 /// 換頁後馬上重讀
 pub fn jump(gui: &Gui, page: Option<usize>) {
     gui.turns.go(page);

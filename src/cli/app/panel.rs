@@ -105,6 +105,11 @@ pub enum Ui {
         #[arg(long)]
         collapse: bool,
     },
+    /// Show all of a long message you sent (`--collapse` shows the beginning)
+    Message {
+        #[arg(long)]
+        collapse: bool,
+    },
     /// List what the selected session has running in the background (`--collapse` shows one line)
     Tasks {
         #[arg(long)]
@@ -221,6 +226,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::Split { percent } => Command::Split { percent },
         Ui::Section { section, collapse } => Command::Section { section, open: !collapse },
         Ui::Queue { collapse } => Command::Queue { open: !collapse },
+        Ui::Message { collapse } => Command::Message { open: !collapse },
         Ui::Tasks { collapse } => Command::Tasks { open: !collapse },
         Ui::Context => Command::Context,
         Ui::Comments { collapse } => Command::Comments { open: !collapse },
