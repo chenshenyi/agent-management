@@ -1,6 +1,6 @@
 // 設定頁的「Claude Code」：版本與登入、它的 plugin 與技能、MCP 伺服器。四頁同一種清單，由 src/gui/settings/claude 填
 import { Theme } from "../../../theme.slint";
-import { ActionButton, ButtonStyle } from "../../../controls/button.slint";
+import { ActionButton, ButtonStyle, IconButton, MenuChoice, MoreButton } from "../../../controls/button.slint";
 import { Card } from "../../../controls/card.slint";
 import { Body, Caption, Subheading, TextArea, TextField } from "../../../controls/field.slint";
 import { Select } from "../../../controls/select.slint";
@@ -10,7 +10,6 @@ import { Divider } from "../row.slint";
 export struct ClaudeButton {
     id: string,
     title: string,
-    danger: bool,
 }
 
 export struct ClaudeItem {
@@ -24,6 +23,8 @@ export struct ClaudeItem {
     // 跟上一列不同時，上面畫小標題；沒有是空的
     group: string,
     buttons: [ClaudeButton],
+    // 收在「⋯」的
+    more: [MenuChoice],
 }
 
 export global ClaudeCode {
@@ -73,9 +74,15 @@ component ItemLine inherits HorizontalLayout {
         y: (parent.height - self.height) / 2;
         text: button.title;
         accessible-description: root.item.title;
-        kind: button.danger ? ButtonStyle.danger : ButtonStyle.normal;
         enabled: !ClaudeCode.busy;
         clicked => { ClaudeCode.press(button.id, root.item.id); }
+    }
+    MoreButton {
+        y: (parent.height - self.height) / 2;
+        about: root.item.title;
+        choices: root.item.more;
+        enabled: !ClaudeCode.busy;
+        chosen(id) => { ClaudeCode.press(id, root.item.id); }
     }
 }
 
@@ -132,20 +139,27 @@ export component ClaudeSection inherits VerticalLayout {
     property <bool> servers: Settings.section == "claude-mcp";
     spacing: 8px;
     alignment: start;
-    Caption {
-        text: root.plugins ? @tr("These belong to Claude Code, not to this app (its own are called extensions). Changes also apply to claude in a terminal.")
-            : root.servers ? @tr("Servers that Claude Code can use in every folder. Opening this page connects to each of them. “Disable” only affects agents started by this app, from their next start.")
-            : Settings.section == "claude-skills" ? @tr("Every skill takes some context in each turn, used or not. “Disable” only affects agents started by this app, from their next start. Skills of a plugin follow that plugin.")
-            : @tr("Nothing is looked up online or updated until you press a button.");
-    }
     HorizontalLayout {
-        alignment: start;
         spacing: 8px;
-        ActionButton {
-            text: ClaudeCode.busy ? @tr("Working…") : @tr("Refresh");
+        Caption {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            text: root.plugins ? @tr("These belong to Claude Code, not to this app (its own are called extensions). Changes also apply to claude in a terminal.")
+                : root.servers ? @tr("Servers that Claude Code can use in every folder. Opening this page connects to each of them. “Disable” only affects agents started by this app, from their next start.")
+                : Settings.section == "claude-skills" ? @tr("Every skill takes some context in each turn, used or not. “Disable” only affects agents started by this app, from their next start. Skills of a plugin follow that plugin.")
+                : @tr("Nothing is looked up online or updated until you press a button.");
+        }
+        IconButton {
+            y: (parent.height - self.height) / 2;
+            icon: @image-url("../../../icons/refresh.svg");
+            label: ClaudeCode.busy ? @tr("Working…") : @tr("Refresh");
             enabled: !ClaudeCode.busy;
             clicked => { ClaudeCode.refresh(); }
         }
+    }
+    if (root.plugins && !ClaudeCode.offered) || (root.servers && !ClaudeCode.adding): HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
         if root.plugins && !ClaudeCode.offered: ActionButton {
             text: @tr("Find plugins to install");
             enabled: !ClaudeCode.busy;
@@ -154,11 +168,6 @@ export component ClaudeSection inherits VerticalLayout {
         if root.servers && !ClaudeCode.adding: ActionButton {
             text: @tr("Add server…");
             clicked => { ClaudeCode.adding = true; }
-        }
-        if Settings.section == "claude-version": ActionButton {
-            text: @tr("Check the installation");
-            enabled: !ClaudeCode.busy;
-            clicked => { ClaudeCode.press("doctor", ""); }
         }
     }
     if root.plugins && ClaudeCode.offered: TextField {

@@ -3,7 +3,7 @@
 import { Inspector } from "inspector/state.slint";
 import { Theme } from "../theme.slint";
 import { Features } from "features.slint";
-import { IconButton, NavButton, TabButton } from "../controls/button.slint";
+import { IconButton, MenuChoice, MoreButton, NavButton, TabButton } from "../controls/button.slint";
 
 // 紅黃綠按鈕的實際位置（程式量到後填入；量不到用預設）：中心離視窗頂端的距離、右緣離視窗左邊的距離
 export global Chrome {
@@ -19,7 +19,8 @@ export component TitleBar inherits Rectangle {
     callback new-worktree();
     callback session-open();
     callback session-stop();
-    callback session-remove();
+    // 「⋯」裡的，跟側欄右鍵選單同一組
+    callback session-action(string);
     // 換到網頁，再按一次回到主畫面
     callback web();
     in property <bool> web-open;
@@ -115,6 +116,15 @@ export component TitleBar inherits Rectangle {
                         root.new-worktree();
                     }
                 }
+                // 停止在最左邊：停下來後它不見，其他按鈕不會移到游標底下
+                if !root.settings-mode && root.has-session && root.session-running: NavButton {
+                    icon: @image-url("../icons/stop.svg");
+                    text: @tr("Stop");
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        root.session-stop();
+                    }
+                }
                 if !root.settings-mode && root.has-session: NavButton {
                     icon: @image-url("../icons/session.svg");
                     text: root.session-running ? @tr("Stop and view in terminal") : @tr("View in terminal");
@@ -124,23 +134,17 @@ export component TitleBar inherits Rectangle {
                         root.session-open();
                     }
                 }
-                if !root.settings-mode && root.has-session: NavButton {
-                    icon: @image-url("../icons/close.svg");
-                    text: @tr("Stop");
-                    enabled: root.session-running;
+                if !root.settings-mode && root.has-session: MoreButton {
                     y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.session-stop();
-                    }
-                }
-                if !root.settings-mode && root.has-session: NavButton {
-                    icon: @image-url("../icons/close.svg");
-                    text: @tr("Remove");
-                    enabled: !root.session-running && !root.session-in-terminal;
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.session-remove();
-                    }
+                    property <[MenuChoice]> always: [
+                        { id: "rename", title: @tr("Rename…") },
+                        { id: "branch", title: @tr("Branch the conversation…") },
+                        { id: "export", title: @tr("Save conversation as Markdown…") },
+                    ];
+                    // 執行中、在終端機裡時不能移除
+                    choices: root.session-running || root.session-in-terminal ? self.always
+                        : [self.always[0], self.always[1], self.always[2], { id: "remove-session", title: @tr("Remove session record") }];
+                    chosen(id) => { root.session-action(id); }
                 }
             }
             if !Inspector.right-open && !root.settings-mode: IconButton {

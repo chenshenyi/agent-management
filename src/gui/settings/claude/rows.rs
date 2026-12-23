@@ -8,16 +8,17 @@ use crate::actions::claude::plugins::{self, Installed, Offer};
 use crate::actions::claude::skills::Skill;
 use crate::actions::claude::status::{self, SignIn};
 use crate::gui::main::view::list;
-use crate::gui::ui::{ClaudeButton, ClaudeItem};
+use crate::gui::ui::{ClaudeButton, ClaudeItem, MenuChoice};
 use am_core::locale::tr;
 use am_core::trf;
 
 fn button(id: &str, title: &str) -> ClaudeButton {
-    ClaudeButton { id: id.into(), title: title.into(), danger: false }
+    ClaudeButton { id: id.into(), title: title.into() }
 }
 
-fn danger(id: &str, title: &str) -> ClaudeButton {
-    ClaudeButton { danger: true, ..button(id, title) }
+/// 收在「⋯」的一項
+fn choice(id: &str, title: &str) -> MenuChoice {
+    MenuChoice { id: id.into(), title: title.into() }
 }
 
 fn item(id: &str, title: &str, detail: &str, buttons: Vec<ClaudeButton>) -> ClaudeItem {
@@ -43,25 +44,31 @@ fn version(found: &Found) -> ClaudeItem {
         Some(_) => (tr("This is the newest version").to_owned(), button("newest", tr("Check for updates"))),
     };
     let title = trf!("Version {version}", version = found.version);
-    item("version", &title, &detail, vec![button("changes", tr("What's new")), main])
+    let more = list(vec![choice("changes", tr("What's new")), choice("doctor", tr("Check the installation"))]);
+    ClaudeItem { more, ..item("version", &title, &detail, vec![main]) }
 }
 
 fn sign_in(found: &SignIn, now: i64) -> ClaudeItem {
     let detail = found.remaining(now).unwrap_or_default();
-    let again = if found.signed_in { tr("Sign in again…") } else { tr("Sign in…") };
-    let shown = item("sign-in", &found.label(), &detail, vec![button("sign-in", again)]);
-    ClaudeItem { warning: found.needs_attention(now), ..shown }
+    let warning = found.needs_attention(now);
+    // 還不必重新登入時收在「⋯」
+    let (buttons, more) = match (found.signed_in, warning) {
+        (false, _) => (vec![button("sign-in", tr("Sign in…"))], Vec::new()),
+        (true, true) => (vec![button("sign-in", tr("Sign in again…"))], Vec::new()),
+        (true, false) => (Vec::new(), vec![choice("sign-in", tr("Sign in again…"))]),
+    };
+    ClaudeItem { warning, more: list(more), ..item("sign-in", &found.label(), &detail, buttons) }
 }
 
 fn plugin(one: &Installed) -> ClaudeItem {
-    let mut buttons = vec![switch(one.enabled)];
-    if !one.builtin() {
-        buttons.insert(0, danger("uninstall", tr("Uninstall")));
-        buttons.insert(1, button("update", tr("Update")));
-    }
+    let more = if one.builtin() {
+        Vec::new()
+    } else {
+        vec![choice("update", tr("Update")), choice("uninstall", tr("Uninstall"))]
+    };
     let group = if one.builtin() { tr("Part of Claude Code") } else { tr("Installed") };
-    let shown = item(&one.id, one.title(), &one.detail(), buttons);
-    ClaudeItem { off: !one.enabled, group: group.into(), ..shown }
+    let shown = item(&one.id, one.title(), &one.detail(), vec![switch(one.enabled)]);
+    ClaudeItem { off: !one.enabled, group: group.into(), more: list(more), ..shown }
 }
 
 fn offer(one: &Offer) -> ClaudeItem {
@@ -77,9 +84,6 @@ fn skill(one: &Skill) -> ClaudeItem {
 
 fn server(one: &Server) -> ClaudeItem {
     let mut buttons = Vec::new();
-    if one.removable() {
-        buttons.push(danger("remove", tr("Remove…")));
-    }
     if one.enabled && one.can_sign_in() {
         buttons.push(button("sign-in", tr("Sign in…")));
     }
@@ -87,7 +91,8 @@ fn server(one: &Server) -> ClaudeItem {
     let detail = [one.state_label(), one.kind.as_str(), one.address.as_str()];
     let detail = detail.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ");
     let warning = one.enabled && (one.can_sign_in() || one.state.ends_with("failed"));
-    ClaudeItem { off: !one.enabled, warning, ..item(&one.name, &one.name, &detail, buttons) }
+    let more = if one.removable() { vec![choice("remove", tr("Remove…"))] } else { Vec::new() };
+    ClaudeItem { off: !one.enabled, warning, more: list(more), ..item(&one.name, &one.name, &detail, buttons) }
 }
 
 /// 這一頁的列；`words` 是搜尋框的字（只有 plugin 頁）
@@ -125,6 +130,10 @@ mod tests {
         one.buttons.iter().map(|one| one.id.to_string()).collect()
     }
 
+    fn more(one: &ClaudeItem) -> Vec<String> {
+        one.more.iter().map(|one| one.id.to_string()).collect()
+    }
+
     #[test]
     fn only_what_can_be_done_is_offered() {
         let server = |name: &str, state: &str, enabled| Server {
@@ -143,8 +152,9 @@ mod tests {
         let rows = of(Page::Servers, &found, "");
         assert_eq!(
             rows.iter().map(buttons).collect::<Vec<_>>(),
-            [vec!["remove", "sign-in", "disable"], vec!["disable"], vec!["remove", "enable"]]
+            [vec!["sign-in", "disable"], vec!["disable"], vec!["enable"]]
         );
+        assert_eq!(rows.iter().map(more).collect::<Vec<_>>(), [vec!["remove"], vec![], vec!["remove"]]);
         assert_eq!(
             rows.iter().map(|one| (one.warning, one.off)).collect::<Vec<_>>(),
             [(true, false), (false, false), (false, true)]

@@ -23,6 +23,7 @@ use crate::system::config::{Config, Plugins};
 use am_core::locale::{Msg, msg, tr};
 use am_core::problem::Problem;
 use am_core::trf;
+use am_market::external::{Level, Manifest};
 use am_market::sandbox;
 
 /// tag 下拉選單的第一項
@@ -55,17 +56,20 @@ fn row(entry: &Entry, config: &Config) -> PluginRow {
     }
 }
 
+/// 說明；會執行程式的加註能做到什麼程度，只有資料的沒什麼好提醒
+fn leveled(manifest: &Manifest) -> String {
+    if manifest.level == Level::Data {
+        return manifest.description.clone();
+    }
+    trf!("{description} ({level})", description = manifest.description, level = manifest.level.label())
+}
+
 fn external_row(gui: &Gui, one: &Installed, plugins: &Plugins) -> PluginRow {
     let manifest = &one.manifest;
     PluginRow {
         id: manifest.name.as_str().into(),
         title: manifest.title.as_str().into(),
-        description: trf!(
-            "{description} ({level})",
-            description = manifest.description,
-            level = manifest.level.label()
-        )
-        .into(),
+        description: leveled(manifest).into(),
         tags: manifest.tags.join(tr(", ")).into(),
         size: size_text(installer::installed_size(&gui.context.borrow(), &manifest.name)).into(),
         has_settings: false,
@@ -271,8 +275,9 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
 
 #[cfg(test)]
 mod tests {
-    use super::removed;
+    use super::{leveled, removed};
     use crate::system::config::Plugins;
+    use am_market::external::Manifest;
 
     #[test]
     fn removed_builtins_are_offered_on_their_own_page() {
@@ -285,5 +290,17 @@ mod tests {
         assert_eq!(names("core"), ["todo"]);
         assert_eq!(names("hosting"), ["gitlab"]);
         assert_eq!(names("highlight"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn only_levels_that_run_code_are_mentioned() {
+        let about = |level: &str| {
+            let text = format!(
+                r#"{{"protocol":1,"name":"x","title":"X","description":"About","level":"{level}","contributes":[]}}"#
+            );
+            leveled(&serde_json::from_str::<Manifest>(&text).unwrap())
+        };
+        assert_eq!(about("data"), "About");
+        assert!(about("sandbox").contains("Sandboxed") && about("full").contains("Fully trusted"));
     }
 }

@@ -1,7 +1,7 @@
 //! 搜尋分頁畫的東西：欄位與開關、結果的每一列，與結果上面的摘要。
 
 use super::{Search, lock};
-use am_core::locale::{tr, tr_in};
+use am_core::locale::tr;
 use am_explorer::results::{self, Row};
 use am_explorer::search::Match;
 use am_explorer::template;
@@ -79,6 +79,15 @@ pub(super) fn lines(search: &Search) -> Vec<String> {
     Some(status).filter(|text| !text.is_empty()).into_iter().chain(hint).collect()
 }
 
+/// 取代與限定檔案的欄位要不要露出來；裡面填了東西時不能收，不然看不出結果為什麼變少
+pub(super) fn toggles(search: &Search) -> Vec<Action> {
+    let own = &search.options;
+    vec![Action {
+        disabled: own.filled(),
+        ..button("advanced", tr("Replace, or limit which files"), "replace", own.expanded())
+    }]
+}
+
 /// 有結果才給樹狀與平行的切換
 pub(super) fn corner(search: &Search) -> Vec<Action> {
     if lock(&search.run.files).is_empty() {
@@ -98,28 +107,22 @@ pub(super) fn fields(search: &Search) -> Vec<Field> {
     };
     let nothing = lock(&search.run.files).is_empty();
     let replace = |id: &str, title: &str| Action { disabled: nothing, ..button(id, title, "", false) };
-    let mut found = vec![
-        Field {
-            inner: vec![
-                button("case", tr("Match case"), "case", own.case_sensitive),
-                button("regex", "Regex", "regex", own.regex),
-            ],
-            buttons: vec![
-                button("run", tr("Search"), "", false),
-                button("advanced", tr_in("search", "More"), "", own.advanced),
-            ],
-            ..field("query", tr("Search contents"), &own.query)
-        },
-        Field {
+    let mut found = vec![Field {
+        inner: vec![
+            button("case", tr("Match case"), "case", own.case_sensitive),
+            button("regex", "Regex", "regex", own.regex),
+        ],
+        ..field("query", tr("Search contents (Enter)"), &own.query)
+    }];
+    if own.expanded() {
+        found.push(Field {
             buttons: vec![replace("replace-first", tr("Replace")), replace("replace-all", tr("All"))],
             ..field(
                 "replacement",
                 if own.regex { tr("Replace with ($1 works)") } else { tr("Replace with") },
                 &own.replacement,
             )
-        },
-    ];
-    if own.advanced {
+        });
         found.push(field("include", tr("Only in: *.rs, src/**"), &own.include));
         found.push(field("exclude", tr("Exclude: docs/, *.lock"), &own.exclude));
     }

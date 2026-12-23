@@ -191,14 +191,18 @@ export component ViewerPage inherits VerticalLayout {
                 Inspector.single-changed();
             }
         }
-        if Inspector.view-openable: ActionButton {
-            text: @tr("Open in app");
+        if Inspector.view-openable: IconButton {
+            icon: @image-url("../../icons/external.svg");
+            label: @tr("Open in app");
+            y: (parent.height - self.height) / 2;
             clicked => {
                 Inspector.open-external();
             }
         }
-        ActionButton {
-            text: @tr("Close");
+        IconButton {
+            icon: @image-url("../../icons/close.svg");
+            label: @tr("Close");
+            y: (parent.height - self.height) / 2;
             clicked => {
                 Inspector.close-view();
             }

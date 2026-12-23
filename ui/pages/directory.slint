@@ -2,7 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Place, Theme } from "../theme.slint";
 import { Features } from "features.slint";
 import { Inspector } from "inspector/state.slint";
-import { ActionButton, ButtonStyle } from "../controls/button.slint";
+import { ActionButton, ButtonStyle, MoreButton } from "../controls/button.slint";
 import { Body, Caption, Heading, SelectableLine } from "../controls/field.slint";
 import { Card } from "../controls/card.slint";
 import { Select } from "../controls/select.slint";
@@ -83,12 +83,10 @@ export component DirectoryPane inherits ScrollView {
                     root.set-parent(root.parent-index);
                 }
             }
-            ActionButton {
-                text: @tr("Remove worktree…");
-                kind: ButtonStyle.danger;
-                clicked => {
-                    root.remove-worktree();
-                }
+            MoreButton {
+                choices: [{ id: "remove", title: @tr("Remove worktree…") }];
+                y: (parent.height - self.height) / 2;
+                chosen => { root.remove-worktree(); }
             }
         }
 
@@ -130,19 +128,17 @@ export component DirectoryPane inherits ScrollView {
                     }
                 }
                 ActionButton {
-                    text: @tr("Remove");
-                    kind: ButtonStyle.ghost;
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        Inspector.forget-past(entry.id, entry.title);
-                    }
-                }
-                ActionButton {
                     text: entry.managed ? @tr("View") : @tr("Resume");
                     y: (parent.height - self.height) / 2;
                     clicked => {
                         Inspector.resume-past(entry.id);
                     }
+                }
+                MoreButton {
+                    about: entry.title;
+                    choices: [{ id: "remove", title: @tr("Remove") }];
+                    y: (parent.height - self.height) / 2;
+                    chosen => { Inspector.forget-past(entry.id, entry.title); }
                 }
             }
         }

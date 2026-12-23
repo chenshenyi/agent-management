@@ -95,6 +95,12 @@ impl JumpTo {
     }
 }
 
+/// 一塊內容展開，或收起來
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Fold {
+    pub open: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum Command {
@@ -149,23 +155,17 @@ pub enum Command {
         view: ListStyle,
     },
     /// 排隊中的訊息展開，或收成一行
-    Queue {
-        open: bool,
-    },
+    Queue(Fold),
     /// 很長的送出訊息展開，或只露出開頭
-    Message {
-        open: bool,
-    },
+    Message(Fold),
+    /// 打開「背景執行」的設定，展開或收起進階那一節
+    Advanced(Fold),
     /// 背景任務的清單展開，或收成一行
-    Tasks {
-        open: bool,
-    },
+    Tasks(Fold),
     /// 打開選到的 session 的 context 用量
     Context,
     /// 逐行意見的清單展開，或收成一行
-    Comments {
-        open: bool,
-    },
+    Comments(Fold),
     /// SVG 看原始碼，或看圖
     Source {
         on: bool,
@@ -247,9 +247,10 @@ impl Command {
             | Self::ExternalTab { .. }
             | Self::View { .. }
             | Self::Commit { .. }
-            | Self::Queue { .. }
-            | Self::Message { .. }
-            | Self::Tasks { .. }
+            | Self::Queue(_)
+            | Self::Message(_)
+            | Self::Advanced(_)
+            | Self::Tasks(_)
             | Self::Source { .. }
             | Self::Wrap { .. }
             | Self::Display { .. }
@@ -270,7 +271,7 @@ impl Command {
             Self::Awake { .. } => "awake",
             Self::SearchView { .. } => "search",
             Self::ChangesView { .. } | Self::Section { .. } | Self::Split { .. } => "git",
-            Self::Comments { .. } => "comments",
+            Self::Comments(_) => "comments",
             Self::Web(Web::Import { .. }) => "safari-cookies",
             Self::Web(_) => "webview",
         })

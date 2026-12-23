@@ -12,9 +12,46 @@ import { AllowedSection } from "claude/allowed.slint";
 import { ClaudeSection } from "claude/manage.slint";
 import { LayersNote, LayersTable } from "layers.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, Icon } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 import { Body, Caption, Subheading } from "../../controls/field.slint";
+
+// 很少要改的一節：平常只有標題，點了展開
+component AdvancedTitle inherits Rectangle {
+    in property <string> title;
+    height: Theme.control-compact;
+    border-radius: Theme.radius-small;
+    background: touch.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-expandable: true;
+    accessible-expanded: Settings.advanced;
+    accessible-action-default => { touch.clicked(); }
+    HorizontalLayout {
+        padding-left: 4px;
+        spacing: 6px;
+        Icon {
+            icon: Settings.advanced ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
+            tint: Theme.secondary;
+            size: 11px;
+            y: (parent.height - self.height) / 2;
+        }
+        Subheading {
+            text: root.title;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        // 收著也看得出裡面有改過的
+        if !Settings.advanced && Settings.advanced-changed > 0: Caption {
+            text: @tr("Changed: {}", Settings.advanced-changed);
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Settings.advanced = !Settings.advanced; }
+    }
+}
 
 export component SettingsPage inherits Rectangle {
     // 換分頁或打開、離開一個 plugin 時捲回最上面
@@ -98,11 +135,13 @@ export component SettingsPage inherits Rectangle {
                 if Settings.layered && column.plain: LayersTable { }
                 if !Settings.layered && column.plain: VerticalLayout {
                     for part in Settings.parts: VerticalLayout {
+                        property <bool> folded: part.id == "advanced" && !Settings.advanced;
                         if part.page == Settings.section: VerticalLayout {
                             padding-bottom: Theme.space-s;
                             spacing: Theme.space-s;
-                            if part.title != "": Subheading { text: part.title; }
-                            SettingCard { part: part.id; }
+                            if part.title != "" && part.id != "advanced": Subheading { text: part.title; }
+                            if part.id == "advanced": AdvancedTitle { title: part.title; }
+                            if !folded: SettingCard { part: part.id; }
                         }
                     }
                 }
@@ -151,7 +190,7 @@ export component SettingsPage inherits Rectangle {
                                 }
                                 ActionButton {
                                     text: @tr("Remove…");
-                                    kind: ButtonStyle.danger;
+                                    kind: ButtonStyle.ghost;
                                     y: (parent.height - self.height) / 2;
                                     clicked => {
                                         Settings.remove-worktree(row.path);
@@ -181,7 +220,7 @@ export component SettingsPage inherits Rectangle {
                                 }
                                 ActionButton {
                                     text: @tr("Remove from the list");
-                                    kind: ButtonStyle.danger;
+                                    kind: ButtonStyle.ghost;
                                     clicked => {
                                         Settings.remove-root(root-row.path);
                                     }

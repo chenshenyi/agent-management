@@ -246,28 +246,41 @@ export component CommentPanel inherits VerticalLayout {
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                 }
-                if Comments.suggested > 0: ActionButton {
-                    text: @tr("Keep all suggestions");
-                    clicked => { Comments.decide("", true); }
-                }
-                if Comments.suggested > 0: ActionButton {
-                    text: @tr("Dismiss all");
-                    clicked => { Comments.decide("", false); }
-                }
-                if Comments.resolved > 0: ActionButton {
-                    text: @tr("Remove resolved");
-                    clicked => { Comments.clear(); }
-                }
-                if Features.approval && ((Features.github && Inspector.on-github) || (Features.gitlab && Inspector.on-gitlab)): ActionButton {
-                    text: @tr("As MR review…");
-                    enabled: Comments.waiting > 0;
-                    clicked => { Comments.review(); }
-                }
                 ActionButton {
                     text: @tr("Send to agent");
                     kind: ButtonStyle.primary;
                     enabled: Comments.waiting > 0;
                     clicked => { Comments.send(); }
+                }
+                rest := Rectangle {
+                    property <bool> reviewable: Comments.waiting > 0 && Features.approval && ((Features.github && Inspector.on-github) || (Features.gitlab && Inspector.on-gitlab));
+                    width: Theme.control-compact;
+                    if rest.reviewable || Comments.suggested > 0 || Comments.resolved > 0: menu := ContextMenuArea {
+                        Menu {
+                            if Comments.suggested > 0: MenuItem {
+                                title: @tr("Keep all suggestions");
+                                activated => { Comments.decide("", true); }
+                            }
+                            if Comments.suggested > 0: MenuItem {
+                                title: @tr("Dismiss all");
+                                activated => { Comments.decide("", false); }
+                            }
+                            if Comments.resolved > 0: MenuItem {
+                                title: @tr("Remove resolved");
+                                activated => { Comments.clear(); }
+                            }
+                            if rest.reviewable: MenuItem {
+                                title: @tr("As MR review…");
+                                activated => { Comments.review(); }
+                            }
+                        }
+                        more := IconButton {
+                            icon: @image-url("../../icons/more.svg");
+                            label: @tr("More");
+                            y: (parent.height - self.height) / 2;
+                            clicked => { menu.show({ x: 0px, y: more.y + more.height }); }
+                        }
+                    }
                 }
             }
             if !Comments.collapsed: ScrollView {

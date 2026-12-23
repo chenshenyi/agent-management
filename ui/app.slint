@@ -164,8 +164,8 @@ export component AppWindow inherits Window {
         session-stop => {
             root.stop();
         }
-        session-remove => {
-            root.remove();
+        session-action(name) => {
+            root.row-action(root.selected, name);
         }
         drag => {
             root.drag-window();

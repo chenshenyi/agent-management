@@ -150,7 +150,9 @@ impl Todo {
             ""
         };
         let lines = if empty.is_empty() { Vec::new() } else { vec![empty.to_owned()] };
-        Ok(Response { placeholder, rows, filters: self.filters(), footer, lines, message, ..Response::default() })
+        // 還沒有東西可以篩
+        let filters = if all.is_empty() { Vec::new() } else { self.filters() };
+        Ok(Response { placeholder, rows, filters, footer, lines, message, ..Response::default() })
     }
 }
 

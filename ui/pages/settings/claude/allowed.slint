@@ -59,7 +59,7 @@ export component AllowedSection inherits VerticalLayout {
                         }
                         ActionButton {
                             text: @tr("Remove");
-                            kind: ButtonStyle.danger;
+                            kind: ButtonStyle.ghost;
                             clicked => { Allowed.remove(group.folder, rule); }
                         }
                     }

@@ -1,5 +1,7 @@
 //! 設定頁與它的入口。
 
+mod more;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -10,7 +12,7 @@ use slint::{Color, ComponentHandle as _, LogicalPosition, LogicalSize, Model as 
 
 use super::{HIT, window};
 use crate::gui::settings::folder::parts;
-use crate::gui::ui::{HitRow, Inspector, MarketRow, OfferRow, PageRow, PluginRow, SettingRow, Settings, ThemeRow};
+use crate::gui::ui::{HitRow, Inspector, OfferRow, PageRow, PluginRow, SettingRow, Settings, ThemeRow};
 use crate::model::settings::{GROUPS, PLUGIN_GROUP, SHORTCUTS};
 
 #[test]
@@ -30,48 +32,6 @@ fn ticking_a_plugin_row_does_not_open_it_and_survives_counting() {
         one.invoke_accessible_default_action();
     }
     assert_eq!(*ticked.borrow(), [("a".to_owned(), true)]);
-}
-
-#[test]
-fn only_an_installed_offer_can_be_uninstalled() {
-    let window = window();
-    window.set_page(1);
-    let settings = window.global::<Settings<'_>>();
-    settings.set_section("highlight".into());
-    let offer = |name: &str, installed| OfferRow { name: name.into(), installed, ..OfferRow::default() };
-    settings.set_offers(ModelRc::new(VecModel::from(vec![offer("a", true), offer("b", false)])));
-    let removed = Rc::new(RefCell::new(Vec::new()));
-    let seen = Rc::clone(&removed);
-    settings.on_uninstall_plugin(move |name| seen.borrow_mut().push(name.to_string()));
-    let buttons = ElementHandle::find_by_accessible_label(&window, "Uninstall");
-    for one in buttons.filter(|one| one.accessible_enabled() == Some(true)) {
-        one.invoke_accessible_default_action();
-    }
-    assert_eq!(*removed.borrow(), ["a"]);
-}
-
-#[test]
-fn a_market_opens_from_its_row() {
-    let window = window();
-    window.set_page(1);
-    let settings = window.global::<Settings<'_>>();
-    settings.set_section("market".into());
-    let market = MarketRow { name: "some-market".into(), url: "u".into(), gone: false };
-    settings.set_markets(ModelRc::new(VecModel::from(vec![market])));
-    let opened = Rc::new(RefCell::new(String::new()));
-    let seen = Rc::clone(&opened);
-    settings.on_open_market(move |name| *seen.borrow_mut() = name.to_string());
-    let updated = Rc::new(RefCell::new(String::new()));
-    let asked = Rc::clone(&updated);
-    settings.on_update_market(move |name| *asked.borrow_mut() = name.to_string());
-    for button in ElementHandle::find_by_accessible_label(&window, "Update") {
-        button.invoke_accessible_default_action();
-    }
-    assert_eq!((updated.borrow().as_str(), opened.borrow().as_str()), ("some-market", ""));
-    for row in ElementHandle::find_by_accessible_label(&window, "some-market") {
-        row.invoke_accessible_default_action();
-    }
-    assert_eq!(*opened.borrow(), "some-market");
 }
 
 #[test]
@@ -114,10 +74,6 @@ fn a_moved_marketplace_asks_for_its_new_location() {
     assert_eq!(update.iter().map(ElementHandle::accessible_enabled).collect::<Vec<_>>(), [Some(false)]);
     let empty = buttons("Change location");
     assert_eq!(empty.iter().map(ElementHandle::accessible_enabled).collect::<Vec<_>>(), [Some(false)]);
-    // 打開的市集隨時可以改
-    settings.set_section("market".into());
-    settings.set_market("other".into());
-    assert_eq!(buttons("Change location").len(), 1);
 }
 
 #[test]
@@ -172,7 +128,7 @@ fn the_buttons_of_a_setting_stay_inside_the_card() {
     let settings = window.global::<Settings<'_>>();
     settings.set_section("open".into());
     settings.set_parts(ModelRc::new(VecModel::from(parts())));
-    for (folder, reset, last) in [("", false, "default"), ("/f", false, "Inherit again")] {
+    for (folder, reset, last) in [("", false, "Back to the default"), ("/f", false, "Inherit again")] {
         let help = "Opens plain text files when no app is set for the extension; follows the system default when empty";
         let row = SettingRow {
             label: "Plain text files".into(),
@@ -181,6 +137,7 @@ fn the_buttons_of_a_setting_stay_inside_the_card() {
             section: "open".into(),
             part: "open".into(),
             reset,
+            own: true,
             ..SettingRow::default()
         };
         settings.set_folder(folder.into());
@@ -189,13 +146,13 @@ fn the_buttons_of_a_setting_stay_inside_the_card() {
         let edge = card.absolute_position().x + card.size().width;
         let view = ElementHandle::find_by_element_type_name(&window, "ScrollView").last().unwrap();
         assert!(edge <= view.absolute_position().x + view.size().width, "{last}: the card is wider than the page");
-        for label in ["Choose…", last] {
-            let button = ElementHandle::find_by_accessible_label(&window, label).next().unwrap();
-            let text = button.query_descendants().match_inherits("Text").find_first().unwrap();
-            let (end, spare) =
-                (button.absolute_position().x + button.size().width, button.size().width - text.size().width);
-            assert!(end <= edge && spare >= 28.0, "{label}: ends at {end}/{edge}, {spare} around its text");
-        }
+        let undo = ElementHandle::find_by_accessible_label(&window, last).next().unwrap();
+        assert!(undo.absolute_position().x + undo.size().width <= edge, "{last}");
+        let button = ElementHandle::find_by_accessible_label(&window, "Choose…").next().unwrap();
+        let text = button.query_descendants().match_inherits("Text").find_first().unwrap();
+        let (end, spare) =
+            (button.absolute_position().x + button.size().width, button.size().width - text.size().width);
+        assert!(end <= edge && spare >= 28.0, "{last}: ends at {end}/{edge}, {spare} around its text");
     }
 }
 
@@ -322,10 +279,10 @@ fn every_theme_row_lines_up() {
     for pair in swatches.chunks(2) {
         assert_eq!(Some(pair), swatches.chunks(2).next());
     }
-    for (labels, count) in [(&["Uninstall"][..], 2), (&["Apply", "In use"][..], 3)] {
-        let found = columns("ActionButton", labels);
-        assert_eq!(found.len(), count, "{labels:?}");
-        assert!(found.iter().all(|one| Some(one) == found.first()), "{labels:?}: {found:?}");
+    for (kind, labels) in [("ActionButton", &["Apply", "In use"][..]), ("MoreButton", &[])] {
+        let found = columns(kind, labels);
+        assert_eq!(found.len(), 3, "{kind}");
+        assert!(found.iter().all(|one| Some(one) == found.first()), "{kind}: {found:?}");
     }
 }
 

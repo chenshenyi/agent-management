@@ -290,14 +290,14 @@ impl Plugin for Files {
         let target = Target::open(&directory).map_err(|problem| problem.to_string())?;
         let (rows, truncated) = self.rows(&target)?;
         let app = config::config_for(&self.context, &directory).open.folder;
-        let toggles = vec![
-            Action { checked: self.changed_only, ..button("changed-only", tr("Changed only"), "filter") },
-            button("open-folder", &trf!("Open folder in {app}", app), "external"),
-            button("refresh", tr("Refresh"), "refresh"),
-        ];
+        let toggles =
+            vec![Action { checked: self.changed_only, ..button("changed-only", tr("Changed only"), "filter") }];
+        let more =
+            vec![button("open-folder", &trf!("Open folder in {app}", app), ""), button("refresh", tr("Refresh"), "")];
         Ok(Response {
             rows,
             toggles,
+            more,
             fields: vec![Field {
                 id: "filter".to_owned(),
                 placeholder: tr("Find files by name").to_owned(),

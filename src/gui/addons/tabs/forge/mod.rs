@@ -114,7 +114,7 @@ impl Host {
             None => {}
         }
         response.rows.splice(0..0, self.reviewer.rows(&target));
-        response.toggles.extend(base.and_then(|_| self.reviewer.toggle(&target)));
+        response.corner.extend(base.and_then(|_| self.reviewer.toggle(&target)));
     }
 
     /// 該查的丟到背景查
@@ -184,12 +184,11 @@ impl Host {
         if pending {
             lines.push(tr("Loading…").to_owned());
         }
-        let toggles =
-            vec![button("web", tr("Open repo on the web"), "external"), button("refresh", tr("Refresh"), "refresh")];
         Response {
             rows,
             lines,
-            toggles,
+            corner: vec![button("refresh", tr("Refresh"), "refresh")],
+            more: vec![button("web", tr("Open repo on the web"), "")],
             commands,
             pending: pending || working.is_some(),
             message: problem,

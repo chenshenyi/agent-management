@@ -3,7 +3,7 @@
 import { OfferRow, Settings } from "state.slint";
 import { Theme } from "../../theme.slint";
 import { Divider } from "row.slint";
-import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
+import { ActionButton, IconButton, MoreButton } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 import { Body, Caption, Subheading, TextField } from "../../controls/field.slint";
 
@@ -21,15 +21,25 @@ export component OfferCard inherits Card {
                     Body { text: offer.spec; }
                     Caption { text: offer.description; }
                 }
-                if offer.installed: ActionButton {
-                    text: @tr("Uninstall");
-                    kind: ButtonStyle.danger;
+                if offer.installed: Caption {
+                    text: @tr("Installed");
+                    vertical-alignment: center;
+                }
+                if offer.installed: MoreButton {
+                    about: offer.name;
+                    choices: [{ id: "reinstall", title: @tr("Reinstall") }, { id: "uninstall", title: @tr("Uninstall") }];
                     enabled: !Settings.market-busy;
                     y: (parent.height - self.height) / 2;
-                    clicked => { Settings.uninstall-plugin(offer.name); }
+                    chosen(id) => {
+                        if (id == "uninstall") {
+                            Settings.uninstall-plugin(offer.name);
+                        } else {
+                            Settings.install-plugin(offer.spec);
+                        }
+                    }
                 }
-                ActionButton {
-                    text: offer.installed ? @tr("Reinstall") : @tr("Install");
+                if !offer.installed: ActionButton {
+                    text: @tr("Install");
                     enabled: offer.builtin || !Settings.market-busy;
                     y: (parent.height - self.height) / 2;
                     clicked => {
@@ -96,14 +106,15 @@ export component DisabledPlugins inherits VerticalLayout {
                         horizontal-stretch: 1;
                     }
                     ActionButton {
-                        text: @tr("Uninstall");
-                        kind: ButtonStyle.danger;
-                        enabled: !Settings.market-busy;
-                        clicked => { Settings.uninstall-plugin(row.id); }
-                    }
-                    ActionButton {
                         text: @tr("Enable");
                         clicked => { Settings.set-plugin-enabled(row.id, true); }
+                    }
+                    MoreButton {
+                        about: row.title;
+                        choices: [{ id: "uninstall", title: @tr("Uninstall") }];
+                        enabled: !Settings.market-busy;
+                        y: (parent.height - self.height) / 2;
+                        chosen => { Settings.uninstall-plugin(row.id); }
                     }
                 }
             }

@@ -15,7 +15,7 @@ use super::events::{self, DIRECTORY_PREFIX};
 use super::monitors::{attention, usage};
 use super::{filters, queue};
 use crate::actions::plugins;
-use crate::model::panel::Command;
+use crate::model::panel::{Command, Fold};
 use crate::system::config::Config;
 
 /// 視窗跟著看的檔案上次看到的修改時間
@@ -140,11 +140,12 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Commit { directory, hash } => show_commit(gui, &directory, hash),
             Command::SearchView { view } => inspector::set_search_view(gui, view),
             Command::ChangesView { view } => inspector::set_changes_view(gui, view),
-            Command::Queue { open } => queue::fold(gui, !open),
-            Command::Message { open } => turns::unfold(gui, open),
-            Command::Tasks { open } => insight::fold(gui, !open),
+            Command::Queue(Fold { open }) => queue::fold(gui, !open),
+            Command::Message(Fold { open }) => turns::unfold(gui, open),
+            Command::Advanced(Fold { open }) => settings::show_advanced(gui, open),
+            Command::Tasks(Fold { open }) => insight::fold(gui, !open),
             Command::Context => dialogs::conversation::context::show(gui),
-            Command::Comments { open } => inspector::fold_comments(gui, !open),
+            Command::Comments(Fold { open }) => inspector::fold_comments(gui, !open),
             Command::Source { on } => inspector::show_source(gui, on),
             Command::Wrap { on } => inspector::set_wrap(gui, on),
             Command::Display { item, show } => inspector::set_display(gui, item, show),

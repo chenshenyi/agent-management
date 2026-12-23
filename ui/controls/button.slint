@@ -23,6 +23,12 @@ export component Icon inherits Image {
     image-fit: contain;
 }
 
+// 「⋯」選單裡的一項：`id` 是按了之後交回去的代號
+export struct MenuChoice {
+    id: string,
+    title: string,
+}
+
 export enum ButtonStyle { normal, primary, danger, ghost }
 
 export component ActionButton inherits Rectangle {
@@ -248,5 +254,32 @@ export component IconButton inherits Rectangle {
     }
     Tooltip {
         text: @markdown("\{root.label}");
+    }
+}
+
+// 「⋯」：不常用的動作收在這裡，一列（或一頁）只露出最常用的那一個。
+// 沒有項目時不畫，但一樣佔著寬度，每一列的按鈕才會對齊
+export component MoreButton inherits Rectangle {
+    in property <[MenuChoice]> choices;
+    in property <bool> enabled: true;
+    // 是哪一列的；給輔助功能念
+    in property <string> about;
+    callback chosen(string);
+    width: Theme.control-compact;
+    height: Theme.control-compact;
+    if root.choices.length > 0: menu := ContextMenuArea {
+        enabled: root.enabled;
+        Menu {
+            for choice in root.choices: MenuItem {
+                title: choice.title;
+                activated => { root.chosen(choice.id); }
+            }
+        }
+        IconButton {
+            icon: @image-url("../icons/more.svg");
+            label: root.about == "" ? @tr("More") : @tr("More for {}", root.about);
+            enabled: root.enabled;
+            clicked => { menu.show({ x: 0px, y: root.height }); }
+        }
     }
 }

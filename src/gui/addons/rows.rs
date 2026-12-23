@@ -7,6 +7,7 @@ use slint::{Model as _, ModelRc, SharedString};
 use super::super::main::view::{list, sync};
 use super::super::ui::{
     ExternalAction, ExternalColumn, ExternalField, ExternalRow, ExternalSegment, FilterGroup, FilterOption, Inspector,
+    MenuChoice,
 };
 use am_plugin::Response;
 
@@ -83,6 +84,9 @@ pub fn fill(page: &Inspector<'_>, found: &mut Response) {
     sync(&page.get_external_inline(), inline.collect(), PartialEq::eq, |new| page.set_external_inline(new));
     let corner = mem::take(&mut found.corner).into_iter().map(|one| action(one, false));
     sync(&page.get_external_corner(), corner.collect(), PartialEq::eq, |new| page.set_external_corner(new));
+    let more = mem::take(&mut found.more).into_iter().filter(|one| !one.disabled);
+    let more = more.map(|one| MenuChoice { id: one.id.into(), title: one.title.into() });
+    sync(&page.get_external_more(), more.collect(), PartialEq::eq, |new| page.set_external_more(new));
     let menu = mem::take(&mut found.menu).into_iter().map(|one| action(one, false));
     sync(&page.get_external_menu(), menu.collect(), PartialEq::eq, |new| page.set_external_menu(new));
     let commands = mem::take(&mut found.commands).into_iter().map(|one| action(one, false));

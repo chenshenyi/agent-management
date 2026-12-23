@@ -3,7 +3,7 @@
 import { PluginRow, Settings } from "state.slint";
 import { Divider, SettingCard } from "row.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, MoreButton } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 import { Body, Caption, Heading, Subheading, TextField } from "../../controls/field.slint";
 import { Select } from "../../controls/select.slint";
@@ -38,23 +38,12 @@ component PluginLine inherits Rectangle {
                 color: Theme.warning;
                 font-size: Theme.font-small;
             }
-            Text {
-                text: root.plugin.size;
-                color: Theme.tertiary;
-                font-size: Theme.font-small;
-            }
         }
         Text {
             text: root.plugin.description;
             color: Theme.secondary;
             font-size: Theme.font-small;
             wrap: word-wrap;
-        }
-        Text {
-            text: root.plugin.tags;
-            color: Theme.accent;
-            font-size: Theme.font-small;
-            overflow: elide;
         }
     }
     touch := TouchArea {
@@ -98,19 +87,6 @@ export component PluginsSection inherits VerticalLayout {
             }
         }
     }
-    if Settings.plugin.id == "" && Settings.core-plugins.length > 0: Subheading {
-        text: @tr("Core features");
-    }
-    if Settings.plugin.id == "" && Settings.core-plugins.length > 0: Card {
-        VerticalLayout {
-            for row[index] in Settings.core-plugins: VerticalLayout {
-                if index > 0: Divider { }
-                PluginLine {
-                    plugin: row;
-                }
-            }
-        }
-    }
     // 看匯入的資料夾用到哪些語言
     if Settings.plugin.id == "" && Settings.section == "highlight": HorizontalLayout {
         spacing: 12px;
@@ -127,10 +103,11 @@ export component PluginsSection inherits VerticalLayout {
         }
     }
     if Settings.plugin.id == "": Subheading {
-        text: Settings.section == "highlight" ? @tr("Installed languages") : Settings.section == "hosting" ? @tr("Where to look up MRs and issues") : @tr("Features you can remove or replace, and extensions from marketplaces");
+        text: Settings.section == "highlight" ? @tr("Installed languages") : Settings.section == "hosting" ? @tr("Where to look up MRs and issues") : @tr("Installed");
     }
-    // 勾幾個一起移除或加回
+    // 勾幾個一起移除或加回；勾了才有按鈕，列高固定，勾的時候清單不會往下跳
     if Settings.plugin.id == "" && Settings.plugins.length > 0: HorizontalLayout {
+        height: Theme.control-height;
         padding-left: 16px;
         spacing: 8px;
         Check {
@@ -143,26 +120,24 @@ export component PluginsSection inherits VerticalLayout {
             }
         }
         // 停用中還留在清單上的只有市集裝的
-        if Settings.section != "hosting": ActionButton {
+        if Settings.picked-count > 0 && Settings.section != "hosting": ActionButton {
             text: @tr("Enable");
-            enabled: Settings.picked-count > 0;
             clicked => {
                 Settings.set-picked-enabled(true);
             }
         }
-        if Settings.section != "highlight": ActionButton {
+        if Settings.picked-count > 0 && Settings.section != "highlight": ActionButton {
             text: @tr("Remove");
             kind: ButtonStyle.danger;
-            enabled: Settings.picked-count > 0;
             clicked => {
                 Settings.set-picked-enabled(false);
             }
         }
         // 語言都是市集裝的：不要的直接刪掉，回到下面可安裝的清單
-        if Settings.section == "highlight": ActionButton {
+        if Settings.picked-count > 0 && Settings.section == "highlight": ActionButton {
             text: @tr("Uninstall");
             kind: ButtonStyle.danger;
-            enabled: Settings.picked-count > 0 && !Settings.market-busy;
+            enabled: !Settings.market-busy;
             clicked => {
                 Settings.uninstall-picked();
             }
@@ -189,6 +164,20 @@ export component PluginsSection inherits VerticalLayout {
     if Settings.plugin.id == "": Installable {
         from-market: Settings.section != "hosting";
     }
+    // 不能移除的沒有事情可做，排在最後
+    if Settings.plugin.id == "" && Settings.core-plugins.length > 0: Subheading {
+        text: @tr("Core features");
+    }
+    if Settings.plugin.id == "" && Settings.core-plugins.length > 0: Card {
+        VerticalLayout {
+            for row[index] in Settings.core-plugins: VerticalLayout {
+                if index > 0: Divider { }
+                PluginLine {
+                    plugin: row;
+                }
+            }
+        }
+    }
 
     if Settings.plugin.id != "": HorizontalLayout {
         alignment: start;
@@ -214,12 +203,11 @@ export component PluginsSection inherits VerticalLayout {
         text: Settings.plugin.external ? @tr("{} on disk (installed from a marketplace)", Settings.plugin.size) : @tr("{} of source (built into the app, so it has no size of its own on disk)", Settings.plugin.size);
     }
     if Settings.plugin.id != "" && Settings.plugin.removable: HorizontalLayout {
-        alignment: start;
         spacing: 8px;
         ActionButton {
             text: Settings.plugin.external ? (Settings.plugin.enabled ? @tr("Disable") : @tr("Enable")) : Settings.plugin.enabled ? @tr("Remove") : @tr("Install");
             min-width: self.preferred-width;
-            kind: Settings.plugin.enabled ? ButtonStyle.danger : ButtonStyle.primary;
+            kind: !Settings.plugin.enabled ? ButtonStyle.primary : Settings.plugin.external ? ButtonStyle.normal : ButtonStyle.danger;
             clicked => {
                 Settings.set-plugin-enabled(Settings.plugin.id, !Settings.plugin.enabled);
             }
@@ -227,6 +215,19 @@ export component PluginsSection inherits VerticalLayout {
         Caption {
             text: Settings.plugin.enabled && !Settings.plugin.external ? @tr("Removing it takes it off the list and stops its screens and background work; install it again from “Available” when you need it.") : Settings.plugin.enabled ? @tr("Disabling it stops its screens and background work; you can turn it back on at any time.") : @tr("Disabled: its screens and background work do not run.");
             vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if Settings.plugin.external: MoreButton {
+            choices: [{ id: "reinstall", title: @tr("Reinstall") }, { id: "uninstall", title: @tr("Uninstall") }];
+            enabled: !Settings.market-busy;
+            y: (parent.height - self.height) / 2;
+            chosen(id) => {
+                if (id == "uninstall") {
+                    Settings.uninstall-plugin(Settings.plugin.id);
+                } else {
+                    Settings.install-plugin(Settings.plugin.spec);
+                }
+            }
         }
     }
     if Settings.plugin.id != "" && Settings.plugin-error != "": Caption {
@@ -255,32 +256,10 @@ export component PluginsSection inherits VerticalLayout {
         }
     }
     if Settings.plugin.id != "" && Settings.plugin.external: PluginLanguages { }
-    if Settings.plugin.id != "" && Settings.plugin.external: HorizontalLayout {
-        alignment: start;
-        spacing: 8px;
-        ActionButton {
-            text: @tr("Reinstall");
-            enabled: !Settings.market-busy;
-            clicked => {
-                Settings.install-plugin(Settings.plugin.spec);
-            }
-        }
-        ActionButton {
-            text: @tr("Uninstall");
-            kind: ButtonStyle.danger;
-            enabled: !Settings.market-busy;
-            clicked => {
-                Settings.uninstall-plugin(Settings.plugin.id);
-            }
-        }
-    }
     if Settings.plugin.id != "" && !Settings.plugin.removable: Caption {
         text: @tr("This is a basic feature and cannot be removed.");
     }
     if Settings.plugin.id != "" && Settings.plugin.has-settings: SettingCard {
         plugin: Settings.plugin.id;
-    }
-    if Settings.plugin.id != "" && !Settings.plugin.has-settings: Caption {
-        text: @tr("This extension has no settings.");
     }
 }

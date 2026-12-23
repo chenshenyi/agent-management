@@ -7,9 +7,10 @@ use slint::{ComponentHandle as _, SharedString};
 use super::super::Gui;
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, HitRow, Settings};
-use super::show;
+use super::{ADVANCED, show};
 use crate::actions::config;
 use crate::model::lookup::Hit;
+use crate::model::settings::SETTINGS;
 
 /// 照搜尋框的字重列；換層級、語言或裝了 plugin 時也要
 pub fn fill(gui: &Gui, window: &AppWindow) {
@@ -36,6 +37,8 @@ fn open(gui: &Gui, window: &AppWindow, hit: &HitRow) {
     let settings = window.global::<Settings<'_>>();
     if !hit.key.is_empty() {
         settings.set_layered(false);
+        let folded = SETTINGS.iter().any(|one| one.key == hit.key.as_str() && one.part() == ADVANCED);
+        settings.set_advanced(folded || settings.get_advanced());
         settings.set_found(hit.key.clone());
         settings.set_found_request(settings.get_found_request().wrapping_add(1));
     }

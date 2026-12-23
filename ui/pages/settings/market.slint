@@ -4,7 +4,7 @@ import { MarketRow, Settings } from "state.slint";
 import { Divider } from "row.slint";
 import { MoveMarket, OfferCard } from "offers.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, MoreButton } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 import { Body, Caption, Heading, Subheading, TextField } from "../../controls/field.slint";
 
@@ -37,19 +37,6 @@ component MarketLine inherits Rectangle {
                 overflow: elide;
             }
         }
-        ActionButton {
-            text: @tr("Update");
-            enabled: !Settings.market-busy && !root.market.gone;
-            y: (parent.height - self.height) / 2;
-            clicked => { Settings.update-market(root.market.name); }
-        }
-        ActionButton {
-            text: @tr("Remove");
-            kind: ButtonStyle.danger;
-            enabled: !Settings.market-busy;
-            y: (parent.height - self.height) / 2;
-            clicked => { Settings.remove-market(root.market.name); }
-        }
         Text {
             text: "›";
             color: Theme.tertiary;
@@ -60,6 +47,8 @@ component MarketLine inherits Rectangle {
 }
 
 export component MarketSection inherits VerticalLayout {
+    // 正在幫哪個市集填新的位置
+    property <string> moving;
     spacing: 8px;
     if Settings.market == "": Caption {
         text: @tr("A marketplace is a git repo with extensions. Before installing, you see each extension's safety level: data only, sandboxed, or fully trusted. Only add ones you trust.");
@@ -108,11 +97,17 @@ export component MarketSection inherits VerticalLayout {
             enabled: !Settings.market-busy && !Settings.market-gone;
             clicked => { Settings.update-market(Settings.market); }
         }
-        ActionButton {
-            text: @tr("Remove marketplace");
-            kind: ButtonStyle.danger;
+        MoreButton {
+            choices: [{ id: "move", title: @tr("Change location") }, { id: "remove", title: @tr("Remove marketplace") }];
             enabled: !Settings.market-busy;
-            clicked => { Settings.remove-market(Settings.market); }
+            y: (parent.height - self.height) / 2;
+            chosen(id) => {
+                if (id == "remove") {
+                    Settings.remove-market(Settings.market);
+                } else {
+                    root.moving = Settings.market;
+                }
+            }
         }
     }
     if Settings.market != "": Heading {
@@ -121,7 +116,7 @@ export component MarketSection inherits VerticalLayout {
     if Settings.market != "": Caption {
         text: Settings.market-url;
     }
-    if Settings.market != "": MoveMarket {
+    if Settings.market != "" && (Settings.market-gone || root.moving == Settings.market): MoveMarket {
         name: Settings.market;
         url: Settings.market-url;
         gone: Settings.market-gone;

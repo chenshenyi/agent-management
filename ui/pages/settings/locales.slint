@@ -12,7 +12,7 @@ import { DisabledPlugins, Installable } from "offers.slint";
 export component LocalesSection inherits VerticalLayout {
     spacing: Theme.space-s;
     Caption {
-        text: @tr("The language of the whole app, the command line included. English is built in; the others are data extensions that run no code; install them below.");
+        text: @tr("The language of the whole app, the command line included.");
     }
     Card {
         VerticalLayout {
@@ -28,6 +28,7 @@ export component LocalesSection inherits VerticalLayout {
                         Caption { text: row.code; }
                     }
                     PickButtons {
+                        title: row.title;
                         current: row.current;
                         removable: row.removable;
                         apply => { Settings.use-locale(row.id); }
@@ -92,7 +93,7 @@ export component PluginLanguages inherits Card {
             }
             ActionButton {
                 text: one.downloaded ? @tr("Remove") : @tr("Download");
-                kind: one.downloaded ? ButtonStyle.danger : ButtonStyle.normal;
+                kind: one.downloaded ? ButtonStyle.ghost : ButtonStyle.normal;
                 clicked => { Settings.set-translation(one.code, !one.downloaded); }
             }
         }

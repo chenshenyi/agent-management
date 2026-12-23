@@ -173,6 +173,9 @@ export global Settings {
     // 全部設定在同一份清單，畫面挑要顯示的：切分頁時沒儲存的改動還在
     in-out property <[SettingRow]> rows;
     in property <[PartRow]> parts;
+    // 「進階」那一節展開著；收著時標題寫裡面有幾個不是預設的
+    in-out property <bool> advanced;
+    in property <int> advanced-changed;
     in property <[PageRow]> pages;
     // 目前的分頁（`pages` 的 id）
     in property <string> section: "run";

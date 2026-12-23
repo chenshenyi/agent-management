@@ -230,8 +230,9 @@ impl Git {
         }
     }
 
-    /// 訊息框下面的按鈕：平常是 commit、推送、拉取；停在一半的合併時換成繼續與放棄
-    fn commands(&self, target: &Target, can_commit: bool) -> (Vec<Action>, String) {
+    /// 訊息框下面的按鈕：平常是 commit，有東西要推送、拉取時才多那兩顆；停在一半的合併時換成繼續與放棄。
+    /// 第二個是收進「⋯」的，包括現在沒事做的推送與拉取
+    fn commands(&self, target: &Target, can_commit: bool) -> (Vec<Action>, Vec<Action>, String) {
         let top = target.top.as_deref().unwrap_or(&target.directory);
         let busy = self.network.busy().is_some();
         let found = sync::upstream(top);
@@ -242,20 +243,24 @@ impl Git {
                 (Action { disabled: busy, ..button("continue", tr("Continue rebase"), "") }, tr("Abort rebase…"))
             }
             None => {
+                // 沒有上游的分支還沒推送過
+                let unpushed = found.track.is_none();
                 let track = found.track.unwrap_or_default();
                 let titled = |name: &str, arrow: char, count: u32| {
                     if count == 0 { name.to_owned() } else { format!("{name} {arrow}{count}") }
                 };
                 let disabled = busy || found.branch.is_empty();
-                let commands = vec![
-                    commit,
-                    Action { disabled, ..button("push", &titled(tr("Push"), '↑', track.ahead), "") },
-                    Action { disabled, ..button("pull", &titled(tr("Pull"), '↓', track.behind), "") },
-                ];
-                return (commands, found.branch);
+                let push = Action { disabled, ..button("push", &titled(tr("Push"), '↑', track.ahead), "") };
+                let pull = Action { disabled, ..button("pull", &titled(tr("Pull"), '↓', track.behind), "") };
+                let mut commands = vec![commit];
+                let mut idle = self.more();
+                for (needed, one) in [(unpushed || track.ahead > 0, push), (track.behind > 0, pull)] {
+                    if needed { commands.push(one) } else { idle.push(one) }
+                }
+                return (commands, idle, found.branch);
             }
         };
-        (vec![first, Action { disabled: busy, ..button("ask-abort", label, "") }], found.branch)
+        (vec![first, Action { disabled: busy, ..button("ask-abort", label, "") }], self.more(), found.branch)
     }
 
     /// 目前整個分頁的內容
@@ -294,7 +299,7 @@ impl Git {
             lines.push(tr("An agent is working in this repo; make sure it is done before you commit").to_owned());
         }
         let can_commit = overview.changes.iter().any(|one| one.staged.is_some()) && !self.message.trim().is_empty();
-        let (commands, branch) = self.commands(target, can_commit);
+        let (commands, more, branch) = self.commands(target, can_commit);
         lines.insert(0, trf!("Branch {branch}", branch));
         let field = Field {
             id: "message".to_owned(),
@@ -304,14 +309,14 @@ impl Git {
             replace: replace.is_some(),
             ..Field::default()
         };
-        notices.retain(|one| !one.is_empty());
         Ok(Response {
             rows,
             lower,
             split: if self.saved.split == 0 { 55 } else { self.saved.split },
             lines,
-            message: notices.join("\n"),
-            toggles: self.toggles(target),
+            message: notices.into_iter().filter(|one| !one.is_empty()).collect::<Vec<_>>().join("\n"),
+            corner: self.assistants(target),
+            more,
             fields: vec![field],
             commands,
             show: done.show,
@@ -324,19 +329,17 @@ impl Git {
         })
     }
 
-    fn toggles(&self, target: &Target) -> Vec<Action> {
-        let mut found = vec![
-            Action {
-                checked: false,
-                ..button(
-                    "tree",
-                    if self.saved.tree { tr("Show as list") } else { tr("Show as tree") },
-                    if self.saved.tree { "list" } else { "tree" },
-                )
-            },
-            button("remote", tr("Open remote on the web"), "external"),
-            button("refresh", tr("Refresh"), "refresh"),
-        ];
+    fn more(&self) -> Vec<Action> {
+        vec![
+            button("tree", if self.saved.tree { tr("Show as list") } else { tr("Show as tree") }, ""),
+            button("remote", tr("Open remote on the web"), ""),
+            button("refresh", tr("Refresh"), ""),
+        ]
+    }
+
+    /// 請 AI 寫訊息、看改動
+    fn assistants(&self, target: &Target) -> Vec<Action> {
+        let mut found = Vec::new();
         if self.context.enabled("ai-commit") {
             let busy = self.writing.busy().is_some();
             found.push(Action {

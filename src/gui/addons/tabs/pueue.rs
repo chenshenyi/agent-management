@@ -198,12 +198,12 @@ impl Queue {
                 count = board.parallel
             )
         };
-        let mut footer = vec![button("parallel", tr("At a time…"), "")];
-        footer.push(if board.paused { button("resume", tr("Resume"), "") } else { button("pause", tr("Pause"), "") });
+        let footer = if board.paused { button("resume", tr("Resume"), "") } else { button("pause", tr("Pause"), "") };
+        let mut more = vec![button("parallel", tr("At a time…"), "")];
         if tasks.iter().any(|one| one.phase.ended()) {
-            footer.push(button("clear", tr("Clear ended"), ""));
+            more.push(button("clear", tr("Clear ended"), ""));
         }
-        Response { rows: rows.collect(), lines: vec![state], footer, ..Response::default() }
+        Response { rows: rows.collect(), lines: vec![state], footer: vec![footer], more, ..Response::default() }
     }
 
     fn show(&self) -> Outcome<Response> {
@@ -283,12 +283,14 @@ mod tests {
         ];
         assert_eq!(rows, expected);
         assert_eq!(shown.lines, ["1 running, 2 waiting; at most 1 at a time"]);
-        let ids = |response: &am_plugin::Response| response.footer.iter().map(|one| one.id.clone()).collect::<Vec<_>>();
-        assert_eq!(ids(&shown), ["parallel", "pause", "clear"]);
+        let ids = |response: &am_plugin::Response| {
+            response.footer.iter().chain(&response.more).map(|one| one.id.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(ids(&shown), ["pause", "parallel", "clear"]);
         assert!(shown.rows[0].buttons[0].id == "stop" && shown.rows[4].buttons.is_empty());
 
         board.paused = true;
         board.tasks.clear();
-        assert_eq!(ids(&queue.list(&board, at(0))), ["parallel", "resume"]);
+        assert_eq!(ids(&queue.list(&board, at(0))), ["resume", "parallel"]);
     }
 }

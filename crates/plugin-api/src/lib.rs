@@ -90,6 +90,8 @@ pub struct Response {
     pub toggles: Vec<Action>,
     /// 分頁：`lines` 那一行右邊（結果的右上角）的圖示按鈕
     pub corner: Vec<Action>,
+    /// 分頁：不常用的動作，收在一顆「⋯」裡（`disabled` 的不列）；第一個欄位是單行輸入框時在它右邊，不然跟 `corner` 同一行
+    pub more: Vec<Action>,
     /// 分頁：主輸入框之外的欄位（取代成、只找哪些檔案…）；打字送 `set:<id>`＋`input`，Enter 送 `submit:<id>`
     pub fields: Vec<Field>,
     /// 請主程式問使用者要不要做；同意就送 `action`（帶 `item`），不同意什麼都不送

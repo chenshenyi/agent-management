@@ -55,9 +55,9 @@ fn everything_the_old_search_tab_did_still_works() {
 
     // 沒有條件：只有欄位與開關
     let first = ask(&mut plugin, &directory, None, None, None);
-    assert_eq!(first.fields.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["query", "replacement"]);
+    assert_eq!(first.fields.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["query"]);
     assert!(first.fields[0].inner.iter().any(|one| one.id == "regex") && first.rows.is_empty());
-    assert!(first.corner.is_empty() && first.fields[1].buttons.iter().all(|one| one.disabled));
+    assert_eq!(first.corner, []);
 
     // 打字不搜，Enter 才搜；大小寫不分，結果平行列出
     ask(&mut plugin, &directory, Some("set:query"), None, Some("needle"));
@@ -88,8 +88,14 @@ fn everything_the_old_search_tab_did_still_works() {
     let opened = ask(&mut plugin, &directory, None, Some("m:src/a.rs:1"), None);
     assert_eq!(opened.open.map(|one| (one.path, one.line)), Some(("src/a.rs".to_owned(), 1)));
 
-    // 進階欄位只在打開時出現
-    assert_eq!(ask(&mut plugin, &directory, Some("advanced"), None, None).fields.len(), 4);
+    // 其他欄位只在打開時出現；裡面有字就一直露著，也不能收
+    let unfolded = ask(&mut plugin, &directory, Some("advanced"), None, None);
+    assert_eq!(unfolded.fields.len(), 4);
+    assert!(unfolded.toggles[0].checked && !unfolded.toggles[0].disabled);
+    ask(&mut plugin, &directory, Some("advanced"), None, None);
+    let filled = ask(&mut plugin, &directory, Some("set:exclude"), None, Some("docs/"));
+    assert!(filled.fields.len() == 4 && filled.toggles[0].disabled);
+    assert_eq!(ask(&mut plugin, &directory, Some("set:exclude"), None, Some("")).fields.len(), 1);
 
     // 取代：預覽要使用者確認，確認才寫；預覽的文字有數量
     ask(&mut plugin, &directory, Some("set:replacement"), None, Some("thread"));

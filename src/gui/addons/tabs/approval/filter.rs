@@ -86,7 +86,10 @@ impl Filter {
             option("state:pending".into(), counted(tr("Pending"), pending), "state".into(), !self.handled),
             option("state:handled".into(), tr("Handled").into(), "state".into(), self.handled),
         ];
-        for (line, services) in SERVICES.chunks(PER_LINE).enumerate() {
+        // 沒有項目的不列；篩著的要留著才關得掉
+        let listed: Vec<_> =
+            SERVICES.iter().filter(|one| self.services.contains(one.id) || self.count(items, one.id) > 0).collect();
+        for (line, services) in listed.chunks(PER_LINE).enumerate() {
             found.extend(services.iter().map(|service| {
                 let title = counted(service.label.tr(), self.count(items, service.id));
                 let on = self.services.contains(service.id);
@@ -163,17 +166,14 @@ mod tests {
         };
         let titles = |chosen: &Filter| chosen.options(&all).into_iter().map(|one| one.title).collect::<Vec<_>>();
         assert_eq!(shown(&filter), ["github:pr", "github:merge", "github:issue", "jira:issue"]);
-        assert_eq!(
-            titles(&filter),
-            ["Pending 4", "Handled", "GitHub 3", "GitLab", "Jira 1", "Git", "Acceptance", "Proposal"]
-        );
+        assert_eq!(titles(&filter), ["Pending 4", "Handled", "GitHub 3", "Jira 1"]);
 
         // 一次只長出一層
         filter.toggle("service:github");
-        assert_eq!(titles(&filter)[8..], ["PR 2", "Issue 1", "Release"]);
+        assert_eq!(titles(&filter)[4..], ["PR 2", "Issue 1", "Release"]);
         filter.toggle("group:github/pr");
         assert_eq!(shown(&filter), ["github:pr", "github:merge"]);
-        assert_eq!(titles(&filter)[11..13], ["Open PR 1", "PR comment"]);
+        assert_eq!(titles(&filter)[7..9], ["Open PR 1", "PR comment"]);
         filter.toggle("kind:github:merge");
         assert_eq!(shown(&filter), ["github:merge"]);
         // 選了 PR 的細項，不影響同時選的另一組
@@ -194,8 +194,9 @@ mod tests {
         assert_eq!(shown(&filter).len(), 4);
         // 只有一種的不展開
         filter.toggle("service:git");
-        assert_eq!(titles(&filter).len(), 8);
+        assert_eq!(titles(&filter), ["Pending 4", "Handled", "GitHub 3", "Jira 1", "Git"]);
         filter.toggle("service:git");
+        assert_eq!(titles(&filter).len(), 4);
         filter.toggle("state:handled");
         assert_eq!(shown(&filter), ["git:push"]);
         assert!(!filter.toggle("nonsense"));

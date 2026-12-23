@@ -1,7 +1,7 @@
 import { SettingRow, Settings } from "state.slint";
 import { Theme } from "../../theme.slint";
 import { Card } from "../../controls/card.slint";
-import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, IconButton, MoreButton } from "../../controls/button.slint";
 import { Body, Caption, TextArea, TextField } from "../../controls/field.slint";
 import { Select } from "../../controls/select.slint";
 
@@ -11,20 +11,14 @@ export component Divider inherits Rectangle {
     background: Theme.separator;
 }
 
-// 主題、語系一列右邊的按鈕。兩種狀態的「套用」一樣寬，每一列的「解除安裝」才會對齊
+// 主題、語系一列右邊的按鈕：套用，解除安裝收在「⋯」。兩種狀態一樣寬，每一列才會對齊
 export component PickButtons inherits HorizontalLayout {
+    in property <string> title;
     in property <bool> current;
     in property <bool> removable;
     callback apply();
     callback uninstall();
-    spacing: Theme.space-m;
-    if root.removable: ActionButton {
-        text: @tr("Uninstall");
-        kind: ButtonStyle.danger;
-        enabled: !Settings.market-busy;
-        y: (parent.height - self.height) / 2;
-        clicked => { root.uninstall(); }
-    }
+    spacing: Theme.space-s;
     Rectangle {
         width: max(in-use.preferred-width, use.preferred-width);
         // 只用來量寬度
@@ -39,15 +33,22 @@ export component PickButtons inherits HorizontalLayout {
         ActionButton {
             width: parent.width;
             text: root.current ? @tr("In use") : @tr("Apply");
-            kind: root.current ? ButtonStyle.ghost : ButtonStyle.primary;
+            kind: root.current ? ButtonStyle.ghost : ButtonStyle.normal;
             enabled: !root.current;
             y: (parent.height - self.height) / 2;
             clicked => { root.apply(); }
         }
     }
+    MoreButton {
+        about: root.title;
+        choices: root.removable ? [{ id: "uninstall", title: @tr("Uninstall") }] : [];
+        enabled: !Settings.market-busy;
+        y: (parent.height - self.height) / 2;
+        chosen => { root.uninstall(); }
+    }
 }
 
-// 一列：左邊名稱與說明，右邊控制項與「預設」
+// 一列：左邊名稱與說明，右邊控制項與還原
 export component SettingLine inherits Rectangle {
     in property <SettingRow> setting;
     callback edited-text(string);
@@ -152,14 +153,16 @@ export component SettingLine inherits Rectangle {
                 Settings.pick-app(root.setting.key);
             }
         }
-        ActionButton {
-            text: Settings.folder != "" ? @tr("Inherit again") : @tr("default");
-            min-width: max(64px, self.preferred-width);
-            kind: ButtonStyle.ghost;
-            enabled: (Settings.folder != "" ? root.setting.own : !root.setting.is-default) && !root.setting.reset;
-            y: (parent.height - self.height) / 2;
-            clicked => {
-                Settings.reset(root.setting.key);
+        // 改過才有得還原；位置一直留著，出現時欄位不會移動
+        Rectangle {
+            width: Theme.control-compact;
+            if (Settings.folder != "" ? root.setting.own : !root.setting.is-default) && !root.setting.reset: IconButton {
+                icon: @image-url("../../icons/undo.svg");
+                label: Settings.folder != "" ? @tr("Inherit again") : @tr("Back to the default");
+                y: (parent.height - self.height) / 2;
+                clicked => {
+                    Settings.reset(root.setting.key);
+                }
             }
         }
     }

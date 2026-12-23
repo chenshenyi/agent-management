@@ -48,6 +48,18 @@ pub(super) struct Options {
     pub(super) tree: bool,
 }
 
+impl Options {
+    /// 搜尋字以外的欄位有內容，會影響結果
+    fn filled(&self) -> bool {
+        [&self.replacement, &self.include, &self.exclude].iter().any(|text| !text.is_empty())
+    }
+
+    /// 搜尋字以外的欄位露在外面
+    fn expanded(&self) -> bool {
+        self.advanced || self.filled()
+    }
+}
+
 /// 跑著的（或跑完的）一次搜尋；執行緒把結果放進來，分頁每次被問就看一眼
 #[derive(Debug, Default)]
 struct Run {
@@ -338,6 +350,7 @@ impl Plugin for Search {
         };
         Ok(Response {
             rows: view::rows(self),
+            toggles: view::toggles(self),
             corner: view::corner(self),
             fields: view::fields(self),
             lines: view::lines(self),

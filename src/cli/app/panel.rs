@@ -8,7 +8,7 @@ use clap::builder::PossibleValuesParser;
 
 use crate::actions::Context;
 use crate::actions::plugins as installer;
-use crate::model::panel::{Command, DisplayItem, GitSection, JumpTo, ListStyle, Panel, Side, Tab};
+use crate::model::panel::{Command, DisplayItem, Fold, GitSection, JumpTo, ListStyle, Panel, Side, Tab};
 use crate::model::plugins;
 use crate::model::settings::page_ids;
 use am_core::locale::tr;
@@ -107,6 +107,11 @@ pub enum Ui {
     },
     /// Show all of a long message you sent (`--collapse` shows the beginning)
     Message {
+        #[arg(long)]
+        collapse: bool,
+    },
+    /// Open the settings with the advanced part of “Background runs” showing (`--collapse` hides it)
+    Advanced {
         #[arg(long)]
         collapse: bool,
     },
@@ -225,11 +230,12 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::ChangesView { view } => Command::ChangesView { view },
         Ui::Split { percent } => Command::Split { percent },
         Ui::Section { section, collapse } => Command::Section { section, open: !collapse },
-        Ui::Queue { collapse } => Command::Queue { open: !collapse },
-        Ui::Message { collapse } => Command::Message { open: !collapse },
-        Ui::Tasks { collapse } => Command::Tasks { open: !collapse },
+        Ui::Queue { collapse } => Command::Queue(Fold { open: !collapse }),
+        Ui::Message { collapse } => Command::Message(Fold { open: !collapse }),
+        Ui::Advanced { collapse } => Command::Advanced(Fold { open: !collapse }),
+        Ui::Tasks { collapse } => Command::Tasks(Fold { open: !collapse }),
         Ui::Context => Command::Context,
-        Ui::Comments { collapse } => Command::Comments { open: !collapse },
+        Ui::Comments { collapse } => Command::Comments(Fold { open: !collapse }),
         Ui::Source { off } => Command::Source { on: !off },
         Ui::Wrap { off } => Command::Wrap { on: !off },
         Ui::Display { item, hide } => Command::Display { item, show: !hide },

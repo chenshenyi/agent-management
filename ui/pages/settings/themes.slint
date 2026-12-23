@@ -25,7 +25,7 @@ component Swatches inherits HorizontalLayout {
 export component ThemesSection inherits VerticalLayout {
     spacing: Theme.space-s;
     Caption {
-        text: @tr("A theme changes every color (syntax highlighting too). It has a dark and a light set, which follow the system. Themes are data extensions that run no code; install them below.");
+        text: @tr("A theme changes every color, syntax highlighting included. Dark and light follow the system.");
     }
     Card {
         VerticalLayout {
@@ -50,6 +50,7 @@ export component ThemesSection inherits VerticalLayout {
                         }
                     }
                     PickButtons {
+                        title: row.title;
                         current: row.current;
                         removable: row.removable;
                         apply => { Settings.use-theme(row.id); }

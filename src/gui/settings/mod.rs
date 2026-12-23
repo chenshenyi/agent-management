@@ -29,6 +29,8 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 
 const PAGE_SETTINGS: i32 = 1;
+/// 平常收著的那一節（`model::settings::PARTS` 的代號）
+const ADVANCED: &str = "advanced";
 
 /// 匯入的資料夾；改了馬上生效
 fn fill_workspace(gui: &Gui, window: &AppWindow) -> Outcome {
@@ -52,6 +54,8 @@ fn fill_rows(gui: &Gui, window: &AppWindow) -> Outcome {
     let settings = window.global::<Settings<'_>>();
     // 改在原本的列上：剛點進去的欄位才不會因為上一欄存檔而失去焦點
     let all = rows::all(&found, folder.as_deref(), &context.local.home);
+    let changed = all.iter().filter(|row| row.part == ADVANCED && !row.is_default).count();
+    settings.set_advanced_changed(i32::try_from(changed).unwrap_or_default());
     sync(&settings.get_rows(), all, PartialEq::eq, |rows| settings.set_rows(rows));
     settings.set_unknown(config::unknown_lines(&context, &found).join("\n").into());
     if !found.problems.is_empty() {
@@ -72,6 +76,14 @@ pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
     claude::fill(gui, window);
     restart::show(gui);
     fill_workspace(gui, window)
+}
+
+/// 打開「背景執行」，展開或收起進階那一節
+pub fn show_advanced(gui: &Gui, open: bool) {
+    show(gui, None, Some("run"), None, None);
+    if let Some(window) = gui.window.upgrade() {
+        window.global::<Settings<'_>>().set_advanced(open);
+    }
 }
 
 /// 打開設定頁。`section` 是分頁（不給維持上次的）；帶 `directory` 改那個資料夾的設定，

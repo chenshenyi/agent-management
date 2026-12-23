@@ -133,6 +133,9 @@ fn pushing_and_pulling_run_in_the_background() {
     let buttons = |response: &Response| -> Vec<(String, bool)> {
         response.commands.iter().map(|one| (one.title.clone(), one.disabled)).collect()
     };
+    let idle = |response: &Response| -> Vec<String> {
+        response.more.iter().map(|one| one.id.clone()).filter(|id| id == "push" || id == "pull").collect()
+    };
     let settle = |tab: &mut Git, action: &str| {
         let mut found = ask(tab, &directory, Some(action), None, None);
         for _ in 0..400 {
@@ -147,17 +150,19 @@ fn pushing_and_pulling_run_in_the_background() {
     };
 
     ask(&mut plugin, &directory, Some("set:message"), None, Some("寫到一半"));
+    // 還沒推送過：推送露在外面，拉取收在「⋯」
+    let fresh = ask(&mut plugin, &directory, None, None, None);
+    assert_eq!((buttons(&fresh).len(), idle(&fresh)), (2, vec!["pull".to_owned()]));
     let pushed = settle(&mut plugin, "push");
+    assert_eq!((buttons(&pushed).len(), idle(&pushed).len()), (1, 2), "nothing to push or pull");
     assert_eq!((pushed.lines[1].as_str(), pushed.message.as_str()), ("Pushed main", ""));
     // 推送不會清掉寫到一半的訊息
     assert!(pushed.reload && !pushed.fields[0].replace);
     assert_eq!(pushed.fields[0].value, "寫到一半");
     commit("two");
     let ahead = ask(&mut plugin, &directory, None, None, None);
-    assert_eq!(
-        buttons(&ahead),
-        [("Commit".to_owned(), true), ("Push ↑1".to_owned(), false), ("Pull".to_owned(), false)]
-    );
+    assert_eq!(buttons(&ahead), [("Commit".to_owned(), true), ("Push ↑1".to_owned(), false)]);
+    assert_eq!(idle(&ahead), ["pull"]);
 
     git(&directory, &["checkout", "-q", "-b", "other", "HEAD~1"]);
     commit("three");
@@ -168,5 +173,5 @@ fn pushing_and_pulling_run_in_the_background() {
     let asked = ask(&mut plugin, &directory, Some("ask-abort"), None, None);
     assert_eq!(asked.confirm.map(|one| one.action), Some("abort".to_owned()));
     let back = settle(&mut plugin, "abort");
-    assert_eq!((back.commands.len(), ids(&back)), (3, Vec::new()));
+    assert_eq!((back.commands.len(), ids(&back)), (2, Vec::new()));
 }
