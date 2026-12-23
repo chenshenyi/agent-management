@@ -19,6 +19,8 @@ const MESSAGE_CHARS: usize = 4000;
 /// 一個回合：從送出訊息那一刻到下一則訊息（最後一回合到現在）之間，工作目錄的改動
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Turn {
+    /// 第幾份快照（從 1 起），還原時用它指定
+    pub number: usize,
     /// 檢視改動用的 commit（用 `show` 看）；這一回合沒有改動時是 `None`
     pub changes: Option<String>,
     /// 標題、完整訊息與送出的相對時間放在這裡（hash 是 `changes` 的）
@@ -38,7 +40,7 @@ pub fn take(context: &Context, session: &Session, prompt: &str) {
     drop(snapshot::take(&top, &scratch(context), &session.id, &format!("{subject}\n\n{body}")));
 }
 
-fn scratch(context: &Context) -> PathBuf {
+pub fn scratch(context: &Context) -> PathBuf {
     context.local.cache().join("snapshots")
 }
 
@@ -72,6 +74,7 @@ pub fn turns(context: &Context, session: &Session) -> Outcome<Vec<Turn>> {
         let subject = one.message.lines().next().unwrap_or_default().to_owned();
         let message = one.message.split_once("\n\n").map_or_else(String::new, |(_, rest)| rest.to_owned());
         turns.push(Turn {
+            number: index.saturating_add(1),
             commit: Commit {
                 hash: changes.clone().unwrap_or_default(),
                 short: changes.as_deref().unwrap_or_default().chars().take(7).collect(),

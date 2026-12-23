@@ -77,7 +77,7 @@ pub fn remember(context: &Context, id: &str, window: u64) {
     drop(fs::write(context.store.state_directory(id).join(WINDOW), window.to_string()));
 }
 
-fn require_conversation(context: &Context, session: &Session) -> Outcome {
+pub fn require_conversation(context: &Context, session: &Session) -> Outcome {
     if claude::conversation_exists(&context.local.home, &session.id) {
         return Ok(());
     }

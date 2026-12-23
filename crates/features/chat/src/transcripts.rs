@@ -8,6 +8,9 @@ use std::time::SystemTime;
 
 use serde_json::Value;
 
+use crate::goal::{CLEAR, GOAL};
+use crate::turns::tagged;
+
 /// 每個紀錄檔只讀開頭這麼多位元組來找標題，檔案可以有幾十 MB
 const HEAD_BYTES: u64 = 256 * 1024;
 /// 找最後一則回覆時只讀結尾這麼多位元組
@@ -41,7 +44,12 @@ fn message_text(message: &Value) -> Option<String> {
     }
 }
 
-/// 開頭裡第一則使用者打的訊息：`(工作目錄, 標題)`。系統加的（`isMeta`、指令標籤、Caveat）不算
+/// 設定目標的那一則的條件；對話可以只用目標開頭
+fn goal_condition(text: &str) -> Option<&str> {
+    (tagged(text, "command-name")? == GOAL).then(|| tagged(text, "command-args"))?.filter(|one| *one != CLEAR)
+}
+
+/// 開頭裡第一則使用者打的訊息：`(工作目錄, 標題)`。系統加的（`isMeta`、指令標籤、Caveat）不算，設定目標的用條件當標題
 #[must_use]
 pub fn summarize(head: &str) -> Option<(String, String)> {
     head.lines().find_map(|line| {
@@ -50,7 +58,8 @@ pub fn summarize(head: &str) -> Option<(String, String)> {
             return None;
         }
         let text = message_text(entry.get("message")?)?;
-        let first = text.lines().map(str::trim).find(|one| !one.is_empty())?;
+        let typed = goal_condition(&text).unwrap_or(&text);
+        let first = typed.lines().map(str::trim).find(|one| !one.is_empty())?;
         if first.starts_with('<') || first.starts_with("Caveat:") {
             return None;
         }
@@ -189,6 +198,18 @@ mod tests {
         );
         assert_eq!(summarize(head), Some(("/w".to_owned(), "幫我看看".to_owned())));
         assert_eq!(summarize("{\"type\":\"mode\"}\n"), None);
+    }
+
+    #[test]
+    fn a_conversation_that_starts_with_a_goal_is_titled_by_its_condition() {
+        let goal = |condition: &str| {
+            format!(
+                "{{\"type\":\"user\",\"cwd\":\"/w\",\"message\":{{\"content\":\"<command-name>/goal</command-name><command-args>{condition}</command-args>\"}}}}\n"
+            )
+        };
+        assert_eq!(summarize(&goal("tests pass")), Some(("/w".to_owned(), "tests pass".to_owned())));
+        assert_eq!(summarize(&goal("clear")), None);
+        assert_eq!(summarize(&goal("")), None);
     }
 
     #[test]

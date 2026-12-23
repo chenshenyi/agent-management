@@ -31,7 +31,7 @@ include!("tabs.rs");
 // 對話頁上的
 include!("conversation.rs");
 
-pub const PLUGINS: [Plugin; 37] = [
+pub const PLUGINS: [Plugin; 39] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -46,7 +46,8 @@ pub const PLUGINS: [Plugin; 37] = [
             "src/actions/session/approval.rs",
             "crates/features/chat/src/approval.rs",
             "crates/features/chat/src/transcripts.rs",
-            "crates/features/chat/src/turns.rs",
+            "crates/features/chat/src/turns/mod.rs",
+            "crates/features/chat/src/turns/ending.rs",
             "src/model/session/marks.rs",
             "src/model/background.rs",
             "src/actions/session/deliver.rs",
@@ -57,6 +58,8 @@ pub const PLUGINS: [Plugin; 37] = [
             "src/actions/conversation/allowed.rs",
             "src/actions/conversation/modes.rs",
             "src/actions/conversation/plan.rs",
+            "src/actions/conversation/branch.rs",
+            "src/gui/dialogs/conversation/branch.rs",
             "src/cli/conversation.rs",
             "crates/features/chat/src/activity.rs",
             "crates/features/chat/src/export.rs",
@@ -209,6 +212,8 @@ pub const PLUGINS: [Plugin; 37] = [
         ],
     ),
     CONTEXT,
+    GOAL,
+    ASIDE,
     SEARCH,
     GIT,
     AI_COMMIT,

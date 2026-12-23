@@ -24,6 +24,9 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 設定的「可以直接做的事」：列出、加、刪規則 | `allowed list`、`allowed add <規則> [--dir]`（Claude Code 裡執行的指令不能用）、`allowed rm <規則> [--dir]` | `{<資料夾>: [規則]}` |
 | 只規劃時寫好的計畫，與「照這個做」 | `plan <id>`、`plan <id> --approve`（後者在 Claude Code 裡不能用） | 計畫全文；`--approve` 是 `{id, launch}` |
 | 回覆 | `send <id> <任務> [--attach <檔案>…]` | `{id, launch}`；附件以絕對路徑接在任務後面 |
+| 送出時加的完成條件、目標卡片與「放棄目標」（`goal` plugin） | `goal <id>`、`goal <id> <條件> [--message <先送的訊息>]`、`goal <id> --clear`（執行中會先停） | `{condition, rounds, met, reason}` 或 null；設定是 `{id, launch}` |
+| 旁問（`aside` plugin；用一次額度） | `aside <id> <問題>` | 答案的文字 |
+| session 右鍵「分支對話…」 | `branch <id> [--title <標題>] [--worktree <分支>]` | `{id, title, directory}` |
 | 執行中送出的訊息排隊：編輯、拿掉或合併幾則、換順序（省略 `--before` 是移到最後）、照這個順序接著送（在終端機接手後暫停的也是用它放行） | `queue <id> [--edit <n> --text <文字>] [--remove <n,…>] [--merge <n,…>] [--move <n,…> [--before <n>]] [--run]` | `{id, queued: [{prompt, attachments}], held}`（`held` 是暫停中） |
 | 排隊清單展開、收成一行 | `ui queue [--collapse]` | |
 | 在終端機查看／停止（開在終端機的也能結束，等於「結束終端機，在這裡接手」）／移除（連同快照） | `open <id> [--stop]`、`stop <id>`、`rm <id>` | |
@@ -34,7 +37,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 從斷掉的地方接著做（狀態是「中斷」時） | `continue <id>` | `{id, launch}` |
 | 歷史對話、接續 | `history [--dir] [-n]`、`adopt <id> [--dir] [--title]`、`forget <id> [--dir]`（移到垃圾桶） | `history`：`[{id, title, preview, modified, managed}]`；`adopt`：`{id, title}` |
 | 改 session 標題（側欄右鍵「重新命名」） | `rename <id> <標題>` | `{id, title}` |
-| 每次送出訊息前的快照（git 裡的 `refs/agent-management/<id>/`）與每一回合的改動；有改動的回合給 commit，用 `git show <hash>` 看 | `snapshots <id>` | `[{changes, title, message, when}]` |
+| 每次送出訊息前的快照（git 裡的 `refs/agent-management/<id>/`）與每一回合的改動；有改動的回合給 commit，用 `git show <hash>` 看 | `snapshots <id>` | `[{number, changes, title, message, when}]` |
+| 快照旁的「還原到這則訊息之前」：不帶 `--apply` 只列出會變的檔案 | `restore <id> <number> [--apply]` | `{title, files: [{path, change}], restored}`（`change` 是 `changed`、`returned`、`deleted`） |
 | 這個 session 自己的模型、effort、權限模式與輸出風格（輸入區的模型標籤；空字串清掉、改回設定；不帶旗標只列出；Claude Code 裡執行的指令不能改 `--mode`） | `options <id> [--model <名稱>] [--effort <等級>] [--mode <權限模式>] [--style <輸出風格>]` | `{id, model, effort, mode, own_model, own_effort, own_mode, style}` |
 | 新增 worktree | `worktree add <repo> <分支> [--base] [--parent]` | `{path, notes}`（`notes` 是準備步驟沒做到的事） |
 | 設定「Worktree」分頁的「清理」：列出已合併、沒有未 commit 改動、一段時間沒動過的，移除選到的 | `worktree clean [--days <n>] [--dir <資料夾>]`、`worktree clean <路徑>… --apply` | `[{path, branch, into, active, lines}]`；移除是 `{removed, problems}`，有沒移除成功的結束碼 3 |

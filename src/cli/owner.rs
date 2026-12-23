@@ -45,7 +45,7 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         | Action::Quick(Quick::Keep { .. }) => return Vec::new(),
         Action::History { .. } | Action::Forget { .. } | Action::Adopt { .. } => "past",
         Action::Report { .. } => "pick",
-        Action::Snapshots { .. } => "snapshots",
+        Action::Snapshots { .. } | Action::Restore { .. } => "snapshots",
         Action::Comment(_) => "comments",
         Action::Todo(_) => "todo",
         Action::Quick(_) => "quick",

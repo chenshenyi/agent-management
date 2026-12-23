@@ -5,12 +5,12 @@ use std::thread;
 
 use slint::{ComponentHandle as _, ModelRc, SharedString};
 
-use super::super::Gui;
-use super::super::main::events::{announce, selected_session, with_session};
-use super::super::main::view::list;
-use super::super::ui::{AppWindow, ContextRow, DialogKind, Dialogs, Insight};
-use super::{check, close, open};
+use super::super::{check, close, open};
 use crate::actions::conversation::context::{amount, breakdown, category, compact, current};
+use crate::gui::Gui;
+use crate::gui::main::events::{announce, selected_session, with_session};
+use crate::gui::main::view::list;
+use crate::gui::ui::{AppWindow, ContextRow, DialogKind, Dialogs, Insight};
 use am_chat::context::Breakdown;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
@@ -83,11 +83,4 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         }
         with_session(&target, tr("Sending…"), move |context, one| compact(context, one, &keep), announce);
     });
-}
-
-/// plugin 移除，或選到別的 session 時收掉：不然會壓縮到另一段對話
-pub fn leave(window: &AppWindow) {
-    if window.global::<Dialogs<'_>>().get_kind() == DialogKind::Context {
-        close(window);
-    }
 }

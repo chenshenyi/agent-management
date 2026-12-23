@@ -6,6 +6,8 @@ import { Card } from "../../controls/card.slint";
 import { Attach, AttachBar } from "../../controls/attach.slint";
 import { Completion, CompletionList } from "../../controls/completion.slint";
 import { Quote } from "../../controls/quote.slint";
+import { Aside } from "../../dialogs/conversation/aside.slint";
+import { GoalCard, GoalField, Goals } from "goal.slint";
 import { AskCard } from "ask.slint";
 import { ModelChip } from "model.slint";
 import { Markdown, Reply } from "markdown.slint";
@@ -119,6 +121,12 @@ export component DetailPane inherits Rectangle {
         }
     }
 
+    function submit() {
+        if (root.open && !root.sending && root.written) {
+            root.send(follow-up.text);
+        }
+    }
+
     // 把引用接到輸入框後面
     public function append(added: string) {
         follow-up.draft(Quote.appended(follow-up.text, added));
@@ -141,6 +149,8 @@ export component DetailPane inherits Rectangle {
     // 開在終端機時不能送；背景執行中送的會排隊
     private property <bool> open: !detail.in-terminal;
     private property <bool> resumable: !detail.running && detail.queued.length > 0 && !detail.queue-held;
+    // 有東西可以送：文字、引用或完成條件
+    private property <bool> written: follow-up.text != "" || Attach.quotes.length > 0 || (Goals.adding && Goals.draft != "");
     private property <bool> working: detail.running || root.sending;
 
     // 回覆與輸入框同寬；視窗再寬也不讓一行字拉太長
@@ -207,6 +217,10 @@ export component DetailPane inherits Rectangle {
 
         if Insight.tasks.length > 0: TaskList { }
 
+        if Goals.condition != "": GoalCard {
+            running: root.detail.running;
+        }
+
         if root.detail.ask != "": AskCard {
             detail: root.detail;
             decide(allow, rule) => { root.decide(root.detail.ask-id, allow, rule); }
@@ -234,6 +248,12 @@ export component DetailPane inherits Rectangle {
             text: @tr("The queued messages are on hold because you took over in a terminal. Reorder, edit or remove them; nothing is sent until you confirm.");
             action: @tr("Send in this order");
             clicked => { root.release-queue(); }
+        }
+
+        if Goals.adding: GoalField {
+            submitted => {
+                root.submit();
+            }
         }
 
         if Completion.heading != "": CompletionList {
@@ -285,9 +305,7 @@ export component DetailPane inherits Rectangle {
                         }
                     }
                     submitted => {
-                        if (root.open && !root.sending && (self.text != "" || Attach.quotes.length > 0)) {
-                            root.send(self.text);
-                        }
+                        root.submit();
                     }
                 }
                 if Attach.names.length > 0 || Attach.quotes.length > 0: AttachBar {
@@ -303,6 +321,25 @@ export component DetailPane inherits Rectangle {
                         y: (parent.height - self.height) / 2;
                         clicked => {
                             Attach.pick();
+                        }
+                    }
+                    if Features.goal: IconButton {
+                        icon: @image-url("../../icons/target.svg");
+                        label: @tr("Keep working until a condition is met");
+                        enabled: root.open;
+                        checked: Goals.adding;
+                        y: (parent.height - self.height) / 2;
+                        clicked => {
+                            Goals.adding = !Goals.adding;
+                        }
+                    }
+                    if Features.aside: IconButton {
+                        icon: @image-url("../../icons/aside.svg");
+                        label: @tr("Side question");
+                        enabled: !root.detail.idle;
+                        y: (parent.height - self.height) / 2;
+                        clicked => {
+                            Aside.open();
                         }
                     }
                     Rectangle {
@@ -323,7 +360,7 @@ export component DetailPane inherits Rectangle {
                         height: 32px;
                         y: (parent.height - self.height) / 2;
                         border-radius: self.height / 2;
-                        property <bool> ready: root.open && !root.sending && (follow-up.text != "" || Attach.quotes.length > 0 || root.resumable);
+                        property <bool> ready: root.open && !root.sending && (root.written || root.resumable);
                         background: self.ready ? Theme.accent : Theme.control;
                         // 執行中打了字就變回箭頭（排隊）
                         if !root.working || self.ready: Icon {
@@ -343,7 +380,7 @@ export component DetailPane inherits Rectangle {
                             transform-rotation: mod(animation-tick(), 900ms) / 900ms * 360deg;
                         }
                         send-touch := TouchArea {
-                            property <string> hint: root.detail.running ? @tr("Queue (Shift+Enter)") : follow-up.text == "" && Attach.quotes.length == 0 ? @tr("Send the queued messages") : @tr("Send (Shift+Enter)");
+                            property <string> hint: root.detail.running ? @tr("Queue (Shift+Enter)") : !root.written ? @tr("Send the queued messages") : @tr("Send (Shift+Enter)");
                             enabled: parent.ready;
                             clicked => {
                                 root.send(follow-up.text);

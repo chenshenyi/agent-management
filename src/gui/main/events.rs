@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use slint::ComponentHandle as _;
 
-use super::super::main::conversation::quote;
+use super::super::main::conversation::{goal, quote};
 use super::super::settings;
 use super::super::ui::{AppWindow, Attach};
 use super::super::{Gui, dialogs, inspector};
@@ -171,22 +171,22 @@ fn set_parent(gui: &Gui, index: i32) {
 fn send(gui: &Gui, prompt: &str) {
     let prompt = quote::with_quotes(gui, prompt);
     let files = gui.attachments.borrow().clone();
+    let condition = goal::wanted(gui);
     let Some(id) = selected_session(gui).map(|one| one.id) else {
         return;
     };
     let started = with_session(
         gui,
         tr("Sending…"),
-        move |context, one| {
-            if prompt.is_empty() {
-                session::queue::resume(context, one)
-            } else {
-                session::dispatch(context, one, &prompt, &files)
-            }
+        move |context, one| match condition {
+            Some(condition) => conversation::goal::set(context, one, &condition, &prompt, &files),
+            None if prompt.is_empty() => session::queue::resume(context, one),
+            None => session::dispatch(context, one, &prompt, &files),
         },
         |done, launch| {
             done.clear_attachments();
             if let Some(window) = done.window.upgrade() {
+                goal::reset(&window);
                 window.invoke_sent();
             }
             announce(done, launch);
@@ -292,6 +292,7 @@ fn row_action(gui: &Gui, key: &str, name: &str) {
         "copy-path" => inspector::copy_folder_path(gui),
         "remove-root" => remove_root(gui),
         "export" => export(gui),
+        "branch" => dialogs::conversation::branch::show(gui, &window),
         // 快照刪了救不回，跟標題列的「移除」一樣先確認
         "remove-session" => window.invoke_remove(),
         _ => {}

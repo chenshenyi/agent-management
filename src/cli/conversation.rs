@@ -1,20 +1,23 @@
-//! 一段對話的背景任務、context 用量、壓縮與匯出。
+//! 一段對話的背景任務、context 用量、壓縮、計畫、目標、旁問、分支、還原與匯出。
 
 use std::fs;
 use std::path::PathBuf;
 
 use clap::Subcommand;
 use jiff::Timestamp;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::output::Output;
 use super::work::session::{self, directory_or_current, sent};
 use crate::actions::conversation::context::{Fill, amount, breakdown, category, compact, current};
-use crate::actions::conversation::{allowed, export, plan, tasks};
-use crate::actions::{Context, usage};
+use crate::actions::conversation::{allowed, aside, branch, export, goal, plan, restore, tasks};
+use crate::actions::{Context, snapshot, usage};
+use crate::model::session::Session;
 use am_chat::activity::Kind;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
+use am_git::restore::Kind as Change;
 
 #[derive(Debug, Subcommand)]
 pub enum Talk {
@@ -43,6 +46,29 @@ pub enum Talk {
         /// Have claude carry it out; the session leaves the plan mode
         #[arg(long)]
         approve: bool,
+    },
+    /// Show the goal of a session, or set one: claude keeps working until the condition is true (this uses quota)
+    Goal {
+        id: String,
+        /// What has to be true when the work is done, such as `all tests pass`
+        condition: Option<String>,
+        /// Send this message first
+        #[arg(long, requires = "condition")]
+        message: Option<String>,
+        /// Drop the goal; a run in progress is stopped
+        #[arg(long, conflicts_with_all = ["condition", "message"])]
+        clear: bool,
+    },
+    /// Ask something on the side: the answer is not added to the conversation and a run in progress goes on (this uses quota once)
+    Aside { id: String, question: String },
+    /// Copy the whole conversation into a new session; the original stays as it is
+    Branch {
+        id: String,
+        #[arg(long)]
+        title: Option<String>,
+        /// Let the new session work in a new worktree on this branch
+        #[arg(long, value_name = "BRANCH")]
+        worktree: Option<String>,
     },
     /// What agents may do in a folder without asking
     #[command(subcommand)]
@@ -84,8 +110,11 @@ impl Talk {
             | Self::Tasks { .. }
             | Self::Export { .. }
             | Self::Plan { .. }
+            | Self::Branch { .. }
             | Self::Allowed(_) => None,
             Self::Context { .. } | Self::Compact { .. } => Some("context"),
+            Self::Goal { .. } => Some("goal"),
+            Self::Aside { .. } => Some("aside"),
         }
     }
 }
@@ -162,6 +191,65 @@ fn show_plan(context: &Context, output: Output, id: &str) -> Outcome {
     Ok(())
 }
 
+fn show_goal(context: &Context, output: Output, id: &str) {
+    let found = goal::current(context, id);
+    let line = found.as_ref().map_or_else(
+        || tr("This session has no goal").to_owned(),
+        |one| format!("{}\n{}", one.condition, goal::progress(one)),
+    );
+    let value = found
+        .map(|one| json!({ "condition": one.condition, "rounds": one.rounds, "met": one.met, "reason": one.reason }));
+    output.emit(&json!(value), &[line]);
+}
+
+fn split_off(context: &Context, output: Output, session: &Session, title: &str, branch: Option<&str>) -> Outcome {
+    let made = branch::create(context, session, title, branch)?;
+    let directory = made.session.directory.display().to_string();
+    let value = json!({ "id": made.session.id, "title": made.session.title, "directory": directory });
+    let first = format!("{}  {}  {directory}", made.session.short_id(), made.session.title);
+    output.emit(&value, &[vec![first], made.notes].concat());
+    Ok(())
+}
+
+pub fn snapshots(context: &Context, output: Output, id: &str) -> Outcome {
+    let turns = snapshot::turns(context, &context.store.find(id)?)?;
+    let value = turns
+        .iter()
+        .map(|turn| json!({ "number": turn.number, "changes": turn.changes, "title": turn.commit.subject, "message": turn.commit.message, "when": turn.commit.when }))
+        .collect();
+    let lines: Vec<String> = turns
+        .iter()
+        .map(|turn| {
+            let mark = turn
+                .changes
+                .as_deref()
+                .map_or_else(|| tr("(no changes)").to_owned(), |hash| hash.chars().take(7).collect());
+            format!("{}  {mark}  {}  {}", turn.number, turn.commit.when, turn.commit.subject)
+        })
+        .collect();
+    output.emit(&Value::Array(value), &lines);
+    Ok(())
+}
+
+/// 不帶 `apply` 只列出會變的檔案
+pub fn restore(context: &Context, output: Output, id: &str, number: usize, apply: bool) -> Outcome {
+    let session = context.store.find(id)?;
+    let found = restore::preview(context, &session, number)?;
+    if apply {
+        restore::apply(context, &session, number, &found.current)?;
+    }
+    let name = |kind: Change| match kind {
+        Change::Returned => "returned",
+        Change::Changed => "changed",
+        Change::Deleted => "deleted",
+    };
+    let files: Vec<_> = found.files.iter().map(|(kind, path)| json!({ "path": path, "change": name(*kind) })).collect();
+    let note = if apply { tr("Restored") } else { tr("Nothing has changed yet; add --apply to restore") };
+    let lines = [vec![trf!("Before “{title}”", title = found.title)], found.lines(), vec![note.to_owned()]].concat();
+    output.emit(&json!({ "title": found.title, "files": files, "restored": apply }), &lines);
+    Ok(())
+}
+
 pub fn run(context: &Context, output: Output, action: Talk) -> Outcome {
     match action {
         Talk::Continue { id } => return session::carry_on(context, output, &id),
@@ -177,6 +265,21 @@ pub fn run(context: &Context, output: Output, action: Talk) -> Outcome {
         Talk::Plan { id, approve: true } => {
             let session = context.store.find(&id)?;
             sent(output, &session.id, plan::approve(context, &session)?);
+        }
+        Talk::Goal { id, clear: true, .. } => return goal::clear(context, &context.store.find(&id)?),
+        Talk::Goal { id, condition: None, .. } => show_goal(context, output, &context.store.find(&id)?.id),
+        Talk::Goal { id, condition: Some(condition), message, .. } => {
+            let session = context.store.find(&id)?;
+            let launch = goal::set(context, &session, &condition, &message.unwrap_or_default(), &[])?;
+            sent(output, &session.id, launch);
+        }
+        Talk::Aside { id, question } => {
+            let answer = aside::ask(context, &context.store.find(&id)?, &question)?;
+            output.emit(&json!(answer), &[answer.trim_end().to_owned()]);
+        }
+        Talk::Branch { id, title, worktree } => {
+            let session = context.store.find(&id)?;
+            return split_off(context, output, &session, &title.unwrap_or_default(), worktree.as_deref());
         }
         Talk::Allowed(action) => return rules(context, output, action),
         Talk::Export { id, output: None } => {

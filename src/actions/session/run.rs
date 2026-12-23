@@ -22,6 +22,7 @@ use crate::model::session::queue;
 use crate::model::session::store::{LOG, OUTPUT, PROMPT};
 use crate::system::claude::supports;
 use crate::system::clock;
+use crate::system::config::Claude;
 use am_chat::approval;
 use am_chat::context::window;
 use am_core::locale::{Msg, msg, tr};
@@ -206,7 +207,11 @@ fn access_args(directories: &[PathBuf]) -> Vec<String> {
 
 /// 照這個 session 的設定啟動 claude 的命令；確認方式、提示詞與輸出由呼叫端決定
 pub fn command(context: &Context, session: &Session) -> Command {
-    let config = &modes::launch(context, session);
+    command_with(context, session, &modes::launch(context, session))
+}
+
+/// 同上，但設定由呼叫端給
+pub fn command_with(context: &Context, session: &Session, config: &Claude) -> Command {
     let exists = claude::conversation_exists(&context.local.home, &session.id);
     let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
     let mut command = paths::command(&config.program);

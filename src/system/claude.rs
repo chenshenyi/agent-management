@@ -36,8 +36,13 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(50);
 static CAPTURES: AtomicU32 = AtomicU32::new(0);
 
-/// 跑一次查詢用的 claude，回傳它的輸出；太久就停掉。輸出先寫進 `directory` 裡的檔案，等的時候才不會卡在管線
-pub fn capture(mut command: Command, directory: &Path) -> Result<String, String> {
+/// 跑一次不呼叫模型的 claude，回傳它的輸出
+pub fn capture(command: Command, directory: &Path) -> Result<String, String> {
+    capture_within(command, directory, TIMEOUT)
+}
+
+/// 跑一次 claude，回傳它的輸出；超過 `limit` 就停掉。輸出先寫進 `directory` 裡的檔案，等的時候才不會卡在管線
+pub fn capture_within(mut command: Command, directory: &Path, limit: Duration) -> Result<String, String> {
     let number = CAPTURES.fetch_add(1, Ordering::Relaxed);
     let path = directory.join(format!("output.{}.{number}.jsonl", process::id()));
     let failed = |error| trf!("Could not run claude: {error}", error);
@@ -45,7 +50,7 @@ pub fn capture(mut command: Command, directory: &Path) -> Result<String, String>
     let mut child = command.stdin(Stdio::null()).stdout(output).stderr(Stdio::null()).spawn().map_err(failed)?;
     let started = Instant::now();
     while child.try_wait().map_err(failed)?.is_none() {
-        if started.elapsed() > TIMEOUT {
+        if started.elapsed() > limit {
             drop(child.kill());
             drop(child.wait());
             return Err(tr("claude did not respond").to_owned());

@@ -5,6 +5,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 use std::process;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use am_core::locale::tr;
 use am_core::paths;
@@ -32,7 +33,7 @@ pub struct Snapshot {
     pub message: String,
 }
 
-fn git(top: &Path, environment: &[(&str, &OsStr)], args: &[&str]) -> Outcome<String> {
+pub(crate) fn git(top: &Path, environment: &[(&str, &OsStr)], args: &[&str]) -> Outcome<String> {
     let failed = |error| Problem::io(tr("run git in"), top, &error);
     let output = paths::command("git")
         .arg("-C")
@@ -49,20 +50,27 @@ fn git(top: &Path, environment: &[(&str, &OsStr)], args: &[&str]) -> Outcome<Str
     Ok(String::from_utf8_lossy(&output.stdout).trim_end().to_owned())
 }
 
-/// 現在工作目錄的內容寫成一棵 tree。暫存的 index 從真的 index 複製來，沒變的檔案不必重算
+/// 把整個工作目錄放進暫存的 index，帶著指到它的環境變數做一件事。從真的 index 複製來，沒變的檔案不必重算
+pub(crate) fn staged<T>(top: &Path, scratch: &Path, work: impl FnOnce(&[(&str, &OsStr)]) -> Outcome<T>) -> Outcome<T> {
+    // 分頁在背景重讀的同時可能正在送訊息，各用各的檔案
+    static NUMBER: AtomicU32 = AtomicU32::new(0);
+    fs::create_dir_all(scratch).map_err(|error| Problem::io(tr("create"), scratch, &error))?;
+    let index = scratch.join(format!("index-{}-{}", process::id(), NUMBER.fetch_add(1, Ordering::Relaxed)));
+    let real = git(top, &[], &["rev-parse", "--git-path", "index"])?;
+    drop(fs::copy(top.join(real), &index));
+    let environment = [("GIT_INDEX_FILE", index.as_os_str())];
+    let done = git(top, &environment, &["add", "-A"]).and_then(|_| work(&environment));
+    drop(fs::remove_file(&index));
+    done
+}
+
+/// 現在工作目錄的內容寫成一棵 tree
 ///
 /// # Errors
 ///
 /// 建不了暫存資料夾，或 git 失敗。
 pub fn working_tree(top: &Path, scratch: &Path) -> Outcome<String> {
-    fs::create_dir_all(scratch).map_err(|error| Problem::io(tr("create"), scratch, &error))?;
-    let index = scratch.join(format!("index-{}", process::id()));
-    let real = git(top, &[], &["rev-parse", "--git-path", "index"])?;
-    drop(fs::copy(top.join(real), &index));
-    let environment = [("GIT_INDEX_FILE", index.as_os_str())];
-    let tree = git(top, &environment, &["add", "-A"]).and_then(|_| git(top, &environment, &["write-tree"]));
-    drop(fs::remove_file(&index));
-    tree
+    staged(top, scratch, |environment| git(top, environment, &["write-tree"]))
 }
 
 /// 這個 session 的全部快照，舊的在前

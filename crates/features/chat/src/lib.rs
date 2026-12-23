@@ -5,6 +5,7 @@ pub mod approval;
 pub mod completion;
 pub mod context;
 pub mod export;
+pub mod goal;
 pub mod quote;
 pub mod rules;
 pub mod search;

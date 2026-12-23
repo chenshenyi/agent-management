@@ -17,6 +17,8 @@ mod remote;
 #[cfg(test)]
 mod setup;
 #[cfg(test)]
+mod talk;
+#[cfg(test)]
 mod terminal;
 #[cfg(test)]
 mod waiting;

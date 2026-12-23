@@ -129,6 +129,8 @@
   - `--permission-mode plan`：計畫寫好時 claude 用 `ExitPlanMode` 送確認（`input.plan` 是全文）；拒絕就停下來，`permission_denials` 裡也有全文。
   - `/goal <條件>` 在同一次 `-p` 做到達成（用額度）；紀錄檔的 `attachment.type: goal_status`：`met: false` 進行中、`met: true` 達成、`met: true` 加 `sentinel: true` 是清掉。
     中斷後目標還在；`/goal clear` 清掉。
+  - 原對話有目標時，`--fork-session` 的副本也會追它（靠 Stop hook），沒有工具就空轉到連續九次才停；`--settings '{"disableAllHooks":true}'` 只答一次。
+    `/context`、`/goal clear` 不觸發 hook。
   - `/context` 印 markdown 表格；`/compact <要保留什麼>`（用額度）的結果是空字串，紀錄檔多一筆 `compact_boundary`。`/skills`、`/memory` 在 `-p` 不能用。
   - `--settings '<JSON>'` 的 `outputStyle`、`permissions.allow` 都有效。
 

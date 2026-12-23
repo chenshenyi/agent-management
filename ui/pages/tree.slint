@@ -52,6 +52,12 @@ component AgentLine inherits Rectangle {
                 }
             }
             MenuItem {
+                title: @tr("Branch the conversation…");
+                activated => {
+                    root.action("branch");
+                }
+            }
+            MenuItem {
                 title: @tr("Save conversation as Markdown…");
                 activated => {
                     root.action("export");

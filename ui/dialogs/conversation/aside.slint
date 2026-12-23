@@ -1,0 +1,85 @@
+import { ScrollView } from "std-widgets.slint";
+import { DialogKind, Dialogs } from "../state.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
+import { Body, Caption, TextField } from "../../controls/field.slint";
+import { Modal } from "../../controls/modal.slint";
+import { Markdown, MarkdownBlock, Reply } from "../../pages/conversation/markdown.slint";
+import { Features } from "../../pages/features.slint";
+
+export global Aside {
+    // 問的是哪個 session（id）
+    in-out property <string> session;
+    in-out property <string> question;
+    // 答案是哪一句的
+    in property <string> asked;
+    in property <string> answer;
+    in property <[MarkdownBlock]> blocks;
+    in property <bool> asking;
+    callback open();
+    callback ask(string);
+}
+
+// 旁問：問一句跟這段對話有關的，不寫進對話
+export component AsideDialog inherits Modal {
+    heading: @tr("Side question");
+
+    Caption {
+        text: @tr("Claude answers from what this conversation already knows, without tools. Nothing is added to the conversation, a run in progress goes on, and each question stands alone. It uses quota once.");
+    }
+    field := TextField {
+        text <=> Aside.question;
+        placeholder: @tr("What do you want to know?");
+        accepted => { Aside.ask(Aside.question); }
+        init => { self.focus(); }
+    }
+    if Aside.asked != "": HorizontalLayout {
+        spacing: 8px;
+        Caption {
+            horizontal-stretch: 1;
+            text: Aside.asked;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        if Aside.answer != "": IconButton {
+            icon: @image-url("../../icons/copy.svg");
+            label: @tr("Copy the answer");
+            clicked => { Reply.copy(Aside.answer); }
+        }
+    }
+    if Aside.asking: Caption {
+        text: @tr("Asking…");
+    }
+    if Aside.answer != "": ScrollView {
+        height: min(320px, answer.preferred-height + 4px);
+        answer := VerticalLayout {
+            alignment: start;
+            padding-right: 12px;
+            if Features.markdown: Markdown {
+                blocks: Aside.blocks;
+            }
+            if !Features.markdown: Body {
+                text: Aside.answer;
+            }
+        }
+    }
+    if Dialogs.message != "": Caption {
+        text: Dialogs.message;
+        color: Theme.danger;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        ActionButton {
+            text: @tr("Close");
+            kind: ButtonStyle.ghost;
+            clicked => { Dialogs.kind = DialogKind.none; }
+        }
+        ActionButton {
+            text: @tr("Ask");
+            kind: ButtonStyle.primary;
+            enabled: !Aside.asking && Aside.question != "";
+            clicked => { Aside.ask(Aside.question); }
+        }
+    }
+}

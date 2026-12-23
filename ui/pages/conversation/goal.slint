@@ -1,0 +1,86 @@
+// 目標：進行中的那一張卡片，與送出時加上完成條件的欄位；由 src/gui/main/conversation/goal.rs 填寫
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton } from "../../controls/button.slint";
+import { Card } from "../../controls/card.slint";
+import { Body, Caption, TextField } from "../../controls/field.slint";
+
+export global Goals {
+    // 目前的目標；空的是沒有
+    in property <string> condition;
+    // 做了幾輪，與上一次檢查的說法
+    in property <string> progress;
+    // 達成了；留到下一問
+    in property <bool> met;
+    callback clear();
+
+    // 正在加完成條件
+    in-out property <bool> adding;
+    in-out property <string> draft;
+}
+
+export component GoalCard inherits Card {
+    // 執行中：清掉時會先停下來
+    in property <bool> running;
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: start;
+            padding-top: 2px;
+            Icon {
+                icon: Goals.met ? @image-url("../../icons/check.svg") : @image-url("../../icons/target.svg");
+                tint: Goals.met ? Theme.success : Theme.accent;
+                size: 14px;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 4px;
+            Body {
+                text: Goals.condition;
+            }
+            Caption {
+                text: Goals.progress;
+            }
+        }
+        if !Goals.met: ActionButton {
+            text: root.running ? @tr("Stop and drop the goal") : @tr("Drop the goal");
+            kind: ButtonStyle.ghost;
+            y: (parent.height - self.height) / 2;
+            clicked => { Goals.clear(); }
+        }
+    }
+}
+
+// 輸入框上面：這次送出要達成什麼
+export component GoalField inherits Card {
+    callback submitted();
+    // 出現時直接打字
+    init => { field.focus(); }
+    HorizontalLayout {
+        padding: 8px;
+        padding-left: 12px;
+        spacing: 8px;
+        Icon {
+            icon: @image-url("../../icons/target.svg");
+            tint: Theme.accent;
+            size: 14px;
+            y: (parent.height - self.height) / 2;
+        }
+        field := TextField {
+            text <=> Goals.draft;
+            placeholder: @tr("Keep working until… (such as: all tests pass)");
+            accepted => { root.submitted(); }
+        }
+        IconButton {
+            icon: @image-url("../../icons/close.svg");
+            label: @tr("Send without a goal");
+            y: (parent.height - self.height) / 2;
+            clicked => {
+                Goals.adding = false;
+                Goals.draft = "";
+            }
+        }
+    }
+}

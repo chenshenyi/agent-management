@@ -1,0 +1,61 @@
+import { DialogKind, Dialogs } from "../state.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Caption, TextField } from "../../controls/field.slint";
+import { Check } from "../../controls/check.slint";
+import { Modal } from "../../controls/modal.slint";
+
+export global Branching {
+    in-out property <string> title;
+    // 在 git repo 裡才能開 worktree
+    in property <bool> repository;
+    in-out property <bool> worktree;
+    in-out property <string> branch;
+    callback create();
+}
+
+// 把整段對話複製成另一個 session
+export component BranchDialog inherits Modal {
+    heading: @tr("Branch the conversation");
+
+    Caption {
+        text: @tr("The whole conversation is copied into a new session, up to its latest message; the original stays as it is. This does not use quota.");
+    }
+    TextField {
+        text <=> Branching.title;
+        placeholder: @tr("Title (optional)");
+        accepted => { Branching.create(); }
+    }
+    if Branching.repository: Check {
+        text: @tr("Work in a new worktree");
+        checked: Branching.worktree;
+        toggled(on) => { Branching.worktree = on; }
+    }
+    if Branching.repository && Branching.worktree: TextField {
+        text <=> Branching.branch;
+        placeholder: @tr("Branch name");
+        accepted => { Branching.create(); }
+    }
+    if Branching.repository: Caption {
+        text: Branching.worktree ? @tr("It starts from the latest commit of this branch; uncommitted changes stay where they are.") : @tr("Both sessions work in the same folder, so they can change the same files.");
+    }
+    if Dialogs.message != "": Caption {
+        text: Dialogs.message;
+        color: Theme.danger;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        ActionButton {
+            text: @tr("Cancel");
+            kind: ButtonStyle.ghost;
+            clicked => { Dialogs.kind = DialogKind.none; }
+        }
+        ActionButton {
+            text: Dialogs.busy ? @tr("Copying…") : @tr("Branch");
+            kind: ButtonStyle.primary;
+            enabled: !Dialogs.busy && (!Branching.worktree || Branching.branch != "");
+            clicked => { Branching.create(); }
+        }
+    }
+}

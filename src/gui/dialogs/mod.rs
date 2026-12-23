@@ -2,7 +2,7 @@
 
 mod choose;
 mod clean;
-pub mod context;
+pub mod conversation;
 pub mod jump;
 mod pick;
 mod prompt;
@@ -91,7 +91,9 @@ pub use session::open_new as open_new_session;
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     worktree::bind(window, gui);
     clean::bind(window, gui);
-    context::bind(window, gui);
+    conversation::context::bind(window, gui);
+    conversation::aside::bind(window, gui);
+    conversation::branch::bind(window, gui);
     prompt::bind(window, gui);
     session::bind(window, gui);
     pick::bind(window, gui);

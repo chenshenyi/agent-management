@@ -292,7 +292,7 @@ impl Gui {
             cards::highlight(&window, key);
             window.set_place(Place::default());
             window.set_detail(Detail::default());
-            dialogs::context::leave(&window);
+            dialogs::conversation::switched(&window);
             window.global::<Completion<'_>>().invoke_close();
             window.invoke_selection_changed();
         }

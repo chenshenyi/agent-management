@@ -1,15 +1,20 @@
 //! 對話紀錄分成一問一答：使用者送出的訊息，和它之後 claude 說的每一段文字（不含工具呼叫與思考）。
 //! 紀錄檔只會往後加，所以記住讀到哪裡，之後只讀新的部分。
 
+mod ending;
+
 use std::fs::File;
-use std::io::{BufRead as _, BufReader, Read as _, Seek as _, SeekFrom};
+use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use am_core::locale::tr;
 use am_core::trf;
 use serde_json::Value;
 
+pub use ending::{Ending, ending};
+
 use crate::context;
+use crate::goal::{self, Goal};
 
 /// 請 Claude Code 壓縮對話的指令，後面可以接要保留什麼
 pub const COMPACT: &str = "/compact";
@@ -44,7 +49,7 @@ fn text_of(content: &Value) -> Option<String> {
     }
 }
 
-fn tagged<'text>(text: &'text str, tag: &str) -> Option<&'text str> {
+pub(crate) fn tagged<'text>(text: &'text str, tag: &str) -> Option<&'text str> {
     let (_, rest) = text.split_once(&format!("<{tag}>"))?;
     rest.split_once(&format!("</{tag}>")).map(|(inside, _)| inside.trim())
 }
@@ -54,8 +59,9 @@ fn typed(text: &str) -> Option<String> {
     let text = text.trim();
     if let Some(name) = tagged(text, "command-name") {
         let arguments = tagged(text, "command-args").unwrap_or_default();
-        // 查用量的指令沒有回覆；本程式分支對話時也會留下一則
-        return (name != "/context").then(|| format!("{name} {arguments}").trim().to_owned());
+        // 沒有回覆的指令：查用量（本程式分支對話時也會留下一則）、清掉目標
+        let silent = name == "/context" || (name == goal::GOAL && arguments == goal::CLEAR);
+        return (!silent).then(|| format!("{name} {arguments}").trim().to_owned());
     }
     let system = text.starts_with('<') || text.starts_with("Caveat:") || text.starts_with("[Request interrupted");
     (!text.is_empty() && !system).then(|| text.to_owned())
@@ -101,7 +107,8 @@ fn reply(entry: &Value) -> Option<String> {
 
 /// 紀錄的一行；大多數的行是別的東西（工具輸出、請求內容），先擋掉才不必解析
 fn entry(line: &str) -> Option<Value> {
-    let wanted = ["\"type\":\"user\"", "\"type\":\"assistant\"", "\"queued_command\"", "\"compact_boundary\""];
+    let wanted =
+        ["\"type\":\"user\"", "\"type\":\"assistant\"", "\"queued_command\"", "\"compact_boundary\"", goal::STATUS];
     wanted.iter().any(|one| line.contains(one)).then(|| serde_json::from_str(line).ok())?
 }
 
@@ -139,66 +146,6 @@ pub fn parse(text: &str) -> Vec<Turn> {
     turns
 }
 
-/// 對話停在哪裡
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Ending {
-    /// 使用者說的話與 agent 的動作共有幾筆；前後比較就知道有沒有新的進展
-    pub activity: usize,
-    /// 最後一輪還沒做完：停在使用者的訊息，或停在工具呼叫
-    pub unfinished: bool,
-}
-
-fn follow(ending: &mut Ending, entry: &Value) {
-    if flag(entry, "isSidechain") {
-        return;
-    }
-    let message = entry.get("message");
-    let field = |name: &str| message.and_then(|one| one.get(name)).and_then(Value::as_str);
-    let unfinished = match entry.get("type").and_then(Value::as_str) {
-        // 接續時 Claude Code 自己補的「No response requested.」不是 agent 說的
-        Some("assistant") if field("model") == Some("<synthetic>") => return,
-        Some("assistant") => !matches!(field("stop_reason"), Some("end_turn" | "stop_sequence" | "refusal")),
-        Some("user") => {
-            let content = message.and_then(|one| one.get("content"));
-            let text = content.and_then(text_of).unwrap_or_default();
-            if text.trim_start().starts_with("[Request interrupted") {
-                // 使用者自己按 Esc 停的
-                ending.unfinished = false;
-                return;
-            }
-            // `/model` 這類本機指令不會讓 agent 做事；會的那種，接著就有 agent 的紀錄
-            let result = content.and_then(Value::as_array).is_some_and(|blocks| {
-                blocks.iter().any(|one| one.get("type").and_then(Value::as_str) == Some("tool_result"))
-            });
-            if !result && (question(entry).is_none() || tagged(&text, "command-name").is_some()) {
-                return;
-            }
-            true
-        }
-        _ => return,
-    };
-    ending.activity = ending.activity.saturating_add(1);
-    ending.unfinished = unfinished;
-}
-
-/// 整個紀錄檔走一遍；讀不到時當作沒有對話
-#[must_use]
-pub fn ending(path: &Path) -> Ending {
-    let mut found = Ending::default();
-    let Ok(file) = File::open(path) else {
-        return found;
-    };
-    for line in BufReader::new(file).split(b'\n').map_while(Result::ok) {
-        let line = String::from_utf8_lossy(&line);
-        if (line.contains("\"type\":\"user\"") || line.contains("\"type\":\"assistant\""))
-            && let Ok(entry) = serde_json::from_str::<Value>(&line)
-        {
-            follow(&mut found, &entry);
-        }
-    }
-    found
-}
-
 /// 一個紀錄檔讀到哪裡與目前的問答
 #[derive(Debug, Default)]
 pub struct Log {
@@ -208,6 +155,7 @@ pub struct Log {
     used: Option<u64>,
     /// 壓縮的說明；它在紀錄裡排在 `/compact` 那一問的前面
     compacted: Option<String>,
+    goal: Option<Goal>,
 }
 
 impl Log {
@@ -222,7 +170,14 @@ impl Log {
         self.used
     }
 
+    /// 還在追的目標，或這一問剛達成的
+    #[must_use]
+    pub const fn goal(&self) -> Option<&Goal> {
+        self.goal.as_ref()
+    }
+
     fn follow(&mut self, found: &Value) {
+        goal::follow(&mut self.goal, found, question(found).is_some());
         self.used = context::after(found).or(self.used);
         self.compacted = compacted(found).or_else(|| self.compacted.take());
         add(&mut self.turns, found);
@@ -267,7 +222,7 @@ impl Log {
 mod tests {
     use std::fs;
 
-    use super::{Ending, Log, Turn, add, ending, entry};
+    use super::{Log, Turn, add, entry};
 
     fn line(value: &serde_json::Value) -> String {
         value.to_string()
@@ -304,6 +259,7 @@ mod tests {
             user("[Request interrupted by user]"),
             user("<command-name>/review</command-name><command-args>high</command-args>"),
             user("<command-name>/context</command-name><command-args></command-args>"),
+            user("<command-name>/goal</command-name><command-args>clear</command-args>"),
             line(
                 &serde_json::json!({"type": "user", "message": {"content": [{"type": "image"}, {"type": "text", "text": "看圖"}]}}),
             ),
@@ -366,40 +322,6 @@ mod tests {
         let mut log = Log::default();
         log.refresh(&file);
         assert_eq!((log.turns()[0].replies.len(), log.used()), (1, Some(8_332)));
-    }
-
-    #[test]
-    fn the_ending_tells_a_cut_off_turn_from_a_finished_one() {
-        let said = |model: &str, reason: &str, kind: &str| {
-            let content = serde_json::json!([{ "type": kind, "text": "x" }]);
-            let message = serde_json::json!({ "model": model, "stop_reason": reason, "content": content });
-            line(&serde_json::json!({ "type": "assistant", "message": message }))
-        };
-        let done = said("m", "end_turn", "text");
-        let working = said("m", "tool_use", "text");
-        let result = line(
-            &serde_json::json!({"type": "user", "message": {"content": [{"type": "tool_result", "content": "ok"}]}}),
-        );
-        let local = user("<command-name>/model</command-name>");
-        let cases = [
-            (vec![], 0, false),
-            (vec![user("問")], 1, true),
-            (vec![user("問"), done.clone()], 2, false),
-            // 工具呼叫之間的文字不是做完
-            (vec![user("問"), working.clone()], 2, true),
-            (vec![user("問"), working.clone(), result], 3, true),
-            (vec![user("問"), working, user("[Request interrupted by user for tool use]")], 2, false),
-            // 本機指令與 Claude Code 自己補的都不算進展
-            (vec![user("問"), done, local, user("<local-command-stdout>x</local-command-stdout>")], 2, false),
-            (vec![user("問"), said("<synthetic>", "stop_sequence", "text")], 1, true),
-        ];
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("a.jsonl");
-        assert_eq!(ending(&path), Ending::default());
-        for (lines, activity, unfinished) in cases {
-            fs::write(&path, lines.join("\n")).unwrap();
-            assert_eq!(ending(&path), Ending { activity, unfinished }, "{lines:?}");
-        }
     }
 }
 

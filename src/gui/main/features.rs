@@ -2,8 +2,9 @@
 
 use slint::ComponentHandle as _;
 
-use super::super::ui::{AppWindow, Features};
+use super::super::ui::{AppWindow, DialogKind, Features};
 use super::super::{Gui, addons, dialogs, web};
+use super::conversation::goal;
 use super::monitors::{attention, usage};
 
 pub fn apply(gui: &Gui) {
@@ -36,6 +37,8 @@ pub fn apply(gui: &Gui) {
         "bookmarks" => set_bookmarks,
         "webview" => set_webview,
         "safari-cookies" => set_safari_cookies,
+        "goal" => set_goal,
+        "aside" => set_aside,
     }
     leave(gui, &window);
 }
@@ -54,8 +57,13 @@ fn leave(gui: &Gui, window: &AppWindow) {
         dialogs::set_pick(gui, false);
     }
     dialogs::jump::leave(gui, window);
-    if !gui.enabled("context") {
-        dialogs::context::leave(window);
+    for (id, dialog) in [("context", DialogKind::Context), ("aside", DialogKind::Aside)] {
+        if !gui.enabled(id) {
+            dialogs::conversation::leave(window, &[dialog]);
+        }
+    }
+    if !gui.enabled("goal") {
+        goal::reset(window);
     }
     if !gui.enabled("awake") {
         // 放開 `caffeinate`

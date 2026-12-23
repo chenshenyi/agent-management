@@ -101,6 +101,12 @@ impl Links {
     }
 }
 
+/// 不在對話頁上的一段文字（旁問的答案）；裡面的檔案不做成連結，連結的編號是對話頁的
+pub fn blocks(text: &str, languages: &Arc<Languages>) -> Vec<MarkdownBlock> {
+    let mut links = Links { languages: Arc::clone(languages), ..Links::default() };
+    am_markdown::blocks(text).into_iter().map(|found| links.block(found)).collect()
+}
+
 /// 回覆或資料夾變了才重排：每次重讀都換掉的話，捲動位置會回到開頭
 pub fn show(
     state: &State,

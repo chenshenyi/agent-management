@@ -142,7 +142,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::ChangesView { view } => inspector::set_changes_view(gui, view),
             Command::Queue { open } => queue::fold(gui, !open),
             Command::Tasks { open } => insight::fold(gui, !open),
-            Command::Context => dialogs::context::show(gui),
+            Command::Context => dialogs::conversation::context::show(gui),
             Command::Comments { open } => inspector::fold_comments(gui, !open),
             Command::Source { on } => inspector::show_source(gui, on),
             Command::Wrap { on } => inspector::set_wrap(gui, on),

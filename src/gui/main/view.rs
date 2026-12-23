@@ -11,6 +11,7 @@ use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 use super::super::Gui;
 use super::super::ui::{AppWindow, Detail, Inspector, ModeOption, Place, QueuedMessage};
 use super::cards::{self, Chips};
+use super::conversation::goal;
 use super::conversation::insight::{self, Background};
 use super::conversation::reply;
 use super::conversation::turns::{self, Conversations, Page};
@@ -310,6 +311,7 @@ pub fn apply(
     let page = frame.detail.as_ref().map_or(&empty, |one| &one.page);
     let plan = frame.detail.as_ref().and_then(|one| one.plan.as_deref());
     turns::show(window, page);
+    goal::show(window, page.goal.as_ref());
     reply::show(replies, window, (&page.question, &page.replies, plan.unwrap_or_default()), &directory, languages);
     let queued = frame.detail.as_mut().map_or_default(|one| mem::take(&mut one.queued));
     let tasks = frame.detail.as_ref().and_then(|one| chips.background.get(&one.session.id));

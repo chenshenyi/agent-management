@@ -11,7 +11,7 @@ use jiff::tz::TimeZone;
 use slint::ComponentHandle as _;
 
 use super::insight::Activities;
-use super::{quote, reply};
+use super::{goal, quote, reply};
 use crate::actions::Context;
 use crate::actions::conversation::context::{self, Fill};
 use crate::gui::main::view::sync;
@@ -19,6 +19,7 @@ use crate::gui::ui::{AppWindow, Conversation, TurnEntry};
 use crate::gui::{Gui, inspector};
 use crate::model::session::State;
 use crate::model::session::store::PROMPT;
+use am_chat::goal::Goal;
 use am_chat::transcripts;
 use am_chat::turns::{Log, Turn};
 use am_core::locale::tr;
@@ -59,6 +60,8 @@ pub struct Page {
     pub replies: Vec<String>,
     /// context 用量；移除了或還沒有回覆是 `None`
     pub fill: Option<Fill>,
+    /// 目前的目標；移除了或沒有是 `None`
+    pub goal: Option<Goal>,
 }
 
 /// 清單要不要重做的依據：問題的數量與最後一問
@@ -142,10 +145,11 @@ impl Conversations {
         }
         let Held { log, chosen, entries: cache, total: shown_total, .. } = &mut *held;
         let fill = if context.enabled("context") { context::fill(context, session, log) } else { None };
+        let goal = context.enabled("goal").then(|| log.goal().cloned()).flatten();
         let turns = log.turns();
         if !context.enabled("turns") {
             let reply = turns.iter().rev().find_map(|turn| turn.replies.last());
-            return Page { replies: limited(reply.map_or(&[], slice::from_ref)), fill, ..Page::default() };
+            return Page { replies: limited(reply.map_or(&[], slice::from_ref)), fill, goal, ..Page::default() };
         }
         let waiting = pending(context, session, state, turns.last());
         let all: Vec<&Turn> = turns.iter().chain(&waiting).collect();
@@ -161,6 +165,7 @@ impl Conversations {
             question: turn.map_or_default(|one| one.question.clone()),
             replies: turn.map_or_default(|one| limited(&one.replies)),
             fill,
+            goal,
         };
         *shown_total = total;
         // 跳到的就是最後一問時，之後跟著新的
@@ -213,6 +218,7 @@ pub fn show(window: &AppWindow, page: &Page) {
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     reply::bind(window, gui);
     quote::bind(window, gui);
+    goal::bind(window, gui);
     let copied = Rc::clone(gui);
     window.global::<Conversation<'_>>().on_copy_reply(move || inspector::copy_text(&copied, &copied.turns.reply()));
     let chosen = Rc::clone(gui);

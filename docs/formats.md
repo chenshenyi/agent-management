@@ -3,7 +3,7 @@
 ## 結果
 
 不要求 agent 用固定格式回報。畫面一問一頁（使用者送出的訊息與之後的回覆文字），`show` 顯示最後一則 AI 回覆、`show --turns` 列每一問，都直接讀 Claude Code 存在磁碟上的對話紀錄
-（`~/.claude/projects/<工作目錄>/<id>.jsonl`，只讀；`crates/features/chat/src/turns.rs`、`transcripts.rs`）。
+（`~/.claude/projects/<工作目錄>/<id>.jsonl`，只讀；`crates/features/chat/src/turns/`、`transcripts.rs`）。
 附加系統提示詞（`claude.rs` 的 `INSTRUCTIONS`）只請 agent 把最後一則訊息寫成自己讀得懂的總結（做了什麼、怎麼驗證、要使用者回答什麼），
 並提醒它有 `todo` 技能。
 

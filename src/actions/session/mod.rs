@@ -31,6 +31,7 @@ use crate::model::session::claude;
 use crate::model::session::queue::Queued;
 use crate::system::claude::supports;
 use crate::system::config::Claude;
+use am_chat::goal::GOAL;
 use am_chat::trust;
 use am_core::locale::{Msg, msg, tr};
 use am_core::problem::{Outcome, Problem};
@@ -55,6 +56,9 @@ pub enum Launch {
 }
 
 fn first_line(prompt: &str) -> Option<String> {
+    let prompt = prompt.trim();
+    // 目標的標題就是條件
+    let prompt = prompt.strip_prefix(GOAL).filter(|rest| rest.starts_with(' ')).unwrap_or(prompt);
     prompt.trim().lines().next().map(|line| line.chars().take(TITLE_LIMIT).collect())
 }
 
@@ -77,7 +81,7 @@ pub fn create(context: &Context, directory: &Path, title: &str, prompt: &str) ->
     Ok(session)
 }
 
-pub(super) fn trusted(context: &Context, directory: &Path) -> bool {
+pub fn trusted(context: &Context, directory: &Path) -> bool {
     let base = env::var_os("CLAUDE_CONFIG_DIR").map_or_else(|| context.local.home.clone(), PathBuf::from);
     let Ok(bytes) = fs::read(base.join(".claude.json")) else {
         return true;
@@ -269,8 +273,15 @@ pub fn remove(context: &Context, session: &Session) -> Outcome {
 
 #[cfg(test)]
 mod tests {
-    use super::allowed;
+    use super::{allowed, first_line};
     use crate::actions::Context;
+
+    #[test]
+    fn a_goal_is_titled_after_its_condition() {
+        for (prompt, title) in [("/goal tests pass", "tests pass"), ("/goals", "/goals"), ("fix\nit", "fix")] {
+            assert_eq!(first_line(prompt).as_deref(), Some(title));
+        }
+    }
 
     /// 放行 `pueue run` 等於讓 agent 不經確認執行任何指令
     #[test]

@@ -44,9 +44,15 @@ const AI_COMMIT: Plugin = plugin(
 const SNAPSHOTS: Plugin = plugin(
     "snapshots",
     msg("Change snapshots"),
-    msg("Save a snapshot before each message to see what every round changed"),
+    msg("Save a snapshot before each message to see what every round changed and to put the files back"),
     &[msg("Right sidebar"), fixed("git")],
-    &["crates/features/git/src/snapshot.rs", "src/actions/snapshot.rs", "src/gui/addons/tabs/snapshots.rs"],
+    &[
+        "crates/features/git/src/snapshot.rs",
+        "crates/features/git/src/restore.rs",
+        "src/actions/snapshot.rs",
+        "src/actions/conversation/restore.rs",
+        "src/gui/addons/tabs/snapshots.rs",
+    ],
 );
 
 const TODO: Plugin = plugin(

@@ -53,14 +53,11 @@ pub fn for_session(config: &Claude, session: &Session) -> Claude {
     chosen
 }
 
-/// `--settings` 只能帶一份：把輸出風格與放行的規則跟使用者在 `extra_args` 裡自己寫的合在一起。
-/// 使用者寫的讀不懂時整份照他的，本程式的不帶（規則沒帶到只是照樣會問）
-pub fn with_settings(args: Vec<String>, style: Option<&str>, rules: &[String]) -> Vec<String> {
+/// `--settings` 只能帶一份：把本程式要的跟使用者在 `extra_args` 裡自己寫的合在一起。
+/// 使用者寫的讀不懂，或 `edit` 放不進去時整份照原本的
+fn edit_settings(args: Vec<String>, edit: impl FnOnce(&mut Map<String, Value>) -> Option<()>) -> Vec<String> {
     const FLAG: &str = "--settings";
-    if style.is_none() && rules.is_empty() {
-        return args;
-    }
-    let mut own = Value::Object(Map::new());
+    let mut own = Map::new();
     let mut rest = Vec::with_capacity(args.len());
     let mut all = args.iter();
     while let Some(arg) = all.next() {
@@ -72,27 +69,41 @@ pub fn with_settings(args: Vec<String>, style: Option<&str>, rules: &[String]) -
         };
         let text = if given.trim_start().starts_with('{') { Ok(given.to_owned()) } else { fs::read_to_string(given) };
         match text.ok().and_then(|text| serde_json::from_str(&text).ok()) {
-            Some(found @ Value::Object(_)) => own = found,
+            Some(Value::Object(found)) => own = found,
             _ => return args,
         }
     }
-    let Some(fields) = own.as_object_mut() else {
+    if edit(&mut own).is_none() {
         return args;
-    };
-    if let Some(style) = style {
-        fields.insert("outputStyle".to_owned(), style.into());
-    }
-    if !rules.is_empty() {
-        let permissions = fields.entry("permissions").or_insert_with(|| Value::Object(Map::new()));
-        let allow =
-            permissions.as_object_mut().map(|one| one.entry("allow").or_insert_with(|| Value::Array(Vec::new())));
-        let Some(allow) = allow.and_then(Value::as_array_mut) else {
-            return args;
-        };
-        allow.extend(rules.iter().map(|rule| rule.as_str().into()));
     }
     // 放最前面：後面可能有可變長的旗標（`--allowedTools`）
-    [FLAG.to_owned(), own.to_string()].into_iter().chain(rest).collect()
+    [FLAG.to_owned(), Value::Object(own).to_string()].into_iter().chain(rest).collect()
+}
+
+/// 帶上輸出風格與放行的規則；放不進去時不帶（規則沒帶到只是照樣會問）
+pub fn with_settings(args: Vec<String>, style: Option<&str>, rules: &[String]) -> Vec<String> {
+    if style.is_none() && rules.is_empty() {
+        return args;
+    }
+    edit_settings(args, |fields| {
+        if let Some(style) = style {
+            fields.insert("outputStyle".to_owned(), style.into());
+        }
+        if !rules.is_empty() {
+            let permissions = fields.entry("permissions").or_insert_with(|| Value::Object(Map::new()));
+            let allow = permissions.as_object_mut()?.entry("allow").or_insert_with(|| Value::Array(Vec::new()));
+            allow.as_array_mut()?.extend(rules.iter().map(|rule| rule.as_str().into()));
+        }
+        Some(())
+    })
+}
+
+/// 這一次不執行任何 hook。目標（`/goal`）也是靠 hook 追的，所以臨時副本不會跟著追原本的目標
+pub fn without_hooks(args: Vec<String>) -> Vec<String> {
+    edit_settings(args, |fields| {
+        fields.insert("disableAllHooks".to_owned(), true.into());
+        Some(())
+    })
 }
 
 fn common(config: &Claude, stable_prompt: bool) -> Vec<String> {
@@ -268,6 +279,8 @@ pub fn headless_args(config: &Claude, id: &str, exists: bool, stable_prompt: boo
 
 /// 用對話的臨時副本問：不寫進原本的對話，執行中也能用
 pub const ASIDE: [&str; 2] = ["--fork-session", "--no-session-persistence"];
+/// 不給任何工具，也不連 MCP；`--tools` 是可變長的，後面要接別的旗標
+pub const NO_TOOLS: [&str; 3] = ["--tools", "", "--strict-mcp-config"];
 
 /// 在終端機接手的參數
 pub fn terminal_args(
@@ -397,6 +410,17 @@ mod tests {
         for broken in [args(&["--settings", "{"]), args(&["--settings=/nowhere/settings.json"])] {
             assert_eq!(super::with_settings(broken.clone(), None, &rules), broken);
         }
+    }
+
+    #[test]
+    fn hooks_are_turned_off_without_losing_the_other_settings() {
+        let styled = super::with_settings(Vec::new(), Some("Learning"), &[]);
+        let quiet = super::without_hooks(styled);
+        let found: serde_json::Value = serde_json::from_str(&quiet[1]).unwrap();
+        assert_eq!(
+            (quiet.len(), found),
+            (2, serde_json::json!({ "outputStyle": "Learning", "disableAllHooks": true }))
+        );
     }
 
     #[test]
