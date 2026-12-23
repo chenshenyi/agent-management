@@ -159,6 +159,7 @@ pub struct Selection {
 fn waiting_sessions(context: &Context, sessions: &[(Session, State)], shown: &Selection) -> Outcome<Vec<Entry>> {
     let mut found = attention::sessions(context, sessions)?;
     found.extend(attention::sign_in(context));
+    found.extend(attention::suggested(context));
     let watched = found.iter().position(|one| {
         shown.watching
             && !one.seen

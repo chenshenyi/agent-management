@@ -3,12 +3,15 @@
 use std::env;
 use std::path::PathBuf;
 
-use clap::Subcommand;
+use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
 use crate::actions::inspect::Target;
+use crate::actions::remark::ai::{self, Level, Order};
 use crate::actions::{Context, remark};
 use crate::cli::output::Output;
+use crate::model::remark::Topic;
+use crate::system::clock::clock;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
@@ -62,6 +65,21 @@ pub enum Comment {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
+    /// Keep what the AI suggested (or only these), so that it can be sent
+    Accept {
+        ids: Vec<String>,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Throw away what the AI suggested (or only these)
+    Dismiss {
+        ids: Vec<String>,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Let the AI review the changes; what it finds becomes suggested comments (uses quota)
+    #[command(subcommand)]
+    Ai(Ai),
     /// Remove one
     Rm {
         id: String,
@@ -70,6 +88,40 @@ pub enum Comment {
     },
     /// Remove the resolved ones
     Clear {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct Ask {
+    #[arg(value_enum)]
+    topic: Topic,
+    /// How thorough; higher uses more quota
+    #[arg(long, value_enum, default_value_t)]
+    level: Level,
+    /// Review what the MR of this branch changes, given the branch it merges into.
+    /// When omitted: the changes that are not committed, or the whole branch when there are none
+    #[arg(long, value_name = "BRANCH")]
+    base: Option<String>,
+    #[arg(long)]
+    dir: Option<PathBuf>,
+}
+
+/// 請 AI review；找到的是「建議」，留下之後才送得出去
+#[derive(Debug, Subcommand)]
+pub enum Ai {
+    /// Start in the background and return
+    Start(Ask),
+    /// Run here and wait for the result
+    Run(Ask),
+    /// Stop the one that is running
+    Stop {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Show the state of the latest one and what it said
+    Status {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -97,7 +149,7 @@ fn list(context: &Context, output: Output, target: &Target) -> Outcome {
         .iter()
         .map(|one| {
             json!({ "id": one.id, "path": one.place.path, "line": one.place.line, "last": one.place.last(),
-                    "removed": one.place.removed, "code": one.place.code, "body": one.body, "state": one.state })
+                    "removed": one.place.removed, "code": one.place.code, "body": one.body, "state": one.state, "topic": one.topic })
         })
         .collect();
     let lines: Vec<String> = found
@@ -110,6 +162,36 @@ fn list(context: &Context, output: Output, target: &Target) -> Outcome {
 
 fn told(output: Output, message: String) {
     output.emit(&json!({ "message": message }), &[message]);
+}
+
+fn review(context: &Context, output: Output, action: Ai) -> Outcome {
+    let order = |ask: Ask| -> Outcome<(Target, Order)> {
+        Ok((open(ask.dir)?, Order { topic: ask.topic, level: ask.level, base: ask.base }))
+    };
+    match action {
+        Ai::Start(ask) => {
+            let (target, order) = order(ask)?;
+            ai::start(context, &target, &order)?;
+            told(output, tr("The AI is reviewing in the background").to_owned());
+        }
+        Ai::Run(ask) => {
+            let (target, order) = order(ask)?;
+            let lines = ai::run(context, &target, &order)?;
+            output.emit(&json!({ "message": lines.join("\n") }), &lines);
+        }
+        Ai::Stop { dir } => ai::stop(context, &open(dir)?)?,
+        Ai::Status { dir } => {
+            let Some((run, said)) = ai::latest(context, &open(dir)?) else {
+                output.emit(&Value::Null, &[tr("There has not been an AI review here").to_owned()]);
+                return Ok(());
+            };
+            let value = json!({ "state": run.state.name(), "started": run.started, "message": said.join("\n") });
+            let mut lines = vec![format!("{}  {}", clock(run.started), run.state.label())];
+            lines.extend(said);
+            output.emit(&value, &lines);
+        }
+    }
+    Ok(())
 }
 
 pub fn run(context: &Context, output: Output, action: Comment) -> Outcome {
@@ -132,6 +214,15 @@ pub fn run(context: &Context, output: Output, action: Comment) -> Outcome {
             let count = remark::review(context, &open(dir)?, &ids)?;
             told(output, trn!(count = count, "Put {count} comment in Approvals" | "Put {count} comments in Approvals"));
         }
+        Comment::Accept { ids, dir } => {
+            let count = remark::accept(context, &open(dir)?, &ids)?;
+            told(output, trn!(count = count, "Kept {count} suggestion" | "Kept {count} suggestions"));
+        }
+        Comment::Dismiss { ids, dir } => {
+            let count = remark::dismiss(context, &open(dir)?, &ids)?;
+            told(output, trn!(count = count, "Dismissed {count} suggestion" | "Dismissed {count} suggestions"));
+        }
+        Comment::Ai(action) => review(context, output, action)?,
         Comment::Rm { id, dir } => remark::remove(context, &open(dir)?, &id)?,
         Comment::Clear { dir } => {
             let count = remark::clear(context, &open(dir)?)?;

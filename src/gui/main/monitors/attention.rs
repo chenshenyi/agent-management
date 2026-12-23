@@ -144,6 +144,9 @@ pub fn open(gui: &Gui, entry: &Entry) {
     } else if entry.kind == Kind::Approval {
         events::reveal(gui, &format!("{DIRECTORY_PREFIX}{}", entry.directory.display()));
         inspector::set_tab(gui, Tab::Approval);
+    } else if entry.kind == Kind::Suggested {
+        events::reveal(gui, &format!("{DIRECTORY_PREFIX}{}", entry.directory.display()));
+        inspector::show_comment(gui, &entry.directory, &entry.id);
     } else {
         show_session(gui, &entry.id);
     }

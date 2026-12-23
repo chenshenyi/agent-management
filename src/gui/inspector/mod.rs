@@ -27,7 +27,7 @@ pub use layout::{
     set_width, set_wrap,
 };
 pub use past::forget as forget_past;
-pub use viewer::comments::fold as fold_comments;
+pub use viewer::comments::{fold as fold_comments, show_in as show_comment};
 pub use viewer::copy as copy_text;
 pub use viewer::picture::show_source;
 pub use viewer::render as render_view;

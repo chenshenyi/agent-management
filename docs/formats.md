@@ -102,7 +102,7 @@
 
 排定的時間過了 5 分鐘以上才輪到（視窗沒開、電腦睡著）算錯過。
 
-背景執行每次一個資料夾 `state` 的 `quick/<代號>/<開始時間，奈秒>/`，留最近 10 次：`job.json`（這一次跑什麼）、`output.log`、
+背景執行每次一個資料夾 `state` 的 `quick/<代號>/<開始時間，奈秒>/`，留最近 10 次（AI review 也存在這裡，代號是 `ai-review-` 加上 repo 路徑的雜湊）：`job.json`（這一次跑什麼）、`output.log`、
 `run.lock`（照顧它的行程持有）、`stop`（有這個檔就停）、`waiting`（排進 pueue 而且還沒輪到）、`result.json`（`{"exit": 結束碼}`、`"timed_out"`、`"stopped"`）。
 鎖被持有是「執行中」（有 `waiting` 是「等待輪到」），沒有鎖也沒有結果是「中斷」。
 
@@ -131,7 +131,7 @@
 
 ## comments.json
 
-`data` 底下的 `comments.json`（版本 1），讀寫時持有 `state` 底下的 `comments.lock`。`folders` 是 repo 或 worktree 的根目錄（不在 repo 裡是資料夾）→ 逐行意見，舊的在前：
+`data` 底下的 `comments.json`（版本 2），讀寫時持有 `state` 底下的 `comments.lock`。`folders` 是 repo 或 worktree 的根目錄（不在 repo 裡是資料夾）→ 逐行意見，舊的在前：
 
 | 鍵 | 內容 |
 |---|---|
@@ -139,7 +139,8 @@
 | `path`、`line`、`code` | 相對根目錄的路徑、第一行的行號、那幾行的內容。顯示與送出時用內容找現在的位置 |
 | `around` | 前一行與後一行（沒有是 `null`），同樣的程式碼有好幾處時用來分辨 |
 | `removed` | 是被刪掉的行，`line` 是改之前的行號；不是就省略 |
-| `state` | `open`（還沒送）、`sent`、`resolved` |
+| `state` | `open`（還沒送）、`sent`、`resolved`、`suggested`（AI 建議的，還沒決定要不要留；版本 2 起） |
+| `topic` | AI review 找到的：`bugs`、`security`、`cleanup`；自己寫的省略 |
 
 ## bookmarks.json
 

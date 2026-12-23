@@ -137,7 +137,8 @@ const GITHUB: Plugin = plugin(
         "crates/features/forge/src/board/feedback.rs",
         "crates/features/forge/src/board/github.rs",
         "src/actions/remote/feedback.rs",
-        "src/gui/addons/tabs/forge.rs",
+        "src/gui/addons/tabs/forge/mod.rs",
+        "src/gui/addons/tabs/forge/rows.rs",
         "src/cli/work/forge.rs",
     ],
 );
@@ -157,7 +158,8 @@ const GITLAB: Plugin = plugin(
         "crates/features/forge/src/board/feedback.rs",
         "crates/features/forge/src/board/gitlab.rs",
         "src/actions/remote/feedback.rs",
-        "src/gui/addons/tabs/forge.rs",
+        "src/gui/addons/tabs/forge/mod.rs",
+        "src/gui/addons/tabs/forge/rows.rs",
         "src/cli/work/forge.rs",
     ],
 );
@@ -194,6 +196,24 @@ const COMMENTS: Plugin = plugin(
         "ui/pages/viewer/comments.slint",
     ],
 );
+
+const AI_REVIEW: Plugin = Plugin {
+    requires: &["comments"],
+    ..plugin(
+        "ai-review",
+        fixed("AI review"),
+        msg(
+            "Let claude look for bugs, security problems or things to tidy up in your changes or the MR; keep what you agree with and send it on",
+        ),
+        &[msg("Right sidebar"), fixed("git"), fixed("claude")],
+        &[
+            "src/actions/remark/ai/mod.rs",
+            "src/actions/remark/ai/prompt.rs",
+            "src/actions/remark/ai/scope.rs",
+            "src/gui/addons/tabs/review.rs",
+        ],
+    )
+};
 
 const BOOKMARKS: Plugin = plugin(
     "bookmarks",

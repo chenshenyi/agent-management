@@ -141,4 +141,9 @@
     `claude mcp list` 的文字輸出會印指令參數，不要用。`claude mcp add-json <名稱> -` 從 stdin 讀。
   - `claude -p /skill-doctor` 印固定寬度的表格，沒有 JSON。停用技能與 MCP 伺服器沒有命令，`--settings` 的 `skillOverrides`、`deniedMcpServers` 有效，`disabledMcpServers` 沒有效果。
 
+- 2026-12-23（claude 2.1.356，haiku，用額度）：`-p` 跑 `/code-review` 要執行組合的 git 指令（`dontAsk` 下被拒絕），只回一般文字；`/security-review` 沒有 `origin/HEAD` 就失敗；`/simplify` 會直接改檔案。
+  所以 AI review 用自己的提示：`--json-schema` 的結果在最後一行 `result` 的 `structured_output`，額度用完等失敗是 `is_error`。
+  `--safe-mode --tools "Read,Grep,Glob" --permission-mode dontAsk --strict-mcp-config` 時，讀 repo 以外的檔案（`..`、絕對路徑、指到外面的 symlink）全都被拒絕。
+- 2026-12-23：背景執行（`actions/background`）經過登入 shell，使用者的 shell 設定可能改掉 `XDG_*`；用它跑本程式自己時要把 `Local::environment` 寫進指令。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

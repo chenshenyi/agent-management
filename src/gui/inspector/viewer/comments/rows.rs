@@ -5,8 +5,8 @@ use crate::model::remark::{Remark, State as Progress};
 use am_diff::{Kind, Line, note, wrap};
 
 /// 卡片一行放得下的寬度（以程式碼的欄計）與最多幾行
-const CARD_COLUMNS: usize = 60;
-const CARD_LINES: usize = 8;
+const CARD_COLUMNS: usize = 52;
+const CARD_LINES: usize = 12;
 const FILE_ROW: i32 = 4;
 const CARD_ROW: i32 = 6;
 
@@ -48,6 +48,7 @@ pub fn card(one: &Remark) -> Vec<ViewRow> {
         path: one.id.as_str().into(),
         text: line.text.into(),
         open: one.state == Progress::Sent,
+        suggested: one.state == Progress::Suggested,
         ..ViewRow::default()
     };
     lines.into_iter().enumerate().map(row).collect()
@@ -150,7 +151,7 @@ mod tests {
         };
         assert_eq!(edges("a"), [3]);
         assert_eq!(edges("a\n\nb"), [1, 0, 2]);
-        assert_eq!(edges(&"字".repeat(61)).len(), 2);
-        assert_eq!(edges(&"x\n".repeat(50)).len(), 9);
+        assert_eq!(edges(&"字".repeat(31)).len(), 2);
+        assert_eq!(edges(&"x\n".repeat(50)).len(), 13);
     }
 }

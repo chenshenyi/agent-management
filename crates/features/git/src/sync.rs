@@ -90,6 +90,19 @@ pub fn push(top: &Path) -> Outcome<Command> {
     Ok(made)
 }
 
+/// 更新本機記得的 `branches` 在 remote 上的那一版，不動本機的分支與檔案
+///
+/// # Errors
+///
+/// 沒有 remote，或 git 執行不了。
+pub fn fetch(top: &Path, branches: &[&str]) -> Outcome<Command> {
+    let remote = remote_of(top, branches.first().copied().unwrap_or_default())?;
+    let mut made = command(top);
+    made.args(["fetch", "--quiet", "--no-tags", "--", &remote]);
+    made.args(branches.iter().map(|one| format!("+refs/heads/{one}:refs/remotes/{remote}/{one}")));
+    Ok(made)
+}
+
 /// 拉取目前分支的上游；沒設上游時用 remote 的同名分支。合併或 rebase 照使用者的 git 設定，都沒設就合併
 ///
 /// # Errors
@@ -179,6 +192,6 @@ pub fn since(top: &Path, base: &str, tip: &str) -> Outcome<(String, String)> {
     let range = format!("{base}...{tip}");
     let common = ["-c", "core.quotepath=false", "diff", "--no-color", "--no-ext-diff", "-M"];
     let files = git(top, &[&common[..], &["--name-status", &range, "--"]].concat())?;
-    let patch = git(top, &[&common[..], &[range.as_str(), "--"]].concat())?;
+    let patch = git(top, &[&common[..], &changes::PREFIXES, &[range.as_str(), "--"]].concat())?;
     Ok((files, patch))
 }

@@ -50,8 +50,10 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 開啟終端機 | `terminal [路徑]` | 單純的 shell，不是 session；省略路徑用目前的資料夾 |
 | 右側欄「文件」 | `files [資料夾] [--changed] [--filter 字] [--expand 子資料夾]` | `{entries: [{path, depth, directory, status}], truncated}` |
 | 文件分頁右鍵：新增檔案／資料夾、重新命名、移到垃圾桶 | `file new｜mkdir <路徑> [--dir]`、`file mv <原> <新>`、`file rm <路徑>`（路徑相對 `--dir`，不跑出去、不蓋掉） | `{path}` |
-| 檔案畫面的逐行意見：點行號寫、改、標成解決、移除、清掉已解決的 | `comment list｜add <檔案> <行或 12-14> <文字> [--removed]｜edit <代號> <文字>｜resolve <代號> [--undo]｜rm <代號>｜clear [--dir]` | `list`：`[{id, path, line, last, removed, code, body, state}]`；`add`：`{id}` |
+| 檔案畫面的逐行意見：點行號寫、改、標成解決、移除、清掉已解決的 | `comment list｜add <檔案> <行或 12-14> <文字> [--removed]｜edit <代號> <文字>｜resolve <代號> [--undo]｜rm <代號>｜clear [--dir]` | `list`：`[{id, path, line, last, removed, code, body, state, topic}]`；`add`：`{id}` |
 | 意見清單的「送給 agent」「當成 MR review…」（後者放進核可，不送出） | `comment send [代號]… [--session <代號>] [--dir]`、`comment review [代號]… [--dir]` | `{message}` |
+| 意見清單的「留下建議」「丟掉建議」 | `comment accept｜dismiss [代號]… [--dir]`（沒給代號是全部） | `{message}` |
+| Git、GitHub、GitLab 分頁的「讓 AI review」，用額度 | `comment ai start｜run bugs｜security｜cleanup [--level low｜medium｜high] [--base <MR 要合併進的分支>] [--dir]`（`start` 在背景、`run` 等它做完）、`comment ai stop｜status [--dir]` | `run`：`{message}`；`status`：`{state, started, message}`｜null，`state` 同快速指令 |
 | 意見清單展開、收成一行；SVG 的「看原始碼」「看圖」 | `ui comments [--collapse]`、`ui source [--off]` | |
 | 右側欄「待辦」 | `todo list [--kind <類型>]… [--open｜--done]｜add <字> [--parent <代號>] [--kind <類型>]｜kind <代號> <類型>｜done <代號> [--undo]｜rm <代號>｜clear [--dir]` | `list`：`[{id, text, done, created_at, kind, parent, depth}]` |
 | 右側欄「快速指令」：新增、編輯、執行、停止、暫停排程、複製到別的資料夾、刪除、近期刪除 | `quick list [--all] [--deleted] [--dir]`、`quick add｜set <代號> --terminal <指令> [--close]｜--background <指令> [--timeout 10m] [--retries N] [--parallel] [--notify never｜failure] [--queue]｜--prompt <內容> [--session new｜top]`（共用 `[--name] [--schedule <排程>] [--catch-up] [--only-if <檢查指令>] [--dir]`；`set` 整個換掉）、`quick run｜stop｜log｜restore <代號>`、`quick copy <代號> <資料夾>`、`quick rm <代號> [--forever]`、`quick pause <代號> [--off]`、`quick due`（跑到時間的排程，視窗開著時會自己做） | `list`：`[{id, name, directory, job, schedule, catch_up, only_if, skipped, paused, next, state, problem}]`；`log`：`{state, started, directory, log, output}`；`state` 是 `waiting`（在 pueue 裡排隊）、`running`、`succeeded`、`failed`、`timed_out`、`stopped`、`interrupted`；`due`：`[{name, ok, message}]` |
@@ -107,7 +109,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 外部 extension 在卡片上的字 | `extension card <名稱> [--dir]` | `{chips: [{path, text}]}` |
 | 外部 extension 的分頁：內容、打字、點一列 | `extension tab <名稱> [--dir] [--input <字>] [--item <列>]` | `{placeholder, rows, open, message}` |
 | 切到外部分頁 | `ui extension-tab <名稱>` | |
-| 待處理總覽（側欄上方的「待處理」，`ui waiting` 打開） | `waiting` | `[{kind, id, title, directory, at, seen, muted}]`；`kind` 是 `asking`、`needs_approval`、`approval`、`failed`、`done` |
+| 待處理總覽（側欄上方的「待處理」，`ui waiting` 打開） | `waiting` | `[{kind, id, title, directory, at, seen, muted}]`；`kind` 是 `asking`、`sign_in`、`plan_ready`、`needs_approval`、`approval`、`ai_review`、`failed`、`done` |
 | 總覽裡的「標成看過」「全部標成看過」 | `waiting --seen <id>｜--all-seen` | |
 | session 右鍵選單的「不通知」 | `mute <id> [--off]` | |
 | 底部狀態列與用量頁（`ui usage` 打開） | `usage [--days <n>]` | `{quota: {updated_at, limits: [{kind, percent, resets_at, model, tokens}]}, today, total, days, models, projects}`，每組是 `{name, tokens: {input, output, cache_write, cache_read, replies}}` |

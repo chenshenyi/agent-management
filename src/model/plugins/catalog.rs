@@ -31,7 +31,7 @@ include!("tabs.rs");
 // 對話頁上的
 include!("conversation.rs");
 
-pub const PLUGINS: [Plugin; 41] = [
+pub const PLUGINS: [Plugin; 42] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -242,6 +242,7 @@ pub const PLUGINS: [Plugin; 41] = [
     JUMP,
     CHATS,
     COMMENTS,
+    AI_REVIEW,
     QUICK,
     PUEUE,
     BOOKMARKS,

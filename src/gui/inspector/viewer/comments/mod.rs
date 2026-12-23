@@ -127,6 +127,7 @@ pub fn reload(gui: &Gui) {
         let page = window.global::<Comments<'_>>();
         page.set_waiting(count(Progress::Open));
         page.set_resolved(count(Progress::Resolved));
+        page.set_suggested(count(Progress::Suggested));
         let rows = all.iter().map(|one| CommentRow {
             id: one.id.as_str().into(),
             place: one.place.label().into(),
@@ -135,6 +136,7 @@ pub fn reload(gui: &Gui) {
                 Progress::Open => 0,
                 Progress::Sent => 1,
                 Progress::Resolved => 2,
+                Progress::Suggested => 3,
             },
             label: one.state.label().into(),
         });
@@ -252,15 +254,29 @@ fn edit(gui: &Gui, id: &str) {
 
 /// 打開那個檔案、捲到現在的位置；刪掉的行看 diff
 fn show(gui: &Gui, id: &str) {
-    let found = gui.inspector.borrow().comments.all.iter().find(|one| one.id == id).cloned();
-    let Some((one, target)) = found.zip(target(gui)) else {
+    if let Some(target) = target(gui) {
+        show_from(gui, &target, id);
+    }
+}
+
+/// 同 `show`，在指定的 repo 裡：剛切過去時畫面的還沒換好
+pub fn show_in(gui: &Gui, directory: &Path, id: &str) {
+    match Target::open(directory) {
+        Ok(target) => show_from(gui, &target, id),
+        Err(problem) => gui.say(&problem.to_string()),
+    }
+}
+
+fn show_from(gui: &Gui, target: &Target, id: &str) {
+    let all = remark::list(&gui.context.borrow(), target).unwrap_or_default();
+    let Some(one) = all.into_iter().find(|one| one.id == id) else {
         return;
     };
     if one.place.removed {
         return open_view(gui, Source::Diff { path: one.place.path, staged: false }, 0);
     }
-    let line = remark::current(&target, &one.place).unwrap_or(one.place.line);
-    let file = remark::root(&target).join(&one.place.path);
+    let line = remark::current(target, &one.place).unwrap_or(one.place.line);
+    let file = remark::root(target).join(&one.place.path);
     open_view(gui, Source::File(file), i32::try_from(line).unwrap_or_default());
 }
 
@@ -308,6 +324,14 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let clearing = Rc::clone(gui);
     page.on_clear(move || {
         act(&clearing, target(&clearing), |context, target| remark::clear(context, target).map(drop));
+    });
+    let deciding = Rc::clone(gui);
+    page.on_decide(move |id, keep| {
+        let only: Vec<String> = Some(id.to_string()).filter(|id| !id.is_empty()).into_iter().collect();
+        act(&deciding, target(&deciding), |context, target| {
+            let decide = if keep { remark::accept } else { remark::dismiss };
+            decide(context, target, &only).map(drop)
+        });
     });
     let sending = Rc::clone(gui);
     page.on_send(move || {

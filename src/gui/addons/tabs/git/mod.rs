@@ -16,6 +16,7 @@ use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote;
 use crate::gui::addons::tabs::progress::Shared;
+use crate::gui::addons::tabs::review::{Next, Reviewer};
 use crate::gui::inspector::changes_running;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
@@ -50,6 +51,7 @@ struct Done {
     /// 訊息框要清空
     committed: bool,
     confirm: Option<Confirm>,
+    review: Next,
 }
 
 pub struct Git {
@@ -64,6 +66,7 @@ pub struct Git {
     writing: Shared,
     /// 推送、拉取
     network: Shared,
+    reviewer: Reviewer,
 }
 
 fn button(id: &str, title: &str, icon: &str) -> Action {
@@ -86,6 +89,7 @@ impl Git {
         let saved = fs::read_to_string(context.local.state().join(FILE)).ok();
         Self {
             saved: saved.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default(),
+            reviewer: Reviewer::new(context.clone(), false),
             context,
             folders: BTreeSet::new(),
             selected: String::new(),
@@ -163,6 +167,10 @@ impl Git {
         let action = query.action.as_deref().unwrap_or_default();
         let item = query.item.as_deref().unwrap_or_default();
         let mut done = Done::default();
+        if let Some(review) = self.reviewer.act(target, query, None) {
+            done.review = review.map_err(|problem| problem.to_string())?;
+            return Ok(done);
+        }
         match action {
             "" => done.show = self.pick(item),
             "stage" | "unstage" => {
@@ -256,9 +264,9 @@ impl Git {
         let busy = [self.writing.busy(), self.network.busy()];
         let synced = self.network.take();
         let overview = inspect::status(target).map_err(|problem| problem.to_string())?;
-        let mut closed: BTreeSet<String> = self.saved.closed.clone();
-        closed.extend(self.folders.iter().cloned());
-        let rows = rows::changes(self, &staging::rows(&overview.changes, self.saved.tree, &closed));
+        let closed: BTreeSet<String> = self.saved.closed.union(&self.folders).cloned().collect();
+        let mut rows = self.reviewer.rows(target);
+        rows.extend(rows::changes(self, &staging::rows(&overview.changes, self.saved.tree, &closed)));
         let lower = rows::history(self, target)?;
         let mut notices = vec![message];
         // AI 寫好的訊息換進訊息框
@@ -303,10 +311,12 @@ impl Git {
             split: if self.saved.split == 0 { 55 } else { self.saved.split },
             lines,
             message: notices.join("\n"),
-            toggles: self.toggles(),
+            toggles: self.toggles(target),
             fields: vec![field],
             commands,
             show: done.show,
+            choose: done.review.choose,
+            open: done.review.open,
             confirm: done.confirm,
             reload,
             pending: busy.iter().any(Option::is_some),
@@ -314,7 +324,7 @@ impl Git {
         })
     }
 
-    fn toggles(&self) -> Vec<Action> {
+    fn toggles(&self, target: &Target) -> Vec<Action> {
         let mut found = vec![
             Action {
                 checked: false,
@@ -335,6 +345,7 @@ impl Git {
                 ..button("generate", tr("Write a commit message with AI"), "sparkles")
             });
         }
+        found.extend(self.reviewer.toggle(target));
         found
     }
 }

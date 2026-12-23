@@ -9,9 +9,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::actions::claude::status;
 use crate::actions::{Context, approval as approvals};
 use crate::model::approval::{Item, kind};
+use crate::model::remark::{self, Remark};
 use crate::model::session::{Session, State, marks};
 use am_core::locale::tr;
 use am_core::problem::Outcome;
+use am_core::trn;
 
 use super::approval;
 
@@ -31,6 +33,8 @@ pub enum Kind {
     Denied,
     /// 要送出的事等著核可
     Approval,
+    /// AI review 找到的，等使用者決定要不要留
+    Suggested,
     Failed,
     Done,
 }
@@ -44,6 +48,7 @@ impl Kind {
             Self::Planned => "plan_ready",
             Self::Denied => "needs_approval",
             Self::Approval => "approval",
+            Self::Suggested => "ai_review",
             Self::Failed => "failed",
             Self::Done => "done",
         }
@@ -56,6 +61,7 @@ impl Kind {
             Self::Planned => tr("Plan to review"),
             Self::Denied => tr("Needs confirmation in a terminal"),
             Self::Approval => tr("Waiting for approval"),
+            Self::Suggested => tr("AI review to look at"),
             Self::Failed => tr("Failed"),
             Self::Done => tr("Finished"),
         }
@@ -216,6 +222,30 @@ pub fn approvals(items: &[Item]) -> Vec<Entry> {
         .collect()
 }
 
+/// AI review 找到、還沒決定要不要留的，一個 repo 一則；檔案讀不了時當作沒有。
+/// 資料夾已經不在的不列：打不開，也就沒辦法決定
+pub fn suggested(context: &Context) -> Vec<Entry> {
+    if !context.enabled("comments") {
+        return Vec::new();
+    }
+    let folders = context.remarks.load().unwrap_or_default().folders;
+    let entry = |(directory, all): (PathBuf, Vec<Remark>)| {
+        let waiting: Vec<&Remark> = all.iter().filter(|one| one.state == remark::State::Suggested).collect();
+        let at = waiting.iter().map(|one| one.created).max().filter(|_| directory.is_dir())?;
+        Some(Entry {
+            event: format!("ai-review:{}:{at}", directory.display()),
+            kind: Kind::Suggested,
+            id: waiting.first()?.id.clone(),
+            title: trn!(count = waiting.len(), "The AI found {count} problem" | "The AI found {count} problems"),
+            directory,
+            at: Some(at),
+            seen: false,
+            quiet: false,
+        })
+    };
+    folders.into_iter().filter_map(entry).collect()
+}
+
 /// 沒看過的在前，再照種類、新的在前
 pub fn sort(entries: &mut [Entry]) {
     entries.sort_by(|one, other| {
@@ -232,6 +262,7 @@ pub fn list(context: &Context) -> Outcome<Vec<Entry>> {
     }
     let mut found = sessions(context, &all)?;
     found.extend(sign_in(context));
+    found.extend(suggested(context));
     if context.enabled("approval") {
         found.extend(approvals(&approvals::list(context, None)?));
     }

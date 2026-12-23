@@ -3,9 +3,10 @@
 use super::Action;
 use super::app::plugin::Plugin;
 use super::web::Browse;
-use super::work::{inspect, jump::Find, quick::Quick};
+use super::work::{inspect, jump::Find, quick::Quick, remark::Comment};
 use crate::actions::claude;
 use crate::actions::plugins::host;
+use crate::actions::remark::ai;
 use am_forge::Forge;
 
 /// 要用到的 plugin；空的是核心命令，一直都能用
@@ -46,6 +47,7 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         | Action::Quick(Quick::Keep { .. }) => return Vec::new(),
         Action::History { .. } | Action::Forget { .. } | Action::Adopt { .. } => "past",
         Action::Report { .. } => "pick",
+        Action::Comment(Comment::Ai(_)) => ai::PLUGIN,
         Action::Comment(_) => "comments",
         Action::Todo(_) => "todo",
         Action::Quick(_) => "quick",

@@ -358,6 +358,7 @@ export component ViewerPage inherits VerticalLayout {
                     id: line.path;
                     body: line.text;
                     sent: line.open;
+                    suggested: line.suggested;
                 }
                 // 上色的字在下面，上面的輸入框字是透明的：選取、拷貝、引用照舊
                 if line.colored: StyledText {

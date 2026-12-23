@@ -81,6 +81,20 @@ pub fn diff(top: &Path, files: &[String], staged: bool) -> Outcome<String> {
     checked(&run(top, &args, files, None)?, "git diff ")
 }
 
+/// 不管使用者的 git 設定（`diff.noprefix`、`diff.mnemonicPrefix`），檔名前面固定是 `a/`、`b/`
+pub(crate) const PREFIXES: [&str; 2] = ["--src-prefix=a/", "--dst-prefix=b/"];
+
+/// 還沒 commit 的全部改動（暫存與沒暫存的一起，不含未追蹤的檔案）；一個 commit 都沒有時只有暫存的
+///
+/// # Errors
+///
+/// git 執行不了或回報失敗。
+pub fn uncommitted(top: &Path) -> Outcome<String> {
+    let since = if crate::commit_of(top, "HEAD").is_some() { "HEAD" } else { "--cached" };
+    let common = ["diff", "--no-color", "--no-ext-diff", "-M"];
+    checked(&run(top, &[&common[..], &PREFIXES, &[since, "--"]].concat(), &[], None)?, "git diff ")
+}
+
 /// 未追蹤的檔案：跟空檔案比
 ///
 /// # Errors

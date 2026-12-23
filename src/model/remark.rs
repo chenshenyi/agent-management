@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 use am_core::file;
@@ -12,7 +13,7 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -22,6 +23,41 @@ pub enum State {
     Open,
     Sent,
     Resolved,
+    /// AI review 找到的，使用者還沒說要不要留
+    Suggested,
+}
+
+/// 請 AI review 看什麼
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum Topic {
+    /// Mistakes that make the code do the wrong thing
+    Bugs,
+    /// Ways the change could be abused
+    Security,
+    /// Code that could be simpler, shorter or reuse what is there
+    Cleanup,
+}
+
+impl Topic {
+    pub const ALL: [Self; 3] = [Self::Bugs, Self::Security, Self::Cleanup];
+
+    /// 命令列用的名稱
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Bugs => "bugs",
+            Self::Security => "security",
+            Self::Cleanup => "cleanup",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Bugs => tr("Find bugs"),
+            Self::Security => tr("Find security problems"),
+            Self::Cleanup => tr("Tidy up the code"),
+        }
+    }
 }
 
 impl State {
@@ -30,6 +66,7 @@ impl State {
             Self::Open => tr("Not sent yet"),
             Self::Sent => tr("Sent"),
             Self::Resolved => tr("Resolved"),
+            Self::Suggested => tr("Suggested"),
         }
     }
 }
@@ -114,6 +151,9 @@ pub struct Remark {
     pub place: Place,
     pub body: String,
     pub state: State,
+    /// AI review 找到的：那次看的是什麼。同一種再 review 一次時，還沒決定的換成新的
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub topic: Option<Topic>,
     /// Unix 秒
     pub created: i64,
 }

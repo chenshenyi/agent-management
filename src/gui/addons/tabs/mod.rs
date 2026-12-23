@@ -10,6 +10,7 @@ mod places;
 mod progress;
 pub mod pueue;
 pub mod quick;
+mod review;
 pub mod search;
 pub mod snapshots;
 pub mod todo;

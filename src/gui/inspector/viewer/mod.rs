@@ -144,6 +144,7 @@ fn row(line: &Line, spans: &Spans, palette: &Palette, collapsed: &BTreeSet<Strin
         text: text.into(),
         path: if line.kind == Kind::File { line.text.as_str().into() } else { SharedString::new() },
         open: line.kind == Kind::File && !collapsed.contains(&line.text),
+        suggested: false,
         kind: match line.kind {
             Kind::Context => 0,
             Kind::Added => 1,

@@ -1,5 +1,7 @@
 //! 逐行意見：新增、改、標成解決、送給 agent、放進核可當 review 留言。視窗與命令列都呼叫這裡。
 
+pub mod ai;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::slice;
@@ -55,16 +57,21 @@ pub fn current(target: &Target, place: &Place) -> Option<usize> {
     place.find(&numbered(&text)).map(|found| found.line)
 }
 
+fn new_id() -> String {
+    Uuid::new_v4().simple().to_string().chars().take(8).collect()
+}
+
 pub fn add(context: &Context, target: &Target, place: Place, body: &str) -> Outcome<Remark> {
     let body = body.trim();
     if body.is_empty() {
         return refused(tr("A comment cannot be empty"));
     }
     let added = Remark {
-        id: Uuid::new_v4().simple().to_string().chars().take(8).collect(),
+        id: new_id(),
         place,
         body: body.to_owned(),
         state: State::Open,
+        topic: None,
         created: Timestamp::now().as_second(),
     };
     let (folder, stored) = (root(target).to_path_buf(), added.clone());
@@ -82,14 +89,14 @@ fn change(context: &Context, target: &Target, id: &str, change: impl FnOnce(&mut
     })
 }
 
-/// 改過的要再送一次
+/// 改過的要再送一次；改了 AI 建議的等於留下它
 pub fn edit(context: &Context, target: &Target, id: &str, body: &str) -> Outcome {
     let body = body.trim();
     if body.is_empty() {
         return refused(tr("A comment cannot be empty"));
     }
     change(context, target, id, |one| {
-        if one.body != body {
+        if one.body != body || one.state == State::Suggested {
             body.clone_into(&mut one.body);
             one.state = State::Open;
         }
@@ -108,6 +115,33 @@ pub fn remove(context: &Context, target: &Target, id: &str) -> Outcome {
         remarks.retain(|one| one.id != found);
         Ok(())
     })
+}
+
+/// 留下或丟掉 AI 建議的；`only` 是空的就是全部。回傳幾則，已經決定過的不算
+fn decide(context: &Context, target: &Target, only: &[String], keep: bool) -> Outcome<usize> {
+    let mut decided = 0;
+    context.remarks.update(|all| {
+        let remarks = all.folders.entry(root(target).to_path_buf()).or_default();
+        let wanted = only.iter().map(|id| Ok(remark::find(remarks, id)?.id.clone())).collect::<Outcome<Vec<_>>>()?;
+        let chosen = |one: &Remark| one.state == State::Suggested && (wanted.is_empty() || wanted.contains(&one.id));
+        decided = remarks.iter().filter(|one| chosen(one)).count();
+        if keep {
+            remarks.iter_mut().filter(|one| chosen(one)).for_each(|one| one.state = State::Open);
+        } else {
+            remarks.retain(|one| !chosen(one));
+        }
+        Ok(())
+    })?;
+    if decided == 0 { refused(tr("There are no suggestions to decide on")) } else { Ok(decided) }
+}
+
+/// 留下 AI 建議的，跟自己寫的一樣等著送出
+pub fn accept(context: &Context, target: &Target, only: &[String]) -> Outcome<usize> {
+    decide(context, target, only, true)
+}
+
+pub fn dismiss(context: &Context, target: &Target, only: &[String]) -> Outcome<usize> {
+    decide(context, target, only, false)
 }
 
 /// 清掉已解決的，回傳清了幾則

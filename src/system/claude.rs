@@ -65,7 +65,7 @@ impl Answer {
 }
 
 /// 跑一次，等它結束；超過 `limit` 就停掉。輸出先寫進 `directory` 裡的檔案，等的時候才不會卡在管線。
-/// `input` 從 stdin 給，要比管線的緩衝區短（64 KB）
+/// `input` 從 stdin 給
 pub fn ask(mut command: Command, directory: &Path, limit: Duration, input: Option<&str>) -> Result<Answer, String> {
     let number = CAPTURES.fetch_add(1, Ordering::Relaxed);
     let place = |kind: &str| directory.join(format!("output.{}.{number}.{kind}", process::id()));
@@ -85,8 +85,9 @@ fn wait(command: &mut Command, paths: &[PathBuf; 2], limit: Duration, input: Opt
     command.stdin(source).stdout(File::create(output).map_err(failed)?).stderr(File::create(problem).map_err(failed)?);
     let mut child = command.spawn().map_err(failed)?;
     if let Some((mut stdin, input)) = child.stdin.take().zip(input) {
-        // 還沒讀就結束的，原因在它的輸出裡
-        drop(stdin.write_all(input.as_bytes()));
+        let input = input.to_owned();
+        // 比管線的緩衝區（64 KB）長時，對方不讀就寫不完，所以不在這裡等。還沒讀就結束的，原因在它的輸出裡
+        drop(thread::spawn(move || drop(stdin.write_all(input.as_bytes()))));
     }
     let started = Instant::now();
     let status = loop {

@@ -44,6 +44,8 @@ pub struct Current {
     pub request: Entry,
     /// 還沒合併也沒關閉
     pub open: bool,
+    /// 要合併進哪個分支
+    pub base: String,
     pub facts: Vec<Fact>,
     /// 合併後會關掉的 issue
     pub closes: Vec<Entry>,

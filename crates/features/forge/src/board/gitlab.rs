@@ -89,7 +89,7 @@ fn current(value: &Value) -> Current {
     }
     let facts = pipeline(value).into_iter().chain(mergeable(value)).collect();
     let open = !matches!(text(value, "state").as_str(), "merged" | "closed");
-    Current { request: shown, open, facts, ..Current::default() }
+    Current { request: shown, open, base: text(value, "target_branch"), facts, ..Current::default() }
 }
 
 /// 失敗的工作；允許失敗的不算

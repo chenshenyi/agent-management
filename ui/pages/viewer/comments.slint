@@ -12,7 +12,7 @@ export struct CommentRow {
     // `src/a.rs:12-14`
     place: string,
     body: string,
-    // 0 還沒送、1 送了、2 解決了
+    // 0 還沒送、1 送了、2 解決了、3 AI 建議的，還沒決定要不要留
     state: int,
     label: string,
 }
@@ -21,6 +21,7 @@ export global Comments {
     in property <[CommentRow]> rows;
     in property <int> waiting;
     in property <int> resolved;
+    in property <int> suggested;
     // 正在寫；`at` 是哪一段
     in property <bool> writing;
     in property <string> at;
@@ -39,6 +40,8 @@ export global Comments {
     callback send();
     callback review();
     callback clear();
+    // 留下或丟掉 AI 建議的；代號是空的就是全部
+    callback decide(string, bool);
 }
 
 // 卡片上的小按鈕：跟程式碼的一行一樣高
@@ -70,6 +73,7 @@ export component CommentCard inherits Rectangle {
     in property <string> id;
     in property <string> body;
     in property <bool> sent;
+    in property <bool> suggested;
     in property <int> edge;
     private property <bool> first: Math.mod(root.edge, 2) == 1;
     border-top-right-radius: root.first ? Theme.radius-small : 0px;
@@ -78,7 +82,7 @@ export component CommentCard inherits Rectangle {
     Rectangle {
         x: 0px;
         width: 3px;
-        background: root.sent ? Theme.tertiary : Theme.accent;
+        background: root.sent ? Theme.tertiary : root.suggested ? Theme.warning : Theme.accent;
     }
     HorizontalLayout {
         padding-left: 12px;
@@ -93,8 +97,14 @@ export component CommentCard inherits Rectangle {
         }
         if root.first: CardButton {
             icon: @image-url("../../icons/check.svg");
-            label: @tr("Mark as resolved");
-            clicked => { Comments.resolve(root.id, true); }
+            label: root.suggested ? @tr("Keep this suggestion") : @tr("Mark as resolved");
+            clicked => {
+                if (root.suggested) {
+                    Comments.decide(root.id, true);
+                } else {
+                    Comments.resolve(root.id, true);
+                }
+            }
         }
         if root.first: CardButton {
             icon: @image-url("../../icons/pencil.svg");
@@ -103,7 +113,7 @@ export component CommentCard inherits Rectangle {
         }
         if root.first: CardButton {
             icon: @image-url("../../icons/close.svg");
-            label: @tr("Remove comment");
+            label: root.suggested ? @tr("Dismiss this suggestion") : @tr("Remove comment");
             clicked => { Comments.remove(root.id); }
         }
     }
@@ -164,7 +174,7 @@ component CommentLine inherits Rectangle {
         spacing: 8px;
         Text {
             text: root.entry.label;
-            color: root.entry.state == 0 ? Theme.accent : Theme.tertiary;
+            color: root.entry.state == 0 ? Theme.accent : root.entry.state == 3 ? Theme.warning : Theme.tertiary;
             font-size: Theme.font-small;
             vertical-alignment: center;
             width: 56px;
@@ -189,8 +199,14 @@ component CommentLine inherits Rectangle {
         IconButton {
             y: (parent.height - self.height) / 2;
             icon: root.entry.state == 2 ? @image-url("../../icons/undo.svg") : @image-url("../../icons/check.svg");
-            label: root.entry.state == 2 ? @tr("Not resolved yet") : @tr("Mark as resolved");
-            clicked => { Comments.resolve(root.entry.id, root.entry.state != 2); }
+            label: root.entry.state == 2 ? @tr("Not resolved yet") : root.entry.state == 3 ? @tr("Keep this suggestion") : @tr("Mark as resolved");
+            clicked => {
+                if (root.entry.state == 3) {
+                    Comments.decide(root.entry.id, true);
+                } else {
+                    Comments.resolve(root.entry.id, root.entry.state != 2);
+                }
+            }
         }
         IconButton {
             y: (parent.height - self.height) / 2;
@@ -201,7 +217,7 @@ component CommentLine inherits Rectangle {
         IconButton {
             y: (parent.height - self.height) / 2;
             icon: @image-url("../../icons/close.svg");
-            label: @tr("Remove comment");
+            label: root.entry.state == 3 ? @tr("Dismiss this suggestion") : @tr("Remove comment");
             clicked => { Comments.remove(root.entry.id); }
         }
     }
@@ -229,6 +245,14 @@ export component CommentPanel inherits VerticalLayout {
                     text: @tr("Comments: {} not sent, {} in total", Comments.waiting, Comments.rows.length);
                     vertical-alignment: center;
                     horizontal-stretch: 1;
+                }
+                if Comments.suggested > 0: ActionButton {
+                    text: @tr("Keep all suggestions");
+                    clicked => { Comments.decide("", true); }
+                }
+                if Comments.suggested > 0: ActionButton {
+                    text: @tr("Dismiss all");
+                    clicked => { Comments.decide("", false); }
                 }
                 if Comments.resolved > 0: ActionButton {
                     text: @tr("Remove resolved");

@@ -11,7 +11,7 @@ use am_core::locale::{tr, tr_in};
 use am_core::trf;
 
 const CURRENT: &str =
-    "number,title,state,isDraft,url,reviewDecision,statusCheckRollup,mergeable,closingIssuesReferences";
+    "number,title,state,isDraft,url,reviewDecision,statusCheckRollup,mergeable,closingIssuesReferences,baseRefName";
 
 fn query(directory: &Path, args: &[&str]) -> Result<String, String> {
     let mut command = github::tool(directory);
@@ -161,6 +161,7 @@ fn current(value: &Value, issues: &[Entry]) -> Current {
     Current {
         request: shown,
         open: text(value, "state") == "OPEN",
+        base: text(value, "baseRefName"),
         facts,
         closes,
         failed: failures(value),
