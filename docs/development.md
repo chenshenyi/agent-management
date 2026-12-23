@@ -60,7 +60,7 @@ open ──開終端機──> agent-management attach <id>  （持有 run.lock�
 ### plugin 之間不互相依賴
 
 - 做某個 plugin 的事之前問 `Context::enabled`（視窗是 `Gui::enabled`），不直接看停用清單：它依賴的被移除時也要停。
-- 命令屬於誰寫在 `src/cli/owner.rs`，新增命令時編譯器會要你決定。用到別的 plugin 的動作在 `actions/` 裡用 `plugins::require` 檢查，或在它不在時少做那一部分。
+- 命令屬於誰寫在 `src/cli/owner.rs`，送給視窗的寫在 `Command::plugin`（`src/model/panel.rs`，視窗收到時再查一次），新增命令時編譯器會要你決定。用到別的 plugin 的動作在 `actions/` 裡用 `plugins::require` 檢查，或在它不在時少做那一部分。
 - 好幾個 plugin 共用的程式放在核心那邊，不放在其中一個 plugin 的檔案裡。
 - `src/cli/e2e/plugins/mod.rs` 試各種移除的組合：移除掉的命令要拒絕，留著的輸出要跟全部都在時一樣。可移除的 plugin 沒有列一個命令，測試就不過。
 

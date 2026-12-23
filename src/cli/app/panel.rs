@@ -144,7 +144,16 @@ fn canonical(path: &Path) -> Outcome<PathBuf> {
 }
 
 pub fn ui(context: &Context, action: Ui) -> Outcome {
-    let command = match action {
+    let command = command(context, action)?;
+    if let Some(id) = command.plugin() {
+        installer::require(context, id)?;
+    }
+    Panel::new(&context.local.state()).send(&command)
+}
+
+/// 送給視窗的命令：路徑與名稱在這裡先確認
+fn command(context: &Context, action: Ui) -> Outcome<Command> {
+    Ok(match action {
         Ui::Deselect => Command::Select { target: String::new() },
         Ui::Select { target } => {
             // 路徑就用路徑，其他當成 session id
@@ -203,6 +212,5 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
             let directory = canonical(dir.as_deref().unwrap_or_else(|| Path::new(".")))?;
             Command::Diff { directory, file, staged }
         }
-    };
-    Panel::new(&context.local.state()).send(&command)
+    })
 }

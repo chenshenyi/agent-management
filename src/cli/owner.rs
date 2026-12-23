@@ -1,7 +1,7 @@
 //! 每個命令屬於哪些 plugin：其中一個被移除時就拒絕。全部列出來、不用 `_`：加了命令，編譯器會要你決定它屬於誰。
 
 use super::Action;
-use super::app::{panel::Ui, plugin::Plugin};
+use super::app::plugin::Plugin;
 use super::web::Browse;
 use super::work::{inspect, jump::Find, quick::Quick};
 use crate::actions::plugins::host;
@@ -10,11 +10,12 @@ use am_forge::Forge;
 /// 要用到的 plugin；空的是核心命令，一直都能用
 pub fn owners(action: &Action) -> Vec<&'static str> {
     let owner = match action {
-        Action::Ui(action) => return panel(action).into_iter().collect(),
         Action::Git(inspect::Git::Message { .. }) => return vec!["git", "ai-commit"],
         Action::Plugin(Plugin::Scan(_)) => "highlight",
         Action::Show(args) if args.conversation() => "turns",
-        Action::Root(_)
+        // 照送給視窗的命令檢查（`Command::plugin`）
+        Action::Ui(_)
+        | Action::Root(_)
         | Action::Worktree(_)
         | Action::Tree { .. }
         | Action::New(_)
@@ -69,40 +70,4 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         Action::Language(_) => "locale",
     };
     vec![owner]
-}
-
-/// 操作視窗的命令
-const fn panel(action: &Ui) -> Option<&'static str> {
-    Some(match action {
-        Ui::Select { .. }
-        | Ui::Deselect
-        | Ui::Toggle { .. }
-        | Ui::Settings { .. }
-        | Ui::Rescan
-        | Ui::Restart
-        | Ui::Filter { .. }
-        | Ui::Show { .. }
-        | Ui::Hide { .. }
-        | Ui::Width { .. }
-        | Ui::PluginTab { .. }
-        | Ui::View { .. }
-        | Ui::Commit { .. }
-        | Ui::Queue { .. }
-        | Ui::Source { .. }
-        | Ui::Wrap { .. }
-        | Ui::Display { .. }
-        | Ui::Diff { .. } => return None,
-        Ui::Tab { tab } => tab.plugin(),
-        Ui::Jump { to } => to.plugin(),
-        Ui::ScanLanguages => "highlight",
-        Ui::Pick { .. } => "pick",
-        Ui::Usage => "usage",
-        Ui::Waiting => "attention",
-        Ui::Turn { .. } => "turns",
-        Ui::Compose { .. } => "quote",
-        Ui::Awake { .. } => "awake",
-        Ui::SearchView { .. } => "search",
-        Ui::ChangesView { .. } | Ui::Section { .. } | Ui::Split { .. } => "git",
-        Ui::Comments { .. } => "comments",
-    })
 }

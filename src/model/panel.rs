@@ -222,6 +222,44 @@ pub enum Command {
     },
 }
 
+impl Command {
+    /// 做這件事的 plugin；`None` 是核心的，一直都能用
+    pub const fn plugin(&self) -> Option<&'static str> {
+        Some(match self {
+            Self::Select { .. }
+            | Self::Toggle { .. }
+            | Self::Settings { .. }
+            | Self::Sidebar { .. }
+            | Self::ExternalTab { .. }
+            | Self::View { .. }
+            | Self::Commit { .. }
+            | Self::Queue { .. }
+            | Self::Source { .. }
+            | Self::Wrap { .. }
+            | Self::Display { .. }
+            | Self::Width { .. }
+            | Self::Diff { .. }
+            | Self::Rescan
+            | Self::Restart
+            | Self::Filter { .. } => return None,
+            Self::Tab { tab } => tab.plugin(),
+            Self::Jump { to } => to.plugin(),
+            Self::ScanLanguages => "highlight",
+            Self::Pick { .. } => "pick",
+            Self::Usage => "usage",
+            Self::Waiting => "attention",
+            Self::Turn { .. } => "turns",
+            Self::Compose { .. } => "quote",
+            Self::Awake { .. } => "awake",
+            Self::SearchView { .. } => "search",
+            Self::ChangesView { .. } | Self::Section { .. } | Self::Split { .. } => "git",
+            Self::Comments { .. } => "comments",
+            Self::Web(Web::Import { .. }) => "safari-cookies",
+            Self::Web(_) => "webview",
+        })
+    }
+}
+
 /// 對中間的網頁做的事
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]

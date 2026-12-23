@@ -80,7 +80,7 @@ fn show_commit(gui: &Gui, directory: &Path, hash: String) {
     inspector::show_commit(gui, hash);
 }
 
-/// 命令列送來、還沒做的
+/// 命令列送來、還沒做的。送出之後 plugin 才被移除的不做：移除時的收尾已經做過，再打開就沒有人關
 fn waiting(gui: &Gui) -> Vec<Command> {
     let commands = gui.panel.take().unwrap_or_else(|problem| {
         gui.say(&problem.to_string());
@@ -90,7 +90,11 @@ fn waiting(gui: &Gui) -> Vec<Command> {
         // 命令前面可能剛改過設定（加回 plugin 再打開它），先跟上再做
         follow_files(gui);
     }
-    commands
+    allowed(commands, |id| gui.enabled(id))
+}
+
+fn allowed(commands: Vec<Command>, enabled: impl Fn(&str) -> bool) -> Vec<Command> {
+    commands.into_iter().filter(|command| command.plugin().is_none_or(&enabled)).collect()
 }
 
 pub fn run_panel_commands(gui: &Gui) {
@@ -149,5 +153,24 @@ pub fn run_panel_commands(gui: &Gui) {
                 inspector::show_diff(gui, file, staged);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::allowed;
+    use crate::model::panel::{Command, JumpTo, Tab};
+
+    #[test]
+    fn commands_of_a_plugin_removed_meanwhile_are_dropped() {
+        let sent = vec![
+            Command::Usage,
+            Command::Rescan,
+            Command::Waiting,
+            Command::Tab { tab: Tab::Git },
+            Command::Jump { to: JumpTo::Chats },
+        ];
+        let kept = allowed(sent, |id| !["usage", "attention", "chats"].contains(&id));
+        assert_eq!(kept, [Command::Rescan, Command::Tab { tab: Tab::Git }]);
     }
 }
