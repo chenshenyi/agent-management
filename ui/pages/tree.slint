@@ -51,6 +51,12 @@ component AgentLine inherits Rectangle {
                     root.action(root.agent.quiet ? "unmute" : "mute");
                 }
             }
+            MenuItem {
+                title: @tr("Save conversation as Markdown…");
+                activated => {
+                    root.action("export");
+                }
+            }
             MenuSeparator { }
             MenuItem {
                 title: @tr("Remove session record");
@@ -81,6 +87,13 @@ component AgentLine inherits Rectangle {
         if root.agent.tag != "": Text {
             text: root.agent.tag;
             color: Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        if root.agent.background > 0: Text {
+            text: "+" + root.agent.background;
+            accessible-label: @tr("{n} running in the background" | "{n} running in the background" % root.agent.background);
+            color: Theme.secondary;
             font-size: Theme.font-small;
             vertical-alignment: center;
         }

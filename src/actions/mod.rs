@@ -4,6 +4,7 @@ pub mod approval;
 pub mod background;
 pub mod commands;
 pub mod config;
+pub mod conversation;
 pub mod fileops;
 pub mod filter;
 pub mod inspect;

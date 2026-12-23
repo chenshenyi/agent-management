@@ -180,6 +180,8 @@ agent 要執行沒放行的指令時會停下來，列出完整內容，等你�
 - **[待辦](docs/guide/tasks.md#待辦)**：每個資料夾一份，agent 會把之後要處理的事自己記進來。
 - **[引用到對話](docs/guide/sessions.md#送出訊息)**：在檔案或 diff 裡反白，帶著 `檔名:行號` 送給 agent。
 - **[搜尋與取代](docs/guide/review.md#搜尋與取代)**：支援 regex 與 VS Code 的 `$1` 寫法，改之前先預覽。
+- **[背景任務](docs/guide/sessions.md#背景任務)**：agent 丟到背景的指令與 subagent 在做什麼、跑多久。
+- **[Context 用量與壓縮](docs/guide/sessions.md#context-用量與壓縮)**：看得到還剩多少空間，需要時一鍵壓縮。
 - **[接續舊對話](docs/guide/sessions.md#歷史-session)**：在別處用 Claude Code 做過的也列得出來。
 - **[額度恢復後接著做](docs/guide/sessions.md#額度用完時)**：打開後，用完額度的 agent 會等到重置再繼續（預設關）。
 - **[每個資料夾自己的設定](docs/guide/settings.md#每個資料夾自己的設定)**：模型、權限、終端機都能逐層覆蓋。

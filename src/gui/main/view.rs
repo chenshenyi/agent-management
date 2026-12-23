@@ -11,6 +11,7 @@ use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 use super::super::Gui;
 use super::super::ui::{AppWindow, Detail, Inspector, Place, QueuedMessage};
 use super::cards::{self, Chips};
+use super::conversation::insight::{self, Background};
 use super::conversation::reply;
 use super::conversation::turns::{self, Conversations, Page};
 use super::events::{DIRECTORY_PREFIX, session_key};
@@ -102,7 +103,7 @@ fn detail(shown: Shown) -> Detail {
         idle: state == State::Idle,
         model: model.into(),
         effort: effort.into(),
-        running: matches!(state, State::Running | State::WaitingLimit | State::Asking),
+        running: state.working(),
         in_terminal: state == State::InTerminal,
         cut: state == State::Interrupted,
         // 還在終端機裡時沒有東西能確認
@@ -130,6 +131,8 @@ pub struct Frame {
     pub waiting: Vec<Entry>,
     /// 關掉通知的 session（id）
     pub quiet: BTreeSet<String>,
+    /// 每個 session 在背景跑的任務
+    pub background: Background,
 }
 
 /// 側欄選到的列
@@ -204,6 +207,33 @@ fn lines_of(
     found
 }
 
+/// 選到的 session 頁要的東西
+fn shown_session(context: &Context, session: Session, state: State, conversations: &Conversations) -> Outcome<Shown> {
+    let log = match state {
+        State::Failed => context.store.log_tail(&session.id),
+        State::WaitingLimit => context.store.waiting_until(&session.id).map_or_default(|until| {
+            trf!(
+                "Usage limit reached; it continues by itself after {until}. Press Stop if you do not want to wait.",
+                until = clock::clock(until)
+            )
+        }),
+        State::NeedsApproval => context.store.approval_notice(&session.id),
+        State::Asking | State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => {
+            String::new()
+        }
+    };
+    let config = claude::config_directory(&context.local.home);
+    let page = conversations.page(context, &config, &session.id, state);
+    let inherited = actions::config_for(context, &session.directory).claude;
+    let chosen = claude::for_session(&inherited, &session);
+    let model = chosen.model.unwrap_or_default();
+    let queued = queue::load(&context.store, &session.id)?;
+    let held = queue::held(&context.store, &session.id);
+    let queued = queued.iter().map(waiting::row).collect();
+    let ask = approval::pending(context, &session.id);
+    Ok(Shown { session, state, log, page, model, effort: chosen.effort, queued, held, ask })
+}
+
 pub fn compute(
     context: &Context,
     snapshot: &Arc<Snapshot>,
@@ -218,6 +248,7 @@ pub fn compute(
         sessions.push((session, state));
     }
     let waiting = waiting_sessions(context, &sessions, &selection)?;
+    let background = conversations.activities.read(context, &sessions);
     let selected = selection.key;
     let ids = sessions.iter().map(|(one, _)| &one.id);
     let quiet = ids.filter(|id| marks::quiet(&context.store, id)).cloned().collect();
@@ -236,35 +267,9 @@ pub fn compute(
         })
         .collect();
     let lines = filter::run(context, lines, search)?;
-    let detail = if let Some((session, state)) = sessions.into_iter().find(|(one, _)| selected == session_key(&one.id))
-    {
-        let log = match state {
-            State::Failed => context.store.log_tail(&session.id),
-            State::WaitingLimit => context.store.waiting_until(&session.id).map_or_default(|until| {
-                trf!(
-                    "Usage limit reached; it continues by itself after {until}. Press Stop if you do not want to wait.",
-                    until = clock::clock(until)
-                )
-            }),
-            State::NeedsApproval => context.store.approval_notice(&session.id),
-            State::Asking | State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => {
-                String::new()
-            }
-        };
-        let config = claude::config_directory(&context.local.home);
-        let page = conversations.page(context, &config, &session.id, state);
-        let inherited = actions::config_for(context, &session.directory).claude;
-        let chosen = claude::for_session(&inherited, &session);
-        let model = chosen.model.unwrap_or_default();
-        let queued = queue::load(&context.store, &session.id)?;
-        let held = queue::held(&context.store, &session.id);
-        let queued = queued.iter().map(waiting::row).collect();
-        let ask = approval::pending(context, &session.id);
-        Some(Shown { session, state, log, page, model, effort: chosen.effort, queued, held, ask })
-    } else {
-        None
-    };
-    Ok(Frame { lines, roots: workspace.roots, selected, detail, all_targets, waiting, quiet })
+    let shown = sessions.into_iter().find(|(one, _)| selected == session_key(&one.id));
+    let detail = shown.map(|(session, state)| shown_session(context, session, state, conversations)).transpose()?;
+    Ok(Frame { lines, roots: workspace.roots, selected, detail, all_targets, waiting, quiet, background })
 }
 
 /// 把算好的結果放上視窗。不碰表單，輸入到一半不會被重設
@@ -284,6 +289,8 @@ pub fn apply(
     turns::show(window, page);
     reply::show(replies, window, (&page.question, &page.replies), &directory, languages);
     let queued = frame.detail.as_mut().map_or_default(|one| mem::take(&mut one.queued));
+    let tasks = frame.detail.as_ref().and_then(|one| chips.background.get(&one.session.id));
+    insight::show(window, frame.detail.as_ref().and_then(|one| one.page.fill), tasks.map_or(&[], Vec::as_slice));
     let mut detail = frame.detail.map_or_default(detail);
     detail.queued = waiting::keep(window, &detail.id, queued);
     window.set_detail(detail);

@@ -10,7 +10,7 @@ use slint::ComponentHandle as _;
 
 use super::super::ui::Usage;
 use super::super::{Gui, addons, dialogs, inspector, restart, settings, web};
-use super::conversation::{quote, turns};
+use super::conversation::{insight, quote, turns};
 use super::events::{self, DIRECTORY_PREFIX};
 use super::monitors::{attention, usage};
 use super::{filters, queue};
@@ -141,6 +141,8 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::SearchView { view } => inspector::set_search_view(gui, view),
             Command::ChangesView { view } => inspector::set_changes_view(gui, view),
             Command::Queue { open } => queue::fold(gui, !open),
+            Command::Tasks { open } => insight::fold(gui, !open),
+            Command::Context => dialogs::context::show(gui),
             Command::Comments { open } => inspector::fold_comments(gui, !open),
             Command::Source { on } => inspector::show_source(gui, on),
             Command::Wrap { on } => inspector::set_wrap(gui, on),

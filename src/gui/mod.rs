@@ -224,7 +224,8 @@ impl Gui {
                         self.approvals.add_chips(&cards::places(&frame), &mut extra);
                     }
                     let quiet = mem::take(&mut frame.quiet);
-                    let chips = Chips { display, tracking, extra: &extra, quiet: &quiet };
+                    let background = mem::take(&mut frame.background);
+                    let chips = Chips { display, tracking, extra: &extra, quiet: &quiet, background: &background };
                     let languages = self.languages.current(&self.context.borrow(), &window);
                     view::apply(&window, frame, &chips, &self.reply, &languages);
                 }
@@ -291,6 +292,7 @@ impl Gui {
             cards::highlight(&window, key);
             window.set_place(Place::default());
             window.set_detail(Detail::default());
+            dialogs::context::leave(&window);
             window.global::<Completion<'_>>().invoke_close();
             window.invoke_selection_changed();
         }

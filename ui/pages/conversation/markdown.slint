@@ -1,5 +1,6 @@
 // 回覆的 markdown 排版：區塊由 am-markdown 切好，行內樣式交給 StyledText
 import { Theme } from "../../theme.slint";
+import { IconButton } from "../../controls/button.slint";
 import { Body, Heading, SelectableText } from "../../controls/field.slint";
 
 export struct MarkdownColumn {
@@ -12,6 +13,8 @@ export struct MarkdownBlock {
     // 標題的級數
     level: int,
     text: string,
+    // 程式碼的原文（顯示的把 tab 換成空格）
+    source: string,
     styled: styled-text,
     // 程式碼有上色
     colored: bool,
@@ -27,6 +30,8 @@ export global Reply {
     // 送出的訊息排出來的區塊
     in property <[MarkdownBlock]> question-blocks;
     callback open-link(string);
+    // 放進剪貼簿
+    callback copy(string);
 }
 
 // 表格一列的高度：各欄分開排，固定高度列才對得齊
@@ -134,6 +139,19 @@ export component Markdown inherits VerticalLayout {
                         font-family: "Menlo";
                         font-size: Theme.font-small;
                     }
+                }
+            }
+            Rectangle {
+                x: parent.width - self.width - 5px;
+                y: 5px;
+                width: copy.width;
+                height: copy.height;
+                border-radius: Theme.radius-small;
+                background: Theme.code-background;
+                copy := IconButton {
+                    icon: @image-url("../../icons/copy.svg");
+                    label: @tr("Copy the code");
+                    clicked => { Reply.copy(block.source); }
                 }
             }
         }

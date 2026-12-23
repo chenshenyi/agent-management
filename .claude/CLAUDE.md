@@ -121,4 +121,15 @@
   沒有「編輯」選單時網頁裡的 Cmd+C/V/X/A 不會動，要自己轉送（`crates/webview/src/page.rs`）；還原用 `undoManager`，`sendAction` 送 `undo:` 沒反應。
   `NSHTTPCookie` 接受空的網域，自己擋；到期時間最多留 400 天。正式包的網站資料不理會 `HOME`、`XDG_*`，測試也會寫進真實的 `~/Library`，測完要清；直接跑執行檔（沒有 bundle id）才不落地。`Cookies.binarycookies` 的格式見 `src/model/safari.rs`。
 
+- 2026-12-23（claude 2.1.356，用 haiku 在暫存資料夾測；每一項都免費，除非另外寫）：
+  - `stream-json` 的 `system/background_tasks_changed` 每次帶目前完整的 `tasks[]`（空的＝沒有了），`task_progress` 帶 subagent 正在做什麼；
+    `-p` 會等背景任務做完，每次醒來多一組 `init`／`result`，最後一個 `result` 才是結果。`result.modelUsage.<模型>.contextWindow` 是 context 上限。
+  - `--resume <id> --fork-session --no-session-persistence --tools "" --strict-mcp-config`：原本那段在跑也能用，沒有任何工具，也不寫進對話（問問題會用額度）。
+    改帶 `--session-id <新 id>` 並送 `/context`，馬上得到一段分支；同一個 repo 的別的 worktree 也接得起來。
+  - `--permission-mode plan`：計畫寫好時 claude 用 `ExitPlanMode` 送確認（`input.plan` 是全文）；拒絕就停下來，`permission_denials` 裡也有全文。
+  - `/goal <條件>` 在同一次 `-p` 做到達成（用額度）；紀錄檔的 `attachment.type: goal_status`：`met: false` 進行中、`met: true` 達成、`met: true` 加 `sentinel: true` 是清掉。
+    中斷後目標還在；`/goal clear` 清掉。
+  - `/context` 印 markdown 表格；`/compact <要保留什麼>`（用額度）的結果是空字串，紀錄檔多一筆 `compact_boundary`。`/skills`、`/memory` 在 `-p` 不能用。
+  - `--settings '<JSON>'` 的 `outputStyle`、`permissions.allow` 都有效。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

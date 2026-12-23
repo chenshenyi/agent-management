@@ -4,12 +4,13 @@ use std::fs::{self, File};
 use std::io::Write as _;
 use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
-use std::process::Stdio;
+use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Duration;
 
 use jiff::Timestamp;
 
+use crate::actions::conversation::context::remember;
 use crate::actions::session::SESSION_ENV;
 use crate::actions::{Context, config, executable};
 use crate::model::session::Exit;
@@ -21,6 +22,7 @@ use crate::model::session::store::{LOG, OUTPUT, PROMPT};
 use crate::system::claude::supports;
 use crate::system::clock;
 use am_chat::approval;
+use am_chat::context::window;
 use am_core::locale::{Msg, msg, tr};
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
@@ -161,6 +163,9 @@ fn run_claude(context: &Context, session: &Session) -> Outcome<Finished> {
         let raw = fs::read_to_string(&output).unwrap_or_default();
         let parsed = claude::parse_output(&raw);
         let limits = limits::parse(&raw);
+        if let Some(size) = window(&raw) {
+            remember(context, &session.id, size);
+        }
         // 記錄裡放人看得懂的回覆；沒有結果的（例：啟動就失敗）只留不是事件的行
         let text = parsed.as_ref().map_or_else(
             || raw.lines().filter(|line| !line.starts_with('{')).collect::<Vec<_>>().join("\n"),
@@ -191,13 +196,28 @@ fn access_args(directories: &[PathBuf]) -> Vec<String> {
     args
 }
 
+/// 照這個 session 的設定啟動 claude 的命令；確認方式、提示詞與輸出由呼叫端決定
+pub fn command(context: &Context, session: &Session) -> Command {
+    let config = &claude::for_session(&config::config_for(context, &session.directory).claude, session);
+    let exists = claude::conversation_exists(&context.local.home, &session.id);
+    let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
+    let mut command = paths::command(&config.program);
+    // 外掛旗標放在最前面（後面有可變長的 `--add-dir`）
+    super::launch_extras(&mut command, context, &config.program);
+    super::identify(&mut command, config);
+    command
+        .args(claude::headless_args(config, &session.id, exists, stable))
+        .current_dir(&session.directory)
+        .env_remove("CLAUDECODE")
+        .env(SESSION_ENV, &session.id);
+    command
+}
+
 fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<Option<i32>> {
     let prompt_file = context.store.data_directory(&session.id).join(PROMPT);
     let prompt = fs::read(&prompt_file).map_err(|error| Problem::io(tr("read"), &prompt_file, &error))?;
 
-    let config = &claude::for_session(&config::config_for(context, &session.directory).claude, session);
-    let exists = claude::conversation_exists(&context.local.home, &session.id);
-    let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
+    let config = &config::config_for(context, &session.directory).claude;
     let [prompts_flag, _] = claude::NO_PROMPTS;
     let prompts = supports(&config.program, prompts_flag).then_some(claude::NO_PROMPTS);
     // 要在本程式回答時：claude 把確認交給本程式的 MCP 工具，舊版沒有這個旗標就照原本的拒絕
@@ -206,21 +226,14 @@ fn spawn_and_wait(context: &Context, session: &Session, log: &File) -> Outcome<O
     let duplicate = |error| Problem::Fatal(trf!("Could not write the run record: {error}", error));
     let output_path = context.store.state_directory(&session.id).join(OUTPUT);
     let output = File::create(&output_path).map_err(|error| Problem::io(tr("create"), &output_path, &error))?;
-    let mut command = paths::command(&config.program);
-    // 外掛旗標放在最前面（後面有可變長的 `--add-dir`）
-    super::launch_extras(&mut command, context, &config.program);
-    super::identify(&mut command, config);
+    let mut command = command(context, session);
     command
-        .args(claude::headless_args(config, &session.id, exists, stable))
         .args(if asking {
             approval::args(&executable()?.to_string_lossy(), &session.id).to_vec()
         } else {
             prompts.into_iter().flatten().map(str::to_owned).collect()
         })
         .args(access_args(&context.store.access(&session.id)))
-        .current_dir(&session.directory)
-        .env_remove("CLAUDECODE")
-        .env(SESSION_ENV, &session.id)
         // 等使用者回答可能很久
         .env("MCP_TOOL_TIMEOUT", "86400000")
         .stdin(Stdio::piped())

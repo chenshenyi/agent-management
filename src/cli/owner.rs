@@ -11,6 +11,7 @@ use am_forge::Forge;
 pub fn owners(action: &Action) -> Vec<&'static str> {
     let owner = match action {
         Action::Git(inspect::Git::Message { .. }) => return vec!["git", "ai-commit"],
+        Action::Talk(talk) => return talk.owner().into_iter().collect(),
         Action::Plugin(Plugin::Scan(_)) => "highlight",
         Action::Show(args) if args.conversation() => "turns",
         // 照送給視窗的命令檢查（`Command::plugin`）
@@ -23,8 +24,6 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         | Action::Send { .. }
         | Action::Queue { .. }
         | Action::Open { .. }
-        | Action::Continue { .. }
-        | Action::Stop { .. }
         | Action::Answer(_)
         | Action::Rm { .. }
         | Action::Rename { .. }

@@ -10,7 +10,7 @@
 ## 狀態檔
 
 `<id>` 也是 Claude Code 的 session id。同一個 `sessions/<id>/` 依性質分在三個 XDG 位置：`data`（`session.json`、
-`queue.json`、`queue.held`、`quiet`、`prompt.txt`、`pending.txt`、`access.txt`）、`state`（`exit.json`、`seen`、`waiting.json`、`queue.lock`、`run.lock`、`holder.json`、`run.log`）、
+`queue.json`、`queue.held`、`quiet`、`prompt.txt`、`pending.txt`、`access.txt`）、`state`（`exit.json`、`seen`、`waiting.json`、`queue.lock`、`run.lock`、`holder.json`、`run.log`、`run.json`、`window`）、
 `cache`（`open.command`、`plugin/`、終端機腳本）。
 
 `state` 另有不屬於單一 session 的：`window.json`（版面）、`search.json`（搜尋分頁的條件：搜尋字、regex、大小寫、取代、進階、結果樹狀）、`window.lock`、`panel/`（給視窗的命令）、
@@ -31,6 +31,7 @@
 | `prompt.txt`、`run.log` | 最近一次的指示、claude 的輸出（失敗時畫面顯示最後 20 行） |
 | `open.command` | 終端機腳本 |
 | `run.json` | 最近一次 claude 的輸出（`stream-json`，一行一個事件） |
+| `window` | 對話用的模型 context 上限有多少 token，每一輪結束時記下；沒有時畫面只顯示用量、不顯示百分比 |
 | `waiting.json` | 額度用完、背景行程在等的重置時間（Unix 秒） |
 
 ## 狀態推導

@@ -104,6 +104,13 @@ pub enum Ui {
         #[arg(long)]
         collapse: bool,
     },
+    /// List what the selected session has running in the background (`--collapse` shows one line)
+    Tasks {
+        #[arg(long)]
+        collapse: bool,
+    },
+    /// Open the context usage of the selected session
+    Context,
     /// Show the list of line comments (`--collapse` shows one line)
     Comments {
         #[arg(long)]
@@ -151,6 +158,28 @@ pub fn ui(context: &Context, action: Ui) -> Outcome {
     Panel::new(&context.local.state()).send(&command)
 }
 
+/// 打開設定頁的命令；plugin 與市集要存在
+fn settings(
+    context: &Context,
+    dir: Option<&Path>,
+    section: Option<String>,
+    plugin: Option<String>,
+    market: Option<String>,
+) -> Outcome<Command> {
+    let installed = installer::by_name(context);
+    if let Some(id) = plugin.as_deref().filter(|id| !plugins::exists(id) && !installed.contains_key(*id)) {
+        return Err(Problem::Refused(trf!("No such plugin: {id}", id)));
+    }
+    let directory = dir.map(canonical).transpose()?;
+    if let Some(name) = market.as_deref()
+        && !installer::marketplaces(context)?.iter().any(|one| one.name == name)
+    {
+        return Err(Problem::Refused(trf!("No marketplace {name}", name)));
+    }
+    let section = section.or_else(|| market.as_ref().map(|_| "market".to_owned()));
+    Ok(Command::Settings { directory, section, plugin, market })
+}
+
 /// 送給視窗的命令：路徑與名稱在這裡先確認
 fn command(context: &Context, action: Ui) -> Outcome<Command> {
     Ok(match action {
@@ -164,20 +193,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
             Command::Select { target }
         }
         Ui::Toggle { path } => Command::Toggle { target: canonical(&path)? },
-        Ui::Settings { dir, section, plugin, market } => {
-            let installed = installer::by_name(context);
-            if let Some(id) = plugin.as_deref().filter(|id| !plugins::exists(id) && !installed.contains_key(*id)) {
-                return Err(Problem::Refused(trf!("No such plugin: {id}", id)));
-            }
-            let directory = dir.as_deref().map(canonical).transpose()?;
-            if let Some(name) = market.as_deref()
-                && !installer::marketplaces(context)?.iter().any(|one| one.name == name)
-            {
-                return Err(Problem::Refused(trf!("No marketplace {name}", name)));
-            }
-            let section = section.or_else(|| market.as_ref().map(|_| "market".to_owned()));
-            Command::Settings { directory, section, plugin, market }
-        }
+        Ui::Settings { dir, section, plugin, market } => settings(context, dir.as_deref(), section, plugin, market)?,
         Ui::ScanLanguages => Command::ScanLanguages,
         Ui::Rescan => Command::Rescan,
         Ui::Pick { off } => Command::Pick { on: !off },
@@ -204,6 +220,8 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::Split { percent } => Command::Split { percent },
         Ui::Section { section, collapse } => Command::Section { section, open: !collapse },
         Ui::Queue { collapse } => Command::Queue { open: !collapse },
+        Ui::Tasks { collapse } => Command::Tasks { open: !collapse },
+        Ui::Context => Command::Context,
         Ui::Comments { collapse } => Command::Comments { open: !collapse },
         Ui::Source { off } => Command::Source { on: !off },
         Ui::Wrap { off } => Command::Wrap { on: !off },

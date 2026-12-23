@@ -7,6 +7,7 @@ import { Attach, AttachBar } from "../../controls/attach.slint";
 import { Completion, CompletionList } from "../../controls/completion.slint";
 import { Quote } from "../../controls/quote.slint";
 import { Markdown } from "markdown.slint";
+import { ContextChip, Insight, TaskList } from "insight.slint";
 import { QueueEditor, QueuePreview, QueuedList } from "queued.slint";
 import { Conversation, Pager, Question } from "turns.slint";
 import { Features } from "../features.slint";
@@ -17,12 +18,22 @@ component Section inherits Card {
     in property <string> body;
     // 照 markdown 排版（內容在 Reply）
     in property <bool> formatted;
+    in property <bool> copyable;
     VerticalLayout {
         padding: 16px;
         spacing: 8px;
-        Caption {
-            text: root.heading;
-            font-weight: 600;
+        HorizontalLayout {
+            Caption {
+                horizontal-stretch: 1;
+                text: root.heading;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            if root.copyable: IconButton {
+                icon: @image-url("../../icons/copy.svg");
+                label: @tr("Copy the reply");
+                clicked => { Conversation.copy-reply(); }
+            }
         }
         if !root.formatted: Body {
             text: root.body;
@@ -156,6 +167,7 @@ export component DetailPane inherits Rectangle {
                     heading: Conversation.paged ? @tr("Reply") : @tr("Last reply");
                     body: Conversation.answer;
                     formatted: Features.markdown;
+                    copyable: true;
                 }
                 if root.detail.notice != "": Section {
                     heading: @tr("This time");
@@ -163,6 +175,8 @@ export component DetailPane inherits Rectangle {
                 }
             }
         }
+
+        if Insight.tasks.length > 0: TaskList { }
 
         if root.detail.ask != "": Card {
             VerticalLayout {
@@ -287,6 +301,9 @@ export component DetailPane inherits Rectangle {
                     }
                     Rectangle {
                         horizontal-stretch: 1;
+                    }
+                    if Insight.context != "": ContextChip {
+                        y: (parent.height - self.height) / 2;
                     }
                     // 這一次用的模型與 effort；點一下到設定去改
                     Rectangle {

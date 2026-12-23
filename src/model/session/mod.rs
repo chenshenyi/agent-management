@@ -116,6 +116,11 @@ impl State {
         }
     }
 
+    /// 背景行程還在（執行中、等額度、等使用者同意）
+    pub const fn working(self) -> bool {
+        matches!(self, Self::Running | Self::WaitingLimit | Self::Asking)
+    }
+
     /// `--json` 裡的名稱
     pub const fn name(self) -> &'static str {
         match self {

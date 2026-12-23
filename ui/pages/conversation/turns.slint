@@ -1,7 +1,7 @@
 // 對話分頁：分頁列、往回翻的彈窗與這一頁送出的訊息；回覆在 session.slint 的卡片裡
 import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 import { PopupCard } from "../../controls/popup/popup-card.slint";
 import { Body, Caption } from "../../controls/field.slint";
@@ -27,6 +27,8 @@ export global Conversation {
     in property <string> answer;
     // 換到第幾頁（從 0 起）；-1 是最新
     callback go(int);
+    // 這一頁的全部回覆放進剪貼簿
+    callback copy-reply();
 }
 
 // 彈窗裡的一問：不用 TextInput，點哪裡都選得到
@@ -120,9 +122,18 @@ export component Question inherits Card {
     VerticalLayout {
         padding: 16px;
         spacing: 8px;
-        Caption {
-            text: @tr("Your message");
-            font-weight: 600;
+        HorizontalLayout {
+            Caption {
+                horizontal-stretch: 1;
+                text: @tr("Your message");
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            IconButton {
+                icon: @image-url("../../icons/copy.svg");
+                label: @tr("Copy the message");
+                clicked => { Reply.copy(Conversation.question); }
+            }
         }
         // 很長的訊息在框裡捲
         ScrollView {

@@ -28,8 +28,10 @@ const fn plugin(
 
 // 右側欄分頁的那幾個
 include!("tabs.rs");
+// 對話頁上的
+include!("conversation.rs");
 
-pub const PLUGINS: [Plugin; 36] = [
+pub const PLUGINS: [Plugin; 37] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -50,6 +52,13 @@ pub const PLUGINS: [Plugin; 36] = [
             "src/actions/session/deliver.rs",
             "src/actions/background/mod.rs",
             "src/actions/background/queued.rs",
+            "src/actions/conversation/mod.rs",
+            "src/actions/conversation/export.rs",
+            "src/cli/conversation.rs",
+            "crates/features/chat/src/activity.rs",
+            "crates/features/chat/src/export.rs",
+            "src/gui/main/conversation/insight.rs",
+            "ui/pages/conversation/insight.slint",
         ],
     ),
     plugin(
@@ -191,6 +200,7 @@ pub const PLUGINS: [Plugin; 36] = [
             "src/gui/addons/tabs/files.rs",
         ],
     ),
+    CONTEXT,
     SEARCH,
     GIT,
     AI_COMMIT,

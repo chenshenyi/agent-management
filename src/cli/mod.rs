@@ -1,6 +1,7 @@
 //! 參數解析與分派；邏輯在 `actions/`。每個視窗操作都有對應的命令（docs/cli.md）。
 
 mod app;
+mod conversation;
 #[cfg(test)]
 mod messages;
 mod output;
@@ -79,10 +80,8 @@ enum Action {
         #[arg(long)]
         stop: bool,
     },
-    /// Pick up a turn that was cut off (stopped, or its terminal was closed), in the background
-    Continue { id: String },
-    /// Stop a background run, or end the terminal it is open in, so you can go on here
-    Stop { id: String },
+    #[command(flatten)]
+    Talk(conversation::Talk),
     #[command(flatten)]
     Answer(session::Decision),
     /// Remove the record and snapshots of a session (the working folder stays)
@@ -280,8 +279,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Send { id, prompt, attach } => session::send(context, output, &id, &prompt, &attach),
         Action::Queue { id, change } => session::queue(context, output, &id, change),
         Action::Open { id, stop } => session::open(context, &id, stop),
-        Action::Continue { id } => session::carry_on(context, output, &id),
-        Action::Stop { id } => session::stop(context, &id),
+        Action::Talk(action) => conversation::run(context, output, action),
         Action::Answer(action) => session::answer(context, action),
         Action::Rm { id } => session::remove(context, &id),
         Action::History { dir, limit } => session::history(context, output, dir, limit),

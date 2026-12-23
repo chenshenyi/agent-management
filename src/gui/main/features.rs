@@ -54,6 +54,9 @@ fn leave(gui: &Gui, window: &AppWindow) {
         dialogs::set_pick(gui, false);
     }
     dialogs::jump::leave(gui, window);
+    if !gui.enabled("context") {
+        dialogs::context::leave(window);
+    }
     if !gui.enabled("awake") {
         // 放開 `caffeinate`
         addons::act(gui, "awake", "off");

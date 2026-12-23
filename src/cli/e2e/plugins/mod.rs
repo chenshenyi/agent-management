@@ -16,7 +16,7 @@ use scan::commit;
 
 /// 每個 plugin 一個只讀、不連網、結果固定的命令，與它要用到的 plugin。`{dir}` 是測試用的 repo。
 /// 視窗沒開時 `ui`、`web`、`cookies` 命令也拒絕，但原因不同，一樣分得出來
-const PROBES: [(&[&str], &str); 37] = [
+const PROBES: [(&[&str], &str); 38] = [
     (&[], "tree"),
     (&[], "list"),
     (&[], "root list"),
@@ -43,6 +43,7 @@ const PROBES: [(&[&str], &str); 37] = [
     (&["chats"], "chats nothing-says-this"),
     (&["past"], "history --dir {dir}"),
     (&["snapshots"], "snapshots {session}"),
+    (&["context"], "context {session}"),
     (&["turns"], "show {session} --turns"),
     (&["theme"], "theme list"),
     (&["locale"], "language list"),

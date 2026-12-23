@@ -76,17 +76,20 @@ pub fn new(context: &Context, output: Output, new: New) -> Outcome {
 
 pub fn send(context: &Context, output: Output, id: &str, prompt: &str, attach: &[PathBuf]) -> Outcome {
     let found = context.store.find(id)?;
-    let (name, note) = launched(Some(session::dispatch(context, &found, prompt, attach)?));
-    let lines: Vec<String> = note.map(str::to_owned).into_iter().collect();
-    output.emit(&json!({ "id": found.id, "launch": name }), &lines);
+    sent(output, &found.id, session::dispatch(context, &found, prompt, attach)?);
     Ok(())
+}
+
+/// 話交出去之後印的結果
+pub fn sent(output: Output, id: &str, launch: Launch) {
+    let (name, note) = launched(Some(launch));
+    let lines: Vec<String> = note.map(str::to_owned).into_iter().collect();
+    output.emit(&json!({ "id": id, "launch": name }), &lines);
 }
 
 pub fn carry_on(context: &Context, output: Output, id: &str) -> Outcome {
     let found = context.store.find(id)?;
-    let (name, note) = launched(Some(carry::on(context, &found)?));
-    let lines: Vec<String> = note.map(str::to_owned).into_iter().collect();
-    output.emit(&json!({ "id": found.id, "launch": name }), &lines);
+    sent(output, &found.id, carry::on(context, &found)?);
     Ok(())
 }
 

@@ -65,6 +65,7 @@ impl Links {
     }
 
     fn code(&self, language: &str, text: &str) -> MarkdownBlock {
+        let source = text.into();
         let text = text.replace('\t', "    ");
         let lines: Vec<&str> = text.lines().collect();
         let spans = self.languages.color(language, &lines);
@@ -78,6 +79,7 @@ impl Links {
             colored,
             styled: styled.unwrap_or_default(),
             text: text.into(),
+            source,
             ..MarkdownBlock::default()
         }
     }
@@ -135,6 +137,8 @@ pub fn show(
 
 /// 回覆是 agent 寫的：網頁連結只開 `http(s)`，檔案只在本程式的檔案畫面裡看
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    let copied = Rc::clone(gui);
+    window.global::<Reply<'_>>().on_copy(move |text| inspector::copy_text(&copied, &text));
     let clicked = Rc::clone(gui);
     window.global::<Reply<'_>>().on_open_link(move |link| {
         if link.starts_with("https://") || link.starts_with("http://") {

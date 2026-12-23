@@ -218,6 +218,9 @@ pub fn headless_args(config: &Claude, id: &str, exists: bool, stable_prompt: boo
     args
 }
 
+/// 用對話的臨時副本問：不寫進原本的對話，執行中也能用
+pub const ASIDE: [&str; 2] = ["--fork-session", "--no-session-persistence"];
+
 /// 在終端機接手的參數
 pub fn terminal_args(
     config: &Claude,

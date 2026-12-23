@@ -12,7 +12,7 @@ use super::super::ui::{AppWindow, Attach};
 use super::super::{Gui, dialogs, inspector};
 use crate::actions::session::Launch;
 use crate::actions::session::open;
-use crate::actions::{Context, session, worktree};
+use crate::actions::{Context, conversation, session, worktree};
 use crate::model::session::Session;
 use crate::model::session::State;
 use crate::model::session::marks;
@@ -250,6 +250,23 @@ fn mute(gui: &Gui, on: bool) {
     }
 }
 
+/// 整段對話存成 markdown；存哪裡由使用者選（蓋掉舊檔也由存檔對話框問過）
+fn export(gui: &Gui) {
+    let Some(session) = selected_session(gui) else {
+        return;
+    };
+    let dialog = rfd::FileDialog::new().set_title(tr("Save conversation as Markdown…"));
+    let chosen = dialog.set_file_name(conversation::export::file_name(&session)).save_file();
+    if let Some(path) = chosen {
+        with_session(
+            gui,
+            tr("Saving…"),
+            move |context, one| conversation::export::save(context, one, &path, true),
+            |_, _| (),
+        );
+    }
+}
+
 /// 側欄右鍵選單的動作：先選到那一列，再做跟按鈕一樣的事
 fn row_action(gui: &Gui, key: &str, name: &str) {
     gui.select_now(key);
@@ -264,6 +281,7 @@ fn row_action(gui: &Gui, key: &str, name: &str) {
         "open-folder" => inspector::open_folder(gui),
         "copy-path" => inspector::copy_folder_path(gui),
         "remove-root" => remove_root(gui),
+        "export" => export(gui),
         // 快照刪了救不回，跟標題列的「移除」一樣先確認
         "remove-session" => window.invoke_remove(),
         _ => {}

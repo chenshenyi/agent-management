@@ -1,0 +1,83 @@
+import { DialogKind, Dialogs } from "../state.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Caption, TextField } from "../../controls/field.slint";
+import { Modal } from "../../controls/modal.slint";
+import { Insight } from "../../pages/conversation/insight.slint";
+
+// 對話用掉多少 context，與壓縮
+export component ContextDialog inherits Modal {
+    heading: @tr("Context usage");
+
+    Caption {
+        text: Insight.model == "" ? Insight.total : Insight.total + "  ·  " + Insight.model;
+    }
+    if Insight.reading: Caption {
+        text: @tr("Asking Claude Code what takes up the space…");
+    }
+    for row in Insight.categories: HorizontalLayout {
+        spacing: 12px;
+        Text {
+            width: 150px;
+            text: row.name;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            overflow: elide;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            Rectangle {
+                x: 0;
+                height: 6px;
+                border-radius: self.height / 2;
+                background: Theme.control;
+                Rectangle {
+                    x: 0;
+                    width: max(2px, parent.width * row.share);
+                    border-radius: parent.border-radius;
+                    background: Theme.accent;
+                }
+            }
+        }
+        Text {
+            width: 56px;
+            text: row.tokens;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+    if Dialogs.message != "": Caption {
+        text: Dialogs.message;
+        color: Theme.danger;
+    }
+    Caption {
+        text: @tr("Compacting replaces the conversation so far with a summary, so that later turns use less quota. It uses quota once, and your files are not touched.");
+    }
+    TextField {
+        text <=> Insight.keep;
+        placeholder: @tr("What the summary has to keep (optional)");
+        accepted => {
+            Insight.compact(Insight.keep);
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        ActionButton {
+            text: @tr("Close");
+            kind: ButtonStyle.ghost;
+            clicked => {
+                Dialogs.kind = DialogKind.none;
+            }
+        }
+        ActionButton {
+            text: @tr("Compact");
+            kind: ButtonStyle.primary;
+            clicked => {
+                Insight.compact(Insight.keep);
+            }
+        }
+    }
+}

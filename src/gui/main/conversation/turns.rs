@@ -10,11 +10,13 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use slint::ComponentHandle as _;
 
+use super::insight::Activities;
 use super::{quote, reply};
 use crate::actions::Context;
-use crate::gui::Gui;
+use crate::actions::conversation::context::{self, Fill};
 use crate::gui::main::view::sync;
 use crate::gui::ui::{AppWindow, Conversation, TurnEntry};
+use crate::gui::{Gui, inspector};
 use crate::model::session::State;
 use crate::model::session::store::PROMPT;
 use am_chat::transcripts;
@@ -40,7 +42,10 @@ struct Held {
 
 /// 目前選到的 session 的對話；背景的重讀與畫面共用
 #[derive(Debug, Default)]
-pub struct Conversations(Mutex<Held>);
+pub struct Conversations {
+    held: Mutex<Held>,
+    pub activities: Activities,
+}
 
 /// 要放上畫面的一頁
 #[derive(Debug, Default)]
@@ -52,6 +57,8 @@ pub struct Page {
     pub index: usize,
     pub question: String,
     pub replies: Vec<String>,
+    /// context 用量；移除了或還沒有回覆是 `None`
+    pub fill: Option<Fill>,
 }
 
 /// 清單要不要重做的依據：問題的數量與最後一問
@@ -120,7 +127,7 @@ fn cached(cache: &mut Option<(Key, Arc<[Entry]>)>, all: &[&Turn]) -> Arc<[Entry]
 
 impl Conversations {
     pub fn page(&self, context: &Context, config: &Path, session: &str, state: State) -> Page {
-        let Ok(mut held) = self.0.lock() else {
+        let Ok(mut held) = self.held.lock() else {
             return Page::default();
         };
         if held.session != session {
@@ -134,10 +141,11 @@ impl Conversations {
             held.log.refresh(&file);
         }
         let Held { log, chosen, entries: cache, total: shown_total, .. } = &mut *held;
+        let fill = if context.enabled("context") { context::fill(context, session, log) } else { None };
         let turns = log.turns();
         if !context.enabled("turns") {
             let reply = turns.iter().rev().find_map(|turn| turn.replies.last());
-            return Page { replies: limited(reply.map_or(&[], slice::from_ref)), ..Page::default() };
+            return Page { replies: limited(reply.map_or(&[], slice::from_ref)), fill, ..Page::default() };
         }
         let waiting = pending(context, session, state, turns.last());
         let all: Vec<&Turn> = turns.iter().chain(&waiting).collect();
@@ -152,6 +160,7 @@ impl Conversations {
             index,
             question: turn.map_or_default(|one| one.question.clone()),
             replies: turn.map_or_default(|one| limited(&one.replies)),
+            fill,
         };
         *shown_total = total;
         // 跳到的就是最後一問時，之後跟著新的
@@ -161,16 +170,25 @@ impl Conversations {
         page
     }
 
+    /// 正在看的那一頁的全部回覆（畫面上太長會截掉）
+    pub fn reply(&self) -> String {
+        self.held.lock().map_or_default(|held| {
+            let turns = held.log.turns();
+            let last = held.total.max(turns.len()).saturating_sub(1);
+            turns.get(held.chosen.unwrap_or(last)).map_or_default(|one| one.replies.join("\n\n"))
+        })
+    }
+
     /// 下次讀到 `session` 時停在第幾問；它可能還沒選到
     pub fn open_at(&self, session: &str, page: usize) {
-        if let Ok(mut held) = self.0.lock() {
+        if let Ok(mut held) = self.held.lock() {
             held.wanted = Some((session.to_owned(), page));
         }
     }
 
     /// 換頁；`None` 或超過最後一頁是跟著最新的
     pub fn go(&self, chosen: Option<usize>) {
-        if let Ok(mut held) = self.0.lock() {
+        if let Ok(mut held) = self.held.lock() {
             let total = held.total;
             held.chosen = chosen.filter(|&page| page.saturating_add(1) < total);
         }
@@ -195,6 +213,8 @@ pub fn show(window: &AppWindow, page: &Page) {
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     reply::bind(window, gui);
     quote::bind(window, gui);
+    let copied = Rc::clone(gui);
+    window.global::<Conversation<'_>>().on_copy_reply(move || inspector::copy_text(&copied, &copied.turns.reply()));
     let chosen = Rc::clone(gui);
     window.global::<Conversation<'_>>().on_go(move |page| jump(&chosen, usize::try_from(page).ok()));
 }

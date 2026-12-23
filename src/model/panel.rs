@@ -148,6 +148,12 @@ pub enum Command {
     Queue {
         open: bool,
     },
+    /// 背景任務的清單展開，或收成一行
+    Tasks {
+        open: bool,
+    },
+    /// 打開選到的 session 的 context 用量
+    Context,
     /// 逐行意見的清單展開，或收成一行
     Comments {
         open: bool,
@@ -234,6 +240,7 @@ impl Command {
             | Self::View { .. }
             | Self::Commit { .. }
             | Self::Queue { .. }
+            | Self::Tasks { .. }
             | Self::Source { .. }
             | Self::Wrap { .. }
             | Self::Display { .. }
@@ -246,6 +253,7 @@ impl Command {
             Self::Jump { to } => to.plugin(),
             Self::ScanLanguages => "highlight",
             Self::Pick { .. } => "pick",
+            Self::Context => "context",
             Self::Usage => "usage",
             Self::Waiting => "attention",
             Self::Turn { .. } => "turns",
