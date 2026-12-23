@@ -1,6 +1,6 @@
 # 診斷與缺口（2026-12-18）
 
-extension 的結構另見 [extensions.md](extensions.md)。這裡列的 claude 旗標除非寫「使用中」，都只看過 `claude --help`（2.1.352），沒有實測行為。
+extension 的結構另見 [extensions.md](extensions.md)；MR review 與模擬器的計畫見 [plans/review-and-devices.md](plans/review-and-devices.md)。這裡列的 claude 旗標除非寫「使用中」，都只看過 `claude --help`（2.1.352），沒有實測行為。
 
 ## 診斷
 
