@@ -32,8 +32,8 @@ pub enum Ui {
         /// Page to open; the id of a group (such as `agent`) means its first page
         #[arg(long, value_parser = PossibleValuesParser::new(page_ids()))]
         section: Option<String>,
-        /// Open the page of a plugin
-        #[arg(long)]
+        /// Open the page of an extension
+        #[arg(long = "extension", visible_alias = "plugin", value_name = "EXTENSION")]
         plugin: Option<String>,
         /// Open a marketplace (on the marketplace page)
         #[arg(long, conflicts_with_all = ["plugin", "section", "dir"])]
@@ -49,7 +49,7 @@ pub enum Ui {
         #[arg(long)]
         off: bool,
     },
-    /// Close the window and open it again (for plugins that need a restart); unsent text is lost
+    /// Close the window and open it again (for extensions that need a restart); unsent text is lost
     Restart,
     /// Open the usage page
     Usage,
@@ -73,7 +73,8 @@ pub enum Ui {
     Width { side: Side, width: u16 },
     /// Switch the right sidebar to a tab
     Tab { tab: Tab },
-    /// Switch the right sidebar to the tab of an external plugin
+    /// Switch the right sidebar to the tab of an external extension
+    #[command(name = "extension-tab", alias = "plugin-tab")]
     PluginTab { name: String },
     /// Show a file in the middle column
     View {
@@ -168,7 +169,7 @@ fn settings(
 ) -> Outcome<Command> {
     let installed = installer::by_name(context);
     if let Some(id) = plugin.as_deref().filter(|id| !plugins::exists(id) && !installed.contains_key(*id)) {
-        return Err(Problem::Refused(trf!("No such plugin: {id}", id)));
+        return Err(Problem::Refused(trf!("No such extension: {id}", id)));
     }
     let directory = dir.map(canonical).transpose()?;
     if let Some(name) = market.as_deref()

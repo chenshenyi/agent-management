@@ -155,7 +155,7 @@ fn the_plugin_button_lights_up_on_every_page_under_plugins() {
             let under = group.id == PLUGIN_GROUP;
             let keys = *id == SHORTCUTS;
             let expected = (under, keys, !under && !keys);
-            assert_eq!((lit("Plugin"), lit("Shortcuts"), lit("Settings")), expected, "{id}");
+            assert_eq!((lit("Extensions"), lit("Shortcuts"), lit("Settings")), expected, "{id}");
         }
     }
 }
@@ -385,7 +385,7 @@ fn the_buttons_under_the_sidebar_fit_at_every_width() {
             found
                 .filter(|one| {
                     one.accessible_label()
-                        .is_some_and(|label| ["Settings", "Plugin", "Shortcuts"].contains(&label.as_str()))
+                        .is_some_and(|label| ["Settings", "Extensions", "Shortcuts"].contains(&label.as_str()))
                 })
                 .collect::<Vec<_>>()
         };

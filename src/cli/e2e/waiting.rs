@@ -40,6 +40,6 @@ fn a_finished_session_waits_until_it_is_seen() {
     assert_eq!((&after[0]["seen"], &after[0]["muted"]), (&true.into(), &false.into()));
 
     // 移除 plugin 之後命令跟著拒絕
-    call(&["plugin", "disable", "attention"]);
+    call(&["extension", "disable", "attention"]);
     assert_eq!(run(root.path(), &["waiting"]).status.code(), Some(3));
 }

@@ -23,30 +23,30 @@ use am_core::trf;
 
 #[derive(Debug, Subcommand)]
 pub enum Plugin {
-    /// List plugins (filter by tag, search)
+    /// List extensions (filter by tag, search)
     List {
         #[arg(long)]
         tag: Option<String>,
         /// Text in the name, description, id or a tag
         #[arg(long)]
         search: Option<String>,
-        /// Only one kind: a page under Plugins in the settings
+        /// Only one kind: a page under Extensions in the settings
         #[arg(long)]
         kind: Option<Kind>,
     },
-    /// Description and settings of a plugin
+    /// Description and settings of an extension
     Show { id: String },
-    /// Add removed plugins back (several at once is fine)
+    /// Add removed extensions back (several at once is fine)
     Enable {
         #[arg(required = true)]
         ids: Vec<String>,
     },
-    /// Remove plugins (stops their screens and background work; several at once is fine)
+    /// Remove extensions (stops their screens and background work; several at once is fine)
     Disable {
         #[arg(required = true)]
         ids: Vec<String>,
     },
-    /// Plugin marketplaces
+    /// Extension marketplaces
     #[command(subcommand)]
     Marketplace(market::Marketplace),
     /// Install from a marketplace: `name@marketplace`
@@ -58,29 +58,29 @@ pub enum Plugin {
         /// Allow a permission (repeatable); anything not listed is not given
         #[arg(long)]
         grant: Vec<String>,
-        /// Let a `full` plugin run outside the sandbox (only a person may run this)
+        /// Let a `full` extension run outside the sandbox (only a person may run this)
         #[arg(long)]
         trust: bool,
     },
-    /// Give an installed plugin a permission
+    /// Give an installed extension a permission
     Grant { name: String, permission: String },
     /// Take a permission back
     Revoke { name: String, permission: String },
-    /// Uninstall external plugins (several at once is fine)
+    /// Uninstall external extensions (several at once is fine)
     Uninstall {
         #[arg(required = true)]
         names: Vec<String>,
     },
-    /// Scan the folders in the sidebar for file types: languages to install, types no plugin colors, installed languages without files
+    /// Scan the folders in the sidebar for file types: languages to install, types no extension colors, installed languages without files
     Scan(scan::Scan),
-    /// Languages of installed plugins: they follow the app, or use one of their own
+    /// Languages of installed extensions: they follow the app, or use one of their own
     #[command(subcommand)]
     Language(language::PluginLanguage),
-    /// Contents of an external plugin's status bar item
+    /// Contents of an external extension's status bar item
     Status { name: String },
-    /// Run an action of an external plugin
+    /// Run an action of an external extension
     Action { name: String, action: String },
-    /// Contents of an external plugin's tab
+    /// Contents of an external extension's tab
     Tab {
         name: String,
         #[arg(long, default_value = ".")]
@@ -92,7 +92,7 @@ pub enum Plugin {
         #[arg(long)]
         item: Option<String>,
     },
-    /// What an external plugin shows on the card of this repo
+    /// What an external extension shows on the card of this repo
     Card {
         name: String,
         #[arg(long, default_value = ".")]
@@ -158,7 +158,7 @@ pub fn run(context: &Context, output: Output, action: Plugin) -> Outcome {
             let found = filtered("", "")
                 .into_iter()
                 .find(|one| one.plugin.id == id)
-                .ok_or_else(|| Problem::Refused(trf!("No such plugin: {id}", id)))?;
+                .ok_or_else(|| Problem::Refused(trf!("No such extension: {id}", id)))?;
             let shown = value(context, &found);
             let settings =
                 SETTINGS.iter().filter(|one| one.plugin == id).map(|one| trf!("setting {key}", key = one.key));

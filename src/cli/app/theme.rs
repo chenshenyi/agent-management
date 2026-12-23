@@ -15,7 +15,7 @@ use am_theme::{Rgba, TOKENS};
 
 #[derive(Debug, Subcommand)]
 pub enum Theme {
-    /// List themes (the default and installed theme plugins) and mark the one in use
+    /// List themes (the default and installed theme extensions) and mark the one in use
     List,
     /// Change the theme; an open window follows
     Use { name: String },

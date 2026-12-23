@@ -113,7 +113,7 @@ mod tests {
             key: "",
             plugin: "todo".to_owned(),
             title: "To-do".to_owned(),
-            place: "Plugins › Core plugins".to_owned(),
+            place: "Extensions › Core extensions".to_owned(),
         };
         Candidate { hit, texts: vec!["Notes the model left".to_owned()] }
     }

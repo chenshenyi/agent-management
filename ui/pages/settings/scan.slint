@@ -187,7 +187,7 @@ export component ScanSection inherits VerticalLayout {
     HorizontalLayout {
         alignment: space-between;
         ActionButton {
-            text: @tr("‹ All plugins");
+            text: @tr("‹ All extensions");
             kind: ButtonStyle.ghost;
             clicked => { Scan.open = false; }
         }
@@ -214,7 +214,7 @@ export component ScanSection inherits VerticalLayout {
         PickSection {
             title: @tr("In your files, not installed");
             note: Scan.source;
-            empty: @tr("Every language that has a plugin is installed.");
+            empty: @tr("Every language that has an extension is installed.");
             action: @tr("Install selected");
             kind: ButtonStyle.primary;
             rows: Scan.missing;
@@ -228,12 +228,12 @@ export component ScanSection inherits VerticalLayout {
         }
         VerticalLayout {
             spacing: Theme.space-s;
-            Subheading { text: @tr("In your files, no plugin yet"); }
+            Subheading { text: @tr("In your files, no extension yet"); }
             Card {
                 VerticalLayout {
                     if Scan.unsupported.length == 0: HorizontalLayout {
                         padding: 16px;
-                        Caption { text: @tr("Every file type has a plugin."); }
+                        Caption { text: @tr("Every file type has an extension."); }
                     }
                     for row[index] in Scan.unsupported: VerticalLayout {
                         if index > 0: Divider { }

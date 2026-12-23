@@ -21,14 +21,14 @@ fn a_moved_marketplace_can_be_pointed_at_its_new_place() {
         assert!(!output.status.success(), "{arguments:?}");
         String::from_utf8(output.stderr).unwrap()
     };
-    let list = || json(root.path(), &["plugin", "marketplace", "list", "--json"]);
-    call(&["plugin", "marketplace", "add", old.to_str().unwrap()]);
-    call(&["plugin", "install", "lang-a@m", "--yes"]);
+    let list = || json(root.path(), &["extension", "marketplace", "list", "--json"]);
+    call(&["extension", "marketplace", "add", old.to_str().unwrap()]);
+    call(&["extension", "install", "lang-a@m", "--yes"]);
     assert_eq!(list()[0]["gone"], false);
     fs::rename(&old, &new).unwrap();
     assert_eq!(list()[0]["gone"], true);
     // 說得出原本在哪、該怎麼做，不是 git 的錯誤
-    let problem = refused(&["plugin", "marketplace", "update", "m"]);
+    let problem = refused(&["extension", "marketplace", "update", "m"]);
     assert!(problem.contains(old.to_str().unwrap()) && problem.contains("marketplace move m"), "{problem}");
     // 別的市集、不存在的位置都不收，原本的清單還在
     market(&other);
@@ -37,13 +37,13 @@ fn a_moved_marketplace_can_be_pointed_at_its_new_place() {
     fs::write(&catalog, renamed).unwrap();
     commit(&other);
     assert!(
-        refused(&["plugin", "marketplace", "move", "m", other.to_str().unwrap()]).contains("another marketplace, x")
+        refused(&["extension", "marketplace", "move", "m", other.to_str().unwrap()]).contains("another marketplace, x")
     );
-    refused(&["plugin", "marketplace", "move", "m", root.path().join("nowhere").to_str().unwrap()]);
+    refused(&["extension", "marketplace", "move", "m", root.path().join("nowhere").to_str().unwrap()]);
     assert_eq!((list()[0]["url"].as_str(), list()[0]["plugins"].as_array().unwrap().len()), (old.to_str(), 6));
-    call(&["plugin", "marketplace", "move", "m", new.to_str().unwrap()]);
+    call(&["extension", "marketplace", "move", "m", new.to_str().unwrap()]);
     assert_eq!((list()[0]["url"].as_str(), &list()[0]["gone"]), (new.to_str(), &false.into()));
-    call(&["plugin", "marketplace", "update", "m"]);
+    call(&["extension", "marketplace", "update", "m"]);
     // 裝好的沒動
-    call(&["plugin", "uninstall", "lang-a"]);
+    call(&["extension", "uninstall", "lang-a"]);
 }

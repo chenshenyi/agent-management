@@ -8,7 +8,7 @@ use tempfile::TempDir;
 
 use crate::end_to_end::{json, run};
 
-const LANGUAGE: &str = "code = \"zh-Hant\"\nname = \"繁體中文\"\n\n[messages]\n\"List themes (the default and installed theme plugins) and mark the one in use\" = \"列出主題\"\n\"No theme {name} (`theme list` shows all of them)\" = \"沒有主題 {name}\"\n";
+const LANGUAGE: &str = "code = \"zh-Hant\"\nname = \"繁體中文\"\n\n[messages]\n\"List themes (the default and installed theme extensions) and mark the one in use\" = \"列出主題\"\n\"No theme {name} (`theme list` shows all of them)\" = \"沒有主題 {name}\"\n";
 
 /// 市集：一個 App 的語系、一個帶翻譯而且要重新啟動的主題
 fn market(root: &Path) -> String {
@@ -64,39 +64,39 @@ fn the_app_and_each_plugin_can_use_their_own_language() {
         String::from_utf8(output.stderr).unwrap()
     };
     let theme = || json(root.path(), &["theme", "list", "--json"])[1]["title"].as_str().unwrap().to_owned();
-    call(&["plugin", "marketplace", "add", &source]);
-    let preview = run(root.path(), &["plugin", "install", "theme-x@m"]);
+    call(&["extension", "marketplace", "add", &source]);
+    let preview = run(root.path(), &["extension", "install", "theme-x@m"]);
     let preview = String::from_utf8(preview.stdout).unwrap();
     assert!(preview.contains("Takes effect after the window is restarted.") && preview.contains("fr, zh-Hant"));
     // 只裝英文：翻譯留在市集
-    call(&["plugin", "install", "theme-x@m", "--yes"]);
+    call(&["extension", "install", "theme-x@m", "--yes"]);
     assert_eq!(theme(), "Night");
     assert!(refused(&["language", "use", "zh-Hant"]).contains("No language zh-Hant"));
-    call(&["plugin", "install", "locale-x@m", "--yes"]);
+    call(&["extension", "install", "locale-x@m", "--yes"]);
     call(&["language", "use", "zh-Hant"]);
     assert!(call(&["theme", "--help"]).contains("列出主題"));
     assert!(refused(&["theme", "use", "nope"]).contains("沒有主題 nope"));
-    assert!(call(&["plugin", "marketplace", "list"]).contains("夜"));
+    assert!(call(&["extension", "marketplace", "list"]).contains("夜"));
     // App 換了，這個 plugin 的翻譯還沒下載
     assert_eq!(theme(), "Night");
-    call(&["plugin", "language", "add", "zh-Hant"]);
+    call(&["extension", "language", "add", "zh-Hant"]);
     assert_eq!(theme(), "午夜");
     // 自己選：沒下載的不行，下載了就不跟著 App
-    assert!(refused(&["plugin", "language", "use", "theme-x", "fr"]).contains("plugin language add fr theme-x"));
-    call(&["plugin", "language", "add", "fr", "theme-x"]);
-    call(&["plugin", "language", "use", "theme-x", "fr"]);
+    assert!(refused(&["extension", "language", "use", "theme-x", "fr"]).contains("extension language add fr theme-x"));
+    call(&["extension", "language", "add", "fr", "theme-x"]);
+    call(&["extension", "language", "use", "theme-x", "fr"]);
     assert_eq!(theme(), "Minuit");
     // 重新安裝留著下載過的
-    call(&["plugin", "install", "theme-x@m", "--yes"]);
+    call(&["extension", "install", "theme-x@m", "--yes"]);
     assert_eq!(theme(), "Minuit");
-    call(&["plugin", "language", "use", "theme-x", "en"]);
+    call(&["extension", "language", "use", "theme-x", "en"]);
     assert_eq!(theme(), "Night");
-    call(&["plugin", "language", "use", "theme-x"]);
+    call(&["extension", "language", "use", "theme-x"]);
     assert_eq!(theme(), "午夜");
-    call(&["plugin", "language", "remove", "zh-Hant"]);
+    call(&["extension", "language", "remove", "zh-Hant"]);
     assert_eq!(theme(), "Night");
     // 語系解除安裝後回到英文，設定留著也不出錯
-    call(&["plugin", "uninstall", "locale-x"]);
+    call(&["extension", "uninstall", "locale-x"]);
     assert!(refused(&["theme", "use", "nope"]).contains("No theme nope"));
     assert_eq!(json(root.path(), &["language", "list", "--json"]).as_array().unwrap().len(), 1);
 }

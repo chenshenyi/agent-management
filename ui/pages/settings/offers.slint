@@ -53,7 +53,7 @@ export component MoveMarket inherits VerticalLayout {
     property <string> source;
     spacing: 8px;
     if root.gone: Caption {
-        text: @tr("Marketplace {} is no longer at {}. If it moved, enter its new location; installed plugins keep working.", root.name, root.url);
+        text: @tr("Marketplace {} is no longer at {}. If it moved, enter its new location; installed extensions keep working.", root.name, root.url);
         color: Theme.warning;
     }
     HorizontalLayout {

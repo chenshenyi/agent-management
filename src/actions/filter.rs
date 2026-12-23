@@ -43,7 +43,7 @@ pub struct Choice {
 
 pub const SECTION_SCOPE: Msg = msg("Show");
 pub const SECTION_TODO: Msg = msg("To-do");
-pub const SECTION_PLUGIN: Msg = msg("From plugins");
+pub const SECTION_PLUGIN: Msg = msg("From extensions");
 
 fn choice(key: &str, label: &str, section: Msg) -> Choice {
     Choice { key: key.to_owned(), label: label.to_owned(), section }

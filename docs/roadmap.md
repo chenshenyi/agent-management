@@ -1,6 +1,6 @@
 # 診斷與缺口（2026-12-18）
 
-plugin 的結構另見 [plugins.md](plugins.md)。這裡列的 claude 旗標除非寫「使用中」，都只看過 `claude --help`（2.1.352），沒有實測行為。
+extension 的結構另見 [extensions.md](extensions.md)。這裡列的 claude 旗標除非寫「使用中」，都只看過 `claude --help`（2.1.352），沒有實測行為。
 
 ## 診斷
 
@@ -8,7 +8,7 @@ plugin 的結構另見 [plugins.md](plugins.md)。這裡列的 claude 旗標除�
 
 | 項目 | 現況 | 建議 |
 |---|---|---|
-| `open.diff` 設定 | 設定頁看得到、改得了，沒有程式讀它 | 拿掉，或等 diff plugin 用它 |
+| `open.diff` 設定 | 設定頁看得到、改得了，沒有程式讀它 | 拿掉，或等 diff extension 用它 |
 | `Store::find` | 給完整 id 也讀全部的 `session.json` | 完整 UUID 走 `Store::get` |
 | `conversation_exists`、`find_file` | 每次掃 `projects/` 全部資料夾 | 先試工作目錄換算出的資料夾，找不到再掃 |
 | 執行結果 | 結果行的回合數、耗時、用量沒顯示 | session 頁加一行「本輪」摘要 |
@@ -37,7 +37,7 @@ plugin 的結構另見 [plugins.md](plugins.md)。這裡列的 claude 旗標除�
 | `--from-pr` | 從 PR 接回當初的對話 | 側欄 MR 標籤的右鍵 | — |
 | `--agent`、`--agents`、`--mcp-config` | 每個 session 選 agent 與 MCP | 輸入區的模型標籤旁 | — |
 | `ultrareview` | 雲端多 agent 審查分支 | repo／worktree 頁按鈕 | 費用，按之前要確認 |
-| `mcp list`、`plugin list`、`doctor` | 看目前裝了什麼、環境有沒有問題 | 設定頁一個唯讀區塊 | — |
+| `mcp list`、`extension list`、`doctor` | 看目前裝了什麼、環境有沒有問題 | 設定頁一個唯讀區塊 | — |
 
 每個新旗標都先經 `system::claude::supports`。
 
@@ -51,7 +51,7 @@ plugin 的結構另見 [plugins.md](plugins.md)。這裡列的 claude 旗標除�
 
 ### 不建議放進核心
 
-`--include-partial-messages`、`--forward-subagent-text`（即時呈現中間過程）違反「只看最後回覆」；要做就做成 plugin。
+`--include-partial-messages`、`--forward-subagent-text`（即時呈現中間過程）違反「只看最後回覆」；要做就做成 extension。
 `--cloud`、`--remote-control`、`--chrome` 跟本機管理無關。
 
 ## git 沒接到的指令
@@ -72,7 +72,7 @@ plugin 的結構另見 [plugins.md](plugins.md)。這裡列的 claude 旗標除�
 | 3 | `apply --cached` | 只暫存部分區塊 | diff 畫面每塊一個按鈕 | — |
 | 3 | `switch`、`branch -d｜-m` | 切換、刪除、改名分支 | 分支標籤的選單 | 切換在 agent 執行中要擋 |
 | 3 | `worktree prune｜repair｜lock｜move` | 清掉失效的、搬移 | repo 右鍵 | — |
-| 3 | `log --graph`、`log -- <檔案>`、`blame` | 線圖、檔案歷史 | 歷史區、檔案畫面 | blame 適合放進 editor plugin |
+| 3 | `log --graph`、`log -- <檔案>`、`blame` | 線圖、檔案歷史 | 歷史區、檔案畫面 | blame 適合放進 editor extension |
 | 4 | `commit --amend`、`revert`、`cherry-pick`、`reset`、`tag` | 改寫與標記 | 歷史列右鍵 | `reset --hard` 先存快照 |
 
 不建議接 `stash`：stash 堆疊由 repo 的所有 worktree 共用，多個 agent 同時跑時會拿到別人的。需要暫放就用快照那種 ref。

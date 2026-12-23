@@ -15,7 +15,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | GitHub、GitLab 分頁的「開 MR」（AI 寫標題與內文，放進核可，不送出） | `github draft [--dir]`、`gitlab draft [--dir]` | `{id, kind, branch, base, title, body}` |
 | 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]` | `{branch, mr: {number, state, url}｜null}` |
 | 側欄卡片分支的 ↑↓（跟上游差幾個 commit） | `git tracking [--dir]` | `{branch, ahead, behind}`（沒有上游是 null） |
-| 側欄（搜尋框與篩選按鈕） | `tree [--filter <文字>] [--only repos｜sessions｜todo｜todo:<類型>｜plugin:<名稱>]…`（可重複；待辦的幾項、plugin 的幾項各自「任一項符合」，不同組之間「都要符合」）；`ui filter [條件…]` 換視窗裡選的篩選 | `{nodes: [{kind, label, path, depth, tag, id, state}], errors}` |
+| 側欄（搜尋框與篩選按鈕） | `tree [--filter <文字>] [--only repos｜sessions｜todo｜todo:<類型>｜plugin:<名稱>]…`（可重複；待辦的幾項、extension 的幾項各自「任一項符合」，不同組之間「都要符合」）；`ui filter [條件…]` 換視窗裡選的篩選 | `{nodes: [{kind, label, path, depth, tag, id, state}], errors}` |
 | 快速跳轉（Cmd+K 找資料夾、repo、worktree、session；Cmd+P 找選到的資料夾裡的檔案） | `jump <字>…`、`jump <字>… --files [--dir]`；打開視窗裡的是 `ui jump places｜files` | `[{kind, target, title, in}]`（`target` 是路徑或 session id）；`--files` 是路徑陣列 |
 | 搜尋對話（Shift+Cmd+F） | `chats <文字> [-n <筆數>]`；打開視窗裡的是 `ui jump chats` | `{chats: [{id, directory, title, turn, who, modified, before, found, after}], truncated}`（`turn` 從 1 起；`who` 是 `user`、`agent`） |
 | 開 session | `new [任務] --dir <資料夾> [--title] [--terminal] [--attach <檔案>…]` | `{id, directory, launch}` |
@@ -24,8 +24,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 設定的「可以直接做的事」：列出、加、刪規則 | `allowed list`、`allowed add <規則> [--dir]`（Claude Code 裡執行的指令不能用）、`allowed rm <規則> [--dir]` | `{<資料夾>: [規則]}` |
 | 只規劃時寫好的計畫，與「照這個做」 | `plan <id>`、`plan <id> --approve`（後者在 Claude Code 裡不能用） | 計畫全文；`--approve` 是 `{id, launch}` |
 | 回覆 | `send <id> <任務> [--attach <檔案>…]` | `{id, launch}`；附件以絕對路徑接在任務後面 |
-| 送出時加的完成條件、目標卡片與「放棄目標」（`goal` plugin） | `goal <id>`、`goal <id> <條件> [--message <先送的訊息>]`、`goal <id> --clear`（執行中會先停） | `{condition, rounds, met, reason}` 或 null；設定是 `{id, launch}` |
-| 旁問（`aside` plugin；用一次額度） | `aside <id> <問題>` | 答案的文字 |
+| 送出時加的完成條件、目標卡片與「放棄目標」（`goal` extension） | `goal <id>`、`goal <id> <條件> [--message <先送的訊息>]`、`goal <id> --clear`（執行中會先停） | `{condition, rounds, met, reason}` 或 null；設定是 `{id, launch}` |
+| 旁問（`aside` extension；用一次額度） | `aside <id> <問題>` | 答案的文字 |
 | session 右鍵「分支對話…」 | `branch <id> [--title <標題>] [--worktree <分支>]` | `{id, title, directory}` |
 | 執行中送出的訊息排隊：編輯、拿掉或合併幾則、換順序（省略 `--before` 是移到最後）、照這個順序接著送（在終端機接手後暫停的也是用它放行） | `queue <id> [--edit <n> --text <文字>] [--remove <n,…>] [--merge <n,…>] [--move <n,…> [--before <n>]] [--run]` | `{id, queued: [{prompt, attachments}], held}`（`held` 是暫停中） |
 | 排隊清單展開、收成一行 | `ui queue [--collapse]` | |
@@ -79,28 +79,28 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 拖曳側欄邊緣調整寬度 | `ui width left｜right <像素>`（左 200～520、右 304～640） | |
 | 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜github｜gitlab｜todo｜quick｜pueue｜bookmarks｜approval`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]`（選到的資料夾沒有那個分頁時，視窗說明原因、不切換） | |
 | 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help, source}` |
-| 快捷鍵頁（不列移除掉的 plugin 的） | `shortcuts` | `[{place, keys, action}]` |
+| 快捷鍵頁（不列移除掉的 extension 的） | `shortcuts` | `[{place, keys, action}]` |
 | 設定頁上方「略過了不認得的設定」的提示 | `config [--dir <資料夾>] unknown`（`config list` 的文字輸出最後也會列） | `[{file, key}]` |
-| 設定頁右側欄的搜尋框 | `config [--dir <資料夾>] search <字>…`；打開找到的用 `ui settings --section <page>` 或 `--plugin <plugin>` | `[{page, key, plugin, title, place}]`（`key`、`plugin` 沒有是 `null`） |
+| 設定頁右側欄的搜尋框 | `config [--dir <資料夾>] search <字>…`；打開找到的用 `ui settings --section <page>` 或 `--extension <extension>` | `[{page, key, plugin, title, place}]`（`key`、`plugin` 沒有是 `null`） |
 | 某個資料夾的設定（點側欄的資料夾或 repo） | `config --dir <資料夾> list｜get｜set｜unset`（`--dir` 要在子命令前面） | `source` 是 `default`、`global` 或資料夾 |
 | 設定頁的「逐層」檢視：每個設定在全域與每一層父層資料夾疊上去之後的值 | `config [--dir <資料夾>] table` | `{columns, rows: [{key, label, cells: [{values, own}]}]}`（`own` 是那一層自己設的；欄是 `global`、加入側欄的資料夾（含）以下每一層、再往上有設定檔的層） |
 | 信任不是本程式寫的資料夾設定檔 | `config --dir <資料夾> trust [--yes]`（沒帶 `--yes` 只顯示內容，結束碼 3） | |
-| 設定的 Plugins 底下五頁（核心 plugin、Git 倉庫、語法上色、主題、語系）：清單、依 tag 篩選、搜尋 | `plugin list [--kind core｜hosting｜highlight｜theme｜locale] [--tag <tag>] [--search <字>]` | `[{id, title, description, tags, source_bytes, settings, sources, enabled, removable, requires}]` |
+| 設定的 Extensions 底下五頁（核心 extension、Git 倉庫、語法上色、主題、語系）：清單、依 tag 篩選、搜尋 | `extension list [--kind core｜hosting｜highlight｜theme｜locale] [--tag <tag>] [--search <字>]` | `[{id, title, description, tags, source_bytes, settings, sources, enabled, removable, requires}]` |
 | 設定的「主題」分頁：列出、換、看全部顏色 | `theme list｜use <名稱>｜show [名稱]` | `list`：`[{name, title, current}]`；`show`：`{name, dark, light}` |
 | 設定的「語系」分頁：列出、換整個 App 的語言 | `language list｜use <名稱或代號>` | `[{name, code, title, current}]` |
-| plugin 頁的「語言」：各 plugin 現在用的、下載與移除翻譯、選一種（不給代號是跟著 App）；「全部下載」是不帶名稱的 `add` | `plugin language list [名稱…]｜add <代號> [名稱…]｜remove <代號> [名稱…]｜use <名稱> [代號]` | `list`：`[{name, using, chosen, downloaded, available}]` |
-| 「重新啟動」（改了要重開才生效的 plugin 之後） | `ui restart` | |
-| 一個 plugin 的頁面 | `plugin show <id>` | 同上的一筆 |
-| 移除、加回（清單上勾幾個一起移除；內建的加回是「可安裝」裡的「安裝」） | `plugin disable <id>…`、`plugin enable <id>…`（移除的功能，它的命令結束碼 3） | |
-| 市集：加入、清單、更新、改位置（搬家之後）、移除 | `plugin marketplace add <來源>｜list｜update <名稱>｜move <名稱> <新來源>｜remove <名稱>` | `list`：`[{name, url, gone, plugins: [{name, source, description}]}]` |
-| 安裝（先顯示來源與 commit） | `plugin install <名稱>@<市集> [--yes] [--grant <權限>] [--trust]`（沒帶 `--yes` 只顯示，結束碼 3） | `{manifest, marketplace, url, commit, lines}` |
-| 解除安裝（語法上色頁勾幾個一起做） | `plugin uninstall <名稱>…` | |
-| 語法上色頁的「掃描檔案」：匯入的資料夾用到哪些語言，一次安裝或解除安裝（勾掉的用 `--keep`） | `plugin scan [--install] [--uninstall] [--keep <名稱>]…`；讓視窗打開結果頁是 `ui scan-languages` | `{missing, unsupported, unused, disabled, sources, incomplete}` |
-| 掃描結果的「查看」：一種檔案在哪些位置；點一個在 Finder 裡選取 | `plugin scan --files <類型>`（例 `.rs`、`Makefile`，最多 200 個）；`open-file <路徑> --reveal` | `{type, files, paths}` |
-| 外部 plugin 的狀態列一格與它的動作 | `plugin status <名稱>`、`plugin action <名稱> <動作>` | `{text, lines, actions, message}` |
-| 外部 plugin 在卡片上的字 | `plugin card <名稱> [--dir]` | `{chips: [{path, text}]}` |
-| 外部 plugin 的分頁：內容、打字、點一列 | `plugin tab <名稱> [--dir] [--input <字>] [--item <列>]` | `{placeholder, rows, open, message}` |
-| 切到外部分頁 | `ui plugin-tab <名稱>` | |
+| extension 頁的「語言」：各 extension 現在用的、下載與移除翻譯、選一種（不給代號是跟著 App）；「全部下載」是不帶名稱的 `add` | `extension language list [名稱…]｜add <代號> [名稱…]｜remove <代號> [名稱…]｜use <名稱> [代號]` | `list`：`[{name, using, chosen, downloaded, available}]` |
+| 「重新啟動」（改了要重開才生效的 extension 之後） | `ui restart` | |
+| 一個 extension 的頁面 | `extension show <id>` | 同上的一筆 |
+| 移除、加回（清單上勾幾個一起移除；內建的加回是「可安裝」裡的「安裝」） | `extension disable <id>…`、`extension enable <id>…`（移除的功能，它的命令結束碼 3） | |
+| 市集：加入、清單、更新、改位置（搬家之後）、移除 | `extension marketplace add <來源>｜list｜update <名稱>｜move <名稱> <新來源>｜remove <名稱>` | `list`：`[{name, url, gone, plugins: [{name, source, description}]}]` |
+| 安裝（先顯示來源與 commit） | `extension install <名稱>@<市集> [--yes] [--grant <權限>] [--trust]`（沒帶 `--yes` 只顯示，結束碼 3） | `{manifest, marketplace, url, commit, lines}` |
+| 解除安裝（語法上色頁勾幾個一起做） | `extension uninstall <名稱>…` | |
+| 語法上色頁的「掃描檔案」：匯入的資料夾用到哪些語言，一次安裝或解除安裝（勾掉的用 `--keep`） | `extension scan [--install] [--uninstall] [--keep <名稱>]…`；讓視窗打開結果頁是 `ui scan-languages` | `{missing, unsupported, unused, disabled, sources, incomplete}` |
+| 掃描結果的「查看」：一種檔案在哪些位置；點一個在 Finder 裡選取 | `extension scan --files <類型>`（例 `.rs`、`Makefile`，最多 200 個）；`open-file <路徑> --reveal` | `{type, files, paths}` |
+| 外部 extension 的狀態列一格與它的動作 | `extension status <名稱>`、`extension action <名稱> <動作>` | `{text, lines, actions, message}` |
+| 外部 extension 在卡片上的字 | `extension card <名稱> [--dir]` | `{chips: [{path, text}]}` |
+| 外部 extension 的分頁：內容、打字、點一列 | `extension tab <名稱> [--dir] [--input <字>] [--item <列>]` | `{placeholder, rows, open, message}` |
+| 切到外部分頁 | `ui extension-tab <名稱>` | |
 | 待處理總覽（側欄上方的「待處理」，`ui waiting` 打開） | `waiting` | `[{kind, id, title, directory, at, seen, muted}]`；`kind` 是 `asking`、`needs_approval`、`approval`、`failed`、`done` |
 | 總覽裡的「標成看過」「全部標成看過」 | `waiting --seen <id>｜--all-seen` | |
 | session 右鍵選單的「不通知」 | `mute <id> [--off]` | |
@@ -111,7 +111,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 輸入框打 `@` 的檔案清單 | `files --filter <字>` | |
 | 檔案檢視反白後的「送到對話框」（一段引用掛成 `檔名:行號` 標籤，其他文字接在輸入框後面） | `ui compose <文字>` | |
 | （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, quick_file, approvals_file, comments_file, bookmarks_file, worktrees}` |
-| 點側欄、打開設定（左下角「Plugin」是 `ui settings --section plugins`） | `ui usage`、`ui waiting`、`ui turn [N]`（對話換到第幾問，不給是最新）、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--dir <資料夾>｜--section <分頁>｜--plugin <id>｜--market <名稱>]`、`ui deselect`（點側欄空白處）、`ui rescan` | |
+| 點側欄、打開設定（左下角「Extensions」是 `ui settings --section plugins`） | `ui usage`、`ui waiting`、`ui turn [N]`（對話換到第幾問，不給是最新）、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--dir <資料夾>｜--section <分頁>｜--plugin <id>｜--market <名稱>]`、`ui deselect`（點側欄空白處）、`ui rescan` | |
 
 `launch` 是 `background`（背景執行）、`queued`（排在執行中的這一輪後面）、`terminal`、`untrusted`（資料夾沒信任過，改開終端機等人確認）或 `none`（只建立）。
 `state` 是 `running`、`asking`、`waiting_limit`、`in_terminal`、`done`、`needs_approval`、`failed`、`interrupted`、`idle`。

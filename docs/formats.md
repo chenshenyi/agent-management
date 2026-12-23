@@ -147,8 +147,8 @@ Safari 的 cookie 只讀不寫，讀出來直接交給 WebKit，不經過本程�
 
 ## 語言
 
-`config.toml` 的 `[appearance] language` 是 `default`（英文）或語系 plugin 的名稱；`[plugins.locales]` 是 plugin 名稱 → 語言代號（`en` 是原文），沒列的跟著 App。
-下載的翻譯在裝好的 plugin 旁邊的 `locales/<代號>.toml`。
+`config.toml` 的 `[appearance] language` 是 `default`（英文）或語系 extension 的名稱；`[plugins.locales]` 是 extension 名稱 → 語言代號（`en` 是原文），沒列的跟著 App。
+下載的翻譯在裝好的 extension 旁邊的 `locales/<代號>.toml`。
 
 `config.toml` 與資料夾設定檔裡不認得的鍵略過，其餘照常生效，改設定時也原樣留著；認得但值的型別不對時，`config.toml` 整份、資料夾設定檔那一層不套用。
 

@@ -78,7 +78,7 @@ pub fn required(context: &Context, target: &Preview) -> Outcome<Vec<Preview>> {
         let refused = |reason: String| Err(Problem::Refused(reason));
         if plugins::exists(name) {
             if !context.enabled(name) {
-                return refused(trf!("Needs the built-in {name}; run `plugin enable {name}` first", name));
+                return refused(trf!("Needs the built-in {name}; run `extension enable {name}` first", name));
             }
             continue;
         }

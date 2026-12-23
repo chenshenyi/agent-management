@@ -49,7 +49,7 @@ enum Action {
         /// Only items whose name contains this text, and their parents (like the search box in the sidebar)
         #[arg(long)]
         filter: Option<String>,
-        /// Only matching items (repeatable; any one of the to-do filters and any one of the plugin filters has to match, and different groups all have to match): `repos`, `sessions`, `todo`, `todo:<type>`, `plugin:<name>`
+        /// Only matching items (repeatable; any one of the to-do filters and any one of the extension filters has to match, and different groups all have to match): `repos`, `sessions`, `todo`, `todo:<type>`, `plugin:<name>`
         #[arg(long)]
         only: Vec<String>,
     },
@@ -207,8 +207,8 @@ enum Action {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// Plugins of this app: features, tags and settings
-    #[command(subcommand)]
+    /// Extensions of this app: features, tags and settings
+    #[command(subcommand, name = "extension", visible_alias = "plugin")]
     Plugin(plugin::Plugin),
     /// Themes: list, switch, show all colors
     #[command(subcommand)]

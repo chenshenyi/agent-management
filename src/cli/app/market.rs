@@ -22,13 +22,13 @@ use am_plugin::{Query, Response, Target};
 pub enum Marketplace {
     /// Add a marketplace: `owner/repo`, a git URL or a repo on this computer
     Add { source: String },
-    /// List marketplaces and the plugins in them
+    /// List marketplaces and the extensions in them
     List,
     /// Fetch the latest contents of a marketplace
     Update { name: String },
-    /// Fetch a marketplace from a new place after it moved (same name; installed plugins stay)
+    /// Fetch a marketplace from a new place after it moved (same name; installed extensions stay)
     Move { name: String, source: String },
-    /// Remove a marketplace (installed plugins stay)
+    /// Remove a marketplace (installed extensions stay)
     Remove { name: String },
 }
 

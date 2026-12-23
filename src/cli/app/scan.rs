@@ -21,7 +21,7 @@ pub struct Scan {
     /// Uninstall every language without files
     #[arg(long)]
     uninstall: bool,
-    /// Leave this plugin as it is (repeatable), for example `lang-diff`
+    /// Leave this extension as it is (repeatable), for example `lang-diff`
     #[arg(long)]
     keep: Vec<String>,
     /// Only list where the files of this type are, for example `.rs` or `Makefile`
@@ -57,7 +57,7 @@ fn lines(report: &Report) -> Vec<String> {
     lines.extend(
         report.sources.values().map(|one| trf!("  from {url}, commit {commit}", url = one.url, commit = one.commit)),
     );
-    lines.push(tr("In your files, no plugin yet:").to_owned());
+    lines.push(tr("In your files, no extension yet:").to_owned());
     lines.extend(
         report.unsupported.iter().map(|one| format!("  {} ({})  {}", one.label, one.files, one.example.display())),
     );
@@ -97,7 +97,7 @@ pub fn run(context: &Context, output: Output, wanted: &Scan) -> Outcome {
     // 還沒動手之前就擋：沒看完整時不能說沒用到
     if wanted.uninstall && !report.incomplete.is_empty() {
         let hint =
-            tr("Not every folder could be read, so nothing was changed; name the languages with `plugin uninstall`");
+            tr("Not every folder could be read, so nothing was changed; name the languages with `extension uninstall`");
         return Err(Problem::Refused(hint.to_owned()));
     }
     if wanted.install {

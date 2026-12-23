@@ -24,7 +24,7 @@ pub enum Config {
     List,
     /// Table by layer: every setting after stacking global and each parent folder (`*` marks a value set by that layer); `--dir` is the innermost layer
     Table,
-    /// Search the settings page: pages, settings and plugins whose name, description or key has every word
+    /// Search the settings page: pages, settings and extensions whose name, description or key has every word
     Search {
         #[arg(required = true, num_args = 1..)]
         words: Vec<String>,

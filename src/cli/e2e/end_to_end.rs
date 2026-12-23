@@ -295,14 +295,14 @@ fn uninstalling_forgets_that_the_plugin_was_disabled() {
         fs::write(installed.join(name).join("install.json"), record.to_string()).unwrap();
     }
     let ids = |kind: &str| {
-        let listed = json(root.path(), &["plugin", "list", "--kind", kind, "--json"]);
+        let listed = json(root.path(), &["extension", "list", "--kind", kind, "--json"]);
         let all = listed.as_array().unwrap().iter();
         all.filter_map(|one| one["manifest"]["name"].as_str().map(str::to_owned)).collect::<Vec<_>>()
     };
     assert_eq!(ids("highlight"), ["lang-a", "lang-b"]);
     assert_eq!(ids("core"), Vec::<String>::new());
-    assert!(run(root.path(), &["plugin", "disable", "lang-a", "lang-b"]).status.success());
-    assert!(run(root.path(), &["plugin", "uninstall", "lang-a", "lang-b"]).status.success());
+    assert!(run(root.path(), &["extension", "disable", "lang-a", "lang-b"]).status.success());
+    assert!(run(root.path(), &["extension", "uninstall", "lang-a", "lang-b"]).status.success());
     assert_eq!(ids("highlight"), Vec::<String>::new());
     let config = fs::read_to_string(root.path().join("config/agent-management/config.toml")).unwrap();
     assert!(!config.contains("lang-"), "{config}");
@@ -318,15 +318,15 @@ fn github_and_gitlab_are_managed_on_their_own() {
         assert!(Command::new("git").arg("-C").arg(dir).args(arguments).status().unwrap().success());
     }
     let hosting = || {
-        let listed = json(root.path(), &["plugin", "list", "--kind", "hosting", "--json"]);
+        let listed = json(root.path(), &["extension", "list", "--kind", "hosting", "--json"]);
         let all = listed.as_array().unwrap().iter();
         all.map(|one| (one["id"].as_str().unwrap().to_owned(), one["enabled"] == true)).collect::<Vec<_>>()
     };
     assert_eq!(hosting(), [("github".to_owned(), true), ("gitlab".to_owned(), true)]);
-    assert!(run(root.path(), &["plugin", "disable", "gitlab"]).status.success());
+    assert!(run(root.path(), &["extension", "disable", "gitlab"]).status.success());
     assert_eq!(hosting(), [("github".to_owned(), true), ("gitlab".to_owned(), false)]);
     // 這個 repo 在 GitLab：那個 plugin 移除了就拒絕，GitHub 的說不是它的
-    for (host, reason) in [("gitlab", "Plugin gitlab"), ("github", "not on GitHub")] {
+    for (host, reason) in [("gitlab", "Extension gitlab"), ("github", "not on GitHub")] {
         let refused = run(root.path(), &[host, "board", "--dir", dir]);
         let stderr = String::from_utf8_lossy(&refused.stderr);
         assert!(!refused.status.success() && stderr.contains(reason), "{stderr}");

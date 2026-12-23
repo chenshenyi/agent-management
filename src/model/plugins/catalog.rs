@@ -114,7 +114,7 @@ pub const PLUGINS: [Plugin; 39] = [
         "highlight",
         msg("Syntax highlighting"),
         msg(
-            "The engine that colors code in files and replies; each language is a data plugin in the marketplace (`lang-*`)",
+            "The engine that colors code in files and replies; each language is a data extension in the marketplace (`lang-*`)",
         ),
         &[msg("Main area"), msg("Syntax highlighting")],
         &[
@@ -138,7 +138,7 @@ pub const PLUGINS: [Plugin; 39] = [
         "theme",
         msg("Themes"),
         msg(
-            "Switch colors to another theme: the default one or an installed theme plugin. All colors are semantic, so syntax highlighting changes too",
+            "Switch colors to another theme: the default one or an installed theme extension. All colors are semantic, so syntax highlighting changes too",
         ),
         &[msg("Appearance"), msg("Settings")],
         &[
@@ -155,7 +155,7 @@ pub const PLUGINS: [Plugin; 39] = [
         "locale",
         msg("Languages"),
         msg(
-            "Switch the language of the whole app: English, or an installed language plugin. Other plugins can follow it or use a language of their own",
+            "Switch the language of the whole app: English, or an installed language extension. Other extensions can follow it or use a language of their own",
         ),
         &[msg("Appearance"), msg("Settings")],
         &[

@@ -56,7 +56,7 @@ impl Plugin for External {
 pub fn call(plugin: &Shared, method: Method, query: &Query) -> Result<Response, String> {
     plugin
         .lock()
-        .map_err(|_poisoned| tr("This plugin crashed earlier; reopen the window and try again").to_owned())?
+        .map_err(|_poisoned| tr("This extension crashed earlier; reopen the window and try again").to_owned())?
         .call(method, query)
 }
 

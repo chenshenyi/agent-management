@@ -58,7 +58,7 @@ pub fn start(
     scratch: &Path,
 ) -> Result<Session, String> {
     static STARTS: AtomicU32 = AtomicU32::new(0);
-    let failed = |error: io::Error| trf!("Could not run the plugin: {error}", error);
+    let failed = |error: io::Error| trf!("Could not run the extension: {error}", error);
     let number = STARTS.fetch_add(1, Ordering::Relaxed);
     fs::create_dir_all(scratch).map_err(failed)?;
     let temporary = data.join("tmp");
@@ -84,7 +84,7 @@ pub fn start(
         failed(error)
     })?;
     let input = child.stdin.take();
-    let output = child.stdout.take().ok_or_else(|| tr("The plugin gave no output").to_owned())?;
+    let output = child.stdout.take().ok_or_else(|| tr("The extension gave no output").to_owned())?;
     let (sender, lines) = mpsc::channel();
     drop(thread::spawn(move || {
         let mut reader = BufReader::new(output);
@@ -117,11 +117,11 @@ impl Session {
         self.next = self.next.saturating_add(1);
         let mut bytes = build(id)?;
         bytes.push(b'\n');
-        let input = self.input.as_mut().ok_or_else(|| tr("The plugin has already exited").to_owned())?;
+        let input = self.input.as_mut().ok_or_else(|| tr("The extension has already exited").to_owned())?;
         input
             .write_all(&bytes)
             .and_then(|()| input.flush())
-            .map_err(|error| trf!("Could not send to the plugin: {error}", error))?;
+            .map_err(|error| trf!("Could not send to the extension: {error}", error))?;
         let started = Instant::now();
         loop {
             let left = REQUEST_TIMEOUT.saturating_sub(started.elapsed());
@@ -134,9 +134,9 @@ impl Session {
                 }
                 Err(RecvTimeoutError::Timeout) => {
                     self.stop();
-                    return Err(tr("The plugin did not respond").to_owned());
+                    return Err(tr("The extension did not respond").to_owned());
                 }
-                Err(RecvTimeoutError::Disconnected) => return Err(tr("The plugin exited").to_owned()),
+                Err(RecvTimeoutError::Disconnected) => return Err(tr("The extension exited").to_owned()),
             }
         }
     }

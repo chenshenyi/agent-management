@@ -1,13 +1,15 @@
-# plugin 結構
+# extension 結構
 
-目標：核心維持「管理 repo、worktree、session」；終端機、編輯器等是可拿掉的 plugin，用 Rust 寫。
+extension 是本程式的擴充功能，跟 Claude Code 的 plugin 無關；程式碼、設定檔與 `plugin.json` 裡叫 plugin 的就是它。
+
+目標：核心維持「管理 repo、worktree、session」；終端機、編輯器等是可拿掉的 extension，用 Rust 寫。
 
 ## 別人怎麼做（2026-12-18 查閱）
 
 | 專案 | 機制 | 語言 | 可以學的 |
 |---|---|---|---|
 | [Zed](https://zed.dev/docs/extensions/developing-extensions) | 宣告檔加 WASM（`wasm32-wasip2`） | Rust | 多數擴充只要宣告，不必寫程式 |
-| [Zellij](https://zellij.dev/documentation/plugins) | WASM／WASI | 官方只支援 Rust | 自己的介面就是用 plugin 做的 |
+| [Zellij](https://zellij.dev/documentation/plugins) | WASM／WASI | 官方只支援 Rust | 自己的介面就是用 extension 做的 |
 | [Lapce](https://docs.lapce.dev/development/plugin-development) | WASI | 能編成 WASI 的語言 | 用 `volts` 發佈 |
 | [Helix PR #8675](https://github.com/helix-editor/helix/pull/8675) | 內嵌 Steel（Scheme），查閱時仍是草稿 | Scheme | 引擎藏在 trait 後面，可以換 |
 | [Nushell](https://www.nushell.sh/contributor-book/plugins.html) | 獨立行程，stdio 傳 JSON／MsgPack | Rust crate 或自己實作協定 | 宣告指令簽名，說明與補全自動產生 |
@@ -19,10 +21,10 @@
 - **Slint 在建置時編成一個 `AppWindow`。** 執行時嵌入別人的元件要用 `ComponentContainer`，1.19.1 裡它是實驗功能，
   `ComponentFactory` 標著「不小心公開的」。不能當地基。
 - **Slint 型別不能跨動態函式庫，`unsafe_code` 是 deny。** 所以不走 dylib。
-- **產生的 Slint 型別屬於編譯它的 crate。** plugin crate 拿不到主程式的 `AppWindow`。
-- **一個視窗只有一個 winit 事件入口**（`gui/native.rs`）。事件由主程式分派，plugin 不自己註冊。
-- **視窗與命令列一一對應。** plugin 的操作只能註冊一次，兩邊都從它產生。
-- **依賴與執行檔大小**：關掉的 plugin 不能把 `alacritty_terminal`、`ropey` 帶進建置。
+- **產生的 Slint 型別屬於編譯它的 crate。** extension crate 拿不到主程式的 `AppWindow`。
+- **一個視窗只有一個 winit 事件入口**（`gui/native.rs`）。事件由主程式分派，extension 不自己註冊。
+- **視窗與命令列一一對應。** extension 的操作只能註冊一次，兩邊都從它產生。
+- **依賴與執行檔大小**：關掉的 extension 不能把 `alacritty_terminal`、`ropey` 帶進建置。
 
 ## 做法：內建與外部
 
@@ -33,8 +35,8 @@
 | 能放哪裡 | 任何地方 | 狀態列一格、側欄卡片一段字、右側欄一個分頁 |
 | 出錯 | 跟主程式一起掛 | 獨立行程，只影響自己 |
 
-先前決定不做執行時載入；「從 GitHub 安裝新 plugin」做不到重新建置本程式（裝好的 App 沒有原始碼，依賴檢查也不收 git 來源），
-所以外部 plugin 改成獨立行程，預設建置與執行都關在 macOS 沙箱（`sandbox-exec`，預設全部拒絕），只開安裝時同意的權限。
+先前決定不做執行時載入；「從 GitHub 安裝新 extension」做不到重新建置本程式（裝好的 App 沒有原始碼，依賴檢查也不收 git 來源），
+所以外部 extension 改成獨立行程，預設建置與執行都關在 macOS 沙箱（`sandbox-exec`，預設全部拒絕），只開安裝時同意的權限。
 
 ## 安全分級
 
@@ -49,12 +51,12 @@
 
 ## 相依與模組管理
 
-`plugin.json` 的 `requires: [{name, version}]`，`version` 是 cargo 的寫法（不給是任何版本）；`name` 是內建的 id 或同一個市集裡的 plugin。
+`plugin.json` 的 `requires: [{name, version}]`，`version` 是 cargo 的寫法（不給是任何版本）；`name` 是內建的 id 或同一個市集裡的 extension。
 
-- 程式碼的共用交給 cargo：plugin 之間共用的部分做成 library crate，用 path 相依。市集的一個 commit 就把版本全部釘住，不需要另一套版本求解。
+- 程式碼的共用交給 cargo：extension 之間共用的部分做成 library crate，用 path 相依。市集的一個 commit 就把版本全部釘住，不需要另一套版本求解。
 - 執行時的相依 cargo 管不到（啟用、停用、同意權限），所以由本程式做：相依鏈裡的資料型一起安裝，會執行程式的要使用者自己裝；
   停用被依賴的，依賴它的一起失效（啟用回來就恢復）；還有人依賴的不能解除安裝。
-- 內建 plugin 之間的相依寫在功能目錄（目前沒有），測試檢查存在且不繞圈；市集的語言 plugin 依賴內建的 `highlight`。
+- 內建 extension 之間的相依寫在功能目錄（目前沒有），測試檢查存在且不繞圈；市集的語言 extension 依賴內建的 `highlight`。
 
 ## 市集與協定
 
@@ -64,10 +66,10 @@
 
 - 市集是一個 git repo，清單在 `.agent-management/marketplace.json`：`{name, plugins: [{name, source, description}]}`
   （格式照 Claude Code 的 marketplace，`source` 只支援 repo 裡的相對路徑），用 `名稱@市集` 指定。
-- 每個 plugin 資料夾有 `plugin.json`：`protocol`、`name`、`bin`、`title`、`description`、`version`、`tags`、
-  `contributes`（`statusbar`、`card`、`tab`、`filter`、`language`、`theme`、`locale`）、`interval`（秒，最少 5）、`permissions`、`replaces`、`level`、`requires`、`locales`、`restart`（選填，後兩個見「語系」與「要重新啟動的 plugin」）。
-  `tags` 由做 plugin 的人定，使用者只能拿來篩選，不能改。
-- `filter`：側欄篩選按鈕的一個選項（標題用 plugin 的 `title`）。選了才問：請求的 `targets` 是側欄全部的 repo 與 worktree，
+- 每個 extension 資料夾有 `plugin.json`：`protocol`、`name`、`bin`、`title`、`description`、`version`、`tags`、
+  `contributes`（`statusbar`、`card`、`tab`、`filter`、`language`、`theme`、`locale`）、`interval`（秒，最少 5）、`permissions`、`replaces`、`level`、`requires`、`locales`、`restart`（選填，後兩個見「語系」與「要重新啟動的 extension」）。
+  `tags` 由做 extension 的人定，使用者只能拿來篩選，不能改。
+- `filter`：側欄篩選按鈕的一個選項（標題用 extension 的 `title`）。選了才問：請求的 `targets` 是側欄全部的 repo 與 worktree，
   回答的 `matches` 是符合的路徑；結果留著，按 `interval` 重問。`plugin:<名稱>` 是命令列 `tree --only` 的代號。
 - 權限：`read:workspace`、`write:workspace`、`network`、`signal`、`exec:git|date|caffeinate|pgrep|kill`；規則在 `crates/features/market/src/sandbox.rs`。
 - 安裝：`cargo install --locked --path`，裝在 data 底下；釘住預覽時的 commit。git 只走 https、ssh、本機路徑。
@@ -75,15 +77,15 @@
   （`text`、`lines`、`actions`、`message`、`chips`；分頁是 `placeholder`、`rows`、`filters`、`footer`、`open`）；10 秒沒結束就停掉，最多讀 64 KiB。
   選填的 `active`（狀態列那一格標成作用中）與 `actions[].checked`（目前選中的項目）不給就是假。
 - 回答的型別在 `crates/plugin-api`，說明檔與請求的在 `crates/features/market/src/external.rs`。
-- 常駐連線（協定 3，`plugin.json` 寫 `"protocol": 3`）：一個 plugin 一個行程，一直開著。stdin 一行一個請求（欄位同上，多一個 `id`），
-  stdout 一行一個回答（帶同一個 `id`）；plugin 也可以隨時主動推一行 `{"update": "statusbar｜card｜tab｜filter", …回答的欄位}`，
+- 常駐連線（協定 3，`plugin.json` 寫 `"protocol": 3`）：一個 extension 一個行程，一直開著。stdin 一行一個請求（欄位同上，多一個 `id`），
+  stdout 一行一個回答（帶同一個 `id`）；extension 也可以隨時主動推一行 `{"update": "statusbar｜card｜tab｜filter", …回答的欄位}`，
   畫面照它更新（一定排在它之前的回答後面）。沙箱規則與權限跟協定 2 一樣，只是起行程時定一次，所以授權、commit 或匯入的資料夾變了就重開。
-  - 結束：本程式先關 stdin，plugin 該自己結束；300 ms 後還沒結束就強制結束。停用、解除安裝與關視窗都會收掉。
+  - 結束：本程式先關 stdin，extension 該自己結束；300 ms 後還沒結束就強制結束。停用、解除安裝與關視窗都會收掉。
   - 壞了：行程結束、一行超過 8 MiB 或一個請求 10 秒沒回答，就收掉這個行程，隔 2、4、8…最多 30 秒再開。
-  - 命令列（`plugin status` 等）一次呼叫開一個行程、問完就收，跟協定 2 一樣。
+  - 命令列（`extension status` 等）一次呼叫開一個行程、問完就收，跟協定 2 一樣。
 
-關鍵：**plugin 不碰 Slint，只交出資料；畫面由主程式畫。** 上面的 Slint 限制因此一起解掉，之後真的要做執行時載入，介面也跨得過去。
-代價是 plugin 只能用主程式提供的畫面元件，要新元件得改主程式。
+關鍵：**extension 不碰 Slint，只交出資料；畫面由主程式畫。** 上面的 Slint 限制因此一起解掉，之後真的要做執行時載入，介面也跨得過去。
+代價是 extension 只能用主程式提供的畫面元件，要新元件得改主程式。
 
 ### 擴充點
 
@@ -96,7 +98,7 @@
 | 設定區塊 | `model::settings::SETTINGS` |
 | 開啟方式（接手「開終端機」「開檔案」） | `terminal.app`、`open.text` |
 
-「開啟方式」是終端機與編輯器最自然的接點：沒有 plugin 時照現在開外部 App，有 plugin 時設定裡多一個「內建」選項。
+「開啟方式」是終端機與編輯器最自然的接點：沒有 extension 時照現在開外部 App，有 extension 時設定裡多一個「內建」選項。
 
 ### 畫面元件（主程式提供）
 
@@ -107,7 +109,7 @@
   回報打出來的字、按鍵、點擊、捲動行數與畫面大小。選取與複製還沒做
 - `Form`：輸入框與按鈕
 
-plugin 回傳這些，主程式回送鍵盤、滑鼠、輸入法、大小改變的事件。
+extension 回傳這些，主程式回送鍵盤、滑鼠、輸入法、大小改變的事件。
 
 ### `Plugin` 介面
 
@@ -126,9 +128,9 @@ pub trait Plugin: Send {
 - 內建的：系統效能（`am_system::status::Status`）、不休眠（`am_system::awake::Awake`）與 GitHub、GitLab（各一份 `tabs::forge::Host`，卡片加分頁），
   在本程式裡、狀態留在物件裡。MR 一次問只回傳查好的、沒查的丟到背景，有東西在等時 `interval()` 縮成 1 秒，所以結果是一個個出現。
   卡片上的小字（`chips`）帶語意色 `tone`：`success`、`accent`、`danger`、`warning`、`muted`，MR 的狀態是 `mr-open`、`mr-draft`、`mr-merged`、`mr-closed`。
-  新增一個就在 `addons/host.rs` 的 `Builtins` 登記，名稱用 plugin 目錄的 id。
+  新增一個就在 `addons/host.rs` 的 `Builtins` 登記，名稱用 extension 目錄的 id。
 
-同一個行程裡的 plugin 沒有沙箱。命令列不經過這個介面，照舊呼叫套件裡的函式（`system`、`ui awake`、`plugin status｜action｜tab｜card`）。
+同一個行程裡的 extension 沒有沙箱。命令列不經過這個介面，照舊呼叫套件裡的函式（`system`、`ui awake`、`extension status｜action｜tab｜card`）。
 
 ## 主題
 
@@ -136,9 +138,9 @@ pub trait Plugin: Send {
 名稱清單在 `crates/features/theme/src/names.rs` 的 `TOKENS`（101 個，照底色、線與陰影、文字、按鈕與控制項、重點色與選取、圖示、狀態、git 與 diff、語法上色分組），預設主題是同一個資料夾的 `default.toml`（每個名稱深色、淺色各一個）；
 畫面的 `Colors` 與程式裡的 `fields!` 都要跟它一樣，不一樣或畫面上沒用到，測試會擋。
 
-主題 plugin 是 `data` 級：`contributes: ["theme"]`、`theme` 指向一份同格式的 TOML（`name`、`[dark]`、`[light]`），
-只寫想換的名稱，沒寫的先從相近的名稱推，再沒有才用預設的；不認得的名稱、寫不對的顏色、超過 16 KiB 都擋下來。市集清單的 `category` 決定列在哪裡：`"language"` 在設定的語法上色頁、`"theme"` 在主題頁、`"locale"` 在語系頁，其他（含沒寫）在核心 plugin 頁；市集自己的頁面也照這四類分組。
-設定 `appearance.theme`（`default` 或主題 plugin 的名稱）；換了開著的視窗馬上跟著換，語法上色與行內程式碼的顏色也是。
+主題 extension 是 `data` 級：`contributes: ["theme"]`、`theme` 指向一份同格式的 TOML（`name`、`[dark]`、`[light]`），
+只寫想換的名稱，沒寫的先從相近的名稱推，再沒有才用預設的；不認得的名稱、寫不對的顏色、超過 16 KiB 都擋下來。市集清單的 `category` 決定列在哪裡：`"language"` 在設定的語法上色頁、`"theme"` 在主題頁、`"locale"` 在語系頁，其他（含沒寫）在核心 extension 頁；市集自己的頁面也照這四類分組。
+設定 `appearance.theme`（`default` 或主題 extension 的名稱）；換了開著的視窗馬上跟著換，語法上色與行內程式碼的顏色也是。
 
 重點色分三級，各有自己的名稱：主要動作（`accent`、`on-accent`：主要按鈕、送出、勾選）、選取（`selection`、`selection-text`：選到的列、分頁、設定頁籤；
 預設是中性的淡底，不用藍）、輔助（`accent-muted`、`link` 連結、`focus` 輸入框外框）。
@@ -155,24 +157,24 @@ pub trait Plugin: Send {
 
 程式、`plugin.json` 與市集清單裡的字都是英文原文，翻譯把原文對到另一種語言；沒翻到或佔位（`{name}`）對不上的那一句顯示英文。
 
-- **App 的語系**是 `data` 級 plugin：`contributes: ["locale"]`、`locale` 指向一份 TOML：`code`（例 `zh-Hant`）、`name`（它自己語言的名稱）、
-  `[messages]`（原文 = 翻譯）。同一句英文在不同地方翻法不同時，鍵寫成 `原文##情境`。設定 `appearance.language` 是它的 plugin 名稱。
-- **一個 plugin 自己的翻譯**：`plugin.json` 的 `locales: {"zh-Hant": "locales/zh-Hant.toml"}`，檔案裡有 `title`、`description`、`tags` 與 `[messages]`，都可以不寫。
+- **App 的語系**是 `data` 級 extension：`contributes: ["locale"]`、`locale` 指向一份 TOML：`code`（例 `zh-Hant`）、`name`（它自己語言的名稱）、
+  `[messages]`（原文 = 翻譯）。同一句英文在不同地方翻法不同時，鍵寫成 `原文##情境`。設定 `appearance.language` 是它的 extension 名稱。
+- **一個 extension 自己的翻譯**：`plugin.json` 的 `locales: {"zh-Hant": "locales/zh-Hant.toml"}`，檔案裡有 `title`、`description`、`tags` 與 `[messages]`，都可以不寫。
   安裝時只複製 App 現在用的語言，其他的由使用者下載；選了哪個記在 `plugins.locales`。市集清單的每一項也可以帶 `locales`（代號 → 說明的翻譯）。
-- 會執行的 plugin 從請求的 `locale`（代號，`en` 是原文）與 `messages` 拿到翻譯，自己換好再回答。
+- 會執行的 extension 從請求的 `locale`（代號，`en` 是原文）與 `messages` 拿到翻譯，自己換好再回答。
 
 句子怎麼加、怎麼檢查漏翻見 [development.md](development.md#顯示文字)。
 
-## 要重新啟動的 plugin
+## 要重新啟動的 extension
 
 `plugin.json` 寫 `"restart": true`（不寫是 `false`）：安裝、更新、停用或解除安裝之後，開著的視窗照舊用開啟時的樣子，
-設定頁顯示要重新啟動的提示與按鈕，重開才換。給會影響整個視窗、中途換掉會讓畫面前後不一致的 plugin 用；一般的不用寫。
+設定頁顯示要重新啟動的提示與按鈕，重開才換。給會影響整個視窗、中途換掉會讓畫面前後不一致的 extension 用；一般的不用寫。
 只影響視窗，命令列每次都是新的行程，馬上照新的。
 
 ## 語法上色
 
 引擎是 `am-highlight`（`synoptic`：只用 `regex`，比對時間跟長度成正比）。語言是一份 TOML：副檔名（也可以是檔名，例如 git hook）、markdown 標的名稱、`[like]`（沒有自己規則的副檔名借用引擎內建的哪一種，例如 `svg` 用 `xml`），
-加上 `[[keywords]]`、`[[blocks]]` 規則；沒寫規則的用引擎內建的。App 不帶任何語言：語言是 `agent-management-plugins` 市集裡的資料型 plugin（`lang-*`，59 個，一種語言一個、副檔名不重疊，依賴 `highlight`），沒裝就不上色。
+加上 `[[keywords]]`、`[[blocks]]` 規則；沒寫規則的用引擎內建的。App 不帶任何語言：語言是 `agent-management-plugins` 市集裡的資料型 extension（`lang-*`，59 個，一種語言一個、副檔名不重疊，依賴 `highlight`），沒裝就不上色。
 每種副檔名都真的會上色的測試在 `am-highlight`，設 `AM_LANGUAGE_PLUGINS` 指到那個市集的 `plugins/` 資料夾才會跑。
 
 畫面上是上色的 `StyledText` 墊在字幾乎透明的輸入框下面，選取、拷貝與引用不受影響。量過的大小與速度（5000 行 Rust）：
@@ -181,8 +183,8 @@ pub trait Plugin: Send {
 ## 介面底層維持 Slint
 
 試過的限制（`StyledText` 只有 markdown 的子集、輸入框單色、清單換內容會捲回開頭、選單快捷鍵會搶按鍵）都繞得過去，
-「plugin 交資料、主程式畫」在任何原生框架都一樣，只有改成網頁畫面才會變，那是整個重寫。2026-12-21 決定維持 Slint；
-要做內建編輯器或讓外部 plugin 自己畫畫面時再評估。
+「extension 交資料、主程式畫」在任何原生框架都一樣，只有改成網頁畫面才會變，那是整個重寫。2026-12-21 決定維持 Slint；
+要做內建編輯器或讓外部 extension 自己畫畫面時再評估。
 
 ## 終端機與編輯器
 
@@ -203,14 +205,14 @@ pub trait Plugin: Send {
 回答另有 `filters`（輸入框下面的篩選標籤，`section` 相同的一行、`checked` 是開著的；使用者按了送 `<id>`）
 與 `footer`（底部的按鈕）。`lines` 顯示在列的上面（常用來說明或「沒有東西」）；`show` 請主程式在中間欄看分頁那個 repo 的一個 commit（`commit`，有 `path` 是其中一個檔案的改動）。
 
-主程式送給分頁 plugin 的請求用 `action`、`item`、`input`：點一列是只有 `item`；勾選框是 `toggle`＋`item`；右鍵選單、篩選、底部按鈕是它們的 `id`
+主程式送給分頁 extension 的請求用 `action`、`item`、`input`：點一列是只有 `item`；勾選框是 `toggle`＋`item`；右鍵選單、篩選、底部按鈕是它們的 `id`
 （右鍵選單帶 `item`）；輸入框按 Enter 是 `submit`＋`input`，送出後輸入框清空；請求另外帶 `session`（目前選到的 session，沒選是沒有）。不認得的 `action` 回 `message`（顯示成警告）。
 
-`card: true` 的列畫成一張卡片：`label` 左上角的分類、`detail` 右上角的小字、`text` 標題、`meta` 細節、`body` 內容（純文字，太長由 plugin 截短，`more` 是「看全文」之類的連結，按了等於點這一列）、
+`card: true` 的列畫成一張卡片：`label` 左上角的分類、`detail` 右上角的小字、`text` 標題、`meta` 細節、`body` 內容（純文字，太長由 extension 截短，`more` 是「看全文」之類的連結，按了等於點這一列）、
 `status` 狀態那一行（顏色照 `tone`，`spin` 有轉圈）、`buttons` 畫成文字按鈕（`checked` 的是主要按鈕）。只有上面那串列（`rows`）能放卡片。
 
 列還可以有：`segments`（一列由幾段不同樣式的字組成：空的一般、`muted`、`match`、`removed`、`added`）、`expanded`（最前面的展開箭頭，值是展開了沒有；
-點這一列就是切換，由 plugin 記）、`selected`（選取底色）、`strong`（粗體）、`buttons`（列尾的小圖示按鈕，按了送 `<id>`＋`item`；`icon` 是主程式認得的名稱：
+點這一列就是切換，由 extension 記）、`selected`（選取底色）、`strong`（粗體）、`buttons`（列尾的小圖示按鈕，按了送 `<id>`＋`item`；`icon` 是主程式認得的名稱：
 `replace`、`list`、`tree`、`plus`、`refresh`、`close`、`copy`、`stop`、`undo`、`search`、`sparkles`、`case`、`regex`）。回答另有 `toggles`（輸入框上面的一排開關，有 `icon` 的畫成圖示按鈕，按了送 `<id>`）、
 `corner`（`lines` 那一行右邊的圖示按鈕，按了送 `<id>`）、
 `fields`（主輸入框之外的欄位；打字送 `set:<id>`＋`input`，Enter 送 `submit:<id>`＋`input`，不清空；多行的 `multiline` 可以加 `tall` 高一點；單行的可以帶 `inner`（框裡靠右的圖示開關）與 `buttons`（框後面的文字按鈕），按了送 `<id>`；`checked` 有值就畫成勾選框，`placeholder` 是旁邊的字，按了送 `<id>`；`note` 只是一段說明；`columns` 是並排的幾個小輸入框，打字送 `set:<那一個的 id>`）、`commands`（欄位下面並排的按鈕，第一個是主要的）、`below`（按鈕下面的欄位，用法同 `fields`）、
@@ -235,8 +237,8 @@ pub trait Plugin: Send {
      Git 分頁改動與歷史兩串列中間有可以拖的分隔線：回答的 `lower` 是第二串列、`split` 是上面佔的百分比，拖完送 `split:<百分比>`。取捨：選到的列只有一層底色（不再有父層疊上去的淡底）。
    - 用量、歷史對話、補完、引用、Markdown：掛在各自專屬的畫面上。
 2. 內建功能的命令與設定由各自的套件提供（現在在 `cli/` 與 `model/settings.rs`）。
-3. 終端機 plugin（常駐連線已經有了，還差畫面元件的事件回送）。同時改掉 `docs/guide/sessions.md` 的「在終端機接手」與 CLAUDE.md 裡「不內嵌終端機」。
-4. 編輯器 plugin。
+3. 終端機 extension（常駐連線已經有了，還差畫面元件的事件回送）。同時改掉 `docs/guide/sessions.md` 的「在終端機接手」與 CLAUDE.md 裡「不內嵌終端機」。
+4. 編輯器 extension。
 
 `Lines` 元件（`ui/controls/lines.slint`、`crates/lines`）是終端機與編輯器的地基：每秒約 2900 行、保留 5000 行時事件迴圈不卡，
 強制重畫一格 9～20 ms（含讀回像素）；大量輸出與注音候選字實機確認過。注音下的 Control+字母、選取與複製還沒做。

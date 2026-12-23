@@ -1,11 +1,11 @@
 # 使用說明
 
-一頁講一件事。畫面上看到什麼，從這張表找，名稱照繁體中文的介面寫（App 內建英文，[換語言](plugins.md#語系)）；命令列的完整對照在 [cli.md](../cli.md)。
+一頁講一件事。畫面上看到什麼，從這張表找，名稱照繁體中文的介面寫（App 內建英文，[換語言](extensions.md#語系)）；命令列的完整對照在 [cli.md](../cli.md)。
 
 | 畫面區域 | 有什麼 | 看哪一頁 |
 |---|---|---|
 | 標題列 | 收合左右側欄；依選到的東西出現的動作：開啟 session、開啟終端機（單純的 shell，不是 session）、新增 worktree、設定、用設定的 App 開資料夾；選到 session 時是在終端機查看、停止、移除 | [workspaces](workspaces.md)、[sessions](sessions.md) |
-| 左側欄 | Workspaces：匯入的資料夾、repo、worktree 與 session；左下角是「設定」、「Plugin」與「快捷鍵」 | [workspaces](workspaces.md) |
+| 左側欄 | Workspaces：匯入的資料夾、repo、worktree 與 session；左下角是「設定」、「Extensions」與「快捷鍵」 | [workspaces](workspaces.md) |
 | 左側欄上方的「待處理」 | 所有資料夾裡等你處理的事，與系統通知 | [attention](attention.md) |
 | 中間區 | 資料夾、repo、worktree 頁的歷史 session；session 頁的一問一答、背景任務、context 用量、目標、旁問與輸入框 | [sessions](sessions.md) |
 | 中間區的檔案畫面 | 檔案內容、圖片、diff、commit、逐行意見 | [review](review.md) |
@@ -15,7 +15,7 @@
 | 標題列的地球按鈕、右側欄「書籤」 | 中間區的網頁、每個資料夾的書籤、匯入 Safari 的 cookie | [web](web.md) |
 | 底部狀態列 | 左邊是額度，右邊是不休眠與 CPU | [usage](usage.md) |
 | 設定 | 全域與各資料夾的設定、信任、檔案位置 | [settings](settings.md) |
-| 設定的 Plugins | 核心 plugin、Git 倉庫、語法上色、主題、語系（換語言）、市集 | [plugins](plugins.md) |
+| 設定的 Extensions | 核心 extension、Git 倉庫、語法上色、主題、語系（換語言）、市集 | [extensions](extensions.md) |
 
 右側欄對應的是選到的資料夾、repo、worktree，或 session 的工作目錄；拖左邊緣調整寬度，下次開啟照舊。
 只列選到的資料夾用得到的分頁：不是 git repo 就沒有 Git、GitHub、GitLab、改動。原本開著的分頁在這裡沒有時先顯示別的，回到有的資料夾會自己換回來。

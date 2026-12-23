@@ -43,7 +43,7 @@ pub const fn host(forge: Forge) -> &'static str {
 /// 設定裡 Plugins 底下的分頁；每個 plugin 歸其中一個
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Kind {
-    #[value(help = tr("Built-in features and ordinary marketplace plugins"))]
+    #[value(help = tr("Built-in features and ordinary marketplace extensions"))]
     Core,
     #[value(help = tr("Services that host git repos: GitHub, GitLab"))]
     Hosting,
@@ -71,7 +71,7 @@ impl Kind {
 
     pub fn title(self) -> &'static str {
         match self {
-            Self::Core => tr("Core plugins"),
+            Self::Core => tr("Core extensions"),
             Self::Hosting => tr("Git hosting"),
             Self::Highlight => tr("Syntax highlighting"),
             Self::Theme => tr("Themes"),
@@ -121,7 +121,7 @@ pub fn set_enabled(context: &Context, ids: &[String], enabled: bool) -> Outcome 
     let found = installed(context);
     let unknown = ids.iter().find(|id| !plugins::exists(id) && !found.iter().any(|one| one.manifest.name == **id));
     if let Some(id) = unknown {
-        return Err(Problem::Refused(trf!("No such plugin: {id}", id)));
+        return Err(Problem::Refused(trf!("No such extension: {id}", id)));
     }
     let values = (!disabled.is_empty()).then_some(disabled);
     apply(&file, &[change(DISABLED, values).map_err(Problem::Refused)?])
@@ -137,5 +137,5 @@ pub fn require(context: &Context, id: &str) -> Outcome {
     if satisfied {
         return Ok(());
     }
-    Err(Problem::Refused(trf!("Plugin {id} or one it needs was removed; bring it back with `plugin enable {id}`", id)))
+    Err(Problem::Refused(trf!("Extension {id} or one it needs was removed; bring it back with `extension enable {id}`", id)))
 }

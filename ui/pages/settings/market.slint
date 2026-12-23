@@ -62,7 +62,7 @@ component MarketLine inherits Rectangle {
 export component MarketSection inherits VerticalLayout {
     spacing: 8px;
     if Settings.market == "": Caption {
-        text: @tr("A marketplace is a git repo with plugins. Before installing, you see each plugin's safety level: data only, sandboxed, or fully trusted. Only add ones you trust.");
+        text: @tr("A marketplace is a git repo with extensions. Before installing, you see each extension's safety level: data only, sandboxed, or fully trusted. Only add ones you trust.");
     }
     if Settings.market == "": HorizontalLayout {
         spacing: 8px;

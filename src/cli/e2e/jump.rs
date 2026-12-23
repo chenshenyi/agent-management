@@ -28,7 +28,7 @@ fn names_and_files_are_found_by_any_word() {
     assert_eq!(files("CART"), value!(["src/cart.rs"]));
     assert_eq!(files("src/c"), value!(["src/cart.rs"]));
 
-    assert!(run(root.path(), &["plugin", "disable", "jump"]).status.success());
+    assert!(run(root.path(), &["extension", "disable", "jump"]).status.success());
     assert_eq!(run(root.path(), &["jump"]).status.code(), Some(3));
 }
 

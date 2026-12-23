@@ -127,7 +127,7 @@ export component PluginsSection inherits VerticalLayout {
         }
     }
     if Settings.plugin.id == "": Subheading {
-        text: Settings.section == "highlight" ? @tr("Installed languages") : Settings.section == "hosting" ? @tr("Where to look up MRs and issues") : @tr("Features you can remove or replace, and plugins from marketplaces");
+        text: Settings.section == "highlight" ? @tr("Installed languages") : Settings.section == "hosting" ? @tr("Where to look up MRs and issues") : @tr("Features you can remove or replace, and extensions from marketplaces");
     }
     // 勾幾個一起移除或加回
     if Settings.plugin.id == "" && Settings.plugins.length > 0: HorizontalLayout {
@@ -173,7 +173,7 @@ export component PluginsSection inherits VerticalLayout {
             if Settings.plugins.length == 0: HorizontalLayout {
                 padding: 16px;
                 Caption {
-                    text: @tr("No matching plugins.");
+                    text: @tr("No matching extensions.");
                 }
             }
             for row[index] in Settings.plugins: VerticalLayout {
@@ -193,7 +193,7 @@ export component PluginsSection inherits VerticalLayout {
     if Settings.plugin.id != "": HorizontalLayout {
         alignment: start;
         ActionButton {
-            text: @tr("‹ All plugins");
+            text: @tr("‹ All extensions");
             kind: ButtonStyle.ghost;
             clicked => {
                 Settings.open-plugin("");
@@ -281,6 +281,6 @@ export component PluginsSection inherits VerticalLayout {
         plugin: Settings.plugin.id;
     }
     if Settings.plugin.id != "" && !Settings.plugin.has-settings: Caption {
-        text: @tr("This plugin has no settings.");
+        text: @tr("This extension has no settings.");
     }
 }

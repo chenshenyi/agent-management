@@ -16,7 +16,7 @@ use am_webview::Cookie;
 /// 打開對話框，先填好 `sites`；開著別的對話框時不蓋上去
 pub fn ask(gui: &Gui, window: &AppWindow, sites: &str) {
     if !gui.context.borrow().enabled(PLUGIN) {
-        return gui.say(tr("The Safari cookies plugin was removed"));
+        return gui.say(tr("The Safari cookies extension was removed"));
     }
     if window.global::<Dialogs<'_>>().get_kind() != DialogKind::None {
         return;

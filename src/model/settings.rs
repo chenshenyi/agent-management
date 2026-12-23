@@ -59,9 +59,9 @@ pub const GROUPS: [Group; 6] = [
     group("workspaces", fixed("Workspaces"), &[("roots", msg("Imported folders")), ("worktree", fixed("Worktree"))]),
     group(
         PLUGIN_GROUP,
-        fixed("Plugins"),
+        fixed("Extensions"),
         &[
-            ("core", msg("Core plugins")),
+            ("core", msg("Core extensions")),
             ("hosting", msg("Git hosting")),
             ("highlight", msg("Syntax highlighting")),
             ("theme", msg("Themes")),
@@ -263,14 +263,14 @@ pub const SETTINGS: [Setting; 20] = [
         ("theme", "appearance.theme"),
         Section::Theme,
         msg("Theme"),
-        msg("default, or the name of an installed theme plugin; pick one on the Themes page"),
+        msg("default, or the name of an installed theme extension; pick one on the Themes page"),
         Kind::Text,
     ),
     setting(
         ("locale", "appearance.language"),
         Section::Language,
         msg("Language"),
-        msg("default (English), or the name of an installed language plugin; pick one on the Languages page"),
+        msg("default (English), or the name of an installed language extension; pick one on the Languages page"),
         Kind::Text,
     ),
     setting(
@@ -402,7 +402,7 @@ pub fn change(key: &str, values: Option<Vec<String>>) -> Result<Change, String> 
             .flatten()
             .find(|id| (plugins::exists(id) && !plugins::removable(id)) || !external::valid_name(id))
     {
-        return Err(trf!("This plugin cannot be removed or does not exist: {bad}", bad));
+        return Err(trf!("This extension cannot be removed or does not exist: {bad}", bad));
     }
     Ok(Change { key: key.to_owned(), values, list: kind == Kind::List })
 }

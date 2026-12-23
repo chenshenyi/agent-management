@@ -155,7 +155,7 @@ fn combinations(catalog: &Catalog) -> Vec<(String, BTreeSet<String>)> {
 }
 
 fn catalog(root: &Path) -> Catalog {
-    let all = json(root, &["plugin", "list", "--json"]);
+    let all = json(root, &["extension", "list", "--json"]);
     let listed = all.as_array().unwrap().iter().filter(|one| one["removable"] == true && !one["requires"].is_null());
     listed
         .map(|one| {
@@ -174,7 +174,7 @@ fn removing_plugins_never_changes_what_the_others_do() {
     assert_eq!(covered, removable, "每個可移除的 plugin 都要有一個命令");
 
     let whole = stage.answers("whole", &BTreeSet::new());
-    let gone = |answer: &Answer| answer.0 == Some(3) && answer.1.contains("plugin enable");
+    let gone = |answer: &Answer| answer.0 == Some(3) && answer.1.contains("extension enable");
     for (probe, answer) in &whole {
         assert!(!gone(answer) && matches!(answer.0, Some(0 | 1 | 3)), "{probe}: {answer:?}");
     }

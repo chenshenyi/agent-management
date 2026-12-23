@@ -154,7 +154,7 @@ pub fn act(gui: &Gui, action: Web) {
         return;
     };
     if !gui.enabled(PLUGIN) {
-        return gui.say(tr("The web page plugin was removed"));
+        return gui.say(tr("The web page extension was removed"));
     }
     let on_page = |work: fn(&Browser)| match gui.web.browser.borrow().as_ref().filter(|one| one.is_open()) {
         Some(browser) => work(browser),

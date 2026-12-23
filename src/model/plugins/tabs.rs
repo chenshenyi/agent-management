@@ -199,7 +199,7 @@ const BOOKMARKS: Plugin = plugin(
     "bookmarks",
     msg("Bookmarks"),
     msg(
-        "Web pages saved for each folder; folders inside it see them too. Opens them in the built-in web page, or in your browser when that plugin is removed",
+        "Web pages saved for each folder; folders inside it see them too. Opens them in the built-in web page, or in your browser when that extension is removed",
     ),
     &[msg("Right sidebar"), msg("Web")],
     &["src/model/bookmark.rs", "src/actions/web/bookmarks.rs", "src/gui/addons/tabs/bookmarks.rs"],

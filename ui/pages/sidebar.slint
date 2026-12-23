@@ -64,13 +64,13 @@ export component Sidebar inherits Rectangle {
 
     background: Theme.sidebar;
 
-    // 放不下時依序只留圖示：先快捷鍵，再 Plugin。寬度看使用者拖曳的設定、用看不見的字量：直接量側欄與按鈕會繞回自己。
+    // 放不下時依序只留圖示：先快捷鍵，再 Extensions。寬度看使用者拖曳的設定、用看不見的字量：直接量側欄與按鈕會繞回自己。
     // 49px 是帶名稱的按鈕的左右留白、圖示與間距，20px 是側欄的左右留白
     private property <length> spare: Inspector.left-width - 20px - settings-name.preferred-width - plugins-name.preferred-width - 2 * 49px;
     private property <bool> all-named: root.spare >= shortcuts-name.preferred-width + 49px;
     private property <bool> two-named: root.spare >= Theme.control-height;
     settings-name := Measured { text: @tr("Settings"); }
-    plugins-name := Measured { text: "Plugin"; }
+    plugins-name := Measured { text: "Extensions"; }
     shortcuts-name := Measured { text: @tr("Shortcuts"); }
 
     VerticalLayout {
@@ -205,7 +205,7 @@ export component Sidebar inherits Rectangle {
                 }
             }
             CornerButton {
-                text: "Plugin";
+                text: "Extensions";
                 icon: @image-url("../icons/plugin.svg");
                 named: root.two-named;
                 checked: root.plugins-open;

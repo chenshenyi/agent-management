@@ -62,10 +62,10 @@ fn a_scan_sorts_the_languages_and_changes_only_what_was_asked_for() {
         let output = run(root.path(), arguments);
         assert!(output.status.success(), "{arguments:?}: {}", String::from_utf8_lossy(&output.stderr));
     };
-    let scan = |more: &[&str]| json(root.path(), &[&["plugin", "scan", "--json"], more].concat());
-    call(&["plugin", "marketplace", "add", repository.to_str().unwrap()]);
+    let scan = |more: &[&str]| json(root.path(), &[&["extension", "scan", "--json"], more].concat());
+    call(&["extension", "marketplace", "add", repository.to_str().unwrap()]);
     // 沒有匯入資料夾就沒有東西可掃
-    assert!(!run(root.path(), &["plugin", "scan"]).status.success());
+    assert!(!run(root.path(), &["extension", "scan"]).status.success());
     // a、b 有檔案；c、d 沒有；zz 沒有 plugin；被忽略的 ee 不算
     for (name, text) in
         [("1.aa", "x"), ("2.aa", "x"), ("1.bb", "x"), ("1.zz", "x"), ("1.ee", "x"), (".gitignore", "*.ee\n")]
@@ -74,7 +74,7 @@ fn a_scan_sorts_the_languages_and_changes_only_what_was_asked_for() {
     }
     call(&["root", "add", code.to_str().unwrap()]);
     for name in ["lang-b@m", "lang-c@m", "lang-d@m"] {
-        call(&["plugin", "install", name, "--yes"]);
+        call(&["extension", "install", name, "--yes"]);
     }
     let report = scan(&[]);
     assert_eq!(names(&report, "missing", "spec"), ["lang-a@m"]);
@@ -86,12 +86,12 @@ fn a_scan_sorts_the_languages_and_changes_only_what_was_asked_for() {
     let paths: Vec<&str> = places["paths"].as_array().unwrap().iter().map(|one| one.as_str().unwrap()).collect();
     assert_eq!(places["files"], 2);
     assert!(paths[0].ends_with("/code/1.aa") && paths[1].ends_with("/code/2.aa"), "{paths:?}");
-    let refused = run(root.path(), &["plugin", "scan", "--files", ".nope"]);
+    let refused = run(root.path(), &["extension", "scan", "--files", ".nope"]);
     assert_eq!(refused.status.code(), Some(3));
     let gone = run(root.path(), &["open-file", "--reveal", code.join("gone").to_str().unwrap()]);
     assert_eq!(gone.status.code(), Some(3));
     // 停用但用得到的：不是沒裝，也不是沒用到
-    call(&["plugin", "disable", "lang-b"]);
+    call(&["extension", "disable", "lang-b"]);
     let without_b = scan(&[]);
     assert_eq!(without_b["disabled"][0], "b");
     assert_eq!(names(&without_b, "unused", "name"), ["lang-c", "lang-d"]);

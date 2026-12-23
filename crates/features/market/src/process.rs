@@ -92,7 +92,7 @@ impl Sandbox {
     /// 在沙箱裡跑 `program` 的指令；環境變數清空，由呼叫端加需要的
     pub(crate) fn command(&self, program: &Path, profile: &Path) -> Result<Command, String> {
         if !Path::new(SANDBOX).is_file() {
-            return Err(trf!("{sandbox} is missing; plugins are not run outside the sandbox", sandbox = SANDBOX));
+            return Err(trf!("{sandbox} is missing; extensions are not run outside the sandbox", sandbox = SANDBOX));
         }
         fs::write(profile, &self.profile).map_err(|error| trf!("Could not write the sandbox rules: {error}", error))?;
         let mut command = Command::new(SANDBOX);
@@ -179,7 +179,7 @@ fn finish(child: &mut Child) -> Result<bool, String> {
         if started.elapsed() > CALL_TIMEOUT {
             drop(child.kill());
             drop(child.wait());
-            return Err(tr("The plugin did not respond").to_owned());
+            return Err(tr("The extension did not respond").to_owned());
         }
         thread::sleep(POLL);
     }
@@ -203,7 +203,7 @@ pub fn call(
     static CALLS: AtomicU32 = AtomicU32::new(0);
     let number = CALLS.fetch_add(1, Ordering::Relaxed);
     let path = scratch.join(format!("plugin.{}.{number}.json", process::id()));
-    let failed = |error| trf!("Could not run the plugin: {error}", error);
+    let failed = |error| trf!("Could not run the extension: {error}", error);
     fs::create_dir_all(scratch).map_err(failed)?;
     let output = File::create(&path).map_err(failed)?;
     let temporary = data.join("tmp");
@@ -238,7 +238,7 @@ pub fn call(
     drop(fs::remove_file(&path));
     drop(fs::remove_file(&profile));
     if !outcome? {
-        return Err(tr("The plugin failed").to_owned());
+        return Err(tr("The extension failed").to_owned());
     }
     read.map_err(failed)?;
     Ok(text)

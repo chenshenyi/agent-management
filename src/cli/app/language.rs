@@ -12,7 +12,7 @@ use am_core::trf;
 
 #[derive(Debug, Subcommand)]
 pub enum Language {
-    /// List languages (English and installed language plugins) and mark the one in use
+    /// List languages (English and installed language extensions) and mark the one in use
     List,
     /// Change the language (a name from `list` or a code such as `zh-Hant`); an open window follows
     Use { name: String },
@@ -20,13 +20,13 @@ pub enum Language {
 
 #[derive(Debug, Subcommand)]
 pub enum PluginLanguage {
-    /// List the language of every installed plugin, and which translations are downloaded or available
+    /// List the language of every installed extension, and which translations are downloaded or available
     List { names: Vec<String> },
-    /// Download a translation, for all installed plugins that have it when none is named
+    /// Download a translation, for all installed extensions that have it when none is named
     Add { code: String, names: Vec<String> },
-    /// Delete a downloaded translation, for all installed plugins when none is named
+    /// Delete a downloaded translation, for all installed extensions when none is named
     Remove { code: String, names: Vec<String> },
-    /// Choose the language of a plugin (`en` is always available); it follows the app when no code is given
+    /// Choose the language of an extension (`en` is always available); it follows the app when no code is given
     Use { name: String, code: Option<String> },
 }
 

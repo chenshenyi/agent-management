@@ -43,7 +43,7 @@ fn the_scan_opens_its_own_page_and_goes_back() {
     assert_eq!((buttons(&window, "Scan files").len(), buttons(&window, "Scan again").len()), (1, 0));
     window.global::<Scan<'_>>().set_open(true);
     assert_eq!((buttons(&window, "Scan files").len(), buttons(&window, "Scan again").len()), (0, 1));
-    for back in buttons(&window, "‹ All plugins") {
+    for back in buttons(&window, "‹ All extensions") {
         back.invoke_accessible_default_action();
     }
     assert_eq!(buttons(&window, "Scan files").len(), 1);

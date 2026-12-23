@@ -211,7 +211,7 @@ pub fn change_language(context: &Context, name: &str, code: Option<&str>) -> Out
         && !downloaded(context, name).iter().any(|one| one == code)
     {
         return Err(Problem::Refused(trf!(
-            "{name} does not have {code} yet; run `plugin language add {code} {name}` first",
+            "{name} does not have {code} yet; run `extension language add {code} {name}` first",
             name,
             code
         )));

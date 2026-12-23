@@ -1,6 +1,6 @@
 # 設定
 
-左下角的「設定」按鈕打開設定頁，旁邊的「Plugin」直接到 Plugins 底下的分頁，「快捷鍵」列出視窗裡能用的按鍵；再按一次離開。側欄窄的時候「快捷鍵」與「Plugin」依序只顯示圖示。
+左下角的「設定」按鈕打開設定頁，旁邊的「Extensions」直接到 Extensions 底下的分頁，「快捷鍵」列出視窗裡能用的按鍵；再按一次離開。側欄窄的時候「快捷鍵」與「Extensions」依序只顯示圖示。
 改了就存，沒有儲存鈕：選項、「預設」與選 App 按了馬上存，文字欄位在離開欄位或按 Enter 時存。存不進去的（例如格式不對）會寫出原因並留著你打的字，
 離開設定頁時問要不要放棄。用 Cmd+Q 直接結束時，還沒離開的那一格不會存。
 
@@ -10,9 +10,9 @@
 打錯名稱因此不會被擋，只看得到這個提示。認得但值不對的（例如該是文字卻寫數字）不套用，並說明是哪一項：`config.toml` 整份不套用，資料夾的設定檔只略過那一層。
 
 分頁列在右側欄，相關的收在同一組，點標題是那一組的第一頁：Agent（背景執行、Commit 訊息）、開啟方式（終端機、資料夾與檔案）、
-Workspaces（匯入的資料夾、Worktree）、[Plugins](plugins.md)（核心 plugin、Git 倉庫、語法上色、主題、語系、市集）、快捷鍵、關於。
+Workspaces（匯入的資料夾、Worktree）、[Extensions](extensions.md)（核心 extension、Git 倉庫、語法上色、主題、語系、市集）、快捷鍵、關於。
 
-清單上方的搜尋框找分頁、設定與 plugin：名稱、說明、代號（例：`claude.model`）與英文原文都算，打幾個字就要全部出現。
+清單上方的搜尋框找分頁、設定與 extension：名稱、說明、代號（例：`claude.model`）與英文原文都算，打幾個字就要全部出現。
 點一項（或按 Enter 開第一項）跳過去，是設定就標出那一列並捲到看得到。改某個資料夾時只找資料夾能改的。命令列是 `config search <字>…`。
 
 「背景執行」分成模型、權限、額度用完時、進階四個小節。
@@ -57,15 +57,15 @@ model = "haiku"
 # prompt = "…"
 ```
 
-介面的語言也在這個檔：`[appearance]` 的 `language` 是 `default`（英文）或語系 plugin 的名稱，`[plugins.locales]` 是各 plugin 自己的語言；
-平常在「語系」分頁與 plugin 頁上改，見 [plugins](plugins.md#語系)。
+介面的語言也在這個檔：`[appearance]` 的 `language` 是 `default`（英文）或語系 extension 的名稱，`[plugins.locales]` 是各 extension 自己的語言；
+平常在「語系」分頁與 extension 頁上改，見 [extensions](extensions.md#語系)。
 
 ## 每個資料夾自己的設定
 
 設定頁開著時左側欄只列資料夾與 repo。點一個，改的就是它的設定；點空白處回到全域。
 
 - 存在該資料夾的 `.agent-management.toml`，git repo 自動排除、不進版本控制。
-- 內層逐項蓋過外層，每一項標出是這裡設的還是繼承自哪裡，「恢復繼承」拿掉這一層的值。plugin 的設定只有全域。
+- 內層逐項蓋過外層，每一項標出是這裡設的還是繼承自哪裡，「恢復繼承」拿掉這一層的值。extension 的設定只有全域。
 - 「Agent」與「開啟方式」底下的分頁有「目前」與「逐層」兩種檢視。「逐層」是唯讀的表：欄是全域與每一層父層資料夾（加入側欄的資料夾以下每一層都列，再往上只列有設定檔的），格子是疊到那一層為止的值，粗體加底色是那一層自己設的、灰字是繼承來的。命令列是 `config [--dir <資料夾>] table`。
 - **信任**：只有本程式寫的設定檔才套用。clone 來的、agent 或你自己手改的會顯示內容，按「信任」才生效。
 
@@ -76,9 +76,9 @@ model = "haiku"
 | 位置 | 內容 |
 |---|---|
 | `~/.config/agent-management/` | `config.toml` |
-| `~/.local/share/agent-management/` | session、匯入的資料夾、待辦、快速指令、書籤、等待核可的項目、worktree、市集清單與裝好的 plugin |
+| `~/.local/share/agent-management/` | session、匯入的資料夾、待辦、快速指令、書籤、等待核可的項目、worktree、市集清單與裝好的 extension |
 | `~/.local/state/agent-management/` | 執行記錄、鎖、版面與搜尋選項、給視窗的命令 |
-| `~/.cache/agent-management/` | 啟動腳本與外掛、市集 repo 的複本、plugin 建置暫存 |
+| `~/.cache/agent-management/` | 啟動腳本與外掛、市集 repo 的複本、extension 建置暫存 |
 
 例外是[網頁](web.md)的 cookie 與快取：由 macOS 的 WebKit 存在 `~/Library/` 底下，位置不能改；用「清除網站資料…」刪除。
 

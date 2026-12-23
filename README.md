@@ -156,15 +156,15 @@ agent 要執行沒放行的指令時會停下來，列出完整內容，等你�
 <tr>
 <td width="50%" valign="middle">
 
-### 主題、語系與 plugin
+### 主題、語系與 extension
 
 十幾種主題、59 種語言的語法上色；介面內建英文，繁體與簡體中文裝了就能換。內建功能不用的可以移除，也能從別人的市集安裝。
 
-[說明 →](docs/guide/plugins.md)
+[說明 →](docs/guide/extensions.md)
 
 </td>
 <td width="50%">
-  <a href="docs/guide/plugins.md"><img src="docs/images/themes.png" alt="主題頁，深色的 Tokyo Night 使用中，每個主題列出深色與淺色的色票" width="100%" /></a>
+  <a href="docs/guide/extensions.md"><img src="docs/images/themes.png" alt="主題頁，深色的 Tokyo Night 使用中，每個主題列出深色與淺色的色票" width="100%" /></a>
 </td>
 </tr>
 </table>
@@ -202,7 +202,7 @@ GitHub、GitLab、Jira 的功能是選用的，要另外裝好並登入 `gh`、`
 
 ## 開始使用
 
-1. 打開 Agent Management。介面一開始是英文，要換成中文，到左下角 Plugin → Languages 安裝 `locale-zh-hant`，再按「繁體中文」的 Apply。
+1. 打開 Agent Management。介面一開始是英文，要換成中文，到左下角 Extensions → Languages 安裝 `locale-zh-hant`，再按「繁體中文」的 Apply。
    接著按左側欄的 `＋` 加入放專案的資料夾，裡面的 repo 會自動列出來。
 2. 選一個 repo，按上方的「worktree」開一個新分支。
 3. 按「session」，寫下要做的事。
@@ -223,7 +223,7 @@ mise run app -- ui select <路徑>      # 操作開著的視窗
 
 - **會用你的額度。** 送出訊息跟直接用 `claude -p` 一樣算；有人回報背景執行的 5 小時額度扣得比互動模式快。[量過的數字 →](docs/guide/usage.md#本程式多用了多少)
 - **核可不是安全邊界。** 它防止 agent 順手送出去；放行了 `git push`、`gh` 的 agent 還是能自己做。GitLab 與 Jira 的送出還沒有對真的服務測過。[詳細 →](docs/guide/approvals.md#限制)
-- **外部 plugin 可能執行程式。** 安裝前會顯示級別與權限，只加信得過的市集。[詳細 →](docs/guide/plugins.md#安全)
+- **外部 extension 可能執行程式。** 安裝前會顯示級別與權限，只加信得過的市集。[詳細 →](docs/guide/extensions.md#安全)
 - **檔案只能看，不能編輯**；Git 分頁沒有捨棄改動。
 - **排程只在視窗開著時跑**，系統通知也是（關著時 agent 照樣做完，下次打開列在「待處理」）。
 
@@ -235,7 +235,7 @@ mise run app -- ui select <路徑>      # 操作開著的視窗
 |---|---|
 | 每個功能怎麼用 | [使用說明](docs/guide/README.md) |
 | 視窗操作對應的命令 | [命令列](docs/cli.md) |
-| 寫一個 plugin、主題或語言 | [plugin 結構](docs/plugins.md) |
+| 寫一個 extension、主題或語言 | [extension 結構](docs/extensions.md) |
 | 改這個程式 | [開發](docs/development.md)、[檔案格式](docs/formats.md)、[診斷與缺口](docs/roadmap.md) |
 | 回報安全性問題 | [SECURITY.md](.github/SECURITY.md) |
 

@@ -66,12 +66,12 @@ impl Pool {
     /// 問一件事；行程還沒開就開，開了又壞就回報錯誤（下次重開）
     pub fn ask(&self, context: &Context, plugin: &Installed, method: &str, query: &Query) -> Result<Response, String> {
         let name = plugin.manifest.name.as_str();
-        let entry = self.entry(name).ok_or_else(|| tr("The plugin connection table is broken").to_owned())?;
+        let entry = self.entry(name).ok_or_else(|| tr("The extension connection table is broken").to_owned())?;
         entry.inflight.store(true, Ordering::Release);
         let mut held = entry
             .slot
             .lock()
-            .map_err(|_poisoned| tr("The plugin connection is broken; reopen the window and try again").to_owned())?;
+            .map_err(|_poisoned| tr("The extension connection is broken; reopen the window and try again").to_owned())?;
         let key = key_of(context, plugin);
         if held.key != key {
             *held = Slot { key, ..Slot::default() };
@@ -98,7 +98,7 @@ impl Pool {
         let outcome = held
             .session
             .as_mut()
-            .ok_or_else(|| tr("The plugin did not start").to_owned())
+            .ok_or_else(|| tr("The extension did not start").to_owned())
             .and_then(|one| one.request(|id| request_bytes(plugin, &folder, method, query, Some(id))));
         // 等回答時收到的更新：同一種畫面的被這個回答取代了，其他的留著
         let before: Vec<String> = held.session.as_mut().map_or_default(Session::take_early);

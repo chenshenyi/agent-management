@@ -41,7 +41,7 @@ fn the_window_is_needed_and_removed_plugins_refuse() {
     refused(&["web", "open", "example.com"], "window is not open");
     refused(&["web", "open", "file:///etc/hosts"], "not a web address");
     // 匯入靠網頁 plugin：移除網頁，匯入也停用
-    assert!(run(root.path(), &["plugin", "disable", "webview"]).status.success());
+    assert!(run(root.path(), &["extension", "disable", "webview"]).status.success());
     refused(&["web", "show"], "webview");
     refused(&["cookies", "import"], "safari-cookies");
 }

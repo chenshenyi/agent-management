@@ -192,7 +192,7 @@ pub fn refresh(context: &Context, market: &str) -> Outcome {
     };
     if gone(one) {
         return Err(Problem::Refused(trf!(
-            "Marketplace {market} is no longer at {url}. If it moved, give its new location (`plugin marketplace move {market} <source>`)",
+            "Marketplace {market} is no longer at {url}. If it moved, give its new location (`extension marketplace move {market} <source>`)",
             market,
             url = one.url
         )));
@@ -236,7 +236,7 @@ fn refuse_cargo_configuration(directory: &Path) -> Outcome {
 fn check(manifest: &Manifest, name: &str) -> Result<(), String> {
     if manifest.protocol != PROTOCOL && manifest.protocol != PERSISTENT {
         return Err(trf!(
-            "The plugin uses protocol {protocol}; this app supports {supported} (one process per request) and {persistent} (persistent)",
+            "The extension uses protocol {protocol}; this app supports {supported} (one process per request) and {persistent} (persistent)",
             protocol = manifest.protocol,
             supported = PROTOCOL,
             persistent = PERSISTENT
@@ -246,7 +246,7 @@ fn check(manifest: &Manifest, name: &str) -> Result<(), String> {
         return Err(trf!("The name or contributes in {manifest_file} is not valid", manifest_file = MANIFEST_FILE));
     }
     if exists(name) {
-        return Err(trf!("{name} has the same name as a built-in plugin", name));
+        return Err(trf!("{name} has the same name as a built-in extension", name));
     }
     level(manifest)?;
     if let Some(code) = manifest.locales.iter().find(|(code, file)| !valid_code(code) || !valid_source(file)) {
@@ -284,7 +284,7 @@ fn level(manifest: &Manifest) -> Result<(), String> {
         let nothing_to_run = manifest.bin.is_empty() && manifest.permissions.is_empty() && manifest.replaces.is_none();
         if !nothing_to_run || !data_file(manifest).is_some_and(|(_, file)| valid_source(file)) {
             return Err(
-                tr("A data-level plugin contributes exactly one language, theme or locale (naming its file) and has no bin, permissions or replaces").to_owned()
+                tr("A data-level extension contributes exactly one language, theme or locale (naming its file) and has no bin, permissions or replaces").to_owned()
             );
         }
         return Ok(());
@@ -295,12 +295,12 @@ fn level(manifest: &Manifest) -> Result<(), String> {
         .any(|one| matches!(one, Extension::Language | Extension::Theme | Extension::Locale));
     if data_only || !valid_name(&manifest.bin) {
         return Err(trf!(
-            "The bin in {manifest_file} is not valid, or a plugin that is not data-level declares language/theme/locale",
+            "The bin in {manifest_file} is not valid, or an extension that is not data-level declares language/theme/locale",
             manifest_file = MANIFEST_FILE
         ));
     }
     if manifest.level == Level::Full && !manifest.permissions.is_empty() {
-        return Err(tr("A full-level plugin is not sandboxed, so it must not list permissions").to_owned());
+        return Err(tr("A full-level extension is not sandboxed, so it must not list permissions").to_owned());
     }
     Ok(())
 }
@@ -308,7 +308,7 @@ fn level(manifest: &Manifest) -> Result<(), String> {
 /// 讀 `data` 級的檔案並檢查
 pub(super) fn definition(source: &Path, manifest: &Manifest) -> Outcome<String> {
     let (kind, name) = data_file(manifest)
-        .ok_or_else(|| Problem::Refused(tr("A data-level plugin needs a language, a theme or a locale").to_owned()))?;
+        .ok_or_else(|| Problem::Refused(tr("A data-level extension needs a language, a theme or a locale").to_owned()))?;
     let file = source.join(name);
     let found = fs::symlink_metadata(&file).map_err(|error| Problem::io(tr("read"), &file, &error))?;
     // 整個 App 的翻譯比語言定義與主題大得多
@@ -333,7 +333,7 @@ pub(super) fn definition(source: &Path, manifest: &Manifest) -> Outcome<String> 
 pub fn preview(context: &Context, spec: &str) -> Outcome<Preview> {
     let (name, market) = parse_spec(spec).map_err(Problem::Refused)?;
     let known = marketplaces(context)?.into_iter().find(|one| one.name == market).ok_or_else(|| {
-        Problem::Refused(trf!("No marketplace {market} (run `plugin marketplace add` first)", market))
+        Problem::Refused(trf!("No marketplace {market} (run `extension marketplace add` first)", market))
     })?;
     let clone = clones(context).join(market);
     let found = listed(context, market)?

@@ -120,7 +120,7 @@ fn confirm_install(gui: &Gui, window: &AppWindow, spec: &str) {
             dialogs.set_trust_required(found.installed.manifest.level == Level::Full);
             dialogs.set_trusted(false);
             gui.addons.pending.replace(Some(found));
-            ask_confirm(gui, window, [tr("Install plugin"), &body, "", tr("Install")], Confirm::InstallPlugin);
+            ask_confirm(gui, window, [tr("Install extension"), &body, "", tr("Install")], Confirm::InstallPlugin);
             open(window, DialogKind::Install);
         }
         Err(problem) => say(window, &problem.to_string()),

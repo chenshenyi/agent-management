@@ -8,7 +8,7 @@ agent 做完之後，在同一個視窗看它改了什麼、commit，再看 MR �
 
 點檔案在中間欄打開：檔案內容是一欄行號，diff 是新舊兩欄。
 
-- **語法上色**：照副檔名上色，回覆裡的程式碼區塊照標的語言。App 只帶上色引擎，語言從市集裝，見 [plugins](plugins.md)。
+- **語法上色**：照副檔名上色，回覆裡的程式碼區塊照標的語言。App 只帶上色引擎，語言從市集裝，見 [extensions](extensions.md)。
 - **折行**：長行自動折行，可以關，改成橫向捲動。
 - **標題**：相對目前資料夾的路徑（資料夾外的寫完整路徑），右邊的圖示拷貝完整路徑。
 - **引用**：反白文字（一次一行）會浮出「送到對話框」，帶進目前 session 的輸入區。
@@ -91,9 +91,9 @@ agent 改完後逐則按打勾標成解決，已解決的可以一次清掉。�
 GitHub Actions 以外的檢查只有網址、沒有 log。GitLab 的部分還沒有對真的服務測過。
 
 **開 MR**：目前分支還沒有開啟中的 MR 時，上面多一個「開 MR」按鈕：把跟預設分支差的 commit 訊息與 diff（最多約 100 KB）送給 Claude 寫標題與內文，每按一次用掉一次額度，模型是設定裡寫 commit message 的那一個，repo 有 MR 範本就照範本。
-寫好的放進 [核可](approvals.md) 分頁，改完、核可後才推送分支並開 MR。要開著「等待核可」與「AI commit message」兩個 plugin；還沒 commit 的改動不會包含進去。
+寫好的放進 [核可](approvals.md) 分頁，改完、核可後才推送分支並開 MR。要開著「等待核可」與「AI commit message」兩個 extension；還沒 commit 的改動不會包含進去。
 
-兩個是獨立的 plugin，都支援自架。要先 `gh auth login`／`glab auth login`；側欄卡片的 MR 在沒裝、沒登入、沒有對應的 remote 或連不上時就不顯示，不會報錯。
+兩個是獨立的 extension，都支援自架。要先 `gh auth login`／`glab auth login`；側欄卡片的 MR 在沒裝、沒登入、沒有對應的 remote 或連不上時就不顯示，不會報錯。
 分頁照 repo 的 remote 顯示（有 `origin` 看它，否則第一個）：主機名稱有 `github`／`gitlab` 的只出現那一家；看不出來的自架主機兩家都出現；
 沒有 remote、remote 在本機，或在 Bitbucket、Codeberg、Azure DevOps、SourceHut 的都不出現。加上或換掉 remote 後約十秒內更新。側欄卡片的 MR 用同一個判斷，只有看不到 remote 時兩個都會試。
 

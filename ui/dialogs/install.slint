@@ -8,7 +8,7 @@ import { Body, Caption } from "../controls/field.slint";
 import { Modal } from "../controls/modal.slint";
 
 export component InstallDialog inherits Modal {
-    heading: @tr("Install plugin");
+    heading: @tr("Install extension");
 
     Body {
         text: Dialogs.confirm-body;
@@ -24,7 +24,7 @@ export component InstallDialog inherits Modal {
         }
     }
     if Dialogs.permissions.length > 0: Caption {
-        text: @tr("Check the permissions to give. Anything left unchecked is not given (the plugin may not work without it). You can change this later on its page.");
+        text: @tr("Check the permissions to give. Anything left unchecked is not given (the extension may not work without it). You can change this later on its page.");
         color: Theme.warning;
     }
     for permission[index] in Dialogs.permissions: Check {

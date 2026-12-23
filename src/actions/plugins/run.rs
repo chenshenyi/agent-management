@@ -42,11 +42,11 @@ pub(super) fn launch(context: &Context, plugin: &Installed) -> Result<Launch, St
         fs::remove_file(&folder)
             .map_err(|error| trf!("Could not clear {folder}: {error}", folder = folder.display(), error))?;
     }
-    fs::create_dir_all(&folder).map_err(|error| trf!("Could not create the plugin's folder: {error}", error))?;
+    fs::create_dir_all(&folder).map_err(|error| trf!("Could not create the extension's folder: {error}", error))?;
     let folder = fs::canonicalize(&folder).map_err(|error| error.to_string())?;
     let program = home(context, &manifest.name).join("bin").join(&manifest.bin);
     let program =
-        fs::canonicalize(&program).map_err(|error| trf!("Could not find the plugin's executable: {error}", error))?;
+        fs::canonicalize(&program).map_err(|error| trf!("Could not find the extension's executable: {error}", error))?;
     if manifest.level == Level::Full {
         return Ok(Launch { program, rules: None, folder, search_path: String::new() });
     }
