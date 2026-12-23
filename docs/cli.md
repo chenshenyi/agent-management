@@ -70,6 +70,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜github｜gitlab｜todo｜quick｜pueue｜bookmarks｜approval`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]`（選到的資料夾沒有那個分頁時，視窗說明原因、不切換） | |
 | 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help, source}` |
 | 快捷鍵頁 | `shortcuts` | `[{place, keys, action}]` |
+| 設定頁上方「略過了不認得的設定」的提示 | `config [--dir <資料夾>] unknown`（`config list` 的文字輸出最後也會列） | `[{file, key}]` |
 | 設定頁右側欄的搜尋框 | `config [--dir <資料夾>] search <字>…`；打開找到的用 `ui settings --section <page>` 或 `--plugin <plugin>` | `[{page, key, plugin, title, place}]`（`key`、`plugin` 沒有是 `null`） |
 | 某個資料夾的設定（點側欄的資料夾或 repo） | `config --dir <資料夾> list｜get｜set｜unset`（`--dir` 要在子命令前面） | `source` 是 `default`、`global` 或資料夾 |
 | 設定頁的「逐層」檢視：每個設定在全域與每一層父層資料夾疊上去之後的值 | `config [--dir <資料夾>] table` | `{columns, rows: [{key, label, cells: [{values, own}]}]}`（`own` 是那一層自己設的；欄是 `global`、加入側欄的資料夾（含）以下每一層、再往上有設定檔的層） |

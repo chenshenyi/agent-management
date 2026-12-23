@@ -76,6 +76,10 @@ export component SettingsPage inherits Rectangle {
             }
         }
         if Settings.in-plugins && Settings.waiting != "": RestartCard { }
+        if Settings.unknown != "": Caption {
+            text: Settings.unknown;
+            color: Theme.warning;
+        }
         if Settings.message != "": Caption {
             text: Settings.message;
             color: Theme.warning;

@@ -29,6 +29,8 @@ pub enum Config {
         #[arg(required = true, num_args = 1..)]
         words: Vec<String>,
     },
+    /// List the settings that this version does not recognize and skips (a typo, or written by another version)
+    Unknown,
     Get {
         key: String,
     },
@@ -100,8 +102,16 @@ fn list(context: &Context, output: Output, directory: Option<&Path>) -> Outcome 
             )
         })
         .chain(found.problems.iter().cloned())
+        .chain(actions::unknown_lines(context, &found))
         .collect();
     output.emit(&Value::Array(value), &lines);
+    Ok(())
+}
+
+fn unknown(context: &Context, output: Output, directory: Option<&Path>) -> Outcome {
+    let found = actions::resolved(context, directory)?;
+    let value = found.unknown.iter().map(|one| json!({ "file": actions::unknown_file(context, one), "key": one.key }));
+    output.emit(&value.collect(), &actions::unknown_lines(context, &found));
     Ok(())
 }
 
@@ -181,6 +191,7 @@ pub fn config(context: &Context, output: Output, action: Config, directory: Opti
     match action {
         Config::List => return list(context, output, directory),
         Config::Table => return table(context, output, directory),
+        Config::Unknown => return unknown(context, output, directory),
         Config::Search { words } => search(context, output, &words.join(" "), directory.is_some()),
         Config::Get { key } => {
             change(&key, None).map_err(Problem::Refused)?;

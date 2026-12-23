@@ -1,4 +1,4 @@
-//! 新 worktree 的準備步驟的端到端測試：設定、信任、背景的指令。
+//! 設定的端到端測試：新 worktree 的準備步驟（設定、信任、背景的指令），與設定檔裡不認得的設定。
 
 use std::fs;
 use std::thread;
@@ -54,4 +54,25 @@ fn a_new_worktree_is_set_up_only_with_trusted_settings() {
     assert_eq!(again["notes"].as_array().unwrap().len(), 1);
     assert_eq!(settle(two)["state"], "succeeded");
     assert_eq!(fs::read_to_string(format!("{two}/.env")).unwrap(), "KEY=2");
+}
+
+/// 不認得的設定略過並列出來，其餘照常、改設定時留著；值不對的仍然擋下來
+#[test]
+fn unknown_settings_are_listed_and_the_rest_applies() {
+    let root = TempDir::new().unwrap();
+    let folder = root.path().join("config").join("agent-management");
+    let file = folder.join("config.toml");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(&file, "[claude]\nmodel = \"opus\"\nnope = 1\n[future]\nx = 1\n").unwrap();
+    let unknown = json(root.path(), &["config", "unknown", "--json"]);
+    let keys: Vec<&str> = unknown.as_array().unwrap().iter().map(|one| one["key"].as_str().unwrap()).collect();
+    assert_eq!(keys, ["claude.nope", "future"]);
+    assert_eq!(json(root.path(), &["config", "get", "claude.model", "--json"])["value"], Value::from(vec!["opus"]));
+    assert!(run(root.path(), &["config", "set", "claude.effort", "low"]).status.success());
+    assert!(fs::read_to_string(&file).unwrap().contains("nope = 1"));
+    assert!(!run(root.path(), &["config", "set", "claude.nope", "2"]).status.success(), "不能新寫不認得的");
+    fs::write(&file, "[claude]\nmodel = 5\n").unwrap();
+    let refused = run(root.path(), &["config", "list"]);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("model"), "{refused:?}");
 }

@@ -259,6 +259,8 @@ export global Settings {
     callback show-section(string);
     in property <[RootRow]> roots;
     in property <string> message;
+    // 設定檔裡不認得而略過的設定，一個檔一行；沒有是空的
+    in property <string> unknown;
     // 正在改哪個資料夾的設定（完整路徑）與顯示用的名稱；空的是全域
     in property <string> folder;
     in property <string> folder-label;

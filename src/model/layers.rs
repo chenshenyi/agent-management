@@ -31,6 +31,15 @@ pub struct Resolved {
     pub global: Vec<String>,
     /// 沒套用的層與原因
     pub problems: Vec<String>,
+    /// 各層設定檔裡不認得而略過的鍵
+    pub unknown: Vec<Unknown>,
+}
+
+/// 設定檔裡不認得的鍵；`directory` 是 `None` 代表全域的
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unknown {
+    pub directory: Option<PathBuf>,
+    pub key: String,
 }
 
 fn merge(base: &mut Table, over: Table) {
@@ -60,14 +69,23 @@ fn keys(table: &Table, prefix: &str, found: &mut Vec<String>) {
     }
 }
 
-fn read(table: &Table) -> Result<Config, String> {
-    Value::Table(table.clone()).try_into().map_err(|error: TomlError| error.message().to_owned())
+/// 讀成設定，與不認得而略過的鍵
+fn read(table: &Table) -> Result<(Config, Vec<String>), String> {
+    let mut unknown = Vec::new();
+    let config = serde_ignored::deserialize(Value::Table(table.clone()), |key| unknown.push(key.to_string()))
+        // 帶上是哪個鍵（「in `claude.model`」），併成一行
+        .map_err(|error: TomlError| error.to_string().trim().replace('\n', " "))?;
+    Ok((config, unknown))
 }
 
 /// 依序疊上去。某一層讀不懂（或蓋上去後讀不懂）就跳過那一層並記下原因；全域的讀不懂是錯誤
 pub fn resolve(global: &str, layers: &[Layer]) -> Result<Resolved, String> {
     let mut merged: Table = global.parse().map_err(|error: TomlError| error.message().to_owned())?;
-    let mut resolved = Resolved { config: read(&merged)?, ..Resolved::default() };
+    let listed = |keys: Vec<String>, directory: Option<&PathBuf>| {
+        keys.into_iter().map(|key| Unknown { directory: directory.cloned(), key }).collect::<Vec<_>>()
+    };
+    let (base, ignored) = read(&merged)?;
+    let mut resolved = Resolved { config: base, unknown: listed(ignored, None), ..Resolved::default() };
     keys(&merged, "", &mut resolved.global);
     for layer in layers {
         let skip = |reason: String| {
@@ -86,10 +104,12 @@ pub fn resolve(global: &str, layers: &[Layer]) -> Result<Resolved, String> {
         let mut found = Vec::new();
         keys(&table, "", &mut found);
         let mut candidate = merged.clone();
-        merge(&mut candidate, table);
-        match read(&candidate) {
-            Ok(config) => {
+        merge(&mut candidate, table.clone());
+        // 不認得的鍵要看這一層自己的，疊起來的分不出是誰寫的
+        match read(&table).and_then(|(_, unknown)| Ok((read(&candidate)?.0, unknown))) {
+            Ok((config, unknown)) => {
                 merged = candidate;
+                resolved.unknown.extend(listed(unknown, Some(&layer.directory)));
                 resolved.config = config;
                 resolved.origins.extend(found.into_iter().map(|key| (key, layer.directory.clone())));
             }
@@ -138,7 +158,7 @@ pub fn table(global: &str, layers: &[Layer], keys: &[&str]) -> Result<Grid, Stri
 mod tests {
     use std::path::PathBuf;
 
-    use super::{Layer, resolve, table};
+    use super::{Layer, Unknown, resolve, table};
 
     fn layer(directory: &str, text: &str) -> Layer {
         Layer { directory: PathBuf::from(directory), text: text.to_owned() }
@@ -166,7 +186,7 @@ mod tests {
         let layers = [
             layer("/a", "[claude]\nmodel = \"sonnet\"\nextra_args = [\"x\"]\n[plugins]\ndisabled = [\"git\"]\n"),
             layer("/a/b", "[claude]\nmodel = \"haiku\"\n[open.files]\nrs = \"B\"\n"),
-            layer("/a/b/c", "[claude]\nnope = 1\n"),
+            layer("/a/b/c", "[claude]\nmodel = 1\n"),
             layer("/a/b/c/d", "not toml"),
         ];
         let found = resolve(global, &layers).unwrap();
@@ -179,5 +199,25 @@ mod tests {
         assert_eq!(found.origins.get("claude.effort"), None);
         assert!(found.global.contains(&"claude.effort".to_owned()));
         assert_eq!(found.problems.len(), 2, "{:?}", found.problems);
+        assert!(found.problems[0].contains("claude.model"), "{:?}", found.problems);
+    }
+
+    #[test]
+    fn unknown_keys_are_skipped_and_listed_with_their_file() {
+        let global = "[claude]\nmodel = \"opus\"\nnope = 1\n[future]\nx = 1\n[open.files]\nmd = \"A\"\n";
+        let found = resolve(global, &[layer("/a", "[claude]\neffort = \"low\"\nother = 1\n")]).unwrap();
+        let claude = &found.config.claude;
+        assert_eq!((claude.model.as_deref(), claude.effort.as_str()), (Some("opus"), "low"));
+        let listed = |one: &Unknown| (one.directory.clone(), one.key.clone());
+        assert_eq!(
+            found.unknown.iter().map(listed).collect::<Vec<_>>(),
+            [
+                (None, "claude.nope".to_owned()),
+                (None, "future".to_owned()),
+                (Some(PathBuf::from("/a")), "claude.other".to_owned())
+            ]
+        );
+        assert!(found.problems.is_empty(), "{:?}", found.problems);
+        assert!(resolve("[claude]\nmodel = 5\n", &[]).unwrap_err().contains("claude.model"));
     }
 }

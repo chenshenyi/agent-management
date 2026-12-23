@@ -1,4 +1,5 @@
-//! 使用者設定檔 `config.toml`；沒有檔案時全部用預設值，不認得的鍵視為錯誤。
+//! 使用者設定檔 `config.toml`；沒有檔案時全部用預設值。
+//! 不認得的鍵略過（可能是別的版本寫的，列出來見 `model::layers`），認得但值不對的是錯誤。
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -16,7 +17,7 @@ use am_core::trf;
 pub const SCRIPT_PLACEHOLDER: &str = "{script}";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Config {
     pub terminal: Terminal,
     pub claude: Claude,
@@ -28,7 +29,6 @@ pub struct Config {
 }
 
 /// 新 worktree 的準備步驟。路徑都相對 repo 根目錄。
-/// 沒有 `deny_unknown_fields`：以前這一段可以指定位置（`location`），舊設定檔不能因此整份讀不進來
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct WorktreeSetup {
@@ -42,7 +42,7 @@ pub struct WorktreeSetup {
 
 /// 外觀
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Appearance {
     /// 主題的名稱：`default`（預設）或裝好的主題 plugin；空的是預設
     pub theme: String,
@@ -51,10 +51,8 @@ pub struct Appearance {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Plugins {
-    /// 以前可以改 plugin 的 tag；現在不看，舊設定檔還有這一段時不能因此整份讀不進來
-    pub tags: BTreeMap<String, Vec<String>>,
     /// 移除（停用）的 plugin
     pub disabled: Vec<String>,
     /// 自己選語言的 plugin → 語系代號（`en` 是英文原文）；不在裡面的跟著 App
@@ -63,7 +61,7 @@ pub struct Plugins {
 
 /// 用 AI 產生 commit message
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct CommitMessage {
     pub model: String,
     /// 系統提示詞；diff 從 stdin 給。空的是內建的那一段（照現在的語系），用 `prompt()` 讀
@@ -87,7 +85,7 @@ const PROMPT: Msg = msg(
 );
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct OpenWith {
     /// 開資料夾用的 App
     pub folder: String,
@@ -106,7 +104,7 @@ impl Default for OpenWith {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Terminal {
     /// 開啟腳本用的 App 名稱或路徑
     pub app: String,
@@ -132,7 +130,7 @@ impl Terminal {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Claude {
     pub program: String,
     pub model: Option<String>,
@@ -306,8 +304,11 @@ mod tests {
     }
 
     #[test]
-    fn unknown_key_is_rejected() {
-        let result: Result<Config, _> = toml::from_str("[claude]\nmodle = \"opus\"\n");
-        assert!(result.unwrap_err().to_string().contains("modle"));
+    fn unknown_keys_survive_editing_and_wrong_values_are_refused() {
+        let before = "[claude]\nmodle = \"opus\" # 別的版本寫的\n[future]\nx = 1\n";
+        let after = edit(before, &[change("claude.model", Some(&["haiku"]), false)]).unwrap();
+        assert!(after.contains("modle = \"opus\" # 別的版本寫的") && after.contains("[future]\nx = 1"), "{after}");
+        let error = edit("[claude]\nprogram = 5\n", &[change("claude.model", Some(&["haiku"]), false)]).unwrap_err();
+        assert!(error.contains("expected a string"), "{error}");
     }
 }

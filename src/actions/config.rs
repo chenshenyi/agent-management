@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use super::Context;
 use super::plugins::{self as installer, Kind};
-use crate::model::layers::{self, FOLDER_FILE, Grid, Layer, Resolved, resolve};
+use crate::model::layers::{self, FOLDER_FILE, Grid, Layer, Resolved, Unknown, resolve};
 use crate::model::lookup::{self, Candidate, Hit};
 use crate::model::plugins;
 use crate::model::settings::SETTINGS;
@@ -139,6 +139,29 @@ pub fn resolved(context: &Context, directory: Option<&Path>) -> Outcome<Resolved
     let mut found = resolve(&global, &layers).map_err(|error| Problem::io(tr("parse"), &file, &error))?;
     found.problems.extend(skipped);
     Ok(found)
+}
+
+/// 不認得而略過的鍵，每個設定檔一行
+pub fn unknown_lines(context: &Context, found: &Resolved) -> Vec<String> {
+    found
+        .unknown
+        .chunk_by(|one, next| one.directory == next.directory)
+        .filter_map(|group| {
+            let first = group.first()?;
+            let file = unknown_file(context, first);
+            let keys: Vec<&str> = group.iter().map(|one| one.key.as_str()).collect();
+            Some(trf!(
+                "Skipped settings in {file} that this version does not recognize: {keys}",
+                file = file.display(),
+                keys = keys.join(", ")
+            ))
+        })
+        .collect()
+}
+
+/// 這個不認得的鍵寫在哪個檔
+pub fn unknown_file(context: &Context, one: &Unknown) -> PathBuf {
+    one.directory.as_ref().map_or_else(|| context.local.config_file(), |directory| directory.join(FOLDER_FILE))
 }
 
 /// 做事時用的設定；讀不出來就用啟動時讀到的全域設定

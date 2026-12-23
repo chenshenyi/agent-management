@@ -52,6 +52,7 @@ fn fill_rows(gui: &Gui, window: &AppWindow) -> Outcome {
     // 改在原本的列上：剛點進去的欄位才不會因為上一欄存檔而失去焦點
     let all = rows::all(&found, folder.as_deref(), &context.local.home);
     sync(&settings.get_rows(), all, PartialEq::eq, |rows| settings.set_rows(rows));
+    settings.set_unknown(config::unknown_lines(&context, &found).join("\n").into());
     if !found.problems.is_empty() {
         settings.set_message(found.problems.join("\n").into());
     }

@@ -143,6 +143,8 @@ Safari 的 cookie 只讀不寫，讀出來直接交給 WebKit，不經過本程�
 `config.toml` 的 `[appearance] language` 是 `default`（英文）或語系 plugin 的名稱；`[plugins.locales]` 是 plugin 名稱 → 語言代號（`en` 是原文），沒列的跟著 App。
 下載的翻譯在裝好的 plugin 旁邊的 `locales/<代號>.toml`。
 
+`config.toml` 與資料夾設定檔裡不認得的鍵略過，其餘照常生效，改設定時也原樣留著；認得但值的型別不對時，`config.toml` 整份、資料夾設定檔那一層不套用。
+
 ## 資料夾設定檔
 
 資料夾裡的 `.agent-management.toml`，格式同 `config.toml`（`plugins` 區段不看）。套用順序：全域 → 由外到內的各層資料夾；
