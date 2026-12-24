@@ -359,6 +359,19 @@ fn told(gui: &Gui, outcome: Outcome<String>) {
     gui.refresh();
 }
 
+/// 全部送給 agent
+fn send(gui: &Gui) {
+    let Some(origin) = origin(gui) else {
+        return;
+    };
+    let top = remark::root(&origin.target).to_path_buf();
+    let to = receiver(gui, &top);
+    let id = to.clone();
+    let wanted = move |context: &Context| trust::before_delivering(context, &top, id.as_deref());
+    let work = move |context: &Context| remark::send(context, &origin, &[], to.as_deref());
+    trust::spawn(gui, tr("Sending to the agent…"), DialogKind::None, wanted, work, told);
+}
+
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let page = window.global::<Comments<'_>>();
     let picking = Rc::clone(gui);
@@ -402,16 +415,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         }
     });
     let sending = Rc::clone(gui);
-    page.on_send(move || {
-        let to = target(&sending).and_then(|target| receiver(&sending, remark::root(&target)));
-        let Some(origin) = origin(&sending) else {
-            return;
-        };
-        let (top, receiver) = (remark::root(&origin.target).to_path_buf(), to.clone());
-        let wanted = move |context: &Context| trust::before_delivering(context, top, receiver.as_deref());
-        let work = move |context: &Context| remark::send(context, &origin, &[], to.as_deref());
-        trust::spawn(&sending, tr("Sending to the agent…"), DialogKind::None, wanted, work, told);
-    });
+    page.on_send(move || send(&sending));
     let reviewing = Rc::clone(gui);
     page.on_review(move || {
         let version = origin(&reviewing).and_then(|one| one.version);

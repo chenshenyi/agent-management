@@ -88,7 +88,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 設定的「Claude Code plugin」：清單、啟用、停用、更新、解除安裝、找可以裝的、安裝（先顯示來源） | `claude plugin list｜enable <id>｜disable <id>｜update <id>｜uninstall <id>｜search [字…] [-n <筆數>]｜install <名稱>@<市集> [--yes]`（沒帶 `--yes` 只顯示，結束碼 3；啟用、更新、安裝在 Claude Code 裡不能用） | `list`：`[{id, title, version, scope, enabled, builtin}]`；`search`：`[{id, description, source, installs}]` |
 | 設定的「技能」：清單、啟用、停用 | `claude skill list｜enable <名稱>｜disable <名稱>`（啟用在 Claude Code 裡不能用） | `[{name, source, context, uses, last_used, plugin, enabled}]` |
 | 設定的「MCP 伺服器」：清單、新增、移除、啟用、停用、登入 | `claude mcp list｜add <名稱> <網址或指令> [--type http｜sse｜stdio] [--secrets]｜remove <名稱>｜enable <名稱>｜disable <名稱>｜sign-in <名稱>`（`--secrets` 從 stdin 讀標頭或環境變數，一行一個 `名稱=值`；新增、啟用、登入在 Claude Code 裡不能用） | `[{name, type, url, state, enabled}]` |
-| 送出前的「在 Claude Code 信任這個資料夾？」 | `claude trust [--dir] [--yes]`（沒帶 `--yes` 只顯示內容，結束碼 3；Claude Code 裡一律不能用） | `{trusted, folder, repository, runs}`；本來就信任的只有 `trusted` |
+| 送出前的「在 Claude Code 信任這個資料夾？」 | `claude trust [--dir] [--yes]`（沒帶 `--yes` 只顯示內容，結束碼 3；Claude Code 裡一律不能用） | `{folder, repository, runs}`（結束碼 0 才是記下了）；本來就信任的是 `{trusted: true}` |
 | 在這裡停用的技能與 MCP 伺服器（不執行 claude） | `claude disabled` | `{skills, servers}` |
 | 右側欄的「記憶」分頁：清單、看、改、移到垃圾桶、新的 `CLAUDE.md`（`--generate` 請 agent 寫，用一次額度） | `memory list｜show <檔案>｜write <檔案>｜rm <檔案>｜new [--generate]`，都可以加 `--dir`；`write` 的內容從 stdin 給 | `[{kind, path, label}]`；`show`：`{path, text}` |
 | 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help, source}` |

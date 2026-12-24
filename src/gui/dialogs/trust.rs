@@ -2,7 +2,7 @@
 //! 信任後（或選了終端機）接著做原本要做的事，不用重打。
 
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use slint::{ComponentHandle as _, SharedString};
@@ -59,10 +59,10 @@ pub fn spawn<T: Send + 'static>(
     };
     gui.spawn(label, step, move |done, step| match step {
         Step::Done(outcome) => then(done, outcome),
-        Step::Ask { directory, question, sending, work } => {
-            let go = Box::new(move |gui: &Gui| {
-                if gui.spawn(&again, work, then)
-                    && let Some(window) = gui.window.upgrade()
+        Step::Ask { directory, question, sending, work: waiting } => {
+            let go = Box::new(move |later: &Gui| {
+                if later.spawn(&again, waiting, then)
+                    && let Some(window) = later.window.upgrade()
                 {
                     window.set_sending(sending.into());
                 }
@@ -73,14 +73,14 @@ pub fn spawn<T: Send + 'static>(
 }
 
 /// 交給 `id` 那個 session，沒指定就給 `top` 最上面的（沒有就新開）
-pub fn before_delivering(context: &Context, top: PathBuf, id: Option<&str>) -> Option<Wanted> {
+pub fn before_delivering(context: &Context, top: &Path, id: Option<&str>) -> Option<Wanted> {
     let receiver = match id {
         Some(id) => Some(context.store.find(id).ok()?),
         None => context.store.list().ok()?.into_iter().find(|one| one.directory == top),
     };
     match receiver {
         Some(session) => before_sending(context, session),
-        None => Some((top.clone(), trust::question(context, &top).ok()??, String::new())),
+        None => Some((top.to_path_buf(), trust::question(context, top).ok()??, String::new())),
     }
 }
 
@@ -324,7 +324,7 @@ mod tests {
         stage.press(Key::Escape);
         // 回到打到一半的「開啟 session」
         assert!(stage.kind() == DialogKind::Session && !stage.trusted());
-        assert!(stage.gui.context.borrow().store.list().unwrap().is_empty());
+        assert_eq!(stage.gui.context.borrow().store.list().unwrap(), []);
     }
 
     #[test]

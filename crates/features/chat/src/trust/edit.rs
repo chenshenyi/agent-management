@@ -44,6 +44,7 @@ fn put(object: &str, key: &str, rest: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use proptest::collection::vec;
     use proptest::prelude::*;
     use serde_json::{Value, json};
 
@@ -85,7 +86,7 @@ mod tests {
     proptest! {
         #[test]
         fn everything_else_stays_the_same(
-            names in proptest::collection::vec("(?s).{0,12}", 0..5), folder in "(?s).{0,12}", pretty: bool,
+            names in vec("(?s).{0,12}", 0..5), folder in "(?s).{0,12}", pretty: bool,
         ) {
             let projects: serde_json::Map<String, Value> =
                 names.iter().map(|name| (name.clone(), json!({ "}": name, "list": ["{", 1.5] }))).collect();

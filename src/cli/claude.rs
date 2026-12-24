@@ -171,17 +171,15 @@ fn trust_folder(context: &Context, output: Output, directory: Option<PathBuf>, y
         output.emit(&json!({ "trusted": true }), &[tr("Claude Code already trusts this folder").to_owned()]);
         return Ok(());
     };
-    let value = json!({ "trusted": yes, "folder": found.folder, "repository": found.repository, "runs": found.runs });
     let mut lines = vec![found.folder.display().to_string(), found.about()];
     lines.extend(found.runs.iter().cloned());
-    if yes {
-        trust::accept(context, &directory, &found)?;
+    output.emit(&json!({ "folder": found.folder, "repository": found.repository, "runs": found.runs }), &lines);
+    if !yes {
+        return Err(Problem::Refused(
+            tr("Not trusted yet; read this and add --yes to trust it in Claude Code").to_owned(),
+        ));
     }
-    output.emit(&value, &lines);
-    if yes {
-        return Ok(());
-    }
-    Err(Problem::Refused(tr("Not trusted yet; read this and add --yes to trust it in Claude Code").to_owned()))
+    trust::accept(context, &directory, &found)
 }
 
 fn plugin(context: &Context, output: Output, action: Plugin) -> Outcome {
