@@ -252,7 +252,9 @@ pub fn relabel(gui: &Gui) {
 
 /// 背景查 remote 與裝置：第一次看到這個 repo 時，與右側欄開著時每隔一段時間（remote 可能剛加上或換掉）
 pub fn look_up(gui: &Gui, again: bool) {
-    if let Some(directory) = gui.inspector.borrow().directory()
+    // 借用要先放掉：`load_devices` 會再借一次
+    let directory = gui.inspector.borrow().directory();
+    if let Some(directory) = directory
         && active(gui, "devices")
         && (again || !gui.addons.tab.devices.borrow().contains_key(&directory))
     {
