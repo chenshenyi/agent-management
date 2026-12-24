@@ -9,10 +9,10 @@ use i_slint_backend_testing::ElementHandle;
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle as _, LogicalPosition, Model as _};
 
-use super::{HIT, window};
 use crate::actions::Context;
 use crate::gui::addons::rows;
 use crate::gui::addons::tabs::quick::Commands;
+use crate::gui::layout_tests::{HIT, window};
 use crate::gui::ui::Inspector;
 
 fn ask(plugin: &mut Commands, directory: &Path, action: &str) -> am_plugin::Response {

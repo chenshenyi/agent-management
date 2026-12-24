@@ -8,7 +8,7 @@ use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle as _, LogicalPosition, ModelRc, VecModel};
 
-use super::window;
+use crate::gui::layout_tests::window;
 use crate::gui::ui::{AppWindow, Detail, QueuedMessage};
 
 fn show(window: &AppWindow, id: &str, in_terminal: bool) {

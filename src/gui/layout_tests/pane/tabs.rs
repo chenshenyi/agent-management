@@ -8,12 +8,12 @@ use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use slint::platform::{PointerEventButton, WindowEvent, update_timers_and_animations};
 use slint::{ComponentHandle as _, LogicalPosition, LogicalSize, Model as _, ModelRc, VecModel};
 
-use super::{HIT, window};
 use crate::gui::addons::tab::order::bind_moving;
+use crate::gui::layout_tests::{HIT, window};
 use crate::gui::ui::{AppWindow, ExternalAction, Inspector, TabEntry};
 use crate::model::panel::TabSpot;
 
-pub(super) const FRONT: [(&str, &str); 7] = [
+pub(in crate::gui::layout_tests) const FRONT: [(&str, &str); 7] = [
     ("files", "Files"),
     ("search", "Search"),
     ("git", "Git"),
@@ -31,7 +31,12 @@ const TUCKED: [(&str, &str); 5] = [
 ];
 
 /// 照 `src/gui/addons/tab/bar.rs` 填分頁列
-pub(super) fn fill(window: &AppWindow, front: &[(&str, &str)], tucked: &[(&str, &str)], current: &str) {
+pub(in crate::gui::layout_tests) fn fill(
+    window: &AppWindow,
+    front: &[(&str, &str)],
+    tucked: &[(&str, &str)],
+    current: &str,
+) {
     let entries = |tabs: &[(&str, &str)], shown: bool| {
         tabs.iter()
             .map(|(id, name)| TabEntry { id: (*id).into(), title: (*name).into(), front: shown })

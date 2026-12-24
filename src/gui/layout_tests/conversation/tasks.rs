@@ -8,7 +8,7 @@ use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle as _, LogicalPosition, Model as _, ModelRc, VecModel};
 
-use super::{HIT, window};
+use crate::gui::layout_tests::{HIT, window};
 use crate::gui::ui::{AppWindow, Detail, Insight, Inspector, TaskRow, ViewRow};
 
 #[test]

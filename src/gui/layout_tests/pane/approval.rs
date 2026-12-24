@@ -6,10 +6,10 @@ use am_plugin::{Method, Plugin as _, Query};
 use i_slint_backend_testing::ElementHandle;
 use slint::ComponentHandle as _;
 
-use super::{HIT, window};
 use crate::actions::{Context, approval};
 use crate::gui::addons::rows;
 use crate::gui::addons::tabs::approval::Approvals;
+use crate::gui::layout_tests::{HIT, window};
 use crate::gui::ui::Inspector;
 use crate::model::approval::Content;
 

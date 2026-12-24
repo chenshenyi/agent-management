@@ -35,7 +35,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let generated = format!("const BYTES: [u64; {}] = [{}];\n", sizes.len(), sizes.join(", "));
     let out = PathBuf::from(env::var_os("OUT_DIR").ok_or("沒有 OUT_DIR")?);
     fs::write(out.join("plugin_sizes.rs"), generated)?;
-    // 版面測試（`src/gui/layout_tests.rs`）與除錯的點選標記（`src/gui/dialogs/pick.rs`）用元件的除錯資訊找元件，所以發行版也帶
+    // 版面測試（`src/gui/layout_tests/`）與除錯的點選標記（`src/gui/dialogs/pick.rs`）用元件的除錯資訊找元件，所以發行版也帶
     let config = slint_build::CompilerConfiguration::new().with_style(STYLE.into()).with_debug_info(true)
         // 語系檔照英文原文查，不分元件；同一句要有不同翻譯時自己寫 `@tr("情境" => "…")`
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);
