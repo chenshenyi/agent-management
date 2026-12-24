@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use am_core::file;
+use am_core::id::unique;
 use am_core::locale::tr;
 use am_core::trf;
 
@@ -201,12 +202,7 @@ pub fn remove_where(items: &mut Vec<Item>, gone: impl Fn(&Item) -> bool) -> usiz
 ///
 /// 找不到，或開頭對到不只一項。
 pub fn find<'items>(items: &'items mut [Item], prefix: &str) -> Result<&'items mut Item, String> {
-    let mut matching = items.iter_mut().filter(|item| !prefix.is_empty() && item.id.starts_with(prefix));
-    match (matching.next(), matching.next()) {
-        (Some(item), None) => Ok(item),
-        (None, _) => Err(trf!("No to-do {prefix}", prefix)),
-        (Some(_), Some(_)) => Err(trf!("{prefix} matches more than one item; give more of it", prefix)),
-    }
+    unique(items, prefix, |item| &item.id, || trf!("No to-do {prefix}", prefix))
 }
 
 impl file::Content for Todos {

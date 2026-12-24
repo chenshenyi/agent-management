@@ -10,6 +10,7 @@ use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 use am_core::file;
+use am_core::id::unique;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -220,14 +221,8 @@ pub struct Approvals {
 impl Approvals {
     /// 用代號（或它的開頭）找；不唯一或找不到都是錯誤
     pub fn find(&mut self, prefix: &str) -> Outcome<&mut Item> {
-        let mut matching = self.items.iter_mut().filter(|one| !prefix.is_empty() && one.id.starts_with(prefix));
-        match (matching.next(), matching.next()) {
-            (Some(one), None) => Ok(one),
-            (None, _) => Err(Problem::Refused(trf!("No approval item {prefix}", prefix))),
-            (Some(_), Some(_)) => {
-                Err(Problem::Refused(trf!("{prefix} matches more than one; give more of it", prefix)))
-            }
-        }
+        let missing = || trf!("No approval item {prefix}", prefix);
+        unique(&mut self.items, prefix, |one| &one.id, missing).map_err(Problem::Refused)
     }
 
     fn with_images(&self) -> BTreeSet<String> {
