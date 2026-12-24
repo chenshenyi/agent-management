@@ -11,18 +11,18 @@ pub mod queue;
 pub mod report;
 pub mod run;
 pub mod search;
+pub mod trust;
 
-use std::env;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use jiff::Timestamp;
-use serde_json::Value;
 use uuid::Uuid;
 
 pub use deliver::deliver;
+pub use trust::trusted;
 
 use super::{Context, commands, heavy};
 use crate::model::session::FORMAT_VERSION;
@@ -32,7 +32,6 @@ use crate::model::session::queue::Queued;
 use crate::system::claude::supports;
 use crate::system::config::Claude;
 use am_chat::goal::GOAL;
-use am_chat::trust;
 use am_core::locale::{Msg, msg, tr};
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -79,17 +78,6 @@ pub fn create(context: &Context, directory: &Path, title: &str, prompt: &str) ->
     };
     context.store.save(&session)?;
     Ok(session)
-}
-
-pub fn trusted(context: &Context, directory: &Path) -> bool {
-    let base = env::var_os("CLAUDE_CONFIG_DIR").map_or_else(|| context.local.home.clone(), PathBuf::from);
-    let Ok(bytes) = fs::read(base.join(".claude.json")) else {
-        return true;
-    };
-    let state: Value = serde_json::from_slice(&bytes).unwrap_or_default();
-    let toplevel = am_git::toplevel(directory);
-    let main = toplevel.as_ref().and_then(|_| am_git::worktrees(directory).ok()?.into_iter().next());
-    trust::is_trusted(&state, directory, toplevel.as_deref(), main.as_ref().map(|one| one.path.as_path()))
 }
 
 /// 改 session 的標題；紀錄用暫存檔加改名寫入，背景正在執行時改也安全

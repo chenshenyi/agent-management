@@ -75,6 +75,14 @@
 
 `state` 底下的 `sign-in.json` 是上次查到的登入狀態：`checked`（Unix 秒）、`signed_in`、`method`、`plan`、`expires`。待處理的提醒只看它，不執行 claude。
 
+## Claude Code 的信任紀錄
+
+`~/.claude.json`（設了 `CLAUDE_CONFIG_DIR` 就在那裡面）是 Claude Code 的檔案，本程式只看 `projects.<路徑>.hasTrustDialogAccepted`，也只在使用者看過內容、按下確認後把它寫成 `true`（`actions/session/trust.rs`）。
+
+- 路徑是主要 checkout（bare repo 是它的資料夾、submodule 是它自己），一般資料夾是資料夾自己。家目錄與它的上層拒絕：Claude Code 不記，寫了還會連帶信任底下所有的一般資料夾。
+- 只換那個欄位的位元組，其他不重新排版。寫的時候照 Claude Code 的做法鎖 `<檔案>.lock`（一個資料夾），用同一個資料夾裡的暫存檔換上，權限不變；是符號連結就寫它指到的檔案，鎖仍在連結旁邊。
+- 等不到鎖、格式不是預期的樣子、或讀完之後內容變了，就不寫。錯誤訊息不帶檔案內容。
+
 ## todos.json
 
 `data` 底下的 `todos.json`（版本 2；版本 1 的檔案照常讀，缺的欄位用預設），讀寫時持有 `state` 底下的 `todos.lock`：

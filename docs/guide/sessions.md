@@ -126,7 +126,20 @@ agent 要做需要確認的事（例：執行某個指令）時會停下來，se
 
 預設用 macOS 的「終端機」，可以換成別的 App；其他終端機 App 的開啟方式沒有實測過。
 
-沒在 Claude Code 信任過的資料夾不會在背景執行，改開終端機並帶上任務，讓你確認。信任紀錄讀 `~/.claude.json`：git repo（含它的 worktree）看主 repo 有沒有信任過，不繼承上層資料夾；讀不出來時直接背景執行。
+## 信任資料夾
+
+Claude Code 第一次進一個資料夾會先問信不信任；沒信任過的不會在背景執行。在這裡開 session、送訊息、照計畫做、壓縮或送出意見時遇到，會先問你：
+
+- 對話框列出會記下的資料夾，以及在它的 `.claude/settings.json`、`.claude/settings.local.json` 與 `.mcp.json` 找到、會執行東西的設定（hook、MCP 伺服器、自動放行的工具…）。
+  其他檔案（技能、subagent、plugin）沒有逐一檢查，不清楚來源的資料夾先自己看過。
+- 「信任並繼續」把信任記到 Claude Code，剛才那件事直接在背景接著做，不用重打。之後在終端機開也不會再問。
+- 「到終端機確認」改開終端機並帶上任務，由 Claude Code 自己問。
+- 取消什麼都不寫、不送，打好的字還在。
+
+git repo 記的是主 repo，它的 worktree 都算；一般資料夾連同裡面不是 repo 的子資料夾。家目錄（與它的上層）只能到終端機確認，Claude Code 不記住它。
+快速指令、核可與 GitHub／GitLab 分頁的「交給 agent」，以及「記憶」的寫 `CLAUDE.md` 不會先問，直接開終端機。讀不出信任紀錄時當作信任過。
+
+命令列是 `claude trust`，agent 不能用。這跟[資料夾設定檔的信任](settings.md#每個資料夾自己的設定)是兩回事：那個是本程式要不要採用資料夾裡的 `.agent-management.toml`。
 
 ## 額度用完時
 

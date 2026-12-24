@@ -1,8 +1,17 @@
-//! Claude Code 是否已經信任某個資料夾。`--print` 不會問，沒信任過的改在終端機開，讓使用者自己確認。
+//! Claude Code 是否已經信任某個資料夾。`--print` 不會問，所以沒信任過的先問使用者，或改在終端機開。
+
+mod edit;
+mod runs;
 
 use std::path::Path;
 
 use serde_json::Value;
+
+pub use edit::accept;
+pub use runs::{servers, settings};
+
+/// 每個專案的紀錄裡，記著使用者信任過的那個欄位
+const FIELD: &str = "hasTrustDialogAccepted";
 
 /// `state` 是 `.claude.json` 的內容；`toplevel`、`main` 是 git repo 的根目錄與主要 checkout（不在 repo 裡時是 `None`）。
 ///
@@ -13,10 +22,7 @@ pub fn is_trusted(state: &Value, directory: &Path, toplevel: Option<&Path>, main
         return true;
     };
     let accepted = |path: &Path| {
-        path.to_str()
-            .and_then(|key| projects.get(key))
-            .and_then(|project| project.get("hasTrustDialogAccepted"))
-            .and_then(Value::as_bool)
+        path.to_str().and_then(|key| projects.get(key)).and_then(|project| project.get(FIELD)).and_then(Value::as_bool)
             == Some(true)
     };
     let mut ancestors = directory.ancestors();

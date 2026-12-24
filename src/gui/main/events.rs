@@ -8,7 +8,7 @@ use slint::ComponentHandle as _;
 
 use super::super::main::conversation::{goal, quote};
 use super::super::settings;
-use super::super::ui::{AppWindow, Attach};
+use super::super::ui::{AppWindow, Attach, DialogKind};
 use super::super::{Gui, dialogs, inspector};
 use crate::actions::conversation::modes::{self, Change};
 use crate::actions::conversation::plan;
@@ -72,7 +72,13 @@ pub fn selected_session(gui: &Gui) -> Option<Session> {
     gui.context.borrow().store.get(id).ok().flatten()
 }
 
-/// 對選到的 session 做一件事（背景執行）
+/// `key` 那一列的 session
+pub fn find_session(context: &Context, key: &str) -> Outcome<Session> {
+    let found = context.store.list()?.into_iter().find(|one| session_key(&one.id) == key);
+    found.ok_or_else(|| Problem::Refused(tr("This session is gone").to_owned()))
+}
+
+/// 對選到的 session 做一件事（背景執行）；會送東西給 claude 的用 `dialogs::trust::with_session`
 pub fn with_session<T: Send + 'static>(
     gui: &Gui,
     label: &str,
@@ -80,12 +86,7 @@ pub fn with_session<T: Send + 'static>(
     then: impl FnOnce(&Gui, T) + Send + 'static,
 ) -> bool {
     let selected = gui.selected.borrow().clone();
-    let work = move |context: &Context| {
-        let key = |one: &Session| Item::Session { id: one.id.clone(), state: State::Idle }.key();
-        let found = context.store.list()?.into_iter().find(|one| key(one) == selected);
-        let found = found.ok_or_else(|| Problem::Refused(tr("This session is gone").to_owned()))?;
-        action(context, &found)
-    };
+    let work = move |context: &Context| action(context, &find_session(context, &selected)?);
     gui.spawn(label, work, move |done, outcome| {
         if let Some(value) = report(done, outcome) {
             then(done, value);
@@ -115,7 +116,7 @@ fn remove_root(gui: &Gui) {
     }
 }
 
-/// 開新 session；`terminal` 為真直接開終端機，否則交給背景（沒信任過時一樣開終端機）
+/// 開新 session；`terminal` 為真直接開終端機，否則交給背景（資料夾沒信任過就先問）
 pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
     let path = match selected_directory(gui) {
         Ok(path) => path,
@@ -124,6 +125,11 @@ pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
     let (title, prompt) = (title.to_owned(), prompt.to_owned());
     let parent = gui.selected.borrow().clone();
     let files = gui.attachments.borrow().clone();
+    let (headless, directory) = (!terminal && !prompt.trim().is_empty(), path.clone());
+    let wanted = move |context: &Context| {
+        let question = headless.then(|| session::trust::question(context, &directory).ok()?).flatten()?;
+        Some((directory, question, String::new()))
+    };
     let work = move |context: &Context| {
         if !terminal {
             commands::check(&prompt)?;
@@ -139,7 +145,7 @@ pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
         };
         Ok((created, launch))
     };
-    gui.spawn(tr("Opening…"), work, move |done, outcome: Outcome<_>| {
+    dialogs::trust::spawn(gui, tr("Opening…"), DialogKind::Session, wanted, work, move |done, outcome| {
         if let Some((created, launch)) = report(done, outcome) {
             // 收合中的上層要打開，新的 session 才看得到
             done.collapsed.borrow_mut().remove(&parent);
@@ -178,7 +184,7 @@ fn send(gui: &Gui, prompt: &str) {
     let Some(id) = selected_session(gui).map(|one| one.id) else {
         return;
     };
-    let started = with_session(
+    let started = dialogs::trust::with_session(
         gui,
         tr("Sending…"),
         move |context, one| match condition {
@@ -349,7 +355,7 @@ fn bind_answers(window: &AppWindow, gui: &Rc<Gui>) {
         rule.to_string()
     ));
     on!(window, gui, on_approve_plan, |target| {
-        with_session(&target, tr("Sending…"), plan::approve, announce);
+        dialogs::trust::with_session(&target, tr("Sending…"), plan::approve, announce);
     });
     on!(window, gui, on_choose, |target, what, value| {
         let (value, none) = (Some(value.as_str()), Change::default());

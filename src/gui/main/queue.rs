@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString};
 
+use super::super::dialogs::trust;
 use super::super::ui::{AppWindow, QueuePick, QueuedMessage};
 use super::super::{Gui, inspector};
 use super::events::{announce, with_session};
@@ -199,7 +200,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     });
     let releasing = Rc::clone(gui);
     window.on_release_queue(move || {
-        with_session(&releasing, tr("Sending…"), queue::resume, |done, launch| {
+        trust::with_session(&releasing, tr("Sending…"), queue::resume, |done, launch| {
             announce(done, launch);
             done.refresh();
         });

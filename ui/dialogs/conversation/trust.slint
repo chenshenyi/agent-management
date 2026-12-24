@@ -1,0 +1,71 @@
+import { ScrollView } from "std-widgets.slint";
+import { Dialogs, TrustAnswer } from "../state.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Body, Caption } from "../../controls/field.slint";
+import { Modal } from "../../controls/modal.slint";
+
+// Claude Code 還沒信任要送過去的資料夾：在這裡信任後接著送，或到終端機確認
+export component TrustDialog inherits Modal {
+    heading: @tr("Trust this folder in Claude Code?");
+
+    // 游標從輸入框移到這裡，按 Enter、空白鍵都不會信任；Esc 是取消
+    keys := FocusScope {
+        height: 0px;
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if (event.text == Key.Escape && !Dialogs.busy) {
+                Dialogs.answer-trust(TrustAnswer.cancel);
+            }
+            return accept;
+        }
+    }
+    // 整條路徑都要看得到，不省略
+    Body {
+        text: Dialogs.trust-folder;
+        font-weight: 600;
+    }
+    Body {
+        text: Dialogs.trust-about;
+    }
+    if Dialogs.trust-runs.length > 0: Caption {
+        text: @tr("Found in its settings:");
+        color: Theme.warning;
+    }
+    if Dialogs.trust-runs.length > 0: ScrollView {
+        preferred-height: min(220px, runs.preferred-height);
+        runs := VerticalLayout {
+            alignment: start;
+            padding-right: 12px;
+            spacing: 6px;
+            for line in Dialogs.trust-runs: Caption {
+                text: line;
+            }
+        }
+    }
+    if Dialogs.message != "": Caption {
+        text: Dialogs.message;
+        color: Theme.danger;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        ActionButton {
+            text: @tr("Cancel");
+            kind: ButtonStyle.ghost;
+            enabled: !Dialogs.busy;
+            clicked => { Dialogs.answer-trust(TrustAnswer.cancel); }
+        }
+        ActionButton {
+            text: @tr("Confirm in a terminal");
+            enabled: !Dialogs.busy;
+            clicked => { Dialogs.answer-trust(TrustAnswer.terminal); }
+        }
+        ActionButton {
+            text: Dialogs.busy ? @tr("Working…") : @tr("Trust and continue");
+            kind: ButtonStyle.danger;
+            enabled: !Dialogs.busy;
+            clicked => { Dialogs.answer-trust(TrustAnswer.trust); }
+        }
+    }
+}

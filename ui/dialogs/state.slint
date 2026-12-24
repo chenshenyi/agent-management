@@ -1,6 +1,9 @@
 // 對話框的內容與事件；由 src/gui/dialogs/ 填寫
 
-export enum DialogKind { none, worktree, removal, prompt, confirm, session, install, choose, clean, jump, cookies, context, aside, branch }
+export enum DialogKind { none, worktree, removal, prompt, confirm, session, install, choose, clean, jump, cookies, context, aside, branch, trust }
+
+// 資料夾還沒信任時使用者的決定
+export enum TrustAnswer { cancel, terminal, trust }
 
 // 選擇清單的一項
 export struct ChoiceRow {
@@ -71,6 +74,12 @@ export global Dialogs {
     in-out property <string> session-title;
     in-out property <string> session-prompt;
     callback start-session(bool);
+
+    // Claude Code 還沒信任要送過去的資料夾：會記下的路徑、信任後會怎樣、裡面會執行東西的設定
+    in property <string> trust-folder;
+    in property <string> trust-about;
+    in property <[string]> trust-runs;
+    callback answer-trust(TrustAnswer);
 
     // 一般的確認
     in property <string> confirm-heading;

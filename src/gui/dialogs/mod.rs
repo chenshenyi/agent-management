@@ -7,6 +7,7 @@ pub mod jump;
 mod pick;
 mod prompt;
 mod session;
+pub mod trust;
 pub mod worktree;
 
 use std::path::PathBuf;
@@ -32,6 +33,8 @@ pub struct State {
     prompt: Option<Prompt>,
     /// 確認對話框按下確定後要做的事
     confirm: Option<Confirm>,
+    /// 等使用者決定要不要信任資料夾的那件事
+    trust: Option<trust::Pending>,
     /// 正在挑的清單
     choose: Option<Choose>,
 }
@@ -102,4 +105,5 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     pick::bind(window, gui);
     choose::bind(window, gui);
     jump::bind(window, gui);
+    trust::bind(window, gui);
 }
