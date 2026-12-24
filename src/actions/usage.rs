@@ -14,9 +14,14 @@ use am_core::paths;
 use am_core::trf;
 use am_usage::{Report, Scanner, quota};
 
+const DAY: i64 = 24 * 60 * 60;
+
+/// 最近 `days` 天的用量與額度
 pub fn report(context: &Context, scanner: &mut Scanner, days: u16) -> Report {
-    scanner.scan(&claude::config_directory(&context.local.home));
     let now = Timestamp::now();
+    // 額度的週期最長七天；多讀一天，兩端的日期才完整
+    let period = i64::from(days).max(7).saturating_add(1).saturating_mul(DAY);
+    scanner.scan(&claude::config_directory(&context.local.home), now.as_second().saturating_sub(period));
     let mut report = scanner.report(now.to_zoned_datetime(TimeZone::system()).date(), days);
     report.quota = quota::load(&context.local.state(), now.as_second());
     for limit in report.quota.iter_mut().flat_map(|one| &mut one.limits) {

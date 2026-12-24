@@ -263,8 +263,8 @@ fn shown_session(context: &Context, session: Session, state: State, conversation
     let Listing { queued, held, carried } = queue::listing(context, &session)?;
     let queued = queued.iter().map(waiting::row).collect();
     let ask = approval::pending(context, &session.id);
-    let styles = modes::styles(context, &session.directory);
-    let plan = plan::waiting(context, &session.id);
+    let styles = conversations.styles(|| modes::styles(context, &session.directory));
+    let plan = plan::waiting(context, &session.id, state);
     Ok(Shown { session, state, log, page, model, effort: chosen.effort, styles, plan, queued, held, carried, ask })
 }
 

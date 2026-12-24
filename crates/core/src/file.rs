@@ -2,7 +2,7 @@
 //! 視窗與命令列都會改的用 [`update`]：讀、改、寫整段持有鎖。
 
 use std::fs::{self, File};
-use std::io::{self, ErrorKind, Read as _, Write as _};
+use std::io::{self, ErrorKind, Read as _, Seek as _, SeekFrom, Write as _};
 use std::marker::PhantomData;
 use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -150,6 +150,24 @@ pub fn remove(path: &Path) -> Outcome {
     }
 }
 
+/// 文字檔的最後幾行；最多往回讀 `bytes`，檔案很長也不慢。讀不到時是空的
+#[must_use]
+pub fn tail(path: &Path, lines: usize, bytes: u64) -> Vec<String> {
+    let read = || -> io::Result<Vec<u8>> {
+        let mut file = File::open(path)?;
+        let size = file.metadata()?.len();
+        file.seek(SeekFrom::Start(size.saturating_sub(bytes)))?;
+        let mut found = Vec::new();
+        file.take(bytes).read_to_end(&mut found)?;
+        Ok(found)
+    };
+    let found = read().unwrap_or_default();
+    let text = String::from_utf8_lossy(&found);
+    let mut last: Vec<String> = text.lines().rev().take(lines).map(str::to_owned).collect();
+    last.reverse();
+    last
+}
+
 /// 等到拿得到 `lock` 這個檔案的鎖；丟掉就放開
 ///
 /// # Errors
@@ -231,7 +249,7 @@ mod tests {
     use std::os::unix::fs::{PermissionsExt as _, symlink};
     use std::thread;
 
-    use super::{load, read, read_inside, read_plain, remove, replace, replace_here, update, write};
+    use super::{load, read, read_inside, read_plain, remove, replace, replace_here, tail, update, write};
     use crate::problem::Problem;
 
     #[test]
@@ -276,6 +294,16 @@ mod tests {
         replace_here(&link, b"new").unwrap();
         assert!(fs::symlink_metadata(&link).unwrap().is_file());
         assert_eq!(fs::read_to_string(&outside).unwrap(), "secret");
+    }
+
+    #[test]
+    fn only_the_end_of_a_long_file_is_read() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("log");
+        assert_eq!(tail(&path, 2, 64), Vec::<String>::new());
+        fs::write(&path, "one\ntwo\nthree\n").unwrap();
+        assert_eq!(tail(&path, 2, 64), ["two", "three"]);
+        assert_eq!(tail(&path, 9, 8), ["o", "three"]);
     }
 
     #[test]

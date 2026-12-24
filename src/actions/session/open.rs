@@ -45,6 +45,7 @@ fn end(context: &Context, session: &Session) -> Outcome {
         process::signal(signal, &group)?;
         for _ in 0..WAIT_ATTEMPTS {
             if !process::signal("0", &group)? {
+                context.store.clear_holder(&session.id);
                 return Ok(());
             }
             thread::sleep(WAIT_STEP);
