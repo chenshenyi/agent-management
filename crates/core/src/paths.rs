@@ -95,6 +95,12 @@ impl Local {
         self.data().join("comments.json")
     }
 
+    /// 哪個 worktree 用哪台模擬器；重新指定就好，所以在 state
+    #[must_use]
+    pub fn devices_file(&self) -> PathBuf {
+        self.state().join("devices.json")
+    }
+
     #[must_use]
     pub fn bookmarks_file(&self) -> PathBuf {
         self.data().join("bookmarks.json")
@@ -121,7 +127,7 @@ impl Local {
 
     /// 本程式在各 XDG 位置的資料夾，給 `paths` 列出
     #[must_use]
-    pub fn listing(&self) -> [(&'static str, PathBuf); 12] {
+    pub fn listing(&self) -> [(&'static str, PathBuf); 13] {
         [
             ("config_file", self.config_file()),
             ("data", self.data()),
@@ -134,6 +140,7 @@ impl Local {
             ("comments_file", self.remarks_file()),
             ("bookmarks_file", self.bookmarks_file()),
             ("reviews_file", self.reviews_file()),
+            ("devices_file", self.devices_file()),
             ("worktrees", self.data().join("worktrees")),
         ]
     }
@@ -148,6 +155,15 @@ impl Local {
             ("XDG_CACHE_HOME", &self.cache_home),
         ]
     }
+}
+
+/// 外部指令（[`command`]）找得到的 `program`
+#[must_use]
+pub fn find(program: &str) -> Option<PathBuf> {
+    let made = command(program);
+    let set = made.get_envs().find(|(name, _)| *name == "PATH").and_then(|(_, value)| value);
+    let path = set.map(OsStr::to_os_string).or_else(|| env::var_os("PATH"))?;
+    env::split_paths(&path).map(|directory| directory.join(program)).find(|one| one.is_file())
 }
 
 /// 建立外部指令。PATH 是 Finder 給的最小值時換成使用者登入 shell 的，git 的 filter（LFS）與 claude 才找得到工具

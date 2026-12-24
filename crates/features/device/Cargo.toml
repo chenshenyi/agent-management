@@ -1,0 +1,21 @@
+[package]
+name = "am-device"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "用 simctl、adb、emulator 操作 iOS 與 Android 模擬器"
+license = "MIT"
+publish = false
+
+[dependencies]
+# 外部指令與找工具用的 PATH
+am-core = { path = "../../core", version = "0.1.0" }
+# 讀 simctl 的 JSON
+serde_json = "1.0.157"
+
+[dev-dependencies]
+# 測試用的假工具與專案
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

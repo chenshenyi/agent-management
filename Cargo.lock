@@ -138,6 +138,7 @@ version = "0.1.0"
 dependencies = [
  "am-chat",
  "am-core",
+ "am-device",
  "am-diff",
  "am-explorer",
  "am-forge",
@@ -227,6 +228,15 @@ name = "am-core"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "am-device"
+version = "0.1.0"
+dependencies = [
+ "am-core",
  "serde_json",
  "tempfile",
 ]

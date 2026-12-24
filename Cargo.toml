@@ -49,6 +49,8 @@ rfd = "0.18.0"
 am-chat = { path = "crates/features/chat", version = "0.1.0" }
 # 錯誤型別、XDG 位置與外部指令
 am-core = { path = "crates/core", version = "0.1.0" }
+# iOS、Android 模擬器
+am-device = { path = "crates/features/device", version = "0.1.0" }
 # diff 與檔案內容排成畫面的行
 am-diff = { path = "crates/features/diff", version = "0.1.0" }
 # 檔案樹、搜尋取代與 git 輸出的解析
