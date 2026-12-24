@@ -150,8 +150,7 @@ impl Devices {
                 Ok(trf!("{name} is ready", name = found.name))
             }),
             "show" => self.run(trf!("Opening {id}…", id), move |context| {
-                device::boot(context, &place, platform, Some(&id), BOOT_LIMIT)?;
-                device::open(context, &place, platform, None)?;
+                device::show(context, platform, &id)?;
                 Ok(String::new())
             }),
             "screenshot" => self.run(tr("Taking a screenshot…").to_owned(), move |context| {

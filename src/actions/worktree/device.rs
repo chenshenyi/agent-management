@@ -290,6 +290,18 @@ pub fn screenshot(context: &Context, directory: &Path, platform: Platform) -> Ou
     Ok(file)
 }
 
+/// 只把開著的那台的視窗叫到前面：不開機，也不當成哪個 worktree 的
+pub fn show(context: &Context, platform: Platform, id: &str) -> Outcome<Device> {
+    let tools = tools(context, platform)?;
+    let found = listed(&tools, platform)?.into_iter().find(|one| one.id == id);
+    let device = found.ok_or_else(|| Problem::Refused(trf!("No device “{id}”; see them with `device list`", id)))?;
+    if !device.booted {
+        return refused(tr("The emulator is not running"));
+    }
+    tools.show(&device).map_err(Problem::Fatal)?;
+    Ok(device)
+}
+
 /// 叫出模擬器的視窗（沒開機先開）；`target` 是要打開的網址
 pub fn open(context: &Context, directory: &Path, platform: Platform, target: Option<&str>) -> Outcome<Device> {
     let url = target.map(|one| checked_url(one).map_err(Problem::Refused)).transpose()?;

@@ -65,6 +65,9 @@ fn a_device_the_user_opened_is_used_but_never_shut_down() {
         // 沒指定時挑關著的，不動使用者開著的
         assert_ne!(stage.json(&["device", "boot", "--platform", platform])["id"], id);
         stage.json(&["device", "shutdown", "--platform", platform]);
+        // 只是看一下視窗：不會變成這個 worktree 的
+        assert_eq!(stage.json(&["device", "open", "--only", id])["id"], id);
+        assert_eq!(stage.device(id)["mine"], false);
         stage.json(&["device", "boot", id]);
         assert_eq!(stage.device(id)["started"], false);
         stage.refuses(&["device", "shutdown", "--platform", platform], 3, "left running");

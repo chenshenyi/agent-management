@@ -73,6 +73,9 @@ pub enum Devices {
         /// Open what an acceptance card asks to test, on the device of the worktree that proposed it
         #[arg(long, conflicts_with_all = ["url", "platform", "dir"])]
         card: Option<String>,
+        /// Only bring the window of this running device to the front, without taking it for this worktree
+        #[arg(long, value_name = "ID", conflicts_with_all = ["url", "card", "dir"])]
+        only: Option<String>,
         #[command(flatten)]
         place: Where,
     },
@@ -189,7 +192,12 @@ pub fn run(context: &Context, output: Output, action: Devices) -> Outcome {
             emit(output, &device::launch(context, &folder, platform, &app)?);
         }
         Devices::Open { card: Some(card), .. } => emit(output, &device::open_card(context, &card)?),
-        Devices::Open { url, card: None, place } => {
+        Devices::Open { only: Some(id), place, .. } => {
+            let known = place.platform.map(Which::platform).or_else(|| device::platform_listing(context, &id));
+            let (_, platform) = resolve(context, &place, known)?;
+            emit(output, &device::show(context, platform, &id)?);
+        }
+        Devices::Open { url, card: None, only: None, place } => {
             let (folder, platform) = resolve(context, &place, None)?;
             emit(output, &device::open(context, &folder, platform, url.as_deref())?);
         }
