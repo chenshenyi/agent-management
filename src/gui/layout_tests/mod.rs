@@ -4,6 +4,7 @@
 
 mod comments;
 mod conversation;
+mod find;
 mod locale;
 mod pane;
 mod picture;

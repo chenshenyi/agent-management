@@ -4,47 +4,15 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use i_slint_backend_testing::{AccessibleRole, ElementHandle, mock_elapsed_time};
-use slint::platform::{PointerEventButton, WindowEvent};
-use slint::{ComponentHandle as _, LogicalPosition, ModelRc, VecModel};
+use i_slint_backend_testing::ElementHandle;
+use slint::{ComponentHandle as _, ModelRc, VecModel};
 
+use crate::gui::layout_tests::find::{choose, labelled};
 use crate::gui::layout_tests::window;
 use crate::gui::settings::folder::parts;
 use crate::gui::ui::{
     AppWindow, ClaudeCode, ClaudeItem, MarketRow, MenuChoice, OfferRow, PluginRow, SettingRow, Settings, ThemeRow,
 };
-
-/// 按鈕與它裡面的字都叫這個名稱，只算按鈕
-fn labelled(window: &AppWindow, label: &str) -> Vec<ElementHandle> {
-    let found = ElementHandle::find_by_accessible_label(window, label);
-    found.filter(|one| one.accessible_role() != Some(AccessibleRole::Text)).collect()
-}
-
-/// 打開「⋯」，按裡面的一項
-fn choose(window: &AppWindow, more: &str, item: &str) {
-    let [button] = labelled(window, more).try_into().unwrap_or_else(|found: Vec<_>| panic!("{more}: {}", found.len()));
-    // 選單裡的座標從選單的左上角算，也就是按鈕的左下角
-    let origin = (button.absolute_position().x, button.absolute_position().y + button.size().height);
-    button.invoke_accessible_default_action();
-    mock_elapsed_time(Duration::from_millis(50));
-    // 選單項目只有字，沒有自己的角色
-    let texts = ElementHandle::find_by_accessible_label(window, item)
-        .filter(|one| one.accessible_role() == Some(AccessibleRole::Text));
-    let [choice] =
-        texts.collect::<Vec<_>>().try_into().unwrap_or_else(|found: Vec<_>| panic!("{item}: {}", found.len()));
-    let (corner, size) = (choice.absolute_position(), choice.size());
-    let position =
-        LogicalPosition::new(origin.0 + corner.x + size.width / 2.0, origin.1 + corner.y + size.height / 2.0);
-    let left = PointerEventButton::Left;
-    for event in [
-        WindowEvent::PointerMoved { position },
-        WindowEvent::PointerPressed { position, button: left },
-        WindowEvent::PointerReleased { position, button: left },
-    ] {
-        window.window().dispatch_event(event);
-    }
-    mock_elapsed_time(Duration::from_millis(50));
-}
 
 fn record(seen: &Rc<RefCell<Vec<String>>>, what: &'static str) -> impl Fn(slint::SharedString) + 'static {
     let seen = Rc::clone(seen);

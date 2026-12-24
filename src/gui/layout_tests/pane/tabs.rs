@@ -5,10 +5,11 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
-use slint::platform::{PointerEventButton, WindowEvent, update_timers_and_animations};
+use slint::platform::{WindowEvent, update_timers_and_animations};
 use slint::{ComponentHandle as _, LogicalPosition, LogicalSize, Model as _, ModelRc, VecModel};
 
 use crate::gui::addons::tab::order::bind_moving;
+use crate::gui::layout_tests::find::{center, click, hold, named, release};
 use crate::gui::layout_tests::{HIT, window};
 use crate::gui::ui::{AppWindow, ExternalAction, Inspector, TabEntry};
 use crate::model::panel::TabSpot;
@@ -59,7 +60,7 @@ fn labelled(window: &AppWindow, label: &str) -> ElementHandle {
 }
 
 /// 每個分頁都在「⋯」左邊、點得到；回傳有幾個帶名稱
-fn named(window: &AppWindow, width: f32) -> usize {
+fn with_names(window: &AppWindow, width: f32) -> usize {
     window.global::<Inspector<'_>>().set_right_width(width);
     let edge = labelled(window, "More tabs").absolute_position().x;
     let toggle = labelled(window, "Collapse right sidebar");
@@ -92,19 +93,19 @@ fn the_tabs_in_the_row_fit_and_the_rest_is_one_click_away() {
     fill(&window, &FRONT, &TUCKED, "git");
     // 放得下時全部有名稱；預設寬度只有選到的有，最窄時七顆連選到的也只剩圖示
     for (width, names) in [(640.0, 7), (360.0, 1), (304.0, 0)] {
-        assert_eq!(named(&window, width), names, "{width}");
+        assert_eq!(with_names(&window, width), names, "{width}");
     }
     // 從「⋯」打開的多一個
     let visiting = [&FRONT[..], &[("bookmarks", "Bookmarks")]].concat();
     fill(&window, &visiting, &TUCKED, "bookmarks");
     // 最窄時名稱放不下，只剩圖示
     for (width, names) in [(360.0, 1), (304.0, 0)] {
-        assert_eq!(named(&window, width), names, "{width}");
+        assert_eq!(with_names(&window, width), names, "{width}");
     }
 
     // 全部都露出來也不會把「⋯」擠掉（分頁本身左右捲）
     fill(&window, &[&FRONT[..], &TUCKED[..], &[("gitlab", "GitLab")]].concat(), &[], "git");
-    named(&window, 450.0);
+    with_names(&window, 450.0);
     window.global::<Inspector<'_>>().set_right_width(304.0);
     let more = labelled(&window, "More tabs");
     assert!(more.absolute_position().x + HIT <= labelled(&window, "Collapse right sidebar").absolute_position().x);
@@ -167,27 +168,9 @@ fn recorded(window: &AppWindow) -> Rc<RefCell<Vec<String>>> {
 
 /// 分頁上某個比例的位置（0 是左緣、1 是右緣）
 fn on_tab(window: &AppWindow, label: &str, part: f32) -> LogicalPosition {
-    let mut tabs = ElementHandle::find_by_element_type_name(window, "TabButton");
-    let tab = tabs.find(|one| one.accessible_label().as_deref() == Some(label)).unwrap();
+    let tab = named(window, "TabButton", label).remove(0);
     let (at, size) = (tab.absolute_position(), tab.size());
     LogicalPosition::new(size.width.mul_add(part, at.x), at.y + size.height / 2.0)
-}
-
-const LEFT: PointerEventButton = PointerEventButton::Left;
-
-fn hold(window: &AppWindow, from: LogicalPosition, to: LogicalPosition) {
-    for event in [
-        WindowEvent::PointerMoved { position: from },
-        WindowEvent::PointerPressed { position: from, button: LEFT },
-        WindowEvent::PointerMoved { position: to },
-    ] {
-        window.window().dispatch_event(event);
-    }
-    update_timers_and_animations();
-}
-
-fn release(window: &AppWindow, position: LogicalPosition) {
-    window.window().dispatch_event(WindowEvent::PointerReleased { position, button: LEFT });
 }
 
 fn marks(window: &AppWindow) -> Vec<f32> {
@@ -225,6 +208,7 @@ fn dragging_a_tab_moves_it_and_a_shaky_click_only_opens_it() {
         for (from, over, part, expected) in cases {
             let target = on_tab(&window, over, part);
             hold(&window, on_tab(&window, from, 0.5), target);
+            update_timers_and_animations();
             assert_eq!(marks(&window).len(), usize::from(!expected.is_empty()), "{from} on {over} {part}: {width}");
             release(&window, target);
             let found = done.take();
@@ -235,6 +219,7 @@ fn dragging_a_tab_moves_it_and_a_shaky_click_only_opens_it() {
         let start = on_tab(&window, "To-do", 0.5);
         let near = LogicalPosition::new(start.x + 4.0, start.y);
         hold(&window, start, near);
+        update_timers_and_animations();
         assert_eq!((inspector.get_tab_dragged().as_str(), marks(&window).len()), ("", 0));
         release(&window, near);
         assert_eq!(done.take(), ["todo"], "{width}");
@@ -249,6 +234,7 @@ fn the_mark_is_in_the_gap_and_leaving_the_window_cancels() {
     let done = recorded(&window);
     let target = on_tab(&window, "GitHub", 0.8);
     hold(&window, on_tab(&window, "Files", 0.5), target);
+    update_timers_and_animations();
     let gap = f32::midpoint(on_tab(&window, "GitHub", 1.0).x, on_tab(&window, "To-do", 0.0).x);
     let found = marks(&window);
     assert!(found.len() == 1 && (found[0] - gap).abs() < 0.6, "{found:?} / {gap}");
@@ -273,11 +259,13 @@ fn dragging_works_when_the_row_is_wider_than_the_pane() {
     let done = recorded(&window);
     let target = on_tab(&window, "To-do", 0.8);
     hold(&window, on_tab(&window, "Search", 0.5), target);
+    update_timers_and_animations();
     release(&window, target);
     assert_eq!(done.take(), ["search > todo"]);
 
     let right = LogicalPosition::new(edge - 4.0, target.y);
     hold(&window, on_tab(&window, "Search", 0.5), right);
+    update_timers_and_animations();
     for _ in 0..100 {
         mock_elapsed_time(Duration::from_millis(16));
     }
@@ -324,20 +312,9 @@ fn only_the_chosen_chip_is_lit_after_switching_back_and_forth() {
             shown.set_row_data(at, one);
         }
     });
-    let find = |label: &str| {
-        let mut all = ElementHandle::find_by_element_type_name(&window, "ToggleChip");
-        all.find(|one| one.accessible_label().as_deref() == Some(label)).unwrap()
-    };
+    let find = |label: &str| named(&window, "ToggleChip", label).remove(0);
     for (label, other) in [("Session", "#42"), ("#42", "Session"), ("Session", "#42")] {
-        let chip = find(label);
-        let (at, size) = (chip.absolute_position(), chip.size());
-        let position = LogicalPosition::new(at.x + size.width / 2.0, at.y + size.height / 2.0);
-        for event in [
-            WindowEvent::PointerPressed { position, button: PointerEventButton::Left },
-            WindowEvent::PointerReleased { position, button: PointerEventButton::Left },
-        ] {
-            window.window().dispatch_event(event);
-        }
+        click(&window, center(&find(label)));
         assert_eq!(
             (find(label).accessible_checked(), find(other).accessible_checked()),
             (Some(true), Some(false)),
