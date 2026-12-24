@@ -75,7 +75,7 @@ pub fn is_global(page: &str) -> bool {
     )
 }
 
-fn holds(group: &Group, page: &str) -> bool {
+pub fn holds(group: &Group, page: &str) -> bool {
     group.pages.iter().any(|(id, _)| *id == page)
 }
 

@@ -8,7 +8,6 @@ extension 的結構另見 [extensions.md](extensions.md)；MR review 與模擬�
 
 | 項目 | 現況 | 建議 |
 |---|---|---|
-| `open.diff` 設定 | 設定頁看得到、改得了，沒有程式讀它 | 拿掉，或等 diff extension 用它 |
 | `Store::find` | 給完整 id 也讀全部的 `session.json` | 完整 UUID 走 `Store::get` |
 | `conversation_exists`、`find_file` | 每次掃 `projects/` 全部資料夾 | 先試工作目錄換算出的資料夾，找不到再掃 |
 | 執行結果 | 結果行的回合數、耗時、用量沒顯示 | session 頁加一行「本輪」摘要 |

@@ -91,15 +91,13 @@ pub struct OpenWith {
     pub folder: String,
     /// 開純文字檔的 App（沒有指定副檔名的 App 時用）；空的是照系統預設
     pub text: String,
-    /// 看 diff 用的 App；空的是未設定
-    pub diff: String,
     /// 副檔名（不含點）→ App
     pub files: BTreeMap<String, String>,
 }
 
 impl Default for OpenWith {
     fn default() -> Self {
-        Self { folder: "Finder".to_owned(), text: "TextEdit".to_owned(), diff: String::new(), files: BTreeMap::new() }
+        Self { folder: "Finder".to_owned(), text: "TextEdit".to_owned(), files: BTreeMap::new() }
     }
 }
 

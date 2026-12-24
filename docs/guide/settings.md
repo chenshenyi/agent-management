@@ -9,7 +9,7 @@
 檔案裡有不認得的設定（打錯字，或別的版本寫的）時略過那幾項，其餘照常生效，設定頁上方列出略過了哪些、在哪個檔；`config unknown` 列出同樣的內容。
 打錯名稱因此不會被擋，只看得到這個提示。認得但值不對的（例如該是文字卻寫數字）不套用，並說明是哪一項：`config.toml` 整份不套用，資料夾的設定檔只略過那一層。
 
-分頁列在右側欄，相關的收在同一組，點標題是那一組的第一頁：Agent（背景執行、可以直接做的事、Commit 訊息）、[Claude Code](claude-code.md)（版本與登入、Claude Code plugin、技能、MCP 伺服器）、開啟方式（終端機、資料夾與檔案）、
+分頁列在右側欄，相關的收在同一組。只展開目前這一組，其他只列組名；點組名展開它並打開第一頁：Agent（背景執行、可以直接做的事、Commit 訊息）、[Claude Code](claude-code.md)（版本與登入、Claude Code plugin、技能、MCP 伺服器）、開啟方式（終端機、資料夾與檔案）、
 Workspaces（匯入的資料夾、Worktree）、[Extensions](extensions.md)（核心 extension、Git 倉庫、語法上色、主題、語系、市集）、快捷鍵、關於。
 
 清單上方的搜尋框找分頁、設定與 extension：名稱、說明、代號（例：`claude.model`）與英文原文都算，打幾個字就要全部出現。
@@ -44,7 +44,6 @@ extra_args = []                   # 例：["--allowedTools", "Bash(cargo *)"]
 [open]
 folder = "Finder"
 text = "TextEdit"          # 純文字檔（沒指定副檔名的 App 時）；空的照系統預設
-diff = ""                  # 之後的檢視功能用
 
 [open.files]               # 副檔名 → App，優先於 text（只能直接改這個檔或用 `config`，設定頁不列）
 # md = "TextEdit"

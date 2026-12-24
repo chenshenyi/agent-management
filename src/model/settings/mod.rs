@@ -3,7 +3,8 @@
 mod pages;
 
 pub use pages::{
-    CLAUDE_PLUGINS, CLAUDE_VERSION, GROUPS, MCP, PLUGIN_GROUP, SHORTCUTS, SKILLS, is_global, page_ids, page_owner,
+    CLAUDE_PLUGINS, CLAUDE_VERSION, GROUPS, MCP, PLUGIN_GROUP, SHORTCUTS, SKILLS, holds, is_global, page_ids,
+    page_owner,
 };
 
 use super::plugins;
@@ -92,7 +93,7 @@ const fn setting(
     Setting { plugin, key, section, label, help, kind }
 }
 
-pub const SETTINGS: [Setting; 20] = [
+pub const SETTINGS: [Setting; 19] = [
     setting(
         ("open-with", "terminal.app"),
         Section::Terminal,
@@ -177,7 +178,6 @@ pub const SETTINGS: [Setting; 20] = [
         msg("Opens plain text files when no app is set for the extension; follows the system default when empty"),
         Kind::App,
     ),
-    setting(("open-with", "open.diff"), Section::Open, fixed("Diff"), msg("For a viewer to come"), Kind::App),
     setting(
         ("workspaces", "worktree.copy"),
         Section::Worktree,
@@ -286,7 +286,6 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
         "claude.extra_args" => config.claude.extra_args.clone(),
         "open.folder" => one(&config.open.folder),
         "open.text" => one(&config.open.text),
-        "open.diff" => one(&config.open.diff),
         "worktree.copy" => config.worktree.copy.clone(),
         "worktree.share" => config.worktree.share.clone(),
         "worktree.command" => one(&config.worktree.command),

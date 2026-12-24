@@ -63,10 +63,10 @@ fn unknown_settings_are_listed_and_the_rest_applies() {
     let folder = root.path().join("config").join("agent-management");
     let file = folder.join("config.toml");
     fs::create_dir_all(&folder).unwrap();
-    fs::write(&file, "[claude]\nmodel = \"opus\"\nnope = 1\n[future]\nx = 1\n").unwrap();
+    fs::write(&file, "[claude]\nmodel = \"opus\"\nnope = 1\n[open]\ndiff = \"FileMerge\"\n[future]\nx = 1\n").unwrap();
     let unknown = json(root.path(), &["config", "unknown", "--json"]);
     let keys: Vec<&str> = unknown.as_array().unwrap().iter().map(|one| one["key"].as_str().unwrap()).collect();
-    assert_eq!(keys, ["claude.nope", "future"]);
+    assert_eq!(keys, ["claude.nope", "future", "open.diff"]);
     assert_eq!(json(root.path(), &["config", "get", "claude.model", "--json"])["value"], Value::from(vec!["opus"]));
     assert!(run(root.path(), &["config", "set", "claude.effort", "low"]).status.success());
     assert!(fs::read_to_string(&file).unwrap().contains("nope = 1"));

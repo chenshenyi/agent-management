@@ -54,8 +54,9 @@ export struct LayerRow {
 }
 
 export struct PageRow {
-    // 群組標題（不是分頁，點了開第一個子頁）與它底下的分頁
+    // 群組標題（不是分頁，點了開第一個子頁）、是不是展開著，與它底下的分頁
     header: bool,
+    open: bool,
     child: bool,
     id: string,
     title: string,

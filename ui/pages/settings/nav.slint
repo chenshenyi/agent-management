@@ -4,7 +4,7 @@ import { ScrollView } from "std-widgets.slint";
 import { HitRow, Settings } from "state.slint";
 import { Theme } from "../../theme.slint";
 import { Caption, TextField } from "../../controls/field.slint";
-import { IconButton } from "../../controls/button.slint";
+import { Icon, IconButton } from "../../controls/button.slint";
 
 component NavRow inherits Rectangle {
     in property <bool> selected;
@@ -96,6 +96,8 @@ export component SettingsNav inherits Rectangle {
                     accessible-role: tab;
                     accessible-label: page.title;
                     accessible-checked: self.selected;
+                    accessible-expandable: page.header;
+                    accessible-expanded: page.open;
                     accessible-action-default => { Settings.show-section(page.id); }
                     clicked => { Settings.show-section(page.id); }
                     Text {
@@ -105,6 +107,13 @@ export component SettingsNav inherits Rectangle {
                         text: page.title;
                         color: parent.selected ? Theme.selection-text : page.header ? Theme.secondary : Theme.text;
                         font-size: Theme.font-body;
+                    }
+                    if page.header: Icon {
+                        x: parent.width - self.width - 10px;
+                        y: (parent.height - self.height) / 2;
+                        icon: page.open ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
+                        tint: Theme.icon;
+                        size: 12px;
                     }
                 }
             }

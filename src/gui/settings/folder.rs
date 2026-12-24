@@ -10,7 +10,7 @@ use super::super::ui::{AppWindow, PageRow, PartRow, Settings, ShortcutGroup, Sho
 use super::search;
 use crate::actions::config::{self, Folder};
 use crate::model::plugins::page_used;
-use crate::model::settings::{GROUPS, PARTS, Part, is_global};
+use crate::model::settings::{GROUPS, PARTS, Part, holds, is_global};
 use crate::model::shortcuts::{Shortcut, places};
 use crate::system::config::Config;
 use am_core::locale::Msg;
@@ -22,23 +22,28 @@ pub fn landing(page: &str, folder: bool) -> &str {
     first.map_or(page, |(id, _)| id)
 }
 
-/// 右側欄的清單：群組標題與底下的分頁，不列整頁都屬於移除掉的 plugin 的；`folder` 時沒有只在全域的
-fn listed(config: &Config, folder: bool) -> Vec<PageRow> {
-    let row = |id: &str, title: &str, header: bool, child: bool| PageRow {
+/// 右側欄的清單：群組標題，與 `current` 所在那一組底下的分頁（其他組收著）。
+/// 不列整頁都屬於移除掉的 plugin 的；`folder` 時沒有只在全域的
+fn listed(config: &Config, folder: bool, current: &str) -> Vec<PageRow> {
+    let row = |id: &str, title: &str, header: bool, open: bool, child: bool| PageRow {
         id: id.into(),
         title: title.into(),
         header,
+        open,
         child,
     };
     let mut rows = Vec::new();
     for group in GROUPS.iter().filter(|group| !folder || !is_global(group.id)) {
+        let open = holds(group, current);
         let inside = group.pages.iter().filter(|(id, _)| (!folder || !is_global(id)) && page_used(config, id));
-        let mut inside = inside.map(|(id, title)| row(id, title.tr(), false, true)).peekable();
+        let mut inside = inside.map(|(id, title)| row(id, title.tr(), false, false, true)).peekable();
         // 底下的分頁都不在了，標題也不列
         if group.pages.is_empty() || inside.peek().is_some() {
-            rows.push(row(group.id, group.title.tr(), !group.pages.is_empty(), false));
+            rows.push(row(group.id, group.title.tr(), !group.pages.is_empty(), open, false));
         }
-        rows.extend(inside);
+        if open {
+            rows.extend(inside);
+        }
     }
     rows
 }
@@ -62,7 +67,7 @@ pub fn pages(window: &AppWindow, config: &Config, folder: Option<&Path>) {
     if folder.is_some() && is_global(&section) || !page_used(config, &section) {
         settings.set_section("run".into());
     }
-    settings.set_pages(list(listed(config, folder.is_some())));
+    settings.set_pages(list(listed(config, folder.is_some(), &settings.get_section())));
     settings.set_shortcuts(list(shortcuts(config)));
     settings.set_parts(list(parts()));
 }
@@ -112,8 +117,12 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
 mod tests {
     use super::{landing, listed};
     use crate::actions::plugins::Kind;
-    use crate::model::settings::{PLUGIN_GROUP, SETTINGS, is_global, page_ids};
+    use crate::model::settings::{GROUPS, PLUGIN_GROUP, SETTINGS, holds, is_global, page_ids};
     use crate::system::config::Config;
+
+    fn ids(folder: bool, current: &str) -> Vec<String> {
+        listed(&Config::default(), folder, current).iter().map(|row| row.id.to_string()).collect()
+    }
 
     #[test]
     fn every_setting_and_plugin_kind_has_a_page() {
@@ -127,10 +136,18 @@ mod tests {
 
     #[test]
     fn a_folder_only_lists_groups_with_something_of_its_own() {
-        let ids =
-            |folder: bool| listed(&Config::default(), folder).iter().map(|row| row.id.to_string()).collect::<Vec<_>>();
-        assert_eq!(ids(false), page_ids().collect::<Vec<_>>());
-        assert_eq!(ids(true), ["agent", "run", "commit", "opening", "terminal", "open", "workspaces", "worktree"]);
+        assert_eq!(ids(true, "run"), ["agent", "run", "commit", "opening", "workspaces"]);
+        assert_eq!(ids(true, "worktree"), ["agent", "opening", "workspaces", "worktree"]);
+    }
+
+    #[test]
+    fn only_the_group_of_the_current_page_is_open() {
+        for current in page_ids().filter(|id| landing(id, false) == *id) {
+            let inside = GROUPS.iter().find(|group| holds(group, current)).map_or(&[][..], |group| group.pages);
+            let found = ids(false, current);
+            assert_eq!(found.len(), GROUPS.len() + inside.len(), "{current}: {found:?}");
+            assert!(found.iter().any(|id| id == current), "{current}: {found:?}");
+        }
     }
 
     #[test]
