@@ -37,7 +37,8 @@ impl Target {
         Ok(Self { directory, top })
     }
 
-    fn repository(&self) -> Outcome<&Path> {
+    /// repo 的根目錄
+    pub fn repository(&self) -> Outcome<&Path> {
         self.top.as_deref().ok_or_else(|| Problem::Refused(tr("This is not a git repo").to_owned()))
     }
 

@@ -178,9 +178,9 @@ fn target(dir: Option<PathBuf>) -> Outcome<Target> {
 
 fn tracking(output: Output, dir: Option<PathBuf>) -> Outcome {
     let target = target(dir)?;
-    let top = target.top.ok_or_else(|| Problem::Refused(tr("This is not a git repo").to_owned()))?;
-    let branch = changes::branch(&top);
-    let found = am_git::tracking(&top)?.get(&branch).copied();
+    let top = target.repository()?;
+    let branch = changes::branch(top);
+    let found = am_git::tracking(top)?.get(&branch).copied();
     let value = json!({ "branch": branch, "ahead": found.map(|one| one.ahead), "behind": found.map(|one| one.behind) });
     let line = found.map_or_else(
         || trf!("{branch}: no upstream", branch),

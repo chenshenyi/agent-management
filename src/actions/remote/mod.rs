@@ -18,13 +18,9 @@ use am_explorer::git::prompt;
 use am_forge::{Forge, MrState};
 use am_git::sync::{self, Halted};
 
-fn top(target: &Target) -> Outcome<&Path> {
-    target.top.as_deref().ok_or_else(|| Problem::Refused(tr("This is not a git repo").to_owned()))
-}
-
 /// 推送目前分支，不強推；remote 比較新時失敗，要先拉取
 pub fn push(target: &Target) -> Outcome<String> {
-    let top = top(target)?;
+    let top = target.repository()?;
     let branch = sync::upstream(top).branch;
     am_forge::execute(sync::push(top)?, None)
         .map_err(|reason| Problem::Fatal(trf!("Could not push: {reason}", reason)))?;
@@ -33,7 +29,7 @@ pub fn push(target: &Target) -> Outcome<String> {
 
 /// 拉取目前分支。有衝突就停在那裡，不自動解
 pub fn pull(target: &Target) -> Outcome<String> {
-    let top = top(target)?;
+    let top = target.repository()?;
     if sync::halted(top).is_some() {
         return Err(Problem::Refused(
             tr("A merge or rebase is still unfinished here; finish it or abort it first").to_owned(),
@@ -54,7 +50,7 @@ pub fn pull(target: &Target) -> Outcome<String> {
 
 /// 衝突解好、暫存之後接著做完 rebase
 pub fn resume(target: &Target) -> Outcome<String> {
-    let top = top(target)?;
+    let top = target.repository()?;
     if sync::halted(top) != Some(Halted::Rebase) {
         return Err(Problem::Refused(tr("There is no unfinished rebase").to_owned()));
     }
@@ -66,7 +62,7 @@ pub fn resume(target: &Target) -> Outcome<String> {
 
 /// 放棄停在一半的合併或 rebase，回到開始之前
 pub fn abort(target: &Target) -> Outcome<String> {
-    sync::abort(top(target)?)?;
+    sync::abort(target.repository()?)?;
     Ok(tr("Back to where it was before the merge").to_owned())
 }
 
@@ -110,7 +106,7 @@ pub fn base(top: &Path, branch: &str) -> Option<(String, String)> {
 pub fn draft(context: &Context, target: &Target, forge: Forge) -> Outcome<Item> {
     DRAFTING.iter().try_for_each(|id| plugins::require(context, id))?;
     let refused = |reason: String| Err(Problem::Refused(reason));
-    let top = top(target)?;
+    let top = target.repository()?;
     let branch = sync::upstream(top).branch;
     let Some((known, base)) = base(top, &branch) else {
         return refused(tr("Switch to the branch you want to merge first; this is the default branch").to_owned());
