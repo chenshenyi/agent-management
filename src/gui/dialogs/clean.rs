@@ -44,7 +44,7 @@ fn show(window: &AppWindow, rows: Vec<UnusedRow>) {
 
 fn find(gui: &Gui, window: &AppWindow) {
     let days = days(window);
-    let folder = gui.settings_target.borrow().clone();
+    let folder = gui.dialog.borrow().clean.clone();
     show(window, Vec::new());
     window.global::<Dialogs<'_>>().set_message(SharedString::new());
     let work = move |context: &Context| clean::find(context, folder.as_deref(), days);
@@ -59,8 +59,9 @@ fn find(gui: &Gui, window: &AppWindow) {
     });
 }
 
-/// 打開對話框並開始找
-pub fn start(gui: &Gui, window: &AppWindow) {
+/// 打開對話框並開始找；`folder` 是只找它底下的，沒有是全部
+pub fn start(gui: &Gui, window: &AppWindow, folder: Option<PathBuf>) {
+    gui.dialog.borrow_mut().clean = folder;
     let dialogs = window.global::<Dialogs<'_>>();
     let labels =
         DAYS.map(|days| if days == 0 { tr("Any time").to_owned() } else { trn!(days, "{days} day" | "{days} days") });
@@ -105,7 +106,10 @@ fn remove(gui: &Gui, window: &AppWindow) {
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
-    on!(gui, window.global::<Settings<'_>>(), on_clean_worktrees, |target, shown| start(&target, &shown));
+    on!(gui, window.global::<Settings<'_>>(), on_clean_worktrees, |target, shown| {
+        let folder = target.settings_target.borrow().clone();
+        start(&target, &shown, folder);
+    });
     let dialogs = window.global::<Dialogs<'_>>();
     on!(gui, dialogs, on_find_unused, |target, shown| find(&target, &shown));
     on!(gui, dialogs, on_remove_unused, |target, shown| remove(&target, &shown));

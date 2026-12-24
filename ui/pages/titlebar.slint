@@ -4,7 +4,7 @@ import { Inspector } from "inspector/state.slint";
 import { TabStrip } from "inspector/tabs.slint";
 import { Theme } from "../theme.slint";
 import { Features } from "features.slint";
-import { IconButton, MenuChoice, MoreButton, NavButton } from "../controls/button.slint";
+import { IconButton, NavButton } from "../controls/button.slint";
 
 // 紅黃綠按鈕的實際位置（程式量到後填入；量不到用預設）：中心離視窗頂端的距離、右緣離視窗左邊的距離
 export global Chrome {
@@ -35,6 +35,7 @@ export component TitleBar inherits Rectangle {
     in property <bool> has-session;
     in property <bool> session-running;
     in property <bool> session-in-terminal;
+    in property <bool> session-quiet;
 
     // 高度取紅黃綠按鈕中心的兩倍，按鈕與標題區上的圖示才在同一條水平線上
     height: max(32px, Chrome.center * 2);
@@ -134,17 +135,41 @@ export component TitleBar inherits Rectangle {
                         root.session-open();
                     }
                 }
-                if !root.settings-mode && root.has-session: MoreButton {
+                if !root.settings-mode && root.has-session: more := ContextMenuArea {
+                    width: Theme.control-compact;
+                    height: Theme.control-compact;
                     y: (parent.height - self.height) / 2;
-                    property <[MenuChoice]> always: [
-                        { id: "rename", title: @tr("Rename…") },
-                        { id: "branch", title: @tr("Branch the conversation…") },
-                        { id: "export", title: @tr("Save conversation as Markdown…") },
-                    ];
-                    // 執行中、在終端機裡時不能移除
-                    choices: root.session-running || root.session-in-terminal ? self.always
-                        : [self.always[0], self.always[1], self.always[2], { id: "remove-session", title: @tr("Remove session record") }];
-                    chosen(id) => { root.session-action(id); }
+                    // 跟側欄 session 的右鍵選單同一組
+                    Menu {
+                        MenuItem {
+                            title: @tr("Rename…");
+                            activated => { root.session-action("rename"); }
+                        }
+                        if Features.attention: MenuItem {
+                            title: @tr("Mute notifications");
+                            checkable: true;
+                            checked: root.session-quiet;
+                            activated => { root.session-action(root.session-quiet ? "unmute" : "mute"); }
+                        }
+                        if Features.branch: MenuItem {
+                            title: @tr("Branch the conversation…");
+                            activated => { root.session-action("branch"); }
+                        }
+                        if Features.export: MenuItem {
+                            title: @tr("Save conversation as Markdown…");
+                            activated => { root.session-action("export"); }
+                        }
+                        // 執行中、在終端機裡時不能移除
+                        if !root.session-running && !root.session-in-terminal: MenuItem {
+                            title: @tr("Remove session record");
+                            activated => { root.session-action("remove-session"); }
+                        }
+                    }
+                    IconButton {
+                        icon: @image-url("../icons/more.svg");
+                        label: @tr("More");
+                        clicked => { more.show({ x: 0px, y: self.height }); }
+                    }
                 }
             }
             if !Inspector.right-open && !root.settings-mode: IconButton {

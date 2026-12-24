@@ -328,6 +328,7 @@ pub fn apply(
     let tasks = frame.detail.as_ref().and_then(|one| chips.background.get(&one.session.id));
     insight::show(window, frame.detail.as_ref().and_then(|one| one.page.fill), tasks.map_or(&[], Vec::as_slice));
     let mut detail = frame.detail.map_or_default(detail);
+    detail.quiet = frame.quiet.contains(detail.id.as_str());
     detail.queued = waiting::keep(window, &detail.id, queued);
     window.set_detail(detail);
 }

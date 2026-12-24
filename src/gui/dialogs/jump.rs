@@ -10,6 +10,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
+use clap::ValueEnum as _;
 use slint::winit_030::winit::event::{ElementState, WindowEvent};
 use slint::winit_030::winit::keyboard::{Key, KeyCode, ModifiersState, PhysicalKey};
 use slint::{ComponentHandle as _, Model as _, SharedString, VecModel};
@@ -352,6 +353,12 @@ pub fn handle(gui: &Weak<Gui>, event: &WindowEvent) -> bool {
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let page = window.global::<Jump<'_>>();
+    on!(gui, page, on_open, |target, _shown, to| {
+        // 名稱跟命令列的 `ui jump` 一樣
+        if let Ok(to) = JumpTo::from_str(&to, false) {
+            show(&target, to);
+        }
+    });
     let editing = Rc::clone(gui);
     page.on_edited(move || {
         if let Some(shown) = editing.window.upgrade() {

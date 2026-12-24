@@ -184,6 +184,17 @@ fn single(gui: &Gui) -> bool {
     on
 }
 
+/// 一次只看一個檔案（收起其他的），或全部接著排
+pub fn set_single(gui: &Gui, on: bool) {
+    with_window(gui, |_, inspector| inspector.set_view_single(on));
+    if on {
+        collapse_to(gui, None);
+    } else {
+        gui.inspector.borrow_mut().view.collapsed.clear();
+    }
+    render(gui);
+}
+
 /// 內容讀好了：放上畫面；看 commit 時一併填作者、時間、訊息。`fresh` 是剛打開，要捲到指定的行；
 /// 重讀時捲動位置與收合的檔案照舊
 fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture, task }: Loaded, fresh: bool) {
@@ -384,14 +395,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         render(&toggling);
     });
     let switching = Rc::clone(gui);
-    inspector.on_single_changed(move || {
-        if single(&switching) {
-            collapse_to(&switching, None);
-        } else {
-            switching.inspector.borrow_mut().view.collapsed.clear();
-        }
-        render(&switching);
-    });
+    inspector.on_single_changed(move || set_single(&switching, single(&switching)));
     let close_view = Rc::clone(gui);
     inspector.on_close_view(move || {
         with_window(&close_view, |shown, page| {

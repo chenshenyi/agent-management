@@ -155,6 +155,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Comments(Fold { open }) => inspector::fold_comments(gui, !open),
             Command::Source { on } => inspector::show_source(gui, on),
             Command::Wrap { on } => inspector::set_wrap(gui, on),
+            Command::Single { on } => inspector::set_single(gui, on),
             Command::Display { item, show } => inspector::set_display(gui, item, show),
             Command::Split { percent } => inspector::set_split(gui, percent),
             Command::Section { section, open } => inspector::set_section(gui, section, open),

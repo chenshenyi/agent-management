@@ -158,6 +158,7 @@ export component AppWindow inherits Window {
         }
         session-running: root.detail.running;
         session-in-terminal: root.detail.in-terminal;
+        session-quiet: root.detail.quiet;
         session-open => {
             root.open();
         }

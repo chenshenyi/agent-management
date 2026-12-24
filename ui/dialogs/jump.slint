@@ -25,6 +25,8 @@ export global Jump {
     in-out property <string> query;
     in property <[JumpRow]> rows;
     in-out property <int> selected;
+    // 打開哪一種：places、files、chats
+    callback open(string);
     callback edited();
     callback chosen(int);
 }

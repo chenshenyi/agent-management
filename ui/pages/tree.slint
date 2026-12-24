@@ -265,6 +265,13 @@ export component TreeRow inherits Rectangle {
                         root.action(root.entry.key, "new-worktree");
                     }
                 }
+                if Features.worktree-clean: MenuItem {
+                    title: @tr("Clean up worktrees…");
+                    enabled: root.entry.kind == "repository";
+                    activated => {
+                        root.action(root.entry.key, "clean-worktrees");
+                    }
+                }
                 MenuItem {
                     title: @tr("Open folder in {}", Inspector.folder-app);
                     enabled: root.entry.key != "others";

@@ -295,6 +295,9 @@ fn row_action(gui: &Gui, key: &str, name: &str) {
     match name {
         "new-worktree" => window.invoke_new_worktree(),
         "remove-worktree" => window.invoke_remove_worktree(),
+        "clean-worktrees" => {
+            dialogs::clean::start(gui, &window, key.strip_prefix(DIRECTORY_PREFIX).map(PathBuf::from));
+        }
         "rename" => dialogs::open_rename(gui, &window),
         "mute" | "unmute" => mute(gui, name == "mute"),
         "open-folder" => inspector::open_folder(gui),
