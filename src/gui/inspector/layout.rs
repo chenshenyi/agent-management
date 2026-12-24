@@ -19,6 +19,7 @@ pub fn layout_changed(gui: &Gui) {
             right_width: pixels(inspector.get_right_width(), RIGHT_WIDTH),
             // 存使用者選的，不是這個資料夾沒有它時暫時顯示的
             external_tab: Some(gui.addons.tab.wanted.borrow().clone()).filter(|name| !name.is_empty()),
+            tabs: gui.addons.tab.choices.borrow().clone(),
             wrap_lines: inspector.get_wrap_lines(),
             queue_collapsed: window.global::<QueuePick<'_>>().get_collapsed(),
             display: Display {
@@ -126,6 +127,7 @@ pub fn restore(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.set_right_width(f32::from(layout.right_width.clamp(RIGHT_WIDTH.0, RIGHT_WIDTH.1)));
     // 畫面上的分頁等選到資料夾時照它決定（`tab::settle`）
     gui.addons.tab.wanted.replace(layout.external_tab.unwrap_or_else(|| "files".to_owned()));
+    gui.addons.tab.choices.replace(layout.tabs);
     inspector.set_wrap_lines(layout.wrap_lines);
     window.global::<QueuePick<'_>>().set_collapsed(layout.queue_collapsed);
     inspector.set_show_branch(layout.display.branch);

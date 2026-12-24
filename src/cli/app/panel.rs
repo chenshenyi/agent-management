@@ -76,6 +76,12 @@ pub enum Ui {
     /// Switch the right sidebar to the tab of an external extension
     #[command(name = "extension-tab", alias = "plugin-tab")]
     PluginTab { name: String },
+    /// Show a tab of the right sidebar in its row (`--hide` puts it in “⋯”); takes the name of a tab or of an external extension
+    TabRow {
+        name: String,
+        #[arg(long)]
+        hide: bool,
+    },
     /// Show a file in the middle column
     View {
         file: PathBuf,
@@ -221,6 +227,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::Width { side, width } => Command::Width { side, width },
         Ui::Tab { tab } => Command::Tab { tab },
         Ui::PluginTab { name } => Command::ExternalTab { name },
+        Ui::TabRow { name, hide } => Command::TabFront { name, front: !hide },
         Ui::View { file, line } => Command::View { path: canonical(&file)?, line },
         Ui::Commit { hash, dir } => {
             let directory = canonical(dir.as_deref().unwrap_or_else(|| Path::new(".")))?;

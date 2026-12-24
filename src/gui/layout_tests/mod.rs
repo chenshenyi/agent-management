@@ -43,6 +43,7 @@ fn window() -> AppWindow {
 #[test]
 fn a_highlighted_tab_never_touches_the_edge_of_its_row() {
     let window = window();
+    tabs::fill(&window, &tabs::FRONT, &[], "git");
     let tabs: Vec<_> = ElementHandle::find_by_element_type_name(&window, "TabButton").collect();
     assert!(!tabs.is_empty(), "no tab was found: the debug info may be missing");
     for tab in &tabs {
@@ -314,24 +315,6 @@ fn filter_tags_take_one_line_per_group_below_the_input() {
         tag.invoke_accessible_default_action();
     }
     assert_eq!(asked.borrow().len(), 6);
-}
-
-#[test]
-fn github_and_gitlab_each_have_their_own_tab() {
-    let window = window();
-    let shown = || -> Vec<String> {
-        let tabs = ElementHandle::find_by_element_type_name(&window, "TabButton");
-        let labels = tabs.filter_map(|tab| tab.accessible_label().map(|label| label.to_string()));
-        labels.filter(|label| label.starts_with("Git") && label != "Git").collect()
-    };
-    assert!(shown().is_empty(), "nothing is selected yet");
-    let inspector = window.global::<Inspector<'_>>();
-    inspector.set_repository(true);
-    inspector.set_on_github(true);
-    inspector.set_on_gitlab(true);
-    assert_eq!(shown(), ["GitHub", "GitLab"]);
-    window.global::<Features<'_>>().set_github(false);
-    assert_eq!(shown(), ["GitLab"]);
 }
 
 #[test]

@@ -135,6 +135,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Sidebar { side, open } => inspector::set_sidebar(gui, side, open),
             Command::Tab { tab } => inspector::set_tab(gui, tab),
             Command::ExternalTab { name } => addons::tab::choose(gui, &name),
+            Command::TabFront { name, front } => addons::tab::set_front(gui, &name, front),
             Command::Width { side, width } => inspector::set_width(gui, side, width),
             Command::View { path, line } => inspector::show_file(gui, &path, line),
             Command::Commit { directory, hash } => show_commit(gui, &directory, hash),

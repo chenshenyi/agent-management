@@ -1,0 +1,187 @@
+// 右側欄的分頁列：常用的露在外面，其他收進「⋯」；哪些露出來由使用者在同一個小視窗裡選
+
+import { Inspector, TabEntry } from "state.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton, TabButton } from "../../controls/button.slint";
+import { Check } from "../../controls/check.slint";
+import { PopupCard } from "../../controls/popup/popup-card.slint";
+
+global TabIcons {
+    // 自己裝的分頁沒有圖示，共用清單的
+    public pure function of(id: string) -> image {
+        return id == "files" ? @image-url("../../icons/folder.svg")
+            : id == "search" ? @image-url("../../icons/search.svg")
+            : id == "git" ? @image-url("../../icons/git.svg")
+            : id == "github" ? @image-url("../../icons/pull-request.svg")
+            : id == "gitlab" ? @image-url("../../icons/merge.svg")
+            : id == "todo" ? @image-url("../../icons/todo.svg")
+            : id == "quick" ? @image-url("../../icons/play.svg")
+            : id == "heavy" ? @image-url("../../icons/layers.svg")
+            : id == "bookmarks" ? @image-url("../../icons/bookmark.svg")
+            : id == "memory" ? @image-url("../../icons/memory.svg")
+            : id == "approval" ? @image-url("../../icons/approval.svg")
+            : @image-url("../../icons/list.svg");
+    }
+}
+
+// 收起來的一個分頁：圖示、名稱、有幾項等著使用者
+component TuckedTab inherits Rectangle {
+    in property <TabEntry> tab;
+    in property <int> badge;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.badge > 0 ? @tr("{} ({} waiting for you)", root.tab.title, root.badge) : root.tab.title;
+    accessible-action-default => { root.clicked(); }
+    height: Theme.control-height;
+    border-radius: Theme.radius-small;
+    background: touch.has-hover ? Theme.hover : transparent;
+    HorizontalLayout {
+        padding-left: Theme.space-s;
+        padding-right: Theme.space-s;
+        spacing: Theme.space-s;
+        Icon {
+            icon: TabIcons.of(root.tab.id);
+            tint: Theme.icon;
+            size: 15px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.tab.title;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.badge > 0: Text {
+            text: root.badge;
+            color: Theme.badge;
+            font-size: Theme.font-small;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component TabStrip inherits HorizontalLayout {
+    spacing: 2px;
+    // 放不下時左右捲動，「⋯」固定在右端
+    area := Rectangle {
+        horizontal-stretch: 1;
+        // 不寫的話會被下面量寬度用的隱藏文字撐開，把右邊的按鈕擠出視窗
+        min-width: 0px;
+        // 放不下時沒選到的先只留圖示，再窄連選到的也是。
+        // 不能拿分頁列的實際寬度比（會互相依賴）：名稱的寬度另外量，因為每個語系不一樣長
+        property <int> count: Inspector.tabs.length;
+        all-names := Text {
+            visible: false;
+            font-size: Theme.font-small;
+            font-weight: 500;
+            text: Inspector.tab-names;
+        }
+        chosen-name := Text {
+            visible: false;
+            font-size: Theme.font-small;
+            font-weight: 500;
+            text: Inspector.tab-title;
+        }
+        // 名稱以外每個分頁佔 35px（圖示、邊距與間隔）
+        property <bool> tight: self.width < all-names.preferred-width + self.count * 36px;
+        property <bool> tightest: self.width < self.count * 26px + max(64px, chosen-name.preferred-width + 12px);
+        Flickable {
+            width: parent.width;
+            height: parent.height;
+            content-width: max(self.width, strip.preferred-width);
+            content-height: self.height;
+            strip := HorizontalLayout {
+                height: parent.height;
+                alignment: start;
+                spacing: area.tightest ? 0px : 2px;
+                for tab in Inspector.tabs: TabButton {
+                    icon: TabIcons.of(tab.id);
+                    text: tab.title;
+                    badge: tab.id == "approval" ? Inspector.approvals : 0;
+                    checked: Inspector.external-tab == tab.id;
+                    icon-only: self.checked ? area.tightest : area.tight;
+                    clicked => { Inspector.external-select(tab.id); }
+                }
+            }
+        }
+    }
+    if Inspector.all-tabs.length > 0: holder := Rectangle {
+        width: Theme.control-compact;
+        property <int> waiting: Inspector.approvals-tucked ? Inspector.approvals : 0;
+        more := IconButton {
+            icon: @image-url("../../icons/more.svg");
+            label: holder.waiting > 0 ? @tr("{} ({} waiting for you)", @tr("More tabs"), holder.waiting) : @tr("More tabs");
+            dot: holder.waiting > 0;
+            y: (parent.height - self.height) / 2;
+            clicked => {
+                // 沒有收起來的就直接給選
+                if (Inspector.tucked-tabs.length == 0) {
+                    chooser.show();
+                } else {
+                    popup.show();
+                }
+            }
+        }
+        // 靠右對齊，不伸到中間欄：網頁是原生的視圖，會蓋住小視窗
+        popup := PopupWindow {
+            x: parent.width - self.width;
+            y: more.y + more.height + 4px;
+            width: 220px;
+            close-policy: PopupClosePolicy.close-on-click-outside;
+            PopupCard {
+                VerticalLayout {
+                    padding: Theme.space-s;
+                    spacing: 2px;
+                    for tab in Inspector.tucked-tabs: TuckedTab {
+                        tab: tab;
+                        badge: tab.id == "approval" ? Inspector.approvals : 0;
+                        clicked => {
+                            popup.close();
+                            Inspector.external-select(tab.id);
+                        }
+                    }
+                    ActionButton {
+                        kind: ButtonStyle.ghost;
+                        text: @tr("Choose which to show…");
+                        clicked => {
+                            popup.close();
+                            chooser.show();
+                        }
+                    }
+                }
+            }
+        }
+        // 另開一個小視窗，不在選單裡換內容：開著的小視窗換成比較高的內容時，外框要到下一次重畫才跟上
+        chooser := PopupWindow {
+            x: parent.width - self.width;
+            y: more.y + more.height + 4px;
+            width: 220px;
+            close-policy: PopupClosePolicy.close-on-click-outside;
+            PopupCard {
+                VerticalLayout {
+                    padding: Theme.space-l;
+                    spacing: Theme.space-s;
+                    Text {
+                        text: @tr("Shown in the row");
+                        color: Theme.secondary;
+                        font-size: Theme.font-small;
+                        font-weight: 600;
+                    }
+                    for tab in Inspector.all-tabs: Check {
+                        height: 22px;
+                        text: tab.title;
+                        checked: tab.front;
+                        toggled(on) => { Inspector.tab-front(tab.id, on); }
+                    }
+                }
+            }
+        }
+    }
+}

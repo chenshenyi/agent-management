@@ -34,9 +34,11 @@ export struct ViewRow {
     kind: int,
 }
 
-export struct ExternalTab {
+// 右側欄的一個分頁；`front` 是使用者要它露在外面
+export struct TabEntry {
     id: string,
     title: string,
+    front: bool,
 }
 
 // 分頁列的右鍵選單項目、底部按鈕
@@ -114,8 +116,17 @@ export struct ExternalRow {
 }
 
 export global Inspector {
-    // 外部 plugin 的分頁：按鈕、目前開的那個（空的是內建分頁）與它交的內容
-    in property <[ExternalTab]> external-tabs;
+    // 選到的地方有的分頁（由 src/gui/addons/tab/bar.rs 填）：露在外面的、收進「⋯」的、全部
+    in property <[TabEntry]> tabs;
+    in property <[TabEntry]> tucked-tabs;
+    in property <[TabEntry]> all-tabs;
+    // 露在外面的名稱接在一起、目前這個的名稱：量寬度用
+    in property <string> tab-names;
+    in property <string> tab-title;
+    // 核可分頁收在「⋯」裡
+    in property <bool> approvals-tucked;
+    callback tab-front(string, bool);
+    // 目前開的分頁與它交的內容
     in-out property <string> external-tab;
     // 目前的資料夾有幾項等著使用者核可
     in property <int> approvals;
@@ -173,8 +184,7 @@ export global Inspector {
 
     // 選到的是不是 session（改動分頁只有 session 有）
     in property <bool> session;
-    // 選到的資料夾是不是 git repo、remote 在不在那一家（由 src/gui/addons/tab/place.rs 填）；不是就不顯示那些分頁
-    in property <bool> repository;
+    // 選到的資料夾的 remote 在不在那一家（由 src/gui/addons/tab/place.rs 填）
     in property <bool> on-github;
     in property <bool> on-gitlab;
 

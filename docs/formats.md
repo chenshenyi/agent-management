@@ -13,7 +13,7 @@
 `queue.json`、`queue.held`、`quiet`、`prompt.txt`、`pending.txt`、`plan.md`、`access.txt`）、`state`（`exit.json`、`seen`、`waiting.json`、`queue.lock`、`run.lock`、`holder.json`、`run.log`、`run.json`、`window`）、
 `cache`（`open.command`、`plugin/`、終端機腳本）。
 
-`state` 另有不屬於單一 session 的：`window.json`（版面）、`search.json`（搜尋分頁的條件：搜尋字、regex、大小寫、取代、進階、結果樹狀）、`window.lock`、`panel/`（給視窗的命令）、
+`state` 另有不屬於單一 session 的：`window.json`（版面；`tabs` 是使用者改過的分頁 → 要不要露在外面，沒列的照預設）、`search.json`（搜尋分頁的條件：搜尋字、regex、大小寫、取代、進階、結果樹狀）、`window.lock`、`panel/`（給視窗的命令）、
 `workspace.lock`、`quota.json`（最近一次查到的訂閱額度與查詢時間）、`migrated`（舊資料搬過的記號）、
 `attention.since`（空檔案，第一次用待處理總覽的時間；更早結束的不算「還沒看」）。
 

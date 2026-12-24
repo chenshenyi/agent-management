@@ -1,6 +1,7 @@
 //! 外部 plugin 的右側欄分頁：內容由 plugin 交（輸入框與一串列），主程式畫。點一列、改輸入框就再問一次；
 //! plugin 可以請主程式在中間欄打開分頁那個資料夾裡的檔案。現在有哪些分頁在 `place`。
 
+mod bar;
 mod place;
 
 use std::cell::{Cell, RefCell};
@@ -23,6 +24,7 @@ use super::{Done, host, installed, rows};
 use am_core::locale::tr;
 use am_forge::Forge;
 use am_plugin::{Method, Query, Response};
+pub use bar::{Choices, set_front};
 pub use place::{choose, found_hosts, look_up, relabel, settle};
 
 /// 打字停多久才問
@@ -62,6 +64,9 @@ pub struct State {
     fields_for: RefCell<Option<Key>>,
     /// 使用者選的分頁；選到的地方沒有它時，畫面上是別的
     pub wanted: RefCell<String>,
+    /// 選到的地方有哪些分頁，與使用者要哪些露在外面
+    offers: RefCell<Vec<bar::Offer>>,
+    pub choices: RefCell<Choices>,
     /// 查過的 repo（根目錄）的 remote 在哪幾家
     hosts: RefCell<BTreeMap<PathBuf, Vec<Forge>>>,
     /// 最近一次查好的；下一個 repo 還沒查好時先照它
@@ -94,6 +99,7 @@ pub fn select(gui: &Gui, name: &str) {
 fn show(gui: &Gui, name: &str) {
     if let Some(window) = gui.window.upgrade() {
         window.global::<Inspector<'_>>().set_external_tab(name.into());
+        bar::arrange(gui);
         refresh(gui, None, None);
     }
 }
@@ -394,6 +400,8 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     });
     let choosing = Rc::clone(gui);
     page.on_external_select(move |name| select(&choosing, &name));
+    let moving = Rc::clone(gui);
+    page.on_tab_front(move |name, front| set_front(&moving, &name, front));
     let typing = Rc::clone(gui);
     page.on_external_typed(move |text| {
         typing.addons.tab.input.replace(text.to_string());

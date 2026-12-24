@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use slint::ComponentHandle as _;
 
 use super::super::super::main::events::selected_session;
-use super::super::super::main::view::list;
-use super::super::super::ui::{ExternalTab, Inspector};
+use super::super::super::ui::Inspector;
 use super::super::super::{Gui, inspector};
 use super::super::{installed, market};
+use super::bar::{self, Choices, Offer};
 use super::{refresh, show};
 use crate::model::panel::Side;
 use am_core::locale::tr;
@@ -18,7 +18,7 @@ use am_forge::Forge;
 use am_market::external::Extension;
 
 /// 內建的分頁，照右側欄上的順序
-const BUILTIN_TABS: [&str; 12] = [
+pub(super) const BUILTIN_TABS: [&str; 12] = [
     "files",
     "search",
     "git",
@@ -62,12 +62,13 @@ impl Place {
     }
 }
 
-/// 要顯示哪個分頁：想看的在就是它，不在就用取代它的 plugin，再不然是第一個看得到的
-fn resolve(wanted: &str, offered: &[String], replacement: Option<String>) -> String {
-    if offered.iter().any(|one| one == wanted) {
+/// 要顯示哪個分頁：想看的在就是它，不在就用取代它的 plugin，再不然是第一個露在外面的，都收起來了就第一個
+fn resolve(wanted: &str, offered: &[Offer], choices: &Choices, replacement: Option<String>) -> String {
+    if offered.iter().any(|one| one.id == wanted) {
         return wanted.to_owned();
     }
-    replacement.or_else(|| offered.first().cloned()).unwrap_or_default()
+    let first = || offered.iter().find(|one| one.in_front(choices)).or_else(|| offered.first());
+    replacement.or_else(|| first().map(|one| one.id.clone())).unwrap_or_default()
 }
 
 fn top(gui: &Gui) -> Option<PathBuf> {
@@ -94,29 +95,42 @@ pub fn found_hosts(gui: &Gui, top: &Path, hosts: Vec<Forge>) {
     settle(gui);
 }
 
-/// 外部 plugin 的分頁按鈕
-fn external(gui: &Gui) -> Vec<ExternalTab> {
-    let context = gui.context.borrow();
-    let all = installed(gui);
-    all.iter()
-        .filter(|one| one.manifest.contributes.contains(&Extension::Tab) && market::active(&context, &all, one))
-        .map(|one| ExternalTab { id: one.manifest.name.as_str().into(), title: one.manifest.title.as_str().into() })
-        .collect()
+/// 現在看得到的分頁：內建的照順序在前，外部的在後
+fn offered(gui: &Gui, place: &Place) -> Vec<Offer> {
+    let builtin = BUILTIN_TABS.iter().filter(|name| gui.enabled(name) && place.suits(name));
+    builtin.map(|name| Offer::builtin(name)).chain(external(gui)).collect()
 }
 
-/// 現在看得到的分頁：內建的照順序在前，外部的在後
-fn offered(gui: &Gui, place: &Place, outside: &[ExternalTab]) -> Vec<String> {
-    let builtin = BUILTIN_TABS.iter().filter(|name| gui.enabled(name) && place.suits(name));
-    builtin.map(|name| (*name).to_owned()).chain(outside.iter().map(|one| one.id.to_string())).collect()
+/// 外部 plugin 的分頁
+fn external(gui: &Gui) -> Vec<Offer> {
+    let context = gui.context.borrow();
+    let all = installed(gui);
+    let tabs = all
+        .iter()
+        .filter(|one| one.manifest.contributes.contains(&Extension::Tab) && market::active(&context, &all, one));
+    tabs.map(|one| Offer {
+        id: one.manifest.name.clone(),
+        title: one.manifest.title.clone(),
+        replaces: one.manifest.replaces.clone(),
+    })
+    .collect()
+}
+
+/// 有沒有這個分頁；選到的地方用不到它也算
+pub(super) fn known(gui: &Gui, name: &str) -> Option<Offer> {
+    let builtin = BUILTIN_TABS.iter().filter(|id| gui.enabled(id)).map(|id| Offer::builtin(id));
+    builtin.chain(external(gui)).find(|one| one.id == name)
 }
 
 /// 停用的內建分頁由哪個 plugin 取代
-fn replacement(gui: &Gui, wanted: &str, offered: &[String]) -> Option<String> {
+fn replacement(gui: &Gui, wanted: &str, offered: &[Offer]) -> Option<String> {
     if gui.enabled(wanted) {
         return None;
     }
     let mut names = installed(gui).into_iter().map(|one| one.manifest);
-    names.find(|one| one.replaces.as_deref() == Some(wanted) && offered.contains(&one.name)).map(|one| one.name)
+    names
+        .find(|one| one.replaces.as_deref() == Some(wanted) && offered.iter().any(|tab| tab.id == one.name))
+        .map(|one| one.name)
 }
 
 /// 照選到的地方更新分頁按鈕；開著的分頁這裡沒有時換成別的（不會打開收著的側欄）。回傳有沒有換、內容重讀了
@@ -125,18 +139,18 @@ pub fn settle(gui: &Gui) -> bool {
         return false;
     };
     let place = place(gui);
-    let outside = external(gui);
-    let offered = offered(gui, &place, &outside);
+    let offered = offered(gui, &place);
     let page = window.global::<Inspector<'_>>();
-    page.set_repository(place.repository);
     page.set_on_github(place.suits("github"));
     page.set_on_gitlab(place.suits("gitlab"));
-    page.set_external_tabs(list(outside));
     let wanted = gui.addons.tab.wanted.borrow().clone();
-    let next = resolve(&wanted, &offered, replacement(gui, &wanted, &offered));
+    let next = resolve(&wanted, &offered, &gui.addons.tab.choices.borrow(), replacement(gui, &wanted, &offered));
+    gui.addons.tab.offers.replace(offered);
     let changed = next != page.get_external_tab().as_str();
     if changed {
         show(gui, &next);
+    } else {
+        bar::arrange(gui);
     }
     changed
 }
@@ -144,7 +158,7 @@ pub fn settle(gui: &Gui) -> bool {
 /// 命令列要切到某個分頁：這裡沒有就說明為什麼，畫面不動
 pub fn choose(gui: &Gui, name: &str) {
     let place = place(gui);
-    if offered(gui, &place, &external(gui)).iter().any(|one| one == name) {
+    if offered(gui, &place).iter().any(|one| one.id == name) {
         return super::select(gui, name);
     }
     let unknown = top(gui).is_some_and(|top| !gui.addons.tab.hosts.borrow().contains_key(&top));
@@ -182,7 +196,7 @@ pub fn look_up(gui: &Gui, again: bool) {
 
 #[cfg(test)]
 mod tests {
-    use super::{BUILTIN_TABS, Place, resolve};
+    use super::{BUILTIN_TABS, Choices, Offer, Place, resolve};
     use am_forge::Forge;
 
     fn tabs(repository: bool, session: bool, hosts: &[Forge]) -> Vec<String> {
@@ -206,11 +220,17 @@ mod tests {
 
     #[test]
     fn the_wanted_tab_comes_back_where_it_exists() {
-        let (plain, repository) = (tabs(false, false, &[]), tabs(true, false, &[Forge::GitHub]));
-        assert_eq!(resolve("github", &repository, None), "github");
-        assert_eq!(resolve("github", &plain, None), "files");
-        assert_eq!(resolve("github", &repository, None), "github");
-        assert_eq!(resolve("git", &plain, Some("other".to_owned())), "other");
-        assert_eq!(resolve("git", &[], None), "");
+        let offers = |names: Vec<String>| names.iter().map(|one| Offer::builtin(one)).collect::<Vec<_>>();
+        let (plain, repository) = (offers(tabs(false, false, &[])), offers(tabs(true, false, &[Forge::GitHub])));
+        let choices = Choices::new();
+        assert_eq!(resolve("github", &repository, &choices, None), "github");
+        assert_eq!(resolve("github", &plain, &choices, None), "files");
+        assert_eq!(resolve("git", &plain, &choices, Some("other".to_owned())), "other");
+        assert_eq!(resolve("git", &[], &choices, None), "");
+        // 換成露在外面的；全部收起來了還是要有一個
+        let mut hidden = Choices::from([("files".to_owned(), false)]);
+        assert_eq!(resolve("git", &plain, &hidden, None), "search");
+        hidden.extend(plain.iter().map(|one| (one.id.clone(), false)));
+        assert_eq!(resolve("git", &plain, &hidden, None), "files");
     }
 }

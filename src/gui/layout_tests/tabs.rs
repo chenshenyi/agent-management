@@ -1,20 +1,63 @@
-//! 右側欄的分頁列：內建分頁全開時，預設寬度與最窄都看得到每一個。
+//! 右側欄的分頁列：露在外面的都看得到，收起來的在「⋯」裡，放不下時「⋯」與收合按鈕照樣點得到。
+
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use i_slint_backend_testing::ElementHandle;
-use slint::{ComponentHandle as _, LogicalSize};
+use slint::platform::update_timers_and_animations;
+use slint::{ComponentHandle as _, LogicalSize, ModelRc, VecModel};
 
 use super::{HIT, window};
-use crate::gui::ui::{AppWindow, Features, Inspector};
+use crate::gui::ui::{AppWindow, Inspector, TabEntry};
 
-/// 每個分頁都在收合按鈕左邊、點得到；回傳有幾個帶名稱
-fn named(window: &AppWindow, width: f32, tabs: usize) -> usize {
+pub(super) const FRONT: [(&str, &str); 6] = [
+    ("files", "Files"),
+    ("search", "Search"),
+    ("git", "Git"),
+    ("github", "GitHub"),
+    ("todo", "To-do"),
+    ("approval", "Approvals"),
+];
+const TUCKED: [(&str, &str); 5] = [
+    ("quick", "Commands"),
+    ("heavy", "Queue"),
+    ("bookmarks", "Bookmarks"),
+    ("memory", "Memory"),
+    ("snapshots", "Changes"),
+];
+
+/// 照 `src/gui/addons/tab/bar.rs` 填分頁列
+pub(super) fn fill(window: &AppWindow, front: &[(&str, &str)], tucked: &[(&str, &str)], current: &str) {
+    let entries = |tabs: &[(&str, &str)], shown: bool| {
+        tabs.iter()
+            .map(|(id, name)| TabEntry { id: (*id).into(), title: (*name).into(), front: shown })
+            .collect::<Vec<_>>()
+    };
+    let model = |all: Vec<TabEntry>| ModelRc::new(VecModel::from(all));
+    let inspector = window.global::<Inspector<'_>>();
+    let title = front.iter().find(|(id, _)| *id == current).map_or("", |(_, name)| name);
+    inspector.set_tabs(model(entries(front, true)));
+    inspector.set_tucked_tabs(model(entries(tucked, false)));
+    inspector.set_all_tabs(model([entries(front, true), entries(tucked, false)].concat()));
+    inspector.set_tab_names(front.iter().map(|(_, name)| *name).collect::<String>().into());
+    inspector.set_tab_title(title.into());
+    inspector.set_approvals_tucked(tucked.iter().any(|(id, _)| *id == "approval"));
+    inspector.set_external_tab(current.into());
+}
+
+fn labelled(window: &AppWindow, label: &str) -> ElementHandle {
+    ElementHandle::find_by_accessible_label(window, label).last().unwrap_or_else(|| panic!("no {label}"))
+}
+
+/// 每個分頁都在「⋯」左邊、點得到；回傳有幾個帶名稱
+fn named(window: &AppWindow, width: f32) -> usize {
     window.global::<Inspector<'_>>().set_right_width(width);
-    let toggle = ElementHandle::find_by_accessible_label(window, "Collapse right sidebar").last().unwrap();
-    let edge = toggle.absolute_position().x;
+    let edge = labelled(window, "More tabs").absolute_position().x;
+    let toggle = labelled(window, "Collapse right sidebar");
     let right = window.window().size().to_logical(window.window().scale_factor()).width;
-    assert!(edge + toggle.size().width <= right, "the collapse button leaves the window in a pane of {width}");
+    assert!(edge + HIT <= toggle.absolute_position().x, "{width}");
+    assert!(toggle.absolute_position().x + toggle.size().width <= right, "{width}");
     let found: Vec<_> = ElementHandle::find_by_element_type_name(window, "TabButton").collect();
-    assert_eq!(found.len(), tabs, "{width}");
     for tab in &found {
         let end = tab.absolute_position().x + tab.size().width;
         let label = tab.accessible_label();
@@ -23,45 +66,76 @@ fn named(window: &AppWindow, width: f32, tabs: usize) -> usize {
     found.iter().filter(|tab| !tab.query_descendants().match_inherits("Text").find_all().is_empty()).count()
 }
 
-#[test]
-fn every_built_in_tab_is_visible_without_scrolling() {
+fn dots(element: &ElementHandle) -> usize {
+    element.query_descendants().match_inherits("Dot").find_all().len()
+}
+
+fn wide() -> AppWindow {
     let window = window();
     window.window().set_size(LogicalSize::new(1800.0, 800.0));
-    let features = window.global::<Features<'_>>();
-    features.set_files(true);
-    features.set_search(true);
-    features.set_git(true);
-    features.set_todo(true);
-    features.set_quick(true);
-    features.set_heavy(true);
-    features.set_bookmarks(true);
-    features.set_memory(true);
-    features.set_github(true);
-    features.set_gitlab(true);
-    features.set_snapshots(true);
-    features.set_approval(false);
-    let inspector = window.global::<Inspector<'_>>();
-    inspector.set_right_open(true);
-    inspector.set_external_tab("git".into());
-    // 不是 git repo：跟 git 有關的都不在；是 repo 但 remote 不在 GitHub、GitLab：只多 Git 與改動
-    inspector.set_session(true);
-    assert_eq!(named(&window, 1000.0, 7), 7);
-    inspector.set_repository(true);
-    assert_eq!(named(&window, 1000.0, 9), 9);
-    inspector.set_on_github(true);
-    assert_eq!(named(&window, 1100.0, 10), 10);
-    inspector.set_on_gitlab(true);
-    features.set_approval(true);
-    inspector.set_approvals(3);
-    // 沒選到的只留圖示；選到的名稱放得下才顯示，不能把別的擠出去（位置在 `named` 裡檢查）
-    // 最窄時放得下 11 個；同時有 GitHub 與 GitLab remote 的 repo 才會有 12 個，那時左右捲
-    for (width, chosen, tabs, names) in [(450.0, "git", 12, 1), (304.0, "approval", 11, 0)] {
-        inspector.set_on_gitlab(tabs == 12);
-        inspector.set_external_tab(chosen.into());
-        assert_eq!(named(&window, width, tabs), names, "{chosen} in a pane of {width}");
+    window.global::<Inspector<'_>>().set_right_open(true);
+    window
+}
+
+#[test]
+fn the_tabs_in_the_row_fit_and_the_rest_is_one_click_away() {
+    let window = wide();
+    fill(&window, &FRONT, &TUCKED, "git");
+    // 放得下時全部有名稱；預設寬度與最窄時只有選到的有
+    for (width, names) in [(640.0, 6), (360.0, 1), (304.0, 1)] {
+        assert_eq!(named(&window, width), names, "{width}");
     }
-    assert_eq!(ElementHandle::find_by_accessible_label(&window, "Approvals (3 waiting for you)").count(), 1);
-    let dots = |tab: &ElementHandle| tab.query_descendants().match_inherits("Dot").find_all().len();
-    let marked = ElementHandle::find_by_element_type_name(&window, "TabButton").filter(|tab| dots(tab) == 1).count();
-    assert_eq!(marked, 1, "only the tab with something waiting has a dot");
+    // 從「⋯」打開的多一個
+    let visiting = [&FRONT[..], &[("bookmarks", "Bookmarks")]].concat();
+    fill(&window, &visiting, &TUCKED, "bookmarks");
+    // 最窄時名稱放不下，只剩圖示
+    for (width, names) in [(360.0, 1), (304.0, 0)] {
+        assert_eq!(named(&window, width), names, "{width}");
+    }
+
+    // 全部都露出來也不會把「⋯」擠掉（分頁本身左右捲）
+    fill(&window, &[&FRONT[..], &TUCKED[..], &[("gitlab", "GitLab")]].concat(), &[], "git");
+    named(&window, 450.0);
+    window.global::<Inspector<'_>>().set_right_width(304.0);
+    let more = labelled(&window, "More tabs");
+    assert!(more.absolute_position().x + HIT <= labelled(&window, "Collapse right sidebar").absolute_position().x);
+}
+
+#[test]
+fn something_waiting_is_marked_once_where_it_can_be_opened() {
+    let window = wide();
+    let inspector = window.global::<Inspector<'_>>();
+    inspector.set_approvals(3);
+    fill(&window, &FRONT, &TUCKED, "git");
+    assert_eq!(dots(&labelled(&window, "Approvals (3 waiting for you)")), 1);
+    assert_eq!(dots(&labelled(&window, "More tabs")), 0);
+    fill(&window, &FRONT[..5], &[&TUCKED[..], &FRONT[5..]].concat(), "git");
+    assert_eq!(dots(&labelled(&window, "More tabs (3 waiting for you)")), 1);
+    let tabs: Vec<_> = ElementHandle::find_by_element_type_name(&window, "TabButton").collect();
+    assert_eq!((tabs.len(), tabs.iter().map(dots).sum::<usize>()), (5, 0));
+}
+
+#[test]
+fn a_tucked_tab_opens_from_the_menu_and_can_be_put_in_the_row() {
+    let window = wide();
+    fill(&window, &FRONT, &TUCKED, "git");
+    let done = Rc::new(RefCell::new(Vec::new()));
+    let inspector = window.global::<Inspector<'_>>();
+    let opened = Rc::clone(&done);
+    inspector.on_external_select(move |id| opened.borrow_mut().push(id.to_string()));
+    let changed = Rc::clone(&done);
+    inspector.on_tab_front(move |id, front| changed.borrow_mut().push(format!("{id} {front}")));
+    let press = |label: &str| {
+        // 裡面的文字也叫這個名字，外層的先找到
+        ElementHandle::find_by_accessible_label(&window, label).next().unwrap().invoke_accessible_default_action();
+        update_timers_and_animations();
+    };
+    press("More tabs");
+    press("Memory");
+    assert_eq!(ElementHandle::find_by_accessible_label(&window, "Memory").count(), 0, "選了就關掉");
+    press("More tabs");
+    press("Choose which to show…");
+    press("Queue");
+    press("Memory");
+    assert_eq!(*done.borrow(), ["memory", "heavy true", "memory true"]);
 }
