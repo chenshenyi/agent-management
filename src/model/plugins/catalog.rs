@@ -72,8 +72,6 @@ pub const PLUGINS: [Plugin; 51] = [
             "src/actions/conversation/plan.rs",
             "src/cli/conversation.rs",
             "crates/features/chat/src/rules.rs",
-            "src/gui/main/conversation/insight.rs",
-            "ui/pages/conversation/insight.slint",
             "ui/pages/conversation/ask.slint",
             "ui/pages/conversation/model.slint",
         ],
