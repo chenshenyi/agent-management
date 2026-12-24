@@ -14,8 +14,7 @@ export struct SettingRow {
     loaded: string,
     // 按了「預設」，等著存
     reset: bool,
-    // 在哪個分頁、屬於哪個 plugin；是不是那個 plugin 的第一列（上面不畫分隔線）
-    section: string,
+    // 屬於哪個 plugin；是不是那個 plugin 的第一列（上面不畫分隔線）
     plugin: string,
     // 在那一頁的哪個小節（一個小節一張卡片）；是不是它的第一列
     part: string,
@@ -46,7 +45,6 @@ export struct LayerCell {
 }
 
 export struct LayerRow {
-    key: string,
     label: string,
     // 屬於哪個分頁（`PageRow.id`）
     section: string,

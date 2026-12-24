@@ -39,7 +39,6 @@ pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
         let cells: Vec<LayerCell> =
             cells.iter().map(|cell| LayerCell { text: text(&cell.values).into(), own: cell.own }).collect();
         Some(LayerRow {
-            key: key.as_str().into(),
             label: setting.label.tr().into(),
             section: setting.section.page().into(),
             cells: ModelRc::from(cells.as_slice()),

@@ -134,7 +134,6 @@ fn the_buttons_of_a_setting_stay_inside_the_card() {
             label: "Plain text files".into(),
             help: help.into(),
             kind: 3,
-            section: "open".into(),
             part: "open".into(),
             reset,
             own: true,
@@ -215,7 +214,6 @@ fn a_found_setting_is_scrolled_into_view() {
     let row = |index: usize| SettingRow {
         key: format!("key{index}").into(),
         text: format!("value {index}").into(),
-        section: "run".into(),
         part: "model".into(),
         ..SettingRow::default()
     };

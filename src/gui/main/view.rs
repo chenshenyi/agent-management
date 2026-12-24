@@ -103,7 +103,6 @@ fn detail(shown: Shown) -> Detail {
     let Shown { session, state, log, model, effort, styles, plan, held, ask, .. } = shown;
     let mut detail = Detail {
         id: session.id.as_str().into(),
-        title: session.title.as_str().into(),
         state: if matches!(state, State::Idle | State::Running | State::Done) { "" } else { state.label() }.into(),
         idle: state == State::Idle,
         model: model.into(),

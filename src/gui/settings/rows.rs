@@ -85,7 +85,6 @@ pub fn all(found: &Resolved, folder: Option<&Path>, home: &Path) -> Vec<SettingR
     let mut plugins = BTreeSet::new();
     let rows = SETTINGS.iter().map(|one| {
         let mut row = row(config, one.key, home);
-        row.section = one.section.page().into();
         row.plugin = one.plugin.into();
         row.part = one.part().into();
         row.first_in_part = parts.insert(one.part());

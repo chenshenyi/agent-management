@@ -17,7 +17,6 @@ pub fn apply(gui: &Gui) {
         ($($id:literal => $set:ident),+ $(,)?) => { $(features.$set(gui.enabled($id));)+ };
     }
     show! {
-        "ai-commit" => set_ai_commit,
         "past" => set_past,
         "quote" => set_quote,
         "markdown" => set_markdown,
