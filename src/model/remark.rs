@@ -191,31 +191,15 @@ pub fn find<'all>(all: &'all mut [Remark], prefix: &str) -> Outcome<&'all mut Re
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct RemarkFile {
-    path: PathBuf,
-    lock: PathBuf,
-}
-
-impl RemarkFile {
-    pub const fn new(path: PathBuf, lock: PathBuf) -> Self {
-        Self { path, lock }
-    }
-
-    pub fn load(&self) -> Outcome<Remarks> {
-        file::load(&self.path)
-    }
-
-    pub fn update(&self, change: impl FnOnce(&mut Remarks) -> Outcome) -> Outcome {
-        file::update(&self.path, &self.lock, |all: &mut Remarks| {
-            all.version = VERSION;
-            change(all)?;
-            all.folders.retain(|_, remarks| !remarks.is_empty());
-            all.requests.retain(|_, remarks| !remarks.is_empty());
-            Ok(())
-        })
+impl file::Content for Remarks {
+    fn settle(&mut self) {
+        self.version = VERSION;
+        self.folders.retain(|_, remarks| !remarks.is_empty());
+        self.requests.retain(|_, remarks| !remarks.is_empty());
     }
 }
+
+pub type RemarkFile = file::Stored<Remarks>;
 
 #[cfg(test)]
 mod tests {

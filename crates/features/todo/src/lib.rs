@@ -103,10 +103,6 @@ impl Todos {
     pub fn items(&mut self, directory: &Path) -> &mut Vec<Item> {
         self.lists.entry(directory.to_path_buf()).or_default()
     }
-
-    pub fn tidy(&mut self) {
-        self.lists.retain(|_, items| !items.is_empty());
-    }
 }
 
 /// 待辦的篩選：類型（選了幾個是任一個）與完成與否（不指定是都要）
@@ -214,40 +210,14 @@ pub fn find<'items>(items: &'items mut [Item], prefix: &str) -> Result<&'items m
     }
 }
 
-/// `todos.json`
-#[derive(Debug, Clone)]
-pub struct TodoFile {
-    path: PathBuf,
-    lock: PathBuf,
-}
-
-impl TodoFile {
-    #[must_use]
-    pub const fn new(path: PathBuf, lock: PathBuf) -> Self {
-        Self { path, lock }
-    }
-
-    /// # Errors
-    ///
-    /// 讀不到或解析不了待辦檔。
-    pub fn load(&self) -> Outcome<Todos> {
-        file::load(&self.path)
-    }
-
-    /// 讀、改、寫整段持有鎖，視窗與命令列同時改不會互相蓋掉
-    ///
-    /// # Errors
-    ///
-    /// 上鎖、讀寫待辦檔失敗，或 `change` 回傳錯誤。
-    pub fn update(&self, change: impl FnOnce(&mut Todos) -> Outcome) -> Outcome {
-        file::update(&self.path, &self.lock, |todos: &mut Todos| {
-            change(todos)?;
-            todos.tidy();
-            todos.version = VERSION;
-            Ok(())
-        })
+impl file::Content for Todos {
+    fn settle(&mut self) {
+        self.version = VERSION;
+        self.lists.retain(|_, items| !items.is_empty());
     }
 }
+
+pub type TodoFile = file::Stored<Todos>;
 
 #[cfg(test)]
 mod tests {

@@ -4,6 +4,7 @@
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read as _, Write as _};
 use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt};
+use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -176,6 +177,52 @@ pub fn update<T: DeserializeOwned + Default + Serialize>(
     let mut content = load(path)?;
     change(&mut content)?;
     write(path, &content)
+}
+
+/// 存成一個 JSON 檔的內容
+pub trait Content: Default + DeserializeOwned + Serialize {
+    /// 存檔前整理：填格式版本、拿掉空的
+    fn settle(&mut self);
+}
+
+/// 視窗與命令列都會改的一個檔案與它的鎖
+#[derive(Debug, Clone)]
+pub struct Stored<T> {
+    path: PathBuf,
+    lock: PathBuf,
+    content: PhantomData<T>,
+}
+
+impl<T: Content> Stored<T> {
+    #[must_use]
+    pub const fn new(path: PathBuf, lock: PathBuf) -> Self {
+        Self { path, lock, content: PhantomData }
+    }
+
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// # Errors
+    ///
+    /// 讀不到或解析不了。
+    pub fn load(&self) -> Outcome<T> {
+        load(&self.path)
+    }
+
+    /// 讀、改、寫整段持有鎖，兩邊同時改不會互相蓋掉
+    ///
+    /// # Errors
+    ///
+    /// 上鎖、讀寫失敗，或 `change` 回傳錯誤（那時檔案不動）。
+    pub fn update(&self, change: impl FnOnce(&mut T) -> Outcome) -> Outcome {
+        update(&self.path, &self.lock, |content: &mut T| {
+            change(content)?;
+            content.settle();
+            Ok(())
+        })
+    }
 }
 
 #[cfg(test)]

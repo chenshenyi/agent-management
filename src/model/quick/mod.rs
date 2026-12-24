@@ -211,28 +211,13 @@ impl Quicks {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct QuickFile {
-    path: PathBuf,
-    lock: PathBuf,
-}
-
-impl QuickFile {
-    pub const fn new(path: PathBuf, lock: PathBuf) -> Self {
-        Self { path, lock }
-    }
-
-    pub fn load(&self) -> Outcome<Quicks> {
-        file::load(&self.path)
-    }
-
-    pub fn update(&self, change: impl FnOnce(&mut Quicks) -> Outcome) -> Outcome {
-        file::update(&self.path, &self.lock, |quicks: &mut Quicks| {
-            quicks.version = VERSION;
-            change(quicks)
-        })
+impl file::Content for Quicks {
+    fn settle(&mut self) {
+        self.version = VERSION;
     }
 }
+
+pub type QuickFile = file::Stored<Quicks>;
 
 #[cfg(test)]
 mod tests {

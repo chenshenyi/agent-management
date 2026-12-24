@@ -246,24 +246,28 @@ impl Approvals {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct ApprovalFile {
-    path: PathBuf,
-    lock: PathBuf,
+impl file::Content for Approvals {
+    fn settle(&mut self) {
+        self.version = VERSION;
+    }
 }
+
+/// `approvals.json`，與附的圖片
+#[derive(Debug, Clone)]
+pub struct ApprovalFile(file::Stored<Approvals>);
 
 impl ApprovalFile {
     pub const fn new(path: PathBuf, lock: PathBuf) -> Self {
-        Self { path, lock }
+        Self(file::Stored::new(path, lock))
     }
 
     pub fn path(&self) -> &Path {
-        &self.path
+        self.0.path()
     }
 
     /// 這一項附的圖片放哪裡；項目從清單拿掉時一起刪
     pub fn image_folder(&self, id: &str) -> PathBuf {
-        self.path.with_file_name("approval-images").join(id)
+        self.path().with_file_name("approval-images").join(id)
     }
 
     /// 附的圖片的完整位置
@@ -273,13 +277,12 @@ impl ApprovalFile {
     }
 
     pub fn load(&self) -> Outcome<Approvals> {
-        file::load(&self.path)
+        self.0.load()
     }
 
     pub fn update(&self, change: impl FnOnce(&mut Approvals) -> Outcome) -> Outcome {
         let mut gone = BTreeSet::new();
-        file::update(&self.path, &self.lock, |all: &mut Approvals| {
-            all.version = VERSION;
+        self.0.update(|all| {
             gone = all.with_images();
             change(all)?;
             all.trim();
