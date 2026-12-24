@@ -104,8 +104,8 @@ fn a_marketplace_split_into_several_repos_stays_one_for_the_user() {
     assert_eq!(names()[1], ("am-side".to_owned(), at(&moved.join("side"))));
     // 旁邊的抓不到：說得出是哪一個，原本的還在
     fs::rename(moved.join("side"), root.path().join("away")).unwrap();
-    let (updated, problem) = call(&["extension", "marketplace", "update", "am-plugins"]);
-    assert!(!updated && problem.contains("side: "), "{problem}");
+    let (updated, reason) = call(&["extension", "marketplace", "update", "am-plugins"]);
+    assert!(!updated && reason.contains("side: "), "{reason}");
     assert_eq!(names().len(), 2);
     // 移除主市集時一起走，裝好的不動
     works(&["extension", "marketplace", "remove", "am-plugins"]);

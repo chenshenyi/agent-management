@@ -159,7 +159,7 @@ pub fn add(context: &Context, source: &str) -> Outcome<String> {
     }
     adopt(context, &name)?;
     // 跟著別的市集來的，再加一次還是跟著它
-    let from = known.iter().find(|one| one.name == name).map(|one| one.from.clone()).unwrap_or_default();
+    let from = known.iter().find(|one| one.name == name).map_or_else(String::new, |one| one.from.clone());
     known.retain(|one| one.name != name);
     known.push(Known { name: name.clone(), url, from });
     write(&known_file(context), &known)?;
@@ -215,7 +215,7 @@ pub fn remove(context: &Context, market: &str) -> Outcome {
     };
     family::refuse_member(one)?;
     let leaving = family::members(&known, market);
-    known.retain(|one| !leaving.contains(&one.name));
+    known.retain(|left| !leaving.contains(&left.name));
     write(&known_file(context), &known)?;
     leaving.iter().try_for_each(|name| remove_directory(&clones(context).join(name)))
 }
