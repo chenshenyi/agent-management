@@ -7,7 +7,7 @@ use i_slint_backend_testing::ElementHandle;
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
 use super::window;
-use crate::gui::ui::{CommentRow, Comments, Inspector, ViewRow};
+use crate::gui::ui::{CommentRow, Comments, Features, Inspector, ViewRow};
 
 #[test]
 fn a_line_number_starts_a_comment_and_its_card_follows_the_line() {
@@ -38,4 +38,14 @@ fn a_line_number_starts_a_comment_and_its_card_follows_the_line() {
     let send = find("Send to agent").unwrap();
     assert!(send.absolute_position().y + send.size().height < window.window().size().to_logical(1.0).height);
     assert!(find("Comment on line 1").is_some());
+
+    // 別人的 MR：只能送出 review；移除那個 extension 之後兩個都沒有
+    page.set_reviewing(true);
+    page.set_to_agent(false);
+    let features = window.global::<Features<'_>>();
+    features.set_approval(true);
+    features.set_review(true);
+    assert!(find("Submit review…").is_some() && find("Send to agent").is_none());
+    features.set_review(false);
+    assert!(find("Submit review…").is_none());
 }

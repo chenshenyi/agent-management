@@ -257,10 +257,9 @@ export component CommentPanel inherits VerticalLayout {
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                 }
-                // 別人的 MR 沒有 agent 可以改，主要的出口是送出 review
+                // 別人的 MR 沒有 agent 可以改，出口是送出 review；主要的那一顆在「改動」分頁上
                 if !Comments.to-agent && Features.approval && Features.review: ActionButton {
                     text: @tr("Submit review…");
-                    kind: ButtonStyle.primary;
                     clicked => { Comments.review(); }
                 }
                 if Comments.to-agent: ActionButton {
