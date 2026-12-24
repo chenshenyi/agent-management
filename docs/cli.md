@@ -19,7 +19,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]` | `{branch, mr: {number, state, url}｜null}` |
 | 側欄卡片分支的 ↑↓（跟上游差幾個 commit） | `git tracking [--dir]` | `{branch, ahead, behind}`（沒有上游是 null） |
 | 側欄（搜尋框與篩選按鈕） | `tree [--filter <文字>] [--only repos｜sessions｜todo｜todo:<類型>｜plugin:<名稱>]…`（可重複；待辦的幾項、extension 的幾項各自「任一項符合」，不同組之間「都要符合」）；`ui filter [條件…]` 換視窗裡選的篩選 | `{nodes: [{kind, label, path, depth, tag, id, state}], errors}` |
-| 快速跳轉（Cmd+K 找資料夾、repo、worktree、session；Cmd+P 找選到的資料夾裡的檔案） | `jump <字>…`、`jump <字>… --files [--dir]`；打開視窗裡的是 `ui jump places｜files` | `[{kind, target, title, in}]`（`target` 是路徑或 session id）；`--files` 是路徑陣列 |
+| 快速跳轉（側欄搜尋框旁的「⋯」也有；Cmd+K 找資料夾、repo、worktree、session；Cmd+P 找選到的資料夾裡的檔案） | `jump <字>…`、`jump <字>… --files [--dir]`；打開視窗裡的是 `ui jump places｜files` | `[{kind, target, title, in}]`（`target` 是路徑或 session id）；`--files` 是路徑陣列 |
 | 搜尋對話（Shift+Cmd+F） | `chats <文字> [-n <筆數>]`；打開視窗裡的是 `ui jump chats` | `{chats: [{id, directory, title, turn, who, modified, before, found, after}], truncated}`（`turn` 從 1 起；`who` 是 `user`、`agent`） |
 | 開 session | `new [任務] --dir <資料夾> [--title] [--terminal] [--attach <檔案>…]` | `{id, directory, launch}` |
 | session 頁 | `list`、`show <id>`、`show <id> --turns｜--turn <N>`（每一問與回覆：`[{turn, at, question, replies}]`） | `{id, title, state, directory, created_at}`；`show` 另有 `last_reply`（對話裡最後一則 AI 回覆）、`log` |
@@ -81,7 +81,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | Git 分頁的「推送」「拉取」；拉取停在衝突時的「繼續 rebase」「放棄合併…」 | `git push [--dir]`、`git pull [--continue｜--abort] [--dir]` | `{message}` |
 | Git 歷史／看一個 commit | `git log [-n 筆數]`、`git show <hash> [--file 路徑]`、`git files <hash>` | `log`：`[{hash, author, when, refs, subject}]`；`files`：`[{path, original, status}]` |
 | AI 產生 commit message | `git message`（只印出來） | `{message}` |
-| 在中間欄看 commit、切換顯示 | `ui commit <hash>`、`ui search-view list｜tree`、`ui changes-view list｜tree`、`ui section changes｜history｜conflicts｜staged｜unstaged [--collapse]`（`changes` 是衝突、已暫存、改動三區）、`ui split <百分比>`、`ui display branch｜agent｜mr [--hide]`、`ui wrap [--off]` | |
+| 在中間欄看 commit、切換顯示 | `ui commit <hash>`、`ui search-view list｜tree`、`ui changes-view list｜tree`、`ui section changes｜history｜conflicts｜staged｜unstaged [--collapse]`（`changes` 是衝突、已暫存、改動三區）、`ui split <百分比>`、`ui display branch｜agent｜mr [--hide]`、`ui single [--off]`（一次只看一個檔案）、`ui wrap [--off]` | |
 | 除錯用的點選標記（Cmd+Option+D） | `ui pick [--off]` | |
 | 點選標記卡片的「送出」：送給本程式 repo 第一個 worktree 最上面的 session | `report <文字>` | `{id, title}` |
 | 用 App 開啟檔案 | `open-file <路徑>` | |
