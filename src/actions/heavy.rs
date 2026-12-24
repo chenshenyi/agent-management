@@ -5,7 +5,6 @@
 
 use std::env;
 use std::fs;
-use std::io::Write as _;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -16,7 +15,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::background::runner;
+use super::background::runner::{self, LOCK, RESULT};
 use super::{Context, executable};
 use crate::model::background::{End, State};
 use crate::model::heavy::{Board, Entry, Origin, Rules};
@@ -35,12 +34,8 @@ const COMMAND: &str = "command.json";
 /// 還沒有行程照顧時的名字；清單不看它，才不會被當成中斷
 const UNATTENDED: &str = "command.partial";
 const LOG: &str = "output.log";
-/// 照顧它的行程持有
-const LOCK: &str = "run.lock";
 /// 輪到時建立，修改時間就是開始時間
 const STARTED: &str = "started";
-/// 修改時間就是結束時間
-const RESULT: &str = "result.json";
 /// 有這個檔就停下來
 const STOP: &str = "stop";
 
@@ -84,12 +79,7 @@ fn folders(context: &Context) -> Vec<PathBuf> {
 }
 
 fn state(folder: &Path) -> State {
-    // 先看鎖再看結果：反過來的話，剛好在中間結束會被當成中斷
-    if runner::attended(&folder.join(LOCK)) {
-        return if folder.join(STARTED).exists() { State::Running } else { State::Waiting };
-    }
-    let result = fs::read(folder.join(RESULT)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    result.map_or(State::Interrupted, State::Ended)
+    runner::state(folder, || !folder.join(STARTED).exists())
 }
 
 fn read(folder: &Path) -> Option<Entry> {
@@ -299,14 +289,11 @@ pub fn keep(context: &Context, name: &str, detached: bool) -> Outcome {
     if !turn.wait(&[&stop])? {
         return Ok(());
     }
-    let mut log = runner::open_log(&turn.folder.join(LOG))?;
+    let log = runner::open_log(&turn.folder.join(LOG))?;
     let entry = read(&turn.folder).ok_or_else(|| missing(&turn.code()))?;
     let mut command = Command::new("/bin/sh");
     command.args(["-c", &entry.command]).current_dir(&entry.directory).env(TURN_ENV, &entry.code);
-    let end = runner::run(command, &log, None, &[&stop]).unwrap_or_else(|problem| {
-        drop(writeln!(log, "{problem}"));
-        End::Exit(127)
-    });
+    let end = runner::ended(runner::run(command, &log, None, &[&stop]), &log);
     turn.finish(end)
 }
 
