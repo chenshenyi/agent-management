@@ -217,40 +217,49 @@ pub fn dispatch(context: &Context, session: &Session, prompt: &str, attachments:
     queue::submit(context, session, message)
 }
 
+/// 送出一則：信任過的資料夾在背景執行，否則在終端機開。會拒絕的先看完才動手，拒絕時什麼都沒改
 fn send_now(context: &Context, session: &Session, prompt: &str, attachments: &[PathBuf]) -> Outcome<Launch> {
     let files = checked_attachments(attachments)?;
+    let words = claude::with_attachments(prompt, &files);
+    let background = trusted(context, &session.directory);
+    if background {
+        run::ready(context, session)?;
+    } else {
+        open::ready(context, session, false)?;
+    }
     let directories: Vec<PathBuf> = files.iter().filter_map(|file| file.parent().map(Path::to_path_buf)).collect();
     context.store.set_access(&session.id, &directories)?;
     super::snapshot::take(context, session, prompt);
-    let titled = prompt;
-    let prompt = &claude::with_attachments(prompt, &files);
     if [UNTITLED.tr(), UNTITLED.source()].contains(&session.title.as_str())
-        && let Some(title) = first_line(titled)
+        && let Some(title) = first_line(prompt)
     {
         context.store.save(&Session { title, ..session.clone() })?;
     }
-    if trusted(context, &session.directory) {
-        run::start(context, session, prompt)?;
+    if background {
+        run::start(context, session, &words)?;
         return Ok(Launch::Background);
     }
-    view(context, session, prompt, &[])?;
+    hand_over(context, session, &words)?;
     Ok(Launch::Untrusted)
+}
+
+/// 開終端機並讓它帶上 `words`；先過了 [`open::ready`]
+fn hand_over(context: &Context, session: &Session, words: &str) -> Outcome {
+    context.store.clear_outcome(&session.id)?;
+    context.store.set_pending(&session.id, Some(words))?;
+    open::start(context, session)
 }
 
 /// 直接在終端機開；`prompt` 有內容就當第一句話，`attachments` 接在後面
 pub fn view(context: &Context, session: &Session, prompt: &str, attachments: &[PathBuf]) -> Outcome<Launch> {
-    let prompt = &claude::with_attachments(prompt, &checked_attachments(attachments)?);
-    if !prompt.trim().is_empty() {
+    let words = claude::with_attachments(prompt, &checked_attachments(attachments)?);
+    if words.trim().is_empty() {
+        open::open(context, session, false)?;
+    } else {
+        open::ready(context, session, false)?;
         super::snapshot::take(context, session, prompt);
+        hand_over(context, session, &words)?;
     }
-    if context.store.holder(&session.id)?.is_some() {
-        return Err(Problem::Refused(tr("This session is in use").to_owned()));
-    }
-    if !prompt.trim().is_empty() {
-        context.store.clear_outcome(&session.id)?;
-        context.store.set_pending(&session.id, Some(prompt))?;
-    }
-    open::open(context, session, false)?;
     Ok(Launch::Terminal)
 }
 
@@ -268,8 +277,58 @@ pub fn remove(context: &Context, session: &Session) -> Outcome {
 
 #[cfg(test)]
 mod tests {
-    use super::{allowed, first_line};
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::process::Command;
+
+    use super::{allowed, create, dispatch, first_line, view};
     use crate::actions::Context;
+    use crate::model::session::Mode;
+    use am_git::snapshot;
+
+    /// 終端機裡開著、對話開在別的 Claude Code：拒絕，而且快照、附件權限、標題與上一輪的結果都沒動
+    #[test]
+    fn a_refused_message_changes_nothing() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let work = root.path().join("work");
+        fs::create_dir_all(&work).unwrap();
+        for arguments in [
+            &["init", "-q"][..],
+            &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"],
+        ] {
+            assert!(Command::new("git").current_dir(&work).args(arguments).status().unwrap().success());
+        }
+        let made = create(&context, &work, "", "").unwrap();
+        // 只有這個資料夾用的 claude 知道對話開在別處
+        let program = root.path().join("claude-fake");
+        fs::write(&program, format!("#!/bin/sh\necho '[{{\"sessionId\":\"{}\"}}]'\n", made.id)).unwrap();
+        fs::set_permissions(&program, Permissions::from_mode(0o755)).unwrap();
+        let file = context.local.config_file();
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, format!("[claude]\nprogram = \"{}\"\n", program.display())).unwrap();
+        let attached = root.path().join("a.txt");
+        fs::write(&attached, "x").unwrap();
+        fs::create_dir_all(context.store.state_directory(&made.id)).unwrap();
+        fs::write(context.store.state_directory(&made.id).join("run.log"), "before").unwrap();
+
+        let refused = |terminal: bool, reason: &str| {
+            let act = if terminal { view } else { dispatch };
+            let said = act(&context, &made, "do it", &[attached.clone()]).unwrap_err().to_string();
+            assert!(said.contains(reason), "{said}");
+            let top = am_git::toplevel(&work).unwrap();
+            assert_eq!(snapshot::list(&top, &made.id).unwrap().len(), 0, "{reason}");
+            assert_eq!(context.store.access(&made.id).len(), 0, "{reason}");
+            assert_eq!(context.store.get(&made.id).unwrap().unwrap(), made);
+            assert_eq!(context.store.log_tail(&made.id), "before");
+        };
+        for terminal in [true, false] {
+            refused(terminal, "open in Claude Code");
+        }
+        let _lease = context.store.acquire(&made.id, Mode::Terminal).unwrap();
+        refused(true, "already open in a terminal");
+        refused(false, "in use");
+    }
 
     #[test]
     fn a_goal_is_titled_after_its_condition() {

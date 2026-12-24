@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use super::{Launch, run, trusted, view};
+use super::{Launch, hand_over, open, run, trusted};
 use crate::actions::{Context, snapshot};
 use crate::model::session::store::PROMPT;
 use crate::model::session::{Session, State, claude, queue};
@@ -39,9 +39,12 @@ pub fn on(context: &Context, session: &Session) -> Outcome<Launch> {
     }
     let words = words(context, session)?;
     if !trusted(context, &session.directory) {
-        view(context, session, &words, &[])?;
+        open::ready(context, session, false)?;
+        snapshot::take(context, session, &words);
+        hand_over(context, session, &words)?;
         return Ok(Launch::Untrusted);
     }
+    run::ready(context, session)?;
     snapshot::take(context, session, &words);
     run::start(context, session, &words)?;
     Ok(Launch::Background)
