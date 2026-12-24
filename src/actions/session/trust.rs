@@ -101,7 +101,7 @@ fn unreadable(file: &Path) -> Problem {
 /// 要改之前讀的紀錄：讀不懂就拒絕，不當作信任。還沒有任何專案的是空的
 fn records(file: &Path) -> Outcome<Value> {
     let bytes = fs::read(file).map_err(|error| Problem::io(tr("read"), file, &error))?;
-    let state: Value = serde_json::from_slice(&bytes).map_err(|_| unreadable(file))?;
+    let state: Value = serde_json::from_slice(&bytes).ok().ok_or_else(|| unreadable(file))?;
     match state.as_object().map(|all| all.get("projects")) {
         Some(None) => Ok(json!({ "projects": {} })),
         Some(Some(Value::Object(_))) => Ok(state),

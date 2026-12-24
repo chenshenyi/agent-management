@@ -201,6 +201,7 @@ mod tests {
     use crate::actions::session::{self, trust};
     use crate::gui::main::events;
     use crate::gui::main::view::list;
+    use crate::model::session::Session;
     use crate::gui::ui::{AppWindow, DialogKind, Dialogs};
     use crate::gui::{Gui, bind, build};
 
