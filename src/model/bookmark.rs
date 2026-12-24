@@ -52,25 +52,10 @@ impl Bookmarks {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct BookmarkFile {
-    path: PathBuf,
-    lock: PathBuf,
-}
-
-impl BookmarkFile {
-    pub const fn new(path: PathBuf, lock: PathBuf) -> Self {
-        Self { path, lock }
-    }
-
-    pub fn load(&self) -> Outcome<Bookmarks> {
-        file::load(&self.path)
-    }
-
-    pub fn update(&self, change: impl FnOnce(&mut Bookmarks) -> Outcome) -> Outcome {
-        file::update(&self.path, &self.lock, |all: &mut Bookmarks| {
-            all.version = VERSION;
-            change(all)
-        })
+impl file::Content for Bookmarks {
+    fn settle(&mut self) {
+        self.version = VERSION;
     }
 }
+
+pub type BookmarkFile = file::Stored<Bookmarks>;

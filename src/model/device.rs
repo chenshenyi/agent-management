@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use am_core::file;
 use am_core::locale::tr;
-use am_core::problem::Outcome;
 use am_core::trf;
 
 /// 檔案格式版本（docs/formats.md）
@@ -121,28 +120,13 @@ impl Devices {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct DeviceFile {
-    path: PathBuf,
-    lock: PathBuf,
-}
-
-impl DeviceFile {
-    pub const fn new(path: PathBuf, lock: PathBuf) -> Self {
-        Self { path, lock }
-    }
-
-    pub fn load(&self) -> Outcome<Devices> {
-        file::load(&self.path)
-    }
-
-    pub fn update(&self, change: impl FnOnce(&mut Devices) -> Outcome) -> Outcome {
-        file::update(&self.path, &self.lock, |all: &mut Devices| {
-            all.version = VERSION;
-            change(all)
-        })
+impl file::Content for Devices {
+    fn settle(&mut self) {
+        self.version = VERSION;
     }
 }
+
+pub type DeviceFile = file::Stored<Devices>;
 
 #[cfg(test)]
 mod tests {

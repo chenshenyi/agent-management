@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use am_core::file;
-use am_core::problem::Outcome;
 use am_forge::MrState;
 use am_forge::board::feedback::Comment;
 pub use am_plugin::Version;
@@ -67,25 +66,10 @@ impl Reviews {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct ReviewFile {
-    path: PathBuf,
-    lock: PathBuf,
-}
-
-impl ReviewFile {
-    pub const fn new(path: PathBuf, lock: PathBuf) -> Self {
-        Self { path, lock }
-    }
-
-    pub fn load(&self) -> Outcome<Reviews> {
-        file::load(&self.path)
-    }
-
-    pub fn update(&self, change: impl FnOnce(&mut Reviews) -> Outcome) -> Outcome {
-        file::update(&self.path, &self.lock, |all: &mut Reviews| {
-            all.version = VERSION;
-            change(all)
-        })
+impl file::Content for Reviews {
+    fn settle(&mut self) {
+        self.version = VERSION;
     }
 }
+
+pub type ReviewFile = file::Stored<Reviews>;

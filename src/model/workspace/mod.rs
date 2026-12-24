@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 
 use am_core::file;
 use am_core::locale::tr;
-use am_core::problem::Outcome;
 
 const VERSION: u32 = 2;
 
@@ -89,31 +88,13 @@ impl Workspace {
     }
 }
 
-/// `workspace.json`
-#[derive(Debug, Clone)]
-pub struct WorkspaceFile {
-    path: PathBuf,
-    lock: PathBuf,
-}
-
-impl WorkspaceFile {
-    pub const fn new(path: PathBuf, lock: PathBuf) -> Self {
-        Self { path, lock }
-    }
-
-    pub fn load(&self) -> Outcome<Workspace> {
-        file::load(&self.path)
-    }
-
-    /// 讀、改、寫整段持有鎖，視窗與命令列同時改不會互相蓋掉
-    pub fn update(&self, change: impl FnOnce(&mut Workspace) -> Outcome) -> Outcome {
-        file::update(&self.path, &self.lock, |workspace: &mut Workspace| {
-            change(workspace)?;
-            workspace.version = VERSION;
-            Ok(())
-        })
+impl file::Content for Workspace {
+    fn settle(&mut self) {
+        self.version = VERSION;
     }
 }
+
+pub type WorkspaceFile = file::Stored<Workspace>;
 
 #[cfg(test)]
 mod tests {

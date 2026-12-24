@@ -88,19 +88,24 @@ impl Context {
             Ok(config) => (config, None),
             Err(problem) => (Config::default(), Some(problem)),
         };
-        let store = Store::new(&local.data(), &local.state(), &local.cache());
-        let workspace = WorkspaceFile::new(local.workspace_file(), local.state().join("workspace.lock"));
-        let todos = TodoFile::new(local.todos_file(), local.state().join("todos.lock"));
-        let quick = QuickFile::new(local.quick_file(), local.state().join("quick.lock"));
-        let approvals = ApprovalFile::new(local.approvals_file(), local.state().join("approvals.lock"));
-        let remarks = RemarkFile::new(local.remarks_file(), local.state().join("comments.lock"));
-        let reviews = ReviewFile::new(local.reviews_file(), local.state().join("reviews.lock"));
-        let bookmarks = BookmarkFile::new(local.bookmarks_file(), local.state().join("bookmarks.lock"));
-        let devices = DeviceFile::new(local.devices_file(), local.state().join("devices.lock"));
-        Ok((
-            Self { local, config, store, workspace, todos, quick, approvals, remarks, reviews, bookmarks, devices },
-            problem,
-        ))
+        Ok((Self::with(local, config), problem))
+    }
+
+    fn with(local: Local, config: Config) -> Self {
+        let lock = |name: &str| local.state().join(name);
+        Self {
+            store: Store::new(&local.data(), &local.state(), &local.cache()),
+            workspace: WorkspaceFile::new(local.workspace_file(), lock("workspace.lock")),
+            todos: TodoFile::new(local.todos_file(), lock("todos.lock")),
+            quick: QuickFile::new(local.quick_file(), lock("quick.lock")),
+            approvals: ApprovalFile::new(local.approvals_file(), lock("approvals.lock")),
+            remarks: RemarkFile::new(local.remarks_file(), lock("comments.lock")),
+            reviews: ReviewFile::new(local.reviews_file(), lock("reviews.lock")),
+            bookmarks: BookmarkFile::new(local.bookmarks_file(), lock("bookmarks.lock")),
+            devices: DeviceFile::new(local.devices_file(), lock("devices.lock")),
+            config,
+            local,
+        }
     }
 
     /// 這個 plugin（內建或外部的名稱）在用：沒被移除，它依賴的內建 plugin 也沒有
@@ -120,29 +125,7 @@ impl Context {
 impl Context {
     /// 測試用：所有位置都在 `root` 底下
     pub fn at(root: &Path) -> Self {
-        let local = Local::at(root);
-        let store = Store::new(&local.data(), &local.state(), &local.cache());
-        let workspace = WorkspaceFile::new(local.workspace_file(), local.state().join("workspace.lock"));
-        let todos = TodoFile::new(local.todos_file(), local.state().join("todos.lock"));
-        let quick = QuickFile::new(local.quick_file(), local.state().join("quick.lock"));
-        let approvals = ApprovalFile::new(local.approvals_file(), local.state().join("approvals.lock"));
-        let remarks = RemarkFile::new(local.remarks_file(), local.state().join("comments.lock"));
-        let reviews = ReviewFile::new(local.reviews_file(), local.state().join("reviews.lock"));
-        let bookmarks = BookmarkFile::new(local.bookmarks_file(), local.state().join("bookmarks.lock"));
-        let devices = DeviceFile::new(local.devices_file(), local.state().join("devices.lock"));
-        Self {
-            local,
-            config: Config::default(),
-            store,
-            workspace,
-            todos,
-            quick,
-            approvals,
-            remarks,
-            reviews,
-            bookmarks,
-            devices,
-        }
+        Self::with(Local::at(root), Config::default())
     }
 }
 
