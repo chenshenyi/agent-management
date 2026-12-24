@@ -110,7 +110,7 @@ agent 改完後逐則按打勾標成解決，已解決的可以一次清掉。�
 
 ## GitHub 與 GitLab
 
-![GitHub 分頁：目前分支的 PR、檢查、review 狀態，與開啟中的 MR 和 issue](../images/github.png)
+![GitHub 分頁：目前分支的 MR、失敗的檢查與待處理的留言，與開啟中的 MR](../images/github.png)
 
 目前分支的 MR 與它的檢查、review 狀態、合併後會關掉的 issue，加上開啟中的 MR 與 issue。點 GitHub 的 MR 在 App 裡[看它的改動](#review-一個-mr)，按右鍵可以在網頁上開；issue 與 GitLab 的 MR 用瀏覽器打開。
 

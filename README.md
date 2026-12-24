@@ -80,7 +80,7 @@ agent 要執行沒放行的指令時會停下來，列出完整內容，等你�
 
 </td>
 <td width="50%">
-  <a href="docs/guide/sessions.md#需要你同意的動作"><img src="docs/images/permission.png" alt="claude 要執行 npm install，下面是拒絕與允許這一次兩個按鈕" width="100%" /></a>
+  <a href="docs/guide/sessions.md#需要你同意的動作"><img src="docs/images/permission.png" alt="claude 要執行 npm install，下面是拒絕、這個資料夾以後都允許與允許這一次三個按鈕" width="100%" /></a>
 </td>
 </tr>
 <tr>
@@ -124,7 +124,7 @@ GitHub 的 MR 可以直接在 App 裡 [review](docs/guide/review.md#review-一�
 
 </td>
 <td width="50%">
-  <a href="docs/guide/review.md#github-與-gitlab"><img src="docs/images/github.png" alt="GitHub 分頁：目前分支的 PR 六項檢查通過、還沒有人核准，下面是開啟中的 MR 與 issue" width="100%" /></a>
+  <a href="docs/guide/review.md#github-與-gitlab"><img src="docs/images/github.png" alt="GitHub 分頁：目前分支的 MR 有一項檢查失敗、還沒有人核准，下面是失敗的檢查、待處理的留言與開啟中的 MR" width="100%" /></a>
 </td>
 </tr>
 <tr>
