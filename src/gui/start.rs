@@ -1,0 +1,117 @@
+//! 視窗從打開到關掉：建立狀態、接上事件、跑到關閉。
+
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak as RcWeak};
+use std::sync::{Arc, mpsc};
+
+use slint::{ComponentHandle as _, PlatformError};
+
+use super::main::conversation::reply;
+use super::main::monitors::attention;
+use super::main::{completion, external};
+use super::ui::AppWindow;
+use super::{Gui, addons, chrome, dialogs, highlight, inspector, locale, main, restart, settings, theme, tick, web};
+use crate::actions::{Context, plugins};
+use crate::model::panel::Panel;
+use am_core::problem::{Outcome, Problem};
+use am_core::trf;
+
+fn open() -> Result<AppWindow, PlatformError> {
+    chrome::select_backend()?;
+    let window = AppWindow::new()?;
+    locale::install()?;
+    chrome::bind(&window);
+    chrome::align(&window);
+    Ok(window)
+}
+
+pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    main::bind(window, gui);
+    addons::bind(window, gui);
+    dialogs::bind(window, gui);
+    settings::bind(window, gui);
+    inspector::bind(window, gui);
+    web::bind(window, gui);
+}
+
+pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
+    let failed = |error: PlatformError| Problem::Fatal(trf!("Could not open the window: {error}", error));
+    let window = open().map_err(failed)?;
+    plugins::hold(&context);
+    let gui = build(context, &window)?;
+    start(&window, &gui, problem);
+    let _ticking = tick::start(&gui);
+    window.run().map_err(failed)?;
+    finish(&gui, &window)
+}
+
+pub fn build(context: Context, window: &AppWindow) -> Outcome<Rc<Gui>> {
+    let panel = Panel::new(&context.local.state());
+    let window_lock = panel.claim()?;
+    let addons = addons::State::new(&context);
+    Ok(Rc::new_cyclic(|me| Gui {
+        context: RefCell::new(context),
+        window: window.as_weak(),
+        selected: RefCell::default(),
+        collapsed: RefCell::default(),
+        snapshot: RefCell::default(),
+        parents: RefCell::default(),
+        dialog: RefCell::default(),
+        inspector: RefCell::default(),
+        scanned: mpsc::channel(),
+        ticks: Cell::default(),
+        jobs: mpsc::channel(),
+        frames: mpsc::channel(),
+        refreshing: Cell::default(),
+        stale: Cell::default(),
+        started: Cell::default(),
+        spent: Cell::default(),
+        working: Cell::default(),
+        taking_over: Cell::default(),
+        typed: Cell::default(),
+        pending_selection: Cell::default(),
+        attachments: RefCell::default(),
+        quotes: RefCell::default(),
+        me: RcWeak::clone(me),
+        tracking: Arc::default(),
+        usage: Arc::default(),
+        approvals: Arc::default(),
+        attention: attention::State::default(),
+        completion: completion::State::default(),
+        jump: dialogs::jump::State::default(),
+        settings_target: RefCell::default(),
+        addons,
+        scan: settings::scan::State::default(),
+        claude: settings::claude::State::default(),
+        reply: reply::State::default(),
+        turns: Arc::default(),
+        activities: Arc::default(),
+        filters: RefCell::default(),
+        quiet: Cell::default(),
+        last_lines: RefCell::default(),
+        theme: theme::Applied::default(),
+        languages: highlight::Cache::default(),
+        panel,
+        _window_lock: window_lock,
+        seen: Cell::default(),
+        locale: locale::Applied::default(),
+        web: web::State::default(),
+        restart: Cell::default(),
+    }))
+}
+
+fn start(window: &AppWindow, gui: &Rc<Gui>, problem: Option<Problem>) {
+    bind(window, gui);
+    gui.seen.set(external::stamps(gui));
+    gui.refresh();
+    if let Some(problem) = problem {
+        gui.say(&trf!("{problem}\nUsing the default settings for now.", problem));
+    }
+    gui.rescan();
+}
+
+/// 視窗關了：存設定頁打到一半的欄位；是按「重新啟動」關的就再開
+fn finish(gui: &Gui, window: &AppWindow) -> Outcome {
+    settings::flush(gui, window);
+    if gui.restart.get() { restart::spawn() } else { Ok(()) }
+}

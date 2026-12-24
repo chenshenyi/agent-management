@@ -65,7 +65,11 @@ fn items(window: &AppWindow, label: &str) -> Vec<ElementHandle> {
 /// 打開「⋯」，按裡面的一項
 pub fn choose(window: &AppWindow, more: &str, item: &str) {
     let [button] = labelled(window, more).try_into().unwrap_or_else(|found: Vec<_>| panic!("{more}: {}", found.len()));
-    // 選單裡的座標從選單的左上角算，也就是按鈕的左下角
+    choose_from(window, &button, item);
+}
+
+/// 選單裡的座標從選單的左上角算，也就是按鈕的左下角；右邊要放得下整個選單，不然它會往左移
+pub fn choose_from(window: &AppWindow, button: &ElementHandle, item: &str) {
     let corner =
         LogicalPosition::new(button.absolute_position().x, button.absolute_position().y + button.size().height);
     button.invoke_accessible_default_action();

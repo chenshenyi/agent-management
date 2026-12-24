@@ -11,8 +11,9 @@ use i_slint_backend_testing::init_no_event_loop;
 use slint::{ComponentHandle as _, Model as _};
 use tempfile::TempDir;
 
+use super::start::{bind, build};
 use super::ui::{AppWindow, DialogKind, Dialogs, Inspector};
-use super::{Gui, addons, bind, build, inspector, tick};
+use super::{Gui, addons, inspector, tick};
 use crate::actions::Context;
 
 pub struct Stage {
@@ -52,7 +53,7 @@ impl Stage {
     pub fn wait(&self, what: &str, done: impl Fn(&Self) -> bool) {
         let limit = Instant::now() + Duration::from_secs(20);
         while !done(self) {
-            assert!(Instant::now() < limit, "still waiting for {what}");
+            assert!(Instant::now() < limit, "still waiting for {what}: {} {:?}", self.page().get_view_note(), self.lines());
             tick::finish_jobs(&self.gui);
             inspector::receive(&self.gui);
             addons::apply(&self.gui);
@@ -142,7 +143,8 @@ fn a_diff_of_several_files_can_show_one_at_a_time() {
     git(&folder, &["add", "."]);
     git(&folder, &["commit", "-qm", "two"]);
     stage.open(&folder, "files");
-    inspector::show_commit(&stage.gui, "HEAD".to_owned());
+    let head = Command::new("git").args(["rev-parse", "HEAD"]).current_dir(&folder).output().unwrap();
+    inspector::show_commit(&stage.gui, String::from_utf8(head.stdout).unwrap().trim().to_owned());
     stage.wait("the commit", |stage| stage.lines().iter().filter(|one| *one == "new").count() == 2);
     // 畫面上的按鈕與命令列（`ui single`）都走這裡
     inspector::set_single(&stage.gui, true);

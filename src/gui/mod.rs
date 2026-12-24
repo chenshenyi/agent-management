@@ -20,7 +20,6 @@ mod drop;
 mod flow_tests;
 mod highlight;
 mod inspector;
-mod jobs;
 #[cfg(test)]
 mod layout_tests;
 mod locale;
@@ -28,6 +27,7 @@ mod main;
 mod native;
 mod restart;
 mod settings;
+mod start;
 mod theme;
 mod tick;
 mod ui;
@@ -37,13 +37,13 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::mem;
 use std::path::PathBuf;
-use std::rc::{Rc, Weak as RcWeak};
+use std::rc::Weak as RcWeak;
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle as _, PlatformError, SharedString, Timer, Weak};
+use slint::{ComponentHandle as _, SharedString, Timer, Weak};
 
 use crate::actions::filter::Search;
 use crate::actions::{Context, plugins, worktree};
@@ -51,21 +51,23 @@ use crate::model::panel::{Display, Panel};
 use crate::model::workspace::tree::{Line, Snapshot};
 use am_core::locale::tr;
 use am_core::lock::Held;
-use am_core::problem::{Outcome, Problem};
-use am_core::trf;
-use jobs::Finished;
+use am_core::problem::Outcome;
 use main::cards::{self, Chips};
 use main::conversation::{quote, reply, tasks, turns};
 use main::monitors::tracking::Tracking;
 use main::monitors::{approval, attention, usage};
 use main::{completion, events, external, view};
 use main::{features, filters};
-use ui::{AppWindow, Attach, Completion, Detail, Inspector, Place};
+pub use start::run;
+use ui::{AppWindow, Attach, Completion, Detail, Dialogs, Inspector, Place};
 
 /// 選取之後多久再做資料夾頁與右側欄
 const AFTER_SELECT: Duration = Duration::from_millis(30);
 /// 兩次更新至少隔「上次花的時間」的幾倍
 const IDLE_FACTOR: u32 = 4;
+
+/// 背景工作做完後，回到 UI 執行緒要做的事
+type Finished = Box<dyn FnOnce(&Gui) + Send>;
 
 struct Gui {
     /// 存了設定之後換掉
@@ -347,104 +349,50 @@ impl Gui {
         // 接收端關閉代表視窗已經關了
         drop(thread::spawn(move || drop(sender.send(worktree::snapshot(&context)))));
     }
-}
 
-fn open() -> Result<AppWindow, PlatformError> {
-    chrome::select_backend()?;
-    let window = AppWindow::new()?;
-    locale::install()?;
-    chrome::bind(&window);
-    chrome::align(&window);
-    Ok(window)
-}
-
-fn bind(window: &AppWindow, gui: &Rc<Gui>) {
-    main::bind(window, gui);
-    addons::bind(window, gui);
-    dialogs::bind(window, gui);
-    settings::bind(window, gui);
-    inspector::bind(window, gui);
-    web::bind(window, gui);
-}
-
-pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
-    let failed = |error: PlatformError| Problem::Fatal(trf!("Could not open the window: {error}", error));
-    let window = open().map_err(failed)?;
-    plugins::hold(&context);
-    let gui = build(context, &window)?;
-    start(&window, &gui, problem);
-    let _ticking = tick::start(&gui);
-    window.run().map_err(failed)?;
-    finish(&gui, &window)
-}
-
-fn build(context: Context, window: &AppWindow) -> Outcome<Rc<Gui>> {
-    let panel = Panel::new(&context.local.state());
-    let window_lock = panel.claim()?;
-    let addons = addons::State::new(&context);
-    Ok(Rc::new_cyclic(|me| Gui {
-        context: RefCell::new(context),
-        window: window.as_weak(),
-        selected: RefCell::default(),
-        collapsed: RefCell::default(),
-        snapshot: RefCell::default(),
-        parents: RefCell::default(),
-        dialog: RefCell::default(),
-        inspector: RefCell::default(),
-        scanned: mpsc::channel(),
-        ticks: Cell::default(),
-        jobs: mpsc::channel(),
-        frames: mpsc::channel(),
-        refreshing: Cell::default(),
-        stale: Cell::default(),
-        started: Cell::default(),
-        spent: Cell::default(),
-        working: Cell::default(),
-        taking_over: Cell::default(),
-        typed: Cell::default(),
-        pending_selection: Cell::default(),
-        attachments: RefCell::default(),
-        quotes: RefCell::default(),
-        me: RcWeak::clone(me),
-        tracking: Arc::default(),
-        usage: Arc::default(),
-        approvals: Arc::default(),
-        attention: attention::State::default(),
-        completion: completion::State::default(),
-        jump: dialogs::jump::State::default(),
-        settings_target: RefCell::default(),
-        addons,
-        scan: settings::scan::State::default(),
-        claude: settings::claude::State::default(),
-        reply: reply::State::default(),
-        turns: Arc::default(),
-        activities: Arc::default(),
-        filters: RefCell::default(),
-        quiet: Cell::default(),
-        last_lines: RefCell::default(),
-        theme: theme::Applied::default(),
-        languages: highlight::Cache::default(),
-        panel,
-        _window_lock: window_lock,
-        seen: Cell::default(),
-        locale: locale::Applied::default(),
-        web: web::State::default(),
-        restart: Cell::default(),
-    }))
-}
-
-fn start(window: &AppWindow, gui: &Rc<Gui>, problem: Option<Problem>) {
-    bind(window, gui);
-    gui.seen.set(external::stamps(gui));
-    gui.refresh();
-    if let Some(problem) = problem {
-        gui.say(&trf!("{problem}\nUsing the default settings for now.", problem));
+    fn set_busy(&self, label: &str) {
+        self.working.set(!label.is_empty());
+        if let Some(window) = self.window.upgrade() {
+            window.set_busy(label.into());
+            if label.is_empty() {
+                window.set_sending(SharedString::new());
+            }
+            window.global::<Dialogs<'_>>().set_busy(!label.is_empty());
+        }
     }
-    gui.rescan();
-}
 
-/// 視窗關了：存設定頁打到一半的欄位；是按「重新啟動」關的就再開
-fn finish(gui: &Gui, window: &AppWindow) -> Outcome {
-    settings::flush(gui, window);
-    if gui.restart.get() { restart::spawn() } else { Ok(()) }
+    /// 在背景執行緒做 `work`，做完回 UI 執行緒呼叫 `then`。一次只做一件，忙的時候回傳 `false`
+    fn spawn<T: Send + 'static>(
+        &self,
+        label: &str,
+        work: impl FnOnce(&Context) -> T + Send + 'static,
+        then: impl FnOnce(&Self, T) + Send + 'static,
+    ) -> bool {
+        if self.working.get() {
+            self.say(tr("The previous action is still running; wait for it to finish"));
+            return false;
+        }
+        self.set_busy(label);
+        self.background(work, |gui, outcome| {
+            // 先放開再接著做：`then` 可能馬上再開始下一件
+            gui.set_busy("");
+            then(gui, outcome);
+        });
+        true
+    }
+
+    /// 跟 `spawn` 一樣，但不佔「一次只做一件」的位置：只是讀或問，期間還能做別的
+    fn background<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Context) -> T + Send + 'static,
+        then: impl FnOnce(&Self, T) + Send + 'static,
+    ) {
+        let context = self.context.borrow().clone();
+        let sender = self.jobs.0.clone();
+        drop(thread::spawn(move || {
+            let outcome = work(&context);
+            // 接收端關閉代表視窗已經關了
+            drop(sender.send(Box::new(move |gui: &Self| then(gui, outcome))));
+        }));
+    }
 }

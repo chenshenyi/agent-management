@@ -83,7 +83,7 @@ fn details(one: &Quick, latest: Option<&background::Run>, now: &ZonedDateTime, h
         if here != Some(run.directory.as_path()) {
             found.push(TabRow::note(trf!("Running in {folder}", folder = folder(&run.directory))));
         }
-        found.extend(background::tail(&run.log, TAIL).into_iter().map(|text| TabRow::note(text)));
+        found.extend(background::tail(&run.log, TAIL).into_iter().map(TabRow::note));
     }
     found
 }

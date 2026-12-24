@@ -12,10 +12,11 @@ use slint::{ComponentHandle as _, LogicalPosition, Model as _, SharedString};
 use super::{spawn, with_session};
 use crate::actions::Context;
 use crate::actions::session::{self, trust};
+use crate::gui::Gui;
 use crate::gui::main::events;
 use crate::gui::main::view::list;
+use crate::gui::start::{bind, build};
 use crate::gui::ui::{AppWindow, DialogKind, Dialogs};
-use crate::gui::{Gui, bind, build};
 use crate::model::session::Session;
 
 const ROOT: &str = "TRUST_TEST_ROOT";

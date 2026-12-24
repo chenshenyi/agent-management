@@ -124,7 +124,7 @@ impl Commands {
         if let Some(form) = &self.form {
             return Ok(form.show(message));
         }
-        let rows = rows::list(&self.context, Some(directory).filter(|_| !self.all), &self.expanded)?;
+        let rows = rows::list(&self.context, (!self.all).then_some(directory), &self.expanded)?;
         let lines = if rows.is_empty() {
             vec![tr("No quick commands yet. Press + above to add one.").to_owned()]
         } else {

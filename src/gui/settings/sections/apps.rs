@@ -71,7 +71,7 @@ mod tests {
         show(gui, None, Some("open"), None, None);
         assert!(set(gui, window, " .MD ", Some("Typora".to_owned())));
         assert_eq!(rows(), [entry("md", "Typora", true)]);
-        select(gui, Some(folder.clone()));
+        select(gui, Some(folder));
         // 全域設的在資料夾這一層看得到、拿不掉
         assert_eq!(rows(), [entry("md", "Typora", false)]);
         assert!(set(gui, window, "txt", Some("TextEdit".to_owned())));

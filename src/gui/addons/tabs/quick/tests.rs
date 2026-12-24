@@ -180,7 +180,7 @@ fn a_length_of_time_is_another_kind_of_schedule() {
     let id = quick::save(&context, None, definition).unwrap().id;
     let form = ask(&mut plugin, root.path(), "edit", &id, "");
     let interval =
-        |form: &Response| fields(form).into_iter().find(|(id, _)| *id == "interval").map(|one| one.1.to_owned());
+        |shown: &Response| fields(shown).into_iter().find(|(name, _)| *name == "interval").map(|one| one.1.to_owned());
     assert_eq!((columns(&form).len(), interval(&form).as_deref()), (0, Some("90m")));
     assert!(note(&form).contains("Every 90 min"), "{}", note(&form));
     ask(&mut plugin, root.path(), "save", "", "");

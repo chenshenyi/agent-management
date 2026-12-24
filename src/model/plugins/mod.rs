@@ -122,7 +122,7 @@ mod tests {
                 if !["target", "tests", "layout_tests", "e2e"].contains(&name.as_str()) {
                     sources(&path, found);
                 }
-            } else if path.extension().is_some_and(|one| one == "rs" || one == "slint") && name != "tests.rs" {
+            } else if path.extension().is_some_and(|one| one == "rs" || one == "slint") && !name.ends_with("test.rs") && !name.ends_with("tests.rs") {
                 found.push(path.strip_prefix(env!("CARGO_MANIFEST_DIR")).unwrap().display().to_string());
             }
         }
