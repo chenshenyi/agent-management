@@ -132,7 +132,7 @@ pub fn draft(context: &Context, target: &Target, forge: Forge) -> Outcome<Item> 
     let (files, patch) = sync::since(top, &known, &tip)?;
     let template = TEMPLATES.iter().find_map(|name| fs::read_to_string(top.join(name)).ok()).unwrap_or_default();
     let input = prompt::request(&template, &messages, &files, &patch);
-    let written = inspect::ask(context, &config::config_for(context, top), PROMPT.tr(), input)?;
+    let written = inspect::ask(context, &config::config_for(context, top), PROMPT.tr(), &input)?;
     let (title, body) = prompt::split(&written);
     let wording = Content { title, body, branch, base, commit: tip, ..Content::default() };
     approval::add(context, top, kind(forge), wording, None)
