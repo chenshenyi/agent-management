@@ -3,7 +3,7 @@
 
 use super::market::{OFFICIAL, adopt, catalog, fetch, gone};
 use super::store::{
-    Installed, Known, clones, home, installed, known_file, marketplaces, record, remove_directory, write,
+    Installed, Known, clones, change_marketplaces, home, installed, marketplaces, record, remove_directory, write,
 };
 use crate::actions::Context;
 use am_core::problem::{Outcome, Problem};
@@ -34,8 +34,8 @@ pub(super) fn refuse_member(known: &Known) -> Outcome {
 
 /// 照主市集現在的清單，抓好它帶來的每一個 repo。一個抓不到不影響其他的，最後一起回報
 pub(super) fn sync(context: &Context, main: &str) -> Outcome {
-    let mut known = marketplaces(context)?;
-    let Some(top) = known.iter().find(|one| one.name == main && one.from.is_empty()).cloned() else {
+    let known = marketplaces(context)?;
+    let Some(top) = known.iter().find(|one| one.name == main && one.from.is_empty()) else {
         return Ok(());
     };
     let related = catalog(&clones(context).join(main))?.related;
@@ -44,20 +44,22 @@ pub(super) fn sync(context: &Context, main: &str) -> Outcome {
     for repository in related.iter().take(MOST) {
         let done = beside(&top.url, repository).map_err(Problem::Refused).and_then(|url| {
             wanted.insert(url.clone());
-            member(context, &mut known, main, &url)
+            member(context, main, url)
         });
         if let Err(problem) = done {
             problems.push(format!("{repository}: {problem}"));
         }
     }
     // 主市集不再列出的
-    let (kept, dropped): (Vec<Known>, Vec<Known>) =
-        known.into_iter().partition(|one| one.from != main || wanted.contains(&one.url));
-    write(&known_file(context), &kept)?;
-    for one in dropped.iter().filter(|one| !kept.iter().any(|left| left.name == one.name)) {
+    let mut dropped = Vec::new();
+    change_marketplaces(context, |known| {
+        dropped = known.extract_if(.., |one| one.from == main && !wanted.contains(&one.url)).collect();
+        Ok(())
+    })?;
+    for one in dropped {
         remove_directory(&clones(context).join(&one.name))?;
     }
-    rehome(context, main, &kept)?;
+    rehome(context, main)?;
     if problems.is_empty() {
         return Ok(());
     }
@@ -68,30 +70,39 @@ pub(super) fn sync(context: &Context, main: &str) -> Outcome {
     )))
 }
 
-/// 抓好一個跟著來的 repo 並記進 `known`
-fn member(context: &Context, known: &mut Vec<Known>, main: &str, url: &str) -> Outcome {
-    if let Some(one) = known.iter_mut().find(|one| one.url == url) {
+/// 抓好一個跟著來的 repo 並記進清單。連網時不持有清單的鎖
+fn member(context: &Context, main: &str, url: String) -> Outcome {
+    let known = marketplaces(context)?;
+    if let Some(one) = known.iter().find(|one| one.url == url) {
         if gone(one) {
             return Err(Problem::Refused(trf!("It is no longer at {url}", url)));
         }
         process::update(&clones(context).join(&one.name))?;
+        if one.from == main {
+            return Ok(());
+        }
         // 使用者之前自己加的，以後跟著主市集
-        main.clone_into(&mut one.from);
-        return Ok(());
+        return change_marketplaces(context, |known| {
+            known.iter_mut().filter(|one| one.url == url).for_each(|one| main.clone_into(&mut one.from));
+            Ok(())
+        });
     }
-    let (_, name) = fetch(context, url)?;
-    // 只有原本就跟著這個主市集的（主市集搬家了）才能換網址，不蓋掉使用者自己加的
-    if known.iter().any(|one| one.name == name && one.from != main) {
-        return Err(Problem::Refused(trf!("There is already a marketplace called {name} from another place", name)));
-    }
-    adopt(context, &name)?;
-    known.retain(|one| one.name != name);
-    known.push(Known { name, url: url.to_owned(), from: main.to_owned() });
-    Ok(())
+    let (_, name) = fetch(context, &url)?;
+    change_marketplaces(context, |known| {
+        // 只有原本就跟著這個主市集的（主市集搬家了）才能換網址，不蓋掉使用者自己加的
+        if known.iter().any(|one| one.name == name && one.from != main) {
+            return Err(Problem::Refused(trf!("There is already a marketplace called {name} from another place", name)));
+        }
+        adopt(context, &name)?;
+        known.retain(|one| one.name != name);
+        known.push(Known { name, url, from: main.to_owned() });
+        Ok(())
+    })
 }
 
 /// plugin 在同一家的 repo 之間搬了位置：裝好的改記新的市集，之後才更新得到
-fn rehome(context: &Context, main: &str, known: &[Known]) -> Outcome {
+fn rehome(context: &Context, main: &str) -> Outcome {
+    let known = marketplaces(context)?;
     let family: Vec<(&Known, BTreeSet<String>)> = known
         .iter()
         .filter(|one| one.name == main || one.from == main)

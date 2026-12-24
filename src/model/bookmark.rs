@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use am_core::file;
+use am_core::id::unique;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -35,15 +36,9 @@ pub struct Bookmarks {
 impl Bookmarks {
     /// 用代號（或它的開頭）找第幾個；不唯一或找不到都是錯誤
     pub fn position(&self, prefix: &str) -> Outcome<usize> {
-        let all = self.bookmarks.iter().enumerate();
-        let mut matching = all.filter(|(_, one)| !prefix.is_empty() && one.id.starts_with(prefix));
-        match (matching.next(), matching.next()) {
-            (Some((at, _)), None) => Ok(at),
-            (None, _) => Err(Problem::Refused(trf!("No bookmark {prefix}", prefix))),
-            (Some(_), Some(_)) => {
-                Err(Problem::Refused(trf!("{prefix} matches more than one; give more of it", prefix)))
-            }
-        }
+        let missing = || trf!("No bookmark {prefix}", prefix);
+        let found = unique(self.bookmarks.iter().enumerate(), prefix, |(_, one)| &one.id, missing);
+        found.map(|(at, _)| at).map_err(Problem::Refused)
     }
 
     pub fn find(&mut self, prefix: &str) -> Outcome<&mut Bookmark> {
@@ -52,25 +47,10 @@ impl Bookmarks {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct BookmarkFile {
-    path: PathBuf,
-    lock: PathBuf,
-}
-
-impl BookmarkFile {
-    pub const fn new(path: PathBuf, lock: PathBuf) -> Self {
-        Self { path, lock }
-    }
-
-    pub fn load(&self) -> Outcome<Bookmarks> {
-        file::load(&self.path)
-    }
-
-    pub fn update(&self, change: impl FnOnce(&mut Bookmarks) -> Outcome) -> Outcome {
-        file::update(&self.path, &self.lock, |all: &mut Bookmarks| {
-            all.version = VERSION;
-            change(all)
-        })
+impl file::Content for Bookmarks {
+    fn settle(&mut self) {
+        self.version = VERSION;
     }
 }
+
+pub type BookmarkFile = file::Stored<Bookmarks>;

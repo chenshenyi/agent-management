@@ -5,16 +5,15 @@ use std::fs;
 use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
 use std::mem;
 use std::path::{Path, PathBuf};
-use std::process::{self, Child, ChildStdin, Stdio};
+use std::process::{self, Child, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use am_core::paths;
 use serde_json::Value;
 
-use crate::process::Sandbox;
+use crate::process::{Sandbox, plugin_command};
 use am_core::locale::tr;
 use am_core::trf;
 
@@ -28,7 +27,9 @@ const GRACE: Duration = Duration::from_millis(300);
 #[derive(Debug)]
 pub struct Session {
     child: Child,
-    input: Option<ChildStdin>,
+    /// 交給另一條執行緒照順序寫；丟掉就關 stdin
+    input: Option<Sender<Vec<u8>>>,
+    limit: Duration,
     lines: Receiver<String>,
     next: u64,
     /// 主動推來的、還沒交出去的行
@@ -61,29 +62,25 @@ pub fn start(
     let failed = |error: io::Error| trf!("Could not run the extension: {error}", error);
     let number = STARTS.fetch_add(1, Ordering::Relaxed);
     fs::create_dir_all(scratch).map_err(failed)?;
-    let temporary = data.join("tmp");
-    fs::create_dir_all(&temporary).map_err(failed)?;
     let profile = scratch.join(format!("session.{}.{number}.sb", process::id()));
-    let mut command = match sandbox {
-        Some(rules) => {
-            let mut command = rules.command(program, &profile)?;
-            command
-                .env("PATH", search_path)
-                .env("HOME", data)
-                .env("TMPDIR", &temporary)
-                .env("LANG", "en_US.UTF-8")
-                .env("GIT_CONFIG_NOSYSTEM", "1")
-                .env("GIT_CONFIG_GLOBAL", "/dev/null");
-            command
-        }
-        None => paths::command(program),
-    };
-    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).current_dir(data);
+    let mut command = plugin_command(program, sandbox, data, search_path, &profile)?;
+    command.stdout(Stdio::piped());
     let mut child = command.spawn().map_err(|error| {
         drop(fs::remove_file(&profile));
         failed(error)
     })?;
-    let input = child.stdin.take();
+    // plugin 不讀時寫會卡住，不能在等回答的這一邊寫，時限才管得到
+    let input = child.stdin.take().map(|mut stdin| {
+        let (sender, waiting) = mpsc::channel::<Vec<u8>>();
+        drop(thread::spawn(move || {
+            for bytes in waiting {
+                if stdin.write_all(&bytes).and_then(|()| stdin.flush()).is_err() {
+                    break;
+                }
+            }
+        }));
+        sender
+    });
     let output = child.stdout.take().ok_or_else(|| tr("The extension gave no output").to_owned())?;
     let (sender, lines) = mpsc::channel();
     drop(thread::spawn(move || {
@@ -97,7 +94,7 @@ pub fn start(
             }
         }
     }));
-    Ok(Session { child, input, lines, next: 1, updates: Vec::new(), profile })
+    Ok(Session { child, input, limit: REQUEST_TIMEOUT, lines, next: 1, updates: Vec::new(), profile })
 }
 
 impl Session {
@@ -111,20 +108,19 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// 寫不進去、逾時（行程會被結束）或行程結束了。
+    /// 逾時（行程會被結束，含它一直不讀）或行程結束了。
     pub fn request(&mut self, build: impl FnOnce(u64) -> Result<Vec<u8>, String>) -> Result<String, String> {
         let id = self.next;
         self.next = self.next.saturating_add(1);
         let mut bytes = build(id)?;
         bytes.push(b'\n');
-        let input = self.input.as_mut().ok_or_else(|| tr("The extension has already exited").to_owned())?;
-        input
-            .write_all(&bytes)
-            .and_then(|()| input.flush())
-            .map_err(|error| trf!("Could not send to the extension: {error}", error))?;
+        let sent = self.input.as_ref().is_some_and(|input| input.send(bytes).is_ok());
+        if !sent {
+            return Err(tr("The extension has already exited").to_owned());
+        }
         let started = Instant::now();
         loop {
-            let left = REQUEST_TIMEOUT.saturating_sub(started.elapsed());
+            let left = self.limit.saturating_sub(started.elapsed());
             match self.lines.recv_timeout(left) {
                 Ok(line) if id_of(&line) == Some(id) => return Ok(line),
                 Ok(line) => {
@@ -183,7 +179,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
     use std::thread;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use super::start;
 
@@ -201,6 +197,23 @@ mod tests {
         assert!(session.alive());
         session.stop();
         assert!(!session.alive());
+    }
+
+    /// 請求比管線的緩衝區大、對方又完全不讀
+    #[test]
+    fn a_process_that_never_reads_runs_into_the_limit() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = tempfile::tempdir().unwrap();
+        let data = fs::canonicalize(root.path()).unwrap();
+        let script = data.join("plugin.sh");
+        fs::write(&script, "#!/bin/sh\nexec sleep 20\n").unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let mut session = start(&script, None, &data, "/usr/bin:/bin", &data).unwrap();
+        session.limit = Duration::from_millis(300);
+        let began = Instant::now();
+        assert!(session.request(|_| Ok(vec![b'x'; 1 << 20])).unwrap_err().contains("did not respond"));
+        assert!(began.elapsed() < Duration::from_secs(10) && !session.alive());
+        assert!(session.request(|_| Ok(Vec::new())).is_err());
     }
 
     /// 回答之後主動推一行更新：等回答的時候不會被它擾亂，之後取得到

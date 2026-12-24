@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use jiff::Timestamp;
 
 use super::{address, host};
-use crate::actions::Context;
+use crate::actions::{Context, inspect};
 use crate::model::safari::{parse, wanted};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -16,7 +16,12 @@ use am_webview::Cookie;
 
 pub const PLUGIN: &str = "safari-cookies";
 /// 系統設定的「完全取用磁碟」
-pub const SETTINGS: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFilesAccess";
+const SETTINGS: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFilesAccess";
+
+/// 打開系統設定裡給權限的那一頁
+pub fn open_privacy() -> Outcome {
+    inspect::open_known(SETTINGS)
+}
 
 /// 讀不到的原因
 #[derive(Debug)]

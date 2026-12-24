@@ -2,7 +2,7 @@
 
 use std::env;
 use std::fs::{self, File};
-use std::io::{self, Read as _, Seek as _, SeekFrom};
+use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -10,9 +10,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use nix::unistd::close;
-use serde::Serialize;
 
-use crate::model::background::End;
+use crate::model::background::{End, State};
+use am_core::file;
 use am_core::locale::tr;
 use am_core::lock;
 use am_core::paths;
@@ -20,6 +20,10 @@ use am_core::problem::{Outcome, Problem};
 use am_core::process;
 use am_core::trf;
 
+/// 照顧它的行程持有
+pub const LOCK: &str = "run.lock";
+/// 做完才有；修改時間就是結束時間
+pub const RESULT: &str = "result.json";
 pub const STEP: Duration = Duration::from_millis(50);
 /// 要它結束後等多久才強制結束
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -116,7 +120,19 @@ pub fn open_log(path: &Path) -> Outcome<File> {
     opened.map_err(|error| Problem::io(tr("open"), path, &error))
 }
 
-pub fn save(path: &Path, value: &impl Serialize) -> Outcome {
-    let bytes = serde_json::to_vec(value).map_err(|error| Problem::io(tr("serialize"), path, &error))?;
-    fs::write(path, bytes).map_err(|error| Problem::io(tr("write"), path, &error))
+/// 一次執行的狀態；`waiting` 是還沒輪到的記號
+pub fn state(run: &Path, waiting: impl FnOnce() -> bool) -> State {
+    // 先看鎖再看結果：反過來的話，剛好在中間結束會被當成中斷
+    if attended(&run.join(LOCK)) {
+        return if waiting() { State::Waiting } else { State::Running };
+    }
+    file::read(&run.join(RESULT)).ok().flatten().map_or(State::Interrupted, State::Ended)
+}
+
+/// 跑不起來的原因寫進記錄，當成找不到指令
+pub fn ended(outcome: Outcome<End>, mut log: &File) -> End {
+    outcome.unwrap_or_else(|problem| {
+        drop(writeln!(log, "{problem}"));
+        End::Exit(127)
+    })
 }

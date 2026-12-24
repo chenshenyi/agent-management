@@ -2,10 +2,9 @@
 
 use std::iter;
 
-use crate::actions::Context;
-use crate::actions::plugins;
+use crate::actions::{Context, config, plugins};
 use crate::model::settings::change;
-use crate::system::config::{Change, apply};
+use crate::system::config::Change;
 use am_core::locale;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -65,5 +64,5 @@ pub fn change_to(context: &Context, name: &str) -> Outcome<Change> {
 
 /// 命令列：換語系並寫進設定檔；開著的視窗看到設定檔變了就跟著換
 pub fn set(context: &Context, name: &str) -> Outcome {
-    apply(&context.local.config_file(), &[change_to(context, name)?])
+    config::set_global(context, &[change_to(context, name)?])
 }

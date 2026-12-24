@@ -6,8 +6,8 @@ use serde_json::Value;
 
 use super::feedback::{Check, Comment, joined};
 use super::{Board, Current, Entry, Fact, LIMIT, array, fact, text};
-use crate::{gitlab, run};
-use am_core::locale::{tr, tr_in};
+use crate::{MrState, gitlab, run};
+use am_core::locale::tr;
 use am_core::trf;
 
 fn query(directory: &Path, endpoint: &str) -> Result<String, String> {
@@ -29,23 +29,18 @@ fn username(value: &Value) -> String {
     text(value, "username")
 }
 
+fn state(value: &Value) -> MrState {
+    gitlab::state(value).unwrap_or_default()
+}
+
 fn request(value: &Value) -> Entry {
-    let draft = value.get("draft").and_then(Value::as_bool).unwrap_or_default();
-    let (note, tone) = match (text(value, "state").as_str(), draft) {
-        ("merged", _) => (tr("Merged").to_owned(), "mr-merged"),
-        ("closed", _) => (tr("Closed").to_owned(), "mr-closed"),
-        (_, true) => (tr("Draft").to_owned(), "mr-draft"),
-        _ => (
-            value
-                .get("author")
-                .map(username)
-                .filter(|one| !one.is_empty())
-                .unwrap_or_else(|| tr_in("state", "Open").to_owned()),
-            "",
-        ),
-    };
     let reference = format!("!{}", number(value));
-    Entry { reference, title: text(value, "title"), url: text(value, "web_url"), note, tone }
+    Entry { reference, title: text(value, "title"), url: text(value, "web_url"), ..Entry::default() }
+}
+
+/// 開啟中清單的一列
+fn listed(value: &Value) -> Entry {
+    request(value).listed(state(value), value.get("author").map_or_default(username))
 }
 
 fn issue(value: &Value) -> Entry {
@@ -83,13 +78,15 @@ fn mergeable(value: &Value) -> Option<Fact> {
 }
 
 fn current(value: &Value) -> Current {
-    let mut shown = request(value);
-    if shown.tone.is_empty() {
-        shown = Entry { note: tr_in("state", "Open").to_owned(), tone: "mr-open", ..shown };
-    }
     let facts = pipeline(value).into_iter().chain(mergeable(value)).collect();
-    let open = !matches!(text(value, "state").as_str(), "merged" | "closed");
-    Current { request: shown, open, base: text(value, "target_branch"), facts, ..Current::default() }
+    let state = state(value);
+    Current {
+        request: request(value).marked(state),
+        open: state.is_open(),
+        base: text(value, "target_branch"),
+        facts,
+        ..Current::default()
+    }
 }
 
 /// 失敗的工作；允許失敗的不算
@@ -115,12 +112,16 @@ fn comments(discussions: &[Value], request: &str) -> Vec<Comment> {
         let (author, body) = joined(said)?;
         let id = first.get("id").and_then(Value::as_u64).unwrap_or_default();
         let position = first.get("position");
+        let line = |key| position.and_then(|at| at.get(key)).and_then(Value::as_u64);
+        // 留在被刪掉那一行的只有改之前的行號
+        let removed = line("new_line").is_none() && line("old_line").is_some();
+        let [path, number] = if removed { ["old_path", "old_line"] } else { ["new_path", "new_line"] };
         Some(Comment {
-            removed: false,
+            removed,
             url: format!("{request}#note_{id}"),
             author,
-            path: position.map_or_default(|at| text(at, "new_path")),
-            line: position.and_then(|at| at.get("new_line")).and_then(Value::as_u64),
+            path: position.map_or_default(|at| text(at, path)),
+            line: line(number),
             body,
         })
     };
@@ -143,9 +144,9 @@ fn feedback(directory: &Path, value: &Value, request: &str, found: &mut Current,
 }
 
 pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
-    let listed = list(directory, &format!("merge_requests?state=opened&per_page={LIMIT}"))?;
+    let found = list(directory, &format!("merge_requests?state=opened&per_page={LIMIT}"))?;
     let mut board =
-        Board { branch: branch.to_owned(), requests: listed.iter().map(request).collect(), ..Board::default() };
+        Board { branch: branch.to_owned(), requests: found.iter().map(listed).collect(), ..Board::default() };
     match list(directory, &format!("issues?state=opened&per_page={LIMIT}")) {
         Ok(found) => board.issues = found.iter().map(issue).collect(),
         Err(problem) => board.problems.push(problem),
@@ -208,6 +209,10 @@ mod tests {
         let mut code = note("這裡漏了");
         (code["resolvable"], code["resolved"]) = (true.into(), false.into());
         code["position"] = json!({ "new_path": "a.rs", "new_line": 3 });
+        let mut gone = note("為什麼刪");
+        gone["position"] = json!({ "new_path": "b.rs", "old_path": "a.rs", "new_line": null, "old_line": 7 });
+        let deleted = comments(&[json!({ "notes": [gone] })], "u");
+        assert_eq!((deleted[0].place().as_str(), deleted[0].removed), ("a.rs:7", true));
         let all = [system, resolved, code, note("看過了")].map(|one| json!({ "notes": [one] }));
         let left = comments(&all, "u");
         let shown: Vec<(String, &str, &str)> =

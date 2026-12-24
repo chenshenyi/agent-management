@@ -5,8 +5,8 @@ use std::rc::{Rc, Weak};
 use slint::ComponentHandle as _;
 
 use super::{note, reload, with_browser};
-use crate::actions::web::safari::{self, Failure, PLUGIN, SETTINGS};
-use crate::actions::{Context, inspect};
+use crate::actions::Context;
+use crate::actions::web::safari::{self, Failure, PLUGIN};
 use crate::gui::ui::{AppWindow, DialogKind, Dialogs, Web};
 use crate::gui::{Gui, dialogs};
 use am_core::locale::tr;
@@ -76,7 +76,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     });
     let opening = Rc::clone(gui);
     page.on_open_privacy(move || {
-        if let Err(problem) = inspect::open_url(SETTINGS) {
+        if let Err(problem) = safari::open_privacy() {
             opening.say(&problem.to_string());
         }
     });

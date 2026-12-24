@@ -13,6 +13,7 @@ use crate::actions::{Context, fileops};
 use crate::model::session::Session;
 use crate::model::session::claude::config_directory;
 use am_chat::transcripts::folder_name;
+use am_core::file;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -166,8 +167,8 @@ pub fn write(note: &Note, seen: &str, text: &str) -> Outcome {
             tr("The file was changed by something else in the meantime; open it again before editing").to_owned(),
         ));
     }
-    // 可能是連結（例：指到 AGENTS.md），寫進它指的檔案，不換掉連結
-    fs::write(&note.path, text).map_err(|error| Problem::io(tr("write"), &note.path, &error))
+    // 可能是連結（例：指到 AGENTS.md）：換的是它指的檔案，連結留著
+    file::replace(&note.path, text.as_bytes())
 }
 
 pub fn remove(note: &Note) -> Outcome {

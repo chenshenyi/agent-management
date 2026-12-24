@@ -2,7 +2,9 @@
 //! 視窗與命令列都會改的用 [`update`]：讀、改、寫整段持有鎖。
 
 use std::fs::{self, File};
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Read as _, Write as _};
+use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt};
+use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -13,6 +15,7 @@ use serde::de::DeserializeOwned;
 use super::lock::Held;
 use super::problem::{Outcome, Problem};
 use crate::locale::tr;
+use crate::trf;
 
 /// 同一個行程裡同時寫同一個檔案時，暫存檔也不能撞名
 static WRITES: AtomicU32 = AtomicU32::new(0);
@@ -39,23 +42,81 @@ pub fn load<T: DeserializeOwned + Default>(path: &Path) -> Outcome<T> {
     read(path).map(Option::unwrap_or_default)
 }
 
+/// 讀別人放的文字檔（clone 來的 repo、市集）；不存在是 `None`。
+/// 只讀一般檔案而且不超過 `limit` 位元組的：符號連結可以指到 repo 外面或 `/dev/zero`
+///
+/// # Errors
+///
+/// 讀不到、不是一般檔案、太大，或不是 UTF-8。
+pub fn read_plain(path: &Path, limit: u64) -> Outcome<Option<String>> {
+    let failed = |error: io::Error| Problem::io(tr("read"), path, &error);
+    let found = match fs::symlink_metadata(path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        found => found.map_err(failed)?,
+    };
+    if !found.is_file() || found.len() > limit {
+        return Err(Problem::Refused(trf!(
+            "{name} has to be a regular file of at most {size} KiB",
+            name = path.display(),
+            size = limit.div_ceil(1024)
+        )));
+    }
+    let mut text = String::new();
+    // 看過大小之後又變大的也只讀到這裡
+    File::open(path).and_then(|file| file.take(limit).read_to_string(&mut text)).map_err(failed)?;
+    Ok(Some(text))
+}
+
+/// 同 [`read_plain`]，但可以是連結，只要最後還在 `top` 裡面；中途的資料夾是連結也算進去
+///
+/// # Errors
+///
+/// 讀不到、指到 `top` 外面、不是一般檔案、太大，或不是 UTF-8。
+pub fn read_inside(top: &Path, path: &Path, limit: u64) -> Outcome<Option<String>> {
+    let failed = |error: io::Error| Problem::io(tr("read"), path, &error);
+    let real = match fs::canonicalize(path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        found => found.map_err(failed)?,
+    };
+    if !real.starts_with(fs::canonicalize(top).map_err(failed)?) {
+        return Err(Problem::Refused(trf!("{path} is outside this folder", path = path.display())));
+    }
+    read_plain(&real, limit)
+}
+
 /// 換上 `bytes`：先寫在旁邊再改名。是符號連結就換它指到的檔案，權限照原本的；上層資料夾不在就建
 ///
 /// # Errors
 ///
 /// 建資料夾、寫入或改名失敗；原本的內容不動，暫存檔也不留下。
 pub fn replace(path: &Path, bytes: &[u8]) -> Outcome {
-    let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let temporary = beside(&target);
+    swap(path, &fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()), bytes)
+}
+
+/// 同 [`replace`]，但不跟著符號連結走：用在別人也能放檔案的地方（repo 裡），內容不會寫到別處
+///
+/// # Errors
+///
+/// 同 [`replace`]。
+pub fn replace_here(path: &Path, bytes: &[u8]) -> Outcome {
+    swap(path, path, bytes)
+}
+
+fn swap(path: &Path, target: &Path, bytes: &[u8]) -> Outcome {
+    let temporary = beside(target);
     let written = (|| -> io::Result<()> {
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::write(&temporary, bytes)?;
-        if let Ok(found) = fs::metadata(&target) {
-            fs::set_permissions(&temporary, found.permissions())?;
+        let before = fs::metadata(target).ok().map(|found| found.permissions());
+        let mode = before.as_ref().map_or(0o666, PermissionsExt::mode);
+        // 只開新的：同名的連結不能把內容帶到別處；一開始就用原本的權限，中途也不給別人讀
+        let mut file = File::options().write(true).create_new(true).mode(mode).open(&temporary)?;
+        file.write_all(bytes)?;
+        if let Some(permissions) = before {
+            file.set_permissions(permissions)?;
         }
-        fs::rename(&temporary, &target)
+        fs::rename(&temporary, target)
     })();
     written.map_err(|error| {
         drop(fs::remove_file(&temporary));
@@ -118,13 +179,59 @@ pub fn update<T: DeserializeOwned + Default + Serialize>(
     write(path, &content)
 }
 
+/// 存成一個 JSON 檔的內容
+pub trait Content: Default + DeserializeOwned + Serialize {
+    /// 存檔前整理：填格式版本、拿掉空的
+    fn settle(&mut self);
+}
+
+/// 視窗與命令列都會改的一個檔案與它的鎖
+#[derive(Debug, Clone)]
+pub struct Stored<T> {
+    path: PathBuf,
+    lock: PathBuf,
+    content: PhantomData<T>,
+}
+
+impl<T: Content> Stored<T> {
+    #[must_use]
+    pub const fn new(path: PathBuf, lock: PathBuf) -> Self {
+        Self { path, lock, content: PhantomData }
+    }
+
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// # Errors
+    ///
+    /// 讀不到或解析不了。
+    pub fn load(&self) -> Outcome<T> {
+        load(&self.path)
+    }
+
+    /// 讀、改、寫整段持有鎖，兩邊同時改不會互相蓋掉
+    ///
+    /// # Errors
+    ///
+    /// 上鎖、讀寫失敗，或 `change` 回傳錯誤（那時檔案不動）。
+    pub fn update(&self, change: impl FnOnce(&mut T) -> Outcome) -> Outcome {
+        update(&self.path, &self.lock, |content: &mut T| {
+            change(content)?;
+            content.settle();
+            Ok(())
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs::{self, Permissions};
     use std::os::unix::fs::{PermissionsExt as _, symlink};
     use std::thread;
 
-    use super::{load, read, remove, replace, update, write};
+    use super::{load, read, read_inside, read_plain, remove, replace, replace_here, update, write};
     use crate::problem::Problem;
 
     #[test]
@@ -145,6 +252,30 @@ mod tests {
         remove(&real).unwrap();
         remove(&real).unwrap();
         assert_eq!(read::<Vec<u32>>(&real).unwrap(), None);
+    }
+
+    #[test]
+    fn a_link_in_someone_elses_folder_is_neither_read_nor_written_through() {
+        let root = tempfile::tempdir().unwrap();
+        let (outside, link) = (root.path().join("secret"), root.path().join("link"));
+        fs::write(&outside, "secret").unwrap();
+        symlink(&outside, &link).unwrap();
+        assert!(read_plain(&link, 100).unwrap_err().to_string().contains("regular file"));
+        assert!(read_plain(&outside, 5).is_err());
+        assert_eq!(read_plain(&outside, 6).unwrap().as_deref(), Some("secret"));
+        assert_eq!(read_plain(&root.path().join("none"), 6).unwrap(), None);
+        // 資料夾裡面的連結可以，指到外面的（含中途的資料夾）不行
+        let top = root.path().join("top");
+        fs::create_dir_all(&top).unwrap();
+        symlink(root.path(), top.join("up")).unwrap();
+        fs::write(top.join("own"), "own").unwrap();
+        symlink("own", top.join("alias")).unwrap();
+        assert_eq!(read_inside(&top, &top.join("alias"), 6).unwrap().as_deref(), Some("own"));
+        assert_eq!(read_inside(&top, &top.join("none"), 6).unwrap(), None);
+        assert!(read_inside(&top, &top.join("up/secret"), 6).unwrap_err().to_string().contains("outside"));
+        replace_here(&link, b"new").unwrap();
+        assert!(fs::symlink_metadata(&link).unwrap().is_file());
+        assert_eq!(fs::read_to_string(&outside).unwrap(), "secret");
     }
 
     #[test]

@@ -60,12 +60,16 @@ fn look_up_refusal() {
     };
 }
 
-/// 通知中心不受理時的退路：通知掛在「工序指令編寫程式」名下，點了不會回到這裡
-fn send_with_script(title: &str, body: &str) {
+/// 用 `osascript` 送通知的命令：通知掛在「工序指令編寫程式」名下，點了不會回到這裡。
+/// 給通知中心不受理時，與不是 App 的行程（背景執行）用
+#[must_use]
+pub fn script(title: &str, body: &str) -> Command {
     let script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run";
     let mut command = Command::new("/usr/bin/osascript");
-    command.args(["-e", script, title, body]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    drop(thread::spawn(move || drop(command.status())));
+    // `--`：`-` 開頭的標題不能被當成旗標，`-e…` 會被執行
+    command.args(["-e", script, "--", title, body]);
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    command
 }
 
 impl Notifier {
@@ -118,7 +122,11 @@ impl Notifier {
         };
         match WAY.load(Ordering::Acquire) {
             REFUSED => return,
-            BROKEN => return send_with_script(title, body),
+            BROKEN => {
+                let mut command = script(title, body);
+                drop(thread::spawn(move || drop(command.status())));
+                return;
+            }
             _ => {}
         }
         // SAFETY: 參數都是這裡剛做好的有效物件
@@ -179,7 +187,21 @@ pub fn badge(count: usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::Notifier;
+    use std::process::Command;
+
+    use super::{Notifier, script};
+
+    /// 用同樣的旗標跑一段只把值印回來的腳本，不真的跳通知
+    #[test]
+    fn a_title_that_looks_like_a_flag_is_only_text() {
+        let title = "-eproperty p : 1";
+        let made = script(title, "-body");
+        let given: Vec<_> = made.get_args().collect();
+        assert!(given[0] == "-e" && given[2] == "--" && given.len() == 5, "{given:?}");
+        let echo = "on run argv\nreturn (item 1 of argv) & (item 2 of argv)\nend run";
+        let said = Command::new(made.get_program()).args(["-e", echo]).args(&given[2..]).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&said.stdout).trim_end(), format!("{title}-body"));
+    }
 
     #[test]
     fn nothing_is_sent_outside_an_app_bundle() {

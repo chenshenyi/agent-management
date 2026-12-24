@@ -4,12 +4,11 @@ use super::family;
 use super::locales;
 use super::store::Installed;
 use super::store::Known;
+use super::store::change_marketplaces;
 use super::store::clones;
-use super::store::known_file;
 use super::store::marketplaces;
-use super::store::read;
+use super::store::read_source;
 use super::store::remove_directory;
-use super::store::write;
 use crate::actions::Context;
 use crate::model::plugins::exists;
 use crate::model::plugins::removable;
@@ -98,7 +97,7 @@ impl Preview {
 
 pub(super) fn catalog(clone: &Path) -> Outcome<Marketplace> {
     let file = clone.join(MARKETPLACE_FILE);
-    let found: Marketplace = read(&file)?.ok_or_else(|| {
+    let found: Marketplace = read_source(clone, &file)?.ok_or_else(|| {
         Problem::Refused(trf!("The repo has no {marketplace_file}", marketplace_file = MARKETPLACE_FILE))
     })?;
     if !valid_name(&found.name) {
@@ -150,37 +149,36 @@ pub(super) fn adopt(context: &Context, name: &str) -> Outcome {
 /// 加入市集。回傳它的名稱
 pub fn add(context: &Context, source: &str) -> Outcome<String> {
     let (url, name) = fetch(context, source)?;
-    let mut known = marketplaces(context)?;
-    if known.iter().any(|one| one.name == name && one.url != url) {
-        return Err(Problem::Refused(trf!(
-            "There is already a marketplace called {name} from another place. If it moved, change its location; otherwise remove it first",
-            name
-        )));
-    }
-    adopt(context, &name)?;
-    // 跟著別的市集來的，再加一次還是跟著它
-    let from = known.iter().find(|one| one.name == name).map_or_else(String::new, |one| one.from.clone());
-    known.retain(|one| one.name != name);
-    known.push(Known { name: name.clone(), url, from });
-    write(&known_file(context), &known)?;
+    change_marketplaces(context, |known| {
+        if known.iter().any(|one| one.name == name && one.url != url) {
+            return Err(Problem::Refused(trf!(
+                "There is already a marketplace called {name} from another place. If it moved, change its location; otherwise remove it first",
+                name
+            )));
+        }
+        adopt(context, &name)?;
+        // 跟著別的市集來的，再加一次還是跟著它
+        let from = known.iter().find(|one| one.name == name).map_or_else(String::new, |one| one.from.clone());
+        known.retain(|one| one.name != name);
+        known.push(Known { name: name.clone(), url, from });
+        Ok(())
+    })?;
     family::sync(context, &name)?;
     Ok(name)
 }
 
 /// 市集換了位置：改抓新的來源。名稱要一樣，裝好的 plugin 不動。回傳新的網址
 pub fn relocate(context: &Context, market: &str, source: &str) -> Outcome<String> {
-    let mut known = marketplaces(context)?;
-    let Some(one) = known.iter_mut().find(|one| one.name == market) else {
-        return Err(Problem::Refused(trf!("No marketplace {market}", market)));
-    };
-    family::refuse_member(one)?;
+    let missing = || Problem::Refused(trf!("No marketplace {market}", market));
+    family::refuse_member(marketplaces(context)?.iter().find(|one| one.name == market).ok_or_else(missing)?)?;
     let (url, name) = fetch(context, source)?;
     if name != market {
         return Err(Problem::Refused(trf!("That is another marketplace, {name}, not {market}", name, market)));
     }
-    one.url.clone_from(&url);
-    adopt(context, market)?;
-    write(&known_file(context), &known)?;
+    change_marketplaces(context, |known| {
+        known.iter_mut().find(|one| one.name == market).ok_or_else(missing)?.url.clone_from(&url);
+        adopt(context, market)
+    })?;
     family::sync(context, market)?;
     Ok(url)
 }
@@ -209,14 +207,16 @@ pub fn refresh(context: &Context, market: &str) -> Outcome {
 
 /// 移除市集與它帶來的；裝好的 plugin 不動
 pub fn remove(context: &Context, market: &str) -> Outcome {
-    let mut known = marketplaces(context)?;
-    let Some(one) = known.iter().find(|one| one.name == market) else {
-        return Err(Problem::Refused(trf!("No marketplace {market}", market)));
-    };
-    family::refuse_member(one)?;
-    let leaving = family::members(&known, market);
-    known.retain(|left| !leaving.contains(&left.name));
-    write(&known_file(context), &known)?;
+    let mut leaving = Vec::new();
+    change_marketplaces(context, |known| {
+        let Some(one) = known.iter().find(|one| one.name == market) else {
+            return Err(Problem::Refused(trf!("No marketplace {market}", market)));
+        };
+        family::refuse_member(one)?;
+        leaving = family::members(known, market);
+        known.retain(|left| !leaving.contains(&left.name));
+        Ok(())
+    })?;
     leaving.iter().try_for_each(|name| remove_directory(&clones(context).join(name)))
 }
 
@@ -357,10 +357,7 @@ pub fn preview(context: &Context, spec: &str) -> Outcome<Preview> {
     }
     refuse_cargo_configuration(&clone)?;
     let file = source.join(MANIFEST_FILE);
-    if fs::symlink_metadata(&file).is_ok_and(|one| one.file_type().is_symlink()) {
-        return Err(Problem::Refused(trf!("{manifest_file} is a symbolic link", manifest_file = MANIFEST_FILE)));
-    }
-    let manifest: Manifest = read(&file)?.ok_or_else(|| {
+    let manifest: Manifest = read_source(&clone, &file)?.ok_or_else(|| {
         Problem::Refused(trf!("{source} has no {manifest_file}", source = found.source, manifest_file = MANIFEST_FILE))
     })?;
     check(&manifest, name).map_err(Problem::Refused)?;

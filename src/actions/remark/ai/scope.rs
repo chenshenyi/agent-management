@@ -146,7 +146,7 @@ impl Scope {
 
     /// `base` 是 MR 要合併進的分支；沒給就看本機的改動
     pub fn collect(target: &Target, base: Option<&str>) -> Outcome<Self> {
-        let top = target.top.as_deref().ok_or_else(|| Problem::Refused(tr("This is not a git repo").to_owned()))?;
+        let top = target.repository()?;
         let scope = base.map_or_else(|| Self::local(target, top), |base| Self::request(top, base))?;
         if !scope.patch.is_empty() {
             return Ok(scope);

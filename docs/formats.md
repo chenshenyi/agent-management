@@ -219,4 +219,4 @@ Safari 的 cookie 只讀不寫，讀出來直接交給 WebKit，不經過本程�
 
 資料夾裡的 `.agent-management.toml`，格式同 `config.toml`（`plugins` 區段不看）。套用順序：全域 → 由外到內的各層資料夾；
 linked worktree 走主要 checkout 的層級，最後是它自己。逐項覆蓋，清單整個換掉，`open.files` 逐副檔名合併。
-只套用內容跟 `data` 底下 `trusted-settings.json`（資料夾 → 檔案全文）一模一樣的檔案。
+只套用內容跟 `data` 底下 `trusted-settings.json`（資料夾 → 檔案全文）一模一樣的檔案；改設定與信任時，比對、寫檔與記下整段持有 `state` 底下的 `trusted-settings.lock`。

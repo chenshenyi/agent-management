@@ -53,6 +53,16 @@ impl MrState {
         }
     }
 
+    /// 語意色
+    const fn tone(self) -> &'static str {
+        match self {
+            Self::Open => "mr-open",
+            Self::Draft => "mr-draft",
+            Self::Merged => "mr-merged",
+            Self::Closed => "mr-closed",
+        }
+    }
+
     /// `--json` 裡的名稱
     #[must_use]
     pub const fn name(self) -> &'static str {

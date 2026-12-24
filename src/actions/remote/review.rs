@@ -26,10 +26,6 @@ pub struct Reviewed {
     pub viewed: bool,
 }
 
-fn top(target: &Target) -> Outcome<&Path> {
-    target.top.as_deref().ok_or_else(|| Problem::Refused(tr("This is not a git repo").to_owned()))
-}
-
 /// 不再需要的 MR：已經合併或關閉、沒有還沒送出的意見，或打開它的資料夾都不在了
 fn stale(context: &Context, all: &Reviews, keep: &str) -> Vec<String> {
     let remarks = context.remarks.load().unwrap_or_default().requests;
@@ -48,7 +44,7 @@ fn forget(key: &str, folders: impl IntoIterator<Item = PathBuf>, kept: &[PathBuf
 /// 抓下來並在這個 checkout 打開；已經打開的就是更新到最新的那一版。要連網，在背景執行緒叫。回傳它的名稱
 pub fn open(context: &Context, target: &Target, which: &str) -> Outcome<String> {
     plugins::require(context, PLUGIN)?;
-    let top = top(target)?;
+    let top = target.repository()?;
     if !am_forge::hosts(top).contains(&Forge::GitHub) {
         return Err(Problem::Refused(tr("Only MRs on GitHub can be reviewed here").to_owned()));
     }
@@ -122,7 +118,7 @@ pub fn find(context: &Context, target: &Target, which: &str) -> Outcome<(String,
 
 /// 動到的檔案與看過了沒
 pub fn files(target: &Target, one: &Request) -> Outcome<Vec<Reviewed>> {
-    let top = top(target)?;
+    let top = target.repository()?;
     if am_git::commit_of(top, &one.commit).is_none() {
         return Err(Problem::Refused(
             tr("This version is not in this copy of the repo yet; refresh to fetch it").to_owned(),
@@ -139,7 +135,7 @@ pub fn mark(context: &Context, target: &Target, key: &str, path: &str, viewed: b
     plugins::require(context, PLUGIN)?;
     let (_, open) = find(context, target, key)?;
     let missing = || Problem::Refused(trf!("This MR does not touch {path}", path));
-    let blob = refs::blobs(top(target)?, &open.commit)?.remove(path).ok_or_else(missing)?;
+    let blob = refs::blobs(target.repository()?, &open.commit)?.remove(path).ok_or_else(missing)?;
     context.reviews.update(|all| {
         if let Some(one) = all.requests.get_mut(key) {
             if viewed {
@@ -155,7 +151,7 @@ pub fn mark(context: &Context, target: &Target, key: &str, path: &str, viewed: b
 /// 在這個 checkout 關掉；寫好的意見留著，再打開就看得到
 pub fn close(context: &Context, target: &Target, key: &str) -> Outcome {
     plugins::require(context, PLUGIN)?;
-    let top = top(target)?;
+    let top = target.repository()?;
     let (key, _) = find(context, target, key)?;
     let mut kept = Vec::new();
     context.reviews.update(|all| {

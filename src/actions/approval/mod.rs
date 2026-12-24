@@ -151,12 +151,10 @@ pub fn begin(context: &Context, id: &str) -> Outcome<Item> {
 fn hand_over(context: &Context, item: &Item) -> Outcome<String> {
     let Content { title, body, .. } = &item.content;
     let text = trf!("The user approved this proposal. Please start working on it.\n\n# {title}\n\n{body}", title, body);
-    let Some(origin) = origin(context, item)? else {
-        return session::deliver(context, &item.directory, title, &text, Receiver::New);
-    };
-    let launch = session::dispatch(context, &origin, &text, &[])?;
-    let queued = if launch == session::Launch::Queued { tr(" (still running, queued behind it)") } else { "" };
-    Ok(trf!("Handed to session “{title}”{queued}", title = origin.title, queued))
+    match origin(context, item)? {
+        Some(origin) => session::deliver_to(context, &origin, &text),
+        None => session::deliver(context, &item.directory, title, &text, Receiver::New),
+    }
 }
 
 fn origin(context: &Context, item: &Item) -> Outcome<Option<Session>> {
@@ -221,7 +219,10 @@ pub fn reject(context: &Context, id: &str, reason: &str) -> Outcome<String> {
         reason
     );
     Ok(match session::dispatch(context, &origin, &text, &[]) {
-        Ok(_) => trf!("Sent back; the reason went to session “{title}”", title = origin.title),
+        Ok(launch) => {
+            let told = trf!("Sent back; the reason went to session “{title}”", title = origin.title);
+            format!("{told}{}", launch.note())
+        }
         Err(problem) => {
             trf!("Sent back, but the reason did not reach session “{title}”: {problem}", title = origin.title, problem)
         }

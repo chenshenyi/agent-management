@@ -173,9 +173,13 @@ impl Config {
         !self.plugins.disabled.iter().any(|one| one == id)
     }
 
+    pub fn parse(text: &str) -> Result<Self, String> {
+        toml::from_str(text).map_err(|error| error.to_string())
+    }
+
     pub fn load(path: &Path) -> Outcome<Self> {
         match fs::read_to_string(path) {
-            Ok(text) => toml::from_str(&text).map_err(|error| Problem::io(tr("parse"), path, &error)),
+            Ok(text) => Self::parse(&text).map_err(|error| Problem::io(tr("parse"), path, &error)),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(Self::default()),
             Err(error) => Err(Problem::io(tr("read"), path, &error)),
         }
@@ -191,21 +195,8 @@ pub struct Change {
     pub list: bool,
 }
 
-/// 把改動寫回設定檔，其他鍵與註解保留；改完讀不懂就不寫
-pub fn apply(path: &Path, changes: &[Change]) -> Outcome {
-    let text = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(Problem::io(tr("read"), path, &error)),
-    };
-    let updated = edit(&text, changes).map_err(|error| Problem::io(tr("edit"), path, &error))?;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| Problem::io(tr("create"), parent, &error))?;
-    }
-    fs::write(path, updated).map_err(|error| Problem::io(tr("write"), path, &error))
-}
-
-fn edit(text: &str, changes: &[Change]) -> Result<String, String> {
+/// 把改動套進設定檔的內容，其他鍵與註解保留；改完讀不懂是錯誤。寫回檔案用 `actions::config` 的 `set` 與 `set_global`
+pub fn edit(text: &str, changes: &[Change]) -> Result<String, String> {
     let mut document: DocumentMut = text.parse().map_err(|error: TomlError| error.to_string())?;
     for change in changes {
         let mut names: Vec<&str> = change.key.split('.').collect();
@@ -235,7 +226,7 @@ fn edit(text: &str, changes: &[Change]) -> Result<String, String> {
         }
     }
     let updated = document.to_string();
-    let config: Config = toml::from_str(&updated).map_err(|error| error.to_string())?;
+    let config = Config::parse(&updated)?;
     let command = &config.terminal.command;
     if !command.is_empty() && !command.iter().any(|part| part.contains(SCRIPT_PLACEHOLDER)) {
         return Err(trf!(

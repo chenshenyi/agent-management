@@ -4,6 +4,7 @@
 pub(super) mod runner;
 
 use std::fs::{self, File};
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io::Write as _;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
@@ -18,16 +19,16 @@ use super::heavy::{self, Turn};
 use crate::actions::{Context, executable};
 use crate::model::background::{End, Limits, Notify, State};
 use crate::model::heavy::Origin;
+use am_core::file;
 use am_core::locale::tr;
 use am_core::lock::Held;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
+use runner::{LOCK, RESULT};
 
 const JOB: &str = "job.json";
 const LOG: &str = "output.log";
-const LOCK: &str = "run.lock";
-const RESULT: &str = "result.json";
 /// 有這個檔就停下來
 const STOP: &str = "stop";
 /// 排進佇列、還沒輪到時有這個檔
@@ -65,6 +66,13 @@ pub struct Run {
     pub log: PathBuf,
 }
 
+/// 跟著資料夾、不是使用者存的指令用的代號（準備步驟、AI review）；跟快速指令的 UUID 不會撞在一起
+pub(in crate::actions) fn folder_key(kind: &str, directory: &Path) -> String {
+    let mut hasher = DefaultHasher::new();
+    directory.hash(&mut hasher);
+    format!("{kind}-{:016x}", hasher.finish())
+}
+
 fn home(context: &Context, id: &str) -> PathBuf {
     context.local.state().join("quick").join(id)
 }
@@ -81,15 +89,6 @@ fn running(run: &Path) -> bool {
     runner::attended(&run.join(LOCK))
 }
 
-fn state(run: &Path) -> State {
-    // 先看鎖再看結果：反過來的話，剛好在中間結束會被當成中斷
-    if running(run) {
-        return if run.join(WAITING).exists() { State::Waiting } else { State::Running };
-    }
-    let result = fs::read(run.join(RESULT)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    result.map_or(State::Interrupted, State::Ended)
-}
-
 /// 最近一次。給了 `here` 就只看在那裡跑的，免得別的資料夾的結果被當成這裡的；
 /// 還在跑的不管在哪裡都算，那時不能刪也停得掉
 pub fn latest(context: &Context, id: &str, here: Option<&Path>) -> Option<Run> {
@@ -103,7 +102,7 @@ pub fn latest(context: &Context, id: &str, here: Option<&Path>) -> Option<Run> {
     let run = active.or_else(|| all.iter().find(|run| here.is_none_or(|here| place(run).as_deref() == Some(here))))?;
     let nanoseconds: i128 = run.file_name()?.to_str()?.parse().ok()?;
     let started = Timestamp::from_nanosecond(nanoseconds).ok()?.as_second();
-    Some(Run { state: state(run), started, directory: place(run)?, log: run.join(LOG) })
+    Some(Run { state: runner::state(run, || run.join(WAITING).exists()), started, directory: place(run)?, log: run.join(LOG) })
 }
 
 /// 輸出的最後幾行
@@ -146,7 +145,7 @@ pub(in crate::actions) fn start(
         directory: directory.to_path_buf(),
         limits: limits.clone(),
     };
-    runner::save(&run.join(JOB), &task)?;
+    file::write(&run.join(JOB), &task)?;
     let program = executable()?;
     let mut keeper = paths::command(&program)
         .args(["quick", "keep", id, &moment])
@@ -210,19 +209,15 @@ pub(super) fn check(directory: &Path, command: &str) -> Outcome<End> {
     runner::run(runner::login_shell(command, directory), &log, Some(CHECK_LIMIT), &[])
 }
 
-/// 跳系統通知；跳不出來不影響結果
-fn notify(task: &Task, end: End) {
+/// 跳系統通知，等它送出（這個行程接著就結束了）；跳不出來不影響結果。移除了「通知」就都不跳
+fn notify(context: &Context, task: &Task, end: End) {
     let wanted = match task.limits.notify {
         Notify::Never => false,
         Notify::Failure => !end.succeeded() && end != End::Stopped,
     };
-    if !wanted {
-        return;
+    if wanted && context.enabled("notify") {
+        drop(am_notify::script(&task.name, &end.label()).status());
     }
-    let script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run";
-    let mut command = paths::command("osascript");
-    command.args(["-e", script, &task.name, &end.label()]).stdin(Stdio::null());
-    drop(command.stdout(Stdio::null()).stderr(Stdio::null()).status());
 }
 
 fn attempt(task: &Task, log: &File, stops: &[&Path]) -> Outcome<End> {
@@ -247,10 +242,7 @@ fn queued(context: &Context, id: &str, task: &Task, run: &Path, log: &File) -> O
     let mut command = runner::login_shell(&task.command, &task.directory);
     command.env(heavy::TURN_ENV, turn.code());
     let limit = task.limits.timeout_seconds.map(Duration::from_secs);
-    let end = runner::run(command, log, limit, &stops).unwrap_or_else(|problem| {
-        drop(writeln!(&mut &*log, "{problem}"));
-        End::Exit(127)
-    });
+    let end = runner::ended(runner::run(command, log, limit, &stops), log);
     turn.finish(end)?;
     Ok(end)
 }
@@ -272,20 +264,14 @@ pub fn keep(context: &Context, id: &str, moment: &str) -> Outcome {
     let end = loop {
         let done =
             if task.limits.queue { queued(context, id, &task, &run, &log) } else { attempt(&task, &log, &[&stop]) };
-        let end = match done {
-            Ok(end) => end,
-            Err(problem) => {
-                drop(writeln!(log, "{problem}"));
-                End::Exit(127)
-            }
-        };
+        let end = runner::ended(done, &log);
         if end.succeeded() || end == End::Stopped || stop.exists() || tries >= task.limits.retries {
             break end;
         }
         tries = tries.saturating_add(1);
         drop(writeln!(log, "{}", trf!("── {end}, retry {tries} ──", end = end.label(), tries)));
     };
-    runner::save(&run.join(RESULT), &end)?;
-    notify(&task, end);
+    file::write(&run.join(RESULT), &end)?;
+    notify(context, &task, end);
     Ok(())
 }

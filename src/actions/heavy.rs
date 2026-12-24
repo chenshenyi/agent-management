@@ -5,7 +5,6 @@
 
 use std::env;
 use std::fs;
-use std::io::Write as _;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -16,7 +15,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::background::runner;
+use super::background::runner::{self, LOCK, RESULT};
 use super::{Context, executable};
 use crate::model::background::{End, State};
 use crate::model::heavy::{Board, Entry, Origin, Rules};
@@ -35,12 +34,8 @@ const COMMAND: &str = "command.json";
 /// 還沒有行程照顧時的名字；清單不看它，才不會被當成中斷
 const UNATTENDED: &str = "command.partial";
 const LOG: &str = "output.log";
-/// 照顧它的行程持有
-const LOCK: &str = "run.lock";
 /// 輪到時建立，修改時間就是開始時間
 const STARTED: &str = "started";
-/// 修改時間就是結束時間
-const RESULT: &str = "result.json";
 /// 有這個檔就停下來
 const STOP: &str = "stop";
 
@@ -84,12 +79,7 @@ fn folders(context: &Context) -> Vec<PathBuf> {
 }
 
 fn state(folder: &Path) -> State {
-    // 先看鎖再看結果：反過來的話，剛好在中間結束會被當成中斷
-    if runner::attended(&folder.join(LOCK)) {
-        return if folder.join(STARTED).exists() { State::Running } else { State::Waiting };
-    }
-    let result = fs::read(folder.join(RESULT)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    result.map_or(State::Interrupted, State::Ended)
+    runner::state(folder, || !folder.join(STARTED).exists())
 }
 
 fn read(folder: &Path) -> Option<Entry> {
@@ -112,6 +102,12 @@ fn read(folder: &Path) -> Option<Entry> {
 pub fn board(context: &Context) -> Outcome<Board> {
     let entries = folders(context).iter().filter_map(|folder| read(folder)).collect();
     Ok(Board { rules: file::load(&rules_file(context))?, entries })
+}
+
+/// 等到輪到自己改隊伍；一直輪不到是錯誤
+fn hold_queue(context: &Context) -> Outcome<Held> {
+    let busy = || Problem::Fatal(tr("The queue is busy; try again in a moment").to_owned());
+    hold(context, QUEUE_ATTEMPTS)?.ok_or_else(busy)
 }
 
 /// 改隊伍要持有的鎖；試 `attempts` 次拿不到是 `None`
@@ -139,8 +135,7 @@ fn append(context: &Context, record: &Record) -> Outcome<(PathBuf, Held)> {
     }
     let commands = home(context).join("commands");
     fs::create_dir_all(&commands).map_err(|error| Problem::io(tr("create"), &commands, &error))?;
-    let held = hold(context, QUEUE_ATTEMPTS)?
-        .ok_or_else(|| Problem::Fatal(tr("The queue is busy; try again in a moment").to_owned()))?;
+    let held = hold_queue(context)?;
     let ended: Vec<PathBuf> = folders(context).into_iter().filter(|one| !state(one).active()).collect();
     for old in ended.iter().take(ended.len().saturating_sub(KEPT.saturating_sub(1))) {
         // 清不掉舊的不影響排新的
@@ -149,7 +144,7 @@ fn append(context: &Context, record: &Record) -> Outcome<(PathBuf, Held)> {
     let code: String = Uuid::new_v4().simple().to_string().chars().take(8).collect();
     let folder = commands.join(format!("{}-{code}", Timestamp::now().as_nanosecond()));
     fs::create_dir_all(&folder).map_err(|error| Problem::io(tr("create"), &folder, &error))?;
-    runner::save(&folder.join(UNATTENDED), record)?;
+    file::write(&folder.join(UNATTENDED), record)?;
     Ok((folder, held))
 }
 
@@ -277,7 +272,7 @@ impl<'run> Turn<'run> {
     }
 
     pub(super) fn finish(self, end: End) -> Outcome {
-        runner::save(&self.folder.join(RESULT), &end)
+        file::write(&self.folder.join(RESULT), &end)
     }
 }
 
@@ -294,14 +289,11 @@ pub fn keep(context: &Context, name: &str, detached: bool) -> Outcome {
     if !turn.wait(&[&stop])? {
         return Ok(());
     }
-    let mut log = runner::open_log(&turn.folder.join(LOG))?;
+    let log = runner::open_log(&turn.folder.join(LOG))?;
     let entry = read(&turn.folder).ok_or_else(|| missing(&turn.code()))?;
     let mut command = Command::new("/bin/sh");
     command.args(["-c", &entry.command]).current_dir(&entry.directory).env(TURN_ENV, &entry.code);
-    let end = runner::run(command, &log, None, &[&stop]).unwrap_or_else(|problem| {
-        drop(writeln!(log, "{problem}"));
-        End::Exit(127)
-    });
+    let end = runner::ended(runner::run(command, &log, None, &[&stop]), &log);
     turn.finish(end)
 }
 
@@ -364,7 +356,7 @@ pub fn clear(context: &Context) -> Outcome {
     if !home(context).is_dir() {
         return Ok(());
     }
-    let _held = hold(context, QUEUE_ATTEMPTS)?;
+    let _held = hold_queue(context)?;
     for folder in folders(context).iter().filter(|one| !state(one).active()) {
         fs::remove_dir_all(folder).map_err(|error| Problem::io(tr("delete"), folder, &error))?;
     }
