@@ -6,8 +6,8 @@ use serde_json::Value;
 
 use super::feedback::{Check, Comment, joined};
 use super::{Board, Current, Entry, Fact, LIMIT, array, fact, text};
-use crate::{gitlab, run};
-use am_core::locale::{tr, tr_in};
+use crate::{MrState, gitlab, run};
+use am_core::locale::tr;
 use am_core::trf;
 
 fn query(directory: &Path, endpoint: &str) -> Result<String, String> {
@@ -29,23 +29,18 @@ fn username(value: &Value) -> String {
     text(value, "username")
 }
 
+fn state(value: &Value) -> MrState {
+    gitlab::state(value).unwrap_or_default()
+}
+
 fn request(value: &Value) -> Entry {
-    let draft = value.get("draft").and_then(Value::as_bool).unwrap_or_default();
-    let (note, tone) = match (text(value, "state").as_str(), draft) {
-        ("merged", _) => (tr("Merged").to_owned(), "mr-merged"),
-        ("closed", _) => (tr("Closed").to_owned(), "mr-closed"),
-        (_, true) => (tr("Draft").to_owned(), "mr-draft"),
-        _ => (
-            value
-                .get("author")
-                .map(username)
-                .filter(|one| !one.is_empty())
-                .unwrap_or_else(|| tr_in("state", "Open").to_owned()),
-            "",
-        ),
-    };
     let reference = format!("!{}", number(value));
-    Entry { reference, title: text(value, "title"), url: text(value, "web_url"), note, tone }
+    Entry { reference, title: text(value, "title"), url: text(value, "web_url"), ..Entry::default() }
+}
+
+/// 開啟中清單的一列
+fn listed(value: &Value) -> Entry {
+    request(value).listed(state(value), value.get("author").map_or_default(username))
 }
 
 fn issue(value: &Value) -> Entry {
@@ -83,13 +78,15 @@ fn mergeable(value: &Value) -> Option<Fact> {
 }
 
 fn current(value: &Value) -> Current {
-    let mut shown = request(value);
-    if shown.tone.is_empty() {
-        shown = Entry { note: tr_in("state", "Open").to_owned(), tone: "mr-open", ..shown };
-    }
     let facts = pipeline(value).into_iter().chain(mergeable(value)).collect();
-    let open = !matches!(text(value, "state").as_str(), "merged" | "closed");
-    Current { request: shown, open, base: text(value, "target_branch"), facts, ..Current::default() }
+    let state = state(value);
+    Current {
+        request: request(value).marked(state),
+        open: state.is_open(),
+        base: text(value, "target_branch"),
+        facts,
+        ..Current::default()
+    }
 }
 
 /// 失敗的工作；允許失敗的不算
@@ -147,9 +144,9 @@ fn feedback(directory: &Path, value: &Value, request: &str, found: &mut Current,
 }
 
 pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
-    let listed = list(directory, &format!("merge_requests?state=opened&per_page={LIMIT}"))?;
+    let found = list(directory, &format!("merge_requests?state=opened&per_page={LIMIT}"))?;
     let mut board =
-        Board { branch: branch.to_owned(), requests: listed.iter().map(request).collect(), ..Board::default() };
+        Board { branch: branch.to_owned(), requests: found.iter().map(listed).collect(), ..Board::default() };
     match list(directory, &format!("issues?state=opened&per_page={LIMIT}")) {
         Ok(found) => board.issues = found.iter().map(issue).collect(),
         Err(problem) => board.problems.push(problem),

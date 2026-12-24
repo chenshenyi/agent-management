@@ -6,8 +6,8 @@ use serde_json::Value;
 
 use super::feedback::{Check, Comment, joined};
 use super::{Board, Current, Entry, Fact, LIMIT, array, fact, text};
-use crate::{github, run};
-use am_core::locale::{tr, tr_in};
+use crate::{MrState, github, run};
+use am_core::locale::tr;
 use am_core::trf;
 
 const CURRENT: &str =
@@ -27,22 +27,17 @@ pub fn login(value: &Value) -> String {
     value.get("login").and_then(Value::as_str).unwrap_or_default().to_owned()
 }
 
+fn state(value: &Value) -> MrState {
+    github::state(value).unwrap_or_default()
+}
+
 fn request(value: &Value) -> Entry {
-    let draft = value.get("isDraft").and_then(Value::as_bool).unwrap_or_default();
-    let (note, tone) = match (text(value, "state").as_str(), draft) {
-        ("MERGED", _) => (tr("Merged").to_owned(), "mr-merged"),
-        ("CLOSED", _) => (tr("Closed").to_owned(), "mr-closed"),
-        (_, true) => (tr("Draft").to_owned(), "mr-draft"),
-        _ => (
-            value
-                .get("author")
-                .map(login)
-                .filter(|one| !one.is_empty())
-                .unwrap_or_else(|| tr_in("state", "Open").to_owned()),
-            "",
-        ),
-    };
-    Entry { reference: number(value), title: text(value, "title"), url: text(value, "url"), note, tone }
+    Entry { reference: number(value), title: text(value, "title"), url: text(value, "url"), ..Entry::default() }
+}
+
+/// 開啟中清單的一列
+fn listed(value: &Value) -> Entry {
+    request(value).listed(state(value), value.get("author").map_or_default(login))
 }
 
 fn issue(value: &Value) -> Entry {
@@ -165,13 +160,9 @@ fn current(value: &Value, issues: &[Entry]) -> Current {
             known.unwrap_or_else(|| Entry { reference, url: text(one, "url"), ..Entry::default() })
         })
         .collect();
-    let mut shown = request(value);
-    if shown.tone.is_empty() {
-        shown = Entry { note: tr_in("state", "Open").to_owned(), tone: "mr-open", ..shown };
-    }
     Current {
-        request: shown,
-        open: text(value, "state") == "OPEN",
+        request: request(value).marked(state(value)),
+        open: state(value).is_open(),
         base: text(value, "baseRefName"),
         facts,
         closes,
@@ -182,13 +173,13 @@ fn current(value: &Value, issues: &[Entry]) -> Current {
 
 pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
     let limit = LIMIT.to_string();
-    let listed = query(
+    let found = query(
         directory,
         &["pr", "list", "--state", "open", "--limit", &limit, "--json", "number,title,state,isDraft,url,author"],
     )?;
     let mut board = Board {
         branch: branch.to_owned(),
-        requests: array(&listed)?.iter().map(request).collect(),
+        requests: array(&found)?.iter().map(listed).collect(),
         ..Board::default()
     };
     let issues = query(
