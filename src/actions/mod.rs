@@ -34,6 +34,7 @@ pub use look::{locale, theme};
 
 use crate::model::approval::ApprovalFile;
 use crate::model::bookmark::BookmarkFile;
+use crate::model::device::DeviceFile;
 use crate::model::plugins as catalog;
 use crate::model::quick::QuickFile;
 use crate::model::remark::RemarkFile;
@@ -58,6 +59,7 @@ pub struct Context {
     pub remarks: RemarkFile,
     pub reviews: ReviewFile,
     pub bookmarks: BookmarkFile,
+    pub devices: DeviceFile,
 }
 
 impl Context {
@@ -76,7 +78,11 @@ impl Context {
         let remarks = RemarkFile::new(local.remarks_file(), local.state().join("comments.lock"));
         let reviews = ReviewFile::new(local.reviews_file(), local.state().join("reviews.lock"));
         let bookmarks = BookmarkFile::new(local.bookmarks_file(), local.state().join("bookmarks.lock"));
-        Ok((Self { local, config, store, workspace, todos, quick, approvals, remarks, reviews, bookmarks }, problem))
+        let devices = DeviceFile::new(local.devices_file(), local.state().join("devices.lock"));
+        Ok((
+            Self { local, config, store, workspace, todos, quick, approvals, remarks, reviews, bookmarks, devices },
+            problem,
+        ))
     }
 
     /// 這個 plugin（內建或外部的名稱）在用：沒被移除，它依賴的內建 plugin 也沒有
@@ -105,6 +111,7 @@ impl Context {
         let remarks = RemarkFile::new(local.remarks_file(), local.state().join("comments.lock"));
         let reviews = ReviewFile::new(local.reviews_file(), local.state().join("reviews.lock"));
         let bookmarks = BookmarkFile::new(local.bookmarks_file(), local.state().join("bookmarks.lock"));
+        let devices = DeviceFile::new(local.devices_file(), local.state().join("devices.lock"));
         Self {
             local,
             config: Config::default(),
@@ -116,6 +123,7 @@ impl Context {
             remarks,
             reviews,
             bookmarks,
+            devices,
         }
     }
 }

@@ -25,7 +25,7 @@ use am_core::trf;
 use app::{heavy, language, panel, plugin, probe, settings, system, theme, usage};
 use output::Output;
 use owner::owners;
-use work::{approval, fileops, forge, inspect, jump, quick, remark, session, todo, waiting, workspace};
+use work::{approval, device, fileops, forge, inspect, jump, quick, remark, session, todo, waiting, workspace};
 
 #[derive(Debug, Parser)]
 #[command(name = "agent-management", version, about = "Manage Claude Code agent sessions and worktrees")]
@@ -150,6 +150,9 @@ enum Action {
     /// Instruction files agents read in a folder (`CLAUDE.md` and rules) and what Claude Code remembered
     #[command(subcommand)]
     Memory(memory::Memory),
+    /// iOS simulators and Android emulators: one for each worktree
+    #[command(subcommand)]
+    Device(device::Devices),
     /// Items waiting for approval: things an agent wants to send out, sent only after you approve them
     #[command(subcommand)]
     Approval(approval::Approval),
@@ -300,6 +303,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Browse(action) => web::run(context, output, action),
         Action::Claude(action) => claude::run(context, output, action),
         Action::Memory(action) => memory::run(context, output, action),
+        Action::Device(action) => device::run(context, output, action),
         Action::Approval(action) => approval::run(context, output, action),
         Action::Waiting(action) => waiting::run(context, output, action),
         Action::Mute { id, off } => waiting::mute(context, &id, !off),

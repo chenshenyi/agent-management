@@ -51,12 +51,14 @@ pub enum Tab {
     #[value(help = tr("MRs and issues of each host"))]
     Github,
     Gitlab,
+    #[value(help = tr("iOS simulators and Android emulators, in an iOS or Android project"))]
+    Devices,
     #[value(help = tr("Only with a session selected: snapshots before each message and what that turn changed"))]
     Snapshots,
 }
 
 impl Tab {
-    /// 這個分頁的 plugin
+    /// 分頁列上的代號；除了「裝置」（兩個 plugin 交內容）也是它的 plugin
     pub const fn plugin(self) -> &'static str {
         match self {
             Self::Files => "files",
@@ -70,6 +72,7 @@ impl Tab {
             Self::Approval => "approval",
             Self::Github => "github",
             Self::Gitlab => "gitlab",
+            Self::Devices => "devices",
             Self::Snapshots => "snapshots",
         }
     }
@@ -266,8 +269,8 @@ impl Command {
             | Self::Diff { .. }
             | Self::Rescan
             | Self::Restart
-            // 「改動」由兩個 plugin 交內容，視窗自己看
-            | Self::Tab { tab: Tab::Snapshots }
+            // 「改動」與「裝置」由兩個 plugin 交內容，視窗自己看
+            | Self::Tab { tab: Tab::Snapshots | Tab::Devices }
             | Self::Filter { .. } => return None,
             Self::Tab { tab } => tab.plugin(),
             Self::Jump { to } => to.plugin(),

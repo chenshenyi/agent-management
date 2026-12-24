@@ -1,28 +1,27 @@
 //! 內建的核可分頁：agent 提出的事各一張卡片，核可、退回、改字都在上面；動作呼叫 `actions::approval`（命令列同一組）。
 
+mod card;
 mod filter;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::mem;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use crate::actions::worktree::device::{self, card_platform};
 use crate::actions::{Context, approval, inspect};
-use crate::model::approval::{Item, State, kind};
-use crate::system::clock;
+use crate::model::approval::{Item, kind};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 use am_plugin::{Action, Confirm, Field, Method, Plugin, Query, Response, TabRow};
+use card::Extras;
 use filter::Filter;
 
 const INTERVAL: Duration = Duration::from_secs(5);
-/// 收著的卡片最多顯示內容的幾行、幾個字
-const PREVIEW_LINES: usize = 8;
-const PREVIEW_CHARS: usize = 400;
-
 /// 開著的表單
 enum Form {
     Edit { id: String, title: String, body: String },
@@ -39,86 +38,12 @@ pub struct Approvals {
     folded: BTreeSet<PathBuf>,
     /// 背景正在送出幾個
     sending: Arc<AtomicUsize>,
+    /// 背景正在裝置上打開幾個，與最後一次失敗的原因
+    opening: Arc<Mutex<(usize, String)>>,
 }
 
 fn button(id: &str, title: &str) -> Action {
     Action { id: id.to_owned(), title: title.to_owned(), ..Action::default() }
-}
-
-/// 收著時的內容，與「看全文」上的字（放得下就沒有）
-fn preview(body: &str) -> (String, String) {
-    let lines = body.lines().count();
-    let mut text: String = body.lines().take(PREVIEW_LINES).collect::<Vec<_>>().join("\n");
-    let long = text.chars().count() > PREVIEW_CHARS;
-    if long {
-        text = text.chars().take(PREVIEW_CHARS).collect();
-    }
-    if !long && lines <= PREVIEW_LINES {
-        return (text, String::new());
-    }
-    (
-        format!("{}…", text.trim_end()),
-        trf!("Show everything ({lines} lines, {chars} characters)", lines, chars = body.chars().count()),
-    )
-}
-
-const fn tone(state: State) -> &'static str {
-    match state {
-        State::Pending => "",
-        State::Sending => "accent",
-        State::Done => "success",
-        State::Failed => "danger",
-        State::Rejected => "muted",
-    }
-}
-
-fn card(item: &Item, expanded: bool, depth: u32) -> TabRow {
-    // 整份 review 連同留在程式碼上的每一則
-    let whole = item.content.whole();
-    let (short, more) = preview(&whole);
-    let (body, more) = match (more.is_empty(), expanded) {
-        (false, true) => (whole, tr("Show less").to_owned()),
-        _ => (short, more),
-    };
-    let status = match (item.state, item.note.is_empty()) {
-        (State::Pending, _) => String::new(),
-        (state, true) => state.label().to_owned(),
-        (state, false) => trf!("{state}: {note}", state = state.label(), note = item.note),
-    };
-    let mut buttons = Vec::new();
-    let mut menu = Vec::new();
-    if item.state.waiting() {
-        let title = if item.state == State::Failed { tr("Try again") } else { tr("Approve") };
-        buttons.push(Action { checked: true, ..button("approve", title) });
-        buttons.push(button("reject", tr("Send back…")));
-        // 只推送、核准之類的沒有字可以改
-        if !item.content.title.is_empty() || !item.content.body.is_empty() {
-            buttons.push(button("edit", tr("Edit…")));
-        }
-    }
-    if !item.url.is_empty() {
-        buttons.push(button("open", tr("View on the web")));
-    }
-    if item.state != State::Sending {
-        menu.push(button("remove", tr("Remove from the list")));
-    }
-    TabRow {
-        id: item.id.clone(),
-        text: item.content.title.clone(),
-        detail: clock::clock(item.created),
-        depth,
-        card: true,
-        label: approval::label(&item.kind),
-        meta: approval::facts(item),
-        body,
-        more,
-        status,
-        spin: item.state == State::Sending,
-        tone: tone(item.state).to_owned(),
-        buttons,
-        menu,
-        ..TabRow::default()
-    }
 }
 
 /// 資料夾那一列的名稱：底下的寫相對路徑，別處的 worktree 前面加 repo 名稱
@@ -140,6 +65,7 @@ impl Approvals {
             expanded: BTreeSet::new(),
             folded: BTreeSet::new(),
             sending: Arc::default(),
+            opening: Arc::default(),
         }
     }
 
@@ -154,6 +80,25 @@ impl Approvals {
             sending.fetch_sub(1, Ordering::AcqRel);
         }));
         Ok(())
+    }
+
+    /// 開機要好一陣子，在另一個執行緒做
+    fn open_device(&self, id: &str) {
+        let (context, shared, id) = (self.context.clone(), Arc::clone(&self.opening), id.to_owned());
+        shared.lock().unwrap_or_else(PoisonError::into_inner).0 += 1;
+        drop(thread::spawn(move || {
+            let failed = device::open_card(&context, &id).err().map(|problem| problem.to_string());
+            let mut opening = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            opening.0 = opening.0.saturating_sub(1);
+            opening.1 = failed.unwrap_or_default();
+        }));
+    }
+
+    /// 打開附圖的原圖；`action` 是 `image:<第幾張，從 0 起>`
+    fn open_image(&self, id: &str, action: &str) -> Outcome {
+        let images = self.context.approvals.images(&approval::get(&self.context, id)?);
+        let number = action.strip_prefix(card::IMAGE).and_then(|one| one.parse::<usize>().ok());
+        number.and_then(|one| images.get(one)).map_or(Ok(()), |file| inspect::open_file(&self.context, file))
     }
 
     /// 難以收回的再問一次；其他的直接送出
@@ -207,6 +152,7 @@ impl Approvals {
             Some("cancel") => self.form = None,
             Some("submit-form") => message = self.submit()?,
             Some("open") => inspect::open_url(&approval::get(&self.context, item)?.url)?,
+            Some("device") => self.open_device(item),
             Some("remove") => approval::remove(&self.context, item)?,
             Some("clear") => {
                 message = trn!(
@@ -214,6 +160,7 @@ impl Approvals {
                     "Cleared {cleared} item" | "Cleared {cleared} items"
                 );
             }
+            Some(other) if other.starts_with(card::IMAGE) => self.open_image(item, other)?,
             Some(other) => {
                 let typed = other.split_once(':').filter(|(verb, _)| matches!(*verb, "set" | "submit"));
                 if let Some((_, field)) = typed {
@@ -288,7 +235,13 @@ impl Approvals {
         for item in shown {
             folders.entry(item.directory.as_path()).or_default().push(item);
         }
-        let draw = |item: &Item, depth| card(item, self.expanded.contains(&item.id), depth);
+        let draw = |item: &Item, depth| {
+            let extras = Extras {
+                images: self.context.approvals.images(item).iter().map(|one| approval::thumbnail(one)).collect(),
+                device: card_platform(&item.kind).is_some_and(|one| self.context.enabled(one.plugin())),
+            };
+            card::card(item, self.expanded.contains(&item.id), depth, &extras)
+        };
         if folders.keys().all(|one| *one == directory) {
             return shown.iter().map(|item| draw(item, 0)).collect();
         }
@@ -327,13 +280,17 @@ impl Approvals {
             (false, false, _) => "",
         };
         let clearable = self.filter.handled && all.iter().any(|one| one.state.handled());
+        let (opening, failed) = {
+            let mut found = self.opening.lock().unwrap_or_else(PoisonError::into_inner);
+            (found.0, mem::take(&mut found.1))
+        };
         Ok(Response {
             filters: self.filter.options(&all),
             rows: self.rows(directory, &shown),
             lines: if empty.is_empty() { Vec::new() } else { vec![empty.to_owned()] },
             footer: if clearable { vec![button("clear", tr("Clear handled"))] } else { Vec::new() },
-            pending: self.sending.load(Ordering::Acquire) > 0,
-            message,
+            pending: self.sending.load(Ordering::Acquire) > 0 || opening > 0,
+            message: if failed.is_empty() { message } else { failed },
             ..Response::default()
         })
     }

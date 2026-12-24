@@ -7,6 +7,8 @@ mod claude;
 #[cfg(test)]
 mod comments;
 #[cfg(test)]
+mod device;
+#[cfg(test)]
 mod end_to_end;
 #[cfg(test)]
 mod heavy;

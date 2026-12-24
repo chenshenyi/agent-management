@@ -3,6 +3,7 @@
 pub mod approval;
 pub mod background;
 pub mod bookmark;
+pub mod device;
 pub mod heavy;
 pub mod layers;
 pub mod lookup;

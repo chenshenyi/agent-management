@@ -9,7 +9,7 @@ use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
 use crate::actions::session::SESSION_ENV;
-use crate::actions::{Context, approval};
+use crate::actions::{Context, approval, inspect};
 use crate::cli::output::Output;
 use crate::model::approval::kind::{SERVICES, covers};
 use crate::model::approval::{Content, Item, State, Verdict};
@@ -64,6 +64,9 @@ pub struct Given {
     /// Verdict of a whole review (`github:submit-review`)
     #[arg(long, value_enum)]
     verdict: Option<Verdict>,
+    /// Image to show on an `acceptance:ios` or `acceptance:android` card, such as a screenshot (repeatable, PNG or JPEG)
+    #[arg(long)]
+    attach: Vec<PathBuf>,
     /// The current folder when omitted
     #[arg(long)]
     dir: Option<PathBuf>,
@@ -86,6 +89,14 @@ pub enum Approval {
     },
     /// Show everything about an item
     Show { id: String },
+    /// Where the images of an item are; `--open` opens one
+    Image {
+        id: String,
+        /// Which one, counting from 1
+        number: Option<usize>,
+        #[arg(long)]
+        open: bool,
+    },
     /// Propose an item and wait for approval
     Add(Box<Given>),
     /// Approve and send (agents cannot use this)
@@ -147,11 +158,13 @@ pub fn body(given: &str, file: Option<&Path>) -> Outcome<String> {
     }
 }
 
-fn value(item: &Item) -> Value {
+fn value(context: &Context, item: &Item) -> Value {
     let mut all = serde_json::to_value(item).unwrap_or_default();
     if let Some(fields) = all.as_object_mut() {
         fields.insert("label".to_owned(), approval::label(&item.kind).into());
         fields.insert("facts".to_owned(), approval::facts(item).into());
+        let images: Vec<String> = context.approvals.images(item).iter().map(|one| one.display().to_string()).collect();
+        fields.insert("images".to_owned(), images.into());
     }
     all
 }
@@ -164,10 +177,11 @@ fn heading(item: &Item) -> String {
     parts.join("  ")
 }
 
-fn shown(item: &Item) -> Vec<String> {
+fn shown(context: &Context, item: &Item) -> Vec<String> {
     let mut lines = vec![heading(item), item.directory.display().to_string()];
     lines.extend([&item.note, &item.url].into_iter().filter(|one| !one.is_empty()).cloned());
     lines.extend(item.content.whole().lines().map(str::to_owned));
+    lines.extend(context.approvals.images(item).iter().map(|one| one.display().to_string()));
     lines
 }
 
@@ -193,12 +207,28 @@ fn approve(context: &Context, output: Output, id: &str) -> Outcome {
     if item.state != State::Done {
         return Err(Problem::Fatal(item.note));
     }
-    output.emit(&value(&item), &[if item.url.is_empty() { item.note.clone() } else { item.url.clone() }]);
+    output.emit(&value(context, &item), &[if item.url.is_empty() { item.note.clone() } else { item.url.clone() }]);
+    Ok(())
+}
+
+/// 附的圖片：列出位置，或打開其中一張
+fn image(context: &Context, output: Output, id: &str, number: Option<usize>, open: bool) -> Outcome {
+    let mut found = context.approvals.images(&approval::get(context, id)?);
+    let missing = || Problem::Refused(tr("This item has no such image").to_owned());
+    if let Some(number) = number {
+        found = vec![number.checked_sub(1).and_then(|at| found.get(at).cloned()).ok_or_else(missing)?];
+    }
+    let first = found.first().ok_or_else(missing)?;
+    if open {
+        return inspect::open_file(context, first);
+    }
+    let lines: Vec<String> = found.iter().map(|one| one.display().to_string()).collect();
+    output.emit(&json!({ "images": lines }), &lines);
     Ok(())
 }
 
 pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
-    let emit = |item: &Item| output.emit(&value(item), &[heading(item)]);
+    let emit = |item: &Item| output.emit(&value(context, item), &[heading(item)]);
     match action {
         Approval::Kinds => kinds(output),
         Approval::List { all, kind, dir } => {
@@ -206,12 +236,13 @@ pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
             let wanted = |one: &Item| kind.iter().any(|name| covers(name, &one.kind));
             found.retain(|one| (all || !one.state.handled()) && (kind.is_empty() || wanted(one)));
             let lines: Vec<String> = found.iter().map(heading).collect();
-            output.emit(&Value::Array(found.iter().map(value).collect()), &lines);
+            output.emit(&Value::Array(found.iter().map(|one| value(context, one)).collect()), &lines);
         }
         Approval::Show { id } => {
             let item = approval::get(context, &id)?;
-            output.emit(&value(&item), &shown(&item));
+            output.emit(&value(context, &item), &shown(context, &item));
         }
+        Approval::Image { id, number, open } => image(context, output, &id, number, open)?,
         Approval::Add(given) => {
             let wording = Content {
                 body: body(&given.body, given.body_file.as_deref())?,
@@ -228,6 +259,7 @@ pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
                 draft: given.draft,
                 squash: given.squash,
                 verdict: given.verdict,
+                images: given.attach.iter().map(|one| one.to_string_lossy().into_owned()).collect(),
                 ..Content::default()
             };
             let session = env::var(SESSION_ENV).ok();

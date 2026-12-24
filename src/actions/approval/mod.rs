@@ -15,9 +15,13 @@ use crate::model::approval::{Content, Item, State};
 use crate::model::session::Receiver;
 use crate::model::session::Session;
 use am_core::locale::tr;
+use am_core::paths;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 use check::{check_need, check_text, checked};
+
+/// 縮圖的長邊（像素）
+const THUMBNAIL: &str = "480";
 
 fn refused<T>(reason: impl Into<String>) -> Outcome<T> {
     Err(Problem::Refused(reason.into()))
@@ -70,7 +74,7 @@ pub fn add(context: &Context, directory: &Path, name: &str, wording: Content, se
     let wording = checked(&directory, name, wording)?;
     let main = am_git::toplevel(&directory).and_then(|_| am_git::worktrees(&directory).ok()?.into_iter().next());
     let now = Timestamp::now().as_second();
-    let item = Item {
+    let mut item = Item {
         id: Uuid::new_v4().simple().to_string().chars().take(8).collect(),
         kind: name.to_owned(),
         repository: main.map(|one| one.path).filter(|one| !directory.starts_with(one)),
@@ -81,11 +85,44 @@ pub fn add(context: &Context, directory: &Path, name: &str, wording: Content, se
         changed: now,
         ..Item::default()
     };
-    context.approvals.update(|all| {
-        all.items.push(item.clone());
-        Ok(())
-    })?;
-    Ok(item)
+    let saved = attach(context, &mut item).and_then(|()| {
+        context.approvals.update(|all| {
+            all.items.push(item.clone());
+            Ok(())
+        })
+    });
+    if saved.is_err() {
+        drop(fs::remove_dir_all(context.approvals.image_folder(&item.id)));
+    }
+    saved.map(|()| item)
+}
+
+/// 把附的圖片複製到本程式的資料位置，內容換成檔名；另外做一張縮圖給卡片畫
+fn attach(context: &Context, item: &mut Item) -> Outcome {
+    if item.content.images.is_empty() {
+        return Ok(());
+    }
+    let folder = context.approvals.image_folder(&item.id);
+    fs::create_dir_all(&folder).map_err(|error| Problem::io(tr("create"), &folder, &error))?;
+    for (number, file) in item.content.images.iter_mut().enumerate() {
+        let source = PathBuf::from(file.as_str());
+        let bytes = fs::read(&source).map_err(|error| Problem::io(tr("read"), &source, &error))?;
+        let extension = check::image_extension(&bytes).unwrap_or("png");
+        let name = format!("{}.{extension}", number.saturating_add(1));
+        let copy = folder.join(&name);
+        fs::write(&copy, bytes).map_err(|error| Problem::io(tr("write"), &copy, &error))?;
+        let mut shrink = paths::command("sips");
+        shrink.args(["-s", "format", "png", "-Z", THUMBNAIL]).arg(&copy).arg("--out").arg(thumbnail(&copy));
+        // 做不出縮圖時卡片畫原圖
+        drop(am_forge::execute(shrink, None));
+        *file = name;
+    }
+    Ok(())
+}
+
+/// 圖片的縮圖放在旁邊
+pub fn thumbnail(image: &Path) -> PathBuf {
+    image.with_extension("thumbnail.png")
 }
 
 /// `directory` 看得到的，新的在前；不給是全部

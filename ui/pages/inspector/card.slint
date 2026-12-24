@@ -87,6 +87,29 @@ export component EntryCard inherits Rectangle {
                         }
                     }
                 }
+                if root.entry.images.length > 0: HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    for picture[index] in root.entry.images: Rectangle {
+                        // 照原本的比例；放不下時一起縮
+                        preferred-width: Theme.thumbnail * picture.width / max(1, picture.height);
+                        max-width: self.preferred-width;
+                        height: Theme.thumbnail;
+                        accessible-role: button;
+                        accessible-label: @tr("Open image {}", index + 1);
+                        accessible-action-default => { Inspector.external-act(root.entry.id, "image:" + index); }
+                        Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: picture;
+                            image-fit: contain;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Inspector.external-act(root.entry.id, "image:" + index); }
+                        }
+                    }
+                }
                 if root.entry.status != "": HorizontalLayout {
                     spacing: 6px;
                     if root.entry.spin: VerticalLayout {

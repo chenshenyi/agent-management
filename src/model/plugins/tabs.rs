@@ -289,3 +289,41 @@ const SAFARI_COOKIES: Plugin = Plugin {
         ],
     )
 };
+
+const IOS_SIMULATOR: Plugin = plugin(
+    "ios-simulator",
+    msg("iOS simulator"),
+    msg(
+        "One iOS simulator for each worktree: agents build, install and screenshot there, and you open it from the Devices tab or an acceptance card. Needs Xcode",
+    ),
+    &[msg("Right sidebar"), msg("Mobile"), fixed("claude")],
+    &[
+        "crates/features/device/src/lib.rs",
+        "crates/features/device/src/run.rs",
+        "crates/features/device/src/project.rs",
+        "crates/features/device/src/ios.rs",
+        "src/model/device.rs",
+        "src/actions/worktree/device.rs",
+        "src/cli/work/device.rs",
+        "src/gui/addons/tabs/devices.rs",
+    ],
+);
+
+const ANDROID_EMULATOR: Plugin = plugin(
+    "android-emulator",
+    msg("Android emulator"),
+    msg(
+        "One Android emulator for each worktree: agents build, install and screenshot there, and you open it from the Devices tab or an acceptance card. Needs the Android SDK",
+    ),
+    &[msg("Right sidebar"), msg("Mobile"), fixed("claude")],
+    &[
+        "crates/features/device/src/lib.rs",
+        "crates/features/device/src/run.rs",
+        "crates/features/device/src/project.rs",
+        "crates/features/device/src/android.rs",
+        "src/model/device.rs",
+        "src/actions/worktree/device.rs",
+        "src/cli/work/device.rs",
+        "src/gui/addons/tabs/devices.rs",
+    ],
+);

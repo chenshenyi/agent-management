@@ -55,6 +55,7 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         Action::Browse(browse) => browse.owner(),
         Action::Claude(_) => claude::PLUGIN,
         Action::Memory(_) => claude::memory::PLUGIN,
+        Action::Device(action) => return action.owner().into_iter().collect(),
         Action::Approval(_) => "approval",
         Action::Waiting(_) | Action::Mute { .. } => "attention",
         Action::File(_) | Action::Look(inspect::Look::Files(_)) => "files",

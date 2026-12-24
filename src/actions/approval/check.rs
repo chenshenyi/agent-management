@@ -1,8 +1,13 @@
 //! 提出一項之前的檢查：這個分類要的都有、用不到的不留，送出時才不會失敗或多送。
 
+use std::fs::{self, File};
+use std::io::Read as _;
 use std::path::Path;
 
+use am_device::{checked_app, checked_url};
+
 use super::refused;
+use crate::actions::worktree::device::card_platform;
 use crate::model::approval::kind::{self, Kind, Need};
 use crate::model::approval::{Content, Verdict};
 use am_core::locale::tr;
@@ -10,6 +15,9 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_git::changes;
 
+/// 一張卡片最多附幾張、每張多大
+const IMAGE_COUNT: usize = 6;
+const IMAGE_BYTES: u64 = 20 * 1024 * 1024;
 /// GitHub 的上限是 65536 個字
 const BODY_LIMIT: usize = 60_000;
 
@@ -97,7 +105,7 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
     let inline = name == "github:review" && !content.file.is_empty();
     let opens = matches!(name, "github:pr" | "gitlab:mr");
     Content {
-        target: keep(has(Need::Target) || has(Need::Tag), content.target),
+        target: keep(has(Need::Target) || has(Need::Tag) || card_platform(name).is_some(), content.target),
         branch: keep(has(Need::Branch), content.branch),
         base: keep(opens, content.base),
         commit: keep(inline || has(Need::Commit) || has(Need::Branch) || has(Need::Tag), content.commit),
@@ -113,6 +121,7 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
         verdict: content.verdict.filter(|_| has(Need::Verdict)),
         comments: if has(Need::Verdict) { content.comments } else { Vec::new() },
         repository: keep(has(Need::Verdict), content.repository),
+        images: content.images,
     }
 }
 
@@ -127,6 +136,54 @@ pub fn check_text(content: &Content) -> Outcome {
     Ok(())
 }
 
+/// 附圖只給 iOS、Android 的驗收卡片：別的分類會送出去，卡片上看到的就要是送出的。回傳絕對路徑
+fn checked_images(name: &str, files: &[String]) -> Outcome<Vec<String>> {
+    if files.is_empty() {
+        return Ok(Vec::new());
+    }
+    if card_platform(name).is_none() {
+        return refused(tr("Only acceptance:ios and acceptance:android can have images (--attach)"));
+    }
+    if files.len() > IMAGE_COUNT {
+        return refused(trf!("At most {count} images", count = IMAGE_COUNT));
+    }
+    files
+        .iter()
+        .map(|file| {
+            let full = fs::canonicalize(file)
+                .map_err(|error| Problem::io(tr("open the attachment"), Path::new(file), &error))?;
+            let size = fs::metadata(&full).map_err(|error| Problem::io(tr("read"), &full, &error))?.len();
+            let mut start = [0; 8];
+            let read = File::open(&full).and_then(|mut opened| opened.read(&mut start));
+            let count = read.map_err(|error| Problem::io(tr("read"), &full, &error))?;
+            if size > IMAGE_BYTES || image_extension(start.get(..count).unwrap_or_default()).is_none() {
+                return refused(trf!("Not a PNG or JPEG image of at most 20 MB: {file}", file));
+            }
+            Ok(full.to_string_lossy().into_owned())
+        })
+        .collect()
+}
+
+/// 照開頭的位元組認圖片
+pub fn image_extension(start: &[u8]) -> Option<&'static str> {
+    if start.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("png")
+    } else if start.starts_with(b"\xff\xd8\xff") {
+        Some("jpg")
+    } else {
+        None
+    }
+}
+
+/// 裝置驗收卡片的 `--target`：要開的網址，或要啟動的 App 代號
+fn check_device_target(name: &str, target: &str) -> Outcome {
+    if card_platform(name).is_none() || target.is_empty() {
+        return Ok(());
+    }
+    let found = if target.contains(':') { checked_url(target) } else { checked_app(target) };
+    found.map(drop).map_err(Problem::Refused)
+}
+
 pub fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Content> {
     let Some((service, wanted)) = kind::find(name) else {
         return refused(trf!("No category “{name}”; see all of them with `approval kinds`", name));
@@ -138,6 +195,7 @@ pub fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Co
         *text = text.trim().to_owned();
     }
     check_text(&content)?;
+    content.images = checked_images(name, &content.images)?;
     if matches!(service.id, "github" | "gitlab" | "git") && am_git::toplevel(directory).is_none() {
         return refused(trf!("{directory} is not in a git repo", directory = directory.display()));
     }
@@ -145,6 +203,7 @@ pub fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Co
     for need in wanted.needs {
         check_need(directory, name, *need, &mut content)?;
     }
+    check_device_target(name, &content.target)?;
     if !content.base.is_empty() && !am_git::valid_name(directory, &content.base) {
         return refused(trf!("“{base}” is not a branch name (--base)", base = content.base));
     }

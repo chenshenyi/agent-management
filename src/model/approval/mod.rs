@@ -2,6 +2,8 @@
 
 pub mod kind;
 
+use std::collections::BTreeSet;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use clap::ValueEnum;
@@ -13,7 +15,7 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 /// 處理過的最多留幾個，舊的先丟
 const KEPT: usize = 200;
 /// 送出最久花多久（秒）；超過還沒有結果代表送的那個行程已經不在了
@@ -146,6 +148,9 @@ pub struct Content {
     pub comments: Vec<Inline>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub repository: String,
+    /// 驗收卡片附的圖片。存檔裡是 [`ApprovalFile::image_folder`] 底下的檔名；提出時是要複製進來的檔案
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
 }
 
 impl Content {
@@ -225,6 +230,10 @@ impl Approvals {
         }
     }
 
+    fn with_images(&self) -> BTreeSet<String> {
+        self.items.iter().filter(|one| !one.content.images.is_empty()).map(|one| one.id.clone()).collect()
+    }
+
     /// 處理過的只留最近的
     fn trim(&mut self) {
         let handled = self.items.iter().filter(|one| one.state.handled()).count();
@@ -252,27 +261,48 @@ impl ApprovalFile {
         &self.path
     }
 
+    /// 這一項附的圖片放哪裡；項目從清單拿掉時一起刪
+    pub fn image_folder(&self, id: &str) -> PathBuf {
+        self.path.with_file_name("approval-images").join(id)
+    }
+
+    /// 附的圖片的完整位置
+    pub fn images(&self, item: &Item) -> Vec<PathBuf> {
+        let folder = self.image_folder(&item.id);
+        item.content.images.iter().map(|name| folder.join(name)).collect()
+    }
+
     pub fn load(&self) -> Outcome<Approvals> {
         file::load(&self.path)
     }
 
     pub fn update(&self, change: impl FnOnce(&mut Approvals) -> Outcome) -> Outcome {
+        let mut gone = BTreeSet::new();
         file::update(&self.path, &self.lock, |all: &mut Approvals| {
             all.version = VERSION;
+            gone = all.with_images();
             change(all)?;
             all.trim();
+            let kept = all.with_images();
+            gone.retain(|id| !kept.contains(id));
             Ok(())
-        })
+        })?;
+        // 寫成功了才刪；刪不掉只是留下沒人看的圖
+        for id in gone {
+            drop(fs::remove_dir_all(self.image_folder(&id)));
+        }
+        Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::fs;
     use std::path::Path;
 
     use super::kind::{SERVICES, find};
-    use super::{Approvals, Inline, Item, SENDING_LIMIT, State};
+    use super::{ApprovalFile, Approvals, Content, Inline, Item, SENDING_LIMIT, State};
 
     #[test]
     fn every_kind_has_its_own_name() {
@@ -317,11 +347,37 @@ mod tests {
     }
 
     #[test]
+    fn pictures_go_with_the_item_however_it_leaves_the_list() {
+        let root = tempfile::tempdir().unwrap();
+        let file = ApprovalFile::new(root.path().join("approvals.json"), root.path().join("approvals.lock"));
+        let pictured = |id: usize, state| {
+            let content = Content { images: vec!["1.png".to_owned()], ..Content::default() };
+            Item { id: id.to_string(), state, content, ..Item::default() }
+        };
+        file.update(|all| {
+            all.items.extend((0..super::KEPT).map(|id| pictured(id, State::Done)));
+            Ok(())
+        })
+        .unwrap();
+        let folder = file.image_folder("0");
+        fs::create_dir_all(&folder).unwrap();
+        // 超過上限被丟掉的那一項
+        file.update(|all| {
+            all.items.push(pictured(super::KEPT, State::Done));
+            Ok(())
+        })
+        .unwrap();
+        assert!(!folder.exists() && file.load().unwrap().items.len() == super::KEPT);
+    }
+
+    #[test]
     fn cards_from_before_reviews_are_still_read_and_a_review_is_shown_whole() {
         let old = r#"{"version":1,"items":[{"id":"a","kind":"github:pr-comment","directory":"/w","content":{"body":"b","target":"7"},"state":"pending"}]}"#;
         let mut all: Approvals = serde_json::from_str(old).unwrap();
         let content = &mut all.items[0].content;
         assert_eq!((content.whole(), content.verdict), ("b".to_owned(), None));
+        // 版本 2 之前沒有附圖
+        assert_eq!(content.images, Vec::<String>::new());
         let line = |start, removed| Inline { path: "a.rs".to_owned(), line: 9, start, removed, body: "c".to_owned() };
         content.comments = vec![line(Some(7), false), line(None, true)];
         let whole = content.whole();

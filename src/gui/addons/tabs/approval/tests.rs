@@ -70,6 +70,29 @@ fn a_card_shows_what_will_be_sent_and_can_be_approved_once() {
 }
 
 #[test]
+fn a_device_acceptance_card_shows_its_pictures_and_opens_on_the_device() {
+    let (root, mut context, directories) = setup(&["work"]);
+    let directory = &directories[0];
+    let shot = root.path().join("shot.png");
+    fs::write(&shot, b"\x89PNG\r\n\x1a\nnot really").unwrap();
+    let images = vec![shot.display().to_string()];
+    let wording = Content { title: "看".to_owned(), body: "x".to_owned(), images, ..Content::default() };
+    approval::add(&context, directory, "acceptance:ios", wording, None).unwrap();
+    let shown = |current: &Context| {
+        let row = ask(&mut Approvals::new(current.clone()), directory, "", "", "").rows.remove(0);
+        let ids = |all: &[am_plugin::Action]| all.iter().map(|one| one.id.clone()).collect::<Vec<_>>();
+        (row.images.len(), ids(&row.buttons), ids(&row.menu))
+    };
+    let (pictures, buttons, menu) = shown(&context);
+    assert_eq!((pictures, buttons), (1, vec!["approve".to_owned(), "reject".to_owned(), "device".to_owned()]));
+    assert_eq!(menu, ["edit", "remove"]);
+    // 那個平台移除了就沒有按鈕，圖還在
+    context.config.plugins.disabled.push("ios-simulator".to_owned());
+    let after = shown(&context);
+    assert_eq!((after.0, after.1), (1, vec!["approve".to_owned(), "reject".to_owned(), "edit".to_owned()]));
+}
+
+#[test]
 fn several_folders_are_grouped_and_can_be_folded() {
     let (root, context, directories) = setup(&["work/a", "work/b/c"]);
     let work = root.path().join("work");

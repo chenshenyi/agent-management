@@ -3,6 +3,7 @@
 pub mod approval;
 pub mod bookmarks;
 pub mod changes;
+pub mod devices;
 pub mod files;
 pub mod forge;
 pub mod git;

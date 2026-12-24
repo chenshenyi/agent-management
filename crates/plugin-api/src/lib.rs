@@ -186,6 +186,9 @@ pub struct TabRow {
     /// 畫成一張卡片而不是一列：`text` 是標題，`detail` 是右上角的小字，`buttons` 畫成文字按鈕（`checked` 是主要的），
     /// `tone` 是狀態那一行的顏色。下面幾個欄位只有卡片用
     pub card: bool,
+    /// 卡片內容下面的圖（完整路徑），點第幾張送 `image:<從 0 起>`。只有內建的分頁能給，外部 plugin 給的不讀
+    #[serde(skip)]
+    pub images: Vec<String>,
     /// 左上角的分類
     pub label: String,
     /// 標題下面的細節

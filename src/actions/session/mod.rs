@@ -137,7 +137,7 @@ fn plugin_directory(context: &Context, cli: &Path) -> Outcome<PathBuf> {
     drop(fs::remove_dir_all(root.join(claude::RETIRED_SKILL)));
     for (owner, relative, content) in claude::PLUGIN_FILES {
         let path = root.join(relative);
-        if !owner.is_empty() && !context.enabled(owner) {
+        if !owner.is_empty() && !owner.split(' ').any(|one| context.enabled(one)) {
             // 移除的功能不能留著教 agent 用它的技能
             drop(fs::remove_file(&path));
             continue;
@@ -165,6 +165,10 @@ fn allowed(context: &Context) -> Vec<&'static str> {
     }
     if context.enabled("approval") {
         found.extend(["approval kinds:*", "approval list:*", "approval show:*", "approval add:*"]);
+    }
+    if ["ios-simulator", "android-emulator"].into_iter().any(|one| context.enabled(one)) {
+        // 開機、安裝、啟動、開視窗、關機照使用者原本的權限規則問
+        found.extend(["device list:*", "device screenshot:*"]);
     }
     if context.enabled(heavy::PLUGIN) {
         // `heavy run` 能執行任何指令，不能放行：照使用者原本的權限規則問
@@ -293,5 +297,7 @@ mod tests {
         let found = allowed(&context);
         assert!(found.contains(&"heavy wait:*"));
         assert!(!found.iter().any(|one| one.starts_with("heavy run") || one.starts_with("heavy:")), "{found:?}");
+        let device: Vec<_> = found.iter().filter(|one| one.starts_with("device")).collect();
+        assert_eq!(device, [&"device list:*", &"device screenshot:*"]);
     }
 }

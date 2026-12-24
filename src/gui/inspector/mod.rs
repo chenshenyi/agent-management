@@ -5,6 +5,7 @@ mod layout;
 mod past;
 mod viewer;
 
+use crate::actions::worktree::device;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -45,6 +46,7 @@ enum Load {
     View,
     Past,
     Hosts,
+    Devices,
 }
 
 type Apply = Box<dyn FnOnce(&Gui) + Send>;
@@ -57,7 +59,7 @@ pub struct State {
     comments: viewer::comments::State,
     /// 目前選的 session
     session: Option<String>,
-    generations: [u64; 3],
+    generations: [u64; 4],
     /// 檔案樹或 git 狀態正在讀
     started: Instant,
     /// 上次查 remote
@@ -85,7 +87,7 @@ impl Default for State {
             view: viewer::Content::default(),
             comments: viewer::comments::State::default(),
             session: None,
-            generations: [0; 3],
+            generations: [0; 4],
             started: Instant::now(),
             looked: Instant::now(),
             channel: mpsc::channel(),
@@ -93,12 +95,13 @@ impl Default for State {
     }
 }
 
-const fn slot(generations: &mut [u64; 3], load: Load) -> &mut u64 {
-    let [view, past, hosts] = generations;
+const fn slot(generations: &mut [u64; 4], load: Load) -> &mut u64 {
+    let [view, past, hosts, devices] = generations;
     match load {
         Load::View => view,
         Load::Past => past,
         Load::Hosts => hosts,
+        Load::Devices => devices,
     }
 }
 
@@ -156,6 +159,17 @@ pub fn load_hosts(gui: &Gui, top: PathBuf) {
         Load::Hosts,
         move || (am_forge::hosts(&top), top),
         |done, (hosts, top)| addons::tab::found_hosts(done, &top, hosts),
+    );
+}
+
+/// 這個資料夾是不是手機 App 的專案、電腦有沒有工具
+pub fn load_devices(gui: &Gui, directory: PathBuf) {
+    let context = gui.context.borrow().clone();
+    load(
+        gui,
+        Load::Devices,
+        move || (device::usable(&context, &directory), directory),
+        |done, (platforms, directory)| addons::tab::found_devices(done, &directory, platforms),
     );
 }
 
