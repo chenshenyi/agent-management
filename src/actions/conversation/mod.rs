@@ -12,12 +12,14 @@ pub mod restore;
 pub mod task;
 
 use crate::actions::Context;
-use crate::model::session::State;
 use crate::model::session::claude;
 use crate::model::session::store::OUTPUT;
+use crate::model::session::{Session, State};
 use am_chat::activity::{Activity, Task};
 use am_chat::transcripts;
 use am_chat::turns::Log;
+use am_core::locale::tr;
+use am_core::problem::{Outcome, Problem};
 
 /// 整份對話紀錄；還沒有對話時是空的
 pub fn log(context: &Context, id: &str) -> Log {
@@ -26,6 +28,14 @@ pub fn log(context: &Context, id: &str) -> Log {
         log.refresh(&file);
     }
     log
+}
+
+/// 還沒說過話的 session 沒有對話可以用
+pub fn require_conversation(context: &Context, session: &Session) -> Outcome {
+    if claude::conversation_exists(&context.local.home, &session.id) {
+        return Ok(());
+    }
+    Err(Problem::Refused(tr("This session has no conversation yet").to_owned()))
 }
 
 /// agent 丟到背景還在跑的；沒在背景執行時一定是空的

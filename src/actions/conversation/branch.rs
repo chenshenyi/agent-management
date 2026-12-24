@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 use uuid::Uuid;
 
-use super::context::require_conversation;
+use super::require_conversation;
 use crate::actions::Context;
 use crate::actions::session::run;
 use crate::actions::worktree::{self, NewWorktree};

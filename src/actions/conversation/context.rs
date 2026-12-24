@@ -2,6 +2,7 @@
 
 use std::fs;
 
+use super::require_conversation;
 use crate::actions::session::{self, Launch, run};
 use crate::actions::{Context, conversation};
 use crate::model::session::Session;
@@ -75,13 +76,6 @@ pub fn fill(context: &Context, id: &str, log: &Log) -> Option<Fill> {
 /// 記下 context 上限；寫不進去只是少顯示百分比
 pub fn remember(context: &Context, id: &str, window: u64) {
     drop(fs::write(context.store.state_directory(id).join(WINDOW), window.to_string()));
-}
-
-pub fn require_conversation(context: &Context, session: &Session) -> Outcome {
-    if claude::conversation_exists(&context.local.home, &session.id) {
-        return Ok(());
-    }
-    Err(Problem::Refused(tr("This session has no conversation yet").to_owned()))
 }
 
 /// 問 Claude Code 各類占多少：用對話的臨時副本，不寫進對話，也不呼叫模型

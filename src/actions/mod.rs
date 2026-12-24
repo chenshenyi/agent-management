@@ -26,9 +26,8 @@ pub mod worktree;
 
 use am_core::trf;
 use std::env;
-#[cfg(test)]
-use std::path::Path;
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 pub use look::{locale, theme};
 
@@ -61,6 +60,14 @@ pub fn only_user(message: &str) -> Outcome {
 /// claude 執行的指令不能放寬自己的權限
 pub fn refuse_agents() -> Outcome {
     only_user(tr("Commands run inside Claude Code cannot change what it is allowed to do"))
+}
+
+/// `directory` 的規則與記憶記在哪個資料夾：git repo 是主要 checkout（它的 worktree 共用），其他是自己
+pub fn main_folder(directory: &Path) -> PathBuf {
+    let main = am_git::toplevel(directory).and_then(|_| am_git::worktrees(directory).ok()?.into_iter().next());
+    let found = main.map_or_else(|| directory.to_path_buf(), |one| one.path);
+    // session 記的是正規化過的路徑，寫法不同也要對得上
+    fs::canonicalize(&found).unwrap_or(found)
 }
 
 /// 每個動作要用到的位置與設定

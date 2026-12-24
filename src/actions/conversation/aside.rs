@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
-use super::context::require_conversation;
 use super::modes;
+use super::require_conversation;
 use crate::actions::Context;
 use crate::actions::session::run;
 use crate::model::session::Session;

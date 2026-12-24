@@ -1,0 +1,55 @@
+// 對話用掉多少 context：輸入區的按鈕與對話框的狀態；由 src/gui/main/conversation/context.rs
+// 與 src/gui/dialogs/conversation/context.rs 填寫
+import { Theme } from "../../theme.slint";
+
+// context 的一類
+export struct ContextRow {
+    name: string,
+    tokens: string,
+    // 占已用的多少，0～1
+    share: float,
+}
+
+export global ContextUsage {
+    // 按鈕上的字（`35%`、`120k`）；沒有對話時是空的
+    in property <string> label;
+    in property <string> hint;
+    // 用了七成以上
+    in property <bool> high;
+    callback open();
+
+    // 對話框
+    in property <string> total;
+    in property <string> model;
+    in property <[ContextRow]> categories;
+    in property <bool> reading;
+    in-out property <string> keep;
+    callback compact(string);
+}
+
+// 輸入區工具列上的用量
+export component ContextChip inherits Rectangle {
+    height: 28px;
+    width: words.preferred-width + 20px;
+    border-radius: self.height / 2;
+    background: touch.has-hover ? Theme.control.with-alpha(0.6) : transparent;
+    accessible-role: button;
+    accessible-label: touch.hint;
+    accessible-action-default => { ContextUsage.open(); }
+    words := Text {
+        x: 10px;
+        height: parent.height;
+        text: ContextUsage.label;
+        color: ContextUsage.high ? Theme.warning : Theme.secondary;
+        font-size: Theme.font-small;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        property <string> hint: ContextUsage.hint;
+        mouse-cursor: pointer;
+        clicked => { ContextUsage.open(); }
+        Tooltip {
+            text: @markdown("\{touch.hint}");
+        }
+    }
+}

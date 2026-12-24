@@ -4,19 +4,19 @@ import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Caption, TextField } from "../../controls/field.slint";
 import { Modal } from "../../controls/modal.slint";
-import { Insight } from "../../pages/conversation/insight.slint";
+import { ContextUsage } from "../../pages/conversation/context.slint";
 
 // 對話用掉多少 context，與壓縮
 export component ContextDialog inherits Modal {
     heading: @tr("Context usage");
 
     Caption {
-        text: Insight.model == "" ? Insight.total : Insight.total + "  ·  " + Insight.model;
+        text: ContextUsage.model == "" ? ContextUsage.total : ContextUsage.total + "  ·  " + ContextUsage.model;
     }
-    if Insight.reading: Caption {
+    if ContextUsage.reading: Caption {
         text: @tr("Asking Claude Code what takes up the space…");
     }
-    for row in Insight.categories: HorizontalLayout {
+    for row in ContextUsage.categories: HorizontalLayout {
         spacing: 12px;
         Text {
             width: 150px;
@@ -54,10 +54,10 @@ export component ContextDialog inherits Modal {
         text: @tr("Compacting replaces the conversation so far with a summary, so that later turns use less quota. It uses quota once, and your files are not touched.");
     }
     TextField {
-        text <=> Insight.keep;
+        text <=> ContextUsage.keep;
         placeholder: @tr("What the summary has to keep (optional)");
         accepted => {
-            Insight.compact(Insight.keep);
+            ContextUsage.compact(ContextUsage.keep);
         }
     }
     HorizontalLayout {
@@ -68,7 +68,7 @@ export component ContextDialog inherits Modal {
             text: @tr("Compact");
             kind: ButtonStyle.primary;
             clicked => {
-                Insight.compact(Insight.keep);
+                ContextUsage.compact(ContextUsage.keep);
             }
         }
     }

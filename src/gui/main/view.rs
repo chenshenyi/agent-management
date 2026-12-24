@@ -1,6 +1,6 @@
 //! 把樹與 session 狀態轉成視窗要顯示的資料。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -11,10 +11,10 @@ use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 use super::super::Gui;
 use super::super::ui::{AppWindow, Detail, Inspector, ModeOption, Place, QueuedMessage};
 use super::cards::{self, Chips};
-use super::conversation::goal;
-use super::conversation::insight::{self, Background};
 use super::conversation::reply;
+use super::conversation::tasks::{self, Activities};
 use super::conversation::turns::{self, Conversations, Page};
+use super::conversation::{context as context_usage, goal};
 use super::events::{DIRECTORY_PREFIX, session_key};
 use super::queue as waiting;
 use crate::actions::Context;
@@ -32,6 +32,7 @@ use crate::model::session::marks;
 use crate::model::workspace::Workspace;
 use crate::model::workspace::tree::{self, Item, Line, Snapshot};
 use crate::system::clock;
+use am_chat::activity::Task;
 use am_chat::approval::Ask;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
@@ -154,8 +155,8 @@ pub struct Frame {
     pub waiting: Vec<Entry>,
     /// 關掉通知的 session（id）
     pub quiet: BTreeSet<String>,
-    /// 每個 session 在背景跑的任務
-    pub background: Background,
+    /// 每個 session 在背景跑幾個任務；沒有的不列
+    pub background: BTreeMap<String, usize>,
 }
 
 /// 側欄選到的列
@@ -193,6 +194,8 @@ struct Shown {
     styles: Vec<String>,
     /// 等著看的計畫
     plan: Option<String>,
+    /// 在背景跑的任務
+    tasks: Vec<Task>,
     queued: Vec<QueuedMessage>,
     /// 排隊的暫停中，等使用者確認順序
     held: bool,
@@ -237,7 +240,13 @@ fn lines_of(
 }
 
 /// 選到的 session 頁要的東西
-fn shown_session(context: &Context, session: Session, state: State, conversations: &Conversations) -> Outcome<Shown> {
+fn shown_session(
+    context: &Context,
+    session: Session,
+    state: State,
+    tasks: Vec<Task>,
+    conversations: &Conversations,
+) -> Outcome<Shown> {
     let log = match state {
         State::Failed => context.store.log_tail(&session.id),
         State::WaitingLimit => context.store.waiting_until(&session.id).map_or_default(|until| {
@@ -265,7 +274,21 @@ fn shown_session(context: &Context, session: Session, state: State, conversation
     let ask = approval::pending(context, &session.id);
     let styles = conversations.styles(|| modes::styles(context, &session.directory));
     let plan = plan::waiting(context, &session.id, state);
-    Ok(Shown { session, state, log, page, model, effort: chosen.effort, styles, plan, queued, held, carried, ask })
+    Ok(Shown {
+        session,
+        state,
+        log,
+        page,
+        model,
+        effort: chosen.effort,
+        styles,
+        plan,
+        tasks,
+        queued,
+        held,
+        carried,
+        ask,
+    })
 }
 
 pub fn compute(
@@ -274,7 +297,7 @@ pub fn compute(
     collapsed: &BTreeSet<String>,
     search: &Search,
     selection: Selection,
-    conversations: &Conversations,
+    (conversations, activities): (&Conversations, &Activities),
 ) -> Outcome<Frame> {
     let mut sessions = Vec::new();
     for session in context.store.list()? {
@@ -282,7 +305,8 @@ pub fn compute(
         sessions.push((session, state));
     }
     let waiting = waiting_sessions(context, &sessions, &selection)?;
-    let background = conversations.activities.read(context, &sessions);
+    let mut running = activities.read(context, &sessions);
+    let background = running.iter().map(|(id, tasks)| (id.clone(), tasks.len())).collect();
     let selected = selection.key;
     let ids = sessions.iter().map(|(one, _)| &one.id);
     let quiet = ids.filter(|id| marks::quiet(&context.store, id)).cloned().collect();
@@ -302,7 +326,11 @@ pub fn compute(
         .collect();
     let lines = filter::run(context, lines, search)?;
     let shown = sessions.into_iter().find(|(one, _)| selected == session_key(&one.id));
-    let detail = shown.map(|(session, state)| shown_session(context, session, state, conversations)).transpose()?;
+    let detail = shown.map(|(session, state)| {
+        let tasks = running.remove(&session.id).unwrap_or_default();
+        shown_session(context, session, state, tasks, conversations)
+    });
+    let detail = detail.transpose()?;
     Ok(Frame { lines, roots: workspace.roots, selected, detail, all_targets, waiting, quiet, background })
 }
 
@@ -325,8 +353,8 @@ pub fn apply(
     goal::show(window, page.goal.as_ref());
     reply::show(replies, window, (&page.question, &page.replies, plan.unwrap_or_default()), &directory, languages);
     let queued = frame.detail.as_mut().map_or_default(|one| mem::take(&mut one.queued));
-    let tasks = frame.detail.as_ref().and_then(|one| chips.background.get(&one.session.id));
-    insight::show(window, frame.detail.as_ref().and_then(|one| one.page.fill), tasks.map_or(&[], Vec::as_slice));
+    tasks::show(window, frame.detail.as_ref().map_or(&[], |one| &one.tasks));
+    context_usage::show(window, page.fill);
     let mut detail = frame.detail.map_or_default(detail);
     detail.queued = waiting::keep(window, &detail.id, queued);
     window.set_detail(detail);

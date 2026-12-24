@@ -12,7 +12,7 @@ use super::output::Output;
 use super::work::session::{self, sent};
 use crate::actions::conversation::context::{Fill, amount, breakdown, category, compact, current};
 use crate::actions::conversation::{allowed, aside, branch, export, goal, plan, restore, task, tasks};
-use crate::actions::{Context, snapshot, usage};
+use crate::actions::{Context, main_folder, snapshot, usage};
 use crate::model::session::Session;
 use am_chat::activity::Kind;
 use am_core::locale::tr;
@@ -216,7 +216,7 @@ fn rules(context: &Context, output: Output, action: Allowed) -> Outcome {
         // 資料夾不在了也要刪得掉，所以找不到時照使用者給的
         Allowed::Rm { rule, dir } => {
             let given = dir.unwrap_or_else(|| PathBuf::from("."));
-            let folder = fs::canonicalize(&given).map_or(given, |full| allowed::folder(&full));
+            let folder = fs::canonicalize(&given).map_or(given, |full| main_folder(&full));
             allowed::remove(context, &folder, &rule)
         }
     }

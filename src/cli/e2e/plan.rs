@@ -91,3 +91,24 @@ fn a_plan_is_carried_out_only_after_the_user_approves_it() {
     call(&["allowed", "rm", "Bash(npm install *)", "--dir", folder]);
     assert_eq!(json(root.path(), &["allowed", "list", "--json"]), serde_json::json!({}));
 }
+
+/// 「以後都允許」被移除：在寫任何檔案之前就拒絕，還是可以只允許這一次
+#[test]
+fn allowing_from_now_on_is_refused_when_that_extension_is_removed() {
+    let root = TempDir::new().unwrap();
+    let work = root.path().join("work");
+    fs::create_dir_all(&work).unwrap();
+    let made = json(root.path(), &["new", "--dir", work.to_str().unwrap(), "--title", "t", "--json"]);
+    let id = made["id"].as_str().unwrap();
+    let state = root.path().join("state/agent-management/sessions").join(id);
+    let (ask, answer) = (state.join("ask.json"), state.join("answer.json"));
+    fs::write(&ask, r#"{"id":"r1","tool":"Bash","detail":"npm install","rule":"Bash(npm install *)"}"#).unwrap();
+    assert!(run(root.path(), &["extension", "disable", "allowed"]).status.success());
+    let refused = run(root.path(), &["approve", id, "--always"]);
+    assert_eq!(refused.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("extension enable allowed"));
+    assert!(ask.exists() && !answer.exists());
+    assert!(!root.path().join("data/agent-management/allowed.json").exists());
+    assert!(run(root.path(), &["approve", id]).status.success());
+    assert!(answer.exists());
+}
