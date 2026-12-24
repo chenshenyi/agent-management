@@ -52,8 +52,8 @@ pub(super) fn sync(context: &Context, main: &str) -> Outcome {
     }
     // 主市集不再列出的
     let mut dropped = Vec::new();
-    change_marketplaces(context, |known| {
-        dropped = known.extract_if(.., |one| one.from == main && !wanted.contains(&one.url)).collect();
+    change_marketplaces(context, |saved| {
+        dropped = saved.extract_if(.., |one| one.from == main && !wanted.contains(&one.url)).collect();
         Ok(())
     })?;
     for one in dropped {
@@ -82,23 +82,23 @@ fn member(context: &Context, main: &str, url: String) -> Outcome {
             return Ok(());
         }
         // 使用者之前自己加的，以後跟著主市集
-        return change_marketplaces(context, |known| {
-            known.iter_mut().filter(|one| one.url == url).for_each(|one| main.clone_into(&mut one.from));
+        return change_marketplaces(context, |saved| {
+            saved.iter_mut().filter(|own| own.url == url).for_each(|own| main.clone_into(&mut own.from));
             Ok(())
         });
     }
     let (_, name) = fetch(context, &url)?;
-    change_marketplaces(context, |known| {
+    change_marketplaces(context, |saved| {
         // 只有原本就跟著這個主市集的（主市集搬家了）才能換網址，不蓋掉使用者自己加的
-        if known.iter().any(|one| one.name == name && one.from != main) {
+        if saved.iter().any(|one| one.name == name && one.from != main) {
             return Err(Problem::Refused(trf!(
                 "There is already a marketplace called {name} from another place",
                 name
             )));
         }
         adopt(context, &name)?;
-        known.retain(|one| one.name != name);
-        known.push(Known { name, url, from: main.to_owned() });
+        saved.retain(|one| one.name != name);
+        saved.push(Known { name, url, from: main.to_owned() });
         Ok(())
     })
 }
