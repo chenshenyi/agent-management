@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use am_core::file;
 use am_core::id::unique;
 use am_core::locale::tr;
-use am_core::problem::Outcome;
 use am_core::trf;
 
 /// 檔案格式版本（docs/formats.md）
