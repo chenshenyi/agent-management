@@ -8,6 +8,7 @@ use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 use am_core::file;
+use am_core::id::unique;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -183,12 +184,7 @@ impl Remarks {
 
 /// 用代號（或它的開頭）找；不唯一或找不到都是錯誤
 pub fn find<'all>(all: &'all mut [Remark], prefix: &str) -> Outcome<&'all mut Remark> {
-    let mut matching = all.iter_mut().filter(|one| !prefix.is_empty() && one.id.starts_with(prefix));
-    match (matching.next(), matching.next()) {
-        (Some(one), None) => Ok(one),
-        (None, _) => Err(Problem::Refused(trf!("No comment {prefix}", prefix))),
-        (Some(_), Some(_)) => Err(Problem::Refused(trf!("{prefix} matches more than one; give more of it", prefix))),
-    }
+    unique(all, prefix, |one| &one.id, || trf!("No comment {prefix}", prefix)).map_err(Problem::Refused)
 }
 
 impl file::Content for Remarks {
