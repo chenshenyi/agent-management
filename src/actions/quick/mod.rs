@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::{Context, background, config, heavy, plugins, session};
-use crate::model::quick::{Definition, Deleted, Job, Quick};
+use crate::model::quick::{Definition, Deleted, Job, Quick, Ticked};
 use crate::model::session::claude::quote;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -86,6 +86,19 @@ pub fn save(context: &Context, id: Option<&str>, definition: Definition) -> Outc
         Ok(())
     })?;
     Ok(saved)
+}
+
+/// 新增的表單一打開要勾哪些：上次在表單新增時勾的
+pub fn ticked(context: &Context) -> Outcome<Ticked> {
+    Ok(context.quick.load()?.ticked)
+}
+
+/// 記住在表單新增時勾了哪些
+pub fn remember_ticked(context: &Context, job: &Job) -> Outcome {
+    context.quick.update(|quicks| {
+        quicks.ticked.record(job);
+        Ok(())
+    })
 }
 
 /// 複製一份到別的資料夾；有排程的先暫停，不會多跑一份

@@ -58,7 +58,7 @@ fn every_option_of_the_quick_command_form_fits_the_narrowest_pane() {
         assert_eq!(inside(edge, "FilterTag").len(), 3, "{kind}");
         assert_eq!(inside(edge, "Check").len(), checks, "{kind}");
         assert_eq!(inside(edge, "TextField").len(), inputs, "{kind}");
-        // 新增與取消同一行，排程在它們下面
+        // 由上到下：勾選框、名稱、排程、同一行的新增與取消
         let buttons = inside(edge, "ActionButton");
         let place = |label: &str| {
             let found = buttons.iter().find(|one| one.accessible_label().is_some_and(|text| text == label));
@@ -66,10 +66,18 @@ fn every_option_of_the_quick_command_form_fits_the_narrowest_pane() {
         };
         let (add, cancel) = (place("Add"), place("Cancel"));
         assert!((add.y - cancel.y).abs() < 0.5 && add.x < cancel.x, "{kind}");
-        let schedule = inside(edge, "Check")
-            .into_iter()
-            .find(|one| one.accessible_label().is_some_and(|text| text == "Run on a schedule"));
-        assert!(schedule.unwrap().absolute_position().y > add.y, "{kind}");
+        let mut boxes: Vec<(f32, String)> = inside(edge, "Check")
+            .iter()
+            .map(|one| (one.absolute_position().y, one.accessible_label().unwrap_or_default().to_string()))
+            .collect();
+        boxes.sort_by(|one, other| one.0.total_cmp(&other.0));
+        let schedule = boxes.iter().position(|(_, label)| label == "Run on a schedule").unwrap();
+        assert_eq!(schedule, checks - 2, "{kind}: {boxes:?}");
+        let fields: Vec<f32> = inside(edge, "TextField").iter().map(|one| one.absolute_position().y).collect();
+        let name = fields.iter().copied().fold(f32::INFINITY, f32::min);
+        assert!(boxes[..schedule].iter().all(|(top, _)| *top < name), "{kind}: {boxes:?} / {name}");
+        assert!(boxes[schedule].0 > name, "{kind}: {boxes:?} / {name}");
+        assert!(fields.iter().chain(boxes.iter().map(|(top, _)| top)).all(|top| *top < add.y), "{kind}");
     }
 }
 
@@ -82,17 +90,17 @@ fn a_refresh_leaves_what_is_being_typed_alone() {
     ask(&mut plugin, root.path(), "new");
     let first = ask(&mut plugin, root.path(), "form:schedule");
     rows::fields(&inspector, first.fields.clone(), first.below.clone(), true);
-    let columns = inspector.get_external_below().iter().find(|one| one.id == "cron").unwrap().columns;
+    let columns = inspector.get_external_fields().iter().find(|one| one.id == "cron").unwrap().columns;
     let mut typed = columns.row_data(0).unwrap();
     typed.text = "15".into();
     columns.set_row_data(0, typed);
     rows::fields(&inspector, first.fields, first.below, false);
-    let after = inspector.get_external_below().iter().find(|one| one.id == "cron").unwrap().columns;
+    let after = inspector.get_external_fields().iter().find(|one| one.id == "cron").unwrap().columns;
     assert_eq!(after.row_data(0).unwrap().text, "15");
     // 取消勾選：排程的欄位都不見
     let closed = ask(&mut plugin, root.path(), "form:schedule");
     rows::fields(&inspector, closed.fields, closed.below, false);
-    assert_eq!(inspector.get_external_below().row_count(), 1);
+    assert!(inspector.get_external_fields().iter().all(|one| one.id != "cron" && one.id != "form:catch-up"));
 }
 
 #[test]
