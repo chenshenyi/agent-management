@@ -130,7 +130,6 @@ mod tests {
         fs::write(&program, format!("#!/bin/sh\necho \"$@\" > '{}'\n", seen.display())).unwrap();
         fs::set_permissions(&program, Permissions::from_mode(0o755)).unwrap();
         fs::write(settings, format!("[claude]\nprogram = \"{}\"\n", program.display())).unwrap();
-        let context = Context::at(root.path());
         let made = session::create(&context, &work, "t", "").unwrap();
         fs::write(conversations.join(format!("{}.jsonl", made.id)), "").unwrap();
         for trusted in [false, true] {
