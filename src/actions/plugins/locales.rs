@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 use std::slice;
 
 use super::market::{DEFINITION_BYTES, listed};
-use super::store::{Installed, clones, home, installed, mark_changed, read};
+use super::store::{Installed, clones, home, installed, mark_changed, read_source};
 use crate::actions::{Context, config};
 use crate::model::settings::{LOCALES_PREFIX, change};
 use crate::system::config::Change;
-use am_core::file::remove;
+use am_core::file::{read_inside, remove};
 use am_core::locale::{self, tr};
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -85,17 +85,8 @@ pub(super) fn from_source(top: &Path, source: &Path, manifest: &Manifest, code: 
     let relative =
         relative.ok_or_else(|| Problem::Refused(trf!("{name} has no language {code}", name = manifest.name, code)))?;
     let file = source.join(relative);
-    let failed = |error| Problem::io(tr("read"), &file, &error);
-    let real = fs::canonicalize(&file).map_err(failed)?;
-    let found = fs::metadata(&real).map_err(failed)?;
-    if !real.starts_with(fs::canonicalize(top).map_err(failed)?) || !found.is_file() || found.len() > DEFINITION_BYTES {
-        return Err(Problem::Refused(trf!(
-            "{name} has to be a regular file of at most {size} KiB",
-            name = relative,
-            size = 64
-        )));
-    }
-    let text = fs::read_to_string(&real).map_err(failed)?;
+    let text = read_inside(top, &file, DEFINITION_BYTES)?
+        .ok_or_else(|| Problem::Refused(trf!("{file} is not there any more", file = file.display())))?;
     drop(PluginLocale::parse(&text).map_err(Problem::Refused)?);
     Ok(text)
 }
@@ -120,8 +111,9 @@ fn sources(context: &Context, plugins: &[Installed]) -> BTreeMap<String, (PathBu
         for one in listed(context, market).unwrap_or_default() {
             let ours = |have: &&Installed| have.manifest.name == one.name && have.marketplace == market;
             if plugins.iter().any(|have| ours(&have)) {
-                let source = clones(context).join(market).join(&one.source);
-                if let Ok(Some(manifest)) = read::<Manifest>(&source.join(MANIFEST_FILE)) {
+                let top = clones(context).join(market);
+                let source = top.join(&one.source);
+                if let Ok(Some(manifest)) = read_source::<Manifest>(&top, &source.join(MANIFEST_FILE)) {
                     found.insert(one.name, (source, manifest));
                 }
             }

@@ -66,6 +66,23 @@ pub fn read_plain(path: &Path, limit: u64) -> Outcome<Option<String>> {
     Ok(Some(text))
 }
 
+/// 同 [`read_plain`]，但可以是連結，只要最後還在 `top` 裡面；中途的資料夾是連結也算進去
+///
+/// # Errors
+///
+/// 讀不到、指到 `top` 外面、不是一般檔案、太大，或不是 UTF-8。
+pub fn read_inside(top: &Path, path: &Path, limit: u64) -> Outcome<Option<String>> {
+    let failed = |error: io::Error| Problem::io(tr("read"), path, &error);
+    let real = match fs::canonicalize(path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        found => found.map_err(failed)?,
+    };
+    if !real.starts_with(fs::canonicalize(top).map_err(failed)?) {
+        return Err(Problem::Refused(trf!("{path} is outside this folder", path = path.display())));
+    }
+    read_plain(&real, limit)
+}
+
 /// 換上 `bytes`：先寫在旁邊再改名。是符號連結就換它指到的檔案，權限照原本的；上層資料夾不在就建
 ///
 /// # Errors
@@ -167,7 +184,7 @@ mod tests {
     use std::os::unix::fs::{PermissionsExt as _, symlink};
     use std::thread;
 
-    use super::{load, read, read_plain, remove, replace, replace_here, update, write};
+    use super::{load, read, read_inside, read_plain, remove, replace, replace_here, update, write};
     use crate::problem::Problem;
 
     #[test]
@@ -200,6 +217,15 @@ mod tests {
         assert!(read_plain(&outside, 5).is_err());
         assert_eq!(read_plain(&outside, 6).unwrap().as_deref(), Some("secret"));
         assert_eq!(read_plain(&root.path().join("none"), 6).unwrap(), None);
+        // 資料夾裡面的連結可以，指到外面的（含中途的資料夾）不行
+        let top = root.path().join("top");
+        fs::create_dir_all(&top).unwrap();
+        symlink(root.path(), top.join("up")).unwrap();
+        fs::write(top.join("own"), "own").unwrap();
+        symlink("own", top.join("alias")).unwrap();
+        assert_eq!(read_inside(&top, &top.join("alias"), 6).unwrap().as_deref(), Some("own"));
+        assert_eq!(read_inside(&top, &top.join("none"), 6).unwrap(), None);
+        assert!(read_inside(&top, &top.join("up/secret"), 6).unwrap_err().to_string().contains("outside"));
         replace_here(&link, b"new").unwrap();
         assert!(fs::symlink_metadata(&link).unwrap().is_file());
         assert_eq!(fs::read_to_string(&outside).unwrap(), "secret");
