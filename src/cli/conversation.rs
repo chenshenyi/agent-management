@@ -123,11 +123,11 @@ impl Talk {
         match self {
             Self::Continue { .. }
             | Self::Stop { .. }
-            | Self::Tasks { .. }
-            | Self::Export { .. }
-            | Self::Plan { .. }
-            | Self::Branch { .. }
-            | Self::Allowed(_) => None,
+            | Self::Plan { .. } => None,
+            Self::Tasks { .. } => Some("tasks"),
+            Self::Export { .. } => Some("export"),
+            Self::Branch { .. } => Some("branch"),
+            Self::Allowed(_) => Some("allowed"),
             Self::Context { .. } | Self::Compact { .. } => Some("context"),
             Self::Goal { .. } => Some("goal"),
             Self::Aside { .. } => Some("aside"),

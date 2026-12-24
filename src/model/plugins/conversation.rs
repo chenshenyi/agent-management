@@ -1,4 +1,4 @@
-// 對話頁上可以移除的功能；由 `catalog.rs` 與 `build.rs` 引入。
+// 對話頁上與側欄選單裡可以移除的功能；由 `catalog.rs` 與 `build.rs` 引入。
 
 const CONTEXT: Plugin = plugin(
     "context",
@@ -30,4 +30,53 @@ const ASIDE: Plugin = plugin(
     msg("Ask about a conversation without adding to it or interrupting the agent"),
     &[msg("Main area"), fixed("claude")],
     &["src/actions/conversation/aside.rs", "src/gui/dialogs/conversation/aside.rs", "ui/dialogs/conversation/aside.slint"],
+);
+const BRANCH: Plugin = plugin(
+    "branch",
+    msg("Branch conversations"),
+    msg("Copy a conversation into a new session, in a new worktree if you like, and take it in another direction"),
+    &[msg("Main area"), fixed("claude")],
+    &[
+        "src/actions/conversation/branch.rs",
+        "src/gui/dialogs/conversation/branch.rs",
+        "ui/dialogs/conversation/branch.slint",
+    ],
+);
+const EXPORT: Plugin = plugin(
+    "export",
+    msg("Save as Markdown"),
+    msg("Save a whole conversation as a Markdown file"),
+    &[msg("Main area")],
+    &["src/actions/conversation/export.rs", "crates/features/chat/src/export.rs"],
+);
+const TASKS: Plugin = plugin(
+    "tasks",
+    msg("Background tasks"),
+    msg("See the commands and subagents an agent left running, and what each one is doing"),
+    &[msg("Main area"), fixed("claude")],
+    &[
+        "crates/features/chat/src/activity/mod.rs",
+        "crates/features/chat/src/activity/files.rs",
+        "crates/features/chat/src/activity/trace.rs",
+        "src/actions/conversation/task.rs",
+        "src/gui/inspector/viewer/task.rs",
+    ],
+);
+const ALLOWED: Plugin = plugin(
+    "allowed",
+    msg("Always-allowed actions"),
+    msg("Remember a rule when you allow something, so agents in that folder do not ask again"),
+    &[msg("Main area"), fixed("claude")],
+    &[
+        "src/actions/conversation/allowed.rs",
+        "src/gui/settings/claude/allowed.rs",
+        "ui/pages/settings/claude/allowed.slint",
+    ],
+);
+const WORKTREE_CLEAN: Plugin = plugin(
+    "worktree-clean",
+    msg("Clean up worktrees"),
+    msg("Find worktrees that are merged and unused, and remove the ones you choose"),
+    &[msg("Left sidebar"), fixed("git")],
+    &["src/actions/worktree/clean.rs", "src/gui/dialogs/clean.rs", "ui/dialogs/clean.slint"],
 );

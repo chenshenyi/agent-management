@@ -32,6 +32,10 @@ pub fn apply(gui: &Gui) {
         "safari-cookies" => set_safari_cookies,
         "goal" => set_goal,
         "aside" => set_aside,
+        "branch" => set_branch,
+        "export" => set_export,
+        "allowed" => set_allowed,
+        "worktree-clean" => set_worktree_clean,
     }
     leave(gui, &window);
 }
@@ -50,7 +54,12 @@ fn leave(gui: &Gui, window: &AppWindow) {
         dialogs::set_pick(gui, false);
     }
     dialogs::jump::leave(gui, window);
-    for (id, dialog) in [("context", DialogKind::Context), ("aside", DialogKind::Aside)] {
+    for (id, dialog) in [
+        ("context", DialogKind::Context),
+        ("aside", DialogKind::Aside),
+        ("branch", DialogKind::Branch),
+        ("worktree-clean", DialogKind::Clean),
+    ] {
         if !gui.enabled(id) {
             dialogs::conversation::leave(window, &[dialog]);
         }

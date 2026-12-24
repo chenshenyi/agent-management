@@ -3,7 +3,7 @@
 use super::Action;
 use super::app::plugin::Plugin;
 use super::claude::Claude;
-use super::work::{forge::Hosted, inspect, jump::Find, quick::Quick, remark::Comment};
+use super::work::{forge::Hosted, inspect, jump::Find, quick::Quick, remark::Comment, workspace::Worktree};
 use crate::actions::claude;
 use crate::actions::plugins::host;
 use crate::actions::remark::ai;
@@ -17,6 +17,7 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         Action::Talk(talk) => return talk.owner().into_iter().collect(),
         Action::Plugin(Plugin::Scan(_)) => "highlight",
         Action::Show(args) if args.conversation() => "turns",
+        Action::Worktree(Worktree::Clean { .. }) => "worktree-clean",
         // 照送給視窗的命令檢查（`Command::plugin`）
         Action::Ui(_)
         | Action::Root(_)

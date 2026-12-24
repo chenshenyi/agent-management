@@ -283,8 +283,6 @@ impl Command {
             | Self::Queue(_)
             | Self::Message(_)
             | Self::Advanced(_)
-            | Self::Tasks(_)
-            | Self::Task { .. }
             | Self::Source { .. }
             | Self::Wrap { .. }
             | Self::Display { .. }
@@ -300,6 +298,7 @@ impl Command {
             Self::ScanLanguages => "highlight",
             Self::Pick { .. } => "pick",
             Self::Context => "context",
+            Self::Tasks(_) | Self::Task { .. } => "tasks",
             Self::Usage => "usage",
             Self::Waiting => "attention",
             Self::Turn { .. } => "turns",

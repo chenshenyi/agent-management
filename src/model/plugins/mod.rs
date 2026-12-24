@@ -1,6 +1,8 @@
 //! plugin 目錄的查詢：tag（做 plugin 的人定的，使用者不能改）、篩選與搜尋、行數。視窗的 Plugins 頁與 `plugin` 命令共用。
 
 mod catalog;
+#[cfg(test)]
+mod shared;
 
 use super::settings::{SETTINGS, page_owner};
 use crate::system::config::Config;
@@ -104,9 +106,51 @@ pub fn all_tags() -> BTreeSet<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::fs;
+    use std::path::Path;
 
+    use super::shared::CORE;
     use super::{PLUGINS, all_tags, entries, filtered};
+
+    /// 資料夾裡全部的原始檔（不含測試），相對 repo 根目錄
+    fn sources(directory: &Path, found: &mut Vec<String>) {
+        for entry in fs::read_dir(directory).unwrap().map(Result::unwrap) {
+            let path = entry.path();
+            let name = entry.file_name().into_string().unwrap();
+            if path.is_dir() {
+                if !["target", "tests", "layout_tests", "e2e"].contains(&name.as_str()) {
+                    sources(&path, found);
+                }
+            } else if path.extension().is_some_and(|one| one == "rs" || one == "slint") && name != "tests.rs" {
+                found.push(path.strip_prefix(env!("CARGO_MANIFEST_DIR")).unwrap().display().to_string());
+            }
+        }
+    }
+
+    /// 新的原始檔要嘛屬於一個 extension，要嘛明寫是共用的；不能都沒有，也不能重複
+    #[test]
+    fn every_source_file_belongs_somewhere() {
+        let mut found = Vec::new();
+        for top in ["src", "crates", "ui"] {
+            sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join(top), &mut found);
+        }
+        let mut owners: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for plugin in &PLUGINS {
+            for source in plugin.sources {
+                owners.entry(source).or_default().push(plugin.id);
+            }
+        }
+        let covers = |core: &str, file: &str| file == core || (core.ends_with('/') && file.starts_with(core));
+        for file in &found {
+            let core = CORE.iter().filter(|one| covers(one, file)).map(|_| "core");
+            let all: Vec<&str> = owners.get(file.as_str()).into_iter().flatten().copied().chain(core).collect();
+            assert_eq!(all.len(), 1, "{file} 登記在 {all:?}：要剛好一個（catalog.rs 或 shared.rs）");
+        }
+        for core in CORE {
+            assert!(found.iter().any(|file| covers(core, file)), "{core} 不在了");
+        }
+    }
 
     #[test]
     fn requirements_exist_and_do_not_loop() {

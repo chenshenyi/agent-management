@@ -3,6 +3,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Detail, Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Body, Caption, TextField } from "../../controls/field.slint";
+import { Features } from "../features.slint";
 import { Card } from "../../controls/card.slint";
 
 export component AskCard inherits Card {
@@ -52,7 +53,7 @@ export component AskCard inherits Card {
                 kind: ButtonStyle.danger;
                 clicked => { root.decide(false, ""); }
             }
-            ActionButton {
+            if Features.allowed: ActionButton {
                 text: @tr("Always allow in this folder…");
                 clicked => {
                     root.rule = root.detail.ask-rule;
