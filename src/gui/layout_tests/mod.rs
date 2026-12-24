@@ -305,7 +305,7 @@ fn filter_tags_take_one_line_per_group_below_the_input() {
         .map(|one| one.absolute_position().x + one.size().width)
         .next()
         .unwrap();
-    let tags: Vec<_> = ElementHandle::find_by_element_type_name(&window, "FilterTag").collect();
+    let tags: Vec<_> = ElementHandle::find_by_element_type_name(&window, "ToggleChip").collect();
     assert_eq!(tags.len(), 6);
     let mut lines: Vec<f32> = tags.iter().map(|one| one.absolute_position().y).collect();
     lines.dedup();

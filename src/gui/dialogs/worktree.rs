@@ -237,28 +237,18 @@ fn stop_setup(gui: &Gui) {
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
-    macro_rules! on {
-        ($owner:expr, $event:ident, |$target:ident, $shown:ident| $body:expr) => {{
-            let $target = Rc::clone(gui);
-            $owner.$event(move || {
-                if let Some($shown) = $target.window.upgrade() {
-                    $body;
-                }
-            });
-        }};
-    }
     let setup = window.global::<Setup<'_>>();
-    on!(setup, on_repeat, |target, _shown| repeat_setup(&target));
-    on!(setup, on_stop, |target, _shown| stop_setup(&target));
+    on!(gui, setup, on_repeat, |target, _shown| repeat_setup(&target));
+    on!(gui, setup, on_stop, |target, _shown| stop_setup(&target));
     let dialogs = window.global::<Dialogs<'_>>();
-    on!(window, on_new_worktree, |target, _shown| {
+    on!(gui, window, on_new_worktree, |target, _shown| {
         if let Err(problem) = open_create(&target) {
             target.say(&problem.to_string());
         }
     });
-    on!(dialogs, on_repository_changed, |target, shown| check(&shown, read_bases(&target, &shown)));
-    on!(dialogs, on_branch_edited, |target, shown| check_branch(&shown));
-    on!(dialogs, on_create_worktree, |target, shown| create(&target, &shown));
-    on!(window, on_remove_worktree, |target, _shown| open_removal(&target));
-    on!(dialogs, on_confirm_removal, |target, _shown| confirm_removal(&target));
+    on!(gui, dialogs, on_repository_changed, |target, shown| check(&shown, read_bases(&target, &shown)));
+    on!(gui, dialogs, on_branch_edited, |target, shown| check_branch(&shown));
+    on!(gui, dialogs, on_create_worktree, |target, shown| create(&target, &shown));
+    on!(gui, window, on_remove_worktree, |target, _shown| open_removal(&target));
+    on!(gui, dialogs, on_confirm_removal, |target, _shown| confirm_removal(&target));
 }

@@ -110,25 +110,16 @@ fn finish(gui: &Gui, window: &AppWindow, outcome: Outcome, done: &str) {
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
-    macro_rules! on {
-        ($event:ident, |$target:ident, $shown:ident $(, $argument:ident)*| $body:expr) => {{
-            let $target = Rc::clone(gui);
-            window.global::<Settings<'_>>().$event(move |$($argument),*| {
-                if let Some($shown) = $target.window.upgrade() {
-                    $body;
-                }
-            });
-        }};
-    }
-    on!(on_use_locale, |target, shown, name| choose(&target, &shown, &name));
-    on!(on_use_plugin_language, |target, shown, index| choose_for_plugin(&target, &shown, index));
-    on!(on_download_translations, |target, shown| {
+    let settings = window.global::<Settings<'_>>();
+    on!(gui, settings, on_use_locale, |target, shown, name| choose(&target, &shown, &name));
+    on!(gui, settings, on_use_plugin_language, |target, shown, index| choose_for_plugin(&target, &shown, index));
+    on!(gui, settings, on_download_translations, |target, shown| {
         translations(&target, &shown, |context| {
             let names = installer::download(context, &[], code())?;
             Ok(trf!("Downloaded translations of {names}", names = names.join(tr(", "))))
         });
     });
-    on!(on_set_translation, |target, shown, wanted, on| {
+    on!(gui, settings, on_set_translation, |target, shown, wanted, on| {
         let id = shown.global::<Settings<'_>>().get_plugin().id.to_string();
         translations(&target, &shown, |context| {
             let names = [id];

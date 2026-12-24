@@ -420,57 +420,51 @@ fn flush(gui: &Gui) {
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let page = window.global::<Inspector<'_>>();
-    let picking = Rc::clone(gui);
-    page.on_external_pick(move |id| refresh(&picking, Some(id.to_string()), None));
-    let splitting = Rc::clone(gui);
-    page.on_external_split_done(move |percent| refresh(&splitting, None, Some(format!("split:{percent}"))));
-    let dropping = Rc::clone(gui);
-    page.on_external_drop(move |from, index| {
+    on!(gui, page, on_external_pick, |target, _shown, id| refresh(&target, Some(id.to_string()), None));
+    on!(gui, page, on_external_split_done, |target, _shown, percent| refresh(
+        &target,
+        None,
+        Some(format!("split:{percent}"))
+    ));
+    on!(gui, page, on_external_drop, |target, shown, from, index| {
         // 落在哪一列：超出清單就是根目錄
-        let row = usize::try_from(index)
-            .ok()
-            .and_then(|at| dropping.window.upgrade()?.global::<Inspector<'_>>().get_external_rows().row_data(at));
-        dropping.addons.tab.drop_target.replace(Some(row.map_or_else(String::new, |one| one.id.to_string())));
-        refresh(&dropping, Some(from.to_string()), Some("move".to_owned()));
+        let row =
+            usize::try_from(index).ok().and_then(|at| shown.global::<Inspector<'_>>().get_external_rows().row_data(at));
+        target.addons.tab.drop_target.replace(Some(row.map_or_else(String::new, |one| one.id.to_string())));
+        refresh(&target, Some(from.to_string()), Some("move".to_owned()));
     });
-    let acting = Rc::clone(gui);
-    page.on_external_act(move |row, action| {
-        flush(&acting);
+    on!(gui, page, on_external_act, |target, _shown, row, action| {
+        flush(&target);
         let row = Some(row.to_string()).filter(|id| !id.is_empty());
-        refresh(&acting, row, Some(action.to_string()));
+        refresh(&target, row, Some(action.to_string()));
     });
-    let submitting = Rc::clone(gui);
-    page.on_external_submit(move |text| {
-        submitting.addons.tab.typing.stop();
-        submitting.addons.tab.input.replace(text.to_string());
-        refresh(&submitting, None, Some("submit".to_owned()));
-        submitting.addons.tab.input.borrow_mut().clear();
+    on!(gui, page, on_external_submit, |target, _shown, text| {
+        target.addons.tab.typing.stop();
+        target.addons.tab.input.replace(text.to_string());
+        refresh(&target, None, Some("submit".to_owned()));
+        target.addons.tab.input.borrow_mut().clear();
     });
-    let editing = Rc::clone(gui);
-    page.on_external_field(move |id, text, submit| {
+    on!(gui, page, on_external_field, |target, _shown, id, text, submit| {
         let name = format!("set:{id}");
-        if submit || editing.addons.tab.typed.borrow().as_ref().is_some_and(|other| *other != name) {
-            flush(&editing);
+        if submit || target.addons.tab.typed.borrow().as_ref().is_some_and(|other| *other != name) {
+            flush(&target);
         }
-        editing.addons.tab.input.replace(text.to_string());
+        target.addons.tab.input.replace(text.to_string());
         if submit {
-            refresh(&editing, None, Some(format!("submit:{id}")));
+            refresh(&target, None, Some(format!("submit:{id}")));
         } else {
-            let later = Rc::clone(&editing);
-            editing.addons.tab.typed.replace(Some(name));
-            editing.addons.tab.typing.start(slint::TimerMode::SingleShot, TYPING, move || flush(&later));
+            let later = Rc::clone(&target);
+            target.addons.tab.typed.replace(Some(name));
+            target.addons.tab.typing.start(slint::TimerMode::SingleShot, TYPING, move || flush(&later));
         }
     });
-    let choosing = Rc::clone(gui);
-    page.on_external_select(move |name| select(&choosing, &name));
-    let moving = Rc::clone(gui);
-    page.on_tab_front(move |name, front| set_front(&moving, &name, front));
+    on!(gui, page, on_external_select, |target, _shown, name| select(&target, &name));
+    on!(gui, page, on_tab_front, |target, _shown, name, front| set_front(&target, &name, front));
     order::bind(window, gui);
-    let typing = Rc::clone(gui);
-    page.on_external_typed(move |text| {
-        typing.addons.tab.input.replace(text.to_string());
-        let later = Rc::clone(&typing);
-        typing
+    on!(gui, page, on_external_typed, |target, _shown, text| {
+        target.addons.tab.input.replace(text.to_string());
+        let later = Rc::clone(&target);
+        target
             .addons
             .tab
             .typing

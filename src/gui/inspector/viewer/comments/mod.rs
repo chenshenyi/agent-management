@@ -404,56 +404,44 @@ fn send(gui: &Gui) {
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let page = window.global::<Comments<'_>>();
-    let picking = Rc::clone(gui);
-    page.on_pick(move |row, extend| {
+    on!(gui, page, on_pick, |target, _shown, row, extend| {
         if let Ok(row) = usize::try_from(row) {
-            pick(&picking, row, extend);
+            pick(&target, row, extend);
         }
     });
-    let saving = Rc::clone(gui);
-    page.on_save(move |body| save(&saving, &body));
-    let canceling = Rc::clone(gui);
-    page.on_cancel(move || cancel(&canceling));
-    let showing = Rc::clone(gui);
-    page.on_show(move |id| show(&showing, &id));
-    let editing = Rc::clone(gui);
-    page.on_edit(move |id| edit(&editing, &id));
-    let resolving = Rc::clone(gui);
-    page.on_resolve(move |id, resolved| {
-        act(&resolving, origin(&resolving), |context, origin| remark::resolve(context, origin, &id, resolved));
+    on!(gui, page, on_save, |target, _shown, body| save(&target, &body));
+    on!(gui, page, on_cancel, |target, _shown| cancel(&target));
+    on!(gui, page, on_show, |target, _shown, id| show(&target, &id));
+    on!(gui, page, on_edit, |target, _shown, id| edit(&target, &id));
+    on!(gui, page, on_resolve, |target, _shown, id, resolved| {
+        act(&target, origin(&target), |context, origin| remark::resolve(context, origin, &id, resolved));
     });
-    let removing = Rc::clone(gui);
-    page.on_remove(move |id| {
-        act(&removing, origin(&removing), |context, origin| remark::remove(context, origin, &id));
+    on!(gui, page, on_remove, |target, _shown, id| {
+        act(&target, origin(&target), |context, origin| remark::remove(context, origin, &id));
     });
-    let clearing = Rc::clone(gui);
-    page.on_clear(move || {
-        act(&clearing, origin(&clearing), |context, origin| remark::clear(context, origin).map(drop));
+    on!(gui, page, on_clear, |target, _shown| {
+        act(&target, origin(&target), |context, origin| remark::clear(context, origin).map(drop));
     });
-    let deciding = Rc::clone(gui);
-    page.on_decide(move |id, keep| {
+    on!(gui, page, on_decide, |target, _shown, id, keep| {
         let only: Vec<String> = Some(id.to_string()).filter(|id| !id.is_empty()).into_iter().collect();
-        act(&deciding, origin(&deciding), |context, origin| {
+        act(&target, origin(&target), |context, origin| {
             let decide = if keep { remark::accept } else { remark::dismiss };
             decide(context, origin, &only).map(drop)
         });
     });
-    let opening = Rc::clone(gui);
-    page.on_open_web(move |url| {
+    on!(gui, page, on_open_web, |target, _shown, url| {
         if let Err(problem) = inspect::open_url(&url) {
-            opening.say(&problem.to_string());
+            target.say(&problem.to_string());
         }
     });
-    let sending = Rc::clone(gui);
-    page.on_send(move || send(&sending));
-    let reviewing = Rc::clone(gui);
-    page.on_review(move || {
-        let version = origin(&reviewing).and_then(|one| one.version);
+    on!(gui, page, on_send, |target, _shown| send(&target));
+    on!(gui, page, on_review, |target, _shown| {
+        let version = origin(&target).and_then(|one| one.version);
         if let Some(version) = version {
             // 結論與總評在「改動」分頁寫
-            return tab::jump(&reviewing, "snapshots", format!("{SUBMIT}{}", version.request));
+            return tab::jump(&target, "snapshots", format!("{SUBMIT}{}", version.request));
         }
-        deliver(&reviewing, tr("Looking for the MR…"), |context, origin| {
+        deliver(&target, tr("Looking for the MR…"), |context, origin| {
             let count = remark::review(context, &origin.target, &[])?;
             Ok(trn!(count = count, "Put {count} comment in Approvals" | "Put {count} comments in Approvals"))
         });

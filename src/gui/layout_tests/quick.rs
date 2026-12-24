@@ -55,7 +55,7 @@ fn every_option_of_the_quick_command_form_fits_the_narrowest_pane() {
         rows::fields(&inspector, response.fields, response.below, true);
         let pane = ElementHandle::find_by_element_type_name(&window, "ExternalPane").next().unwrap();
         let edge = pane.absolute_position().x + pane.size().width;
-        assert_eq!(inside(edge, "FilterTag").len(), 3, "{kind}");
+        assert_eq!(inside(edge, "ToggleChip").len(), 3, "{kind}");
         assert_eq!(inside(edge, "Check").len(), checks, "{kind}");
         assert_eq!(inside(edge, "TextField").len(), inputs, "{kind}");
         // 由上到下：勾選框、名稱、排程、同一行的新增與取消

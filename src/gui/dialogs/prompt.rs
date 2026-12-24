@@ -74,65 +74,30 @@ fn confirm_prompt(gui: &Gui, window: &AppWindow) {
     }
 }
 
-fn confirm_action(gui: &Gui) {
+fn confirm_action(gui: &Gui, window: &AppWindow) {
     let Some(action) = gui.dialog.borrow().confirm.clone() else {
         return;
     };
+    // 歷史對話做完才關：失敗的原因寫在對話框裡
+    if !matches!(action, Confirm::Past(_)) {
+        close(window);
+    }
     match action {
         Confirm::Plugin { action, item } => {
-            if let Some(shown) = gui.window.upgrade() {
-                close(&shown);
-            }
             addons::tab::act_with_input(gui, Some(item).filter(|one| !one.is_empty()), action, String::new());
         }
         Confirm::Past(id) => inspector::forget_past(gui, &id),
-        Confirm::DiscardSettings => {
-            if let Some(shown) = gui.window.upgrade() {
-                close(&shown);
-                settings::discard(gui, &shown);
-            }
-        }
-        Confirm::Restart => {
-            if let Some(shown) = gui.window.upgrade() {
-                close(&shown);
-            }
-            restart::start(gui);
-        }
-        Confirm::ClearWebsites => {
-            if let Some(shown) = gui.window.upgrade() {
-                close(&shown);
-            }
-            web::clear(gui);
-        }
-        Confirm::Claude { page, action, item } => {
-            if let Some(shown) = gui.window.upgrade() {
-                close(&shown);
-            }
-            settings::claude::confirmed(gui, page, &action, &item);
-        }
-        Confirm::InstallPlugin => {
-            if let Some(shown) = gui.window.upgrade() {
-                close(&shown);
-            }
-            settings::install_confirmed(gui);
-        }
-        Confirm::RemoveSession => {
-            if let Some(shown) = gui.window.upgrade() {
-                close(&shown);
-            }
-            remove_session(gui);
-        }
+        Confirm::DiscardSettings => settings::discard(gui, window),
+        Confirm::Restart => restart::start(gui),
+        Confirm::ClearWebsites => web::clear(gui),
+        Confirm::Claude { page, action, item } => settings::claude::confirmed(gui, page, &action, &item),
+        Confirm::InstallPlugin => settings::install_confirmed(gui),
+        Confirm::RemoveSession => remove_session(gui),
     }
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let dialogs = window.global::<Dialogs<'_>>();
-    let prompting = Rc::clone(gui);
-    dialogs.on_confirm_prompt(move || {
-        if let Some(shown) = prompting.window.upgrade() {
-            confirm_prompt(&prompting, &shown);
-        }
-    });
-    let confirming = Rc::clone(gui);
-    dialogs.on_confirm_action(move || confirm_action(&confirming));
+    on!(gui, dialogs, on_confirm_prompt, |target, shown| confirm_prompt(&target, &shown));
+    on!(gui, dialogs, on_confirm_action, |target, shown| confirm_action(&target, &shown));
 }

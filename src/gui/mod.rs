@@ -1,5 +1,17 @@
 //! 視窗：定時重讀 session 狀態，事件呼叫 `actions/`；掃描資料夾在背景執行緒。
 
+/// 綁一個畫面事件：`target` 是 `Rc<Gui>`，`shown` 是還開著的視窗（關掉了就不做）
+macro_rules! on {
+    ($gui:expr, $owner:expr, $event:ident, |$target:ident, $shown:ident $(, $argument:ident)*| $body:expr) => {{
+        let $target = std::rc::Rc::clone($gui);
+        $owner.$event(move |$($argument),*| {
+            if let Some($shown) = $target.window.upgrade() {
+                $body;
+            }
+        });
+    }};
+}
+
 mod addons;
 mod chrome;
 mod dialogs;

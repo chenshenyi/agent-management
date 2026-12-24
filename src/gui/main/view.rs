@@ -74,6 +74,16 @@ pub fn sync<T: Clone + 'static>(
     }
 }
 
+/// 只改符合條件的列（勾選、收合…），其他的不動
+pub fn update_rows<T: 'static>(rows: &ModelRc<T>, wanted: impl Fn(&T) -> bool, change: impl Fn(&mut T)) {
+    for index in 0..rows.row_count() {
+        if let Some(mut row) = rows.row_data(index).filter(&wanted) {
+            change(&mut row);
+            rows.set_row_data(index, row);
+        }
+    }
+}
+
 /// 跟 [`sync`] 一樣改在原本的清單上，但頭尾相同的不動，只換中間：長清單中間插入或拿掉幾列時，後面的不必重畫
 pub fn splice<T: Clone + PartialEq + 'static>(
     current: &ModelRc<T>,

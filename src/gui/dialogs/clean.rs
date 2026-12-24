@@ -7,7 +7,7 @@ use std::rc::Rc;
 use slint::{ComponentHandle as _, Model as _, SharedString};
 
 use super::super::Gui;
-use super::super::main::view::{list, short};
+use super::super::main::view::{list, short, update_rows};
 use super::super::ui::{AppWindow, DialogKind, Dialogs, Settings, UnusedRow};
 use super::{check, open};
 use crate::actions::Context;
@@ -38,9 +38,8 @@ fn row(context: &Context, one: &Unused) -> UnusedRow {
 
 fn show(window: &AppWindow, rows: Vec<UnusedRow>) {
     let dialogs = window.global::<Dialogs<'_>>();
-    let picked = rows.iter().filter(|one| one.picked).count();
-    dialogs.set_unused_picked(i32::try_from(picked).unwrap_or(i32::MAX));
     dialogs.set_unused(list(rows));
+    dialogs.set_unused_picked(0);
 }
 
 fn find(gui: &Gui, window: &AppWindow) {
@@ -73,13 +72,11 @@ pub fn start(gui: &Gui, window: &AppWindow) {
 }
 
 fn pick(window: &AppWindow, path: &str, on: bool) {
-    let unused = window.global::<Dialogs<'_>>().get_unused();
-    let rows = unused.iter().map(|one| {
-        let picked = if path.is_empty() || one.path == path { on } else { one.picked };
-        UnusedRow { picked, ..one }
-    });
-    let rows = rows.collect();
-    show(window, rows);
+    let dialogs = window.global::<Dialogs<'_>>();
+    let rows = dialogs.get_unused();
+    update_rows(&rows, |one| path.is_empty() || one.path == path, |one| one.picked = on);
+    let picked = rows.iter().filter(|one| one.picked).count();
+    dialogs.set_unused_picked(i32::try_from(picked).unwrap_or(i32::MAX));
 }
 
 fn remove(gui: &Gui, window: &AppWindow) {
@@ -108,24 +105,9 @@ fn remove(gui: &Gui, window: &AppWindow) {
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
-    macro_rules! on {
-        ($owner:expr, $event:ident, $action:expr) => {{
-            let target = Rc::clone(gui);
-            $owner.$event(move || {
-                if let Some(shown) = target.window.upgrade() {
-                    $action(&target, &shown);
-                }
-            });
-        }};
-    }
-    on!(window.global::<Settings<'_>>(), on_clean_worktrees, start);
+    on!(gui, window.global::<Settings<'_>>(), on_clean_worktrees, |target, shown| start(&target, &shown));
     let dialogs = window.global::<Dialogs<'_>>();
-    on!(dialogs, on_find_unused, find);
-    on!(dialogs, on_remove_unused, remove);
-    let picking = window.as_weak();
-    dialogs.on_pick_unused(move |path, on| {
-        if let Some(shown) = picking.upgrade() {
-            pick(&shown, &path, on);
-        }
-    });
+    on!(gui, dialogs, on_find_unused, |target, shown| find(&target, &shown));
+    on!(gui, dialogs, on_remove_unused, |target, shown| remove(&target, &shown));
+    on!(gui, dialogs, on_pick_unused, |target, shown, path, on| pick(&shown, &path, on));
 }

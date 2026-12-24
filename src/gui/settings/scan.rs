@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString};
 
-use super::super::main::view::{list, short, text};
+use super::super::main::view::{list, short, text, update_rows};
 use super::super::ui::{AppWindow, Scan, ScanFile, ScanRow, Settings};
 use super::super::{Gui, addons};
 use crate::actions::Context;
@@ -169,14 +169,7 @@ fn view(gui: &Gui, window: &AppWindow, name: &str) {
 fn pick(window: &AppWindow, missing: bool, name: &str, on: bool) {
     let page = window.global::<Scan<'_>>();
     let rows = if missing { page.get_missing() } else { page.get_unused() };
-    for index in 0..rows.row_count() {
-        if let Some(mut one) = rows.row_data(index)
-            && (name.is_empty() || one.name == name)
-        {
-            one.picked = on;
-            rows.set_row_data(index, one);
-        }
-    }
+    update_rows(&rows, |one| name.is_empty() || one.name == name, |one| one.picked = on);
     if missing {
         page.set_missing_picked(count(&rows));
     } else {
@@ -240,19 +233,9 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             shown.global::<Settings<'_>>().set_message(message.into());
         }
     });
-    macro_rules! on {
-        ($event:ident, |$target:ident, $shown:ident| $body:expr) => {{
-            let $target = Rc::clone(gui);
-            page.$event(move || {
-                if let Some($shown) = $target.window.upgrade() {
-                    $body;
-                }
-            });
-        }};
-    }
-    on!(on_start, |target, shown| start(&target, &shown));
-    on!(on_install, |target, shown| change(&target, &shown, true));
-    on!(on_uninstall, |target, shown| change(&target, &shown, false));
+    on!(gui, page, on_start, |target, shown| start(&target, &shown));
+    on!(gui, page, on_install, |target, shown| change(&target, &shown, true));
+    on!(gui, page, on_uninstall, |target, shown| change(&target, &shown, false));
 }
 
 #[cfg(test)]

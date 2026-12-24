@@ -146,8 +146,11 @@ fn load<T: Send + 'static>(
     }));
 }
 
-/// 選到的資料夾在不在 git repo 裡
+/// 選到的資料夾在不在 git repo 裡；還在背景看的話等它看完
 pub fn in_repository(gui: &Gui) -> bool {
+    if gui.inspector.borrow().resolving() {
+        follow_selection(gui, true);
+    }
     gui.inspector.borrow().top().is_some()
 }
 

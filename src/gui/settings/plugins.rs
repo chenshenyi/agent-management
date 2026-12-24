@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle as _, Model as _, SharedString};
 
-use super::super::main::view::list;
+use super::super::main::view::{list, update_rows};
 use super::super::ui::{AppWindow, GrantRow, OfferRow, PluginRow, Settings};
 use super::super::{Gui, addons, restart};
 use super::{locales, market, search, themes};
@@ -148,14 +148,7 @@ pub fn picked(settings: &Settings<'_>) -> BTreeSet<String> {
 pub fn pick(window: &AppWindow, id: Option<&str>, on: bool) {
     let settings = window.global::<Settings<'_>>();
     let rows = settings.get_plugins();
-    for index in 0..rows.row_count() {
-        if let Some(mut one) = rows.row_data(index)
-            && id.is_none_or(|id| one.id == id)
-        {
-            one.picked = on;
-            rows.set_row_data(index, one);
-        }
-    }
+    update_rows(&rows, |one| id.is_none_or(|id| one.id == id), |one| one.picked = on);
     settings.set_picked_count(i32::try_from(picked(&settings).len()).unwrap_or(i32::MAX));
 }
 
@@ -246,9 +239,7 @@ pub fn set_enabled(gui: &Gui, window: &AppWindow, ids: &[String], enabled: bool)
     if !enabled && ids.iter().any(|id| opened == id.as_str() && !external.contains_key(id)) {
         settings.set_plugin(PluginRow::default());
     }
-    fill(gui, window);
-    themes::fill(gui, window);
-    locales::fill(gui, window);
+    super::refill_installed(gui, window);
     restart::show(gui);
     gui.refresh();
 }
@@ -256,24 +247,9 @@ pub fn set_enabled(gui: &Gui, window: &AppWindow, ids: &[String], enabled: bool)
 /// 清單上的勾選與批量移除、加回
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let settings = window.global::<Settings<'_>>();
-    let weak = window.as_weak();
-    settings.on_pick(move |id, on| {
-        if let Some(shown) = weak.upgrade() {
-            pick(&shown, Some(&id), on);
-        }
-    });
-    let all = window.as_weak();
-    settings.on_pick_all(move |on| {
-        if let Some(shown) = all.upgrade() {
-            pick(&shown, None, on);
-        }
-    });
-    let target = Rc::clone(gui);
-    settings.on_set_picked_enabled(move |enabled| {
-        if let Some(shown) = target.window.upgrade() {
-            set_picked_enabled(&target, &shown, enabled);
-        }
-    });
+    on!(gui, settings, on_pick, |target, shown, id, on| pick(&shown, Some(&id), on));
+    on!(gui, settings, on_pick_all, |target, shown, on| pick(&shown, None, on));
+    on!(gui, settings, on_set_picked_enabled, |target, shown, enabled| set_picked_enabled(&target, &shown, enabled));
 }
 
 #[cfg(test)]

@@ -332,23 +332,13 @@ pub fn check_sign_in(gui: &Gui) {
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     allowed::bind(window, gui);
     let shown = window.global::<ClaudeCode<'_>>();
-    macro_rules! on {
-        ($event:ident, |$target:ident, $window:ident $(, $argument:ident)*| $body:expr) => {{
-            let $target = Rc::clone(gui);
-            shown.$event(move |$($argument),*| {
-                if let Some($window) = $target.window.upgrade() {
-                    $body;
-                }
-            });
-        }};
-    }
-    on!(on_refresh, |target, visible| if let Some(page) = Page::current(&visible) {
+    on!(gui, shown, on_refresh, |target, visible| if let Some(page) = Page::current(&visible) {
         reload(&target, page);
     });
-    on!(on_press, |target, visible, action, item| press(&target, &visible, &action, &item));
-    on!(on_look, |target, _visible| look(&target));
-    on!(on_filter, |target, visible| fill(&target, &visible));
-    on!(on_add_server, |target, visible| add_server(&target, &visible));
+    on!(gui, shown, on_press, |target, visible, action, item| press(&target, &visible, &action, &item));
+    on!(gui, shown, on_look, |target, _visible| look(&target));
+    on!(gui, shown, on_filter, |target, visible| fill(&target, &visible));
+    on!(gui, shown, on_add_server, |target, visible| add_server(&target, &visible));
 }
 
 #[cfg(test)]
