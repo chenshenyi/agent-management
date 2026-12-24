@@ -8,7 +8,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use super::{Known, Removal, main_checkout, remove_known, snapshot};
 use crate::actions::Context;
 use crate::model::session::{Session, marks};
-use crate::model::workspace::tree::Snapshot;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;

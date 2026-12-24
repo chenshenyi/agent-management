@@ -9,6 +9,8 @@ const CONTEXT: Plugin = plugin(
         "crates/features/chat/src/context.rs",
         "src/actions/conversation/context.rs",
         "src/gui/dialogs/conversation/context.rs",
+        "src/gui/main/conversation/context.rs",
+        "ui/pages/conversation/context.slint",
         "ui/dialogs/conversation/context.slint",
     ],
 );
@@ -60,6 +62,8 @@ const TASKS: Plugin = plugin(
         "crates/features/chat/src/activity/trace.rs",
         "src/actions/conversation/task.rs",
         "src/gui/inspector/viewer/task.rs",
+        "src/gui/main/conversation/tasks.rs",
+        "ui/pages/conversation/tasks.slint",
     ],
 );
 const ALLOWED: Plugin = plugin(

@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 
 use am_core::file;
 use am_core::locale::tr;
-use am_core::problem::Outcome;
 
 const VERSION: u32 = 2;
 
