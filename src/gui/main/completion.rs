@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fmt::{self, Formatter};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
@@ -21,16 +21,19 @@ use am_explorer::files;
 
 /// 背景查到的結果
 enum Found {
-    Commands(PathBuf, Result<Vec<String>, String>),
+    /// 第幾批問的、哪個資料夾、結果
+    Commands(u64, PathBuf, Result<Vec<String>, String>),
     Files(u64, Vec<String>),
 }
 
 #[derive(Debug)]
 pub struct State {
     results: (Sender<Found>, Receiver<Found>),
-    /// 每個資料夾問過一次指令清單就記著
+    /// 問過的資料夾；問不到的原因只留到清單收起來，下次再問
     commands: RefCell<HashMap<PathBuf, Result<Vec<String>, String>>>,
     asking: RefCell<Vec<PathBuf>>,
+    /// 清掉記著的清單時換一批，之前問的才回來就不要了
+    batch: Cell<u64>,
     current: RefCell<Option<(Trigger, PathBuf)>>,
     generation: Cell<u64>,
 }
@@ -41,9 +44,34 @@ impl Default for State {
             results: mpsc::channel(),
             commands: RefCell::default(),
             asking: RefCell::default(),
+            batch: Cell::default(),
             current: RefCell::default(),
             generation: Cell::default(),
         }
+    }
+}
+
+impl State {
+    /// 信任了資料夾、改了設定或裝了 plugin 之後，指令清單可能不一樣了
+    pub fn forget(&self) {
+        self.batch.set(self.batch.get().wrapping_add(1));
+        self.commands.borrow_mut().clear();
+        self.asking.borrow_mut().clear();
+    }
+
+    /// 記下問到的清單；問的時候還是舊的那一批就不要
+    fn learn(&self, batch: u64, directory: &Path, found: Result<Vec<String>, String>) -> bool {
+        if batch != self.batch.get() {
+            return false;
+        }
+        self.asking.borrow_mut().retain(|one| one != directory);
+        self.commands.borrow_mut().insert(directory.to_path_buf(), found);
+        true
+    }
+
+    /// 問不到的下次再問
+    fn drop_failures(&self) {
+        self.commands.borrow_mut().retain(|_, found| found.is_ok());
     }
 }
 
@@ -64,6 +92,7 @@ fn show(gui: &Gui, heading: &str, items: Vec<String>) {
 }
 
 fn close(gui: &Gui) {
+    gui.completion.drop_failures();
     gui.completion.current.replace(None);
     gui.completion.generation.set(gui.completion.generation.get().wrapping_add(1));
     show(gui, "", Vec::new());
@@ -99,11 +128,11 @@ fn update(gui: &Gui, text: &str, cursor: i32) {
             if !known && !gui.completion.asking.borrow().contains(&directory) {
                 gui.completion.asking.borrow_mut().push(directory.clone());
                 let context = gui.context.borrow().clone();
-                let asked = directory.clone();
+                let (asked, batch) = (directory.clone(), gui.completion.batch.get());
                 drop(thread::spawn(move || {
                     let found = commands::list(&context, &asked);
                     // 接收端關閉代表視窗已經關了
-                    sender.send(Found::Commands(asked, found)).unwrap_or_default();
+                    sender.send(Found::Commands(batch, asked, found)).unwrap_or_default();
                 }));
             }
             show_commands(gui, &trigger, &directory);
@@ -125,18 +154,17 @@ pub fn apply_results(gui: &Gui) {
             Found::Files(generation, files) if generation == gui.completion.generation.get() => {
                 show(gui, if files.is_empty() { tr("No matching files") } else { tr("Files") }, files);
             }
-            Found::Files(..) => {}
-            Found::Commands(directory, list) => {
-                gui.completion.asking.borrow_mut().retain(|one| one != &directory);
-                gui.completion.commands.borrow_mut().insert(directory.clone(), list);
+            Found::Commands(batch, directory, list) => {
                 let current = gui.completion.current.borrow().clone();
-                if let Some((trigger, wanted)) = current
+                if gui.completion.learn(batch, &directory, list)
+                    && let Some((trigger, wanted)) = current
                     && trigger.kind == Kind::Command
                     && wanted == directory
                 {
                     show_commands(gui, &trigger, &directory);
                 }
             }
+            Found::Files(..) => {}
         }
     }
 }
@@ -164,4 +192,28 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     page.on_pick(move |index, text, cursor| pick(&picking, index, &text, cursor));
     let closing = Rc::clone(gui);
     page.on_close(move || close(&closing));
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::State;
+
+    #[test]
+    fn a_failure_or_an_outdated_command_list_is_asked_again() {
+        let (state, folder) = (State::default(), Path::new("/w"));
+        let known = |state: &State| state.commands.borrow().contains_key(folder);
+        assert!(state.learn(0, folder, Err("claude does not run".to_owned())) && known(&state));
+        state.drop_failures();
+        assert!(!known(&state));
+        assert!(state.learn(0, folder, Ok(vec!["compact".to_owned()])));
+        state.drop_failures();
+        assert!(known(&state), "問到的留著");
+        // 信任資料夾之前問的，信任之後才回來
+        state.asking.borrow_mut().push(folder.to_path_buf());
+        state.forget();
+        assert!(!known(&state) && state.asking.borrow().is_empty());
+        assert!(!state.learn(0, folder, Ok(Vec::new())) && !known(&state));
+    }
 }

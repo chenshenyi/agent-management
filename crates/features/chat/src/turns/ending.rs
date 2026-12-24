@@ -69,18 +69,19 @@ pub fn ending(path: &Path) -> Ending {
     found
 }
 
-fn flat(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+/// 是不是同一句話：指令寫回來時空白會不一樣
+#[must_use]
+pub fn same(left: &str, right: &str) -> bool {
+    left.split_whitespace().eq(right.split_whitespace())
 }
 
 /// 使用者說過幾次 `prompt`；前後比較就知道這次有沒有送到。命令列帶的第一句照原文存，`/` 指令存成標籤
 /// （2026-12-24，claude 2.1.356 實測）
 #[must_use]
 pub fn asked(path: &Path, prompt: &str) -> usize {
-    let wanted = flat(prompt);
     let said = |entry: &Value| {
         let text = entry.get("message").and_then(|one| text_of(one.get("content")?)).unwrap_or_default();
-        flat(&text) == wanted || command(&text).is_some_and(|one| flat(&one) == wanted)
+        same(&text, prompt) || command(&text).is_some_and(|one| same(&one, prompt))
     };
     let typed = |entry: &Value| entry.get("type").and_then(Value::as_str) == Some("user") && !hidden(entry);
     entries(path).filter(|entry| typed(entry) && said(entry)).count()

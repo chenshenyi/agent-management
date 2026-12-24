@@ -11,7 +11,7 @@ use am_core::locale::tr;
 use am_core::trf;
 use serde_json::Value;
 
-pub use ending::{Ending, asked, ending};
+pub use ending::{Ending, asked, ending, same};
 
 use crate::context;
 use crate::goal::{self, Goal};

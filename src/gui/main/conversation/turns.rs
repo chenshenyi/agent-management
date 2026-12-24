@@ -21,7 +21,7 @@ use crate::model::session::State;
 use crate::model::session::store::PROMPT;
 use am_chat::goal::Goal;
 use am_chat::transcripts;
-use am_chat::turns::{Log, Turn};
+use am_chat::turns::{self, Log, Turn};
 use am_core::locale::tr;
 
 /// 一頁最多顯示幾個字的回覆
@@ -106,12 +106,17 @@ fn limited(replies: &[String]) -> Vec<String> {
     shown
 }
 
-/// 執行中、但 claude 還沒寫進紀錄的那一問
+/// 交給背景執行、但 claude 沒寫進紀錄的那一問：還沒寫，或還沒寫就失敗、被停掉了
 fn pending(context: &Context, session: &str, state: State, last: Option<&Turn>) -> Option<Turn> {
-    let working = matches!(state, State::Running | State::Asking | State::WaitingLimit | State::NeedsApproval);
-    let prompt = working.then(|| fs::read_to_string(context.store.data_directory(session).join(PROMPT)).ok())??;
+    let sent = match state {
+        State::Running | State::Asking | State::WaitingLimit | State::NeedsApproval | State::Failed => true,
+        // 在終端機裡被切斷的話，最後一問是在那裡說的，記著的是更早的那句
+        State::Interrupted => !context.store.exit(session).ok().flatten().is_some_and(|one| one.cut),
+        State::Planned | State::InTerminal | State::Done | State::Idle => false,
+    };
+    let prompt = sent.then(|| fs::read_to_string(context.store.data_directory(session).join(PROMPT)).ok())??;
     let question = prompt.trim();
-    let known = last.is_some_and(|turn| turn.question == question);
+    let known = last.is_some_and(|turn| turns::same(&turn.question, question));
     (!known && !question.is_empty()).then(|| Turn { question: question.to_owned(), ..Turn::default() })
 }
 
@@ -240,9 +245,39 @@ pub fn jump(gui: &Gui, page: Option<usize>) {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use am_chat::turns::Turn;
 
-    use super::entries;
+    use super::{entries, pending};
+    use crate::actions::Context;
+    use crate::model::session::store::PROMPT;
+    use crate::model::session::{Exit, State};
+
+    #[test]
+    fn a_message_that_never_reached_claude_is_still_shown() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        for folder in [context.store.data_directory("one"), context.store.state_directory("one")] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        fs::write(context.store.data_directory("one").join(PROMPT), "/compact  names\n").unwrap();
+        let shown = |last: Option<&str>| {
+            let last = last.map(|text| Turn { question: text.to_owned(), ..Turn::default() });
+            let state = context.store.state("one").unwrap();
+            (state, pending(&context, "one", state, last.as_ref()).map(|turn| turn.question))
+        };
+        let words = Some("/compact  names".to_owned());
+        assert_eq!(shown(Some("earlier")), (State::Interrupted, words.clone()));
+        let exit = Exit { code: Some(1), ..Exit::default() };
+        context.store.save_exit("one", &exit).unwrap();
+        assert_eq!(shown(None), (State::Failed, words));
+        assert_eq!(shown(Some("/compact names")), (State::Failed, None), "已經在對話裡");
+        context.store.save_exit("one", &Exit { cut: true, ..Exit::default() }).unwrap();
+        assert_eq!(shown(Some("said in the terminal")), (State::Interrupted, None));
+        context.store.save_exit("one", &Exit { code: Some(0), ..Exit::default() }).unwrap();
+        assert_eq!(shown(Some("earlier")), (State::Done, None));
+    }
 
     #[test]
     fn the_list_runs_from_the_newest_back_and_keeps_each_number() {
