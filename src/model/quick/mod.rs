@@ -9,7 +9,7 @@ use std::time::Duration;
 use jiff::{Timestamp, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
-use super::background::Limits;
+use super::background::{Limits, Notify};
 use super::session::Receiver;
 use am_core::file;
 use am_core::locale::tr;
@@ -60,6 +60,37 @@ impl Job {
             Self::Terminal { .. } => tr("Terminal"),
             Self::Background { .. } => tr("Background"),
             Self::Prompt { .. } => "Agent",
+        }
+    }
+}
+
+/// 各種類的勾選框勾了哪些
+#[expect(clippy::struct_excessive_bools, reason = "一個勾選框一個欄位")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ticked {
+    /// 成功後關掉終端機
+    pub close: bool,
+    pub parallel: bool,
+    /// 失敗時通知
+    pub notify: bool,
+    /// 排進佇列
+    pub queue: bool,
+    /// 優先送進已經開著的 session
+    pub reuse: bool,
+}
+
+impl Ticked {
+    /// 換成 `job` 的；別種類的不動
+    pub fn record(&mut self, job: &Job) {
+        match job {
+            Job::Terminal { close, .. } => self.close = *close,
+            Job::Background { limits, .. } => {
+                self.parallel = limits.parallel;
+                self.notify = limits.notify == Notify::Failure;
+                self.queue = limits.queue;
+            }
+            Job::Prompt { session, .. } => self.reuse = *session == Receiver::Top,
         }
     }
 }
@@ -154,6 +185,8 @@ pub struct Quicks {
     /// 近期刪除的，新的在前
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub deleted: Vec<Deleted>,
+    /// 在視窗上次新增時勾的，下次新增照這個
+    pub ticked: Ticked,
 }
 
 /// 用代號（或它的開頭）找第幾個；不唯一或找不到都是錯誤
