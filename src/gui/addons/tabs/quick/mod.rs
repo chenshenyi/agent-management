@@ -20,11 +20,13 @@ pub struct Commands {
     /// 開著的表單；`None` 是看清單
     form: Option<Form>,
     expanded: BTreeSet<String>,
+    /// 列出所有資料夾的，不只這裡用得到的
+    all: bool,
 }
 
 impl Commands {
     pub const fn new(context: Context) -> Self {
-        Self { context, form: None, expanded: BTreeSet::new() }
+        Self { context, form: None, expanded: BTreeSet::new(), all: false }
     }
 
     fn save(&mut self, directory: &Path) -> Outcome {
@@ -67,6 +69,7 @@ impl Commands {
             Some("new") => self.form = Some(Form::add(quick::ticked(&self.context)?)),
             Some("edit") => self.form = Some(Form::edit(&quick::get(&self.context, item)?)),
             Some("cancel") => self.form = None,
+            Some("all") => self.all = !self.all,
             Some("save") => self.save(directory)?,
             Some("run") => out.message = quick::run(&self.context, item, Some(directory))?,
             Some("stop") => quick::stop(&self.context, item)?,
@@ -119,14 +122,17 @@ impl Commands {
         if let Some(form) = &self.form {
             return Ok(form.show(message));
         }
-        let rows = rows::list(&self.context, directory, &self.expanded)?;
+        let rows = rows::list(&self.context, Some(directory).filter(|_| !self.all), &self.expanded)?;
         let lines = if rows.is_empty() {
             vec![tr("No quick commands yet. Press + above to add one.").to_owned()]
         } else {
             Vec::new()
         };
         Ok(Response {
-            toggles: vec![Action::new("new", tr("New quick command")).icon("plus")],
+            toggles: vec![
+                Action::new("all", tr("All folders")).icon("folder").checked(self.all),
+                Action::new("new", tr("New quick command")).icon("plus"),
+            ],
             menu: vec![Action::new("new", tr("New quick command…"))],
             rows,
             lines,
@@ -196,7 +202,7 @@ mod tests {
         let context = Context::at(root.path());
         let mut plugin = Commands::new(context.clone());
         let empty = ask(&mut plugin, &directory, "", "", "");
-        assert!(empty.lines[0].contains("No quick commands") && empty.toggles[0].id == "new");
+        assert!(empty.lines[0].contains("No quick commands") && empty.toggles[1].id == "new");
 
         let form = ask(&mut plugin, &directory, "new", "", "");
         assert_eq!(fields(&form), [("form:close", ""), ("name", ""), ("text", ""), ("form:schedule", "")]);
@@ -319,7 +325,7 @@ mod tests {
     }
 
     #[test]
-    fn an_interval_from_the_command_line_survives_editing() {
+    fn a_length_of_time_is_another_kind_of_schedule() {
         let root = tempfile::tempdir().unwrap();
         let context = Context::at(root.path());
         let mut plugin = Commands::new(context.clone());
@@ -333,14 +339,29 @@ mod tests {
         };
         let id = quick::save(&context, None, definition).unwrap().id;
         let form = ask(&mut plugin, root.path(), "edit", &id, "");
-        assert!(columns(&form).iter().all(|one| one.is_empty()) && note(&form).contains("Every 90 min"));
+        let interval = |form: &Response| fields(form).into_iter().find(|(id, _)| *id == "interval").map(|one| one.1.to_owned());
+        assert_eq!((columns(&form).len(), interval(&form).as_deref()), (0, Some("90m")));
+        assert!(note(&form).contains("Every 90 min"), "{}", note(&form));
         ask(&mut plugin, root.path(), "save", "", "");
         let kept = quick::get(&context, &id).unwrap().definition.schedule.unwrap();
         assert_eq!(kept.to_string(), "90m");
-        // 只填一欄：不能猜其他欄的意思
+        // 固定的時間不是一段時間；換成五欄時從預設的時間開始，存了就只剩一種
         ask(&mut plugin, root.path(), "edit", &id, "");
-        ask(&mut plugin, root.path(), "set:minute", "", "5");
+        ask(&mut plugin, root.path(), "set:interval", "", "09:00");
+        assert!(ask(&mut plugin, root.path(), "save", "", "").message.contains("length of time"));
+        let fixed = ask(&mut plugin, root.path(), "form:repeats", "", "");
+        assert_eq!((columns(&fixed), interval(&fixed)), (vec!["0", "9", "*", "*", "*"], None));
+        ask(&mut plugin, root.path(), "set:hour", "", "");
         assert!(ask(&mut plugin, root.path(), "save", "", "").message.contains("five"));
+        ask(&mut plugin, root.path(), "set:hour", "", "7");
+        ask(&mut plugin, root.path(), "save", "", "");
+        let saved = || quick::get(&context, &id).unwrap().definition.schedule.unwrap().to_string();
+        assert_eq!(saved(), "0 7 * * *");
+        ask(&mut plugin, root.path(), "edit", &id, "");
+        ask(&mut plugin, root.path(), "form:repeats", "", "");
+        ask(&mut plugin, root.path(), "set:interval", "", "2h");
+        ask(&mut plugin, root.path(), "save", "", "");
+        assert_eq!(saved(), "2h");
     }
 
     #[test]
@@ -364,6 +385,38 @@ mod tests {
         let done = ask(&mut plugin, &here, &choose.action, &choose.item, &choose.options[1].id);
         assert!(done.message.contains("Copied"));
         assert_eq!(quick::list(&context, Some(&there)).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn commands_of_every_folder_can_be_listed_and_changed() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let top = fs::canonicalize(root.path()).unwrap();
+        let [here, there] = ["here", "there"].map(|name| top.join(name));
+        let mut plugin = Commands::new(context.clone());
+        for directory in [&here, &there] {
+            fs::create_dir_all(directory).unwrap();
+            for (action, input) in [("new", ""), ("set:text", "make"), ("save", "")] {
+                ask(&mut plugin, directory, action, "", input);
+            }
+        }
+        assert_eq!(ask(&mut plugin, &here, "", "", "").rows.len(), 1);
+        let all = ask(&mut plugin, &here, "all", "", "");
+        // 每個資料夾一行，底下是它的指令
+        let ids: Vec<bool> = all.rows.iter().map(|one| one.id.is_empty()).collect();
+        assert_eq!(ids, [true, false, true, false]);
+        assert!(all.rows[2].text.ends_with("there") && all.toggles[0].checked);
+        // 改別的資料夾的指令，它還是那個資料夾的
+        let id = all.rows[3].id.clone();
+        ask(&mut plugin, &here, "edit", &id, "");
+        ask(&mut plugin, &here, "set:text", "", "make test");
+        ask(&mut plugin, &here, "save", "", "");
+        let changed = quick::get(&context, &id).unwrap().definition;
+        assert_eq!((changed.directory, changed.job.text()), (there, "make test"));
+        // 刪掉的也從這裡放回來
+        ask(&mut plugin, &here, "remove", &id, "");
+        assert_eq!(ask(&mut plugin, &here, "restore", &id, "").rows.len(), 4);
+        assert_eq!(ask(&mut plugin, &here, "all", "", "").rows.len(), 1);
     }
 
     #[test]

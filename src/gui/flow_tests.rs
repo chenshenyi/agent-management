@@ -11,7 +11,7 @@ use i_slint_backend_testing::init_no_event_loop;
 use slint::{ComponentHandle as _, Model as _};
 use tempfile::TempDir;
 
-use super::ui::{AppWindow, Inspector};
+use super::ui::{AppWindow, DialogKind, Dialogs, Inspector};
 use super::{Gui, addons, bind, build, inspector, tick};
 use crate::actions::Context;
 
@@ -130,4 +130,33 @@ fn an_open_file_is_reread_in_place_when_it_changes() {
     inspector::reload_view(&stage.gui);
     stage.wait("the reason", |stage| !stage.page().get_view_note().is_empty());
     assert_eq!(stage.lines().len(), 0);
+}
+
+#[test]
+fn a_diff_of_several_files_can_show_one_at_a_time() {
+    let stage = Stage::new();
+    let folder = stage.repository("shop");
+    for name in ["b.txt", "c.txt"] {
+        fs::write(folder.join(name), "new\n").unwrap();
+    }
+    git(&folder, &["add", "."]);
+    git(&folder, &["commit", "-qm", "two"]);
+    stage.open(&folder, "files");
+    inspector::show_commit(&stage.gui, "HEAD".to_owned());
+    stage.wait("the commit", |stage| stage.lines().iter().filter(|one| *one == "new").count() == 2);
+    // 畫面上的按鈕與命令列（`ui single`）都走這裡
+    inspector::set_single(&stage.gui, true);
+    assert_eq!(stage.lines().iter().filter(|one| *one == "new").count(), 1);
+    inspector::set_single(&stage.gui, false);
+    assert_eq!(stage.lines().iter().filter(|one| *one == "new").count(), 2);
+}
+
+#[test]
+fn cleaning_up_from_a_repo_looks_only_there() {
+    let stage = Stage::new();
+    let folder = stage.repository("shop");
+    let key = format!("dir:{}", folder.display());
+    stage.window.invoke_row_action(key.into(), "clean-worktrees".into());
+    assert_eq!(stage.window.global::<Dialogs<'_>>().get_kind(), DialogKind::Clean);
+    assert_eq!(stage.gui.dialog.borrow().cleaning(), Some(folder.as_path()));
 }

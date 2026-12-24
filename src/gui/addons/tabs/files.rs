@@ -45,6 +45,24 @@ fn is_folder(item: &str) -> bool {
     item.starts_with("d:")
 }
 
+/// 一列的右鍵選單；刪掉了的檔案沒有東西能打開
+fn menu(folder: bool, gone: bool) -> Vec<Action> {
+    let mut found = Vec::new();
+    if !folder && !gone {
+        found.push(Action::new("open-editor", tr("Open in the editor")));
+    }
+    if !gone {
+        found.push(Action::new("reveal", tr("Show in Finder")));
+    }
+    found.extend([
+        Action::new("new-file", tr("New file…")),
+        Action::new("new-folder", tr("New folder…")),
+        Action::new("rename", tr("Rename…")),
+        Action::new("trash", tr("Move to Trash…")),
+    ]);
+    found
+}
+
 impl Files {
     pub const fn new(context: Context) -> Self {
         Self {
@@ -191,6 +209,8 @@ impl Files {
             "set:filter" => self.filter = input,
             "changed-only" => self.changed_only = !self.changed_only,
             "refresh" => {}
+            "open-editor" => inspect::open_file(&self.context, &directory.join(path_of(item))).map_err(fail)?,
+            "reveal" => inspect::reveal(&directory.join(path_of(item))).map_err(fail)?,
             "open-folder" => open::folder(&self.context, directory).map_err(fail)?,
             "new-file" | "new-folder" => {
                 let (title, next) = if action == "new-file" {
@@ -226,12 +246,6 @@ impl Files {
         let view =
             View { expanded: self.expanded.clone(), changed_only: self.changed_only, filter: self.filter.clone() };
         let (entries, truncated) = inspect::files(target, &view).map_err(|problem| problem.to_string())?;
-        let menu = vec![
-            Action::new("new-file", tr("New file…")),
-            Action::new("new-folder", tr("New folder…")),
-            Action::new("rename", tr("Rename…")),
-            Action::new("trash", tr("Move to Trash…")),
-        ];
         let rows = entries
             .into_iter()
             .map(|entry| {
@@ -253,7 +267,7 @@ impl Files {
                     icon: if entry.directory { "folder" } else { "file" }.to_owned(),
                     tone: entry.status.map_or("", status_tone).to_owned(),
                     selected: self.selected == id,
-                    menu: menu.clone(),
+                    menu: menu(entry.directory, entry.status == Some(Status::Deleted)),
                     drag: true,
                     id,
                     ..TabRow::default()

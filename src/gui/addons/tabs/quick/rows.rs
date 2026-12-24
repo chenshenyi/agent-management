@@ -9,6 +9,7 @@ use jiff::{Timestamp, ZonedDateTime};
 
 use crate::actions::background;
 use crate::actions::{Context, quick};
+use crate::gui::main::view::short;
 use crate::model::background::{End, State};
 use crate::model::quick::{Deleted, Quick};
 use crate::system::clock::clock as unix_clock;
@@ -151,16 +152,24 @@ fn deleted(all: &[Deleted], open: bool, now: Timestamp) -> Vec<TabRow> {
     found
 }
 
-/// 這個資料夾看得到的指令；`expanded` 是展開著的列
-pub fn list(context: &Context, directory: &Path, expanded: &BTreeSet<String>) -> Outcome<Vec<TabRow>> {
+/// 這個資料夾看得到的指令；沒給資料夾是全部，一個資料夾一組。`expanded` 是展開著的列
+pub fn list(context: &Context, directory: Option<&Path>, expanded: &BTreeSet<String>) -> Outcome<Vec<TabRow>> {
     let now = Timestamp::now();
     let zoned = now.to_zoned_datetime(TimeZone::system());
-    let here = fs::canonicalize(directory).ok();
-    let commands = quick::list(context, Some(directory))?;
-    let mut found: Vec<TabRow> = commands
-        .iter()
-        .flat_map(|one| command(context, one, expanded.contains(&one.id), &zoned, here.as_deref()))
-        .collect();
-    found.extend(deleted(&quick::deleted(context, Some(directory))?, expanded.contains(DELETED), now));
+    let here = directory.and_then(|one| fs::canonicalize(one).ok());
+    let mut commands = quick::list(context, directory)?;
+    if directory.is_none() {
+        commands.sort_by(|one, other| one.definition.directory.cmp(&other.definition.directory));
+    }
+    let mut found = Vec::new();
+    let mut group = None;
+    for one in &commands {
+        let place = &one.definition.directory;
+        if directory.is_none() && group.replace(place) != Some(place) {
+            found.push(TabRow { depth: 0, ..TabRow::note(short(context, place)) });
+        }
+        found.extend(command(context, one, expanded.contains(&one.id), &zoned, here.as_deref()));
+    }
+    found.extend(deleted(&quick::deleted(context, directory)?, expanded.contains(DELETED), now));
     Ok(found)
 }

@@ -41,6 +41,13 @@ pub struct State {
     clean: Option<PathBuf>,
 }
 
+#[cfg(test)]
+impl State {
+    pub fn cleaning(&self) -> Option<&Path> {
+        self.clean.as_deref()
+    }
+}
+
 /// 輸入名稱的對話框接下來要做的事；字串是對象（session 的 id）
 #[derive(Debug, Clone)]
 pub enum Prompt {

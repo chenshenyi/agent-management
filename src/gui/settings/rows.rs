@@ -179,12 +179,16 @@ pub fn reset(window: &AppWindow, key: &str) {
     });
 }
 
+/// 使用者選的 App 的路徑
+pub fn choose_app() -> Option<String> {
+    let dialog = rfd::FileDialog::new().set_directory("/Applications").add_filter("App", &["app"]);
+    Some(dialog.pick_file()?.display().to_string())
+}
+
 pub fn pick_app(window: &AppWindow, target: &str) {
-    let picked = rfd::FileDialog::new().set_directory("/Applications").add_filter("App", &["app"]).pick_file();
-    let Some(path) = picked else {
+    let Some(app) = choose_app().map(SharedString::from) else {
         return;
     };
-    let app = SharedString::from(path.display().to_string());
     update_row(window, target, |row| {
         row.text = app.clone();
         row.reset = false;

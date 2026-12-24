@@ -48,8 +48,9 @@ pub struct Form {
     ticked: Ticked,
     scheduled: bool,
     cron: [String; 5],
-    /// 原本是「每隔一段時間」（只有命令列能設）：五欄都空著就維持原樣
-    interval: Option<Schedule>,
+    /// 每隔一段時間，不是在固定的時間
+    repeats: bool,
+    interval: String,
     catch_up: bool,
     /// 排程前的檢查指令
     only_if: String,
@@ -69,7 +70,8 @@ impl Default for Form {
             scheduled: false,
             // 每天早上九點，改起來比五個星號清楚
             cron: ["0", "9", "*", "*", "*"].map(str::to_owned),
-            interval: None,
+            repeats: false,
+            interval: String::new(),
             catch_up: false,
             only_if: String::new(),
         }
@@ -116,8 +118,8 @@ impl Form {
         match &definition.schedule {
             None => {}
             Some(every @ Schedule::Every { .. }) => {
-                form.interval = Some(every.clone());
-                form.cron = Default::default();
+                form.repeats = true;
+                form.interval = every.to_string();
             }
             Some(Schedule::Cron(cron)) => form.cron.clone_from(&cron.fields),
         }
@@ -135,6 +137,7 @@ impl Form {
             "text" => &mut self.text,
             "timeout" => &mut self.timeout,
             "retries" => &mut self.retries,
+            "interval" => &mut self.interval,
             "only-if" => &mut self.only_if,
             _ => {
                 let at = CRON.iter().position(|(id, _)| *id == field);
@@ -165,6 +168,7 @@ impl Form {
             "queue" => &mut self.ticked.queue,
             "reuse" => &mut self.ticked.reuse,
             "schedule" => &mut self.scheduled,
+            "repeats" => &mut self.repeats,
             "catch-up" => &mut self.catch_up,
             _ => return false,
         };
@@ -176,8 +180,10 @@ impl Form {
         if !self.scheduled {
             return Ok(None);
         }
-        if self.interval.is_some() && self.cron.iter().all(|one| one.trim().is_empty()) {
-            return Ok(self.interval.clone());
+        if self.repeats {
+            // 只收一段時間：`09:00` 與五欄的寫法是另一種
+            parse_duration(&self.interval.trim().to_lowercase())?;
+            return Schedule::parse(&self.interval).map(Some);
         }
         if self.cron.iter().any(|one| one.trim().is_empty()) {
             return Err(tr("Fill in all five schedule fields; * means any").to_owned());
@@ -284,12 +290,21 @@ impl Form {
     fn schedule_fields(&self) -> Vec<Field> {
         let mut found = vec![check("schedule", tr("Run on a schedule"), self.scheduled)];
         if self.scheduled {
+            found.push(check("repeats", tr("Repeat after a length of time"), self.repeats));
             let columns = CRON.iter().zip(&self.cron).map(|((id, title), value)| input(id, title.tr(), value));
             let note = |id: &str, text: &str| Field { note: true, ..input(id, text, "") };
+            let preview = note("preview", &self.preview(&ZonedDateTime::now()));
+            if self.repeats {
+                found.extend([input("interval", tr("How long, such as 30m or 2h"), &self.interval), preview]);
+            } else {
+                let syntax = tr("* any, */15 every 15, 1-5 a range, 1,3 several. Week: 0 is Sunday, 1 is Monday.");
+                found.extend([
+                    Field { id: "cron".to_owned(), columns: columns.collect(), ..Field::default() },
+                    preview,
+                    note("syntax", syntax),
+                ]);
+            }
             found.extend([
-                Field { id: "cron".to_owned(), columns: columns.collect(), ..Field::default() },
-                note("preview", &self.preview(&ZonedDateTime::now())),
-                note("syntax", tr("* any, */15 every 15, 1-5 a range, 1,3 several. Week: 0 is Sunday, 1 is Monday.")),
                 check("catch-up", tr("Catch up once if missed"), self.catch_up),
                 input("only-if", tr("Check first: skip unless this command succeeds"), &self.only_if),
             ]);

@@ -50,7 +50,7 @@ fn every_option_of_the_quick_command_form_fits_the_narrowest_pane() {
             .collect()
     };
     // 各種類的勾選框（含排程與補跑）、輸入框（名稱、逾時…加上 cron 五欄）
-    for (kind, checks, inputs) in [("terminal", 3, 7), ("background", 5, 9), ("prompt", 3, 7)] {
+    for (kind, checks, inputs) in [("terminal", 4, 7), ("background", 6, 9), ("prompt", 4, 7)] {
         let mut response = ask(&mut plugin, root.path(), &format!("form:kind:{kind}"));
         rows::fill(&inspector, &mut response);
         rows::fields(&inspector, response.fields, response.below, true);
@@ -73,7 +73,7 @@ fn every_option_of_the_quick_command_form_fits_the_narrowest_pane() {
             .collect();
         boxes.sort_by(|one, other| one.0.total_cmp(&other.0));
         let schedule = boxes.iter().position(|(_, label)| label == "Run on a schedule").unwrap();
-        assert_eq!(schedule, checks - 2, "{kind}: {boxes:?}");
+        assert_eq!(schedule, checks - 3, "{kind}: {boxes:?}");
         let fields: Vec<f32> = inside(edge, "TextField").iter().map(|one| one.absolute_position().y).collect();
         let name = fields.iter().copied().fold(f32::INFINITY, f32::min);
         assert!(boxes[..schedule].iter().all(|(top, _)| *top < name), "{kind}: {boxes:?} / {name}");

@@ -1,5 +1,6 @@
 //! 設定頁：分頁、匯入的資料夾；列在 `rows`，目前的層級在 `folder`，Plugins 分頁在 `plugins`。改了就存，走跟命令列 `config` 相同的寫入。
 
+mod cards;
 pub mod claude;
 pub mod folder;
 mod layers;
@@ -19,7 +20,7 @@ use slint::{ComponentHandle as _, Model as _, SharedString};
 use super::main::events::DIRECTORY_PREFIX;
 use super::main::view::{list, short, sync};
 use super::main::{cards, external};
-use super::ui::{AppWindow, RootRow, Scan, SettingRow, Settings};
+use super::ui::{About, AppWindow, FileApps, RootRow, Scan, SettingRow, Settings};
 use super::{Gui, addons, restart};
 use crate::actions::plugins::Kind;
 use crate::actions::{config, worktree};
@@ -57,6 +58,7 @@ fn fill_rows(gui: &Gui, window: &AppWindow) -> Outcome {
     let changed = all.iter().filter(|row| row.part == ADVANCED && !row.is_default).count();
     settings.set_advanced_changed(i32::try_from(changed).unwrap_or_default());
     sync(&settings.get_rows(), all, PartialEq::eq, |rows| settings.set_rows(rows));
+    cards::apps::fill(window, &found, folder.as_deref());
     settings.set_unknown(config::unknown_lines(&context, &found).join("\n").into());
     if !found.problems.is_empty() {
         settings.set_message(found.problems.join("\n").into());
@@ -69,6 +71,7 @@ pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
     fill_rows(gui, window)?;
     layers::fill(gui, window)?;
     folder::fill(gui, window);
+    cards::about::fill(gui, window);
     refill_installed(gui, window);
     scan::fill(gui, window);
     claude::fill(gui, window);
@@ -286,6 +289,12 @@ fn write(gui: &Gui, changes: &[Change]) -> Outcome {
     Ok(())
 }
 
+/// 寫進目前改的層級
+fn store(gui: &Gui, changes: &[Change]) -> Outcome {
+    let folder = gui.settings_target.borrow().clone();
+    folder.map_or_else(|| write(gui, changes), |one| config::set(&gui.context.borrow(), &one, changes))
+}
+
 /// 做完重填並顯示結果
 fn finish(gui: &Gui, window: &AppWindow, outcome: Outcome, done: &str) {
     let settings = window.global::<Settings<'_>>();
@@ -301,10 +310,7 @@ pub fn flush(gui: &Gui, window: &AppWindow) -> bool {
         Ok(found) if found.is_empty() => return true,
         found => found.map_err(Problem::Refused),
     };
-    let folder = gui.settings_target.borrow().clone();
-    let outcome = found.and_then(|found| {
-        folder.as_ref().map_or_else(|| write(gui, &found), |one| config::set(&gui.context.borrow(), one, &found))
-    });
+    let outcome = found.and_then(|found| store(gui, &found));
     let settings = window.global::<Settings<'_>>();
     let refilled = outcome.and_then(|()| {
         settings.set_message(SharedString::new());
@@ -423,6 +429,16 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(gui, settings, on_pick_app, |target, shown, key| {
         rows::pick_app(&shown, &key);
         flush(&target, &shown);
+    });
+    let apps = window.global::<FileApps<'_>>();
+    on!(gui, apps, on_pick, |target, shown, extension| cards::apps::pick(&target, &shown, &extension));
+    on!(gui, apps, on_remove, |target, shown, extension| {
+        cards::apps::set(&target, &shown, &extension, None);
+    });
+    on!(gui, window.global::<About<'_>>(), on_reveal, |target, shown, path| {
+        if let Err(problem) = cards::about::reveal(&path) {
+            finish(&target, &shown, Err(problem), "");
+        }
     });
     on!(gui, settings, on_add_root, |target, shown| add_root(&target, &shown));
     on!(gui, settings, on_remove_root, |target, shown, path| {
