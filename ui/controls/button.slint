@@ -190,12 +190,14 @@ export component TabButton inherits Rectangle {
 // 按下去保持開著的小按鈕
 export component ToggleChip inherits Rectangle {
     in property <string> text;
-    in-out property <bool> checked;
+    // 只照給的顯示，點了由外面改：好幾顆只能選一顆時，自己先變的那顆會跟別顆一起亮著
+    in property <bool> checked;
     callback toggled();
     accessible-role: checkbox;
     accessible-label: root.text;
     accessible-checkable: true;
     accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(); }
     height: Theme.control-compact;
     border-radius: Theme.radius-small;
     background: root.checked ? Theme.selection : touch.has-hover ? Theme.control-hover : Theme.control;
@@ -210,10 +212,7 @@ export component ToggleChip inherits Rectangle {
         }
     }
     touch := TouchArea {
-        clicked => {
-            root.checked = !root.checked;
-            root.toggled();
-        }
+        clicked => { root.toggled(); }
     }
 }
 
