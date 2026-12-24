@@ -169,6 +169,10 @@ pub enum Command {
     Advanced(Fold),
     /// 背景任務的清單展開，或收成一行
     Tasks(Fold),
+    /// 在中間欄看選到的 session 的一個背景任務
+    Task {
+        id: String,
+    },
     /// 打開選到的 session 的 context 用量
     Context,
     /// 逐行意見的清單展開，或收成一行
@@ -259,6 +263,7 @@ impl Command {
             | Self::Message(_)
             | Self::Advanced(_)
             | Self::Tasks(_)
+            | Self::Task { .. }
             | Self::Source { .. }
             | Self::Wrap { .. }
             | Self::Display { .. }

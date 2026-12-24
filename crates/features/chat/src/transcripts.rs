@@ -68,19 +68,34 @@ pub fn summarize(head: &str) -> Option<(String, String)> {
     })
 }
 
-/// 結尾 `TAIL_BYTES`；從檔案中間開始讀時，第一行可能只有半行，丟掉
-fn read_tail(path: &Path) -> String {
-    let Ok(mut file) = File::open(path) else {
-        return String::new();
-    };
+/// 一個檔案的結尾
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Tail {
+    pub text: String,
+    /// 前面還有沒讀的
+    pub cut: bool,
+}
+
+/// 結尾最多 `limit` 個位元組；從檔案中間開始讀時，第一行可能只有半行，丟掉。
+/// 開頭一次移動四分之一個 `limit`，一直變長的檔案重讀時大部分的行才留在原處
+pub fn tail(mut file: File, limit: u64) -> Tail {
     let length = file.metadata().map_or(0, |metadata| metadata.len());
-    let start = length.saturating_sub(TAIL_BYTES);
+    let step = limit.div_euclid(4).max(1);
+    let start = length.saturating_sub(limit).div_ceil(step).saturating_mul(step);
     let mut bytes = Vec::new();
     if file.seek(SeekFrom::Start(start)).is_ok() {
-        drop(file.take(TAIL_BYTES).read_to_end(&mut bytes));
+        drop(file.take(limit).read_to_end(&mut bytes));
     }
     let text = String::from_utf8_lossy(&bytes).into_owned();
-    if start == 0 { text } else { text.split_once('\n').map_or_default(|(_, rest)| rest.to_owned()) }
+    if start == 0 {
+        return Tail { text, cut: false };
+    }
+    // 整段是同一行（沒有換行的輸出）時留著，不然什麼都看不到
+    Tail { text: text.split_once('\n').map(|(_, rest)| rest.to_owned()).unwrap_or(text), cut: true }
+}
+
+fn read_tail(path: &Path) -> String {
+    File::open(path).map_or_default(|file| tail(file, TAIL_BYTES).text)
 }
 
 /// 結尾裡最後一則 AI 回覆的文字（text 區塊接起來）；只有工具呼叫沒有文字的回覆不算

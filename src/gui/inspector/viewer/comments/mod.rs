@@ -66,7 +66,7 @@ fn single(source: Option<&Source>, target: Option<&Target>) -> Option<String> {
             Some(inside.to_string_lossy().into_owned())
         }
         Source::Diff { path, .. } | Source::CommitFile { path, .. } => Some(path.clone()),
-        Source::Commit { .. } => None,
+        Source::Commit { .. } | Source::Task { .. } => None,
     }
 }
 

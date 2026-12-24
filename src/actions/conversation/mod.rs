@@ -9,6 +9,7 @@ pub mod goal;
 pub mod modes;
 pub mod plan;
 pub mod restore;
+pub mod task;
 
 use crate::actions::Context;
 use crate::model::session::State;

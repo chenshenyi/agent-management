@@ -1,5 +1,8 @@
 //! 背景執行的輸出（`stream-json`）裡，agent 丟到背景還在跑的指令與 subagent。檔案只會往後加，所以只讀新的部分。
 
+pub mod files;
+pub mod trace;
+
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read as _, Seek as _, SeekFrom};
@@ -39,6 +42,10 @@ fn text(value: &Value, name: &str) -> String {
     value.get(name).and_then(Value::as_str).unwrap_or_default().to_owned()
 }
 
+fn kind(event: &Value) -> Kind {
+    if text(event, "task_type") == "local_agent" { Kind::Agent } else { Kind::Command }
+}
+
 impl Activity {
     #[must_use]
     pub fn tasks(&self) -> &[Task] {
@@ -72,10 +79,9 @@ impl Activity {
 
     fn task(&self, value: &Value) -> Task {
         let id = text(value, "task_id");
-        let agent = value.get("task_type").and_then(Value::as_str) == Some("local_agent");
         let milliseconds = value.get("start_time").and_then(Value::as_i64).unwrap_or_default();
         Task {
-            kind: if agent { Kind::Agent } else { Kind::Command },
+            kind: kind(value),
             description: text(value, "description"),
             doing: self.doing.get(&id).cloned().unwrap_or_default(),
             started: milliseconds.div_euclid(1000),

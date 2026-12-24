@@ -145,6 +145,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Message(Fold { open }) => turns::unfold(gui, open),
             Command::Advanced(Fold { open }) => settings::show_advanced(gui, open),
             Command::Tasks(Fold { open }) => insight::fold(gui, !open),
+            Command::Task { id } => inspector::show_task(gui, &id),
             Command::Context => dialogs::conversation::context::show(gui),
             Command::Comments(Fold { open }) => inspector::fold_comments(gui, !open),
             Command::Source { on } => inspector::show_source(gui, on),

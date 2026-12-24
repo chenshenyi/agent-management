@@ -6,6 +6,7 @@ import { Icon } from "../../controls/button.slint";
 import { Caption } from "../../controls/field.slint";
 
 export struct TaskRow {
+    id: string,
     // subagent；不是的話是指令
     agent: bool,
     text: string,
@@ -31,6 +32,8 @@ export global Insight {
     in property <string> context-hint;
     // 用了七成以上
     in property <bool> context-high;
+    // 看一個任務的內容
+    callback open-task(string);
     callback open-context();
 
     // 對話框
@@ -40,6 +43,52 @@ export global Insight {
     in property <bool> reading;
     in-out property <string> keep;
     callback compact(string);
+}
+
+// 一個任務；點了看它的內容
+component TaskLine inherits Rectangle {
+    in property <TaskRow> task;
+    min-height: Theme.control-compact;
+    border-radius: Theme.radius-small;
+    background: touch.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.task.text;
+    accessible-action-default => { Insight.open-task(root.task.id); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Insight.open-task(root.task.id); }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        padding: 4px;
+        padding-right: 12px;
+        Icon {
+            icon: root.task.agent ? @image-url("../../icons/sparkles.svg") : @image-url("../../icons/terminal.svg");
+            tint: Theme.secondary;
+            size: 12px;
+            y: 7px;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Text {
+                text: root.task.text;
+                color: Theme.text;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+            if root.task.doing != "": Text {
+                text: root.task.doing;
+                color: Theme.secondary;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+        Text {
+            text: root.task.elapsed;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+        }
+    }
 }
 
 export component TaskList inherits Card {
@@ -66,36 +115,8 @@ export component TaskList inherits Card {
             height: min(168px, rows.preferred-height + 4px);
             rows := VerticalLayout {
                 alignment: start;
-                spacing: 6px;
-                for row in Insight.tasks: HorizontalLayout {
-                    spacing: 8px;
-                    padding-right: 12px;
-                    Icon {
-                        icon: row.agent ? @image-url("../../icons/sparkles.svg") : @image-url("../../icons/terminal.svg");
-                        tint: Theme.secondary;
-                        size: 12px;
-                        y: 3px;
-                    }
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        Text {
-                            text: row.text;
-                            color: Theme.text;
-                            font-size: Theme.font-small;
-                            overflow: elide;
-                        }
-                        if row.doing != "": Text {
-                            text: row.doing;
-                            color: Theme.secondary;
-                            font-size: Theme.font-small;
-                            overflow: elide;
-                        }
-                    }
-                    Text {
-                        text: row.elapsed;
-                        color: Theme.secondary;
-                        font-size: Theme.font-small;
-                    }
+                for row in Insight.tasks: TaskLine {
+                    task: row;
                 }
             }
         }

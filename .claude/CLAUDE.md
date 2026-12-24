@@ -146,4 +146,10 @@
   `--safe-mode --tools "Read,Grep,Glob" --permission-mode dontAsk --strict-mcp-config` 時，讀 repo 以外的檔案（`..`、絕對路徑、指到外面的 symlink）全都被拒絕。
 - 2026-12-23：背景執行（`actions/background`）經過登入 shell，使用者的 shell 設定可能改掉 `XDG_*`；用它跑本程式自己時要把 `Local::environment` 寫進指令。
 
+- 2026-12-24（claude 2.1.356，看現有紀錄與用本機假 API 測）：背景任務的來源。`stream-json` 的 `task_started` 帶 `task_id`、`tool_use_id`、`task_type`（`local_bash`、`local_agent`），
+  subagent 另有 `prompt`；完整的指令只在同一個 `tool_use_id` 的 `assistant` 那一行（排在前面）。`task_notification` 的 `status` 是 `completed`／`failed`／`stopped`；整個執行被停掉時沒有這一則。
+  指令的輸出即時寫在 `<CLAUDE_CODE_TMPDIR，預設 /tmp>/claude-<uid>/<工作目錄>/<session id>/tasks/<任務>.output`（純文字，做完還在）；
+  subagent 的那個 `.output` 是 symlink，指到 `~/.claude/projects/<工作目錄>/<session id>/subagents/agent-<任務>.jsonl`（每一則都是 `isSidechain: true`）。
+  subagent 自己丟到背景的指令放在哪裡沒有量到。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

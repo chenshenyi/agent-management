@@ -33,6 +33,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 執行中送出的訊息排隊：編輯、拿掉或合併幾則、換順序（省略 `--before` 是移到最後）、照這個順序接著送（在終端機接手後暫停的也是用它放行） | `queue <id> [--edit <n> --text <文字>] [--remove <n,…>] [--merge <n,…>] [--move <n,…> [--before <n>]] [--run]` | `{id, queued: [{prompt, attachments}], held}`（`held` 是暫停中） |
 | 排隊清單展開、收成一行 | `ui queue [--collapse]` | |
 | 在終端機查看／停止（開在終端機的也能結束，等於「結束終端機，在這裡接手」）／移除（連同快照） | `open <id> [--stop]`、`stop <id>`、`rm <id>` | |
+| 點背景任務的一列，在中間欄看它的內容 | `tasks <id> <任務>`；`ui task <任務>` 在視窗打開選到的 session 的那一個 | `{id, kind, description, state, doing, instructions, content, cut}`（`state` 是 `running`、`succeeded`、`failed`、`stopped`、`gone`＝不在跑了但沒寫結果；`instructions`、`content` 找不到時是 null；`cut` 是只有結尾） |
 | session 頁的「背景 N 個」（側欄的 `+N`） | `tasks <id>`；`ui tasks [--collapse]` 展開、收成一行 | `[{id, kind, description, doing, started}]`（`kind` 是 `command`、`agent`；`started` 是 Unix 秒） |
 | 輸入框旁的 context 用量；點開看各類占多少 | `context <id> [--details]`；`ui context` 打開對話框 | `{used, window, percent}`（`window`、`percent` 可能是 null）；`--details` 是 `{model, used, window, categories: [{name, tokens}]}` |
 | context 對話框的「壓縮」（用一次額度） | `compact <id> [要保留什麼]` | `{id, launch}` |

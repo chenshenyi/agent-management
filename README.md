@@ -197,7 +197,7 @@ GitHub 的 MR 可以直接在 App 裡 [review](docs/guide/review.md#review-一�
 - **[待辦](docs/guide/tasks.md#待辦)**：每個資料夾一份，agent 會把之後要處理的事自己記進來。
 - **[引用到對話](docs/guide/sessions.md#送出訊息)**：在檔案或 diff 裡反白，帶著 `檔名:行號` 送給 agent。
 - **[搜尋與取代](docs/guide/review.md#搜尋與取代)**：支援 regex 與 VS Code 的 `$1` 寫法，改之前先預覽。
-- **[背景任務](docs/guide/sessions.md#背景任務)**：agent 丟到背景的指令與 subagent 在做什麼、跑多久。
+- **[背景任務](docs/guide/sessions.md#背景任務)**：agent 丟到背景的指令與 subagent 在做什麼、跑多久，點開看輸出或回覆。
 - **[Context 用量與壓縮](docs/guide/sessions.md#context-用量與壓縮)**：看得到還剩多少空間，需要時一鍵壓縮。
 - **[做到達成為止](docs/guide/sessions.md#做到達成為止)**：給一個完成條件，agent 沒達成就繼續做，隨時可以放棄。
 - **[旁問](docs/guide/sessions.md#旁問)**與**[分支](docs/guide/sessions.md#從這裡分出另一條)**：問一句不打斷它，或從這裡分出另一段對話試別的做法。

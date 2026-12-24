@@ -71,6 +71,7 @@ pub fn tick(gui: &Gui) {
     gui.ticks.set(gui.ticks.get().wrapping_add(1));
     if gui.ticks.get().is_multiple_of(TICKS_PER_UPDATE) {
         external::follow_files(gui);
+        inspector::follow_task(gui);
         if gui.due() {
             gui.refresh();
         }
