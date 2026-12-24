@@ -3,7 +3,8 @@
 use jiff::{Timestamp, ZonedDateTime};
 
 use super::{Context, start};
-use crate::actions::background::{self, End};
+use crate::actions::background;
+use crate::model::background::End;
 use crate::model::quick::{Definition, Deleted, Quick, Skipped};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};

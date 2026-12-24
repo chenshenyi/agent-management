@@ -26,7 +26,7 @@ const BUILTIN_TABS: [&str; 12] = [
     "gitlab",
     "todo",
     "quick",
-    "pueue",
+    "heavy",
     "bookmarks",
     "memory",
     "approval",
@@ -192,12 +192,12 @@ mod tests {
 
     #[test]
     fn git_tabs_follow_the_folder_and_its_remote() {
-        let always = ["files", "search", "todo", "quick", "pueue", "bookmarks", "memory", "approval"];
+        let always = ["files", "search", "todo", "quick", "heavy", "bookmarks", "memory", "approval"];
         // 不是 git repo：上一個 repo 的 remote 還記著也不算
         assert_eq!(tabs(false, true, &[Forge::GitHub, Forge::GitLab]), always);
         assert_eq!(
             tabs(true, false, &[]),
-            ["files", "search", "git", "todo", "quick", "pueue", "bookmarks", "memory", "approval"]
+            ["files", "search", "git", "todo", "quick", "heavy", "bookmarks", "memory", "approval"]
         );
         assert_eq!(tabs(true, false, &[Forge::GitHub]).get(3).map(String::as_str), Some("github"));
         assert_eq!(tabs(true, true, &[Forge::GitLab]).get(3).map(String::as_str), Some("gitlab"));

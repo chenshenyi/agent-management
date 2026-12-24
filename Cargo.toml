@@ -27,6 +27,8 @@ toml_edit = "0.25.21"
 jiff = { version = "1.1.1", features = ["serde"] }
 # 接手的終端機被關掉時（SIGHUP）先收尾再結束；標準函式庫接不了訊號
 signal-hook = { version = "0.3", default-features = false }
+# 照顧背景指令的行程關掉繼承來的檔案；標準函式庫關不了不是自己開的
+nix = { version = "0.31.4", default-features = false }
 # session 識別碼（claude --session-id 要求 UUID）
 uuid = { version = "1.29.3", features = ["v4"] }
 # 視窗。slint、slint-build 固定同一版、一起升級。unstable-winit-030：讓紅黃綠按鈕放進自己的標題區、標題區可拖動視窗（`gui/chrome.rs`）

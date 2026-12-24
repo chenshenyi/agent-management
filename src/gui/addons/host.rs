@@ -9,8 +9,8 @@ use super::tabs::bookmarks::Bookmarks;
 use super::tabs::files::Files;
 use super::tabs::forge::Host;
 use super::tabs::git::Git;
+use super::tabs::heavy::Queue;
 use super::tabs::memory::Memory;
-use super::tabs::pueue::Queue;
 use super::tabs::quick::Commands;
 use super::tabs::search::Search;
 use super::tabs::snapshots::Snapshots;
@@ -87,7 +87,7 @@ impl Builtins {
             ("snapshots", Arc::new(Mutex::new(Snapshots::new(context.clone()))), &[Method::Tab][..]),
             ("todo", Arc::new(Mutex::new(Todo::new(context.clone()))), &[Method::Tab][..]),
             ("quick", Arc::new(Mutex::new(Commands::new(context.clone()))), &[Method::Tab][..]),
-            ("pueue", Arc::new(Mutex::new(Queue::new(context.clone()))), &[Method::Tab][..]),
+            ("heavy", Arc::new(Mutex::new(Queue::new(context.clone()))), &[Method::Tab][..]),
             ("bookmarks", Arc::new(Mutex::new(Bookmarks::new(context.clone()))), &[Method::Tab][..]),
             ("memory", Arc::new(Mutex::new(Memory::new(context.clone()))), &[Method::Tab][..]),
             ("approval", Arc::new(Mutex::new(Approvals::new(context.clone()))), &[Method::Tab][..]),

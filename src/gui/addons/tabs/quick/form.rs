@@ -49,7 +49,7 @@ pub struct Form {
     retries: String,
     parallel: bool,
     notify: bool,
-    /// 排進 pueue
+    /// 排進佇列
     queue: bool,
     /// 優先送進已經開著的 session
     reuse: bool,
@@ -263,7 +263,7 @@ impl Form {
                 input("retries", tr("Retries on failure (none if empty)"), &self.retries),
                 check("parallel", tr("Allow several at once"), self.parallel),
                 check("notify", tr("Notify on failure"), self.notify),
-                check("queue", tr("Wait in line in pueue (heavy command)"), self.queue),
+                check("queue", tr("Wait in line (heavy command)"), self.queue),
             ]),
             Kind::Prompt => found.push(check("reuse", tr("Prefer a session that is already open"), self.reuse)),
         }

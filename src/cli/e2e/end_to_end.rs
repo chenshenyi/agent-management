@@ -21,7 +21,9 @@ pub fn command(root: &Path) -> Command {
         .env("XDG_CACHE_HOME", root.join("cache"))
         .env("CLAUDE_CONFIG_DIR", root.join("claude"))
         // 測試常在 Claude Code 裡跑；要當成 agent 的測試自己設回來
-        .env_remove("CLAUDECODE");
+        .env_remove("CLAUDECODE")
+        // 整套測試本身可能就是排在佇列裡跑的
+        .env_remove("AGENT_MANAGEMENT_HEAVY");
     command
 }
 

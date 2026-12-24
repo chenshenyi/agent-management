@@ -9,13 +9,14 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 use serde_json::{Value, json};
 
-use crate::actions::background::{self, State};
+use crate::actions::background;
 use crate::actions::filter::{self, Search};
 use crate::actions::plugins;
 use crate::actions::session::open;
 use crate::actions::worktree::{NewWorktree, Spot, clean, prepare};
 use crate::actions::{Context, worktree as actions};
 use crate::cli::output::Output;
+use crate::model::background::State;
 use crate::model::workspace::tree::{self, Item, Line};
 use crate::system::clock::clock;
 use am_core::locale::tr;

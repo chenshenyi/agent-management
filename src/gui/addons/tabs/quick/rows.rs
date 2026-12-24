@@ -8,8 +8,9 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
 
 use super::button;
-use crate::actions::background::{self, End, State};
+use crate::actions::background;
 use crate::actions::{Context, quick};
+use crate::model::background::{End, State};
 use crate::model::quick::{Deleted, Quick};
 use crate::system::clock::clock as unix_clock;
 use am_core::locale::tr;

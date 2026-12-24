@@ -157,6 +157,7 @@ dependencies = [
  "i-slint-backend-testing",
  "i-slint-core",
  "jiff",
+ "nix",
  "objc2 0.5.3",
  "objc2-app-kit 0.2.2",
  "rfd",

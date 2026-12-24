@@ -10,10 +10,10 @@ use clap::{ArgGroup, Args, Subcommand};
 use jiff::{Timestamp, ZonedDateTime};
 use serde_json::{Value, json};
 
-use crate::actions::background::{self, State};
+use crate::actions::background;
 use crate::actions::{Context, quick};
 use crate::cli::output::Output;
-use crate::model::background::{Limits, Notify};
+use crate::model::background::{Limits, Notify, State};
 use crate::model::quick::schedule::{Schedule, parse_duration};
 use crate::model::quick::{Definition, Deleted, Job, Quick as Saved};
 use crate::model::session::Receiver;
@@ -55,7 +55,7 @@ pub struct Given {
     /// Background: show a system notification when it fails
     #[arg(long, conflicts_with_all = ["terminal", "prompt"], value_enum, default_value_t)]
     notify: Notify,
-    /// Background: wait in line in pueue with other heavy commands; the timeout counts from when its turn comes
+    /// Background: wait in line with other heavy commands; the timeout counts from when its turn comes
     #[arg(long, conflicts_with_all = ["terminal", "prompt"])]
     queue: bool,
     /// Agent prompt: start a session, or send it to the topmost one in the folder (starts one if there is none)

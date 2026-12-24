@@ -1,29 +1,28 @@
 //! 背景執行一個指令（快速指令、worktree 的準備步驟）：另外起一個本程式的行程照顧它（逾時、重試、記錄、通知），視窗關掉也不受影響。
 //! 每次執行一個資料夾：`state/quick/<代號>/<開始時間>/`。
 
-mod queued;
+pub(super) mod runner;
 
-use std::env;
 use std::fs::{self, File};
-use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
-use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
+use std::io::Write as _;
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::actions::session::open::signal_group;
+use super::heavy::{self, Turn};
 use crate::actions::{Context, executable};
-use crate::model::background::{Limits, Notify};
+use crate::model::background::{End, Limits, Notify, State};
+use crate::model::heavy::Origin;
 use am_core::locale::tr;
-use am_core::lock::{self, Held};
+use am_core::lock::Held;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
-use queued::Place;
 
 const JOB: &str = "job.json";
 const LOG: &str = "output.log";
@@ -31,23 +30,20 @@ const LOCK: &str = "run.lock";
 const RESULT: &str = "result.json";
 /// 有這個檔就停下來
 const STOP: &str = "stop";
-/// 排進 pueue、還沒輪到時有這個檔
+/// 排進佇列、還沒輪到時有這個檔
 const WAITING: &str = "waiting";
 /// 看輸出時最多往回讀多少
 const TAIL_BYTES: u64 = 64 * 1024;
 /// 留最近幾次的記錄
 const KEPT: usize = 10;
 
-const STEP: Duration = Duration::from_millis(50);
 const START_ATTEMPTS: u32 = 100;
 const LOCK_ATTEMPTS: u32 = 40;
-/// 要它結束後等多久才強制結束
-const PATIENCE: Duration = Duration::from_secs(5);
 /// 強制結束之後，照顧它的行程還要一點時間收尾
 const STOP_ATTEMPTS: u32 = 200;
 
-/// 排程前的檢查指令最多跑多久（秒）
-const CHECK_LIMIT: u64 = 60;
+/// 排程前的檢查指令最多跑多久
+const CHECK_LIMIT: Duration = Duration::from_secs(60);
 
 /// 這一次要跑什麼；之後改定義不影響已經開始的
 #[derive(Debug, Serialize, Deserialize)]
@@ -56,69 +52,6 @@ struct Task {
     command: String,
     directory: PathBuf,
     limits: Limits,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum End {
-    /// 結束碼；被訊號結束是 128 加訊號
-    Exit(i32),
-    TimedOut,
-    Stopped,
-}
-
-impl End {
-    pub const fn succeeded(self) -> bool {
-        matches!(self, Self::Exit(0))
-    }
-
-    pub fn label(self) -> String {
-        match self {
-            Self::Exit(0) => tr("Succeeded").to_owned(),
-            Self::Exit(code) => trf!("Failed (exit code {code})", code),
-            Self::TimedOut => tr("Timed out").to_owned(),
-            Self::Stopped => tr("Stopped").to_owned(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum State {
-    /// 在 pueue 裡排隊，還沒輪到
-    Waiting,
-    Running,
-    Ended(End),
-    /// 照顧它的行程不見了（例：重新開機）
-    Interrupted,
-}
-
-impl State {
-    /// 還沒結束
-    pub const fn active(self) -> bool {
-        matches!(self, Self::Waiting | Self::Running)
-    }
-
-    /// 給程式讀的名稱，不跟著語系變
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Waiting => "waiting",
-            Self::Running => "running",
-            Self::Ended(End::Exit(0)) => "succeeded",
-            Self::Ended(End::Exit(_)) => "failed",
-            Self::Ended(End::TimedOut) => "timed_out",
-            Self::Ended(End::Stopped) => "stopped",
-            Self::Interrupted => "interrupted",
-        }
-    }
-
-    pub fn label(self) -> String {
-        match self {
-            Self::Waiting => tr("Waiting its turn").to_owned(),
-            Self::Running => tr("Running").to_owned(),
-            Self::Ended(end) => end.label(),
-            Self::Interrupted => tr("Interrupted").to_owned(),
-        }
-    }
 }
 
 /// 最近一次執行
@@ -145,7 +78,7 @@ fn runs(home: &Path) -> Vec<PathBuf> {
 }
 
 fn running(run: &Path) -> bool {
-    File::open(run.join(LOCK)).is_ok_and(|file| lock::is_held(&file).unwrap_or(true))
+    runner::attended(&run.join(LOCK))
 }
 
 fn state(run: &Path) -> State {
@@ -173,34 +106,14 @@ pub fn latest(context: &Context, id: &str, here: Option<&Path>) -> Option<Run> {
     Some(Run { state: state(run), started, directory: place(run)?, log: run.join(LOG) })
 }
 
-/// 輸出的最後幾行；只讀檔尾，輸出很長也不慢
+/// 輸出的最後幾行
 pub fn tail(log: &Path, lines: usize) -> Vec<String> {
-    let read = || -> io::Result<String> {
-        let mut file = File::open(log)?;
-        let size = file.metadata()?.len();
-        file.seek(SeekFrom::Start(size.saturating_sub(TAIL_BYTES)))?;
-        let mut bytes = Vec::new();
-        file.take(TAIL_BYTES).read_to_end(&mut bytes)?;
-        Ok(String::from_utf8_lossy(&bytes).into_owned())
-    };
-    let text = read().unwrap_or_default();
-    let all: Vec<&str> = text.lines().collect();
-    all.iter().skip(all.len().saturating_sub(lines)).map(|&line| line.to_owned()).collect()
+    runner::tail(log, lines, TAIL_BYTES)
 }
 
 /// 有沒有任何一次還在跑
 pub fn any_running(context: &Context, id: &str) -> bool {
     runs(&home(context, id)).iter().any(|run| running(run))
-}
-
-fn save(path: &Path, value: &impl Serialize) -> Outcome {
-    let bytes = serde_json::to_vec(value).map_err(|error| Problem::io(tr("serialize"), path, &error))?;
-    fs::write(path, bytes).map_err(|error| Problem::io(tr("write"), path, &error))
-}
-
-fn open_lock(path: &Path) -> Outcome<File> {
-    let opened = File::options().create(true).truncate(false).write(true).open(path);
-    opened.map_err(|error| Problem::io(tr("open"), path, &error))
 }
 
 /// 開始執行，不等它做完
@@ -216,7 +129,7 @@ pub(in crate::actions) fn start(
     fs::create_dir_all(&home).map_err(|error| Problem::io(tr("create"), &home, &error))?;
     // 視窗、排程與命令列同時按下去時，一個一個來
     let failed = |error| Problem::io(tr("lock"), &home, &error);
-    let starting = Held::acquire(open_lock(&home.join("start.lock"))?, LOCK_ATTEMPTS).map_err(failed)?;
+    let starting = Held::acquire(runner::open_lock(&home.join("start.lock"))?, LOCK_ATTEMPTS).map_err(failed)?;
     if starting.is_none() || (!limits.parallel && any_running(context, id)) {
         return Err(Problem::Refused(trf!("The previous run of “{name}” has not finished", name)));
     }
@@ -233,10 +146,12 @@ pub(in crate::actions) fn start(
         directory: directory.to_path_buf(),
         limits: limits.clone(),
     };
-    save(&run.join(JOB), &task)?;
+    runner::save(&run.join(JOB), &task)?;
     let program = executable()?;
     let mut keeper = paths::command(&program)
         .args(["quick", "keep", id, &moment])
+        // 從佇列裡的指令啟動的，自己不佔那個位置
+        .env_remove(heavy::TURN_ENV)
         // 自成行程群組：關掉視窗或終端機不影響它
         .process_group(0)
         .stdin(Stdio::null())
@@ -252,7 +167,7 @@ pub(in crate::actions) fn start(
         if reaper.is_finished() {
             break;
         }
-        thread::sleep(STEP);
+        thread::sleep(runner::STEP);
     }
     // 剛好在兩次檢查之間做完也算開始過
     if run.join(RESULT).exists() {
@@ -273,7 +188,7 @@ pub fn stop(context: &Context, id: &str) -> Outcome {
         if !active.iter().any(|run| running(run)) {
             return Ok(());
         }
-        thread::sleep(STEP);
+        thread::sleep(runner::STEP);
     }
     Err(Problem::Fatal(tr("Could not stop the background command").to_owned()))
 }
@@ -287,70 +202,12 @@ pub(in crate::actions) fn forget(context: &Context, id: &str) -> Outcome {
     fs::remove_dir_all(&home).map_err(|error| Problem::io(tr("delete"), &home, &error))
 }
 
-/// 先請整個群組結束，不聽再強制。`child` 要一邊收，否則群組一直都在
-fn end(child: &mut Child) -> Outcome {
-    let group = format!("-{}", child.id());
-    for signal in ["TERM", "KILL"] {
-        signal_group(signal, &group)?;
-        let began = Instant::now();
-        while began.elapsed() < PATIENCE {
-            let gone = child.try_wait().is_ok_and(|status| status.is_some());
-            if gone && !signal_group("0", &group)? {
-                return Ok(());
-            }
-            thread::sleep(STEP);
-        }
-    }
-    Err(Problem::Fatal(tr("Could not stop the background command").to_owned()))
-}
-
-/// `stop` 是有了就停下來的檔案
-fn attempt(task: &Task, log: &File, stop: Option<&Path>) -> Outcome<End> {
-    let copy = || log.try_clone().map_err(|error| Problem::Fatal(trf!("Could not write the log: {error}", error)));
-    let shell = env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_owned());
-    let failed = |error| Problem::Fatal(trf!("Could not run {shell}: {error}", shell, error));
-    let mut child = paths::command(&shell)
-        // 使用者自己寫的指令，照他的 shell 解讀
-        .args(["-lc", &task.command])
-        .current_dir(&task.directory)
-        .process_group(0)
-        .stdin(Stdio::null())
-        .stdout(copy()?)
-        .stderr(copy()?)
-        .spawn()
-        .map_err(failed)?;
-    let began = Instant::now();
-    let limit = task.limits.timeout_seconds.map(Duration::from_secs);
-    loop {
-        if let Some(status) = child.try_wait().map_err(failed)? {
-            let code = status.code().unwrap_or_else(|| 128_i32.saturating_add(status.signal().unwrap_or_default()));
-            return Ok(End::Exit(code));
-        }
-        let wanted = if stop.is_some_and(Path::exists) {
-            Some(End::Stopped)
-        } else {
-            limit.filter(|limit| began.elapsed() >= *limit).map(|_| End::TimedOut)
-        };
-        if let Some(reason) = wanted {
-            end(&mut child)?;
-            return Ok(reason);
-        }
-        thread::sleep(STEP);
-    }
-}
-
 /// 跑排程前的檢查指令，等它做完；輸出不留
 pub(super) fn check(directory: &Path, command: &str) -> Outcome<End> {
     let nowhere = Path::new("/dev/null");
     let log = File::options().write(true).open(nowhere).map_err(|error| Problem::io(tr("open"), nowhere, &error))?;
-    let task = Task {
-        name: String::new(),
-        command: command.to_owned(),
-        directory: directory.to_path_buf(),
-        limits: Limits { timeout_seconds: Some(CHECK_LIMIT), ..Limits::default() },
-    };
     // 沒有人能中途停它，時間到就結束
-    attempt(&task, &log, None)
+    runner::run(runner::login_shell(command, directory), &log, Some(CHECK_LIMIT), &[])
 }
 
 /// 跳系統通知；跳不出來不影響結果
@@ -368,31 +225,53 @@ fn notify(task: &Task, end: End) {
     drop(command.stdout(Stdio::null()).stderr(Stdio::null()).status());
 }
 
+fn attempt(task: &Task, log: &File, stops: &[&Path]) -> Outcome<End> {
+    let limit = task.limits.timeout_seconds.map(Duration::from_secs);
+    runner::run(runner::login_shell(&task.command, &task.directory), log, limit, stops)
+}
+
+/// 勾了排隊的：在佇列裡等到輪到才跑，逾時從那時算起
+fn queued(context: &Context, id: &str, task: &Task, run: &Path, log: &File) -> Outcome<End> {
+    let (stop, waiting) = (run.join(STOP), run.join(WAITING));
+    fs::write(&waiting, "").map_err(|error| Problem::io(tr("write"), &waiting, &error))?;
+    let origin = Origin::Quick(id.to_owned());
+    let turn = Turn::enter(context, &task.directory, &task.command, origin, &run.join(LOG))?;
+    // 從佇列那邊停的也算
+    let withdrawn = turn.stop_file();
+    let stops = [stop.as_path(), &withdrawn];
+    let mine = turn.wait(&stops);
+    drop(fs::remove_file(&waiting));
+    if !mine? {
+        return Ok(End::Stopped);
+    }
+    let mut command = runner::login_shell(&task.command, &task.directory);
+    command.env(heavy::TURN_ENV, turn.code());
+    let limit = task.limits.timeout_seconds.map(Duration::from_secs);
+    let end = runner::run(command, log, limit, &stops).unwrap_or_else(|problem| {
+        drop(writeln!(&mut &*log, "{problem}"));
+        End::Exit(127)
+    });
+    turn.finish(end)?;
+    Ok(end)
+}
+
 /// `quick keep` 子命令：跑到結束，記下結果
 pub fn keep(context: &Context, id: &str, moment: &str) -> Outcome {
+    runner::release_inherited();
     let run = home(context, id).join(moment);
     let job = run.join(JOB);
     let bytes = fs::read(&job).map_err(|error| Problem::io(tr("read"), &job, &error))?;
     let task: Task = serde_json::from_slice(&bytes).map_err(|error| Problem::io(tr("parse"), &job, &error))?;
     let failed = |error| Problem::io(tr("lock"), &run, &error);
-    let held = Held::acquire(open_lock(&run.join(LOCK))?, LOCK_ATTEMPTS).map_err(failed)?;
+    let held = Held::acquire(runner::open_lock(&run.join(LOCK))?, LOCK_ATTEMPTS).map_err(failed)?;
     let _held = held.ok_or_else(|| Problem::Refused(tr("This run is already in progress").to_owned()))?;
     let path = run.join(LOG);
-    let mut log = File::options()
-        .create(true)
-        .append(true)
-        .open(&path)
-        .map_err(|error| Problem::io(tr("open"), &path, &error))?;
+    let mut log = runner::open_log(&path)?;
     let stop = run.join(STOP);
-    let waiting = run.join(WAITING);
-    let place = Place { id, directory: &task.directory, log: &path, stop: &stop, waiting: &waiting };
     let mut tries = 0;
     let end = loop {
-        let done = if task.limits.queue {
-            queued::attempt(&place, &task.command, task.limits.timeout_seconds)
-        } else {
-            attempt(&task, &log, Some(&stop))
-        };
+        let done =
+            if task.limits.queue { queued(context, id, &task, &run, &log) } else { attempt(&task, &log, &[&stop]) };
         let end = match done {
             Ok(end) => end,
             Err(problem) => {
@@ -406,7 +285,7 @@ pub fn keep(context: &Context, id: &str, moment: &str) -> Outcome {
         tries = tries.saturating_add(1);
         drop(writeln!(log, "{}", trf!("── {end}, retry {tries} ──", end = end.label(), tries)));
     };
-    save(&run.join(RESULT), &end)?;
+    runner::save(&run.join(RESULT), &end)?;
     notify(&task, end);
     Ok(())
 }

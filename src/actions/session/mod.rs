@@ -24,7 +24,7 @@ use uuid::Uuid;
 
 pub use deliver::deliver;
 
-use super::{Context, pueue};
+use super::{Context, heavy};
 use crate::model::session::FORMAT_VERSION;
 use crate::model::session::Session;
 use crate::model::session::claude;
@@ -131,13 +131,14 @@ fn command_line(context: &Context) -> Outcome<PathBuf> {
     Ok(script)
 }
 
-/// 本程式的外掛（技能）資料夾；內容有變才重寫；`queue` 是 pueue 能不能用。放在 cache，不碰 `~/.claude`
-fn plugin_directory(context: &Context, cli: &Path, queue: bool) -> Outcome<PathBuf> {
+/// 本程式的外掛（技能）資料夾；內容有變才重寫。放在 cache，不碰 `~/.claude`
+fn plugin_directory(context: &Context, cli: &Path) -> Outcome<PathBuf> {
     let root = context.local.cache().join("plugin");
+    drop(fs::remove_dir_all(root.join(claude::RETIRED_SKILL)));
     for (owner, relative, content) in claude::PLUGIN_FILES {
         let path = root.join(relative);
-        if !owner.is_empty() && (!context.enabled(owner) || (owner == pueue::PLUGIN && !queue)) {
-            // 移除或用不了的功能不能留著教 agent 用它的技能
+        if !owner.is_empty() && !context.enabled(owner) {
+            // 移除的功能不能留著教 agent 用它的技能
             drop(fs::remove_file(&path));
             continue;
         }
@@ -157,7 +158,7 @@ fn plugin_directory(context: &Context, cli: &Path, queue: bool) -> Outcome<PathB
 }
 
 /// 不必問使用者的指令
-fn allowed(context: &Context, queue: bool) -> Vec<&'static str> {
+fn allowed(context: &Context) -> Vec<&'static str> {
     let mut found = Vec::new();
     if context.enabled("todo") {
         found.push("todo:*");
@@ -165,9 +166,9 @@ fn allowed(context: &Context, queue: bool) -> Vec<&'static str> {
     if context.enabled("approval") {
         found.extend(["approval kinds:*", "approval list:*", "approval show:*", "approval add:*"]);
     }
-    if queue {
-        // `pueue run` 能執行任何指令，不能放行：照使用者原本的權限規則問
-        found.extend(["pueue list:*", "pueue log:*", "pueue wait:*"]);
+    if context.enabled(heavy::PLUGIN) {
+        // `heavy run` 能執行任何指令，不能放行：照使用者原本的權限規則問
+        found.extend(["heavy list:*", "heavy log:*", "heavy wait:*"]);
     }
     found
 }
@@ -175,15 +176,16 @@ fn allowed(context: &Context, queue: bool) -> Vec<&'static str> {
 /// 每個啟動的 claude 都帶的外掛（待辦、排隊與核可的技能），並放行它們的指令（背景執行沒人能按確認）；核可的只放行提出與查看。
 /// 寫不出來或 claude 太舊不認得旗標時就不帶，不影響正常執行
 pub(super) fn launch_extras(command: &mut Command, context: &Context, program: &str) {
-    let queue = context.enabled(pueue::PLUGIN) && pueue::installed();
-    let allowed = allowed(context, queue);
+    // 從佇列裡的指令啟動的 agent 自己不佔那個位置，它的指令照樣要排
+    command.env_remove(heavy::TURN_ENV);
+    let allowed = allowed(context);
     if allowed.is_empty() || !supports(program, claude::PLUGIN_FLAG) {
         return;
     }
     let Ok(cli) = command_line(context) else {
         return;
     };
-    if let Ok(plugin) = plugin_directory(context, &cli, queue) {
+    if let Ok(plugin) = plugin_directory(context, &cli) {
         command.arg(claude::PLUGIN_FLAG).arg(plugin);
         command.arg("--allowedTools").args(allowed.iter().map(|one| format!("Bash({} {one})", cli.display())));
     }
@@ -283,14 +285,13 @@ mod tests {
         }
     }
 
-    /// 放行 `pueue run` 等於讓 agent 不經確認執行任何指令
+    /// 放行 `heavy run` 等於讓 agent 不經確認執行任何指令
     #[test]
     fn queueing_a_command_is_never_allowed_without_asking() {
         let root = tempfile::tempdir().unwrap();
         let context = Context::at(root.path());
-        let found = allowed(&context, true);
-        assert!(found.contains(&"pueue wait:*"));
-        assert!(!found.iter().any(|one| one.starts_with("pueue run") || one.starts_with("pueue:")), "{found:?}");
-        assert!(!allowed(&context, false).iter().any(|one| one.starts_with("pueue")));
+        let found = allowed(&context);
+        assert!(found.contains(&"heavy wait:*"));
+        assert!(!found.iter().any(|one| one.starts_with("heavy run") || one.starts_with("heavy:")), "{found:?}");
     }
 }

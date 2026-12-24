@@ -23,7 +23,7 @@ use am_core::locale::lookup;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_forge::Forge;
-use app::{language, panel, plugin, probe, pueue, settings, system, theme, usage};
+use app::{heavy, language, panel, plugin, probe, settings, system, theme, usage};
 use output::Output;
 use owner::owners;
 use work::{approval, fileops, forge, inspect, jump, quick, remark, session, todo, waiting, workspace};
@@ -140,9 +140,9 @@ enum Action {
     /// Quick commands: saved terminal commands, background commands and agent prompts, which can be scheduled
     #[command(subcommand)]
     Quick(quick::Quick),
-    /// Heavy commands (builds, whole test suites) wait in line in pueue instead of all running at once; needs pueue
+    /// Heavy commands (builds, whole test suites) wait in line instead of all running at once
     #[command(subcommand)]
-    Pueue(pueue::Pueue),
+    Heavy(heavy::Heavy),
     #[command(flatten)]
     Browse(web::Browse),
     /// Claude Code itself: version and sign-in, its plugins and skills, MCP servers
@@ -301,7 +301,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Comment(action) => remark::run(context, output, action),
         Action::Todo(action) => todo::run(context, output, action),
         Action::Quick(action) => quick::run(context, output, action),
-        Action::Pueue(action) => pueue::run(output, action),
+        Action::Heavy(action) => heavy::run(context, output, action),
         Action::Browse(action) => web::run(context, output, action),
         Action::Claude(action) => claude::run(context, output, action),
         Action::Memory(action) => memory::run(context, output, action),

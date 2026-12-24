@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 use uuid::Uuid;
 
-use super::{Context, background, config, plugins, pueue, session};
+use super::{Context, background, config, heavy, plugins, session};
 use crate::model::quick::{Definition, Deleted, Job, Quick};
 use crate::model::session::claude::quote;
 use am_core::locale::tr;
@@ -206,8 +206,7 @@ fn start(context: &Context, one: &Quick, directory: Option<&Path>) -> Outcome<St
         Job::Background { command, limits } => {
             if limits.queue {
                 // 不能排隊就不跑：直接跑正是使用者要避免的
-                plugins::require(context, pueue::PLUGIN)?;
-                pueue::require()?;
+                plugins::require(context, heavy::PLUGIN)?;
             }
             background::start(context, &one.id, name, &directory, command, limits)?;
             Ok(if limits.queue {

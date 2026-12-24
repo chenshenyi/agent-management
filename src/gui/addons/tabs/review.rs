@@ -3,10 +3,10 @@
 
 use jiff::Timestamp;
 
-use crate::actions::background::{End, State};
 use crate::actions::inspect::Target;
 use crate::actions::remark::ai::{self, Level, Order};
 use crate::actions::{Context, remark};
+use crate::model::background::{End, State};
 use crate::model::remark::{self as model, Topic};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};

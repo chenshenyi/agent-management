@@ -18,7 +18,7 @@ Make the final message self-contained, in the user's language: what you did, how
 When you find follow-up work you will not do now, record it with the `todo` skill (agent-management:todo) if it is available. \
 Unless the user told you to do it directly, propose anything that leaves this machine (push, pull request, comment, merge, issue, ticket) \
 with the `approval` skill (agent-management:approval) if it is available, instead of doing it yourself. \
-Run builds, whole test suites and other commands that keep the CPU or memory busy through the `pueue` skill (agent-management:pueue) if it is available.";
+Run builds, whole test suites and other commands that keep the CPU or memory busy through the `heavy` skill (agent-management:heavy) if it is available.";
 
 /// Claude Code 用它決定回報的呼叫端（沒有文件，2026-12-18 實測）
 pub const ENTRYPOINT_ENV: &str = "CLAUDE_CODE_ENTRYPOINT";
@@ -185,7 +185,7 @@ To-dos are a list that belongs to a folder. The user sees them on the To-do tab 
 "#),
     ),
     ("approval", "skills/approval/SKILL.md", APPROVAL_SKILL),
-    ("pueue", "skills/pueue/SKILL.md", PUEUE_SKILL),
+    ("heavy", "skills/heavy/SKILL.md", HEAVY_SKILL),
 ];
 
 const APPROVAL_SKILL: Msg = msg(r"---
@@ -226,8 +226,11 @@ What you propose becomes a card on the Approvals tab in Agent Management. Once t
 - Say in your last reply what you proposed and that it is waiting for the user's approval.
 ");
 
-const PUEUE_SKILL: Msg = msg(r"---
-name: pueue
+/// 以前的版本寫進外掛資料夾、現在沒有了的技能
+pub const RETIRED_SKILL: &str = "skills/pueue";
+
+const HEAVY_SKILL: Msg = msg(r"---
+name: heavy
 description: Run commands that keep the CPU or memory busy through the queue of this computer, so that several agents do not overload it at once: full builds, whole test suites, linting a whole project, Docker image builds, bundling, large data processing, local model runs. Use it before running any such command, instead of running it directly.
 ---
 
@@ -239,15 +242,15 @@ Other agents work on this computer at the same time. Heavy commands wait in one 
 
 ## Commands
 
-- Run: `{CLI} pueue run -- cargo test --workspace`. It waits for its turn, runs in the current folder with the current environment, prints the last 200 lines of output (`--lines <n>` for more) and succeeds only if the command did
-- With shell syntax, pass one quoted argument: `{CLI} pueue run -- 'npm ci && npm run build'`
-- Go on waiting: `{CLI} pueue wait <id>`
-- Look: `{CLI} pueue list`, `{CLI} pueue log <id>`
-- Give up on one you queued: `{CLI} pueue stop <id>`
+- Run: `{CLI} heavy run -- cargo test --workspace`. It waits for its turn, runs in the current folder with the current environment, prints the last 200 lines of output (`--lines <n>` for more) and succeeds only if the command did
+- With shell syntax, pass one quoted argument: `{CLI} heavy run -- 'npm ci && npm run build'`
+- Go on waiting: `{CLI} heavy wait <id>`
+- Look: `{CLI} heavy list`, `{CLI} heavy log <id>`
+- Give up on one you queued: `{CLI} heavy stop <id>`
 
 ## Rules
 
-- `run` and `wait` return after 100 seconds at the latest. Exit code 3 with “has not ended yet” is not a failure: the command is still in line or running. Call `wait` with the id it printed until it ends, and never queue it again. `--for 9m` waits longer; then also give the Bash tool a timeout of 600000.
+- `run` and `wait` return after 100 seconds at the latest. Exit code 3 with “has not ended yet” is not a failure: the command is still in line or running. Call `wait` with the id it printed until it ends, and never queue it again. If it was interrupted (for example, the computer restarted), queue it again when you still need the result. `--for 9m` waits longer; then also give the Bash tool a timeout of 600000.
 - Do not finish your turn while a command whose result you need is still in the queue.
 - Exception: when it says the queue is paused, waiting does not help. Do not resume the queue or run the command directly to get around it; tell the user the id and that the queue is paused, and finish your turn.
 - Queue only heavy work that ends by itself. Run quick commands (git, searching, a single test, checking one file) directly, and never queue servers, watchers or anything that asks for input: they would block the line.

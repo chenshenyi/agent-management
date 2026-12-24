@@ -87,18 +87,18 @@ const QUICK: Plugin = plugin(
     ],
 );
 
-const PUEUE: Plugin = plugin(
-    "pueue",
-    fixed("Pueue"),
+const HEAVY: Plugin = plugin(
+    "heavy",
+    msg("Command queue"),
     msg(
-        "Heavy commands (builds, whole test suites) wait in line instead of all running at once, so the CPU and memory are not overloaded; agents queue theirs too. Needs pueue: brew install pueue",
+        "Heavy commands (builds, whole test suites) wait in line instead of all running at once, so the CPU and memory are not overloaded; agents queue theirs too",
     ),
     &[msg("Right sidebar"), msg("Automation"), fixed("claude"), msg("System")],
     &[
-        "src/model/pueue.rs",
-        "src/actions/pueue.rs",
-        "src/cli/app/pueue.rs",
-        "src/gui/addons/tabs/pueue.rs",
+        "src/model/heavy.rs",
+        "src/actions/heavy.rs",
+        "src/cli/app/heavy.rs",
+        "src/gui/addons/tabs/heavy.rs",
     ],
 );
 

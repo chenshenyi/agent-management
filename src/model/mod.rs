@@ -3,11 +3,11 @@
 pub mod approval;
 pub mod background;
 pub mod bookmark;
+pub mod heavy;
 pub mod layers;
 pub mod lookup;
 pub mod panel;
 pub mod plugins;
-pub mod pueue;
 pub mod quick;
 pub mod remark;
 pub mod safari;

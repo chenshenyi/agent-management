@@ -103,14 +103,26 @@
 排定的時間過了 5 分鐘以上才輪到（視窗沒開、電腦睡著）算錯過。
 
 背景執行每次一個資料夾 `state` 的 `quick/<代號>/<開始時間，奈秒>/`，留最近 10 次（AI review 也存在這裡，代號是 `ai-review-` 加上 repo 路徑的雜湊）：`job.json`（這一次跑什麼）、`output.log`、
-`run.lock`（照顧它的行程持有）、`stop`（有這個檔就停）、`waiting`（排進 pueue 而且還沒輪到）、`result.json`（`{"exit": 結束碼}`、`"timed_out"`、`"stopped"`）。
+`run.lock`（照顧它的行程持有）、`stop`（有這個檔就停）、`waiting`（排進佇列而且還沒輪到）、`result.json`（`{"exit": 結束碼}`、`"timed_out"`、`"stopped"`）。
 鎖被持有是「執行中」（有 `waiting` 是「等待輪到」），沒有鎖也沒有結果是「中斷」。
 
-## pueue
+## 佇列
 
-佇列存在 pueue 自己那裡，本程式不另外存：只用 `agent-management` 這個群組，標籤是 `<代號> [session｜quick <id>]`。
-代號由本程式產生，因為 pueue 的編號清掉之後會重複使用。格式照 pueue 4 的 `status --json`（`src/model/pueue.rs`），
-它帶著每個指令的全部環境變數，只取需要的欄位、不印也不記。
+`state` 的 `heavy/`。沒有常駐的排程行程：每個指令有一個行程照顧（`heavy keep`；快速指令是它原本的 `quick keep`），每 0.2 秒看一次，
+自己是第一個在等的、有空位、沒有暫停時就開始。
+
+| 檔案 | 內容 |
+|---|---|
+| `queue.json` | `paused`、`parallel`（一次跑幾個，預設 1）；讀寫時持有 `rules.lock` |
+| `queue.lock` | 加入、開始、清除時持有。加入的一方等到照顧的行程起好才放開 |
+| `commands/<加入時間，奈秒>-<代號>/` | 一個指令，照名稱排就是順序；已結束的留最近 30 個 |
+
+每個指令的資料夾：`command.json`（`command`、`directory`、`origin`：`person`、`{"session": id}` 或 `{"quick": 代號}`、`log`：輸出在別處時的路徑；
+還沒有行程照顧時叫 `command.partial`）、`run.lock`（照顧它的行程持有）、`started`（輪到時建立）、`output.log`、`stop`（有這個檔就停）、`result.json`（同上一節）。
+開始與結束時間是 `started` 與 `result.json` 的修改時間。環境變數可能有密鑰，不記；照顧它的行程直接繼承。
+
+鎖被持有是「執行中」（沒有 `started` 是「等待輪到」），沒有鎖也沒有結果是「中斷」，不佔位置。還沒輪到就停掉的不留紀錄。
+佇列執行的指令帶環境變數 `AGENT_MANAGEMENT_HEAVY`（自己的代號）：它裡面又呼叫 `heavy run` 時直接執行，否則會永遠等自己。
 
 ## approvals.json
 

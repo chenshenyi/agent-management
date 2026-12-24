@@ -40,7 +40,7 @@ pub enum Tab {
     #[value(help = tr("Quick commands"))]
     Quick,
     #[value(help = tr("Heavy commands waiting in line"))]
-    Pueue,
+    Heavy,
     Bookmarks,
     #[value(help = tr("CLAUDE.md files, rules and what Claude Code remembered"))]
     Memory,
@@ -62,7 +62,7 @@ impl Tab {
             Self::Git => "git",
             Self::Todo => "todo",
             Self::Quick => "quick",
-            Self::Pueue => "pueue",
+            Self::Heavy => "heavy",
             Self::Bookmarks => "bookmarks",
             Self::Memory => "memory",
             Self::Approval => "approval",

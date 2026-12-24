@@ -57,7 +57,7 @@ const PROBES: [(&[&str], &str); 43] = [
     (&["usage"], "ui usage"),
     (&["quote"], "ui compose hello"),
     (&["awake"], "ui awake off"),
-    (&["pueue"], "ui tab pueue"),
+    (&["heavy"], "heavy list"),
     (&["system"], "system"),
     (&["completion"], "commands --dir {missing}"),
 ];

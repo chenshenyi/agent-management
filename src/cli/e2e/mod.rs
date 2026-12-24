@@ -9,13 +9,13 @@ mod comments;
 #[cfg(test)]
 mod end_to_end;
 #[cfg(test)]
+mod heavy;
+#[cfg(test)]
 mod jump;
 #[cfg(test)]
 mod plan;
 #[cfg(test)]
 mod plugins;
-#[cfg(test)]
-mod pueue;
 #[cfg(test)]
 mod remote;
 #[cfg(test)]

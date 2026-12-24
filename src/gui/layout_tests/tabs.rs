@@ -33,7 +33,7 @@ fn every_built_in_tab_is_visible_without_scrolling() {
     features.set_git(true);
     features.set_todo(true);
     features.set_quick(true);
-    features.set_pueue(true);
+    features.set_heavy(true);
     features.set_bookmarks(true);
     features.set_memory(true);
     features.set_github(true);

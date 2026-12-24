@@ -11,8 +11,9 @@ use super::super::main::view::{list, short};
 use super::super::ui::{AppWindow, DialogKind, Dialogs, Setup};
 use super::{check, close, open};
 use crate::actions::Context;
-use crate::actions::background::{self, State};
+use crate::actions::background;
 use crate::actions::worktree::{self, NewWorktree, prepare};
+use crate::model::background::State;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 

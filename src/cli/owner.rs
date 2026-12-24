@@ -43,7 +43,7 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         | Action::Hook { .. }
         | Action::Plugin(_)
         | Action::Show(_)
-        // `keep` 是照顧背景指令的那個行程，worktree 的準備步驟也用
+        // `keep` 是照顧背景指令的那個行程：worktree 的準備步驟也用
         | Action::Quick(Quick::Keep { .. }) => return Vec::new(),
         Action::History { .. } | Action::Forget { .. } | Action::Adopt { .. } => "past",
         Action::Report { .. } => "pick",
@@ -51,7 +51,7 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         Action::Comment(_) => "comments",
         Action::Todo(_) => "todo",
         Action::Quick(_) => "quick",
-        Action::Pueue(_) => "pueue",
+        Action::Heavy(action) => return action.owner().into_iter().collect(),
         Action::Browse(Browse::Bookmark(_)) => "bookmarks",
         Action::Browse(Browse::Web(_)) => "webview",
         Action::Browse(Browse::Cookies(_)) => "safari-cookies",

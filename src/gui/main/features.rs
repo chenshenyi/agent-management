@@ -30,7 +30,7 @@ pub fn apply(gui: &Gui) {
         "github" => set_github,
         "gitlab" => set_gitlab,
         "quick" => set_quick,
-        "pueue" => set_pueue,
+        "heavy" => set_heavy,
         "approval" => set_approval,
         "attention" => set_attention,
         "comments" => set_comments,
