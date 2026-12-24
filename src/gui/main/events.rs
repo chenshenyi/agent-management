@@ -127,7 +127,7 @@ pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
     let files = gui.attachments.borrow().clone();
     let (headless, directory) = (!terminal && !prompt.trim().is_empty(), path.clone());
     let wanted = move |context: &Context| {
-        let question = headless.then(|| session::trust::question(context, &directory).ok()?).flatten()?;
+        let question = headless.then(|| session::trust::before_starting(context, &directory)).flatten()?;
         Some((directory, question, String::new()))
     };
     let work = move |context: &Context| {

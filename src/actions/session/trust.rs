@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::actions::Context;
@@ -39,6 +39,8 @@ pub struct Question {
     pub repository: bool,
     /// 資料夾裡會執行東西的設定，一項一行，前面是檔案
     pub runs: Vec<String>,
+    /// 那些設定檔的全文；`runs` 會切短，比對有沒有改過要看這個
+    contents: Vec<String>,
 }
 
 impl Question {
@@ -75,14 +77,36 @@ fn checkouts(directory: &Path) -> (Option<PathBuf>, Option<PathBuf>) {
     (Some(toplevel), Some(main))
 }
 
+fn accepted(state: &Value, directory: &Path) -> bool {
+    let (toplevel, main) = checkouts(directory);
+    trust::is_trusted(state, directory, toplevel.as_deref(), main.as_deref())
+}
+
 /// Claude Code 信任這個資料夾；讀不到紀錄時當作信任（照常無頭執行）
 pub fn trusted(context: &Context, directory: &Path) -> bool {
     let Ok(bytes) = fs::read(state_file(context)) else {
         return true;
     };
-    let state: Value = serde_json::from_slice(&bytes).unwrap_or_default();
-    let (toplevel, main) = checkouts(directory);
-    trust::is_trusted(&state, directory, toplevel.as_deref(), main.as_deref())
+    accepted(&serde_json::from_slice(&bytes).unwrap_or_default(), directory)
+}
+
+/// 不帶解析的錯誤：它會引用檔案內容
+fn unreadable(file: &Path) -> Problem {
+    Problem::Refused(trf!(
+        "Could not make sense of {file}, so nothing was changed; confirm in a terminal instead",
+        file = file.display()
+    ))
+}
+
+/// 要改之前讀的紀錄：讀不懂就拒絕，不當作信任。還沒有任何專案的是空的
+fn records(file: &Path) -> Outcome<Value> {
+    let bytes = fs::read(file).map_err(|error| Problem::io(tr("read"), file, &error))?;
+    let state: Value = serde_json::from_slice(&bytes).map_err(|_| unreadable(file))?;
+    match state.as_object().map(|all| all.get("projects")) {
+        Some(None) => Ok(json!({ "projects": {} })),
+        Some(Some(Value::Object(_))) => Ok(state),
+        _ => Err(unreadable(file)),
+    }
 }
 
 /// 小的一般檔案的內容；太大或不是一般檔案也算讀不出來
@@ -95,8 +119,8 @@ fn read_project(file: &Path) -> io::Result<String> {
 }
 
 /// 這些資料夾裡會執行東西的設定；`folder` 底下的檔案寫相對路徑
-fn runs(folder: &Path, places: &[&Path]) -> Vec<String> {
-    let mut found = Vec::new();
+fn runs(folder: &Path, places: &[&Path]) -> (Vec<String>, Vec<String>) {
+    let (mut found, mut contents) = (Vec::new(), Vec::new());
     for place in places {
         for name in [".claude/settings.json", ".claude/settings.local.json", ".mcp.json"] {
             let file = place.join(name);
@@ -105,7 +129,9 @@ fn runs(folder: &Path, places: &[&Path]) -> Vec<String> {
                 continue;
             }
             let parse = if name == ".mcp.json" { trust::servers } else { trust::settings };
-            let lines = content.ok().and_then(|text| parse(&text));
+            let content = content.ok();
+            let lines = content.as_deref().and_then(parse);
+            contents.extend(content);
             let lines = lines.unwrap_or_else(|| vec![tr("could not be read; look at it yourself").to_owned()]);
             let shown = file.strip_prefix(folder).unwrap_or(&file).display();
             found.extend(lines.iter().map(|line| format!("{shown} — {line}")));
@@ -116,13 +142,13 @@ fn runs(folder: &Path, places: &[&Path]) -> Vec<String> {
         found.truncate(ROWS);
         found.push(trf!("… and {more} more; look at the files yourself", more));
     }
-    found
+    (found, contents)
 }
 
-/// 信任這個資料夾之前要給使用者看的；已經信任是 `None`。Claude Code 不會記住的（家目錄）拒絕
+/// 信任這個資料夾之前要給使用者看的；已經信任是 `None`。讀不懂紀錄、Claude Code 不會記住的（家目錄）都拒絕
 pub fn question(context: &Context, directory: &Path) -> Outcome<Option<Question>> {
     let directory = fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))?;
-    if trusted(context, &directory) {
+    if accepted(&records(&state_file(context))?, &directory) {
         return Ok(None);
     }
     let (toplevel, main) = checkouts(&directory);
@@ -142,17 +168,21 @@ pub fn question(context: &Context, directory: &Path) -> Outcome<Option<Question>
     if !places.contains(&folder.as_path()) {
         places.push(&folder);
     }
-    let runs = runs(&folder, &places);
-    Ok(Some(Question { folder, repository, runs }))
+    let (runs, contents) = runs(&folder, &places);
+    Ok(Some(Question { folder, repository, runs, contents }))
 }
 
-/// 送進這個 session 之前要不要先問。有人在用的不問：背景執行中的會排隊，終端機裡的 Claude Code 自己問過了；
-/// 不能在這裡信任的也不問，照原本的在終端機開
+/// 在這個資料夾開始之前要不要先問。不能在這裡信任的不問，照原本的在終端機開；讀不懂紀錄的當作信任過
+pub fn before_starting(context: &Context, directory: &Path) -> Option<Question> {
+    if trusted(context, directory) { None } else { question(context, directory).ok()? }
+}
+
+/// 送進這個 session 之前要不要先問。有人在用的不問：背景執行中的會排隊，終端機裡的 Claude Code 自己問過了
 pub fn before_sending(context: &Context, session: &Session) -> Option<Question> {
     if context.store.holder(&session.id).ok()?.is_some() {
         return None;
     }
-    question(context, &session.directory).ok()?
+    before_starting(context, &session.directory)
 }
 
 /// agent 也能跑命令列，資料夾只能由人信任
@@ -214,13 +244,7 @@ fn record(file: &Path, folder: &Path) -> Outcome {
     let real = fs::canonicalize(file).map_err(|error| Problem::io(tr("open"), file, &error))?;
     let before = fs::read(&real).map_err(|error| Problem::io(tr("read"), &real, &error))?;
     let after = str::from_utf8(&before).ok().zip(folder.to_str()).and_then(|(text, key)| trust::accept(text, key));
-    let after = after.ok_or_else(|| {
-        // 不帶解析的錯誤：它會引用檔案內容
-        Problem::Refused(trf!(
-            "Could not make sense of {file}, so nothing was changed; confirm in a terminal instead",
-            file = file.display()
-        ))
-    })?;
+    let after = after.ok_or_else(|| unreadable(file))?;
     replace(&real, &before, after.as_bytes())
 }
 

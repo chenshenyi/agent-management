@@ -136,7 +136,7 @@ Claude Code 第一次進一個資料夾會先問信不信任；沒信任過的�
 - 取消什麼都不寫、不送，打好的字還在。
 
 git repo 記的是主 repo，它的 worktree 都算；一般資料夾連同裡面不是 repo 的子資料夾。家目錄（與它的上層）只能到終端機確認，Claude Code 不記住它。
-快速指令、核可與 GitHub／GitLab 分頁的「交給 agent」，以及「記憶」的寫 `CLAUDE.md` 不會先問，直接開終端機。讀不出信任紀錄時當作信任過。
+快速指令、核可與 GitHub／GitLab 分頁的「交給 agent」、「記憶」的寫 `CLAUDE.md` 與點選標記的報告不會先問，直接開終端機。讀不出信任紀錄時當作信任過。
 
 命令列是 `claude trust`，agent 不能用。這跟[資料夾設定檔的信任](settings.md#每個資料夾自己的設定)是兩回事：那個是本程式要不要採用資料夾裡的 `.agent-management.toml`。
 

@@ -40,6 +40,19 @@ fn only_a_person_can_trust_a_folder_and_then_it_runs_in_the_background() {
     let trust = ["claude", "trust", "--dir", at];
     let confirmed = ["claude", "trust", "--dir", at, "--yes"];
 
+    // 讀不懂、沒有這個檔案：不當成已經信任，也不寫
+    for broken in [Some("{\"key\": \"top-secret\""), Some("[\"top-secret\"]"), None] {
+        match broken {
+            Some(text) => fs::write(&state, text).unwrap(),
+            None => fs::remove_file(&state).unwrap(),
+        }
+        let failed = run(root, false, &confirmed);
+        let said = [failed.stdout, failed.stderr].concat();
+        assert!(!failed.status.success() && !String::from_utf8_lossy(&said).contains("top-secret"), "{broken:?}");
+        assert_eq!(fs::read_to_string(&state).ok().as_deref(), broken);
+    }
+    fs::write(&state, STATE).unwrap();
+
     // agent 一律拒絕，連看都不用看
     for arguments in [&trust[..], &confirmed] {
         let refused = run(root, true, arguments);
