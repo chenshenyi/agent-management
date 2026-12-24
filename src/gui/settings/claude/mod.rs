@@ -153,22 +153,18 @@ fn start(
         one.problem.clear();
     }
     refill(gui);
-    let (context, sender) = (gui.context.borrow().clone(), gui.jobs.0.clone());
-    drop(thread::spawn(move || {
-        let outcome = work(&context);
-        drop(sender.send(Box::new(move |done: &Gui| {
-            {
-                let mut pages = done.claude.pages.borrow_mut();
-                let one = pages.entry(page).or_default();
-                one.busy = false;
-                match outcome {
-                    Ok(new) => then(done, one.found.get_or_insert_default(), new),
-                    Err(problem) => one.problem = problem.to_string(),
-                }
+    gui.background(work, move |done, outcome| {
+        {
+            let mut pages = done.claude.pages.borrow_mut();
+            let one = pages.entry(page).or_default();
+            one.busy = false;
+            match outcome {
+                Ok(new) => then(done, one.found.get_or_insert_default(), new),
+                Err(problem) => one.problem = problem.to_string(),
             }
-            refill(done);
-        })));
-    }));
+        }
+        refill(done);
+    });
 }
 
 /// 重查的結果蓋掉清單；最新版本、可以裝的留著
@@ -329,7 +325,7 @@ pub fn check_sign_in(gui: &Gui) {
     }
     gui.claude.tried.set(now);
     let context = gui.context.borrow().clone();
-    // 查到的記在檔案裡，視窗下次重讀就有；不走 `jobs`，那會清掉使用者正在做的那件事的忙碌狀態
+    // 查到的記在檔案裡，視窗下次重讀就有
     drop(thread::spawn(move || drop(status::check(&context))));
 }
 
@@ -353,4 +349,28 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(on_look, |target, _visible| look(&target));
     on!(on_filter, |target, visible| fill(&target, &visible));
     on!(on_add_server, |target, visible| add_server(&target, &visible));
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+
+    use super::{Found, Page, merge, start};
+    use crate::gui::flow_tests::Stage;
+
+    /// 查 claude 的事不佔「一次只做一件」的位置，做完也不能把別人的忙碌狀態清掉
+    #[test]
+    fn a_page_that_finishes_leaves_the_running_action_busy() {
+        let stage = Stage::new();
+        let (finish, wait) = mpsc::channel::<()>();
+        assert!(stage.gui.spawn("Sending…", move |_| wait.recv(), |_, _| {}));
+        start(&stage.gui, Page::Version, |_| Ok(Found::default()), merge);
+        stage.wait("the page", |stage| {
+            stage.gui.claude.pages.borrow().get(&Page::Version).is_some_and(|one| one.found.is_some())
+        });
+        assert!(stage.gui.working.get() && stage.window.get_busy() == "Sending…");
+        assert!(!stage.gui.spawn("x", |_| (), |_, ()| {}), "a second action has to wait");
+        finish.send(()).unwrap();
+        stage.wait("the action", |stage| !stage.gui.working.get());
+    }
 }

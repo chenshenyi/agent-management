@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::path::Path;
-use std::time::Duration;
 
 use super::places;
 use crate::actions::Context;
@@ -13,8 +12,6 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_plugin::{Action, Choose, Confirm, Field, Method, Plugin, Query, Response, TabRow};
-
-const INTERVAL: Duration = Duration::from_secs(5);
 
 /// 新增或編輯中的內容；`id` 是正在改的那一個
 #[derive(Default)]
@@ -206,10 +203,6 @@ impl Bookmarks {
 }
 
 impl Plugin for Bookmarks {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());

@@ -182,8 +182,8 @@ pub fn relabel(gui: &Gui) {
     }
 }
 
-/// 定時：套用背景結果，需要時重讀
-pub fn tick(gui: &Gui) {
+/// 套用背景的結果，過期的丟掉
+pub fn receive(gui: &Gui) {
     loop {
         let received = gui.inspector.borrow().channel.1.try_recv();
         let Ok((kind, generation, apply)) = received else {
@@ -194,6 +194,11 @@ pub fn tick(gui: &Gui) {
             apply(gui);
         }
     }
+}
+
+/// 定時：套用背景結果，需要時重讀
+pub fn tick(gui: &Gui) {
+    receive(gui);
     let due = gui.inspector.borrow().started.elapsed() >= REFRESH;
     if due {
         gui.inspector.borrow_mut().started = Instant::now();

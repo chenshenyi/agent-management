@@ -77,23 +77,24 @@ impl Debug for Builtins {
 
 impl Builtins {
     pub fn new(context: &Context) -> Self {
+        // 分頁不在這裡問：開著時由 `tab` 照看的資料夾問
         let status = &[Method::Statusbar][..];
         let host = &[Method::Card][..];
+        let none = &[][..];
         Self([
-            ("files", Arc::new(Mutex::new(Files::new(context.clone()))), &[Method::Tab][..]),
+            ("files", Arc::new(Mutex::new(Files::new(context.clone()))), none),
             ("github", Arc::new(Mutex::new(Host::new(context.clone(), Forge::GitHub))), host),
             ("gitlab", Arc::new(Mutex::new(Host::new(context.clone(), Forge::GitLab))), host),
-            ("git", Arc::new(Mutex::new(Git::new(context.clone()))), &[Method::Tab][..]),
-            ("search", Arc::new(Mutex::new(Search::new(context.clone()))), &[Method::Tab][..]),
-            ("snapshots", Arc::new(Mutex::new(Changes::new(context.clone()))), &[Method::Tab][..]),
-            ("todo", Arc::new(Mutex::new(Todo::new(context.clone()))), &[Method::Tab][..]),
-            ("quick", Arc::new(Mutex::new(Commands::new(context.clone()))), &[Method::Tab][..]),
-            ("heavy", Arc::new(Mutex::new(Queue::new(context.clone()))), &[Method::Tab][..]),
-            ("bookmarks", Arc::new(Mutex::new(Bookmarks::new(context.clone()))), &[Method::Tab][..]),
-            ("memory", Arc::new(Mutex::new(Memory::new(context.clone()))), &[Method::Tab][..]),
-            ("approval", Arc::new(Mutex::new(Approvals::new(context.clone()))), &[Method::Tab][..]),
-            // 沒開著分頁時不必在背景問：列裝置要跑外部指令
-            ("devices", Arc::new(Mutex::new(Devices::new(context.clone()))), &[]),
+            ("git", Arc::new(Mutex::new(Git::new(context.clone()))), none),
+            ("search", Arc::new(Mutex::new(Search::new(context.clone()))), none),
+            ("snapshots", Arc::new(Mutex::new(Changes::new(context.clone()))), none),
+            ("todo", Arc::new(Mutex::new(Todo::new(context.clone()))), none),
+            ("quick", Arc::new(Mutex::new(Commands::new(context.clone()))), none),
+            ("heavy", Arc::new(Mutex::new(Queue::new(context.clone()))), none),
+            ("bookmarks", Arc::new(Mutex::new(Bookmarks::new(context.clone()))), none),
+            ("memory", Arc::new(Mutex::new(Memory::new(context.clone()))), none),
+            ("approval", Arc::new(Mutex::new(Approvals::new(context.clone()))), none),
+            ("devices", Arc::new(Mutex::new(Devices::new(context.clone()))), none),
             ("awake", Arc::new(Mutex::new(Awake::default())), status),
             ("system", Arc::new(Mutex::new(Status::default())), status),
         ])
@@ -110,5 +111,23 @@ impl Builtins {
     /// 這個內建 plugin 要定時問哪些事
     pub fn methods(&self, name: &str) -> &'static [Method] {
         self.0.iter().find(|(known, ..)| *known == name).map_or(&[], |(_, _, methods)| methods)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use am_plugin::Method;
+
+    use super::Builtins;
+    use crate::actions::Context;
+
+    /// 分頁開著時由 `tab` 問：定時在背景問沒有資料夾可看，只會記下假的錯誤
+    #[test]
+    fn no_tab_is_asked_in_the_background() {
+        let root = tempfile::tempdir().unwrap();
+        let builtins = Builtins::new(&Context::at(root.path()));
+        for name in builtins.names() {
+            assert!(!builtins.methods(name).contains(&Method::Tab), "{name}");
+        }
     }
 }

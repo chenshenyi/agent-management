@@ -2,7 +2,6 @@
 //! 一個回合是一個 commit；點它展開動到的檔案並請主程式在中間欄看整個 commit，點檔案看那個檔案的改動。
 
 use std::path::Path;
-use std::time::Duration;
 
 use crate::actions::conversation::restore;
 use crate::actions::inspect::{self, Target};
@@ -14,8 +13,6 @@ use am_core::trf;
 use am_explorer::git::changes::Status;
 use am_git::restore::Kind;
 use am_plugin::{Action, Confirm, Method, Plugin, Query, Response, Show, TabRow};
-
-const INTERVAL: Duration = Duration::from_secs(5);
 
 /// 檔案列的代號：commit 與路徑中間隔一個不會出現在兩者裡的字元
 const SEPARATOR: char = '\u{1f}';
@@ -144,10 +141,6 @@ impl Turns {
 }
 
 impl Plugin for Turns {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());

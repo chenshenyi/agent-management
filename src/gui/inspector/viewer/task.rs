@@ -4,12 +4,12 @@ use std::rc::Rc;
 
 use slint::ComponentHandle as _;
 
-use super::source::{Source, read};
-use super::{current_languages, open, render};
+use super::source::Source;
+use super::{fetch, open, render};
 use crate::actions::Context;
 use crate::actions::conversation::task::look;
 use crate::gui::Gui;
-use crate::gui::inspector::{Load, PAGE_VIEWER, load, with_window};
+use crate::gui::inspector::{PAGE_VIEWER, with_window};
 use crate::gui::main::events::selected_session;
 use crate::gui::ui::{AppWindow, Insight};
 use am_core::problem::Outcome;
@@ -80,17 +80,11 @@ pub fn follow(gui: &Gui) {
     let Some(source @ Source::Task { .. }) = source else {
         return;
     };
-    let (languages, context) = (current_languages(gui), gui.context.borrow().clone());
-    load(
-        gui,
-        Load::View,
-        move || read(&source, None, &languages, &context),
-        |done, outcome| match outcome {
-            Ok(loaded) => super::show_loaded(done, loaded),
-            // 又開始新的一輪，紀錄換掉了：留著最後看到的內容
-            Err(problem) => with_window(done, |_, inspector| inspector.set_view_note(problem.to_string().into())),
-        },
-    );
+    fetch(gui, source, |done, outcome| match outcome {
+        Ok(loaded) => super::show_loaded(done, loaded, false),
+        // 又開始新的一輪，紀錄換掉了：留著最後看到的內容
+        Err(problem) => with_window(done, |_, inspector| inspector.set_view_note(problem.to_string().into())),
+    });
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {

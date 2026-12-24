@@ -8,14 +8,13 @@ mod test;
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote;
-use crate::gui::addons::tabs::progress::Shared;
+use crate::gui::addons::tabs::progress::{Shared, Told};
 use crate::gui::addons::tabs::review::{Next, Reviewer};
 use crate::gui::inspector::changes_running;
 use am_core::locale::tr;
@@ -25,7 +24,6 @@ use am_explorer::git::staging::{self, Area};
 use am_git::sync::{self, Halted};
 use am_plugin::{Action, Confirm, Field, Method, Plugin, Query, Response, Show};
 
-const INTERVAL: Duration = Duration::from_secs(5);
 /// 歷史一次多讀幾筆
 const PAGE: usize = 200;
 const FILE: &str = "git-tab.json";
@@ -66,6 +64,7 @@ pub struct Git {
     writing: Shared,
     /// 推送、拉取
     network: Shared,
+    told: Told,
     reviewer: Reviewer,
 }
 
@@ -98,6 +97,7 @@ impl Git {
             message: String::new(),
             writing: Shared::default(),
             network: Shared::default(),
+            told: Told::default(),
         }
     }
 
@@ -128,6 +128,9 @@ impl Git {
 
     /// 點了一列：回傳要請主程式看的東西（中間欄的 diff 或 commit）
     fn pick(&mut self, item: &str) -> Option<Show> {
+        if item.is_empty() {
+            return None;
+        }
         item.clone_into(&mut self.selected);
         let parts: Vec<&str> = item.splitn(3, ':').collect();
         match parts.as_slice() {
@@ -221,7 +224,10 @@ impl Git {
     }
 
     /// 連網的在背景做，分頁先畫進行中
-    fn sync(&self, action: &str, target: Target) {
+    fn sync(&mut self, action: &str, target: Target) {
+        if self.network.busy().is_none() {
+            self.told.start(&target.directory);
+        }
         match action {
             "push" => self.network.start(tr("Pushing…"), move || remote::push(&target)),
             "pull" => self.network.start(tr("Pulling…"), move || remote::pull(&target)),
@@ -290,10 +296,11 @@ impl Git {
         let reload = done.reload || synced.is_some();
         let mut lines = Vec::new();
         match synced {
-            Some(Ok(text)) => lines.push(text),
-            Some(Err(problem)) => notices.push(problem),
+            Some(Err(problem)) if self.told.here(&target.directory) => notices.push(problem),
+            Some(Ok(text) | Err(text)) => self.told.put(text),
             None => {}
         }
+        lines.extend(self.told.line(&target.directory));
         lines.extend(busy.into_iter().flatten().map(str::to_owned));
         if changes_running(&self.context, target) {
             lines.push(tr("An agent is working in this repo; make sure it is done before you commit").to_owned());
@@ -354,10 +361,6 @@ impl Git {
 }
 
 impl Plugin for Git {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());
@@ -367,6 +370,7 @@ impl Plugin for Git {
         if target.top.is_none() {
             return Ok(Response { lines: vec![tr("This is not a git repo.").to_owned()], ..Response::default() });
         }
+        self.told.follow(&target.directory, query);
         let (message, done) = match self.act(query, &target) {
             Ok(done) => (String::new(), done),
             Err(problem) => (problem, Done::default()),

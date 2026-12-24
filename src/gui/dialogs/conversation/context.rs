@@ -1,7 +1,6 @@
 //! context 用量的對話框：打開時才問 Claude Code 各類占多少，並可以壓縮對話。
 
 use std::rc::Rc;
-use std::thread;
 
 use slint::{ComponentHandle as _, ModelRc, SharedString};
 
@@ -36,8 +35,7 @@ pub fn show(gui: &Gui) {
     let (Some(window), Some(session)) = (gui.window.upgrade(), selected_session(gui)) else {
         return;
     };
-    let context = gui.context.borrow().clone();
-    let Some(used) = current(&context, &session.id) else {
+    let Some(used) = current(&gui.context.borrow(), &session.id) else {
         return gui.say(tr("This session has no conversation yet"));
     };
     let insight = window.global::<Insight<'_>>();
@@ -47,12 +45,8 @@ pub fn show(gui: &Gui) {
     insight.set_keep(SharedString::new());
     insight.set_reading(true);
     open(&window, DialogKind::Context);
-    // 不佔用「一次做一件」的那個位置：只是讀，期間還能做別的
-    let sender = gui.jobs.0.clone();
-    drop(thread::spawn(move || {
-        let found = breakdown(&context, &session);
-        drop(sender.send(Box::new(move |done: &Gui| arrived(done, &session.id, found))));
-    }));
+    let id = session.id.clone();
+    gui.background(move |context| breakdown(context, &session), move |done, found| arrived(done, &id, found));
 }
 
 /// 讀好了；期間關掉對話框或選了別的 session 就不用了

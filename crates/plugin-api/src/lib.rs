@@ -47,8 +47,10 @@ pub struct Query {
 }
 
 pub trait Plugin: Send {
-    /// 隔多久問一次狀態列與卡片
-    fn interval(&self) -> Duration;
+    /// 隔多久問一次狀態列與卡片；只有分頁的用不到
+    fn interval(&self) -> Duration {
+        Duration::from_secs(60)
+    }
 
     /// 在背景執行緒呼叫，可以慢
     ///

@@ -4,6 +4,8 @@ mod addons;
 mod chrome;
 mod dialogs;
 mod drop;
+#[cfg(test)]
+mod flow_tests;
 mod highlight;
 mod inspector;
 #[cfg(test)]
@@ -357,6 +359,20 @@ impl Gui {
             return false;
         }
         self.set_busy(label);
+        self.background(work, |gui, outcome| {
+            // 先放開再接著做：`then` 可能馬上再開始下一件
+            gui.set_busy("");
+            then(gui, outcome);
+        });
+        true
+    }
+
+    /// 跟 `spawn` 一樣，但不佔「一次只做一件」的位置：只是讀或問，期間還能做別的
+    fn background<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Context) -> T + Send + 'static,
+        then: impl FnOnce(&Self, T) + Send + 'static,
+    ) {
         let context = self.context.borrow().clone();
         let sender = self.jobs.0.clone();
         drop(thread::spawn(move || {
@@ -364,7 +380,6 @@ impl Gui {
             // 接收端關閉代表視窗已經關了
             drop(sender.send(Box::new(move |gui: &Self| then(gui, outcome))));
         }));
-        true
     }
 }
 

@@ -6,7 +6,6 @@ mod turns;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::time::Duration;
 
 use crate::actions::Context;
 use crate::actions::inspect::Target;
@@ -15,8 +14,6 @@ use am_core::locale::tr;
 use am_plugin::{Action, Method, Plugin, Query, Response};
 use request::Requests;
 use turns::Turns;
-
-const INTERVAL: Duration = Duration::from_secs(5);
 
 /// 換成看哪一個；空的是每一回合，其他是 MR 的名稱
 const SOURCE: &str = "source:";
@@ -49,10 +46,6 @@ impl Changes {
 }
 
 impl Plugin for Changes {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());

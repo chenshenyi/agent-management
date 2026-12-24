@@ -65,6 +65,9 @@ fn everything_the_old_git_tab_did_still_works() {
     let shown = diff.show.unwrap();
     assert_eq!((shown.path.as_str(), shown.diff, shown.staged), ("a.txt", true, false));
     assert!(diff.rows[1].selected);
+    // 定時重讀不會把選取清掉
+    let again = ask(&mut plugin, &directory, None, None, None);
+    assert!(again.rows[1].selected && again.show.is_none());
     let closed = ask(&mut plugin, &directory, None, Some("h:unstaged"), None);
     assert_eq!(closed.rows[0].expanded, Some(false));
     assert_eq!(ids(&closed), ["h:unstaged"]);

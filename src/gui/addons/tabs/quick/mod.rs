@@ -5,7 +5,6 @@ mod rows;
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::time::Duration;
 
 use super::places;
 use crate::actions::{Context, quick};
@@ -15,7 +14,6 @@ use am_core::trf;
 use am_plugin::{Action, Choose, Confirm, Method, Plugin, Query, Response};
 use form::Form;
 
-const INTERVAL: Duration = Duration::from_secs(5);
 pub struct Commands {
     context: Context,
     /// 開著的表單；`None` 是看清單
@@ -142,10 +140,6 @@ impl Commands {
 }
 
 impl Plugin for Commands {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());

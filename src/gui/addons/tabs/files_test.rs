@@ -77,6 +77,9 @@ fn everything_the_old_files_tab_did_still_works() {
     assert!(opened.rows[0].selected);
     let file = go(&mut plugin, None, Some("f:src/a.rs"), None, None);
     assert_eq!(file.open.map(|one| one.path), Some("src/a.rs".to_owned()));
+    // 定時重讀不會把選取清掉，也不會再打開什麼
+    let again = go(&mut plugin, None, None, None, None);
+    assert!(again.open.is_none() && again.rows[1].selected);
 
     // 改動：只看改動、狀態色
     fs::write(directory.join("b.txt"), "changed").unwrap();

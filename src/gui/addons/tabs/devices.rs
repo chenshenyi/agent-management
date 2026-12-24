@@ -16,7 +16,6 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_plugin::{Action, Method, Plugin, Prompt, Query, Response, TabRow};
 
-const INTERVAL: Duration = Duration::from_secs(5);
 /// 列出來的結果用多久
 const FRESH: Duration = Duration::from_secs(30);
 
@@ -222,10 +221,6 @@ impl Devices {
 }
 
 impl Plugin for Devices {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         let Some(directory) = query.directory.clone().filter(|_| method == Method::Tab) else {
             return Ok(Response::default());

@@ -3,7 +3,6 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use super::status_tone;
 use crate::actions::inspect::{self, Target, View};
@@ -16,8 +15,6 @@ use am_core::trf;
 use am_explorer::git::changes::Status;
 use am_explorer::relative::{join, name_of, parent_of};
 use am_plugin::{Action, Confirm, Field, Method, Moved, Open, Plugin, Prompt, Query, Response, Show, TabRow};
-
-const INTERVAL: Duration = Duration::from_secs(5);
 
 pub struct Files {
     context: Context,
@@ -85,6 +82,9 @@ impl Files {
 
     fn pick(&mut self, item: &str, directory: &Path) -> Outcome {
         let mut out = Outcome::default();
+        if item.is_empty() {
+            return out;
+        }
         item.clone_into(&mut self.selected);
         let path = path_of(item);
         if is_folder(item) {
@@ -268,10 +268,6 @@ impl Files {
 }
 
 impl Plugin for Files {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());

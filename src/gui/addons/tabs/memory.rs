@@ -1,7 +1,6 @@
 //! 內建的「說明與記憶」分頁：agent 會讀到的 `CLAUDE.md`、rules 與記憶；動作呼叫 `actions::claude::memory`（命令列同一組）。
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use crate::actions::Context;
 use crate::actions::claude::memory::{self, Note};
@@ -11,8 +10,6 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_plugin::{Action, Confirm, Field, Method, Plugin, Query, Response, TabRow};
-
-const INTERVAL: Duration = Duration::from_secs(10);
 
 /// 正在改的那一個
 struct Edit {
@@ -175,10 +172,6 @@ impl Memory {
 }
 
 impl Plugin for Memory {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());

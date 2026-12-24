@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::time::Duration;
 
 use jiff::Timestamp;
 
@@ -14,7 +13,6 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_plugin::{Action, Method, Plugin, Prompt, Query, Response, TabRow};
 
-const INTERVAL: Duration = Duration::from_secs(5);
 /// 展開時顯示輸出的最後幾行
 const TAIL: usize = 15;
 
@@ -198,10 +196,6 @@ impl Queue {
 }
 
 impl Plugin for Queue {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());

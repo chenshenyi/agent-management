@@ -12,7 +12,6 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -27,7 +26,6 @@ use am_explorer::search::{self, FileMatches, Query};
 use am_explorer::template;
 use am_plugin::{Confirm, Method, Open, Plugin, Query as Request, Response};
 
-const INTERVAL: Duration = Duration::from_secs(60);
 /// 預覽最多列幾個檔案
 const LISTED: usize = 30;
 const FILE: &str = "search.json";
@@ -326,10 +324,6 @@ impl Search {
 }
 
 impl Plugin for Search {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Request) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());

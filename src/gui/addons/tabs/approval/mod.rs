@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::Duration;
 
 use crate::actions::worktree::device::{self, card_platform};
 use crate::actions::{Context, approval, inspect};
@@ -23,7 +22,6 @@ use card::Extras;
 use filter::Filter;
 use form::Form;
 
-const INTERVAL: Duration = Duration::from_secs(5);
 pub struct Approvals {
     context: Context,
     filter: Filter,
@@ -256,10 +254,6 @@ impl Approvals {
 }
 
 impl Plugin for Approvals {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());

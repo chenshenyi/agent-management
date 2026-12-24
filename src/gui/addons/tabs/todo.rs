@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::time::Duration;
 
 use crate::actions::{Context, todo};
 use am_core::locale::tr;
@@ -10,9 +9,6 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_plugin::{Action, Method, Plugin, Query, Response, TabRow};
 use am_todo::{Item, Kind, View, outline, visible};
-
-/// 待辦在狀態列與卡片上沒有東西，間隔只影響分頁開著時的重讀
-const INTERVAL: Duration = Duration::from_secs(5);
 
 pub struct Todo {
     context: Context,
@@ -157,10 +153,6 @@ impl Todo {
 }
 
 impl Plugin for Todo {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());

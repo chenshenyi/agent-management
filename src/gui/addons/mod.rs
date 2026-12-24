@@ -15,7 +15,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Instant, SystemTime};
 
 use slint::{ComponentHandle as _, SharedString};
 
@@ -39,8 +39,8 @@ pub struct ChipText {
 enum Done {
     /// plugin 的回答
     Answer(String, Method, Box<Result<Response, String>>),
-    /// 分頁的回答；帶世代編號
-    Tab(String, u64, Duration, Box<Result<Response, String>>),
+    /// 分頁的回答
+    Tab(tab::Asked, Box<Result<Response, String>>),
     /// 市集操作或安裝做完：給使用者看的一句話
     Changed(Result<String, String>),
     /// 語言掃描，或照它的結果安裝、解除安裝
@@ -321,7 +321,7 @@ pub fn apply(gui: &Gui) {
                 gui.addons.busy.borrow_mut().remove(&(name.clone(), method));
                 answered(gui, name, method, *answer);
             }
-            Done::Tab(name, token, spent, answer) => tab::answered(gui, &name, token, spent, *answer),
+            Done::Tab(asked, answer) => tab::answered(gui, asked, *answer),
             Done::Changed(outcome) => {
                 gui.addons.working.set(false);
                 gui.addons.asked.borrow_mut().clear();

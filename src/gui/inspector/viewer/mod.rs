@@ -24,6 +24,7 @@ use super::{Load, PAGE_VIEWER, load, with_window};
 use crate::actions::inspect;
 use crate::actions::session::open;
 use am_core::locale::tr;
+use am_core::problem::Outcome;
 use am_core::trf;
 use am_diff::{Kind, Line};
 
@@ -44,11 +45,21 @@ pub struct Content {
     target: i32,
     /// 看的是還在跑的背景任務，要定時重讀
     live: bool,
+    /// 讀好過了；還沒讀好時重讀等於重新打開
+    loaded: bool,
 }
 
 impl Default for Content {
     fn default() -> Self {
-        Self { lines: Vec::new(), colors: Vec::new(), collapsed: BTreeSet::new(), columns: 100, target: 0, live: false }
+        Self {
+            lines: Vec::new(),
+            colors: Vec::new(),
+            collapsed: BTreeSet::new(),
+            columns: 100,
+            target: 0,
+            live: false,
+            loaded: false,
+        }
     }
 }
 
@@ -173,8 +184,9 @@ fn single(gui: &Gui) -> bool {
     on
 }
 
-/// 內容讀好了：放上畫面；看 commit 時一併填作者、時間、訊息
-fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture, task }: Loaded) {
+/// 內容讀好了：放上畫面；看 commit 時一併填作者、時間、訊息。`fresh` 是剛打開，要捲到指定的行；
+/// 重讀時捲動位置與收合的檔案照舊
+fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture, task }: Loaded, fresh: bool) {
     if let Some(shown) = task {
         return task::put(gui, lines, shown);
     }
@@ -184,8 +196,9 @@ fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture, task }: Loaded)
         let mut state = gui.inspector.borrow_mut();
         state.view.lines = lines;
         state.view.colors = colors;
+        state.view.loaded = true;
     }
-    if single(gui) {
+    if fresh && single(gui) {
         collapse_to(gui, None);
     }
     with_window(gui, |_, inspector| {
@@ -210,12 +223,24 @@ fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture, task }: Loaded)
                 inspector.set_view_title(info.message.lines().next().unwrap_or("commit").into());
             }
         }
+        if picture.is_none() {
+            picture::clear(inspector);
+        }
         let note = picture.map(|one| picture::show(inspector, one));
         inspector
             .set_view_note(note.unwrap_or_else(|| if empty { tr("No content").into() } else { SharedString::new() }));
     });
     render(gui);
-    with_window(gui, |_, inspector| inspector.set_view_loaded(inspector.get_view_loaded().wrapping_add(1)));
+    if fresh {
+        with_window(gui, |_, inspector| inspector.set_view_loaded(inspector.get_view_loaded().wrapping_add(1)));
+    }
+}
+
+/// 在背景讀 `source`
+fn fetch(gui: &Gui, source: Source, then: impl FnOnce(&Gui, Outcome<Loaded>) + Send + 'static) {
+    let target = gui.inspector.borrow().target.clone();
+    let (languages, context) = (current_languages(gui), gui.context.borrow().clone());
+    load(gui, Load::View, move || read(&source, target.as_ref(), &languages, &context), then);
 }
 
 /// 啟用中的語言與現在的顏色（視窗不在了就是空的）
@@ -262,7 +287,6 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
     let is_task = matches!(source, Source::Task { .. });
     let openable = matches!(source, Source::File(_) | Source::Diff { .. });
     let is_diff = !is_task && !matches!(source, Source::File(_));
-    let target = gui.inspector.borrow().target.clone();
     {
         let mut state = gui.inspector.borrow_mut();
         state.viewing = Some(source.clone());
@@ -270,6 +294,7 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         state.view.collapsed.clear();
         state.view.target = line;
         state.view.live = false;
+        state.view.loaded = false;
     }
     with_window(gui, |window, inspector| {
         inspector.set_view_title(title);
@@ -286,19 +311,12 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         window.set_page(PAGE_VIEWER);
     });
     comments::reload(gui);
-    let languages = current_languages(gui);
-    let context = gui.context.borrow().clone();
-    load(
-        gui,
-        Load::View,
-        move || read(&source, target.as_ref(), &languages, &context),
-        move |done, outcome| match outcome {
-            Ok(loaded) => show_loaded(done, loaded),
-            Err(problem) => {
-                with_window(done, |_, inspector| inspector.set_view_note(problem.to_string().into()));
-            }
-        },
-    );
+    fetch(gui, source, |done, outcome| match outcome {
+        Ok(loaded) => show_loaded(done, loaded, true),
+        Err(problem) => {
+            with_window(done, |_, inspector| inspector.set_view_note(problem.to_string().into()));
+        }
+    });
 }
 
 /// 放進剪貼簿
@@ -383,11 +401,34 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     });
 }
 
-/// 暫存或 commit 之後，開著的 diff 重讀
+/// 磁碟上的檔案或暫存的東西變了：開著的檔案或 diff 重讀，停在原本的地方
 pub fn reload(gui: &Gui) {
-    let viewing = gui.inspector.borrow().viewing.clone();
+    let (viewing, loaded, line) = {
+        let state = gui.inspector.borrow();
+        (state.viewing.clone(), state.view.loaded, state.view.target)
+    };
     let shown = gui.window.upgrade().is_some_and(|window| window.get_page() == PAGE_VIEWER);
-    if shown && let Some(source @ Source::Diff { .. }) = viewing {
-        open(gui, source, 0);
+    let Some(source @ (Source::File(_) | Source::Diff { .. })) = viewing.filter(|_| shown) else {
+        return;
+    };
+    if !loaded {
+        return open(gui, source, line);
     }
+    fetch(gui, source, |done, outcome| match outcome {
+        Ok(loaded) => show_loaded(done, loaded, false),
+        Err(problem) => {
+            // 例如檔案被刪了：不留著已經不在的內容
+            {
+                let view = &mut done.inspector.borrow_mut().view;
+                view.lines.clear();
+                view.colors.clear();
+                view.loaded = false;
+            }
+            with_window(done, |_, inspector| {
+                picture::clear(inspector);
+                inspector.set_view_note(problem.to_string().into());
+            });
+            render(done);
+        }
+    });
 }
