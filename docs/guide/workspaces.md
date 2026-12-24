@@ -97,7 +97,7 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
 
 - 有 child worktree，或有 session 正在使用。
 - 資料夾裡面還放著別的 worktree，`--force` 也不行。只認得同一個 repo 的與匯入範圍裡的，其他 repo 手動開在裡面的認不出來。
-- 準備步驟的指令還在跑。
+- 準備步驟的指令還在跑，或 AI review 還沒做完。
 - 有未 commit 的改動。視窗裡不能移除，要用 `worktree rm <路徑> --apply --force`。
 
 ## 模擬器

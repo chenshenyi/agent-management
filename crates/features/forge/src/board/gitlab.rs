@@ -144,9 +144,9 @@ fn feedback(directory: &Path, value: &Value, request: &str, found: &mut Current,
 }
 
 pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
-    let found = list(directory, &format!("merge_requests?state=opened&per_page={LIMIT}"))?;
+    let requests = list(directory, &format!("merge_requests?state=opened&per_page={LIMIT}"))?;
     let mut board =
-        Board { branch: branch.to_owned(), requests: found.iter().map(listed).collect(), ..Board::default() };
+        Board { branch: branch.to_owned(), requests: requests.iter().map(listed).collect(), ..Board::default() };
     match list(directory, &format!("issues?state=opened&per_page={LIMIT}")) {
         Ok(found) => board.issues = found.iter().map(issue).collect(),
         Err(problem) => board.problems.push(problem),

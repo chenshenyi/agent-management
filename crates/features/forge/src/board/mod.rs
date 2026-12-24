@@ -43,7 +43,7 @@ impl Entry {
         match state {
             MrState::Open if author.is_empty() => Self { tone: "", ..self.marked(state) },
             MrState::Open => Self { note: author, ..self },
-            _ => self.marked(state),
+            MrState::Draft | MrState::Merged | MrState::Closed => self.marked(state),
         }
     }
 }

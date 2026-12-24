@@ -310,6 +310,26 @@ pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outco
     remove_known(context, path, (&snapshot(context)?, &context.store.list()?), apply, force)
 }
 
+/// 還有東西在裡面跑就不移除：session、準備步驟、AI review
+fn refuse_busy(context: &Context, path: &Path, inside: &[&Session]) -> Outcome {
+    for one in inside {
+        if context.store.holder(&one.id)?.is_some() {
+            return Err(Problem::Refused(trf!("Session “{title}” is still using this worktree", title = one.title)));
+        }
+    }
+    if prepare::running(context, path) {
+        return Err(Problem::Refused(
+            tr("The setup command is still running in this worktree; wait for it or stop it first").to_owned(),
+        ));
+    }
+    if ai::running(context, path) {
+        return Err(Problem::Refused(
+            tr("An AI review is still running in this worktree; wait for it or stop it first").to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 /// 剛掃描過的，與全部的 session
 type Known<'read> = (&'read Snapshot, &'read [Session]);
 
@@ -349,21 +369,7 @@ fn remove_known(
         )));
     }
     let inside: Vec<&Session> = sessions.iter().filter(|session| session.directory.starts_with(&path)).collect();
-    for one in &inside {
-        if context.store.holder(&one.id)?.is_some() {
-            return Err(Problem::Refused(trf!("Session “{title}” is still using this worktree", title = one.title)));
-        }
-    }
-    if prepare::running(context, &path) {
-        return Err(Problem::Refused(
-            tr("The setup command is still running in this worktree; wait for it or stop it first").to_owned(),
-        ));
-    }
-    if ai::running(context, &path) {
-        return Err(Problem::Refused(
-            tr("An AI review is still running in this worktree; wait for it or stop it first").to_owned(),
-        ));
-    }
+    refuse_busy(context, &path, &inside)?;
     let leftovers = am_git::leftovers(&path)?;
     let dirty = !leftovers.changes.is_empty();
     let mut lines = vec![trf!("Remove worktree {path} (the branch stays)", path = path.display())];

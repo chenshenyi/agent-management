@@ -151,10 +151,10 @@ pub fn begin(context: &Context, id: &str) -> Outcome<Item> {
 fn hand_over(context: &Context, item: &Item) -> Outcome<String> {
     let Content { title, body, .. } = &item.content;
     let text = trf!("The user approved this proposal. Please start working on it.\n\n# {title}\n\n{body}", title, body);
-    match origin(context, item)? {
-        Some(origin) => session::deliver_to(context, &origin, &text),
-        None => session::deliver(context, &item.directory, title, &text, Receiver::New),
-    }
+    let Some(origin) = origin(context, item)? else {
+        return session::deliver(context, &item.directory, title, &text, Receiver::New);
+    };
+    session::deliver_to(context, &origin, &text)
 }
 
 fn origin(context: &Context, item: &Item) -> Outcome<Option<Session>> {
