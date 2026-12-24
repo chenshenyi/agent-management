@@ -165,4 +165,8 @@
 - 2026-12-24（claude 2.1.356，暫存的 HOME）：互動模式的信任提示預設停在「No, exit」，直接按 Enter 就結束，不建立對話；
   選「Yes」後照常開始，並送出命令列帶的第一句話。
 
+- 2026-12-24（macOS 27）：「檔案與檔案夾」的授權看是哪個 App 開的：從「終端機」跑的 `attach` 與 claude 用的是終端機的授權，不是本程式的。
+  還沒回答時 `open()` 卡在系統裡（只有 `stat` 不會）；kernel 紀錄有 `watchdog expired for approval entry … kTCCServiceSystemPolicyDocumentsFolder, pid …`
+  （`/usr/bin/log show`，zsh 的 `log` 是內建指令）。從本程式開出來的測試行程用本程式的授權，重現不了。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。
