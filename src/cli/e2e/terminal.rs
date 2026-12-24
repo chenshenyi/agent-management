@@ -57,6 +57,50 @@ impl Stage {
         self.root.path().join("data/agent-management/sessions").join(&self.id).join("pending.txt")
     }
 
+    fn queued(&self) -> (Vec<String>, bool) {
+        let found = json(self.root.path(), &["queue", &self.id, "--json"]);
+        let prompts = found["queued"].as_array().unwrap().iter().map(|one| one["prompt"].as_str().unwrap().to_owned());
+        (prompts.collect(), found["held"] == true)
+    }
+
+    /// 終端機要帶的那一則：在佇列最前面，暫停中
+    fn hand(&self, prompt: &str) {
+        let data = self.pending().with_file_name("queue.json");
+        let existing = fs::read(&data).map_or_else(|_| Vec::new(), |found| serde_json::from_slice(&found).unwrap());
+        let mut queue: Vec<serde_json::Value> = existing;
+        queue.insert(0, serde_json::json!({ "prompt": prompt }));
+        fs::write(data, serde_json::to_vec(&queue).unwrap()).unwrap();
+        fs::write(self.pending().with_file_name("queue.held"), "").unwrap();
+        fs::write(self.pending(), prompt).unwrap();
+    }
+
+    /// 在前景跑 `attach` 到結束，回傳它說的
+    fn attach(&self) -> String {
+        let output = command(self.root.path()).args(["attach", &self.id]).stdin(Stdio::null()).output().unwrap();
+        assert!(output.status.success());
+        String::from_utf8_lossy(&output.stderr).into_owned()
+    }
+
+    /// 對話紀錄裡使用者說的話
+    fn said(&self) -> Vec<String> {
+        let text = fs::read_to_string(self.alive().with_extension("")).unwrap_or_default();
+        let entries = text.lines().map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap());
+        entries
+            .filter(|one| one["type"] == "user")
+            .map(|one| one["message"]["content"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    fn wait_for(&self, done: impl Fn() -> bool) {
+        for _ in 0..200 {
+            if done() {
+                return;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        panic!("{}: {:?} {:?}", self.state(), self.queued(), self.said());
+    }
+
     fn alive(&self) -> PathBuf {
         self.root.path().join("claude/projects/x").join(format!("{}.jsonl.alive", self.id))
     }
@@ -68,7 +112,7 @@ impl Stage {
     /// 開終端機，等 claude 起來
     fn open(&self, prompt: &str) -> Child {
         if !prompt.is_empty() {
-            fs::write(self.pending(), prompt).unwrap();
+            self.hand(prompt);
         }
         let mut attach = command(self.root.path());
         attach.args(["attach", &self.id]).process_group(0).stdin(Stdio::null()).stdout(Stdio::null());
@@ -111,6 +155,7 @@ fn closing_the_window_leaves_the_session_ready() {
         // 鎖放開時 claude 已經結束、那句話不會再送一次、狀態說得出停在哪裡
         assert!(!stage.alive().exists(), "{prompt}: claude is still there");
         assert!(!stage.pending().exists(), "{prompt}");
+        assert_eq!(stage.queued(), (Vec::new(), false), "{prompt}");
         assert_eq!(stage.state(), expected);
         stage.send();
         attach.wait().unwrap();
@@ -121,19 +166,16 @@ fn closing_the_window_leaves_the_session_ready() {
 #[test]
 fn leaving_before_the_conversation_starts_keeps_the_task_and_says_so() {
     let stage = Stage::new();
-    let attach = || {
-        let output = command(stage.root.path()).args(["attach", &stage.id]).stdin(Stdio::null()).output().unwrap();
-        assert!(output.status.success());
-        String::from_utf8_lossy(&output.stderr).into_owned()
-    };
+    // 舊版只寫這個檔
     fs::write(stage.pending(), "leave").unwrap();
     for _ in 0..2 {
-        let said = attach();
+        let said = stage.attach();
         assert!(said.contains("The task was not sent"), "{said}");
         assert_eq!(fs::read_to_string(stage.pending()).unwrap(), "leave");
+        assert_eq!(stage.queued(), (vec!["leave".to_owned()], true));
     }
     // 視窗關掉、從這裡結束的不是它自己離開，不說
-    fs::write(stage.pending(), "wait").unwrap();
+    stage.hand("wait");
     let mut open = command(stage.root.path());
     let open = open.args(["attach", &stage.id]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     let child = open.spawn().unwrap();
@@ -232,4 +274,68 @@ fn the_queue_waits_for_confirmation_after_a_takeover() {
         thread::sleep(Duration::from_millis(50));
     }
     panic!("the queue was not sent: {}", text());
+}
+
+/// 已經有對話的 session，終端機沒收到那一則就關了：留在佇列，之後送別的也不會掉，確認之後只送一次
+#[test]
+fn a_task_the_terminal_did_not_take_stays_in_the_queue() {
+    let stage = Stage::new();
+    let root = stage.root.path();
+    stage.send();
+    stage.hand("leave");
+    assert!(stage.attach().contains("The task was not sent"));
+    assert_eq!(stage.queued(), (vec!["leave".to_owned()], true));
+    assert!(run(root, &["send", &stage.id, "another"]).status.success());
+    stage.wait_for(|| stage.said() == ["next", "another"] && stage.state() == "done");
+    assert_eq!(stage.queued(), (vec!["leave".to_owned()], true));
+    assert!(run(root, &["queue", &stage.id, "--run"]).status.success());
+    stage.wait_for(|| stage.said() == ["next", "another", "leave"] && stage.state() == "done");
+    assert_eq!(stage.queued(), (Vec::new(), false));
+    // 拿掉的不會再帶上
+    stage.hand("done");
+    assert!(run(root, &["queue", &stage.id, "--remove", "1"]).status.success());
+    let mut attach = stage.open("");
+    assert!(run(root, &["stop", &stage.id]).status.success());
+    attach.wait().unwrap();
+    assert_eq!(stage.said().len(), 3);
+}
+
+/// 送到了：佇列空了也不再暫停，之後執行中排的照樣自己送出
+#[test]
+fn a_delivered_task_does_not_leave_the_queue_on_hold() {
+    let stage = Stage::new();
+    let root = stage.root.path();
+    let mut attach = stage.open("done");
+    assert!(run(root, &["stop", &stage.id]).status.success());
+    attach.wait().unwrap();
+    assert_eq!((stage.said(), stage.queued()), (vec!["done".to_owned()], (Vec::new(), false)));
+    fs::write(stage.pending().with_file_name("queue.json"), r#"[{"prompt":"later"}]"#).unwrap();
+    assert!(run(root, &["send", &stage.id, "next"]).status.success());
+    stage.wait_for(|| stage.said().len() == 3 && stage.state() == "done");
+    assert_eq!(stage.said(), ["done", "later", "next"]);
+}
+
+/// 被拒絕的動作要到終端機確認：請 claude 再試一次的那句不進佇列；沒送到時提醒還在，使用者留著的那則也還在
+#[test]
+fn denied_actions_are_retried_in_the_terminal_without_touching_the_queue() {
+    let stage = Stage::new();
+    let root = stage.root.path();
+    assert!(run(root, &["config", "set", "claude.when_denied", "terminal"]).status.success());
+    let exit = root.join("state/agent-management/sessions").join(&stage.id).join("exit.json");
+    stage.hand("mine");
+    fs::write(&exit, r#"{"code":0,"denied":["leave"]}"#).unwrap();
+    let program = root.join("claude-fake");
+    let working = fs::read_to_string(&program).unwrap();
+    // 信任提示選了離開
+    fs::write(&program, "#!/bin/sh\nexit 0\n").unwrap();
+    stage.attach();
+    assert_eq!(stage.state(), "needs_approval");
+    assert_eq!(stage.queued(), (vec!["mine".to_owned()], true));
+    fs::write(&program, working.replace("case \"$last\" in", "case \"$last\" in *'- leave'*) ask retried; reply;;"))
+        .unwrap();
+    let mut attach = stage.open("");
+    assert!(run(root, &["stop", &stage.id]).status.success());
+    attach.wait().unwrap();
+    assert_eq!((stage.said(), stage.state()), (vec!["retried".to_owned()], "done".to_owned()));
+    assert_eq!(stage.queued(), (vec!["mine".to_owned()], true));
 }

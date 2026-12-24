@@ -275,7 +275,11 @@ fn nothing_is_made_before_the_terminal_is_allowed() {
     stage.settle();
     assert!(opened.exists() && stage.trusted());
     let context = stage.gui.context.borrow();
-    assert_eq!(context.store.pending(&made().first().unwrap().id).as_deref(), Some("do it"));
+    let made = made().remove(0);
+    assert_eq!(context.store.pending(&made.id).as_deref(), Some("do it"));
+    // 終端機沒收到時還在清單裡
+    let left = session::queue::listing(&context, &made).unwrap();
+    assert!(left.held && left.queued.first().is_some_and(|one| one.prompt == "do it"));
 }
 
 #[test]

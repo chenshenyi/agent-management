@@ -245,8 +245,12 @@ export component DetailPane inherits Rectangle {
             clicked => { root.carry-on(); }
         }
 
+        if root.detail.queue-carried: Caption {
+            text: @tr("The terminal was given one of the queued messages. It leaves this list once it is in the conversation.");
+        }
+
         if root.detail.queue-held && !root.sending: Notice {
-            text: @tr("The queued messages are on hold because you took over in a terminal. Reorder, edit or remove them; nothing is sent until you confirm.");
+            text: @tr("The queued messages are on hold because you took over in a terminal, or the terminal did not take the first one. Reorder, edit or remove them; nothing is sent until you confirm.");
             action: @tr("Send in this order");
             clicked => { root.release-queue(); }
         }

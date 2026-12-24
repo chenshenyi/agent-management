@@ -217,50 +217,30 @@ pub fn dispatch(context: &Context, session: &Session, prompt: &str, attachments:
     queue::submit(context, session, message)
 }
 
-/// 送出一則：信任過的資料夾在背景執行，否則在終端機開。會拒絕的先看完才動手，拒絕時什麼都沒改
-fn send_now(context: &Context, session: &Session, prompt: &str, attachments: &[PathBuf]) -> Outcome<Launch> {
-    let files = checked_attachments(attachments)?;
-    let words = claude::with_attachments(prompt, &files);
-    let background = trusted(context, &session.directory);
-    if background {
-        run::ready(context, session)?;
-    } else {
-        open::ready(context, session, false)?;
-    }
-    let directories: Vec<PathBuf> = files.iter().filter_map(|file| file.parent().map(Path::to_path_buf)).collect();
-    context.store.set_access(&session.id, &directories)?;
-    super::snapshot::take(context, session, prompt);
+/// 還沒有標題的換成任務的第一行
+fn retitle(context: &Context, session: &Session, prompt: &str) -> Outcome {
     if [UNTITLED.tr(), UNTITLED.source()].contains(&session.title.as_str())
         && let Some(title) = first_line(prompt)
     {
         context.store.save(&Session { title, ..session.clone() })?;
     }
-    if background {
-        run::start(context, session, &words)?;
-        return Ok(Launch::Background);
-    }
-    hand_over(context, session, &words)?;
-    Ok(Launch::Untrusted)
+    Ok(())
 }
 
-/// 開終端機並讓它帶上 `words`；先過了 [`open::ready`]
-fn hand_over(context: &Context, session: &Session, words: &str) -> Outcome {
-    context.store.clear_outcome(&session.id)?;
-    context.store.set_pending(&session.id, Some(words))?;
-    open::start(context, session)
+/// 在背景送出一則。會拒絕的先看完才動手，拒絕時什麼都沒改
+fn send_now(context: &Context, session: &Session, message: &Queued) -> Outcome {
+    let files = checked_attachments(&message.attachments)?;
+    run::ready(context, session)?;
+    let directories: Vec<PathBuf> = files.iter().filter_map(|file| file.parent().map(Path::to_path_buf)).collect();
+    context.store.set_access(&session.id, &directories)?;
+    super::snapshot::take(context, session, &message.prompt);
+    retitle(context, session, &message.prompt)?;
+    run::start(context, session, &claude::with_attachments(&message.prompt, &files))
 }
 
 /// 直接在終端機開；`prompt` 有內容就當第一句話，`attachments` 接在後面
 pub fn view(context: &Context, session: &Session, prompt: &str, attachments: &[PathBuf]) -> Outcome<Launch> {
-    let words = claude::with_attachments(prompt, &checked_attachments(attachments)?);
-    if words.trim().is_empty() {
-        open::open(context, session, false)?;
-    } else {
-        open::ready(context, session, false)?;
-        super::snapshot::take(context, session, prompt);
-        hand_over(context, session, &words)?;
-    }
-    Ok(Launch::Terminal)
+    queue::view(context, session, Queued { prompt: prompt.to_owned(), attachments: checked_attachments(attachments)? })
 }
 
 /// 刪掉 session 的狀態與回報；工作目錄與 Claude Code 的對話記錄保留
@@ -280,6 +260,7 @@ mod tests {
     use std::fs::{self, Permissions};
     use std::os::unix::fs::PermissionsExt as _;
     use std::process::Command;
+    use std::slice;
 
     use super::{allowed, create, dispatch, first_line, view};
     use crate::actions::Context;
@@ -314,7 +295,7 @@ mod tests {
 
         let refused = |terminal: bool, reason: &str| {
             let act = if terminal { view } else { dispatch };
-            let said = act(&context, &made, "do it", &[attached.clone()]).unwrap_err().to_string();
+            let said = act(&context, &made, "do it", slice::from_ref(&attached)).unwrap_err().to_string();
             assert!(said.contains(reason), "{said}");
             let top = am_git::toplevel(&work).unwrap();
             assert_eq!(snapshot::list(&top, &made.id).unwrap().len(), 0, "{reason}");

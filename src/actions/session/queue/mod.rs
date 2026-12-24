@@ -1,11 +1,13 @@
 //! 排隊：背景執行中送的訊息先記下來，由執行中的行程在這一輪做完後接著送。
 
+mod carried;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 use std::slice;
 
-use super::{Launch, checked_attachments, send_now};
+use super::{Launch, checked_attachments, open, send_now, trusted};
 use crate::actions::commands;
 use crate::actions::{Context, snapshot};
 use crate::model::session::Mode;
@@ -14,15 +16,18 @@ use crate::model::session::claude;
 use crate::model::session::queue::{self, Queued};
 use crate::model::session::store::PROMPT;
 use am_core::locale::tr;
+use am_core::lock::Held;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
+pub use carried::{Listing, listing};
+pub(super) use carried::{begin, delivered, hand_over, retry, take_over};
+
 /// 背景執行中就排隊；閒置但還有排著的（上一輪失敗或被停掉）就接在後面，先送最前面的。
-/// 佇列暫停中（在終端機接手過）就只送這一則，排著的不動
+/// 佇列暫停中（在終端機接手過，或有一則終端機還沒收到）就只送這一則，排著的不動
 pub(super) fn submit(context: &Context, session: &Session, message: Queued) -> Outcome<Launch> {
     let store = &context.store;
-    let _lock = queue::lock(&context.store, &session.id)?;
-    let mut queue = queue::load(store, &session.id)?;
+    let (lock, mut queue) = begin(store, &session.id)?;
     let holder = store.holder(&session.id)?.map(|holder| holder.mode);
     if holder == Some(Mode::Headless) {
         queue.push(message);
@@ -32,43 +37,55 @@ pub(super) fn submit(context: &Context, session: &Session, message: Queued) -> O
     // 有計畫等著看時送的是對計畫的回應，排著的等它定案
     let planned = store.exit(&session.id)?.is_some_and(|one| one.planned);
     if queue.is_empty() || planned || queue::held(store, &session.id) {
-        return send_now(context, session, &message.prompt, &message.attachments);
+        if trusted(context, &session.directory) {
+            send_now(context, session, &message)?;
+            return Ok(Launch::Background);
+        }
+        hand_over(context, session, lock, queue, message)?;
+        return Ok(Launch::Untrusted);
     }
     // 送出成功才寫回：送不出去時呼叫端會保留這則訊息，寫進佇列的話就重複了
     queue.push(message);
-    send_head(context, session, queue)
+    send_head(context, session, lock, queue)
 }
 
-/// 送出最前面的一則；送不出去就留在佇列裡
-fn send_head(context: &Context, session: &Session, mut queue: Vec<Queued>) -> Outcome<Launch> {
-    if queue.is_empty() {
-        return Err(Problem::Refused(tr("No queued messages").to_owned()));
+/// 送出最前面的一則；送不出去、改由終端機帶的都留在佇列裡
+fn send_head(context: &Context, session: &Session, lock: Held, mut queue: Vec<Queued>) -> Outcome<Launch> {
+    let head = queue.first().cloned().ok_or_else(|| Problem::Refused(tr("No queued messages").to_owned()))?;
+    if !trusted(context, &session.directory) {
+        hand_over(context, session, lock, queue, head)?;
+        return Ok(Launch::Untrusted);
     }
-    let head = queue.remove(0);
-    let launch = send_now(context, session, &head.prompt, &head.attachments)?;
-    queue::save(&context.store, &session.id, &queue)?;
-    queue::hold(&context.store, &session.id, false)?;
-    Ok(launch)
+    send_now(context, session, &head)?;
+    queue.remove(0);
+    carried::save(&context.store, &session.id, &queue)?;
+    carried::release(&context.store, &session.id)?;
+    Ok(Launch::Background)
 }
 
-/// 終端機接手了：排著的先暫停，使用者確認（[`resume`]）才送
-pub(super) fn pause(context: &Context, session: &Session) -> Outcome {
-    let _lock = queue::lock(&context.store, &session.id)?;
-    queue::hold(&context.store, &session.id, true)
+/// 直接在終端機開，`message` 當第一句話；沒有內容就只是打開
+pub(super) fn view(context: &Context, session: &Session, message: Queued) -> Outcome<Launch> {
+    if message.prompt.trim().is_empty() && message.attachments.is_empty() {
+        open::open(context, session, false)?;
+    } else {
+        let (lock, queue) = begin(&context.store, &session.id)?;
+        hand_over(context, session, lock, queue, message)?;
+    }
+    Ok(Launch::Terminal)
 }
 
 /// 照現在的順序接著送排隊中的訊息，暫停中的放行；背景執行中就等這一輪做完
 pub fn resume(context: &Context, session: &Session) -> Outcome<Launch> {
-    let _lock = queue::lock(&context.store, &session.id)?;
+    let (lock, queue) = begin(&context.store, &session.id)?;
     let holder = context.store.holder(&session.id)?.map(|holder| holder.mode);
     if holder == Some(Mode::Headless) && queue::held(&context.store, &session.id) {
-        queue::hold(&context.store, &session.id, false)?;
+        carried::release(&context.store, &session.id)?;
         return Ok(Launch::Queued);
     }
     if holder.is_some() {
         return Err(Problem::Refused(tr("This session is in use").to_owned()));
     }
-    send_head(context, session, queue::load(&context.store, &session.id)?)
+    send_head(context, session, lock, queue)
 }
 
 /// 指到佇列裡的一則
@@ -123,9 +140,8 @@ fn split(queue: Vec<Queued>, picked: &BTreeSet<usize>) -> (Vec<Queued>, Vec<Queu
 
 /// 持有佇列鎖改一次；`change` 失敗時什麼都沒改
 fn change(context: &Context, session: &Session, change: impl FnOnce(Vec<Queued>) -> Outcome<Vec<Queued>>) -> Outcome {
-    let _lock = queue::lock(&context.store, &session.id)?;
-    let queue = change(queue::load(&context.store, &session.id)?)?;
-    queue::save(&context.store, &session.id, &queue)
+    let (_lock, queue) = begin(&context.store, &session.id)?;
+    carried::save(&context.store, &session.id, &change(queue)?)
 }
 
 /// 拿掉這幾則
@@ -205,7 +221,7 @@ pub(super) fn prepare_next(context: &Context, session: &Session) -> Outcome<bool
     let prompt_file = store.data_directory(&session.id).join(PROMPT);
     fs::write(&prompt_file, claude::with_attachments(&next.prompt, &files))
         .map_err(|error| Problem::io(tr("write"), &prompt_file, &error))?;
-    queue::save(store, &session.id, &queue)?;
+    carried::save(store, &session.id, &queue)?;
     Ok(true)
 }
 
@@ -219,14 +235,14 @@ mod tests {
     use crate::model::session::Session;
     use crate::model::session::queue::{self, Queued};
 
-    struct Bench {
+    pub(in super::super) struct Bench {
         _root: tempfile::TempDir,
-        context: Context,
-        session: Session,
+        pub(in super::super) context: Context,
+        pub(in super::super) session: Session,
     }
 
     impl Bench {
-        fn new() -> Self {
+        pub(in super::super) fn new() -> Self {
             let root = tempfile::tempdir().unwrap();
             let context = Context::at(root.path());
             let directory = root.path().join("work");
@@ -236,13 +252,13 @@ mod tests {
         }
 
         /// 每個字一則
-        fn fill(&self, prompts: &str) {
+        pub(in super::super) fn fill(&self, prompts: &str) {
             let queued = |one: char| Queued { prompt: one.to_string(), attachments: Vec::new() };
             let all: Vec<Queued> = prompts.chars().map(queued).collect();
             queue::save(&self.context.store, &self.session.id, &all).unwrap();
         }
 
-        fn prompts(&self) -> Vec<String> {
+        pub(in super::super) fn prompts(&self) -> Vec<String> {
             let all = queue::load(&self.context.store, &self.session.id).unwrap();
             all.into_iter().map(|one| one.prompt).collect()
         }

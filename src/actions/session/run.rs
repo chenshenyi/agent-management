@@ -70,8 +70,6 @@ pub(super) fn start(context: &Context, session: &Session, prompt: &str) -> Outco
     let reaper = thread::spawn(move || child.wait());
     for _ in 0..WAIT_ATTEMPTS {
         if store.holder(&session.id)?.is_some() || store.exit(&session.id)?.is_some() {
-            // 信任提示選了離開而留下的那句：已經改在這裡做，下次開終端機不能再送一次
-            store.set_pending(&session.id, None)?;
             return Ok(());
         }
         if reaper.is_finished() {
@@ -124,11 +122,7 @@ pub fn execute(context: &Context, id: &str) -> Outcome {
         break (result, denied);
     };
     if !denied.is_empty() && config::config_for(context, &session.directory).claude.when_denied == "terminal" {
-        let prompt = trf!(
-            "While running in the background just now, these actions were denied because they need permission:\n- {denied}\nPlease try again; I will confirm them here.",
-            denied = denied.join("\n- ")
-        );
-        context.store.set_pending(&session.id, Some(&prompt))?;
+        // 請 claude 再試一次的那句由 `attach` 照 `exit.json` 產生
         super::open::open(context, &session, false)?;
     }
     result.map(drop)
