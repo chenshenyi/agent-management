@@ -60,7 +60,7 @@ fn end_terminal(context: &Context, session: &Session, pid: &str) -> Outcome {
     for _ in 0..WAIT_ATTEMPTS.saturating_mul(2) {
         if context.store.holder(&session.id)?.is_none() {
             // 更新前開的終端機不會收尾，claude 可能還在；這時說清楚，不讓兩邊同時寫
-            return super::past::ensure_idle(context, &session.id);
+            return super::past::ensure_idle(context, &session.directory, &session.id);
         }
         thread::sleep(WAIT_STEP);
     }
@@ -69,6 +69,12 @@ fn end_terminal(context: &Context, session: &Session, pid: &str) -> Outcome {
 
 /// 開終端機接手。背景還在跑時拒絕，`stop_first` 為真則先停掉
 pub fn open(context: &Context, session: &Session, stop_first: bool) -> Outcome {
+    ready(context, session, stop_first)?;
+    start(context, session)
+}
+
+/// 能不能在終端機接手；不能就拒絕，還沒改任何東西
+pub(super) fn ready(context: &Context, session: &Session, stop_first: bool) -> Outcome {
     session.require_directory().map_err(Problem::Refused)?;
     match context.store.holder(&session.id)?.map(|holder| holder.mode) {
         Some(Mode::Terminal) => {
@@ -82,6 +88,11 @@ pub fn open(context: &Context, session: &Session, stop_first: bool) -> Outcome {
         Some(Mode::Headless) => stop(context, session)?,
         None => {}
     }
+    super::past::ensure_idle(context, &session.directory, &session.id)
+}
+
+/// 開終端機跑 `attach`；先過了 [`ready`]
+pub(super) fn start(context: &Context, session: &Session) -> Outcome {
     let script = context.store.cache_directory(&session.id)?.join(SCRIPT);
     fs::write(&script, script_text(&context.local, &executable()?, &session.id))
         .and_then(|()| fs::set_permissions(&script, Permissions::from_mode(0o700)))

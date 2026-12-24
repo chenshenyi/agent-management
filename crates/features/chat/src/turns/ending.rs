@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{flag, question, tagged, text_of};
+use super::{command, flag, hidden, question, tagged, text_of};
 
 /// 對話停在哪裡
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -50,29 +50,48 @@ fn follow(ending: &mut Ending, entry: &Value) {
     ending.unfinished = unfinished;
 }
 
-/// 整個紀錄檔走一遍；讀不到時當作沒有對話
+/// 紀錄檔裡使用者與 agent 的每一筆；讀不到時當作沒有對話
+fn entries(path: &Path) -> impl Iterator<Item = Value> {
+    let lines = File::open(path).into_iter().flat_map(|file| BufReader::new(file).split(b'\n').map_while(Result::ok));
+    lines.filter_map(|line| {
+        let line = String::from_utf8_lossy(&line);
+        let wanted = line.contains("\"type\":\"user\"") || line.contains("\"type\":\"assistant\"");
+        wanted.then(|| serde_json::from_str(&line).ok())?
+    })
+}
+
 #[must_use]
 pub fn ending(path: &Path) -> Ending {
     let mut found = Ending::default();
-    let Ok(file) = File::open(path) else {
-        return found;
-    };
-    for line in BufReader::new(file).split(b'\n').map_while(Result::ok) {
-        let line = String::from_utf8_lossy(&line);
-        if (line.contains("\"type\":\"user\"") || line.contains("\"type\":\"assistant\""))
-            && let Ok(entry) = serde_json::from_str::<Value>(&line)
-        {
-            follow(&mut found, &entry);
-        }
+    for entry in entries(path) {
+        follow(&mut found, &entry);
     }
     found
+}
+
+/// 是不是同一句話：指令寫回來時空白會不一樣
+#[must_use]
+pub fn same(left: &str, right: &str) -> bool {
+    left.split_whitespace().eq(right.split_whitespace())
+}
+
+/// 使用者說過幾次 `prompt`；前後比較就知道這次有沒有送到。命令列帶的第一句照原文存，`/` 指令存成標籤
+/// （2026-12-24，claude 2.1.356 實測）
+#[must_use]
+pub fn asked(path: &Path, prompt: &str) -> usize {
+    let said = |entry: &Value| {
+        let text = entry.get("message").and_then(|one| text_of(one.get("content")?)).unwrap_or_default();
+        same(&text, prompt) || command(&text).is_some_and(|one| same(&one, prompt))
+    };
+    let typed = |entry: &Value| entry.get("type").and_then(Value::as_str) == Some("user") && !hidden(entry);
+    entries(path).filter(|entry| typed(entry) && said(entry)).count()
 }
 
 #[cfg(test)]
 mod tests {
     use std::fs;
 
-    use super::{Ending, ending};
+    use super::{Ending, asked, ending};
 
     fn line(value: &serde_json::Value) -> String {
         value.to_string()
@@ -80,6 +99,47 @@ mod tests {
 
     fn user(content: &str) -> String {
         line(&serde_json::json!({"type": "user", "message": {"content": content}, "timestamp": "t"}))
+    }
+
+    #[test]
+    fn a_message_is_recognised_every_time_it_is_said() {
+        let command = |arguments: &str| {
+            user(&format!(
+                "<command-message>goal</command-message>\n<command-name>/goal</command-name>\n            <command-args>{arguments}</command-args>"
+            ))
+        };
+        let hidden = |name: &str, value: serde_json::Value| {
+            let mut entry: serde_json::Value = serde_json::from_str(&user("第一行\n第二行")).unwrap();
+            entry[name] = value;
+            line(&entry)
+        };
+        let result = serde_json::json!([{"type": "tool_result", "content": "第一行\n第二行"}]);
+        let lines = [
+            user("第一行\n第二行"),
+            hidden("isMeta", true.into()),
+            hidden("isSidechain", true.into()),
+            hidden("promptSource", "system".into()),
+            line(&serde_json::json!({"type": "user", "message": {"content": result}})),
+            hidden("promptSource", "typed".into()),
+            command("tests pass\nand lint"),
+            command("clear"),
+            user("<b>粗體</b> 開頭"),
+        ];
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("a.jsonl");
+        assert_eq!(asked(&path, "x"), 0);
+        fs::write(&path, lines.join("\n")).unwrap();
+        let cases = [
+            ("第一行\n第二行\n", 2),
+            ("第一行", 0),
+            ("/goal tests pass\nand lint", 1),
+            ("/goal clear", 1),
+            ("/goal", 0),
+            ("<b>粗體</b> 開頭", 1),
+        ];
+        for (prompt, times) in cases {
+            assert_eq!(asked(&path, prompt), times, "{prompt}");
+        }
     }
 
     #[test]

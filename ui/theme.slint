@@ -386,8 +386,10 @@ export struct Detail {
     notice: string,
     // 排隊中的訊息，先送的在前
     queued: [QueuedMessage],
-    // 在終端機接手過，排著的等確認才送
+    // 在終端機接手過，或有一則終端機還沒收到：排著的等確認才送
     queue-held: bool,
+    // 有一則正由終端機帶著，還沒確認進了對話
+    queue-carried: bool,
     // 背景執行正在等確認的動作與它的代號；沒有是空的
     ask: string,
     ask-id: string,

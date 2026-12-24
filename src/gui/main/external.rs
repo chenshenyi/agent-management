@@ -49,6 +49,7 @@ pub fn follow_files(gui: &Gui) {
         addons::forget(gui);
     }
     if now.config != before.config || now.plugins != before.plugins {
+        gui.completion.forget();
         let loaded = Config::load(&gui.context.borrow().local.config_file());
         match loaded {
             Ok(config) => {

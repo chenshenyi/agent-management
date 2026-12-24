@@ -11,7 +11,7 @@ use am_core::locale::tr;
 use am_core::trf;
 use serde_json::Value;
 
-pub use ending::{Ending, ending};
+pub use ending::{Ending, asked, ending, same};
 
 use crate::context;
 use crate::goal::{self, Goal};
@@ -54,14 +54,21 @@ pub(crate) fn tagged<'text>(text: &'text str, tag: &str) -> Option<&'text str> {
     rest.split_once(&format!("</{tag}>")).map(|(inside, _)| inside.trim())
 }
 
-/// 使用者打的訊息；系統塞進來的不算。斜線指令寫回 `/名稱 參數`
+/// 斜線指令在紀錄裡是標籤，寫回 `/名稱 參數`
+fn command(text: &str) -> Option<String> {
+    let name = tagged(text, "command-name")?;
+    let arguments = tagged(text, "command-args").unwrap_or_default();
+    Some(format!("{name} {arguments}").trim().to_owned())
+}
+
+/// 使用者打的訊息；系統塞進來的不算
 fn typed(text: &str) -> Option<String> {
     let text = text.trim();
-    if let Some(name) = tagged(text, "command-name") {
-        let arguments = tagged(text, "command-args").unwrap_or_default();
+    if let Some(command) = command(text) {
         // 沒有回覆的指令：查用量（本程式分支對話時也會留下一則）、清掉目標
-        let silent = name == "/context" || (name == goal::GOAL && arguments == goal::CLEAR);
-        return (!silent).then(|| format!("{name} {arguments}").trim().to_owned());
+        let silent = command.split_whitespace().next() == Some("/context")
+            || command.strip_prefix(goal::GOAL).is_some_and(|rest| rest.trim() == goal::CLEAR);
+        return (!silent).then_some(command);
     }
     let system = text.starts_with('<') || text.starts_with("Caveat:") || text.starts_with("[Request interrupted");
     (!text.is_empty() && !system).then(|| text.to_owned())
@@ -71,11 +78,14 @@ fn flag(entry: &Value, name: &str) -> bool {
     entry.get(name).and_then(Value::as_bool) == Some(true)
 }
 
-fn question(entry: &Value) -> Option<String> {
-    let hidden = ["isMeta", "isSidechain", "isCompactSummary", "isVisibleInTranscriptOnly"];
-    if hidden.iter().any(|name| flag(entry, name))
+/// 不是使用者說的話
+fn hidden(entry: &Value) -> bool {
+    ["isMeta", "isSidechain", "isCompactSummary", "isVisibleInTranscriptOnly"].iter().any(|name| flag(entry, name))
         || entry.get("promptSource").and_then(Value::as_str) == Some("system")
-    {
+}
+
+fn question(entry: &Value) -> Option<String> {
+    if hidden(entry) {
         return None;
     }
     match entry.get("type")?.as_str()? {

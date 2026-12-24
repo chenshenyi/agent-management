@@ -89,6 +89,10 @@ pub fn breakdown(context: &Context, session: &Session) -> Outcome<Breakdown> {
     require_conversation(context, session)?;
     session.require_directory().map_err(Problem::Refused)?;
     let mut command = run::command(context, session);
+    if !session::trusted(context, &session.directory) {
+        // 專案自己的 MCP 伺服器會執行程式；代價是 MCP 工具那一類算成 0
+        command.arg("--strict-mcp-config");
+    }
     command.args(claude::ASIDE).args(["--", "/context"]);
     let directory = context.store.cache_directory(&session.id)?;
     let output = capture(command, &directory).map_err(Problem::Fatal)?;
@@ -112,8 +116,38 @@ pub fn current(context: &Context, id: &str) -> Option<Fill> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Fill, amount, compact, current, remember};
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::{Fill, amount, breakdown, compact, current, remember};
     use crate::actions::{Context, session};
+
+    #[test]
+    fn servers_of_an_untrusted_project_are_not_started() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let (work, seen, program) =
+            (root.path().join("work"), root.path().join("arguments"), root.path().join("claude-fake"));
+        let conversations = context.local.home.join(".claude/projects/x");
+        let settings = context.local.config_file();
+        for folder in [&work, &conversations, settings.parent().unwrap()] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        fs::write(&program, format!("#!/bin/sh\necho \"$@\" > '{}'\n", seen.display())).unwrap();
+        fs::set_permissions(&program, Permissions::from_mode(0o755)).unwrap();
+        fs::write(settings, format!("[claude]\nprogram = \"{}\"\n", program.display())).unwrap();
+        let context = Context::at(root.path());
+        let made = session::create(&context, &work, "t", "").unwrap();
+        fs::write(conversations.join(format!("{}.jsonl", made.id)), "").unwrap();
+        for trusted in [false, true] {
+            let state = serde_json::json!({"projects": {&*made.directory.to_string_lossy(): {"hasTrustDialogAccepted": trusted}}});
+            fs::write(context.local.home.join(".claude.json"), state.to_string()).unwrap();
+            assert!(breakdown(&context, &made).is_err());
+            let arguments = fs::read_to_string(&seen).unwrap();
+            assert!(arguments.trim_end().ends_with("-- /context"), "{arguments}");
+            assert_eq!(arguments.contains("--strict-mcp-config"), !trusted, "{arguments}");
+        }
+    }
 
     #[test]
     fn a_percentage_needs_the_window() {

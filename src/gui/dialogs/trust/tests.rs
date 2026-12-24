@@ -45,13 +45,13 @@ impl Stage {
         Self { gui, window, state, work: fs::canonicalize(work).unwrap() }
     }
 
-    /// 不開真的終端機：開的時候留下一個檔案
+    /// 不開真的終端機：開的時候留下一個檔案。問對話有沒有開在別處時也不執行真的 claude
     fn fake_terminal(&self) -> PathBuf {
         let opened = self.work.with_file_name("opened");
         let file = self.gui.context.borrow().local.config_file();
         fs::create_dir_all(file.parent().unwrap()).unwrap();
-        let command = format!("[terminal]\ncommand = [\"/bin/cp\", \"{{script}}\", \"{}\"]\n", opened.display());
-        fs::write(file, command).unwrap();
+        let terminal = format!("[terminal]\ncommand = [\"/bin/cp\", \"{{script}}\", \"{}\"]\n", opened.display());
+        fs::write(file, format!("[claude]\nprogram = \"/usr/bin/true\"\n{terminal}")).unwrap();
         opened
     }
 
@@ -275,7 +275,11 @@ fn nothing_is_made_before_the_terminal_is_allowed() {
     stage.settle();
     assert!(opened.exists() && stage.trusted());
     let context = stage.gui.context.borrow();
-    assert_eq!(context.store.pending(&made().first().unwrap().id).as_deref(), Some("do it"));
+    let made = made().remove(0);
+    assert_eq!(context.store.pending(&made.id).as_deref(), Some("do it"));
+    // 終端機沒收到時還在清單裡
+    let left = session::queue::listing(&context, &made).unwrap();
+    assert!(left.held && left.queued.first().is_some_and(|one| one.prompt == "do it"));
 }
 
 #[test]

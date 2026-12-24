@@ -41,14 +41,18 @@ const LIMIT_MARGIN: i64 = 60;
 const LIMIT_RETRIES: u32 = 5;
 const CONTINUE: Msg = msg("You were just cut off by the usage limit. Please finish what is left.");
 
-/// 給 session 一段提示詞並在背景執行；session 使用中時拒絕
-pub fn start(context: &Context, session: &Session, prompt: &str) -> Outcome {
-    let store = &context.store;
-    if store.holder(&session.id)?.is_some() {
+/// 能不能在背景開始一輪；不能就拒絕。要在存快照、改附件權限這些事之前看
+pub(super) fn ready(context: &Context, session: &Session) -> Outcome {
+    if context.store.holder(&session.id)?.is_some() {
         return Err(Problem::Refused(tr("This session is in use").to_owned()));
     }
     session.require_directory().map_err(Problem::Refused)?;
-    super::past::ensure_idle(context, &session.id)?;
+    super::past::ensure_idle(context, &session.directory, &session.id)
+}
+
+/// 給 session 一段提示詞並在背景執行；先過了 [`ready`]
+pub(super) fn start(context: &Context, session: &Session, prompt: &str) -> Outcome {
+    let store = &context.store;
     store.clear_outcome(&session.id)?;
     let prompt_file = store.data_directory(&session.id).join(PROMPT);
     fs::write(&prompt_file, prompt).map_err(|error| Problem::io(tr("write"), &prompt_file, &error))?;
@@ -66,8 +70,6 @@ pub fn start(context: &Context, session: &Session, prompt: &str) -> Outcome {
     let reaper = thread::spawn(move || child.wait());
     for _ in 0..WAIT_ATTEMPTS {
         if store.holder(&session.id)?.is_some() || store.exit(&session.id)?.is_some() {
-            // 信任提示選了離開而留下的那句：已經改在這裡做，下次開終端機不能再送一次
-            store.set_pending(&session.id, None)?;
             return Ok(());
         }
         if reaper.is_finished() {
@@ -120,11 +122,7 @@ pub fn execute(context: &Context, id: &str) -> Outcome {
         break (result, denied);
     };
     if !denied.is_empty() && config::config_for(context, &session.directory).claude.when_denied == "terminal" {
-        let prompt = trf!(
-            "While running in the background just now, these actions were denied because they need permission:\n- {denied}\nPlease try again; I will confirm them here.",
-            denied = denied.join("\n- ")
-        );
-        context.store.set_pending(&session.id, Some(&prompt))?;
+        // 請 claude 再試一次的那句由 `attach` 照 `exit.json` 產生
         super::open::open(context, &session, false)?;
     }
     result.map(drop)
