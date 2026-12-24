@@ -292,8 +292,8 @@ mod tests {
         let directory = root.path().join("projects/-w");
         fs::create_dir_all(&directory).unwrap();
         let at: Timestamp = "2026-03-10T12:00:00Z".parse().unwrap();
-        let start = u64::try_from(at.as_second()).unwrap();
-        for (name, modified) in [("untouched", start), ("continued", start + 7200)] {
+        let written = u64::try_from(at.as_second()).unwrap();
+        for (name, modified) in [("untouched", written), ("continued", written + 7200)] {
             fs::write(directory.join(format!("{name}.jsonl")), format!("{}\n", line(name, 5))).unwrap();
             let file = fs::File::options().append(true).open(directory.join(format!("{name}.jsonl"))).unwrap();
             file.set_modified(UNIX_EPOCH + Duration::from_secs(modified)).unwrap();

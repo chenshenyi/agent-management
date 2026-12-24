@@ -203,17 +203,17 @@ mod tests {
     #[test]
     fn a_failure_or_an_outdated_command_list_is_asked_again() {
         let (state, folder) = (State::default(), Path::new("/w"));
-        let known = |state: &State| state.commands.borrow().contains_key(folder);
-        assert!(state.learn(0, folder, Err("claude does not run".to_owned())) && known(&state));
+        let known = || state.commands.borrow().contains_key(folder);
+        assert!(state.learn(0, folder, Err("claude does not run".to_owned())) && known());
         state.drop_failures();
-        assert!(!known(&state));
+        assert!(!known());
         assert!(state.learn(0, folder, Ok(vec!["compact".to_owned()])));
         state.drop_failures();
-        assert!(known(&state), "問到的留著");
+        assert!(known(), "問到的留著");
         // 信任資料夾之前問的，信任之後才回來
         state.asking.borrow_mut().push(folder.to_path_buf());
         state.forget();
-        assert!(!known(&state) && state.asking.borrow().is_empty());
-        assert!(!state.learn(0, folder, Ok(Vec::new())) && !known(&state));
+        assert!(!known() && state.asking.borrow().is_empty());
+        assert!(!state.learn(0, folder, Ok(Vec::new())) && !known());
     }
 }
