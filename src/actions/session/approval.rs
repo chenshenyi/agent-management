@@ -6,9 +6,8 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
 
-use crate::actions::Context;
 use crate::actions::conversation::allowed;
-use crate::actions::only_user;
+use crate::actions::{Context, only_user, plugins};
 use am_chat::approval::{ANSWER, ASK, Answer, Ask, Incoming, handle, respond};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -57,6 +56,7 @@ pub fn answer(context: &Context, id: &str, request: Option<&str>, verdict: Verdi
     }
     let rule = match verdict {
         Verdict::Always(rule) => {
+            plugins::require(context, allowed::PLUGIN)?;
             let session = context.store.find(id)?;
             allowed::add(context, &session.directory, rule)?;
             Some(rule.trim().to_owned())

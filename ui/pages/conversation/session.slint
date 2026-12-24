@@ -11,7 +11,8 @@ import { GoalCard, GoalField, Goals } from "goal.slint";
 import { AskCard } from "ask.slint";
 import { ModelChip } from "model.slint";
 import { Markdown, Reply } from "markdown.slint";
-import { ContextChip, Insight, TaskList } from "insight.slint";
+import { ContextChip, ContextUsage } from "context.slint";
+import { BackgroundTasks, TaskList } from "tasks.slint";
 import { QueueEditor, QueuePreview, QueuedList } from "queued.slint";
 import { Conversation, Pager, Question } from "turns.slint";
 import { Features } from "../features.slint";
@@ -216,7 +217,7 @@ export component DetailPane inherits Rectangle {
             }
         }
 
-        if Insight.tasks.length > 0: TaskList { }
+        if BackgroundTasks.rows.length > 0: TaskList { }
 
         if Goals.condition != "": GoalCard {
             running: root.detail.running;
@@ -350,7 +351,7 @@ export component DetailPane inherits Rectangle {
                     Rectangle {
                         horizontal-stretch: 1;
                     }
-                    if Insight.context != "": ContextChip {
+                    if ContextUsage.label != "": ContextChip {
                         y: (parent.height - self.height) / 2;
                     }
                     ModelChip {

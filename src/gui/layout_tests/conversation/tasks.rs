@@ -10,20 +10,20 @@ use slint::{ComponentHandle as _, LogicalPosition, Model as _, ModelRc, VecModel
 
 use crate::gui::layout_tests::find::click;
 use crate::gui::layout_tests::{HIT, window};
-use crate::gui::ui::{AppWindow, Detail, Insight, Inspector, TaskRow, ViewRow};
+use crate::gui::ui::{AppWindow, BackgroundTasks, Detail, Inspector, TaskRow, ViewRow};
 
 #[test]
 fn a_click_on_a_task_opens_that_one_and_the_heading_still_folds() {
     let window = window();
     window.set_detail(Detail { id: "a".into(), ..Detail::default() });
-    let insight = window.global::<Insight<'_>>();
+    let tasks = window.global::<BackgroundTasks<'_>>();
     let row = |id: &str| TaskRow { id: id.into(), text: format!("Task {id}").into(), ..TaskRow::default() };
-    insight.set_tasks(ModelRc::from([row("b1"), TaskRow { doing: "Reading".into(), ..row("a1") }]));
-    insight.set_tasks_label("2 running".into());
-    insight.set_tasks_open(true);
+    tasks.set_rows(ModelRc::from([row("b1"), TaskRow { doing: "Reading".into(), ..row("a1") }]));
+    tasks.set_label("2 running".into());
+    tasks.set_expanded(true);
     let opened = Rc::new(RefCell::new(Vec::new()));
     let seen = Rc::clone(&opened);
-    insight.on_open_task(move |id| seen.borrow_mut().push(id.to_string()));
+    tasks.on_open(move |id| seen.borrow_mut().push(id.to_string()));
     for name in ["Task b1", "Task a1"] {
         let found = ElementHandle::find_by_accessible_label(&window, name).next().unwrap();
         let (at, size) = (found.absolute_position(), found.size());
@@ -32,11 +32,11 @@ fn a_click_on_a_task_opens_that_one_and_the_heading_still_folds() {
         click(&window, LogicalPosition::new(at.x + size.width / 2.0, at.y + 2.0));
     }
     assert_eq!(*opened.borrow(), ["b1", "a1"]);
-    assert!(insight.get_tasks_open());
+    assert!(tasks.get_expanded());
 
     let list = ElementHandle::find_by_accessible_label(&window, "2 running").next().unwrap();
     click(&window, LogicalPosition::new(list.absolute_position().x + 40.0, list.absolute_position().y + 16.0));
-    assert!(!insight.get_tasks_open());
+    assert!(!tasks.get_expanded());
     assert_eq!(opened.borrow().len(), 2);
 }
 

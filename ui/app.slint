@@ -33,7 +33,8 @@ import { Aside, AsideDialog } from "dialogs/conversation/aside.slint";
 import { BranchDialog, Branching } from "dialogs/conversation/branch.slint";
 import { TrustDialog } from "dialogs/conversation/trust.slint";
 import { Goals } from "pages/conversation/goal.slint";
-import { ContextRow, Insight, TaskRow } from "pages/conversation/insight.slint";
+import { ContextRow, ContextUsage } from "pages/conversation/context.slint";
+import { BackgroundTasks, TaskRow } from "pages/conversation/tasks.slint";
 import { Extra, ExtraAction, StatusBar, System } from "pages/statusbar.slint";
 import { Chrome, TitleBar } from "pages/titlebar.slint";
 import { Attach, QuoteTag } from "controls/attach.slint";
@@ -47,7 +48,7 @@ import { QueuePick } from "pages/conversation/queued.slint";
 import { Conversation, TurnEntry } from "pages/conversation/turns.slint";
 import { MarkdownBlock, MarkdownColumn, Reply } from "pages/conversation/markdown.slint";
 
-export { Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, Insight, TaskRow, Web, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Waiting, WaitingRow, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
+export { Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, ContextUsage, BackgroundTasks, TaskRow, Web, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Waiting, WaitingRow, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
 
 export component AppWindow inherits Window {
     title: "Agent Management";

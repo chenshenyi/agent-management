@@ -9,12 +9,12 @@ use crate::actions::conversation::context::{amount, breakdown, category, compact
 use crate::gui::Gui;
 use crate::gui::main::events::{announce, selected_session};
 use crate::gui::main::view::list;
-use crate::gui::ui::{AppWindow, ContextRow, DialogKind, Dialogs, Insight};
+use crate::gui::ui::{AppWindow, ContextRow, ContextUsage, DialogKind, Dialogs};
 use am_chat::context::Breakdown;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
 
-fn fill(insight: &Insight<'_>, found: &Breakdown) {
+fn fill(usage: &ContextUsage<'_>, found: &Breakdown) {
     let whole: u64 = found.categories.iter().map(|one| one.tokens).fold(0, u64::saturating_add).max(1);
     // 千分比夠細，也不必把大數字轉成浮點數
     let share = |tokens: u64| {
@@ -26,8 +26,8 @@ fn fill(insight: &Insight<'_>, found: &Breakdown) {
         tokens: amount(one.tokens).into(),
         share: share(one.tokens),
     });
-    insight.set_categories(list(rows.collect()));
-    insight.set_model(found.model.as_str().into());
+    usage.set_categories(list(rows.collect()));
+    usage.set_model(found.model.as_str().into());
 }
 
 /// 選到的 session；還沒有對話時拒絕
@@ -38,12 +38,12 @@ pub fn show(gui: &Gui) {
     let Some(used) = current(&gui.context.borrow(), &session.id) else {
         return gui.say(tr("This session has no conversation yet"));
     };
-    let insight = window.global::<Insight<'_>>();
-    insight.set_total(used.label().into());
-    insight.set_model(SharedString::new());
-    insight.set_categories(ModelRc::default());
-    insight.set_keep(SharedString::new());
-    insight.set_reading(true);
+    let usage = window.global::<ContextUsage<'_>>();
+    usage.set_total(used.label().into());
+    usage.set_model(SharedString::new());
+    usage.set_categories(ModelRc::default());
+    usage.set_keep(SharedString::new());
+    usage.set_reading(true);
     open(&window, DialogKind::Context);
     let id = session.id.clone();
     gui.background(move |context| breakdown(context, &session), move |done, found| arrived(done, &id, found));
@@ -58,19 +58,19 @@ fn arrived(gui: &Gui, id: &str, found: Outcome<Breakdown>) {
     if !shown || selected_session(gui).is_none_or(|one| one.id != id) {
         return;
     }
-    let insight = window.global::<Insight<'_>>();
-    insight.set_reading(false);
+    let usage = window.global::<ContextUsage<'_>>();
+    usage.set_reading(false);
     if let Some(found) = check(&window, found) {
-        fill(&insight, &found);
+        fill(&usage, &found);
     }
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
-    let insight = window.global::<Insight<'_>>();
+    let usage = window.global::<ContextUsage<'_>>();
     let opened = Rc::clone(gui);
-    insight.on_open_context(move || show(&opened));
+    usage.on_open(move || show(&opened));
     let target = Rc::clone(gui);
-    insight.on_compact(move |keep| {
+    usage.on_compact(move |keep| {
         // 失敗的原因顯示在主畫面下方，不留著對話框
         if let Some(shown) = target.window.upgrade() {
             close(&shown);

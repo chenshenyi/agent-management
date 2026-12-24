@@ -53,7 +53,7 @@ use am_core::lock::Held;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use main::cards::{self, Chips};
-use main::conversation::{quote, reply, turns};
+use main::conversation::{quote, reply, tasks, turns};
 use main::monitors::tracking::Tracking;
 use main::monitors::{approval, attention, usage};
 use main::{completion, events, external, view};
@@ -119,6 +119,8 @@ struct Gui {
     claude: settings::claude::State,
     reply: reply::State,
     turns: Arc<turns::Conversations>,
+    /// 背景任務的輸出讀到哪裡
+    activities: Arc<tasks::Activities>,
     /// 側欄選了哪些篩選（`actions::filter` 的代號）
     filters: RefCell<BTreeSet<String>>,
     /// 側欄連續幾次重算都沒變、沒有 session 在跑：每次多等一秒（最多 3 秒），閒置時不一直重排
@@ -193,11 +195,11 @@ impl Gui {
         let only = if settings { BTreeSet::new() } else { self.filters.borrow().clone() };
         let search = Search { text, only, found: self.addons.filter.found() };
         let sender = self.frames.0.clone();
-        let turns = Arc::clone(&self.turns);
+        let (turns, activities) = (Arc::clone(&self.turns), Arc::clone(&self.activities));
         let watching = self.window.upgrade().is_some_and(|window| attention::watching(&window));
         drop(thread::spawn(move || {
             let selected = view::Selection { key: selected, watching };
-            let frame = view::compute(&context, &snapshot, &collapsed, &search, selected, &turns);
+            let frame = view::compute(&context, &snapshot, &collapsed, &search, selected, (&turns, &activities));
             drop(sender.send(frame.map(|one| if settings { one.folders_only() } else { one })));
         }));
     }
@@ -463,6 +465,7 @@ fn build(context: Context, window: &AppWindow) -> Outcome<Rc<Gui>> {
         claude: settings::claude::State::default(),
         reply: reply::State::default(),
         turns: Arc::default(),
+        activities: Arc::default(),
         filters: RefCell::default(),
         quiet: Cell::default(),
         last_lines: RefCell::default(),

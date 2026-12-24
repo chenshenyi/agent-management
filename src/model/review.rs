@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use am_core::file;
-use am_core::problem::Outcome;
 use am_forge::MrState;
 use am_forge::board::feedback::Comment;
 pub use am_plugin::Version;

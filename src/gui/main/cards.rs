@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 use slint::{Model as _, ModelRc, SharedString};
 
-use super::conversation::insight::Background;
 use super::monitors::tracking::Tracking;
 use super::view::Frame;
 use super::view::list;
@@ -27,7 +26,8 @@ pub struct Chips<'data> {
     pub extra: &'data BTreeMap<PathBuf, Vec<ChipText>>,
     /// 關掉通知的 session（id）
     pub quiet: &'data BTreeSet<String>,
-    pub background: &'data Background,
+    /// 每個 session（id）在背景跑幾個任務
+    pub background: &'data BTreeMap<String, usize>,
 }
 
 /// 卡片第二行 plugin 放的小字
@@ -156,7 +156,7 @@ fn agent(line: &Line, chips: &Chips<'_>) -> AgentRow {
         }
     };
     let background = match &line.item {
-        Item::Session { id, .. } => chips.background.get(id).map_or(0, Vec::len),
+        Item::Session { id, .. } => chips.background.get(id).copied().unwrap_or_default(),
         Item::Folder { .. } | Item::Repository { .. } | Item::Worktree { .. } | Item::Others => 0,
     };
     AgentRow {

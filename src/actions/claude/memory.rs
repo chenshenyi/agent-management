@@ -7,9 +7,8 @@ use std::io::ErrorKind;
 use std::iter;
 use std::path::{Path, PathBuf};
 
-use crate::actions::conversation::allowed;
 use crate::actions::session::{self, Launch};
-use crate::actions::{Context, fileops};
+use crate::actions::{Context, fileops, main_folder};
 use crate::model::session::Session;
 use crate::model::session::claude::config_directory;
 use am_chat::transcripts::folder_name;
@@ -106,7 +105,7 @@ fn relative(path: &Path, folder: &Path) -> String {
 /// 記憶跟著對話的工作目錄；worktree 用主要 checkout 的
 fn memories(context: &Context, directory: &Path) -> Vec<PathBuf> {
     let projects = config_directory(&context.local.home).join("projects");
-    let folders = BTreeSet::from([directory.to_path_buf(), allowed::folder(directory)]);
+    let folders = BTreeSet::from([directory.to_path_buf(), main_folder(directory)]);
     folders.iter().flat_map(|one| markdown(&projects.join(folder_name(one)).join("memory"), DEPTH)).collect()
 }
 
