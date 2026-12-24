@@ -14,6 +14,15 @@ const RETRY: Duration = Duration::from_millis(25);
 pub struct Held(File);
 
 impl Held {
+    /// 等到拿得到為止
+    ///
+    /// # Errors
+    ///
+    /// 作業系統不給鎖。
+    pub fn wait(file: File) -> io::Result<Self> {
+        file.lock().map(|()| Self(file))
+    }
+
     /// 試 `attempts` 次；一直有別人持有時是 `None`
     ///
     /// # Errors

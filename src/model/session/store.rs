@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Exit, Mode, Session, State, marks};
 use am_chat::approval;
+use am_core::file;
 use am_core::locale::tr;
 use am_core::lock::{self, Held};
 use am_core::problem::{Outcome, Problem};
@@ -88,7 +89,7 @@ fn remembered<T: DeserializeOwned + Clone>(
     {
         return Ok(Some(value.clone()));
     }
-    let read = read_json::<T>(path)?;
+    let read = file::read::<T>(path)?;
     if let Some(value) = &read {
         table.insert(path.to_path_buf(), (now, value.clone()));
     }
@@ -155,7 +156,7 @@ impl Store {
         for one in [&directory, &self.state_directory(&session.id)] {
             fs::create_dir_all(one).map_err(|error| Problem::io(tr("create"), one, &error))?;
         }
-        write_json(&directory.join(SESSION), session)
+        file::write(&directory.join(SESSION), session)
     }
 
     /// 全部的 session，新的在前
@@ -180,7 +181,7 @@ impl Store {
 
     /// 用完整的 id 直接讀一個，不掃整個資料夾
     pub fn get(&self, id: &str) -> Outcome<Option<Session>> {
-        read_json(&self.data_directory(id).join(SESSION))
+        file::read(&self.data_directory(id).join(SESSION))
     }
 
     /// 以 id 或唯一的 id 開頭找 session
@@ -213,7 +214,7 @@ impl Store {
     }
 
     pub fn waiting_until(&self, id: &str) -> Option<i64> {
-        read_json(&self.state_directory(id).join(WAITING)).ok().flatten()
+        file::read(&self.state_directory(id).join(WAITING)).ok().flatten()
     }
 
     pub fn set_waiting(&self, id: &str, until: Option<i64>) -> Outcome {
@@ -224,7 +225,7 @@ impl Store {
                 _ => Ok(()),
             };
         };
-        write_json(&path, &until)
+        file::write(&path, &until)
     }
 
     pub fn exit(&self, id: &str) -> Outcome<Option<Exit>> {
@@ -250,7 +251,7 @@ impl Store {
     }
 
     pub fn save_exit(&self, id: &str, exit: &Exit) -> Outcome {
-        write_json(&self.state_directory(id).join(EXIT), exit)
+        file::write(&self.state_directory(id).join(EXIT), exit)
     }
 
     pub fn access(&self, id: &str) -> Vec<PathBuf> {
@@ -333,7 +334,7 @@ impl Store {
         let lock = Held::acquire(self.lock_file(id)?, LOCK_ATTEMPTS)
             .map_err(failed)?
             .ok_or_else(|| Problem::Refused(tr("This session is in use").to_owned()))?;
-        write_json(&self.state_directory(id).join(HOLDER), &Holder { mode, pid: process::id() })?;
+        file::write(&self.state_directory(id).join(HOLDER), &Holder { mode, pid: process::id() })?;
         Ok(Lease { _lock: lock })
     }
 
@@ -344,7 +345,7 @@ impl Store {
         }
         let failed = |error| Problem::io(tr("lock"), &self.state_directory(id), &error);
         if lock::is_held(&self.lock_file(id)?).map_err(failed)? {
-            read_json(&self.state_directory(id).join(HOLDER))
+            file::read(&self.state_directory(id).join(HOLDER))
         } else {
             Ok(None)
         }
@@ -364,22 +365,6 @@ impl Store {
         }
         Ok(if idle { State::Idle } else { state })
     }
-}
-
-pub(super) fn read_json<T: DeserializeOwned>(path: &Path) -> Outcome<Option<T>> {
-    match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|error| Problem::io(tr("parse"), path, &error)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(Problem::io(tr("read"), path, &error)),
-    }
-}
-
-/// 先寫暫存檔再 rename，讀的一方不會看到寫一半的內容
-pub(super) fn write_json(path: &Path, value: &impl Serialize) -> Outcome {
-    let bytes = serde_json::to_vec_pretty(value).map_err(|error| Problem::io(tr("serialize"), path, &error))?;
-    let temporary = path.with_extension(format!("{}.partial", process::id()));
-    fs::write(&temporary, bytes).map_err(|error| Problem::io(tr("write"), &temporary, &error))?;
-    fs::rename(&temporary, path).map_err(|error| Problem::io(tr("write"), path, &error))
 }
 
 #[cfg(test)]

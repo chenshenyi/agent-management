@@ -1,13 +1,14 @@
 //! 排隊中的訊息：agent 還在跑時送的下一段指示，這一輪做完後依序送出。
 
-use std::fs::{self, File};
-use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::fs::{self};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use super::store::{Store, read_json, write_json};
+use super::store::Store;
+use am_core::file;
 use am_core::locale::tr;
+use am_core::lock::Held;
 use am_core::problem::{Outcome, Problem};
 
 const QUEUE: &str = "queue.json";
@@ -24,28 +25,13 @@ pub struct Queued {
 }
 
 /// 持有期間別的行程不能改佇列，執行中的行程也不能決定「沒有下一個了」
-#[derive(Debug)]
-pub struct QueueLock {
-    _lock: File,
-}
-
-pub fn lock(store: &Store, id: &str) -> Outcome<QueueLock> {
-    let directory = store.state_directory(id);
-    fs::create_dir_all(&directory).map_err(|error| Problem::io(tr("create"), &directory, &error))?;
-    let path = directory.join(QUEUE_LOCK);
-    let lock = File::options()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&path)
-        .map_err(|error| Problem::io(tr("open"), &path, &error))?;
-    lock.lock().map_err(|error| Problem::io(tr("lock"), &path, &error))?;
-    Ok(QueueLock { _lock: lock })
+pub fn lock(store: &Store, id: &str) -> Outcome<Held> {
+    file::hold(&store.state_directory(id).join(QUEUE_LOCK))
 }
 
 /// 排隊中的訊息，先送的在前
 pub fn load(store: &Store, id: &str) -> Outcome<Vec<Queued>> {
-    Ok(read_json(&store.data_directory(id).join(QUEUE))?.unwrap_or_default())
+    Ok(file::read(&store.data_directory(id).join(QUEUE))?.unwrap_or_default())
 }
 
 /// 佇列暫停中：在終端機接手過，原本排的不一定還適用，使用者確認之前不送
@@ -59,23 +45,16 @@ pub fn hold(store: &Store, id: &str, on: bool) -> Outcome {
     if on && !load(store, id)?.is_empty() {
         return fs::write(&path, "").map_err(|error| Problem::io(tr("write"), &path, &error));
     }
-    delete(&path)
-}
-
-fn delete(path: &Path) -> Outcome {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io(tr("delete"), path, &error)),
-        _ => Ok(()),
-    }
+    file::remove(&path)
 }
 
 /// 改佇列前要先拿 `lock`；空的佇列不留檔案，也不再暫停
 pub fn save(store: &Store, id: &str, queue: &[Queued]) -> Outcome {
     let path = store.data_directory(id).join(QUEUE);
     if !queue.is_empty() {
-        return write_json(&path, &queue);
+        return file::write(&path, &queue);
     }
-    delete(&path)?;
+    file::remove(&path)?;
     hold(store, id, false)
 }
 

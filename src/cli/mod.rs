@@ -4,6 +4,15 @@ mod app;
 mod claude;
 mod conversation;
 mod memory;
+
+/// 沒給 `--dir` 時用目前所在的資料夾
+pub fn folder(dir: Option<PathBuf>) -> Outcome<PathBuf> {
+    let current = || {
+        env::current_dir().map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
+    };
+    dir.map_or_else(current, Ok)
+}
+
 #[cfg(test)]
 mod messages;
 mod output;
@@ -11,6 +20,7 @@ mod owner;
 mod web;
 mod work;
 
+use std::env;
 use std::path::{Path, PathBuf};
 
 use clap::builder::StyledStr;

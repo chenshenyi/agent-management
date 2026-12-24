@@ -1,6 +1,5 @@
 //! `web`、`bookmark` 與 `cookies`：視窗中間的網頁、書籤，與匯入 Safari 的 cookie。
 
-use std::env;
 use std::path::PathBuf;
 
 use clap::Subcommand;
@@ -9,10 +8,10 @@ use serde_json::{Value, json};
 use super::output::Output;
 use crate::actions::Context;
 use crate::actions::web::{self, bookmarks, safari};
+use crate::cli::folder;
 use crate::model::bookmark::Bookmark as Saved;
 use crate::model::panel::Web as Page;
-use am_core::problem::{Outcome, Problem};
-use am_core::trf;
+use am_core::problem::Outcome;
 
 #[derive(Debug, Subcommand)]
 pub enum Browse {
@@ -135,10 +134,6 @@ fn page(context: &Context, action: Web) -> Outcome {
 }
 
 fn bookmark(context: &Context, output: Output, action: Bookmark) -> Outcome {
-    let current = || {
-        env::current_dir().map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
-    };
-    let folder = |dir: Option<PathBuf>| dir.map_or_else(current, Ok);
     let told = |one: &Saved| output.emit(&value(one), &[line(one)]);
     match action {
         Bookmark::List { all, dir } => {

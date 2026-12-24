@@ -7,14 +7,12 @@ mod github;
 mod gitlab;
 pub mod pull;
 
-use std::io::{Read, Write as _};
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 
 use am_core::locale::{Msg, msg, tr, tr_in};
-use am_core::trf;
+use am_core::{process, trf};
 use am_git::remote;
 use serde::{Deserialize, Serialize};
 
@@ -24,7 +22,6 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 const SENDING: Duration = Duration::from_secs(300);
 /// 等到時間還沒回應；送出東西的命令不代表沒送出去
 pub const NO_ANSWER: Msg = msg("No response for too long");
-const STEP: Duration = Duration::from_millis(50);
 
 /// 一定不是 GitHub 也不是 GitLab 的公開服務；不列在這裡又看不出來的當作可能是自架的
 const ELSEWHERE: [&str; 5] = ["bitbucket.org", "codeberg.org", "dev.azure.com", "ssh.dev.azure.com", "git.sr.ht"];
@@ -132,17 +129,6 @@ pub struct MergeRequest {
     pub url: String,
 }
 
-/// 在另一個執行緒讀完：輸出超過管線緩衝區時，不邊讀的話子行程會卡住
-fn drain(pipe: Option<impl Read + Send + 'static>) -> JoinHandle<String> {
-    thread::spawn(move || {
-        let mut found = String::new();
-        if let Some(mut pipe) = pipe {
-            drop(pipe.read_to_string(&mut found));
-        }
-        found
-    })
-}
-
 /// 跑一次查詢，最多等 [`TIMEOUT`]；失敗回傳原因（錯誤輸出的第一行）
 fn run(command: Command) -> Result<String, String> {
     wait(command, None, TIMEOUT)
@@ -158,34 +144,14 @@ pub fn execute(command: Command, input: Option<String>) -> Result<String, String
 }
 
 fn wait(mut command: Command, input: Option<String>, limit: Duration) -> Result<String, String> {
-    let mut child = command
-        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| trf!("Could not run it (not installed?): {error}", error))?;
-    let output = drain(child.stdout.take());
-    let errors = drain(child.stderr.take());
-    if let (Some(text), Some(mut pipe)) = (input, child.stdin.take()) {
-        // 對方不讀也不能卡住這裡；沒讀完就結束的話，結束碼會說
-        drop(thread::spawn(move || drop(pipe.write_all(text.as_bytes()))));
+    let found = process::run(&mut command, input, Some(limit))
+        .map_err(|error| trf!("Could not run it (not installed?): {error}", error))?
+        .ok_or_else(|| NO_ANSWER.tr().to_owned())?;
+    if found.status.success() {
+        Ok(String::from_utf8_lossy(&found.stdout).into_owned())
+    } else {
+        Err(reason(&String::from_utf8_lossy(&found.stderr)))
     }
-    let started = Instant::now();
-    let status = loop {
-        match child.try_wait().map_err(|error| error.to_string())? {
-            Some(status) => break status,
-            None if started.elapsed() >= limit => {
-                drop(child.kill());
-                drop(child.wait());
-                return Err(NO_ANSWER.tr().to_owned());
-            }
-            None => thread::sleep(STEP),
-        }
-    };
-    if status.success() {
-        return output.join().map_err(|_panic| tr("Could not read the output").to_owned());
-    }
-    Err(reason(&errors.join().unwrap_or_default()))
 }
 
 /// 錯誤輸出裡說明原因的那一行：`git push` 之類的第一行只是 remote 的位址，所以先找看得出是錯誤的

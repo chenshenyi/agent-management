@@ -2,13 +2,14 @@
 //!
 //! 讀取一律帶 `--no-optional-locks`：畫面定時重讀狀態時不順手改 index，才不會跟 agent 的 git 指令搶 `index.lock`。
 
-use std::io::Write as _;
+use std::io::ErrorKind;
 use std::path::Path;
-use std::process::{Output, Stdio};
+use std::process::Output;
 
 use am_core::locale::tr;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
+use am_core::process;
 use am_core::trf;
 
 pub(super) fn run(directory: &Path, args: &[&str], paths_after: &[String], input: Option<&str>) -> Outcome<Output> {
@@ -19,14 +20,10 @@ pub(super) fn run(directory: &Path, args: &[&str], paths_after: &[String], input
     if !paths_after.is_empty() {
         command.arg("--literal-pathspecs");
     }
-    command.args(args).args(paths_after).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(failed)?;
-    if let Some(mut stdin) = child.stdin.take()
-        && let Some(input) = input
-    {
-        stdin.write_all(input.as_bytes()).map_err(failed)?;
-    }
-    child.wait_with_output().map_err(failed)
+    command.args(args).args(paths_after);
+    // 不限時間：commit 前的 hook 可能跑很久
+    let found = process::run(&mut command, input.map(str::to_owned), None).map_err(failed)?;
+    found.ok_or_else(|| failed(ErrorKind::TimedOut.into()))
 }
 
 pub(super) fn checked(output: &Output, what: &str) -> Outcome<String> {

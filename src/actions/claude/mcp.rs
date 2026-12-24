@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 use super::off::{self, Kind};
 use super::{LOOK, done, plain, run};
 use crate::actions::Context;
-use crate::actions::conversation::allowed::refuse_agents;
+use crate::actions::refuse_agents;
 use crate::actions::session::open;
 use crate::model::session::claude::quote;
 use am_core::locale::tr;

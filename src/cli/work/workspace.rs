@@ -1,7 +1,6 @@
 //! 根資料夾、樹與 worktree 的命令。
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::env::current_dir;
 use std::fs;
 use std::iter;
 use std::path::{Path, PathBuf};
@@ -15,6 +14,7 @@ use crate::actions::plugins;
 use crate::actions::session::open;
 use crate::actions::worktree::{NewWorktree, Spot, clean, prepare};
 use crate::actions::{Context, worktree as actions};
+use crate::cli;
 use crate::cli::output::Output;
 use crate::model::background::State;
 use crate::model::workspace::tree::{self, Item, Line};
@@ -270,11 +270,5 @@ pub fn copy_path(output: Output, path: &Path) -> Outcome {
 
 /// 沒給路徑時用目前所在的資料夾
 pub fn terminal(context: &Context, path: Option<PathBuf>) -> Outcome {
-    let directory = match path {
-        Some(path) => path,
-        None => {
-            current_dir().map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))?
-        }
-    };
-    open::shell(context, &directory)
+    open::shell(context, &cli::folder(path)?)
 }

@@ -1,6 +1,5 @@
 //! `jump` 與 `chats`：視窗快速跳轉（Cmd+K、Cmd+P、Shift+Cmd+F）找到的東西。
 
-use std::env;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
@@ -10,10 +9,10 @@ use serde_json::{Value, json};
 use crate::actions::Context;
 use crate::actions::jump;
 use crate::actions::session::{past, search};
+use crate::cli::folder;
 use crate::cli::output::Output;
 use am_core::locale::tr;
-use am_core::problem::{Outcome, Problem};
-use am_core::trf;
+use am_core::problem::Outcome;
 
 #[derive(Debug, Subcommand)]
 pub enum Find {
@@ -57,11 +56,7 @@ pub fn run(context: &Context, output: Output, action: Find) -> Outcome {
 fn jump(context: &Context, output: Output, args: Jump) -> Outcome {
     let query = args.words.join(" ");
     if args.files {
-        let current = || {
-            env::current_dir()
-                .map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
-        };
-        let found = jump::matching_files(&jump::list_files(&args.dir.map_or_else(current, Ok)?)?, &query);
+        let found = jump::matching_files(&jump::list_files(&folder(args.dir)?)?, &query);
         output.emit(&json!(found), &found);
         return Ok(());
     }

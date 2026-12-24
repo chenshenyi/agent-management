@@ -16,6 +16,7 @@ use super::store::record;
 use super::store::remove_directory;
 use super::store::write;
 use crate::actions::Context;
+use crate::actions::only_user;
 use am_core::locale::{self, tr};
 use am_core::problem::Outcome;
 use am_core::problem::Problem;
@@ -23,7 +24,6 @@ use am_core::trf;
 use am_market::external::{Extension, Level};
 use am_market::process;
 use am_market::sandbox;
-use std::env;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -46,10 +46,9 @@ impl Consent {
                     .to_owned(),
             ));
         }
-        if env::var_os("CLAUDECODE").is_some() {
-            return Err(Problem::Refused(tr("Full trust cannot be given from inside Claude Code; install it yourself in a terminal or in the window").to_owned()));
-        }
-        Ok(())
+        only_user(tr(
+            "Full trust cannot be given from inside Claude Code; install it yourself in a terminal or in the window",
+        ))
     }
 }
 

@@ -7,7 +7,7 @@ use serde::Deserialize;
 
 use super::{CHANGE, LOOK, done, plain, run};
 use crate::actions::Context;
-use crate::actions::conversation::allowed::refuse_agents;
+use crate::actions::refuse_agents;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;

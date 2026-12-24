@@ -18,7 +18,6 @@ use std::time::{Duration, Instant};
 use signal_hook::consts::{SIGHUP, SIGTERM};
 use signal_hook::flag;
 
-use super::open::signal_group;
 use crate::actions::Context;
 use crate::actions::conversation::modes;
 use crate::actions::session::SESSION_ENV;
@@ -30,6 +29,7 @@ use am_chat::turns::{self, Ending};
 use am_core::locale::{Msg, msg, tr};
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
+use am_core::process;
 use am_core::trf;
 
 const STEP: Duration = Duration::from_millis(50);
@@ -126,7 +126,7 @@ impl Signals {
             if wanted || self.closed.load(Ordering::Relaxed) {
                 let elapsed = since.get_or_insert_with(Instant::now).elapsed();
                 if !asked && (wanted || elapsed >= GRACE) {
-                    signal_group("TERM", &child.id().to_string())?;
+                    process::signal("TERM", &child.id().to_string())?;
                     asked = true;
                 }
                 if elapsed >= PATIENCE {

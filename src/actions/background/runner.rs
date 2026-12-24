@@ -12,12 +12,12 @@ use std::time::{Duration, Instant};
 use nix::unistd::close;
 use serde::Serialize;
 
-use crate::actions::session::open::signal_group;
 use crate::model::background::End;
 use am_core::locale::tr;
 use am_core::lock;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
+use am_core::process;
 use am_core::trf;
 
 pub const STEP: Duration = Duration::from_millis(50);
@@ -73,11 +73,11 @@ pub fn run(mut command: Command, log: &File, limit: Option<Duration>, stops: &[&
 fn end(child: &mut Child) -> Outcome {
     let group = format!("-{}", child.id());
     for signal in ["TERM", "KILL"] {
-        signal_group(signal, &group)?;
+        process::signal(signal, &group)?;
         let began = Instant::now();
         while began.elapsed() < PATIENCE {
             let gone = child.try_wait().is_ok_and(|status| status.is_some());
-            if gone && !signal_group("0", &group)? {
+            if gone && !process::signal("0", &group)? {
                 return Ok(());
             }
             thread::sleep(STEP);

@@ -4,7 +4,7 @@ use std::fs::{self, Permissions};
 use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::thread;
 use std::time::{Duration, SystemTime};
 
@@ -18,6 +18,7 @@ use crate::system::config::SCRIPT_PLACEHOLDER;
 use am_core::locale::tr;
 use am_core::paths::{self, Local};
 use am_core::problem::{Outcome, Problem};
+use am_core::process;
 use am_core::trf;
 
 const SCRIPT: &str = "open.command";
@@ -41,9 +42,9 @@ fn end(context: &Context, session: &Session) -> Outcome {
     // claude 收到 TERM 後還要一會兒才結束；整組都不見了才能接手，否則兩邊同時寫同一段對話
     let group = format!("-{}", holder.pid);
     for signal in ["TERM", "KILL"] {
-        signal_group(signal, &group)?;
+        process::signal(signal, &group)?;
         for _ in 0..WAIT_ATTEMPTS {
-            if !signal_group("0", &group)? {
+            if !process::signal("0", &group)? {
                 return Ok(());
             }
             thread::sleep(WAIT_STEP);
@@ -54,7 +55,7 @@ fn end(context: &Context, session: &Session) -> Outcome {
 
 /// 請終端機裡的 `attach` 結束 claude 並收尾，做完才放開鎖
 fn end_terminal(context: &Context, session: &Session, pid: &str) -> Outcome {
-    signal_group("TERM", pid)?;
+    process::signal("TERM", pid)?;
     // `attach` 自己最多等幾秒才強制結束 claude，這裡等得比它久
     for _ in 0..WAIT_ATTEMPTS.saturating_mul(2) {
         if context.store.holder(&session.id)?.is_none() {
@@ -64,16 +65,6 @@ fn end_terminal(context: &Context, session: &Session, pid: &str) -> Outcome {
         thread::sleep(WAIT_STEP);
     }
     Err(Problem::Fatal(tr("The terminal did not end; close its window yourself").to_owned()))
-}
-
-/// 對行程群組（`-編號`）或一個行程送訊號；群組已經不存在時回傳 `false`
-pub(in crate::actions) fn signal_group(signal: &str, group: &str) -> Outcome<bool> {
-    Command::new("/bin/kill")
-        .args(["-s", signal, "--", group])
-        .stderr(Stdio::null())
-        .status()
-        .map(|status| status.success())
-        .map_err(|error| Problem::Fatal(trf!("Could not run kill: {error}", error)))
 }
 
 /// 開終端機接手。背景還在跑時拒絕，`stop_first` 為真則先停掉

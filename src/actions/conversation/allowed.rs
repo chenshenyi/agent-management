@@ -2,16 +2,15 @@
 //! 不寫進 repo，也不放在 `.agent-management.toml`：那兩個 agent 都改得到，clone 來的也會帶著。
 
 use std::collections::BTreeMap;
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::actions::Context;
+use crate::actions::refuse_agents;
 use am_chat::rules::parts;
 use am_core::file;
-use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
@@ -43,14 +42,6 @@ pub fn folder(directory: &Path) -> PathBuf {
     let found = main.map_or_else(|| directory.to_path_buf(), |one| one.path);
     // session 記的是正規化過的路徑，寫法不同也要對得上
     fs::canonicalize(&found).unwrap_or(found)
-}
-
-/// claude 執行的指令不能放寬自己的權限
-pub fn refuse_agents() -> Outcome {
-    if env::var_os("CLAUDECODE").is_none() {
-        return Ok(());
-    }
-    Err(Problem::Refused(tr("Commands run inside Claude Code cannot change what it is allowed to do").to_owned()))
 }
 
 pub fn all(context: &Context) -> Outcome<Allowed> {

@@ -1,6 +1,5 @@
 //! session 的命令。
 
-use std::env;
 use std::iter;
 use std::path::PathBuf;
 
@@ -15,6 +14,7 @@ use crate::actions::session::queue::Chosen;
 use crate::actions::session::{Launch, approval, attach, carry};
 use crate::actions::session::{open as terminal, past, run as headless};
 use crate::actions::{Context, commands, session};
+use crate::cli::folder;
 use crate::cli::output::Output;
 use crate::model::session::Session;
 use crate::model::session::State;
@@ -57,10 +57,7 @@ fn launched(launch: Option<Launch>) -> (&'static str, Option<&'static str>) {
 }
 
 pub fn new(context: &Context, output: Output, new: New) -> Outcome {
-    let current = || {
-        env::current_dir().map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
-    };
-    let directory = new.dir.map_or_else(current, Ok)?;
+    let directory = folder(new.dir)?;
     let prompt = new.prompt.unwrap_or_default();
     if !new.terminal {
         commands::check(&prompt)?;
@@ -317,18 +314,8 @@ pub fn remove(context: &Context, id: &str) -> Outcome {
     session::remove(context, &context.store.find(id)?)
 }
 
-pub fn directory_or_current(dir: Option<PathBuf>) -> Outcome<PathBuf> {
-    dir.map_or_else(
-        || {
-            env::current_dir()
-                .map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
-        },
-        Ok,
-    )
-}
-
 pub fn history(context: &Context, output: Output, dir: Option<PathBuf>, limit: usize) -> Outcome {
-    let entries = past::history(context, &directory_or_current(dir)?, limit)?;
+    let entries = past::history(context, &folder(dir)?, limit)?;
     let value = entries
         .iter()
         .map(|one| json!({ "id": one.past.id, "title": one.past.title, "preview": one.past.preview, "modified": one.modified_label(), "managed": one.managed }))
@@ -345,11 +332,11 @@ pub fn history(context: &Context, output: Output, dir: Option<PathBuf>, limit: u
 }
 
 pub fn forget(context: &Context, id: &str, dir: Option<PathBuf>) -> Outcome {
-    past::forget(context, &directory_or_current(dir)?, id)
+    past::forget(context, &folder(dir)?, id)
 }
 
 pub fn adopt(context: &Context, output: Output, id: &str, dir: Option<PathBuf>, title: Option<&str>) -> Outcome {
-    let adopted = past::adopt(context, &directory_or_current(dir)?, id, title)?;
+    let adopted = past::adopt(context, &folder(dir)?, id, title)?;
     output.emit(
         &json!({ "id": adopted.id, "title": adopted.title }),
         &[format!("{}  {}", adopted.short_id(), adopted.title)],
@@ -408,7 +395,7 @@ fn or_default(value: &str) -> &str {
 }
 
 pub fn commands(context: &Context, output: Output, dir: Option<PathBuf>) -> Outcome {
-    let list = commands::list(context, &directory_or_current(dir)?).map_err(Problem::Fatal)?;
+    let list = commands::list(context, &folder(dir)?).map_err(Problem::Fatal)?;
     let lines: Vec<String> = list.iter().map(|name| format!("/{name}")).collect();
     output.emit(&json!(list), &lines);
     Ok(())

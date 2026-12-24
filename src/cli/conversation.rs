@@ -7,8 +7,9 @@ use clap::Subcommand;
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
+use super::folder;
 use super::output::Output;
-use super::work::session::{self, directory_or_current, sent};
+use super::work::session::{self, sent};
 use crate::actions::conversation::context::{Fill, amount, breakdown, category, compact, current};
 use crate::actions::conversation::{allowed, aside, branch, export, goal, plan, restore, task, tasks};
 use crate::actions::{Context, snapshot, usage};
@@ -213,7 +214,7 @@ fn rules(context: &Context, output: Output, action: Allowed) -> Outcome {
             output.emit(&json!(folders), &lines);
             Ok(())
         }
-        Allowed::Add { rule, dir } => allowed::add(context, &directory_or_current(dir)?, &rule),
+        Allowed::Add { rule, dir } => allowed::add(context, &folder(dir)?, &rule),
         // 資料夾不在了也要刪得掉，所以找不到時照使用者給的
         Allowed::Rm { rule, dir } => {
             let given = dir.unwrap_or_else(|| PathBuf::from("."));

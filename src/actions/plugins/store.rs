@@ -2,6 +2,7 @@
 
 use super::locales::localized;
 use crate::actions::Context;
+pub(super) use am_core::file::{read, write};
 use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::problem::Problem;
@@ -10,7 +11,6 @@ use am_market::external::Manifest;
 use am_market::external::valid_name;
 use serde::Deserialize;
 use serde::Serialize;
-use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
@@ -68,22 +68,6 @@ pub(super) fn known_file(context: &Context) -> PathBuf {
 
 pub(super) fn home(context: &Context, name: &str) -> PathBuf {
     root(context).join("installed").join(name)
-}
-
-pub(super) fn read<T: DeserializeOwned>(path: &Path) -> Outcome<Option<T>> {
-    match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|error| Problem::io(tr("parse"), path, &error)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(Problem::io(tr("read"), path, &error)),
-    }
-}
-
-pub(super) fn write(path: &Path, value: &impl Serialize) -> Outcome {
-    let bytes = serde_json::to_vec_pretty(value).map_err(|error| Problem::io(tr("serialize"), path, &error))?;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| Problem::io(tr("create"), parent, &error))?;
-    }
-    fs::write(path, bytes).map_err(|error| Problem::io(tr("write"), path, &error))
 }
 
 pub(super) fn remove_directory(path: &Path) -> Outcome {

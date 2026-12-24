@@ -3,8 +3,9 @@
 use std::fs;
 use std::path::Path;
 
-use super::allowed::{self, refuse_agents};
+use super::allowed;
 use crate::actions::claude::off;
+use crate::actions::refuse_agents;
 use crate::actions::{Context, config};
 use crate::model::session::Session;
 use crate::model::session::claude;

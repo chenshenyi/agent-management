@@ -3,8 +3,8 @@
 use std::fs;
 use std::path::PathBuf;
 
-use super::allowed::refuse_agents;
 use super::modes::{self, Change};
+use crate::actions::refuse_agents;
 use crate::actions::session::{self, Launch};
 use crate::actions::{Context, config};
 use crate::model::session::{Session, State};

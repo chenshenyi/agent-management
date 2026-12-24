@@ -6,8 +6,9 @@ use std::path::PathBuf;
 use clap::Subcommand;
 use serde_json::{Value, json};
 
+use super::folder;
 use super::output::Output;
-use super::work::session::{directory_or_current, sent};
+use super::work::session::sent;
 use crate::actions::Context;
 use crate::actions::claude::memory::{self, Note};
 use am_core::locale::tr;
@@ -64,16 +65,16 @@ fn line(one: &Note) -> String {
 pub fn run(context: &Context, output: Output, action: Memory) -> Outcome {
     match action {
         Memory::List { dir } => {
-            let found = memory::list(context, &directory_or_current(dir)?)?;
+            let found = memory::list(context, &folder(dir)?)?;
             output.emit(&found.iter().map(value).collect(), &found.iter().map(line).collect::<Vec<_>>());
         }
         Memory::Show { file, dir } => {
-            let note = memory::find(context, &directory_or_current(dir)?, &file)?;
+            let note = memory::find(context, &folder(dir)?, &file)?;
             let text = memory::read(&note)?;
             output.emit(&json!({ "path": note.path, "text": text }), &[text.trim_end().to_owned()]);
         }
         Memory::Write { file, dir } => {
-            let note = memory::find(context, &directory_or_current(dir)?, &file)?;
+            let note = memory::find(context, &folder(dir)?, &file)?;
             let mut text = String::new();
             let read = io::stdin().lock().take(LIMIT.saturating_add(1)).read_to_string(&mut text);
             read.map_err(|error| Problem::Fatal(trf!("Could not read standard input: {error}", error)))?;
@@ -82,13 +83,13 @@ pub fn run(context: &Context, output: Output, action: Memory) -> Outcome {
             }
             memory::write(&note, &memory::read(&note)?, &text)?;
         }
-        Memory::Rm { file, dir } => memory::remove(&memory::find(context, &directory_or_current(dir)?, &file)?)?,
+        Memory::Rm { file, dir } => memory::remove(&memory::find(context, &folder(dir)?, &file)?)?,
         Memory::New { generate: false, dir } => {
-            let made = memory::create(&directory_or_current(dir)?)?;
+            let made = memory::create(&folder(dir)?)?;
             output.emit(&value(&made), &[line(&made)]);
         }
         Memory::New { generate: true, dir } => {
-            let (made, launch) = memory::generate(context, &directory_or_current(dir)?)?;
+            let (made, launch) = memory::generate(context, &folder(dir)?)?;
             sent(output, &made.id, launch);
         }
     }

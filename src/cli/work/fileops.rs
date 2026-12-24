@@ -1,15 +1,15 @@
 //! 檔案與資料夾的新增、改名、移動、刪除。
 
-use std::env;
 use std::path::PathBuf;
 
 use clap::Subcommand;
 use serde_json::json;
 
 use crate::actions::fileops;
+use crate::cli::folder;
 use crate::cli::output::Output;
 use am_core::locale::tr;
-use am_core::problem::{Outcome, Problem};
+use am_core::problem::Outcome;
 use am_core::trf;
 use am_explorer::relative::split;
 
@@ -43,29 +43,19 @@ pub enum File {
     },
 }
 
-fn root(dir: Option<PathBuf>) -> Outcome<PathBuf> {
-    dir.map_or_else(
-        || {
-            env::current_dir()
-                .map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
-        },
-        Ok,
-    )
-}
-
 pub fn run(output: Output, action: File) -> Outcome {
     let (created, message) = match action {
         File::New { path, dir } => {
             let (parent, name) = split(&path);
-            (fileops::create_file(&root(dir)?, parent, name)?, tr("Created"))
+            (fileops::create_file(&folder(dir)?, parent, name)?, tr("Created"))
         }
         File::Mkdir { path, dir } => {
             let (parent, name) = split(&path);
-            (fileops::create_folder(&root(dir)?, parent, name)?, tr("Created folder"))
+            (fileops::create_folder(&folder(dir)?, parent, name)?, tr("Created folder"))
         }
-        File::Mv { from, to, dir } => (fileops::move_entry(&root(dir)?, &from, &to)?, tr("Moved to")),
+        File::Mv { from, to, dir } => (fileops::move_entry(&folder(dir)?, &from, &to)?, tr("Moved to")),
         File::Rm { path, dir } => {
-            fileops::trash(&root(dir)?, &path)?;
+            fileops::trash(&folder(dir)?, &path)?;
             (path, tr("Moved to the Trash"))
         }
     };

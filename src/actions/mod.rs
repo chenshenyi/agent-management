@@ -42,9 +42,26 @@ use crate::model::review::ReviewFile;
 use crate::model::session::store::Store;
 use crate::model::workspace::WorkspaceFile;
 use crate::system::config::Config;
+use am_core::locale::tr;
 use am_core::paths::Local;
 use am_core::problem::{Outcome, Problem};
 use am_todo::TodoFile;
+
+/// 這個行程是不是 Claude Code 的工具跑出來的
+pub fn inside_claude() -> bool {
+    env::var_os("CLAUDECODE").is_some()
+}
+
+/// 只有使用者自己能做的事，在 Claude Code 裡就用 `message` 拒絕。
+/// 擋的是 agent 順手做，不是安全邊界：同一個使用者的程式要改檔案還是改得到
+pub fn only_user(message: &str) -> Outcome {
+    if inside_claude() { Err(Problem::Refused(message.to_owned())) } else { Ok(()) }
+}
+
+/// claude 執行的指令不能放寬自己的權限
+pub fn refuse_agents() -> Outcome {
+    only_user(tr("Commands run inside Claude Code cannot change what it is allowed to do"))
+}
 
 /// 每個動作要用到的位置與設定
 #[derive(Debug, Clone)]

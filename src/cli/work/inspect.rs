@@ -2,7 +2,6 @@
 
 use am_git::changes;
 use std::collections::BTreeSet;
-use std::env;
 use std::path::PathBuf;
 use std::slice;
 use std::sync::atomic::AtomicBool;
@@ -12,6 +11,7 @@ use serde_json::{Value, json};
 
 use crate::actions::inspect::{self, Overview, Target, View};
 use crate::actions::{Context, remote};
+use crate::cli::folder;
 use crate::cli::output::Output;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -173,10 +173,7 @@ fn print_diff(output: Output, found: &[Line]) {
 }
 
 fn target(dir: Option<PathBuf>) -> Outcome<Target> {
-    let current = || {
-        env::current_dir().map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
-    };
-    Target::open(&dir.map_or_else(current, Ok)?)
+    Target::open(&folder(dir)?)
 }
 
 fn tracking(output: Output, dir: Option<PathBuf>) -> Outcome {

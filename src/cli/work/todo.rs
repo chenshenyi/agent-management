@@ -1,12 +1,12 @@
 //! 資料夾的待辦命令。
 
-use std::env;
 use std::path::PathBuf;
 
 use clap::Subcommand;
 use serde_json::{Value, json};
 
 use crate::actions::{Context, todo};
+use crate::cli::folder;
 use crate::cli::output::Output;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
@@ -69,23 +69,13 @@ pub enum Todo {
     },
 }
 
-fn directory(dir: Option<PathBuf>) -> Outcome<PathBuf> {
-    dir.map_or_else(
-        || {
-            env::current_dir()
-                .map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
-        },
-        Ok,
-    )
-}
-
 pub fn run(context: &Context, output: Output, action: Todo) -> Outcome {
     match action {
         Todo::List { kind: kinds, open, done, dir } => {
             let mut keys: Vec<String> = kinds.iter().map(|name| format!("kind:{name}")).collect();
             keys.extend(open.then(|| "open".to_owned()));
             keys.extend(done.then(|| "done".to_owned()));
-            let items = todo::list_filtered(context, &directory(dir)?, keys.iter().map(String::as_str))?;
+            let items = todo::list_filtered(context, &folder(dir)?, keys.iter().map(String::as_str))?;
             let ordered = outline(&items);
             let lines: Vec<String> = ordered
                 .iter()
@@ -109,16 +99,16 @@ pub fn run(context: &Context, output: Output, action: Todo) -> Outcome {
         }
         Todo::Add { text, parent, kind, dir } => {
             let kind = Kind::parse(&kind).map_err(Problem::Refused)?;
-            let added = todo::add(context, &directory(dir)?, &text, kind, parent.as_deref())?;
+            let added = todo::add(context, &folder(dir)?, &text, kind, parent.as_deref())?;
             output.emit(&json!({ "id": added.id, "text": added.text }), &[format!("{}  {}", added.id, added.text)]);
         }
         Todo::Kind { id, kind, dir } => {
-            todo::set_kind(context, &directory(dir)?, &id, Kind::parse(&kind).map_err(Problem::Refused)?)?;
+            todo::set_kind(context, &folder(dir)?, &id, Kind::parse(&kind).map_err(Problem::Refused)?)?;
         }
-        Todo::Done { id, undo, dir } => todo::set_done(context, &directory(dir)?, &id, !undo)?,
-        Todo::Rm { id, dir } => todo::remove(context, &directory(dir)?, &id)?,
+        Todo::Done { id, undo, dir } => todo::set_done(context, &folder(dir)?, &id, !undo)?,
+        Todo::Rm { id, dir } => todo::remove(context, &folder(dir)?, &id)?,
         Todo::Clear { dir } => {
-            let removed = todo::clear_done(context, &directory(dir)?)?;
+            let removed = todo::clear_done(context, &folder(dir)?)?;
             output.emit(
                 &json!({ "removed": removed }),
                 &[trn!(removed, "Removed {removed} item" | "Removed {removed} items")],

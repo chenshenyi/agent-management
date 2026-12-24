@@ -8,8 +8,10 @@ use std::path::{Path, PathBuf};
 use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
+use crate::actions;
 use crate::actions::session::SESSION_ENV;
 use crate::actions::{Context, approval, inspect};
+use crate::cli::folder;
 use crate::cli::output::Output;
 use crate::model::approval::kind::{SERVICES, covers};
 use crate::model::approval::{Content, Item, State, Verdict};
@@ -124,24 +126,8 @@ pub enum Approval {
     },
 }
 
-/// 擋 agent 順手替使用者核可。不是安全邊界：同一個使用者的程式要改檔案還是改得到
 fn only_user() -> Outcome {
-    if env::var_os("CLAUDECODE").is_some() {
-        return Err(Problem::Refused(
-            tr("Only the user can run this command; an agent cannot decide for them").to_owned(),
-        ));
-    }
-    Ok(())
-}
-
-fn directory(dir: Option<PathBuf>) -> Outcome<PathBuf> {
-    dir.map_or_else(
-        || {
-            env::current_dir()
-                .map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
-        },
-        Ok,
-    )
+    actions::only_user(tr("Only the user can run this command; an agent cannot decide for them"))
 }
 
 pub fn body(given: &str, file: Option<&Path>) -> Outcome<String> {
@@ -234,7 +220,7 @@ pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
     match action {
         Approval::Kinds => kinds(context, output),
         Approval::List { all, kind, dir } => {
-            let mut found = approval::list(context, Some(&directory(dir)?))?;
+            let mut found = approval::list(context, Some(&folder(dir)?))?;
             let wanted = |one: &Item| kind.iter().any(|name| covers(name, &one.kind));
             found.retain(|one| (all || !one.state.handled()) && (kind.is_empty() || wanted(one)));
             let lines: Vec<String> = found.iter().map(heading).collect();
@@ -265,7 +251,7 @@ pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
                 ..Content::default()
             };
             let session = env::var(SESSION_ENV).ok();
-            emit(&approval::add(context, &directory(given.dir)?, &given.kind, wording, session.as_deref())?);
+            emit(&approval::add(context, &folder(given.dir)?, &given.kind, wording, session.as_deref())?);
         }
         Approval::Approve { id } => {
             only_user()?;
@@ -282,7 +268,7 @@ pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
         }
         Approval::Rm { id } => approval::remove(context, &id)?,
         Approval::Clear { dir } => {
-            let count = approval::clear(context, &directory(dir)?)?;
+            let count = approval::clear(context, &folder(dir)?)?;
             output.emit(&json!({ "removed": count }), &[trn!(count, "Cleared {count} item" | "Cleared {count} items")]);
         }
     }

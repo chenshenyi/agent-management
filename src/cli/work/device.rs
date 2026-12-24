@@ -1,6 +1,5 @@
 //! 模擬器的命令，跟右側欄「裝置」分頁同一組動作。
 
-use std::env;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -11,10 +10,10 @@ use serde_json::{Value, json};
 use crate::actions::Context;
 use crate::actions::plugins;
 use crate::actions::worktree::device::{self, BOOT_LIMIT, Listed};
+use crate::cli::folder;
 use crate::cli::output::Output;
 use am_core::locale::tr;
-use am_core::problem::{Outcome, Problem};
-use am_core::trf;
+use am_core::problem::Outcome;
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 pub enum Which {
@@ -102,19 +101,9 @@ impl Devices {
     }
 }
 
-fn directory(dir: Option<&Path>) -> Outcome<PathBuf> {
-    dir.map_or_else(
-        || {
-            env::current_dir()
-                .map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
-        },
-        |one| Ok(one.to_path_buf()),
-    )
-}
-
 /// 資料夾與平台
 fn resolve(context: &Context, place: &Where, hint: Option<Platform>) -> Outcome<(PathBuf, Platform)> {
-    let folder = directory(place.dir.as_deref())?;
+    let folder = folder(place.dir.as_deref().map(Path::to_path_buf))?;
     let wanted = place.platform.map(Which::platform).or(hint);
     let platform = device::platform(context, &folder, wanted)?;
     Ok((folder, platform))
@@ -156,7 +145,7 @@ fn listed(one: &Listed) -> (Value, String) {
 }
 
 fn list(context: &Context, output: Output, place: &Where) -> Outcome {
-    let folder = directory(place.dir.as_deref())?;
+    let folder = folder(place.dir.as_deref().map(Path::to_path_buf))?;
     let platforms = place.platform.map_or_else(|| device::enabled(context), |one| vec![one.platform()]);
     // 兩個都移除時，照移除的說法拒絕
     let required = if platforms.is_empty() { Platform::ALL.to_vec() } else { platforms.clone() };

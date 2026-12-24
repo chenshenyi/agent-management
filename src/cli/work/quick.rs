@@ -1,6 +1,5 @@
 //! 快速指令的命令，跟右側欄「快速指令」分頁同一組動作。
 
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::slice;
@@ -12,6 +11,7 @@ use serde_json::{Value, json};
 
 use crate::actions::background;
 use crate::actions::{Context, quick};
+use crate::cli::folder;
 use crate::cli::output::Output;
 use crate::model::background::{Limits, Notify, State};
 use crate::model::quick::schedule::{Schedule, parse_duration};
@@ -135,16 +135,6 @@ pub enum Quick {
     Keep { id: String, moment: String },
 }
 
-fn directory(dir: Option<PathBuf>) -> Outcome<PathBuf> {
-    dir.map_or_else(
-        || {
-            env::current_dir()
-                .map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
-        },
-        Ok,
-    )
-}
-
 fn definition(given: Given) -> Outcome<Definition> {
     let job = if let Some(command) = given.terminal {
         Job::Terminal { command, close: given.close }
@@ -162,7 +152,7 @@ fn definition(given: Given) -> Outcome<Definition> {
     };
     Ok(Definition {
         name: given.name,
-        directory: directory(given.dir)?,
+        directory: folder(given.dir)?,
         job,
         schedule: given.schedule,
         catch_up: given.catch_up,
@@ -209,7 +199,7 @@ pub fn run(context: &Context, output: Output, action: Quick) -> Outcome {
     };
     match action {
         Quick::List { all, deleted, dir } => {
-            let place = if all { None } else { Some(directory(dir)?) };
+            let place = if all { None } else { Some(folder(dir)?) };
             let now = ZonedDateTime::now();
             if deleted {
                 let found = quick::deleted(context, place.as_deref())?;
@@ -227,7 +217,7 @@ pub fn run(context: &Context, output: Output, action: Quick) -> Outcome {
         Quick::Add(given) => saved(&quick::save(context, None, definition(*given)?)?),
         Quick::Set { id, given } => saved(&quick::save(context, Some(&id), definition(*given)?)?),
         Quick::Run { id, dir } => {
-            let message = quick::run(context, &id, Some(&directory(dir)?))?;
+            let message = quick::run(context, &id, Some(&folder(dir)?))?;
             output.emit(&json!({ "message": message }), slice::from_ref(&message));
         }
         Quick::Stop { id } => quick::stop(context, &id)?,

@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use crate::actions::Context;
 use crate::actions::heavy;
 use crate::actions::session::SESSION_ENV;
+use crate::cli::folder;
 use crate::cli::output::Output;
 use crate::model::background::{End, State};
 use crate::model::heavy::{Entry, Origin};
@@ -144,8 +145,7 @@ pub fn run(context: &Context, output: Output, action: Heavy) -> Outcome {
     match action {
         Heavy::List => list(context, output),
         Heavy::Run { limit, no_wait, lines, dir, command } => {
-            let failed = |error| Problem::Fatal(trf!("Could not read the current folder: {error}", error));
-            let directory = dir.map_or_else(|| env::current_dir().map_err(failed), Ok)?;
+            let directory = folder(dir)?;
             let line = command_line(&command);
             if heavy::nested(context) {
                 return match heavy::run_here(&directory, &line)? {

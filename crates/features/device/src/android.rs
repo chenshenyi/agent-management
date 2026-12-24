@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use am_core::locale::tr;
 use am_core::paths;
+use am_core::process;
 use am_core::trf;
 
 use super::run::{self, QUICK, SLOW};
@@ -81,9 +82,7 @@ pub fn list(program: &Path, emulator: Option<&Path>) -> Result<Vec<Device>, Stri
 
 /// 連同它開出來的 `qemu` 一起關
 fn kill(child: &mut Child) {
-    let mut command = Command::new("/bin/kill");
-    command.args(["-s", "KILL", "--", &format!("-{}", child.id())]);
-    drop(run::bytes(command, QUICK));
+    drop(process::signal("KILL", &format!("-{}", child.id())));
     drop(child.kill());
     drop(child.wait());
 }

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::PLUGIN;
 use crate::actions::Context;
-use crate::actions::conversation::allowed::refuse_agents;
+use crate::actions::refuse_agents;
 use crate::model::session::claude;
 use am_core::file;
 use am_core::problem::Outcome;

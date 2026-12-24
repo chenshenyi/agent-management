@@ -1,6 +1,5 @@
 //! `comment`：看改動時逐行寫下的意見。
 
-use std::env;
 use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
@@ -11,6 +10,7 @@ use crate::actions::remark::Origin;
 use crate::actions::remark::ai::{self, Level, Order};
 use crate::actions::remote::review;
 use crate::actions::{Context, remark};
+use crate::cli::folder;
 use crate::cli::output::Output;
 use crate::model::remark::Topic;
 use crate::system::clock::clock;
@@ -149,10 +149,7 @@ pub enum Ai {
 }
 
 pub fn open(dir: Option<PathBuf>) -> Outcome<Target> {
-    let current = || {
-        env::current_dir().map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
-    };
-    Target::open(&dir.map_or_else(current, Ok)?)
+    Target::open(&folder(dir)?)
 }
 
 fn range(text: &str) -> Outcome<(usize, usize)> {

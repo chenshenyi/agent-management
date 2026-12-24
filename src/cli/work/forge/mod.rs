@@ -2,7 +2,6 @@
 
 pub mod review;
 
-use std::env;
 use std::iter;
 use std::path::PathBuf;
 use std::slice;
@@ -13,6 +12,7 @@ use serde_json::json;
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote::feedback::{self, About};
 use crate::actions::{Context, remote};
+use crate::cli::folder;
 use crate::cli::output::Output;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -116,10 +116,7 @@ fn lines(board: &Board) -> Vec<String> {
 
 /// 所在 repo 的最上層與目前分支
 fn place(dir: Option<PathBuf>) -> Outcome<(PathBuf, String)> {
-    let current = || {
-        env::current_dir().map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
-    };
-    let target = Target::open(&dir.map_or_else(current, Ok)?)?;
+    let target = Target::open(&folder(dir)?)?;
     let top = target.top.ok_or_else(|| Problem::Refused(tr("This is not a git repo").to_owned()))?;
     let branch = changes::branch(&top);
     Ok((top, branch))

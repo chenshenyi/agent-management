@@ -1,6 +1,5 @@
 //! 權限確認：`approval-server` 是 claude 起的 MCP 伺服器，把要確認的事記下來並等回答；視窗與命令列寫回答。
 
-use std::env;
 use std::fs;
 use std::io::{BufRead as _, ErrorKind, Write as _, stdin, stdout};
 use std::path::PathBuf;
@@ -9,6 +8,7 @@ use std::time::Duration;
 
 use crate::actions::Context;
 use crate::actions::conversation::allowed;
+use crate::actions::only_user;
 use am_chat::approval::{ANSWER, ASK, Answer, Ask, Incoming, handle, respond};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -49,11 +49,7 @@ pub enum Verdict<'rule> {
 /// 回答目前的請求；`request` 是使用者看到的那一個（不給是目前的）
 pub fn answer(context: &Context, id: &str, request: Option<&str>, verdict: Verdict<'_>) -> Outcome {
     // claude 的工具跑出來的指令不能替使用者回答
-    if env::var_os("CLAUDECODE").is_some() {
-        return Err(Problem::Refused(
-            tr("Commands run inside Claude Code cannot answer permission requests").to_owned(),
-        ));
-    }
+    only_user(tr("Commands run inside Claude Code cannot answer permission requests"))?;
     let asked =
         pending(context, id).ok_or_else(|| Problem::Refused(tr("No action is waiting for permission").to_owned()))?;
     if request.is_some_and(|request| request != asked.id) {

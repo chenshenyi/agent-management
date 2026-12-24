@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::actions::Context;
+use crate::actions::only_user;
 use crate::model::session::Session;
 use am_chat::trust;
 use am_core::locale::tr;
@@ -187,13 +188,7 @@ pub fn before_sending(context: &Context, session: &Session) -> Option<Question> 
 
 /// agent 也能跑命令列，資料夾只能由人信任
 pub fn refuse_agents() -> Outcome {
-    if env::var_os("CLAUDECODE").is_none() {
-        return Ok(());
-    }
-    Err(Problem::Refused(
-        tr("A folder cannot be trusted from inside Claude Code; do it yourself in a terminal or in the window")
-            .to_owned(),
-    ))
+    only_user(tr("A folder cannot be trusted from inside Claude Code; do it yourself in a terminal or in the window"))
 }
 
 /// 使用者看過 `seen` 並確認了：記下信任。之後內容變了就不算，要再看一次
