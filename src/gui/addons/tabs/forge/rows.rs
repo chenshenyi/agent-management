@@ -29,6 +29,17 @@ fn entry(one: &Entry, depth: u32) -> TabRow {
     }
 }
 
+/// 在 App 裡 review 的 MR：點了抓下來看，網頁收在右鍵
+pub(super) const REVIEW: &str = "review:";
+
+fn request(one: &Entry, depth: u32, reviewed: bool) -> TabRow {
+    let row = entry(one, depth);
+    if !reviewed {
+        return row;
+    }
+    TabRow { id: format!("{REVIEW}{}", one.url), menu: vec![button("web", tr("Open on the web"), "")], ..row }
+}
+
 /// 失敗的檢查與還沒處理的留言：每一個都能單獨交給 agent，標題那一列是全部
 fn to_handle(current: &Current) -> Vec<TabRow> {
     let mut found = Vec::new();
@@ -71,10 +82,11 @@ fn to_handle(current: &Current) -> Vec<TabRow> {
     found
 }
 
-pub(super) fn rows(board: &Board) -> Vec<TabRow> {
+/// `reviewed`：點 MR 是在 App 裡看，而不是用瀏覽器打開
+pub(super) fn rows(board: &Board, reviewed: bool) -> Vec<TabRow> {
     let mut found = vec![heading(&trf!("Current branch: {branch}", branch = board.branch))];
     if let Some(current) = &board.current {
-        found.push(entry(&current.request, 1));
+        found.push(request(&current.request, 1, reviewed));
         found.extend(current.facts.iter().map(|one| TabRow {
             id: current.request.url.clone(),
             text: one.text.clone(),
@@ -90,9 +102,10 @@ pub(super) fn rows(board: &Board) -> Vec<TabRow> {
     } else {
         found.push(muted(tr("This branch has no MR")));
     }
-    for (title, list) in [(tr("Open MRs"), &board.requests), (tr("Open issues"), &board.issues)] {
+    let lists = [(tr("Open MRs"), &board.requests, reviewed), (tr("Open issues"), &board.issues, false)];
+    for (title, list, inside) in lists {
         found.push(heading(&trf!("{title} ({list})", title, list = list.len())));
-        found.extend(list.iter().map(|one| entry(one, 1)));
+        found.extend(list.iter().map(|one| request(one, 1, inside)));
     }
     found
 }
@@ -126,7 +139,7 @@ mod tests {
             issues: vec![entry("#2")],
             ..Board::default()
         };
-        let shown: Vec<(u32, String)> = rows(&board).into_iter().map(|row| (row.depth, row.text)).collect();
+        let shown: Vec<(u32, String)> = rows(&board, false).into_iter().map(|row| (row.depth, row.text)).collect();
         let expected = [
             (0, "Current branch: b"),
             (1, "#1 t"),
@@ -141,9 +154,9 @@ mod tests {
             (0, "Open issues (1)"),
             (1, "#2 t"),
         ];
-        let card = rows(&board).into_iter().find(|row| row.card).unwrap();
+        let card = rows(&board, false).into_iter().find(|row| row.card).unwrap();
         assert_eq!((card.label.as_str(), card.body.chars().count()), ("Comment", 401));
         assert_eq!(shown, expected.map(|(depth, text)| (depth, text.to_owned())));
-        assert!(rows(&Board::default()).iter().any(|row| row.text == "This branch has no MR"));
+        assert!(rows(&Board::default(), false).iter().any(|row| row.text == "This branch has no MR"));
     }
 }

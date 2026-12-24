@@ -118,6 +118,37 @@ pub struct Response {
     pub open: Option<Open>,
     /// 請主程式在中間欄看分頁那個資料夾（repo）裡的一個 commit，或其中一個檔案的改動
     pub show: Option<Show>,
+    /// 請主程式換到另一個內建分頁並對它做一個動作；只有內建的分頁用得到，外部 plugin 給的不讀
+    #[serde(skip)]
+    pub jump: Option<Jump>,
+}
+
+/// 換到哪個分頁、對它做什麼
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Jump {
+    pub tab: String,
+    pub action: String,
+}
+
+/// 正在看的是哪個 MR 的哪一版
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Version {
+    /// `github.com/owner/repo#7`
+    pub request: String,
+    /// MR 分支那時最新的 commit
+    pub head: String,
+    /// 它從要合併進的分支分出來的地方
+    pub start: String,
+    /// 整個 MR 的改動合成的 commit；只在本機
+    pub commit: String,
+}
+
+impl Version {
+    /// `#7`
+    #[must_use]
+    pub fn reference(&self) -> &str {
+        self.request.rfind('#').and_then(|at| self.request.get(at..)).unwrap_or_default()
+    }
 }
 
 /// 分頁的一列
@@ -263,6 +294,9 @@ pub struct Show {
     pub diff: bool,
     #[serde(default)]
     pub staged: bool,
+    /// `commit` 是這個 MR 合成的；只有內建的分頁用得到
+    #[serde(skip)]
+    pub version: Option<Version>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

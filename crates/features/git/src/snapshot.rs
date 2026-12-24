@@ -13,7 +13,7 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
 const REF_ROOT: &str = "refs/agent-management";
-const IDENTITY: [(&str, &str); 4] = [
+pub(crate) const IDENTITY: [(&str, &str); 4] = [
     ("GIT_AUTHOR_NAME", "Agent Management"),
     ("GIT_AUTHOR_EMAIL", "noreply@invalid"),
     ("GIT_COMMITTER_NAME", "Agent Management"),

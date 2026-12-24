@@ -1,5 +1,7 @@
 //! `github` 與 `gitlab`：各自的 MR 與 issue，跟右側欄的分頁、側欄卡片查同一份資料。
 
+pub mod review;
+
 use std::env;
 use std::iter;
 use std::path::PathBuf;
@@ -18,6 +20,27 @@ use am_core::trf;
 use am_forge::Forge;
 use am_forge::board::{self, Board, Entry};
 use am_git::changes;
+
+#[derive(Debug, Subcommand)]
+pub enum Hosted {
+    /// GitHub pull requests and issues
+    #[command(subcommand)]
+    Github(Host),
+    /// GitLab merge requests and issues
+    #[command(subcommand)]
+    Gitlab(Host),
+    /// Review a GitHub pull request here: see its changes, comment on lines and submit everything as one review
+    #[command(subcommand)]
+    Review(review::Review),
+}
+
+pub fn hosted(context: &Context, output: Output, action: Hosted) -> Outcome {
+    match action {
+        Hosted::Github(action) => run(context, output, Forge::GitHub, action),
+        Hosted::Gitlab(action) => run(context, output, Forge::GitLab, action),
+        Hosted::Review(action) => review::run(context, output, action),
+    }
+}
 
 #[derive(Debug, Subcommand)]
 pub enum Host {
@@ -102,7 +125,7 @@ fn place(dir: Option<PathBuf>) -> Outcome<(PathBuf, String)> {
     Ok((top, branch))
 }
 
-pub fn run(context: &Context, output: Output, forge: Forge, action: Host) -> Outcome {
+fn run(context: &Context, output: Output, forge: Forge, action: Host) -> Outcome {
     match action {
         Host::Board { dir, open } => overview(output, forge, dir, open.as_deref()),
         Host::Draft { dir } => draft(context, output, forge, dir),

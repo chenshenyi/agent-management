@@ -13,7 +13,7 @@ use am_core::trf;
 const CURRENT: &str =
     "number,title,state,isDraft,url,reviewDecision,statusCheckRollup,mergeable,closingIssuesReferences,baseRefName";
 
-fn query(directory: &Path, args: &[&str]) -> Result<String, String> {
+pub fn query(directory: &Path, args: &[&str]) -> Result<String, String> {
     let mut command = github::tool(directory);
     command.args(args);
     run(command).map_err(|problem| trf!("gh: {problem}", problem))
@@ -23,7 +23,7 @@ fn number(value: &Value) -> String {
     format!("#{}", value.get("number").and_then(Value::as_u64).unwrap_or_default())
 }
 
-fn login(value: &Value) -> String {
+pub fn login(value: &Value) -> String {
     value.get("login").and_then(Value::as_str).unwrap_or_default().to_owned()
 }
 
@@ -95,8 +95,8 @@ fn failures(value: &Value) -> Vec<Check> {
         .collect()
 }
 
-const FEEDBACK: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){\
-reviewThreads(last:50){nodes{isResolved path line comments(first:20){nodes{author{login} body url}}}}\
+const FEEDBACK: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){viewerDidAuthor \
+reviewThreads(last:100){nodes{isResolved path line diffSide comments(first:20){nodes{author{login} body url}}}}\
 reviews(last:20){nodes{author{login} body url}} comments(last:20){nodes{author{login} body url}}}}}";
 
 fn nodes<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> + use<'a> {
@@ -115,7 +115,8 @@ fn comments(value: &Value) -> Vec<Comment> {
             let (who, body) = joined(nodes(one, "comments").map(|note| (author(note), text(note, "body"))))?;
             let url = nodes(one, "comments").next().map_or_default(|note| text(note, "url"));
             let line = one.get("line").and_then(Value::as_u64);
-            Some(Comment { url, author: who, path: text(one, "path"), line, body })
+            let removed = text(one, "diffSide") == "LEFT";
+            Some(Comment { url, author: who, path: text(one, "path"), line, removed, body })
         });
     let plain = nodes(request, "reviews").chain(nodes(request, "comments")).filter_map(|one| {
         let (who, body) = joined([(author(one), text(one, "body"))])?;
@@ -124,13 +125,23 @@ fn comments(value: &Value) -> Vec<Comment> {
     threads.chain(plain).collect()
 }
 
-fn feedback(directory: &Path, number: u64) -> Result<Vec<Comment>, String> {
-    let (number, wanted) = (format!("number={number}"), format!("query={FEEDBACK}"));
+/// MR 上的留言，與它是不是使用者自己開的。`place` 是（host、owner、repo），沒給就是 `directory` 這個 repo
+#[expect(clippy::literal_string_with_formatting_args, reason = "`{owner}`、`{repo}` 是給 `gh` 換的，不是 Rust 的格式")]
+pub fn feedback(directory: &Path, place: Option<[&str; 3]>, number: u64) -> Result<(Vec<Comment>, bool), String> {
     // `{owner}`、`{repo}` 由 `gh` 換成這個 repo 的
-    let arguments = ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", &number, "-f", &wanted];
+    let [host, owner, name] = place.unwrap_or(["", "{owner}", "{repo}"]);
+    let (number, wanted) = (format!("number={number}"), format!("query={FEEDBACK}"));
+    let (owner, name) = (format!("owner={owner}"), format!("name={name}"));
+    // 名稱全是數字的 repo 不能被當成數字：給定的用 `-f`（照字面）
+    let flag = if place.is_some() { "-f" } else { "-F" };
+    let mut arguments = vec!["api", "graphql", flag, &owner, flag, &name, "-F", &number, "-f", &wanted];
+    if !host.is_empty() {
+        arguments.extend(["--hostname", host]);
+    }
     let found = query(directory, &arguments)?;
     let value: Value = serde_json::from_str(&found).map_err(|error| error.to_string())?;
-    Ok(comments(&value))
+    let mine = value.pointer("/data/repository/pullRequest/viewerDidAuthor").and_then(Value::as_bool);
+    Ok((comments(&value), mine.unwrap_or_default()))
 }
 
 fn current(value: &Value, issues: &[Entry]) -> Current {
@@ -195,8 +206,8 @@ pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
         board.current = value.as_ref().map(|value| current(value, &board.issues));
         let number = value.as_ref().and_then(|value| value.get("number")).and_then(Value::as_u64);
         if let (Some(one), Some(number)) = (board.current.as_mut().filter(|one| one.open), number) {
-            match feedback(directory, number) {
-                Ok(comments) => one.comments = comments,
+            match feedback(directory, None, number) {
+                Ok((comments, _)) => one.comments = comments,
                 Err(problem) => board.problems.push(problem),
             }
         }

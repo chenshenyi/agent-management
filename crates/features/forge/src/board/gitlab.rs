@@ -116,6 +116,7 @@ fn comments(discussions: &[Value], request: &str) -> Vec<Comment> {
         let id = first.get("id").and_then(Value::as_u64).unwrap_or_default();
         let position = first.get("position");
         Some(Comment {
+            removed: false,
             url: format!("{request}#note_{id}"),
             author,
             path: position.map_or_default(|at| text(at, "new_path")),

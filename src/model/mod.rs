@@ -10,6 +10,7 @@ pub mod panel;
 pub mod plugins;
 pub mod quick;
 pub mod remark;
+pub mod review;
 pub mod safari;
 pub mod session;
 pub mod settings;

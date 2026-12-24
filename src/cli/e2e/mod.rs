@@ -19,6 +19,8 @@ mod plugins;
 #[cfg(test)]
 mod remote;
 #[cfg(test)]
+mod review;
+#[cfg(test)]
 mod setup;
 #[cfg(test)]
 mod terminal;

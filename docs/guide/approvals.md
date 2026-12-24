@@ -16,14 +16,14 @@ agent 要推送、開 MR、留言、合併、開單時先提出來，一件一�
 
 | 分類 | 細項（粗體是篩選的中間一層） | 核可後 |
 |---|---|---|
-| GitHub | **PR**：開 PR、PR 留言、Review 留言（可以留在某一行）、核准、要求修改、合併、關閉 PR；**Issue**：開 issue、issue 留言、關閉 issue；**Release**：發 release | 用你已登入的 `gh` 送出 |
+| GitHub | **PR**：開 PR、PR 留言、Review 留言（可以留在某一行）、整份 review（結論、總評與每一行的意見一次送出）、核准、要求修改、合併、關閉 PR；**Issue**：開 issue、issue 留言、關閉 issue；**Release**：發 release | 用你已登入的 `gh` 送出 |
 | GitLab | **MR**：開 MR、MR 留言、核准、合併、關閉 MR；**Issue**：開 issue、issue 留言、關閉 issue | 用你已登入的 `glab` 送出 |
 | Jira | 開單、留言、改狀態 | 用你已登入的 [Atlassian CLI](https://developer.atlassian.com/cloud/acli/guides/how-to-get-started/)（`acli`）送出 |
 | Git | 推送分支 | 推到 `origin` |
 | 驗收 | Android、iOS、Web、桌面、其他 | 只記下通過，不送出任何東西 |
 | 提案 | 新功能、改善、計畫 | 交給提出它的 session 開始做，沒有就新開一個（會用額度） |
 
-推送與開 MR 送的是提出當下的 commit，之後又加的不會一起送；不會強制推送。合併只在 MR 還停在卡片上那個 commit 時才做。
+推送與開 MR 送的是提出當下的 commit，之後又加的不會一起送；不會強制推送。合併與整份 review 只在 MR 還停在卡片上那個 commit 時才做。
 
 ## agent 怎麼知道要提出來
 

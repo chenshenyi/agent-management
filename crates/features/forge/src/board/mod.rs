@@ -2,7 +2,7 @@
 //! 視窗的 GitHub、GitLab 分頁與命令列 `github board`、`gitlab board` 共用。
 
 pub mod feedback;
-mod github;
+pub(crate) mod github;
 mod gitlab;
 
 use std::path::Path;
@@ -69,7 +69,7 @@ fn fact(text: impl Into<String>, tone: &'static str) -> Fact {
     Fact { text: text.into(), tone }
 }
 
-fn text(value: &Value, key: &str) -> String {
+pub(crate) fn text(value: &Value, key: &str) -> String {
     value.get(key).and_then(Value::as_str).unwrap_or_default().to_owned()
 }
 

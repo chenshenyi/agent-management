@@ -2,6 +2,7 @@
 
 pub mod approval;
 pub mod bookmarks;
+pub mod changes;
 pub mod files;
 pub mod forge;
 pub mod git;
@@ -12,7 +13,6 @@ mod progress;
 pub mod quick;
 mod review;
 pub mod search;
-pub mod snapshots;
 pub mod todo;
 
 use am_explorer::git::changes::Status;

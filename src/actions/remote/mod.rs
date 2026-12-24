@@ -1,6 +1,8 @@
 //! 推送、拉取，以及請 AI 起草 MR（放進「等待核可」，使用者看過才送出）。都要連網或等 claude，在背景執行緒叫。
 
 pub mod feedback;
+pub mod request;
+pub mod review;
 
 use std::fs;
 use std::path::Path;

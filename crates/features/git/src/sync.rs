@@ -66,7 +66,7 @@ pub fn pushed(top: &Path, branch: &str) -> Option<String> {
 }
 
 /// 不會停下來問帳號密碼
-fn command(top: &Path) -> Command {
+pub(crate) fn command(top: &Path) -> Command {
     let mut command = paths::command("git");
     command.arg("-C").arg(top).env("GIT_TERMINAL_PROMPT", "0");
     command

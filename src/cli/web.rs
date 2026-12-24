@@ -27,6 +27,16 @@ pub enum Browse {
     Cookies(Cookies),
 }
 
+impl Browse {
+    pub const fn owner(&self) -> &'static str {
+        match self {
+            Self::Web(_) => "webview",
+            Self::Bookmark(_) => "bookmarks",
+            Self::Cookies(_) => "safari-cookies",
+        }
+    }
+}
+
 #[derive(Debug, Subcommand)]
 pub enum Web {
     /// Show the web page where you left it

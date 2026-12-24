@@ -147,7 +147,7 @@ mod tests {
         let ids = |tag: &str, query: &str| -> Vec<&str> {
             filtered(tag, query).iter().map(|entry| entry.plugin.id).collect()
         };
-        assert_eq!(ids("Network", "PULL"), ["github"]);
+        assert_eq!(ids("Network", "PULL"), ["review", "github"]);
         assert!(ids("Network", "").contains(&"gitlab") && !ids("Network", "").contains(&"files"));
         assert!(all_tags().contains("Network"));
     }

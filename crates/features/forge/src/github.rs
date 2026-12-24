@@ -24,17 +24,22 @@ pub fn command(directory: &Path, branch: &str) -> Command {
     command
 }
 
-/// 解析 `gh pr list --json number,state,isDraft,url` 的輸出，取第一筆
-pub fn parse(json: &str) -> Option<MergeRequest> {
-    let listed: Value = serde_json::from_str(json).ok()?;
-    let first = listed.as_array()?.first()?;
-    let draft = first.get("isDraft").and_then(Value::as_bool).unwrap_or(false);
-    let state = match first.get("state")?.as_str()? {
+/// `state` 與 `isDraft` 合起來的狀態
+pub fn state(one: &Value) -> Option<MrState> {
+    let draft = one.get("isDraft").and_then(Value::as_bool).unwrap_or(false);
+    Some(match one.get("state")?.as_str()? {
         "OPEN" if draft => MrState::Draft,
         "OPEN" => MrState::Open,
         "MERGED" => MrState::Merged,
         _ => MrState::Closed,
-    };
+    })
+}
+
+/// 解析 `gh pr list --json number,state,isDraft,url` 的輸出，取第一筆
+pub fn parse(json: &str) -> Option<MergeRequest> {
+    let listed: Value = serde_json::from_str(json).ok()?;
+    let first = listed.as_array()?.first()?;
+    let state = state(first)?;
     Some(MergeRequest {
         forge: Forge::GitHub,
         number: first.get("number")?.as_u64()?,

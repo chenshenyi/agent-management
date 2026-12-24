@@ -169,6 +169,7 @@ fn keep(context: &Context, target: &Target, topic: Topic, scope: &Scope, found: 
             state: State::Suggested,
             topic: Some(topic),
             created: Timestamp::now().as_second(),
+            ..Remark::default()
         });
     }
     context.remarks.update(|all| {

@@ -5,7 +5,9 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
 
-use crate::model::approval::{Content, Item};
+use serde_json::{Value, json};
+
+use crate::model::approval::{Content, Item, Verdict};
 use am_core::locale::tr;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
@@ -34,6 +36,59 @@ fn push(directory: &Path, content: &Content) -> Step {
     command.current_dir(directory).env("GIT_TERMINAL_PROMPT", "0");
     let reference = format!("{}:refs/heads/{}", content.commit, content.branch);
     step(command, ["push", "origin", &reference], None)
+}
+
+/// `gh api` 裡那個 MR 的位置；沒寫 repo 就由 `gh` 看資料夾
+fn pull(content: &Content) -> String {
+    let place = content.repository.split_once('/').map_or("{owner}/{repo}", |(_, place)| place);
+    format!("repos/{place}/pulls/{}", content.target)
+}
+
+fn host(content: &Content) -> Option<String> {
+    content.repository.split_once('/').map(|(host, _)| format!("--hostname={host}"))
+}
+
+/// 一份 review 的請求（`POST /repos/{owner}/{repo}/pulls/{number}/reviews`）
+fn review(content: &Content) -> String {
+    let event = match content.verdict.unwrap_or_default() {
+        Verdict::Comment => "COMMENT",
+        Verdict::Approve => "APPROVE",
+        Verdict::RequestChanges => "REQUEST_CHANGES",
+    };
+    let comments = content.comments.iter().map(|one| {
+        let side = if one.removed { "LEFT" } else { "RIGHT" };
+        let mut made = json!({ "path": one.path, "line": one.line, "side": side, "body": one.body });
+        if let (Some(start), Some(fields)) = (one.start, made.as_object_mut()) {
+            fields.insert("start_line".to_owned(), start.into());
+            fields.insert("start_side".to_owned(), side.into());
+        }
+        made
+    });
+    let comments: Vec<Value> = comments.collect();
+    json!({ "commit_id": content.commit, "event": event, "body": content.body, "comments": comments }).to_string()
+}
+
+/// 送出 review 之前再看一次 MR：有新的 commit，或已經合併、關閉，使用者看的就不是現在的了
+fn guard(item: &Item) -> Outcome {
+    if item.kind != "github:submit-review" {
+        return Ok(());
+    }
+    let mut command = Forge::GitHub.command(&item.directory);
+    command.args(["api", &pull(&item.content), "--jq=.head.sha + \" \" + .state"]).args(host(&item.content));
+    let found = am_forge::execute(command, None).map_err(Problem::Fatal)?;
+    let (head, state) = found.trim().split_once(' ').unwrap_or_default();
+    if state != "open" {
+        return Err(Problem::Refused(tr("Nothing was sent: this MR is no longer open").to_owned()));
+    }
+    if head == item.content.commit {
+        return Ok(());
+    }
+    let short = |hash: &str| hash.chars().take(7).collect::<String>();
+    Err(Problem::Refused(trf!(
+        "Nothing was sent: the MR has newer commits ({head}) than the version you reviewed ({seen}). Remove this card, refresh the MR and submit again; your comments are kept.",
+        head = short(head),
+        seen = short(&item.content.commit)
+    )))
 }
 
 fn github(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> {
@@ -69,6 +124,12 @@ fn github(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> 
             }
             _ => with_body(&["pr", "review", target, "--comment"]),
         },
+        "submit-review" => {
+            let mut all = own(&["api", "--method=POST", &format!("{}/reviews", pull(content)), "--input=-"]);
+            all.extend(host(content));
+            all.push("--jq=.html_url".to_owned());
+            vec![gh(&all, Some(&review(content)))]
+        }
         "approve" => maybe_body(&["pr", "review", target, "--approve"]),
         "request-changes" => with_body(&["pr", "review", target, "--request-changes"]),
         "merge" => {
@@ -165,6 +226,7 @@ pub fn steps(item: &Item) -> Outcome<Vec<Step>> {
 
 /// 跑完回傳最後一個命令的輸出
 pub fn send(item: &Item) -> Outcome<String> {
+    guard(item)?;
     let mut output = String::new();
     for one in steps(item)? {
         output = am_forge::execute(one.command, one.input).map_err(|reason| {
@@ -229,6 +291,7 @@ mod tests {
                 if kind.needs.contains(&Need::Body) && !made.is_empty() {
                     let sent = last.is_some_and(|one| {
                         one.input.as_deref() == Some("--web $(x)")
+                            || one.input.as_deref().is_some_and(|text| text.contains(r#""body":"--web $(x)""#))
                             || arguments(one).iter().any(|one| one.ends_with("=--web $(x)"))
                     });
                     assert!(sent, "{name} loses its text");

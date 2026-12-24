@@ -9,7 +9,7 @@
 | 左側欄上方的「待處理」 | 所有資料夾裡等你處理的事，與系統通知 | [attention](attention.md) |
 | 中間區 | 資料夾、repo、worktree 頁的歷史 session；session 頁的一問一答、背景任務、context 用量、目標、旁問與輸入框 | [sessions](sessions.md) |
 | 中間區的檔案畫面 | 檔案內容、圖片、diff、commit、逐行意見與 AI review | [review](review.md) |
-| 右側欄 | 文件、搜尋；在 git repo 裡還有 Git、GitHub 或 GitLab（照 remote）、改動（選到 session 時） | [review](review.md) |
+| 右側欄 | 文件、搜尋；在 git repo 裡還有 Git、GitHub 或 GitLab（照 remote）、改動（選到 session，或打開了 MR 時） | [review](review.md) |
 | 右側欄 | 待辦、快速指令、佇列（吃資源的指令排隊） | [tasks](tasks.md) |
 | 右側欄的「記憶」 | agent 會讀到的 `CLAUDE.md`、rules 與 Claude Code 記住的 | [claude-code](claude-code.md#claudemd-與記憶) |
 | 右側欄 | 核可 | [approvals](approvals.md) |

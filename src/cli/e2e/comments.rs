@@ -1,6 +1,5 @@
 //! 逐行意見的端到端測試：寫下、跟著程式碼移動、一次送給 session、放進核可。
 
-use std::env;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -71,58 +70,4 @@ fn comments_are_written_sent_together_and_resolved() {
     ok(&["resolve", &id]);
     ok(&["clear"]);
     assert_eq!(list().as_array().unwrap().len(), 1);
-}
-
-/// 假的 `gh`：目前分支有一個開著的 PR
-const GH: &str = r#"#!/bin/sh
-case "$1 $2" in
-"pr list") echo '[{"number":7,"state":"OPEN","isDraft":false,"url":"https://github.com/o/r/pull/7"}]';;
-*) echo '[]';;
-esac"#;
-
-#[test]
-fn a_review_goes_to_approvals_on_the_line_of_the_pushed_version() {
-    let root = TempDir::new().unwrap();
-    let work = root.path().join("shop");
-    fs::create_dir_all(&work).unwrap();
-    fs::write(work.join("a.rs"), "one\ntwo\n").unwrap();
-    git(&work, &["init", "-q", "-b", "feat"]);
-    git(&work, &["add", "."]);
-    git(&work, &["commit", "-q", "-m", "first"]);
-    git(&work, &["remote", "add", "origin", "https://github.com/o/r.git"]);
-    // 推上去過，但上游是 main：不能拿 main 的 commit 去留言
-    git(&work, &["update-ref", "refs/remotes/origin/feat", "HEAD"]);
-    git(&work, &["commit", "-q", "--allow-empty", "-m", "elsewhere"]);
-    git(&work, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
-    git(&work, &["branch", "-q", "--set-upstream-to=origin/main"]);
-    let pushed = Command::new("git").arg("-C").arg(&work).args(["rev-parse", "HEAD~1"]).output().unwrap();
-    let pushed = String::from_utf8(pushed.stdout).unwrap();
-    // 本機又多了一行，還沒推
-    fs::write(work.join("a.rs"), "local\none\ntwo\n").unwrap();
-    let bin = root.path().join("bin");
-    fs::create_dir_all(&bin).unwrap();
-    script(&bin.join("gh"), GH);
-    let path = format!("{}:{}", bin.display(), env::var("PATH").unwrap());
-    let dir = work.to_str().unwrap();
-    for (line, text) in [("3", "why two"), ("1", "not pushed")] {
-        assert!(run(root.path(), &["comment", "add", "a.rs", line, text, "--dir", dir]).status.success());
-    }
-    let output = command(root.path()).args(["comment", "review", "--dir", dir]).env("PATH", &path).output().unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-
-    let waiting = json(root.path(), &["approval", "list", "--dir", dir, "--json"]);
-    let found = |text: &str| {
-        let all = waiting.as_array().unwrap();
-        all.iter().find(|one| one["content"]["body"].as_str().unwrap().ends_with(text)).unwrap().clone()
-    };
-    let inline = found("why two");
-    assert_eq!((&inline["kind"], &inline["state"]), (&"github:review".into(), &"pending".into()));
-    let content = &inline["content"];
-    assert_eq!((&content["target"], &content["file"], &content["line"]), (&"7".into(), &"a.rs".into(), &2.into()));
-    assert_eq!(content["commit"], pushed.trim());
-    // 還沒推的那一行沒有地方可放：引用程式碼
-    let quoted = &found("not pushed")["content"];
-    assert!(quoted["line"].is_null() && quoted["body"].as_str().unwrap().contains("```\nlocal\n```"), "{quoted}");
-    let all = json(root.path(), &["comment", "list", "--dir", dir, "--json"]);
-    assert!(all.as_array().unwrap().iter().all(|one| one["state"] == "sent"), "{all}");
 }

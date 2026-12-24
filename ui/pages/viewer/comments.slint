@@ -30,6 +30,9 @@ export global Comments {
     in property <int> from-row: -1;
     in property <int> to-row: -1;
     in-out property <bool> collapsed;
+    // 正在看 MR；這裡的 agent 改不改得了（自己的分支、沒在看別人的 MR）
+    in property <bool> reviewing;
+    in property <bool> to-agent: true;
     callback pick(int, bool);
     callback save(string);
     callback cancel();
@@ -42,6 +45,8 @@ export global Comments {
     callback clear();
     // 留下或丟掉 AI 建議的；代號是空的就是全部
     callback decide(string, bool);
+    // 在網站上看別人的留言
+    callback open-web(string);
 }
 
 // 卡片上的小按鈕：跟程式碼的一行一樣高
@@ -74,6 +79,7 @@ export component CommentCard inherits Rectangle {
     in property <string> body;
     in property <bool> sent;
     in property <bool> suggested;
+    in property <bool> other;
     in property <int> edge;
     private property <bool> first: Math.mod(root.edge, 2) == 1;
     border-top-right-radius: root.first ? Theme.radius-small : 0px;
@@ -82,7 +88,7 @@ export component CommentCard inherits Rectangle {
     Rectangle {
         x: 0px;
         width: 3px;
-        background: root.sent ? Theme.tertiary : root.suggested ? Theme.warning : Theme.accent;
+        background: root.sent || root.other ? Theme.tertiary : root.suggested ? Theme.warning : Theme.accent;
     }
     HorizontalLayout {
         padding-left: 12px;
@@ -95,7 +101,12 @@ export component CommentCard inherits Rectangle {
             vertical-alignment: center;
             horizontal-stretch: 1;
         }
-        if root.first: CardButton {
+        if root.first && root.other: CardButton {
+            icon: @image-url("../../icons/external.svg");
+            label: @tr("Open on the web");
+            clicked => { Comments.open-web(root.id); }
+        }
+        if root.first && !root.other: CardButton {
             icon: @image-url("../../icons/check.svg");
             label: root.suggested ? @tr("Keep this suggestion") : @tr("Mark as resolved");
             clicked => {
@@ -106,12 +117,12 @@ export component CommentCard inherits Rectangle {
                 }
             }
         }
-        if root.first: CardButton {
+        if root.first && !root.other: CardButton {
             icon: @image-url("../../icons/pencil.svg");
             label: @tr("Edit comment");
             clicked => { Comments.edit(root.id); }
         }
-        if root.first: CardButton {
+        if root.first && !root.other: CardButton {
             icon: @image-url("../../icons/close.svg");
             label: root.suggested ? @tr("Dismiss this suggestion") : @tr("Remove comment");
             clicked => { Comments.remove(root.id); }
@@ -246,14 +257,22 @@ export component CommentPanel inherits VerticalLayout {
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                 }
-                ActionButton {
+                // 別人的 MR 沒有 agent 可以改，主要的出口是送出 review
+                if !Comments.to-agent && Features.approval && Features.review: ActionButton {
+                    text: @tr("Submit review…");
+                    kind: ButtonStyle.primary;
+                    clicked => { Comments.review(); }
+                }
+                if Comments.to-agent: ActionButton {
                     text: @tr("Send to agent");
                     kind: ButtonStyle.primary;
                     enabled: Comments.waiting > 0;
                     clicked => { Comments.send(); }
                 }
                 rest := Rectangle {
-                    property <bool> reviewable: Comments.waiting > 0 && Features.approval && ((Features.github && Inspector.on-github) || (Features.gitlab && Inspector.on-gitlab));
+                    property <bool> reviewable: Comments.reviewing
+                        ? Comments.to-agent && Features.approval && Features.review
+                        : Comments.waiting > 0 && Features.approval && ((Features.github && Inspector.on-github) || (Features.gitlab && Inspector.on-gitlab));
                     width: Theme.control-compact;
                     if rest.reviewable || Comments.suggested > 0 || Comments.resolved > 0: menu := ContextMenuArea {
                         Menu {
@@ -270,7 +289,7 @@ export component CommentPanel inherits VerticalLayout {
                                 activated => { Comments.clear(); }
                             }
                             if rest.reviewable: MenuItem {
-                                title: @tr("As MR review…");
+                                title: Comments.reviewing ? @tr("Submit review…") : @tr("As MR review…");
                                 activated => { Comments.review(); }
                             }
                         }

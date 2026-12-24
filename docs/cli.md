@@ -10,7 +10,10 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 視窗 | 命令 | `--json` 輸出 |
 |---|---|---|
 | 加入資料夾／移除 | `root add <路徑>`、`root rm <路徑>`、`root list` | `list`：路徑陣列 |
-| 右側欄「GitHub」「GitLab」分頁（目前分支的 MR、開啟中的 MR 與 issue）；點一列用瀏覽器打開 | `github board [--dir] [--open <#12>]`、`gitlab board [--dir] [--open <!12>]` | `{branch, current, requests, issues, problems}`；`current` 是 `{request, open, facts, closes, failed: [{name, url, job}], comments: [{url, author, path, line, body}]}`｜null |
+| 右側欄「GitHub」「GitLab」分頁（目前分支的 MR、開啟中的 MR 與 issue）；點 MR 在「改動」分頁打開（沒有 MR review 這個 extension 時，與 issue 一樣用瀏覽器） | `github board [--dir] [--open <#12>]`、`gitlab board [--dir] [--open <!12>]` | `{branch, current, requests, issues, problems}`；`current` 是 `{request, open, facts, closes, failed: [{name, url, job}], comments: [{url, author, path, line, removed, body}]}`｜null |
+| 在「改動」分頁打開一個 GitHub 的 MR、換到最新的那一版、列出打開著的、關掉（意見留著） | `review open <號碼或網址> [--dir]`、`review list [--dir]`、`review close <號碼> [--dir]` | `open`、`list` 每一筆：`{mr, title, author, state, url, branch, base, mine, head, start}`；`mr` 是完整的名稱 `github.com/<owner>/<repo>#<號碼>` |
+| MR 的檔案列（勾「看過了」）與別人的留言、在網頁上開 | `review show <號碼> [--web] [--dir]`、`review viewed <號碼> <檔案> [--undo] [--dir]` | `show`：同上再加 `files: [{path, original, status, viewed}]` 與 `comments` |
+| 「送出 review…」：還沒送的意見、結論與總評做成一張核可卡片 | `review submit <號碼> [--verdict comment｜approve｜request-changes] [--body｜--body-file <檔案｜->] [--dir]` | `{id, message}`；`id` 是卡片的代號 |
 | GitHub、GitLab 分頁的「交給 agent」（失敗的檢查附 log、還沒解決的留言） | `github send checks｜comments [--only <網址>]… [--session <代號>] [--dir]`、`gitlab send …` | `{message}` |
 | GitHub、GitLab 分頁的「開 MR」（AI 寫標題與內文，放進核可，不送出） | `github draft [--dir]`、`gitlab draft [--dir]` | `{id, kind, branch, base, title, body}` |
 | 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]` | `{branch, mr: {number, state, url}｜null}` |
@@ -50,9 +53,9 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 開啟終端機 | `terminal [路徑]` | 單純的 shell，不是 session；省略路徑用目前的資料夾 |
 | 右側欄「文件」 | `files [資料夾] [--changed] [--filter 字] [--expand 子資料夾]` | `{entries: [{path, depth, directory, status}], truncated}` |
 | 文件分頁右鍵：新增檔案／資料夾、重新命名、移到垃圾桶 | `file new｜mkdir <路徑> [--dir]`、`file mv <原> <新>`、`file rm <路徑>`（路徑相對 `--dir`，不跑出去、不蓋掉） | `{path}` |
-| 檔案畫面的逐行意見：點行號寫、改、標成解決、移除、清掉已解決的 | `comment list｜add <檔案> <行或 12-14> <文字> [--removed]｜edit <代號> <文字>｜resolve <代號> [--undo]｜rm <代號>｜clear [--dir]` | `list`：`[{id, path, line, last, removed, code, body, state, topic}]`；`add`：`{id}` |
-| 意見清單的「送給 agent」「當成 MR review…」（後者放進核可，不送出） | `comment send [代號]… [--session <代號>] [--dir]`、`comment review [代號]… [--dir]` | `{message}` |
-| 意見清單的「留下建議」「丟掉建議」 | `comment accept｜dismiss [代號]… [--dir]`（沒給代號是全部） | `{message}` |
+| 檔案畫面的逐行意見：點行號寫、改、標成解決、移除、清掉已解決的 | `comment list｜add <檔案> <行或 12-14> <文字> [--removed]｜edit <代號> <文字>｜resolve <代號> [--undo]｜rm <代號>｜clear [--mr <號碼>] [--dir]`；帶 `--mr` 是打開著的那個 MR 的意見，不帶是資料夾裡檔案的 | `list`：`[{id, path, line, last, removed, code, body, state, topic}]`；`add`：`{id}` |
+| 意見清單的「送給 agent」「當成 MR review…」（後者把目前分支 MR 的整份 review 放進核可，不送出） | `comment send [代號]… [--session <代號>] [--mr <號碼>] [--dir]`、`comment review [代號]… [--dir]` | `{message}` |
+| 意見清單的「留下建議」「丟掉建議」 | `comment accept｜dismiss [代號]… [--mr <號碼>] [--dir]`（沒給代號是全部） | `{message}` |
 | Git、GitHub、GitLab 分頁的「讓 AI review」，用額度 | `comment ai start｜run bugs｜security｜cleanup [--level low｜medium｜high] [--base <MR 要合併進的分支>] [--dir]`（`start` 在背景、`run` 等它做完）、`comment ai stop｜status [--dir]` | `run`：`{message}`；`status`：`{state, started, message}`｜null，`state` 同快速指令 |
 | 意見清單展開、收成一行；SVG 的「看原始碼」「看圖」 | `ui comments [--collapse]`、`ui source [--off]` | |
 | 右側欄「待辦」 | `todo list [--kind <類型>]… [--open｜--done]｜add <字> [--parent <代號>] [--kind <類型>]｜kind <代號> <類型>｜done <代號> [--undo]｜rm <代號>｜clear [--dir]` | `list`：`[{id, text, done, created_at, kind, parent, depth}]` |
@@ -63,7 +66,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 右側欄「書籤」：看、新增、編輯、搬到別的資料夾、移除、打開 | `bookmark list [--all｜--dir]`、`bookmark add <網址> [--title] [--dir]`、`bookmark edit <代號> [--title] [--address]`、`bookmark move <代號> <資料夾>`、`bookmark rm <代號>`、`bookmark open <代號> [--browser]` | `list`：`[{id, title, address, directory}]`（自己的在前，再往上層）；`add`、`edit`、`move`：同上的一筆 |
 | 網頁的「從 Safari 匯入 cookie…」 | `cookies import [網站]…`（只打開對話框並填好網站，要在視窗裡按下才會讀） | |
 | 右側欄「核可」：看、核可並送出、退回、改字、從清單移除、清除已處理 | `approval list [--all] [--kind <分類>]… [--dir]`、`approval show｜approve｜rm <代號>`、`approval reject <代號> [--reason <原因>]`、`approval edit <代號> [--title] [--body]`、`approval clear [--dir]`（`approve`、`reject`、`edit` 在 Claude Code 裡會被拒絕） | `[{id, kind, label, facts, directory, repository, session, content, state, created, changed, note, url}]`；`state` 是 `pending`、`sending`、`done`、`failed`、`rejected` |
-| （agent 提出要核可的事）；分類清單 | `approval add <分類> [--title] [--body｜--body-file <檔案｜->] [--target] [--branch] [--base] [--commit] [--project] [--type] [--status] [--file --line] [--draft] [--squash] [--dir]`、`approval kinds` | `add`：同上的一筆；`kinds`：`[{id, service, group, label}]`；`list --kind` 可以給服務 `github`、組 `github/pr` 或單一分類 `github:pr` |
+| （agent 提出要核可的事）；分類清單 | `approval add <分類> [--title] [--body｜--body-file <檔案｜->] [--target] [--branch] [--base] [--commit] [--project] [--type] [--status] [--file --line] [--verdict] [--draft] [--squash] [--dir]`、`approval kinds` | `add`：同上的一筆；`kinds`：`[{id, service, group, label}]`；`list --kind` 可以給服務 `github`、組 `github/pr` 或單一分類 `github:pr` |
 | 右側欄「搜尋」 | `search <字> [--dir] [--regex] [--case-sensitive] [--include] [--exclude]` | `{files: [{path, matches: [{line, before, found, after}]}], truncated}` |
 | 取代 | `search <字> --replace <換成> [--file 檔案] [--first] [--apply]`（沒帶 --apply 只預覽；帶 `--regex` 時 `<換成>` 可以用 `$1`、`$0`、`\u$1` 等，寫法同 VS Code，在 shell 裡要用單引號） | `{files: [{path, count}], skipped, total, applied}` |
 | 右側欄「Git」 | `git status [--dir]` | `{branch, changes: [{path, original, staged, unstaged}]}` |
@@ -119,7 +122,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 輸入框打 `/` 的指令清單 | `commands [--dir]` | 指令名稱陣列 |
 | 輸入框打 `@` 的檔案清單 | `files --filter <字>` | |
 | 檔案檢視反白後的「送到對話框」（一段引用掛成 `檔名:行號` 標籤，其他文字接在輸入框後面） | `ui compose <文字>` | |
-| （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, quick_file, approvals_file, comments_file, bookmarks_file, worktrees}` |
+| （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, quick_file, approvals_file, comments_file, reviews_file, bookmarks_file, worktrees}` |
 | 點側欄、打開設定（左下角「Extensions」是 `ui settings --section plugins`） | `ui usage`、`ui waiting`、`ui turn [N]`（對話換到第幾問，不給是最新）、`ui message [--collapse]`（很長的送出訊息展開、收起）、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--dir <資料夾>｜--section <分頁>｜--plugin <id>｜--market <名稱>]`、`ui advanced [--collapse]`（「背景執行」的進階小節展開、收起）、`ui deselect`（點側欄空白處）、`ui rescan` | |
 
 `launch` 是 `background`（背景執行）、`queued`（排在執行中的這一輪後面）、`terminal`、`untrusted`（資料夾沒信任過，改開終端機等人確認）或 `none`（只建立）。

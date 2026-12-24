@@ -210,6 +210,7 @@ What you propose becomes a card on the Approvals tab in Agent Management. Once t
 - `github:pr`, `gitlab:mr`: `--title`, the description as content, `[--base <branch>] [--branch <branch>] [--draft]`. Commit first; approving pushes the commit from the moment you proposed it and then opens the PR/MR
 - `git:push`: `[--branch <branch>]`, only pushes
 - `github:pr-comment`, `github:review`, `github:approve`, `github:request-changes`, `github:pr-close`, `github:issue-comment`, `github:issue-close`: `--target <number>` and content. To leave a `github:review` on a line, add `--file <path> --line <line> --commit <latest commit of the PR>`
+- `github:submit-review`: a whole review in one go: `--target <number> --verdict comment|approve|request-changes --commit <latest commit of the PR>` and the summary as content
 - `github:merge`, `gitlab:merge`: `--target <number> --commit <latest commit you reviewed> [--squash]` (on GitHub, find it with `gh pr view <number> --json headRefOid`)
 - `gitlab:mr-comment`, `gitlab:approve`, `gitlab:mr-close`, `gitlab:issue-comment`, `gitlab:issue-close`: `--target <number>`; comments need content
 - `github:issue`, `gitlab:issue`: title and content; `github:release`: `--target <tag> --title --body`

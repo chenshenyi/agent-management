@@ -31,7 +31,7 @@ include!("tabs.rs");
 // 對話頁上的
 include!("conversation.rs");
 
-pub const PLUGINS: [Plugin; 42] = [
+pub const PLUGINS: [Plugin; 43] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -215,6 +215,7 @@ pub const PLUGINS: [Plugin; 42] = [
             "crates/features/explorer/src/picture.rs",
             "src/gui/inspector/viewer/picture.rs",
             "src/gui/inspector/viewer/mod.rs",
+            "src/gui/inspector/viewer/source.rs",
             "ui/pages/viewer/viewer.slint",
             "ui/pages/viewer/picture.slint",
         ],
@@ -243,6 +244,7 @@ pub const PLUGINS: [Plugin; 42] = [
     CHATS,
     COMMENTS,
     AI_REVIEW,
+    REVIEW,
     QUICK,
     HEAVY,
     BOOKMARKS,

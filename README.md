@@ -118,6 +118,8 @@ agent 要執行沒放行的指令時會停下來，列出完整內容，等你�
 
 目前分支的 MR、檢查過了沒、有沒有人核准、合併後會關掉哪個 issue。用你已經登入的 `gh`、`glab` 查；分頁照 repo 的 remote 出現。
 
+GitHub 的 MR 可以直接在 App 裡 [review](docs/guide/review.md#review-一個-mr)：不切換分支就看 diff、逐行留意見，整份一次送出。
+
 [說明 →](docs/guide/review.md#github-與-gitlab)
 
 </td>

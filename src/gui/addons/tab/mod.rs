@@ -25,7 +25,7 @@ use am_core::locale::tr;
 use am_forge::Forge;
 use am_plugin::{Method, Query, Response};
 pub use bar::{Choices, set_front};
-pub use place::{choose, found_hosts, look_up, relabel, settle};
+pub use place::{choose, follow_reviews, found_hosts, jump, look_up, relabel, settle};
 
 /// 打字停多久才問
 const TYPING: Duration = Duration::from_millis(250);
@@ -284,6 +284,23 @@ pub fn answered(gui: &Gui, name: &str, token: u64, spent: Duration, answer: Resu
     apply(gui, answer);
 }
 
+/// 要使用者確認、輸入或挑一個的對話框
+fn ask(gui: &Gui, window: &AppWindow, found: &mut Response) {
+    if let Some(confirm) = found.confirm.take() {
+        let title = if confirm.title.is_empty() { tr("Confirm").to_owned() } else { confirm.title };
+        let label = if confirm.label.is_empty() { title.clone() } else { confirm.label };
+        let texts = [title.as_str(), confirm.text.as_str(), confirm.warning.as_str(), label.as_str()];
+        dialogs::ask_confirm(gui, window, texts, Confirm::Plugin { action: confirm.action, item: confirm.item });
+    }
+    if let Some(prompt) = found.prompt.take() {
+        let then = Prompt::Plugin { action: prompt.action, item: prompt.item };
+        dialogs::ask_name(gui, window, &prompt.title, &prompt.value, then);
+    }
+    if let Some(choose) = found.choose.take() {
+        dialogs::ask_choice(gui, window, choose);
+    }
+}
+
 fn apply(gui: &Gui, answer: Result<Response, String>) {
     let Some(window) = gui.window.upgrade() else {
         return;
@@ -310,19 +327,7 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
             }
         });
     }
-    if let Some(confirm) = found.confirm.take() {
-        let title = if confirm.title.is_empty() { tr("Confirm").to_owned() } else { confirm.title };
-        let label = if confirm.label.is_empty() { title.clone() } else { confirm.label };
-        let texts = [title.as_str(), confirm.text.as_str(), confirm.warning.as_str(), label.as_str()];
-        dialogs::ask_confirm(gui, &window, texts, Confirm::Plugin { action: confirm.action, item: confirm.item });
-    }
-    if let Some(prompt) = found.prompt.take() {
-        let then = Prompt::Plugin { action: prompt.action, item: prompt.item };
-        dialogs::ask_name(gui, &window, &prompt.title, &prompt.value, then);
-    }
-    if let Some(choose) = found.choose.take() {
-        dialogs::ask_choice(gui, &window, choose);
-    }
+    ask(gui, &window, &mut found);
     if found.reload {
         inspector::reload_view(gui);
     }
@@ -331,7 +336,7 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
         if show.diff {
             inspector::show_change(gui, show.path, show.staged);
         } else {
-            inspector::show_commit_at(gui, show.commit, show.path);
+            inspector::show_commit_at(gui, show.commit, show.path, show.version);
         }
     }
     for moved in &found.moved {
@@ -343,6 +348,9 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
         && let Some(file) = directory.and_then(|top| inside(&top, &open.path))
     {
         inspector::show_file(gui, &file, open.line);
+    }
+    if let Some(next) = found.jump {
+        jump(gui, &next.tab, next.action);
     }
 }
 

@@ -5,6 +5,7 @@ pub mod board;
 pub mod cards;
 mod github;
 mod gitlab;
+pub mod pull;
 
 use std::io::{Read, Write as _};
 use std::path::Path;
@@ -15,6 +16,7 @@ use std::time::{Duration, Instant};
 use am_core::locale::{Msg, msg, tr, tr_in};
 use am_core::trf;
 use am_git::remote;
+use serde::{Deserialize, Serialize};
 
 /// 查一次最多等多久
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -27,8 +29,10 @@ const STEP: Duration = Duration::from_millis(50);
 /// 一定不是 GitHub 也不是 GitLab 的公開服務；不列在這裡又看不出來的當作可能是自架的
 const ELSEWHERE: [&str; 5] = ["bitbucket.org", "codeberg.org", "dev.azure.com", "ssh.dev.azure.com", "git.sr.ht"];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum MrState {
+    #[default]
     Open,
     Draft,
     Merged,
@@ -36,6 +40,12 @@ pub enum MrState {
 }
 
 impl MrState {
+    /// 還沒合併也沒關閉
+    #[must_use]
+    pub const fn is_open(self) -> bool {
+        matches!(self, Self::Open | Self::Draft)
+    }
+
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {

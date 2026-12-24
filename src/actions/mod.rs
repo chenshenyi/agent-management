@@ -37,6 +37,7 @@ use crate::model::bookmark::BookmarkFile;
 use crate::model::plugins as catalog;
 use crate::model::quick::QuickFile;
 use crate::model::remark::RemarkFile;
+use crate::model::review::ReviewFile;
 use crate::model::session::store::Store;
 use crate::model::workspace::WorkspaceFile;
 use crate::system::config::Config;
@@ -55,6 +56,7 @@ pub struct Context {
     pub quick: QuickFile,
     pub approvals: ApprovalFile,
     pub remarks: RemarkFile,
+    pub reviews: ReviewFile,
     pub bookmarks: BookmarkFile,
 }
 
@@ -72,8 +74,9 @@ impl Context {
         let quick = QuickFile::new(local.quick_file(), local.state().join("quick.lock"));
         let approvals = ApprovalFile::new(local.approvals_file(), local.state().join("approvals.lock"));
         let remarks = RemarkFile::new(local.remarks_file(), local.state().join("comments.lock"));
+        let reviews = ReviewFile::new(local.reviews_file(), local.state().join("reviews.lock"));
         let bookmarks = BookmarkFile::new(local.bookmarks_file(), local.state().join("bookmarks.lock"));
-        Ok((Self { local, config, store, workspace, todos, quick, approvals, remarks, bookmarks }, problem))
+        Ok((Self { local, config, store, workspace, todos, quick, approvals, remarks, reviews, bookmarks }, problem))
     }
 
     /// 這個 plugin（內建或外部的名稱）在用：沒被移除，它依賴的內建 plugin 也沒有
@@ -100,8 +103,20 @@ impl Context {
         let quick = QuickFile::new(local.quick_file(), local.state().join("quick.lock"));
         let approvals = ApprovalFile::new(local.approvals_file(), local.state().join("approvals.lock"));
         let remarks = RemarkFile::new(local.remarks_file(), local.state().join("comments.lock"));
+        let reviews = ReviewFile::new(local.reviews_file(), local.state().join("reviews.lock"));
         let bookmarks = BookmarkFile::new(local.bookmarks_file(), local.state().join("bookmarks.lock"));
-        Self { local, config: Config::default(), store, workspace, todos, quick, approvals, remarks, bookmarks }
+        Self {
+            local,
+            config: Config::default(),
+            store,
+            workspace,
+            todos,
+            quick,
+            approvals,
+            remarks,
+            reviews,
+            bookmarks,
+        }
     }
 }
 

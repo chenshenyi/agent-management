@@ -2,11 +2,11 @@
 
 use super::Action;
 use super::app::plugin::Plugin;
-use super::web::Browse;
-use super::work::{inspect, jump::Find, quick::Quick, remark::Comment};
+use super::work::{forge::Hosted, inspect, jump::Find, quick::Quick, remark::Comment};
 use crate::actions::claude;
 use crate::actions::plugins::host;
 use crate::actions::remark::ai;
+use crate::actions::remote::review;
 use am_forge::Forge;
 
 /// 要用到的 plugin；空的是核心命令，一直都能用
@@ -52,17 +52,16 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         Action::Todo(_) => "todo",
         Action::Quick(_) => "quick",
         Action::Heavy(action) => return action.owner().into_iter().collect(),
-        Action::Browse(Browse::Bookmark(_)) => "bookmarks",
-        Action::Browse(Browse::Web(_)) => "webview",
-        Action::Browse(Browse::Cookies(_)) => "safari-cookies",
+        Action::Browse(browse) => browse.owner(),
         Action::Claude(_) => claude::PLUGIN,
         Action::Memory(_) => claude::memory::PLUGIN,
         Action::Approval(_) => "approval",
         Action::Waiting(_) | Action::Mute { .. } => "attention",
         Action::File(_) | Action::Look(inspect::Look::Files(_)) => "files",
         Action::Look(inspect::Look::Search(_)) => "search",
-        Action::Github(_) => host(Forge::GitHub),
-        Action::Gitlab(_) => host(Forge::GitLab),
+        Action::Forge(Hosted::Github(_)) => host(Forge::GitHub),
+        Action::Forge(Hosted::Gitlab(_)) => host(Forge::GitLab),
+        Action::Forge(Hosted::Review(_)) => review::PLUGIN,
         Action::Find(Find::Jump(_)) => "jump",
         Action::Find(Find::Chats(_)) => "chats",
         Action::Git(_) => "git",

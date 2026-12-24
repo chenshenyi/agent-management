@@ -2,11 +2,10 @@
 
 pub mod comments;
 pub mod picture;
+mod source;
 
 use std::collections::BTreeSet;
-use std::fs;
 use std::mem;
-use std::path::{Path, PathBuf};
 use std::ptr;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -14,92 +13,21 @@ use std::time::Duration;
 
 use slint::{ComponentHandle as _, SharedString, StyledText, Timer, TimerMode};
 
-use self::picture::Picture;
+pub use self::source::Source;
+use self::source::{Loaded, read};
 use super::super::Gui;
 use super::super::highlight::{self, Languages, Palette, Spans};
 use super::super::main::view::{list, short, splice};
 use super::super::ui::{AppWindow, Inspector, ViewRow};
 use super::{Load, PAGE_VIEWER, load, with_window};
-use crate::actions::inspect::{self, Target};
+use crate::actions::inspect;
 use crate::actions::session::open;
 use am_core::locale::tr;
-use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_diff::{Kind, Line};
-use am_explorer::git::history::Info;
 
 /// 視窗寬度停多久才重排
 const RESIZE_SETTLE: Duration = Duration::from_millis(80);
-
-/// 比這大的檔案不在畫面上讀
-const SIZE_LIMIT: u64 = 2 * 1024 * 1024;
-
-#[derive(Debug, Clone)]
-pub enum Source {
-    File(PathBuf),
-    /// 路徑相對 repo 根目錄
-    Diff {
-        path: String,
-        staged: bool,
-    },
-    Commit(String),
-    /// 某個 commit 裡單一檔案的改動
-    CommitFile {
-        hash: String,
-        path: String,
-    },
-}
-
-/// 背景讀好的內容
-#[derive(Default)]
-struct Loaded {
-    lines: Vec<Line>,
-    /// 每一行的上色片段
-    colors: Vec<Spans>,
-    /// 看 commit 時的作者、時間、訊息
-    info: Option<Info>,
-    picture: Option<Picture>,
-}
-
-fn read(source: &Source, target: Option<&Target>, languages: &Languages, scratch: &Path) -> Outcome<Loaded> {
-    let picture = if let Source::File(file) = source { picture::read(file, scratch)? } else { None };
-    if matches!(picture, Some(Picture::Pixels { .. })) {
-        return Ok(Loaded { picture, ..Loaded::default() });
-    }
-    let (lines, info) = content(source, target)?;
-    let path = match source {
-        Source::File(file) => file.to_string_lossy().into_owned(),
-        Source::Diff { path, .. } | Source::CommitFile { path, .. } => path.clone(),
-        Source::Commit(_) => String::new(),
-    };
-    let colors = languages.lines(&lines, &path);
-    Ok(Loaded { lines, colors, info, picture })
-}
-
-fn content(source: &Source, target: Option<&Target>) -> Outcome<(Vec<Line>, Option<Info>)> {
-    match source {
-        Source::File(file) => {
-            let size = fs::metadata(file).map_err(|error| Problem::io(tr("read"), file, &error))?.len();
-            if size > SIZE_LIMIT {
-                return Err(Problem::Refused(tr("The file is too large; open it in an app").to_owned()));
-            }
-            let bytes = fs::read(file).map_err(|error| Problem::io(tr("read"), file, &error))?;
-            Ok((am_diff::contents(&bytes), None))
-        }
-        Source::Diff { path, staged } => {
-            let target = target.ok_or_else(|| Problem::Refused(tr("No folder selected").to_owned()))?;
-            Ok((inspect::diff(target, path, *staged)?, None))
-        }
-        Source::Commit(hash) => {
-            let target = target.ok_or_else(|| Problem::Refused(tr("No folder selected").to_owned()))?;
-            Ok((inspect::commit_patch(target, hash)?, Some(inspect::commit_info(target, hash)?)))
-        }
-        Source::CommitFile { hash, path } => {
-            let target = target.ok_or_else(|| Problem::Refused(tr("No folder selected").to_owned()))?;
-            Ok((inspect::show_file(target, hash, path)?, Some(inspect::commit_info(target, hash)?)))
-        }
-    }
-}
 
 /// 中間欄現在顯示的內容與怎麼排：重排（折行、收合）不必重讀
 #[derive(Debug)]
@@ -145,6 +73,7 @@ fn row(line: &Line, spans: &Spans, palette: &Palette, collapsed: &BTreeSet<Strin
         path: if line.kind == Kind::File { line.text.as_str().into() } else { SharedString::new() },
         open: line.kind == Kind::File && !collapsed.contains(&line.text),
         suggested: false,
+        other: false,
         kind: match line.kind {
             Kind::Context => 0,
             Kind::Added => 1,
@@ -256,12 +185,22 @@ fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture }: Loaded) {
     with_window(gui, |_, inspector| {
         inspector.set_view_commit(info.is_some());
         if let Some(info) = &info {
-            inspector.set_view_short(info.hash.get(..8).unwrap_or(&info.hash).into());
-            inspector.set_view_hash(info.hash.as_str().into());
-            inspector.set_view_author(format!("{} <{}>", info.author, info.email).into());
+            // MR 的那個 commit 是本機合成的：寫 MR 的號碼與它真正的 head，不寫只有這台電腦有的 hash
+            let version = viewing.as_ref().and_then(Source::version);
+            let hash = version.map_or(&info.hash, |one| &one.head);
+            let short = hash.get(..8).unwrap_or(hash);
+            inspector.set_view_short(
+                version.map_or_else(|| short.to_owned(), |one| format!("{} {short}", one.reference())).into(),
+            );
+            inspector.set_view_hash(hash.as_str().into());
+            inspector.set_view_author(if version.is_some() {
+                info.author.as_str().into()
+            } else {
+                format!("{} <{}>", info.author, info.email).into()
+            });
             inspector.set_view_date(info.date.as_str().into());
             inspector.set_view_message(info.message.as_str().into());
-            if matches!(viewing, Some(Source::Commit(_))) {
+            if matches!(viewing, Some(Source::Commit { .. })) {
                 inspector.set_view_title(info.message.lines().next().unwrap_or("commit").into());
             }
         }
@@ -294,7 +233,7 @@ fn title(gui: &Gui, source: &Source) -> SharedString {
         )
         .into(),
         // commit 的 hash 在上面的標籤裡，標題不重複；commit 讀好後標題換成訊息的第一行
-        Source::Commit(_) => SharedString::from("commit"),
+        Source::Commit { .. } => SharedString::from("commit"),
         Source::CommitFile { path, .. } => SharedString::from(path.as_str()),
     }
 }
@@ -308,10 +247,10 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         Source::Diff { path, .. } => {
             top.map_or_else(|| path.clone(), |top| top.join(path).to_string_lossy().into_owned()).into()
         }
-        Source::Commit(hash) => SharedString::from(hash.as_str()),
+        Source::Commit { hash, .. } => SharedString::from(hash.as_str()),
         Source::CommitFile { path, .. } => SharedString::from(path.as_str()),
     };
-    let openable = !matches!(source, Source::Commit(_) | Source::CommitFile { .. });
+    let openable = !matches!(source, Source::Commit { .. } | Source::CommitFile { .. });
     let is_diff = !matches!(source, Source::File(_));
     let target = gui.inspector.borrow().target.clone();
     {
@@ -364,7 +303,7 @@ fn open_external(gui: &Gui) {
             state.target.as_ref().and_then(|one| one.top.as_ref()).map(|top| top.join(path))
         }
         // commit 不是單一檔案，開整個資料夾
-        Some(Source::Commit(_) | Source::CommitFile { .. }) => {
+        Some(Source::Commit { .. } | Source::CommitFile { .. }) => {
             gui.inspector.borrow().target.as_ref().map(|one| one.directory.clone())
         }
         None => None,

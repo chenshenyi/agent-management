@@ -12,7 +12,7 @@ use crate::actions::session::SESSION_ENV;
 use crate::actions::{Context, approval};
 use crate::cli::output::Output;
 use crate::model::approval::kind::{SERVICES, covers};
-use crate::model::approval::{Content, Item, State};
+use crate::model::approval::{Content, Item, State, Verdict};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
@@ -61,6 +61,9 @@ pub struct Given {
     /// Squash when merging
     #[arg(long)]
     squash: bool,
+    /// Verdict of a whole review (`github:submit-review`)
+    #[arg(long, value_enum)]
+    verdict: Option<Verdict>,
     /// The current folder when omitted
     #[arg(long)]
     dir: Option<PathBuf>,
@@ -130,7 +133,7 @@ fn directory(dir: Option<PathBuf>) -> Outcome<PathBuf> {
     )
 }
 
-fn body(given: &str, file: Option<&Path>) -> Outcome<String> {
+pub fn body(given: &str, file: Option<&Path>) -> Outcome<String> {
     match file {
         None => Ok(given.to_owned()),
         Some(path) if path == Path::new("-") => {
@@ -164,7 +167,7 @@ fn heading(item: &Item) -> String {
 fn shown(item: &Item) -> Vec<String> {
     let mut lines = vec![heading(item), item.directory.display().to_string()];
     lines.extend([&item.note, &item.url].into_iter().filter(|one| !one.is_empty()).cloned());
-    lines.extend(item.content.body.lines().map(str::to_owned));
+    lines.extend(item.content.whole().lines().map(str::to_owned));
     lines
 }
 
@@ -224,6 +227,8 @@ pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
                 line: given.line,
                 draft: given.draft,
                 squash: given.squash,
+                verdict: given.verdict,
+                ..Content::default()
             };
             let session = env::var(SESSION_ENV).ok();
             emit(&approval::add(context, &directory(given.dir)?, &given.kind, wording, session.as_deref())?);

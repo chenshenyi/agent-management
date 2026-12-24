@@ -22,7 +22,6 @@ use crate::gui;
 use am_core::locale::lookup;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
-use am_forge::Forge;
 use app::{heavy, language, panel, plugin, probe, settings, system, theme, usage};
 use output::Output;
 use owner::owners;
@@ -168,12 +167,8 @@ enum Action {
     File(fileops::File),
     #[command(flatten)]
     Look(inspect::Look),
-    /// GitHub pull requests and issues
-    #[command(subcommand)]
-    Github(forge::Host),
-    /// GitLab merge requests and issues
-    #[command(subcommand)]
-    Gitlab(forge::Host),
+    #[command(flatten)]
+    Forge(forge::Hosted),
     #[command(flatten)]
     Find(jump::Find),
     /// Status, diffs, staging and commits
@@ -309,8 +304,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Waiting(action) => waiting::run(context, output, action),
         Action::Mute { id, off } => waiting::mute(context, &id, !off),
         Action::File(action) => fileops::run(output, action),
-        Action::Github(action) => forge::run(context, output, Forge::GitHub, action),
-        Action::Gitlab(action) => forge::run(context, output, Forge::GitLab, action),
+        Action::Forge(action) => forge::hosted(context, output, action),
         Action::Look(action) => inspect::look(output, action),
         Action::Find(action) => jump::run(context, output, action),
         Action::Git(action) => inspect::git(context, output, action),

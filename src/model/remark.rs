@@ -13,7 +13,7 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -154,6 +154,12 @@ pub struct Remark {
     /// AI review 找到的：那次看的是什麼。同一種再 review 一次時，還沒決定的換成新的
     #[serde(skip_serializing_if = "Option::is_none")]
     pub topic: Option<Topic>,
+    /// 寫在 MR 上的：程式碼取自 MR 分支的哪個 commit
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    /// 放進哪一張核可的卡片送出；退回那張卡片時變回還沒送
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<String>,
     /// Unix 秒
     pub created: i64,
 }
@@ -164,6 +170,15 @@ pub struct Remarks {
     pub version: u32,
     /// repo（或 worktree）的根目錄 → 意見，舊的在前
     pub folders: BTreeMap<PathBuf, Vec<Remark>>,
+    /// MR（`github.com/owner/repo#7`）→ 看它時寫下的意見；不管從哪個 checkout 看都是同一份
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub requests: BTreeMap<String, Vec<Remark>>,
+}
+
+impl Remarks {
+    pub fn all_mut(&mut self) -> impl Iterator<Item = &mut Remark> {
+        self.folders.values_mut().chain(self.requests.values_mut()).flatten()
+    }
 }
 
 /// 用代號（或它的開頭）找；不唯一或找不到都是錯誤
@@ -196,6 +211,7 @@ impl RemarkFile {
             all.version = VERSION;
             change(all)?;
             all.folders.retain(|_, remarks| !remarks.is_empty());
+            all.requests.retain(|_, remarks| !remarks.is_empty());
             Ok(())
         })
     }
@@ -203,7 +219,7 @@ impl RemarkFile {
 
 #[cfg(test)]
 mod tests {
-    use super::Place;
+    use super::{Place, Remarks, State};
 
     #[test]
     fn the_code_is_found_again_after_lines_move() {
@@ -219,5 +235,14 @@ mod tests {
         // 那幾行被改掉了
         assert_eq!(find("a b x c"), None);
         assert_eq!(Place::take(&numbered("a b"), "a.rs", false, (2, 3)), None);
+    }
+
+    /// 只有資料夾的舊檔案照樣讀得進來
+    #[test]
+    fn comments_from_before_reviews_are_still_read() {
+        let old = r#"{"version":2,"folders":{"/w":[{"id":"a","place":{"path":"a.rs","line":1,"code":["x"],"around":[null,null]},"body":"b","state":"sent","created":1}]}}"#;
+        let mut all: Remarks = serde_json::from_str(old).unwrap();
+        assert!(all.requests.is_empty() && all.all_mut().all(|one| one.card.is_none() && one.state == State::Sent));
+        assert_eq!(all.folders.len(), 1);
     }
 }

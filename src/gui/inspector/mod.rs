@@ -20,6 +20,7 @@ use super::addons;
 use super::ui::{AppWindow, Inspector};
 use crate::actions::Context;
 use crate::actions::inspect::Target;
+use crate::model::review::Version;
 use crate::model::session::Mode;
 pub use folder::{copy_folder_path, open_folder, open_terminal};
 pub use layout::{
@@ -184,6 +185,7 @@ pub fn tick(gui: &Gui) {
         refresh(gui);
         // 命令列也會加、標成解決
         viewer::comments::reload(gui);
+        addons::tab::follow_reviews(gui);
         let open = gui.window.upgrade().is_some_and(|window| window.global::<Inspector<'_>>().get_right_open());
         if open && gui.inspector.borrow().looked.elapsed() >= HOSTS {
             addons::tab::look_up(gui, true);
@@ -251,7 +253,7 @@ pub fn follow_selection(gui: &Gui) {
 }
 
 pub fn show_commit(gui: &Gui, hash: String) {
-    viewer::open(gui, viewer::Source::Commit(hash), 0);
+    viewer::open(gui, viewer::Source::Commit { hash, version: None }, 0);
 }
 
 pub fn show_file(gui: &Gui, path: &Path, line: u32) {
@@ -259,9 +261,13 @@ pub fn show_file(gui: &Gui, path: &Path, line: u32) {
     viewer::open(gui, viewer::Source::File(path.to_path_buf()), line);
 }
 
-/// 在中間欄看一個 commit（`path` 不空是其中一個檔案的改動）
-pub fn show_commit_at(gui: &Gui, hash: String, path: String) {
-    let source = if path.is_empty() { viewer::Source::Commit(hash) } else { viewer::Source::CommitFile { hash, path } };
+/// 在中間欄看一個 commit（`path` 不空是其中一個檔案的改動）；`version` 是它代表的 MR
+pub fn show_commit_at(gui: &Gui, hash: String, path: String, version: Option<Version>) {
+    let source = if path.is_empty() {
+        viewer::Source::Commit { hash, version }
+    } else {
+        viewer::Source::CommitFile { hash, path, version }
+    };
     viewer::open(gui, source, 0);
 }
 

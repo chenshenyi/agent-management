@@ -1,6 +1,6 @@
 # 計畫：MR review、iOS 模擬器、Android 模擬器
 
-2026-12-23 寫的計畫，還沒動工。各階段在核可分頁各有一張卡片，核可後才開始。
+2026-12-23 寫的計畫。GitHub 的 MR review（待處理的「請你 review」除外）已經做好，其他還沒動工。各階段在核可分頁各有一張卡片，核可後才開始。
 
 「事實」分兩種：Orca 的部分讀自它的原始碼（[stablyai/orca](https://github.com/stablyai/orca) `b5a001b`，MIT），沒有執行過；
 模擬器的指令在寫計畫的機器上都沒跑過（沒有完整的 Xcode、Android SDK 與 Node）。

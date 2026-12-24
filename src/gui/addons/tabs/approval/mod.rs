@@ -73,9 +73,11 @@ const fn tone(state: State) -> &'static str {
 }
 
 fn card(item: &Item, expanded: bool, depth: u32) -> TabRow {
-    let (short, more) = preview(&item.content.body);
+    // 整份 review 連同留在程式碼上的每一則
+    let whole = item.content.whole();
+    let (short, more) = preview(&whole);
     let (body, more) = match (more.is_empty(), expanded) {
-        (false, true) => (item.content.body.clone(), tr("Show less").to_owned()),
+        (false, true) => (whole, tr("Show less").to_owned()),
         _ => (short, more),
     };
     let status = match (item.state, item.note.is_empty()) {

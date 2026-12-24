@@ -100,6 +100,12 @@ impl Local {
         self.data().join("bookmarks.json")
     }
 
+    /// 正在 review 哪些 MR；隨時可以重新打開，所以在 state
+    #[must_use]
+    pub fn reviews_file(&self) -> PathBuf {
+        self.state().join("reviews.json")
+    }
+
     /// 新 worktree 的預設位置：照 repo 相對家目錄的路徑分層，同名的 repo 不會撞在一起
     #[must_use]
     pub fn worktree_directory(&self, repository: &Path) -> PathBuf {
@@ -115,7 +121,7 @@ impl Local {
 
     /// 本程式在各 XDG 位置的資料夾，給 `paths` 列出
     #[must_use]
-    pub fn listing(&self) -> [(&'static str, PathBuf); 11] {
+    pub fn listing(&self) -> [(&'static str, PathBuf); 12] {
         [
             ("config_file", self.config_file()),
             ("data", self.data()),
@@ -127,6 +133,7 @@ impl Local {
             ("approvals_file", self.approvals_file()),
             ("comments_file", self.remarks_file()),
             ("bookmarks_file", self.bookmarks_file()),
+            ("reviews_file", self.reviews_file()),
             ("worktrees", self.data().join("worktrees")),
         ]
     }

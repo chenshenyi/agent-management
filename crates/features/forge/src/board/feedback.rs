@@ -3,7 +3,7 @@
 use std::iter;
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{Forge, execute, github, gitlab};
 use am_core::trf;
@@ -22,13 +22,16 @@ pub struct Check {
 }
 
 /// 一串還沒解決的留言，或 review、MR 下面的一則留言
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Comment {
     pub url: String,
     pub author: String,
     /// 留在哪個檔案；不是留在程式碼上的是空的
     pub path: String,
     pub line: Option<u64>,
+    /// 留在被刪掉的行，行號是改之前的
+    pub removed: bool,
     /// 整串的內容，回覆接在後面
     pub body: String,
 }

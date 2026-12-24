@@ -18,6 +18,8 @@ pub enum Need {
     Project,
     IssueType,
     Status,
+    /// 一份 review 的結論
+    Verdict,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -75,6 +77,7 @@ pub static SERVICES: [Service; 6] = [
                     kind("pr", msg("Open PR"), &[Need::Title, Need::Branch]),
                     kind("pr-comment", msg("PR comment"), &[Need::Target, Need::Body]),
                     kind("review", msg("Review comment"), &[Need::Target, Need::Body]),
+                    kind("submit-review", msg("Submit review"), &[Need::Target, Need::Commit, Need::Verdict]),
                     kind("approve", msg("Approve PR"), &[Need::Target]),
                     kind("request-changes", msg("Request changes"), &[Need::Target, Need::Body]),
                     grave("merge", msg("Merge PR"), &[Need::Target, Need::Commit]),

@@ -1,0 +1,311 @@
+//! 「改動」分頁裡的一個 MR：動到的檔案（勾起來是看過了）、別人的留言，與送出 review 的表單。
+
+use super::{OPEN, SUBMIT, button};
+use crate::actions::Context;
+use crate::actions::inspect::{self, Target};
+use crate::actions::remark::{self, Order, Origin};
+use crate::actions::remote::review::{self, Reviewed};
+use crate::gui::addons::tabs::progress::Shared;
+use crate::gui::addons::tabs::status_tone;
+use crate::model::approval::Verdict;
+use crate::model::remark::{Remark, State};
+use crate::model::review::{Request, Version};
+use am_core::locale::tr;
+use am_core::problem::Outcome;
+use am_core::{trf, trn};
+use am_forge::board::feedback::Comment;
+use am_plugin::{Action, Field, Jump, Query, Response, Show, TabRow};
+
+const FILE: &str = "file:";
+const VERDICT: &str = "verdict:";
+/// 整個 MR 的那一列
+const WHOLE: &str = "whole";
+/// 留言預覽最多幾個字
+const PREVIEW: usize = 400;
+
+/// 正在寫的 review；寫到一半可以去看別的
+struct Form {
+    key: String,
+    order: Order,
+    open: bool,
+}
+
+pub(super) struct Requests {
+    context: Context,
+    forms: Vec<Form>,
+    /// 正在看的列
+    selected: String,
+    /// 中間欄上次打開的是哪個 MR、哪個 commit
+    shown: (String, String),
+    refreshing: Shared,
+}
+
+/// 一次動作的結果
+#[derive(Default)]
+struct Done {
+    show: Option<Show>,
+    jump: Option<Jump>,
+}
+
+fn show(version: &Version, path: &str) -> Show {
+    Show { commit: version.commit.clone(), path: path.to_owned(), version: Some(version.clone()), ..Show::default() }
+}
+
+/// 沒有在檔案畫面裡顯示的留言：不是留在程式碼上的，或那幾行已經不在這一版
+fn loose<'all>(one: &'all Request, files: &[Reviewed]) -> Vec<&'all Comment> {
+    let shown = |said: &&Comment| said.line.is_none() || !files.iter().any(|file| file.change.path == said.path);
+    one.comments.iter().filter(shown).collect()
+}
+
+fn said(one: &Comment) -> TabRow {
+    let place = one.place();
+    let cut = one.body.chars().count() > PREVIEW;
+    let preview: String = one.body.chars().take(PREVIEW).collect();
+    TabRow {
+        id: one.url.clone(),
+        card: true,
+        label: if place.is_empty() { tr("Comment").to_owned() } else { place },
+        detail: one.author.clone(),
+        body: if cut { format!("{preview}…") } else { preview },
+        more: tr("Open on the web").to_owned(),
+        ..TabRow::default()
+    }
+}
+
+impl Requests {
+    pub(super) fn new(context: Context) -> Self {
+        Self {
+            context,
+            forms: Vec::new(),
+            selected: String::new(),
+            shown: Default::default(),
+            refreshing: Shared::default(),
+        }
+    }
+
+    fn form(&mut self, key: &str) -> Option<&mut Form> {
+        self.forms.iter_mut().find(|one| one.key == key)
+    }
+
+    fn start(&mut self, key: &str) {
+        match self.form(key) {
+            Some(form) => form.open = true,
+            None => self.forms.push(Form { key: key.to_owned(), order: Order::default(), open: true }),
+        }
+    }
+
+    fn unsent(&self, origin: &Origin) -> Vec<Remark> {
+        let mut all = if self.context.enabled("comments") {
+            remark::list(&self.context, origin).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        all.retain(|one| one.state == State::Open);
+        all
+    }
+
+    fn submit(&mut self, origin: &Origin, key: &str) -> Outcome<Done> {
+        let order = self.form(key).map_or_default(|form| form.order.clone());
+        remark::submit(&self.context, origin, &order, &[])?;
+        self.forms.retain(|one| one.key != key);
+        // 接下來要使用者核可：直接帶過去
+        Ok(Done { jump: Some(Jump { tab: "approval".to_owned(), action: String::new() }), ..Done::default() })
+    }
+
+    /// 點了一列或按了按鈕
+    fn act(&mut self, origin: &Origin, (key, one): (&str, &Request), query: &Query) -> Outcome<Done> {
+        let item = query.item.as_deref().unwrap_or_default();
+        let version = one.version(key);
+        let mut done = Done::default();
+        match (query.action.as_deref(), item.strip_prefix(FILE)) {
+            (None, Some(path)) => done.show = Some(show(&version, path)),
+            (None, None) if item == WHOLE => done.show = Some(show(&version, "")),
+            (None, None) if item.starts_with("https://") => inspect::open_url(item)?,
+            (Some("toggle"), Some(path)) => {
+                let viewed =
+                    review::files(&origin.target, one)?.iter().any(|file| file.change.path == path && file.viewed);
+                review::mark(&self.context, &origin.target, key, path, !viewed)?;
+            }
+            (Some("web"), _) => inspect::open_url(&one.url)?,
+            (Some("close"), _) => review::close(&self.context, &origin.target, key)?,
+            (Some("refresh"), _) => {
+                let (context, target, url) = (self.context.clone(), origin.target.clone(), one.url.clone());
+                self.refreshing.start(tr("Looking for new commits…"), move || review::open(&context, &target, &url));
+            }
+            (Some("submit"), _) => self.start(key),
+            (Some("cancel"), _) => {
+                if let Some(form) = self.form(key) {
+                    form.open = false;
+                }
+            }
+            (Some("send"), _) => return self.submit(origin, key),
+            (Some(other), _) => {
+                let chosen =
+                    Verdict::ALL.into_iter().find(|verdict| other.strip_prefix(VERDICT) == Some(verdict.name()));
+                if let Some(form) = self.form(key) {
+                    form.order.verdict = chosen.unwrap_or(form.order.verdict);
+                    if other == "set:summary" {
+                        form.order.summary = query.input.clone().unwrap_or_default();
+                    }
+                }
+            }
+            (None, None) => {}
+        }
+        if query.action.is_none() && (item.starts_with(FILE) || item == WHOLE) {
+            item.clone_into(&mut self.selected);
+        }
+        Ok(done)
+    }
+
+    fn drawn(form: &Form, one: &Request, unsent: usize) -> Response {
+        // 自己的 MR 不能核准，也不能要求修改
+        let verdicts = Verdict::ALL.into_iter().filter(|_| !one.mine).map(|verdict| Action {
+            checked: form.order.verdict == verdict,
+            section: tr("Verdict").to_owned(),
+            ..button(&format!("{VERDICT}{}", verdict.name()), verdict.label(), "")
+        });
+        Response {
+            lines: vec![trn!(
+                count = unsent,
+                "Goes out as one review with {count} comment on the code, after you approve it."
+                    | "Goes out as one review with {count} comments on the code, after you approve it."
+            )],
+            filters: verdicts.collect(),
+            fields: vec![Field {
+                id: "summary".to_owned(),
+                placeholder: tr("Summary for the author").to_owned(),
+                value: form.order.summary.clone(),
+                multiline: true,
+                tall: true,
+                ..Field::default()
+            }],
+            commands: vec![button("send", tr("Put in Approvals"), "")],
+            footer: vec![button("cancel", tr("Cancel"), "")],
+            ..Response::default()
+        }
+    }
+
+    fn listed(&self, origin: &Origin, (key, one): (&str, &Request), files: &[Reviewed]) -> Response {
+        let unsent = self.unsent(origin);
+        let version = one.version(key);
+        let count = |path: &str| {
+            let others = one.comments.iter().filter(|said| said.line.is_some() && said.path == path).count();
+            unsent.iter().filter(|mine| mine.place.path == path).count().saturating_add(others)
+        };
+        let mut rows = vec![TabRow {
+            id: WHOLE.to_owned(),
+            text: format!("{} {}", version.reference(), one.title),
+            strong: true,
+            selected: self.selected == WHOLE,
+            ..TabRow::default()
+        }];
+        rows.extend(files.iter().map(|file| {
+            let path = &file.change.path;
+            let comments = count(path);
+            TabRow {
+                id: format!("{FILE}{path}"),
+                text: path.clone(),
+                detail: if comments == 0 {
+                    String::new()
+                } else {
+                    trn!(comments, "{comments} comment" | "{comments} comments")
+                },
+                checked: Some(file.viewed),
+                tone: if file.viewed { "muted" } else { status_tone(file.change.status) }.to_owned(),
+                selected: self.selected == format!("{FILE}{path}"),
+                ..TabRow::default()
+            }
+        }));
+        let loose = loose(one, files);
+        if !loose.is_empty() {
+            rows.push(TabRow {
+                text: trf!("Other comments ({count})", count = loose.len()),
+                strong: true,
+                ..TabRow::default()
+            });
+            rows.extend(loose.into_iter().map(said));
+        }
+        let viewed = files.iter().filter(|file| file.viewed).count();
+        let about = trf!(
+            "{author} → {base} · {viewed} of {total} files viewed",
+            author = one.author,
+            base = one.base,
+            viewed,
+            total = files.len()
+        );
+        let state = if one.state.is_open() { String::new() } else { format!("{} · ", one.state.label()) };
+        let submittable = one.state.is_open() && self.context.enabled("approval");
+        Response {
+            lines: vec![format!("{state}{about}")],
+            rows,
+            commands: if submittable { vec![button("submit", tr("Submit review…"), "")] } else { Vec::new() },
+            ..Response::default()
+        }
+    }
+
+    pub(super) fn answer(
+        &mut self,
+        target: &Target,
+        (key, one): (&str, &Request),
+        query: &Query,
+        asked: Option<&str>,
+    ) -> Response {
+        self.context.refresh();
+        let version = one.version(key);
+        let origin = Origin { target: target.clone(), version: Some(version.clone()) };
+        if asked == Some(SUBMIT) {
+            self.start(key);
+        }
+        let (mut done, mut message) = match self.act(&origin, (key, one), query) {
+            Ok(done) => (done, String::new()),
+            Err(problem) => (Done::default(), problem.to_string()),
+        };
+        if asked == Some(OPEN) {
+            WHOLE.clone_into(&mut self.selected);
+            done.show = Some(show(&version, ""));
+        }
+        let refreshed = match self.refreshing.take() {
+            Some(Err(problem)) => {
+                message = problem;
+                false
+            }
+            finished => finished.is_some(),
+        };
+        // 動作可能改了它（勾選、關掉）；背景也可能剛抓好
+        let fresh = review::find(&self.context, target, key).map(|(_, found)| found);
+        if let Ok(now) = &fresh
+            && refreshed
+            && self.shown.0 == key
+            && self.shown.1 != now.commit
+        {
+            // 有新的 commit：正在看的換成新的那一版
+            done.show = Some(show(&now.version(key), self.selected.strip_prefix(FILE).unwrap_or_default()));
+        }
+        if let Some(wanted) = &done.show {
+            self.shown = (key.to_owned(), wanted.commit.clone());
+        }
+        let form = self.forms.iter().find(|form| form.key == key && form.open);
+        let mut found = match (fresh, form) {
+            // 關掉了：下一次問就換成別的
+            (Err(_), _) => Response { pending: true, ..Response::default() },
+            (Ok(now), Some(form)) => Self::drawn(form, &now, self.unsent(&origin).len()),
+            (Ok(now), None) => {
+                let files = review::files(target, &now).unwrap_or_else(|problem| {
+                    if message.is_empty() {
+                        message = problem.to_string();
+                    }
+                    Vec::new()
+                });
+                let mut listed = self.listed(&origin, (key, &now), &files);
+                listed.corner = vec![button("refresh", tr("Look for new commits and comments"), "refresh")];
+                listed.more = vec![button("web", tr("Open on the web"), ""), button("close", tr("Close this MR"), "")];
+                listed
+            }
+        };
+        if let Some(busy) = self.refreshing.busy() {
+            found.lines.push(busy.to_owned());
+            found.pending = true;
+        }
+        Response { message, show: done.show, jump: done.jump, ..found }
+    }
+}

@@ -51,7 +51,7 @@ const SNAPSHOTS: Plugin = plugin(
         "crates/features/git/src/restore.rs",
         "src/actions/snapshot.rs",
         "src/actions/conversation/restore.rs",
-        "src/gui/addons/tabs/snapshots.rs",
+        "src/gui/addons/tabs/changes/turns.rs",
     ],
 );
 
@@ -113,6 +113,7 @@ const APPROVAL: Plugin = plugin(
         "src/model/approval/mod.rs",
         "src/model/approval/kind.rs",
         "src/actions/approval/mod.rs",
+        "src/actions/approval/check.rs",
         "src/actions/approval/send.rs",
         "src/cli/work/approval.rs",
         "src/gui/addons/tabs/approval/mod.rs",
@@ -139,7 +140,7 @@ const GITHUB: Plugin = plugin(
         "src/actions/remote/feedback.rs",
         "src/gui/addons/tabs/forge/mod.rs",
         "src/gui/addons/tabs/forge/rows.rs",
-        "src/cli/work/forge.rs",
+        "src/cli/work/forge/mod.rs",
     ],
 );
 
@@ -160,7 +161,7 @@ const GITLAB: Plugin = plugin(
         "src/actions/remote/feedback.rs",
         "src/gui/addons/tabs/forge/mod.rs",
         "src/gui/addons/tabs/forge/rows.rs",
-        "src/cli/work/forge.rs",
+        "src/cli/work/forge/mod.rs",
     ],
 );
 
@@ -190,12 +191,34 @@ const COMMENTS: Plugin = plugin(
     &[
         "src/model/remark.rs",
         "src/actions/remark/mod.rs",
+        "src/actions/remark/submit.rs",
         "src/cli/work/remark.rs",
         "src/gui/inspector/viewer/comments/mod.rs",
         "src/gui/inspector/viewer/comments/rows.rs",
         "ui/pages/viewer/comments.slint",
     ],
 );
+
+const REVIEW: Plugin = Plugin {
+    requires: &["github"],
+    ..plugin(
+        "review",
+        msg("MR review"),
+        msg(
+            "Open any GitHub pull request in the Changes tab without switching branches: read the diff, tick files off, comment on lines and submit everything as one review",
+        ),
+        &[msg("Right sidebar"), fixed("git"), msg("Network")],
+        &[
+            "crates/features/git/src/request.rs",
+            "crates/features/forge/src/pull.rs",
+            "src/model/review.rs",
+            "src/actions/remote/request.rs",
+            "src/actions/remote/review.rs",
+            "src/cli/work/forge/review.rs",
+            "src/gui/addons/tabs/changes/request.rs",
+        ],
+    )
+};
 
 const AI_REVIEW: Plugin = Plugin {
     requires: &["comments"],

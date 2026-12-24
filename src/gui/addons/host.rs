@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use super::tabs::approval::Approvals;
 use super::tabs::bookmarks::Bookmarks;
+use super::tabs::changes::Changes;
 use super::tabs::files::Files;
 use super::tabs::forge::Host;
 use super::tabs::git::Git;
@@ -13,7 +14,6 @@ use super::tabs::heavy::Queue;
 use super::tabs::memory::Memory;
 use super::tabs::quick::Commands;
 use super::tabs::search::Search;
-use super::tabs::snapshots::Snapshots;
 use super::tabs::todo::Todo;
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, Installed, Pool};
@@ -84,7 +84,7 @@ impl Builtins {
             ("gitlab", Arc::new(Mutex::new(Host::new(context.clone(), Forge::GitLab))), host),
             ("git", Arc::new(Mutex::new(Git::new(context.clone()))), &[Method::Tab][..]),
             ("search", Arc::new(Mutex::new(Search::new(context.clone()))), &[Method::Tab][..]),
-            ("snapshots", Arc::new(Mutex::new(Snapshots::new(context.clone()))), &[Method::Tab][..]),
+            ("snapshots", Arc::new(Mutex::new(Changes::new(context.clone()))), &[Method::Tab][..]),
             ("todo", Arc::new(Mutex::new(Todo::new(context.clone()))), &[Method::Tab][..]),
             ("quick", Arc::new(Mutex::new(Commands::new(context.clone()))), &[Method::Tab][..]),
             ("heavy", Arc::new(Mutex::new(Queue::new(context.clone()))), &[Method::Tab][..]),

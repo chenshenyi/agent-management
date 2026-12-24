@@ -82,14 +82,14 @@ fn levels(topic: Topic) -> Choose {
 
 /// 打開第一個還沒決定的；分頁的資料夾只是 repo 的一部分時，先挑在裡面的
 fn first(context: &Context, target: &Target) -> Outcome<Open> {
-    let all = remark::list(context, target)?;
+    let all = remark::list(context, &target.clone().into())?;
     let waiting: Vec<_> = all.iter().filter(|one| one.state == model::State::Suggested).collect();
     let inside = |place: &model::Place| {
         let file = remark::root(target).join(&place.path);
         file.strip_prefix(&target.directory).ok().map(|path| path.to_string_lossy().into_owned())
     };
     if let Some((path, place)) = waiting.iter().find_map(|one| Some((inside(&one.place)?, &one.place))) {
-        let line = remark::current(target, place).unwrap_or(place.line);
+        let line = remark::current(&target.clone().into(), place).unwrap_or(place.line);
         return Ok(Open { path, line: u32::try_from(line).unwrap_or_default() });
     }
     let reason = waiting.first().map_or_else(
@@ -177,7 +177,7 @@ impl Reviewer {
                 rows.extend(said.map(|text| TabRow { text, depth: 1, tone: "muted".to_owned(), ..TabRow::default() }));
             }
         }
-        let all = remark::list(&self.context, target).unwrap_or_default();
+        let all = remark::list(&self.context, &target.clone().into()).unwrap_or_default();
         let waiting = all.iter().filter(|one| one.state == model::State::Suggested).count();
         if waiting > 0 {
             rows.push(TabRow {

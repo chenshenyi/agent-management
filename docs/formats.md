@@ -126,14 +126,14 @@
 
 ## approvals.json
 
-`data` 底下的 `approvals.json`（版本 1），讀寫時持有 `state` 底下的 `approvals.lock`。`items` 是陣列，新的在後面：
+`data` 底下的 `approvals.json`（版本 2），讀寫時持有 `state` 底下的 `approvals.lock`。`items` 是陣列，新的在後面：
 
 | 鍵 | 內容 |
 |---|---|
 | `id`、`kind` | 8 個字元的代號、分類（`github:pr`，全部在 `model/approval/kind.rs`） |
 | `directory`、`repository` | 提出時的資料夾（送出時在這裡執行）；它是放在別處的 worktree 時，主要 repo 的位置 |
 | `session` | 提出它的 session（啟動 claude 時的環境變數 `AGENT_MANAGEMENT_SESSION`） |
-| `content` | `title`、`body`、`target`、`branch`、`base`、`commit`、`project`、`issue_type`、`status`、`file`、`line`、`draft`、`squash`；用不到的省略 |
+| `content` | `title`、`body`、`target`、`branch`、`base`、`commit`、`project`、`issue_type`、`status`、`file`、`line`、`draft`、`squash`；用不到的省略。整份 review（`github:submit-review`，版本 2 起）另有 `verdict`（`comment`、`approve`、`request-changes`）、`repository`（`github.com/<owner>/<repo>`）與 `comments`：`[{path, line, start, removed, body}]`，`line` 是最後一行、`start` 是一段的第一行，`commit` 是看過的那一版 |
 | `state` | `pending` → `sending` → `done` 或 `failed`（可以再試）；`rejected` |
 | `created`、`changed` | 提出、最後一次換狀態的時間（Unix 秒） |
 | `note`、`url` | 結果、失敗或退回的原因；送出後的網址 |
@@ -143,7 +143,8 @@
 
 ## comments.json
 
-`data` 底下的 `comments.json`（版本 2），讀寫時持有 `state` 底下的 `comments.lock`。`folders` 是 repo 或 worktree 的根目錄（不在 repo 裡是資料夾）→ 逐行意見，舊的在前：
+`data` 底下的 `comments.json`（版本 3），讀寫時持有 `state` 底下的 `comments.lock`。意見屬於寫的時候看的那一邊，舊的在前：
+`folders` 是 repo 或 worktree 的根目錄（不在 repo 裡是資料夾）→ 意見，程式碼從工作目錄讀；`requests` 是 MR（`github.com/<owner>/<repo>#<號碼>`）→ 意見，程式碼從抓下來的那一版讀（版本 3 起；較舊的檔案沒有，全部在 `folders`）。每一則：
 
 | 鍵 | 內容 |
 |---|---|
@@ -153,6 +154,23 @@
 | `removed` | 是被刪掉的行，`line` 是改之前的行號；不是就省略 |
 | `state` | `open`（還沒送）、`sent`、`resolved`、`suggested`（AI 建議的，還沒決定要不要留；版本 2 起） |
 | `topic` | AI review 找到的：`bugs`、`security`、`cleanup`；自己寫的省略 |
+| `head` | 寫在 MR 的哪一版（commit）；`folders` 裡的省略 |
+| `card` | 放進了哪一張核可的卡片。卡片退回或移除時變回 `open`；還在等的時候不能改、不能移除 |
+
+## reviews.json
+
+`state` 底下的 `reviews.json`（版本 1），讀寫時持有 `reviews.lock`。都抓得回來，刪掉只會少了「看過了」的勾。`requests` 是 MR 的名稱（同上）→
+
+| 鍵 | 內容 |
+|---|---|
+| `url`、`title`、`author`、`state`、`branch`、`base`、`mine` | 抓的時候網站上的樣子；`mine` 是使用者自己開的 |
+| `head`、`start`、`commit` | MR 的 commit、它從要合併進的分支分出來的地方、兩者之間的改動合成的一個 commit（只在本機，畫面用一般的 commit 檢視顯示它） |
+| `comments` | 網站上還沒解決的留言 |
+| `viewed` | 看過的檔案 → 當時內容的 blob；內容變了就不算 |
+| `folders`、`fetched` | 在哪些 checkout 打開著、什麼時候抓的（Unix 秒） |
+
+抓下來的 commit 由 `refs/agent-management-mr/<MR>/{head,base,view}` 指著，不動分支、index 與工作目錄。在最後一個 checkout 關掉時刪除；
+打開別的 MR 時，已經合併或關閉、又沒有還沒送出的意見的也一起清掉。
 
 ## bookmarks.json
 

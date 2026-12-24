@@ -11,6 +11,7 @@ use super::super::super::{Gui, inspector};
 use super::super::{installed, market};
 use super::bar::{self, Choices, Offer};
 use super::{refresh, show};
+use crate::actions::remote::review;
 use crate::model::panel::Side;
 use am_core::locale::tr;
 use am_core::trf;
@@ -37,7 +38,10 @@ pub(super) const BUILTIN_TABS: [&str; 12] = [
 #[derive(Debug, Clone, Default)]
 struct Place {
     repository: bool,
-    session: bool,
+    /// 有回合可以看：選到 session，而且快照在用
+    turns: bool,
+    /// 有打開著的 MR
+    reviewing: bool,
     hosts: Vec<Forge>,
 }
 
@@ -55,8 +59,8 @@ impl Place {
     fn suits(&self, tab: &str) -> bool {
         match tab {
             "git" => self.repository,
-            // 改動是照 git 的快照比出來的
-            "snapshots" => self.repository && self.session,
+            // 改動是照 git 的快照比出來的，或是打開著的 MR
+            "snapshots" => self.repository && (self.turns || self.reviewing),
             _ => host_of(tab).is_none_or(|host| self.repository && self.hosts.contains(&host)),
         }
     }
@@ -69,6 +73,39 @@ fn resolve(wanted: &str, offered: &[Offer], choices: &Choices, replacement: Opti
     }
     let first = || offered.iter().find(|one| one.in_front(choices)).or_else(|| offered.first());
     replacement.or_else(|| first().map(|one| one.id.clone())).unwrap_or_default()
+}
+
+/// 內建分頁的 plugin 在不在用；「改動」由兩個 plugin 交內容，有一個就有
+fn active(gui: &Gui, tab: &str) -> bool {
+    gui.enabled(tab) || tab == "snapshots" && gui.enabled(review::PLUGIN)
+}
+
+/// 選到的 checkout 有沒有打開著的 MR
+fn reviewing(gui: &Gui) -> bool {
+    let found = top(gui).filter(|_| gui.enabled(review::PLUGIN)).map(|top| {
+        let all = gui.context.borrow().reviews.load().unwrap_or_default();
+        all.requests.values().any(|one| one.folders.contains(&top))
+    });
+    found.unwrap_or_default()
+}
+
+/// 命令列也會打開、關掉 MR：有沒有「改動」分頁變了就重排
+pub fn follow_reviews(gui: &Gui) {
+    let shown = gui.addons.tab.offers.borrow().iter().any(|one| one.id == "snapshots");
+    let turns = selected_session(gui).is_some() && gui.enabled("snapshots");
+    if top(gui).is_some() && shown != (turns || reviewing(gui)) {
+        settle(gui);
+    }
+}
+
+/// 換到另一個分頁並對它做一件事；`action` 空的只換過去
+pub fn jump(gui: &Gui, tab: &str, action: String) {
+    settle(gui);
+    choose(gui, tab);
+    let there = gui.window.upgrade().is_some_and(|window| window.global::<Inspector<'_>>().get_external_tab() == tab);
+    if there && !action.is_empty() {
+        refresh(gui, None, Some(action));
+    }
 }
 
 fn top(gui: &Gui) -> Option<PathBuf> {
@@ -84,7 +121,8 @@ fn place(gui: &Gui) -> Place {
     }
     Place {
         repository: top.is_some(),
-        session: selected_session(gui).is_some(),
+        turns: selected_session(gui).is_some() && gui.enabled("snapshots"),
+        reviewing: reviewing(gui),
         hosts: tab.last_hosts.borrow().clone(),
     }
 }
@@ -97,7 +135,7 @@ pub fn found_hosts(gui: &Gui, top: &Path, hosts: Vec<Forge>) {
 
 /// 現在看得到的分頁：內建的照順序在前，外部的在後
 fn offered(gui: &Gui, place: &Place) -> Vec<Offer> {
-    let builtin = BUILTIN_TABS.iter().filter(|name| gui.enabled(name) && place.suits(name));
+    let builtin = BUILTIN_TABS.iter().filter(|name| active(gui, name) && place.suits(name));
     builtin.map(|name| Offer::builtin(name)).chain(external(gui)).collect()
 }
 
@@ -118,13 +156,13 @@ fn external(gui: &Gui) -> Vec<Offer> {
 
 /// 有沒有這個分頁；選到的地方用不到它也算
 pub(super) fn known(gui: &Gui, name: &str) -> Option<Offer> {
-    let builtin = BUILTIN_TABS.iter().filter(|id| gui.enabled(id)).map(|id| Offer::builtin(id));
+    let builtin = BUILTIN_TABS.iter().filter(|id| active(gui, id)).map(|id| Offer::builtin(id));
     builtin.chain(external(gui)).find(|one| one.id == name)
 }
 
 /// 停用的內建分頁由哪個 plugin 取代
 fn replacement(gui: &Gui, wanted: &str, offered: &[Offer]) -> Option<String> {
-    if gui.enabled(wanted) {
+    if active(gui, wanted) {
         return None;
     }
     let mut names = installed(gui).into_iter().map(|one| one.manifest);
@@ -168,10 +206,12 @@ pub fn choose(gui: &Gui, name: &str) {
         return inspector::set_sidebar(gui, Side::Right, true);
     }
     let reason = match (host_of(name), name) {
-        _ if !gui.enabled(name) => trf!("There is no “{name}” tab", name),
+        _ if !active(gui, name) => trf!("There is no “{name}” tab", name),
         (Some(_), _) | (None, "git" | "snapshots") if !place.repository => tr("This is not a git repo").to_owned(),
         (Some(host), _) => trf!("The remote of this repo is not on {host}", host = host.name()),
-        (None, "snapshots") => tr("The Changes tab needs a selected session").to_owned(),
+        (None, "snapshots") => {
+            tr("The Changes tab needs a selected session, or an MR opened from the GitHub tab").to_owned()
+        }
         (None, _) => trf!("There is no “{name}” tab", name),
     };
     gui.say(&reason);
@@ -199,8 +239,8 @@ mod tests {
     use super::{BUILTIN_TABS, Choices, Offer, Place, resolve};
     use am_forge::Forge;
 
-    fn tabs(repository: bool, session: bool, hosts: &[Forge]) -> Vec<String> {
-        let place = Place { repository, session, hosts: hosts.to_vec() };
+    fn tabs(repository: bool, turns: bool, hosts: &[Forge]) -> Vec<String> {
+        let place = Place { repository, turns, reviewing: false, hosts: hosts.to_vec() };
         BUILTIN_TABS.iter().filter(|one| place.suits(one)).map(|&one| one.to_owned()).collect()
     }
 
@@ -216,6 +256,11 @@ mod tests {
         assert_eq!(tabs(true, false, &[Forge::GitHub]).get(3).map(String::as_str), Some("github"));
         assert_eq!(tabs(true, true, &[Forge::GitLab]).get(3).map(String::as_str), Some("gitlab"));
         assert_eq!(tabs(true, true, &[Forge::GitHub, Forge::GitLab]), BUILTIN_TABS);
+        // 打開著 MR 時沒選 session 也有「改動」
+        for (repository, reviewing) in [(true, true), (true, false), (false, true)] {
+            let place = Place { repository, reviewing, ..Place::default() };
+            assert_eq!(place.suits("snapshots"), repository && reviewing);
+        }
     }
 
     #[test]

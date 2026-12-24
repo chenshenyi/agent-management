@@ -27,6 +27,7 @@ pub fn apply(gui: &Gui) {
         "approval" => set_approval,
         "attention" => set_attention,
         "comments" => set_comments,
+        "review" => set_review,
         "bookmarks" => set_bookmarks,
         "webview" => set_webview,
         "safari-cookies" => set_safari_cookies,

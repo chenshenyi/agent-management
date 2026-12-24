@@ -1,4 +1,4 @@
-//! 內建的「改動」分頁（選到 session 才有）：每次送出訊息前的快照，與那一回合動到的檔案。
+//! 「改動」分頁裡 session 的每一回合：每次送出訊息前的快照，與那一回合動到的檔案。
 //! 一個回合是一個 commit；點它展開動到的檔案並請主程式在中間欄看整個 commit，點檔案看那個檔案的改動。
 
 use std::path::Path;
@@ -33,14 +33,14 @@ fn restore_button(number: usize) -> Action {
     }
 }
 
-pub struct Snapshots {
+pub(super) struct Turns {
     context: Context,
     /// 展開的回合（commit 的 hash）
     open: Option<String>,
 }
 
-impl Snapshots {
-    pub const fn new(context: Context) -> Self {
+impl Turns {
+    pub(super) const fn new(context: Context) -> Self {
         Self { context, open: None }
     }
 
@@ -143,7 +143,7 @@ impl Snapshots {
     }
 }
 
-impl Plugin for Snapshots {
+impl Plugin for Turns {
     fn interval(&self) -> Duration {
         INTERVAL
     }
@@ -184,7 +184,7 @@ mod tests {
 
     use am_plugin::{Method, Plugin, Query};
 
-    use super::Snapshots;
+    use super::Turns;
     use crate::actions::{Context, session, snapshot};
     use crate::model::session::{Mode, Session};
 
@@ -199,7 +199,7 @@ mod tests {
     }
 
     /// 一個 repo 與一個 session：送出一則訊息之後改了 `a.txt`
-    fn prepare(root: &Path) -> (PathBuf, Session, Snapshots) {
+    fn prepare(root: &Path) -> (PathBuf, Session, Turns) {
         let directory = root.join("repo");
         fs::create_dir_all(&directory).unwrap();
         git(&directory, &["init", "-q"]);
@@ -210,7 +210,7 @@ mod tests {
         let session = session::create(&context, &directory, "t", "").unwrap();
         snapshot::take(&context, &session, "第一則訊息");
         fs::write(directory.join("a.txt"), "two").unwrap();
-        (directory, session, Snapshots::new(context))
+        (directory, session, Turns::new(context))
     }
 
     /// 舊的改動分頁會做的事：列回合、點開看檔案、點檔案看那個檔案的改動
@@ -218,7 +218,7 @@ mod tests {
     fn a_turn_expands_into_its_files_and_asks_to_be_shown() {
         let root = tempfile::tempdir().unwrap();
         let (directory, session, mut plugin) = prepare(root.path());
-        let ask = |tab: &mut Snapshots, item: Option<&str>| {
+        let ask = |tab: &mut Turns, item: Option<&str>| {
             let query = Query {
                 directory: Some(directory.clone()),
                 session: Some(session.id.clone()),
@@ -259,7 +259,7 @@ mod tests {
     fn restoring_asks_first_and_can_be_undone() {
         let root = tempfile::tempdir().unwrap();
         let (directory, session, mut plugin) = prepare(root.path());
-        let act = |tab: &mut Snapshots, action: &str, item: &str| {
+        let act = |tab: &mut Turns, action: &str, item: &str| {
             let query = Query {
                 directory: Some(directory.clone()),
                 session: Some(session.id.clone()),

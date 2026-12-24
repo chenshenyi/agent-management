@@ -13,7 +13,9 @@ use std::time::{Duration, Instant};
 
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote::feedback::{self, About};
+use crate::actions::remote::review as reviews;
 use crate::actions::{Context, remote};
+use crate::gui::addons::tabs::changes::OPEN;
 use crate::gui::addons::tabs::progress::Shared;
 use crate::gui::addons::tabs::review::{Next, Reviewer};
 use am_core::locale::tr;
@@ -21,12 +23,14 @@ use am_forge::Forge;
 use am_forge::board::{self, Board};
 use am_forge::cards::Cards;
 use am_git::changes;
-use am_plugin::{Action, Method, Plugin, Query, Response};
-use rows::rows;
+use am_plugin::{Action, Jump, Method, Plugin, Query, Response};
+use rows::{REVIEW, rows};
 
 const INTERVAL: Duration = Duration::from_secs(30);
 /// 查到的結果多久後重查
 const FRESH: Duration = Duration::from_secs(60);
+/// 這麼久沒問就是沒在看這個分頁
+const WATCHING: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Default)]
 struct Slot {
@@ -54,6 +58,11 @@ pub struct Host {
     slots: Slots,
     /// 請 AI 起草 MR，或把 log、留言交給 agent
     working: Shared,
+    /// 把一個 MR 抓下來看，與是在哪個資料夾點的
+    fetching: Shared,
+    fetching_for: PathBuf,
+    /// 上次問這個分頁的時間：抓好時已經在看別的分頁，就不把人拉過去
+    asked: Option<Instant>,
     reviewer: Reviewer,
 }
 
@@ -70,6 +79,9 @@ impl Host {
             cards: Cards::new(forge),
             slots: Slots::default(),
             working: Shared::default(),
+            fetching: Shared::default(),
+            fetching_for: PathBuf::new(),
+            asked: None,
         }
     }
 
@@ -115,6 +127,36 @@ impl Host {
         }
         response.rows.splice(0..0, self.reviewer.rows(&target));
         response.corner.extend(base.and_then(|_| self.reviewer.toggle(&target)));
+    }
+
+    /// 點 MR 是在 App 裡看
+    fn reviews(&self) -> bool {
+        self.forge == Forge::GitHub && self.context.enabled(reviews::PLUGIN)
+    }
+
+    /// 點了一個 MR：抓下來，抓好就換到「改動」分頁
+    fn fetch(&mut self, directory: &Path, url: &str) {
+        if self.fetching.busy().is_some() {
+            return;
+        }
+        directory.clone_into(&mut self.fetching_for);
+        let (context, place, url) = (self.context.clone(), directory.to_path_buf(), url.to_owned());
+        self.fetching.start(tr("Fetching the MR…"), move || reviews::open(&context, &Target::open(&place)?, &url));
+    }
+
+    fn fetched(&mut self, directory: &Path, response: &mut Response) {
+        let watching = self.asked.replace(Instant::now()).is_some_and(|at| at.elapsed() < WATCHING);
+        match self.fetching.take() {
+            Some(Ok(key)) if watching && self.fetching_for == directory => {
+                response.jump = Some(Jump { tab: "snapshots".to_owned(), action: format!("{OPEN}{key}") });
+            }
+            Some(Err(problem)) => response.message = problem,
+            _ => {}
+        }
+        if let Some(busy) = self.fetching.busy() {
+            response.lines.push(busy.to_owned());
+            response.pending = true;
+        }
     }
 
     /// 該查的丟到背景查
@@ -172,7 +214,7 @@ impl Host {
         let (rows, mut lines, commands) = match found {
             Some(Ok(board)) => {
                 let (commands, waiting) = self.opening(directory, &board);
-                (rows(&board), waiting.into_iter().chain(board.problems).collect(), commands)
+                (rows(&board, self.reviews()), waiting.into_iter().chain(board.problems).collect(), commands)
             }
             Some(Err(reason)) => (Vec::new(), vec![reason], Vec::new()),
             None => (Vec::new(), Vec::new(), Vec::new()),
@@ -209,7 +251,13 @@ impl Plugin for Host {
         let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
         self.context.refresh();
         let action = query.action.as_deref();
-        let opened = match (action, query.item.as_deref()) {
+        let item = query.item.as_deref().map(|item| item.strip_prefix(REVIEW).unwrap_or(item));
+        let opened = match (action, item) {
+            (Some("web"), Some(url)) if !url.is_empty() => inspect::open_url(url),
+            (None, Some(url)) if query.item.as_deref() != item => {
+                self.fetch(&directory, url);
+                Ok(())
+            }
             (Some("web"), _) => Target::open(&directory)
                 .and_then(|target| inspect::remote(&target))
                 .and_then(|url| inspect::open_url(&url)),
@@ -230,6 +278,7 @@ impl Plugin for Host {
         self.refresh(&directory, action == Some("refresh"));
         let mut response = self.show(&directory);
         self.review(&directory, query, &mut response);
+        self.fetched(&directory, &mut response);
         if let Err(problem) = opened {
             response.message = problem.to_string();
         }

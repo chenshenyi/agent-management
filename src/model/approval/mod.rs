@@ -4,6 +4,7 @@ pub mod kind;
 
 use std::path::{Path, PathBuf};
 
+use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 use am_core::file;
@@ -12,7 +13,7 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// 處理過的最多留幾個，舊的先丟
 const KEPT: usize = 200;
 /// 送出最久花多久（秒）；超過還沒有結果代表送的那個行程已經不在了
@@ -52,6 +53,63 @@ impl State {
     }
 }
 
+/// 一份 review 的結論
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    /// Only leave comments
+    #[default]
+    Comment,
+    Approve,
+    /// It should not be merged before the changes are made
+    RequestChanges,
+}
+
+impl Verdict {
+    pub const ALL: [Self; 3] = [Self::Comment, Self::Approve, Self::RequestChanges];
+
+    /// 存檔與命令列用的名稱
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Comment => "comment",
+            Self::Approve => "approve",
+            Self::RequestChanges => "request-changes",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Comment => tr("Only comment"),
+            Self::Approve => tr("Approve the MR"),
+            Self::RequestChanges => tr("Request changes"),
+        }
+    }
+}
+
+/// 一份 review 裡留在程式碼上的一則
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Inline {
+    pub path: String,
+    /// 最後一行；只有一行時沒有 `start`
+    pub line: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start: Option<u32>,
+    /// 被刪掉的行，行號是改之前的
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub removed: bool,
+    pub body: String,
+}
+
+impl Inline {
+    /// `src/a.rs:12-14`
+    pub fn label(&self) -> String {
+        let first = self.start.map_or_else(String::new, |start| format!("{start}-"));
+        let removed = if self.removed { tr(" (removed)") } else { "" };
+        format!("{}:{first}{}{removed}", self.path, self.line)
+    }
+}
+
 /// 核可之後送出的內容。使用者看到的就是這些，送出時不再加別的
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -81,6 +139,26 @@ pub struct Content {
     pub line: Option<u32>,
     pub draft: bool,
     pub squash: bool,
+    /// 一份 review 的結論、留在程式碼上的意見，與那個 MR 在哪個 repo（`github.com/owner/repo`，空的是資料夾的 repo）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<Verdict>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub comments: Vec<Inline>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub repository: String,
+}
+
+impl Content {
+    /// 送出去的字全部接在一起：內容，再來是留在程式碼上的每一則
+    pub fn whole(&self) -> String {
+        let inline = self.comments.iter().map(|one| format!("{}\n{}", one.label(), one.body));
+        Some(self.body.clone())
+            .filter(|body| !body.is_empty())
+            .into_iter()
+            .chain(inline)
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -194,7 +272,7 @@ mod tests {
     use std::path::Path;
 
     use super::kind::{SERVICES, find};
-    use super::{Approvals, Item, SENDING_LIMIT, State};
+    use super::{Approvals, Inline, Item, SENDING_LIMIT, State};
 
     #[test]
     fn every_kind_has_its_own_name() {
@@ -236,5 +314,17 @@ mod tests {
         all.trim();
         let ids: Vec<&str> = all.items.iter().take(3).map(|kept| kept.id.as_str()).collect();
         assert_eq!((all.items.len(), ids), (201, vec!["0", "3", "4"]));
+    }
+
+    #[test]
+    fn cards_from_before_reviews_are_still_read_and_a_review_is_shown_whole() {
+        let old = r#"{"version":1,"items":[{"id":"a","kind":"github:pr-comment","directory":"/w","content":{"body":"b","target":"7"},"state":"pending"}]}"#;
+        let mut all: Approvals = serde_json::from_str(old).unwrap();
+        let content = &mut all.items[0].content;
+        assert_eq!((content.whole(), content.verdict), ("b".to_owned(), None));
+        let line = |start, removed| Inline { path: "a.rs".to_owned(), line: 9, start, removed, body: "c".to_owned() };
+        content.comments = vec![line(Some(7), false), line(None, true)];
+        let whole = content.whole();
+        assert!(whole.starts_with("b\n\n") && whole.matches("a.rs").count() == 2 && whole.contains("7-9"), "{whole}");
     }
 }

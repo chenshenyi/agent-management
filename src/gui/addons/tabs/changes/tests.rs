@@ -1,0 +1,178 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use am_plugin::{Method, Plugin as _, Query, Response};
+use tempfile::TempDir;
+
+use super::Changes;
+use crate::actions::{Context, approval, session, snapshot};
+use crate::model::review::{Request, Reviews};
+use am_forge::board::feedback::Comment;
+use am_git::request;
+
+fn git(directory: &Path, arguments: &[&str]) {
+    let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
+    let status = Command::new("git").arg("-C").arg(directory).args(who).args(arguments).status().unwrap();
+    assert!(status.success(), "{arguments:?}");
+}
+
+const KEY: &str = "github.com/o/r#7";
+
+struct Stage {
+    _root: TempDir,
+    context: Context,
+    directory: PathBuf,
+    session: String,
+    commit: String,
+}
+
+/// 一個有一回合的 session，與一個抓好的 MR（`feat` 改了 `a.txt`、加了 `b.txt`）
+fn stage() -> Stage {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("repo");
+    fs::create_dir_all(&directory).unwrap();
+    let directory = fs::canonicalize(directory).unwrap();
+    let save = |name: &str, text: &str| {
+        fs::write(directory.join(name), text).unwrap();
+        git(&directory, &["add", "."]);
+        git(&directory, &["commit", "-q", "-m", name]);
+    };
+    git(&directory, &["init", "-q", "-b", "main"]);
+    save("a.txt", "one\n");
+    git(&directory, &["checkout", "-q", "-b", "feat"]);
+    save("a.txt", "two\n");
+    save("b.txt", "new\n");
+    git(&directory, &["update-ref", "refs/pull/7/head", "feat"]);
+    git(&directory, &["checkout", "-q", "main"]);
+    let here = directory.to_str().unwrap();
+    for mut one in [request::fetch_head(&directory, here, KEY, 7), request::fetch_base(&directory, here, KEY, "main")] {
+        assert!(one.status().unwrap().success());
+    }
+    let version = request::compose(&directory, KEY, "mei", "Faster").unwrap();
+    let context = Context::at(root.path());
+    let said = |line: Option<u64>, path: &str| Comment {
+        url: "https://x/1".to_owned(),
+        author: "lin".to_owned(),
+        path: path.to_owned(),
+        line,
+        body: "hm".to_owned(),
+        ..Comment::default()
+    };
+    let opened = Request {
+        title: "Faster".to_owned(),
+        author: "mei".to_owned(),
+        base: "main".to_owned(),
+        head: version.head,
+        start: version.start,
+        commit: version.commit.clone(),
+        comments: vec![said(Some(1), "a.txt"), said(None, "")],
+        folders: [directory.clone()].into(),
+        ..Request::default()
+    };
+    let add = |all: &mut Reviews| {
+        all.requests.insert(KEY.to_owned(), opened);
+        Ok(())
+    };
+    context.reviews.update(add).unwrap();
+    let made = session::create(&context, &directory, "t", "").unwrap();
+    snapshot::take(&context, &made, "第一則訊息");
+    fs::write(directory.join("a.txt"), "three\n").unwrap();
+    Stage { _root: root, context, directory, session: made.id, commit: version.commit }
+}
+
+impl Stage {
+    fn ask(&self, tab: &mut Changes, session: bool, (action, item, input): (&str, &str, &str)) -> Response {
+        let given = |text: &str| Some(text.to_owned()).filter(|one| !one.is_empty());
+        let query = Query {
+            directory: Some(self.directory.clone()),
+            session: session.then(|| self.session.clone()),
+            action: given(action),
+            item: given(item),
+            input: Some(input.to_owned()),
+            ..Query::default()
+        };
+        tab.call(Method::Tab, &query).unwrap()
+    }
+
+    /// 移除了 `removed` 的
+    fn without(&self, removed: &str) -> Changes {
+        let file = self.context.local.config_file();
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, format!("[plugins]\ndisabled = [{removed}]\n")).unwrap();
+        Changes::new(self.context.clone())
+    }
+}
+
+fn texts(found: &Response) -> Vec<&str> {
+    found.rows.iter().map(|row| row.text.as_str()).collect()
+}
+
+const LOOK: (&str, &str, &str) = ("", "", "");
+
+#[test]
+fn turns_and_requests_share_the_tab() {
+    let stage = stage();
+    let mut tab = Changes::new(stage.context.clone());
+    // 有 session 時先看回合，MR 在旁邊；沒有 session 就只有 MR，不必切換
+    let first = stage.ask(&mut tab, true, LOOK);
+    let names: Vec<_> = first.toggles.iter().map(|one| (one.title.as_str(), one.checked)).collect();
+    assert_eq!((names, texts(&first)), (vec![("Session", true), ("#7", false)], vec!["第一則訊息"]));
+    let alone = stage.ask(&mut tab, false, LOOK);
+    assert_eq!(alone.toggles, []);
+    assert_eq!(texts(&alone), ["#7 Faster", "a.txt", "b.txt", "Other comments (1)", ""]);
+
+    // 從 GitHub 分頁帶過來：切過去，並在中間欄打開那一版；之後一直停在這裡
+    let opened = stage.ask(&mut tab, true, (&format!("open:{KEY}"), "", ""));
+    let show = opened.show.unwrap();
+    assert_eq!((show.commit.as_str(), show.version.unwrap().request.as_str()), (stage.commit.as_str(), KEY));
+    let stays = stage.ask(&mut tab, true, LOOK);
+    assert!(stays.toggles[1].checked && stays.show.is_none());
+    assert_eq!((stays.rows[1].detail.as_str(), stays.rows[2].detail.as_str()), ("1 comment", ""));
+    assert_eq!(texts(&stage.ask(&mut tab, true, ("source:", "", ""))), ["第一則訊息"]);
+}
+
+#[test]
+fn files_are_ticked_and_a_review_is_put_in_approvals() {
+    let stage = stage();
+    let mut tab = Changes::new(stage.context.clone());
+    let mut ask = |action: &str, item: &str, input: &str| stage.ask(&mut tab, false, (action, item, input));
+    let file = ask("", "", "").rows[1].id.clone();
+    assert_eq!(ask("", &file, "").show.unwrap().path, "a.txt");
+    assert_eq!(ask("toggle", &file, "").rows[1].checked, Some(true));
+    assert!(ask("", "", "").lines[0].contains("1 of 2"));
+    assert_eq!(ask("toggle", &file, "").rows[1].checked, Some(false));
+
+    let form = ask(&format!("review:{KEY}"), "", "");
+    let names: Vec<_> = form.filters.iter().map(|one| (one.title.as_str(), one.checked)).collect();
+    assert_eq!(names, [("Only comment", true), ("Approve the MR", false), ("Request changes", false)]);
+    // 什麼都沒寫：說原因，表單留著
+    let empty = ask("send", "", "");
+    assert!(empty.message.contains("Write a summary") && !empty.fields.is_empty());
+    assert!(ask("verdict:request-changes", "", "").filters[2].checked);
+    ask("set:summary", "", "Not yet");
+    // 取消只是收起來，寫到一半的還在
+    assert_eq!(ask("cancel", "", "").fields, []);
+    assert_eq!(ask("submit", "", "").fields[0].value, "Not yet");
+    let sent = ask("send", "", "");
+    assert_eq!(sent.jump.unwrap().tab, "approval");
+    let card = approval::list(&stage.context, None).unwrap().remove(0);
+    assert_eq!((card.kind.as_str(), card.content.body.as_str()), ("github:submit-review", "Not yet"));
+
+    ask("close", "", "");
+    let closed = ask("", "", "");
+    assert!(closed.rows.is_empty() && closed.lines[0].contains("GitHub tab"));
+}
+
+#[test]
+fn either_side_works_after_the_other_is_removed() {
+    let stage = stage();
+    let look = |removed: &str| stage.ask(&mut stage.without(removed), true, LOOK);
+    let turns = look("\"review\"");
+    assert!(turns.toggles.is_empty() && texts(&turns) == ["第一則訊息"]);
+    let requests = look("\"snapshots\"");
+    assert!(requests.toggles.is_empty() && requests.rows[0].text == "#7 Faster" && !requests.commands.is_empty());
+    // 沒有核可就不能送出，沒有逐行意見照樣看得到別人的留言
+    assert_eq!(look("\"snapshots\", \"approval\"").commands, []);
+    assert_eq!(look("\"snapshots\", \"comments\"").rows[1].detail, "1 comment");
+}

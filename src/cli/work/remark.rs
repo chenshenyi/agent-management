@@ -7,7 +7,9 @@ use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
 use crate::actions::inspect::Target;
+use crate::actions::remark::Origin;
 use crate::actions::remark::ai::{self, Level, Order};
+use crate::actions::remote::review;
 use crate::actions::{Context, remark};
 use crate::cli::output::Output;
 use crate::model::remark::Topic;
@@ -16,13 +18,32 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 
+/// 哪裡的意見：資料夾，或在那裡打開的 MR
+#[derive(Debug, Args)]
+pub struct Whose {
+    /// Comments on this MR (number or address) instead of the files; open it with `review open` first
+    #[arg(long, value_name = "NUMBER")]
+    mr: Option<String>,
+    #[arg(long)]
+    dir: Option<PathBuf>,
+}
+
+impl Whose {
+    fn origin(self, context: &Context) -> Outcome<Origin> {
+        let target = open(self.dir)?;
+        let version = self.mr.map(|which| review::find(context, &target, &which)).transpose()?;
+        let version = version.map(|(key, one)| one.version(&key));
+        Ok(Origin { target, version })
+    }
+}
+
 /// 意見跟著 repo（每個 worktree 各自一份）；`--dir` 省略時用目前的資料夾
 #[derive(Debug, Subcommand)]
 pub enum Comment {
     /// List the comments on lines of code
     List {
-        #[arg(long)]
-        dir: Option<PathBuf>,
+        #[command(flatten)]
+        whose: Whose,
     },
     /// Write one on a line or a range (12 or 12-14)
     Add {
@@ -32,23 +53,23 @@ pub enum Comment {
         /// The lines were removed: take them from the last commit
         #[arg(long)]
         removed: bool,
-        #[arg(long)]
-        dir: Option<PathBuf>,
+        #[command(flatten)]
+        whose: Whose,
     },
     /// Change the text; it has to be sent again
     Edit {
         id: String,
         text: String,
-        #[arg(long)]
-        dir: Option<PathBuf>,
+        #[command(flatten)]
+        whose: Whose,
     },
     /// Mark as resolved (`--undo` takes the mark off)
     Resolve {
         id: String,
         #[arg(long)]
         undo: bool,
-        #[arg(long)]
-        dir: Option<PathBuf>,
+        #[command(flatten)]
+        whose: Whose,
     },
     /// Send the ones that are not sent yet (or only these) to a session in one message
     Send {
@@ -56,10 +77,10 @@ pub enum Comment {
         /// Session to send to; the top one of the folder when omitted
         #[arg(long)]
         session: Option<String>,
-        #[arg(long)]
-        dir: Option<PathBuf>,
+        #[command(flatten)]
+        whose: Whose,
     },
-    /// Put them in Approvals as review comments on the open MR of this branch; nothing is posted before you approve
+    /// Put them in Approvals as one review of the open MR of this branch; nothing is posted before you approve
     Review {
         ids: Vec<String>,
         #[arg(long)]
@@ -68,14 +89,14 @@ pub enum Comment {
     /// Keep what the AI suggested (or only these), so that it can be sent
     Accept {
         ids: Vec<String>,
-        #[arg(long)]
-        dir: Option<PathBuf>,
+        #[command(flatten)]
+        whose: Whose,
     },
     /// Throw away what the AI suggested (or only these)
     Dismiss {
         ids: Vec<String>,
-        #[arg(long)]
-        dir: Option<PathBuf>,
+        #[command(flatten)]
+        whose: Whose,
     },
     /// Let the AI review the changes; what it finds becomes suggested comments (uses quota)
     #[command(subcommand)]
@@ -83,13 +104,13 @@ pub enum Comment {
     /// Remove one
     Rm {
         id: String,
-        #[arg(long)]
-        dir: Option<PathBuf>,
+        #[command(flatten)]
+        whose: Whose,
     },
     /// Remove the resolved ones
     Clear {
-        #[arg(long)]
-        dir: Option<PathBuf>,
+        #[command(flatten)]
+        whose: Whose,
     },
 }
 
@@ -127,7 +148,7 @@ pub enum Ai {
     },
 }
 
-fn open(dir: Option<PathBuf>) -> Outcome<Target> {
+pub fn open(dir: Option<PathBuf>) -> Outcome<Target> {
     let current = || {
         env::current_dir().map_err(|error| Problem::Fatal(trf!("Could not read the current folder: {error}", error)))
     };
@@ -143,8 +164,8 @@ fn range(text: &str) -> Outcome<(usize, usize)> {
         .ok_or_else(|| Problem::Refused(trf!("“{text}” is not a line or a range such as 12-14", text)))
 }
 
-fn list(context: &Context, output: Output, target: &Target) -> Outcome {
-    let found = remark::list(context, target)?;
+fn list(context: &Context, output: Output, origin: &Origin) -> Outcome {
+    let found = remark::list(context, origin)?;
     let value: Vec<Value> = found
         .iter()
         .map(|one| {
@@ -164,7 +185,7 @@ fn told(output: Output, message: String) {
     output.emit(&json!({ "message": message }), &[message]);
 }
 
-fn review(context: &Context, output: Output, action: Ai) -> Outcome {
+fn ai_review(context: &Context, output: Output, action: Ai) -> Outcome {
     let order = |ask: Ask| -> Outcome<(Target, Order)> {
         Ok((open(ask.dir)?, Order { topic: ask.topic, level: ask.level, base: ask.base }))
     };
@@ -196,36 +217,40 @@ fn review(context: &Context, output: Output, action: Ai) -> Outcome {
 
 pub fn run(context: &Context, output: Output, action: Comment) -> Outcome {
     match action {
-        Comment::List { dir } => list(context, output, &open(dir)?)?,
-        Comment::Add { file, lines, text, removed, dir } => {
-            let target = open(dir)?;
-            // 整個檔案都被刪掉時不在磁碟上，路徑照給的用
-            let path = if removed { file.to_string_lossy().into_owned() } else { remark::relative(&target, &file)? };
-            let place = remark::place(&target, &path, range(&lines)?, removed)?;
-            let added = remark::add(context, &target, place, &text)?;
+        Comment::List { whose } => list(context, output, &whose.origin(context)?)?,
+        Comment::Add { file, lines, text, removed, whose } => {
+            let origin = whose.origin(context)?;
+            // 整個檔案都被刪掉時、看 MR 時不一定在磁碟上，路徑照給的用
+            let path = if removed || origin.version.is_some() {
+                file.to_string_lossy().into_owned()
+            } else {
+                remark::relative(&origin.target, &file)?
+            };
+            let place = remark::place(&origin, &path, range(&lines)?, removed)?;
+            let added = remark::add(context, &origin, place, &text)?;
             output.emit(&json!({ "id": added.id }), &[added.id]);
         }
-        Comment::Edit { id, text, dir } => remark::edit(context, &open(dir)?, &id, &text)?,
-        Comment::Resolve { id, undo, dir } => remark::resolve(context, &open(dir)?, &id, !undo)?,
-        Comment::Send { ids, session, dir } => {
-            told(output, remark::send(context, &open(dir)?, &ids, session.as_deref())?);
+        Comment::Edit { id, text, whose } => remark::edit(context, &whose.origin(context)?, &id, &text)?,
+        Comment::Resolve { id, undo, whose } => remark::resolve(context, &whose.origin(context)?, &id, !undo)?,
+        Comment::Send { ids, session, whose } => {
+            told(output, remark::send(context, &whose.origin(context)?, &ids, session.as_deref())?);
         }
         Comment::Review { ids, dir } => {
             let count = remark::review(context, &open(dir)?, &ids)?;
             told(output, trn!(count = count, "Put {count} comment in Approvals" | "Put {count} comments in Approvals"));
         }
-        Comment::Accept { ids, dir } => {
-            let count = remark::accept(context, &open(dir)?, &ids)?;
+        Comment::Accept { ids, whose } => {
+            let count = remark::accept(context, &whose.origin(context)?, &ids)?;
             told(output, trn!(count = count, "Kept {count} suggestion" | "Kept {count} suggestions"));
         }
-        Comment::Dismiss { ids, dir } => {
-            let count = remark::dismiss(context, &open(dir)?, &ids)?;
+        Comment::Dismiss { ids, whose } => {
+            let count = remark::dismiss(context, &whose.origin(context)?, &ids)?;
             told(output, trn!(count = count, "Dismissed {count} suggestion" | "Dismissed {count} suggestions"));
         }
-        Comment::Ai(action) => review(context, output, action)?,
-        Comment::Rm { id, dir } => remark::remove(context, &open(dir)?, &id)?,
-        Comment::Clear { dir } => {
-            let count = remark::clear(context, &open(dir)?)?;
+        Comment::Ai(action) => ai_review(context, output, action)?,
+        Comment::Rm { id, whose } => remark::remove(context, &whose.origin(context)?, &id)?,
+        Comment::Clear { whose } => {
+            let count = remark::clear(context, &whose.origin(context)?)?;
             let message = if count == 0 {
                 tr("There is nothing resolved to remove").to_owned()
             } else {

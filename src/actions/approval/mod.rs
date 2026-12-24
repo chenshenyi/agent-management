@@ -1,5 +1,6 @@
 //! 等使用者核可的項目：agent 提出、使用者看過後核可（由本程式送出）或退回。視窗與命令列都呼叫這裡。
 
+mod check;
 mod send;
 
 use std::fs;
@@ -8,18 +9,15 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 use uuid::Uuid;
 
-use super::{Context, session};
-use crate::model::approval::kind::{self, Kind, Need};
+use super::{Context, remark, session};
+use crate::model::approval::kind::{self, Need};
 use crate::model::approval::{Content, Item, State};
 use crate::model::session::Receiver;
 use crate::model::session::Session;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
-use am_core::trf;
-use am_git::changes;
-
-/// GitHub 的上限是 65536 個字
-const BODY_LIMIT: usize = 60_000;
+use am_core::{trf, trn};
+use check::{check_need, check_text, checked};
 
 fn refused<T>(reason: impl Into<String>) -> Outcome<T> {
     Err(Problem::Refused(reason.into()))
@@ -47,6 +45,7 @@ pub fn facts(item: &Item) -> String {
     };
     let mut parts = Vec::new();
     parts.extend((!one.target.is_empty()).then(|| format!("{sigil}{}", one.target)));
+    parts.extend(one.verdict.map(|verdict| verdict.label().to_owned()));
     parts.extend((!one.project.is_empty()).then(|| format!("{} {}", one.project, one.issue_type)));
     parts.extend((!one.status.is_empty()).then(|| format!("→ {}", one.status)));
     if !one.branch.is_empty() {
@@ -56,143 +55,13 @@ pub fn facts(item: &Item) -> String {
     }
     parts.extend((!one.base.is_empty()).then(|| trf!("merge into {base}", base = one.base)));
     parts.extend(one.line.map(|line| format!("{}:{line}", one.file)));
+    if !one.comments.is_empty() {
+        parts.push(trn!(count = one.comments.len(), "{count} comment on the code" | "{count} comments on the code"));
+    }
+    parts.extend((!one.repository.is_empty()).then(|| one.repository.clone()));
     parts.extend(one.draft.then(|| tr("Draft").to_owned()));
     parts.extend(one.squash.then(|| "squash".to_owned()));
     parts.join(" · ")
-}
-
-/// Jira 的專案代號：大寫字母開頭，後面是大寫字母、數字與底線
-fn is_project(text: &str) -> bool {
-    text.len() > 1
-        && text.starts_with(|one: char| one.is_ascii_uppercase())
-        && text.chars().all(|one| one.is_ascii_uppercase() || one.is_ascii_digit() || one == '_')
-}
-
-fn is_number(text: &str) -> bool {
-    !text.is_empty() && text.chars().all(|one| one.is_ascii_digit())
-}
-
-/// commit 的完整 hash；本機沒有這個 commit（例：別人的 MR）時要直接給完整的
-fn full_commit(directory: &Path, name: &str) -> Outcome<String> {
-    let whole = name.len() == 40 && name.chars().all(|one| one.is_ascii_hexdigit());
-    let found = am_git::commit_of(directory, name).or_else(|| whole.then(|| name.to_owned()));
-    found.ok_or_else(|| Problem::Refused(trf!("No commit “{name}”; give the full 40-character hash", name)))
-}
-
-fn check_need(directory: &Path, name: &str, need: Need, content: &mut Content) -> Outcome {
-    let given = |text: &str, missing: &str| {
-        if text.is_empty() { refused(missing) } else { Ok(()) }
-    };
-    match need {
-        Need::Title => given(&content.title, tr("A title is required (--title)")),
-        Need::Body => given(&content.body, tr("Content is required (--body or --body-file)")),
-        Need::IssueType => given(&content.issue_type, tr("The issue type is required (--type, e.g. Task)")),
-        Need::Status => given(&content.status, tr("The new status is required (--status)")),
-        Need::Project if is_project(&content.project) => Ok(()),
-        Need::Project => refused(tr("The Jira project key is required (--project, e.g. TEAM)")),
-        Need::Target if name.starts_with("jira:") => match content.target.rsplit_once('-') {
-            Some((project, number)) if is_project(project) && is_number(number) => Ok(()),
-            _ => refused(tr("The Jira issue key is required (--target, e.g. TEAM-12)")),
-        },
-        Need::Target => {
-            content.target = content.target.trim_start_matches(['#', '!']).to_owned();
-            if is_number(&content.target) { Ok(()) } else { refused(tr("A number is required (--target, e.g. 12)")) }
-        }
-        Need::Tag => {
-            if content.target.is_empty() || !am_git::valid_name(directory, &content.target) {
-                return refused(tr("A tag is required (--target, e.g. v1.2.0)"));
-            }
-            let at = if content.commit.is_empty() { "HEAD" } else { content.commit.as_str() };
-            content.commit = full_commit(directory, at)?;
-            Ok(())
-        }
-        Need::Commit => {
-            given(
-                &content.commit,
-                tr("The commit you reviewed is required (--commit); nothing is done if there is a newer one"),
-            )?;
-            content.commit = full_commit(directory, &content.commit)?;
-            Ok(())
-        }
-        Need::Branch => {
-            if content.branch.is_empty() {
-                content.branch = changes::branch(directory);
-            }
-            if content.branch.is_empty() || !am_git::branch_exists(directory, &content.branch) {
-                return refused(trf!("No local branch “{branch}” (--branch)", branch = content.branch));
-            }
-            let at = if content.commit.is_empty() {
-                format!("refs/heads/{}", content.branch)
-            } else {
-                content.commit.clone()
-            };
-            content.commit = full_commit(directory, &at)?;
-            Ok(())
-        }
-    }
-}
-
-/// 這個分類用不到的欄位不留：卡片上寫的就是會送出的
-fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
-    let has = |need| wanted.needs.contains(&need);
-    let keep = |used: bool, text: String| if used { text } else { String::new() };
-    let inline = name == "github:review" && !content.file.is_empty();
-    let opens = matches!(name, "github:pr" | "gitlab:mr");
-    Content {
-        target: keep(has(Need::Target) || has(Need::Tag), content.target),
-        branch: keep(has(Need::Branch), content.branch),
-        base: keep(opens, content.base),
-        commit: keep(inline || has(Need::Commit) || has(Need::Branch) || has(Need::Tag), content.commit),
-        project: keep(has(Need::Project), content.project),
-        issue_type: keep(has(Need::IssueType), content.issue_type),
-        status: keep(has(Need::Status), content.status),
-        file: keep(inline, content.file),
-        line: content.line.filter(|_| inline),
-        draft: content.draft && (opens || name == "github:release"),
-        squash: content.squash && has(Need::Commit),
-        title: content.title,
-        body: content.body,
-    }
-}
-
-fn check_text(content: &Content) -> Outcome {
-    if content.title.lines().count() > 1 {
-        return refused(tr("The title has to be a single line"));
-    }
-    if content.body.chars().count() > BODY_LIMIT {
-        return refused(trf!("The content is too long, at most {body_limit} characters", body_limit = BODY_LIMIT));
-    }
-    Ok(())
-}
-
-fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Content> {
-    let Some((service, wanted)) = kind::find(name) else {
-        return refused(trf!("No category “{name}”; see all of them with `approval kinds`", name));
-    };
-    for text in [&mut content.title, &mut content.body, &mut content.target, &mut content.branch, &mut content.base] {
-        *text = text.trim().to_owned();
-    }
-    for text in [&mut content.commit, &mut content.project, &mut content.issue_type, &mut content.status] {
-        *text = text.trim().to_owned();
-    }
-    check_text(&content)?;
-    if matches!(service.id, "github" | "gitlab" | "git") && am_git::toplevel(directory).is_none() {
-        return refused(trf!("{directory} is not in a git repo", directory = directory.display()));
-    }
-    let mut content = only_used(name, wanted, content);
-    for need in wanted.needs {
-        check_need(directory, name, *need, &mut content)?;
-    }
-    if !content.base.is_empty() && !am_git::valid_name(directory, &content.base) {
-        return refused(trf!("“{base}” is not a branch name (--base)", base = content.base));
-    }
-    if !content.file.is_empty() {
-        if content.line.is_none() {
-            return refused(tr("A comment on code needs a line number (--line)"));
-        }
-        check_need(directory, name, Need::Commit, &mut content)?;
-    }
-    Ok(content)
 }
 
 /// 提出一項；`session` 是提出它的 session（不認得的不記）
@@ -320,6 +189,7 @@ pub fn reject(context: &Context, id: &str, reason: &str) -> Outcome<String> {
         item.state = State::Rejected;
         reason.clone_into(&mut item.note);
     })?;
+    remark::reopen(context, &item.id)?;
     if reason.is_empty() {
         return Ok(tr("Sent back").to_owned());
     }
@@ -367,7 +237,9 @@ pub fn remove(context: &Context, id: &str) -> Outcome {
         }
         all.items.retain(|one| one.id != found.id);
         Ok(())
-    })
+    })?;
+    // 沒送出去的 review：裡面的意見變回還沒送
+    if found.state.waiting() { remark::reopen(context, &found.id) } else { Ok(()) }
 }
 
 /// 拿掉 `directory` 看得到的已處理項目，回傳幾個

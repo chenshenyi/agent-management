@@ -266,6 +266,8 @@ impl Command {
             | Self::Diff { .. }
             | Self::Rescan
             | Self::Restart
+            // 「改動」由兩個 plugin 交內容，視窗自己看
+            | Self::Tab { tab: Tab::Snapshots }
             | Self::Filter { .. } => return None,
             Self::Tab { tab } => tab.plugin(),
             Self::Jump { to } => to.plugin(),

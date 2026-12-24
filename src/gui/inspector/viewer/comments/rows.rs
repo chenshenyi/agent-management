@@ -3,6 +3,7 @@
 use crate::gui::ui::ViewRow;
 use crate::model::remark::{Remark, State as Progress};
 use am_diff::{Kind, Line, note, wrap};
+use am_forge::board::feedback::Comment;
 
 /// 卡片一行放得下的寬度（以程式碼的欄計）與最多幾行
 const CARD_COLUMNS: usize = 52;
@@ -35,7 +36,23 @@ pub fn side<'lines>(
 
 /// 一則意見的列。跟程式碼一樣一行一列：高度不同的話，清單估的位置不準，增減時畫面會跳
 pub fn card(one: &Remark) -> Vec<ViewRow> {
-    let lines: Vec<Line> = one.body.lines().map(note).collect();
+    let base = ViewRow {
+        path: one.id.as_str().into(),
+        open: one.state == Progress::Sent,
+        suggested: one.state == Progress::Suggested,
+        ..ViewRow::default()
+    };
+    laid(&one.body, &base)
+}
+
+/// 別人在網站上的一則留言
+pub fn said(one: &Comment) -> Vec<ViewRow> {
+    let base = ViewRow { path: one.url.as_str().into(), other: true, ..ViewRow::default() };
+    laid(&format!("{}: {}", one.author, one.body), &base)
+}
+
+fn laid(body: &str, base: &ViewRow) -> Vec<ViewRow> {
+    let lines: Vec<Line> = body.lines().map(note).collect();
     let mut lines = wrap(&lines.iter().collect::<Vec<_>>(), CARD_COLUMNS);
     if lines.len() > CARD_LINES {
         lines.truncate(CARD_LINES);
@@ -45,11 +62,8 @@ pub fn card(one: &Remark) -> Vec<ViewRow> {
     let row = |(index, line): (usize, Line)| ViewRow {
         kind: CARD_ROW,
         edge: i32::from(index == 0) + 2 * i32::from(index == last),
-        path: one.id.as_str().into(),
         text: line.text.into(),
-        open: one.state == Progress::Sent,
-        suggested: one.state == Progress::Suggested,
-        ..ViewRow::default()
+        ..base.clone()
     };
     lines.into_iter().enumerate().map(row).collect()
 }

@@ -3,6 +3,7 @@
 pub mod changes;
 pub mod history;
 pub mod remote;
+pub mod request;
 pub mod restore;
 pub mod snapshot;
 pub mod sync;
