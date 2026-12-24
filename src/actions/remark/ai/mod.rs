@@ -93,8 +93,7 @@ pub fn start(context: &Context, target: &Target, order: &Order) -> Outcome {
     if let Some(base) = &order.base {
         command.extend([" --base=", &quote(base)]);
     }
-    let notify = if context.enabled("notify") { Notify::Failure } else { Notify::Never };
-    let limits = Limits { timeout_seconds: Some(LIMIT), notify, ..Limits::default() };
+    let limits = Limits { timeout_seconds: Some(LIMIT), notify: Notify::Failure, ..Limits::default() };
     background::start(context, &key(top), tr("AI review"), top, &command, &limits)
 }
 
