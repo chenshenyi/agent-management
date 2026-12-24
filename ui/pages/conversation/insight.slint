@@ -98,7 +98,7 @@ export component TaskList inherits Card {
     VerticalLayout {
         padding: 12px;
         spacing: 8px;
-        HorizontalLayout {
+        heading := HorizontalLayout {
             spacing: 8px;
             Icon {
                 icon: Insight.tasks-open ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
@@ -122,7 +122,8 @@ export component TaskList inherits Card {
         }
     }
     TouchArea {
-        height: 40px;
+        // 只到第一列的上緣
+        height: heading.y + heading.height + 4px;
         y: 0;
         mouse-cursor: pointer;
         clicked => { Insight.tasks-open = !Insight.tasks-open; }
