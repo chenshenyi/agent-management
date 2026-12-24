@@ -174,9 +174,15 @@ pub fn run(context: &Context, output: Output, action: Plugin) -> Outcome {
         }
         Plugin::Marketplace(action) => return market::marketplace(context, output, action),
         Plugin::Install { spec, yes, grant, trust } => {
+            if !grant.is_empty() {
+                refuse_agents()?;
+            }
             return market::install(context, output, &spec, yes, &Consent { granted: grant, trust });
         }
-        Plugin::Grant { name, permission } => installer::set_grant(context, &name, &permission, true)?,
+        Plugin::Grant { name, permission } => {
+            refuse_agents()?;
+            installer::set_grant(context, &name, &permission, true)?;
+        }
         Plugin::Revoke { name, permission } => installer::set_grant(context, &name, &permission, false)?,
         Plugin::Uninstall { names } => installer::uninstall(context, &names)?,
         Plugin::Scan(wanted) => return scan::run(context, output, &wanted),
