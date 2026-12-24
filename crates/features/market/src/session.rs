@@ -11,10 +11,9 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use am_core::paths;
 use serde_json::Value;
 
-use crate::process::Sandbox;
+use crate::process::{Sandbox, plugin_command};
 use am_core::locale::tr;
 use am_core::trf;
 
@@ -63,24 +62,9 @@ pub fn start(
     let failed = |error: io::Error| trf!("Could not run the extension: {error}", error);
     let number = STARTS.fetch_add(1, Ordering::Relaxed);
     fs::create_dir_all(scratch).map_err(failed)?;
-    let temporary = data.join("tmp");
-    fs::create_dir_all(&temporary).map_err(failed)?;
     let profile = scratch.join(format!("session.{}.{number}.sb", process::id()));
-    let mut command = match sandbox {
-        Some(rules) => {
-            let mut command = rules.command(program, &profile)?;
-            command
-                .env("PATH", search_path)
-                .env("HOME", data)
-                .env("TMPDIR", &temporary)
-                .env("LANG", "en_US.UTF-8")
-                .env("GIT_CONFIG_NOSYSTEM", "1")
-                .env("GIT_CONFIG_GLOBAL", "/dev/null");
-            command
-        }
-        None => paths::command(program),
-    };
-    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).current_dir(data);
+    let mut command = plugin_command(program, sandbox, data, search_path, &profile)?;
+    command.stdout(Stdio::piped());
     let mut child = command.spawn().map_err(|error| {
         drop(fs::remove_file(&profile));
         failed(error)

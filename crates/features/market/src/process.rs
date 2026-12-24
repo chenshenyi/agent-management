@@ -185,6 +185,34 @@ fn finish(child: &mut Child) -> Result<bool, String> {
     }
 }
 
+/// 跑 plugin 的命令，stdin 是管線。有 `sandbox` 就關在沙箱裡，環境只有這裡給的；沒有的是使用者完全信任的，環境照舊
+pub(crate) fn plugin_command(
+    program: &Path,
+    sandbox: Option<&Sandbox>,
+    data: &Path,
+    search_path: &str,
+    profile: &Path,
+) -> Result<Command, String> {
+    let temporary = data.join("tmp");
+    fs::create_dir_all(&temporary).map_err(|error| trf!("Could not run the extension: {error}", error))?;
+    let mut command = match sandbox {
+        Some(rules) => {
+            let mut command = rules.command(program, profile)?;
+            command
+                .env("PATH", search_path)
+                .env("HOME", data)
+                .env("TMPDIR", &temporary)
+                .env("LANG", "en_US.UTF-8")
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null");
+            command
+        }
+        None => paths::command(program),
+    };
+    command.stdin(Stdio::piped()).stderr(Stdio::null()).current_dir(data);
+    Ok(command)
+}
+
 /// 跑一次 plugin：請求寫進 stdin，回傳它印的內容。有 `sandbox` 就關在沙箱裡，`data` 是它能寫的資料夾、也是它的 `HOME`，
 /// `search_path` 是它的 `PATH`；沒有的是使用者完全信任的 plugin，環境照舊。
 /// 輸出先寫進 `scratch` 裡的檔案，等的時候才不會卡在管線
@@ -206,24 +234,9 @@ pub fn call(
     let failed = |error| trf!("Could not run the extension: {error}", error);
     fs::create_dir_all(scratch).map_err(failed)?;
     let output = File::create(&path).map_err(failed)?;
-    let temporary = data.join("tmp");
-    fs::create_dir_all(&temporary).map_err(failed)?;
     let profile = scratch.join(format!("plugin.{}.{number}.sb", process::id()));
-    let mut command = match sandbox {
-        Some(rules) => {
-            let mut command = rules.command(program, &profile)?;
-            command
-                .env("PATH", search_path)
-                .env("HOME", data)
-                .env("TMPDIR", &temporary)
-                .env("LANG", "en_US.UTF-8")
-                .env("GIT_CONFIG_NOSYSTEM", "1")
-                .env("GIT_CONFIG_GLOBAL", "/dev/null");
-            command
-        }
-        None => paths::command(program),
-    };
-    command.stdin(Stdio::piped()).stdout(output).stderr(Stdio::null()).current_dir(data);
+    let mut command = plugin_command(program, sandbox, data, search_path, &profile)?;
+    command.stdout(output);
     let outcome = command.spawn().map_err(failed).and_then(|mut child| {
         // 另一條執行緒寫：請求比管線緩衝大、plugin 又不讀時，寫會卡住，逾時要照樣算
         if let Some(mut stdin) = child.stdin.take() {
