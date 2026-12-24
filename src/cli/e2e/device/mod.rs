@@ -83,6 +83,17 @@ fn what_was_started_here_and_reopened_by_the_user_is_theirs() {
     stage.refuses(&["device", "shutdown", "--platform", "ios"], 3, "");
 }
 
+/// 查完清單到開機之間，使用者自己把那台開起來了：`simctl boot` 失敗，但那台不是我們的
+#[test]
+fn a_device_the_user_started_meanwhile_is_left_running() {
+    let stage = Stage::new(Installed::Both);
+    stage.mark("boot-races");
+    stage.refuses(&["device", "boot", "--platform", "ios"], 1, "current state: Booted");
+    let found = stage.device("U-1");
+    assert_eq!((&found["booted"], &found["started"]), (&true.into(), &false.into()), "{found}");
+    assert!(!stage.log().contains("simctl shutdown"), "{}", stage.log());
+}
+
 #[test]
 fn a_boot_that_fails_or_takes_too_long_leaves_nothing_behind() {
     let stage = Stage::new(Installed::Both);
@@ -95,9 +106,11 @@ fn a_boot_that_fails_or_takes_too_long_leaves_nothing_behind() {
     off("U-1");
 
     fs::remove_file(stage.fake("boot-fails")).unwrap();
+    assert!(!stage.log().contains("simctl shutdown"), "boot 失敗時沒有東西要關：{}", stage.log());
     stage.mark("boot-hangs");
     stage.refuses(&["device", "boot", "--platform", "ios", "--timeout", "1"], 1, "did not answer");
     off("U-1");
+    assert!(stage.log().contains("simctl shutdown U-1"), "開到一半的要關掉：{}", stage.log());
 
     stage.mark("emulator-dies");
     stage.refuses(&["device", "boot", "--platform", "android"], 1, "Missing system image");

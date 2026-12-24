@@ -24,7 +24,8 @@ case "$1" in
   {"udid":"U-2","name":"iPhone 16 Pro","state":"$(state U-2)"}]}}
 JSON
     ;;
-  boot) [ -f "$FAKE/boot-fails" ] && { echo "Unable to boot the device" >&2; exit 1; }; : > "$FAKE/booted-$2" ;;
+  boot) [ -f "$FAKE/boot-races" ] && { : > "$FAKE/booted-$2"; echo "Unable to boot device in current state: Booted" >&2; exit 149; }
+    [ -f "$FAKE/boot-fails" ] && { echo "Unable to boot the device" >&2; exit 1; }; : > "$FAKE/booted-$2" ;;
   bootstatus) [ -f "$FAKE/boot-hangs" ] && exec sleep 30 ;;
   shutdown) rm -f "$FAKE/booted-$2" ;;
   io) printf '\211PNG\r\n\032\nios' > "$4" ;;

@@ -69,12 +69,10 @@ fn done(xcrun: &Path, arguments: &[&str], limit: Duration) -> Result<(), String>
     run::bytes(command, limit).map(drop)
 }
 
+/// 開機並等到可以用。`boot` 本身失敗時什麼都不關：那台可能是使用者剛好自己開起來的
 pub fn boot(xcrun: &Path, udid: &str, limit: Duration) -> Result<(), String> {
-    let booted = done(xcrun, &["boot", udid], limit).and_then(|()| done(xcrun, &["bootstatus", udid, "-b"], limit));
-    if booted.is_err() {
-        drop(shutdown(xcrun, udid));
-    }
-    booted
+    done(xcrun, &["boot", udid], limit)?;
+    done(xcrun, &["bootstatus", udid, "-b"], limit).inspect_err(|_| drop(shutdown(xcrun, udid)))
 }
 
 pub fn shutdown(xcrun: &Path, udid: &str) -> Result<(), String> {
