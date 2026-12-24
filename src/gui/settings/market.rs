@@ -64,7 +64,7 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     settings.set_official(official.map_or("", |one| one.name.as_str()).into());
     settings.set_official_url(official.map_or("", |one| one.url.as_str()).into());
     settings.set_official_gone(official.is_some_and(market::gone));
-    let others = known.iter().filter(|one| one.name != market::OFFICIAL);
+    let others = known.iter().filter(|one| !market::official(one));
     let markets = others.map(|one| MarketRow {
         name: one.name.as_str().into(),
         url: one.url.as_str().into(),

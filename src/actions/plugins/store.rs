@@ -22,6 +22,9 @@ use std::path::PathBuf;
 pub struct Known {
     pub name: String,
     pub url: String,
+    /// 跟著哪個市集來的（它的清單的 `related`）；空的是使用者自己加的
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub from: String,
 }
 
 /// 裝好的 plugin

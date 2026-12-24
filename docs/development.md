@@ -71,7 +71,7 @@ open ──開終端機──> agent-management attach <id>  （持有 run.lock�
 
 ## 顯示文字
 
-畫面與命令列的字在程式裡一律寫英文，翻譯在 plugin 市集 repo 的 `plugins/locale-*/messages.toml`：
+畫面與命令列的字在程式裡一律寫英文，翻譯在語系 repo（`agent-management-locales`）的 `plugins/locale-*/messages.toml`：
 
 | 在哪裡 | 怎麼寫 |
 |---|---|
@@ -85,7 +85,7 @@ open ──開終端機──> agent-management attach <id>  （持有 run.lock�
 
 ```sh
 AM_MESSAGES=<檔案> cargo test --bin agent-management messages            # 全部的句子，語系檔的樣子
-AM_LOCALES=<市集 repo>/plugins cargo test --bin agent-management messages # 每個語系都翻齊、沒有多的、佔位相同
+AM_LOCALES=<語系 repo>/plugins cargo test --bin agent-management messages # 每個語系都翻齊、沒有多的、佔位相同
 ```
 
 `.slint` 的 `@tr` 由 `gui/locale.rs` 接到同一份翻譯表；換語系時 Slint 自己重算，Rust 填進畫面的字由各處的 `relabel` 重填。

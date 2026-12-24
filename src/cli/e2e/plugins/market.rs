@@ -1,10 +1,12 @@
 //! 市集搬家的端到端測試。
 
 use std::fs;
+use std::path::Path;
 
+use serde_json::Value;
 use tempfile::TempDir;
 
-use super::scan::{commit, market};
+use super::scan::{commit, market, write};
 use crate::end_to_end::{json, run};
 
 #[test]
@@ -46,4 +48,66 @@ fn a_moved_marketplace_can_be_pointed_at_its_new_place() {
     call(&["extension", "marketplace", "update", "m"]);
     // 裝好的沒動
     call(&["extension", "uninstall", "lang-a"]);
+}
+
+/// 一個語言 plugin 的市集；`related` 是旁邊的 repo
+fn small(repository: &Path, name: &str, plugins: &[&str], related: &str) {
+    let mut entries = Vec::new();
+    for plugin in plugins {
+        entries.push(format!(r#"{{"name":"{plugin}","source":"{plugin}","category":"language"}}"#));
+        let manifest = format!(
+            r#"{{"protocol":2,"name":"{plugin}","title":"x","level":"data","language":"language.toml","contributes":["language"]}}"#
+        );
+        write(&repository.join(plugin).join("plugin.json"), &manifest);
+        write(&repository.join(plugin).join("language.toml"), "extensions = [\"aa\"]\n");
+    }
+    let list = format!(r#"{{"name":"{name}","related":[{related}],"plugins":[{}]}}"#, entries.join(","));
+    write(&repository.join(".agent-management/marketplace.json"), &list);
+    commit(repository);
+}
+
+#[test]
+fn a_marketplace_split_into_several_repos_stays_one_for_the_user() {
+    let root = TempDir::new().unwrap();
+    let place = root.path().join("here");
+    let (main, side) = (place.join("main"), place.join("side"));
+    small(&main, "am-plugins", &["lang-a", "lang-b"], "");
+    let call = |arguments: &[&str]| {
+        let output = run(root.path(), arguments);
+        (output.status.success(), String::from_utf8_lossy(&output.stderr).into_owned())
+    };
+    let works = |arguments: &[&str]| assert_eq!(call(arguments), (true, String::new()), "{arguments:?}");
+    let names = || -> Vec<(String, String)> {
+        let all = json(root.path(), &["extension", "marketplace", "list", "--json"]);
+        let text = |one: &Value, key: &str| one[key].as_str().unwrap().to_owned();
+        all.as_array().unwrap().iter().map(|one| (text(one, "name"), text(one, "url"))).collect()
+    };
+    let at = |path: &Path| path.to_str().unwrap().to_owned();
+    works(&["extension", "marketplace", "add", &at(&main)]);
+    works(&["extension", "install", "lang-a@am-plugins", "--yes"]);
+    // 語言搬到旁邊的 repo：更新主市集就跟著加入，裝好的改記新的位置
+    small(&side, "am-side", &["lang-a"], "");
+    small(&main, "am-plugins", &["lang-b"], r#""side""#);
+    works(&["extension", "marketplace", "update", "am-plugins"]);
+    assert_eq!(names(), [("am-plugins".to_owned(), at(&main)), ("am-side".to_owned(), at(&side))]);
+    let record = root.path().join("data/agent-management/plugins/installed/lang-a/install.json");
+    let read = || serde_json::from_str::<Value>(&fs::read_to_string(&record).unwrap()).unwrap();
+    assert_eq!((read()["marketplace"].as_str(), read()["url"].as_str()), (Some("am-side"), side.to_str()));
+    works(&["extension", "install", "lang-a@am-side", "--yes"]);
+    // 跟著來的不能單獨移除
+    let (removed, problem) = call(&["extension", "marketplace", "remove", "am-side"]);
+    assert!(!removed && problem.contains("comes with the marketplace am-plugins"), "{problem}");
+    // 整個資料夾搬家：指到新的主市集，旁邊的跟著換
+    let moved = root.path().join("there");
+    fs::rename(&place, &moved).unwrap();
+    works(&["extension", "marketplace", "move", "am-plugins", &at(&moved.join("main"))]);
+    assert_eq!(names()[1], ("am-side".to_owned(), at(&moved.join("side"))));
+    // 旁邊的抓不到：說得出是哪一個，原本的還在
+    fs::rename(moved.join("side"), root.path().join("away")).unwrap();
+    let (updated, problem) = call(&["extension", "marketplace", "update", "am-plugins"]);
+    assert!(!updated && problem.contains("side: "), "{problem}");
+    assert_eq!(names().len(), 2);
+    // 移除主市集時一起走，裝好的不動
+    works(&["extension", "marketplace", "remove", "am-plugins"]);
+    assert!(names().is_empty() && record.exists());
 }

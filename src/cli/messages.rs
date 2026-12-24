@@ -1,6 +1,6 @@
 //! 掃原始碼裡全部要翻的句子：擋寫死的中文（畫面與命令列的字一律寫英文，翻譯在語系 plugin）。
 //!
-//! - `AM_LOCALES` 指到 plugin repo 的 `plugins/`：每個語系檔都要翻到全部的句子、沒有用不到的。
+//! - `AM_LOCALES` 指到語系 repo（`agent-management-locales`）的 `plugins/`：每個語系檔都要翻到全部的句子、沒有用不到的。
 //! - `AM_MESSAGES` 是一個檔案路徑：把全部的句子寫成語系檔的樣子，新增語系時從它開始。
 
 use std::collections::BTreeMap;

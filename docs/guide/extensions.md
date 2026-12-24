@@ -17,7 +17,7 @@
 | 語系 | 換整個 App 的語言、安裝與解除安裝、下載其他 extension 的翻譯 |
 | 市集 | 管理市集的清單 |
 
-前五頁各自列出裝好的與市集裡可安裝的。「可安裝」右邊的重新整理圖示（更新清單）抓本程式自己的市集最新內容，裝好的在它的頁面打開「⋯」按「重新安裝」換成新版。
+前五頁各自列出裝好的與市集裡可安裝的。「可安裝」右邊的重新整理圖示（更新清單）抓本程式自己的市集（分成 plugins、themes、locales、syntax 四個 repo，一起處理）最新內容，裝好的在它的頁面打開「⋯」按「重新安裝」換成新版。
 
 每個核心 extension 有名稱、說明、tag 與大小（原始碼行數），可以依 tag 篩選、搜尋；點進去看說明、改它自己的設定。tag 是做 extension 的人定的，不能改。
 
@@ -50,7 +50,12 @@
 
 ## 語系
 
-App 內建英文，其他語言是市集裡的資料 extension，不執行任何東西：繁體中文是 `locale-zh-hant`、簡體中文是 `locale-zh-hans`。
+App 內建英文，其他語言是市集裡的資料 extension（`agent-management-locales` 的 `locale-*`），不執行任何東西：
+
+- 繁體中文 `zh-hant`、簡體中文 `zh-hans`。
+- 日文 `ja`、韓文 `ko`、西班牙文 `es`、巴西葡萄牙文 `pt-br`、法文 `fr`、德文 `de`、義大利文 `it`、俄文 `ru`、土耳其文 `tr`、
+  越南文 `vi`、印尼文 `id`、印地文 `hi`、阿拉伯文 `ar`：機器翻譯，沒有經過母語者校對；阿拉伯文的版面不會左右鏡像。
+
 在「語系」分頁安裝後按「套用」，開著的視窗馬上換，命令列也跟著；命令列是 `language list｜use`。沒有翻到的句子顯示英文；
 命令列的錯誤標題（`error:`、`Usage:`）與 `--json` 的欄位名、狀態值固定是英文。已經送出的對話、AI 寫的內容與 git 的輸出不翻。
 
@@ -68,7 +73,7 @@ Extensions 的分頁上方顯示哪些在等，按「重新啟動」（或 `ui r
 
 ## 語法上色
 
-App 只帶上色引擎，語言是市集裡的資料型 extension（`agent-management-plugins` 的 `lang-*`，59 個），一種語言一個，例如 TypeScript、JSON、Dockerfile、`.gitignore` 各自安裝。
+App 只帶上色引擎，語言是市集裡的資料型 extension（`agent-management-syntax` 的 `lang-*`，59 個），一種語言一個，例如 TypeScript、JSON、Dockerfile、`.gitignore` 各自安裝。
 Shell 含沒有副檔名的 git hook 與看 `#!` 的腳本。沒裝語言，或停用「語法上色」，就不上色。
 
 「掃描檔案」看側欄裡每個資料夾有哪些類型的文字檔，打開一頁列出三區：
@@ -89,7 +94,7 @@ Shell 含沒有副檔名的 git hook 與看 `#!` 的腳本。沒裝語言，或�
 加一個放 extension 的 git repo（`擁有者/repo`、git 網址或本機路徑），點開它，照四類列出它的 extension，在這裡安裝、重新安裝或解除安裝。
 本程式自己的 `am-plugins` 不列，它的 extension 直接在前五頁管理。
 
-市集搬了家：打開它，在「⋯」按「改位置」，填新的來源（同一個市集才收），裝好的 extension 不動；命令列是 `extension marketplace move <名稱> <新來源>`。
+市集搬了家：打開它，在「⋯」按「改位置」，填新的來源（同一個市集才收），裝好的 extension 不動；它帶來的 repo 照新位置的旁邊找，也不能單獨移除或改位置；命令列是 `extension marketplace move <名稱> <新來源>`。
 來源是本機資料夾而且已經不在原位時，清單會寫出來；本程式自己的市集不在清單上，改在各 extension 分頁的「可安裝」下面填。
 
 安裝前顯示來源與 commit 讓你確認；裝的是看到的那個 commit，要更新得按「更新」再重新安裝。

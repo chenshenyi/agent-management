@@ -23,6 +23,9 @@ pub const MIN_INTERVAL: u64 = 5;
 pub struct Marketplace {
     pub name: String,
     pub plugins: Vec<Listed>,
+    /// 放在這個 repo 旁邊的其他 repo（只寫名稱）：各自也是市集，跟著這個一起加入與更新
+    #[serde(default)]
+    pub related: Vec<String>,
 }
 
 /// 市集裡列出的一個 plugin
@@ -190,6 +193,28 @@ pub fn valid_source(source: &str) -> bool {
         && Path::new(source).components().all(|one| matches!(one, Component::Normal(_) | Component::CurDir))
 }
 
+/// repo 或擁有者的名稱：只有一段，不會跑到別的位置
+fn part(one: &str) -> bool {
+    !one.is_empty()
+        && !one.starts_with(['.', '-'])
+        && one.chars().all(|letter| letter.is_ascii_alphanumeric() || "-_.".contains(letter))
+}
+
+/// 放在 `url` 旁邊、叫 `repository` 的 repo：同一個擁有者或同一個資料夾
+///
+/// # Errors
+///
+/// 名稱不是單獨一段，或看不出 `url` 的上一層。
+pub fn beside(url: &str, repository: &str) -> Result<String, String> {
+    let url = url.trim_end_matches('/');
+    let (parent, own) = url
+        .rsplit_once('/')
+        .filter(|(parent, _)| part(repository) && !parent.ends_with('/'))
+        .ok_or_else(|| trf!("Not a repo next to {url}: {repository}", url, repository))?;
+    let suffix = if own.strip_suffix(".git").is_some() { ".git" } else { "" };
+    Ok(format!("{parent}/{repository}{suffix}"))
+}
+
 /// 使用者給的來源：`擁有者/repo` 換成 GitHub 網址，其他（網址、本機路徑）照用
 ///
 /// # Errors
@@ -200,11 +225,6 @@ pub fn source_url(source: &str) -> Result<String, String> {
     if source.is_empty() || source.starts_with('-') {
         return Err(trf!("Not a usable source: {source}", source));
     }
-    let part = |one: &str| {
-        !one.is_empty()
-            && !one.starts_with('.')
-            && one.chars().all(|letter| letter.is_ascii_alphanumeric() || "-_.".contains(letter))
-    };
     Ok(match source.split_once('/') {
         Some((owner, name)) if part(owner) && part(name) => format!("https://github.com/{owner}/{name}.git"),
         _ => source.to_owned(),
@@ -224,7 +244,7 @@ pub fn parse_spec(spec: &str) -> Result<(&str, &str), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_spec, source_url, valid_name, valid_source};
+    use super::{beside, parse_spec, source_url, valid_name, valid_source};
 
     #[test]
     fn rejects_names_and_paths_that_could_escape() {
@@ -247,5 +267,21 @@ mod tests {
             assert_eq!(source_url(other).unwrap(), other);
         }
         assert!(source_url("--upload-pack=x").is_err());
+    }
+
+    #[test]
+    fn related_repos_stay_next_to_the_marketplace() {
+        for (url, expected) in [
+            ("https://github.com/me/main.git", "https://github.com/me/x.git"),
+            ("https://example.com/me/main/", "https://example.com/me/x"),
+            ("git@github.com:me/main.git", "git@github.com:me/x.git"),
+            ("/tmp/some place/main", "/tmp/some place/x"),
+        ] {
+            assert_eq!(beside(url, "x").unwrap(), expected);
+        }
+        for name in ["", "..", "../x", "a/b", "-x", "a b"] {
+            assert!(beside("https://github.com/me/main.git", name).is_err(), "{name:?}");
+        }
+        assert!(beside("main", "x").is_err() && beside("https://main", "x").is_err());
     }
 }

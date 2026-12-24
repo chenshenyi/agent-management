@@ -12,7 +12,7 @@ use crate::end_to_end::{json, run};
 /// 語言 plugin：名稱、認得的副檔名
 const LANGUAGES: [(&str, &str); 5] = [("a", "aa"), ("b", "bb"), ("c", "cc"), ("d", "dd"), ("e", "ee")];
 
-fn write(file: &Path, text: &str) {
+pub fn write(file: &Path, text: &str) {
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(file, text).unwrap();
 }

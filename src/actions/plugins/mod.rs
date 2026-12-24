@@ -1,6 +1,7 @@
 //! 移除與加回 plugin。移除只是停用：畫面與背景工作停掉，程式還在執行檔裡。
 
 mod depends;
+mod family;
 mod install;
 mod locales;
 mod market;
@@ -11,6 +12,7 @@ pub mod scan;
 mod store;
 
 pub use depends::{active, languages, locales, required, themes};
+pub use family::official;
 pub use install::{Consent, install, set_grant, uninstall};
 pub use locales::{ENGLISH, change_language, discard, download, downloaded, languages_of, missing, set_language};
 pub use market::{OFFICIAL, Preview, add, gone, listed, preview, refresh, relocate, remove};
