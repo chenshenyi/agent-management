@@ -100,6 +100,22 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
 - 準備步驟的指令還在跑。
 - 有未 commit 的改動。視窗裡不能移除，要用 `worktree rm <路徑> --apply --force`。
 
+## 模擬器
+
+iOS 或 Android 專案、而且電腦有工具時，右側欄多一個「裝置」分頁，兩家的裝置列在一起（React Native、Flutter 的 `ios/`、`android/` 也認得）。
+iOS 需要完整的 Xcode（只有 Command Line Tools 沒有 `simctl`）；Android 需要 Android SDK 的 `adb` 與 `emulator`（找 `PATH`、`ANDROID_HOME`、`~/Library/Android/sdk`）。
+本程式不安裝這些，也不建立模擬器。
+
+- **一個 worktree 一台**：同一個 App 的兩個版本裝在同一台會互相蓋掉。第一次按「開始」就記下；別的 worktree 在用的那台不能拿。沒指定時挑一台關著的，不動你正開著的。
+- **只關自己開的**：「關機」只出現在本程式開的那台；你自己開的可以用，但不會被關掉。
+- **按鈕**：沒開的是「開始」；開著的是「顯示模擬器視窗」（畫面在模擬器自己的視窗看，不在本程式裡）。安裝、啟動、開連結、截圖在右鍵選單與「⋯」。
+- **agent**：背景執行時列出與截圖不必問，開機、安裝、啟動、開連結、關機照你的權限規則問。做完可以附截圖提出[驗收卡片](approvals.md#附截圖的驗收)。
+
+iOS 與 Android 各是一個 [extension](extensions.md)，可以各自移除。
+
+限制：模擬器的操作只用假的 `xcrun`、`adb`、`emulator` 測過，沒有在真的 Xcode 與 Android SDK 上跑過。只列模擬器，不列接上的實機。
+叫出 Android 模擬器的視窗靠「系統事件」，第一次 macOS 會要求授權；失敗時請從 Dock 切過去。
+
 ## 規模
 
 資料很多時（數千個 repo、上萬個 session）掃描要幾秒，狀態更新變慢；數字見 [bench/README.md](../../bench/README.md)。
