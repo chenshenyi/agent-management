@@ -110,6 +110,16 @@ export component EntryCard inherits Rectangle {
                         }
                     }
                 }
+                if root.entry.aside.length > 0: HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    for button in root.entry.aside: ActionButton {
+                        text: button.title;
+                        enabled: !button.disabled;
+                        height: 28px;
+                        clicked => { Inspector.external-act(root.entry.id, button.id); }
+                    }
+                }
                 if root.entry.status != "": HorizontalLayout {
                     spacing: 6px;
                     if root.entry.spin: VerticalLayout {

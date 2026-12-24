@@ -54,6 +54,7 @@ fn same_row(old: &ExternalRow, new: &ExternalRow) -> bool {
 fn same_card(old: &ExternalRow, new: &ExternalRow) -> bool {
     old.card == new.card
         && same_list(&old.images, &new.images)
+        && same_list(&old.aside, &new.aside)
         && old.label == new.label
         && old.meta == new.meta
         && old.body == new.body
@@ -153,6 +154,7 @@ fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
             drag: one.drag,
             card: one.card,
             images: list(one.images.iter().map(|one| picture(one)).collect()),
+            aside: list(one.aside.into_iter().map(|item| action(item, false)).collect()),
             label: one.label.into(),
             meta: one.meta.into(),
             body: one.body.into(),

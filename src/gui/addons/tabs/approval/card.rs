@@ -73,13 +73,8 @@ pub(super) fn card(item: &Item, expanded: bool, depth: u32, extras: &Extras) -> 
         buttons.push(button("reject", tr("Send back…")));
         // 只推送、核准之類的沒有字可以改
         if !item.content.title.is_empty() || !item.content.body.is_empty() {
-            // 有「在裝置上打開」的卡片按鈕夠多了，改字收進選單
-            let edit = button("edit", tr("Edit…"));
-            if extras.device { menu.push(edit) } else { buttons.push(edit) }
+            buttons.push(button("edit", tr("Edit…")));
         }
-    }
-    if extras.device {
-        buttons.push(button("device", tr("Open on the device")));
     }
     if !item.url.is_empty() {
         buttons.push(button("open", tr("View on the web")));
@@ -102,6 +97,8 @@ pub(super) fn card(item: &Item, expanded: bool, depth: u32, extras: &Extras) -> 
         spin: item.state == State::Sending,
         tone: tone(item.state).to_owned(),
         buttons,
+        // 跟決定用的按鈕同一列放不下
+        aside: extras.device.then(|| button("device", tr("Open on the device"))).into_iter().collect(),
         menu,
         ..TabRow::default()
     }

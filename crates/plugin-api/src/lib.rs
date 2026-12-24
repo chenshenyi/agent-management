@@ -189,6 +189,9 @@ pub struct TabRow {
     /// 卡片內容下面的圖（完整路徑），點第幾張送 `image:<從 0 起>`。只有內建的分頁能給，外部 plugin 給的不讀
     #[serde(skip)]
     pub images: Vec<String>,
+    /// 卡片上自己一列的按鈕（在圖下面），跟決定用的按鈕分開。同 `images`，只有內建的分頁能給
+    #[serde(skip)]
+    pub aside: Vec<Action>,
     /// 左上角的分類
     pub label: String,
     /// 標題下面的細節

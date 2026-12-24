@@ -81,15 +81,13 @@ fn a_device_acceptance_card_shows_its_pictures_and_opens_on_the_device() {
     let shown = |current: &Context| {
         let row = ask(&mut Approvals::new(current.clone()), directory, "", "", "").rows.remove(0);
         let ids = |all: &[am_plugin::Action]| all.iter().map(|one| one.id.clone()).collect::<Vec<_>>();
-        (row.images.len(), ids(&row.buttons), ids(&row.menu))
+        (row.images.len(), ids(&row.buttons), ids(&row.aside))
     };
-    let (pictures, buttons, menu) = shown(&context);
-    assert_eq!((pictures, buttons), (1, vec!["approve".to_owned(), "reject".to_owned(), "device".to_owned()]));
-    assert_eq!(menu, ["edit", "remove"]);
+    let decide = vec!["approve".to_owned(), "reject".to_owned(), "edit".to_owned()];
+    assert_eq!(shown(&context), (1, decide.clone(), vec!["device".to_owned()]));
     // 那個平台移除了就沒有按鈕，圖還在
     context.config.plugins.disabled.push("ios-simulator".to_owned());
-    let after = shown(&context);
-    assert_eq!((after.0, after.1), (1, vec!["approve".to_owned(), "reject".to_owned(), "edit".to_owned()]));
+    assert_eq!(shown(&context), (1, decide, Vec::new()));
 }
 
 #[test]
