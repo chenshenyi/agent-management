@@ -1,11 +1,12 @@
 //! 待處理總覽：把等著使用者的事放上側欄的數字與那一頁，點了跳過去。
 
 use std::cell::{Cell, RefCell};
+use std::path::Path;
 use std::rc::Rc;
 
+use slint::ComponentHandle as _;
 use slint::winit_030::WinitWindowAccessor as _;
 use slint::winit_030::winit::window::Window;
-use slint::{ComponentHandle as _, SharedString};
 
 use super::super::super::Gui;
 use super::super::super::inspector;
@@ -13,10 +14,9 @@ use super::super::super::settings;
 use super::super::super::ui::{AppWindow, Waiting, WaitingRow};
 use super::super::events::{self, DIRECTORY_PREFIX};
 use super::super::view::{short, sync};
-use crate::actions::session::attention::{self, Entry, Kind, Watch};
+use crate::actions::session::attention::{self, Entry, Open, Watch};
 use crate::model::panel::Tab;
 use crate::model::session::marks;
-use crate::model::settings::CLAUDE_VERSION;
 use crate::system::clock::clock;
 use am_core::locale::tr;
 use am_core::trf;
@@ -48,18 +48,11 @@ pub fn watching(window: &AppWindow) -> bool {
     window.get_page() == 0 && has_focus(window)
 }
 
-/// 換成新的清單；`sessions` 是背景算好的，核可的項目由紅點那邊跟著檔案讀
-pub fn update(gui: &Gui, window: &AppWindow, sessions: Vec<Entry>) {
-    let mut entries = sessions;
-    if gui.enabled("approval") {
-        entries.extend(gui.approvals.entries());
-    }
+/// 換成背景收集好的新清單
+pub fn update(gui: &Gui, window: &AppWindow, mut entries: Vec<Entry>) {
     attention::sort(&mut entries);
     show(gui, window, &entries);
-    // 核可的項目還沒讀到第一次時先不比，否則原本就在的會被當成新的
-    if !gui.enabled("approval") || gui.approvals.loaded() {
-        notify(gui, &entries, has_focus(window));
-    }
+    notify(gui, &entries, has_focus(window));
     gui.attention.entries.replace(entries);
 }
 
@@ -85,7 +78,7 @@ fn notify(gui: &Gui, entries: &[Entry], present: bool) {
         return notifier.send(SEVERAL, &title, &names.join(tr(", ")));
     }
     for one in news {
-        let place = one.directory.file_name().filter(|_| one.kind != Kind::SignIn);
+        let place = one.place().and_then(Path::file_name);
         let detail = match place {
             Some(name) => format!("{} · {}", one.kind.label(), name.to_string_lossy()),
             None => one.kind.label().to_owned(),
@@ -120,11 +113,10 @@ fn show(gui: &Gui, window: &AppWindow, entries: &[Entry]) {
         kind: one.kind.name().into(),
         label: one.kind.label().into(),
         title: one.title.as_str().into(),
-        // 登入不屬於哪個資料夾
-        place: if one.kind == Kind::SignIn { SharedString::new() } else { short(&context, &one.directory) },
+        place: one.place().map_or_default(|place| short(&context, place)),
         time: one.at.map_or_default(clock).into(),
         seen: one.seen,
-        dismissible: matches!(one.kind, Kind::Planned | Kind::Denied | Kind::Failed | Kind::Done),
+        dismissible: one.dismissible(),
     });
     sync(&shown.get_rows(), rows.collect(), PartialEq::eq, |new| shown.set_rows(new));
     shown.set_count(i32::try_from(attention::count(entries)).unwrap_or(i32::MAX));
@@ -134,21 +126,23 @@ fn find(gui: &Gui, event: &str) -> Option<Entry> {
     gui.attention.entries.borrow().iter().find(|one| one.event == event).cloned()
 }
 
-/// 跳到那件事：session 頁，或它的資料夾加上核可分頁
+/// 跳到那件事
 pub fn open(gui: &Gui, entry: &Entry) {
     if let Some(window) = gui.window.upgrade() {
         window.set_page(0);
     }
-    if entry.kind == Kind::SignIn {
-        settings::show(gui, None, Some(CLAUDE_VERSION), None, None);
-    } else if entry.kind == Kind::Approval {
-        events::reveal(gui, &format!("{DIRECTORY_PREFIX}{}", entry.directory.display()));
-        inspector::set_tab(gui, Tab::Approval);
-    } else if entry.kind == Kind::Suggested {
-        events::reveal(gui, &format!("{DIRECTORY_PREFIX}{}", entry.directory.display()));
-        inspector::show_comment(gui, &entry.directory, &entry.id);
-    } else {
-        show_session(gui, &entry.id);
+    let folder = || events::reveal(gui, &format!("{DIRECTORY_PREFIX}{}", entry.directory.display()));
+    match &entry.open {
+        Open::Session => show_session(gui, &entry.id),
+        Open::Approval => {
+            folder();
+            inspector::set_tab(gui, Tab::Approval);
+        }
+        Open::Comment => {
+            folder();
+            inspector::show_comment(gui, &entry.directory, &entry.id);
+        }
+        Open::Settings(name) => settings::show(gui, None, Some(*name), None, None),
     }
 }
 

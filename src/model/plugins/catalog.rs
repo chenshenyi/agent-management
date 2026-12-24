@@ -262,7 +262,9 @@ pub const PLUGINS: [Plugin; 43] = [
         ),
         &[msg("Left sidebar"), msg("Main area")],
         &[
-            "src/actions/session/attention.rs",
+            "src/actions/session/attention/mod.rs",
+            "src/actions/session/attention/sources.rs",
+            "src/actions/session/attention/watch.rs",
             "src/cli/work/waiting.rs",
             "src/gui/main/monitors/attention.rs",
             "ui/pages/waiting.slint",

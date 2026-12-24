@@ -140,7 +140,7 @@ pub struct Frame {
     detail: Option<Shown>,
     /// 篩選前全部的 repo 與 worktree（plugin 的篩選問的是這些）
     pub all_targets: Vec<Target>,
-    /// 等著使用者的 session
+    /// 等著使用者的事
     pub waiting: Vec<Entry>,
     /// 關掉通知的 session（id）
     pub quiet: BTreeSet<String>,
@@ -155,18 +155,12 @@ pub struct Selection {
     pub watching: bool,
 }
 
-/// 等著使用者的 session；正在看的那一個標成看過
+/// 等著使用者的事；正在看的那個 session 標成看過。讀不了的來源這次不列，它自己的分頁會說原因
 fn waiting_sessions(context: &Context, sessions: &[(Session, State)], shown: &Selection) -> Outcome<Vec<Entry>> {
-    let mut found = attention::sessions(context, sessions)?;
-    found.extend(attention::sign_in(context));
-    found.extend(attention::suggested(context));
-    let watched = found.iter().position(|one| {
-        shown.watching
-            && !one.seen
-            && one.kind != Kind::Asking
-            && one.kind != Kind::SignIn
-            && shown.key == session_key(&one.id)
-    });
+    let mut found = attention::collect(context, sessions).entries;
+    let watched = found
+        .iter()
+        .position(|one| shown.watching && !one.seen && one.dismissible() && shown.key == session_key(&one.id));
     if let Some(entry) = watched.map(|index| found.remove(index)) {
         marks::mark_seen(&context.store, &entry.id)?;
         if entry.kind != Kind::Done {

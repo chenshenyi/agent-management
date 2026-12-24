@@ -46,9 +46,10 @@ pub fn run(context: &Context, output: Output, action: Waiting) -> Outcome {
         return attention::mark_all_seen(context).map(drop);
     }
     let found = attention::list(context)?;
-    let lines: Vec<String> = found.iter().map(line).collect();
-    output.emit(&Value::Array(found.iter().map(value).collect()), &lines);
-    Ok(())
+    let lines: Vec<String> = found.entries.iter().map(line).collect();
+    output.emit(&Value::Array(found.entries.iter().map(value).collect()), &lines);
+    // 一種來源讀不了時其他的照樣列出來
+    found.problem.map_or(Ok(()), Err)
 }
 
 pub fn mute(context: &Context, id: &str, on: bool) -> Outcome {
