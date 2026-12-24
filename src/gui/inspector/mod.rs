@@ -406,10 +406,9 @@ mod tests {
         let stage = Stage::new();
         let (first, second) = (stage.repository("first"), stage.repository("second"));
         let (release, wait) = mpsc::channel::<()>();
-        let slow = first.clone();
         let work = move || {
             wait.recv().unwrap();
-            Target::open(&slow).ok()
+            Target::open(&first).ok()
         };
         load(&stage.gui, Load::Target, work, resolved);
         stage.gui.selected.replace(format!("dir:{}", second.display()));

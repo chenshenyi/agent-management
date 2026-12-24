@@ -2,7 +2,6 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Duration;
 
 use i_slint_backend_testing::ElementHandle;
 use slint::{ComponentHandle as _, ModelRc, VecModel};
