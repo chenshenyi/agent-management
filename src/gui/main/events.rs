@@ -15,7 +15,7 @@ use crate::actions::conversation::plan;
 use crate::actions::session::Launch;
 use crate::actions::session::approval::Verdict;
 use crate::actions::session::open;
-use crate::actions::{Context, conversation, session, worktree};
+use crate::actions::{Context, commands, conversation, session, worktree};
 use crate::model::session::Session;
 use crate::model::session::State;
 use crate::model::session::marks;
@@ -125,6 +125,9 @@ pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
     let parent = gui.selected.borrow().clone();
     let files = gui.attachments.borrow().clone();
     let work = move |context: &Context| {
+        if !terminal {
+            commands::check(&prompt)?;
+        }
         let created = session::create(context, &path, &title, &prompt)?;
         let launch = if terminal {
             Some(session::view(context, &created, &prompt, &files)?)

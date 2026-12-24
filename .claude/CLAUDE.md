@@ -146,4 +146,9 @@
   `--safe-mode --tools "Read,Grep,Glob" --permission-mode dontAsk --strict-mcp-config` 時，讀 repo 以外的檔案（`..`、絕對路徑、指到外面的 symlink）全都被拒絕。
 - 2026-12-23：背景執行（`actions/background`）經過登入 shell，使用者的 shell 設定可能改掉 `XDG_*`；用它跑本程式自己時要把 `Local::environment` 寫進指令。
 
+- 2026-12-24（claude 2.1.356，用本機假 API 測）：`-p` 送內建指令，`/model`、`/effort` 只改那一次的行程，下一則 `--resume` 還是原本的；`/clear` 回的是新的 session id，
+  原本那段照舊；`/output-style` 寫進資料夾的 `.claude/settings.local.json`，`/autocompact`、`/config key=value` 寫進使用者設定，都有效。
+  `/agents` 已移除、`/fast` 在 SDK 不能用；`slash_commands` 裡也有內部用的 `__remote-workflow`、`workflow-launch-exec`、`auto-mode-setup`。
+  在測試環境 `/advisor`、`/import`、`/ultrareview`、`/usage-credits`、`/extra-usage` 說不能用；真的帳號會列出來，但沒有試過。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

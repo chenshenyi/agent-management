@@ -51,3 +51,14 @@ fn what_was_said_is_found_with_its_turn() {
     // 只讀：紀錄一個字都沒動
     assert_eq!(fs::read_to_string(folder.join(format!("{id}.jsonl"))).unwrap(), log);
 }
+
+/// `/model` 這類在背景執行時沒有用的指令：送出前就拒絕，不留下空的 session
+#[test]
+fn a_command_without_effect_starts_nothing() {
+    let root = TempDir::new().unwrap();
+    let directory = root.path().to_str().unwrap();
+    let output = run(root.path(), &["new", "--dir", directory, "/model opus"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("/model has no effect here"));
+    assert_eq!(json(root.path(), &["list", "--json"]).as_array().unwrap().len(), 0);
+}

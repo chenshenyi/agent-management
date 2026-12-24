@@ -24,7 +24,7 @@ use uuid::Uuid;
 
 pub use deliver::deliver;
 
-use super::{Context, heavy};
+use super::{Context, commands, heavy};
 use crate::model::session::FORMAT_VERSION;
 use crate::model::session::Session;
 use crate::model::session::claude;
@@ -220,6 +220,7 @@ pub fn dispatch(context: &Context, session: &Session, prompt: &str, attachments:
     if prompt.trim().is_empty() {
         return Err(Problem::Refused(tr("The task cannot be empty").to_owned()));
     }
+    commands::check(prompt)?;
     let message = Queued { prompt: prompt.to_owned(), attachments: checked_attachments(attachments)? };
     queue::submit(context, session, message)
 }

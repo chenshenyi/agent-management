@@ -62,6 +62,9 @@ pub fn new(context: &Context, output: Output, new: New) -> Outcome {
     };
     let directory = new.dir.map_or_else(current, Ok)?;
     let prompt = new.prompt.unwrap_or_default();
+    if !new.terminal {
+        commands::check(&prompt)?;
+    }
     let created = session::create(context, &directory, &new.title, &prompt)?;
     let launch = if new.terminal {
         Some(session::view(context, &created, &prompt, &new.attach)?)

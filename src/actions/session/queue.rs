@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::slice;
 
 use super::{Launch, checked_attachments, send_now};
+use crate::actions::commands;
 use crate::actions::{Context, snapshot};
 use crate::model::session::Mode;
 use crate::model::session::Session;
@@ -176,6 +177,7 @@ pub fn edit(context: &Context, session: &Session, chosen: &Chosen, prompt: &str)
     if prompt.trim().is_empty() {
         return Err(Problem::Refused(tr("The task cannot be empty").to_owned()));
     }
+    commands::check(prompt)?;
     change(context, session, |mut queue| {
         for index in locate(&queue, slice::from_ref(chosen))? {
             if let Some(found) = queue.get_mut(index) {
