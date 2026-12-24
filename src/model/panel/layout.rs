@@ -1,4 +1,4 @@
-//! 視窗版面：側欄寬度、開著的分頁、哪些分頁露在外面。存在 `state` 的 `window.json`。
+//! 視窗版面：側欄寬度、開著的分頁、哪些分頁露在外面與它們的先後。存在 `state` 的 `window.json`。
 
 use std::collections::BTreeMap;
 
@@ -32,6 +32,8 @@ pub struct Layout {
     pub external_tab: Option<String>,
     /// 右側欄的分頁要不要露在外面（`false` 是收進「⋯」）；只記使用者改過的
     pub tabs: BTreeMap<String, bool>,
+    /// 右側欄分頁的順序，包括當時看不到的；空的照預設
+    pub tab_order: Vec<String>,
     pub display: Display,
     /// 中間欄長行自動折行
     pub wrap_lines: bool,
@@ -52,6 +54,7 @@ impl Default for Layout {
             right_width: 360,
             external_tab: None,
             tabs: BTreeMap::new(),
+            tab_order: Vec::new(),
             display: Display::default(),
             wrap_lines: true,
             queue_collapsed: false,

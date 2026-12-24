@@ -10,7 +10,7 @@ use super::super::super::ui::Inspector;
 use super::super::super::{Gui, inspector};
 use super::super::{installed, market};
 use super::bar::{self, Choices, Offer};
-use super::{refresh, show};
+use super::{order, refresh, show};
 use crate::actions::remote::review;
 use crate::model::panel::Side;
 use am_core::locale::tr;
@@ -18,7 +18,7 @@ use am_core::trf;
 use am_forge::Forge;
 use am_market::external::Extension;
 
-/// 內建的分頁，照右側欄上的順序
+/// 內建的分頁，照預設的順序
 pub(super) const BUILTIN_TABS: [&str; 12] = [
     "files",
     "search",
@@ -133,7 +133,7 @@ pub fn found_hosts(gui: &Gui, top: &Path, hosts: Vec<Forge>) {
     settle(gui);
 }
 
-/// 現在看得到的分頁：內建的照順序在前，外部的在後
+/// 現在看得到的分頁，照預設的順序：內建的在前，外部的在後
 fn offered(gui: &Gui, place: &Place) -> Vec<Offer> {
     let builtin = BUILTIN_TABS.iter().filter(|name| active(gui, name) && place.suits(name));
     builtin.map(|name| Offer::builtin(name)).chain(external(gui)).collect()
@@ -152,6 +152,13 @@ fn external(gui: &Gui) -> Vec<Offer> {
         replaces: one.manifest.replaces.clone(),
     })
     .collect()
+}
+
+/// 裝著的外部 plugin 的分頁，停用的也算
+pub(super) fn every_external(gui: &Gui) -> Vec<String> {
+    let mut all = installed(gui);
+    all.retain(|one| one.manifest.contributes.contains(&Extension::Tab));
+    all.into_iter().map(|one| one.manifest.name).collect()
 }
 
 /// 有沒有這個分頁；選到的地方用不到它也算
@@ -177,12 +184,15 @@ pub fn settle(gui: &Gui) -> bool {
         return false;
     };
     let place = place(gui);
-    let offered = offered(gui, &place);
+    let mut offered = offered(gui, &place);
     let page = window.global::<Inspector<'_>>();
     page.set_on_github(place.suits("github"));
     page.set_on_gitlab(place.suits("gitlab"));
     let wanted = gui.addons.tab.wanted.borrow().clone();
     let next = resolve(&wanted, &offered, &gui.addons.tab.choices.borrow(), replacement(gui, &wanted, &offered));
+    // 決定要顯示哪個之後才排：改順序不會換掉正在看的
+    let order = order::current(gui);
+    offered.sort_by_key(|one| order.iter().position(|name| *name == one.id));
     gui.addons.tab.offers.replace(offered);
     let changed = next != page.get_external_tab().as_str();
     if changed {

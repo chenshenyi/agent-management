@@ -139,6 +139,13 @@ export component TabButton inherits Rectangle {
     in property <bool> icon-only;
     // 有幾項等著使用者：圖示右上角的紅點，數字在滑過時顯示
     in property <int> badge;
+    // 可以左右拖；拖過的這一次不算點選
+    in property <bool> movable;
+    // 拖著時指標的位置，從這個按鈕的左緣算
+    callback drag(length);
+    callback drop();
+    callback drag-cancelled();
+    private property <bool> dragged;
     private property <string> hint: root.badge > 0 ? @tr("{} ({} waiting for you)", root.text, root.badge) : root.text;
     callback clicked();
     accessible-role: tab;
@@ -173,9 +180,31 @@ export component TabButton inherits Rectangle {
     touch := TouchArea {
         y: pill.y;
         height: pill.height;
-        mouse-cursor: pointer;
+        mouse-cursor: root.dragged && self.pressed ? MouseCursor.grabbing : MouseCursor.pointer;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                root.dragged = false;
+            }
+            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left && root.dragged) {
+                root.drop();
+            }
+            if (event.kind == PointerEventKind.cancel && root.dragged) {
+                root.drag-cancelled();
+            }
+        }
+        moved => {
+            if (!root.dragged && root.movable && self.pressed && Math.abs(self.mouse-x - self.pressed-x) > 6px) {
+                root.dragged = true;
+            }
+            if (root.dragged && self.pressed) {
+                root.drag(self.mouse-x);
+            }
+        }
+        // 放開時先有 clicked 才有 up
         clicked => {
-            root.clicked();
+            if (!root.dragged) {
+                root.clicked();
+            }
         }
     }
     if root.badge > 0: Dot {

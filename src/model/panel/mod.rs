@@ -103,6 +103,14 @@ pub struct Fold {
     pub open: bool,
 }
 
+/// 分頁移到哪一個的旁邊
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TabSpot {
+    Before(String),
+    After(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum Command {
@@ -143,6 +151,13 @@ pub enum Command {
         name: String,
         front: bool,
     },
+    /// 移動右側欄的分頁
+    TabMove {
+        name: String,
+        spot: TabSpot,
+    },
+    /// 右側欄的分頁恢復預設的順序
+    TabReset,
     /// 在中間欄顯示檔案
     View {
         path: PathBuf,
@@ -253,6 +268,8 @@ impl Command {
             | Self::Sidebar { .. }
             | Self::ExternalTab { .. }
             | Self::TabFront { .. }
+            | Self::TabMove { .. }
+            | Self::TabReset
             | Self::View { .. }
             | Self::Commit { .. }
             | Self::Queue(_)
@@ -432,7 +449,21 @@ impl Panel {
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, Panel};
+    use std::fs;
+
+    use super::{Command, LAYOUT, Layout, Panel, TabSpot};
+
+    #[test]
+    fn a_layout_saved_before_tabs_could_move_keeps_everything_else() {
+        let root = tempfile::tempdir().unwrap();
+        let panel = Panel::new(root.path());
+        fs::write(root.path().join(LAYOUT), r#"{"right_width":400,"tabs":{"heavy":true}}"#).unwrap();
+        let old = panel.layout();
+        assert_eq!((old.right_width, old.tabs.len(), old.tab_order.len()), (400, 1, 0));
+        let moved = Layout { tab_order: vec!["git".to_owned(), "files".to_owned()], ..old };
+        panel.save_layout(&moved).unwrap();
+        assert_eq!(panel.layout(), moved);
+    }
 
     #[test]
     fn commands_arrive_in_order_only_while_the_window_is_open() {
@@ -442,7 +473,12 @@ mod tests {
         let window = panel.claim().unwrap();
         assert!(window.is_some());
         assert!(panel.claim().unwrap().is_none());
-        let commands = [Command::Rescan, Command::Select { target: "a".to_owned() }];
+        let spot = TabSpot::Before("files".to_owned());
+        let commands = [
+            Command::Rescan,
+            Command::Select { target: "a".to_owned() },
+            Command::TabMove { name: "git".to_owned(), spot },
+        ];
         for command in &commands {
             panel.send(command).unwrap();
         }

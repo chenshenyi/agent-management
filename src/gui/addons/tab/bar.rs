@@ -2,12 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use slint::ComponentHandle as _;
+use slint::{ComponentHandle as _, Model as _};
 
 use super::super::super::main::view::sync;
 use super::super::super::ui::{Inspector, TabEntry};
 use super::super::super::{Gui, inspector};
-use super::place;
+use super::{order, place};
 use am_core::locale::{tr, tr_in};
 use am_core::trf;
 
@@ -84,6 +84,11 @@ pub(super) fn arrange(gui: &Gui) {
         front: one.in_front(&choices),
     };
     let same = |old: &TabEntry, new: &TabEntry| old == new;
+    if !page.get_tabs().iter().map(|one| one.id).eq(front.iter().map(|one| one.id.as_str())) {
+        // 拖到一半，指著的位置換了別的分頁：不接著拖
+        order::let_go(&page);
+    }
+    page.set_tabs_reordered(!gui.addons.tab.order.borrow().is_empty());
     page.set_tab_names(front.iter().map(|one| one.title.as_str()).collect::<String>().into());
     page.set_tab_title(offers.iter().find(|one| one.id == current.as_str()).map_or("", |one| &one.title).into());
     page.set_approvals_tucked(tucked.iter().any(|one| one.id == "approval"));

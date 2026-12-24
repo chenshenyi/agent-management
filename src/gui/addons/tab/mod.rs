@@ -2,6 +2,7 @@
 //! plugin 可以請主程式在中間欄打開分頁那個資料夾裡的檔案。現在有哪些分頁在 `place`。
 
 mod bar;
+pub mod order;
 mod place;
 
 use std::cell::{Cell, RefCell};
@@ -67,6 +68,8 @@ pub struct State {
     /// 選到的地方有哪些分頁，與使用者要哪些露在外面
     offers: RefCell<Vec<bar::Offer>>,
     pub choices: RefCell<Choices>,
+    /// 使用者移動過的分頁順序；空的照預設（`order`）
+    pub order: RefCell<Vec<String>>,
     /// 查過的 repo（根目錄）的 remote 在哪幾家
     hosts: RefCell<BTreeMap<PathBuf, Vec<Forge>>>,
     /// 最近一次查好的；下一個 repo 還沒查好時先照它
@@ -410,6 +413,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     page.on_external_select(move |name| select(&choosing, &name));
     let moving = Rc::clone(gui);
     page.on_tab_front(move |name, front| set_front(&moving, &name, front));
+    order::bind(window, gui);
     let typing = Rc::clone(gui);
     page.on_external_typed(move |text| {
         typing.addons.tab.input.replace(text.to_string());
