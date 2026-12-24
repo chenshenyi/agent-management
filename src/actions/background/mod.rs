@@ -102,7 +102,12 @@ pub fn latest(context: &Context, id: &str, here: Option<&Path>) -> Option<Run> {
     let run = active.or_else(|| all.iter().find(|run| here.is_none_or(|here| place(run).as_deref() == Some(here))))?;
     let nanoseconds: i128 = run.file_name()?.to_str()?.parse().ok()?;
     let started = Timestamp::from_nanosecond(nanoseconds).ok()?.as_second();
-    Some(Run { state: runner::state(run, || run.join(WAITING).exists()), started, directory: place(run)?, log: run.join(LOG) })
+    Some(Run {
+        state: runner::state(run, || run.join(WAITING).exists()),
+        started,
+        directory: place(run)?,
+        log: run.join(LOG),
+    })
 }
 
 /// 輸出的最後幾行

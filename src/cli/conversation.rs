@@ -121,9 +121,7 @@ impl Talk {
     /// 屬於哪個 plugin；`None` 是核心命令
     pub const fn owner(&self) -> Option<&'static str> {
         match self {
-            Self::Continue { .. }
-            | Self::Stop { .. }
-            | Self::Plan { .. } => None,
+            Self::Continue { .. } | Self::Stop { .. } | Self::Plan { .. } => None,
             Self::Tasks { .. } => Some("tasks"),
             Self::Export { .. } => Some("export"),
             Self::Branch { .. } => Some("branch"),

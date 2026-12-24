@@ -177,11 +177,8 @@ pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
         directory,
         &["pr", "list", "--state", "open", "--limit", &limit, "--json", "number,title,state,isDraft,url,author"],
     )?;
-    let mut board = Board {
-        branch: branch.to_owned(),
-        requests: array(&found)?.iter().map(listed).collect(),
-        ..Board::default()
-    };
+    let mut board =
+        Board { branch: branch.to_owned(), requests: array(&found)?.iter().map(listed).collect(), ..Board::default() };
     let issues = query(
         directory,
         &["issue", "list", "--state", "open", "--limit", &limit, "--json", "number,title,url,assignees"],

@@ -3,7 +3,7 @@
 
 use super::market::{OFFICIAL, adopt, catalog, fetch, gone};
 use super::store::{
-    Installed, Known, clones, change_marketplaces, home, installed, marketplaces, record, remove_directory, write,
+    Installed, Known, change_marketplaces, clones, home, installed, marketplaces, record, remove_directory, write,
 };
 use crate::actions::Context;
 use am_core::problem::{Outcome, Problem};
@@ -91,7 +91,10 @@ fn member(context: &Context, main: &str, url: String) -> Outcome {
     change_marketplaces(context, |known| {
         // 只有原本就跟著這個主市集的（主市集搬家了）才能換網址，不蓋掉使用者自己加的
         if known.iter().any(|one| one.name == name && one.from != main) {
-            return Err(Problem::Refused(trf!("There is already a marketplace called {name} from another place", name)));
+            return Err(Problem::Refused(trf!(
+                "There is already a marketplace called {name} from another place",
+                name
+            )));
         }
         adopt(context, &name)?;
         known.retain(|one| one.name != name);
