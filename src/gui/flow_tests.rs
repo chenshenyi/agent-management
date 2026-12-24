@@ -53,7 +53,12 @@ impl Stage {
     pub fn wait(&self, what: &str, done: impl Fn(&Self) -> bool) {
         let limit = Instant::now() + Duration::from_secs(20);
         while !done(self) {
-            assert!(Instant::now() < limit, "still waiting for {what}: {} {:?}", self.page().get_view_note(), self.lines());
+            assert!(
+                Instant::now() < limit,
+                "still waiting for {what}: {} {:?}",
+                self.page().get_view_note(),
+                self.lines()
+            );
             tick::finish_jobs(&self.gui);
             inspector::receive(&self.gui);
             addons::apply(&self.gui);

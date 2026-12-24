@@ -63,7 +63,7 @@ pub const PLUGINS: [Plugin; 51] = [
             "src/cli/work/session.rs",
             "src/model/session/mod.rs",
             "src/model/session/queue.rs",
-            "src/model/session/store.rs",
+            "src/model/session/store/",
             "ui/pages/conversation/session.slint",
             "ui/pages/conversation/queued.slint",
             "src/gui/dialogs/session.rs",
