@@ -158,5 +158,5 @@ fn cleaning_up_from_a_repo_looks_only_there() {
     let key = format!("dir:{}", folder.display());
     stage.window.invoke_row_action(key.into(), "clean-worktrees".into());
     assert_eq!(stage.window.global::<Dialogs<'_>>().get_kind(), DialogKind::Clean);
-    assert_eq!(stage.gui.dialog.borrow().cleaning(), Some(folder.as_path()));
+    assert_eq!(stage.gui.dialog.borrow().cleaning(), Some(&folder));
 }

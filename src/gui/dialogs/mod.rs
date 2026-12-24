@@ -43,8 +43,8 @@ pub struct State {
 
 #[cfg(test)]
 impl State {
-    pub fn cleaning(&self) -> Option<&Path> {
-        self.clean.as_deref()
+    pub const fn cleaning(&self) -> Option<&PathBuf> {
+        self.clean.as_ref()
     }
 }
 

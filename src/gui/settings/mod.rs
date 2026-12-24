@@ -1,6 +1,5 @@
 //! 設定頁：分頁、匯入的資料夾；列在 `rows`，目前的層級在 `folder`，Plugins 分頁在 `plugins`。改了就存，走跟命令列 `config` 相同的寫入。
 
-mod cards;
 pub mod claude;
 pub mod folder;
 mod layers;
@@ -10,6 +9,7 @@ mod plugins;
 mod rows;
 pub mod scan;
 mod search;
+mod sections;
 mod themes;
 
 use std::path::{Path, PathBuf};
@@ -58,7 +58,7 @@ fn fill_rows(gui: &Gui, window: &AppWindow) -> Outcome {
     let changed = all.iter().filter(|row| row.part == ADVANCED && !row.is_default).count();
     settings.set_advanced_changed(i32::try_from(changed).unwrap_or_default());
     sync(&settings.get_rows(), all, PartialEq::eq, |rows| settings.set_rows(rows));
-    cards::apps::fill(window, &found, folder.as_deref());
+    sections::apps::fill(window, &found, folder.as_deref());
     settings.set_unknown(config::unknown_lines(&context, &found).join("\n").into());
     if !found.problems.is_empty() {
         settings.set_message(found.problems.join("\n").into());
@@ -71,7 +71,7 @@ pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
     fill_rows(gui, window)?;
     layers::fill(gui, window)?;
     folder::fill(gui, window);
-    cards::about::fill(gui, window);
+    sections::about::fill(gui, window);
     refill_installed(gui, window);
     scan::fill(gui, window);
     claude::fill(gui, window);
@@ -431,12 +431,12 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         flush(&target, &shown);
     });
     let apps = window.global::<FileApps<'_>>();
-    on!(gui, apps, on_pick, |target, shown, extension| cards::apps::pick(&target, &shown, &extension));
+    on!(gui, apps, on_pick, |target, shown, extension| sections::apps::pick(&target, &shown, &extension));
     on!(gui, apps, on_remove, |target, shown, extension| {
-        cards::apps::set(&target, &shown, &extension, None);
+        sections::apps::set(&target, &shown, &extension, None);
     });
     on!(gui, window.global::<About<'_>>(), on_reveal, |target, shown, path| {
-        if let Err(problem) = cards::about::reveal(&path) {
+        if let Err(problem) = sections::about::reveal(&path) {
             finish(&target, &shown, Err(problem), "");
         }
     });

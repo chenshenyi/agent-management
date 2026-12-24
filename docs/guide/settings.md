@@ -19,6 +19,10 @@ Workspaces（匯入的資料夾、Worktree）、[Extensions](extensions.md)（�
 
 「背景執行」分成模型、權限、額度用完時、進階四個小節。進階平常收著，點標題展開；裡面有改過的會寫出幾項。
 
+「資料夾與檔案」最下面可以照副檔名指定 App：打副檔名、選 App 就加進目前改的層級，上層指定的看得到但要到那一層才能移除。
+
+「關於」寫版本，並列出設定檔、資料、狀態與紀錄、快取、新 worktree 各放在哪裡，可以在 Finder 顯示；命令列是 `--version` 與 `paths`。
+
 Worktree 分頁有[新 worktree 的準備步驟](workspaces.md#新-worktree-的準備步驟)，下面列出這個層級的 worktree，可以移除；新增在主畫面的標題列。
 
 ## 全部的設定
@@ -45,7 +49,7 @@ extra_args = []                   # 例：["--allowedTools", "Bash(cargo *)"]
 folder = "Finder"
 text = "TextEdit"          # 純文字檔（沒指定副檔名的 App 時）；空的照系統預設
 
-[open.files]               # 副檔名 → App，優先於 text（只能直接改這個檔或用 `config`，設定頁不列）
+[open.files]               # 副檔名 → App，優先於 text
 # md = "TextEdit"
 
 [worktree]                 # 新 worktree 的準備步驟，路徑相對 repo 根目錄

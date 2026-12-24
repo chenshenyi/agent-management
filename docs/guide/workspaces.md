@@ -40,7 +40,7 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
 
 ## 快速跳轉
 
-不用離開鍵盤：
+不用離開鍵盤；不記得快捷鍵時，側欄搜尋框旁的「⋯」列出同樣三項：
 
 | 快捷鍵 | 找什麼 |
 |---|---|
@@ -55,7 +55,7 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
 
 ## 右鍵選單
 
-新增 worktree、重新命名 session、用設定的 App 開資料夾、複製路徑、從清單移除、移除 worktree 或 session 紀錄。
+新增 worktree、清理 worktree（repo）、重新命名 session、不通知、用設定的 App 開資料夾、複製路徑、從清單移除、移除 worktree 或 session 紀錄。
 
 ## Worktree
 
@@ -86,6 +86,7 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
 ### 清理用不到的 worktree
 
 「設定 › Workspaces › Worktree」的「清理…」列出可以收掉的 worktree，勾選後一次移除，預設一個都不勾。左側欄點了某個資料夾時只找它底下的 repo。
+主畫面的側欄對 repo 按右鍵選「清理 worktree…」是同一個視窗，只找那一個 repo 的。
 
 - 要同時符合：內容都已經在預設分支裡（squash、rebase 合併的也認得）、沒有未 commit 的改動、多久沒動過（預設 14 天，可以改成不限、7 或 30 天）。
 - 每一個都先列出會一起刪掉的 session 紀錄與被忽略的檔案；分支會留著。
