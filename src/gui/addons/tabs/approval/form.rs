@@ -15,6 +15,8 @@ pub(super) enum Form {
         id: String,
         title: String,
         body: String,
+        /// 驗收不會送出任何東西，說法不一樣
+        acceptance: bool,
     },
     Reject {
         id: String,
@@ -24,12 +26,7 @@ pub(super) enum Form {
         proposed: bool,
     },
     /// 排入實機驗收；資料夾在打開表單時就記下，之後換看別的資料夾也不會排錯
-    Queue {
-        directory: PathBuf,
-        title: String,
-        body: String,
-        how: String,
-    },
+    Queue { directory: PathBuf, title: String, body: String, how: String },
 }
 
 impl Form {
@@ -48,7 +45,7 @@ impl Form {
     /// 照填的內容做事；回傳要顯示的字
     pub(super) fn submit(&self, context: &Context) -> Outcome<String> {
         match self {
-            Self::Edit { id, title, body } => {
+            Self::Edit { id, title, body, .. } => {
                 approval::edit(context, id, Some(title), Some(body))?;
                 Ok(String::new())
             }
@@ -72,9 +69,13 @@ impl Form {
             ..Field::default()
         };
         let (heading, submit, fields) = match self {
-            Self::Edit { title, body, .. } => (
-                tr("Edit the text before approving; after saving, it is still sent only when you press Approve.")
-                    .to_owned(),
+            Self::Edit { title, body, acceptance, .. } => (
+                if *acceptance {
+                    tr("Edit the text; it stays on the list until you mark it passed or send it back.")
+                } else {
+                    tr("Edit the text before approving; after saving, it is still sent only when you press Approve.")
+                }
+                .to_owned(),
                 tr("Save"),
                 vec![field("title", tr("Title"), title, false), field("body", tr("Content"), body, true)],
             ),

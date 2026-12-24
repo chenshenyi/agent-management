@@ -167,6 +167,8 @@ fn a_real_device_test_is_queued_from_the_tab_for_the_folder_it_was_opened_in() {
     assert_eq!(buttons, [("approve", "Passed"), ("reject", "Send back…"), ("edit", "Edit…")]);
     assert!(row.aside.is_empty(), "不能有打開模擬器的按鈕");
     assert!(row.meta.contains("TestFlight 12"), "{}", row.meta);
+    assert!(ask(&mut plugin, work, "edit", &item.id, "").lines[0].contains("mark it passed"));
+    ask(&mut plugin, work, "cancel", "", "");
 
     assert!(ask(&mut plugin, work, "reject", &item.id, "").lines[0].contains("only kept on the card"));
     ask(&mut plugin, work, "set:reason", "", "按了沒反應");

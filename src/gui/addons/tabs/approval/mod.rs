@@ -132,8 +132,9 @@ impl Approvals {
             Some("approve") => confirm = self.ask(item)?,
             Some("confirm-approve") => self.approve(item)?,
             Some("edit") => {
-                let Item { id, content, .. } = approval::get(&self.context, item)?;
-                self.form = Some(Form::Edit { id, title: content.title, body: content.body });
+                let Item { id, kind, content, .. } = approval::get(&self.context, item)?;
+                let acceptance = approval::is_acceptance(&kind);
+                self.form = Some(Form::Edit { id, title: content.title, body: content.body, acceptance });
             }
             Some("reject") => {
                 let Item { id, content, session, .. } = approval::get(&self.context, item)?;

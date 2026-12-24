@@ -9,7 +9,7 @@ use std::time::Duration;
 use serde_json::Value;
 use tempfile::TempDir;
 
-use crate::end_to_end::{json, run};
+use crate::end_to_end::{command, json, run};
 use crate::plugins::scan::commit;
 
 /// 目標：寫下設定與一次沒達成的檢查；清掉也寫紀錄。旁問只回答，不寫紀錄。分支複製一份
@@ -120,4 +120,23 @@ fn asking_on_the_side_and_branching_leave_the_original_alone() {
     assert_eq!(copied[0]["question"], "fix it");
     assert_eq!(fs::read_to_string(&record).unwrap(), before);
     assert_eq!(json(root.path(), &["list", "--json"]).as_array().unwrap().len(), 3);
+}
+
+/// agent 排的實機驗收被退回：原因要交到提出它的 session 手上
+#[test]
+fn the_reason_for_sending_back_a_device_test_reaches_the_session_that_queued_it() {
+    let root = TempDir::new().unwrap();
+    let id = &prepare(root.path());
+    let added = command(root.path())
+        .env("AGENT_MANAGEMENT_SESSION", id)
+        .current_dir(root.path().join("work"))
+        .args(["approval", "add", "acceptance:real-device", "--title", "Login", "--body", "sign in"])
+        .args(["--target", "TestFlight 12", "--json"])
+        .output()
+        .unwrap();
+    let card: Value = serde_json::from_slice(&added.stdout).unwrap();
+    assert_eq!(card["session"], id.as_str(), "{card}");
+    ok(root.path(), &["approval", "reject", &text(&card, "id"), "--reason", "crashes on launch"]);
+    let log = root.path().join("claude/projects/x").join(format!("{id}.jsonl"));
+    until("原因送到 session", || fs::read_to_string(&log).unwrap_or_default().contains("crashes on launch"));
 }
