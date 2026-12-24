@@ -5,7 +5,7 @@
 | 畫面區域 | 有什麼 | 看哪一頁 |
 |---|---|---|
 | 標題列 | 收合左右側欄；依選到的東西出現的動作：開啟 session、開啟終端機（單純的 shell，不是 session）、新增 worktree；選到 session 時是停止（執行中才有）、在終端機查看，「⋯」裡有重新命名、不通知、分支、存成 Markdown 與移除 | [workspaces](workspaces.md)、[sessions](sessions.md) |
-| 左側欄 | Workspaces：匯入的資料夾、repo、worktree 與 session；搜尋框旁邊是篩選與跳轉、搜尋的「⋯」；左下角是「設定」、「Extensions」與「快捷鍵」 | [workspaces](workspaces.md) |
+| 左側欄 | Workspaces：匯入的資料夾、repo、worktree 與 session；搜尋框旁邊是篩選與跳轉、搜尋的放大鏡；左下角是「設定」、「Extensions」與「快捷鍵」 | [workspaces](workspaces.md) |
 | 左側欄上方的「待處理」 | 所有資料夾裡等你處理的事，與系統通知 | [attention](attention.md) |
 | 中間區 | 資料夾、repo、worktree 頁的歷史 session；session 頁的一問一答、背景任務、context 用量、目標、旁問與輸入框 | [sessions](sessions.md) |
 | 中間區的檔案畫面 | 檔案內容、圖片、diff、commit、逐行意見與 AI review | [review](review.md) |
@@ -31,4 +31,4 @@
 說明文字、session 頁、設定頁的文字整段都可以選取、拷貝；檔案畫面一次選一行，排版過的回覆一次只能在一段裡選取。
 側欄與檔案樹的列是點選用的，不能選字。沒有「編輯」選單：輸入框的 Cmd+C/V/X/A/Z 由輸入框自己處理，右鍵選單做同樣的事。
 
-Cmd+K、Cmd+P、Shift+Cmd+F（或側欄搜尋框旁的「⋯」）直接找 session、檔案與說過的話，見[快速跳轉](workspaces.md#快速跳轉)。
+Cmd+K、Cmd+P、Shift+Cmd+F（或側欄搜尋框旁的放大鏡）直接找 session、檔案與說過的話，見[快速跳轉](workspaces.md#快速跳轉)。
