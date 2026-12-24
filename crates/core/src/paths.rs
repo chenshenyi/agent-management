@@ -2,6 +2,8 @@
 
 use std::env;
 use std::ffi::OsStr;
+use std::fs::{self, Metadata, Permissions};
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
@@ -51,6 +53,18 @@ impl Local {
         let state_home = xdg("XDG_STATE_HOME", ".local/state");
         let cache_home = xdg("XDG_CACHE_HOME", ".cache");
         Ok(Self { home, data_home, config_home, state_home, cache_home })
+    }
+
+    /// 四個位置裡本程式自己的那一層只給使用者自己讀：裡面有對話與程式碼，系統的預設同一台電腦的其他帳號也讀得到。
+    /// 還沒建立的、是符號連結的（使用者自己的安排）不動；改不了也不影響使用
+    pub fn protect(&self) {
+        for folder in [&self.data_home, &self.config_home, &self.state_home, &self.cache_home] {
+            let folder = folder.join(APP_DIR);
+            let open = |found: Metadata| found.is_dir() && found.permissions().mode() & 0o077 != 0;
+            if fs::symlink_metadata(&folder).is_ok_and(open) {
+                fs::set_permissions(&folder, Permissions::from_mode(0o700)).unwrap_or_default();
+            }
+        }
     }
 
     #[must_use]
@@ -185,4 +199,34 @@ fn login_path() -> Option<String> {
     let output = Command::new(shell).args(["-lic", &script]).stdin(Stdio::null()).output().ok()?;
     let text = String::from_utf8_lossy(&output.stdout);
     text.lines().find_map(|line| line.strip_prefix(PATH_MARKER)).map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+    use super::Local;
+
+    #[test]
+    fn only_the_folders_of_this_app_are_closed_to_others() {
+        let root = tempfile::tempdir().unwrap();
+        let local = Local::at(root.path());
+        let elsewhere = root.path().join("dotfiles");
+        for folder in [&local.data().join("sessions"), &elsewhere, &root.path().join("config")] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        let config = root.path().join("config/agent-management");
+        symlink(&elsewhere, &config).unwrap();
+        for folder in [&local.data(), &local.data().join("sessions"), &elsewhere] {
+            fs::set_permissions(folder, Permissions::from_mode(0o755)).unwrap();
+        }
+        local.protect();
+        let mode = |path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(local.data()), 0o700);
+        for untouched in [local.data().join("sessions"), elsewhere] {
+            assert_eq!(mode(untouched), 0o755);
+        }
+        assert!(!local.state().exists());
+    }
 }
