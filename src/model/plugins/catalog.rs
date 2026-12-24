@@ -258,7 +258,7 @@ pub const PLUGINS: [Plugin; 43] = [
         "attention",
         msg("Waiting for you"),
         msg(
-            "One list of everything waiting for you in all folders: sessions that need an answer, failed or finished, and items waiting for approval",
+            "One list of everything waiting for you in all folders: sessions that need an answer, failed or finished, items waiting for approval, and MRs you are asked to review",
         ),
         &[msg("Left sidebar"), msg("Main area")],
         &[

@@ -118,6 +118,16 @@ impl Hub {
         fs::write(self.file("search"), Value::Array(found.iter().map(one).collect()).to_string()).unwrap();
     }
 
+    /// 把在這裡處理過的時間改成很久以前
+    pub fn long_ago(&self) {
+        let path = self.root.path().join("cache/agent-management/review-requests.json");
+        let mut saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        for at in saved["handled"].as_object_mut().unwrap().values_mut() {
+            *at = json!(at.as_i64().unwrap() - 3600);
+        }
+        fs::write(path, saved.to_string()).unwrap();
+    }
+
     fn run(&self, arguments: &[&str]) -> Output {
         let path = format!("{}:{}", self.root.path().join("bin").display(), env::var("PATH").unwrap());
         let mut asked = command(self.root.path());

@@ -83,6 +83,8 @@ fn a_reviewed_or_closed_mr_leaves_and_a_new_request_comes_back() {
     // 網站的搜尋還沒更新
     assert_eq!(refresh(&hub), Vec::<String>::new());
     hub.requested(Some(&[(MR, LATER)]));
+    assert_eq!(refresh(&hub), Vec::<String>::new(), "someone commented right after");
+    hub.long_ago();
     assert_eq!(refresh(&hub), [MR]);
 
     // 打開才發現已經關閉

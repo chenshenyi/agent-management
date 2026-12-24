@@ -19,6 +19,8 @@ use am_git::request::remote_of;
 /// 平常多久查一次，與總覽開著時多久查一次（秒）
 pub const EVERY: i64 = 5 * 60;
 pub const EVERY_WHILE_WATCHING: i64 = 60;
+/// 處理之後這麼久以內一律不列（秒）：網站的搜尋還沒更新時，別人剛好留言也不能讓它又跑出來
+const GRACE: i64 = 3 * 60;
 /// 處理過的記多久（秒）：網站的搜尋晚一點才更新
 const REMEMBER: i64 = 24 * 3600;
 
@@ -52,7 +54,7 @@ impl Saved {
         for (one, directory) in found {
             let key = one.address.to_string();
             let updated = one.updated.parse::<Timestamp>().map_or(now, Timestamp::as_second);
-            if self.handled.get(&key).is_some_and(|at| updated <= *at) {
+            if self.handled.get(&key).is_some_and(|at| updated <= *at || now.saturating_sub(*at) < GRACE) {
                 continue;
             }
             let since = self.requests.get(&key).map_or(now, |before| before.since);
@@ -199,8 +201,11 @@ mod tests {
         // 網站的搜尋還沒更新
         saved.merge(vec![asked(7, "1970-01-01T00:01:00Z"), asked(8, "1970-01-01T00:01:00Z")], 210);
         assert_eq!(listed(&saved), [("github.com/o/r#8", 100)]);
-        // 又請了一次
+        // 還沒更新時剛好有人留言
         saved.merge(vec![asked(7, "1970-01-01T00:03:40Z")], 240);
-        assert_eq!(listed(&saved), [("github.com/o/r#7", 240)]);
+        assert_eq!(listed(&saved), []);
+        // 又請了一次
+        saved.merge(vec![asked(7, "1970-01-01T00:03:40Z")], 400);
+        assert_eq!(listed(&saved), [("github.com/o/r#7", 400)]);
     }
 }

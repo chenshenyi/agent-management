@@ -57,7 +57,8 @@ pub fn open(context: &Context, target: &Target, which: &str) -> Outcome<String> 
     let found = request::fetch(top, number)?;
     let key = found.pull.address.to_string();
     if !found.pull.state.is_open() {
-        requested::settle(context, &key)?;
+        // 只是快取，寫不了也照樣打開
+        drop(requested::settle(context, &key));
     }
     let mut dropped = Vec::new();
     context.reviews.update(|all| {
