@@ -22,7 +22,7 @@ export component SessionDialog inherits Modal {
     }
     if Attach.names.length > 0: AttachBar { }
     Caption {
-        text: @tr("The task runs headless in the background. You can also create the session now and give it a task later. If the folder is not trusted in Claude Code yet, it opens in a terminal so you can confirm.");
+        text: @tr("The task runs headless in the background. You can also create the session now and give it a task later. If Claude Code does not trust the folder yet, you are asked first.");
     }
     HorizontalLayout {
         spacing: 8px;

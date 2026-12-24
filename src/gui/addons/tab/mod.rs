@@ -2,6 +2,7 @@
 //! plugin 可以請主程式在中間欄打開分頁那個資料夾裡的檔案。現在有哪些分頁在 `place`。
 
 mod bar;
+pub mod order;
 mod place;
 
 use std::cell::{Cell, RefCell};
@@ -21,11 +22,13 @@ use super::super::dialogs::{self, Confirm, Prompt};
 use super::super::ui::{AppWindow, Inspector};
 use super::super::{Gui, inspector};
 use super::{Done, host, installed, rows};
+use crate::model::panel::TabRow;
 use am_core::locale::tr;
 use am_device::Platform;
 use am_forge::Forge;
 use am_plugin::{Method, Query, Response};
-pub use bar::{Choices, set_front};
+pub use bar::Choices;
+use bar::set_front;
 pub use place::{choose, follow_reviews, found_devices, found_hosts, jump, look_up, relabel, settle};
 
 /// 打字停多久才問
@@ -68,6 +71,8 @@ pub struct State {
     /// 選到的地方有哪些分頁，與使用者要哪些露在外面
     offers: RefCell<Vec<bar::Offer>>,
     pub choices: RefCell<Choices>,
+    /// 使用者移動過的分頁順序；空的照預設（`order`）
+    pub order: RefCell<Vec<String>>,
     /// 查過的 repo（根目錄）的 remote 在哪幾家
     hosts: RefCell<BTreeMap<PathBuf, Vec<Forge>>>,
     /// 查過的資料夾能用哪些裝置
@@ -85,6 +90,15 @@ const IDLE_FACTOR: u32 = 4;
 impl Debug for State {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str("State")
+    }
+}
+
+/// 命令列對分頁列的改動
+pub fn rearrange(gui: &Gui, change: TabRow) {
+    match change {
+        TabRow::Front { name, front } => set_front(gui, &name, front),
+        TabRow::Move { name, spot } => order::place(gui, &name, &spot),
+        TabRow::Reset => order::reset(gui),
     }
 }
 
@@ -413,6 +427,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     page.on_external_select(move |name| select(&choosing, &name));
     let moving = Rc::clone(gui);
     page.on_tab_front(move |name, front| set_front(&moving, &name, front));
+    order::bind(window, gui);
     let typing = Rc::clone(gui);
     page.on_external_typed(move |text| {
         typing.addons.tab.input.replace(text.to_string());

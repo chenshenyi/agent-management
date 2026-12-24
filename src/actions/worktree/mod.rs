@@ -60,6 +60,15 @@ fn repositories(node: &Node, found: &mut Vec<PathBuf>) {
     }
 }
 
+/// 匯入的資料夾裡全部的 repo（主要的 checkout）；掃不了的資料夾略過
+pub fn all_repositories(context: &Context) -> Outcome<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    for node in context.workspace.load()?.roots.iter().filter_map(|root| scan::scan(root).ok()) {
+        repositories(&node, &mut found);
+    }
+    Ok(found)
+}
+
 /// 掃描所有匯入的資料夾與裡面 repo 的 worktree；個別失敗記在 `errors`
 pub fn snapshot(context: &Context) -> Outcome<Snapshot> {
     let mut snapshot = Snapshot::default();

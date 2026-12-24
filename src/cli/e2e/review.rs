@@ -11,7 +11,7 @@ use tempfile::TempDir;
 
 use super::end_to_end::command;
 
-/// 照號碼回答：`view-7`、`talk-7`、`live-7`；送出的留在 `posted`，每次呼叫記在 `calls`
+/// 照號碼回答：`view-7`、`talk-7`、`live-7`；沒有 `search` 時像是沒登入；送出的留在 `posted`，每次呼叫記在 `calls`
 const GH: &str = r#"#!/bin/sh
 cd "$(dirname "$0")" || exit 1
 echo "$*" >> calls
@@ -19,6 +19,8 @@ for last; do :; done
 case "$1 $2" in
 "pr view") cat "view-${last##*/}";;
 "pr list") cat list;;
+"pr review") ;;
+"search prs") [ -e search ] || { echo "not signed in" >&2; exit 4; }; cat search;;
 "api graphql") for one; do case "$one" in number=*) cat "talk-${one#number=}";; esac; done;;
 "api --method=POST") cat > posted; echo 'https://github.com/o/.github/pull/7#pullrequestreview-1';;
 "api repos/o/.github/pulls/"*) cat "live-${2##*/}";;
@@ -107,6 +109,25 @@ impl Hub {
         fs::write(self.file(&format!("live-{number}")), format!("{head} open\n")).unwrap();
     }
 
+    /// 網站上請你 review 的；`None` 是沒登入
+    pub fn requested(&self, found: Option<&[(&str, &str)]>) {
+        let Some(found) = found else {
+            return drop(fs::remove_file(self.file("search")));
+        };
+        let one = |(url, updated): &(&str, &str)| json!({ "url": url, "title": "Faster", "updatedAt": updated });
+        fs::write(self.file("search"), Value::Array(found.iter().map(one).collect()).to_string()).unwrap();
+    }
+
+    /// 把在這裡處理過的時間改成很久以前
+    pub fn long_ago(&self) {
+        let path = self.root.path().join("cache/agent-management/review-requests.json");
+        let mut saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        for at in saved["handled"].as_object_mut().unwrap().values_mut() {
+            *at = json!(at.as_i64().unwrap() - 3600);
+        }
+        fs::write(path, saved.to_string()).unwrap();
+    }
+
     fn run(&self, arguments: &[&str]) -> Output {
         let path = format!("{}:{}", self.root.path().join("bin").display(), env::var("PATH").unwrap());
         let mut asked = command(self.root.path());
@@ -126,7 +147,7 @@ impl Hub {
         String::from_utf8_lossy(&done.stderr).into_owned()
     }
 
-    fn calls(&self) -> usize {
+    pub fn calls(&self) -> usize {
         fs::read_to_string(self.file("calls")).unwrap_or_default().lines().count()
     }
 
@@ -141,7 +162,7 @@ impl Hub {
     }
 
     /// 別人的 MR：改了 `a.rs` 的 2 與 28 行、`old.rs` 改名並刪掉一行。開出去之後 main 又往前走
-    fn others(&self) -> String {
+    pub fn others(&self) -> String {
         self.save("old.rs", &numbered(12, &[]), "more");
         self.git(&["checkout", "-q", "-b", "theirs"]);
         self.git(&["mv", "old.rs", "new.rs"]);

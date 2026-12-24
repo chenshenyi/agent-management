@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 use uuid::Uuid;
 
+use super::remote::requested;
 use super::{Context, remark, session};
 use crate::model::approval::kind::{self, Need};
 use crate::model::approval::{Content, Item, State};
@@ -198,6 +199,7 @@ pub fn finish(context: &Context, item: &Item) -> Outcome<Item> {
     saved.changed = Timestamp::now().as_second();
     match outcome {
         Ok(output) => {
+            requested::sent(context, item);
             saved.state = State::Done;
             saved.url = send::url_in(&output);
             output

@@ -90,18 +90,9 @@ pub fn styles(context: &Context, directory: &Path) -> Vec<String> {
     STYLES.iter().map(|&name| name.to_owned()).chain(own).collect()
 }
 
-/// 權限模式給人看的名稱；空的是照設定
+/// 權限模式照 Claude Code 自己的名稱顯示，不翻譯；空的是照設定
 pub fn mode_label(mode: &str) -> &str {
-    match mode {
-        "" => tr("default"),
-        "plan" => tr("Plan only"),
-        "manual" => tr("Ask before every change"),
-        "acceptEdits" => tr("Edit files without asking"),
-        "auto" => tr("Claude decides when to ask"),
-        "dontAsk" => tr("Deny what is not allowed"),
-        "bypassPermissions" => tr("Never ask"),
-        other => other,
-    }
+    if mode.is_empty() { tr("default") } else { mode }
 }
 
 #[cfg(test)]

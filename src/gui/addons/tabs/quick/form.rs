@@ -1,11 +1,11 @@
-//! 新增與編輯快速指令的表單：種類是標籤，開關是勾選框，文字是輸入框；排程在按鈕下面。
+//! 新增與編輯快速指令的表單：由上到下是種類（標籤）、勾選框、輸入框、排程、按鈕。
 
 use std::iter;
 use std::path::{Path, PathBuf};
 
 use crate::model::background::{Limits, Notify};
 use crate::model::quick::schedule::{Schedule, duration_text, parse_duration};
-use crate::model::quick::{Definition, Job, Quick};
+use crate::model::quick::{Definition, Job, Quick, Ticked};
 use crate::model::session::Receiver;
 use am_core::locale::{Msg, msg_in, tr};
 use am_core::trf;
@@ -34,7 +34,6 @@ const CRON: [(&str, Msg); 5] = [
 const UPCOMING: usize = 3;
 
 /// 每種執行方式與排程的內容分開記，換來換去打過的字還在
-#[expect(clippy::struct_excessive_bools, reason = "一個開關一個欄位")]
 #[derive(Debug, Clone)]
 pub struct Form {
     /// 正在編輯的那一個；新增是 `None`
@@ -44,15 +43,9 @@ pub struct Form {
     kind: Kind,
     name: String,
     text: String,
-    close: bool,
     timeout: String,
     retries: String,
-    parallel: bool,
-    notify: bool,
-    /// 排進佇列
-    queue: bool,
-    /// 優先送進已經開著的 session
-    reuse: bool,
+    ticked: Ticked,
     scheduled: bool,
     cron: [String; 5],
     /// 原本是「每隔一段時間」（只有命令列能設）：五欄都空著就維持原樣
@@ -70,13 +63,9 @@ impl Default for Form {
             kind: Kind::default(),
             name: String::new(),
             text: String::new(),
-            close: false,
             timeout: String::new(),
             retries: String::new(),
-            parallel: false,
-            notify: false,
-            queue: false,
-            reuse: false,
+            ticked: Ticked::default(),
             scheduled: false,
             // 每天早上九點，改起來比五個星號清楚
             cron: ["0", "9", "*", "*", "*"].map(str::to_owned),
@@ -96,6 +85,11 @@ fn input(id: &str, placeholder: &str, value: &str) -> Field {
 }
 
 impl Form {
+    /// 新增用的空白表單，勾選框照 `ticked`
+    pub fn add(ticked: Ticked) -> Self {
+        Self { ticked, ..Self::default() }
+    }
+
     pub fn edit(one: &Quick) -> Self {
         let definition = &one.definition;
         let mut form = Self {
@@ -107,21 +101,16 @@ impl Form {
             only_if: definition.only_if.clone(),
             ..Self::default()
         };
+        form.ticked.record(&definition.job);
         match &definition.job {
-            Job::Terminal { close, .. } => form.close = *close,
+            Job::Terminal { .. } => {}
             Job::Background { limits, .. } => {
                 form.kind = Kind::Background;
                 form.timeout =
                     limits.timeout_seconds.map_or_default(|seconds| duration_text(Duration::from_secs(seconds)));
                 form.retries = if limits.retries == 0 { String::new() } else { limits.retries.to_string() };
-                form.parallel = limits.parallel;
-                form.notify = limits.notify == Notify::Failure;
-                form.queue = limits.queue;
             }
-            Job::Prompt { session, .. } => {
-                form.kind = Kind::Prompt;
-                form.reuse = *session == Receiver::Top;
-            }
+            Job::Prompt { .. } => form.kind = Kind::Prompt,
         }
         form.scheduled = definition.schedule.is_some();
         match &definition.schedule {
@@ -170,11 +159,11 @@ impl Form {
                 };
                 return true;
             }
-            "close" => &mut self.close,
-            "parallel" => &mut self.parallel,
-            "notify" => &mut self.notify,
-            "queue" => &mut self.queue,
-            "reuse" => &mut self.reuse,
+            "close" => &mut self.ticked.close,
+            "parallel" => &mut self.ticked.parallel,
+            "notify" => &mut self.ticked.notify,
+            "queue" => &mut self.ticked.queue,
+            "reuse" => &mut self.ticked.reuse,
             "schedule" => &mut self.scheduled,
             "catch-up" => &mut self.catch_up,
             _ => return false,
@@ -200,7 +189,7 @@ impl Form {
     pub fn definition(&self, directory: &Path) -> Result<Definition, String> {
         let text = self.text.clone();
         let job = match self.kind {
-            Kind::Terminal => Job::Terminal { command: text, close: self.close },
+            Kind::Terminal => Job::Terminal { command: text, close: self.ticked.close },
             Kind::Background => {
                 let timeout = self.timeout.trim();
                 let retries = self.retries.trim();
@@ -213,14 +202,14 @@ impl Form {
                             .parse()
                             .map_err(|_error| trf!("The number of retries has to be 0–255: {retries}", retries))?
                     },
-                    parallel: self.parallel,
-                    notify: if self.notify { Notify::Failure } else { Notify::Never },
-                    queue: self.queue,
+                    parallel: self.ticked.parallel,
+                    notify: if self.ticked.notify { Notify::Failure } else { Notify::Never },
+                    queue: self.ticked.queue,
                 };
                 Job::Background { command: text, limits }
             }
             Kind::Prompt => {
-                let session = if self.reuse { Receiver::Top } else { Receiver::New };
+                let session = if self.ticked.reuse { Receiver::Top } else { Receiver::New };
                 Job::Prompt { prompt: text, session }
             }
         };
@@ -250,23 +239,33 @@ impl Form {
         kinds.map(chip).into()
     }
 
+    fn checks(&self) -> Vec<Field> {
+        let Ticked { close, parallel, notify, queue, reuse } = self.ticked;
+        match self.kind {
+            Kind::Terminal => vec![check("close", tr("Close terminal on success"), close)],
+            Kind::Background => vec![
+                check("parallel", tr("Allow several at once"), parallel),
+                check("notify", tr("Notify on failure"), notify),
+                check("queue", tr("Wait in line (heavy command)"), queue),
+            ],
+            Kind::Prompt => vec![check("reuse", tr("Prefer a session that is already open"), reuse)],
+        }
+    }
+
     fn fields(&self) -> Vec<Field> {
         let text = if self.kind == Kind::Prompt { tr("What to tell the agent") } else { tr("Command to run") };
-        let mut found = vec![
+        let mut found = self.checks();
+        found.extend([
             input("name", tr("Name (first line of the content if empty)"), &self.name),
             Field { multiline: true, ..input("text", text, &self.text) },
-        ];
-        match self.kind {
-            Kind::Terminal => found.push(check("close", tr("Close terminal on success"), self.close)),
-            Kind::Background => found.extend([
+        ]);
+        if self.kind == Kind::Background {
+            found.extend([
                 input("timeout", tr("Timeout (e.g. 10m; no limit if empty)"), &self.timeout),
                 input("retries", tr("Retries on failure (none if empty)"), &self.retries),
-                check("parallel", tr("Allow several at once"), self.parallel),
-                check("notify", tr("Notify on failure"), self.notify),
-                check("queue", tr("Wait in line (heavy command)"), self.queue),
-            ]),
-            Kind::Prompt => found.push(check("reuse", tr("Prefer a session that is already open"), self.reuse)),
+            ]);
         }
+        found.extend(self.schedule_fields());
         found
     }
 
@@ -282,8 +281,7 @@ impl Form {
         trf!("{schedule}. Next: {times}", schedule = schedule.label(), times = times.join(tr(", ")))
     }
 
-    /// 按鈕下面的排程
-    fn below(&self) -> Vec<Field> {
+    fn schedule_fields(&self) -> Vec<Field> {
         let mut found = vec![check("schedule", tr("Run on a schedule"), self.scheduled)];
         if self.scheduled {
             let columns = CRON.iter().zip(&self.cron).map(|((id, title), value)| input(id, title.tr(), value));
@@ -306,7 +304,6 @@ impl Form {
             filters: self.kinds(),
             fields: self.fields(),
             commands: vec![button("save", save), button("cancel", tr("Cancel"))],
-            below: self.below(),
             message,
             ..Response::default()
         }

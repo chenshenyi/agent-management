@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::output::Output;
 use super::work::session::{self, directory_or_current, sent};
 use crate::actions::conversation::context::{Fill, amount, breakdown, category, compact, current};
-use crate::actions::conversation::{allowed, aside, branch, export, goal, plan, restore, tasks};
+use crate::actions::conversation::{allowed, aside, branch, export, goal, plan, restore, task, tasks};
 use crate::actions::{Context, snapshot, usage};
 use crate::model::session::Session;
 use am_chat::activity::Kind;
@@ -26,7 +26,11 @@ pub enum Talk {
     /// Stop a background run, or end the terminal it is open in, so you can go on here
     Stop { id: String },
     /// Commands and subagents a background run still has going in the background
-    Tasks { id: String },
+    Tasks {
+        id: String,
+        /// Show what this one was told to do and its output or latest reply so far (its id is in the list); also after it ended, until the next run
+        task: Option<String>,
+    },
     /// How much of its context a conversation uses
     Context {
         id: String,
@@ -131,24 +135,47 @@ impl Talk {
     }
 }
 
-fn show_tasks(context: &Context, output: Output, id: &str) {
-    let now = Timestamp::now().as_second();
-    let name = |kind| match kind {
+const fn kind_name(kind: Kind) -> &'static str {
+    match kind {
         Kind::Command => "command",
         Kind::Agent => "agent",
-    };
+    }
+}
+
+fn show_task(context: &Context, output: Output, id: &str, wanted: &str) -> Outcome {
+    let found = task::look(context, id, wanted)?;
+    let trace = &found.trace;
+    let value = json!({
+        "id": wanted, "kind": kind_name(trace.kind), "description": trace.description, "state": found.state(),
+        "doing": trace.doing, "instructions": trace.instructions,
+        "content": found.content.as_ref().map(|one| &one.text), "cut": found.content.as_ref().is_some_and(|one| one.cut),
+    });
+    let mut lines = vec![format!("{}  {}", trace.description, found.progress())];
+    for section in found.sections() {
+        lines.push(format!("\n{}", section.title));
+        lines.extend(section.note.map(|note| format!("({note})")));
+        lines.extend((!section.text.is_empty()).then_some(section.text));
+    }
+    output.emit(&value, &lines);
+    Ok(())
+}
+
+fn show_tasks(context: &Context, output: Output, id: &str) {
+    let now = Timestamp::now().as_second();
     let found = tasks(context, id);
     let value = found
         .iter()
         .map(|one| {
-            json!({ "id": one.id, "kind": name(one.kind), "description": one.description, "doing": one.doing, "started": one.started })
+            json!({ "id": one.id, "kind": kind_name(one.kind), "description": one.description, "doing": one.doing, "started": one.started })
         })
         .collect::<Vec<_>>();
     let lines: Vec<String> = found
         .iter()
         .map(|one| {
             let running = usage::span(now.saturating_sub(one.started));
-            format!("{}  {running}  {}  {}", name(one.kind), one.description, one.doing).trim_end().to_owned()
+            format!("{}  {}  {running}  {}  {}", one.id, kind_name(one.kind), one.description, one.doing)
+                .trim_end()
+                .to_owned()
         })
         .collect();
     output.emit(&json!(value), &lines);
@@ -268,7 +295,10 @@ pub fn run(context: &Context, output: Output, action: Talk) -> Outcome {
         Talk::Stop { id } => return session::stop(context, &id),
         Talk::Snapshots { id } => return snapshots(context, output, &id),
         Talk::Restore { id, number, apply } => return restore(context, output, &id, number, apply),
-        Talk::Tasks { id } => show_tasks(context, output, &context.store.find(&id)?.id),
+        Talk::Tasks { id, task: Some(task) } => {
+            return show_task(context, output, &context.store.find(&id)?.id, &task);
+        }
+        Talk::Tasks { id, task: None } => show_tasks(context, output, &context.store.find(&id)?.id),
         Talk::Context { id, details } => return show_context(context, output, &id, details),
         Talk::Compact { id, keep } => {
             let session = context.store.find(&id)?;

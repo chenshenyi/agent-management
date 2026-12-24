@@ -22,7 +22,7 @@ pub fn probe(context: &Context, output: Output) -> Outcome {
         let state = context.store.state(&one.id)?;
         sessions.push((one, state));
     }
-    attention::sessions(context, &sessions)?;
+    drop(attention::collect(context, &sessions));
     let lines = tree::lines(&snapshot, &context.workspace.load()?, &sessions, &BTreeSet::new());
     let tick = updating.elapsed();
     let value = json!({ "scan_ms": scan.as_millis(), "tick_ms": tick.as_millis(), "rows": lines.len() });

@@ -1,4 +1,4 @@
-// 右側欄的分頁列：常用的露在外面，其他收進「⋯」；哪些露出來由使用者在同一個小視窗裡選
+// 右側欄的分頁列：常用的露在外面，其他收進「⋯」；哪些露出來由使用者在同一個小視窗裡選，先後用拖的或右鍵選單改
 
 import { Inspector, TabEntry } from "state.slint";
 import { Theme } from "../../theme.slint";
@@ -68,6 +68,74 @@ component TuckedTab inherits Rectangle {
     }
 }
 
+// 露在外面的一個分頁：點了切換，左右拖或用右鍵選單換位置。暫時露出來的（`front` 是 false）固定在最後，不能移
+component RowTab inherits Rectangle {
+    in property <TabEntry> tab;
+    in property <bool> first;
+    // 右邊沒有別的了
+    in property <bool> outermost;
+    // 右邊沒有固定露在外面的了
+    in property <bool> last;
+    in property <bool> icon-only;
+    in property <length> gap;
+    // 拖著時指標在分頁列內容裡的位置
+    in property <length> pointer;
+    // 指標從這一個的左緣算
+    callback drag(length);
+    // 指標在這一個的前半（1）或後半（2）；最外側的連外面一起算
+    property <int> half: Inspector.tab-dragged == ""
+        || (!root.first && root.pointer < root.x)
+        || (!root.outermost && root.pointer >= root.x + root.width + root.gap) ? 0
+        : root.pointer < root.x + root.width / 2 ? 1 : 2;
+    changed half => {
+        if (root.half != 0) {
+            Inspector.tab-over(root.tab.id, root.half == 2);
+        }
+    }
+    TabButton {
+        icon: TabIcons.of(root.tab.id);
+        text: root.tab.title;
+        badge: root.tab.id == "approval" ? Inspector.approvals : 0;
+        checked: Inspector.external-tab == root.tab.id;
+        icon-only: root.icon-only;
+        movable: root.tab.front;
+        opacity: Inspector.tab-dragged == root.tab.id ? 0.5 : 1;
+        clicked => { Inspector.external-select(root.tab.id); }
+        drag(offset) => { root.drag(offset); }
+        drop => { Inspector.tab-dropped(); }
+        drag-cancelled => { Inspector.tab-let-go(); }
+    }
+    property <bool> to-left: root.tab.front && !root.first;
+    property <bool> to-right: root.tab.front && !root.last;
+    ContextMenuArea {
+        enabled: root.to-left || root.to-right || Inspector.tabs-reordered;
+        Menu {
+            if root.to-left: MenuItem {
+                title: @tr("Move left");
+                activated => { Inspector.tab-step(root.tab.id, true); }
+            }
+            if root.to-right: MenuItem {
+                title: @tr("Move right");
+                activated => { Inspector.tab-step(root.tab.id, false); }
+            }
+            if Inspector.tabs-reordered: MenuItem {
+                title: @tr("Restore the default order");
+                activated => { Inspector.tab-reset(); }
+            }
+        }
+    }
+    // 放開會落在這裡；最外側的往內縮，才不會被裁掉
+    if Inspector.tab-drop == root.tab.id: mark := Rectangle {
+        x: Inspector.tab-drop-after ? (root.outermost ? parent.width - self.width : parent.width + (root.gap - self.width) / 2)
+            : root.first ? 0px : -(root.gap + self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 2px;
+        height: Theme.control-compact;
+        border-radius: 1px;
+        background: Theme.accent;
+    }
+}
+
 export component TabStrip inherits HorizontalLayout {
     spacing: 2px;
     // 放不下時左右捲動，「⋯」固定在右端
@@ -93,7 +161,21 @@ export component TabStrip inherits HorizontalLayout {
         // 名稱以外每個分頁佔 35px（圖示、邊距與間隔）
         property <bool> tight: self.width < all-names.preferred-width + self.count * 36px;
         property <bool> tightest: self.width < self.count * 26px + max(64px, chosen-name.preferred-width + 12px);
-        Flickable {
+        // 拖到左右緣時自己捲
+        Timer {
+            interval: 16ms;
+            running: Inspector.tab-dragged != "";
+            triggered => {
+                if (Inspector.tab-pointer < 12px) {
+                    scroll.content-x = min(0px, scroll.content-x + 4px);
+                } else if (Inspector.tab-pointer > scroll.width - 12px) {
+                    scroll.content-x = max(scroll.width - scroll.content-width, scroll.content-x - 4px);
+                }
+            }
+        }
+        scroll := Flickable {
+            // 滑鼠拖曳是換順序；捲動用滾輪、觸控板
+            mouse-drag-pan-enabled: false;
             width: parent.width;
             height: parent.height;
             content-width: max(self.width, strip.preferred-width);
@@ -102,13 +184,18 @@ export component TabStrip inherits HorizontalLayout {
                 height: parent.height;
                 alignment: start;
                 spacing: area.tightest ? 0px : 2px;
-                for tab in Inspector.tabs: TabButton {
-                    icon: TabIcons.of(tab.id);
-                    text: tab.title;
-                    badge: tab.id == "approval" ? Inspector.approvals : 0;
-                    checked: Inspector.external-tab == tab.id;
-                    icon-only: self.checked ? area.tightest : area.tight;
-                    clicked => { Inspector.external-select(tab.id); }
+                for tab[index] in Inspector.tabs: RowTab {
+                    tab: tab;
+                    first: index == 0;
+                    outermost: index == area.count - 1;
+                    last: self.outermost || !Inspector.tabs[index + 1].front;
+                    icon-only: Inspector.external-tab == tab.id ? area.tightest : area.tight;
+                    gap: strip.spacing;
+                    pointer: Inspector.tab-pointer - scroll.content-x;
+                    drag(offset) => {
+                        Inspector.tab-pointer = self.x + offset + scroll.content-x;
+                        Inspector.tab-dragged = tab.id;
+                    }
                 }
             }
         }

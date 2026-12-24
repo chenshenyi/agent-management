@@ -97,25 +97,29 @@ fn allowed(commands: Vec<Command>, enabled: impl Fn(&str) -> bool) -> Vec<Comman
     commands.into_iter().filter(|command| command.plugin().is_none_or(&enabled)).collect()
 }
 
+/// 選到資料夾（絕對路徑）或 session；空的是都不選。設定頁開著時換的是看哪個資料夾的設定
+fn select(gui: &Gui, target: &str) {
+    let path = Path::new(target);
+    if gui.settings_open() {
+        if target.is_empty() || path.is_absolute() {
+            settings::select(gui, (!target.is_empty()).then(|| path.to_path_buf()));
+        }
+        return;
+    }
+    events::show_main(gui);
+    if target.is_empty() {
+        gui.select_now("");
+    } else if path.is_absolute() {
+        gui.select_now(&format!("{DIRECTORY_PREFIX}{target}"));
+    } else {
+        gui.select_now(&format!("session:{target}"));
+    }
+}
+
 pub fn run_panel_commands(gui: &Gui) {
     for command in waiting(gui) {
         match command {
-            Command::Select { target } if gui.settings_open() => {
-                let path = Path::new(&target);
-                if target.is_empty() || path.is_absolute() {
-                    settings::select(gui, (!target.is_empty()).then(|| path.to_path_buf()));
-                }
-            }
-            Command::Select { target } => {
-                events::show_main(gui);
-                if target.is_empty() {
-                    gui.select_now("");
-                } else if Path::new(&target).is_absolute() {
-                    gui.select_now(&format!("{DIRECTORY_PREFIX}{target}"));
-                } else {
-                    gui.select_now(&format!("session:{target}"));
-                }
-            }
+            Command::Select { target } => select(gui, &target),
             Command::Toggle { target } => events::toggle(gui, &format!("{DIRECTORY_PREFIX}{}", target.display())),
             Command::Settings { directory, section, plugin, market } => {
                 settings::show(gui, directory.as_deref(), section.as_deref(), plugin.as_deref(), market.as_deref());
@@ -135,7 +139,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Sidebar { side, open } => inspector::set_sidebar(gui, side, open),
             Command::Tab { tab } => inspector::set_tab(gui, tab),
             Command::ExternalTab { name } => addons::tab::choose(gui, &name),
-            Command::TabFront { name, front } => addons::tab::set_front(gui, &name, front),
+            Command::TabRow(change) => addons::tab::rearrange(gui, change),
             Command::Width { side, width } => inspector::set_width(gui, side, width),
             Command::View { path, line } => inspector::show_file(gui, &path, line),
             Command::Commit { directory, hash } => show_commit(gui, &directory, hash),
@@ -145,6 +149,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Message(Fold { open }) => turns::unfold(gui, open),
             Command::Advanced(Fold { open }) => settings::show_advanced(gui, open),
             Command::Tasks(Fold { open }) => insight::fold(gui, !open),
+            Command::Task { id } => inspector::show_task(gui, &id),
             Command::Context => dialogs::conversation::context::show(gui),
             Command::Comments(Fold { open }) => inspector::fold_comments(gui, !open),
             Command::Source { on } => inspector::show_source(gui, on),

@@ -106,9 +106,47 @@ pub fn talk(directory: &Path, address: &Address) -> Result<(Vec<Comment>, bool),
     feedback(directory, Some([&address.host, &address.owner, &address.name]), address.number)
 }
 
+/// 等著使用者 review 的一個 pull request
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Requested {
+    pub address: Address,
+    pub url: String,
+    pub title: String,
+    /// 最後一次有動靜的時間，照網站的寫法（RFC 3339）
+    pub updated: String,
+}
+
+/// 最多列幾個。預設只給 30 個：被截掉的會看起來像已經處理完
+const MOST: &str = "--limit=500";
+
+fn parse_requested(json: &str) -> Option<Vec<Requested>> {
+    let listed: Vec<Value> = serde_json::from_str(json).ok()?;
+    let read = |one: &Value| {
+        let url = text(one, "url");
+        Some(Requested {
+            address: Address::parse(&url)?,
+            url,
+            title: text(one, "title"),
+            updated: text(one, "updatedAt"),
+        })
+    };
+    Some(listed.iter().filter_map(read).collect())
+}
+
+/// 網站上請使用者 review、還開著的全部 pull request；一次查完，不分 repo。`directory` 只是在哪裡執行
+///
+/// # Errors
+///
+/// `gh` 沒安裝、沒登入或連不上：不知道有沒有，不是沒有。
+pub fn requested(directory: &Path) -> Result<Vec<Requested>, String> {
+    let wanted = ["--review-requested=@me", "--state=open", MOST, "--json=url,title,updatedAt"];
+    let found = query(directory, &[["search", "prs"].as_slice(), &wanted].concat())?;
+    parse_requested(&found).ok_or_else(|| tr("Could not understand the answer of gh").to_owned())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Address, parse};
+    use super::{Address, parse, parse_requested};
     use crate::MrState;
 
     #[test]
@@ -121,6 +159,15 @@ mod tests {
         for url in ["https://github.com/o/r/issues/7", "https://github.com/o/r", "https://github.com/o/r/pull/x", "7"] {
             assert_eq!(key(url), None, "{url}");
         }
+    }
+
+    #[test]
+    fn an_answer_that_is_not_a_list_is_not_an_empty_list() {
+        let json = r#"[{"url":"https://github.com/o/r/pull/7","title":"t","updatedAt":"2026-12-24T01:02:03Z"}]"#;
+        let found = parse_requested(json).unwrap();
+        assert_eq!((found[0].address.number, found[0].title.as_str()), (7, "t"));
+        assert_eq!(parse_requested("[]").unwrap(), []);
+        assert_eq!(parse_requested("{}"), None);
     }
 
     #[test]

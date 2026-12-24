@@ -131,6 +131,22 @@ export global Inspector {
     // 核可分頁收在「⋯」裡
     in property <bool> approvals-tucked;
     callback tab-front(string, bool);
+    // 使用者改過分頁的順序
+    in property <bool> tabs-reordered;
+    // 正在拖的分頁（空的是沒有），與指標離分頁列左緣多遠
+    in-out property <string> tab-dragged;
+    in-out property <length> tab-pointer;
+    // 放開會落在哪個分頁的前面或後面；空的是不會動
+    in-out property <string> tab-drop;
+    in-out property <bool> tab-drop-after;
+    // 拖著時指到哪個分頁、是不是它的後半
+    callback tab-over(string, bool);
+    callback tab-dropped();
+    // 拖到一半取消
+    callback tab-let-go();
+    // 往左（true）或往右越過一個分頁
+    callback tab-step(string, bool);
+    callback tab-reset();
     // 目前開的分頁與它交的內容
     in-out property <string> external-tab;
     // 目前的資料夾有幾項等著使用者核可
@@ -209,6 +225,9 @@ export global Inspector {
     in property <int> view-highlight;
     // 載入過幾次；變了就捲到要標出的行
     in property <int> view-loaded;
+    // 停在結尾，內容變長時跟著往下（背景任務）；使用者往上捲就不跟
+    in property <bool> view-tail;
+    in-out property <bool> view-pinned: true;
     // 最長那行的字數，決定橫向捲動的寬度
     in property <int> view-columns;
     // 能不能交給其他 App 開（commit 不行）

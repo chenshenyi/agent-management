@@ -1,10 +1,12 @@
 //! 檔案畫面看的是什麼，與把它讀進來（在背景執行緒做）。
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use super::super::super::highlight::{Languages, Spans};
 use super::picture::{self, Picture};
+use super::task::{self, Shown};
+use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::model::review::Version;
 use am_core::locale::tr;
@@ -34,13 +36,18 @@ pub enum Source {
         path: String,
         version: Option<Version>,
     },
+    /// 一個背景任務；`session` 是哪個 session 的（id）
+    Task {
+        session: String,
+        id: String,
+    },
 }
 
 impl Source {
     pub const fn version(&self) -> Option<&Version> {
         match self {
             Self::Commit { version, .. } | Self::CommitFile { version, .. } => version.as_ref(),
-            Self::File(_) | Self::Diff { .. } => None,
+            Self::File(_) | Self::Diff { .. } | Self::Task { .. } => None,
         }
     }
 }
@@ -54,10 +61,21 @@ pub(super) struct Loaded {
     /// 看 commit 時的作者、時間、訊息
     pub info: Option<Info>,
     pub picture: Option<Picture>,
+    pub task: Option<Shown>,
 }
 
-pub(super) fn read(source: &Source, target: Option<&Target>, languages: &Languages, scratch: &Path) -> Outcome<Loaded> {
-    let picture = if let Source::File(file) = source { picture::read(file, scratch)? } else { None };
+pub(super) fn read(
+    source: &Source,
+    target: Option<&Target>,
+    languages: &Languages,
+    context: &Context,
+) -> Outcome<Loaded> {
+    if let Source::Task { session, id } = source {
+        let (lines, shown) = task::read_task(context, session, id)?;
+        return Ok(Loaded { lines, task: Some(shown), ..Loaded::default() });
+    }
+    let picture =
+        if let Source::File(file) = source { picture::read(file, &picture::scratch(&context.local))? } else { None };
     if matches!(picture, Some(Picture::Pixels { .. })) {
         return Ok(Loaded { picture, ..Loaded::default() });
     }
@@ -65,10 +83,10 @@ pub(super) fn read(source: &Source, target: Option<&Target>, languages: &Languag
     let path = match source {
         Source::File(file) => file.to_string_lossy().into_owned(),
         Source::Diff { path, .. } | Source::CommitFile { path, .. } => path.clone(),
-        Source::Commit { .. } => String::new(),
+        Source::Commit { .. } | Source::Task { .. } => String::new(),
     };
     let colors = languages.lines(&lines, &path);
-    Ok(Loaded { lines, colors, info, picture })
+    Ok(Loaded { lines, colors, info, picture, task: None })
 }
 
 fn content(source: &Source, target: Option<&Target>) -> Outcome<(Vec<Line>, Option<Info>)> {
@@ -89,6 +107,8 @@ fn content(source: &Source, target: Option<&Target>) -> Outcome<(Vec<Line>, Opti
             let target = target.ok_or_else(|| Problem::Refused(tr("No folder selected").to_owned()))?;
             Ok((inspect::commit_patch(target, hash)?, Some(inspect::commit_info(target, hash)?)))
         }
+        // 另外讀（`read`）
+        Source::Task { .. } => Ok((Vec::new(), None)),
         Source::CommitFile { hash, path, .. } => {
             let target = target.ok_or_else(|| Problem::Refused(tr("No folder selected").to_owned()))?;
             Ok((inspect::show_file(target, hash, path)?, Some(inspect::commit_info(target, hash)?)))

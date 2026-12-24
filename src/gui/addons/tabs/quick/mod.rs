@@ -35,8 +35,13 @@ impl Commands {
     fn save(&mut self, directory: &Path) -> Outcome {
         if let Some(form) = &self.form {
             let definition = form.definition(directory).map_err(Problem::Refused)?;
-            quick::save(&self.context, form.id(), definition)?;
+            let adding = form.id().is_none();
+            let saved = quick::save(&self.context, form.id(), definition)?;
+            // 已經存好了：記不住勾選時也要關掉表單，再按一次才不會多一個
             self.form = None;
+            if adding {
+                quick::remember_ticked(&self.context, &saved.definition.job)?;
+            }
         }
         Ok(())
     }
@@ -64,7 +69,7 @@ impl Commands {
                     self.expanded.insert(item.to_owned());
                 }
             }
-            Some("new") => self.form = Some(Form::default()),
+            Some("new") => self.form = Some(Form::add(quick::ticked(&self.context)?)),
             Some("edit") => self.form = Some(Form::edit(&quick::get(&self.context, item)?)),
             Some("cancel") => self.form = None,
             Some("save") => self.save(directory)?,
@@ -184,12 +189,12 @@ mod tests {
     }
 
     fn columns(response: &Response) -> Vec<&str> {
-        let cron = response.below.iter().find(|one| one.id == "cron");
+        let cron = response.fields.iter().find(|one| one.id == "cron");
         cron.into_iter().flat_map(|one| &one.columns).map(|one| one.value.as_str()).collect()
     }
 
     fn note(response: &Response) -> &str {
-        response.below.iter().find(|one| one.id == "preview").map_or("", |one| one.placeholder.as_str())
+        response.fields.iter().find(|one| one.id == "preview").map_or("", |one| one.placeholder.as_str())
     }
 
     #[test]
@@ -203,10 +208,10 @@ mod tests {
         assert!(empty.lines[0].contains("No quick commands") && empty.toggles[0].id == "new");
 
         let form = ask(&mut plugin, &directory, "new", "", "");
-        assert_eq!(fields(&form), [("name", ""), ("text", ""), ("form:close", "")]);
+        assert_eq!(fields(&form), [("form:close", ""), ("name", ""), ("text", ""), ("form:schedule", "")]);
         // 新增與取消並排；排程沒勾就只有那個勾選框
         assert_eq!(form.commands.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["save", "cancel"]);
-        assert_eq!((form.below.len(), form.below[0].checked), (1, Some(false)));
+        assert_eq!(form.fields[3].checked, Some(false));
         ask(&mut plugin, &directory, "set:text", "", "make test");
         for key in ["form:kind:background", "form:notify", "form:schedule"] {
             ask(&mut plugin, &directory, key, "", "");
@@ -221,7 +226,7 @@ mod tests {
         ask(&mut plugin, &directory, "set:hour", "", "9");
         let right = ask(&mut plugin, &directory, "set:weekday", "", "1,5");
         assert!(note(&right).contains("Every Mon, Fri at 09:00") && note(&right).contains("Next:"), "{}", note(&right));
-        assert_eq!(fields(&right)[1..4], [("text", "make test"), ("timeout", "10m"), ("retries", "2")]);
+        assert_eq!(fields(&right)[4..7], [("text", "make test"), ("timeout", "10m"), ("retries", "2")]);
         let list = ask(&mut plugin, &directory, "save", "", "");
         assert_eq!((list.message.as_str(), list.rows[0].text.as_str()), ("", "make test"));
         let id = list.rows[0].id.clone();
@@ -276,6 +281,50 @@ mod tests {
         assert!(ask(&mut plugin, root.path(), "nonsense", "", "").message.is_empty(), "表單關掉後晚到的輸入");
         ask(&mut plugin, root.path(), "new", "", "");
         assert!(ask(&mut plugin, root.path(), "form:nope", "", "").message.contains("Unknown"));
+    }
+
+    #[test]
+    fn a_new_command_starts_with_what_was_ticked_last_time() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        // 每次都是新的分頁，跟重開 App 一樣只剩檔案裡的
+        let run = |steps: &[(&str, &str, &str)]| {
+            let mut plugin = Commands::new(context.clone());
+            let mut last = Response::default();
+            for (action, item, input) in steps {
+                last = ask(&mut plugin, root.path(), action, item, input);
+                assert_eq!(last.message, "", "{action}");
+            }
+            let checks = last.fields.into_iter().filter(|one| one.checked == Some(true));
+            checks.map(|one| one.id).collect::<Vec<_>>()
+        };
+        let background = ("form:kind:background", "", "");
+        run(&[
+            ("new", "", ""),
+            ("form:close", "", ""),
+            background,
+            ("form:notify", "", ""),
+            ("form:queue", "", ""),
+            ("form:schedule", "", ""),
+            ("form:catch-up", "", ""),
+            ("set:text", "", "make"),
+            ("save", "", ""),
+        ]);
+        let remembered = ["form:notify", "form:queue"];
+        assert_eq!(run(&[("new", "", ""), background]), remembered, "排程不記");
+        assert!(run(&[("new", "", "")]).is_empty(), "只記新增的那個種類的");
+
+        // 取消、編輯、複製與命令列用的 `quick::save` 都不改
+        run(&[("new", "", ""), background, ("form:parallel", "", ""), ("cancel", "", "")]);
+        let id = quick::list(&context, None).unwrap().remove(0).id;
+        run(&[("edit", &id, ""), ("form:notify", "", ""), ("form:queue", "", ""), ("save", "", "")]);
+        assert_eq!(run(&[("edit", &id, "")]), ["form:schedule", "form:catch-up"], "編輯看的是它自己的");
+        quick::copy(&context, &id, root.path()).unwrap();
+        assert_eq!(run(&[("new", "", ""), background]), remembered);
+
+        // 取消勾選再新增也記得
+        run(&[("new", "", ""), background, ("form:notify", "", ""), ("set:text", "", "make"), ("save", "", "")]);
+        assert_eq!(run(&[("new", "", ""), background]), ["form:queue"]);
     }
 
     #[test]

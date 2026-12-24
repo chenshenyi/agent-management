@@ -6,6 +6,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::{Forge, execute, github, gitlab};
+use am_core::terminal::plain;
 use am_core::trf;
 
 /// 一段 log 最多留幾行、幾個位元組
@@ -63,24 +64,6 @@ pub(super) fn joined(notes: impl IntoIterator<Item = (String, String)>) -> Optio
     let rest = notes.map(|(who, text)| format!("\n\n{who}: {text}"));
     let whole = iter::once(first).chain(rest).collect();
     Some((author, whole))
-}
-
-/// 去掉終端機的顏色代碼
-fn plain(line: &str) -> String {
-    let mut found = String::new();
-    let mut letters = line.chars();
-    while let Some(letter) = letters.next() {
-        if letter == '\u{1b}' {
-            // `ESC [ … 字母`
-            if letters.next() == Some('[') {
-                letters.by_ref().find(char::is_ascii_alphabetic);
-            }
-        } else if letter != '\u{feff}' {
-            found.push(letter);
-        }
-    }
-    // GitLab 用 \r 蓋掉同一行，留最後畫出來的
-    found.rsplit('\r').find(|part| !part.trim().is_empty()).unwrap_or_default().trim_end().to_owned()
 }
 
 /// `2026-12-21T04:21:28.0727298Z 內容` → 內容

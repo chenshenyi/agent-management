@@ -213,6 +213,7 @@ const REVIEW: Plugin = Plugin {
             "crates/features/forge/src/pull.rs",
             "src/model/review.rs",
             "src/actions/remote/request.rs",
+            "src/actions/remote/requested.rs",
             "src/actions/remote/review.rs",
             "src/cli/work/forge/review.rs",
             "src/gui/addons/tabs/changes/request.rs",

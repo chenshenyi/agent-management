@@ -1,6 +1,7 @@
 //! `claude`：Claude Code 本身的版本與登入、它的 plugin 與技能、MCP 伺服器；跟設定頁的「Claude Code」同一組動作。
 
 use std::io::{self, Read as _};
+use std::path::PathBuf;
 
 use clap::builder::PossibleValuesParser;
 use clap::{Args, Subcommand};
@@ -13,6 +14,7 @@ use crate::actions::claude::mcp::{self, New, Server};
 use crate::actions::claude::plugins::{self, Installed, Offer};
 use crate::actions::claude::skills::{self, Skill};
 use crate::actions::claude::{off, status};
+use crate::actions::session::trust;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -34,6 +36,15 @@ pub enum Claude {
     SignIn,
     /// List the skills and MCP servers turned off in this app, without asking Claude Code
     Disabled,
+    /// Trust a folder in Claude Code, so that sessions there can run in the background; without `--yes`, only show what it means. Not available inside Claude Code
+    Trust {
+        /// Folder, repo or worktree; the current folder when omitted
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        /// Confirm that you trust it
+        #[arg(long)]
+        yes: bool,
+    },
     /// Plugins of Claude Code itself (the ones of this app are under `extension`)
     #[command(subcommand)]
     Plugin(Plugin),
@@ -152,6 +163,25 @@ fn show_status(context: &Context, output: Output) -> Outcome {
     Ok(())
 }
 
+/// 跟視窗送出前的確認同一件事：先印出內容，帶 `--yes` 才寫
+fn trust_folder(context: &Context, output: Output, directory: Option<PathBuf>, yes: bool) -> Outcome {
+    trust::refuse_agents()?;
+    let directory = directory.unwrap_or_else(|| PathBuf::from("."));
+    let Some(found) = trust::question(context, &directory)? else {
+        output.emit(&json!({ "trusted": true }), &[tr("Claude Code already trusts this folder").to_owned()]);
+        return Ok(());
+    };
+    let mut lines = vec![found.folder.display().to_string(), found.about()];
+    lines.extend(found.runs.iter().cloned());
+    output.emit(&json!({ "folder": found.folder, "repository": found.repository, "runs": found.runs }), &lines);
+    if !yes {
+        return Err(Problem::Refused(
+            tr("Not trusted yet; read this and add --yes to trust it in Claude Code").to_owned(),
+        ));
+    }
+    trust::accept(context, &directory, &found)
+}
+
 fn plugin(context: &Context, output: Output, action: Plugin) -> Outcome {
     match action {
         Plugin::List => {
@@ -234,6 +264,7 @@ pub fn run(context: &Context, output: Output, action: Claude) -> Outcome {
             let lines: Vec<String> = found.skills.iter().chain(&found.servers).cloned().collect();
             output.emit(&json!({ "skills": found.skills, "servers": found.servers }), &lines);
         }
+        Claude::Trust { dir, yes } => trust_folder(context, output, dir, yes)?,
         Claude::Plugin(action) => plugin(context, output, action)?,
         Claude::Skill(action) => skill(context, output, action)?,
         Claude::Mcp(action) => server(context, output, action)?,

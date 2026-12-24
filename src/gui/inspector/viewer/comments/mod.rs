@@ -16,9 +16,10 @@ use crate::actions::remote::review;
 use crate::gui::Gui;
 use crate::gui::addons::tab;
 use crate::gui::addons::tabs::changes::SUBMIT;
+use crate::gui::dialogs::trust;
 use crate::gui::main::events::selected_session;
 use crate::gui::main::view::list;
-use crate::gui::ui::{AppWindow, CommentRow, Comments, ViewRow};
+use crate::gui::ui::{AppWindow, CommentRow, Comments, DialogKind, ViewRow};
 use crate::model::remark::{Place, Remark, State as Progress};
 use crate::model::review::Version;
 use am_core::locale::tr;
@@ -66,7 +67,7 @@ fn single(source: Option<&Source>, target: Option<&Target>) -> Option<String> {
             Some(inside.to_string_lossy().into_owned())
         }
         Source::Diff { path, .. } | Source::CommitFile { path, .. } => Some(path.clone()),
-        Source::Commit { .. } => None,
+        Source::Commit { .. } | Source::Task { .. } => None,
     }
 }
 
@@ -349,11 +350,26 @@ fn deliver(gui: &Gui, label: &str, work: impl FnOnce(&Context, &Origin) -> Outco
         return;
     };
     let work = move |context: &Context| work(context, &origin);
-    gui.spawn(label, work, |done, outcome| {
-        done.say(&outcome.unwrap_or_else(|problem| problem.to_string()));
-        reload(done);
-        done.refresh();
-    });
+    gui.spawn(label, work, told);
+}
+
+fn told(gui: &Gui, outcome: Outcome<String>) {
+    gui.say(&outcome.unwrap_or_else(|problem| problem.to_string()));
+    reload(gui);
+    gui.refresh();
+}
+
+/// 全部送給 agent
+fn send(gui: &Gui) {
+    let Some(origin) = origin(gui) else {
+        return;
+    };
+    let top = remark::root(&origin.target).to_path_buf();
+    let to = receiver(gui, &top);
+    let id = to.clone();
+    let wanted = move |context: &Context| trust::before_delivering(context, &top, id.as_deref());
+    let work = move |context: &Context| remark::send(context, &origin, &[], to.as_deref());
+    trust::spawn(gui, tr("Sending to the agent…"), DialogKind::None, wanted, work, told);
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
@@ -399,12 +415,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         }
     });
     let sending = Rc::clone(gui);
-    page.on_send(move || {
-        let to = target(&sending).and_then(|target| receiver(&sending, remark::root(&target)));
-        deliver(&sending, tr("Sending to the agent…"), move |context, origin| {
-            remark::send(context, origin, &[], to.as_deref())
-        });
-    });
+    page.on_send(move || send(&sending));
     let reviewing = Rc::clone(gui);
     page.on_review(move || {
         let version = origin(&reviewing).and_then(|one| one.version);

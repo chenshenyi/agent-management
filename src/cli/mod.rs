@@ -156,7 +156,7 @@ enum Action {
     /// Items waiting for approval: things an agent wants to send out, sent only after you approve them
     #[command(subcommand)]
     Approval(approval::Approval),
-    /// Everything waiting for you in all folders: sessions that need an answer, failed or finished since you last looked, and items waiting for approval
+    /// Everything waiting for you in all folders: sessions that need an answer, failed or finished since you last looked, items waiting for approval, and MRs you are asked to review
     Waiting(waiting::Waiting),
     /// Stop notifications about a session; it also no longer counts as waiting for you
     Mute {

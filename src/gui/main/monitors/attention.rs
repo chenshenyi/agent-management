@@ -1,22 +1,29 @@
 //! 待處理總覽：把等著使用者的事放上側欄的數字與那一頁，點了跳過去。
 
 use std::cell::{Cell, RefCell};
+use std::path::Path;
 use std::rc::Rc;
+use std::thread;
 
+use jiff::Timestamp;
+use slint::ComponentHandle as _;
 use slint::winit_030::WinitWindowAccessor as _;
 use slint::winit_030::winit::window::Window;
-use slint::{ComponentHandle as _, SharedString};
 
 use super::super::super::Gui;
+use super::super::super::addons::tab;
+use super::super::super::addons::tabs::changes::OPEN;
 use super::super::super::inspector;
 use super::super::super::settings;
 use super::super::super::ui::{AppWindow, Waiting, WaitingRow};
 use super::super::events::{self, DIRECTORY_PREFIX};
 use super::super::view::{short, sync};
-use crate::actions::session::attention::{self, Entry, Kind, Watch};
+use crate::actions::Context;
+use crate::actions::inspect::Target;
+use crate::actions::remote::{requested, review as reviews};
+use crate::actions::session::attention::{self, Entry, Open, Watch};
 use crate::model::panel::Tab;
 use crate::model::session::marks;
-use crate::model::settings::CLAUDE_VERSION;
 use crate::system::clock::clock;
 use am_core::locale::tr;
 use am_core::trf;
@@ -37,6 +44,8 @@ pub struct State {
     notifier: RefCell<Notifier>,
     /// Dock 圖示上現在的數字
     badge: Cell<usize>,
+    /// 上次去問網站有沒有人請你 review 的時間（Unix 秒）；問不到的也算，才不會一直重試
+    asked: Cell<i64>,
 }
 
 fn has_focus(window: &AppWindow) -> bool {
@@ -48,18 +57,11 @@ pub fn watching(window: &AppWindow) -> bool {
     window.get_page() == 0 && has_focus(window)
 }
 
-/// 換成新的清單；`sessions` 是背景算好的，核可的項目由紅點那邊跟著檔案讀
-pub fn update(gui: &Gui, window: &AppWindow, sessions: Vec<Entry>) {
-    let mut entries = sessions;
-    if gui.enabled("approval") {
-        entries.extend(gui.approvals.entries());
-    }
+/// 換成背景收集好的新清單
+pub fn update(gui: &Gui, window: &AppWindow, mut entries: Vec<Entry>) {
     attention::sort(&mut entries);
     show(gui, window, &entries);
-    // 核可的項目還沒讀到第一次時先不比，否則原本就在的會被當成新的
-    if !gui.enabled("approval") || gui.approvals.loaded() {
-        notify(gui, &entries, has_focus(window));
-    }
+    notify(gui, &entries, has_focus(window));
     gui.attention.entries.replace(entries);
 }
 
@@ -85,13 +87,28 @@ fn notify(gui: &Gui, entries: &[Entry], present: bool) {
         return notifier.send(SEVERAL, &title, &names.join(tr(", ")));
     }
     for one in news {
-        let place = one.directory.file_name().filter(|_| one.kind != Kind::SignIn);
+        let place = one.place().and_then(Path::file_name);
         let detail = match place {
             Some(name) => format!("{} · {}", one.kind.label(), name.to_string_lossy()),
             None => one.kind.label().to_owned(),
         };
         notifier.send(&one.event, &one.title, &detail);
     }
+}
+
+/// 定時在背景問網站有沒有人請你 review；總覽開著時問得勤一點。問不到就照舊，GitHub 分頁會說原因
+pub fn ask(gui: &Gui) {
+    let watching = gui.window.upgrade().is_some_and(|window| window.get_page() == PAGE);
+    let every = if watching { requested::EVERY_WHILE_WATCHING } else { requested::EVERY };
+    let now = Timestamp::now().as_second();
+    let asked = &gui.attention.asked;
+    if now.saturating_sub(asked.get()) < every || !requested::due(&gui.context.borrow(), now, every) {
+        return;
+    }
+    asked.set(now);
+    let context = gui.context.borrow().clone();
+    // 查到的記在檔案裡，視窗下次重讀就有；不走 `jobs`，那會清掉使用者正在做的那件事的忙碌狀態
+    drop(thread::spawn(move || drop(requested::check(&context))));
 }
 
 /// 使用者點了通知：跳到那件事；已經看過而不在清單上的還是跳到那個 session，其他的打開總覽
@@ -120,11 +137,10 @@ fn show(gui: &Gui, window: &AppWindow, entries: &[Entry]) {
         kind: one.kind.name().into(),
         label: one.kind.label().into(),
         title: one.title.as_str().into(),
-        // 登入不屬於哪個資料夾
-        place: if one.kind == Kind::SignIn { SharedString::new() } else { short(&context, &one.directory) },
+        place: one.place().map_or_default(|place| short(&context, place)),
         time: one.at.map_or_default(clock).into(),
         seen: one.seen,
-        dismissible: matches!(one.kind, Kind::Planned | Kind::Denied | Kind::Failed | Kind::Done),
+        dismissible: one.dismissible(),
     });
     sync(&shown.get_rows(), rows.collect(), PartialEq::eq, |new| shown.set_rows(new));
     shown.set_count(i32::try_from(attention::count(entries)).unwrap_or(i32::MAX));
@@ -134,22 +150,41 @@ fn find(gui: &Gui, event: &str) -> Option<Entry> {
     gui.attention.entries.borrow().iter().find(|one| one.event == event).cloned()
 }
 
-/// 跳到那件事：session 頁，或它的資料夾加上核可分頁
+/// 跳到那件事
 pub fn open(gui: &Gui, entry: &Entry) {
     if let Some(window) = gui.window.upgrade() {
         window.set_page(0);
     }
-    if entry.kind == Kind::SignIn {
-        settings::show(gui, None, Some(CLAUDE_VERSION), None, None);
-    } else if entry.kind == Kind::Approval {
-        events::reveal(gui, &format!("{DIRECTORY_PREFIX}{}", entry.directory.display()));
-        inspector::set_tab(gui, Tab::Approval);
-    } else if entry.kind == Kind::Suggested {
-        events::reveal(gui, &format!("{DIRECTORY_PREFIX}{}", entry.directory.display()));
-        inspector::show_comment(gui, &entry.directory, &entry.id);
-    } else {
-        show_session(gui, &entry.id);
+    let folder = || events::reveal(gui, &format!("{DIRECTORY_PREFIX}{}", entry.directory.display()));
+    match &entry.open {
+        Open::Session => show_session(gui, &entry.id),
+        Open::Approval => {
+            folder();
+            inspector::set_tab(gui, Tab::Approval);
+        }
+        Open::Comment => {
+            folder();
+            inspector::show_comment(gui, &entry.directory, &entry.id);
+        }
+        Open::Review(url) => {
+            folder();
+            review(gui, &entry.directory, url);
+        }
+        Open::Settings(name) => settings::show(gui, None, Some(*name), None, None),
     }
+}
+
+/// 在背景抓下那個 MR，抓好就打開「改動」分頁；等的時候選到別的地方就不換過去
+fn review(gui: &Gui, directory: &Path, url: &str) {
+    let selected = gui.selected.borrow().clone();
+    let (place, url) = (directory.to_path_buf(), url.to_owned());
+    let work = move |context: &Context| reviews::open(context, &Target::open(&place)?, &url);
+    gui.spawn(tr("Fetching the MR…"), work, move |done, outcome| {
+        let key = events::report(done, outcome).filter(|_| *done.selected.borrow() == selected);
+        if let Some(key) = key {
+            tab::jump(done, "snapshots", format!("{OPEN}{key}"));
+        }
+    });
 }
 
 fn show_session(gui: &Gui, id: &str) {

@@ -33,6 +33,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 執行中送出的訊息排隊：編輯、拿掉或合併幾則、換順序（省略 `--before` 是移到最後）、照這個順序接著送（在終端機接手後暫停的也是用它放行） | `queue <id> [--edit <n> --text <文字>] [--remove <n,…>] [--merge <n,…>] [--move <n,…> [--before <n>]] [--run]` | `{id, queued: [{prompt, attachments}], held}`（`held` 是暫停中） |
 | 排隊清單展開、收成一行 | `ui queue [--collapse]` | |
 | 在終端機查看／停止（開在終端機的也能結束，等於「結束終端機，在這裡接手」）／移除（連同快照） | `open <id> [--stop]`、`stop <id>`、`rm <id>` | |
+| 點背景任務的一列，在中間欄看它的內容 | `tasks <id> <任務>`；`ui task <任務>` 在視窗打開選到的 session 的那一個 | `{id, kind, description, state, doing, instructions, content, cut}`（`state` 是 `running`、`succeeded`、`failed`、`stopped`、`gone`＝不在跑了但沒寫結果；`instructions`、`content` 找不到時是 null；`cut` 是只有結尾） |
 | session 頁的「背景 N 個」（側欄的 `+N`） | `tasks <id>`；`ui tasks [--collapse]` 展開、收成一行 | `[{id, kind, description, doing, started}]`（`kind` 是 `command`、`agent`；`started` 是 Unix 秒） |
 | 輸入框旁的 context 用量；點開看各類占多少 | `context <id> [--details]`；`ui context` 打開對話框 | `{used, window, percent}`（`window`、`percent` 可能是 null）；`--details` 是 `{model, used, window, categories: [{name, tokens}]}` |
 | context 對話框的「壓縮」（用一次額度） | `compact <id> [要保留什麼]` | `{id, launch}` |
@@ -86,10 +87,12 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 拖曳側欄邊緣調整寬度 | `ui width left｜right <像素>`（左 200～520、右 304～640） | |
 | 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜github｜gitlab｜todo｜quick｜heavy｜bookmarks｜memory｜approval｜devices`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]`（選到的資料夾沒有那個分頁時，視窗說明原因、不切換） | |
 | 右側欄「⋯」的「選擇要露出哪些…」 | `ui tab-row <分頁> [--hide]`（`--hide` 收進「⋯」；分頁的名稱同 `ui tab`，外部 extension 用它的名稱） | |
+| 拖曳右側欄的分頁換順序；右鍵選單的「往左移」「往右移」「恢復預設順序」 | `ui tab-order <分頁> --before <分頁>｜--after <分頁>`、`ui tab-order --reset`（名稱同 `ui tab-row`） | |
 | 設定的「Claude Code」：版本與登入、檢查更新、立即更新、檢查安裝、重新登入 | `claude status`、`claude newest`、`claude update`、`claude doctor`、`claude sign-in` | `status`：`{version, signed_in, method, plan, expires}`；`newest`：`{version}`；`update`、`doctor`：`{message}` |
 | 設定的「Claude Code plugin」：清單、啟用、停用、更新、解除安裝、找可以裝的、安裝（先顯示來源） | `claude plugin list｜enable <id>｜disable <id>｜update <id>｜uninstall <id>｜search [字…] [-n <筆數>]｜install <名稱>@<市集> [--yes]`（沒帶 `--yes` 只顯示，結束碼 3；啟用、更新、安裝在 Claude Code 裡不能用） | `list`：`[{id, title, version, scope, enabled, builtin}]`；`search`：`[{id, description, source, installs}]` |
 | 設定的「技能」：清單、啟用、停用 | `claude skill list｜enable <名稱>｜disable <名稱>`（啟用在 Claude Code 裡不能用） | `[{name, source, context, uses, last_used, plugin, enabled}]` |
 | 設定的「MCP 伺服器」：清單、新增、移除、啟用、停用、登入 | `claude mcp list｜add <名稱> <網址或指令> [--type http｜sse｜stdio] [--secrets]｜remove <名稱>｜enable <名稱>｜disable <名稱>｜sign-in <名稱>`（`--secrets` 從 stdin 讀標頭或環境變數，一行一個 `名稱=值`；新增、啟用、登入在 Claude Code 裡不能用） | `[{name, type, url, state, enabled}]` |
+| 送出前的「在 Claude Code 信任這個資料夾？」 | `claude trust [--dir] [--yes]`（沒帶 `--yes` 只顯示內容，結束碼 3；Claude Code 裡一律不能用） | `{folder, repository, runs}`（結束碼 0 才是記下了）；本來就信任的是 `{trusted: true}` |
 | 在這裡停用的技能與 MCP 伺服器（不執行 claude） | `claude disabled` | `{skills, servers}` |
 | 右側欄的「記憶」分頁：清單、看、改、移到垃圾桶、新的 `CLAUDE.md`（`--generate` 請 agent 寫，用一次額度） | `memory list｜show <檔案>｜write <檔案>｜rm <檔案>｜new [--generate]`，都可以加 `--dir`；`write` 的內容從 stdin 給 | `[{kind, path, label}]`；`show`：`{path, text}` |
 | 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help, source}` |
@@ -115,7 +118,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 外部 extension 在卡片上的字 | `extension card <名稱> [--dir]` | `{chips: [{path, text}]}` |
 | 外部 extension 的分頁：內容、打字、點一列 | `extension tab <名稱> [--dir] [--input <字>] [--item <列>]` | `{placeholder, rows, open, message}` |
 | 切到外部分頁 | `ui extension-tab <名稱>` | |
-| 待處理總覽（側欄上方的「待處理」，`ui waiting` 打開） | `waiting` | `[{kind, id, title, directory, at, seen, muted}]`；`kind` 是 `asking`、`sign_in`、`plan_ready`、`needs_approval`、`approval`、`ai_review`、`failed`、`done` |
+| 待處理總覽（側欄上方的「待處理」，`ui waiting` 打開） | `waiting` | `[{kind, id, title, directory, at, seen, muted}]`；`kind` 是 `asking`、`sign_in`、`plan_ready`、`needs_approval`、`approval`、`review_requested`（`id` 是 MR 的網址，`review open` 直接收）、`ai_review`、`failed`、`done` |
+| 停在待處理那一頁時，每分鐘查一次有沒有人請你 review | `waiting --refresh` | 同上 |
 | 總覽裡的「標成看過」「全部標成看過」 | `waiting --seen <id>｜--all-seen` | |
 | session 右鍵選單的「不通知」 | `mute <id> [--off]` | |
 | 底部狀態列與用量頁（`ui usage` 打開） | `usage [--days <n>]` | `{quota: {updated_at, limits: [{kind, percent, resets_at, model, tokens}]}, today, total, days, models, projects}`，每組是 `{name, tokens: {input, output, cache_write, cache_read, replies}}` |
@@ -127,7 +131,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, quick_file, approvals_file, comments_file, reviews_file, devices_file, bookmarks_file, worktrees}` |
 | 點側欄、打開設定（左下角「Extensions」是 `ui settings --section plugins`） | `ui usage`、`ui waiting`、`ui turn [N]`（對話換到第幾問，不給是最新）、`ui message [--collapse]`（很長的送出訊息展開、收起）、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--dir <資料夾>｜--section <分頁>｜--plugin <id>｜--market <名稱>]`、`ui advanced [--collapse]`（「背景執行」的進階小節展開、收起）、`ui deselect`（點側欄空白處）、`ui rescan` | |
 
-`launch` 是 `background`（背景執行）、`queued`（排在執行中的這一輪後面）、`terminal`、`untrusted`（資料夾沒信任過，改開終端機等人確認）或 `none`（只建立）。
+`launch` 是 `background`（背景執行）、`queued`（排在執行中的這一輪後面）、`terminal`、`untrusted`（Claude Code 沒信任過這個資料夾，改開終端機等人確認；先用 `claude trust` 就會在背景執行）或 `none`（只建立）。
 `state` 是 `running`、`asking`、`waiting_limit`、`in_terminal`、`done`、`needs_approval`、`failed`、`interrupted`、`idle`。
 
 說明與輸出用設定的語言（`language use`）；JSON 的欄位名與 `state`、`source` 這類代號固定是英文，`title`、`label`、`help`、`message` 是給人看的字，會跟著換。

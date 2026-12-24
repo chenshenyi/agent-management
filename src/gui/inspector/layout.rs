@@ -20,6 +20,7 @@ pub fn layout_changed(gui: &Gui) {
             // 存使用者選的，不是這個資料夾沒有它時暫時顯示的
             external_tab: Some(gui.addons.tab.wanted.borrow().clone()).filter(|name| !name.is_empty()),
             tabs: gui.addons.tab.choices.borrow().clone(),
+            tab_order: gui.addons.tab.order.borrow().clone(),
             wrap_lines: inspector.get_wrap_lines(),
             queue_collapsed: window.global::<QueuePick<'_>>().get_collapsed(),
             display: Display {
@@ -128,6 +129,7 @@ pub fn restore(window: &AppWindow, gui: &Rc<Gui>) {
     // 畫面上的分頁等選到資料夾時照它決定（`tab::settle`）
     gui.addons.tab.wanted.replace(layout.external_tab.unwrap_or_else(|| "files".to_owned()));
     gui.addons.tab.choices.replace(layout.tabs);
+    gui.addons.tab.order.replace(layout.tab_order);
     inspector.set_wrap_lines(layout.wrap_lines);
     window.global::<QueuePick<'_>>().set_collapsed(layout.queue_collapsed);
     inspector.set_show_branch(layout.display.branch);

@@ -33,6 +33,7 @@ pub use viewer::comments::{fold as fold_comments, show_in as show_comment};
 pub use viewer::copy as copy_text;
 pub use viewer::picture::show_source;
 pub use viewer::render as render_view;
+pub use viewer::task::{follow as follow_task, show as show_task};
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
 const REFRESH: Duration = Duration::from_secs(3);

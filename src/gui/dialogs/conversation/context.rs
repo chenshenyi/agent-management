@@ -5,10 +5,10 @@ use std::thread;
 
 use slint::{ComponentHandle as _, ModelRc, SharedString};
 
-use super::super::{check, close, open};
+use super::super::{check, close, open, trust};
 use crate::actions::conversation::context::{amount, breakdown, category, compact, current};
 use crate::gui::Gui;
-use crate::gui::main::events::{announce, selected_session, with_session};
+use crate::gui::main::events::{announce, selected_session};
 use crate::gui::main::view::list;
 use crate::gui::ui::{AppWindow, ContextRow, DialogKind, Dialogs, Insight};
 use am_chat::context::Breakdown;
@@ -81,6 +81,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         if let Some(shown) = target.window.upgrade() {
             close(&shown);
         }
-        with_session(&target, tr("Sending…"), move |context, one| compact(context, one, &keep), announce);
+        trust::with_session(&target, tr("Sending…"), move |context, one| compact(context, one, &keep), announce);
     });
 }

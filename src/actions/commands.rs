@@ -9,6 +9,7 @@ use super::{Context, config, session};
 use crate::system::claude::{capture, supports};
 use am_core::locale::tr;
 use am_core::paths;
+use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_usage::quota::went_to_model;
 
@@ -48,17 +49,54 @@ fn parse(output: &str) -> Option<Vec<String>> {
         list.map_or_default(|all| all.iter().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>())
     };
     let terminal = names("terminal_slash_commands");
-    Some(names("slash_commands").into_iter().filter(|name| !terminal.contains(name)).collect())
+    let shown =
+        |name: &String| !terminal.contains(name) && !INTERNAL.contains(&name.as_str()) && instead(name).is_none();
+    Some(names("slash_commands").into_iter().filter(shown).collect())
+}
+
+/// Claude Code 自己用的，清單裡有但人叫不動
+const INTERNAL: [&str; 3] = ["__remote-workflow", "workflow-launch-exec", "auto-mode-setup"];
+
+/// 在背景執行時沒有用的內建指令，與該怎麼做：每次送出都是新的 claude，只改那一次的（模型等）下一則就不算數，
+/// `/clear` 換到的新對話也接不上
+fn instead(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "model" | "effort" => tr("choose it in the label below the input box"),
+        "clear" => tr("open a new session to start over; this one keeps its conversation"),
+        "rename" => tr("rename the session from its menu in the left sidebar"),
+        "fast" => tr("fast mode does not work in the background"),
+        "agents" => tr("Claude Code removed it; ask the agent to write the subagent"),
+        _ => return None,
+    })
+}
+
+/// 送出之前看：開頭是沒有用的內建指令就拒絕，說該怎麼做
+pub fn check(prompt: &str) -> Outcome {
+    let name = prompt.trim_start().strip_prefix('/').and_then(|rest| rest.split_whitespace().next());
+    let Some((name, hint)) = name.and_then(|name| Some((name, instead(name)?))) else {
+        return Ok(());
+    };
+    Err(Problem::Refused(trf!("/{name} has no effect here: {hint}", name, hint)))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::parse;
+    use super::{check, parse};
 
     #[test]
     fn terminal_only_commands_are_left_out() {
-        let text = r#"{"type":"system","subtype":"init","slash_commands":["clear","color"],"terminal_slash_commands":["color"]}"#;
-        assert_eq!(parse(text).unwrap(), ["clear"]);
+        let text = r#"{"type":"system","subtype":"init","slash_commands":["compact","color","clear","model","__remote-workflow"],"terminal_slash_commands":["color"]}"#;
+        assert_eq!(parse(text).unwrap(), ["compact"]);
         assert!(parse("{}").is_none());
+    }
+
+    #[test]
+    fn commands_without_effect_are_refused_before_sending() {
+        for prompt in ["/model opus", " /clear", "/rename x"] {
+            assert!(check(prompt).is_err(), "{prompt}");
+        }
+        for prompt in ["/compact", "/models", "/goal x", "what does /clear do", "/", ""] {
+            assert!(check(prompt).is_ok(), "{prompt}");
+        }
     }
 }

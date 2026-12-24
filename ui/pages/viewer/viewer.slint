@@ -181,7 +181,7 @@ export component ViewerPage inherits VerticalLayout {
                 Inspector.layout-changed();
             }
         }
-        if Inspector.view-files > 1: IconButton {
+        if Inspector.view-files > 1 && Inspector.view-diff: IconButton {
             icon: @image-url("../../icons/file.svg");
             label: Inspector.view-single ? @tr("One file at a time (click to show all files in a row)") : @tr("All files in a row (click to show one at a time)");
             checked: Inspector.view-single;
@@ -260,11 +260,18 @@ export component ViewerPage inherits VerticalLayout {
                 Inspector.view-resized(Math.floor((self.visible-width - self.gutter - 24px) / 7.3px));
             }
             public function scroll() {
+                if (Inspector.view-tail) {
+                    if (Inspector.view-pinned) {
+                        self.content-y = min(0px, self.visible-height - self.content-height);
+                    }
+                    return;
+                }
                 self.content-x = 0px;
                 self.content-y = -max(0, Inspector.view-highlight - 6) * 18px;
             }
             // 捲動後浮窗的位置就不對了
             changed content-y => {
+                Inspector.view-pinned = self.content-y <= self.visible-height - self.content-height + 24px;
                 Quote.anchor = 0;
                 Quote.cursor = 0;
             }

@@ -2,6 +2,7 @@
 
 use super::Action;
 use super::app::plugin::Plugin;
+use super::claude::Claude;
 use super::work::{forge::Hosted, inspect, jump::Find, quick::Quick, remark::Comment};
 use crate::actions::claude;
 use crate::actions::plugins::host;
@@ -43,6 +44,8 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         | Action::Hook { .. }
         | Action::Plugin(_)
         | Action::Show(_)
+        // 送出前的確認也用
+        | Action::Claude(Claude::Trust { .. })
         // `keep` 是照顧背景指令的那個行程：worktree 的準備步驟也用
         | Action::Quick(Quick::Keep { .. }) => return Vec::new(),
         Action::History { .. } | Action::Forget { .. } | Action::Adopt { .. } => "past",

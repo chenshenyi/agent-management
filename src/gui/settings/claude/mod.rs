@@ -328,12 +328,9 @@ pub fn check_sign_in(gui: &Gui) {
         return;
     }
     gui.claude.tried.set(now);
-    let (context, sender) = (gui.context.borrow().clone(), gui.jobs.0.clone());
-    drop(thread::spawn(move || {
-        if status::check(&context).is_ok() {
-            drop(sender.send(Box::new(Gui::refresh)));
-        }
-    }));
+    let context = gui.context.borrow().clone();
+    // 查到的記在檔案裡，視窗下次重讀就有；不走 `jobs`，那會清掉使用者正在做的那件事的忙碌狀態
+    drop(thread::spawn(move || drop(status::check(&context))));
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {

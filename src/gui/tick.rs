@@ -1,13 +1,18 @@
 //! 視窗的定時工作：收背景結果、到時間就重讀。
 
+use std::rc::Rc;
 use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
+
+use slint::{Timer, TimerMode};
 
 use super::main::monitors::{approval, attention, usage};
 use super::main::{completion, external};
 use super::{Gui, addons, dialogs, inspector, settings};
 use crate::actions::quick;
 
+const TICK: Duration = Duration::from_millis(200);
 /// 每幾個 tick 重讀一次 session 狀態
 const TICKS_PER_UPDATE: u32 = 5;
 /// 每幾個 tick 看一次快速指令的排程到了沒
@@ -15,7 +20,15 @@ const TICKS_PER_SCHEDULE: u32 = 50;
 /// 每幾個 tick 更新一次用量
 const TICKS_PER_USAGE: u32 = 150;
 
-pub fn tick(gui: &Gui) {
+/// 開始定時工作；計時器丟掉就停了
+pub fn start(gui: &Rc<Gui>) -> Timer {
+    let timer = Timer::default();
+    let gui = Rc::clone(gui);
+    timer.start(TimerMode::Repeated, TICK, move || tick(&gui));
+    timer
+}
+
+fn tick(gui: &Gui) {
     external::run_panel_commands(gui);
     gui.show_frame();
     if gui.pending_selection.replace(false) {
@@ -35,6 +48,7 @@ pub fn tick(gui: &Gui) {
     if gui.ticks.get().is_multiple_of(TICKS_PER_UPDATE) {
         dialogs::worktree::show_setup(gui);
         addons::poll(gui);
+        attention::ask(gui);
     }
     if gui.ticks.get().is_multiple_of(TICKS_PER_USAGE) && gui.enabled("usage") {
         usage::refresh(&gui.usage, gui.context.borrow().clone());
@@ -70,6 +84,7 @@ pub fn tick(gui: &Gui) {
     gui.ticks.set(gui.ticks.get().wrapping_add(1));
     if gui.ticks.get().is_multiple_of(TICKS_PER_UPDATE) {
         external::follow_files(gui);
+        inspector::follow_task(gui);
         if gui.due() {
             gui.refresh();
         }

@@ -13,7 +13,10 @@
 `queue.json`、`queue.held`、`quiet`、`prompt.txt`、`pending.txt`、`plan.md`、`access.txt`）、`state`（`exit.json`、`seen`、`waiting.json`、`queue.lock`、`run.lock`、`holder.json`、`run.log`、`run.json`、`window`）、
 `cache`（`open.command`、`plugin/`、終端機腳本）。
 
-`state` 另有不屬於單一 session 的：`window.json`（版面；`tabs` 是使用者改過的分頁 → 要不要露在外面，沒列的照預設）、`search.json`（搜尋分頁的條件：搜尋字、regex、大小寫、取代、進階、結果樹狀）、`window.lock`、`panel/`（給視窗的命令）、
+`cache` 另有不屬於單一 session 的 `review-requests.json`（上次查到請你 review 的 MR）：`{checked, requests: {"github.com/owner/repo#7": {url, title, directory, since}}, handled: {<MR>: <時間>}}`。
+`since` 是開始列在這裡的時間，消失過再出現會換新的；`handled` 是在這裡處理過的，網站的搜尋還沒更新時不再列出來，留一天。
+
+`state` 另有不屬於單一 session 的：`window.json`（版面；`tabs` 是使用者改過的分頁 → 要不要露在外面，沒列的照預設；`tab_order` 是移動過之後全部分頁的順序，含當時看不到的與之後移除的，空的照預設）、`search.json`（搜尋分頁的條件：搜尋字、regex、大小寫、取代、進階、結果樹狀）、`window.lock`、`panel/`（給視窗的命令）、
 `workspace.lock`、`devices.json`、`devices.lock`、`devices/`、`quota.json`（最近一次查到的訂閱額度與查詢時間）、`migrated`（舊資料搬過的記號）、
 `attention.since`（空檔案，第一次用待處理總覽的時間；更早結束的不算「還沒看」）。
 
@@ -72,6 +75,14 @@
 
 `state` 底下的 `sign-in.json` 是上次查到的登入狀態：`checked`（Unix 秒）、`signed_in`、`method`、`plan`、`expires`。待處理的提醒只看它，不執行 claude。
 
+## Claude Code 的信任紀錄
+
+`~/.claude.json`（設了 `CLAUDE_CONFIG_DIR` 就在那裡面）是 Claude Code 的檔案，本程式只看 `projects.<路徑>.hasTrustDialogAccepted`，也只在使用者看過內容、按下確認後把它寫成 `true`（`actions/session/trust.rs`）。
+
+- 路徑是主要 checkout（bare repo 是它的資料夾、submodule 是它自己），一般資料夾是資料夾自己。家目錄與它的上層拒絕：Claude Code 不記，寫了還會連帶信任底下所有的一般資料夾。
+- 只換那個欄位的位元組，其他不重新排版。寫的時候照 Claude Code 的做法鎖 `<檔案>.lock`（一個資料夾），用同一個資料夾裡的暫存檔換上，權限不變；是符號連結就寫它指到的檔案，鎖仍在連結旁邊。
+- 等不到鎖、格式不是預期的樣子、或讀完之後內容變了，就不寫。錯誤訊息不帶檔案內容。
+
 ## todos.json
 
 `data` 底下的 `todos.json`（版本 2；版本 1 的檔案照常讀，缺的欄位用預設），讀寫時持有 `state` 底下的 `todos.lock`：
@@ -98,6 +109,7 @@
 | `only_if`、`skipped` | 排程前的檢查指令（沒有就省略）；上次因檢查沒過而跳過時的 `{at, code}`（Unix 秒、結束碼） |
 
 `deleted` 是近期刪除的陣列，欄位相同，多一個 `deleted`（刪除時間，Unix 秒）；超過 30 天的連執行紀錄一起清掉。
+`ticked` 是上次在視窗新增時勾了哪些（`close`、`parallel`、`notify`、`queue`、`reuse`，都是布林值），新增的表單照它勾；只更新新增的那個種類的，沒有就是都沒勾。排程與補跑不記。
 版本 1 的檔案照讀：`09:00` 這類排程讀成 cron，`notify` 的 `always` 當成 `failure`，`everywhere` 不再使用。
 
 排定的時間過了 5 分鐘以上才輪到（視窗沒開、電腦睡著）算錯過。

@@ -11,6 +11,7 @@ mod quick;
 mod scan;
 mod settings;
 mod tabs;
+mod tasks;
 mod terminal;
 mod web;
 

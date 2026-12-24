@@ -2,3 +2,5 @@
 
 mod manage;
 mod talk;
+mod tasks;
+mod trust;
