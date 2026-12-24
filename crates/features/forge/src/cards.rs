@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use am_plugin::{Chip, Method, Plugin, Query, Response, Target};
 
-use crate::{Forge, MergeRequest, MrState, lookup};
+use crate::{Forge, MergeRequest, lookup};
 
 /// 查過的結果留多久
 const FRESH: Duration = Duration::from_secs(600);
@@ -37,16 +37,6 @@ pub struct Cards {
     shared: Arc<Shared>,
 }
 
-/// 這個狀態在卡片上的語意色
-const fn tone(state: MrState) -> &'static str {
-    match state {
-        MrState::Open => "mr-open",
-        MrState::Draft => "mr-draft",
-        MrState::Merged => "mr-merged",
-        MrState::Closed => "mr-closed",
-    }
-}
-
 impl Cards {
     #[must_use]
     pub fn new(forge: Forge) -> Self {
@@ -70,7 +60,7 @@ impl Shared {
                 Some((at, request)) if at.elapsed() < FRESH => {
                     if let Some(mr) = request {
                         let text = format!("{} {}", mr.reference(), mr.state.label());
-                        chips.push(Chip { path: target.path.clone(), text, tone: tone(mr.state).to_owned() });
+                        chips.push(Chip { path: target.path.clone(), text, tone: mr.state.tone().to_owned() });
                     }
                 }
                 Some(_) | None => missing.push(key),
@@ -121,8 +111,8 @@ mod tests {
 
     use am_plugin::Target;
 
-    use super::{Cards, MergeRequest, MrState};
-    use crate::Forge;
+    use super::{Cards, MergeRequest};
+    use crate::{Forge, MrState};
 
     fn target(path: &str, branch: &str) -> Target {
         Target { path: path.to_owned(), branch: branch.to_owned() }
