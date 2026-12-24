@@ -219,19 +219,15 @@ pub(super) fn check(directory: &Path, command: &str) -> Outcome<End> {
     runner::run(runner::login_shell(command, directory), &log, Some(CHECK_LIMIT), &[])
 }
 
-/// 跳系統通知；跳不出來不影響結果
-fn notify(task: &Task, end: End) {
+/// 跳系統通知，等它送出（這個行程接著就結束了）；跳不出來不影響結果。移除了「通知」就都不跳
+fn notify(context: &Context, task: &Task, end: End) {
     let wanted = match task.limits.notify {
         Notify::Never => false,
         Notify::Failure => !end.succeeded() && end != End::Stopped,
     };
-    if !wanted {
-        return;
+    if wanted && context.enabled("notify") {
+        drop(am_notify::script(&task.name, &end.label()).status());
     }
-    let script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run";
-    let mut command = paths::command("osascript");
-    command.args(["-e", script, &task.name, &end.label()]).stdin(Stdio::null());
-    drop(command.stdout(Stdio::null()).stderr(Stdio::null()).status());
 }
 
 fn attempt(task: &Task, log: &File, stops: &[&Path]) -> Outcome<End> {
@@ -295,6 +291,6 @@ pub fn keep(context: &Context, id: &str, moment: &str) -> Outcome {
         drop(writeln!(log, "{}", trf!("── {end}, retry {tries} ──", end = end.label(), tries)));
     };
     file::write(&run.join(RESULT), &end)?;
-    notify(&task, end);
+    notify(context, &task, end);
     Ok(())
 }
