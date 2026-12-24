@@ -1,0 +1,109 @@
+// agent 丟到背景還在跑的任務；由 src/gui/main/conversation/tasks.rs 填寫
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { Card } from "../../controls/card.slint";
+import { Icon } from "../../controls/button.slint";
+import { Caption } from "../../controls/field.slint";
+
+export struct TaskRow {
+    id: string,
+    // subagent；不是的話是指令
+    agent: bool,
+    text: string,
+    // subagent 正在做什麼
+    doing: string,
+    elapsed: string,
+}
+
+export global BackgroundTasks {
+    in property <[TaskRow]> rows;
+    in property <string> label;
+    in-out property <bool> expanded;
+    // 看一個任務的內容
+    callback open(string);
+}
+
+// 一個任務；點了看它的內容
+component TaskLine inherits Rectangle {
+    in property <TaskRow> task;
+    min-height: Theme.control-compact;
+    border-radius: Theme.radius-small;
+    background: touch.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.task.text;
+    accessible-action-default => { BackgroundTasks.open(root.task.id); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { BackgroundTasks.open(root.task.id); }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        padding: 4px;
+        padding-right: 12px;
+        Icon {
+            icon: root.task.agent ? @image-url("../../icons/sparkles.svg") : @image-url("../../icons/terminal.svg");
+            tint: Theme.secondary;
+            size: 12px;
+            y: 7px;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Text {
+                text: root.task.text;
+                color: Theme.text;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+            if root.task.doing != "": Text {
+                text: root.task.doing;
+                color: Theme.secondary;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+        Text {
+            text: root.task.elapsed;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+        }
+    }
+}
+
+export component TaskList inherits Card {
+    accessible-role: button;
+    accessible-label: BackgroundTasks.label;
+    accessible-action-default => { BackgroundTasks.expanded = !BackgroundTasks.expanded; }
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        heading := HorizontalLayout {
+            spacing: 8px;
+            Icon {
+                icon: BackgroundTasks.expanded ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
+                tint: Theme.secondary;
+                size: 12px;
+                y: (parent.height - self.height) / 2;
+            }
+            Caption {
+                horizontal-stretch: 1;
+                text: BackgroundTasks.label;
+            }
+        }
+        if BackgroundTasks.expanded: ScrollView {
+            height: min(168px, rows.preferred-height + 4px);
+            rows := VerticalLayout {
+                alignment: start;
+                for row in BackgroundTasks.rows: TaskLine {
+                    task: row;
+                }
+            }
+        }
+    }
+    TouchArea {
+        // 只到第一列的上緣
+        height: heading.y + heading.height + 4px;
+        y: 0;
+        mouse-cursor: pointer;
+        clicked => { BackgroundTasks.expanded = !BackgroundTasks.expanded; }
+    }
+}

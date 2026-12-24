@@ -10,8 +10,9 @@ use crate::actions::Context;
 use crate::actions::conversation::task::look;
 use crate::gui::Gui;
 use crate::gui::inspector::{PAGE_VIEWER, with_window};
-use crate::gui::main::events::selected_session;
-use crate::gui::ui::{AppWindow, Insight};
+use crate::gui::main::conversation::tasks::PLUGIN;
+use crate::gui::main::events::{selected_session, show_main};
+use crate::gui::ui::{AppWindow, BackgroundTasks};
 use am_core::problem::Outcome;
 use am_diff::{Kind, Line, note};
 
@@ -66,9 +67,13 @@ pub fn show(gui: &Gui, id: &str) {
     }
 }
 
-/// 定時：看著的任務還在跑就重讀；上一次還沒讀完不再讀
+/// 定時：看著的任務還在跑就重讀；上一次還沒讀完不再讀。extension 被移除就關掉這一頁
 pub fn follow(gui: &Gui) {
     let shown = gui.window.upgrade().is_some_and(|window| window.get_page() == PAGE_VIEWER);
+    let task = matches!(gui.inspector.borrow().viewing, Some(Source::Task { .. }));
+    if shown && task && !gui.enabled(PLUGIN) {
+        return show_main(gui);
+    }
     let source = {
         let mut state = gui.inspector.borrow_mut();
         if !shown || !state.view.live {
@@ -89,5 +94,26 @@ pub fn follow(gui: &Gui) {
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let opened = Rc::clone(gui);
-    window.global::<Insight<'_>>().on_open_task(move |id| show(&opened, &id));
+    window.global::<BackgroundTasks<'_>>().on_open(move |id| show(&opened, &id));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PLUGIN, follow};
+    use crate::gui::flow_tests::Stage;
+    use crate::gui::inspector::PAGE_VIEWER;
+    use crate::gui::inspector::viewer::Source;
+
+    #[test]
+    fn a_task_page_closes_when_the_extension_is_removed() {
+        let stage = Stage::new();
+        let source = Source::Task { session: "one".to_owned(), id: "b1".to_owned() };
+        stage.gui.inspector.borrow_mut().viewing = Some(source);
+        stage.window.set_page(PAGE_VIEWER);
+        follow(&stage.gui);
+        assert_eq!(stage.window.get_page(), PAGE_VIEWER);
+        stage.gui.context.borrow_mut().config.plugins.disabled.push(PLUGIN.to_owned());
+        follow(&stage.gui);
+        assert_eq!(stage.window.get_page(), 0);
+    }
 }

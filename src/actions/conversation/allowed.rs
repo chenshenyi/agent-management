@@ -2,18 +2,19 @@
 //! 不寫進 repo，也不放在 `.agent-management.toml`：那兩個 agent 都改得到，clone 來的也會帶著。
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::actions::Context;
-use crate::actions::refuse_agents;
+use crate::actions::{main_folder, refuse_agents};
 use am_chat::rules::parts;
 use am_core::file;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
+/// 這些功能屬於哪個 extension
+pub const PLUGIN: &str = "allowed";
 /// 檔案格式版本（docs/formats.md）
 const VERSION: u32 = 1;
 
@@ -36,22 +37,17 @@ fn update(context: &Context, change: impl FnOnce(&mut Allowed) -> Outcome) -> Ou
     })
 }
 
-/// 規則跟著哪個資料夾：git repo 是主要 checkout（它的 worktree 共用），其他是自己
-pub fn folder(directory: &Path) -> PathBuf {
-    let main = am_git::toplevel(directory).and_then(|_| am_git::worktrees(directory).ok()?.into_iter().next());
-    let found = main.map_or_else(|| directory.to_path_buf(), |one| one.path);
-    // session 記的是正規化過的路徑，寫法不同也要對得上
-    fs::canonicalize(&found).unwrap_or(found)
-}
-
 pub fn all(context: &Context) -> Outcome<Allowed> {
     file::load(&path(context))
 }
 
-/// 在這個資料夾啟動 claude 時要放行的；檔案讀不懂就當作沒有，會照樣問使用者
+/// 在這個資料夾啟動 claude 時要放行的；extension 移除了、檔案讀不懂都當作沒有，會照樣問使用者
 pub fn rules(context: &Context, directory: &Path) -> Vec<String> {
+    if !context.enabled(PLUGIN) {
+        return Vec::new();
+    }
     let mut found = all(context).unwrap_or_default().folders;
-    if found.is_empty() { Vec::new() } else { found.remove(&folder(directory)).unwrap_or_default() }
+    if found.is_empty() { Vec::new() } else { found.remove(&main_folder(directory)).unwrap_or_default() }
 }
 
 pub fn add(context: &Context, directory: &Path, rule: &str) -> Outcome {
@@ -64,7 +60,7 @@ pub fn add(context: &Context, directory: &Path, rule: &str) -> Outcome {
         );
         return Err(Problem::Refused(problem));
     }
-    let key = folder(directory);
+    let key = main_folder(directory);
     update(context, |all| {
         let rules = all.folders.entry(key).or_default();
         if !rules.iter().any(|one| one == rule) {
@@ -93,7 +89,7 @@ pub fn remove(context: &Context, folder: &Path, rule: &str) -> Outcome {
 mod tests {
     use std::fs;
 
-    use super::{path, remove, rules, update};
+    use super::{PLUGIN, path, remove, rules, update};
     use crate::actions::Context;
 
     #[test]
@@ -112,6 +108,9 @@ mod tests {
         .unwrap();
         assert_eq!(rules(&context, &one), ["Bash(npm install *)"]);
         assert_eq!(rules(&context, &two), Vec::<String>::new());
+        let mut without = context.clone();
+        without.config.plugins.disabled.push(PLUGIN.to_owned());
+        assert_eq!(rules(&without, &one), Vec::<String>::new(), "移除了就照樣問");
         assert!(remove(&context, &two, "Bash(npm install *)").is_err());
         remove(&context, &one, "Bash(npm install *)").unwrap();
         assert_eq!(rules(&context, &one), Vec::<String>::new());

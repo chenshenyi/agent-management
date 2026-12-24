@@ -10,7 +10,6 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use slint::ComponentHandle as _;
 
-use super::insight::Activities;
 use super::{goal, quote, reply};
 use crate::actions::Context;
 use crate::actions::conversation::context::{self, Fill};
@@ -49,7 +48,6 @@ struct Held {
 #[derive(Debug, Default)]
 pub struct Conversations {
     held: Mutex<Held>,
-    pub activities: Activities,
 }
 
 /// 要放上畫面的一頁
