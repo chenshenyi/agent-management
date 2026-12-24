@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::{language, market, scan};
 use crate::actions::plugins as installer;
 use crate::actions::plugins::{Consent, Kind};
-use crate::actions::{Context, plugins};
+use crate::actions::{Context, plugins, refuse_agents};
 use crate::cli::output::Output;
 use crate::model::plugins::Entry;
 use crate::model::plugins::enabled;
