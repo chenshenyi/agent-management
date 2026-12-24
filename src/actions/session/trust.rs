@@ -5,8 +5,8 @@
 
 use std::env;
 use std::ffi::OsString;
-use std::fs::{self, OpenOptions};
-use std::io::{ErrorKind, Write as _};
+use std::fs::{self, DirBuilder, OpenOptions};
+use std::io::{self, ErrorKind, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -24,6 +24,8 @@ use am_core::trf;
 
 /// 專案的檔案超過這個大小就不讀，列成讀不出來
 const FILE_LIMIT: u64 = 1024 * 1024;
+/// 沒有這個檔案；其他的失敗都列成讀不出來
+const MISSING: [ErrorKind; 2] = [ErrorKind::NotFound, ErrorKind::NotADirectory];
 /// 最多列出幾項會執行的東西
 const ROWS: usize = 40;
 const LOCK_STEP: Duration = Duration::from_millis(50);
@@ -83,13 +85,13 @@ pub fn trusted(context: &Context, directory: &Path) -> bool {
     trust::is_trusted(&state, directory, toplevel.as_deref(), main.as_deref())
 }
 
-/// 小的一般檔案的內容；沒有這個檔案是 `None`，讀不出來是 `Some(None)`
-fn read_project(file: &Path) -> Option<Option<String>> {
-    match fs::metadata(file) {
-        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => None,
-        Ok(found) if found.is_file() && found.len() <= FILE_LIMIT => Some(fs::read_to_string(file).ok()),
-        _ => Some(None),
+/// 小的一般檔案的內容；太大或不是一般檔案也算讀不出來
+fn read_project(file: &Path) -> io::Result<String> {
+    let found = fs::metadata(file)?;
+    if found.is_file() && found.len() <= FILE_LIMIT {
+        return fs::read_to_string(file);
     }
+    Err(ErrorKind::InvalidData.into())
 }
 
 /// 這些資料夾裡會執行東西的設定；`folder` 底下的檔案寫相對路徑
@@ -98,11 +100,12 @@ fn runs(folder: &Path, places: &[&Path]) -> Vec<String> {
     for place in places {
         for name in [".claude/settings.json", ".claude/settings.local.json", ".mcp.json"] {
             let file = place.join(name);
-            let Some(content) = read_project(&file) else {
+            let content = read_project(&file);
+            if content.as_ref().is_err_and(|error| MISSING.contains(&error.kind())) {
                 continue;
-            };
+            }
             let parse = if name == ".mcp.json" { trust::servers } else { trust::settings };
-            let lines = content.and_then(|text| parse(&text));
+            let lines = content.ok().and_then(|text| parse(&text));
             let lines = lines.unwrap_or_else(|| vec![tr("could not be read; look at it yourself").to_owned()]);
             let shown = file.strip_prefix(folder).unwrap_or(&file).display();
             found.extend(lines.iter().map(|line| format!("{shown} — {line}")));
@@ -133,7 +136,7 @@ pub fn question(context: &Context, directory: &Path) -> Outcome<Option<Question>
         ));
     }
     // Claude Code 也讀上層資料夾的設定；家目錄（含）以上是使用者自己的
-    let limit = toplevel.as_deref().unwrap_or(Path::new("/"));
+    let limit = toplevel.as_deref().unwrap_or_else(|| Path::new("/"));
     let mut places: Vec<&Path> =
         directory.ancestors().take_while(|one| one.starts_with(limit) && !home.starts_with(one)).collect();
     if !places.contains(&folder.as_path()) {
@@ -186,7 +189,7 @@ impl Lock {
         name.push(".lock");
         let path = PathBuf::from(name);
         for _ in 0..attempts {
-            match fs::create_dir(&path) {
+            match DirBuilder::new().create(&path) {
                 Ok(()) => return Ok(Self(path)),
                 Err(error) if error.kind() == ErrorKind::AlreadyExists => thread::sleep(LOCK_STEP),
                 Err(error) => return Err(Problem::io(tr("lock"), &path, &error)),
@@ -275,7 +278,7 @@ mod tests {
     fn a_linked_file_keeps_its_link_and_mode() {
         let root = tempfile::tempdir().unwrap();
         let (file, real) = (root.path().join(".claude.json"), root.path().join("real/state.json"));
-        fs::create_dir(root.path().join("real")).unwrap();
+        fs::create_dir_all(root.path().join("real")).unwrap();
         fs::write(&real, STATE).unwrap();
         fs::set_permissions(&real, Permissions::from_mode(0o640)).unwrap();
         symlink("real/state.json", &file).unwrap();
@@ -304,7 +307,7 @@ mod tests {
         }
         assert_eq!(left(root.path()), [".claude.json"]);
         // Claude Code 正在寫：不寫，也不拿掉它的鎖
-        fs::create_dir(root.path().join(".claude.json.lock")).unwrap();
+        fs::create_dir_all(root.path().join(".claude.json.lock")).unwrap();
         assert!(Lock::wait(&file, 2).is_err_and(|error| error.to_string().contains("writing its own file")));
         assert_eq!(left(root.path()).len(), 2);
     }
@@ -332,7 +335,7 @@ mod tests {
         git(&top.join("main"), &["worktree", "add", "-q", "../linked"]);
         git(&top, &["clone", "-q", "--bare", "main", "bare.git"]);
         git(&top.join("bare.git"), &["worktree", "add", "-q", "../of-bare"]);
-        fs::create_dir(top.join("main/deep")).unwrap();
+        fs::create_dir_all(top.join("main/deep")).unwrap();
         let cases = [
             ("main", Some("main")),
             ("main/deep", Some("main")),
