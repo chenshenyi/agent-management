@@ -88,6 +88,8 @@ fn a_marketplace_split_into_several_repos_stays_one_for_the_user() {
     // 語言搬到旁邊的 repo：更新主市集就跟著加入，裝好的改記新的位置
     small(&side, "am-side", &["lang-a"], "");
     small(&main, "am-plugins", &["lang-b"], r#""side""#);
+    // 使用者先自己加了旁邊的，之後照樣歸到主市集
+    works(&["extension", "marketplace", "add", &at(&side)]);
     works(&["extension", "marketplace", "update", "am-plugins"]);
     assert_eq!(names(), [("am-plugins".to_owned(), at(&main)), ("am-side".to_owned(), at(&side))]);
     let record = root.path().join("data/agent-management/plugins/installed/lang-a/install.json");
