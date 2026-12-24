@@ -21,7 +21,7 @@ use std::process::Command;
 use jiff::Timestamp;
 use uuid::Uuid;
 
-pub use deliver::deliver;
+pub use deliver::{deliver, deliver_to};
 pub use trust::trusted;
 
 use super::{Context, commands, heavy};

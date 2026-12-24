@@ -15,7 +15,7 @@ use crate::model::remark::{self, Place, Remark, Remarks, State};
 use crate::model::review::Version;
 use crate::model::session::Receiver;
 use am_chat::quote::fenced;
-use am_core::locale::{tr, tr_in};
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 use am_git::changes;
@@ -277,10 +277,7 @@ pub fn send(context: &Context, origin: &Origin, only: &[String], to: Option<&str
         text.extend(["\n\n", &paragraph(top, one)]);
     }
     let told = if let Some(id) = to {
-        let receiver = context.store.find(id)?;
-        let queued = session::dispatch(context, &receiver, &text, &[])? == session::Launch::Queued;
-        let note = if queued { tr(" (the agent is still running, queued behind it)") } else { "" };
-        trf!("{opened} session “{title}”{note}", opened = tr_in("quick", "Sent to"), title = receiver.title, note)
+        session::deliver_to(context, &context.store.find(id)?, &text)?
     } else {
         session::deliver(context, top, tr("Comments on the changes"), &text, Receiver::Top)?
     };
