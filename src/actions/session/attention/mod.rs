@@ -74,6 +74,8 @@ pub enum Open {
     Approval,
     /// 它的資料夾裡 `Entry::id` 那則意見
     Comment,
+    /// 它的資料夾與「改動」分頁裡這個打開著的 MR
+    Opened(String),
     /// 抓下這個網址的 MR，打開它的資料夾與「改動」分頁
     Review(String),
     /// 設定頁的這一項；不屬於哪個資料夾

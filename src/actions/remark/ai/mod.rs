@@ -114,9 +114,11 @@ pub fn stop(context: &Context, origin: &Origin) -> Outcome {
     background::stop(context, &origin_key(origin))
 }
 
-/// `top` 這個 repo（worktree）的 review 還在跑
+/// `top` 這個 repo（worktree）的，或在那裡打開著的 MR 的 review 還在跑
 pub fn running(context: &Context, top: &Path) -> bool {
-    background::any_running(context, &key(top))
+    let opened = context.reviews.load().unwrap_or_default().opened(top);
+    let keys = opened.iter().map(|(name, _)| request_key(name));
+    keys.chain([key(top)]).any(|one| background::any_running(context, &one))
 }
 
 /// 移除 worktree 之後連記錄一起刪

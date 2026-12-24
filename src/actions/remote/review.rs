@@ -90,8 +90,8 @@ pub fn open(context: &Context, target: &Target, which: &str) -> Outcome<String> 
         })?;
     }
     dropped.into_iter().try_for_each(|(name, one)| {
-        ai::forget_request(context, &name)?;
-        forget(&name, one.folders, &[])
+        forget(&name, one.folders, &[])?;
+        ai::forget_request(context, &name)
     })?;
     Ok(key)
 }
@@ -168,8 +168,6 @@ pub fn close(context: &Context, target: &Target, key: &str) -> Outcome {
         }
         Ok(())
     })?;
-    if kept.is_empty() {
-        ai::forget_request(context, &key)?;
-    }
-    forget(&key, [top.to_path_buf()], &kept)
+    forget(&key, [top.to_path_buf()], &kept)?;
+    if kept.is_empty() { ai::forget_request(context, &key) } else { Ok(()) }
 }

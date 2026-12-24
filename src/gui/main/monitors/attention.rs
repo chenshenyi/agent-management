@@ -166,6 +166,10 @@ pub fn open(gui: &Gui, entry: &Entry) {
             folder();
             inspector::show_comment(gui, &entry.directory, &entry.id);
         }
+        Open::Opened(key) => {
+            folder();
+            tab::jump(gui, "snapshots", format!("{OPEN}{key}"));
+        }
         Open::Review(url) => {
             folder();
             review(gui, &entry.directory, url);

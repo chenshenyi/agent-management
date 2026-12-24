@@ -4,7 +4,7 @@
 
 改到需要重開才生效的 extension 時，頁面上方會出現「重新啟動」（見下面的「重新啟動」）。
 
-![主題頁：預設、Catppuccin、Nord、Rosé Pine、櫻花、Tokyo Night](../images/themes.png)
+![主題頁：預設、Catppuccin、Nord、Rosé Pine、Sakura、Tokyo Night](../images/themes.png)
 
 ## 六個分頁
 

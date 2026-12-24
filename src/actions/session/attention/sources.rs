@@ -155,22 +155,25 @@ fn review_requests(context: &Context) -> Outcome<Vec<Entry>> {
 
 /// AI review 找到、還沒決定要不要留的，一個 repo、一個 MR 各一則。資料夾已經不在、MR 已經關掉的不列：打不開，也就沒辦法決定
 fn suggested(context: &Context) -> Outcome<Vec<Entry>> {
-    let remarks = context.remarks.load()?;
-    let mut requests = if context.enabled(review::PLUGIN) { context.reviews.load()?.requests } else { BTreeMap::new() };
-    let folders = remarks
-        .folders
-        .into_iter()
-        .map(|(directory, all)| (directory.display().to_string(), directory, all, String::new()));
-    let opened = remarks.requests.into_iter().filter_map(|(key, all)| {
-        let one = requests.remove(&key)?;
-        let directory = one.folders.into_iter().find(|folder| folder.is_dir())?;
-        Some((key, directory, all, one.url))
+    let mut remarks = context.remarks.load()?;
+    let undecided = |one: &Remark| one.state == remark::State::Suggested;
+    remarks.requests.retain(|_, all| all.iter().any(undecided));
+    // 平常沒有，不必每次重讀狀態都多讀一個檔案
+    let mut opened = if remarks.requests.is_empty() || !context.enabled(review::PLUGIN) {
+        BTreeMap::new()
+    } else {
+        context.reviews.load()?.requests
+    };
+    let folders = remarks.folders.into_iter().map(|(folder, all)| (folder.display().to_string(), folder, all, None));
+    let requests = remarks.requests.into_iter().filter_map(|(key, all)| {
+        let folder = opened.remove(&key)?.folders.into_iter().find(|one| one.is_dir())?;
+        Some((key.clone(), folder, all, Some(key)))
     });
-    let entry = |(key, directory, found, url): (String, PathBuf, Vec<Remark>, String)| {
-        let waiting: Vec<&Remark> = found.iter().filter(|one| one.state == remark::State::Suggested).collect();
+    let entry = |(place, directory, all, request): (String, PathBuf, Vec<Remark>, Option<String>)| {
+        let waiting: Vec<&Remark> = all.iter().filter(|one| undecided(one)).collect();
         let at = waiting.iter().map(|one| one.created).max().filter(|_| directory.is_dir())?;
         Some(Entry {
-            event: format!("ai-review:{key}:{at}"),
+            event: format!("ai-review:{place}:{at}"),
             kind: Kind::Suggested,
             id: waiting.first()?.id.clone(),
             title: trn!(count = waiting.len(), "The AI found {count} problem" | "The AI found {count} problems"),
@@ -178,8 +181,8 @@ fn suggested(context: &Context) -> Outcome<Vec<Entry>> {
             at: Some(at),
             seen: false,
             quiet: false,
-            open: if url.is_empty() { Open::Comment } else { Open::Review(url) },
+            open: request.map_or(Open::Comment, Open::Opened),
         })
     };
-    Ok(folders.chain(opened).filter_map(entry).collect())
+    Ok(folders.chain(requests).filter_map(entry).collect())
 }

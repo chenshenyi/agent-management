@@ -293,6 +293,15 @@ fn the_mr_of_someone_else_is_reviewed_as_it_was_fetched() {
     assert_eq!(hub.json(&["comment", "ai", "status"]), Value::Null, "not the one of the folder");
     hub.json(&["review", "close", "7"]);
     assert_eq!(waiting(), 0);
+    // 在 worktree 裡打開著的 MR 還在跑時，那個 worktree 不能移除
+    let made = hub.json(&["worktree", "add", hub.work.to_str().unwrap(), "side"]);
+    let side = made["path"].as_str().unwrap();
+    hub.json(&["review", "open", "7", "--dir", side]);
+    hub.json(&["comment", "ai", "start", "security", "--mr", "7", "--dir", side]);
+    assert!(hub.refused(&["worktree", "rm", side, "--apply"]).contains("AI review is still running"));
+    hub.json(&["comment", "ai", "stop", "--mr", "7", "--dir", side]);
+    hub.json(&["review", "close", "7", "--dir", side]);
+    hub.json(&["worktree", "rm", side, "--apply"]);
     hub.json(&["review", "open", "7"]);
     assert_eq!((ai("status"), waiting()), (Value::Null, 1));
 }

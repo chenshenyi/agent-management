@@ -97,7 +97,7 @@ agent 還在跑時也能打字送出，訊息排在後面，這一輪成功後�
 
 agent 要做需要確認的事（例：執行某個指令）時會停下來，session 變成「等你確認」，session 頁列出完整的指令。
 
-![claude 要執行 npm install，等你按拒絕或允許這一次](../images/permission.png)
+![claude 要執行 npm install，等你按拒絕、這個資料夾以後都允許，或允許這一次](../images/permission.png)
 
 按「允許這一次」或「拒絕」，命令列是 `approve`、`deny`。
 
