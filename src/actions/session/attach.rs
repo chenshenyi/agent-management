@@ -158,7 +158,7 @@ pub fn run(context: &Context, id: &str) -> Outcome {
     let session = context.store.find(id)?;
     let signals = Signals::listen()?;
     let _lease = context.store.acquire(&session.id, Mode::Terminal)?;
-    match access::gain(&context.local.home, &session.directory, || signals.asked(), say)? {
+    match access::gain(&context.local.home, &session.directory, || signals.asked(), say) {
         Access::Ready => {}
         Access::Denied(folder) => return Err(Problem::Refused(access::denied(&folder))),
         Access::Stopped => {

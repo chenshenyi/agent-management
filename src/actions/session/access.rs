@@ -3,10 +3,10 @@
 
 use std::env;
 use std::fs;
-use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -54,19 +54,25 @@ const PACE: Pace = Pace { notice: Duration::from_secs(2), again: Duration::from_
 
 /// 打開 session 要用的資料夾。以前按過不允許的，或等很久沒人回答的，請 macOS 再問一次；
 /// 這次才按不允許的不追問。`stopped` 說不等了就回來，`tell` 說給使用者聽
-pub fn gain(home: &Path, directory: &Path, stopped: impl Fn() -> bool, tell: impl FnMut(&str)) -> Outcome<Access> {
+pub fn gain(home: &Path, directory: &Path, stopped: impl Fn() -> bool, tell: impl FnMut(&str)) -> Access {
     let target = directory.to_path_buf();
-    let open = move || reach(&target);
-    // 等待中的不知道卡在哪一個；資料夾自己不在受保護的地方時，`.git` 才讀得到
-    let unclear = || protected(home, directory).or_else(|| protected(home, &git_data(directory)?));
-    let ask = |denied: Option<&Path>| denied.map_or_else(unclear, |path| protected(home, path)).is_some_and(ask_again);
+    // 卡住時從這裡看是哪一個；這條執行緒不能自己去讀，會一起卡住
+    let trying = Arc::new(Mutex::new(target.clone()));
+    let stuck = Arc::clone(&trying);
+    let open =
+        move || reach(&target, |path| path.clone_into(&mut trying.lock().unwrap_or_else(PoisonError::into_inner)));
+    let ask = |denied: Option<&Path>| {
+        let path =
+            denied.map_or_else(|| stuck.lock().unwrap_or_else(PoisonError::into_inner).clone(), Path::to_path_buf);
+        protected(home, &path).is_some_and(ask_again)
+    };
     persist(open, PACE, stopped, tell, ask)
 }
 
 /// 在背景開始之前先確定打得開；等使用者回答時不能拿著佇列的鎖，所以要在排隊之前叫
 pub fn require(context: &Context, session: &Session) -> Outcome {
     let started = Instant::now();
-    match gain(&context.local.home, &session.directory, || started.elapsed() >= ANSWER, |_| ())? {
+    match gain(&context.local.home, &session.directory, || started.elapsed() >= ANSWER, |_| ()) {
         Access::Ready => Ok(()),
         Access::Denied(folder) => Err(Problem::Refused(denied(&folder))),
         Access::Stopped => Err(Problem::Refused(waiting())),
@@ -80,7 +86,7 @@ fn persist(
     stopped: impl Fn() -> bool,
     mut tell: impl FnMut(&str),
     ask: impl Fn(Option<&Path>) -> bool,
-) -> Outcome<Access> {
+) -> Access {
     let (sender, receiver) = mpsc::channel();
     let attempt = |answer: Sender<_>| {
         let open = open.clone();
@@ -91,10 +97,10 @@ fn persist(
     let (mut told, mut asked) = (false, false);
     loop {
         match receiver.recv_timeout(STEP) {
-            Ok(Ok(())) => return Ok(Access::Ready),
+            Ok(Ok(())) => return Access::Ready,
             Ok(Err(denied)) => {
                 if asked || started.elapsed() >= pace.notice || !ask(Some(&denied)) {
-                    return Ok(Access::Denied(denied));
+                    return Access::Denied(denied);
                 }
                 (told, asked) = (true, true);
                 tell(&trf!(
@@ -103,13 +109,11 @@ fn persist(
                 ));
                 attempt(sender.clone());
             }
-            Err(RecvTimeoutError::Disconnected) => {
-                return Err(Problem::Fatal(tr("Could not open the folder of this session").to_owned()));
-            }
-            Err(RecvTimeoutError::Timeout) => {}
+            // 自己也拿著一個 `sender`，只會是還沒有結果
+            Err(_) => {}
         }
         if stopped() {
-            return Ok(Access::Stopped);
+            return Access::Stopped;
         }
         if !told && started.elapsed() >= pace.notice {
             told = true;
@@ -179,8 +183,13 @@ fn git_data(directory: &Path) -> Option<PathBuf> {
 /// 真的打開要用的資料夾：macOS 第一次打開時才問，回答之前整個卡住。
 /// 主 repo 可能在受保護的資料夾裡，所以 git 資料也要打開。錯誤是 macOS 不准（`EPERM`）的那個資料夾，
 /// 其他打不開的原因照常讓 claude 自己說
-fn reach(directory: &Path) -> Result<(), PathBuf> {
-    for one in iter::once(directory.to_path_buf()).chain(git_data(directory)) {
+fn reach(directory: &Path, trying: impl Fn(&Path)) -> Result<(), PathBuf> {
+    // 資料夾打得開了才讀它的 `.git`
+    for find in [|path: &Path| Some(path.to_path_buf()), git_data] {
+        let Some(one) = find(directory) else {
+            continue;
+        };
+        trying(&one);
         if fs::read_dir(&one).is_err_and(|error| error.raw_os_error() == Some(EPERM)) {
             return Err(one);
         }
@@ -217,7 +226,7 @@ mod tests {
             asked.set(asked.get() + 1);
             can_ask
         };
-        let found = persist(open, pace, || false, |_| told.set(told.get() + 1), ask).unwrap();
+        let found = persist(open, pace, || false, |_| told.set(told.get() + 1), ask);
         (found, told.get(), asked.get())
     }
 
@@ -243,7 +252,7 @@ mod tests {
             thread::sleep(NEVER);
             Ok(())
         };
-        assert_eq!(persist(open, pace, || true, |_| (), |_| true).unwrap(), Access::Stopped);
+        assert_eq!(persist(open, pace, || true, |_| (), |_| true), Access::Stopped);
     }
 
     #[test]
@@ -273,10 +282,14 @@ mod tests {
             let found = git_data(&tree.join("inner")).unwrap();
             assert_eq!(fs::canonicalize(found).unwrap(), fs::canonicalize(&data).unwrap());
         }
+        // 卡住時要知道是哪一個
+        let tried = Cell::new(0);
+        assert_eq!(reach(&tree.join("inner"), |_| tried.set(tried.get() + 1)), Ok(()));
+        assert_eq!(tried.get(), 2, "資料夾與主 repo 都開過");
         // 一般的 repo 沒有別的地方；不存在的不是 macOS 不准
         assert_eq!(git_data(&root.path().join("main")), None);
         for one in [tree.join("inner"), root.path().join("missing")] {
-            assert_eq!(reach(&one), Ok(()));
+            assert_eq!(reach(&one, |_| ()), Ok(()));
         }
     }
 }
