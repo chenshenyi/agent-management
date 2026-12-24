@@ -114,6 +114,12 @@ pub fn board(context: &Context) -> Outcome<Board> {
     Ok(Board { rules: file::load(&rules_file(context))?, entries })
 }
 
+/// 等到輪到自己改隊伍；一直輪不到是錯誤
+fn hold_queue(context: &Context) -> Outcome<Held> {
+    let busy = || Problem::Fatal(tr("The queue is busy; try again in a moment").to_owned());
+    hold(context, QUEUE_ATTEMPTS)?.ok_or_else(busy)
+}
+
 /// 改隊伍要持有的鎖；試 `attempts` 次拿不到是 `None`
 fn hold(context: &Context, attempts: u32) -> Outcome<Option<Held>> {
     let path = home(context).join("queue.lock");
@@ -139,8 +145,7 @@ fn append(context: &Context, record: &Record) -> Outcome<(PathBuf, Held)> {
     }
     let commands = home(context).join("commands");
     fs::create_dir_all(&commands).map_err(|error| Problem::io(tr("create"), &commands, &error))?;
-    let held = hold(context, QUEUE_ATTEMPTS)?
-        .ok_or_else(|| Problem::Fatal(tr("The queue is busy; try again in a moment").to_owned()))?;
+    let held = hold_queue(context)?;
     let ended: Vec<PathBuf> = folders(context).into_iter().filter(|one| !state(one).active()).collect();
     for old in ended.iter().take(ended.len().saturating_sub(KEPT.saturating_sub(1))) {
         // 清不掉舊的不影響排新的
@@ -364,7 +369,7 @@ pub fn clear(context: &Context) -> Outcome {
     if !home(context).is_dir() {
         return Ok(());
     }
-    let _held = hold(context, QUEUE_ATTEMPTS)?;
+    let _held = hold_queue(context)?;
     for folder in folders(context).iter().filter(|one| !state(one).active()) {
         fs::remove_dir_all(folder).map_err(|error| Problem::io(tr("delete"), folder, &error))?;
     }
