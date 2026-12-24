@@ -116,7 +116,7 @@
 
 排定的時間過了 5 分鐘以上才輪到（視窗沒開、電腦睡著）算錯過。
 
-背景執行每次一個資料夾 `state` 的 `quick/<代號>/<開始時間，奈秒>/`，留最近 10 次（AI review 也存在這裡，代號是 `ai-review-` 加上 repo 路徑的雜湊）：`job.json`（這一次跑什麼）、`output.log`、
+背景執行每次一個資料夾 `state` 的 `quick/<代號>/<開始時間，奈秒>/`，留最近 10 次（AI review 也存在這裡，代號是 `ai-review-` 加上 repo 路徑的雜湊，看打開著的 MR 時是 MR 名稱的雜湊）：`job.json`（這一次跑什麼）、`output.log`、
 `run.lock`（照顧它的行程持有）、`stop`（有這個檔就停）、`waiting`（排進佇列而且還沒輪到）、`result.json`（`{"exit": 結束碼}`、`"timed_out"`、`"stopped"`）。
 鎖被持有是「執行中」（有 `waiting` 是「等待輪到」），沒有鎖也沒有結果是「中斷」。
 

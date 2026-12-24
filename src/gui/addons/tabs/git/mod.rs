@@ -15,7 +15,7 @@ use crate::actions::inspect::{self, Target};
 use crate::actions::remote;
 use crate::gui::addons::tabs::directory;
 use crate::gui::addons::tabs::progress::{Shared, Told};
-use crate::gui::addons::tabs::review::{Next, Reviewer};
+use crate::gui::addons::tabs::review::{Next, Reviewer, button};
 use crate::gui::addons::tabs::stored::Stored;
 use crate::gui::inspector::changes_running;
 use am_core::locale::tr;
@@ -84,7 +84,7 @@ impl Git {
     pub fn new(context: Context) -> Self {
         Self {
             saved: Stored::open(context.local.state().join(FILE)),
-            reviewer: Reviewer::new(context.clone(), false),
+            reviewer: Reviewer::new(false),
             context,
             folders: BTreeSet::new(),
             selected: String::new(),
@@ -157,7 +157,7 @@ impl Git {
         let action = query.action.as_deref().unwrap_or_default();
         let item = query.item.as_deref().unwrap_or_default();
         let mut done = Done::default();
-        if let Some(review) = self.reviewer.act(target, query, None) {
+        if let Some(review) = self.reviewer.act(&self.context, &target.clone().into(), query, None) {
             done.review = review.map_err(|problem| problem.to_string())?;
             return Ok(done);
         }
@@ -263,7 +263,7 @@ impl Git {
         let synced = self.network.take();
         let overview = inspect::status(target).map_err(|problem| problem.to_string())?;
         let closed: BTreeSet<String> = self.saved.closed.union(&self.folders).cloned().collect();
-        let mut rows = self.reviewer.rows(target);
+        let mut rows = self.reviewer.rows(&self.context, &target.clone().into());
         rows.extend(rows::changes(self, &staging::rows(&overview.changes, self.saved.tree, &closed)));
         let lower = rows::history(self, target)?;
         let mut notices = vec![message];
@@ -338,7 +338,7 @@ impl Git {
                 ..Action::new("generate", tr("Write a commit message with AI")).icon("sparkles")
             });
         }
-        found.extend(self.reviewer.toggle(target));
+        found.extend(button(&self.context, &target.clone().into()));
         found
     }
 }

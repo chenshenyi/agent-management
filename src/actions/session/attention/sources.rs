@@ -1,5 +1,6 @@
 //! 待處理的來源，一種一個函式，登記在 [`SOURCES`]。只讀本機、不執行別的程式：視窗每次重讀狀態都會叫。
 
+use std::collections::BTreeMap;
 use std::iter;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -152,14 +153,24 @@ fn review_requests(context: &Context) -> Outcome<Vec<Entry>> {
     Ok(requested::list(context)?.into_iter().map(entry).collect())
 }
 
-/// AI review 找到、還沒決定要不要留的，一個 repo 一則。資料夾已經不在的不列：打不開，也就沒辦法決定
+/// AI review 找到、還沒決定要不要留的，一個 repo、一個 MR 各一則。資料夾已經不在、MR 已經關掉的不列：打不開，也就沒辦法決定
 fn suggested(context: &Context) -> Outcome<Vec<Entry>> {
-    let folders = context.remarks.load()?.folders;
-    let entry = |(directory, all): (PathBuf, Vec<Remark>)| {
-        let waiting: Vec<&Remark> = all.iter().filter(|one| one.state == remark::State::Suggested).collect();
+    let remarks = context.remarks.load()?;
+    let mut requests = if context.enabled(review::PLUGIN) { context.reviews.load()?.requests } else { BTreeMap::new() };
+    let folders = remarks
+        .folders
+        .into_iter()
+        .map(|(directory, all)| (directory.display().to_string(), directory, all, String::new()));
+    let opened = remarks.requests.into_iter().filter_map(|(key, all)| {
+        let one = requests.remove(&key)?;
+        let directory = one.folders.into_iter().find(|folder| folder.is_dir())?;
+        Some((key, directory, all, one.url))
+    });
+    let entry = |(key, directory, found, url): (String, PathBuf, Vec<Remark>, String)| {
+        let waiting: Vec<&Remark> = found.iter().filter(|one| one.state == remark::State::Suggested).collect();
         let at = waiting.iter().map(|one| one.created).max().filter(|_| directory.is_dir())?;
         Some(Entry {
-            event: format!("ai-review:{}:{at}", directory.display()),
+            event: format!("ai-review:{key}:{at}"),
             kind: Kind::Suggested,
             id: waiting.first()?.id.clone(),
             title: trn!(count = waiting.len(), "The AI found {count} problem" | "The AI found {count} problems"),
@@ -167,8 +178,8 @@ fn suggested(context: &Context) -> Outcome<Vec<Entry>> {
             at: Some(at),
             seen: false,
             quiet: false,
-            open: Open::Comment,
+            open: if url.is_empty() { Open::Comment } else { Open::Review(url) },
         })
     };
-    Ok(folders.into_iter().filter_map(entry).collect())
+    Ok(folders.chain(opened).filter_map(entry).collect())
 }

@@ -3,7 +3,8 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use am_core::locale::tr;
@@ -183,13 +184,34 @@ pub fn patch(top: &Path, start: &str, head: &str, paths: &[String]) -> Outcome<S
     checked(&run(top, &args, paths, None)?, "git diff ")
 }
 
+/// `commit` 的檔案寫進 `scratch`（呼叫的人剛建好的空資料夾）底下，回傳寫到哪裡；不動工作目錄、index 與分支，也不建立 worktree。
+/// 別人的 MR 可以放指到外面的 symlink，所以寫成一般的文字檔；LFS 的檔案只留指標，不連網
+///
+/// # Errors
+///
+/// 建不了資料夾，或 git 失敗。
+pub fn export(top: &Path, commit: &str, scratch: &Path) -> Outcome<PathBuf> {
+    let files = scratch.join("files");
+    fs::create_dir_all(&files).map_err(|error| Problem::io(tr("create"), &files, &error))?;
+    let index = scratch.join("index");
+    let environment = [("GIT_INDEX_FILE", index.as_os_str()), ("GIT_LFS_SKIP_SMUDGE", OsStr::new("1"))];
+    let prefix = format!("--prefix={}/", files.display());
+    let done = git(top, &environment, &["read-tree", commit]).and_then(|_| {
+        let args = ["-c", "core.symlinks=false", "checkout-index", "--all", "--ignore-skip-worktree-bits", &prefix];
+        git(top, &environment, &args)
+    });
+    drop(fs::remove_file(&index));
+    done.map(|_| files)
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::os::unix::fs::symlink;
     use std::path::Path;
     use std::process::Command;
 
-    use super::{Version, blobs, compose, encoded, fetch_base, fetch_head, forget, source};
+    use super::{Version, blobs, compose, encoded, export, fetch_base, fetch_head, forget, source};
 
     fn git(directory: &Path, arguments: &[&str]) -> String {
         let who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
@@ -229,6 +251,29 @@ mod tests {
         ] {
             assert_eq!(source(top, web), expected, "{web}");
         }
+    }
+
+    /// 寫出來的是那個 commit 的內容，symlink 不會指到外面；工作目錄與 index 不動
+    #[test]
+    fn the_files_of_a_commit_are_written_elsewhere() {
+        let root = tempfile::tempdir().unwrap();
+        let (top, scratch) = (root.path().join("repo"), root.path().join("scratch"));
+        for folder in [top.join("in"), scratch.clone()] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        git(&top, &["init", "-q"]);
+        fs::write(top.join("in/a"), "one\n").unwrap();
+        symlink("/etc", top.join("out")).unwrap();
+        git(&top, &["add", "."]);
+        git(&top, &["commit", "-q", "-m", "one"]);
+        fs::write(top.join("in/a"), "two\n").unwrap();
+        fs::write(top.join("new"), "x").unwrap();
+        git(&top, &["add", "new"]);
+        let files = export(&top, "HEAD", &scratch).unwrap();
+        assert_eq!(fs::read_to_string(files.join("in/a")).unwrap(), "one\n");
+        assert!(fs::symlink_metadata(files.join("out")).unwrap().is_file() && !files.join("new").exists());
+        assert_eq!(fs::read_dir(&scratch).unwrap().count(), 1);
+        assert_eq!(git(&top, &["status", "--short"]), "M in/a\nA  new");
     }
 
     /// 只有 MR 自己的改動；主線後來多的不算。做兩次是同一個 commit，工作目錄與分支不動

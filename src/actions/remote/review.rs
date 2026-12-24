@@ -7,6 +7,7 @@ use jiff::Timestamp;
 
 use super::{request, requested};
 use crate::actions::inspect::{self, Target};
+use crate::actions::remark::ai;
 use crate::actions::{Context, plugins};
 use crate::model::remark::State;
 use crate::model::review::{Request, Reviews};
@@ -88,7 +89,10 @@ pub fn open(context: &Context, target: &Target, which: &str) -> Outcome<String> 
             Ok(())
         })?;
     }
-    dropped.into_iter().try_for_each(|(name, one)| forget(&name, one.folders, &[]))?;
+    dropped.into_iter().try_for_each(|(name, one)| {
+        ai::forget_request(context, &name)?;
+        forget(&name, one.folders, &[])
+    })?;
     Ok(key)
 }
 
@@ -148,7 +152,7 @@ pub fn mark(context: &Context, target: &Target, key: &str, path: &str, viewed: b
     })
 }
 
-/// 在這個 checkout 關掉；寫好的意見留著，再打開就看得到
+/// 在這個 checkout 關掉；寫好的意見留著，再打開就看得到。哪裡都沒打開了，正在跑的 AI review 也停掉
 pub fn close(context: &Context, target: &Target, key: &str) -> Outcome {
     plugins::require(context, PLUGIN)?;
     let top = target.repository()?;
@@ -164,5 +168,8 @@ pub fn close(context: &Context, target: &Target, key: &str) -> Outcome {
         }
         Ok(())
     })?;
+    if kept.is_empty() {
+        ai::forget_request(context, &key)?;
+    }
     forget(&key, [top.to_path_buf()], &kept)
 }

@@ -4,16 +4,17 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use super::super::numbered;
+use super::super::{Origin, numbered, root};
 use super::prompt::Finding;
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote;
 use crate::model::remark::Place;
+use crate::model::review::Version;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_explorer::git::changes::{Change, Status};
-use am_git::{changes, sync};
+use am_git::{changes, request, sync};
 
 /// 改動最多給多少（位元組，約十萬個 token）；放不下的檔案整個不給，並且說出來
 const LIMIT: usize = 300_000;
@@ -144,10 +145,27 @@ impl Scope {
         Ok(scope)
     }
 
-    /// `base` 是 MR 要合併進的分支；沒給就看本機的改動
-    pub fn collect(target: &Target, base: Option<&str>) -> Outcome<Self> {
-        let top = target.repository()?;
-        let scope = base.map_or_else(|| Self::local(target, top), |base| Self::request(top, base))?;
+    /// 打開著的 MR 抓下來的那一版；不連網，也不看工作目錄
+    fn version(top: &Path, version: &Version) -> Outcome<Self> {
+        if am_git::commit_of(top, &version.head).is_none() {
+            return Err(Problem::Refused(
+                tr("This version is not in this copy of the repo yet; refresh to fetch it").to_owned(),
+            ));
+        }
+        let patch = request::patch(top, &version.start, &version.head, &[])?;
+        let about = trf!("changes of MR {mr}", mr = version.reference());
+        Ok(Self::new(about, split(&patch), LIMIT, |path| am_git::file_at(top, &version.head, path)))
+    }
+
+    /// 看 MR 就是它那一版；否則 `base` 是目前分支的 MR 要合併進的分支，沒給就看本機的改動
+    pub fn collect(origin: &Origin, base: Option<&str>) -> Outcome<Self> {
+        origin.target.repository()?;
+        let top = root(&origin.target);
+        let scope = match (&origin.version, base) {
+            (Some(version), _) => Self::version(top, version),
+            (None, Some(base)) => Self::request(top, base),
+            (None, None) => Self::local(&origin.target, top),
+        }?;
         if !scope.patch.is_empty() {
             return Ok(scope);
         }

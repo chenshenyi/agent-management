@@ -18,10 +18,10 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 
-/// 哪裡的意見：資料夾，或在那裡打開的 MR
+/// 哪裡的意見與 AI review：資料夾，或在那裡打開的 MR
 #[derive(Debug, Args)]
 pub struct Whose {
-    /// Comments on this MR (number or address) instead of the files; open it with `review open` first
+    /// This MR (number or address) instead of the files in the folder; open it with `review open` first
     #[arg(long, value_name = "NUMBER")]
     mr: Option<String>,
     #[arg(long)]
@@ -123,10 +123,10 @@ pub struct Ask {
     level: Level,
     /// Review what the MR of this branch changes, given the branch it merges into.
     /// When omitted: the changes that are not committed, or the whole branch when there are none
-    #[arg(long, value_name = "BRANCH")]
+    #[arg(long, value_name = "BRANCH", conflicts_with = "mr")]
     base: Option<String>,
-    #[arg(long)]
-    dir: Option<PathBuf>,
+    #[command(flatten)]
+    whose: Whose,
 }
 
 /// 請 AI review；找到的是「建議」，留下之後才送得出去
@@ -138,13 +138,13 @@ pub enum Ai {
     Run(Ask),
     /// Stop the one that is running
     Stop {
-        #[arg(long)]
-        dir: Option<PathBuf>,
+        #[command(flatten)]
+        whose: Whose,
     },
     /// Show the state of the latest one and what it said
     Status {
-        #[arg(long)]
-        dir: Option<PathBuf>,
+        #[command(flatten)]
+        whose: Whose,
     },
 }
 
@@ -183,23 +183,23 @@ fn told(output: Output, message: String) {
 }
 
 fn ai_review(context: &Context, output: Output, action: Ai) -> Outcome {
-    let order = |ask: Ask| -> Outcome<(Target, Order)> {
-        Ok((open(ask.dir)?, Order { topic: ask.topic, level: ask.level, base: ask.base }))
+    let order = |ask: Ask| -> Outcome<(Origin, Order)> {
+        Ok((ask.whose.origin(context)?, Order { topic: ask.topic, level: ask.level, base: ask.base }))
     };
     match action {
         Ai::Start(ask) => {
-            let (target, order) = order(ask)?;
-            ai::start(context, &target, &order)?;
+            let (origin, order) = order(ask)?;
+            ai::start(context, &origin, &order)?;
             told(output, tr("The AI is reviewing in the background").to_owned());
         }
         Ai::Run(ask) => {
-            let (target, order) = order(ask)?;
-            let lines = ai::run(context, &target, &order)?;
+            let (origin, order) = order(ask)?;
+            let lines = ai::run(context, &origin, &order)?;
             output.emit(&json!({ "message": lines.join("\n") }), &lines);
         }
-        Ai::Stop { dir } => ai::stop(context, &open(dir)?)?,
-        Ai::Status { dir } => {
-            let Some((run, said)) = ai::latest(context, &open(dir)?) else {
+        Ai::Stop { whose } => ai::stop(context, &whose.origin(context)?)?,
+        Ai::Status { whose } => {
+            let Some((run, said)) = ai::latest(context, &whose.origin(context)?) else {
                 output.emit(&Value::Null, &[tr("There has not been an AI review here").to_owned()]);
                 return Ok(());
             };

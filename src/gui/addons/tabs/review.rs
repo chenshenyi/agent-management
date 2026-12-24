@@ -1,9 +1,9 @@
-//! Git、GitHub 與 GitLab 分頁共用的「讓 AI review」：按鈕、挑看什麼與多仔細、進行中與結果的列。
+//! Git、GitHub、GitLab 分頁與「改動」分頁的 MR 共用的「讓 AI review」：按鈕、挑看什麼與多仔細、進行中與結果的列。
 //! 真正的工作在 `actions::remark::ai`，在背景跑。
 
 use jiff::Timestamp;
 
-use crate::actions::inspect::Target;
+use crate::actions::remark::Origin;
 use crate::actions::remark::ai::{self, Level, Order};
 use crate::actions::{Context, remark};
 use crate::model::background::{End, State};
@@ -27,13 +27,13 @@ const SHOWN: i64 = 60 * 60;
 #[derive(Debug, Default)]
 pub(super) struct Next {
     pub(super) choose: Option<Choose>,
+    /// 看 MR 時路徑是相對 repo 的，要開的是那一版而不是磁碟上的檔案
     pub(super) open: Option<Open>,
 }
 
 #[derive(Debug)]
 pub(super) struct Reviewer {
-    context: Context,
-    /// 看的是 MR；一定要知道它合併進哪裡，不能改看本機的改動
+    /// 看的是目前分支的 MR；一定要知道它合併進哪裡，不能改看本機的改動
     request: bool,
     /// 使用者收起來的那一次結果（開始時間）
     closed: Option<i64>,
@@ -77,15 +77,19 @@ fn levels(topic: Topic) -> Choose {
 }
 
 /// 打開第一個還沒決定的；分頁的資料夾只是 repo 的一部分時，先挑在裡面的
-fn first(context: &Context, target: &Target) -> Outcome<Open> {
-    let all = remark::list(context, &target.clone().into())?;
+fn first(context: &Context, origin: &Origin) -> Outcome<Open> {
+    let target = &origin.target;
+    let all = remark::list(context, origin)?;
     let waiting: Vec<_> = all.iter().filter(|one| one.state == model::State::Suggested).collect();
     let inside = |place: &model::Place| {
+        if origin.version.is_some() {
+            return Some(place.path.clone());
+        }
         let file = remark::root(target).join(&place.path);
         file.strip_prefix(&target.directory).ok().map(|path| path.to_string_lossy().into_owned())
     };
     if let Some((path, place)) = waiting.iter().find_map(|one| Some((inside(&one.place)?, &one.place))) {
-        let line = remark::current(&target.clone().into(), place).unwrap_or(place.line);
+        let line = remark::current(origin, place).unwrap_or(place.line);
         return Ok(Open { path, line: u32::try_from(line).unwrap_or_default() });
     }
     let reason = waiting.first().map_or_else(
@@ -95,23 +99,29 @@ fn first(context: &Context, target: &Target) -> Outcome<Open> {
     Err(Problem::Refused(reason))
 }
 
-impl Reviewer {
-    pub(super) const fn new(context: Context, request: bool) -> Self {
-        Self { context, request, closed: None }
+/// 「讓 AI review」的按鈕；用得了才有
+pub(super) fn button(context: &Context, origin: &Origin) -> Option<Action> {
+    if !context.enabled(ai::PLUGIN) {
+        return None;
     }
+    let running = ai::latest(context, origin).is_some_and(|(run, _)| run.state.active());
+    let title = tr("Let the AI review the changes (uses quota)");
+    Some(Action::new(START, title).icon("eye").checked(running).disabled(running))
+}
 
-    /// 用得了才有按鈕
-    pub(super) fn toggle(&self, target: &Target) -> Option<Action> {
-        if !self.context.enabled(ai::PLUGIN) {
-            return None;
-        }
-        let running = ai::latest(&self.context, target).is_some_and(|(run, _)| run.state.active());
-        let title = tr("Let the AI review the changes (uses quota)");
-        Some(Action::new(START, title).icon("eye").checked(running).disabled(running))
+impl Reviewer {
+    pub(super) const fn new(request: bool) -> Self {
+        Self { request, closed: None }
     }
 
     /// 是這裡的動作才做；`base` 是 MR 要合併進的分支
-    pub(super) fn act(&mut self, target: &Target, query: &Query, base: Option<&str>) -> Option<Outcome<Next>> {
+    pub(super) fn act(
+        &mut self,
+        context: &Context,
+        origin: &Origin,
+        query: &Query,
+        base: Option<&str>,
+    ) -> Option<Outcome<Next>> {
         let item = query.item.as_deref().unwrap_or_default();
         let action = query.action.as_deref().unwrap_or(item);
         let mut next = Next::default();
@@ -132,26 +142,26 @@ impl Reviewer {
                     let reason = tr("The MR of this branch is not known right now; refresh and try again");
                     return Some(Err(Problem::Refused(reason.to_owned())));
                 }
-                ai::start(&self.context, target, &Order { topic, level, base: base.map(str::to_owned) })
+                ai::start(context, origin, &Order { topic, level, base: base.map(str::to_owned) })
             }
-            STOP => ai::stop(&self.context, target),
+            STOP => ai::stop(context, origin),
             CLOSE => {
-                self.closed = ai::latest(&self.context, target).map(|(run, _)| run.started);
+                self.closed = ai::latest(context, origin).map(|(run, _)| run.started);
                 Ok(())
             }
-            FOUND => first(&self.context, target).map(|open| next.open = Some(open)),
+            FOUND => first(context, origin).map(|open| next.open = Some(open)),
             _ => return None,
         };
         Some(outcome.map(|()| next))
     }
 
     /// 進行中、結果與還沒決定的問題，放在分頁最上面
-    pub(super) fn rows(&self, target: &Target) -> Vec<TabRow> {
-        if !self.context.enabled(ai::PLUGIN) {
+    pub(super) fn rows(&self, context: &Context, origin: &Origin) -> Vec<TabRow> {
+        if !context.enabled(ai::PLUGIN) {
             return Vec::new();
         }
         let mut rows = Vec::new();
-        if let Some((run, said)) = ai::latest(&self.context, target) {
+        if let Some((run, said)) = ai::latest(context, origin) {
             let recent = Timestamp::now().as_second().saturating_sub(run.started) < SHOWN;
             let mut said = said.into_iter();
             if run.state.active() {
@@ -173,7 +183,7 @@ impl Reviewer {
                 rows.extend(said.map(|text| TabRow { text, depth: 1, tone: "muted".to_owned(), ..TabRow::default() }));
             }
         }
-        let all = remark::list(&self.context, &target.clone().into()).unwrap_or_default();
+        let all = remark::list(context, origin).unwrap_or_default();
         let waiting = all.iter().filter(|one| one.state == model::State::Suggested).count();
         if waiting > 0 {
             rows.push(TabRow {

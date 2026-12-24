@@ -10,6 +10,7 @@ use serde_json::{Value, json as value};
 use tempfile::TempDir;
 
 use super::end_to_end::{command, json, run};
+use super::review::Hub;
 
 fn git(directory: &Path, arguments: &[&str]) {
     let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
@@ -20,7 +21,25 @@ fn finding(path: &str, line: usize, code: &str, severity: &str, body: &str) -> V
     value!({ "path": path, "line": line, "last": line, "code": code, "severity": severity, "body": body })
 }
 
-/// 一個 repo 與假的 claude：收到的字存在 `asked`，參數存在 `flags`，回答 `answer` 的內容
+/// 假的 claude：收到的字存在 `asked`，參數存在 `flags`，它那裡的 `a.rs` 存在 `seen`，回答 `answer` 的內容。回傳它的路徑
+fn fake_claude(root: &Path) -> String {
+    let (claude, at) = (root.join("claude-fake"), root.display().to_string());
+    let script = format!(
+        "#!/bin/sh\ncase \"$1\" in --help) echo ' --json-schema --setting-sources '; exit 0;; agents) echo '[]'; exit 0;; esac\n\
+         printf '%s\\n' \"$@\" > '{at}/flags'\ncat a.rs > '{at}/seen'\ncat > '{at}/asked'\n\
+         [ -f '{at}/slow' ] && sleep 60\ncat '{at}/answer'\n"
+    );
+    fs::write(&claude, script).unwrap();
+    assert!(Command::new("chmod").arg("+x").arg(&claude).status().unwrap().success());
+    claude.to_str().unwrap().to_owned()
+}
+
+fn answer(root: &Path, findings: &[Value]) {
+    let result = value!({ "type": "result", "is_error": false, "structured_output": { "findings": findings } });
+    fs::write(root.join("answer"), result.to_string()).unwrap();
+}
+
+/// 一個 repo 與假的 claude
 struct Setup {
     root: TempDir,
     work: PathBuf,
@@ -35,16 +54,9 @@ impl Setup {
         git(&work, &["init", "-q", "-b", "main"]);
         git(&work, &["add", "."]);
         git(&work, &["commit", "-q", "-m", "first"]);
-        let (claude, at) = (root.path().join("claude-fake"), root.path().display().to_string());
-        let script = format!(
-            "#!/bin/sh\ncase \"$1\" in --help) echo ' --json-schema '; exit 0;; agents) echo '[]'; exit 0;; esac\n\
-             printf '%s\\n' \"$@\" > '{at}/flags'\ncat > '{at}/asked'\n\
-             [ -f '{at}/slow' ] && sleep 60\ncat '{at}/answer'\n"
-        );
-        fs::write(&claude, script).unwrap();
-        assert!(Command::new("chmod").arg("+x").arg(&claude).status().unwrap().success());
+        let claude = fake_claude(root.path());
         let made = Self { root, work };
-        assert!(made.run(&["config", "set", "claude.program", claude.to_str().unwrap()]).0);
+        assert!(made.run(&["config", "set", "claude.program", &claude]).0);
         made
     }
 
@@ -63,8 +75,7 @@ impl Setup {
     }
 
     fn answers(&self, findings: &[Value]) {
-        let result = value!({ "type": "result", "is_error": false, "structured_output": { "findings": findings } });
-        fs::write(self.file("answer"), result.to_string()).unwrap();
+        answer(self.root.path(), findings);
     }
 
     fn list(&self) -> Vec<Value> {
@@ -225,4 +236,63 @@ fn a_background_review_can_be_stopped_and_looks_at_the_branch_of_the_mr() {
     assert_eq!(setup.list()[0]["path"], "feature.rs");
     let (wrong, reason) = setup.comment(&["ai", "run", "bugs", "--base", "nowhere"]);
     assert!(!wrong && reason.contains("There is no branch nowhere here"), "{reason}");
+}
+
+/// 別人的 MR：看的是抓下來的那一版，不是工作目錄；建議跟著 MR
+#[test]
+fn the_mr_of_someone_else_is_reviewed_as_it_was_fetched() {
+    let hub = Hub::new();
+    let root = hub.work.parent().unwrap().to_path_buf();
+    let read = |name: &str| fs::read_to_string(root.join(name)).unwrap_or_default();
+    hub.answer(7, &hub.others(), &value!({}), &value!({}));
+    assert!(run(&root, &["config", "set", "claude.program", &fake_claude(&root)]).status.success());
+    let ai = |verb: &str| hub.json(&["comment", "ai", verb, "--mr", "7"]);
+    assert!(hub.refused(&["comment", "ai", "run", "bugs", "--mr", "7"]).contains("not open here"));
+    hub.json(&["review", "open", "7"]);
+    assert!(hub.refused(&["comment", "ai", "run", "bugs", "--mr", "7", "--base", "main"]).contains("cannot be used"));
+
+    answer(&root, &[finding("a.rs", 1, "new 2", "high", "Slower"), finding("new.rs", 2, "line 2", "low", "Rename")]);
+    let calls = hub.calls();
+    let said = hub.json(&["comment", "ai", "run", "bugs", "--mr", "7"]);
+    assert_eq!(said["message"], "The AI found 2 problems in the changes of MR #7");
+    assert_eq!(hub.calls(), calls, "the fetched version is enough");
+    let (asked, flags) = (read("asked"), read("flags"));
+    assert!(asked.contains("+new 28") && !asked.contains("mine") && !asked.contains("new 15"), "{asked}");
+    assert!(read("seen").starts_with("line 1\nnew 2\n"), "{}", read("seen"));
+    // 別人寫的專案設定不能用：裡面的 `env` 可以把請求送到別處
+    assert!(flags.contains("--safe-mode\n") && flags.contains("--setting-sources\nuser\n"), "{flags}");
+    // 寫出來給它讀的用完就刪，工作目錄不動
+    let left = fs::read_dir(root.join("cache/agent-management")).unwrap().flatten();
+    assert_eq!(left.filter(|one| one.file_name().to_string_lossy().starts_with("ai-review")).count(), 0);
+    assert_eq!(fs::read_to_string(hub.work.join("a.rs")).unwrap(), "mine\n");
+
+    let found = hub.json(&["comment", "list", "--mr", "7"]);
+    assert_eq!((&found[0]["line"], &found[0]["state"]), (&2.into(), &"suggested".into()));
+    assert_eq!(hub.json(&["comment", "list"]), value!([]));
+    let waiting = || {
+        let all = hub.json(&["waiting"]);
+        all.as_array().unwrap().iter().filter(|one| one["kind"] == "ai_review").count()
+    };
+    assert_eq!(waiting(), 1);
+    // 沒留下的不會跟著 review 送出去
+    hub.json(&["comment", "accept", found[0]["id"].as_str().unwrap(), "--mr", "7"]);
+    hub.json(&["review", "submit", "7"]);
+    let states: Vec<Value> = hub
+        .json(&["comment", "list", "--mr", "7"])
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| one["state"].clone())
+        .collect();
+    assert_eq!(states, ["sent", "suggested"]);
+
+    // 在背景跑到一半關掉 MR：停下來，記錄與待處理都不留
+    fs::write(root.join("slow"), "").unwrap();
+    hub.json(&["comment", "ai", "start", "security", "--mr", "7"]);
+    assert_eq!(ai("status")["state"], "running");
+    assert_eq!(hub.json(&["comment", "ai", "status"]), Value::Null, "not the one of the folder");
+    hub.json(&["review", "close", "7"]);
+    assert_eq!(waiting(), 0);
+    hub.json(&["review", "open", "7"]);
+    assert_eq!((ai("status"), waiting()), (Value::Null, 1));
 }

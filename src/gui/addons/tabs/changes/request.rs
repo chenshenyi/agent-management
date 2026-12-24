@@ -6,6 +6,7 @@ use crate::actions::inspect::{self, Target};
 use crate::actions::remark::{self, Order, Origin};
 use crate::actions::remote::review::{self, Reviewed};
 use crate::gui::addons::tabs::progress::Shared;
+use crate::gui::addons::tabs::review::{Next, Reviewer, button};
 use crate::gui::addons::tabs::{said, status_tone};
 use crate::model::approval::Verdict;
 use crate::model::remark::{Remark, State};
@@ -14,7 +15,7 @@ use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::{trf, trn};
 use am_forge::board::feedback::Comment;
-use am_plugin::{Action, Field, Jump, Query, Response, Show, TabRow};
+use am_plugin::{Action, Choose, Field, Jump, Query, Response, Show, TabRow};
 
 const FILE: &str = "file:";
 const VERDICT: &str = "verdict:";
@@ -36,6 +37,7 @@ pub(super) struct Requests {
     /// 中間欄上次打開的是哪個 MR、哪個 commit
     shown: (String, String),
     refreshing: Shared,
+    reviewer: Reviewer,
 }
 
 /// 一次動作的結果
@@ -43,6 +45,7 @@ pub(super) struct Requests {
 struct Done {
     show: Option<Show>,
     jump: Option<Jump>,
+    choose: Option<Choose>,
 }
 
 fn show(version: &Version, path: &str) -> Show {
@@ -58,6 +61,7 @@ fn loose<'all>(one: &'all Request, files: &[Reviewed]) -> Vec<&'all Comment> {
 impl Requests {
     pub(super) fn new(context: Context) -> Self {
         Self {
+            reviewer: Reviewer::new(false),
             context,
             forms: Vec::new(),
             selected: String::new(),
@@ -100,6 +104,14 @@ impl Requests {
         let item = query.item.as_deref().unwrap_or_default();
         let version = one.version(key);
         let mut done = Done::default();
+        if let Some(outcome) = self.reviewer.act(&self.context, origin, query, None) {
+            let Next { choose, open } = outcome?;
+            if let Some(first) = open {
+                self.selected = format!("{FILE}{}", first.path);
+                done.show = Some(show(&version, &first.path));
+            }
+            return Ok(Done { choose, ..done });
+        }
         match (query.action.as_deref(), item.strip_prefix(FILE)) {
             (None, Some(path)) => done.show = Some(show(&version, path)),
             (None, None) if item == WHOLE => done.show = Some(show(&version, "")),
@@ -277,7 +289,9 @@ impl Requests {
                     Vec::new()
                 });
                 let mut listed = self.listed(&origin, (key, &now), &files);
+                listed.rows.splice(0..0, self.reviewer.rows(&self.context, &origin));
                 listed.corner = vec![Action::new("refresh", tr("Look for new commits and comments")).icon("refresh")];
+                listed.corner.extend(button(&self.context, &origin));
                 listed.more =
                     vec![Action::new("web", tr("Open on the web")), Action::new("close", tr("Close this MR"))];
                 listed
@@ -287,6 +301,6 @@ impl Requests {
             found.lines.push(busy.to_owned());
             found.pending = true;
         }
-        Response { message, show: done.show, jump: done.jump, ..found }
+        Response { message, show: done.show, jump: done.jump, choose: done.choose, ..found }
     }
 }

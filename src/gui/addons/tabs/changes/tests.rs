@@ -6,7 +6,10 @@ use am_plugin::{Method, Plugin as _, Query, Response};
 use tempfile::TempDir;
 
 use super::Changes;
+use crate::actions::inspect::Target;
+use crate::actions::remark::{self, Origin};
 use crate::actions::{Context, approval, session, snapshot};
+use crate::model::remark::{Remarks, State};
 use crate::model::review::{Request, Reviews};
 use am_forge::board::feedback::Comment;
 use am_git::request;
@@ -175,4 +178,33 @@ fn either_side_works_after_the_other_is_removed() {
     // 沒有核可就不能送出，沒有逐行意見照樣看得到別人的留言
     assert_eq!(look("\"snapshots\", \"approval\"").commands, []);
     assert_eq!(look("\"snapshots\", \"comments\"").rows[1].detail, "1 comment");
+}
+
+/// AI 的建議列在 MR 上面，點了打開 MR 那一版的檔案；按鈕先問要看什麼
+#[test]
+fn the_ai_can_review_the_mr() {
+    let stage = stage();
+    let mut tab = stage.without("");
+    let origin = Origin {
+        target: Target::open(&stage.directory).unwrap(),
+        version: Some(stage.context.reviews.load().unwrap().requests[KEY].version(KEY)),
+    };
+    let place = remark::place(&origin, "b.txt", (1, 1), false).unwrap();
+    remark::add(&stage.context, &origin, place, "Why?").unwrap();
+    let suggest = |all: &mut Remarks| {
+        all.requests.get_mut(KEY).unwrap()[0].state = State::Suggested;
+        Ok(())
+    };
+    stage.context.remarks.update(suggest).unwrap();
+    let found = stage.ask(&mut tab, false, LOOK);
+    assert_eq!(texts(&found)[..2], ["1 AI suggestion to look at", "#7 Faster"]);
+    assert!(found.corner.iter().any(|one| one.id == "ai:start"));
+    let shown = stage.ask(&mut tab, false, ("", "ai:found", "")).show.unwrap();
+    assert_eq!((shown.path.as_str(), &shown.commit), ("b.txt", &stage.commit));
+    let topics = stage.ask(&mut tab, false, ("ai:start", "", "")).choose.unwrap();
+    assert_eq!(topics.options.len(), 3);
+    let levels = stage.ask(&mut tab, false, (&topics.action, "", "bugs")).choose.unwrap();
+    assert_eq!(levels.item, "bugs");
+    let without = stage.ask(&mut stage.without("\"ai-review\""), false, LOOK);
+    assert!(texts(&without)[0] == "#7 Faster" && without.corner.iter().all(|one| one.id != "ai:start"));
 }

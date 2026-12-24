@@ -172,4 +172,8 @@
   （不用管理者權限；`SystemPolicyDocumentsFolder`、`…DesktopFolder`、`…DownloadsFolder` 三個名稱實測有效，找不到那個 App 時失敗）。
   是哪個 App 看環境變數 `__CFBundleIdentifier`。清掉之後真的跳出詢問這一步沒有自動測過，要人按。
 
+- 2026-12-25（claude 2.1.356，用本機假 API 測）：`--safe-mode` 不跑專案 `.claude/settings.json` 的 hook，但仍套用它的 `env`：
+  `ANTHROPIC_BASE_URL` 會把請求（連同登入）送到別處。加 `--setting-sources user` 就不讀專案設定。
+  所以在沒信任的內容裡跑 claude（別人的 MR、沒信任的資料夾）一律帶它，見 `actions/remark/ai`。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

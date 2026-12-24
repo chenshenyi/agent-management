@@ -18,7 +18,7 @@ use crate::actions::{Context, remote};
 use crate::gui::addons::tabs::changes::OPEN;
 use crate::gui::addons::tabs::directory;
 use crate::gui::addons::tabs::progress::{Shared, Told};
-use crate::gui::addons::tabs::review::{Next, Reviewer};
+use crate::gui::addons::tabs::review::{Next, Reviewer, button};
 use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_forge::Forge;
@@ -72,7 +72,7 @@ pub struct Host {
 impl Host {
     pub fn new(context: Context, forge: Forge) -> Self {
         Self {
-            reviewer: Reviewer::new(context.clone(), true),
+            reviewer: Reviewer::new(true),
             context,
             forge,
             cards: Cards::new(forge),
@@ -116,8 +116,9 @@ impl Host {
         let Ok(target) = Target::open(directory) else {
             return;
         };
+        let origin = target.into();
         let base = self.target_branch(directory);
-        match self.reviewer.act(&target, query, base.as_deref()) {
+        match self.reviewer.act(&self.context, &origin, query, base.as_deref()) {
             Some(Ok(Next { choose, open })) => {
                 response.choose = choose;
                 response.open = open;
@@ -125,8 +126,8 @@ impl Host {
             Some(Err(problem)) => response.message = problem.to_string(),
             None => {}
         }
-        response.rows.splice(0..0, self.reviewer.rows(&target));
-        response.corner.extend(base.and_then(|_| self.reviewer.toggle(&target)));
+        response.rows.splice(0..0, self.reviewer.rows(&self.context, &origin));
+        response.corner.extend(base.and_then(|_| button(&self.context, &origin)));
     }
 
     /// 點 MR 是在 App 裡看
