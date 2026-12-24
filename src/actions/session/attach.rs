@@ -3,6 +3,7 @@
 //! 才放開鎖，視窗那邊馬上就能接著用。
 
 use std::env;
+use std::io::{self, Write as _};
 use std::os::unix::process::CommandExt as _;
 use std::process::{Child, ExitStatus, Stdio};
 use std::sync::Arc;
@@ -22,6 +23,7 @@ use crate::model::session::{Exit, Mode, marks};
 use crate::system::claude::supports;
 use am_chat::transcripts;
 use am_chat::turns::{self, Ending};
+use am_core::locale::tr;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -61,6 +63,11 @@ impl Signals {
                 .map_err(|error| Problem::Fatal(trf!("Could not listen for signals: {error}", error)))?;
         }
         Ok(found)
+    }
+
+    /// 是我們這邊要它結束的，不是它自己結束
+    fn asked(&self) -> bool {
+        self.wanted.load(Ordering::Relaxed) || self.closed.load(Ordering::Relaxed)
     }
 
     /// 等 claude 結束；要它停時先請它收尾，等太久才強制
@@ -145,6 +152,13 @@ pub fn run(context: &Context, id: &str) -> Outcome {
     // 對話沒建起來（例：信任提示選了離開）就留著，下次開啟再帶一次
     if claude::conversation_exists(&context.local.home, &session.id) {
         context.store.set_pending(&session.id, None)?;
+    } else if prompt.is_some() && !signals.asked() {
+        // Claude Code 只叫人再跑一次 claude，那樣就離開這個 session 了
+        let kept = tr(
+            "The task was not sent, because Claude Code closed before the conversation started. It is kept: open this session in a terminal from Agent Management again and it is sent. If you were asked whether to trust the folder, choose Yes; the option selected at first is No.",
+        );
+        // 終端機可能已經不在了，寫不出去就算了
+        drop(writeln!(io::stderr(), "\n{kept}"));
     }
     // 只是打開看看就維持原本的結果；做了事就以終端機裡的為準
     let after = ending(context, &session.id);

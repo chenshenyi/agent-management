@@ -42,7 +42,7 @@ pub const PLUGINS: [Plugin; 46] = [
             "src/actions/session/queue.rs",
             "src/actions/session/carry.rs",
             "src/actions/session/trust.rs",
-            "src/gui/dialogs/trust.rs",
+            "src/gui/dialogs/trust/mod.rs",
             "ui/dialogs/conversation/trust.slint",
             "crates/features/chat/src/trust/mod.rs",
             "crates/features/chat/src/trust/edit.rs",

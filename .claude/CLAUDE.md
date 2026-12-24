@@ -162,4 +162,7 @@
   subagent 的那個 `.output` 是 symlink，指到 `~/.claude/projects/<工作目錄>/<session id>/subagents/agent-<任務>.jsonl`（每一則都是 `isSidechain: true`）。
   subagent 自己丟到背景的指令放在哪裡沒有量到。
 
+- 2026-12-24（claude 2.1.356，暫存的 HOME）：互動模式的信任提示預設停在「No, exit」，直接按 Enter 就結束，不建立對話；
+  選「Yes」後照常開始，並送出命令列帶的第一句話。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

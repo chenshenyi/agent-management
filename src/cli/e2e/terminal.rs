@@ -13,7 +13,7 @@ use tempfile::TempDir;
 
 use super::end_to_end::{command, json, run};
 
-/// 互動時：第一句話是 `work` 就停在做到一半，`done` 就回覆完等著，沒有就什麼都不寫。
+/// 互動時：第一句話是 `work` 就停在做到一半，`done` 就回覆完等著，`leave` 就像在信任提示選了離開，沒有就什麼都不寫。
 /// 收到 HUP 或 TERM 後過一下才結束，跟真的一樣
 const CLAUDE: &str = r#"#!/bin/sh
 case "$1" in agents) echo '[]'; exit 0;; --help|--version) exit 0;; esac
@@ -29,7 +29,7 @@ reply() { printf '{"type":"assistant","message":{"stop_reason":"end_turn","conte
 if [ -n "$print" ]; then ask "$(cat)"; reply; echo '{"type":"result","is_error":false,"result":"ok"}'; exit 0; fi
 trap 'sleep 0.4; rm -f "$log.alive"; exit 0' HUP TERM
 touch "$log.alive"
-case "$last" in work) ask work;; done) ask "done"; reply;; esac
+case "$last" in work) ask work;; done) ask "done"; reply;; leave) rm -f "$log.alive"; exit 0;; esac
 while :; do sleep 0.05; done
 "#;
 
@@ -115,6 +115,37 @@ fn closing_the_window_leaves_the_session_ready() {
         stage.send();
         attach.wait().unwrap();
     }
+}
+
+/// 在 Claude Code 的信任提示按了 Enter（預設是離開）：說清楚任務還在，下次開終端機再帶一次。本來就沒有任務的不說
+#[test]
+fn leaving_before_the_conversation_starts_keeps_the_task_and_says_so() {
+    let stage = Stage::new();
+    let attach = || {
+        let output = command(stage.root.path()).args(["attach", &stage.id]).stdin(Stdio::null()).output().unwrap();
+        assert!(output.status.success());
+        String::from_utf8_lossy(&output.stderr).into_owned()
+    };
+    fs::write(stage.pending(), "leave").unwrap();
+    for _ in 0..2 {
+        let said = attach();
+        assert!(said.contains("The task was not sent"), "{said}");
+        assert_eq!(fs::read_to_string(stage.pending()).unwrap(), "leave");
+    }
+    // 視窗關掉、從這裡結束的不是它自己離開，不說
+    fs::write(stage.pending(), "wait").unwrap();
+    let mut open = command(stage.root.path());
+    let open = open.args(["attach", &stage.id]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    let child = open.spawn().unwrap();
+    for _ in 0..200 {
+        if stage.alive().exists() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert!(run(stage.root.path(), &["stop", &stage.id]).status.success());
+    let ended = child.wait_with_output().unwrap();
+    assert!(!String::from_utf8_lossy(&ended.stderr).contains("The task was not sent"));
 }
 
 #[test]

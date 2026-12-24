@@ -116,7 +116,7 @@ fn remove_root(gui: &Gui) {
     }
 }
 
-/// 開新 session；`terminal` 為真直接開終端機，否則交給背景（資料夾沒信任過就先問）
+/// 開新 session；`terminal` 為真直接開終端機，否則交給背景。資料夾沒信任過就先問，只建立的不問
 pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
     let path = match selected_directory(gui) {
         Ok(path) => path,
@@ -125,9 +125,9 @@ pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
     let (title, prompt) = (title.to_owned(), prompt.to_owned());
     let parent = gui.selected.borrow().clone();
     let files = gui.attachments.borrow().clone();
-    let (headless, directory) = (!terminal && !prompt.trim().is_empty(), path.clone());
+    let (starting, directory) = (terminal || !prompt.trim().is_empty(), path.clone());
     let wanted = move |context: &Context| {
-        let question = headless.then(|| session::trust::before_starting(context, &directory)).flatten()?;
+        let question = starting.then(|| session::trust::before_starting(context, &directory)).flatten()?;
         Some((directory, question, String::new()))
     };
     let work = move |context: &Context| {
@@ -398,7 +398,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     on!(window, gui, on_open_terminal, |target| inspector::open_terminal(&target));
     on!(window, gui, on_set_parent, |target, index| set_parent(&target, index));
     on!(window, gui, on_open, |target| {
-        with_session(&target, tr("Opening…"), |context, one| open::open(context, one, true), |_, ()| ());
+        dialogs::trust::open_terminal(&target);
     });
     on!(window, gui, on_stop, |target| {
         with_session(&target, tr("Stopping…"), open::stop, |_, ()| ());
