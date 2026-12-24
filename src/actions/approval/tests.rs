@@ -122,6 +122,6 @@ fn the_user_can_reword_an_item_and_send_it_back() {
     let done = finish(&context, &begin(&context, &accepted.id).unwrap()).unwrap();
     assert_eq!((done.state, done.note.as_str()), (State::Done, "Accepted"));
     let gone = add(&context, &directory, "proposal:plan", written("a", "b"), None).unwrap();
-    assert!(reject(&context, &gone.id, "先不要").unwrap().contains("gone"));
+    assert!(reject(&context, &gone.id, "先不要").unwrap().contains("No session proposed it"));
     assert_eq!(get(&context, &gone.id).unwrap().note, "先不要");
 }

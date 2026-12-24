@@ -12,7 +12,8 @@
 | 右側欄 | 文件、搜尋；在 git repo 裡還有 Git、GitHub 或 GitLab（照 remote）、改動（選到 session，或打開了 MR 時） | [review](review.md) |
 | 右側欄 | 待辦、快速指令、佇列（吃資源的指令排隊） | [tasks](tasks.md) |
 | 右側欄的「記憶」 | agent 會讀到的 `CLAUDE.md`、rules 與 Claude Code 記住的 | [claude-code](claude-code.md#claudemd-與記憶) |
-| 右側欄 | 核可 | [approvals](approvals.md) |
+| 右側欄 | 核可、驗收、排入實機驗收 | [approvals](approvals.md) |
+| 右側欄的「裝置」（iOS、Android 專案） | 每個 worktree 的模擬器：開機、安裝、截圖、叫出視窗 | [workspaces](workspaces.md#模擬器) |
 | 標題列的地球按鈕、右側欄「書籤」 | 中間區的網頁、每個資料夾的書籤、匯入 Safari 的 cookie | [web](web.md) |
 | 底部狀態列 | 左邊是額度，右邊是不休眠與 CPU | [usage](usage.md) |
 | 設定 | 全域與各資料夾的設定、信任、檔案位置 | [settings](settings.md) |
@@ -20,8 +21,8 @@
 | 設定的 Extensions | 核心 extension、Git 倉庫、語法上色、主題、語系（換語言）、市集 | [extensions](extensions.md) |
 
 右側欄對應的是選到的資料夾、repo、worktree，或 session 的工作目錄；拖左邊緣調整寬度，下次開啟照舊。
-只列選到的資料夾用得到的分頁：不是 git repo 就沒有 Git、GitHub、GitLab、改動。原本開著的分頁在這裡沒有時先顯示別的，回到有的資料夾會自己換回來。
-分頁列只露出常用的：文件、搜尋、Git、GitHub／GitLab、待辦、核可，還有自己裝的。其他（快速指令、佇列、書籤、記憶、改動）收在右邊的「⋯」，點了就打開；正在看的會暫時接在分頁列最後，切走就收回去。
+只列選到的資料夾用得到的分頁：不是 git repo 就沒有 Git、GitHub、GitLab、改動；不是 iOS、Android 專案或沒有模擬器工具就沒有裝置。原本開著的分頁在這裡沒有時先顯示別的，回到有的資料夾會自己換回來。
+分頁列只露出常用的：文件、搜尋、Git、GitHub／GitLab、待辦、核可、裝置，還有自己裝的。其他（快速指令、佇列、書籤、記憶、改動）收在右邊的「⋯」，點了就打開；正在看的會暫時接在分頁列最後，切走就收回去。
 要換成自己常用的，按「⋯」→「選擇要露出哪些…」勾選，下次開啟照舊；清單只有選到的地方用得到的分頁。收起來的核可有事等你時，「⋯」上有紅點。
 順序用拖的改：左右拖一個分頁，藍線是放開會落下的地方；不方便拖就按右鍵選「往左移」「往右移」，「恢復預設順序」也在那裡。下次開啟照舊，這個資料夾用不到的分頁、移除又裝回來的 extension 都會留著自己的位置。
 收在「⋯」裡的要先露出來才能拖；命令列 `ui tab-order` 兩種都能移。

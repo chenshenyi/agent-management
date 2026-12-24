@@ -267,6 +267,8 @@ export global Theme {
     // 程式碼（檔案畫面、回覆裡的程式碼區塊）
     out property <length> font-code: 12px;
     out property <length> indent: 16px;
+    // 卡片上附圖的高度
+    out property <length> thumbnail: 160px;
     // plugin 給的語意色對應到的顏色
     public pure function tone(name: string) -> color {
         return name == "success" ? Theme.success

@@ -17,7 +17,7 @@
 `since` 是開始列在這裡的時間，消失過再出現會換新的；`handled` 是在這裡處理過的，網站的搜尋還沒更新時不再列出來，留一天。
 
 `state` 另有不屬於單一 session 的：`window.json`（版面；`tabs` 是使用者改過的分頁 → 要不要露在外面，沒列的照預設；`tab_order` 是移動過之後全部分頁的順序，含當時看不到的與之後移除的，空的照預設）、`search.json`（搜尋分頁的條件：搜尋字、regex、大小寫、取代、進階、結果樹狀）、`window.lock`、`panel/`（給視窗的命令）、
-`workspace.lock`、`quota.json`（最近一次查到的訂閱額度與查詢時間）、`migrated`（舊資料搬過的記號）、
+`workspace.lock`、`devices.json`、`devices.lock`、`devices/`、`quota.json`（最近一次查到的訂閱額度與查詢時間）、`migrated`（舊資料搬過的記號）、
 `attention.since`（空檔案，第一次用待處理總覽的時間；更早結束的不算「還沒看」）。
 
 | 檔案 | 內容 |
@@ -138,20 +138,33 @@
 
 ## approvals.json
 
-`data` 底下的 `approvals.json`（版本 2），讀寫時持有 `state` 底下的 `approvals.lock`。`items` 是陣列，新的在後面：
+`data` 底下的 `approvals.json`（版本 3），讀寫時持有 `state` 底下的 `approvals.lock`。`items` 是陣列，新的在後面：
 
 | 鍵 | 內容 |
 |---|---|
 | `id`、`kind` | 8 個字元的代號、分類（`github:pr`，全部在 `model/approval/kind.rs`） |
 | `directory`、`repository` | 提出時的資料夾（送出時在這裡執行）；它是放在別處的 worktree 時，主要 repo 的位置 |
 | `session` | 提出它的 session（啟動 claude 時的環境變數 `AGENT_MANAGEMENT_SESSION`） |
-| `content` | `title`、`body`、`target`、`branch`、`base`、`commit`、`project`、`issue_type`、`status`、`file`、`line`、`draft`、`squash`；用不到的省略。整份 review（`github:submit-review`，版本 2 起）另有 `verdict`（`comment`、`approve`、`request-changes`）、`repository`（`github.com/<owner>/<repo>`）與 `comments`：`[{path, line, start, removed, body}]`，`line` 是最後一行、`start` 是一段的第一行，`commit` 是看過的那一版 |
+| `content` | `title`、`body`、`target`、`branch`、`base`、`commit`、`project`、`issue_type`、`status`、`file`、`line`、`draft`、`squash`；用不到的省略。整份 review（`github:submit-review`，版本 2 起）另有 `verdict`（`comment`、`approve`、`request-changes`）、`repository`（`github.com/<owner>/<repo>`）與 `comments`：`[{path, line, start, removed, body}]`，`line` 是最後一行、`start` 是一段的第一行，`commit` 是看過的那一版。驗收（`acceptance:*`，版本 3 起）可以有 `images`（檔名，檔案在 `data` 底下的 `approval-images/<id>/`，旁邊是卡片畫的縮圖 `*.thumbnail.png`）。`acceptance:ios`、`acceptance:android` 的 `target` 是「在裝置上打開」要啟動的 App 代號或網址；`acceptance:real-device` 的 `target` 是在實機上怎麼打開（一行，必填） |
 | `state` | `pending` → `sending` → `done` 或 `failed`（可以再試）；`rejected` |
 | `created`、`changed` | 提出、最後一次換狀態的時間（Unix 秒） |
 | `note`、`url` | 結果、失敗或退回的原因；送出後的網址 |
 
 核可時在鎖裡先改成 `sending` 才送出，兩邊同時按也只送一次。停在 `sending` 超過 15 分鐘當作 `failed`（送的行程已經不在）。
-處理過的（`done`、`rejected`）只留最近 200 項。
+處理過的（`done`、`rejected`）只留最近 200 項。項目從清單拿掉（移除、清除、超過上限）時，它的圖片一起刪。版本 2 的檔案照常讀。
+
+## devices.json
+
+`state` 底下的 `devices.json`（版本 1），讀寫時持有 `state` 底下的 `devices.lock`。`claims` 是陣列：哪個 worktree 用哪台模擬器，每個 worktree 每個平台一台。
+
+| 鍵 | 內容 |
+|---|---|
+| `worktree` | repo 或 worktree 的根目錄（不在 repo 裡是資料夾）。資料夾不在了的，那台可以給別人用 |
+| `platform`、`device` | `ios`／`android`；iOS 的 UDID、Android 的 AVD 名稱 |
+| `started` | 本程式開的機，只有這種才會由本程式關；看到它關著就改成 `false` |
+| `port` | 本程式開 Android 模擬器時給它的連接埠，關著時省略 |
+
+開機中的那台另外持有 `state` 底下 `devices/<平台>-<代號>.lock`，模擬器的輸出在旁邊的 `.log`。截圖存在 `cache` 底下的 `screenshots/`。
 
 ## comments.json
 

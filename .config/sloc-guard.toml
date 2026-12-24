@@ -32,3 +32,10 @@ scope = "../ui/icons"
 max_files = 56
 warn_files_at = 40
 reason = "圖示是同一類的平行素材"
+
+# 一個 crate 一個功能，彼此平行；再分一層要改每個 Cargo.toml 的路徑
+[[structure.rules]]
+scope = "../crates/features"
+max_dirs = 14
+warn_dirs_at = 12
+reason = "一個功能一個 crate，彼此平行"

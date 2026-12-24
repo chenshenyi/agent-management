@@ -164,7 +164,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{TabSpot, arranged, landing, relocated, step};
+    use super::{BUILTIN_TABS, TabSpot, arranged, landing, relocated, step};
 
     fn names(list: &str) -> Vec<String> {
         list.split_whitespace().map(str::to_owned).collect()
@@ -236,6 +236,16 @@ mod tests {
         for (name, over, half, expected) in cases {
             assert_eq!(landing(&front, name, over, half), expected, "{name} on {over}, {half}");
         }
+    }
+
+    /// 「裝置」出現之前存下的順序：它接在預設的前一個（「改動」）後面，不跑到別的地方
+    #[test]
+    fn the_devices_tab_joins_an_order_saved_without_it() {
+        let saved = names("approval files search git github gitlab todo quick heavy bookmarks memory snapshots");
+        let found = arranged(&saved, &BUILTIN_TABS, &names("notes"));
+        assert_eq!(found, [saved, names("devices notes")].concat());
+        let moved = relocated(found, "devices", &before("approval"));
+        assert_eq!(moved.first().map(String::as_str), Some("devices"));
     }
 
     /// 不是 git repo 時看不到 Git 與 GitHub：移動別的分頁，它們的位置還在

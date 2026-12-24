@@ -2,7 +2,9 @@
 
 use std::path::Path;
 
+use super::acceptance::{check_device_target, checked_images};
 use super::refused;
+use crate::actions::worktree::device::card_platform;
 use crate::model::approval::kind::{self, Kind, Need};
 use crate::model::approval::{Content, Verdict};
 use am_core::locale::tr;
@@ -56,6 +58,8 @@ pub fn check_need(directory: &Path, name: &str, need: Need, content: &mut Conten
             // GitHub 規定這兩種一定要有總評
             Some(_) => given(&content.body, tr("Content is required (--body or --body-file)")),
         },
+        Need::HowToOpen if content.target.lines().count() == 1 => Ok(()),
+        Need::HowToOpen => refused(tr("Say how to open it on the device, in one line (--target)")),
         Need::Tag => {
             if content.target.is_empty() || !am_git::valid_name(directory, &content.target) {
                 return refused(tr("A tag is required (--target, e.g. v1.2.0)"));
@@ -97,7 +101,10 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
     let inline = name == "github:review" && !content.file.is_empty();
     let opens = matches!(name, "github:pr" | "gitlab:mr");
     Content {
-        target: keep(has(Need::Target) || has(Need::Tag), content.target),
+        target: keep(
+            has(Need::Target) || has(Need::Tag) || has(Need::HowToOpen) || card_platform(name).is_some(),
+            content.target,
+        ),
         branch: keep(has(Need::Branch), content.branch),
         base: keep(opens, content.base),
         commit: keep(inline || has(Need::Commit) || has(Need::Branch) || has(Need::Tag), content.commit),
@@ -113,6 +120,7 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
         verdict: content.verdict.filter(|_| has(Need::Verdict)),
         comments: if has(Need::Verdict) { content.comments } else { Vec::new() },
         repository: keep(has(Need::Verdict), content.repository),
+        images: content.images,
     }
 }
 
@@ -138,6 +146,7 @@ pub fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Co
         *text = text.trim().to_owned();
     }
     check_text(&content)?;
+    content.images = checked_images(name, &content.images)?;
     if matches!(service.id, "github" | "gitlab" | "git") && am_git::toplevel(directory).is_none() {
         return refused(trf!("{directory} is not in a git repo", directory = directory.display()));
     }
@@ -145,6 +154,7 @@ pub fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Co
     for need in wanted.needs {
         check_need(directory, name, *need, &mut content)?;
     }
+    check_device_target(name, &content.target)?;
     if !content.base.is_empty() && !am_git::valid_name(directory, &content.base) {
         return refused(trf!("“{base}” is not a branch name (--base)", base = content.base));
     }

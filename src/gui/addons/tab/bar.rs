@@ -41,6 +41,7 @@ impl Offer {
             "memory" => tr_in("tab", "Memory"),
             "approval" => tr_in("tab", "Approvals"),
             "snapshots" => tr("Changes"),
+            "devices" => tr("Devices"),
             other => other,
         };
         Self { id: id.to_owned(), title: title.to_owned(), replaces: None }
@@ -131,7 +132,7 @@ mod tests {
     fn only_the_common_tabs_are_in_front_unless_chosen_otherwise() {
         let offers = BUILTIN_TABS.map(Offer::builtin);
         let usual = ids(&offers, &[], "files");
-        assert_eq!(usual.0, ["files", "search", "git", "github", "gitlab", "todo", "approval"]);
+        assert_eq!(usual.0, ["files", "search", "git", "github", "gitlab", "todo", "approval", "devices"]);
         assert_eq!(usual.1, ["quick", "heavy", "bookmarks", "memory", "snapshots"]);
 
         // 正在看的收著的分頁接在最後，離開後收回去
@@ -141,7 +142,7 @@ mod tests {
 
         // 選了露出來的照原本的順序
         let chosen = ids(&offers, &[("quick", true), ("files", false)], "git");
-        assert_eq!(chosen.0, ["search", "git", "github", "gitlab", "todo", "quick", "approval"]);
+        assert_eq!(chosen.0, ["search", "git", "github", "gitlab", "todo", "quick", "approval", "devices"]);
         assert_eq!(chosen.1, ["files", "heavy", "bookmarks", "memory", "snapshots"]);
 
         let hidden: Vec<_> = BUILTIN_TABS.iter().map(|&one| (one, false)).collect();

@@ -3,6 +3,7 @@
 pub mod claude;
 pub mod marks;
 pub mod queue;
+mod skills;
 pub mod store;
 
 use std::ops::Not;

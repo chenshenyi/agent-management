@@ -87,6 +87,41 @@ export component EntryCard inherits Rectangle {
                         }
                     }
                 }
+                if root.entry.images.length > 0: Rectangle {
+                    // 最多三欄，多的換列：寬窄不同的圖才不會互相擠成細條
+                    property <int> columns: min(3, root.entry.images.length);
+                    property <length> cell: (self.width - (self.columns - 1) * 6px) / self.columns;
+                    height: ceil(root.entry.images.length / self.columns) * (Theme.thumbnail + 6px) - 6px;
+                    for picture[index] in root.entry.images: Rectangle {
+                        x: mod(index, parent.columns) * (parent.cell + 6px);
+                        y: floor(index / parent.columns) * (Theme.thumbnail + 6px);
+                        width: min(parent.cell, Theme.thumbnail * picture.width / max(1, picture.height));
+                        height: Theme.thumbnail;
+                        accessible-role: button;
+                        accessible-label: @tr("Open image {}", index + 1);
+                        accessible-action-default => { Inspector.external-act(root.entry.id, "image:" + index); }
+                        Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: picture;
+                            image-fit: contain;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Inspector.external-act(root.entry.id, "image:" + index); }
+                        }
+                    }
+                }
+                if root.entry.aside.length > 0: HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    for button in root.entry.aside: ActionButton {
+                        text: button.title;
+                        enabled: !button.disabled;
+                        height: 28px;
+                        clicked => { Inspector.external-act(root.entry.id, button.id); }
+                    }
+                }
                 if root.entry.status != "": HorizontalLayout {
                     spacing: 6px;
                     if root.entry.spin: VerticalLayout {

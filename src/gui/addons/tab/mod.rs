@@ -24,11 +24,12 @@ use super::super::{Gui, inspector};
 use super::{Done, host, installed, rows};
 use crate::model::panel::TabRow;
 use am_core::locale::tr;
+use am_device::Platform;
 use am_forge::Forge;
 use am_plugin::{Method, Query, Response};
 pub use bar::Choices;
 use bar::set_front;
-pub use place::{choose, follow_reviews, found_hosts, jump, look_up, relabel, settle};
+pub use place::{choose, follow_reviews, found_devices, found_hosts, jump, look_up, relabel, settle};
 
 /// 打字停多久才問
 const TYPING: Duration = Duration::from_millis(250);
@@ -74,6 +75,8 @@ pub struct State {
     pub order: RefCell<Vec<String>>,
     /// 查過的 repo（根目錄）的 remote 在哪幾家
     hosts: RefCell<BTreeMap<PathBuf, Vec<Forge>>>,
+    /// 查過的資料夾能用哪些裝置
+    devices: RefCell<BTreeMap<PathBuf, Vec<Platform>>>,
     /// 最近一次查好的；下一個 repo 還沒查好時先照它
     last_hosts: RefCell<Vec<Forge>>,
 }

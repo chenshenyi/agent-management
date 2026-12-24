@@ -31,7 +31,7 @@ include!("tabs.rs");
 // 對話頁上的
 include!("conversation.rs");
 
-pub const PLUGINS: [Plugin; 43] = [
+pub const PLUGINS: [Plugin; 46] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -49,6 +49,7 @@ pub const PLUGINS: [Plugin; 43] = [
             "crates/features/chat/src/trust/runs.rs",
             "src/gui/main/queue.rs",
             "src/model/session/claude.rs",
+            "src/model/session/skills.rs",
             "src/actions/session/approval.rs",
             "crates/features/chat/src/approval.rs",
             "crates/features/chat/src/transcripts.rs",
@@ -262,6 +263,9 @@ pub const PLUGINS: [Plugin; 43] = [
     WEBVIEW,
     SAFARI_COOKIES,
     APPROVAL,
+    ACCEPTANCE,
+    IOS_SIMULATOR,
+    ANDROID_EMULATOR,
     GITHUB,
     GITLAB,
     plugin(

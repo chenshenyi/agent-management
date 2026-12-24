@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 
 use super::Session;
+use super::skills::{ACCEPTANCE_SKILL, APPROVAL_SKILL, DEVICE_SKILL};
 use crate::system::config::Claude;
 use am_chat::approval::PLAN_TOOL;
 use am_core::locale::{Msg, fixed, msg, tr};
@@ -142,8 +143,8 @@ fn common(config: &Claude, stable_prompt: bool) -> Vec<String> {
 /// 載入外掛資料夾的旗標；舊版 Claude Code 沒有，用之前要確認（`system::claude::supports`）
 pub const PLUGIN_FLAG: &str = "--plugin-dir";
 /// 本程式給每個啟動的 claude 帶的外掛（只在那一次啟動生效，不寫進 `~/.claude`）：相對路徑與內容。內容裡的 `{CLI}` 換成命令列的路徑，`{ABOUT}` 是說明。
-/// 最前面是它屬於哪個 plugin（空的是一定要有）
-pub const PLUGIN_FILES: [(&str, &str, Msg); 4] = [
+/// 最前面是它屬於哪個 plugin（空的是一定要有；空白隔開的是有任一個在用就要）
+pub const PLUGIN_FILES: [(&str, &str, Msg); 6] = [
     (
         "",
         ".claude-plugin/plugin.json",
@@ -185,47 +186,10 @@ To-dos are a list that belongs to a folder. The user sees them on the To-do tab 
 "#),
     ),
     ("approval", "skills/approval/SKILL.md", APPROVAL_SKILL),
+    ("acceptance", "skills/acceptance/SKILL.md", ACCEPTANCE_SKILL),
     ("heavy", "skills/heavy/SKILL.md", HEAVY_SKILL),
+    ("ios-simulator android-emulator", "skills/device/SKILL.md", DEVICE_SKILL),
 ];
-
-const APPROVAL_SKILL: Msg = msg(r"---
-name: approval
-description: Hand anything that goes out or is hard to take back to the user for approval first: pushing branches, opening PRs/MRs, leaving review or ordinary comments, approving, merging, closing, opening issues, publishing releases, creating, commenting on or moving Jira issues, asking the user to test something, and proposing features or plans. Unless the user clearly told you to do it directly, use this instead of running git push, gh, glab or acli yourself.
----
-
-# Approvals
-
-What you propose becomes a card on the Approvals tab in Agent Management. Once the user approves it, Agent Management sends it exactly as written on the card. You do not have to, and must not, send it yourself.
-
-`{CLI}` below is the command line of Agent Management; copy it exactly as written. Run it in this session's working folder and do not `cd` elsewhere first.
-
-## Commands
-
-- Propose: `{CLI} approval add <category> --title 'title' --body 'content'` (the content can have several lines; you can also write it to a file and use `--body-file <path>`)
-- See what was proposed: `{CLI} approval list` (add `--all` to include handled ones), `{CLI} approval show <id>`
-- All categories: `{CLI} approval kinds`
-
-## What each category needs
-
-- `github:pr`, `gitlab:mr`: `--title`, the description as content, `[--base <branch>] [--branch <branch>] [--draft]`. Commit first; approving pushes the commit from the moment you proposed it and then opens the PR/MR
-- `git:push`: `[--branch <branch>]`, only pushes
-- `github:pr-comment`, `github:review`, `github:approve`, `github:request-changes`, `github:pr-close`, `github:issue-comment`, `github:issue-close`: `--target <number>` and content. To leave a `github:review` on a line, add `--file <path> --line <line> --commit <latest commit of the PR>`
-- `github:submit-review`: a whole review in one go: `--target <number> --verdict comment|approve|request-changes --commit <latest commit of the PR>` and the summary as content
-- `github:merge`, `gitlab:merge`: `--target <number> --commit <latest commit you reviewed> [--squash]` (on GitHub, find it with `gh pr view <number> --json headRefOid`)
-- `gitlab:mr-comment`, `gitlab:approve`, `gitlab:mr-close`, `gitlab:issue-comment`, `gitlab:issue-close`: `--target <number>`; comments need content
-- `github:issue`, `gitlab:issue`: title and content; `github:release`: `--target <tag> --title --body`
-- `jira:issue`: `--project <key> --type <type> --title --body`; `jira:comment`: `--target <issue key> --body`; `jira:transition`: `--target <issue key> --status <status>`
-- `acceptance:android|ios|web|desktop|other`: ask the user to test something. Explain how to open it, which steps to follow and what to expect
-- `proposal:feature|improvement|plan`: ask whether something should be done. Once approved, it is handed to you to start on
-
-## Rules
-
-- Run `list` before proposing, and do not propose the same thing twice. One thing per card.
-- The content is sent in full as written. Use a language the reader understands, and leave out passwords, keys, personal data and local paths.
-- Do not approve, send back or edit cards for the user, and do not send something another way because it was not approved.
-- When something is sent back you are told why; fix it and propose it again as a new card.
-- Say in your last reply what you proposed and that it is waiting for the user's approval.
-");
 
 /// 以前的版本寫進外掛資料夾、現在沒有了的技能
 pub const RETIRED_SKILL: &str = "skills/pueue";

@@ -1,34 +1,29 @@
 //! 內建的核可分頁：agent 提出的事各一張卡片，核可、退回、改字都在上面；動作呼叫 `actions::approval`（命令列同一組）。
 
+mod card;
 mod filter;
+mod form;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::mem;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use crate::actions::worktree::device::{self, card_platform};
 use crate::actions::{Context, approval, inspect};
-use crate::model::approval::{Item, State, kind};
-use crate::system::clock;
+use crate::model::approval::{Item, kind};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
-use am_plugin::{Action, Confirm, Field, Method, Plugin, Query, Response, TabRow};
+use am_plugin::{Action, Confirm, Method, Plugin, Query, Response, TabRow};
+use card::Extras;
 use filter::Filter;
+use form::Form;
 
 const INTERVAL: Duration = Duration::from_secs(5);
-/// 收著的卡片最多顯示內容的幾行、幾個字
-const PREVIEW_LINES: usize = 8;
-const PREVIEW_CHARS: usize = 400;
-
-/// 開著的表單
-enum Form {
-    Edit { id: String, title: String, body: String },
-    Reject { id: String, title: String, reason: String },
-}
-
 pub struct Approvals {
     context: Context,
     filter: Filter,
@@ -39,86 +34,12 @@ pub struct Approvals {
     folded: BTreeSet<PathBuf>,
     /// 背景正在送出幾個
     sending: Arc<AtomicUsize>,
+    /// 背景正在裝置上打開幾個，與最後一次失敗的原因
+    opening: Arc<Mutex<(usize, String)>>,
 }
 
 fn button(id: &str, title: &str) -> Action {
     Action { id: id.to_owned(), title: title.to_owned(), ..Action::default() }
-}
-
-/// 收著時的內容，與「看全文」上的字（放得下就沒有）
-fn preview(body: &str) -> (String, String) {
-    let lines = body.lines().count();
-    let mut text: String = body.lines().take(PREVIEW_LINES).collect::<Vec<_>>().join("\n");
-    let long = text.chars().count() > PREVIEW_CHARS;
-    if long {
-        text = text.chars().take(PREVIEW_CHARS).collect();
-    }
-    if !long && lines <= PREVIEW_LINES {
-        return (text, String::new());
-    }
-    (
-        format!("{}…", text.trim_end()),
-        trf!("Show everything ({lines} lines, {chars} characters)", lines, chars = body.chars().count()),
-    )
-}
-
-const fn tone(state: State) -> &'static str {
-    match state {
-        State::Pending => "",
-        State::Sending => "accent",
-        State::Done => "success",
-        State::Failed => "danger",
-        State::Rejected => "muted",
-    }
-}
-
-fn card(item: &Item, expanded: bool, depth: u32) -> TabRow {
-    // 整份 review 連同留在程式碼上的每一則
-    let whole = item.content.whole();
-    let (short, more) = preview(&whole);
-    let (body, more) = match (more.is_empty(), expanded) {
-        (false, true) => (whole, tr("Show less").to_owned()),
-        _ => (short, more),
-    };
-    let status = match (item.state, item.note.is_empty()) {
-        (State::Pending, _) => String::new(),
-        (state, true) => state.label().to_owned(),
-        (state, false) => trf!("{state}: {note}", state = state.label(), note = item.note),
-    };
-    let mut buttons = Vec::new();
-    let mut menu = Vec::new();
-    if item.state.waiting() {
-        let title = if item.state == State::Failed { tr("Try again") } else { tr("Approve") };
-        buttons.push(Action { checked: true, ..button("approve", title) });
-        buttons.push(button("reject", tr("Send back…")));
-        // 只推送、核准之類的沒有字可以改
-        if !item.content.title.is_empty() || !item.content.body.is_empty() {
-            buttons.push(button("edit", tr("Edit…")));
-        }
-    }
-    if !item.url.is_empty() {
-        buttons.push(button("open", tr("View on the web")));
-    }
-    if item.state != State::Sending {
-        menu.push(button("remove", tr("Remove from the list")));
-    }
-    TabRow {
-        id: item.id.clone(),
-        text: item.content.title.clone(),
-        detail: clock::clock(item.created),
-        depth,
-        card: true,
-        label: approval::label(&item.kind),
-        meta: approval::facts(item),
-        body,
-        more,
-        status,
-        spin: item.state == State::Sending,
-        tone: tone(item.state).to_owned(),
-        buttons,
-        menu,
-        ..TabRow::default()
-    }
 }
 
 /// 資料夾那一列的名稱：底下的寫相對路徑，別處的 worktree 前面加 repo 名稱
@@ -140,6 +61,7 @@ impl Approvals {
             expanded: BTreeSet::new(),
             folded: BTreeSet::new(),
             sending: Arc::default(),
+            opening: Arc::default(),
         }
     }
 
@@ -154,6 +76,25 @@ impl Approvals {
             sending.fetch_sub(1, Ordering::AcqRel);
         }));
         Ok(())
+    }
+
+    /// 開機要好一陣子，在另一個執行緒做
+    fn open_device(&self, id: &str) {
+        let (context, shared, id) = (self.context.clone(), Arc::clone(&self.opening), id.to_owned());
+        shared.lock().unwrap_or_else(PoisonError::into_inner).0 += 1;
+        drop(thread::spawn(move || {
+            let failed = device::open_card(&context, &id).err().map(|problem| problem.to_string());
+            let mut opening = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            opening.0 = opening.0.saturating_sub(1);
+            opening.1 = failed.unwrap_or_default();
+        }));
+    }
+
+    /// 打開附圖的原圖；`action` 是 `image:<第幾張，從 0 起>`
+    fn open_image(&self, id: &str, action: &str) -> Outcome {
+        let images = self.context.approvals.images(&approval::get(&self.context, id)?);
+        let number = action.strip_prefix(card::IMAGE).and_then(|one| one.parse::<usize>().ok());
+        number.and_then(|one| images.get(one)).map_or(Ok(()), |file| inspect::open_file(&self.context, file))
     }
 
     /// 難以收回的再問一次；其他的直接送出
@@ -174,14 +115,8 @@ impl Approvals {
     }
 
     fn submit(&mut self) -> Outcome<String> {
-        let message = match &self.form {
-            None => return Ok(String::new()),
-            Some(Form::Edit { id, title, body }) => {
-                approval::edit(&self.context, id, Some(title), Some(body))?;
-                String::new()
-            }
-            Some(Form::Reject { id, reason, .. }) => approval::reject(&self.context, id, reason)?,
-        };
+        let Some(form) = &self.form else { return Ok(String::new()) };
+        let message = form.submit(&self.context)?;
         self.form = None;
         Ok(message)
     }
@@ -197,16 +132,23 @@ impl Approvals {
             Some("approve") => confirm = self.ask(item)?,
             Some("confirm-approve") => self.approve(item)?,
             Some("edit") => {
-                let Item { id, content, .. } = approval::get(&self.context, item)?;
-                self.form = Some(Form::Edit { id, title: content.title, body: content.body });
+                let Item { id, kind, content, .. } = approval::get(&self.context, item)?;
+                let acceptance = approval::is_acceptance(&kind);
+                self.form = Some(Form::Edit { id, title: content.title, body: content.body, acceptance });
             }
             Some("reject") => {
-                let Item { id, content, .. } = approval::get(&self.context, item)?;
-                self.form = Some(Form::Reject { id, title: content.title, reason: String::new() });
+                let Item { id, content, session, .. } = approval::get(&self.context, item)?;
+                let proposed = session.is_some();
+                self.form = Some(Form::Reject { id, title: content.title, reason: String::new(), proposed });
+            }
+            Some("queue") => {
+                let (title, body, how) = Default::default();
+                self.form = Some(Form::Queue { directory: directory.to_path_buf(), title, body, how });
             }
             Some("cancel") => self.form = None,
             Some("submit-form") => message = self.submit()?,
             Some("open") => inspect::open_url(&approval::get(&self.context, item)?.url)?,
+            Some("device") => self.open_device(item),
             Some("remove") => approval::remove(&self.context, item)?,
             Some("clear") => {
                 message = trn!(
@@ -214,10 +156,14 @@ impl Approvals {
                     "Cleared {cleared} item" | "Cleared {cleared} items"
                 );
             }
+            Some(other) if other.starts_with(card::IMAGE) => self.open_image(item, other)?,
             Some(other) => {
                 let typed = other.split_once(':').filter(|(verb, _)| matches!(*verb, "set" | "submit"));
                 if let Some((_, field)) = typed {
-                    self.fill(field, query.input.clone().unwrap_or_default());
+                    // 表單關掉之後才到的輸入沒有地方放，不是錯誤
+                    if let Some(form) = &mut self.form {
+                        form.fill(field, query.input.clone().unwrap_or_default());
+                    }
                 } else if !self.filter.toggle(other) {
                     return Err(Problem::Refused(trf!("Unknown action: {other}", other)));
                 }
@@ -237,58 +183,19 @@ impl Approvals {
         }
     }
 
-    /// 表單關掉之後才到的輸入沒有地方放，不是錯誤
-    fn fill(&mut self, field: &str, input: String) {
-        match (&mut self.form, field) {
-            (Some(Form::Edit { title, .. }), "title") => *title = input,
-            (Some(Form::Edit { body, .. }), "body") => *body = input,
-            (Some(Form::Reject { reason, .. }), "reason") => *reason = input,
-            _ => {}
-        }
-    }
-
-    fn form(form: &Form, message: String) -> Response {
-        let field = |id: &str, placeholder: &str, value: &str, tall| Field {
-            id: id.to_owned(),
-            placeholder: placeholder.to_owned(),
-            value: value.to_owned(),
-            multiline: tall,
-            tall,
-            ..Field::default()
-        };
-        let (heading, submit, fields) = match form {
-            Form::Edit { title, body, .. } => (
-                tr("Edit the text before approving; after saving, it is still sent only when you press Approve.")
-                    .to_owned(),
-                tr("Save"),
-                vec![field("title", tr("Title"), title, false), field("body", tr("Content"), body, true)],
-            ),
-            Form::Reject { title, reason, .. } => (
-                trf!(
-                    "Send back “{title}”. If you give a reason, it goes to the session that proposed this, which then revises it; leave it empty to just drop the item.",
-                    title
-                ),
-                tr("Send back"),
-                vec![field("reason", tr("Reason (optional)"), reason, true)],
-            ),
-        };
-        Response {
-            lines: vec![heading],
-            fields,
-            commands: vec![button("submit-form", submit)],
-            footer: vec![button("cancel", tr("Cancel"))],
-            message,
-            ..Response::default()
-        }
-    }
-
     /// 只有這個資料夾自己的就直接列卡片；不然先列資料夾
     fn rows(&self, directory: &Path, shown: &[&Item]) -> Vec<TabRow> {
         let mut folders: BTreeMap<&Path, Vec<&Item>> = BTreeMap::new();
         for item in shown {
             folders.entry(item.directory.as_path()).or_default().push(item);
         }
-        let draw = |item: &Item, depth| card(item, self.expanded.contains(&item.id), depth);
+        let draw = |item: &Item, depth| {
+            let extras = Extras {
+                images: self.context.approvals.images(item).iter().map(|one| approval::thumbnail(one)).collect(),
+                device: card_platform(&item.kind).is_some_and(|one| self.context.enabled(one.plugin())),
+            };
+            card::card(item, self.expanded.contains(&item.id), depth, &extras)
+        };
         if folders.keys().all(|one| *one == directory) {
             return shown.iter().map(|item| draw(item, 0)).collect();
         }
@@ -314,7 +221,7 @@ impl Approvals {
 
     fn show(&self, directory: &Path, message: String) -> Outcome<Response> {
         if let Some(form) = &self.form {
-            return Ok(Self::form(form, message));
+            return Ok(form.response(message));
         }
         let all = approval::list(&self.context, Some(directory))?;
         let shown: Vec<&Item> = all.iter().filter(|one| self.filter.accepts(one)).collect();
@@ -327,13 +234,22 @@ impl Approvals {
             (false, false, _) => "",
         };
         let clearable = self.filter.handled && all.iter().any(|one| one.state.handled());
+        let (opening, failed) = {
+            let mut found = self.opening.lock().unwrap_or_else(PoisonError::into_inner);
+            (found.0, mem::take(&mut found.1))
+        };
+        let mut footer = Vec::new();
+        if self.context.enabled(approval::ACCEPTANCE) {
+            footer.push(button("queue", tr("Queue a real-device test…")));
+        }
+        footer.extend(clearable.then(|| button("clear", tr("Clear handled"))));
         Ok(Response {
             filters: self.filter.options(&all),
             rows: self.rows(directory, &shown),
             lines: if empty.is_empty() { Vec::new() } else { vec![empty.to_owned()] },
-            footer: if clearable { vec![button("clear", tr("Clear handled"))] } else { Vec::new() },
-            pending: self.sending.load(Ordering::Acquire) > 0,
-            message,
+            footer,
+            pending: self.sending.load(Ordering::Acquire) > 0 || opening > 0,
+            message: if failed.is_empty() { message } else { failed },
             ..Response::default()
         })
     }

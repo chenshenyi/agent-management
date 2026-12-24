@@ -66,8 +66,11 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 中間區的網頁：打開、上下頁、重新載入、用瀏覽器開啟、關閉、清除網站資料 | `web show｜open <網址> [--browser]｜back｜forward｜reload｜browser｜close｜clear`（`clear` 只在視窗裡問，按了才刪） | |
 | 右側欄「書籤」：看、新增、編輯、搬到別的資料夾、移除、打開 | `bookmark list [--all｜--dir]`、`bookmark add <網址> [--title] [--dir]`、`bookmark edit <代號> [--title] [--address]`、`bookmark move <代號> <資料夾>`、`bookmark rm <代號>`、`bookmark open <代號> [--browser]` | `list`：`[{id, title, address, directory}]`（自己的在前，再往上層）；`add`、`edit`、`move`：同上的一筆 |
 | 網頁的「從 Safari 匯入 cookie…」 | `cookies import [網站]…`（只打開對話框並填好網站，要在視窗裡按下才會讀） | |
-| 右側欄「核可」：看、核可並送出、退回、改字、從清單移除、清除已處理 | `approval list [--all] [--kind <分類>]… [--dir]`、`approval show｜approve｜rm <代號>`、`approval reject <代號> [--reason <原因>]`、`approval edit <代號> [--title] [--body]`、`approval clear [--dir]`（`approve`、`reject`、`edit` 在 Claude Code 裡會被拒絕） | `[{id, kind, label, facts, directory, repository, session, content, state, created, changed, note, url}]`；`state` 是 `pending`、`sending`、`done`、`failed`、`rejected` |
-| （agent 提出要核可的事）；分類清單 | `approval add <分類> [--title] [--body｜--body-file <檔案｜->] [--target] [--branch] [--base] [--commit] [--project] [--type] [--status] [--file --line] [--verdict] [--draft] [--squash] [--dir]`、`approval kinds` | `add`：同上的一筆；`kinds`：`[{id, service, group, label}]`；`list --kind` 可以給服務 `github`、組 `github/pr` 或單一分類 `github:pr` |
+| 右側欄「核可」：看、核可並送出、退回、改字、從清單移除、清除已處理 | `approval list [--all] [--kind <分類>]… [--dir]`、`approval show｜approve｜rm <代號>`、`approval reject <代號> [--reason <原因>]`、`approval edit <代號> [--title] [--body]`、`approval clear [--dir]`（`approve`、`reject`、`edit` 在 Claude Code 裡會被拒絕） | `[{id, kind, label, facts, directory, repository, session, content, state, created, changed, note, url, images}]`；`state` 是 `pending`、`sending`、`done`、`failed`、`rejected` |
+| 右側欄「裝置」：兩家的裝置列在一起；開機（「開始」「給這個 worktree 用」）、叫出模擬器的視窗、開連結、截圖、安裝、啟動、關機（只有本程式開的）、重新整理 | `device list [--platform ios｜android] [--dir]`、`device boot [<代號>] [--timeout <秒>]`、`device open [<網址>]`、`device screenshot`、`device install <.app｜.apk>`、`device launch <bundle id｜package>`、`device shutdown`（後面幾個都可以加 `--platform`、`--dir`） | `list`：`{devices: [{platform, id, name, system, booted, mine, started, worktree}], problems}`；`screenshot`：`{path}`；`shutdown`：`{message}`；其他：`{platform, id, name, system, booted}` |
+| 驗收卡片的「在裝置上打開」、點卡片上的圖 | `device open --card <代號>`、`approval image <代號> [第幾張] [--open]` | `image`：`{images}` |
+| 右側欄「核可」的「排入實機驗收…」 | `approval add acceptance:real-device --title <標題> --body <要試什麼> --target <怎麼打開> [--dir]`；通過是 `approval approve`，退回是 `approval reject --reason` | 同 `add` |
+| （agent 提出要核可的事）；分類清單 | `approval add <分類> [--title] [--body｜--body-file <檔案｜->] [--target] [--branch] [--base] [--commit] [--project] [--type] [--status] [--file --line] [--verdict] [--draft] [--squash] [--attach <圖片>]… [--dir]`、`approval kinds` | `add`：同上的一筆；`kinds`：`[{id, service, group, label}]`；`list --kind` 可以給服務 `github`、組 `github/pr` 或單一分類 `github:pr` |
 | 右側欄「搜尋」 | `search <字> [--dir] [--regex] [--case-sensitive] [--include] [--exclude]` | `{files: [{path, matches: [{line, before, found, after}]}], truncated}` |
 | 取代 | `search <字> --replace <換成> [--file 檔案] [--first] [--apply]`（沒帶 --apply 只預覽；帶 `--regex` 時 `<換成>` 可以用 `$1`、`$0`、`\u$1` 等，寫法同 VS Code，在 shell 裡要用單引號） | `{files: [{path, count}], skipped, total, applied}` |
 | 右側欄「Git」 | `git status [--dir]` | `{branch, changes: [{path, original, staged, unstaged}]}` |
@@ -83,7 +86,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 點選標記卡片的「送出」：送給本程式 repo 第一個 worktree 最上面的 session | `report <文字>` | `{id, title}` |
 | 用 App 開啟檔案 | `open-file <路徑>` | |
 | 拖曳側欄邊緣調整寬度 | `ui width left｜right <像素>`（左 200～520、右 304～640） | |
-| 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜github｜gitlab｜todo｜quick｜heavy｜bookmarks｜memory｜approval`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]`（選到的資料夾沒有那個分頁時，視窗說明原因、不切換） | |
+| 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜github｜gitlab｜todo｜quick｜heavy｜bookmarks｜memory｜approval｜devices`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]`（選到的資料夾沒有那個分頁時，視窗說明原因、不切換） | |
 | 右側欄「⋯」的「選擇要露出哪些…」 | `ui tab-row <分頁> [--hide]`（`--hide` 收進「⋯」；分頁的名稱同 `ui tab`，外部 extension 用它的名稱） | |
 | 拖曳右側欄的分頁換順序；右鍵選單的「往左移」「往右移」「恢復預設順序」 | `ui tab-order <分頁> --before <分頁>｜--after <分頁>`、`ui tab-order --reset`（名稱同 `ui tab-row`） | |
 | 設定的「Claude Code」：版本與登入、檢查更新、立即更新、檢查安裝、重新登入 | `claude status`、`claude newest`、`claude update`、`claude doctor`、`claude sign-in` | `status`：`{version, signed_in, method, plan, expires}`；`newest`：`{version}`；`update`、`doctor`：`{message}` |
@@ -126,7 +129,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 輸入框打 `/` 的指令清單 | `commands [--dir]` | 指令名稱陣列 |
 | 輸入框打 `@` 的檔案清單 | `files --filter <字>` | |
 | 檔案檢視反白後的「送到對話框」（一段引用掛成 `檔名:行號` 標籤，其他文字接在輸入框後面） | `ui compose <文字>` | |
-| （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, quick_file, approvals_file, comments_file, reviews_file, bookmarks_file, worktrees}` |
+| （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, quick_file, approvals_file, comments_file, reviews_file, devices_file, bookmarks_file, worktrees}` |
 | 點側欄、打開設定（左下角「Extensions」是 `ui settings --section plugins`） | `ui usage`、`ui waiting`、`ui turn [N]`（對話換到第幾問，不給是最新）、`ui message [--collapse]`（很長的送出訊息展開、收起）、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--dir <資料夾>｜--section <分頁>｜--plugin <id>｜--market <名稱>]`、`ui advanced [--collapse]`（「背景執行」的進階小節展開、收起）、`ui deselect`（點側欄空白處）、`ui rescan` | |
 
 `launch` 是 `background`（背景執行）、`queued`（排在執行中的這一輪後面）、`terminal`、`untrusted`（Claude Code 沒信任過這個資料夾，改開終端機等人確認；先用 `claude trust` 就會在背景執行）或 `none`（只建立）。

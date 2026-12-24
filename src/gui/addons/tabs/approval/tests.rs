@@ -54,7 +54,7 @@ fn a_card_shows_what_will_be_sent_and_can_be_approved_once() {
     assert!(row.card && row.label == "Acceptance · Web" && row.text == "看一下登入頁");
     assert!(row.body.ends_with("第 8 行…") && row.more.contains("20 lines"));
     let buttons: Vec<&str> = row.buttons.iter().map(|one| one.title.as_str()).collect();
-    assert_eq!(buttons, ["Approve", "Send back…", "Edit…"]);
+    assert_eq!(buttons, ["Passed", "Send back…", "Edit…"]);
     let open = ask(&mut plugin, directory, "", &id, "");
     assert!(open.rows[0].body.contains("第 20 行") && open.rows[0].more == "Show less");
 
@@ -67,6 +67,27 @@ fn a_card_shows_what_will_be_sent_and_can_be_approved_once() {
     let handled = ask(&mut plugin, directory, "state:handled", "", "");
     assert!(handled.rows[0].status.starts_with("Completed") && handled.rows[0].buttons.is_empty());
     assert_eq!(ask(&mut plugin, directory, "clear", "", "").rows, []);
+}
+
+#[test]
+fn a_device_acceptance_card_shows_its_pictures_and_opens_on_the_device() {
+    let (root, mut context, directories) = setup(&["work"]);
+    let directory = &directories[0];
+    let shot = root.path().join("shot.png");
+    fs::write(&shot, b"\x89PNG\r\n\x1a\nnot really").unwrap();
+    let images = vec![shot.display().to_string()];
+    let wording = Content { title: "看".to_owned(), body: "x".to_owned(), images, ..Content::default() };
+    approval::add(&context, directory, "acceptance:ios", wording, None).unwrap();
+    let shown = |current: &Context| {
+        let row = ask(&mut Approvals::new(current.clone()), directory, "", "", "").rows.remove(0);
+        let ids = |all: &[am_plugin::Action]| all.iter().map(|one| one.id.clone()).collect::<Vec<_>>();
+        (row.images.len(), ids(&row.buttons), ids(&row.aside))
+    };
+    let decide = vec!["approve".to_owned(), "reject".to_owned(), "edit".to_owned()];
+    assert_eq!(shown(&context), (1, decide.clone(), vec!["device".to_owned()]));
+    // 那個平台移除了就沒有按鈕，圖還在
+    context.config.plugins.disabled.push("ios-simulator".to_owned());
+    assert_eq!(shown(&context), (1, decide, Vec::new()));
 }
 
 #[test]
@@ -124,4 +145,37 @@ fn what_is_hard_to_take_back_is_asked_again() {
 
 fn init(directory: &Path) -> bool {
     Command::new("git").args(["init", "-q"]).current_dir(directory).status().unwrap().success()
+}
+
+#[test]
+fn a_real_device_test_is_queued_from_the_tab_for_the_folder_it_was_opened_in() {
+    let (_root, context, directories) = setup(&["work", "other"]);
+    let (work, other) = (&directories[0], &directories[1]);
+    let mut plugin = Approvals::new(context.clone());
+    assert_eq!(ask(&mut plugin, work, "", "", "").footer[0].id, "queue");
+    assert_eq!(ask(&mut plugin, work, "queue", "", "").fields.len(), 3);
+    for (field, typed) in [("title", "登入"), ("body", "輸入密碼後要進首頁"), ("how", "TestFlight 12")] {
+        ask(&mut plugin, work, &format!("set:{field}"), "", typed);
+    }
+    // 中途換看別的資料夾，仍排在打開表單的那個
+    let added = ask(&mut plugin, other, "submit-form", "", "");
+    assert_eq!(added.rows, []);
+    let item = approval::list(&context, Some(work)).unwrap().remove(0);
+    assert_eq!((item.kind.as_str(), item.content.target.as_str()), ("acceptance:real-device", "TestFlight 12"));
+    let row = ask(&mut plugin, work, "", "", "").rows.remove(0);
+    let buttons: Vec<(&str, &str)> = row.buttons.iter().map(|one| (one.id.as_str(), one.title.as_str())).collect();
+    assert_eq!(buttons, [("approve", "Passed"), ("reject", "Send back…"), ("edit", "Edit…")]);
+    assert!(row.aside.is_empty(), "不能有打開模擬器的按鈕");
+    assert!(row.meta.contains("TestFlight 12"), "{}", row.meta);
+    assert!(ask(&mut plugin, work, "edit", &item.id, "").lines[0].contains("mark it passed"));
+    ask(&mut plugin, work, "cancel", "", "");
+
+    assert!(ask(&mut plugin, work, "reject", &item.id, "").lines[0].contains("only kept on the card"));
+    ask(&mut plugin, work, "set:reason", "", "按了沒反應");
+    assert!(ask(&mut plugin, work, "submit-form", "", "").message.contains("No session proposed it"));
+    // 移除了驗收就不能排
+    let mut without = context;
+    without.config.plugins.disabled.push("acceptance".to_owned());
+    let shown = ask(&mut Approvals::new(without), work, "", "", "");
+    assert!(shown.footer.iter().all(|one| one.id != "queue"));
 }

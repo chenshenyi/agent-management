@@ -20,6 +20,8 @@ pub enum Need {
     Status,
     /// 一份 review 的結論
     Verdict,
+    /// 在裝置上怎麼打開，一行
+    HowToOpen,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -155,6 +157,7 @@ pub static SERVICES: [Service; 6] = [
                 kind("ios", fixed("iOS"), &[Need::Title, Need::Body]),
                 kind("web", fixed("Web"), &[Need::Title, Need::Body]),
                 kind("desktop", msg("Desktop"), &[Need::Title, Need::Body]),
+                kind("real-device", msg("Real device"), &[Need::Title, Need::Body, Need::HowToOpen]),
                 kind("other", msg("Other"), &[Need::Title, Need::Body]),
             ],
         )],

@@ -15,11 +15,12 @@ use crate::actions::remote::review;
 use crate::model::panel::Side;
 use am_core::locale::tr;
 use am_core::trf;
+use am_device::Platform;
 use am_forge::Forge;
 use am_market::external::Extension;
 
 /// 內建的分頁，照預設的順序
-pub(super) const BUILTIN_TABS: [&str; 12] = [
+pub(super) const BUILTIN_TABS: [&str; 13] = [
     "files",
     "search",
     "git",
@@ -32,10 +33,12 @@ pub(super) const BUILTIN_TABS: [&str; 12] = [
     "memory",
     "approval",
     "snapshots",
+    "devices",
 ];
 
 /// 選到的地方有什麼
 #[derive(Debug, Clone, Default)]
+#[expect(clippy::struct_excessive_bools, reason = "各自獨立的條件，一個分頁看一個")]
 struct Place {
     repository: bool,
     /// 有回合可以看：選到 session，而且快照在用
@@ -43,6 +46,8 @@ struct Place {
     /// 有打開著的 MR
     reviewing: bool,
     hosts: Vec<Forge>,
+    /// 是手機 App 的專案而且電腦有工具
+    devices: bool,
 }
 
 /// 分頁是哪一家的
@@ -61,6 +66,7 @@ impl Place {
             "git" => self.repository,
             // 改動是照 git 的快照比出來的，或是打開著的 MR
             "snapshots" => self.repository && (self.turns || self.reviewing),
+            "devices" => self.devices,
             _ => host_of(tab).is_none_or(|host| self.repository && self.hosts.contains(&host)),
         }
     }
@@ -75,9 +81,13 @@ fn resolve(wanted: &str, offered: &[Offer], choices: &Choices, replacement: Opti
     replacement.or_else(|| first().map(|one| one.id.clone())).unwrap_or_default()
 }
 
-/// 內建分頁的 plugin 在不在用；「改動」由兩個 plugin 交內容，有一個就有
+/// 內建分頁的 plugin 在不在用；「改動」與「裝置」由兩個 plugin 交內容，有一個就有
 fn active(gui: &Gui, tab: &str) -> bool {
-    gui.enabled(tab) || tab == "snapshots" && gui.enabled(review::PLUGIN)
+    match tab {
+        "devices" => Platform::ALL.into_iter().any(|one| gui.enabled(one.plugin())),
+        "snapshots" => gui.enabled(tab) || gui.enabled(review::PLUGIN),
+        _ => gui.enabled(tab),
+    }
 }
 
 /// 選到的 checkout 有沒有打開著的 MR
@@ -124,7 +134,20 @@ fn place(gui: &Gui) -> Place {
         turns: selected_session(gui).is_some() && gui.enabled("snapshots"),
         reviewing: reviewing(gui),
         hosts: tab.last_hosts.borrow().clone(),
+        devices: platforms(gui).is_some_and(|found| found.iter().any(|one| gui.enabled(one.plugin()))),
     }
+}
+
+/// 選到的資料夾能用哪些裝置；還沒查好是 `None`
+fn platforms(gui: &Gui) -> Option<Vec<Platform>> {
+    let directory = gui.inspector.borrow().directory()?;
+    gui.addons.tab.devices.borrow().get(&directory).cloned()
+}
+
+/// 專案與工具查好了
+pub fn found_devices(gui: &Gui, directory: &Path, platforms: Vec<Platform>) {
+    gui.addons.tab.devices.borrow_mut().insert(directory.to_path_buf(), platforms);
+    settle(gui);
 }
 
 /// remote 查好了
@@ -210,8 +233,9 @@ pub fn choose(gui: &Gui, name: &str) {
         return super::select(gui, name);
     }
     let unknown = top(gui).is_some_and(|top| !gui.addons.tab.hosts.borrow().contains_key(&top));
-    if host_of(name).is_some() && gui.enabled(name) && unknown {
-        // 剛選到這個 repo，remote 還沒查好：先記著，查好了有就切過去
+    let unchecked = name == "devices" && gui.inspector.borrow().directory().is_some() && platforms(gui).is_none();
+    if (host_of(name).is_some() && gui.enabled(name) && unknown) || (unchecked && active(gui, name)) {
+        // 剛選到這個 repo，remote（或裝置）還沒查好：先記著，查好了有就切過去
         gui.addons.tab.wanted.replace(name.to_owned());
         return inspector::set_sidebar(gui, Side::Right, true);
     }
@@ -219,6 +243,7 @@ pub fn choose(gui: &Gui, name: &str) {
         _ if !active(gui, name) => trf!("There is no “{name}” tab", name),
         (Some(_), _) | (None, "git" | "snapshots") if !place.repository => tr("This is not a git repo").to_owned(),
         (Some(host), _) => trf!("The remote of this repo is not on {host}", host = host.name()),
+        (None, "devices") => tr("The Devices tab needs an iOS or Android project and its simulator tools").to_owned(),
         (None, "snapshots") => {
             tr("The Changes tab needs a selected session, or an MR opened from the GitHub tab").to_owned()
         }
@@ -235,8 +260,16 @@ pub fn relabel(gui: &Gui) {
     }
 }
 
-/// 背景查 remote：第一次看到這個 repo 時，與右側欄開著時每隔一段時間（remote 可能剛加上或換掉）
+/// 背景查 remote 與裝置：第一次看到這個 repo 時，與右側欄開著時每隔一段時間（remote 可能剛加上或換掉）
 pub fn look_up(gui: &Gui, again: bool) {
+    // 借用要先放掉：`load_devices` 會再借一次
+    let directory = gui.inspector.borrow().directory();
+    if let Some(directory) = directory
+        && active(gui, "devices")
+        && (again || !gui.addons.tab.devices.borrow().contains_key(&directory))
+    {
+        inspector::load_devices(gui, directory);
+    }
     if let Some(top) = top(gui)
         && (again || !gui.addons.tab.hosts.borrow().contains_key(&top))
     {
@@ -250,7 +283,7 @@ mod tests {
     use am_forge::Forge;
 
     fn tabs(repository: bool, turns: bool, hosts: &[Forge]) -> Vec<String> {
-        let place = Place { repository, turns, reviewing: false, hosts: hosts.to_vec() };
+        let place = Place { repository, turns, hosts: hosts.to_vec(), ..Place::default() };
         BUILTIN_TABS.iter().filter(|one| place.suits(one)).map(|&one| one.to_owned()).collect()
     }
 
@@ -265,7 +298,9 @@ mod tests {
         );
         assert_eq!(tabs(true, false, &[Forge::GitHub]).get(3).map(String::as_str), Some("github"));
         assert_eq!(tabs(true, true, &[Forge::GitLab]).get(3).map(String::as_str), Some("gitlab"));
-        assert_eq!(tabs(true, true, &[Forge::GitHub, Forge::GitLab]), BUILTIN_TABS);
+        // 「裝置」跟 git 無關，只看有沒有查到
+        assert_eq!(tabs(true, true, &[Forge::GitHub, Forge::GitLab]), BUILTIN_TABS[..12]);
+        assert!(Place { devices: true, ..Place::default() }.suits("devices"));
         // 打開著 MR 時沒選 session 也有「改動」
         for (repository, reviewing) in [(true, true), (true, false), (false, true)] {
             let place = Place { repository, reviewing, ..Place::default() };

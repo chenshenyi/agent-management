@@ -1,8 +1,11 @@
 //! 分頁 plugin 的回答變成畫面上的清單：列、篩選、按鈕、開關。清單原地更新（整份換掉捲動位置會跳回開頭）。
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::mem;
+use std::path::Path;
 
-use slint::{Model as _, ModelRc, SharedString};
+use slint::{Image, Model as _, ModelRc, SharedString};
 
 use super::super::main::view::{list, sync};
 use super::super::ui::{
@@ -50,6 +53,8 @@ fn same_row(old: &ExternalRow, new: &ExternalRow) -> bool {
 
 fn same_card(old: &ExternalRow, new: &ExternalRow) -> bool {
     old.card == new.card
+        && same_list(&old.images, &new.images)
+        && same_list(&old.aside, &new.aside)
         && old.label == new.label
         && old.meta == new.meta
         && old.body == new.body
@@ -100,6 +105,29 @@ pub fn fill(page: &Inspector<'_>, found: &mut Response) {
     }
 }
 
+/// 卡片上的圖：定時重讀時不重新解碼。給的是縮圖；沒有縮圖（做不出來）時畫原圖
+fn picture(thumbnail: &str) -> Image {
+    thread_local! {
+        static READ: RefCell<BTreeMap<String, Image>> = RefCell::default();
+    }
+    READ.with_borrow_mut(|read| {
+        if let Some(found) = read.get(thumbnail) {
+            return found.clone();
+        }
+        let original = || {
+            let stem = thumbnail.strip_suffix(".thumbnail.png")?;
+            let exists = |extension| Path::new(&format!("{stem}.{extension}")).is_file();
+            Some(format!("{stem}.{}", if exists("jpg") { "jpg" } else { "png" }))
+        };
+        let found = Image::load_from_path(Path::new(thumbnail))
+            .ok()
+            .or_else(|| Image::load_from_path(Path::new(&original()?)).ok())
+            .unwrap_or_default();
+        read.insert(thumbnail.to_owned(), found.clone());
+        found
+    })
+}
+
 /// 回答裡的列變成畫面的列
 fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
     rows.into_iter()
@@ -125,6 +153,8 @@ fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
             buttons: list(one.buttons.into_iter().map(|item| action(item, false)).collect()),
             drag: one.drag,
             card: one.card,
+            images: list(one.images.iter().map(|one| picture(one)).collect()),
+            aside: list(one.aside.into_iter().map(|item| action(item, false)).collect()),
             label: one.label.into(),
             meta: one.meta.into(),
             body: one.body.into(),

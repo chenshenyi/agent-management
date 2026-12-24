@@ -7,6 +7,7 @@ use std::time::Duration;
 use super::tabs::approval::Approvals;
 use super::tabs::bookmarks::Bookmarks;
 use super::tabs::changes::Changes;
+use super::tabs::devices::Devices;
 use super::tabs::files::Files;
 use super::tabs::forge::Host;
 use super::tabs::git::Git;
@@ -66,7 +67,7 @@ pub fn external(context: Context, installed: Installed, pool: Arc<Pool>) -> Shar
 }
 
 /// 照狀態列上的順序；名稱是 plugin 目錄裡的 id
-pub struct Builtins([(&'static str, Shared, &'static [Method]); 14]);
+pub struct Builtins([(&'static str, Shared, &'static [Method]); 15]);
 
 impl Debug for Builtins {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -91,6 +92,8 @@ impl Builtins {
             ("bookmarks", Arc::new(Mutex::new(Bookmarks::new(context.clone()))), &[Method::Tab][..]),
             ("memory", Arc::new(Mutex::new(Memory::new(context.clone()))), &[Method::Tab][..]),
             ("approval", Arc::new(Mutex::new(Approvals::new(context.clone()))), &[Method::Tab][..]),
+            // 沒開著分頁時不必在背景問：列裝置要跑外部指令
+            ("devices", Arc::new(Mutex::new(Devices::new(context.clone()))), &[]),
             ("awake", Arc::new(Mutex::new(Awake::default())), status),
             ("system", Arc::new(Mutex::new(Status::default())), status),
         ])

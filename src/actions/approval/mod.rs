@@ -1,5 +1,6 @@
 //! 等使用者核可的項目：agent 提出、使用者看過後核可（由本程式送出）或退回。視窗與命令列都呼叫這裡。
 
+mod acceptance;
 mod check;
 mod send;
 
@@ -15,6 +16,8 @@ use crate::model::approval::kind::{self, Need};
 use crate::model::approval::{Content, Item, State};
 use crate::model::session::Receiver;
 use crate::model::session::Session;
+use acceptance::attach;
+pub use acceptance::{PLUGIN as ACCEPTANCE, REAL_DEVICE, is_acceptance, thumbnail};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
@@ -45,7 +48,10 @@ pub fn facts(item: &Item) -> String {
         _ => "",
     };
     let mut parts = Vec::new();
-    parts.extend((!one.target.is_empty()).then(|| format!("{sigil}{}", one.target)));
+    parts.extend((!one.target.is_empty()).then(|| {
+        let real = item.kind == REAL_DEVICE;
+        if real { trf!("Open: {how}", how = one.target) } else { format!("{sigil}{}", one.target) }
+    }));
     parts.extend(one.verdict.map(|verdict| verdict.label().to_owned()));
     parts.extend((!one.project.is_empty()).then(|| format!("{} {}", one.project, one.issue_type)));
     parts.extend((!one.status.is_empty()).then(|| format!("→ {}", one.status)));
@@ -67,11 +73,12 @@ pub fn facts(item: &Item) -> String {
 
 /// 提出一項；`session` 是提出它的 session（不認得的不記）
 pub fn add(context: &Context, directory: &Path, name: &str, wording: Content, session: Option<&str>) -> Outcome<Item> {
+    acceptance::require(context, name)?;
     let directory = key(directory)?;
     let wording = checked(&directory, name, wording)?;
     let main = am_git::toplevel(&directory).and_then(|_| am_git::worktrees(&directory).ok()?.into_iter().next());
     let now = Timestamp::now().as_second();
-    let item = Item {
+    let mut item = Item {
         id: Uuid::new_v4().simple().to_string().chars().take(8).collect(),
         kind: name.to_owned(),
         repository: main.map(|one| one.path).filter(|one| !directory.starts_with(one)),
@@ -82,11 +89,16 @@ pub fn add(context: &Context, directory: &Path, name: &str, wording: Content, se
         changed: now,
         ..Item::default()
     };
-    context.approvals.update(|all| {
-        all.items.push(item.clone());
-        Ok(())
-    })?;
-    Ok(item)
+    let saved = attach(context, &mut item).and_then(|()| {
+        context.approvals.update(|all| {
+            all.items.push(item.clone());
+            Ok(())
+        })
+    });
+    if saved.is_err() {
+        drop(fs::remove_dir_all(context.approvals.image_folder(&item.id)));
+    }
+    saved.map(|()| item)
 }
 
 /// `directory` 看得到的，新的在前；不給是全部
@@ -194,6 +206,9 @@ pub fn reject(context: &Context, id: &str, reason: &str) -> Outcome<String> {
     remark::reopen(context, &item.id)?;
     if reason.is_empty() {
         return Ok(tr("Sent back").to_owned());
+    }
+    if item.session.is_none() {
+        return Ok(tr("Sent back. No session proposed it, so the reason is only kept here").to_owned());
     }
     let Some(origin) = origin(context, &item)? else {
         return Ok(tr("Sent back. The session that proposed it is gone, so the reason is only kept here").to_owned());

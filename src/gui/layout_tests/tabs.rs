@@ -13,13 +13,14 @@ use crate::gui::addons::tab::order::bind_moving;
 use crate::gui::ui::{AppWindow, ExternalAction, Inspector, TabEntry};
 use crate::model::panel::TabSpot;
 
-pub(super) const FRONT: [(&str, &str); 6] = [
+pub(super) const FRONT: [(&str, &str); 7] = [
     ("files", "Files"),
     ("search", "Search"),
     ("git", "Git"),
     ("github", "GitHub"),
     ("todo", "To-do"),
     ("approval", "Approvals"),
+    ("devices", "Devices"),
 ];
 const TUCKED: [(&str, &str); 5] = [
     ("quick", "Commands"),
@@ -84,8 +85,8 @@ fn wide() -> AppWindow {
 fn the_tabs_in_the_row_fit_and_the_rest_is_one_click_away() {
     let window = wide();
     fill(&window, &FRONT, &TUCKED, "git");
-    // 放得下時全部有名稱；預設寬度與最窄時只有選到的有
-    for (width, names) in [(640.0, 6), (360.0, 1), (304.0, 1)] {
+    // 放得下時全部有名稱；預設寬度只有選到的有，最窄時七顆連選到的也只剩圖示
+    for (width, names) in [(640.0, 7), (360.0, 1), (304.0, 0)] {
         assert_eq!(named(&window, width), names, "{width}");
     }
     // 從「⋯」打開的多一個
@@ -209,8 +210,9 @@ fn dragging_a_tab_moves_it_and_a_shaky_click_only_opens_it() {
             ("To-do", "Files", 0.8, "todo < search"),
             ("To-do", "Files", 0.2, "todo < files"),
             // 暫時露出來的不能移，也不會排到它後面
-            ("Files", "Memory", 0.8, "files > approval"),
+            ("Files", "Memory", 0.8, "files > devices"),
             ("Memory", "Files", 0.2, ""),
+            ("Devices", "Files", 0.2, "devices < files"),
             // 放回原來的位置
             ("Git", "Search", 0.8, ""),
             ("Git", "GitHub", 0.2, ""),
@@ -285,10 +287,10 @@ fn the_menu_steps_over_the_tab_next_to_it() {
     fill(&window, &FRONT, &TUCKED, "git");
     let done = recorded(&window);
     let inspector = window.global::<Inspector<'_>>();
-    for (name, left) in [("git", true), ("git", false), ("files", true), ("approval", false)] {
+    for (name, left) in [("git", true), ("git", false), ("files", true), ("approval", false), ("devices", false)] {
         inspector.invoke_tab_step(name.into(), left);
     }
-    assert_eq!(*done.borrow(), ["git < search", "git > github"]);
+    assert_eq!(*done.borrow(), ["git < search", "git > github", "approval > devices"]);
 }
 
 /// 點了之後亮哪一顆只看資料：自己先亮的話，換回來時會有兩顆一起亮

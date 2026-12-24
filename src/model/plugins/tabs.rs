@@ -106,7 +106,7 @@ const APPROVAL: Plugin = plugin(
     "approval",
     msg("Approvals"),
     msg(
-        "What agents want to send out (pushes, MRs, comments, merges, Jira…) is listed as cards first, and this app sends it only after you approve; also for acceptance and proposals",
+        "What agents want to send out (pushes, MRs, comments, merges, Jira…) is listed as cards first, and this app sends it only after you approve; also for proposals",
     ),
     &[msg("Right sidebar"), msg("Left sidebar"), fixed("claude"), msg("Network")],
     &[
@@ -117,11 +117,24 @@ const APPROVAL: Plugin = plugin(
         "src/actions/approval/send.rs",
         "src/cli/work/approval.rs",
         "src/gui/addons/tabs/approval/mod.rs",
+        "src/gui/addons/tabs/approval/card.rs",
         "src/gui/addons/tabs/approval/filter.rs",
+        "src/gui/addons/tabs/approval/form.rs",
         "src/gui/main/monitors/approval.rs",
         "ui/pages/inspector/card.slint",
     ],
 );
+
+const ACCEPTANCE: Plugin = Plugin {
+    requires: &["approval"],
+    ..plugin(
+        "acceptance",
+        msg("Acceptance"),
+        msg("Agents ask you to test something, also on a real device, with screenshots on the card; you mark it passed or send it back"),
+        &[msg("Right sidebar"), fixed("claude")],
+        &["src/actions/approval/acceptance.rs", "src/gui/addons/tabs/approval/form.rs"],
+    )
+};
 
 const GITHUB: Plugin = plugin(
     "github",
@@ -290,3 +303,41 @@ const SAFARI_COOKIES: Plugin = Plugin {
         ],
     )
 };
+
+const IOS_SIMULATOR: Plugin = plugin(
+    "ios-simulator",
+    msg("iOS simulator"),
+    msg(
+        "One iOS simulator for each worktree: agents build, install and screenshot there, and you open it from the Devices tab or an acceptance card. Needs Xcode",
+    ),
+    &[msg("Right sidebar"), msg("Mobile"), fixed("claude")],
+    &[
+        "crates/features/device/src/lib.rs",
+        "crates/features/device/src/run.rs",
+        "crates/features/device/src/project.rs",
+        "crates/features/device/src/ios.rs",
+        "src/model/device.rs",
+        "src/actions/worktree/device.rs",
+        "src/cli/work/device.rs",
+        "src/gui/addons/tabs/devices.rs",
+    ],
+);
+
+const ANDROID_EMULATOR: Plugin = plugin(
+    "android-emulator",
+    msg("Android emulator"),
+    msg(
+        "One Android emulator for each worktree: agents build, install and screenshot there, and you open it from the Devices tab or an acceptance card. Needs the Android SDK",
+    ),
+    &[msg("Right sidebar"), msg("Mobile"), fixed("claude")],
+    &[
+        "crates/features/device/src/lib.rs",
+        "crates/features/device/src/run.rs",
+        "crates/features/device/src/project.rs",
+        "crates/features/device/src/android.rs",
+        "src/model/device.rs",
+        "src/actions/worktree/device.rs",
+        "src/cli/work/device.rs",
+        "src/gui/addons/tabs/devices.rs",
+    ],
+);
