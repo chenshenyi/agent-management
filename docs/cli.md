@@ -102,7 +102,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 設定頁右側欄的搜尋框 | `config [--dir <資料夾>] search <字>…`；打開找到的用 `ui settings --section <page>` 或 `--extension <extension>` | `[{page, key, plugin, title, place}]`（`key`、`plugin` 沒有是 `null`） |
 | 某個資料夾的設定（點側欄的資料夾或 repo） | `config --dir <資料夾> list｜get｜set｜unset`（`--dir` 要在子命令前面） | `source` 是 `default`、`global` 或資料夾 |
 | 設定頁的「逐層」檢視：每個設定在全域與每一層父層資料夾疊上去之後的值 | `config [--dir <資料夾>] table` | `{columns, rows: [{key, label, cells: [{values, own}]}]}`（`own` 是那一層自己設的；欄是 `global`、加入側欄的資料夾（含）以下每一層、再往上有設定檔的層） |
-| 信任不是本程式寫的資料夾設定檔 | `config --dir <資料夾> trust [--yes]`（沒帶 `--yes` 只顯示內容，結束碼 3） | |
+| 信任不是本程式寫的資料夾設定檔 | `config --dir <資料夾> trust [--yes]`（沒帶 `--yes` 只顯示內容，結束碼 3；`--yes` 在 Claude Code 裡不能用） | |
 | 設定的 Extensions 底下五頁（核心 extension、Git 倉庫、語法上色、主題、語系）：清單、依 tag 篩選、搜尋 | `extension list [--kind core｜hosting｜highlight｜theme｜locale] [--tag <tag>] [--search <字>]` | `[{id, title, description, tags, source_bytes, settings, sources, enabled, removable, requires}]` |
 | 設定的「主題」分頁：列出、換、看全部顏色 | `theme list｜use <名稱>｜show [名稱]` | `list`：`[{name, title, current}]`；`show`：`{name, dark, light}` |
 | 設定的「語系」分頁：列出、換整個 App 的語言 | `language list｜use <名稱或代號>` | `[{name, code, title, current}]` |
@@ -111,7 +111,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 一個 extension 的頁面 | `extension show <id>` | 同上的一筆 |
 | 移除、加回（清單上勾幾個一起移除；內建的加回是「可安裝」裡的「安裝」） | `extension disable <id>…`、`extension enable <id>…`（移除的功能，它的命令結束碼 3） | |
 | 市集：加入、清單、更新、改位置（搬家之後）、移除 | `extension marketplace add <來源>｜list｜update <名稱>｜move <名稱> <新來源>｜remove <名稱>` | `list`：`[{name, url, from, gone, plugins: [{name, source, description}]}]` |
-| 安裝（先顯示來源與 commit） | `extension install <名稱>@<市集> [--yes] [--grant <權限>] [--trust]`（沒帶 `--yes` 只顯示，結束碼 3） | `{manifest, marketplace, url, commit, lines}` |
+| 安裝（先顯示來源與 commit） | `extension install <名稱>@<市集> [--yes] [--grant <權限>] [--trust]`（沒帶 `--yes` 只顯示，結束碼 3；`--grant` 與 `--trust` 在 Claude Code 裡不能用） | `{manifest, marketplace, url, commit, lines}` |
+| extension 頁的權限勾選框 | `extension grant <名稱> <權限>`（Claude Code 裡不能用）、`extension revoke <名稱> <權限>` | |
 | 解除安裝（語法上色頁勾幾個一起做） | `extension uninstall <名稱>…` | |
 | 語法上色頁的「掃描檔案」：匯入的資料夾用到哪些語言，一次安裝或解除安裝（勾掉的用 `--keep`） | `extension scan [--install] [--uninstall] [--keep <名稱>]…`；讓視窗打開結果頁是 `ui scan-languages` | `{missing, unsupported, unused, disabled, sources, incomplete}` |
 | 掃描結果的「查看」：一種檔案在哪些位置；點一個在 Finder 裡選取 | `extension scan --files <類型>`（例 `.rs`、`Makefile`，最多 200 個）；`open-file <路徑> --reveal` | `{type, files, paths}` |
@@ -136,6 +137,9 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 `state` 是 `running`、`asking`、`waiting_limit`、`in_terminal`、`done`、`needs_approval`、`failed`、`interrupted`、`idle`。
 
 說明與輸出用設定的語言（`language use`）；JSON 的欄位名與 `state`、`source` 這類代號固定是英文，`title`、`label`、`help`、`message` 是給人看的字，會跟著換。
+
+會放寬 agent 權限或決定執行哪個程式的設定，claude 執行的 `config set`、`config unset` 會拒絕：`claude.permission_mode`、`claude.when_denied`、`claude.program`、`claude.extra_args`、
+`terminal.app`、`terminal.command`、`open.folder`、`open.text`、`open.files.*`、`worktree.command`。視窗與你自己的終端機不受影響。
 
 `config set` 的清單類設定（`terminal.command`、`claude.extra_args`）一個值是一項；值以 `-` 開頭時直接接在鍵後面即可。
 
