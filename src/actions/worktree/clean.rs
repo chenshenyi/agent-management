@@ -5,10 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use super::{Removal, main_checkout, remove_known, snapshot};
+use super::{Known, Removal, main_checkout, remove_known, snapshot};
 use crate::actions::Context;
-use crate::model::session::marks;
-use crate::model::workspace::tree::Snapshot;
+use crate::model::session::{Session, marks};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -38,15 +37,15 @@ fn admin(worktree: &Path) -> Option<PathBuf> {
 }
 
 /// 最後一次有動靜：分支上的操作（reflog），或裡面的 session 開始、結束。讀不到就當作剛動過
-fn active(context: &Context, worktree: &Path, admin: &Path) -> Outcome<SystemTime> {
+fn active(context: &Context, sessions: &[Session], worktree: &Path, admin: &Path) -> SystemTime {
     let head = marks::modified(&admin.join("logs").join("HEAD")).unwrap_or_else(SystemTime::now);
     let mut latest = head;
-    for session in context.store.list()?.iter().filter(|one| one.directory.starts_with(worktree)) {
+    for session in sessions.iter().filter(|one| one.directory.starts_with(worktree)) {
         let created = marks::modified(&context.store.data_directory(&session.id));
         let ended = context.store.ended(&session.id);
         latest = [created, ended].into_iter().flatten().fold(latest, SystemTime::max);
     }
-    Ok(latest)
+    latest
 }
 
 /// 能不能清：不能時是 `None`
@@ -54,7 +53,7 @@ fn examine(
     context: &Context,
     repository: &Path,
     one: &Worktree,
-    known: &Snapshot,
+    known: Known<'_>,
     before: SystemTime,
 ) -> Outcome<Option<Unused>> {
     let Some(admin) = admin(&one.path) else {
@@ -64,7 +63,7 @@ fn examine(
     if one.branch.is_empty() || admin.join("locked").exists() {
         return Ok(None);
     }
-    let active = active(context, &one.path, &admin)?;
+    let active = active(context, known.1, &one.path, &admin);
     if active > before {
         return Ok(None);
     }
@@ -95,12 +94,12 @@ fn threshold(days: u32) -> SystemTime {
 /// `folder` 底下的 repo（`None` 是全部）裡，`days` 天沒動過而且已經合併的，最久沒動的在前
 pub fn find(context: &Context, folder: Option<&Path>, days: u32) -> Outcome<Vec<Unused>> {
     let before = threshold(days);
-    let known = snapshot(context)?;
+    let (known, sessions) = (snapshot(context)?, context.store.list()?);
     let mut found = Vec::new();
     let wanted = known.worktrees.iter().filter(|(repository, _)| folder.is_none_or(|one| repository.starts_with(one)));
     for (repository, all) in wanted {
         for one in all.iter().filter(|one| one.path != *repository) {
-            found.extend(examine(context, repository, one, &known, before)?);
+            found.extend(examine(context, repository, one, (&known, &sessions), before)?);
         }
     }
     found.sort_by_key(|one| one.active);
@@ -117,11 +116,13 @@ pub fn remove(context: &Context, chosen: &BTreeSet<PathBuf>, days: u32) -> Outco
         let one = || -> Outcome<Removal> {
             let repository = main_checkout(path)?;
             let still = am_git::worktrees(&repository)?.into_iter().find(|one| one.path == *path);
-            let fine = still.map(|one| examine(context, &repository, &one, &known, before)).transpose()?.flatten();
+            let sessions = context.store.list()?;
+            let look = |one| examine(context, &repository, &one, (&known, &sessions), before);
+            let fine = still.map(look).transpose()?.flatten();
             if fine.is_none() {
                 return Err(Problem::Refused(tr("it is in use or has changed since it was listed").to_owned()));
             }
-            remove_known(context, path, &known, true, false)
+            remove_known(context, path, (&known, &context.store.list()?), true, false)
         };
         match one() {
             Ok(_) => removed = removed.saturating_add(1),
