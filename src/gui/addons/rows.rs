@@ -245,6 +245,7 @@ pub fn fields(page: &Inspector<'_>, upper: Vec<am_plugin::Field>, below: Vec<am_
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::fs;
 
     use am_plugin::{Response, TabRow};

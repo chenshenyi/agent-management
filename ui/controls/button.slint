@@ -24,10 +24,18 @@ export component Icon inherits Image {
 }
 
 // 轉圈：正在做
-export component Spinner inherits Icon {
-    icon: @image-url("../icons/spinner.svg");
-    size: 14px;
-    transform-rotation: mod(animation-tick(), 900ms) / 900ms * 360deg;
+export component Spinner inherits Rectangle {
+    in property <color> tint: Theme.text;
+    in property <length> size: 14px;
+    width: root.size;
+    height: root.size;
+    // 元件的根不能轉，所以包一層
+    Icon {
+        icon: @image-url("../icons/spinner.svg");
+        size: root.size;
+        tint: root.tint;
+        transform-rotation: mod(animation-tick(), 900ms) / 900ms * 360deg;
+    }
 }
 
 // 「⋯」選單裡的一項：`id` 是按了之後交回去的代號
