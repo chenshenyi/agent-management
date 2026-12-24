@@ -5,10 +5,11 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
-use slint::platform::{PointerEventButton, WindowEvent};
+use slint::platform::WindowEvent;
 use slint::{ComponentHandle as _, LogicalPosition, Model as _, ModelRc, VecModel};
 
-use super::{HIT, window};
+use crate::gui::layout_tests::find::click;
+use crate::gui::layout_tests::{HIT, window};
 use crate::gui::ui::{AppWindow, Detail, Insight, Inspector, TaskRow, ViewRow};
 
 #[test]
@@ -23,24 +24,18 @@ fn a_click_on_a_task_opens_that_one_and_the_heading_still_folds() {
     let opened = Rc::new(RefCell::new(Vec::new()));
     let seen = Rc::clone(&opened);
     insight.on_open_task(move |id| seen.borrow_mut().push(id.to_string()));
-    let click = |x: f32, y: f32| {
-        let (position, button) = (LogicalPosition::new(x, y), PointerEventButton::Left);
-        window.window().dispatch_event(WindowEvent::PointerMoved { position });
-        window.window().dispatch_event(WindowEvent::PointerPressed { position, button });
-        window.window().dispatch_event(WindowEvent::PointerReleased { position, button });
-    };
     for name in ["Task b1", "Task a1"] {
         let found = ElementHandle::find_by_accessible_label(&window, name).next().unwrap();
         let (at, size) = (found.absolute_position(), found.size());
         assert!(size.height >= HIT, "{name}: {}", size.height);
         // 靠上緣點：標題列的點擊範圍不能蓋住第一列
-        click(at.x + size.width / 2.0, at.y + 2.0);
+        click(&window, LogicalPosition::new(at.x + size.width / 2.0, at.y + 2.0));
     }
     assert_eq!(*opened.borrow(), ["b1", "a1"]);
     assert!(insight.get_tasks_open());
 
     let list = ElementHandle::find_by_accessible_label(&window, "2 running").next().unwrap();
-    click(list.absolute_position().x + 40.0, list.absolute_position().y + 16.0);
+    click(&window, LogicalPosition::new(list.absolute_position().x + 40.0, list.absolute_position().y + 16.0));
     assert!(!insight.get_tasks_open());
     assert_eq!(opened.borrow().len(), 2);
 }

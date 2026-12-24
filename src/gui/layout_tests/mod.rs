@@ -2,23 +2,21 @@
 //! 規則：選到的底色不貼著容器邊緣（上下至少 `INSET`）；按鈕類的點擊範圍至少 `HIT` 見方。
 //! 元件靠除錯資訊找到（`build.rs` 在非發行版才帶）。
 
-mod approval;
 mod comments;
+mod conversation;
+mod find;
 mod locale;
+mod pane;
 mod picture;
-mod queue;
-mod quick;
 mod scan;
 mod settings;
-mod tabs;
-mod tasks;
-mod terminal;
 mod web;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
+use pane::tabs;
 use slint::platform::update_timers_and_animations;
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
@@ -305,7 +303,7 @@ fn filter_tags_take_one_line_per_group_below_the_input() {
         .map(|one| one.absolute_position().x + one.size().width)
         .next()
         .unwrap();
-    let tags: Vec<_> = ElementHandle::find_by_element_type_name(&window, "FilterTag").collect();
+    let tags: Vec<_> = ElementHandle::find_by_element_type_name(&window, "ToggleChip").collect();
     assert_eq!(tags.len(), 6);
     let mut lines: Vec<f32> = tags.iter().map(|one| one.absolute_position().y).collect();
     lines.dedup();

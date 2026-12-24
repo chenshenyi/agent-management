@@ -1,6 +1,5 @@
 // 右側欄與中間欄檔案畫面的內容與事件；由 src/gui/inspector/ 填寫
 
-import { Theme } from "../../theme.slint";
 import { MenuChoice } from "../../controls/button.slint";
 import { FilterOption } from "../../controls/filter/menu.slint";
 
@@ -199,16 +198,12 @@ export global Inspector {
     in-out property <bool> show-mr: false;
     // 目前看的資料夾；空的代表沒有
     in property <string> root;
-    in property <string> root-full;
     // 開資料夾用的 App 名稱
     in property <string> folder-app;
 
-    // 選到的是不是 session（改動分頁只有 session 有）
-    in property <bool> session;
     // 選到的資料夾的 remote 在不在那一家（由 src/gui/addons/tab/place.rs 填）
     in property <bool> on-github;
     in property <bool> on-gitlab;
-
 
     // 中間欄的資料夾頁：這個資料夾的歷史對話
     in property <[PastRow]> past;
@@ -259,7 +254,6 @@ export global Inspector {
     in property <int> view-files;
 
     callback layout-changed();
-    callback refresh();
     // 拖曳中落在第幾列（-1 是沒有在拖）
     in-out property <int> drop-index: -1;
     callback open-external();

@@ -16,9 +16,11 @@ use crate::actions::remote::feedback::{self, About};
 use crate::actions::remote::review as reviews;
 use crate::actions::{Context, remote};
 use crate::gui::addons::tabs::changes::OPEN;
-use crate::gui::addons::tabs::progress::Shared;
+use crate::gui::addons::tabs::directory;
+use crate::gui::addons::tabs::progress::{Shared, Told};
 use crate::gui::addons::tabs::review::{Next, Reviewer};
 use am_core::locale::tr;
+use am_core::problem::Outcome;
 use am_forge::Forge;
 use am_forge::board::{self, Board};
 use am_forge::cards::Cards;
@@ -58,16 +60,13 @@ pub struct Host {
     slots: Slots,
     /// 請 AI 起草 MR，或把 log、留言交給 agent
     working: Shared,
+    told: Told,
     /// 把一個 MR 抓下來看，與是在哪個資料夾點的
     fetching: Shared,
     fetching_for: PathBuf,
     /// 上次問這個分頁的時間：抓好時已經在看別的分頁，就不把人拉過去
     asked: Option<Instant>,
     reviewer: Reviewer,
-}
-
-fn button(id: &str, title: &str, icon: &str) -> Action {
-    Action { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), ..Action::default() }
 }
 
 impl Host {
@@ -79,6 +78,7 @@ impl Host {
             cards: Cards::new(forge),
             slots: Slots::default(),
             working: Shared::default(),
+            told: Told::default(),
             fetching: Shared::default(),
             fetching_for: PathBuf::new(),
             asked: None,
@@ -183,7 +183,7 @@ impl Host {
     }
 
     /// 交給選到的 session；沒選就給資料夾最上面的
-    fn send(&self, directory: &Path, about: About, query: &Query) {
+    fn send(&mut self, directory: &Path, about: About, query: &Query) {
         let slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
         let board = slots.get(directory).and_then(|slot| slot.found.as_ref()?.as_ref().ok());
         let Some(current) = board.and_then(|board| board.current.clone()) else {
@@ -193,18 +193,26 @@ impl Host {
         let only: Vec<String> = query.item.iter().filter(|url| !url.is_empty()).cloned().collect();
         let (context, forge, session) = (self.context.clone(), self.forge, query.session.clone());
         let place = directory.to_path_buf();
-        self.working.start(tr("Sending to the agent…"), move || {
+        self.work(directory, tr("Sending to the agent…"), move || {
             feedback::send(&context, &place, forge, &current, (about, &only), session.as_deref())
         });
     }
 
-    fn show(&self, directory: &Path) -> Response {
+    fn work(&mut self, directory: &Path, what: &'static str, work: impl FnOnce() -> Outcome<String> + Send + 'static) {
+        if self.working.busy().is_none() {
+            self.told.start(directory);
+            self.working.start(what, work);
+        }
+    }
+
+    fn show(&mut self, directory: &Path) -> Response {
         let working = self.working.busy();
-        let (told, problem) = match self.working.take() {
-            Some(Ok(told)) => (told, String::new()),
-            Some(Err(problem)) => (String::new(), problem),
-            None => Default::default(),
-        };
+        let mut problem = String::new();
+        match self.working.take() {
+            Some(Err(reason)) if self.told.here(directory) => problem = reason,
+            Some(Ok(text) | Err(text)) => self.told.put(text),
+            None => {}
+        }
         let (pending, found) = self
             .slots
             .lock()
@@ -220,17 +228,15 @@ impl Host {
             None => (Vec::new(), Vec::new(), Vec::new()),
         };
         lines.extend(working.map(str::to_owned));
-        if !told.is_empty() {
-            lines.push(told);
-        }
+        lines.extend(self.told.line(directory));
         if pending {
             lines.push(tr("Loading…").to_owned());
         }
         Response {
             rows,
             lines,
-            corner: vec![button("refresh", tr("Refresh"), "refresh")],
-            more: vec![button("web", tr("Open repo on the web"), "")],
+            corner: vec![Action::new("refresh", tr("Refresh")).icon("refresh")],
+            more: vec![Action::new("web", tr("Open repo on the web"))],
             commands,
             pending: pending || working.is_some(),
             message: problem,
@@ -248,8 +254,9 @@ impl Plugin for Host {
         if method != Method::Tab {
             return self.cards.call(method, query);
         }
-        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
+        let directory = directory(query)?;
         self.context.refresh();
+        self.told.follow(&directory, query);
         let action = query.action.as_deref();
         let item = query.item.as_deref().map(|item| item.strip_prefix(REVIEW).unwrap_or(item));
         let opened = match (action, item) {
@@ -267,7 +274,7 @@ impl Plugin for Host {
         match action {
             Some("draft") => {
                 let (context, forge, place) = (self.context.clone(), self.forge, directory.clone());
-                self.working.start(tr("Writing the MR…"), move || {
+                self.work(&directory, tr("Writing the MR…"), move || {
                     remote::draft(&context, &Target::open(&place)?, forge).map(|_| String::new())
                 });
             }

@@ -2,17 +2,14 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::time::Duration;
 
 use crate::actions::{Context, todo};
+use crate::gui::addons::tabs::directory;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_plugin::{Action, Method, Plugin, Query, Response, TabRow};
 use am_todo::{Item, Kind, View, outline, visible};
-
-/// 待辦在狀態列與卡片上沒有東西，間隔只影響分頁開著時的重讀
-const INTERVAL: Duration = Duration::from_secs(5);
 
 pub struct Todo {
     context: Context,
@@ -79,8 +76,7 @@ impl Todo {
             (false, Kind::Review) => ("eye", "warning", false),
             (false, Kind::Running) => ("spinner", "accent", true),
         };
-        let mut menu =
-            vec![Action { id: "add-child".to_owned(), title: tr("Add child item").to_owned(), ..Action::default() }];
+        let mut menu = vec![Action::new("add-child", tr("Add child item"))];
         menu.extend(Kind::ALL.map(|kind| Action {
             id: format!("kind:{}", kind.name()),
             title: kind.label().to_owned(),
@@ -88,7 +84,7 @@ impl Todo {
             section: tr("Type").to_owned(),
             ..Action::default()
         }));
-        menu.push(Action { id: "remove".to_owned(), title: tr("Remove this item").to_owned(), ..Action::default() });
+        menu.push(Action::new("remove", tr("Remove this item")));
         TabRow {
             id: item.id.clone(),
             text: item.text.clone(),
@@ -125,18 +121,10 @@ impl Todo {
         let rows = outline(&shown).into_iter().map(|(depth, item)| Self::row(depth, item)).collect();
         let mut footer = Vec::new();
         if self.parent.is_some() {
-            footer.push(Action {
-                id: "top-level".to_owned(),
-                title: tr("Add at the top level instead").to_owned(),
-                ..Action::default()
-            });
+            footer.push(Action::new("top-level", tr("Add at the top level instead")));
         }
         if all.iter().any(|one| one.done) {
-            footer.push(Action {
-                id: "clear-done".to_owned(),
-                title: tr("Clear completed").to_owned(),
-                ..Action::default()
-            });
+            footer.push(Action::new("clear-done", tr("Clear completed")));
         }
         let placeholder = self
             .parent
@@ -157,15 +145,11 @@ impl Todo {
 }
 
 impl Plugin for Todo {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
+        let directory = directory(query)?;
         let message = self.act(&directory, query).err().map_or_else(String::new, |problem| problem.to_string());
         self.show(&directory, message).map_err(|problem| problem.to_string())
     }

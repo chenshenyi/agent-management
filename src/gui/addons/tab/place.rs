@@ -179,9 +179,9 @@ fn external(gui: &Gui) -> Vec<Offer> {
 
 /// 裝著的外部 plugin 的分頁，停用的也算
 pub(super) fn every_external(gui: &Gui) -> Vec<String> {
-    let mut all = installed(gui);
-    all.retain(|one| one.manifest.contributes.contains(&Extension::Tab));
-    all.into_iter().map(|one| one.manifest.name).collect()
+    let all = installed(gui);
+    let tabs = all.iter().filter(|one| one.manifest.contributes.contains(&Extension::Tab));
+    tabs.map(|one| one.manifest.name.clone()).collect()
 }
 
 /// 有沒有這個分頁；選到的地方用不到它也算
@@ -195,14 +195,19 @@ fn replacement(gui: &Gui, wanted: &str, offered: &[Offer]) -> Option<String> {
     if active(gui, wanted) {
         return None;
     }
-    let mut names = installed(gui).into_iter().map(|one| one.manifest);
-    names
+    let all = installed(gui);
+    let mut found = all.iter().map(|one| &one.manifest);
+    found
         .find(|one| one.replaces.as_deref() == Some(wanted) && offered.iter().any(|tab| tab.id == one.name))
-        .map(|one| one.name)
+        .map(|one| one.name.clone())
 }
 
 /// 照選到的地方更新分頁按鈕；開著的分頁這裡沒有時換成別的（不會打開收著的側欄）。回傳有沒有換、內容重讀了
 pub fn settle(gui: &Gui) -> bool {
+    // 還在看新選的資料夾是不是 repo：先不換分頁，不然會跳到別的又跳回來
+    if gui.inspector.borrow().resolving() {
+        return false;
+    }
     let Some(window) = gui.window.upgrade() else {
         return false;
     };
@@ -232,10 +237,11 @@ pub fn choose(gui: &Gui, name: &str) {
     if offered(gui, &place).iter().any(|one| one.id == name) {
         return super::select(gui, name);
     }
+    let resolving = gui.inspector.borrow().resolving();
     let unknown = top(gui).is_some_and(|top| !gui.addons.tab.hosts.borrow().contains_key(&top));
     let unchecked = name == "devices" && gui.inspector.borrow().directory().is_some() && platforms(gui).is_none();
-    if (host_of(name).is_some() && gui.enabled(name) && unknown) || (unchecked && active(gui, name)) {
-        // 剛選到這個 repo，remote（或裝置）還沒查好：先記著，查好了有就切過去
+    if (host_of(name).is_some() && gui.enabled(name) && unknown) || ((unchecked || resolving) && active(gui, name)) {
+        // 剛選到這裡，是不是 repo、remote 在哪或有沒有裝置還沒查好：先記著，查好了有就切過去
         gui.addons.tab.wanted.replace(name.to_owned());
         return inspector::set_sidebar(gui, Side::Right, true);
     }

@@ -6,10 +6,10 @@ use am_plugin::{Method, Plugin as _, Query};
 use i_slint_backend_testing::ElementHandle;
 use slint::ComponentHandle as _;
 
-use super::{HIT, window};
 use crate::actions::{Context, approval};
 use crate::gui::addons::rows;
 use crate::gui::addons::tabs::approval::Approvals;
+use crate::gui::layout_tests::{HIT, window};
 use crate::gui::ui::Inspector;
 use crate::model::approval::Content;
 
@@ -60,7 +60,7 @@ fn approval_cards_and_filters_fit_the_narrowest_pane() {
     for group in ["github/pr", "github/issue", "gitlab/mr", "gitlab/issue"] {
         rows::fill(&inspector, &mut ask(Some(&format!("group:{group}"))));
     }
-    for tag in ElementHandle::find_by_element_type_name(&window, "FilterTag") {
+    for tag in ElementHandle::find_by_element_type_name(&window, "ToggleChip") {
         let end = tag.absolute_position().x + tag.size().width;
         assert!(end <= edge + 0.5 && tag.size().width >= HIT, "{:?} ends at {end}/{edge}", tag.accessible_label());
     }

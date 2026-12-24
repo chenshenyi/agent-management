@@ -1,0 +1,133 @@
+//! 視窗的事件真的走一遍：開真的（測試後端的）視窗，背景的結果由這裡收，不跑定時工作（那會問真的 claude）。
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::rc::Rc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use i_slint_backend_testing::init_no_event_loop;
+use slint::{ComponentHandle as _, Model as _};
+use tempfile::TempDir;
+
+use super::ui::{AppWindow, Inspector};
+use super::{Gui, addons, bind, build, inspector, tick};
+use crate::actions::Context;
+
+pub struct Stage {
+    pub gui: Rc<Gui>,
+    pub window: AppWindow,
+    root: TempDir,
+}
+
+impl Stage {
+    pub fn new() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        init_no_event_loop();
+        let window = AppWindow::new().unwrap();
+        window.show().unwrap();
+        let gui = build(Context::at(root.path()), &window).unwrap();
+        bind(&window, &gui);
+        Self { gui, window, root }
+    }
+
+    pub fn folder(&self, name: &str) -> PathBuf {
+        let folder = fs::canonicalize(self.root.path()).unwrap().join(name);
+        fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    /// 有一個 commit 的 repo
+    pub fn repository(&self, name: &str) -> PathBuf {
+        let folder = self.folder(name);
+        fs::write(folder.join("a.txt"), "one\n").unwrap();
+        for arguments in [&["init", "-q"][..], &["add", "."], &["commit", "-qm", "start"]] {
+            git(&folder, arguments);
+        }
+        folder
+    }
+
+    /// 收背景的結果，等到 `done`
+    pub fn wait(&self, what: &str, done: impl Fn(&Self) -> bool) {
+        let limit = Instant::now() + Duration::from_secs(20);
+        while !done(self) {
+            assert!(Instant::now() < limit, "still waiting for {what}");
+            tick::finish_jobs(&self.gui);
+            inspector::receive(&self.gui);
+            addons::apply(&self.gui);
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// 讓晚到的結果有機會進來
+    pub fn pump_for_a_moment(&self) {
+        let start = Instant::now();
+        self.wait("a moment", |_| start.elapsed() > Duration::from_millis(300));
+    }
+
+    /// 等分頁的請求都做完
+    fn settled(&self) {
+        self.wait("the tab", |stage| stage.gui.addons.tab.idle());
+    }
+
+    /// 選一個資料夾，打開一個分頁
+    fn open(&self, folder: &Path, tab: &str) {
+        self.gui.select_now(&format!("dir:{}", folder.display()));
+        self.wait("the folder", |stage| stage.gui.inspector.borrow().directory().as_deref() == Some(folder));
+        addons::tab::select(&self.gui, tab);
+        self.settled();
+    }
+
+    fn page(&self) -> Inspector<'_> {
+        self.window.global::<Inspector<'_>>()
+    }
+
+    fn lines(&self) -> Vec<String> {
+        self.page().get_view_lines().iter().map(|line| line.text.to_string()).collect()
+    }
+}
+
+fn git(folder: &Path, arguments: &[&str]) {
+    let mut command = Command::new("git");
+    command.args(["-c", "user.name=t", "-c", "user.email=t@example.com"]).args(arguments).current_dir(folder);
+    assert!(command.status().unwrap().success(), "{arguments:?}");
+}
+
+#[test]
+fn why_an_action_failed_stays_until_the_next_action() {
+    let stage = Stage::new();
+    stage.open(&stage.repository("shop"), "git");
+    // 沒有訊息、也沒有暫存任何東西
+    addons::tab::refresh(&stage.gui, None, Some("commit".to_owned()));
+    stage.settled();
+    let reason = stage.page().get_external_note();
+    assert!(!reason.is_empty());
+    addons::tab::refresh(&stage.gui, None, None);
+    stage.settled();
+    assert_eq!(stage.page().get_external_note(), reason, "a timed reread is not an answer to the user");
+    addons::tab::refresh(&stage.gui, None, Some("tree".to_owned()));
+    stage.settled();
+    assert_eq!(stage.page().get_external_note(), "");
+}
+
+#[test]
+fn an_open_file_is_reread_in_place_when_it_changes() {
+    let stage = Stage::new();
+    let folder = stage.repository("shop");
+    stage.open(&folder, "files");
+    let file = folder.join("a.txt");
+    inspector::show_file(&stage.gui, &file, 0);
+    stage.wait("the file", |stage| stage.lines() == ["one"]);
+    let loaded = stage.page().get_view_loaded();
+    fs::write(&file, "one\ntwo\n").unwrap();
+    inspector::reload_view(&stage.gui);
+    stage.wait("the new text", |stage| stage.lines() == ["one", "two"]);
+    // 這個數字變了畫面就會捲回要標的那一行
+    assert_eq!(stage.page().get_view_loaded(), loaded);
+    // 檔案不見了：說明原因，不留著舊的內容
+    fs::remove_file(&file).unwrap();
+    inspector::reload_view(&stage.gui);
+    stage.wait("the reason", |stage| !stage.page().get_view_note().is_empty());
+    assert!(stage.lines().is_empty());
+}

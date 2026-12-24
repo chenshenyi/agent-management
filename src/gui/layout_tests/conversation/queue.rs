@@ -5,10 +5,11 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
-use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle as _, LogicalPosition, Model as _, SharedString};
 
-use super::window;
+use crate::gui::layout_tests::find::{center, click, drag, hold, release};
+use crate::gui::layout_tests::window;
 use crate::gui::main::queue;
 use crate::gui::ui::{AppWindow, Detail, QueuePick, QueuedMessage};
 
@@ -30,26 +31,15 @@ fn started(texts: &[&str]) -> AppWindow {
     window
 }
 
-fn center(window: &AppWindow, index: usize) -> LogicalPosition {
-    let row = ElementHandle::find_by_element_type_name(window, "QueuedRow").nth(index).unwrap();
-    let (position, size) = (row.absolute_position(), row.size());
-    LogicalPosition::new(position.x + size.width / 2.0, position.y + size.height / 2.0)
+fn row(window: &AppWindow, index: usize) -> LogicalPosition {
+    center(&ElementHandle::find_by_element_type_name(window, "QueuedRow").nth(index).unwrap())
 }
 
-fn drag(window: &AppWindow, from: LogicalPosition, to: LogicalPosition) {
-    let button = PointerEventButton::Left;
-    window.window().dispatch_event(WindowEvent::PointerMoved { position: from });
-    window.window().dispatch_event(WindowEvent::PointerPressed { position: from, button });
-    window.window().dispatch_event(WindowEvent::PointerMoved { position: to });
-    window.window().dispatch_event(WindowEvent::PointerReleased { position: to, button });
-}
-
-fn click(window: &AppWindow, index: usize, held: Option<Key>) {
-    let at = center(window, index);
+fn select(window: &AppWindow, index: usize, held: Option<Key>) {
     if let Some(key) = held {
         window.window().dispatch_event(WindowEvent::KeyPressed { text: key.into() });
     }
-    drag(window, at, at);
+    click(window, row(window, index));
     if let Some(key) = held {
         window.window().dispatch_event(WindowEvent::KeyReleased { text: key.into() });
     }
@@ -70,11 +60,11 @@ fn buttons(window: &AppWindow) -> usize {
 fn command_and_shift_clicks_select_and_show_the_batch_buttons() {
     let window = started(&["甲", "乙", "丙", "丁"]);
     assert_eq!(buttons(&window), 0);
-    click(&window, 1, Some(Key::Control));
+    select(&window, 1, Some(Key::Control));
     assert_eq!((selected(&window).as_str(), buttons(&window)), ("乙", 2));
-    click(&window, 3, Some(Key::Shift));
+    select(&window, 3, Some(Key::Shift));
     assert_eq!(selected(&window), "乙丙丁");
-    click(&window, 2, Some(Key::Control));
+    select(&window, 2, Some(Key::Control));
     assert_eq!(selected(&window), "乙丁");
     // 重讀：後面多一則、最前面的送出去，選取都跟著；換了順序就取消
     show(&window, &["甲", "乙", "丙", "丁", "戊"]);
@@ -82,8 +72,8 @@ fn command_and_shift_clicks_select_and_show_the_batch_buttons() {
     assert_eq!(selected(&window), "乙丁");
     show(&window, &["丙", "乙", "丁", "戊"]);
     assert_eq!((selected(&window).as_str(), buttons(&window)), ("", 0));
-    click(&window, 0, Some(Key::Control));
-    click(&window, 1, None);
+    select(&window, 0, Some(Key::Control));
+    select(&window, 1, None);
     assert_eq!(selected(&window), "");
 }
 
@@ -94,21 +84,19 @@ fn dragging_a_row_reports_where_it_lands_and_does_not_select() {
     let seen = Rc::clone(&drops);
     window.global::<QueuePick<'_>>().on_dropped(move |index, gap| seen.borrow_mut().push((index, gap)));
     let half = |index: usize, offset: f32| {
-        let at = center(&window, index);
+        let at = row(&window, index);
         LogicalPosition::new(at.x, at.y + offset)
     };
-    drag(&window, center(&window, 0), half(2, 10.0));
-    drag(&window, center(&window, 3), half(0, -10.0));
-    drag(&window, center(&window, 1), half(3, 200.0));
+    drag(&window, row(&window, 0), half(2, 10.0));
+    drag(&window, row(&window, 3), half(0, -10.0));
+    drag(&window, row(&window, 1), half(3, 200.0));
     assert_eq!(*drops.borrow(), [(0, 3), (3, 0), (1, 4)]);
     assert_eq!(selected(&window), "");
     // 拖到一半最前面的送出去了：這次拖曳作廢
-    let (from, to) = (center(&window, 1), center(&window, 2));
-    let button = PointerEventButton::Left;
-    window.window().dispatch_event(WindowEvent::PointerPressed { position: from, button });
-    window.window().dispatch_event(WindowEvent::PointerMoved { position: to });
+    let (from, to) = (row(&window, 1), row(&window, 2));
+    hold(&window, from, to);
     show(&window, &["乙", "丙", "丁"]);
-    window.window().dispatch_event(WindowEvent::PointerReleased { position: to, button });
+    release(&window, to);
     assert_eq!(drops.borrow().len(), 3);
 }
 
@@ -125,16 +113,16 @@ fn resting_on_a_row_shows_the_whole_message() {
         window.window().dispatch_event(WindowEvent::PointerMoved { position });
         mock_elapsed_time(Duration::from_millis(time));
     };
-    rest(center(&window, 1), 100);
+    rest(row(&window, 1), 100);
     assert_eq!(card().1, 0.0);
-    rest(center(&window, 1), 400);
+    rest(row(&window, 1), 400);
     let (top, height) = card();
     let list = ElementHandle::find_by_element_type_name(&window, "QueuedList").next().unwrap();
     assert_eq!(window.global::<QueuePick<'_>>().get_shown(), 1);
     assert!(height > 200.0 && top >= 0.0 && top + height <= list.absolute_position().y, "{top}+{height}");
     // 經過第一列移到卡片上：還是同一則，停多久都在
-    rest(center(&window, 0), 50);
-    rest(LogicalPosition::new(center(&window, 0).x, top + height / 2.0), 2000);
+    rest(row(&window, 0), 50);
+    rest(LogicalPosition::new(row(&window, 0).x, top + height / 2.0), 2000);
     assert_eq!((window.global::<QueuePick<'_>>().get_shown(), card()), (1, (top, height)));
     rest(LogicalPosition::new(5.0, 5.0), 400);
     assert_eq!(card().1, 0.0);
@@ -181,15 +169,13 @@ fn a_long_list_starts_at_its_first_row_and_scrolls_while_dragging() {
     let below = fold.absolute_position().y + fold.size().height;
     assert_eq!(first.absolute_position().y - below, 6.0);
     assert!(below > list.absolute_position().y);
-    let button = PointerEventButton::Left;
-    let from = center(&window, 0);
-    let to = LogicalPosition::new(from.x, center(&window, 3).y + 12.0);
-    window.window().dispatch_event(WindowEvent::PointerPressed { position: from, button });
-    window.window().dispatch_event(WindowEvent::PointerMoved { position: to });
+    let from = row(&window, 0);
+    let to = LogicalPosition::new(from.x, row(&window, 3).y + 12.0);
+    hold(&window, from, to);
     // 停在下緣：清單自己往下捲，落點跟著往後
     for _ in 0..100 {
         mock_elapsed_time(Duration::from_millis(16));
     }
-    window.window().dispatch_event(WindowEvent::PointerReleased { position: to, button });
+    release(&window, to);
     assert_eq!(*drops.borrow(), [(0, 8)]);
 }

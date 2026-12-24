@@ -1,5 +1,5 @@
-import { DialogKind, Dialogs } from "../state.slint";
-import { Theme } from "../../theme.slint";
+import { Dialogs } from "../state.slint";
+import { CancelButton, Problem } from "../common/parts.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Caption, TextField } from "../../controls/field.slint";
 import { Check } from "../../controls/check.slint";
@@ -39,18 +39,11 @@ export component BranchDialog inherits Modal {
     if Branching.repository: Caption {
         text: Branching.worktree ? @tr("It starts from the latest commit of this branch; uncommitted changes stay where they are.") : @tr("Both sessions work in the same folder, so they can change the same files.");
     }
-    if Dialogs.message != "": Caption {
-        text: Dialogs.message;
-        color: Theme.danger;
-    }
+    if Dialogs.message != "": Problem { }
     HorizontalLayout {
         alignment: end;
         spacing: 8px;
-        ActionButton {
-            text: @tr("Cancel");
-            kind: ButtonStyle.ghost;
-            clicked => { Dialogs.kind = DialogKind.none; }
-        }
+        CancelButton { enabled: true; }
         ActionButton {
             text: Dialogs.busy ? @tr("Copying…") : @tr("Branch");
             kind: ButtonStyle.primary;

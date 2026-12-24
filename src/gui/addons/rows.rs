@@ -1,7 +1,7 @@
 //! 分頁 plugin 的回答變成畫面上的清單：列、篩選、按鈕、開關。清單原地更新（整份換掉捲動位置會跳回開頭）。
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 use std::path::Path;
 
@@ -96,21 +96,25 @@ pub fn fill(page: &Inspector<'_>, found: &mut Response) {
     sync(&page.get_external_menu(), menu.collect(), PartialEq::eq, |new| page.set_external_menu(new));
     let commands = mem::take(&mut found.commands).into_iter().map(|one| action(one, false));
     sync(&page.get_external_commands(), commands.collect(), PartialEq::eq, |new| page.set_external_commands(new));
+    let shown: BTreeSet<String> = found.rows.iter().chain(&found.lower).flat_map(|one| &one.images).cloned().collect();
     let upper = rows_of(mem::take(&mut found.rows));
     sync(&page.get_external_rows(), upper, same_row, |new| page.set_external_rows(new));
     let lower = rows_of(mem::take(&mut found.lower));
     sync(&page.get_external_lower(), lower, same_row, |new| page.set_external_lower(new));
+    PICTURES.with_borrow_mut(|read| read.retain(|thumbnail, _| shown.contains(thumbnail)));
     if found.split > 0 {
         page.set_external_split(i32::from(found.split.clamp(20, 80)));
     }
 }
 
-/// 卡片上的圖：定時重讀時不重新解碼。給的是縮圖；沒有縮圖（做不出來）時畫原圖
+thread_local! {
+    /// 畫面上這些卡片的圖，定時重讀時不重新解碼
+    static PICTURES: RefCell<BTreeMap<String, Image>> = RefCell::default();
+}
+
+/// 卡片上的圖。給的是縮圖；沒有縮圖（做不出來）時畫原圖，都讀不到是空的，下次再讀
 fn picture(thumbnail: &str) -> Image {
-    thread_local! {
-        static READ: RefCell<BTreeMap<String, Image>> = RefCell::default();
-    }
-    READ.with_borrow_mut(|read| {
+    PICTURES.with_borrow_mut(|read| {
         if let Some(found) = read.get(thumbnail) {
             return found.clone();
         }
@@ -121,10 +125,11 @@ fn picture(thumbnail: &str) -> Image {
         };
         let found = Image::load_from_path(Path::new(thumbnail))
             .ok()
-            .or_else(|| Image::load_from_path(Path::new(&original()?)).ok())
-            .unwrap_or_default();
-        read.insert(thumbnail.to_owned(), found.clone());
-        found
+            .or_else(|| Image::load_from_path(Path::new(&original()?)).ok());
+        if let Some(found) = &found {
+            read.insert(thumbnail.to_owned(), found.clone());
+        }
+        found.unwrap_or_default()
     })
 }
 
@@ -236,4 +241,33 @@ pub fn fields(page: &Inspector<'_>, upper: Vec<am_plugin::Field>, below: Vec<am_
         page.set_external_fields(new);
     }
     whole
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use am_plugin::{Response, TabRow};
+    use slint::ComponentHandle as _;
+
+    use super::{PICTURES, fill, picture};
+    use crate::gui::flow_tests::Stage;
+    use crate::gui::ui::Inspector;
+
+    #[test]
+    fn a_picture_that_comes_late_is_read_and_one_that_left_is_dropped() {
+        let stage = Stage::new();
+        let file = stage.folder("cards").join("a.svg");
+        let name = file.to_str().unwrap();
+        assert_eq!(picture(name).size().width, 0);
+        fs::write(&file, r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2"/>"#).unwrap();
+        assert_eq!(picture(name).size().width, 4);
+        let page = stage.window.global::<Inspector<'_>>();
+        let card = || TabRow { card: true, images: vec![name.to_owned()], ..TabRow::default() };
+        // 上半部的圖不會因為下半部沒用到而被丟掉
+        fill(&page, &mut Response { rows: vec![card()], lower: vec![TabRow::default()], ..Response::default() });
+        assert_eq!(PICTURES.with_borrow(|read| read.len()), 1);
+        fill(&page, &mut Response::default());
+        assert_eq!(PICTURES.with_borrow(|read| read.len()), 0);
+    }
 }

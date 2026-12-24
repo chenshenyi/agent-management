@@ -1,20 +1,13 @@
 //! GitHub、GitLab 分頁的列：目前分支的 MR，與開啟中的 MR、issue。
 
-use super::button;
+use crate::gui::addons::tabs::said;
 use am_core::locale::tr;
 use am_core::trf;
 use am_forge::board::{Board, Current, Entry};
-use am_plugin::TabRow;
-
-/// 留言預覽最多幾個字
-const PREVIEW: usize = 400;
+use am_plugin::{Action, TabRow};
 
 fn heading(text: &str) -> TabRow {
     TabRow { text: text.to_owned(), strong: true, ..TabRow::default() }
-}
-
-fn muted(text: &str) -> TabRow {
-    TabRow { text: text.to_owned(), depth: 1, tone: "muted".to_owned(), ..TabRow::default() }
 }
 
 /// 列的代號是網址：點了就打開它
@@ -37,7 +30,7 @@ fn request(one: &Entry, depth: u32, reviewed: bool) -> TabRow {
     if !reviewed {
         return row;
     }
-    TabRow { id: format!("{REVIEW}{}", one.url), menu: vec![button("web", tr("Open on the web"), "")], ..row }
+    TabRow { id: format!("{REVIEW}{}", one.url), menu: vec![Action::new("web", tr("Open on the web"))], ..row }
 }
 
 /// 失敗的檢查與還沒處理的留言：每一個都能單獨交給 agent，標題那一列是全部
@@ -46,7 +39,7 @@ fn to_handle(current: &Current) -> Vec<TabRow> {
     let send = |title: String, id: &str| TabRow {
         text: title,
         depth: 1,
-        buttons: vec![button(id, tr("Send all of them to the agent (uses quota)"), "sparkles")],
+        buttons: vec![Action::new(id, tr("Send all of them to the agent (uses quota)")).icon("sparkles")],
         ..TabRow::default()
     };
     if !current.failed.is_empty() {
@@ -56,27 +49,16 @@ fn to_handle(current: &Current) -> Vec<TabRow> {
             text: one.name.clone(),
             tone: "danger".to_owned(),
             depth: 2,
-            buttons: vec![button("checks", tr("Send the log to the agent (uses quota)"), "sparkles")],
+            buttons: vec![Action::new("checks", tr("Send the log to the agent (uses quota)")).icon("sparkles")],
             ..TabRow::default()
         }));
     }
     if !current.comments.is_empty() {
         found.push(send(trf!("Comments to handle ({count})", count = current.comments.len()), "comments"));
-        found.extend(current.comments.iter().map(|one| {
-            let place = one.place();
-            let cut = one.body.chars().count() > PREVIEW;
-            let preview: String = one.body.chars().take(PREVIEW).collect();
-            TabRow {
-                id: one.url.clone(),
-                card: true,
-                label: if place.is_empty() { tr("Comment").to_owned() } else { place },
-                detail: one.author.clone(),
-                body: if cut { format!("{preview}…") } else { preview },
-                more: tr("Open on the web").to_owned(),
-                depth: 1,
-                buttons: vec![button("comments", tr("Send to the agent"), "")],
-                ..TabRow::default()
-            }
+        found.extend(current.comments.iter().map(|one| TabRow {
+            depth: 1,
+            buttons: vec![Action::new("comments", tr("Send to the agent"))],
+            ..said(one)
         }));
     }
     found
@@ -95,12 +77,12 @@ pub(super) fn rows(board: &Board, reviewed: bool) -> Vec<TabRow> {
             ..TabRow::default()
         }));
         if !current.closes.is_empty() {
-            found.push(TabRow { depth: 2, ..muted(tr("Closed by merging")) });
+            found.push(TabRow { depth: 2, ..TabRow::note(tr("Closed by merging")) });
             found.extend(current.closes.iter().map(|one| entry(one, 2)));
         }
         found.extend(to_handle(current));
     } else {
-        found.push(muted(tr("This branch has no MR")));
+        found.push(TabRow::note(tr("This branch has no MR")));
     }
     let lists = [(tr("Open MRs"), &board.requests, reviewed), (tr("Open issues"), &board.issues, false)];
     for (title, list, inside) in lists {

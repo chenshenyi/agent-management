@@ -1,4 +1,5 @@
-import { DialogKind, Dialogs } from "state.slint";
+import { Dialogs } from "state.slint";
+import { CancelButton, Problem } from "common/parts.slint";
 import { Theme } from "../theme.slint";
 import { ActionButton, ButtonStyle } from "../controls/button.slint";
 import { Body, Caption } from "../controls/field.slint";
@@ -15,21 +16,11 @@ export component ConfirmDialog inherits Modal {
         text: Dialogs.confirm-warning;
         color: Theme.warning;
     }
-    if Dialogs.message != "": Caption {
-        text: Dialogs.message;
-        color: Theme.danger;
-    }
+    if Dialogs.message != "": Problem { }
     HorizontalLayout {
         alignment: end;
         spacing: 8px;
-        ActionButton {
-            text: @tr("Cancel");
-            kind: ButtonStyle.ghost;
-            enabled: !Dialogs.busy;
-            clicked => {
-                Dialogs.kind = DialogKind.none;
-            }
-        }
+        CancelButton { }
         ActionButton {
             text: Dialogs.busy ? @tr("Working…") : Dialogs.confirm-label;
             kind: ButtonStyle.danger;

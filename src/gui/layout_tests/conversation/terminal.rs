@@ -5,22 +5,17 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
-use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle as _, LogicalPosition, ModelRc, VecModel};
+use slint::platform::{Key, WindowEvent};
+use slint::{ComponentHandle as _, ModelRc, VecModel};
 
-use super::window;
+use crate::gui::layout_tests::find::{center, click, named, press};
+use crate::gui::layout_tests::window;
 use crate::gui::ui::{AppWindow, Detail, QueuedMessage};
 
 fn show(window: &AppWindow, id: &str, in_terminal: bool) {
     window.set_detail(Detail { id: id.into(), in_terminal, ..Detail::default() });
     // `changed` 在下一輪才執行
     mock_elapsed_time(Duration::from_millis(20));
-}
-
-fn buttons(window: &AppWindow, label: &str) -> usize {
-    ElementHandle::find_by_element_type_name(window, "ActionButton")
-        .filter(|one| one.accessible_label().is_some_and(|text| text == label))
-        .count()
 }
 
 #[test]
@@ -52,9 +47,9 @@ fn the_reply_box_takes_typing_right_after_coming_back() {
     let shown = window.as_weak();
     window.on_returned(move || shown.unwrap().invoke_focus_reply());
     show(&window, "a", true);
-    assert_eq!(buttons(&window, "End it and go on here"), 1);
+    assert_eq!(named(&window, "ActionButton", "End it and go on here").len(), 1);
     show(&window, "a", false);
-    assert_eq!(buttons(&window, "End it and go on here"), 0);
+    assert_eq!(named(&window, "ActionButton", "End it and go on here").len(), 0);
     window.window().dispatch_event(WindowEvent::KeyPressed { text: "x".into() });
     let sent = Rc::new(Cell::new(false));
     let seen = Rc::clone(&sent);
@@ -69,7 +64,7 @@ fn a_cut_off_turn_offers_to_continue() {
     let window = window();
     for cut in [true, false] {
         window.set_detail(Detail { id: "a".into(), cut, ..Detail::default() });
-        assert_eq!(buttons(&window, "Pick up where it left off"), usize::from(cut));
+        assert_eq!(named(&window, "ActionButton", "Pick up where it left off").len(), usize::from(cut));
     }
 }
 
@@ -80,12 +75,9 @@ fn a_held_queue_is_only_sent_with_the_button() {
     let count = Rc::clone(&released);
     window.on_release_queue(move || count.set(count.get() + 1));
     show(&window, "a", false);
-    assert_eq!(buttons(&window, "Send in this order"), 0);
+    assert_eq!(named(&window, "ActionButton", "Send in this order").len(), 0);
     window.set_detail(Detail { id: "a".into(), queue_held: true, ..Detail::default() });
-    let button = ElementHandle::find_by_element_type_name(&window, "ActionButton")
-        .find(|one| one.accessible_label().is_some_and(|text| text == "Send in this order"))
-        .unwrap();
-    button.invoke_accessible_default_action();
+    press(&window, "Send in this order");
     assert_eq!(released.get(), 1);
     // 輸入框空著時，送出鈕只有沒暫停時才接著送排隊的
     let sent = Rc::new(Cell::new(0));
@@ -95,11 +87,7 @@ fn a_held_queue_is_only_sent_with_the_button() {
         let queued = ModelRc::new(VecModel::from(vec![QueuedMessage::default()]));
         window.set_detail(Detail { id: "a".into(), queue_held, queued, ..Detail::default() });
         let place = ElementHandle::find_by_element_id(&window, "DetailPane::send-touch").next().unwrap();
-        let (corner, size) = (place.absolute_position(), place.size());
-        let position = LogicalPosition::new(corner.x + size.width / 2.0, corner.y + size.height / 2.0);
-        let left = PointerEventButton::Left;
-        window.window().dispatch_event(WindowEvent::PointerPressed { position, button: left });
-        window.window().dispatch_event(WindowEvent::PointerReleased { position, button: left });
+        click(&window, center(&place));
         assert_eq!(sent.get(), expected, "held: {queue_held}");
     }
 }

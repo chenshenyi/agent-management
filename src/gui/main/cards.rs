@@ -12,7 +12,6 @@ use super::view::list;
 use crate::gui::addons::ChipText;
 use crate::gui::ui::{AgentRow, AppWindow, CardChip, Row};
 use crate::model::panel::Display;
-use crate::model::session::PROVIDER;
 use crate::model::session::State;
 use crate::model::workspace::arrange;
 use crate::model::workspace::tree::{Item, Line};
@@ -209,13 +208,10 @@ fn row(card: &Card<'_>, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Gu
         last: guide.last,
         shade: i32::try_from(guide.shade).unwrap_or_default(),
         shade_end: end_code(guide.shade_end),
-        provider: PROVIDER.into(),
         agent: if display.agent && collapsed { agent_summary(line).into() } else { SharedString::new() },
         label: label.into(),
         tag: line.tag.as_str().into(),
         kind: kind.into(),
-        state: SharedString::new(),
-        tone: 0,
         depth: i32::try_from(line.depth).unwrap_or(i32::MAX),
         expandable: line.expandable,
         expanded: line.expanded,

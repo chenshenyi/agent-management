@@ -7,17 +7,17 @@ mod tests;
 mod view;
 
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
+use crate::gui::addons::tabs::directory;
+use crate::gui::addons::tabs::stored::Stored;
 use crate::gui::inspector::changes_running;
 use am_core::locale::tr;
 use am_core::{trf, trn};
@@ -27,7 +27,6 @@ use am_explorer::search::{self, FileMatches, Query};
 use am_explorer::template;
 use am_plugin::{Confirm, Method, Open, Plugin, Query as Request, Response};
 
-const INTERVAL: Duration = Duration::from_secs(60);
 /// 預覽最多列幾個檔案
 const LISTED: usize = 30;
 const FILE: &str = "search.json";
@@ -71,7 +70,7 @@ struct Run {
 
 pub struct Search {
     context: Context,
-    pub(super) options: Options,
+    pub(super) options: Stored<Options>,
     directory: Option<PathBuf>,
     run: Run,
     collapsed: BTreeSet<String>,
@@ -90,8 +89,7 @@ fn patterns(text: &str) -> Vec<String> {
 
 impl Search {
     pub fn new(context: Context) -> Self {
-        let saved = fs::read_to_string(context.local.state().join(FILE)).ok();
-        let options = saved.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+        let options = Stored::open(context.local.state().join(FILE));
         Self {
             context,
             options,
@@ -100,15 +98,6 @@ impl Search {
             collapsed: BTreeSet::new(),
             selected: String::new(),
             pending: None,
-        }
-    }
-
-    fn save(&self) {
-        let directory = self.context.local.state();
-        if let Ok(text) = serde_json::to_string(&self.options)
-            && fs::create_dir_all(&directory).is_ok()
-        {
-            drop(fs::write(directory.join(FILE), text));
         }
     }
 
@@ -320,21 +309,17 @@ impl Search {
             }
             other => return Err(trf!("Unknown search action: {other}", other)),
         }
-        self.save();
+        self.options.save();
         Ok((confirm, open, reload))
     }
 }
 
 impl Plugin for Search {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Request) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected"))?;
+        let directory = directory(query)?;
         if self.directory.as_ref() != Some(&directory) {
             // 換了資料夾：結果是上一個資料夾的，清掉
             self.run.cancel.store(true, Ordering::Relaxed);

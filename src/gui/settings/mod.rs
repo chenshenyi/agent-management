@@ -69,9 +69,7 @@ pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
     fill_rows(gui, window)?;
     layers::fill(gui, window)?;
     folder::fill(gui, window);
-    plugins::fill(gui, window);
-    themes::fill(gui, window);
-    locales::fill(gui, window);
+    refill_installed(gui, window);
     scan::fill(gui, window);
     claude::fill(gui, window);
     restart::show(gui);
@@ -84,6 +82,13 @@ pub fn show_advanced(gui: &Gui, open: bool) {
     if let Some(window) = gui.window.upgrade() {
         window.global::<Settings<'_>>().set_advanced(open);
     }
+}
+
+/// 裝的東西或設定改了：extension、主題與語系的清單重填
+fn refill_installed(gui: &Gui, window: &AppWindow) {
+    plugins::fill(gui, window);
+    themes::fill(gui, window);
+    locales::fill(gui, window);
 }
 
 /// 打開設定頁。`section` 是分頁（不給維持上次的）；帶 `directory` 改那個資料夾的設定，
@@ -135,9 +140,7 @@ pub fn show(gui: &Gui, directory: Option<&Path>, section: Option<&str>, plugin: 
         // 這幾頁的清單跟著分頁走；其他分頁不必讀 plugin 與市集
         let page = settings.get_section();
         if page == "market" || Kind::ALL.iter().any(|one| one.page() == page.as_str()) {
-            plugins::fill(gui, &window);
-            themes::fill(gui, &window);
-            locales::fill(gui, &window);
+            refill_installed(gui, &window);
         }
         claude::fill(gui, &window);
         fill_workspace(gui, &window)
@@ -355,9 +358,7 @@ pub fn market_changed(gui: &Gui, outcome: Result<String, String>) {
     let settings = window.global::<Settings<'_>>();
     settings.set_market_busy(false);
     settings.set_message(message.as_str().into());
-    plugins::fill(gui, &window);
-    themes::fill(gui, &window);
-    locales::fill(gui, &window);
+    refill_installed(gui, &window);
     addons::forget(gui);
     // 已經離開設定頁的話，在主畫面告訴使用者
     if window.get_page() != PAGE_SETTINGS {
@@ -384,22 +385,12 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     scan::bind(window, gui);
     plugins::bind(window, gui);
     search::bind(window, gui);
-    macro_rules! on {
-        ($owner:expr, $event:ident, |$target:ident, $shown:ident $(, $argument:ident)*| $body:expr) => {{
-            let $target = Rc::clone(gui);
-            $owner.$event(move |$($argument),*| {
-                if let Some($shown) = $target.window.upgrade() {
-                    $body;
-                }
-            });
-        }};
-    }
     let settings = window.global::<Settings<'_>>();
     // 同一顆「設定」按鈕打開與離開
-    on!(window, on_settings, |target, shown| toggle(&target, &shown, ""));
-    on!(window, on_plugins, |target, shown| toggle(&target, &shown, PLUGIN_GROUP));
-    on!(window, on_shortcuts, |target, shown| toggle(&target, &shown, SHORTCUTS));
-    on!(window, on_deselect, |target, shown| {
+    on!(gui, window, on_settings, |target, shown| toggle(&target, &shown, ""));
+    on!(gui, window, on_plugins, |target, shown| toggle(&target, &shown, PLUGIN_GROUP));
+    on!(gui, window, on_shortcuts, |target, shown| toggle(&target, &shown, SHORTCUTS));
+    on!(gui, window, on_deselect, |target, shown| {
         if shown.get_page() == PAGE_SETTINGS {
             select(&target, None);
         } else {
@@ -408,33 +399,33 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     });
     themes::bind(window, gui);
     locales::bind(window, gui);
-    on!(settings, on_restart, |target, _shown| restart::ask(&target));
-    on!(settings, on_trust_folder, |target, shown| trust(&target, &shown));
-    on!(settings, on_remove_worktree, |target, shown, path| remove_worktree(&target, &shown, &path));
-    on!(settings, on_save, |target, shown| flush(&target, &shown));
-    on!(settings, on_show_section, |target, _shown, section| show(&target, None, Some(&section), None, None));
-    on!(settings, on_filter_plugins, |target, shown| plugins::filter(&target, &shown));
-    on!(settings, on_open_plugin, |target, shown, id| plugins::open(&target, &shown, &id));
-    on!(settings, on_set_plugin_enabled, |target, shown, id, enabled| {
+    on!(gui, settings, on_restart, |target, _shown| restart::ask(&target));
+    on!(gui, settings, on_trust_folder, |target, shown| trust(&target, &shown));
+    on!(gui, settings, on_remove_worktree, |target, shown, path| remove_worktree(&target, &shown, &path));
+    on!(gui, settings, on_save, |target, shown| flush(&target, &shown));
+    on!(gui, settings, on_show_section, |target, _shown, section| show(&target, None, Some(&section), None, None));
+    on!(gui, settings, on_filter_plugins, |target, shown| plugins::filter(&target, &shown));
+    on!(gui, settings, on_open_plugin, |target, shown, id| plugins::open(&target, &shown, &id));
+    on!(gui, settings, on_set_plugin_enabled, |target, shown, id, enabled| {
         plugins::set_enabled(&target, &shown, &[id.to_string()], enabled);
     });
-    on!(settings, on_set_grant, |target, shown, id, permission, on| plugins::set_grant(
+    on!(gui, settings, on_set_grant, |target, shown, id, permission, on| plugins::set_grant(
         &target,
         &shown,
         &id,
         &permission,
         on
     ));
-    on!(settings, on_reset, |target, shown, key| {
+    on!(gui, settings, on_reset, |target, shown, key| {
         rows::reset(&shown, &key);
         flush(&target, &shown);
     });
-    on!(settings, on_pick_app, |target, shown, key| {
+    on!(gui, settings, on_pick_app, |target, shown, key| {
         rows::pick_app(&shown, &key);
         flush(&target, &shown);
     });
-    on!(settings, on_add_root, |target, shown| add_root(&target, &shown));
-    on!(settings, on_remove_root, |target, shown, path| {
+    on!(gui, settings, on_add_root, |target, shown| add_root(&target, &shown));
+    on!(gui, settings, on_remove_root, |target, shown, path| {
         let outcome = worktree::remove_root(&target.context.borrow(), Path::new(path.as_str()));
         change_roots(&target, &shown, outcome);
     });

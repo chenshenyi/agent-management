@@ -152,17 +152,8 @@ pub fn install(gui: &Gui) {
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
-    macro_rules! on {
-        ($event:ident, |$target:ident, $shown:ident, $argument:ident| $body:expr) => {{
-            let $target = Rc::clone(gui);
-            window.global::<Settings<'_>>().$event(move |$argument| {
-                if let Some($shown) = $target.window.upgrade() {
-                    $body;
-                }
-            });
-        }};
-    }
-    on!(on_add_market, |target, shown, source| {
+    let settings = window.global::<Settings<'_>>();
+    on!(gui, settings, on_add_market, |target, shown, source| {
         let source = source.to_string();
         start(&target, &shown, tr("Fetching the marketplace…"), move |context| {
             market::add(context, &source)
@@ -170,13 +161,13 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
                 .map_err(|one| one.to_string())
         });
     });
-    on!(on_update_market, |target, shown, name| {
+    on!(gui, settings, on_update_market, |target, shown, name| {
         let name = name.to_string();
         start(&target, &shown, tr("Updating…"), move |context| {
             market::refresh(context, &name).map(|()| trf!("Updated {name}", name)).map_err(|one| one.to_string())
         });
     });
-    on!(on_remove_market, |target, shown, name| {
+    on!(gui, settings, on_remove_market, |target, shown, name| {
         let name = name.to_string();
         start(&target, &shown, tr("Removing…"), move |context| {
             market::remove(context, &name)
@@ -184,26 +175,20 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
                 .map_err(|one| one.to_string())
         });
     });
-    let mover = Rc::clone(gui);
-    window.global::<Settings<'_>>().on_move_market(move |name, source| {
-        if let Some(shown) = mover.window.upgrade() {
-            let (name, source) = (name.to_string(), source.to_string());
-            start(&mover, &shown, tr("Fetching the marketplace…"), move |context| {
-                market::relocate(context, &name, &source)
-                    .map(|url| trf!("Marketplace {name} is now at {url}", name, url))
-                    .map_err(|one| one.to_string())
-            });
-        }
+    on!(gui, settings, on_move_market, |target, shown, name, source| {
+        let (name, source) = (name.to_string(), source.to_string());
+        start(&target, &shown, tr("Fetching the marketplace…"), move |context| {
+            market::relocate(context, &name, &source)
+                .map(|url| trf!("Marketplace {name} is now at {url}", name, url))
+                .map_err(|one| one.to_string())
+        });
     });
-    on!(on_uninstall_plugin, |target, shown, name| uninstall(&target, &shown, vec![name.to_string()]));
-    on!(on_open_market, |target, shown, name| open_market(&target, &shown, &name));
-    let target = Rc::clone(gui);
-    window.global::<Settings<'_>>().on_uninstall_picked(move || {
-        if let Some(shown) = target.window.upgrade() {
-            let names = plugins::picked(&shown.global::<Settings<'_>>()).into_iter().collect();
-            plugins::pick(&shown, None, false);
-            uninstall(&target, &shown, names);
-        }
+    on!(gui, settings, on_uninstall_plugin, |target, shown, name| uninstall(&target, &shown, vec![name.to_string()]));
+    on!(gui, settings, on_open_market, |target, shown, name| open_market(&target, &shown, &name));
+    on!(gui, settings, on_uninstall_picked, |target, shown| {
+        let names = plugins::picked(&shown.global::<Settings<'_>>()).into_iter().collect();
+        plugins::pick(&shown, None, false);
+        uninstall(&target, &shown, names);
     });
-    on!(on_install_plugin, |target, shown, spec| confirm_install(&target, &shown, &spec));
+    on!(gui, settings, on_install_plugin, |target, shown, spec| confirm_install(&target, &shown, &spec));
 }

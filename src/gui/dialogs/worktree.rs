@@ -1,9 +1,9 @@
 //! 新增與移除 worktree。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use slint::{ComponentHandle as _, Model as _, SharedString};
+use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString};
 
 use super::super::Gui;
 use super::super::main::events::{DIRECTORY_PREFIX, report, selected_directory};
@@ -25,24 +25,42 @@ fn chosen(gui: &Gui, window: &AppWindow) -> Outcome<PathBuf> {
     found.ok_or_else(|| Problem::Refused(tr("Select a repo first").to_owned()))
 }
 
-/// 依選到的 repo 列出起點
-fn fill_repository(gui: &Gui, window: &AppWindow) -> Outcome {
+/// 換了 repo：在背景讀它有哪些分支。讀好之前沒有起點可選，也還不能建
+fn read_bases(gui: &Gui, window: &AppWindow) -> Outcome {
     let repository = chosen(gui, window)?;
+    window.global::<Dialogs<'_>>().set_bases(ModelRc::default());
+    let wanted = repository.clone();
+    gui.background(
+        move |_| am_git::branches(&repository),
+        move |done, outcome| {
+            // 等的時候又換了一個 repo，或對話框關了
+            let current = done.window.upgrade().filter(|shown| chosen(done, shown).is_ok_and(|one| one == wanted));
+            if let Some(shown) = current
+                && let Some(branches) = check(&shown, outcome)
+            {
+                fill_bases(done, &shown, &wanted, branches);
+            }
+        },
+    );
+    Ok(())
+}
+
+/// 列出起點，先選好 worktree 會接在哪個分支上
+fn fill_bases(gui: &Gui, window: &AppWindow, repository: &Path, branches: Vec<String>) {
     let dialogs = window.global::<Dialogs<'_>>();
     let mut bases = vec![HEAD.to_owned()];
-    bases.extend(am_git::branches(&repository)?);
+    bases.extend(branches);
     let parent = gui.dialog.borrow().parent.clone();
     let inherited = gui
         .snapshot
         .borrow()
         .worktrees
-        .get(&repository)
+        .get(repository)
         .and_then(|all| worktree::inherited_base(all, parent.as_deref()).map(str::to_owned));
     let index = inherited.and_then(|branch| bases.iter().position(|one| *one == branch)).unwrap_or_default();
     dialogs.set_bases(list(bases.iter().map(SharedString::from).collect()));
     dialogs.set_base_index(i32::try_from(index).unwrap_or_default());
     check_branch(window);
-    Ok(())
 }
 
 fn check_branch(window: &AppWindow) {
@@ -52,13 +70,28 @@ fn check_branch(window: &AppWindow) {
     dialogs.set_branch_exists(dialogs.get_bases().iter().skip(1).any(|one| one == branch.trim()));
 }
 
-fn open_create(gui: &Gui, window: &AppWindow) -> Outcome {
+/// 先在背景看選到的是哪個 repo、有哪些分支，再開對話框
+fn open_create(gui: &Gui) -> Outcome {
     let selected = selected_directory(gui)?;
-    let repository = worktree::main_checkout(&selected)?;
+    let folder = selected.clone();
+    let look = move |_: &Context| -> Outcome<(PathBuf, Vec<String>)> {
+        let repository = worktree::main_checkout(&folder)?;
+        let branches = am_git::branches(&repository)?;
+        Ok((repository, branches))
+    };
+    gui.background(look, move |done, outcome| match (outcome, done.window.upgrade()) {
+        (Ok((repository, branches)), Some(shown)) => show_create(done, &shown, selected, &repository, branches),
+        (Err(problem), _) => done.say(&problem.to_string()),
+        (Ok(_), None) => {}
+    });
+    Ok(())
+}
+
+fn show_create(gui: &Gui, window: &AppWindow, selected: PathBuf, repository: &Path, branches: Vec<String>) {
     // 在 worktree 上新增的是它的 child
     let parent = (repository != selected).then_some(selected);
     let repositories: Vec<PathBuf> = gui.snapshot.borrow().worktrees.keys().cloned().collect();
-    let index = repositories.iter().position(|one| *one == repository).unwrap_or_default();
+    let index = repositories.iter().position(|one| one == repository).unwrap_or_default();
     let dialogs = window.global::<Dialogs<'_>>();
     {
         let context = gui.context.borrow();
@@ -73,9 +106,8 @@ fn open_create(gui: &Gui, window: &AppWindow) -> Outcome {
         state.repositories = repositories;
         state.parent = parent;
     }
-    fill_repository(gui, window)?;
+    fill_bases(gui, window, repository, branches);
     open(window, DialogKind::Worktree);
-    Ok(())
 }
 
 fn create(gui: &Gui, window: &AppWindow) {
@@ -84,8 +116,11 @@ fn create(gui: &Gui, window: &AppWindow) {
         Ok(repository) => repository,
         Err(problem) => return dialogs.set_message(problem.to_string().into()),
     };
+    // 起點還沒讀好
     let index = usize::try_from(dialogs.get_base_index()).ok();
-    let selected_base = index.and_then(|index| dialogs.get_bases().row_data(index)).unwrap_or_default();
+    let Some(selected_base) = index.and_then(|index| dialogs.get_bases().row_data(index)) else {
+        return;
+    };
     // 已經存在的分支直接取出，不帶起點
     let base = if dialogs.get_branch_exists() { String::new() } else { selected_base.to_string() };
     let branch = dialogs.get_branch().to_string();
@@ -202,28 +237,18 @@ fn stop_setup(gui: &Gui) {
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
-    macro_rules! on {
-        ($owner:expr, $event:ident, |$target:ident, $shown:ident| $body:expr) => {{
-            let $target = Rc::clone(gui);
-            $owner.$event(move || {
-                if let Some($shown) = $target.window.upgrade() {
-                    $body;
-                }
-            });
-        }};
-    }
     let setup = window.global::<Setup<'_>>();
-    on!(setup, on_repeat, |target, _shown| repeat_setup(&target));
-    on!(setup, on_stop, |target, _shown| stop_setup(&target));
+    on!(gui, setup, on_repeat, |target, _shown| repeat_setup(&target));
+    on!(gui, setup, on_stop, |target, _shown| stop_setup(&target));
     let dialogs = window.global::<Dialogs<'_>>();
-    on!(window, on_new_worktree, |target, shown| {
-        if let Err(problem) = open_create(&target, &shown) {
+    on!(gui, window, on_new_worktree, |target, _shown| {
+        if let Err(problem) = open_create(&target) {
             target.say(&problem.to_string());
         }
     });
-    on!(dialogs, on_repository_changed, |target, shown| check(&shown, fill_repository(&target, &shown)));
-    on!(dialogs, on_branch_edited, |target, shown| check_branch(&shown));
-    on!(dialogs, on_create_worktree, |target, shown| create(&target, &shown));
-    on!(window, on_remove_worktree, |target, _shown| open_removal(&target));
-    on!(dialogs, on_confirm_removal, |target, _shown| confirm_removal(&target));
+    on!(gui, dialogs, on_repository_changed, |target, shown| check(&shown, read_bases(&target, &shown)));
+    on!(gui, dialogs, on_branch_edited, |target, shown| check_branch(&shown));
+    on!(gui, dialogs, on_create_worktree, |target, shown| create(&target, &shown));
+    on!(gui, window, on_remove_worktree, |target, _shown| open_removal(&target));
+    on!(gui, dialogs, on_confirm_removal, |target, _shown| confirm_removal(&target));
 }

@@ -71,6 +71,9 @@ component CardButton inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
+    Tooltip {
+        text: @markdown("\{root.label}");
+    }
 }
 
 // 意見卡片的一行；`edge` 加 1 是第一行（有按鈕）、加 2 是最後一行

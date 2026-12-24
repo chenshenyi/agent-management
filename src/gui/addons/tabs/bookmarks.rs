@@ -2,19 +2,17 @@
 
 use std::fs;
 use std::path::Path;
-use std::time::Duration;
 
 use super::places;
 use crate::actions::Context;
 use crate::actions::session::open;
 use crate::actions::web::{self, bookmarks, short};
+use crate::gui::addons::tabs::directory;
 use crate::model::bookmark::Bookmark;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_plugin::{Action, Choose, Confirm, Field, Method, Plugin, Query, Response, TabRow};
-
-const INTERVAL: Duration = Duration::from_secs(5);
 
 /// 新增或編輯中的內容；`id` 是正在改的那一個
 #[derive(Default)]
@@ -30,29 +28,19 @@ pub struct Bookmarks {
     form: Option<Form>,
 }
 
-fn button(id: &str, title: &str, icon: &str) -> Action {
-    Action { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), ..Action::default() }
-}
-
 fn folder(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |name| name.to_string_lossy().into_owned())
 }
 
 impl Form {
     fn show(&self, message: String) -> Response {
-        let field = |id: &str, placeholder: &str, value: &str| Field {
-            id: id.to_owned(),
-            placeholder: placeholder.to_owned(),
-            value: value.to_owned(),
-            ..Field::default()
-        };
         let save = if self.id.is_some() { tr("Save") } else { tr("Add") };
         Response {
             fields: vec![
-                field("address", tr("Address, such as localhost:5173"), &self.address),
-                field("title", tr("Name (the address if empty)"), &self.title),
+                Field::text("address", tr("Address, such as localhost:5173"), &self.address),
+                Field::text("title", tr("Name (the address if empty)"), &self.title),
             ],
-            commands: vec![button("save", save, ""), button("cancel", tr("Cancel"), "")],
+            commands: vec![Action::new("save", save), Action::new("cancel", tr("Cancel"))],
             message,
             ..Response::default()
         }
@@ -147,12 +135,12 @@ impl Bookmarks {
 
     fn row(&self, one: &Bookmark, depth: u32) -> TabRow {
         let mut menu = vec![
-            button("open", tr("Open"), ""),
-            button("browser", tr("Open in browser"), ""),
-            button("copy", tr("Copy address"), ""),
-            button("edit", tr("Edit…"), ""),
-            button("move", tr("Move to…"), ""),
-            button("remove", tr("Remove…"), ""),
+            Action::new("open", tr("Open")),
+            Action::new("browser", tr("Open in browser")),
+            Action::new("copy", tr("Copy address")),
+            Action::new("edit", tr("Edit…")),
+            Action::new("move", tr("Move to…")),
+            Action::new("remove", tr("Remove…")),
         ];
         if !self.context.enabled(web::PLUGIN) {
             // 沒有網頁 plugin 時「打開」就是用瀏覽器
@@ -166,7 +154,7 @@ impl Bookmarks {
             depth,
             icon: "bookmark".to_owned(),
             // 編輯、移除只在右鍵選單：側欄最窄時按鈕多了，名稱會被擠成一欄
-            buttons: vec![button("browser", tr("Open in browser"), "external")],
+            buttons: vec![Action::new("browser", tr("Open in browser")).icon("external")],
             menu,
             ..TabRow::default()
         }
@@ -195,8 +183,8 @@ impl Bookmarks {
             Vec::new()
         };
         Ok(Response {
-            toggles: vec![button("new", tr("New bookmark"), "plus")],
-            menu: vec![button("new", tr("New bookmark…"), "")],
+            toggles: vec![Action::new("new", tr("New bookmark")).icon("plus")],
+            menu: vec![Action::new("new", tr("New bookmark…"))],
             rows,
             lines,
             message,
@@ -206,15 +194,11 @@ impl Bookmarks {
 }
 
 impl Plugin for Bookmarks {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
+        let directory = directory(query)?;
         self.context.refresh();
         let failed = |problem: Problem| Response { message: problem.to_string(), ..Response::default() };
         let Response { message, confirm, choose, .. } = self.act(&directory, query).unwrap_or_else(failed);

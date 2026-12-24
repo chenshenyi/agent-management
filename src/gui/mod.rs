@@ -1,9 +1,23 @@
 //! 視窗：定時重讀 session 狀態，事件呼叫 `actions/`；掃描資料夾在背景執行緒。
 
+/// 綁一個畫面事件：`target` 是 `Rc<Gui>`，`shown` 是還開著的視窗（關掉了就不做）
+macro_rules! on {
+    ($gui:expr, $owner:expr, $event:ident, |$target:ident, $shown:ident $(, $argument:ident)*| $body:expr) => {{
+        let $target = std::rc::Rc::clone($gui);
+        $owner.$event(move |$($argument),*| {
+            if let Some($shown) = $target.window.upgrade() {
+                $body;
+            }
+        });
+    }};
+}
+
 mod addons;
 mod chrome;
 mod dialogs;
 mod drop;
+#[cfg(test)]
+mod flow_tests;
 mod highlight;
 mod inspector;
 #[cfg(test)]
@@ -294,7 +308,6 @@ impl Gui {
             window.set_detail(Detail::default());
             dialogs::conversation::switched(&window);
             window.global::<Completion<'_>>().invoke_close();
-            window.invoke_selection_changed();
         }
         // 算到一半的舊畫面不能把舊的選取蓋回來
         self.refresh();
@@ -305,7 +318,7 @@ impl Gui {
             if let Some(gui) = me.upgrade()
                 && gui.pending_selection.replace(false)
             {
-                gui.finish_selection();
+                gui.finish_selection(false);
             }
         });
     }
@@ -314,13 +327,13 @@ impl Gui {
     fn select_now(&self, key: &str) {
         self.select(key);
         self.pending_selection.set(false);
-        self.finish_selection();
+        self.finish_selection(true);
     }
 
-    /// `select` 留到後面做的事
-    fn finish_selection(&self) {
+    /// `select` 留到後面做的事；`now` 是要等右側欄的資料夾看完
+    fn finish_selection(&self, now: bool) {
         self.fill_form();
-        inspector::follow_selection(self);
+        inspector::follow_selection(self, now);
         dialogs::worktree::show_setup(self);
     }
 
@@ -357,6 +370,20 @@ impl Gui {
             return false;
         }
         self.set_busy(label);
+        self.background(work, |gui, outcome| {
+            // 先放開再接著做：`then` 可能馬上再開始下一件
+            gui.set_busy("");
+            then(gui, outcome);
+        });
+        true
+    }
+
+    /// 跟 `spawn` 一樣，但不佔「一次只做一件」的位置：只是讀或問，期間還能做別的
+    fn background<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Context) -> T + Send + 'static,
+        then: impl FnOnce(&Self, T) + Send + 'static,
+    ) {
         let context = self.context.borrow().clone();
         let sender = self.jobs.0.clone();
         drop(thread::spawn(move || {
@@ -364,7 +391,6 @@ impl Gui {
             // 接收端關閉代表視窗已經關了
             drop(sender.send(Box::new(move |gui: &Self| then(gui, outcome))));
         }));
-        true
     }
 }
 

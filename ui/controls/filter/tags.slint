@@ -1,46 +1,16 @@
-// 一排篩選標籤：點一下開、再點一下關。開關的狀態由 `on` 決定，這裡不自己記
+// 一排篩選標籤：點一下開、再點一下關。開關的狀態由外面給，這裡不自己記
 
-import { Theme } from "../../theme.slint";
+import { ToggleChip } from "../button.slint";
 import { FilterOption } from "menu.slint";
-
-component FilterTag inherits Rectangle {
-    in property <string> text;
-    in property <bool> on;
-    callback toggled();
-    accessible-role: checkbox;
-    accessible-label: root.text;
-    accessible-checkable: true;
-    accessible-checked: root.on;
-    accessible-action-default => { root.toggled(); }
-    height: Theme.control-compact;
-    border-radius: self.height / 2;
-    background: root.on ? Theme.selection : touch.has-hover ? Theme.control-hover : Theme.control;
-    HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        Text {
-            text: root.text;
-            color: root.on ? Theme.selection-text : Theme.secondary;
-            font-size: Theme.font-small;
-            vertical-alignment: center;
-            // 側欄最窄時縮短，不把側欄撐寬
-            overflow: elide;
-        }
-    }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.toggled(); }
-    }
-}
 
 export component FilterTags inherits HorizontalLayout {
     in property <[FilterOption]> options;
     callback toggled(string);
     spacing: 4px;
     alignment: start;
-    for option in root.options: FilterTag {
+    for option in root.options: ToggleChip {
         text: option.label;
-        on: option.on;
+        checked: option.on;
         toggled => { root.toggled(option.key); }
     }
 }

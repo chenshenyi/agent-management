@@ -7,7 +7,6 @@ use std::path::Path;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
 
-use super::button;
 use crate::actions::background;
 use crate::actions::{Context, quick};
 use crate::model::background::{End, State};
@@ -46,12 +45,12 @@ const fn tone(state: State) -> &'static str {
 
 fn menu(one: &Quick) -> Vec<Action> {
     let mut found =
-        vec![button("run", tr("Run"), ""), button("edit", tr("Edit…"), ""), button("copy", tr("Copy to…"), "")];
+        vec![Action::new("run", tr("Run")), Action::new("edit", tr("Edit…")), Action::new("copy", tr("Copy to…"))];
     if one.definition.schedule.is_some() {
         let (id, title) = if one.paused { ("resume", tr("Resume schedule")) } else { ("pause", tr("Pause schedule")) };
-        found.push(button(id, title, ""));
+        found.push(Action::new(id, title));
     }
-    found.push(button("remove", tr("Delete"), ""));
+    found.push(Action::new("remove", tr("Delete")));
     found
 }
 
@@ -60,19 +59,19 @@ fn details(one: &Quick, latest: Option<&background::Run>, now: &ZonedDateTime, h
     let mut found: Vec<TabRow> = job.text().lines().map(|text| line(text.to_owned(), "")).collect();
     let place = &one.definition.directory;
     if here != Some(place.as_path()) {
-        found.push(line(trf!("From {folder}", folder = folder(place)), "muted"));
+        found.push(TabRow::note(trf!("From {folder}", folder = folder(place))));
     }
     if let Some(schedule) = &one.definition.schedule {
         let next =
             one.next(now).map_or_else(|| tr("Paused").to_owned(), |next| trf!("Next: {clock}", clock = clock(&next)));
-        found.push(line(trf!("{schedule}, {next}", schedule = schedule.label(), next), "muted"));
+        found.push(TabRow::note(trf!("{schedule}, {next}", schedule = schedule.label(), next)));
     }
     if !one.definition.only_if.is_empty() {
-        found.push(line(trf!("Only if this succeeds: {command}", command = one.definition.only_if), "muted"));
+        found.push(TabRow::note(trf!("Only if this succeeds: {command}", command = one.definition.only_if)));
     }
     if let Some(skipped) = one.skipped {
         let text = quick::due::skipped_text(skipped.code);
-        found.push(line(format!("{}  {text}", unix_clock(skipped.at)), "muted"));
+        found.push(TabRow::note(format!("{}  {text}", unix_clock(skipped.at))));
     }
     if !one.problem.is_empty() {
         found.push(line(trf!("The last scheduled run did not happen: {problem}", problem = one.problem), "danger"));
@@ -81,9 +80,9 @@ fn details(one: &Quick, latest: Option<&background::Run>, now: &ZonedDateTime, h
         let started = unix_clock(run.started);
         found.push(line(trf!("started {started}, {state}", started, state = run.state.label()), tone(run.state)));
         if here != Some(run.directory.as_path()) {
-            found.push(line(trf!("Running in {folder}", folder = folder(&run.directory)), "muted"));
+            found.push(TabRow::note(trf!("Running in {folder}", folder = folder(&run.directory))));
         }
-        found.extend(background::tail(&run.log, TAIL).into_iter().map(|text| line(text, "muted")));
+        found.extend(background::tail(&run.log, TAIL).into_iter().map(|text| TabRow::note(text)));
     }
     found
 }
@@ -101,12 +100,12 @@ fn command(context: &Context, one: &Quick, open: bool, now: &ZonedDateTime, here
         .or_else(|| (here != Some(place.as_path())).then(|| folder(place)))
         .unwrap_or_else(|| one.definition.job.label().to_owned());
     let mut buttons = vec![
-        button("run", tr("Run"), "play"),
-        button("copy", tr("Copy to…"), "copy"),
-        button("remove", tr("Delete"), "close"),
+        Action::new("run", tr("Run")).icon("play"),
+        Action::new("copy", tr("Copy to…")).icon("copy"),
+        Action::new("remove", tr("Delete")).icon("close"),
     ];
     if running {
-        buttons.insert(0, button("stop", tr("Stop"), "stop"));
+        buttons.insert(0, Action::new("stop", tr("Stop")).icon("stop"));
     }
     let mut found = vec![TabRow {
         id: one.id.clone(),
@@ -143,9 +142,9 @@ fn deleted(all: &[Deleted], open: bool, now: Timestamp) -> Vec<TabRow> {
         TabRow {
             id: one.quick.id.clone(),
             detail: trn!(days, "{days} day left" | "{days} days left"),
-            buttons: vec![button("restore", tr("Restore"), "undo")],
-            menu: vec![button("restore", tr("Restore"), ""), button("purge", tr("Delete for good…"), "")],
-            ..line(one.quick.definition.name.clone(), "muted")
+            buttons: vec![Action::new("restore", tr("Restore")).icon("undo")],
+            menu: vec![Action::new("restore", tr("Restore")), Action::new("purge", tr("Delete for good…"))],
+            ..TabRow::note(one.quick.definition.name.clone())
         }
     };
     found.extend(all.iter().filter(|_| open).map(row));

@@ -32,7 +32,7 @@ fn tick(gui: &Gui) {
     external::run_panel_commands(gui);
     gui.show_frame();
     if gui.pending_selection.replace(false) {
-        gui.finish_selection();
+        gui.finish_selection(false);
     }
     // 背景查到新的 MR 或跟上游的差距：重畫側欄
     if gui.tracking.take_changed() {
@@ -61,10 +61,7 @@ fn tick(gui: &Gui) {
     if gui.ticks.get().is_multiple_of(TICKS_PER_USAGE) {
         settings::claude::check_sign_in(gui);
     }
-    while let Ok(finished) = gui.jobs.1.try_recv() {
-        gui.set_busy("");
-        finished(gui);
-    }
+    finish_jobs(gui);
     if let Ok(outcome) = gui.scanned.1.try_recv() {
         if let Some(window) = gui.window.upgrade() {
             window.set_scanning(false);
@@ -88,5 +85,12 @@ fn tick(gui: &Gui) {
         if gui.due() {
             gui.refresh();
         }
+    }
+}
+
+/// 背景做完的事回到畫面
+pub fn finish_jobs(gui: &Gui) {
+    while let Ok(finished) = gui.jobs.1.try_recv() {
+        finished(gui);
     }
 }

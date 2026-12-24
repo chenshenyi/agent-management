@@ -6,13 +6,14 @@ use std::rc::Rc;
 
 use am_plugin::{Method, Plugin as _, Query};
 use i_slint_backend_testing::ElementHandle;
-use slint::platform::{PointerEventButton, WindowEvent};
+use slint::platform::WindowEvent;
 use slint::{ComponentHandle as _, LogicalPosition, Model as _};
 
-use super::{HIT, window};
 use crate::actions::Context;
 use crate::gui::addons::rows;
 use crate::gui::addons::tabs::quick::Commands;
+use crate::gui::layout_tests::find::click;
+use crate::gui::layout_tests::{HIT, window};
 use crate::gui::ui::Inspector;
 
 fn ask(plugin: &mut Commands, directory: &Path, action: &str) -> am_plugin::Response {
@@ -55,7 +56,7 @@ fn every_option_of_the_quick_command_form_fits_the_narrowest_pane() {
         rows::fields(&inspector, response.fields, response.below, true);
         let pane = ElementHandle::find_by_element_type_name(&window, "ExternalPane").next().unwrap();
         let edge = pane.absolute_position().x + pane.size().width;
-        assert_eq!(inside(edge, "FilterTag").len(), 3, "{kind}");
+        assert_eq!(inside(edge, "ToggleChip").len(), 3, "{kind}");
         assert_eq!(inside(edge, "Check").len(), checks, "{kind}");
         assert_eq!(inside(edge, "TextField").len(), inputs, "{kind}");
         // 由上到下：勾選框、名稱、排程、同一行的新增與取消
@@ -139,9 +140,7 @@ fn typing_in_a_cron_column_survives_the_answer_that_follows() {
     let (at, size) = (field.absolute_position(), field.size());
     let position = LogicalPosition::new(at.x + size.width - 4.0, at.y + size.height / 2.0);
     // 點右邊的留白：游標放在最後
-    let button = PointerEventButton::Left;
-    window.window().dispatch_event(WindowEvent::PointerPressed { position, button });
-    window.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+    click(&window, position);
     let press = |key: &str| window.window().dispatch_event(WindowEvent::KeyPressed { text: key.into() });
     press(",");
     // 外掛回答：預告的文字變了（這時還沒打完，所以是錯誤）；接著打的字要落在同一欄

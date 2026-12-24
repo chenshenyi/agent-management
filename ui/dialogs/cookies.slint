@@ -1,4 +1,5 @@
-import { DialogKind, Dialogs } from "state.slint";
+import { Dialogs } from "state.slint";
+import { CancelButton, Problem } from "common/parts.slint";
 import { Theme } from "../theme.slint";
 import { ActionButton, ButtonStyle } from "../controls/button.slint";
 import { Body, Caption, TextField } from "../controls/field.slint";
@@ -24,10 +25,7 @@ export component CookiesDialog inherits Modal {
         text: @tr("The cookies of every site will be copied.");
         color: Theme.warning;
     }
-    if Dialogs.message != "": Caption {
-        text: Dialogs.message;
-        color: Theme.danger;
-    }
+    if Dialogs.message != "": Problem { }
     HorizontalLayout {
         alignment: end;
         spacing: 8px;
@@ -35,12 +33,7 @@ export component CookiesDialog inherits Modal {
             text: @tr("Open System Settings");
             clicked => { Web.open-privacy(); }
         }
-        ActionButton {
-            text: @tr("Cancel");
-            kind: ButtonStyle.ghost;
-            enabled: !Dialogs.busy;
-            clicked => { Dialogs.kind = DialogKind.none; }
-        }
+        CancelButton { }
         ActionButton {
             text: Dialogs.busy ? @tr("Importing…") : @tr("Import");
             kind: ButtonStyle.primary;

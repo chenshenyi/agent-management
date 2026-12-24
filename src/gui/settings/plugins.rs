@@ -6,9 +6,9 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle as _, Model as _, SharedString};
 
-use super::super::main::view::list;
+use super::super::main::view::{list, update_rows};
 use super::super::ui::{AppWindow, GrantRow, OfferRow, PluginRow, Settings};
-use super::super::{Gui, restart};
+use super::super::{Gui, addons, restart};
 use super::{locales, market, search, themes};
 use crate::actions::plugins::{self as installer, Installed, Kind};
 use crate::model::plugins::Entry;
@@ -64,14 +64,15 @@ fn leveled(manifest: &Manifest) -> String {
     trf!("{description} ({level})", description = manifest.description, level = manifest.level.label())
 }
 
-fn external_row(gui: &Gui, one: &Installed, plugins: &Plugins) -> PluginRow {
+/// 市集裝的一列；佔多少空間要走訪資料夾，只有打開它的頁面才算（`open`）
+fn external_row(one: &Installed, plugins: &Plugins) -> PluginRow {
     let manifest = &one.manifest;
     PluginRow {
         id: manifest.name.as_str().into(),
         title: manifest.title.as_str().into(),
         description: leveled(manifest).into(),
         tags: manifest.tags.join(tr(", ")).into(),
-        size: size_text(installer::installed_size(&gui.context.borrow(), &manifest.name)).into(),
+        size: SharedString::new(),
         has_settings: false,
         removable: true,
         enabled: !plugins.disabled.contains(&manifest.name),
@@ -110,7 +111,7 @@ pub fn filter(gui: &Gui, window: &AppWindow) {
     let search = settings.get_search();
     let page = settings.get_section();
     let query = search.trim().to_lowercase();
-    let external = installer::installed(&gui.context.borrow());
+    let external = addons::installed(gui);
     let external = external.iter().filter(|one| {
         let manifest = &one.manifest;
         // 主題與語系頁有自己的清單，這裡只補上它們沒列的：停用中的
@@ -128,7 +129,7 @@ pub fn filter(gui: &Gui, window: &AppWindow) {
     // 重列之後勾選留著；篩掉看不見的不算，才不會移除到沒看到的
     let picked = picked(&settings);
     let rows: Vec<PluginRow> = external
-        .map(|one| external_row(gui, one, plugins))
+        .map(|one| external_row(one, plugins))
         .chain(optional.iter().map(|one| row(one, &config)))
         .map(|one| PluginRow { picked: picked.contains(one.id.as_str()), ..one })
         .collect();
@@ -147,14 +148,7 @@ pub fn picked(settings: &Settings<'_>) -> BTreeSet<String> {
 pub fn pick(window: &AppWindow, id: Option<&str>, on: bool) {
     let settings = window.global::<Settings<'_>>();
     let rows = settings.get_plugins();
-    for index in 0..rows.row_count() {
-        if let Some(mut one) = rows.row_data(index)
-            && id.is_none_or(|id| one.id == id)
-        {
-            one.picked = on;
-            rows.set_row_data(index, one);
-        }
-    }
+    update_rows(&rows, |one| id.is_none_or(|id| one.id == id), |one| one.picked = on);
     settings.set_picked_count(i32::try_from(picked(&settings).len()).unwrap_or(i32::MAX));
 }
 
@@ -171,8 +165,8 @@ pub fn fill(gui: &Gui, window: &AppWindow) {
     let index = usize::try_from(settings.get_tag_index()).unwrap_or_default();
     let chosen = settings.get_tags().row_data(index).unwrap_or_default();
     let mut tags = all_tags();
-    for one in installer::installed(&gui.context.borrow()) {
-        tags.extend(one.manifest.tags);
+    for one in addons::installed(gui).iter() {
+        tags.extend(one.manifest.tags.iter().cloned());
     }
     let all: Vec<SharedString> =
         iter::once(EVERY.tr().into()).chain(tags.into_iter().map(SharedString::from)).collect();
@@ -191,11 +185,13 @@ pub fn open(gui: &Gui, window: &AppWindow, id: &str) {
     let config = gui.context.borrow().config.clone();
     let settings = window.global::<Settings<'_>>();
     let builtin = filtered("", "").into_iter().find(|one| one.plugin.id == id);
+    let all = addons::installed(gui);
+    let external = all.iter().find(|one| one.manifest.name == id);
     let shown = builtin.map(|one| row(&one, &config)).or_else(|| {
-        let one = installer::installed(&gui.context.borrow()).into_iter().find(|one| one.manifest.name == id)?;
-        Some(external_row(gui, &one, &config.plugins))
+        let size = size_text(installer::installed_size(&gui.context.borrow(), id)).into();
+        Some(PluginRow { size, ..external_row(external?, &config.plugins) })
     });
-    let grants = installer::by_name(&gui.context.borrow()).remove(id).map_or_default(|one| {
+    let grants = external.map_or_default(|one| {
         let row = |permission: &String| GrantRow {
             id: permission.as_str().into(),
             label: sandbox::describe(permission).unwrap_or_else(|| permission.clone()).into(),
@@ -243,9 +239,7 @@ pub fn set_enabled(gui: &Gui, window: &AppWindow, ids: &[String], enabled: bool)
     if !enabled && ids.iter().any(|id| opened == id.as_str() && !external.contains_key(id)) {
         settings.set_plugin(PluginRow::default());
     }
-    fill(gui, window);
-    themes::fill(gui, window);
-    locales::fill(gui, window);
+    super::refill_installed(gui, window);
     restart::show(gui);
     gui.refresh();
 }
@@ -253,24 +247,9 @@ pub fn set_enabled(gui: &Gui, window: &AppWindow, ids: &[String], enabled: bool)
 /// 清單上的勾選與批量移除、加回
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let settings = window.global::<Settings<'_>>();
-    let weak = window.as_weak();
-    settings.on_pick(move |id, on| {
-        if let Some(shown) = weak.upgrade() {
-            pick(&shown, Some(&id), on);
-        }
-    });
-    let all = window.as_weak();
-    settings.on_pick_all(move |on| {
-        if let Some(shown) = all.upgrade() {
-            pick(&shown, None, on);
-        }
-    });
-    let target = Rc::clone(gui);
-    settings.on_set_picked_enabled(move |enabled| {
-        if let Some(shown) = target.window.upgrade() {
-            set_picked_enabled(&target, &shown, enabled);
-        }
-    });
+    on!(gui, settings, on_pick, |target, shown, id, on| pick(&shown, Some(&id), on));
+    on!(gui, settings, on_pick_all, |target, shown, on| pick(&shown, None, on));
+    on!(gui, settings, on_set_picked_enabled, |target, shown, enabled| set_picked_enabled(&target, &shown, enabled));
 }
 
 #[cfg(test)]

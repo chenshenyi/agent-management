@@ -1,0 +1,87 @@
+//! 送給分頁 plugin 的一個請求，與回答裡要使用者看的話留多久。
+
+use am_plugin::{Query, Response};
+
+/// 為什麼問
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// 定時重讀，或還沒做完時的再問一次
+    Reread,
+    /// 主輸入框的字變了：跟重讀一樣只留最新一個，但算使用者做的
+    Typed,
+    /// 點了一列或做一個動作：一個都不能丟
+    Act,
+    /// 命令列要做的：換了資料夾也要做完，只是不畫
+    Command,
+}
+
+impl Kind {
+    /// 排在後面的重讀可以取代它
+    pub(super) const fn replaceable(self) -> bool {
+        matches!(self, Self::Reread | Self::Typed)
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Request {
+    pub name: String,
+    pub query: Query,
+    pub kind: Kind,
+    /// 排進來時的世代；換了分頁或資料夾之後才回來的不畫。分頁沒開著時是 `None`
+    pub token: Option<u64>,
+}
+
+/// 分頁上的那句話。動作的結果留到下一個動作；重讀失敗的原因重讀成功就收掉，暫時的失敗才不會一直掛著
+#[derive(Debug, Default)]
+pub(super) struct Note {
+    kept: String,
+    passing: String,
+}
+
+impl Note {
+    /// 收下一個回答。`outside` 是外部 plugin：它還沒做完時附的話是進度，不是結果
+    pub(super) fn take(&mut self, kind: Kind, outside: bool, answer: &Result<Response, String>) {
+        if kind != Kind::Reread {
+            self.kept.clear();
+        }
+        self.passing.clear();
+        match answer {
+            Err(problem) if kind == Kind::Reread => self.passing.clone_from(problem),
+            Err(problem) => self.kept.clone_from(problem),
+            Ok(found) if found.message.is_empty() => {}
+            Ok(found) if outside && found.pending => self.passing.clone_from(&found.message),
+            Ok(found) => self.kept.clone_from(&found.message),
+        }
+    }
+
+    pub(super) fn shown(&self) -> &str {
+        if self.passing.is_empty() { &self.kept } else { &self.passing }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use am_plugin::Response;
+
+    use super::{Kind, Note};
+
+    #[test]
+    fn a_result_stays_and_a_passing_problem_goes() {
+        let said =
+            |message: &str, pending| Ok(Response { message: message.to_owned(), pending, ..Response::default() });
+        let mut note = Note::default();
+        let mut after = |kind, outside, answer: Result<Response, String>| {
+            note.take(kind, outside, &answer);
+            note.shown().to_owned()
+        };
+        assert_eq!(after(Kind::Act, false, said("not committed", true)), "not committed");
+        assert_eq!(after(Kind::Reread, false, said("", true)), "not committed");
+        assert_eq!(after(Kind::Reread, false, Err("git is busy".to_owned())), "git is busy");
+        assert_eq!(after(Kind::Reread, false, said("", false)), "not committed");
+        // 背景做完的結果也是重讀時送來的
+        assert_eq!(after(Kind::Reread, false, said("pushed", false)), "pushed");
+        assert_eq!(after(Kind::Typed, false, said("", false)), "");
+        assert_eq!(after(Kind::Act, true, said("Working…", true)), "Working…");
+        assert_eq!(after(Kind::Reread, true, said("", false)), "");
+    }
+}

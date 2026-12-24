@@ -1,7 +1,6 @@
 //! 旁問的小視窗：問題送出後在背景等答案，期間還能做別的。
 
 use std::rc::Rc;
-use std::thread;
 
 use slint::{ComponentHandle as _, ModelRc, SharedString};
 
@@ -47,13 +46,8 @@ fn start(gui: &Gui, question: &str) {
     aside.set_asked(question.trim().into());
     aside.set_asking(true);
     window.global::<Dialogs<'_>>().set_message(SharedString::new());
-    let context = gui.context.borrow().clone();
-    let (question, sender) = (question.to_owned(), gui.jobs.0.clone());
-    // 不佔用「一次做一件」的那個位置：只是問，期間還能做別的
-    drop(thread::spawn(move || {
-        let found = ask(&context, &session, &question);
-        drop(sender.send(Box::new(move |done: &Gui| arrived(done, &session.id, found))));
-    }));
+    let (question, id) = (question.to_owned(), session.id.clone());
+    gui.background(move |context| ask(context, &session, &question), move |done, found| arrived(done, &id, found));
 }
 
 /// 答案來了；期間改問別的 session 就不用了

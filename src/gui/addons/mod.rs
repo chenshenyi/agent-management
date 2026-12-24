@@ -15,7 +15,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Instant, SystemTime};
 
 use slint::{ComponentHandle as _, SharedString};
 
@@ -39,8 +39,8 @@ pub struct ChipText {
 enum Done {
     /// plugin 的回答
     Answer(String, Method, Box<Result<Response, String>>),
-    /// 分頁的回答；帶世代編號
-    Tab(String, u64, Duration, Box<Result<Response, String>>),
+    /// 分頁的回答
+    Tab(tab::Asked, Box<Result<Response, String>>),
     /// 市集操作或安裝做完：給使用者看的一句話
     Changed(Result<String, String>),
     /// 語言掃描，或照它的結果安裝、解除安裝
@@ -57,7 +57,7 @@ pub struct State {
     statuses: RefCell<BTreeMap<String, Response>>,
     chips: RefCell<BTreeMap<String, BTreeMap<String, Vec<ChipText>>>>,
     /// 裝好的清單，與讀它時 `changed` 記號的修改時間；每秒只看一次修改時間
-    installed: RefCell<Option<(Option<SystemTime>, Vec<Installed>)>>,
+    installed: RefCell<Option<(Option<SystemTime>, Rc<[Installed]>)>>,
     /// 背景查詢最後一次的錯誤：plugin → 訊息
     errors: RefCell<BTreeMap<String, String>>,
     /// 側欄上的 repo 與 worktree
@@ -180,15 +180,15 @@ fn ask_when_due(gui: &Gui, name: &str, plugin: host::Shared, method: Method) {
 }
 
 /// 裝好的 plugin；安裝或解除安裝過（視窗或命令列）才重讀
-fn installed(gui: &Gui) -> Vec<Installed> {
+pub fn installed(gui: &Gui) -> Rc<[Installed]> {
     let context = gui.context.borrow();
     let stamp = fs::metadata(market::changed_marker(&context)).and_then(|one| one.modified()).ok();
     let mut cached = gui.addons.installed.borrow_mut();
     match cached.as_ref() {
-        Some((seen, list)) if *seen == stamp => list.clone(),
+        Some((seen, list)) if *seen == stamp => Rc::clone(list),
         _ => {
-            let list = market::installed(&context);
-            *cached = Some((stamp, list.clone()));
+            let list: Rc<[Installed]> = market::installed(&context).into();
+            *cached = Some((stamp, Rc::clone(&list)));
             list
         }
     }
@@ -321,7 +321,7 @@ pub fn apply(gui: &Gui) {
                 gui.addons.busy.borrow_mut().remove(&(name.clone(), method));
                 answered(gui, name, method, *answer);
             }
-            Done::Tab(name, token, spent, answer) => tab::answered(gui, &name, token, spent, *answer),
+            Done::Tab(asked, answer) => tab::answered(gui, asked, *answer),
             Done::Changed(outcome) => {
                 gui.addons.working.set(false);
                 gui.addons.asked.borrow_mut().clear();

@@ -1,4 +1,5 @@
-import { DialogKind, Dialogs } from "state.slint";
+import { Dialogs } from "state.slint";
+import { CancelButton } from "common/parts.slint";
 import { ActionButton, ButtonStyle, IconButton } from "../controls/button.slint";
 import { Caption, TextArea, TextField } from "../controls/field.slint";
 import { Modal } from "../controls/modal.slint";
@@ -36,13 +37,7 @@ export component SessionDialog inherits Modal {
         Rectangle {
             horizontal-stretch: 1;
         }
-        ActionButton {
-            text: @tr("Cancel");
-            kind: ButtonStyle.ghost;
-            clicked => {
-                Dialogs.kind = DialogKind.none;
-            }
-        }
+        CancelButton { enabled: true; }
         ActionButton {
             text: @tr("Start in terminal");
             clicked => {

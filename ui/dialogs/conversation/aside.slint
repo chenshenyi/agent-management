@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
-import { DialogKind, Dialogs } from "../state.slint";
-import { Theme } from "../../theme.slint";
+import { Dialogs } from "../state.slint";
+import { CancelButton, Problem } from "../common/parts.slint";
 import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
 import { Body, Caption, TextField } from "../../controls/field.slint";
 import { Modal } from "../../controls/modal.slint";
@@ -63,18 +63,11 @@ export component AsideDialog inherits Modal {
             }
         }
     }
-    if Dialogs.message != "": Caption {
-        text: Dialogs.message;
-        color: Theme.danger;
-    }
+    if Dialogs.message != "": Problem { }
     HorizontalLayout {
         alignment: end;
         spacing: 8px;
-        ActionButton {
-            text: @tr("Close");
-            kind: ButtonStyle.ghost;
-            clicked => { Dialogs.kind = DialogKind.none; }
-        }
+        CancelButton { text: @tr("Close"); enabled: true; }
         ActionButton {
             text: @tr("Ask");
             kind: ButtonStyle.primary;

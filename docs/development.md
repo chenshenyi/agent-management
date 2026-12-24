@@ -53,7 +53,7 @@ open ──開終端機──> agent-management attach <id>  （持有 run.lock�
 關掉視窗不影響背景執行中的 agent。
 
 測試分三種：各 crate 與模組裡的單元測試；`src/cli/e2e/`（`cargo test --test cli`）跑編好的執行檔、XDG 位置全指到暫存資料夾，
-擋「寫到使用者真實位置」與命令列輸出悄悄變掉；`src/gui/layout_tests.rs` 用 Slint 測試後端建出真的視窗、量元件（選到的底色離邊緣至少 3 px、按鈕至少 24 px 見方；元件靠 `build.rs` 在非發行版帶的除錯資訊找到）；`am_theme::contrast` 檢查主題的字與底色對比。壓測見 `bench/README.md`。
+擋「寫到使用者真實位置」與命令列輸出悄悄變掉；`src/gui/layout_tests/` 用 Slint 測試後端建出真的視窗、量元件（選到的底色離邊緣至少 3 px、按鈕至少 24 px 見方；元件靠 `build.rs` 在非發行版帶的除錯資訊找到）；`am_theme::contrast` 檢查主題的字與底色對比。壓測見 `bench/README.md`。
 
 測試時改了 `XDG_DATA_HOME`，`mise` 會找不到已裝的工具而整套重裝；連 `MISE_DATA_DIR`、`MISE_CONFIG_DIR`、`MISE_STATE_DIR` 一起指回原本的位置。
 

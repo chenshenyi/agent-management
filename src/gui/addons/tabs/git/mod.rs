@@ -7,16 +7,16 @@ mod rows;
 mod test;
 
 use std::collections::BTreeSet;
-use std::fs;
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote;
-use crate::gui::addons::tabs::progress::Shared;
+use crate::gui::addons::tabs::directory;
+use crate::gui::addons::tabs::progress::{Shared, Told};
 use crate::gui::addons::tabs::review::{Next, Reviewer};
+use crate::gui::addons::tabs::stored::Stored;
 use crate::gui::inspector::changes_running;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
@@ -25,7 +25,6 @@ use am_explorer::git::staging::{self, Area};
 use am_git::sync::{self, Halted};
 use am_plugin::{Action, Confirm, Field, Method, Plugin, Query, Response, Show};
 
-const INTERVAL: Duration = Duration::from_secs(5);
 /// 歷史一次多讀幾筆
 const PAGE: usize = 200;
 const FILE: &str = "git-tab.json";
@@ -56,7 +55,7 @@ struct Done {
 
 pub struct Git {
     context: Context,
-    pub(super) saved: Saved,
+    pub(super) saved: Stored<Saved>,
     /// 收合的資料夾列（不存）
     folders: BTreeSet<String>,
     selected: String,
@@ -66,11 +65,8 @@ pub struct Git {
     writing: Shared,
     /// 推送、拉取
     network: Shared,
+    told: Told,
     reviewer: Reviewer,
-}
-
-fn button(id: &str, title: &str, icon: &str) -> Action {
-    Action { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), ..Action::default() }
 }
 
 fn abort_question() -> Confirm {
@@ -86,9 +82,8 @@ fn abort_question() -> Confirm {
 
 impl Git {
     pub fn new(context: Context) -> Self {
-        let saved = fs::read_to_string(context.local.state().join(FILE)).ok();
         Self {
-            saved: saved.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default(),
+            saved: Stored::open(context.local.state().join(FILE)),
             reviewer: Reviewer::new(context.clone(), false),
             context,
             folders: BTreeSet::new(),
@@ -98,15 +93,7 @@ impl Git {
             message: String::new(),
             writing: Shared::default(),
             network: Shared::default(),
-        }
-    }
-
-    fn save(&self) {
-        let directory = self.context.local.state();
-        if let Ok(text) = serde_json::to_string(&self.saved)
-            && fs::create_dir_all(&directory).is_ok()
-        {
-            drop(fs::write(directory.join(FILE), text));
+            told: Told::default(),
         }
     }
 
@@ -128,6 +115,9 @@ impl Git {
 
     /// 點了一列：回傳要請主程式看的東西（中間欄的 diff 或 commit）
     fn pick(&mut self, item: &str) -> Option<Show> {
+        if item.is_empty() {
+            return None;
+        }
         item.clone_into(&mut self.selected);
         let parts: Vec<&str> = item.splitn(3, ':').collect();
         match parts.as_slice() {
@@ -200,7 +190,7 @@ impl Git {
             "refresh" => {}
             other => self.arrange(other)?,
         }
-        self.save();
+        self.saved.save();
         Ok(done)
     }
 
@@ -221,7 +211,10 @@ impl Git {
     }
 
     /// 連網的在背景做，分頁先畫進行中
-    fn sync(&self, action: &str, target: Target) {
+    fn sync(&mut self, action: &str, target: Target) {
+        if self.network.busy().is_none() {
+            self.told.start(&target.directory);
+        }
         match action {
             "push" => self.network.start(tr("Pushing…"), move || remote::push(&target)),
             "pull" => self.network.start(tr("Pulling…"), move || remote::pull(&target)),
@@ -236,11 +229,11 @@ impl Git {
         let top = target.top.as_deref().unwrap_or(&target.directory);
         let busy = self.network.busy().is_some();
         let found = sync::upstream(top);
-        let commit = Action { disabled: !can_commit || busy, ..button("commit", tr("Commit"), "") };
+        let commit = Action::new("commit", tr("Commit")).disabled(!can_commit || busy);
         let (first, label) = match sync::halted(top) {
             Some(Halted::Merge) => (commit, tr("Abort merge…")),
             Some(Halted::Rebase) => {
-                (Action { disabled: busy, ..button("continue", tr("Continue rebase"), "") }, tr("Abort rebase…"))
+                (Action::new("continue", tr("Continue rebase")).disabled(busy), tr("Abort rebase…"))
             }
             None => {
                 // 沒有上游的分支還沒推送過
@@ -250,8 +243,8 @@ impl Git {
                     if count == 0 { name.to_owned() } else { format!("{name} {arrow}{count}") }
                 };
                 let disabled = busy || found.branch.is_empty();
-                let push = Action { disabled, ..button("push", &titled(tr("Push"), '↑', track.ahead), "") };
-                let pull = Action { disabled, ..button("pull", &titled(tr("Pull"), '↓', track.behind), "") };
+                let push = Action::new("push", titled(tr("Push"), '↑', track.ahead)).disabled(disabled);
+                let pull = Action::new("pull", titled(tr("Pull"), '↓', track.behind)).disabled(disabled);
                 let mut commands = vec![commit];
                 let mut idle = self.more();
                 for (needed, one) in [(unpushed || track.ahead > 0, push), (track.behind > 0, pull)] {
@@ -260,7 +253,7 @@ impl Git {
                 return (commands, idle, found.branch);
             }
         };
-        (vec![first, Action { disabled: busy, ..button("ask-abort", label, "") }], self.more(), found.branch)
+        (vec![first, Action::new("ask-abort", label).disabled(busy)], self.more(), found.branch)
     }
 
     /// 目前整個分頁的內容
@@ -290,10 +283,11 @@ impl Git {
         let reload = done.reload || synced.is_some();
         let mut lines = Vec::new();
         match synced {
-            Some(Ok(text)) => lines.push(text),
-            Some(Err(problem)) => notices.push(problem),
+            Some(Err(problem)) if self.told.here(&target.directory) => notices.push(problem),
+            Some(Ok(text) | Err(text)) => self.told.put(text),
             None => {}
         }
+        lines.extend(self.told.line(&target.directory));
         lines.extend(busy.into_iter().flatten().map(str::to_owned));
         if changes_running(&self.context, target) {
             lines.push(tr("An agent is working in this repo; make sure it is done before you commit").to_owned());
@@ -331,9 +325,9 @@ impl Git {
 
     fn more(&self) -> Vec<Action> {
         vec![
-            button("tree", if self.saved.tree { tr("Show as list") } else { tr("Show as tree") }, ""),
-            button("remote", tr("Open remote on the web"), ""),
-            button("refresh", tr("Refresh"), ""),
+            Action::new("tree", if self.saved.tree { tr("Show as list") } else { tr("Show as tree") }),
+            Action::new("remote", tr("Open remote on the web")),
+            Action::new("refresh", tr("Refresh")),
         ]
     }
 
@@ -345,7 +339,7 @@ impl Git {
             found.push(Action {
                 checked: busy,
                 disabled: busy,
-                ..button("generate", tr("Write a commit message with AI"), "sparkles")
+                ..Action::new("generate", tr("Write a commit message with AI")).icon("sparkles")
             });
         }
         found.extend(self.reviewer.toggle(target));
@@ -354,19 +348,16 @@ impl Git {
 }
 
 impl Plugin for Git {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected"))?;
+        let directory = directory(query)?;
         let target = Target::open(&directory).map_err(|problem| problem.to_string())?;
         if target.top.is_none() {
             return Ok(Response { lines: vec![tr("This is not a git repo.").to_owned()], ..Response::default() });
         }
+        self.told.follow(&target.directory, query);
         let (message, done) = match self.act(query, &target) {
             Ok(done) => (String::new(), done),
             Err(problem) => (problem, Done::default()),

@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Dialogs, TrustAnswer } from "../state.slint";
+import { Problem } from "../common/parts.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../controls/button.slint";
 import { Body, Caption } from "../../controls/field.slint";
@@ -43,10 +44,7 @@ export component TrustDialog inherits Modal {
             }
         }
     }
-    if Dialogs.message != "": Caption {
-        text: Dialogs.message;
-        color: Theme.danger;
-    }
+    if Dialogs.message != "": Problem { }
     HorizontalLayout {
         alignment: end;
         spacing: 8px;

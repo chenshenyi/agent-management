@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::time::Duration;
 
 use jiff::Timestamp;
 
@@ -14,21 +13,12 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_plugin::{Action, Method, Plugin, Prompt, Query, Response, TabRow};
 
-const INTERVAL: Duration = Duration::from_secs(5);
 /// 展開時顯示輸出的最後幾行
 const TAIL: usize = 15;
 
 pub struct Queue {
     context: Context,
     expanded: BTreeSet<String>,
-}
-
-fn button(id: &str, title: &str, icon: &str) -> Action {
-    Action { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), ..Action::default() }
-}
-
-fn line(text: String) -> TabRow {
-    TabRow { text, tone: "muted".to_owned(), depth: 1, ..TabRow::default() }
 }
 
 /// `75` 寫成 `1:15`
@@ -71,8 +61,8 @@ fn row(one: &Entry, name: String, open: bool, now: Timestamp) -> TabRow {
     let running = one.state == State::Running;
     let stop = match one.state {
         State::Ended(_) | State::Interrupted => Vec::new(),
-        State::Waiting => vec![button("stop", tr("Take out of the queue"), "close")],
-        State::Running => vec![button("stop", tr("Stop"), "stop")],
+        State::Waiting => vec![Action::new("stop", tr("Take out of the queue")).icon("close")],
+        State::Running => vec![Action::new("stop", tr("Stop")).icon("stop")],
     };
     let menu = stop.iter().map(|action| Action { icon: String::new(), ..action.clone() }).collect();
     TabRow {
@@ -147,10 +137,10 @@ impl Queue {
         // 單行的跟標題一樣；快速指令的標題是名稱，指令另外列
         let titled = !matches!(one.origin, Origin::Quick(_)) && one.command.lines().count() <= 1;
         let mut found: Vec<TabRow> =
-            one.command.lines().filter(|_| !titled).map(|text| line(text.to_owned())).collect();
-        found.push(line(one.directory.display().to_string()));
-        found.extend(self.source(&one.origin).map(line));
-        found.extend(heavy::output(one, TAIL).into_iter().map(line));
+            one.command.lines().filter(|_| !titled).map(|text| TabRow::note(text.to_owned())).collect();
+        found.push(TabRow::note(one.directory.display().to_string()));
+        found.extend(self.source(&one.origin).map(TabRow::note));
+        found.extend(heavy::output(one, TAIL).into_iter().map(TabRow::note));
         found
     }
 
@@ -183,10 +173,10 @@ impl Queue {
             )
         };
         let footer =
-            if board.rules.paused { button("resume", tr("Resume"), "") } else { button("pause", tr("Pause"), "") };
-        let mut more = vec![button("parallel", tr("At a time…"), "")];
+            if board.rules.paused { Action::new("resume", tr("Resume")) } else { Action::new("pause", tr("Pause")) };
+        let mut more = vec![Action::new("parallel", tr("At a time…"))];
         if tasks.iter().any(|one| !one.state.active()) {
-            more.push(button("clear", tr("Clear ended"), ""));
+            more.push(Action::new("clear", tr("Clear ended")));
         }
         Response { rows: rows.collect(), lines: vec![state], footer: vec![footer], more, ..Response::default() }
     }
@@ -198,10 +188,6 @@ impl Queue {
 }
 
 impl Plugin for Queue {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());

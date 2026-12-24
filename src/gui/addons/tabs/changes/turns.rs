@@ -2,20 +2,17 @@
 //! 一個回合是一個 commit；點它展開動到的檔案並請主程式在中間欄看整個 commit，點檔案看那個檔案的改動。
 
 use std::path::Path;
-use std::time::Duration;
 
 use crate::actions::conversation::restore;
 use crate::actions::inspect::{self, Target};
 use crate::actions::{Context, snapshot};
+use crate::gui::addons::tabs::{directory, status_tone};
 use crate::model::session::Session;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
-use am_explorer::git::changes::Status;
 use am_git::restore::Kind;
 use am_plugin::{Action, Confirm, Method, Plugin, Query, Response, Show, TabRow};
-
-const INTERVAL: Duration = Duration::from_secs(5);
 
 /// 檔案列的代號：commit 與路徑中間隔一個不會出現在兩者裡的字元
 const SEPARATOR: char = '\u{1f}';
@@ -25,12 +22,7 @@ const RESTORE: &str = "restore:";
 const CONFIRMED: &str = "confirm-restore";
 
 fn restore_button(number: usize) -> Action {
-    Action {
-        id: format!("{RESTORE}{number}"),
-        title: tr("Restore the files to before this message…").to_owned(),
-        icon: "undo".to_owned(),
-        ..Action::default()
-    }
+    Action::new(format!("{RESTORE}{number}"), tr("Restore the files to before this message…")).icon("undo")
 }
 
 pub(super) struct Turns {
@@ -54,15 +46,6 @@ impl Turns {
         }
         self.open = if self.open.as_deref() == Some(item) { None } else { Some(item.to_owned()) };
         Some(Show { commit: item.to_owned(), ..Show::default() })
-    }
-
-    const fn tone(status: Status) -> &'static str {
-        match status {
-            Status::Added | Status::Untracked | Status::Renamed => "success",
-            Status::Deleted | Status::Conflict => "danger",
-            Status::Modified => "warning",
-            Status::Ignored => "muted",
-        }
     }
 
     fn session(&self, id: &str) -> Outcome<Session> {
@@ -133,7 +116,7 @@ impl Turns {
                         id: format!("{}{SEPARATOR}{}", commit.hash, file.path),
                         text: file.path,
                         depth: 1,
-                        tone: Self::tone(file.status).to_owned(),
+                        tone: status_tone(file.status).to_owned(),
                         ..TabRow::default()
                     });
                 }
@@ -144,15 +127,11 @@ impl Turns {
 }
 
 impl Plugin for Turns {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
+        let directory = directory(query)?;
         let Some(session) = query.session.as_deref() else {
             return Ok(Response {
                 lines: vec![tr("Select a session to see its snapshots.").to_owned()],

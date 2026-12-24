@@ -7,9 +7,9 @@ use slint::{ComponentHandle as _, SharedString};
 use super::super::{check, close, open};
 use crate::actions::Context;
 use crate::actions::conversation::branch;
-use crate::gui::Gui;
 use crate::gui::main::events::{selected_session, session_key};
 use crate::gui::ui::{AppWindow, Branching, DialogKind};
+use crate::gui::{Gui, inspector};
 use am_core::locale::tr;
 
 /// 選到的 session
@@ -19,7 +19,7 @@ pub fn show(gui: &Gui, window: &AppWindow) {
     };
     let shown = window.global::<Branching<'_>>();
     shown.set_title(branch::title(&session).into());
-    shown.set_repository(am_git::toplevel(&session.directory).is_some());
+    shown.set_repository(inspector::in_repository(gui));
     shown.set_worktree(false);
     shown.set_branch(SharedString::new());
     open(window, DialogKind::Branch);

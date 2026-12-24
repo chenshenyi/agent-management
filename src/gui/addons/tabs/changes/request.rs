@@ -1,12 +1,12 @@
 //! 「改動」分頁裡的一個 MR：動到的檔案（勾起來是看過了）、別人的留言，與送出 review 的表單。
 
-use super::{OPEN, SUBMIT, button};
+use super::{OPEN, SUBMIT};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::actions::remark::{self, Order, Origin};
 use crate::actions::remote::review::{self, Reviewed};
 use crate::gui::addons::tabs::progress::Shared;
-use crate::gui::addons::tabs::status_tone;
+use crate::gui::addons::tabs::{said, status_tone};
 use crate::model::approval::Verdict;
 use crate::model::remark::{Remark, State};
 use crate::model::review::{Request, Version};
@@ -20,8 +20,6 @@ const FILE: &str = "file:";
 const VERDICT: &str = "verdict:";
 /// 整個 MR 的那一列
 const WHOLE: &str = "whole";
-/// 留言預覽最多幾個字
-const PREVIEW: usize = 400;
 
 /// 正在寫的 review；寫到一半可以去看別的
 struct Form {
@@ -55,21 +53,6 @@ fn show(version: &Version, path: &str) -> Show {
 fn loose<'all>(one: &'all Request, files: &[Reviewed]) -> Vec<&'all Comment> {
     let shown = |said: &&Comment| said.line.is_none() || !files.iter().any(|file| file.change.path == said.path);
     one.comments.iter().filter(shown).collect()
-}
-
-fn said(one: &Comment) -> TabRow {
-    let place = one.place();
-    let cut = one.body.chars().count() > PREVIEW;
-    let preview: String = one.body.chars().take(PREVIEW).collect();
-    TabRow {
-        id: one.url.clone(),
-        card: true,
-        label: if place.is_empty() { tr("Comment").to_owned() } else { place },
-        detail: one.author.clone(),
-        body: if cut { format!("{preview}…") } else { preview },
-        more: tr("Open on the web").to_owned(),
-        ..TabRow::default()
-    }
 }
 
 impl Requests {
@@ -162,7 +145,7 @@ impl Requests {
         let verdicts = Verdict::ALL.into_iter().filter(|_| !one.mine).map(|verdict| Action {
             checked: form.order.verdict == verdict,
             section: tr("Verdict").to_owned(),
-            ..button(&format!("{VERDICT}{}", verdict.name()), verdict.label(), "")
+            ..Action::new(format!("{VERDICT}{}", verdict.name()), verdict.label())
         });
         Response {
             lines: vec![trn!(
@@ -172,15 +155,12 @@ impl Requests {
             )],
             filters: verdicts.collect(),
             fields: vec![Field {
-                id: "summary".to_owned(),
-                placeholder: tr("Summary for the author").to_owned(),
-                value: form.order.summary.clone(),
                 multiline: true,
                 tall: true,
-                ..Field::default()
+                ..Field::text("summary", tr("Summary for the author"), &form.order.summary)
             }],
-            commands: vec![button("send", tr("Put in Approvals"), "")],
-            footer: vec![button("cancel", tr("Cancel"), "")],
+            commands: vec![Action::new("send", tr("Put in Approvals"))],
+            footer: vec![Action::new("cancel", tr("Cancel"))],
             ..Response::default()
         }
     }
@@ -238,7 +218,7 @@ impl Requests {
         Response {
             lines: vec![format!("{state}{about}")],
             rows,
-            commands: if submittable { vec![button("submit", tr("Submit review…"), "")] } else { Vec::new() },
+            commands: if submittable { vec![Action::new("submit", tr("Submit review…"))] } else { Vec::new() },
             ..Response::default()
         }
     }
@@ -297,8 +277,9 @@ impl Requests {
                     Vec::new()
                 });
                 let mut listed = self.listed(&origin, (key, &now), &files);
-                listed.corner = vec![button("refresh", tr("Look for new commits and comments"), "refresh")];
-                listed.more = vec![button("web", tr("Open on the web"), ""), button("close", tr("Close this MR"), "")];
+                listed.corner = vec![Action::new("refresh", tr("Look for new commits and comments")).icon("refresh")];
+                listed.more =
+                    vec![Action::new("web", tr("Open on the web")), Action::new("close", tr("Close this MR"))];
                 listed
             }
         };

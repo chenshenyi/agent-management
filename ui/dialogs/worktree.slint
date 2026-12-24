@@ -1,5 +1,5 @@
-import { DialogKind, Dialogs } from "state.slint";
-import { Theme } from "../theme.slint";
+import { Dialogs } from "state.slint";
+import { CancelButton, Problem } from "common/parts.slint";
 import { ActionButton, ButtonStyle } from "../controls/button.slint";
 import { Caption, TextField } from "../controls/field.slint";
 import { Modal } from "../controls/modal.slint";
@@ -38,25 +38,15 @@ export component WorktreeDialog inherits Modal {
         current-index <=> Dialogs.base-index;
         enabled: !Dialogs.branch-exists;
     }
-    if Dialogs.message != "": Caption {
-        text: Dialogs.message;
-        color: Theme.danger;
-    }
+    if Dialogs.message != "": Problem { }
     HorizontalLayout {
         alignment: end;
         spacing: 8px;
-        ActionButton {
-            text: @tr("Cancel");
-            kind: ButtonStyle.ghost;
-            enabled: !Dialogs.busy;
-            clicked => {
-                Dialogs.kind = DialogKind.none;
-            }
-        }
+        CancelButton { }
         ActionButton {
             text: Dialogs.busy ? @tr("Creating…") : @tr("worktree" => "Create");
             kind: ButtonStyle.primary;
-            enabled: !Dialogs.busy && Dialogs.branch != "";
+            enabled: !Dialogs.busy && Dialogs.branch != "" && Dialogs.bases.length > 0;
             clicked => {
                 Dialogs.create-worktree();
             }

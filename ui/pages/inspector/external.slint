@@ -4,8 +4,8 @@
 import { ListView } from "std-widgets.slint";
 import { Inspector, ExternalField, ExternalRow } from "state.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle, Icon, IconButton, MoreButton, ToggleChip } from "../../controls/button.slint";
-import { Check } from "../../controls/check.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton, MoreButton, Spinner, ToggleChip } from "../../controls/button.slint";
+import { Check, CheckMark } from "../../controls/check.slint";
 import { Caption, TextArea, TextField } from "../../controls/field.slint";
 import { FilterTags } from "../../controls/filter/tags.slint";
 import { EntryCard } from "card.slint";
@@ -92,46 +92,33 @@ component Line inherits Rectangle {
             size: 11px;
             y: (parent.height - self.height) / 2;
         }
-        if root.entry.check >= 0: Rectangle {
-            width: 18px;
-            height: 18px;
+        if root.entry.check >= 0: CheckMark {
             y: (parent.height - self.height) / 2;
-            border-radius: Theme.radius-row;
-            border-width: 1px;
-            border-color: root.entry.check == 1 ? Theme.checkbox : Theme.secondary;
-            background: root.entry.check == 1 ? Theme.checkbox : transparent;
+            checked: root.entry.check == 1;
             accessible-role: checkbox;
             accessible-checkable: true;
-            accessible-checked: root.entry.check == 1;
+            accessible-checked: self.checked;
             accessible-label: root.entry.text;
             accessible-action-default => { Inspector.external-act(root.entry.id, "toggle"); }
-            if root.entry.check == 1: Icon {
-                icon: @image-url("../../icons/check.svg");
-                tint: Theme.on-accent;
-                size: 12px;
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-            }
             TouchArea {
                 mouse-cursor: pointer;
                 clicked => { Inspector.external-act(root.entry.id, "toggle"); }
             }
         }
-        if root.entry.icon != "": Rectangle {
-            width: 14px;
-            Image {
-                source: root.entry.icon == "question" ? @image-url("../../icons/question.svg")
-                    : root.entry.icon == "eye" ? @image-url("../../icons/eye.svg")
-                    : root.entry.icon == "folder" ? @image-url("../../icons/folder.svg")
-                    : root.entry.icon == "bookmark" ? @image-url("../../icons/bookmark.svg")
-                    : root.entry.icon == "file" ? @image-url("../../icons/file.svg")
-                    : @image-url("../../icons/spinner.svg");
-                colorize: root.entry.icon == "folder" ? Theme.icon-folder : root.entry.icon == "file" ? Theme.icon-file : root.ink;
-                width: 14px;
-                height: 14px;
-                y: (parent.height - self.height) / 2;
-                transform-rotation: root.entry.spin ? mod(animation-tick(), 900ms) / 900ms * 360deg : 0deg;
-            }
+        if root.entry.spin && root.entry.icon != "": Spinner {
+            tint: root.ink;
+            y: (parent.height - self.height) / 2;
+        }
+        if !root.entry.spin && root.entry.icon != "": Icon {
+            y: (parent.height - self.height) / 2;
+            size: 14px;
+            tint: root.entry.icon == "folder" ? Theme.icon-folder : root.entry.icon == "file" ? Theme.icon-file : root.ink;
+            icon: root.entry.icon == "question" ? @image-url("../../icons/question.svg")
+                : root.entry.icon == "eye" ? @image-url("../../icons/eye.svg")
+                : root.entry.icon == "folder" ? @image-url("../../icons/folder.svg")
+                : root.entry.icon == "bookmark" ? @image-url("../../icons/bookmark.svg")
+                : root.entry.icon == "file" ? @image-url("../../icons/file.svg")
+                : @image-url("../../icons/spinner.svg");
         }
         if root.entry.segments.length == 0: Text {
             text: root.entry.text;

@@ -3,12 +3,12 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use super::status_tone;
 use crate::actions::inspect::{self, Target, View};
 use crate::actions::session::open;
 use crate::actions::{Context, config, fileops};
+use crate::gui::addons::tabs::directory;
 use crate::gui::inspector::changes_running;
 use am_core::locale::tr;
 use am_core::problem::Problem;
@@ -16,8 +16,6 @@ use am_core::trf;
 use am_explorer::git::changes::Status;
 use am_explorer::relative::{join, name_of, parent_of};
 use am_plugin::{Action, Confirm, Field, Method, Moved, Open, Plugin, Prompt, Query, Response, Show, TabRow};
-
-const INTERVAL: Duration = Duration::from_secs(5);
 
 pub struct Files {
     context: Context,
@@ -36,10 +34,6 @@ struct Outcome {
     open: Option<Open>,
     show: Option<Show>,
     moved: Vec<Moved>,
-}
-
-fn button(id: &str, title: &str, icon: &str) -> Action {
-    Action { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), ..Action::default() }
 }
 
 /// 列的代號：`d:` 資料夾、`f:` 檔案，後面是相對路徑
@@ -85,6 +79,9 @@ impl Files {
 
     fn pick(&mut self, item: &str, directory: &Path) -> Outcome {
         let mut out = Outcome::default();
+        if item.is_empty() {
+            return out;
+        }
         item.clone_into(&mut self.selected);
         let path = path_of(item);
         if is_folder(item) {
@@ -230,10 +227,10 @@ impl Files {
             View { expanded: self.expanded.clone(), changed_only: self.changed_only, filter: self.filter.clone() };
         let (entries, truncated) = inspect::files(target, &view).map_err(|problem| problem.to_string())?;
         let menu = vec![
-            button("new-file", tr("New file…"), ""),
-            button("new-folder", tr("New folder…"), ""),
-            button("rename", tr("Rename…"), ""),
-            button("trash", tr("Move to Trash…"), ""),
+            Action::new("new-file", tr("New file…")),
+            Action::new("new-folder", tr("New folder…")),
+            Action::new("rename", tr("Rename…")),
+            Action::new("trash", tr("Move to Trash…")),
         ];
         let rows = entries
             .into_iter()
@@ -268,15 +265,11 @@ impl Files {
 }
 
 impl Plugin for Files {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected"))?;
+        let directory = directory(query)?;
         if self.directory.as_ref() != Some(&directory) {
             // 換了資料夾：展開的與選到的是上一個的
             self.expanded.clear();
@@ -290,10 +283,9 @@ impl Plugin for Files {
         let target = Target::open(&directory).map_err(|problem| problem.to_string())?;
         let (rows, truncated) = self.rows(&target)?;
         let app = config::config_for(&self.context, &directory).open.folder;
-        let toggles =
-            vec![Action { checked: self.changed_only, ..button("changed-only", tr("Changed only"), "filter") }];
+        let toggles = vec![Action::new("changed-only", tr("Changed only")).icon("filter").checked(self.changed_only)];
         let more =
-            vec![button("open-folder", &trf!("Open folder in {app}", app), ""), button("refresh", tr("Refresh"), "")];
+            vec![Action::new("open-folder", trf!("Open folder in {app}", app)), Action::new("refresh", tr("Refresh"))];
         Ok(Response {
             rows,
             toggles,
@@ -305,7 +297,7 @@ impl Plugin for Files {
                 ..Field::default()
             }],
             lines: if truncated { vec![tr("Too many, only the first ones are listed").to_owned()] } else { Vec::new() },
-            menu: vec![button("new-file", tr("New file…"), ""), button("new-folder", tr("New folder…"), "")],
+            menu: vec![Action::new("new-file", tr("New file…")), Action::new("new-folder", tr("New folder…"))],
             message,
             prompt: out.prompt,
             confirm: out.confirm,

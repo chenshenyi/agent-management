@@ -4,6 +4,7 @@
 mod bar;
 pub mod order;
 mod place;
+mod request;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -30,6 +31,8 @@ use am_plugin::{Method, Query, Response};
 pub use bar::Choices;
 use bar::set_front;
 pub use place::{choose, follow_reviews, found_devices, found_hosts, jump, look_up, relabel, settle};
+pub use request::Kind;
+use request::{Note, Request};
 
 /// 打字停多久才問
 const TYPING: Duration = Duration::from_millis(250);
@@ -53,7 +56,9 @@ pub struct State {
     token: Cell<u64>,
     /// 同時只有一個請求在跑（plugin 本來就一次做一件事）；其他排隊：動作一個都不丟，單純重讀只留最新一個
     inflight: RefCell<BTreeSet<String>>,
-    queue: RefCell<VecDeque<(String, Query)>>,
+    queue: RefCell<VecDeque<Request>>,
+    /// 分頁上的那句話
+    note: RefCell<Note>,
     /// 上一個請求什麼時候開始、花了多久：定時重讀太慢時拉長間隔
     started: Cell<Option<Instant>>,
     spent: RefCell<BTreeMap<String, Duration>>,
@@ -90,6 +95,14 @@ const IDLE_FACTOR: u32 = 4;
 impl Debug for State {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str("State")
+    }
+}
+
+#[cfg(test)]
+impl State {
+    /// 沒有請求在跑或在排
+    pub fn idle(&self) -> bool {
+        self.inflight.borrow().is_empty() && self.queue.borrow().is_empty()
     }
 }
 
@@ -135,6 +148,11 @@ pub fn poll(gui: &Gui) {
 
 /// 分頁開著時照目前的資料夾重問；`item` 是剛點的那一列，`action` 是列上或底部的動作（`submit` 是 Enter）
 pub fn refresh(gui: &Gui, item: Option<String>, action: Option<String>) {
+    let kind = if item.is_none() && action.is_none() { Kind::Reread } else { Kind::Act };
+    send(gui, kind, item, action);
+}
+
+fn send(gui: &Gui, mut kind: Kind, item: Option<String>, action: Option<String>) {
     let Some(window) = gui.window.upgrade() else {
         return;
     };
@@ -143,10 +161,7 @@ pub fn refresh(gui: &Gui, item: Option<String>, action: Option<String>) {
     let directory = gui.inspector.borrow().directory();
     let tab = &gui.addons.tab;
     let Some(directory) = directory.filter(|_| !name.is_empty()) else {
-        tab.shown.replace(None);
-        tab.queue.borrow_mut().clear();
-        page.set_external_rows(ModelRc::default());
-        return;
+        return leave(gui);
     };
     let session = super::super::main::events::selected_session(gui).map(|one| one.id);
     let key = (name.clone(), directory.clone(), session.clone().filter(|_| name == "snapshots"));
@@ -154,18 +169,18 @@ pub fn refresh(gui: &Gui, item: Option<String>, action: Option<String>) {
         // 換了 plugin 或資料夾：舊的內容、輸入與排隊的請求先清掉，還在跑的那個回來時丟掉
         tab.shown.replace(Some(key.clone()));
         tab.token.set(tab.token.get().wrapping_add(1));
-        tab.queue.borrow_mut().clear();
+        abandon(tab);
         tab.input.borrow_mut().clear();
         tab.typed.take();
+        tab.note.take();
+        page.set_external_note(SharedString::default());
         page.set_external_input(SharedString::default());
         page.set_external_rows(ModelRc::default());
         let cached = tab.cache.borrow().get(&key).cloned();
         if let Some(mut found) = cached {
-            page.set_external_note(SharedString::default());
             draw(gui, &page, &mut found);
         }
     }
-    let passive = item.is_none() && action.is_none();
     let query = Query {
         directory: Some(directory),
         input: Some(tab.input.borrow().clone()),
@@ -178,12 +193,30 @@ pub fn refresh(gui: &Gui, item: Option<String>, action: Option<String>) {
     {
         let mut queue = tab.queue.borrow_mut();
         // 排隊中最後一個也只是重讀的話換成這個新的（比較新）；動作不能被換掉
-        if passive && queue.back().is_some_and(|(_, last)| last.item.is_none() && last.action.is_none()) {
-            queue.pop_back();
+        if kind.replaceable()
+            && let Some(last) = queue.pop_back_if(|last| last.kind.replaceable())
+            && last.kind == Kind::Typed
+        {
+            kind = Kind::Typed;
         }
-        queue.push_back((name, query));
+        queue.push_back(Request { name, query, kind, token: Some(tab.token.get()) });
     }
     pump(gui);
+}
+
+/// 排著的都不做了，命令列要做的除外
+fn abandon(tab: &State) {
+    tab.queue.borrow_mut().retain(|one| one.kind == Kind::Command);
+}
+
+/// 沒有資料夾可看，或還在看新選的資料夾有什麼：清掉上一個的內容
+pub fn leave(gui: &Gui) {
+    let tab = &gui.addons.tab;
+    tab.shown.replace(None);
+    abandon(tab);
+    if let Some(window) = gui.window.upgrade() {
+        window.global::<Inspector<'_>>().set_external_rows(ModelRc::default());
+    }
 }
 
 /// 對話框回來的動作：`input` 是使用者填的名稱（確認對話框是空的）
@@ -193,20 +226,20 @@ pub fn act_with_input(gui: &Gui, item: Option<String>, action: String, input: St
     gui.addons.tab.input.borrow_mut().clear();
 }
 
-/// 對一個內建分頁 plugin 做一個動作（命令列用）：做完分頁開著就重畫
+/// 對一個內建分頁 plugin 做一個動作（命令列用）：跟其他請求一起在背景排隊，分頁開著就畫出來
 pub fn act_builtin(gui: &Gui, name: &str, action: &str) {
-    let Some(plugin) = gui.addons.builtins.get(name) else {
-        return;
-    };
     let Some(directory) = gui.inspector.borrow().directory() else {
         return;
     };
-    let query = Query { directory: Some(directory), action: Some(action.to_owned()), ..Query::default() };
-    drop(host::call(&plugin, Method::Tab, &query));
+    let action = Some(action.to_owned());
     let open = gui.window.upgrade().is_some_and(|window| window.global::<Inspector<'_>>().get_external_tab() == name);
     if open {
-        refresh(gui, None, None);
+        return send(gui, Kind::Command, None, action);
     }
+    let query = Query { directory: Some(directory), action, ..Query::default() };
+    let request = Request { name: name.to_owned(), query, kind: Kind::Command, token: None };
+    gui.addons.tab.queue.borrow_mut().push_back(request);
+    pump(gui);
 }
 
 /// 送出排隊的請求：同一個 plugin 一次只有一個在跑（它本來就一次做一件事），不同的 plugin 可以同時跑，
@@ -217,10 +250,10 @@ fn pump(gui: &Gui) {
         let next = {
             let busy = tab.inflight.borrow();
             let mut queue = tab.queue.borrow_mut();
-            let at = queue.iter().position(|(name, _)| !busy.contains(name));
+            let at = queue.iter().position(|one| !busy.contains(&one.name));
             at.and_then(|index| queue.remove(index))
         };
-        let Some((name, query)) = next else {
+        let Some(Request { name, query, kind, token }) = next else {
             return;
         };
         let pool = Arc::clone(&gui.addons.pool);
@@ -229,20 +262,20 @@ fn pump(gui: &Gui) {
         let plugin = if let Some(builtin) = gui.addons.builtins.get(&name) {
             builtin
         } else {
-            let Some(found) = installed(gui).into_iter().find(|one| one.manifest.name == name) else {
+            let Some(found) = installed(gui).iter().find(|one| one.manifest.name == name).cloned() else {
                 continue;
             };
             host::external(context, found, Arc::clone(&pool))
         };
         tab.inflight.borrow_mut().insert(name.clone());
         tab.started.set(Some(Instant::now()));
-        let token = tab.token.get();
         let sender = gui.addons.results.0.clone();
         drop(thread::spawn(move || {
             let began = Instant::now();
             let answer = host::call(&plugin, Method::Tab, &query);
             // 接收端關閉代表視窗已經關了
-            drop(sender.send(Done::Tab(name.clone(), token, began.elapsed(), Box::new(answer))));
+            let about = Asked { name: name.clone(), token, kind, spent: began.elapsed() };
+            drop(sender.send(Done::Tab(about, Box::new(answer))));
             pool.finish(&name);
         }));
         deliver(gui);
@@ -290,15 +323,24 @@ fn fill_fields(gui: &Gui, page: &Inspector<'_>, fields: Vec<am_plugin::Field>, b
     }
 }
 
-pub fn answered(gui: &Gui, name: &str, token: u64, spent: Duration, answer: Result<Response, String>) {
+/// 回答是哪一個請求的
+#[derive(Debug)]
+pub struct Asked {
+    name: String,
+    token: Option<u64>,
+    kind: Kind,
+    spent: Duration,
+}
+
+pub fn answered(gui: &Gui, asked: Asked, answer: Result<Response, String>) {
     let tab = &gui.addons.tab;
-    tab.inflight.borrow_mut().remove(name);
-    tab.spent.borrow_mut().insert(name.to_owned(), spent);
+    tab.inflight.borrow_mut().remove(&asked.name);
     pump(gui);
-    if token != tab.token.get() {
-        return;
+    if asked.token == Some(tab.token.get()) {
+        tab.note.borrow_mut().take(asked.kind, !gui.addons.is_builtin(&asked.name), &answer);
+        apply(gui, answer);
     }
-    apply(gui, answer);
+    tab.spent.borrow_mut().insert(asked.name, asked.spent);
 }
 
 /// 要使用者確認、輸入或挑一個的對話框
@@ -323,14 +365,10 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
         return;
     };
     let page = window.global::<Inspector<'_>>();
-    let mut found = match answer {
-        Ok(found) => found,
-        Err(problem) => {
-            page.set_external_note(problem.into());
-            return;
-        }
+    page.set_external_note(gui.addons.tab.note.borrow().shown().into());
+    let Ok(mut found) = answer else {
+        return;
     };
-    page.set_external_note(mem::take(&mut found.message).into());
     let shown = gui.addons.tab.shown.borrow().clone();
     if let Some(key) = shown.filter(|(name, ..)| name == "snapshots") {
         gui.addons.tab.cache.borrow_mut().insert(key, found.clone());
@@ -351,7 +389,7 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
     let directory = gui.addons.tab.shown.borrow().as_ref().map(|(_, directory, _)| directory.clone());
     if let Some(show) = found.show {
         if show.diff {
-            inspector::show_change(gui, show.path, show.staged);
+            inspector::show_diff(gui, show.path, show.staged);
         } else {
             inspector::show_commit_at(gui, show.commit, show.path, show.version);
         }
@@ -382,56 +420,54 @@ fn flush(gui: &Gui) {
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let page = window.global::<Inspector<'_>>();
-    let picking = Rc::clone(gui);
-    page.on_external_pick(move |id| refresh(&picking, Some(id.to_string()), None));
-    let splitting = Rc::clone(gui);
-    page.on_external_split_done(move |percent| refresh(&splitting, None, Some(format!("split:{percent}"))));
-    let dropping = Rc::clone(gui);
-    page.on_external_drop(move |from, index| {
+    on!(gui, page, on_external_pick, |target, _shown, id| refresh(&target, Some(id.to_string()), None));
+    on!(gui, page, on_external_split_done, |target, _shown, percent| refresh(
+        &target,
+        None,
+        Some(format!("split:{percent}"))
+    ));
+    on!(gui, page, on_external_drop, |target, shown, from, index| {
         // 落在哪一列：超出清單就是根目錄
-        let row = usize::try_from(index)
-            .ok()
-            .and_then(|at| dropping.window.upgrade()?.global::<Inspector<'_>>().get_external_rows().row_data(at));
-        dropping.addons.tab.drop_target.replace(Some(row.map_or_else(String::new, |one| one.id.to_string())));
-        refresh(&dropping, Some(from.to_string()), Some("move".to_owned()));
+        let row =
+            usize::try_from(index).ok().and_then(|at| shown.global::<Inspector<'_>>().get_external_rows().row_data(at));
+        target.addons.tab.drop_target.replace(Some(row.map_or_else(String::new, |one| one.id.to_string())));
+        refresh(&target, Some(from.to_string()), Some("move".to_owned()));
     });
-    let acting = Rc::clone(gui);
-    page.on_external_act(move |row, action| {
-        flush(&acting);
+    on!(gui, page, on_external_act, |target, _shown, row, action| {
+        flush(&target);
         let row = Some(row.to_string()).filter(|id| !id.is_empty());
-        refresh(&acting, row, Some(action.to_string()));
+        refresh(&target, row, Some(action.to_string()));
     });
-    let submitting = Rc::clone(gui);
-    page.on_external_submit(move |text| {
-        submitting.addons.tab.typing.stop();
-        submitting.addons.tab.input.replace(text.to_string());
-        refresh(&submitting, None, Some("submit".to_owned()));
-        submitting.addons.tab.input.borrow_mut().clear();
+    on!(gui, page, on_external_submit, |target, _shown, text| {
+        target.addons.tab.typing.stop();
+        target.addons.tab.input.replace(text.to_string());
+        refresh(&target, None, Some("submit".to_owned()));
+        target.addons.tab.input.borrow_mut().clear();
     });
-    let editing = Rc::clone(gui);
-    page.on_external_field(move |id, text, submit| {
+    on!(gui, page, on_external_field, |target, _shown, id, text, submit| {
         let name = format!("set:{id}");
-        if submit || editing.addons.tab.typed.borrow().as_ref().is_some_and(|other| *other != name) {
-            flush(&editing);
+        if submit || target.addons.tab.typed.borrow().as_ref().is_some_and(|other| *other != name) {
+            flush(&target);
         }
-        editing.addons.tab.input.replace(text.to_string());
+        target.addons.tab.input.replace(text.to_string());
         if submit {
-            refresh(&editing, None, Some(format!("submit:{id}")));
+            refresh(&target, None, Some(format!("submit:{id}")));
         } else {
-            let later = Rc::clone(&editing);
-            editing.addons.tab.typed.replace(Some(name));
-            editing.addons.tab.typing.start(slint::TimerMode::SingleShot, TYPING, move || flush(&later));
+            let later = Rc::clone(&target);
+            target.addons.tab.typed.replace(Some(name));
+            target.addons.tab.typing.start(slint::TimerMode::SingleShot, TYPING, move || flush(&later));
         }
     });
-    let choosing = Rc::clone(gui);
-    page.on_external_select(move |name| select(&choosing, &name));
-    let moving = Rc::clone(gui);
-    page.on_tab_front(move |name, front| set_front(&moving, &name, front));
+    on!(gui, page, on_external_select, |target, _shown, name| select(&target, &name));
+    on!(gui, page, on_tab_front, |target, _shown, name, front| set_front(&target, &name, front));
     order::bind(window, gui);
-    let typing = Rc::clone(gui);
-    page.on_external_typed(move |text| {
-        typing.addons.tab.input.replace(text.to_string());
-        let later = Rc::clone(&typing);
-        typing.addons.tab.typing.start(slint::TimerMode::SingleShot, TYPING, move || refresh(&later, None, None));
+    on!(gui, page, on_external_typed, |target, _shown, text| {
+        target.addons.tab.input.replace(text.to_string());
+        let later = Rc::clone(&target);
+        target
+            .addons
+            .tab
+            .typing
+            .start(slint::TimerMode::SingleShot, TYPING, move || send(&later, Kind::Typed, None, None));
     });
 }

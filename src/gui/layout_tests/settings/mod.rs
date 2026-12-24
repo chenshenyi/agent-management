@@ -7,9 +7,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
-use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::platform::{Key, WindowEvent};
 use slint::{Color, ComponentHandle as _, LogicalPosition, LogicalSize, Model as _, ModelRc, SharedString, VecModel};
 
+use super::find::{click, named};
 use super::{HIT, window};
 use crate::gui::settings::folder::parts;
 use crate::gui::ui::{HitRow, Inspector, OfferRow, PageRow, PluginRow, SettingRow, Settings, ThemeRow};
@@ -46,9 +47,7 @@ fn the_list_can_be_updated_even_when_everything_is_installed() {
     for (section, expected) in [("core", 1), ("highlight", 1), ("theme", 1), ("hosting", 0), ("market", 0)] {
         settings.set_section(section.into());
         updated.borrow_mut().clear();
-        for button in ElementHandle::find_by_element_type_name(&window, "IconButton")
-            .filter(|one| one.accessible_label().is_some_and(|text| text == "Update list"))
-        {
+        for button in named(&window, "IconButton", "Update list") {
             button.invoke_accessible_default_action();
         }
         assert_eq!(*updated.borrow(), vec!["ours"; expected], "{section}");
@@ -62,10 +61,7 @@ fn a_moved_marketplace_asks_for_its_new_location() {
     let settings = window.global::<Settings<'_>>();
     settings.set_section("theme".into());
     settings.set_official("ours".into());
-    let found = |kind: &str, label: &str| {
-        let all = ElementHandle::find_by_element_type_name(&window, kind);
-        all.filter(|one| one.accessible_label().is_some_and(|text| text == label)).collect::<Vec<_>>()
-    };
+    let found = |kind: &str, label: &str| named(&window, kind, label);
     let buttons = |label: &str| found("ActionButton", label);
     // 還在原位時不多一個輸入框
     assert_eq!(buttons("Change location").len(), 0);
@@ -88,9 +84,7 @@ fn a_removed_builtin_is_installed_back_without_the_market() {
     let asked = Rc::new(RefCell::new(Vec::new()));
     let seen = Rc::clone(&asked);
     settings.on_set_plugin_enabled(move |id, on| seen.borrow_mut().push((id.to_string(), on)));
-    for button in ElementHandle::find_by_element_type_name(&window, "ActionButton")
-        .filter(|one| one.accessible_label().is_some_and(|text| text == "Install"))
-    {
+    for button in named(&window, "ActionButton", "Install") {
         button.invoke_accessible_default_action();
     }
     assert_eq!(*asked.borrow(), [("gitlab".to_owned(), true)]);
@@ -134,7 +128,6 @@ fn the_buttons_of_a_setting_stay_inside_the_card() {
             label: "Plain text files".into(),
             help: help.into(),
             kind: 3,
-            section: "open".into(),
             part: "open".into(),
             reset,
             own: true,
@@ -215,7 +208,6 @@ fn a_found_setting_is_scrolled_into_view() {
     let row = |index: usize| SettingRow {
         key: format!("key{index}").into(),
         text: format!("value {index}").into(),
-        section: "run".into(),
         part: "model".into(),
         ..SettingRow::default()
     };
@@ -313,9 +305,7 @@ fn a_field_is_saved_when_it_is_left() {
         let field = page.query_descendants().match_type_name("TextField").find_all().into_iter().nth(index).unwrap();
         let (corner, size) = (field.absolute_position(), field.size());
         let position = LogicalPosition::new(corner.x + size.width / 2.0, corner.y + size.height / 2.0);
-        let left = PointerEventButton::Left;
-        window.window().dispatch_event(WindowEvent::PointerPressed { position, button: left });
-        window.window().dispatch_event(WindowEvent::PointerReleased { position, button: left });
+        click(&window, position);
         mock_elapsed_time(Duration::from_millis(20));
     };
     enter(0);

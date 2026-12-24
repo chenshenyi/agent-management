@@ -259,12 +259,12 @@ export global Theme {
     out property <length> control-height: 32px;
     // 中間欄內容最寬多少，再寬就置中留白
     out property <length> page-width: 760px;
-    out property <length> gap: 12px;
     out property <length> font-title: 20px;
     out property <length> font-heading: 15px;
     out property <length> font-body: 13px;
     out property <length> font-small: 12px;
     // 程式碼（檔案畫面、回覆裡的程式碼區塊）
+    out property <string> mono: "Menlo";
     out property <length> font-code: 12px;
     out property <length> indent: 16px;
     // 卡片上附圖的高度
@@ -288,19 +288,15 @@ export global Theme {
             : name == "git-conflict" ? Theme.git-conflict
             : Theme.tertiary;
     }
-    // 右側欄選到的列：每疊一層加一點，最多六層
-    public pure function layer(count: int) -> color {
-        return count <= 0 ? transparent : Theme.tree-highlight.with-alpha(min(count, 6) * 0.07);
-    }
 }
 
-// 卡片裡的一個 agent（session）：是資料夾、repo、worktree 那張卡片的一部分，不是獨立的一列
 // 卡片上的一小段字；tone 是 plugin 給的語意色：success、accent、danger、warning、muted，空的是一般
 export struct CardChip {
     text: string,
     tone: string,
 }
 
+// 卡片裡的一個 agent（session）：是資料夾、repo、worktree 那張卡片的一部分，不是獨立的一列
 export struct AgentRow {
     key: string,
     label: string,
@@ -319,13 +315,12 @@ export struct Row {
     key: string,
     // 匯入的根資料夾（能從清單移除）
     is-root: bool,
-    // 導引線：貫穿的欄（位元）、這一列是不是上層裡最後一個；選取底色疊幾層；session 用哪個 AI 的圖示
+    // 導引線：貫穿的欄（位元）、這一列是不是上層裡最後一個；選取底色疊幾層
     guides: int,
     last: bool,
     shade: int,
     // 在這一列結束的底色裡，最外面那一層是第幾層（沒有是很大的數）；裡面的層要早一點結束
     shade-end: int,
-    provider: string,
     label: string,
     // 卡片第二行的小資訊：分支、MR（狀態 1 開啟 2 草稿 3 已合併 4 已關閉）、agent
     branch: string,
@@ -334,9 +329,6 @@ export struct Row {
     agent: string,
     tag: string,
     kind: string,
-    state: string,
-    // session 的狀態色：0 一般、1 執行中、2 需要處理、3 完成
-    tone: int,
     depth: int,
     expandable: bool,
     expanded: bool,
@@ -362,7 +354,6 @@ export struct ModeOption {
 
 export struct Detail {
     id: string,
-    title: string,
     // 需要注意的狀態（等你確認、失敗…）；閒置、執行中與完成是空的，看送出按鈕就知道
     state: string,
     idle: bool,

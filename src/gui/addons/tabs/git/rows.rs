@@ -1,6 +1,6 @@
 //! Git 分頁的列：改動三區與歷史。
 
-use super::{Git, SEPARATOR, button};
+use super::{Git, SEPARATOR};
 use crate::actions::inspect::{self, Target};
 use crate::gui::addons::tabs::status_tone;
 use am_core::locale::tr;
@@ -62,7 +62,11 @@ pub(super) fn changes(git: &Git, rows: &[Row]) -> Vec<TabRow> {
 }
 
 fn stage_button(staged: bool) -> Action {
-    if staged { button("unstage", tr("Unstage"), "minus") } else { button("stage", tr("Stage"), "plus") }
+    if staged {
+        Action::new("unstage", tr("Unstage")).icon("minus")
+    } else {
+        Action::new("stage", tr("Stage")).icon("plus")
+    }
 }
 
 pub(super) fn history(git: &Git, target: &Target) -> Result<Vec<TabRow>, String> {

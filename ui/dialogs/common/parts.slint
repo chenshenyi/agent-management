@@ -1,0 +1,20 @@
+// 好幾個對話框都有的小元件
+
+import { DialogKind, Dialogs } from "../state.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Caption } from "../../controls/field.slint";
+
+// 做不到時的原因；放在按鈕上面，沒有訊息時用 `if` 整個不畫（才不會多一格間距）
+export component Problem inherits Caption {
+    text: Dialogs.message;
+    color: Theme.danger;
+}
+
+// 什麼都不做就關掉；做到一半不能關的對話框，忙的時候按不下去
+export component CancelButton inherits ActionButton {
+    text: @tr("Cancel");
+    kind: ButtonStyle.ghost;
+    enabled: !Dialogs.busy;
+    clicked => { Dialogs.kind = DialogKind.none; }
+}

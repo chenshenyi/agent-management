@@ -1,6 +1,7 @@
 // 待處理總覽：所有資料夾裡等著使用者的事，點了跳過去
 
 import { ListView } from "std-widgets.slint";
+import { PageTitle } from "../controls/field.slint";
 import { Theme } from "../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton } from "../controls/button.slint";
 import { Card } from "../controls/card.slint";
@@ -153,14 +154,7 @@ export component WaitingPage inherits Rectangle {
         spacing: 12px;
         HorizontalLayout {
             spacing: 8px;
-            Text {
-                horizontal-stretch: 1;
-                text: @tr("Waiting for you");
-                color: Theme.text;
-                font-size: Theme.font-title;
-                font-weight: 700;
-                vertical-alignment: center;
-            }
+            PageTitle { text: @tr("Waiting for you"); }
             ActionButton {
                 text: @tr("Mark all as seen");
                 kind: ButtonStyle.ghost;

@@ -16,7 +16,6 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_plugin::{Action, Method, Plugin, Prompt, Query, Response, TabRow};
 
-const INTERVAL: Duration = Duration::from_secs(5);
 /// 列出來的結果用多久
 const FRESH: Duration = Duration::from_secs(30);
 
@@ -38,10 +37,6 @@ pub struct Devices {
     listed: Option<(PathBuf, Instant, Survey)>,
 }
 
-fn button(id: String, title: &str, icon: &str) -> Action {
-    Action { id, title: title.to_owned(), icon: icon.to_owned(), ..Action::default() }
-}
-
 /// 這一台能做的事；第一個是列尾的按鈕，其餘收在右鍵選單與「⋯」
 fn actions(one: &Listed) -> Vec<Action> {
     if one.taken.is_some() {
@@ -49,19 +44,19 @@ fn actions(one: &Listed) -> Vec<Action> {
     }
     let id = |verb: &str| format!("{verb}:{}:{}", one.device.platform.name(), one.device.id);
     if !one.device.booted {
-        return vec![button(id("boot"), tr("Start"), "play")];
+        return vec![Action::new(id("boot"), tr("Start")).icon("play")];
     }
-    let mut found = vec![button(id("show"), tr("Show the simulator window"), "external")];
+    let mut found = vec![Action::new(id("show"), tr("Show the simulator window")).icon("external")];
     if !one.mine {
-        found.push(button(id("boot"), tr("Use for this worktree"), ""));
+        found.push(Action::new(id("boot"), tr("Use for this worktree")));
         return found;
     }
-    found.push(button(id("screenshot"), tr("Screenshot"), ""));
-    found.push(button(id("install"), tr("Install an app…"), ""));
-    found.push(button(id("launch"), tr("Launch an app…"), ""));
-    found.push(button(id("link"), tr("Open a link…"), ""));
+    found.push(Action::new(id("screenshot"), tr("Screenshot")));
+    found.push(Action::new(id("install"), tr("Install an app…")));
+    found.push(Action::new(id("launch"), tr("Launch an app…")));
+    found.push(Action::new(id("link"), tr("Open a link…")));
     if one.started {
-        found.push(button(id("shutdown"), tr("Shut down"), ""));
+        found.push(Action::new(id("shutdown"), tr("Shut down")));
     }
     found
 }
@@ -212,7 +207,7 @@ impl Devices {
         Ok(Response {
             rows: survey.devices.iter().map(row).collect(),
             more: more.collect(),
-            corner: vec![button("reload".to_owned(), tr("Reload"), "refresh")],
+            corner: vec![Action::new("reload", tr("Reload")).icon("refresh")],
             lines,
             message,
             pending: !working.is_empty(),
@@ -222,10 +217,6 @@ impl Devices {
 }
 
 impl Plugin for Devices {
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
         let Some(directory) = query.directory.clone().filter(|_| method == Method::Tab) else {
             return Ok(Response::default());
