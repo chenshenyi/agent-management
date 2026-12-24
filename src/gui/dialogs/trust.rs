@@ -80,7 +80,7 @@ pub fn before_delivering(context: &Context, top: &Path, id: Option<&str>) -> Opt
     };
     match receiver {
         Some(session) => before_sending(context, session),
-        None => Some((top.to_path_buf(), trust::question(context, top).ok()??, String::new())),
+        None => Some((top.to_path_buf(), trust::before_starting(context, top)?, String::new())),
     }
 }
 
@@ -196,11 +196,12 @@ mod tests {
     use slint::platform::{Key, PointerEventButton, WindowEvent};
     use slint::{ComponentHandle as _, LogicalPosition, Model as _, SharedString};
 
-    use super::spawn;
+    use super::{spawn, with_session};
     use crate::actions::Context;
-    use crate::actions::session::trust;
+    use crate::actions::session::{self, trust};
     use crate::gui::main::events;
     use crate::gui::main::view::list;
+    use crate::model::session::Session;
     use crate::gui::ui::{AppWindow, DialogKind, Dialogs};
     use crate::gui::{Gui, bind, build};
 
@@ -267,7 +268,7 @@ mod tests {
             let (directory, marker) = (self.work.clone(), self.work.join(name));
             let made = marker.clone();
             let wanted = move |context: &Context| {
-                let question = trust::question(context, &directory).ok()??;
+                let question = trust::before_starting(context, &directory)?;
                 Some((directory, question, String::new()))
             };
             let work = move |_: &Context| {
@@ -354,6 +355,45 @@ mod tests {
         assert!(marker.exists());
         // 之後不再問
         assert!(stage.send("again").exists());
+    }
+
+    #[test]
+    fn a_message_waits_and_a_broken_record_is_explained() {
+        run("sending_to_a_session_asks_first", false);
+    }
+
+    #[test]
+    #[ignore = "由上面那個測試在乾淨的環境裡跑"]
+    fn sending_to_a_session_asks_first() {
+        let stage = Stage::new();
+        let made = session::create(&stage.gui.context.borrow(), &stage.work, "t", "").unwrap();
+        stage.gui.selected.replace(events::session_key(&made.id));
+        let marker = stage.work.join("sent");
+        let action = |_: &Context, one: &Session| {
+            fs::write(one.directory.join("sent"), &one.id).unwrap();
+            Ok(())
+        };
+        assert!(with_session(&stage.gui, "x", action, |_, ()| ()));
+        stage.settle();
+        assert!(stage.kind() == DialogKind::Trust && !marker.exists());
+        // 看的期間紀錄壞了：說明原因，不當成已經信任
+        for broken in ["{\"key\": \"top-secret\"", r#"{"projects": "top-secret"}"#] {
+            fs::write(&stage.state, broken).unwrap();
+            stage.click("Trust and continue");
+            stage.settle();
+            let said = stage.message();
+            assert!(said.contains("make sense") && !said.contains("top-secret"), "{said}");
+            assert_eq!(fs::read_to_string(&stage.state).unwrap(), broken);
+            assert!(stage.kind() == DialogKind::Trust && !marker.exists());
+        }
+        // 選到別的也還是送給原本那一個
+        stage.gui.selected.replace(String::new());
+        fs::write(&stage.state, STATE).unwrap();
+        stage.click("Trust and continue");
+        stage.settle();
+        stage.settle();
+        assert_eq!(fs::read_to_string(&marker).unwrap(), made.id);
+        assert!(stage.trusted());
     }
 
     #[test]
