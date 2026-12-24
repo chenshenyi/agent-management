@@ -3,12 +3,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use clap::Subcommand;
 use clap::builder::PossibleValuesParser;
+use clap::{ArgGroup, Subcommand};
 
 use crate::actions::Context;
 use crate::actions::plugins as installer;
-use crate::model::panel::{Command, DisplayItem, Fold, GitSection, JumpTo, ListStyle, Panel, Side, Tab};
+use crate::model::panel::{
+    Command, DisplayItem, Fold, GitSection, JumpTo, ListStyle, Panel, Side, Tab, TabRow, TabSpot,
+};
 use crate::model::plugins;
 use crate::model::settings::page_ids;
 use am_core::locale::tr;
@@ -81,6 +83,21 @@ pub enum Ui {
         name: String,
         #[arg(long)]
         hide: bool,
+    },
+    /// Move a tab of the right sidebar next to another one, or restore the default order; takes the same names as `tab-row`
+    #[command(group(ArgGroup::new("change").required(true).args(["before", "after", "reset"])))]
+    TabOrder {
+        #[arg(required_unless_present = "reset", conflicts_with = "reset")]
+        name: Option<String>,
+        /// Put it before this tab
+        #[arg(long, value_name = "TAB")]
+        before: Option<String>,
+        /// Put it after this tab
+        #[arg(long, value_name = "TAB")]
+        after: Option<String>,
+        /// Restore the default order of all tabs
+        #[arg(long)]
+        reset: bool,
     },
     /// Show a file in the middle column
     View {
@@ -197,6 +214,12 @@ fn settings(
     Ok(Command::Settings { directory, section, plugin, market })
 }
 
+/// 沒說移哪個、移到哪裡的就是恢復預設
+fn reorder(name: Option<String>, before: Option<String>, after: Option<String>) -> TabRow {
+    let spot = before.map(TabSpot::Before).or_else(|| after.map(TabSpot::After));
+    name.zip(spot).map_or(TabRow::Reset, |(name, spot)| TabRow::Move { name, spot })
+}
+
 /// 送給視窗的命令：路徑與名稱在這裡先確認
 fn command(context: &Context, action: Ui) -> Outcome<Command> {
     Ok(match action {
@@ -227,7 +250,8 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::Width { side, width } => Command::Width { side, width },
         Ui::Tab { tab } => Command::Tab { tab },
         Ui::PluginTab { name } => Command::ExternalTab { name },
-        Ui::TabRow { name, hide } => Command::TabFront { name, front: !hide },
+        Ui::TabRow { name, hide } => Command::TabRow(TabRow::Front { name, front: !hide }),
+        Ui::TabOrder { name, before, after, .. } => Command::TabRow(reorder(name, before, after)),
         Ui::View { file, line } => Command::View { path: canonical(&file)?, line },
         Ui::Commit { hash, dir } => {
             let directory = canonical(dir.as_deref().unwrap_or_else(|| Path::new(".")))?;
@@ -251,4 +275,44 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
             Command::Diff { directory, file, staged }
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    use super::{TabRow, TabSpot, Ui, reorder};
+
+    #[derive(Debug, Parser)]
+    struct Line {
+        #[command(subcommand)]
+        action: Ui,
+    }
+
+    #[test]
+    fn a_tab_is_moved_beside_another_or_all_are_restored() {
+        let parsed = |arguments: &str| {
+            let line =
+                Line::try_parse_from(["ui", "tab-order"].into_iter().chain(arguments.split_whitespace())).ok()?;
+            let Ui::TabOrder { name, before, after, .. } = line.action else {
+                return None;
+            };
+            Some(reorder(name, before, after))
+        };
+        let moved = |spot| Some(TabRow::Move { name: "todo".to_owned(), spot });
+        let cases = [
+            ("todo --before git", moved(TabSpot::Before("git".to_owned()))),
+            ("todo --after notes", moved(TabSpot::After("notes".to_owned()))),
+            ("--reset", Some(TabRow::Reset)),
+            // 不完整或互相矛盾的不收，不會變成恢復預設
+            ("", None),
+            ("todo", None),
+            ("--before git", None),
+            ("todo --reset", None),
+            ("todo --before git --after files", None),
+        ];
+        for (arguments, expected) in cases {
+            assert_eq!(parsed(arguments), expected, "{arguments}");
+        }
+    }
 }
