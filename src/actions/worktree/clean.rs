@@ -140,7 +140,8 @@ mod tests {
 
     use super::{find, remove};
     use crate::actions::Context;
-    use crate::actions::worktree::{NewWorktree, add, add_root};
+    use crate::actions::background::folder_key;
+    use crate::actions::worktree::{NewWorktree, add, add_root, remove as remove_one};
 
     fn git(directory: &Path, arguments: &[&str]) {
         let mut command = Command::new("git");
@@ -191,9 +192,22 @@ mod tests {
         let shown = found.iter().find(|one| one.path == merged).unwrap();
         assert!(shown.into == "main" && shown.preview.iter().any(|line| line.contains(".env")), "{shown:?}");
 
+        // AI review 還在那裡跑：不列，單獨移除也拒絕
+        let run = context.local.state().join("quick").join(folder_key("ai-review", &merged)).join("1");
+        fs::create_dir_all(&run).unwrap();
+        fs::write(run.join("job.json"), "{}").unwrap();
+        let lock = fs::File::create(run.join("run.lock")).unwrap();
+        lock.lock().unwrap();
+        assert_eq!(find(&context, None, 0).unwrap().len(), 1);
+        assert!(remove_one(&context, &merged, true, false).unwrap_err().to_string().contains("AI review"));
+        lock.unlock().unwrap();
+
         // 列出之後又改過的不移除
         fs::write(merged.join("late"), "x").unwrap();
         let (removed, problems) = remove(&context, &paths, 0).unwrap();
         assert_eq!((removed, problems.len(), merged.exists(), pending.exists()), (1, 1, true, true));
+        assert!(run.exists());
+        remove_one(&context, &merged, true, true).unwrap();
+        assert!(!run.exists(), "記錄一起清掉");
     }
 }

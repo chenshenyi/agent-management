@@ -4,6 +4,7 @@
 pub(super) mod runner;
 
 use std::fs::{self, File};
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io::Write as _;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
@@ -64,6 +65,13 @@ pub struct Run {
     /// 在哪個資料夾跑的：上層的指令可以在底下任何一個資料夾執行
     pub directory: PathBuf,
     pub log: PathBuf,
+}
+
+/// 跟著資料夾、不是使用者存的指令用的代號（準備步驟、AI review）；跟快速指令的 UUID 不會撞在一起
+pub(in crate::actions) fn folder_key(kind: &str, directory: &Path) -> String {
+    let mut hasher = DefaultHasher::new();
+    directory.hash(&mut hasher);
+    format!("{kind}-{:016x}", hasher.finish())
 }
 
 fn home(context: &Context, id: &str) -> PathBuf {
