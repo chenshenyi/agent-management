@@ -88,6 +88,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 設定的「Claude Code plugin」：清單、啟用、停用、更新、解除安裝、找可以裝的、安裝（先顯示來源） | `claude plugin list｜enable <id>｜disable <id>｜update <id>｜uninstall <id>｜search [字…] [-n <筆數>]｜install <名稱>@<市集> [--yes]`（沒帶 `--yes` 只顯示，結束碼 3；啟用、更新、安裝在 Claude Code 裡不能用） | `list`：`[{id, title, version, scope, enabled, builtin}]`；`search`：`[{id, description, source, installs}]` |
 | 設定的「技能」：清單、啟用、停用 | `claude skill list｜enable <名稱>｜disable <名稱>`（啟用在 Claude Code 裡不能用） | `[{name, source, context, uses, last_used, plugin, enabled}]` |
 | 設定的「MCP 伺服器」：清單、新增、移除、啟用、停用、登入 | `claude mcp list｜add <名稱> <網址或指令> [--type http｜sse｜stdio] [--secrets]｜remove <名稱>｜enable <名稱>｜disable <名稱>｜sign-in <名稱>`（`--secrets` 從 stdin 讀標頭或環境變數，一行一個 `名稱=值`；新增、啟用、登入在 Claude Code 裡不能用） | `[{name, type, url, state, enabled}]` |
+| 送出前的「在 Claude Code 信任這個資料夾？」 | `claude trust [--dir] [--yes]`（沒帶 `--yes` 只顯示內容，結束碼 3；Claude Code 裡一律不能用） | `{trusted, folder, repository, runs}`；本來就信任的只有 `trusted` |
 | 在這裡停用的技能與 MCP 伺服器（不執行 claude） | `claude disabled` | `{skills, servers}` |
 | 右側欄的「記憶」分頁：清單、看、改、移到垃圾桶、新的 `CLAUDE.md`（`--generate` 請 agent 寫，用一次額度） | `memory list｜show <檔案>｜write <檔案>｜rm <檔案>｜new [--generate]`，都可以加 `--dir`；`write` 的內容從 stdin 給 | `[{kind, path, label}]`；`show`：`{path, text}` |
 | 設定頁 | `config list`、`config get <鍵>`、`config set <鍵> <值>…`、`config unset <鍵>` | `{key, value, default, list, choices, label, help, source}` |
@@ -126,7 +127,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, quick_file, approvals_file, comments_file, reviews_file, bookmarks_file, worktrees}` |
 | 點側欄、打開設定（左下角「Extensions」是 `ui settings --section plugins`） | `ui usage`、`ui waiting`、`ui turn [N]`（對話換到第幾問，不給是最新）、`ui message [--collapse]`（很長的送出訊息展開、收起）、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--dir <資料夾>｜--section <分頁>｜--plugin <id>｜--market <名稱>]`、`ui advanced [--collapse]`（「背景執行」的進階小節展開、收起）、`ui deselect`（點側欄空白處）、`ui rescan` | |
 
-`launch` 是 `background`（背景執行）、`queued`（排在執行中的這一輪後面）、`terminal`、`untrusted`（資料夾沒信任過，改開終端機等人確認）或 `none`（只建立）。
+`launch` 是 `background`（背景執行）、`queued`（排在執行中的這一輪後面）、`terminal`、`untrusted`（Claude Code 沒信任過這個資料夾，改開終端機等人確認；先用 `claude trust` 就會在背景執行）或 `none`（只建立）。
 `state` 是 `running`、`asking`、`waiting_limit`、`in_terminal`、`done`、`needs_approval`、`failed`、`interrupted`、`idle`。
 
 說明與輸出用設定的語言（`language use`）；JSON 的欄位名與 `state`、`source` 這類代號固定是英文，`title`、`label`、`help`、`message` 是給人看的字，會跟著換。

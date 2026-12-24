@@ -26,6 +26,7 @@
 - **寫出的檔案一律照 XDG**（data／config／state／cache，見 `am_core::paths::Local`），不寫其他位置。
   自己寫的檔案唯一例外是使用者指定要放在資料夾裡的 `.agent-management.toml`（`actions/config.rs`）；讀它之前一定比對信任紀錄。
   使用者要改的 `CLAUDE.md`、rules 與記憶（`actions/claude/memory.rs`）照原位置寫，只碰清單列得出來的。
+  Claude Code 的 `~/.claude.json` 只在使用者確認信任資料夾時寫一個欄位（`actions/session/trust.rs`，規則見 `docs/formats.md`）。
   網頁的 cookie 與快取由 WebKit 存在 `~/Library` 底下，系統不給換位置（`docs/formats.md` 的「網站資料」）。
 - **改到掃描、側欄或狀態讀取時跑壓測**（`bench/README.md`），耗時操作不放在 UI 執行緒。
 1. **一律 `mise run <task>`**（`mise tasks` 列出全部）。
@@ -41,7 +42,7 @@
 - 沒信任過的資料夾，互動模式會先問是否信任；`--print` 不問。
 - 2026-12-16：`mise` 對已信任 repo 開出的 worktree（放在別的位置）不會再要求信任。
 - 2026-12-16 信任提示：git repo 只看主 repo 根目錄（`~/.claude.json` 的 `projects.<路徑>.hasTrustDialogAccepted`），不繼承 repo 外的資料夾；
-  它的 worktree 跟著主 repo；一般資料夾繼承上層。規則在 `crates/features/chat/src/trust.rs`。
+  它的 worktree 跟著主 repo；一般資料夾繼承上層。規則在 `crates/features/chat/src/trust/`。
 - 2026-12-16：從 Claude Code 裡啟動的互動 claude（環境帶 `CLAUDE_CODE_*`）不存對話；測接手流程要先清掉這些變數。
 - 2026-12-16：`git check-ignore` 不接受 `--literal-pathspecs`（直接失敗）；`diff --no-index` 有差異時結束碼是 1。
 - 2026-12-16：Slint 的 `TextInput` 不設游標，要在外面包 `TouchArea { mouse-cursor: MouseCursor.text; }`；
@@ -145,5 +146,9 @@
   所以 AI review 用自己的提示：`--json-schema` 的結果在最後一行 `result` 的 `structured_output`，額度用完等失敗是 `is_error`。
   `--safe-mode --tools "Read,Grep,Glob" --permission-mode dontAsk --strict-mcp-config` 時，讀 repo 以外的檔案（`..`、絕對路徑、指到外面的 symlink）全都被拒絕。
 - 2026-12-23：背景執行（`actions/background`）經過登入 shell，使用者的 shell 設定可能改掉 `XDG_*`；用它跑本程式自己時要把 `Local::environment` 寫進指令。
+
+- 2026-12-24（claude 2.1.356，暫存的 HOME，不呼叫模型）：Claude Code 寫 `.claude.json` 前先建 `.claude.json.lock` 資料夾（在連結旁邊，不是指到的檔案旁邊），
+  寫 `.claude.json.tmp.<pid>.<亂數>` 再換上，權限不變；鎖 10 秒沒更新當作過期，等約 1.5 秒拿不到時有些寫入會不拿鎖直接寫。
+  沒信任過又有 `permissions.allow` 時，`-p` 的警告會說出它認的路徑：worktree 是主 repo、bare repo 的 worktree 是 bare 資料夾、submodule 是它自己。執行檔裡的說明寫著家目錄的信任從不記下。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

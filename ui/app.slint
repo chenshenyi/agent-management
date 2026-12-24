@@ -1,5 +1,5 @@
 import { AgentRow, CardChip, Colors, Detail, ModeOption, QueuedMessage, Place, Row, Theme } from "theme.slint";
-import { DialogKind, Dialogs } from "dialogs/state.slint";
+import { DialogKind, Dialogs, TrustAnswer } from "dialogs/state.slint";
 import { RemovalDialog } from "dialogs/removal.slint";
 import { CleanDialog } from "dialogs/clean.slint";
 import { ConfirmDialog } from "dialogs/confirm.slint";
@@ -31,6 +31,7 @@ import { CookiesDialog } from "dialogs/cookies.slint";
 import { ContextDialog } from "dialogs/conversation/context.slint";
 import { Aside, AsideDialog } from "dialogs/conversation/aside.slint";
 import { BranchDialog, Branching } from "dialogs/conversation/branch.slint";
+import { TrustDialog } from "dialogs/conversation/trust.slint";
 import { Goals } from "pages/conversation/goal.slint";
 import { ContextRow, Insight, TaskRow } from "pages/conversation/insight.slint";
 import { Extra, ExtraAction, StatusBar, System } from "pages/statusbar.slint";
@@ -46,7 +47,7 @@ import { QueuePick } from "pages/conversation/queued.slint";
 import { Conversation, TurnEntry } from "pages/conversation/turns.slint";
 import { MarkdownBlock, MarkdownColumn, Reply } from "pages/conversation/markdown.slint";
 
-export { Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, Insight, TaskRow, Web, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Waiting, WaitingRow, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
+export { Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, Insight, TaskRow, Web, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Waiting, WaitingRow, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, MarkdownBlock, MarkdownColumn, Reply, Conversation, TurnEntry, FilterOption, Filters }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -397,6 +398,7 @@ export component AppWindow inherits Window {
     if Dialogs.kind == DialogKind.context: ContextDialog { }
     if Dialogs.kind == DialogKind.aside: AsideDialog { }
     if Dialogs.kind == DialogKind.branch: BranchDialog { }
+    if Dialogs.kind == DialogKind.trust: TrustDialog { }
     if Dialogs.kind == DialogKind.confirm: ConfirmDialog { }
     if Dialogs.kind == DialogKind.install: InstallDialog { }
     if Dialogs.kind == DialogKind.session: SessionDialog { }

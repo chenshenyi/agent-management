@@ -28,7 +28,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle as _, PlatformError, SharedString, Timer, TimerMode, Weak};
+use slint::{ComponentHandle as _, PlatformError, SharedString, Timer, Weak};
 
 use crate::actions::filter::Search;
 use crate::actions::{Context, plugins, worktree};
@@ -48,7 +48,6 @@ use ui::{AppWindow, Attach, Completion, Detail, Dialogs, Inspector, Place};
 
 /// 選取之後多久再做資料夾頁與右側欄
 const AFTER_SELECT: Duration = Duration::from_millis(30);
-const TICK: Duration = Duration::from_millis(200);
 /// 兩次更新至少隔「上次花的時間」的幾倍
 const IDLE_FACTOR: u32 = 4;
 
@@ -391,10 +390,18 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     let failed = |error: PlatformError| Problem::Fatal(trf!("Could not open the window: {error}", error));
     let window = open().map_err(failed)?;
     plugins::hold(&context);
+    let gui = build(context, &window)?;
+    start(&window, &gui, problem);
+    let _ticking = tick::start(&gui);
+    window.run().map_err(failed)?;
+    finish(&gui, &window)
+}
+
+fn build(context: Context, window: &AppWindow) -> Outcome<Rc<Gui>> {
     let panel = Panel::new(&context.local.state());
     let window_lock = panel.claim()?;
     let addons = addons::State::new(&context);
-    let gui = Rc::new_cyclic(|me| Gui {
+    Ok(Rc::new_cyclic(|me| Gui {
         context: RefCell::new(context),
         window: window.as_weak(),
         selected: RefCell::default(),
@@ -441,11 +448,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
         locale: locale::Applied::default(),
         web: web::State::default(),
         restart: Cell::default(),
-    });
-    start(&window, &gui, problem);
-    let _ticking = ticking(&gui);
-    window.run().map_err(failed)?;
-    finish(&gui, &window)
+    }))
 }
 
 fn start(window: &AppWindow, gui: &Rc<Gui>, problem: Option<Problem>) {
@@ -462,12 +465,4 @@ fn start(window: &AppWindow, gui: &Rc<Gui>, problem: Option<Problem>) {
 fn finish(gui: &Gui, window: &AppWindow) -> Outcome {
     settings::flush(gui, window);
     if gui.restart.get() { restart::spawn() } else { Ok(()) }
-}
-
-/// 定時工作；計時器丟掉就停了
-fn ticking(gui: &Rc<Gui>) -> Timer {
-    let timer = Timer::default();
-    let gui = Rc::clone(gui);
-    timer.start(TimerMode::Repeated, TICK, move || tick::tick(&gui));
-    timer
 }

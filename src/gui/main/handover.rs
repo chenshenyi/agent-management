@@ -7,6 +7,7 @@ use slint::ComponentHandle as _;
 use slint::winit_030::winit::event::WindowEvent;
 
 use super::super::Gui;
+use super::super::dialogs::trust;
 use super::super::ui::{AppWindow, DialogKind, Dialogs};
 use super::events::{announce, with_session};
 use crate::actions::session::{carry, open};
@@ -58,7 +59,7 @@ pub fn note_typing(gui: &Weak<Gui>, event: &WindowEvent) {
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let continuing = Rc::clone(gui);
     window.on_carry_on(move || {
-        with_session(&continuing, tr("Sending…"), carry::on, announce);
+        trust::with_session(&continuing, tr("Sending…"), carry::on, announce);
     });
     let taking = Rc::clone(gui);
     window.on_take_over(move || take_over(&taking));
