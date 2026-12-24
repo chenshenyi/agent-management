@@ -1,7 +1,7 @@
 //! 蓋在視窗上的對話框：新增與移除 worktree。
 
 mod choose;
-mod clean;
+pub mod clean;
 pub mod conversation;
 pub mod jump;
 mod pick;
@@ -37,6 +37,15 @@ pub struct State {
     trust: Option<trust::Pending>,
     /// 正在挑的清單
     choose: Option<Choose>,
+    /// 正在清理哪個資料夾底下的 worktree；沒有是全部
+    clean: Option<PathBuf>,
+}
+
+#[cfg(test)]
+impl State {
+    pub const fn cleaning(&self) -> Option<&PathBuf> {
+        self.clean.as_ref()
+    }
 }
 
 /// 輸入名稱的對話框接下來要做的事；字串是對象（session 的 id）

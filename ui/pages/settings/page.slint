@@ -1,5 +1,5 @@
 import { PathText } from "../../controls/path.slint";
-import { AboutSlint, ScrollView } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Settings } from "state.slint";
 import { Divider, SettingCard } from "row.slint";
 import { PluginsSection } from "plugins.slint";
@@ -10,6 +10,8 @@ import { LocalesSection, RestartCard } from "locales.slint";
 import { ShortcutsSection } from "shortcuts.slint";
 import { AllowedSection } from "claude/allowed.slint";
 import { ClaudeSection } from "claude/manage.slint";
+import { AboutSection } from "sections/about.slint";
+import { FileAppsCard } from "sections/apps.slint";
 import { LayersNote, LayersTable } from "layers.slint";
 import { Features } from "../features.slint";
 import { Theme } from "../../theme.slint";
@@ -146,6 +148,7 @@ export component SettingsPage inherits Rectangle {
                         }
                     }
                 }
+                if !Settings.layered && Settings.section == "open": FileAppsCard { }
                 // 主題與語系頁平常是自己的清單；打開某個 plugin 時跟另外兩頁一樣是它的詳細頁
                 if Settings.section == "highlight" && Scan.open: ScanSection { }
                 if Settings.section == "core" || Settings.section == "hosting" || (Settings.section == "highlight" && !Scan.open) || ((Settings.section == "theme" || Settings.section == "locale") && Settings.plugin.id != ""): PluginsSection { }
@@ -243,14 +246,7 @@ export component SettingsPage inherits Rectangle {
                 }
 
                 if Settings.section == "shortcuts": ShortcutsSection { }
-                if Settings.section == "about": Card {
-                    VerticalLayout {
-                        padding: 12px;
-                        AboutSlint {
-                            height: 90px;
-                        }
-                    }
-                }
+                if Settings.section == "about": AboutSection { }
             }
         }
     }

@@ -7,6 +7,7 @@ import { FilterButton } from "filters.slint";
 import { TreeRow } from "tree.slint";
 import { Features } from "features.slint";
 import { WaitingEntry } from "waiting.slint";
+import { Jump } from "../dialogs/jump.slint";
 
 component Measured inherits Text {
     x: 0;
@@ -155,6 +156,32 @@ export component Sidebar inherits Rectangle {
             }
             FilterButton {
                 y: (parent.height - self.height) / 2;
+            }
+            // 上面的框只篩選側欄；要找檔案、對話內文，或直接跳過去的在這裡
+            if Features.jump || Features.chats: find := ContextMenuArea {
+                width: 26px;
+                height: 26px;
+                horizontal-stretch: 0;
+                y: (parent.height - self.height) / 2;
+                Menu {
+                    if Features.jump: MenuItem {
+                        title: @tr("Jump to…") + "  Cmd+K";
+                        activated => { Jump.open("places"); }
+                    }
+                    if Features.jump: MenuItem {
+                        title: @tr("Files") + "  Cmd+P";
+                        activated => { Jump.open("files"); }
+                    }
+                    if Features.chats: MenuItem {
+                        title: @tr("Search all conversations") + "  Shift+Cmd+F";
+                        activated => { Jump.open("chats"); }
+                    }
+                }
+                IconButton {
+                    icon: @image-url("../icons/more.svg");
+                    label: @tr("Jump and search");
+                    clicked => { find.show({ x: 0px, y: self.height }); }
+                }
             }
         }
 

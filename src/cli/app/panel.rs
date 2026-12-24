@@ -162,6 +162,11 @@ pub enum Ui {
         #[arg(long)]
         off: bool,
     },
+    /// Show one file at a time in a diff of several files (`--off` shows all files in a row)
+    Single {
+        #[arg(long)]
+        off: bool,
+    },
     /// Show the branch, agent status or MR on sidebar cards
     Display {
         item: DisplayItem,
@@ -272,6 +277,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::Comments { collapse } => Command::Comments(Fold { open: !collapse }),
         Ui::Source { off } => Command::Source { on: !off },
         Ui::Wrap { off } => Command::Wrap { on: !off },
+        Ui::Single { off } => Command::Single { on: !off },
         Ui::Display { item, hide } => Command::Display { item, show: !hide },
         Ui::Diff { file, staged, dir } => {
             let directory = canonical(dir.as_deref().unwrap_or_else(|| Path::new(".")))?;

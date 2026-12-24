@@ -36,6 +36,8 @@ pub fn apply(gui: &Gui) {
         "export" => set_export,
         "allowed" => set_allowed,
         "worktree-clean" => set_worktree_clean,
+        "jump" => set_jump,
+        "chats" => set_chats,
     }
     leave(gui, &window);
 }

@@ -1,0 +1,75 @@
+// 照副檔名指定用哪個 App 開檔案
+import { ActionButton, ButtonStyle } from "../../../controls/button.slint";
+import { Card } from "../../../controls/card.slint";
+import { Body, Caption, Subheading, TextField } from "../../../controls/field.slint";
+import { PathText } from "../../../controls/path.slint";
+import { Divider } from "../row.slint";
+import { Theme } from "../../../theme.slint";
+
+export struct FileApp {
+    extension: string,
+    app: string,
+    // 目前這一層自己設的；上層設的只能看
+    own: bool,
+}
+
+export global FileApps {
+    in property <[FileApp]> entries;
+    in-out property <string> typed;
+    // 選 App，指定給這個副檔名
+    callback pick(string);
+    callback remove(string);
+}
+
+export component FileAppsCard inherits VerticalLayout {
+    spacing: 8px;
+    Subheading { text: @tr("Apps by file type"); }
+    Card {
+        VerticalLayout {
+            for one in FileApps.entries: VerticalLayout {
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 16px;
+                    spacing: 8px;
+                    Body {
+                        width: 80px;
+                        text: "." + one.extension;
+                        vertical-alignment: center;
+                    }
+                    PathText {
+                        text: one.app;
+                        font-size: Theme.font-body;
+                        tint: Theme.text;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    if !one.own: Caption {
+                        text: @tr("Inherited");
+                        vertical-alignment: center;
+                    }
+                    if one.own: ActionButton {
+                        text: @tr("Remove");
+                        kind: ButtonStyle.ghost;
+                        clicked => { FileApps.remove(one.extension); }
+                    }
+                }
+                Divider { }
+            }
+            HorizontalLayout {
+                padding: 10px;
+                padding-left: 16px;
+                spacing: 8px;
+                TextField {
+                    text <=> FileApps.typed;
+                    placeholder: @tr("File extension, such as md");
+                    horizontal-stretch: 1;
+                    accepted(text) => { if text != "" { FileApps.pick(text); } }
+                }
+                ActionButton {
+                    text: @tr("Choose…");
+                    enabled: FileApps.typed != "";
+                    clicked => { FileApps.pick(FileApps.typed); }
+                }
+            }
+        }
+    }
+}

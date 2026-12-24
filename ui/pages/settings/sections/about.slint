@@ -1,0 +1,64 @@
+// 「關於」頁：版本、檔案放在哪裡、用了什麼
+import { AboutSlint } from "std-widgets.slint";
+import { ActionButton, ButtonStyle } from "../../../controls/button.slint";
+import { Card } from "../../../controls/card.slint";
+import { Body, Caption } from "../../../controls/field.slint";
+import { PathText } from "../../../controls/path.slint";
+import { Divider } from "../row.slint";
+
+export struct FilePlace {
+    title: string,
+    // 完整的，與家目錄寫成 ~ 的
+    path: string,
+    label: string,
+    exists: bool,
+}
+
+export global About {
+    in property <string> version;
+    in property <[FilePlace]> places;
+    callback reveal(string);
+}
+
+export component AboutSection inherits VerticalLayout {
+    spacing: 8px;
+    Card {
+        VerticalLayout {
+            HorizontalLayout {
+                padding: 12px;
+                padding-left: 16px;
+                spacing: 8px;
+                alignment: start;
+                Body { text: "Agent Management"; font-weight: 600; }
+                Caption { text: About.version; vertical-alignment: center; }
+            }
+            for place in About.places: VerticalLayout {
+                Divider { }
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 16px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Body { text: place.title; }
+                        PathText { text: place.label; full: place.path; }
+                    }
+                    ActionButton {
+                        text: @tr("Show in Finder");
+                        kind: ButtonStyle.ghost;
+                        enabled: place.exists;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { About.reveal(place.path); }
+                    }
+                }
+            }
+        }
+    }
+    Card {
+        VerticalLayout {
+            padding: 12px;
+            AboutSlint { height: 90px; }
+        }
+    }
+}

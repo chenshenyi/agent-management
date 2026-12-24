@@ -206,6 +206,10 @@ pub enum Command {
     Wrap {
         on: bool,
     },
+    /// 中間欄的 diff 一次只看一個檔案，或全部接著排
+    Single {
+        on: bool,
+    },
     /// 側欄卡片要不要顯示 branch、Agent 狀態、MR
     Display {
         item: DisplayItem,
@@ -285,6 +289,7 @@ impl Command {
             | Self::Advanced(_)
             | Self::Source { .. }
             | Self::Wrap { .. }
+            | Self::Single { .. }
             | Self::Display { .. }
             | Self::Width { .. }
             | Self::Diff { .. }

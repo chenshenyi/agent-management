@@ -6,6 +6,7 @@ mod comments;
 mod conversation;
 mod find;
 mod locale;
+mod menus;
 mod pane;
 mod picture;
 mod scan;

@@ -356,6 +356,7 @@ pub fn apply(
     context_usage::show(window, page.fill);
     let queued = frame.detail.as_mut().map_or_default(|one| mem::take(&mut one.queued));
     let mut detail = frame.detail.map_or_default(detail);
+    detail.quiet = frame.quiet.contains(detail.id.as_str());
     detail.queued = waiting::keep(window, &detail.id, queued);
     window.set_detail(detail);
 }

@@ -3,7 +3,7 @@ import { PathText } from "../../../controls/path.slint";
 import { Theme } from "../../../theme.slint";
 import { ActionButton, ButtonStyle } from "../../../controls/button.slint";
 import { Card } from "../../../controls/card.slint";
-import { Body, Caption } from "../../../controls/field.slint";
+import { Body, Caption, TextField } from "../../../controls/field.slint";
 import { Divider } from "../row.slint";
 
 export struct RuleGroup {
@@ -16,6 +16,10 @@ export struct RuleGroup {
 export global Allowed {
     in property <[RuleGroup]> groups;
     in property <string> problem;
+    // 正在填的新規則
+    in-out property <string> typed;
+    // 選一個資料夾，把規則加進去
+    callback add(string);
     callback remove(string, string);
 }
 
@@ -23,7 +27,21 @@ export component AllowedSection inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
     Caption {
-        text: @tr("Agents started here do these without asking. Rules are added on the session page when an agent asks for permission; they are kept by this app and never written into the repo.");
+        text: @tr("Agents started here do these without asking. Add rules here, or on the session page when an agent asks for permission. They are kept by this app and never written into the repo.");
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        TextField {
+            text <=> Allowed.typed;
+            placeholder: "Bash(npm test *)";
+            horizontal-stretch: 1;
+            accepted(text) => { if text != "" { Allowed.add(text); } }
+        }
+        ActionButton {
+            text: @tr("Add to a folder…");
+            enabled: Allowed.typed != "";
+            clicked => { Allowed.add(Allowed.typed); }
+        }
     }
     if Allowed.problem != "": Caption {
         text: Allowed.problem;

@@ -67,8 +67,14 @@ fn everything_the_old_files_tab_did_still_works() {
     );
     assert_eq!(
         first.rows[0].menu.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(),
-        ["new-file", "new-folder", "rename", "trash"]
+        ["reveal", "new-file", "new-folder", "rename", "trash"]
     );
+    // 檔案才能用編輯器打開；刪掉的什麼都打不開
+    assert_eq!(first.rows[1].menu[0].id, "open-editor");
+    fs::remove_file(directory.join("b.txt")).unwrap();
+    let gone = go(&mut plugin, None, None, None, None);
+    assert_eq!((gone.rows[1].id.as_str(), gone.rows[1].menu[0].id.as_str()), ("f:b.txt", "new-file"));
+    fs::write(directory.join("b.txt"), "b").unwrap();
     assert_eq!(first.menu.len(), 2);
 
     // 點資料夾展開；點檔案請主程式打開它；點已刪的檔案看它刪了什麼

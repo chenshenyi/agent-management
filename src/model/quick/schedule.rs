@@ -31,7 +31,7 @@ const LONGEST: u64 = 365 * DAY;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum Schedule {
-    /// 每隔一段時間，從上一次往後算；只能用命令列設，表單用 cron
+    /// 每隔一段時間，從上一次往後算
     Every {
         minutes: u64,
     },
