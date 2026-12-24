@@ -155,10 +155,10 @@ mod tests {
         assert_eq!(problems(&Theme::builtin()), Vec::<String>::new());
     }
 
-    /// `AM_LOCALES` 指到 plugin repo 的 `plugins/` 時，市集的主題也要過
+    /// `AM_THEMES` 指到主題 repo（`agent-management-themes`）的 `plugins/` 時，市集的主題也要過
     #[test]
     fn the_themes_in_the_marketplace_pass() {
-        let Some(root) = env::var_os("AM_LOCALES").map(PathBuf::from) else {
+        let Some(root) = env::var_os("AM_THEMES").map(PathBuf::from) else {
             return;
         };
         let mut seen = 0;

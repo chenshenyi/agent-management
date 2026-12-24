@@ -86,6 +86,7 @@ open ──開終端機──> agent-management attach <id>  （持有 run.lock�
 ```sh
 AM_MESSAGES=<檔案> cargo test --bin agent-management messages            # 全部的句子，語系檔的樣子
 AM_LOCALES=<語系 repo>/plugins cargo test --bin agent-management messages # 每個語系都翻齊、沒有多的、佔位相同
+AM_THEMES=<主題 repo>/plugins cargo test -p am-theme contrast # 市集的每個主題，文字與底色的對比都要夠
 ```
 
 `.slint` 的 `@tr` 由 `gui/locale.rs` 接到同一份翻譯表；換語系時 Slint 自己重算，Rust 填進畫面的字由各處的 `relabel` 重填。
