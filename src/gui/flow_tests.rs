@@ -129,5 +129,5 @@ fn an_open_file_is_reread_in_place_when_it_changes() {
     fs::remove_file(&file).unwrap();
     inspector::reload_view(&stage.gui);
     stage.wait("the reason", |stage| !stage.page().get_view_note().is_empty());
-    assert!(stage.lines().is_empty());
+    assert_eq!(stage.lines().len(), 0);
 }

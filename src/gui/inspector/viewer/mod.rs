@@ -415,7 +415,7 @@ pub fn reload(gui: &Gui) {
         return open(gui, source, line);
     }
     fetch(gui, source, |done, outcome| match outcome {
-        Ok(loaded) => show_loaded(done, loaded, false),
+        Ok(fresh) => show_loaded(done, fresh, false),
         Err(problem) => {
             // 例如檔案被刪了：不留著已經不在的內容
             {

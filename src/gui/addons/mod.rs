@@ -47,6 +47,9 @@ enum Done {
     Scanned(Box<Scanned>),
 }
 
+/// 讀到的清單，與讀它時記號檔的修改時間
+type Read = (Option<SystemTime>, Rc<[Installed]>);
+
 #[derive(Debug)]
 pub struct State {
     results: (Sender<Done>, Receiver<Done>),
@@ -57,7 +60,7 @@ pub struct State {
     statuses: RefCell<BTreeMap<String, Response>>,
     chips: RefCell<BTreeMap<String, BTreeMap<String, Vec<ChipText>>>>,
     /// 裝好的清單，與讀它時 `changed` 記號的修改時間；每秒只看一次修改時間
-    installed: RefCell<Option<(Option<SystemTime>, Rc<[Installed]>)>>,
+    installed: RefCell<Option<Read>>,
     /// 背景查詢最後一次的錯誤：plugin → 訊息
     errors: RefCell<BTreeMap<String, String>>,
     /// 側欄上的 repo 與 worktree
