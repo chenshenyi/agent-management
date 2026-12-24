@@ -245,6 +245,7 @@ pub fn fields(page: &Inspector<'_>, upper: Vec<am_plugin::Field>, below: Vec<am_
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::fs;
 
     use am_plugin::{Response, TabRow};
@@ -266,8 +267,8 @@ mod tests {
         let card = || TabRow { card: true, images: vec![name.to_owned()], ..TabRow::default() };
         // 上半部的圖不會因為下半部沒用到而被丟掉
         fill(&page, &mut Response { rows: vec![card()], lower: vec![TabRow::default()], ..Response::default() });
-        assert_eq!(PICTURES.with_borrow(|read| read.len()), 1);
+        assert_eq!(PICTURES.with_borrow(BTreeMap::len), 1);
         fill(&page, &mut Response::default());
-        assert_eq!(PICTURES.with_borrow(|read| read.len()), 0);
+        assert_eq!(PICTURES.with_borrow(BTreeMap::len), 0);
     }
 }

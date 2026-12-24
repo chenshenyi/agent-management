@@ -281,13 +281,12 @@ impl Git {
             None => done.committed.then(String::new),
         };
         let reload = done.reload || synced.is_some();
-        let mut lines = Vec::new();
         match synced {
             Some(Err(problem)) if self.told.here(&target.directory) => notices.push(problem),
             Some(Ok(text) | Err(text)) => self.told.put(text),
             None => {}
         }
-        lines.extend(self.told.line(&target.directory));
+        let mut lines: Vec<String> = self.told.line(&target.directory).into_iter().collect();
         lines.extend(busy.into_iter().flatten().map(str::to_owned));
         if changes_running(&self.context, target) {
             lines.push(tr("An agent is working in this repo; make sure it is done before you commit").to_owned());
@@ -296,12 +295,9 @@ impl Git {
         let (commands, more, branch) = self.commands(target, can_commit);
         lines.insert(0, trf!("Branch {branch}", branch));
         let field = Field {
-            id: "message".to_owned(),
-            placeholder: tr("Commit message").to_owned(),
-            value: replace.clone().unwrap_or_else(|| self.message.clone()),
             multiline: true,
             replace: replace.is_some(),
-            ..Field::default()
+            ..Field::text("message", tr("Commit message"), replace.as_ref().unwrap_or(&self.message))
         };
         Ok(Response {
             rows,

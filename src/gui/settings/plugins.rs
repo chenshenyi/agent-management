@@ -9,7 +9,7 @@ use slint::{ComponentHandle as _, Model as _, SharedString};
 use super::super::main::view::{list, update_rows};
 use super::super::ui::{AppWindow, GrantRow, OfferRow, PluginRow, Settings};
 use super::super::{Gui, addons, restart};
-use super::{locales, market, search, themes};
+use super::{locales, market, search};
 use crate::actions::plugins::{self as installer, Installed, Kind};
 use crate::model::plugins::Entry;
 use crate::model::plugins::all_tags;
