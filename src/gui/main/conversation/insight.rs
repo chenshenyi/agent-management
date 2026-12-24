@@ -51,6 +51,7 @@ pub fn show(window: &AppWindow, fill: Option<Fill>, tasks: &[Task]) {
     let insight = window.global::<Insight<'_>>();
     let now = Timestamp::now().as_second();
     let rows = tasks.iter().map(|one| TaskRow {
+        id: one.id.as_str().into(),
         agent: one.kind == Kind::Agent,
         text: one.description.as_str().into(),
         doing: one.doing.as_str().into(),

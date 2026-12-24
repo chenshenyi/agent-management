@@ -156,4 +156,10 @@
   寫 `.claude.json.tmp.<pid>.<亂數>` 再換上，權限不變；鎖 10 秒沒更新當作過期，等約 1.5 秒拿不到時有些寫入會不拿鎖直接寫。
   沒信任過又有 `permissions.allow` 時，`-p` 的警告會說出它認的路徑：worktree 是主 repo、bare repo 的 worktree 是 bare 資料夾、submodule 是它自己。執行檔裡的說明寫著家目錄的信任從不記下。
 
+- 2026-12-24（claude 2.1.356，看現有紀錄與用本機假 API 測）：背景任務的來源。`stream-json` 的 `task_started` 帶 `task_id`、`tool_use_id`、`task_type`（`local_bash`、`local_agent`），
+  subagent 另有 `prompt`；完整的指令只在同一個 `tool_use_id` 的 `assistant` 那一行（排在前面）。`task_notification` 的 `status` 是 `completed`／`failed`／`stopped`；整個執行被停掉時沒有這一則。
+  指令的輸出即時寫在 `<CLAUDE_CODE_TMPDIR，預設 /tmp>/claude-<uid>/<工作目錄>/<session id>/tasks/<任務>.output`（純文字，做完還在）；
+  subagent 的那個 `.output` 是 symlink，指到 `~/.claude/projects/<工作目錄>/<session id>/subagents/agent-<任務>.jsonl`（每一則都是 `isSidechain: true`）。
+  subagent 自己丟到背景的指令放在哪裡沒有量到。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

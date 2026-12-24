@@ -3,6 +3,7 @@
 pub mod comments;
 pub mod picture;
 mod source;
+pub mod task;
 
 use std::collections::BTreeSet;
 use std::mem;
@@ -41,11 +42,13 @@ pub struct Content {
     columns: usize,
     /// 要標出並捲到的檔案行號（0 是沒有）
     target: i32,
+    /// 看的是還在跑的背景任務，要定時重讀
+    live: bool,
 }
 
 impl Default for Content {
     fn default() -> Self {
-        Self { lines: Vec::new(), colors: Vec::new(), collapsed: BTreeSet::new(), columns: 100, target: 0 }
+        Self { lines: Vec::new(), colors: Vec::new(), collapsed: BTreeSet::new(), columns: 100, target: 0, live: false }
     }
 }
 
@@ -171,7 +174,10 @@ fn single(gui: &Gui) -> bool {
 }
 
 /// 內容讀好了：放上畫面；看 commit 時一併填作者、時間、訊息
-fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture }: Loaded) {
+fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture, task }: Loaded) {
+    if let Some(shown) = task {
+        return task::put(gui, lines, shown);
+    }
     let empty = lines.is_empty() && picture.is_none();
     let viewing = gui.inspector.borrow().viewing.clone();
     {
@@ -235,6 +241,8 @@ fn title(gui: &Gui, source: &Source) -> SharedString {
         // commit 的 hash 在上面的標籤裡，標題不重複；commit 讀好後標題換成訊息的第一行
         Source::Commit { .. } => SharedString::from("commit"),
         Source::CommitFile { path, .. } => SharedString::from(path.as_str()),
+        // 讀好後換成它的說明
+        Source::Task { .. } => SharedString::new(),
     }
 }
 
@@ -249,9 +257,11 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         }
         Source::Commit { hash, .. } => SharedString::from(hash.as_str()),
         Source::CommitFile { path, .. } => SharedString::from(path.as_str()),
+        Source::Task { .. } => SharedString::new(),
     };
-    let openable = !matches!(source, Source::Commit { .. } | Source::CommitFile { .. });
-    let is_diff = !matches!(source, Source::File(_));
+    let is_task = matches!(source, Source::Task { .. });
+    let openable = matches!(source, Source::File(_) | Source::Diff { .. });
+    let is_diff = !is_task && !matches!(source, Source::File(_));
     let target = gui.inspector.borrow().target.clone();
     {
         let mut state = gui.inspector.borrow_mut();
@@ -259,6 +269,7 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         state.view.lines.clear();
         state.view.collapsed.clear();
         state.view.target = line;
+        state.view.live = false;
     }
     with_window(gui, |window, inspector| {
         inspector.set_view_title(title);
@@ -269,16 +280,18 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         inspector.set_view_openable(openable);
         inspector.set_view_commit(false);
         inspector.set_view_diff(is_diff);
+        inspector.set_view_tail(is_task);
+        inspector.set_view_pinned(true);
         picture::clear(inspector);
         window.set_page(PAGE_VIEWER);
     });
     comments::reload(gui);
     let languages = current_languages(gui);
-    let scratch = picture::scratch(&gui.context.borrow().local);
+    let context = gui.context.borrow().clone();
     load(
         gui,
         Load::View,
-        move || read(&source, target.as_ref(), &languages, &scratch),
+        move || read(&source, target.as_ref(), &languages, &context),
         move |done, outcome| match outcome {
             Ok(loaded) => show_loaded(done, loaded),
             Err(problem) => {
@@ -306,7 +319,7 @@ fn open_external(gui: &Gui) {
         Some(Source::Commit { .. } | Source::CommitFile { .. }) => {
             gui.inspector.borrow().target.as_ref().map(|one| one.directory.clone())
         }
-        None => None,
+        Some(Source::Task { .. }) | None => None,
     };
     if let Some(file) = file {
         let outcome = inspect::open_file(&gui.context.borrow(), &file);
@@ -318,6 +331,7 @@ fn open_external(gui: &Gui) {
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     comments::bind(window, gui);
+    task::bind(window, gui);
     let inspector = window.global::<Inspector<'_>>();
     let viewing = Rc::clone(gui);
     inspector.on_open_external(move || open_external(&viewing));

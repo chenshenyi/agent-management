@@ -143,6 +143,8 @@ pub enum Ui {
         #[arg(long)]
         collapse: bool,
     },
+    /// Show a background task of the selected session in the middle column (`tasks <session>` lists their ids)
+    Task { id: String },
     /// Open the context usage of the selected session
     Context,
     /// Show the list of line comments (`--collapse` shows one line)
@@ -265,6 +267,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::Message { collapse } => Command::Message(Fold { open: !collapse }),
         Ui::Advanced { collapse } => Command::Advanced(Fold { open: !collapse }),
         Ui::Tasks { collapse } => Command::Tasks(Fold { open: !collapse }),
+        Ui::Task { id } => Command::Task { id },
         Ui::Context => Command::Context,
         Ui::Comments { collapse } => Command::Comments(Fold { open: !collapse }),
         Ui::Source { off } => Command::Source { on: !off },
