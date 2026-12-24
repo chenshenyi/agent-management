@@ -6,7 +6,7 @@ use super::store::Known;
 use super::store::change_marketplaces;
 use super::store::clones;
 use super::store::marketplaces;
-use super::store::read;
+use super::store::read_source;
 use super::store::remove_directory;
 use crate::actions::Context;
 use crate::model::plugins::exists;
@@ -96,7 +96,7 @@ impl Preview {
 
 fn catalog(clone: &Path) -> Outcome<Marketplace> {
     let file = clone.join(MARKETPLACE_FILE);
-    let found: Marketplace = read(&file)?.ok_or_else(|| {
+    let found: Marketplace = read_source(clone, &file)?.ok_or_else(|| {
         Problem::Refused(trf!("The repo has no {marketplace_file}", marketplace_file = MARKETPLACE_FILE))
     })?;
     if !valid_name(&found.name) {
@@ -351,10 +351,7 @@ pub fn preview(context: &Context, spec: &str) -> Outcome<Preview> {
     }
     refuse_cargo_configuration(&clone)?;
     let file = source.join(MANIFEST_FILE);
-    if fs::symlink_metadata(&file).is_ok_and(|one| one.file_type().is_symlink()) {
-        return Err(Problem::Refused(trf!("{manifest_file} is a symbolic link", manifest_file = MANIFEST_FILE)));
-    }
-    let manifest: Manifest = read(&file)?.ok_or_else(|| {
+    let manifest: Manifest = read_source(&clone, &file)?.ok_or_else(|| {
         Problem::Refused(trf!("{source} has no {manifest_file}", source = found.source, manifest_file = MANIFEST_FILE))
     })?;
     check(&manifest, name).map_err(Problem::Refused)?;
