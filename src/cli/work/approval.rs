@@ -64,7 +64,7 @@ pub struct Given {
     /// Verdict of a whole review (`github:submit-review`)
     #[arg(long, value_enum)]
     verdict: Option<Verdict>,
-    /// Image to show on an `acceptance:ios` or `acceptance:android` card, such as a screenshot (repeatable, PNG or JPEG)
+    /// Image to show on an `acceptance:*` card, such as a screenshot (repeatable, PNG or JPEG)
     #[arg(long)]
     attach: Vec<PathBuf>,
     /// The current folder when omitted
@@ -185,8 +185,10 @@ fn shown(context: &Context, item: &Item) -> Vec<String> {
     lines
 }
 
-fn kinds(output: Output) {
-    let all = SERVICES.iter().flat_map(|service| {
+/// 驗收被移除時不列它的分類：提了會被拒絕
+fn kinds(context: &Context, output: Output) {
+    let offered = SERVICES.iter().filter(|one| one.id != approval::ACCEPTANCE || context.enabled(approval::ACCEPTANCE));
+    let all = offered.flat_map(|service| {
         service.kinds().map(move |(group, kind)| {
             (format!("{}:{}", service.id, kind.id), service.label.tr(), group, kind.label.tr())
         })
@@ -230,7 +232,7 @@ fn image(context: &Context, output: Output, id: &str, number: Option<usize>, ope
 pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
     let emit = |item: &Item| output.emit(&value(context, item), &[heading(item)]);
     match action {
-        Approval::Kinds => kinds(output),
+        Approval::Kinds => kinds(context, output),
         Approval::List { all, kind, dir } => {
             let mut found = approval::list(context, Some(&directory(dir)?))?;
             let wanted = |one: &Item| kind.iter().any(|name| covers(name, &one.kind));

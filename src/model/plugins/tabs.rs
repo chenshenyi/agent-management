@@ -106,7 +106,7 @@ const APPROVAL: Plugin = plugin(
     "approval",
     msg("Approvals"),
     msg(
-        "What agents want to send out (pushes, MRs, comments, merges, Jira…) is listed as cards first, and this app sends it only after you approve; also for acceptance and proposals",
+        "What agents want to send out (pushes, MRs, comments, merges, Jira…) is listed as cards first, and this app sends it only after you approve; also for proposals",
     ),
     &[msg("Right sidebar"), msg("Left sidebar"), fixed("claude"), msg("Network")],
     &[
@@ -122,6 +122,17 @@ const APPROVAL: Plugin = plugin(
         "ui/pages/inspector/card.slint",
     ],
 );
+
+const ACCEPTANCE: Plugin = Plugin {
+    requires: &["approval"],
+    ..plugin(
+        "acceptance",
+        msg("Acceptance"),
+        msg("Agents ask you to test something, with screenshots on the card, and you mark it passed or send it back"),
+        &[msg("Right sidebar"), fixed("claude")],
+        &["src/actions/approval/acceptance.rs"],
+    )
+};
 
 const GITHUB: Plugin = plugin(
     "github",

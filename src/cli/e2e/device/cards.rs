@@ -63,7 +63,7 @@ fn only_real_images_go_on_device_acceptance_cards() {
     let add = |kind: &str, file: &str, reason: &str| {
         stage.refuses(&["approval", "add", kind, "--title", "t", "--body", "b", "--attach", file], 3, reason);
     };
-    add("proposal:feature", "shot.png", "acceptance:ios");
+    add("proposal:feature", "shot.png", "Only acceptance cards");
     add("acceptance:android", "notes.png", "Not a PNG");
     stage.refuses(
         &["approval", "add", "acceptance:ios", "--title", "t", "--body", "b", "--target", "a b"],
@@ -101,4 +101,20 @@ fn removing_one_extension_leaves_the_other_and_removing_both_leaves_none() {
     for arguments in [&["device", "list"][..], &["device", "boot"], &["device", "screenshot"]] {
         stage.refuses(arguments, 3, "extension enable");
     }
+    // 驗收是自己的 extension：沒有裝置 extension 一樣能提、能附圖
+    assert_eq!(propose(&stage, "acceptance:ios")["images"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn removing_acceptance_leaves_the_devices_and_the_cards_already_there() {
+    let stage = Stage::new(Installed::Both);
+    let card = propose(&stage, "acceptance:ios");
+    let id = card["id"].as_str().unwrap();
+    assert!(stage.run(&["extension", "disable", "acceptance"]).status.success());
+    stage.refuses(&["approval", "add", "acceptance:web", "--title", "t", "--body", "b"], 3, "extension enable");
+    let kinds = stage.json(&["approval", "kinds"]).to_string();
+    assert!(!kinds.contains("acceptance:") && kinds.contains("proposal:"), "{kinds}");
+    assert_eq!(stage.json(&["device", "boot", "--platform", "ios"])["platform"], "ios");
+    // 已經在清單上的還是處理得掉
+    assert_eq!(stage.json(&["approval", "approve", id])["state"], "done");
 }
