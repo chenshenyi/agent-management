@@ -18,6 +18,7 @@ use super::heavy::{self, Turn};
 use crate::actions::{Context, executable};
 use crate::model::background::{End, Limits, Notify, State};
 use crate::model::heavy::Origin;
+use am_core::file;
 use am_core::locale::tr;
 use am_core::lock::Held;
 use am_core::paths;
@@ -146,7 +147,7 @@ pub(in crate::actions) fn start(
         directory: directory.to_path_buf(),
         limits: limits.clone(),
     };
-    runner::save(&run.join(JOB), &task)?;
+    file::write(&run.join(JOB), &task)?;
     let program = executable()?;
     let mut keeper = paths::command(&program)
         .args(["quick", "keep", id, &moment])
@@ -285,7 +286,7 @@ pub fn keep(context: &Context, id: &str, moment: &str) -> Outcome {
         tries = tries.saturating_add(1);
         drop(writeln!(log, "{}", trf!("── {end}, retry {tries} ──", end = end.label(), tries)));
     };
-    runner::save(&run.join(RESULT), &end)?;
+    file::write(&run.join(RESULT), &end)?;
     notify(&task, end);
     Ok(())
 }

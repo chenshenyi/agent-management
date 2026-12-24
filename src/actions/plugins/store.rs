@@ -2,6 +2,7 @@
 
 use super::locales::localized;
 use crate::actions::Context;
+use am_core::file::update;
 pub(super) use am_core::file::{read, write};
 use am_core::locale::tr;
 use am_core::problem::Outcome;
@@ -62,8 +63,13 @@ pub(super) fn mark_changed(context: &Context) -> Outcome {
     fs::write(&file, "").map_err(|error| Problem::io(tr("write"), &file, &error))
 }
 
-pub(super) fn known_file(context: &Context) -> PathBuf {
+fn known_file(context: &Context) -> PathBuf {
     root(context).join("marketplaces.json")
+}
+
+/// 改市集清單：讀、改、寫整段持有鎖
+pub(super) fn change_marketplaces(context: &Context, change: impl FnOnce(&mut Vec<Known>) -> Outcome) -> Outcome {
+    update(&known_file(context), &context.local.state().join("marketplaces.lock"), change)
 }
 
 pub(super) fn home(context: &Context, name: &str) -> PathBuf {

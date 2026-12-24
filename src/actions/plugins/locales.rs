@@ -2,15 +2,15 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::slice;
 
 use super::market::{DEFINITION_BYTES, listed};
 use super::store::{Installed, clones, home, installed, mark_changed, read};
-use crate::actions::Context;
+use crate::actions::{Context, config};
 use crate::model::settings::{LOCALES_PREFIX, change};
-use crate::system::config::{Change, apply};
+use crate::system::config::Change;
+use am_core::file::remove;
 use am_core::locale::{self, tr};
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -194,11 +194,7 @@ pub fn discard(context: &Context, names: &[String], code: &str) -> Outcome {
         return Err(Problem::Refused(trf!("Not a language code: {code}", code)));
     }
     for one in selected(context, names)? {
-        let file = file(context, &one.manifest.name, code);
-        match fs::remove_file(&file) {
-            Err(error) if error.kind() != ErrorKind::NotFound => return Err(Problem::io(tr("delete"), &file, &error)),
-            _ => {}
-        }
+        remove(&file(context, &one.manifest.name, code))?;
     }
     mark_changed(context)
 }
@@ -222,5 +218,5 @@ pub fn change_language(context: &Context, name: &str, code: Option<&str>) -> Out
 
 /// 命令列：換一個 plugin 的語言並寫進設定檔
 pub fn set_language(context: &Context, name: &str, code: Option<&str>) -> Outcome {
-    apply(&context.local.config_file(), &[change_language(context, name, code)?])
+    config::set_global(context, &[change_language(context, name, code)?])
 }

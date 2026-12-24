@@ -149,7 +149,7 @@ fn append(context: &Context, record: &Record) -> Outcome<(PathBuf, Held)> {
     let code: String = Uuid::new_v4().simple().to_string().chars().take(8).collect();
     let folder = commands.join(format!("{}-{code}", Timestamp::now().as_nanosecond()));
     fs::create_dir_all(&folder).map_err(|error| Problem::io(tr("create"), &folder, &error))?;
-    runner::save(&folder.join(UNATTENDED), record)?;
+    file::write(&folder.join(UNATTENDED), record)?;
     Ok((folder, held))
 }
 
@@ -277,7 +277,7 @@ impl<'run> Turn<'run> {
     }
 
     pub(super) fn finish(self, end: End) -> Outcome {
-        runner::save(&self.folder.join(RESULT), &end)
+        file::write(&self.folder.join(RESULT), &end)
     }
 }
 

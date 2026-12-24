@@ -13,7 +13,7 @@ use crate::cli::output::Output;
 use crate::model::layers::Resolved;
 use crate::model::settings::{FILES_PREFIX, Kind, SETTINGS, change, values};
 use crate::model::shortcuts::places;
-use crate::system::config::{Change, Config as Settings, apply};
+use crate::system::config::{Change, Config as Settings};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -170,7 +170,7 @@ fn search(context: &Context, output: Output, words: &str, folder: bool) {
 fn write(context: &Context, directory: Option<&Path>, change: Change) -> Outcome {
     match directory {
         Some(directory) => actions::set(context, directory, &[change]),
-        None => apply(&context.local.config_file(), &[change]),
+        None => actions::set_global(context, &[change]),
     }
 }
 

@@ -10,7 +10,6 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use nix::unistd::close;
-use serde::Serialize;
 
 use crate::model::background::End;
 use am_core::locale::tr;
@@ -114,9 +113,4 @@ pub fn open_lock(path: &Path) -> Outcome<File> {
 pub fn open_log(path: &Path) -> Outcome<File> {
     let opened = File::options().create(true).append(true).open(path);
     opened.map_err(|error| Problem::io(tr("open"), path, &error))
-}
-
-pub fn save(path: &Path, value: &impl Serialize) -> Outcome {
-    let bytes = serde_json::to_vec(value).map_err(|error| Problem::io(tr("serialize"), path, &error))?;
-    fs::write(path, bytes).map_err(|error| Problem::io(tr("write"), path, &error))
 }
