@@ -6,7 +6,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -14,22 +14,16 @@ use am_core::locale::tr;
 use am_core::paths;
 use am_core::trf;
 
-static ANSWERS: LazyLock<Mutex<HashMap<(String, String), bool>>> = LazyLock::new(Mutex::default);
+/// 程式 → 它的 `--help`
+static HELP: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::default);
 
-/// `program --help` 的輸出裡有沒有 `flag`；同一個程式與旗標只問一次。問不到（跑不起來）當作沒有
+/// `program --help` 的輸出裡有沒有 `flag`；同一個程式只問一次。問不到（跑不起來）當作沒有
 pub fn supports(program: &str, flag: &str) -> bool {
-    let key = (program.to_owned(), flag.to_owned());
-    if let Ok(answers) = ANSWERS.lock()
-        && let Some(known) = answers.get(&key)
-    {
-        return *known;
-    }
-    let help = paths::command(program).arg("--help").output();
-    let found = help.is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains(flag));
-    if let Ok(mut answers) = ANSWERS.lock() {
-        answers.insert(key, found);
-    }
-    found
+    let ask = || {
+        let output = paths::command(program).arg("--help").output();
+        output.map_or_default(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+    };
+    HELP.lock().unwrap_or_else(PoisonError::into_inner).entry(program.to_owned()).or_insert_with(ask).contains(flag)
 }
 
 /// 查詢最多等多久
@@ -103,4 +97,23 @@ fn wait(command: &mut Command, paths: &[PathBuf; 2], limit: Duration, input: Opt
     };
     let read = |path: &Path| fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).map_err(failed);
     Ok(Answer { success: status.success(), text: read(output)?, problem: read(problem)? })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::supports;
+
+    #[test]
+    fn help_is_asked_once_for_every_flag() {
+        let root = tempfile::tempdir().unwrap();
+        let program = root.path().join("claude");
+        fs::write(&program, "#!/bin/sh\necho x >> \"$0.asked\"\necho ' --one --two'\n").unwrap();
+        fs::set_permissions(&program, Permissions::from_mode(0o755)).unwrap();
+        let name = program.to_str().unwrap();
+        assert_eq!(["--one", "--two", "--three"].map(|flag| supports(name, flag)), [true, true, false]);
+        assert_eq!(fs::read_to_string(root.path().join("claude.asked")).unwrap(), "x\n");
+    }
 }
