@@ -25,11 +25,10 @@ use am_core::lock::Held;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
+use runner::{LOCK, RESULT};
 
 const JOB: &str = "job.json";
 const LOG: &str = "output.log";
-const LOCK: &str = "run.lock";
-const RESULT: &str = "result.json";
 /// 有這個檔就停下來
 const STOP: &str = "stop";
 /// 排進佇列、還沒輪到時有這個檔
@@ -90,15 +89,6 @@ fn running(run: &Path) -> bool {
     runner::attended(&run.join(LOCK))
 }
 
-fn state(run: &Path) -> State {
-    // 先看鎖再看結果：反過來的話，剛好在中間結束會被當成中斷
-    if running(run) {
-        return if run.join(WAITING).exists() { State::Waiting } else { State::Running };
-    }
-    let result = fs::read(run.join(RESULT)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    result.map_or(State::Interrupted, State::Ended)
-}
-
 /// 最近一次。給了 `here` 就只看在那裡跑的，免得別的資料夾的結果被當成這裡的；
 /// 還在跑的不管在哪裡都算，那時不能刪也停得掉
 pub fn latest(context: &Context, id: &str, here: Option<&Path>) -> Option<Run> {
@@ -112,7 +102,7 @@ pub fn latest(context: &Context, id: &str, here: Option<&Path>) -> Option<Run> {
     let run = active.or_else(|| all.iter().find(|run| here.is_none_or(|here| place(run).as_deref() == Some(here))))?;
     let nanoseconds: i128 = run.file_name()?.to_str()?.parse().ok()?;
     let started = Timestamp::from_nanosecond(nanoseconds).ok()?.as_second();
-    Some(Run { state: state(run), started, directory: place(run)?, log: run.join(LOG) })
+    Some(Run { state: runner::state(run, || run.join(WAITING).exists()), started, directory: place(run)?, log: run.join(LOG) })
 }
 
 /// 輸出的最後幾行
@@ -252,10 +242,7 @@ fn queued(context: &Context, id: &str, task: &Task, run: &Path, log: &File) -> O
     let mut command = runner::login_shell(&task.command, &task.directory);
     command.env(heavy::TURN_ENV, turn.code());
     let limit = task.limits.timeout_seconds.map(Duration::from_secs);
-    let end = runner::run(command, log, limit, &stops).unwrap_or_else(|problem| {
-        drop(writeln!(&mut &*log, "{problem}"));
-        End::Exit(127)
-    });
+    let end = runner::ended(runner::run(command, log, limit, &stops), log);
     turn.finish(end)?;
     Ok(end)
 }
@@ -277,13 +264,7 @@ pub fn keep(context: &Context, id: &str, moment: &str) -> Outcome {
     let end = loop {
         let done =
             if task.limits.queue { queued(context, id, &task, &run, &log) } else { attempt(&task, &log, &[&stop]) };
-        let end = match done {
-            Ok(end) => end,
-            Err(problem) => {
-                drop(writeln!(log, "{problem}"));
-                End::Exit(127)
-            }
-        };
+        let end = runner::ended(done, &log);
         if end.succeeded() || end == End::Stopped || stop.exists() || tries >= task.limits.retries {
             break end;
         }
