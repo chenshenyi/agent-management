@@ -3,13 +3,12 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::fs::File;
-use std::io::{Read as _, Write as _};
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::{Context, config, plugins, session};
+use crate::system::claude;
 use crate::system::config::Config;
 use am_core::locale::tr;
 use am_core::paths;
@@ -38,7 +37,8 @@ impl Target {
         Ok(Self { directory, top })
     }
 
-    fn repository(&self) -> Outcome<&Path> {
+    /// repo 的根目錄
+    pub fn repository(&self) -> Outcome<&Path> {
         self.top.as_deref().ok_or_else(|| Problem::Refused(tr("This is not a git repo").to_owned()))
     }
 
@@ -187,8 +187,17 @@ pub fn remote(target: &Target) -> Outcome<String> {
         .ok_or_else(|| Problem::Refused(tr("This repo has no remote that can be opened on the web").to_owned()))
 }
 
-/// 用瀏覽器開網址
+/// 用瀏覽器開網址。只收 `http(s)://`：值常來自網站的回答，`open` 也會開檔案與別的 App
 pub fn open_url(url: &str) -> Outcome {
+    let web = ["https://", "http://"].iter().any(|scheme| url.starts_with(scheme));
+    if !web {
+        return Err(Problem::Refused(trf!("“{text}” is not a web address", text = url)));
+    }
+    open_known(url)
+}
+
+/// `url` 是檢查過的或寫在程式裡的
+pub(super) fn open_known(url: &str) -> Outcome {
     let status =
         paths::command("open").arg(url).status().map_err(|error| Problem::io(tr("open"), Path::new(url), &error))?;
     if status.success() { Ok(()) } else { Err(Problem::Fatal(trf!("Could not open {url}", url))) }
@@ -263,7 +272,6 @@ pub fn replace(
 
 /// 產生訊息最久等多久
 const MESSAGE_TIMEOUT: Duration = Duration::from_secs(120);
-const MESSAGE_POLL: Duration = Duration::from_millis(100);
 /// 給模型參考寫法的最近標題數
 const SUBJECTS: usize = 10;
 
@@ -289,43 +297,37 @@ pub fn message(context: &Context, target: &Target) -> Outcome<String> {
     }
     let input = prompt::input(&commits::subjects(top, SUBJECTS), &files, &text);
     let config = config::config_for(context, top);
-    Ok(prompt::clean(&ask(context, &config, config.commit.prompt(), input)?))
+    Ok(prompt::clean(&ask(context, &config, config.commit.prompt(), &input)?))
 }
 
 /// 用寫 commit 訊息的模型跑一次不帶工具、不存對話、不載入任何自訂設定的 claude
-pub fn ask(context: &Context, config: &Config, system: &str, input: String) -> Outcome<String> {
+pub fn ask(context: &Context, config: &Config, system: &str, input: &str) -> Outcome<String> {
     let directory = context.local.cache();
     fs::create_dir_all(&directory).map_err(|error| Problem::io(tr("create"), &directory, &error))?;
-    let failed =
-        |error| Problem::Fatal(trf!("Could not run {program}: {error}", program = config.claude.program, error));
     let mut command = paths::command(&config.claude.program);
     session::identify(&mut command, &config.claude);
-    let mut child = command
+    command
         .args(["--print", "--tools", "", "--no-session-persistence", "--safe-mode", "--strict-mcp-config"])
         .args(["--model", &config.commit.model, "--system-prompt", system])
         // 不在 repo 裡跑：那裡的設定與 CLAUDE.md 跟寫訊息無關
         .current_dir(&directory)
-        .env_remove("CLAUDECODE")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(failed)?;
-    let writer = child.stdin.take().map(|mut stdin| thread::spawn(move || stdin.write_all(input.as_bytes())));
-    let started = Instant::now();
-    while child.try_wait().map_err(failed)?.is_none() {
-        if started.elapsed() >= MESSAGE_TIMEOUT {
-            child.kill().map_err(failed)?;
-            child.wait().map_err(failed)?;
-            return Err(Problem::Fatal(tr("claude did not respond for too long").to_owned()));
+        .env_remove("CLAUDECODE");
+    let answer = claude::ask(command, &directory, MESSAGE_TIMEOUT, Some(input)).map_err(Problem::Fatal)?;
+    if answer.success {
+        return Ok(answer.text);
+    }
+    let detail = [&answer.problem, &answer.text].map(|said| said.trim()).join("\n");
+    Err(Problem::Fatal(trf!("claude could not write the message: {detail}", detail = detail.trim())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::open_url;
+
+    #[test]
+    fn only_web_addresses_are_opened() {
+        for bad in ["", "-a", "/etc/hosts", "file:///etc/hosts", "x-apple.systempreferences:a", "javascript:1"] {
+            assert!(open_url(bad).unwrap_err().to_string().contains("web address"), "{bad}");
         }
-        thread::sleep(MESSAGE_POLL);
     }
-    let output = child.wait_with_output().map_err(failed)?;
-    drop(writer.map(thread::JoinHandle::join));
-    if output.status.success() {
-        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
-    }
-    let detail = [&output.stderr, &output.stdout].map(|bytes| String::from_utf8_lossy(bytes).trim().to_owned());
-    Err(Problem::Fatal(trf!("claude could not write the message: {detail}", detail = detail.join("\n").trim())))
 }

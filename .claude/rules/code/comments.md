@@ -6,7 +6,7 @@ paths:
 
 # 註解與命名
 
-- 輸出與畫面上的文字寫英文原文，經 `tr`／`trf!`／`msg`／`@tr`（見 `docs/development.md` 的「顯示文字」），中文在 plugin 市集 repo 的 `locale-*`；給程式看的 JSON 值不翻。
+- 輸出與畫面上的文字寫英文原文，經 `tr`／`trf!`／`msg`／`@tr`（見 `docs/development.md` 的「顯示文字」），中文在語系 repo（`agent-management-locales`）的 `locale-*`；給程式看的 JSON 值不翻。
 - 註解、文件註解用繁體中文（clap 的 `///` 是顯示文字，寫英文），只描述目前的行為與原因；不寫決策過程、修改歷史或 TODO（待辦記在 issue）。
 - 對外（`pub`）的函式與型別在名稱不足以說明時加文件註解，寫行為、參數意義與失敗條件；私有的東西先靠命名表達，
   需要註解才看得懂時，先試著改名、拆函式或引入型別。

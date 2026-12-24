@@ -64,7 +64,9 @@ extension 是本程式的擴充功能，跟 Claude Code 的 plugin 無關；程�
 
 ### 版本 2
 
-- 市集是一個 git repo，清單在 `.agent-management/marketplace.json`：`{name, plugins: [{name, source, description}]}`
+- 市集是一個 git repo，清單在 `.agent-management/marketplace.json`：`{name, plugins: [{name, source, description}], related: [repo 名稱]}`。
+  `related`（可不寫）是放在它旁邊的其他 repo（同一個擁有者或同一個資料夾，最多 16 個），各自也是一個市集：跟著主市集一起加入、更新、搬家與移除，
+  extension 從主市集搬到旁邊的 repo 時，裝好的會改記新的位置
   （格式照 Claude Code 的 marketplace，`source` 只支援 repo 裡的相對路徑），用 `名稱@市集` 指定。
 - 每個 extension 資料夾有 `plugin.json`：`protocol`、`name`、`bin`、`title`、`description`、`version`、`tags`、
   `contributes`（`statusbar`、`card`、`tab`、`filter`、`language`、`theme`、`locale`）、`interval`（秒，最少 5）、`permissions`、`replaces`、`level`、`requires`、`locales`、`restart`（選填，後兩個見「語系」與「要重新啟動的 extension」）。
@@ -174,7 +176,7 @@ pub trait Plugin: Send {
 ## 語法上色
 
 引擎是 `am-highlight`（`synoptic`：只用 `regex`，比對時間跟長度成正比）。語言是一份 TOML：副檔名（也可以是檔名，例如 git hook）、markdown 標的名稱、`[like]`（沒有自己規則的副檔名借用引擎內建的哪一種，例如 `svg` 用 `xml`），
-加上 `[[keywords]]`、`[[blocks]]` 規則；沒寫規則的用引擎內建的。App 不帶任何語言：語言是 `agent-management-plugins` 市集裡的資料型 extension（`lang-*`，59 個，一種語言一個、副檔名不重疊，依賴 `highlight`），沒裝就不上色。
+加上 `[[keywords]]`、`[[blocks]]` 規則；沒寫規則的用引擎內建的。App 不帶任何語言：語言是 `agent-management-syntax` 市集裡的資料型 extension（`lang-*`，59 個，一種語言一個、副檔名不重疊，依賴 `highlight`），沒裝就不上色。
 每種副檔名都真的會上色的測試在 `am-highlight`，設 `AM_LANGUAGE_PLUGINS` 指到那個市集的 `plugins/` 資料夾才會跑。
 
 畫面上是上色的 `StyledText` 墊在字幾乎透明的輸入框下面，選取、拷貝與引用不受影響。量過的大小與速度（5000 行 Rust）：

@@ -24,7 +24,7 @@ pub enum Marketplace {
     Add { source: String },
     /// List marketplaces and the extensions in them
     List,
-    /// Fetch the latest contents of a marketplace
+    /// Fetch the latest contents of a marketplace and the repos that come with it
     Update { name: String },
     /// Fetch a marketplace from a new place after it moved (same name; installed extensions stay)
     Move { name: String, source: String },
@@ -46,7 +46,7 @@ pub fn marketplace(context: &Context, output: Output, action: Marketplace) -> Ou
                 lines.push(format!("{}  {}", known.name, known.url));
                 lines.extend(plugins.iter().map(|one| format!("  {}@{}  {}", one.name, known.name, one.description)));
                 values.push(
-                    json!({ "name": known.name, "url": known.url, "gone": market::gone(&known), "plugins": plugins }),
+                    json!({ "name": known.name, "url": known.url, "from": known.from, "gone": market::gone(&known), "plugins": plugins }),
                 );
             }
             output.emit(&Value::Array(values), &lines);

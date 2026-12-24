@@ -72,7 +72,7 @@ pub fn clear(context: &Context, session: &Session) -> Outcome {
     open::stop(context, session)?;
     // 清的時候也會寫進對話，不能有別人在用
     let _lease = context.store.acquire(&session.id, Mode::Headless)?;
-    past::ensure_idle(context, &session.id)?;
+    past::ensure_idle(context, &session.directory, &session.id)?;
     let mut command = run::command(context, session);
     command.args(claude::NO_TOOLS).args(["--", &format!("{GOAL} {CLEAR}")]);
     capture(command, &context.store.cache_directory(&session.id)?).map_err(Problem::Fatal)?;

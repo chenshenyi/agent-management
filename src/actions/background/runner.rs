@@ -2,7 +2,7 @@
 
 use std::env;
 use std::fs::{self, File};
-use std::io::{self, Read as _, Seek as _, SeekFrom};
+use std::io::Write as _;
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -10,9 +10,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use nix::unistd::close;
-use serde::Serialize;
 
-use crate::model::background::End;
+use crate::model::background::{End, State};
+use am_core::file;
+pub use am_core::file::tail;
 use am_core::locale::tr;
 use am_core::lock;
 use am_core::paths;
@@ -20,6 +21,10 @@ use am_core::problem::{Outcome, Problem};
 use am_core::process;
 use am_core::trf;
 
+/// 照顧它的行程持有
+pub const LOCK: &str = "run.lock";
+/// 做完才有；修改時間就是結束時間
+pub const RESULT: &str = "result.json";
 pub const STEP: Duration = Duration::from_millis(50);
 /// 要它結束後等多久才強制結束
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -86,21 +91,6 @@ fn end(child: &mut Child) -> Outcome {
     Err(Problem::Fatal(tr("Could not stop the background command").to_owned()))
 }
 
-/// 輸出的最後幾行；最多往回讀 `bytes`，輸出很長也不慢
-pub fn tail(log: &Path, lines: usize, bytes: u64) -> Vec<String> {
-    let read = || -> io::Result<String> {
-        let mut file = File::open(log)?;
-        let size = file.metadata()?.len();
-        file.seek(SeekFrom::Start(size.saturating_sub(bytes)))?;
-        let mut found = Vec::new();
-        file.take(bytes).read_to_end(&mut found)?;
-        Ok(String::from_utf8_lossy(&found).into_owned())
-    };
-    let text = read().unwrap_or_default();
-    let all: Vec<&str> = text.lines().collect();
-    all.iter().skip(all.len().saturating_sub(lines)).map(|&line| line.to_owned()).collect()
-}
-
 /// 有沒有行程照顧著：它持有這個鎖檔
 pub fn attended(lock: &Path) -> bool {
     File::open(lock).is_ok_and(|file| lock::is_held(&file).unwrap_or(true))
@@ -116,7 +106,19 @@ pub fn open_log(path: &Path) -> Outcome<File> {
     opened.map_err(|error| Problem::io(tr("open"), path, &error))
 }
 
-pub fn save(path: &Path, value: &impl Serialize) -> Outcome {
-    let bytes = serde_json::to_vec(value).map_err(|error| Problem::io(tr("serialize"), path, &error))?;
-    fs::write(path, bytes).map_err(|error| Problem::io(tr("write"), path, &error))
+/// 一次執行的狀態；`waiting` 是還沒輪到的記號
+pub fn state(run: &Path, waiting: impl FnOnce() -> bool) -> State {
+    // 先看鎖再看結果：反過來的話，剛好在中間結束會被當成中斷
+    if attended(&run.join(LOCK)) {
+        return if waiting() { State::Waiting } else { State::Running };
+    }
+    file::read(&run.join(RESULT)).ok().flatten().map_or(State::Interrupted, State::Ended)
+}
+
+/// 跑不起來的原因寫進記錄，當成找不到指令
+pub fn ended(outcome: Outcome<End>, mut log: &File) -> End {
+    outcome.unwrap_or_else(|problem| {
+        drop(writeln!(log, "{problem}"));
+        End::Exit(127)
+    })
 }

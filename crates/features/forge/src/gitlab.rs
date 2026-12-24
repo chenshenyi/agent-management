@@ -30,17 +30,22 @@ pub fn tool(directory: &Path) -> Command {
     command
 }
 
-/// 解析 `glab mr list --output json` 的輸出（GitLab API 的 merge request 陣列），取第一筆
-pub fn parse(json: &str) -> Option<MergeRequest> {
-    let listed: Value = serde_json::from_str(json).ok()?;
-    let first = listed.as_array()?.first()?;
-    let draft = first.get("draft").and_then(Value::as_bool).unwrap_or(false);
-    let state = match first.get("state")?.as_str()? {
+/// `state` 與 `draft` 合起來的狀態
+pub fn state(one: &Value) -> Option<MrState> {
+    let draft = one.get("draft").and_then(Value::as_bool).unwrap_or(false);
+    Some(match one.get("state")?.as_str()? {
         "opened" | "locked" if draft => MrState::Draft,
         "opened" | "locked" => MrState::Open,
         "merged" => MrState::Merged,
         _ => MrState::Closed,
-    };
+    })
+}
+
+/// 解析 `glab mr list --output json` 的輸出（GitLab API 的 merge request 陣列），取第一筆
+pub fn parse(json: &str) -> Option<MergeRequest> {
+    let listed: Value = serde_json::from_str(json).ok()?;
+    let first = listed.as_array()?.first()?;
+    let state = state(first)?;
     Some(MergeRequest {
         forge: Forge::GitLab,
         number: first.get("iid")?.as_u64()?,

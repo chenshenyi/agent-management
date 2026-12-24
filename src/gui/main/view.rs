@@ -23,12 +23,12 @@ use crate::actions::conversation::{modes, plan};
 use crate::actions::filter::{self, Search};
 use crate::actions::session::approval;
 use crate::actions::session::attention::{self, Entry, Kind};
+use crate::actions::session::queue::{self, Listing};
 use crate::gui::highlight::Languages;
 use crate::model::session::Session;
 use crate::model::session::State;
 use crate::model::session::claude;
 use crate::model::session::marks;
-use crate::model::session::queue;
 use crate::model::workspace::Workspace;
 use crate::model::workspace::tree::{self, Item, Line, Snapshot};
 use crate::system::clock;
@@ -110,7 +110,7 @@ pub fn splice<T: Clone + PartialEq + 'static>(
 const MODES: [&str; 5] = ["", "plan", "manual", "acceptEdits", "auto"];
 
 fn detail(shown: Shown) -> Detail {
-    let Shown { session, state, log, model, effort, styles, plan, held, ask, .. } = shown;
+    let Shown { session, state, log, model, effort, styles, plan, held, carried, ask, .. } = shown;
     let mut detail = Detail {
         id: session.id.as_str().into(),
         state: if matches!(state, State::Idle | State::Running | State::Done) { "" } else { state.label() }.into(),
@@ -129,6 +129,7 @@ fn detail(shown: Shown) -> Detail {
         cut: state == State::Interrupted,
         // 還在終端機裡時沒有東西能確認
         queue_held: held && state != State::InTerminal,
+        queue_carried: carried && state == State::InTerminal,
         ..Detail::default()
     };
     detail.notice = log.into();
@@ -195,6 +196,8 @@ struct Shown {
     queued: Vec<QueuedMessage>,
     /// 排隊的暫停中，等使用者確認順序
     held: bool,
+    /// 有一則由終端機帶著
+    carried: bool,
     /// 正在等使用者同意的動作
     ask: Option<Ask>,
 }
@@ -257,13 +260,12 @@ fn shown_session(context: &Context, session: Session, state: State, conversation
     let inherited = actions::config_for(context, &session.directory).claude;
     let chosen = claude::for_session(&inherited, &session);
     let model = chosen.model.unwrap_or_default();
-    let queued = queue::load(&context.store, &session.id)?;
-    let held = queue::held(&context.store, &session.id);
+    let Listing { queued, held, carried } = queue::listing(context, &session)?;
     let queued = queued.iter().map(waiting::row).collect();
     let ask = approval::pending(context, &session.id);
-    let styles = modes::styles(context, &session.directory);
-    let plan = plan::waiting(context, &session.id);
-    Ok(Shown { session, state, log, page, model, effort: chosen.effort, styles, plan, queued, held, ask })
+    let styles = conversations.styles(|| modes::styles(context, &session.directory));
+    let plan = plan::waiting(context, &session.id, state);
+    Ok(Shown { session, state, log, page, model, effort: chosen.effort, styles, plan, queued, held, carried, ask })
 }
 
 pub fn compute(

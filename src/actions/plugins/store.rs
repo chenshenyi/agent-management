@@ -2,15 +2,16 @@
 
 use super::locales::localized;
 use crate::actions::Context;
-pub(super) use am_core::file::{read, write};
+pub(super) use am_core::file::write;
+use am_core::file::{read, read_inside, update};
 use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::problem::Problem;
 use am_market::external::Level;
 use am_market::external::Manifest;
 use am_market::external::valid_name;
-use serde::Deserialize;
-use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
@@ -22,6 +23,9 @@ use std::path::PathBuf;
 pub struct Known {
     pub name: String,
     pub url: String,
+    /// 跟著哪個市集來的（它的清單的 `related`）；空的是使用者自己加的
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub from: String,
 }
 
 /// 裝好的 plugin
@@ -62,8 +66,13 @@ pub(super) fn mark_changed(context: &Context) -> Outcome {
     fs::write(&file, "").map_err(|error| Problem::io(tr("write"), &file, &error))
 }
 
-pub(super) fn known_file(context: &Context) -> PathBuf {
+fn known_file(context: &Context) -> PathBuf {
     root(context).join("marketplaces.json")
+}
+
+/// 改市集清單：讀、改、寫整段持有鎖
+pub(super) fn change_marketplaces(context: &Context, change: impl FnOnce(&mut Vec<Known>) -> Outcome) -> Outcome {
+    update(&known_file(context), &context.local.state().join("marketplaces.lock"), change)
 }
 
 pub(super) fn home(context: &Context, name: &str) -> PathBuf {
@@ -75,6 +84,15 @@ pub(super) fn remove_directory(path: &Path) -> Outcome {
         Err(error) if error.kind() != ErrorKind::NotFound => Err(Problem::io(tr("delete"), path, &error)),
         _ => Ok(()),
     }
+}
+
+/// 市集 repo 裡一個 JSON 檔最大多少位元組
+const SOURCE_BYTES: u64 = 4 * 1024 * 1024;
+
+/// 讀市集的複本裡的 JSON；是別人的資料，`top` 是複本的根目錄。沒有是 `None`
+pub(super) fn read_source<T: DeserializeOwned>(top: &Path, path: &Path) -> Outcome<Option<T>> {
+    let text = read_inside(top, path, SOURCE_BYTES)?;
+    text.map(|text| serde_json::from_str(&text).map_err(|error| Problem::io(tr("parse"), path, &error))).transpose()
 }
 
 pub fn marketplaces(context: &Context) -> Outcome<Vec<Known>> {

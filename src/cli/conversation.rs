@@ -121,13 +121,11 @@ impl Talk {
     /// 屬於哪個 plugin；`None` 是核心命令
     pub const fn owner(&self) -> Option<&'static str> {
         match self {
-            Self::Continue { .. }
-            | Self::Stop { .. }
-            | Self::Tasks { .. }
-            | Self::Export { .. }
-            | Self::Plan { .. }
-            | Self::Branch { .. }
-            | Self::Allowed(_) => None,
+            Self::Continue { .. } | Self::Stop { .. } | Self::Plan { .. } => None,
+            Self::Tasks { .. } => Some("tasks"),
+            Self::Export { .. } => Some("export"),
+            Self::Branch { .. } => Some("branch"),
+            Self::Allowed(_) => Some("allowed"),
             Self::Context { .. } | Self::Compact { .. } => Some("context"),
             Self::Goal { .. } => Some("goal"),
             Self::Aside { .. } => Some("aside"),
@@ -225,7 +223,7 @@ fn rules(context: &Context, output: Output, action: Allowed) -> Outcome {
 }
 
 fn show_plan(context: &Context, output: Output, id: &str) -> Outcome {
-    let found = plan::waiting(context, id);
+    let found = plan::waiting(context, id, context.store.state(id)?);
     let text = found.ok_or_else(|| Problem::Refused(tr("No plan is waiting for you").to_owned()))?;
     output.emit(&json!(text), &[text.trim_end().to_owned()]);
     Ok(())

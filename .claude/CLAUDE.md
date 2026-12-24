@@ -20,9 +20,9 @@
 ## 硬規則
 
 - **視窗與命令列一一對應**：新增視窗操作就加命令，新增命令就要有視窗操作，兩邊呼叫同一個函式；`docs/cli.md` 的對照表一起改。
-  設定一律加在 `model::settings::SETTINGS`，並指定屬於哪個 plugin；新功能或新原始檔登記在 `model/plugins/catalog.rs`。
+  設定一律加在 `model::settings::SETTINGS`，並指定屬於哪個 plugin；新功能或新原始檔登記在 `model/plugins/catalog.rs`，好幾個 extension 共用的寫進 `shared.rs`（測試會擋漏掉與重複的）。
   顯示給使用者的字叫 extension，程式碼裡叫 plugin；「Claude Code 的 plugin」是另一種東西。
-- **顯示文字寫英文、經 `tr`**，加了或改了句子就到 plugin 市集 repo 補 `locale-*` 並用 `AM_LOCALES` 檢查（`docs/development.md` 的「顯示文字」）。
+- **顯示文字寫英文、經 `tr`**，加了或改了句子就到語系 repo（`agent-management-locales`）補 `locale-*` 並用 `AM_LOCALES` 檢查（`docs/development.md` 的「顯示文字」）。
 - **寫出的檔案一律照 XDG**（data／config／state／cache，見 `am_core::paths::Local`），不寫其他位置。
   自己寫的檔案唯一例外是使用者指定要放在資料夾裡的 `.agent-management.toml`（`actions/config.rs`）；讀它之前一定比對信任紀錄。
   使用者要改的 `CLAUDE.md`、rules 與記憶（`actions/claude/memory.rs`）照原位置寫，只碰清單列得出來的。

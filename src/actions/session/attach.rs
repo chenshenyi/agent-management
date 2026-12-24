@@ -22,7 +22,8 @@ use crate::actions::Context;
 use crate::actions::conversation::modes;
 use crate::actions::session::SESSION_ENV;
 use crate::model::session::claude;
-use crate::model::session::{Exit, Mode, marks};
+use crate::model::session::queue::Queued;
+use crate::model::session::{Exit, Mode, Session, marks};
 use crate::system::claude::supports;
 use am_chat::transcripts;
 use am_chat::turns::{self, Ending};
@@ -171,10 +172,41 @@ fn access_denied(directory: &Path) -> String {
     )
 }
 
-/// 對話現在停在哪裡
-fn ending(context: &Context, id: &str) -> Ending {
+/// 帶給 claude 的第一句話
+enum Task {
+    Nothing,
+    /// 排隊中的那一則與全文
+    Queued(Queued, String),
+    /// 請它再試一次剛才被拒絕的動作；是程式產生的，不進佇列
+    Retry(String),
+}
+
+impl Task {
+    fn text(&self) -> Option<&str> {
+        match self {
+            Self::Nothing => None,
+            Self::Queued(_, text) | Self::Retry(text) => Some(text),
+        }
+    }
+}
+
+/// 這次要帶什麼。背景執行被拒絕了動作、設定又是到終端機確認（`retrying`）時先處理那個，
+/// 提醒留到那句進了對話才消失；其他的接手就是要來確認的，提醒到此為止
+fn task(context: &Context, id: &str, retrying: bool, carried: Option<(Queued, String)>) -> Outcome<Task> {
+    if let Some(exit) = context.store.exit(id)?.filter(|one| !one.denied.is_empty()) {
+        if retrying {
+            return Ok(Task::Retry(super::queue::retry(&exit.denied)));
+        }
+        context.store.save_exit(id, &Exit { denied: Vec::new(), ..exit })?;
+    }
+    Ok(carried.map_or(Task::Nothing, |(message, text)| Task::Queued(message, text)))
+}
+
+/// 對話現在停在哪裡，與使用者說過幾次 `text`
+fn progress(context: &Context, id: &str, text: Option<&str>) -> (Ending, usize) {
     let config = claude::config_directory(&context.local.home);
-    transcripts::find_file(&config, id).map_or_default(|path| turns::ending(&path))
+    transcripts::find_file(&config, id)
+        .map_or_default(|path| (turns::ending(&path), text.map_or(0, |text| turns::asked(&path, text))))
 }
 
 /// 關掉 macOS「終端機」的那個視窗；別的終端機 App 照它自己的設定
@@ -200,22 +232,18 @@ pub fn run(context: &Context, id: &str) -> Outcome {
     let target = session.clone();
     let read = move || reach(&target.directory).map(|()| modes::launch(&reading, &target));
     let Some(config) = signals.patiently(read, NOTICE, || say(WAITING.tr()))? else {
-        // 還沒開始就不用了：任務與佇列都照舊
+        // 還沒開始就不用了：排著的都照舊
         if signals.wanted.load(Ordering::Relaxed) {
             close_window();
         }
         return Ok(());
     };
     let config = &config.map_err(|denied| Problem::Refused(access_denied(&denied)))?;
-    super::queue::pause(context, &session)?;
-    // 接手就是要來確認的，之前被拒絕的提醒到此為止
-    if let Some(exit) = context.store.exit(&session.id)?.filter(|one| !one.denied.is_empty()) {
-        context.store.save_exit(&session.id, &Exit { denied: Vec::new(), ..exit })?;
-    }
+    let carried = super::queue::take_over(context, &session)?;
+    let task = task(context, &session.id, config.when_denied == "terminal", carried)?;
     let exists = claude::conversation_exists(&context.local.home, &session.id);
-    let prompt = context.store.pending(&session.id);
     let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
-    let before = ending(context, &session.id);
+    let before = progress(context, &session.id, task.text());
     let mut command = paths::command(&config.program);
     // 外掛旗標要在 `--` 之前
     super::launch_extras(&mut command, context, &config.program);
@@ -225,7 +253,7 @@ pub fn run(context: &Context, id: &str) -> Outcome {
             &session.id,
             exists,
             session.permission_mode.as_deref(),
-            prompt.as_deref(),
+            task.text(),
             stable,
         ))
         .current_dir(&session.directory)
@@ -235,27 +263,33 @@ pub fn run(context: &Context, id: &str) -> Outcome {
         .spawn()
         .map_err(|error| Problem::Fatal(trf!("Could not run {program}: {error}", program = config.program, error)))?;
     let ended = signals.wait(&mut child);
-    // 對話沒建起來（例：信任提示選了離開）就留著，下次開啟再帶一次
-    if claude::conversation_exists(&context.local.home, &session.id) {
-        context.store.set_pending(&session.id, None)?;
-    } else if prompt.is_some() && !signals.asked() {
-        // Claude Code 只叫人再跑一次 claude，那樣就離開這個 session 了
-        say(tr(
-            "The task was not sent, because Claude Code closed before the conversation started. It is kept: open this session in a terminal from Agent Management again and it is sent. If you were asked whether to trust the folder, choose Yes; the option selected at first is No.",
-        ));
-    }
-    // 只是打開看看就維持原本的結果；做了事就以終端機裡的為準
-    let after = ending(context, &session.id);
-    if after.activity != before.activity {
-        let exit = Exit { code: Some(0), cut: after.unfinished, ..Exit::default() };
-        context.store.save_exit(&session.id, &exit)?;
-    }
-    // 結果是在終端機裡看著出來的
-    marks::mark_seen(&context.store, &session.id)?;
+    settle(context, &session, &task, before, signals.asked())?;
     if signals.wanted.load(Ordering::Relaxed) {
         close_window();
     }
     ended.map(drop)
+}
+
+/// claude 結束之後：帶去的那句進了對話才從佇列拿掉，並記下停在哪裡
+fn settle(context: &Context, session: &Session, task: &Task, before: (Ending, usize), asked: bool) -> Outcome {
+    let (after, times) = progress(context, &session.id, task.text());
+    if let Task::Queued(sent, _) = task {
+        if times > before.1 {
+            super::queue::delivered(context, session, sent)?;
+        } else if !asked {
+            // Claude Code 只叫人再跑一次 claude，那樣就離開這個 session 了
+            say(tr(
+                "The task was not sent, because Claude Code closed before taking it. It is still in the queued messages of this session in Agent Management: send or remove it there, or open this session in a terminal again and it is sent. If you were asked whether to trust the folder, choose Yes; the option selected at first is No.",
+            ));
+        }
+    }
+    // 只是打開看看就維持原本的結果；做了事就以終端機裡的為準
+    if after.activity != before.0.activity {
+        let exit = Exit { code: Some(0), cut: after.unfinished, ..Exit::default() };
+        context.store.save_exit(&session.id, &exit)?;
+    }
+    // 結果是在終端機裡看著出來的
+    marks::mark_seen(&context.store, &session.id)
 }
 
 #[cfg(test)]

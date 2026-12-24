@@ -1,7 +1,7 @@
 //! 對話分頁：一問一頁。紀錄只讀新增的部分；目前看第幾頁記在這裡。
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::slice;
 use std::sync::{Arc, Mutex};
@@ -21,7 +21,7 @@ use crate::model::session::State;
 use crate::model::session::store::PROMPT;
 use am_chat::goal::Goal;
 use am_chat::transcripts;
-use am_chat::turns::{Log, Turn};
+use am_chat::turns::{self, Log, Turn};
 use am_core::locale::tr;
 
 /// 一頁最多顯示幾個字的回覆
@@ -36,7 +36,11 @@ struct Held {
     /// 畫面上有幾頁（含還沒寫進紀錄的那一問）
     total: usize,
     /// 彈窗的清單：問題變了才重做，不必每秒複製全部的訊息
-    entries: Option<(Key, Arc<[Entry]>)>,
+    entries: Option<(Key, Arc<[TurnEntry]>)>,
+    /// 紀錄檔的位置：找它要看過每個專案的資料夾，找到就記著
+    file: Option<PathBuf>,
+    /// 可以選的輸出風格；要讀每個檔案的開頭，換了 session 才重讀
+    styles: Option<Vec<String>>,
     /// 選到這個 session 時要停在第幾問（從搜尋跳過來的）
     wanted: Option<(String, usize)>,
 }
@@ -54,7 +58,7 @@ pub struct Page {
     /// 分頁停用時只有最後一則回覆
     pub paged: bool,
     /// 從最新往回
-    pub entries: Arc<[Entry]>,
+    pub entries: Arc<[TurnEntry]>,
     pub index: usize,
     pub question: String,
     pub replies: Vec<String>,
@@ -67,24 +71,16 @@ pub struct Page {
 /// 清單要不要重做的依據：問題的數量與最後一問
 type Key = (usize, String);
 
-/// 彈窗裡的一列：第幾問、送出的時間與完整的訊息
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Entry {
-    pub number: usize,
-    pub time: String,
-    pub text: String,
-}
-
-/// 從最新往回的清單；`number` 是它在對話裡的第幾問（從 1 起）
-fn entries(turns: &[&Turn]) -> Vec<Entry> {
+/// 彈窗的清單，從最新往回；`number` 是它在對話裡的第幾問（從 1 起）
+fn entries(turns: &[&Turn]) -> Vec<TurnEntry> {
     let time = |turn: &Turn| {
         let at = turn.at.parse::<Timestamp>();
         at.map_or_default(|at| at.to_zoned_datetime(TimeZone::system()).strftime("%m-%d %H:%M").to_string())
     };
-    let rows = turns.iter().enumerate().map(|(row, turn)| Entry {
-        number: row.saturating_add(1),
-        time: time(turn),
-        text: turn.question.clone(),
+    let rows = turns.iter().enumerate().map(|(row, turn)| TurnEntry {
+        number: i32::try_from(row.saturating_add(1)).unwrap_or(i32::MAX),
+        time: time(turn).into(),
+        text: turn.question.as_str().into(),
     });
     rows.rev().collect()
 }
@@ -106,24 +102,29 @@ fn limited(replies: &[String]) -> Vec<String> {
     shown
 }
 
-/// 執行中、但 claude 還沒寫進紀錄的那一問
+/// 交給背景執行、但 claude 沒寫進紀錄的那一問：還沒寫，或還沒寫就失敗、被停掉了
 fn pending(context: &Context, session: &str, state: State, last: Option<&Turn>) -> Option<Turn> {
-    let working = matches!(state, State::Running | State::Asking | State::WaitingLimit | State::NeedsApproval);
-    let prompt = working.then(|| fs::read_to_string(context.store.data_directory(session).join(PROMPT)).ok())??;
+    let sent = match state {
+        State::Running | State::Asking | State::WaitingLimit | State::NeedsApproval | State::Failed => true,
+        // 在終端機裡被切斷的話，最後一問是在那裡說的，記著的是更早的那句
+        State::Interrupted => !context.store.exit(session).ok().flatten().is_some_and(|one| one.cut),
+        State::Planned | State::InTerminal | State::Done | State::Idle => false,
+    };
+    let prompt = sent.then(|| fs::read_to_string(context.store.data_directory(session).join(PROMPT)).ok())??;
     let question = prompt.trim();
-    let known = last.is_some_and(|turn| turn.question == question);
+    let known = last.is_some_and(|turn| turns::same(&turn.question, question));
     (!known && !question.is_empty()).then(|| Turn { question: question.to_owned(), ..Turn::default() })
 }
 
 /// 問題的數量或最後一問變了才重做
-fn cached(cache: &mut Option<(Key, Arc<[Entry]>)>, all: &[&Turn]) -> Arc<[Entry]> {
+fn cached(cache: &mut Option<(Key, Arc<[TurnEntry]>)>, all: &[&Turn]) -> Arc<[TurnEntry]> {
     let key = (all.len(), all.last().map_or_default(|turn| turn.question.clone()));
     if let Some((seen, found)) = cache
         && *seen == key
     {
         return Arc::clone(found);
     }
-    let found: Arc<[Entry]> = entries(all).into();
+    let found: Arc<[TurnEntry]> = entries(all).into();
     *cache = Some((key, Arc::clone(&found)));
     found
 }
@@ -140,7 +141,9 @@ impl Conversations {
         if jumped {
             held.chosen = held.wanted.take().map(|(_, page)| page);
         }
-        if let Some(file) = transcripts::find_file(config, session) {
+        let known = held.file.take().filter(|file| file.is_file());
+        held.file = known.or_else(|| transcripts::find_file(config, session));
+        if let Some(file) = held.file.clone() {
             held.log.refresh(&file);
         }
         let Held { log, chosen, entries: cache, total: shown_total, .. } = &mut *held;
@@ -175,6 +178,11 @@ impl Conversations {
         page
     }
 
+    /// 目前這個 session 可以選的輸出風格（`page` 之後才問）
+    pub fn styles(&self, read: impl FnOnce() -> Vec<String>) -> Vec<String> {
+        self.held.lock().map_or_default(|mut held| held.styles.get_or_insert_with(read).clone())
+    }
+
     /// 正在看的那一頁的全部回覆（畫面上太長會截掉）
     pub fn reply(&self) -> String {
         self.held.lock().map_or_default(|held| {
@@ -203,12 +211,7 @@ impl Conversations {
 /// 放上分頁列與問題（回覆由 `reply` 排版）
 pub fn show(window: &AppWindow, page: &Page) {
     let conversation = window.global::<Conversation<'_>>();
-    let rows = page.entries.iter().map(|one| TurnEntry {
-        number: i32::try_from(one.number).unwrap_or_default(),
-        time: one.time.as_str().into(),
-        text: one.text.as_str().into(),
-    });
-    sync(&conversation.get_entries(), rows.collect(), PartialEq::eq, |model| conversation.set_entries(model));
+    sync(&conversation.get_entries(), page.entries.to_vec(), PartialEq::eq, |model| conversation.set_entries(model));
     conversation.set_paged(page.paged);
     conversation.set_current(i32::try_from(page.index).unwrap_or_default());
     conversation.set_question(page.question.as_str().into());
@@ -240,9 +243,39 @@ pub fn jump(gui: &Gui, page: Option<usize>) {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use am_chat::turns::Turn;
 
-    use super::entries;
+    use super::{entries, pending};
+    use crate::actions::Context;
+    use crate::model::session::store::PROMPT;
+    use crate::model::session::{Exit, State};
+
+    #[test]
+    fn a_message_that_never_reached_claude_is_still_shown() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        for folder in [context.store.data_directory("one"), context.store.state_directory("one")] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        fs::write(context.store.data_directory("one").join(PROMPT), "/compact  names\n").unwrap();
+        let shown = |last: Option<&str>| {
+            let last = last.map(|text| Turn { question: text.to_owned(), ..Turn::default() });
+            let state = context.store.state("one").unwrap();
+            (state, pending(&context, "one", state, last.as_ref()).map(|turn| turn.question))
+        };
+        let words = Some("/compact  names".to_owned());
+        assert_eq!(shown(Some("earlier")), (State::Interrupted, words.clone()));
+        let exit = Exit { code: Some(1), ..Exit::default() };
+        context.store.save_exit("one", &exit).unwrap();
+        assert_eq!(shown(None), (State::Failed, words));
+        assert_eq!(shown(Some("/compact names")), (State::Failed, None), "已經在對話裡");
+        context.store.save_exit("one", &Exit { cut: true, ..Exit::default() }).unwrap();
+        assert_eq!(shown(Some("said in the terminal")), (State::Interrupted, None));
+        context.store.save_exit("one", &Exit { code: Some(0), ..Exit::default() }).unwrap();
+        assert_eq!(shown(Some("earlier")), (State::Done, None));
+    }
 
     #[test]
     fn the_list_runs_from_the_newest_back_and_keeps_each_number() {
@@ -250,7 +283,7 @@ mod tests {
         let turns = [turn("Mon"), turn("二\n第二行"), turn("Wed")];
         let all: Vec<&Turn> = turns.iter().collect();
         let found = entries(&all);
-        let shown: Vec<(usize, &str)> = found.iter().map(|one| (one.number, one.text.as_str())).collect();
+        let shown: Vec<(i32, &str)> = found.iter().map(|one| (one.number, one.text.as_str())).collect();
         assert_eq!(shown, [(3, "Wed"), (2, "二\n第二行"), (1, "Mon")]);
     }
 }

@@ -7,7 +7,7 @@ use clap::ValueEnum;
 use crate::actions::{Context, session};
 use crate::model::session::Receiver;
 use am_chat::quote::fenced;
-use am_core::locale::{tr, tr_in};
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_forge::Forge;
@@ -80,13 +80,10 @@ pub fn send(
             comments(&request, &found)
         }
     };
-    let Some(id) = to else {
-        return session::deliver(context, directory, &request, &text, Receiver::Top);
-    };
-    let found = context.store.find(id)?;
-    let queued = session::dispatch(context, &found, &text, &[])? == session::Launch::Queued;
-    let note = if queued { tr(" (the agent is still running, queued behind it)") } else { "" };
-    Ok(trf!("{opened} session “{title}”{note}", opened = tr_in("quick", "Sent to"), title = found.title, note))
+    match to {
+        Some(id) => session::deliver_to(context, &context.store.find(id)?, &text),
+        None => session::deliver(context, directory, &request, &text, Receiver::Top),
+    }
 }
 
 #[cfg(test)]

@@ -10,7 +10,7 @@ use crate::actions::config;
 use crate::actions::conversation::modes::{self, Change};
 use crate::actions::conversation::plan;
 use crate::actions::session::approval::Verdict;
-use crate::actions::session::queue::Chosen;
+use crate::actions::session::queue::{Chosen, Listing};
 use crate::actions::session::{Launch, approval, attach, carry};
 use crate::actions::session::{open as terminal, past, run as headless};
 use crate::actions::{Context, commands, session};
@@ -19,7 +19,6 @@ use crate::cli::output::Output;
 use crate::model::session::Session;
 use crate::model::session::State;
 use crate::model::session::claude;
-use crate::model::session::queue as pending;
 use crate::system::clock;
 use am_chat::transcripts;
 use am_chat::turns::Log;
@@ -140,15 +139,21 @@ pub fn queue(context: &Context, output: Output, id: &str, change: QueueChange) -
     if change.run {
         session::queue::resume(context, &found)?;
     }
-    let queued = pending::load(&context.store, &found.id)?;
-    let held = pending::held(&context.store, &found.id);
-    let note =
-        held.then(|| tr("On hold since you took over in a terminal; `--run` sends them in this order").to_owned());
+    let Listing { queued, held, carried } = session::queue::listing(context, &found)?;
+    let note = if carried && context.store.state(&found.id)? == State::InTerminal {
+        Some(tr(
+            "The terminal was given one of the queued messages. It leaves this list once it is in the conversation.",
+        ))
+    } else {
+        held.then(|| {
+            tr("On hold because you took over in a terminal, or the terminal did not take the first one; `--run` sends them in this order")
+        })
+    };
     let lines: Vec<String> = queued
         .iter()
         .enumerate()
         .map(|(index, one)| format!("{}  {}", index.saturating_add(1), one.prompt.lines().next().unwrap_or_default()))
-        .chain(note)
+        .chain(note.map(str::to_owned))
         .collect();
     output.emit(&json!({ "id": found.id, "queued": queued, "held": held }), &lines);
     Ok(())
@@ -207,7 +212,7 @@ pub fn show(context: &Context, output: Output, args: &Show) -> Outcome {
         State::NeedsApproval => context.store.approval_notice(&found.id),
         State::Asking => approval::pending(context, &found.id)
             .map_or_default(|ask| trf!("Waiting for your permission: {text}", text = ask.text())),
-        State::Planned => plan::waiting(context, &found.id).unwrap_or_default(),
+        State::Planned => plan::waiting(context, &found.id, state).unwrap_or_default(),
         State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => String::new(),
     };
     // 結果就是對話裡最後一則 AI 回覆（讀 Claude Code 存在磁碟上的對話紀錄）

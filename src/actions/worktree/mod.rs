@@ -9,8 +9,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
 
+use super::remark::ai;
 use super::{Context, session};
-use crate::model::background::State;
 use crate::model::session::Session;
 use crate::model::workspace::scan::{self, Kind, Node};
 use crate::model::workspace::tree::{self, Snapshot};
@@ -307,11 +307,20 @@ fn nested(context: &Context, repository: &Path, path: &Path, scanned: &Snapshot)
 
 /// 移除 worktree 與開在裡面的 session，分支保留。`apply` 為假時只預覽
 pub fn remove(context: &Context, path: &Path, apply: bool, force: bool) -> Outcome<Removal> {
-    remove_known(context, path, &snapshot(context)?, apply, force)
+    remove_known(context, path, (&snapshot(context)?, &context.store.list()?), apply, force)
 }
 
-/// 同上；`known` 是剛掃描過的，一次處理好幾個時不必每個都重新掃
-fn remove_known(context: &Context, path: &Path, known: &Snapshot, apply: bool, force: bool) -> Outcome<Removal> {
+/// 剛掃描過的，與全部的 session
+type Known<'read> = (&'read Snapshot, &'read [Session]);
+
+/// 同上；給讀好的，一次看好幾個時不必每個都重讀。真的要移除（`apply`）時 session 要剛讀的：可能剛開了一個
+fn remove_known(
+    context: &Context,
+    path: &Path,
+    (known, sessions): Known<'_>,
+    apply: bool,
+    force: bool,
+) -> Outcome<Removal> {
     let path = canonical(path)?;
     let repository = main_checkout(&path)?;
     if repository == path {
@@ -339,16 +348,20 @@ fn remove_known(context: &Context, path: &Path, known: &Snapshot, apply: bool, f
             list
         )));
     }
-    let inside: Vec<Session> =
-        context.store.list()?.into_iter().filter(|session| session.directory.starts_with(&path)).collect();
+    let inside: Vec<&Session> = sessions.iter().filter(|session| session.directory.starts_with(&path)).collect();
     for one in &inside {
         if context.store.holder(&one.id)?.is_some() {
             return Err(Problem::Refused(trf!("Session “{title}” is still using this worktree", title = one.title)));
         }
     }
-    if prepare::latest(context, &path).is_some_and(|run| run.state == State::Running) {
+    if prepare::running(context, &path) {
         return Err(Problem::Refused(
             tr("The setup command is still running in this worktree; wait for it or stop it first").to_owned(),
+        ));
+    }
+    if ai::running(context, &path) {
+        return Err(Problem::Refused(
+            tr("An AI review is still running in this worktree; wait for it or stop it first").to_owned(),
         ));
     }
     let leftovers = am_git::leftovers(&path)?;
@@ -371,6 +384,7 @@ fn remove_known(context: &Context, path: &Path, known: &Snapshot, apply: bool, f
             Ok(())
         })?;
         prepare::forget(context, &path)?;
+        ai::forget(context, &path)?;
     }
     Ok(Removal { lines, dirty })
 }

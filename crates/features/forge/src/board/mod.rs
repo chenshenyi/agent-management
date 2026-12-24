@@ -11,7 +11,7 @@ use am_git::remote;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::Forge;
+use crate::{Forge, MrState};
 use am_core::locale::tr;
 use am_core::trf;
 use feedback::{Check, Comment};
@@ -30,6 +30,22 @@ pub struct Entry {
     pub note: String,
     /// 語意色：`success`、`accent`、`danger`、`warning`、`muted`；空的是一般
     pub tone: &'static str,
+}
+
+impl Entry {
+    /// 標上 MR 的狀態
+    fn marked(self, state: MrState) -> Self {
+        Self { note: state.label().to_owned(), tone: state.tone(), ..self }
+    }
+
+    /// 開啟中清單的一列：一般的寫作者，草稿等寫狀態
+    fn listed(self, state: MrState, author: String) -> Self {
+        match state {
+            MrState::Open if author.is_empty() => Self { tone: "", ..self.marked(state) },
+            MrState::Open => Self { note: author, ..self },
+            _ => self.marked(state),
+        }
+    }
 }
 
 /// 目前分支那個 MR 的一項狀況（檢查、review…）

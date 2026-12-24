@@ -11,6 +11,7 @@ import { ShortcutsSection } from "shortcuts.slint";
 import { AllowedSection } from "claude/allowed.slint";
 import { ClaudeSection } from "claude/manage.slint";
 import { LayersNote, LayersTable } from "layers.slint";
+import { Features } from "../features.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, Icon } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
@@ -158,7 +159,7 @@ export component SettingsPage inherits Rectangle {
                         text: @tr("Existing worktrees");
                         vertical-alignment: center;
                     }
-                    ActionButton {
+                    if Features.worktree-clean: ActionButton {
                         text: @tr("Clean up…");
                         enabled: Settings.worktrees.length > 0;
                         clicked => { Settings.clean-worktrees(); }

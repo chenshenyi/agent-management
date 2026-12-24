@@ -13,8 +13,9 @@ use am_highlight::files::{self, FileType, Found};
 use am_market::external::{Extension, Level};
 
 use super::depends::LANGUAGE_FILE;
+use super::family::official;
 use super::install::{Consent, install};
-use super::market::{OFFICIAL, Preview, definition, listed, preview};
+use super::market::{Preview, definition, listed, preview};
 use super::store::{Installed, home, installed, marketplaces};
 use super::{Kind, uninstall};
 use crate::actions::Context;
@@ -65,7 +66,7 @@ pub fn scan(context: &Context) -> Outcome<Found> {
 /// 各市集還沒裝的語言 plugin，本程式自己的市集在前；讀不了的略過。同名的只取第一個
 fn offers(context: &Context, all: &[Installed]) -> Outcome<Vec<(Preview, Definition)>> {
     let mut markets = marketplaces(context)?;
-    markets.sort_by_key(|one| one.name != OFFICIAL);
+    markets.sort_by_key(|one| !official(one));
     let mut seen: BTreeSet<String> = all.iter().map(|one| one.manifest.name.clone()).collect();
     let mut found = Vec::new();
     for market in markets {

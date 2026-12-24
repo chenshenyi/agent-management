@@ -24,17 +24,17 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 開 session | `new [任務] --dir <資料夾> [--title] [--terminal] [--attach <檔案>…]` | `{id, directory, launch}` |
 | session 頁 | `list`、`show <id>`、`show <id> --turns｜--turn <N>`（每一問與回覆：`[{turn, at, question, replies}]`） | `{id, title, state, directory, created_at}`；`show` 另有 `last_reply`（對話裡最後一則 AI 回覆）、`log` |
 | 回答背景執行的權限確認（session 頁的確認卡片；`--always` 是「這個資料夾以後都允許」，不寫規則就用建議的） | `approve <id> [--always [規則]]`、`deny <id>`（Claude Code 裡執行的指令不能用） | |
-| 設定的「可以直接做的事」：列出、加、刪規則 | `allowed list`、`allowed add <規則> [--dir]`（Claude Code 裡執行的指令不能用）、`allowed rm <規則> [--dir]` | `{<資料夾>: [規則]}` |
+| 設定的「可以直接做的事」（`allowed` extension）：列出、加、刪規則 | `allowed list`、`allowed add <規則> [--dir]`（Claude Code 裡執行的指令不能用）、`allowed rm <規則> [--dir]` | `{<資料夾>: [規則]}` |
 | 只規劃時寫好的計畫，與「照這個做」 | `plan <id>`、`plan <id> --approve`（後者在 Claude Code 裡不能用） | 計畫全文；`--approve` 是 `{id, launch}` |
 | 回覆 | `send <id> <任務> [--attach <檔案>…]` | `{id, launch}`；附件以絕對路徑接在任務後面 |
 | 送出時加的完成條件、目標卡片與「放棄目標」（`goal` extension） | `goal <id>`、`goal <id> <條件> [--message <先送的訊息>]`、`goal <id> --clear`（執行中會先停） | `{condition, rounds, met, reason}` 或 null；設定是 `{id, launch}` |
 | 旁問（`aside` extension；用一次額度） | `aside <id> <問題>` | 答案的文字 |
-| session 右鍵「分支對話…」 | `branch <id> [--title <標題>] [--worktree <分支>]` | `{id, title, directory}` |
+| session 右鍵「分支對話…」（`branch` extension） | `branch <id> [--title <標題>] [--worktree <分支>]` | `{id, title, directory}` |
 | 執行中送出的訊息排隊：編輯、拿掉或合併幾則、換順序（省略 `--before` 是移到最後）、照這個順序接著送（在終端機接手後暫停的也是用它放行） | `queue <id> [--edit <n> --text <文字>] [--remove <n,…>] [--merge <n,…>] [--move <n,…> [--before <n>]] [--run]` | `{id, queued: [{prompt, attachments}], held}`（`held` 是暫停中） |
 | 排隊清單展開、收成一行 | `ui queue [--collapse]` | |
 | 在終端機查看／停止（開在終端機的也能結束，等於「結束終端機，在這裡接手」）／移除（連同快照） | `open <id> [--stop]`、`stop <id>`、`rm <id>` | |
 | 點背景任務的一列，在中間欄看它的內容 | `tasks <id> <任務>`；`ui task <任務>` 在視窗打開選到的 session 的那一個 | `{id, kind, description, state, doing, instructions, content, cut}`（`state` 是 `running`、`succeeded`、`failed`、`stopped`、`gone`＝不在跑了但沒寫結果；`instructions`、`content` 找不到時是 null；`cut` 是只有結尾） |
-| session 頁的「背景 N 個」（側欄的 `+N`） | `tasks <id>`；`ui tasks [--collapse]` 展開、收成一行 | `[{id, kind, description, doing, started}]`（`kind` 是 `command`、`agent`；`started` 是 Unix 秒） |
+| session 頁的「背景 N 個」（側欄的 `+N`；`tasks` extension） | `tasks <id>`；`ui tasks [--collapse]` 展開、收成一行 | `[{id, kind, description, doing, started}]`（`kind` 是 `command`、`agent`；`started` 是 Unix 秒） |
 | 輸入框旁的 context 用量；點開看各類占多少 | `context <id> [--details]`；`ui context` 打開對話框 | `{used, window, percent}`（`window`、`percent` 可能是 null）；`--details` 是 `{model, used, window, categories: [{name, tokens}]}` |
 | context 對話框的「壓縮」（用一次額度） | `compact <id> [要保留什麼]` | `{id, launch}` |
 | session 右鍵「把對話存成 Markdown…」；訊息、回覆與程式碼區塊的複製鈕（命令列用 `show <id>` 取得回覆） | `export <id> [--output <新檔案>]` | markdown 全文；`--output` 是存好的路徑 |
@@ -45,7 +45,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 快照旁的「還原到這則訊息之前」：不帶 `--apply` 只列出會變的檔案 | `restore <id> <number> [--apply]` | `{title, files: [{path, change}], restored}`（`change` 是 `changed`、`returned`、`deleted`） |
 | 這個 session 自己的模型、effort、權限模式與輸出風格（輸入區的模型標籤；空字串清掉、改回設定；不帶旗標只列出；Claude Code 裡執行的指令不能改 `--mode`） | `options <id> [--model <名稱>] [--effort <等級>] [--mode <權限模式>] [--style <輸出風格>]` | `{id, model, effort, mode, own_model, own_effort, own_mode, style}` |
 | 新增 worktree | `worktree add <repo> <分支> [--base] [--parent]` | `{path, notes}`（`notes` 是準備步驟沒做到的事） |
-| 設定「Worktree」分頁的「清理」：列出已合併、沒有未 commit 改動、一段時間沒動過的，移除選到的 | `worktree clean [--days <n>] [--dir <資料夾>]`、`worktree clean <路徑>… --apply` | `[{path, branch, into, active, lines}]`；移除是 `{removed, problems}`，有沒移除成功的結束碼 3 |
+| 設定「Worktree」分頁的「清理」（`worktree-clean` extension）：列出已合併、沒有未 commit 改動、一段時間沒動過的，移除選到的 | `worktree clean [--days <n>] [--dir <資料夾>]`、`worktree clean <路徑>… --apply` | `[{path, branch, into, active, lines}]`；移除是 `{removed, problems}`，有沒移除成功的結束碼 3 |
 | worktree 頁的準備步驟：看指令跑得怎麼樣、再跑一次、停止 | `worktree setup <路徑> [--run｜--stop]` | `{state, log, notes}`；沒跑過時 `state` 是 `null` |
 | 「掛在」；在側欄拖曳 worktree 換位置 | `worktree parent <worktree> [--under <worktree｜repo>｜--before <worktree>｜--after <worktree>]`（都不帶是回到自己的 repo） | |
 | 移除 worktree | `worktree rm <路徑> [--apply] [--force]` | `{lines, dirty, applied}` |
@@ -110,7 +110,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 「重新啟動」（改了要重開才生效的 extension 之後） | `ui restart` | |
 | 一個 extension 的頁面 | `extension show <id>` | 同上的一筆 |
 | 移除、加回（清單上勾幾個一起移除；內建的加回是「可安裝」裡的「安裝」） | `extension disable <id>…`、`extension enable <id>…`（移除的功能，它的命令結束碼 3） | |
-| 市集：加入、清單、更新、改位置（搬家之後）、移除 | `extension marketplace add <來源>｜list｜update <名稱>｜move <名稱> <新來源>｜remove <名稱>` | `list`：`[{name, url, gone, plugins: [{name, source, description}]}]` |
+| 市集：加入、清單、更新、改位置（搬家之後）、移除 | `extension marketplace add <來源>｜list｜update <名稱>｜move <名稱> <新來源>｜remove <名稱>` | `list`：`[{name, url, from, gone, plugins: [{name, source, description}]}]` |
 | 安裝（先顯示來源與 commit） | `extension install <名稱>@<市集> [--yes] [--grant <權限>] [--trust]`（沒帶 `--yes` 只顯示，結束碼 3） | `{manifest, marketplace, url, commit, lines}` |
 | 解除安裝（語法上色頁勾幾個一起做） | `extension uninstall <名稱>…` | |
 | 語法上色頁的「掃描檔案」：匯入的資料夾用到哪些語言，一次安裝或解除安裝（勾掉的用 `--keep`） | `extension scan [--install] [--uninstall] [--keep <名稱>]…`；讓視窗打開結果頁是 `ui scan-languages` | `{missing, unsupported, unused, disabled, sources, incomplete}` |

@@ -159,6 +159,7 @@ fn accept(gui: &Gui) {
             return;
         };
         if check(&window, outcome).is_some() {
+            done.completion.forget();
             close(&window);
             if let Some(pending) = take(done) {
                 (pending.go)(done);

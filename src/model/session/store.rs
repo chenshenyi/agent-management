@@ -6,7 +6,8 @@ use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::SystemTime;
+use std::thread;
+use std::time::{Duration, SystemTime};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -35,8 +36,17 @@ pub const LOG: &str = "run.log";
 pub const OUTPUT: &str = "run.json";
 pub const PROMPT: &str = "prompt.txt";
 const LOG_TAIL_LINES: usize = 20;
+/// 找最後幾行時最多往回讀多少
+const LOG_TAIL_BYTES: u64 = 64 * 1024;
 
 const LOCK_ATTEMPTS: u32 = 20;
+/// 有人拿著鎖、還沒寫下是誰時等多久
+const HOLDER_ATTEMPTS: u32 = 50;
+const HOLDER_STEP: Duration = Duration::from_millis(10);
+
+fn in_use() -> Problem {
+    Problem::Refused(tr("This session is in use").to_owned())
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct Holder {
@@ -48,7 +58,15 @@ pub struct Holder {
 /// 持有期間其他行程不能使用這個 session
 #[derive(Debug)]
 pub struct Lease {
+    holder: PathBuf,
     _lock: Held,
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        // 放開鎖之前先刪：下一個拿到鎖、還沒寫自己的編號時，別人才不會讀到這個已經結束的行程
+        drop(fs::remove_file(&self.holder));
+    }
 }
 
 /// 一個 session 的檔案分三處放：`data` 是內容與回報，`state` 是執行記錄與鎖，`cache` 是每次啟動重寫的腳本與設定
@@ -186,6 +204,13 @@ impl Store {
 
     /// 以 id 或唯一的 id 開頭找 session
     pub fn find(&self, prefix: &str) -> Outcome<Session> {
+        // 本程式自己開的行程給的都是完整的 id
+        if let Ok(Some(session)) = self.get(prefix)
+            && !prefix.is_empty()
+            && session.id == prefix
+        {
+            return Ok(session);
+        }
         let mut matches = self.list()?.into_iter().filter(|session| session.id.starts_with(prefix));
         match (matches.next(), matches.next()) {
             (Some(session), None) if !prefix.is_empty() => Ok(session),
@@ -196,11 +221,7 @@ impl Store {
 
     /// 執行記錄的最後幾行；`--print` 的記錄只有最後回覆與錯誤訊息
     pub fn log_tail(&self, id: &str) -> String {
-        let bytes = fs::read(self.state_directory(id).join(LOG)).unwrap_or_default();
-        let text = String::from_utf8_lossy(&bytes);
-        let mut lines: Vec<&str> = text.lines().rev().take(LOG_TAIL_LINES).collect();
-        lines.reverse();
-        lines.join("\n")
+        file::tail(&self.state_directory(id).join(LOG), LOG_TAIL_LINES, LOG_TAIL_BYTES).join("\n")
     }
 
     pub fn append_log(&self, id: &str, line: &str) -> Outcome {
@@ -317,38 +338,46 @@ impl Store {
         Ok(())
     }
 
-    fn lock_file(&self, id: &str) -> Outcome<File> {
+    pub fn acquire(&self, id: &str, mode: Mode) -> Outcome<Lease> {
         let directory = self.state_directory(id);
         fs::create_dir_all(&directory).map_err(|error| Problem::io(tr("create"), &directory, &error))?;
         let path = directory.join(LOCK);
-        File::options()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(&path)
-            .map_err(|error| Problem::io(tr("open"), &path, &error))
+        let opened = File::options().create(true).truncate(false).write(true).open(&path);
+        let lock = opened
+            .and_then(|file| Held::acquire(file, LOCK_ATTEMPTS))
+            .map_err(|error| Problem::io(tr("lock"), &path, &error))?
+            .ok_or_else(in_use)?;
+        let lease = Lease { holder: directory.join(HOLDER), _lock: lock };
+        file::write(&lease.holder, &Holder { mode, pid: process::id() })?;
+        Ok(lease)
     }
 
-    pub fn acquire(&self, id: &str, mode: Mode) -> Outcome<Lease> {
-        let failed = |error| Problem::io(tr("lock"), &self.state_directory(id), &error);
-        let lock = Held::acquire(self.lock_file(id)?, LOCK_ATTEMPTS)
-            .map_err(failed)?
-            .ok_or_else(|| Problem::Refused(tr("This session is in use").to_owned()))?;
-        file::write(&self.state_directory(id).join(HOLDER), &Holder { mode, pid: process::id() })?;
-        Ok(Lease { _lock: lock })
+    /// 被強制結束的行程來不及刪掉自己的編號，替它刪；已經有人接著用就不動
+    pub fn clear_holder(&self, id: &str) {
+        drop(self.acquire(id, Mode::Headless));
     }
 
     pub fn holder(&self, id: &str) -> Outcome<Option<Holder>> {
-        // 沒有鎖檔就是沒人用過，查狀態不順便建檔
-        if !self.state_directory(id).join(LOCK).exists() {
-            return Ok(None);
+        let path = self.state_directory(id).join(LOCK);
+        let failed = |error| Problem::io(tr("lock"), &path, &error);
+        // 沒有鎖檔就是沒人用過。每個 session 每秒都查，只讀不建
+        let lock = match File::open(&path) {
+            Ok(lock) => lock,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(failed(error)),
+        };
+        for _ in 0..HOLDER_ATTEMPTS {
+            if !lock::is_held(&lock).map_err(failed)? {
+                return Ok(None);
+            }
+            let found = file::read(&self.state_directory(id).join(HOLDER))?;
+            if found.is_some() {
+                return Ok(found);
+            }
+            // 剛拿到鎖，馬上會寫；不能當成沒人用
+            thread::sleep(HOLDER_STEP);
         }
-        let failed = |error| Problem::io(tr("lock"), &self.state_directory(id), &error);
-        if lock::is_held(&self.lock_file(id)?).map_err(failed)? {
-            file::read(&self.state_directory(id).join(HOLDER))
-        } else {
-            Ok(None)
-        }
+        Err(in_use())
     }
 
     pub fn state(&self, id: &str) -> Outcome<State> {
@@ -370,8 +399,10 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::thread;
+    use std::time::Duration;
 
-    use super::{PROMPT, Store};
+    use super::{HOLDER, PROMPT, Store};
     use crate::model::session::{Mode, Session, State};
 
     #[test]
@@ -433,6 +464,49 @@ mod tests {
         fs::write(old.join("run.lock"), "").unwrap();
         store.migrate().unwrap();
         assert!(old.join("run.lock").exists(), "第二次不再掃");
+    }
+
+    #[test]
+    fn a_new_owner_is_waited_for_and_never_mistaken_for_the_last_one() {
+        let root = tempfile::tempdir().unwrap();
+        let store = Store::new(root.path(), root.path(), root.path());
+        let holder = store.state_directory("one").join(HOLDER);
+        drop(store.acquire("one", Mode::Terminal).unwrap());
+        assert!(!holder.exists(), "放開之後不留上一個行程的編號");
+        // 被強制結束的留下了編號
+        fs::write(&holder, r#"{"mode":"headless","pid":1}"#).unwrap();
+        store.clear_holder("one");
+        assert!(!holder.exists());
+
+        // 拿到鎖、還沒寫下是誰
+        let lease = store.acquire("one", Mode::Terminal).unwrap();
+        let written = fs::read(&holder).unwrap();
+        fs::remove_file(&holder).unwrap();
+        let writing = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(50));
+            fs::write(holder, written).unwrap();
+        });
+        assert_eq!(store.holder("one").unwrap().unwrap().mode, Mode::Terminal);
+        writing.join().unwrap();
+        // 有人在用時不動他的
+        store.clear_holder("one");
+        assert!(store.holder("one").unwrap().is_some());
+        drop(lease);
+        assert!(store.holder("one").unwrap().is_none());
+    }
+
+    #[test]
+    fn a_whole_id_is_found_without_reading_the_others() {
+        let root = tempfile::tempdir().unwrap();
+        let store = Store::new(root.path(), root.path(), root.path());
+        for id in ["ab", "abc", "b"] {
+            store.save(&Session { id: id.to_owned(), ..Session::default() }).unwrap();
+        }
+        assert_eq!(store.find("ab").unwrap().id, "ab", "完整的 id 不算開頭相同");
+        assert_eq!(store.find("abc").unwrap().id, "abc");
+        for unclear in ["", "a", "x", "../sessions/b"] {
+            assert!(store.find(unclear).is_err(), "{unclear}");
+        }
     }
 
     #[test]

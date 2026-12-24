@@ -21,7 +21,7 @@ pub const GROUPS: [Group; 7] = [
     group(
         "agent",
         fixed("Agent"),
-        &[("run", msg("Background runs")), ("allowed", msg("Allowed actions")), ("commit", msg("Commit messages"))],
+        &[("run", msg("Background runs")), (ALLOWED, msg("Allowed actions")), ("commit", msg("Commit messages"))],
     ),
     group(
         "claude-code",
@@ -52,6 +52,7 @@ pub const GROUPS: [Group; 7] = [
 ];
 
 pub const PLUGIN_GROUP: &str = "plugins";
+pub const ALLOWED: &str = "allowed";
 pub const SHORTCUTS: &str = "shortcuts";
 pub const CLAUDE_VERSION: &str = "claude-version";
 pub const CLAUDE_PLUGINS: &str = "claude-plugins";
@@ -60,6 +61,9 @@ pub const MCP: &str = "claude-mcp";
 
 /// 整頁屬於哪個 plugin：它移除時這一頁不列。照設定列的頁面另外看（`plugins::page_used`）
 pub fn page_owner(page: &str) -> Option<&'static str> {
+    if page == ALLOWED {
+        return Some("allowed");
+    }
     [CLAUDE_VERSION, CLAUDE_PLUGINS, SKILLS, MCP].contains(&page).then_some("claude-code")
 }
 
@@ -67,7 +71,7 @@ pub fn page_owner(page: &str) -> Option<&'static str> {
 pub fn is_global(page: &str) -> bool {
     GROUPS.iter().find(|group| group.id == page).map_or_else(
         || {
-            matches!(page, "roots" | "allowed")
+            matches!(page, "roots")
                 || page_owner(page).is_some()
                 || GROUPS.iter().any(|group| group.id == PLUGIN_GROUP && holds(group, page))
         },

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use am_core::file;
+use am_core::id::unique;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::trf;
@@ -102,10 +103,6 @@ impl Todos {
     /// 清單空了就整個拿掉，檔案才不會越積越多
     pub fn items(&mut self, directory: &Path) -> &mut Vec<Item> {
         self.lists.entry(directory.to_path_buf()).or_default()
-    }
-
-    pub fn tidy(&mut self) {
-        self.lists.retain(|_, items| !items.is_empty());
     }
 }
 
@@ -206,48 +203,17 @@ pub fn remove_where(items: &mut Vec<Item>, gone: impl Fn(&Item) -> bool) -> usiz
 ///
 /// 找不到，或開頭對到不只一項。
 pub fn find<'items>(items: &'items mut [Item], prefix: &str) -> Result<&'items mut Item, String> {
-    let mut matching = items.iter_mut().filter(|item| !prefix.is_empty() && item.id.starts_with(prefix));
-    match (matching.next(), matching.next()) {
-        (Some(item), None) => Ok(item),
-        (None, _) => Err(trf!("No to-do {prefix}", prefix)),
-        (Some(_), Some(_)) => Err(trf!("{prefix} matches more than one item; give more of it", prefix)),
+    unique(items, prefix, |item| &item.id, || trf!("No to-do {prefix}", prefix))
+}
+
+impl file::Content for Todos {
+    fn settle(&mut self) {
+        self.version = VERSION;
+        self.lists.retain(|_, items| !items.is_empty());
     }
 }
 
-/// `todos.json`
-#[derive(Debug, Clone)]
-pub struct TodoFile {
-    path: PathBuf,
-    lock: PathBuf,
-}
-
-impl TodoFile {
-    #[must_use]
-    pub const fn new(path: PathBuf, lock: PathBuf) -> Self {
-        Self { path, lock }
-    }
-
-    /// # Errors
-    ///
-    /// 讀不到或解析不了待辦檔。
-    pub fn load(&self) -> Outcome<Todos> {
-        file::load(&self.path)
-    }
-
-    /// 讀、改、寫整段持有鎖，視窗與命令列同時改不會互相蓋掉
-    ///
-    /// # Errors
-    ///
-    /// 上鎖、讀寫待辦檔失敗，或 `change` 回傳錯誤。
-    pub fn update(&self, change: impl FnOnce(&mut Todos) -> Outcome) -> Outcome {
-        file::update(&self.path, &self.lock, |todos: &mut Todos| {
-            change(todos)?;
-            todos.tidy();
-            todos.version = VERSION;
-            Ok(())
-        })
-    }
-}
+pub type TodoFile = file::Stored<Todos>;
 
 #[cfg(test)]
 mod tests {

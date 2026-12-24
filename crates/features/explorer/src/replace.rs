@@ -4,8 +4,8 @@ use std::fs;
 use std::path::Path;
 
 use super::search::{self, Query};
+use am_core::file::replace_here;
 use am_core::locale::tr;
-use am_core::trf;
 
 /// 一個檔案裡會換幾處
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,17 +80,6 @@ pub fn rewritable(path: &Path) -> bool {
     matches!(read(path), Content::Text(_))
 }
 
-/// 先寫旁邊的暫存檔再 rename，權限照原檔
-fn write(path: &Path, content: &str) -> Result<(), String> {
-    let failed = |error| trf!("Could not rewrite {path}: {error}", path = path.display(), error);
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let temporary = path.with_file_name(format!(".{name}.agent-management-replace"));
-    let permissions = fs::metadata(path).map_err(failed)?.permissions();
-    fs::write(&temporary, content).map_err(failed)?;
-    fs::set_permissions(&temporary, permissions).map_err(failed)?;
-    fs::rename(&temporary, path).map_err(failed)
-}
-
 /// `write_files` 為假時只算會換幾處
 ///
 /// # Errors
@@ -102,15 +91,15 @@ pub fn replace(root: &Path, query: &Query, scope: Scope<'_>, write_files: bool) 
     }
     let expression = search::expression(query)?;
     let mut done = Replacement::default();
-    for entry in search::walk(root, query)?.filter_map(Result::ok) {
-        if !entry.file_type().is_some_and(|kind| !kind.is_dir() && !kind.is_symlink()) {
-            continue;
-        }
+    let files = search::walk(root, query)?.filter_map(Result::ok).filter_map(|entry| {
+        entry.file_type().filter(|kind| !kind.is_dir() && !kind.is_symlink())?;
         let relative = entry.path().strip_prefix(root).unwrap_or_else(|_| entry.path()).to_string_lossy().into_owned();
-        if scope.only.is_some_and(|wanted| wanted != relative) {
-            continue;
-        }
-        let text = match read(entry.path()) {
+        Some((entry.into_path(), relative))
+    });
+    let files = files.filter(|(_, relative)| scope.only.is_none_or(|wanted| wanted == relative));
+    // 只要一個檔案時，找到就不再往下走
+    for (path, relative) in files.take(if scope.only.is_some() { 1 } else { usize::MAX }) {
+        let text = match read(&path) {
             Content::Text(text) => text,
             Content::NotUtf8 => {
                 done.skipped.push(relative);
@@ -124,7 +113,7 @@ pub fn replace(root: &Path, query: &Query, scope: Scope<'_>, write_files: bool) 
             continue;
         }
         if write_files {
-            write(entry.path(), &changed)?;
+            replace_here(&path, changed.as_bytes()).map_err(|problem| problem.to_string())?;
         }
         done.files.push(Replaced { path: relative, count });
         if scope.first {
@@ -198,5 +187,10 @@ mod tests {
         assert_eq!(replace(directory.path(), &query, first, true).unwrap().total(), 1);
         assert_eq!(fs::read_to_string(directory.path().join("a")).unwrap(), "y x\nx\n");
         assert_eq!(fs::read_to_string(directory.path().join("b")).unwrap(), "x x\nx\n");
+        // 指定的那一個，不是照順序的第一個
+        let only = Scope { only: Some("b"), first: false };
+        assert_eq!(replace(directory.path(), &query, only, true).unwrap().total(), 3);
+        assert_eq!(fs::read_to_string(directory.path().join("a")).unwrap(), "y x\nx\n");
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2, "暫存檔不留下");
     }
 }

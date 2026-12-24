@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::settings::page_owner;
+use am_core::file;
 use am_core::locale::tr;
 use am_core::lock::{self, Held};
 use am_core::problem::{Outcome, Problem};
@@ -282,8 +283,6 @@ impl Command {
             | Self::Queue(_)
             | Self::Message(_)
             | Self::Advanced(_)
-            | Self::Tasks(_)
-            | Self::Task { .. }
             | Self::Source { .. }
             | Self::Wrap { .. }
             | Self::Display { .. }
@@ -299,6 +298,7 @@ impl Command {
             Self::ScanLanguages => "highlight",
             Self::Pick { .. } => "pick",
             Self::Context => "context",
+            Self::Tasks(_) | Self::Task { .. } => "tasks",
             Self::Usage => "usage",
             Self::Waiting => "attention",
             Self::Turn { .. } => "turns",
@@ -408,27 +408,17 @@ impl Panel {
         if !lock::is_held(&self.lock_file()?).map_err(unlocked)? {
             return Err(Problem::Refused(tr("The window is not open").to_owned()));
         }
-        let queue = self.state.join(QUEUE);
-        let failed = |error| Problem::io(tr("write"), &queue, &error);
-        fs::create_dir_all(&queue).map_err(failed)?;
         // 檔名照時間排，先送的先做
         let name = format!("{}-{}", Timestamp::now().as_nanosecond(), Uuid::new_v4().simple());
-        let bytes = serde_json::to_vec(command).map_err(|error| Problem::io(tr("serialize"), &queue, &error))?;
-        let partial = queue.join(format!("{name}.partial"));
-        fs::write(&partial, bytes).map_err(failed)?;
-        fs::rename(&partial, queue.join(format!("{name}.json"))).map_err(failed)
+        file::write(&self.state.join(QUEUE).join(format!("{name}.json")), command)
     }
 
     pub fn layout(&self) -> Layout {
-        let bytes = fs::read(self.state.join(LAYOUT)).unwrap_or_default();
-        serde_json::from_slice(&bytes).unwrap_or_default()
+        file::load(&self.state.join(LAYOUT)).unwrap_or_default()
     }
 
     pub fn save_layout(&self, layout: &Layout) -> Outcome {
-        let path = self.state.join(LAYOUT);
-        let bytes = serde_json::to_vec(layout).map_err(|error| Problem::io(tr("serialize"), &path, &error))?;
-        fs::create_dir_all(&self.state).map_err(|error| Problem::io(tr("create"), &self.state, &error))?;
-        fs::write(&path, bytes).map_err(|error| Problem::io(tr("write"), &path, &error))
+        file::write(&self.state.join(LAYOUT), layout)
     }
 
     /// 取出排隊中的命令

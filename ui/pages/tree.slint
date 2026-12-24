@@ -51,13 +51,13 @@ component AgentLine inherits Rectangle {
                     root.action(root.agent.quiet ? "unmute" : "mute");
                 }
             }
-            MenuItem {
+            if Features.branch: MenuItem {
                 title: @tr("Branch the conversation…");
                 activated => {
                     root.action("branch");
                 }
             }
-            MenuItem {
+            if Features.export: MenuItem {
                 title: @tr("Save conversation as Markdown…");
                 activated => {
                     root.action("export");

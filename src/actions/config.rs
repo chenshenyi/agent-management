@@ -14,7 +14,8 @@ use crate::model::layers::{self, FOLDER_FILE, Grid, Layer, Resolved, Unknown, re
 use crate::model::lookup::{self, Candidate, Hit};
 use crate::model::plugins;
 use crate::model::settings::SETTINGS;
-use crate::system::config::{Change, Config, apply};
+use crate::system::config::{Change, Config, edit};
+use am_core::file;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -35,35 +36,25 @@ fn store_file(context: &Context) -> PathBuf {
     context.local.data().join("trusted-settings.json")
 }
 
-fn known(context: &Context) -> BTreeMap<PathBuf, String> {
-    let bytes = fs::read(store_file(context)).unwrap_or_default();
-    serde_json::from_slice(&bytes).unwrap_or_default()
+/// 資料夾 → 信任的內容
+type Trusted = BTreeMap<PathBuf, String>;
+
+/// 改信任紀錄。在鎖裡才比對、寫設定檔，記下的就是比對過或自己寫出的那一份
+fn remember(context: &Context, change: impl FnOnce(&mut Trusted) -> Outcome) -> Outcome {
+    file::update(&store_file(context), &context.local.state().join("trusted-settings.lock"), change)
 }
 
-fn remember(context: &Context, directory: &Path, saved: Option<&str>) -> Outcome {
-    let mut all = known(context);
-    match saved {
-        Some(saved) => drop(all.insert(directory.to_path_buf(), saved.to_owned())),
-        None => drop(all.remove(directory)),
-    }
-    let store = store_file(context);
-    let bytes = serde_json::to_vec_pretty(&all).map_err(|error| Problem::io(tr("serialize"), &store, &error))?;
-    fs::create_dir_all(context.local.data()).map_err(|error| Problem::io(tr("create"), &store, &error))?;
-    fs::write(&store, bytes).map_err(|error| Problem::io(tr("write"), &store, &error))
-}
-
-/// 只讀一般檔案而且不大的：clone 來的符號連結可以指向 `/dev/zero` 之類
-fn read_small(file: &Path) -> Option<String> {
-    let found = fs::symlink_metadata(file).ok()?;
-    (found.is_file() && found.len() <= FILE_LIMIT).then(|| fs::read_to_string(file).ok())?
+fn read_small(path: &Path) -> Option<String> {
+    file::read_plain(path, FILE_LIMIT).ok().flatten()
 }
 
 pub fn folder(context: &Context, directory: &Path) -> Folder {
-    match read_small(&directory.join(FOLDER_FILE)) {
-        None => Folder::Missing,
-        Some(saved) if known(context).get(directory) == Some(&saved) => Folder::Trusted(saved),
-        Some(saved) => Folder::Untrusted(saved),
-    }
+    let Some(saved) = read_small(&directory.join(FOLDER_FILE)) else {
+        return Folder::Missing;
+    };
+    // 紀錄讀不懂時當成都沒信任過
+    let trusted: Trusted = file::load(&store_file(context)).unwrap_or_default();
+    if trusted.get(directory) == Some(&saved) { Folder::Trusted(saved) } else { Folder::Untrusted(saved) }
 }
 
 /// linked worktree 的主要 checkout。`top/.git` 是指向主 repo `.git/worktrees/<名稱>` 的檔案，而且那裡的
@@ -169,7 +160,22 @@ pub fn config_for(context: &Context, directory: &Path) -> Config {
     resolved(context, Some(directory)).map_or_else(|_| context.config.clone(), |found| found.config)
 }
 
-fn writable(context: &Context, directory: &Path) -> Outcome<PathBuf> {
+/// 改全域設定檔：從鎖裡讀到的內容算出改動再換上，別的行程剛改的不會不見。
+/// 是符號連結（例：指到 dotfiles）就寫進它指的檔案
+pub fn change_global(context: &Context, changes: impl FnOnce(&str) -> Outcome<Vec<Change>>) -> Outcome {
+    let path = context.local.config_file();
+    let _held = file::hold(&context.local.state().join("config.lock"))?;
+    let text = global_text(context)?;
+    let updated = edit(&text, &changes(&text)?).map_err(|error| Problem::io(tr("edit"), &path, &error))?;
+    file::replace(&path, updated.as_bytes())
+}
+
+pub fn set_global(context: &Context, changes: &[Change]) -> Outcome {
+    change_global(context, |_| Ok(changes.to_vec()))
+}
+
+/// 要寫的位置與信任過的內容（還沒有檔案是空的）
+fn writable(trusted: &Trusted, directory: &Path) -> Outcome<(PathBuf, String)> {
     if !directory.is_dir() {
         return Err(Problem::Refused(trf!("{directory} is not a folder", directory = directory.display())));
     }
@@ -178,12 +184,13 @@ fn writable(context: &Context, directory: &Path) -> Outcome<PathBuf> {
     if fs::symlink_metadata(&file).is_ok_and(|one| one.file_type().is_symlink()) {
         return Err(Problem::Refused(trf!("{file} is a symbolic link; not writing to it", file = file.display())));
     }
-    if matches!(folder(context, directory), Folder::Untrusted(_)) {
+    let text = file::read_plain(&file, FILE_LIMIT)?;
+    if text.as_ref().is_some_and(|text| trusted.get(directory) != Some(text)) {
         return Err(Problem::Refused(
             tr("The settings file of this folder was changed elsewhere; read it and trust it first").to_owned(),
         ));
     }
-    Ok(file)
+    Ok((file, text.unwrap_or_default()))
 }
 
 /// 改某個資料夾的設定；改到一項都不剩時刪掉檔案
@@ -195,33 +202,41 @@ pub fn set(context: &Context, directory: &Path, changes: &[Change]) -> Outcome {
         return Err(Problem::Refused(trf!("{key} can only be set globally", key = change.key)));
     }
     let directory = fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))?;
-    let file = writable(context, &directory)?;
-    apply(&file, changes)?;
-    let saved = fs::read_to_string(&file).map_err(|error| Problem::io(tr("read"), &file, &error))?;
-    let empty = saved
-        .parse::<toml::Table>()
-        .is_ok_and(|table| table.values().all(|one| one.as_table().is_some_and(toml::Table::is_empty)));
-    if empty {
-        fs::remove_file(&file).map_err(|error| Problem::io(tr("delete"), &file, &error))?;
-        return remember(context, &directory, None);
-    }
-    // 本機的設定不進版本控制
-    if directory.join(".git").is_dir() {
-        am_git::exclude_file(&directory, FOLDER_FILE)?;
-    }
-    remember(context, &directory, Some(&saved))
+    remember(context, |trusted| {
+        let (path, before) = writable(trusted, &directory)?;
+        let saved = edit(&before, changes).map_err(|error| Problem::io(tr("edit"), &path, &error))?;
+        let empty = saved
+            .parse::<toml::Table>()
+            .is_ok_and(|table| table.values().all(|one| one.as_table().is_some_and(toml::Table::is_empty)));
+        if empty {
+            trusted.remove(&directory);
+            return file::remove(&path);
+        }
+        // 本機的設定不進版本控制；換檔中途當掉留下的暫存檔也是
+        if directory.join(".git").is_dir() {
+            am_git::exclude_file(&directory, FOLDER_FILE)?;
+            am_git::exclude_file(&directory, &format!(".{FOLDER_FILE}.*.partial"))?;
+        }
+        file::replace_here(&path, saved.as_bytes())?;
+        trusted.insert(directory, saved);
+        Ok(())
+    })
 }
 
 /// 使用者看過內容後，讓這個資料夾的設定檔生效；`seen` 是他看到的內容，之後又改了就不算
 pub fn trust(context: &Context, directory: &Path, seen: &str) -> Outcome {
     let directory = fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))?;
-    let Folder::Untrusted(saved) = folder(context, &directory) else {
-        return Err(Problem::Refused(tr("This folder has no settings file waiting to be trusted").to_owned()));
-    };
-    if saved != seen {
-        return Err(Problem::Refused(tr("The file changed after you read it; please look at it again").to_owned()));
-    }
-    remember(context, &directory, Some(&saved))
+    remember(context, |trusted| {
+        let Some(saved) = read_small(&directory.join(FOLDER_FILE)).filter(|one| trusted.get(&directory) != Some(one))
+        else {
+            return Err(Problem::Refused(tr("This folder has no settings file waiting to be trusted").to_owned()));
+        };
+        if saved != seen {
+            return Err(Problem::Refused(tr("The file changed after you read it; please look at it again").to_owned()));
+        }
+        trusted.insert(directory, saved);
+        Ok(())
+    })
 }
 
 /// 在設定頁裡找分頁、設定與 plugin（移除掉的內建 plugin 不算）；`folder` 只找資料夾能改的
@@ -263,11 +278,14 @@ mod tests {
     use std::os::unix::fs::symlink;
     use std::path::Path;
     use std::process::Command;
+    use std::thread;
 
-    use super::{Folder, config_for, folder, set, trust};
+    use super::{Folder, config_for, folder, set, set_global, trust};
     use crate::actions::Context;
+    use crate::actions::plugins::set_enabled;
     use crate::model::layers::FOLDER_FILE;
-    use crate::system::config::Change;
+    use crate::system::config::{Change, Config};
+    use am_git::changes::status;
 
     fn context(root: &Path) -> Context {
         Context::at(root)
@@ -276,6 +294,10 @@ mod tests {
     fn model(value: Option<&str>) -> Change {
         let values = value.map(|one| vec![one.to_owned()]);
         Change { key: "claude.model".to_owned(), values, list: false }
+    }
+
+    fn app(name: &str) -> Change {
+        Change { key: String::new(), values: Some(vec![name.to_owned()]), list: false }
     }
 
     #[test]
@@ -305,6 +327,48 @@ mod tests {
         assert!(!target.exists());
     }
 
+    /// 每個行程手上的設定都可能是舊的
+    #[test]
+    fn changes_made_at_the_same_time_are_all_kept() {
+        let root = tempfile::tempdir().unwrap();
+        let context = context(root.path());
+        let file = context.local.config_file();
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let real = root.path().join("dotfiles.toml");
+        fs::write(&real, "# mine\n").unwrap();
+        symlink(&real, &file).unwrap();
+        set_enabled(&context, &["todo".to_owned()], false).unwrap();
+        thread::scope(|scope| {
+            for id in ["heavy", "quick", "review"] {
+                let context = &context;
+                scope.spawn(move || set_enabled(context, &[id.to_owned()], false).unwrap());
+            }
+            for name in ["a", "b", "c"] {
+                let context = &context;
+                let change = Change { key: format!("open.files.{name}"), ..app("X") };
+                scope.spawn(move || set_global(context, &[change]).unwrap());
+                scope.spawn(move || {
+                    let folder = context.local.home.join(name);
+                    fs::create_dir_all(&folder).unwrap();
+                    set(context, &folder, &[model(Some("opus"))]).unwrap();
+                });
+            }
+        });
+        let saved = Config::load(&file).unwrap();
+        assert_eq!((saved.plugins.disabled.len(), saved.open.files.len()), (4, 3), "{saved:?}");
+        assert!(fs::symlink_metadata(&file).unwrap().is_symlink());
+        assert!(fs::read_to_string(&real).unwrap().contains("# mine"));
+        for name in ["a", "b", "c"] {
+            let folder = context.local.home.join(name);
+            assert_eq!(config_for(&context, &folder).claude.model.as_deref(), Some("opus"), "{name}");
+        }
+        // 紀錄壞掉時不能默默清空別人的
+        let store = context.local.data().join("trusted-settings.json");
+        fs::write(&store, "{").unwrap();
+        assert!(set(&context, &context.local.home.join("new"), &[model(Some("opus"))]).is_err());
+        assert_eq!(fs::read_to_string(&store).unwrap(), "{");
+    }
+
     #[test]
     fn a_forged_git_file_or_a_device_link_gets_nothing() {
         let root = tempfile::tempdir().unwrap();
@@ -328,6 +392,10 @@ mod tests {
         git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a", "--allow-empty"]);
         git(&["worktree", "add", "-q", tree.to_str().unwrap(), "-b", "feature"]);
         assert_eq!(config_for(&context, &tree).claude.model.as_deref(), Some("sonnet"));
+
+        // 暫存檔不留下，也不會出現在 git status
+        fs::write(trusted.join(format!(".{FOLDER_FILE}.1.0.partial")), "").unwrap();
+        assert_eq!(status(&trusted).unwrap(), "");
 
         symlink("/dev/zero", forged.join(FOLDER_FILE)).unwrap();
         assert_eq!(folder(&context, &forged), Folder::Missing);

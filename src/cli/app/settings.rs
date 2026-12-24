@@ -7,13 +7,13 @@ use std::slice;
 use clap::Subcommand;
 use serde_json::{Value, json};
 
-use crate::actions::Context;
 use crate::actions::config::{self as actions, Folder};
+use crate::actions::{Context, refuse_agents};
 use crate::cli::output::Output;
 use crate::model::layers::Resolved;
 use crate::model::settings::{FILES_PREFIX, Kind, SETTINGS, change, values};
 use crate::model::shortcuts::places;
-use crate::system::config::{Change, Config as Settings, apply};
+use crate::system::config::{Change, Config as Settings};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -166,11 +166,28 @@ fn search(context: &Context, output: Output, words: &str, folder: bool) {
     output.emit(&value.collect(), &lines);
 }
 
-/// 寫全域設定檔，或某個資料夾的
+/// 會放寬 agent 的權限，或決定要執行哪個程式的設定
+fn guarded(key: &str) -> bool {
+    let runs = SETTINGS.iter().any(|one| one.key == key && one.kind == Kind::App) || key.starts_with(FILES_PREFIX);
+    runs || matches!(
+        key,
+        "claude.permission_mode"
+            | "claude.when_denied"
+            | "claude.program"
+            | "claude.extra_args"
+            | "terminal.command"
+            | "worktree.command"
+    )
+}
+
+/// 寫全域設定檔，或某個資料夾的。檢查放在這裡而不是共用的動作：從 Claude Code 裡開的視窗照樣能改
 fn write(context: &Context, directory: Option<&Path>, change: Change) -> Outcome {
+    if guarded(&change.key) {
+        refuse_agents()?;
+    }
     match directory {
         Some(directory) => actions::set(context, directory, &[change]),
-        None => apply(&context.local.config_file(), &[change]),
+        None => actions::set_global(context, &[change]),
     }
 }
 
@@ -184,6 +201,7 @@ fn trust(context: &Context, output: Output, directory: Option<&Path>, yes: bool)
     if !yes {
         return Err(Problem::Refused(tr("Once you have read the content above, add `--yes` to apply it").to_owned()));
     }
+    refuse_agents()?;
     actions::trust(context, &canonical, &shown)
 }
 
@@ -231,4 +249,31 @@ pub fn paths(context: &Context, output: Output) -> Outcome {
     let lines: Vec<String> = listing.iter().map(|(name, path)| format!("{name}: {}", path.display())).collect();
     output.emit(&Value::Object(value), &lines);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::guarded;
+    use crate::model::settings::SETTINGS;
+
+    /// 新的設定要決定 agent 能不能改
+    #[test]
+    fn every_setting_is_either_guarded_or_free() {
+        let free = [
+            "claude.model",
+            "claude.effort",
+            "claude.on_limit",
+            "claude.entrypoint",
+            "worktree.copy",
+            "worktree.share",
+            "appearance.theme",
+            "appearance.language",
+            "commit.model",
+            "commit.prompt",
+        ];
+        for one in SETTINGS {
+            assert_ne!(guarded(one.key), free.contains(&one.key), "{}", one.key);
+        }
+        assert!(guarded("open.files.md") && !guarded("plugins.disabled"));
+    }
 }

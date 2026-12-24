@@ -12,7 +12,7 @@ use crate::gui::main::view::{list, short};
 use crate::gui::ui::{Allowed, AppWindow, RuleGroup};
 use am_core::problem::Outcome;
 
-pub const PAGE: &str = "allowed";
+pub use crate::model::settings::ALLOWED as PAGE;
 
 pub fn fill(gui: &Gui, window: &AppWindow) {
     let context = gui.context.borrow();

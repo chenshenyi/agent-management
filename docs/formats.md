@@ -1,4 +1,4 @@
-# 格式（session 版本 8、workspace 版本 1）
+# 格式（session 版本 9、workspace 版本 2）
 
 ## 結果
 
@@ -26,12 +26,12 @@
 | `exit.json` | 最近一段怎麼結束的：背景執行的結束碼與被拒絕的動作；在終端機裡有新進展時也會寫（結束碼 0，做到一半就關掉的多 `cut: true`）；只規劃時寫好了計畫是 `planned: true` |
 | `ask.json`、`answer.json` | 背景執行停著等確認的動作（`id`、`tool`、`detail`、建議的 `rule`）與使用者的回答（`id`、`allow`、以後都允許的 `rule`）；答完或一輪結束就刪掉 |
 | `queue.json`、`queue.lock` | 排隊中的訊息（`prompt`、`attachments`），先送的在前；讀改寫時持有 `queue.lock`。背景執行的行程在一輪成功後接著送，失敗、需要確認或停止時留著 |
-| `queue.held` | 空檔案：在終端機接手過，排隊中的先暫停，使用者確認後刪掉；佇列空了也會刪 |
+| `queue.held` | 空檔案：在終端機接手過，或有一則等終端機帶，排隊中的先暫停，使用者確認後刪掉；佇列空了也會刪 |
 | `seen` | 空檔案：修改時間是最後一次看這個 session 結果的時間，比 `exit.json` 新就是看過了 |
 | `quiet` | 空檔案：使用者關掉了這個 session 的通知，也不算進待處理的數字 |
-| `run.lock`、`holder.json` | 使用中的行程持有鎖；`holder.json` 記模式與 PID |
+| `run.lock`、`holder.json` | 使用中的行程持有鎖；`holder.json` 記模式與 PID，放開鎖之前刪掉（被強制結束的由停止它的一方刪） |
 | `plan.md` | 只規劃時寫的最近一份計畫；`exit.json` 有 `planned` 時才是等著看的 |
-| `pending.txt` | 等終端機帶給 claude 的第一句話；對話建起來後刪掉 |
+| `pending.txt` | 終端機要帶哪一則：`queue.json` 裡某一則的全文（含附件清單）。對話紀錄裡多了這一句才把那則從佇列拿掉並刪檔；使用者拿掉、改過或從別處送出時也刪。佇列裡找不到的是舊版留下的任務，沒人在用時接進佇列最前面並暫停 |
 | `prompt.txt`、`run.log` | 最近一次的指示、claude 的輸出（失敗時畫面顯示最後 20 行） |
 | `open.command` | 終端機腳本 |
 | `run.json` | 最近一次 claude 的輸出（`stream-json`，一行一個事件） |
@@ -219,4 +219,4 @@ Safari 的 cookie 只讀不寫，讀出來直接交給 WebKit，不經過本程�
 
 資料夾裡的 `.agent-management.toml`，格式同 `config.toml`（`plugins` 區段不看）。套用順序：全域 → 由外到內的各層資料夾；
 linked worktree 走主要 checkout 的層級，最後是它自己。逐項覆蓋，清單整個換掉，`open.files` 逐副檔名合併。
-只套用內容跟 `data` 底下 `trusted-settings.json`（資料夾 → 檔案全文）一模一樣的檔案。
+只套用內容跟 `data` 底下 `trusted-settings.json`（資料夾 → 檔案全文）一模一樣的檔案；改設定與信任時，比對、寫檔與記下整段持有 `state` 底下的 `trusted-settings.lock`。

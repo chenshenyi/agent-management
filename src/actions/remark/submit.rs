@@ -173,9 +173,7 @@ pub fn review(context: &Context, target: &Target, only: &[String]) -> Outcome<us
     plugins::require(context, "approval")?;
     let origin = &Origin::from(target.clone());
     let found = chosen(context, origin, only)?;
-    let Some(top) = &origin.target.top else {
-        return refused(tr("This is not a git repo"));
-    };
+    let top = origin.target.repository()?;
     let branch = changes::branch(top);
     let hosts = am_forge::hosts(top).into_iter().filter(|forge| context.enabled(plugins::host(*forge)));
     let open =

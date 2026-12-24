@@ -8,6 +8,7 @@ use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 use am_core::file;
+use am_core::id::unique;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -183,39 +184,18 @@ impl Remarks {
 
 /// 用代號（或它的開頭）找；不唯一或找不到都是錯誤
 pub fn find<'all>(all: &'all mut [Remark], prefix: &str) -> Outcome<&'all mut Remark> {
-    let mut matching = all.iter_mut().filter(|one| !prefix.is_empty() && one.id.starts_with(prefix));
-    match (matching.next(), matching.next()) {
-        (Some(one), None) => Ok(one),
-        (None, _) => Err(Problem::Refused(trf!("No comment {prefix}", prefix))),
-        (Some(_), Some(_)) => Err(Problem::Refused(trf!("{prefix} matches more than one; give more of it", prefix))),
+    unique(all, prefix, |one| &one.id, || trf!("No comment {prefix}", prefix)).map_err(Problem::Refused)
+}
+
+impl file::Content for Remarks {
+    fn settle(&mut self) {
+        self.version = VERSION;
+        self.folders.retain(|_, remarks| !remarks.is_empty());
+        self.requests.retain(|_, remarks| !remarks.is_empty());
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct RemarkFile {
-    path: PathBuf,
-    lock: PathBuf,
-}
-
-impl RemarkFile {
-    pub const fn new(path: PathBuf, lock: PathBuf) -> Self {
-        Self { path, lock }
-    }
-
-    pub fn load(&self) -> Outcome<Remarks> {
-        file::load(&self.path)
-    }
-
-    pub fn update(&self, change: impl FnOnce(&mut Remarks) -> Outcome) -> Outcome {
-        file::update(&self.path, &self.lock, |all: &mut Remarks| {
-            all.version = VERSION;
-            change(all)?;
-            all.folders.retain(|_, remarks| !remarks.is_empty());
-            all.requests.retain(|_, remarks| !remarks.is_empty());
-            Ok(())
-        })
-    }
-}
+pub type RemarkFile = file::Stored<Remarks>;
 
 #[cfg(test)]
 mod tests {

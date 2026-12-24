@@ -1,6 +1,7 @@
 //! 移除與加回 plugin。移除只是停用：畫面與背景工作停掉，程式還在執行檔裡。
 
 mod depends;
+mod family;
 mod install;
 mod locales;
 mod market;
@@ -11,6 +12,7 @@ pub mod scan;
 mod store;
 
 pub use depends::{active, languages, locales, required, themes};
+pub use family::official;
 pub use install::{Consent, install, set_grant, uninstall};
 pub use locales::{ENGLISH, change_language, discard, download, downloaded, languages_of, missing, set_language};
 pub use market::{OFFICIAL, Preview, add, gone, listed, preview, refresh, relocate, remove};
@@ -19,10 +21,10 @@ pub use restart::{hold, waiting};
 pub use run::ask;
 pub use store::{Installed, by_name, changed_marker, installed, installed_size, marketplaces};
 
-use super::Context;
+use super::{Context, config};
 use crate::model::plugins;
 use crate::model::settings::{DISABLED, change};
-use crate::system::config::apply;
+use crate::system::config::Config;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -112,19 +114,21 @@ impl Kind {
 
 /// 停用清單改幾項後寫回設定檔；有一個不認得就都不改
 pub fn set_enabled(context: &Context, ids: &[String], enabled: bool) -> Outcome {
-    let file = context.local.config_file();
-    let mut disabled = context.config.plugins.disabled.clone();
-    disabled.retain(|one| !ids.contains(one));
-    if !enabled {
-        disabled.extend_from_slice(ids);
-    }
     let found = installed(context);
     let unknown = ids.iter().find(|id| !plugins::exists(id) && !found.iter().any(|one| one.manifest.name == **id));
     if let Some(id) = unknown {
         return Err(Problem::Refused(trf!("No such extension: {id}", id)));
     }
-    let values = (!disabled.is_empty()).then_some(disabled);
-    apply(&file, &[change(DISABLED, values).map_err(Problem::Refused)?])
+    config::change_global(context, |text| {
+        // 手上的設定可能是舊的：別的行程剛停用的要留著
+        let mut disabled = Config::parse(text).map_err(Problem::Refused)?.plugins.disabled;
+        disabled.retain(|one| !ids.contains(one));
+        if !enabled {
+            disabled.extend_from_slice(ids);
+        }
+        let values = (!disabled.is_empty()).then_some(disabled);
+        Ok(vec![change(DISABLED, values).map_err(Problem::Refused)?])
+    })
 }
 
 /// 要用某個功能前確認沒被移除

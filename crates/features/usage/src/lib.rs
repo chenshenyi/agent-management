@@ -77,14 +77,22 @@ struct Reply {
 /// 記住每個檔案讀到哪裡，之後只讀新增的部分
 #[derive(Debug, Default)]
 pub struct Scanner {
+    /// 只留這個時間（Unix 秒）之後的
+    start: i64,
     offsets: HashMap<PathBuf, u64>,
     /// 訊息 id → 用量。同一則回覆分好幾行寫、接續的對話會抄一份舊紀錄，用 id 才不會重複算
     replies: HashMap<String, Reply>,
 }
 
 impl Scanner {
-    /// 讀 `<設定目錄>/projects` 底下所有對話紀錄的新內容；讀不到的檔案略過
-    pub fn scan(&mut self, config: &Path) {
+    /// 讀 `<設定目錄>/projects` 底下的對話紀錄裡 `start`（Unix 秒）之後的新內容；更早的檔案與回覆不讀也不留。
+    /// `start` 比上次早就全部重讀。讀不到的檔案略過
+    pub fn scan(&mut self, config: &Path, start: i64) {
+        if start < self.start {
+            *self = Self::default();
+        }
+        self.start = start;
+        self.replies.retain(|_, reply| reply.at >= start);
         let zone = TimeZone::system();
         let mut pending = vec![config.join("projects")];
         while let Some(directory) = pending.pop() {
@@ -100,9 +108,14 @@ impl Scanner {
     }
 
     fn read(&mut self, path: PathBuf, zone: &TimeZone) {
-        let Ok(length) = fs::metadata(&path).map(|one| one.len()) else {
+        let Ok(found) = fs::metadata(&path) else {
             return;
         };
+        let modified = found.modified().ok().and_then(|time| Timestamp::try_from(time).ok());
+        if modified.is_some_and(|time| time.as_second() < self.start) {
+            return;
+        }
+        let length = found.len();
         let mut offset = self.offsets.get(&path).copied().filter(|offset| *offset <= length).unwrap_or_default();
         if offset == length {
             return;
@@ -135,7 +148,7 @@ impl Scanner {
         let Ok(value) = serde_json::from_slice::<Value>(line) else {
             return;
         };
-        if let Some((id, reply)) = parse(&value, zone) {
+        if let Some((id, reply)) = parse(&value, zone).filter(|(_, reply)| reply.at >= self.start) {
             self.replies.insert(id, reply);
         }
     }
@@ -240,7 +253,9 @@ pub fn compact(count: u64) -> String {
 mod tests {
     use std::fs;
     use std::io::Write as _;
+    use std::time::{Duration, UNIX_EPOCH};
 
+    use jiff::Timestamp;
     use jiff::civil::date;
 
     use super::{Scanner, compact};
@@ -260,15 +275,37 @@ mod tests {
         // 最後一行還沒寫完
         fs::write(&file, format!("{0}\n{0}\n{1}", line("one", 5), line("two", 7))).unwrap();
         let mut scanner = Scanner::default();
-        scanner.scan(root.path());
+        scanner.scan(root.path(), 0);
         let report = scanner.report(date(2026, 3, 11), 3);
         assert_eq!((report.total.output, report.total.replies, report.days.len()), (5, 1, 3));
         fs::File::options().append(true).open(&file).unwrap().write_all(b"\n").unwrap();
-        scanner.scan(root.path());
+        scanner.scan(root.path(), 0);
         let appended = scanner.report(date(2026, 3, 11), 3);
         assert_eq!((appended.total.output, appended.total.replies, appended.today.replies), (12, 2, 0));
         assert_eq!(appended.projects.first().unwrap().name, "/w");
         assert_eq!((scanner.since(0, None).output, scanner.since(0, Some("x")).output), (12, 0));
+    }
+
+    #[test]
+    fn older_conversations_are_read_only_when_a_longer_period_is_asked_for() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().join("projects/-w");
+        fs::create_dir_all(&directory).unwrap();
+        let at: Timestamp = "2026-03-10T12:00:00Z".parse().unwrap();
+        let start = u64::try_from(at.as_second()).unwrap();
+        for (name, modified) in [("untouched", start), ("continued", start + 7200)] {
+            fs::write(directory.join(format!("{name}.jsonl")), format!("{}\n", line(name, 5))).unwrap();
+            let file = fs::File::options().append(true).open(directory.join(format!("{name}.jsonl"))).unwrap();
+            file.set_modified(UNIX_EPOCH + Duration::from_secs(modified)).unwrap();
+        }
+        let mut scanner = Scanner::default();
+        let mut found = |start: i64| {
+            scanner.scan(root.path(), start);
+            (scanner.offsets.len(), scanner.replies.len())
+        };
+        assert_eq!(found(at.as_second() + 3600), (1, 0), "只讀後來有改過的, 裡面太早的回覆不留");
+        assert_eq!(found(at.as_second()), (2, 2));
+        assert_eq!(found(at.as_second() + 1).1, 0, "過期的清掉");
     }
 
     #[test]

@@ -24,7 +24,7 @@ use super::{Gui, addons, restart};
 use crate::actions::plugins::Kind;
 use crate::actions::{config, worktree};
 use crate::model::settings::{GROUPS, PLUGIN_GROUP, SHORTCUTS, is_global};
-use crate::system::config::{Change, Config, apply};
+use crate::system::config::{Change, Config};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 
@@ -277,9 +277,8 @@ pub fn relabel(gui: &Gui) {
 fn write(gui: &Gui, changes: &[Change]) -> Outcome {
     {
         let mut context = gui.context.borrow_mut();
-        let file = context.local.config_file();
-        apply(&file, changes)?;
-        context.config = Config::load(&file)?;
+        config::set_global(&context, changes)?;
+        context.config = Config::load(&context.local.config_file())?;
     }
     // 自己寫的：記下修改時間，免得被當成別處改過、把結果訊息清掉
     gui.seen.set(external::stamps(gui));

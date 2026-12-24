@@ -82,7 +82,6 @@ const QUICK: Plugin = plugin(
         "src/cli/work/quick.rs",
         "src/gui/addons/tabs/quick/mod.rs",
         "src/gui/addons/tabs/quick/form.rs",
-        "src/gui/addons/tabs/places.rs",
         "src/gui/addons/tabs/quick/rows.rs",
     ],
 );
@@ -95,8 +94,6 @@ const HEAVY: Plugin = plugin(
     ),
     &[msg("Right sidebar"), msg("Automation"), fixed("claude"), msg("System")],
     &[
-        "src/model/heavy.rs",
-        "src/actions/heavy.rs",
         "src/cli/app/heavy.rs",
         "src/gui/addons/tabs/heavy.rs",
     ],
@@ -119,7 +116,6 @@ const APPROVAL: Plugin = plugin(
         "src/gui/addons/tabs/approval/mod.rs",
         "src/gui/addons/tabs/approval/card.rs",
         "src/gui/addons/tabs/approval/filter.rs",
-        "src/gui/addons/tabs/approval/form.rs",
         "src/gui/main/monitors/approval.rs",
         "ui/pages/inspector/card.slint",
     ],
@@ -132,7 +128,7 @@ const ACCEPTANCE: Plugin = Plugin {
         msg("Acceptance"),
         msg("Agents ask you to test something, also on a real device, with screenshots on the card; you mark it passed or send it back"),
         &[msg("Right sidebar"), fixed("claude")],
-        &["src/actions/approval/acceptance.rs", "src/gui/addons/tabs/approval/form.rs"],
+        &["src/actions/approval/acceptance.rs"],
     )
 };
 
@@ -144,16 +140,8 @@ const GITHUB: Plugin = plugin(
     ),
     &[msg("Left sidebar"), msg("Right sidebar"), fixed("git"), msg("Network")],
     &[
-        "crates/features/forge/src/lib.rs",
-        "crates/features/forge/src/cards.rs",
         "crates/features/forge/src/github.rs",
-        "crates/features/forge/src/board/mod.rs",
-        "crates/features/forge/src/board/feedback.rs",
         "crates/features/forge/src/board/github.rs",
-        "src/actions/remote/feedback.rs",
-        "src/gui/addons/tabs/forge/mod.rs",
-        "src/gui/addons/tabs/forge/rows.rs",
-        "src/cli/work/forge/mod.rs",
     ],
 );
 
@@ -165,16 +153,8 @@ const GITLAB: Plugin = plugin(
     ),
     &[msg("Left sidebar"), msg("Right sidebar"), fixed("git"), msg("Network")],
     &[
-        "crates/features/forge/src/lib.rs",
-        "crates/features/forge/src/cards.rs",
         "crates/features/forge/src/gitlab.rs",
-        "crates/features/forge/src/board/mod.rs",
-        "crates/features/forge/src/board/feedback.rs",
         "crates/features/forge/src/board/gitlab.rs",
-        "src/actions/remote/feedback.rs",
-        "src/gui/addons/tabs/forge/mod.rs",
-        "src/gui/addons/tabs/forge/rows.rs",
-        "src/cli/work/forge/mod.rs",
     ],
 );
 
@@ -312,14 +292,7 @@ const IOS_SIMULATOR: Plugin = plugin(
     ),
     &[msg("Right sidebar"), msg("Mobile"), fixed("claude")],
     &[
-        "crates/features/device/src/lib.rs",
-        "crates/features/device/src/run.rs",
-        "crates/features/device/src/project.rs",
         "crates/features/device/src/ios.rs",
-        "src/model/device.rs",
-        "src/actions/worktree/device.rs",
-        "src/cli/work/device.rs",
-        "src/gui/addons/tabs/devices.rs",
     ],
 );
 
@@ -331,13 +304,6 @@ const ANDROID_EMULATOR: Plugin = plugin(
     ),
     &[msg("Right sidebar"), msg("Mobile"), fixed("claude")],
     &[
-        "crates/features/device/src/lib.rs",
-        "crates/features/device/src/run.rs",
-        "crates/features/device/src/project.rs",
         "crates/features/device/src/android.rs",
-        "src/model/device.rs",
-        "src/actions/worktree/device.rs",
-        "src/cli/work/device.rs",
-        "src/gui/addons/tabs/devices.rs",
     ],
 );

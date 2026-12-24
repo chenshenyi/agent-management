@@ -117,9 +117,8 @@ fn lines(board: &Board) -> Vec<String> {
 /// 所在 repo 的最上層與目前分支
 fn place(dir: Option<PathBuf>) -> Outcome<(PathBuf, String)> {
     let target = Target::open(&folder(dir)?)?;
-    let top = target.top.ok_or_else(|| Problem::Refused(tr("This is not a git repo").to_owned()))?;
-    let branch = changes::branch(&top);
-    Ok((top, branch))
+    let top = target.repository()?;
+    Ok((top.to_path_buf(), changes::branch(top)))
 }
 
 fn run(context: &Context, output: Output, forge: Forge, action: Host) -> Outcome {
