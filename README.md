@@ -193,7 +193,7 @@ GitHub 的 MR 可以直接在 App 裡 [review](docs/guide/review.md#review-一�
 - **[快速跳轉](docs/guide/workspaces.md#快速跳轉)**：Cmd+K 找 repo、worktree、session，Cmd+P 找檔案，Shift+Cmd+F 搜尋所有對話裡說過的話。
 - **[逐行留意見](docs/guide/review.md#逐行留意見)**：看 diff 時點行號寫意見，看完一次交給 agent，或當成 PR 的 review 留言。
 - **[讓 AI review](docs/guide/review.md#讓-ai-review)**：請 claude 在改動或 MR 裡找錯誤、安全問題或可以整理的地方，你挑要的再送出去。
-- **[待處理與通知](docs/guide/attention.md)**：等你回答的、失敗的、做完還沒看的、要核可的集中一處；你在用別的 App 時跳 macOS 通知。
+- **[待處理與通知](docs/guide/attention.md)**：等你回答的、失敗的、做完還沒看的、要核可的、GitHub 上請你 review 的集中一處；你在用別的 App 時跳 macOS 通知。
 - **[待辦](docs/guide/tasks.md#待辦)**：每個資料夾一份，agent 會把之後要處理的事自己記進來。
 - **[引用到對話](docs/guide/sessions.md#送出訊息)**：在檔案或 diff 裡反白，帶著 `檔名:行號` 送給 agent。
 - **[搜尋與取代](docs/guide/review.md#搜尋與取代)**：支援 regex 與 VS Code 的 `$1` 寫法，改之前先預覽。

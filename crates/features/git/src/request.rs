@@ -44,10 +44,16 @@ fn reference(key: &str, name: &str) -> String {
     format!("{REF_ROOT}/{}/{name}", encoded(key))
 }
 
-/// 從哪裡抓 `web`（`https://host/owner/repo`）：同一個 repo 的 remote（用它設好的登入方式），沒有就用網址。
-/// ssh 設定裡取的別名不是網域（沒有點），這時只比路徑
+/// 從哪裡抓 `web`（`https://host/owner/repo`）：同一個 repo 的 remote（用它設好的登入方式），沒有就用網址
 #[must_use]
 pub fn source(top: &Path, web: &str) -> String {
+    remote_of(top, web).unwrap_or_else(|| format!("{web}.git"))
+}
+
+/// 指到 `web`（`https://host/owner/repo`）的 remote 叫什麼；不只看 `origin`，從 fork clone 的通常是 `upstream`。
+/// ssh 設定裡取的別名不是網域（沒有點），這時只比路徑
+#[must_use]
+pub fn remote_of(top: &Path, web: &str) -> Option<String> {
     let parts = |address: &str| {
         let rest = address.strip_prefix("https://")?;
         rest.split_once('/').map(|(host, path)| (host.to_lowercase(), path.to_lowercase()))
@@ -64,7 +70,7 @@ pub fn source(top: &Path, web: &str) -> String {
             .iter()
             .find(|(_, (host, path))| !host.contains('.') && wanted.as_ref().is_some_and(|(_, one)| one == path))
     };
-    exact.or_else(alias).map_or_else(|| format!("{web}.git"), |(name, _)| (*name).to_owned())
+    exact.or_else(alias).map(|(name, _)| (*name).to_owned())
 }
 
 /// 抓一個東西（分支、`refs/pull/7/head` 或 commit）存成這個 MR 的 `name`

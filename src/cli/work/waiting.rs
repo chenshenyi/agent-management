@@ -4,7 +4,8 @@ use clap::Args;
 use serde_json::{Value, json};
 
 use crate::actions::Context;
-use crate::actions::session::attention::{self, Entry};
+use crate::actions::remote::requested;
+use crate::actions::session::attention::{self, Entry, Open};
 use crate::cli::output::Output;
 use crate::model::session::marks;
 use crate::system::clock::clock;
@@ -18,6 +19,9 @@ pub struct Waiting {
     /// Mark all results as seen; questions and approvals stay until you handle them
     #[arg(long, conflicts_with = "seen")]
     all_seen: bool,
+    /// Ask GitHub now which MRs you are asked to review; otherwise the last answer the window got is listed
+    #[arg(long, conflicts_with_all = ["seen", "all_seen"])]
+    refresh: bool,
 }
 
 fn value(one: &Entry) -> Value {
@@ -33,7 +37,7 @@ fn value(one: &Entry) -> Value {
 }
 
 fn line(one: &Entry) -> String {
-    let id: String = one.id.chars().take(8).collect();
+    let id = if one.open == Open::Session { one.id.chars().take(8).collect() } else { one.id.clone() };
     let time = one.at.map_or_default(|at| format!("  {}", clock(at)));
     format!("{id}  {}{time}  {}  {}", one.kind.label(), one.title, one.directory.display())
 }
@@ -44,6 +48,9 @@ pub fn run(context: &Context, output: Output, action: Waiting) -> Outcome {
     }
     if action.all_seen {
         return attention::mark_all_seen(context).map(drop);
+    }
+    if action.refresh {
+        requested::check(context)?;
     }
     let found = attention::list(context)?;
     let lines: Vec<String> = found.entries.iter().map(line).collect();

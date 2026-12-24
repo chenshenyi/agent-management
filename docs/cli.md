@@ -113,7 +113,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 外部 extension 在卡片上的字 | `extension card <名稱> [--dir]` | `{chips: [{path, text}]}` |
 | 外部 extension 的分頁：內容、打字、點一列 | `extension tab <名稱> [--dir] [--input <字>] [--item <列>]` | `{placeholder, rows, open, message}` |
 | 切到外部分頁 | `ui extension-tab <名稱>` | |
-| 待處理總覽（側欄上方的「待處理」，`ui waiting` 打開） | `waiting` | `[{kind, id, title, directory, at, seen, muted}]`；`kind` 是 `asking`、`sign_in`、`plan_ready`、`needs_approval`、`approval`、`ai_review`、`failed`、`done` |
+| 待處理總覽（側欄上方的「待處理」，`ui waiting` 打開） | `waiting` | `[{kind, id, title, directory, at, seen, muted}]`；`kind` 是 `asking`、`sign_in`、`plan_ready`、`needs_approval`、`approval`、`review_requested`（`id` 是 MR 的網址，`review open` 直接收）、`ai_review`、`failed`、`done` |
+| 停在待處理那一頁時，每分鐘查一次有沒有人請你 review | `waiting --refresh` | 同上 |
 | 總覽裡的「標成看過」「全部標成看過」 | `waiting --seen <id>｜--all-seen` | |
 | session 右鍵選單的「不通知」 | `mute <id> [--off]` | |
 | 底部狀態列與用量頁（`ui usage` 打開） | `usage [--days <n>]` | `{quota: {updated_at, limits: [{kind, percent, resets_at, model, tokens}]}, today, total, days, models, projects}`，每組是 `{name, tokens: {input, output, cache_write, cache_read, replies}}` |

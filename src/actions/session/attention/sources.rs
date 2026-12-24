@@ -7,6 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use super::super::approval;
 use super::{Entry, Kind, Open};
 use crate::actions::claude::{self, status};
+use crate::actions::remote::requested::{self, Asked};
+use crate::actions::remote::review;
 use crate::actions::{Context, approval as approvals};
 use crate::model::approval::{Item, kind};
 use crate::model::remark::{self, Remark};
@@ -25,10 +27,11 @@ pub struct Source {
     pub collect: Collect,
 }
 
-pub const SOURCES: [Source; 4] = [
+pub const SOURCES: [Source; 5] = [
     Source { extension: "", collect: sessions },
     Source { extension: claude::PLUGIN, collect: |context, _| Ok(sign_in(context).into_iter().collect()) },
     Source { extension: "approval", collect: |context, _| approvals(context) },
+    Source { extension: review::PLUGIN, collect: |context, _| review_requests(context) },
     Source { extension: "comments", collect: |context, _| suggested(context) },
 ];
 
@@ -131,6 +134,22 @@ fn approvals(context: &Context) -> Outcome<Vec<Entry>> {
         open: Open::Approval,
     };
     Ok(waiting.map(entry).collect())
+}
+
+/// 請你 review 的 MR；看背景上次查到的
+fn review_requests(context: &Context) -> Outcome<Vec<Entry>> {
+    let entry = |(key, one): (String, Asked)| Entry {
+        event: format!("review:{key}:{}", one.since),
+        kind: Kind::Requested,
+        id: one.url.clone(),
+        title: one.title,
+        directory: one.directory,
+        at: Some(one.since),
+        seen: false,
+        quiet: false,
+        open: Open::Review(one.url),
+    };
+    Ok(requested::list(context)?.into_iter().map(entry).collect())
 }
 
 /// AI review 找到、還沒決定要不要留的，一個 repo 一則。資料夾已經不在的不列：打不開，也就沒辦法決定

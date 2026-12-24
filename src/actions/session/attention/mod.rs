@@ -26,6 +26,8 @@ pub enum Kind {
     Denied,
     /// 要送出的事等著核可
     Approval,
+    /// 有人請你 review 一個 MR
+    Requested,
     /// AI review 找到的，等使用者決定要不要留
     Suggested,
     Failed,
@@ -41,6 +43,7 @@ impl Kind {
             Self::Planned => "plan_ready",
             Self::Denied => "needs_approval",
             Self::Approval => "approval",
+            Self::Requested => "review_requested",
             Self::Suggested => "ai_review",
             Self::Failed => "failed",
             Self::Done => "done",
@@ -54,6 +57,7 @@ impl Kind {
             Self::Planned => tr("Plan to review"),
             Self::Denied => tr("Needs confirmation in a terminal"),
             Self::Approval => tr("Waiting for approval"),
+            Self::Requested => tr("Review requested"),
             Self::Suggested => tr("AI review to look at"),
             Self::Failed => tr("Failed"),
             Self::Done => tr("Finished"),
@@ -70,6 +74,8 @@ pub enum Open {
     Approval,
     /// 它的資料夾裡 `Entry::id` 那則意見
     Comment,
+    /// 抓下這個網址的 MR，打開它的資料夾與「改動」分頁
+    Review(String),
     /// 設定頁的這一項；不屬於哪個資料夾
     Settings(&'static str),
 }
@@ -79,7 +85,7 @@ pub struct Entry {
     /// 這一次的代號：同一個 session 再做完一次是另一件事
     pub event: String,
     pub kind: Kind,
-    /// session、核可項目或意見的 id
+    /// session、核可項目或意見的 id，MR 是網址
     pub id: String,
     pub title: String,
     pub directory: PathBuf,

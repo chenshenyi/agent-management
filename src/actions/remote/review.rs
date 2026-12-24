@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 
-use super::request;
+use super::{request, requested};
 use crate::actions::inspect::{self, Target};
 use crate::actions::{Context, plugins};
 use crate::model::remark::State;
@@ -56,6 +56,9 @@ pub fn open(context: &Context, target: &Target, which: &str) -> Outcome<String> 
     let number = which.strip_prefix('#').unwrap_or(which);
     let found = request::fetch(top, number)?;
     let key = found.pull.address.to_string();
+    if !found.pull.state.is_open() {
+        requested::settle(context, &key)?;
+    }
     let mut dropped = Vec::new();
     context.reviews.update(|all| {
         let one = all.requests.entry(key.clone()).or_default();
