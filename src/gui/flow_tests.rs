@@ -60,6 +60,12 @@ impl Stage {
         }
     }
 
+    /// 讓晚到的結果有機會進來
+    pub fn pump_for_a_moment(&self) {
+        let start = Instant::now();
+        self.wait("a moment", |_| start.elapsed() > Duration::from_millis(300));
+    }
+
     /// 等分頁的請求都做完
     fn settled(&self) {
         self.wait("the tab", |stage| stage.gui.addons.tab.idle());

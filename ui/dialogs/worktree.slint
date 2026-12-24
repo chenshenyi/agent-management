@@ -56,7 +56,7 @@ export component WorktreeDialog inherits Modal {
         ActionButton {
             text: Dialogs.busy ? @tr("Creating…") : @tr("worktree" => "Create");
             kind: ButtonStyle.primary;
-            enabled: !Dialogs.busy && Dialogs.branch != "";
+            enabled: !Dialogs.busy && Dialogs.branch != "" && Dialogs.bases.length > 0;
             clicked => {
                 Dialogs.create-worktree();
             }

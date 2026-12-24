@@ -7,7 +7,6 @@ mod rows;
 mod test;
 
 use std::collections::BTreeSet;
-use std::fs;
 
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +15,7 @@ use crate::actions::inspect::{self, Target};
 use crate::actions::remote;
 use crate::gui::addons::tabs::progress::{Shared, Told};
 use crate::gui::addons::tabs::review::{Next, Reviewer};
+use crate::gui::addons::tabs::stored::Stored;
 use crate::gui::inspector::changes_running;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
@@ -54,7 +54,7 @@ struct Done {
 
 pub struct Git {
     context: Context,
-    pub(super) saved: Saved,
+    pub(super) saved: Stored<Saved>,
     /// 收合的資料夾列（不存）
     folders: BTreeSet<String>,
     selected: String,
@@ -85,9 +85,8 @@ fn abort_question() -> Confirm {
 
 impl Git {
     pub fn new(context: Context) -> Self {
-        let saved = fs::read_to_string(context.local.state().join(FILE)).ok();
         Self {
-            saved: saved.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default(),
+            saved: Stored::open(context.local.state().join(FILE)),
             reviewer: Reviewer::new(context.clone(), false),
             context,
             folders: BTreeSet::new(),
@@ -98,15 +97,6 @@ impl Git {
             writing: Shared::default(),
             network: Shared::default(),
             told: Told::default(),
-        }
-    }
-
-    fn save(&self) {
-        let directory = self.context.local.state();
-        if let Ok(text) = serde_json::to_string(&self.saved)
-            && fs::create_dir_all(&directory).is_ok()
-        {
-            drop(fs::write(directory.join(FILE), text));
         }
     }
 
@@ -203,7 +193,7 @@ impl Git {
             "refresh" => {}
             other => self.arrange(other)?,
         }
-        self.save();
+        self.saved.save();
         Ok(done)
     }
 

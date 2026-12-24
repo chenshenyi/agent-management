@@ -32,7 +32,7 @@ fn tick(gui: &Gui) {
     external::run_panel_commands(gui);
     gui.show_frame();
     if gui.pending_selection.replace(false) {
-        gui.finish_selection();
+        gui.finish_selection(false);
     }
     // 背景查到新的 MR 或跟上游的差距：重畫側欄
     if gui.tracking.take_changed() {

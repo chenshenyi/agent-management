@@ -6,13 +6,15 @@ mod past;
 mod viewer;
 
 use crate::actions::worktree::device;
+use std::fs;
+use std::mem;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slint::ComponentHandle as _;
+use slint::{ComponentHandle as _, Timer, TimerMode};
 
 use super::main::events;
 
@@ -40,6 +42,8 @@ const REFRESH: Duration = Duration::from_secs(3);
 /// 右側欄開著時多久重查一次 remote 在哪一家
 const HOSTS: Duration = Duration::from_secs(10);
 const PAGE_VIEWER: i32 = 2;
+/// 等背景看資料夾時多久收一次結果
+const DELIVERY: Duration = Duration::from_millis(5);
 
 /// 同一類只套用最新一次要求的結果
 #[derive(Debug, Clone, Copy)]
@@ -48,6 +52,8 @@ enum Load {
     Past,
     Hosts,
     Devices,
+    /// 選到的資料夾在哪個 repo
+    Target,
 }
 
 type Apply = Box<dyn FnOnce(&Gui) + Send>;
@@ -60,7 +66,11 @@ pub struct State {
     comments: viewer::comments::State,
     /// 目前選的 session
     session: Option<String>,
-    generations: [u64; 4],
+    generations: [u64; 5],
+    /// 剛選到，還在背景看它在哪個 repo（`target.top` 還不能用）
+    resolving: bool,
+    /// 等上面那件事時收結果：等定時工作的話，每次換選取都會慢上一拍
+    delivery: Timer,
     /// 檔案樹或 git 狀態正在讀
     started: Instant,
     /// 上次查 remote
@@ -69,6 +79,10 @@ pub struct State {
 }
 
 impl State {
+    pub const fn resolving(&self) -> bool {
+        self.resolving
+    }
+
     /// 右側欄目前看的資料夾
     pub fn directory(&self) -> Option<PathBuf> {
         self.target.as_ref().map(|one| one.directory.clone())
@@ -88,7 +102,9 @@ impl Default for State {
             view: viewer::Content::default(),
             comments: viewer::comments::State::default(),
             session: None,
-            generations: [0; 4],
+            generations: [0; 5],
+            resolving: false,
+            delivery: Timer::default(),
             started: Instant::now(),
             looked: Instant::now(),
             channel: mpsc::channel(),
@@ -96,13 +112,14 @@ impl Default for State {
     }
 }
 
-const fn slot(generations: &mut [u64; 4], load: Load) -> &mut u64 {
-    let [view, past, hosts, devices] = generations;
+const fn slot(generations: &mut [u64; 5], load: Load) -> &mut u64 {
+    let [view, past, hosts, devices, target] = generations;
     match load {
         Load::View => view,
         Load::Past => past,
         Load::Hosts => hosts,
         Load::Devices => devices,
+        Load::Target => target,
     }
 }
 
@@ -127,6 +144,11 @@ fn load<T: Send + 'static>(
         // 接收端關閉代表視窗已經關了
         drop(sender.send((kind, generation, Box::new(move |done: &Gui| apply(done, outcome)))));
     }));
+}
+
+/// 選到的資料夾在不在 git repo 裡
+pub fn in_repository(gui: &Gui) -> bool {
+    gui.inspector.borrow().top().is_some()
 }
 
 fn with_window(gui: &Gui, body: impl FnOnce(&AppWindow, &Inspector<'_>)) {
@@ -223,10 +245,9 @@ fn selected_directory(gui: &Gui) -> Option<PathBuf> {
     gui.context.borrow().store.get(id).ok().flatten().map(|session| session.directory)
 }
 
-/// 選到的是不是 session（「改動」分頁只有 session 有）；回傳有沒有換
+/// 選到的 session；回傳有沒有換
 fn follow_session(gui: &Gui) -> bool {
     let id = events::selected_session(gui).map(|one| one.id);
-    with_window(gui, |_, inspector| inspector.set_session(id.is_some()));
     let mut state = gui.inspector.borrow_mut();
     let changed = state.session != id;
     state.session = id;
@@ -240,30 +261,56 @@ fn follow_tab(gui: &Gui) {
     }
 }
 
-/// 選取換了資料夾就整個重來
-pub fn follow_selection(gui: &Gui) {
+/// 選取換了：換了資料夾就整個重來。在哪個 repo 要跑 git，在背景看；`now` 是後面馬上要用，等它看完
+pub fn follow_selection(gui: &Gui, now: bool) {
     let switched = follow_session(gui);
-    let target = selected_directory(gui).and_then(|path| Target::open(&path).ok());
-    if gui.inspector.borrow().target == target {
-        if switched {
-            follow_tab(gui);
-        }
-        return;
+    let directory = selected_directory(gui).and_then(|path| fs::canonicalize(path).ok());
+    if gui.inspector.borrow().directory() != directory {
+        leave(gui, directory.as_deref());
+    } else if switched {
+        follow_tab(gui);
     }
+    let resolve = move || directory.and_then(|path| Target::open(&path).ok());
+    if now {
+        // 還在背景看的那一個不算了
+        next(gui, Load::Target);
+        return resolved(gui, resolve());
+    }
+    load(gui, Load::Target, resolve, resolved);
+    let me = Weak::clone(&gui.me);
+    gui.inspector.borrow().delivery.start(TimerMode::Repeated, DELIVERY, move || {
+        if let Some(strong) = me.upgrade() {
+            receive(&strong);
+        }
+    });
+}
+
+/// 離開上一個資料夾：它的內容與還沒回來的結果都不要了
+fn leave(gui: &Gui, directory: Option<&Path>) {
     {
         let mut state = gui.inspector.borrow_mut();
         for generation in &mut state.generations {
             *generation = generation.wrapping_add(1);
         }
-        state.target.clone_from(&target);
+        state.target = directory.map(|one| Target { directory: one.to_path_buf(), top: None });
+        state.resolving = true;
     }
-    with_window(gui, |_, inspector| {
-        let root = target.as_ref().map(|one| super::main::view::short(&gui.context.borrow(), &one.directory));
-        inspector.set_root(root.unwrap_or_default());
-        let full = target.as_ref().map(|one| one.directory.to_string_lossy().as_ref().into());
-        inspector.set_root_full(full.unwrap_or_default());
-    });
+    let root = directory.map(|one| super::main::view::short(&gui.context.borrow(), one));
+    with_window(gui, |_, inspector| inspector.set_root(root.unwrap_or_default()));
     past::clear(gui);
+    addons::tab::leave(gui);
+}
+
+/// 知道選到的資料夾在哪個 repo 了；跟原本的一樣就不動
+fn resolved(gui: &Gui, target: Option<Target>) {
+    {
+        let mut state = gui.inspector.borrow_mut();
+        state.delivery.stop();
+        if !mem::take(&mut state.resolving) && state.target == target {
+            return;
+        }
+        state.target = target;
+    }
     if gui.enabled("past") {
         past::reload(gui);
     }
@@ -328,10 +375,6 @@ pub fn reload_view(gui: &Gui) {
 }
 
 /// 在中間欄看工作目錄裡一個檔案的改動
-pub fn show_change(gui: &Gui, path: String, staged: bool) {
-    viewer::open(gui, viewer::Source::Diff { path, staged }, 0);
-}
-
 pub fn show_diff(gui: &Gui, path: String, staged: bool) {
     viewer::open(gui, viewer::Source::Diff { path, staged }, 0);
 }
@@ -342,11 +385,50 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
 
     let arranging = Rc::clone(gui);
     inspector.on_layout_changed(move || layout_changed(&arranging));
-    let reloading = Rc::clone(gui);
-    inspector.on_refresh(move || {
-        refresh(&reloading);
-        past::reload(&reloading);
-    });
     past::bind(window, gui);
     viewer::bind(window, gui);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::sync::mpsc;
+
+    use super::{Load, Target, follow_selection, load, resolved};
+    use crate::gui::flow_tests::Stage;
+
+    /// 換選取換得比 git 快：先選的晚回來，不能蓋掉後選的
+    #[test]
+    fn a_late_answer_does_not_replace_the_newer_selection() {
+        let stage = Stage::new();
+        let (first, second) = (stage.repository("first"), stage.repository("second"));
+        let (release, wait) = mpsc::channel::<()>();
+        let slow = first.clone();
+        let work = move || {
+            wait.recv().unwrap();
+            Target::open(&slow).ok()
+        };
+        load(&stage.gui, Load::Target, work, resolved);
+        stage.gui.selected.replace(format!("dir:{}", second.display()));
+        follow_selection(&stage.gui, false);
+        // 資料夾馬上就換，只有「在哪個 repo」晚一點
+        assert_eq!(stage.gui.inspector.borrow().directory().as_deref(), Some(&*second));
+        assert!(stage.gui.inspector.borrow().resolving());
+        stage.wait("the newer one", |stage| !stage.gui.inspector.borrow().resolving());
+        release.send(()).unwrap();
+        stage.pump_for_a_moment();
+        assert_eq!(stage.gui.inspector.borrow().top().as_deref(), Some(&*second));
+    }
+
+    #[test]
+    fn the_same_folder_is_looked_at_again_when_it_becomes_a_repository() {
+        let stage = Stage::new();
+        let folder = stage.folder("plain");
+        stage.gui.select_now(&format!("dir:{}", folder.display()));
+        assert_eq!(stage.gui.inspector.borrow().top(), None);
+        assert!(!stage.gui.inspector.borrow().resolving());
+        fs::rename(stage.repository("other").join(".git"), folder.join(".git")).unwrap();
+        follow_selection(&stage.gui, false);
+        stage.wait("the repository", |stage| stage.gui.inspector.borrow().top().is_some());
+    }
 }

@@ -14,6 +14,7 @@ mod progress;
 pub mod quick;
 mod review;
 pub mod search;
+mod stored;
 pub mod todo;
 
 use am_explorer::git::changes::Status;

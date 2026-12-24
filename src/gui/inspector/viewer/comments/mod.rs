@@ -2,8 +2,10 @@
 
 mod rows;
 
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::SystemTime;
 
 use slint::{ComponentHandle as _, Model as _, SharedString};
 
@@ -57,6 +59,28 @@ pub struct State {
     editing: Option<String>,
     /// 開始寫的時候在哪個 repo；寫到一半換去看別的 repo，仍存回原本的
     home: Option<Origin>,
+    /// 上次讀的是什麼；沒變就不重讀
+    read: Option<Read>,
+}
+
+/// 決定意見與留言內容的東西：看的是哪裡、兩個 plugin 在不在用、兩個檔案的修改時間
+#[derive(Debug, PartialEq, Eq)]
+struct Read {
+    origin: Origin,
+    plugins: [bool; 2],
+    files: [Option<SystemTime>; 2],
+}
+
+impl Read {
+    fn now(gui: &Gui, origin: &Origin) -> Self {
+        let local = &gui.context.borrow().local;
+        let modified = |file: PathBuf| fs::metadata(file).and_then(|one| one.modified()).ok();
+        Self {
+            origin: origin.clone(),
+            plugins: ["comments", review::PLUGIN].map(|one| gui.enabled(one)),
+            files: [local.remarks_file(), local.reviews_file()].map(modified),
+        }
+    }
 }
 
 /// 只看一個檔案時它的路徑（相對 repo）；commit 有好幾個檔案，看標頭
@@ -159,10 +183,16 @@ fn exits(gui: &Gui, origin: &Origin) {
 
 /// 重讀這個 repo 的意見；有變才重排
 pub fn reload(gui: &Gui) {
-    let Some(origin) = origin(gui) else {
+    // 還不知道資料夾在哪個 repo 時意見算在資料夾上，會讀錯份
+    let Some(origin) = origin(gui).filter(|_| !gui.inspector.borrow().resolving()) else {
         return;
     };
     exits(gui, &origin);
+    let now = Read::now(gui, &origin);
+    if gui.inspector.borrow().comments.read.as_ref() == Some(&now) {
+        return;
+    }
+    gui.inspector.borrow_mut().comments.read = Some(now);
     let others = others(gui, origin.version.as_ref());
     // 移除 plugin 之後畫面上的卡片也要收掉
     let kept = gui.enabled("comments").then(|| remark::list(&gui.context.borrow(), &origin).ok());

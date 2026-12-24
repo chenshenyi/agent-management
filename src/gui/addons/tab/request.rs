@@ -11,6 +11,15 @@ pub enum Kind {
     Typed,
     /// 點了一列或做一個動作：一個都不能丟
     Act,
+    /// 命令列要做的：換了資料夾也要做完，只是不畫
+    Command,
+}
+
+impl Kind {
+    /// 排在後面的重讀可以取代它
+    pub(super) const fn replaceable(self) -> bool {
+        matches!(self, Self::Reread | Self::Typed)
+    }
 }
 
 #[derive(Debug)]
@@ -18,8 +27,8 @@ pub(super) struct Request {
     pub name: String,
     pub query: Query,
     pub kind: Kind,
-    /// 排進來時的世代；換了分頁或資料夾之後才回來的不畫
-    pub token: u64,
+    /// 排進來時的世代；換了分頁或資料夾之後才回來的不畫。分頁沒開著時是 `None`
+    pub token: Option<u64>,
 }
 
 /// 分頁上的那句話。動作的結果留到下一個動作；重讀失敗的原因重讀成功就收掉，暫時的失敗才不會一直掛著

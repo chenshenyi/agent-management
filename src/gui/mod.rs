@@ -296,7 +296,6 @@ impl Gui {
             window.set_detail(Detail::default());
             dialogs::conversation::switched(&window);
             window.global::<Completion<'_>>().invoke_close();
-            window.invoke_selection_changed();
         }
         // 算到一半的舊畫面不能把舊的選取蓋回來
         self.refresh();
@@ -307,7 +306,7 @@ impl Gui {
             if let Some(gui) = me.upgrade()
                 && gui.pending_selection.replace(false)
             {
-                gui.finish_selection();
+                gui.finish_selection(false);
             }
         });
     }
@@ -316,13 +315,13 @@ impl Gui {
     fn select_now(&self, key: &str) {
         self.select(key);
         self.pending_selection.set(false);
-        self.finish_selection();
+        self.finish_selection(true);
     }
 
-    /// `select` 留到後面做的事
-    fn finish_selection(&self) {
+    /// `select` 留到後面做的事；`now` 是要等右側欄的資料夾看完
+    fn finish_selection(&self, now: bool) {
         self.fill_form();
-        inspector::follow_selection(self);
+        inspector::follow_selection(self, now);
         dialogs::worktree::show_setup(self);
     }
 

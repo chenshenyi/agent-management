@@ -161,10 +161,7 @@ fn send(gui: &Gui, mut kind: Kind, item: Option<String>, action: Option<String>)
     let directory = gui.inspector.borrow().directory();
     let tab = &gui.addons.tab;
     let Some(directory) = directory.filter(|_| !name.is_empty()) else {
-        tab.shown.replace(None);
-        tab.queue.borrow_mut().clear();
-        page.set_external_rows(ModelRc::default());
-        return;
+        return leave(gui);
     };
     let session = super::super::main::events::selected_session(gui).map(|one| one.id);
     let key = (name.clone(), directory.clone(), session.clone().filter(|_| name == "snapshots"));
@@ -172,7 +169,7 @@ fn send(gui: &Gui, mut kind: Kind, item: Option<String>, action: Option<String>)
         // 換了 plugin 或資料夾：舊的內容、輸入與排隊的請求先清掉，還在跑的那個回來時丟掉
         tab.shown.replace(Some(key.clone()));
         tab.token.set(tab.token.get().wrapping_add(1));
-        tab.queue.borrow_mut().clear();
+        abandon(tab);
         tab.input.borrow_mut().clear();
         tab.typed.take();
         tab.note.take();
@@ -196,15 +193,30 @@ fn send(gui: &Gui, mut kind: Kind, item: Option<String>, action: Option<String>)
     {
         let mut queue = tab.queue.borrow_mut();
         // 排隊中最後一個也只是重讀的話換成這個新的（比較新）；動作不能被換掉
-        if kind != Kind::Act
-            && let Some(last) = queue.pop_back_if(|last| last.kind != Kind::Act)
+        if kind.replaceable()
+            && let Some(last) = queue.pop_back_if(|last| last.kind.replaceable())
             && last.kind == Kind::Typed
         {
             kind = Kind::Typed;
         }
-        queue.push_back(Request { name, query, kind, token: tab.token.get() });
+        queue.push_back(Request { name, query, kind, token: Some(tab.token.get()) });
     }
     pump(gui);
+}
+
+/// 排著的都不做了，命令列要做的除外
+fn abandon(tab: &State) {
+    tab.queue.borrow_mut().retain(|one| one.kind == Kind::Command);
+}
+
+/// 沒有資料夾可看，或還在看新選的資料夾有什麼：清掉上一個的內容
+pub fn leave(gui: &Gui) {
+    let tab = &gui.addons.tab;
+    tab.shown.replace(None);
+    abandon(tab);
+    if let Some(window) = gui.window.upgrade() {
+        window.global::<Inspector<'_>>().set_external_rows(ModelRc::default());
+    }
 }
 
 /// 對話框回來的動作：`input` 是使用者填的名稱（確認對話框是空的）
@@ -214,20 +226,20 @@ pub fn act_with_input(gui: &Gui, item: Option<String>, action: String, input: St
     gui.addons.tab.input.borrow_mut().clear();
 }
 
-/// 對一個內建分頁 plugin 做一個動作（命令列用）：做完分頁開著就重畫
+/// 對一個內建分頁 plugin 做一個動作（命令列用）：跟其他請求一起在背景排隊，分頁開著就畫出來
 pub fn act_builtin(gui: &Gui, name: &str, action: &str) {
-    let Some(plugin) = gui.addons.builtins.get(name) else {
-        return;
-    };
     let Some(directory) = gui.inspector.borrow().directory() else {
         return;
     };
-    let query = Query { directory: Some(directory), action: Some(action.to_owned()), ..Query::default() };
-    drop(host::call(&plugin, Method::Tab, &query));
+    let action = Some(action.to_owned());
     let open = gui.window.upgrade().is_some_and(|window| window.global::<Inspector<'_>>().get_external_tab() == name);
     if open {
-        refresh(gui, None, None);
+        return send(gui, Kind::Command, None, action);
     }
+    let query = Query { directory: Some(directory), action, ..Query::default() };
+    let request = Request { name: name.to_owned(), query, kind: Kind::Command, token: None };
+    gui.addons.tab.queue.borrow_mut().push_back(request);
+    pump(gui);
 }
 
 /// 送出排隊的請求：同一個 plugin 一次只有一個在跑（它本來就一次做一件事），不同的 plugin 可以同時跑，
@@ -250,7 +262,7 @@ fn pump(gui: &Gui) {
         let plugin = if let Some(builtin) = gui.addons.builtins.get(&name) {
             builtin
         } else {
-            let Some(found) = installed(gui).into_iter().find(|one| one.manifest.name == name) else {
+            let Some(found) = installed(gui).iter().find(|one| one.manifest.name == name).cloned() else {
                 continue;
             };
             host::external(context, found, Arc::clone(&pool))
@@ -315,7 +327,7 @@ fn fill_fields(gui: &Gui, page: &Inspector<'_>, fields: Vec<am_plugin::Field>, b
 #[derive(Debug)]
 pub struct Asked {
     name: String,
-    token: u64,
+    token: Option<u64>,
     kind: Kind,
     spent: Duration,
 }
@@ -324,7 +336,7 @@ pub fn answered(gui: &Gui, asked: Asked, answer: Result<Response, String>) {
     let tab = &gui.addons.tab;
     tab.inflight.borrow_mut().remove(&asked.name);
     pump(gui);
-    if asked.token == tab.token.get() {
+    if asked.token == Some(tab.token.get()) {
         tab.note.borrow_mut().take(asked.kind, !gui.addons.is_builtin(&asked.name), &answer);
         apply(gui, answer);
     }
@@ -377,7 +389,7 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
     let directory = gui.addons.tab.shown.borrow().as_ref().map(|(_, directory, _)| directory.clone());
     if let Some(show) = found.show {
         if show.diff {
-            inspector::show_change(gui, show.path, show.staged);
+            inspector::show_diff(gui, show.path, show.staged);
         } else {
             inspector::show_commit_at(gui, show.commit, show.path, show.version);
         }

@@ -7,7 +7,6 @@ mod tests;
 mod view;
 
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -17,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
+use crate::gui::addons::tabs::stored::Stored;
 use crate::gui::inspector::changes_running;
 use am_core::locale::tr;
 use am_core::{trf, trn};
@@ -69,7 +69,7 @@ struct Run {
 
 pub struct Search {
     context: Context,
-    pub(super) options: Options,
+    pub(super) options: Stored<Options>,
     directory: Option<PathBuf>,
     run: Run,
     collapsed: BTreeSet<String>,
@@ -88,8 +88,7 @@ fn patterns(text: &str) -> Vec<String> {
 
 impl Search {
     pub fn new(context: Context) -> Self {
-        let saved = fs::read_to_string(context.local.state().join(FILE)).ok();
-        let options = saved.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+        let options = Stored::open(context.local.state().join(FILE));
         Self {
             context,
             options,
@@ -98,15 +97,6 @@ impl Search {
             collapsed: BTreeSet::new(),
             selected: String::new(),
             pending: None,
-        }
-    }
-
-    fn save(&self) {
-        let directory = self.context.local.state();
-        if let Ok(text) = serde_json::to_string(&self.options)
-            && fs::create_dir_all(&directory).is_ok()
-        {
-            drop(fs::write(directory.join(FILE), text));
         }
     }
 
@@ -318,7 +308,7 @@ impl Search {
             }
             other => return Err(trf!("Unknown search action: {other}", other)),
         }
-        self.save();
+        self.options.save();
         Ok((confirm, open, reload))
     }
 }
