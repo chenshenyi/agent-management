@@ -10,7 +10,7 @@ use crate::gui::layout_tests::find::{choose, labelled};
 use crate::gui::layout_tests::window;
 use crate::gui::settings::folder::parts;
 use crate::gui::ui::{
-    AppWindow, ClaudeCode, ClaudeItem, MarketRow, MenuChoice, OfferRow, PluginRow, SettingRow, Settings, ThemeRow,
+    ClaudeCode, ClaudeItem, MarketRow, MenuChoice, OfferRow, PluginRow, SettingRow, Settings, ThemeRow,
 };
 
 fn record(seen: &Rc<RefCell<Vec<String>>>, what: &'static str) -> impl Fn(slint::SharedString) + 'static {
