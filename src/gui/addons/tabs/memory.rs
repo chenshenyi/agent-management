@@ -6,6 +6,7 @@ use crate::actions::Context;
 use crate::actions::claude::memory::{self, Note};
 use crate::actions::inspect::{open_file, reveal};
 use crate::actions::session::Launch;
+use crate::gui::addons::tabs::directory;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -26,10 +27,6 @@ pub struct Memory {
     edit: Option<Edit>,
 }
 
-fn button(id: &str, title: &str, icon: &str) -> Action {
-    Action { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), ..Action::default() }
-}
-
 fn row(one: &Note) -> TabRow {
     TabRow {
         id: one.path.display().to_string(),
@@ -37,10 +34,10 @@ fn row(one: &Note) -> TabRow {
         depth: 1,
         icon: "file".to_owned(),
         menu: vec![
-            button("edit", tr("Edit"), ""),
-            button("open", tr("Open in the editor"), ""),
-            button("reveal", tr("Show in Finder"), ""),
-            button("remove", tr("Move to Trash…"), ""),
+            Action::new("edit", tr("Edit")),
+            Action::new("open", tr("Open in the editor")),
+            Action::new("reveal", tr("Show in Finder")),
+            Action::new("remove", tr("Move to Trash…")),
         ],
         ..TabRow::default()
     }
@@ -60,7 +57,7 @@ impl Edit {
             fields: vec![field],
             // 每一層都有 `CLAUDE.md`，要看得出是哪一個
             lines: vec![format!("{} · {}", self.note.kind.label(), self.note.label)],
-            commands: vec![button("save", tr("Save"), ""), button("cancel", tr("Cancel"), "")],
+            commands: vec![Action::new("save", tr("Save")), Action::new("cancel", tr("Cancel"))],
             message,
             ..Response::default()
         }
@@ -163,7 +160,7 @@ impl Memory {
             Vec::new()
         };
         let commands = if missing {
-            vec![button("generate", tr("Have an agent write it…"), ""), button("new", tr("Empty file"), "")]
+            vec![Action::new("generate", tr("Have an agent write it…")), Action::new("new", tr("Empty file"))]
         } else {
             Vec::new()
         };
@@ -176,7 +173,7 @@ impl Plugin for Memory {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
+        let directory = directory(query)?;
         self.context.refresh();
         let failed = |problem: Problem| Response { message: problem.to_string(), ..Response::default() };
         let done = self.act(&directory, query).unwrap_or_else(failed);

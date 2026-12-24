@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
+use crate::gui::addons::tabs::directory;
 use crate::gui::addons::tabs::stored::Stored;
 use crate::gui::inspector::changes_running;
 use am_core::locale::tr;
@@ -318,7 +319,7 @@ impl Plugin for Search {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected"))?;
+        let directory = directory(query)?;
         if self.directory.as_ref() != Some(&directory) {
             // 換了資料夾：結果是上一個資料夾的，清掉
             self.run.cancel.store(true, Ordering::Relaxed);

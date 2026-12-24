@@ -205,6 +205,14 @@ pub struct TabRow {
     pub status: String,
 }
 
+impl TabRow {
+    /// 縮在別的列底下的一行說明
+    #[must_use]
+    pub fn note(text: impl Into<String>) -> Self {
+        Self { text: text.into(), tone: "muted".to_owned(), depth: 1, ..Self::default() }
+    }
+}
+
 /// 一列裡的一段字；樣式：空的是一般，`muted` 淡色，`match` 命中，`removed`、`added` 取代預覽的前後
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
@@ -237,6 +245,14 @@ pub struct Field {
     pub note: bool,
     /// 並排的幾個小輸入框，`placeholder` 是各自上面的標題；打字送 `set:<那一個的 id>`
     pub columns: Vec<Self>,
+}
+
+impl Field {
+    /// 單行輸入框
+    #[must_use]
+    pub fn text(id: &str, placeholder: &str, value: &str) -> Self {
+        Self { id: id.to_owned(), placeholder: placeholder.to_owned(), value: value.to_owned(), ..Self::default() }
+    }
 }
 
 /// 請使用者從清單挑一個
@@ -331,6 +347,29 @@ pub struct Action {
     /// 按不下去
     #[serde(default)]
     pub disabled: bool,
+}
+
+impl Action {
+    #[must_use]
+    pub fn new(id: impl Into<String>, title: impl Into<String>) -> Self {
+        Self { id: id.into(), title: title.into(), ..Self::default() }
+    }
+
+    /// 畫成圖示，`title` 是滑過時的說明
+    #[must_use]
+    pub fn icon(self, name: &str) -> Self {
+        Self { icon: name.to_owned(), ..self }
+    }
+
+    #[must_use]
+    pub fn checked(self, on: bool) -> Self {
+        Self { checked: on, ..self }
+    }
+
+    #[must_use]
+    pub fn disabled(self, off: bool) -> Self {
+        Self { disabled: off, ..self }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

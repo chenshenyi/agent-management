@@ -13,6 +13,7 @@ use std::thread;
 
 use crate::actions::worktree::device::{self, card_platform};
 use crate::actions::{Context, approval, inspect};
+use crate::gui::addons::tabs::directory;
 use crate::model::approval::{Item, kind};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -34,10 +35,6 @@ pub struct Approvals {
     sending: Arc<AtomicUsize>,
     /// 背景正在裝置上打開幾個，與最後一次失敗的原因
     opening: Arc<Mutex<(usize, String)>>,
-}
-
-fn button(id: &str, title: &str) -> Action {
-    Action { id: id.to_owned(), title: title.to_owned(), ..Action::default() }
 }
 
 /// 資料夾那一列的名稱：底下的寫相對路徑，別處的 worktree 前面加 repo 名稱
@@ -238,9 +235,9 @@ impl Approvals {
         };
         let mut footer = Vec::new();
         if self.context.enabled(approval::ACCEPTANCE) {
-            footer.push(button("queue", tr("Queue a real-device test…")));
+            footer.push(Action::new("queue", tr("Queue a real-device test…")));
         }
-        footer.extend(clearable.then(|| button("clear", tr("Clear handled"))));
+        footer.extend(clearable.then(|| Action::new("clear", tr("Clear handled"))));
         Ok(Response {
             filters: self.filter.options(&all),
             rows: self.rows(directory, &shown),
@@ -258,7 +255,7 @@ impl Plugin for Approvals {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
+        let directory = directory(query)?;
         // 存的是正規化過的路徑，要跟它比
         let directory = directory.canonicalize().unwrap_or(directory);
         let (message, confirm) = self.act(&directory, query).unwrap_or_else(|problem| (problem.to_string(), None));

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote;
+use crate::gui::addons::tabs::directory;
 use crate::gui::addons::tabs::progress::{Shared, Told};
 use crate::gui::addons::tabs::review::{Next, Reviewer};
 use crate::gui::addons::tabs::stored::Stored;
@@ -66,10 +67,6 @@ pub struct Git {
     network: Shared,
     told: Told,
     reviewer: Reviewer,
-}
-
-fn button(id: &str, title: &str, icon: &str) -> Action {
-    Action { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), ..Action::default() }
 }
 
 fn abort_question() -> Confirm {
@@ -232,11 +229,11 @@ impl Git {
         let top = target.top.as_deref().unwrap_or(&target.directory);
         let busy = self.network.busy().is_some();
         let found = sync::upstream(top);
-        let commit = Action { disabled: !can_commit || busy, ..button("commit", tr("Commit"), "") };
+        let commit = Action::new("commit", tr("Commit")).disabled(!can_commit || busy);
         let (first, label) = match sync::halted(top) {
             Some(Halted::Merge) => (commit, tr("Abort merge…")),
             Some(Halted::Rebase) => {
-                (Action { disabled: busy, ..button("continue", tr("Continue rebase"), "") }, tr("Abort rebase…"))
+                (Action::new("continue", tr("Continue rebase")).disabled(busy), tr("Abort rebase…"))
             }
             None => {
                 // 沒有上游的分支還沒推送過
@@ -246,8 +243,8 @@ impl Git {
                     if count == 0 { name.to_owned() } else { format!("{name} {arrow}{count}") }
                 };
                 let disabled = busy || found.branch.is_empty();
-                let push = Action { disabled, ..button("push", &titled(tr("Push"), '↑', track.ahead), "") };
-                let pull = Action { disabled, ..button("pull", &titled(tr("Pull"), '↓', track.behind), "") };
+                let push = Action::new("push", titled(tr("Push"), '↑', track.ahead)).disabled(disabled);
+                let pull = Action::new("pull", titled(tr("Pull"), '↓', track.behind)).disabled(disabled);
                 let mut commands = vec![commit];
                 let mut idle = self.more();
                 for (needed, one) in [(unpushed || track.ahead > 0, push), (track.behind > 0, pull)] {
@@ -256,7 +253,7 @@ impl Git {
                 return (commands, idle, found.branch);
             }
         };
-        (vec![first, Action { disabled: busy, ..button("ask-abort", label, "") }], self.more(), found.branch)
+        (vec![first, Action::new("ask-abort", label).disabled(busy)], self.more(), found.branch)
     }
 
     /// 目前整個分頁的內容
@@ -328,9 +325,9 @@ impl Git {
 
     fn more(&self) -> Vec<Action> {
         vec![
-            button("tree", if self.saved.tree { tr("Show as list") } else { tr("Show as tree") }, ""),
-            button("remote", tr("Open remote on the web"), ""),
-            button("refresh", tr("Refresh"), ""),
+            Action::new("tree", if self.saved.tree { tr("Show as list") } else { tr("Show as tree") }),
+            Action::new("remote", tr("Open remote on the web")),
+            Action::new("refresh", tr("Refresh")),
         ]
     }
 
@@ -342,7 +339,7 @@ impl Git {
             found.push(Action {
                 checked: busy,
                 disabled: busy,
-                ..button("generate", tr("Write a commit message with AI"), "sparkles")
+                ..Action::new("generate", tr("Write a commit message with AI")).icon("sparkles")
             });
         }
         found.extend(self.reviewer.toggle(target));
@@ -355,7 +352,7 @@ impl Plugin for Git {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected"))?;
+        let directory = directory(query)?;
         let target = Target::open(&directory).map_err(|problem| problem.to_string())?;
         if target.top.is_none() {
             return Ok(Response { lines: vec![tr("This is not a git repo.").to_owned()], ..Response::default() });

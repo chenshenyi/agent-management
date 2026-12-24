@@ -299,11 +299,10 @@ impl Form {
 
     pub fn show(&self, message: String) -> Response {
         let save = if self.id.is_some() { tr("Save") } else { tr("Add") };
-        let button = |id: &str, title: &str| Action { id: id.to_owned(), title: title.to_owned(), ..Action::default() };
         Response {
             filters: self.kinds(),
             fields: self.fields(),
-            commands: vec![button("save", save), button("cancel", tr("Cancel"))],
+            commands: vec![Action::new("save", save), Action::new("cancel", tr("Cancel"))],
             message,
             ..Response::default()
         }

@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use crate::actions::Context;
 use crate::actions::inspect::Target;
 use crate::actions::remote::review;
+use crate::gui::addons::tabs::directory;
 use am_core::locale::tr;
 use am_plugin::{Action, Method, Plugin, Query, Response};
 use request::Requests;
@@ -30,10 +31,6 @@ pub struct Changes {
     chosen: HashMap<PathBuf, String>,
 }
 
-fn button(id: &str, title: &str, icon: &str) -> Action {
-    Action { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), ..Action::default() }
-}
-
 impl Changes {
     pub fn new(context: Context) -> Self {
         Self {
@@ -51,7 +48,7 @@ impl Plugin for Changes {
             return Ok(Response::default());
         }
         self.context.refresh();
-        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
+        let directory = directory(query)?;
         let target = Target::open(&directory).map_err(|problem| problem.to_string())?;
         let place = target.top.clone().unwrap_or(directory);
         let mut query = query.clone();
@@ -82,10 +79,7 @@ impl Plugin for Changes {
         };
         if opened.len() + usize::from(turns) > 1 {
             let shown = current.map_or("", |(key, _)| key.as_str());
-            let entry = |key: &str, title: &str| Action {
-                checked: key == shown,
-                ..button(&format!("{SOURCE}{key}"), title, "")
-            };
+            let entry = |key: &str, title: &str| Action::new(format!("{SOURCE}{key}"), title).checked(key == shown);
             let requests = opened.iter().map(|(key, one)| entry(key, one.version(key).reference()));
             found.toggles = turns.then(|| entry("", tr("Session"))).into_iter().chain(requests).collect();
         }

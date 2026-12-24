@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-use super::button;
 use crate::actions::approval;
 use crate::model::approval::{Item, State};
 use crate::system::clock;
@@ -71,18 +70,18 @@ pub(super) fn card(item: &Item, expanded: bool, depth: u32, extras: &Extras) -> 
         let passing = approval::is_acceptance(&item.kind);
         let first = if passing { tr("Passed") } else { tr("Approve") };
         let title = if item.state == State::Failed { tr("Try again") } else { first };
-        buttons.push(Action { checked: true, ..button("approve", title) });
-        buttons.push(button("reject", tr("Send back…")));
+        buttons.push(Action::new("approve", title).checked(true));
+        buttons.push(Action::new("reject", tr("Send back…")));
         // 只推送、核准之類的沒有字可以改
         if !item.content.title.is_empty() || !item.content.body.is_empty() {
-            buttons.push(button("edit", tr("Edit…")));
+            buttons.push(Action::new("edit", tr("Edit…")));
         }
     }
     if !item.url.is_empty() {
-        buttons.push(button("open", tr("View on the web")));
+        buttons.push(Action::new("open", tr("View on the web")));
     }
     if item.state != State::Sending {
-        menu.push(button("remove", tr("Remove from the list")));
+        menu.push(Action::new("remove", tr("Remove from the list")));
     }
     TabRow {
         id: item.id.clone(),
@@ -100,7 +99,7 @@ pub(super) fn card(item: &Item, expanded: bool, depth: u32, extras: &Extras) -> 
         tone: tone(item.state).to_owned(),
         buttons,
         // 跟決定用的按鈕同一列放不下
-        aside: extras.device.then(|| button("device", tr("Open on the device"))).into_iter().collect(),
+        aside: extras.device.then(|| Action::new("device", tr("Open on the device"))).into_iter().collect(),
         menu,
         ..TabRow::default()
     }

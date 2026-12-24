@@ -39,10 +39,6 @@ pub(super) struct Reviewer {
     closed: Option<i64>,
 }
 
-fn button(id: &str, title: &str, icon: &str) -> Action {
-    Action { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), ..Action::default() }
-}
-
 fn topics() -> Choose {
     let detail = |topic: Topic| match topic {
         Topic::Bugs => tr("Wrong results, crashes, missed cases"),
@@ -111,7 +107,7 @@ impl Reviewer {
         }
         let running = ai::latest(&self.context, target).is_some_and(|(run, _)| run.state.active());
         let title = tr("Let the AI review the changes (uses quota)");
-        Some(Action { checked: running, disabled: running, ..button(START, title, "eye") })
+        Some(Action::new(START, title).icon("eye").checked(running).disabled(running))
     }
 
     /// 是這裡的動作才做；`base` 是 MR 要合併進的分支
@@ -163,7 +159,7 @@ impl Reviewer {
                     text: tr("The AI is reviewing…").to_owned(),
                     icon: "spinner".to_owned(),
                     spin: true,
-                    buttons: vec![button(STOP, tr("Stop the review"), "stop")],
+                    buttons: vec![Action::new(STOP, tr("Stop the review")).icon("stop")],
                     ..TabRow::default()
                 });
             } else if recent && self.closed != Some(run.started) && run.state != State::Ended(End::Stopped) {
@@ -171,7 +167,7 @@ impl Reviewer {
                 rows.push(TabRow {
                     text: said.next().unwrap_or_else(|| trf!("AI review: {state}", state = run.state.label())),
                     tone: if succeeded { "" } else { "danger" }.to_owned(),
-                    buttons: vec![button(CLOSE, tr("Hide this result"), "close")],
+                    buttons: vec![Action::new(CLOSE, tr("Hide this result")).icon("close")],
                     ..TabRow::default()
                 });
                 rows.extend(said.map(|text| TabRow { text, depth: 1, tone: "muted".to_owned(), ..TabRow::default() }));

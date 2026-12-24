@@ -16,6 +16,7 @@ use crate::actions::remote::feedback::{self, About};
 use crate::actions::remote::review as reviews;
 use crate::actions::{Context, remote};
 use crate::gui::addons::tabs::changes::OPEN;
+use crate::gui::addons::tabs::directory;
 use crate::gui::addons::tabs::progress::{Shared, Told};
 use crate::gui::addons::tabs::review::{Next, Reviewer};
 use am_core::locale::tr;
@@ -66,10 +67,6 @@ pub struct Host {
     /// 上次問這個分頁的時間：抓好時已經在看別的分頁，就不把人拉過去
     asked: Option<Instant>,
     reviewer: Reviewer,
-}
-
-fn button(id: &str, title: &str, icon: &str) -> Action {
-    Action { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), ..Action::default() }
 }
 
 impl Host {
@@ -238,8 +235,8 @@ impl Host {
         Response {
             rows,
             lines,
-            corner: vec![button("refresh", tr("Refresh"), "refresh")],
-            more: vec![button("web", tr("Open repo on the web"), "")],
+            corner: vec![Action::new("refresh", tr("Refresh")).icon("refresh")],
+            more: vec![Action::new("web", tr("Open repo on the web"))],
             commands,
             pending: pending || working.is_some(),
             message: problem,
@@ -257,7 +254,7 @@ impl Plugin for Host {
         if method != Method::Tab {
             return self.cards.call(method, query);
         }
-        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
+        let directory = directory(query)?;
         self.context.refresh();
         self.told.follow(&directory, query);
         let action = query.action.as_deref();

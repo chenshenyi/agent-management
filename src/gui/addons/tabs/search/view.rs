@@ -84,7 +84,7 @@ pub(super) fn toggles(search: &Search) -> Vec<Action> {
     let own = &search.options;
     vec![Action {
         disabled: own.filled(),
-        ..button("advanced", tr("Replace, or limit which files"), "replace", own.expanded())
+        ..Action::new("advanced", tr("Replace, or limit which files")).icon("replace").checked(own.expanded())
     }]
 }
 
@@ -94,41 +94,31 @@ pub(super) fn corner(search: &Search) -> Vec<Action> {
         return Vec::new();
     }
     let (title, icon) = if search.options.tree { (tr("Show as list"), "list") } else { (tr("Show as tree"), "tree") };
-    vec![button("tree", title, icon, false)]
+    vec![Action::new("tree", title).icon(icon)]
 }
 
 pub(super) fn fields(search: &Search) -> Vec<Field> {
     let own = &search.options;
-    let field = |id: &str, placeholder: &str, value: &str| Field {
-        id: id.to_owned(),
-        placeholder: placeholder.to_owned(),
-        value: value.to_owned(),
-        ..Field::default()
-    };
     let nothing = lock(&search.run.files).is_empty();
-    let replace = |id: &str, title: &str| Action { disabled: nothing, ..button(id, title, "", false) };
+    let replace = |id: &str, title: &str| Action::new(id, title).disabled(nothing);
     let mut found = vec![Field {
         inner: vec![
-            button("case", tr("Match case"), "case", own.case_sensitive),
-            button("regex", "Regex", "regex", own.regex),
+            Action::new("case", tr("Match case")).icon("case").checked(own.case_sensitive),
+            Action::new("regex", "Regex").icon("regex").checked(own.regex),
         ],
-        ..field("query", tr("Search contents (Enter)"), &own.query)
+        ..Field::text("query", tr("Search contents (Enter)"), &own.query)
     }];
     if own.expanded() {
         found.push(Field {
             buttons: vec![replace("replace-first", tr("Replace")), replace("replace-all", tr("All"))],
-            ..field(
+            ..Field::text(
                 "replacement",
                 if own.regex { tr("Replace with ($1 works)") } else { tr("Replace with") },
                 &own.replacement,
             )
         });
-        found.push(field("include", tr("Only in: *.rs, src/**"), &own.include));
-        found.push(field("exclude", tr("Exclude: docs/, *.lock"), &own.exclude));
+        found.push(Field::text("include", tr("Only in: *.rs, src/**"), &own.include));
+        found.push(Field::text("exclude", tr("Exclude: docs/, *.lock"), &own.exclude));
     }
     found
-}
-
-fn button(id: &str, title: &str, icon: &str, checked: bool) -> Action {
-    Action { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), checked, ..Action::default() }
 }

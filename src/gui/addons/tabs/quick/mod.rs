@@ -8,6 +8,7 @@ use std::path::Path;
 
 use super::places;
 use crate::actions::{Context, quick};
+use crate::gui::addons::tabs::directory;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -19,10 +20,6 @@ pub struct Commands {
     /// 開著的表單；`None` 是看清單
     form: Option<Form>,
     expanded: BTreeSet<String>,
-}
-
-fn button(id: &str, title: &str, icon: &str) -> Action {
-    Action { id: id.to_owned(), title: title.to_owned(), icon: icon.to_owned(), ..Action::default() }
 }
 
 impl Commands {
@@ -129,8 +126,8 @@ impl Commands {
             Vec::new()
         };
         Ok(Response {
-            toggles: vec![button("new", tr("New quick command"), "plus")],
-            menu: vec![button("new", tr("New quick command…"), "")],
+            toggles: vec![Action::new("new", tr("New quick command")).icon("plus")],
+            menu: vec![Action::new("new", tr("New quick command…"))],
             rows,
             lines,
             message,
@@ -144,7 +141,7 @@ impl Plugin for Commands {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let directory = query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())?;
+        let directory = directory(query)?;
         let failed = |problem: Problem| Response { message: problem.to_string(), ..Response::default() };
         let Response { message, confirm, choose, .. } = self.act(&directory, query).unwrap_or_else(failed);
         let shown = self.show(&directory, message).map_err(|problem| problem.to_string())?;

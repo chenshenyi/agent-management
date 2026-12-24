@@ -2,13 +2,12 @@
 
 use std::path::PathBuf;
 
-use super::button;
 use crate::actions::{Context, approval};
 use crate::model::approval::Content;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::trf;
-use am_plugin::{Field, Response};
+use am_plugin::{Action, Field, Response};
 
 pub(super) enum Form {
     Edit {
@@ -61,12 +60,9 @@ impl Form {
 
     pub(super) fn response(&self, message: String) -> Response {
         let field = |id: &str, placeholder: &str, value: &str, tall| Field {
-            id: id.to_owned(),
-            placeholder: placeholder.to_owned(),
-            value: value.to_owned(),
             multiline: tall,
             tall,
-            ..Field::default()
+            ..Field::text(id, placeholder, value)
         };
         let (heading, submit, fields) = match self {
             Self::Edit { title, body, acceptance, .. } => (
@@ -107,8 +103,8 @@ impl Form {
         Response {
             lines: vec![heading],
             fields,
-            commands: vec![button("submit-form", submit)],
-            footer: vec![button("cancel", tr("Cancel"))],
+            commands: vec![Action::new("submit-form", submit)],
+            footer: vec![Action::new("cancel", tr("Cancel"))],
             message,
             ..Response::default()
         }
