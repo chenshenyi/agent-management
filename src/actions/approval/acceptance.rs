@@ -16,6 +16,8 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
 pub const PLUGIN: &str = "acceptance";
+/// 要使用者在真的裝置上試的；本程式不安裝、也不驗證，只排隊與記下結果
+pub const REAL_DEVICE: &str = "acceptance:real-device";
 /// 一張卡片最多附幾張、每張多大
 const IMAGE_COUNT: usize = 6;
 const IMAGE_BYTES: u64 = 20 * 1024 * 1024;

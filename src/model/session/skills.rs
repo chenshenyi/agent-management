@@ -54,12 +54,14 @@ An acceptance request becomes a card on the Approvals tab in Agent Management. T
 ## Commands
 
 - Ask: `{CLI} approval add acceptance:android|ios|web|desktop|other --title 'title' --body 'how to open it, which steps to follow and what to expect'`; add `--attach <path>` for each screenshot (PNG or JPEG)
+- On a real device (the user's own phone): `{CLI} approval add acceptance:real-device --title 'title' --body 'what to try and what to expect' --target 'how to open it on the phone'`. The card records the folder you run it in
 - See what was asked: `{CLI} approval list --kind acceptance` (add `--all` to include handled ones), `{CLI} approval show <id>`
 
 ## Rules
 
 - Run `list` before asking, and do not ask for the same thing twice. One thing per card.
 - Leave passwords, keys, personal data and local paths out of the text and the screenshots.
+- Never install anything on a real device, and never say something was tested on one. Queue it and wait for the result.
 - Do not mark cards passed or send them back for the user. When one is sent back you are told why; fix it and ask again with a new card.
 - Say in your last reply what you asked and that it is waiting for the user.
 ");

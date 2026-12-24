@@ -12,7 +12,7 @@
 | 右側欄 | 文件、搜尋；在 git repo 裡還有 Git、GitHub 或 GitLab（照 remote）、改動（選到 session，或打開了 MR 時） | [review](review.md) |
 | 右側欄 | 待辦、快速指令、佇列（吃資源的指令排隊） | [tasks](tasks.md) |
 | 右側欄的「記憶」 | agent 會讀到的 `CLAUDE.md`、rules 與 Claude Code 記住的 | [claude-code](claude-code.md#claudemd-與記憶) |
-| 右側欄 | 核可 | [approvals](approvals.md) |
+| 右側欄 | 核可、驗收、排入實機驗收 | [approvals](approvals.md) |
 | 右側欄的「裝置」（iOS、Android 專案） | 每個 worktree 的模擬器：開機、安裝、截圖、叫出視窗 | [workspaces](workspaces.md#模擬器) |
 | 標題列的地球按鈕、右側欄「書籤」 | 中間區的網頁、每個資料夾的書籤、匯入 Safari 的 cookie | [web](web.md) |
 | 底部狀態列 | 左邊是額度，右邊是不休眠與 CPU | [usage](usage.md) |

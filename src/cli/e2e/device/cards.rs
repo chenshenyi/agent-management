@@ -118,3 +118,25 @@ fn removing_acceptance_leaves_the_devices_and_the_cards_already_there() {
     // 已經在清單上的還是處理得掉
     assert_eq!(stage.json(&["approval", "approve", id])["state"], "done");
 }
+
+/// 實機驗收只排隊與記結果：不需要任何模擬器工具，也不跑它們
+#[test]
+fn a_real_device_test_waits_for_the_user_and_takes_the_result() {
+    let stage = Stage::new(Installed::Nothing);
+    let add = ["approval", "add", "acceptance:real-device", "--title", "Login", "--body", "sign in"];
+    stage.refuses(&add, 3, "how to open it");
+    stage.refuses(&[&add[..], &["--target", "one\ntwo"]].concat(), 3, "one line");
+    let opened = [&add[..], &["--target", "TestFlight build 12"]].concat();
+    for (decide, state) in [(&["approve"][..], "done"), (&["reject", "--reason", "crashes"], "rejected")] {
+        let card = stage.json(&opened);
+        let id = card["id"].as_str().unwrap();
+        assert!(card["directory"].as_str().unwrap().ends_with("/app"), "{card}");
+        assert!(stage.json(&["waiting"]).as_array().unwrap().iter().any(|one| one["id"] == id));
+        stage.refuses(&["device", "open", "--card", id], 3, "");
+        let mut arguments = vec!["approval", decide[0], id];
+        arguments.extend(&decide[1..]);
+        assert!(stage.run(&arguments).status.success());
+        assert_eq!(stage.json(&["approval", "show", id])["state"], state);
+    }
+    assert_eq!(stage.log(), "");
+}

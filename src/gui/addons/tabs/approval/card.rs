@@ -68,7 +68,9 @@ pub(super) fn card(item: &Item, expanded: bool, depth: u32, extras: &Extras) -> 
     let mut buttons = Vec::new();
     let mut menu = Vec::new();
     if item.state.waiting() {
-        let title = if item.state == State::Failed { tr("Try again") } else { tr("Approve") };
+        let passing = approval::is_acceptance(&item.kind);
+        let first = if passing { tr("Passed") } else { tr("Approve") };
+        let title = if item.state == State::Failed { tr("Try again") } else { first };
         buttons.push(Action { checked: true, ..button("approve", title) });
         buttons.push(button("reject", tr("Send back…")));
         // 只推送、核准之類的沒有字可以改

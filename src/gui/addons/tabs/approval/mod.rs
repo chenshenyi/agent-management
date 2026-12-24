@@ -2,6 +2,7 @@
 
 mod card;
 mod filter;
+mod form;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
@@ -17,17 +18,12 @@ use crate::model::approval::{Item, kind};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
-use am_plugin::{Action, Confirm, Field, Method, Plugin, Query, Response, TabRow};
+use am_plugin::{Action, Confirm, Method, Plugin, Query, Response, TabRow};
 use card::Extras;
 use filter::Filter;
+use form::Form;
 
 const INTERVAL: Duration = Duration::from_secs(5);
-/// 開著的表單
-enum Form {
-    Edit { id: String, title: String, body: String },
-    Reject { id: String, title: String, reason: String },
-}
-
 pub struct Approvals {
     context: Context,
     filter: Filter,
@@ -119,14 +115,8 @@ impl Approvals {
     }
 
     fn submit(&mut self) -> Outcome<String> {
-        let message = match &self.form {
-            None => return Ok(String::new()),
-            Some(Form::Edit { id, title, body }) => {
-                approval::edit(&self.context, id, Some(title), Some(body))?;
-                String::new()
-            }
-            Some(Form::Reject { id, reason, .. }) => approval::reject(&self.context, id, reason)?,
-        };
+        let Some(form) = &self.form else { return Ok(String::new()) };
+        let message = form.submit(&self.context)?;
         self.form = None;
         Ok(message)
     }
@@ -146,8 +136,13 @@ impl Approvals {
                 self.form = Some(Form::Edit { id, title: content.title, body: content.body });
             }
             Some("reject") => {
-                let Item { id, content, .. } = approval::get(&self.context, item)?;
-                self.form = Some(Form::Reject { id, title: content.title, reason: String::new() });
+                let Item { id, content, session, .. } = approval::get(&self.context, item)?;
+                let proposed = session.is_some();
+                self.form = Some(Form::Reject { id, title: content.title, reason: String::new(), proposed });
+            }
+            Some("queue") => {
+                let (title, body, how) = Default::default();
+                self.form = Some(Form::Queue { directory: directory.to_path_buf(), title, body, how });
             }
             Some("cancel") => self.form = None,
             Some("submit-form") => message = self.submit()?,
@@ -164,7 +159,10 @@ impl Approvals {
             Some(other) => {
                 let typed = other.split_once(':').filter(|(verb, _)| matches!(*verb, "set" | "submit"));
                 if let Some((_, field)) = typed {
-                    self.fill(field, query.input.clone().unwrap_or_default());
+                    // 表單關掉之後才到的輸入沒有地方放，不是錯誤
+                    if let Some(form) = &mut self.form {
+                        form.fill(field, query.input.clone().unwrap_or_default());
+                    }
                 } else if !self.filter.toggle(other) {
                     return Err(Problem::Refused(trf!("Unknown action: {other}", other)));
                 }
@@ -181,51 +179,6 @@ impl Approvals {
             }
         } else if !self.expanded.remove(id) {
             self.expanded.insert(id.to_owned());
-        }
-    }
-
-    /// 表單關掉之後才到的輸入沒有地方放，不是錯誤
-    fn fill(&mut self, field: &str, input: String) {
-        match (&mut self.form, field) {
-            (Some(Form::Edit { title, .. }), "title") => *title = input,
-            (Some(Form::Edit { body, .. }), "body") => *body = input,
-            (Some(Form::Reject { reason, .. }), "reason") => *reason = input,
-            _ => {}
-        }
-    }
-
-    fn form(form: &Form, message: String) -> Response {
-        let field = |id: &str, placeholder: &str, value: &str, tall| Field {
-            id: id.to_owned(),
-            placeholder: placeholder.to_owned(),
-            value: value.to_owned(),
-            multiline: tall,
-            tall,
-            ..Field::default()
-        };
-        let (heading, submit, fields) = match form {
-            Form::Edit { title, body, .. } => (
-                tr("Edit the text before approving; after saving, it is still sent only when you press Approve.")
-                    .to_owned(),
-                tr("Save"),
-                vec![field("title", tr("Title"), title, false), field("body", tr("Content"), body, true)],
-            ),
-            Form::Reject { title, reason, .. } => (
-                trf!(
-                    "Send back “{title}”. If you give a reason, it goes to the session that proposed this, which then revises it; leave it empty to just drop the item.",
-                    title
-                ),
-                tr("Send back"),
-                vec![field("reason", tr("Reason (optional)"), reason, true)],
-            ),
-        };
-        Response {
-            lines: vec![heading],
-            fields,
-            commands: vec![button("submit-form", submit)],
-            footer: vec![button("cancel", tr("Cancel"))],
-            message,
-            ..Response::default()
         }
     }
 
@@ -267,7 +220,7 @@ impl Approvals {
 
     fn show(&self, directory: &Path, message: String) -> Outcome<Response> {
         if let Some(form) = &self.form {
-            return Ok(Self::form(form, message));
+            return Ok(form.response(message));
         }
         let all = approval::list(&self.context, Some(directory))?;
         let shown: Vec<&Item> = all.iter().filter(|one| self.filter.accepts(one)).collect();
@@ -284,11 +237,16 @@ impl Approvals {
             let mut found = self.opening.lock().unwrap_or_else(PoisonError::into_inner);
             (found.0, mem::take(&mut found.1))
         };
+        let mut footer = Vec::new();
+        if self.context.enabled(approval::ACCEPTANCE) {
+            footer.push(button("queue", tr("Queue a real-device test…")));
+        }
+        footer.extend(clearable.then(|| button("clear", tr("Clear handled"))));
         Ok(Response {
             filters: self.filter.options(&all),
             rows: self.rows(directory, &shown),
             lines: if empty.is_empty() { Vec::new() } else { vec![empty.to_owned()] },
-            footer: if clearable { vec![button("clear", tr("Clear handled"))] } else { Vec::new() },
+            footer,
             pending: self.sending.load(Ordering::Acquire) > 0 || opening > 0,
             message: if failed.is_empty() { message } else { failed },
             ..Response::default()

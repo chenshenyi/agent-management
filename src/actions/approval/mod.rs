@@ -17,7 +17,7 @@ use crate::model::approval::{Content, Item, State};
 use crate::model::session::Receiver;
 use crate::model::session::Session;
 use acceptance::attach;
-pub use acceptance::{PLUGIN as ACCEPTANCE, thumbnail};
+pub use acceptance::{PLUGIN as ACCEPTANCE, REAL_DEVICE, is_acceptance, thumbnail};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
@@ -48,7 +48,10 @@ pub fn facts(item: &Item) -> String {
         _ => "",
     };
     let mut parts = Vec::new();
-    parts.extend((!one.target.is_empty()).then(|| format!("{sigil}{}", one.target)));
+    parts.extend((!one.target.is_empty()).then(|| {
+        let real = item.kind == REAL_DEVICE;
+        if real { trf!("Open: {how}", how = one.target) } else { format!("{sigil}{}", one.target) }
+    }));
     parts.extend(one.verdict.map(|verdict| verdict.label().to_owned()));
     parts.extend((!one.project.is_empty()).then(|| format!("{} {}", one.project, one.issue_type)));
     parts.extend((!one.status.is_empty()).then(|| format!("→ {}", one.status)));
@@ -203,6 +206,9 @@ pub fn reject(context: &Context, id: &str, reason: &str) -> Outcome<String> {
     remark::reopen(context, &item.id)?;
     if reason.is_empty() {
         return Ok(tr("Sent back").to_owned());
+    }
+    if item.session.is_none() {
+        return Ok(tr("Sent back. No session proposed it, so the reason is only kept here").to_owned());
     }
     let Some(origin) = origin(context, &item)? else {
         return Ok(tr("Sent back. The session that proposed it is gone, so the reason is only kept here").to_owned());

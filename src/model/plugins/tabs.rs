@@ -128,9 +128,9 @@ const ACCEPTANCE: Plugin = Plugin {
     ..plugin(
         "acceptance",
         msg("Acceptance"),
-        msg("Agents ask you to test something, with screenshots on the card, and you mark it passed or send it back"),
+        msg("Agents ask you to test something, also on a real device, with screenshots on the card; you mark it passed or send it back"),
         &[msg("Right sidebar"), fixed("claude")],
-        &["src/actions/approval/acceptance.rs"],
+        &["src/actions/approval/acceptance.rs", "src/gui/addons/tabs/approval/form.rs"],
     )
 };
 

@@ -58,6 +58,8 @@ pub fn check_need(directory: &Path, name: &str, need: Need, content: &mut Conten
             // GitHub 規定這兩種一定要有總評
             Some(_) => given(&content.body, tr("Content is required (--body or --body-file)")),
         },
+        Need::HowToOpen if content.target.lines().count() == 1 => Ok(()),
+        Need::HowToOpen => refused(tr("Say how to open it on the device, in one line (--target)")),
         Need::Tag => {
             if content.target.is_empty() || !am_git::valid_name(directory, &content.target) {
                 return refused(tr("A tag is required (--target, e.g. v1.2.0)"));
@@ -99,7 +101,10 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
     let inline = name == "github:review" && !content.file.is_empty();
     let opens = matches!(name, "github:pr" | "gitlab:mr");
     Content {
-        target: keep(has(Need::Target) || has(Need::Tag) || card_platform(name).is_some(), content.target),
+        target: keep(
+            has(Need::Target) || has(Need::Tag) || has(Need::HowToOpen) || card_platform(name).is_some(),
+            content.target,
+        ),
         branch: keep(has(Need::Branch), content.branch),
         base: keep(opens, content.base),
         commit: keep(inline || has(Need::Commit) || has(Need::Branch) || has(Need::Tag), content.commit),

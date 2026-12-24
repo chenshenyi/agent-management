@@ -145,7 +145,7 @@
 | `id`、`kind` | 8 個字元的代號、分類（`github:pr`，全部在 `model/approval/kind.rs`） |
 | `directory`、`repository` | 提出時的資料夾（送出時在這裡執行）；它是放在別處的 worktree 時，主要 repo 的位置 |
 | `session` | 提出它的 session（啟動 claude 時的環境變數 `AGENT_MANAGEMENT_SESSION`） |
-| `content` | `title`、`body`、`target`、`branch`、`base`、`commit`、`project`、`issue_type`、`status`、`file`、`line`、`draft`、`squash`；用不到的省略。整份 review（`github:submit-review`，版本 2 起）另有 `verdict`（`comment`、`approve`、`request-changes`）、`repository`（`github.com/<owner>/<repo>`）與 `comments`：`[{path, line, start, removed, body}]`，`line` 是最後一行、`start` 是一段的第一行，`commit` 是看過的那一版。`acceptance:ios`、`acceptance:android`（版本 3 起）可以有 `images`（檔名，檔案在 `data` 底下的 `approval-images/<id>/`，旁邊是卡片畫的縮圖 `*.thumbnail.png`）與 `target`（「在裝置上打開」要啟動的 App 代號或網址） |
+| `content` | `title`、`body`、`target`、`branch`、`base`、`commit`、`project`、`issue_type`、`status`、`file`、`line`、`draft`、`squash`；用不到的省略。整份 review（`github:submit-review`，版本 2 起）另有 `verdict`（`comment`、`approve`、`request-changes`）、`repository`（`github.com/<owner>/<repo>`）與 `comments`：`[{path, line, start, removed, body}]`，`line` 是最後一行、`start` 是一段的第一行，`commit` 是看過的那一版。驗收（`acceptance:*`，版本 3 起）可以有 `images`（檔名，檔案在 `data` 底下的 `approval-images/<id>/`，旁邊是卡片畫的縮圖 `*.thumbnail.png`）。`acceptance:ios`、`acceptance:android` 的 `target` 是「在裝置上打開」要啟動的 App 代號或網址；`acceptance:real-device` 的 `target` 是在實機上怎麼打開（一行，必填） |
 | `state` | `pending` → `sending` → `done` 或 `failed`（可以再試）；`rejected` |
 | `created`、`changed` | 提出、最後一次換狀態的時間（Unix 秒） |
 | `note`、`url` | 結果、失敗或退回的原因；送出後的網址 |

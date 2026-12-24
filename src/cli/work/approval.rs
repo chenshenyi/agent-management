@@ -29,7 +29,7 @@ pub struct Given {
     /// Read the contents from a file; `-` is stdin
     #[arg(long, conflicts_with = "body")]
     body_file: Option<PathBuf>,
-    /// Number of the MR or issue, Jira key, or tag of the release
+    /// Number of the MR or issue, Jira key, tag of the release, or how to open it on the phone (`acceptance:real-device`)
     #[arg(long, default_value = "")]
     target: String,
     /// Branch to push or open an MR from; the current one when omitted
