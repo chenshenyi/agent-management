@@ -78,6 +78,7 @@ pub struct Tail {
 
 /// 結尾最多 `limit` 個位元組；從檔案中間開始讀時，第一行可能只有半行，丟掉。
 /// 開頭一次移動四分之一個 `limit`，一直變長的檔案重讀時大部分的行才留在原處
+#[must_use]
 pub fn tail(mut file: File, limit: u64) -> Tail {
     let length = file.metadata().map_or(0, |metadata| metadata.len());
     let step = limit.div_euclid(4).max(1);

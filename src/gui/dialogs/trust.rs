@@ -201,9 +201,9 @@ mod tests {
     use crate::actions::session::{self, trust};
     use crate::gui::main::events;
     use crate::gui::main::view::list;
-    use crate::model::session::Session;
     use crate::gui::ui::{AppWindow, DialogKind, Dialogs};
     use crate::gui::{Gui, bind, build};
+    use crate::model::session::Session;
 
     const ROOT: &str = "TRUST_TEST_ROOT";
     const STATE: &str = r#"{"projects": {}}"#;

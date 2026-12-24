@@ -70,8 +70,8 @@ pub fn look(context: &Context, session: &str, id: &str) -> Outcome<Look> {
     if trace.stage == Stage::Running && !context.store.state(session).is_ok_and(State::working) {
         trace.stage = Stage::Gone;
     }
-    let content = content(context, session, trace.kind, id);
-    Ok(Look { trace, content })
+    let read = content(context, session, trace.kind, id);
+    Ok(Look { trace, content: read })
 }
 
 impl Look {
