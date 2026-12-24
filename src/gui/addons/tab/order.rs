@@ -129,26 +129,26 @@ pub fn bind_moving(window: &AppWindow, change: impl Fn(&str, &TabSpot) + 'static
             aim(&now.global::<Inspector<'_>>(), &over, after);
         }
     });
-    let shown = window.as_weak();
+    let cancelled = window.as_weak();
     page.on_tab_let_go(move || {
-        if let Some(now) = shown.upgrade() {
+        if let Some(now) = cancelled.upgrade() {
             let_go(&now.global::<Inspector<'_>>());
         }
     });
-    let (shown, dropping) = (window.as_weak(), Rc::clone(&change));
+    let (dropped, dropping) = (window.as_weak(), Rc::clone(&change));
     page.on_tab_dropped(move || {
-        if let Some(now) = shown.upgrade() {
-            let page = now.global::<Inspector<'_>>();
-            let (name, spot) = (page.get_tab_dragged(), aimed(&page));
-            let_go(&page);
+        if let Some(now) = dropped.upgrade() {
+            let state = now.global::<Inspector<'_>>();
+            let (name, spot) = (state.get_tab_dragged(), aimed(&state));
+            let_go(&state);
             if let Some(spot) = spot {
                 dropping(&name, &spot);
             }
         }
     });
-    let shown = window.as_weak();
+    let stepping = window.as_weak();
     page.on_tab_step(move |name, left| {
-        let front = shown.upgrade().map_or_default(|now| front(&now.global::<Inspector<'_>>()));
+        let front = stepping.upgrade().map_or_default(|now| front(&now.global::<Inspector<'_>>()));
         if let Some(spot) = step(&front, &name, left) {
             change(&name, &spot);
         }

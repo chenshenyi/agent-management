@@ -22,10 +22,12 @@ use super::super::dialogs::{self, Confirm, Prompt};
 use super::super::ui::{AppWindow, Inspector};
 use super::super::{Gui, inspector};
 use super::{Done, host, installed, rows};
+use crate::model::panel::TabRow;
 use am_core::locale::tr;
 use am_forge::Forge;
 use am_plugin::{Method, Query, Response};
-pub use bar::{Choices, set_front};
+pub use bar::Choices;
+use bar::set_front;
 pub use place::{choose, follow_reviews, found_hosts, jump, look_up, relabel, settle};
 
 /// 打字停多久才問
@@ -85,6 +87,15 @@ const IDLE_FACTOR: u32 = 4;
 impl Debug for State {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str("State")
+    }
+}
+
+/// 命令列對分頁列的改動
+pub fn rearrange(gui: &Gui, change: TabRow) {
+    match change {
+        TabRow::Front { name, front } => set_front(gui, &name, front),
+        TabRow::Move { name, spot } => order::place(gui, &name, &spot),
+        TabRow::Reset => order::reset(gui),
     }
 }
 

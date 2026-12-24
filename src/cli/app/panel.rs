@@ -8,7 +8,9 @@ use clap::{ArgGroup, Subcommand};
 
 use crate::actions::Context;
 use crate::actions::plugins as installer;
-use crate::model::panel::{Command, DisplayItem, Fold, GitSection, JumpTo, ListStyle, Panel, Side, Tab, TabSpot};
+use crate::model::panel::{
+    Command, DisplayItem, Fold, GitSection, JumpTo, ListStyle, Panel, Side, Tab, TabRow, TabSpot,
+};
 use crate::model::plugins;
 use crate::model::settings::page_ids;
 use am_core::locale::tr;
@@ -213,9 +215,9 @@ fn settings(
 }
 
 /// 沒說移哪個、移到哪裡的就是恢復預設
-fn reorder(name: Option<String>, before: Option<String>, after: Option<String>) -> Command {
+fn reorder(name: Option<String>, before: Option<String>, after: Option<String>) -> TabRow {
     let spot = before.map(TabSpot::Before).or_else(|| after.map(TabSpot::After));
-    name.zip(spot).map_or(Command::TabReset, |(name, spot)| Command::TabMove { name, spot })
+    name.zip(spot).map_or(TabRow::Reset, |(name, spot)| TabRow::Move { name, spot })
 }
 
 /// 送給視窗的命令：路徑與名稱在這裡先確認
@@ -248,8 +250,8 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::Width { side, width } => Command::Width { side, width },
         Ui::Tab { tab } => Command::Tab { tab },
         Ui::PluginTab { name } => Command::ExternalTab { name },
-        Ui::TabRow { name, hide } => Command::TabFront { name, front: !hide },
-        Ui::TabOrder { name, before, after, reset: _ } => reorder(name, before, after),
+        Ui::TabRow { name, hide } => Command::TabRow(TabRow::Front { name, front: !hide }),
+        Ui::TabOrder { name, before, after, .. } => Command::TabRow(reorder(name, before, after)),
         Ui::View { file, line } => Command::View { path: canonical(&file)?, line },
         Ui::Commit { hash, dir } => {
             let directory = canonical(dir.as_deref().unwrap_or_else(|| Path::new(".")))?;
@@ -279,7 +281,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
 mod tests {
     use clap::Parser;
 
-    use super::{Command, TabSpot, Ui, reorder};
+    use super::{TabRow, TabSpot, Ui, reorder};
 
     #[derive(Debug, Parser)]
     struct Line {
@@ -292,16 +294,16 @@ mod tests {
         let parsed = |arguments: &str| {
             let line =
                 Line::try_parse_from(["ui", "tab-order"].into_iter().chain(arguments.split_whitespace())).ok()?;
-            let Ui::TabOrder { name, before, after, reset: _ } = line.action else {
+            let Ui::TabOrder { name, before, after, .. } = line.action else {
                 return None;
             };
             Some(reorder(name, before, after))
         };
-        let moved = |spot| Some(Command::TabMove { name: "todo".to_owned(), spot });
+        let moved = |spot| Some(TabRow::Move { name: "todo".to_owned(), spot });
         let cases = [
             ("todo --before git", moved(TabSpot::Before("git".to_owned()))),
             ("todo --after notes", moved(TabSpot::After("notes".to_owned()))),
-            ("--reset", Some(Command::TabReset)),
+            ("--reset", Some(TabRow::Reset)),
             // 不完整或互相矛盾的不收，不會變成恢復預設
             ("", None),
             ("todo", None),

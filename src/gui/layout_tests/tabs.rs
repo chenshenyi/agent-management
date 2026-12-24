@@ -164,7 +164,7 @@ fn on_tab(window: &AppWindow, label: &str, part: f32) -> LogicalPosition {
     let mut tabs = ElementHandle::find_by_element_type_name(window, "TabButton");
     let tab = tabs.find(|one| one.accessible_label().as_deref() == Some(label)).unwrap();
     let (at, size) = (tab.absolute_position(), tab.size());
-    LogicalPosition::new(at.x + size.width * part, at.y + size.height / 2.0)
+    LogicalPosition::new(size.width.mul_add(part, at.x), at.y + size.height / 2.0)
 }
 
 const LEFT: PointerEventButton = PointerEventButton::Left;
@@ -242,7 +242,7 @@ fn the_mark_is_in_the_gap_and_leaving_the_window_cancels() {
     let done = recorded(&window);
     let target = on_tab(&window, "GitHub", 0.8);
     hold(&window, on_tab(&window, "Files", 0.5), target);
-    let gap = (on_tab(&window, "GitHub", 1.0).x + on_tab(&window, "To-do", 0.0).x) / 2.0;
+    let gap = f32::midpoint(on_tab(&window, "GitHub", 1.0).x, on_tab(&window, "To-do", 0.0).x);
     let found = marks(&window);
     assert!(found.len() == 1 && (found[0] - gap).abs() < 0.6, "{found:?} / {gap}");
     // 指標離開視窗：取消，沒有移也沒有點
