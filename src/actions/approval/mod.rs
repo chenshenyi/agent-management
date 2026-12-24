@@ -231,15 +231,19 @@ pub fn edit(context: &Context, id: &str, title: Option<&str>, body: Option<&str>
 /// 從清單拿掉（agent 收回自己提的也用這個）；送出中的不行
 pub fn remove(context: &Context, id: &str) -> Outcome {
     let found = get(context, id)?;
+    let mut unsent = false;
     context.approvals.update(|all| {
-        if all.find(&found.id)?.state == State::Sending && found.state == State::Sending {
+        // 看鎖裡的狀態：讀到之後可能剛好送完，那時意見不能變回還沒送
+        let state = all.find(&found.id)?.state;
+        if state == State::Sending && found.state == State::Sending {
             return refused(tr("It is being sent; remove it once that finishes"));
         }
+        unsent = state.waiting();
         all.items.retain(|one| one.id != found.id);
         Ok(())
     })?;
     // 沒送出去的 review：裡面的意見變回還沒送
-    if found.state.waiting() { remark::reopen(context, &found.id) } else { Ok(()) }
+    if unsent { remark::reopen(context, &found.id) } else { Ok(()) }
 }
 
 /// 拿掉 `directory` 看得到的已處理項目，回傳幾個

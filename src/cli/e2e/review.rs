@@ -257,6 +257,9 @@ fn approved_as_one_review(hub: &Hub, head: &str) {
         (&done["state"], &done["url"]),
         (&"done".into(), &"https://github.com/o/.github/pull/7#pullrequestreview-1".into())
     );
+    // 送出去的卡片拿掉之後不會再送一次
+    hub.json(&["approval", "rm", card]);
+    assert!(hub.states("7").iter().all(|one| one == "sent"));
 }
 
 #[test]
