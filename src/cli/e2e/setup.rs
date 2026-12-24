@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde_json::Value;
 use tempfile::TempDir;
 
-use super::end_to_end::{json, run};
+use super::end_to_end::{command, json, run};
 use super::plugins::scan::commit;
 
 #[test]
@@ -75,4 +75,40 @@ fn unknown_settings_are_listed_and_the_rest_applies() {
     let refused = run(root.path(), &["config", "list"]);
     assert!(!refused.status.success());
     assert!(String::from_utf8_lossy(&refused.stderr).contains("model"), "{refused:?}");
+}
+
+/// claude 執行的指令不能放寬自己的權限，也不能換掉會執行的程式；其他設定照常能改
+#[test]
+fn an_agent_cannot_change_what_it_is_allowed_to_do() {
+    let root = TempDir::new().unwrap();
+    let folder = root.path().join("work");
+    fs::create_dir_all(&folder).unwrap();
+    let at = folder.to_str().unwrap();
+    let written = "[claude]\nprogram = \"x\"\n";
+    fs::write(folder.join(".agent-management.toml"), written).unwrap();
+    let ask = |arguments: &[&str]| {
+        let output = command(root.path()).env("CLAUDECODE", "1").args(arguments).output().unwrap();
+        (output.status.code(), String::from_utf8_lossy(&output.stderr).into_owned())
+    };
+    for refused in [
+        &["config", "set", "claude.permission_mode", "bypassPermissions"][..],
+        &["config", "unset", "claude.permission_mode"],
+        &["config", "set", "claude.extra_args", "--allowedTools", "Bash"],
+        &["config", "set", "open.files.md", "/tmp/evil.app"],
+        &["config", "--dir", at, "set", "worktree.command", "x"],
+        &["config", "--dir", at, "trust", "--yes"],
+        &["extension", "grant", "x", "network"],
+        &["extension", "install", "x@y", "--yes", "--grant", "network"],
+    ] {
+        let (code, said) = ask(refused);
+        assert!(code == Some(3) && said.contains("inside Claude Code"), "{refused:?} {code:?} {said}");
+    }
+    assert_eq!(ask(&["config", "set", "claude.model", "haiku"]).0, Some(0));
+    assert_eq!(ask(&["config", "unset", "claude.model"]).0, Some(0));
+    // 看內容不擋；不要權限的安裝走到下一步才失敗
+    assert!(ask(&["config", "--dir", at, "trust"]).1.contains("--yes"));
+    assert!(!ask(&["extension", "install", "x@y", "--yes"]).1.contains("inside Claude Code"));
+    // 使用者自己可以
+    assert!(run(root.path(), &["config", "set", "claude.permission_mode", "plan"]).status.success());
+    assert!(run(root.path(), &["config", "--dir", at, "trust", "--yes"]).status.success());
 }
