@@ -52,16 +52,16 @@ fn a_session_can_be_muted_from_the_title_bar() {
     window.set_detail(Detail { id: "a".into(), ..Detail::default() });
     // 右側欄的分頁也有一顆「⋯」，標題列的在它左邊
     window.global::<Inspector<'_>>().set_right_open(true);
-    let choose = |window: &AppWindow, item: &str| {
+    let choose = |item: &str| {
         let place = |one: &ElementHandle| one.absolute_position().x;
-        let all = labelled(window, "More").into_iter();
-        choose_from(window, &all.min_by(|one, other| place(one).total_cmp(&place(other))).unwrap(), item);
+        let all = labelled(&window, "More").into_iter();
+        choose_from(&window, &all.min_by(|one, other| place(one).total_cmp(&place(other))).unwrap(), item);
     };
     for item in ["Mute notifications", "Branch the conversation…", "Remove session record"] {
-        choose(&window, item);
+        choose(item);
     }
     window.set_detail(Detail { id: "a".into(), quiet: true, ..Detail::default() });
-    choose(&window, "Mute notifications");
+    choose("Mute notifications");
     let expected = ["mute", "branch", "remove-session", "unmute"].map(|name| format!("{name} session:a"));
     assert_eq!(*seen.borrow(), expected);
 }
