@@ -138,12 +138,28 @@ mod tests {
     use std::fs;
     use std::path::Path;
     use std::process::Command;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
 
     use super::{ignored, stage, status};
 
     fn repository(root: &Path) {
         let done = Command::new("git").arg("-C").arg(root).args(["init", "-q"]).status().unwrap();
         assert!(done.success());
+    }
+
+    /// git 邊讀邊印：輸入與輸出都比管線的緩衝區大時，兩邊不能互等
+    #[test]
+    fn thousands_of_ignored_files_do_not_hang() {
+        let directory = tempfile::tempdir().unwrap();
+        repository(directory.path());
+        fs::write(directory.path().join(".gitignore"), "*.log\n").unwrap();
+        let files: Vec<String> = (0..6000).map(|number| format!("{number:0>48}.log")).collect();
+        let (done, waiting) = mpsc::channel();
+        let (root, asked) = (directory.path().to_path_buf(), files.clone());
+        thread::spawn(move || done.send(ignored(&root, &asked)));
+        assert_eq!(waiting.recv_timeout(Duration::from_secs(30)).unwrap(), files);
     }
 
     #[test]
