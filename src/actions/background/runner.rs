@@ -2,7 +2,6 @@
 
 use std::env;
 use std::fs::{self, File};
-use std::io::{self, Read as _, Seek as _, SeekFrom};
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -13,6 +12,7 @@ use nix::unistd::close;
 use serde::Serialize;
 
 use crate::model::background::End;
+pub use am_core::file::tail;
 use am_core::locale::tr;
 use am_core::lock;
 use am_core::paths;
@@ -84,21 +84,6 @@ fn end(child: &mut Child) -> Outcome {
         }
     }
     Err(Problem::Fatal(tr("Could not stop the background command").to_owned()))
-}
-
-/// 輸出的最後幾行；最多往回讀 `bytes`，輸出很長也不慢
-pub fn tail(log: &Path, lines: usize, bytes: u64) -> Vec<String> {
-    let read = || -> io::Result<String> {
-        let mut file = File::open(log)?;
-        let size = file.metadata()?.len();
-        file.seek(SeekFrom::Start(size.saturating_sub(bytes)))?;
-        let mut found = Vec::new();
-        file.take(bytes).read_to_end(&mut found)?;
-        Ok(String::from_utf8_lossy(&found).into_owned())
-    };
-    let text = read().unwrap_or_default();
-    let all: Vec<&str> = text.lines().collect();
-    all.iter().skip(all.len().saturating_sub(lines)).map(|&line| line.to_owned()).collect()
 }
 
 /// 有沒有行程照顧著：它持有這個鎖檔

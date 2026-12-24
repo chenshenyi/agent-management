@@ -212,7 +212,7 @@ pub fn show(context: &Context, output: Output, args: &Show) -> Outcome {
         State::NeedsApproval => context.store.approval_notice(&found.id),
         State::Asking => approval::pending(context, &found.id)
             .map_or_default(|ask| trf!("Waiting for your permission: {text}", text = ask.text())),
-        State::Planned => plan::waiting(context, &found.id).unwrap_or_default(),
+        State::Planned => plan::waiting(context, &found.id, state).unwrap_or_default(),
         State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => String::new(),
     };
     // 結果就是對話裡最後一則 AI 回覆（讀 Claude Code 存在磁碟上的對話紀錄）

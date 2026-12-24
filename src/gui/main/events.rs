@@ -74,7 +74,7 @@ pub fn selected_session(gui: &Gui) -> Option<Session> {
 
 /// `key` 那一列的 session
 pub fn find_session(context: &Context, key: &str) -> Outcome<Session> {
-    let found = context.store.list()?.into_iter().find(|one| session_key(&one.id) == key);
+    let found = key.strip_prefix("session:").map(|id| context.store.get(id)).transpose()?.flatten();
     found.ok_or_else(|| Problem::Refused(tr("This session is gone").to_owned()))
 }
 
