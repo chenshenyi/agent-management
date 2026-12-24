@@ -186,8 +186,17 @@ pub fn remote(target: &Target) -> Outcome<String> {
         .ok_or_else(|| Problem::Refused(tr("This repo has no remote that can be opened on the web").to_owned()))
 }
 
-/// 用瀏覽器開網址
+/// 用瀏覽器開網址。只收 `http(s)://`：值常來自網站的回答，`open` 也會開檔案與別的 App
 pub fn open_url(url: &str) -> Outcome {
+    let web = ["https://", "http://"].iter().any(|scheme| url.starts_with(scheme));
+    if !web {
+        return Err(Problem::Refused(trf!("“{text}” is not a web address", text = url)));
+    }
+    open_known(url)
+}
+
+/// `url` 是檢查過的或寫在程式裡的
+pub(super) fn open_known(url: &str) -> Outcome {
     let status =
         paths::command("open").arg(url).status().map_err(|error| Problem::io(tr("open"), Path::new(url), &error))?;
     if status.success() { Ok(()) } else { Err(Problem::Fatal(trf!("Could not open {url}", url))) }
@@ -308,4 +317,16 @@ pub fn ask(context: &Context, config: &Config, system: &str, input: &str) -> Out
     }
     let detail = [&answer.problem, &answer.text].map(|said| said.trim()).join("\n");
     Err(Problem::Fatal(trf!("claude could not write the message: {detail}", detail = detail.trim())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::open_url;
+
+    #[test]
+    fn only_web_addresses_are_opened() {
+        for bad in ["", "-a", "/etc/hosts", "file:///etc/hosts", "x-apple.systempreferences:a", "javascript:1"] {
+            assert!(open_url(bad).unwrap_err().to_string().contains("web address"), "{bad}");
+        }
+    }
 }
