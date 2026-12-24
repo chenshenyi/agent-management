@@ -115,12 +115,16 @@ fn comments(discussions: &[Value], request: &str) -> Vec<Comment> {
         let (author, body) = joined(said)?;
         let id = first.get("id").and_then(Value::as_u64).unwrap_or_default();
         let position = first.get("position");
+        let line = |key| position.and_then(|at| at.get(key)).and_then(Value::as_u64);
+        // 留在被刪掉那一行的只有改之前的行號
+        let removed = line("new_line").is_none() && line("old_line").is_some();
+        let [path, number] = if removed { ["old_path", "old_line"] } else { ["new_path", "new_line"] };
         Some(Comment {
-            removed: false,
+            removed,
             url: format!("{request}#note_{id}"),
             author,
-            path: position.map_or_default(|at| text(at, "new_path")),
-            line: position.and_then(|at| at.get("new_line")).and_then(Value::as_u64),
+            path: position.map_or_default(|at| text(at, path)),
+            line: line(number),
             body,
         })
     };
@@ -208,6 +212,10 @@ mod tests {
         let mut code = note("這裡漏了");
         (code["resolvable"], code["resolved"]) = (true.into(), false.into());
         code["position"] = json!({ "new_path": "a.rs", "new_line": 3 });
+        let mut gone = note("為什麼刪");
+        gone["position"] = json!({ "new_path": "b.rs", "old_path": "a.rs", "new_line": null, "old_line": 7 });
+        let deleted = comments(&[json!({ "notes": [gone] })], "u");
+        assert_eq!((deleted[0].place().as_str(), deleted[0].removed), ("a.rs:7", true));
         let all = [system, resolved, code, note("看過了")].map(|one| json!({ "notes": [one] }));
         let left = comments(&all, "u");
         let shown: Vec<(String, &str, &str)> =
