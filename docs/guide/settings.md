@@ -61,6 +61,14 @@ model = "haiku"
 介面的語言也在這個檔：`[appearance]` 的 `language` 是 `default`（英文）或語系 extension 的名稱，`[plugins.locales]` 是各 extension 自己的語言；
 平常在「語系」分頁與 extension 頁上改，見 [extensions](extensions.md#語系)。
 
+### agent 不能改的設定
+
+claude 執行的指令可以用 `config` 改一般設定（例如模型），但下面這些會放寬它的權限或換掉要執行的程式，在 Claude Code 裡執行會被拒絕，要你自己在視窗或終端機改：
+
+- `claude.permission_mode`、`claude.when_denied`、`claude.program`、`claude.extra_args`
+- `terminal.app`、`terminal.command`、`open.folder`、`open.text`、`open.files.*`、`worktree.command`
+- 信任資料夾的設定檔（`config trust --yes`）
+
 ## 每個資料夾自己的設定
 
 設定頁開著時左側欄只列資料夾與 repo。點一個，改的就是它的設定；點空白處回到全域。
@@ -80,6 +88,8 @@ model = "haiku"
 | `~/.local/share/agent-management/` | session、匯入的資料夾、待辦、快速指令、書籤、等待核可的項目、worktree、市集清單與裝好的 extension |
 | `~/.local/state/agent-management/` | 執行記錄、鎖、版面與搜尋選項、給視窗的命令 |
 | `~/.cache/agent-management/` | 啟動腳本與外掛、市集 repo 的複本、extension 建置暫存 |
+
+這四個資料夾只有你自己的帳號能讀。
 
 例外是[網頁](web.md)的 cookie 與快取：由 macOS 的 WebKit 存在 `~/Library/` 底下，位置不能改；用「清除網站資料…」刪除。
 

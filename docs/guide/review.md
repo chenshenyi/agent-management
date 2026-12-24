@@ -109,7 +109,7 @@ Git 分頁「分支」那一行右邊的眼睛按鈕請 claude 看改動，GitHu
 檢查會附上 log 出錯前的那一段（每個最多 200 行、16 KB）。log 與留言會送給 Claude、用額度，只在你按的時候送。留言包含 MR 下面的一般留言（最近 20 則）；agent 只改程式，不會到網站上回覆，改好也要你自己推送。
 GitHub Actions 以外的檢查只有網址、沒有 log。GitLab 的部分還沒有對真的服務測過。
 
-**開 MR**：目前分支還沒有開啟中的 MR 時，上面多一個「開 MR」按鈕：把跟預設分支差的 commit 訊息與 diff（最多約 100 KB）送給 Claude 寫標題與內文，每按一次用掉一次額度，模型是設定裡寫 commit message 的那一個，repo 有 MR 範本就照範本。
+**開 MR**：目前分支還沒有開啟中的 MR 時，上面多一個「開 MR」按鈕：把跟預設分支差的 commit 訊息與 diff（最多約 100 KB）送給 Claude 寫標題與內文，每按一次用掉一次額度，模型是設定裡寫 commit message 的那一個，repo 有 MR 範本就照範本（64 KB 以內、在 repo 裡面的檔案）。
 寫好的放進 [核可](approvals.md) 分頁，改完、核可後才推送分支並開 MR。要開著「等待核可」與「AI commit message」兩個 extension；還沒 commit 的改動不會包含進去。
 
 兩個是獨立的 extension，都支援自架。要先 `gh auth login`／`glab auth login`；側欄卡片的 MR 在沒裝、沒登入、沒有對應的 remote 或連不上時就不顯示，不會報錯。

@@ -19,12 +19,11 @@ static HELP: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::def
 
 /// `program --help` 的輸出裡有沒有 `flag`；同一個程式只問一次。問不到（跑不起來）當作沒有
 pub fn supports(program: &str, flag: &str) -> bool {
-    let mut known = HELP.lock().unwrap_or_else(PoisonError::into_inner);
-    let help = known.entry(program.to_owned()).or_insert_with(|| {
+    let ask = || {
         let output = paths::command(program).arg("--help").output();
         output.map_or_default(|output| String::from_utf8_lossy(&output.stdout).into_owned())
-    });
-    help.contains(flag)
+    };
+    HELP.lock().unwrap_or_else(PoisonError::into_inner).entry(program.to_owned()).or_insert_with(ask).contains(flag)
 }
 
 /// 查詢最多等多久
