@@ -3,7 +3,7 @@
 use std::fs;
 
 use super::queue::{begin, hand_over};
-use super::{Launch, run, trusted};
+use super::{Launch, access, run, trusted};
 use crate::actions::{Context, snapshot};
 use crate::model::session::queue::Queued;
 use crate::model::session::store::PROMPT;
@@ -35,6 +35,7 @@ fn words(context: &Context, session: &Session) -> Outcome<String> {
 
 /// 排隊中的訊息留著，這一輪成功後會自己接著送（在終端機接手過的先暫停，等使用者確認）。附件的權限與標題都照舊，所以不走一般的送出
 pub fn on(context: &Context, session: &Session) -> Outcome<Launch> {
+    access::require(context, session)?;
     let (lock, queue) = begin(&context.store, &session.id)?;
     if context.store.state(&session.id)? != State::Interrupted {
         return Err(Problem::Refused(tr("The last turn was not cut off; send a message instead").to_owned()));

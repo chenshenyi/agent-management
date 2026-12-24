@@ -168,5 +168,8 @@
 - 2026-12-24（macOS 27）：「檔案與檔案夾」的授權看是哪個 App 開的：從「終端機」跑的 `attach` 與 claude 用的是終端機的授權，不是本程式的。
   還沒回答時 `open()` 卡在系統裡（只有 `stat` 不會）；kernel 紀錄有 `watchdog expired for approval entry … kTCCServiceSystemPolicyDocumentsFolder, pid …`
   （`/usr/bin/log show`，zsh 的 `log` 是內建指令）。從本程式開出來的測試行程用本程式的授權，重現不了。
+- 2026-12-25（macOS 27）：還沒回答時 kernel 約每 5 秒重問一次（看紀錄得知）；按過不允許就不再問，要 `tccutil reset <授權> <bundle id>` 才會重新詢問
+  （不用管理者權限；`SystemPolicyDocumentsFolder`、`…DesktopFolder`、`…DownloadsFolder` 三個名稱實測有效，找不到那個 App 時失敗）。
+  是哪個 App 看環境變數 `__CFBundleIdentifier`。清掉之後真的跳出詢問這一步沒有自動測過，要人按。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

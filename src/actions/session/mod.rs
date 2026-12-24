@@ -1,5 +1,6 @@
 //! 開新 session、交代任務、移除 session。session 只記工作目錄，不建立也不刪除 worktree。
 
+pub mod access;
 pub mod approval;
 pub mod attach;
 pub mod attention;
@@ -214,6 +215,7 @@ pub fn dispatch(context: &Context, session: &Session, prompt: &str, attachments:
     }
     commands::check(prompt)?;
     let message = Queued { prompt: prompt.to_owned(), attachments: checked_attachments(attachments)? };
+    access::require(context, session)?;
     queue::submit(context, session, message)
 }
 
