@@ -352,9 +352,9 @@ pub fn apply(
     turns::show(window, page);
     goal::show(window, page.goal.as_ref());
     reply::show(replies, window, (&page.question, &page.replies, plan.unwrap_or_default()), &directory, languages);
-    let queued = frame.detail.as_mut().map_or_default(|one| mem::take(&mut one.queued));
     tasks::show(window, frame.detail.as_ref().map_or(&[], |one| &one.tasks));
     context_usage::show(window, page.fill);
+    let queued = frame.detail.as_mut().map_or_default(|one| mem::take(&mut one.queued));
     let mut detail = frame.detail.map_or_default(detail);
     detail.queued = waiting::keep(window, &detail.id, queued);
     window.set_detail(detail);
