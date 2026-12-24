@@ -23,6 +23,13 @@ export component Icon inherits Image {
     image-fit: contain;
 }
 
+// 轉圈：正在做
+export component Spinner inherits Icon {
+    icon: @image-url("../icons/spinner.svg");
+    size: 14px;
+    transform-rotation: mod(animation-tick(), 900ms) / 900ms * 360deg;
+}
+
 // 「⋯」選單裡的一項：`id` 是按了之後交回去的代號
 export struct MenuChoice {
     id: string,
@@ -238,9 +245,12 @@ export component ToggleChip inherits Rectangle {
             color: root.checked ? Theme.selection-text : Theme.text;
             font-size: Theme.font-small;
             vertical-alignment: center;
+            // 側欄最窄時縮短，不把側欄撐寬
+            overflow: elide;
         }
     }
     touch := TouchArea {
+        mouse-cursor: pointer;
         clicked => { root.toggled(); }
     }
 }

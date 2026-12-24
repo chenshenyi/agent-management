@@ -3,7 +3,7 @@
 
 import { Theme } from "../theme.slint";
 import { Features } from "features.slint";
-import { IconButton } from "../controls/button.slint";
+import { IconButton, MenuChoice, MoreButton } from "../controls/button.slint";
 import { TextField } from "../controls/field.slint";
 
 export global Web {
@@ -92,27 +92,12 @@ export component WebPage inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 clicked => { Web.act("browser"); }
             }
-            Rectangle {
-                width: Theme.control-compact;
-                // 選單是系統的，不會被網頁蓋住
-                menu := ContextMenuArea {
-                    Menu {
-                        if Features.safari-cookies: MenuItem {
-                            title: @tr("Import cookies from Safari…");
-                            activated => { Web.act("import"); }
-                        }
-                        MenuItem {
-                            title: @tr("Clear website data…");
-                            activated => { Web.act("clear"); }
-                        }
-                    }
-                    more := IconButton {
-                        icon: @image-url("../icons/more.svg");
-                        label: @tr("More");
-                        y: (parent.height - self.height) / 2;
-                        clicked => { menu.show({ x: 0px, y: more.y + more.height }); }
-                    }
-                }
+            // 選單是系統的，不會被網頁蓋住
+            MoreButton {
+                y: (parent.height - self.height) / 2;
+                property <MenuChoice> clear: { id: "clear", title: @tr("Clear website data…") };
+                choices: Features.safari-cookies ? [{ id: "import", title: @tr("Import cookies from Safari…") }, self.clear] : [self.clear];
+                chosen(id) => { Web.act(id); }
             }
             IconButton {
                 icon: @image-url("../icons/close.svg");

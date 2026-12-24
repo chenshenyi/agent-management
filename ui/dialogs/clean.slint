@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
-import { DialogKind, Dialogs } from "state.slint";
+import { Dialogs } from "state.slint";
+import { CancelButton, Problem } from "common/parts.slint";
 import { Theme } from "../theme.slint";
 import { ActionButton, ButtonStyle } from "../controls/button.slint";
 import { Check } from "../controls/check.slint";
@@ -71,19 +72,11 @@ export component CleanDialog inherits Modal {
             }
         }
     }
-    if Dialogs.message != "": Caption {
-        text: Dialogs.message;
-        color: Theme.danger;
-    }
+    if Dialogs.message != "": Problem { }
     HorizontalLayout {
         alignment: end;
         spacing: 8px;
-        ActionButton {
-            text: @tr("Close");
-            kind: ButtonStyle.ghost;
-            enabled: !Dialogs.busy;
-            clicked => { Dialogs.kind = DialogKind.none; }
-        }
+        CancelButton { text: @tr("Close"); }
         ActionButton {
             text: Dialogs.unused-picked == 0 ? @tr("Remove") : @tr("Remove {}", Dialogs.unused-picked);
             kind: ButtonStyle.danger;

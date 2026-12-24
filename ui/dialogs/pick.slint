@@ -3,6 +3,7 @@
 import { Theme } from "../theme.slint";
 import { ActionButton, ButtonStyle } from "../controls/button.slint";
 import { TextField } from "../controls/field.slint";
+import { PopupCard } from "../controls/popup/popup-card.slint";
 
 export global Pick {
     in-out property <bool> active;
@@ -83,18 +84,11 @@ export component PickOverlay inherits Rectangle {
         }
     }
 
-    if Pick.marked: card := Rectangle {
+    if Pick.marked: card := PopupCard {
         width: 400px;
         height: column.preferred-height;
         x: clamp(Pick.mark-x + 16px, 8px, max(8px, root.width - self.width - 8px));
         y: Pick.mark-y + 16px + self.height > root.height - 8px ? max(8px, Pick.mark-y - 16px - self.height) : Pick.mark-y + 16px;
-        border-radius: Theme.radius;
-        background: Theme.window;
-        border-width: 1px;
-        border-color: Theme.border;
-        drop-shadow-blur: 16px;
-        drop-shadow-color: Theme.popup-shadow;
-        drop-shadow-offset-y: 4px;
         // 點卡片本身不重新標記
         TouchArea { }
         init => {

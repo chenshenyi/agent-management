@@ -33,6 +33,15 @@ export component SelectableLine inherits Rectangle {
     }
 }
 
+// 佔滿中間欄的一頁的標題
+export component PageTitle inherits Text {
+    horizontal-stretch: 1;
+    color: Theme.text;
+    font-size: Theme.font-title;
+    font-weight: 600;
+    vertical-alignment: center;
+}
+
 export component Heading inherits SelectableText {
     font-size: Theme.font-heading;
     font-weight: 600;

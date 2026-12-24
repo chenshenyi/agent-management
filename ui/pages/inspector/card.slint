@@ -2,7 +2,7 @@
 
 import { Inspector, ExternalRow } from "state.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, Spinner } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 
 export component EntryCard inherits Rectangle {
@@ -126,13 +126,7 @@ export component EntryCard inherits Rectangle {
                     spacing: 6px;
                     if root.entry.spin: VerticalLayout {
                         alignment: start;
-                        Image {
-                            source: @image-url("../../icons/spinner.svg");
-                            colorize: Theme.tone(root.entry.tone);
-                            width: 14px;
-                            height: 14px;
-                            transform-rotation: mod(animation-tick(), 900ms) / 900ms * 360deg;
-                        }
+                        Spinner { tint: Theme.tone(root.entry.tone); }
                     }
                     Text {
                         text: root.entry.status;

@@ -47,7 +47,7 @@ component SetupCard inherits Card {
         // 成功了就不必看輸出
         if (Setup.running || Setup.failed) && Setup.log != "": Body {
             text: Setup.log;
-            font-family: "Menlo";
+            font-family: Theme.mono;
             font-size: Theme.font-small;
             color: Theme.secondary;
         }
@@ -98,12 +98,8 @@ export component DirectoryPane inherits ScrollView {
         if Features.past && Inspector.past.length == 0: Caption {
             text: @tr("This folder has no Claude Code conversations yet. Start one with “Open session” above.");
         }
-        for entry in Inspector.past: Rectangle {
+        for entry in Inspector.past: Card {
             height: 72px;
-            border-radius: Theme.radius;
-            background: Theme.card;
-            border-width: 1px;
-            border-color: Theme.border;
             HorizontalLayout {
                 padding-left: 12px;
                 padding-right: 10px;

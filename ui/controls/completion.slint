@@ -1,6 +1,7 @@
 // 輸入框上方的補完清單：打 `/` 列指令、打 `@` 列檔案。不搶焦點，鍵盤操作由輸入框轉來
 
 import { Theme } from "../theme.slint";
+import { PopupCard } from "popup/popup-card.slint";
 
 export struct Insert {
     text: string,
@@ -18,14 +19,10 @@ export global Completion {
     callback close();
 }
 
-export component CompletionList inherits Rectangle {
+export component CompletionList inherits PopupCard {
     callback chosen(int);
     private property <length> line: 24px;
     height: (Completion.items.length == 0 ? 0 : min(Completion.items.length, 8)) * root.line + 26px;
-    background: Theme.popup;
-    border-radius: Theme.radius;
-    border-width: 1px;
-    border-color: Theme.popup-border;
     clip: true;
     Text {
         x: 10px;

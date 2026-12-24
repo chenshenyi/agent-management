@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
-import { DialogKind, Dialogs } from "state.slint";
+import { Dialogs } from "state.slint";
+import { CancelButton, Problem } from "common/parts.slint";
 import { Theme } from "../theme.slint";
 import { ActionButton, ButtonStyle } from "../controls/button.slint";
 import { Body, Caption } from "../controls/field.slint";
@@ -22,21 +23,11 @@ export component RemovalDialog inherits Modal {
         text: @tr("There are uncommitted changes. Commit or clear them first; to throw them away, use worktree rm --apply --force on the command line.");
         color: Theme.warning;
     }
-    if Dialogs.message != "": Caption {
-        text: Dialogs.message;
-        color: Theme.danger;
-    }
+    if Dialogs.message != "": Problem { }
     HorizontalLayout {
         alignment: end;
         spacing: 8px;
-        ActionButton {
-            text: @tr("Cancel");
-            kind: ButtonStyle.ghost;
-            enabled: !Dialogs.busy;
-            clicked => {
-                Dialogs.kind = DialogKind.none;
-            }
-        }
+        CancelButton { }
         ActionButton {
             text: Dialogs.busy ? @tr("Removing…") : @tr("Remove");
             kind: ButtonStyle.danger;

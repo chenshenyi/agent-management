@@ -1,9 +1,9 @@
 // 從清單挑一個：上面打字篩選，點一列就選定
 
 import { ListView } from "std-widgets.slint";
-import { ChoiceRow, DialogKind, Dialogs } from "state.slint";
+import { ChoiceRow, Dialogs } from "state.slint";
+import { CancelButton } from "common/parts.slint";
 import { Theme } from "../theme.slint";
-import { ActionButton, ButtonStyle } from "../controls/button.slint";
 import { Caption, TextField } from "../controls/field.slint";
 import { Modal } from "../controls/modal.slint";
 
@@ -62,10 +62,6 @@ export component ChooseDialog inherits Modal {
     }
     HorizontalLayout {
         alignment: end;
-        ActionButton {
-            text: @tr("Cancel");
-            kind: ButtonStyle.ghost;
-            clicked => { Dialogs.kind = DialogKind.none; }
-        }
+        CancelButton { enabled: true; }
     }
 }

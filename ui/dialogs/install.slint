@@ -1,6 +1,7 @@
 // 安裝 plugin 前：來源、commit，與逐項同意的權限
 
-import { DialogKind, Dialogs } from "state.slint";
+import { Dialogs } from "state.slint";
+import { CancelButton } from "common/parts.slint";
 import { Theme } from "../theme.slint";
 import { ActionButton, ButtonStyle } from "../controls/button.slint";
 import { Check } from "../controls/check.slint";
@@ -37,13 +38,7 @@ export component InstallDialog inherits Modal {
     HorizontalLayout {
         alignment: end;
         spacing: 8px;
-        ActionButton {
-            text: @tr("Cancel");
-            kind: ButtonStyle.ghost;
-            clicked => {
-                Dialogs.kind = DialogKind.none;
-            }
-        }
+        CancelButton { enabled: true; }
         ActionButton {
             text: @tr("Install");
             kind: ButtonStyle.danger;

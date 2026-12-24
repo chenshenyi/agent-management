@@ -10,7 +10,7 @@ import { Features } from "../features.slint";
 
 component Code inherits Text {
     color: Theme.text;
-    font-family: "Menlo";
+    font-family: Theme.mono;
     font-size: Theme.font-code;
     vertical-alignment: center;
 }
@@ -38,7 +38,7 @@ component CodeText inherits TextInput {
     single-line: true;
     wrap: no-wrap;
     color: Theme.text;
-    font-family: "Menlo";
+    font-family: Theme.mono;
     font-size: Theme.font-code;
     vertical-alignment: center;
     selection-background-color: Theme.text-selection;
@@ -249,15 +249,22 @@ export component ViewerPage inherits VerticalLayout {
         // 有好幾個檔案時，每個檔案自己是一張卡片，容器不上底色，卡片之間才看得到空隙
         background: Inspector.view-files > 0 ? transparent : Theme.card;
         border-radius: Theme.radius-small;
+        // 一個字多寬：字級改了折行的位置才會對
+        probe := Code {
+            visible: false;
+            text: "0000000000";
+        }
         list := ListView {
+            property <length> cell: max(1px, probe.preferred-width / 10);
+            property <length> line-height: 18px;
             // 行號欄佔的寬度：看 diff 有新舊兩欄，看檔案只有一欄
             property <length> gutter: Inspector.view-diff ? 100px : 52px;
             // 視窗寬度變了就告訴程式一行放得下幾欄，折行用
             changed visible-width => {
-                Inspector.view-resized(Math.floor((self.visible-width - self.gutter - 24px) / 7.3px));
+                Inspector.view-resized(Math.floor((self.visible-width - self.gutter - 24px) / self.cell));
             }
             init => {
-                Inspector.view-resized(Math.floor((self.visible-width - self.gutter - 24px) / 7.3px));
+                Inspector.view-resized(Math.floor((self.visible-width - self.gutter - 24px) / self.cell));
             }
             public function scroll() {
                 if (Inspector.view-tail) {
@@ -267,7 +274,7 @@ export component ViewerPage inherits VerticalLayout {
                     return;
                 }
                 self.content-x = 0px;
-                self.content-y = -max(0, Inspector.view-highlight - 6) * 18px;
+                self.content-y = -max(0, Inspector.view-highlight - 6) * self.line-height;
             }
             // 捲動後浮窗的位置就不對了
             changed content-y => {
@@ -275,9 +282,9 @@ export component ViewerPage inherits VerticalLayout {
                 Quote.anchor = 0;
                 Quote.cursor = 0;
             }
-            content-width: Inspector.wrap-lines ? self.visible-width : max(self.visible-width, Inspector.view-columns * 7.3px + self.gutter + 10px);
+            content-width: Inspector.wrap-lines ? self.visible-width : max(self.visible-width, Inspector.view-columns * self.cell + self.gutter + 10px);
             for line[index] in Inspector.view-lines: Rectangle {
-                height: line.kind == 5 ? 10px : 18px;
+                height: line.kind == 5 ? 10px : list.line-height;
                 width: list.content-width;
                 if line.kind < 5: Rectangle {
                     border-top-left-radius: Math.mod(line.edge, 2) >= 1 ? 8px : 0px;
@@ -347,7 +354,7 @@ export component ViewerPage inherits VerticalLayout {
                         y: 1px;
                         width: 16px;
                         height: 16px;
-                        border-radius: 4px;
+                        border-radius: Theme.radius-row;
                         background: Theme.accent;
                         Icon {
                             icon: @image-url("../../icons/plus.svg");
@@ -379,7 +386,7 @@ export component ViewerPage inherits VerticalLayout {
                     width: self.preferred-width;
                     text: line.styled;
                     default-color: Theme.text;
-                    default-font-family: "Menlo";
+                    default-font-family: Theme.mono;
                     default-font-size: Theme.font-code;
                 }
                 if line.kind < 4: CodeText {

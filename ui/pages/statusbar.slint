@@ -91,7 +91,7 @@ export component StatusBar inherits Rectangle {
                     Text {
                         text: round(limit.percent) + "%";
                         // 快用完時換色
-                        color: limit.percent >= 95 ? Theme.danger : limit.percent >= 80 ? Theme.warning : Theme.text;
+                        color: Usage.tint(limit.percent, Theme.text);
                         font-size: Theme.font-small;
                         font-weight: 600;
                         vertical-alignment: center;
