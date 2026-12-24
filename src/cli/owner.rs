@@ -63,9 +63,7 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         Action::Waiting(_) | Action::Mute { .. } => "attention",
         Action::File(_) | Action::Look(inspect::Look::Files(_)) => "files",
         Action::Look(inspect::Look::Search(_)) => "search",
-        Action::Forge(Hosted::Github(_)) => host(Forge::GitHub),
-        Action::Forge(Hosted::Gitlab(_)) => host(Forge::GitLab),
-        Action::Forge(Hosted::Review(_)) => review::PLUGIN,
+        Action::Forge(action) => forge_owner(action),
         Action::Find(Find::Jump(_)) => "jump",
         Action::Find(Find::Chats(_)) => "chats",
         Action::Git(_) => "git",
@@ -76,4 +74,12 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         Action::Language(_) => "locale",
     };
     vec![owner]
+}
+
+const fn forge_owner(action: &Hosted) -> &'static str {
+    match action {
+        Hosted::Github(_) => host(Forge::GitHub),
+        Hosted::Gitlab(_) => host(Forge::GitLab),
+        Hosted::Review(_) => review::PLUGIN,
+    }
 }
