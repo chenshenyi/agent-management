@@ -9,8 +9,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
 
+use super::remark::ai;
 use super::{Context, session};
-use crate::model::background::State;
 use crate::model::session::Session;
 use crate::model::workspace::scan::{self, Kind, Node};
 use crate::model::workspace::tree::{self, Snapshot};
@@ -346,9 +346,14 @@ fn remove_known(context: &Context, path: &Path, known: &Snapshot, apply: bool, f
             return Err(Problem::Refused(trf!("Session “{title}” is still using this worktree", title = one.title)));
         }
     }
-    if prepare::latest(context, &path).is_some_and(|run| run.state == State::Running) {
+    if prepare::running(context, &path) {
         return Err(Problem::Refused(
             tr("The setup command is still running in this worktree; wait for it or stop it first").to_owned(),
+        ));
+    }
+    if ai::running(context, &path) {
+        return Err(Problem::Refused(
+            tr("An AI review is still running in this worktree; wait for it or stop it first").to_owned(),
         ));
     }
     let leftovers = am_git::leftovers(&path)?;
@@ -371,6 +376,7 @@ fn remove_known(context: &Context, path: &Path, known: &Snapshot, apply: bool, f
             Ok(())
         })?;
         prepare::forget(context, &path)?;
+        ai::forget(context, &path)?;
     }
     Ok(Removal { lines, dirty })
 }

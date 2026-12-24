@@ -5,7 +5,6 @@ mod prompt;
 mod scope;
 
 use std::fs;
-use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::Path;
 use std::time::Duration;
 
@@ -69,9 +68,7 @@ pub struct Order {
 
 /// 執行記錄存在哪一個代號底下：每個 repo（worktree）各自一份
 fn key(top: &Path) -> String {
-    let mut hasher = DefaultHasher::new();
-    top.hash(&mut hasher);
-    format!("{PLUGIN}-{:016x}", hasher.finish())
+    background::folder_key(PLUGIN, top)
 }
 
 /// 在背景開始；同一個 repo 一次一個。會用額度，只在使用者要求時叫
@@ -104,6 +101,16 @@ pub fn start(context: &Context, target: &Target, order: &Order) -> Outcome {
 /// 停掉正在跑的；已經找到的意見不受影響
 pub fn stop(context: &Context, target: &Target) -> Outcome {
     background::stop(context, &key(super::root(target)))
+}
+
+/// `top` 這個 repo（worktree）的 review 還在跑
+pub fn running(context: &Context, top: &Path) -> bool {
+    background::any_running(context, &key(top))
+}
+
+/// 移除 worktree 之後連記錄一起刪
+pub fn forget(context: &Context, top: &Path) -> Outcome {
+    background::forget(context, &key(top))
 }
 
 /// 最近一次，與它說的話

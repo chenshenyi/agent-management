@@ -2,7 +2,6 @@
 //! 設定寫在資料夾的設定檔時，跟其他設定一樣要信任過才算數（`config::resolved`）。
 
 use std::fs;
-use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io;
 use std::os::unix::fs::symlink;
 use std::path::{Component, Path, PathBuf};
@@ -15,11 +14,9 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
-/// 指令的記錄存在哪一個代號底下；跟快速指令的 UUID 不會撞在一起
+/// 指令的記錄存在哪一個代號底下
 fn key(path: &Path) -> String {
-    let mut hasher = DefaultHasher::new();
-    path.hash(&mut hasher);
-    format!("setup-{:016x}", hasher.finish())
+    background::folder_key("setup", path)
 }
 
 /// 設定裡寫的路徑只能指到 repo 裡面，也不能碰 `.git`
@@ -125,6 +122,10 @@ pub fn latest(context: &Context, worktree: &Path) -> Option<Run> {
 
 pub fn stop(context: &Context, worktree: &Path) -> Outcome {
     background::stop(context, &key(worktree))
+}
+
+pub(super) fn running(context: &Context, worktree: &Path) -> bool {
+    background::any_running(context, &key(worktree))
 }
 
 /// 移除 worktree 之後連記錄一起刪

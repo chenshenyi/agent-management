@@ -229,9 +229,12 @@ pub fn boot(
     if device.booted {
         return Ok(device);
     }
-    let port = port.unwrap_or_default();
     let log = boot_file(context, platform, &device.id, "log");
-    let booted = tools.boot(&device, port, &log, limit);
+    let booted = match port {
+        // 沒有連接埠就認不出開起來的是哪一台，等下去只會逾時
+        None if platform == Platform::Android => Err(tr("no free port for the emulator").to_owned()),
+        port => tools.boot(&device, port.unwrap_or_default(), &log, limit),
+    };
     drop(held);
     if let Err(problem) = booted {
         context.devices.update(|all| {
@@ -241,7 +244,7 @@ pub fn boot(
         return Err(Problem::Fatal(trf!("Could not start {name}: {problem}", name = device.name, problem)));
     }
     device.booted = true;
-    device.serial = (platform == Platform::Android).then(|| format!("emulator-{port}"));
+    device.serial = (platform == Platform::Android).then(|| format!("emulator-{}", port.unwrap_or_default()));
     Ok(device)
 }
 
