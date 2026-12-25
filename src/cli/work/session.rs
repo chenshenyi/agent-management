@@ -113,6 +113,9 @@ pub struct QueueChange {
     /// Send the queued messages in this order, after the last run failed or was stopped, or after they were put on hold because you took over in a terminal
     #[arg(long)]
     run: bool,
+    /// Stop the agent if it is running and send this message right away (counted from 1); the others stay queued
+    #[arg(long, value_name = "N", conflicts_with_all = ["remove", "merge", "relocate", "run", "edit"])]
+    now: Option<usize>,
     /// Change the text of this message (counted from 1), together with `--text`
     #[arg(long, requires = "text")]
     edit: Option<usize>,
@@ -135,6 +138,9 @@ pub fn queue(context: &Context, output: Output, id: &str, change: QueueChange) -
     if !change.relocate.is_empty() {
         let before = change.before.map(Chosen::from);
         session::queue::relocate(context, &found, &chosen(change.relocate), before.as_ref())?;
+    }
+    if let Some(position) = change.now {
+        session::queue::interrupt(context, &found, &position.into())?;
     }
     if change.run {
         session::queue::resume(context, &found)?;

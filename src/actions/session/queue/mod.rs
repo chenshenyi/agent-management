@@ -1,6 +1,7 @@
 //! 排隊：背景執行中送的訊息先記下來，由執行中的行程在這一輪做完後接著送。
 
 mod carried;
+mod interrupt;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -22,6 +23,7 @@ use am_core::trf;
 
 pub use carried::{Listing, listing};
 pub(super) use carried::{begin, delivered, hand_over, retry, take_over};
+pub use interrupt::interrupt;
 
 /// 背景執行中就排隊；閒置但還有排著的（上一輪失敗或被停掉）就接在後面，先送最前面的。
 /// 佇列暫停中（在終端機接手過，或有一則終端機還沒收到）就只送這一則，排著的不動

@@ -5,10 +5,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
-use slint::platform::{Key, WindowEvent};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle as _, LogicalPosition, Model as _, SharedString};
 
-use crate::gui::layout_tests::find::{center, click, drag, hold, release};
+use crate::gui::layout_tests::find::{center, choose_at, click, drag, hold, release};
 use crate::gui::layout_tests::window;
 use crate::gui::main::queue;
 use crate::gui::ui::{AppWindow, Detail, QueuePick, QueuedMessage};
@@ -178,4 +178,27 @@ fn a_long_list_starts_at_its_first_row_and_scrolls_while_dragging() {
     }
     release(&window, to);
     assert_eq!(*drops.borrow(), [(0, 8)]);
+}
+
+#[test]
+fn the_menu_of_a_row_sends_that_message_right_away() {
+    let window = started(&["甲", "乙", "丙"]);
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&asked);
+    window
+        .global::<QueuePick<'_>>()
+        .on_interrupt(move |position, text| seen.borrow_mut().push((position, text.to_string())));
+    choose_at(&window, row(&window, 1), "Send this now");
+    window.set_detail(Detail { running: true, ..window.get_detail() });
+    choose_at(&window, row(&window, 2), "Interrupt and send this now");
+    assert_eq!(*asked.borrow(), [(2, "乙".to_owned()), (3, "丙".to_owned())]);
+    assert_eq!(selected(&window), "");
+    // 開在終端機裡：那邊正在用，沒有選單
+    window.set_detail(Detail { running: false, in_terminal: true, ..window.get_detail() });
+    let at = row(&window, 0);
+    let button = PointerEventButton::Right;
+    window.window().dispatch_event(WindowEvent::PointerPressed { position: at, button });
+    window.window().dispatch_event(WindowEvent::PointerReleased { position: at, button });
+    mock_elapsed_time(Duration::from_millis(50));
+    assert_eq!(ElementHandle::find_by_accessible_label(&window, "Send this now").count(), 0);
 }

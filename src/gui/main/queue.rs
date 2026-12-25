@@ -198,6 +198,15 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         let one = Chosen { position: index_of(position).unwrap_or_default(), expected: Some(text.to_string()) };
         run(&dismissing, tr("Removing…"), move |context, session| queue::remove(context, session, &[one]));
     });
+    let interrupting = Rc::clone(gui);
+    state.on_interrupt(move |position, text| {
+        let one = Chosen { position: index_of(position).unwrap_or_default(), expected: Some(text.to_string()) };
+        let work = move |context: &Context, session: &Session| queue::interrupt(context, session, &one);
+        trust::with_session(&interrupting, tr("Sending…"), work, |done, launch| {
+            announce(done, launch);
+            done.refresh();
+        });
+    });
     let releasing = Rc::clone(gui);
     window.on_release_queue(move || {
         trust::with_session(&releasing, tr("Sending…"), queue::resume, |done, launch| {

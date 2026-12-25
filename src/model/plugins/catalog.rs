@@ -41,6 +41,7 @@ pub const PLUGINS: [Plugin; 54] = [
             "src/actions/session/run.rs",
             "src/actions/session/queue/mod.rs",
             "src/actions/session/queue/carried.rs",
+            "src/actions/session/queue/interrupt.rs",
             "src/actions/session/carry.rs",
             "src/actions/session/trust.rs",
             "src/gui/dialogs/trust/mod.rs",

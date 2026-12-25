@@ -30,7 +30,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 送出時加的完成條件、目標卡片與「放棄目標」（`goal` extension） | `goal <id>`、`goal <id> <條件> [--message <先送的訊息>]`、`goal <id> --clear`（執行中會先停） | `{condition, rounds, met, reason}` 或 null；設定是 `{id, launch}` |
 | 旁問（`aside` extension；用一次額度） | `aside <id> <問題>` | 答案的文字 |
 | session 右鍵「分支對話…」（`branch` extension） | `branch <id> [--title <標題>] [--worktree <分支>]` | `{id, title, directory}` |
-| 執行中送出的訊息排隊：編輯、拿掉或合併幾則、換順序（省略 `--before` 是移到最後）、照這個順序接著送（在終端機接手後暫停的也是用它放行） | `queue <id> [--edit <n> --text <文字>] [--remove <n,…>] [--merge <n,…>] [--move <n,…> [--before <n>]] [--run]` | `{id, queued: [{prompt, attachments}], held}`（`held` 是暫停中） |
+| 執行中送出的訊息排隊：編輯、拿掉或合併幾則、換順序（省略 `--before` 是移到最後）、打斷正在跑的並馬上送某一則（右鍵選單）、照這個順序接著送（在終端機接手後暫停的也是用它放行） | `queue <id> [--edit <n> --text <文字>] [--remove <n,…>] [--merge <n,…>] [--move <n,…> [--before <n>]] [--now <n>] [--run]` | `{id, queued: [{prompt, attachments}], held}`（`held` 是暫停中） |
 | 排隊清單展開、收成一行 | `ui queue [--collapse]` | |
 | 在終端機查看／停止（開在終端機的也能結束，等於「結束終端機，在這裡接手」）／移除（連同快照） | `open <id> [--stop]`、`stop <id>`、`rm <id>` | |
 | 點背景任務的一列，在中間欄看它的內容 | `tasks <id> <任務>`；`ui task <任務>` 在視窗打開選到的 session 的那一個 | `{id, kind, description, state, doing, instructions, content, cut}`（`state` 是 `running`、`succeeded`、`failed`、`stopped`、`gone`＝不在跑了但沒寫結果；`instructions`、`content` 找不到時是 null；`cut` 是只有結尾） |

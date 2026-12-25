@@ -419,6 +419,8 @@ export component DetailPane inherits Rectangle {
             messages: root.detail.queued;
             editing: root.editing > 0;
             original: root.editing-original;
+            running: root.detail.running;
+            in-terminal: root.detail.in-terminal;
             edit(position, text) => {
                 root.editing = position;
                 root.editing-original = text;

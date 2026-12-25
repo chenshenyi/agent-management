@@ -29,6 +29,8 @@ export global QueuePick {
     callback dropped(int, int);
     callback remove-picked();
     callback merge-picked();
+    // 停掉正在跑的，馬上送這一則：第幾則（從 1 起算）與它的內容
+    callback interrupt(int, string);
 }
 
 component QueuedRow inherits Rectangle {
@@ -39,6 +41,8 @@ component QueuedRow inherits Rectangle {
     in property <bool> moving;
     callback edit();
     callback remove();
+    // 右鍵；指標在畫面上的位置
+    callback menu(length, length);
     // 拖曳中指標的位置，從這一列的上緣算
     callback drag(length);
     callback drop();
@@ -67,6 +71,9 @@ component QueuedRow inherits Rectangle {
             if (event.kind == PointerEventKind.down) {
                 root.dragged = false;
                 QueuePick.dragging = -1;
+                if (event.button == PointerEventButton.right) {
+                    root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
             }
             if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
                 if (QueuePick.dragging == root.index) {
@@ -175,8 +182,14 @@ export component QueuedList inherits Rectangle {
     // 正在改的那一則原本的內容；照內容認，順序變了才不會標錯
     in property <bool> editing;
     in property <string> original;
+    in property <bool> running;
+    // 開在終端機裡：那邊正在用，不能從這裡送
+    in property <bool> in-terminal;
     callback edit(int, string);
     callback remove(int, string);
+    // 按右鍵時的那一則；選單開著時清單可能往前挪，照這裡記的送
+    private property <int> asked;
+    private property <string> asked-text;
     // 只有一則時本來就是一行
     private property <bool> foldable: root.messages.length > 1;
     private property <bool> folded: root.foldable && QueuePick.collapsed;
@@ -263,6 +276,13 @@ export component QueuedList inherits Rectangle {
                 remove => {
                     root.remove(index + 1, message.text);
                 }
+                menu(x, y) => {
+                    if (!root.in-terminal) {
+                        root.asked = index + 1;
+                        root.asked-text = message.text;
+                        row-menu.show({ x: x - row-menu.absolute-position.x, y: y - row-menu.absolute-position.y });
+                    }
+                }
                 drag(offset) => {
                     QueuePick.pointer = self.y + offset + scroll.content-y;
                 }
@@ -275,6 +295,18 @@ export component QueuedList inherits Rectangle {
                 height: 2px;
                 border-radius: 1px;
                 background: Theme.accent;
+            }
+        }
+    }
+    row-menu := ContextMenuArea {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        Menu {
+            MenuItem {
+                title: root.running ? @tr("Interrupt and send this now") : @tr("Send this now");
+                activated => { QueuePick.interrupt(root.asked, root.asked-text); }
             }
         }
     }

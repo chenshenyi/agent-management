@@ -112,3 +112,68 @@ fn allowing_from_now_on_is_refused_when_that_extension_is_removed() {
     assert!(run(root.path(), &["approve", id]).status.success());
     assert!(answer.exists());
 }
+
+/// 記下拿到的話；第一句拖很久，等著被打斷
+const SLOW: &str = r#"#!/bin/sh
+case "$*" in *--print*) ;; *) exit;; esac
+said=$(cat); printf '%s\n' "$said" >> "$(dirname "$0")/prompts"
+[ "$said" = long ] && sleep 60
+[ "$said" = bad ] && exit 1
+echo '{"type":"result","result":"done"}'
+"#;
+
+#[test]
+fn a_queued_message_can_interrupt_the_agent_and_the_others_follow() {
+    let root = TempDir::new().unwrap();
+    let work = root.path().join("work");
+    fs::create_dir_all(&work).unwrap();
+    let fake = root.path().join("fake");
+    fs::write(&fake, SLOW).unwrap();
+    fs::set_permissions(&fake, Permissions::from_mode(0o755)).unwrap();
+    let call = |arguments: &[&str]| {
+        let output = run(root.path(), arguments);
+        assert!(output.status.success(), "{arguments:?}: {}", String::from_utf8_lossy(&output.stderr));
+    };
+    let prompts = || fs::read_to_string(root.path().join("prompts")).unwrap_or_default();
+    let start = |id: &str| {
+        call(&["send", id, "long"]);
+        for _ in 0..500 {
+            if prompts() == "long\n" {
+                return;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        panic!("{:?}", prompts());
+    };
+    call(&["config", "set", "claude.program", fake.to_str().unwrap()]);
+    let made = json(root.path(), &["new", "--dir", work.to_str().unwrap(), "--title", "t", "--json"]);
+    let id = made["id"].as_str().unwrap();
+    let gone = root.path().join("gone.txt");
+    fs::write(&gone, "x").unwrap();
+    start(id);
+    call(&["send", id, "one"]);
+    call(&["send", id, "two"]);
+    call(&["send", id, "lost", "--attach", gone.to_str().unwrap()]);
+    fs::remove_file(&gone).unwrap();
+    // 送不出去的（附件不見、沒有這一則）：正在跑的不停，排著的不動
+    for refused in ["3", "9"] {
+        let output = run(root.path(), &["queue", id, "--now", refused]);
+        assert!(!output.status.success(), "{refused}");
+        assert_eq!(state(root.path(), id), "running", "{refused}");
+    }
+    call(&["queue", id, "--remove", "3"]);
+    call(&["queue", id, "--now", "2"]);
+    wait_for(root.path(), id, "done");
+    assert_eq!(prompts(), "long\ntwo\none\n");
+    // 沒在跑（這一輪失敗，排著的留著）：直接送那一則，成功後接著送其他的
+    fs::write(root.path().join("prompts"), "").unwrap();
+    start(id);
+    for later in ["bad", "three", "four"] {
+        call(&["send", id, later]);
+    }
+    call(&["queue", id, "--now", "1"]);
+    wait_for(root.path(), id, "failed");
+    call(&["queue", id, "--now", "2"]);
+    wait_for(root.path(), id, "done");
+    assert_eq!(prompts(), "long\nbad\nfour\nthree\n");
+}
