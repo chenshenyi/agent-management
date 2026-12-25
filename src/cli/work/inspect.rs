@@ -7,6 +7,7 @@ use std::sync::atomic::AtomicBool;
 use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
+use super::table::{self, Table};
 use crate::actions::inspect::{self, Target, View};
 use crate::cli::folder;
 use crate::cli::output::Output;
@@ -73,12 +74,25 @@ pub enum Look {
     Files(Files),
     /// Search the contents of files in a folder
     Search(Search),
+    #[command(flatten)]
+    Table(Table),
+}
+
+impl Look {
+    pub const fn owner(&self) -> &'static str {
+        match self {
+            Self::Files(_) => "files",
+            Self::Search(_) => "search",
+            Self::Table(action) => action.owner(),
+        }
+    }
 }
 
 pub fn look(output: Output, action: Look) -> Outcome {
     match action {
         Look::Files(args) => files(output, args),
         Look::Search(args) => search(output, args),
+        Look::Table(action) => table::run(output, action),
     }
 }
 

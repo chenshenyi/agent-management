@@ -16,6 +16,7 @@ use std::rc::Rc;
 use slint::{ComponentHandle as _, SharedString};
 
 use super::Gui;
+use super::inspector::Removal;
 use super::settings::claude;
 use super::ui::{AppWindow, DialogKind, Dialogs};
 use am_core::problem::Outcome;
@@ -43,6 +44,10 @@ pub struct State {
 
 #[cfg(test)]
 impl State {
+    pub const fn confirm(&self) -> Option<&Confirm> {
+        self.confirm.as_ref()
+    }
+
     pub const fn cleaning(&self) -> Option<&PathBuf> {
         self.clean.as_ref()
     }
@@ -76,6 +81,8 @@ pub enum Confirm {
     Claude { page: claude::Page, action: String, item: String },
     /// 刪掉網頁存在這個 App 的所有資料
     ClearWebsites,
+    /// 刪掉表格的一列或一欄
+    Sheet(Removal),
     /// 分頁 plugin 要使用者確認的動作
     Plugin { action: String, item: String },
 }

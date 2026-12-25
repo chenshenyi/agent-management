@@ -191,6 +191,7 @@ GitHub 的 MR 可以直接在 App 裡 [review](docs/guide/review.md#review-一�
 - **[吃資源的指令排隊](docs/guide/tasks.md#佇列)**：agent 的建置與整套測試排成一條隊伍，一次只跑一個，電腦不會被壓垮；不必安裝別的程式。
 - **[網頁與書籤](docs/guide/web.md)**：在 App 裡看 `localhost` 或 PR；書籤放在資料夾，底下的 repo 都看得到；可以匯入 Safari 的登入狀態。
 - **[快速跳轉](docs/guide/workspaces.md#快速跳轉)**：Cmd+K 找 repo、worktree、session，Cmd+P 找檔案，Shift+Cmd+F 搜尋所有對話裡說過的話。
+- **[CSV 與資料庫](docs/guide/review.md#csv-與資料庫)**：CSV 檔與 SQLite 資料庫直接當表格看、排序、尋找，點一格就能改。
 - **[逐行留意見](docs/guide/review.md#逐行留意見)**：看 diff 時點行號寫意見，看完一次交給 agent，或當成 PR 的 review 留言。
 - **[讓 AI review](docs/guide/review.md#讓-ai-review)**：請 claude 在改動或 MR 裡找錯誤、安全問題或可以整理的地方，你挑要的再送出去。
 - **[待處理與通知](docs/guide/attention.md)**：等你回答的、失敗的、做完還沒看的、要核可的、GitHub 上請你 review 的集中一處；你在用別的 App 時跳 macOS 通知。
@@ -243,7 +244,7 @@ mise run app -- ui select <路徑>      # 操作開著的視窗
 - **會用你的額度。** 送出訊息跟直接用 `claude -p` 一樣算；有人回報背景執行的 5 小時額度扣得比互動模式快。[量過的數字 →](docs/guide/usage.md#本程式多用了多少)
 - **核可不是安全邊界。** 它防止 agent 順手送出去；放行了 `git push`、`gh` 的 agent 還是能自己做。GitLab 與 Jira 的送出還沒有對真的服務測過。[詳細 →](docs/guide/approvals.md#限制)
 - **外部 extension 可能執行程式。** 安裝前會顯示級別與權限，只加信得過的市集。[詳細 →](docs/guide/extensions.md#安全)
-- **檔案只能看，不能編輯**。
+- **檔案只能看，不能編輯**，CSV 與 SQLite 資料庫除外。
 - **排程只在視窗開著時跑**，系統通知也是（關著時 agent 照樣做完，下次打開列在「待處理」）。
 
 其他限制寫在各頁說明裡。

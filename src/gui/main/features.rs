@@ -3,7 +3,7 @@
 use slint::ComponentHandle as _;
 
 use super::super::ui::{AppWindow, DialogKind, Features};
-use super::super::{Gui, addons, dialogs, web};
+use super::super::{Gui, addons, dialogs, inspector, web};
 use super::conversation::goal;
 use super::monitors::{attention, usage};
 
@@ -21,6 +21,8 @@ pub fn apply(gui: &Gui) {
         "quote" => set_quote,
         "markdown" => set_markdown,
         "markdown-preview" => set_markdown_preview,
+        "csv" => set_csv,
+        "database" => set_database,
         "usage" => set_usage,
         "github" => set_github,
         "gitlab" => set_gitlab,
@@ -41,6 +43,7 @@ pub fn apply(gui: &Gui) {
         "chats" => set_chats,
     }
     leave(gui, &window);
+    inspector::settle_tables(gui);
 }
 
 /// 移除之後收掉還開著的：它的頁面、對話框與還在做的事

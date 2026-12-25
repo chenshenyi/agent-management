@@ -27,6 +27,8 @@ mod review;
 #[cfg(test)]
 mod setup;
 #[cfg(test)]
+mod table;
+#[cfg(test)]
 mod terminal;
 #[cfg(test)]
 mod waiting;

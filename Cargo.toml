@@ -63,6 +63,8 @@ am-git = { path = "crates/features/git", version = "0.1.0" }
 am-plugin = { path = "crates/plugin-api", version = "0.1.0" }
 # 把 markdown 切成畫面排版用的區塊
 am-markdown = { path = "crates/features/markdown", version = "0.1.0" }
+# CSV 檔與 SQLite 資料庫讀成表格並修改
+am-table = { path = "crates/features/table", version = "0.1.0" }
 # 主題檔：語意化的顏色名稱
 am-theme = { path = "crates/features/theme", version = "0.1.0" }
 # 語法上色
@@ -195,6 +197,6 @@ mixed_read_write_in_expression = "deny"
 unused_result_ok = "deny"
 cfg_not_test = "deny"
 
-# 依賴在 debug 版也做最低一級的最佳化：不做的話執行檔的 __eh_frame 會超過 16 MB，macOS 的 linker 會警告（警告一律擋下）
-[profile.dev.package."*"]
+# debug 版也做最低一級的最佳化：不做的話執行檔的 __eh_frame 會超過 16 MB，macOS 的 linker 會警告（警告一律擋下）
+[profile.dev]
 opt-level = 1

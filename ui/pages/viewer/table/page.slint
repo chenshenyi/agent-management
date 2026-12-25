@@ -1,0 +1,194 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../../../theme.slint";
+import { ActionButton, ButtonStyle, IconButton } from "../../../controls/button.slint";
+import { Caption, TextArea, TextField } from "../../../controls/field.slint";
+import { Card } from "../../../controls/card.slint";
+import { Select } from "../../../controls/select.slint";
+import { Sheet } from "state.slint";
+import { SheetGrid } from "grid.slint";
+
+component Toolbar inherits HorizontalLayout {
+    spacing: 8px;
+    if Sheet.kind == 2: Select {
+        width: 180px;
+        model: Sheet.tables;
+        current-index: Sheet.table-index;
+        accessible-label: @tr("Table");
+        selected => { Sheet.pick-table(self.current-index); }
+    }
+    TextField {
+        text <=> Sheet.find;
+        placeholder: @tr("Find in the rows");
+        edited => { settle.running = false; settle.running = true; }
+        accepted => { settle.running = false; Sheet.search(self.text); }
+        // 停下來才找：每個字都找一次的話，很大的表會排隊
+        settle := Timer {
+            interval: 300ms;
+            running: false;
+            triggered => {
+                self.running = false;
+                Sheet.search(Sheet.find);
+            }
+        }
+    }
+    Text {
+        text: Sheet.range;
+        color: Theme.secondary;
+        font-size: Theme.font-small;
+        vertical-alignment: center;
+    }
+    if Sheet.can-back || Sheet.can-next: HorizontalLayout {
+        IconButton {
+            icon: @image-url("../../../icons/arrow-left.svg");
+            label: @tr("Previous rows");
+            enabled: Sheet.can-back;
+            y: (parent.height - self.height) / 2;
+            clicked => { Sheet.turn(-1); }
+        }
+        IconButton {
+            icon: @image-url("../../../icons/arrow-right.svg");
+            label: @tr("Next rows");
+            enabled: Sheet.can-next;
+            y: (parent.height - self.height) / 2;
+            clicked => { Sheet.turn(1); }
+        }
+    }
+    if Sheet.editable: IconButton {
+        icon: @image-url("../../../icons/undo.svg");
+        label: @tr("Undo the last edit");
+        enabled: Sheet.can-undo;
+        y: (parent.height - self.height) / 2;
+        clicked => { Sheet.undo(); }
+    }
+    if Sheet.editable: IconButton {
+        icon: @image-url("../../../icons/plus.svg");
+        label: @tr("Add row");
+        y: (parent.height - self.height) / 2;
+        clicked => { Sheet.start-adding(); }
+    }
+}
+
+// 選到的格子的完整內容；一行的按 Enter 就存，好幾行的按 Shift+Enter
+component CellEditor inherits VerticalLayout {
+    private property <bool> dirty: Sheet.draft != Sheet.original;
+    private property <int> wanted: Sheet.focus-editor;
+    spacing: 6px;
+    changed wanted => {
+        if (Sheet.locked == "") {
+            if (Sheet.multiline) { area.focus(); } else { line.focus(); }
+        }
+    }
+    Caption {
+        text: Sheet.title + " · " + (Sheet.locked != "" ? Sheet.locked : Sheet.multiline ? @tr("Shift+Enter saves") : @tr("Enter saves, Shift+Enter adds a line"));
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        FocusScope {
+            horizontal-stretch: 1;
+            height: Sheet.multiline ? 96px : Theme.control-height;
+            capture-key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    Sheet.revert();
+                    return accept;
+                }
+                if (event.text == Key.Return && event.modifiers.shift && !Sheet.multiline && Sheet.locked == "") {
+                    Sheet.multiline = true;
+                    area.place(Sheet.draft + "\n", 1000000);
+                    return accept;
+                }
+                reject
+            }
+            line := TextField {
+                visible: !Sheet.multiline;
+                width: 100%;
+                height: Theme.control-height;
+                text <=> Sheet.draft;
+                enabled: Sheet.locked == "" && !Sheet.multiline;
+                placeholder: Sheet.null ? "NULL" : "";
+                accepted => { Sheet.enter(); }
+            }
+            area := TextArea {
+                visible: Sheet.multiline;
+                width: 100%;
+                height: 96px;
+                text <=> Sheet.draft;
+                enabled: Sheet.locked == "" && Sheet.multiline;
+                submitted => { Sheet.enter(); }
+            }
+        }
+        if Sheet.locked == "" && Sheet.kind == 2 && Sheet.row >= 0: ActionButton {
+            text: "NULL";
+            enabled: !Sheet.null;
+            accessible-label: @tr("Set to NULL");
+            clicked => { Sheet.set-null(); }
+        }
+        if Sheet.locked == "": ActionButton {
+            text: @tr("Save");
+            kind: ButtonStyle.primary;
+            // NULL 存成空白也算改了
+            enabled: root.dirty || Sheet.null;
+            clicked => { Sheet.save(); }
+        }
+    }
+}
+
+component NewRow inherits Card {
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        ScrollView {
+            height: min(220px, form.preferred-height);
+            content-height: form.preferred-height;
+            content-width: self.visible-width;
+            form := VerticalLayout {
+                width: parent.content-width - 18px;
+                spacing: 6px;
+                for one[index] in Sheet.fields: HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        width: 150px;
+                        text: one.name;
+                        color: Theme.text;
+                        font-size: Theme.font-small;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    TextField {
+                        placeholder: Sheet.kind == 2 ? (one.declared == "" ? @tr("Default") : @tr("Default") + " · " + one.declared) : "";
+                        accessible-label: one.name;
+                        edited(value) => { Sheet.typed(index, value); }
+                        accepted => { Sheet.insert(); }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            ActionButton {
+                text: @tr("Cancel");
+                clicked => { Sheet.stop-adding(); }
+            }
+            ActionButton {
+                text: @tr("Add row");
+                kind: ButtonStyle.primary;
+                clicked => { Sheet.insert(); }
+            }
+        }
+    }
+}
+
+export component SheetPage inherits VerticalLayout {
+    spacing: 8px;
+    vertical-stretch: 1;
+    Toolbar { }
+    if Sheet.problem != "": Text {
+        text: Sheet.problem;
+        color: Theme.danger;
+        font-size: Theme.font-small;
+        wrap: word-wrap;
+    }
+    SheetGrid { }
+    if Sheet.adding: NewRow { }
+    if !Sheet.adding && Sheet.row != -1 && Sheet.column >= 0: CellEditor { }
+}

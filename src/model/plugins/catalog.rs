@@ -31,7 +31,7 @@ include!("tabs.rs");
 // 對話頁上的
 include!("conversation.rs");
 
-pub const PLUGINS: [Plugin; 52] = [
+pub const PLUGINS: [Plugin; 54] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -143,6 +143,28 @@ pub const PLUGINS: [Plugin; 52] = [
         ],
     ),
     plugin(
+        "csv",
+        msg("CSV tables"),
+        msg("Open CSV and TSV files as a table: sort, find and edit cells, rows and columns in place"),
+        &[msg("Main area"), msg("Files")],
+        &[
+            "crates/features/table/src/csv/mod.rs",
+            "crates/features/table/src/csv/sheet.rs",
+            "src/cli/work/table/csv.rs",
+        ],
+    ),
+    plugin(
+        "database",
+        msg("Databases"),
+        msg("Open SQLite databases: look through the tables, find and sort rows, and edit them in place"),
+        &[msg("Main area"), msg("Files")],
+        &[
+            "crates/features/table/src/database/mod.rs",
+            "crates/features/table/src/database/edit.rs",
+            "src/cli/work/table/database.rs",
+        ],
+    ),
+    plugin(
         "highlight",
         msg("Syntax highlighting"),
         msg(
@@ -229,6 +251,7 @@ pub const PLUGINS: [Plugin; 52] = [
             "crates/features/diff/src/lib.rs",
             "crates/features/explorer/src/picture.rs",
             "src/gui/inspector/viewer/picture.rs",
+            "src/gui/inspector/viewer/draw.rs",
             "src/gui/inspector/viewer/mod.rs",
             "src/gui/inspector/viewer/source.rs",
             "ui/pages/viewer/viewer.slint",

@@ -1,6 +1,7 @@
 //! 從命令列操作開著的視窗：命令寫成檔案放在 state，視窗讀到就執行並刪掉。
 
 mod layout;
+mod parts;
 
 use std::fs::{self, File};
 use std::io::ErrorKind;
@@ -206,6 +207,8 @@ pub enum Command {
     Source {
         on: bool,
     },
+    /// 開著的 CSV 或資料庫看哪一頁
+    Table(TableView),
     /// 中間欄長行自動折行
     Wrap {
         on: bool,
@@ -292,6 +295,8 @@ impl Command {
             | Self::Message(_)
             | Self::Advanced(_)
             | Self::Source { .. }
+            // CSV 與資料庫是兩個 plugin，都沒有時沒有表格可以換
+            | Self::Table(_)
             | Self::Wrap { .. }
             | Self::Single { .. }
             | Self::Display { .. }
@@ -348,40 +353,8 @@ pub enum Web {
     },
 }
 
-/// 側欄卡片上可以開關的資訊
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
-#[serde(rename_all = "snake_case")]
-pub enum DisplayItem {
-    Branch,
-    Agent,
-    Mr,
-}
-
-/// 搜尋結果與改動清單怎麼列
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
-#[serde(rename_all = "snake_case")]
-pub enum ListStyle {
-    #[default]
-    List,
-    Tree,
-}
-
-/// Git 分頁的區塊
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
-#[serde(rename_all = "snake_case")]
-pub enum GitSection {
-    #[value(help = tr("The whole upper half"))]
-    Changes,
-    History,
-    #[value(help = tr("The three groups in the list of changes"))]
-    Conflicts,
-    Staged,
-    Unstaged,
-    Branches,
-    Stashes,
-}
-
 pub use layout::{Display, LEFT_WIDTH, Layout, RIGHT_WIDTH};
+pub use parts::{DisplayItem, GitSection, ListStyle, RowView, TableView};
 
 const LAYOUT: &str = "window.json";
 

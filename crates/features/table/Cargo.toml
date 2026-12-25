@@ -1,0 +1,23 @@
+[package]
+name = "am-table"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "CSV 檔與 SQLite 資料庫讀成表格，並改其中的格子與列"
+license = "MIT"
+publish = false
+
+[dependencies]
+# SQLite。bundled：自帶固定版本，不會連到這台電腦上別的版本；hooks：讀太久時中斷
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "hooks"] }
+# 列的識別（主鍵的值）寫成 JSON
+serde_json = "1.0.157"
+# 錯誤型別、XDG 位置與外部指令
+am-core = { path = "../../core", version = "0.1.0" }
+
+[dev-dependencies]
+# 測試用的暫存目錄
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

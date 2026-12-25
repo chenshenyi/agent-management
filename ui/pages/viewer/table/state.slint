@@ -1,0 +1,96 @@
+// CSV 與資料庫的表格（由 src/gui/inspector/viewer/table/ 填）
+
+export struct SheetColumn {
+    name: string,
+    // 宣告的型別，CSV 沒有
+    declared: string,
+    x: length,
+    width: length,
+    // 都是數字，靠右
+    number: bool,
+    // 0 沒有照它排，1 由小到大，2 由大到小
+    sorted: int,
+}
+
+export struct SheetCell {
+    text: string,
+    // 沒有內容可看（NULL、二進位）
+    missing: bool,
+}
+
+export struct SheetRow {
+    number: string,
+    cells: [SheetCell],
+}
+
+export struct SheetField {
+    name: string,
+    declared: string,
+}
+
+export global Sheet {
+    // 0 不是表格，1 CSV，2 資料庫
+    in property <int> kind;
+    // CSV 也有原始碼可以看（太大的沒有）
+    in property <bool> has-source;
+    in property <[SheetColumn]> columns;
+    in property <[SheetRow]> rows;
+    in property <length> width;
+    // 列號那一欄
+    in property <length> number-width;
+    // 換了一批列：捲回最上面
+    in property <int> turned;
+    in property <[string]> tables;
+    in-out property <int> table-index;
+    in-out property <string> find;
+    // 「第 1–200 列，共 1234 列」
+    in property <string> range;
+    in property <bool> can-back;
+    in property <bool> can-next;
+    in property <bool> editable;
+    in property <bool> can-undo;
+    in property <string> problem;
+
+    // 選到的格子；列 -1 是沒有，-2 是標題列
+    in property <int> row: -1;
+    in property <int> column: -1;
+    // 選到的格子能不能改；不能時 `locked` 是原因
+    in property <string> locked;
+    in property <string> title;
+    in-out property <string> draft;
+    in property <string> original;
+    in property <bool> null;
+    in-out property <bool> multiline;
+    // 變了就把游標放進編輯框
+    in-out property <int> focus-editor;
+    // 變了就把游標放回表格
+    in property <int> focus-grid;
+    // 變了就捲到選到的格子
+    in property <int> reveal;
+
+    // 正在填新的一列
+    in property <bool> adding;
+    in property <[SheetField]> fields;
+
+    pure callback column-at(length) -> int;
+    callback pick-table(int);
+    callback search(string);
+    callback sort(int);
+    callback turn(int);
+    callback select(int, int);
+    callback move(int, int);
+    callback save();
+    // 在編輯框按 Enter：改過才存
+    callback enter();
+    callback revert();
+    callback set-null();
+    callback copy();
+    callback undo();
+    callback ask-remove-row();
+    callback add-column();
+    callback ask-remove-column();
+    callback start-adding();
+    callback typed(int, string);
+    callback insert();
+    callback stop-adding();
+}

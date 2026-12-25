@@ -93,6 +93,7 @@ fn confirm_action(gui: &Gui, window: &AppWindow) {
         Confirm::Claude { page, action, item } => settings::claude::confirmed(gui, page, &action, &item),
         Confirm::InstallPlugin => settings::install_confirmed(gui),
         Confirm::RemoveSession => remove_session(gui),
+        Confirm::Sheet(removal) => inspector::remove_from_sheet(gui, removal),
     }
 }
 

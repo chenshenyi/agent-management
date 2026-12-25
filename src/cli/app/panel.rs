@@ -9,7 +9,7 @@ use clap::{ArgGroup, Subcommand};
 use crate::actions::Context;
 use crate::actions::plugins as installer;
 use crate::model::panel::{
-    Command, DisplayItem, Fold, GitSection, JumpTo, ListStyle, Panel, Side, Tab, TabRow, TabSpot,
+    Command, DisplayItem, Fold, GitSection, JumpTo, ListStyle, Panel, Side, Tab, TabRow, TabSpot, TableView,
 };
 use crate::model::plugins;
 use crate::model::settings::page_ids;
@@ -154,7 +154,9 @@ pub enum Ui {
         #[arg(long)]
         collapse: bool,
     },
-    /// Show the source of the open SVG or Markdown file (`--off` goes back to the image or the preview)
+    /// Choose what the open CSV file or database shows: table, search, sorting and page
+    Table(TableView),
+    /// Show the source of the open SVG, Markdown or CSV file (`--off` goes back to the image, the preview or the table)
     Source {
         #[arg(long)]
         off: bool,
@@ -278,6 +280,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::Task { id } => Command::Task { id },
         Ui::Context => Command::Context,
         Ui::Comments { collapse } => Command::Comments(Fold { open: !collapse }),
+        Ui::Table(view) => Command::Table(view),
         Ui::Source { off } => Command::Source { on: !off },
         Ui::Wrap { off } => Command::Wrap { on: !off },
         Ui::Single { off } => Command::Single { on: !off },

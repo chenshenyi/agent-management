@@ -1,0 +1,250 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../../theme.slint";
+import { Icon } from "../../../controls/button.slint";
+import { Sheet, SheetColumn } from "state.slint";
+
+component HeaderCell inherits Rectangle {
+    in property <SheetColumn> column;
+    in property <bool> selected;
+    callback pressed-right(length, length);
+    callback clicked <=> touch.clicked;
+    background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.card-hover : transparent;
+    accessible-role: button;
+    accessible-label: @tr("Sort by {}", root.column.name);
+    accessible-action-default => { touch.clicked(); }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 4px;
+        Text {
+            text: root.column.name;
+            color: Theme.text;
+            font-size: Theme.font-small;
+            font-weight: 600;
+            overflow: elide;
+            horizontal-alignment: root.column.number ? right : left;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if root.column.sorted > 0: Icon {
+            icon: root.column.sorted == 1 ? @image-url("../../../icons/arrow-up.svg") : @image-url("../../../icons/chevron-down.svg");
+            tint: Theme.accent;
+            size: 11px;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        background: Theme.separator;
+    }
+    touch := TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                root.pressed-right(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+        if root.column.declared != "": Tooltip {
+            text: @markdown("\{root.column.declared}");
+        }
+    }
+}
+
+// 標題列固定在上面，跟著內容左右捲；格子只顯示一行，完整內容在下面的編輯框
+export component SheetGrid inherits Rectangle {
+    private property <length> row-height: 26px;
+    private property <int> turned: Sheet.turned;
+    private property <int> focused: Sheet.focus-grid;
+    background: Theme.card;
+    border-radius: Theme.radius-small;
+    clip: true;
+    vertical-stretch: 1;
+    min-height: 120px;
+    changed turned => { list.content-y = 0px; }
+    changed focused => { keys.focus(); }
+    private property <int> revealed: Sheet.reveal;
+    changed revealed => { later.running = true; }
+    // 清單剛換內容時立刻捲會被夾回開頭
+    later := Timer {
+        interval: 60ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.reveal();
+        }
+    }
+
+    // 用鍵盤移到看不見的格子時捲過去
+    function reveal() {
+        if (Sheet.row >= 0) {
+            if (Sheet.row * root.row-height + list.content-y < 0px) {
+                list.content-y = -Sheet.row * root.row-height;
+            } else if ((Sheet.row + 1) * root.row-height + list.content-y > list.visible-height) {
+                list.content-y = list.visible-height - (Sheet.row + 1) * root.row-height;
+            }
+        }
+        if (Sheet.column >= 0) {
+            if (Sheet.number-width + Sheet.columns[Sheet.column].x + list.content-x < 0px) {
+                list.content-x = -Sheet.columns[Sheet.column].x - Sheet.number-width;
+            } else if (Sheet.number-width + Sheet.columns[Sheet.column].x + Sheet.columns[Sheet.column].width + list.content-x > list.visible-width) {
+                list.content-x = list.visible-width - Sheet.number-width - Sheet.columns[Sheet.column].x - Sheet.columns[Sheet.column].width;
+            }
+        }
+    }
+
+    header := Rectangle {
+        y: 0px;
+        height: 28px;
+        clip: true;
+        background: Theme.field;
+        Rectangle {
+            // 清單四周有一點留白
+            x: list.content-x + (list.width - list.visible-width) / 2;
+            width: list.content-width;
+            for column[index] in Sheet.columns: HeaderCell {
+                x: Sheet.number-width + column.x;
+                width: column.width;
+                column: column;
+                selected: Sheet.row == -2 && Sheet.column == index;
+                clicked => { Sheet.sort(index); }
+                pressed-right(x, y) => {
+                    if (Sheet.kind == 1 && Sheet.editable) {
+                        Sheet.select(-2, index);
+                        header-menu.show({ x: x - header-menu.absolute-position.x, y: y - header-menu.absolute-position.y });
+                    }
+                }
+            }
+        }
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.separator;
+        }
+    }
+    keys := FocusScope {
+        y: header.height;
+        height: parent.height - header.height;
+        key-pressed(event) => {
+            if (event.modifiers.control && event.text == "c") {
+                Sheet.copy();
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                Sheet.move(0, -1);
+            } else if (event.text == Key.DownArrow) {
+                Sheet.move(0, 1);
+            } else if (event.text == Key.LeftArrow) {
+                Sheet.move(-1, 0);
+            } else if (event.text == Key.RightArrow || event.text == Key.Tab) {
+                Sheet.move(1, 0);
+            } else if (event.text == Key.Return) {
+                Sheet.focus-editor += 1;
+                return accept;
+            } else {
+                return reject;
+            }
+            root.reveal();
+            accept
+        }
+        list := ListView {
+            content-width: max(self.visible-width, Sheet.number-width + Sheet.width);
+            for row[index] in Sheet.rows: Rectangle {
+                height: root.row-height;
+                width: list.content-width;
+                background: index == Sheet.row ? Theme.hover : transparent;
+                accessible-role: list-item;
+                accessible-label: row.number;
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: Theme.table-border.with-alpha(0.4);
+                }
+                Text {
+                    x: 0px;
+                    width: Sheet.number-width - 10px;
+                    height: 100%;
+                    text: row.number;
+                    color: Theme.line-number;
+                    font-size: Theme.font-small;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+                if index == Sheet.row && Sheet.column >= 0: Rectangle {
+                    x: Sheet.number-width + Sheet.columns[Sheet.column].x;
+                    width: Sheet.columns[Sheet.column].width;
+                    background: Theme.accent-soft;
+                    border-width: 1px;
+                    border-color: Theme.accent;
+                    border-radius: Theme.radius-row;
+                }
+                for cell[at] in row.cells: Text {
+                    x: Sheet.number-width + Sheet.columns[at].x + 8px;
+                    width: Sheet.columns[at].width - 16px;
+                    height: 100%;
+                    text: cell.text;
+                    color: cell.missing ? Theme.tertiary : Theme.text;
+                    font-size: Theme.font-small;
+                    font-italic: cell.missing;
+                    horizontal-alignment: Sheet.columns[at].number ? right : left;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                touch := TouchArea {
+                    pointer-event(event) => {
+                        if (event.kind == PointerEventKind.down) {
+                            Sheet.select(index, Sheet.column-at(self.mouse-x - Sheet.number-width));
+                            keys.focus();
+                            if (event.button == PointerEventButton.right) {
+                                row-menu.show({
+                                    x: self.absolute-position.x + self.mouse-x - row-menu.absolute-position.x,
+                                    y: self.absolute-position.y + self.mouse-y - row-menu.absolute-position.y,
+                                });
+                            }
+                        }
+                    }
+                    double-clicked => { Sheet.focus-editor += 1; }
+                }
+            }
+        }
+    }
+    row-menu := ContextMenuArea {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        Menu {
+            MenuItem {
+                title: @tr("Copy");
+                activated => { Sheet.copy(); }
+            }
+            if Sheet.kind == 2 && Sheet.locked == "" && !Sheet.null: MenuItem {
+                title: @tr("Set to NULL");
+                activated => { Sheet.set-null(); }
+            }
+            if Sheet.editable: MenuItem {
+                title: @tr("Delete row…");
+                activated => { Sheet.ask-remove-row(); }
+            }
+        }
+    }
+    header-menu := ContextMenuArea {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        Menu {
+            MenuItem {
+                title: @tr("Rename column");
+                activated => { Sheet.focus-editor += 1; }
+            }
+            MenuItem {
+                title: @tr("Add column to the right");
+                activated => { Sheet.add-column(); }
+            }
+            MenuItem {
+                title: @tr("Delete column…");
+                activated => { Sheet.ask-remove-column(); }
+            }
+        }
+    }
+}

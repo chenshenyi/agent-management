@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use super::super::super::highlight::{Languages, Spans};
 use super::picture::{self, Picture};
 use super::preview::{self, Preview};
+use super::table;
 use super::task::{self, Shown};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
@@ -65,6 +66,12 @@ pub(super) struct Loaded {
     pub task: Option<Shown>,
     /// 排版好的 markdown
     pub preview: Option<Preview>,
+    /// CSV 或資料庫的表格
+    pub table: Option<table::State>,
+    /// 讀之前表格檔案的樣子
+    pub stamp: Option<table::Stamp>,
+    /// 沒辦法照平常的樣子顯示的原因
+    pub problem: Option<String>,
 }
 
 pub(super) fn read(
@@ -72,6 +79,7 @@ pub(super) fn read(
     target: Option<&Target>,
     languages: &Languages,
     context: &Context,
+    request: &table::Request,
 ) -> Outcome<Loaded> {
     if let Source::Task { session, id } = source {
         let (lines, shown) = task::read_task(context, session, id)?;
@@ -82,7 +90,28 @@ pub(super) fn read(
     if matches!(picture, Some(Picture::Pixels { .. })) {
         return Ok(Loaded { picture, ..Loaded::default() });
     }
-    let (lines, info) = content(source, target)?;
+    let (found, stamp) = if let Source::File(file) = source {
+        let stamp = table::stamp(file);
+        let found = table::read(context, file, request);
+        let stamp = found.is_some().then_some(stamp);
+        (found, stamp)
+    } else {
+        (None, None)
+    };
+    let (table, problem) = match found {
+        // 資料庫沒有原始碼可看，讀不了就是讀不了
+        Some((am_table::Kind::Database, outcome)) => {
+            return outcome.map(|table| Loaded { table: Some(table), stamp, ..Loaded::default() });
+        }
+        Some((am_table::Kind::Csv, Ok(table))) => (Some(table), None),
+        Some((am_table::Kind::Csv, Err(problem))) => (None, Some(problem.to_string())),
+        None => (None, None),
+    };
+    let (lines, info) = match content(source, target) {
+        // 表格讀得比原始碼長：原始碼太大時只給表格
+        Err(_) if table.is_some() => (Vec::new(), None),
+        read => read?,
+    };
     let path = match source {
         Source::File(file) => file.to_string_lossy().into_owned(),
         Source::Diff { path, .. } | Source::CommitFile { path, .. } => path.clone(),
@@ -97,7 +126,7 @@ pub(super) fn read(
         }
         Source::Diff { .. } | Source::Commit { .. } | Source::CommitFile { .. } | Source::Task { .. } => None,
     };
-    Ok(Loaded { lines, colors, info, picture, task: None, preview })
+    Ok(Loaded { lines, colors, info, picture, task: None, preview, table, stamp, problem })
 }
 
 fn content(source: &Source, target: Option<&Target>) -> Outcome<(Vec<Line>, Option<Info>)> {

@@ -26,6 +26,7 @@
 - **寫出的檔案一律照 XDG**（data／config／state／cache，見 `am_core::paths::Local`），不寫其他位置。
   自己寫的檔案唯一例外是使用者指定要放在資料夾裡的 `.agent-management.toml`（`actions/config.rs`）；讀它之前一定比對信任紀錄。
   使用者要改的 `CLAUDE.md`、rules 與記憶（`actions/claude/memory.rs`）照原位置寫，只碰清單列得出來的。
+  使用者在表格裡改的 CSV 檔與 SQLite 資料庫也寫在原位置（`crates/features/table`），寫之前比對有沒有被別人改過。
   Claude Code 的 `~/.claude.json` 只在使用者確認信任資料夾時寫一個欄位（`actions/session/trust.rs`，規則見 `docs/formats.md`）。
   網頁的 cookie 與快取由 WebKit 存在 `~/Library` 底下，系統不給換位置（`docs/formats.md` 的「網站資料」）。
 - **改到掃描、側欄或狀態讀取時跑壓測**（`bench/README.md`），耗時操作不放在 UI 執行緒。
@@ -115,7 +116,7 @@
   紀錄裡 `stop_reason` 是 `end_turn`／`stop_sequence` 才是做完；接續時 Claude Code 會自己補一則 `model: "<synthetic>"` 的「No response requested.」。
 
 - 2026-12-22（macOS 27）：`sips -s format png` 也讀 PDF，只轉第一頁；沒畫的地方是透明的，`-Z` 指定長邊時重新算圖，字是清楚的。`-Z` 也會放大小圖。
-  debug 執行檔的 `__eh_frame` 超過 16 MB 時 linker 警告（這裡警告一律失敗），所以依賴在 debug 版用 `opt-level = 1`（16.9 → 12.3 MB）。
+  debug 執行檔的 `__eh_frame` 超過 16 MB 時 linker 警告（這裡警告一律失敗），所以 debug 版整個用 `opt-level = 1`（2026-12-25：只有依賴用時 16.8 MB，全部用是 5.9 MB）。
 
 - 2026-12-22（Slint 1.19.1）：`ListView` 用平均列高估位置，插入或拿掉高度不同的列，畫面會偏移；要插東西就做成跟其他列一樣高的好幾列
   （`viewer/comments/rows.rs`）。視窗沒在畫面上時不排版，`content-height` 停在舊的值，要捲動得等它更新。

@@ -1,26 +1,28 @@
 //! 中間欄的檔案畫面：檔案內容或 diff。
 
 pub mod comments;
+mod draw;
 pub mod picture;
 mod preview;
 mod source;
+pub mod table;
 pub mod task;
 
 use std::collections::BTreeSet;
 use std::mem;
-use std::ptr;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use slint::{ComponentHandle as _, SharedString, StyledText, Timer, TimerMode};
+use slint::{ComponentHandle as _, SharedString, Timer, TimerMode};
 
+pub use self::draw::render;
 pub use self::source::Source;
 use self::source::{Loaded, read};
 use super::super::Gui;
-use super::super::highlight::{self, Languages, Palette, Spans};
-use super::super::main::view::{list, short, splice};
-use super::super::ui::{AppWindow, Inspector, ViewRow};
+use super::super::highlight::{Languages, Spans};
+use super::super::main::view::{list, short};
+use super::super::ui::{AppWindow, Inspector};
 use super::{Load, PAGE_VIEWER, load, with_window};
 use crate::actions::inspect;
 use crate::actions::session::open;
@@ -50,6 +52,13 @@ pub struct Content {
     loaded: bool,
     /// 排版好的 markdown；不是 markdown 檔就沒有
     preview: Option<preview::Preview>,
+    /// CSV 或資料庫的表格；別的檔案沒有
+    table: Option<table::State>,
+    /// 表格要看哪一頁
+    request: table::Request,
+    sheet: table::Editing,
+    /// 讀之前表格檔案的樣子；不是表格就沒有
+    stamp: Option<table::Stamp>,
 }
 
 impl Default for Content {
@@ -63,118 +72,12 @@ impl Default for Content {
             live: false,
             loaded: false,
             preview: None,
+            table: None,
+            request: table::Request::default(),
+            sheet: table::Editing::default(),
+            stamp: None,
         }
     }
-}
-
-/// 檔案之間的空隙（畫面上是一小段空白，不屬於任何檔案卡片）
-fn gap() -> ViewRow {
-    ViewRow { kind: 5, ..ViewRow::default() }
-}
-
-fn row(line: &Line, spans: &Spans, palette: &Palette, collapsed: &BTreeSet<String>, edge: i32) -> ViewRow {
-    let number = |one: Option<usize>| one.map_or_else(SharedString::new, |value| value.to_string().into());
-    let colored = highlight::colored(spans);
-    let text = line.text.replace('\t', "    ");
-    ViewRow {
-        colored,
-        styled: if colored {
-            highlight::styled(&highlight::markup(spans, palette), &text)
-        } else {
-            StyledText::default()
-        },
-        edge,
-        old: number(line.old),
-        // 只看內容時行號放在左欄那一側就好
-        new: number(line.new),
-        text: text.into(),
-        path: if line.kind == Kind::File { line.text.as_str().into() } else { SharedString::new() },
-        open: line.kind == Kind::File && !collapsed.contains(&line.text),
-        suggested: false,
-        other: false,
-        kind: match line.kind {
-            Kind::Context => 0,
-            Kind::Added => 1,
-            Kind::Removed => 2,
-            Kind::Note => 3,
-            Kind::File => 4,
-        },
-    }
-}
-
-/// 把行排成畫面上的列；`at` 是要標出的行，回傳它變成第幾列
-fn cards(
-    lines: &[Line],
-    colors: &[Spans],
-    palette: &Palette,
-    collapsed: &BTreeSet<String>,
-    boxed: bool,
-    at: Option<usize>,
-) -> (Vec<ViewRow>, Option<usize>) {
-    let mut rows = Vec::with_capacity(lines.len());
-    let mut highlight = None;
-    for (index, line) in lines.iter().enumerate() {
-        let top = boxed && line.kind == Kind::File;
-        let bottom = boxed && lines.get(index.saturating_add(1)).is_none_or(|next| next.kind == Kind::File);
-        if top && index > 0 {
-            rows.push(gap());
-        }
-        if at == Some(index) {
-            highlight = Some(rows.len());
-        }
-        let spans = colors.get(index).cloned().unwrap_or_default();
-        rows.push(row(line, &spans, palette, collapsed, i32::from(top) + 2 * i32::from(bottom)));
-    }
-    (rows, highlight)
-}
-
-/// 顯示中的每一列（收合、折行之後）的上色片段
-fn row_colors(content: &Content, shown: &[&Line], wrapped: &[Line]) -> Vec<Spans> {
-    let mut all = content.lines.iter().zip(&content.colors);
-    let originals: Vec<(&[(String, am_highlight::Kind)], usize)> = shown
-        .iter()
-        .map(|&line| {
-            let spans = all.find(|(one, _)| ptr::eq(*one, line)).map_or(&[][..], |(_, spans)| spans);
-            (spans, line.text.replace('\t', "    ").chars().count())
-        })
-        .collect();
-    let widths: Vec<usize> = wrapped.iter().map(|one| one.text.replace('\t', "    ").chars().count()).collect();
-    highlight::split(&originals, &widths)
-}
-
-/// 照目前的寬度與收合狀態重排顯示（折行、收合的檔案），標出要找的那一行
-pub fn render(gui: &Gui) {
-    // 顏色取現在的（換了主題要跟著換）
-    let languages = current_languages(gui);
-    let palette = languages.palette.clone();
-    with_window(gui, |window, inspector| {
-        if let Some(shown) = &mut gui.inspector.borrow_mut().view.preview {
-            preview::draw(window, shown, &languages);
-        }
-        let state = gui.inspector.borrow();
-        let content = &state.view;
-        let shown = am_diff::visible(&content.lines, &content.collapsed);
-        let wrapped = if inspector.get_wrap_lines() {
-            am_diff::wrap(&shown, content.columns)
-        } else {
-            shown.iter().map(|&line| line.clone()).collect()
-        };
-        let columns = wrapped.iter().map(|one| one.text.chars().count()).max().unwrap_or_default();
-        inspector.set_view_columns(i32::try_from(columns).unwrap_or(i32::MAX));
-        let files = content.lines.iter().filter(|one| one.kind == Kind::File).count();
-        inspector.set_view_files(i32::try_from(files).unwrap_or_default());
-        // 折行之後列數和行號不再一樣：高亮與捲動用「第幾列」
-        let wanted = usize::try_from(content.target).ok().filter(|&number| number > 0);
-        let at = wanted.and_then(|number| wrapped.iter().position(|one| one.new == Some(number)));
-        // 有檔案標頭時每個檔案是一張卡片：標頭是上緣、最後一行是下緣，檔案之間插一段空隙
-        let colors = row_colors(content, &shown, &wrapped);
-        let (rows, highlight) = cards(&wrapped, &colors, &palette, &content.collapsed, files > 0, at);
-        let (viewing, target) = (state.viewing.as_ref(), state.target.as_ref());
-        let (rows, highlight) =
-            comments::decorate(window, &state.comments, content, viewing, target, (rows, highlight));
-        inspector.set_view_highlight(highlight.map_or(0, |index| i32::try_from(index.saturating_add(1)).unwrap_or(0)));
-        splice(&inspector.get_view_lines(), rows, |model| inspector.set_view_lines(model));
-    });
 }
 
 /// 「一次只看一個檔案」：只展開 `keep`（沒指定就第一個），其他都收合
@@ -205,11 +108,16 @@ pub fn set_single(gui: &Gui, on: bool) {
 
 /// 內容讀好了：放上畫面；看 commit 時一併填作者、時間、訊息。`fresh` 是剛打開，要捲到指定的行；
 /// 重讀時捲動位置與收合的檔案照舊
-fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture, task, preview }: Loaded, fresh: bool) {
+fn show_loaded(
+    gui: &Gui,
+    Loaded { lines, colors, info, picture, task, preview, table, stamp, problem }: Loaded,
+    fresh: bool,
+) {
     if let Some(shown) = task {
         return task::put(gui, lines, shown);
     }
-    let empty = lines.is_empty() && picture.is_none();
+    let empty = lines.is_empty() && picture.is_none() && table.is_none();
+    let tabled = table.is_some();
     let (previewed, long) = (preview.is_some() && !empty, preview.as_ref().is_some_and(|one| one.long));
     let viewing = gui.inspector.borrow().viewing.clone();
     {
@@ -218,6 +126,8 @@ fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture, task, preview }
         state.view.colors = colors;
         state.view.loaded = true;
         state.view.preview = preview;
+        state.view.table = table;
+        state.view.stamp = stamp;
     }
     if fresh && single(gui) {
         collapse_to(gui, None);
@@ -251,11 +161,12 @@ fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture, task, preview }
         if fresh && previewed && long {
             inspector.set_view_source(true);
         }
-        let note = picture.map(|one| picture::show(inspector, one));
+        let note = picture.map(|one| picture::show(inspector, one)).or_else(|| problem.map(Into::into));
         inspector
             .set_view_note(note.unwrap_or_else(|| if empty { tr("No content").into() } else { SharedString::new() }));
     });
     render(gui);
+    table::show(gui, tabled, fresh);
     if fresh {
         with_window(gui, |_, inspector| inspector.set_view_loaded(inspector.get_view_loaded().wrapping_add(1)));
     }
@@ -264,8 +175,9 @@ fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture, task, preview }
 /// 在背景讀 `source`
 fn fetch(gui: &Gui, source: Source, then: impl FnOnce(&Gui, Outcome<Loaded>) + Send + 'static) {
     let target = gui.inspector.borrow().target.clone();
+    let request = gui.inspector.borrow().view.request.clone();
     let (languages, context) = (current_languages(gui), gui.context.borrow().clone());
-    load(gui, Load::View, move || read(&source, target.as_ref(), &languages, &context), then);
+    load(gui, Load::View, move || read(&source, target.as_ref(), &languages, &context, &request), then);
 }
 
 /// 啟用中的語言與現在的顏色（視窗不在了就是空的）
@@ -310,6 +222,7 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         Source::Task { .. } => SharedString::new(),
     };
     let is_task = matches!(source, Source::Task { .. });
+    table::leave(gui);
     let openable = matches!(source, Source::File(_) | Source::Diff { .. });
     let is_diff = !is_task && !matches!(source, Source::File(_));
     {
@@ -321,7 +234,12 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         state.view.live = false;
         state.view.preview = None;
         state.view.loaded = false;
+        state.view.table = None;
+        state.view.request = table::Request::default();
+        state.view.sheet = table::Editing::default();
+        state.view.stamp = None;
     }
+    table::show(gui, false, true);
     with_window(gui, |window, inspector| {
         inspector.set_view_title(title);
         inspector.set_view_path(whole);
@@ -340,6 +258,11 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         window.set_page(PAGE_VIEWER);
     });
     comments::reload(gui);
+    start(gui, source);
+}
+
+/// 第一次讀剛打開的內容
+fn start(gui: &Gui, source: Source) {
     fetch(gui, source, |done, outcome| match outcome {
         Ok(loaded) => show_loaded(done, loaded, true),
         Err(problem) => {
@@ -380,6 +303,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     comments::bind(window, gui);
     task::bind(window, gui);
     preview::bind(window, gui);
+    table::bind(window, gui);
     let inspector = window.global::<Inspector<'_>>();
     let viewing = Rc::clone(gui);
     inspector.on_open_external(move || open_external(&viewing));
@@ -417,6 +341,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     inspector.on_single_changed(move || set_single(&switching, single(&switching)));
     let close_view = Rc::clone(gui);
     inspector.on_close_view(move || {
+        table::leave(&close_view);
         with_window(&close_view, |shown, page| {
             shown.set_page(0);
             picture::clear(page);
@@ -446,8 +371,10 @@ pub fn reload(gui: &Gui) {
                 view.lines.clear();
                 view.colors.clear();
                 view.preview = None;
+                view.table = None;
                 view.loaded = false;
             }
+            table::show(done, false, false);
             with_window(done, |_, inspector| {
                 inspector.set_view_preview(false);
                 picture::clear(inspector);

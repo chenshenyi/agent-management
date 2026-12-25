@@ -6,6 +6,8 @@ import { Caption, Heading, SelectableText } from "../../controls/field.slint";
 import { Quote, QuoteBubble } from "../../controls/quote.slint";
 import { PictureView } from "picture.slint";
 import { PreviewPage } from "preview.slint";
+import { SheetPage } from "table/page.slint";
+import { Sheet } from "table/state.slint";
 import { CommentCard, CommentPanel, Comments } from "comments.slint";
 import { Features } from "../features.slint";
 
@@ -108,10 +110,11 @@ component CopyChip inherits Rectangle {
 export component ViewerPage inherits VerticalLayout {
     spacing: 8px;
 
-    // 現在畫的是圖或排版好的 markdown，不是一行一行的內容
+    // 現在畫的是圖、排版好的 markdown 或表格，不是一行一行的內容
     property <bool> picturing: Inspector.view-picture && !Inspector.view-source;
     property <bool> previewing: Inspector.view-preview && !Inspector.view-source && Features.markdown-preview;
-    property <bool> drawn: root.picturing || root.previewing;
+    property <bool> tabled: (Sheet.kind == 1 && Features.csv && !Inspector.view-source) || (Sheet.kind == 2 && Features.database);
+    property <bool> drawn: root.picturing || root.previewing || root.tabled;
 
     // 反白那一列的位置（相對視窗）
     property <length> marked-x;
@@ -177,6 +180,12 @@ export component ViewerPage inherits VerticalLayout {
         }
         if Inspector.view-preview && Features.markdown-preview: ActionButton {
             text: Inspector.view-source ? @tr("Show preview") : @tr("Show source");
+            clicked => {
+                Inspector.view-source = !Inspector.view-source;
+            }
+        }
+        if Sheet.kind == 1 && Sheet.has-source && Features.csv: ActionButton {
+            text: Inspector.view-source ? @tr("Show table") : @tr("Show source");
             clicked => {
                 Inspector.view-source = !Inspector.view-source;
             }
@@ -253,6 +262,7 @@ export component ViewerPage inherits VerticalLayout {
         vector: Inspector.view-vector;
     }
     if root.previewing: PreviewPage { }
+    if root.tabled: SheetPage { }
     Rectangle {
         visible: !root.drawn;
         min-height: root.drawn ? 0px : 60px;

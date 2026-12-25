@@ -10,6 +10,7 @@ use slint::{Image, Rgba8Pixel, SharedPixelBuffer, SharedString};
 use super::super::super::Gui;
 use super::super::super::ui::Inspector;
 use super::super::with_window;
+use super::table;
 use crate::model::plugins::size_text;
 use am_core::locale::tr;
 use am_core::paths::Local;
@@ -69,10 +70,12 @@ pub fn show(inspector: &Inspector<'_>, picture: Picture) -> SharedString {
     note.into()
 }
 
-/// SVG、markdown 看原始碼，或看圖、看排版好的；看別的時沒有作用
+/// SVG、markdown、CSV 看原始碼，或看圖、看排版好的、看表格；看別的時沒有作用
 pub fn show_source(gui: &Gui, on: bool) {
     with_window(gui, |_, inspector| {
-        inspector.set_view_source(on && (inspector.get_view_vector() || inspector.get_view_preview()));
+        inspector.set_view_source(
+            on && (inspector.get_view_vector() || inspector.get_view_preview() || table::has_source(gui)),
+        );
     });
 }
 

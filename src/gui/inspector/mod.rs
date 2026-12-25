@@ -36,6 +36,7 @@ pub use viewer::copy as copy_text;
 pub use viewer::picture::show_source;
 pub use viewer::render as render_view;
 pub use viewer::set_single;
+pub use viewer::table::{Removal, remove as remove_from_sheet, request as show_table, settle_plugins as settle_tables};
 pub use viewer::task::{follow as follow_task, show as show_task};
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
@@ -231,6 +232,7 @@ pub fn tick(gui: &Gui) {
         refresh(gui);
         // 命令列也會加、標成解決
         viewer::comments::reload(gui);
+        viewer::table::follow(gui);
         addons::tab::follow_reviews(gui);
         let open = gui.window.upgrade().is_some_and(|window| window.global::<Inspector<'_>>().get_right_open());
         if open && gui.inspector.borrow().looked.elapsed() >= HOSTS {

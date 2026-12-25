@@ -3,7 +3,7 @@
 use super::Action;
 use super::app::plugin::Plugin;
 use super::claude::Claude;
-use super::work::{forge::Hosted, git::Git, inspect, jump::Find, quick::Quick, remark::Comment, workspace::Worktree};
+use super::work::{forge::Hosted, git::Git, jump::Find, quick::Quick, remark::Comment, workspace::Worktree};
 use crate::actions::claude;
 use crate::actions::plugins::host;
 use crate::actions::remark::ai;
@@ -62,8 +62,8 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         Action::Device(action) => return action.owner().into_iter().collect(),
         Action::Approval(_) => "approval",
         Action::Waiting(_) | Action::Mute { .. } => "attention",
-        Action::File(_) | Action::Look(inspect::Look::Files(_)) => "files",
-        Action::Look(inspect::Look::Search(_)) => "search",
+        Action::File(_) => "files",
+        Action::Look(action) => action.owner(),
         Action::Forge(action) => forge_owner(action),
         Action::Find(Find::Jump(_)) => "jump",
         Action::Find(Find::Chats(_)) => "chats",

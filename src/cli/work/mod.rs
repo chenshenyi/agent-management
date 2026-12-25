@@ -10,6 +10,7 @@ pub mod jump;
 pub mod quick;
 pub mod remark;
 pub mod session;
+pub mod table;
 pub mod todo;
 pub mod waiting;
 pub mod workspace;

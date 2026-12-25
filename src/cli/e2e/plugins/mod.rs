@@ -16,7 +16,7 @@ use scan::commit;
 
 /// 每個 plugin 一個只讀、不連網、結果固定的命令，與它要用到的 plugin。`{dir}` 是測試用的 repo。
 /// 視窗沒開時 `ui`、`web`、`cookies` 命令也拒絕，但原因不同，一樣分得出來
-const PROBES: [(&[&str], &str); 52] = [
+const PROBES: [(&[&str], &str); 54] = [
     (&[], "tree"),
     (&[], "list"),
     (&[], "root list"),
@@ -40,6 +40,8 @@ const PROBES: [(&[&str], &str); 52] = [
     (&["ios-simulator"], "device shutdown --platform ios --dir {dir}"),
     (&["android-emulator"], "device shutdown --platform android --dir {dir}"),
     (&["files"], "files {dir}"),
+    (&["csv"], "csv show {missing}/t.csv"),
+    (&["database"], "db tables {missing}/t.db"),
     (&["search"], "search one --dir {dir}"),
     (&["git"], "git status --dir {dir}"),
     (&["git", "ai-commit"], "git message --dir {dir}"),
