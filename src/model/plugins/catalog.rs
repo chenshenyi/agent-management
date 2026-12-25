@@ -271,9 +271,11 @@ pub const PLUGINS: [Plugin; 51] = [
         &[msg("Right sidebar"), msg("Files")],
         &[
             "crates/features/explorer/src/files.rs",
+            "crates/features/explorer/src/kind.rs",
             "src/actions/fileops.rs",
             "src/cli/work/fileops.rs",
             "src/gui/addons/tabs/files.rs",
+            "ui/controls/files/kind.slint",
         ],
     ),
     CONTEXT,

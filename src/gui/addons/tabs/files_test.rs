@@ -69,6 +69,8 @@ fn everything_the_old_files_tab_did_still_works() {
         first.rows[0].menu.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(),
         ["reveal", "new-file", "new-folder", "rename", "trash"]
     );
+    // 檔案的圖示照檔名分類
+    assert_eq!(first.rows[1].icon, "file-text");
     // 檔案才能用編輯器打開；刪掉的什麼都打不開
     assert_eq!(first.rows[1].menu[0].id, "open-editor");
     fs::remove_file(directory.join("b.txt")).unwrap();

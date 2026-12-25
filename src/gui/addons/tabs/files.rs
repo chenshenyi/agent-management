@@ -14,6 +14,7 @@ use am_core::locale::tr;
 use am_core::problem::Problem;
 use am_core::trf;
 use am_explorer::git::changes::Status;
+use am_explorer::kind;
 use am_explorer::relative::{join, name_of, parent_of};
 use am_plugin::{Action, Confirm, Field, Method, Moved, Open, Plugin, Prompt, Query, Response, Show, TabRow};
 
@@ -260,11 +261,12 @@ impl Files {
                     entry.status.map_or("", Status::letter).to_owned()
                 };
                 TabRow {
+                    icon: if entry.directory { "folder" } else { kind::of(&entry.name) }.to_owned(),
                     text: entry.name,
                     detail,
                     depth: u32::try_from(entry.depth).unwrap_or_default(),
                     expanded: entry.directory.then_some(entry.expanded),
-                    icon: if entry.directory { "folder" } else { "file" }.to_owned(),
+                    leaf: !entry.directory,
                     tone: entry.status.map_or("", status_tone).to_owned(),
                     selected: self.selected == id,
                     menu: menu(entry.directory, entry.status == Some(Status::Deleted)),

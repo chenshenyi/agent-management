@@ -9,6 +9,7 @@ import { Check, CheckMark } from "../../controls/check.slint";
 import { Caption, TextArea, TextField } from "../../controls/field.slint";
 import { FilterTags } from "../../controls/filter/tags.slint";
 import { EntryCard } from "card.slint";
+import { FileKind } from "../../controls/files/kind.slint";
 
 // plugin 交的圖示名稱對到圖檔
 global Icons {
@@ -114,13 +115,13 @@ component Line inherits Rectangle {
         if !root.entry.spin && root.entry.icon != "": Icon {
             y: (parent.height - self.height) / 2;
             size: 14px;
-            tint: root.entry.icon == "folder" ? Theme.icon-folder : root.entry.icon == "file" ? Theme.icon-file : root.ink;
-            icon: root.entry.icon == "question" ? @image-url("../../icons/question.svg")
+            tint: FileKind.tint(root.entry.icon, root.entry.icon == "folder" ? Theme.icon-folder : root.entry.icon == "file" ? Theme.icon-file : root.ink);
+            icon: FileKind.picture(root.entry.icon, root.entry.icon == "question" ? @image-url("../../icons/question.svg")
                 : root.entry.icon == "eye" ? @image-url("../../icons/eye.svg")
                 : root.entry.icon == "folder" ? @image-url("../../icons/folder.svg")
                 : root.entry.icon == "bookmark" ? @image-url("../../icons/bookmark.svg")
                 : root.entry.icon == "file" ? @image-url("../../icons/file.svg")
-                : @image-url("../../icons/spinner.svg");
+                : @image-url("../../icons/spinner.svg"));
         }
         if root.entry.segments.length == 0: Text {
             text: root.entry.text;

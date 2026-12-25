@@ -1,0 +1,35 @@
+// 檔案類別（`am_explorer::kind`）的圖示與顏色；顏色借主題的語法色，換主題跟著換
+
+import { Theme } from "../../theme.slint";
+
+export global FileKind {
+    // 不是檔案類別的名稱回傳 `other`
+    public pure function picture(kind: string, other: image) -> image {
+        return kind == "file-rust" || kind == "file-javascript" || kind == "file-typescript" || kind == "file-python" || kind == "file-go" || kind == "file-c" || kind == "file-jvm" || kind == "file-ruby" ? @image-url("../../icons/files/code.svg")
+            : kind == "file-component" || kind == "file-markup" ? @image-url("../../icons/files/markup.svg")
+            : kind == "file-style" ? @image-url("../../icons/files/style.svg")
+            : kind == "file-data" ? @image-url("../../icons/files/data.svg")
+            : kind == "file-config" ? @image-url("../../icons/files/config.svg")
+            : kind == "file-markdown" || kind == "file-text" || kind == "file-pdf" || kind == "file-license" ? @image-url("../../icons/files/doc.svg")
+            : kind == "file-image" ? @image-url("../../icons/files/image.svg")
+            : kind == "file-media" ? @image-url("../../icons/files/media.svg")
+            : kind == "file-archive" ? @image-url("../../icons/files/archive.svg")
+            : kind == "file-table" ? @image-url("../../icons/files/table.svg")
+            : kind == "file-shell" ? @image-url("../../icons/files/shell.svg")
+            : kind == "file-lock" || kind == "file-secret" ? @image-url("../../icons/files/lock.svg")
+            : other;
+    }
+    public pure function tint(kind: string, other: color) -> color {
+        return kind == "file-rust" || kind == "file-markup" ? Theme.syntax-number
+            : kind == "file-javascript" || kind == "file-data" || kind == "file-license" || kind == "file-archive" || kind == "file-secret" ? Theme.syntax-namespace
+            : kind == "file-typescript" || kind == "file-style" || kind == "file-markdown" ? Theme.syntax-function
+            : kind == "file-python" ? Theme.syntax-type
+            : kind == "file-go" ? Theme.syntax-operator
+            : kind == "file-c" || kind == "file-image" ? Theme.syntax-keyword
+            : kind == "file-jvm" || kind == "file-media" ? Theme.syntax-macro
+            : kind == "file-ruby" || kind == "file-pdf" ? Theme.syntax-boolean
+            : kind == "file-component" || kind == "file-table" || kind == "file-shell" ? Theme.syntax-text
+            : kind == "file-config" || kind == "file-text" || kind == "file-lock" ? Theme.icon-file
+            : other;
+    }
+}
