@@ -7,12 +7,16 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use am_diff::{Kind as LineKind, Line};
+use am_highlight::embed::{self, Language};
 use am_highlight::{Definition, Kind, files};
 use slint::{Color, ComponentHandle as _, StyledText};
 
 use crate::actions::Context;
 use crate::actions::plugins;
 use crate::gui::ui::{AppWindow, Theme};
+
+/// 裡面會夾著別種語言的副檔名
+const MARKDOWN: [&str; 2] = ["md", "markdown"];
 
 /// 一行的片段；空的是不上色
 pub type Spans = Vec<(String, Kind)>;
@@ -108,18 +112,42 @@ impl Languages {
         Self { definitions, palette }
     }
 
-    /// `name` 是副檔名或語言名稱；沒有對應的語言就回傳 `None`
+    fn find(&self, name: &str) -> Option<Language<'_>> {
+        self.definitions.iter().find_map(|one| one.extension_for(name).map(|extension| (one, extension)))
+    }
+
+    /// 一整份內容。`name` 是副檔名或語言名稱；沒有對應的語言就回傳 `None`
     pub fn color(&self, name: &str, lines: &[&str]) -> Option<Vec<Spans>> {
-        let (definition, extension) =
-            self.definitions.iter().find_map(|one| one.extension_for(name).map(|extension| (one, extension)))?;
-        Some(definition.highlight(extension, lines))
+        self.color_part(name, lines, true)
+    }
+
+    /// `top` 是 `lines` 從檔案第一行開始（diff 的一段可能在中間）
+    fn color_part(&self, name: &str, lines: &[&str], top: bool) -> Option<Vec<Spans>> {
+        let base = self.find(name)?;
+        if !MARKDOWN.contains(&base.1) {
+            return Some(base.0.highlight(base.1, lines));
+        }
+        // 夾在裡面的語言用裝好的那一種；沒裝的照 markdown 上色
+        let (mut names, mut languages, mut parts) = (Vec::new(), Vec::new(), Vec::new());
+        for (range, inner) in am_markdown::embedded(&lines.join("\n"), top) {
+            let known = names.iter().position(|one| *one == inner);
+            let index = known.or_else(|| {
+                languages.push(self.find(inner)?);
+                names.push(inner);
+                names.len().checked_sub(1)
+            });
+            parts.extend(index.map(|index| (range, index)));
+        }
+        Some(embed::highlight(base, lines, &languages, &parts))
     }
 
     fn fill(&self, lines: &[Line], rows: &[usize], path: &str, found: &mut [Spans]) {
         let texts: Vec<String> =
             rows.iter().filter_map(|&row| lines.get(row)).map(|line| line.text.replace('\t', "    ")).collect();
         let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
-        let by_name = self.color(files::name(path), &texts);
+        let first = rows.first().and_then(|&row| lines.get(row));
+        let top = first.is_some_and(|line| line.new.or(line.old) == Some(1));
+        let by_name = self.color_part(files::name(path), &texts, top);
         // 沒有副檔名的腳本看第一行的 `#!`
         let colored = by_name.or_else(|| files::shebang(texts.first()?).and_then(|name| self.color(&name, &texts)));
         let Some(colored) = colored else {
@@ -219,7 +247,32 @@ pub fn styled(markdown: &str, plain: &str) -> StyledText {
 mod tests {
     use am_highlight::Kind;
 
-    use super::split;
+    use am_diff::contents;
+
+    use super::{Definition, Languages, Palette, split};
+
+    fn languages(all: &[&str]) -> Languages {
+        let definitions = all.iter().map(|one| Definition::parse(&format!("extensions = [\"{one}\"]")).unwrap());
+        Languages { definitions: definitions.collect(), palette: Palette::default() }
+    }
+
+    #[test]
+    fn markdown_uses_the_installed_languages_for_what_it_embeds() {
+        let color = |all: &[&str], source: &str, path: &str, text: &str| {
+            let rows = languages(all).lines(&contents(source.as_bytes()), path);
+            rows.into_iter().flatten().find(|(one, _)| one.contains(text)).map(|(_, kind)| kind)
+        };
+        let source = "---\nname: \"b\"\n---\n\n<p title=\"x\">y</p>\n";
+        assert_eq!(color(&["md", "yaml", "html"], source, "/a/README.md", "\"b\""), Some(Kind::Text));
+        assert_eq!(color(&["md", "yaml", "html"], source, "/a/README.md", "\"x\""), Some(Kind::Text));
+        // 沒裝那種語言就照 markdown
+        assert_eq!(color(&["md"], source, "/a/README.md", "\"b\""), Some(Kind::Plain));
+        assert_eq!(color(&["md", "toml"], "+++\na = \"b\"\n+++\n", "/a/b.md", "\"b\""), Some(Kind::Text));
+        // diff 從檔案中間開始：`---` 只是分隔線
+        let diff = "@@ -9,3 +9,3 @@\n ---\n a: \"b\"\n ---\n";
+        let rows = languages(&["md", "yaml"]).lines(&am_diff::parse(diff), "/a/README.md");
+        assert!(!rows.iter().flatten().any(|(_, kind)| *kind == Kind::Text), "{rows:?}");
+    }
 
     #[test]
     fn wrapped_rows_share_the_spans_of_their_line() {

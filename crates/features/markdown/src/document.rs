@@ -129,7 +129,7 @@ impl Tags {
     }
 }
 
-const fn options() -> Options {
+pub const fn options() -> Options {
     Options::ENABLE_TABLES.union(Options::ENABLE_STRIKETHROUGH).union(Options::ENABLE_TASKLISTS)
 }
 
@@ -172,14 +172,28 @@ fn plain(source: &str) -> String {
     replaced(source, changes)
 }
 
-/// 開頭的 `---` 到 `---`：欄位與後面的內文
-fn front_matter(source: &str) -> Option<(&str, &str)> {
-    let rest = source.strip_prefix("---\n").or_else(|| source.strip_prefix("---\r\n"))?;
+/// 檔案開頭的欄位
+pub struct FrontMatter<'a> {
+    pub language: &'static str,
+    pub fields: &'a str,
+    /// 後面的內文
+    pub body: &'a str,
+}
+
+/// 開頭的 `---` 到 `---`（YAML）或 `+++` 到 `+++`（TOML）
+pub fn front_matter(source: &str) -> Option<FrontMatter<'_>> {
+    let (first, rest) = source.split_once('\n')?;
+    let first = first.strip_suffix('\r').unwrap_or(first);
+    let language = match first {
+        "---" => "yaml",
+        "+++" => "toml",
+        _ => return None,
+    };
     let mut at = 0;
     for line in rest.split_inclusive('\n') {
         let end = at + line.len();
-        if line.trim_end() == "---" {
-            return Some((rest.get(..at)?, rest.get(end..)?));
+        if line.trim_end() == first {
+            return Some(FrontMatter { language, fields: rest.get(..at)?, body: rest.get(end..)? });
         }
         at = end;
     }
@@ -269,11 +283,11 @@ fn linked(text: &str) -> String {
 pub fn document(source: &str) -> Vec<Part> {
     let mut parts = Vec::new();
     let source = source.trim_start_matches('\u{feff}');
-    let (fields, body) = front_matter(source).unwrap_or(("", source));
-    if !fields.trim().is_empty() {
-        parts.push(Part::Block(Block::Code("yaml".to_owned(), fields.trim_end().to_owned())));
+    let front = front_matter(source).unwrap_or(FrontMatter { language: "", fields: "", body: source });
+    if !front.fields.trim().is_empty() {
+        parts.push(Part::Block(Block::Code(front.language.to_owned(), front.fields.trim_end().to_owned())));
     }
-    for block in blocks(&plain(body)) {
+    for block in blocks(&plain(front.body)) {
         match block {
             Block::Text(text) => match pictures(&text) {
                 Some(found) => parts.extend(found),
@@ -335,6 +349,8 @@ mod tests {
         let found = document("---\nname: x\n---\n# T\n\n- [ ] a\n- [x] b\n");
         assert_eq!(found[0], Part::Block(Block::Code("yaml".to_owned(), "name: x".to_owned())));
         assert_eq!(found[1..], [heading(1, "T"), text("- ☐ a\n- ☑ b")]);
+        let toml = document("+++\na = 1\n+++\nx\n");
+        assert_eq!(toml, [Part::Block(Block::Code("toml".to_owned(), "a = 1".to_owned())), text("x")]);
         // 只是一條分隔線
         assert_eq!(document("---\nplain\n"), [Part::Block(Block::Rule), text("plain")]);
     }

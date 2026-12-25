@@ -178,6 +178,7 @@ pub trait Plugin: Send {
 
 引擎是 `am-highlight`（`synoptic`：只用 `regex`，比對時間跟長度成正比）。語言是一份 TOML：副檔名（也可以是檔名，例如 git hook）、markdown 標的名稱、`[like]`（沒有自己規則的副檔名借用引擎內建的哪一種，例如 `svg` 用 `xml`），
 加上 `[[keywords]]`、`[[blocks]]` 規則；沒寫規則的用引擎內建的。App 不帶任何語言：語言是 `agent-management-syntax` 市集裡的資料型 extension（`lang-*`，59 個，一種語言一個、副檔名不重疊，依賴 `highlight`），沒裝就不上色。
+markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML）用 `html`、`yaml`、`toml` 那幾個語言的定義上色：`am_markdown::embedded` 指出位置，`am_highlight::embed` 各自上色再拼回同一行；沒裝的照 markdown。
 每種副檔名都真的會上色的測試在 `am-highlight`，設 `AM_LANGUAGE_PLUGINS` 指到那個市集的 `plugins/` 資料夾才會跑。
 
 畫面上是上色的 `StyledText` 墊在字幾乎透明的輸入框下面，選取、拷貝與引用不受影響。量過的大小與速度（5000 行 Rust）：

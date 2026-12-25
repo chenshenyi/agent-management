@@ -3,12 +3,14 @@
 
 pub mod diagram;
 mod document;
+mod embedded;
 mod inline;
 
 use std::mem;
 use std::ops::Range;
 
 pub use document::{Part, document};
+pub use embedded::embedded;
 pub use inline::{FILE_LINK, decorate, escape, location};
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 

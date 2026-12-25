@@ -88,6 +88,9 @@ Extensions 的分頁上方顯示哪些在等，按「重新啟動」（或 `ui r
 App 只帶上色引擎，語言是市集裡的資料型 extension（`agent-management-syntax` 的 `lang-*`，59 個），一種語言一個，例如 TypeScript、JSON、Dockerfile、`.gitignore` 各自安裝。
 Shell 含沒有副檔名的 git hook 與看 `#!` 的腳本。沒裝語言，或停用「語法上色」，就不上色。
 
+Markdown 裡面夾的 HTML，以及開頭的 YAML（`---`）或 TOML（`+++`）欄位，用各自的語言上色，所以除了 `lang-markdown` 還要裝 `lang-html`、`lang-yaml`、`lang-toml`；沒裝的那一種照 Markdown 上色。
+內文裡的 ` ``` ` 程式碼區塊，看原始碼時還是照 Markdown 上色。
+
 「掃描檔案」看側欄裡每個資料夾有哪些類型的文字檔，打開一頁列出三區：
 
 - **檔案裡有，還沒安裝**：附檔案數；按一下全部裝好，不要的先取消勾選。來源與 commit 寫在上面，掃描後市集變了會要你重掃。

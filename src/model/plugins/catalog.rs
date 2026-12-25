@@ -179,7 +179,9 @@ pub const PLUGINS: [Plugin; 52] = [
         &[msg("Main area"), msg("Syntax highlighting")],
         &[
             "crates/features/highlight/src/lib.rs",
+            "crates/features/highlight/src/embed.rs",
             "crates/features/highlight/src/files.rs",
+            "crates/features/markdown/src/embedded.rs",
             "src/actions/plugins/scan.rs",
             "src/cli/app/scan.rs",
             "src/gui/highlight.rs",
