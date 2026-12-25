@@ -2,6 +2,7 @@
 
 pub mod context;
 pub mod goal;
+mod logs;
 pub mod quote;
 pub mod reply;
 pub mod tasks;

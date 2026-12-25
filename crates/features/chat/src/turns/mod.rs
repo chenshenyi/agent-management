@@ -2,9 +2,10 @@
 //! 紀錄檔只會往後加，所以記住讀到哪裡，之後只讀新的部分。
 
 mod ending;
+mod tail;
 
 use std::fs::File;
-use std::io::{Read as _, Seek as _, SeekFrom};
+use std::io::{BufRead as _, BufReader, Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use am_core::locale::tr;
@@ -12,12 +13,15 @@ use am_core::trf;
 use serde_json::Value;
 
 pub use ending::{Ending, asked, ending, same};
+pub use tail::tail;
 
 use crate::context;
 use crate::goal::{self, Goal};
 
 /// 請 Claude Code 壓縮對話的指令，後面可以接要保留什麼
 pub const COMPACT: &str = "/compact";
+/// 讀檔一次拿多少
+const BLOCK: usize = 1024 * 1024;
 
 /// 一次問答
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -166,6 +170,7 @@ pub struct Log {
     /// 壓縮的說明；它在紀錄裡排在 `/compact` 那一問的前面
     compacted: Option<String>,
     goal: Option<Goal>,
+    partial: bool,
 }
 
 impl Log {
@@ -180,10 +185,10 @@ impl Log {
         self.used
     }
 
-    /// 還在追的目標，或這一問剛達成的
+    /// 還在追的目標，或這一問剛達成的；只有結尾時不知道
     #[must_use]
-    pub const fn goal(&self) -> Option<&Goal> {
-        self.goal.as_ref()
+    pub fn goal(&self) -> Option<&Goal> {
+        self.goal.as_ref().filter(|_| !self.partial)
     }
 
     fn follow(&mut self, found: &Value) {
@@ -198,6 +203,18 @@ impl Log {
         }
     }
 
+    /// 還沒讀過任何東西
+    #[must_use]
+    pub const fn is_new(&self) -> bool {
+        self.read == 0
+    }
+
+    /// 只有結尾：前面還有沒讀的問答，不知道總共幾問
+    #[must_use]
+    pub const fn partial(&self) -> bool {
+        self.partial
+    }
+
     /// 讀新增的部分；換了檔案或檔案變短就從頭來。讀不到時維持原狀
     pub fn refresh(&mut self, path: &Path) {
         let Ok(mut file) = File::open(path) else {
@@ -210,21 +227,19 @@ impl Log {
         if length == self.read || file.seek(SeekFrom::Start(self.read)).is_err() {
             return;
         }
-        let mut bytes = Vec::new();
-        if file.take(length.saturating_sub(self.read)).read_to_end(&mut bytes).is_err() {
-            return;
-        }
+        // 一行一行讀：檔案可以有幾百 MB（大多是工具的輸出），不整份放進記憶體
+        let mut reader = BufReader::with_capacity(BLOCK, file.take(length.saturating_sub(self.read)));
+        let mut line = Vec::new();
         // 最後一行可能還沒寫完，留到下一次
-        let Some(end) = bytes.iter().rposition(|&byte| byte == b'\n') else {
-            return;
-        };
-        let whole = bytes.get(..=end).unwrap_or_default();
-        for line in String::from_utf8_lossy(whole).lines() {
-            if let Some(found) = entry(line) {
+        while let Ok(size) = reader.read_until(b'\n', &mut line)
+            && line.ends_with(b"\n")
+        {
+            if let Some(found) = entry(&String::from_utf8_lossy(&line)) {
                 self.follow(&found);
             }
+            self.read = self.read.saturating_add(u64::try_from(size).unwrap_or_default());
+            line.clear();
         }
-        self.read = self.read.saturating_add(u64::try_from(whole.len()).unwrap_or_default());
     }
 }
 

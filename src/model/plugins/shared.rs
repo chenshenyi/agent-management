@@ -96,6 +96,7 @@ pub const CORE: &[&str] = &[
     "src/gui/inspector/layout.rs",
     "src/gui/inspector/mod.rs",
     "src/gui/inspector/viewer/table/",
+    "src/gui/main/conversation/logs.rs",
     "src/gui/main/conversation/mod.rs",
     "src/gui/main/events.rs",
     "src/gui/main/external.rs",

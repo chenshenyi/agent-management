@@ -57,6 +57,7 @@ pub const PLUGINS: [Plugin; 54] = [
             "crates/features/chat/src/transcripts.rs",
             "crates/features/chat/src/turns/mod.rs",
             "crates/features/chat/src/turns/ending.rs",
+            "crates/features/chat/src/turns/tail.rs",
             "src/model/session/marks.rs",
             "src/actions/session/deliver.rs",
             "src/actions/session/access.rs",

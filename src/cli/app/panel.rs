@@ -63,6 +63,8 @@ pub enum Ui {
     Filter { keys: Vec<String> },
     /// Go to a turn of the current session's conversation; the latest when omitted
     Turn { page: Option<usize> },
+    /// Show more of the earlier replies to the question on screen
+    Earlier,
     /// Append text to the input box of the current session (“Send to chat” on a selection in the file view)
     Compose { text: String },
     /// Stay awake: `display` keeps the screen on, `system` lets the screen turn off, `off` follows the system settings
@@ -254,6 +256,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::Jump { to } => Command::Jump { to },
         Ui::Filter { keys } => Command::Filter { keys },
         Ui::Turn { page } => Command::Turn { page },
+        Ui::Earlier => Command::Earlier,
         Ui::Compose { text } => Command::Compose { text },
         Ui::Awake { mode } => Command::Awake { mode },
         Ui::Show { side } => Command::Sidebar { side, open: true },

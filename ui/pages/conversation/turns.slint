@@ -20,6 +20,11 @@ export global Conversation {
     in property <bool> paged;
     // 每一問，從最新往回
     in property <[TurnEntry]> entries;
+    // 前面的問答還在讀，不知道總共幾問；先只有最新的
+    in property <bool> loading;
+    // 這一頁前面還有幾則回覆沒顯示，與再載入一批
+    in property <int> earlier;
+    callback show-earlier();
     // 目前是第幾頁（從 0 起）
     in-out property <int> current;
     in property <string> question;
@@ -69,14 +74,15 @@ export component Pager inherits HorizontalLayout {
     ActionButton {
         text: @tr("‹ Previous");
         kind: ButtonStyle.ghost;
-        enabled: Conversation.current > 0;
+        enabled: !Conversation.loading && Conversation.current > 0;
         clicked => {
             Conversation.go(Conversation.current - 1);
         }
     }
     ActionButton {
         horizontal-stretch: 1;
-        text: @tr("Question {} / {} ▾", Conversation.current + 1, Conversation.entries.length);
+        text: Conversation.loading ? @tr("Loading earlier questions…") : @tr("Question {} / {} ▾", Conversation.current + 1, Conversation.entries.length);
+        enabled: !Conversation.loading;
         clicked => {
             popup.show();
         }
@@ -84,7 +90,7 @@ export component Pager inherits HorizontalLayout {
     ActionButton {
         text: @tr("Next ›");
         kind: ButtonStyle.ghost;
-        enabled: Conversation.current + 1 < Conversation.entries.length;
+        enabled: !Conversation.loading && Conversation.current + 1 < Conversation.entries.length;
         clicked => {
             Conversation.go(Conversation.current + 1);
         }
@@ -93,7 +99,7 @@ export component Pager inherits HorizontalLayout {
     ActionButton {
         text: @tr("Latest");
         kind: ButtonStyle.ghost;
-        enabled: Conversation.current + 1 < Conversation.entries.length;
+        enabled: !Conversation.loading && Conversation.current + 1 < Conversation.entries.length;
         clicked => {
             Conversation.go(-1);
         }

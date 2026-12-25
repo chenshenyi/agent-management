@@ -166,7 +166,7 @@ export component DetailPane inherits Rectangle {
             text: root.detail.state;
         }
 
-        if Conversation.entries.length > 1: Pager { }
+        if Conversation.entries.length > 1 || Conversation.loading: Pager { }
 
         replies := ScrollView {
             VerticalLayout {
@@ -179,6 +179,14 @@ export component DetailPane inherits Rectangle {
                 // 排隊清單蓋住的那一段留白，最後的內容才捲得出來
                 padding-bottom: floating.height;
                 if Conversation.question != "": Question { }
+                if Conversation.earlier > 0: HorizontalLayout {
+                    alignment: center;
+                    ActionButton {
+                        text: @tr("Show earlier replies ({} more)", Conversation.earlier);
+                        kind: ButtonStyle.ghost;
+                        clicked => { Conversation.show-earlier(); }
+                    }
+                }
                 if Conversation.answer != "": Section {
                     heading: Conversation.paged ? @tr("Reply") : @tr("Last reply");
                     body: Conversation.answer;

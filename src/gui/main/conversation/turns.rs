@@ -1,7 +1,8 @@
-//! 對話分頁：一問一頁。紀錄只讀新增的部分；目前看第幾頁記在這裡。
+//! 對話分頁：一問一頁，一頁裡的回覆很多時先顯示最新的幾則。目前看第幾頁、從第幾則開始記在這裡。
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::mem;
+use std::path::Path;
 use std::rc::Rc;
 use std::slice;
 use std::sync::{Arc, Mutex};
@@ -10,6 +11,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use slint::ComponentHandle as _;
 
+use super::logs::Logs;
 use super::{goal, quote, reply};
 use crate::actions::Context;
 use crate::actions::conversation::context::{self, Fill};
@@ -19,25 +21,39 @@ use crate::gui::{Gui, inspector};
 use crate::model::session::State;
 use crate::model::session::store::PROMPT;
 use am_chat::goal::Goal;
-use am_chat::transcripts;
 use am_chat::turns::{self, Log, Turn};
 use am_core::locale::tr;
 
-/// 一頁最多顯示幾個字的回覆
-const PAGE_CHARS: usize = 60_000;
+/// 一則回覆最多顯示幾個字
+const REPLY_CHARS: usize = 60_000;
+/// 一次載入幾則回覆，與加起來大約幾個字；全部一起排版會停頓，也很占記憶體
+const REPLIES: usize = 20;
+const REPLIES_CHARS: usize = 30_000;
+
+/// 一頁裡從第幾則回覆開始顯示
+#[derive(Debug, Default)]
+struct Window {
+    page: usize,
+    start: usize,
+    /// 使用者載入過更早的：之後有新的回覆也不收回去
+    extended: bool,
+}
 
 #[derive(Debug, Default)]
 struct Held {
     session: String,
-    log: Log,
+    logs: Logs,
     /// `None` 是跟著最新一頁
     chosen: Option<usize>,
     /// 畫面上有幾頁（含還沒寫進紀錄的那一問）
     total: usize,
     /// 彈窗的清單：問題變了才重做，不必每秒複製全部的訊息
     entries: Option<(Key, Arc<[TurnEntry]>)>,
-    /// 紀錄檔的位置：找它要看過每個專案的資料夾，找到就記著
-    file: Option<PathBuf>,
+    /// 前面的問答還在讀：不知道總共幾問，先只有最新的
+    partial: bool,
+    shown: Option<Window>,
+    /// 按了「顯示更早的回覆」，下次讀的時候處理
+    earlier: bool,
     /// 可以選的輸出風格；要讀每個檔案的開頭，換了 session 才重讀
     styles: Option<Vec<String>>,
     /// 選到這個 session 時要停在第幾問（從搜尋跳過來的）
@@ -59,7 +75,11 @@ pub struct Page {
     pub entries: Arc<[TurnEntry]>,
     pub index: usize,
     pub question: String,
+    /// 前面的問答還在讀
+    pub partial: bool,
     pub replies: Vec<String>,
+    /// 前面還有幾則回覆沒有顯示
+    pub earlier: usize,
     /// context 用量；移除了或還沒有回覆是 `None`
     pub fill: Option<Fill>,
     /// 目前的目標；移除了或沒有是 `None`
@@ -83,21 +103,45 @@ fn entries(turns: &[&Turn]) -> Vec<TurnEntry> {
     rows.rev().collect()
 }
 
-/// 回覆太長時從尾端截掉
+/// 太長的回覆從尾端截掉
 fn limited(replies: &[String]) -> Vec<String> {
-    let mut left = PAGE_CHARS;
     let mut shown = Vec::new();
     for reply in replies {
-        let cut: String = reply.chars().take(left).collect();
-        left = left.saturating_sub(cut.chars().count());
-        let truncated = cut.len() < reply.len();
-        shown.push(cut);
-        if truncated {
+        if let Some((end, _)) = reply.char_indices().nth(REPLY_CHARS) {
+            shown.push(reply.get(..end).unwrap_or_default().to_owned());
             shown.push(tr("(too long, the rest is not shown; use the `turns` command to see everything)").to_owned());
-            break;
+        } else {
+            shown.push(reply.clone());
         }
     }
     shown
+}
+
+/// 顯示到第 `end` 則為止的 `times` 批時，從第幾則開始；至少有一則
+fn start_of(replies: &[String], end: usize, times: usize) -> usize {
+    let mut chars = 0_usize;
+    let before = replies.iter().take(end).rev().take(REPLIES.saturating_mul(times));
+    let count = before
+        .take_while(|one| {
+            let fits = chars < REPLIES_CHARS.saturating_mul(times);
+            chars = chars.saturating_add(one.chars().count());
+            fits
+        })
+        .count();
+    end.saturating_sub(count)
+}
+
+/// 這一頁現在從第幾則開始。一直有新的回覆時開頭先不動，多出一批才往後移，讀到一半的內容不會一直跑
+fn windowed(shown: &mut Option<Window>, page: usize, replies: &[String], earlier: bool) -> usize {
+    let same = shown.take().filter(|one| one.page == page && one.start <= replies.len());
+    let mut window =
+        same.unwrap_or_else(|| Window { page, start: start_of(replies, replies.len(), 1), extended: false });
+    if earlier {
+        window = Window { start: start_of(replies, window.start, 1), extended: true, ..window };
+    } else if !window.extended && window.start < start_of(replies, replies.len(), 2) {
+        window.start = start_of(replies, replies.len(), 1);
+    }
+    shown.insert(window).start
 }
 
 /// 交給背景執行、但 claude 沒寫進紀錄的那一問：還沒寫，或還沒寫就失敗、被停掉了
@@ -133,18 +177,17 @@ impl Conversations {
             return Page::default();
         };
         if held.session != session {
-            *held = Held { session: session.to_owned(), wanted: held.wanted.take(), ..Held::default() };
+            let (wanted, logs) = (held.wanted.take(), mem::take(&mut held.logs));
+            *held = Held { session: session.to_owned(), wanted, logs, ..Held::default() };
         }
-        let jumped = held.wanted.as_ref().is_some_and(|(id, _)| id == session);
+        let Held { logs, chosen, entries: cache, total: shown_total, partial, wanted, shown, earlier, .. } = &mut *held;
+        let log = logs.open(config, session);
+        *partial = log.partial();
+        // 要停在第幾問，等知道總共幾問才算得出來
+        let jumped = !*partial && wanted.as_ref().is_some_and(|(id, _)| id == session);
         if jumped {
-            held.chosen = held.wanted.take().map(|(_, page)| page);
+            *chosen = wanted.take().map(|(_, page)| page);
         }
-        let known = held.file.take().filter(|file| file.is_file());
-        held.file = known.or_else(|| transcripts::find_file(config, session));
-        if let Some(file) = held.file.clone() {
-            held.log.refresh(&file);
-        }
-        let Held { log, chosen, entries: cache, total: shown_total, .. } = &mut *held;
         let fill = if context.enabled("context") { context::fill(context, session, log) } else { None };
         let goal = context.enabled("goal").then(|| log.goal().cloned()).flatten();
         let turns = log.turns();
@@ -159,12 +202,16 @@ impl Conversations {
         let index = chosen.map_or(last, |page| page.min(last));
         let turn = all.get(index);
         let found = cached(cache, &all);
+        let replies = turn.map_or(&[][..], |one| &one.replies);
+        let start = windowed(shown, index, replies, mem::take(earlier));
         let page = Page {
             paged: true,
             entries: found,
             index,
             question: turn.map_or_default(|one| one.question.clone()),
-            replies: turn.map_or_default(|one| limited(&one.replies)),
+            partial: *partial,
+            replies: limited(replies.get(start..).unwrap_or_default()),
+            earlier: start,
             fill,
             goal,
         };
@@ -184,7 +231,7 @@ impl Conversations {
     /// 正在看的那一頁的全部回覆（畫面上太長會截掉）
     pub fn reply(&self) -> String {
         self.held.lock().map_or_default(|held| {
-            let turns = held.log.turns();
+            let turns = held.logs.current().map_or(&[][..], Log::turns);
             let last = held.total.max(turns.len()).saturating_sub(1);
             turns.get(held.chosen.unwrap_or(last)).map_or_default(|one| one.replies.join("\n\n"))
         })
@@ -197,9 +244,20 @@ impl Conversations {
         }
     }
 
+    /// 下次讀的時候多顯示一批更早的回覆
+    pub fn show_earlier(&self) {
+        if let Ok(mut held) = self.held.lock() {
+            held.earlier = true;
+        }
+    }
+
     /// 換頁；`None` 或超過最後一頁是跟著最新的
     pub fn go(&self, chosen: Option<usize>) {
         if let Ok(mut held) = self.held.lock() {
+            if held.partial {
+                held.wanted = chosen.map(|page| (held.session.clone(), page));
+                return;
+            }
             let total = held.total;
             held.chosen = chosen.filter(|&page| page.saturating_add(1) < total);
         }
@@ -212,6 +270,8 @@ pub fn show(window: &AppWindow, page: &Page) {
     sync(&conversation.get_entries(), page.entries.to_vec(), PartialEq::eq, |model| conversation.set_entries(model));
     conversation.set_paged(page.paged);
     conversation.set_current(i32::try_from(page.index).unwrap_or_default());
+    conversation.set_loading(page.partial);
+    conversation.set_earlier(i32::try_from(page.earlier).unwrap_or(i32::MAX));
     conversation.set_question(page.question.as_str().into());
     conversation.set_answer(page.replies.join("\n\n").into());
 }
@@ -222,6 +282,8 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     goal::bind(window, gui);
     let copied = Rc::clone(gui);
     window.global::<Conversation<'_>>().on_copy_reply(move || inspector::copy_text(&copied, &copied.turns.reply()));
+    let earlier = Rc::clone(gui);
+    window.global::<Conversation<'_>>().on_show_earlier(move || show_earlier(&earlier));
     let chosen = Rc::clone(gui);
     window.global::<Conversation<'_>>().on_go(move |page| jump(&chosen, usize::try_from(page).ok()));
 }
@@ -231,6 +293,12 @@ pub fn unfold(gui: &Gui, open: bool) {
     if let Some(window) = gui.window.upgrade() {
         window.global::<Conversation<'_>>().set_expanded(open);
     }
+}
+
+/// 這一頁多顯示一批更早的回覆
+pub fn show_earlier(gui: &Gui) {
+    gui.turns.show_earlier();
+    gui.refresh();
 }
 
 /// 換頁後馬上重讀
@@ -245,7 +313,7 @@ mod tests {
 
     use am_chat::turns::Turn;
 
-    use super::{entries, pending};
+    use super::{REPLIES, REPLIES_CHARS, entries, pending, start_of, windowed};
     use crate::actions::Context;
     use crate::model::session::store::PROMPT;
     use crate::model::session::{Exit, State};
@@ -283,5 +351,30 @@ mod tests {
         let found = entries(&all);
         let shown: Vec<(i32, &str)> = found.iter().map(|one| (one.number, one.text.as_str())).collect();
         assert_eq!(shown, [(3, "Wed"), (2, "二\n第二行"), (1, "Mon")]);
+    }
+
+    #[test]
+    fn many_replies_are_loaded_a_batch_at_a_time() {
+        let mut replies = vec!["x".to_owned(); 50];
+        let mut shown = None;
+        assert_eq!(windowed(&mut shown, 3, &replies, false), 30);
+        // 有新的回覆：開頭先不動，多出一批才往後移
+        replies.resize(70, "x".to_owned());
+        assert_eq!(windowed(&mut shown, 3, &replies, false), 30);
+        replies.push("x".to_owned());
+        assert_eq!(windowed(&mut shown, 3, &replies, false), 71 - REPLIES);
+        // 載入過更早的就留著
+        assert_eq!(windowed(&mut shown, 3, &replies, true), 31);
+        replies.resize(200, "x".to_owned());
+        assert_eq!(windowed(&mut shown, 3, &replies, false), 31);
+        assert_eq!(windowed(&mut shown, 3, &replies, true), 11);
+        assert_eq!(windowed(&mut shown, 3, &replies, true), 0);
+        assert_eq!(windowed(&mut shown, 3, &replies, true), 0);
+        // 換一問重算
+        assert_eq!(windowed(&mut shown, 4, &replies[..5], false), 0);
+        assert_eq!(windowed(&mut shown, 5, &[], false), 0);
+        // 很長的回覆照字數算，至少有一則
+        let long = vec!["字".repeat(REPLIES_CHARS); 3];
+        assert_eq!((start_of(&long, 3, 1), start_of(&long, 3, 2)), (2, 1));
     }
 }

@@ -263,6 +263,8 @@ pub enum Command {
     Turn {
         page: Option<usize>,
     },
+    /// 目前這一問多顯示一批更早的回覆
+    Earlier,
     /// 把文字接到目前 session 的輸入框後面
     Compose {
         text: String,
@@ -317,7 +319,7 @@ impl Command {
             Self::Tasks(_) | Self::Task { .. } => "tasks",
             Self::Usage => "usage",
             Self::Waiting => "attention",
-            Self::Turn { .. } => "turns",
+            Self::Turn { .. } | Self::Earlier => "turns",
             Self::Compose { .. } => "quote",
             Self::Awake { .. } => "awake",
             Self::SearchView { .. } => "search",

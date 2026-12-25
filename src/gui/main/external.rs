@@ -134,6 +134,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Pick { on } => dialogs::set_pick(gui, on),
             Command::Filter { keys } => filters::set(gui, keys.into_iter().collect()),
             Command::Turn { page } => turns::jump(gui, page.and_then(|number| number.checked_sub(1))),
+            Command::Earlier => turns::show_earlier(gui),
             Command::Usage => show_usage(gui),
             Command::Jump { to } => dialogs::jump::show(gui, to),
             Command::Waiting => attention::show_page(gui),
