@@ -178,3 +178,7 @@
   所以在沒信任的內容裡跑 claude（別人的 MR、沒信任的資料夾）一律帶它，見 `actions/remark/ai`。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。
+
+- 2026-12-25（macOS 27，`sandbox-exec` 的 `deny default` 加 `sysctl-read`）：CPU、記憶體、網路流量、磁碟讀寫與電池（IORegistry 屬性）不必另外開就讀得到；
+  磁碟「含可清掉的」可用空間要 `com.apple.cache_delete.public`，沒開時讀到 0。`(allow signal (target same-sandbox))` 才停得掉自己開的子行程；
+  `sandbox-exec` 是 exec 過去的，所以 plugin 的上層行程就是 App。
