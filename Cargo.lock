@@ -152,6 +152,7 @@ dependencies = [
  "am-table",
  "am-theme",
  "am-todo",
+ "am-ui",
  "am-usage",
  "am-webview",
  "clap",
@@ -167,7 +168,6 @@ dependencies = [
  "serde_json",
  "signal-hook",
  "slint",
- "slint-build",
  "tempfile",
  "toml",
  "toml_edit",
@@ -387,6 +387,14 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "am-ui"
+version = "0.1.0"
+dependencies = [
+ "slint",
+ "slint-build",
 ]
 
 [[package]]

@@ -1,7 +1,7 @@
 //! 除錯用的「點選標記」：開著時點畫面上任何位置就標記那裡、查出那裡有哪些元件，
 //! 輸入想做的調整後，連同位置與元件整理成一段文字，直接送給開發本程式的 session（`actions/session/report.rs`）；
 //! 送不出去就放進剪貼簿。
-//! 開關：Cmd+Option+D、命令列 `ui pick`；Esc 離開。元件靠除錯資訊找到（`build.rs`）。
+//! 開關：Cmd+Option+D、命令列 `ui pick`；Esc 離開。元件靠除錯資訊找到（`ui/build.rs`）。
 
 use std::rc::{Rc, Weak};
 

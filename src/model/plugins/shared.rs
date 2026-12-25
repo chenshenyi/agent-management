@@ -133,6 +133,7 @@ pub const CORE: &[&str] = &[
     "src/model/shortcuts.rs",
     "src/system/",
     "ui/app.slint",
+    "ui/build.rs",
     "ui/controls/attach.slint",
     "ui/controls/button.slint",
     "ui/controls/card.slint",
@@ -171,4 +172,5 @@ pub const CORE: &[&str] = &[
     "ui/pages/statusbar.slint",
     "ui/pages/titlebar.slint",
     "ui/pages/viewer/table/",
+    "ui/src/lib.rs",
 ];

@@ -255,7 +255,7 @@ mise run app -- ui select <路徑>      # 操作開著的視窗
 |---|---|
 | 每個功能怎麼用 | [使用說明](docs/guide/README.md) |
 | 視窗操作對應的命令 | [命令列](docs/cli.md) |
-| 寫一個 extension、主題或語言 | [extension 結構](docs/extensions.md) |
+| 寫一個 extension、主題或語言 | [`create-extension` skill](https://github.com/chenshenyi/agent-management-plugins/blob/main/.claude/skills/create-extension/SKILL.md)（給 Claude Code 或自己照著做）、[extension 結構](docs/extensions.md) |
 | 改這個程式 | [開發](docs/development.md)、[檔案格式](docs/formats.md)、[診斷與缺口](docs/roadmap.md) |
 | 回報安全性問題 | [SECURITY.md](.github/SECURITY.md) |
 

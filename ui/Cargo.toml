@@ -1,0 +1,19 @@
+[package]
+name = "am-ui"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Agent Management 的畫面：.slint 與它編譯出來的型別"
+license = "MIT"
+publish = false
+
+[dependencies]
+# 跟主程式同一版、一起升級
+slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
+
+[build-dependencies]
+# 跟 slint 同一版
+slint-build = "=1.19.1"
+
+[lints]
+workspace = true

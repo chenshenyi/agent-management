@@ -1,6 +1,6 @@
 # Extension 與主題
 
-功能大多是 extension：不用的移除，少的從市集裝。自己寫一個看 [docs/extensions.md](../extensions.md)。
+功能大多是 extension：不用的移除，少的從市集裝。自己寫一個照 [`create-extension`](https://github.com/chenshenyi/agent-management-plugins/blob/main/.claude/skills/create-extension/SKILL.md) 這份 skill，協定的細節看 [docs/extensions.md](../extensions.md)。
 
 改到需要重開才生效的 extension 時，頁面上方會出現「重新啟動」（見下面的「重新啟動」）。
 

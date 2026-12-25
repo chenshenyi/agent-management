@@ -79,12 +79,12 @@ am-usage = { path = "crates/features/usage", version = "0.1.0" }
 am-ime = { path = "crates/ime", version = "0.1.0" }
 # 系統通知與 Dock 圖示上的數字
 am-notify = { path = "crates/notify", version = "0.1.0" }
+# 畫面（`.slint`）編譯出來的型別
+am-ui = { path = "ui", version = "0.1.0" }
 # 疊在視窗上的系統網頁元件
 am-webview = { path = "crates/webview", version = "0.1.0" }
 
 [build-dependencies]
-# 跟 slint 同一版
-slint-build = "=1.19.1"
 # plugin 目錄（`catalog.rs`，`build.rs` 也讀）的文字型別
 am-core = { path = "crates/core", version = "0.1.0" }
 
@@ -114,10 +114,10 @@ info_plist_exts = ["packaging/web.plist"]
 workspace = true
 
 [workspace]
-members = ["bench", "crates/core", "crates/features/*", "crates/ime", "crates/lines", "crates/lines-demo", "crates/notify", "crates/plugin-api", "crates/webview"]
+members = ["bench", "crates/core", "crates/features/*", "crates/ime", "crates/lines", "crates/lines-demo", "crates/notify", "crates/plugin-api", "crates/webview", "ui"]
 
 [workspace.lints.rust]
-# deny 而不是 forbid：Slint 產生的程式碼（src/gui/ui.rs 的 include_modules!）需要 unsafe，只在那裡 expect
+# deny 而不是 forbid：Slint 產生的程式碼（ui/src/lib.rs 的 include_modules!）需要 unsafe，只在那裡 expect
 unsafe_code = "deny"
 missing_debug_implementations = "deny"
 # 沒有 unreachable_pub：這是單一 binary crate，模組都是私有的，跟 clippy::redundant_pub_crate 互相矛盾
@@ -198,3 +198,10 @@ cfg_not_test = "deny"
 # debug 版也做最低一級的最佳化：不做的話執行檔的 __eh_frame 會超過 16 MB，macOS 的 linker 會警告（警告一律擋下）
 [profile.dev]
 opt-level = 1
+# 只留行號：panic 與 backtrace 照樣指得到位置，少寫很多除錯資料（target/ 會小很多）
+debug = "line-tables-only"
+
+# 產生的四十萬行程式碼不需要除錯資訊也不需要最佳化：改 `.slint` 快很多（數字見 docs/development.md）
+[profile.dev.package.am-ui]
+opt-level = 0
+debug = false

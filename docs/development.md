@@ -32,12 +32,24 @@
 | `gui/addons/` | plugin 的主機端：內建與外部 plugin（`host`）、背景輪詢、狀態列與卡片、分頁（`tab`）、市集工作 |
 | `gui/web/` | 中間區的網頁：把系統的網頁元件對齊版面、有東西蓋上來時藏起來、匯入 cookie 的對話框 |
 | `gui/` 其他 | `dialogs/`、`settings/`、`chrome`（標題列與紅黃綠按鈕） |
-| `ui/` | `controls/`（自繪元件；`popup/` 是浮層的外觀）、`pages/`（`conversation/` 是 session 頁、回覆排版與分頁）、`dialogs/`、`icons/` |
+| `ui/` | 畫面，自己一個 crate（`am-ui`：`build.rs` 編譯 `.slint`，`src/lib.rs` 只交出型別）。`controls/`（自繪元件；`popup/` 是浮層的外觀）、`pages/`（`conversation/` 是 session 頁、回覆排版與分頁）、`dialogs/`、`icons/` |
 | `bench/` | 假資料與壓測（獨立的 crate） |
 | `crates/core/` | 錯誤型別、XDG 位置、外部指令、共用的 JSON 檔與檔案鎖（一律明確解鎖，理由見 `lock.rs`） |
 | `crates/plugin-api/` | `Plugin` 介面與 plugin 交給畫面的資料型別 |
 | `crates/features/` | `chat`（對話紀錄、權限確認、輸入框補完、反白引用、信任判斷）、`diff`（diff 與檔案內容變成畫面的行）、`explorer`（檔案樹、搜尋、取代、git 輸出的解析）、`forge`（`gh`、`glab` 查 MR 與 issue）、`git`（worktree、狀態、歷史、快照）、`highlight`（語法上色的引擎、掃描資料夾有哪些檔案類型；語言定義在市集的 `lang-*` plugin）、`markdown`（把回覆與 markdown 檔切成排版用的區塊）、`table`（CSV 檔與 SQLite 資料庫讀成表格並修改）、`theme`（主題檔：語意顏色名稱與預設主題）、`market`（市集、外部 plugin 的協定與沙箱）、`todo`、`usage`（token 用量與訂閱額度） |
 | `crates/` 其他 | `ime`（輸入法修正）、`lines`（`Lines` 元件的資料與事件，不依賴 Slint）、`lines-demo`（示範視窗）、`webview`（macOS 的網頁元件與它的 cookie）、`notify`（系統通知與 Dock 圖示上的數字） |
+
+### 建置時間
+
+`.slint` 會編成四十多萬行 Rust，所以畫面自己一個 crate（`am-ui`），`[profile.dev.package.am-ui]` 也不做最佳化。2026-12-25 在 8 核、24 GB 的 Mac 上量的「改一行之後重建」：
+
+| 改哪裡 | 跟主程式同一個 crate 時 | 現在 |
+|---|---|---|
+| `src/` 的 Rust（debug） | 75 秒 | 5 秒 |
+| `.slint`（debug） | 96～179 秒 | 只改數值 19 秒；新增屬性、元件 70～90 秒 |
+| `src/` 的 Rust（release，`mise run package`） | 111 秒 | 42 秒 |
+
+不要讓 `crates/` 底下的套件依賴 `am-ui`，也不要把 `slint::include_modules!` 放回主程式。
 
 視窗的資料夾與右側欄在選取後 30 ms 才更新（先讓側欄上底色、清掉中間區），所以命令列送來的視窗命令用 `select_now`。
 
@@ -53,7 +65,7 @@ open ──開終端機──> agent-management attach <id>  （持有 run.lock�
 關掉視窗不影響背景執行中的 agent。
 
 測試分三種：各 crate 與模組裡的單元測試；`src/cli/e2e/`（`cargo test --test cli`）跑編好的執行檔、XDG 位置全指到暫存資料夾，
-擋「寫到使用者真實位置」與命令列輸出悄悄變掉；`src/gui/layout_tests/` 用 Slint 測試後端建出真的視窗、量元件（選到的底色離邊緣至少 3 px、按鈕至少 24 px 見方；元件靠 `build.rs` 在非發行版帶的除錯資訊找到）；`am_theme::contrast` 檢查主題的字與底色對比。壓測見 `bench/README.md`。
+擋「寫到使用者真實位置」與命令列輸出悄悄變掉；`src/gui/layout_tests/` 用 Slint 測試後端建出真的視窗、量元件（選到的底色離邊緣至少 3 px、按鈕至少 24 px 見方；元件靠 `ui/build.rs` 帶的除錯資訊找到）；`am_theme::contrast` 檢查主題的字與底色對比。壓測見 `bench/README.md`。
 
 測試時改了 `XDG_DATA_HOME`，`mise` 會找不到已裝的工具而整套重裝；連 `MISE_DATA_DIR`、`MISE_CONFIG_DIR`、`MISE_STATE_DIR` 一起指回原本的位置。
 

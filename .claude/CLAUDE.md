@@ -19,6 +19,8 @@
 
 ## 硬規則
 
+- **新功能先想能不能做成市集的 extension**（只用狀態列、卡片、篩選或分頁，沙箱裡做得到；見 `docs/extensions.md` 的「哪些能搬到市集」）：
+  做得到就寫在 `agent-management-plugins`，照那裡的 `create-extension` skill，不必重編 App。
 - **視窗與命令列一一對應**：新增視窗操作就加命令，新增命令就要有視窗操作，兩邊呼叫同一個函式；`docs/cli.md` 的對照表一起改。
   設定一律加在 `model::settings::SETTINGS`，並指定屬於哪個 plugin；新功能或新原始檔登記在 `model/plugins/catalog.rs`，好幾個 extension 共用的寫進 `shared.rs`（測試會擋漏掉與重複的）。
   顯示給使用者的字叫 extension，程式碼裡叫 plugin；「Claude Code 的 plugin」是另一種東西。
@@ -50,7 +52,7 @@
   `ListView` 內容剛換時立刻設 `content-y` 會被夾回開頭，要晚一點再捲。
 - 2026-12-16：`claude -p --tools "" --no-session-persistence --safe-mode` 不存對話。
 - 2026-12-17（Slint 1.19.1）：`Text` 只能省略尾端，路徑要省略前面得自己裁切（`ui/controls/path.slint`）；`Tooltip` 的文字要包 `@markdown("\{…}")`，
-  插入的字串照字面顯示；要看深色畫面得把 `build.rs` 的樣式暫時改成 `cupertino-dark`。
+  插入的字串照字面顯示；要看深色畫面得把 `ui/build.rs` 的樣式暫時改成 `cupertino-dark`。
 
 - 2026-12-17（claude 2.1.351）：接續（`--resume`）同一段對話時，系統提示裡的動態段落（git 狀態等）一變，快取前綴就失效，之後的內容整段重寫；
   實測 haiku 追問一次，快取重寫約 9,000 token，加 `--exclude-dynamic-system-prompt-sections` 後約 130～180 token。對話越長差越多，所以兩種啟動方式都帶這個旗標。

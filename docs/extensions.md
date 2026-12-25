@@ -2,6 +2,8 @@
 
 extension 是本程式的擴充功能，跟 Claude Code 的 plugin 無關；程式碼、設定檔與 `plugin.json` 裡叫 plugin 的就是它。
 
+要寫一個，照市集 repo 裡的 [`create-extension` skill](https://github.com/chenshenyi/agent-management-plugins/blob/main/.claude/skills/create-extension/SKILL.md)；這一頁是結構與協定的細節。
+
 目標：核心維持「管理 repo、worktree、session」；終端機、編輯器等是可拿掉的 extension，用 Rust 寫。
 
 ## 別人怎麼做（2026-12-18 查閱）
@@ -21,7 +23,7 @@ extension 是本程式的擴充功能，跟 Claude Code 的 plugin 無關；程�
 - **Slint 在建置時編成一個 `AppWindow`。** 執行時嵌入別人的元件要用 `ComponentContainer`，1.19.1 裡它是實驗功能，
   `ComponentFactory` 標著「不小心公開的」。不能當地基。
 - **Slint 型別不能跨動態函式庫，`unsafe_code` 是 deny。** 所以不走 dylib。
-- **產生的 Slint 型別屬於編譯它的 crate。** extension crate 拿不到主程式的 `AppWindow`。
+- **畫面編成一個 crate（`am-ui`）。** 內建功能的 crate 不依賴它，才不會改一點畫面就全部重編。
 - **一個視窗只有一個 winit 事件入口**（`gui/native.rs`）。事件由主程式分派，extension 不自己註冊。
 - **視窗與命令列一一對應。** extension 的操作只能註冊一次，兩邊都從它產生。
 - **依賴與執行檔大小**：關掉的 extension 不能把 `alacritty_terminal`、`ropey` 帶進建置。
