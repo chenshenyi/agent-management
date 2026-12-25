@@ -7,8 +7,9 @@ use std::process::Stdio;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use slint::{ComponentHandle as _, StyledText};
+use slint::{ComponentHandle as _, SharedString, StyledText};
 
+use super::diagram;
 use crate::gui::highlight::{self, Languages};
 use crate::gui::main::view::{list, sync};
 use crate::gui::ui::{AppWindow, MarkdownBlock, MarkdownColumn, Reply};
@@ -94,7 +95,7 @@ impl Links {
     }
 
     fn code(&self, language: &str, text: &str) -> MarkdownBlock {
-        let source = text.into();
+        let source = SharedString::from(text);
         let text = text.replace('\t', "    ");
         let lines: Vec<&str> = text.lines().collect();
         let spans = self.languages.color(language, &lines);
@@ -103,8 +104,11 @@ impl Links {
             let markup: Vec<String> = rows.iter().map(|row| highlight::markup(row, &self.languages.palette)).collect();
             highlight::styled(&markup.join("\n"), &text)
         });
+        // 畫得出來的 mermaid 區塊顯示成圖，原文照樣帶著給「看原始碼」
+        let picture = language.eq_ignore_ascii_case("mermaid").then(|| diagram::picture(&source)).flatten();
         MarkdownBlock {
-            kind: 2,
+            kind: if picture.is_some() { 7 } else { 2 },
+            image: picture.unwrap_or_default(),
             colored,
             styled: styled.unwrap_or_default(),
             text: text.into(),

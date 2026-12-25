@@ -1,6 +1,6 @@
 // 回覆的 markdown 排版：區塊由 am-markdown 切好，行內樣式交給 StyledText
 import { Theme } from "../../theme.slint";
-import { IconButton } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
 import { Body, Heading, SelectableText } from "../../controls/field.slint";
 
 export struct MarkdownColumn {
@@ -8,7 +8,7 @@ export struct MarkdownColumn {
 }
 
 export struct MarkdownBlock {
-    // 0 段落與清單、1 標題、2 程式碼、3 引用、4 分隔線、5 表格、6 圖片
+    // 0 段落與清單、1 標題、2 程式碼、3 引用、4 分隔線、5 表格、6 圖片、7 mermaid 圖
     kind: int,
     // 標題的級數
     level: int,
@@ -32,6 +32,10 @@ export global Reply {
     in property <[MarkdownBlock]> question-blocks;
     // 等著看的計畫
     in property <[MarkdownBlock]> plan-blocks;
+    // mermaid 區塊都顯示原始碼（`ui source`）
+    in-out property <bool> diagram-source;
+    // 下過幾次 `ui source`：每張圖各自按過的要跟著蓋掉
+    in-out property <int> diagram-round;
     callback open-link(string);
     // 放進剪貼簿
     callback copy(string);
@@ -103,6 +107,91 @@ component Rich inherits FocusScope {
     }
 }
 
+// 程式碼：上色、可選取，右上角拷貝
+component CodeBox inherits Rectangle {
+    in property <MarkdownBlock> block;
+    border-radius: Theme.radius-small;
+    background: Theme.code-background;
+    VerticalLayout {
+        padding: 10px;
+        // 長行橫向捲動：折行的話上色的字跟可選取的字會對不齊
+        Flickable {
+            height: code.preferred-height;
+            content-width: max(self.width, code.preferred-width);
+            if root.block.colored: StyledText {
+                x: 0px;
+                y: 0px;
+                width: self.preferred-width;
+                text: root.block.styled;
+                default-color: Theme.text;
+                default-font-family: "Menlo";
+                default-font-size: Theme.font-small;
+            }
+            code := SelectableText {
+                x: 0px;
+                y: 0px;
+                width: max(parent.width, self.preferred-width);
+                wrap: no-wrap;
+                text: root.block.text;
+                color: root.block.colored ? Theme.hidden : Theme.text;
+                font-family: "Menlo";
+                font-size: Theme.font-small;
+            }
+        }
+    }
+    Rectangle {
+        x: parent.width - self.width - 5px;
+        y: 5px;
+        width: copy.width;
+        height: copy.height;
+        border-radius: Theme.radius-small;
+        background: Theme.code-background;
+        copy := IconButton {
+            icon: @image-url("../../icons/copy.svg");
+            label: @tr("Copy the code");
+            clicked => { Reply.copy(root.block.source); }
+        }
+    }
+}
+
+// mermaid 圖；右上角的按鈕在圖與原始碼之間換
+component Diagram inherits VerticalLayout {
+    in property <MarkdownBlock> block;
+    private property <bool> as-source;
+    // 畫面上的元件會換給別段圖用，換了或下了指令就照指令的值
+    private property <string> source: root.block.source;
+    private property <int> round: Reply.diagram-round;
+    changed source => { root.as-source = Reply.diagram-source; }
+    changed round => { root.as-source = Reply.diagram-source; }
+    init => { root.as-source = Reply.diagram-source; }
+    spacing: 4px;
+    HorizontalLayout {
+        alignment: end;
+        ActionButton {
+            kind: ButtonStyle.ghost;
+            text: root.as-source ? @tr("Show preview") : @tr("Show source");
+            clicked => { root.as-source = !root.as-source; }
+        }
+    }
+    if root.as-source: CodeBox {
+        block: root.block;
+    }
+    // 圖是單色的，染成文字色；比欄寬的縮到放得下
+    if !root.as-source: Rectangle {
+        property <length> shown: min(self.width, root.block.image.width * 1px);
+        height: self.shown * root.block.image.height / max(1, root.block.image.width);
+        Image {
+            x: 0px;
+            width: parent.shown;
+            height: parent.height;
+            source: root.block.image;
+            colorize: Theme.text;
+            accessible-role: image;
+            accessible-label: root.block.source;
+        }
+    }
+}
+
 export component Markdown inherits VerticalLayout {
     // 預設是回覆的區塊
     in property <[MarkdownBlock]> blocks: Reply.blocks;
@@ -124,49 +213,11 @@ export component Markdown inherits VerticalLayout {
             color: Theme.heading;
             font-size: block.level <= 1 ? Theme.font-title : block.level == 2 ? Theme.font-heading : Theme.font-body;
         }
-        if block.kind == 2: Rectangle {
-            border-radius: Theme.radius-small;
-            background: Theme.code-background;
-            VerticalLayout {
-                padding: 10px;
-                // 長行橫向捲動：折行的話上色的字跟可選取的字會對不齊
-                Flickable {
-                    height: code.preferred-height;
-                    content-width: max(self.width, code.preferred-width);
-                    if block.colored: StyledText {
-                        x: 0px;
-                        y: 0px;
-                        width: self.preferred-width;
-                        text: block.styled;
-                        default-color: Theme.text;
-                        default-font-family: "Menlo";
-                        default-font-size: Theme.font-small;
-                    }
-                    code := SelectableText {
-                        x: 0px;
-                        y: 0px;
-                        width: max(parent.width, self.preferred-width);
-                        wrap: no-wrap;
-                        text: block.text;
-                        color: block.colored ? Theme.hidden : Theme.text;
-                        font-family: "Menlo";
-                        font-size: Theme.font-small;
-                    }
-                }
-            }
-            Rectangle {
-                x: parent.width - self.width - 5px;
-                y: 5px;
-                width: copy.width;
-                height: copy.height;
-                border-radius: Theme.radius-small;
-                background: Theme.code-background;
-                copy := IconButton {
-                    icon: @image-url("../../icons/copy.svg");
-                    label: @tr("Copy the code");
-                    clicked => { Reply.copy(block.source); }
-                }
-            }
+        if block.kind == 2: CodeBox {
+            block: block;
+        }
+        if block.kind == 7: Diagram {
+            block: block;
         }
         if block.kind == 3: HorizontalLayout {
             spacing: 10px;

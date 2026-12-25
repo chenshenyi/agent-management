@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use slint::{Image, Rgba8Pixel, SharedPixelBuffer, SharedString};
+use slint::{ComponentHandle as _, Image, Rgba8Pixel, SharedPixelBuffer, SharedString};
 
 use super::super::super::Gui;
-use super::super::super::ui::Inspector;
+use super::super::super::ui::{Inspector, Reply};
 use super::super::with_window;
 use super::table;
 use crate::model::plugins::size_text;
@@ -72,10 +72,12 @@ pub fn show(inspector: &Inspector<'_>, picture: Picture) -> SharedString {
 
 /// SVG、markdown、CSV 看原始碼，或看圖、看排版好的、看表格；看別的時沒有作用
 pub fn show_source(gui: &Gui, on: bool) {
-    with_window(gui, |_, inspector| {
-        inspector.set_view_source(
-            on && (inspector.get_view_vector() || inspector.get_view_preview() || table::has_source(gui)),
-        );
+    with_window(gui, |window, inspector| {
+        // 回覆與預覽裡的 mermaid 圖跟著一起換
+        let reply = window.global::<Reply<'_>>();
+        reply.set_diagram_source(on);
+        reply.set_diagram_round(reply.get_diagram_round().wrapping_add(1));
+        inspector.set_view_source(on && (inspector.get_view_vector() || inspector.get_view_preview() || table::has_source(gui)));
     });
 }
 

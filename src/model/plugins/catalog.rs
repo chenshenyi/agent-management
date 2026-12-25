@@ -135,7 +135,7 @@ pub const PLUGINS: [Plugin; 51] = [
         msg("Markdown replies"),
         msg("Show the last reply formatted as markdown"),
         &[msg("Main area")],
-        &["src/gui/main/conversation/reply.rs"],
+        &["src/gui/main/conversation/reply.rs", "src/gui/main/conversation/diagram.rs"],
     ),
     plugin(
         "markdown-preview",

@@ -58,7 +58,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 意見清單的「送給 agent」「當成 MR review…」（後者把目前分支 MR 的整份 review 放進核可，不送出） | `comment send [代號]… [--session <代號>] [--mr <號碼>] [--dir]`、`comment review [代號]… [--dir]` | `{message}` |
 | 意見清單的「留下建議」「丟掉建議」 | `comment accept｜dismiss [代號]… [--mr <號碼>] [--dir]`（沒給代號是全部） | `{message}` |
 | Git、GitHub、GitLab 分頁與「改動」分頁的 MR 的「讓 AI review」，用額度 | `comment ai start｜run bugs｜security｜cleanup [--level low｜medium｜high] [--base <目前分支的 MR 要合併進的分支>｜--mr <號碼>] [--dir]`（`start` 在背景、`run` 等它做完；`--mr` 是打開著的那個 MR）、`comment ai stop｜status [--mr <號碼>] [--dir]` | `run`：`{message}`；`status`：`{state, started, message}`｜null，`state` 同快速指令 |
-| 意見清單展開、收成一行；SVG、Markdown 與 CSV 檔的「看原始碼」「看圖」「看預覽」「看表格」 | `ui comments [--collapse]`、`ui source [--off]` | |
+| 意見清單展開、收成一行；SVG、Markdown 與 CSV 檔、mermaid 圖的「看原始碼」「看圖」「看預覽」「看表格」 | `ui comments [--collapse]`、`ui source [--off]` | |
 | CSV 檔的表格：看、改一格、增減列與欄（馬上寫進檔案） | `csv show <檔案> [--find <字>] [--sort <欄位>] [--desc] [--page N]`、`csv set <檔案> <列> <欄位> <值>`（列 0 是標題）、`csv add-row <檔案> [值…] [--after <列>]`、`csv remove-row <檔案> <列>`、`csv add-column <檔案> <名稱> --after <欄位>`、`csv remove-column <檔案> <欄位>`（欄位是名稱，或從 1 起算的第幾欄） | `show`：`{columns: [{name, type, editable}], rows: [{row, cells}], total, offset, editable}`；其他：`{saved}` |
 | SQLite 資料庫的表格：換表、看、改一格、設成 NULL、增減列（馬上寫進檔案） | `db tables <檔案>`、`db show <檔案> <表> [--find <字>] [--sort <欄位>] [--desc] [--page N]`、`db set <檔案> <表> <列> <欄位> <值>｜--null`、`db add-row <檔案> <表> [欄位=值…]`、`db remove-row <檔案> <表> <列>`（列是 `show` 的第一欄） | `tables`：`[{name, view}]`；`show` 同 `csv show`，太長的格子是 `{text, truncated}`、二進位是 `{bytes}`；`add-row`：`{row}`；其他：`{saved}` |
 | 開著的表格換表、找、排序、換頁 | `ui table [--name <表>] [--find <字>] [--sort <欄位>] [--desc] [--page N]` | |
