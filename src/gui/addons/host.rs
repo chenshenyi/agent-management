@@ -22,8 +22,6 @@ use am_core::locale::tr;
 use am_forge::Forge;
 use am_market::external::{MIN_INTERVAL, PERSISTENT};
 use am_plugin::{Method, Plugin, Query, Response};
-use am_system::awake::Awake;
-use am_system::status::Status;
 
 pub type Shared = Arc<Mutex<dyn Plugin>>;
 
@@ -67,7 +65,7 @@ pub fn external(context: Context, installed: Installed, pool: Arc<Pool>) -> Shar
 }
 
 /// 照狀態列上的順序；名稱是 plugin 目錄裡的 id
-pub struct Builtins([(&'static str, Shared, &'static [Method]); 15]);
+pub struct Builtins([(&'static str, Shared, &'static [Method]); 13]);
 
 impl Debug for Builtins {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -78,7 +76,6 @@ impl Debug for Builtins {
 impl Builtins {
     pub fn new(context: &Context) -> Self {
         // 分頁不在這裡問：開著時由 `tab` 照看的資料夾問
-        let status = &[Method::Statusbar][..];
         let host = &[Method::Card][..];
         let none = &[][..];
         Self([
@@ -95,8 +92,6 @@ impl Builtins {
             ("memory", Arc::new(Mutex::new(Memory::new(context.clone()))), none),
             ("approval", Arc::new(Mutex::new(Approvals::new(context.clone()))), none),
             ("devices", Arc::new(Mutex::new(Devices::new(context.clone()))), none),
-            ("awake", Arc::new(Mutex::new(Awake::default())), status),
-            ("system", Arc::new(Mutex::new(Status::default())), status),
         ])
     }
 

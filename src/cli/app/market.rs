@@ -12,9 +12,11 @@ use serde_json::{Value, json};
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, self as plugins, Consent};
 use crate::cli::output::Output;
+use crate::model::panel::{Command, Panel};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
+use am_market::external::PERSISTENT;
 use am_market::sandbox;
 use am_plugin::{Query, Response, Target};
 
@@ -114,7 +116,14 @@ pub fn status(context: &Context, output: Output, name: &str) -> Outcome {
     Ok(())
 }
 
+/// 按一個動作。常駐的交給開著的視窗（它的行程才留著），結果顯示在視窗裡
 pub fn act(context: &Context, output: Output, name: &str, action: &str) -> Outcome {
+    let plugin = market::by_name(context).remove(name);
+    if plugin.is_some_and(|one| one.manifest.protocol == PERSISTENT) {
+        plugins::require(context, name)?;
+        let wanted = Command::ExternalAction { name: name.to_owned(), press: action.to_owned() };
+        return Panel::new(&context.local.state()).send(&wanted);
+    }
     let found = answer(context, name, "action", &Query { action: Some(action.to_owned()), ..Query::default() })?;
     output.emit(&json!(found), slice::from_ref(&found.message));
     Ok(())

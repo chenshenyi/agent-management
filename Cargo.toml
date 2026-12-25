@@ -71,8 +71,6 @@ am-theme = { path = "crates/features/theme", version = "0.1.0" }
 am-highlight = { path = "crates/features/highlight", version = "0.1.0" }
 # 外部 plugin 的市集、協定與沙箱
 am-market = { path = "crates/features/market", version = "0.1.0" }
-# 系統效能與不休眠
-am-system = { path = "crates/features/system", version = "0.1.0" }
 # 每個資料夾的巢狀待辦
 am-todo = { path = "crates/features/todo", version = "0.1.0" }
 # token 用量與訂閱額度

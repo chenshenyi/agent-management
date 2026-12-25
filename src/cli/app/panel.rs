@@ -16,7 +16,6 @@ use crate::model::settings::page_ids;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
-use am_system::awake::AwakeMode;
 
 #[derive(Debug, Subcommand)]
 pub enum Ui {
@@ -67,8 +66,6 @@ pub enum Ui {
     Earlier,
     /// Append text to the input box of the current session (“Send to chat” on a selection in the file view)
     Compose { text: String },
-    /// Stay awake: `display` keeps the screen on, `system` lets the screen turn off, `off` follows the system settings
-    Awake { mode: AwakeMode },
     /// Expand a sidebar
     Show { side: Side },
     /// Collapse a sidebar
@@ -258,7 +255,6 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::Turn { page } => Command::Turn { page },
         Ui::Earlier => Command::Earlier,
         Ui::Compose { text } => Command::Compose { text },
-        Ui::Awake { mode } => Command::Awake { mode },
         Ui::Show { side } => Command::Sidebar { side, open: true },
         Ui::Hide { side } => Command::Sidebar { side, open: false },
         Ui::Width { side, width } => Command::Width { side, width },

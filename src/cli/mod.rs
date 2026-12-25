@@ -32,7 +32,7 @@ use crate::gui;
 use am_core::locale::lookup;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
-use app::{heavy, language, panel, plugin, probe, settings, system, theme, usage};
+use app::{heavy, language, panel, plugin, probe, settings, theme, usage};
 use output::Output;
 use owner::owners;
 use work::{approval, device, fileops, forge, git, inspect, jump, quick, remark, session, todo, waiting, workspace};
@@ -201,12 +201,6 @@ enum Action {
         #[arg(long, default_value_t = 14)]
         days: u16,
     },
-    /// System performance (CPU, memory, disk, network, battery)
-    System {
-        /// Open Activity Monitor instead
-        #[arg(long)]
-        activity_monitor: bool,
-    },
     /// Claude commands available in a folder (what typing `/` in the input box lists)
     Commands {
         #[arg(long)]
@@ -324,7 +318,6 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Git(action) => git::run(context, output, action),
         Action::Config { dir, action } => settings::config(context, output, action, dir.as_deref()),
         Action::Usage { days } => usage::show(context, output, days),
-        Action::System { activity_monitor } => system::show(output, activity_monitor),
         Action::Commands { dir } => session::commands(context, output, dir),
         Action::Plugin(action) => plugin::run(context, output, action),
         Action::Language(action) => language::run(context, output, action),

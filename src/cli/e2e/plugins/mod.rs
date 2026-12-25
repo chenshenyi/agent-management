@@ -16,7 +16,7 @@ use scan::commit;
 
 /// 每個 plugin 一個只讀、不連網、結果固定的命令，與它要用到的 plugin。`{dir}` 是測試用的 repo。
 /// 視窗沒開時 `ui`、`web`、`cookies` 命令也拒絕，但原因不同，一樣分得出來
-const PROBES: [(&[&str], &str); 54] = [
+const PROBES: [(&[&str], &str); 52] = [
     (&[], "tree"),
     (&[], "list"),
     (&[], "root list"),
@@ -69,15 +69,11 @@ const PROBES: [(&[&str], &str); 54] = [
     (&["pick"], "ui pick"),
     (&["usage"], "ui usage"),
     (&["quote"], "ui compose hello"),
-    (&["awake"], "ui awake off"),
     (&["heavy"], "heavy list"),
-    (&["system"], "system"),
     (&["completion"], "commands --dir {missing}"),
 ];
 /// 只在視窗裡、沒有命令的
-const WINDOW_ONLY: [&str; 4] = ["markdown", "markdown-preview", "notify", "tracking"];
-/// 每次輸出都不同，只比有沒有成功
-const CHANGING: &str = "system";
+const WINDOW_ONLY: [&str; 3] = ["markdown", "markdown-preview", "notify"];
 /// 總覽裡唯一的一項是核可的：核可被移除就是空的，不是壞掉
 const OVERVIEW: (&str, &str) = ("waiting", "approval");
 const RANDOM: usize = 24;
@@ -135,12 +131,7 @@ impl Stage {
             asked.env("XDG_CONFIG_HOME", &config).args(probe.split(' ').map(fill));
             let output = asked.output().unwrap();
             let printed = [output.stdout, output.stderr].concat();
-            let printed = if probe == CHANGING && output.status.success() {
-                String::new()
-            } else {
-                String::from_utf8(printed).unwrap()
-            };
-            (output.status.code(), printed)
+            (output.status.code(), String::from_utf8(printed).unwrap())
         };
         PROBES.iter().map(|(_, probe)| (*probe, ask(probe))).collect()
     }

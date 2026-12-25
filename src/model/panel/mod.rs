@@ -7,7 +7,6 @@ use std::fs::{self, File};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use am_system::awake::AwakeMode;
 use clap::ValueEnum;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -159,6 +158,11 @@ pub enum Command {
     ExternalTab {
         name: String,
     },
+    /// 按外部 plugin 的一個動作；常駐的要由視窗的那個行程做，命令列自己開的問完就收了
+    ExternalAction {
+        name: String,
+        press: String,
+    },
     /// 右側欄切到某個分頁（收合時展開）
     Tab {
         tab: Tab,
@@ -275,10 +279,6 @@ pub enum Command {
     },
     /// 中間的網頁
     Web(Web),
-    /// 不休眠的模式（視窗開著時有效）
-    Awake {
-        mode: AwakeMode,
-    },
 }
 
 impl Command {
@@ -290,6 +290,7 @@ impl Command {
             | Self::Toggle { .. }
             | Self::Sidebar { .. }
             | Self::ExternalTab { .. }
+            | Self::ExternalAction { .. }
             | Self::TabRow(_)
             | Self::View { .. }
             | Self::Commit { .. }
@@ -321,7 +322,6 @@ impl Command {
             Self::Waiting => "attention",
             Self::Turn { .. } | Self::Earlier => "turns",
             Self::Compose { .. } => "quote",
-            Self::Awake { .. } => "awake",
             Self::SearchView { .. } => "search",
             Self::ChangesView { .. } | Self::Section { .. } | Self::Split { .. } => "git",
             Self::Comments(_) => "comments",

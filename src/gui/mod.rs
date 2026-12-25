@@ -54,7 +54,6 @@ use am_core::lock::Held;
 use am_core::problem::Outcome;
 use main::cards::{self, Chips};
 use main::conversation::{quote, reply, tasks, turns};
-use main::monitors::tracking::Tracking;
 use main::monitors::{approval, attention, usage};
 use main::{completion, events, external, view};
 use main::{features, filters};
@@ -105,7 +104,6 @@ struct Gui {
     /// 自己的弱參照，給延後的工作用
     me: RcWeak<Self>,
     /// 側欄卡片上跟上游的差距
-    tracking: Arc<Tracking>,
     usage: Arc<usage::Monitor>,
     approvals: Arc<approval::Monitor>,
     attention: attention::State,
@@ -227,12 +225,7 @@ impl Gui {
                         agent: inspector.get_show_agent(),
                         mr: inspector.get_show_mr() && plugins::HOSTS.iter().any(|one| self.enabled(one)),
                     };
-                    let tracked = self.enabled("tracking");
-                    if display.branch && tracked {
-                        self.tracking.want(cards::tracking_targets(&frame));
-                    }
                     attention::update(self, &window, mem::take(&mut frame.waiting));
-                    let tracking = tracked.then_some(&*self.tracking);
                     self.addons.set_targets(cards::external_targets(&frame));
                     self.addons.filter.set_targets(frame.all_targets.clone());
                     filters::fill(self);
@@ -242,7 +235,7 @@ impl Gui {
                     }
                     let quiet = mem::take(&mut frame.quiet);
                     let background = mem::take(&mut frame.background);
-                    let chips = Chips { display, tracking, extra: &extra, quiet: &quiet, background: &background };
+                    let chips = Chips { display, extra: &extra, quiet: &quiet, background: &background };
                     let languages = self.languages.current(&self.context.borrow(), &window);
                     view::apply(&window, frame, &chips, &self.reply, &languages);
                 }

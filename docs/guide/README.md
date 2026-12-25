@@ -15,7 +15,7 @@
 | 右側欄 | 核可、驗收、排入實機驗收 | [approvals](approvals.md) |
 | 右側欄的「裝置」（iOS、Android 專案） | 每個 worktree 的模擬器：開機、安裝、截圖、叫出視窗 | [workspaces](workspaces.md#模擬器) |
 | 標題列的地球按鈕、右側欄「書籤」 | 中間區的網頁、每個資料夾的書籤、匯入 Safari 的 cookie | [web](web.md) |
-| 底部狀態列 | 左邊是額度，右邊是不休眠與 CPU | [usage](usage.md) |
+| 底部狀態列 | 左邊是額度，右邊是市集 extension 的（不休眠、CPU） | [usage](usage.md) |
 | 設定 | 全域與各資料夾的設定、信任、版本與檔案位置 | [settings](settings.md) |
 | 設定的 Claude Code | 版本與登入、Claude Code 的 plugin 與技能、MCP 伺服器 | [claude-code](claude-code.md) |
 | 設定的 Extensions | 核心 extension、Git 倉庫、語法上色、主題、語系（換語言）、市集 | [extensions](extensions.md) |

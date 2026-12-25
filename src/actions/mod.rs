@@ -18,7 +18,6 @@ pub mod remark;
 pub mod remote;
 pub mod session;
 pub mod snapshot;
-pub mod system;
 pub mod todo;
 pub mod usage;
 pub mod web;

@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 use slint::{Model as _, ModelRc, SharedString};
 
-use super::monitors::tracking::Tracking;
 use super::view::Frame;
 use super::view::list;
 use crate::gui::addons::ChipText;
@@ -20,8 +19,6 @@ use am_plugin::Target;
 /// 卡片第二行的資訊用的設定與資料
 pub struct Chips<'data> {
     pub display: Display,
-    /// 移除了就不顯示
-    pub tracking: Option<&'data Tracking>,
     /// plugin 放在卡片上的小字：資料夾 → 一段段字
     pub extra: &'data BTreeMap<PathBuf, Vec<ChipText>>,
     /// 關掉通知的 session（id）
@@ -43,34 +40,14 @@ fn card_chips(line: &Line, chips: &Chips<'_>) -> ModelRc<CardChip> {
     list(shown.collect())
 }
 
-/// 卡片第二行的分支：repo 顯示名稱加跟上游的差距；worktree 的名稱已經是分支，只顯示差距
+/// 卡片第二行的分支：只有 repo 顯示，worktree 的名稱已經是分支
 fn branch(line: &Line, chips: &Chips<'_>) -> SharedString {
-    if !chips.display.branch {
-        return SharedString::new();
-    }
     match &line.item {
-        Item::Repository { path } => {
-            format!("{} {}", line.branch, chips.tracking.map_or_default(|one| one.label(path, &line.branch)))
-                .trim()
-                .into()
+        Item::Repository { .. } if chips.display.branch => line.branch.as_str().into(),
+        Item::Repository { .. } | Item::Worktree { .. } | Item::Folder { .. } | Item::Session { .. } | Item::Others => {
+            SharedString::new()
         }
-        Item::Worktree { repository, .. } => {
-            chips.tracking.map_or_default(|one| one.label(repository, &line.branch)).into()
-        }
-        Item::Folder { .. } | Item::Session { .. } | Item::Others => SharedString::new(),
     }
-}
-
-/// 要查跟上游差距的 repo
-pub fn tracking_targets(frame: &Frame) -> BTreeSet<PathBuf> {
-    frame
-        .lines
-        .iter()
-        .filter_map(|line| match &line.item {
-            Item::Repository { path: repository } | Item::Worktree { repository, .. } => Some(repository.clone()),
-            Item::Folder { .. } | Item::Session { .. } | Item::Others => None,
-        })
-        .collect()
 }
 
 /// 側欄上的 repo 與 worktree

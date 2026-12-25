@@ -113,3 +113,29 @@ fn a_marketplace_split_into_several_repos_stays_one_for_the_user() {
     works(&["extension", "marketplace", "remove", "am-plugins"]);
     assert!(names().is_empty() && record.exists());
 }
+
+/// 功能從內建搬到市集之後：以前取代它的照樣能解除安裝，以前移除過它的人裝了就能用
+#[test]
+fn extensions_outlive_the_built_in_feature_they_replaced() {
+    let root = TempDir::new().unwrap();
+    let place = root.path().join("market");
+    small(&place, "m", &["lang-a", "lang-b"], "");
+    let works = |arguments: &[&str]| {
+        let output = run(root.path(), arguments);
+        assert!(output.status.success(), "{arguments:?}: {}", String::from_utf8_lossy(&output.stderr));
+    };
+    works(&["extension", "marketplace", "add", place.to_str().unwrap()]);
+    works(&["extension", "install", "lang-a@m", "--yes"]);
+    let record = root.path().join("data/agent-management/plugins/installed/lang-a/install.json");
+    let mut saved: Value = serde_json::from_str(&fs::read_to_string(&record).unwrap()).unwrap();
+    saved["manifest"]["replaces"] = "tracking".into();
+    saved["restore"] = true.into();
+    fs::write(&record, saved.to_string()).unwrap();
+    let config = root.path().join("config/agent-management/config.toml");
+    write(&config, "[plugins]\ndisabled = [\"tracking\", \"lang-b\"]\n");
+    works(&["extension", "uninstall", "lang-a"]);
+    assert!(!record.exists());
+    works(&["extension", "install", "lang-b@m", "--yes"]);
+    let left = fs::read_to_string(&config).unwrap();
+    assert!(left.contains("tracking") && !left.contains("lang-b"), "{left}");
+}

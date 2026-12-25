@@ -27,7 +27,7 @@
 | `model/` 其他 | `settings`（設定的定義表，設定頁與 `config` 都照它）、`layers`（資料夾層級的合併規則）、`plugins/`（功能目錄：名稱、tag、原始檔，`build.rs` 照它算行數）、`panel`（版面與命令列操作視窗的命令） |
 | `system/` | 設定檔、呼叫 `claude` |
 | `cli/` | 參數解析與輸出：`app/`（設定、視窗）、`work/`（session、worktree、檔案、git、待辦） |
-| `gui/main/` | 左側欄與中間區：`cards`（卡片）、`view`（資料計算）、`events`、`external`（命令列送來的視窗命令）、`monitors/`（背景查的 MR、領先落後、用量與系統效能） |
+| `gui/main/` | 左側欄與中間區：`cards`（卡片）、`view`（資料計算）、`events`、`external`（命令列送來的視窗命令）、`monitors/`（背景查的核可、待處理與用量） |
 | `gui/inspector/` | 右側欄與檔案畫面：`tabs/`（文件、搜尋、Git、待辦，檔案操作 `ops`）、`viewer`、`layout`、`selection`、`past` |
 | `gui/addons/` | plugin 的主機端：內建與外部 plugin（`host`）、背景輪詢、狀態列與卡片、分頁（`tab`）、市集工作 |
 | `gui/web/` | 中間區的網頁：把系統的網頁元件對齊版面、有東西蓋上來時藏起來、匯入 cookie 的對話框 |
@@ -36,7 +36,7 @@
 | `bench/` | 假資料與壓測（獨立的 crate） |
 | `crates/core/` | 錯誤型別、XDG 位置、外部指令、共用的 JSON 檔與檔案鎖（一律明確解鎖，理由見 `lock.rs`） |
 | `crates/plugin-api/` | `Plugin` 介面與 plugin 交給畫面的資料型別 |
-| `crates/features/` | `chat`（對話紀錄、權限確認、輸入框補完、反白引用、信任判斷）、`diff`（diff 與檔案內容變成畫面的行）、`explorer`（檔案樹、搜尋、取代、git 輸出的解析）、`forge`（`gh`、`glab` 查 MR 與 issue）、`git`（worktree、狀態、歷史、快照）、`highlight`（語法上色的引擎、掃描資料夾有哪些檔案類型；語言定義在市集的 `lang-*` plugin）、`markdown`（把回覆與 markdown 檔切成排版用的區塊）、`table`（CSV 檔與 SQLite 資料庫讀成表格並修改）、`theme`（主題檔：語意顏色名稱與預設主題）、`market`（市集、外部 plugin 的協定與沙箱）、`system`（系統讀值、效能文字、不休眠）、`todo`、`usage`（token 用量與訂閱額度） |
+| `crates/features/` | `chat`（對話紀錄、權限確認、輸入框補完、反白引用、信任判斷）、`diff`（diff 與檔案內容變成畫面的行）、`explorer`（檔案樹、搜尋、取代、git 輸出的解析）、`forge`（`gh`、`glab` 查 MR 與 issue）、`git`（worktree、狀態、歷史、快照）、`highlight`（語法上色的引擎、掃描資料夾有哪些檔案類型；語言定義在市集的 `lang-*` plugin）、`markdown`（把回覆與 markdown 檔切成排版用的區塊）、`table`（CSV 檔與 SQLite 資料庫讀成表格並修改）、`theme`（主題檔：語意顏色名稱與預設主題）、`market`（市集、外部 plugin 的協定與沙箱）、`todo`、`usage`（token 用量與訂閱額度） |
 | `crates/` 其他 | `ime`（輸入法修正）、`lines`（`Lines` 元件的資料與事件，不依賴 Slint）、`lines-demo`（示範視窗）、`webview`（macOS 的網頁元件與它的 cookie）、`notify`（系統通知與 Dock 圖示上的數字） |
 
 視窗的資料夾與右側欄在選取後 30 ms 才更新（先讓側欄上底色、清掉中間區），所以命令列送來的視窗命令用 `select_now`。

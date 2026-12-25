@@ -34,10 +34,6 @@ fn tick(gui: &Gui) {
     if gui.pending_selection.replace(false) {
         gui.finish_selection(false);
     }
-    // 背景查到新的 MR 或跟上游的差距：重畫側欄
-    if gui.tracking.take_changed() {
-        gui.refresh();
-    }
     inspector::tick(gui);
     usage::apply(gui);
     approval::tick(gui);

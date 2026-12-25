@@ -207,7 +207,7 @@ GitHub 的 MR 可以直接在 App 裡 [review](docs/guide/review.md#review-一�
 - **[接續舊對話](docs/guide/sessions.md#歷史-session)**：在別處用 Claude Code 做過的也列得出來。
 - **[額度恢復後接著做](docs/guide/sessions.md#額度用完時)**：打開後，用完額度的 agent 會等到重置再繼續（預設關）。
 - **[每個資料夾自己的設定](docs/guide/settings.md#每個資料夾自己的設定)**：模型、權限、終端機都能逐層覆蓋。
-- **[不休眠](docs/guide/usage.md#狀態列右邊)**：讓 Mac 醒著，等 agent 做完。
+- **[不休眠](docs/guide/usage.md#狀態列右邊)**：讓 Mac 醒著，等 agent 做完（從市集裝的 extension）。
 
 ## 安裝
 

@@ -78,7 +78,7 @@ pub enum Plugin {
     Language(language::PluginLanguage),
     /// Contents of an external extension's status bar item
     Status { name: String },
-    /// Run an action of an external extension
+    /// Run an action of an external extension (the window has to be open for one that keeps running)
     Action { name: String, action: String },
     /// Contents of an external extension's tab
     Tab {

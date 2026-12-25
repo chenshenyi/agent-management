@@ -17,6 +17,7 @@ use super::store::remove_directory;
 use super::store::write;
 use crate::actions::Context;
 use crate::actions::only_user;
+use crate::model::plugins::exists;
 use am_core::locale::{self, tr};
 use am_core::problem::Outcome;
 use am_core::problem::Problem;
@@ -95,6 +96,7 @@ fn place(context: &Context, preview: &Preview, granted: &[String]) -> Outcome {
         ));
     }
     let destination = home(context, &one.manifest.name);
+    let fresh = record(context, &one.manifest.name)?.is_none();
     let mut record = one.clone();
     // 重新安裝時內建功能早就停了，沿用第一次記下的
     record.restore = self::record(context, &one.manifest.name)?.map_or_else(
@@ -130,6 +132,10 @@ fn place(context: &Context, preview: &Preview, granted: &[String]) -> Outcome {
     locales::store(context, &one.manifest.name, &texts)?;
     write(&destination.join("install.json"), &record)?;
     mark_changed(context)?;
+    if fresh && !context.config.kept(&one.manifest.name) {
+        // 它還內建時被移除過：現在是使用者自己裝的，要能用
+        set_enabled(context, slice::from_ref(&one.manifest.name), true)?;
+    }
     if let Some(id) = &one.manifest.replaces {
         set_enabled(context, slice::from_ref(id), false)?;
     }
@@ -202,7 +208,8 @@ pub fn uninstall(context: &Context, names: &[String]) -> Outcome {
             .iter()
             .find(|one| one.manifest.name == *name)
             .ok_or_else(|| Problem::Refused(trf!("{name} is not installed", name)))?;
-        enable.extend(one.manifest.replaces.clone().filter(|_| one.restore));
+        // 取代的內建功能後來搬去市集的話，沒有東西可以加回
+        enable.extend(one.manifest.replaces.clone().filter(|id| one.restore && exists(id)));
     }
     // 停用清單裡的名字一起拿掉（不然裝回來還是停用的）；解除安裝後就不認得它了，所以先寫
     set_enabled(context, &enable, true)?;

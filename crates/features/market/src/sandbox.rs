@@ -34,6 +34,9 @@ pub fn describe(permission: &str) -> Option<String> {
             tr("Change files in the imported folders and worktrees (code you run from there later is not sandboxed)")
                 .to_owned()
         }
+        "read:storage" => {
+            tr("Ask macOS how much disk space is available, counting what it can clear when needed").to_owned()
+        }
         "network" => tr("Use the network (it can send out anything it can read)").to_owned(),
         "signal" => tr("See and stop your other programs").to_owned(),
         other => {
@@ -79,7 +82,8 @@ pub fn profile(granted: &[String], writable: &[bool], own: usize, private: usize
         "(allow sysctl-read)".to_owned(),
     ];
     if !programs.is_empty() {
-        rules.push("(allow process-fork)".to_owned());
+        // 停得掉自己開的程式；要停別的得有 `signal`
+        rules.push("(allow process-fork)(allow signal (target same-sandbox))".to_owned());
     }
     for path in programs {
         rules.push(format!(r#"(allow process-exec (literal "{path}"))(allow file-read* (literal "{path}"))"#));
@@ -104,6 +108,9 @@ pub fn profile(granted: &[String], writable: &[bool], own: usize, private: usize
     if has("network") {
         // 只給 IP 連線與查 DNS：本機的 socket（例：Docker）不算「連網」
         rules.push(r#"(allow network-outbound (remote ip) (literal "/private/var/run/mDNSResponder"))(allow network-bind network-inbound (local ip))(allow system-socket)(allow mach-lookup (global-name "com.apple.dnssd.service") (global-name "com.apple.trustd.agent"))(allow file-read* (subpath "/private/etc"))"#.to_owned());
+    }
+    if has("read:storage") {
+        rules.push(r#"(allow mach-lookup (global-name "com.apple.cache_delete.public"))"#.to_owned());
     }
     if has("signal") {
         rules.push(
@@ -164,7 +171,7 @@ mod tests {
     #[test]
     fn nothing_is_allowed_without_being_granted() {
         let none = profile(&[], &[true, true], 1, 1);
-        for forbidden in ["network", "process-fork", "R0", "signal", "git"] {
+        for forbidden in ["network", "process-fork", "R0", "signal", "git", "cache_delete"] {
             assert!(!none.contains(forbidden), "{forbidden}");
         }
         let some = profile(&granted(&["read:workspace", "exec:git", "exec:rm"]), &[true], 1, 1);

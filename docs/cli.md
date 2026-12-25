@@ -17,7 +17,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | GitHub、GitLab 分頁的「交給 agent」（失敗的檢查附 log、還沒解決的留言） | `github send checks｜comments [--only <網址>]… [--session <代號>] [--dir]`、`gitlab send …` | `{message}` |
 | GitHub、GitLab 分頁的「開 MR」（AI 寫標題與內文，放進核可，不送出） | `github draft [--dir]`、`gitlab draft [--dir]` | `{id, kind, branch, base, title, body}` |
 | 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]` | `{branch, mr: {number, state, url}｜null}` |
-| 側欄卡片分支的 ↑↓（跟上游差幾個 commit） | `git tracking [--dir]` | `{branch, ahead, behind}`（沒有上游是 null） |
+| 側欄卡片的 ↑↓（跟上游差幾個 commit；卡片上的由市集的 `tracking` extension 顯示） | `git tracking [--dir]` | `{branch, ahead, behind}`（沒有上游是 null） |
 | 側欄（搜尋框與篩選按鈕） | `tree [--filter <文字>] [--only repos｜sessions｜todo｜todo:<類型>｜plugin:<名稱>]…`（可重複；待辦的幾項、extension 的幾項各自「任一項符合」，不同組之間「都要符合」）；`ui filter [條件…]` 換視窗裡選的篩選 | `{nodes: [{kind, label, path, depth, tag, id, state}], errors}` |
 | 快速跳轉（側欄搜尋框旁的放大鏡也有；Cmd+K 找資料夾、repo、worktree、session；Cmd+P 找選到的資料夾裡的檔案） | `jump <字>…`、`jump <字>… --files [--dir]`；打開視窗裡的是 `ui jump places｜files` | `[{kind, target, title, in}]`（`target` 是路徑或 session id）；`--files` 是路徑陣列 |
 | 搜尋對話（Shift+Cmd+F） | `chats <文字> [-n <筆數>]`；打開視窗裡的是 `ui jump chats` | `{chats: [{id, directory, title, turn, who, modified, before, found, after}], truncated}`（`turn` 從 1 起；`who` 是 `user`、`agent`） |
@@ -124,7 +124,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 解除安裝（語法上色頁勾幾個一起做） | `extension uninstall <名稱>…` | |
 | 語法上色頁的「掃描檔案」：匯入的資料夾用到哪些語言，一次安裝或解除安裝（勾掉的用 `--keep`） | `extension scan [--install] [--uninstall] [--keep <名稱>]…`；讓視窗打開結果頁是 `ui scan-languages` | `{missing, unsupported, unused, disabled, sources, incomplete}` |
 | 掃描結果的「查看」：一種檔案在哪些位置；點一個在 Finder 裡選取 | `extension scan --files <類型>`（例 `.rs`、`Makefile`，最多 200 個）；`open-file <路徑> --reveal` | `{type, files, paths}` |
-| 外部 extension 的狀態列一格與它的動作 | `extension status <名稱>`、`extension action <名稱> <動作>` | `{text, lines, actions, message}` |
+| 外部 extension 的狀態列一格與它的動作；常駐的 extension（例如不休眠）的動作要視窗開著，由視窗做 | `extension status <名稱>`、`extension action <名稱> <動作>` | `{text, lines, actions, message}`；常駐的動作沒有輸出 |
 | 外部 extension 在卡片上的字 | `extension card <名稱> [--dir]` | `{chips: [{path, text}]}` |
 | 外部 extension 的分頁：內容、打字、點一列 | `extension tab <名稱> [--dir] [--input <字>] [--item <列>]` | `{placeholder, rows, open, message}` |
 | 切到外部分頁 | `ui extension-tab <名稱>` | |
@@ -133,8 +133,6 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 總覽裡的「標成看過」「全部標成看過」 | `waiting --seen <id>｜--all-seen` | |
 | session 右鍵選單的「不通知」 | `mute <id> [--off]` | |
 | 底部狀態列與用量頁（`ui usage` 打開） | `usage [--days <n>]` | `{quota: {updated_at, limits: [{kind, percent, resets_at, model, tokens}]}, today, total, days, models, projects}`，每組是 `{name, tokens: {input, output, cache_write, cache_read, replies}}` |
-| 狀態列的 CPU（點開是系統效能）、打開活動監視器 | `system [--activity-monitor]` | `{cpu, lines}`（`cpu` 是 0～1） |
-| 狀態列的不休眠 | `ui awake off｜display｜system` | |
 | 輸入框打 `/` 的指令清單 | `commands [--dir]` | 指令名稱陣列 |
 | 輸入框打 `@` 的檔案清單 | `files --filter <字>` | |
 | 檔案檢視反白後的「送到對話框」（一段引用掛成 `檔名:行號` 標籤，其他文字接在輸入框後面） | `ui compose <文字>` | |

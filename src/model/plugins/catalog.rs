@@ -31,7 +31,11 @@ include!("tabs.rs");
 // 對話頁上的
 include!("conversation.rs");
 
-pub const PLUGINS: [Plugin; 54] = [
+/// 以前內建、現在在本程式的市集裡的：（id 也是市集裡的名稱、標題）
+pub const MOVED: [(&str, Msg); 3] =
+    [("awake", msg("Keep awake")), ("system", msg("System performance")), ("tracking", msg("Ahead and behind"))];
+
+pub const PLUGINS: [Plugin; 51] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -330,13 +334,6 @@ pub const PLUGINS: [Plugin; 54] = [
         )
     },
     plugin(
-        "tracking",
-        msg("Ahead and behind"),
-        msg("Show on sidebar cards how many commits a branch differs from its upstream"),
-        &[msg("Left sidebar"), fixed("git")],
-        &["src/gui/main/monitors/tracking.rs"],
-    ),
-    plugin(
         "usage",
         msg("Usage and quota"),
         msg("The subscription quota in the status bar and the usage page"),
@@ -350,33 +347,6 @@ pub const PLUGINS: [Plugin; 54] = [
             "src/gui/main/monitors/usage.rs",
             "ui/pages/usage.slint",
         ],
-    ),
-    plugin(
-        "system",
-        msg("System performance"),
-        msg("CPU, memory, disk, network and battery in the status bar"),
-        &[msg("Status bar"), msg("System")],
-        &[
-            "crates/features/system/src/metrics/mod.rs",
-            "crates/features/system/src/metrics/disk.rs",
-            "crates/features/system/src/metrics/energy.rs",
-            "crates/features/system/src/metrics/host.rs",
-            "crates/features/system/src/metrics/network.rs",
-            "crates/features/system/src/metrics/registry.rs",
-            "crates/features/system/src/performance/mod.rs",
-            "crates/features/system/src/performance/readings.rs",
-            "crates/features/system/src/performance/text.rs",
-            "crates/features/system/src/status.rs",
-            "src/actions/system.rs",
-            "src/cli/app/system.rs",
-        ],
-    ),
-    plugin(
-        "awake",
-        msg("Keep awake"),
-        msg("Keep the computer awake when you need it"),
-        &[msg("Status bar"), msg("System")],
-        &["crates/features/system/src/awake.rs"],
     ),
     plugin(
         "workspaces",

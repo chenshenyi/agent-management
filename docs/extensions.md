@@ -73,7 +73,8 @@ extension 是本程式的擴充功能，跟 Claude Code 的 plugin 無關；程�
   `tags` 由做 extension 的人定，使用者只能拿來篩選，不能改。
 - `filter`：側欄篩選按鈕的一個選項（標題用 extension 的 `title`）。選了才問：請求的 `targets` 是側欄全部的 repo 與 worktree，
   回答的 `matches` 是符合的路徑；結果留著，按 `interval` 重問。`plugin:<名稱>` 是命令列 `tree --only` 的代號。
-- 權限：`read:workspace`、`write:workspace`、`network`、`signal`、`exec:git|date|caffeinate|pgrep|kill`；規則在 `crates/features/market/src/sandbox.rs`。
+- 權限：`read:workspace`、`write:workspace`、`network`、`signal`、`read:storage`（問系統磁碟可用空間，含可以清掉的）、`exec:git|date|caffeinate|pgrep|kill`；規則在 `crates/features/market/src/sandbox.rs`。
+  有任何 `exec:` 就停得掉同一個行程開出來的程式，停別的才要 `signal`。
 - 安裝：`cargo install --locked --path`，裝在 data 底下；釘住預覽時的 commit。git 只走 https、ssh、本機路徑。
 - 每次請求開一次行程：stdin 一個 JSON（`protocol`、`method`、`data`、`locale`，有翻譯時 `messages`，視情況 `action`、`targets`），stdout 一個 JSON
   （`text`、`lines`、`actions`、`message`、`chips`；分頁是 `placeholder`、`rows`、`filters`、`footer`、`open`）；10 秒沒結束就停掉，最多讀 64 KiB。
@@ -127,12 +128,12 @@ pub trait Plugin: Send {
 `Response` 就是協定裡 stdout 的 JSON。主機端在 `src/gui/addons/`：排程、在背景執行緒呼叫、把回答畫出來。實作有兩種：
 
 - 市集裝的：`host::External` 把一次呼叫變成一次沙箱裡的行程。
-- 內建的：系統效能（`am_system::status::Status`）、不休眠（`am_system::awake::Awake`）與 GitHub、GitLab（各一份 `tabs::forge::Host`，卡片加分頁），
+- 內建的：各個分頁，與 GitHub、GitLab（各一份 `tabs::forge::Host`，卡片加分頁），
   在本程式裡、狀態留在物件裡。MR 一次問只回傳查好的、沒查的丟到背景，有東西在等時 `interval()` 縮成 1 秒，所以結果是一個個出現。
   卡片上的小字（`chips`）帶語意色 `tone`：`success`、`accent`、`danger`、`warning`、`muted`，MR 的狀態是 `mr-open`、`mr-draft`、`mr-merged`、`mr-closed`。
   新增一個就在 `addons/host.rs` 的 `Builtins` 登記，名稱用 extension 目錄的 id。
 
-同一個行程裡的 extension 沒有沙箱。命令列不經過這個介面，照舊呼叫套件裡的函式（`system`、`ui awake`、`extension status｜action｜tab｜card`）。
+同一個行程裡的 extension 沒有沙箱。命令列不經過這個介面，照舊呼叫套件裡的函式（`extension status｜action｜tab｜card`）。
 
 ## 主題
 
@@ -229,6 +230,21 @@ pub trait Plugin: Send {
 
 留在主程式的：畫面、命令列、`actions/` 的串接，以及 session、worktree、資料夾樹這些核心資料。
 拆套件只分開原始碼與依賴方向；停用內建功能時畫面與背景工作停掉，程式仍編進執行檔。
+
+## 哪些能搬到市集
+
+搬出去的條件是：只用狀態列、卡片、篩選或分頁就能表達，而且沙箱裡做得到。不為了搬而用 `full` 級。
+搬過去的登記在 `model/plugins/catalog.rs` 的 `MOVED`（更新後說一次要重新安裝），市集裡用同一個名稱。
+真的從市集建置並執行它們的測試在 `actions/plugins/moved.rs`，設 `AM_PLUGINS` 指到 extension 的 repo（要 commit 過）才會跑。
+
+| 內建的 | 為什麼留著 |
+|---|---|
+| 待辦、佇列、快速指令、等待核可、驗收、裝置 | agent 的技能與命令列靠它們，session 也會用到 |
+| GitHub、GitLab、MR review、AI review、逐行意見 | 沙箱看不到 `gh` 的登入（`.config/gh`），彼此與核可也共用同一份程式 |
+| CLAUDE.md 與記憶、用量、Claude Code 管理、歷史對話、搜尋對話 | 沙箱看不到 `~/.claude` |
+| 搜尋與取代、文件、Git、改動快照 | 要寫 `.git` 或沙箱保護的檔案，也跟中間欄的檔案與 diff 連動 |
+| CSV、資料庫、Markdown、檔案檢視、網頁，與對話頁上的功能 | 有自己的畫面，協定還沒有中間欄 |
+| 書籤 | 要先有：請主程式開網址與複製的權限、資料夾清單、解除安裝時留住資料 |
 
 ## 還沒做的
 

@@ -69,7 +69,6 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         Action::Find(Find::Chats(_)) => "chats",
         Action::Git(_) => "git",
         Action::Usage { .. } => "usage",
-        Action::System { .. } => "system",
         Action::Commands { .. } => "completion",
         Action::Theme(_) => "theme",
         Action::Language(_) => "locale",

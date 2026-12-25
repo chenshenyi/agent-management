@@ -8,7 +8,7 @@ use super::settings::{SETTINGS, page_owner};
 use crate::system::config::Config;
 use std::collections::BTreeSet;
 
-pub use catalog::{PLUGINS, Plugin};
+pub use catalog::{MOVED, PLUGINS, Plugin};
 
 // `BYTES`：照 `PLUGINS` 的順序，每個 plugin 原始碼的位元組數
 include!(concat!(env!("OUT_DIR"), "/plugin_sizes.rs"));
@@ -173,6 +173,12 @@ mod tests {
     fn only_optional_features_can_be_removed() {
         assert!(super::removable("todo") && !super::removable("agent") && !super::removable("nope"));
         assert!(super::FIXED.iter().all(|id| super::exists(id)));
+    }
+
+    /// 市集裡的同名 extension 要裝得起來
+    #[test]
+    fn moved_plugins_are_no_longer_built_in() {
+        assert!(super::MOVED.iter().all(|(id, _)| !super::exists(id)));
     }
 
     #[test]

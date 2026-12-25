@@ -73,7 +73,6 @@ pub fn build(context: Context, window: &AppWindow) -> Outcome<Rc<Gui>> {
         attachments: RefCell::default(),
         quotes: RefCell::default(),
         me: RcWeak::clone(me),
-        tracking: Arc::default(),
         usage: Arc::default(),
         approvals: Arc::default(),
         attention: attention::State::default(),
@@ -106,6 +105,11 @@ fn start(window: &AppWindow, gui: &Rc<Gui>, problem: Option<Problem>) {
     gui.refresh();
     if let Some(problem) = problem {
         gui.say(&trf!("{problem}\nUsing the default settings for now.", problem));
+    }
+    match plugins::announce(&gui.context.borrow()) {
+        Ok(Some(text)) => gui.say(&text),
+        Ok(None) => {}
+        Err(one) => gui.say(&one.to_string()),
     }
     gui.rescan();
 }

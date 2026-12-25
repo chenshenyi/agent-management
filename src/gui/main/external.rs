@@ -1,11 +1,9 @@
 //! 視窗外面來的變化：命令列改了檔案、或送指令給視窗。
 
-use am_system::awake::AwakeMode;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use clap::ValueEnum as _;
 use slint::ComponentHandle as _;
 
 use super::super::ui::Usage;
@@ -62,11 +60,6 @@ pub fn follow_files(gui: &Gui) {
             Err(problem) => gui.say(&problem.to_string()),
         }
     }
-}
-
-fn awake(gui: &Gui, mode: AwakeMode) {
-    let mode = mode.to_possible_value().map_or_default(|one| one.get_name().to_owned());
-    addons::act(gui, "awake", &mode);
 }
 
 fn show_usage(gui: &Gui) {
@@ -130,7 +123,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Web(action) => web::act(gui, action),
             Command::Restart => restart::start(gui),
             Command::Compose { text } => quote::compose(gui, &text),
-            Command::Awake { mode } => awake(gui, mode),
+            Command::ExternalAction { name, press } => addons::act(gui, &name, &press),
             Command::Pick { on } => dialogs::set_pick(gui, on),
             Command::Filter { keys } => filters::set(gui, keys.into_iter().collect()),
             Command::Turn { page } => turns::jump(gui, page.and_then(|number| number.checked_sub(1))),

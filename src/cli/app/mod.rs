@@ -8,6 +8,5 @@ pub mod plugin;
 pub mod probe;
 mod scan;
 pub mod settings;
-pub mod system;
 pub mod theme;
 pub mod usage;

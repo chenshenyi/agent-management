@@ -1,0 +1,178 @@
+//! 從內建搬到市集的功能：更新之後第一次開視窗時說一次，不替使用者安裝（會執行程式的要自己看過、同意權限）。
+
+use super::store::installed;
+use crate::actions::Context;
+use crate::model::plugins::MOVED;
+use am_core::file::{read, write};
+use am_core::locale::tr;
+use am_core::problem::Outcome;
+use am_core::trf;
+
+/// 說過的 id
+const TOLD: &str = "moved-extensions.json";
+
+/// 要告訴使用者的話：原本在用、還沒從市集裝回來的，一個只說一次。
+/// 移除過的不提；側欄還沒有資料夾的是剛開始用的人，本來就沒有這些
+///
+/// # Errors
+///
+/// 讀寫不了工作區或記著說過哪些的檔案。
+pub fn announce(context: &Context) -> Outcome<Option<String>> {
+    let file = context.local.state().join(TOLD);
+    let told: Vec<String> = read(&file)?.unwrap_or_default();
+    if MOVED.iter().all(|(id, _)| told.iter().any(|one| one == id)) {
+        return Ok(None);
+    }
+    let have = installed(context);
+    let missing = MOVED.iter().filter(|(id, _)| {
+        !told.iter().any(|one| one == id) && context.config.kept(id) && !have.iter().any(|one| one.manifest.name == *id)
+    });
+    let names: Vec<&str> = missing.map(|(_, title)| title.tr()).collect();
+    let started = !context.workspace.load()?.roots.is_empty();
+    write(&file, &MOVED.map(|(id, _)| id))?;
+    Ok((started && !names.is_empty()).then(|| {
+        trf!(
+            "No longer built in: {names}. To keep using them, install them in Settings → Core extensions → Available.",
+            names = names.join(tr(", "))
+        )
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+    use std::{env, fs, process, thread};
+
+    use am_plugin::{Query, Response, Target};
+
+    use super::announce;
+    use crate::actions::Context;
+    use crate::actions::plugins::{Consent, OFFICIAL, Pool, add, by_name, install, preview, uninstall};
+
+    #[test]
+    fn what_was_in_use_is_announced_once() {
+        let root = tempfile::tempdir().unwrap();
+        let mut context = Context::at(root.path());
+        context.config.plugins.disabled = vec!["system".to_owned()];
+        let folder = root.path().join("work");
+        fs::create_dir_all(&folder).unwrap();
+        context
+            .workspace
+            .update(|all| {
+                all.roots.insert(folder);
+                Ok(())
+            })
+            .unwrap();
+        let text = announce(&context).unwrap().unwrap();
+        assert!(text.contains("Keep awake") && text.contains("Ahead and behind"), "{text}");
+        assert!(!text.contains("System performance"), "{text}");
+        assert_eq!(announce(&context).unwrap(), None);
+    }
+
+    #[test]
+    fn someone_new_is_not_told() {
+        let root = tempfile::tempdir().unwrap();
+        assert_eq!(announce(&Context::at(root.path())).unwrap(), None);
+    }
+
+    fn git(directory: &Path, arguments: &[&str]) {
+        let identity = ["-c", "user.name=t", "-c", "user.email=t@t"];
+        let done = Command::new("git").arg("-C").arg(directory).args(identity).args(arguments).output().unwrap();
+        assert!(done.status.success(), "{arguments:?}: {}", String::from_utf8_lossy(&done.stderr));
+    }
+
+    /// 一個比上游多一個 commit 的 repo
+    fn ahead(directory: &Path) {
+        fs::create_dir_all(directory).unwrap();
+        git(directory, &["init", "-q", "-b", "main"]);
+        git(directory, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        git(directory, &["branch", "base"]);
+        git(directory, &["branch", "-q", "--set-upstream-to=base"]);
+        git(directory, &["commit", "-q", "--allow-empty", "-m", "two"]);
+    }
+
+    /// 這個行程開的 plugin 底下有沒有 `caffeinate`
+    fn holding() -> bool {
+        let children = |parent: &str| {
+            let found = Command::new("/usr/bin/pgrep").args(["-P", parent]).output().unwrap();
+            String::from_utf8(found.stdout).unwrap().lines().map(str::to_owned).collect::<Vec<_>>()
+        };
+        let named = |id: &String| {
+            let found = Command::new("/bin/ps").args(["-o", "comm=", "-p", id]).output().unwrap();
+            String::from_utf8(found.stdout).unwrap().contains("caffeinate")
+        };
+        let own = children(&process::id().to_string());
+        own.iter().flat_map(|one| children(one)).any(|one| named(&one))
+    }
+
+    /// 用真的沙箱建置、執行；`AM_PLUGINS` 指到 extension 的 repo（要 commit 過）才跑
+    #[test]
+    fn the_moved_extensions_work_from_their_repository() {
+        let Some(repository) = env::var_os("AM_PLUGINS").map(PathBuf::from) else {
+            return;
+        };
+        let root = tempfile::tempdir().unwrap();
+        let top = fs::canonicalize(root.path()).unwrap();
+        let context = Context::at(&top);
+        let (work, later) = (top.join("work"), top.join("later"));
+        ahead(&work.join("api"));
+        fs::create_dir_all(&later).unwrap();
+        let import = |folder: &Path| {
+            context
+                .workspace
+                .update(|all| {
+                    all.roots.insert(folder.to_path_buf());
+                    Ok(())
+                })
+                .unwrap();
+        };
+        import(&work);
+        // 旁邊沒有語系、主題那些 repo 也算加入了
+        drop(add(&context, repository.to_str().unwrap()));
+        for name in ["awake", "system", "tracking"] {
+            let wanted = preview(&context, &format!("{name}@{OFFICIAL}")).unwrap();
+            let granted = wanted.installed.manifest.permissions.clone();
+            install(&context, &wanted, &Consent { granted, trust: false }).unwrap();
+        }
+        let all = by_name(&context);
+        let pool = Pool::default();
+        let ask = |name: &str, method: &str, query: &Query| -> Response {
+            pool.ask(&context, &all[name], method, query).unwrap()
+        };
+
+        let shown = ask("system", "statusbar", &Query::default());
+        assert!(shown.text.starts_with("CPU ") && !shown.text.contains('–'), "{shown:?}");
+        assert!(shown.lines.iter().all(|line| !line.contains('–') && !line.contains(" 0 bytes free")), "{shown:?}");
+
+        let branch = "main".to_owned();
+        let targets = vec![Target { path: work.join("api").display().to_string(), branch }];
+        let card = ask("tracking", "card", &Query { targets, ..Query::default() });
+        assert_eq!(card.chips.iter().map(|one| one.text.as_str()).collect::<Vec<_>>(), ["↑1"]);
+
+        let press = |id: &str| Query { action: Some(id.to_owned()), ..Query::default() };
+        assert!(!ask("awake", "statusbar", &Query::default()).active);
+        assert_eq!(ask("awake", "action", &press("system")).message, "");
+        assert!(ask("awake", "statusbar", &Query::default()).active && holding());
+        // 匯入資料夾會讓行程重開：不能悄悄恢復休眠
+        import(&later);
+        assert!(ask("awake", "statusbar", &Query::default()).active && holding());
+        ask("awake", "action", &press("off"));
+        assert!(!ask("awake", "statusbar", &Query::default()).active && !holding());
+        ask("awake", "action", &press("display"));
+        assert!(holding());
+
+        // 收掉行程就放開；常駐的會自己推更新
+        thread::sleep(Duration::from_millis(2500));
+        pool.finish("system");
+        assert!(pool.updates().iter().any(|(name, ..)| name == "system"));
+        pool.keep_only(&[]);
+        let started = Instant::now();
+        while holding() {
+            assert!(started.elapsed() < Duration::from_secs(5), "caffeinate 還在");
+            thread::sleep(Duration::from_millis(50));
+        }
+        uninstall(&context, &["awake", "system", "tracking"].map(str::to_owned)).unwrap();
+    }
+}

@@ -3,7 +3,7 @@
 use slint::ComponentHandle as _;
 
 use super::super::ui::{AppWindow, DialogKind, Features};
-use super::super::{Gui, addons, dialogs, inspector, web};
+use super::super::{Gui, dialogs, inspector, web};
 use super::conversation::goal;
 use super::monitors::{attention, usage};
 
@@ -72,9 +72,5 @@ fn leave(gui: &Gui, window: &AppWindow) {
     }
     if !gui.enabled("goal") {
         goal::reset(window);
-    }
-    if !gui.enabled("awake") {
-        // 放開 `caffeinate`
-        addons::act(gui, "awake", "off");
     }
 }
