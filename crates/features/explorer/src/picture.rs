@@ -11,7 +11,7 @@ use image::{DynamicImage, ImageDecoder as _, ImageReader};
 /// 比這大的檔案不在畫面上讀
 const FILE_LIMIT: u64 = 50 * 1024 * 1024;
 /// 長邊超過這個就縮小：畫面上看不出差別，記憶體差很多
-const LONGEST: u32 = 4096;
+pub const LONGEST: u32 = 4096;
 /// PDF 是向量，要指定轉成多大；約是一般視窗寬度的兩倍
 const PAGE_LONGEST: &str = "2400";
 
@@ -50,7 +50,7 @@ pub struct Pixels {
     pub transparent: bool,
 }
 
-fn decode(file: &Path) -> Result<Pixels, String> {
+fn decode(file: &Path, limit: u32) -> Result<Pixels, String> {
     let text = |error: &dyn ToString| error.to_string();
     let reader = ImageReader::open(file).map_err(|error| text(&error))?;
     let reader = reader.with_guessed_format().map_err(|error| text(&error))?;
@@ -64,10 +64,10 @@ fn decode(file: &Path) -> Result<Pixels, String> {
     let whole = whole.into_rgba8();
     let original = whole.dimensions();
     let longest = original.0.max(original.1);
-    let shown = if longest > LONGEST {
+    let shown = if longest > limit {
         let fit = |side: u32| {
-            let scaled = u64::from(side).saturating_mul(u64::from(LONGEST)).checked_div(u64::from(longest));
-            scaled.and_then(|short| u32::try_from(short).ok()).unwrap_or(LONGEST).max(1)
+            let scaled = u64::from(side).saturating_mul(u64::from(limit)).checked_div(u64::from(longest));
+            scaled.and_then(|short| u32::try_from(short).ok()).unwrap_or(limit).max(1)
         };
         thumbnail(&whole, fit(original.0), fit(original.1))
     } else {
@@ -79,7 +79,7 @@ fn decode(file: &Path) -> Result<Pixels, String> {
 }
 
 /// `sips` 只會寫成檔案，用完就刪
-fn convert(file: &Path, longest: Option<&str>, scratch: &Path) -> Result<Pixels, String> {
+fn convert(file: &Path, longest: Option<&str>, scratch: &Path, limit: u32) -> Result<Pixels, String> {
     if let Some(folder) = scratch.parent() {
         fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     }
@@ -90,7 +90,7 @@ fn convert(file: &Path, longest: Option<&str>, scratch: &Path) -> Result<Pixels,
     }
     let done = command.arg(file).arg("--out").arg(scratch).output().map_err(|error| error.to_string())?;
     let converted = if done.status.success() && scratch.is_file() {
-        decode(scratch)
+        decode(scratch, limit)
     } else {
         Err(tr("macOS could not read this file").to_owned())
     };
@@ -113,22 +113,22 @@ fn on_paper(mut page: Pixels) -> Pixels {
     page
 }
 
-/// `scratch` 是轉檔時暫放的檔案，每次呼叫要給不同的
+/// `scratch` 是轉檔時暫放的檔案，每次呼叫要給不同的；長邊超過 `limit` 就縮小（一般用 [`LONGEST`]）
 ///
 /// # Errors
 ///
 /// 檔案太大、讀不到或不是它的副檔名說的格式
-pub fn read(file: &Path, scratch: &Path) -> Result<Pixels, String> {
+pub fn read(file: &Path, scratch: &Path, limit: u32) -> Result<Pixels, String> {
     let size = fs::metadata(file).map_err(|error| error.to_string())?.len();
     if size > FILE_LIMIT {
         return Err(tr("The file is too large; open it in an app").to_owned());
     }
     if kind(file) == Some(Kind::Page) {
-        return convert(file, Some(PAGE_LONGEST), scratch).map(on_paper);
+        return convert(file, Some(PAGE_LONGEST), scratch, limit).map(on_paper);
     }
     let own =
         file.extension().is_some_and(|one| ["png", "jpg", "jpeg"].iter().any(|own| one.eq_ignore_ascii_case(own)));
-    if own { decode(file) } else { convert(file, None, scratch) }
+    if own { decode(file, limit) } else { convert(file, None, scratch, limit) }
 }
 
 #[cfg(test)]
@@ -139,7 +139,7 @@ mod tests {
 
     use image::{Rgba, RgbaImage};
 
-    use super::{Kind, Pixels, kind, on_paper, read};
+    use super::{Kind, LONGEST, Pixels, kind, on_paper, read};
 
     #[test]
     fn the_extension_decides_how_it_is_shown() {
@@ -157,13 +157,13 @@ mod tests {
         let scratch = root.path().join("cache/one.png");
         let small = root.path().join("small.png");
         RgbaImage::from_pixel(3, 2, Rgba([255, 0, 0, 128])).save(&small).unwrap();
-        let found = read(&small, &scratch).unwrap();
+        let found = read(&small, &scratch, LONGEST).unwrap();
         assert_eq!((found.width, found.height, found.transparent), (3, 2, true));
         assert_eq!(found.bytes.get(..4), Some(&[255, 0, 0, 128][..]));
 
         let wide = root.path().join("wide.png");
         RgbaImage::from_pixel(8192, 10, Rgba([0, 0, 0, 255])).save(&wide).unwrap();
-        let shrunk = read(&wide, &scratch).unwrap();
+        let shrunk = read(&wide, &scratch, LONGEST).unwrap();
         assert_eq!((shrunk.width, shrunk.height, shrunk.original), (4096, 5, (8192, 10)));
         assert!(!shrunk.transparent);
     }
@@ -187,12 +187,12 @@ mod tests {
             let mut make = Command::new("/usr/bin/sips");
             make.args(["-s", "format", format]).arg(&source).arg("--out").arg(&file);
             assert!(make.output().unwrap().status.success());
-            let found = read(&file, &scratch).unwrap();
+            let found = read(&file, &scratch, LONGEST).unwrap();
             assert_eq!(found.width, found.height * 2, "{name}");
         }
         let broken = root.path().join("broken.gif");
         fs::write(&broken, "not a picture").unwrap();
-        assert!(read(&broken, &scratch).is_err());
+        assert!(read(&broken, &scratch, LONGEST).is_err());
         assert!(!scratch.exists());
     }
 }

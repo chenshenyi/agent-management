@@ -43,6 +43,7 @@ pub enum Review {
     /// Mark a file as viewed; the mark goes away when the file changes
     Viewed {
         mr: String,
+        /// A file, or a folder for every file in it
         file: String,
         #[arg(long)]
         undo: bool,

@@ -71,7 +71,10 @@ pub fn decorate(source: &str, code_color: &str, mut file: impl FnMut(&str) -> Op
             let Some((whole, destination, label)) = inside.take() else {
                 continue;
             };
-            if !destination.contains("://")
+            if destination.starts_with('#') {
+                // 指到同一份裡的標題：畫面跳不過去，不畫成點了沒反應的連結
+                changes.push((whole, escape(&label)));
+            } else if !destination.contains("://")
                 && let Some(index) = file(&destination)
             {
                 changes.push((whole, link(&escape(&label), index)));

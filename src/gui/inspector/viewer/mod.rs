@@ -2,6 +2,7 @@
 
 pub mod comments;
 pub mod picture;
+mod preview;
 mod source;
 pub mod task;
 
@@ -47,6 +48,8 @@ pub struct Content {
     live: bool,
     /// 讀好過了；還沒讀好時重讀等於重新打開
     loaded: bool,
+    /// 排版好的 markdown；不是 markdown 檔就沒有
+    preview: Option<preview::Preview>,
 }
 
 impl Default for Content {
@@ -59,6 +62,7 @@ impl Default for Content {
             target: 0,
             live: false,
             loaded: false,
+            preview: None,
         }
     }
 }
@@ -141,8 +145,12 @@ fn row_colors(content: &Content, shown: &[&Line], wrapped: &[Line]) -> Vec<Spans
 /// 照目前的寬度與收合狀態重排顯示（折行、收合的檔案），標出要找的那一行
 pub fn render(gui: &Gui) {
     // 顏色取現在的（換了主題要跟著換）
-    let palette = current_languages(gui).palette.clone();
+    let languages = current_languages(gui);
+    let palette = languages.palette.clone();
     with_window(gui, |window, inspector| {
+        if let Some(shown) = &mut gui.inspector.borrow_mut().view.preview {
+            preview::draw(window, shown, &languages);
+        }
         let state = gui.inspector.borrow();
         let content = &state.view;
         let shown = am_diff::visible(&content.lines, &content.collapsed);
@@ -197,17 +205,19 @@ pub fn set_single(gui: &Gui, on: bool) {
 
 /// 內容讀好了：放上畫面；看 commit 時一併填作者、時間、訊息。`fresh` 是剛打開，要捲到指定的行；
 /// 重讀時捲動位置與收合的檔案照舊
-fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture, task }: Loaded, fresh: bool) {
+fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture, task, preview }: Loaded, fresh: bool) {
     if let Some(shown) = task {
         return task::put(gui, lines, shown);
     }
     let empty = lines.is_empty() && picture.is_none();
+    let (previewed, long) = (preview.is_some() && !empty, preview.as_ref().is_some_and(|one| one.long));
     let viewing = gui.inspector.borrow().viewing.clone();
     {
         let mut state = gui.inspector.borrow_mut();
         state.view.lines = lines;
         state.view.colors = colors;
         state.view.loaded = true;
+        state.view.preview = preview;
     }
     if fresh && single(gui) {
         collapse_to(gui, None);
@@ -236,6 +246,10 @@ fn show_loaded(gui: &Gui, Loaded { lines, colors, info, picture, task }: Loaded,
         }
         if picture.is_none() {
             picture::clear(inspector);
+        }
+        inspector.set_view_preview(previewed);
+        if fresh && previewed && long {
+            inspector.set_view_source(true);
         }
         let note = picture.map(|one| picture::show(inspector, one));
         inspector
@@ -305,6 +319,7 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         state.view.collapsed.clear();
         state.view.target = line;
         state.view.live = false;
+        state.view.preview = None;
         state.view.loaded = false;
     }
     with_window(gui, |window, inspector| {
@@ -318,6 +333,9 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         inspector.set_view_diff(is_diff);
         inspector.set_view_tail(is_task);
         inspector.set_view_pinned(true);
+        inspector.set_view_preview(false);
+        // 指定了行就是要看那一行的原始碼
+        inspector.set_view_source(line > 0);
         picture::clear(inspector);
         window.set_page(PAGE_VIEWER);
     });
@@ -361,6 +379,7 @@ fn open_external(gui: &Gui) {
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     comments::bind(window, gui);
     task::bind(window, gui);
+    preview::bind(window, gui);
     let inspector = window.global::<Inspector<'_>>();
     let viewing = Rc::clone(gui);
     inspector.on_open_external(move || open_external(&viewing));
@@ -426,9 +445,11 @@ pub fn reload(gui: &Gui) {
                 let view = &mut done.inspector.borrow_mut().view;
                 view.lines.clear();
                 view.colors.clear();
+                view.preview = None;
                 view.loaded = false;
             }
             with_window(done, |_, inspector| {
+                inspector.set_view_preview(false);
                 picture::clear(inspector);
                 inspector.set_view_note(problem.to_string().into());
             });

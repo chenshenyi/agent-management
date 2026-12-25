@@ -182,6 +182,10 @@ pub enum Command {
     ChangesView {
         view: ListStyle,
     },
+    /// 「改動」分頁的檔案平行或樹狀
+    FilesView {
+        view: ListStyle,
+    },
     /// 排隊中的訊息展開，或收成一行
     Queue(Fold),
     /// 很長的送出訊息展開，或只露出開頭
@@ -297,7 +301,9 @@ impl Command {
             | Self::Restart
             // 「改動」與「裝置」由兩個 plugin 交內容，視窗自己看
             | Self::Tab { tab: Tab::Snapshots | Tab::Devices }
-            | Self::Filter { .. } => return None,
+            | Self::Filter { .. }
+            // 回合與 MR 是兩個 plugin，都有這個分頁
+            | Self::FilesView { .. } => return None,
             Self::Tab { tab } => tab.plugin(),
             Self::Jump { to } => to.plugin(),
             Self::ScanLanguages => "highlight",
@@ -371,6 +377,8 @@ pub enum GitSection {
     Conflicts,
     Staged,
     Unstaged,
+    Branches,
+    Stashes,
 }
 
 pub use layout::{Display, LEFT_WIDTH, Layout, RIGHT_WIDTH};

@@ -20,6 +20,7 @@ pub fn apply(gui: &Gui) {
         "past" => set_past,
         "quote" => set_quote,
         "markdown" => set_markdown,
+        "markdown-preview" => set_markdown_preview,
         "usage" => set_usage,
         "github" => set_github,
         "gitlab" => set_gitlab,

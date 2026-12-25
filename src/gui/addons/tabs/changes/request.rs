@@ -1,5 +1,6 @@
 //! 「改動」分頁裡的一個 MR：動到的檔案（勾起來是看過了）、別人的留言，與送出 review 的表單。
 
+use super::listing::{Shape, folder_of, list, within};
 use super::{OPEN, SUBMIT};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
@@ -121,6 +122,14 @@ impl Requests {
                     review::files(&origin.target, one)?.iter().any(|file| file.change.path == path && file.viewed);
                 review::mark(&self.context, &origin.target, key, path, !viewed)?;
             }
+            (Some("toggle"), None) => {
+                // 資料夾：還有沒看過的就全部勾起來，不然全部拿掉
+                if let Some(folder) = folder_of(item, key) {
+                    let files = review::files(&origin.target, one)?;
+                    let viewed = files.iter().filter(|file| within(&file.change.path, folder)).all(|file| file.viewed);
+                    review::mark(&self.context, &origin.target, key, folder, !viewed)?;
+                }
+            }
             (Some("web"), _) => inspect::open_url(&one.url)?,
             (Some("close"), _) => review::close(&self.context, &origin.target, key)?,
             (Some("refresh"), _) => {
@@ -177,12 +186,13 @@ impl Requests {
         }
     }
 
-    fn listed(&self, origin: &Origin, (key, one): (&str, &Request), files: &[Reviewed]) -> Response {
+    fn listed(&self, origin: &Origin, (key, one): (&str, &Request), files: &[Reviewed], shape: Shape<'_>) -> Response {
         let unsent = self.unsent(origin);
         let version = one.version(key);
-        let count = |path: &str| {
-            let others = one.comments.iter().filter(|said| said.line.is_some() && said.path == path).count();
-            unsent.iter().filter(|mine| mine.place.path == path).count().saturating_add(others)
+        let count = |inside: &dyn Fn(&str) -> bool| {
+            let others = one.comments.iter().filter(|said| said.line.is_some() && inside(&said.path)).count();
+            let comments = unsent.iter().filter(|mine| inside(&mine.place.path)).count().saturating_add(others);
+            if comments == 0 { String::new() } else { trn!(comments, "{comments} comment" | "{comments} comments") }
         };
         let mut rows = vec![TabRow {
             id: WHOLE.to_owned(),
@@ -191,23 +201,27 @@ impl Requests {
             selected: self.selected == WHOLE,
             ..TabRow::default()
         }];
-        rows.extend(files.iter().map(|file| {
-            let path = &file.change.path;
-            let comments = count(path);
+        let paths: Vec<(String, &Reviewed)> = files.iter().map(|file| (file.change.path.clone(), file)).collect();
+        let drawn = |path: &str, file: &&Reviewed| TabRow {
+            id: format!("{FILE}{path}"),
+            detail: count(&|other| other == path),
+            checked: Some(file.viewed),
+            tone: if file.viewed { "muted" } else { status_tone(file.change.status) }.to_owned(),
+            selected: self.selected.strip_prefix(FILE) == Some(path),
+            ..TabRow::default()
+        };
+        let folder = |folder: &str| {
+            let viewed = files.iter().filter(|file| within(&file.change.path, folder)).all(|file| file.viewed);
+            // 展開時數字在各個檔案上
+            let open = !shape.closed.iter().any(|item| folder_of(item, key) == Some(folder));
             TabRow {
-                id: format!("{FILE}{path}"),
-                text: path.clone(),
-                detail: if comments == 0 {
-                    String::new()
-                } else {
-                    trn!(comments, "{comments} comment" | "{comments} comments")
-                },
-                checked: Some(file.viewed),
-                tone: if file.viewed { "muted" } else { status_tone(file.change.status) }.to_owned(),
-                selected: self.selected == format!("{FILE}{path}"),
+                detail: if open { String::new() } else { count(&|other| within(other, folder)) },
+                checked: Some(viewed),
+                tone: if viewed { "muted".to_owned() } else { String::new() },
                 ..TabRow::default()
             }
-        }));
+        };
+        rows.extend(list(shape, key, &paths, drawn, folder));
         let loose = loose(one, files);
         if !loose.is_empty() {
             rows.push(TabRow {
@@ -240,7 +254,7 @@ impl Requests {
         target: &Target,
         (key, one): (&str, &Request),
         query: &Query,
-        asked: Option<&str>,
+        (asked, shape): (Option<&str>, Shape<'_>),
     ) -> Response {
         self.context.refresh();
         let version = one.version(key);
@@ -288,7 +302,7 @@ impl Requests {
                     }
                     Vec::new()
                 });
-                let mut listed = self.listed(&origin, (key, &now), &files);
+                let mut listed = self.listed(&origin, (key, &now), &files, shape);
                 listed.rows.splice(0..0, self.reviewer.rows(&self.context, &origin));
                 listed.corner = vec![Action::new("refresh", tr("Look for new commits and comments")).icon("refresh")];
                 listed.corner.extend(button(&self.context, &origin));

@@ -146,6 +146,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Commit { directory, hash } => show_commit(gui, &directory, hash),
             Command::SearchView { view } => inspector::set_search_view(gui, view),
             Command::ChangesView { view } => inspector::set_changes_view(gui, view),
+            Command::FilesView { view } => inspector::set_files_view(gui, view),
             Command::Queue(Fold { open }) => queue::fold(gui, !open),
             Command::Message(Fold { open }) => turns::unfold(gui, open),
             Command::Advanced(Fold { open }) => settings::show_advanced(gui, open),

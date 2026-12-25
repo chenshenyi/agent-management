@@ -55,7 +55,7 @@ extension 的結構另見 [extensions.md](extensions.md)；MR review 與模擬�
 ## git 沒接到的指令
 
 已接：`worktree add｜list｜remove`、`status`、`diff`、`add`、`restore --staged`、`rm --cached`、`commit`、`log`、`show`、`check-ignore`、
-`rev-parse`、`for-each-ref`（含跟上游的差距）、`show-ref`、`branch --show-current`、`write-tree`、`commit-tree`、`update-ref`。
+`fetch`、`switch`、`branch`（建立、刪除）、`merge`、`stash`、`commit --amend`、`reset --soft`、`revert`、`rev-parse`、`for-each-ref`（含跟上游的差距）、`show-ref`、`branch --show-current`、`write-tree`、`commit-tree`、`update-ref`。
 
 每個新操作照規定同時有視窗與命令。
 
@@ -64,13 +64,11 @@ extension 的結構另見 [extensions.md](extensions.md)；MR review 與模擬�
 | 1 | `diff <父分支>...HEAD` | 子 worktree 總共改了什麼 | worktree 頁「跟父分支比」 | 唯讀 |
 | 1 | `merge-tree --write-tree` | 不動工作目錄，預先知道兩個 worktree 合併會不會衝突 | 側欄標記 | 會寫入無人參照的物件；大 repo 要背景跑 |
 | 2 | `merge`、`rebase`（含 `--abort`） | 把子 worktree 併回父分支 | worktree 頁按鈕，先預覽 | agent 執行中要擋 |
-| 2 | `fetch`、`pull --ff-only`、`push` | 同步遠端 | Git 分頁上方 | 對外；push 要確認；無 TTY 時認證失敗要有訊息 |
 | 2 | `gh pr create`、`gh pr checks`（非 git） | 開 PR、看 CI | Git 分頁與 MR 標籤 | 對外，要確認 |
-| 2 | `restore`、`clean` | 捨棄改動 | 改動列右鍵 | 先存快照 ref，做完可還原 |
 | 3 | `apply --cached` | 只暫存部分區塊 | diff 畫面每塊一個按鈕 | — |
-| 3 | `switch`、`branch -d｜-m` | 切換、刪除、改名分支 | 分支標籤的選單 | 切換在 agent 執行中要擋 |
+| 3 | `branch -m` | 改名分支 | 分支右鍵 | — |
 | 3 | `worktree prune｜repair｜lock｜move` | 清掉失效的、搬移 | repo 右鍵 | — |
 | 3 | `log --graph`、`log -- <檔案>`、`blame` | 線圖、檔案歷史 | 歷史區、檔案畫面 | blame 適合放進 editor extension |
-| 4 | `commit --amend`、`revert`、`cherry-pick`、`reset`、`tag` | 改寫與標記 | 歷史列右鍵 | `reset --hard` 先存快照 |
+| 4 | `cherry-pick`、`reset --hard`、`tag` | 改寫與標記 | 歷史列右鍵 | `reset --hard` 先存快照 |
 
-不建議接 `stash`：stash 堆疊由 repo 的所有 worktree 共用，多個 agent 同時跑時會拿到別人的。需要暫放就用快照那種 ref。
+`stash` 堆疊由 repo 的所有 worktree 共用，所以放回與丟掉一律用那一份的 hash 指定，不用「最上面那個」；本程式自己要暫放東西時用快照 ref，不用 stash。

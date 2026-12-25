@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use super::listing::{Shape, list};
 use crate::actions::conversation::restore;
 use crate::actions::inspect::{self, Target};
 use crate::actions::{Context, snapshot};
@@ -11,8 +12,9 @@ use crate::model::session::Session;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
+use am_explorer::git::changes::Status;
 use am_git::restore::Kind;
-use am_plugin::{Action, Confirm, Method, Plugin, Query, Response, Show, TabRow};
+use am_plugin::{Action, Confirm, Query, Response, Show, TabRow};
 
 /// 檔案列的代號：commit 與路徑中間隔一個不會出現在兩者裡的字元
 const SEPARATOR: char = '\u{1f}';
@@ -94,7 +96,7 @@ impl Turns {
         Ok((None, false))
     }
 
-    fn rows(&self, directory: &Path, session: &Session) -> Outcome<Vec<TabRow>> {
+    fn rows(&self, directory: &Path, session: &Session, shape: Shape<'_>) -> Outcome<Vec<TabRow>> {
         let turns = snapshot::turns(&self.context, session)?;
         let mut rows = Vec::new();
         for turn in turns {
@@ -111,26 +113,22 @@ impl Turns {
             });
             if open {
                 let target = Target::open(directory)?;
-                for file in inspect::commit_files(&target, &commit.hash)? {
-                    rows.push(TabRow {
-                        id: format!("{}{SEPARATOR}{}", commit.hash, file.path),
-                        text: file.path,
-                        depth: 1,
-                        tone: status_tone(file.status).to_owned(),
-                        ..TabRow::default()
-                    });
-                }
+                let files: Vec<_> = inspect::commit_files(&target, &commit.hash)?
+                    .into_iter()
+                    .map(|file| (file.path, file.status))
+                    .collect();
+                let file = |path: &str, status: &Status| TabRow {
+                    id: format!("{}{SEPARATOR}{path}", commit.hash),
+                    tone: status_tone(*status).to_owned(),
+                    ..TabRow::default()
+                };
+                rows.extend(list(Shape { depth: 1, ..shape }, &commit.hash, &files, file, |_| TabRow::default()));
             }
         }
         Ok(rows)
     }
-}
 
-impl Plugin for Turns {
-    fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
-        if method != Method::Tab {
-            return Ok(Response::default());
-        }
+    pub(super) fn answer(&mut self, query: &Query, shape: Shape<'_>) -> Result<Response, String> {
         let directory = directory(query)?;
         let Some(session) = query.session.as_deref() else {
             return Ok(Response {
@@ -141,7 +139,7 @@ impl Plugin for Turns {
         let show = query.item.as_deref().filter(|_| query.action.is_none()).and_then(|item| self.pick(item));
         let session = self.session(session).map_err(|problem| problem.to_string())?;
         let (confirm, reload) = self.act(&session, query).map_err(|problem| problem.to_string())?;
-        let rows = self.rows(&directory, &session).map_err(|problem| problem.to_string())?;
+        let rows = self.rows(&directory, &session, shape).map_err(|problem| problem.to_string())?;
         let lines = if rows.is_empty() {
             vec![
                 tr("No snapshots yet (the folder has to be a git repo; one is saved when a message is sent).")
@@ -157,12 +155,14 @@ impl Plugin for Turns {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
-    use am_plugin::{Method, Plugin, Query};
+    use am_plugin::Query;
 
+    use super::super::listing::Shape;
     use super::Turns;
     use crate::actions::{Context, session, snapshot};
     use crate::model::session::{Mode, Session};
@@ -176,6 +176,9 @@ mod tests {
             .unwrap();
         assert!(status.success(), "{arguments:?}");
     }
+
+    static NONE: BTreeSet<String> = BTreeSet::new();
+    const FLAT: Shape<'_> = Shape { tree: false, closed: &NONE, depth: 0 };
 
     /// 一個 repo 與一個 session：送出一則訊息之後改了 `a.txt`
     fn prepare(root: &Path) -> (PathBuf, Session, Turns) {
@@ -204,7 +207,7 @@ mod tests {
                 item: item.map(str::to_owned),
                 ..Query::default()
             };
-            tab.call(Method::Tab, &query).unwrap()
+            tab.answer(&query, FLAT).unwrap()
         };
 
         assert_eq!(
@@ -229,7 +232,7 @@ mod tests {
         let closed = ask(&mut plugin, Some(&hash));
         assert_eq!(closed.rows.len(), 1);
         // 沒選 session 的提示
-        let none = plugin.call(Method::Tab, &Query { directory: Some(directory.clone()), ..Query::default() }).unwrap();
+        let none = plugin.answer(&Query { directory: Some(directory.clone()), ..Query::default() }, FLAT).unwrap();
         assert_eq!(none.lines, ["Select a session to see its snapshots."]);
     }
 
@@ -246,7 +249,7 @@ mod tests {
                 item: Some(item.to_owned()),
                 ..Query::default()
             };
-            tab.call(Method::Tab, &query)
+            tab.answer(&query, FLAT)
         };
         let listed = act(&mut plugin, "", "").unwrap();
         let button = listed.rows[0].buttons[0].id.clone();

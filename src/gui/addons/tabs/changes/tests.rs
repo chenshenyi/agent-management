@@ -208,3 +208,54 @@ fn the_ai_can_review_the_mr() {
     let without = stage.ask(&mut stage.without("\"ai-review\""), false, LOOK);
     assert!(texts(&without)[0] == "#7 Faster" && without.corner.iter().all(|one| one.id != "ai:start"));
 }
+
+/// 樹狀：資料夾可以收合（留言數加總）、一次勾完；回合也照同一個設定，重開還在
+#[test]
+fn files_can_be_shown_as_a_tree() {
+    let stage = stage();
+    let change = |all: &mut Reviews| {
+        let one = all.requests.get_mut(KEY).unwrap();
+        fs::create_dir_all(stage.directory.join("src/deep")).unwrap();
+        for name in ["src/deep/c.txt", "src/deep/d.txt"] {
+            fs::write(stage.directory.join(name), "new\n").unwrap();
+        }
+        git(&stage.directory, &["checkout", "-q", "-f", "feat"]);
+        git(&stage.directory, &["add", "src"]);
+        git(&stage.directory, &["commit", "-q", "-m", "deep"]);
+        git(&stage.directory, &["update-ref", "refs/pull/7/head", "feat"]);
+        let here = stage.directory.to_str().unwrap();
+        assert!(request::fetch_head(&stage.directory, here, KEY, 7).status().unwrap().success());
+        one.commit = request::compose(&stage.directory, KEY, "mei", "Faster").unwrap().commit;
+        one.comments[0].path = "src/deep/c.txt".to_owned();
+        Ok(())
+    };
+    stage.context.reviews.update(change).unwrap();
+    let mut tab = Changes::new(stage.context.clone());
+    let flat = stage.ask(&mut tab, false, LOOK);
+    assert_eq!(texts(&flat)[1..5], ["a.txt", "b.txt", "src/deep/c.txt", "src/deep/d.txt"]);
+    assert_eq!(flat.more[0].title, "Show as tree");
+    let tree = stage.ask(&mut tab, false, ("tree", "", ""));
+    assert_eq!(texts(&tree)[1..6], ["src/deep", "c.txt", "d.txt", "a.txt", "b.txt"]);
+    assert_eq!((tree.rows[1].expanded, tree.rows[1].checked, tree.rows[2].depth), (Some(true), Some(false), 1));
+    assert_eq!((tree.rows[1].detail.as_str(), tree.rows[2].detail.as_str()), ("", "1 comment"));
+    assert!(tree.rows[2].leaf && tree.rows[5].leaf && !tree.rows[1].leaf && !flat.rows[1].leaf);
+    let folder = tree.rows[1].id.clone();
+    let shown = stage.ask(&mut tab, false, ("", &tree.rows[3].id, "")).show.unwrap();
+    assert_eq!(shown.path, "src/deep/d.txt");
+
+    // 勾一個檔案不算整個資料夾；勾資料夾就是裡面全部，再按一次全部拿掉
+    stage.ask(&mut tab, false, ("toggle", &tree.rows[2].id, ""));
+    let ticked = stage.ask(&mut tab, false, ("toggle", &folder, ""));
+    assert!(ticked.rows[1..4].iter().all(|row| row.checked == Some(true)) && ticked.lines[0].contains("2 of 4"));
+    assert_eq!(stage.ask(&mut tab, false, ("toggle", &folder, "")).rows[1].checked, Some(false));
+    let closed = stage.ask(&mut tab, false, ("", &folder, ""));
+    assert!(closed.show.is_none() && closed.message.is_empty());
+    assert_eq!(texts(&closed)[1..4], ["src/deep", "a.txt", "b.txt"]);
+    assert_eq!(closed.rows[1].detail, "1 comment");
+
+    let mut again = Changes::new(stage.context.clone());
+    let turn = stage.ask(&mut again, true, ("source:", "", "")).rows[0].id.clone();
+    let opened = stage.ask(&mut again, true, ("", &turn, ""));
+    assert!(opened.rows.iter().any(|row| row.expanded == Some(true) && row.text == "src/deep" && row.depth == 1));
+    assert_eq!(stage.ask(&mut again, true, ("view:list", "", "")).more[0].title, "Show as tree");
+}

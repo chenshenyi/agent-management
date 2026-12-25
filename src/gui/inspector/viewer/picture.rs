@@ -15,7 +15,7 @@ use am_core::locale::tr;
 use am_core::paths::Local;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
-use am_explorer::picture::{Kind, kind, read as pixels};
+use am_explorer::picture::{Kind, LONGEST, kind, read as pixels};
 
 /// SVG 是文字，跟文字檔用同一個上限（讀文字時會擋），這裡不另外擋
 pub enum Picture {
@@ -41,7 +41,7 @@ pub fn read(file: &Path, scratch: &Path) -> Outcome<Option<Picture>> {
         Some(found) => found == Kind::Page,
     };
     let size = fs::metadata(file).map_err(|error| failed(&error))?.len();
-    let found = pixels(file, scratch).map_err(|error| failed(&error))?;
+    let found = pixels(file, scratch, LONGEST).map_err(|error| failed(&error))?;
     let buffer = SharedPixelBuffer::clone_from_slice(&found.bytes, found.width, found.height);
     Ok(Some(Picture::Pixels { buffer, original: found.original, transparent: found.transparent, page, size }))
 }
@@ -69,15 +69,16 @@ pub fn show(inspector: &Inspector<'_>, picture: Picture) -> SharedString {
     note.into()
 }
 
-/// SVG 看原始碼，或看圖；看別的時沒有作用
+/// SVG、markdown 看原始碼，或看圖、看排版好的；看別的時沒有作用
 pub fn show_source(gui: &Gui, on: bool) {
-    with_window(gui, |_, inspector| inspector.set_view_source(on && inspector.get_view_vector()));
+    with_window(gui, |_, inspector| {
+        inspector.set_view_source(on && (inspector.get_view_vector() || inspector.get_view_preview()));
+    });
 }
 
 /// 換別的內容或關掉時放掉圖，不佔著記憶體
 pub fn clear(inspector: &Inspector<'_>) {
     inspector.set_view_picture(false);
     inspector.set_view_vector(false);
-    inspector.set_view_source(false);
     inspector.set_view_image(Image::default());
 }

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use super::super::super::highlight::{Languages, Spans};
 use super::picture::{self, Picture};
+use super::preview::{self, Preview};
 use super::task::{self, Shown};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
@@ -62,6 +63,8 @@ pub(super) struct Loaded {
     pub info: Option<Info>,
     pub picture: Option<Picture>,
     pub task: Option<Shown>,
+    /// 排版好的 markdown
+    pub preview: Option<Preview>,
 }
 
 pub(super) fn read(
@@ -86,7 +89,15 @@ pub(super) fn read(
         Source::Commit { .. } | Source::Task { .. } => String::new(),
     };
     let colors = languages.lines(&lines, &path);
-    Ok(Loaded { lines, colors, info, picture, task: None })
+    let preview = match source {
+        Source::File(file) => {
+            let top = target.map(|one| one.top.as_ref().unwrap_or(&one.directory).as_path());
+            let text: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+            preview::read(context, file, top, &text.join("\n"))
+        }
+        Source::Diff { .. } | Source::Commit { .. } | Source::CommitFile { .. } | Source::Task { .. } => None,
+    };
+    Ok(Loaded { lines, colors, info, picture, task: None, preview })
 }
 
 fn content(source: &Source, target: Option<&Target>) -> Outcome<(Vec<Line>, Option<Info>)> {

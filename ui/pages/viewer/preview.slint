@@ -1,0 +1,38 @@
+import { ScrollView } from "std-widgets.slint";
+import { Inspector } from "../inspector/state.slint";
+import { Theme } from "../../theme.slint";
+import { Markdown, MarkdownBlock } from "../conversation/markdown.slint";
+
+export global Preview {
+    in property <[MarkdownBlock]> blocks;
+    callback open-link(string);
+}
+
+// 排版好的 markdown 檔
+export component PreviewPage inherits Rectangle {
+    private property <length> margin: 16px;
+    // 換了檔案就從頭看；同一個檔案重讀時停在原本的地方
+    private property <int> loaded: Inspector.view-loaded;
+    vertical-stretch: 1;
+    min-height: 120px;
+    background: Theme.card;
+    border-radius: Theme.radius-small;
+    clip: true;
+    changed loaded => {
+        scroll.content-y = 0px;
+    }
+    scroll := ScrollView {
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, text.preferred-height + 2 * root.margin);
+        text := Markdown {
+            x: root.margin;
+            y: root.margin;
+            width: parent.content-width - 2 * root.margin;
+            height: self.preferred-height;
+            blocks: Preview.blocks;
+            open-link(link) => {
+                Preview.open-link(link);
+            }
+        }
+    }
+}

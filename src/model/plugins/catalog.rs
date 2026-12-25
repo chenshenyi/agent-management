@@ -31,7 +31,7 @@ include!("tabs.rs");
 // 對話頁上的
 include!("conversation.rs");
 
-pub const PLUGINS: [Plugin; 51] = [
+pub const PLUGINS: [Plugin; 52] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -129,11 +129,17 @@ pub const PLUGINS: [Plugin; 51] = [
         msg("Markdown replies"),
         msg("Show the last reply formatted as markdown"),
         &[msg("Main area")],
+        &["src/gui/main/conversation/reply.rs"],
+    ),
+    plugin(
+        "markdown-preview",
+        msg("Markdown preview"),
+        msg("Open Markdown files formatted, with their pictures; one button switches to the source"),
+        &[msg("Main area"), msg("Files")],
         &[
-            "crates/features/markdown/src/lib.rs",
-            "crates/features/markdown/src/inline.rs",
-            "src/gui/main/conversation/reply.rs",
-            "ui/pages/conversation/markdown.slint",
+            "crates/features/markdown/src/document.rs",
+            "src/gui/inspector/viewer/preview.rs",
+            "ui/pages/viewer/preview.slint",
         ],
     ),
     plugin(

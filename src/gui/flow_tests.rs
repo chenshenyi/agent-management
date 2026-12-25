@@ -12,7 +12,7 @@ use slint::{ComponentHandle as _, Model as _};
 use tempfile::TempDir;
 
 use super::start::{bind, build};
-use super::ui::{AppWindow, DialogKind, Dialogs, Inspector};
+use super::ui::{AppWindow, DialogKind, Dialogs, Inspector, Preview};
 use super::{Gui, addons, inspector, tick};
 use crate::actions::Context;
 
@@ -136,6 +136,42 @@ fn an_open_file_is_reread_in_place_when_it_changes() {
     inspector::reload_view(&stage.gui);
     stage.wait("the reason", |stage| !stage.page().get_view_note().is_empty());
     assert_eq!(stage.lines().len(), 0);
+}
+
+/// markdown 先看排版好的；換成原始碼之後，檔案被改也停在原始碼。連結相對那個檔案，圖自己一塊
+#[test]
+fn a_markdown_file_opens_formatted_and_stays_where_the_user_put_it() {
+    let stage = Stage::new();
+    let folder = stage.repository("shop");
+    fs::create_dir_all(folder.join("docs")).unwrap();
+    let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='4' height='2'><rect width='4' height='2'/></svg>";
+    fs::write(folder.join("docs/p.svg"), svg).unwrap();
+    let file = folder.join("docs/read.md");
+    fs::write(&file, "# Title\n\n![pic](p.svg)\n\nSee [this](../a.txt#top) and [out](/etc/hosts).\n").unwrap();
+    stage.open(&folder, "files");
+    inspector::show_file(&stage.gui, &file, 0);
+    stage.wait("the preview", |stage| stage.page().get_view_preview());
+    let blocks = || stage.window.global::<Preview<'_>>().get_blocks().iter().collect::<Vec<_>>();
+    assert_eq!(blocks().iter().map(|one| one.kind).collect::<Vec<_>>(), [1, 6, 0]);
+    assert_eq!((blocks()[0].text.as_str(), blocks()[1].image.size().width), ("Title", 4));
+    assert!(!stage.page().get_view_source());
+
+    inspector::show_source(&stage.gui, true);
+    fs::write(&file, "# Other\n").unwrap();
+    inspector::reload_view(&stage.gui);
+    stage.wait("the new text", |stage| stage.lines() == ["# Other"]);
+    assert!(stage.page().get_view_source() && blocks()[0].text == "Other");
+
+    // 指定了行就看那一行的原始碼；別的檔案沒有預覽
+    inspector::show_file(&stage.gui, &file, 1);
+    stage.wait("the file again", |stage| stage.page().get_view_preview());
+    assert!(stage.page().get_view_source());
+    fs::write(&file, "[this](../a.txt#top)\n").unwrap();
+    inspector::show_file(&stage.gui, &file, 0);
+    stage.wait("the link", |stage| stage.lines() == ["[this](../a.txt#top)"]);
+    stage.window.global::<Preview<'_>>().invoke_open_link("am-file:0".into());
+    stage.wait("the linked file", |stage| stage.lines() == ["one"]);
+    assert!(!stage.page().get_view_preview() && !stage.page().get_view_source());
 }
 
 #[test]

@@ -116,6 +116,8 @@ pub enum Ui {
     SearchView { view: ListStyle },
     /// Changes as a flat list or a tree
     ChangesView { view: ListStyle },
+    /// List the files of a turn or an MR in the Changes tab one after another, or as a tree
+    FilesView { view: ListStyle },
     /// Expand or collapse a section of the Git tab
     Section {
         section: GitSection,
@@ -152,7 +154,7 @@ pub enum Ui {
         #[arg(long)]
         collapse: bool,
     },
-    /// Show the source of the open SVG (`--off` goes back to the image)
+    /// Show the source of the open SVG or Markdown file (`--off` goes back to the image or the preview)
     Source {
         #[arg(long)]
         off: bool,
@@ -266,6 +268,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         }
         Ui::SearchView { view } => Command::SearchView { view },
         Ui::ChangesView { view } => Command::ChangesView { view },
+        Ui::FilesView { view } => Command::FilesView { view },
         Ui::Split { percent } => Command::Split { percent },
         Ui::Section { section, collapse } => Command::Section { section, open: !collapse },
         Ui::Queue { collapse } => Command::Queue(Fold { open: !collapse }),

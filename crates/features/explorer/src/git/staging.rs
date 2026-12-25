@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::changes::{Change, Status};
-use crate::files;
+use crate::outline::{Line, outline};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Area {
@@ -42,26 +42,13 @@ pub enum Row {
 }
 
 fn tree(rows: &mut Vec<Row>, area: Area, found: &[(&str, Status)], closed: &BTreeSet<String>) {
-    // 未追蹤的巢狀 repo 路徑以 `/` 結尾，組樹時當成一個檔案
-    let by_path: BTreeMap<&str, (&str, Status)> =
-        found.iter().map(|&(path, status)| (path.trim_end_matches('/'), (path, status))).collect();
-    // 收合中的資料夾深度：比它深的都不列
-    let mut hidden: Option<usize> = None;
-    for entry in files::from_paths(by_path.keys().copied(), &BTreeMap::new()) {
-        if hidden.is_some_and(|depth| entry.depth > depth) {
-            continue;
-        }
-        hidden = None;
-        let files::Entry { path, name, depth, .. } = entry;
-        if let Some(&(original, status)) = by_path.get(path.as_str()) {
-            rows.push(Row::File { area, path: original.to_owned(), name, depth, status });
-        } else {
-            let key = format!("{}:{path}", area.key());
-            let open = !closed.contains(&key);
-            if !open {
-                hidden = Some(depth);
-            }
-            rows.push(Row::Folder { area, key, path, name, depth, open });
+    let statuses: BTreeMap<&str, Status> = found.iter().copied().collect();
+    let key = |path: &str| format!("{}:{path}", area.key());
+    for Line { path, name, depth, open } in outline(statuses.keys().copied(), |path| closed.contains(&key(path))) {
+        if let Some(open) = open {
+            rows.push(Row::Folder { area, key: key(&path), path, name, depth, open });
+        } else if let Some(&status) = statuses.get(path.as_str()) {
+            rows.push(Row::File { area, path, name, depth, status });
         }
     }
 }
@@ -123,12 +110,12 @@ mod tests {
         let changes = [change("src/deep/a", modified, modified), change("top", None, modified)];
         let closed = BTreeSet::from(["staged".to_owned()]);
         assert_eq!(drawn(&rows(&changes, false, &closed)), ["staged false", "unstaged true", "0:src/deep/a", "0:top"]);
-        let tree = ["staged false", "unstaged true", "0:src/", "1:deep/", "2:a", "0:top"];
+        let tree = ["staged false", "unstaged true", "0:src/deep/", "1:a", "0:top"];
         assert_eq!(drawn(&rows(&changes, true, &closed)), tree);
-        let folder = BTreeSet::from(["unstaged:src".to_owned()]);
+        let folder = BTreeSet::from(["unstaged:src/deep".to_owned()]);
         assert_eq!(
             drawn(&rows(&changes, true, &folder)),
-            ["staged true", "0:src/", "1:deep/", "2:a", "unstaged true", "0:src/", "0:top"]
+            ["staged true", "0:src/deep/", "1:a", "unstaged true", "0:src/deep/", "0:top"]
         );
     }
 }

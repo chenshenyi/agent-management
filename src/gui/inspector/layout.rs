@@ -73,16 +73,23 @@ pub fn set_tab(gui: &Gui, tab: Tab) {
     layout_changed(gui);
 }
 
-/// 搜尋結果平行或樹狀：搜尋是分頁 plugin，條件記在它那裡
-pub fn set_search_view(gui: &Gui, view: ListStyle) {
-    let name = if view == ListStyle::Tree { "view:tree" } else { "view:list" };
-    addons::tab::act_builtin(gui, "search", name);
+/// 平行或樹狀記在各個分頁 plugin 那裡
+fn set_view(gui: &Gui, tab: &str, view: ListStyle) {
+    addons::tab::act_builtin(gui, tab, if view == ListStyle::Tree { "view:tree" } else { "view:list" });
 }
 
-/// 改動清單平行或樹狀：Git 是分頁 plugin，條件記在它那裡
+pub fn set_search_view(gui: &Gui, view: ListStyle) {
+    set_view(gui, "search", view);
+}
+
+/// Git 分頁的改動清單
 pub fn set_changes_view(gui: &Gui, view: ListStyle) {
-    let name = if view == ListStyle::Tree { "view:tree" } else { "view:list" };
-    addons::tab::act_builtin(gui, "git", name);
+    set_view(gui, "git", view);
+}
+
+/// 「改動」分頁的檔案
+pub fn set_files_view(gui: &Gui, view: ListStyle) {
+    set_view(gui, "snapshots", view);
 }
 
 /// 改動區佔的百分比：記在 Git 分頁 plugin 那裡
@@ -112,6 +119,8 @@ pub fn set_section(gui: &Gui, section: GitSection, open: bool) {
         GitSection::Conflicts => &["conflicts"],
         GitSection::Staged => &["staged"],
         GitSection::Unstaged => &["unstaged"],
+        GitSection::Branches => &["branches"],
+        GitSection::Stashes => &["stashes"],
     };
     for name in names {
         addons::tab::act_builtin(gui, "git", &format!("{}:{name}", if open { "open" } else { "close" }));

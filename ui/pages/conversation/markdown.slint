@@ -8,7 +8,7 @@ export struct MarkdownColumn {
 }
 
 export struct MarkdownBlock {
-    // 0 段落與清單、1 標題、2 程式碼、3 引用、4 分隔線、5 表格
+    // 0 段落與清單、1 標題、2 程式碼、3 引用、4 分隔線、5 表格、6 圖片
     kind: int,
     // 標題的級數
     level: int,
@@ -21,6 +21,7 @@ export struct MarkdownBlock {
     // 表格：一欄一欄排，欄寬就是最寬那一格
     columns: [MarkdownColumn],
     rows: int,
+    image: image,
 }
 
 export global Reply {
@@ -39,6 +40,7 @@ export global Reply {
 // 表格一列的高度：各欄分開排，固定高度列才對得齊
 component Table inherits Flickable {
     in property <MarkdownBlock> block;
+    callback open-link(string);
     private property <length> row-height: 26px;
     height: root.block.rows * root.row-height;
     content-width: max(self.width, columns.preferred-width);
@@ -63,7 +65,7 @@ component Table inherits Flickable {
                     default-font-size: Theme.font-body;
                     link-color: Theme.link;
                     link-clicked(link) => {
-                        Reply.open-link(link);
+                        root.open-link(link);
                     }
                 }
             }
@@ -74,6 +76,7 @@ component Table inherits Flickable {
 // 可以選取與 Cmd+C 的一段排版文字
 component Rich inherits FocusScope {
     in property <styled-text> text;
+    callback open-link(string);
     in property <color> tint: Theme.text;
     key-pressed(event) => {
         // macOS 上的 control 是 Cmd
@@ -94,7 +97,7 @@ component Rich inherits FocusScope {
             selection-background-color: Theme.text-selection;
             selection-foreground-color: Theme.text;
             link-clicked(link) => {
-                Reply.open-link(link);
+                root.open-link(link);
             }
         }
     }
@@ -103,10 +106,18 @@ component Rich inherits FocusScope {
 export component Markdown inherits VerticalLayout {
     // 預設是回覆的區塊
     in property <[MarkdownBlock]> blocks: Reply.blocks;
+    // 檔案連結的編號是照區塊的來源算的：不是對話頁的區塊要自己接
+    callback open-link(string);
+    open-link(link) => {
+        Reply.open-link(link);
+    }
     spacing: 10px;
     for block in root.blocks: VerticalLayout {
         if block.kind == 0: Rich {
             text: block.styled;
+            open-link(link) => {
+                root.open-link(link);
+            }
         }
         if block.kind == 1: Heading {
             text: block.text;
@@ -166,10 +177,29 @@ export component Markdown inherits VerticalLayout {
             Rich {
                 text: block.styled;
                 tint: Theme.quote-text;
+                open-link(link) => {
+                    root.open-link(link);
+                }
             }
         }
         if block.kind == 5: Table {
             block: block;
+            open-link(link) => {
+                root.open-link(link);
+            }
+        }
+        // 小圖照原本的大小，大的縮到放得下
+        if block.kind == 6: Rectangle {
+            property <length> shown: min(self.width, block.image.width * 1px);
+            height: self.shown * block.image.height / max(1, block.image.width);
+            Image {
+                x: 0px;
+                width: parent.shown;
+                height: parent.height;
+                source: block.image;
+                accessible-role: image;
+                accessible-label: block.text;
+            }
         }
         if block.kind == 4: Rectangle {
             height: 1px;

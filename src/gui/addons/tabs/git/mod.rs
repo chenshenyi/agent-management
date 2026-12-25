@@ -1,7 +1,9 @@
 //! 內建的 Git 分頁：改動分衝突、已暫存、改動三區（可收合、平行或樹狀），每個檔案、資料夾與整區都能暫存或取消；
-//! commit 訊息框（可以請 AI 寫）、提交、推送與拉取；歷史（點 commit 展開動到的檔案、載入更多）。都用 [`Plugin`] 介面交出，
+//! commit 訊息框（可以請 AI 寫）、提交、推送與拉取；分支、收起來的改動（`manage`）；歷史（點 commit 展開動到的檔案、載入更多）。都用 [`Plugin`] 介面交出，
 //! 動作呼叫 `actions::inspect` 與 `actions::remote`（命令列同一組）。收合與樹狀存在 `state/git-tab.json`。
 
+mod buttons;
+mod manage;
 mod rows;
 #[cfg(test)]
 mod test;
@@ -13,21 +15,24 @@ use serde::{Deserialize, Serialize};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote;
+use crate::gui::addons::tabs::changes::listing::fold;
 use crate::gui::addons::tabs::directory;
 use crate::gui::addons::tabs::progress::{Shared, Told};
-use crate::gui::addons::tabs::review::{Next, Reviewer, button};
+use crate::gui::addons::tabs::review::{Next, Reviewer};
 use crate::gui::addons::tabs::stored::Stored;
 use crate::gui::inspector::changes_running;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::trf;
+use am_explorer::git::changes::Change;
 use am_explorer::git::staging::{self, Area};
-use am_git::sync::{self, Halted};
-use am_plugin::{Action, Confirm, Field, Method, Plugin, Query, Response, Show};
+use am_plugin::{Confirm, Field, Method, Plugin, Prompt, Query, Response, Show};
 
 /// 歷史一次多讀幾筆
 const PAGE: usize = 200;
 const FILE: &str = "git-tab.json";
+/// 平常收著的區段：展開時才讀
+const FOLDED: [&str; 2] = ["branches", "stashes"];
 /// commit 與檔案路徑中間隔一個不會出現在兩者裡的字元
 const SEPARATOR: char = '\u{1f}';
 
@@ -37,6 +42,8 @@ const SEPARATOR: char = '\u{1f}';
 pub(super) struct Saved {
     pub(super) tree: bool,
     pub(super) closed: BTreeSet<String>,
+    /// 平常收著、使用者展開的區段（分支、收起來的改動）
+    pub(super) opened: BTreeSet<String>,
     /// 改動區佔的百分比（0 是還沒調過，用預設）
     pub(super) split: u8,
 }
@@ -49,6 +56,9 @@ struct Done {
     reload: bool,
     /// 訊息框要清空
     committed: bool,
+    /// 訊息框要換成 `Git::message`
+    rewritten: bool,
+    prompt: Option<Prompt>,
     confirm: Option<Confirm>,
     review: Next,
 }
@@ -63,8 +73,10 @@ pub struct Git {
     limit: usize,
     message: String,
     writing: Shared,
-    /// 推送、拉取
+    /// 推送、拉取、切換分支…：要連網或可能慢的，一次一件
     network: Shared,
+    /// 等使用者確認要捨棄的
+    discarding: Vec<Change>,
     told: Told,
     reviewer: Reviewer,
 }
@@ -93,6 +105,7 @@ impl Git {
             message: String::new(),
             writing: Shared::default(),
             network: Shared::default(),
+            discarding: Vec::new(),
             told: Told::default(),
         }
     }
@@ -114,15 +127,19 @@ impl Git {
     }
 
     /// 點了一列：回傳要請主程式看的東西（中間欄的 diff 或 commit）
-    fn pick(&mut self, item: &str) -> Option<Show> {
+    fn pick(&mut self, target: &Target, item: &str) -> Option<Show> {
         if item.is_empty() {
+            return None;
+        }
+        if fold(&mut self.folders, item) {
             return None;
         }
         item.clone_into(&mut self.selected);
         let parts: Vec<&str> = item.splitn(3, ':').collect();
         match parts.as_slice() {
             ["h", area] => {
-                Self::flip(&mut self.saved.closed, area);
+                let set = if FOLDED.contains(area) { &mut self.saved.opened } else { &mut self.saved.closed };
+                Self::flip(set, area);
                 None
             }
             ["d", area, path] => {
@@ -135,6 +152,7 @@ impl Git {
                 staged: *area == Area::Staged.key(),
                 ..Show::default()
             }),
+            ["b" | "s", ..] => manage::commit_of(target, item).map(|commit| Show { commit, ..Show::default() }),
             _ => self.pick_commit(item),
         }
     }
@@ -161,8 +179,11 @@ impl Git {
             done.review = review.map_err(|problem| problem.to_string())?;
             return Ok(done);
         }
+        if manage::act(self, query, target, &mut done).map_err(|problem| problem.to_string())? {
+            return Ok(done);
+        }
         match action {
-            "" => done.show = self.pick(item),
+            "" => done.show = self.pick(target, item),
             "stage" | "unstage" => {
                 Self::stage(target, item, action == "unstage").map_err(|problem| problem.to_string())?;
                 done.reload = true;
@@ -201,13 +222,27 @@ impl Git {
                 percent.parse::<u8>().map_err(|error| trf!("The percentage has to be a number: {error}", error))?;
             self.saved.split = percent.clamp(20, 80);
         } else if let Some(name) = action.strip_prefix("open:") {
-            self.saved.closed.remove(name);
+            self.fold(name, true);
         } else if let Some(name) = action.strip_prefix("close:") {
-            self.saved.closed.insert(name.to_owned());
+            self.fold(name, false);
         } else {
             return Err(trf!("Unknown Git action: {other}", other = action));
         }
         Ok(())
+    }
+
+    fn fold(&mut self, name: &str, open: bool) {
+        if !FOLDED.contains(&name) {
+            if open {
+                self.saved.closed.remove(name)
+            } else {
+                self.saved.closed.insert(name.to_owned())
+            };
+        } else if open {
+            self.saved.opened.insert(name.to_owned());
+        } else {
+            self.saved.opened.remove(name);
+        }
     }
 
     /// 連網的在背景做，分頁先畫進行中
@@ -223,39 +258,6 @@ impl Git {
         }
     }
 
-    /// 訊息框下面的按鈕：平常是 commit，有東西要推送、拉取時才多那兩顆；停在一半的合併時換成繼續與放棄。
-    /// 第二個是收進「⋯」的，包括現在沒事做的推送與拉取
-    fn commands(&self, target: &Target, can_commit: bool) -> (Vec<Action>, Vec<Action>, String) {
-        let top = target.top.as_deref().unwrap_or(&target.directory);
-        let busy = self.network.busy().is_some();
-        let found = sync::upstream(top);
-        let commit = Action::new("commit", tr("Commit")).disabled(!can_commit || busy);
-        let (first, label) = match sync::halted(top) {
-            Some(Halted::Merge) => (commit, tr("Abort merge…")),
-            Some(Halted::Rebase) => {
-                (Action::new("continue", tr("Continue rebase")).disabled(busy), tr("Abort rebase…"))
-            }
-            None => {
-                // 沒有上游的分支還沒推送過
-                let unpushed = found.track.is_none();
-                let track = found.track.unwrap_or_default();
-                let titled = |name: &str, arrow: char, count: u32| {
-                    if count == 0 { name.to_owned() } else { format!("{name} {arrow}{count}") }
-                };
-                let disabled = busy || found.branch.is_empty();
-                let push = Action::new("push", titled(tr("Push"), '↑', track.ahead)).disabled(disabled);
-                let pull = Action::new("pull", titled(tr("Pull"), '↓', track.behind)).disabled(disabled);
-                let mut commands = vec![commit];
-                let mut idle = self.more();
-                for (needed, one) in [(unpushed || track.ahead > 0, push), (track.behind > 0, pull)] {
-                    if needed { commands.push(one) } else { idle.push(one) }
-                }
-                return (commands, idle, found.branch);
-            }
-        };
-        (vec![first, Action::new("ask-abort", label).disabled(busy)], self.more(), found.branch)
-    }
-
     /// 目前整個分頁的內容
     fn respond(&mut self, target: &Target, message: String, done: Done) -> Result<Response, String> {
         // 先看背景的事做完沒有再讀狀態：反過來的話，中間剛好做完就會畫出做完之前的樣子
@@ -265,7 +267,7 @@ impl Git {
         let closed: BTreeSet<String> = self.saved.closed.union(&self.folders).cloned().collect();
         let mut rows = self.reviewer.rows(&self.context, &target.clone().into());
         rows.extend(rows::changes(self, &staging::rows(&overview.changes, self.saved.tree, &closed)));
-        let lower = rows::history(self, target)?;
+        let lower = rows::lower(self, target)?;
         let mut notices = vec![message];
         // AI 寫好的訊息換進訊息框
         let written = self.writing.take();
@@ -278,7 +280,7 @@ impl Git {
                 notices.push(problem);
                 None
             }
-            None => done.committed.then(String::new),
+            None => done.committed.then(String::new).or_else(|| done.rewritten.then(|| self.message.clone())),
         };
         let reload = done.reload || synced.is_some();
         match synced {
@@ -291,8 +293,7 @@ impl Git {
         if changes_running(&self.context, target) {
             lines.push(tr("An agent is working in this repo; make sure it is done before you commit").to_owned());
         }
-        let can_commit = overview.changes.iter().any(|one| one.staged.is_some()) && !self.message.trim().is_empty();
-        let (commands, more, branch) = self.commands(target, can_commit);
+        let (commands, more, branch) = buttons::commands(self, target, &overview);
         lines.insert(0, trf!("Branch {branch}", branch));
         let field = Field {
             multiline: true,
@@ -305,7 +306,7 @@ impl Git {
             split: if self.saved.split == 0 { 55 } else { self.saved.split },
             lines,
             message: notices.into_iter().filter(|one| !one.is_empty()).collect::<Vec<_>>().join("\n"),
-            corner: self.assistants(target),
+            corner: buttons::assistants(self, target),
             more,
             fields: vec![field],
             commands,
@@ -313,33 +314,11 @@ impl Git {
             choose: done.review.choose,
             open: done.review.open,
             confirm: done.confirm,
+            prompt: done.prompt,
             reload,
             pending: busy.iter().any(Option::is_some),
             ..Response::default()
         })
-    }
-
-    fn more(&self) -> Vec<Action> {
-        vec![
-            Action::new("tree", if self.saved.tree { tr("Show as list") } else { tr("Show as tree") }),
-            Action::new("remote", tr("Open remote on the web")),
-            Action::new("refresh", tr("Refresh")),
-        ]
-    }
-
-    /// 請 AI 寫訊息、看改動
-    fn assistants(&self, target: &Target) -> Vec<Action> {
-        let mut found = Vec::new();
-        if self.context.enabled("ai-commit") {
-            let busy = self.writing.busy().is_some();
-            found.push(Action {
-                checked: busy,
-                disabled: busy,
-                ..Action::new("generate", tr("Write a commit message with AI")).icon("sparkles")
-            });
-        }
-        found.extend(button(&self.context, &target.clone().into()));
-        found
     }
 }
 

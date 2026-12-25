@@ -15,6 +15,8 @@ mod heavy;
 #[cfg(test)]
 mod jump;
 #[cfg(test)]
+mod local;
+#[cfg(test)]
 mod plan;
 #[cfg(test)]
 mod plugins;

@@ -134,18 +134,23 @@ pub fn files(target: &Target, one: &Request) -> Outcome<Vec<Reviewed>> {
     Ok(files.into_iter().map(|change| Reviewed { viewed: viewed(&change.path), change }).collect())
 }
 
-/// 勾成看過了，或拿掉
+/// 勾成看過了，或拿掉；`path` 是資料夾就是裡面這個 MR 動到的全部
 pub fn mark(context: &Context, target: &Target, key: &str, path: &str, viewed: bool) -> Outcome {
     plugins::require(context, PLUGIN)?;
     let (_, open) = find(context, target, key)?;
     let missing = || Problem::Refused(trf!("This MR does not touch {path}", path));
-    let blob = refs::blobs(target.repository()?, &open.commit)?.remove(path).ok_or_else(missing)?;
+    let mut blobs = refs::blobs(target.repository()?, &open.commit)?;
+    let inside = |file: &str| file.strip_prefix(path).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+    blobs.retain(|file, _| inside(file));
+    if blobs.is_empty() {
+        return Err(missing());
+    }
     context.reviews.update(|all| {
         if let Some(one) = all.requests.get_mut(key) {
             if viewed {
-                one.viewed.insert(path.to_owned(), blob);
+                one.viewed.extend(blobs);
             } else {
-                one.viewed.remove(path);
+                one.viewed.retain(|file, _| !inside(file));
             }
         }
         Ok(())

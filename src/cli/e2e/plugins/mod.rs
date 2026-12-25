@@ -73,7 +73,7 @@ const PROBES: [(&[&str], &str); 52] = [
     (&["completion"], "commands --dir {missing}"),
 ];
 /// 只在視窗裡、沒有命令的
-const WINDOW_ONLY: [&str; 3] = ["markdown", "notify", "tracking"];
+const WINDOW_ONLY: [&str; 4] = ["markdown", "markdown-preview", "notify", "tracking"];
 /// 每次輸出都不同，只比有沒有成功
 const CHANGING: &str = "system";
 /// 總覽裡唯一的一項是核可的：核可被移除就是空的，不是壞掉

@@ -44,11 +44,14 @@ pub fn scratch(context: &Context) -> PathBuf {
     context.local.cache().join("snapshots")
 }
 
-/// 「從這份快照到這棵 tree」的改動 commit：同樣的輸入永遠是同一個 hash，記著就不必每次為每一回合各開一次 git
+/// 哪個 repo、從哪份快照、到哪棵 tree
+type Change = (PathBuf, String, String);
+
+/// 「從這份快照到這棵 tree」的改動 commit：同樣的輸入永遠是同一個 hash，記著就不必每次為每一回合各開一次 git；別的 repo 沒有這個 commit，所以分開記
 fn change_of(top: &Path, one: &snapshot::Snapshot, end: &str) -> Outcome<String> {
-    static MEMO: OnceLock<Mutex<HashMap<(String, String), String>>> = OnceLock::new();
+    static MEMO: OnceLock<Mutex<HashMap<Change, String>>> = OnceLock::new();
     let memo = MEMO.get_or_init(Mutex::default);
-    let key = (one.hash.clone(), end.to_owned());
+    let key = (top.to_path_buf(), one.hash.clone(), end.to_owned());
     let known = memo.lock().unwrap_or_else(PoisonError::into_inner).get(&key).cloned();
     if let Some(found) = known {
         return Ok(found);

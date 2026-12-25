@@ -16,10 +16,12 @@ use crate::gui::{Gui, inspector};
 use am_core::paths;
 use am_markdown::{Block, FILE_LINK};
 
-/// 排版中的回覆：session 的資料夾與回覆裡指到的檔案
+/// 排版中的一份 markdown：指到的檔案都要在 `directory` 裡（回覆是 session 的資料夾）
 #[derive(Debug, Default)]
 pub struct Links {
     directory: PathBuf,
+    /// 相對路徑先從這裡找，再從 `directory` 找；空的是只從 `directory`
+    base: PathBuf,
     files: Vec<(PathBuf, u32)>,
     /// 排版時用的語言；換了一份要重排
     languages: Arc<Languages>,
@@ -29,7 +31,7 @@ pub struct Links {
 #[derive(Debug, Default)]
 pub struct State(RefCell<Links>);
 
-/// 只認 session 資料夾裡的檔案（連結指到外面的不算）
+/// 只認資料夾裡的檔案（連結指到外面的不算）
 fn inside(directory: &Path, relative: &str) -> Option<PathBuf> {
     let file = fs::canonicalize(directory.join(relative)).ok()?;
     let top = fs::canonicalize(directory).ok()?;
@@ -37,9 +39,36 @@ fn inside(directory: &Path, relative: &str) -> Option<PathBuf> {
 }
 
 impl Links {
+    /// 一份檔案裡的連結：相對它所在的資料夾 `base`
+    pub const fn of(directory: PathBuf, base: PathBuf, languages: Arc<Languages>) -> Self {
+        Self { directory, base, files: Vec::new(), languages }
+    }
+
+    /// 網頁連結用瀏覽器開，只開 `http(s)`；檔案只在本程式的檔案畫面裡看
+    pub fn target(&self, link: &str) -> Option<(PathBuf, u32)> {
+        if link.starts_with("https://") || link.starts_with("http://") {
+            drop(paths::command("/usr/bin/open").arg(link).stdin(Stdio::null()).status());
+            return None;
+        }
+        let index = link.strip_prefix(FILE_LINK)?.parse::<usize>().ok()?;
+        self.files.get(index).cloned()
+    }
+
+    /// `text` 寫的是哪個檔案
+    pub fn find(&self, text: &str) -> Option<PathBuf> {
+        if self.base.as_os_str().is_empty() {
+            return inside(&self.directory, text);
+        }
+        // 檔案裡的連結可以帶標題（`a.md#title`）、把空格寫成 `%20`，`/` 開頭是從 repo 根目錄算
+        let path = text.split('#').next().unwrap_or_default().replace("%20", " ");
+        let below = self.base.strip_prefix(&self.directory).unwrap_or(&self.base).join(&path);
+        let near = (!path.starts_with('/')).then(|| inside(&self.directory, &below.to_string_lossy())).flatten();
+        near.or_else(|| inside(&self.directory, path.trim_start_matches('/')))
+    }
+
     fn file(&mut self, text: &str) -> Option<usize> {
         let (path, line) = am_markdown::location(text);
-        let file = inside(&self.directory, path)?;
+        let file = self.find(path)?;
         self.files.push((file, line));
         self.files.len().checked_sub(1)
     }
@@ -84,7 +113,7 @@ impl Links {
         }
     }
 
-    fn block(&mut self, found: Block) -> MarkdownBlock {
+    pub fn block(&mut self, found: Block) -> MarkdownBlock {
         let kind = |kind| MarkdownBlock { kind, ..MarkdownBlock::default() };
         match found {
             Block::Text(source) => MarkdownBlock { styled: self.styled(&source), ..kind(0) },
@@ -124,7 +153,7 @@ pub fn show(
         return;
     }
     let languages = Arc::clone(languages);
-    *links = Links { directory: directory.to_path_buf(), files: Vec::new(), languages };
+    *links = Links { directory: directory.to_path_buf(), languages, ..Links::default() };
     reply.set_source(source.into());
     // 送出的訊息也照 markdown 排；跟回覆共用同一份檔案連結編號
     let asked: Vec<MarkdownBlock> = am_markdown::blocks(question).into_iter().map(|found| links.block(found)).collect();
@@ -143,18 +172,12 @@ pub fn show(
     sync(&reply.get_blocks(), blocks, PartialEq::eq, |model| reply.set_blocks(model));
 }
 
-/// 回覆是 agent 寫的：網頁連結只開 `http(s)`，檔案只在本程式的檔案畫面裡看
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let copied = Rc::clone(gui);
     window.global::<Reply<'_>>().on_copy(move |text| inspector::copy_text(&copied, &text));
     let clicked = Rc::clone(gui);
     window.global::<Reply<'_>>().on_open_link(move |link| {
-        if link.starts_with("https://") || link.starts_with("http://") {
-            drop(paths::command("/usr/bin/open").arg(link.as_str()).stdin(Stdio::null()).status());
-            return;
-        }
-        let index = link.strip_prefix(FILE_LINK).and_then(|number| number.parse::<usize>().ok());
-        let target = index.and_then(|index| clicked.reply.0.borrow().files.get(index).cloned());
+        let target = clicked.reply.0.borrow().target(&link);
         if let Some((file, line)) = target {
             inspector::show_file(&clicked, &file, line);
         }

@@ -177,6 +177,9 @@ pub struct TabRow {
     pub segments: Vec<Segment>,
     /// 最前面的展開箭頭（有值才畫；值是展開了沒有）。點這一列送出的就是切換，由 plugin 記
     pub expanded: Option<bool>,
+    /// 樹狀裡沒有箭頭的列：空出箭頭那一格，跟同一層有箭頭的對齊。只有內建的分頁用，外部 plugin 給的不讀
+    #[serde(skip)]
+    pub leaf: bool,
     /// 正在看的那一列（畫選取底色）
     pub selected: bool,
     /// 粗體

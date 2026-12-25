@@ -12,7 +12,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 加入資料夾／移除 | `root add <路徑>`、`root rm <路徑>`、`root list` | `list`：路徑陣列 |
 | 右側欄「GitHub」「GitLab」分頁（目前分支的 MR、開啟中的 MR 與 issue）；點 MR 在「改動」分頁打開（沒有 MR review 這個 extension 時，與 issue 一樣用瀏覽器） | `github board [--dir] [--open <#12>]`、`gitlab board [--dir] [--open <!12>]` | `{branch, current, requests, issues, problems}`；`current` 是 `{request, open, facts, closes, failed: [{name, url, job}], comments: [{url, author, path, line, removed, body}]}`｜null |
 | 在「改動」分頁打開一個 GitHub 的 MR、換到最新的那一版、列出打開著的、關掉（意見留著） | `review open <號碼或網址> [--dir]`、`review list [--dir]`、`review close <號碼> [--dir]` | `open`、`list` 每一筆：`{mr, title, author, state, url, branch, base, mine, head, start}`；`mr` 是完整的名稱 `github.com/<owner>/<repo>#<號碼>` |
-| MR 的檔案列（勾「看過了」）與別人的留言、在網頁上開 | `review show <號碼> [--web] [--dir]`、`review viewed <號碼> <檔案> [--undo] [--dir]` | `show`：同上再加 `files: [{path, original, status, viewed}]` 與 `comments` |
+| MR 的檔案列（勾「看過了」）與別人的留言、在網頁上開 | `review show <號碼> [--web] [--dir]`、`review viewed <號碼> <檔案或資料夾> [--undo] [--dir]` | `show`：同上再加 `files: [{path, original, status, viewed}]` 與 `comments` |
 | 「送出 review…」：還沒送的意見、結論與總評做成一張核可卡片 | `review submit <號碼> [--verdict comment｜approve｜request-changes] [--body｜--body-file <檔案｜->] [--dir]` | `{id, message}`；`id` 是卡片的代號 |
 | GitHub、GitLab 分頁的「交給 agent」（失敗的檢查附 log、還沒解決的留言） | `github send checks｜comments [--only <網址>]… [--session <代號>] [--dir]`、`gitlab send …` | `{message}` |
 | GitHub、GitLab 分頁的「開 MR」（AI 寫標題與內文，放進核可，不送出） | `github draft [--dir]`、`gitlab draft [--dir]` | `{id, kind, branch, base, title, body}` |
@@ -58,7 +58,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 意見清單的「送給 agent」「當成 MR review…」（後者把目前分支 MR 的整份 review 放進核可，不送出） | `comment send [代號]… [--session <代號>] [--mr <號碼>] [--dir]`、`comment review [代號]… [--dir]` | `{message}` |
 | 意見清單的「留下建議」「丟掉建議」 | `comment accept｜dismiss [代號]… [--mr <號碼>] [--dir]`（沒給代號是全部） | `{message}` |
 | Git、GitHub、GitLab 分頁與「改動」分頁的 MR 的「讓 AI review」，用額度 | `comment ai start｜run bugs｜security｜cleanup [--level low｜medium｜high] [--base <目前分支的 MR 要合併進的分支>｜--mr <號碼>] [--dir]`（`start` 在背景、`run` 等它做完；`--mr` 是打開著的那個 MR）、`comment ai stop｜status [--mr <號碼>] [--dir]` | `run`：`{message}`；`status`：`{state, started, message}`｜null，`state` 同快速指令 |
-| 意見清單展開、收成一行；SVG 的「看原始碼」「看圖」 | `ui comments [--collapse]`、`ui source [--off]` | |
+| 意見清單展開、收成一行；SVG 與 Markdown 檔的「看原始碼」「看圖」「看預覽」 | `ui comments [--collapse]`、`ui source [--off]` | |
 | 右側欄「待辦」 | `todo list [--kind <類型>]… [--open｜--done]｜add <字> [--parent <代號>] [--kind <類型>]｜kind <代號> <類型>｜done <代號> [--undo]｜rm <代號>｜clear [--dir]` | `list`：`[{id, text, done, created_at, kind, parent, depth}]` |
 | 右側欄「快速指令」：新增、編輯、執行、停止、暫停排程、複製到別的資料夾、刪除、近期刪除 | `quick list [--all] [--deleted] [--dir]`、`quick add｜set <代號> --terminal <指令> [--close]｜--background <指令> [--timeout 10m] [--retries N] [--parallel] [--notify never｜failure] [--queue]｜--prompt <內容> [--session new｜top]`（共用 `[--name] [--schedule <排程>] [--catch-up] [--only-if <檢查指令>] [--dir]`；`set` 整個換掉）、`quick run｜stop｜log｜restore <代號>`、`quick copy <代號> <資料夾>`、`quick rm <代號> [--forever]`、`quick pause <代號> [--off]`、`quick due`（跑到時間的排程，視窗開著時會自己做） | `list`：`[{id, name, directory, job, schedule, catch_up, only_if, skipped, paused, next, state, problem}]`；`log`：`{state, started, directory, log, output}`；`state` 是 `waiting`（在佇列裡）、`running`、`succeeded`、`failed`、`timed_out`、`stopped`、`interrupted`；`due`：`[{name, ok, message}]` |
 | 右側欄「佇列」：看、排進去、停止或移出佇列、清除已結束、暫停、一次幾個 | `heavy list`、`heavy run --no-wait [--dir] -- <指令>`、`heavy log｜stop <代號>`、`heavy clear`、`heavy pause [--off]`、`heavy parallel <個數>` | `list`：`{parallel, paused, tasks: [{id, command, directory, state}]}`；`state` 是 `waiting`、`running`、`succeeded`、`failed`、`timed_out`（快速指令才有）、`stopped`、`interrupted`；`log`：`{id, state, output}` |
@@ -77,11 +77,16 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | diff | `git diff <檔案> [--staged] [--dir]` | `[{old, new, kind, text}]` |
 | Git 分頁的「在網頁上開 remote」按鈕 | `git remote [--open] [--dir]` | `{url}`（`origin`，沒有就第一個 remote；沒有 remote 是錯誤） |
 | 暫存／取消暫存 | `git stage [檔案…]`、`git unstage [檔案…]`（沒給是全部） | |
-| Commit | `git commit -m <訊息>` | `{output}` |
+| Commit；「修改最後一個 commit…」（`--amend`，沒給 `-m` 沿用訊息）、「收回最後一個 commit…」 | `git commit -m <訊息> [--amend] [--dir]`、`git undo [--dir]` | `{output}`；`undo`：`{message}`（收回的訊息） |
+| 「捨棄改動…」 | `git discard <檔案或資料夾>…｜--all [--yes] [--dir]`（沒帶 `--yes` 只列出來，結束碼 3） | `[{path, status}]`；帶 `--yes`：`{message}` |
+| 「Fetch」 | `git fetch [--dir]` | `{message}` |
+| Git 分頁的「分支」與「切換分支…」 | `git branch list｜switch <分支>｜create <名稱> [--from <commit 或分支>] [--stay]｜merge <分支>｜delete <分支> [--force] [--dir]`（`switch origin/<分支>` 開一個跟著 remote 的） | `list`：`{local: [{name, commit, when, worktree, current, ahead, behind}], remote}`；其他：`{message}` |
+| 「收起改動…」與那一區 | `git stash list｜save [-m <說明>]｜pop <hash> [--keep]｜drop <hash> [--dir]` | `list`：`[{hash, when, message}]`；其他：`{message}` |
+| commit 右鍵的「還原這個 commit」 | `git revert <hash> [--dir]` | `{message}` |
 | Git 分頁的「推送」「拉取」；拉取停在衝突時的「繼續 rebase」「放棄合併…」 | `git push [--dir]`、`git pull [--continue｜--abort] [--dir]` | `{message}` |
 | Git 歷史／看一個 commit | `git log [-n 筆數]`、`git show <hash> [--file 路徑]`、`git files <hash>` | `log`：`[{hash, author, when, refs, subject}]`；`files`：`[{path, original, status}]` |
 | AI 產生 commit message | `git message`（只印出來） | `{message}` |
-| 在中間欄看 commit、切換顯示 | `ui commit <hash>`、`ui search-view list｜tree`、`ui changes-view list｜tree`、`ui section changes｜history｜conflicts｜staged｜unstaged [--collapse]`（`changes` 是衝突、已暫存、改動三區）、`ui split <百分比>`、`ui display branch｜agent｜mr [--hide]`、`ui single [--off]`（一次只看一個檔案）、`ui wrap [--off]` | |
+| 在中間欄看 commit、切換顯示 | `ui commit <hash>`、`ui search-view list｜tree`、`ui changes-view list｜tree`、`ui files-view list｜tree`（「改動」分頁的檔案）、`ui section changes｜history｜conflicts｜staged｜unstaged｜branches｜stashes [--collapse]`（`changes` 是衝突、已暫存、改動三區）、`ui split <百分比>`、`ui display branch｜agent｜mr [--hide]`、`ui single [--off]`（一次只看一個檔案）、`ui wrap [--off]` | |
 | 除錯用的點選標記（Cmd+Option+D） | `ui pick [--off]` | |
 | 點選標記卡片的「送出」：送給本程式 repo 第一個 worktree 最上面的 session | `report <文字>` | `{id, title}` |
 | 用 App 開啟檔案 | `open-file <路徑>` | |

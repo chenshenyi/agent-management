@@ -5,6 +5,7 @@ import { ActionButton, Icon, IconButton } from "../../controls/button.slint";
 import { Caption, Heading, SelectableText } from "../../controls/field.slint";
 import { Quote, QuoteBubble } from "../../controls/quote.slint";
 import { PictureView } from "picture.slint";
+import { PreviewPage } from "preview.slint";
 import { CommentCard, CommentPanel, Comments } from "comments.slint";
 import { Features } from "../features.slint";
 
@@ -107,8 +108,10 @@ component CopyChip inherits Rectangle {
 export component ViewerPage inherits VerticalLayout {
     spacing: 8px;
 
-    // 現在畫的是圖，不是一行一行的內容
+    // 現在畫的是圖或排版好的 markdown，不是一行一行的內容
     property <bool> picturing: Inspector.view-picture && !Inspector.view-source;
+    property <bool> previewing: Inspector.view-preview && !Inspector.view-source && Features.markdown-preview;
+    property <bool> drawn: root.picturing || root.previewing;
 
     // 反白那一列的位置（相對視窗）
     property <length> marked-x;
@@ -124,7 +127,8 @@ export component ViewerPage inherits VerticalLayout {
     property <int> scrolled-to;
     Timer {
         interval: 80ms;
-        running: Inspector.view-loaded != root.scrolled-to;
+        // 清單沒畫出來時量不到，等換成看原始碼再捲
+        running: !root.drawn && Inspector.view-loaded != root.scrolled-to;
         triggered => {
             // 內容剛換、清單還沒排好時捲不動；沒排好就等下一次
             if (list.content-height >= Inspector.view-lines.length * 10px) {
@@ -171,7 +175,13 @@ export component ViewerPage inherits VerticalLayout {
                 Inspector.view-source = !Inspector.view-source;
             }
         }
-        if !root.picturing: IconButton {
+        if Inspector.view-preview && Features.markdown-preview: ActionButton {
+            text: Inspector.view-source ? @tr("Show preview") : @tr("Show source");
+            clicked => {
+                Inspector.view-source = !Inspector.view-source;
+            }
+        }
+        if !root.drawn: IconButton {
             icon: @image-url("../../icons/wrap.svg");
             label: Inspector.wrap-lines ? @tr("Long lines wrap (click to scroll sideways instead)") : @tr("Scrolling sideways (click to wrap long lines instead)");
             checked: Inspector.wrap-lines;
@@ -242,10 +252,11 @@ export component ViewerPage inherits VerticalLayout {
         page: Inspector.view-page;
         vector: Inspector.view-vector;
     }
+    if root.previewing: PreviewPage { }
     Rectangle {
-        visible: !root.picturing;
-        min-height: root.picturing ? 0px : 60px;
-        max-height: root.picturing ? 0px : 100000px;
+        visible: !root.drawn;
+        min-height: root.drawn ? 0px : 60px;
+        max-height: root.drawn ? 0px : 100000px;
         // 有好幾個檔案時，每個檔案自己是一張卡片，容器不上底色，卡片之間才看得到空隙
         background: Inspector.view-files > 0 ? transparent : Theme.card;
         border-radius: Theme.radius-small;
@@ -406,7 +417,7 @@ export component ViewerPage inherits VerticalLayout {
     // 浮窗蓋在內容上，不佔版面
     Rectangle {
         height: 0px;
-        if Features.quote && Quote.anchor != Quote.cursor: QuoteBubble {
+        if Features.quote && !root.drawn && Quote.anchor != Quote.cursor: QuoteBubble {
             x: max(0px, min(root.marked-x - parent.absolute-position.x, parent.width - self.width));
             y: root.marked-y - parent.absolute-position.y - self.height - 2px;
         }

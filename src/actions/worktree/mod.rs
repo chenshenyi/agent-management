@@ -2,7 +2,9 @@
 
 pub mod clean;
 pub mod device;
+pub mod discard;
 pub mod prepare;
+pub mod repository;
 
 use std::collections::BTreeSet;
 use std::fs;

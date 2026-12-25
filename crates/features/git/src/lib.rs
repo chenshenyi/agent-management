@@ -1,11 +1,14 @@
 //! 呼叫 git 管理 worktree。
 
+pub mod branches;
 pub mod changes;
 pub mod history;
 pub mod remote;
 pub mod request;
 pub mod restore;
+pub mod rewrite;
 pub mod snapshot;
+pub mod stash;
 pub mod sync;
 
 use std::collections::BTreeMap;

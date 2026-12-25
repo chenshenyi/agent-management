@@ -9,7 +9,7 @@ pub mod review;
 use super::inspect::Target;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
-use am_core::trf;
+use am_core::{trf, trn};
 use am_git::sync::{self, Halted};
 pub use draft::{DRAFTING, base, draft, drafted};
 
@@ -41,6 +41,19 @@ pub fn pull(target: &Target) -> Outcome<String> {
     }
     let done = if am_git::commit_of(top, "HEAD") == before { tr("Already up to date") } else { tr("Pulled") };
     Ok(done.to_owned())
+}
+
+/// 更新本機記得的 remote 分支；不動本機的分支與檔案
+pub fn fetch(target: &Target) -> Outcome<String> {
+    let top = target.repository()?;
+    am_forge::execute(sync::fetch(top, &[])?, None)
+        .map_err(|reason| Problem::Fatal(trf!("Could not fetch: {reason}", reason)))?;
+    let behind = sync::upstream(top).track.map_or(0, |track| track.behind);
+    Ok(if behind == 0 {
+        tr("Fetched; nothing new for this branch").to_owned()
+    } else {
+        trn!(behind, "Fetched; {behind} new commit to pull" | "Fetched; {behind} new commits to pull")
+    })
 }
 
 /// 衝突解好、暫存之後接著做完 rebase

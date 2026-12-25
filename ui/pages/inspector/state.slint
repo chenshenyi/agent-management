@@ -102,6 +102,8 @@ export struct ExternalRow {
     segments: [ExternalSegment],
     // -1 沒有展開箭頭，0 收著，1 展開
     expanded: int,
+    // 樹狀裡沒有箭頭的列：空出箭頭那一格
+    leaf: bool,
     selected: bool,
     strong: bool,
     buttons: [ExternalAction],
@@ -240,6 +242,8 @@ export global Inspector {
     in property <bool> view-page;
     // SVG：可以換成看原始碼
     in property <bool> view-vector;
+    // 有排版好的 markdown 可以看
+    in property <bool> view-preview;
     in-out property <bool> view-source;
     in property <string> view-hash;
     in property <string> view-short;

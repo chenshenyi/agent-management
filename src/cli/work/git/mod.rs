@@ -1,0 +1,285 @@
+//! `git`：右側欄 Git 分頁的命令。
+
+mod local;
+
+use std::path::PathBuf;
+use std::slice;
+
+use am_git::changes;
+use clap::Subcommand;
+use serde_json::{Value, json};
+
+use super::inspect::target;
+use crate::actions::inspect::{self, Overview, Target};
+use crate::actions::worktree::repository;
+use crate::actions::{Context, remote};
+use crate::cli::output::Output;
+use am_core::problem::Outcome;
+use am_core::trf;
+use am_diff::{Kind, Line};
+use am_explorer::git::changes::Status;
+use local::{Branch, Stash};
+
+#[derive(Debug, Subcommand)]
+pub enum Git {
+    /// How many commits the current branch is ahead of or behind its upstream (↑↓ on the sidebar card; offline)
+    Tracking {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Web address of the remote (`--open` opens it in the browser, like the button in the Git tab)
+    Remote {
+        #[arg(long)]
+        open: bool,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    Status {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Diff of a file; the path is relative to the repo root
+    Diff {
+        path: String,
+        #[arg(long)]
+        staged: bool,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Stage; everything when no path is given
+    Stage {
+        paths: Vec<String>,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Unstage; everything when no path is given
+    Unstage {
+        paths: Vec<String>,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    Commit {
+        /// Required, except with `--amend`
+        #[arg(short, long, default_value = "", required_unless_present = "amend", hide_default_value = true)]
+        message: String,
+        /// Add the staged changes to the last commit instead (and replace its message, with `-m`); refused once it is on the remote
+        #[arg(long)]
+        amend: bool,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Push the current branch to the branch of the same name on the remote; never forces
+    Push {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Pull the current branch; stops at conflicts without resolving them
+    Pull {
+        /// Finish a rebase that stopped at conflicts, once they are resolved and staged
+        #[arg(long = "continue", conflicts_with = "abort")]
+        resume: bool,
+        /// Give up a merge or rebase that stopped halfway; resolved conflicts are lost
+        #[arg(long)]
+        abort: bool,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Update what is known about the remote's branches; your branches and files stay as they are
+    Fetch {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Local branches
+    #[command(subcommand)]
+    Branch(Branch),
+    /// Put changes aside and bring them back later; shared by all worktrees of the repo
+    #[command(subcommand)]
+    Stash(Stash),
+    /// Throw away unstaged changes; the files as they are now go to the Trash. Without `--yes`, only list them
+    Discard {
+        /// Files or folders, relative to the repo root
+        #[arg(required_unless_present = "all")]
+        paths: Vec<String>,
+        /// Everything that is not staged
+        #[arg(long, conflicts_with = "paths")]
+        all: bool,
+        #[arg(long)]
+        yes: bool,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Take back the last commit and keep its changes staged; refused once it is on the remote. Prints its message
+    Undo {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Make a commit that undoes an earlier one
+    Revert {
+        hash: String,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Commit history
+    Log {
+        #[arg(short = 'n', long, default_value_t = 50)]
+        limit: usize,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Message and changes of a commit; `--file` shows only one of its files
+    Show {
+        hash: String,
+        /// Only this file (relative to the repo root)
+        #[arg(long)]
+        file: Option<String>,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Files touched by a commit
+    Files {
+        hash: String,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Let AI write a commit message from the changes (only prints it, does not commit)
+    Message {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+}
+
+fn print_diff(output: Output, found: &[Line]) {
+    let marker = |kind: Kind| match kind {
+        Kind::Added => "+",
+        Kind::Removed => "-",
+        Kind::Context => " ",
+        Kind::Note => "",
+        Kind::File => "▸ ",
+    };
+    let lines: Vec<String> = found.iter().map(|line| format!("{}{}", marker(line.kind), line.text)).collect();
+    let value: Vec<Value> = found
+        .iter()
+        .map(|line| json!({ "old": line.old, "new": line.new, "kind": marker(line.kind).trim(), "text": line.text }))
+        .collect();
+    output.emit(&Value::Array(value), &lines);
+}
+
+fn tracking(output: Output, dir: Option<PathBuf>) -> Outcome {
+    let target = target(dir)?;
+    let top = target.repository()?;
+    let branch = changes::branch(top);
+    let found = am_git::tracking(top)?.get(&branch).copied();
+    let value = json!({ "branch": branch, "ahead": found.map(|one| one.ahead), "behind": found.map(|one| one.behind) });
+    let line = found.map_or_else(
+        || trf!("{branch}: no upstream", branch),
+        |one| trf!("{branch}: {ahead} ahead, {behind} behind", branch, ahead = one.ahead, behind = one.behind),
+    );
+    output.emit(&value, &[line]);
+    Ok(())
+}
+
+fn show(output: Output, target: &Target, hash: &str, file: Option<&str>) -> Outcome {
+    let found = match file {
+        Some(file) => inspect::show_file(target, hash, file)?,
+        None => inspect::show(target, hash)?,
+    };
+    print_diff(output, &found);
+    Ok(())
+}
+
+fn commit_files(output: Output, target: &Target, hash: &str) -> Outcome {
+    let found = inspect::commit_files(target, hash)?;
+    let value: Vec<Value> = found
+        .iter()
+        .map(|one| json!({ "path": one.path, "original": one.original, "status": one.status.name() }))
+        .collect();
+    let lines: Vec<String> = found.iter().map(|one| format!("{}  {}", one.status.letter(), one.path)).collect();
+    output.emit(&Value::Array(value), &lines);
+    Ok(())
+}
+
+fn status(output: Output, overview: &Overview) {
+    let changes: Vec<Value> = overview
+        .changes
+        .iter()
+        .map(|change| {
+            json!({ "path": change.path, "original": change.original,
+                    "staged": change.staged.map(Status::name), "unstaged": change.unstaged.map(Status::name) })
+        })
+        .collect();
+    let mut lines = vec![trf!("Branch: {branch}", branch = overview.branch)];
+    lines.extend(overview.changes.iter().map(|change| {
+        let letter = |status: Option<Status>| status.map_or(" ", Status::letter);
+        format!("{}{} {}", letter(change.staged), letter(change.unstaged), change.path)
+    }));
+    output.emit(&json!({ "branch": overview.branch, "changes": changes }), &lines);
+}
+
+fn log(output: Output, target: &Target, limit: usize) -> Outcome {
+    let found = inspect::log(target, limit)?;
+    let value: Vec<Value> = found
+        .iter()
+        .map(|one| {
+            json!({ "hash": one.hash, "author": one.author, "when": one.when, "refs": one.refs,
+                            "subject": one.subject })
+        })
+        .collect();
+    let lines: Vec<String> = found
+        .iter()
+        .map(|one| {
+            trf!(
+                "{short}  {subject}  ({author}, {when})",
+                short = one.short,
+                subject = one.subject,
+                author = one.author,
+                when = one.when
+            )
+        })
+        .collect();
+    output.emit(&Value::Array(value), &lines);
+    Ok(())
+}
+
+fn say(output: Output, message: String) {
+    output.emit(&json!({ "message": message }), &[message]);
+}
+
+pub fn run(context: &Context, output: Output, action: Git) -> Outcome {
+    match action {
+        Git::Status { dir } => status(output, &inspect::status(&target(dir)?)?),
+        Git::Diff { path, staged, dir } => print_diff(output, &inspect::diff(&target(dir)?, &path, staged)?),
+        Git::Stage { paths, dir } => inspect::stage(&target(dir)?, &paths)?,
+        Git::Unstage { paths, dir } => inspect::unstage(&target(dir)?, &paths)?,
+        Git::Commit { message, amend, dir } => {
+            let here = target(dir)?;
+            let printed = if amend { repository::amend(&here, &message)? } else { inspect::commit(&here, &message)? };
+            output.emit(&json!({ "output": printed }), &[printed.trim_end().to_owned()]);
+        }
+        Git::Push { dir } => say(output, remote::push(&target(dir)?)?),
+        Git::Pull { resume: true, dir, .. } => say(output, remote::resume(&target(dir)?)?),
+        Git::Pull { abort: true, dir, .. } => say(output, remote::abort(&target(dir)?)?),
+        Git::Pull { dir, .. } => say(output, remote::pull(&target(dir)?)?),
+        Git::Fetch { dir } => say(output, remote::fetch(&target(dir)?)?),
+        Git::Branch(action) => local::branch(output, action)?,
+        Git::Stash(action) => local::stash(output, action)?,
+        Git::Discard { paths, yes, dir, .. } => local::discard(context, output, &target(dir)?, &paths, yes)?,
+        Git::Undo { dir } => say(output, repository::undo(&target(dir)?)?),
+        Git::Revert { hash, dir } => say(output, repository::revert(&target(dir)?, &hash)?),
+        Git::Log { limit, dir } => log(output, &target(dir)?, limit)?,
+        Git::Show { hash, file, dir } => show(output, &target(dir)?, &hash, file.as_deref())?,
+        Git::Files { hash, dir } => commit_files(output, &target(dir)?, &hash)?,
+        Git::Tracking { dir } => tracking(output, dir)?,
+        Git::Remote { open, dir } => {
+            let url = inspect::remote(&target(dir)?)?;
+            if open {
+                inspect::open_url(&url)?;
+            }
+            output.emit(&json!({ "url": url }), slice::from_ref(&url));
+        }
+        Git::Message { dir } => {
+            let message = inspect::message(context, &target(dir)?)?;
+            output.emit(&json!({ "message": message }), slice::from_ref(&message));
+        }
+    }
+    Ok(())
+}

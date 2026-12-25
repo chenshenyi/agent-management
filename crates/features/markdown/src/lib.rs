@@ -1,11 +1,13 @@
 //! 把 markdown 切成一塊一塊，畫面各用各的樣子排。行內樣式（粗體、連結、清單符號）留在原文裡給畫面解析；
 //! 畫面解析不了的東西（標題、程式碼、表格、引用、分隔線）在這裡分出來。
 
+mod document;
 mod inline;
 
 use std::mem;
 use std::ops::Range;
 
+pub use document::{Part, document};
 pub use inline::{FILE_LINK, decorate, escape, location};
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 

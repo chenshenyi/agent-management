@@ -2,6 +2,7 @@
 
 pub mod files;
 pub mod git;
+pub mod outline;
 pub mod picture;
 pub mod relative;
 pub mod replace;

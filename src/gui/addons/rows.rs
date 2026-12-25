@@ -153,6 +153,7 @@ fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
                     .collect(),
             ),
             expanded: one.expanded.map_or(-1, i32::from),
+            leaf: one.leaf,
             selected: one.selected,
             strong: one.strong,
             buttons: list(one.buttons.into_iter().map(|item| action(item, false)).collect()),

@@ -83,7 +83,8 @@ component Line inherits Rectangle {
         }
     }
     layout := HorizontalLayout {
-        padding-left: 6px + min(root.entry.depth, 6) * Theme.indent;
+        // 樹狀裡的檔案沒有箭頭，補上那一格（11px 加間距），才會跟同一層的資料夾對齊
+        padding-left: 6px + min(root.entry.depth, 6) * Theme.indent + (root.entry.leaf ? 11px + self.spacing : 0px);
         // 捲軸疊在最右邊 7px，字與按鈕不放到它底下
         padding-right: 12px;
         spacing: 8px;

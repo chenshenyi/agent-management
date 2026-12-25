@@ -3,7 +3,7 @@
 use super::Action;
 use super::app::plugin::Plugin;
 use super::claude::Claude;
-use super::work::{forge::Hosted, inspect, jump::Find, quick::Quick, remark::Comment, workspace::Worktree};
+use super::work::{forge::Hosted, git::Git, inspect, jump::Find, quick::Quick, remark::Comment, workspace::Worktree};
 use crate::actions::claude;
 use crate::actions::plugins::host;
 use crate::actions::remark::ai;
@@ -13,7 +13,7 @@ use am_forge::Forge;
 /// 要用到的 plugin；空的是核心命令，一直都能用
 pub fn owners(action: &Action) -> Vec<&'static str> {
     let owner = match action {
-        Action::Git(inspect::Git::Message { .. }) => return vec!["git", "ai-commit"],
+        Action::Git(Git::Message { .. }) => return vec!["git", "ai-commit"],
         Action::Talk(talk) => return talk.owner().into_iter().collect(),
         Action::Plugin(Plugin::Scan(_)) => "highlight",
         Action::Show(args) if args.conversation() => "turns",

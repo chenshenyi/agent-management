@@ -22,3 +22,8 @@ pub fn time_of_day(seconds: i64) -> String {
 pub fn stamp(seconds: i64) -> String {
     local(seconds, "%H:%M:%S")
 }
+
+/// 可以放進檔名的日期與時間
+pub fn for_name(seconds: i64) -> String {
+    local(seconds, "%Y-%m-%d %H.%M.%S")
+}

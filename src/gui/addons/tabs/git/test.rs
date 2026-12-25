@@ -1,12 +1,12 @@
 //! Git 分頁 plugin 的測試。
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
-use am_plugin::{Method, Plugin, Query, Response};
+use am_plugin::{Method, Plugin, Query, Response, TabRow};
 
 use super::Git;
 use crate::actions::Context;
@@ -53,7 +53,8 @@ fn everything_the_old_git_tab_did_still_works() {
     // 分區、狀態色、每個檔案與整區都有暫存按鈕；沒有訊息不能 commit
     let first = ask(&mut plugin, &directory, None, None, None);
     assert_eq!(ids(&first), ["h:unstaged", "f:unstaged:a.txt", "f:unstaged:src/new.rs"]);
-    assert_eq!((first.lower[0].id.as_str(), first.split), ("h:history", 55));
+    let lower: Vec<&str> = first.lower.iter().map(|row| row.id.as_str()).collect();
+    assert_eq!((&lower[..2], first.split), (["h:branches", "h:history"].as_slice(), 55));
     assert_eq!(first.rows[1].tone, "git-modified");
     assert_eq!(first.rows[2].tone, "git-untracked");
     assert_eq!(first.rows[0].buttons[0].id, "stage");
@@ -177,4 +178,130 @@ fn pushing_and_pulling_run_in_the_background() {
     assert_eq!(asked.confirm.map(|one| one.action), Some("abort".to_owned()));
     let back = settle(&mut plugin, "abort");
     assert_eq!((back.commands.len(), ids(&back)), (2, Vec::new()));
+}
+
+/// 做完背景的事再回來
+fn finish(plugin: &mut Git, directory: &Path, (action, item, input): (&str, &str, &str)) -> Response {
+    let item = Some(item).filter(|one| !one.is_empty());
+    let mut found = ask(plugin, directory, Some(action), item, Some(input));
+    for _ in 0..400 {
+        if !found.pending {
+            break;
+        }
+        thread::sleep(Duration::from_millis(25));
+        found = ask(plugin, directory, None, None, None);
+    }
+    assert!(!found.pending);
+    found
+}
+
+fn repository(root: &Path) -> PathBuf {
+    let directory = root.join("repo");
+    fs::create_dir_all(directory.join("src")).unwrap();
+    let directory = fs::canonicalize(directory).unwrap();
+    git(&directory, &["init", "-q", "-b", "main"]);
+    git(&directory, &["config", "user.name", "t"]);
+    git(&directory, &["config", "user.email", "t@example.com"]);
+    git(&directory, &["config", "commit.gpgsign", "false"]);
+    fs::write(directory.join("a.txt"), "one").unwrap();
+    git(&directory, &["add", "."]);
+    git(&directory, &["commit", "-qm", "start"]);
+    directory
+}
+
+fn row<'found>(found: &'found Response, text: &str) -> &'found TabRow {
+    found.lower.iter().chain(&found.rows).find(|one| one.text == text).unwrap()
+}
+
+/// 分支與收起來的改動平常收著；新增、切換、收起來、放回來、刪除
+#[test]
+fn branches_and_stashes_are_managed_from_the_tab() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = repository(root.path());
+    let mut plugin = Git::new(Context::at(root.path()));
+    let first = ask(&mut plugin, &directory, None, None, None);
+    let headers: Vec<_> = first.lower.iter().take(2).map(|one| (one.id.as_str(), one.expanded)).collect();
+    assert_eq!(headers, [("h:branches", Some(false)), ("h:history", Some(true))]);
+    let opened = ask(&mut plugin, &directory, None, Some("h:branches"), None);
+    assert_eq!((opened.lower[1].text.as_str(), opened.lower[1].tone.as_str()), ("main", "accent"));
+
+    let named = ask(&mut plugin, &directory, Some("new-branch"), None, None).prompt.unwrap();
+    assert_eq!(named.action, "create");
+    let made = finish(&mut plugin, &directory, (&named.action, &named.item, "work"));
+    assert!(made.lines.iter().any(|line| line == "Created work and switched to it"), "{:?}", made.lines);
+    assert!(made.lines[0].contains("work") && row(&made, "work").menu.iter().all(|one| one.id != "delete-branch"));
+
+    // 收起來：未追蹤的也帶走；放回來之後那一份就不在清單裡
+    fs::write(directory.join("new.txt"), "new").unwrap();
+    let asked = ask(&mut plugin, &directory, Some("ask-stash"), None, None).prompt.unwrap();
+    let stashed = finish(&mut plugin, &directory, (&asked.action, &asked.item, &asked.value));
+    assert!(stashed.rows.is_empty() && !directory.join("new.txt").exists());
+    let list = finish(&mut plugin, &directory, ("open:stashes", "", ""));
+    let stash = list.lower.iter().find(|one| one.id.starts_with("s:")).unwrap();
+    assert!(stash.text.contains("Work in progress"));
+    let stash = stash.id.clone();
+    assert!(ask(&mut plugin, &directory, None, Some(&stash), None).show.is_some());
+    let back = finish(&mut plugin, &directory, ("pop", &stash, ""));
+    assert!(directory.join("new.txt").exists() && back.lower.iter().all(|one| one.id != "h:stashes"));
+
+    // 從清單挑、從那一列切換是同一件事；刪除先問，沒合併的有警告
+    git(&directory, &["add", "."]);
+    git(&directory, &["commit", "-qm", "new"]);
+    let choose = ask(&mut plugin, &directory, Some("switch-to"), None, None).choose.unwrap();
+    assert_eq!(choose.options.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["main"]);
+    finish(&mut plugin, &directory, (&choose.action, "", "main"));
+    let delete = ask(&mut plugin, &directory, Some("delete-branch"), Some("b:work"), None).confirm.unwrap();
+    assert!(delete.warning.contains("not been merged"));
+    let merged = finish(&mut plugin, &directory, ("merge", "b:work", ""));
+    assert!(merged.lines.iter().any(|line| line == "Merged work into main"), "{:?}", merged.lines);
+    let calm = ask(&mut plugin, &directory, Some("delete-branch"), Some("b:work"), None).confirm.unwrap();
+    assert_eq!(calm.warning, "");
+    let deleted = finish(&mut plugin, &directory, (&calm.action, &calm.item, ""));
+    assert!(deleted.lower.iter().all(|one| one.id != "b:work"));
+}
+
+/// 收回、修改最後一個 commit；相反的 commit；捨棄只列還沒暫存的
+#[test]
+fn commits_can_be_taken_back_and_changes_discarded() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = repository(root.path());
+    fs::write(directory.join("a.txt"), "two").unwrap();
+    git(&directory, &["commit", "-qam", "second"]);
+    let mut plugin = Git::new(Context::at(root.path()));
+    let undo = ask(&mut plugin, &directory, Some("undo"), None, None).confirm.unwrap();
+    let undone = ask(&mut plugin, &directory, Some(&undo.action), None, None);
+    assert!(undone.fields[0].replace && undone.fields[0].value == "second" && undone.reload);
+    assert_eq!(ids(&undone), ["h:staged", "f:staged:a.txt"]);
+    // 併進前一個 commit，訊息換成框裡的
+    ask(&mut plugin, &directory, Some("set:message"), None, Some("both"));
+    let amend = ask(&mut plugin, &directory, Some("amend"), None, None).confirm.unwrap();
+    assert!(amend.text.contains("the one you typed"));
+    let amended = ask(&mut plugin, &directory, Some(&amend.action), None, None);
+    assert!(amended.message.is_empty() && amended.fields[0].value.is_empty(), "{}", amended.message);
+    let subjects = |found: &Response| -> Vec<String> {
+        found.lower.iter().filter(|one| one.id.starts_with("c:")).map(|one| one.text.clone()).collect()
+    };
+    assert_eq!(subjects(&amended), ["both"]);
+
+    fs::write(directory.join("b.txt"), "b").unwrap();
+    git(&directory, &["add", "."]);
+    git(&directory, &["commit", "-qm", "third"]);
+    let listed = ask(&mut plugin, &directory, None, None, None);
+    let third = row(&listed, "third").id.clone();
+    let reverted = finish(&mut plugin, &directory, ("revert", &third, ""));
+    assert!(!directory.join("b.txt").exists() && subjects(&reverted)[0].starts_with("Revert"));
+
+    fs::write(directory.join("a.txt"), "staged").unwrap();
+    git(&directory, &["add", "."]);
+    fs::write(directory.join("a.txt"), "later").unwrap();
+    fs::write(directory.join("src/c.txt"), "c").unwrap();
+    let changed = ask(&mut plugin, &directory, None, None, None);
+    let offers = |id: &str| {
+        let one = changed.rows.iter().find(|one| one.id == id).unwrap();
+        one.menu.iter().any(|action| action.id == "discard")
+    };
+    assert!(offers("h:unstaged") && offers("f:unstaged:a.txt") && !offers("h:staged") && !offers("f:staged:a.txt"));
+    let all = ask(&mut plugin, &directory, Some("discard"), Some("h:unstaged"), None).confirm.unwrap();
+    assert!(all.text.contains("2 files") && all.text.contains("src/c.txt"));
+    assert_eq!(fs::read_to_string(directory.join("a.txt")).unwrap(), "later", "nothing happens before confirming");
 }

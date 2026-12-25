@@ -35,7 +35,7 @@ use am_core::trf;
 use app::{heavy, language, panel, plugin, probe, settings, system, theme, usage};
 use output::Output;
 use owner::owners;
-use work::{approval, device, fileops, forge, inspect, jump, quick, remark, session, todo, waiting, workspace};
+use work::{approval, device, fileops, forge, git, inspect, jump, quick, remark, session, todo, waiting, workspace};
 
 #[derive(Debug, Parser)]
 #[command(name = "agent-management", version, about = "Manage Claude Code agent sessions and worktrees")]
@@ -186,7 +186,7 @@ enum Action {
     Find(jump::Find),
     /// Status, diffs, staging and commits
     #[command(subcommand)]
-    Git(inspect::Git),
+    Git(git::Git),
     /// View and change settings
     Config {
         /// View and change the settings of a folder (global when omitted)
@@ -321,7 +321,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Forge(action) => forge::hosted(context, output, action),
         Action::Look(action) => inspect::look(output, action),
         Action::Find(action) => jump::run(context, output, action),
-        Action::Git(action) => inspect::git(context, output, action),
+        Action::Git(action) => git::run(context, output, action),
         Action::Config { dir, action } => settings::config(context, output, action, dir.as_deref()),
         Action::Usage { days } => usage::show(context, output, days),
         Action::System { activity_monitor } => system::show(output, activity_monitor),
