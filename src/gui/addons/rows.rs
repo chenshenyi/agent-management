@@ -9,10 +9,10 @@ use slint::{Image, Model as _, ModelRc, SharedString};
 
 use super::super::main::view::{list, sync};
 use super::super::ui::{
-    ExternalAction, ExternalColumn, ExternalField, ExternalRow, ExternalSegment, FilterGroup, FilterOption, Inspector,
-    MenuChoice,
+    ExternalAction, ExternalColumn, ExternalField, ExternalGraph, ExternalGraphLine, ExternalRow, ExternalSegment,
+    FilterGroup, FilterOption, Inspector, MenuChoice,
 };
-use am_plugin::Response;
+use am_plugin::{GraphHalf, Response};
 
 /// 列的右鍵選單項目：有分組標題的是可以勾的（目前選中的有勾）
 pub fn action(one: am_plugin::Action, grouped: bool) -> ExternalAction {
@@ -23,6 +23,7 @@ pub fn action(one: am_plugin::Action, grouped: bool) -> ExternalAction {
         icon: one.icon.into(),
         disabled: one.disabled,
         checked: one.checked,
+        switch: one.switch,
         heading: heading.into(),
     }
 }
@@ -45,10 +46,48 @@ fn same_row(old: &ExternalRow, new: &ExternalRow) -> bool {
         && old.selected == new.selected
         && old.strong == new.strong
         && old.drag == new.drag
+        && same_graph(&old.graph, &new.graph)
         && same_card(old, new)
         && same_list(&old.menu, &new.menu)
         && same_list(&old.buttons, &new.buttons)
         && same_list(&old.segments, &new.segments)
+}
+
+fn same_graph(old: &ExternalGraph, new: &ExternalGraph) -> bool {
+    old.columns == new.columns
+        && old.node == new.node
+        && old.color == new.color
+        && old.merge == new.merge
+        && same_list(&old.lines, &new.lines)
+        && same_list(&old.labels, &new.labels)
+}
+
+/// 沒有線圖的列是預設值（`columns` 是 0）
+fn graph_of(graph: Option<am_plugin::Graph>) -> ExternalGraph {
+    let Some(graph) = graph else {
+        return ExternalGraph { node: -1, ..ExternalGraph::default() };
+    };
+    let small = |value: u32| i32::try_from(value).unwrap_or(i32::MAX);
+    let lines = graph.lines.iter().map(|one| ExternalGraphLine {
+        from: small(one.from),
+        to: small(one.to),
+        color: small(one.color),
+        half: match one.half {
+            GraphHalf::Upper => 0,
+            GraphHalf::Lower => 1,
+            GraphHalf::Through => 2,
+        },
+    });
+    let lines = list(lines.collect());
+    let labels = graph.labels.into_iter().map(|one| ExternalSegment { text: one.text.into(), style: one.style.into() });
+    ExternalGraph {
+        columns: small(graph.columns),
+        node: graph.node.map_or(-1, |(column, _)| small(column)),
+        color: graph.node.map_or(0, |(_, color)| small(color)),
+        merge: graph.merge,
+        lines,
+        labels: list(labels.collect()),
+    }
 }
 
 fn same_card(old: &ExternalRow, new: &ExternalRow) -> bool {
@@ -158,6 +197,7 @@ fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
             strong: one.strong,
             buttons: list(one.buttons.into_iter().map(|item| action(item, false)).collect()),
             drag: one.drag,
+            graph: graph_of(one.graph),
             card: one.card,
             images: list(one.images.iter().map(|one| picture(one)).collect()),
             aside: list(one.aside.into_iter().map(|item| action(item, false)).collect()),

@@ -1,4 +1,4 @@
-//! `git branch`、`git stash`、`git discard`。
+//! `git branch`、`git stash`、`git discard` 與 `git log --all`。
 
 use std::path::PathBuf;
 
@@ -6,7 +6,7 @@ use clap::Subcommand;
 use serde_json::{Value, json};
 
 use super::super::inspect::target;
-use super::say;
+use super::{commit_line, say};
 use crate::actions::Context;
 use crate::actions::inspect::Target;
 use crate::actions::worktree::{discard, repository};
@@ -14,6 +14,7 @@ use crate::cli::output::Output;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_explorer::git::changes::Status;
+use am_explorer::git::graph::{Kind, Label, Row};
 use am_git::{Track, branches, stash};
 
 #[derive(Debug, Subcommand)]
@@ -180,4 +181,59 @@ pub(super) fn discard(context: &Context, output: Output, target: &Target, paths:
         files.iter().map(|one| format!("{} {}", one.unstaged.map_or("", Status::letter), one.path)).collect();
     output.emit(&Value::Array(value), &lines);
     Err(Problem::Refused(tr("Nothing discarded yet; add --yes to discard these").to_owned()))
+}
+
+const fn kind_name(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Here => "current_worktree",
+        Kind::Worktree => "worktree",
+        Kind::Branch => "branch",
+        Kind::Remote => "remote",
+    }
+}
+
+/// 文字版的線圖：`*` 是這個 commit 那一條，`|` 是穿過去的
+fn lanes(row: &Row, width: usize) -> String {
+    let passing = |index| row.edges.iter().any(|one| one.from == index || one.to == index);
+    (0..width)
+        .map(|index| {
+            if index == row.column {
+                "* "
+            } else if passing(index) {
+                "| "
+            } else {
+                "  "
+            }
+        })
+        .collect()
+}
+
+fn marks(labels: &[Label]) -> String {
+    let texts: Vec<String> = labels.iter().map(Label::text).collect();
+    if texts.is_empty() { String::new() } else { format!("({}) ", texts.join(", ")) }
+}
+
+pub(super) fn graph(output: Output, target: &Target, limit: usize) -> Outcome {
+    let found = repository::graph(target, limit)?;
+    let width = found.rows.iter().map(Row::width).max().unwrap_or_default();
+    let each = || found.commits.iter().zip(&found.rows).zip(&found.labels);
+    let value: Vec<Value> = each()
+        .map(|((commit, row), labels)| {
+            let labels: Vec<Value> = labels
+                .iter()
+                .map(|one| json!({ "kind": kind_name(one.kind), "branch": one.branch, "folder": one.folder }))
+                .collect();
+            json!({ "hash": commit.hash, "parents": commit.parents, "author": commit.author, "when": commit.when,
+                    "subject": commit.subject, "column": row.column, "labels": labels,
+                    "in_current_branch": found.current.contains(&commit.hash) })
+        })
+        .collect();
+    let lines: Vec<String> = each()
+        .map(|((commit, row), labels)| {
+            let about = commit_line(&commit.short, &commit.subject, &commit.author, &commit.when);
+            format!("{}{}{about}", lanes(row, width), marks(labels))
+        })
+        .collect();
+    output.emit(&Value::Array(value), &lines);
+    Ok(())
 }

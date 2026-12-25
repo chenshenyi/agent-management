@@ -2,6 +2,7 @@
 
 pub mod blame;
 pub mod changes;
+pub mod graph;
 pub mod history;
 pub mod prompt;
 pub mod staging;

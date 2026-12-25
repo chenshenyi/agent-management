@@ -24,21 +24,6 @@ pub enum ListStyle {
     Tree,
 }
 
-/// Git 分頁的區塊
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
-#[serde(rename_all = "snake_case")]
-pub enum GitSection {
-    #[value(help = tr("The whole upper half"))]
-    Changes,
-    History,
-    #[value(help = tr("The three groups in the list of changes"))]
-    Conflicts,
-    Staged,
-    Unstaged,
-    Branches,
-    Stashes,
-}
-
 /// 表格的哪些列、怎麼排
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Args)]
 pub struct RowView {

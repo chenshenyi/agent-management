@@ -4,7 +4,7 @@
 
 mod comments;
 mod conversation;
-mod find;
+pub(super) mod find;
 mod locale;
 mod menus;
 mod pane;

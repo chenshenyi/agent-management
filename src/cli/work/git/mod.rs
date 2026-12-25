@@ -123,6 +123,9 @@ pub enum Git {
     },
     /// Commit history
     Log {
+        /// Every local and remote branch with its graph, and where each worktree is
+        #[arg(long)]
+        all: bool,
         #[arg(short = 'n', long, default_value_t = 50)]
         limit: usize,
         #[arg(long)]
@@ -231,6 +234,10 @@ fn status(output: Output, overview: &Overview) {
     output.emit(&json!({ "branch": overview.branch, "changes": changes }), &lines);
 }
 
+fn commit_line(short: &str, subject: &str, author: &str, when: &str) -> String {
+    trf!("{short}  {subject}  ({author}, {when})", short, subject, author, when)
+}
+
 fn log(output: Output, target: &Target, limit: usize) -> Outcome {
     print_commits(output, &inspect::log(target, limit)?);
     Ok(())
@@ -244,18 +251,8 @@ fn print_commits(output: Output, found: &[Commit]) {
                             "subject": one.subject })
         })
         .collect();
-    let lines: Vec<String> = found
-        .iter()
-        .map(|one| {
-            trf!(
-                "{short}  {subject}  ({author}, {when})",
-                short = one.short,
-                subject = one.subject,
-                author = one.author,
-                when = one.when
-            )
-        })
-        .collect();
+    let lines: Vec<String> =
+        found.iter().map(|one| commit_line(&one.short, &one.subject, &one.author, &one.when)).collect();
     output.emit(&Value::Array(value), &lines);
 }
 
@@ -284,7 +281,8 @@ pub fn run(context: &Context, output: Output, action: Git) -> Outcome {
         Git::Discard { paths, yes, dir, .. } => local::discard(context, output, &target(dir)?, &paths, yes)?,
         Git::Undo { dir } => say(output, repository::undo(&target(dir)?)?),
         Git::Revert { hash, dir } => say(output, repository::revert(&target(dir)?, &hash)?),
-        Git::Log { limit, dir } => log(output, &target(dir)?, limit)?,
+        Git::Log { all: true, limit, dir } => local::graph(output, &target(dir)?, limit)?,
+        Git::Log { limit, dir, .. } => log(output, &target(dir)?, limit)?,
         Git::Blame { path, dir } => blame::lines(output, &target(dir)?, &path)?,
         Git::History { path, limit, dir } => blame::history(output, &target(dir)?, &path, limit)?,
         Git::Show { hash, file, dir } => show(output, &target(dir)?, &hash, file.as_deref())?,

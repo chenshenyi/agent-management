@@ -3,15 +3,13 @@
 use std::iter;
 use std::path::Path;
 
-use super::manage::{BRANCH, COMMIT, STASH};
-use super::{Git, SEPARATOR};
-use crate::actions::inspect::{self, Target};
-use crate::gui::addons::tabs::changes::listing::{Shape, list};
+use super::manage::{BRANCH, STASH};
+use super::{Git, history};
+use crate::actions::inspect::Target;
 use crate::gui::addons::tabs::status_tone;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
-use am_explorer::git::changes::Status;
 use am_explorer::git::staging::{Area, Row};
 use am_git::{Track, branches, stash};
 use am_plugin::{Action, TabRow};
@@ -86,7 +84,7 @@ fn discard(area: Area) -> Vec<Action> {
     if area == Area::Unstaged { vec![Action::new("discard", tr("Discard changes…"))] } else { Vec::new() }
 }
 
-fn header(id: &str, text: &str, open: bool) -> TabRow {
+pub(super) fn header(id: &str, text: &str, open: bool) -> TabRow {
     TabRow { id: format!("h:{id}"), text: text.to_owned(), expanded: Some(open), strong: true, ..TabRow::default() }
 }
 
@@ -98,7 +96,7 @@ pub(super) fn lower(git: &Git, target: &Target) -> Result<Vec<TabRow>, String> {
     if stash::any(top) {
         rows.extend(stash_rows(git, top).map_err(text)?);
     }
-    rows.extend(history(git, target)?);
+    rows.extend(history::rows(git, target));
     Ok(rows)
 }
 
@@ -167,57 +165,6 @@ fn stash_rows(git: &Git, top: &Path) -> Outcome<Vec<TabRow>> {
                 ..TabRow::default()
             }
         }));
-    }
-    Ok(rows)
-}
-
-fn history(git: &Git, target: &Target) -> Result<Vec<TabRow>, String> {
-    let open = !git.saved.closed.contains("history");
-    let mut rows = vec![header("history", tr("History"), open)];
-    if !open {
-        return Ok(rows);
-    }
-    let commits = inspect::log(target, git.limit).map_err(|problem| problem.to_string())?;
-    let more = commits.len() >= git.limit;
-    for commit in commits {
-        let shown = git.open_commit.as_deref() == Some(commit.hash.as_str());
-        let meta: Vec<&str> = [commit.short.as_str(), commit.author.as_str(), commit.when.as_str()]
-            .into_iter()
-            .filter(|part| !part.is_empty())
-            .collect();
-        let id = format!("{COMMIT}{}", commit.hash);
-        rows.push(TabRow {
-            text: commit.subject.clone(),
-            detail: meta.join(" · "),
-            expanded: Some(shown),
-            selected: git.selected == id,
-            menu: vec![
-                Action::new("copy", tr("Copy hash")),
-                Action::new("new-branch", tr("New branch from here…")),
-                Action::new("revert", tr("Revert this commit")),
-            ],
-            id,
-            ..TabRow::default()
-        });
-        if shown {
-            let files = inspect::commit_files(target, &commit.hash).map_err(|problem| problem.to_string())?;
-            let files: Vec<_> = files.into_iter().map(|file| (file.path, file.status)).collect();
-            let shape = Shape { tree: git.saved.tree, closed: &git.folders, depth: 1 };
-            let file = |path: &str, status: &Status| TabRow {
-                id: format!("cf:{}{SEPARATOR}{path}", commit.hash),
-                tone: status_tone(*status).to_owned(),
-                ..TabRow::default()
-            };
-            rows.extend(list(shape, &commit.hash, &files, file, |_| TabRow::default()));
-        }
-    }
-    if more {
-        rows.push(TabRow {
-            id: "more".to_owned(),
-            text: tr("Load more…").to_owned(),
-            tone: "muted".to_owned(),
-            ..TabRow::default()
-        });
     }
     Ok(rows)
 }

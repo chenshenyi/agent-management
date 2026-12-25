@@ -57,6 +57,8 @@ export struct ExternalAction {
     checked: bool,
     // 這一項是新一組的第一項時，這組的標題（右鍵選單不用）
     heading: string,
+    // 列尾的按鈕畫成寫著字的開關
+    switch: bool,
 }
 
 // 一列裡的一段字；style：空的一般、muted、match、removed、added
@@ -94,6 +96,25 @@ export struct ExternalField {
     columns: [ExternalColumn],
 }
 
+// 線圖裡的一段線；half：0 上緣到點、1 點到下緣、2 整列穿過
+export struct ExternalGraphLine {
+    from: int,
+    to: int,
+    color: int,
+    half: int,
+}
+
+// 線圖裡的一列；columns 是 0 的不是線圖的列
+export struct ExternalGraph {
+    columns: int,
+    // 點在第幾條；-1 沒有點
+    node: int,
+    color: int,
+    merge: bool,
+    lines: [ExternalGraphLine],
+    labels: [ExternalSegment],
+}
+
 export struct ExternalRow {
     id: string,
     text: string,
@@ -115,6 +136,7 @@ export struct ExternalRow {
     buttons: [ExternalAction],
     // 可以拖，每一列都是放開的目標
     drag: bool,
+    graph: ExternalGraph,
     // 畫成卡片（card.slint）；下面幾個只有卡片用
     card: bool,
     images: [image],

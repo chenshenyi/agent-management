@@ -7,7 +7,9 @@ use slint::ComponentHandle as _;
 use super::{refresh, viewer, with_window};
 use crate::gui::ui::{AppWindow, Inspector, QueuePick};
 use crate::gui::{Gui, addons};
-use crate::model::panel::{Display, DisplayItem, GitSection, LEFT_WIDTH, Layout, ListStyle, RIGHT_WIDTH, Side, Tab};
+use crate::model::panel::{
+    Display, DisplayItem, GitSection, HistoryScope, LEFT_WIDTH, Layout, ListStyle, RIGHT_WIDTH, Side, Tab,
+};
 
 /// 版面改了：存起來、補讀剛打開的分頁
 pub fn layout_changed(gui: &Gui) {
@@ -90,6 +92,15 @@ pub fn set_changes_view(gui: &Gui, view: ListStyle) {
 /// 「改動」分頁的檔案
 pub fn set_files_view(gui: &Gui, view: ListStyle) {
     set_view(gui, "snapshots", view);
+}
+
+/// Git 分頁的歷史列哪些 commit：記在 Git 分頁 plugin 那裡
+pub fn set_history_scope(gui: &Gui, scope: HistoryScope) {
+    let scope = match scope {
+        HistoryScope::Current => "history:current",
+        HistoryScope::All => "history:all",
+    };
+    addons::tab::act_builtin(gui, "git", scope);
 }
 
 /// 改動區佔的百分比：記在 Git 分頁 plugin 那裡

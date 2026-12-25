@@ -3,6 +3,7 @@
 //! 動作呼叫 `actions::inspect` 與 `actions::remote`（命令列同一組）。收合與樹狀存在 `state/git-tab.json`。
 
 mod buttons;
+mod history;
 mod manage;
 mod rows;
 #[cfg(test)]
@@ -46,6 +47,8 @@ pub(super) struct Saved {
     pub(super) opened: BTreeSet<String>,
     /// 改動區佔的百分比（0 是還沒調過，用預設）
     pub(super) split: u8,
+    /// 歷史列所有分支與線圖，不只目前分支
+    pub(super) all_branches: bool,
 }
 
 /// 做完一個動作之後畫面要跟著做的事
@@ -221,6 +224,10 @@ impl Git {
             let percent =
                 percent.parse::<u8>().map_err(|error| trf!("The percentage has to be a number: {error}", error))?;
             self.saved.split = percent.clamp(20, 80);
+        } else if let Some(all) = history::scope(action) {
+            self.saved.all_branches = all;
+            // 換了看法就要看得到
+            self.fold("history", true);
         } else if let Some(name) = action.strip_prefix("open:") {
             self.fold(name, true);
         } else if let Some(name) = action.strip_prefix("close:") {

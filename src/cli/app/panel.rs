@@ -11,7 +11,8 @@ use crate::actions::inspect::Target;
 use crate::actions::plugins as installer;
 use crate::actions::worktree::blame;
 use crate::model::panel::{
-    Command, DisplayItem, Fold, GitSection, JumpTo, ListStyle, Panel, Side, Tab, TabRow, TabSpot, TableView,
+    Command, DisplayItem, Fold, GitSection, HistoryScope, JumpTo, ListStyle, Panel, Side, Tab, TabRow, TabSpot,
+    TableView,
 };
 use crate::model::plugins;
 use crate::model::settings::page_ids;
@@ -119,6 +120,8 @@ pub enum Ui {
     ChangesView { view: ListStyle },
     /// List the files of a turn or an MR in the Changes tab one after another, or as a tree
     FilesView { view: ListStyle },
+    /// Which commits the history of the Git tab lists
+    History { scope: HistoryScope },
     /// Expand or collapse a section of the Git tab
     Section {
         section: GitSection,
@@ -293,6 +296,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::SearchView { view } => Command::SearchView { view },
         Ui::ChangesView { view } => Command::ChangesView { view },
         Ui::FilesView { view } => Command::FilesView { view },
+        Ui::History { scope } => Command::History { scope },
         Ui::Split { percent } => Command::Split { percent },
         Ui::Section { section, collapse } => Command::Section { section, open: !collapse },
         Ui::Queue { collapse } => Command::Queue(Fold { open: !collapse }),

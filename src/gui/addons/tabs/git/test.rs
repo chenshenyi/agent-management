@@ -11,7 +11,7 @@ use am_plugin::{Method, Plugin, Query, Response, TabRow};
 use super::Git;
 use crate::actions::Context;
 
-fn git(directory: &Path, arguments: &[&str]) {
+pub(super) fn git(directory: &Path, arguments: &[&str]) {
     let status = Command::new("git")
         .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
         .args(arguments)
@@ -21,7 +21,13 @@ fn git(directory: &Path, arguments: &[&str]) {
     assert!(status.success(), "{arguments:?}");
 }
 
-fn ask(plugin: &mut Git, directory: &Path, action: Option<&str>, item: Option<&str>, input: Option<&str>) -> Response {
+pub(super) fn ask(
+    plugin: &mut Git,
+    directory: &Path,
+    action: Option<&str>,
+    item: Option<&str>,
+    input: Option<&str>,
+) -> Response {
     let query = Query {
         directory: Some(directory.to_path_buf()),
         action: action.map(str::to_owned),

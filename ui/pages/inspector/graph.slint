@@ -1,0 +1,189 @@
+// 分支線圖裡的一列：左邊是穿過這一列的線與 commit 的點，右邊是分支與 worktree 的標籤、標題（一行）與作者、時間。
+// 展開的 commit 動到的檔案、載入更多也是這種列（沒有點，線直直穿過）
+
+import { Inspector, ExternalGraphLine, ExternalRow } from "state.slint";
+import { Theme } from "../../theme.slint";
+import { Icon } from "../../controls/button.slint";
+import { PathText } from "../../controls/path.slint";
+
+global Lanes {
+    // 線很多時擠在一起，字才有地方放
+    public pure function step(columns: int) -> length {
+        return min(12px, 84px / max(1, columns));
+    }
+    public pure function x(column: int, columns: int) -> length {
+        return 6px + (column + 0.5) * self.step(columns);
+    }
+    public pure function color(index: int) -> color {
+        return Math.mod(index, 6) == 0 ? Theme.accent
+            : Math.mod(index, 6) == 1 ? Theme.success
+            : Math.mod(index, 6) == 2 ? Theme.warning
+            : Math.mod(index, 6) == 3 ? Theme.icon-repository
+            : Math.mod(index, 6) == 4 ? Theme.icon-worktree
+            : Theme.danger;
+    }
+}
+
+// 一段線：直的，或從一條彎到另一條
+component Stroke inherits Path {
+    in property <ExternalGraphLine> line;
+    in property <int> columns;
+    // 點的高度
+    in property <length> middle;
+    // 要畫滿的範圍。Path 會把內容往內縮半個線寬，所以元件四邊各多半個線寬，上下兩列的線才接得起來
+    in property <length> span-x;
+    in property <length> span-y;
+    private property <float> top: root.line.half == 1 ? root.middle / 1px : 0;
+    private property <float> bottom: root.line.half == 0 ? root.middle / 1px : root.span-y / 1px;
+    private property <float> start: Lanes.x(root.line.from, root.columns) / 1px;
+    private property <float> end: Lanes.x(root.line.to, root.columns) / 1px;
+    x: -self.stroke-width / 2;
+    y: -self.stroke-width / 2;
+    width: root.span-x + self.stroke-width;
+    height: root.span-y + self.stroke-width;
+    // 座標就是像素，不讓它照畫出來的範圍縮放
+    viewbox-width: root.span-x / 1px;
+    viewbox-height: root.span-y / 1px;
+    stroke: Lanes.color(root.line.color);
+    stroke-width: 1.5px;
+    fill: transparent;
+    MoveTo {
+        x: root.start;
+        y: root.top;
+    }
+    CubicTo {
+        control-1-x: root.start;
+        control-1-y: (root.top + root.bottom) / 2;
+        control-2-x: root.end;
+        control-2-y: (root.top + root.bottom) / 2;
+        x: root.end;
+        y: root.bottom;
+    }
+}
+
+component Tag inherits Rectangle {
+    in property <string> text;
+    in property <string> style;
+    private property <bool> worktree: root.style == "here" || root.style == "worktree";
+    private property <color> ink: root.style == "here" ? Theme.accent
+        : root.style == "worktree" ? Theme.icon-worktree
+        : root.style == "remote" ? Theme.secondary
+        : Theme.text;
+    height: 16px;
+    border-radius: self.height / 2;
+    border-width: 1px;
+    border-color: root.style == "here" ? Theme.accent : Theme.border;
+    background: root.style == "here" ? Theme.accent-soft : transparent;
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 3px;
+        if root.worktree: Icon {
+            icon: @image-url("../../icons/worktree.svg");
+            tint: root.ink;
+            size: 11px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.text;
+            color: root.ink;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+export component GraphRow inherits Rectangle {
+    in property <ExternalRow> entry;
+    private property <int> columns: root.entry.graph.columns;
+    private property <bool> commit: root.entry.graph.node >= 0;
+    private property <length> left: Lanes.x(root.columns, root.columns) + 2px;
+    private property <length> tags: root.entry.graph.labels.length * 18px;
+    // 點對齊標題那一行
+    private property <length> middle: root.tags + 12px;
+    height: root.commit ? root.tags + 40px : 24px;
+    border-radius: Theme.radius-small;
+    background: root.entry.selected ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.entry.text;
+    accessible-action-default => { Inspector.external-pick(root.entry.id); }
+    touch := TouchArea {
+        clicked => { Inspector.external-pick(root.entry.id); }
+    }
+    if root.entry.menu.length > 0: ContextMenuArea {
+        Menu {
+            for action in root.entry.menu: MenuItem {
+                title: action.title;
+                activated => { Inspector.external-act(root.entry.id, action.id); }
+            }
+        }
+    }
+    for line in root.entry.graph.lines: Stroke {
+        span-x: root.left;
+        span-y: root.height;
+        line: line;
+        columns: root.columns;
+        middle: root.middle;
+    }
+    if root.commit: Rectangle {
+        x: Lanes.x(root.entry.graph.node, root.columns) - self.width / 2;
+        y: root.middle - self.height / 2;
+        // 線很多時點也要看得到，合併的點還是空心的
+        width: max(6px, min(8px, Lanes.step(root.columns)));
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: min(2px, self.width / 4);
+        border-color: Lanes.color(root.entry.graph.color);
+        background: root.entry.graph.merge ? Theme.inspector : self.border-color;
+    }
+    for tag[index] in root.entry.graph.labels: Tag {
+        x: root.left;
+        y: index * 18px + 3px;
+        width: min(self.preferred-width, root.width - self.x - 12px);
+        text: tag.text;
+        style: tag.style;
+    }
+    HorizontalLayout {
+        // 樹狀裡的檔案沒有箭頭，補上那一格才會跟同一層的資料夾對齊
+        x: root.left + min(root.entry.depth, 6) * Theme.indent + (root.entry.leaf ? 11px + self.spacing : 0px);
+        y: root.commit ? root.tags + 3px : 3px;
+        // 捲軸疊在最右邊
+        width: max(0px, root.width - self.x - 12px);
+        height: 18px;
+        spacing: 6px;
+        if root.entry.expanded >= 0 && !root.commit: Icon {
+            icon: root.entry.expanded == 1 ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
+            tint: Theme.tertiary;
+            size: 11px;
+            y: (parent.height - self.height) / 2;
+        }
+        // 檔案放不下時省略前面的資料夾，留著檔名
+        if !root.commit: PathText {
+            text: root.entry.text;
+            tint: root.entry.tone == "" ? Theme.text : Theme.tone(root.entry.tone);
+            font-size: Theme.font-body;
+            y: (parent.height - self.height) / 2;
+        }
+        if root.commit: Text {
+            text: root.entry.text;
+            color: root.entry.tone == "" ? Theme.text : Theme.tone(root.entry.tone);
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            overflow: elide;
+        }
+    }
+    if root.commit: Text {
+        x: root.left;
+        y: root.tags + 21px;
+        width: max(0px, root.width - self.x - 12px);
+        height: 16px;
+        text: root.entry.detail;
+        color: Theme.tertiary;
+        font-size: Theme.font-small;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}

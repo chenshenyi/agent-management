@@ -68,7 +68,7 @@ extension 的結構另見 [extensions.md](extensions.md)；MR review 與模擬�
 | 3 | `apply --cached` | 只暫存部分區塊 | diff 畫面每塊一個按鈕 | — |
 | 3 | `branch -m` | 改名分支 | 分支右鍵 | — |
 | 3 | `worktree prune｜repair｜lock｜move` | 清掉失效的、搬移 | repo 右鍵 | — |
-| 3 | `log --graph`、`log -- <檔案>`、`blame` | 線圖、檔案歷史 | 歷史區、檔案畫面 | blame 適合放進 editor extension |
+| 3 | `log -- <檔案>`、`blame` | 檔案歷史 | 歷史區、檔案畫面 | blame 適合放進 editor extension |
 | 4 | `cherry-pick`、`reset --hard`、`tag` | 改寫與標記 | 歷史列右鍵 | `reset --hard` 先存快照 |
 
 `stash` 堆疊由 repo 的所有 worktree 共用，所以放回與丟掉一律用那一份的 hash 指定，不用「最上面那個」；本程式自己要暫放東西時用快照 ref，不用 stash。

@@ -27,8 +27,8 @@ use crate::model::review::Version;
 use crate::model::session::Mode;
 pub use folder::{copy_folder_path, open_folder, open_terminal};
 pub use layout::{
-    layout_changed, set_changes_view, set_display, set_files_view, set_search_view, set_section, set_sidebar,
-    set_split, set_tab, set_width, set_wrap,
+    layout_changed, set_changes_view, set_display, set_files_view, set_history_scope, set_search_view, set_section,
+    set_sidebar, set_split, set_tab, set_width, set_wrap,
 };
 pub use past::forget as forget_past;
 pub use viewer::comments::{fold as fold_comments, show_in as show_comment};

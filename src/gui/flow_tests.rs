@@ -11,6 +11,7 @@ use i_slint_backend_testing::init_no_event_loop;
 use slint::{ComponentHandle as _, Model as _};
 use tempfile::TempDir;
 
+use super::layout_tests::find::press;
 use super::start::{bind, build};
 use super::ui::{AppWindow, DialogKind, Dialogs, Inspector, Preview};
 use super::{Gui, addons, inspector, tick};
@@ -192,6 +193,29 @@ fn a_diff_of_several_files_can_show_one_at_a_time() {
     assert_eq!(stage.lines().iter().filter(|one| *one == "new").count(), 1);
     inspector::set_single(&stage.gui, false);
     assert_eq!(stage.lines().iter().filter(|one| *one == "new").count(), 2);
+}
+
+/// 歷史標題上的開關換成所有分支；點線圖裡別的分支的 commit 就看它的改動
+#[test]
+fn the_graph_of_all_branches_opens_commits() {
+    let stage = Stage::new();
+    let folder = stage.repository("shop");
+    git(&folder, &["checkout", "-qb", "side"]);
+    fs::write(folder.join("b.txt"), "aside\n").unwrap();
+    git(&folder, &["add", "."]);
+    git(&folder, &["commit", "-qm", "on the side"]);
+    git(&folder, &["checkout", "-q", "-"]);
+    stage.open(&folder, "git");
+    let listed = || stage.page().get_external_lower().iter().any(|row| row.text == "on the side");
+    assert!(!listed());
+    press(&stage.window, "All branches");
+    stage.settled();
+    assert!(listed());
+    press(&stage.window, "on the side");
+    stage.wait("the commit", |stage| stage.lines().contains(&"aside".to_owned()));
+    press(&stage.window, "All branches");
+    stage.settled();
+    assert!(!listed());
 }
 
 #[test]

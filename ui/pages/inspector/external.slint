@@ -2,41 +2,16 @@
 // 內建的待辦與市集安裝的 plugin 共用；內容全部由 plugin 交出，這裡只畫
 
 import { ListView } from "std-widgets.slint";
-import { Inspector, ExternalField, ExternalRow } from "state.slint";
+import { Inspector, ExternalRow } from "state.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton, MoreButton, Spinner, ToggleChip } from "../../controls/button.slint";
-import { Check, CheckMark } from "../../controls/check.slint";
-import { Caption, TextArea, TextField } from "../../controls/field.slint";
+import { CheckMark } from "../../controls/check.slint";
+import { Caption, TextField } from "../../controls/field.slint";
 import { FilterTags } from "../../controls/filter/tags.slint";
 import { EntryCard } from "card.slint";
 import { FileKind } from "../../controls/files/kind.slint";
-
-// plugin 交的圖示名稱對到圖檔
-global Icons {
-    public pure function of(name: string) -> image {
-        return name == "replace" ? @image-url("../../icons/replace.svg")
-            : name == "list" ? @image-url("../../icons/list.svg")
-            : name == "tree" ? @image-url("../../icons/tree.svg")
-            : name == "play" ? @image-url("../../icons/play.svg")
-            : name == "plus" ? @image-url("../../icons/plus.svg")
-            : name == "refresh" ? @image-url("../../icons/refresh.svg")
-            : name == "close" ? @image-url("../../icons/close.svg")
-            : name == "search" ? @image-url("../../icons/search.svg")
-            : name == "sparkles" ? @image-url("../../icons/sparkles.svg")
-            : name == "eye" ? @image-url("../../icons/eye.svg")
-            : name == "minus" ? @image-url("../../icons/minus.svg")
-            : name == "external" ? @image-url("../../icons/external.svg")
-            : name == "folder" ? @image-url("../../icons/folder.svg")
-            : name == "file" ? @image-url("../../icons/file.svg")
-            : name == "filter" ? @image-url("../../icons/filter.svg")
-            : name == "copy" ? @image-url("../../icons/copy.svg")
-            : name == "stop" ? @image-url("../../icons/stop.svg")
-            : name == "undo" ? @image-url("../../icons/undo.svg")
-            : name == "case" ? @image-url("../../icons/case.svg")
-            : name == "regex" ? @image-url("../../icons/regex.svg")
-            : @image-url("../../icons/more.svg");
-    }
-}
+import { FieldLine, Icons } from "field.slint";
+import { GraphRow } from "graph.slint";
 
 component Line inherits Rectangle {
     in property <ExternalRow> entry;
@@ -153,12 +128,21 @@ component Line inherits Rectangle {
         }
         if root.entry.buttons.length > 0: HorizontalLayout {
             spacing: 2px;
-            for button in root.entry.buttons: IconButton {
-                icon: Icons.of(button.icon);
-                label: button.title;
-                y: (parent.height - self.height) / 2;
-                height: 22px;
-                clicked => { Inspector.external-act(root.entry.id, button.id); }
+            for button in root.entry.buttons: HorizontalLayout {
+                if button.switch: ToggleChip {
+                    horizontal-stretch: 0;
+                    y: (parent.height - self.height) / 2;
+                    text: button.title;
+                    checked: button.checked;
+                    toggled => { Inspector.external-act(root.entry.id, button.id); }
+                }
+                if !button.switch: IconButton {
+                    icon: Icons.of(button.icon);
+                    label: button.title;
+                    y: (parent.height - self.height) / 2;
+                    height: 22px;
+                    clicked => { Inspector.external-act(root.entry.id, button.id); }
+                }
             }
         }
         if root.entry.detail != "": Text {
@@ -171,93 +155,6 @@ component Line inherits Rectangle {
             font-size: Theme.font-small;
             vertical-alignment: center;
         }
-    }
-}
-
-// 一個欄位：輸入框（可以帶按鈕）、勾選框、一段說明，或並排的幾個小輸入框
-component FieldLine inherits HorizontalLayout {
-    in property <ExternalField> field;
-    callback edited(string);
-    private property <bool> plain: root.field.check == 0 && !root.field.note && root.field.columns.length == 0;
-    horizontal-stretch: 1;
-    spacing: 4px;
-    if root.field.check > 0: Check {
-        horizontal-stretch: 1;
-        height: 24px;
-        text: root.field.placeholder;
-        checked: root.field.check == 2;
-        toggled => { Inspector.external-act("", root.field.id); }
-    }
-    if root.field.note: Caption {
-        text: root.field.placeholder;
-        horizontal-stretch: 1;
-    }
-    for column in root.field.columns: VerticalLayout {
-        horizontal-stretch: 1;
-        spacing: 2px;
-        Caption {
-            text: column.label;
-            horizontal-alignment: center;
-        }
-        TextField {
-            min-width: 36px;
-            preferred-width: 36px;
-            framed: false;
-            text: column.text;
-            accessible-label: column.label;
-            edited(text) => {
-                column.text = text;
-                Inspector.external-field(column.id, text, false);
-            }
-        }
-    }
-    if root.plain && !root.field.multiline: Rectangle {
-        horizontal-stretch: 1;
-        // 後面還有文字按鈕；側欄最窄時整列要放得下
-        min-width: 60px;
-        height: Theme.control-height;
-        TextField {
-            min-width: 60px;
-            framed: false;
-            trailing-space: root.field.inner.length * 26px;
-            text: root.field.text;
-            placeholder: root.field.placeholder;
-            edited(text) => {
-                root.edited(text);
-                Inspector.external-field(root.field.id, text, false);
-            }
-            accepted(text) => { Inspector.external-field(root.field.id, text, true); }
-        }
-        if root.field.inner.length > 0: HorizontalLayout {
-            x: parent.width - self.width - 2px;
-            width: self.preferred-width;
-            spacing: 2px;
-            for toggle in root.field.inner: IconButton {
-                icon: Icons.of(toggle.icon);
-                label: toggle.title;
-                checked: toggle.checked;
-                height: 24px;
-                y: (parent.height - self.height) / 2;
-                clicked => { Inspector.external-act("", toggle.id); }
-            }
-        }
-    }
-    if root.plain && root.field.multiline: TextArea {
-        framed: false;
-        height: root.field.tall ? 200px : 70px;
-        text: root.field.text;
-        placeholder: root.field.placeholder;
-        changed-text => {
-            root.edited(self.text);
-            Inspector.external-field(root.field.id, self.text, false);
-        }
-    }
-    for button in root.field.buttons: ActionButton {
-        text: button.title;
-        checked: button.checked;
-        enabled: !button.disabled;
-        y: (parent.height - self.height) / 2;
-        clicked => { Inspector.external-act("", button.id); }
     }
 }
 
@@ -392,7 +289,7 @@ export component ExternalPane inherits VerticalLayout {
             height: area.top;
             for row[index] in Inspector.external-rows: VerticalLayout {
                 padding-right: row.card ? 10px : 0px;
-                if !row.card: Line {
+                if !row.card && row.graph.columns == 0: Line {
                     entry: row;
                     index: index;
                 }
@@ -431,9 +328,14 @@ export component ExternalPane inherits VerticalLayout {
             y: area.top + 6px;
             width: parent.width;
             height: area.height - area.top - 6px;
-            for row[index] in Inspector.external-lower: Line {
-                entry: row;
-                index: index + Inspector.external-rows.length;
+            for row[index] in Inspector.external-lower: VerticalLayout {
+                if row.graph.columns == 0: Line {
+                    entry: row;
+                    index: index + Inspector.external-rows.length;
+                }
+                if row.graph.columns > 0: GraphRow {
+                    entry: row;
+                }
             }
         }
     }

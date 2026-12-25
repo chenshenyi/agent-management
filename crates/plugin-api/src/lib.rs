@@ -1,6 +1,8 @@
 //! plugin 與本程式之間的介面。plugin 只交出資料（狀態列的一格、卡片上的字、分頁的列、可以按的動作），
 //! 畫面由本程式畫；內建的與市集安裝的實作同一個 [`Plugin`]。
 
+mod graph;
+
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -153,6 +155,8 @@ impl Version {
     }
 }
 
+pub use graph::{Graph, GraphHalf, GraphLabel, GraphLine};
+
 /// 分頁的一列
 #[expect(clippy::struct_excessive_bools, reason = "一個可選的外觀一個欄位，是 plugin 協定的一部分")]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -180,6 +184,9 @@ pub struct TabRow {
     /// 樹狀裡沒有箭頭的列：空出箭頭那一格，跟同一層有箭頭的對齊。只有內建的分頁用，外部 plugin 給的不讀
     #[serde(skip)]
     pub leaf: bool,
+    /// 有值就是線圖裡的一列：左邊畫線，字只佔一行。只有內建的分頁用，外部 plugin 給的不讀
+    #[serde(skip)]
+    pub graph: Option<Graph>,
     /// 正在看的那一列（畫選取底色）
     pub selected: bool,
     /// 粗體
@@ -350,6 +357,9 @@ pub struct Action {
     /// 按不下去
     #[serde(default)]
     pub disabled: bool,
+    /// 列尾的按鈕畫成寫著 `title` 的開關（`checked` 是開著）。只有內建的分頁用，外部 plugin 給的不讀
+    #[serde(skip)]
+    pub switch: bool,
 }
 
 impl Action {

@@ -17,8 +17,8 @@ use std::time::Duration;
 
 use slint::{ComponentHandle as _, SharedString, Timer, TimerMode};
 
-pub use self::draw::render;
 pub use self::blame::{follow as follow_blame, set as set_blame, update as update_blame};
+pub use self::draw::render;
 pub use self::source::Source;
 use self::source::{Loaded, read};
 use super::super::Gui;

@@ -77,7 +77,9 @@ pub fn show_source(gui: &Gui, on: bool) {
         let reply = window.global::<Reply<'_>>();
         reply.set_diagram_source(on);
         reply.set_diagram_round(reply.get_diagram_round().wrapping_add(1));
-        inspector.set_view_source(on && (inspector.get_view_vector() || inspector.get_view_preview() || table::has_source(gui)));
+        inspector.set_view_source(
+            on && (inspector.get_view_vector() || inspector.get_view_preview() || table::has_source(gui)),
+        );
     });
 }
 

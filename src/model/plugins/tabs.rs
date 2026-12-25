@@ -28,6 +28,7 @@ const GIT: Plugin = plugin(
         "crates/features/git/src/stash.rs",
         "crates/features/git/src/sync.rs",
         "crates/features/explorer/src/git/changes.rs",
+        "crates/features/explorer/src/git/graph.rs",
         "crates/features/explorer/src/git/history.rs",
         "crates/features/explorer/src/git/staging.rs",
         "src/actions/remote/mod.rs",
@@ -36,9 +37,11 @@ const GIT: Plugin = plugin(
         "src/cli/work/git/local.rs",
         "src/cli/work/git/mod.rs",
         "src/gui/addons/tabs/git/buttons.rs",
+        "src/gui/addons/tabs/git/history.rs",
         "src/gui/addons/tabs/git/manage.rs",
         "src/gui/addons/tabs/git/mod.rs",
         "src/gui/addons/tabs/git/rows.rs",
+        "ui/pages/inspector/graph.slint",
     ],
 );
 

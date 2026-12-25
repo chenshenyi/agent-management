@@ -1,5 +1,6 @@
 //! 從命令列操作開著的視窗：命令寫成檔案放在 state，視窗讀到就執行並刪掉。
 
+mod git;
 mod layout;
 mod parts;
 mod targets;
@@ -158,6 +159,10 @@ pub enum Command {
         item: DisplayItem,
         show: bool,
     },
+    /// Git 分頁的歷史列哪些 commit
+    History {
+        scope: HistoryScope,
+    },
     /// Git 分頁的區塊展開、收合
     Section {
         section: GitSection,
@@ -271,7 +276,7 @@ impl Command {
             Self::Turn { .. } | Self::Earlier => "turns",
             Self::Compose { .. } => "quote",
             Self::SearchView { .. } => "search",
-            Self::ChangesView { .. } | Self::Section { .. } | Self::Split { .. } => "git",
+            Self::ChangesView { .. } | Self::History { .. } | Self::Section { .. } | Self::Split { .. } => "git",
             Self::Comments(_) => "comments",
             Self::Web(Web::Import { .. }) => "safari-cookies",
             Self::Web(_) => "webview",
@@ -303,8 +308,9 @@ pub enum Web {
     },
 }
 
+pub use git::{GitSection, HistoryScope};
 pub use layout::{Display, LEFT_WIDTH, Layout, RIGHT_WIDTH};
-pub use parts::{DisplayItem, GitSection, ListStyle, RowView, TableView};
+pub use parts::{DisplayItem, ListStyle, RowView, TableView};
 
 const LAYOUT: &str = "window.json";
 
