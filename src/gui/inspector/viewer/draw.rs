@@ -45,6 +45,7 @@ fn row(line: &Line, spans: &Spans, palette: &Palette, collapsed: &BTreeSet<Strin
             Kind::Note => 3,
             Kind::File => 4,
         },
+        ..ViewRow::default()
     }
 }
 
@@ -114,7 +115,8 @@ pub fn render(gui: &Gui) {
         let at = wanted.and_then(|number| wrapped.iter().position(|one| one.new == Some(number)));
         // 有檔案標頭時每個檔案是一張卡片：標頭是上緣、最後一行是下緣，檔案之間插一段空隙
         let colors = row_colors(content, &shown, &wrapped);
-        let (rows, highlight) = cards(&wrapped, &colors, &palette, &content.collapsed, files > 0, at);
+        let (mut rows, highlight) = cards(&wrapped, &colors, &palette, &content.collapsed, files > 0, at);
+        content.blame.dress(&mut rows);
         let (viewing, target) = (state.viewing.as_ref(), state.target.as_ref());
         let (rows, highlight) =
             comments::decorate(window, &state.comments, content, viewing, target, (rows, highlight));

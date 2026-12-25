@@ -8,17 +8,18 @@ use crate::actions::claude;
 use crate::actions::plugins::host;
 use crate::actions::remark::ai;
 use crate::actions::remote::review;
+use crate::actions::worktree::blame;
 use am_forge::Forge;
 
 /// 要用到的 plugin；空的是核心命令，一直都能用
 pub fn owners(action: &Action) -> Vec<&'static str> {
     let owner = match action {
-        Action::Git(Git::Message { .. }) => return vec!["git", "ai-commit"],
+        Action::Git(action) => return git_owners(action),
         Action::Talk(talk) => return talk.owner().into_iter().collect(),
         Action::Plugin(Plugin::Scan(_)) => "highlight",
         Action::Show(args) if args.conversation() => "turns",
         Action::Worktree(Worktree::Clean { .. }) => "worktree-clean",
-        // 照送給視窗的命令檢查（`Command::plugin`）
+        // 照送給視窗的命令檢查（`Command::plugins`）
         Action::Ui(_)
         | Action::Root(_)
         | Action::Worktree(_)
@@ -67,13 +68,37 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         Action::Forge(action) => forge_owner(action),
         Action::Find(Find::Jump(_)) => "jump",
         Action::Find(Find::Chats(_)) => "chats",
-        Action::Git(_) => "git",
         Action::Usage { .. } => "usage",
         Action::Commands { .. } => "completion",
         Action::Theme(_) => "theme",
         Action::Language(_) => "locale",
     };
     vec![owner]
+}
+
+fn git_owners(action: &Git) -> Vec<&'static str> {
+    match action {
+        Git::Message { .. } => vec!["git", "ai-commit"],
+        Git::Blame { .. } | Git::History { .. } => vec![blame::PLUGIN],
+        Git::Tracking { .. }
+        | Git::Remote { .. }
+        | Git::Status { .. }
+        | Git::Diff { .. }
+        | Git::Stage { .. }
+        | Git::Unstage { .. }
+        | Git::Commit { .. }
+        | Git::Push { .. }
+        | Git::Pull { .. }
+        | Git::Fetch { .. }
+        | Git::Branch(_)
+        | Git::Stash(_)
+        | Git::Discard { .. }
+        | Git::Undo { .. }
+        | Git::Revert { .. }
+        | Git::Log { .. }
+        | Git::Show { .. }
+        | Git::Files { .. } => vec!["git"],
+    }
 }
 
 const fn forge_owner(action: &Hosted) -> &'static str {

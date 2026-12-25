@@ -2,6 +2,7 @@
 
 mod layout;
 mod parts;
+mod targets;
 
 use std::fs::{self, File};
 use std::io::ErrorKind;
@@ -17,6 +18,7 @@ use am_core::file;
 use am_core::locale::tr;
 use am_core::lock::{self, Held};
 use am_core::problem::{Outcome, Problem};
+pub use targets::{JumpTo, Tab};
 
 const QUEUE: &str = "panel";
 const LOCK: &str = "window.lock";
@@ -29,76 +31,6 @@ const LOCK_ATTEMPTS: u32 = 5;
 pub enum Side {
     Left,
     Right,
-}
-
-/// 右側欄的分頁
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
-#[serde(rename_all = "snake_case")]
-pub enum Tab {
-    #[default]
-    Files,
-    Search,
-    Git,
-    Todo,
-    #[value(help = tr("Quick commands"))]
-    Quick,
-    #[value(help = tr("Heavy commands waiting in line"))]
-    Heavy,
-    Bookmarks,
-    #[value(help = tr("CLAUDE.md files, rules and what Claude Code remembered"))]
-    Memory,
-    #[value(help = tr("Waiting for approval"))]
-    Approval,
-    #[value(help = tr("MRs and issues of each host"))]
-    Github,
-    Gitlab,
-    #[value(help = tr("iOS simulators and Android emulators, in an iOS or Android project"))]
-    Devices,
-    #[value(help = tr("Only with a session selected: snapshots before each message and what that turn changed"))]
-    Snapshots,
-}
-
-impl Tab {
-    /// 分頁列上的代號；除了「裝置」（兩個 plugin 交內容）也是它的 plugin
-    pub const fn plugin(self) -> &'static str {
-        match self {
-            Self::Files => "files",
-            Self::Search => "search",
-            Self::Git => "git",
-            Self::Todo => "todo",
-            Self::Quick => "quick",
-            Self::Heavy => "heavy",
-            Self::Bookmarks => "bookmarks",
-            Self::Memory => "memory",
-            Self::Approval => "approval",
-            Self::Github => "github",
-            Self::Gitlab => "gitlab",
-            Self::Devices => "devices",
-            Self::Snapshots => "snapshots",
-        }
-    }
-}
-
-/// 快速跳轉找什麼
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
-#[serde(rename_all = "snake_case")]
-pub enum JumpTo {
-    #[value(help = tr("Folders, repos, worktrees and sessions (Cmd+K)"))]
-    Places,
-    #[value(help = tr("Files in the selected folder (Cmd+P)"))]
-    Files,
-    #[value(help = tr("What was said in all conversations (Shift+Cmd+F)"))]
-    Chats,
-}
-
-impl JumpTo {
-    /// 做這件事的 plugin
-    pub const fn plugin(self) -> &'static str {
-        match self {
-            Self::Places | Self::Files => "jump",
-            Self::Chats => "chats",
-        }
-    }
 }
 
 /// 一塊內容展開，或收起來
@@ -240,6 +172,15 @@ pub enum Command {
         side: Side,
         width: u16,
     },
+    /// 中間欄的檔案要不要在每一行前面寫是誰改的
+    Blame {
+        on: bool,
+    },
+    /// 右側欄的文件分頁列出一個檔案的歷史；`directory` 是 repo 根目錄，`file` 相對它
+    FileHistory {
+        directory: PathBuf,
+        file: String,
+    },
     /// 在中間欄顯示 diff；`file` 相對 repo 根目錄
     Diff {
         directory: PathBuf,
@@ -282,8 +223,14 @@ pub enum Command {
 }
 
 impl Command {
-    /// 做這件事的 plugin；`None` 是核心的，一直都能用
-    pub fn plugin(&self) -> Option<&'static str> {
+    /// 做這件事要用到的 plugin，每一個都要在用；空的是核心的，一直都能用
+    pub fn plugins(&self) -> Vec<&'static str> {
+        // 檔案歷史的清單畫在文件分頁裡
+        let files = matches!(self, Self::FileHistory { .. }).then(|| Tab::Files.plugin());
+        self.plugin().into_iter().chain(files).collect()
+    }
+
+    fn plugin(&self) -> Option<&'static str> {
         Some(match self {
             Self::Settings { section, .. } => return page_owner(section.as_deref()?),
             Self::Select { .. }
@@ -315,6 +262,7 @@ impl Command {
             Self::Tab { tab } => tab.plugin(),
             Self::Jump { to } => to.plugin(),
             Self::ScanLanguages => "highlight",
+            Self::Blame { .. } | Self::FileHistory { .. } => "blame",
             Self::Pick { .. } => "pick",
             Self::Context => "context",
             Self::Tasks(_) | Self::Task { .. } => "tasks",

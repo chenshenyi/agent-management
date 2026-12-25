@@ -88,6 +88,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | commit 右鍵的「還原這個 commit」 | `git revert <hash> [--dir]` | `{message}` |
 | Git 分頁的「推送」「拉取」；拉取停在衝突時的「繼續 rebase」「放棄合併…」 | `git push [--dir]`、`git pull [--continue｜--abort] [--dir]` | `{message}` |
 | Git 歷史／看一個 commit | `git log [-n 筆數]`、`git show <hash> [--file 路徑]`、`git files <hash>` | `log`：`[{hash, author, when, refs, subject}]`；`files`：`[{path, original, status}]` |
+| 檔案畫面的追溯欄（眼睛圖示）；點一行看那個 commit | `git blame <檔案> [--dir]`、`ui blame [--off]`、`ui commit <hash>` | `blame`：`[{line, hash, author, date, summary, text}]`，還沒 commit 的行 `hash`、`author`、`date`、`summary` 是 null |
+| 文件分頁右鍵「檔案歷史」；點一筆看當時的改動 | `git history <檔案> [-n 筆數] [--dir]`、`ui file-history <檔案> [--dir]`、`ui file-history --off`、`git show <hash> --file <檔案>` | `history`：同 `git log` |
 | AI 產生 commit message | `git message`（只印出來） | `{message}` |
 | 在中間欄看 commit、切換顯示 | `ui commit <hash>`、`ui search-view list｜tree`、`ui changes-view list｜tree`、`ui files-view list｜tree`（「改動」分頁的檔案）、`ui section changes｜history｜conflicts｜staged｜unstaged｜branches｜stashes [--collapse]`（`changes` 是衝突、已暫存、改動三區）、`ui split <百分比>`、`ui display branch｜agent｜mr [--hide]`、`ui single [--off]`（一次只看一個檔案）、`ui wrap [--off]` | |
 | 除錯用的點選標記（Cmd+Option+D） | `ui pick [--off]` | |

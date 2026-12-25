@@ -1,5 +1,6 @@
 //! 中間欄的檔案畫面：檔案內容或 diff。
 
+mod blame;
 pub mod comments;
 mod draw;
 pub mod picture;
@@ -17,6 +18,7 @@ use std::time::Duration;
 use slint::{ComponentHandle as _, SharedString, Timer, TimerMode};
 
 pub use self::draw::render;
+pub use self::blame::{follow as follow_blame, set as set_blame, update as update_blame};
 pub use self::source::Source;
 use self::source::{Loaded, read};
 use super::super::Gui;
@@ -59,6 +61,7 @@ pub struct Content {
     sheet: table::Editing,
     /// 讀之前表格檔案的樣子；不是表格就沒有
     stamp: Option<table::Stamp>,
+    blame: blame::Found,
 }
 
 impl Default for Content {
@@ -76,6 +79,7 @@ impl Default for Content {
             request: table::Request::default(),
             sheet: table::Editing::default(),
             stamp: None,
+            blame: blame::Found::default(),
         }
     }
 }
@@ -122,6 +126,10 @@ fn show_loaded(
     let viewing = gui.inspector.borrow().viewing.clone();
     {
         let mut state = gui.inspector.borrow_mut();
+        // 內容沒變的重讀留著原本的追溯，欄位才不會閃一下
+        if state.view.lines != lines {
+            state.view.blame = blame::Found::default();
+        }
         state.view.lines = lines;
         state.view.colors = colors;
         state.view.loaded = true;
@@ -167,6 +175,7 @@ fn show_loaded(
     });
     render(gui);
     table::show(gui, tabled, fresh);
+    blame::loaded(gui);
     if fresh {
         with_window(gui, |_, inspector| inspector.set_view_loaded(inspector.get_view_loaded().wrapping_add(1)));
     }
@@ -240,6 +249,7 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         state.view.stamp = None;
     }
     table::show(gui, false, true);
+    blame::forget(gui);
     with_window(gui, |window, inspector| {
         inspector.set_view_title(title);
         inspector.set_view_path(whole);
@@ -266,6 +276,8 @@ fn start(gui: &Gui, source: Source) {
     fetch(gui, source, |done, outcome| match outcome {
         Ok(loaded) => show_loaded(done, loaded, true),
         Err(problem) => {
+            // 開不起來：上一個檔案的追溯欄與開關收掉
+            blame::update(done);
             with_window(done, |_, inspector| inspector.set_view_note(problem.to_string().into()));
         }
     });
@@ -300,6 +312,7 @@ fn open_external(gui: &Gui) {
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    blame::bind(window, gui);
     comments::bind(window, gui);
     task::bind(window, gui);
     preview::bind(window, gui);
@@ -375,6 +388,7 @@ pub fn reload(gui: &Gui) {
                 view.loaded = false;
             }
             table::show(done, false, false);
+            blame::update(done);
             with_window(done, |_, inspector| {
                 inspector.set_view_preview(false);
                 picture::clear(inspector);

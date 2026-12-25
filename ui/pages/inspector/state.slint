@@ -33,6 +33,12 @@ export struct ViewRow {
     // 別人在網站上的留言，只能看；`path` 是它的網址
     other: bool,
     kind: int,
+    // 逐行追溯：改這一行的 commit（點它打開；沒有是空的）、短 hash、日期、作者、標題
+    blame-commit: string,
+    blame-short: string,
+    blame-date: string,
+    blame-author: string,
+    blame-summary: string,
 }
 
 // 右側欄的一個分頁；`front` 是使用者要它露在外面
@@ -227,6 +233,12 @@ export global Inspector {
     in-out property <bool> view-pinned: true;
     // 最長那行的字數，決定橫向捲動的寬度
     in property <int> view-columns;
+    // 逐行追溯：開著的東西看不看得了、使用者開了沒有、看不了的原因
+    in property <bool> view-blamable;
+    in property <bool> view-blame;
+    in property <string> view-blame-note;
+    callback toggle-blame();
+    callback open-blame(string);
     // 能不能交給其他 App 開（commit 不行）
     in property <bool> view-openable;
     // 看的是 diff（有新舊兩欄行號）還是檔案內容（只有一欄）

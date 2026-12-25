@@ -35,6 +35,7 @@ pub use viewer::comments::{fold as fold_comments, show_in as show_comment};
 pub use viewer::copy as copy_text;
 pub use viewer::picture::show_source;
 pub use viewer::render as render_view;
+pub use viewer::set_blame;
 pub use viewer::set_single;
 pub use viewer::table::{Removal, remove as remove_from_sheet, request as show_table, settle_plugins as settle_tables};
 pub use viewer::task::{follow as follow_task, show as show_task};
@@ -56,6 +57,8 @@ enum Load {
     Devices,
     /// 選到的資料夾在哪個 repo
     Target,
+    /// 開著的檔案每一行是誰改的
+    Blame,
 }
 
 type Apply = Box<dyn FnOnce(&Gui) + Send>;
@@ -68,7 +71,7 @@ pub struct State {
     comments: viewer::comments::State,
     /// 目前選的 session
     session: Option<String>,
-    generations: [u64; 5],
+    generations: [u64; 6],
     /// 剛選到，還在背景看它在哪個 repo（`target.top` 還不能用）
     resolving: bool,
     /// 等上面那件事時收結果：等定時工作的話，每次換選取都會慢上一拍
@@ -104,7 +107,7 @@ impl Default for State {
             view: viewer::Content::default(),
             comments: viewer::comments::State::default(),
             session: None,
-            generations: [0; 5],
+            generations: [0; 6],
             resolving: false,
             delivery: Timer::default(),
             started: Instant::now(),
@@ -114,14 +117,15 @@ impl Default for State {
     }
 }
 
-const fn slot(generations: &mut [u64; 5], load: Load) -> &mut u64 {
-    let [view, past, hosts, devices, target] = generations;
+const fn slot(generations: &mut [u64; 6], load: Load) -> &mut u64 {
+    let [view, past, hosts, devices, target, blame] = generations;
     match load {
         Load::View => view,
         Load::Past => past,
         Load::Hosts => hosts,
         Load::Devices => devices,
         Load::Target => target,
+        Load::Blame => blame,
     }
 }
 
@@ -233,6 +237,7 @@ pub fn tick(gui: &Gui) {
         // 命令列也會加、標成解決
         viewer::comments::reload(gui);
         viewer::table::follow(gui);
+        viewer::follow_blame(gui);
         addons::tab::follow_reviews(gui);
         let open = gui.window.upgrade().is_some_and(|window| window.global::<Inspector<'_>>().get_right_open());
         if open && gui.inspector.borrow().looked.elapsed() >= HOSTS {
@@ -320,6 +325,7 @@ fn resolved(gui: &Gui, target: Option<Target>) {
     if gui.enabled("past") {
         past::reload(gui);
     }
+    viewer::update_blame(gui);
     addons::tab::look_up(gui, false);
     follow_tab(gui);
     refresh(gui);

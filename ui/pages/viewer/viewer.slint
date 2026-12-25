@@ -10,6 +10,7 @@ import { SheetPage } from "table/page.slint";
 import { Sheet } from "table/state.slint";
 import { CommentCard, CommentPanel, Comments } from "comments.slint";
 import { Features } from "../features.slint";
+import { BlameCell } from "blame.slint";
 
 component Code inherits Text {
     color: Theme.text;
@@ -115,6 +116,10 @@ export component ViewerPage inherits VerticalLayout {
     property <bool> previewing: Inspector.view-preview && !Inspector.view-source && Features.markdown-preview;
     property <bool> tabled: (Sheet.kind == 1 && Features.csv && !Inspector.view-source) || (Sheet.kind == 2 && Features.database);
     property <bool> drawn: root.picturing || root.previewing || root.tabled;
+    // 逐行追溯：看不看得了、開了沒有、畫不畫那一欄（沒有的話寫原因）
+    property <bool> blamable: Features.blame && Inspector.view-blamable && !root.drawn;
+    property <bool> blame-on: root.blamable && Inspector.view-blame;
+    property <bool> blaming: root.blame-on && Inspector.view-blame-note == "";
 
     // 反白那一列的位置（相對視窗）
     property <length> marked-x;
@@ -200,6 +205,15 @@ export component ViewerPage inherits VerticalLayout {
                 Inspector.layout-changed();
             }
         }
+        if root.blamable: IconButton {
+            icon: @image-url("../../icons/eye.svg");
+            label: Inspector.view-blame ? @tr("Line blame shown (click to hide)") : @tr("Show who last changed each line");
+            checked: Inspector.view-blame;
+            y: (parent.height - self.height) / 2;
+            clicked => {
+                Inspector.toggle-blame();
+            }
+        }
         if Inspector.view-files > 1 && Inspector.view-diff: IconButton {
             icon: @image-url("../../icons/file.svg");
             label: Inspector.view-single ? @tr("One file at a time (click to show all files in a row)") : @tr("All files in a row (click to show one at a time)");
@@ -254,6 +268,11 @@ export component ViewerPage inherits VerticalLayout {
     }
     if Inspector.view-note != "": Caption {
         text: Inspector.view-note;
+        vertical-stretch: 0;
+    }
+    if root.blame-on && Inspector.view-blame-note != "": Caption {
+        text: Inspector.view-blame-note;
+        vertical-stretch: 0;
     }
     if root.picturing: PictureView {
         source: Inspector.view-image;
@@ -267,6 +286,8 @@ export component ViewerPage inherits VerticalLayout {
         visible: !root.drawn;
         min-height: root.drawn ? 0px : 60px;
         max-height: root.drawn ? 0px : 100000px;
+        // 剩下的高度都給內容，不分給上面的說明
+        vertical-stretch: 1;
         // 有好幾個檔案時，每個檔案自己是一張卡片，容器不上底色，卡片之間才看得到空隙
         background: Inspector.view-files > 0 ? transparent : Theme.card;
         border-radius: Theme.radius-small;
@@ -278,14 +299,17 @@ export component ViewerPage inherits VerticalLayout {
         list := ListView {
             property <length> cell: max(1px, probe.preferred-width / 10);
             property <length> line-height: 18px;
-            // 行號欄佔的寬度：看 diff 有新舊兩欄，看檔案只有一欄
-            property <length> gutter: Inspector.view-diff ? 100px : 52px;
-            // 視窗寬度變了就告訴程式一行放得下幾欄，折行用
-            changed visible-width => {
-                Inspector.view-resized(Math.floor((self.visible-width - self.gutter - 24px) / self.cell));
+            // 追溯欄在行號左邊
+            property <length> blame-width: root.blaming ? 32 * self.cell : 0px;
+            // 行號欄（含追溯欄）佔的寬度：看 diff 有新舊兩欄行號，看檔案只有一欄
+            property <length> gutter: (Inspector.view-diff ? 100px : 52px) + self.blame-width;
+            // 一行放得下幾欄；視窗或行號欄的寬度變了就告訴程式，折行用
+            property <int> columns: Math.floor((self.visible-width - self.gutter - 24px) / self.cell);
+            changed columns => {
+                Inspector.view-resized(self.columns);
             }
             init => {
-                Inspector.view-resized(Math.floor((self.visible-width - self.gutter - 24px) / self.cell));
+                Inspector.view-resized(self.columns);
             }
             public function scroll() {
                 if (Inspector.view-tail) {
@@ -350,7 +374,7 @@ export component ViewerPage inherits VerticalLayout {
                     horizontal-alignment: right;
                 }
                 if line.kind < 4: Code {
-                    x: Inspector.view-diff ? 48px : 4px;
+                    x: list.blame-width + (Inspector.view-diff ? 48px : 4px);
                     width: 40px;
                     height: 100%;
                     text: line.new;
@@ -359,8 +383,8 @@ export component ViewerPage inherits VerticalLayout {
                 }
                 // 點行號留意見；按住 Shift 再點另一行是一段
                 if Features.comments && line.kind < 3 && (line.old != "" || line.new != ""): gutter-touch := TouchArea {
-                    x: 0px;
-                    width: list.gutter - 6px;
+                    x: list.blame-width;
+                    width: list.gutter - list.blame-width - 6px;
                     mouse-cursor: pointer;
                     accessible-role: button;
                     accessible-label: @tr("Comment on line {}", line.new != "" ? line.new : line.old);
@@ -385,6 +409,12 @@ export component ViewerPage inherits VerticalLayout {
                             y: (parent.height - self.height) / 2;
                         }
                     }
+                }
+                if root.blaming && line.kind < 3 && line.blame-short != "": BlameCell {
+                    x: 4px;
+                    width: list.blame-width - 8px;
+                    height: 100%;
+                    line: line;
                 }
                 if index >= Comments.from-row && index <= Comments.to-row: Rectangle {
                     background: Theme.comment-range;

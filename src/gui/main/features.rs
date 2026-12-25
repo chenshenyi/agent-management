@@ -18,6 +18,7 @@ pub fn apply(gui: &Gui) {
     }
     show! {
         "past" => set_past,
+        "blame" => set_blame,
         "quote" => set_quote,
         "markdown" => set_markdown,
         "markdown-preview" => set_markdown_preview,

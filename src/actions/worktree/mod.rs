@@ -1,5 +1,6 @@
 //! 匯入資料夾、掃描，以及 worktree 的新增、改掛、移除。
 
+pub mod blame;
 pub mod clean;
 pub mod device;
 pub mod discard;

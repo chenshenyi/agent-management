@@ -94,7 +94,7 @@ impl Stage {
     }
 }
 
-fn git(folder: &Path, arguments: &[&str]) {
+pub fn git(folder: &Path, arguments: &[&str]) {
     let mut command = Command::new("git");
     command.args(["-c", "user.name=t", "-c", "user.email=t@example.com"]).args(arguments).current_dir(folder);
     assert!(command.status().unwrap().success(), "{arguments:?}");

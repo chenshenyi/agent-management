@@ -8,6 +8,7 @@ pub mod files;
 pub mod forge;
 pub mod git;
 pub mod heavy;
+mod history;
 pub mod memory;
 mod places;
 mod progress;

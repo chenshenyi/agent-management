@@ -1,0 +1,55 @@
+// 檔案畫面每一行左邊的追溯欄：短 hash、日期、作者；滑過看 commit 的標題，點了看那個 commit
+
+import { Inspector, ViewRow } from "../inspector/state.slint";
+import { Theme } from "../../theme.slint";
+
+component Part inherits Text {
+    color: Theme.tertiary;
+    font-family: Theme.mono;
+    font-size: Theme.font-small;
+    vertical-alignment: center;
+}
+
+export component BlameCell inherits Rectangle {
+    in property <ViewRow> line;
+    // 還沒 commit 的行沒有東西可以打開
+    property <bool> openable: root.line.blame-commit != "";
+    border-radius: Theme.radius-row;
+    background: touch.has-hover && root.openable ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.line.blame-short + " " + root.line.blame-date + " " + root.line.blame-author;
+    accessible-action-default => {
+        if (root.openable) {
+            Inspector.open-blame(root.line.blame-commit);
+        }
+    }
+    HorizontalLayout {
+        padding-left: Theme.space-xs;
+        padding-right: Theme.space-xs;
+        spacing: Theme.space-s;
+        Part {
+            text: root.line.blame-short;
+            color: root.openable ? Theme.secondary : Theme.tertiary;
+        }
+        Part {
+            text: root.line.blame-date;
+        }
+        Part {
+            text: root.line.blame-author;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            overflow: elide;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: root.openable ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            if (root.openable) {
+                Inspector.open-blame(root.line.blame-commit);
+            }
+        }
+    }
+    if root.line.blame-summary != "": Tooltip {
+        text: @markdown("\{root.line.blame-summary}");
+    }
+}

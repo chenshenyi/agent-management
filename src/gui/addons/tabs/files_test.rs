@@ -75,7 +75,7 @@ fn everything_the_old_files_tab_did_still_works() {
     assert_eq!(first.rows[1].menu[0].id, "open-editor");
     fs::remove_file(directory.join("b.txt")).unwrap();
     let gone = go(&mut plugin, Some("changed-only"), None, None, None);
-    assert_eq!((ids(&gone), gone.rows[0].menu[0].id.as_str()), (vec!["f:b.txt"], "new-file"));
+    assert_eq!((ids(&gone), gone.rows[0].menu[0].id.as_str()), (vec!["f:b.txt"], "history"));
     go(&mut plugin, Some("changed-only"), None, None, None);
     fs::write(directory.join("b.txt"), "b").unwrap();
     assert_eq!(first.menu.len(), 2);

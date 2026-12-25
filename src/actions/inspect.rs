@@ -240,13 +240,14 @@ pub fn commit_files(target: &Target, hash: &str) -> Outcome<Vec<history::FileCha
     Ok(history::parse_files(&commits::files(top, checked_hash(hash)?)?))
 }
 
-/// 一個 commit 裡單一檔案的改動
+/// 一個 commit 裡單一檔案的改動；`path` 也可以是在這個 commit 被改掉的舊名稱
 pub fn show_file(target: &Target, hash: &str, path: &str) -> Outcome<Vec<am_diff::Line>> {
     let top = target.repository()?;
     let found = commit_files(target, hash)?;
     let paths: Vec<String> = found
         .iter()
         .find(|one| one.path == path)
+        .or_else(|| found.iter().find(|one| one.original.as_deref() == Some(path)))
         .map(|one| one.original.iter().cloned().chain([one.path.clone()]).collect())
         .ok_or_else(|| Problem::Refused(trf!("This commit does not touch {path}", path)))?;
     Ok(am_diff::parse(&commits::patch_of(top, checked_hash(hash)?, &paths)?))

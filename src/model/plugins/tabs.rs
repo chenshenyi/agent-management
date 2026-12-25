@@ -42,6 +42,21 @@ const GIT: Plugin = plugin(
     ],
 );
 
+const BLAME: Plugin = plugin(
+    "blame",
+    msg("Line blame and file history"),
+    msg("Show who last changed each line of a file, and the commits that touched one file"),
+    &[msg("Main area"), fixed("git")],
+    &[
+        "crates/features/explorer/src/git/blame.rs",
+        "src/actions/worktree/blame.rs",
+        "src/cli/work/git/blame.rs",
+        "src/gui/addons/tabs/history/mod.rs",
+        "src/gui/inspector/viewer/blame.rs",
+        "ui/pages/viewer/blame.slint",
+    ],
+);
+
 const AI_COMMIT: Plugin = plugin(
     "ai-commit",
     fixed("AI commit message"),

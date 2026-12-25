@@ -7,7 +7,9 @@ use clap::builder::PossibleValuesParser;
 use clap::{ArgGroup, Subcommand};
 
 use crate::actions::Context;
+use crate::actions::inspect::Target;
 use crate::actions::plugins as installer;
+use crate::actions::worktree::blame;
 use crate::model::panel::{
     Command, DisplayItem, Fold, GitSection, JumpTo, ListStyle, Panel, Side, Tab, TabRow, TabSpot, TableView,
 };
@@ -179,6 +181,21 @@ pub enum Ui {
     },
     /// Share of the height taken by the changes area, in percent (20–80)
     Split { percent: u8 },
+    /// Show who last changed each line beside the open file (`--off` hides it)
+    Blame {
+        #[arg(long)]
+        off: bool,
+    },
+    /// List the commits that touched a file in the Files tab; the path is relative to the repo root
+    FileHistory {
+        #[arg(required_unless_present = "off")]
+        file: Option<String>,
+        #[arg(long)]
+        off: bool,
+        /// A folder in the repo; the current one when omitted
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     /// Show a diff in the middle column; the path is relative to the repo root
     Diff {
         file: String,
@@ -196,7 +213,7 @@ fn canonical(path: &Path) -> Outcome<PathBuf> {
 
 pub fn ui(context: &Context, action: Ui) -> Outcome {
     let command = command(context, action)?;
-    if let Some(id) = command.plugin() {
+    for id in command.plugins() {
         installer::require(context, id)?;
     }
     Panel::new(&context.local.state()).send(&command)
@@ -228,6 +245,12 @@ fn settings(
 fn reorder(name: Option<String>, before: Option<String>, after: Option<String>) -> TabRow {
     let spot = before.map(TabSpot::Before).or_else(|| after.map(TabSpot::After));
     name.zip(spot).map_or(TabRow::Reset, |(name, spot)| TabRow::Move { name, spot })
+}
+
+fn file_history(file: &str, dir: Option<&Path>) -> Outcome<Command> {
+    let here = Target::open(dir.unwrap_or_else(|| Path::new(".")))?;
+    let top = here.repository()?;
+    Ok(Command::FileHistory { directory: top.to_path_buf(), file: blame::locate_entry(top, Path::new(file))? })
 }
 
 /// 送給視窗的命令：路徑與名稱在這裡先確認
@@ -284,6 +307,10 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::Wrap { off } => Command::Wrap { on: !off },
         Ui::Single { off } => Command::Single { on: !off },
         Ui::Display { item, hide } => Command::Display { item, show: !hide },
+        Ui::Blame { off } => Command::Blame { on: !off },
+        Ui::FileHistory { file, off: false, dir } => file_history(&file.unwrap_or_default(), dir.as_deref())?,
+        // 空的檔名是回到檔案樹
+        Ui::FileHistory { off: true, .. } => Command::FileHistory { directory: PathBuf::new(), file: String::new() },
         Ui::Diff { file, staged, dir } => {
             let directory = canonical(dir.as_deref().unwrap_or_else(|| Path::new(".")))?;
             Command::Diff { directory, file, staged }

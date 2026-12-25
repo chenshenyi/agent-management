@@ -25,6 +25,40 @@ pub fn log(top: &Path, limit: usize) -> Outcome<String> {
     checked(&run(top, &["log", LOG_FORMAT, &count], &[], None)?, "git log ")
 }
 
+/// 動到 `path` 的最近 `limit` 筆（格式同 [`log`]），不跨改名（不管使用者的 `log.follow`）；沒有 commit 時是空字串
+///
+/// # Errors
+///
+/// git 執行不了或回報失敗。
+pub fn log_of(top: &Path, path: &str, limit: usize) -> Outcome<String> {
+    if !has_commits(top)? {
+        return Ok(String::new());
+    }
+    let count = format!("--max-count={limit}");
+    checked(&run(top, &["log", "--no-follow", LOG_FORMAT, &count, "--"], &[path.to_owned()], None)?, "git log ")
+}
+
+/// 工作目錄裡的 `path` 每一行最後是哪個 commit 改的（`blame --porcelain`）；還沒 commit 的行 hash 全是 0
+///
+/// # Errors
+///
+/// git 執行不了或回報失敗（例如檔案還沒進 git）。
+pub fn blame(top: &Path, path: &str) -> Outcome<String> {
+    // 不做 textconv；clean filter 關不掉，行數可能跟磁碟上的檔案不同
+    let args = ["blame", "--porcelain", "--no-textconv", "--"];
+    checked(&run(top, &args, &[path.to_owned()], None)?, "git blame ")
+}
+
+/// `path` 是不是 git 在追蹤的檔案（含只暫存、還沒 commit 的）
+///
+/// # Errors
+///
+/// git 執行不了。
+pub fn tracked(top: &Path, path: &str) -> Outcome<bool> {
+    let args = ["ls-files", "--error-unmatch", "--"];
+    Ok(run(top, &args, &[path.to_owned()], None)?.status.success())
+}
+
 /// 訊息與作者。`hash` 由呼叫的一方確認是十六進位
 ///
 /// # Errors

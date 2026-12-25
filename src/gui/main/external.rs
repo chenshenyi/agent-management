@@ -13,7 +13,7 @@ use super::events::{self, DIRECTORY_PREFIX};
 use super::monitors::{attention, usage};
 use super::{filters, queue};
 use crate::actions::plugins;
-use crate::model::panel::{Command, Fold};
+use crate::model::panel::{Command, Fold, Tab};
 use crate::system::config::Config;
 
 /// 視窗跟著看的檔案上次看到的修改時間
@@ -88,7 +88,7 @@ fn waiting(gui: &Gui) -> Vec<Command> {
 }
 
 fn allowed(commands: Vec<Command>, enabled: impl Fn(&str) -> bool) -> Vec<Command> {
-    commands.into_iter().filter(|command| command.plugin().is_none_or(&enabled)).collect()
+    commands.into_iter().filter(|command| command.plugins().into_iter().all(&enabled)).collect()
 }
 
 /// 選到資料夾（絕對路徑）或 session；空的是都不選。設定頁開著時換的是看哪個資料夾的設定
@@ -155,6 +155,15 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Display { item, show } => inspector::set_display(gui, item, show),
             Command::Split { percent } => inspector::set_split(gui, percent),
             Command::Section { section, open } => inspector::set_section(gui, section, open),
+            Command::Blame { on } => inspector::set_blame(gui, on),
+            Command::FileHistory { file, .. } if file.is_empty() => {
+                addons::tab::jump(gui, "files", "close-history".to_owned());
+            }
+            Command::FileHistory { directory, file } => {
+                gui.select_now(&format!("{DIRECTORY_PREFIX}{}", directory.display()));
+                inspector::set_tab(gui, Tab::Files);
+                addons::tab::jump(gui, "files", format!("history:{file}"));
+            }
             Command::Diff { directory, file, staged } => {
                 // 先選到那個資料夾，右側欄與 diff 才是同一個 repo
                 gui.select_now(&format!("{DIRECTORY_PREFIX}{}", directory.display()));
@@ -166,6 +175,8 @@ pub fn run_panel_commands(gui: &Gui) {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::allowed;
     use crate::model::panel::{Command, JumpTo, Tab};
 
@@ -177,8 +188,9 @@ mod tests {
             Command::Waiting,
             Command::Tab { tab: Tab::Git },
             Command::Jump { to: JumpTo::Chats },
+            Command::FileHistory { directory: PathBuf::new(), file: "a.txt".to_owned() },
         ];
-        let kept = allowed(sent, |id| !["usage", "attention", "chats"].contains(&id));
+        let kept = allowed(sent, |id| !["usage", "attention", "chats", "files"].contains(&id));
         assert_eq!(kept, [Command::Rescan, Command::Tab { tab: Tab::Git }]);
     }
 }

@@ -1,5 +1,6 @@
 //! `git`：右側欄 Git 分頁的命令。
 
+mod blame;
 mod local;
 
 use std::path::PathBuf;
@@ -18,6 +19,7 @@ use am_core::problem::Outcome;
 use am_core::trf;
 use am_diff::{Kind, Line};
 use am_explorer::git::changes::Status;
+use am_explorer::git::history::Commit;
 use local::{Branch, Stash};
 
 #[derive(Debug, Subcommand)]
@@ -126,6 +128,20 @@ pub enum Git {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
+    /// Who last changed each line of a file, and in which commit; the path is relative to the repo root
+    Blame {
+        path: String,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Commits that touched one file (renames are not followed); the path is relative to the repo root
+    History {
+        path: String,
+        #[arg(short = 'n', long, default_value_t = 50)]
+        limit: usize,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     /// Message and changes of a commit; `--file` shows only one of its files
     Show {
         hash: String,
@@ -216,7 +232,11 @@ fn status(output: Output, overview: &Overview) {
 }
 
 fn log(output: Output, target: &Target, limit: usize) -> Outcome {
-    let found = inspect::log(target, limit)?;
+    print_commits(output, &inspect::log(target, limit)?);
+    Ok(())
+}
+
+fn print_commits(output: Output, found: &[Commit]) {
     let value: Vec<Value> = found
         .iter()
         .map(|one| {
@@ -237,7 +257,6 @@ fn log(output: Output, target: &Target, limit: usize) -> Outcome {
         })
         .collect();
     output.emit(&Value::Array(value), &lines);
-    Ok(())
 }
 
 fn say(output: Output, message: String) {
@@ -266,6 +285,8 @@ pub fn run(context: &Context, output: Output, action: Git) -> Outcome {
         Git::Undo { dir } => say(output, repository::undo(&target(dir)?)?),
         Git::Revert { hash, dir } => say(output, repository::revert(&target(dir)?, &hash)?),
         Git::Log { limit, dir } => log(output, &target(dir)?, limit)?,
+        Git::Blame { path, dir } => blame::lines(output, &target(dir)?, &path)?,
+        Git::History { path, limit, dir } => blame::history(output, &target(dir)?, &path, limit)?,
         Git::Show { hash, file, dir } => show(output, &target(dir)?, &hash, file.as_deref())?,
         Git::Files { hash, dir } => commit_files(output, &target(dir)?, &hash)?,
         Git::Tracking { dir } => tracking(output, dir)?,

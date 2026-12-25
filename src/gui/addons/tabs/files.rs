@@ -4,9 +4,11 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use super::history::History;
 use super::status_tone;
 use crate::actions::inspect::{self, Target, View};
 use crate::actions::session::open;
+use crate::actions::worktree::blame;
 use crate::actions::{Context, config, fileops};
 use crate::gui::addons::tabs::directory;
 use crate::gui::inspector::changes_running;
@@ -25,6 +27,8 @@ pub struct Files {
     changed_only: bool,
     filter: String,
     selected: String,
+    /// 有值就用這個檔案的歷史代替檔案樹
+    history: Option<History>,
 }
 
 /// 一次動作的結果
@@ -46,14 +50,17 @@ fn is_folder(item: &str) -> bool {
     item.starts_with("d:")
 }
 
-/// 一列的右鍵選單；刪掉了的檔案沒有東西能打開
-fn menu(folder: bool, gone: bool) -> Vec<Action> {
+/// 一列的右鍵選單；刪掉了的檔案沒有東西能打開。`history` 是能看檔案歷史
+fn menu(folder: bool, gone: bool, history: bool) -> Vec<Action> {
     let mut found = Vec::new();
     if !folder && !gone {
         found.push(Action::new("open-editor", tr("Open in the editor")));
     }
     if !gone {
         found.push(Action::new("reveal", tr("Show in Finder")));
+    }
+    if !folder && history {
+        found.push(Action::new("history", tr("File history")));
     }
     found.extend([
         Action::new("new-file", tr("New file…")),
@@ -73,6 +80,7 @@ impl Files {
             changed_only: false,
             filter: String::new(),
             selected: String::new(),
+            history: None,
         }
     }
 
@@ -151,6 +159,15 @@ impl Files {
         Ok(vec![Moved { from: from.to_owned(), to: moved }])
     }
 
+    /// 列出一個檔案的歷史；`file` 是絕對路徑，或相對 repo 根目錄
+    fn open_history(&mut self, directory: &Path, file: &Path) -> Result<(), String> {
+        let fail = |problem: Problem| problem.to_string();
+        let target = Target::open(directory).map_err(fail)?;
+        let file = blame::locate_entry(target.repository().map_err(fail)?, file).map_err(fail)?;
+        self.history = Some(History::new(file));
+        Ok(())
+    }
+
     /// 會動到檔案的動作
     fn edit(&mut self, action: &str, query: &Query, directory: &Path, out: &mut Outcome) -> Result<(), String> {
         let item = query.item.as_deref().unwrap_or_default();
@@ -205,11 +222,19 @@ impl Files {
         let input = query.input.clone().unwrap_or_default();
         let fail = |problem: Problem| problem.to_string();
         let mut out = Outcome::default();
+        // 點列與重讀之外都是對檔案樹做的
+        if !matches!(action, "" | "refresh" | "open-folder") {
+            self.history = None;
+        }
         match action {
-            "" => out = self.pick(item, directory),
+            "" => match &mut self.history {
+                Some(history) => out.show = history.pick(item, Target::open(directory).ok().as_ref()),
+                None => out = self.pick(item, directory),
+            },
+            "history" => self.open_history(directory, &directory.join(path_of(item)))?,
             "set:filter" => self.filter = input,
             "changed-only" => self.changed_only = !self.changed_only,
-            "refresh" => {}
+            "refresh" | "close-history" => {}
             "open-editor" => inspect::open_file(&self.context, &directory.join(path_of(item))).map_err(fail)?,
             "reveal" => inspect::reveal(&directory.join(path_of(item))).map_err(fail)?,
             "open-folder" => open::folder(&self.context, directory).map_err(fail)?,
@@ -238,7 +263,11 @@ impl Files {
             "create-file" | "create-folder" | "do-rename" | "do-trash" | "move" => {
                 self.edit(action, query, directory, &mut out)?;
             }
-            other => return Err(trf!("Unknown file action: {other}", other)),
+            other => match other.strip_prefix("history:") {
+                // 命令列給的路徑相對 repo 根目錄
+                Some(path) => self.open_history(directory, Path::new(path))?,
+                None => return Err(trf!("Unknown file action: {other}", other)),
+            },
         }
         Ok(out)
     }
@@ -247,6 +276,7 @@ impl Files {
         let view =
             View { expanded: self.expanded.clone(), changed_only: self.changed_only, filter: self.filter.clone() };
         let (entries, truncated) = inspect::files(target, &view).map_err(|problem| problem.to_string())?;
+        let history = target.top.is_some() && self.context.enabled(blame::PLUGIN);
         let rows = entries
             .into_iter()
             .map(|entry| {
@@ -269,7 +299,7 @@ impl Files {
                     leaf: !entry.directory,
                     tone: entry.status.map_or("", status_tone).to_owned(),
                     selected: self.selected == id,
-                    menu: menu(entry.directory, entry.status == Some(Status::Deleted)),
+                    menu: menu(entry.directory, entry.status == Some(Status::Deleted), history),
                     drag: true,
                     id,
                     ..TabRow::default()
@@ -290,14 +320,29 @@ impl Plugin for Files {
             // 換了資料夾：展開的與選到的是上一個的
             self.expanded.clear();
             self.selected.clear();
+            self.history = None;
             self.directory = Some(directory.clone());
         }
-        let (message, out) = match self.act(query, &directory) {
+        self.context.refresh();
+        if !self.context.enabled(blame::PLUGIN) {
+            self.history = None;
+        }
+        let (mut message, out) = match self.act(query, &directory) {
             Ok(out) => (String::new(), out),
             Err(problem) => (problem, Outcome::default()),
         };
         let target = Target::open(&directory).map_err(|problem| problem.to_string())?;
-        let (rows, truncated) = self.rows(&target)?;
+        let listed = self.history.as_mut().map(|history| history.rows(&target)).transpose().unwrap_or_else(|problem| {
+            // 歷史讀不到就回到檔案樹，說明原因，不卡在錯誤上
+            message = problem;
+            None
+        });
+        let (rows, truncated) = if let Some(rows) = listed {
+            (rows, false)
+        } else {
+            self.history = None;
+            self.rows(&target)?
+        };
         let app = config::config_for(&self.context, &directory).open.folder;
         let toggles = vec![Action::new("changed-only", tr("Changed only")).icon("filter").checked(self.changed_only)];
         let more =
