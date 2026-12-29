@@ -10,7 +10,7 @@
 打錯名稱因此不會被擋，只看得到這個提示。認得但值不對的（例如該是文字卻寫數字）不套用，並說明是哪一項：`config.toml` 整份不套用，資料夾的設定檔只略過那一層。
 
 分頁列在右側欄，相關的收在同一組。只展開目前這一組，其他只列組名；點組名展開它並打開第一頁：Agent（背景執行、可以直接做的事、Commit 訊息）、[Claude Code](claude-code.md)（版本與登入、Claude Code plugin、技能、MCP 伺服器）、開啟方式（終端機、資料夾與檔案）、
-Workspaces（匯入的資料夾、Worktree）、[Extensions](extensions.md)（核心 extension、Git 倉庫、語法上色、主題、語系、市集）、快捷鍵、關於。
+Workspaces（匯入的資料夾、Worktree、Merge requests）、[Extensions](extensions.md)（核心 extension、Git 倉庫、語法上色、主題、語系、市集）、快捷鍵、關於。
 
 清單上方的搜尋框找分頁、設定與 extension：名稱、說明、代號（例：`claude.model`）與英文原文都算，打幾個字就要全部出現。
 點一項（或按 Enter 開第一項）跳過去，是設定就標出那一列並捲到看得到。改某個資料夾時只找資料夾能改的。命令列是 `config search <字>…`。
@@ -61,6 +61,12 @@ text = "TextEdit"          # 純文字檔（沒指定副檔名的 App 時）；�
 # share = ["node_modules"]
 # command = "npm install"
 
+[merge]                    # 核可合併之前要符合的
+# requires = ["reviewer", "approval", "checks"]
+
+[gitlab]                   # 名稱裡沒有 gitlab 的自架 GitLab
+# hosts = ["git.example.com"]
+
 [commit]                   # AI 產生 commit message
 model = "haiku"
 # prompt = "…"
@@ -75,6 +81,7 @@ claude 執行的指令可以用 `config` 改一般設定（例如模型），但
 
 - `claude.permission_mode`、`claude.when_denied`、`claude.program`、`claude.extra_args`
 - `terminal.open_in`、`terminal.app`、`terminal.command`、`open.folder`、`open.text`、`open.files.*`、`worktree.command`
+- `merge.requires`
 - 信任資料夾的設定檔（`config trust --yes`）
 
 ## 每個資料夾自己的設定

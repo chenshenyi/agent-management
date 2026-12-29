@@ -18,14 +18,25 @@ agent 要推送、開 MR、留言、合併、開單時先提出來，一件一�
 | 分類 | 細項（粗體是篩選的中間一層） | 核可後 |
 |---|---|---|
 | 提問 | 提問、檢查清單 | 回答交給提出它的 session 接著做，不送到外面 |
-| GitHub | **PR**：開 PR、PR 留言、Review 留言（可以留在某一行）、整份 review（結論、總評與每一行的意見一次送出）、核准、要求修改、合併、關閉 PR；**Issue**：開 issue、issue 留言、關閉 issue；**Release**：發 release | 用你已登入的 `gh` 送出 |
-| GitLab | **MR**：開 MR、MR 留言、核准、合併、關閉 MR；**Issue**：開 issue、issue 留言、關閉 issue | 用你已登入的 `glab` 送出 |
+| GitHub | **PR**：開 PR、PR 留言、Review 留言（可以留在某一行）、整份 review（結論、總評與每一行的意見一次送出）、核准、要求修改、合併、關閉 PR、改自己的留言；**Issue**：開 issue、issue 留言、關閉 issue；**Release**：發 release | 用你已登入的 `gh` 送出 |
+| GitLab | **MR**：開 MR、MR 留言、整份 review、核准、合併、關閉 MR、改自己的留言；**Issue**：開 issue、issue 留言、關閉 issue | 用你已登入的 `glab` 送出 |
 | Jira | 開單、留言、改狀態 | 用你已登入的 [Atlassian CLI](https://developer.atlassian.com/cloud/acli/guides/how-to-get-started/)（`acli`）送出 |
 | Git | 推送分支 | 推到 `origin` |
 | 驗收 | Android、iOS、Web、桌面、實機、其他 | 結果交給提出它的 session 接著做，不送到外面 |
 | 提案 | 新功能、改善、計畫 | 交給提出它的 session 開始做，沒有就新開一個（會用額度） |
 
 推送與開 MR 送的是提出當下的 commit，之後又加的不會一起送；不會強制推送。合併與整份 review 只在 MR 還停在卡片上那個 commit 時才做。
+改留言的卡片寫著原本的內容；送出前再讀一次網站，已經被改過就不蓋掉。
+
+### 合併之前的條件
+
+設定的「Merge requests」可以規定合併之前要符合什麼（`merge.requires`，一行一個，預設沒有；全部的 repo 共用）：
+
+- `reviewer`：有請人 review。
+- `approval`：有人核准，而且沒有人要求修改。
+- `checks`：檢查（GitLab 是 pipeline）都過了；沒有檢查也不算過。
+
+卡片寫出還缺什麼，缺的時候不能按核可；送出前再查一次。agent 不能改這個設定。只管從這裡送出的合併，網站自己的規定照舊。
 
 ## 提問
 
@@ -82,6 +93,7 @@ agent 只能提出、查看與收回；核可、回答、退回、改字的命�
 ## 限制
 
 - GitLab 與 Jira 的送出沒有對真的服務測過，只檢查組出來的指令。
+- GitLab 上你還有沒公開的草稿留言時不送整份 review：草稿會跟著一起公開，先到網站處理掉。要求修改只有 reviewer 能標，舊版 GitLab 也沒有；沒標成時卡片會說明，意見照樣送出。
 - 「太久沒有回應」（一個步驟 5 分鐘）或送到一半程式被關掉時不知道有沒有送出，卡片會請你先到網站上看。
 - Jira 的內容以純文字送出。
 - 側欄選到的資料夾沒有項目時沒有紅點；所有資料夾的在[待處理](attention.md)一起看，新的會跳通知。已處理的留最近 2000 項。

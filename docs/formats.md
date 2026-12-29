@@ -15,11 +15,12 @@
 `queue.json`、`queue.held`、`quiet`、`prompt.txt`、`pending.txt`、`plan.md`、`access.txt`）、`state`（`exit.json`、`seen`、`waiting.json`、`queue.lock`、`run.lock`、`holder.json`、`run.log`、`run.json`、`window`）、
 `cache`（`open.command`、`plugin/`、終端機腳本）。
 
-`cache` 另有不屬於單一 session 的 `review-requests.json`（上次查到請你 review 的 MR）：`{checked, requests: {"github.com/owner/repo#7": {url, title, directory, since}}, handled: {<MR>: <時間>}}`。
+`cache` 另有不屬於單一 session 的 `review-requests.json`（上次查到請你 review 的 MR；GitLab 的名稱是 `gitlab.example.com/group/repo!7`）：`{checked, requests: {"github.com/owner/repo#7": {url, title, directory, since}}, handled: {<MR>: <時間>}}`。
 `since` 是開始列在這裡的時間，消失過再出現會換新的；`handled` 是在這裡處理過的，網站的搜尋還沒更新時不再列出來，留一天。
 
 `state` 另有不屬於單一 session 的：`window.json`（版面；`tabs` 是使用者改過的分頁 → 要不要露在外面，沒列的照預設；`tab_order` 是移動過之後全部分頁的順序，含當時看不到的與之後移除的，空的照預設）、`search.json`（搜尋分頁的條件：搜尋字、regex、大小寫、取代、進階、結果樹狀）、`git-tab.json`（Git 分頁：樹狀、收合的區段 `closed`、展開的分支與收起的改動 `opened`、分隔線、歷史列所有分支 `all_branches`）、`changes-tab.json`（改動分頁：檔案樹狀）、`window.lock`、`panel/`（給視窗的命令）、
 `workspace.lock`、`config.lock`（改 `config.toml` 時持有）、`marketplaces.lock`（改市集清單時持有）、`devices.json`、`devices.lock`、`devices/`、`quota.json`（最近一次查到的訂閱額度與查詢時間）、`migrated`（舊資料搬過的記號）、
+`watches.json`（session 盯著的 MR）與 `watches.lock`、`watches-check.lock`、
 `attention.since`（空檔案，第一次用待處理總覽的時間；更早結束的不算「還沒看」）。
 
 | 檔案 | 內容 |
@@ -144,14 +145,14 @@
 
 ## approvals.json
 
-`data` 底下的 `approvals.json`（版本 6），讀寫時持有 `state` 底下的 `approvals.lock`。`items` 是陣列，新的在後面：
+`data` 底下的 `approvals.json`（版本 7），讀寫時持有 `state` 底下的 `approvals.lock`。`items` 是陣列，新的在後面：
 
 | 鍵 | 內容 |
 |---|---|
 | `id`、`kind` | 8 個字元的代號、分類（`github:pr`，全部在 `model/approval/kind.rs`） |
 | `directory`、`repository` | 提出時的資料夾（送出時在這裡執行）；它是放在別處的 worktree 時，主要 repo 的位置 |
 | `session` | 提出它的 session（啟動 claude 時的環境變數 `AGENT_MANAGEMENT_SESSION`） |
-| `content` | `title`、`body`、`target`、`branch`、`base`、`commit`、`project`、`issue_type`、`status`、`file`、`line`、`draft`、`squash`；用不到的省略。整份 review（`github:submit-review`，版本 2 起）另有 `verdict`（`comment`、`approve`、`request-changes`）、`repository`（`github.com/<owner>/<repo>`）與 `comments`：`[{path, line, start, removed, body}]`，`line` 是最後一行、`start` 是一段的第一行，`commit` 是看過的那一版。驗收（`acceptance:*`，版本 3 起）可以有 `images`（檔名，檔案在 `data` 底下的 `approval-images/<id>/`，旁邊是卡片畫的縮圖 `*.thumbnail.png`）。`acceptance:ios`、`acceptance:android` 的 `target` 是「在裝置上打開」要啟動的 App 代號或網址；`acceptance:real-device` 的 `target` 是在實機上怎麼打開（一行，必填）。提問（`question:ask`，版本 4 起）有 `options`（選項的字）、`multi`、`recommend`（從 1 起算）；提問、驗收、提案可以有 `links`：`[{label, url}]`。版本 5 起：`question:checklist`（`options` 是每一項，`multi` 一律是 `true`）；提問的 `details`（第幾個選項 → 說明）；`parts`：`[{title, body, options}]`，驗收的子項目（`body` 是怎麼試）或提問的小題（`options` 空的用寫的），有 `parts` 就沒有 `options` |
+| `content` | `title`、`body`、`target`、`branch`、`base`、`commit`、`project`、`issue_type`、`status`、`file`、`line`、`draft`、`squash`；用不到的省略。整份 review（`github:submit-review`，版本 7 起也有 `gitlab:submit-review`，版本 2 起）另有 `verdict`（`comment`、`approve`、`request-changes`）、`repository`（`github.com/<owner>/<repo>`）與 `comments`：`[{path, line, start, removed, body}]`，`line` 是最後一行、`start` 是一段的第一行，`commit` 是看過的那一版。驗收（`acceptance:*`，版本 3 起）可以有 `images`（檔名，檔案在 `data` 底下的 `approval-images/<id>/`，旁邊是卡片畫的縮圖 `*.thumbnail.png`）。`acceptance:ios`、`acceptance:android` 的 `target` 是「在裝置上打開」要啟動的 App 代號或網址；`acceptance:real-device` 的 `target` 是在實機上怎麼打開（一行，必填）。提問（`question:ask`，版本 4 起）有 `options`（選項的字）、`multi`、`recommend`（從 1 起算）；提問、驗收、提案可以有 `links`：`[{label, url}]`。版本 5 起：`question:checklist`（`options` 是每一項，`multi` 一律是 `true`）；提問的 `details`（第幾個選項 → 說明）；`parts`：`[{title, body, options}]`，驗收的子項目（`body` 是怎麼試）或提問的小題（`options` 空的用寫的），有 `parts` 就沒有 `options`。版本 7 起：`comments` 可以有 `other`（沒改過的行在改之前的行號）、`old_path`（改名前的路徑）；改留言（`*:edit-comment`）有 `comment`（哪一則，代號同 `reviews.json`）與 `before`（開始編輯時的內容） |
 | `reply` | 使用者對提問、驗收的回答：`picks`（選了第幾個，從 1 起算）、`comment`、`new_session`（提出它的 session 不在時新開一個）。沒送成時也留著。版本 5 起有 `parts`：`[{verdict, pick, comment}]`，照 `content.parts` 的順序，後面沒回答的可以省略；`verdict` 是 `pass`、`fail`、`skip`；`via`（`review`、`simulator`、`test`）是驗收沒照卡片試、用別的方式確認 |
 | `paused` | 暫緩的驗收：`{reason, at}`，`state` 仍是 `pending`，但不算等著使用者 |
 | `asked` | 使用者回答提問之前追問過什麼，由舊到新 |
@@ -161,7 +162,7 @@
 | `note`、`url` | 結果、失敗或退回的原因；送出後的網址 |
 
 核可時在鎖裡先改成 `sending` 才送出，兩邊同時按也只送一次。停在 `sending` 超過 15 分鐘當作 `failed`（送的行程已經不在）。
-處理過的（`done`、`rejected`、`replaced`、`resolved`）只留最近 2000 項。項目從清單拿掉（移除、清除、超過上限）時，它的圖片一起刪。版本 2 到 5 的檔案照常讀。
+處理過的（`done`、`rejected`、`replaced`、`resolved`）只留最近 2000 項。項目從清單拿掉（移除、清除、超過上限）時，它的圖片一起刪。版本 2 到 6 的檔案照常讀。
 
 ## devices.json
 
@@ -179,7 +180,7 @@
 ## comments.json
 
 `data` 底下的 `comments.json`（版本 3），讀寫時持有 `state` 底下的 `comments.lock`。意見屬於寫的時候看的那一邊，舊的在前：
-`folders` 是 repo 或 worktree 的根目錄（不在 repo 裡是資料夾）→ 意見，程式碼從工作目錄讀；`requests` 是 MR（`github.com/<owner>/<repo>#<號碼>`）→ 意見，程式碼從抓下來的那一版讀（版本 3 起；較舊的檔案沒有，全部在 `folders`）。每一則：
+`folders` 是 repo 或 worktree 的根目錄（不在 repo 裡是資料夾）→ 意見，程式碼從工作目錄讀；`requests` 是 MR（`github.com/<owner>/<repo>#<號碼>`，GitLab 是 `<主機>/<群組>/<repo>!<號碼>`）→ 意見，程式碼從抓下來的那一版讀（版本 3 起；較舊的檔案沒有，全部在 `folders`）。每一則：
 
 | 鍵 | 內容 |
 |---|---|
@@ -194,18 +195,24 @@
 
 ## reviews.json
 
-`state` 底下的 `reviews.json`（版本 1），讀寫時持有 `reviews.lock`。都抓得回來，刪掉只會少了「看過了」的勾。`requests` 是 MR 的名稱（同上）→
+`state` 底下的 `reviews.json`（版本 2），讀寫時持有 `reviews.lock`。都抓得回來，刪掉只會少了「看過了」的勾。`requests` 是 MR 的名稱（同上）→
 
 | 鍵 | 內容 |
 |---|---|
 | `url`、`title`、`author`、`state`、`branch`、`base`、`mine` | 抓的時候網站上的樣子；`mine` 是使用者自己開的 |
 | `head`、`start`、`commit` | MR 的 commit、它從要合併進的分支分出來的地方、兩者之間的改動合成的一個 commit（只在本機，畫面用一般的 commit 檢視顯示它） |
-| `comments` | 網站上還沒解決的留言 |
+| `comments` | 網站上還沒解決的留言；版本 2 起每一串有 `notes`：`[{id, author, body, mine}]`，`id` 是 `line:`、`talk:`、`review:`（GitHub）或 `note:`（GitLab）加號碼 |
 | `viewed` | 看過的檔案 → 當時內容的 blob；內容變了就不算 |
 | `folders`、`fetched` | 在哪些 checkout 打開著、什麼時候抓的（Unix 秒） |
 
 抓下來的 commit 由 `refs/agent-management-mr/<MR>/{head,base,view}` 指著，不動分支、index 與工作目錄。在最後一個 checkout 關掉時刪除；
 打開別的 MR 時，已經合併或關閉、又沒有還沒送出的意見的也一起清掉。
+
+## watches.json
+
+`state` 底下的 `watches.json`（版本 1），讀寫時持有 `watches.lock`；檢查時另外持有 `watches-check.lock`，好幾個視窗也只有一個去查。
+`checked` 是上次檢查的時間（Unix 秒），`sessions` 是 session 的代號 → `{request, url, title, directory, seen, pending}`：
+`seen` 是上次看到的樣子（`state`、看過的留言 `notes`、`approved`、`blocked`、檢查失敗的 commit `failed`），`pending` 是查到了但還沒送進 session 的訊息，下次再送。刪掉只會停止盯著。
 
 ## bookmarks.json
 

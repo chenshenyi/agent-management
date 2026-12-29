@@ -119,7 +119,7 @@ agent 的提問與驗收也在卡片上直接回答，結果送回那段對話�
 
 目前分支的 MR、檢查過了沒、有沒有人核准、合併後會關掉哪個 issue。用你已經登入的 `gh`、`glab` 查；分頁照 repo 的 remote 出現。
 
-GitHub 的 MR 可以直接在 App 裡 [review](docs/guide/review.md#review-一個-mr)：不切換分支就看 diff、逐行留意見，整份一次送出。
+這個 repo 要處理的 MR（等你 review、未讀、要修改的）列在最前面。MR 可以直接在 App 裡 [review](docs/guide/review.md#review-一個-mr)：不切換分支就看 diff、逐行留意見，整份一次送出；自己寫過的留言也能改。
 
 [說明 →](docs/guide/review.md#github-與-gitlab)
 
@@ -197,7 +197,7 @@ GitHub 的 MR 可以直接在 App 裡 [review](docs/guide/review.md#review-一�
 - **[編輯文字檔](docs/guide/review.md#編輯文字檔)**：在檔案畫面直接改；agent 同時改過就不蓋掉。
 - **[逐行留意見](docs/guide/review.md#逐行留意見)**：看 diff 時點行號寫意見，看完一次交給 agent，或當成 PR 的 review 留言。
 - **[讓 AI review](docs/guide/review.md#讓-ai-review)**：請 claude 在改動或 MR 裡找錯誤、安全問題或可以整理的地方，你挑要的再送出去。
-- **[待處理與通知](docs/guide/attention.md)**：等你回答的、失敗的、做完還沒看的、要核可的、GitHub 上請你 review 的集中一處；你在用別的 App 時跳 macOS 通知。
+- **[待處理與通知](docs/guide/attention.md)**：等你回答的、失敗的、做完還沒看的、要核可的、GitHub 與 GitLab 上請你 review 的集中一處；你在用別的 App 時跳 macOS 通知。
 - **[驗收](docs/guide/approvals.md#驗收)**：agent 附截圖請你試，也能把要在實機上試的排進同一份清單；你標通過，或寫原因退回，agent 接著做。
 - **[模擬器](docs/guide/workspaces.md#模擬器)**：iOS、Android 專案每個 worktree 一台，agent 在上面安裝、截圖（還沒有在真的 Xcode 與 Android SDK 上測過）。
 - **[待辦](docs/guide/tasks.md#待辦)**：每個資料夾一份，選上層時列成一棵樹；agent 會把之後要處理的事自己記進來。

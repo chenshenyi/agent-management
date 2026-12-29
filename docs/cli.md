@@ -10,10 +10,13 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 視窗 | 命令 | `--json` 輸出 |
 |---|---|---|
 | 加入資料夾／移除 | `root add <路徑>`、`root rm <路徑>`、`root list` | `list`：路徑陣列 |
-| 右側欄「GitHub」「GitLab」分頁（目前分支的 MR、開啟中的 MR 與 issue）；點 MR 在「改動」分頁打開（沒有 MR review 這個 extension 時，與 issue 一樣用瀏覽器） | `github board [--dir] [--open <#12>]`、`gitlab board [--dir] [--open <!12>]` | `{branch, current, requests, issues, problems}`；`current` 是 `{request, open, facts, closes, failed: [{name, url, job}], comments: [{url, author, path, line, removed, body}]}`｜null |
-| 在「改動」分頁打開一個 GitHub 的 MR、換到最新的那一版、列出打開著的、關掉（意見留著） | `review open <號碼或網址> [--dir]`、`review list [--dir]`、`review close <號碼> [--dir]` | `open`、`list` 每一筆：`{mr, title, author, state, url, branch, base, mine, head, start}`；`mr` 是完整的名稱 `github.com/<owner>/<repo>#<號碼>` |
+| 右側欄「GitHub」「GitLab」分頁（目前分支的 MR、要處理的 MR、其他開啟中的 MR 與 issue）；點 MR 在「改動」分頁打開（沒有 MR review 這個 extension 時，與 issue 一樣用瀏覽器） | `github board [--dir] [--open <#12>]`、`gitlab board [--dir] [--open <!12>]` | `{branch, current, pending, requests, issues, problems}`；`pending` 是要處理的，每一筆有 `reasons`（`review-requested`、`changes-requested`、`checks-failed`、`unread`、`waiting-for-review`）；`current` 是 `{request, open, facts, closes, failed: [{name, url, job}], comments: [{url, author, path, line, removed, body}]}`｜null |
+| 在「改動」分頁打開一個 MR、換到最新的那一版、列出打開著的、關掉（意見留著） | `review open <號碼或網址> [--dir]`、`review list [--dir]`、`review close <號碼> [--dir]` | `open`、`list` 每一筆：`{mr, title, author, state, url, branch, base, mine, head, start}`；`mr` 是完整的名稱 `github.com/<owner>/<repo>#<號碼>`、`<主機>/<群組>/<repo>!<號碼>` |
 | MR 的檔案列（勾「看過了」）與別人的留言、在網頁上開 | `review show <號碼> [--web] [--dir]`、`review viewed <號碼> <檔案或資料夾> [--undo] [--dir]` | `show`：同上再加 `files: [{path, original, status, viewed}]` 與 `comments` |
 | 「送出 review…」：還沒送的意見、結論與總評做成一張核可卡片 | `review submit <號碼> [--verdict comment｜approve｜request-changes] [--body｜--body-file <檔案｜->] [--dir]` | `{id, message}`；`id` 是卡片的代號 |
+| 整串留言裡的「編輯」：改自己的一則，放進核可 | `review edit-comment <號碼> <留言> --body <文字>｜--body-file <檔案｜-> [--dir]`；留言的代號在 `review show --json` 的 `comments[].notes[].id` | `{id, message}` |
+| 要處理的 MR 右鍵「在網站上標成已讀」 | `github read <#12> [--dir]`、`gitlab read <!12> [--dir]` | |
+| 目前分支的「MR 有新消息就告訴這個 session」；`--check` 立刻檢查全部盯著的 | `github follow [號碼、網址或分支] [--session <代號>] [--stop] [--check] [--dir]`、`gitlab follow …` | |
 | GitHub、GitLab 分頁的「交給 agent」（失敗的檢查附 log、還沒解決的留言） | `github send checks｜comments [--only <網址>]… [--session <代號>] [--dir]`、`gitlab send …` | `{message}` |
 | GitHub、GitLab 分頁的「開 MR」（AI 寫標題與內文，放進核可，不送出） | `github draft [--dir]`、`gitlab draft [--dir]` | `{id, kind, branch, base, title, body}` |
 | 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]` | `{branch, mr: {number, state, url}｜null}` |
