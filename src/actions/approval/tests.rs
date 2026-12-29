@@ -8,7 +8,6 @@ use super::{add, add_replacing, answer, begin, clear, edit, facts, finish, get, 
 use crate::actions::{Context, session};
 use crate::model::approval::reply::{Link, Reply};
 use crate::model::approval::{Content, Item, State};
-use crate::model::session::Mode;
 
 fn git(directory: &Path, arguments: &[&str]) {
     let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
@@ -188,20 +187,22 @@ fn a_new_card_replaces_one_that_is_still_waiting() {
     assert_eq!(list(&context, None).unwrap().len(), 2, "被拒絕的沒有留下新卡");
 }
 
-/// 對方正在終端機裡：答案與原因都留著，之後可以再送
+/// 對方的工作目錄不見了：答案與原因都留著，之後可以再送
 #[test]
 fn a_reply_that_could_not_be_delivered_can_be_sent_again() {
     let (_root, context, directory) = project();
     let trusted = serde_json::json!({"projects": {&*directory.to_string_lossy(): {"hasTrustDialogAccepted": true}}});
     fs::create_dir_all(&context.local.home).unwrap();
     fs::write(context.local.home.join(".claude.json"), trusted.to_string()).unwrap();
-    let origin = session::create(&context, &directory, "t", "").unwrap();
-    let _lease = context.store.acquire(&origin.id, Mode::Terminal).unwrap();
+    let gone = directory.join("gone");
+    fs::create_dir_all(&gone).unwrap();
+    let origin = session::create(&context, &gone, "t", "").unwrap();
+    fs::remove_dir(&gone).unwrap();
     let question = add(&context, &directory, "question", asked(false), Some(&origin.id)).unwrap();
     let failed = finish(&context, &answer(&context, &question.id, picked(&[2], "先這樣")).unwrap()).unwrap();
     assert_eq!((failed.state, failed.reply), (State::Failed, Some(picked(&[2], "先這樣"))));
     let test = add(&context, &directory, "acceptance:web", written("a", "b"), Some(&origin.id)).unwrap();
-    assert!(reject(&context, &test.id, "壞了", false).unwrap_err().to_string().contains("in use"));
+    assert!(reject(&context, &test.id, "壞了", false).unwrap_err().to_string().contains("directory is gone"));
     let kept = get(&context, &test.id).unwrap();
     assert_eq!((kept.state, kept.reply.unwrap().comment.as_str()), (State::Pending, "壞了"));
 }

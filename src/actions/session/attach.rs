@@ -157,27 +157,38 @@ fn close_window() {
 pub fn run(context: &Context, id: &str) -> Outcome {
     let session = context.store.find(id)?;
     let signals = Signals::listen()?;
-    let _lease = context.store.acquire(&session.id, Mode::Terminal)?;
+    let lease = context.store.acquire(&session.id, Mode::Terminal)?;
+    let ended = talk(context, &session, &signals);
+    // 放掉鎖才能在背景接著送這段期間收到的
+    drop(lease);
+    if let Err(problem) = super::queue::after_terminal(context, &session) {
+        say(&trf!("The queued message was not sent: {problem}", problem));
+    }
+    if signals.wanted.load(Ordering::Relaxed) {
+        close_window();
+    }
+    ended
+}
+
+/// 拿到鎖之後：執行 claude 到它結束，記下停在哪裡
+fn talk(context: &Context, session: &Session, signals: &Signals) -> Outcome {
     match access::gain(&context.local.home, &session.directory, || signals.asked(), say) {
         Access::Ready => {}
         Access::Denied(folder) => return Err(Problem::Refused(access::denied(&folder))),
         Access::Stopped => {
             // 還沒開始就不用了：排著的都照舊
-            if signals.wanted.load(Ordering::Relaxed) {
-                close_window();
-            }
             return Ok(());
         }
     }
-    let config = &modes::launch(context, &session);
-    let carried = super::queue::take_over(context, &session)?;
+    let config = &modes::launch(context, session);
+    let carried = super::queue::take_over(context, session)?;
     let task = task(context, &session.id, config.when_denied == "terminal", carried)?;
     let exists = claude::conversation_exists(&context.local.home, &session.id);
     let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
     let before = progress(context, &session.id, task.text());
     let mut command = paths::command(&config.program);
     // 外掛旗標要在 `--` 之前
-    super::launch_extras(&mut command, context, &config.program);
+    super::launch_extras(&mut command, context, &config.program, &session.directory);
     command
         .args(claude::terminal_args(
             config,
@@ -194,10 +205,7 @@ pub fn run(context: &Context, id: &str) -> Outcome {
         .spawn()
         .map_err(|error| Problem::Fatal(trf!("Could not run {program}: {error}", program = config.program, error)))?;
     let ended = signals.wait(&mut child);
-    settle(context, &session, &task, before, signals.asked())?;
-    if signals.wanted.load(Ordering::Relaxed) {
-        close_window();
-    }
+    settle(context, session, &task, before, signals.asked())?;
     ended.map(drop)
 }
 

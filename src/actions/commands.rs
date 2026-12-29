@@ -30,7 +30,7 @@ pub fn list(context: &Context, directory: &Path) -> Result<Vec<String>, String> 
         .args(["--strict-mcp-config", "--settings", r#"{"disableAllHooks":true}"#, "--model", "haiku"])
         .current_dir(if trusted { directory } else { &scratch })
         .env_remove("CLAUDECODE");
-    session::launch_extras(&mut command, context, program);
+    session::launch_extras(&mut command, context, program, directory);
     let output = capture(command, &scratch)?;
     if went_to_model(&output) {
         return Err(tr("This version of claude cannot list its commands").to_owned());

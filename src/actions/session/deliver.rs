@@ -43,6 +43,7 @@ impl Launch {
     pub fn note(self) -> &'static str {
         match self {
             Self::Queued => tr(" (the agent is still running, queued behind it)"),
+            Self::Later => tr(" (it is open in a terminal, and is sent when that ends)"),
             Self::Untrusted => tr(" (this folder is not trusted yet, so it was opened in a terminal)"),
             Self::Background | Self::Terminal => "",
         }

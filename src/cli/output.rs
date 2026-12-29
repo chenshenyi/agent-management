@@ -12,6 +12,11 @@ impl Output {
         Self { json }
     }
 
+    /// 只有 `--json` 才用得到的內容，不印就不必花時間查
+    pub const fn wants_json(self) -> bool {
+        self.json
+    }
+
     /// 不影響結果的問題印到 stderr
     #[expect(clippy::print_stderr, reason = "命令列的警告")]
     pub fn warn(message: &str) {

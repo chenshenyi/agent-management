@@ -129,6 +129,7 @@ fn deliver(gui: &Gui, text: String) {
         Ok((found, launch)) => {
             let how = match launch {
                 Launch::Queued => tr("The agent is still running; queued for"),
+                Launch::Later => tr("It is open in a terminal; sent once that ends:"),
                 Launch::Untrusted => tr("The folder is not trusted yet; opened in a terminal:"),
                 Launch::Background | Launch::Terminal => tr("Sent to"),
             };

@@ -22,6 +22,10 @@ const ENTRYPOINTS: [&str; 2] = ["default", "agent-management"];
 const MODELS: [&str; 4] = ["haiku", "sonnet", "opus", "fable"];
 /// 各副檔名用的 App：`open.files.<副檔名>`
 pub const FILES_PREFIX: &str = "open.files.";
+/// agent 不問就能用的本程式指令
+pub const ALLOW: &str = "agents.allow";
+/// 設定 `agents.allow` 可以填的：開 session、送訊息與查看。能執行任意指令、替使用者決定的都不在內
+pub const COMMANDS: [&str; 8] = ["send", "new", "show", "list", "wait", "tree", "worktree add", "worktree current"];
 /// 移除的 plugin
 pub const DISABLED: &str = "plugins.disabled";
 /// 某個外部 plugin 自己選的語言：`plugins.locales.<名稱>`
@@ -93,7 +97,7 @@ const fn setting(
     Setting { plugin, key, section, label, help, kind }
 }
 
-pub const SETTINGS: [Setting; 19] = [
+pub const SETTINGS: [Setting; 20] = [
     setting(
         ("open-with", "terminal.app"),
         Section::Terminal,
@@ -139,6 +143,15 @@ pub const SETTINGS: [Setting; 19] = [
             "ask: the background run waits, and you allow or deny it on the session page; terminal: opens a terminal to take over (uses one more round of quota); notice: denies it and only tells you",
         ),
         Kind::Choice(&WHEN_DENIED),
+    ),
+    setting(
+        ("agent", ALLOW),
+        Section::Run,
+        msg("Commands agents may use without asking"),
+        msg(
+            "Lets agents work together: one per line out of send, new, show, list, wait, tree, worktree add and worktree current. Agents cannot change this themselves",
+        ),
+        Kind::List,
     ),
     setting(
         ("agent", "claude.on_limit"),
@@ -262,7 +275,7 @@ impl Setting {
     pub fn part(&self) -> &'static str {
         match self.key {
             "claude.model" | "claude.effort" => "model",
-            "claude.permission_mode" | "claude.when_denied" => "permission",
+            "claude.permission_mode" | "claude.when_denied" | ALLOW => "permission",
             "claude.on_limit" => "limit",
             _ if self.section == Section::Run => "advanced",
             _ => self.section.page(),
@@ -281,6 +294,7 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
         "claude.effort" => one(&config.claude.effort),
         "claude.permission_mode" => one(&config.claude.permission_mode),
         "claude.when_denied" => one(&config.claude.when_denied),
+        ALLOW => config.agents.allow.clone(),
         "claude.on_limit" => one(&config.claude.on_limit),
         "claude.entrypoint" => one(&config.claude.entrypoint),
         "claude.extra_args" => config.claude.extra_args.clone(),
@@ -347,12 +361,21 @@ pub fn change(key: &str, values: Option<Vec<String>>) -> Result<Change, String> 
     {
         return Err(trf!("This extension cannot be removed or does not exist: {bad}", bad));
     }
+    if key == ALLOW
+        && let Some(bad) = values.iter().flatten().find(|one| !COMMANDS.contains(&one.as_str()))
+    {
+        return Err(trf!(
+            "Agents cannot be allowed to use {bad} (available: {known})",
+            bad,
+            known = COMMANDS.join(tr(", "))
+        ));
+    }
     Ok(Change { key: key.to_owned(), values, list: kind == Kind::List })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{PARTS, SETTINGS, change, values};
+    use super::{ALLOW, PARTS, SETTINGS, change, values};
     use crate::model::plugins;
     use crate::system::config::Config;
 
@@ -382,6 +405,7 @@ mod tests {
             ("nope", vec!["x"], "No such setting"),
             ("plugins.tags.todo", vec!["x"], "No such setting"),
             ("plugins.disabled", vec!["agent"], "cannot be removed"),
+            (ALLOW, vec!["send", "heavy run"], "heavy run"),
         ];
         for (key, given, reason) in cases {
             let given = given.into_iter().map(str::to_owned).collect();

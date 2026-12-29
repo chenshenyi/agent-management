@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 
 use super::remark::ai;
-use super::{Context, session};
+use super::{Context, config, session};
 use crate::model::session::Session;
 use crate::model::workspace::scan::{self, Kind, Node};
 use crate::model::workspace::tree::{self, Snapshot};
@@ -24,6 +24,20 @@ use am_git::{Worktree, snapshot};
 
 fn canonical(path: &Path) -> Outcome<PathBuf> {
     fs::canonicalize(path).map_err(|error| Problem::io(tr("open"), path, &error))
+}
+
+/// `directory` 在哪個 repo 或 worktree 裡；只看檔案，不執行 git
+pub fn containing(directory: &Path) -> Option<PathBuf> {
+    directory.ancestors().find(|one| one.join(".git").exists()).map(Path::to_path_buf)
+}
+
+/// `directory` 所屬的 worktree，與它在側欄掛在誰底下（沒改掛過的是自己的 repo；repo 本身沒有）
+pub fn current(context: &Context, directory: &Path) -> Outcome<(PathBuf, Option<PathBuf>)> {
+    let found = containing(&canonical(directory)?)
+        .ok_or_else(|| Problem::Refused(tr("This folder is not in a git repo").to_owned()))?;
+    let placed = context.workspace.load()?.parent_of(&found).map(Path::to_path_buf);
+    let parent = placed.or_else(|| config::main_checkout(&found));
+    Ok((found, parent))
 }
 
 pub fn add_root(context: &Context, path: &Path) -> Outcome {

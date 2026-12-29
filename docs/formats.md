@@ -1,4 +1,4 @@
-# 格式（session 版本 9、workspace 版本 2）
+# 格式（session 版本 10、workspace 版本 2）
 
 ## 結果
 
@@ -24,10 +24,10 @@
 
 | 檔案 | 內容 |
 |---|---|
-| `session.json` | 版本、id、標題、工作目錄、建立時間、這個 session 自己的 `model`、`effort`、`permission_mode`、`output_style`（可省略；後兩個是版本 9 加的，舊版照常讀） |
+| `session.json` | 版本、id、標題、工作目錄、建立時間、這個 session 自己的 `model`、`effort`、`permission_mode`、`output_style`（可省略；後兩個是版本 9 加的），`report_to`（開它的 session，版本 10 加的，可省略）；舊版照常讀 |
 | `exit.json` | 最近一段怎麼結束的：背景執行的結束碼與被拒絕的動作；在終端機裡有新進展時也會寫（結束碼 0，做到一半就關掉的多 `cut: true`）；只規劃時寫好了計畫是 `planned: true` |
 | `ask.json`、`answer.json` | 背景執行停著等確認的動作（`id`、`tool`、`detail`、建議的 `rule`）與使用者的回答（`id`、`allow`、以後都允許的 `rule`）；答完或一輪結束就刪掉 |
-| `queue.json`、`queue.lock` | 排隊中的訊息（`prompt`、`attachments`），先送的在前；讀改寫時持有 `queue.lock`。背景執行的行程在一輪成功後接著送，失敗、需要確認或停止時留著 |
+| `queue.json`、`queue.lock` | 排隊中的訊息（`prompt`、`attachments`；`later: true` 是在終端機接手期間送來的，那裡結束就送，暫停中也送），先送的在前；讀改寫時持有 `queue.lock`。背景執行的行程在一輪成功後接著送，失敗、需要確認或停止時留著 |
 | `queue.held` | 空檔案：在終端機接手過，或有一則等終端機帶，排隊中的先暫停，使用者確認後刪掉；佇列空了也會刪 |
 | `seen` | 空檔案：修改時間是最後一次看這個 session 結果的時間，比 `exit.json` 新就是看過了 |
 | `quiet` | 空檔案：使用者關掉了這個 session 的通知，也不算進待處理的數字 |

@@ -1,6 +1,7 @@
 //! 排隊中的訊息：agent 還在跑時送的下一段指示，這一輪做完後依序送出。
 
 use std::fs::{self};
+use std::ops::Not;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,15 @@ pub struct Queued {
     /// 附件的絕對路徑
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<PathBuf>,
+    /// 在終端機接手期間送來的：那裡結束就送，不必等使用者放行
+    #[serde(default, skip_serializing_if = "Not::not")]
+    pub later: bool,
+}
+
+impl Queued {
+    pub const fn new(prompt: String, attachments: Vec<PathBuf>) -> Self {
+        Self { prompt, attachments, later: false }
+    }
 }
 
 /// 持有期間別的行程不能改佇列，執行中的行程也不能決定「沒有下一個了」
@@ -69,7 +79,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let store = Store::new(root.path(), root.path(), root.path());
         fs::create_dir_all(store.data_directory("one")).unwrap();
-        let items = ["甲", "乙"].map(|prompt| Queued { prompt: prompt.to_owned(), attachments: Vec::new() });
+        let items = ["甲", "乙"].map(|prompt| Queued::new(prompt.to_owned(), Vec::new()));
         let _lock = lock(&store, "one").unwrap();
         save(&store, "one", &items).unwrap();
         assert_eq!(load(&store, "one").unwrap(), items);

@@ -13,6 +13,7 @@
 | 右側欄 | 待辦、快速指令、佇列（吃資源的指令排隊） | [tasks](tasks.md) |
 | 右側欄的「記憶」 | agent 會讀到的 `CLAUDE.md`、rules 與 Claude Code 記住的 | [claude-code](claude-code.md#claudemd-與記憶) |
 | 右側欄 | 核可、驗收、排入實機驗收 | [approvals](approvals.md) |
+| （agent 執行的命令） | session 之間派工、回報、等待 | [together](together.md) |
 | 右側欄的「裝置」（iOS、Android 專案） | 每個 worktree 的模擬器：開機、安裝、截圖、叫出視窗 | [workspaces](workspaces.md#模擬器) |
 | 標題列的地球按鈕、右側欄「書籤」 | 開一個網頁（列在左側欄）、每個資料夾的書籤、匯入 Safari 的 cookie | [web](open/web.md) |
 | 標題列的 terminal、左側欄的終端機列 | 在 App 裡跑指令 | [terminal](open/terminal.md) |

@@ -195,8 +195,9 @@ fn stop_ends_the_terminal_and_a_cut_off_turn_can_continue() {
     let stage = Stage::new();
     let mut attach = stage.open("work");
     let root = stage.root.path();
-    // 開著的時候不能從這裡送
-    assert!(!run(root, &["send", &stage.id, "next"]).status.success());
+    // 開著的時候送的排著，拿掉就不會在結束後送出去
+    assert_eq!(json(root, &["send", &stage.id, "next", "--json"])["launch"], "queued");
+    assert!(run(root, &["queue", &stage.id, "--remove", "2"]).status.success());
     let stopped = run(root, &["stop", &stage.id]);
     assert!(stopped.status.success(), "{}", String::from_utf8_lossy(&stopped.stderr));
     attach.wait().unwrap();

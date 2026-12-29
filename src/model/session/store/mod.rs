@@ -335,6 +335,22 @@ impl Store {
         Err(in_use())
     }
 
+    /// 從什麼時候開始是這個狀態；沒執行過的是建立的時間（不在這裡，回傳 `None`）
+    pub fn since(&self, id: &str, state: State) -> Option<SystemTime> {
+        let file = match state {
+            State::Running | State::InTerminal => HOLDER,
+            State::WaitingLimit => WAITING,
+            State::Asking => approval::ASK,
+            State::Planned | State::Done | State::NeedsApproval | State::Failed => EXIT,
+            // 中途被結束的沒有結束紀錄，最後一次動到的是執行記錄
+            State::Interrupted => {
+                return self.ended(id).or_else(|| marks::modified(&self.state_directory(id).join(LOG)));
+            }
+            State::Idle => return self.ended(id),
+        };
+        marks::modified(&self.state_directory(id).join(file))
+    }
+
     pub fn state(&self, id: &str) -> Outcome<State> {
         let holder = self.holder(id)?.map(|holder| holder.mode);
         let exit = self.exit(id)?;

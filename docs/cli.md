@@ -18,15 +18,16 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | GitHub、GitLab 分頁的「開 MR」（AI 寫標題與內文，放進核可，不送出） | `github draft [--dir]`、`gitlab draft [--dir]` | `{id, kind, branch, base, title, body}` |
 | 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]` | `{branch, mr: {number, state, url}｜null}` |
 | 側欄卡片的 ↑↓（跟上游差幾個 commit；卡片上的由市集的 `tracking` extension 顯示） | `git tracking [--dir]` | `{branch, ahead, behind}`（沒有上游是 null） |
-| 側欄（搜尋框與篩選按鈕） | `tree [--filter <文字>] [--only repos｜sessions｜todo｜todo:<類型>｜plugin:<名稱>]…`（可重複；待辦的幾項、extension 的幾項各自「任一項符合」，不同組之間「都要符合」）；`ui filter [條件…]` 換視窗裡選的篩選 | `{nodes: [{kind, label, path, depth, tag, id, state}], errors}`（網頁的 `kind` 是 `page`，有 `id`） |
+| 側欄（搜尋框與篩選按鈕） | `tree [--filter <文字>] [--only repos｜sessions｜todo｜todo:<類型>｜plugin:<名稱>]…`（可重複；待辦的幾項、extension 的幾項各自「任一項符合」，不同組之間「都要符合」）；`ui filter [條件…]` 換視窗裡選的篩選 | `{nodes: [{kind, label, path, parent, depth, tag, id, state}], errors}`（`parent` 是側欄上一層的路徑，可以是別的 repo；網頁的 `kind` 是 `page`，有 `id`） |
 | 快速跳轉（側欄搜尋框旁的放大鏡也有；Cmd+K 找資料夾、repo、worktree、session、網頁、終端機；Cmd+P 找選到的資料夾裡的檔案） | `jump <字>…`、`jump <字>… --files [--dir]`；打開視窗裡的是 `ui jump places｜files` | `[{kind, target, title, in}]`（`target` 是路徑、session id，`kind` 是 `page` 時是 `web show` 用的代號）；`--files` 是路徑陣列 |
 | 搜尋對話（Shift+Cmd+F） | `chats <文字> [-n <筆數>]`；打開視窗裡的是 `ui jump chats` | `{chats: [{id, directory, title, turn, who, modified, before, found, after}], truncated}`（`turn` 從 1 起；`who` 是 `user`、`agent`） |
-| 開 session | `new [任務] --dir <資料夾> [--title] [--terminal] [--attach <檔案>…]` | `{id, directory, launch}` |
-| session 頁 | `list`、`show <id>`、`show <id> --turns｜--turn <N>`（每一問與回覆：`[{turn, at, question, replies}]`） | `{id, title, state, directory, created_at}`；`show` 另有 `last_reply`（對話裡最後一則 AI 回覆）、`log` |
+| 開 session | `new [任務] --dir <資料夾> [--title] [--terminal] [--attach <檔案>…] [--report-to <id>]`（由別的 session 執行時，預設回報給它） | `{id, directory, launch}` |
+| session 頁 | `list [--dir <資料夾>] [--state <狀態,…>]`、`show <id>`、`show <id> --turns｜--turn <N>`（每一問與回覆：`[{turn, at, question, replies, from}]`，`from` 是送來的 session） | `{id, title, state, state_since, directory, worktree, created_at, report_to, last_reply}`；`last_reply` 是對話裡最後一則 AI 回覆，`list` 只給前 200 字；`show` 另有 `log` |
+| （腳本與 agent 等 session） | `wait <id>… [--for 100s] [--until idle｜done｜needs-user]`（任一個到了就結束；時間到是 3） | 同 `show`，沒有 `log` |
 | 回答背景執行的權限確認（session 頁的確認卡片；`--always` 是「這個資料夾以後都允許」，不寫規則就用建議的） | `approve <id> [--always [規則]]`、`deny <id>`（Claude Code 裡執行的指令不能用） | |
 | 設定的「可以直接做的事」（`allowed` extension）：列出、加、刪規則 | `allowed list`、`allowed add <規則> [--dir]`（Claude Code 裡執行的指令不能用）、`allowed rm <規則> [--dir]` | `{<資料夾>: [規則]}` |
 | 只規劃時寫好的計畫，與「照這個做」 | `plan <id>`、`plan <id> --approve`（後者在 Claude Code 裡不能用） | 計畫全文；`--approve` 是 `{id, launch}` |
-| 回覆 | `send <id> <任務> [--attach <檔案>…]` | `{id, launch}`；附件以絕對路徑接在任務後面 |
+| 回覆；agent 回報給開它的 session | `send <id> <任務> [--attach <檔案>…]`、`send --to-parent <文字>` | `{id, launch}`（`launch` 是 `background`、`queued`、`untrusted`）；附件以絕對路徑接在任務後面 |
 | 送出時加的完成條件、目標卡片與「放棄目標」（`goal` extension） | `goal <id>`、`goal <id> <條件> [--message <先送的訊息>]`、`goal <id> --clear`（執行中會先停） | `{condition, rounds, met, reason}` 或 null；設定是 `{id, launch}` |
 | 旁問（`aside` extension；用一次額度） | `aside <id> <問題>` | 答案的文字 |
 | session 右鍵「分支對話…」（`branch` extension） | `branch <id> [--title <標題>] [--worktree <分支>]` | `{id, title, directory}` |

@@ -59,7 +59,12 @@ fn end_terminal(context: &Context, session: &Session, pid: &str) -> Outcome {
     process::signal("TERM", pid)?;
     // `attach` 自己最多等幾秒才強制結束 claude，這裡等得比它久
     for _ in 0..WAIT_ATTEMPTS.saturating_mul(2) {
-        if context.store.holder(&session.id)?.is_none() {
+        let holder = context.store.holder(&session.id)?.map(|holder| holder.mode);
+        if holder == Some(Mode::Headless) {
+            // 結束了，已經接著送這段期間收到的
+            return Ok(());
+        }
+        if holder.is_none() {
             // 更新前開的終端機不會收尾，claude 可能還在；這時說清楚，不讓兩邊同時寫
             return super::past::ensure_idle(context, &session.directory, &session.id);
         }

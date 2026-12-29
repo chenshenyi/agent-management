@@ -8,6 +8,7 @@ pub mod carry;
 mod deliver;
 pub mod open;
 pub mod past;
+pub mod peers;
 pub mod queue;
 pub mod report;
 pub mod run;
@@ -25,11 +26,13 @@ use uuid::Uuid;
 pub use deliver::{deliver, deliver_to};
 pub use trust::trusted;
 
+use super::config::config_for;
 use super::{Context, commands, heavy};
 use crate::model::session::FORMAT_VERSION;
 use crate::model::session::Session;
 use crate::model::session::claude;
 use crate::model::session::queue::Queued;
+use crate::model::settings::COMMANDS;
 use crate::system::claude::supports;
 use crate::system::config::Claude;
 use am_chat::goal::GOAL;
@@ -53,10 +56,12 @@ pub enum Launch {
     Terminal,
     /// agent 還在跑，排在後面
     Queued,
+    /// 在終端機裡開著，那裡結束後再送
+    Later,
 }
 
 fn first_line(prompt: &str) -> Option<String> {
-    let prompt = prompt.trim();
+    let prompt = peers::sender(prompt).1.trim();
     // 目標的標題就是條件
     let prompt = prompt.strip_prefix(GOAL).filter(|rest| rest.starts_with(' ')).unwrap_or(prompt);
     prompt.trim().lines().next().map(|line| line.chars().take(TITLE_LIMIT).collect())
@@ -147,7 +152,7 @@ fn plugin_directory(context: &Context, cli: &Path) -> Outcome<PathBuf> {
 }
 
 /// 不必問使用者的指令
-fn allowed(context: &Context) -> Vec<&'static str> {
+fn allowed(context: &Context, directory: &Path) -> Vec<String> {
     let mut found = Vec::new();
     if context.enabled("todo") {
         found.push("todo:*");
@@ -163,15 +168,22 @@ fn allowed(context: &Context) -> Vec<&'static str> {
         // `heavy run` 能執行任何指令，不能放行：照使用者原本的權限規則問
         found.extend(["heavy list:*", "heavy log:*", "heavy wait:*"]);
     }
-    found
+    let chosen = config_for(context, directory).agents.allow;
+    let known = chosen.iter().filter(|one| COMMANDS.contains(&one.as_str())).map(|one| format!("{one}:*"));
+    found.into_iter().map(str::to_owned).chain(known).collect()
+}
+
+/// `directory` 裡的 agent 能不能不問就用這個指令
+fn may(context: &Context, directory: &Path, command: &str) -> bool {
+    config_for(context, directory).agents.allow.iter().any(|one| one == command)
 }
 
 /// 每個啟動的 claude 都帶的外掛（待辦、排隊與核可的技能），並放行它們的指令（背景執行沒人能按確認）；核可的只放行提出與查看。
 /// 寫不出來或 claude 太舊不認得旗標時就不帶，不影響正常執行
-pub(super) fn launch_extras(command: &mut Command, context: &Context, program: &str) {
+pub(super) fn launch_extras(command: &mut Command, context: &Context, program: &str, directory: &Path) {
     // 從佇列裡的指令啟動的 agent 自己不佔那個位置，它的指令照樣要排
     command.env_remove(heavy::TURN_ENV);
-    let allowed = allowed(context);
+    let allowed = allowed(context, directory);
     if allowed.is_empty() || !supports(program, claude::PLUGIN_FLAG) {
         return;
     }
@@ -214,7 +226,7 @@ pub fn dispatch(context: &Context, session: &Session, prompt: &str, attachments:
         return Err(Problem::Refused(tr("The task cannot be empty").to_owned()));
     }
     commands::check(prompt)?;
-    let message = Queued { prompt: prompt.to_owned(), attachments: checked_attachments(attachments)? };
+    let message = Queued::new(prompt.to_owned(), checked_attachments(attachments)?);
     access::require(context, session)?;
     queue::submit(context, session, message)
 }
@@ -242,7 +254,7 @@ fn send_now(context: &Context, session: &Session, message: &Queued) -> Outcome {
 
 /// 直接在終端機開；`prompt` 有內容就當第一句話，`attachments` 接在後面
 pub fn view(context: &Context, session: &Session, prompt: &str, attachments: &[PathBuf]) -> Outcome<Launch> {
-    queue::view(context, session, Queued { prompt: prompt.to_owned(), attachments: checked_attachments(attachments)? })
+    queue::view(context, session, Queued::new(prompt.to_owned(), checked_attachments(attachments)?))
 }
 
 /// 刪掉 session 的狀態與回報；工作目錄與 Claude Code 的對話記錄保留
@@ -310,7 +322,6 @@ mod tests {
         }
         let _lease = context.store.acquire(&made.id, Mode::Terminal).unwrap();
         refused(true, "already open in a terminal");
-        refused(false, "in use");
     }
 
     #[test]
@@ -325,10 +336,17 @@ mod tests {
     fn queueing_a_command_is_never_allowed_without_asking() {
         let root = tempfile::tempdir().unwrap();
         let context = Context::at(root.path());
-        let found = allowed(&context);
-        assert!(found.contains(&"heavy wait:*"));
+        let found = allowed(&context, root.path());
+        assert!(found.iter().any(|one| one == "heavy wait:*"));
         assert!(!found.iter().any(|one| one.starts_with("heavy run") || one.starts_with("heavy:")), "{found:?}");
         let device: Vec<_> = found.iter().filter(|one| one.starts_with("device")).collect();
-        assert_eq!(device, [&"device list:*", &"device screenshot:*"]);
+        assert_eq!(device, ["device list:*", "device screenshot:*"]);
+        // 使用者選了才放行，而且只認得表裡的
+        assert!(!found.iter().any(|one| one.starts_with("send")), "{found:?}");
+        let file = context.local.config_file();
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "[agents]\nallow = [\"send\", \"worktree add\", \"heavy run\"]\n").unwrap();
+        let chosen = allowed(&context, root.path());
+        assert!(chosen.ends_with(&["send:*".to_owned(), "worktree add:*".to_owned()]), "{chosen:?}");
     }
 }

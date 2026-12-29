@@ -214,7 +214,7 @@ pub fn command_with(context: &Context, session: &Session, config: &Claude) -> Co
     let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
     let mut command = paths::command(&config.program);
     // 外掛旗標放在最前面（後面有可變長的 `--add-dir`）
-    super::launch_extras(&mut command, context, &config.program);
+    super::launch_extras(&mut command, context, &config.program, &session.directory);
     super::identify(&mut command, config);
     command
         .args(claude::headless_args(config, &session.id, exists, stable))

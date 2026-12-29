@@ -25,7 +25,7 @@ pub use carried::{Listing, listing};
 pub(super) use carried::{begin, delivered, hand_over, retry, take_over};
 pub use interrupt::interrupt;
 
-/// 背景執行中就排隊；閒置但還有排著的（上一輪失敗或被停掉）就接在後面，先送最前面的。
+/// 背景執行中就排隊；在終端機裡開著就等那裡結束；閒置但還有排著的（上一輪失敗或被停掉）就接在後面，先送最前面的。
 /// 佇列暫停中（在終端機接手過，或有一則終端機還沒收到）就只送這一則，排著的不動
 pub(super) fn submit(context: &Context, session: &Session, message: Queued) -> Outcome<Launch> {
     let store = &context.store;
@@ -35,6 +35,11 @@ pub(super) fn submit(context: &Context, session: &Session, message: Queued) -> O
         queue.push(message);
         queue::save(store, &session.id, &queue)?;
         return Ok(Launch::Queued);
+    }
+    if holder == Some(Mode::Terminal) {
+        queue.push(Queued { later: true, ..message });
+        queue::save(store, &session.id, &queue)?;
+        return Ok(Launch::Later);
     }
     // 有計畫等著看時送的是對計畫的回應，排著的等它定案
     let planned = store.exit(&session.id)?.is_some_and(|one| one.planned);
@@ -63,6 +68,21 @@ fn send_head(context: &Context, session: &Session, lock: Held, mut queue: Vec<Qu
     carried::save(&context.store, &session.id, &queue)?;
     carried::release(&context.store, &session.id)?;
     Ok(Launch::Background)
+}
+
+/// 終端機結束了：這段期間送來的接著在背景送。使用者原本排的照舊暫停；沒信任過的資料夾留在佇列裡
+pub(super) fn after_terminal(context: &Context, session: &Session) -> Outcome {
+    let (store, id) = (&context.store, session.id.as_str());
+    let (_lock, mut queue) = begin(store, id)?;
+    let Some(index) = queue.iter().position(|one| one.later) else {
+        return Ok(());
+    };
+    if store.holder(id)?.is_some() || !trusted(context, &session.directory) {
+        return Ok(());
+    }
+    let message = queue.remove(index);
+    send_now(context, session, &message)?;
+    carried::save(store, id, &queue)
 }
 
 /// 直接在終端機開，`message` 當第一句話；沒有內容就只是打開
@@ -163,6 +183,7 @@ pub fn merge(context: &Context, session: &Session, chosen: &[Chosen]) -> Outcome
         }
         let place = picked.first().copied().unwrap_or_default();
         let (inside, mut rest) = split(queue, &picked);
+        let later = inside.iter().all(|one| one.later);
         let mut attachments = Vec::new();
         for file in inside.iter().flat_map(|one| &one.attachments) {
             if !attachments.contains(file) {
@@ -170,7 +191,7 @@ pub fn merge(context: &Context, session: &Session, chosen: &[Chosen]) -> Outcome
             }
         }
         let prompts: Vec<&str> = inside.iter().map(|one| one.prompt.trim_end()).collect();
-        rest.insert(place, Queued { prompt: prompts.join("\n\n"), attachments });
+        rest.insert(place, Queued { prompt: prompts.join("\n\n"), attachments, later });
         Ok(rest)
     })
 }
@@ -207,14 +228,15 @@ pub fn edit(context: &Context, session: &Session, chosen: &Chosen, prompt: &str)
 }
 
 /// 執行中的行程接下一輪：準備好快照、可讀的資料夾與提示詞。呼叫端持有佇列鎖與 `run.lock`。
-/// 回傳 `false` 是沒有下一則，或暫停中
+/// 暫停中只送在終端機接手期間送來的。回傳 `false` 是沒有能送的
 pub(super) fn prepare_next(context: &Context, session: &Session) -> Outcome<bool> {
     let store = &context.store;
     let mut queue = queue::load(store, &session.id)?;
-    if queue.is_empty() || queue::held(store, &session.id) {
+    let held = queue::held(store, &session.id);
+    let Some(index) = queue.iter().position(|one| !held || one.later) else {
         return Ok(false);
-    }
-    let next = queue.remove(0);
+    };
+    let next = queue.remove(index);
     let files = checked_attachments(&next.attachments)?;
     let directories: Vec<PathBuf> = files.iter().filter_map(|file| file.parent().map(PathBuf::from)).collect();
     store.set_access(&session.id, &directories)?;
@@ -232,10 +254,12 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use super::{Chosen, edit, merge, relocate, remove};
+    use super::{Chosen, edit, merge, prepare_next, relocate, remove};
+    use crate::actions::session::{Launch, dispatch};
     use crate::actions::{Context, session};
-    use crate::model::session::Session;
     use crate::model::session::queue::{self, Queued};
+    use crate::model::session::store::PROMPT;
+    use crate::model::session::{Mode, Session};
 
     pub(in super::super) struct Bench {
         _root: tempfile::TempDir,
@@ -255,7 +279,7 @@ mod tests {
 
         /// 每個字一則
         pub(in super::super) fn fill(&self, prompts: &str) {
-            let queued = |one: char| Queued { prompt: one.to_string(), attachments: Vec::new() };
+            let queued = |one: char| Queued::new(one.to_string(), Vec::new());
             let all: Vec<Queued> = prompts.chars().map(queued).collect();
             queue::save(&self.context.store, &self.session.id, &all).unwrap();
         }
@@ -283,6 +307,24 @@ mod tests {
         assert!(edit(1.into(), " ").is_err());
         edit(2.into(), "丙改").unwrap();
         assert_eq!(bench.prompts(), ["乙改", "丙改"]);
+    }
+
+    /// 在終端機裡開著時送來的排在後面；使用者原本排的暫停著，只有後來送的會自己送
+    #[test]
+    fn what_arrives_while_a_terminal_is_open_goes_first_once_it_ends() {
+        let bench = Bench::new();
+        let (context, session) = (&bench.context, &bench.session);
+        bench.fill("甲");
+        let lease = context.store.acquire(&session.id, Mode::Terminal).unwrap();
+        super::take_over(context, session).unwrap();
+        assert_eq!(dispatch(context, session, "乙", &[]).unwrap(), Launch::Later);
+        assert_eq!(bench.prompts(), ["甲", "乙"]);
+        drop(lease);
+        assert!(prepare_next(context, session).unwrap());
+        let prompt = context.store.data_directory(&session.id).join(PROMPT);
+        assert_eq!(fs::read_to_string(prompt).unwrap(), "乙");
+        assert_eq!(bench.prompts(), ["甲"]);
+        assert!(!prepare_next(context, session).unwrap(), "使用者排的等使用者放行");
     }
 
     #[test]
@@ -331,6 +373,7 @@ mod tests {
         let queued = |prompt: &str, files: &[&str]| Queued {
             prompt: prompt.to_owned(),
             attachments: files.iter().map(PathBuf::from).collect(),
+            later: false,
         };
         let all = [queued("甲", &[]), queued("乙\n", &["/a", "/b"]), queued("丙", &[]), queued("丁", &["/b", "/c"])];
         queue::save(&bench.context.store, &bench.session.id, &all).unwrap();

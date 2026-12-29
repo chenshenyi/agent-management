@@ -21,11 +21,20 @@ pub const SCRIPT_PLACEHOLDER: &str = "{script}";
 pub struct Config {
     pub terminal: Terminal,
     pub claude: Claude,
+    pub agents: Agents,
     pub open: OpenWith,
     pub commit: CommitMessage,
     pub plugins: Plugins,
     pub worktree: WorktreeSetup,
     pub appearance: Appearance,
+}
+
+/// agent 自己呼叫本程式的指令
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Agents {
+    /// 不問就放行的（例：`send`、`worktree add`）；不認得的不算
+    pub allow: Vec<String>,
 }
 
 /// 新 worktree 的準備步驟。路徑都相對 repo 根目錄。

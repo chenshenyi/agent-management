@@ -29,8 +29,8 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         | Action::Worktree(_)
         | Action::Tree { .. }
         | Action::New(_)
-        | Action::List
-        | Action::Send { .. }
+        | Action::Watch(_)
+        | Action::Send(_)
         | Action::Queue { .. }
         | Action::Open { .. }
         | Action::Answer(_)

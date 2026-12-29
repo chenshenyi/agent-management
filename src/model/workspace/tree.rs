@@ -87,6 +87,14 @@ impl Item {
             Self::Others => OTHERS.to_owned(),
         }
     }
+
+    /// 磁碟上的位置；session、網頁這些沒有自己的
+    pub const fn path(&self) -> Option<&PathBuf> {
+        match self {
+            Self::Folder { path, .. } | Self::Repository { path } | Self::Worktree { path, .. } => Some(path),
+            Self::Session { .. } | Self::Opened { .. } | Self::Others => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -42,7 +42,7 @@ pub fn on(context: &Context, session: &Session) -> Outcome<Launch> {
     }
     let words = words(context, session)?;
     if !trusted(context, &session.directory) {
-        hand_over(context, session, lock, queue, Queued { prompt: words, attachments: Vec::new() })?;
+        hand_over(context, session, lock, queue, Queued::new(words, Vec::new()))?;
         return Ok(Launch::Untrusted);
     }
     run::ready(context, session)?;

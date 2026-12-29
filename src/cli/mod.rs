@@ -67,18 +67,12 @@ enum Action {
     },
     /// Start a session; with a task it runs in the background (in a terminal if the folder is not trusted yet), without one it is only created
     New(session::New),
-    /// List sessions
-    List,
+    #[command(flatten)]
+    Watch(session::Watch),
     /// Show the report of a session; `--turns` or `--turn N` shows its turns and replies
     Show(session::Show),
     /// Give an existing session its next instruction
-    Send {
-        id: String,
-        prompt: String,
-        /// Attach a file or image (repeatable)
-        #[arg(long)]
-        attach: Vec<PathBuf>,
-    },
+    Send(session::Send),
     /// Show queued messages (from `send` while the agent was running)
     Queue {
         id: String,
@@ -286,9 +280,9 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Worktree(action) => workspace::worktree(context, output, action),
         Action::Tree { filter, only } => workspace::tree(context, output, filter.as_deref(), &only),
         Action::New(new) => session::new(context, output, new),
-        Action::List => session::list(context, output),
+        Action::Watch(action) => session::watch(context, output, action),
         Action::Show(args) => session::show(context, output, &args),
-        Action::Send { id, prompt, attach } => session::send(context, output, &id, &prompt, &attach),
+        Action::Send(args) => session::send(context, output, &args),
         Action::Queue { id, change } => session::queue(context, output, &id, change),
         Action::Open { id, stop } => session::open(context, &id, stop),
         Action::Talk(action) => conversation::run(context, output, action),

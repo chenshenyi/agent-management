@@ -15,6 +15,7 @@ use super::logs::Logs;
 use super::{goal, quote, reply};
 use crate::actions::Context;
 use crate::actions::conversation::context::{self, Fill};
+use crate::actions::session::peers;
 use crate::gui::main::view::sync;
 use crate::gui::ui::{AppWindow, Conversation, TurnEntry};
 use crate::gui::{Gui, inspector};
@@ -23,6 +24,7 @@ use crate::model::session::store::PROMPT;
 use am_chat::goal::Goal;
 use am_chat::turns::{self, Log, Turn};
 use am_core::locale::tr;
+use am_core::trf;
 
 /// 一則回覆最多顯示幾個字
 const REPLY_CHARS: usize = 60_000;
@@ -89,6 +91,15 @@ pub struct Page {
 /// 清單要不要重做的依據：問題的數量與最後一問
 type Key = (usize, String);
 
+/// 別的 session 送來的，開頭那一行換成看得懂的
+fn worded(question: &str) -> String {
+    let (from, body) = peers::sender(question);
+    from.map_or_else(
+        || question.to_owned(),
+        |one| format!("{}\n\n{body}", trf!("From session “{title}”:", title = one.title)),
+    )
+}
+
 /// 彈窗的清單，從最新往回；`number` 是它在對話裡的第幾問（從 1 起）
 fn entries(turns: &[&Turn]) -> Vec<TurnEntry> {
     let time = |turn: &Turn| {
@@ -98,7 +109,7 @@ fn entries(turns: &[&Turn]) -> Vec<TurnEntry> {
     let rows = turns.iter().enumerate().map(|(row, turn)| TurnEntry {
         number: i32::try_from(row.saturating_add(1)).unwrap_or(i32::MAX),
         time: time(turn).into(),
-        text: turn.question.as_str().into(),
+        text: worded(&turn.question).into(),
     });
     rows.rev().collect()
 }
@@ -208,7 +219,7 @@ impl Conversations {
             paged: true,
             entries: found,
             index,
-            question: turn.map_or_default(|one| one.question.clone()),
+            question: turn.map_or_default(|one| worded(&one.question)),
             partial: *partial,
             replies: limited(replies.get(start..).unwrap_or_default()),
             earlier: start,

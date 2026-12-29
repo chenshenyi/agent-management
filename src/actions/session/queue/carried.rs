@@ -41,7 +41,7 @@ fn adopt(store: &Store, id: &str) -> Outcome {
     if generated || text.trim().is_empty() {
         return store.set_pending(id, None);
     }
-    queue.insert(0, Queued { prompt: text, attachments: Vec::new() });
+    queue.insert(0, Queued::new(text, Vec::new()));
     queue::save(store, id, &queue)?;
     queue::hold(store, id, true)
 }

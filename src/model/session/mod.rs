@@ -15,7 +15,7 @@ use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 /// 狀態檔的格式版本（docs/formats.md）
-pub const FORMAT_VERSION: u32 = 9;
+pub const FORMAT_VERSION: u32 = 10;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {
@@ -37,6 +37,9 @@ pub struct Session {
     pub permission_mode: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_style: Option<String>,
+    /// 開它的 session，做完要回報給它；使用者自己開的沒有
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report_to: Option<String>,
 }
 
 impl Session {
@@ -108,6 +111,19 @@ pub enum State {
 }
 
 impl State {
+    pub const ALL: [Self; 10] = [
+        Self::Running,
+        Self::WaitingLimit,
+        Self::Asking,
+        Self::Planned,
+        Self::InTerminal,
+        Self::Done,
+        Self::NeedsApproval,
+        Self::Failed,
+        Self::Interrupted,
+        Self::Idle,
+    ];
+
     /// 狀態由鎖與結束紀錄推導；結果內容看對話紀錄（`transcripts`），不看 agent 自己寫的回報
     pub const fn derive(holder: Option<Mode>, exit: Option<&Exit>) -> Self {
         match holder {

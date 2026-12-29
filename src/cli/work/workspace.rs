@@ -46,6 +46,11 @@ pub enum Worktree {
         #[arg(long)]
         parent: Option<PathBuf>,
     },
+    /// The worktree (or repo) a folder is in, and what it is under in the sidebar
+    Current {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     /// Setup of a worktree (copy, share and run what the settings say): show how the command went
     Setup {
         path: PathBuf,
@@ -113,6 +118,11 @@ pub fn worktree(context: &Context, output: Output, action: Worktree) -> Outcome 
             added.notes.iter().for_each(|note| Output::warn(note));
             let value = json!({ "path": added.path, "notes": added.notes });
             output.emit(&value, &[added.path.display().to_string()]);
+        }
+        Worktree::Current { dir } => {
+            let (path, parent) = actions::current(context, &cli::folder(dir)?)?;
+            let lines = iter::once(&path).chain(&parent).map(|one| one.display().to_string());
+            output.emit(&json!({ "path": path, "parent": parent }), &lines.collect::<Vec<_>>());
         }
         Worktree::Setup { path, run, stop } => setup(context, output, &path, run, stop)?,
         Worktree::Parent { path, under, before, after } => {
@@ -215,6 +225,18 @@ fn describe(line: &Line) -> (Value, String) {
     (value, format!("{}{}{tag}{note}", "  ".repeat(line.depth), line.label))
 }
 
+/// 每一列掛在哪個路徑底下：往上最近、又比它淺的那一列。篩選留著每一層上層，所以找得到
+fn with_parents(lines: &[Line], nodes: &mut [Value]) {
+    let mut above: Vec<(usize, Option<&PathBuf>)> = Vec::new();
+    for (line, node) in lines.iter().zip(nodes) {
+        above.retain(|(depth, _)| *depth < line.depth);
+        if let Some(fields) = node.as_object_mut() {
+            fields.insert("parent".to_owned(), json!(above.iter().rev().find_map(|(_, path)| *path)));
+        }
+        above.push((line.depth, line.item.path()));
+    }
+}
+
 pub fn tree(context: &Context, output: Output, filter: Option<&str>, only: &[String]) -> Outcome {
     let snapshot = actions::snapshot(context)?;
     let workspace = context.workspace.load()?;
@@ -231,7 +253,8 @@ pub fn tree(context: &Context, output: Output, filter: Option<&str>, only: &[Str
     };
     search.found = plugin_matches(context, &all, &search.only)?;
     let drawn = filter::run(context, all, &search)?;
-    let (nodes, mut lines): (Vec<Value>, Vec<String>) = drawn.iter().map(describe).unzip();
+    let (mut nodes, mut lines): (Vec<Value>, Vec<String>) = drawn.iter().map(describe).unzip();
+    with_parents(&drawn, &mut nodes);
     lines.extend(snapshot.errors.iter().cloned());
     output.emit(&json!({ "nodes": nodes, "errors": snapshot.errors }), &lines);
     Ok(())
