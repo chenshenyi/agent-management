@@ -226,7 +226,7 @@ fn hand_over(context: &Context, item: &Item) -> Outcome<String> {
     let Content { title, body, .. } = &item.content;
     let text = trf!("The user approved this proposal. Please start working on it.\n\n# {title}\n\n{body}", title, body);
     let Some(origin) = origin(context, item)? else {
-        return session::deliver(context, &item.directory, title, &text, Receiver::New);
+        return session::deliver(context, &item.directory, title, &text, &Receiver::New);
     };
     session::deliver_to(context, &origin, &text)
 }

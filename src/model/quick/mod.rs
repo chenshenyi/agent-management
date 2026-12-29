@@ -19,7 +19,7 @@ use am_core::trf;
 use schedule::Schedule;
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 
 /// 刪掉的留多久
 pub const KEEP_DELETED: Duration = Duration::from_hours(30 * 24);

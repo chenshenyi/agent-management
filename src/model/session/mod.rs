@@ -11,7 +11,6 @@ use std::path::PathBuf;
 
 use am_core::locale::tr;
 use am_core::trf;
-use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 /// 狀態檔的格式版本（docs/formats.md）
@@ -58,14 +57,26 @@ impl Session {
 }
 
 /// 話交給哪個 session
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Receiver {
     #[default]
     New,
     /// 已經開著的優先，沒有才新開
-    #[value(help = tr("The topmost one in the folder; starts one if there is none"))]
     Top,
+    /// 指定的那一個；它不在了就是失敗，不換成別的
+    Id(String),
+}
+
+impl Receiver {
+    /// 命令列的寫法：`new`、`top`，其他是 session 的代號
+    pub fn parse(text: &str) -> Self {
+        match text {
+            "new" => Self::New,
+            "top" => Self::Top,
+            id => Self::Id(id.to_owned()),
+        }
+    }
 }
 
 /// 誰正在使用這個 session

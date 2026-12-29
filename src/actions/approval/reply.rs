@@ -150,7 +150,7 @@ pub(super) fn hand(context: &Context, item: &Item, text: &str, new_session: bool
     // 新的 session 沒看過卡片，連內容一起給
     let Content { title, body, .. } = &item.content;
     let whole = format!("{text}\n\n---\n\n# {title}\n\n{body}");
-    session::deliver(context, &item.directory, title, whole.trim(), Receiver::New).map(Some)
+    session::deliver(context, &item.directory, title, whole.trim(), &Receiver::New).map(Some)
 }
 
 /// 送出 [`answer`] 記下的回答

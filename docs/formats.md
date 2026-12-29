@@ -100,13 +100,13 @@
 
 ## quick.json
 
-`data` 底下的 `quick.json`（版本 2），讀寫時持有 `state` 底下的 `quick.lock`。`commands` 是快速指令的陣列：
+`data` 底下的 `quick.json`（版本 3），讀寫時持有 `state` 底下的 `quick.lock`。`commands` 是快速指令的陣列：
 
 | 鍵 | 內容 |
 |---|---|
 | `id`、`name` | 8 個字元的代號、名稱 |
 | `directory` | 所屬的資料夾：排程在這裡執行，底下的資料夾也列得出來 |
-| `job` | `type` 是 `terminal`（`command`、`close`）、`background`（`command`、`timeout_seconds`、`retries`、`parallel`、`notify`：`never`、`failure`）或 `prompt`（`prompt`、`session`：`new`、`top`） |
+| `job` | `type` 是 `terminal`（`command`、`close`）、`background`（`command`、`timeout_seconds`、`retries`、`parallel`、`notify`：`never`、`failure`）或 `prompt`（`prompt`、`session`：`new`、`top`，固定送給一個時是 `{"id": "<session id>"}`） |
 | `schedule` | cron 五欄（`0 9 * * 1-5`）或 `30m`／`2h`／`1d`；沒有排程就省略 |
 | `anchor` | 下一次從這個時間（Unix 秒）往後算；觸發時先往前推進才執行，兩個視窗同時開著也只跑一次 |
 | `catch_up`、`paused`、`problem` | 錯過時補跑、暫停中、上次排程沒能開始的原因 |

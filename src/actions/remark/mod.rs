@@ -279,7 +279,7 @@ pub fn send(context: &Context, origin: &Origin, only: &[String], to: Option<&str
     let told = if let Some(id) = to {
         session::deliver_to(context, &context.store.find(id)?, &text)?
     } else {
-        session::deliver(context, top, tr("Comments on the changes"), &text, Receiver::Top)?
+        session::deliver(context, top, tr("Comments on the changes"), &text, &Receiver::Top)?
     };
     mark_sent(context, origin, &found, None)?;
     Ok(told)

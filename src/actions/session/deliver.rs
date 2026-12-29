@@ -6,14 +6,18 @@ use super::{Launch, create, dispatch, remove};
 use crate::actions::Context;
 use crate::model::session::{Receiver, Session};
 use am_core::locale::{tr, tr_in};
-use am_core::problem::Outcome;
+use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
 /// 把一段話交給資料夾裡的 session；沒送出去就不留新開的
-pub fn deliver(context: &Context, directory: &Path, name: &str, text: &str, receiver: Receiver) -> Outcome<String> {
+pub fn deliver(context: &Context, directory: &Path, name: &str, text: &str, receiver: &Receiver) -> Outcome<String> {
     // 清單是新的在前，跟側欄的順序一樣
     let top = match receiver {
         Receiver::New => None,
+        Receiver::Id(id) => {
+            let gone = || Problem::Refused(trf!("The session it is for is gone ({id})", id));
+            Some(context.store.get(id)?.ok_or_else(gone)?)
+        }
         Receiver::Top => context.store.list()?.into_iter().find(|one| one.directory == directory),
     };
     if let Some(target) = top {

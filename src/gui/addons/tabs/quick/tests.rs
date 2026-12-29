@@ -6,7 +6,7 @@ use std::path::Path;
 use am_plugin::{Method, Plugin, Query, Response};
 
 use super::Commands;
-use crate::actions::{Context, quick, worktree};
+use crate::actions::{Context, quick, session, worktree};
 use crate::model::background::{Limits, Notify};
 use crate::model::quick::schedule::Schedule;
 use crate::model::quick::{Definition, Job};
@@ -295,4 +295,38 @@ fn a_result_shows_only_in_the_folder_it_ran_in() {
     let shown = ask(&mut plugin, &second, "", &id, "");
     assert_eq!((shown.rows[0].detail.as_str(), shown.rows[0].buttons[0].id.as_str()), ("Running", "stop"));
     assert!(shown.rows.iter().any(|one| one.text == "Running in first"));
+}
+
+/// 固定送給一個 session：勾了要挑，存起來編輯時還在，取消勾選就不固定
+#[test]
+fn a_prompt_can_always_go_to_the_same_session() {
+    let root = tempfile::tempdir().unwrap();
+    let context = Context::at(root.path());
+    let session = session::create(&context, root.path(), "巡檢", "").unwrap();
+    let mut plugin = Commands::new(context.clone());
+    let mut act = |action: &str, item: &str, input: &str| ask(&mut plugin, root.path(), action, item, input);
+    for (action, input) in [("new", ""), ("set:text", "看一下"), ("form:kind:prompt", "")] {
+        act(action, "", input);
+    }
+    let asked = act("form:to", "", "").choose.unwrap();
+    assert_eq!((asked.options[0].text.as_str(), asked.options[0].id.as_str()), ("巡檢", session.id.as_str()));
+    let chosen = act(&asked.action, "", &asked.options[0].id);
+    assert!(chosen.fields.iter().any(|one| one.checked == Some(true) && one.placeholder.contains("巡檢")));
+    assert_eq!(act("save", "", "").message, "");
+    let made = quick::list(&context, None).unwrap().remove(0);
+    let to = |receiver| Job::Prompt { prompt: "看一下".to_owned(), session: receiver };
+    assert_eq!(made.definition.job, to(Receiver::Id(session.id.clone())));
+    let edited = act("edit", &made.id, "");
+    assert!(edited.fields.iter().any(|one| one.placeholder.contains("巡檢")));
+    assert!(act("form:to", "", "").choose.is_none());
+    act("save", "", "");
+    assert_eq!(quick::get(&context, &made.id).unwrap().definition.job, to(Receiver::New));
+
+    // 認得開頭；不在了就說，不會換成別的
+    let definition = |id: &str| Definition { job: to(Receiver::Id(id.to_owned())), ..made.definition.clone() };
+    let saved = quick::save(&context, None, definition(session.id.split('-').next().unwrap())).unwrap();
+    assert_eq!(saved.definition.job, to(Receiver::Id(session.id.clone())));
+    session::remove(&context, &session).unwrap();
+    assert!(quick::run(&context, &saved.id, None).unwrap_err().to_string().contains("gone"));
+    assert!(quick::save(&context, None, definition("nope")).is_err());
 }

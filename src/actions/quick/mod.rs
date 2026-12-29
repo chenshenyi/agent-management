@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use super::{Context, background, config, heavy, plugins, session};
 use crate::model::quick::{Definition, Deleted, Job, Quick, Ticked};
+use crate::model::session::Receiver;
 use crate::model::session::claude::quote;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -41,7 +42,7 @@ pub fn get(context: &Context, id: &str) -> Outcome<Quick> {
 }
 
 /// 檢查並整理使用者填的內容
-fn checked(mut definition: Definition) -> Outcome<Definition> {
+fn checked(context: &Context, mut definition: Definition) -> Outcome<Definition> {
     let text = definition.job.text().trim();
     if text.is_empty() {
         return Err(Problem::Refused(tr("There is nothing to run yet").to_owned()));
@@ -51,13 +52,17 @@ fn checked(mut definition: Definition) -> Outcome<Definition> {
         name => name.to_owned(),
     };
     definition.directory = key(&definition.directory)?;
+    // 存完整的代號，之後多開幾個 session 也不會變成好幾個都符合
+    if let Job::Prompt { session: Receiver::Id(id), .. } = &mut definition.job {
+        *id = context.store.find(id)?.id;
+    }
     definition.only_if = definition.only_if.trim().to_owned();
     Ok(definition)
 }
 
 /// 新增；給 `id` 是整個換掉那一個（執行記錄留著）
 pub fn save(context: &Context, id: Option<&str>, definition: Definition) -> Outcome<Quick> {
-    let definition = checked(definition)?;
+    let definition = checked(context, definition)?;
     let now = Timestamp::now().as_second();
     let fresh = Quick {
         id: Uuid::new_v4().simple().to_string().chars().take(8).collect(),
@@ -228,7 +233,7 @@ fn start(context: &Context, one: &Quick, directory: Option<&Path>) -> Outcome<St
                 trf!("“{name}” is running in the background", name)
             })
         }
-        Job::Prompt { prompt: text, session } => session::deliver(context, &directory, name, text, *session),
+        Job::Prompt { prompt: text, session } => session::deliver(context, &directory, name, text, session),
     }
 }
 

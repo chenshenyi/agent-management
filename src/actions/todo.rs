@@ -178,7 +178,7 @@ pub fn done_tell(context: &Context, directory: &Path, id: &str, new_session: boo
     );
     let told = match author {
         Some(author) => session::deliver_to(context, &author, &text),
-        None => session::deliver(context, &folder, &item.text, &text, Receiver::New),
+        None => session::deliver(context, &folder, &item.text, &text, &Receiver::New),
     };
     if told.is_err() {
         set_done(context, &folder, &item.id, false)?;

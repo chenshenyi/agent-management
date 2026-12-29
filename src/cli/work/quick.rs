@@ -58,9 +58,9 @@ pub struct Given {
     /// Background: wait in line with other heavy commands; the timeout counts from when its turn comes
     #[arg(long, conflicts_with_all = ["terminal", "prompt"])]
     queue: bool,
-    /// Agent prompt: start a session, or send it to the topmost one in the folder (starts one if there is none)
-    #[arg(long, conflicts_with_all = ["terminal", "background"], value_enum, default_value_t)]
-    session: Receiver,
+    /// Agent prompt: `new` starts a session, `top` sends it to the topmost one in the folder (starts one if there is none), and the id of a session always sends it to that one
+    #[arg(long, value_name = "new|top|ID", conflicts_with_all = ["terminal", "background"], default_value = "new")]
+    session: String,
     /// Schedule: cron (`"0 9 * * 1-5"`), `09:00`, `mon,fri 09:00`, or every `30m`, `2h`; only runs while the window is open
     #[arg(long, value_parser = Schedule::parse)]
     schedule: Option<Schedule>,
@@ -148,7 +148,7 @@ fn definition(given: Given) -> Outcome<Definition> {
         };
         Job::Background { command, limits }
     } else {
-        Job::Prompt { prompt: given.prompt.unwrap_or_default(), session: given.session }
+        Job::Prompt { prompt: given.prompt.unwrap_or_default(), session: Receiver::parse(&given.session) }
     };
     Ok(Definition {
         name: given.name,

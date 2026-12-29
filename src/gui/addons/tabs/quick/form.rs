@@ -54,6 +54,15 @@ pub struct Form {
     catch_up: bool,
     /// 排程前的檢查指令
     only_if: String,
+    /// 固定送給哪個 session
+    pub to: Option<Chosen>,
+}
+
+/// 挑好的 session
+#[derive(Debug, Clone)]
+pub struct Chosen {
+    pub id: String,
+    pub title: String,
 }
 
 impl Default for Form {
@@ -74,6 +83,7 @@ impl Default for Form {
             interval: String::new(),
             catch_up: false,
             only_if: String::new(),
+            to: None,
         }
     }
 }
@@ -92,7 +102,8 @@ impl Form {
         Self { ticked, ..Self::default() }
     }
 
-    pub fn edit(one: &Quick) -> Self {
+    /// `title` 查出 session 的標題
+    pub fn edit(one: &Quick, title: impl Fn(&str) -> String) -> Self {
         let definition = &one.definition;
         let mut form = Self {
             id: Some(one.id.clone()),
@@ -112,7 +123,12 @@ impl Form {
                     limits.timeout_seconds.map_or_default(|seconds| duration_text(Duration::from_secs(seconds)));
                 form.retries = if limits.retries == 0 { String::new() } else { limits.retries.to_string() };
             }
-            Job::Prompt { .. } => form.kind = Kind::Prompt,
+            Job::Prompt { session, .. } => {
+                form.kind = Kind::Prompt;
+                if let Receiver::Id(id) = session {
+                    form.to = Some(Chosen { id: id.clone(), title: title(id) });
+                }
+            }
         }
         form.scheduled = definition.schedule.is_some();
         match &definition.schedule {
@@ -215,7 +231,11 @@ impl Form {
                 Job::Background { command: text, limits }
             }
             Kind::Prompt => {
-                let session = if self.ticked.reuse { Receiver::Top } else { Receiver::New };
+                let session = match &self.to {
+                    Some(chosen) => Receiver::Id(chosen.id.clone()),
+                    None if self.ticked.reuse => Receiver::Top,
+                    None => Receiver::New,
+                };
                 Job::Prompt { prompt: text, session }
             }
         };
@@ -254,7 +274,13 @@ impl Form {
                 check("notify", tr("Notify on failure"), notify),
                 check("queue", tr("Wait in line (heavy command)"), queue),
             ],
-            Kind::Prompt => vec![check("reuse", tr("Prefer a session that is already open"), reuse)],
+            Kind::Prompt if let Some(chosen) = &self.to => {
+                vec![check("to", &trf!("Always send it to “{title}”", title = chosen.title), true)]
+            }
+            Kind::Prompt => vec![
+                check("reuse", tr("Prefer a session that is already open"), reuse),
+                check("to", tr("Always send it to one session…"), false),
+            ],
         }
     }
 

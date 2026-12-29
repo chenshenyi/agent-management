@@ -82,7 +82,7 @@ pub fn send(
     };
     match to {
         Some(id) => session::deliver_to(context, &context.store.find(id)?, &text),
-        None => session::deliver(context, directory, &request, &text, Receiver::Top),
+        None => session::deliver(context, directory, &request, &text, &Receiver::Top),
     }
 }
 
