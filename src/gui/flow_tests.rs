@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
+use i_slint_backend_testing::{ElementHandle, init_no_event_loop, mock_elapsed_time};
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle as _, LogicalSize, Model as _, SharedString};
 use tempfile::TempDir;
@@ -289,71 +289,130 @@ fn cards_are_answered_in_place_while_the_list_is_reread() {
     assert!(find(&tested).note.contains("broken"), "{:?}", find(&tested));
 }
 
-/// 檔案在中間欄改：重讀不蓋掉、換檔案再回來還在、別人改過就不寫
+/// 在中間欄改一個檔案
+struct Editing {
+    stage: Stage,
+    folder: PathBuf,
+    file: PathBuf,
+}
+
+impl Editing {
+    /// 從「記憶」分頁打開 `CLAUDE.md`，按「編輯」
+    fn start(text: &str) -> Self {
+        let stage = Stage::new();
+        stage.window.window().set_size(LogicalSize::new(1200.0, 700.0));
+        let folder = stage.repository("shop");
+        let file = folder.join("CLAUDE.md");
+        fs::write(&file, text).unwrap();
+        stage.page().set_right_open(true);
+        stage.open(&folder, "memory");
+        let row = labelled(&stage.window, "CLAUDE.md").pop().unwrap();
+        click(&stage.window, center(&row));
+        let made = Self { stage, folder, file };
+        made.shows(&made.file);
+        press(&made.stage.window, "Edit");
+        made.stage.wait("the editor", |_| made.editor().get_editing());
+        made
+    }
+
+    fn editor(&self) -> Editor<'_> {
+        self.stage.window.global::<Editor<'_>>()
+    }
+
+    fn shows(&self, path: &Path) {
+        self.stage.wait("the file", |stage| stage.page().get_view_path() == path.display().to_string().as_str());
+        self.stage.wait("its text", |_| self.editor().get_available());
+    }
+
+    fn look_at(&self, path: &Path) {
+        inspector::show_file(&self.stage.gui, path, 0);
+        self.shows(path);
+    }
+
+    fn on_disk(&self) -> String {
+        fs::read_to_string(&self.file).unwrap()
+    }
+
+    fn key(&self, text: impl Into<SharedString>) {
+        let text = text.into();
+        self.stage.window.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        self.stage.window.window().dispatch_event(WindowEvent::KeyReleased { text });
+        // Tab 插入的字晚一拍才進來
+        mock_elapsed_time(Duration::from_millis(20));
+    }
+
+    fn command(&self, letter: &str) {
+        let control = SharedString::from(Key::Control);
+        self.stage.window.window().dispatch_event(WindowEvent::KeyPressed { text: control.clone() });
+        self.key(letter);
+        self.stage.window.window().dispatch_event(WindowEvent::KeyReleased { text: control });
+    }
+}
+
+/// 重讀不蓋掉、換檔案再回來還在、別人改過就不寫
 #[test]
 fn a_file_from_the_memory_tab_is_edited_in_the_middle() {
-    let stage = Stage::new();
-    stage.window.window().set_size(LogicalSize::new(1200.0, 700.0));
-    let folder = stage.repository("shop");
-    let (file, other) = (folder.join("CLAUDE.md"), folder.join("a.txt"));
-    fs::write(&file, "one\ntwo\n").unwrap();
-    stage.page().set_right_open(true);
-    stage.open(&folder, "memory");
-    let editor = || stage.window.global::<Editor<'_>>();
-    let key = |text: &str| {
-        stage.window.window().dispatch_event(WindowEvent::KeyPressed { text: text.into() });
-        stage.window.window().dispatch_event(WindowEvent::KeyReleased { text: text.into() });
-    };
-    let shows = |path: &Path| {
-        let wanted = path.to_path_buf();
-        stage.wait("the file", |stage| stage.page().get_view_path() == wanted.display().to_string().as_str());
-        stage.wait("its text", |stage| stage.window.global::<Editor<'_>>().get_available());
-    };
-    let row = labelled(&stage.window, "CLAUDE.md").pop().unwrap();
-    click(&stage.window, center(&row));
-    shows(&file);
-
-    press(&stage.window, "Edit");
-    stage.wait("the editor", |_| editor().get_editing());
+    let page = Editing::start("one\ntwo\n");
     // 開始改就在開頭等著打字
-    key("n");
-    key("e");
-    inspector::reload_view(&stage.gui);
-    stage.pump_for_a_moment();
-    key("w");
-    key(" ");
-    assert_eq!(editor().get_text(), "new one\ntwo\n");
-    assert_eq!(fs::read_to_string(&file).unwrap(), "one\ntwo\n", "按儲存才寫");
+    page.key("n");
+    page.key("e");
+    inspector::reload_view(&page.stage.gui);
+    page.stage.pump_for_a_moment();
+    page.key("w");
+    page.key(" ");
+    assert_eq!(page.editor().get_text(), "new one\ntwo\n");
+    assert_eq!(page.on_disk(), "one\ntwo\n", "按儲存才寫");
 
-    // 去看別的再回來
-    inspector::show_file(&stage.gui, &other, 0);
-    shows(&other);
-    assert!(!editor().get_editing());
-    inspector::show_file(&stage.gui, &file, 0);
-    shows(&file);
-    assert_eq!((editor().get_editing(), editor().get_text().as_str()), (true, "new one\ntwo\n"));
+    page.look_at(&page.folder.join("a.txt"));
+    assert!(!page.editor().get_editing());
+    page.look_at(&page.file);
+    assert_eq!((page.editor().get_editing(), page.editor().get_text().as_str()), (true, "new one\ntwo\n"));
 
-    // Cmd+S 存了繼續改
-    let control = SharedString::from(Key::Control);
-    stage.window.window().dispatch_event(WindowEvent::KeyPressed { text: control.clone() });
-    key("s");
-    stage.window.window().dispatch_event(WindowEvent::KeyReleased { text: control });
-    stage.wait("the save", |_| fs::read_to_string(&file).unwrap() == "new one\ntwo\n");
-    stage.wait("the answer", |_| editor().get_original() == editor().get_text());
-    assert!(editor().get_editing());
+    fs::write(&page.file, "theirs\n").unwrap();
+    press(&page.stage.window, "Save");
+    page.stage.wait("the refusal", |_| page.editor().get_problem().contains("changed"));
+    assert_eq!((page.on_disk().as_str(), page.editor().get_text().as_str()), ("theirs\n", "new one\ntwo\n"));
 
-    key("a");
-    fs::write(&file, "theirs\n").unwrap();
-    press(&stage.window, "Save");
-    stage.wait("the refusal", |_| !editor().get_problem().is_empty());
-    assert_eq!((fs::read_to_string(&file).unwrap().as_str(), editor().get_editing()), ("theirs\n", true));
-    assert!(editor().get_text().contains('a'));
+    press(&page.stage.window, "Discard changes");
+    press(&page.stage.window, "Edit");
+    page.stage.wait("their text", |_| page.editor().get_text() == "theirs\n");
+    page.key("x");
+    press(&page.stage.window, "Save");
+    page.stage.wait("the last save", |_| !page.editor().get_editing());
+    assert_eq!(page.on_disk(), "xtheirs\n");
+}
 
-    press(&stage.window, "Discard changes");
-    press(&stage.window, "Edit");
-    stage.wait("their text", |_| editor().get_text() == "theirs\n");
-    key("x");
-    press(&stage.window, "Save");
-    stage.wait("the last save", |_| !editor().get_editing());
-    assert_eq!(fs::read_to_string(&file).unwrap(), "xtheirs\n");
+#[test]
+fn saving_again_before_the_last_one_is_done_is_not_a_conflict() {
+    let page = Editing::start("one\n");
+    page.key("1");
+    page.command("s");
+    page.key("2");
+    page.command("s");
+    page.stage.wait("both saves", |_| page.on_disk() == "12one\n");
+    page.stage.wait("the last answer", |_| page.editor().get_original() == "12one\n");
+    assert_eq!((page.editor().get_problem().as_str(), page.editor().get_editing()), ("", true));
+
+    // 按了儲存就去看別的，也寫得進去
+    page.key("3");
+    page.command("s");
+    page.key("4");
+    page.command("s");
+    page.look_at(&page.folder.join("a.txt"));
+    page.stage.wait("the save left behind", |_| page.on_disk() == "1234one\n");
+}
+
+#[test]
+fn tab_inserts_spaces_and_shift_tab_leaves() {
+    let page = Editing::start("one\n");
+    page.key(Key::Tab);
+    assert_eq!(page.editor().get_text(), "  one\n");
+    page.command("z");
+    assert_eq!(page.editor().get_text(), "one\n");
+    page.key(Key::Tab);
+    page.key("a");
+    assert_eq!(page.editor().get_text(), "  aone\n", "焦點還在輸入框");
+    page.key(Key::Backtab);
+    page.key("b");
+    assert_eq!(page.editor().get_text(), "  aone\n");
 }

@@ -193,6 +193,7 @@ GitHub 的 MR 可以直接在 App 裡 [review](docs/guide/review.md#review-一�
 - **[網頁與書籤](docs/guide/web.md)**：在 App 裡看 `localhost` 或 PR；書籤放在資料夾，底下的 repo 都看得到；可以匯入 Safari 的登入狀態。
 - **[快速跳轉](docs/guide/workspaces.md#快速跳轉)**：Cmd+K 找 repo、worktree、session，Cmd+P 找檔案，Shift+Cmd+F 搜尋所有對話裡說過的話。
 - **[CSV 與資料庫](docs/guide/review.md#csv-與資料庫)**：CSV 檔與 SQLite 資料庫直接當表格看、排序、尋找，點一格就能改。
+- **[編輯文字檔](docs/guide/review.md#編輯文字檔)**：在檔案畫面直接改；agent 同時改過就不蓋掉。
 - **[逐行留意見](docs/guide/review.md#逐行留意見)**：看 diff 時點行號寫意見，看完一次交給 agent，或當成 PR 的 review 留言。
 - **[讓 AI review](docs/guide/review.md#讓-ai-review)**：請 claude 在改動或 MR 裡找錯誤、安全問題或可以整理的地方，你挑要的再送出去。
 - **[待處理與通知](docs/guide/attention.md)**：等你回答的、失敗的、做完還沒看的、要核可的、GitHub 上請你 review 的集中一處；你在用別的 App 時跳 macOS 通知。

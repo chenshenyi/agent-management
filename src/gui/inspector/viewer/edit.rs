@@ -27,6 +27,8 @@ pub struct State {
     current: Option<Draft>,
     /// 離開時還沒存的：檔案與打的字
     kept: BTreeMap<PathBuf, (Draft, SharedString)>,
+    /// 正在寫的檔案；寫的時候又按了儲存就記著要再存一次（存好要不要繼續改）
+    saving: BTreeMap<PathBuf, Option<bool>>,
 }
 
 fn with_editor(gui: &Gui, body: impl FnOnce(&Editor<'_>)) {
@@ -87,8 +89,9 @@ pub fn leave(gui: &Gui) {
 /// 剛打開一個檔案：有沒存的字就接著改
 pub fn opened(gui: &Gui) {
     with_editor(gui, |editor| editor.set_available(false));
-    let kept = viewed(gui).and_then(|file| gui.inspector.borrow_mut().edits.kept.remove(&file));
-    if let Some((draft, text)) = kept.filter(|_| gui.enabled(PLUGIN)) {
+    let file = viewed(gui).filter(|_| gui.enabled(PLUGIN));
+    let kept = file.and_then(|one| gui.inspector.borrow_mut().edits.kept.remove(&one));
+    if let Some((draft, text)) = kept {
         put(gui, draft.clone(), draft.shown().into(), text);
         with_editor(gui, |editor| editor.set_problem(tr("These changes are not saved yet").into()));
     }
@@ -106,7 +109,8 @@ pub fn start(gui: &Gui) {
     let Some(file) = viewed(gui).filter(|_| gui.enabled(PLUGIN)) else {
         return gui.say(tr("Open a text file first"));
     };
-    if editing(gui, &file) {
+    // 正在寫的等寫完，不然讀到的可能是舊的
+    if editing(gui, &file) || gui.inspector.borrow().edits.saving.contains_key(&file) {
         return;
     }
     // 表格裡打了還沒存的先存
@@ -133,6 +137,11 @@ fn save(gui: &Gui, stay: bool) {
     let Some(draft) = gui.inspector.borrow().edits.current.clone() else {
         return;
     };
+    // 一個檔案一次只寫一份：前一次還沒寫完就拿不到新的內容比對，會以為是別人改的
+    if let Some(again) = gui.inspector.borrow_mut().edits.saving.get_mut(&draft.path) {
+        *again = Some(stay);
+        return;
+    }
     let mut text = SharedString::new();
     let mut unchanged = false;
     with_editor(gui, |editor| {
@@ -146,7 +155,12 @@ fn save(gui: &Gui, stay: bool) {
         }
         return;
     }
+    write(gui, draft, text, stay);
+}
+
+fn write(gui: &Gui, draft: Draft, text: SharedString, stay: bool) {
     let path = draft.path.clone();
+    gui.inspector.borrow_mut().edits.saving.insert(path.clone(), None);
     gui.background(
         move |_| (draft.save(&text), text),
         move |done, (outcome, text)| {
@@ -155,37 +169,36 @@ fn save(gui: &Gui, stay: bool) {
     );
 }
 
-/// 寫完了，或寫不進去。這段時間裡可能又打了字，或已經去看別的
+/// 寫完了，或寫不進去。這段時間裡可能又打了字、又按了儲存，或已經去看別的
 fn saved(gui: &Gui, path: &Path, outcome: Outcome<Draft>, text: &SharedString, stay: bool) {
-    if editing(gui, path) {
-        match outcome {
-            Ok(draft) => {
-                gui.inspector.borrow_mut().edits.current = Some(draft);
-                let mut same = false;
-                with_editor(gui, |editor| {
-                    editor.set_original(text.clone());
-                    same = editor.get_text() == *text;
-                });
-                if same && !stay {
-                    close(gui);
+    let again = gui.inspector.borrow_mut().edits.saving.remove(path).flatten();
+    match (outcome, editing(gui, path)) {
+        (Ok(draft), true) => {
+            gui.inspector.borrow_mut().edits.current = Some(draft);
+            let mut same = false;
+            with_editor(gui, |editor| {
+                editor.set_original(text.clone());
+                same = editor.get_text() == *text;
+            });
+            if let Some(later) = again {
+                save(gui, later);
+            } else if same && !stay {
+                close(gui);
+            }
+        }
+        // 字留在輸入框裡
+        (Err(problem), true) => with_editor(gui, |editor| editor.set_problem(problem.to_string().into())),
+        (Ok(draft), false) => {
+            let kept = gui.inspector.borrow_mut().edits.kept.remove(path);
+            if let Some((_, later)) = kept.filter(|(_, later)| later != text) {
+                let waiting = (draft.clone(), later.clone());
+                gui.inspector.borrow_mut().edits.kept.insert(path.to_path_buf(), waiting);
+                if again.is_some() {
+                    write(gui, draft, later, true);
                 }
-                reload(gui);
-            }
-            // 字留在輸入框裡
-            Err(problem) => with_editor(gui, |editor| editor.set_problem(problem.to_string().into())),
-        }
-        return;
-    }
-    match outcome {
-        Ok(draft) => {
-            let kept = &mut gui.inspector.borrow_mut().edits.kept;
-            if let Some((_, later)) = kept.remove(path)
-                && later != *text
-            {
-                kept.insert(path.to_path_buf(), (draft, later));
             }
         }
-        Err(problem) => gui.say(&problem.to_string()),
+        (Err(problem), false) => gui.say(&problem.to_string()),
     }
     if viewed(gui).as_deref() == Some(path) {
         reload(gui);
@@ -213,7 +226,13 @@ pub fn act(gui: &Gui, action: EditAction) {
     match action {
         EditAction::Start => start(gui),
         EditAction::Save => save(gui, false),
-        EditAction::Discard => close(gui),
+        EditAction::Discard => {
+            // 等著再存一次的也不要了
+            for again in gui.inspector.borrow_mut().edits.saving.values_mut() {
+                *again = None;
+            }
+            close(gui);
+        }
     }
 }
 
