@@ -122,7 +122,7 @@ mod tests {
 
     use super::{Search, resolve};
     use crate::actions::Context;
-    use am_todo::{Item, Kind};
+    use am_todo::{Item, Kind, Owner};
 
     fn item(kind: Kind) -> Item {
         Item {
@@ -133,6 +133,8 @@ mod tests {
             kind,
             parent: None,
             session: None,
+            wait: None,
+            owner: Owner::Agent,
         }
     }
 

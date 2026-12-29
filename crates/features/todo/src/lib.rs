@@ -1,5 +1,7 @@
 //! 每個資料夾的待辦清單，存在 `todos.json`（XDG data）。
 
+mod wait;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -10,8 +12,10 @@ use am_core::id::unique;
 use am_core::locale::tr;
 use am_core::trf;
 
+pub use wait::{Change, Owner, Step, Wait, Waits, is_web};
+
 /// 檔案格式版本（docs/formats.md）
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// 這一項停在哪裡；完成與否另外記在 `done`
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +83,11 @@ pub struct Item {
     /// 記下它的 session；使用者自己加的沒有
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
+    /// 停著等誰、等什麼；沒有是沒在等
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait: Option<Wait>,
+    #[serde(default, skip_serializing_if = "Owner::is_agent")]
+    pub owner: Owner,
 }
 
 /// 資料夾（正規化過的路徑）→ 它的待辦，新的在後面
@@ -106,44 +115,65 @@ impl Todos {
     pub fn items(&mut self, directory: &Path) -> &mut Vec<Item> {
         self.lists.entry(directory.to_path_buf()).or_default()
     }
+
+    /// 有項目在等核可卡片
+    #[must_use]
+    pub fn waits_for_cards(&self) -> bool {
+        let waits = |item: &Item| item.wait.as_ref().is_some_and(|one| !one.cards.is_empty());
+        self.lists.values().flatten().any(waits)
+    }
+
+    /// 等的卡片全部回答了，就不等了
+    pub fn release(&mut self, answered: impl Fn(&str) -> bool) {
+        for item in self.lists.values_mut().flatten() {
+            let over = |one: &Wait| !one.cards.is_empty() && one.cards.iter().all(|id| answered(id));
+            if item.wait.as_ref().is_some_and(over) {
+                item.wait = None;
+            }
+        }
+    }
 }
 
-/// 待辦的篩選：類型（選了幾個是任一個）與完成與否（不指定是都要）
+/// 待辦的篩選：類型、等誰（各自選了幾個是任一個）與完成與否（不指定是都要）
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct View {
     pub kinds: Vec<Kind>,
+    pub waits: Vec<Waits>,
     pub done: Option<bool>,
 }
 
 impl View {
     #[must_use]
     pub const fn is_empty(&self) -> bool {
-        self.kinds.is_empty() && self.done.is_none()
+        self.kinds.is_empty() && self.waits.is_empty() && self.done.is_none()
     }
 
-    /// 代號：`open`、`done`、`kind:<類型>`；同時選 `open` 與 `done` 等於沒限制
+    /// 代號：`open`、`done`、`kind:<類型>`、`waiting:<等誰>`；同時選 `open` 與 `done` 等於沒限制
     ///
     /// # Errors
     ///
     /// 不認得的代號或類型。
     pub fn parse<'key>(keys: impl IntoIterator<Item = &'key str>) -> Result<Self, String> {
         let (mut open, mut done) = (false, false);
-        let mut kinds = Vec::new();
+        let (mut kinds, mut waits) = (Vec::new(), Vec::new());
         for key in keys {
             match key {
                 "open" => open = true,
                 "done" => done = true,
-                other => match other.strip_prefix("kind:") {
-                    Some(name) => kinds.push(Kind::parse(name)?),
-                    None => return Err(trf!("Unknown to-do filter: {other}", other)),
+                other => match other.split_once(':') {
+                    Some(("kind", name)) => kinds.push(Kind::parse(name)?),
+                    Some(("waiting", name)) => waits.push(Waits::parse(name)?),
+                    _ => return Err(trf!("Unknown to-do filter: {other}", other)),
                 },
             }
         }
-        Ok(Self { kinds, done: if open == done { None } else { Some(done) } })
+        Ok(Self { kinds, waits, done: if open == done { None } else { Some(done) } })
     }
 
     fn matches(&self, item: &Item) -> bool {
-        self.done.is_none_or(|done| item.done == done) && (self.kinds.is_empty() || self.kinds.contains(&item.kind))
+        self.done.is_none_or(|done| item.done == done)
+            && (self.kinds.is_empty() || self.kinds.contains(&item.kind))
+            && (self.waits.is_empty() || item.waiting().is_some_and(|one| self.waits.contains(&one)))
     }
 }
 
@@ -222,7 +252,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
-    use super::{Item, Kind, TodoFile, View, find, outline, remove_where, visible};
+    use super::{Item, Kind, Owner, TodoFile, View, find, outline, remove_where, visible};
 
     fn item(id: &str) -> Item {
         Item {
@@ -233,6 +263,8 @@ mod tests {
             kind: Kind::Todo,
             parent: None,
             session: None,
+            wait: None,
+            owner: Owner::Agent,
         }
     }
 
@@ -298,7 +330,7 @@ mod tests {
     fn version_one_files_still_load() {
         let text = r#"{"id":"x","text":"t","done":false,"created_at":""}"#;
         let old: Item = serde_json::from_str(text).unwrap();
-        assert_eq!((old.kind, old.parent), (Kind::Todo, None));
+        assert_eq!((old.kind, old.parent, old.wait, old.owner), (Kind::Todo, None, None, Owner::Agent));
         assert!(Kind::parse("later").unwrap_err().contains("decision"));
     }
 

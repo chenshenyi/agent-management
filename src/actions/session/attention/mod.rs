@@ -26,6 +26,8 @@ pub enum Kind {
     Denied,
     /// 要送出的事等著核可
     Approval,
+    /// 待辦裡只有使用者能做、或在等使用者的
+    Todo,
     /// 有人請你 review 一個 MR
     Requested,
     /// AI review 找到的，等使用者決定要不要留
@@ -43,6 +45,7 @@ impl Kind {
             Self::Planned => "plan_ready",
             Self::Denied => "needs_approval",
             Self::Approval => "approval",
+            Self::Todo => "todo",
             Self::Requested => "review_requested",
             Self::Suggested => "ai_review",
             Self::Failed => "failed",
@@ -57,6 +60,7 @@ impl Kind {
             Self::Planned => tr("Plan to review"),
             Self::Denied => tr("Needs confirmation in a terminal"),
             Self::Approval => tr("Waiting for approval"),
+            Self::Todo => tr("For you to do"),
             Self::Requested => tr("Review requested"),
             Self::Suggested => tr("AI review to look at"),
             Self::Failed => tr("Failed"),
@@ -72,6 +76,8 @@ pub enum Open {
     Session,
     /// 它的資料夾與核可分頁
     Approval,
+    /// 它的資料夾與待辦分頁
+    Todo,
     /// 它的資料夾裡 `Entry::id` 那則意見
     Comment,
     /// 它的資料夾與「改動」分頁裡這個打開著的 MR

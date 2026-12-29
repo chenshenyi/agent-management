@@ -123,3 +123,67 @@ fn a_message_to_a_session_in_a_terminal_is_kept_and_sent_when_it_ends() {
     assert!(turns[1]["question"] == "are you done", "{turns}");
     assert_eq!(json(root, &["queue", busy, "--json"])["queued"], Value::Array(Vec::new()));
 }
+
+/// 建一項待辦，回傳代號
+fn note(root: &Path, session: &str, work: &str, arguments: &[&str]) -> String {
+    let mut command = agent(root, session);
+    id(&parsed(&command.args(["todo", "add"]).args(arguments).args(["--dir", work, "--json"]).output().unwrap()))
+}
+
+/// 待處理裡的待辦：代號、算不算進數字
+fn overview(root: &Path) -> Vec<(String, bool)> {
+    let all = json(root, &["waiting", "--json"]);
+    let todos = all.as_array().unwrap().iter().filter(|one| one["kind"] == "todo");
+    let mut found: Vec<_> = todos.map(|one| (id(one), one["muted"] == false)).collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn what_a_to_do_waits_for_is_listed_until_the_card_it_names_is_answered() {
+    let folder = TempDir::new().unwrap();
+    let root = folder.path();
+    let work = &prepare(root);
+    let author = &id(&json(root, &["new", "--dir", work, "--title", "author", "--json"]));
+    let setting = note(root, author, work, &["change the setting", "--owner", "user"]);
+    note(root, author, work, &["merge", "--wait", "others", "--what", "review", "--link", "https://x.test/1"]);
+    let mut asking = agent(root, author);
+    asking.args(["approval", "add", "question", "--title", "Which one?", "--body", "b", "--option", "a"]);
+    let card = id(&parsed(&asking.args(["--option", "b", "--dir", work, "--json"]).output().unwrap()));
+    let deciding = note(root, author, work, &["go on"]);
+    let what = format!("answer {card}");
+    assert!(run(root, &["todo", "set", &deciding, "--wait", "user", "--what", &what, "--dir", work]).status.success());
+
+    let texts = |who: &str| -> Vec<String> {
+        let all = json(root, &["todo", "list", "--waiting", who, "--json", "--dir", work]);
+        all.as_array().unwrap().iter().map(|one| one["text"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(
+        (texts("user"), texts("others")),
+        (vec!["change the setting".into(), "go on".into()], vec!["merge".into()])
+    );
+    let mut both = vec![(setting.clone(), true), (deciding, false)];
+    both.sort();
+    assert_eq!(overview(root), both, "等卡片的不重複算");
+    assert!(run(root, &["approval", "answer", &card, "--pick", "1"]).status.success());
+    assert_eq!((texts("user"), overview(root)), (vec!["change the setting".to_owned()], vec![(setting, true)]));
+}
+
+#[test]
+fn a_session_hears_that_the_user_has_done_its_to_do_once() {
+    let folder = TempDir::new().unwrap();
+    let root = folder.path();
+    let work = &prepare(root);
+    let author = &id(&json(root, &["new", "--dir", work, "--title", "author", "--json"]));
+    let setting = &note(root, author, work, &["change the setting", "--owner", "user"]);
+    let refused = agent(root, author).args(["todo", "done", setting, "--tell", "--dir", work]).output().unwrap();
+    assert_eq!(refused.status.code(), Some(3));
+    assert!(run(root, &["todo", "done", setting, "--tell", "--dir", work]).status.success());
+    json(root, &["wait", author, "--for", "20s", "--json"]);
+    let turns = json(root, &["show", author, "--turns", "--json"]);
+    let question = turns[0]["question"].as_str().unwrap();
+    assert!(question.contains("The user has done this: change the setting"), "{turns}");
+    assert_eq!(overview(root), []);
+    let again = run(root, &["todo", "done", setting, "--tell", "--dir", work]);
+    assert_eq!(again.status.code(), Some(3), "只說一次");
+}

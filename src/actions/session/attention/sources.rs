@@ -10,13 +10,15 @@ use super::{Entry, Kind, Open};
 use crate::actions::claude::{self, status};
 use crate::actions::remote::requested::{self, Asked};
 use crate::actions::remote::review;
-use crate::actions::{Context, approval as approvals};
+use crate::actions::{Context, approval as approvals, todo};
 use crate::model::approval::{Item, kind};
 use crate::model::remark::{self, Remark};
 use crate::model::session::{Session, State, marks};
 use crate::model::settings::CLAUDE_VERSION;
 use am_core::problem::Outcome;
 use am_core::trn;
+use am_todo::Item as Task;
+use jiff::Timestamp;
 
 /// 全部的 session 由呼叫的人讀好，不用每個來源各讀一次
 type Collect = fn(&Context, &[(Session, State)]) -> Outcome<Vec<Entry>>;
@@ -28,10 +30,11 @@ pub struct Source {
     pub collect: Collect,
 }
 
-pub const SOURCES: [Source; 5] = [
+pub const SOURCES: [Source; 6] = [
     Source { extension: "", collect: sessions },
     Source { extension: claude::PLUGIN, collect: |context, _| Ok(sign_in(context).into_iter().collect()) },
     Source { extension: "approval", collect: |context, _| approvals(context) },
+    Source { extension: "todo", collect: |context, _| todos(context) },
     Source { extension: review::PLUGIN, collect: |context, _| review_requests(context) },
     Source { extension: "comments", collect: |context, _| suggested(context) },
 ];
@@ -135,6 +138,30 @@ fn approvals(context: &Context) -> Outcome<Vec<Entry>> {
         open: Open::Approval,
     };
     Ok(waiting.map(entry).collect())
+}
+
+/// 待辦裡要使用者做的；資料夾已經不在的打不開，不列
+fn todos(context: &Context) -> Outcome<Vec<Entry>> {
+    let entry = |directory: &PathBuf, one: &Task| {
+        let wait = one.wait.as_ref();
+        let what = wait.map_or_default(|wait| wait.what.as_str());
+        Entry {
+            event: format!("todo:{}:{what}", one.id),
+            kind: Kind::Todo,
+            id: one.id.clone(),
+            title: if what.is_empty() { one.text.clone() } else { format!("{} · {what}", one.text) },
+            directory: directory.clone(),
+            at: one.created_at.parse().ok().map(Timestamp::as_second),
+            seen: false,
+            // 等的是核可卡片：卡片自己已經算一件
+            quiet: wait.is_some_and(|wait| !wait.cards.is_empty()),
+            open: Open::Todo,
+        }
+    };
+    let mut lists = todo::load(context)?.lists;
+    lists.retain(|_, items| items.iter().any(Task::asks_user));
+    let folders = lists.iter().filter(|(directory, _)| directory.is_dir());
+    Ok(folders.flat_map(|(at, items)| items.iter().filter(|one| one.asks_user()).map(|one| entry(at, one))).collect())
 }
 
 /// 請你 review 的 MR；看背景上次查到的

@@ -3,7 +3,6 @@ use std::path::Path;
 use std::process::Command;
 
 use am_plugin::{Method, Plugin, Query, Response};
-use am_todo::Kind;
 
 use super::Todo;
 use crate::actions::{Context, session, todo};
@@ -47,8 +46,9 @@ fn everything_the_old_todo_tab_did_still_works() {
 
     // 類型：選單有勾、圖示照類型
     let kind = ask(&mut plugin, &directory, Some("kind:decision"), Some(&id), None);
-    assert_eq!((kind.rows[0].icon.as_str(), kind.rows[0].tone.as_str()), ("question", "warning"));
-    assert!(kind.rows[0].menu.iter().any(|one| one.id == "kind:decision" && one.checked));
+    assert_eq!((kind.rows[0].id.as_str(), kind.rows[1].icon.as_str()), ("waiting:user", "question"));
+    assert_eq!(kind.rows[1].tone, "warning");
+    assert!(kind.rows[1].menu.iter().any(|one| one.id == "kind:decision" && one.checked));
     let running = ask(&mut plugin, &directory, Some("kind:running"), Some(&id), None);
     assert!(running.rows[0].spin);
 
@@ -89,7 +89,7 @@ fn a_folder_shows_the_to_dos_below_it_as_a_tree() {
     let context = Context::at(root.path());
     let session = session::create(&context, &api, "修登入", "").unwrap();
     let add = |directory: &Path, text: &str, parent: Option<&str>, author: Option<&str>| {
-        todo::add(&context, directory, text, Kind::Todo, parent, author).unwrap().id
+        todo::add(&context, directory, todo::New { text, parent, session: author, ..todo::New::default() }).unwrap().id
     };
     add(&work, "最外面", None, None);
     let first = add(&api, "甲", None, Some(&session.id));
@@ -113,4 +113,39 @@ fn a_folder_shows_the_to_dos_below_it_as_a_tree() {
     assert_eq!(items.iter().map(|one| one.done).collect::<Vec<_>>(), [false, true, false]);
     ask(&mut plugin, &work, Some("clear-done"), None, None);
     assert_eq!(todo::list(&context, &api).unwrap().len(), 2);
+}
+
+/// 在等的照等誰分區，寫了等什麼的看得到；使用者做完就跟記下它的 session 說
+#[test]
+fn what_an_item_waits_for_is_shown_and_its_session_hears_when_it_is_done() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("project");
+    fs::create_dir_all(&directory).unwrap();
+    let context = Context::at(root.path());
+    let add = |text: &str| todo::add(&context, &directory, todo::New { text, ..todo::New::default() }).unwrap().id;
+    let (first, second) = (add("合併"), add("改設定"));
+    add("其他");
+    let mut plugin = Todo::new(context.clone());
+    let asked = ask(&mut plugin, &directory, Some("wait:others"), Some(&first), None);
+    assert!(asked.placeholder.contains("合併") && asked.message.is_empty(), "{}", asked.message);
+    let typed = ask(&mut plugin, &directory, Some("submit"), None, Some("MR 等 review https://x.test/1"));
+    assert_eq!(
+        texts(&typed),
+        [(0, "Waiting for others"), (1, "合併"), (2, "MR 等 review"), (0, "Not waiting"), (1, "改設定"), (1, "其他")]
+    );
+    assert!(typed.rows[1].buttons.iter().any(|one| one.id == "link"));
+    let mine = ask(&mut plugin, &directory, Some("owner:user"), Some(&second), None);
+    assert_eq!(texts(&mine)[..2], [(0, "Waiting for you"), (1, "改設定")]);
+    let folded = ask(&mut plugin, &directory, None, Some("waiting:others"), None);
+    assert!(!folded.rows.iter().any(|one| one.text == "合併"));
+    let only = ask(&mut plugin, &directory, Some("filter:waiting:user"), None, None);
+    assert_eq!(texts(&only), [(0, "Waiting for you"), (1, "改設定")]);
+    ask(&mut plugin, &directory, Some("filter:waiting:user"), None, None);
+
+    // 沒有 session 記下它：先問要不要開新的，沒回答就什麼都沒變
+    let confirm = ask(&mut plugin, &directory, Some("tell"), Some(&second), None).confirm.unwrap();
+    assert_eq!((confirm.action.as_str(), confirm.item.as_str()), ("tell-new", second.as_str()));
+    assert!(todo::list(&context, &directory).unwrap().iter().all(|one| !one.done));
+    let free = ask(&mut plugin, &directory, Some("wait:none"), Some(&first), None);
+    assert!(!free.rows.iter().any(|one| one.id == "waiting:others"));
 }

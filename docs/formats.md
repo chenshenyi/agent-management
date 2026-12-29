@@ -87,14 +87,16 @@
 
 ## todos.json
 
-`data` 底下的 `todos.json`（版本 3；之前的檔案照常讀，缺的欄位用預設），讀寫時持有 `state` 底下的 `todos.lock`：
+`data` 底下的 `todos.json`（版本 4；之前的檔案照常讀，缺的欄位用預設），讀寫時持有 `state` 底下的 `todos.lock`：
 
 | 鍵 | 內容 |
 |---|---|
 | `lists` | 正規化後的資料夾路徑 → 待辦陣列，新的在後面；空的清單不存 |
 
 每一項：`id`（8 個字元的代號，命令列可以只給開頭）、`text`、`done`、`created_at`（RFC 3339）、
-`kind`（`todo`、`decision`、`review`、`running`）、`parent`（上一層的代號，可省略）、`session`（記下它的 session，使用者自己加的沒有）。移除一項時它的子項目往上接。
+`kind`（`todo`、`decision`、`review`、`running`）、`parent`（上一層的代號，可省略）、`session`（記下它的 session，使用者自己加的沒有）、
+`owner`（`user` 是只有使用者能做，省略是 agent）、`wait`（在等的才有：`kind` 是 `user`、`others`、`system`，`what`、`link` 與寫的當下認得出的核可卡片代號 `cards`）。
+`cards` 都回答過的，讀取時當作沒有在等，檔案裡照舊。移除一項時它的子項目往上接。
 
 ## quick.json
 

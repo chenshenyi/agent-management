@@ -162,6 +162,10 @@ pub fn open(gui: &Gui, entry: &Entry) {
             folder();
             inspector::set_tab(gui, Tab::Approval);
         }
+        Open::Todo => {
+            folder();
+            inspector::set_tab(gui, Tab::Todo);
+        }
         Open::Comment => {
             folder();
             inspector::show_comment(gui, &entry.directory, &entry.id);

@@ -172,6 +172,8 @@ To-dos are a list that belongs to a folder. The user sees them on the To-do tab 
 - List: `{CLI} todo list` (add `--json` for programs)
 - Add: `{CLI} todo add "one sentence"` (`--parent <id>` adds it under an item; `--kind <type>`)
 - Change type: `{CLI} todo kind <id> <type>`. Types: `todo` normal, `decision` waiting for the user to decide, `review` waiting for someone else's code review, `running` you are working on it
+- Waiting: `{CLI} todo set <id> --wait user|others|system --what "what for" [--link <url>]` (`add` takes the same options). `others` is a person such as a reviewer, `system` a build or a pipeline; `--wait none` when it is over. If `--what` contains the id of an approval card, it ends by itself once the card is answered
+- Only the user can do it: `{CLI} todo add "one sentence" --owner user`. It is listed in what waits for the user, and you get a message when they say it is done
 - Done: `{CLI} todo done <id>` (`--undo` marks it as not done again)
 
 ## Rules
@@ -179,7 +181,7 @@ To-dos are a list that belongs to a folder. The user sees them on the To-do tab 
 - Run `list` before adding, and do not add something that is already there or nearly the same.
 - One sentence per item, starting with a verb, specific enough for someone else to act on, e.g. “Add a test for empty output in `parse_files`”.
 - Only record what will not be finished this time; if you are about to do it, just do it.
-- When you start on an item, change it to `running`; when you stop, change it to the reason (`decision`, `review`) or back to `todo`.
+- When you start on an item, change it to `running`; when you stop, say what it is waiting for with `set --wait`, or change it back to `todo`. Every unfinished item is either being worked on or says what it waits for.
 - Mark an item `done` when you finish it. Do not remove items the user added (do not use `rm` or `clear`).
 - Do not put passwords, keys or personal data in to-dos.
 - Mention in your last reply which to-dos you added.

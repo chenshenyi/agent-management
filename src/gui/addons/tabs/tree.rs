@@ -47,7 +47,7 @@ impl Tree {
         !self.folded.contains(id)
     }
 
-    fn branch(&self, id: String, text: String, count: usize, depth: u32) -> TabRow {
+    pub(super) fn branch(&self, id: String, text: String, count: usize, depth: u32) -> TabRow {
         let expanded = Some(self.open(&id));
         TabRow { id, text, detail: count.to_string(), depth, expanded, strong: true, ..TabRow::default() }
     }

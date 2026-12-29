@@ -89,9 +89,11 @@ const TODO: Plugin = plugin(
     &[msg("Right sidebar"), msg("Planning")],
     &[
         "crates/features/todo/src/lib.rs",
+        "crates/features/todo/src/wait.rs",
         "src/actions/todo.rs",
         "src/cli/work/todo.rs",
         "src/gui/addons/tabs/todo/mod.rs",
+        "src/gui/addons/tabs/todo/rows.rs",
     ],
 );
 
