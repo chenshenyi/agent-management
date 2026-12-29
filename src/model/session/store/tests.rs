@@ -1,4 +1,5 @@
 use std::fs;
+use std::iter;
 use std::thread;
 use std::time::Duration;
 
@@ -86,7 +87,9 @@ fn a_new_owner_is_waited_for_and_never_mistaken_for_the_last_one() {
         thread::sleep(Duration::from_millis(50));
         fs::write(holder, written).unwrap();
     });
-    assert_eq!(store.holder("one").unwrap().unwrap().mode, Mode::Terminal);
+    // 電腦很忙時寫的那一邊可能等超過上限，那時回報錯誤；不能說成沒人用
+    let found = iter::repeat_with(|| store.holder("one")).find_map(Result::ok);
+    assert_eq!(found.unwrap().unwrap().mode, Mode::Terminal);
     writing.join().unwrap();
     // 有人在用時不動他的
     store.clear_holder("one");

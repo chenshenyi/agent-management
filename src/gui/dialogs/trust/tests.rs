@@ -246,7 +246,8 @@ fn the_terminal_opens_after_the_answer() {
     stage.settle();
     stage.click("Trust and continue");
     stage.settle();
-    assert!(stage.trusted() && !opened.exists());
+    // 開終端機的工作這時已經在背景跑，開好了沒有不一定
+    assert!(stage.trusted());
     stage.settle();
     assert!(opened.exists() && stage.window.get_sending().is_empty());
     fs::remove_file(&opened).unwrap();
