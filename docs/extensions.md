@@ -197,7 +197,7 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 
 | | 依賴（授權都在 `deny.toml` 允許清單；間接依賴未檢查） | 難點 |
 |---|---|---|
-| 終端機（**已做**，見 [終端機](guide/open/terminal.md)） | xterm.js（MIT，放在網頁元件裡）、`portable-pty`（MIT） | 選 xterm.js 是因為選取、重畫、輸入法組字都是現成的，不必自己畫；注音沒有實測 |
+| 終端機（**已做**，見 [終端機](guide/open/terminal.md)） | xterm.js（MIT，放在網頁元件裡）、`portable-pty`（MIT） | 選 xterm.js 是因為選取、重畫、輸入法組字都是現成的，不必自己畫 |
 | 編輯器（內建的「文字編輯」用 Slint 的輸入框，底下墊一行一行上色的字與行號） | 沒有新的依賴 | tab 只有一格寬、一個檔案 256 KB 以內；注音沒有實測 |
 
 接手 session 也開得在裡面（設定 `terminal.open_in`，預設仍是外部的 App）：在 PTY 裡跑同一支 `agent-management attach <id>`，鎖與狀態推導跟外部的一樣。
