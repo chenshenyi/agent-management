@@ -3,6 +3,7 @@
 mod blame;
 pub mod comments;
 mod draw;
+pub mod edit;
 pub mod picture;
 mod preview;
 mod source;
@@ -120,6 +121,7 @@ fn show_loaded(
     if let Some(shown) = task {
         return task::put(gui, lines, shown);
     }
+    edit::loaded(gui, picture.as_ref(), table.as_ref());
     let empty = lines.is_empty() && picture.is_none() && table.is_none();
     let tabled = table.is_some();
     let (previewed, long) = (preview.is_some() && !empty, preview.as_ref().is_some_and(|one| one.long));
@@ -176,9 +178,7 @@ fn show_loaded(
     render(gui);
     table::show(gui, tabled, fresh);
     blame::loaded(gui);
-    if fresh {
-        with_window(gui, |_, inspector| inspector.set_view_loaded(inspector.get_view_loaded().wrapping_add(1)));
-    }
+    with_window(gui, |_, page| page.set_view_loaded(page.get_view_loaded().wrapping_add(i32::from(fresh))));
 }
 
 /// 在背景讀 `source`
@@ -232,6 +232,7 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
     };
     let is_task = matches!(source, Source::Task { .. });
     table::leave(gui);
+    edit::leave(gui);
     let openable = matches!(source, Source::File(_) | Source::Diff { .. });
     let is_diff = !is_task && !matches!(source, Source::File(_));
     {
@@ -268,6 +269,7 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         window.set_page(PAGE_VIEWER);
     });
     comments::reload(gui);
+    edit::opened(gui);
     start(gui, source);
 }
 
@@ -313,6 +315,7 @@ fn open_external(gui: &Gui) {
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     blame::bind(window, gui);
+    edit::bind(window, gui);
     comments::bind(window, gui);
     task::bind(window, gui);
     preview::bind(window, gui);
@@ -355,6 +358,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let close_view = Rc::clone(gui);
     inspector.on_close_view(move || {
         table::leave(&close_view);
+        edit::leave(&close_view);
         with_window(&close_view, |shown, page| {
             shown.set_page(0);
             picture::clear(page);

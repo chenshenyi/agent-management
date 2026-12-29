@@ -1,6 +1,5 @@
 //! `memory`：agent 會讀到的說明檔與 Claude Code 存下的記憶；跟右側欄的「記憶」分頁同一組動作。
 
-use std::io::{self, Read as _};
 use std::path::PathBuf;
 
 use clap::Subcommand;
@@ -8,15 +7,11 @@ use serde_json::{Value, json};
 
 use super::folder;
 use super::output::Output;
+use super::work::fileops::standard_input;
 use super::work::session::sent;
-use crate::actions::Context;
 use crate::actions::claude::memory::{self, Note};
-use am_core::locale::tr;
-use am_core::problem::{Outcome, Problem};
-use am_core::trf;
-
-/// 從 stdin 最多讀多少
-const LIMIT: u64 = 512 * 1024;
+use crate::actions::{Context, edit};
+use am_core::problem::Outcome;
 
 #[derive(Debug, Subcommand)]
 pub enum Memory {
@@ -70,18 +65,13 @@ pub fn run(context: &Context, output: Output, action: Memory) -> Outcome {
         }
         Memory::Show { file, dir } => {
             let note = memory::find(context, &folder(dir)?, &file)?;
-            let text = memory::read(&note)?;
+            let text = edit::read(&note.path)?;
             output.emit(&json!({ "path": note.path, "text": text }), &[text.trim_end().to_owned()]);
         }
         Memory::Write { file, dir } => {
             let note = memory::find(context, &folder(dir)?, &file)?;
-            let mut text = String::new();
-            let read = io::stdin().lock().take(LIMIT.saturating_add(1)).read_to_string(&mut text);
-            read.map_err(|error| Problem::Fatal(trf!("Could not read standard input: {error}", error)))?;
-            if u64::try_from(text.len()).is_ok_and(|length| length > LIMIT) {
-                return Err(Problem::Refused(tr("That is too long for an instruction file").to_owned()));
-            }
-            memory::write(&note, &memory::read(&note)?, &text)?;
+            let text = standard_input()?;
+            edit::write(&note.path, &edit::read(&note.path)?, &text)?;
         }
         Memory::Rm { file, dir } => memory::remove(&memory::find(context, &folder(dir)?, &file)?)?,
         Memory::New { generate: false, dir } => {

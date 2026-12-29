@@ -190,14 +190,14 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 
 試過的限制（`StyledText` 只有 markdown 的子集、輸入框單色、清單換內容會捲回開頭、選單快捷鍵會搶按鍵）都繞得過去，
 「extension 交資料、主程式畫」在任何原生框架都一樣，只有改成網頁畫面才會變，那是整個重寫。2026-12-21 決定維持 Slint；
-要做內建編輯器或讓外部 extension 自己畫畫面時再評估。
+要讓編輯器一邊改一邊上色，或讓外部 extension 自己畫畫面時再評估。
 
 ## 終端機與編輯器
 
 | | 依賴（授權都在 `deny.toml` 允許清單；間接依賴未檢查） | 難點 |
 |---|---|---|
 | 終端機 | `alacritty_terminal`（Apache-2.0）、`portable-pty`（MIT） | 中文輸入法的組字、大量輸出時的重畫 |
-| 編輯器 | `ropey`（MIT／Apache-2.0），語法上色之後再加 | 中文輸入法、agent 同時改檔（存檔前比對，不蓋掉較新的內容） |
+| 編輯器（內建的「文字編輯」用 Slint 的輸入框，不上色、沒有行號） | `ropey`（MIT／Apache-2.0） | 中文輸入法、語法上色 |
 
 接 session 時，內建終端機在 PTY 裡跑既有的 `agent-management attach <id>`，鎖與狀態推導不用改。
 差別是關視窗會結束裡面的 claude，外部終端機不會。
@@ -246,7 +246,7 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 | GitHub、GitLab、MR review、AI review、逐行意見 | 沙箱看不到 `gh` 的登入（`.config/gh`），彼此與核可也共用同一份程式 |
 | CLAUDE.md 與記憶、用量、Claude Code 管理、歷史對話、搜尋對話 | 沙箱看不到 `~/.claude` |
 | 搜尋與取代、文件、Git、改動快照 | 要寫 `.git` 或沙箱保護的檔案，也跟中間欄的檔案與 diff 連動 |
-| CSV、資料庫、Markdown、檔案檢視、網頁，與對話頁上的功能 | 有自己的畫面，協定還沒有中間欄 |
+| CSV、資料庫、Markdown、檔案檢視、文字編輯、網頁，與對話頁上的功能 | 有自己的畫面，協定還沒有中間欄 |
 | 書籤 | 要先有：請主程式開網址與複製的權限、資料夾清單、解除安裝時留住資料 |
 
 ## 還沒做的
@@ -254,12 +254,12 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 1. 其他內建功能改走 `Plugin` 介面。目前的型別表達不了的：
    - 右側欄分頁：**全部走通用分頁了**（文件、搜尋、Git、待辦、快速指令、佇列、書籤、核可、改動；`gui/addons/tabs/`，動作呼叫 `actions::` 的同一組函式）。
      通用列因此有：勾選框、圖示、語意色、右鍵選單、展開箭頭、片段、選取、列尾按鈕、拖放，回答有篩選、開關、欄位（含多行）、主要按鈕、確認與輸入名稱的對話框、
-     `show`（看 commit 或 diff）、`open`、`moved`（檔案改名或刪掉，中間欄跟過去）、`reload`、`pending`。
+     `show`（看 commit 或 diff）、`file`（在中間欄打開或編輯檔案，只有內建的能用）、`open`、`moved`（檔案改名或刪掉，中間欄跟過去）、`reload`、`pending`。
      Git 分頁改動與歷史兩串列中間有可以拖的分隔線：回答的 `lower` 是第二串列、`split` 是上面佔的百分比，拖完送 `split:<百分比>`。取捨：選到的列只有一層底色（不再有父層疊上去的淡底）。
    - 用量、歷史對話、補完、引用、Markdown：掛在各自專屬的畫面上。
 2. 內建功能的命令與設定由各自的套件提供（現在在 `cli/` 與 `model/settings.rs`）。
 3. 終端機 extension（常駐連線已經有了，還差畫面元件的事件回送）。同時改掉 `docs/guide/sessions.md` 的「在終端機接手」與 CLAUDE.md 裡「不內嵌終端機」。
-4. 編輯器 extension。
+4. 「文字編輯」加上語法上色、行號與尋找。
 
 `Lines` 元件（`ui/controls/lines.slint`、`crates/lines`）是終端機與編輯器的地基：每秒約 2900 行、保留 5000 行時事件迴圈不卡，
 強制重畫一格 9～20 ms（含讀回像素）；大量輸出與注音候選字實機確認過。注音下的 Control+字母、選取與複製還沒做。

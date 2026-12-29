@@ -33,6 +33,7 @@ pub use layout::{
 pub use past::forget as forget_past;
 pub use viewer::comments::{fold as fold_comments, show_in as show_comment};
 pub use viewer::copy as copy_text;
+pub use viewer::edit::{act as edit_file, open as open_to_edit};
 pub use viewer::picture::show_source;
 pub use viewer::render as render_view;
 pub use viewer::set_blame;
@@ -59,6 +60,8 @@ enum Load {
     Target,
     /// 開著的檔案每一行是誰改的
     Blame,
+    /// 要改的檔案的全文
+    Edit,
 }
 
 type Apply = Box<dyn FnOnce(&Gui) + Send>;
@@ -69,9 +72,10 @@ pub struct State {
     viewing: Option<viewer::Source>,
     view: viewer::Content,
     comments: viewer::comments::State,
+    edits: viewer::edit::State,
     /// 目前選的 session
     session: Option<String>,
-    generations: [u64; 6],
+    generations: [u64; 7],
     /// 剛選到，還在背景看它在哪個 repo（`target.top` 還不能用）
     resolving: bool,
     /// 等上面那件事時收結果：等定時工作的話，每次換選取都會慢上一拍
@@ -106,8 +110,9 @@ impl Default for State {
             viewing: None,
             view: viewer::Content::default(),
             comments: viewer::comments::State::default(),
+            edits: viewer::edit::State::default(),
             session: None,
-            generations: [0; 6],
+            generations: [0; 7],
             resolving: false,
             delivery: Timer::default(),
             started: Instant::now(),
@@ -117,8 +122,8 @@ impl Default for State {
     }
 }
 
-const fn slot(generations: &mut [u64; 6], load: Load) -> &mut u64 {
-    let [view, past, hosts, devices, target, blame] = generations;
+const fn slot(generations: &mut [u64; 7], load: Load) -> &mut u64 {
+    let [view, past, hosts, devices, target, blame, edit] = generations;
     match load {
         Load::View => view,
         Load::Past => past,
@@ -126,6 +131,7 @@ const fn slot(generations: &mut [u64; 6], load: Load) -> &mut u64 {
         Load::Devices => devices,
         Load::Target => target,
         Load::Blame => blame,
+        Load::Edit => edit,
     }
 }
 
@@ -364,6 +370,7 @@ pub fn changes_running(context: &Context, target: &Target) -> bool {
 
 /// 開著的檔案畫面指到被動過的路徑時：改名就跟過去，刪掉就關掉
 pub fn follow_moved(gui: &Gui, base: &Path, old: &str, new: Option<&str>) {
+    viewer::edit::moved(gui, &base.join(old), new.map(|one| base.join(one)).as_deref());
     let viewing = gui.inspector.borrow().viewing.clone();
     let Some(viewer::Source::File(file)) = viewing else {
         return;

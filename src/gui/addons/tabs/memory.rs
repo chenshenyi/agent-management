@@ -1,104 +1,58 @@
-//! 內建的「說明與記憶」分頁：agent 會讀到的 `CLAUDE.md`、rules 與記憶；動作呼叫 `actions::claude::memory`（命令列同一組）。
+//! 內建的「說明與記憶」分頁：agent 會讀到的 `CLAUDE.md`、rules 與記憶，照來源與資料夾列成樹；
+//! 看與改都在中間欄（`gui/inspector/viewer/edit.rs`），動作呼叫 `actions::claude::memory`（命令列同一組）。
 
-use std::path::{Path, PathBuf};
+use std::collections::BTreeSet;
+use std::path::Path;
 
+use super::changes::listing::{Shape, fold, list};
 use crate::actions::Context;
-use crate::actions::claude::memory::{self, Note};
+use crate::actions::claude::memory::{self, Kind, Note};
+use crate::actions::edit;
 use crate::actions::inspect::{open_file, reveal};
 use crate::actions::session::Launch;
 use crate::gui::addons::tabs::directory;
+use crate::gui::main::view::short;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
-use am_plugin::{Action, Confirm, Field, Method, Plugin, Query, Response, TabRow};
-
-/// 正在改的那一個
-struct Edit {
-    /// 在哪個資料夾打開的；換到別的資料夾時先收著
-    directory: PathBuf,
-    note: Note,
-    /// 打開時的內容，存的時候比對
-    seen: String,
-    text: String,
-}
+use am_plugin::{Action, Confirm, Method, Moved, OpenFile, Plugin, Query, Response, TabRow};
 
 pub struct Memory {
     context: Context,
-    edit: Option<Edit>,
+    /// 收合中的分類與資料夾列（不存）
+    closed: BTreeSet<String>,
+    /// 上次打開的檔案
+    selected: String,
 }
 
-fn row(one: &Note) -> TabRow {
-    TabRow {
-        id: one.path.display().to_string(),
-        text: one.label.clone(),
-        depth: 1,
-        icon: "file".to_owned(),
-        menu: vec![
-            Action::new("edit", tr("Edit")),
-            Action::new("open", tr("Open in the editor")),
-            Action::new("reveal", tr("Show in Finder")),
-            Action::new("remove", tr("Move to Trash…")),
-        ],
-        ..TabRow::default()
-    }
-}
-
-impl Edit {
-    fn show(&self, message: String) -> Response {
-        let field = Field {
-            id: "text".to_owned(),
-            placeholder: tr("Nothing written yet").to_owned(),
-            value: self.text.clone(),
-            multiline: true,
-            tall: true,
-            ..Field::default()
-        };
-        Response {
-            fields: vec![field],
-            // 每一層都有 `CLAUDE.md`，要看得出是哪一個
-            lines: vec![format!("{} · {}", self.note.kind.label(), self.note.label)],
-            commands: vec![Action::new("save", tr("Save")), Action::new("cancel", tr("Cancel"))],
-            message,
-            ..Response::default()
-        }
-    }
+/// 可以收合的標題列；`id` 的開頭跟資料夾列一樣，按了走同一條路（[`fold`]）
+fn heading(id: String, text: String, count: usize, closed: &BTreeSet<String>) -> TabRow {
+    TabRow { expanded: Some(!closed.contains(&id)), id, text, detail: count.to_string(), ..TabRow::default() }
 }
 
 impl Memory {
     pub const fn new(context: Context) -> Self {
-        Self { context, edit: None }
+        Self { context, closed: BTreeSet::new(), selected: String::new() }
     }
 
-    fn start(&mut self, directory: &Path, note: Note) -> Outcome {
-        let seen = memory::read(&note)?;
-        self.edit = Some(Edit { directory: directory.to_path_buf(), note, text: seen.clone(), seen });
-        Ok(())
+    fn open(&mut self, note: Note, edit: bool) -> OpenFile {
+        self.selected = note.path.display().to_string();
+        OpenFile { path: note.path, edit }
     }
 
     fn act(&mut self, directory: &Path, query: &Query) -> Outcome<Response> {
         let item = query.item.as_deref().unwrap_or_default();
+        if query.action.is_none() && (item.is_empty() || fold(&mut self.closed, item)) {
+            return Ok(Response::default());
+        }
         let get = || memory::find(&self.context, directory, item);
         let mut out = Response::default();
         match query.action.as_deref() {
-            None if item.is_empty() => {}
-            None | Some("edit") => self.start(directory, get()?)?,
+            None => out.file = Some(self.open(get()?, false)),
+            Some("edit") => out.file = Some(self.open(get()?, true)),
             Some("open") => open_file(&self.context, &get()?.path)?,
             Some("reveal") => reveal(&get()?.path)?,
-            Some("new") => self.start(directory, memory::create(directory)?)?,
-            Some("set:text") => {
-                if let Some(edit) = &mut self.edit {
-                    edit.text = query.input.clone().unwrap_or_default();
-                }
-            }
-            Some("save") => {
-                if let Some(edit) = &self.edit {
-                    memory::write(&edit.note, &edit.seen, &edit.text)?;
-                    out.message = trf!("Saved {name}", name = edit.note.label);
-                    out.reload = true;
-                }
-                self.edit = None;
-            }
-            Some("cancel") => self.edit = None,
+            Some("new") => out.file = Some(self.open(memory::create(directory)?, true)),
             Some("generate") => {
                 out.confirm = Some(Confirm {
                     title: tr("Write CLAUDE.md").to_owned(),
@@ -128,43 +82,76 @@ impl Memory {
                 });
             }
             Some("confirm-remove") => {
-                memory::remove(&get()?)?;
-                out.reload = true;
+                let one = get()?;
+                memory::remove(&one)?;
+                // 中間欄正在看或改的就是它時關掉
+                out.moved.push(Moved { from: one.path.display().to_string(), to: String::new() });
             }
             Some(action) => return Err(Problem::Refused(trf!("Unknown action: {action}", action))),
         }
         Ok(out)
     }
 
-    fn show(&self, directory: &Path, message: String) -> Outcome<Response> {
-        if let Some(edit) = self.edit.as_ref().filter(|one| one.directory == directory) {
-            return Ok(edit.show(message));
+    fn file(&self, note: &Note) -> TabRow {
+        let id = note.path.display().to_string();
+        let mut menu = Vec::new();
+        if self.context.enabled(edit::PLUGIN) {
+            menu.push(Action::new("edit", tr("Edit")));
         }
-        let notes = memory::list(&self.context, directory)?;
-        let mut rows: Vec<TabRow> = Vec::new();
-        let mut last = None;
-        for one in &notes {
-            if last != Some(one.kind) {
-                last = Some(one.kind);
-                rows.push(TabRow { text: one.kind.label().to_owned(), tone: "muted".to_owned(), ..TabRow::default() });
+        menu.extend([
+            Action::new("open", tr("Open in the editor")),
+            Action::new("reveal", tr("Show in Finder")),
+            Action::new("remove", tr("Move to Trash…")),
+        ]);
+        TabRow { selected: id == self.selected, id, icon: "file".to_owned(), menu, ..TabRow::default() }
+    }
+
+    /// 同一個分類的：上層的每一層資料夾、好幾份記憶各自一組，同名的檔案才分得開
+    fn section(&self, kind: Kind, notes: &[Note]) -> Vec<TabRow> {
+        let title = heading(format!("dir:{}", kind.name()), kind.label().to_owned(), notes.len(), &self.closed);
+        let closed = title.expanded == Some(false);
+        let mut rows = vec![TabRow { strong: true, ..title }];
+        if closed {
+            return rows;
+        }
+        let groups: Vec<&[Note]> = notes.chunk_by(|left, right| left.base == right.base).collect();
+        let named = kind == Kind::Above || groups.len() > 1;
+        for group in groups {
+            let Some(base) = group.first().map(|one| &one.base) else {
+                continue;
+            };
+            let scope = format!("{}:{}", kind.name(), base.display());
+            if named {
+                let text = short(&self.context, base).to_string();
+                let row = heading(format!("dir:{scope}"), text, group.len(), &self.closed);
+                let hidden = row.expanded == Some(false);
+                rows.push(TabRow { depth: 1, icon: "folder".to_owned(), ..row });
+                if hidden {
+                    continue;
+                }
             }
-            rows.push(row(one));
+            let files: Vec<(String, &Note)> = group.iter().map(|one| (one.relative(), one)).collect();
+            let shape = Shape { tree: true, closed: &self.closed, depth: if named { 2 } else { 1 } };
+            let folder = |_: &str| TabRow { icon: "folder".to_owned(), ..TabRow::default() };
+            rows.extend(list(shape, &scope, &files, |_, note| self.file(note), folder));
         }
-        let missing = memory::missing(&notes);
-        let lines = if missing {
-            vec![
+        rows
+    }
+
+    fn show(&self, directory: &Path) -> Outcome<Response> {
+        let notes = memory::list(&self.context, directory)?;
+        let groups = notes.chunk_by(|left, right| left.kind == right.kind);
+        let rows = groups.filter_map(|group| Some(self.section(group.first()?.kind, group))).flatten().collect();
+        let mut shown = Response { rows, ..Response::default() };
+        if memory::missing(&notes) {
+            shown.lines = vec![
                 tr("This folder has no CLAUDE.md of its own. Let an agent write one, or start with an empty file.")
                     .to_owned(),
-            ]
-        } else {
-            Vec::new()
-        };
-        let commands = if missing {
-            vec![Action::new("generate", tr("Have an agent write it…")), Action::new("new", tr("Empty file"))]
-        } else {
-            Vec::new()
-        };
-        Ok(Response { rows, lines, commands, message, ..Response::default() })
+            ];
+            shown.commands =
+                vec![Action::new("generate", tr("Have an agent write it…")), Action::new("new", tr("Empty file"))];
+        }
+        Ok(shown)
     }
 }
 
@@ -177,8 +164,8 @@ impl Plugin for Memory {
         self.context.refresh();
         let failed = |problem: Problem| Response { message: problem.to_string(), ..Response::default() };
         let done = self.act(&directory, query).unwrap_or_else(failed);
-        let shown = self.show(&directory, done.message).map_err(|problem| problem.to_string())?;
-        Ok(Response { confirm: done.confirm, reload: done.reload, ..shown })
+        let shown = self.show(&directory).map_err(|problem| problem.to_string())?;
+        Ok(Response { rows: shown.rows, lines: shown.lines, commands: shown.commands, ..done })
     }
 }
 
@@ -192,44 +179,65 @@ mod tests {
     use super::Memory;
     use crate::actions::Context;
 
-    fn ask(plugin: &mut Memory, directory: &Path, action: &str, item: &str, input: &str) -> Response {
+    fn ask(plugin: &mut Memory, directory: &Path, action: &str, item: &str) -> Response {
         let given = |text: &str| Some(text.to_owned()).filter(|one| !one.is_empty());
         let query = Query {
             directory: Some(directory.to_path_buf()),
             action: given(action),
             item: given(item),
-            input: Some(input.to_owned()),
             ..Query::default()
         };
         plugin.call(Method::Tab, &query).unwrap()
     }
 
+    fn drawn(found: &Response) -> Vec<(u32, &str)> {
+        found.rows.iter().map(|one| (one.depth, one.text.as_str())).collect()
+    }
+
     #[test]
-    fn a_file_is_made_edited_and_listed() {
+    fn files_are_listed_as_a_tree_and_opened_in_the_middle() {
         let root = tempfile::tempdir().unwrap();
-        let folder = fs::canonicalize(root.path()).unwrap().join("shop");
-        fs::create_dir_all(&folder).unwrap();
-        let mut plugin = Memory::new(Context::at(root.path()));
-        let empty = ask(&mut plugin, &folder, "", "", "");
-        assert_eq!((empty.commands.len(), empty.rows.len()), (2, 0));
-        assert!(ask(&mut plugin, &folder, "generate", "", "").confirm.is_some());
+        let top = fs::canonicalize(root.path()).unwrap();
+        let folder = top.join("shop");
+        for name in ["code/lints.md", "code/rust.md", "repo.md"] {
+            let file = folder.join(".claude/rules").join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "text").unwrap();
+        }
+        fs::write(top.join("CLAUDE.md"), "above").unwrap();
+        let mut plugin = Memory::new(Context::at(&top));
+        let found = ask(&mut plugin, &folder, "", "");
+        assert_eq!(found.commands.len(), 2, "還沒有自己的 CLAUDE.md");
+        let rows = drawn(&found);
+        assert_eq!((rows[0], rows[2]), ((0, "From the folders above"), (2, "CLAUDE.md")));
+        assert_eq!(
+            rows[3..],
+            [(0, "This folder"), (1, ".claude/rules"), (2, "code"), (3, "lints.md"), (3, "rust.md"), (2, "repo.md")]
+        );
 
-        ask(&mut plugin, &folder, "new", "", "");
-        ask(&mut plugin, &folder, "set:text", "", "Use tabs.");
-        let saved = ask(&mut plugin, &folder, "save", "", "");
-        assert_eq!((saved.message.as_str(), saved.commands.len()), ("Saved CLAUDE.md", 0));
-        let texts: Vec<_> = saved.rows.iter().map(|one| one.text.as_str()).collect();
-        assert_eq!(texts, ["This folder", "CLAUDE.md"]);
+        // 收合一個資料夾、一個分類
+        let code = found.rows[5].id.clone();
+        let without_code = ask(&mut plugin, &folder, "", &code);
+        assert_eq!(drawn(&without_code)[5..], [(2, "code"), (2, "repo.md")]);
+        let shown = ask(&mut plugin, &folder, "", &found.rows[0].id);
+        assert_eq!(drawn(&shown)[..2], [(0, "From the folders above"), (0, "This folder")]);
 
-        // 存之前被別人改過：不蓋掉，打的字也還在
-        let id = saved.rows[1].id.clone();
-        assert_eq!(ask(&mut plugin, &folder, "", &id, "").fields[0].value, "Use tabs.");
-        ask(&mut plugin, &folder, "set:text", "", "Mine.");
-        fs::write(folder.join("CLAUDE.md"), "Theirs.").unwrap();
-        let refused = ask(&mut plugin, &folder, "save", "", "");
-        assert!(refused.message.contains("changed") && refused.fields[0].value == "Mine.");
-        ask(&mut plugin, &folder, "cancel", "", "");
-        assert_eq!(ask(&mut plugin, &folder, "remove", &id, "").confirm.unwrap().item, id);
-        assert_eq!(fs::read_to_string(folder.join("CLAUDE.md")).unwrap(), "Theirs.");
+        // 分頁資料夾以外的也打得開；分頁裡不改
+        let above = found.rows[2].id.clone();
+        let opened = ask(&mut plugin, &folder, "", &above);
+        let file = opened.file.unwrap();
+        assert_eq!((file.path, file.edit), (top.join("CLAUDE.md"), false));
+        assert!(ask(&mut plugin, &folder, "edit", &above).file.unwrap().edit);
+        let made = ask(&mut plugin, &folder, "new", "");
+        assert_eq!(made.file.unwrap().path, folder.join("CLAUDE.md"));
+        assert!(made.commands.is_empty() && made.rows.iter().any(|one| one.selected));
+
+        assert_eq!(ask(&mut plugin, &folder, "generate", "").message, "");
+        assert_eq!(ask(&mut plugin, &folder, "remove", &above).confirm.unwrap().item, above);
+        // 清單以外的檔案碰不到
+        let outside = top.join("notes.md");
+        fs::write(&outside, "x").unwrap();
+        let refused = ask(&mut plugin, &folder, "edit", outside.to_str().unwrap());
+        assert!(refused.file.is_none() && !refused.message.is_empty());
     }
 }

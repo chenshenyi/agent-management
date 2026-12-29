@@ -404,6 +404,13 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
     {
         inspector::show_file(gui, &file, open.line);
     }
+    if let Some(file) = found.file {
+        if file.edit {
+            inspector::open_to_edit(gui, file.path);
+        } else {
+            inspector::show_file(gui, &file.path, 0);
+        }
+    }
     if let Some(next) = found.jump {
         jump(gui, &next.tab, next.action);
     }

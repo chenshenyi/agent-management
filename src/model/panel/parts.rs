@@ -24,6 +24,17 @@ pub enum ListStyle {
     Tree,
 }
 
+/// 對開著的文字檔做什麼
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum EditAction {
+    Start,
+    #[value(help = tr("Write the changes to the file"))]
+    Save,
+    #[value(help = tr("Stop editing and drop what was not saved"))]
+    Discard,
+}
+
 /// 表格的哪些列、怎麼排
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Args)]
 pub struct RowView {

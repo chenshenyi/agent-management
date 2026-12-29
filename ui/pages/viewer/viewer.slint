@@ -11,6 +11,7 @@ import { Sheet } from "table/state.slint";
 import { CommentCard, CommentPanel, Comments } from "comments.slint";
 import { Features } from "../features.slint";
 import { BlameCell } from "blame.slint";
+import { Editor, EditorButtons, EditorPage } from "editor.slint";
 
 component Code inherits Text {
     color: Theme.text;
@@ -112,10 +113,11 @@ export component ViewerPage inherits VerticalLayout {
     spacing: 8px;
 
     // 現在畫的是圖、排版好的 markdown 或表格，不是一行一行的內容
-    property <bool> picturing: Inspector.view-picture && !Inspector.view-source;
-    property <bool> previewing: Inspector.view-preview && !Inspector.view-source && Features.markdown-preview;
-    property <bool> tabled: (Sheet.kind == 1 && Features.csv && !Inspector.view-source) || (Sheet.kind == 2 && Features.database);
-    property <bool> drawn: root.picturing || root.previewing || root.tabled;
+    property <bool> editing: Editor.editing && Features.text-edit;
+    property <bool> picturing: !root.editing && Inspector.view-picture && !Inspector.view-source;
+    property <bool> previewing: !root.editing && Inspector.view-preview && !Inspector.view-source && Features.markdown-preview;
+    property <bool> tabled: !root.editing && ((Sheet.kind == 1 && Features.csv && !Inspector.view-source) || (Sheet.kind == 2 && Features.database));
+    property <bool> drawn: root.editing || root.picturing || root.previewing || root.tabled;
     // 逐行追溯：看不看得了、開了沒有、畫不畫那一欄（沒有的話寫原因）
     property <bool> blamable: Features.blame && Inspector.view-blamable && !root.drawn;
     property <bool> blame-on: root.blamable && Inspector.view-blame;
@@ -177,19 +179,24 @@ export component ViewerPage inherits VerticalLayout {
                 }
             }
         }
-        if Inspector.view-vector: ActionButton {
+        if root.editing: EditorButtons { }
+        if Editor.available && Features.text-edit && !root.editing: ActionButton {
+            text: @tr("Edit");
+            clicked => { Editor.start(); }
+        }
+        if Inspector.view-vector && !root.editing: ActionButton {
             text: Inspector.view-source ? @tr("Show image") : @tr("Show source");
             clicked => {
                 Inspector.view-source = !Inspector.view-source;
             }
         }
-        if Inspector.view-preview && Features.markdown-preview: ActionButton {
+        if Inspector.view-preview && Features.markdown-preview && !root.editing: ActionButton {
             text: Inspector.view-source ? @tr("Show preview") : @tr("Show source");
             clicked => {
                 Inspector.view-source = !Inspector.view-source;
             }
         }
-        if Sheet.kind == 1 && Sheet.has-source && Features.csv: ActionButton {
+        if Sheet.kind == 1 && Sheet.has-source && Features.csv && !root.editing: ActionButton {
             text: Inspector.view-source ? @tr("Show table") : @tr("Show source");
             clicked => {
                 Inspector.view-source = !Inspector.view-source;
@@ -266,7 +273,7 @@ export component ViewerPage inherits VerticalLayout {
             }
         }
     }
-    if Inspector.view-note != "": Caption {
+    if Inspector.view-note != "" && !root.editing: Caption {
         text: Inspector.view-note;
         vertical-stretch: 0;
     }
@@ -274,6 +281,7 @@ export component ViewerPage inherits VerticalLayout {
         text: Inspector.view-blame-note;
         vertical-stretch: 0;
     }
+    if root.editing: EditorPage { }
     if root.picturing: PictureView {
         source: Inspector.view-image;
         transparent-parts: Inspector.view-transparent;
@@ -462,7 +470,7 @@ export component ViewerPage inherits VerticalLayout {
             y: root.marked-y - parent.absolute-position.y - self.height - 2px;
         }
     }
-    if Features.comments && (Comments.writing || Comments.rows.length > 0): CommentPanel { }
+    if Features.comments && !root.editing && (Comments.writing || Comments.rows.length > 0): CommentPanel { }
     // commit 訊息：框裡可以捲動，內容不會跑出框；右上角的圖示拷貝
     if Inspector.view-commit && Inspector.view-message != "": Rectangle {
         height: 72px;

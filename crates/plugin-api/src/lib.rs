@@ -125,6 +125,16 @@ pub struct Response {
     /// 請主程式換到另一個內建分頁並對它做一個動作；只有內建的分頁用得到，外部 plugin 給的不讀
     #[serde(skip)]
     pub jump: Option<Jump>,
+    /// 請主程式在中間欄打開分頁的資料夾以外的檔案；只有內建的分頁用得到
+    #[serde(skip)]
+    pub file: Option<OpenFile>,
+}
+
+/// 完整路徑的檔案；`edit` 是直接開始改
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OpenFile {
+    pub path: PathBuf,
+    pub edit: bool,
 }
 
 /// 換到哪個分頁、對它做什麼

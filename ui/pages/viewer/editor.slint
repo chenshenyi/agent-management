@@ -1,0 +1,53 @@
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Caption, TextArea } from "../../controls/field.slint";
+
+export global Editor {
+    // 正在看的是能改的文字檔
+    in property <bool> available;
+    in property <bool> editing;
+    in-out property <string> text;
+    // 檔案裡的內容；跟 `text` 不同就是還沒存
+    in property <string> original;
+    in property <string> problem;
+    // 每放進一個檔案加一
+    in-out property <int> opened;
+    callback start();
+    // 存好之後繼續改，還是回到看的樣子
+    callback save(bool);
+    callback discard();
+    callback indent();
+}
+
+export component EditorButtons inherits HorizontalLayout {
+    property <bool> changed-text: Editor.text != Editor.original;
+    spacing: 8px;
+    ActionButton {
+        text: root.changed-text ? @tr("Discard changes") : @tr("Done");
+        clicked => { Editor.discard(); }
+    }
+    if root.changed-text: ActionButton {
+        text: @tr("Save");
+        kind: ButtonStyle.primary;
+        clicked => { Editor.save(false); }
+    }
+}
+
+export component EditorPage inherits VerticalLayout {
+    property <int> opened: Editor.opened;
+    spacing: 8px;
+    vertical-stretch: 1;
+    if Editor.problem != "": Caption {
+        text: Editor.problem;
+        vertical-stretch: 0;
+    }
+    area := TextArea {
+        code: true;
+        vertical-stretch: 1;
+        text <=> Editor.text;
+        saved => { Editor.save(true); }
+        indented => { Editor.indent(); }
+    }
+    init => { area.start(); }
+    changed opened => { area.start(); }
+}

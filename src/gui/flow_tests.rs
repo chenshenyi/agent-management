@@ -8,13 +8,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
-use slint::platform::WindowEvent;
-use slint::{ComponentHandle as _, LogicalSize, Model as _};
+use slint::platform::{Key, WindowEvent};
+use slint::{ComponentHandle as _, LogicalSize, Model as _, SharedString};
 use tempfile::TempDir;
 
 use super::layout_tests::find::{center, click, labelled, press};
 use super::start::{bind, build};
-use super::ui::{AppWindow, DialogKind, Dialogs, Inspector, Preview};
+use super::ui::{AppWindow, DialogKind, Dialogs, Editor, Inspector, Preview};
 use super::{Gui, addons, inspector, tick};
 use crate::actions::{Context, approval};
 use crate::model::approval::{Content, State};
@@ -287,4 +287,73 @@ fn cards_are_answered_in_place_while_the_list_is_reread() {
     stage.wait("the reason", |_| find(&tested).state != State::Pending);
     assert_eq!(find(&tested).state, State::Rejected);
     assert!(find(&tested).note.contains("broken"), "{:?}", find(&tested));
+}
+
+/// 檔案在中間欄改：重讀不蓋掉、換檔案再回來還在、別人改過就不寫
+#[test]
+fn a_file_from_the_memory_tab_is_edited_in_the_middle() {
+    let stage = Stage::new();
+    stage.window.window().set_size(LogicalSize::new(1200.0, 700.0));
+    let folder = stage.repository("shop");
+    let (file, other) = (folder.join("CLAUDE.md"), folder.join("a.txt"));
+    fs::write(&file, "one\ntwo\n").unwrap();
+    stage.page().set_right_open(true);
+    stage.open(&folder, "memory");
+    let editor = || stage.window.global::<Editor<'_>>();
+    let key = |text: &str| {
+        stage.window.window().dispatch_event(WindowEvent::KeyPressed { text: text.into() });
+        stage.window.window().dispatch_event(WindowEvent::KeyReleased { text: text.into() });
+    };
+    let shows = |path: &Path| {
+        let wanted = path.to_path_buf();
+        stage.wait("the file", |stage| stage.page().get_view_path() == wanted.display().to_string().as_str());
+        stage.wait("its text", |stage| stage.window.global::<Editor<'_>>().get_available());
+    };
+    let row = labelled(&stage.window, "CLAUDE.md").pop().unwrap();
+    click(&stage.window, center(&row));
+    shows(&file);
+
+    press(&stage.window, "Edit");
+    stage.wait("the editor", |_| editor().get_editing());
+    // 開始改就在開頭等著打字
+    key("n");
+    key("e");
+    inspector::reload_view(&stage.gui);
+    stage.pump_for_a_moment();
+    key("w");
+    key(" ");
+    assert_eq!(editor().get_text(), "new one\ntwo\n");
+    assert_eq!(fs::read_to_string(&file).unwrap(), "one\ntwo\n", "按儲存才寫");
+
+    // 去看別的再回來
+    inspector::show_file(&stage.gui, &other, 0);
+    shows(&other);
+    assert!(!editor().get_editing());
+    inspector::show_file(&stage.gui, &file, 0);
+    shows(&file);
+    assert_eq!((editor().get_editing(), editor().get_text().as_str()), (true, "new one\ntwo\n"));
+
+    // Cmd+S 存了繼續改
+    let control = SharedString::from(Key::Control);
+    stage.window.window().dispatch_event(WindowEvent::KeyPressed { text: control.clone() });
+    key("s");
+    stage.window.window().dispatch_event(WindowEvent::KeyReleased { text: control });
+    stage.wait("the save", |_| fs::read_to_string(&file).unwrap() == "new one\ntwo\n");
+    stage.wait("the answer", |_| editor().get_original() == editor().get_text());
+    assert!(editor().get_editing());
+
+    key("a");
+    fs::write(&file, "theirs\n").unwrap();
+    press(&stage.window, "Save");
+    stage.wait("the refusal", |_| !editor().get_problem().is_empty());
+    assert_eq!((fs::read_to_string(&file).unwrap().as_str(), editor().get_editing()), ("theirs\n", true));
+    assert!(editor().get_text().contains('a'));
+
+    press(&stage.window, "Discard changes");
+    press(&stage.window, "Edit");
+    stage.wait("their text", |_| editor().get_text() == "theirs\n");
+    key("x");
+    press(&stage.window, "Save");
+    stage.wait("the last save", |_| !editor().get_editing());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "xtheirs\n");
 }

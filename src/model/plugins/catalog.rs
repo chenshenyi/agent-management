@@ -35,7 +35,7 @@ include!("conversation.rs");
 pub const MOVED: [(&str, Msg); 3] =
     [("awake", msg("Keep awake")), ("system", msg("System performance")), ("tracking", msg("Ahead and behind"))];
 
-pub const PLUGINS: [Plugin; 52] = [
+pub const PLUGINS: [Plugin; 53] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -147,6 +147,15 @@ pub const PLUGINS: [Plugin; 52] = [
             "src/gui/inspector/viewer/preview.rs",
             "ui/pages/viewer/preview.slint",
         ],
+    ),
+    plugin(
+        "text-edit",
+        msg("Text editing"),
+        msg(
+            "Change text files in the middle of the window; a file that something else changed meanwhile is not overwritten",
+        ),
+        &[msg("Main area"), msg("Files")],
+        &["src/actions/edit.rs", "src/gui/inspector/viewer/edit.rs", "ui/pages/viewer/editor.slint"],
     ),
     plugin(
         "csv",

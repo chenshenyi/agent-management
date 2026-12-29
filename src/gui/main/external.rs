@@ -110,6 +110,12 @@ fn select(gui: &Gui, target: &str) {
     }
 }
 
+fn show_diff(gui: &Gui, directory: &Path, file: String, staged: bool) {
+    // 先選到那個資料夾，右側欄與 diff 才是同一個 repo
+    gui.select_now(&format!("{DIRECTORY_PREFIX}{}", directory.display()));
+    inspector::show_diff(gui, file, staged);
+}
+
 pub fn run_panel_commands(gui: &Gui) {
     for command in waiting(gui) {
         match command {
@@ -150,6 +156,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Comments(Fold { open }) => inspector::fold_comments(gui, !open),
             Command::Table(wanted) => inspector::show_table(gui, wanted.name, wanted.rows.into()),
             Command::Source { on } => inspector::show_source(gui, on),
+            Command::Edit { step } => inspector::edit_file(gui, step),
             Command::Wrap { on } => inspector::set_wrap(gui, on),
             Command::Single { on } => inspector::set_single(gui, on),
             Command::Display { item, show } => inspector::set_display(gui, item, show),
@@ -165,11 +172,7 @@ pub fn run_panel_commands(gui: &Gui) {
                 inspector::set_tab(gui, Tab::Files);
                 addons::tab::jump(gui, "files", format!("history:{file}"));
             }
-            Command::Diff { directory, file, staged } => {
-                // 先選到那個資料夾，右側欄與 diff 才是同一個 repo
-                gui.select_now(&format!("{DIRECTORY_PREFIX}{}", directory.display()));
-                inspector::show_diff(gui, file, staged);
-            }
+            Command::Diff { directory, file, staged } => show_diff(gui, &directory, file, staged),
         }
     }
 }

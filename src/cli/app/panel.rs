@@ -11,8 +11,8 @@ use crate::actions::inspect::Target;
 use crate::actions::plugins as installer;
 use crate::actions::worktree::blame;
 use crate::model::panel::{
-    Command, DisplayItem, Fold, GitSection, HistoryScope, JumpTo, ListStyle, Panel, Side, Tab, TabRow, TabSpot,
-    TableView,
+    Command, DisplayItem, EditAction, Fold, GitSection, HistoryScope, JumpTo, ListStyle, Panel, Side, Tab, TabRow,
+    TabSpot, TableView,
 };
 use crate::model::plugins;
 use crate::model::settings::page_ids;
@@ -165,6 +165,11 @@ pub enum Ui {
         #[arg(long)]
         off: bool,
     },
+    /// Edit the text file open in the middle column
+    Edit {
+        #[arg(value_enum, default_value = "start")]
+        action: EditAction,
+    },
     /// Wrap long lines in the middle column (`--off` turns it off and scrolls sideways)
     Wrap {
         #[arg(long)]
@@ -256,6 +261,11 @@ fn file_history(file: &str, dir: Option<&Path>) -> Outcome<Command> {
     Ok(Command::FileHistory { directory: top.to_path_buf(), file: blame::locate_entry(top, Path::new(file))? })
 }
 
+/// 沒指定資料夾時是現在的位置
+fn here(dir: Option<&Path>) -> Outcome<PathBuf> {
+    canonical(dir.unwrap_or_else(|| Path::new(".")))
+}
+
 /// 送給視窗的命令：路徑與名稱在這裡先確認
 fn command(context: &Context, action: Ui) -> Outcome<Command> {
     Ok(match action {
@@ -289,10 +299,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::TabRow { name, hide } => Command::TabRow(TabRow::Front { name, front: !hide }),
         Ui::TabOrder { name, before, after, .. } => Command::TabRow(reorder(name, before, after)),
         Ui::View { file, line } => Command::View { path: canonical(&file)?, line },
-        Ui::Commit { hash, dir } => {
-            let directory = canonical(dir.as_deref().unwrap_or_else(|| Path::new(".")))?;
-            Command::Commit { directory, hash }
-        }
+        Ui::Commit { hash, dir } => Command::Commit { directory: here(dir.as_deref())?, hash },
         Ui::SearchView { view } => Command::SearchView { view },
         Ui::ChangesView { view } => Command::ChangesView { view },
         Ui::FilesView { view } => Command::FilesView { view },
@@ -308,6 +315,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::Comments { collapse } => Command::Comments(Fold { open: !collapse }),
         Ui::Table(view) => Command::Table(view),
         Ui::Source { off } => Command::Source { on: !off },
+        Ui::Edit { action } => Command::Edit { step: action },
         Ui::Wrap { off } => Command::Wrap { on: !off },
         Ui::Single { off } => Command::Single { on: !off },
         Ui::Display { item, hide } => Command::Display { item, show: !hide },
@@ -315,10 +323,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::FileHistory { file, off: false, dir } => file_history(&file.unwrap_or_default(), dir.as_deref())?,
         // 空的檔名是回到檔案樹
         Ui::FileHistory { off: true, .. } => Command::FileHistory { directory: PathBuf::new(), file: String::new() },
-        Ui::Diff { file, staged, dir } => {
-            let directory = canonical(dir.as_deref().unwrap_or_else(|| Path::new(".")))?;
-            Command::Diff { directory, file, staged }
-        }
+        Ui::Diff { file, staged, dir } => Command::Diff { directory: here(dir.as_deref())?, file, staged },
     })
 }
 

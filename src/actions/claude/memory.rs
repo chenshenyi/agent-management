@@ -12,7 +12,6 @@ use crate::actions::{Context, fileops, main_folder};
 use crate::model::session::Session;
 use crate::model::session::claude::config_directory;
 use am_chat::transcripts::folder_name;
-use am_core::file;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -24,8 +23,6 @@ pub const PLUGIN: &str = "memory";
 const NAMES: [&str; 2] = ["CLAUDE.md", "CLAUDE.local.md"];
 /// rules 裡最多往下找幾層
 const DEPTH: usize = 6;
-/// 在畫面上改得了的大小
-const LIMIT: u64 = 512 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
@@ -68,6 +65,8 @@ impl Kind {
 pub struct Note {
     pub kind: Kind,
     pub path: PathBuf,
+    /// 從哪個資料夾找到的；上層的每一層、每份記憶各是一個
+    pub base: PathBuf,
     /// 顯示用的：在這個資料夾裡的是相對路徑，其他的是檔名或帶資料夾名稱
     pub label: String,
 }
@@ -102,11 +101,12 @@ fn relative(path: &Path, folder: &Path) -> String {
     path.strip_prefix(folder).unwrap_or(path).display().to_string()
 }
 
-/// 記憶跟著對話的工作目錄；worktree 用主要 checkout 的
-fn memories(context: &Context, directory: &Path) -> Vec<PathBuf> {
+/// 記憶跟著對話的工作目錄；worktree 用主要 checkout 的。每個是（放記憶的資料夾、檔案）
+fn memories(context: &Context, directory: &Path) -> Vec<(PathBuf, PathBuf)> {
     let projects = config_directory(&context.local.home).join("projects");
     let folders = BTreeSet::from([directory.to_path_buf(), main_folder(directory)]);
-    folders.iter().flat_map(|one| markdown(&projects.join(folder_name(one)).join("memory"), DEPTH)).collect()
+    let bases = folders.iter().map(|one| projects.join(folder_name(one)).join("memory"));
+    bases.flat_map(|base| markdown(&base, DEPTH).into_iter().map(move |path| (base.clone(), path))).collect()
 }
 
 /// 在 `directory` 開的 agent 會讀到的；照讀的範圍由大到小
@@ -116,7 +116,7 @@ pub fn list(context: &Context, directory: &Path) -> Outcome<Vec<Note>> {
     let mut found = Vec::new();
     let everywhere = iter::once(global.join("CLAUDE.md")).filter(|path| path.is_file());
     for path in everywhere.chain(markdown(&global.join("rules"), DEPTH)) {
-        found.push(Note { kind: Kind::Everywhere, label: relative(&path, &global), path });
+        found.push(Note { kind: Kind::Everywhere, base: global.clone(), label: relative(&path, &global), path });
     }
     let above: Vec<&Path> = directory.ancestors().skip(1).collect();
     for folder in above.into_iter().rev() {
@@ -124,7 +124,7 @@ pub fn list(context: &Context, directory: &Path) -> Outcome<Vec<Note>> {
         let name = folder.file_name().map_or_default(|name| name.to_string_lossy().into_owned());
         found.extend(paths.map(|path| {
             let label = Path::new(&name).join(relative(&path, folder)).display().to_string();
-            Note { kind: Kind::Above, path, label }
+            Note { kind: Kind::Above, path, base: folder.to_path_buf(), label }
         }));
     }
     let here = own(&directory);
@@ -133,11 +133,16 @@ pub fn list(context: &Context, directory: &Path) -> Outcome<Vec<Note>> {
         all.iter().filter(|path| Path::new(path).file_name().is_some_and(|name| NAMES.iter().any(|one| name == *one)));
     let inside: Vec<PathBuf> = inside.map(|path| directory.join(path)).filter(|path| !here.contains(path)).collect();
     for (kind, paths) in [(Kind::Here, here), (Kind::Inside, inside)] {
-        found.extend(paths.into_iter().map(|path| Note { kind, label: relative(&path, &directory), path }));
+        found.extend(paths.into_iter().map(|path| Note {
+            kind,
+            base: directory.clone(),
+            label: relative(&path, &directory),
+            path,
+        }));
     }
-    for path in memories(context, &directory) {
+    for (base, path) in memories(context, &directory) {
         let label = path.file_name().map_or_default(|name| name.to_string_lossy().into_owned());
-        found.push(Note { kind: Kind::Memory, path, label });
+        found.push(Note { kind: Kind::Memory, path, base, label });
     }
     Ok(found)
 }
@@ -151,23 +156,11 @@ pub fn find(context: &Context, directory: &Path, wanted: &str) -> Outcome<Note> 
     })
 }
 
-pub fn read(note: &Note) -> Outcome<String> {
-    let failed = |error| Problem::io(tr("read"), &note.path, &error);
-    if fs::metadata(&note.path).map_err(failed)?.len() > LIMIT {
-        return Err(Problem::Refused(tr("This file is too large to edit here; open it in an editor").to_owned()));
+impl Note {
+    /// 在 [`Self::base`] 裡的相對路徑
+    pub fn relative(&self) -> String {
+        relative(&self.path, &self.base)
     }
-    fs::read_to_string(&note.path).map_err(failed)
-}
-
-/// 換成新的內容。`seen` 是開始改時看到的：期間被別人改過就不蓋掉
-pub fn write(note: &Note, seen: &str, text: &str) -> Outcome {
-    if read(note)? != seen {
-        return Err(Problem::Refused(
-            tr("The file was changed by something else in the meantime; open it again before editing").to_owned(),
-        ));
-    }
-    // 可能是連結（例：指到 AGENTS.md）：換的是它指的檔案，連結留著
-    file::replace(&note.path, text.as_bytes())
 }
 
 pub fn remove(note: &Note) -> Outcome {
@@ -178,7 +171,7 @@ pub fn remove(note: &Note) -> Outcome {
 pub fn create(directory: &Path) -> Outcome<Note> {
     let folder = fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))?;
     let label = fileops::create_file(&folder, "", "CLAUDE.md")?;
-    Ok(Note { kind: Kind::Here, path: folder.join(&label), label })
+    Ok(Note { kind: Kind::Here, path: folder.join(&label), base: folder, label })
 }
 
 /// 這個資料夾還沒有自己的 `CLAUDE.md`
@@ -202,8 +195,9 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use super::{Kind, create, find, list, missing, read, write};
+    use super::{Kind, create, find, list, missing};
     use crate::actions::Context;
+    use crate::model::session::claude::config_directory;
     use am_chat::transcripts::folder_name;
 
     fn put(path: &Path, text: &str) {
@@ -241,12 +235,28 @@ mod tests {
     }
 
     #[test]
-    fn a_file_changed_meanwhile_is_not_overwritten() {
+    fn files_with_the_same_name_are_told_apart() {
         let root = tempfile::tempdir().unwrap();
-        let note = create(root.path()).unwrap();
-        write(&note, "", "one").unwrap();
-        assert!(write(&note, "", "two").is_err());
-        write(&note, "one", "two").unwrap();
-        assert_eq!(read(&note).unwrap(), "two");
+        let top = fs::canonicalize(root.path()).unwrap();
+        let context = Context::at(&top);
+        let shop = top.join("a/a/shop");
+        let memory = config_directory(&context.local.home).join("projects").join(folder_name(&shop)).join("memory");
+        for file in [top.join("a/CLAUDE.md"), top.join("a/a/CLAUDE.md"), memory.join("one.md"), memory.join("x/one.md")]
+        {
+            put(&file, "text");
+        }
+        fs::create_dir_all(&shop).unwrap();
+        let all = list(&context, &shop).unwrap();
+        let shown: Vec<_> = all.iter().map(|one| (one.base.clone(), one.relative())).collect();
+        let file = |base: &Path, name: &str| (base.to_path_buf(), name.to_owned());
+        assert_eq!(
+            shown,
+            [
+                file(&top.join("a"), "CLAUDE.md"),
+                file(&top.join("a/a"), "CLAUDE.md"),
+                file(&memory, "one.md"),
+                file(&memory, "x/one.md"),
+            ]
+        );
     }
 }

@@ -190,6 +190,11 @@ fn sort(gui: &Gui, column: usize) {
 }
 
 impl State {
+    /// 資料庫沒有文字可以改
+    pub fn is_database(&self) -> bool {
+        self.kind == Kind::Database
+    }
+
     /// 照這一欄排時用的名稱；CSV 有同名的欄位時，後面的用第幾欄
     fn sort_name(&self, column: usize) -> Option<String> {
         let name = &self.grid.columns.get(column)?.name;

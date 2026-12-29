@@ -74,6 +74,17 @@ fn relative_of(root: &Path, full: &Path) -> String {
     full.strip_prefix(real_root).unwrap_or(full).to_string_lossy().into_owned()
 }
 
+/// `relative` 指到的檔案（連結跟著走）；最後不在根目錄裡就拒絕
+pub fn existing(root: &Path, relative: &str) -> Outcome<PathBuf> {
+    let full = resolve(root, relative, true)?;
+    let real = fs::canonicalize(&full).map_err(|error| Problem::io(tr("open"), &full, &error))?;
+    let real_root = fs::canonicalize(root).map_err(|error| Problem::io(tr("open"), root, &error))?;
+    if !real.starts_with(real_root) {
+        return refused(tr("The path has to be inside the folder"));
+    }
+    Ok(full)
+}
+
 fn exists_already(full: &Path) -> Outcome {
     if fs::symlink_metadata(full).is_ok() {
         return Err(Problem::Refused(trf!(

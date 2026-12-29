@@ -39,7 +39,7 @@ pub fn places(config: &Config) -> Vec<(Msg, Vec<&'static Shortcut>)> {
     all.filter(|(_, shortcuts)| !shortcuts.is_empty()).collect()
 }
 
-const PLACES: [Place; 7] = [
+const PLACES: [Place; 8] = [
     Place {
         title: msg("Message box"),
         shortcuts: &[
@@ -69,6 +69,13 @@ const PLACES: [Place; 7] = [
             key("Cmd+C, Cmd+X, Cmd+V", msg("Copy, cut, paste")),
             key("Cmd+A", msg("Select all")),
             key("Cmd+Z, Shift+Cmd+Z", msg("Undo, redo")),
+        ],
+    },
+    Place {
+        title: msg("Text editing"),
+        shortcuts: &[
+            of("text-edit", key("Cmd+S", msg("Save and keep editing"))),
+            of("text-edit", key("Tab", msg("Insert two spaces"))),
         ],
     },
     Place {

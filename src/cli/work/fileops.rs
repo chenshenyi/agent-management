@@ -1,15 +1,16 @@
 //! 檔案與資料夾的新增、改名、移動、刪除。
 
+use std::io::{self, Read as _};
 use std::path::PathBuf;
 
 use clap::Subcommand;
 use serde_json::json;
 
-use crate::actions::fileops;
+use crate::actions::{edit, fileops};
 use crate::cli::folder;
 use crate::cli::output::Output;
 use am_core::locale::tr;
-use am_core::problem::Outcome;
+use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_explorer::relative::split;
 
@@ -24,6 +25,12 @@ pub enum File {
     },
     /// Create a folder
     Mkdir {
+        path: String,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Replace the content of a text file with standard input
+    Write {
         path: String,
         #[arg(long)]
         dir: Option<PathBuf>,
@@ -43,6 +50,17 @@ pub enum File {
     },
 }
 
+/// 從 stdin 讀整份內容；比改得了的大就拒絕
+pub fn standard_input() -> Outcome<String> {
+    let mut text = String::new();
+    let read = io::stdin().lock().take(edit::LIMIT.saturating_add(1)).read_to_string(&mut text);
+    read.map_err(|error| Problem::Fatal(trf!("Could not read standard input: {error}", error)))?;
+    if u64::try_from(text.len()).is_ok_and(|length| length > edit::LIMIT) {
+        return Err(Problem::Refused(tr("This file is too large to edit here; open it in an editor").to_owned()));
+    }
+    Ok(text)
+}
+
 pub fn run(output: Output, action: File) -> Outcome {
     let (created, message) = match action {
         File::New { path, dir } => {
@@ -52,6 +70,11 @@ pub fn run(output: Output, action: File) -> Outcome {
         File::Mkdir { path, dir } => {
             let (parent, name) = split(&path);
             (fileops::create_folder(&folder(dir)?, parent, name)?, tr("Created folder"))
+        }
+        File::Write { path, dir } => {
+            let file = fileops::existing(&folder(dir)?, &path)?;
+            edit::write(&file, &edit::read(&file)?, &standard_input()?)?;
+            (path, tr("Saved"))
         }
         File::Mv { from, to, dir } => (fileops::move_entry(&folder(dir)?, &from, &to)?, tr("Moved to")),
         File::Rm { path, dir } => {

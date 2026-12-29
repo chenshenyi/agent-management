@@ -144,6 +144,10 @@ pub enum Command {
     Source {
         on: bool,
     },
+    /// 在中間欄改開著的文字檔
+    Edit {
+        step: EditAction,
+    },
     /// 開著的 CSV 或資料庫看哪一頁
     Table(TableView),
     /// 中間欄長行自動折行
@@ -267,6 +271,7 @@ impl Command {
             Self::Tab { tab } => tab.plugin(),
             Self::Jump { to } => to.plugin(),
             Self::ScanLanguages => "highlight",
+            Self::Edit { .. } => "text-edit",
             Self::Blame { .. } | Self::FileHistory { .. } => "blame",
             Self::Pick { .. } => "pick",
             Self::Context => "context",
@@ -310,7 +315,7 @@ pub enum Web {
 
 pub use git::{GitSection, HistoryScope};
 pub use layout::{Display, LEFT_WIDTH, Layout, RIGHT_WIDTH};
-pub use parts::{DisplayItem, ListStyle, RowView, TableView};
+pub use parts::{DisplayItem, EditAction, ListStyle, RowView, TableView};
 
 const LAYOUT: &str = "window.json";
 

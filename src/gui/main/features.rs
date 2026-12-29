@@ -22,6 +22,7 @@ pub fn apply(gui: &Gui) {
         "quote" => set_quote,
         "markdown" => set_markdown,
         "markdown-preview" => set_markdown_preview,
+        "text-edit" => set_text_edit,
         "csv" => set_csv,
         "database" => set_database,
         "usage" => set_usage,

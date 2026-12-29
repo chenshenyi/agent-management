@@ -1,0 +1,247 @@
+//! 在中間欄改文字檔。還沒存的字照檔案記著：去看別的、換頁再回來都還在，重讀也不會蓋掉。
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
+
+use slint::platform::WindowEvent;
+use slint::{ComponentHandle as _, SharedString, Timer};
+
+use super::super::super::Gui;
+use super::super::super::ui::{AppWindow, Editor};
+use super::super::{Load, PAGE_VIEWER, load};
+use super::picture::Picture;
+use super::{Source, reload, table};
+use crate::actions::edit::{Draft, PLUGIN};
+use crate::model::panel::EditAction;
+use am_core::locale::tr;
+use am_core::problem::Outcome;
+
+/// 按 Tab 插入的字
+const INDENT: &str = "  ";
+
+#[derive(Debug, Default)]
+pub struct State {
+    /// 輸入框裡的是哪一個檔案
+    current: Option<Draft>,
+    /// 離開時還沒存的：檔案與打的字
+    kept: BTreeMap<PathBuf, (Draft, SharedString)>,
+}
+
+fn with_editor(gui: &Gui, body: impl FnOnce(&Editor<'_>)) {
+    if let Some(window) = gui.window.upgrade() {
+        body(&window.global::<Editor<'_>>());
+    }
+}
+
+/// 中間欄正在看的檔案
+fn viewed(gui: &Gui) -> Option<PathBuf> {
+    match &gui.inspector.borrow().viewing {
+        Some(Source::File(file)) => Some(file.clone()),
+        _ => None,
+    }
+}
+
+fn editing(gui: &Gui, path: &Path) -> bool {
+    gui.inspector.borrow().edits.current.as_ref().is_some_and(|one| one.path == path)
+}
+
+/// 放進輸入框；`text` 跟檔案裡的不同就是還沒存
+fn put(gui: &Gui, draft: Draft, original: SharedString, text: SharedString) {
+    gui.inspector.borrow_mut().edits.current = Some(draft);
+    with_editor(gui, |editor| {
+        editor.set_problem(SharedString::new());
+        editor.set_original(original);
+        editor.set_text(text);
+        editor.set_editing(true);
+        editor.set_opened(editor.get_opened().wrapping_add(1));
+    });
+}
+
+/// 收起輸入框，不管裡面的字
+fn close(gui: &Gui) {
+    gui.inspector.borrow_mut().edits.current = None;
+    with_editor(gui, |editor| {
+        editor.set_editing(false);
+        editor.set_text(SharedString::new());
+        editor.set_original(SharedString::new());
+        editor.set_problem(SharedString::new());
+    });
+}
+
+/// 要去看別的：沒存的字先記著
+pub fn leave(gui: &Gui) {
+    let Some(draft) = gui.inspector.borrow_mut().edits.current.take() else {
+        return;
+    };
+    with_editor(gui, |editor| {
+        if editor.get_text() != editor.get_original() {
+            let kept = (draft, editor.get_text());
+            gui.inspector.borrow_mut().edits.kept.insert(kept.0.path.clone(), kept);
+        }
+    });
+    close(gui);
+}
+
+/// 剛打開一個檔案：有沒存的字就接著改
+pub fn opened(gui: &Gui) {
+    with_editor(gui, |editor| editor.set_available(false));
+    let kept = viewed(gui).and_then(|file| gui.inspector.borrow_mut().edits.kept.remove(&file));
+    if let Some((draft, text)) = kept.filter(|_| gui.enabled(PLUGIN)) {
+        put(gui, draft.clone(), draft.shown().into(), text);
+        with_editor(gui, |editor| editor.set_problem(tr("These changes are not saved yet").into()));
+    }
+}
+
+/// 內容讀好了：是不是能改的文字檔
+pub fn loaded(gui: &Gui, picture: Option<&Picture>, table: Option<&table::State>) {
+    let pixels = matches!(picture, Some(Picture::Pixels { .. }));
+    let available = !pixels && !table.is_some_and(table::State::is_database) && viewed(gui).is_some();
+    with_editor(gui, |editor| editor.set_available(available));
+}
+
+/// 開始改正在看的檔案；改不了的寫出原因
+pub fn start(gui: &Gui) {
+    let Some(file) = viewed(gui).filter(|_| gui.enabled(PLUGIN)) else {
+        return gui.say(tr("Open a text file first"));
+    };
+    if editing(gui, &file) {
+        return;
+    }
+    // 表格裡打了還沒存的先存
+    table::leave(gui);
+    let wanted = file.clone();
+    load(
+        gui,
+        Load::Edit,
+        move || Draft::open(&file),
+        move |done, outcome| {
+            if viewed(done).as_deref() != Some(&*wanted) || editing(done, &wanted) {
+                return;
+            }
+            match outcome {
+                Ok((draft, text)) => put(done, draft, text.as_str().into(), text.into()),
+                Err(problem) => done.say(&problem.to_string()),
+            }
+        },
+    );
+}
+
+/// 寫進檔案；`stay` 是存好繼續改，不然回到看的樣子
+fn save(gui: &Gui, stay: bool) {
+    let Some(draft) = gui.inspector.borrow().edits.current.clone() else {
+        return;
+    };
+    let mut text = SharedString::new();
+    let mut unchanged = false;
+    with_editor(gui, |editor| {
+        text = editor.get_text();
+        unchanged = text == editor.get_original();
+        editor.set_problem(SharedString::new());
+    });
+    if unchanged {
+        if !stay {
+            close(gui);
+        }
+        return;
+    }
+    let path = draft.path.clone();
+    gui.background(
+        move |_| (draft.save(&text), text),
+        move |done, (outcome, text)| {
+            saved(done, &path, outcome, &text, stay);
+        },
+    );
+}
+
+/// 寫完了，或寫不進去。這段時間裡可能又打了字，或已經去看別的
+fn saved(gui: &Gui, path: &Path, outcome: Outcome<Draft>, text: &SharedString, stay: bool) {
+    if editing(gui, path) {
+        match outcome {
+            Ok(draft) => {
+                gui.inspector.borrow_mut().edits.current = Some(draft);
+                let mut same = false;
+                with_editor(gui, |editor| {
+                    editor.set_original(text.clone());
+                    same = editor.get_text() == *text;
+                });
+                if same && !stay {
+                    close(gui);
+                }
+                reload(gui);
+            }
+            // 字留在輸入框裡
+            Err(problem) => with_editor(gui, |editor| editor.set_problem(problem.to_string().into())),
+        }
+        return;
+    }
+    match outcome {
+        Ok(draft) => {
+            let kept = &mut gui.inspector.borrow_mut().edits.kept;
+            if let Some((_, later)) = kept.remove(path)
+                && later != *text
+            {
+                kept.insert(path.to_path_buf(), (draft, later));
+            }
+        }
+        Err(problem) => gui.say(&problem.to_string()),
+    }
+    if viewed(gui).as_deref() == Some(path) {
+        reload(gui);
+    }
+}
+
+/// 檔案或上層資料夾改名（`new`）或刪掉了：沒存的字跟過去，或不要了
+pub fn moved(gui: &Gui, old: &Path, new: Option<&Path>) {
+    if gui.inspector.borrow().edits.current.as_ref().is_some_and(|one| one.path.starts_with(old)) {
+        leave(gui);
+    }
+    let edits = &mut gui.inspector.borrow_mut().edits;
+    let found: Vec<PathBuf> = edits.kept.keys().filter(|path| path.starts_with(old)).cloned().collect();
+    for path in found {
+        let kept = edits.kept.remove(&path);
+        if let (Some((mut draft, text)), Some(new), Ok(rest)) = (kept, new, path.strip_prefix(old)) {
+            draft.path = if rest.as_os_str().is_empty() { new.to_path_buf() } else { new.join(rest) };
+            edits.kept.insert(draft.path.clone(), (draft, text));
+        }
+    }
+}
+
+/// 命令列與按鈕同一組
+pub fn act(gui: &Gui, action: EditAction) {
+    match action {
+        EditAction::Start => start(gui),
+        EditAction::Save => save(gui, false),
+        EditAction::Discard => close(gui),
+    }
+}
+
+/// 在中間欄打開 `path` 並開始改
+pub fn open(gui: &Gui, path: PathBuf) {
+    super::open(gui, Source::File(path), 0);
+    if gui.enabled(PLUGIN) {
+        start(gui);
+    }
+}
+
+pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    let editor = window.global::<Editor<'_>>();
+    let starting = Rc::clone(gui);
+    editor.on_start(move || act(&starting, EditAction::Start));
+    let saving = Rc::clone(gui);
+    editor.on_save(move |stay| save(&saving, stay));
+    let dropping = Rc::clone(gui);
+    editor.on_discard(move || act(&dropping, EditAction::Discard));
+    let indenting = Rc::clone(gui);
+    editor.on_indent(move || {
+        let later = Rc::clone(&indenting);
+        // 當成打了兩個空格，才能一起還原；要等這次按鍵處理完
+        Timer::single_shot(Duration::ZERO, move || {
+            if let Some(shown) = later.window.upgrade().filter(|one| one.get_page() == PAGE_VIEWER) {
+                shown.window().dispatch_event(WindowEvent::KeyPressed { text: INDENT.into() });
+                shown.window().dispatch_event(WindowEvent::KeyReleased { text: INDENT.into() });
+            }
+        });
+    });
+}
