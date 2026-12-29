@@ -2,7 +2,7 @@
 
 import { Inspector, ExternalRow } from "state.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle, Icon, Spinner } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton, Spinner } from "../../controls/button.slint";
 import { Check } from "../../controls/check.slint";
 import { TextArea } from "../../controls/field.slint";
 import { Card } from "../../controls/card.slint";
@@ -18,17 +18,29 @@ export component EntryCard inherits Rectangle {
         Card {
             accessible-role: groupbox;
             accessible-label: root.entry.text;
-            if root.entry.menu.length > 0: ContextMenuArea {
+            if root.entry.menu.length > 0: menu := ContextMenuArea {
                 Menu {
                     for action in root.entry.menu: MenuItem {
                         title: action.title;
                         activated => { Inspector.external-act(root.entry.id, action.id); }
                     }
                 }
+                IconButton {
+                    x: parent.width - self.width - 6px;
+                    y: 5px;
+                    width: Theme.control-compact;
+                    height: Theme.control-compact;
+                    icon: @image-url("../../icons/more.svg");
+                    label: @tr("More for {}", root.entry.text);
+                    clicked => { menu.show({ x: self.x, y: self.y + self.height }); }
+                }
             }
             // 有箭頭的卡片，按標題與上面那一行收合
             if root.entry.expanded >= 0: TouchArea {
+                x: 0px;
                 y: 0px;
+                // 右邊留給「⋯」
+                width: parent.width - (root.entry.menu.length > 0 ? 32px : 0px);
                 height: 10px + heading.preferred-height;
                 mouse-cursor: pointer;
                 accessible-role: button;
@@ -42,6 +54,7 @@ export component EntryCard inherits Rectangle {
                 padding: 10px;
                 spacing: 6px;
                 heading := HorizontalLayout {
+                    padding-right: root.entry.menu.length > 0 ? 24px : 0px;
                     spacing: Theme.space-s;
                     if root.entry.expanded >= 0: Icon {
                         icon: root.entry.expanded == 1 ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
@@ -132,12 +145,24 @@ export component EntryCard inherits Rectangle {
                         }
                     }
                 }
-                for choice in root.entry.choices: Check {
-                    min-height: 24px;
-                    text: choice.title;
-                    checked: choice.checked;
-                    round: choice.switch;
-                    toggled => { Inspector.external-act(root.entry.id, choice.id); }
+                for choice in root.entry.choices: VerticalLayout {
+                    Check {
+                        min-height: 24px;
+                        text: choice.title;
+                        checked: choice.checked;
+                        round: choice.switch;
+                        toggled => { Inspector.external-act(root.entry.id, choice.id); }
+                    }
+                    // 選項的說明，跟選項的字對齊
+                    if choice.heading != "": HorizontalLayout {
+                        padding-left: 24px;
+                        Text {
+                            text: choice.heading;
+                            color: Theme.secondary;
+                            font-size: Theme.font-small;
+                            wrap: word-wrap;
+                        }
+                    }
                 }
                 if root.entry.field != "": TextArea {
                     property <string> owner: root.entry.field;

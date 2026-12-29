@@ -9,6 +9,7 @@ use tempfile::TempDir;
 
 use super::Approvals;
 use crate::actions::{Context, approval, session};
+use crate::model::approval::part::{Checked, Part};
 use crate::model::approval::reply::Link;
 use crate::model::approval::{Content, State};
 
@@ -55,7 +56,7 @@ fn a_card_shows_what_will_be_sent_and_can_be_approved_once() {
     assert!(row.card && row.label == "Acceptance · Web" && row.text == "看一下登入頁");
     assert!(row.body.ends_with("第 8 行…") && row.more.contains("20 lines"));
     let buttons: Vec<&str> = row.buttons.iter().map(|one| one.title.as_str()).collect();
-    assert_eq!(buttons, ["Passed", "Send back", "Edit…"]);
+    assert_eq!(buttons, ["Passed", "Send back"]);
     let open = ask(&mut plugin, directory, "", &id, "");
     assert!(open.rows[0].body.contains("第 20 行") && open.rows[0].more == "Show less");
 
@@ -84,7 +85,7 @@ fn a_device_acceptance_card_shows_its_pictures_and_opens_on_the_device() {
         let ids = |all: &[am_plugin::Action]| all.iter().map(|one| one.id.clone()).collect::<Vec<_>>();
         (row.images.len(), ids(&row.buttons), ids(&row.aside))
     };
-    let decide = vec!["approve".to_owned(), "reject".to_owned(), "edit".to_owned()];
+    let decide = vec!["approve".to_owned(), "reject".to_owned()];
     assert_eq!(shown(&context), (1, decide.clone(), vec!["device".to_owned()]));
     // 那個平台移除了就沒有按鈕，圖還在
     context.config.plugins.disabled.push("ios-simulator".to_owned());
@@ -165,7 +166,7 @@ fn a_real_device_test_is_queued_from_the_tab_for_the_folder_it_was_opened_in() {
     assert_eq!((item.kind.as_str(), item.content.target.as_str()), ("acceptance:real-device", "TestFlight 12"));
     let row = ask(&mut plugin, work, "", "", "").rows.remove(0);
     let buttons: Vec<(&str, &str)> = row.buttons.iter().map(|one| (one.id.as_str(), one.title.as_str())).collect();
-    assert_eq!(buttons, [("approve", "Passed"), ("reject", "Send back"), ("edit", "Edit…")]);
+    assert_eq!(buttons, [("approve", "Passed"), ("reject", "Send back")]);
     assert!(row.aside.is_empty(), "不能有打開模擬器的按鈕");
     assert!(row.meta.contains("TestFlight 12"), "{}", row.meta);
     assert!(ask(&mut plugin, work, "edit", &item.id, "").lines[0].contains("until you decide"));
@@ -219,6 +220,89 @@ fn a_question_is_answered_on_its_card() {
     assert_eq!((reply.picks, reply.comment.as_str()), (vec![2], "先這樣"));
     let handled = ask(&mut plugin, directory, "state:handled", "", "");
     assert!(handled.rows[0].status.ends_with("✓ 記憶體\n先這樣"), "{}", handled.rows[0].status);
+}
+
+/// 等背景的送出做完
+fn sent(plugin: &mut Approvals, directory: &Path) {
+    while ask(plugin, directory, "", "", "").pending {
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn each_part_of_a_test_is_marked_on_its_own_card() {
+    let (_root, context, directories) = setup(&["work"]);
+    let directory = &directories[0];
+    let part = |title: &str| Part { title: title.to_owned(), body: "怎麼試".to_owned(), ..Part::default() };
+    let parts = vec![part("預設"), part("關閉")];
+    let wording = Content { title: "登入".to_owned(), body: "x".to_owned(), parts, ..Content::default() };
+    let id = approval::add(&context, directory, "acceptance:web", wording, None).unwrap().id;
+    let mut plugin = Approvals::new(context.clone());
+    let shown = ask(&mut plugin, directory, "", "", "");
+    let rows: Vec<_> = shown.rows.iter().map(|one| (one.depth, one.text.as_str(), one.choices.len())).collect();
+    // 整張卡片只剩「新開 session」
+    assert_eq!(rows, [(0, "登入", 1), (1, "預設", 3), (1, "關閉", 3)]);
+    assert!(shown.rows[0].buttons[0].disabled && shown.rows[0].meta.contains("0 of 2"));
+    let (first, second) = (format!("{id}#1"), format!("{id}#2"));
+    ask(&mut plugin, directory, &format!("set:comment:{second}"), "", "閃退");
+    ask(&mut plugin, directory, "result:pass", &first, "");
+    // 命令列標的在畫面上也看得到，打到一半的留言還在
+    let marked = ask(&mut plugin, directory, "result:fail", &second, "");
+    assert!(!marked.rows[0].buttons[0].disabled && marked.rows[2].choices[1].checked);
+    assert_eq!(marked.rows[2].field.as_ref().unwrap().value, "閃退");
+    let saved = approval::get(&context, &id).unwrap().reply.unwrap();
+    assert_eq!((saved.part(1).verdict, saved.part(2).comment.as_str()), (Some(Checked::Pass), "閃退"));
+    // 小卡片各自收合，收起來看得到結果；整張收起來就都不列
+    let folded = ask(&mut plugin, directory, "fold", &second, "");
+    assert_eq!((folded.rows[2].status.as_str(), folded.rows[2].choices.len()), ("Did not pass · 閃退", 0));
+    assert_eq!(ask(&mut plugin, directory, "fold", &id, "").rows.len(), 1);
+    ask(&mut plugin, directory, "fold", &id, "");
+    ask(&mut plugin, directory, "approve", &id, "");
+    sent(&mut plugin, directory);
+    assert_eq!(approval::get(&context, &id).unwrap().state, State::Rejected);
+    assert_eq!(ask(&mut plugin, directory, "state:handled", "", "").rows.len(), 3);
+}
+
+#[test]
+fn a_card_can_wait_and_come_back_or_be_confirmed_another_way() {
+    let (_root, context, directories) = setup(&["work"]);
+    let directory = &directories[0];
+    let id = propose(&context, directory, "acceptance:web", "看", "x");
+    let mut plugin = Approvals::new(context.clone());
+    let titles = |shown: &Response| shown.filters.iter().take(3).map(|one| one.title.clone()).collect::<Vec<_>>();
+    assert_eq!(titles(&ask(&mut plugin, directory, "", "", "")), ["Pending 1", "Handled", "Acceptance 1"]);
+    ask(&mut plugin, directory, &format!("set:comment:{id}"), "", "等後端");
+    let held = ask(&mut plugin, directory, "pause", &id, "");
+    assert_eq!((held.message.as_str(), held.rows.len()), ("On hold", 0));
+    let shown = ask(&mut plugin, directory, "state:paused", "", "");
+    assert_eq!(titles(&shown), ["Pending", "On hold 1", "Handled"]);
+    assert!(shown.rows[0].status.contains("等後端") && shown.rows[0].field.as_ref().unwrap().value.is_empty());
+    ask(&mut plugin, directory, "resume", &id, "");
+    assert!(approval::get(&context, &id).unwrap().waiting());
+    ask(&mut plugin, directory, "via:test", &id, "");
+    sent(&mut plugin, directory);
+    assert_eq!(approval::get(&context, &id).unwrap().state, State::Done);
+}
+
+#[test]
+fn a_checklist_is_confirmed_as_a_whole_or_explained() {
+    let (_root, context, directories) = setup(&["work"]);
+    let directory = &directories[0];
+    let options = ["a", "b"].map(str::to_owned).to_vec();
+    let details = [(2, "怎麼看 b".to_owned())].into();
+    let wording = Content { title: "上線前".to_owned(), options, details, ..Content::default() };
+    let add = || approval::add(&context, directory, "checklist", wording.clone(), None).unwrap().id;
+    let (first, second) = (add(), add());
+    let mut plugin = Approvals::new(context.clone());
+    let shown = ask(&mut plugin, directory, "wrong", &first, "");
+    assert!(shown.message.contains("Say what is wrong") && shown.rows[0].choices[1].section == "怎麼看 b");
+    ask(&mut plugin, directory, "confirm-all", &second, "");
+    ask(&mut plugin, directory, "pick:2", &first, "");
+    ask(&mut plugin, directory, &format!("set:comment:{first}"), "", "a 沒過");
+    ask(&mut plugin, directory, "wrong", &first, "");
+    sent(&mut plugin, directory);
+    let picks = |id: &str| approval::get(&context, id).unwrap().reply.unwrap().picks;
+    assert_eq!((picks(&first), picks(&second)), (vec![2], vec![1, 2]));
 }
 
 #[test]

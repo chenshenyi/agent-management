@@ -1,94 +1,24 @@
 //! 等待核可的命令，跟右側欄「核可」分頁同一組動作。核可、退回與改字只給使用者用。
 
-use std::env;
-use std::fs;
-use std::io::{self, Read as _};
-use std::path::{Path, PathBuf};
+mod given;
 
-use clap::{Args, Subcommand};
+use std::path::PathBuf;
+
+use clap::Subcommand;
 use serde_json::{Value, json};
 
 use crate::actions;
-use crate::actions::session::SESSION_ENV;
 use crate::actions::{Context, approval, inspect};
 use crate::cli::folder;
 use crate::cli::output::Output;
 use crate::model::approval::kind::{SERVICES, covers};
-use crate::model::approval::reply::{Link, Reply};
-use crate::model::approval::{Content, Item, State, Verdict};
+use crate::model::approval::part::{Checked, Part, PartReply, Via};
+use crate::model::approval::reply::Reply;
+use crate::model::approval::{Content, Item};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
-
-#[derive(Debug, Args)]
-pub struct Given {
-    /// Category, such as `github:pr` (`kinds` lists all of them)
-    kind: String,
-    #[arg(long, default_value = "")]
-    title: String,
-    /// Contents (markdown)
-    #[arg(long, default_value = "")]
-    body: String,
-    /// Read the contents from a file; `-` is stdin
-    #[arg(long, conflicts_with = "body")]
-    body_file: Option<PathBuf>,
-    /// Number of the MR or issue, Jira key, tag of the release, or how to open it on the phone (`acceptance:real-device`)
-    #[arg(long, default_value = "")]
-    target: String,
-    /// Branch to push or open an MR from; the current one when omitted
-    #[arg(long, default_value = "")]
-    branch: String,
-    /// For an MR: branch to merge into; the default branch of the repo when omitted
-    #[arg(long, default_value = "")]
-    base: String,
-    /// Required for merging and for comments on code; the current commit when omitted for pushes, MRs and releases
-    #[arg(long, default_value = "")]
-    commit: String,
-    /// Jira project key
-    #[arg(long, default_value = "")]
-    project: String,
-    /// Type of the Jira issue, such as Task
-    #[arg(long = "type", default_value = "")]
-    issue_type: String,
-    /// Status to move the Jira issue to
-    #[arg(long, default_value = "")]
-    status: String,
-    /// File to leave the review comment on (with `--line` and `--commit`)
-    #[arg(long, default_value = "", requires = "line")]
-    file: String,
-    #[arg(long, requires = "file")]
-    line: Option<u32>,
-    /// Open it as a draft
-    #[arg(long)]
-    draft: bool,
-    /// Squash when merging
-    #[arg(long)]
-    squash: bool,
-    /// Verdict of a whole review (`github:submit-review`)
-    #[arg(long, value_enum)]
-    verdict: Option<Verdict>,
-    /// Image to show on an `acceptance:*` card, such as a screenshot (repeatable, PNG or JPEG)
-    #[arg(long)]
-    attach: Vec<PathBuf>,
-    /// One choice of a `question` (repeatable)
-    #[arg(long)]
-    option: Vec<String>,
-    /// Any number can be chosen
-    #[arg(long)]
-    multi: bool,
-    /// Number of the option you recommend, counting from 1
-    #[arg(long)]
-    recommend: Option<usize>,
-    /// Web page to open from a question, acceptance or proposal: `text=https://…` (repeatable)
-    #[arg(long)]
-    link: Vec<String>,
-    /// Item that this one replaces; refused, with the answer, when it was already handled
-    #[arg(long)]
-    replaces: Option<String>,
-    /// The current folder when omitted
-    #[arg(long)]
-    dir: Option<PathBuf>,
-}
+pub use given::{Given, body};
 
 #[derive(Debug, Subcommand)]
 pub enum Approval {
@@ -126,15 +56,42 @@ pub enum Approval {
         /// Start a session to continue when the one that asked is gone
         #[arg(long)]
         new_session: bool,
+        /// For an acceptance that was not tested as described: how it was confirmed instead
+        #[arg(long, value_enum)]
+        via: Option<Via>,
     },
+    /// Mark one part of an acceptance; send the conclusion with `approve` once every part has a result (agents cannot use this)
+    Check {
+        id: String,
+        /// Which part, counting from 1
+        number: usize,
+        #[arg(value_enum)]
+        result: Checked,
+        #[arg(long)]
+        comment: Option<String>,
+    },
+    /// Put an acceptance on hold; it no longer counts as waiting for you (agents cannot use this)
+    Pause {
+        id: String,
+        #[arg(long, default_value = "")]
+        reason: String,
+    },
+    /// An acceptance on hold can be tested now (agents cannot use this)
+    Resume { id: String },
     /// Answer a question; the session that asked continues with it (agents cannot use this)
     Answer {
         id: String,
         /// Number of the chosen option, counting from 1 (repeatable)
         #[arg(long)]
         pick: Vec<usize>,
+        /// Answer to one small question: `number=option number`, or `number=text` (repeatable)
+        #[arg(long)]
+        item: Vec<String>,
         #[arg(long, default_value = "")]
         comment: String,
+        /// Ask the session something first; the question stays open
+        #[arg(long, conflicts_with_all = ["pick", "item", "comment", "new_session"])]
+        ask: Option<String>,
         /// Start a session to continue when the one that asked is gone
         #[arg(long)]
         new_session: bool,
@@ -169,20 +126,6 @@ fn only_user() -> Outcome {
     actions::only_user(tr("Only the user can run this command; an agent cannot decide for them"))
 }
 
-pub fn body(given: &str, file: Option<&Path>) -> Outcome<String> {
-    match file {
-        None => Ok(given.to_owned()),
-        Some(path) if path == Path::new("-") => {
-            let mut text = String::new();
-            io::stdin()
-                .read_to_string(&mut text)
-                .map_err(|error| Problem::Fatal(trf!("Could not read stdin: {error}", error)))?;
-            Ok(text)
-        }
-        Some(path) => fs::read_to_string(path).map_err(|error| Problem::io(tr("read"), path, &error)),
-    }
-}
-
 fn value(context: &Context, item: &Item) -> Value {
     let mut all = serde_json::to_value(item).unwrap_or_default();
     if let Some(fields) = all.as_object_mut() {
@@ -202,14 +145,27 @@ fn heading(item: &Item) -> String {
     parts.join("  ")
 }
 
+/// 一個子項目或小題：結果，與底下怎麼試、有哪些選項
+fn part(item: &Item, number: usize, part: &Part) -> Vec<String> {
+    let said = item.reply.as_ref().map_or_default(|reply| approval::result(part, &reply.part(number)));
+    let mut lines = vec![format!("{number}. {}  {said}", part.title).trim_end().to_owned()];
+    lines.extend(part.body.lines().map(|line| format!("   {line}")));
+    lines.extend((1..).zip(&part.options).map(|(at, option): (usize, _)| format!("   {at}) {option}")));
+    lines
+}
+
 fn shown(context: &Context, item: &Item) -> Vec<String> {
     let mut lines = vec![heading(item), item.directory.display().to_string()];
     lines.extend([&item.note, &item.url].into_iter().filter(|one| !one.is_empty()).cloned());
     let picks = item.reply.as_ref().map_or(&[][..], |reply| &reply.picks);
     lines.extend((1..).zip(&item.content.options).map(|(number, option)| {
         let mark = if picks.contains(&number) { "x" } else { " " };
-        format!("{number}. [{mark}] {option}")
+        let detail = item.content.details.get(&number).map_or_default(|one| format!("\n   {one}"));
+        format!("{number}. [{mark}] {option}{detail}")
     }));
+    lines.extend((1..).zip(&item.content.parts).flat_map(|(number, one)| part(item, number, one)));
+    lines.extend(item.paused.iter().map(|one| trf!("On hold: {reason}", reason = one.reason)));
+    lines.extend(item.asked.iter().map(|one| trf!("You asked: {text}", text = one)));
     lines.extend(item.reply.iter().map(|reply| reply.comment.clone()).filter(|one| !one.is_empty()));
     lines.extend(item.content.links.iter().map(|link| format!("{}  {}", link.label, link.url)));
     lines.extend(item.content.whole().lines().map(str::to_owned));
@@ -243,7 +199,7 @@ fn approve(context: &Context, output: Output, id: &str) -> Outcome {
 /// 送出並印出結果
 fn settle(context: &Context, output: Output, started: &Item) -> Outcome {
     let item = approval::finish(context, started)?;
-    if item.state != State::Done {
+    if !item.state.handled() {
         return Err(Problem::Fatal(item.note));
     }
     output.emit(&value(context, &item), &[if item.url.is_empty() { item.note.clone() } else { item.url.clone() }]);
@@ -266,32 +222,80 @@ fn image(context: &Context, output: Output, id: &str, number: Option<usize>, ope
     Ok(())
 }
 
-fn add(context: &Context, given: Given) -> Outcome<Item> {
-    let wording = Content {
-        body: body(&given.body, given.body_file.as_deref())?,
-        title: given.title,
-        target: given.target,
-        branch: given.branch,
-        base: given.base,
-        commit: given.commit,
-        project: given.project,
-        issue_type: given.issue_type,
-        status: given.status,
-        file: given.file,
-        line: given.line,
-        draft: given.draft,
-        squash: given.squash,
-        verdict: given.verdict,
-        options: given.option,
-        multi: given.multi,
-        recommend: given.recommend,
-        links: given.link.iter().map(|one| Link::parse(one)).collect(),
-        images: given.attach.iter().map(|one| one.to_string_lossy().into_owned()).collect(),
-        ..Content::default()
-    };
-    let session = env::var(SESSION_ENV).ok();
-    let (directory, replaces) = (folder(given.dir)?, given.replaces.as_deref());
-    approval::add_replacing(context, &directory, &given.kind, wording, session.as_deref(), replaces)
+/// `2=1` 是第二題選第一個，`2=文字` 是用寫的；給的字跟某個選項一樣也算選它
+fn answered(content: &Content, given: &[String]) -> Outcome<Vec<PartReply>> {
+    let mut reply = Reply::default();
+    for one in given {
+        let parsed = one.split_once('=').and_then(|(number, text)| Some((number.trim().parse().ok()?, text.trim())));
+        let part = |number: usize| number.checked_sub(1).and_then(|at| content.parts.get(at));
+        let Some((number, text)) = parsed else {
+            return Err(Problem::Refused(tr("Write each answer as `number=answer` (--item)").to_owned()));
+        };
+        let Some(part) = part(number) else {
+            return Err(Problem::Refused(trf!("There is no question {number}", number)));
+        };
+        let same = |(_, option): &(usize, &String)| option.as_str() == text;
+        let named = (1..).zip(&part.options).find(same).map(|(at, _)| at);
+        let pick = named.or_else(|| text.parse().ok().filter(|_| !part.options.is_empty()));
+        reply.revise_part(number, |found| {
+            found.pick = pick;
+            found.comment = if pick.is_some() { String::new() } else { text.to_owned() };
+        });
+    }
+    Ok(reply.parts)
+}
+
+fn say(output: Output, message: String) {
+    output.emit(&json!({ "message": message }), &[message]);
+}
+
+/// 只有使用者能做的決定
+fn decide(context: &Context, output: Output, action: Approval) -> Outcome {
+    only_user()?;
+    let emit = |item: &Item| output.emit(&value(context, item), &[heading(item)]);
+    match action {
+        Approval::Approve { id, comment, new_session, via } => {
+            if comment.is_empty() && !new_session && via.is_none() {
+                return approve(context, output, &id);
+            }
+            settle(
+                context,
+                output,
+                &approval::answer(context, &id, Reply { comment, new_session, via, ..Reply::default() })?,
+            )?;
+        }
+        Approval::Check { id, number, result, comment } => {
+            emit(&approval::check(context, &id, number, result, comment.as_deref())?);
+        }
+        Approval::Pause { id, reason } => {
+            say(output, approval::pause(context, &id, &reason)?);
+        }
+        Approval::Resume { id } => {
+            say(output, approval::resume(context, &id)?);
+        }
+        Approval::Answer { id, ask: Some(text), .. } => {
+            say(output, approval::ask(context, &id, &text)?);
+        }
+        Approval::Answer { id, pick, item, comment, ask: None, new_session } => {
+            let parts = answered(&approval::get(context, &id)?.content, &item)?;
+            let reply = Reply { picks: pick, comment, new_session, parts, via: None };
+            settle(context, output, &approval::answer(context, &id, reply)?)?;
+        }
+        Approval::Reject { id, reason, new_session } => {
+            say(output, approval::reject(context, &id, &reason, new_session)?);
+        }
+        Approval::Edit { id, title, body } => {
+            emit(&approval::edit(context, &id, title.as_deref(), body.as_deref())?);
+        }
+        Approval::Kinds
+        | Approval::List { .. }
+        | Approval::Show { .. }
+        | Approval::Image { .. }
+        | Approval::Add(_)
+        | Approval::Rm { .. }
+        | Approval::Clear { .. } => {}
+    }
+    Ok(())
 }
 
 pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
@@ -310,36 +314,19 @@ pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
             output.emit(&value(context, &item), &shown(context, &item));
         }
         Approval::Image { id, number, open } => image(context, output, &id, number, open)?,
-        Approval::Add(given) => emit(&add(context, *given)?),
-        Approval::Approve { id, comment, new_session } => {
-            only_user()?;
-            if comment.is_empty() && !new_session {
-                return approve(context, output, &id);
-            }
-            settle(
-                context,
-                output,
-                &approval::answer(context, &id, Reply { comment, new_session, ..Reply::default() })?,
-            )?;
-        }
-        Approval::Answer { id, pick, comment, new_session } => {
-            only_user()?;
-            settle(context, output, &approval::answer(context, &id, Reply { picks: pick, comment, new_session })?)?;
-        }
-        Approval::Reject { id, reason, new_session } => {
-            only_user()?;
-            let message = approval::reject(context, &id, &reason, new_session)?;
-            output.emit(&json!({ "message": message }), &[message]);
-        }
-        Approval::Edit { id, title, body } => {
-            only_user()?;
-            emit(&approval::edit(context, &id, title.as_deref(), body.as_deref())?);
-        }
+        Approval::Add(given) => emit(&given::add(context, *given)?),
         Approval::Rm { id } => approval::remove(context, &id)?,
         Approval::Clear { dir } => {
             let count = approval::clear(context, &folder(dir)?)?;
             output.emit(&json!({ "removed": count }), &[trn!(count, "Cleared {count} item" | "Cleared {count} items")]);
         }
+        decision @ (Approval::Approve { .. }
+        | Approval::Check { .. }
+        | Approval::Pause { .. }
+        | Approval::Resume { .. }
+        | Approval::Answer { .. }
+        | Approval::Reject { .. }
+        | Approval::Edit { .. }) => decide(context, output, decision)?,
     }
     Ok(())
 }

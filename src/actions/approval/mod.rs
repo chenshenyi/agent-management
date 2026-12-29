@@ -2,6 +2,7 @@
 
 mod acceptance;
 mod check;
+mod parts;
 mod reply;
 mod send;
 
@@ -14,7 +15,7 @@ use uuid::Uuid;
 use super::remote::requested;
 use super::{Context, remark, session};
 use crate::model::approval::kind::{self, Need};
-use crate::model::approval::reply::{Reply, is_question, stays_here};
+use crate::model::approval::reply::{CHECKLIST, Reply, is_question, stays_here};
 use crate::model::approval::{Content, Item, State};
 use crate::model::session::Receiver;
 use crate::model::session::Session;
@@ -24,7 +25,8 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 use check::{check_need, check_text, checked};
-pub use reply::{answer, orphaned};
+pub use parts::{ask, check, pause, resume};
+pub use reply::{answer, orphaned, result};
 
 fn refused<T>(reason: impl Into<String>) -> Outcome<T> {
     Err(Problem::Refused(reason.into()))
@@ -56,7 +58,11 @@ pub fn facts(item: &Item) -> String {
         _ => "",
     };
     let mut parts = Vec::new();
-    parts.extend(one.multi.then(|| tr("Any number can be chosen").to_owned()));
+    let several = one.multi && item.kind != CHECKLIST;
+    parts.extend(several.then(|| tr("Any number can be chosen").to_owned()));
+    if !one.parts.is_empty() {
+        parts.push(trf!("{done} of {total} done", done = item.answered(), total = one.parts.len()));
+    }
     parts.extend((!one.target.is_empty()).then(|| {
         let real = item.kind == REAL_DEVICE;
         if real { trf!("Open: {how}", how = one.target) } else { format!("{sigil}{}", one.target) }
@@ -80,17 +86,22 @@ pub fn facts(item: &Item) -> String {
     parts.join(" · ")
 }
 
-/// 還沒回答的那一張換成 `item`；已經回答過的不行，拒絕的原因裡帶著回答
+/// 還沒回答的那一張換成 `item`；已經回答過的不行，拒絕的原因裡帶著回答。沒通過的驗收修好後可以重開
 fn replace(old: &mut Item, item: &mut Item) -> Outcome {
     old.settle(item.created);
     let service = |kind: &str| kind.split_once(':').map(|(service, _)| service.to_owned());
     if service(&old.kind) != service(&item.kind) || !stays_here(&old.kind) {
         return refused(tr("Only a question, acceptance or proposal can be replaced, by one of the same category"));
     }
-    if !old.state.waiting() {
+    let again = is_acceptance(&old.kind) && old.state == State::Rejected && old.replaced_by.is_none();
+    if !old.state.waiting() && !again {
         return refused(trf!("{id} was already handled:\n{answer}", id = old.id, answer = reply::summary(old)));
     }
-    old.state = State::Replaced;
+    parts::carry(old, item);
+    if !again {
+        old.state = State::Replaced;
+        old.paused = None;
+    }
     old.changed = item.created;
     old.replaced_by = Some(item.id.clone());
     item.replaces = Some(old.id.clone());
@@ -163,8 +174,8 @@ pub fn get(context: &Context, id: &str) -> Outcome<Item> {
     Ok(found.clone())
 }
 
-/// 改一個還等著核可的；其他狀態拒絕。在檔案鎖裡檢查，兩邊同時按也只有一邊成功
-fn change(context: &Context, id: &str, apply: impl FnOnce(&mut Item)) -> Outcome<Item> {
+/// 改一個還沒處理的；其他狀態拒絕。在檔案鎖裡檢查，兩邊同時按也只有一邊成功。`apply` 另外拿到現在的時間
+fn update(context: &Context, id: &str, apply: impl FnOnce(&mut Item, i64) -> Outcome) -> Outcome<Item> {
     let mut saved = Item::default();
     context.approvals.update(|all| {
         let now = Timestamp::now().as_second();
@@ -173,18 +184,30 @@ fn change(context: &Context, id: &str, apply: impl FnOnce(&mut Item)) -> Outcome
         if !found.state.waiting() {
             return refused(trf!("This item is {state} and can no longer be changed", state = found.state.label()));
         }
-        apply(found);
-        found.changed = now;
+        apply(found, now)?;
         saved = found.clone();
         Ok(())
     })?;
     Ok(saved)
 }
 
+/// 同 [`update`]，並記下時間：等著的事重新通知一次
+fn change(context: &Context, id: &str, apply: impl FnOnce(&mut Item)) -> Outcome<Item> {
+    update(context, id, |item, now| {
+        apply(item);
+        item.changed = now;
+        Ok(())
+    })
+}
+
 /// 核可：標成送出中；之後一定要接 [`finish`]
 pub fn begin(context: &Context, id: &str) -> Outcome<Item> {
-    if is_question(&get(context, id)?.kind) {
+    let kind = get(context, id)?.kind;
+    if is_question(&kind) {
         return refused(tr("A question needs an answer, not an approval"));
+    }
+    if is_acceptance(&kind) {
+        return answer(context, id, Reply::default());
     }
     begin_with(context, id, None)
 }
@@ -193,6 +216,7 @@ fn begin_with(context: &Context, id: &str, reply: Option<Reply>) -> Outcome<Item
     change(context, id, |item| {
         item.state = State::Sending;
         item.note.clear();
+        item.paused = None;
         item.reply = reply;
     })
 }
@@ -223,7 +247,8 @@ pub fn finish(context: &Context, item: &Item) -> Outcome<Item> {
     match outcome {
         Ok(output) => {
             requested::sent(context, item);
-            saved.state = State::Done;
+            let failed = item.reply.as_ref().is_some_and(Reply::failed);
+            saved.state = if failed { State::Rejected } else { State::Done };
             saved.url = send::url_in(&output);
             output
                 .lines()
@@ -246,13 +271,7 @@ pub fn finish(context: &Context, item: &Item) -> Outcome<Item> {
 
 /// 驗收沒通過：沒寫原因也要告訴 agent，它才不會一直等
 fn fail(context: &Context, item: &Item, reason: &str, new_session: bool) -> Outcome<String> {
-    let reason = if reason.is_empty() { tr("(no reason given; ask the user what went wrong)") } else { reason };
-    let text = trf!(
-        "The user tested “{title}” (id {id}) and it did not pass. Reason:\n\n{reason}\n\nFix it, then ask for acceptance again with `--replaces {id}`.",
-        title = item.content.title,
-        id = item.id,
-        reason
-    );
+    let text = reply::not_passed(item, reason);
     match reply::hand(context, item, &text, new_session) {
         Ok(Some(told)) => Ok(format!("{} · {told}", tr("Sent back"))),
         Ok(None) => Ok(tr("Sent back. No session is there to take it, so the reason is only kept here").to_owned()),
@@ -262,7 +281,9 @@ fn fail(context: &Context, item: &Item, reason: &str, new_session: bool) -> Outc
                 let found = all.find(&item.id)?;
                 found.state = State::Pending;
                 found.note = problem.to_string();
-                found.reply = Some(Reply { comment: item.note.clone(), new_session, ..Reply::default() });
+                let reply = found.reply.get_or_insert_default();
+                item.note.clone_into(&mut reply.comment);
+                reply.new_session = new_session;
                 Ok(())
             })?;
             Err(problem)
@@ -276,6 +297,7 @@ pub fn reject(context: &Context, id: &str, reason: &str, new_session: bool) -> O
     let reason = reason.trim();
     let item = change(context, id, |item| {
         item.state = State::Rejected;
+        item.paused = None;
         reason.clone_into(&mut item.note);
     })?;
     remark::reopen(context, &item.id)?;

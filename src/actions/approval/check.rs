@@ -1,12 +1,14 @@
 //! 提出一項之前的檢查：這個分類要的都有、用不到的不留，送出時才不會失敗或多送。
 
+use std::collections::BTreeMap;
+use std::iter;
 use std::path::Path;
 
-use super::acceptance::{check_device_target, checked_images};
+use super::acceptance::{check_device_target, checked_images, is_acceptance};
 use super::refused;
 use crate::actions::worktree::device::card_platform;
 use crate::model::approval::kind::{self, Kind, Need};
-use crate::model::approval::reply::{is_question, stays_here};
+use crate::model::approval::reply::{CHECKLIST, QUESTION, is_question, stays_here};
 use crate::model::approval::{Content, Verdict};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -17,6 +19,8 @@ use am_git::changes;
 const BODY_LIMIT: usize = 60_000;
 /// 一張提問最多幾個選項
 const OPTION_COUNT: usize = 20;
+/// 一張卡片最多幾個子項目或小題
+const PART_COUNT: usize = 30;
 
 /// Jira 的專案代號：大寫字母開頭，後面是大寫字母、數字與底線
 fn is_project(text: &str) -> bool {
@@ -124,8 +128,10 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
         comments: if has(Need::Verdict) { content.comments } else { Vec::new() },
         repository: keep(has(Need::Verdict), content.repository),
         images: content.images,
-        multi: content.multi && is_question(name),
+        multi: name == CHECKLIST || content.multi && is_question(name),
         recommend: content.recommend.filter(|_| is_question(name)),
+        details: if is_question(name) { content.details } else { BTreeMap::new() },
+        parts: if name == QUESTION || is_acceptance(name) { content.parts } else { Vec::new() },
         options: if is_question(name) { content.options } else { Vec::new() },
         links: if stays_here(name) { content.links } else { Vec::new() },
     }
@@ -154,13 +160,43 @@ fn check_choices(content: &mut Content) -> Outcome {
     if count > OPTION_COUNT {
         return refused(trf!("At most {count} options", count = OPTION_COUNT));
     }
-    if let Some(number) = content.recommend.filter(|number| !(1..=count).contains(number)) {
+    if let Some(number) = content.recommend.iter().chain(content.details.keys()).find(|one| !(1..=count).contains(one))
+    {
         return refused(trf!("There is no option {number}", number));
     }
     for link in &content.links {
         if !["https://", "http://"].iter().any(|scheme| link.url.starts_with(scheme)) {
             return refused(trf!("“{text}” is not a web address", text = link.url));
         }
+    }
+    Ok(())
+}
+
+/// 子項目、小題與檢查清單
+fn check_parts(name: &str, content: &mut Content) -> Outcome {
+    if name == CHECKLIST && content.options.is_empty() {
+        return refused(tr("A checklist needs at least one item (--item)"));
+    }
+    if content.parts.len() > PART_COUNT {
+        return refused(trf!("At most {count} parts on one card", count = PART_COUNT));
+    }
+    if !content.parts.is_empty() && !content.options.is_empty() {
+        return refused(tr("Give each question its own options (--item 'question::first|second') instead of --option"));
+    }
+    for part in &mut content.parts {
+        part.title = part.title.trim().to_owned();
+        part.body = part.body.trim().to_owned();
+        for option in &mut part.options {
+            *option = option.trim().to_owned();
+        }
+        if iter::once(&part.title).chain(&part.options).any(|text| text.lines().count() != 1) {
+            return refused(tr("Each part needs a title in a single line, and so does each of its options"));
+        }
+        if part.body.chars().count() > BODY_LIMIT || part.options.len() > OPTION_COUNT {
+            return refused(trf!("Too long: {title}", title = part.title));
+        }
+        // 驗收的結果是固定的三種，提問的說明寫在卡片上
+        if is_acceptance(name) { part.options.clear() } else { part.body.clear() }
     }
     Ok(())
 }
@@ -185,6 +221,7 @@ pub fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Co
         check_need(directory, name, *need, &mut content)?;
     }
     check_choices(&mut content)?;
+    check_parts(name, &mut content)?;
     check_device_target(name, &content.target)?;
     if !content.base.is_empty() && !am_git::valid_name(directory, &content.base) {
         return refused(trf!("“{base}” is not a branch name (--base)", base = content.base));

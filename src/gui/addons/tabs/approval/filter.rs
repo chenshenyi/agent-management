@@ -10,10 +10,30 @@ use am_plugin::Action;
 /// 標籤列不會自動換行，一行放幾個
 const PER_LINE: usize = 3;
 
+/// 看哪些
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum View {
+    /// 等著核可與送出中的
+    #[default]
+    Pending,
+    /// 使用者先放著的
+    Paused,
+    Handled,
+}
+
+impl View {
+    const fn of(item: &Item) -> Self {
+        match (item.state.handled(), item.paused.is_some()) {
+            (true, _) => Self::Handled,
+            (false, true) => Self::Paused,
+            (false, false) => Self::Pending,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Filter {
-    /// 看處理過的；不然是等著核可與送出中的
-    pub handled: bool,
+    pub view: View,
     services: BTreeSet<String>,
     /// `github/pr`
     groups: BTreeSet<String>,
@@ -47,7 +67,13 @@ impl Filter {
             }
         };
         match key.split_once(':') {
-            Some(("state", state)) => self.handled = state == "handled",
+            Some(("state", state)) => {
+                self.view = match state {
+                    "handled" => View::Handled,
+                    "paused" => View::Paused,
+                    _ => View::Pending,
+                }
+            }
             Some(("service", name)) => {
                 flip(&mut self.services, name);
                 // 收起來的細項不能還在篩
@@ -64,8 +90,8 @@ impl Filter {
         true
     }
 
-    const fn in_state(&self, item: &Item) -> bool {
-        item.state.handled() == self.handled
+    fn in_state(&self, item: &Item) -> bool {
+        View::of(item) == self.view
     }
 
     /// 每一層各自看：同一個上層底下有選的，就要是選到的其中一個
@@ -81,11 +107,14 @@ impl Filter {
 
     /// 標籤；數字是目前狀態底下的
     pub fn options(&self, items: &[Item]) -> Vec<Action> {
-        let pending = items.iter().filter(|one| !one.state.handled()).count();
-        let mut found = vec![
-            option("state:pending".into(), counted(tr("Pending"), pending), "state".into(), !self.handled),
-            option("state:handled".into(), tr("Handled").into(), "state".into(), self.handled),
-        ];
+        let of = |view| items.iter().filter(|one| View::of(one) == view).count();
+        let state = |id: &str, title, view| option(format!("state:{id}"), title, "state".into(), self.view == view);
+        let mut found = vec![state("pending", counted(tr("Pending"), of(View::Pending)), View::Pending)];
+        // 平常沒有；看著它時最後一個恢復了，標籤要留著
+        if of(View::Paused) > 0 || self.view == View::Paused {
+            found.push(state("paused", counted(tr("On hold"), of(View::Paused)), View::Paused));
+        }
+        found.push(state("handled", tr("Handled").to_owned(), View::Handled));
         // 沒有項目的不列；篩著的要留著才關得掉
         let listed: Vec<_> =
             SERVICES.iter().filter(|one| self.services.contains(one.id) || self.count(items, one.id) > 0).collect();

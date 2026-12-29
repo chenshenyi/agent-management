@@ -185,7 +185,7 @@ fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
             field: field.id.into(),
             field_hint: field.placeholder.into(),
             field_text: field.value.into(),
-            choices: list(one.choices.into_iter().map(|item| action(item, false)).collect()),
+            choices: list(one.choices.into_iter().map(|item| action(item, true)).collect()),
             id: one.id.into(),
             text: one.text.into(),
             detail: one.detail.into(),

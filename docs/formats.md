@@ -140,17 +140,19 @@
 
 ## approvals.json
 
-`data` 底下的 `approvals.json`（版本 4），讀寫時持有 `state` 底下的 `approvals.lock`。`items` 是陣列，新的在後面：
+`data` 底下的 `approvals.json`（版本 5），讀寫時持有 `state` 底下的 `approvals.lock`。`items` 是陣列，新的在後面：
 
 | 鍵 | 內容 |
 |---|---|
 | `id`、`kind` | 8 個字元的代號、分類（`github:pr`，全部在 `model/approval/kind.rs`） |
 | `directory`、`repository` | 提出時的資料夾（送出時在這裡執行）；它是放在別處的 worktree 時，主要 repo 的位置 |
 | `session` | 提出它的 session（啟動 claude 時的環境變數 `AGENT_MANAGEMENT_SESSION`） |
-| `content` | `title`、`body`、`target`、`branch`、`base`、`commit`、`project`、`issue_type`、`status`、`file`、`line`、`draft`、`squash`；用不到的省略。整份 review（`github:submit-review`，版本 2 起）另有 `verdict`（`comment`、`approve`、`request-changes`）、`repository`（`github.com/<owner>/<repo>`）與 `comments`：`[{path, line, start, removed, body}]`，`line` 是最後一行、`start` 是一段的第一行，`commit` 是看過的那一版。驗收（`acceptance:*`，版本 3 起）可以有 `images`（檔名，檔案在 `data` 底下的 `approval-images/<id>/`，旁邊是卡片畫的縮圖 `*.thumbnail.png`）。`acceptance:ios`、`acceptance:android` 的 `target` 是「在裝置上打開」要啟動的 App 代號或網址；`acceptance:real-device` 的 `target` 是在實機上怎麼打開（一行，必填）。提問（`question:ask`，版本 4 起）有 `options`（選項的字）、`multi`、`recommend`（從 1 起算）；提問、驗收、提案可以有 `links`：`[{label, url}]` |
-| `reply` | 使用者對提問、驗收的回答：`picks`（選了第幾個，從 1 起算）、`comment`、`new_session`（提出它的 session 不在時新開一個）。沒送成時也留著 |
+| `content` | `title`、`body`、`target`、`branch`、`base`、`commit`、`project`、`issue_type`、`status`、`file`、`line`、`draft`、`squash`；用不到的省略。整份 review（`github:submit-review`，版本 2 起）另有 `verdict`（`comment`、`approve`、`request-changes`）、`repository`（`github.com/<owner>/<repo>`）與 `comments`：`[{path, line, start, removed, body}]`，`line` 是最後一行、`start` 是一段的第一行，`commit` 是看過的那一版。驗收（`acceptance:*`，版本 3 起）可以有 `images`（檔名，檔案在 `data` 底下的 `approval-images/<id>/`，旁邊是卡片畫的縮圖 `*.thumbnail.png`）。`acceptance:ios`、`acceptance:android` 的 `target` 是「在裝置上打開」要啟動的 App 代號或網址；`acceptance:real-device` 的 `target` 是在實機上怎麼打開（一行，必填）。提問（`question:ask`，版本 4 起）有 `options`（選項的字）、`multi`、`recommend`（從 1 起算）；提問、驗收、提案可以有 `links`：`[{label, url}]`。版本 5 起：`question:checklist`（`options` 是每一項，`multi` 一律是 `true`）；提問的 `details`（第幾個選項 → 說明）；`parts`：`[{title, body, options}]`，驗收的子項目（`body` 是怎麼試）或提問的小題（`options` 空的用寫的），有 `parts` 就沒有 `options` |
+| `reply` | 使用者對提問、驗收的回答：`picks`（選了第幾個，從 1 起算）、`comment`、`new_session`（提出它的 session 不在時新開一個）。沒送成時也留著。版本 5 起有 `parts`：`[{verdict, pick, comment}]`，照 `content.parts` 的順序，後面沒回答的可以省略；`verdict` 是 `pass`、`fail`、`skip`；`via`（`review`、`simulator`、`test`）是驗收沒照卡片試、用別的方式確認 |
+| `paused` | 暫緩的驗收：`{reason, at}`，`state` 仍是 `pending`，但不算等著使用者 |
+| `asked` | 使用者回答提問之前追問過什麼，由舊到新 |
 | `replaces`、`replaced_by` | 它取代了哪一張、被哪一張取代（代號） |
-| `state` | `pending` → `sending` → `done` 或 `failed`（可以再試）；`rejected`；`replaced`（還沒處理就被新的一張取代）。驗收退回時結果沒交到 session，會回到 `pending`，原因寫在 `note` |
+| `state` | `pending` → `sending` → `done` 或 `failed`（可以再試）；`rejected`；`replaced`（還沒處理就被新的一張取代）。沒通過的驗收重開時留在 `rejected`，只記 `replaced_by`。驗收退回時結果沒交到 session，會回到 `pending`，原因寫在 `note` |
 | `created`、`changed` | 提出、最後一次換狀態的時間（Unix 秒） |
 | `note`、`url` | 結果、失敗或退回的原因；送出後的網址 |
 

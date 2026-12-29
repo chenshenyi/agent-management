@@ -33,8 +33,11 @@ What you propose becomes a card on the Approvals tab in Agent Management. Once t
 
 ## Asking for a decision
 
-- `{CLI} approval add question --title 'question' --body 'background' --option 'first' --option 'second' --recommend 1`; add `--multi` when several can be chosen, and `--link 'text=https://…'` for pages the user should look at
+- `{CLI} approval add question --title 'question' --body 'background' --option 'first' --option 'second' --recommend 1`; add `--multi` when several can be chosen, and `--link 'text=https://…'` for pages the user should look at. `--option-detail '1=details'` puts an explanation under that option (`1=@file` reads a file)
+- Several small questions on one card: repeat `--item 'question::first|second'` instead of `--option`; without `::` it is answered in writing. Some may come back unanswered
+- A list the user ticks off as a whole, such as before a release: `{CLI} approval add checklist --title 'title' --item 'first' --item 'second'`
 - End your turn after asking. The answer arrives as your next message, with what was chosen and any comment; a comment may overrule the options.
+- The user may ask you something first. Reply to it and end your turn again; the question is still open.
 - When the question changed, ask again with `--replaces <old id>`. If the old one was already answered, the command fails and prints that answer; go on with it.
 
 ## Rules
@@ -61,6 +64,7 @@ An acceptance request becomes a card on the Approvals tab in Agent Management. T
 
 - Ask: `{CLI} approval add acceptance:android|ios|web|desktop|other --title 'title' --body 'how to open it, which steps to follow and what to expect'`; add `--attach <path>` for each screenshot (PNG or JPEG)
 - On a real device (the user's own phone): `{CLI} approval add acceptance:real-device --title 'title' --body 'what to try and what to expect' --target 'how to open it on the phone'`. The card records the folder you run it in
+- Several things to try with one build: repeat `--check 'title::how to test it'` (`title::@file` reads a file). Each gets its own result: passed, did not pass or not tested
 - Pages the user should look at, such as the MR or a test build: `--link 'text=https://…'` (repeatable)
 - See what was asked: `{CLI} approval list --kind acceptance` (add `--all` to include handled ones), `{CLI} approval show <id>`
 
@@ -69,7 +73,8 @@ An acceptance request becomes a card on the Approvals tab in Agent Management. T
 - Run `list` before asking, and do not ask for the same thing twice. One thing per card.
 - Leave passwords, keys, personal data and local paths out of the text and the screenshots.
 - Never install anything on a real device, and never say something was tested on one. Queue it and wait for the result.
-- Do not mark cards passed or send them back for the user. End your turn after asking; the result arrives as your next message. When it passed, continue with what comes next. When it did not, fix it and ask again with `--replaces <old id>`.
+- Do not mark cards passed or send them back for the user. End your turn after asking; the result arrives as your next message. When it passed, continue with what comes next. When it did not, fix it and ask again with `--replaces <old id>`; parts with the same title that already passed stay passed.
+- The user may put a card on hold or confirm it another way than you described. Never say it was tested in a way it was not.
 - Say in your last reply what you asked and that it is waiting for the user.
 ");
 

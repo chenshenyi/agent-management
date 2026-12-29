@@ -3,7 +3,8 @@
 use std::path::PathBuf;
 
 use crate::actions::approval;
-use crate::model::approval::reply::{Reply, is_question};
+use crate::model::approval::part::Via;
+use crate::model::approval::reply::{CHECKLIST, Reply, is_question};
 use crate::model::approval::{Item, State};
 use crate::system::clock;
 use am_core::locale::tr;
@@ -15,6 +16,8 @@ pub(super) const IMAGE: &str = "image:";
 /// 選了第幾個選項、打開第幾個連結（從 1 起算）、要不要新開 session
 pub(super) const PICK: &str = "pick:";
 pub(super) const LINK: &str = "link:";
+/// 不是照卡片試的，後面接怎麼確認的
+pub(super) const VIA: &str = "via:";
 pub(super) const NEW_SESSION: &str = "new-session";
 /// 卡片上輸入框的代號開頭，後面是項目的代號
 pub(super) const COMMENT: &str = "comment:";
@@ -73,7 +76,9 @@ fn choices(item: &Item, extras: &Extras) -> Vec<Action> {
             let title =
                 if content.recommend == Some(number) { trf!("{option} (recommended)", option) } else { option.clone() };
             let checked = extras.draft.picks.contains(&number);
-            Action { switch: !content.multi, ..Action::new(format!("{PICK}{number}"), title).checked(checked) }
+            // 選項底下的說明
+            let section = content.details.get(&number).cloned().unwrap_or_default();
+            Action { section, switch: !content.multi, ..Action::new(format!("{PICK}{number}"), title).checked(checked) }
         })
         .collect();
     if extras.orphaned {
@@ -94,6 +99,8 @@ fn replied(item: &Item) -> String {
 
 /// 狀態、結果，與處理過的回答
 fn status(item: &Item) -> String {
+    let asked = item.asked.iter().map(|one| trf!("You asked: {text}", text = one));
+    let paused = item.paused.iter().map(|one| trf!("On hold: {reason}", reason = one.reason));
     let status = match (item.state, item.note.is_empty()) {
         // 上一次沒交出去的原因
         (State::Pending, _) => item.note.clone(),
@@ -101,14 +108,27 @@ fn status(item: &Item) -> String {
         (state, false) => trf!("{state}: {note}", state = state.label(), note = item.note),
     };
     let status = [status, if item.state.handled() { replied(item) } else { String::new() }];
-    status.into_iter().filter(|one| !one.is_empty()).collect::<Vec<_>>().join("\n")
+    asked.chain(paused).chain(status).filter(|one| !one.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
 fn decisions(item: &Item) -> Vec<Action> {
+    if item.kind == CHECKLIST {
+        return vec![
+            Action::new("confirm-all", tr("Confirm all")).checked(true),
+            Action::new("wrong", tr("Something is wrong")),
+        ];
+    }
     if is_question(&item.kind) {
-        return vec![Action::new("answer", tr("Send answer")).checked(true), Action::new("edit", tr("Edit…"))];
+        return vec![Action::new("answer", tr("Send answer")).checked(true), Action::new("ask", tr("Ask first"))];
     }
     let passing = approval::is_acceptance(&item.kind);
+    if passing && !item.content.parts.is_empty() {
+        let left = item.answered() < item.content.parts.len();
+        return vec![
+            Action::new("approve", tr("Send the results")).checked(true).disabled(left),
+            Action::new("reject", tr("Send back")),
+        ];
+    }
     let title = match item.state {
         _ if passing => tr("Passed"),
         State::Failed => tr("Try again"),
@@ -116,12 +136,39 @@ fn decisions(item: &Item) -> Vec<Action> {
     };
     // 驗收的原因直接寫在卡片上，不必再開表單
     let back = if passing { tr("Send back") } else { tr("Send back…") };
-    let mut buttons = vec![Action::new("approve", title).checked(true), Action::new("reject", back)];
-    // 只推送、核准之類的沒有字可以改
-    if !item.content.title.is_empty() || !item.content.body.is_empty() {
-        buttons.push(Action::new("edit", tr("Edit…")));
+    vec![Action::new("approve", title).checked(true), Action::new("reject", back)]
+}
+
+/// 「⋯」與右鍵選單
+fn menu(item: &Item) -> Vec<Action> {
+    let mut found = Vec::new();
+    if item.state.waiting() {
+        if item.kind == CHECKLIST {
+            found.push(Action::new("ask", tr("Ask first")));
+        }
+        if approval::is_acceptance(&item.kind) {
+            found.push(match item.paused {
+                Some(_) => Action::new("resume", tr("It can be tested now")),
+                None => Action::new("pause", tr("Put on hold")),
+            });
+            found.extend(Via::ALL.map(|one| Action::new(format!("{VIA}{}", one.name()), one.label())));
+        }
+        // 只推送、核准之類的沒有字可以改
+        if !item.content.title.is_empty() || !item.content.body.is_empty() {
+            found.push(Action::new("edit", tr("Edit…")));
+        }
     }
-    buttons
+    if item.state != State::Sending {
+        found.push(Action::new("remove", tr("Remove from the list")));
+    }
+    found
+}
+
+/// 留言；驗收暫緩的原因也寫在這裡
+fn comment(item: &Item, draft: &Reply) -> Field {
+    let can_wait = approval::is_acceptance(&item.kind) && item.paused.is_none();
+    let hint = if can_wait { tr("Comment, or why it has to wait (optional)") } else { tr("Comment (optional)") };
+    Field::text(&format!("{COMMENT}{}", item.id), hint, &draft.comment)
 }
 
 pub(super) fn card(item: &Item, expanded: bool, depth: u32, extras: &Extras) -> TabRow {
@@ -144,17 +191,10 @@ pub(super) fn card(item: &Item, expanded: bool, depth: u32, extras: &Extras) -> 
         (false, true) => (whole, tr("Show less").to_owned()),
         _ => (short, more),
     };
-    let mut buttons = Vec::new();
-    let mut menu = Vec::new();
     let answered_here = item.state.waiting() && (is_question(&item.kind) || approval::is_acceptance(&item.kind));
-    if item.state.waiting() {
-        buttons = decisions(item);
-    }
+    let mut buttons = if item.state.waiting() { decisions(item) } else { Vec::new() };
     if !item.url.is_empty() {
         buttons.push(Action::new("open", tr("View on the web")));
-    }
-    if item.state != State::Sending {
-        menu.push(Action::new("remove", tr("Remove from the list")));
     }
     let mut aside: Vec<Action> = (1..)
         .zip(&item.content.links)
@@ -169,8 +209,7 @@ pub(super) fn card(item: &Item, expanded: bool, depth: u32, extras: &Extras) -> 
         card: true,
         expanded: Some(true),
         choices: if answered_here { choices(item, extras) } else { Vec::new() },
-        field: answered_here
-            .then(|| Field::text(&format!("{COMMENT}{}", item.id), tr("Comment (optional)"), &extras.draft.comment)),
+        field: answered_here.then(|| comment(item, &extras.draft)),
         images: extras.images.iter().map(|one| one.display().to_string()).collect(),
         label: approval::label(&item.kind),
         meta: approval::facts(item),
@@ -182,7 +221,7 @@ pub(super) fn card(item: &Item, expanded: bool, depth: u32, extras: &Extras) -> 
         buttons,
         // 跟決定用的按鈕同一列放不下
         aside,
-        menu,
+        menu: menu(item),
         ..TabRow::default()
     }
 }

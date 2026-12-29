@@ -1,9 +1,10 @@
 //! 等使用者核可的項目，存在 `approvals.json`（XDG data）。
 
 pub mod kind;
+pub mod part;
 pub mod reply;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -15,10 +16,11 @@ use am_core::id::unique;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
+use part::{Part, Pause};
 use reply::{Link, Reply};
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 4;
+const VERSION: u32 = 5;
 /// 處理過的最多留幾個，舊的先丟。每天幾十張提問時也留得住一個月
 const KEPT: usize = 2000;
 /// 送出最久花多久（秒）；超過還沒有結果代表送的那個行程已經不在了
@@ -164,6 +166,12 @@ pub struct Content {
     pub multi: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recommend: Option<usize>,
+    /// 選項的詳細說明：第幾個（從 1 起算）→ 說明
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub details: BTreeMap<usize, String>,
+    /// 驗收的子項目或提問的小題，各自回答
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<Part>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<Link>,
 }
@@ -211,6 +219,12 @@ pub struct Item {
     /// 使用者對提問、驗收的回答
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply: Option<Reply>,
+    /// 使用者先放著，不算等著他
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paused: Option<Pause>,
+    /// 使用者回答之前追問過什麼
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub asked: Vec<String>,
     /// 它取代了哪一張、被哪一張取代
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replaces: Option<String>,
@@ -222,6 +236,17 @@ impl Item {
     /// 在 `directory` 看得到的：它自己、底下的資料夾，與底下 repo 的 worktree
     pub fn shown_in(&self, directory: &Path) -> bool {
         self.directory.starts_with(directory) || self.repository.as_ref().is_some_and(|one| one.starts_with(directory))
+    }
+
+    /// 等著使用者處理（暫緩的不算）
+    pub const fn waiting(&self) -> bool {
+        self.state.waiting() && self.paused.is_none()
+    }
+
+    /// 有幾個部分回答過了
+    pub fn answered(&self) -> usize {
+        let parts = self.reply.as_ref().map_or(&[][..], |reply| &reply.parts);
+        parts.iter().take(self.content.parts.len()).filter(|one| one.answered()).count()
     }
 
     /// 送到一半行程就不在了：不知道送出了沒有

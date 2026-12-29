@@ -1,5 +1,6 @@
 //! 核可項目的分類：先是送到哪裡，再是做什麼；項目多的服務中間再分一組（PR、issue）。視窗的篩選、命令列與檢查都從這份清單來。
 
+use super::reply::{CHECKLIST, QUESTION};
 use am_core::locale::{Msg, fixed, msg};
 
 /// 除了標題與內容之外的欄位
@@ -71,7 +72,11 @@ pub static SERVICES: [Service; 7] = [
     Service {
         id: "question",
         label: msg("Question"),
-        groups: &[group("", "", &[kind("ask", msg("Question"), &[Need::Title])])],
+        groups: &[group(
+            "",
+            "",
+            &[kind("ask", msg("Question"), &[Need::Title]), kind("checklist", msg("Checklist"), &[Need::Title])],
+        )],
     },
     Service {
         id: "github",
@@ -187,8 +192,13 @@ pub fn find(name: &str) -> Option<(&'static Service, &'static Kind)> {
     place(name).map(|(service, _, kind)| (service, kind))
 }
 
-/// 只有一種的服務可以只寫服務的名稱：`question` 是 `question:ask`
+/// 只有一種的服務可以只寫服務的名稱；提問與檢查清單也各有短的寫法
 pub fn full_name(name: &str) -> String {
+    match name {
+        "question" => return QUESTION.to_owned(),
+        "checklist" => return CHECKLIST.to_owned(),
+        _ => {}
+    }
     let service = SERVICES.iter().find(|one| one.id == name);
     match service.map(|one| one.kinds().map(|(_, kind)| kind.id).collect::<Vec<_>>()).as_deref() {
         Some([only]) => format!("{name}:{only}"),

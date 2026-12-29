@@ -42,7 +42,7 @@ impl Monitor {
         drop(thread::spawn(move || {
             // 讀不懂的檔案在分頁上會說原因；這裡照舊的數字
             if let Ok(mut found) = approval::list(&context, None) {
-                found.retain(|one| one.state.waiting());
+                found.retain(Item::waiting);
                 if let Ok(mut waiting) = this.waiting.lock()
                     && *waiting != found
                 {

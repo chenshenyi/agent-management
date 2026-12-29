@@ -122,7 +122,7 @@ fn sign_in(context: &Context) -> Option<Entry> {
 /// 等待核可的項目
 fn approvals(context: &Context) -> Outcome<Vec<Entry>> {
     let items = approvals::list(context, None)?;
-    let waiting = items.iter().filter(|one| one.state.waiting());
+    let waiting = items.iter().filter(|one| one.waiting());
     let entry = |one: &Item| Entry {
         event: format!("approval:{}:{}", one.id, one.changed),
         kind: Kind::Approval,

@@ -3,6 +3,7 @@
 mod card;
 mod filter;
 mod form;
+mod parts;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
@@ -15,6 +16,7 @@ use crate::actions::worktree::device::{self, card_platform};
 use crate::actions::{Context, approval, inspect};
 use crate::gui::addons::tabs::directory;
 use crate::gui::addons::tabs::tree::{Place, Tree};
+use crate::model::approval::part::{Checked, Via};
 use crate::model::approval::reply::{Reply, stays_here};
 use crate::model::approval::{Content, Item, kind};
 use am_core::locale::tr;
@@ -22,7 +24,7 @@ use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 use am_plugin::{Action, Confirm, Method, Plugin, Query, Response, TabRow};
 use card::Extras;
-use filter::Filter;
+use filter::{Filter, View};
 use form::Form;
 
 pub struct Approvals {
@@ -127,13 +129,23 @@ impl Approvals {
     /// 卡片裡面的動作：選項、留言、連結與圖；不是這些的回傳 `false`
     fn on_card(&mut self, id: &str, action: &str, input: Option<&str>) -> Outcome<bool> {
         let number = |prefix: &str| action.strip_prefix(prefix).and_then(|one| one.parse::<usize>().ok());
-        if action == card::NEW_SESSION {
+        let (id, part) = parts::split(id);
+        if let (Some(part), Some(verdict)) = (part, parts::verdict(action)) {
+            self.judge(id, part, verdict)?;
+        } else if let (Some(part), Some(chosen)) = (part, number(card::PICK)) {
+            self.revise(id, |reply, _| reply.revise_part(part, |one| one.pick = Some(chosen)))?;
+        } else if action == card::NEW_SESSION {
             self.revise(id, |reply, _| reply.new_session = !reply.new_session)?;
         } else if let Some(chosen) = number(card::PICK) {
             self.revise(id, |reply, content| reply.toggle(chosen, content.multi))?;
         } else if let Some(typed) = action.strip_prefix("set:").and_then(|one| one.strip_prefix(card::COMMENT)) {
             // 剛處理掉、拿掉的卡片才到的輸入沒有地方放，不是錯誤
-            drop(self.revise(typed, |reply, _| input.unwrap_or_default().clone_into(&mut reply.comment)));
+            let (owner, inside) = parts::split(typed);
+            let text = input.unwrap_or_default();
+            drop(self.revise(owner, |reply, _| match inside {
+                Some(at) => reply.revise_part(at, |one| text.clone_into(&mut one.comment)),
+                None => text.clone_into(&mut reply.comment),
+            }));
         } else if let Some(chosen) = number(card::LINK) {
             let links = approval::get(&self.context, id)?.content.links;
             let link = chosen.checked_sub(1).and_then(|at| links.get(at));
@@ -144,6 +156,60 @@ impl Approvals {
             return Ok(false);
         }
         Ok(true)
+    }
+
+    /// 標一個子項目的結果，馬上記下來；連同打到一半的留言
+    fn judge(&mut self, id: &str, part: usize, verdict: Checked) -> Outcome {
+        let comment = self.reply(id)?.part(part).comment;
+        approval::check(&self.context, id, part, verdict, Some(&comment))?;
+        if let Some(draft) = self.drafts.get_mut(id) {
+            draft.revise_part(part, |one| one.verdict = Some(verdict));
+        }
+        Ok(())
+    }
+
+    /// 改好回答再送：全部勾起來，或記下是怎麼確認的
+    fn answer_with(&mut self, id: &str, change: impl FnOnce(&mut Reply, &Content)) -> Outcome {
+        self.revise(id, change)?;
+        let started = self.answer(id)?;
+        self.send(started);
+        Ok(())
+    }
+
+    /// 用卡片上的留言做一件事（暫緩的原因、追問的話），做好了留言清掉
+    fn with_comment(&mut self, id: &str, act: impl FnOnce(&Context, &str) -> Outcome<String>) -> Outcome<String> {
+        let told = act(&self.context, &self.reply(id)?.comment)?;
+        self.revise(id, |reply, _| reply.comment.clear())?;
+        Ok(told)
+    }
+
+    /// 還不下結論的動作，與不是照卡片試的結論；不是這些的回傳 `None`
+    fn aside(&mut self, id: &str, action: &str) -> Outcome<Option<String>> {
+        let told = match action {
+            "pause" => self.with_comment(id, |context, reason| approval::pause(context, id, reason))?,
+            "resume" => approval::resume(&self.context, id)?,
+            "ask" => self.with_comment(id, |context, text| approval::ask(context, id, text))?,
+            "confirm-all" => {
+                self.answer_with(id, |reply, content| reply.picks = (1..=content.options.len()).collect())?;
+                String::new()
+            }
+            "wrong" if self.reply(id)?.comment.trim().is_empty() => {
+                return Err(Problem::Refused(tr("Say what is wrong in the comment").to_owned()));
+            }
+            "wrong" => {
+                self.answer_with(id, |_, _| {})?;
+                String::new()
+            }
+            _ => {
+                let via = action.strip_prefix(card::VIA);
+                let Some(via) = via.and_then(|name| Via::ALL.into_iter().find(|one| one.name() == name)) else {
+                    return Ok(None);
+                };
+                self.answer_with(id, |reply, _| reply.via = Some(via))?;
+                String::new()
+            }
+        };
+        Ok(Some(told))
     }
 
     /// 退回：驗收直接用卡片上的留言，其他的開表單寫原因
@@ -198,6 +264,9 @@ impl Approvals {
             }
             Some(other) if self.on_card(item, other, query.input.as_deref())? => {}
             Some(other) => {
+                if let Some(told) = self.aside(item, other)? {
+                    return Ok((told, None));
+                }
                 let typed = other.split_once(':').filter(|(verb, _)| matches!(*verb, "set" | "submit"));
                 if let Some((_, field)) = typed {
                     // 表單關掉之後才到的輸入沒有地方放，不是錯誤
@@ -261,7 +330,11 @@ impl Approvals {
                 draft: self.draft(item, orphaned),
                 orphaned,
             };
-            vec![card::card(item, self.expanded.contains(&item.id), depth, &extras)]
+            let mut found = vec![card::card(item, self.expanded.contains(&item.id), depth, &extras)];
+            if !extras.folded {
+                found.extend(parts::cards(item, &extras.draft, depth, |id| self.tree.open(id)));
+            }
+            found
         })
     }
 
@@ -271,7 +344,7 @@ impl Approvals {
         }
         let all = approval::list(&self.context, Some(directory))?;
         let shown: Vec<&Item> = all.iter().filter(|one| self.filter.accepts(one)).collect();
-        let empty = match (all.is_empty(), shown.is_empty(), self.filter.handled) {
+        let empty = match (all.is_empty(), shown.is_empty(), self.filter.view == View::Handled) {
             (true, ..) => tr(
                 "Nothing is waiting for you. When an agent wants to push, open an MR, ask a question or have you test something, it is listed here.",
             ),
@@ -279,7 +352,7 @@ impl Approvals {
             (false, true, true) => tr("No matching items."),
             (false, false, _) => "",
         };
-        let clearable = self.filter.handled && all.iter().any(|one| one.state.handled());
+        let clearable = self.filter.view == View::Handled && all.iter().any(|one| one.state.handled());
         let (opening, failed) = {
             let mut found = self.opening.lock().unwrap_or_else(PoisonError::into_inner);
             (found.0, mem::take(&mut found.1))

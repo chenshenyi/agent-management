@@ -2,10 +2,14 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::part::{Checked, PartReply, Via};
+
 pub const QUESTION: &str = "question:ask";
+/// 逐項打勾，全部確認或說哪裡有問題
+pub const CHECKLIST: &str = "question:checklist";
 
 pub fn is_question(kind: &str) -> bool {
-    kind == QUESTION
+    kind == QUESTION || kind == CHECKLIST
 }
 
 /// 結果留在這台電腦上、只交給 session 的分類；其他的核可後會送到外面
@@ -44,9 +48,32 @@ pub struct Reply {
     pub comment: String,
     /// 提出它的 session 不在時，新開一個來處理
     pub new_session: bool,
+    /// 每個部分的回答，照卡片上的順序；後面沒回答的可以省略
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<PartReply>,
+    /// 驗收不是照卡片試的，是怎麼確認的
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub via: Option<Via>,
 }
 
 impl Reply {
+    /// 第 `number` 個部分的回答，從 1 起算
+    pub fn part(&self, number: usize) -> PartReply {
+        number.checked_sub(1).and_then(|at| self.parts.get(at)).cloned().unwrap_or_default()
+    }
+
+    /// 改第 `number` 個部分的回答；前面沒回答的補上空的
+    pub fn revise_part(&mut self, number: usize, change: impl FnOnce(&mut PartReply)) {
+        self.parts.resize_with(self.parts.len().max(number), PartReply::default);
+        if let Some(part) = number.checked_sub(1).and_then(|at| self.parts.get_mut(at)) {
+            change(part);
+        }
+    }
+
+    pub fn failed(&self) -> bool {
+        self.parts.iter().any(|one| one.verdict == Some(Checked::Fail))
+    }
+
     /// 選或取消第 `number` 個；只能選一個時換成它
     pub fn toggle(&mut self, number: usize, multi: bool) {
         let had = self.picks.contains(&number);

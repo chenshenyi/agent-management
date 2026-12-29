@@ -134,7 +134,7 @@ fn asked(multi: bool) -> Content {
 }
 
 fn picked(picks: &[usize], comment: &str) -> Reply {
-    Reply { picks: picks.to_vec(), comment: comment.to_owned(), new_session: false }
+    Reply { picks: picks.to_vec(), comment: comment.to_owned(), ..Reply::default() }
 }
 
 #[test]
