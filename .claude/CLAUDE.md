@@ -189,7 +189,9 @@
   視窗被別的視窗蓋住時 WebKit 不重畫，拿 `takeSnapshot` 看畫面要先把視窗拿到最前面。網頁載入好之前給它的焦點不算，載入後要再給一次（`Console::focus`）。
 - 2026-12-29：更新安裝中的 App 之後，從還開著的舊 App 底下跑 cargo，增量編譯的複製偶爾被系統拒絕（`Operation not permitted`），其他寫入正常；帶 `CARGO_INCREMENTAL=0` 就過。推測跟「文件」資料夾的授權有關，沒有查證。
 
-- 2026-12-29（讀 `glab` 原始碼，本機沒裝）：`glab api --input` 到 2026-10-12 之後的版本才自動標成 JSON，舊版要自己帶 `--header=Content-Type: application/json`；
+- 2026-12-30（glab 1.141.0，對本機假伺服器）：`--input=-` 的內容用 chunked 送；伺服器回的錯誤是錯誤輸出的一行，沒登入、連不上是「ERROR」加折行的一塊；
+  每次呼叫另外送一個使用統計，`GLAB_SEND_TELEMETRY=false` 關掉。
+- 2026-12-29（讀 `glab` 原始碼）：`glab api --input` 到 2026-10-12 之後的版本才自動標成 JSON，舊版要自己帶 `--header=Content-Type: application/json`；
   `--hostname` 不收埠號，用環境變數 `GITLAB_HOST`（`crates/features/forge/src/api.rs`）。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。

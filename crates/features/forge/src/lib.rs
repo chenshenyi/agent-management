@@ -196,6 +196,12 @@ fn wait(mut command: Command, input: Option<String>, limit: Duration) -> Result<
 
 /// 錯誤輸出裡說明原因的那一行：`git push` 之類的第一行只是 remote 的位址，所以先找看得出是錯誤的
 fn reason(errors: &str) -> String {
+    // `glab` 把自己的錯誤排成一塊：「ERROR」一行、空一行，再來是折過行的原因
+    let framed = errors.lines().map(str::trim).skip_while(|line| *line != "ERROR").skip(1);
+    let framed: Vec<&str> = framed.skip_while(|line| line.is_empty()).take_while(|line| !line.is_empty()).collect();
+    if !framed.is_empty() {
+        return framed.join(" ");
+    }
     let mut lines = errors.lines().map(str::trim).filter(|line| !line.is_empty());
     let telling = ["! [", "fatal:", "error:", "remote: error", "ERROR:"];
     let first = lines.clone().next().unwrap_or_else(|| tr("The query failed"));
@@ -246,6 +252,8 @@ mod tests {
         assert_eq!(reason("From x\n * branch a\nfatal: no\n"), "fatal: no");
         assert_eq!(reason("\nHTTP 404: Not Found\nerror: y"), "HTTP 404: Not Found");
         assert_eq!(reason(""), "The query failed");
+        let framed = "      \n   ERROR  \n      \n  not a known GitLab  \n  host. Sign in.   \n     \n  Remotes: x  \n";
+        assert_eq!(reason(framed), "not a known GitLab host. Sign in.");
     }
 
     #[test]

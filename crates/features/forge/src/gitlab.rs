@@ -28,7 +28,9 @@ pub fn command(directory: &Path, branch: &str) -> Command {
 #[must_use]
 pub fn tool(directory: &Path) -> Command {
     let mut command = paths::command("glab");
-    command.current_dir(directory).env("GLAB_NO_PROMPT", "1").env("GLAB_CHECK_UPDATE", "false").env("NO_COLOR", "1");
+    // 使用統計每次多送一個請求，總覽一次要問好幾十個
+    let quiet = [("GLAB_NO_PROMPT", "1"), ("GLAB_CHECK_UPDATE", "false"), ("GLAB_SEND_TELEMETRY", "false")];
+    command.current_dir(directory).envs(quiet).env("NO_COLOR", "1");
     command
 }
 
