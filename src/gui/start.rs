@@ -28,6 +28,7 @@ fn open() -> Result<AppWindow, PlatformError> {
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    chrome::quit::bind(window, gui);
     main::bind(window, gui);
     addons::bind(window, gui);
     dialogs::bind(window, gui);

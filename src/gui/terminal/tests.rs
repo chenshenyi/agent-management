@@ -12,6 +12,7 @@ use super::live::Live;
 use super::{act, busy, heard, pump, row_action, warning, write_titles};
 use crate::actions::web::terminals;
 use crate::actions::{plugins, session, worktree};
+use crate::gui::chrome::quit;
 use crate::gui::flow_tests::Stage;
 use crate::gui::layout_tests::find::{center, click};
 use crate::gui::main::events::{self, session_key};
@@ -135,10 +136,15 @@ fn closing_asks_only_while_a_program_is_running() {
     run(&stage, &busy_one, "set -m; sleep 600");
     until(&stage, |one| busy(&one.gui) == 1);
     assert!(warning(&stage.gui).contains("1 terminal"), "{}", warning(&stage.gui));
+    // 結束 App 也先問
+    assert!(!quit::allowed(&stage.gui));
+    assert_eq!(dialog(&stage), DialogKind::Confirm);
+    stage.window.global::<Dialogs<'_>>().set_kind(DialogKind::None);
     act(&stage.gui, Request::Close { id: Some(busy_one) });
     assert_eq!((dialog(&stage), terminals::list(&stage.gui.context.borrow()).unwrap().len()), (DialogKind::Confirm, 1));
     stage.window.global::<Dialogs<'_>>().invoke_confirm_action();
     assert_eq!((terminals::list(&stage.gui.context.borrow()).unwrap(), busy(&stage.gui)), (vec![], 0));
+    assert!(quit::allowed(&stage.gui));
     act(&stage.gui, Request::Close { id: None });
     assert_eq!(stage.window.get_message(), "No terminal is open");
 }

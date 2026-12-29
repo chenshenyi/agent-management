@@ -9,7 +9,7 @@ use super::super::addons;
 use super::super::inspector;
 use super::super::main::events::{remove_session, selected_session};
 use super::super::ui::{AppWindow, DialogKind, Dialogs};
-use super::super::{restart, settings, terminal, web};
+use super::super::{chrome, restart, settings, terminal, web};
 use super::{Confirm, Prompt, check, close, open};
 use crate::actions::Context;
 use crate::actions::session;
@@ -89,6 +89,7 @@ fn confirm_action(gui: &Gui, window: &AppWindow) {
         Confirm::Past(id) => inspector::forget_past(gui, &id),
         Confirm::DiscardSettings => settings::discard(gui, window),
         Confirm::Restart => restart::start(gui),
+        Confirm::Quit => chrome::quit::now(gui),
         Confirm::CloseTerminal(id) => terminal::remove(gui, &id),
         Confirm::ClearWebsites => web::clear(gui),
         Confirm::Claude { page, action, item } => settings::claude::confirmed(gui, page, &action, &item),

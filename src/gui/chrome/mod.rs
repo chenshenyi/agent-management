@@ -9,6 +9,9 @@ use slint::winit_030::winit::window::Window;
 use slint::{BackendSelector, ComponentHandle as _, PlatformError, Timer};
 
 use super::ui::{AppWindow, Chrome};
+
+pub mod quit;
+
 use std::time::Duration;
 
 /// 視窗建立後多久去讀按鈕位置

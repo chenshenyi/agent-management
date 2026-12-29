@@ -75,6 +75,8 @@ pub enum Confirm {
     DiscardSettings,
     /// 關掉視窗再開一次
     Restart,
+    /// 結束 App
+    Quit,
     /// 安裝看過的那個 plugin（在 `addons::State::pending`）
     InstallPlugin,
     /// 設定頁「Claude Code」要使用者確認的動作
