@@ -55,6 +55,8 @@ fn pairs() -> Vec<Pair> {
     for ground in ["window", "card", "message", "field", "code-background"] {
         all.extend(code().map(|name| pair(name, None, ground, 3.0)));
     }
+    // 檔案樹的圖示照副檔名用語法的顏色
+    all.extend(code().map(|name| pair(name, None, "inspector", 3.0)));
     // diff 的底色疊在卡片上，程式碼在上面
     for layer in ["diff-added", "diff-removed"] {
         all.push(pair("text", Some(layer), "card", 4.5));
