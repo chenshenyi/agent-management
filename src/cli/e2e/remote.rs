@@ -155,9 +155,10 @@ fn a_drafted_merge_request_waits_for_approval() {
 
 /// 假的 `gh`：一個有失敗檢查與一串留言的 MR
 const GH: &str = r#"case "$1 $2" in
-"pr list"|"issue list") echo '[]';;
+"pr list"|"issue list"|"search prs"|"api --method=GET") echo '[]';;
 "pr view") echo '{"number":3,"title":"t","state":"OPEN","url":"https://x/3","statusCheckRollup":[{"name":"test","conclusion":"FAILURE","detailsUrl":"https://github.com/o/r/actions/runs/1/job/22"}]}';;
-"api graphql") echo '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"isResolved":false,"path":"a.txt","line":1,"comments":{"nodes":[{"author":{"login":"mei"},"body":"漏了一行","url":"https://x/c"}]}}]}}}}}';;
+"api graphql") case "$*" in *count=*) echo '{"data":{"repository":{"pullRequests":{"totalCount":0,"nodes":[]}}}}'; exit;; esac
+echo '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"isResolved":false,"path":"a.txt","line":1,"comments":{"nodes":[{"author":{"login":"mei"},"body":"漏了一行","url":"https://x/c"}]}}]}}}}}';;
 "run view") [ "$4" = 22 ] && printf 'test\tRun\t2026-12-21T04:21:29.0727298Z assertion failed\ntest\tRun\t2026-12-21T04:21:29.0727298Z ##[error]exit 1\n';;
 *) exit 1;;
 esac"#;

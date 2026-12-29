@@ -29,7 +29,7 @@ pub enum Hosted {
     /// GitLab merge requests and issues
     #[command(subcommand)]
     Gitlab(Host),
-    /// Review a GitHub pull request here: see its changes, comment on lines and submit everything as one review
+    /// Review an MR on GitHub or GitLab here: see its changes, comment on lines and submit everything as one review
     #[command(subcommand)]
     Review(review::Review),
 }
@@ -44,13 +44,21 @@ pub fn hosted(context: &Context, output: Output, action: Hosted) -> Outcome {
 
 #[derive(Debug, Subcommand)]
 pub enum Host {
-    /// Overview of MRs and issues (the tab in the right sidebar): the MR of the current branch, open MRs and issues
+    /// Overview of MRs and issues (the tab in the right sidebar): the MR of the current branch, the MRs you have to handle
+    /// (waiting for your review, unread, yours with failed checks or requested changes), other open MRs and issues
     Board {
         #[arg(long)]
         dir: Option<PathBuf>,
         /// Open an item in the browser (`#12`, `!12`)
         #[arg(long)]
         open: Option<String>,
+    },
+    /// Mark the notifications of an MR (to-dos on GitLab) as read on the website
+    Read {
+        /// The MR (`#12`, `!12`); `board` lists the unread ones first
+        reference: String,
+        #[arg(long)]
+        dir: Option<PathBuf>,
     },
     /// Let AI write the title and description of an MR for the current branch and put it in Approvals; nothing is sent
     /// until you approve it
@@ -80,7 +88,7 @@ pub enum Host {
 
 fn entries(board: &Board) -> impl Iterator<Item = &Entry> {
     let current = board.current.iter().flat_map(|one| iter::once(&one.request).chain(&one.closes));
-    current.chain(&board.requests).chain(&board.issues)
+    current.chain(&board.pending).chain(&board.requests).chain(&board.issues)
 }
 
 fn line(entry: &Entry) -> String {
@@ -106,8 +114,15 @@ fn lines(board: &Board) -> Vec<String> {
     } else {
         found.push(tr("  No MR").to_owned());
     }
-    found.push(tr("Open MRs").to_owned());
-    found.extend(board.requests.iter().map(line));
+    if !board.pending.is_empty() {
+        found.push(tr("To handle").to_owned());
+        found.extend(board.pending.iter().map(|one| {
+            let reasons = one.reasons.iter().map(|reason| reason.label()).collect::<Vec<_>>().join(tr(", "));
+            format!("  {} {}  {reasons}  {}", one.reference, one.title, one.url)
+        }));
+    }
+    found.push(if board.pending.is_empty() { tr("Open MRs") } else { tr("Other open MRs") }.to_owned());
+    found.extend(board.rest().map(line));
     found.push(tr("Open issues").to_owned());
     found.extend(board.issues.iter().map(line));
     found.extend(board.problems.iter().cloned());
@@ -124,6 +139,16 @@ fn place(dir: Option<PathBuf>) -> Outcome<(PathBuf, String)> {
 fn run(context: &Context, output: Output, forge: Forge, action: Host) -> Outcome {
     match action {
         Host::Board { dir, open } => overview(output, forge, dir, open.as_deref()),
+        Host::Read { reference, dir } => {
+            let (top, branch) = place(dir)?;
+            let found = board::fetch(&top, &branch, forge).map_err(Problem::Refused)?;
+            let entry = found.pending.iter().find(|one| one.reference == reference && !one.unread.is_empty());
+            let entry = entry.ok_or_else(|| Problem::Refused(trf!("{reference} has nothing unread", reference)))?;
+            board::pending::read(&top, forge, entry).map_err(Problem::Fatal)?;
+            let told = trf!("Marked {reference} as read", reference);
+            output.emit(&json!({ "message": told }), &[told]);
+            Ok(())
+        }
         Host::Draft { dir } => draft(context, output, forge, dir),
         Host::Send { about, only, session, dir } => {
             let (top, branch) = place(dir)?;

@@ -1,8 +1,10 @@
 //! 可以改的設定。視窗的設定頁與命令列的 `config` 都照這張表。
 
+mod change;
 mod pages;
 mod parts;
 
+pub use change::{change, values};
 pub use pages::{
     ALLOWED, CLAUDE_PLUGINS, CLAUDE_VERSION, GROUPS, MCP, PLUGIN_GROUP, SHORTCUTS, SKILLS, holds, is_global, page_ids,
     page_owner,
@@ -10,9 +12,8 @@ pub use pages::{
 pub use parts::{PARTS, Part};
 
 use super::plugins;
-use crate::system::config::{Change, Config, IN_WINDOW};
-use am_core::locale::{Msg, fixed, msg, tr};
-use am_core::trf;
+use crate::system::config::IN_WINDOW;
+use am_core::locale::{Msg, fixed, msg};
 use am_market::external;
 
 /// Claude Code `--permission-mode` 接受的值
@@ -40,6 +41,10 @@ pub const COMMANDS: [&str; 10] = [
     "worktree add",
     "worktree current",
 ];
+/// 合併之前要符合的
+pub const REQUIRES: &str = "merge.requires";
+/// 設定 `merge.requires` 可以填的：有請人 review、有人核准而且沒有人要求修改、檢查都過了
+pub const CONDITIONS: [&str; 3] = ["reviewer", "approval", "checks"];
 /// 移除的 plugin
 pub const DISABLED: &str = "plugins.disabled";
 /// 某個外部 plugin 自己選的語言：`plugins.locales.<名稱>`
@@ -66,6 +71,7 @@ pub enum Section {
     Open,
     Commit,
     Worktree,
+    Merge,
     Theme,
     Language,
 }
@@ -79,6 +85,7 @@ impl Section {
             Self::Open => "open",
             Self::Commit => "commit",
             Self::Worktree => "worktree",
+            Self::Merge => "merge",
             Self::Theme => "theme",
             Self::Language => "locale",
         }
@@ -111,7 +118,7 @@ const fn setting(
     Setting { plugin, key, section, label, help, kind }
 }
 
-pub const SETTINGS: [Setting; 22] = [
+pub const SETTINGS: [Setting; 24] = [
     setting(
         ("terminal", "terminal.open_in"),
         Section::Terminal,
@@ -249,6 +256,24 @@ pub const SETTINGS: [Setting; 22] = [
         Kind::List,
     ),
     setting(
+        ("approval", REQUIRES),
+        Section::Merge,
+        msg("Required before merging"),
+        msg(
+            "One per line out of reviewer (somebody was asked to review), approval (somebody approved it and nobody asks for changes) and checks (all checks or the pipeline passed). An item that merges an MR cannot be approved until they are met; empty checks nothing",
+        ),
+        Kind::List,
+    ),
+    setting(
+        ("gitlab", "gitlab.hosts"),
+        Section::Merge,
+        msg("GitLab hosts"),
+        msg(
+            "One host name per line, for example git.example.com. Only needed for your own GitLab when its name does not contain “gitlab”; other unknown hosts are tried as both GitHub and GitLab",
+        ),
+        Kind::List,
+    ),
+    setting(
         ("theme", "appearance.theme"),
         Section::Theme,
         msg("Theme"),
@@ -278,101 +303,9 @@ pub const SETTINGS: [Setting; 22] = [
     ),
 ];
 
-/// 目前的值；沒有值是空清單
-pub fn values(config: &Config, key: &str) -> Vec<String> {
-    let one = |text: &str| if text.is_empty() { Vec::new() } else { vec![text.to_owned()] };
-    match key {
-        "terminal.open_in" => one(&config.terminal.open_in),
-        "terminal.app" => one(&config.terminal.app),
-        "terminal.command" => config.terminal.command.clone(),
-        "claude.program" => one(&config.claude.program),
-        "claude.model" => one(config.claude.model.as_deref().unwrap_or_default()),
-        "claude.effort" => one(&config.claude.effort),
-        "claude.permission_mode" => one(&config.claude.permission_mode),
-        "claude.when_denied" => one(&config.claude.when_denied),
-        ALLOW => config.agents.allow.clone(),
-        "claude.on_limit" => one(&config.claude.on_limit),
-        "claude.entrypoint" => one(&config.claude.entrypoint),
-        "claude.extra_args" => config.claude.extra_args.clone(),
-        "open.folder" => one(&config.open.folder),
-        "open.text" => one(&config.open.text),
-        "worktree.copy" => config.worktree.copy.clone(),
-        "worktree.share" => config.worktree.share.clone(),
-        "worktree.command" => one(&config.worktree.command),
-        "worktree.statuses" => config.worktree.statuses.clone(),
-        "commit.model" => one(&config.commit.model),
-        "commit.prompt" => one(config.commit.prompt()),
-        "appearance.theme" => one(&config.appearance.theme),
-        "appearance.language" => one(&config.appearance.language),
-        DISABLED => config.plugins.disabled.clone(),
-        _ => {
-            if let Some(name) = key.strip_prefix(LOCALES_PREFIX) {
-                return config.plugins.locales.get(name).map_or_default(|code| one(code));
-            }
-            let extension = key.strip_prefix(FILES_PREFIX).unwrap_or_default();
-            config.open.files.get(extension).map_or_default(|app| one(app))
-        }
-    }
-}
-
-fn kind_of(key: &str) -> Result<Kind, String> {
-    if key == DISABLED {
-        return Ok(Kind::List);
-    }
-    if key.strip_prefix(LOCALES_PREFIX).is_some_and(external::valid_name) {
-        return Ok(Kind::Text);
-    }
-    if let Some(extension) = key.strip_prefix(FILES_PREFIX) {
-        let valid = !extension.is_empty() && extension.chars().all(|one| one.is_ascii_alphanumeric());
-        return if valid {
-            Ok(Kind::App)
-        } else {
-            Err(trf!("An extension can only use letters and digits: {extension}", extension))
-        };
-    }
-    let found = SETTINGS.iter().find(|one| one.key == key);
-    found.map(|one| one.kind).ok_or_else(|| trf!("No such setting: {key} (`config list` shows all of them)", key))
-}
-
-/// 檢查鍵與值。`values` 是 `None` 代表回到預設
-pub fn change(key: &str, values: Option<Vec<String>>) -> Result<Change, String> {
-    let kind = kind_of(key)?;
-    if let Some(given) = &values {
-        match (kind, given.as_slice()) {
-            (Kind::List, _) | (Kind::Text | Kind::App | Kind::Multiline | Kind::Suggestions(_), [_]) => {}
-            (Kind::Choice(choices), [value]) if choices.contains(&value.as_str()) => {}
-            (Kind::Choice(choices), _) => {
-                return Err(trf!("{key} can only be: {choices}", key, choices = choices.join(tr(", "))));
-            }
-            (Kind::Text | Kind::App | Kind::Multiline | Kind::Suggestions(_), _) => {
-                return Err(trf!("{key} takes exactly one value", key));
-            }
-        }
-    }
-    if key == DISABLED
-        // 內建的只有選用功能能停；其他名稱是外部 plugin 的
-        && let Some(bad) = values
-            .iter()
-            .flatten()
-            .find(|id| (plugins::exists(id) && !plugins::removable(id)) || !external::valid_name(id))
-    {
-        return Err(trf!("This extension cannot be removed or does not exist: {bad}", bad));
-    }
-    if key == ALLOW
-        && let Some(bad) = values.iter().flatten().find(|one| !COMMANDS.contains(&one.as_str()))
-    {
-        return Err(trf!(
-            "Agents cannot be allowed to use {bad} (available: {known})",
-            bad,
-            known = COMMANDS.join(tr(", "))
-        ));
-    }
-    Ok(Change { key: key.to_owned(), values, list: kind == Kind::List })
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{ALLOW, PARTS, SETTINGS, change, values};
+    use super::{ALLOW, PARTS, REQUIRES, SETTINGS, change, values};
     use crate::model::plugins;
     use crate::system::config::Config;
 
@@ -403,6 +336,7 @@ mod tests {
             ("plugins.tags.todo", vec!["x"], "No such setting"),
             ("plugins.disabled", vec!["agent"], "cannot be removed"),
             (ALLOW, vec!["send", "heavy run"], "heavy run"),
+            (REQUIRES, vec!["approval", "luck"], "luck"),
         ];
         for (key, given, reason) in cases {
             let given = given.into_iter().map(str::to_owned).collect();

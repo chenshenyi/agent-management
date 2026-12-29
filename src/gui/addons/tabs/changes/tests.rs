@@ -49,7 +49,10 @@ fn stage() -> Stage {
     git(&directory, &["update-ref", "refs/pull/7/head", "feat"]);
     git(&directory, &["checkout", "-q", "main"]);
     let here = directory.to_str().unwrap();
-    for mut one in [request::fetch_head(&directory, here, KEY, 7), request::fetch_base(&directory, here, KEY, "main")] {
+    for mut one in [
+        request::fetch_head(&directory, here, KEY, "refs/pull/7/head"),
+        request::fetch_base(&directory, here, KEY, "main"),
+    ] {
         assert!(one.status().unwrap().success());
     }
     let version = request::compose(&directory, KEY, "mei", "Faster").unwrap();
@@ -224,7 +227,7 @@ fn files_can_be_shown_as_a_tree() {
         git(&stage.directory, &["commit", "-q", "-m", "deep"]);
         git(&stage.directory, &["update-ref", "refs/pull/7/head", "feat"]);
         let here = stage.directory.to_str().unwrap();
-        assert!(request::fetch_head(&stage.directory, here, KEY, 7).status().unwrap().success());
+        assert!(request::fetch_head(&stage.directory, here, KEY, "refs/pull/7/head").status().unwrap().success());
         one.commit = request::compose(&stage.directory, KEY, "mei", "Faster").unwrap().commit;
         one.comments[0].path = "src/deep/c.txt".to_owned();
         Ok(())

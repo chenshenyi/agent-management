@@ -3,7 +3,8 @@
 
 pub mod feedback;
 pub(crate) mod github;
-mod gitlab;
+pub(crate) mod gitlab;
+pub mod pending;
 
 use std::path::Path;
 
@@ -15,9 +16,12 @@ use crate::{Forge, MrState};
 use am_core::locale::tr;
 use am_core::trf;
 use feedback::{Check, Comment};
+use pending::Reason;
 
-/// 清單最多列幾筆
+/// issue 最多列幾筆
 pub const LIMIT: usize = 30;
+/// 開啟中的 MR 最多看幾個，最近有動靜的在前
+pub const REQUESTS: usize = 100;
 
 /// 一個 MR 或 issue
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -30,6 +34,11 @@ pub struct Entry {
     pub note: String,
     /// 語意色：`success`、`accent`、`danger`、`warning`、`muted`；空的是一般
     pub tone: &'static str,
+    /// 為什麼要處理它；不必處理的是空的
+    pub reasons: Vec<Reason>,
+    /// 網站上那一則未讀通知（GitLab 是待辦）的代號，標成已讀用
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unread: Vec<String>,
 }
 
 impl Entry {
@@ -75,6 +84,9 @@ pub struct Current {
 pub struct Board {
     pub branch: String,
     pub current: Option<Current>,
+    /// 要處理的 MR：有未讀的、等人 review 的、自己的要修改的。急的在前；已經關閉但還有未讀的也在這裡
+    pub pending: Vec<Entry>,
+    /// 開啟中的 MR，也包含上面那些
     pub requests: Vec<Entry>,
     pub issues: Vec<Entry>,
     /// 有一部分查不到的原因（例如 repo 關掉了 issue）
@@ -91,6 +103,13 @@ pub(crate) fn text(value: &Value, key: &str) -> String {
 
 fn array(json: &str) -> Result<Vec<Value>, String> {
     serde_json::from_str(json).map_err(|error| trf!("Could not understand the response: {error}", error))
+}
+
+impl Board {
+    /// 開啟中、不必處理的 MR
+    pub fn rest(&self) -> impl Iterator<Item = &Entry> {
+        self.requests.iter().filter(|one| one.reasons.is_empty())
+    }
 }
 
 /// 向 `forge` 查 `directory` 這個 repo；`branch` 空的就不查目前分支

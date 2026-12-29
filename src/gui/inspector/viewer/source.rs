@@ -15,6 +15,7 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_diff::Line;
 use am_explorer::git::history::Info;
+use am_plugin::thread::Thread;
 
 /// 比這大的檔案不在畫面上讀
 const SIZE_LIMIT: u64 = 2 * 1024 * 1024;
@@ -43,13 +44,15 @@ pub enum Source {
         session: String,
         id: String,
     },
+    /// MR 上的一串留言
+    Thread(Thread),
 }
 
 impl Source {
     pub const fn version(&self) -> Option<&Version> {
         match self {
             Self::Commit { version, .. } | Self::CommitFile { version, .. } => version.as_ref(),
-            Self::File(_) | Self::Diff { .. } | Self::Task { .. } => None,
+            Self::File(_) | Self::Diff { .. } | Self::Task { .. } | Self::Thread(_) => None,
         }
     }
 }
@@ -115,7 +118,7 @@ pub(super) fn read(
     let path = match source {
         Source::File(file) => file.to_string_lossy().into_owned(),
         Source::Diff { path, .. } | Source::CommitFile { path, .. } => path.clone(),
-        Source::Commit { .. } | Source::Task { .. } => String::new(),
+        Source::Commit { .. } | Source::Task { .. } | Source::Thread(_) => String::new(),
     };
     let colors = languages.lines(&lines, &path);
     let preview = match source {
@@ -124,7 +127,11 @@ pub(super) fn read(
             let text: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
             preview::read(context, file, top, &text.join("\n"))
         }
-        Source::Diff { .. } | Source::Commit { .. } | Source::CommitFile { .. } | Source::Task { .. } => None,
+        Source::Diff { .. }
+        | Source::Commit { .. }
+        | Source::CommitFile { .. }
+        | Source::Task { .. }
+        | Source::Thread(_) => None,
     };
     Ok(Loaded { lines, colors, info, picture, task: None, preview, table, stamp, problem })
 }
@@ -147,8 +154,8 @@ fn content(source: &Source, target: Option<&Target>) -> Outcome<(Vec<Line>, Opti
             let target = target.ok_or_else(|| Problem::Refused(tr("No folder selected").to_owned()))?;
             Ok((inspect::commit_patch(target, hash)?, Some(inspect::commit_info(target, hash)?)))
         }
-        // 另外讀（`read`）
-        Source::Task { .. } => Ok((Vec::new(), None)),
+        // 另外讀（`read`），或內容已經在手上
+        Source::Task { .. } | Source::Thread(_) => Ok((Vec::new(), None)),
         Source::CommitFile { hash, path, .. } => {
             let target = target.ok_or_else(|| Problem::Refused(tr("No folder selected").to_owned()))?;
             Ok((inspect::show_file(target, hash, path)?, Some(inspect::commit_info(target, hash)?)))

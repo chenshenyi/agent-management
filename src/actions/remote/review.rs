@@ -15,7 +15,7 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_explorer::git::history::FileChange;
-use am_forge::Forge;
+use am_forge::{Forge, address};
 use am_git::request as refs;
 
 pub const PLUGIN: &str = "review";
@@ -42,16 +42,23 @@ fn forget(key: &str, folders: impl IntoIterator<Item = PathBuf>, kept: &[PathBuf
     folders.into_iter().filter(|one| one.is_dir() && !used(one)).try_for_each(|one| refs::forget(&one, key))
 }
 
+/// 這個 repo 可能在哪幾家：主機名稱看不出來的自架兩家都算
+pub fn forges(context: &Context, top: &Path) -> Outcome<Vec<Forge>> {
+    let all = am_forge::hosts(top);
+    let enabled: Vec<Forge> = all.iter().copied().filter(|one| context.enabled(plugins::host(*one))).collect();
+    match (enabled.is_empty(), all.first()) {
+        (false, _) => Ok(enabled),
+        (true, Some(one)) => plugins::require(context, plugins::host(*one)).map(|()| enabled),
+        (true, None) => Err(Problem::Refused(tr("Only MRs on GitHub or GitLab can be reviewed here").to_owned())),
+    }
+}
+
 /// 抓下來並在這個 checkout 打開；已經打開的就是更新到最新的那一版。要連網，在背景執行緒叫。回傳它的名稱
 pub fn open(context: &Context, target: &Target, which: &str) -> Outcome<String> {
     plugins::require(context, PLUGIN)?;
     let top = target.repository()?;
-    if !am_forge::hosts(top).contains(&Forge::GitHub) {
-        return Err(Problem::Refused(tr("Only MRs on GitHub can be reviewed here").to_owned()));
-    }
-    let which = which.trim();
-    let number = which.strip_prefix('#').unwrap_or(which);
-    let found = request::fetch(top, number)?;
+    let forges = forges(context, top)?;
+    let found = request::fetch(top, &forges, which.trim().trim_start_matches(['#', '!']))?;
     let key = found.pull.address.to_string();
     if !found.pull.state.is_open() {
         // 只是快取，寫不了也照樣打開
@@ -106,10 +113,11 @@ pub fn list(context: &Context, target: &Target) -> Outcome<Vec<(String, Request)
         .unwrap_or_default())
 }
 
-/// 用號碼（`7`、`#7`）、網址或完整的名稱找打開著的
+/// 用號碼（`7`、`#7`、`!7`）、網址或完整的名稱找打開著的
 pub fn find(context: &Context, target: &Target, which: &str) -> Outcome<(String, Request)> {
-    let number = format!("#{}", which.trim_start_matches('#'));
-    let known = |(key, one): &(String, Request)| key == which || one.url == which || key.ends_with(&number);
+    let wanted = which.trim_start_matches(['#', '!']);
+    let numbered = |key: &str| address::split(key).is_some_and(|(_, _, number)| number == wanted);
+    let known = |(key, one): &(String, Request)| key == which || one.url == which || numbered(key);
     let mut found = list(context, target)?.into_iter().filter(known);
     match (found.next(), found.next()) {
         (Some(one), None) => Ok(one),

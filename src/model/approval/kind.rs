@@ -2,6 +2,7 @@
 
 use super::reply::{CHECKLIST, QUESTION};
 use am_core::locale::{Msg, fixed, msg};
+use am_forge::Forge;
 
 /// 除了標題與內容之外的欄位
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +22,8 @@ pub enum Need {
     Status,
     /// 一份 review 的結論
     Verdict,
+    /// 網站上哪一則留言，與開始編輯時它的內容
+    Comment,
     /// 在裝置上怎麼打開，一行
     HowToOpen,
 }
@@ -90,6 +93,7 @@ pub static SERVICES: [Service; 7] = [
                     kind("pr-comment", msg("PR comment"), &[Need::Target, Need::Body]),
                     kind("review", msg("Review comment"), &[Need::Target, Need::Body]),
                     kind("submit-review", msg("Submit review"), &[Need::Target, Need::Commit, Need::Verdict]),
+                    kind("edit-comment", msg("Edit comment"), &[Need::Target, Need::Comment, Need::Body]),
                     kind("approve", msg("Approve PR"), &[Need::Target]),
                     kind("request-changes", msg("Request changes"), &[Need::Target, Need::Body]),
                     grave("merge", msg("Merge PR"), &[Need::Target, Need::Commit]),
@@ -122,6 +126,8 @@ pub static SERVICES: [Service; 7] = [
                 &[
                     kind("mr", msg("Open MR"), &[Need::Title, Need::Branch]),
                     kind("mr-comment", msg("MR comment"), &[Need::Target, Need::Body]),
+                    kind("submit-review", msg("Submit review"), &[Need::Target, Need::Commit, Need::Verdict]),
+                    kind("edit-comment", msg("Edit comment"), &[Need::Target, Need::Comment, Need::Body]),
                     kind("approve", msg("Approve MR"), &[Need::Target]),
                     grave("merge", msg("Merge MR"), &[Need::Target, Need::Commit]),
                     grave("mr-close", msg("Close MR"), &[Need::Target]),
@@ -190,6 +196,15 @@ pub static SERVICES: [Service; 7] = [
 /// `github:pr` 這樣的全名
 pub fn find(name: &str) -> Option<(&'static Service, &'static Kind)> {
     place(name).map(|(service, _, kind)| (service, kind))
+}
+
+/// 送到哪一家；不是送到 GitHub 或 GitLab 的是 `None`
+pub fn forge(name: &str) -> Option<Forge> {
+    match name.split_once(':')?.0 {
+        "github" => Some(Forge::GitHub),
+        "gitlab" => Some(Forge::GitLab),
+        _ => None,
+    }
 }
 
 /// 只有一種的服務可以只寫服務的名稱；提問與檢查清單也各有短的寫法

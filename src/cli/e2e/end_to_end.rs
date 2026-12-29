@@ -128,11 +128,13 @@ fn settings_can_be_searched() {
         hits.iter().map(|hit| (hit["page"].as_str().unwrap().to_owned(), hit["plugin"].clone())).collect()
     };
     assert_eq!(found(&["config", "search", "claude.on_limit"]), [("run".to_owned(), Value::Null)]);
-    assert_eq!(found(&["config", "search", "gitlab"]), [("hosting".to_owned(), Value::from("gitlab"))]);
+    let review = ("core".to_owned(), Value::from("review"));
+    let listed = [("merge".to_owned(), Value::Null), ("hosting".to_owned(), Value::from("gitlab")), review.clone()];
+    assert_eq!(found(&["config", "search", "gitlab"]), listed);
     let dir = root.path().to_str().unwrap();
     assert_eq!(found(&["config", "--dir", dir, "search", "gitlab"]), []);
     assert!(run(root.path(), &["config", "set", "plugins.disabled", "gitlab"]).status.success());
-    assert_eq!(found(&["config", "search", "gitlab"]), []);
+    assert_eq!(found(&["config", "search", "gitlab"]), [("merge".to_owned(), Value::Null), review]);
 }
 
 /// 真的在背景跑：成功、逾時後重試、停止、不重疊，與到時間的排程

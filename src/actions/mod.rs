@@ -103,6 +103,7 @@ impl Context {
     }
 
     fn with(local: Local, config: Config) -> Self {
+        am_forge::set_gitlab_hosts(&config.gitlab.hosts);
         let lock = |name: &str| local.state().join(name);
         Self {
             store: Store::new(&local.data(), &local.state(), &local.cache()),
@@ -129,6 +130,7 @@ impl Context {
     /// 重讀設定檔。視窗開著時一直留著的複本（分頁 plugin）回答之前用，才跟得上設定的改動；讀不懂時留著原本的
     pub fn refresh(&mut self) {
         if let Ok(config) = Config::load(&self.local.config_file()) {
+            am_forge::set_gitlab_hosts(&config.gitlab.hosts);
             self.config = config;
         }
     }

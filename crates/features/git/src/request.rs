@@ -82,10 +82,10 @@ fn fetch(top: &Path, source: &str, key: &str, wanted: &str, name: &str) -> Comma
     made
 }
 
-/// 抓 MR 分支最新的那一版；從 fork 開的也在同一個地方
+/// 抓 MR 分支最新的那一版；`at` 是網站放它的地方（`refs/pull/7/head`），從 fork 開的也在那裡
 #[must_use]
-pub fn fetch_head(top: &Path, source: &str, key: &str, number: u64) -> Command {
-    fetch(top, source, key, &format!("refs/pull/{number}/head"), "head")
+pub fn fetch_head(top: &Path, source: &str, key: &str, at: &str) -> Command {
+    fetch(top, source, key, at, "head")
 }
 
 /// 抓要合併進的那一邊：分支名稱，或（分支已經刪掉、已經合併的）commit
@@ -299,7 +299,7 @@ mod tests {
         git(root.path(), &["init", "-q", "here"]);
         let (key, from) = ("github.com/o/r#7", there.to_str().unwrap());
         assert!(compose(&here, key, "mei", "t").is_err());
-        for mut command in [fetch_head(&here, from, key, 7), fetch_base(&here, from, key, "main")] {
+        for mut command in [fetch_head(&here, from, key, "refs/pull/7/head"), fetch_base(&here, from, key, "main")] {
             assert!(command.status().unwrap().success());
         }
         let made = compose(&here, key, "mei", "title\n\nbody").unwrap();

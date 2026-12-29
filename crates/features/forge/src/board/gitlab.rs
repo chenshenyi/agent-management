@@ -1,12 +1,17 @@
 //! GitLab 的總覽：走 `glab api` 打 REST API（欄位固定，不隨 `glab` 的輸出格式變）。
 
 use std::path::Path;
+use std::thread;
 
 use serde_json::Value;
 
-use super::feedback::{Check, Comment, joined};
-use super::{Board, Current, Entry, Fact, LIMIT, array, fact, text};
-use crate::{MrState, gitlab, run};
+use super::feedback::{Check, Comment, Note, joined};
+use super::pending::{Reason, Unread, number as plain, settle};
+use super::{Board, Current, Entry, Fact, LIMIT, REQUESTS, array, fact, text};
+use crate::api::Site;
+use crate::pull::gitlab::discussions;
+use crate::pull::notes::{self, NOTE};
+use crate::{Forge, MrState, gitlab, run};
 use am_core::locale::tr;
 use am_core::trf;
 
@@ -25,7 +30,7 @@ fn number(value: &Value) -> u64 {
     value.get("iid").and_then(Value::as_u64).unwrap_or_default()
 }
 
-fn username(value: &Value) -> String {
+pub fn username(value: &Value) -> String {
     text(value, "username")
 }
 
@@ -38,16 +43,51 @@ fn request(value: &Value) -> Entry {
     Entry { reference, title: text(value, "title"), url: text(value, "web_url"), ..Entry::default() }
 }
 
-/// 開啟中清單的一列
-fn listed(value: &Value) -> Entry {
-    request(value).listed(state(value), value.get("author").map_or_default(username))
+/// 誰對一個 MR 表示過意見
+#[derive(Debug, Default)]
+struct Opinions {
+    /// 有人核准或要求修改了
+    reviewed: bool,
+    /// 使用者自己 review 過了；GitLab 會一直把他留在 reviewer 裡
+    done: bool,
+}
+
+fn opinions(site: &Site<'_>, number: u64, account: &str) -> Opinions {
+    let one = format!("merge_requests/{number}");
+    let approvals = site.get(&format!("{one}/approvals")).unwrap_or_default();
+    let approved = approvals.get("approved_by").and_then(Value::as_array).is_some_and(|all| !all.is_empty());
+    let states = site.get(&format!("{one}/reviewers")).unwrap_or_default();
+    let mut found = Opinions { reviewed: approved, done: false };
+    for reviewer in states.as_array().into_iter().flatten() {
+        let state = text(reviewer, "state");
+        found.reviewed |= ["approved", "requested_changes"].contains(&state.as_str());
+        let done = ["approved", "requested_changes", "reviewed"].contains(&state.as_str());
+        found.done |= done && reviewer.get("user").map_or_default(username) == account;
+    }
+    found
+}
+
+/// 開啟中清單的一列；`opinions` 沒問到（太多了）時只看清單上寫的
+fn listed(value: &Value, opinions: Option<&Opinions>, account: &str) -> Entry {
+    let state = state(value);
+    let author = value.get("author").map_or_default(username);
+    let mine = author == account;
+    let status = text(value, "detailed_merge_status");
+    let mut reviewers = value.get("reviewers").and_then(Value::as_array).into_iter().flatten().map(username);
+    let requested = reviewers.any(|one| one == account) && !opinions.is_some_and(|one| one.done);
+    let mut reasons = Vec::new();
+    reasons.extend(requested.then_some(Reason::ReviewRequested));
+    reasons.extend((mine && status == "requested_changes").then_some(Reason::ChangesRequested));
+    reasons.extend((mine && status == "ci_must_pass").then_some(Reason::ChecksFailed));
+    let reviewed = opinions.map_or(status != "not_approved", |one| one.reviewed) || status == "requested_changes";
+    reasons.extend((state == MrState::Open && !requested && !reviewed).then_some(Reason::WaitingForReview));
+    Entry { reasons, ..request(value).listed(state, author) }
 }
 
 fn issue(value: &Value) -> Entry {
     let assignees = value.get("assignees").and_then(Value::as_array);
     let note = assignees.into_iter().flatten().map(username).collect::<Vec<_>>().join(tr(", "));
-    let reference = format!("#{}", number(value));
-    Entry { reference, title: text(value, "title"), url: text(value, "web_url"), note, tone: "" }
+    Entry { reference: format!("#{}", number(value)), note, ..request(value) }
 }
 
 /// pipeline 的狀態
@@ -100,7 +140,7 @@ fn failures(jobs: &[Value]) -> Vec<Check> {
 }
 
 /// 還沒解決的討論；系統自己寫的（改了標題、推了 commit）不算
-fn comments(discussions: &[Value], request: &str) -> Vec<Comment> {
+pub fn comments(discussions: &[Value], request: &str, account: &str) -> Vec<Comment> {
     let flag = |one: &Value, key: &str| one.get(key).and_then(Value::as_bool).unwrap_or_default();
     let read = |one: &Value| {
         let notes = one.get("notes")?.as_array()?;
@@ -108,8 +148,12 @@ fn comments(discussions: &[Value], request: &str) -> Vec<Comment> {
         if flag(first, "system") || (flag(first, "resolvable") && flag(first, "resolved")) {
             return None;
         }
-        let said = notes.iter().map(|note| (note.get("author").map_or_default(username), text(note, "body")));
-        let (author, body) = joined(said)?;
+        let said = notes.iter().filter(|note| !flag(note, "system")).map(|note| {
+            let author = note.get("author").map_or_default(username);
+            let id = note.get("id").map_or_default(|number| notes::id(NOTE, number));
+            Note { id, mine: author == account, author, body: text(note, "body") }
+        });
+        let found = joined(said.collect())?;
         let id = first.get("id").and_then(Value::as_u64).unwrap_or_default();
         let position = first.get("position");
         let line = |key| position.and_then(|at| at.get(key)).and_then(Value::as_u64);
@@ -119,17 +163,16 @@ fn comments(discussions: &[Value], request: &str) -> Vec<Comment> {
         Some(Comment {
             removed,
             url: format!("{request}#note_{id}"),
-            author,
             path: position.map_or_default(|at| text(at, path)),
             line: line(number),
-            body,
+            ..found
         })
     };
     discussions.iter().filter_map(read).collect()
 }
 
 /// 失敗的檢查與留言；查不到的原因加進 `problems`
-fn feedback(directory: &Path, value: &Value, request: &str, found: &mut Current, problems: &mut Vec<String>) {
+fn feedback(directory: &Path, value: &Value, account: &str, found: &mut Current, problems: &mut Vec<String>) {
     let pipeline = value.get("head_pipeline").filter(|one| text(one, "status") == "failed");
     if let Some(id) = pipeline.and_then(|one| one.get("id")).and_then(Value::as_u64) {
         match list(directory, &format!("pipelines/{id}/jobs?scope[]=failed&per_page=50")) {
@@ -137,41 +180,113 @@ fn feedback(directory: &Path, value: &Value, request: &str, found: &mut Current,
             Err(problem) => problems.push(problem),
         }
     }
-    match list(directory, &format!("{request}/discussions?per_page=100")) {
-        Ok(all) => found.comments = comments(&all, &found.request.url),
+    match discussions(&Site::here(directory, Forge::GitLab), number(value)) {
+        Ok(all) => found.comments = comments(&all, &found.request.url, account),
         Err(problem) => problems.push(problem),
     }
 }
 
-pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
-    let requests = list(directory, &format!("merge_requests?state=opened&per_page={LIMIT}"))?;
-    let mut board =
-        Board { branch: branch.to_owned(), requests: requests.iter().map(listed).collect(), ..Board::default() };
-    match list(directory, &format!("issues?state=opened&per_page={LIMIT}")) {
-        Ok(found) => board.issues = found.iter().map(issue).collect(),
-        Err(problem) => board.problems.push(problem),
+/// 最多逐一問幾個 MR 有沒有人 review 過（清單上沒寫），與同時問幾個
+const ASKED: usize = 40;
+const AT_ONCE: usize = 8;
+
+/// 開啟中的 MR，附上要處理的理由
+fn open(directory: &Path, account: &str) -> Result<Vec<Entry>, String> {
+    let all = list(directory, &format!("merge_requests?state=opened&order_by=updated_at&per_page={REQUESTS}"))?;
+    let site = Site::here(directory, Forge::GitLab);
+    // 草稿不等人 review，除非已經請了使用者
+    let wanted: Vec<u64> = all
+        .iter()
+        .filter(|one| {
+            state(one) == MrState::Open || listed(one, None, account).reasons.contains(&Reason::ReviewRequested)
+        })
+        .map(number)
+        .take(ASKED)
+        .collect();
+    let mut known = Vec::new();
+    for some in wanted.chunks(AT_ONCE) {
+        known.extend(thread::scope(|scope| {
+            // 先全部開始，再一個一個等
+            let mut asked = Vec::with_capacity(some.len());
+            for &one in some {
+                asked.push((one, scope.spawn(move || opinions(&site, one, account))));
+            }
+            asked.into_iter().filter_map(|(one, thread)| Some((one, thread.join().ok()?))).collect::<Vec<_>>()
+        }));
     }
-    if branch.is_empty() {
-        return Ok(board);
-    }
-    let latest = run(gitlab::command(directory, branch)).ok().and_then(|json| gitlab::parse(&json));
-    let Some(latest) = latest else {
-        return Ok(board);
+    let of = |one: &Value| known.iter().find(|(asked, _)| *asked == number(one)).map(|(_, found)| found);
+    Ok(all.iter().map(|one| listed(one, of(one), account)).collect())
+}
+
+/// 還沒做的待辦裡，這個 repo 的 MR
+fn unread(directory: &Path) -> Result<Vec<Unread>, String> {
+    let site = Site::here(directory, Forge::GitLab);
+    let project = plain(&project(directory)?, "id");
+    let found = site.global(&format!("todos?state=pending&type=MergeRequest&project_id={project}&per_page=100"));
+    Ok(todos(&found.map_err(|problem| trf!("Could not read the to-dos on GitLab: {problem}", problem))?))
+}
+
+fn project(directory: &Path) -> Result<Value, String> {
+    Site::here(directory, Forge::GitLab).get("")
+}
+
+fn todos(value: &Value) -> Vec<Unread> {
+    let read = |one: &Value| {
+        let target = one.get("target")?;
+        let request = request(target);
+        Some(Unread { id: plain(one, "id"), url: request.url, reference: request.reference, title: request.title })
     };
+    value.as_array().into_iter().flatten().filter_map(read).collect()
+}
+
+/// 目前分支的 MR
+fn of_branch(directory: &Path, branch: &str, account: &str, problems: &mut Vec<String>) -> Option<Current> {
+    let latest = run(gitlab::command(directory, branch)).ok().and_then(|json| gitlab::parse(&json))?;
     let one = format!("merge_requests/{}", latest.number);
     let detail = query(directory, &one).and_then(|json| serde_json::from_str(&json).map_err(|error| error.to_string()));
-    match detail {
-        Ok(value) => {
-            let mut found = current(&value);
-            found.closes = list(directory, &format!("{one}/closes_issues"))
-                .map_or_else(|_unsupported| Vec::new(), |all| all.iter().map(issue).collect());
-            if found.open {
-                feedback(directory, &value, &one, &mut found, &mut board.problems);
-            }
-            board.current = Some(found);
-        }
-        Err(problem) => board.problems.push(problem),
+    let value: Value = detail.map_err(|problem| problems.push(problem)).ok()?;
+    let mut found = current(&value);
+    found.closes = list(directory, &format!("{one}/closes_issues"))
+        .map_or_else(|_unsupported| Vec::new(), |all| all.iter().map(issue).collect());
+    if found.open {
+        feedback(directory, &value, account, &mut found, problems);
     }
+    Some(found)
+}
+
+pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
+    let account = Site::here(directory, Forge::GitLab).account()?;
+    let mut board = Board { branch: branch.to_owned(), ..Board::default() };
+    let mut problems = Vec::new();
+    // 互不相依的一起問
+    let (requests, issues, unread) = thread::scope(|scope| {
+        let issues = scope.spawn(|| list(directory, &format!("issues?state=opened&per_page={LIMIT}")));
+        let unread = scope.spawn(|| unread(directory));
+        let requests = scope.spawn(|| open(directory, &account));
+        if !branch.is_empty() {
+            board.current = of_branch(directory, branch, &account, &mut problems);
+        }
+        let stopped = || tr("The query failed").to_owned();
+        (
+            requests.join().unwrap_or_else(|_panic| Err(stopped())),
+            issues.join().unwrap_or_else(|_panic| Err(stopped())),
+            unread.join().unwrap_or_else(|_panic| Err(stopped())),
+        )
+    });
+    board.requests = requests?;
+    if board.requests.len() >= REQUESTS {
+        problems.push(trf!("Only the {count} MRs that changed last are listed", count = REQUESTS));
+    }
+    match issues {
+        Ok(found) => board.issues = found.iter().map(issue).collect(),
+        Err(problem) => problems.push(problem),
+    }
+    let unread = unread.unwrap_or_else(|problem| {
+        problems.push(problem);
+        Vec::new()
+    });
+    settle(&mut board, unread);
+    board.problems = problems;
     Ok(board)
 }
 
@@ -179,7 +294,31 @@ pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
 mod tests {
     use serde_json::json;
 
-    use super::{comments, current, failures};
+    use super::super::pending::Reason;
+    use super::{Opinions, comments, current, failures, listed, todos};
+
+    #[test]
+    fn an_mr_waits_for_whoever_has_not_reviewed_it() {
+        let value = |author: &str, reviewers: &[&str], status: &str| {
+            let reviewers: Vec<_> = reviewers.iter().map(|one| json!({ "username": one })).collect();
+            json!({ "iid": 7, "state": "opened", "author": { "username": author }, "reviewers": reviewers,
+                "detailed_merge_status": status })
+        };
+        let why = |given, reviewed, done| listed(&given, Some(&Opinions { reviewed, done }), "me").reasons;
+        assert_eq!(why(value("mei", &["me"], "mergeable"), false, false), [Reason::ReviewRequested]);
+        // review 過了，GitLab 還是把人留在 reviewer 裡
+        assert_eq!(why(value("mei", &["me"], "mergeable"), true, true), []);
+        // 沒有核准規則時狀態是可以合併，但其實沒有人看過
+        assert_eq!(why(value("me", &[], "mergeable"), false, false), [Reason::WaitingForReview]);
+        assert_eq!(why(value("me", &["lin"], "requested_changes"), true, false), [Reason::ChangesRequested]);
+        assert_eq!(listed(&value("me", &[], "mergeable"), None, "me").reasons, []);
+    }
+
+    #[test]
+    fn a_to_do_points_at_its_mr() {
+        let found = todos(&json!([{ "id": 5, "target": { "iid": 7, "title": "t", "web_url": "u" } }]));
+        assert_eq!((found[0].id.as_str(), found[0].reference.as_str(), found[0].url.as_str()), ("5", "!7", "u"));
+    }
 
     #[test]
     fn sums_up_the_pipeline_and_whether_it_can_merge() {
@@ -211,10 +350,11 @@ mod tests {
         code["position"] = json!({ "new_path": "a.rs", "new_line": 3 });
         let mut gone = note("為什麼刪");
         gone["position"] = json!({ "new_path": "b.rs", "old_path": "a.rs", "new_line": null, "old_line": 7 });
-        let deleted = comments(&[json!({ "notes": [gone] })], "u");
+        let deleted = comments(&[json!({ "notes": [gone] })], "u", "mei");
         assert_eq!((deleted[0].place().as_str(), deleted[0].removed), ("a.rs:7", true));
         let all = [system, resolved, code, note("看過了")].map(|one| json!({ "notes": [one] }));
-        let left = comments(&all, "u");
+        let left = comments(&all, "u", "mei");
+        assert!(left[0].notes[0].mine && left[0].notes[0].id == "note:9");
         let shown: Vec<(String, &str, &str)> =
             left.iter().map(|one| (one.place(), one.url.as_str(), one.body.as_str())).collect();
         assert_eq!(shown, [("a.rs:3".to_owned(), "u#note_9", "這裡漏了"), (String::new(), "u#note_9", "看過了")]);

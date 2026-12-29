@@ -2,6 +2,7 @@
 //! plugin 可以請主程式在中間欄打開分頁那個資料夾裡的檔案。現在有哪些分頁在 `place`。
 
 mod bar;
+mod leads;
 pub mod order;
 mod place;
 mod request;
@@ -387,33 +388,7 @@ fn apply(gui: &Gui, answer: Result<Response, String>) {
         inspector::reload_view(gui);
     }
     let directory = gui.addons.tab.shown.borrow().as_ref().map(|(_, directory, _)| directory.clone());
-    if let Some(show) = found.show {
-        if show.diff {
-            inspector::show_diff(gui, show.path, show.staged);
-        } else {
-            inspector::show_commit_at(gui, show.commit, show.path, show.version);
-        }
-    }
-    for moved in &found.moved {
-        if let Some(base) = directory.as_deref() {
-            inspector::follow_moved(gui, base, &moved.from, Some(moved.to.as_str()).filter(|to| !to.is_empty()));
-        }
-    }
-    if let Some(open) = found.open
-        && let Some(file) = directory.and_then(|top| inside(&top, &open.path))
-    {
-        inspector::show_file(gui, &file, open.line);
-    }
-    if let Some(file) = found.file {
-        if file.edit {
-            inspector::open_to_edit(gui, file.path);
-        } else {
-            inspector::show_file(gui, &file.path, 0);
-        }
-    }
-    if let Some(next) = found.jump {
-        jump(gui, &next.tab, next.action);
-    }
+    leads::follow(gui, directory, found);
 }
 
 /// 欄位裡打了還沒送的字現在就送

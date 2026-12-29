@@ -1,0 +1,221 @@
+//! 自架 GitLab 上的 MR：`glab` 是假的，照網址回答，寫的動作連內容記在 `sent`。
+
+use std::fs;
+
+use serde_json::{Value, json};
+
+use super::{Hub, script};
+
+const GLAB: &str = r#"#!/bin/sh
+cd "$(dirname "$0")" || exit 1
+[ "$1" = api ] || { echo "unexpected: $*" >&2; exit 1; }
+method=${2#--method=}
+for one; do case "$one" in api|--*) ;; *) at=$one;; esac; done
+name=$(printf %s "$at" | tr '/?&=%' '_____')
+echo "$method $at" >> calls
+if [ "$method" = GET ]; then
+  [ -e "get-$name" ] || { echo "404 $at" >&2; exit 1; }
+  cat "get-$name"
+  exit
+fi
+body=null
+case "$*" in *--input=-*) body=$(cat);; esac
+[ -e "fail-$name" ] && { cat "fail-$name" >&2; exit 1; }
+printf '{"method":"%s","at":"%s","body":%s}\n' "$method" "$at" "$body" >> sent
+echo "{\"id\":$(wc -l < sent)}""#;
+
+const MR: &str = "projects/g%2Fs%2Fr/merge_requests/7";
+const KEY: &str = "git.example.com/g/s/r!7";
+
+/// `glab` 怎麼回答 `at`
+fn answer(hub: &Hub, at: &str, value: &Value) {
+    let name = at.replace(['/', '?', '&', '=', '%'], "_");
+    fs::write(hub.file(&format!("get-{name}")), value.to_string()).unwrap();
+}
+
+fn fail(hub: &Hub, at: &str, reason: Option<&str>) {
+    let file = hub.file(&format!("fail-{}", at.replace(['/', '%'], "_")));
+    match reason {
+        Some(reason) => fs::write(file, reason).unwrap(),
+        None => fs::remove_file(file).unwrap(),
+    }
+}
+
+/// 送出去的：方法、位置的最後一段與內容；讀過就清掉
+fn sent(hub: &Hub) -> Vec<(String, Value)> {
+    let file = hub.file("sent");
+    let text = fs::read_to_string(&file).unwrap_or_default();
+    drop(fs::remove_file(file));
+    let one = |line: &str| {
+        let value: Value = serde_json::from_str(line).unwrap();
+        let at = value["at"].as_str().unwrap().rsplit("merge_requests/7/").next().unwrap().to_owned();
+        (format!("{} {at}", value["method"].as_str().unwrap()), value["body"].clone())
+    };
+    text.lines().map(one).collect()
+}
+
+fn request(head: &str) -> Value {
+    json!({ "iid": 7, "title": "Faster", "description": "", "state": "opened", "draft": false, "sha": head,
+        "web_url": "https://git.example.com/g/s/r/-/merge_requests/7", "author": { "username": "mei" },
+        "source_branch": "theirs", "target_branch": "main", "source_project_id": 1, "target_project_id": 1,
+        "diff_refs": { "base_sha": "b", "start_sha": "s", "head_sha": head },
+        "reviewers": [], "head_pipeline": { "status": "success" } })
+}
+
+/// 別人在自架 GitLab 上的 MR；`me` 是登入的人
+fn hub() -> (Hub, String) {
+    let hub = Hub::new();
+    script(&hub.file("glab"), GLAB);
+    hub.git(&["remote", "set-url", "origin", "git@git.example.com:g/s/r.git"]);
+    let head = hub.others();
+    hub.push_commit(&head, "refs/merge-requests/7/head");
+    answer(&hub, "user", &json!({ "username": "me" }));
+    answer(&hub, MR, &request(&head));
+    answer(&hub, "projects/:id/merge_requests/7", &request(&head));
+    let note = |id: u64, who: &str, body: &str| {
+        json!({ "id": id, "author": { "username": who }, "body": body, "system": false, "resolvable": true, "resolved": false,
+            "position": { "new_path": "a.rs", "old_path": "a.rs", "new_line": 2 } })
+    };
+    let talk = json!([{ "id": "d", "notes": [note(5, "lin", "Why?"), note(6, "me", "Becuase")] }]);
+    answer(&hub, &format!("{MR}/discussions?per_page=100&page=1"), &talk);
+    answer(&hub, &format!("{MR}/draft_notes?per_page=100"), &json!([]));
+    answer(&hub, &format!("{MR}/approvals"), &json!({ "user_has_approved": false, "approved_by": [] }));
+    answer(&hub, &format!("{MR}/reviewers"), &json!([]));
+    hub.json(&["config", "set", "gitlab.hosts", "git.example.com"]);
+    (hub, head)
+}
+
+#[test]
+fn a_review_on_gitlab_goes_out_as_one() {
+    let (hub, head) = hub();
+    let opened = hub.json(&["review", "open", "!7"]);
+    assert_eq!((&opened["mr"], &opened["head"]), (&KEY.into(), &head.clone().into()));
+    let shown = hub.json(&["review", "show", "7"]);
+    assert_eq!((&shown["comments"][0]["path"], &shown["comments"][0]["line"]), (&"a.rs".into(), &2.into()));
+    for (file, lines, text, removed) in [
+        ("a.rs", "2", "Rename", false),
+        ("a.rs", "27-28", "Both", false),
+        ("a.rs", "1", "Same", false),
+        ("new.rs", "3", "Keep", true),
+    ] {
+        let extra: &[&str] = if removed { &["--removed"] } else { &[] };
+        hub.json(&[&["comment", "add", file, lines, text, "--mr", "7"], extra].concat());
+    }
+    let card = hub.json(&["review", "submit", "7", "--verdict", "approve", "--body", "Good."])["id"].clone();
+    let approve = ["approval", "approve", card.as_str().unwrap()];
+    assert_eq!(hub.json(&["approval", "show", approve[2]])["kind"], "gitlab:submit-review");
+
+    // 有自己沒公開的草稿：一起公開會多送
+    answer(&hub, &format!("{MR}/draft_notes?per_page=100"), &json!([{ "id": 1 }]));
+    assert!(hub.refused(&approve).contains("unpublished draft"));
+    answer(&hub, &format!("{MR}/draft_notes?per_page=100"), &json!([]));
+    assert_eq!(sent(&hub), []);
+
+    // 不給核准：放上去的草稿都收回，什麼都沒公開
+    fail(&hub, &format!("{MR}/approve"), Some("401 Unauthorized"));
+    assert!(hub.refused(&approve).contains("401"));
+    let taken: Vec<String> = sent(&hub).into_iter().map(|(what, _)| what).collect();
+    assert_eq!(taken[..5], vec!["POST draft_notes"; 5]);
+    assert!(taken.len() == 10 && taken[5..].iter().all(|one| one.starts_with("DELETE draft_notes/")), "{taken:?}");
+    fail(&hub, &format!("{MR}/approve"), None);
+
+    hub.json(&approve);
+    let all = sent(&hub);
+    let place = |at: usize| {
+        let place = &all[at].1["position"];
+        (place["old_line"].as_u64(), place["new_line"].as_u64(), place["old_path"].as_str().unwrap_or_default())
+    };
+    // 改過的行、一段的最後一行、沒改過的行（兩個行號）、改名的檔案刪掉的行
+    let expected =
+        [(None, Some(2), "a.rs"), (None, Some(28), "a.rs"), (Some(1), Some(1), "a.rs"), (Some(3), None, "old.rs")];
+    assert_eq!([0, 1, 2, 3].map(place), expected);
+    assert_eq!(all[1].1["note"], "`a.rs:27-28`\n\nBoth");
+    assert_eq!(all[4].1, json!({ "note": "Good." }));
+    assert_eq!(all[5], ("POST approve".to_owned(), json!({ "sha": head })));
+    assert_eq!(all[6], ("POST draft_notes/bulk_publish".to_owned(), json!({ "reviewer_state": "reviewed" })));
+    assert_eq!(all.len(), 7);
+    let done = hub.json(&["approval", "show", approve[2]]);
+    assert_eq!(
+        (&done["state"], &done["url"]),
+        (&"done".into(), &"https://git.example.com/g/s/r/-/merge_requests/7".into())
+    );
+}
+
+#[test]
+fn requesting_changes_says_when_gitlab_did_not_record_it() {
+    let (hub, head) = hub();
+    hub.json(&["review", "open", "https://git.example.com/g/s/r/-/merge_requests/7/diffs"]);
+    let send = || {
+        let card = hub.json(&["review", "submit", "7", "--verdict", "request-changes", "--body", "No"])["id"].clone();
+        hub.json(&["approval", "approve", card.as_str().unwrap()]);
+        hub.json(&["approval", "show", card.as_str().unwrap()])["note"].as_str().unwrap().to_owned()
+    };
+    assert!(send().contains("did not record"));
+    let state = json!([{ "user": { "username": "me" }, "state": "requested_changes" }]);
+    answer(&hub, &format!("{MR}/reviewers"), &state);
+    assert_eq!(send(), "Sent");
+    sent(&hub);
+
+    // 核可之前又推了一版
+    let card = hub.json(&["review", "submit", "7", "--body", "late"])["id"].clone();
+    answer(&hub, MR, &request(&head.replace(|_: char| true, "0")));
+    assert!(hub.refused(&["approval", "approve", card.as_str().unwrap()]).contains("newer commits"));
+    assert_eq!(sent(&hub), []);
+}
+
+#[test]
+fn an_own_note_is_changed_and_commands_are_not_slipped_in() {
+    let (hub, _) = hub();
+    hub.json(&["review", "open", "7"]);
+    let merge = hub.refused(&["review", "edit-comment", "7", "note:6", "--body", "ok\n/merge"]);
+    assert!(merge.contains("as a command"), "{merge}");
+    let card = hub.json(&["review", "edit-comment", "7", "note:6", "--body", "Because"])["id"].clone();
+    answer(&hub, &format!("{MR}/notes/6"), &json!({ "body": "Becuase" }));
+    hub.json(&["approval", "approve", card.as_str().unwrap()]);
+    assert_eq!(sent(&hub), [("PUT notes/6".to_owned(), json!({ "body": "Because" }))]);
+}
+
+/// 設定了條件的合併：不符合就不送，也不讓 agent 改掉條件
+#[test]
+fn a_merge_waits_for_the_conditions() {
+    let (hub, head) = hub();
+    let here = "projects/:id/merge_requests/7";
+    answer(&hub, &format!("{here}/approvals"), &json!({ "approved_by": [] }));
+    answer(&hub, &format!("{here}/reviewers"), &json!([]));
+    hub.done(&["config", "set", "merge.requires", "approval", "checks"]);
+    assert!(hub.refused(&["config", "set", "merge.requires", "luck"]).contains("luck"));
+    let card = hub.json(&["approval", "add", "gitlab:merge", "--target", "7", "--commit", &head])["id"].clone();
+    let refused = hub.refused(&["approval", "approve", card.as_str().unwrap()]);
+    assert!(refused.contains("nobody approved it yet") && !refused.contains("checks"), "{refused}");
+    // 條件符合就往下走到真的合併；假的 `glab` 不會這個指令
+    answer(&hub, &format!("{here}/approvals"), &json!({ "approved_by": [{ "user": { "username": "lin" } }] }));
+    assert!(hub.refused(&["approval", "approve", card.as_str().unwrap()]).contains("unexpected: mr merge 7"));
+}
+
+/// 請你 review 的：一台主機問一次；GitLab 沒回答時，已經知道的照舊
+#[test]
+fn review_requests_come_from_the_hosts_of_the_repositories() {
+    let (hub, head) = hub();
+    hub.json(&["root", "add", hub.work.to_str().unwrap()]);
+    let mut asked = request(&head);
+    asked["updated_at"] = "2020-01-01T00:00:00Z".into();
+    let search = "merge_requests?scope=all&state=opened&reviewer_username=me&per_page=100";
+    answer(&hub, search, &json!([asked]));
+    hub.json(&["waiting", "--refresh"]);
+    let titles = || {
+        let all = hub.json(&["waiting"]);
+        all.as_array().unwrap().iter().map(|one| one["title"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(titles(), ["!7 Faster"]);
+    // GitLab 連不上、GitHub 有回答
+    fs::remove_file(hub.file("get-user")).unwrap();
+    hub.requested(Some(&[]));
+    hub.json(&["waiting", "--refresh"]);
+    assert_eq!(titles(), ["!7 Faster"]);
+    // 送出 review 就不再列
+    answer(&hub, "user", &json!({ "username": "me" }));
+    hub.json(&["review", "open", "7"]);
+    let card = hub.json(&["review", "submit", "7", "--body", "ok"])["id"].clone();
+    hub.json(&["approval", "approve", card.as_str().unwrap()]);
+    assert_eq!(titles(), Vec::<String>::new());
+}

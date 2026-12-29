@@ -10,9 +10,10 @@ use std::time::SystemTime;
 use slint::{ComponentHandle as _, Model as _, SharedString};
 
 use self::rows::{Spot, card, insert, said, side, spots};
+use super::thread;
 use super::{Content, Source, open as open_view, render};
 use crate::actions::Context;
-use crate::actions::inspect::{self, Target};
+use crate::actions::inspect::Target;
 use crate::actions::remark::{self, Origin};
 use crate::actions::remote::review;
 use crate::gui::Gui;
@@ -21,7 +22,7 @@ use crate::gui::addons::tabs::changes::SUBMIT;
 use crate::gui::dialogs::trust;
 use crate::gui::main::events::selected_session;
 use crate::gui::main::view::list;
-use crate::gui::ui::{AppWindow, CommentRow, Comments, DialogKind, ViewRow};
+use crate::gui::ui::{AppWindow, CommentRow, Comments, DialogKind, Draft, ViewRow};
 use crate::model::remark::{Place, Remark, State as Progress};
 use crate::model::review::Version;
 use am_core::locale::tr;
@@ -51,7 +52,7 @@ impl Picked {
 pub struct State {
     all: Vec<Remark>,
     /// 看 MR 時別人在這一版的程式碼上的留言
-    others: Vec<Comment>,
+    pub(super) others: Vec<Comment>,
     /// 看的是哪個 MR、這裡的 agent 改不改得了；打開時算一次
     agent: Option<(Version, bool)>,
     picked: Option<Picked>,
@@ -91,7 +92,7 @@ fn single(source: Option<&Source>, target: Option<&Target>) -> Option<String> {
             Some(inside.to_string_lossy().into_owned())
         }
         Source::Diff { path, .. } | Source::CommitFile { path, .. } => Some(path.clone()),
-        Source::Commit { .. } | Source::Task { .. } => None,
+        Source::Commit { .. } | Source::Task { .. } | Source::Thread(_) => None,
     }
 }
 
@@ -248,6 +249,7 @@ fn cancel(gui: &Gui) {
     if let Some(window) = gui.window.upgrade() {
         let page = window.global::<Comments<'_>>();
         page.set_writing(false);
+        window.global::<Draft<'_>>().set_previewing(false);
         page.set_draft(SharedString::new());
         page.set_from_row(-1);
         page.set_to_row(-1);
@@ -429,11 +431,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             decide(context, origin, &only).map(drop)
         });
     });
-    on!(gui, page, on_open_web, |target, _shown, url| {
-        if let Err(problem) = inspect::open_url(&url) {
-            target.say(&problem.to_string());
-        }
-    });
+    on!(gui, page, on_open_thread, |target, _shown, url| thread::show_on_line(&target, &url));
     on!(gui, page, on_send, |target, _shown| send(&target));
     on!(gui, page, on_review, |target, _shown| {
         let version = origin(&target).and_then(|one| one.version);

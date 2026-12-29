@@ -12,7 +12,7 @@ use am_forge::board::feedback::Comment;
 pub use am_plugin::Version;
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]

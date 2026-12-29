@@ -1,18 +1,24 @@
 //! 核可之後真的送出去：組出 `gh`、`glab`、`acli`、`git` 的命令。內容一律用 stdin 或 `--旗標=值` 給，不經過 shell，
 //! 也不會被當成別的旗標。
 
+mod comment;
+mod gate;
+mod gitlab;
+
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
 
 use serde_json::{Value, json};
 
+use crate::actions::Context;
 use crate::model::approval::{Content, Item, Verdict};
 use am_core::locale::tr;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
-use am_forge::Forge;
+use am_forge::{Forge, NO_ANSWER};
+pub use gate::{blocked, requires};
 
 /// 一個命令與它的 stdin
 #[derive(Debug)]
@@ -68,30 +74,7 @@ fn review(content: &Content) -> String {
     json!({ "commit_id": content.commit, "event": event, "body": content.body, "comments": comments }).to_string()
 }
 
-/// 送出 review 之前再看一次 MR：有新的 commit，或已經合併、關閉，使用者看的就不是現在的了
-fn guard(item: &Item) -> Outcome {
-    if item.kind != "github:submit-review" {
-        return Ok(());
-    }
-    let mut command = Forge::GitHub.command(&item.directory);
-    command.args(["api", &pull(&item.content), "--jq=.head.sha + \" \" + .state"]).args(host(&item.content));
-    let found = am_forge::execute(command, None).map_err(Problem::Fatal)?;
-    let (head, state) = found.trim().split_once(' ').unwrap_or_default();
-    if state != "open" {
-        return Err(Problem::Refused(tr("Nothing was sent: this MR is no longer open").to_owned()));
-    }
-    if head == item.content.commit {
-        return Ok(());
-    }
-    let short = |hash: &str| hash.chars().take(7).collect::<String>();
-    Err(Problem::Refused(trf!(
-        "Nothing was sent: the MR has newer commits ({head}) than the version you reviewed ({seen}). Remove this card, refresh the MR and submit again; your comments are kept.",
-        head = short(head),
-        seen = short(&item.content.commit)
-    )))
-}
-
-fn github(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> {
+fn gh_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> {
     let Content { title, body, target, branch, base, commit, .. } = content;
     let gh = |arguments: &[String], input: Option<&str>| step(Forge::GitHub.command(directory), arguments, input);
     let own = |arguments: &[&str]| arguments.iter().map(|&one| one.to_owned()).collect::<Vec<String>>();
@@ -153,7 +136,7 @@ fn github(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> 
     })
 }
 
-fn gitlab(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> {
+fn glab_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> {
     let Content { title, body, target, branch, base, commit, .. } = content;
     let glab = |arguments: Vec<String>| step(Forge::GitLab.command(directory), arguments, None);
     let own = |arguments: &[&str]| arguments.iter().map(|&one| one.to_owned()).collect::<Vec<String>>();
@@ -210,12 +193,12 @@ fn jira(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> {
     Some(vec![step(command, arguments, None)])
 }
 
-/// 依序要跑的命令；不必對外送的分類（驗收、提案）是空的
+/// 依序要跑的命令；不必對外送的分類（驗收、提案）是空的。GitLab 的整份 review 與改留言不是幾個命令就好，見 [`send`]
 pub fn steps(item: &Item) -> Outcome<Vec<Step>> {
     let (service, kind) = item.kind.split_once(':').unwrap_or_default();
     let found = match service {
-        "github" => github(&item.directory, kind, &item.content),
-        "gitlab" => gitlab(&item.directory, kind, &item.content),
+        "github" => gh_steps(&item.directory, kind, &item.content),
+        "gitlab" => glab_steps(&item.directory, kind, &item.content),
         "jira" => jira(&item.directory, kind, &item.content),
         "git" if kind == "push" => Some(vec![push(&item.directory, &item.content)]),
         "acceptance" | "proposal" | "question" => Some(Vec::new()),
@@ -224,19 +207,23 @@ pub fn steps(item: &Item) -> Outcome<Vec<Step>> {
     found.ok_or_else(|| Problem::Refused(trf!("This version does not send “{kind}”", kind = item.kind)))
 }
 
+/// 太久沒有回應的：不知道送出去了沒有
+fn unsure(reason: &str) -> String {
+    format!("{reason}{}", tr(". It may already have been sent; check the website before trying again"))
+}
+
 /// 跑完回傳最後一個命令的輸出
-pub fn send(item: &Item) -> Outcome<String> {
-    guard(item)?;
+pub fn send(context: &Context, item: &Item) -> Outcome<String> {
+    gate::pass(context, item)?;
+    match item.kind.as_str() {
+        "gitlab:submit-review" => return gitlab::submit(item),
+        kind if kind.ends_with(":edit-comment") => return comment::update(item),
+        _ => {}
+    }
     let mut output = String::new();
     for one in steps(item)? {
-        output = am_forge::execute(one.command, one.input).map_err(|reason| {
-            let unsure = if reason == am_forge::NO_ANSWER.tr() {
-                tr(". It may already have been sent; check the website before trying again")
-            } else {
-                ""
-            };
-            Problem::Fatal(format!("{reason}{unsure}"))
-        })?;
+        output = am_forge::execute(one.command, one.input)
+            .map_err(|reason| Problem::Fatal(if reason == NO_ANSWER.tr() { unsure(&reason) } else { reason }))?;
     }
     Ok(output)
 }
@@ -281,6 +268,9 @@ mod tests {
         for service in &SERVICES {
             for (_, kind) in service.kinds() {
                 let name = format!("{}:{}", service.id, kind.id);
+                if name == "gitlab:submit-review" || kind.id == "edit-comment" {
+                    continue;
+                }
                 let made = steps(&item(&name)).unwrap();
                 assert_eq!(made.is_empty(), ["acceptance", "proposal", "question"].contains(&service.id), "{name}");
                 for one in &made {

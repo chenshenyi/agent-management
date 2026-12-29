@@ -1,4 +1,4 @@
-//! `review`：在本機看一個 GitHub 的 MR，跟右側欄「改動」分頁裡的 MR 同一組動作。寫意見用 `comment … --mr`。
+//! `review`：在本機看一個 MR，跟右側欄「改動」分頁裡的 MR 同一組動作。寫意見用 `comment … --mr`。
 
 use std::path::PathBuf;
 
@@ -9,12 +9,15 @@ use super::super::approval;
 use super::super::remark::open as folder;
 use crate::actions::remark::{self, Order, Origin};
 use crate::actions::remote::review::{self, Reviewed};
-use crate::actions::{Context, inspect};
+use crate::actions::{
+    Context,
+    inspect::{self, Target},
+};
 use crate::cli::output::Output;
 use crate::model::approval::Verdict;
 use crate::model::review::Request;
 use am_core::locale::tr;
-use am_core::problem::Outcome;
+use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 
 /// `MR` 可以是號碼（`7`）或網址
@@ -64,6 +67,20 @@ pub enum Review {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
+    /// Change one of your own comments on the website: the new text goes to Approvals first
+    EditComment {
+        mr: String,
+        /// The id of the comment (`show --json`: `comments[].notes[].id`)
+        comment: String,
+        /// The whole new text (markdown)
+        #[arg(long, default_value = "")]
+        body: String,
+        /// Read the text from a file; `-` is stdin
+        #[arg(long, conflicts_with = "body")]
+        body_file: Option<PathBuf>,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     /// Close it here; your comments are kept for when it is opened again
     Close {
         mr: String,
@@ -97,6 +114,21 @@ fn lines(key: &str, one: &Request, files: &[Reviewed]) -> Vec<String> {
     found
 }
 
+fn show(output: Output, target: &Target, (key, one): (&str, &Request)) -> Outcome {
+    let files = review::files(target, one)?;
+    let mut value = about(key, one);
+    if let Some(fields) = value.as_object_mut() {
+        let listed = files.iter().map(|file| {
+            json!({ "path": file.change.path, "original": file.change.original,
+                    "status": file.change.status.letter(), "viewed": file.viewed })
+        });
+        fields.insert("files".to_owned(), listed.collect());
+        fields.insert("comments".to_owned(), json!(one.comments));
+    }
+    output.emit(&value, &lines(key, one, &files));
+    Ok(())
+}
+
 pub fn run(context: &Context, output: Output, action: Review) -> Outcome {
     match action {
         Review::Open { mr, dir } => {
@@ -116,17 +148,7 @@ pub fn run(context: &Context, output: Output, action: Review) -> Outcome {
             if web {
                 return inspect::open_url(&one.url);
             }
-            let files = review::files(&target, &one)?;
-            let mut value = about(&key, &one);
-            if let Some(fields) = value.as_object_mut() {
-                let listed = files.iter().map(|file| {
-                    json!({ "path": file.change.path, "original": file.change.original,
-                            "status": file.change.status.letter(), "viewed": file.viewed })
-                });
-                fields.insert("files".to_owned(), listed.collect());
-                fields.insert("comments".to_owned(), json!(one.comments));
-            }
-            output.emit(&value, &lines(&key, &one, &files));
+            show(output, &target, (&key, &one))?;
         }
         Review::Viewed { mr, file, undo, dir } => {
             let target = folder(dir)?;
@@ -145,6 +167,16 @@ pub fn run(context: &Context, output: Output, action: Review) -> Outcome {
                 "The review with {count} comment on the code is waiting in Approvals"
                     | "The review with {count} comments on the code is waiting in Approvals"
             );
+            output.emit(&json!({ "id": item.id, "message": told }), &[told]);
+        }
+        Review::EditComment { mr, comment, body, body_file, dir } => {
+            let target = folder(dir)?;
+            let (key, one) = review::find(context, &target, &mr)?;
+            let note = one.comments.iter().flat_map(|said| &said.notes).find(|note| note.id == comment);
+            let note = note.ok_or_else(|| Problem::Refused(trf!("No comment “{comment}” on this MR", comment)))?;
+            let body = approval::body(&body, body_file.as_deref())?;
+            let item = remark::edit_note(context, &target, &key, note, &body)?;
+            let told = tr("The change is waiting in Approvals").to_owned();
             output.emit(&json!({ "id": item.id, "message": told }), &[told]);
         }
         Review::Close { mr, dir } => {

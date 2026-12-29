@@ -2,11 +2,13 @@
 //! 畫面由本程式畫；內建的與市集安裝的實作同一個 [`Plugin`]。
 
 mod graph;
+pub mod thread;
 
 use std::path::PathBuf;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use thread::Thread;
 
 /// 本程式問 plugin 的事
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -125,6 +127,9 @@ pub struct Response {
     /// 請主程式換到另一個內建分頁並對它做一個動作；只有內建的分頁用得到，外部 plugin 給的不讀
     #[serde(skip)]
     pub jump: Option<Jump>,
+    /// 請主程式在中間欄看 MR 上的一串留言；只有內建的分頁用得到
+    #[serde(skip)]
+    pub thread: Option<Thread>,
     /// 請主程式在中間欄打開分頁的資料夾以外的檔案；只有內建的分頁用得到
     #[serde(skip)]
     pub file: Option<OpenFile>,
@@ -161,7 +166,7 @@ impl Version {
     /// `#7`
     #[must_use]
     pub fn reference(&self) -> &str {
-        self.request.rfind('#').and_then(|at| self.request.get(at..)).unwrap_or_default()
+        self.request.rfind(['#', '!']).and_then(|at| self.request.get(at..)).unwrap_or_default()
     }
 }
 

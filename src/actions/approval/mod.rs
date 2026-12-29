@@ -27,6 +27,7 @@ use am_core::{trf, trn};
 use check::{check_need, check_text, checked};
 pub use parts::{ask, check, pause, resume};
 pub use reply::{answer, orphaned, result};
+pub use send::{blocked, requires};
 
 fn refused<T>(reason: impl Into<String>) -> Outcome<T> {
     Err(Problem::Refused(reason.into()))
@@ -242,13 +243,15 @@ pub fn finish(context: &Context, item: &Item) -> Outcome<Item> {
     let outcome = match item.kind.split_once(':') {
         Some(("acceptance" | "question", _)) => reply::tell(context, item),
         Some(("proposal", _)) => hand_over(context, item),
-        _ => send::send(item),
+        _ => send::send(context, item),
     };
     let mut saved = item.clone();
     saved.changed = Timestamp::now().as_second();
     match outcome {
         Ok(output) => {
             requested::sent(context, item);
+            // 記不下來只是畫面晚一點才跟上
+            drop(remark::edited(context, item));
             let failed = item.reply.as_ref().is_some_and(Reply::failed);
             saved.state = if failed { State::Rejected } else { State::Done };
             saved.url = send::url_in(&output);
@@ -339,7 +342,7 @@ pub fn edit(context: &Context, id: &str, title: Option<&str>, body: Option<&str>
     let mut wording = current.content;
     wording.title = title.map_or(wording.title, |one| one.trim().to_owned());
     wording.body = body.map_or(wording.body, |one| one.trim().to_owned());
-    check_text(&wording)?;
+    check_text(&current.kind, &wording)?;
     let needs = kind::find(&current.kind).map_or(&[][..], |(_, kind)| kind.needs);
     for need in needs.iter().filter(|need| matches!(need, Need::Title | Need::Body)) {
         check_need(&current.directory, &current.kind, *need, &mut wording)?;

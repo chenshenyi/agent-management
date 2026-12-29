@@ -1,6 +1,7 @@
 //! 逐行意見：新增、改、標成解決、送給 agent、放進核可當 review 留言。視窗與命令列都呼叫這裡。
 
 pub mod ai;
+mod note;
 mod submit;
 
 use std::fs;
@@ -19,6 +20,7 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 use am_git::changes;
+pub use note::{edit_note, edited};
 pub use submit::{Order, check_waiting, reopen, review, submit};
 
 /// 意見寫在哪裡：一個資料夾現在的檔案，或某個 MR 的某一版

@@ -1,14 +1,17 @@
 //! 分支對應的 MR：GitHub 的 pull request 用使用者已經登入的 `gh`、GitLab 的 merge request 用 `glab`，唯讀查詢。
 //! 沒裝、沒登入、沒有對應的 remote、連不上都當作沒有，不報錯。
 
+pub mod address;
+pub mod api;
 pub mod board;
 pub mod cards;
 mod github;
-mod gitlab;
+pub mod gitlab;
 pub mod pull;
 
 use std::path::Path;
 use std::process::Command;
+use std::sync::{PoisonError, RwLock};
 use std::time::Duration;
 
 use am_core::locale::{Msg, msg, tr, tr_in};
@@ -75,6 +78,24 @@ impl MrState {
     }
 }
 
+/// 使用者指定是 GitLab 的主機（設定 `gitlab.hosts`）
+static GITLAB_HOSTS: RwLock<Vec<String>> = RwLock::new(Vec::new());
+
+/// 換成設定裡的那幾台；整個行程共用
+pub fn set_gitlab_hosts(hosts: &[String]) {
+    let wanted: Vec<String> = hosts.iter().map(|one| plain_host(one)).filter(|one| !one.is_empty()).collect();
+    let mut known = GITLAB_HOSTS.write().unwrap_or_else(PoisonError::into_inner);
+    if *known != wanted {
+        *known = wanted;
+    }
+}
+
+/// 只留主機名稱：使用者可能貼整個網址，remote 的網址可能有埠號
+fn plain_host(text: &str) -> String {
+    let rest = text.trim().split_once("://").map_or_else(|| text.trim(), |(_, rest)| rest);
+    rest.split(['/', ':']).next().unwrap_or_default().to_lowercase()
+}
+
 /// MR 在哪一種代管服務上
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Forge {
@@ -88,6 +109,15 @@ impl Forge {
         match self {
             Self::GitHub => "GitHub",
             Self::GitLab => "GitLab",
+        }
+    }
+
+    /// 號碼前面的記號：GitHub `#12`、GitLab `!12`
+    #[must_use]
+    pub const fn sigil(self) -> char {
+        match self {
+            Self::GitHub => '#',
+            Self::GitLab => '!',
         }
     }
 
@@ -108,9 +138,13 @@ impl Forge {
         }
     }
 
-    /// 這個 remote（網頁位址）是不是自己這一家；主機名稱看不出來（自架）或沒有 remote 時也去試
-    fn serves(self, remote: Option<&str>) -> bool {
+    /// 這個 remote（網頁位址）是不是自己這一家：設定裡指定的照設定，主機名稱看不出來（自架）或沒有 remote 時也去試
+    #[must_use]
+    pub fn serves(self, remote: Option<&str>) -> bool {
         let host = remote.and_then(|url| url.split('/').nth(2)).unwrap_or_default();
+        if GITLAB_HOSTS.read().unwrap_or_else(PoisonError::into_inner).contains(&plain_host(host)) {
+            return self == Self::GitLab;
+        }
         match (host.contains("github"), host.contains("gitlab")) {
             (true, _) => self == Self::GitHub,
             (false, true) => self == Self::GitLab,
@@ -123,11 +157,7 @@ impl MergeRequest {
     /// 照各家的寫法：GitHub `#12`、GitLab `!12`
     #[must_use]
     pub fn reference(&self) -> String {
-        let sigil = match self.forge {
-            Forge::GitHub => '#',
-            Forge::GitLab => '!',
-        };
-        format!("{sigil}{}", self.number)
+        format!("{}{}", self.forge.sigil(), self.number)
     }
 }
 
@@ -207,7 +237,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use super::{Forge, execute, hosts, reason};
+    use super::{Forge, execute, hosts, reason, set_gitlab_hosts};
 
     #[test]
     fn a_failed_push_says_why_and_not_where() {
@@ -236,6 +266,9 @@ mod tests {
         assert_eq!(served(Some("https://code.example.com/gitlab/r")), [true, true]);
         assert_eq!(served(Some("https://bitbucket.org/o/r")), [false, false]);
         assert_eq!(served(None), [true, true]);
+        set_gitlab_hosts(&["https://Git.Example.org:8443/".to_owned(), " ".to_owned()]);
+        assert_eq!(served(Some("https://git.example.org/o/r")), [false, true]);
+        assert_eq!(served(Some("https://github.com/o/r")), [true, false]);
     }
 
     #[test]

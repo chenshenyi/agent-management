@@ -176,6 +176,7 @@ fn guarded(key: &str) -> bool {
             | "claude.program"
             | "claude.extra_args"
             | "agents.allow"
+            | "merge.requires"
             | "terminal.command"
             | "terminal.open_in"
             | "worktree.command"
@@ -273,6 +274,7 @@ mod tests {
             "appearance.language",
             "commit.model",
             "commit.prompt",
+            "gitlab.hosts",
         ];
         for one in SETTINGS {
             assert_ne!(guarded(one.key), free.contains(&one.key), "{}", one.key);

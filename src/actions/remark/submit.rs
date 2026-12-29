@@ -2,7 +2,6 @@
 //! 看 MR 時送的是看過的那一版；在自己的分支上時，先抓目前分支的 MR 再對照。
 
 use std::path::Path;
-use std::slice;
 
 use super::{Origin, chosen, list, mark_sent, numbered, original, refused, root};
 use crate::actions::inspect::Target;
@@ -16,10 +15,13 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 use am_diff::{Kind, Line};
-use am_forge::Forge;
+use am_forge::{Forge, address};
 use am_git::{changes, request as refs};
 
-const KIND: &str = "github:submit-review";
+/// 一整份 review 的分類
+fn kind(forge: Forge) -> String {
+    format!("{}:submit-review", plugins::host(forge))
+}
 
 /// 一份 review 的結論與總評
 #[derive(Debug, Clone, Default)]
@@ -30,7 +32,7 @@ pub struct Order {
 
 /// 還沒送出去的那張 review 卡片
 fn waiting(item: &Item) -> bool {
-    item.kind == KIND && !item.state.handled()
+    item.kind.ends_with(":submit-review") && !item.state.handled()
 }
 
 /// 已經放進一張等核可的卡片：改了也不會改到卡片上的，再送還會送兩次
@@ -62,12 +64,14 @@ pub fn reopen(context: &Context, card: &str) -> Outcome {
     })
 }
 
-/// 同一段 diff（`@@` 之間）裡有沒有 `first` 到 `last` 的每一行：GitHub 只收這種位置
-fn together(lines: &[Line], removed: bool, first: usize, last: usize) -> bool {
+/// 同一段 diff（`@@` 之間）裡有 `first` 到 `last` 的每一行時，最後那一行：網站只收這種位置
+fn together(lines: &[Line], removed: bool, first: usize, last: usize) -> Option<&Line> {
     let number = |line: &Line| if removed { line.old.filter(|_| line.kind == Kind::Removed) } else { line.new };
     lines
         .split(|line| line.kind == Kind::Note && line.text.starts_with("@@"))
-        .any(|hunk| (first..=last).all(|wanted| hunk.iter().any(|line| number(line) == Some(wanted))))
+        .find(|hunk| (first..=last).all(|wanted| hunk.iter().any(|line| number(line) == Some(wanted))))?
+        .iter()
+        .find(|line| number(line) == Some(last))
 }
 
 /// 意見在 `version` 的哪裡；內容改掉了、分不出是哪一處，或不在 diff 裡是 `None`
@@ -85,16 +89,17 @@ fn locate(target: &Target, version: &Version, one: &Remark) -> Option<Inline> {
     let same = one.head.as_ref() == Some(&version.head) && there.eq(place.code.iter().map(String::as_str));
     let first = if same { place.line } else { place.find(&lines).filter(|found| found.sure)?.line };
     let last = first.saturating_add(place.code.len().saturating_sub(1));
-    let paths = [before, place.path.clone()];
+    let paths = [before.clone(), place.path.clone()];
     let patch = refs::patch(top, &version.start, &version.head, &paths).ok()?;
-    if !together(&am_diff::parse(&patch), place.removed, first, last) {
-        return None;
-    }
+    let changed = am_diff::parse(&patch);
+    let end = together(&changed, place.removed, first, last)?;
     Some(Inline {
         path: place.path.clone(),
         line: u32::try_from(last).ok()?,
         start: if first < last { Some(u32::try_from(first).ok()?) } else { None },
         removed: place.removed,
+        other: end.old.filter(|_| !place.removed).and_then(|line| u32::try_from(line).ok()),
+        old_path: if before == place.path { String::new() } else { before },
         body: one.body.clone(),
     })
 }
@@ -105,15 +110,24 @@ fn quoted(one: &Remark) -> String {
 }
 
 fn build(context: &Context, origin: &Origin, version: &Version, order: &Order, found: &[Remark]) -> Outcome<Item> {
-    let (repository, number) = version.request.rsplit_once('#').unwrap_or_default();
+    let Some((forge, repository, number)) = address::split(&version.request) else {
+        return refused(tr("Open an MR first"));
+    };
     let same = |one: &Item| waiting(one) && one.content.repository == repository && one.content.target == number;
     if context.approvals.load()?.items.iter().any(same) {
-        return Err(Problem::Refused(trf!("A review of #{number} is already waiting in Approvals", number)));
+        return Err(Problem::Refused(trf!(
+            "A review of {request} is already waiting in Approvals",
+            request = format!("{}{number}", forge.sigil())
+        )));
     }
     let mut comments = Vec::new();
     let mut body = vec![order.summary.trim().to_owned()];
     for one in found {
         match locate(&origin.target, version, one) {
+            // GitLab 的留言只掛在一行上：一段的寫明從哪裡到哪裡
+            Some(inline) if forge == Forge::GitLab && inline.start.is_some() => {
+                comments.push(Inline { body: format!("`{}`\n\n{}", inline.label(), inline.body), ..inline });
+            }
             Some(inline) => comments.push(inline),
             None => body.push(quoted(one)),
         }
@@ -135,7 +149,7 @@ fn build(context: &Context, origin: &Origin, version: &Version, order: &Order, f
         repository: repository.to_owned(),
         ..Content::default()
     };
-    let item = approval::add(context, root(&origin.target), KIND, wording, None)?;
+    let item = approval::add(context, root(&origin.target), &kind(forge), wording, None)?;
     mark_sent(context, origin, found, Some(&item.id))?;
     Ok(item)
 }
@@ -158,7 +172,8 @@ pub fn submit(context: &Context, origin: &Origin, order: &Order, only: &[String]
     if am_git::commit_of(root(&origin.target), &request.commit).is_none() {
         return refused(tr("This version is not in this copy of the repo yet; refresh to fetch it"));
     }
-    if request.mine && order.verdict != Verdict::Comment {
+    let on_github = address::split(&version.request).is_some_and(|(forge, _, _)| forge == Forge::GitHub);
+    if on_github && request.mine && order.verdict != Verdict::Comment {
         return refused(tr("GitHub does not let you approve or request changes on your own MR"));
     }
     // 移除逐行意見之後，寫過的不送
@@ -168,7 +183,7 @@ pub fn submit(context: &Context, origin: &Origin, order: &Order, only: &[String]
     build(context, origin, &request.version(&version.request), order, &found)
 }
 
-/// 目前分支的 MR：GitHub 整份一張卡片，GitLab 每則一張。要連網；回傳放了幾則
+/// 目前分支的 MR：整份一張卡片。要連網；回傳放了幾則
 pub fn review(context: &Context, target: &Target, only: &[String]) -> Outcome<usize> {
     plugins::require(context, "approval")?;
     let origin = &Origin::from(target.clone());
@@ -181,23 +196,13 @@ pub fn review(context: &Context, target: &Target, only: &[String]) -> Outcome<us
     let Some(open) = open else {
         return Err(Problem::Refused(trf!("{branch} has no open MR to comment on", branch)));
     };
-    match open.forge {
-        Forge::GitHub => against(context, origin, top, &open.url, &found)?,
-        Forge::GitLab => {
-            // 一張一張標：中途失敗時，放好的不會再放一次
-            for one in &found {
-                let wording = Content { target: open.number.to_string(), body: quoted(one), ..Content::default() };
-                let item = approval::add(context, top, "gitlab:mr-comment", wording, None)?;
-                mark_sent(context, origin, slice::from_ref(one), Some(&item.id))?;
-            }
-        }
-    }
+    against(context, origin, top, (open.forge, &open.url), &found)?;
     Ok(found.len())
 }
 
 /// 在工作目錄寫的意見，對照網站上那個 MR 現在的樣子
-fn against(context: &Context, origin: &Origin, top: &Path, url: &str, found: &[Remark]) -> Outcome {
-    let fetched = request::fetch(top, url)?;
+fn against(context: &Context, origin: &Origin, top: &Path, (forge, url): (Forge, &str), found: &[Remark]) -> Outcome {
+    let fetched = request::fetch(top, &[forge], url)?;
     let key = fetched.pull.address.to_string();
     let refs::Version { head, start, commit } = fetched.version;
     let version = Version { request: key.clone(), head, start, commit };

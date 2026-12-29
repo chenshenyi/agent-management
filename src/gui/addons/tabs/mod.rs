@@ -24,7 +24,8 @@ use std::path::PathBuf;
 use am_core::locale::tr;
 use am_explorer::git::changes::Status;
 use am_forge::board::feedback::Comment;
-use am_plugin::{Query, TabRow};
+use am_plugin::thread::Thread;
+use am_plugin::{Action, Query, TabRow};
 
 /// 留言預覽最多幾個字
 const PREVIEW: usize = 400;
@@ -47,20 +48,31 @@ pub(super) const fn status_tone(status: Status) -> &'static str {
     }
 }
 
-/// 別人的一則留言，畫成一張卡片（改動、GitHub 與 GitLab 分頁共用）
+/// 留言那一列的代號開頭，後面是網址：點了在中間欄看整串
+const THREAD: &str = "thread:";
+
+/// 一串留言，畫成一張卡片（改動、GitHub 與 GitLab 分頁共用）
 fn said(one: &Comment) -> TabRow {
     let place = one.place();
     let cut = one.body.chars().count() > PREVIEW;
     let preview: String = one.body.chars().take(PREVIEW).collect();
     TabRow {
-        id: one.url.clone(),
+        id: format!("{THREAD}{}", one.url),
         card: true,
         label: if place.is_empty() { tr("Comment").to_owned() } else { place },
         detail: one.author.clone(),
         body: if cut { format!("{preview}…") } else { preview },
-        more: tr("Open on the web").to_owned(),
+        more: tr("Read the whole thread").to_owned(),
+        menu: vec![Action::new("web", tr("Open on the web"))],
         ..TabRow::default()
     }
+}
+
+/// 點的是不是一串留言
+fn thread(request: &str, comments: &[Comment], query: &Query) -> Option<Thread> {
+    let url = query.item.as_deref().filter(|_| query.action.is_none())?.strip_prefix(THREAD)?;
+    let comment = comments.iter().find(|one| one.url == url)?.clone();
+    Some(Thread { request: request.to_owned(), comment })
 }
 
 #[cfg(test)]

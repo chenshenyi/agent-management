@@ -1,0 +1,59 @@
+// 寫留言的輸入區：可以切換成排版後的樣子
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton } from "../../controls/button.slint";
+import { TextArea } from "../../controls/field.slint";
+import { Markdown, MarkdownBlock } from "../conversation/markdown.slint";
+
+export global Draft {
+    in-out property <bool> previewing;
+    in property <[MarkdownBlock]> blocks;
+    callback preview(string);
+    callback open-link(string);
+}
+
+export component DraftButton inherits ActionButton {
+    in property <string> draft;
+    text: Draft.previewing ? @tr("Write") : @tr("Preview");
+    enabled: root.draft != "";
+    clicked => {
+        if (!Draft.previewing) {
+            Draft.preview(root.draft);
+        }
+        Draft.previewing = !Draft.previewing;
+    }
+}
+
+export component DraftArea inherits Rectangle {
+    in-out property <string> text <=> area.text;
+    in property <string> placeholder <=> area.placeholder;
+    callback submitted <=> area.submitted;
+    forward-focus: area;
+    min-height: 60px;
+    // 只是蓋住：打到一半的字與游標都還在
+    area := TextArea {
+        visible: !Draft.previewing;
+        width: 100%;
+        height: 100%;
+    }
+    if Draft.previewing: Rectangle {
+        border-radius: Theme.radius-small;
+        background: Theme.field;
+        clip: true;
+        scroll := ScrollView {
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, shown.preferred-height + 16px);
+            shown := Markdown {
+                x: 8px;
+                y: 8px;
+                width: parent.content-width - 16px;
+                height: self.preferred-height;
+                blocks: Draft.blocks;
+                open-link(link) => {
+                    Draft.open-link(link);
+                }
+            }
+        }
+    }
+}

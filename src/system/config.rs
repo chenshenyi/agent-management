@@ -27,6 +27,23 @@ pub struct Config {
     pub plugins: Plugins,
     pub worktree: WorktreeSetup,
     pub appearance: Appearance,
+    pub merge: Merge,
+    pub gitlab: Gitlab,
+}
+
+/// 核可合併之前要符合什麼
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Merge {
+    /// `reviewer`、`approval`、`checks`；空的是都不檢查
+    pub requires: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Gitlab {
+    /// 主機名稱看不出來、但是是 GitLab 的主機
+    pub hosts: Vec<String>,
 }
 
 /// agent 自己呼叫本程式的指令

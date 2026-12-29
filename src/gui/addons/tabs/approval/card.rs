@@ -38,6 +38,8 @@ pub(super) struct Extras {
     pub draft: Reply,
     /// 沒有 session 會收到回答
     pub orphaned: bool,
+    /// 還不能核可的原因
+    pub blocked: Option<String>,
 }
 
 /// 收著時的內容，與「看全文」上的字（放得下就沒有）
@@ -111,7 +113,7 @@ fn status(item: &Item) -> String {
     asked.chain(paused).chain(status).filter(|one| !one.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
-fn decisions(item: &Item) -> Vec<Action> {
+fn decisions(item: &Item, blocked: bool) -> Vec<Action> {
     if item.kind == CHECKLIST {
         return vec![
             Action::new("confirm-all", tr("Confirm all")).checked(true),
@@ -138,7 +140,7 @@ fn decisions(item: &Item) -> Vec<Action> {
     };
     // 驗收的原因直接寫在卡片上，不必再開表單
     let back = if passing { tr("Send back") } else { tr("Send back…") };
-    vec![Action::new("approve", title).checked(true), Action::new("reject", back)]
+    vec![Action::new("approve", title).checked(true).disabled(blocked), Action::new("reject", back)]
 }
 
 /// 「⋯」與右鍵選單
@@ -194,7 +196,7 @@ pub(super) fn card(item: &Item, expanded: bool, depth: u32, extras: &Extras) -> 
         _ => (short, more),
     };
     let answered_here = item.state.waiting() && (is_question(&item.kind) || approval::is_acceptance(&item.kind));
-    let mut buttons = if item.state.waiting() { decisions(item) } else { Vec::new() };
+    let mut buttons = if item.state.waiting() { decisions(item, extras.blocked.is_some()) } else { Vec::new() };
     if !item.url.is_empty() {
         buttons.push(Action::new("open", tr("View on the web")));
     }
@@ -217,7 +219,14 @@ pub(super) fn card(item: &Item, expanded: bool, depth: u32, extras: &Extras) -> 
         meta: approval::facts(item),
         body,
         more,
-        status: status(item),
+        status: extras
+            .blocked
+            .clone()
+            .into_iter()
+            .chain([status(item)])
+            .filter(|one| !one.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n"),
         spin: item.state == State::Sending,
         tone: tone(item.state).to_owned(),
         buttons,

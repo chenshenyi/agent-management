@@ -1,0 +1,105 @@
+// MR 上的一串留言：整串照網頁排版，自己寫的那幾則可以改
+
+import { ScrollView } from "std-widgets.slint";
+import { Features } from "../features.slint";
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../controls/button.slint";
+import { Caption } from "../../controls/field.slint";
+import { Markdown, MarkdownBlock } from "../conversation/markdown.slint";
+import { Draft, DraftArea, DraftButton } from "draft.slint";
+
+export struct NoteRow {
+    id: string,
+    author: string,
+    mine: bool,
+    blocks: [MarkdownBlock],
+}
+
+export global Thread {
+    in property <bool> shown;
+    in property <[NoteRow]> notes;
+    // 正在改哪一則
+    in-out property <string> editing;
+    in-out property <string> draft;
+    callback edit(string);
+    callback cancel();
+    callback save(string);
+    callback open-web();
+}
+
+component NoteCard inherits Rectangle {
+    in property <NoteRow> note;
+    private property <bool> editing: Thread.editing == root.note.id && root.note.mine;
+    border-radius: Theme.radius-small;
+    background: Theme.card;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            min-height: Theme.control-compact;
+            Caption {
+                text: root.note.author;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if root.note.mine && !root.editing && Features.approval: ActionButton {
+                text: @tr("Edit");
+                clicked => { Thread.edit(root.note.id); }
+            }
+            if root.editing: DraftButton {
+                draft: Thread.draft;
+            }
+            if root.editing: ActionButton {
+                text: @tr("Cancel");
+                clicked => { Thread.cancel(); }
+            }
+            if root.editing: ActionButton {
+                text: @tr("Put in Approvals");
+                kind: ButtonStyle.primary;
+                enabled: Thread.draft != "";
+                clicked => { Thread.save(Thread.draft); }
+            }
+        }
+        if root.editing: DraftArea {
+            height: 220px;
+            text <=> Thread.draft;
+            submitted => { Thread.save(Thread.draft); }
+            init => { self.focus(); }
+        }
+        if !root.editing: Markdown {
+            blocks: root.note.blocks;
+            open-link(link) => {
+                Draft.open-link(link);
+            }
+        }
+    }
+}
+
+export component ThreadPage inherits VerticalLayout {
+    vertical-stretch: 1;
+    spacing: 8px;
+    HorizontalLayout {
+        alignment: start;
+        ActionButton {
+            text: @tr("Open on the web");
+            clicked => { Thread.open-web(); }
+        }
+    }
+    ScrollView {
+        vertical-stretch: 1;
+        min-height: 120px;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, all.preferred-height);
+        all := VerticalLayout {
+            width: parent.visible-width;
+            alignment: start;
+            // 捲軸不蓋到卡片
+            padding-right: 12px;
+            spacing: 8px;
+            for one in Thread.notes: NoteCard {
+                note: one;
+            }
+        }
+    }
+}

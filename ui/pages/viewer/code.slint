@@ -83,11 +83,14 @@ component Scrolled inherits Rectangle {
 export component CodeEditor inherits Rectangle {
     property <int> opened: Editor.opened;
     property <int> marks: Editor.marks;
-    property <bool> wrapped: Inspector.wrap-lines && Editor.lines.length <= 1500;
+    property <bool> wrap-lines: Inspector.wrap-lines;
+    // 這個檔案折行的位置跟墊底的字對不起來
+    property <bool> misplaced;
+    property <bool> wrapped: root.wrap-lines && !root.misplaced && Editor.lines.length <= 1500;
     property <length> line-height: input.preferred-height / max(1, Editor.lines.length);
     property <length> gutter: max(3, ceil(log(max(1, Editor.lines.length) + 1, 10))) * digit.preferred-width + 20px;
     property <int> first: max(0, floor(-flick.content-y / root.line-height));
-    // 折行的位置要是跟輸入框不一樣，字就會疊錯：直接顯示輸入框的字
+    // 折行的位置要是跟輸入框不一樣，字就會疊錯：先顯示輸入框的字，一直對不起來就不折行，上色與行號才都在
     out property <bool> aligned: !root.wrapped || abs(rows.height / 1px - input.preferred-height / 1px) < 2;
 
     public function begin() {
@@ -99,7 +102,17 @@ export component CodeEditor inherits Rectangle {
     public function focus-input() {
         input.focus();
     }
-    changed opened => { root.begin(); }
+    changed opened => {
+        root.misplaced = false;
+        root.begin();
+    }
+    changed wrap-lines => { root.misplaced = false; }
+    // 打字當下兩邊會差一瞬間，等一下才算
+    Timer {
+        interval: 300ms;
+        running: !root.aligned;
+        triggered => { root.misplaced = true; }
+    }
     changed marks => { input.set-selection-offsets(Editor.mark-start, Editor.mark-end); }
     init => { root.begin(); }
 

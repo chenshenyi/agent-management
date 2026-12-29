@@ -4,6 +4,7 @@ mod card;
 mod filter;
 mod form;
 mod parts;
+mod ready;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
@@ -26,6 +27,7 @@ use am_plugin::{Action, Confirm, Method, Plugin, Query, Response, TabRow};
 use card::Extras;
 use filter::{Filter, View};
 use form::Form;
+use ready::Ready;
 
 pub struct Approvals {
     context: Context,
@@ -41,6 +43,8 @@ pub struct Approvals {
     sending: Arc<AtomicUsize>,
     /// 背景正在裝置上打開幾個，與最後一次失敗的原因
     opening: Arc<Mutex<(usize, String)>>,
+    /// 合併的卡片符不符合條件
+    ready: Ready,
 }
 
 impl Approvals {
@@ -54,6 +58,7 @@ impl Approvals {
             drafts: BTreeMap::new(),
             sending: Arc::default(),
             opening: Arc::default(),
+            ready: Ready::default(),
         }
     }
 
@@ -328,6 +333,7 @@ impl Approvals {
                 device: card_platform(&item.kind).is_some_and(|one| self.context.enabled(one.plugin())),
                 folded: !self.tree.open(&item.id),
                 draft: self.draft(item, orphaned),
+                blocked: self.ready.blocked(&self.context, item),
                 orphaned,
             };
             let mut found = vec![card::card(item, self.expanded.contains(&item.id), depth, &extras)];
@@ -367,7 +373,7 @@ impl Approvals {
             rows: self.rows(directory, session, &shown),
             lines: if empty.is_empty() { Vec::new() } else { vec![empty.to_owned()] },
             footer,
-            pending: self.sending.load(Ordering::Acquire) > 0 || opening > 0,
+            pending: self.sending.load(Ordering::Acquire) > 0 || opening > 0 || self.ready.asking(),
             message: if failed.is_empty() { message } else { failed },
             ..Response::default()
         })

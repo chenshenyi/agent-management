@@ -50,7 +50,7 @@ const PROBES: [(&[&str], &str); 56] = [
     (&["blame", "files"], "ui file-history a.txt --dir {dir}"),
     (&["git", "ai-commit"], "git message --dir {dir}"),
     (&["github"], "github mr --dir {missing}"),
-    (&["review", "github"], "review list --dir {dir}"),
+    (&["review"], "review list --dir {dir}"),
     (&["gitlab"], "gitlab mr --dir {missing}"),
     (&["jump"], "jump api"),
     (&["chats"], "chats nothing-says-this"),

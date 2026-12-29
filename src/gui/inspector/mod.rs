@@ -42,6 +42,7 @@ pub use viewer::set_blame;
 pub use viewer::set_single;
 pub use viewer::table::{Removal, remove as remove_from_sheet, request as show_table, settle_plugins as settle_tables};
 pub use viewer::task::{follow as follow_task, show as show_task};
+pub use viewer::thread::show as show_thread;
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
 const REFRESH: Duration = Duration::from_secs(3);

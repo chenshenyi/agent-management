@@ -5,7 +5,8 @@ import { Inspector } from "../inspector/state.slint";
 import { Features } from "../features.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton } from "../../controls/button.slint";
-import { Caption, TextArea } from "../../controls/field.slint";
+import { Caption } from "../../controls/field.slint";
+import { DraftArea, DraftButton } from "draft.slint";
 
 export struct CommentRow {
     id: string,
@@ -45,8 +46,8 @@ export global Comments {
     callback clear();
     // 留下或丟掉 AI 建議的；代號是空的就是全部
     callback decide(string, bool);
-    // 在網站上看別人的留言
-    callback open-web(string);
+    // 看別人的那一整串留言
+    callback open-thread(string);
 }
 
 // 卡片上的小按鈕：跟程式碼的一行一樣高
@@ -105,9 +106,9 @@ export component CommentCard inherits Rectangle {
             horizontal-stretch: 1;
         }
         if root.first && root.other: CardButton {
-            icon: @image-url("../../icons/external.svg");
-            label: @tr("Open on the web");
-            clicked => { Comments.open-web(root.id); }
+            icon: @image-url("../../icons/eye.svg");
+            label: @tr("Read the whole thread");
+            clicked => { Comments.open-thread(root.id); }
         }
         if root.first && !root.other: CardButton {
             icon: @image-url("../../icons/check.svg");
@@ -152,6 +153,9 @@ component Composer inherits Rectangle {
                 vertical-alignment: center;
                 horizontal-stretch: 1;
             }
+            DraftButton {
+                draft: Comments.draft;
+            }
             ActionButton {
                 text: @tr("Cancel");
                 clicked => { Comments.cancel(); }
@@ -163,7 +167,7 @@ component Composer inherits Rectangle {
                 clicked => { Comments.save(Comments.draft); }
             }
         }
-        area := TextArea {
+        area := DraftArea {
             min-height: 60px;
             placeholder: @tr("What should change here? (Shift+Enter saves; Shift+click another line number for a range)");
             text <=> Comments.draft;

@@ -1,6 +1,6 @@
 //! GitHub、GitLab 分頁的列：目前分支的 MR，與開啟中的 MR、issue。
 
-use crate::gui::addons::tabs::said;
+use crate::gui::addons::tabs::{THREAD, said};
 use am_core::locale::tr;
 use am_core::trf;
 use am_forge::board::{Board, Current, Entry};
@@ -24,6 +24,8 @@ fn entry(one: &Entry, depth: u32) -> TabRow {
 
 /// 在 App 裡 review 的 MR：點了抓下來看，網頁收在右鍵
 pub(super) const REVIEW: &str = "review:";
+/// 把網站上的未讀標成已讀
+pub(super) const READ: &str = "read";
 
 fn request(one: &Entry, depth: u32, reviewed: bool) -> TabRow {
     let row = entry(one, depth);
@@ -31,6 +33,19 @@ fn request(one: &Entry, depth: u32, reviewed: bool) -> TabRow {
         return row;
     }
     TabRow { id: format!("{REVIEW}{}", one.url), menu: vec![Action::new("web", tr("Open on the web"))], ..row }
+}
+
+/// 要處理的一個 MR：每個原因是一個標籤，寫在右邊
+fn pending(one: &Entry, reviewed: bool) -> TabRow {
+    let row = request(one, 1, reviewed);
+    let mut menu = row.menu.clone();
+    menu.extend((!one.unread.is_empty()).then(|| Action::new(READ, tr("Mark as read on the website"))));
+    TabRow {
+        detail: one.reasons.iter().map(|reason| reason.label()).collect::<Vec<_>>().join(tr(", ")),
+        tone: one.reasons.first().map_or(one.tone, |reason| reason.tone()).to_owned(),
+        menu,
+        ..row
+    }
 }
 
 /// 失敗的檢查與還沒處理的留言：每一個都能單獨交給 agent，標題那一列是全部
@@ -64,6 +79,12 @@ fn to_handle(current: &Current) -> Vec<TabRow> {
     found
 }
 
+/// 一列的代號拆成開頭（[`REVIEW`]、[`THREAD`]，其他是空的）與網址
+pub(super) fn target(item: &str) -> (&'static str, &str) {
+    let known = [REVIEW, THREAD].into_iter().find_map(|kind| Some((kind, item.strip_prefix(kind)?)));
+    known.unwrap_or(("", item))
+}
+
 /// `reviewed`：點 MR 是在 App 裡看，而不是用瀏覽器打開
 pub(super) fn rows(board: &Board, reviewed: bool) -> Vec<TabRow> {
     let mut found = vec![heading(&trf!("Current branch: {branch}", branch = board.branch))];
@@ -84,10 +105,16 @@ pub(super) fn rows(board: &Board, reviewed: bool) -> Vec<TabRow> {
     } else {
         found.push(TabRow::note(tr("This branch has no MR")));
     }
-    let lists = [(tr("Open MRs"), &board.requests, reviewed), (tr("Open issues"), &board.issues, false)];
+    if !board.pending.is_empty() {
+        found.push(heading(&trf!("To handle ({count})", count = board.pending.len())));
+        found.extend(board.pending.iter().map(|one| pending(one, reviewed)));
+    }
+    let rest: Vec<&Entry> = board.rest().collect();
+    let others = if board.pending.is_empty() { tr("Open MRs") } else { tr("Other open MRs") };
+    let lists = [(others, rest, reviewed), (tr("Open issues"), board.issues.iter().collect(), false)];
     for (title, list, inside) in lists {
         found.push(heading(&trf!("{title} ({list})", title, list = list.len())));
-        found.extend(list.iter().map(|one| request(one, 1, inside)));
+        found.extend(list.into_iter().map(|one| request(one, 1, inside)));
     }
     found
 }
@@ -95,6 +122,7 @@ pub(super) fn rows(board: &Board, reviewed: bool) -> Vec<TabRow> {
 #[cfg(test)]
 mod tests {
     use am_forge::board::feedback::{Check, Comment};
+    use am_forge::board::pending::Reason;
     use am_forge::board::{Board, Current, Entry, Fact};
 
     use super::rows;
@@ -118,6 +146,7 @@ mod tests {
                 failed: vec![Check { name: "test".to_owned(), url: "https://x/c".to_owned(), job: "1".to_owned() }],
                 comments: vec![Comment { body: "漏".repeat(500), ..Comment::default() }],
             }),
+            pending: vec![Entry { reasons: vec![Reason::ReviewRequested, Reason::Unread], ..entry("#3") }],
             issues: vec![entry("#2")],
             ..Board::default()
         };
@@ -132,13 +161,17 @@ mod tests {
             (2, "test"),
             (1, "Comments to handle (1)"),
             (1, ""),
-            (0, "Open MRs (0)"),
+            (0, "To handle (1)"),
+            (1, "#3 t"),
+            (0, "Other open MRs (0)"),
             (0, "Open issues (1)"),
             (1, "#2 t"),
         ];
         let card = rows(&board, false).into_iter().find(|row| row.card).unwrap();
         assert_eq!((card.label.as_str(), card.body.chars().count()), ("Comment", 401));
         assert_eq!(shown, expected.map(|(depth, text)| (depth, text.to_owned())));
+        let asked = rows(&board, true).into_iter().find(|row| row.text == "#3 t").unwrap();
+        assert_eq!((asked.detail.as_str(), asked.tone.as_str()), ("Waiting for your review, Unread", "warning"));
         assert!(rows(&Board::default(), false).iter().any(|row| row.text == "This branch has no MR"));
     }
 }

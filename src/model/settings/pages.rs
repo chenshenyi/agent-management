@@ -34,7 +34,11 @@ pub const GROUPS: [Group; 7] = [
         ],
     ),
     group("opening", msg("Open with"), &[("terminal", msg("Terminal")), ("open", msg("Folders and files"))]),
-    group("workspaces", fixed("Workspaces"), &[("roots", msg("Imported folders")), ("worktree", fixed("Worktree"))]),
+    group(
+        "workspaces",
+        fixed("Workspaces"),
+        &[("roots", msg("Imported folders")), ("worktree", fixed("Worktree")), ("merge", msg("Merge requests"))],
+    ),
     group(
         PLUGIN_GROUP,
         fixed("Extensions"),
@@ -71,7 +75,7 @@ pub fn page_owner(page: &str) -> Option<&'static str> {
 pub fn is_global(page: &str) -> bool {
     GROUPS.iter().find(|group| group.id == page).map_or_else(
         || {
-            matches!(page, "roots")
+            matches!(page, "roots" | "merge")
                 || page_owner(page).is_some()
                 || GROUPS.iter().any(|group| group.id == PLUGIN_GROUP && holds(group, page))
         },

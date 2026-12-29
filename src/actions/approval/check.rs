@@ -65,6 +65,8 @@ pub fn check_need(directory: &Path, name: &str, need: Need, content: &mut Conten
             // GitHub 規定這兩種一定要有總評
             Some(_) => given(&content.body, tr("Content is required (--body or --body-file)")),
         },
+        Need::Comment if !content.comment.is_empty() && !content.before.is_empty() => Ok(()),
+        Need::Comment => refused(tr("Use `review edit-comment` to propose a change to one of your comments")),
         Need::HowToOpen if content.target.lines().count() == 1 => Ok(()),
         Need::HowToOpen => refused(tr("Say how to open it on the device, in one line (--target)")),
         Need::Tag => {
@@ -126,7 +128,9 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
         body: content.body,
         verdict: content.verdict.filter(|_| has(Need::Verdict)),
         comments: if has(Need::Verdict) { content.comments } else { Vec::new() },
-        repository: keep(has(Need::Verdict), content.repository),
+        repository: keep(has(Need::Verdict) || has(Need::Comment), content.repository),
+        comment: keep(has(Need::Comment), content.comment),
+        before: keep(has(Need::Comment), content.before),
         images: content.images,
         multi: name == CHECKLIST || content.multi && is_question(name),
         recommend: content.recommend.filter(|_| is_question(name)),
@@ -137,12 +141,30 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
     }
 }
 
-pub fn check_text(content: &Content) -> Outcome {
+/// GitLab 把一行開頭的 `/merge`、`/close` 當成命令執行：卡片寫的是留言，就只能是留言
+fn commands(text: &str) -> Option<&str> {
+    let mut code = false;
+    text.lines().map(str::trim_end).find(|line| {
+        code ^= line.trim_start().starts_with("```");
+        let word = line.strip_prefix('/').and_then(|rest| rest.split(' ').next()).unwrap_or_default();
+        !code && !word.is_empty() && word.chars().all(|one| one.is_ascii_lowercase() || one == '_')
+    })
+}
+
+pub fn check_text(name: &str, content: &Content) -> Outcome {
     if content.title.lines().count() > 1 {
         return refused(tr("The title has to be a single line"));
     }
-    let texts = content.comments.iter().map(|one| &one.body).chain([&content.body]);
-    if texts.into_iter().any(|text| text.chars().count() > BODY_LIMIT) {
+    let mut texts = content.comments.iter().map(|one| &one.body).chain([&content.body]);
+    if name.starts_with("gitlab:")
+        && let Some(line) = texts.clone().find_map(|text| commands(text))
+    {
+        return refused(trf!(
+            "GitLab would run “{line}” as a command instead of showing it. Put something before the slash, or put the line in a code block.",
+            line
+        ));
+    }
+    if texts.any(|text| text.chars().count() > BODY_LIMIT) {
         return refused(trf!("The content is too long, at most {body_limit} characters", body_limit = BODY_LIMIT));
     }
     Ok(())
@@ -211,7 +233,7 @@ pub fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Co
     for text in [&mut content.commit, &mut content.project, &mut content.issue_type, &mut content.status] {
         *text = text.trim().to_owned();
     }
-    check_text(&content)?;
+    check_text(name, &content)?;
     content.images = checked_images(name, &content.images)?;
     if matches!(service.id, "github" | "gitlab" | "git") && am_git::toplevel(directory).is_none() {
         return refused(trf!("{directory} is not in a git repo", directory = directory.display()));

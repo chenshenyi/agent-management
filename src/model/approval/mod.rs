@@ -20,7 +20,7 @@ use part::{Part, Pause};
 use reply::{Link, Reply};
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 6;
+const VERSION: u32 = 7;
 /// 處理過的最多留幾個，舊的先丟。每天幾十張提問時也留得住一個月
 const KEPT: usize = 2000;
 /// 送出最久花多久（秒）；超過還沒有結果代表送的那個行程已經不在了
@@ -111,6 +111,12 @@ pub struct Inline {
     /// 被刪掉的行，行號是改之前的
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub removed: bool,
+    /// 沒改過的行在改之前是第幾行；GitLab 兩個都要
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub other: Option<u32>,
+    /// 改名前的路徑；沒改名是空的
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub old_path: String,
     pub body: String,
 }
 
@@ -159,6 +165,11 @@ pub struct Content {
     pub comments: Vec<Inline>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub repository: String,
+    /// 要改的是哪一則留言（`am_forge::pull::notes` 的代號），與開始編輯時它的內容
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub comment: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub before: String,
     /// 驗收卡片附的圖片。存檔裡是 [`ApprovalFile::image_folder`] 底下的檔名；提出時是要複製進來的檔案
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<String>,
@@ -183,10 +194,13 @@ impl Content {
     /// 送出去的字全部接在一起：內容，再來是留在程式碼上的每一則
     pub fn whole(&self) -> String {
         let inline = self.comments.iter().map(|one| format!("{}\n{}", one.label(), one.body));
+        // 改留言：看得到原本寫的
+        let before = (!self.before.is_empty()).then(|| format!("{}\n{}", tr("Before this change:"), self.before));
         Some(self.body.clone())
             .filter(|body| !body.is_empty())
             .into_iter()
             .chain(inline)
+            .chain(before)
             .collect::<Vec<_>>()
             .join("\n\n")
     }
@@ -426,7 +440,14 @@ mod tests {
         assert_eq!((content.whole(), content.verdict), ("b".to_owned(), None));
         // 版本 2 之前沒有附圖
         assert_eq!(content.images, Vec::<String>::new());
-        let line = |start, removed| Inline { path: "a.rs".to_owned(), line: 9, start, removed, body: "c".to_owned() };
+        let line = |start, removed| Inline {
+            path: "a.rs".to_owned(),
+            line: 9,
+            start,
+            removed,
+            body: "c".to_owned(),
+            ..Inline::default()
+        };
         content.comments = vec![line(Some(7), false), line(None, true)];
         let whole = content.whole();
         assert!(whole.starts_with("b\n\n") && whole.matches("a.rs").count() == 2 && whole.contains("7-9"), "{whole}");

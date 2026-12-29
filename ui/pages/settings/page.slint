@@ -77,7 +77,7 @@ export component SettingsPage inherits Rectangle {
         spacing: 8px;
 
         // 沒有標題：左側欄選到的資料夾就是現在改的對象；這一列是檢視切換（改了就存，沒有儲存鈕）
-        property <bool> plain: Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open" || Settings.section == "worktree";
+        property <bool> plain: Settings.section == "terminal" || Settings.section == "run" || Settings.section == "commit" || Settings.section == "open" || Settings.section == "worktree" || Settings.section == "merge";
         if column.plain: HorizontalLayout {
             alignment: start;
             spacing: 8px;

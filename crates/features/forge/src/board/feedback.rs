@@ -3,11 +3,12 @@
 use std::iter;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::{Forge, execute, github, gitlab};
 use am_core::terminal::plain;
 use am_core::trf;
+pub use am_plugin::thread::{Comment, Note};
 
 /// 一段 log 最多留幾行、幾個位元組
 const LINES: usize = 200;
@@ -22,31 +23,9 @@ pub struct Check {
     pub job: String,
 }
 
-/// 一串還沒解決的留言，或 review、MR 下面的一則留言
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Comment {
-    pub url: String,
-    pub author: String,
-    /// 留在哪個檔案；不是留在程式碼上的是空的
-    pub path: String,
-    pub line: Option<u64>,
-    /// 留在被刪掉的行，行號是改之前的
-    pub removed: bool,
-    /// 整串的內容，回覆接在後面
-    pub body: String,
-}
-
-impl Comment {
-    /// `src/a.rs:12`；不是留在程式碼上的是空的
-    #[must_use]
-    pub fn place(&self) -> String {
-        self.line.map_or_else(|| self.path.clone(), |line| format!("{}:{line}", self.path))
-    }
-}
-
 /// 拿掉 HTML 註解：機器人用來記狀態，網頁上看不到
-fn visible(text: &str) -> String {
+#[must_use]
+pub fn visible(text: &str) -> String {
     let mut found = String::new();
     let mut rest = text;
     while let Some((before, after)) = rest.split_once("<!--") {
@@ -57,13 +36,26 @@ fn visible(text: &str) -> String {
     found.trim().to_owned()
 }
 
-/// 第一則的作者與接在一起的內容；後面的回覆前面加上是誰說的
-pub(super) fn joined(notes: impl IntoIterator<Item = (String, String)>) -> Option<(String, String)> {
-    let mut notes = notes.into_iter().map(|(who, text)| (who, visible(&text))).filter(|(_, text)| !text.is_empty());
-    let (author, first) = notes.next()?;
-    let rest = notes.map(|(who, text)| format!("\n\n{who}: {text}"));
-    let whole = iter::once(first).chain(rest).collect();
-    Some((author, whole))
+/// 其中一則換了內容；不在這一串裡就不動
+pub fn revise(comment: &mut Comment, id: &str, body: &str) {
+    let mut notes = comment.notes.clone();
+    let Some(note) = notes.iter_mut().find(|one| one.id == id) else {
+        return;
+    };
+    body.clone_into(&mut note.body);
+    if let Some(made) = joined(notes) {
+        comment.body = made.body;
+        comment.notes = made.notes;
+    }
+}
+
+/// 一串留言：作者是第一則的，內容接在一起，後面的回覆前面加上是誰說的；全是空的就沒有
+pub(crate) fn joined(notes: Vec<Note>) -> Option<Comment> {
+    let mut said = notes.iter().map(|one| (&one.author, visible(&one.body))).filter(|(_, text)| !text.is_empty());
+    let (author, first) = said.next()?;
+    let rest = said.map(|(who, text)| format!("\n\n{who}: {text}"));
+    let (author, body) = (author.clone(), iter::once(first).chain(rest).collect());
+    Some(Comment { author, body, notes, ..Comment::default() })
 }
 
 /// `2026-12-21T04:21:28.0727298Z 內容` → 內容
@@ -128,7 +120,7 @@ pub fn log(directory: &Path, forge: Forge, check: &Check) -> Result<String, Stri
 
 #[cfg(test)]
 mod tests {
-    use super::{BYTES, excerpt, joined};
+    use super::{BYTES, Note, excerpt, joined, revise};
     use crate::Forge;
 
     #[test]
@@ -149,9 +141,17 @@ mod tests {
 
     #[test]
     fn a_thread_starts_with_the_first_note() {
-        let notes = [("a", "<!-- x\n-->\n一 "), ("b", "<!-- 沒關"), ("c", "二")]
-            .map(|(who, text)| (who.to_owned(), text.to_owned()));
-        assert_eq!(joined(notes), Some(("a".to_owned(), "一\n\nc: 二".to_owned())));
-        assert_eq!(joined([]), None);
+        let notes = [("a", "<!-- x\n-->\n一 "), ("b", "<!-- 沒關"), ("c", "二")].map(|(who, text)| Note {
+            author: who.to_owned(),
+            body: text.to_owned(),
+            ..Note::default()
+        });
+        let found = joined(notes.to_vec()).unwrap();
+        assert_eq!((found.author.as_str(), found.body.as_str(), found.notes.len()), ("a", "一\n\nc: 二", 3));
+        assert_eq!(found.notes[0].body, "<!-- x\n-->\n一 ", "the original is kept for editing");
+        assert_eq!(joined(Vec::new()), None);
+        let mut changed = found;
+        revise(&mut changed, "", "三");
+        assert_eq!(changed.body, "三\n\nc: 二");
     }
 }

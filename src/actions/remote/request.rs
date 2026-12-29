@@ -1,4 +1,4 @@
-//! 把一個 GitHub 的 MR 抓到本機：查它是什麼、抓兩邊的 commit、合成一個可以看的 commit。不動使用者的分支與檔案。
+//! 把一個 MR 抓到本機：查它是什麼、抓兩邊的 commit、合成一個可以看的 commit。不動使用者的分支與檔案。
 
 use std::path::Path;
 use std::thread;
@@ -6,6 +6,8 @@ use std::thread;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
+use am_forge::Forge;
+use am_forge::address::Address;
 use am_forge::board::feedback::Comment;
 use am_forge::pull::{self, Pull};
 use am_git::request::{self, Version};
@@ -35,15 +37,28 @@ fn fetch_base(top: &Path, source: &str, key: &str, pull: &Pull) -> Result<(), St
     Err(failure)
 }
 
-/// `which` 是號碼、網址或分支名稱。要連網，在背景執行緒叫
-pub fn fetch(top: &Path, which: &str) -> Outcome<Fetched> {
+/// 查 `which`（號碼、網址或分支名稱）；網址看得出是哪一家，其他的在 `forges` 裡一家一家試
+fn look(top: &Path, forges: &[Forge], which: &str) -> Result<Pull, String> {
+    let named = Address::parse(which).map(|one| one.forge);
+    let mut reason = tr("This repo is not on a site whose MRs can be reviewed here").to_owned();
+    for &forge in forges.iter().filter(|&&forge| named.is_none_or(|named| named == forge)) {
+        match pull::view(top, forge, which) {
+            Ok(found) => return Ok(found),
+            Err(problem) => reason = problem,
+        }
+    }
+    Err(reason)
+}
+
+/// `forges` 是這個 repo 可能在的那幾家。要連網，在背景執行緒叫
+pub fn fetch(top: &Path, forges: &[Forge], which: &str) -> Outcome<Fetched> {
     let failed = |reason: String| Problem::Fatal(trf!("Could not fetch the MR: {reason}", reason));
-    let pull = pull::view(top, which).map_err(failed)?;
+    let pull = look(top, forges, which).map_err(failed)?;
     let key = pull.address.to_string();
     let source = request::source(top, &pull.address.web());
     let (talk, fetched) = thread::scope(|scope| {
-        let talk = scope.spawn(|| pull::talk(top, &pull.address));
-        let head = request::fetch_head(top, &source, &key, pull.address.number);
+        let talk = scope.spawn(|| pull::talk(top, &pull));
+        let head = request::fetch_head(top, &source, &key, &pull.address.head());
         let fetched = am_forge::execute(head, None).and_then(|_| fetch_base(top, &source, &key, &pull));
         (talk.join(), fetched)
     });

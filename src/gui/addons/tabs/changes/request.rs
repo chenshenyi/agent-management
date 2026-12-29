@@ -8,7 +8,7 @@ use crate::actions::remark::{self, Order, Origin};
 use crate::actions::remote::review::{self, Reviewed};
 use crate::gui::addons::tabs::progress::Shared;
 use crate::gui::addons::tabs::review::{Next, Reviewer, button};
-use crate::gui::addons::tabs::{said, status_tone};
+use crate::gui::addons::tabs::{THREAD, said, status_tone, thread};
 use crate::model::approval::Verdict;
 use crate::model::remark::{Remark, State};
 use crate::model::review::{Request, Version};
@@ -16,6 +16,7 @@ use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::{trf, trn};
 use am_forge::board::feedback::Comment;
+use am_forge::{Forge, address};
 use am_plugin::{Action, Choose, Field, Jump, Query, Response, Show, TabRow};
 
 const FILE: &str = "file:";
@@ -116,7 +117,6 @@ impl Requests {
         match (query.action.as_deref(), item.strip_prefix(FILE)) {
             (None, Some(path)) => done.show = Some(show(&version, path)),
             (None, None) if item == WHOLE => done.show = Some(show(&version, "")),
-            (None, None) if item.starts_with("https://") => inspect::open_url(item)?,
             (Some("toggle"), Some(path)) => {
                 let viewed =
                     review::files(&origin.target, one)?.iter().any(|file| file.change.path == path && file.viewed);
@@ -130,7 +130,7 @@ impl Requests {
                     review::mark(&self.context, &origin.target, key, folder, !viewed)?;
                 }
             }
-            (Some("web"), _) => inspect::open_url(&one.url)?,
+            (Some("web"), _) => inspect::open_url(item.strip_prefix(THREAD).unwrap_or(&one.url))?,
             (Some("close"), _) => review::close(&self.context, &origin.target, key)?,
             (Some("refresh"), _) => {
                 let (context, target, url) = (self.context.clone(), origin.target.clone(), one.url.clone());
@@ -162,8 +162,9 @@ impl Requests {
     }
 
     fn drawn(form: &Form, one: &Request, unsent: usize) -> Response {
-        // 自己的 MR 不能核准，也不能要求修改
-        let verdicts = Verdict::ALL.into_iter().filter(|_| !one.mine).map(|verdict| Action {
+        // GitHub 上自己的 MR 不能核准，也不能要求修改
+        let own = one.mine && address::split(&form.key).is_none_or(|(forge, _, _)| forge == Forge::GitHub);
+        let verdicts = Verdict::ALL.into_iter().filter(|_| !own).map(|verdict| Action {
             checked: form.order.verdict == verdict,
             section: tr("Verdict").to_owned(),
             ..Action::new(format!("{VERDICT}{}", verdict.name()), verdict.label())
@@ -315,6 +316,7 @@ impl Requests {
             found.lines.push(busy.to_owned());
             found.pending = true;
         }
-        Response { message, show: done.show, jump: done.jump, choose: done.choose, ..found }
+        let thread = thread(key, &one.comments, query);
+        Response { message, thread, show: done.show, jump: done.jump, choose: done.choose, ..found }
     }
 }

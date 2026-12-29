@@ -144,13 +144,17 @@ const APPROVAL: Plugin = plugin(
         "src/actions/approval/check.rs",
         "src/actions/approval/parts.rs",
         "src/actions/approval/reply.rs",
-        "src/actions/approval/send.rs",
+        "src/actions/approval/send/mod.rs",
+        "src/actions/approval/send/gate.rs",
+        "src/actions/approval/send/gitlab.rs",
+        "src/actions/approval/send/comment.rs",
         "src/cli/work/approval/mod.rs",
         "src/cli/work/approval/given.rs",
         "src/gui/addons/tabs/approval/mod.rs",
         "src/gui/addons/tabs/approval/card.rs",
         "src/gui/addons/tabs/approval/parts.rs",
         "src/gui/addons/tabs/approval/filter.rs",
+        "src/gui/addons/tabs/approval/ready.rs",
         "src/gui/main/monitors/approval.rs",
         "ui/pages/inspector/card.slint",
     ],
@@ -227,27 +231,24 @@ const COMMENTS: Plugin = plugin(
     ],
 );
 
-const REVIEW: Plugin = Plugin {
-    requires: &["github"],
-    ..plugin(
+const REVIEW: Plugin = plugin(
         "review",
         msg("MR review"),
         msg(
-            "Open any GitHub pull request in the Changes tab without switching branches: read the diff, tick files off, comment on lines and submit everything as one review",
+            "Open any MR on GitHub or GitLab in the Changes tab without switching branches: read the diff, tick files off, comment on lines and submit everything as one review",
         ),
         &[msg("Right sidebar"), fixed("git"), msg("Network")],
         &[
             "crates/features/git/src/request.rs",
-            "crates/features/forge/src/pull.rs",
-            "src/model/review.rs",
+                            "src/model/review.rs",
             "src/actions/remote/request.rs",
             "src/actions/remote/requested.rs",
             "src/actions/remote/review.rs",
             "src/cli/work/forge/review.rs",
             "src/gui/addons/tabs/changes/request.rs",
+            "src/actions/remark/note.rs",
         ],
-    )
-};
+);
 
 const AI_REVIEW: Plugin = Plugin {
     requires: &["comments"],

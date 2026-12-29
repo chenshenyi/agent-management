@@ -16,17 +16,18 @@ use crate::actions::remote::feedback::{self, About};
 use crate::actions::remote::review as reviews;
 use crate::actions::{Context, remote};
 use crate::gui::addons::tabs::changes::OPEN;
-use crate::gui::addons::tabs::directory;
 use crate::gui::addons::tabs::progress::{Shared, Told};
 use crate::gui::addons::tabs::review::{Next, Reviewer, button};
+use crate::gui::addons::tabs::{THREAD, directory, thread};
 use am_core::locale::tr;
-use am_core::problem::Outcome;
+use am_core::problem::{Outcome, Problem};
 use am_forge::Forge;
-use am_forge::board::{self, Board};
+use am_forge::address::Address;
+use am_forge::board::{self, Board, Current};
 use am_forge::cards::Cards;
 use am_git::changes;
 use am_plugin::{Action, Jump, Method, Plugin, Query, Response};
-use rows::{REVIEW, rows};
+use rows::{READ, REVIEW, rows, target};
 
 const INTERVAL: Duration = Duration::from_secs(30);
 /// 查到的結果多久後重查
@@ -132,7 +133,7 @@ impl Host {
 
     /// 點 MR 是在 App 裡看
     fn reviews(&self) -> bool {
-        self.forge == Forge::GitHub && self.context.enabled(reviews::PLUGIN)
+        self.context.enabled(reviews::PLUGIN)
     }
 
     /// 點了一個 MR：抓下來，抓好就換到「改動」分頁
@@ -183,15 +184,36 @@ impl Host {
         }));
     }
 
-    /// 交給選到的 session；沒選就給資料夾最上面的
-    fn send(&mut self, directory: &Path, about: About, query: &Query) {
+    /// 目前分支的 MR，上次查到的樣子
+    fn current(&self, directory: &Path) -> Option<Current> {
+        let slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
+        slots.get(directory)?.found.as_ref()?.as_ref().ok()?.current.clone()
+    }
+
+    /// 把一個 MR 在網站上的未讀標成已讀，再重查一次
+    fn mark_read(&mut self, directory: &Path, url: &str) {
         let slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
         let board = slots.get(directory).and_then(|slot| slot.found.as_ref()?.as_ref().ok());
-        let Some(current) = board.and_then(|board| board.current.clone()) else {
+        let Some(entry) = board.and_then(|board| board.pending.iter().find(|one| one.url == url).cloned()) else {
             return;
         };
         drop(slots);
-        let only: Vec<String> = query.item.iter().filter(|url| !url.is_empty()).cloned().collect();
+        let (forge, place, shared) = (self.forge, directory.to_path_buf(), Arc::clone(&self.slots));
+        self.work(directory, tr("Marking as read…"), move || {
+            board::pending::read(&place, forge, &entry).map_err(Problem::Fatal)?;
+            // 下一次問就重查
+            shared.lock().unwrap_or_else(PoisonError::into_inner).remove(&place);
+            Ok(String::new())
+        });
+    }
+
+    /// 交給選到的 session；沒選就給資料夾最上面的
+    fn send(&mut self, directory: &Path, about: About, query: &Query) {
+        let Some(current) = self.current(directory) else {
+            return;
+        };
+        let picked = query.item.iter().map(|item| target(item).1);
+        let only: Vec<String> = picked.filter(|url| !url.is_empty()).map(str::to_owned).collect();
         let (context, forge, session) = (self.context.clone(), self.forge, query.session.clone());
         let place = directory.to_path_buf();
         self.work(directory, tr("Sending to the agent…"), move || {
@@ -259,17 +281,20 @@ impl Plugin for Host {
         self.context.refresh();
         self.told.follow(&directory, query);
         let action = query.action.as_deref();
-        let item = query.item.as_deref().map(|item| item.strip_prefix(REVIEW).unwrap_or(item));
-        let opened = match (action, item) {
-            (Some("web"), Some(url)) if !url.is_empty() => inspect::open_url(url),
-            (None, Some(url)) if query.item.as_deref() != item => {
+        let picked = query.item.as_deref().map(target);
+        let opened = match (action, picked) {
+            (None, Some((REVIEW, url))) => {
                 self.fetch(&directory, url);
                 Ok(())
             }
+            (None, Some((THREAD, _))) => Ok(()),
+            (Some("web"), Some((_, url))) if !url.is_empty() => inspect::open_url(url),
             (Some("web"), _) => Target::open(&directory)
-                .and_then(|target| inspect::remote(&target))
+                .and_then(|place| inspect::remote(&place))
                 .and_then(|url| inspect::open_url(&url)),
-            (None, Some(url)) if url.starts_with("https://") || url.starts_with("http://") => inspect::open_url(url),
+            (None, Some((_, url))) if url.starts_with("https://") || url.starts_with("http://") => {
+                inspect::open_url(url)
+            }
             _ => Ok(()),
         };
         match action {
@@ -281,10 +306,15 @@ impl Plugin for Host {
             }
             Some("checks") => self.send(&directory, About::Checks, query),
             Some("comments") => self.send(&directory, About::Comments, query),
+            Some(READ) => self.mark_read(&directory, picked.unwrap_or_default().1),
             _ => {}
         }
         self.refresh(&directory, action == Some("refresh"));
         let mut response = self.show(&directory);
+        response.thread = self.current(&directory).and_then(|current| {
+            let request = Address::parse(&current.request.url)?.to_string();
+            thread(&request, &current.comments, query)
+        });
         self.review(&directory, query, &mut response);
         self.fetched(&directory, &mut response);
         if let Err(problem) = opened {

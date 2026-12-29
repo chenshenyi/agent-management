@@ -1,12 +1,17 @@
 //! GitHub 的總覽：全部用 `gh`。
 
 use std::path::Path;
+use std::thread;
 
 use serde_json::Value;
 
-use super::feedback::{Check, Comment, joined};
-use super::{Board, Current, Entry, Fact, LIMIT, array, fact, text};
-use crate::{MrState, github, run};
+use super::feedback::{Check, Comment, Note, joined};
+use super::pending::{Reason, Unread, number as plain, settle};
+use super::{Board, Current, Entry, Fact, LIMIT, REQUESTS, array, fact, text};
+use crate::api::Site;
+use crate::pull::github::requested;
+use crate::pull::notes::{self, LINE, SUMMARY, TALK};
+use crate::{Forge, MrState, github, run};
 use am_core::locale::tr;
 use am_core::trf;
 
@@ -35,19 +40,35 @@ fn request(value: &Value) -> Entry {
     Entry { reference: number(value), title: text(value, "title"), url: text(value, "url"), ..Entry::default() }
 }
 
-/// 開啟中清單的一列
-fn listed(value: &Value) -> Entry {
-    request(value).listed(state(value), value.get("author").map_or_default(login))
+/// 開啟中清單的一列；`asked` 是請使用者 review 的網址
+fn listed(value: &Value, asked: &[String]) -> Entry {
+    let state = state(value);
+    let entry = request(value).listed(state, value.get("author").map_or_default(login));
+    let mine = value.get("viewerDidAuthor").and_then(Value::as_bool).unwrap_or_default();
+    let decision = text(value, "reviewDecision");
+    let opinions: Vec<String> = nodes(value, "latestOpinionatedReviews").map(|one| text(one, "state")).collect();
+    let said = |wanted: &str| decision == wanted || opinions.iter().any(|one| one == wanted);
+    let checks = value.pointer("/commits/nodes/0/commit/statusCheckRollup").map_or_default(|one| text(one, "state"));
+    let requested = asked.contains(&entry.url);
+    let mut reasons = Vec::new();
+    reasons.extend(requested.then_some(Reason::ReviewRequested));
+    reasons.extend((mine && said("CHANGES_REQUESTED")).then_some(Reason::ChangesRequested));
+    reasons.extend((mine && ["FAILURE", "ERROR"].contains(&checks.as_str())).then_some(Reason::ChecksFailed));
+    let reviewed = said("APPROVED") || said("CHANGES_REQUESTED");
+    // 沒規定要 review 的 repo 網站不說還缺，自己看有沒有人表示過意見
+    let waiting = state == MrState::Open && !requested && !reviewed;
+    reasons.extend(waiting.then_some(Reason::WaitingForReview));
+    Entry { reasons, ..entry }
 }
 
 fn issue(value: &Value) -> Entry {
     let assignees = value.get("assignees").and_then(Value::as_array);
     let note = assignees.into_iter().flatten().map(login).collect::<Vec<_>>().join(tr(", "));
-    Entry { reference: number(value), title: text(value, "title"), url: text(value, "url"), note, tone: "" }
+    Entry { note, ..request(value) }
 }
 
-/// 檢查的總結；沒有檢查是 `None`
-fn checks(value: &Value) -> Option<Fact> {
+/// 失敗的、還沒跑完的與全部的檢查各有幾個；沒有檢查是 `None`
+pub fn rollup(value: &Value) -> Option<(usize, usize, usize)> {
     let all = value.get("statusCheckRollup")?.as_array()?;
     // CheckRun 有 `conclusion`（還沒完是空的），StatusContext 有 `state`
     let results: Vec<String> = all
@@ -58,14 +79,18 @@ fn checks(value: &Value) -> Option<Fact> {
     let failed = count(&FAILED);
     let waiting = count(&["", "PENDING", "EXPECTED"]);
     let total = results.len();
-    (total > 0).then(|| {
-        if failed > 0 {
-            fact(trf!("Checks: {failed}/{total} failed", failed, total), "danger")
-        } else if waiting > 0 {
-            fact(trf!("Checks: {waiting}/{total} running", waiting, total), "warning")
-        } else {
-            fact(trf!("Checks: {total} passed", total), "success")
-        }
+    (total > 0).then_some((failed, waiting, total))
+}
+
+/// 檢查的總結
+fn checks(value: &Value) -> Option<Fact> {
+    let (failed, waiting, total) = rollup(value)?;
+    Some(if failed > 0 {
+        fact(trf!("Checks: {failed}/{total} failed", failed, total), "danger")
+    } else if waiting > 0 {
+        fact(trf!("Checks: {waiting}/{total} running", waiting, total), "warning")
+    } else {
+        fact(trf!("Checks: {total} passed", total), "success")
     })
 }
 
@@ -91,8 +116,8 @@ fn failures(value: &Value) -> Vec<Check> {
 }
 
 const FEEDBACK: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){viewerDidAuthor \
-reviewThreads(last:100){nodes{isResolved path line diffSide comments(first:20){nodes{author{login} body url}}}}\
-reviews(last:20){nodes{author{login} body url}} comments(last:20){nodes{author{login} body url}}}}}";
+reviewThreads(last:100){nodes{isResolved path line diffSide comments(first:20){nodes{databaseId viewerDidAuthor author{login} body url}}}}\
+reviews(last:20){nodes{databaseId viewerDidAuthor author{login} body url}} comments(last:20){nodes{databaseId viewerDidAuthor author{login} body url}}}}}";
 
 fn nodes<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> + use<'a> {
     value.get(key).and_then(|one| one.get("nodes")).and_then(Value::as_array).into_iter().flatten()
@@ -103,19 +128,23 @@ fn comments(value: &Value) -> Vec<Comment> {
     let Some(request) = value.pointer("/data/repository/pullRequest") else {
         return Vec::new();
     };
-    let author = |one: &Value| one.get("author").map_or_default(login);
+    let note = |kind: &str, one: &Value| Note {
+        id: one.get("databaseId").map_or_default(|number| notes::id(kind, number)),
+        author: one.get("author").map_or_default(login),
+        body: text(one, "body"),
+        mine: one.get("viewerDidAuthor").and_then(Value::as_bool).unwrap_or_default(),
+    };
     let threads = nodes(request, "reviewThreads")
         .filter(|one| !one.get("isResolved").and_then(Value::as_bool).unwrap_or_default())
         .filter_map(|one| {
-            let (who, body) = joined(nodes(one, "comments").map(|note| (author(note), text(note, "body"))))?;
-            let url = nodes(one, "comments").next().map_or_default(|note| text(note, "url"));
+            let found = joined(nodes(one, "comments").map(|said| note(LINE, said)).collect())?;
+            let url = nodes(one, "comments").next().map_or_default(|said| text(said, "url"));
             let line = one.get("line").and_then(Value::as_u64);
-            let removed = text(one, "diffSide") == "LEFT";
-            Some(Comment { url, author: who, path: text(one, "path"), line, removed, body })
+            Some(Comment { url, path: text(one, "path"), line, removed: text(one, "diffSide") == "LEFT", ..found })
         });
-    let plain = nodes(request, "reviews").chain(nodes(request, "comments")).filter_map(|one| {
-        let (who, body) = joined([(author(one), text(one, "body"))])?;
-        Some(Comment { url: text(one, "url"), author: who, body, ..Comment::default() })
+    let plain = [("reviews", SUMMARY), ("comments", TALK)].into_iter().flat_map(|(key, kind)| {
+        nodes(request, key)
+            .filter_map(move |one| Some(Comment { url: text(one, "url"), ..joined(vec![note(kind, one)])? }))
     });
     threads.chain(plain).collect()
 }
@@ -171,37 +200,103 @@ fn current(value: &Value, issues: &[Entry]) -> Current {
     }
 }
 
+const OPEN: &str = "query($owner:String!,$name:String!,$count:Int!){repository(owner:$owner,name:$name){\
+pullRequests(states:OPEN,first:$count,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{number title state isDraft url viewerDidAuthor \
+author{login} reviewDecision latestOpinionatedReviews(first:20){nodes{state}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
+
+/// 開啟中的 MR，最近有動靜的在前，與總共有幾個
+fn open(directory: &Path) -> Result<Value, String> {
+    let (count, wanted) = (format!("count={REQUESTS}"), format!("query={OPEN}"));
+    let arguments = ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", &count, "-f", &wanted];
+    let found: Value = serde_json::from_str(&query(directory, &arguments)?).map_err(|error| error.to_string())?;
+    let requests = found.pointer("/data/repository/pullRequests").cloned();
+    requests.ok_or_else(|| tr("Could not understand the answer of gh").to_owned())
+}
+
+/// 還沒讀的 MR 通知
+fn unread(directory: &Path) -> Result<Vec<Unread>, String> {
+    let found = Site::here(directory, Forge::GitHub).get("notifications?per_page=100");
+    Ok(notified(&found.map_err(|problem| trf!("Could not read the notifications: {problem}", problem))?))
+}
+
+fn notified(value: &Value) -> Vec<Unread> {
+    let read = |one: &Value| {
+        let subject = one.get("subject").filter(|subject| text(subject, "type") == "PullRequest")?;
+        let url = text(subject, "url");
+        let number = url.rsplit('/').next().filter(|number| !number.is_empty())?;
+        let web = one.get("repository").map_or_default(|place| text(place, "html_url"));
+        Some(Unread {
+            id: plain(one, "id"),
+            url: format!("{web}/pull/{number}"),
+            reference: format!("#{number}"),
+            title: text(subject, "title"),
+        })
+    };
+    value.as_array().into_iter().flatten().filter_map(read).collect()
+}
+
+/// 目前分支的 MR；這個分支沒有 pull request 時 `gh pr view` 是失敗的
+fn of_branch(directory: &Path, branch: &str) -> Option<(Value, Result<Vec<Comment>, String>)> {
+    let found = query(directory, &["pr", "view", branch, "--json", CURRENT]).ok();
+    let value: Value = serde_json::from_str(&found?).ok()?;
+    let number = value.get("number").and_then(Value::as_u64).filter(|_| state(&value).is_open());
+    let said = number.map_or(Ok(Vec::new()), |number| feedback(directory, None, number).map(|(all, _)| all));
+    Some((value, said))
+}
+
 pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
     let limit = LIMIT.to_string();
-    let requests = query(
-        directory,
-        &["pr", "list", "--state", "open", "--limit", &limit, "--json", "number,title,state,isDraft,url,author"],
-    )?;
-    let mut board = Board {
-        branch: branch.to_owned(),
-        requests: array(&requests)?.iter().map(listed).collect(),
-        ..Board::default()
+    let issues = ["issue", "list", "--state", "open", "--limit", &limit, "--json", "number,title,url,assignees"];
+    let stopped = |_panic| Err(tr("The query failed").to_owned());
+    // 互不相依的一起問
+    let (listed_all, issues, asked, unread, current_one) = thread::scope(|scope| {
+        let issues = scope.spawn(|| query(directory, &issues).and_then(|json| array(&json)));
+        let asked = scope.spawn(|| requested(directory));
+        let unread = scope.spawn(|| unread(directory));
+        let current = scope.spawn(|| if branch.is_empty() { None } else { of_branch(directory, branch) });
+        let all = open(directory);
+        (
+            all,
+            issues.join().unwrap_or_else(stopped),
+            asked.join().unwrap_or_else(|_panic| Err(tr("The query failed").to_owned())),
+            unread.join().unwrap_or_else(|_panic| Err(tr("The query failed").to_owned())),
+            current.join().unwrap_or_default(),
+        )
+    });
+    let all = listed_all?;
+    let mut board = Board { branch: branch.to_owned(), ..Board::default() };
+    let asked: Vec<String> = match asked {
+        Ok(found) => found.into_iter().map(|one| one.url).collect(),
+        Err(problem) => {
+            board.problems.push(problem);
+            Vec::new()
+        }
     };
-    let issues = query(
-        directory,
-        &["issue", "list", "--state", "open", "--limit", &limit, "--json", "number,title,url,assignees"],
-    );
-    match issues.and_then(|json| array(&json)) {
+    board.requests =
+        all.get("nodes").and_then(Value::as_array).into_iter().flatten().map(|one| listed(one, &asked)).collect();
+    if all
+        .get("totalCount")
+        .and_then(Value::as_u64)
+        .is_some_and(|total| usize::try_from(total).is_ok_and(|total| total > REQUESTS))
+    {
+        board.problems.push(trf!("Only the {count} MRs that changed last are listed", count = REQUESTS));
+    }
+    match issues {
         Ok(found) => board.issues = found.iter().map(issue).collect(),
         Err(problem) => board.problems.push(problem),
     }
-    if !branch.is_empty() {
-        // 這個分支沒有 pull request 時 `gh pr view` 是失敗的
-        let found = query(directory, &["pr", "view", branch, "--json", CURRENT]).ok();
-        let value = found.and_then(|json| serde_json::from_str::<Value>(&json).ok());
-        board.current = value.as_ref().map(|value| current(value, &board.issues));
-        let number = value.as_ref().and_then(|value| value.get("number")).and_then(Value::as_u64);
-        if let (Some(one), Some(number)) = (board.current.as_mut().filter(|one| one.open), number) {
-            match feedback(directory, None, number) {
-                Ok((comments, _)) => one.comments = comments,
-                Err(problem) => board.problems.push(problem),
-            }
+    let unread = unread.unwrap_or_else(|problem| {
+        board.problems.push(problem);
+        Vec::new()
+    });
+    settle(&mut board, unread);
+    if let Some((value, said)) = current_one {
+        let mut found = current(&value, &board.issues);
+        match said {
+            Ok(comments) => found.comments = comments,
+            Err(problem) => board.problems.push(problem),
         }
+        board.current = Some(found);
     }
     Ok(board)
 }
@@ -210,7 +305,40 @@ pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
 mod tests {
     use serde_json::json;
 
-    use super::{Entry, comments, current, failures};
+    use super::super::pending::Reason;
+    use super::{Entry, comments, current, failures, listed, notified};
+
+    #[test]
+    fn an_mr_says_why_it_needs_someone() {
+        let made = |mine: bool, draft: bool, decision: &str, opinions: &[&str], checks: &str| {
+            let opinions: Vec<_> = opinions.iter().map(|one| json!({ "state": one })).collect();
+            json!({ "number": 7, "title": "t", "state": "OPEN", "isDraft": draft, "url": "u", "viewerDidAuthor": mine,
+                "author": { "login": "mei" }, "reviewDecision": decision,
+                "latestOpinionatedReviews": { "nodes": opinions },
+                "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": checks } } }] } })
+        };
+        let why = |value, asked: &[String]| listed(&value, asked).reasons;
+        let asked = ["u".to_owned()];
+        assert_eq!(why(made(false, false, "REVIEW_REQUIRED", &[], "FAILURE"), &asked), [Reason::ReviewRequested]);
+        assert_eq!(why(made(false, false, "", &[], ""), &[]), [Reason::WaitingForReview]);
+        assert_eq!(why(made(false, true, "", &[], ""), &[]), []);
+        assert_eq!(why(made(false, false, "", &["APPROVED"], ""), &[]), []);
+        assert_eq!(
+            why(made(true, false, "CHANGES_REQUESTED", &[], "FAILURE"), &[]),
+            [Reason::ChangesRequested, Reason::ChecksFailed]
+        );
+    }
+
+    #[test]
+    fn only_notifications_about_mrs_are_unread_mrs() {
+        let one = |kind: &str| {
+            json!({ "id": "31", "repository": { "html_url": "https://github.com/o/r" },
+            "subject": { "type": kind, "title": "t", "url": "https://api.github.com/repos/o/r/pulls/9" } })
+        };
+        let found = notified(&json!([one("PullRequest"), one("Issue")]));
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].id.as_str(), found[0].url.as_str()), ("31", "https://github.com/o/r/pull/9"));
+    }
 
     #[test]
     fn sums_up_checks_review_and_linked_issues() {

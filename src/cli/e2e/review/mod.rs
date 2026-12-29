@@ -1,5 +1,7 @@
 //! review 一個 MR 的端到端測試：remote 看起來是 GitHub，抓的其實是本機的 bare repo；`gh` 是假的，只記下送出的內容。
 
+mod gitlab;
+
 use std::env;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
@@ -22,8 +24,9 @@ case "$1 $2" in
 "pr review") ;;
 "search prs") [ -e search ] || { echo "not signed in" >&2; exit 4; }; cat search;;
 "api graphql") for one; do case "$one" in number=*) cat "talk-${one#number=}";; esac; done;;
+"api --method=PATCH") cat > posted; echo "{\"html_url\":\"https://x/1\"}";;
 "api --method=POST") cat > posted; echo 'https://github.com/o/.github/pull/7#pullrequestreview-1';;
-"api repos/o/.github/pulls/"*) cat "live-${2##*/}";;
+"api --method=GET") case "$last" in */comments/*) cat "comment-${last##*/}";; *) cat "live-${last##*/}";; esac;;
 *) echo "unexpected: $*" >&2; exit 1;;
 esac"#;
 
@@ -90,6 +93,11 @@ impl Hub {
         self.git(&["rev-parse", "HEAD"])
     }
 
+    /// 某個 commit 放到網站的 `reference`
+    fn push_commit(&self, commit: &str, reference: &str) {
+        self.git(&["push", "-q", "--force", self.bare.to_str().unwrap(), &format!("{commit}:{reference}")]);
+    }
+
     fn file(&self, name: &str) -> PathBuf {
         self.root.path().join("bin").join(name)
     }
@@ -106,7 +114,11 @@ impl Hub {
         fs::write(self.file("list"), format!("[{view}]")).unwrap();
         let talk = json!({ "data": { "repository": { "pullRequest": talk } } });
         fs::write(self.file(&format!("talk-{number}")), talk.to_string()).unwrap();
-        fs::write(self.file(&format!("live-{number}")), format!("{head} open\n")).unwrap();
+        fs::write(
+            self.file(&format!("live-{number}")),
+            json!({ "state": "open", "head": { "sha": head } }).to_string(),
+        )
+        .unwrap();
     }
 
     /// 網站上請你 review 的；`None` 是沒登入
@@ -132,6 +144,12 @@ impl Hub {
         let path = format!("{}:{}", self.root.path().join("bin").display(), env::var("PATH").unwrap());
         let mut asked = command(self.root.path());
         asked.args(arguments).current_dir(&self.work).env("PATH", path).output().unwrap()
+    }
+
+    /// 後面不能再加 `--json` 的（值有好幾個的設定）
+    fn done(&self, arguments: &[&str]) {
+        let done = self.run(arguments);
+        assert!(done.status.success(), "{arguments:?}: {}", String::from_utf8_lossy(&done.stderr));
     }
 
     pub fn json(&self, arguments: &[&str]) -> Value {
@@ -324,6 +342,38 @@ fn nothing_is_sent_when_the_mr_moved_on_and_the_comments_come_back() {
     hub.json(&["approval", "approve", again["id"].as_str().unwrap()]);
     let posted = hub.posted().unwrap();
     assert_eq!((&posted["commit_id"], &posted["comments"][0]["line"]), (&second.into(), &2.into()));
+}
+
+/// 自己的留言改好了先等核可；在網站上又改過的不蓋掉
+#[test]
+fn an_own_comment_is_changed_only_after_approval() {
+    let hub = Hub::new();
+    let head = hub.others();
+    let note = |id: u64, mine: bool, body: &str| {
+        json!({ "databaseId": id, "viewerDidAuthor": mine, "body": body,
+        "author": { "login": "lin" }, "url": "https://x/1" })
+    };
+    let talk = json!({ "reviewThreads": { "nodes": [{ "isResolved": false, "path": "a.rs", "line": 2,
+        "comments": { "nodes": [note(5, false, "Why?"), note(6, true, "Becuase")] } }] } });
+    hub.answer(7, &head, &json!({}), &talk);
+    hub.json(&["review", "open", "7"]);
+    let edit = |id: &str, body: &str| ["review", "edit-comment", "7", id, "--body", body].map(str::to_owned);
+    let refused = |id: &str, body: &str| hub.refused(&edit(id, body).each_ref().map(String::as_str));
+    assert!(refused("line:5", "No").contains("Only your own"));
+    assert!(refused("line:6", "Becuase").contains("Nothing changed"));
+    assert!(refused("line:9", "x").contains("No comment"));
+    let card = hub.json(&edit("line:6", "Because").each_ref().map(String::as_str))["id"].as_str().unwrap().to_owned();
+    assert!(refused("line:6", "again").contains("already waiting"));
+
+    fs::write(hub.file("comment-6"), json!({ "body": "Changed elsewhere" }).to_string()).unwrap();
+    assert!(hub.refused(&["approval", "approve", &card]).contains("changed on the website"));
+    assert_eq!(hub.posted(), None);
+    // 網站自己把換行改成 CRLF 不算改過
+    fs::write(hub.file("comment-6"), json!({ "body": "Becuase\r\n" }).to_string()).unwrap();
+    hub.json(&["approval", "approve", &card]);
+    assert_eq!(hub.posted(), Some(json!({ "body": "Because" })));
+    let shown = hub.json(&["review", "show", "7"]);
+    assert_eq!(shown["comments"][0]["notes"][1]["body"], "Because", "the page here follows without asking again");
 }
 
 #[test]
