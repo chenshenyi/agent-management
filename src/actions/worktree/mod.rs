@@ -4,6 +4,7 @@ pub mod blame;
 pub mod clean;
 pub mod device;
 pub mod discard;
+pub mod marks;
 pub mod prepare;
 pub mod repository;
 

@@ -90,6 +90,8 @@ pub fn build(context: Context, window: &AppWindow) -> Outcome<Rc<Gui>> {
         turns: Arc::default(),
         activities: Arc::default(),
         filters: RefCell::default(),
+        statuses: RefCell::default(),
+        unread: RefCell::default(),
         quiet: Cell::default(),
         last_lines: RefCell::default(),
         theme: theme::Applied::default(),

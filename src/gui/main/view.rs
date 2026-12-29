@@ -147,7 +147,8 @@ fn detail(shown: Shown) -> Detail {
 pub struct Frame {
     pub(in crate::gui) lines: Vec<Line>,
     /// 匯入的根資料夾
-    roots: BTreeSet<PathBuf>,
+    /// 匯入的資料夾，與卡片上的備註、狀態
+    pub workspace: Workspace,
     selected: String,
     detail: Option<Shown>,
     /// 篩選前全部的 repo 與 worktree（plugin 的篩選問的是這些）
@@ -343,7 +344,7 @@ pub fn compute(
         shown_session(context, session, state, tasks, conversations)
     });
     let detail = detail.transpose()?;
-    Ok(Frame { lines, roots: workspace.roots, selected, detail, all_targets, waiting, quiet, background })
+    Ok(Frame { lines, workspace, selected, detail, all_targets, waiting, quiet, background })
 }
 
 /// 把算好的結果放上視窗。不碰表單，輸入到一半不會被重設
@@ -354,7 +355,7 @@ pub fn apply(
     replies: &reply::State,
     languages: &Arc<Languages>,
 ) {
-    let rows = cards::build(&frame.lines, &frame.roots, &frame.selected, chips);
+    let rows = cards::build(&frame.lines, &frame.workspace, &frame.selected, chips);
     sync(&window.get_rows(), rows, cards::same, |new| window.set_rows(new));
     window.set_selected(frame.selected.as_str().into());
     let directory = frame.detail.as_ref().map_or_default(|one| one.session.directory.clone());

@@ -13,11 +13,12 @@ use crate::actions::filter::{self, Search};
 use crate::actions::plugins;
 use crate::actions::session::open;
 use crate::actions::web;
-use crate::actions::worktree::{NewWorktree, Spot, clean, prepare};
+use crate::actions::worktree::{NewWorktree, Spot, clean, marks, prepare};
 use crate::actions::{Context, worktree as actions};
 use crate::cli;
 use crate::cli::output::Output;
 use crate::model::background::State;
+use crate::model::workspace::Workspace;
 use crate::model::workspace::tree::{self, Item, Kin, Line};
 use crate::system::clock::clock;
 use am_core::locale::tr;
@@ -50,6 +51,27 @@ pub enum Worktree {
     Current {
         #[arg(long)]
         dir: Option<PathBuf>,
+    },
+    /// One line shown on a worktree (or repo) in the sidebar; without text or options it prints it
+    Note {
+        path: PathBuf,
+        text: Option<String>,
+        /// Mark it as not seen yet; clicking it in the sidebar marks it as seen
+        #[arg(long, group = "change")]
+        unread: bool,
+        /// Mark it as seen
+        #[arg(long, group = "change", conflicts_with = "text")]
+        read: bool,
+        #[arg(long, group = "change", conflicts_with = "text")]
+        clear: bool,
+    },
+    /// Status of a worktree (or repo), out of the setting `worktree.statuses`; without a name it prints it
+    Status {
+        path: PathBuf,
+        #[arg(conflicts_with = "clear")]
+        name: Option<String>,
+        #[arg(long)]
+        clear: bool,
     },
     /// Setup of a worktree (copy, share and run what the settings say): show how the command went
     Setup {
@@ -124,6 +146,25 @@ pub fn worktree(context: &Context, output: Output, action: Worktree) -> Outcome 
             let lines = iter::once(&path).chain(&parent).map(|one| one.display().to_string());
             output.emit(&json!({ "path": path, "parent": parent }), &lines.collect::<Vec<_>>());
         }
+        Worktree::Note { path, text, unread, read, clear } => {
+            match text.as_deref() {
+                Some(text) => marks::write(context, &path, text, unread)?,
+                None if clear => marks::write(context, &path, "", false)?,
+                None if unread || read => marks::mark(context, &path, unread)?,
+                None => {}
+            }
+            let note = marks::note(context, &path)?;
+            let lines: Vec<String> = note.iter().map(|one| one.text.clone()).collect();
+            output.emit(&json!(note), &lines);
+        }
+        Worktree::Status { path, name, clear } => {
+            if clear || name.is_some() {
+                marks::set_status(context, &path, name.as_deref())?;
+            }
+            let status = marks::status(context, &path)?;
+            let known = marks::statuses(context, &path);
+            output.emit(&json!({ "status": status, "available": known }), &status.into_iter().collect::<Vec<_>>());
+        }
         Worktree::Setup { path, run, stop } => setup(context, output, &path, run, stop)?,
         Worktree::Parent { path, under, before, after } => {
             let spot = before.map(Spot::Before).or_else(|| after.map(Spot::After)).unwrap_or(Spot::Under(under));
@@ -188,7 +229,7 @@ fn setup(context: &Context, output: Output, path: &Path, run: bool, stop: bool) 
     Ok(())
 }
 
-fn describe(line: &Line) -> (Value, String) {
+fn describe(line: &Line, workspace: &Workspace) -> (Value, String) {
     let mut value = json!({ "label": line.label, "depth": line.depth, "tag": line.tag });
     let (kind, path, note) = match &line.item {
         Item::Folder { path, .. } => ("folder", Some(path), String::new()),
@@ -202,10 +243,19 @@ fn describe(line: &Line) -> (Value, String) {
             ("session", None, format!(" [{short} {}]", state.label()))
         }
     };
+    let mut marks = String::new();
     if let Some(object) = value.as_object_mut() {
         object.insert("kind".to_owned(), json!(kind));
         if let Some(path) = path {
             object.insert("path".to_owned(), json!(path));
+            if let Some(status) = workspace.statuses.get(path) {
+                object.insert("status".to_owned(), json!(status));
+                marks.extend(["  ", status]);
+            }
+            if let Some(written) = workspace.notes.get(path) {
+                object.insert("note".to_owned(), json!(written));
+                marks.extend(["  ", &written.text]);
+            }
         }
         if !line.branch.is_empty() {
             object.insert("branch".to_owned(), json!(line.branch));
@@ -222,7 +272,7 @@ fn describe(line: &Line) -> (Value, String) {
         }
     }
     let tag = if line.tag.is_empty() { String::new() } else { format!(" ({})", line.tag) };
-    (value, format!("{}{}{tag}{note}", "  ".repeat(line.depth), line.label))
+    (value, format!("{}{}{tag}{note}{marks}", "  ".repeat(line.depth), line.label))
 }
 
 /// 每一列掛在哪個路徑底下：往上最近、又比它淺的那一列。篩選留著每一層上層，所以找得到
@@ -253,7 +303,7 @@ pub fn tree(context: &Context, output: Output, filter: Option<&str>, only: &[Str
     };
     search.found = plugin_matches(context, &all, &search.only)?;
     let drawn = filter::run(context, all, &search)?;
-    let (mut nodes, mut lines): (Vec<Value>, Vec<String>) = drawn.iter().map(describe).unzip();
+    let (mut nodes, mut lines): (Vec<Value>, Vec<String>) = drawn.iter().map(|line| describe(line, &workspace)).unzip();
     with_parents(&drawn, &mut nodes);
     lines.extend(snapshot.errors.iter().cloned());
     output.emit(&json!({ "nodes": nodes, "errors": snapshot.errors }), &lines);

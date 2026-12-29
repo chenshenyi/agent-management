@@ -38,7 +38,9 @@ fn key(directory: &Path) -> Outcome<PathBuf> {
 
 /// 分類的全名換成給人看的，例：`GitHub · 開 PR`
 pub fn label(name: &str) -> String {
-    let Some((service, kind)) = kind::find(name) else { return name.to_owned() };
+    let Some((service, kind)) = kind::find(name) else {
+        return name.to_owned();
+    };
     if service.label == kind.label {
         service.label.tr().to_owned()
     } else {
@@ -346,6 +348,22 @@ pub fn edit(context: &Context, id: &str, title: Option<&str>, body: Option<&str>
         item.content.title = wording.title;
         item.content.body = wording.body;
     })
+}
+
+/// 不必再問了：提出它的 agent 自己結案，留在清單的紀錄裡並寫著原因。使用者回答過的不能再改
+pub fn resolve(context: &Context, id: &str, note: &str) -> Outcome<Item> {
+    let note = note.trim();
+    if note.is_empty() {
+        return refused(tr("Say why it is no longer needed (--note)"));
+    }
+    let item = change(context, id, |item| {
+        item.state = State::Resolved;
+        item.paused = None;
+        note.clone_into(&mut item.note);
+    })?;
+    // 沒送出去的 review：裡面的意見變回還沒送
+    remark::reopen(context, &item.id)?;
+    Ok(item)
 }
 
 /// 從清單拿掉（agent 收回自己提的也用這個）；送出中的不行

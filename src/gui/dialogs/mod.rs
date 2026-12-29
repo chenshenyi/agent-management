@@ -57,6 +57,8 @@ impl State {
 #[derive(Debug, Clone)]
 pub enum Prompt {
     RenameSession(String),
+    /// 這個 worktree（或 repo）上的備註
+    Note(PathBuf),
     /// 分頁 plugin 要的名稱：填好送回它的動作與對象
     Plugin {
         action: String,

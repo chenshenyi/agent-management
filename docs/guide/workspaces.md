@@ -22,7 +22,7 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
 - **Agent 狀態**：session 的狀態；repo 與 worktree 顯示底下執行中與要處理的數量。
 - **MR**（預設關）：GitHub 的 pull request 用你已登入的 `gh`、GitLab 的 merge request 用 `glab` 唯讀查詢，在背景查，快取十分鐘。
 
-有項目等你核可時，repo 與 worktree 的卡片上另外顯示「待核可 N」。
+有[備註或狀態](#備註與狀態)的 repo 與 worktree 顯示在第二行。有項目等你核可時，repo 與 worktree 的卡片上另外顯示「待核可 N」。
 
 ## 搜尋與篩選
 
@@ -34,6 +34,7 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
 |---|---|---|
 | 顯示範圍 | 只顯示 repo、只顯示有 session 的 | 都要符合 |
 | 待辦 | 有未完成的待辦，可再指定類型（待辦／等你決定／等 review／AI 進行中） | 任一項符合 |
+| 狀態 | 用到的[狀態](#備註與狀態) | 任一項符合 |
 | 來自 extension | 外部 extension 加的選項，例如「有未合併的 MR」 | 任一項符合 |
 
 組與組之間都要符合。篩選時全部展開，符合的連同上層資料夾一起顯示。
@@ -55,7 +56,7 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
 
 ## 右鍵選單
 
-新增 worktree、清理 worktree（repo）、重新命名 session、不通知、用設定的 App 開資料夾、複製路徑、從清單移除、移除 worktree 或 session 紀錄。網頁那一列是用瀏覽器開啟、拷貝網址、關閉；終端機那一列是用終端機 App 開啟、關閉。
+新增 worktree、清理 worktree（repo）、狀態與備註、重新命名 session、不通知、用設定的 App 開資料夾、複製路徑、從清單移除、移除 worktree 或 session 紀錄。網頁那一列是用瀏覽器開啟、拷貝網址、關閉；終端機那一列是用終端機 App 開啟、關閉。
 
 ## Worktree
 
@@ -82,6 +83,21 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
 - 指令的狀態顯示在 worktree 頁最上面，失敗時附輸出的最後幾行，可以停止、再跑一次。命令列是 `worktree setup <路徑> [--run｜--stop]`。
 - 不等指令跑完就能開 session；agent 太早開始時可能還沒裝好。
 - 寫在 repo 的 `.agent-management.toml` 而不是你在本程式裡設定的，要先在設定頁[按「信任」](settings.md#每個資料夾自己的設定)才會照做，內容改了要再信任一次。
+
+### 備註與狀態
+
+repo 與 worktree 的卡片上可以留一行備註、標一個狀態。定時工作或腳本做完時用它留一句結果，不必打開 session 就看得到：
+
+```sh
+agent-management worktree note <路徑> "測試全過" --unread
+agent-management worktree status <路徑> merged
+agent-management tree --only status:merged
+```
+
+- 帶 `--unread` 的備註前面有一個圓點，點那張卡片就算看過。放不下時省略結尾，換行會變成空白。
+- 狀態有哪些由你在「設定 › Workspaces › Worktree」列出（`worktree.statuses`，一行一個），沒列的不能標；用到的狀態會出現在篩選裡。
+- 你自己用右鍵的「備註…」「狀態…」改。agent 要改得先[放行](together.md#先放行) `worktree note`、`worktree status`。
+- 移除 worktree 時一起清掉。本程式不會依 MR 自動換狀態。
 
 ### 清理用不到的 worktree
 

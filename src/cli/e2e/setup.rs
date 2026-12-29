@@ -112,3 +112,38 @@ fn an_agent_cannot_change_what_it_is_allowed_to_do() {
     assert!(run(root.path(), &["config", "set", "claude.permission_mode", "plan"]).status.success());
     assert!(run(root.path(), &["config", "--dir", at, "trust", "--yes"]).status.success());
 }
+
+/// 腳本留在 worktree 上的備註與狀態：看得到、篩得出來，worktree 移除時一起不見
+#[test]
+fn notes_and_statuses_stay_until_the_worktree_is_removed() {
+    let root = TempDir::new().unwrap();
+    let repository = root.path().join("api");
+    fs::create_dir_all(&repository).unwrap();
+    fs::write(repository.join("a.txt"), "a").unwrap();
+    commit(&repository);
+    let at = repository.to_str().unwrap();
+    let call = |arguments: &[&str]| run(root.path(), arguments).status.success();
+    assert!(call(&["root", "add", at]));
+    let added = json(root.path(), &["worktree", "add", at, "one", "--json"]);
+    let one = added["path"].as_str().unwrap();
+
+    assert!(call(&["worktree", "note", one, "tests passed", "--unread"]));
+    assert!(!call(&["worktree", "status", one, "merged"]), "還沒列在設定裡");
+    assert!(call(&["config", "set", "worktree.statuses", "in review", "merged"]));
+    assert!(call(&["worktree", "status", one, "merged"]));
+    let nodes = |only: &[&str]| {
+        let found = json(root.path(), &[&["tree", "--json"], only].concat());
+        found["nodes"].as_array().unwrap().clone()
+    };
+    let marked = nodes(&["--only", "status:merged"]);
+    assert_eq!(marked.len(), 2, "它與上層的 repo：{marked:?}");
+    assert_eq!((&marked[1]["path"], &marked[1]["status"]), (&added["path"], &"merged".into()));
+    assert_eq!(marked[1]["note"], serde_json::json!({ "text": "tests passed", "unread": true }));
+    assert_eq!(nodes(&["--only", "status:in review"]), Vec::<Value>::new());
+
+    assert!(call(&["worktree", "note", one, "--read"]));
+    assert_eq!(json(root.path(), &["worktree", "note", one, "--json"])["unread"], false);
+    assert!(call(&["worktree", "rm", one, "--apply"]));
+    let saved = fs::read_to_string(root.path().join("data/agent-management/workspace.json")).unwrap();
+    assert!(!saved.contains("tests passed") && !saved.contains("merged"), "{saved}");
+}

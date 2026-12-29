@@ -16,6 +16,8 @@ pub const SESSIONS: &str = "sessions";
 pub const TODO: &str = "todo";
 /// plugin 的篩選：`plugin:<名稱>`
 pub const PLUGIN: &str = "plugin:";
+/// 標了某個狀態的：`status:<名稱>`
+pub const STATUS: &str = "status:";
 
 /// 一次篩選：搜尋字、選了哪些條件，與 plugin 已經回答的結果
 #[derive(Debug, Default, Clone)]
@@ -37,20 +39,21 @@ impl Search {
 pub struct Choice {
     pub key: String,
     pub label: String,
-    /// 選單上的分組標題；待辦與 plugin 組裡選多項是「任一項符合」，其餘都要符合
+    /// 選單上的分組標題；待辦、狀態與 plugin 組裡選多項是「任一項符合」，其餘都要符合
     pub section: Msg,
 }
 
 pub const SECTION_SCOPE: Msg = msg("Show");
 pub const SECTION_TODO: Msg = msg("To-do");
+pub const SECTION_STATUS: Msg = msg("Status");
 pub const SECTION_PLUGIN: Msg = msg("From extensions");
 
 fn choice(key: &str, label: &str, section: Msg) -> Choice {
     Choice { key: key.to_owned(), label: label.to_owned(), section }
 }
 
-/// 內建的篩選；待辦的在待辦 plugin 移除時不列
-pub fn builtin(context: &Context) -> Vec<Choice> {
+/// 內建的篩選；待辦的在待辦 plugin 移除時不列，狀態列出正在用的
+pub fn builtin(context: &Context, statuses: &BTreeSet<String>) -> Vec<Choice> {
     let mut found =
         vec![choice(REPOS, tr("Repos only"), SECTION_SCOPE), choice(SESSIONS, tr("With sessions only"), SECTION_SCOPE)];
     if context.enabled("todo") {
@@ -59,6 +62,7 @@ pub fn builtin(context: &Context) -> Vec<Choice> {
             choice(&format!("{TODO}:{}", kind.name()), &trf!("Type is “{kind}”", kind = kind.label()), SECTION_TODO)
         }));
     }
+    found.extend(statuses.iter().map(|one| choice(&format!("{STATUS}{one}"), one, SECTION_STATUS)));
     found
 }
 
@@ -68,11 +72,12 @@ pub fn plugin_name(key: &str) -> Option<&str> {
 }
 
 /// 把選了的條件變成 [`Only`]；不認得的代號是錯誤，plugin 還沒回答的先不算。
-/// 待辦、plugin 各自合成一組（組內任一項符合），組與組之間都要符合
+/// 待辦、狀態、plugin 各自合成一組（組內任一項符合），組與組之間都要符合
 pub fn resolve(context: &Context, search: &Search) -> Outcome<Only> {
     let mut only = Only::default();
     let mut todos: Option<BTreeSet<PathBuf>> = None;
     let mut plugins: Option<BTreeSet<PathBuf>> = None;
+    let mut marked: Option<BTreeSet<PathBuf>> = None;
     let mut all_todos = None;
     for key in &search.only {
         match key.as_str() {
@@ -83,6 +88,10 @@ pub fn resolve(context: &Context, search: &Search) -> Outcome<Only> {
                     if let Some(found) = search.found.get(name) {
                         plugins.get_or_insert_with(BTreeSet::new).extend(found.iter().cloned());
                     }
+                } else if let Some(status) = other.strip_prefix(STATUS) {
+                    let all = context.workspace.load()?.statuses;
+                    let found = all.into_iter().filter(|(_, one)| one == status).map(|(path, _)| path);
+                    marked.get_or_insert_with(BTreeSet::new).extend(found);
                 } else if let Some(kind) =
                     other.strip_prefix(TODO).filter(|rest| rest.is_empty() || rest.starts_with(':'))
                 {
@@ -103,6 +112,7 @@ pub fn resolve(context: &Context, search: &Search) -> Outcome<Only> {
         }
     }
     only.folders.extend(todos);
+    only.folders.extend(marked);
     only.folders.extend(plugins);
     Ok(only)
 }
@@ -122,6 +132,7 @@ mod tests {
 
     use super::{Search, resolve};
     use crate::actions::Context;
+    use crate::model::workspace::Workspace;
     use am_todo::{Item, Kind, Owner};
 
     fn item(kind: Kind) -> Item {
@@ -162,6 +173,14 @@ mod tests {
         let mut with_plugin = search(&["todo:decision", "plugin:x"]);
         with_plugin.found.insert("x".into(), BTreeSet::from([PathBuf::from("/b")]));
         assert_eq!(resolve(&context, &with_plugin).expect("resolve").folders.len(), 2, "different sections: AND");
+
+        let marked = |workspace: &mut Workspace| {
+            workspace.statuses.insert(PathBuf::from("/a"), "merged".to_owned());
+            Ok(())
+        };
+        context.workspace.update(marked).expect("write statuses");
+        let status = resolve(&context, &search(&["status:merged", "status:unused"])).expect("resolve");
+        assert_eq!(status.folders, [BTreeSet::from([PathBuf::from("/a")])]);
 
         let waiting = search(&["plugin:x"]);
         assert!(resolve(&context, &waiting).expect("resolve").folders.is_empty(), "unanswered plugin is ignored");

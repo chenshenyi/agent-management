@@ -55,8 +55,10 @@
 | `roots` | 匯入的根資料夾 |
 | `parents` | 子 worktree 路徑 → 父 worktree（或別的 repo）的路徑 |
 | `order` | 使用者排過的 worktree 路徑；只看同一層之間的先後，沒列到的照原順序接在後面 |
+| `notes` | worktree 或 repo 的路徑 → `{text, unread}`：上面的一行備註，與使用者看過了沒 |
+| `statuses` | worktree 或 repo 的路徑 → 自訂的狀態（設定 `worktree.statuses` 裡的一個） |
 
-父節點不在畫面上時，子 worktree 顯示在自己的 repo 底下。版本 2 拿掉 `worktree_directories`、加上 `order`；版本 1 照常讀。
+父節點不在畫面上時，子 worktree 顯示在自己的 repo 底下。版本 2 拿掉 `worktree_directories`、加上 `order`；版本 3 加上 `notes`、`statuses`；舊的照常讀。worktree 移除時它的每一項一起拿掉。
 
 巢狀只記在這裡，磁碟上一律平放在 `data` 底下的 `worktrees/`。不做實體巢狀的理由（git 2.54 實測）：
 
@@ -142,7 +144,7 @@
 
 ## approvals.json
 
-`data` 底下的 `approvals.json`（版本 5），讀寫時持有 `state` 底下的 `approvals.lock`。`items` 是陣列，新的在後面：
+`data` 底下的 `approvals.json`（版本 6），讀寫時持有 `state` 底下的 `approvals.lock`。`items` 是陣列，新的在後面：
 
 | 鍵 | 內容 |
 |---|---|
@@ -154,12 +156,12 @@
 | `paused` | 暫緩的驗收：`{reason, at}`，`state` 仍是 `pending`，但不算等著使用者 |
 | `asked` | 使用者回答提問之前追問過什麼，由舊到新 |
 | `replaces`、`replaced_by` | 它取代了哪一張、被哪一張取代（代號） |
-| `state` | `pending` → `sending` → `done` 或 `failed`（可以再試）；`rejected`；`replaced`（還沒處理就被新的一張取代）。沒通過的驗收重開時留在 `rejected`，只記 `replaced_by`。驗收退回時結果沒交到 session，會回到 `pending`，原因寫在 `note` |
+| `state` | `pending` → `sending` → `done` 或 `failed`（可以再試）；`rejected`；`replaced`（還沒處理就被新的一張取代）；`resolved`（版本 6 起，提出它的 agent 自己結案，原因在 `note`）。沒通過的驗收重開時留在 `rejected`，只記 `replaced_by`。驗收退回時結果沒交到 session，會回到 `pending`，原因寫在 `note` |
 | `created`、`changed` | 提出、最後一次換狀態的時間（Unix 秒） |
 | `note`、`url` | 結果、失敗或退回的原因；送出後的網址 |
 
 核可時在鎖裡先改成 `sending` 才送出，兩邊同時按也只送一次。停在 `sending` 超過 15 分鐘當作 `failed`（送的行程已經不在）。
-處理過的（`done`、`rejected`、`replaced`）只留最近 2000 項。項目從清單拿掉（移除、清除、超過上限）時，它的圖片一起刪。版本 2、3 的檔案照常讀。
+處理過的（`done`、`rejected`、`replaced`、`resolved`）只留最近 2000 項。項目從清單拿掉（移除、清除、超過上限）時，它的圖片一起刪。版本 2 到 5 的檔案照常讀。
 
 ## devices.json
 

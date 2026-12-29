@@ -32,7 +32,8 @@ export component TreeRow inherits Rectangle {
     // 右鍵選單：卡片本身或裡面的 agent，動作名稱交給外面處理
     callback action(string, string);
 
-    private property <bool> two-lines: root.entry.branch != "" || root.entry.chips.length > 0 || root.entry.agent != "";
+    private property <bool> two-lines: root.entry.branch != "" || root.entry.chips.length > 0 || root.entry.note != "" || root.entry.agent != "";
+    private property <bool> checkout: root.entry.kind == "repository" || root.entry.kind == "worktree";
     private property <length> header: TreeDrag.header;
     private property <length> agent-height: TreeDrag.agent;
     // 這次按下有沒有拖過；下一次按下才歸零，放開時的 clicked 才知道不是點擊
@@ -153,7 +154,7 @@ export component TreeRow inherits Rectangle {
             Menu {
                 MenuItem {
                     title: @tr("New worktree…");
-                    enabled: root.entry.kind == "repository" || root.entry.kind == "worktree";
+                    enabled: root.checkout;
                     activated => {
                         root.action(root.entry.key, "new-worktree");
                     }
@@ -178,6 +179,26 @@ export component TreeRow inherits Rectangle {
                     activated => {
                         root.action(root.entry.key, "copy-path");
                     }
+                }
+                MenuSeparator { }
+                MenuItem {
+                    title: @tr("Status…");
+                    enabled: root.checkout;
+                    activated => { root.action(root.entry.key, "status"); }
+                }
+                MenuItem {
+                    title: @tr("Note…");
+                    enabled: root.checkout;
+                    activated => { root.action(root.entry.key, "note"); }
+                }
+                if root.entry.note != "": MenuItem {
+                    title: @tr("Mark the note as unread");
+                    enabled: !root.entry.unread;
+                    activated => { root.action(root.entry.key, "note-unread"); }
+                }
+                if root.entry.note != "": MenuItem {
+                    title: @tr("Clear the note");
+                    activated => { root.action(root.entry.key, "clear-note"); }
                 }
                 MenuSeparator { }
                 MenuItem {
@@ -224,10 +245,9 @@ export component TreeRow inherits Rectangle {
                     font-weight: root.entry.kind == "repository" ? 600 : 400;
                     overflow: elide;
                 }
-                // 第二行：分支、MR、收合時的 agent 概況（有才畫）
+                // 第二行：分支、狀態、MR、收合時的 agent 概況、備註（有才畫）；備註排最後，放不下時省略結尾
                 if root.two-lines: HorizontalLayout {
                     spacing: 8px;
-                    alignment: start;
                     if root.entry.branch != "": Text {
                         text: root.entry.branch;
                         color: Theme.secondary;
@@ -244,6 +264,24 @@ export component TreeRow inherits Rectangle {
                         text: root.entry.agent;
                         color: root.entry.attention ? Theme.state-attention : Theme.tertiary;
                         font-size: Theme.font-small;
+                    }
+                    if root.entry.unread: Rectangle {
+                        width: 6px;
+                        Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            height: 6px;
+                            border-radius: 3px;
+                            background: Theme.accent;
+                            accessible-role: image;
+                            accessible-label: @tr("Unread note");
+                        }
+                    }
+                    Text {
+                        text: root.entry.note;
+                        color: root.entry.unread ? Theme.text : Theme.secondary;
+                        font-size: Theme.font-small;
+                        overflow: elide;
+                        horizontal-stretch: 1;
                     }
                 }
             }

@@ -12,7 +12,7 @@ agent 預設不能這樣做：每次執行都會問你。在設定的「背景�
 agent-management config set agents.allow send new show list wait "worktree add"
 ```
 
-- 能填的只有 `send`、`new`、`show`、`list`、`wait`、`tree`、`worktree add`、`worktree current`。
+- 能填的只有 `send`、`new`、`show`、`list`、`wait`、`tree`、`worktree note`、`worktree status`、`worktree add`、`worktree current`。
 - 可以只給某個資料夾：`config --dir <資料夾> set …`。
 - agent 不能自己改這個設定。改了之後，下一次啟動 claude 才生效。
 

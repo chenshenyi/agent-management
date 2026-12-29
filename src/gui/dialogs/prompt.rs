@@ -8,6 +8,7 @@ use super::super::Gui;
 use super::super::addons;
 use super::super::inspector;
 use super::super::main::events::{remove_session, selected_session};
+use super::super::main::marks;
 use super::super::ui::{AppWindow, DialogKind, Dialogs};
 use super::super::{chrome, restart, settings, terminal, web};
 use super::{Confirm, Prompt, check, close, open};
@@ -66,6 +67,10 @@ fn confirm_prompt(gui: &Gui, window: &AppWindow) {
                     done.refresh();
                 }
             });
+        }
+        Prompt::Note(path) => {
+            close(window);
+            marks::write(gui, &path, &text);
         }
         Prompt::Plugin { action, item } => {
             close(window);

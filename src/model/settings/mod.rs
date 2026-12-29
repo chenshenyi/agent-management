@@ -1,11 +1,13 @@
 //! 可以改的設定。視窗的設定頁與命令列的 `config` 都照這張表。
 
 mod pages;
+mod parts;
 
 pub use pages::{
     ALLOWED, CLAUDE_PLUGINS, CLAUDE_VERSION, GROUPS, MCP, PLUGIN_GROUP, SHORTCUTS, SKILLS, holds, is_global, page_ids,
     page_owner,
 };
+pub use parts::{PARTS, Part};
 
 use super::plugins;
 use crate::system::config::{Change, Config, IN_WINDOW};
@@ -26,7 +28,18 @@ pub const FILES_PREFIX: &str = "open.files.";
 /// agent 不問就能用的本程式指令
 pub const ALLOW: &str = "agents.allow";
 /// 設定 `agents.allow` 可以填的：開 session、送訊息與查看。能執行任意指令、替使用者決定的都不在內
-pub const COMMANDS: [&str; 8] = ["send", "new", "show", "list", "wait", "tree", "worktree add", "worktree current"];
+pub const COMMANDS: [&str; 10] = [
+    "send",
+    "new",
+    "show",
+    "list",
+    "wait",
+    "tree",
+    "worktree note",
+    "worktree status",
+    "worktree add",
+    "worktree current",
+];
 /// 移除的 plugin
 pub const DISABLED: &str = "plugins.disabled";
 /// 某個外部 plugin 自己選的語言：`plugins.locales.<名稱>`
@@ -98,7 +111,7 @@ const fn setting(
     Setting { plugin, key, section, label, help, kind }
 }
 
-pub const SETTINGS: [Setting; 21] = [
+pub const SETTINGS: [Setting; 22] = [
     setting(
         ("terminal", "terminal.open_in"),
         Section::Terminal,
@@ -159,7 +172,7 @@ pub const SETTINGS: [Setting; 21] = [
         Section::Run,
         msg("Commands agents may use without asking"),
         msg(
-            "Lets agents work together: one per line out of send, new, show, list, wait, tree, worktree add and worktree current. Agents cannot change this themselves",
+            "Lets agents work together: one per line out of send, new, show, list, wait, tree, worktree note, worktree status, worktree add and worktree current. Agents cannot change this themselves",
         ),
         Kind::List,
     ),
@@ -227,6 +240,15 @@ pub const SETTINGS: [Setting; 21] = [
         Kind::Multiline,
     ),
     setting(
+        ("workspaces", "worktree.statuses"),
+        Section::Worktree,
+        msg("Statuses"),
+        msg(
+            "One per line, for example in review. Right-click a repo or worktree in the sidebar to set one; the filter button finds them again",
+        ),
+        Kind::List,
+    ),
+    setting(
         ("theme", "appearance.theme"),
         Section::Theme,
         msg("Theme"),
@@ -256,43 +278,6 @@ pub const SETTINGS: [Setting; 21] = [
     ),
 ];
 
-/// 一頁裡的一個小節；`title` 是 `None` 的那一頁不分
-#[derive(Debug, Clone, Copy)]
-pub struct Part {
-    pub id: &'static str,
-    pub page: &'static str,
-    pub title: Option<Msg>,
-}
-
-const fn part(id: &'static str, page: &'static str, title: Option<Msg>) -> Part {
-    Part { id, page, title }
-}
-
-/// 照這個順序由上往下排；`SETTINGS` 裡同一個小節的要放在一起
-pub const PARTS: [Part; 8] = [
-    part("terminal", "terminal", None),
-    part("model", "run", Some(msg("Model"))),
-    part("permission", "run", Some(msg("Permissions"))),
-    part("limit", "run", Some(msg("When the quota runs out"))),
-    part("advanced", "run", Some(msg("Advanced"))),
-    part("open", "open", None),
-    part("worktree", "worktree", Some(msg("New worktrees"))),
-    part("commit", "commit", None),
-];
-
-impl Setting {
-    /// 在哪個小節（[`PARTS`] 的代號）
-    pub fn part(&self) -> &'static str {
-        match self.key {
-            "claude.model" | "claude.effort" => "model",
-            "claude.permission_mode" | "claude.when_denied" | ALLOW => "permission",
-            "claude.on_limit" => "limit",
-            _ if self.section == Section::Run => "advanced",
-            _ => self.section.page(),
-        }
-    }
-}
-
 /// 目前的值；沒有值是空清單
 pub fn values(config: &Config, key: &str) -> Vec<String> {
     let one = |text: &str| if text.is_empty() { Vec::new() } else { vec![text.to_owned()] };
@@ -314,6 +299,7 @@ pub fn values(config: &Config, key: &str) -> Vec<String> {
         "worktree.copy" => config.worktree.copy.clone(),
         "worktree.share" => config.worktree.share.clone(),
         "worktree.command" => one(&config.worktree.command),
+        "worktree.statuses" => config.worktree.statuses.clone(),
         "commit.model" => one(&config.commit.model),
         "commit.prompt" => one(config.commit.prompt()),
         "appearance.theme" => one(&config.appearance.theme),

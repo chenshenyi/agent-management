@@ -20,7 +20,7 @@ use part::{Part, Pause};
 use reply::{Link, Reply};
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 5;
+const VERSION: u32 = 6;
 /// 處理過的最多留幾個，舊的先丟。每天幾十張提問時也留得住一個月
 const KEPT: usize = 2000;
 /// 送出最久花多久（秒）；超過還沒有結果代表送的那個行程已經不在了
@@ -39,6 +39,8 @@ pub enum State {
     Rejected,
     /// 還沒回答就被新的一張取代
     Replaced,
+    /// 提出它的 agent 自己結案：不必再問了
+    Resolved,
 }
 
 impl State {
@@ -50,6 +52,7 @@ impl State {
             Self::Failed => tr("Not sent"),
             Self::Rejected => tr("Sent back"),
             Self::Replaced => tr("Replaced"),
+            Self::Resolved => tr("No longer needed"),
         }
     }
 
@@ -59,7 +62,7 @@ impl State {
     }
 
     pub const fn handled(self) -> bool {
-        matches!(self, Self::Done | Self::Rejected | Self::Replaced)
+        matches!(self, Self::Done | Self::Rejected | Self::Replaced | Self::Resolved)
     }
 }
 

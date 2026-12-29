@@ -331,6 +331,9 @@ export struct Row {
     branch: string,
     // plugin 放在卡片上的小字（內建的 MR 也是）：一段字加語意色
     chips: [CardChip],
+    // 留在上面的一行備註，與看過了沒
+    note: string,
+    unread: bool,
     agent: string,
     tag: string,
     kind: string,

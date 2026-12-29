@@ -63,7 +63,7 @@ const fn tone(state: State) -> &'static str {
         State::Sending => "accent",
         State::Done => "success",
         State::Failed => "danger",
-        State::Rejected | State::Replaced => "muted",
+        State::Rejected | State::Replaced | State::Resolved => "muted",
     }
 }
 
@@ -132,7 +132,9 @@ fn decisions(item: &Item) -> Vec<Action> {
     let title = match item.state {
         _ if passing => tr("Passed"),
         State::Failed => tr("Try again"),
-        State::Pending | State::Sending | State::Done | State::Rejected | State::Replaced => tr("Approve"),
+        State::Pending | State::Sending | State::Done | State::Rejected | State::Replaced | State::Resolved => {
+            tr("Approve")
+        }
     };
     // 驗收的原因直接寫在卡片上，不必再開表單
     let back = if passing { tr("Send back") } else { tr("Send back…") };

@@ -14,7 +14,16 @@ use serde::{Deserialize, Serialize};
 use am_core::file;
 use am_core::locale::tr;
 
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
+
+/// 留在 worktree 或 repo 上的一行字
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Note {
+    pub text: String,
+    /// 使用者還沒看過
+    pub unread: bool,
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -25,6 +34,10 @@ pub struct Workspace {
     pub parents: BTreeMap<PathBuf, PathBuf>,
     /// 使用者排過的順序：同一層的 worktree 照它排，沒列到的照原順序接在後面。只有同層之間的先後有意義
     pub order: Vec<PathBuf>,
+    /// worktree 或 repo → 上面的備註
+    pub notes: BTreeMap<PathBuf, Note>,
+    /// worktree 或 repo → 自訂的狀態
+    pub statuses: BTreeMap<PathBuf, String>,
 }
 
 impl Workspace {
@@ -81,10 +94,12 @@ impl Workspace {
         Ok(())
     }
 
-    /// worktree 不在了：它的位置一起忘掉
+    /// worktree 不在了：它的位置、備註與狀態一起忘掉
     pub fn forget(&mut self, path: &Path) {
         self.parents.remove(path);
         self.order.retain(|one| one != path);
+        self.notes.remove(path);
+        self.statuses.remove(path);
     }
 }
 
@@ -100,7 +115,7 @@ pub type WorkspaceFile = file::Stored<Workspace>;
 mod tests {
     use std::path::Path;
 
-    use super::Workspace;
+    use super::{Note, Workspace};
 
     #[test]
     fn parent_cycles_are_refused() {
@@ -135,7 +150,10 @@ mod tests {
         workspace.place(c, Some(b), &[], 0).unwrap_err();
         assert_eq!(workspace, before);
 
+        workspace.notes.insert(b.to_path_buf(), Note::default());
+        workspace.statuses.insert(b.to_path_buf(), "merged".to_owned());
         workspace.forget(b);
         assert_eq!((workspace.parent_of(b), workspace.order.contains(&b.to_path_buf())), (None, false));
+        assert!(workspace.notes.is_empty() && workspace.statuses.is_empty());
     }
 }

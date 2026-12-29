@@ -123,6 +123,10 @@ struct Gui {
     activities: Arc<tasks::Activities>,
     /// 側欄選了哪些篩選（`actions::filter` 的代號）
     filters: RefCell<BTreeSet<String>>,
+    /// 用到的自訂狀態（篩選列出來的）
+    statuses: RefCell<BTreeSet<String>>,
+    /// 有還沒看過的備註的 worktree
+    unread: RefCell<BTreeSet<PathBuf>>,
     /// 側欄連續幾次重算都沒變、沒有 session 在跑：每次多等一秒（最多 3 秒），閒置時不一直重排
     quiet: Cell<u32>,
     last_lines: RefCell<Vec<Line>>,
@@ -230,6 +234,9 @@ impl Gui {
                     attention::update(self, &window, mem::take(&mut frame.waiting));
                     self.addons.set_targets(cards::external_targets(&frame));
                     self.addons.filter.set_targets(frame.all_targets.clone());
+                    self.statuses.replace(frame.workspace.statuses.values().cloned().collect());
+                    let notes = frame.workspace.notes.iter().filter(|(_, note)| note.unread);
+                    self.unread.replace(notes.map(|(path, _)| path.clone()).collect());
                     filters::fill(self);
                     let mut extra = self.addons.chips();
                     if self.enabled("approval") {

@@ -1,9 +1,10 @@
-//! 從清單挑一個的對話框（例如把快速指令複製到哪個資料夾）；挑了送回分頁 plugin。
+//! 從清單挑一個的對話框（例如把快速指令複製到哪個資料夾）；挑了送回分頁 plugin，worktree 的狀態在這裡直接做。
 
 use std::rc::Rc;
 
 use slint::{ComponentHandle as _, SharedString};
 
+use super::super::main::marks;
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, ChoiceRow, DialogKind, Dialogs};
 use super::super::{Gui, addons};
@@ -48,6 +49,9 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         let found = choosing.dialog.borrow_mut().choose.take();
         if let Some((shown, choose)) = choosing.window.upgrade().zip(found) {
             close(&shown);
+            if choose.action == marks::STATUS {
+                return marks::chosen(&choosing, &choose.item, &id);
+            }
             let item = Some(choose.item).filter(|one| !one.is_empty());
             addons::tab::act_with_input(&choosing, item, choose.action, id.to_string());
         }

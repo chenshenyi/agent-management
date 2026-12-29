@@ -4,7 +4,7 @@ use std::process::Command;
 
 use tempfile::TempDir;
 
-use super::{add, add_replacing, answer, begin, clear, edit, facts, finish, get, list, reject, remove};
+use super::{add, add_replacing, answer, begin, clear, edit, facts, finish, get, list, reject, remove, resolve};
 use crate::actions::{Context, session};
 use crate::model::approval::reply::{Link, Reply};
 use crate::model::approval::{Content, Item, State};
@@ -185,6 +185,18 @@ fn a_new_card_replaces_one_that_is_still_waiting() {
     let refused = again("question", &second.id).unwrap_err().to_string();
     assert!(refused.contains("already handled") && refused.contains("用舊的"), "{refused}");
     assert_eq!(list(&context, None).unwrap().len(), 2, "被拒絕的沒有留下新卡");
+}
+
+#[test]
+fn an_agent_closes_its_own_card_with_a_reason() {
+    let (_root, context, directory) = project();
+    let card = add(&context, &directory, "question", asked(false), None).unwrap();
+    assert!(resolve(&context, &card.id, " ").is_err(), "沒寫原因");
+    let closed = resolve(&context, &card.id, " 自己查到了 ").unwrap();
+    assert_eq!((closed.state, closed.note.as_str()), (State::Resolved, "自己查到了"));
+    assert!(!closed.waiting() && closed.state.handled());
+    assert!(resolve(&context, &card.id, "再一次").is_err(), "結案的不能再改");
+    assert!(answer(&context, &card.id, picked(&[1], "")).is_err());
 }
 
 /// 對方的工作目錄不見了：答案與原因都留著，之後可以再送

@@ -7,6 +7,7 @@ use std::rc::Rc;
 use slint::ComponentHandle as _;
 
 use super::super::main::conversation::{goal, quote};
+use super::super::main::marks as marks_menu;
 use super::super::settings;
 use super::super::ui::{AppWindow, Attach, DialogKind};
 use super::super::{Gui, dialogs, inspector, terminal, web};
@@ -302,6 +303,7 @@ fn row_action(gui: &Gui, key: &str, name: &str) {
     };
     match name {
         "new-worktree" => window.invoke_new_worktree(),
+        "note" | "clear-note" | "note-unread" | "status" => marks_menu::row_action(gui, &window, key, name),
         "remove-worktree" => window.invoke_remove_worktree(),
         "clean-worktrees" => {
             dialogs::clean::start(gui, &window, key.strip_prefix(DIRECTORY_PREFIX).map(PathBuf::from));
@@ -393,6 +395,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             }
             shown.set_page(0);
         }
+        marks_menu::seen(&target, &key);
         target.select(&key);
     });
     on!(window, gui, on_filter_changed, |target| target.refresh());

@@ -13,7 +13,7 @@ use crate::gui::ui::{AppWindow, FilterOption, Filters};
 
 /// 內建的加上外部 plugin 提供的
 fn choices(gui: &Gui) -> Vec<Choice> {
-    let mut all = filter::builtin(&gui.context.borrow());
+    let mut all = filter::builtin(&gui.context.borrow(), &gui.statuses.borrow());
     all.extend(external::choices(gui));
     all
 }

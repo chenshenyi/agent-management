@@ -158,7 +158,13 @@ fn allowed(context: &Context, directory: &Path) -> Vec<String> {
         found.push("todo:*");
     }
     if context.enabled("approval") {
-        found.extend(["approval kinds:*", "approval list:*", "approval show:*", "approval add:*"]);
+        found.extend([
+            "approval kinds:*",
+            "approval list:*",
+            "approval show:*",
+            "approval add:*",
+            "approval resolve:*",
+        ]);
     }
     if ["ios-simulator", "android-emulator"].into_iter().any(|one| context.enabled(one)) {
         // 開機、安裝、啟動、開視窗、關機照使用者原本的權限規則問

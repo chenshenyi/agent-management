@@ -13,6 +13,7 @@ use crate::model::panel::Display;
 use crate::model::session::State;
 use crate::model::workspace::arrange;
 use crate::model::workspace::tree::{Item, Kin, Line};
+use crate::model::workspace::{Note, Workspace};
 use am_core::trf;
 use am_plugin::Target;
 
@@ -27,17 +28,22 @@ pub struct Chips<'data> {
     pub background: &'data BTreeMap<String, usize>,
 }
 
-/// 卡片第二行 plugin 放的小字
-fn card_chips(line: &Line, chips: &Chips<'_>) -> ModelRc<CardChip> {
-    let found = match &line.item {
-        Item::Repository { path } | Item::Worktree { path, .. } => chips.extra.get(path),
+/// repo 或 worktree 的位置
+const fn checkout(line: &Line) -> Option<&PathBuf> {
+    match &line.item {
+        Item::Repository { path } | Item::Worktree { path, .. } => Some(path),
         Item::Folder { .. } | Item::Session { .. } | Item::Opened { .. } | Item::Others => None,
-    };
-    let shown = found
-        .into_iter()
-        .flatten()
-        .map(|one| CardChip { text: one.text.as_str().into(), tone: one.tone.as_str().into() });
-    list(shown.collect())
+    }
+}
+
+/// 卡片第二行的小字：自訂的狀態，再來是 plugin 放的
+fn card_chips(line: &Line, workspace: &Workspace, chips: &Chips<'_>) -> ModelRc<CardChip> {
+    let path = checkout(line);
+    let status = path.and_then(|path| workspace.statuses.get(path));
+    let status = status.map(|name| CardChip { text: name.as_str().into(), tone: "accent".into() });
+    let found = path.and_then(|path| chips.extra.get(path)).into_iter().flatten();
+    let extra = found.map(|one| CardChip { text: one.text.as_str().into(), tone: one.tone.as_str().into() });
+    list(status.into_iter().chain(extra).collect())
 }
 
 /// 卡片第二行的分支：只有 repo 顯示，worktree 的名稱已經是分支
@@ -55,11 +61,7 @@ fn branch(line: &Line, chips: &Chips<'_>) -> SharedString {
 
 /// 側欄上的 repo 與 worktree
 pub fn places(frame: &Frame) -> Vec<PathBuf> {
-    let place = |line: &Line| match &line.item {
-        Item::Repository { path } | Item::Worktree { path, .. } => Some(path.clone()),
-        Item::Folder { .. } | Item::Session { .. } | Item::Opened { .. } | Item::Others => None,
-    };
-    frame.lines.iter().filter_map(place).collect()
+    frame.lines.iter().filter_map(checkout).cloned().collect()
 }
 
 /// 給外部 plugin 的卡片目標
@@ -172,7 +174,7 @@ pub struct Guide {
     branching: bool,
 }
 
-fn row(card: &Card<'_>, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Guide) -> Row {
+fn row(card: &Card<'_>, workspace: &Workspace, chips: &Chips<'_>, guide: &Guide) -> Row {
     let line = card.line;
     let kind = match &line.item {
         Item::Folder { .. } | Item::Others | Item::Session { .. } | Item::Opened { .. } => "folder",
@@ -194,12 +196,16 @@ fn row(card: &Card<'_>, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Gu
     };
     // agent 就在卡片裡面看得到；收合時才用一句話概況
     let collapsed = line.expandable && !line.expanded;
+    let blank = Note::default();
+    let note = checkout(line).and_then(|path| workspace.notes.get(path)).unwrap_or(&blank);
     let agents: Vec<AgentRow> = card.agents.iter().map(|one| agent(one, chips)).collect();
     Row {
         key: line.item.key().into(),
-        is_root: line.item.key().strip_prefix("dir:").is_some_and(|path| roots.contains(Path::new(path))),
+        is_root: line.item.key().strip_prefix("dir:").is_some_and(|path| workspace.roots.contains(Path::new(path))),
         branch: branch(line, chips),
-        chips: card_chips(line, chips),
+        chips: card_chips(line, workspace, chips),
+        note: note.text.as_str().into(),
+        unread: note.unread,
         guides: i32::try_from(guide.mask).unwrap_or_default(),
         last: guide.last,
         shade: i32::try_from(guide.shade).unwrap_or_default(),
@@ -218,7 +224,7 @@ fn row(card: &Card<'_>, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Gu
 }
 
 /// 全部的卡片：導引線與底色層數由攤平的順序算出
-pub fn build(lines: &[Line], roots: &BTreeSet<PathBuf>, selected: &str, chips: &Chips<'_>) -> Vec<Row> {
+pub fn build(lines: &[Line], workspace: &Workspace, selected: &str, chips: &Chips<'_>) -> Vec<Row> {
     let cards = fold(lines);
     let depths: Vec<usize> = cards.iter().map(|card| card.line.depth).collect();
     let chosen = shade_source(
@@ -235,7 +241,7 @@ pub fn build(lines: &[Line], roots: &BTreeSet<PathBuf>, selected: &str, chips: &
         .zip(guides)
         .map(|((index, card), ((mask, last), (shade, shade_end)))| {
             let branching = depths.get(index.saturating_add(1)).is_some_and(|&next| next > card.line.depth);
-            row(card, roots, chips, &Guide { mask, last, shade, shade_end, branching })
+            row(card, workspace, chips, &Guide { mask, last, shade, shade_end, branching })
         })
         .collect()
 }

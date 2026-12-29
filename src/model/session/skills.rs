@@ -17,6 +17,7 @@ What you propose becomes a card on the Approvals tab in Agent Management. Once t
 
 - Propose: `{CLI} approval add <category> --title 'title' --body 'content'` (the content can have several lines; you can also write it to a file and use `--body-file <path>`)
 - See what was proposed: `{CLI} approval list` (add `--all` to include handled ones), `{CLI} approval show <id>`
+- No longer needed, for example because you found the answer yourself: `{CLI} approval resolve <id> --note 'why'`. The card leaves the user's list and stays on record
 - All categories: `{CLI} approval kinds`
 
 ## What each category needs

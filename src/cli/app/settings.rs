@@ -268,6 +268,7 @@ mod tests {
             "claude.entrypoint",
             "worktree.copy",
             "worktree.share",
+            "worktree.statuses",
             "appearance.theme",
             "appearance.language",
             "commit.model",

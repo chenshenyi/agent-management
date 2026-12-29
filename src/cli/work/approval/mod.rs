@@ -113,6 +113,12 @@ pub enum Approval {
         #[arg(long)]
         body: Option<String>,
     },
+    /// It no longer needs an answer: close it and keep it on record with the reason
+    Resolve {
+        id: String,
+        #[arg(long)]
+        note: String,
+    },
     /// Withdraw an item and take it off the list
     Rm { id: String },
     /// Clear the handled items of a folder
@@ -292,6 +298,7 @@ fn decide(context: &Context, output: Output, action: Approval) -> Outcome {
         | Approval::Show { .. }
         | Approval::Image { .. }
         | Approval::Add(_)
+        | Approval::Resolve { .. }
         | Approval::Rm { .. }
         | Approval::Clear { .. } => {}
     }
@@ -315,6 +322,7 @@ pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
         }
         Approval::Image { id, number, open } => image(context, output, &id, number, open)?,
         Approval::Add(given) => emit(&given::add(context, *given)?),
+        Approval::Resolve { id, note } => emit(&approval::resolve(context, &id, &note)?),
         Approval::Rm { id } => approval::remove(context, &id)?,
         Approval::Clear { dir } => {
             let count = approval::clear(context, &folder(dir)?)?;

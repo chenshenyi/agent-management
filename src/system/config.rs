@@ -37,7 +37,7 @@ pub struct Agents {
     pub allow: Vec<String>,
 }
 
-/// 新 worktree 的準備步驟。路徑都相對 repo 根目錄。
+/// 新 worktree 的準備步驟（路徑都相對 repo 根目錄），與可以標的狀態。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct WorktreeSetup {
@@ -47,6 +47,8 @@ pub struct WorktreeSetup {
     pub share: Vec<String>,
     /// 在 worktree 裡執行的指令（使用者的 shell）
     pub command: String,
+    /// 側欄可以標的狀態
+    pub statuses: Vec<String>,
 }
 
 /// 外觀
