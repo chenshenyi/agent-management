@@ -18,6 +18,8 @@ pub struct Live {
     pub console: Option<Console>,
     shell: RefCell<Option<Shell>>,
     in_flight: Cell<usize>,
+    /// 網頁載入好了，收得到輸出
+    ready: Cell<bool>,
     /// 使用者打過字
     touched: Cell<bool>,
     /// 裡面的程式設的標題，還沒寫下來
@@ -48,11 +50,12 @@ impl Live {
         let mut command = am_terminal::CommandBuilder::new("/bin/sh");
         command.args(["-c", script]);
         let shell = Shell::run(command, Size { columns: 80, rows: 24 }, || {}).unwrap();
-        Self { shell: RefCell::new(Some(shell)), started: Cell::new(true), ..Self::default() }
+        Self { shell: RefCell::new(Some(shell)), started: Cell::new(true), ready: Cell::new(true), ..Self::default() }
     }
 
-    /// 畫面說它多大：第一次就開 shell，之後跟著改
+    /// 畫面說它多大，也表示它載入好了：第一次就開 shell，之後跟著改
     pub fn resize(&self, size: Size, wake: impl Fn() + Send + 'static) -> Outcome {
+        self.ready.set(true);
         if let Some(shell) = self.shell.borrow().as_ref() {
             shell.resize(size);
         }
@@ -73,8 +76,9 @@ impl Live {
         self.in_flight.set(self.in_flight.get().saturating_sub(count));
     }
 
-    /// 畫面重新載入了：送過去還沒畫的不會再有回音
+    /// 畫面正在重新載入：送過去還沒畫的不會再有回音；載入好之前不再送
     pub fn lost(&self) {
+        self.ready.set(false);
         self.in_flight.set(0);
     }
 
@@ -82,7 +86,7 @@ impl Live {
     pub fn pump(&self) -> Option<Ended> {
         let mut held = self.shell.borrow_mut();
         let shell = held.as_ref()?;
-        while self.in_flight.get() < IN_FLIGHT {
+        while self.ready.get() && self.in_flight.get() < IN_FLIGHT {
             let bytes = shell.take(CHUNK);
             if bytes.is_empty() {
                 break;

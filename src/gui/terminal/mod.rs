@@ -171,6 +171,8 @@ fn heard(gui: &Gui, id: &str, message: Message) {
             if let Err(problem) = live.resize(Size { columns, rows }, waker(gui)) {
                 tell(gui, id, &live, problem.to_string());
             }
+            // 重新載入期間積著的
+            waker(gui)();
         }
         Message::Input(bytes) => live.write(bytes),
         Message::Drawn(count) => {
@@ -178,10 +180,7 @@ fn heard(gui: &Gui, id: &str, message: Message) {
             // 不在這裡接著送：shell 結束時會丟掉正在說話的畫面
             waker(gui)();
         }
-        Message::Lost => {
-            live.lost();
-            waker(gui)();
-        }
+        Message::Lost => live.lost(),
         Message::Title(text) => {
             live.title.replace(Some(text));
             name_later(gui);
@@ -245,6 +244,10 @@ fn revive(gui: &Gui, window: &AppWindow, id: &str, directory: &Path) -> Rc<Live>
     };
     let console = Console::new(window.window(), &style(window), told);
     let live = Rc::new(Live::new(directory.to_path_buf(), console));
+    // 新的 shell 沒有在跑之前的程式，名稱從頭來
+    if let Err(problem) = terminals::rename(&gui.context.borrow(), id, "") {
+        gui.say(&problem.to_string());
+    }
     let before = gui.terminal.live.borrow_mut().insert(id.to_owned(), Rc::clone(&live));
     drop(before);
     live
@@ -269,7 +272,7 @@ pub fn follow(gui: &Gui, window: &AppWindow, key: &str) {
     restyle(gui, window);
     let live = revive(gui, window, &found.id, &found.directory);
     page.set_current(found.id.as_str().into());
-    page.set_title(found.label().into());
+    show_title(gui);
     page.set_note(live.note.borrow().as_str().into());
     gui.terminal.last.replace(found.id);
     gui.terminal.wants_focus.set(true);

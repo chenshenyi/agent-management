@@ -18,6 +18,7 @@ use crate::gui::main::events::{self, session_key};
 use crate::gui::ui::{DialogKind, Dialogs, RowKind, Terminal as Page, Web};
 use crate::gui::{tick, web};
 use crate::model::panel::{Terminal as Request, Web as Browse};
+use am_terminal::Size;
 use am_webview::Message;
 
 fn shown(stage: &Stage) -> String {
@@ -171,6 +172,31 @@ fn a_title_set_inside_names_the_row() {
     write_titles(&stage.gui);
     wait_for_rows(&stage, &[(RowKind::Terminal, "npm run dev")]);
     assert_eq!(stage.window.global::<Page<'_>>().get_title(), "npm run dev");
+}
+
+/// 網頁當掉、還在重新載入時送的會不見，也不會再有「畫好了」：要等它說好了才接著送
+#[test]
+fn output_waits_while_the_page_loads_again() {
+    let live = Live::running("echo hi; exit 0");
+    live.lost();
+    let settle = Instant::now() + Duration::from_millis(500);
+    while Instant::now() < settle {
+        assert_eq!(live.pump(), None);
+        thread::sleep(Duration::from_millis(5));
+    }
+    live.resize(Size { columns: 80, rows: 24 }, || {}).unwrap();
+    assert_eq!(live.pump().map(|ended| ended.code), Some(0));
+}
+
+#[test]
+fn a_new_shell_does_not_keep_the_name_of_what_ran_before() {
+    let stage = Stage::new();
+    let shop = watched(&stage, "shop");
+    let made = terminals::open(&stage.gui.context.borrow(), &shop).unwrap();
+    terminals::rename(&stage.gui.context.borrow(), &made.id, "npm run dev").unwrap();
+    act(&stage.gui, Request::Show { id: Some(made.id) });
+    assert_eq!(stage.window.global::<Page<'_>>().get_title(), "Terminal 1");
+    wait_for_rows(&stage, &[(RowKind::Terminal, "Terminal 1")]);
 }
 
 #[test]

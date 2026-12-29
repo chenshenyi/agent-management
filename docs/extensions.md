@@ -196,7 +196,7 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 
 | | 依賴（授權都在 `deny.toml` 允許清單；間接依賴未檢查） | 難點 |
 |---|---|---|
-| 終端機（**已做**，見 [終端機](guide/open/terminal.md)） | xterm.js（MIT，放在網頁元件裡）、`portable-pty`（MIT） | 選 xterm.js 是因為輸入法組字、選取、重畫都是現成的，不必自己畫 |
+| 終端機（**已做**，見 [終端機](guide/open/terminal.md)） | xterm.js（MIT，放在網頁元件裡）、`portable-pty`（MIT） | 選 xterm.js 是因為選取、重畫、輸入法組字都是現成的，不必自己畫；注音沒有實測 |
 | 編輯器（內建的「文字編輯」用 Slint 的輸入框，不上色、沒有行號） | `ropey`（MIT／Apache-2.0） | 中文輸入法、語法上色 |
 
 接 session 還沒做：可以在 PTY 裡跑既有的 `agent-management attach <id>`，鎖與狀態推導不用改。
