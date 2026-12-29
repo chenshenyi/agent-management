@@ -120,6 +120,12 @@ impl Local {
         self.data().join("bookmarks.json")
     }
 
+    /// 側欄上開著的網頁
+    #[must_use]
+    pub fn pages_file(&self) -> PathBuf {
+        self.data().join("pages.json")
+    }
+
     /// 正在 review 哪些 MR；隨時可以重新打開，所以在 state
     #[must_use]
     pub fn reviews_file(&self) -> PathBuf {
@@ -141,7 +147,7 @@ impl Local {
 
     /// 本程式在各 XDG 位置的資料夾，給 `paths` 列出
     #[must_use]
-    pub fn listing(&self) -> [(&'static str, PathBuf); 13] {
+    pub fn listing(&self) -> [(&'static str, PathBuf); 14] {
         [
             ("config_file", self.config_file()),
             ("data", self.data()),
@@ -153,6 +159,7 @@ impl Local {
             ("approvals_file", self.approvals_file()),
             ("comments_file", self.remarks_file()),
             ("bookmarks_file", self.bookmarks_file()),
+            ("pages_file", self.pages_file()),
             ("reviews_file", self.reviews_file()),
             ("devices_file", self.devices_file()),
             ("worktrees", self.data().join("worktrees")),
@@ -178,6 +185,13 @@ pub fn find(program: &str) -> Option<PathBuf> {
     let set = made.get_envs().find(|(name, _)| *name == "PATH").and_then(|(_, value)| value);
     let path = set.map(OsStr::to_os_string).or_else(|| env::var_os("PATH"))?;
     env::split_paths(&path).map(|directory| directory.join(program)).find(|one| one.is_file())
+}
+
+/// 執行檔在哪個 `.app` 裡
+#[must_use]
+pub fn application(program: &Path) -> Option<PathBuf> {
+    let found = program.ancestors().find(|one| one.extension().is_some_and(|extension| extension == "app"));
+    found.map(Path::to_path_buf)
 }
 
 /// 建立外部指令。PATH 是 Finder 給的最小值時換成使用者登入 shell 的，git 的 filter（LFS）與 claude 才找得到工具

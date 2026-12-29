@@ -12,6 +12,7 @@ use crate::actions::background;
 use crate::actions::filter::{self, Search};
 use crate::actions::plugins;
 use crate::actions::session::open;
+use crate::actions::web::pages;
 use crate::actions::worktree::{NewWorktree, Spot, clean, prepare};
 use crate::actions::{Context, worktree as actions};
 use crate::cli;
@@ -182,6 +183,7 @@ fn describe(line: &Line) -> (Value, String) {
     let (kind, path, note) = match &line.item {
         Item::Folder { path, .. } => ("folder", Some(path), String::new()),
         Item::Others => ("group", None, String::new()),
+        Item::Page { id } => ("page", None, format!(" [{id}]")),
         Item::Repository { path } => ("repository", Some(path), " [repo]".to_owned()),
         Item::Worktree { path, .. } => ("worktree", Some(path), " [worktree]".to_owned()),
         Item::Session { id, state } => {
@@ -200,6 +202,9 @@ fn describe(line: &Line) -> (Value, String) {
         if line.running > 0 || line.attention > 0 {
             object.insert("agents".to_owned(), json!({ "running": line.running, "attention": line.attention }));
         }
+        if let Item::Page { id } = &line.item {
+            object.insert("id".to_owned(), json!(id));
+        }
         if let Item::Session { id, state } = &line.item {
             object.insert("id".to_owned(), json!(id));
             object.insert("state".to_owned(), json!(state.name()));
@@ -217,7 +222,7 @@ pub fn tree(context: &Context, output: Output, filter: Option<&str>, only: &[Str
         let state = context.store.state(&one.id)?;
         sessions.push((one, state));
     }
-    let all = tree::lines(&snapshot, &workspace, &sessions, &BTreeSet::new());
+    let all = tree::lines(&snapshot, &workspace, &sessions, &pages::list(context)?, &BTreeSet::new());
     let mut search = Search {
         text: filter.unwrap_or_default().to_owned(),
         only: only.iter().cloned().collect(),
@@ -243,7 +248,7 @@ fn plugin_matches(
             Item::Repository { path } | Item::Worktree { path, .. } => {
                 Some(Target { path: path.display().to_string(), branch: line.branch.clone() })
             }
-            Item::Folder { .. } | Item::Session { .. } | Item::Others => None,
+            Item::Folder { .. } | Item::Session { .. } | Item::Page { .. } | Item::Others => None,
         })
         .collect();
     let installed = plugins::by_name(context);

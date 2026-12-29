@@ -293,18 +293,28 @@ impl Command {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum Web {
-    /// 換到網頁那一頁，停在上次的地方
-    Show,
-    /// 完整的網址
+    /// 換到這一頁；沒指定是上次看的
+    Show {
+        id: Option<String>,
+    },
+    /// 完整的網址；空的資料夾是視窗選到的
     Open {
         address: String,
+        directory: PathBuf,
+    },
+    /// 開一個空白頁
+    New {
+        directory: PathBuf,
     },
     Back,
     Forward,
     Reload,
     /// 目前這一頁改用預設的瀏覽器打開
     Browser,
-    Close,
+    /// 沒指定是正在看的
+    Close {
+        id: Option<String>,
+    },
     /// 問使用者要不要刪掉所有網站資料
     Clear,
     /// 打開匯入 Safari cookie 的對話框，先填好這些網站

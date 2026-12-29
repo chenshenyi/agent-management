@@ -24,7 +24,6 @@ export component TitleBar inherits Rectangle {
     callback session-action(string);
     // 換到網頁，再按一次回到主畫面
     callback web();
-    in property <bool> web-open;
     in property <string> place-kind;
     // 下面左右側欄實際的寬度，標題區的兩格跟著對齊
     in property <length> left-width;
@@ -86,8 +85,7 @@ export component TitleBar inherits Rectangle {
                 spacing: 6px;
                 if Features.webview && !root.settings-mode: IconButton {
                     icon: @image-url("../icons/globe.svg");
-                    label: root.web-open ? @tr("Leave the web page") : @tr("Web page");
-                    checked: root.web-open;
+                    label: @tr("New web page");
                     y: (parent.height - self.height) / 2;
                     clicked => {
                         root.web();

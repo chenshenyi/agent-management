@@ -1,7 +1,7 @@
 //! 內建的書籤分頁：自己的在上面，上層資料夾的一層一層列在下面；動作呼叫 `actions::web`（命令列同一組）。
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::places;
 use crate::actions::Context;
@@ -71,8 +71,8 @@ impl Bookmarks {
         let mut out = Response::default();
         match query.action.as_deref() {
             None if item.is_empty() => {}
-            None | Some("open") => web::open(&self.context, &get()?.address, false)?,
-            Some("browser") => web::open(&self.context, &get()?.address, true)?,
+            None | Some("open") => web::open(&self.context, &get()?.address, false, PathBuf::new())?,
+            Some("browser") => web::open(&self.context, &get()?.address, true, PathBuf::new())?,
             Some("copy") => open::copy(&get()?.address)?,
             Some("new") => self.form = Some(Form::default()),
             Some("edit") => {

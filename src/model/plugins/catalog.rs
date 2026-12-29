@@ -388,6 +388,7 @@ pub const PLUGINS: [Plugin; 53] = [
             "ui/controls/filter/menu.slint",
             "ui/controls/filter/tags.slint",
             "ui/pages/sidebar.slint",
+            "ui/pages/agent.slint",
             "ui/pages/tree.slint",
         ],
     ),

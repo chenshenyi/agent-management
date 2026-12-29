@@ -5,6 +5,7 @@ use std::path::Path;
 
 use super::inspect::{self, Target, View};
 use super::{Context, worktree};
+use crate::actions::web::pages;
 use crate::model::workspace::tree::{self, Item, Line, OTHERS, Snapshot};
 use am_core::problem::Outcome;
 use am_explorer::files;
@@ -34,6 +35,7 @@ pub fn places(lines: &[Line]) -> Vec<Place> {
             Item::Repository { .. } => "repository",
             Item::Worktree { .. } => "worktree",
             Item::Session { .. } => "session",
+            Item::Page { .. } => "page",
             Item::Others => OTHERS,
         };
         if kind != OTHERS {
@@ -59,7 +61,7 @@ pub fn known(context: &Context, snapshot: &Snapshot) -> Outcome<Vec<Place>> {
         let state = context.store.state(&one.id)?;
         sessions.push((one, state));
     }
-    Ok(places(&tree::lines(snapshot, &workspace, &sessions, &BTreeSet::new())))
+    Ok(places(&tree::lines(snapshot, &workspace, &sessions, &pages::list(context)?, &BTreeSet::new())))
 }
 
 /// 重新掃描一次再列（命令列用）

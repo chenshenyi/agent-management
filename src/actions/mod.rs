@@ -34,6 +34,7 @@ pub use look::{locale, theme};
 use crate::model::approval::ApprovalFile;
 use crate::model::bookmark::BookmarkFile;
 use crate::model::device::DeviceFile;
+use crate::model::page::PageFile;
 use crate::model::plugins as catalog;
 use crate::model::quick::QuickFile;
 use crate::model::remark::RemarkFile;
@@ -83,6 +84,7 @@ pub struct Context {
     pub remarks: RemarkFile,
     pub reviews: ReviewFile,
     pub bookmarks: BookmarkFile,
+    pub pages: PageFile,
     pub devices: DeviceFile,
 }
 
@@ -108,6 +110,7 @@ impl Context {
             approvals: ApprovalFile::new(local.approvals_file(), lock("approvals.lock")),
             remarks: RemarkFile::new(local.remarks_file(), lock("comments.lock")),
             reviews: ReviewFile::new(local.reviews_file(), lock("reviews.lock")),
+            pages: PageFile::new(local.pages_file(), lock("pages.lock")),
             bookmarks: BookmarkFile::new(local.bookmarks_file(), lock("bookmarks.lock")),
             devices: DeviceFile::new(local.devices_file(), lock("devices.lock")),
             config,

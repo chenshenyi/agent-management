@@ -8,7 +8,7 @@ use super::{note, reload, with_browser};
 use crate::actions::Context;
 use crate::actions::web::safari::{self, Failure, PLUGIN};
 use crate::gui::ui::{AppWindow, DialogKind, Dialogs, Web};
-use crate::gui::{Gui, dialogs};
+use crate::gui::{Gui, dialogs, inspector};
 use am_core::locale::tr;
 use am_core::trn;
 use am_webview::Cookie;
@@ -29,7 +29,7 @@ pub fn ask(gui: &Gui, window: &AppWindow, sites: &str) {
 
 fn failed(gui: &Gui, failure: &Failure) {
     if let Some(window) = gui.window.upgrade() {
-        window.global::<Web<'_>>().set_denied(matches!(failure, Failure::Denied));
+        window.global::<Web<'_>>().set_denied(matches!(failure, Failure::Denied(_)));
         window.global::<Dialogs<'_>>().set_message(failure.text().into());
     }
 }
@@ -73,6 +73,11 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         if let Some(shown) = importing.window.upgrade() {
             confirmed(&importing, &shown);
         }
+    });
+    let copying = Rc::clone(gui);
+    page.on_copy_folder(move || {
+        let folder = safari::folder(&copying.context.borrow());
+        inspector::copy_text(&copying, &folder.display().to_string());
     });
     let opening = Rc::clone(gui);
     page.on_open_privacy(move || {

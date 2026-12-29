@@ -289,6 +289,8 @@ const WEBVIEW: Plugin = plugin(
         "crates/webview/src/page.rs",
         "crates/webview/src/delegate.rs",
         "src/actions/web/mod.rs",
+        "src/actions/web/pages.rs",
+        "src/model/page.rs",
         "src/cli/web.rs",
         "src/gui/web/mod.rs",
         "src/gui/web/place.rs",

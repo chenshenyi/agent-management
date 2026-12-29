@@ -56,7 +56,7 @@ fn leave(gui: &Gui, window: &AppWindow) {
         window.set_page(0);
     }
     if !gui.enabled("webview") {
-        web::close(gui, window);
+        web::leave(gui, window);
     }
     if !gui.enabled("pick") {
         dialogs::set_pick(gui, false);

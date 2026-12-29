@@ -1,0 +1,128 @@
+import { AgentRow, Theme } from "../theme.slint";
+import { Icon } from "../controls/button.slint";
+import { Features } from "features.slint";
+
+// 卡片裡的一個 agent 或網頁：卡片本身的一部分，縮在卡片的文字底下，不是獨立的一列
+export component AgentLine inherits Rectangle {
+    in property <AgentRow> agent;
+    in property <bool> selected;
+    callback select();
+    callback action(string);
+
+    height: 28px;
+    border-radius: self.height / 2;
+    background: root.selected ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
+
+    touch := TouchArea {
+        clicked => {
+            root.select();
+        }
+    }
+    if !root.agent.web: ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: @tr("Rename…");
+                activated => {
+                    root.action("rename");
+                }
+            }
+            if Features.attention: MenuItem {
+                title: @tr("Mute notifications");
+                checkable: true;
+                checked: root.agent.quiet;
+                activated => {
+                    root.action(root.agent.quiet ? "unmute" : "mute");
+                }
+            }
+            if Features.branch: MenuItem {
+                title: @tr("Branch the conversation…");
+                activated => {
+                    root.action("branch");
+                }
+            }
+            if Features.export: MenuItem {
+                title: @tr("Save conversation as Markdown…");
+                activated => {
+                    root.action("export");
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Remove session record");
+                activated => {
+                    root.action("remove-session");
+                }
+            }
+        }
+    }
+    if root.agent.web: ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: @tr("Open in browser");
+                activated => { root.action("browser"); }
+            }
+            MenuItem {
+                title: @tr("Copy address");
+                activated => { root.action("copy-address"); }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Close web page");
+                activated => { root.action("close"); }
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        spacing: 6px;
+        Icon {
+            icon: root.agent.web ? @image-url("../icons/globe.svg") : @image-url("../icons/claude.svg");
+            tint: root.agent.web ? Theme.secondary : Theme.brand;
+            size: 12px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.agent.label;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.agent.tag != "": Text {
+            text: root.agent.tag;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        if root.agent.background > 0: Text {
+            text: "+" + root.agent.background;
+            accessible-label: @tr("{n} running in the background" | "{n} running in the background" % root.agent.background);
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        // 狀態點與狀態（orca 的樣式）
+        if root.agent.state != "": HorizontalLayout {
+            spacing: 4px;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                y: (parent.height - self.height) / 2;
+                border-radius: Theme.radius-row;
+                background: root.agent.tone == 1 ? Theme.state-running
+                    : root.agent.tone == 2 ? Theme.state-attention
+                    : root.agent.tone == 3 ? Theme.state-done
+                    : Theme.state-idle;
+            }
+            Text {
+                text: root.agent.state;
+                color: root.agent.tone == 2 ? Theme.state-attention : Theme.secondary;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

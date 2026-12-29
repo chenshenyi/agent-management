@@ -5,7 +5,9 @@ mod layout;
 mod past;
 mod viewer;
 
+use crate::actions::web::pages;
 use crate::actions::worktree::device;
+use crate::model::workspace::tree::PAGE_PREFIX;
 use std::fs;
 use std::mem;
 use std::path::{Path, PathBuf};
@@ -253,10 +255,13 @@ pub fn tick(gui: &Gui) {
 }
 
 /// 選到的東西代表哪個資料夾
-fn selected_directory(gui: &Gui) -> Option<PathBuf> {
+pub fn selected_directory(gui: &Gui) -> Option<PathBuf> {
     let selected = gui.selected.borrow();
     if let Some(path) = selected.strip_prefix("dir:") {
         return Some(PathBuf::from(path));
+    }
+    if let Some(id) = selected.strip_prefix(PAGE_PREFIX) {
+        return pages::get(&gui.context.borrow(), id).ok().map(|page| page.directory);
     }
     let id = selected.strip_prefix("session:")?;
     gui.context.borrow().store.get(id).ok().flatten().map(|session| session.directory)

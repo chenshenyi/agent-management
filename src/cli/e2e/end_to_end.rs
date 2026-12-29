@@ -56,6 +56,7 @@ fn every_location_follows_the_xdg_variables() {
         "approvals_file",
         "comments_file",
         "bookmarks_file",
+        "pages_file",
         "cache",
         "config_file",
         "data",

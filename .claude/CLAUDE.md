@@ -180,6 +180,10 @@
   `ANTHROPIC_BASE_URL` 會把請求（連同登入）送到別處。加 `--setting-sources user` 就不讀專案設定。
   所以在沒信任的內容裡跑 claude（別人的 MR、沒信任的資料夾）一律帶它，見 `actions/remark/ai`。
 
+- 2026-12-29（macOS 27.3.1，看 `tccd` 的紀錄）：讀 Safari 的 cookie 會查 `kTCCServiceSystemPolicyAllFiles`（從不詢問）與 `kTCCServiceSystemPolicyPrivateFolders`，兩個都直接拒絕、沒有跳詢問。
+  要給的資料夾是 `~/Library/Containers/com.apple.Safari/Data/Library/Cookies`；27.3 起可以在「檔案與檔案夾」只給一個 App 這個資料夾（照文章寫的，選資料夾那一步沒實測）。
+  系統設定的錨點是 `Privacy_FilesAndFolders`、`Privacy_AllFiles`，沒有 `Privacy_AllFilesAccess`。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。
 
 - 2026-12-25（macOS 27，`sandbox-exec` 的 `deny default` 加 `sysctl-read`）：CPU、記憶體、網路流量、磁碟讀寫與電池（IORegistry 屬性）不必另外開就讀得到；

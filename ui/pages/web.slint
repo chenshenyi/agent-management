@@ -7,6 +7,8 @@ import { IconButton, MenuChoice, MoreButton } from "../controls/button.slint";
 import { TextField } from "../controls/field.slint";
 
 export global Web {
+    // 正在看哪一頁的代號；空的是沒有選到網頁
+    in property <string> current;
     in-out property <string> address;
     // 使用者正在網址列打字，不要換掉
     in-out property <bool> typing;
@@ -15,7 +17,7 @@ export global Web {
     in property <float> progress;
     in property <bool> back;
     in property <bool> forward;
-    // 開過網頁
+    // 這一頁有網址；剛開的空白頁沒有
     in property <bool> opened;
     // 打不開的原因
     in property <string> problem;
@@ -32,7 +34,7 @@ export global Web {
     callback moved();
 
     callback go(string);
-    // `back`、`forward`、`reload`、`stop`、`browser`、`bookmark`、`import`、`clear`、`close`
+    // `new`、`back`、`forward`、`reload`、`stop`、`browser`、`bookmark`、`import`、`clear`、`close`
     callback act(string);
 
     // 匯入 cookie 的對話框
@@ -41,6 +43,7 @@ export global Web {
     in property <bool> denied;
     callback import-confirmed();
     callback open-privacy();
+    callback copy-folder();
 }
 
 export component WebPage inherits Rectangle {
@@ -80,7 +83,7 @@ export component WebPage inherits Rectangle {
             }
             if Features.bookmarks: IconButton {
                 icon: @image-url("../icons/bookmark.svg");
-                label: @tr("Bookmark this page in the selected folder");
+                label: @tr("Bookmark this page in its folder");
                 enabled: Web.opened;
                 y: (parent.height - self.height) / 2;
                 clicked => { Web.act("bookmark"); }
@@ -153,6 +156,12 @@ export component WebPage inherits Rectangle {
                 horizontal-alignment: center;
                 wrap: word-wrap;
             }
+        }
+    }
+    // 空白頁一出現就等著打網址
+    init => {
+        if !Web.opened {
+            field.focus();
         }
     }
     property <int> focus-address: Web.focus-address;

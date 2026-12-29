@@ -11,20 +11,15 @@ use super::dialogs::{Confirm, ask_confirm};
 use super::ui::Settings;
 use crate::actions::plugins;
 use am_core::locale::tr;
+use am_core::paths;
 use am_core::problem::{Outcome, Problem};
 
 /// 等舊的行程結束再開新的；`$0` 是舊行程，其餘是要執行的指令
 const WAIT: &str = r#"while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; exec "$@""#;
 
-/// 執行檔在哪個 `.app` 裡
-fn bundle(program: &Path) -> Option<PathBuf> {
-    let found = program.ancestors().find(|one| one.extension().is_some_and(|extension| extension == "app"));
-    found.map(Path::to_path_buf)
-}
-
 /// 重新開視窗的指令：在 `.app` 裡就照平常的方式開它，否則直接執行
 fn relaunch(program: &Path) -> Vec<PathBuf> {
-    bundle(program).map_or_else(
+    paths::application(program).map_or_else(
         || vec![program.to_path_buf()],
         |app| vec![PathBuf::from("/usr/bin/open"), PathBuf::from("-n"), app],
     )

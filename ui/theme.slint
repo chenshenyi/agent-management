@@ -297,9 +297,11 @@ export struct CardChip {
     tone: string,
 }
 
-// 卡片裡的一個 agent（session）：是資料夾、repo、worktree 那張卡片的一部分，不是獨立的一列
+// 卡片裡的一個 agent（session）或網頁：是資料夾、repo、worktree 那張卡片的一部分，不是獨立的一列
 export struct AgentRow {
     key: string,
+    // 是網頁；其他欄位只有 key、label、tag
+    web: bool,
     label: string,
     state: string,
     // 狀態色：0 一般、1 執行中、2 需要處理、3 完成

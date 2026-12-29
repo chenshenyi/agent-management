@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::output::Output;
 use crate::actions::Context;
-use crate::actions::web::{self, bookmarks, safari};
+use crate::actions::web::{self, bookmarks, pages, safari};
 use crate::cli::folder;
 use crate::model::bookmark::Bookmark as Saved;
 use crate::model::panel::Web as Page;
@@ -15,7 +15,7 @@ use am_core::problem::Outcome;
 
 #[derive(Debug, Subcommand)]
 pub enum Browse {
-    /// The web page in the middle of the open window
+    /// Web pages in the left sidebar of the open window
     #[command(subcommand)]
     Web(Web),
     /// Bookmarks of a folder; folders inside it see them too
@@ -38,14 +38,28 @@ impl Browse {
 
 #[derive(Debug, Subcommand)]
 pub enum Web {
-    /// Show the web page where you left it
-    Show,
+    /// List the open pages
+    List,
+    /// Show a page where you left it
+    Show {
+        /// The one you looked at last when omitted
+        id: Option<String>,
+    },
     /// Open an address (`example.com`, `localhost:5173`)
     Open {
         address: String,
+        /// The folder it is listed under; the one selected in the window when omitted
+        #[arg(long, conflicts_with = "browser")]
+        dir: Option<PathBuf>,
         /// Use the default browser instead
         #[arg(long)]
         browser: bool,
+    },
+    /// Open an empty page
+    New {
+        /// The folder it is listed under; the one selected in the window when omitted
+        #[arg(long)]
+        dir: Option<PathBuf>,
     },
     /// Go back
     Back,
@@ -55,8 +69,11 @@ pub enum Web {
     Reload,
     /// Open the current page in the default browser
     Browser,
-    /// Close the page (you stay signed in)
-    Close,
+    /// Close a page (you stay signed in)
+    Close {
+        /// The one shown now when omitted
+        id: Option<String>,
+    },
     /// Ask in the window whether to delete all website data (cookies, caches); nothing is deleted before you confirm
     Clear,
 }
@@ -119,15 +136,34 @@ fn line(one: &Saved) -> String {
     [one.id.as_str(), &one.title, &one.address].join("  ")
 }
 
-fn page(context: &Context, action: Web) -> Outcome {
+/// 沒指定的資料夾是空的，由視窗決定
+fn place(directory: Option<PathBuf>) -> Outcome<PathBuf> {
+    directory.map_or_else(|| Ok(PathBuf::new()), |one| pages::place(&one))
+}
+
+fn list_pages(context: &Context, output: Output) -> Outcome {
+    let found = pages::list(context)?;
+    let values = found
+        .iter()
+        .map(|one| json!({ "id": one.id, "title": one.title, "address": one.address, "directory": one.directory }));
+    let lines: Vec<String> = found.iter().map(|one| [one.id.as_str(), &one.label(), &one.address].join("  ")).collect();
+    output.emit(&Value::Array(values.collect()), &lines);
+    Ok(())
+}
+
+fn page(context: &Context, output: Output, action: Web) -> Outcome {
+    // 找不到在這裡就說，不等視窗
+    let known = |id: Option<String>| id.map(|one| pages::get(context, &one).map(|page| page.id)).transpose();
     let action = match action {
-        Web::Open { address, browser } => return web::open(context, &address, browser),
-        Web::Show => Page::Show,
+        Web::List => return list_pages(context, output),
+        Web::Open { address, dir, browser } => return web::open(context, &address, browser, place(dir)?),
+        Web::New { dir } => Page::New { directory: place(dir)? },
+        Web::Show { id } => Page::Show { id: known(id)? },
         Web::Back => Page::Back,
         Web::Forward => Page::Forward,
         Web::Reload => Page::Reload,
         Web::Browser => Page::Browser,
-        Web::Close => Page::Close,
+        Web::Close { id } => Page::Close { id: known(id)? },
         Web::Clear => Page::Clear,
     };
     web::send(context, action)
@@ -150,14 +186,16 @@ fn bookmark(context: &Context, output: Output, action: Bookmark) -> Outcome {
         }
         Bookmark::Move { id, to } => told(&bookmarks::relocate(context, &id, &to)?),
         Bookmark::Rm { id } => bookmarks::remove(context, &id)?,
-        Bookmark::Open { id, browser } => web::open(context, &bookmarks::get(context, &id)?.address, browser)?,
+        Bookmark::Open { id, browser } => {
+            web::open(context, &bookmarks::get(context, &id)?.address, browser, PathBuf::new())?;
+        }
     }
     Ok(())
 }
 
 pub fn run(context: &Context, output: Output, action: Browse) -> Outcome {
     match action {
-        Browse::Web(action) => page(context, action),
+        Browse::Web(action) => page(context, output, action),
         Browse::Bookmark(action) => bookmark(context, output, action),
         Browse::Cookies(Cookies::Import { sites }) => {
             // 先檢查，寫錯時在這裡就說

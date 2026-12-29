@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::Workspace;
 use super::scan::{Kind, Node};
+use crate::model::page::Page;
 use crate::model::session::Session;
 use crate::model::session::State;
 use am_core::locale::tr;
@@ -12,6 +13,9 @@ use am_git::Worktree;
 
 /// 「其他」群組的代號
 pub const OTHERS: &str = "others";
+
+/// 網頁那一列的代號開頭
+pub const PAGE_PREFIX: &str = "web:";
 
 /// 掃描一次的結果
 #[derive(Debug, Clone, Default)]
@@ -24,10 +28,26 @@ pub struct Snapshot {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Item {
-    Folder { path: PathBuf, root: bool },
-    Repository { path: PathBuf },
-    Worktree { repository: PathBuf, path: PathBuf, branch: String },
-    Session { id: String, state: State },
+    Folder {
+        path: PathBuf,
+        root: bool,
+    },
+    Repository {
+        path: PathBuf,
+    },
+    Worktree {
+        repository: PathBuf,
+        path: PathBuf,
+        branch: String,
+    },
+    Session {
+        id: String,
+        state: State,
+    },
+    /// 開著的網頁
+    Page {
+        id: String,
+    },
     Others,
 }
 
@@ -39,6 +59,7 @@ impl Item {
                 format!("dir:{}", path.display())
             }
             Self::Session { id, .. } => format!("session:{id}"),
+            Self::Page { id } => format!("{PAGE_PREFIX}{id}"),
             Self::Others => OTHERS.to_owned(),
         }
     }
@@ -92,6 +113,8 @@ struct Builder<'data> {
     snapshot: &'data Snapshot,
     /// 工作目錄 → 開在那裡的 session，照清單原本的順序
     sessions: BTreeMap<&'data Path, Vec<(&'data Session, State)>>,
+    /// 資料夾 → 開在那裡的網頁
+    pages: BTreeMap<&'data Path, Vec<&'data Page>>,
     collapsed: &'data BTreeSet<String>,
     children: Children<'data>,
     placed: BTreeSet<String>,
@@ -141,16 +164,24 @@ impl<'data> Builder<'data> {
         }
     }
 
-    fn sessions_in(&mut self, directory: &Path, depth: usize) {
+    /// 開在這個資料夾的 session，接著是網頁：畫面上是這張卡片的一部分，要排在子節點前面
+    fn opened_in(&mut self, directory: &Path, depth: usize) {
         for (session, state) in self.sessions.get(directory).cloned().unwrap_or_default() {
-            self.placed.insert(session.id.clone());
             let item = Item::Session { id: session.id.clone(), state };
+            self.placed.insert(item.key());
             self.line(item, session.title.clone(), String::new(), depth, false);
+        }
+        for page in self.pages.get(directory).cloned().unwrap_or_default() {
+            let item = Item::Page { id: page.id.clone() };
+            self.placed.insert(item.key());
+            self.line(item, page.label(), String::new(), depth, false);
         }
     }
 
     fn has_content(&self, directory: &Path) -> bool {
-        self.children.contains_key(directory) || self.sessions.contains_key(directory)
+        self.children.contains_key(directory)
+            || self.sessions.contains_key(directory)
+            || self.pages.contains_key(directory)
     }
 
     fn inside(&mut self, expanded: bool, body: impl FnOnce(&mut Self)) {
@@ -170,7 +201,7 @@ impl<'data> Builder<'data> {
         let expanded = self.line(item, label, tag, depth, self.has_content(&worktree.path));
         self.annotate(&worktree.branch, &worktree.path);
         self.inside(expanded, |builder| {
-            builder.sessions_in(&worktree.path, depth + 1);
+            builder.opened_in(&worktree.path, depth + 1);
             builder.children_of(&worktree.path, depth + 1, repository);
         });
     }
@@ -190,7 +221,7 @@ impl<'data> Builder<'data> {
                 let expanded = self.line(item, name(&node.path), String::new(), depth, expandable);
                 self.annotate("", &node.path);
                 self.inside(expanded, |builder| {
-                    builder.sessions_in(&node.path, depth + 1);
+                    builder.opened_in(&node.path, depth + 1);
                     for child in children {
                         builder.node(child, depth + 1, false);
                     }
@@ -212,7 +243,7 @@ impl<'data> Builder<'data> {
             .map_or("", |one| one.branch.as_str());
         self.annotate(main_branch, path);
         self.inside(expanded, |builder| {
-            builder.sessions_in(path, depth + 1);
+            builder.opened_in(path, depth + 1);
             builder.children_of(path, depth + 1, path);
         });
     }
@@ -240,8 +271,13 @@ pub fn lines(
     snapshot: &Snapshot,
     workspace: &Workspace,
     sessions: &[(Session, State)],
+    pages: &[Page],
     collapsed: &BTreeSet<String>,
 ) -> Vec<Line> {
+    let mut pages_by_directory: BTreeMap<&Path, Vec<&Page>> = BTreeMap::new();
+    for page in pages {
+        pages_by_directory.entry(&page.directory).or_default().push(page);
+    }
     let mut by_directory: BTreeMap<&Path, Vec<(&Session, State)>> = BTreeMap::new();
     for (session, state) in sessions {
         by_directory.entry(&session.directory).or_default().push((session, *state));
@@ -249,6 +285,7 @@ pub fn lines(
     let mut builder = Builder {
         snapshot,
         sessions: by_directory,
+        pages: pages_by_directory,
         collapsed,
         children: children(snapshot, workspace),
         placed: BTreeSet::new(),
@@ -258,14 +295,18 @@ pub fn lines(
     for root in &snapshot.roots {
         builder.node(root, 0, true);
     }
-    // 不在樹上的 session 也要看得到
-    let others: Vec<_> = sessions.iter().filter(|(session, _)| !builder.placed.contains(&session.id)).collect();
+    // 不在樹上的 session 與網頁也要看得到
+    let lost_sessions = sessions
+        .iter()
+        .map(|(one, state)| (Item::Session { id: one.id.clone(), state: *state }, one.title.clone(), &one.directory));
+    let lost_pages = pages.iter().map(|one| (Item::Page { id: one.id.clone() }, one.label(), &one.directory));
+    let others: Vec<_> =
+        lost_sessions.chain(lost_pages).filter(|(item, ..)| !builder.placed.contains(&item.key())).collect();
     if !others.is_empty() {
         let expanded = builder.line(Item::Others, tr("Other").to_owned(), String::new(), 0, true);
         builder.inside(expanded, |inner| {
-            for (session, state) in others {
-                let item = Item::Session { id: session.id.clone(), state: *state };
-                inner.line(item, session.title.clone(), name(&session.directory), 1, false);
+            for (item, label, directory) in others {
+                inner.line(item, label, name(directory), 1, false);
             }
         });
     }
@@ -278,6 +319,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::{Line, Snapshot, ancestors, lines};
+    use crate::model::page::Page;
     use crate::model::session::{Session, State};
     use crate::model::workspace::Workspace;
     use crate::model::workspace::scan::{Kind, Node};
@@ -311,7 +353,13 @@ mod tests {
         workspace.parents.insert("/w/web".into(), "/w/api".into());
         let sessions = [session("child", "/w/web"), session("lost", "/elsewhere")];
         let collapsed: BTreeSet<String> = collapsed.iter().map(|&key| key.to_owned()).collect();
-        lines(&snapshot, &workspace, &sessions, &collapsed)
+        let page = |id: &str, directory: &str| Page {
+            id: id.to_owned(),
+            title: format!("{id} page"),
+            directory: PathBuf::from(directory),
+            ..Page::default()
+        };
+        lines(&snapshot, &workspace, &sessions, &[page("a", "/r/api"), page("b", "/gone")], &collapsed)
     }
 
     fn drawn(collapsed: &[&str]) -> Vec<String> {
@@ -323,8 +371,19 @@ mod tests {
 
     #[test]
     fn child_worktree_nests_across_repositories() {
-        let expected =
-            ["r", "  api", "    feature", "      uiweb", "        child", "  web", "Other", "  lostelsewhere"];
+        // 網頁排在子 worktree 前面，畫面上才在同一張卡片裡
+        let expected = [
+            "r",
+            "  api",
+            "    a page",
+            "    feature",
+            "      uiweb",
+            "        child",
+            "  web",
+            "Other",
+            "  lostelsewhere",
+            "  b pagegone",
+        ];
         assert_eq!(drawn(&[]), expected);
     }
 
@@ -338,6 +397,6 @@ mod tests {
 
     #[test]
     fn collapsed_sessions_do_not_move_to_others() {
-        assert_eq!(drawn(&["dir:/r/api"]), ["r", "  api", "  web", "Other", "  lostelsewhere"]);
+        assert_eq!(drawn(&["dir:/r/api"]), ["r", "  api", "  web", "Other", "  lostelsewhere", "  b pagegone"]);
     }
 }

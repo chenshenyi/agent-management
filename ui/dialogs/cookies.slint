@@ -30,6 +30,10 @@ export component CookiesDialog inherits Modal {
         alignment: end;
         spacing: 8px;
         if Web.denied: ActionButton {
+            text: @tr("Copy folder path");
+            clicked => { Web.copy-folder(); }
+        }
+        if Web.denied: ActionButton {
             text: @tr("Open System Settings");
             clicked => { Web.open-privacy(); }
         }

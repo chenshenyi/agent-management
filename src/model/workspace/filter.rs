@@ -29,7 +29,7 @@ impl Only {
 fn searchable(line: &Line) -> String {
     let folder = match &line.item {
         Item::Folder { path, .. } | Item::Repository { path } | Item::Worktree { path, .. } => name(path),
-        Item::Session { id, .. } => id.clone(),
+        Item::Session { id, .. } | Item::Page { id } => id.clone(),
         Item::Others => String::new(),
     };
     format!("{}\n{}\n{}\n{folder}", line.label, line.tag, line.branch).to_lowercase()
@@ -38,7 +38,7 @@ fn searchable(line: &Line) -> String {
 fn directory(item: &Item) -> Option<&Path> {
     match item {
         Item::Folder { path, .. } | Item::Repository { path } | Item::Worktree { path, .. } => Some(path),
-        Item::Session { .. } | Item::Others => None,
+        Item::Session { .. } | Item::Page { .. } | Item::Others => None,
     }
 }
 

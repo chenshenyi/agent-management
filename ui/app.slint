@@ -154,14 +154,7 @@ export component AppWindow inherits Window {
         left-width: sidebar.width;
         right-width: inspector.width;
         settings-mode: root.page == 1;
-        web-open: root.page == 5;
-        web => {
-            if root.page == 5 {
-                root.page = 0;
-            } else {
-                Web.act("show");
-            }
-        }
+        web => { Web.act("new"); }
         session-running: root.detail.running;
         session-in-terminal: root.detail.in-terminal;
         session-quiet: root.detail.quiet;
@@ -334,12 +327,12 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                if root.page == 5: WebPage {
+                if root.page == 0 && Web.current != "": WebPage {
                     width: parent.width;
                     height: parent.height;
                 }
 
-                if root.page == 0 && root.place.kind == "" && root.detail.id == "": VerticalLayout {
+                if root.page == 0 && root.place.kind == "" && root.detail.id == "" && Web.current == "": VerticalLayout {
                     alignment: center;
                     spacing: 12px;
                     Text {
