@@ -95,7 +95,7 @@ agent 的提問與驗收也在卡片上直接回答，結果送回那段對話�
 
 </td>
 <td width="50%">
-  <a href="docs/guide/approvals.md"><img src="docs/images/approvals.png" alt="核可分頁照資料夾與 session 分層，一張網頁驗收、一張附選項的提問，都能直接在卡片上回答" width="100%" /></a>
+  <a href="docs/guide/approvals.md"><img src="docs/images/approvals.png" alt="核可分頁照 session 分層：一張附選項說明的提問、一張分項的網頁驗收，都能直接在卡片上回答" width="100%" /></a>
 </td>
 </tr>
 <tr>

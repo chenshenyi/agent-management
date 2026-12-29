@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use am_core::locale::tr;
+use am_core::locale::{tr, tr_in};
 use am_core::trf;
 
 use crate::{Item, Kind};
@@ -35,7 +35,7 @@ impl Waits {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::User => tr("Waiting for you"),
+            Self::User => tr_in("to-do", "Waiting for you"),
             Self::Others => tr("Waiting for others"),
             Self::System => tr("Waiting for the system"),
         }
