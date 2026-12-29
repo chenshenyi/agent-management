@@ -58,6 +58,7 @@ component JumpLine inherits Rectangle {
                 source: root.entry.kind == "folder" ? @image-url("../icons/folder.svg")
                     : root.entry.kind == "repository" ? @image-url("../icons/repository.svg")
                     : root.entry.kind == "worktree" ? @image-url("../icons/worktree.svg")
+                    : root.entry.kind == "page" ? @image-url("../icons/globe.svg")
                     : root.entry.kind == "file" ? @image-url("../icons/file.svg")
                     : @image-url("../icons/session.svg");
             }

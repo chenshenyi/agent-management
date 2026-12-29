@@ -14,7 +14,7 @@ pub struct Only {
     pub repos: bool,
     /// 只留有 session 的資料夾、repo 與 worktree，以及那些 session
     pub sessions: bool,
-    /// 資料夾、repo 與 worktree 的路徑要在每一組裡（待辦、plugin 的篩選）；session 跟著它所在的資料夾
+    /// 資料夾、repo 與 worktree 的路徑要在每一組裡（待辦、plugin 的篩選）；session 與網頁跟著它們所在的資料夾
     pub folders: Vec<BTreeSet<PathBuf>>,
 }
 
@@ -25,7 +25,7 @@ impl Only {
     }
 }
 
-/// 這一列的搜尋範圍：名稱、標籤、分支、資料夾名稱，session 另外有 id
+/// 這一列的搜尋範圍：名稱、標籤、分支、資料夾名稱，session 與網頁另外有 id
 fn searchable(line: &Line) -> String {
     let folder = match &line.item {
         Item::Folder { path, .. } | Item::Repository { path } | Item::Worktree { path, .. } => name(path),
@@ -182,6 +182,7 @@ mod tests {
             line(Item::Folder { path: PathBuf::from("/w"), root: true }, "w", 0),
             line(repo("/w/a"), "a", 1),
             line(session("s1"), "s1", 2),
+            line(Item::Page { id: "p1".to_owned() }, "docs page", 2),
             line(
                 Item::Worktree {
                     repository: PathBuf::from("/w/a"),
@@ -192,6 +193,7 @@ mod tests {
                 2,
             ),
             line(repo("/w/b"), "b", 1),
+            line(Item::Page { id: "p2".to_owned() }, "b page", 2),
             line(Item::Folder { path: PathBuf::from("/w/notes"), root: false }, "notes", 1),
         ]
     }
@@ -205,7 +207,9 @@ mod tests {
         let only = |repos, sessions| Only { repos, sessions, ..Only::default() };
         assert_eq!(labels(apply(tree(), "", &only(true, false))), ["w", "a", "b"]);
         assert_eq!(labels(apply(tree(), "", &only(false, true))), ["w", "a", "s1"]);
+        // 只有網頁的 repo 不算有 session
         assert_eq!(labels(apply(tree(), "", &only(true, true))), ["w", "a"]);
+        assert_eq!(labels(apply(tree(), "docs", &Only::default())), ["w", "a", "docs page"]);
         assert_eq!(labels(apply(tree(), "b", &only(true, false))), ["w", "b"]);
     }
 
@@ -213,8 +217,8 @@ mod tests {
     fn folder_sets_decide_by_path_and_sessions_follow_their_folder() {
         let set = |paths: &[&str]| paths.iter().map(PathBuf::from).collect::<BTreeSet<_>>();
         let only = Only { folders: vec![set(&["/w/a", "/w/notes"])], ..Only::default() };
-        assert_eq!(labels(apply(tree(), "", &only)), ["w", "a", "s1", "notes"]);
+        assert_eq!(labels(apply(tree(), "", &only)), ["w", "a", "s1", "docs page", "notes"]);
         let both = Only { folders: vec![set(&["/w/a", "/w/b"]), set(&["/w/b"])], ..Only::default() };
-        assert_eq!(labels(apply(tree(), "", &both)), ["w", "b"]);
+        assert_eq!(labels(apply(tree(), "", &both)), ["w", "b", "b page"]);
     }
 }

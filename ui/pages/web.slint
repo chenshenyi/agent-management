@@ -160,9 +160,18 @@ export component WebPage inherits Rectangle {
     }
     // 空白頁一出現就等著打網址
     init => {
-        if !Web.opened {
+        if Web.address == "" {
             field.focus();
         }
+        Web.typing = field.has-focus;
+    }
+    // 換到別的網頁時這個畫面不會重做：游標不能留在網址列，不然會以為還在打字
+    property <string> current: Web.current;
+    changed current => {
+        if Web.address != "" {
+            field.clear-focus();
+        }
+        Web.typing = field.has-focus;
     }
     property <int> focus-address: Web.focus-address;
     changed focus-address => { field.focus(); }

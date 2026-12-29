@@ -17,7 +17,7 @@ pub const LIMIT: usize = 200;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Place {
     pub key: String,
-    /// `folder`、`repository`、`worktree`、`session`
+    /// `folder`、`repository`、`worktree`、`session`、`page`
     pub kind: &'static str,
     pub title: String,
     /// 上層的名稱，由外往內

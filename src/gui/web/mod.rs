@@ -203,7 +203,6 @@ pub fn follow(gui: &Gui, window: &AppWindow, key: &str) {
 /// 工具列回到沒有網頁的樣子
 fn reset(page: &Page<'_>) {
     page.set_opened(false);
-    page.set_typing(false);
     for clear in [Page::set_address, Page::set_title, Page::set_problem, Page::set_note] {
         clear(page, SharedString::new());
     }
@@ -434,6 +433,9 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         Ok(address) => {
             if let Some(shown) = going.window.upgrade() {
                 navigate(&going, &shown, &address);
+                // 打不開也記著：伺服器起來之後回到這一列還能重新載入
+                let wanted = Shown { address, ..Shown::default() };
+                record(&going, &shown.global::<Page<'_>>().get_current(), &wanted);
             }
         }
         Err(problem) => note(&going, &problem.to_string()),

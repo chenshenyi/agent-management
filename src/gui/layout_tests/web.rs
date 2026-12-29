@@ -51,10 +51,39 @@ fn typing_goes_to_the_dialog_not_the_address_behind_it() {
     let press = |key: &str| window.window().dispatch_event(WindowEvent::KeyPressed { text: key.into() });
     settle();
     press("a");
-    assert_eq!((web.get_address().as_str(), web.get_sites().as_str()), ("a", ""), "an empty page waits for an address");
+    settle();
+    assert_eq!((web.get_typing(), web.get_address().as_str()), (true, "a"), "an empty page waits for an address");
+    assert_eq!(web.get_sites(), "");
     window.global::<Dialogs<'_>>().set_kind(DialogKind::Cookies);
     settle();
     press("b");
     settle();
     assert_eq!((web.get_typing(), web.get_sites().as_str()), (false, "b"));
+}
+
+/// 換頁時畫面不會重做；還以為在打字，載入後的網址就放不上去，以為沒在打字，打的字會被蓋掉
+#[test]
+fn the_address_knows_whether_someone_is_typing_after_switching_pages() {
+    let window = window();
+    let web = window.global::<Web<'_>>();
+    let settle = || mock_elapsed_time(Duration::from_millis(50));
+    let press = |key: &str| window.window().dispatch_event(WindowEvent::KeyPressed { text: key.into() });
+    web.set_current("a".into());
+    settle();
+    assert!(web.get_typing());
+    web.set_address("https://example.com/".into());
+    web.set_opened(true);
+    web.set_current("b".into());
+    settle();
+    press("x");
+    assert_eq!((web.get_typing(), web.get_address().as_str()), (false, "https://example.com/"));
+    web.set_focus_address(1);
+    settle();
+    assert!(web.get_typing());
+    // 換到 session 再回來，也不是在打字
+    web.set_current("".into());
+    settle();
+    web.set_current("b".into());
+    settle();
+    assert!(!web.get_typing());
 }

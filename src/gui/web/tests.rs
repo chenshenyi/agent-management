@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use i_slint_backend_testing::ElementHandle;
 use slint::{ComponentHandle as _, Model as _};
 
 use super::{act, record, row_action};
@@ -12,6 +13,7 @@ use crate::actions::session;
 use crate::actions::web::pages;
 use crate::actions::worktree;
 use crate::gui::flow_tests::Stage;
+use crate::gui::layout_tests::find::{center, click};
 use crate::gui::main::events::{self, session_key};
 use crate::gui::tick;
 use crate::gui::ui::Web as Page;
@@ -140,4 +142,43 @@ fn removing_the_extension_hides_the_pages_but_keeps_them() {
     wait_for_rows(&stage, &[(true, DEV)]);
     act(&stage.gui, Web::Show { id: None });
     assert_eq!(shown(&stage), page.id);
+}
+
+/// 側欄裡的第幾列（session 與網頁，由上往下）
+fn click_row(stage: &Stage, at: usize) {
+    let row = ElementHandle::find_by_element_type_name(&stage.window, "AgentLine").nth(at).unwrap();
+    click(&stage.window, center(&row));
+}
+
+#[test]
+fn clicking_the_rows_switches_between_pages_and_sessions() {
+    let stage = Stage::new();
+    let shop = watched(&stage, "shop");
+    let session = session::create(&stage.gui.context.borrow(), &shop, "Fix it", "").unwrap();
+    let page = open(&stage, &shop, "localhost:5173");
+    stage.gui.select_now("");
+    wait_for_rows(&stage, &[(false, "Fix it"), (true, DEV)]);
+    click_row(&stage, 1);
+    assert_eq!(shown(&stage), page.id);
+    click_row(&stage, 0);
+    assert_eq!((shown(&stage), stage.gui.selected.borrow().clone()), (String::new(), session_key(&session.id)));
+    // 中間正開著檔案
+    stage.window.set_page(2);
+    click_row(&stage, 1);
+    assert_eq!((shown(&stage), stage.window.get_page()), (page.id, 0));
+}
+
+#[test]
+fn a_typed_address_is_kept_even_when_it_does_not_open() {
+    let stage = Stage::new();
+    let shop = watched(&stage, "shop");
+    let blank = open(&stage, &shop, "localhost:1").id;
+    act(&stage.gui, Web::New { directory: shop });
+    let typed = shown(&stage);
+    stage.window.global::<Page<'_>>().invoke_go("localhost:5173".into());
+    stage
+        .wait("the address", |one| pages::get(&one.gui.context.borrow(), &typed).is_ok_and(|page| page.address == DEV));
+    act(&stage.gui, Web::Show { id: Some(blank) });
+    act(&stage.gui, Web::Show { id: Some(typed) });
+    assert_eq!(address(&stage), DEV);
 }
