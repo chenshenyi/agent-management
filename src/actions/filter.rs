@@ -125,7 +125,15 @@ mod tests {
     use am_todo::{Item, Kind};
 
     fn item(kind: Kind) -> Item {
-        Item { id: "a".into(), text: "t".into(), done: false, created_at: String::new(), kind, parent: None }
+        Item {
+            id: "a".into(),
+            text: "t".into(),
+            done: false,
+            created_at: String::new(),
+            kind,
+            parent: None,
+            session: None,
+        }
     }
 
     fn search(keys: &[&str]) -> Search {

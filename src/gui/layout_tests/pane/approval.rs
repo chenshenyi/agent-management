@@ -4,7 +4,7 @@ use std::fs;
 
 use am_plugin::{Method, Plugin as _, Query};
 use i_slint_backend_testing::ElementHandle;
-use slint::ComponentHandle as _;
+use slint::{ComponentHandle as _, LogicalSize};
 
 use crate::actions::{Context, approval};
 use crate::gui::addons::rows;
@@ -13,9 +13,36 @@ use crate::gui::layout_tests::{HIT, window};
 use crate::gui::ui::Inspector;
 use crate::model::approval::Content;
 
+/// 由上往下不重疊，裡面的東西不超出側欄
+fn cards_fit(cards: &[ElementHandle], edge: f32) {
+    let mut below = 0.0;
+    for card in cards {
+        let (top, height) = (card.absolute_position().y, card.size().height);
+        assert!(top >= below, "a card starts at {top}, above the end of the one before it ({below})");
+        below = top + height;
+        let buttons = card.query_descendants().match_inherits("ActionButton").find_all();
+        assert!(!buttons.is_empty());
+        let mut last = top;
+        for one in card.query_descendants().match_inherits("Check").find_all() {
+            let (start, size) = (one.absolute_position(), one.size());
+            assert!(start.y >= last && start.x + size.width <= edge, "{:?} overlaps", one.accessible_label());
+            last = start.y + size.height;
+        }
+        let field = card.query_descendants().match_inherits("TextArea").find_all().remove(0);
+        assert!(field.absolute_position().y >= last && field.size().height >= 50.0);
+        for button in buttons {
+            let end = button.absolute_position().x + button.size().width;
+            let bottom = button.absolute_position().y + button.size().height;
+            assert!(end <= edge && bottom <= below, "{:?} ends at {end}/{edge}", button.accessible_label());
+        }
+    }
+}
+
 #[test]
 fn approval_cards_and_filters_fit_the_narrowest_pane() {
     let window = window();
+    // 高到兩張卡片都放得下，沒畫出來的量不到
+    window.window().set_size(LogicalSize::new(1200.0, 1600.0));
     let root = tempfile::tempdir().unwrap();
     let context = Context::at(root.path());
     let inside = root.path().join("inside");
@@ -25,6 +52,9 @@ fn approval_cards_and_filters_fit_the_narrowest_pane() {
         let wording = Content { title, body, ..Content::default() };
         approval::add(&context, &inside, "acceptance:web", wording, None).unwrap();
     }
+    let options = vec!["很長的選項".repeat(12), "短".to_owned()];
+    let wording = Content { title: "選一個".to_owned(), options, ..Content::default() };
+    approval::add(&context, &inside, "question", wording, None).unwrap();
     let inspector = window.global::<Inspector<'_>>();
     inspector.set_right_open(true);
     inspector.set_right_width(304.0);
@@ -36,25 +66,17 @@ fn approval_cards_and_filters_fit_the_narrowest_pane() {
             Query { directory: Some(root.path().to_path_buf()), action: action.map(str::to_owned), ..Query::default() };
         plugin.call(Method::Tab, &query).unwrap()
     };
-    rows::fill(&inspector, &mut ask(None));
     let pane = ElementHandle::find_by_element_type_name(&window, "ExternalPane").next().unwrap();
     let edge = pane.absolute_position().x + pane.size().width;
-    let cards: Vec<_> = ElementHandle::find_by_element_type_name(&window, "EntryCard").collect();
-    assert_eq!(cards.len(), 2);
-    let mut below = 0.0;
-    for card in &cards {
-        let (top, height) = (card.absolute_position().y, card.size().height);
-        assert!(top >= below, "a card starts at {top}, above the end of the one before it ({below})");
-        below = top + height;
-        let buttons = card.query_descendants().match_inherits("ActionButton").find_all();
-        assert_eq!(buttons.len(), 3);
-        for button in buttons {
-            let end = button.absolute_position().x + button.size().width;
-            let bottom = button.absolute_position().y + button.size().height;
-            assert!(end <= edge && bottom <= below, "{:?} ends at {end}/{edge}", button.accessible_label());
-        }
+    // 清單只畫看得到的，一次看一種
+    for (service, count) in [("acceptance", 2), ("question", 1)] {
+        rows::fill(&inspector, &mut ask(Some(&format!("service:{service}"))));
+        let cards: Vec<_> = ElementHandle::find_by_element_type_name(&window, "EntryCard").collect();
+        assert_eq!(cards.len(), count, "{service}");
+        cards_fit(&cards, edge);
+        ask(Some(&format!("service:{service}")));
     }
-    for service in ["github", "gitlab", "jira", "proposal", "acceptance"] {
+    for service in ["question", "github", "gitlab", "jira", "proposal", "acceptance"] {
         rows::fill(&inspector, &mut ask(Some(&format!("service:{service}"))));
     }
     for group in ["github/pr", "github/issue", "gitlab/mr", "gitlab/issue"] {

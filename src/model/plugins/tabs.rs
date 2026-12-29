@@ -91,7 +91,7 @@ const TODO: Plugin = plugin(
         "crates/features/todo/src/lib.rs",
         "src/actions/todo.rs",
         "src/cli/work/todo.rs",
-        "src/gui/addons/tabs/todo.rs",
+        "src/gui/addons/tabs/todo/mod.rs",
     ],
 );
 
@@ -136,8 +136,10 @@ const APPROVAL: Plugin = plugin(
     &[
         "src/model/approval/mod.rs",
         "src/model/approval/kind.rs",
+        "src/model/approval/reply.rs",
         "src/actions/approval/mod.rs",
         "src/actions/approval/check.rs",
+        "src/actions/approval/reply.rs",
         "src/actions/approval/send.rs",
         "src/cli/work/approval.rs",
         "src/gui/addons/tabs/approval/mod.rs",

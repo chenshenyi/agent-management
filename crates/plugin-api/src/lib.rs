@@ -204,6 +204,12 @@ pub struct TabRow {
     /// 卡片上自己一列的按鈕（在圖下面），跟決定用的按鈕分開。同 `images`，只有內建的分頁能給
     #[serde(skip)]
     pub aside: Vec<Action>,
+    /// 卡片上可以勾的選項，一個一列（`switch` 是只能選一個的，畫成圓的）；按了送 `<id>`。同 `images`，只有內建的分頁能給
+    #[serde(skip)]
+    pub choices: Vec<Action>,
+    /// 卡片上的輸入框，打字送 `set:<id>`。同 `images`，只有內建的分頁能給
+    #[serde(skip)]
+    pub field: Option<Field>,
     /// 左上角的分類
     pub label: String,
     /// 標題下面的細節

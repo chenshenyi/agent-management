@@ -67,7 +67,12 @@ const fn group(id: &'static str, label: &'static str, kinds: &'static [Kind]) ->
     Group { id, label: fixed(label), kinds }
 }
 
-pub static SERVICES: [Service; 6] = [
+pub static SERVICES: [Service; 7] = [
+    Service {
+        id: "question",
+        label: msg("Question"),
+        groups: &[group("", "", &[kind("ask", msg("Question"), &[Need::Title])])],
+    },
     Service {
         id: "github",
         label: fixed("GitHub"),
@@ -180,6 +185,15 @@ pub static SERVICES: [Service; 6] = [
 /// `github:pr` 這樣的全名
 pub fn find(name: &str) -> Option<(&'static Service, &'static Kind)> {
     place(name).map(|(service, _, kind)| (service, kind))
+}
+
+/// 只有一種的服務可以只寫服務的名稱：`question` 是 `question:ask`
+pub fn full_name(name: &str) -> String {
+    let service = SERVICES.iter().find(|one| one.id == name);
+    match service.map(|one| one.kinds().map(|(_, kind)| kind.id).collect::<Vec<_>>()).as_deref() {
+        Some([only]) => format!("{name}:{only}"),
+        _ => name.to_owned(),
+    }
 }
 
 /// 全名在哪個服務的哪一組

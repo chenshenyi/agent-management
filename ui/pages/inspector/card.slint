@@ -2,7 +2,9 @@
 
 import { Inspector, ExternalRow } from "state.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle, Spinner } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, Icon, Spinner } from "../../controls/button.slint";
+import { Check } from "../../controls/check.slint";
+import { TextArea } from "../../controls/field.slint";
 import { Card } from "../../controls/card.slint";
 
 export component EntryCard inherits Rectangle {
@@ -24,11 +26,29 @@ export component EntryCard inherits Rectangle {
                     }
                 }
             }
+            // 有箭頭的卡片，按標題與上面那一行收合
+            if root.entry.expanded >= 0: TouchArea {
+                y: 0px;
+                height: 10px + heading.preferred-height;
+                mouse-cursor: pointer;
+                accessible-role: button;
+                accessible-label: root.entry.text;
+                accessible-expandable: true;
+                accessible-expanded: root.entry.expanded == 1;
+                accessible-action-default => { self.clicked(); }
+                clicked => { Inspector.external-act(root.entry.id, "fold"); }
+            }
             VerticalLayout {
                 padding: 10px;
                 spacing: 6px;
-                HorizontalLayout {
+                heading := HorizontalLayout {
                     spacing: Theme.space-s;
+                    if root.entry.expanded >= 0: Icon {
+                        icon: root.entry.expanded == 1 ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
+                        tint: Theme.tertiary;
+                        size: 11px;
+                        y: (parent.height - self.height) / 2;
+                    }
                     Text {
                         text: root.entry.label;
                         color: Theme.secondary;
@@ -111,6 +131,22 @@ export component EntryCard inherits Rectangle {
                             clicked => { Inspector.external-act(root.entry.id, "image:" + index); }
                         }
                     }
+                }
+                for choice in root.entry.choices: Check {
+                    min-height: 24px;
+                    text: choice.title;
+                    checked: choice.checked;
+                    round: choice.switch;
+                    toggled => { Inspector.external-act(root.entry.id, choice.id); }
+                }
+                if root.entry.field != "": TextArea {
+                    property <string> owner: root.entry.field;
+                    height: 56px;
+                    placeholder: root.entry.field-hint;
+                    text: root.entry.field-text;
+                    changed-text => { Inspector.external-field(self.owner, self.text, false); }
+                    // 前面的卡片不見了，這一格換成另一張卡片的
+                    changed owner => { self.draft(root.entry.field-text); }
                 }
                 if root.entry.aside.length > 0: HorizontalLayout {
                     alignment: start;

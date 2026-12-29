@@ -2,6 +2,7 @@
 
 mod acceptance;
 mod check;
+mod reply;
 mod send;
 
 use std::fs;
@@ -13,6 +14,7 @@ use uuid::Uuid;
 use super::remote::requested;
 use super::{Context, remark, session};
 use crate::model::approval::kind::{self, Need};
+use crate::model::approval::reply::{Reply, is_question, stays_here};
 use crate::model::approval::{Content, Item, State};
 use crate::model::session::Receiver;
 use crate::model::session::Session;
@@ -22,6 +24,7 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 use check::{check_need, check_text, checked};
+pub use reply::{answer, orphaned};
 
 fn refused<T>(reason: impl Into<String>) -> Outcome<T> {
     Err(Problem::Refused(reason.into()))
@@ -33,7 +36,12 @@ fn key(directory: &Path) -> Outcome<PathBuf> {
 
 /// 分類的全名換成給人看的，例：`GitHub · 開 PR`
 pub fn label(name: &str) -> String {
-    kind::find(name).map_or_else(|| name.to_owned(), |(service, kind)| format!("{} · {}", service.label, kind.label))
+    let Some((service, kind)) = kind::find(name) else { return name.to_owned() };
+    if service.label == kind.label {
+        service.label.tr().to_owned()
+    } else {
+        format!("{} · {}", service.label, kind.label)
+    }
 }
 
 /// 標題與內容之外會影響送出結果的事，一行
@@ -48,6 +56,7 @@ pub fn facts(item: &Item) -> String {
         _ => "",
     };
     let mut parts = Vec::new();
+    parts.extend(one.multi.then(|| tr("Any number can be chosen").to_owned()));
     parts.extend((!one.target.is_empty()).then(|| {
         let real = item.kind == REAL_DEVICE;
         if real { trf!("Open: {how}", how = one.target) } else { format!("{sigil}{}", one.target) }
@@ -71,8 +80,38 @@ pub fn facts(item: &Item) -> String {
     parts.join(" · ")
 }
 
+/// 還沒回答的那一張換成 `item`；已經回答過的不行，拒絕的原因裡帶著回答
+fn replace(old: &mut Item, item: &mut Item) -> Outcome {
+    old.settle(item.created);
+    let service = |kind: &str| kind.split_once(':').map(|(service, _)| service.to_owned());
+    if service(&old.kind) != service(&item.kind) || !stays_here(&old.kind) {
+        return refused(tr("Only a question, acceptance or proposal can be replaced, by one of the same category"));
+    }
+    if !old.state.waiting() {
+        return refused(trf!("{id} was already handled:\n{answer}", id = old.id, answer = reply::summary(old)));
+    }
+    old.state = State::Replaced;
+    old.changed = item.created;
+    old.replaced_by = Some(item.id.clone());
+    item.replaces = Some(old.id.clone());
+    Ok(())
+}
+
 /// 提出一項；`session` 是提出它的 session（不認得的不記）
 pub fn add(context: &Context, directory: &Path, name: &str, wording: Content, session: Option<&str>) -> Outcome<Item> {
+    add_replacing(context, directory, name, wording, session, None)
+}
+
+/// 同 [`add`]；`replaces` 是它取代的那一張
+pub fn add_replacing(
+    context: &Context,
+    directory: &Path,
+    name: &str,
+    wording: Content,
+    session: Option<&str>,
+    replaces: Option<&str>,
+) -> Outcome<Item> {
+    let name = &kind::full_name(name);
     acceptance::require(context, name)?;
     let directory = key(directory)?;
     let wording = checked(&directory, name, wording)?;
@@ -91,6 +130,9 @@ pub fn add(context: &Context, directory: &Path, name: &str, wording: Content, se
     };
     let saved = attach(context, &mut item).and_then(|()| {
         context.approvals.update(|all| {
+            if let Some(old) = replaces {
+                replace(all.find(old)?, &mut item)?;
+            }
             all.items.push(item.clone());
             Ok(())
         })
@@ -139,11 +181,19 @@ fn change(context: &Context, id: &str, apply: impl FnOnce(&mut Item)) -> Outcome
     Ok(saved)
 }
 
-/// 標成送出中；之後一定要接 [`finish`]
+/// 核可：標成送出中；之後一定要接 [`finish`]
 pub fn begin(context: &Context, id: &str) -> Outcome<Item> {
+    if is_question(&get(context, id)?.kind) {
+        return refused(tr("A question needs an answer, not an approval"));
+    }
+    begin_with(context, id, None)
+}
+
+fn begin_with(context: &Context, id: &str, reply: Option<Reply>) -> Outcome<Item> {
     change(context, id, |item| {
         item.state = State::Sending;
         item.note.clear();
+        item.reply = reply;
     })
 }
 
@@ -164,7 +214,7 @@ fn origin(context: &Context, item: &Item) -> Outcome<Option<Session>> {
 /// 照內容送出並記下結果；要一段時間，在背景執行緒叫
 pub fn finish(context: &Context, item: &Item) -> Outcome<Item> {
     let outcome = match item.kind.split_once(':') {
-        Some(("acceptance", _)) => Ok(tr("Accepted").to_owned()),
+        Some(("acceptance" | "question", _)) => reply::tell(context, item),
         Some(("proposal", _)) => hand_over(context, item),
         _ => send::send(item),
     };
@@ -194,14 +244,44 @@ pub fn finish(context: &Context, item: &Item) -> Outcome<Item> {
     Ok(saved)
 }
 
-/// 退回；有寫原因就交給提出它的 session（會讓 agent 接著做）。回傳給使用者看的一句話
-pub fn reject(context: &Context, id: &str, reason: &str) -> Outcome<String> {
+/// 驗收沒通過：沒寫原因也要告訴 agent，它才不會一直等
+fn fail(context: &Context, item: &Item, reason: &str, new_session: bool) -> Outcome<String> {
+    let reason = if reason.is_empty() { tr("(no reason given; ask the user what went wrong)") } else { reason };
+    let text = trf!(
+        "The user tested “{title}” (id {id}) and it did not pass. Reason:\n\n{reason}\n\nFix it, then ask for acceptance again with `--replaces {id}`.",
+        title = item.content.title,
+        id = item.id,
+        reason
+    );
+    match reply::hand(context, item, &text, new_session) {
+        Ok(Some(told)) => Ok(format!("{} · {told}", tr("Sent back"))),
+        Ok(None) => Ok(tr("Sent back. No session is there to take it, so the reason is only kept here").to_owned()),
+        Err(problem) => {
+            // 沒交到就放回清單，使用者可以再按一次
+            context.approvals.update(|all| {
+                let found = all.find(&item.id)?;
+                found.state = State::Pending;
+                found.note = problem.to_string();
+                found.reply = Some(Reply { comment: item.note.clone(), new_session, ..Reply::default() });
+                Ok(())
+            })?;
+            Err(problem)
+        }
+    }
+}
+
+/// 退回；驗收與有寫原因的會交給提出它的 session（會讓 agent 接著做）。`new_session` 只有驗收用得到：
+/// 提出它的 session 不在時新開一個。回傳給使用者看的一句話
+pub fn reject(context: &Context, id: &str, reason: &str, new_session: bool) -> Outcome<String> {
     let reason = reason.trim();
     let item = change(context, id, |item| {
         item.state = State::Rejected;
         reason.clone_into(&mut item.note);
     })?;
     remark::reopen(context, &item.id)?;
+    if is_acceptance(&item.kind) {
+        return fail(context, &item, reason, new_session);
+    }
     if reason.is_empty() {
         return Ok(tr("Sent back").to_owned());
     }

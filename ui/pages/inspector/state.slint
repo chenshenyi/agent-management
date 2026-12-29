@@ -142,6 +142,11 @@ export struct ExternalRow {
     images: [image],
     // 圖下面自己一列的按鈕
     aside: [ExternalAction],
+    // 可以勾的選項，與輸入框（field 是代號，空的沒有）
+    choices: [ExternalAction],
+    field: string,
+    field-hint: string,
+    field-text: string,
     label: string,
     meta: string,
     body: string,

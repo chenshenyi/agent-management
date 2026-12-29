@@ -6,6 +6,7 @@ use super::acceptance::{check_device_target, checked_images};
 use super::refused;
 use crate::actions::worktree::device::card_platform;
 use crate::model::approval::kind::{self, Kind, Need};
+use crate::model::approval::reply::{is_question, stays_here};
 use crate::model::approval::{Content, Verdict};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -14,6 +15,8 @@ use am_git::changes;
 
 /// GitHub 的上限是 65536 個字
 const BODY_LIMIT: usize = 60_000;
+/// 一張提問最多幾個選項
+const OPTION_COUNT: usize = 20;
 
 /// Jira 的專案代號：大寫字母開頭，後面是大寫字母、數字與底線
 fn is_project(text: &str) -> bool {
@@ -121,6 +124,10 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
         comments: if has(Need::Verdict) { content.comments } else { Vec::new() },
         repository: keep(has(Need::Verdict), content.repository),
         images: content.images,
+        multi: content.multi && is_question(name),
+        recommend: content.recommend.filter(|_| is_question(name)),
+        options: if is_question(name) { content.options } else { Vec::new() },
+        links: if stays_here(name) { content.links } else { Vec::new() },
     }
 }
 
@@ -131,6 +138,29 @@ pub fn check_text(content: &Content) -> Outcome {
     let texts = content.comments.iter().map(|one| &one.body).chain([&content.body]);
     if texts.into_iter().any(|text| text.chars().count() > BODY_LIMIT) {
         return refused(trf!("The content is too long, at most {body_limit} characters", body_limit = BODY_LIMIT));
+    }
+    Ok(())
+}
+
+/// 提問的選項與卡片上的連結
+fn check_choices(content: &mut Content) -> Outcome {
+    for option in &mut content.options {
+        *option = option.trim().to_owned();
+        if option.lines().count() != 1 {
+            return refused(tr("Each option has to be a single line of text (--option)"));
+        }
+    }
+    let count = content.options.len();
+    if count > OPTION_COUNT {
+        return refused(trf!("At most {count} options", count = OPTION_COUNT));
+    }
+    if let Some(number) = content.recommend.filter(|number| !(1..=count).contains(number)) {
+        return refused(trf!("There is no option {number}", number));
+    }
+    for link in &content.links {
+        if !["https://", "http://"].iter().any(|scheme| link.url.starts_with(scheme)) {
+            return refused(trf!("“{text}” is not a web address", text = link.url));
+        }
     }
     Ok(())
 }
@@ -154,6 +184,7 @@ pub fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Co
     for need in wanted.needs {
         check_need(directory, name, *need, &mut content)?;
     }
+    check_choices(&mut content)?;
     check_device_target(name, &content.target)?;
     if !content.base.is_empty() && !am_git::valid_name(directory, &content.base) {
         return refused(trf!("“{base}” is not a branch name (--base)", base = content.base));

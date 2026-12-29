@@ -14,8 +14,8 @@ pub(super) enum Form {
         id: String,
         title: String,
         body: String,
-        /// 驗收不會送出任何東西，說法不一樣
-        acceptance: bool,
+        /// 驗收與提問不會送出去，說法不一樣
+        inward: bool,
     },
     Reject {
         id: String,
@@ -48,7 +48,7 @@ impl Form {
                 approval::edit(context, id, Some(title), Some(body))?;
                 Ok(String::new())
             }
-            Self::Reject { id, reason, .. } => approval::reject(context, id, reason),
+            Self::Reject { id, reason, .. } => approval::reject(context, id, reason, false),
             Self::Queue { directory, title, body, how } => {
                 let wording =
                     Content { title: title.clone(), body: body.clone(), target: how.clone(), ..Content::default() };
@@ -65,9 +65,9 @@ impl Form {
             ..Field::text(id, placeholder, value)
         };
         let (heading, submit, fields) = match self {
-            Self::Edit { title, body, acceptance, .. } => (
-                if *acceptance {
-                    tr("Edit the text; it stays on the list until you mark it passed or send it back.")
+            Self::Edit { title, body, inward, .. } => (
+                if *inward {
+                    tr("Edit the text; it stays on the list until you decide.")
                 } else {
                     tr("Edit the text before approving; after saving, it is still sent only when you press Approve.")
                 }

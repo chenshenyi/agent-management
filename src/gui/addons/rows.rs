@@ -43,6 +43,7 @@ fn same_row(old: &ExternalRow, new: &ExternalRow) -> bool {
         && old.spin == new.spin
         && old.tone == new.tone
         && old.expanded == new.expanded
+        && old.leaf == new.leaf
         && old.selected == new.selected
         && old.strong == new.strong
         && old.drag == new.drag
@@ -94,6 +95,10 @@ fn same_card(old: &ExternalRow, new: &ExternalRow) -> bool {
     old.card == new.card
         && same_list(&old.images, &new.images)
         && same_list(&old.aside, &new.aside)
+        && same_list(&old.choices, &new.choices)
+        && old.field == new.field
+        && old.field_hint == new.field_hint
+        && old.field_text == new.field_text
         && old.label == new.label
         && old.meta == new.meta
         && old.body == new.body
@@ -175,7 +180,12 @@ fn picture(thumbnail: &str) -> Image {
 /// 回答裡的列變成畫面的列
 fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
     rows.into_iter()
-        .map(|one| ExternalRow {
+        .map(|one| (one.field.clone().unwrap_or_default(), one))
+        .map(|(field, one)| ExternalRow {
+            field: field.id.into(),
+            field_hint: field.placeholder.into(),
+            field_text: field.value.into(),
+            choices: list(one.choices.into_iter().map(|item| action(item, false)).collect()),
             id: one.id.into(),
             text: one.text.into(),
             detail: one.detail.into(),

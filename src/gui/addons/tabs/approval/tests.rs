@@ -8,7 +8,8 @@ use am_plugin::{Method, Plugin as _, Query, Response};
 use tempfile::TempDir;
 
 use super::Approvals;
-use crate::actions::{Context, approval};
+use crate::actions::{Context, approval, session};
+use crate::model::approval::reply::Link;
 use crate::model::approval::{Content, State};
 
 fn ask(plugin: &mut Approvals, directory: &Path, action: &str, item: &str, input: &str) -> Response {
@@ -54,7 +55,7 @@ fn a_card_shows_what_will_be_sent_and_can_be_approved_once() {
     assert!(row.card && row.label == "Acceptance · Web" && row.text == "看一下登入頁");
     assert!(row.body.ends_with("第 8 行…") && row.more.contains("20 lines"));
     let buttons: Vec<&str> = row.buttons.iter().map(|one| one.title.as_str()).collect();
-    assert_eq!(buttons, ["Passed", "Send back…", "Edit…"]);
+    assert_eq!(buttons, ["Passed", "Send back", "Edit…"]);
     let open = ask(&mut plugin, directory, "", &id, "");
     assert!(open.rows[0].body.contains("第 20 行") && open.rows[0].more == "Show less");
 
@@ -164,18 +165,78 @@ fn a_real_device_test_is_queued_from_the_tab_for_the_folder_it_was_opened_in() {
     assert_eq!((item.kind.as_str(), item.content.target.as_str()), ("acceptance:real-device", "TestFlight 12"));
     let row = ask(&mut plugin, work, "", "", "").rows.remove(0);
     let buttons: Vec<(&str, &str)> = row.buttons.iter().map(|one| (one.id.as_str(), one.title.as_str())).collect();
-    assert_eq!(buttons, [("approve", "Passed"), ("reject", "Send back…"), ("edit", "Edit…")]);
+    assert_eq!(buttons, [("approve", "Passed"), ("reject", "Send back"), ("edit", "Edit…")]);
     assert!(row.aside.is_empty(), "不能有打開模擬器的按鈕");
     assert!(row.meta.contains("TestFlight 12"), "{}", row.meta);
-    assert!(ask(&mut plugin, work, "edit", &item.id, "").lines[0].contains("mark it passed"));
+    assert!(ask(&mut plugin, work, "edit", &item.id, "").lines[0].contains("until you decide"));
     ask(&mut plugin, work, "cancel", "", "");
 
-    assert!(ask(&mut plugin, work, "reject", &item.id, "").lines[0].contains("only kept on the card"));
-    ask(&mut plugin, work, "set:reason", "", "按了沒反應");
-    assert!(ask(&mut plugin, work, "submit-form", "", "").message.contains("No session proposed it"));
+    let comment = format!("set:comment:{}", item.id);
+    assert_eq!(ask(&mut plugin, work, &comment, "", "按了沒反應").rows[0].field.as_ref().unwrap().value, "按了沒反應");
+    assert!(ask(&mut plugin, work, "reject", &item.id, "").message.contains("only kept here"));
+    assert_eq!(approval::get(&context, &item.id).unwrap().note, "按了沒反應");
     // 移除了驗收就不能排
     let mut without = context;
     without.config.plugins.disabled.push("acceptance".to_owned());
     let shown = ask(&mut Approvals::new(without), work, "", "", "");
     assert!(shown.footer.iter().all(|one| one.id != "queue"));
+}
+
+#[test]
+fn a_question_is_answered_on_its_card() {
+    let (_root, context, directories) = setup(&["work"]);
+    let directory = &directories[0];
+    let wording = Content {
+        title: "放哪裡？".to_owned(),
+        options: ["Redis", "記憶體"].map(str::to_owned).to_vec(),
+        recommend: Some(1),
+        links: vec![Link::parse("MR 1=https://a.b/1")],
+        ..Content::default()
+    };
+    let id = approval::add(&context, directory, "question", wording, None).unwrap().id;
+    let mut plugin = Approvals::new(context.clone());
+    let marks =
+        |shown: &Response| shown.rows[0].choices.iter().map(|one| (one.title.clone(), one.checked)).collect::<Vec<_>>();
+    let shown = ask(&mut plugin, directory, "", "", "");
+    let (row, start) = (&shown.rows[0], "Start a new session to continue".to_owned());
+    assert_eq!((row.label.as_str(), row.aside[0].title.as_str()), ("Question", "MR 1"));
+    assert_eq!(marks(&shown), [("Redis (recommended)".into(), false), ("記憶體".into(), false), (start, false)]);
+    assert!(ask(&mut plugin, directory, "answer", &id, "").message.contains("Choose an option"));
+    ask(&mut plugin, directory, "pick:1", &id, "");
+    // 只能選一個：換成後來選的
+    let chosen = ask(&mut plugin, directory, "pick:2", &id, "");
+    assert_eq!(marks(&chosen).iter().map(|one| one.1).collect::<Vec<_>>(), [false, true, false]);
+    ask(&mut plugin, directory, &format!("set:comment:{id}"), "", "先這樣");
+    // 收起來只剩標題，打開後回答還在
+    let folded = ask(&mut plugin, directory, "fold", &id, "");
+    assert!(folded.rows[0].choices.is_empty() && folded.rows[0].buttons.is_empty() && folded.rows[0].card);
+    ask(&mut plugin, directory, "fold", &id, "");
+    ask(&mut plugin, directory, "answer", &id, "");
+    while ask(&mut plugin, directory, "", "", "").pending {
+        thread::sleep(Duration::from_millis(5));
+    }
+    let reply = approval::get(&context, &id).unwrap().reply.unwrap();
+    assert_eq!((reply.picks, reply.comment.as_str()), (vec![2], "先這樣"));
+    let handled = ask(&mut plugin, directory, "state:handled", "", "");
+    assert!(handled.rows[0].status.ends_with("✓ 記憶體\n先這樣"), "{}", handled.rows[0].status);
+}
+
+#[test]
+fn cards_are_grouped_under_the_session_that_proposed_them() {
+    let (root, context, directories) = setup(&["work/a", "work/b"]);
+    let work = root.path().join("work");
+    let session = session::create(&context, &directories[0], "修登入", "").unwrap();
+    let wording = |title: &str| Content { title: title.to_owned(), body: "x".to_owned(), ..Content::default() };
+    for title in ["甲", "乙"] {
+        approval::add(&context, &directories[0], "proposal:plan", wording(title), Some(&session.id)).unwrap();
+    }
+    propose(&context, &directories[1], "proposal:plan", "丙", "x");
+    let mut plugin = Approvals::new(context);
+    let shape = |shown: &Response| shown.rows.iter().map(|one| (one.depth, one.text.clone())).collect::<Vec<_>>();
+    let tree = |rows: &[(u32, &str)]| rows.iter().map(|(depth, text)| (*depth, (*text).to_owned())).collect::<Vec<_>>();
+    let shown = ask(&mut plugin, &work, "", "", "");
+    assert_eq!(shape(&shown), tree(&[(0, "a"), (1, "修登入"), (2, "乙"), (2, "甲"), (0, "b"), (1, "丙")]));
+    let folded = ask(&mut plugin, &work, "", &shown.rows[1].id, "");
+    assert_eq!(shape(&folded), tree(&[(0, "a"), (1, "修登入"), (0, "b"), (1, "丙")]));
+    assert_eq!(folded.rows[1].detail, "2");
 }

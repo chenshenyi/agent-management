@@ -4,7 +4,7 @@ use am_core::locale::{Msg, msg};
 
 pub(super) const APPROVAL_SKILL: Msg = msg(r"---
 name: approval
-description: Hand anything that goes out or is hard to take back to the user for approval first: pushing branches, opening PRs/MRs, leaving review or ordinary comments, approving, merging, closing, opening issues, publishing releases, creating, commenting on or moving Jira issues, and proposing features or plans. Unless the user clearly told you to do it directly, use this instead of running git push, gh, glab or acli yourself.
+description: Hand anything that goes out or is hard to take back to the user for approval first: pushing branches, opening PRs/MRs, leaving review or ordinary comments, approving, merging, closing, opening issues, publishing releases, creating, commenting on or moving Jira issues, and proposing features or plans. Also use it to ask the user a question with options when you need a decision. Unless the user clearly told you to do it directly, use this instead of running git push, gh, glab or acli yourself.
 ---
 
 # Approvals
@@ -31,6 +31,12 @@ What you propose becomes a card on the Approvals tab in Agent Management. Once t
 - `jira:issue`: `--project <key> --type <type> --title --body`; `jira:comment`: `--target <issue key> --body`; `jira:transition`: `--target <issue key> --status <status>`
 - `proposal:feature|improvement|plan`: ask whether something should be done. Once approved, it is handed to you to start on
 
+## Asking for a decision
+
+- `{CLI} approval add question --title 'question' --body 'background' --option 'first' --option 'second' --recommend 1`; add `--multi` when several can be chosen, and `--link 'text=https://…'` for pages the user should look at
+- End your turn after asking. The answer arrives as your next message, with what was chosen and any comment; a comment may overrule the options.
+- When the question changed, ask again with `--replaces <old id>`. If the old one was already answered, the command fails and prints that answer; go on with it.
+
 ## Rules
 
 - Run `list` before proposing, and do not propose the same thing twice. One thing per card.
@@ -55,6 +61,7 @@ An acceptance request becomes a card on the Approvals tab in Agent Management. T
 
 - Ask: `{CLI} approval add acceptance:android|ios|web|desktop|other --title 'title' --body 'how to open it, which steps to follow and what to expect'`; add `--attach <path>` for each screenshot (PNG or JPEG)
 - On a real device (the user's own phone): `{CLI} approval add acceptance:real-device --title 'title' --body 'what to try and what to expect' --target 'how to open it on the phone'`. The card records the folder you run it in
+- Pages the user should look at, such as the MR or a test build: `--link 'text=https://…'` (repeatable)
 - See what was asked: `{CLI} approval list --kind acceptance` (add `--all` to include handled ones), `{CLI} approval show <id>`
 
 ## Rules
@@ -62,7 +69,7 @@ An acceptance request becomes a card on the Approvals tab in Agent Management. T
 - Run `list` before asking, and do not ask for the same thing twice. One thing per card.
 - Leave passwords, keys, personal data and local paths out of the text and the screenshots.
 - Never install anything on a real device, and never say something was tested on one. Queue it and wait for the result.
-- Do not mark cards passed or send them back for the user. When one is sent back you are told why; fix it and ask again with a new card.
+- Do not mark cards passed or send them back for the user. End your turn after asking; the result arrives as your next message. When it passed, continue with what comes next. When it did not, fix it and ask again with `--replaces <old id>`.
 - Say in your last reply what you asked and that it is waiting for the user.
 ");
 

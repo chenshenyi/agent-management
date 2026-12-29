@@ -4,9 +4,11 @@ use std::process::Command;
 
 use tempfile::TempDir;
 
-use super::{add, begin, clear, edit, facts, finish, get, list, reject, remove};
+use super::{add, add_replacing, answer, begin, clear, edit, facts, finish, get, list, reject, remove};
 use crate::actions::{Context, session};
+use crate::model::approval::reply::{Link, Reply};
 use crate::model::approval::{Content, Item, State};
+use crate::model::session::Mode;
 
 fn git(directory: &Path, arguments: &[&str]) {
     let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
@@ -68,7 +70,7 @@ fn a_push_sends_the_commit_that_was_shown_once() {
     git(&directory, &["commit", "-q", "--allow-empty", "-m", "later"]);
 
     let started = begin(&context, item.id.get(..4).unwrap()).unwrap();
-    for again in [begin(&context, &item.id).err(), reject(&context, &item.id, "").err()] {
+    for again in [begin(&context, &item.id).err(), reject(&context, &item.id, "", false).err()] {
         assert!(again.unwrap().to_string().contains("Sending"));
     }
     assert!(remove(&context, &item.id).is_err() && edit(&context, &item.id, Some("x"), None).is_err());
@@ -107,13 +109,13 @@ fn items_are_seen_from_every_folder_above_and_from_the_main_repository() {
 fn the_user_can_reword_an_item_and_send_it_back() {
     let (_root, context, directory) = project();
     let origin = session::create(&context, &directory, "提案的", "").unwrap();
-    let item = add(&context, &directory, "acceptance:ios", written("a", "b"), Some(&origin.id)).unwrap();
+    let item = add(&context, &directory, "proposal:plan", written("a", "b"), Some(&origin.id)).unwrap();
     assert_eq!(item.session, Some(origin.id));
     assert!(edit(&context, &item.id, None, Some(" ")).is_err(), "內容是必要的");
     let changed = edit(&context, &item.id, Some(" c "), None).unwrap();
     assert_eq!((changed.content.title.as_str(), changed.content.body.as_str()), ("c", "b"));
     // 沒寫原因不叫醒 agent
-    assert_eq!(reject(&context, &item.id, " ").unwrap(), "Sent back");
+    assert_eq!(reject(&context, &item.id, " ", false).unwrap(), "Sent back");
     let Item { state, .. } = get(&context, &item.id).unwrap();
     assert_eq!(state, State::Rejected);
 
@@ -122,6 +124,84 @@ fn the_user_can_reword_an_item_and_send_it_back() {
     let done = finish(&context, &begin(&context, &accepted.id).unwrap()).unwrap();
     assert_eq!((done.state, done.note.as_str()), (State::Done, "Accepted"));
     let gone = add(&context, &directory, "proposal:plan", written("a", "b"), None).unwrap();
-    assert!(reject(&context, &gone.id, "先不要").unwrap().contains("No session proposed it"));
+    assert!(reject(&context, &gone.id, "先不要", false).unwrap().contains("No session proposed it"));
     assert_eq!(get(&context, &gone.id).unwrap().note, "先不要");
+}
+
+fn asked(multi: bool) -> Content {
+    let options = ["Redis", "記憶體"].map(str::to_owned).to_vec();
+    Content { options, multi, recommend: Some(2), ..written("放哪裡？", "") }
+}
+
+fn picked(picks: &[usize], comment: &str) -> Reply {
+    Reply { picks: picks.to_vec(), comment: comment.to_owned(), new_session: false }
+}
+
+#[test]
+fn a_question_takes_only_answers_that_make_sense() {
+    let (_root, context, directory) = project();
+    let link = |url: &str| Content { links: vec![Link::parse(url)], ..asked(false) };
+    for (content, reason) in [
+        (Content { recommend: Some(3), ..asked(false) }, "no option 3"),
+        (Content { options: vec![" ".to_owned()], ..asked(false) }, "single line"),
+        (link("file:///etc"), "not a web address"),
+    ] {
+        let refused = add(&context, &directory, "question", content, None).unwrap_err().to_string();
+        assert!(refused.contains(reason), "{refused}");
+    }
+    let one = add(&context, &directory, "question", asked(false), None).unwrap();
+    assert_eq!(one.kind, "question:ask");
+    assert!(begin(&context, &one.id).unwrap_err().to_string().contains("needs an answer"));
+    for (reply, reason) in [
+        (picked(&[3], ""), "no option 3"),
+        (picked(&[0], ""), "no option 0"),
+        (picked(&[1, 2], ""), "Only one"),
+        (picked(&[], " "), "Choose an option"),
+    ] {
+        let refused = answer(&context, &one.id, reply).unwrap_err().to_string();
+        assert!(refused.contains(reason), "{refused}");
+    }
+    // 沒有 session 接：答案留在卡片上
+    let done = finish(&context, &answer(&context, &one.id, picked(&[], "都不要")).unwrap()).unwrap();
+    assert_eq!((done.state, done.reply.unwrap().comment.as_str()), (State::Done, "都不要"));
+    assert!(done.note.contains("only kept here"), "{}", done.note);
+    let many = add(&context, &directory, "question", asked(true), None).unwrap();
+    assert!(answer(&context, &many.id, picked(&[], "")).is_ok(), "可以選好幾個時，都不選也是答案");
+    let push = add(&context, &directory, "git:push", asked(true), None).unwrap();
+    assert_eq!(push.content.options, Vec::<String>::new());
+    assert!(answer(&context, &push.id, picked(&[], "x")).is_err());
+}
+
+#[test]
+fn a_new_card_replaces_one_that_is_still_waiting() {
+    let (_root, context, directory) = project();
+    let first = add(&context, &directory, "question", asked(false), None).unwrap();
+    let again = |kind: &str, old: &str| add_replacing(&context, &directory, kind, written("新", "b"), None, Some(old));
+    assert!(again("acceptance:web", &first.id).is_err(), "不同類的不能取代");
+    let second = again("question", &first.id).unwrap();
+    assert_eq!(second.replaces.as_ref(), Some(&first.id));
+    let old = get(&context, &first.id).unwrap();
+    assert_eq!((old.state, old.replaced_by.as_ref()), (State::Replaced, Some(&second.id)));
+    finish(&context, &answer(&context, &second.id, picked(&[], "用舊的")).unwrap()).unwrap();
+    let refused = again("question", &second.id).unwrap_err().to_string();
+    assert!(refused.contains("already handled") && refused.contains("用舊的"), "{refused}");
+    assert_eq!(list(&context, None).unwrap().len(), 2, "被拒絕的沒有留下新卡");
+}
+
+/// 對方正在終端機裡：答案與原因都留著，之後可以再送
+#[test]
+fn a_reply_that_could_not_be_delivered_can_be_sent_again() {
+    let (_root, context, directory) = project();
+    let trusted = serde_json::json!({"projects": {&*directory.to_string_lossy(): {"hasTrustDialogAccepted": true}}});
+    fs::create_dir_all(&context.local.home).unwrap();
+    fs::write(context.local.home.join(".claude.json"), trusted.to_string()).unwrap();
+    let origin = session::create(&context, &directory, "t", "").unwrap();
+    let _lease = context.store.acquire(&origin.id, Mode::Terminal).unwrap();
+    let question = add(&context, &directory, "question", asked(false), Some(&origin.id)).unwrap();
+    let failed = finish(&context, &answer(&context, &question.id, picked(&[2], "先這樣")).unwrap()).unwrap();
+    assert_eq!((failed.state, failed.reply), (State::Failed, Some(picked(&[2], "先這樣"))));
+    let test = add(&context, &directory, "acceptance:web", written("a", "b"), Some(&origin.id)).unwrap();
+    assert!(reject(&context, &test.id, "壞了", false).unwrap_err().to_string().contains("in use"));
+    let kept = get(&context, &test.id).unwrap();
+    assert_eq!((kept.state, kept.reply.unwrap().comment.as_str()), (State::Pending, "壞了"));
 }

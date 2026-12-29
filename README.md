@@ -88,13 +88,14 @@ agent 要執行沒放行的指令時會停下來，列出完整內容，等你�
 
 ### 送出去之前先核可
 
-開 PR、留 review、推送、開 Jira 單、驗收：agent 先提出來，一件一張卡片，你看過、改過才送。
+開 PR、留 review、推送、開 Jira 單：agent 先提出來，一件一張卡片，你看過、改過才送。
+agent 的提問與驗收也在卡片上直接回答，結果送回那段對話。
 
 [說明 →](docs/guide/approvals.md)
 
 </td>
 <td width="50%">
-  <a href="docs/guide/approvals.md"><img src="docs/images/approvals.png" alt="核可分頁的三張卡片：review 留言、網頁驗收與開 PR" width="100%" /></a>
+  <a href="docs/guide/approvals.md"><img src="docs/images/approvals.png" alt="核可分頁照資料夾與 session 分層，一張網頁驗收、一張附選項的提問，都能直接在卡片上回答" width="100%" /></a>
 </td>
 </tr>
 <tr>
@@ -195,9 +196,9 @@ GitHub 的 MR 可以直接在 App 裡 [review](docs/guide/review.md#review-一�
 - **[逐行留意見](docs/guide/review.md#逐行留意見)**：看 diff 時點行號寫意見，看完一次交給 agent，或當成 PR 的 review 留言。
 - **[讓 AI review](docs/guide/review.md#讓-ai-review)**：請 claude 在改動或 MR 裡找錯誤、安全問題或可以整理的地方，你挑要的再送出去。
 - **[待處理與通知](docs/guide/attention.md)**：等你回答的、失敗的、做完還沒看的、要核可的、GitHub 上請你 review 的集中一處；你在用別的 App 時跳 macOS 通知。
-- **[驗收](docs/guide/approvals.md#驗收)**：agent 附截圖請你試，也能把要在實機上試的排進同一份清單；你標通過，或寫原因退回。
+- **[驗收](docs/guide/approvals.md#驗收)**：agent 附截圖請你試，也能把要在實機上試的排進同一份清單；你標通過，或寫原因退回，agent 接著做。
 - **[模擬器](docs/guide/workspaces.md#模擬器)**：iOS、Android 專案每個 worktree 一台，agent 在上面安裝、截圖（還沒有在真的 Xcode 與 Android SDK 上測過）。
-- **[待辦](docs/guide/tasks.md#待辦)**：每個資料夾一份，agent 會把之後要處理的事自己記進來。
+- **[待辦](docs/guide/tasks.md#待辦)**：每個資料夾一份，選上層時列成一棵樹；agent 會把之後要處理的事自己記進來。
 - **[引用到對話](docs/guide/sessions.md#送出訊息)**：在檔案或 diff 裡反白，帶著 `檔名:行號` 送給 agent。
 - **[搜尋與取代](docs/guide/review.md#搜尋與取代)**：支援 regex 與 VS Code 的 `$1` 寫法，改之前先預覽。
 - **[背景任務](docs/guide/sessions.md#背景任務)**：agent 丟到背景的指令與 subagent 在做什麼、跑多久，點開看輸出或回覆。

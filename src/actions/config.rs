@@ -69,11 +69,15 @@ fn main_of_worktree(top: &Path) -> Option<PathBuf> {
     fs::canonicalize(common.parent()?).ok()
 }
 
+/// `directory` 在放在別處的 worktree 裡時，主要 checkout 的位置。只讀檔
+pub(super) fn main_checkout(directory: &Path) -> Option<PathBuf> {
+    directory.ancestors().find(|one| one.join(".git").exists()).and_then(main_of_worktree)
+}
+
 /// 由外到內要看哪些資料夾。linked worktree 放在 repo 外面，走主要 checkout 的層級，最後才是它自己
 pub(super) fn chain(directory: &Path) -> Vec<PathBuf> {
     let directory = fs::canonicalize(directory).unwrap_or_else(|_| directory.to_path_buf());
-    let top = directory.ancestors().find(|one| one.join(".git").exists());
-    let base = top.and_then(main_of_worktree).unwrap_or_else(|| directory.clone());
+    let base = main_checkout(&directory).unwrap_or_else(|| directory.clone());
     let mut chain: Vec<PathBuf> = base.ancestors().map(Path::to_path_buf).collect();
     chain.reverse();
     if !chain.contains(&directory) {

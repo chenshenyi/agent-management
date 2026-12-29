@@ -218,7 +218,7 @@ pub fn steps(item: &Item) -> Outcome<Vec<Step>> {
         "gitlab" => gitlab(&item.directory, kind, &item.content),
         "jira" => jira(&item.directory, kind, &item.content),
         "git" if kind == "push" => Some(vec![push(&item.directory, &item.content)]),
-        "acceptance" | "proposal" => Some(Vec::new()),
+        "acceptance" | "proposal" | "question" => Some(Vec::new()),
         _ => None,
     };
     found.ok_or_else(|| Problem::Refused(trf!("This version does not send “{kind}”", kind = item.kind)))
@@ -282,7 +282,7 @@ mod tests {
             for (_, kind) in service.kinds() {
                 let name = format!("{}:{}", service.id, kind.id);
                 let made = steps(&item(&name)).unwrap();
-                assert_eq!(made.is_empty(), ["acceptance", "proposal"].contains(&service.id), "{name}");
+                assert_eq!(made.is_empty(), ["acceptance", "proposal", "question"].contains(&service.id), "{name}");
                 for one in &made {
                     let all = arguments(one);
                     assert!(!all.iter().any(|text| text == "--web $(x)" || text == "--title; rm"), "{name}: {all:?}");

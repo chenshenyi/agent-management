@@ -14,6 +14,7 @@ use crate::actions::{Context, approval, inspect};
 use crate::cli::folder;
 use crate::cli::output::Output;
 use crate::model::approval::kind::{SERVICES, covers};
+use crate::model::approval::reply::{Link, Reply};
 use crate::model::approval::{Content, Item, State, Verdict};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -69,6 +70,21 @@ pub struct Given {
     /// Image to show on an `acceptance:*` card, such as a screenshot (repeatable, PNG or JPEG)
     #[arg(long)]
     attach: Vec<PathBuf>,
+    /// One choice of a `question` (repeatable)
+    #[arg(long)]
+    option: Vec<String>,
+    /// Any number can be chosen
+    #[arg(long)]
+    multi: bool,
+    /// Number of the option you recommend, counting from 1
+    #[arg(long)]
+    recommend: Option<usize>,
+    /// Web page to open from a question, acceptance or proposal: `text=https://…` (repeatable)
+    #[arg(long)]
+    link: Vec<String>,
+    /// Item that this one replaces; refused, with the answer, when it was already handled
+    #[arg(long)]
+    replaces: Option<String>,
     /// The current folder when omitted
     #[arg(long)]
     dir: Option<PathBuf>,
@@ -102,12 +118,35 @@ pub enum Approval {
     /// Propose an item and wait for approval
     Add(Box<Given>),
     /// Approve and send (agents cannot use this)
-    Approve { id: String },
+    Approve {
+        id: String,
+        /// For an acceptance: passed on to the session that asked
+        #[arg(long, default_value = "")]
+        comment: String,
+        /// Start a session to continue when the one that asked is gone
+        #[arg(long)]
+        new_session: bool,
+    },
+    /// Answer a question; the session that asked continues with it (agents cannot use this)
+    Answer {
+        id: String,
+        /// Number of the chosen option, counting from 1 (repeatable)
+        #[arg(long)]
+        pick: Vec<usize>,
+        #[arg(long, default_value = "")]
+        comment: String,
+        /// Start a session to continue when the one that asked is gone
+        #[arg(long)]
+        new_session: bool,
+    },
     /// Reject; a reason is passed on to the session that proposed it (agents cannot use this)
     Reject {
         id: String,
         #[arg(long, default_value = "")]
         reason: String,
+        /// Start a session to continue when the one that asked is gone
+        #[arg(long)]
+        new_session: bool,
     },
     /// Change the title or contents before approving (agents cannot use this)
     Edit {
@@ -166,6 +205,13 @@ fn heading(item: &Item) -> String {
 fn shown(context: &Context, item: &Item) -> Vec<String> {
     let mut lines = vec![heading(item), item.directory.display().to_string()];
     lines.extend([&item.note, &item.url].into_iter().filter(|one| !one.is_empty()).cloned());
+    let picks = item.reply.as_ref().map_or(&[][..], |reply| &reply.picks);
+    lines.extend((1..).zip(&item.content.options).map(|(number, option)| {
+        let mark = if picks.contains(&number) { "x" } else { " " };
+        format!("{number}. [{mark}] {option}")
+    }));
+    lines.extend(item.reply.iter().map(|reply| reply.comment.clone()).filter(|one| !one.is_empty()));
+    lines.extend(item.content.links.iter().map(|link| format!("{}  {}", link.label, link.url)));
     lines.extend(item.content.whole().lines().map(str::to_owned));
     lines.extend(context.approvals.images(item).iter().map(|one| one.display().to_string()));
     lines
@@ -191,7 +237,12 @@ fn kinds(context: &Context, output: Output) {
 }
 
 fn approve(context: &Context, output: Output, id: &str) -> Outcome {
-    let item = approval::finish(context, &approval::begin(context, id)?)?;
+    settle(context, output, &approval::begin(context, id)?)
+}
+
+/// 送出並印出結果
+fn settle(context: &Context, output: Output, started: &Item) -> Outcome {
+    let item = approval::finish(context, started)?;
     if item.state != State::Done {
         return Err(Problem::Fatal(item.note));
     }
@@ -215,6 +266,34 @@ fn image(context: &Context, output: Output, id: &str, number: Option<usize>, ope
     Ok(())
 }
 
+fn add(context: &Context, given: Given) -> Outcome<Item> {
+    let wording = Content {
+        body: body(&given.body, given.body_file.as_deref())?,
+        title: given.title,
+        target: given.target,
+        branch: given.branch,
+        base: given.base,
+        commit: given.commit,
+        project: given.project,
+        issue_type: given.issue_type,
+        status: given.status,
+        file: given.file,
+        line: given.line,
+        draft: given.draft,
+        squash: given.squash,
+        verdict: given.verdict,
+        options: given.option,
+        multi: given.multi,
+        recommend: given.recommend,
+        links: given.link.iter().map(|one| Link::parse(one)).collect(),
+        images: given.attach.iter().map(|one| one.to_string_lossy().into_owned()).collect(),
+        ..Content::default()
+    };
+    let session = env::var(SESSION_ENV).ok();
+    let (directory, replaces) = (folder(given.dir)?, given.replaces.as_deref());
+    approval::add_replacing(context, &directory, &given.kind, wording, session.as_deref(), replaces)
+}
+
 pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
     let emit = |item: &Item| output.emit(&value(context, item), &[heading(item)]);
     match action {
@@ -231,35 +310,25 @@ pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
             output.emit(&value(context, &item), &shown(context, &item));
         }
         Approval::Image { id, number, open } => image(context, output, &id, number, open)?,
-        Approval::Add(given) => {
-            let wording = Content {
-                body: body(&given.body, given.body_file.as_deref())?,
-                title: given.title,
-                target: given.target,
-                branch: given.branch,
-                base: given.base,
-                commit: given.commit,
-                project: given.project,
-                issue_type: given.issue_type,
-                status: given.status,
-                file: given.file,
-                line: given.line,
-                draft: given.draft,
-                squash: given.squash,
-                verdict: given.verdict,
-                images: given.attach.iter().map(|one| one.to_string_lossy().into_owned()).collect(),
-                ..Content::default()
-            };
-            let session = env::var(SESSION_ENV).ok();
-            emit(&approval::add(context, &folder(given.dir)?, &given.kind, wording, session.as_deref())?);
-        }
-        Approval::Approve { id } => {
+        Approval::Add(given) => emit(&add(context, *given)?),
+        Approval::Approve { id, comment, new_session } => {
             only_user()?;
-            approve(context, output, &id)?;
+            if comment.is_empty() && !new_session {
+                return approve(context, output, &id);
+            }
+            settle(
+                context,
+                output,
+                &approval::answer(context, &id, Reply { comment, new_session, ..Reply::default() })?,
+            )?;
         }
-        Approval::Reject { id, reason } => {
+        Approval::Answer { id, pick, comment, new_session } => {
             only_user()?;
-            let message = approval::reject(context, &id, &reason)?;
+            settle(context, output, &approval::answer(context, &id, Reply { picks: pick, comment, new_session })?)?;
+        }
+        Approval::Reject { id, reason, new_session } => {
+            only_user()?;
+            let message = approval::reject(context, &id, &reason, new_session)?;
             output.emit(&json!({ "message": message }), &[message]);
         }
         Approval::Edit { id, title, body } => {

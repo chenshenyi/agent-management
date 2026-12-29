@@ -1,6 +1,7 @@
 //! 等使用者核可的項目，存在 `approvals.json`（XDG data）。
 
 pub mod kind;
+pub mod reply;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -14,11 +15,12 @@ use am_core::id::unique;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
+use reply::{Link, Reply};
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 3;
-/// 處理過的最多留幾個，舊的先丟
-const KEPT: usize = 200;
+const VERSION: u32 = 4;
+/// 處理過的最多留幾個，舊的先丟。每天幾十張提問時也留得住一個月
+const KEPT: usize = 2000;
 /// 送出最久花多久（秒）；超過還沒有結果代表送的那個行程已經不在了
 pub const SENDING_LIMIT: i64 = 900;
 
@@ -33,6 +35,8 @@ pub enum State {
     /// 送出失敗，可以再核可一次
     Failed,
     Rejected,
+    /// 還沒回答就被新的一張取代
+    Replaced,
 }
 
 impl State {
@@ -43,6 +47,7 @@ impl State {
             Self::Done => tr("Completed"),
             Self::Failed => tr("Not sent"),
             Self::Rejected => tr("Sent back"),
+            Self::Replaced => tr("Replaced"),
         }
     }
 
@@ -52,7 +57,7 @@ impl State {
     }
 
     pub const fn handled(self) -> bool {
-        matches!(self, Self::Done | Self::Rejected)
+        matches!(self, Self::Done | Self::Rejected | Self::Replaced)
     }
 }
 
@@ -152,6 +157,15 @@ pub struct Content {
     /// 驗收卡片附的圖片。存檔裡是 [`ApprovalFile::image_folder`] 底下的檔名；提出時是要複製進來的檔案
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<String>,
+    /// 提問的選項、可不可以選好幾個，與建議第幾個（從 1 起算）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub multi: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recommend: Option<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<Link>,
 }
 
 impl Content {
@@ -194,6 +208,14 @@ pub struct Item {
     /// 送出之後的網址
     #[serde(skip_serializing_if = "String::is_empty")]
     pub url: String,
+    /// 使用者對提問、驗收的回答
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply: Option<Reply>,
+    /// 它取代了哪一張、被哪一張取代
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replaced_by: Option<String>,
 }
 
 impl Item {
@@ -338,10 +360,10 @@ mod tests {
         let item = |id: usize, state| Item { id: id.to_string(), state, ..Item::default() };
         let mut all = Approvals::default();
         all.items.push(item(0, State::Pending));
-        all.items.extend((1..=202).map(|id| item(id, State::Done)));
+        all.items.extend((1..=super::KEPT + 2).map(|id| item(id, State::Done)));
         all.trim();
         let ids: Vec<&str> = all.items.iter().take(3).map(|kept| kept.id.as_str()).collect();
-        assert_eq!((all.items.len(), ids), (201, vec!["0", "3", "4"]));
+        assert_eq!((all.items.len(), ids), (super::KEPT + 1, vec!["0", "3", "4"]));
     }
 
     #[test]

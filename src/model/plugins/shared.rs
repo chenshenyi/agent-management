@@ -88,6 +88,7 @@ pub const CORE: &[&str] = &[
     "src/gui/addons/tabs/places.rs",
     "src/gui/addons/tabs/progress.rs",
     "src/gui/addons/tabs/stored.rs",
+    "src/gui/addons/tabs/tree.rs",
     "src/gui/chrome.rs",
     "src/gui/dialogs/choose.rs",
     "src/gui/dialogs/conversation/mod.rs",

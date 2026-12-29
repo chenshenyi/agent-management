@@ -17,6 +17,7 @@ mod review;
 pub mod search;
 mod stored;
 pub mod todo;
+mod tree;
 
 use std::path::PathBuf;
 

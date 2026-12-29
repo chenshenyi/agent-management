@@ -87,14 +87,14 @@
 
 ## todos.json
 
-`data` 底下的 `todos.json`（版本 2；版本 1 的檔案照常讀，缺的欄位用預設），讀寫時持有 `state` 底下的 `todos.lock`：
+`data` 底下的 `todos.json`（版本 3；之前的檔案照常讀，缺的欄位用預設），讀寫時持有 `state` 底下的 `todos.lock`：
 
 | 鍵 | 內容 |
 |---|---|
 | `lists` | 正規化後的資料夾路徑 → 待辦陣列，新的在後面；空的清單不存 |
 
 每一項：`id`（8 個字元的代號，命令列可以只給開頭）、`text`、`done`、`created_at`（RFC 3339）、
-`kind`（`todo`、`decision`、`review`、`running`）、`parent`（上一層的代號，可省略）。移除一項時它的子項目往上接。
+`kind`（`todo`、`decision`、`review`、`running`）、`parent`（上一層的代號，可省略）、`session`（記下它的 session，使用者自己加的沒有）。移除一項時它的子項目往上接。
 
 ## quick.json
 
@@ -140,20 +140,22 @@
 
 ## approvals.json
 
-`data` 底下的 `approvals.json`（版本 3），讀寫時持有 `state` 底下的 `approvals.lock`。`items` 是陣列，新的在後面：
+`data` 底下的 `approvals.json`（版本 4），讀寫時持有 `state` 底下的 `approvals.lock`。`items` 是陣列，新的在後面：
 
 | 鍵 | 內容 |
 |---|---|
 | `id`、`kind` | 8 個字元的代號、分類（`github:pr`，全部在 `model/approval/kind.rs`） |
 | `directory`、`repository` | 提出時的資料夾（送出時在這裡執行）；它是放在別處的 worktree 時，主要 repo 的位置 |
 | `session` | 提出它的 session（啟動 claude 時的環境變數 `AGENT_MANAGEMENT_SESSION`） |
-| `content` | `title`、`body`、`target`、`branch`、`base`、`commit`、`project`、`issue_type`、`status`、`file`、`line`、`draft`、`squash`；用不到的省略。整份 review（`github:submit-review`，版本 2 起）另有 `verdict`（`comment`、`approve`、`request-changes`）、`repository`（`github.com/<owner>/<repo>`）與 `comments`：`[{path, line, start, removed, body}]`，`line` 是最後一行、`start` 是一段的第一行，`commit` 是看過的那一版。驗收（`acceptance:*`，版本 3 起）可以有 `images`（檔名，檔案在 `data` 底下的 `approval-images/<id>/`，旁邊是卡片畫的縮圖 `*.thumbnail.png`）。`acceptance:ios`、`acceptance:android` 的 `target` 是「在裝置上打開」要啟動的 App 代號或網址；`acceptance:real-device` 的 `target` 是在實機上怎麼打開（一行，必填） |
-| `state` | `pending` → `sending` → `done` 或 `failed`（可以再試）；`rejected` |
+| `content` | `title`、`body`、`target`、`branch`、`base`、`commit`、`project`、`issue_type`、`status`、`file`、`line`、`draft`、`squash`；用不到的省略。整份 review（`github:submit-review`，版本 2 起）另有 `verdict`（`comment`、`approve`、`request-changes`）、`repository`（`github.com/<owner>/<repo>`）與 `comments`：`[{path, line, start, removed, body}]`，`line` 是最後一行、`start` 是一段的第一行，`commit` 是看過的那一版。驗收（`acceptance:*`，版本 3 起）可以有 `images`（檔名，檔案在 `data` 底下的 `approval-images/<id>/`，旁邊是卡片畫的縮圖 `*.thumbnail.png`）。`acceptance:ios`、`acceptance:android` 的 `target` 是「在裝置上打開」要啟動的 App 代號或網址；`acceptance:real-device` 的 `target` 是在實機上怎麼打開（一行，必填）。提問（`question:ask`，版本 4 起）有 `options`（選項的字）、`multi`、`recommend`（從 1 起算）；提問、驗收、提案可以有 `links`：`[{label, url}]` |
+| `reply` | 使用者對提問、驗收的回答：`picks`（選了第幾個，從 1 起算）、`comment`、`new_session`（提出它的 session 不在時新開一個）。沒送成時也留著 |
+| `replaces`、`replaced_by` | 它取代了哪一張、被哪一張取代（代號） |
+| `state` | `pending` → `sending` → `done` 或 `failed`（可以再試）；`rejected`；`replaced`（還沒處理就被新的一張取代）。驗收退回時結果沒交到 session，會回到 `pending`，原因寫在 `note` |
 | `created`、`changed` | 提出、最後一次換狀態的時間（Unix 秒） |
 | `note`、`url` | 結果、失敗或退回的原因；送出後的網址 |
 
 核可時在鎖裡先改成 `sending` 才送出，兩邊同時按也只送一次。停在 `sending` 超過 15 分鐘當作 `failed`（送的行程已經不在）。
-處理過的（`done`、`rejected`）只留最近 200 項。項目從清單拿掉（移除、清除、超過上限）時，它的圖片一起刪。版本 2 的檔案照常讀。
+處理過的（`done`、`rejected`、`replaced`）只留最近 2000 項。項目從清單拿掉（移除、清除、超過上限）時，它的圖片一起刪。版本 2、3 的檔案照常讀。
 
 ## devices.json
 

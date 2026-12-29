@@ -11,7 +11,7 @@ use am_core::locale::tr;
 use am_core::trf;
 
 /// 檔案格式版本（docs/formats.md）
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// 這一項停在哪裡；完成與否另外記在 `done`
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,6 +76,9 @@ pub struct Item {
     /// 上一層的代號；沒有是最上層
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
+    /// 記下它的 session；使用者自己加的沒有
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
 }
 
 /// 資料夾（正規化過的路徑）→ 它的待辦，新的在後面
@@ -229,6 +232,7 @@ mod tests {
             created_at: String::new(),
             kind: Kind::Todo,
             parent: None,
+            session: None,
         }
     }
 

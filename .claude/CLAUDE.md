@@ -47,6 +47,7 @@
 - 2026-12-16 信任提示：git repo 只看主 repo 根目錄（`~/.claude.json` 的 `projects.<路徑>.hasTrustDialogAccepted`），不繼承 repo 外的資料夾；
   它的 worktree 跟著主 repo；一般資料夾繼承上層。規則在 `crates/features/chat/src/trust/`。
 - 2026-12-16：從 Claude Code 裡啟動的互動 claude（環境帶 `CLAUDE_CODE_*`）不存對話；測接手流程要先清掉這些變數。
+- 2026-12-29（claude 2.1.356，用本機假 API 測）：上一條只限互動模式；`-p` 帶著其他 `CLAUDE_CODE_*`（清掉 `CLAUDECODE` 與 entrypoint）時照樣存對話，`--resume` 接得起來。
 - 2026-12-16：`git check-ignore` 不接受 `--literal-pathspecs`（直接失敗）；`diff --no-index` 有差異時結束碼是 1。
 - 2026-12-16：Slint 的 `TextInput` 不設游標，要在外面包 `TouchArea { mouse-cursor: MouseCursor.text; }`；
   `ListView` 內容剛換時立刻設 `content-y` 會被夾回開頭，要晚一點再捲。

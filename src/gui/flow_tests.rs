@@ -7,15 +7,17 @@ use std::rc::Rc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use i_slint_backend_testing::init_no_event_loop;
-use slint::{ComponentHandle as _, Model as _};
+use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
+use slint::platform::WindowEvent;
+use slint::{ComponentHandle as _, LogicalSize, Model as _};
 use tempfile::TempDir;
 
-use super::layout_tests::find::press;
+use super::layout_tests::find::{center, click, labelled, press};
 use super::start::{bind, build};
 use super::ui::{AppWindow, DialogKind, Dialogs, Inspector, Preview};
 use super::{Gui, addons, inspector, tick};
-use crate::actions::Context;
+use crate::actions::{Context, approval};
+use crate::model::approval::{Content, State};
 
 pub struct Stage {
     pub gui: Rc<Gui>,
@@ -226,4 +228,63 @@ fn cleaning_up_from_a_repo_looks_only_there() {
     stage.window.invoke_row_action(key.into(), "clean-worktrees".into());
     assert_eq!(stage.window.global::<Dialogs<'_>>().get_kind(), DialogKind::Clean);
     assert_eq!(stage.gui.dialog.borrow().cleaning(), Some(&folder));
+}
+
+#[test]
+fn cards_are_answered_in_place_while_the_list_is_reread() {
+    let stage = Stage::new();
+    stage.window.window().set_size(LogicalSize::new(1200.0, 700.0));
+    let folder = stage.repository("shop");
+    let context = stage.gui.context.borrow().clone();
+    let propose = |kind: &str, title: &str, options: &[&str]| {
+        let options = options.iter().map(|&one| one.to_owned()).collect();
+        let wording = Content { title: title.to_owned(), body: "why".to_owned(), options, ..Content::default() };
+        approval::add(&context, &folder, kind, wording, None).unwrap().id
+    };
+    let tested = propose("acceptance:web", "Try it", &[]);
+    let asked = propose("question", "Where to?", &["Redis", "Memory"]);
+    stage.page().set_right_open(true);
+    stage.open(&folder, "approval");
+    let find = |id: &str| approval::get(&context, id).unwrap();
+    let reread = || {
+        addons::tab::refresh(&stage.gui, None, None);
+        stage.settled();
+    };
+    // 一次只留一張，才知道按的是哪一張
+    let only = |service: &str| {
+        addons::tab::refresh(&stage.gui, None, Some(format!("service:{service}")));
+        stage.settled();
+    };
+    let write = |text: &str| {
+        let boxes: Vec<_> = ElementHandle::find_by_element_type_name(&stage.window, "EntryCard")
+            .flat_map(|card| card.query_descendants().match_type_name("TextArea").find_all())
+            .collect();
+        click(&stage.window, center(boxes.first().unwrap()));
+        for letter in text.chars() {
+            stage.window.window().dispatch_event(WindowEvent::KeyPressed { text: letter.into() });
+            stage.window.window().dispatch_event(WindowEvent::KeyReleased { text: letter.into() });
+            reread();
+        }
+    };
+
+    only("question");
+    let choice = labelled(&stage.window, "Memory").pop().unwrap();
+    click(&stage.window, center(&choice));
+    stage.settled();
+    write("for now");
+    let checked = labelled(&stage.window, "Memory").pop().unwrap().accessible_checked();
+    assert_eq!(checked, Some(true), "重讀不會清掉選的");
+    press(&stage.window, "Send answer");
+    stage.wait("the answer", |_| find(&asked).state != State::Pending);
+    let reply = find(&asked).reply.unwrap();
+    assert_eq!((reply.picks.as_slice(), reply.comment.as_str()), (&[2][..], "for now"));
+    stage.settled();
+
+    only("question");
+    only("acceptance");
+    write("broken");
+    press(&stage.window, "Send back");
+    stage.wait("the reason", |_| find(&tested).state != State::Pending);
+    assert_eq!(find(&tested).state, State::Rejected);
+    assert!(find(&tested).note.contains("broken"), "{:?}", find(&tested));
 }

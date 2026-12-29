@@ -1,16 +1,18 @@
 //! 資料夾的待辦命令。
 
+use std::env;
 use std::path::PathBuf;
 
 use clap::Subcommand;
 use serde_json::{Value, json};
 
+use crate::actions::session::SESSION_ENV;
 use crate::actions::{Context, todo};
 use crate::cli::folder;
 use crate::cli::output::Output;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
-use am_todo::{Kind, outline};
+use am_todo::{Item, Kind, View, outline, visible};
 
 /// 待辦是跟著資料夾（repo、worktree 各自一份）；`--dir` 省略時用目前的資料夾
 #[derive(Debug, Subcommand)]
@@ -26,6 +28,9 @@ pub enum Todo {
         /// Only the finished ones
         #[arg(long)]
         done: bool,
+        /// Also the folders below this one, and the worktrees of repos in it
+        #[arg(long)]
+        below: bool,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -64,42 +69,57 @@ pub enum Todo {
     },
     /// Remove all finished ones
     Clear {
+        /// Also the folders below this one, and the worktrees of repos in it
+        #[arg(long)]
+        below: bool,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
 }
 
+/// 每個資料夾一串；只列一個資料夾時不寫是哪個
+fn print(output: Output, folders: &[(Option<PathBuf>, Vec<Item>)]) {
+    let (mut lines, mut values) = (Vec::new(), Vec::new());
+    for (directory, items) in folders.iter().filter(|(_, items)| !items.is_empty()) {
+        lines.extend(directory.iter().map(|one| one.display().to_string()));
+        for (depth, one) in outline(items) {
+            let mark = if one.done { "x" } else { " " };
+            let kind = if one.kind == Kind::Todo { String::new() } else { trf!(" ({kind})", kind = one.kind.label()) };
+            lines.push(format!("{}  {}[{mark}]  {}{kind}", one.id, "  ".repeat(depth), one.text));
+            let mut value = json!({
+                "id": one.id, "text": one.text, "done": one.done, "created_at": one.created_at,
+                "kind": one.kind.name(), "parent": one.parent, "depth": depth, "session": one.session,
+            });
+            if let (Some(directory), Some(fields)) = (directory, value.as_object_mut()) {
+                fields.insert("directory".to_owned(), json!(directory));
+            }
+            values.push(value);
+        }
+    }
+    output.emit(&Value::Array(values), &lines);
+}
+
 pub fn run(context: &Context, output: Output, action: Todo) -> Outcome {
     match action {
-        Todo::List { kind: kinds, open, done, dir } => {
+        Todo::List { kind: kinds, open, done, below, dir } => {
             let mut keys: Vec<String> = kinds.iter().map(|name| format!("kind:{name}")).collect();
             keys.extend(open.then(|| "open".to_owned()));
             keys.extend(done.then(|| "done".to_owned()));
-            let items = todo::list_filtered(context, &folder(dir)?, keys.iter().map(String::as_str))?;
-            let ordered = outline(&items);
-            let lines: Vec<String> = ordered
-                .iter()
-                .map(|(depth, one)| {
-                    let mark = if one.done { "x" } else { " " };
-                    let kind =
-                        if one.kind == Kind::Todo { String::new() } else { trf!(" ({kind})", kind = one.kind.label()) };
-                    format!("{}  {}[{mark}]  {}{kind}", one.id, "  ".repeat(*depth), one.text)
-                })
-                .collect();
-            let value = ordered
-                .iter()
-                .map(|(depth, one)| {
-                    json!({
-                        "id": one.id, "text": one.text, "done": one.done, "created_at": one.created_at,
-                        "kind": one.kind.name(), "parent": one.parent, "depth": depth,
-                    })
-                })
-                .collect();
-            output.emit(&Value::Array(value), &lines);
+            let keys = keys.iter().map(String::as_str);
+            let directory = folder(dir)?;
+            if below {
+                let view = View::parse(keys).map_err(Problem::Refused)?;
+                let folders = todo::below(context, &directory)?.into_iter();
+                let shown = folders.map(|one| (Some(one.directory), visible(&one.items, &view)));
+                print(output, &shown.collect::<Vec<_>>());
+            } else {
+                print(output, &[(None, todo::list_filtered(context, &directory, keys)?)]);
+            }
         }
         Todo::Add { text, parent, kind, dir } => {
             let kind = Kind::parse(&kind).map_err(Problem::Refused)?;
-            let added = todo::add(context, &folder(dir)?, &text, kind, parent.as_deref())?;
+            let session = env::var(SESSION_ENV).ok();
+            let added = todo::add(context, &folder(dir)?, &text, kind, parent.as_deref(), session.as_deref())?;
             output.emit(&json!({ "id": added.id, "text": added.text }), &[format!("{}  {}", added.id, added.text)]);
         }
         Todo::Kind { id, kind, dir } => {
@@ -107,8 +127,8 @@ pub fn run(context: &Context, output: Output, action: Todo) -> Outcome {
         }
         Todo::Done { id, undo, dir } => todo::set_done(context, &folder(dir)?, &id, !undo)?,
         Todo::Rm { id, dir } => todo::remove(context, &folder(dir)?, &id)?,
-        Todo::Clear { dir } => {
-            let removed = todo::clear_done(context, &folder(dir)?)?;
+        Todo::Clear { below, dir } => {
+            let removed = todo::clear_done(context, &folder(dir)?, below)?;
             output.emit(
                 &json!({ "removed": removed }),
                 &[trn!(removed, "Removed {removed} item" | "Removed {removed} items")],

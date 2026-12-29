@@ -6,7 +6,7 @@ mod form;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -14,7 +14,9 @@ use std::thread;
 use crate::actions::worktree::device::{self, card_platform};
 use crate::actions::{Context, approval, inspect};
 use crate::gui::addons::tabs::directory;
-use crate::model::approval::{Item, kind};
+use crate::gui::addons::tabs::tree::{Place, Tree};
+use crate::model::approval::reply::{Reply, stays_here};
+use crate::model::approval::{Content, Item, kind};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
@@ -29,22 +31,14 @@ pub struct Approvals {
     form: Option<Form>,
     /// 內容展開成全文的項目
     expanded: BTreeSet<String>,
-    /// 收起來的資料夾
-    folded: BTreeSet<PathBuf>,
+    /// 收起來的資料夾、session 與卡片
+    tree: Tree,
+    /// 還沒送出的回答：項目的代號 → 選了什麼、寫了什麼
+    drafts: BTreeMap<String, Reply>,
     /// 背景正在送出幾個
     sending: Arc<AtomicUsize>,
     /// 背景正在裝置上打開幾個，與最後一次失敗的原因
     opening: Arc<Mutex<(usize, String)>>,
-}
-
-/// 資料夾那一列的名稱：底下的寫相對路徑，別處的 worktree 前面加 repo 名稱
-fn folder_name(directory: &Path, base: &Path, repository: Option<&Path>) -> String {
-    let name = |path: &Path| path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
-    match directory.strip_prefix(base) {
-        Ok(relative) if relative.as_os_str().is_empty() => name(base),
-        Ok(relative) => relative.display().to_string(),
-        Err(_) => repository.map_or_else(|| name(directory), |one| format!("{} · {}", name(one), name(directory))),
-    }
 }
 
 impl Approvals {
@@ -54,15 +48,30 @@ impl Approvals {
             filter: Filter::default(),
             form: None,
             expanded: BTreeSet::new(),
-            folded: BTreeSet::new(),
+            tree: Tree::default(),
+            drafts: BTreeMap::new(),
             sending: Arc::default(),
             opening: Arc::default(),
         }
     }
 
     /// 送出要好一陣子，在另一個執行緒做；結果寫在檔案裡
-    fn approve(&self, id: &str) -> Outcome {
-        let item = approval::begin(&self.context, id)?;
+    fn approve(&mut self, id: &str) -> Outcome {
+        let acceptance = approval::is_acceptance(&approval::get(&self.context, id)?.kind);
+        let item = if acceptance { self.answer(id)? } else { approval::begin(&self.context, id)? };
+        self.send(item);
+        Ok(())
+    }
+
+    /// 記下卡片上的回答，等著送
+    fn answer(&mut self, id: &str) -> Outcome<Item> {
+        let item = approval::answer(&self.context, id, self.reply(id)?)?;
+        // 沒送成的話，回答在項目裡
+        self.drafts.remove(id);
+        Ok(item)
+    }
+
+    fn send(&self, item: Item) {
         let (context, sending) = (self.context.clone(), Arc::clone(&self.sending));
         sending.fetch_add(1, Ordering::AcqRel);
         drop(thread::spawn(move || {
@@ -70,7 +79,6 @@ impl Approvals {
             drop(approval::finish(&context, &item));
             sending.fetch_sub(1, Ordering::AcqRel);
         }));
-        Ok(())
     }
 
     /// 開機要好一陣子，在另一個執行緒做
@@ -93,7 +101,7 @@ impl Approvals {
     }
 
     /// 難以收回的再問一次；其他的直接送出
-    fn ask(&self, id: &str) -> Outcome<Option<Confirm>> {
+    fn ask(&mut self, id: &str) -> Outcome<Option<Confirm>> {
         let item = approval::get(&self.context, id)?;
         if !kind::find(&item.kind).is_some_and(|(_, kind)| kind.grave) {
             self.approve(id)?;
@@ -116,6 +124,42 @@ impl Approvals {
         Ok(message)
     }
 
+    /// 卡片裡面的動作：選項、留言、連結與圖；不是這些的回傳 `false`
+    fn on_card(&mut self, id: &str, action: &str, input: Option<&str>) -> Outcome<bool> {
+        let number = |prefix: &str| action.strip_prefix(prefix).and_then(|one| one.parse::<usize>().ok());
+        if action == card::NEW_SESSION {
+            self.revise(id, |reply, _| reply.new_session = !reply.new_session)?;
+        } else if let Some(chosen) = number(card::PICK) {
+            self.revise(id, |reply, content| reply.toggle(chosen, content.multi))?;
+        } else if let Some(typed) = action.strip_prefix("set:").and_then(|one| one.strip_prefix(card::COMMENT)) {
+            // 剛處理掉、拿掉的卡片才到的輸入沒有地方放，不是錯誤
+            drop(self.revise(typed, |reply, _| input.unwrap_or_default().clone_into(&mut reply.comment)));
+        } else if let Some(chosen) = number(card::LINK) {
+            let links = approval::get(&self.context, id)?.content.links;
+            let link = chosen.checked_sub(1).and_then(|at| links.get(at));
+            link.map_or(Ok(()), |one| inspect::open_url(&one.url))?;
+        } else if action.starts_with(card::IMAGE) {
+            self.open_image(id, action)?;
+        } else {
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
+    /// 退回：驗收直接用卡片上的留言，其他的開表單寫原因
+    fn send_back(&mut self, id: &str) -> Outcome<String> {
+        let Item { id, kind, content, session, .. } = approval::get(&self.context, id)?;
+        if approval::is_acceptance(&kind) {
+            let Reply { comment, new_session, .. } = self.reply(&id)?;
+            let told = approval::reject(&self.context, &id, &comment, new_session)?;
+            self.drafts.remove(&id);
+            return Ok(told);
+        }
+        let proposed = session.is_some();
+        self.form = Some(Form::Reject { id, title: content.title, reason: String::new(), proposed });
+        Ok(String::new())
+    }
+
     /// 做一個動作；回傳要顯示的字與要問使用者的事
     fn act(&mut self, directory: &Path, query: &Query) -> Outcome<(String, Option<Confirm>)> {
         let item = query.item.as_deref().unwrap_or_default();
@@ -128,14 +172,15 @@ impl Approvals {
             Some("confirm-approve") => self.approve(item)?,
             Some("edit") => {
                 let Item { id, kind, content, .. } = approval::get(&self.context, item)?;
-                let acceptance = approval::is_acceptance(&kind);
-                self.form = Some(Form::Edit { id, title: content.title, body: content.body, acceptance });
+                let inward = stays_here(&kind);
+                self.form = Some(Form::Edit { id, title: content.title, body: content.body, inward });
             }
-            Some("reject") => {
-                let Item { id, content, session, .. } = approval::get(&self.context, item)?;
-                let proposed = session.is_some();
-                self.form = Some(Form::Reject { id, title: content.title, reason: String::new(), proposed });
+            Some("fold") => self.tree.toggle(item),
+            Some("answer") => {
+                let started = self.answer(item)?;
+                self.send(started);
             }
+            Some("reject") => message = self.send_back(item)?,
             Some("queue") => {
                 let (title, body, how) = Default::default();
                 self.form = Some(Form::Queue { directory: directory.to_path_buf(), title, body, how });
@@ -151,7 +196,7 @@ impl Approvals {
                     "Cleared {cleared} item" | "Cleared {cleared} items"
                 );
             }
-            Some(other) if other.starts_with(card::IMAGE) => self.open_image(item, other)?,
+            Some(other) if self.on_card(item, other, query.input.as_deref())? => {}
             Some(other) => {
                 let typed = other.split_once(':').filter(|(verb, _)| matches!(*verb, "set" | "submit"));
                 if let Some((_, field)) = typed {
@@ -167,54 +212,60 @@ impl Approvals {
         Ok((message, confirm))
     }
 
-    /// 點了一列：資料夾收合，卡片展開全文
+    /// 點了一列：資料夾與 session 收合，卡片展開全文
     fn pick(&mut self, id: &str) {
-        if let Some(path) = id.strip_prefix("folder:").map(PathBuf::from) {
-            if !self.folded.remove(&path) {
-                self.folded.insert(path);
-            }
+        if Tree::is_branch(id) {
+            self.tree.toggle(id);
         } else if !self.expanded.remove(id) {
             self.expanded.insert(id.to_owned());
         }
     }
 
-    /// 只有這個資料夾自己的就直接列卡片；不然先列資料夾
-    fn rows(&self, directory: &Path, shown: &[&Item]) -> Vec<TabRow> {
-        let mut folders: BTreeMap<&Path, Vec<&Item>> = BTreeMap::new();
-        for item in shown {
-            folders.entry(item.directory.as_path()).or_default().push(item);
+    /// 還沒送出的回答：打到一半的，再來是上次沒送成的。提出它的 session 已經不在時預設新開一個
+    fn draft(&self, item: &Item, orphaned: bool) -> Reply {
+        let fresh = || Reply { new_session: orphaned && item.session.is_some(), ..Reply::default() };
+        self.drafts.get(&item.id).cloned().or_else(|| item.reply.clone()).unwrap_or_else(fresh)
+    }
+
+    fn reply(&self, id: &str) -> Outcome<Reply> {
+        let item = approval::get(&self.context, id)?;
+        Ok(self.draft(&item, approval::orphaned(&self.context, &item)))
+    }
+
+    /// 改還沒送出的回答；已經處理掉的卡片不理會
+    fn revise(&mut self, id: &str, change: impl FnOnce(&mut Reply, &Content)) -> Outcome {
+        let item = approval::get(&self.context, id)?;
+        if item.state.waiting() {
+            let mut reply = self.reply(id)?;
+            change(&mut reply, &item.content);
+            self.drafts.insert(item.id, reply);
         }
-        let draw = |item: &Item, depth| {
+        Ok(())
+    }
+
+    fn rows(&self, directory: &Path, session: Option<&str>, shown: &[&Item]) -> Vec<TabRow> {
+        let placed = shown.iter().map(|item| {
+            let place = Place {
+                directory: &item.directory,
+                repository: item.repository.as_deref(),
+                session: item.session.as_deref(),
+            };
+            (place, *item)
+        });
+        self.tree.rows(&self.context, directory, session, placed.collect(), |item, depth| {
+            let orphaned = item.state.waiting() && approval::orphaned(&self.context, item);
             let extras = Extras {
                 images: self.context.approvals.images(item).iter().map(|one| approval::thumbnail(one)).collect(),
                 device: card_platform(&item.kind).is_some_and(|one| self.context.enabled(one.plugin())),
+                folded: !self.tree.open(&item.id),
+                draft: self.draft(item, orphaned),
+                orphaned,
             };
-            card::card(item, self.expanded.contains(&item.id), depth, &extras)
-        };
-        if folders.keys().all(|one| *one == directory) {
-            return shown.iter().map(|item| draw(item, 0)).collect();
-        }
-        let mut found = Vec::new();
-        for (folder, items) in folders {
-            let open = !self.folded.contains(folder);
-            let repository = items.first().and_then(|one| one.repository.as_deref());
-            found.push(TabRow {
-                id: format!("folder:{}", folder.display()),
-                text: folder_name(folder, directory, repository),
-                detail: items.len().to_string(),
-                icon: "folder".to_owned(),
-                expanded: Some(open),
-                strong: true,
-                ..TabRow::default()
-            });
-            if open {
-                found.extend(items.into_iter().map(|item| draw(item, 1)));
-            }
-        }
-        found
+            vec![card::card(item, self.expanded.contains(&item.id), depth, &extras)]
+        })
     }
 
-    fn show(&self, directory: &Path, message: String) -> Outcome<Response> {
+    fn show(&self, directory: &Path, session: Option<&str>, message: String) -> Outcome<Response> {
         if let Some(form) = &self.form {
             return Ok(form.response(message));
         }
@@ -222,7 +273,7 @@ impl Approvals {
         let shown: Vec<&Item> = all.iter().filter(|one| self.filter.accepts(one)).collect();
         let empty = match (all.is_empty(), shown.is_empty(), self.filter.handled) {
             (true, ..) => tr(
-                "Nothing is waiting for approval. When an agent wants to push, open an MR, comment or ask you to test something, it is listed here.",
+                "Nothing is waiting for you. When an agent wants to push, open an MR, ask a question or have you test something, it is listed here.",
             ),
             (false, true, false) => tr("No matching items are waiting for your approval."),
             (false, true, true) => tr("No matching items."),
@@ -240,7 +291,7 @@ impl Approvals {
         footer.extend(clearable.then(|| Action::new("clear", tr("Clear handled"))));
         Ok(Response {
             filters: self.filter.options(&all),
-            rows: self.rows(directory, &shown),
+            rows: self.rows(directory, session, &shown),
             lines: if empty.is_empty() { Vec::new() } else { vec![empty.to_owned()] },
             footer,
             pending: self.sending.load(Ordering::Acquire) > 0 || opening > 0,
@@ -259,7 +310,7 @@ impl Plugin for Approvals {
         // 存的是正規化過的路徑，要跟它比
         let directory = directory.canonicalize().unwrap_or(directory);
         let (message, confirm) = self.act(&directory, query).unwrap_or_else(|problem| (problem.to_string(), None));
-        let shown = self.show(&directory, message).map_err(|problem| problem.to_string())?;
+        let shown = self.show(&directory, query.session.as_deref(), message).map_err(|problem| problem.to_string())?;
         Ok(Response { confirm, ..shown })
     }
 }

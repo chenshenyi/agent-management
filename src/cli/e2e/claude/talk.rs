@@ -140,3 +140,54 @@ fn the_reason_for_sending_back_a_device_test_reaches_the_session_that_queued_it(
     let log = root.path().join("claude/projects/x").join(format!("{id}.jsonl"));
     until("原因送到 session", || fs::read_to_string(&log).unwrap_or_default().contains("crashes on launch"));
 }
+
+/// 提問與驗收的結果都會讓提出的 session 接著做；它不在了可以新開一個
+#[test]
+fn answers_and_test_results_reach_the_session_that_asked() {
+    let root = TempDir::new().unwrap();
+    let id = &prepare(root.path());
+    let propose = |arguments: &[&str]| {
+        let added = command(root.path())
+            .env("AGENT_MANAGEMENT_SESSION", id)
+            .current_dir(root.path().join("work"))
+            .args(["approval", "add"])
+            .args(arguments)
+            .args(["--title", "Cache", "--body", "where", "--json"])
+            .output()
+            .unwrap();
+        assert!(added.status.success(), "{}", String::from_utf8_lossy(&added.stderr));
+        text(&serde_json::from_slice(&added.stdout).unwrap(), "id")
+    };
+    let logs = root.path().join("claude/projects/x");
+    let log = logs.join(format!("{id}.jsonl"));
+    let heard = |words: &[&str]| {
+        let said = fs::read_to_string(&log).unwrap_or_default();
+        words.iter().all(|one| said.contains(one))
+    };
+    let choices = ["question", "--option", "Redis", "--option", "Memory", "--option", "Neither", "--multi"];
+    let question = propose(&choices);
+    let refused =
+        command(root.path()).env("CLAUDECODE", "1").args(["approval", "answer", &question, "--pick", "1"]).output();
+    assert_eq!(refused.unwrap().status.code(), Some(3), "agent 不能自己回答");
+    ok(root.path(), &["approval", "answer", &question, "--pick", "1", "--pick", "3", "--comment", "for now"]);
+    until("回答送到 session", || heard(&["- Redis", "- Neither", "Not chosen:", "- Memory", "for now"]));
+    // 還在跑：排在這一輪後面
+    let passed = propose(&["acceptance:web"]);
+    ok(root.path(), &["approval", "approve", &passed, "--comment", "nice"]);
+    until("通過送到 session", || heard(&["it passed", "nice"]));
+    let broken = propose(&["acceptance:web"]);
+    ok(root.path(), &["approval", "reject", &broken]);
+    until("沒寫原因的退回也送到", || heard(&["did not pass", "no reason given"]));
+
+    let (kept, continued) = (propose(&["acceptance:web"]), propose(&["acceptance:web"]));
+    until("session 停下來", || run(root.path(), &["rm", id]).status.success());
+    ok(root.path(), &["approval", "approve", &kept]);
+    let sessions = || json(root.path(), &["list", "--json"]).as_array().unwrap().len();
+    let before = sessions();
+    ok(root.path(), &["approval", "approve", &continued, "--new-session"]);
+    assert_eq!(sessions(), before + 1);
+    until("新的 session 拿到結果與卡片的內容", || {
+        let all = fs::read_dir(&logs).unwrap().filter_map(|one| fs::read_to_string(one.ok()?.path()).ok());
+        all.into_iter().any(|said| said.contains(&continued) && said.contains("# Cache"))
+    });
+}
