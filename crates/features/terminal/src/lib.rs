@@ -5,6 +5,7 @@ use std::fmt::{self, Debug, Formatter};
 use std::io::{Read as _, Write as _};
 use std::mem;
 use std::path::Path;
+use std::process::Command;
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -62,6 +63,8 @@ pub struct Shell {
     /// 寫進去可能要等（貼上一大段、裡面的程式沒在讀），所以交給另一個執行緒
     input: Sender<Vec<u8>>,
     shared: Arc<Shared>,
+    /// 開來跑一支腳本的
+    scripted: bool,
 }
 
 impl Debug for Shell {
@@ -70,9 +73,15 @@ impl Debug for Shell {
     }
 }
 
-/// 使用者的登入 shell。拿掉 Claude Code 的變數：帶著它們開的 claude 不存對話
+/// 使用者的登入 shell
 fn command(directory: &Path) -> CommandBuilder {
     let mut command = CommandBuilder::new_default_prog();
+    prepare(&mut command, directory);
+    command
+}
+
+/// 拿掉 Claude Code 的變數：帶著它們開的 claude 不存對話
+fn prepare(command: &mut CommandBuilder, directory: &Path) {
     command.cwd(directory);
     for (name, _) in env::vars_os() {
         let name = name.to_string_lossy();
@@ -87,7 +96,6 @@ fn command(directory: &Path) -> CommandBuilder {
     if ["LC_ALL", "LC_CTYPE", "LANG"].iter().all(|name| env::var_os(name).is_none()) {
         command.env("LANG", "en_US.UTF-8");
     }
-    command
 }
 
 impl Shell {
@@ -100,6 +108,25 @@ impl Shell {
             return Err(Problem::Refused(trf!("{directory} is not a folder", directory = directory.display())));
         }
         Self::run(command(directory), size, wake)
+    }
+
+    /// 在使用者的 shell 設定好的環境裡執行一支腳本，它結束就結束
+    ///
+    /// # Errors
+    /// 資料夾不在了，或系統開不出虛擬終端機
+    pub fn script(directory: &Path, script: &Path, size: Size, wake: impl Fn() + Send + 'static) -> Outcome<Self> {
+        if !directory.is_dir() {
+            return Err(Problem::Refused(trf!("{directory} is not a folder", directory = directory.display())));
+        }
+        let shell = env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_owned());
+        let path = script.to_string_lossy().replace('\'', "'\\''");
+        let mut made = CommandBuilder::new(shell);
+        // 登入加互動：PATH 常常只寫在互動才讀的設定檔
+        made.args(["-l", "-i", "-c", &format!("exec '{path}'")]);
+        prepare(&mut made, directory);
+        let mut started = Self::run(made, size, wake)?;
+        started.scripted = true;
+        Ok(started)
     }
 
     /// 開指定的程式，不是使用者的 shell
@@ -145,7 +172,7 @@ impl Shell {
             filling.lock().ended = Some(code);
             wake();
         }));
-        Ok(Self { master: pair.master, killer, pid, input, shared })
+        Ok(Self { master: pair.master, killer, pid, input, shared, scripted: false })
     }
 
     /// 拿走最多 `most` 個位元組的輸出
@@ -180,8 +207,20 @@ impl Shell {
     /// 裡面有程式在跑，不是停在提示字元
     #[must_use]
     pub fn busy(&self) -> bool {
+        if self.shared.lock().ended.is_some() {
+            return false;
+        }
         let front = self.master.process_group_leader().and_then(|one| u32::try_from(one).ok());
-        self.shared.lock().ended.is_none() && front.is_some() && front != self.pid
+        front.is_some() && (front != self.pid || self.scripted && !self.back_to_shell())
+    }
+
+    /// 腳本做完、換成了等人打字的登入 shell。腳本自己與它執行的程式是同一個行程群組，只看群組分不出來
+    fn back_to_shell(&self) -> bool {
+        let Some(pid) = self.pid else {
+            return false;
+        };
+        let told = Command::new("/bin/ps").args(["-o", "args=", "-p", &pid.to_string()]).output();
+        told.is_ok_and(|output| String::from_utf8_lossy(&output.stdout).trim_end().ends_with(" -l"))
     }
 }
 
@@ -196,7 +235,8 @@ impl Drop for Shell {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
     use std::process::Command;
     use std::thread;
@@ -268,6 +308,28 @@ mod tests {
             assert!(Instant::now() < limit, "{pid} is still running");
             thread::sleep(Duration::from_millis(20));
         }
+    }
+
+    /// 腳本在跑時算在忙，做完換成 shell 就不算
+    #[test]
+    fn a_script_is_busy_until_it_hands_over_to_a_shell() {
+        let folder = tempfile::tempdir().unwrap();
+        let script = folder.path().join("it's a script");
+        let body = "#!/bin/sh\necho \"in $(pwd) [$CLAUDECODE]\"\nread line\nexec /bin/sh -l\n";
+        fs::write(&script, body).unwrap();
+        fs::set_permissions(&script, Permissions::from_mode(0o700)).unwrap();
+        let shell = Shell::script(folder.path(), &script, SIZE, || {}).unwrap();
+        until(&shell, |text| text.contains(" []"));
+        assert!(shell.busy());
+        shell.write("go\r".into());
+        let limit = Instant::now() + Duration::from_secs(20);
+        while shell.busy() {
+            assert!(Instant::now() < limit, "still busy");
+            thread::sleep(Duration::from_millis(5));
+        }
+        shell.write("exit 4\r".into());
+        until(&shell, |_| shell.ended() == Some(4));
+        assert!(Shell::script(Path::new("/no/such/folder"), &script, SIZE, || {}).is_err());
     }
 
     #[test]

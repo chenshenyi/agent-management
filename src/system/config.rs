@@ -110,9 +110,14 @@ impl Default for OpenWith {
     }
 }
 
+/// `terminal.open_in`：開在本程式的視窗裡
+pub const IN_WINDOW: &str = "window";
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Terminal {
+    /// `app` 或 [`IN_WINDOW`]
+    pub open_in: String,
     /// 開啟腳本用的 App 名稱或路徑
     pub app: String,
     /// 自訂的指令與參數，不經 shell；不是空的時候取代 `app`，其中一個參數要包含 `{script}`
@@ -157,7 +162,7 @@ pub struct Claude {
 
 impl Default for Terminal {
     fn default() -> Self {
-        Self { app: "Terminal".to_owned(), command: Vec::new() }
+        Self { open_in: "app".to_owned(), app: "Terminal".to_owned(), command: Vec::new() }
     }
 }
 

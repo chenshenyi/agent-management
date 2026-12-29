@@ -10,7 +10,7 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -23,6 +23,9 @@ pub struct Terminal {
     pub title: String,
     /// 開在哪個資料夾；shell 裡面 `cd` 走了也不變
     pub directory: PathBuf,
+    /// 在裡面接手的 session
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
 }
 
 impl Terminal {

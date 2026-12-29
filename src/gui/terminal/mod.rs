@@ -236,21 +236,28 @@ fn revive(gui: &Gui, window: &AppWindow, id: &str, directory: &Path) -> Rc<Live>
     if let Some(live) = find(gui, id).filter(|live| !live.over()) {
         return live;
     }
+    // 新的 shell 沒有在跑之前的程式，名稱從頭來
+    if let Err(problem) = terminals::rename(&gui.context.borrow(), id, "") {
+        gui.say(&problem.to_string());
+    }
+    keep(gui, id, Live::new(directory.to_path_buf(), console(gui, window, id)))
+}
+
+fn keep(gui: &Gui, id: &str, live: Live) -> Rc<Live> {
+    let live = Rc::new(live);
+    let before = gui.terminal.live.borrow_mut().insert(id.to_owned(), Rc::clone(&live));
+    drop(before);
+    live
+}
+
+fn console(gui: &Gui, window: &AppWindow, id: &str) -> Option<Console> {
     let (me, own) = (Weak::clone(&gui.me), id.to_owned());
     let told = move |message| {
         if let Some(strong) = me.upgrade() {
             heard(&strong, &own, message);
         }
     };
-    let console = Console::new(window.window(), &style(window), told);
-    let live = Rc::new(Live::new(directory.to_path_buf(), console));
-    // 新的 shell 沒有在跑之前的程式，名稱從頭來
-    if let Err(problem) = terminals::rename(&gui.context.borrow(), id, "") {
-        gui.say(&problem.to_string());
-    }
-    let before = gui.terminal.live.borrow_mut().insert(id.to_owned(), Rc::clone(&live));
-    drop(before);
-    live
+    Console::new(window.window(), &style(window), told)
 }
 
 /// 側欄選到 `key`：是終端機就換到那一個；不是就把終端機藏起來
@@ -300,10 +307,29 @@ fn create(gui: &Gui, directory: PathBuf) {
     let made = {
         let context = gui.context.borrow();
         let place = chosen.unwrap_or_else(|| context.local.home.clone());
-        terminals::open(&context, &place)
+        terminals::open(&context, &place, None)
     };
     match made {
         Ok(one) => reveal(gui, &one.id),
+        Err(problem) => gui.say(&problem.to_string()),
+    }
+}
+
+/// 跑一支本程式寫好的腳本並選到它；別處的檔案不跑
+fn run(gui: &Gui, window: &AppWindow, directory: &Path, script: PathBuf, session: Option<String>) {
+    let made = {
+        let context = gui.context.borrow();
+        if !script.starts_with(context.local.cache()) {
+            return;
+        }
+        terminals::open(&context, directory, session)
+    };
+    match made {
+        Ok(one) => {
+            let live = Live::new(directory.to_path_buf(), console(gui, window, &one.id)).scripted(script);
+            keep(gui, &one.id, live);
+            reveal(gui, &one.id);
+        }
         Err(problem) => gui.say(&problem.to_string()),
     }
 }
@@ -350,7 +376,10 @@ pub fn remove(gui: &Gui, id: &str) {
     };
     let shown = gui.window.upgrade().is_some_and(|window| window.global::<Page<'_>>().get_current() == one.id.as_str());
     if shown {
-        gui.select(&format!("{}{}", events::DIRECTORY_PREFIX, one.directory.display()));
+        // 在裡面接手的 session 結束了：回到它的對話
+        let session = one.session.filter(|held| matches!(gui.context.borrow().store.get(held), Ok(Some(_))));
+        let folder = || format!("{}{}", events::DIRECTORY_PREFIX, one.directory.display());
+        gui.select(&session.map_or_else(folder, |held| events::session_key(&held)));
     }
     gui.refresh();
 }
@@ -394,11 +423,15 @@ pub fn act(gui: &Gui, action: Request) {
     match action {
         Request::Show { id } => show(gui, id),
         Request::New { directory } => create(gui, directory),
+        Request::Run { directory, script, session } => run(gui, &window, &directory, script, session),
         Request::Close { id } => close(gui, &window, id),
     }
 }
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+    if let Err(problem) = terminals::forget_sessions(&gui.context.borrow()) {
+        gui.say(&problem.to_string());
+    }
     let page = window.global::<Page<'_>>();
     let moving = Rc::clone(gui);
     page.on_moved(move || {

@@ -7,8 +7,10 @@ use std::path::Path;
 use uuid::Uuid;
 
 use crate::actions::Context;
+use crate::actions::config::config_for;
 use crate::model::panel::{Command, Panel, Terminal as Request};
 use crate::model::web::terminal::Terminal;
+use crate::system::config::IN_WINDOW;
 use am_core::problem::Outcome;
 
 pub const PLUGIN: &str = "terminal";
@@ -26,11 +28,14 @@ pub fn get(context: &Context, id: &str) -> Outcome<Terminal> {
     Ok(all.terminals.swap_remove(at))
 }
 
-/// 在 `directory` 加一個；號碼用那裡沒在用的最小的
-pub fn open(context: &Context, directory: &Path) -> Outcome<Terminal> {
+/// 在 `directory` 加一個；號碼用那裡沒在用的最小的。`session` 是在裡面接手的
+pub fn open(context: &Context, directory: &Path, session: Option<String>) -> Outcome<Terminal> {
+    let taken_over = session.as_deref().map(|id| context.store.get(id)).transpose()?.flatten();
     let mut made = Terminal {
         id: Uuid::new_v4().simple().to_string().chars().take(8).collect(),
         directory: directory.to_path_buf(),
+        title: taken_over.map_or_default(|one| title(&one.title)),
+        session,
         ..Terminal::default()
     };
     context.terminals.update(|all| {
@@ -67,6 +72,34 @@ pub fn close(context: &Context, id: &str) -> Outcome {
     })
 }
 
+/// 視窗剛打開：上次在裡面接手的 session 已經跟著結束，那幾列不留
+pub fn forget_sessions(context: &Context) -> Outcome {
+    if context.terminals.load()?.terminals.iter().all(|one| one.session.is_none()) {
+        return Ok(());
+    }
+    context.terminals.update(|all| {
+        all.terminals.retain(|one| one.session.is_none());
+        Ok(())
+    })
+}
+
+/// 請視窗換到接手這個 session 的那一個；沒有就是 `false`
+pub fn show_session(context: &Context, session: &str) -> bool {
+    let found = list(context).unwrap_or_default().into_iter().find(|one| one.session.as_deref() == Some(session));
+    found.is_some_and(|one| send(context, Request::Show { id: Some(one.id) }).is_ok())
+}
+
+/// 在視窗裡執行一支本程式寫好的腳本；設定用終端機 App、沒有視窗或移除了「終端機」時是 `false`
+pub fn run(context: &Context, directory: &Path, script: &Path, session: Option<&str>) -> bool {
+    let wanted = config_for(context, directory).terminal.open_in == IN_WINDOW && context.enabled(PLUGIN);
+    let request = Request::Run {
+        directory: directory.to_path_buf(),
+        script: script.to_path_buf(),
+        session: session.map(str::to_owned),
+    };
+    wanted && send(context, request).is_ok()
+}
+
 /// 請開著的視窗做一件事
 pub fn send(context: &Context, action: Request) -> Outcome {
     Panel::new(&context.local.state()).send(&Command::Terminal(action))
@@ -76,7 +109,7 @@ pub fn send(context: &Context, action: Request) -> Outcome {
 mod tests {
     use std::path::Path;
 
-    use super::{close, get, list, open, rename, title};
+    use super::{close, forget_sessions, get, list, open, rename, run, show_session, title};
     use crate::actions::Context;
 
     #[test]
@@ -84,12 +117,12 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let context = Context::at(root.path());
         let (shop, other) = (Path::new("/shop"), Path::new("/other"));
-        let first = open(&context, shop).unwrap();
-        let second = open(&context, shop).unwrap();
+        let first = open(&context, shop, None).unwrap();
+        let second = open(&context, shop, None).unwrap();
         assert_eq!((first.label().as_str(), second.label().as_str()), ("Terminal 1", "Terminal 2"));
-        assert_eq!(open(&context, other).unwrap().number, 1);
+        assert_eq!(open(&context, other, None).unwrap().number, 1);
         close(&context, &first.id).unwrap();
-        assert_eq!(open(&context, shop).unwrap().number, 1);
+        assert_eq!(open(&context, shop, None).unwrap().number, 1);
 
         rename(&context, &second.id, "vim a.txt").unwrap();
         assert_eq!(get(&context, &second.id).unwrap().label(), "vim a.txt");
@@ -98,6 +131,18 @@ mod tests {
         assert_eq!(get(&context, &second.id).unwrap().label(), "Terminal 2");
         rename(&context, &first.id, "late").unwrap();
         assert!(get(&context, &first.id).is_err() && list(&context).unwrap().len() == 3);
+    }
+
+    #[test]
+    fn terminals_that_took_over_a_session_do_not_come_back_with_the_window() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let plain = open(&context, Path::new("/shop"), None).unwrap();
+        open(&context, Path::new("/shop"), Some("one".to_owned())).unwrap();
+        // 沒有視窗可以換過去，也沒有視窗可以執行
+        assert!(!show_session(&context, "one") && !run(&context, root.path(), Path::new("/x"), None));
+        forget_sessions(&context).unwrap();
+        assert_eq!(list(&context).unwrap(), [plain]);
     }
 
     #[test]

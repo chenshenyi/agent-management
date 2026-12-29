@@ -152,6 +152,7 @@ agent 要做需要確認的事（例：執行某個指令）時會停下來，se
 由 agent 執行的指令不會清掉你的決定。
 
 預設用 macOS 的「終端機」，可以換成別的 App；其他終端機 App 的開啟方式沒有實測過。
+也可以開在 App 自己的[終端機](open/terminal.md)裡（設定 `terminal.open_in = "window"`）：不用切視窗，但結束 App 時裡面的 claude 會跟著結束。
 
 ## 信任資料夾
 

@@ -8,7 +8,7 @@ pub use pages::{
 };
 
 use super::plugins;
-use crate::system::config::{Change, Config};
+use crate::system::config::{Change, Config, IN_WINDOW};
 use am_core::locale::{Msg, fixed, msg, tr};
 use am_core::trf;
 use am_market::external;
@@ -16,6 +16,7 @@ use am_market::external;
 /// Claude Code `--permission-mode` 接受的值
 pub const PERMISSION_MODES: [&str; 6] = ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+const OPEN_IN: [&str; 2] = ["app", IN_WINDOW];
 const WHEN_DENIED: [&str; 3] = ["ask", "terminal", "notice"];
 const ON_LIMIT: [&str; 2] = ["resume", "notice"];
 const ENTRYPOINTS: [&str; 2] = ["default", "agent-management"];
@@ -97,7 +98,16 @@ const fn setting(
     Setting { plugin, key, section, label, help, kind }
 }
 
-pub const SETTINGS: [Setting; 20] = [
+pub const SETTINGS: [Setting; 21] = [
+    setting(
+        ("terminal", "terminal.open_in"),
+        Section::Terminal,
+        msg("Where terminals open"),
+        msg(
+            "Sessions taken over in a terminal, quick commands and signing in. window: in the middle of this window, app: in the terminal app below, which is also used while the window is closed",
+        ),
+        Kind::Choice(&OPEN_IN),
+    ),
     setting(
         ("open-with", "terminal.app"),
         Section::Terminal,
@@ -287,6 +297,7 @@ impl Setting {
 pub fn values(config: &Config, key: &str) -> Vec<String> {
     let one = |text: &str| if text.is_empty() { Vec::new() } else { vec![text.to_owned()] };
     match key {
+        "terminal.open_in" => one(&config.terminal.open_in),
         "terminal.app" => one(&config.terminal.app),
         "terminal.command" => config.terminal.command.clone(),
         "claude.program" => one(&config.claude.program),

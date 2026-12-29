@@ -31,6 +31,7 @@ Worktree 分頁有[新 worktree 的準備步驟](workspaces.md#新-worktree-的�
 
 ```toml
 [terminal]
+open_in = "app"            # 接手 session、快速指令、登入開在哪裡：app 是下面的 App，window 是這個視窗裡的終端機
 app = "Terminal"           # App 名稱或路徑
 # 自訂指令（不經 shell，{script} 換成啟動腳本）；有這個鍵時取代 app
 # command = ["open", "-na", "Ghostty", "--args", "-e", "{script}"]
@@ -73,7 +74,7 @@ model = "haiku"
 claude 執行的指令可以用 `config` 改一般設定（例如模型），但下面這些會放寬它的權限或換掉要執行的程式，在 Claude Code 裡執行會被拒絕，要你自己在視窗或終端機改：
 
 - `claude.permission_mode`、`claude.when_denied`、`claude.program`、`claude.extra_args`
-- `terminal.app`、`terminal.command`、`open.folder`、`open.text`、`open.files.*`、`worktree.command`
+- `terminal.open_in`、`terminal.app`、`terminal.command`、`open.folder`、`open.text`、`open.files.*`、`worktree.command`
 - 信任資料夾的設定檔（`config trust --yes`）
 
 ## 每個資料夾自己的設定

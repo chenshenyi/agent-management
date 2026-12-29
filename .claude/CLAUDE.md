@@ -1,8 +1,8 @@
 # CLAUDE.md
 
 以 repo 與 worktree 為主，管理多個 Claude Code agent session 的 Rust 工具（macOS）：session 可以開在任何資料夾、repo 或 worktree，平常無頭執行，使用者看的是一問一答（送出的訊息與之後的回覆文字，預設停在最新一問），
-需要時在終端機用 `--resume` 接手。session 不在 App 裡開終端機，也不呈現工具呼叫與思考；側欄的終端機（`gui/terminal`）是單純的 shell。
-**命令列不提供替使用者在那裡打字的命令**：agent 會藉此繞過自己的權限。
+需要時在終端機用 `--resume` 接手：預設開外部的終端機 App，設定 `terminal.open_in = "window"` 時開在側欄的終端機（`gui/terminal`）裡。session 頁本身不呈現工具呼叫與思考。
+**命令列不提供替使用者在終端機打字、或指定要在裡面跑什麼的命令**：agent 會藉此繞過自己的權限。
 同一支執行檔沒帶子命令開視窗（Slint，畫面在 `ui/`），帶子命令是命令列版。
 
 ## 文件分工

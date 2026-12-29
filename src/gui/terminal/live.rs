@@ -14,6 +14,8 @@ const CHUNK: usize = 256 * 1024;
 #[derive(Default)]
 pub struct Live {
     directory: PathBuf,
+    /// 開來跑這支腳本，不是單純的 shell
+    script: Option<PathBuf>,
     /// 只有做不出網頁元件時沒有
     pub console: Option<Console>,
     shell: RefCell<Option<Shell>>,
@@ -44,6 +46,11 @@ impl Live {
         Self { directory, console, ..Self::default() }
     }
 
+    /// 裡面跑一支腳本，不是單純的 shell
+    pub fn scripted(self, script: PathBuf) -> Self {
+        Self { script: Some(script), ..self }
+    }
+
     /// 測試用：裡面跑一段 `/bin/sh`，不碰使用者的 shell 與它的歷史紀錄
     #[cfg(test)]
     pub fn running(script: &str) -> Self {
@@ -60,7 +67,11 @@ impl Live {
             shell.resize(size);
         }
         if !self.started.replace(true) {
-            self.shell.replace(Some(Shell::start(&self.directory, size, wake)?));
+            let shell = match &self.script {
+                Some(script) => Shell::script(&self.directory, script, size, wake),
+                None => Shell::start(&self.directory, size, wake),
+            };
+            self.shell.replace(Some(shell?));
         }
         Ok(())
     }

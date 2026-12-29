@@ -3,13 +3,14 @@
 use std::fs::{self, Permissions};
 use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::thread;
 use std::time::{Duration, SystemTime};
 
 use jiff::Timestamp;
 
+use crate::actions::web::terminals;
 use crate::actions::{Context, config, executable, heavy};
 use crate::model::session::Mode;
 use crate::model::session::Session;
@@ -75,6 +76,11 @@ fn end_terminal(context: &Context, session: &Session, pid: &str) -> Outcome {
 
 /// 開終端機接手。背景還在跑時拒絕，`stop_first` 為真則先停掉
 pub fn open(context: &Context, session: &Session, stop_first: bool) -> Outcome {
+    // 已經開在視窗裡的，換過去就好
+    let away = context.store.holder(&session.id)?.is_some_and(|holder| holder.mode == Mode::Terminal);
+    if away && terminals::show_session(context, &session.id) {
+        return Ok(());
+    }
     ready(context, session, stop_first)?;
     start(context, session)
 }
@@ -103,6 +109,9 @@ pub(super) fn start(context: &Context, session: &Session) -> Outcome {
     fs::write(&script, script_text(&context.local, &executable()?, &session.id))
         .and_then(|()| fs::set_permissions(&script, Permissions::from_mode(0o700)))
         .map_err(|error| Problem::io(tr("write"), &script, &error))?;
+    if terminals::run(context, &session.directory, &script, Some(&session.id)) {
+        return Ok(());
+    }
     launch(&config::config_for(context, &session.directory).terminal.argv(), &script)
 }
 
@@ -135,13 +144,23 @@ fn launch(command: &[String], script: &Path) -> Outcome {
     }
 }
 
-/// 在資料夾開一個單純的終端機（不是 session）
+/// 在設定的終端機 App 打開資料夾（不是 session）
 pub fn shell(context: &Context, directory: &Path) -> Outcome {
-    in_terminal(context, directory, "exec \"${SHELL:-/bin/zsh}\" -l\n")
+    let script = written(context, directory, "exec \"${SHELL:-/bin/zsh}\" -l\n")?;
+    launch(&config::config_for(context, directory).terminal.argv(), &script)
 }
 
-/// 開終端機、進到資料夾，執行一段 `sh` 腳本
+/// 開終端機、進到資料夾，執行一段 `sh` 腳本；開在哪裡照設定
 pub(in crate::actions) fn in_terminal(context: &Context, directory: &Path, body: &str) -> Outcome {
+    let script = written(context, directory, body)?;
+    if terminals::run(context, directory, &script, None) {
+        return Ok(());
+    }
+    launch(&config::config_for(context, directory).terminal.argv(), &script)
+}
+
+/// 把要在終端機執行的寫成檔案
+fn written(context: &Context, directory: &Path, body: &str) -> Outcome<PathBuf> {
     if !directory.is_dir() {
         return Err(Problem::Refused(trf!("{directory} is not a folder", directory = directory.display())));
     }
@@ -160,7 +179,7 @@ pub(in crate::actions) fn in_terminal(context: &Context, directory: &Path, body:
     fs::write(&script, text)
         .and_then(|()| fs::set_permissions(&script, Permissions::from_mode(0o700)))
         .map_err(|error| Problem::io(tr("write"), &script, &error))?;
-    launch(&config::config_for(context, directory).terminal.argv(), &script)
+    Ok(script)
 }
 
 /// 用設定的 App 開資料夾

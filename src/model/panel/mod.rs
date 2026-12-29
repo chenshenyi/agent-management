@@ -334,6 +334,8 @@ pub enum Terminal {
     Show { id: Option<String> },
     /// 空的資料夾是視窗選到的
     New { directory: PathBuf },
+    /// 執行本程式寫好的一支腳本；`session` 是在裡面接手的 session。沒有對應的命令：不能讓人指定要跑什麼
+    Run { directory: PathBuf, script: PathBuf, session: Option<String> },
     /// 沒指定是正在看的
     Close { id: Option<String> },
 }

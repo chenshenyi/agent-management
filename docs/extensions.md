@@ -199,8 +199,8 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 | 終端機（**已做**，見 [終端機](guide/open/terminal.md)） | xterm.js（MIT，放在網頁元件裡）、`portable-pty`（MIT） | 選 xterm.js 是因為選取、重畫、輸入法組字都是現成的，不必自己畫；注音沒有實測 |
 | 編輯器（內建的「文字編輯」用 Slint 的輸入框，不上色、沒有行號） | `ropey`（MIT／Apache-2.0） | 中文輸入法、語法上色 |
 
-接 session 還沒做：可以在 PTY 裡跑既有的 `agent-management attach <id>`，鎖與狀態推導不用改。
-差別是關視窗會結束裡面的 claude，外部終端機不會。
+接手 session 也開得在裡面（設定 `terminal.open_in`，預設仍是外部的 App）：在 PTY 裡跑同一支 `agent-management attach <id>`，鎖與狀態推導跟外部的一樣。
+差別是結束 App 會結束裡面的 claude，外部終端機不會。
 
 ## 分頁的列與動作
 
@@ -256,8 +256,7 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
      Git 分頁改動與歷史兩串列中間有可以拖的分隔線：回答的 `lower` 是第二串列、`split` 是上面佔的百分比，拖完送 `split:<百分比>`。取捨：選到的列只有一層底色（不再有父層疊上去的淡底）。
    - 用量、歷史對話、補完、引用、Markdown：掛在各自專屬的畫面上。
 2. 內建功能的命令與設定由各自的套件提供（現在在 `cli/` 與 `model/settings.rs`）。
-3. session 的「在終端機接手」與快速指令改用內建的終端機。同時改掉 `docs/guide/sessions.md` 的「在終端機接手」。
-4. 「文字編輯」加上語法上色、行號與尋找。
+3. 「文字編輯」加上語法上色、行號與尋找。
 
 `Lines` 元件（`ui/controls/lines.slint`、`crates/lines`）是編輯器的地基：每秒約 2900 行、保留 5000 行時事件迴圈不卡，
 強制重畫一格 9～20 ms（含讀回像素）；大量輸出與注音候選字實機確認過。注音下的 Control+字母、選取與複製還沒做。

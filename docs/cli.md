@@ -151,7 +151,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 說明與輸出用設定的語言（`language use`）；JSON 的欄位名與 `state`、`source` 這類代號固定是英文，`title`、`label`、`help`、`message` 是給人看的字，會跟著換。
 
 會放寬 agent 權限或決定執行哪個程式的設定，claude 執行的 `config set`、`config unset` 會拒絕：`claude.permission_mode`、`claude.when_denied`、`claude.program`、`claude.extra_args`、
-`terminal.app`、`terminal.command`、`open.folder`、`open.text`、`open.files.*`、`worktree.command`。視窗與你自己的終端機不受影響。
+`terminal.open_in`、`terminal.app`、`terminal.command`、`open.folder`、`open.text`、`open.files.*`、`worktree.command`。視窗與你自己的終端機不受影響。
 
 `config set` 的清單類設定（`terminal.command`、`claude.extra_args`）一個值是一項；值以 `-` 開頭時直接接在鍵後面即可。
 

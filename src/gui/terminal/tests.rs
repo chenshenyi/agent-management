@@ -1,5 +1,7 @@
 //! 側欄的終端機列：開、換、關、結束。測試不在主執行緒上，做不出真的終端機畫面，shell 用 `Live::running` 放進去。
 
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::thread;
@@ -198,7 +200,7 @@ fn output_waits_while_the_page_loads_again() {
 fn a_new_shell_does_not_keep_the_name_of_what_ran_before() {
     let stage = Stage::new();
     let shop = watched(&stage, "shop");
-    let made = terminals::open(&stage.gui.context.borrow(), &shop).unwrap();
+    let made = terminals::open(&stage.gui.context.borrow(), &shop, None).unwrap();
     terminals::rename(&stage.gui.context.borrow(), &made.id, "npm run dev").unwrap();
     act(&stage.gui, Request::Show { id: Some(made.id) });
     assert_eq!(stage.window.global::<Page<'_>>().get_title(), "Terminal 1");
@@ -224,4 +226,38 @@ fn removing_the_extension_hides_the_rows_and_keeps_what_is_running() {
     assert_eq!(shown(&stage), "");
     turn(true);
     wait_for_rows(&stage, &[(RowKind::Terminal, "Terminal 1")]);
+}
+
+/// 在視窗裡接手 session：腳本做完那一列就收掉，回到它的對話；不是本程式寫的腳本不跑
+#[test]
+fn a_session_taken_over_here_goes_back_to_its_conversation_when_it_ends() {
+    let stage = Stage::new();
+    let shop = watched(&stage, "shop");
+    let (session, script) = {
+        let context = stage.gui.context.borrow();
+        let session = session::create(&context, &shop, "Fix it", "").unwrap();
+        let script = context.store.cache_directory(&session.id).unwrap().join("open.command");
+        fs::write(&script, "#!/bin/sh\nread line\n").unwrap();
+        fs::set_permissions(&script, Permissions::from_mode(0o700)).unwrap();
+        (session, script)
+    };
+    let request = |file: &Path| Request::Run {
+        directory: shop.clone(),
+        script: file.to_path_buf(),
+        session: Some(session.id.clone()),
+    };
+    let strange = shop.join("evil.sh");
+    fs::write(&strange, "#!/bin/sh\n").unwrap();
+    act(&stage.gui, request(&strange));
+    assert!(shown(&stage).is_empty() && terminals::list(&stage.gui.context.borrow()).unwrap().is_empty());
+
+    act(&stage.gui, request(&script));
+    let id = shown(&stage);
+    wait_for_rows(&stage, &[(RowKind::Session, "Fix it"), (RowKind::Terminal, "Fix it")]);
+    heard(&stage.gui, &id, Message::Size { columns: 80, rows: 24 });
+    assert!(!warning(&stage.gui).is_empty(), "還在跑，結束 App 要先問");
+    heard(&stage.gui, &id, Message::Input("\r".into()));
+    until(&stage, |one| shown(one).is_empty());
+    assert_eq!(*stage.gui.selected.borrow(), session_key(&session.id));
+    wait_for_rows(&stage, &[(RowKind::Session, "Fix it")]);
 }

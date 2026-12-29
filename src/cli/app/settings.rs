@@ -177,6 +177,7 @@ fn guarded(key: &str) -> bool {
             | "claude.extra_args"
             | "agents.allow"
             | "terminal.command"
+            | "terminal.open_in"
             | "worktree.command"
     )
 }

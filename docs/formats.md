@@ -217,8 +217,8 @@
 
 ## terminals.json
 
-`data` 底下的 `terminals.json`（版本 1），讀寫時持有 `state` 底下的 `terminals.lock`。側欄上開著的終端機，先開的在前，每一筆：`id`（8 個字元的代號）、
-`number`（那個資料夾的第幾個）、`title`（裡面的程式設的標題，最多 80 個字；沒設過是空的）、`directory`（開在哪個資料夾）。輸出與歷史不存。移除「終端機」extension 時留著，加回來還在。
+`data` 底下的 `terminals.json`（版本 2），讀寫時持有 `state` 底下的 `terminals.lock`。側欄上開著的終端機，先開的在前，每一筆：`id`（8 個字元的代號）、
+`number`（那個資料夾的第幾個）、`title`（裡面的程式設的標題，最多 80 個字；沒設過是空的）、`directory`（開在哪個資料夾）、`session`（在裡面接手的 session，其他的沒有；視窗下次打開時這幾列不留）。輸出與歷史不存。移除「終端機」extension 時留著，加回來還在。
 
 ## 網站資料
 
