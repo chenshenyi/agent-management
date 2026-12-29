@@ -41,7 +41,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 從斷掉的地方接著做（狀態是「中斷」時） | `continue <id>` | `{id, launch}` |
 | 歷史對話、接續 | `history [--dir] [-n]`、`adopt <id> [--dir] [--title]`、`forget <id> [--dir]`（移到垃圾桶） | `history`：`[{id, title, preview, modified, managed}]`；`adopt`：`{id, title}` |
 | 改 session 標題（側欄右鍵「重新命名」） | `rename <id> <標題>` | `{id, title}` |
-| 每次送出訊息前的快照（git 裡的 `refs/agent-management/<id>/`）與每一回合的改動；有改動的回合給 commit，用 `git show <hash>` 看 | `snapshots <id>` | `[{number, changes, title, message, when}]` |
+| 每次送出訊息前的快照（git 裡的 `refs/agent-management/<id>/`）與每一回合的改動；有改動的回合給 commit，用 `git show <hash>` 看 | `snapshots <id>` | `[{number, changes, title, message, at, when}]` |
 | 快照旁的「還原到這則訊息之前」：不帶 `--apply` 只列出會變的檔案 | `restore <id> <number> [--apply]` | `{title, files: [{path, change}], restored}`（`change` 是 `changed`、`returned`、`deleted`） |
 | 這個 session 自己的模型、effort、權限模式與輸出風格（輸入區的模型標籤；空字串清掉、改回設定；不帶旗標只列出；Claude Code 裡執行的指令不能改 `--mode`） | `options <id> [--model <名稱>] [--effort <等級>] [--mode <權限模式>] [--style <輸出風格>]` | `{id, model, effort, mode, own_model, own_effort, own_mode, style}` |
 | 新增 worktree | `worktree add <repo> <分支> [--base] [--parent]` | `{path, notes}`（`notes` 是準備步驟沒做到的事） |
@@ -85,11 +85,11 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | Commit；「修改最後一個 commit…」（`--amend`，沒給 `-m` 沿用訊息）、「收回最後一個 commit…」 | `git commit -m <訊息> [--amend] [--dir]`、`git undo [--dir]` | `{output}`；`undo`：`{message}`（收回的訊息） |
 | 「捨棄改動…」 | `git discard <檔案或資料夾>…｜--all [--yes] [--dir]`（沒帶 `--yes` 只列出來，結束碼 3） | `[{path, status}]`；帶 `--yes`：`{message}` |
 | 「Fetch」 | `git fetch [--dir]` | `{message}` |
-| Git 分頁的「分支」與「切換分支…」 | `git branch list｜switch <分支>｜create <名稱> [--from <commit 或分支>] [--stay]｜merge <分支>｜delete <分支> [--force] [--dir]`（`switch origin/<分支>` 開一個跟著 remote 的） | `list`：`{local: [{name, commit, when, worktree, current, ahead, behind}], remote}`；其他：`{message}` |
-| 「收起改動…」與那一區 | `git stash list｜save [-m <說明>]｜pop <hash> [--keep]｜drop <hash> [--dir]` | `list`：`[{hash, when, message}]`；其他：`{message}` |
+| Git 分頁的「分支」與「切換分支…」 | `git branch list｜switch <分支>｜create <名稱> [--from <commit 或分支>] [--stay]｜merge <分支>｜delete <分支> [--force] [--dir]`（`switch origin/<分支>` 開一個跟著 remote 的） | `list`：`{local: [{name, commit, at, when, worktree, current, ahead, behind}], remote}`；其他：`{message}` |
+| 「收起改動…」與那一區 | `git stash list｜save [-m <說明>]｜pop <hash> [--keep]｜drop <hash> [--dir]` | `list`：`[{hash, at, when, message}]`；其他：`{message}` |
 | commit 右鍵的「還原這個 commit」 | `git revert <hash> [--dir]` | `{message}` |
 | Git 分頁的「推送」「拉取」；拉取停在衝突時的「繼續 rebase」「放棄合併…」 | `git push [--dir]`、`git pull [--continue｜--abort] [--dir]` | `{message}` |
-| Git 歷史／看一個 commit | `git log [-n 筆數] [--all]`（`--all` 是所有分支加線圖與各 worktree 的位置）、`git show <hash> [--file 路徑]`、`git files <hash>` | `log`：`[{hash, author, when, refs, subject}]`；`log --all`：`[{hash, parents, author, when, subject, column, labels: [{kind, branch, folder}], in_current_branch}]`（`kind`：`current_worktree`、`worktree`、`branch`、`remote`）；`files`：`[{path, original, status}]` |
+| Git 歷史／看一個 commit | `git log [-n 筆數] [--all]`（`--all` 是所有分支加線圖與各 worktree 的位置）、`git show <hash> [--file 路徑]`、`git files <hash>` | `log`：`[{hash, author, at, when, refs, subject}]`；`log --all`：`[{hash, parents, author, at, when, subject, column, labels: [{kind, branch, folder}], in_current_branch}]`（`at` 是 Unix 秒，`when` 是照語系寫的「多久以前」；`kind`：`current_worktree`、`worktree`、`branch`、`remote`）；`files`：`[{path, original, status}]` |
 | 檔案畫面的追溯欄（眼睛圖示）；點一行看那個 commit | `git blame <檔案> [--dir]`、`ui blame [--off]`、`ui commit <hash>` | `blame`：`[{line, hash, author, date, summary, text}]`，還沒 commit 的行 `hash`、`author`、`date`、`summary` 是 null |
 | 文件分頁右鍵「檔案歷史」；點一筆看當時的改動 | `git history <檔案> [-n 筆數] [--dir]`、`ui file-history <檔案> [--dir]`、`ui file-history --off`、`git show <hash> --file <檔案>` | `history`：同 `git log` |
 | AI 產生 commit message | `git message`（只印出來） | `{message}` |

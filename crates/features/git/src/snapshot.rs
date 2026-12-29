@@ -27,8 +27,6 @@ pub struct Snapshot {
     pub tree: String,
     /// 建立的時間（秒）
     pub seconds: i64,
-    /// 相對時間（例：3 minutes ago）
-    pub when: String,
     /// 完整的訊息：第一行是標題
     pub message: String,
 }
@@ -80,17 +78,16 @@ pub fn working_tree(top: &Path, scratch: &Path) -> Outcome<String> {
 /// git 執行不了或回報失敗。
 pub fn list(top: &Path, id: &str) -> Outcome<Vec<Snapshot>> {
     // for-each-ref 不展開 `%x1f`，分隔字元直接寫進格式
-    let format = "--format=%(objectname)\u{1f}%(tree)\u{1f}%(committerdate:unix)\u{1f}%(committerdate:relative)\u{1f}%(contents)\u{1e}";
+    let format = "--format=%(objectname)\u{1f}%(tree)\u{1f}%(committerdate:unix)\u{1f}%(contents)\u{1e}";
     let output = git(top, &[], &["for-each-ref", "--sort=refname", format, &format!("{REF_ROOT}/{id}")])?;
     Ok(output
         .split('\u{1e}')
         .filter_map(|record| {
-            let mut fields = record.trim_start_matches('\n').splitn(5, '\u{1f}');
+            let mut fields = record.trim_start_matches('\n').splitn(4, '\u{1f}');
             Some(Snapshot {
                 hash: fields.next()?.to_owned(),
                 tree: fields.next()?.to_owned(),
                 seconds: fields.next()?.parse().ok()?,
-                when: fields.next()?.to_owned(),
                 message: fields.next()?.trim_end().to_owned(),
             })
         })

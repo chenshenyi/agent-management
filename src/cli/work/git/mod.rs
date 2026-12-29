@@ -16,6 +16,7 @@ use crate::actions::worktree::repository;
 use crate::actions::{Context, remote};
 use crate::cli::output::Output;
 use am_core::problem::Outcome;
+use am_core::time::ago;
 use am_core::trf;
 use am_diff::{Kind, Line};
 use am_explorer::git::changes::Status;
@@ -247,12 +248,12 @@ fn print_commits(output: Output, found: &[Commit]) {
     let value: Vec<Value> = found
         .iter()
         .map(|one| {
-            json!({ "hash": one.hash, "author": one.author, "when": one.when, "refs": one.refs,
+            json!({ "hash": one.hash, "author": one.author, "at": one.at, "when": ago(one.at), "refs": one.refs,
                             "subject": one.subject })
         })
         .collect();
     let lines: Vec<String> =
-        found.iter().map(|one| commit_line(&one.short, &one.subject, &one.author, &one.when)).collect();
+        found.iter().map(|one| commit_line(&one.short, &one.subject, &one.author, &ago(one.at))).collect();
     output.emit(&Value::Array(value), &lines);
 }
 

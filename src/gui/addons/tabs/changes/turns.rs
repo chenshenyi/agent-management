@@ -11,6 +11,7 @@ use crate::gui::addons::tabs::{directory, status_tone};
 use crate::model::session::Session;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::time::ago;
 use am_core::trf;
 use am_explorer::git::changes::Status;
 use am_git::restore::Kind;
@@ -106,7 +107,7 @@ impl Turns {
             rows.push(TabRow {
                 id: if changed { commit.hash.clone() } else { "-".to_owned() },
                 text: commit.subject.clone(),
-                detail: if changed { commit.when.clone() } else { trf!("No changes · {when}", when = commit.when) },
+                detail: if changed { ago(commit.at) } else { trf!("No changes · {when}", when = ago(commit.at)) },
                 tone: if changed { String::new() } else { "muted".to_owned() },
                 buttons: vec![restore_button(turn.number)],
                 ..TabRow::default()

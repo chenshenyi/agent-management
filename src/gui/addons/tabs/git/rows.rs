@@ -9,6 +9,7 @@ use crate::actions::inspect::Target;
 use crate::gui::addons::tabs::status_tone;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::time::ago;
 use am_core::trf;
 use am_explorer::git::staging::{Area, Row};
 use am_git::{Track, branches, stash};
@@ -128,7 +129,7 @@ fn branch_rows(git: &Git, top: &Path) -> Outcome<Vec<TabRow>> {
             if here { tr("current").to_owned() } else { String::new() },
             place.map_or_default(|name| trf!("in {folder}", folder = name.to_string_lossy())),
             one.track.map_or_default(Track::label),
-            one.when,
+            ago(one.at),
         ];
         let id = format!("{BRANCH}{}", one.name);
         TabRow {
@@ -153,7 +154,7 @@ fn stash_rows(git: &Git, top: &Path) -> Outcome<Vec<TabRow>> {
             let id = format!("{STASH}{}", one.hash);
             TabRow {
                 text: one.message,
-                detail: one.when,
+                detail: ago(one.at),
                 depth: 1,
                 selected: git.selected == id,
                 buttons: vec![Action::new("pop", tr("Put back and remove from the list")).icon("undo")],

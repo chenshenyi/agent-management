@@ -9,6 +9,7 @@ use crate::gui::addons::tabs::changes::listing::{Shape, list};
 use crate::gui::addons::tabs::status_tone;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::time::ago;
 use am_explorer::git::changes::Status;
 use am_explorer::git::graph::{Edge, Half, Kind, Label, Row};
 use am_plugin::{Action, Graph, GraphHalf, GraphLabel, GraphLine, TabRow};
@@ -57,7 +58,7 @@ fn commit_row(git: &Git, hash: &str, subject: &str, meta: [&str; 3], revert: boo
     TabRow {
         text: subject.to_owned(),
         detail: meta.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · "),
-        expanded: Some(git.open_commit.as_deref() == Some(hash)),
+        expanded: Some(git.open_commits.contains(hash)),
         selected: git.selected == id,
         menu,
         id,
@@ -86,7 +87,8 @@ fn straight(git: &Git, target: &Target, rows: &mut Vec<TabRow>) -> Outcome {
     let commits = inspect::log(target, git.limit)?;
     let full = commits.len() >= git.limit;
     for commit in commits {
-        let meta = [commit.short.as_str(), commit.author.as_str(), commit.when.as_str()];
+        let when = ago(commit.at);
+        let meta = [commit.short.as_str(), commit.author.as_str(), when.as_str()];
         let row = commit_row(git, &commit.hash, &commit.subject, meta, true);
         let shown = row.expanded == Some(true);
         rows.push(row);
@@ -106,7 +108,8 @@ fn graphed(git: &Git, target: &Target, rows: &mut Vec<TabRow>) -> Outcome {
     let graph = |lines| Graph { columns, lines, ..Graph::default() };
     let mut below = Vec::new();
     for ((commit, lanes), labels) in found.commits.iter().zip(&found.rows).zip(&found.labels) {
-        let meta = [commit.short.as_str(), commit.author.as_str(), commit.when.as_str()];
+        let when = ago(commit.at);
+        let meta = [commit.short.as_str(), commit.author.as_str(), when.as_str()];
         // 不在目前分支上的沒有東西可以還原
         let revert = found.current.contains(&commit.hash);
         let mut row = commit_row(git, &commit.hash, &commit.subject, meta, revert);

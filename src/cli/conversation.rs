@@ -17,6 +17,7 @@ use crate::model::session::Session;
 use am_chat::activity::Kind;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::time::ago;
 use am_core::trf;
 use am_git::restore::Kind as Change;
 
@@ -253,7 +254,7 @@ fn snapshots(context: &Context, output: Output, id: &str) -> Outcome {
     let turns = snapshot::turns(context, &context.store.find(id)?)?;
     let value = turns
         .iter()
-        .map(|turn| json!({ "number": turn.number, "changes": turn.changes, "title": turn.commit.subject, "message": turn.commit.message, "when": turn.commit.when }))
+        .map(|turn| json!({ "number": turn.number, "changes": turn.changes, "title": turn.commit.subject, "message": turn.commit.message, "at": turn.commit.at, "when": ago(turn.commit.at) }))
         .collect();
     let lines: Vec<String> = turns
         .iter()
@@ -262,7 +263,7 @@ fn snapshots(context: &Context, output: Output, id: &str) -> Outcome {
                 .changes
                 .as_deref()
                 .map_or_else(|| tr("(no changes)").to_owned(), |hash| hash.chars().take(7).collect());
-            format!("{}  {mark}  {}  {}", turn.number, turn.commit.when, turn.commit.subject)
+            format!("{}  {mark}  {}  {}", turn.number, ago(turn.commit.at), turn.commit.subject)
         })
         .collect();
     output.emit(&Value::Array(value), &lines);

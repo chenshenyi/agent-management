@@ -11,6 +11,7 @@ pub const CORE: &[&str] = &[
     "crates/core/src/problem.rs",
     "crates/core/src/process.rs",
     "crates/core/src/terminal.rs",
+    "crates/core/src/time.rs",
     "crates/features/chat/src/lib.rs",
     "crates/features/device/src/lib.rs",
     "crates/features/device/src/project.rs",

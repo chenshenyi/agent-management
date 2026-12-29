@@ -3,6 +3,7 @@
 use std::time::{Duration, Instant};
 
 use am_core::locale::tr;
+use am_core::time::ago;
 use am_core::trf;
 use am_explorer::git::history::Commit;
 use am_plugin::{Action, Show, TabRow};
@@ -83,7 +84,7 @@ impl History {
             selected: commit.hash == self.selected,
             id: format!("{COMMIT}{}", commit.hash),
             // 窄的時候從後面截掉，時間最要緊
-            detail: [commit.when, commit.author, commit.short].join(" · "),
+            detail: [ago(commit.at), commit.author, commit.short].join(" · "),
             text: commit.subject,
             ..TabRow::default()
         }));

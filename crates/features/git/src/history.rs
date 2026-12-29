@@ -5,11 +5,11 @@ use std::path::{Path, PathBuf};
 use super::changes::{checked, run};
 use am_core::problem::Outcome;
 
-/// 欄位以 0x1f、筆與筆以 0x1e 分隔：hash、短 hash、作者、相對時間、refs、標題
-const LOG_FORMAT: &str = "--format=%H%x1f%h%x1f%an%x1f%ar%x1f%D%x1f%s%x1f%B%x1e";
+/// 欄位以 0x1f、筆與筆以 0x1e 分隔：hash、短 hash、作者、時間（Unix 秒）、refs、標題
+const LOG_FORMAT: &str = "--format=%H%x1f%h%x1f%an%x1f%at%x1f%D%x1f%s%x1f%B%x1e";
 
-/// 線圖要的欄位：hash、短 hash、作者、相對時間、父節點、分支、標題；分隔同上
-const GRAPH_FORMAT: &str = "--format=%H%x1f%h%x1f%an%x1f%ar%x1f%P%x1f%D%x1f%s%x1e";
+/// 線圖要的欄位：hash、短 hash、作者、時間（Unix 秒）、父節點、分支、標題；分隔同上
+const GRAPH_FORMAT: &str = "--format=%H%x1f%h%x1f%an%x1f%at%x1f%P%x1f%D%x1f%s%x1e";
 
 /// 一個 worktree 停在哪裡
 #[derive(Debug, Clone, PartialEq, Eq)]

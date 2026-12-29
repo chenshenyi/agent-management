@@ -72,7 +72,7 @@ pub struct Git {
     /// 收合的資料夾列（不存）
     folders: BTreeSet<String>,
     selected: String,
-    open_commit: Option<String>,
+    open_commits: BTreeSet<String>,
     limit: usize,
     message: String,
     writing: Shared,
@@ -103,7 +103,7 @@ impl Git {
             context,
             folders: BTreeSet::new(),
             selected: String::new(),
-            open_commit: None,
+            open_commits: BTreeSet::new(),
             limit: PAGE,
             message: String::new(),
             writing: Shared::default(),
@@ -169,7 +169,9 @@ impl Git {
             return Some(Show { commit: hash.to_owned(), path: path.to_owned(), ..Show::default() });
         }
         let hash = item.strip_prefix("c:")?;
-        self.open_commit = if self.open_commit.as_deref() == Some(hash) { None } else { Some(hash.to_owned()) };
+        if !self.open_commits.remove(hash) {
+            self.open_commits.insert(hash.to_owned());
+        }
         Some(Show { commit: hash.to_owned(), ..Show::default() })
     }
 

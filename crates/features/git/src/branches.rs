@@ -18,8 +18,8 @@ pub struct Branch {
     pub worktree: Option<PathBuf>,
     /// 跟本機記得的上游的差距；沒有上游是 `None`
     pub track: Option<Track>,
-    /// 最後一個 commit 的相對時間
-    pub when: String,
+    /// 最後一個 commit 的時間（Unix 秒）
+    pub at: i64,
 }
 
 impl Branch {
@@ -36,18 +36,18 @@ impl Branch {
 ///
 /// git 執行不了或回報失敗。
 pub fn list(top: &Path) -> Outcome<Vec<Branch>> {
-    let format = "--format=%(objectname)\u{1f}%(worktreepath)\u{1f}%(committerdate:relative)\u{1f}%(refname:short)%09%(upstream)%09%(upstream:track,nobracket)";
+    let format = "--format=%(objectname)\u{1f}%(worktreepath)\u{1f}%(committerdate:unix)\u{1f}%(refname:short)%09%(upstream)%09%(upstream:track,nobracket)";
     let listed = git(top, &["for-each-ref", "--sort=-committerdate", format, "refs/heads"])?;
     let branch = |line: &str| {
         let mut fields = line.splitn(4, '\u{1f}');
-        let (tip, worktree, when, rest) = (fields.next()?, fields.next()?, fields.next()?, fields.next()?);
+        let (tip, worktree, at, rest) = (fields.next()?, fields.next()?, fields.next()?, fields.next()?);
         let name = rest.split('\t').next()?.to_owned();
         Some(Branch {
             track: parse_tracking(rest).get(&name).copied(),
             name,
             tip: tip.to_owned(),
             worktree: Some(PathBuf::from(worktree)).filter(|path| !path.as_os_str().is_empty()),
-            when: when.to_owned(),
+            at: at.parse().ok()?,
         })
     };
     Ok(listed.lines().filter_map(branch).collect())

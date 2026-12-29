@@ -82,7 +82,7 @@ pub fn turns(context: &Context, session: &Session) -> Outcome<Vec<Turn>> {
                 hash: changes.clone().unwrap_or_default(),
                 short: changes.as_deref().unwrap_or_default().chars().take(7).collect(),
                 author: String::new(),
-                when: one.when.clone(),
+                at: one.seconds,
                 refs: String::new(),
                 subject,
                 message,

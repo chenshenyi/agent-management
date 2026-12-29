@@ -12,8 +12,8 @@ use crate::commit_of;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stash {
     pub hash: String,
-    /// 相對時間
-    pub when: String,
+    /// 收起來的時間（Unix 秒）
+    pub at: i64,
     pub message: String,
 }
 
@@ -29,15 +29,16 @@ pub fn any(top: &Path) -> bool {
 ///
 /// git 執行不了或回報失敗。
 pub fn list(top: &Path) -> Outcome<Vec<Stash>> {
-    let output = run(top, &["stash", "list", "--format=%H%x1f%cr%x1f%gs"], &[], None)?;
+    let output = run(top, &["stash", "list", "--format=%H%x1f%ct%x1f%gs"], &[], None)?;
     // git 先看有沒有再讀；最後一份剛好在中間被放回去或刪掉時，它會說找不到 `refs/stash`
     if !output.status.success() && String::from_utf8_lossy(&output.stderr).contains("refs/stash") && !any(top) {
         return Ok(Vec::new());
     }
     let listed = checked(&output, "git stash ")?;
     let one = |line: &str| {
-        let mut fields = line.splitn(3, '\u{1f}').map(str::to_owned);
-        Some(Stash { hash: fields.next()?, when: fields.next()?, message: fields.next()? })
+        let mut fields = line.splitn(3, '\u{1f}');
+        let (hash, at, message) = (fields.next()?, fields.next()?, fields.next()?);
+        Some(Stash { hash: hash.to_owned(), at: at.parse().ok()?, message: message.to_owned() })
     };
     Ok(listed.lines().filter_map(one).collect())
 }

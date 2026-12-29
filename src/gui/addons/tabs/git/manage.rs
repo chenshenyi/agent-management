@@ -11,6 +11,7 @@ use crate::actions::worktree::{discard, repository};
 use crate::gui::inspector::changes_running;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::time::ago;
 use am_core::{trf, trn};
 use am_git::branches;
 use am_plugin::{Choice, Choose, Confirm, Prompt, Query};
@@ -52,7 +53,7 @@ fn choices(target: &Target) -> Outcome<Choose> {
     let top = target.repository()?;
     let choice = |id: String, detail: String| Choice { text: id.clone(), id, detail, depth: 0 };
     let local = branches::list(top)?.into_iter().filter(|one| one.worktree.is_none());
-    let mut options: Vec<Choice> = local.map(|one| choice(one.name, one.when)).collect();
+    let mut options: Vec<Choice> = local.map(|one| choice(one.name, ago(one.at))).collect();
     options.extend(branches::remote_only(top)?.into_iter().map(|one| choice(one, tr("only on the remote").to_owned())));
     if options.is_empty() {
         return Err(Problem::Refused(tr("There is no other branch to switch to").to_owned()));

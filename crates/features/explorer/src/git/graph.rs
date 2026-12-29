@@ -10,8 +10,8 @@ pub struct Node {
     pub hash: String,
     pub short: String,
     pub author: String,
-    /// 相對時間
-    pub when: String,
+    /// 作者的時間（Unix 秒）
+    pub at: i64,
     /// 第一個是主線
     pub parents: Vec<String>,
     /// 指到這裡的本機分支
@@ -21,7 +21,7 @@ pub struct Node {
     pub subject: String,
 }
 
-/// 解析 `--format=%H%x1f%h%x1f%an%x1f%ar%x1f%P%x1f%D%x1f%s%x1e`，搭配 `--decorate=full`
+/// 解析 `--format=%H%x1f%h%x1f%an%x1f%at%x1f%P%x1f%D%x1f%s%x1e`，搭配 `--decorate=full`
 #[must_use]
 pub fn parse(output: &str) -> Vec<Node> {
     output
@@ -29,7 +29,7 @@ pub fn parse(output: &str) -> Vec<Node> {
         .filter_map(|record| {
             let mut fields = record.trim_start_matches('\n').splitn(7, '\u{1f}');
             let hash = fields.next().filter(|hash| !hash.is_empty())?.to_owned();
-            let (short, author, when) = (fields.next()?, fields.next()?, fields.next()?);
+            let (short, author, at) = (fields.next()?, fields.next()?, fields.next()?);
             let parents = fields.next()?.split_whitespace().map(str::to_owned).collect();
             let (mut branches, mut remotes) = (Vec::new(), Vec::new());
             for name in fields.next()?.split(", ") {
@@ -47,7 +47,7 @@ pub fn parse(output: &str) -> Vec<Node> {
                 hash,
                 short: short.to_owned(),
                 author: author.to_owned(),
-                when: when.to_owned(),
+                at: at.parse().ok()?,
                 parents,
                 branches,
                 remotes,
@@ -297,7 +297,7 @@ mod tests {
         spec.iter()
             .map(|one| {
                 let (hash, parents) = one.split_once(':').unwrap();
-                let record = format!("{hash}\u{1f}{hash}\u{1f}t\u{1f}now\u{1f}{parents}\u{1f}\u{1f}{hash}\u{1e}\n");
+                let record = format!("{hash}\u{1f}{hash}\u{1f}t\u{1f}1\u{1f}{parents}\u{1f}\u{1f}{hash}\u{1e}\n");
                 parse(&record).remove(0)
             })
             .collect()
@@ -357,7 +357,7 @@ mod tests {
 
     #[test]
     fn refs_and_worktrees_become_labels() {
-        let record = "h\u{1f}h\u{1f}t\u{1f}now\u{1f}p\u{1f}HEAD -> refs/heads/main, refs/heads/spare, \
+        let record = "h\u{1f}h\u{1f}t\u{1f}1\u{1f}p\u{1f}HEAD -> refs/heads/main, refs/heads/spare, \
                       refs/remotes/origin/main, refs/remotes/origin/HEAD\u{1f}s\u{1e}\n";
         let commit = parse(record).remove(0);
         assert_eq!((commit.branches.len(), commit.remotes.as_slice()), (2, &["origin/main".to_owned()][..]));

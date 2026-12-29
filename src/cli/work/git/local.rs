@@ -13,6 +13,7 @@ use crate::actions::worktree::{discard, repository};
 use crate::cli::output::Output;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::time::ago;
 use am_explorer::git::changes::Status;
 use am_explorer::git::graph::{Kind, Label, Row};
 use am_git::{Track, branches, stash};
@@ -96,7 +97,7 @@ fn list_branches(output: Output, target: &Target) -> Outcome {
     let value: Vec<Value> = local
         .iter()
         .map(|one| {
-            json!({ "name": one.name, "commit": one.tip, "when": one.when, "worktree": one.worktree,
+            json!({ "name": one.name, "commit": one.tip, "at": one.at, "when": ago(one.at), "worktree": one.worktree,
                     "current": one.worktree.as_deref() == Some(top),
                     "ahead": one.track.map(|track| track.ahead), "behind": one.track.map(|track| track.behind) })
         })
@@ -110,7 +111,7 @@ fn list_branches(output: Output, target: &Target) -> Outcome {
                 None => " ",
             };
             let track = one.track.map_or_default(Track::label);
-            format!("{mark} {}  {}  {track}", one.name, one.when).trim_end().to_owned()
+            format!("{mark} {}  {}  {track}", one.name, ago(one.at)).trim_end().to_owned()
         })
         .collect();
     lines.extend(remote.iter().map(|name| format!("  {name}")));
@@ -134,11 +135,13 @@ pub(super) fn stash(output: Output, action: Stash) -> Outcome {
     let said = match action {
         Stash::List { dir } => {
             let found = stash::list(target(dir)?.repository()?)?;
-            let value: Vec<Value> =
-                found.iter().map(|one| json!({ "hash": one.hash, "when": one.when, "message": one.message })).collect();
+            let value: Vec<Value> = found
+                .iter()
+                .map(|one| json!({ "hash": one.hash, "at": one.at, "when": ago(one.at), "message": one.message }))
+                .collect();
             let lines: Vec<String> = found
                 .iter()
-                .map(|one| format!("{}  {}  ({})", one.hash.get(..10).unwrap_or(&one.hash), one.message, one.when))
+                .map(|one| format!("{}  {}  ({})", one.hash.get(..10).unwrap_or(&one.hash), one.message, ago(one.at)))
                 .collect();
             output.emit(&Value::Array(value), &lines);
             return Ok(());
@@ -223,14 +226,14 @@ pub(super) fn graph(output: Output, target: &Target, limit: usize) -> Outcome {
                 .iter()
                 .map(|one| json!({ "kind": kind_name(one.kind), "branch": one.branch, "folder": one.folder }))
                 .collect();
-            json!({ "hash": commit.hash, "parents": commit.parents, "author": commit.author, "when": commit.when,
+            json!({ "hash": commit.hash, "parents": commit.parents, "author": commit.author, "at": commit.at, "when": ago(commit.at),
                     "subject": commit.subject, "column": row.column, "labels": labels,
                     "in_current_branch": found.current.contains(&commit.hash) })
         })
         .collect();
     let lines: Vec<String> = each()
         .map(|((commit, row), labels)| {
-            let about = commit_line(&commit.short, &commit.subject, &commit.author, &commit.when);
+            let about = commit_line(&commit.short, &commit.subject, &commit.author, &ago(commit.at));
             format!("{}{}{about}", lanes(row, width), marks(labels))
         })
         .collect();
