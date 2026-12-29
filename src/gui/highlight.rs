@@ -141,16 +141,19 @@ impl Languages {
         Some(embed::highlight(base, lines, &languages, &parts))
     }
 
+    /// 一個檔案的內容，照路徑挑語言；沒有副檔名的腳本看第一行的 `#!`
+    pub fn file(&self, path: &str, lines: &[&str], top: bool) -> Option<Vec<Spans>> {
+        let by_name = self.color_part(files::name(path), lines, top);
+        by_name.or_else(|| files::shebang(lines.first()?).and_then(|name| self.color(&name, lines)))
+    }
+
     fn fill(&self, lines: &[Line], rows: &[usize], path: &str, found: &mut [Spans]) {
         let texts: Vec<String> =
             rows.iter().filter_map(|&row| lines.get(row)).map(|line| line.text.replace('\t', "    ")).collect();
         let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
         let first = rows.first().and_then(|&row| lines.get(row));
         let top = first.is_some_and(|line| line.new.or(line.old) == Some(1));
-        let by_name = self.color_part(files::name(path), &texts, top);
-        // 沒有副檔名的腳本看第一行的 `#!`
-        let colored = by_name.or_else(|| files::shebang(texts.first()?).and_then(|name| self.color(&name, &texts)));
-        let Some(colored) = colored else {
+        let Some(colored) = self.file(path, &texts, top) else {
             return;
         };
         for (&row, spans) in rows.iter().zip(colored) {

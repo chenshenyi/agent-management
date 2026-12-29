@@ -76,6 +76,10 @@ const PLACES: [Place; 8] = [
         shortcuts: &[
             of("text-edit", key("Cmd+S", msg("Save and keep editing"))),
             of("text-edit", key("Tab", msg("Insert two spaces"))),
+            of("text-edit", key("Cmd+F", msg("Find in this file"))),
+            of("text-edit", key("Cmd+G, Shift+Cmd+G", msg("Go to the next or previous match"))),
+            of("text-edit", key("Enter, Shift+Enter", msg("In the find field: go to the next or previous match"))),
+            of("text-edit", key("Esc", msg("Close the find field"))),
         ],
     },
     Place {

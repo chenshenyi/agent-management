@@ -18,6 +18,7 @@ use super::ui::{AppWindow, DialogKind, Dialogs, Editor, Inspector, Preview};
 use super::{Gui, addons, inspector, tick};
 use crate::actions::{Context, approval};
 use crate::model::approval::{Content, State};
+use crate::model::panel::EditAction;
 
 pub struct Stage {
     pub gui: Rc<Gui>,
@@ -415,4 +416,35 @@ fn tab_inserts_spaces_and_shift_tab_leaves() {
     page.key(Key::Backtab);
     page.key("b");
     assert_eq!(page.editor().get_text(), "  aone\n");
+}
+
+#[test]
+fn finding_selects_each_match_and_the_rows_follow_what_is_typed() {
+    let page = Editing::start("one two\nOne\n");
+    let rows = || page.editor().get_lines().iter().map(|row| row.text.to_string()).collect::<Vec<_>>();
+    assert_eq!(rows(), ["one two", "One", ""]);
+    page.command("f");
+    for letter in ["o", "n", "e"] {
+        page.key(letter);
+    }
+    assert_eq!((page.editor().get_query().as_str(), page.editor().get_found().as_str()), ("one", "1 of 2"));
+    page.key(Key::Return);
+    assert_eq!(page.editor().get_found(), "2 of 2");
+    // 關掉之後焦點回到輸入框，選起來的字直接被打的字取代
+    page.key(Key::Escape);
+    assert!(!page.editor().get_finding());
+    page.key("x");
+    assert_eq!(page.editor().get_text(), "one two\nx\n");
+    assert_eq!(rows(), ["one two", "x", ""]);
+    // 取代是兩步：刪掉、打字
+    page.command("z");
+    page.command("z");
+    assert_eq!(rows(), ["one two", "One", ""]);
+
+    // 命令列：同樣的字再找一次是下一處
+    for found in ["1 of 1", "1 of 1"] {
+        inspector::edit_file(&page.stage.gui, EditAction::Find, Some("two"));
+        mock_elapsed_time(Duration::from_millis(20));
+        assert_eq!(page.editor().get_found(), found);
+    }
 }

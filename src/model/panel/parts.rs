@@ -33,6 +33,8 @@ pub enum EditAction {
     Save,
     #[value(help = tr("Stop editing and drop what was not saved"))]
     Discard,
+    #[value(help = tr("Find text in the file being edited; the same text again goes to the next match"))]
+    Find,
 }
 
 /// 表格的哪些列、怎麼排

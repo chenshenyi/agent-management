@@ -158,7 +158,14 @@ pub const PLUGINS: [Plugin; 54] = [
             "Change text files in the middle of the window; a file that something else changed meanwhile is not overwritten",
         ),
         &[msg("Main area"), msg("Files")],
-        &["src/actions/edit.rs", "src/gui/inspector/viewer/edit.rs", "ui/pages/viewer/editor.slint"],
+        &[
+            "src/actions/edit.rs",
+            "src/gui/inspector/viewer/code.rs",
+            "src/gui/inspector/viewer/edit.rs",
+            "src/gui/inspector/viewer/find.rs",
+            "ui/pages/viewer/code.slint",
+            "ui/pages/viewer/editor.slint",
+        ],
     ),
     plugin(
         "csv",

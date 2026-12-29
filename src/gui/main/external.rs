@@ -157,7 +157,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Comments(Fold { open }) => inspector::fold_comments(gui, !open),
             Command::Table(wanted) => inspector::show_table(gui, wanted.name, wanted.rows.into()),
             Command::Source { on } => inspector::show_source(gui, on),
-            Command::Edit { step } => inspector::edit_file(gui, step),
+            Command::Edit { step, text } => inspector::edit_file(gui, step, text.as_deref()),
             Command::Wrap { on } => inspector::set_wrap(gui, on),
             Command::Single { on } => inspector::set_single(gui, on),
             Command::Display { item, show } => inspector::set_display(gui, item, show),

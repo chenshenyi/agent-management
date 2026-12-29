@@ -1,0 +1,341 @@
+import { Theme } from "../../theme.slint";
+import { IconButton } from "../../controls/button.slint";
+import { Caption, TextField } from "../../controls/field.slint";
+import { Inspector } from "../inspector/state.slint";
+
+export struct EditorLine {
+    colored: bool,
+    styled: styled-text,
+    text: string,
+}
+
+export global Editor {
+    // 正在看的是能改的文字檔
+    in property <bool> available;
+    in property <bool> editing;
+    in-out property <string> text;
+    // 檔案裡的內容；跟 `text` 不同就是還沒存
+    in property <string> original;
+    in property <string> problem;
+    // 每放進一個檔案加一
+    in-out property <int> opened;
+    // 畫面上看到的每一行（含輸入法組字中的字），跟 `text` 一起變
+    in property <[EditorLine]> lines;
+    // 字或組字中的字變了：組字中的字、它插在哪裡（位元組）
+    callback typed(string, int);
+    callback start();
+    // 存好之後繼續改，還是回到看的樣子
+    callback save(bool);
+    callback discard();
+    callback indent();
+
+    in-out property <bool> finding;
+    in-out property <string> query;
+    // 「第幾個／共幾個」
+    in property <string> found;
+    // 每按一次尋找加一：把焦點放到尋找欄
+    in-out property <int> asked;
+    // 要選起來的範圍；`marks` 加一時套用
+    in property <int> mark-start;
+    in property <int> mark-end;
+    in-out property <int> marks;
+    // 游標位置（位元組）
+    in-out property <int> cursor;
+    callback look();
+    // 0 是字改了，從現在這個找；1 下一個、-1 上一個
+    callback seek(int);
+    callback stop-finding();
+}
+
+component CodeLine inherits VerticalLayout {
+    in property <EditorLine> line;
+    in property <bool> wrapped;
+    if line.colored: StyledText {
+        text: root.line.styled;
+        default-color: Theme.text;
+        default-font-family: Theme.mono;
+        default-font-size: Theme.font-code;
+    }
+    if !line.colored: Text {
+        text: root.line.text;
+        wrap: root.wrapped ? word-wrap : no-wrap;
+        color: Theme.text;
+        font-family: Theme.mono;
+        font-size: Theme.font-code;
+    }
+}
+
+component LineNumber inherits Text {
+    color: Theme.tertiary;
+    font-family: Theme.mono;
+    font-size: Theme.font-code;
+    horizontal-alignment: right;
+    accessible-role: none;
+}
+
+component Scrolled inherits Rectangle {
+    border-radius: 1.5px;
+    background: Theme.tertiary.with-alpha(0.8);
+}
+
+// 改檔案的輸入框。字由墊在底下的一行一行畫（上色、行號），輸入框自己的字幾乎透明，只管游標、選取與打字。
+// Slint 的輸入框每一行都一樣高，不折行時只畫看得到的那幾行；折行時每一行各自量高度，所以太長的檔案不折行。
+export component CodeEditor inherits Rectangle {
+    property <int> opened: Editor.opened;
+    property <int> marks: Editor.marks;
+    property <bool> wrapped: Inspector.wrap-lines && Editor.lines.length <= 1500;
+    property <length> line-height: input.preferred-height / max(1, Editor.lines.length);
+    property <length> gutter: max(3, ceil(log(max(1, Editor.lines.length) + 1, 10))) * digit.preferred-width + 20px;
+    property <int> first: max(0, floor(-flick.content-y / root.line-height));
+    // 折行的位置要是跟輸入框不一樣，字就會疊錯：直接顯示輸入框的字
+    out property <bool> aligned: !root.wrapped || abs(rows.height / 1px - input.preferred-height / 1px) < 2;
+
+    public function begin() {
+        flick.content-x = 0px;
+        flick.content-y = 0px;
+        input.focus();
+        input.set-selection-offsets(0, 0);
+    }
+    public function focus-input() {
+        input.focus();
+    }
+    changed opened => { root.begin(); }
+    changed marks => { input.set-selection-offsets(Editor.mark-start, Editor.mark-end); }
+    init => { root.begin(); }
+
+    min-height: 80px;
+    border-radius: Theme.radius-small;
+    background: Theme.input;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.focus : Theme.input-border;
+    digit := Text {
+        visible: false;
+        text: "0";
+        font-family: Theme.mono;
+        font-size: Theme.font-code;
+    }
+    body := Rectangle {
+        x: 4px;
+        y: 8px;
+        width: parent.width - 14px;
+        height: parent.height - 16px;
+        clip: true;
+        if !root.wrapped: Rectangle {
+            x: 0px;
+            width: root.gutter - 12px;
+            height: 100%;
+            for offset in ceil(flick.height / root.line-height) + 1: LineNumber {
+                x: 0px;
+                y: (root.first + offset) * root.line-height + flick.content-y;
+                width: 100%;
+                text: root.first + offset < Editor.lines.length ? root.first + offset + 1 : "";
+            }
+        }
+        // 右鍵選單要包在最外層：右鍵按下會在子元素之前被攔下（見 Slint 的 ContextMenuArea）
+        ContextMenuArea {
+            x: root.wrapped ? 0px : root.gutter;
+            width: parent.width - self.x;
+            height: parent.height;
+            Menu {
+                MenuItem {
+                    title: @tr("Undo");
+                    activated => { input.focus(); input.undo(); }
+                }
+                MenuItem {
+                    title: @tr("Redo");
+                    activated => { input.focus(); input.redo(); }
+                }
+                MenuSeparator { }
+                MenuItem {
+                    title: @tr("Cut");
+                    enabled: input.has-selection;
+                    activated => { input.focus(); input.cut(); }
+                }
+                MenuItem {
+                    title: @tr("Copy");
+                    enabled: input.has-selection;
+                    activated => { input.focus(); input.copy(); }
+                }
+                MenuItem {
+                    title: @tr("Paste");
+                    activated => { input.focus(); input.paste(); }
+                }
+                MenuItem {
+                    title: @tr("Select All");
+                    enabled: Editor.text != "";
+                    activated => { input.focus(); input.select-all(); }
+                }
+            }
+            FocusScope {
+                width: parent.width;
+                height: parent.height;
+                capture-key-pressed(event) => {
+                    // 注音作用中 S、F、G 鍵是「ㄋ」「ㄑ」「ㄕ」
+                    if (event.modifiers.control && (event.text == "s" || event.text == "\u{310b}")) {
+                        Editor.save(true);
+                        return accept;
+                    }
+                    if (event.modifiers.control && !event.modifiers.shift && (event.text == "f" || event.text == "\u{3111}")) {
+                        Editor.look();
+                        return accept;
+                    }
+                    if (event.modifiers.control && (event.text == "g" || event.text == "G" || event.text == "\u{3115}")) {
+                        Editor.seek(event.modifiers.shift ? -1 : 1);
+                        return accept;
+                    }
+                    if (input.preedit-text != "") {
+                        return reject;
+                    }
+                    if (event.text == Key.Escape && Editor.finding) {
+                        Editor.stop-finding();
+                        return accept;
+                    }
+                    if (event.text == Key.Tab) {
+                        Editor.indent();
+                        return accept;
+                    }
+                    return reject;
+                }
+                flick := Flickable {
+                    width: parent.width;
+                    height: parent.height;
+                    content-width: root.wrapped ? self.width : max(self.width, input.preferred-width + 24px);
+                    content-height: input.height;
+                    if !root.wrapped: Rectangle {
+                        for offset in ceil(flick.height / root.line-height) + 1: CodeLine {
+                            x: 0px;
+                            y: (root.first + offset) * root.line-height;
+                            width: self.preferred-width;
+                            height: root.line-height;
+                            line: root.first + offset < Editor.lines.length ? Editor.lines[root.first + offset] : { };
+                        }
+                    }
+                    rows := VerticalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: flick.width;
+                        height: self.preferred-height;
+                        visible: root.wrapped && root.aligned;
+                        for line[index] in root.wrapped ? Editor.lines : []: HorizontalLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                width: root.gutter - 12px;
+                                alignment: start;
+                                LineNumber { text: index + 1; }
+                            }
+                            CodeLine {
+                                width: input.width;
+                                line: line;
+                                wrapped: true;
+                            }
+                        }
+                    }
+                    TouchArea {
+                        x: root.wrapped ? root.gutter : 0px;
+                        width: flick.content-width - self.x;
+                        height: input.height;
+                        mouse-cursor: MouseCursor.text;
+                        input := TextInput {
+                            property <string> shown: Editor.text + self.preedit-text;
+                            width: parent.width;
+                            height: max(flick.height, self.preferred-height);
+                            single-line: false;
+                            text <=> Editor.text;
+                            wrap: root.wrapped ? word-wrap : no-wrap;
+                            color: root.aligned ? Theme.hidden : Theme.text;
+                            font-family: Theme.mono;
+                            font-size: Theme.font-code;
+                            selection-background-color: Theme.text-selection;
+                            selection-foreground-color: root.aligned ? Theme.hidden : Theme.text;
+                            changed shown => { Editor.typed(self.preedit-text, self.cursor-position-byte-offset); }
+                            changed cursor-position-byte-offset => { Editor.cursor = self.cursor-position-byte-offset; }
+                            cursor-position-changed(position) => {
+                                if position.y + flick.content-y < 0px {
+                                    flick.content-y = -position.y;
+                                } else if position.y + 20px + flick.content-y > flick.height {
+                                    flick.content-y = flick.height - 20px - position.y;
+                                }
+                                if position.x + flick.content-x < 0px {
+                                    flick.content-x = min(0px, 40px - position.x);
+                                } else if !root.wrapped && position.x + 20px + flick.content-x > flick.width {
+                                    flick.content-x = flick.width - 20px - position.x;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // 內容超出輸入框時永遠顯示捲動指示（位置與長度跟著內容）
+    if input.height > flick.height + 1px: Scrolled {
+        x: parent.width - 6px;
+        y: 8px - flick.content-y / input.height * body.height;
+        width: 3px;
+        height: max(18px, flick.height / input.height * body.height);
+    }
+    if flick.content-width > flick.width + 1px: Scrolled {
+        x: 4px + root.gutter - flick.content-x / flick.content-width * flick.width;
+        y: parent.height - 6px;
+        width: max(18px, flick.width / flick.content-width * flick.width);
+        height: 3px;
+    }
+}
+
+export component FindBar inherits HorizontalLayout {
+    property <int> asked: Editor.asked;
+    callback closed();
+    spacing: 6px;
+    vertical-stretch: 0;
+    changed asked => { field.focus(); }
+    init => { field.focus(); }
+    FocusScope {
+        horizontal-stretch: 1;
+        capture-key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.closed();
+                return accept;
+            }
+            if (event.text == Key.Return && event.modifiers.shift) {
+                Editor.seek(-1);
+                return accept;
+            }
+            if (event.modifiers.control && (event.text == "g" || event.text == "G" || event.text == "\u{3115}")) {
+                Editor.seek(event.modifiers.shift ? -1 : 1);
+                return accept;
+            }
+            return reject;
+        }
+        HorizontalLayout {
+            field := TextField {
+                text <=> Editor.query;
+                placeholder: @tr("Find in this file");
+                edited => { Editor.seek(0); }
+                accepted => { Editor.seek(1); }
+            }
+        }
+    }
+    Caption {
+        text: Editor.found;
+        vertical-alignment: center;
+        horizontal-stretch: 0;
+    }
+    IconButton {
+        icon: @image-url("../../icons/arrow-left.svg");
+        label: @tr("Previous match");
+        y: (parent.height - self.height) / 2;
+        clicked => { Editor.seek(-1); }
+    }
+    IconButton {
+        icon: @image-url("../../icons/arrow-right.svg");
+        label: @tr("Next match");
+        y: (parent.height - self.height) / 2;
+        clicked => { Editor.seek(1); }
+    }
+    IconButton {
+        icon: @image-url("../../icons/close.svg");
+        label: @tr("Close");
+        y: (parent.height - self.height) / 2;
+        clicked => { root.closed(); }
+    }
+}

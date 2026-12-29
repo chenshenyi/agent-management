@@ -1,9 +1,11 @@
 //! 中間欄的檔案畫面：檔案內容或 diff。
 
 mod blame;
+mod code;
 pub mod comments;
 mod draw;
 pub mod edit;
+mod find;
 pub mod picture;
 mod preview;
 mod source;

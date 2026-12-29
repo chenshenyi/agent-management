@@ -10,7 +10,7 @@ use super::super::super::highlight::{self, Palette, Spans};
 use super::super::super::main::view::splice;
 use super::super::super::ui::ViewRow;
 use super::super::with_window;
-use super::{Content, comments, current_languages, preview};
+use super::{Content, code, comments, current_languages, preview};
 use am_diff::{Kind, Line};
 
 /// 檔案之間的空隙（畫面上是一小段空白，不屬於任何檔案卡片）
@@ -91,6 +91,7 @@ fn row_colors(content: &Content, shown: &[&Line], wrapped: &[Line]) -> Vec<Spans
 
 /// 照目前的寬度與收合狀態重排顯示（折行、收合的檔案），標出要找的那一行
 pub fn render(gui: &Gui) {
+    code::repaint(gui);
     // 顏色取現在的（換了主題要跟著換）
     let languages = current_languages(gui);
     let palette = languages.palette.clone();

@@ -147,6 +147,9 @@ pub enum Command {
     /// 在中間欄改開著的文字檔
     Edit {
         step: EditAction,
+        /// 要找的字
+        #[serde(default)]
+        text: Option<String>,
     },
     /// 開著的 CSV 或資料庫看哪一頁
     Table(TableView),

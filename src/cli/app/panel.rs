@@ -169,6 +169,9 @@ pub enum Ui {
     Edit {
         #[arg(value_enum, default_value = "start")]
         action: EditAction,
+        /// What to find (only with `find`)
+        #[arg(value_name = tr("TEXT"))]
+        text: Option<String>,
     },
     /// Wrap long lines in the middle column (`--off` turns it off and scrolls sideways)
     Wrap {
@@ -315,7 +318,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::Comments { collapse } => Command::Comments(Fold { open: !collapse }),
         Ui::Table(view) => Command::Table(view),
         Ui::Source { off } => Command::Source { on: !off },
-        Ui::Edit { action } => Command::Edit { step: action },
+        Ui::Edit { action, text } => Command::Edit { step: action, text },
         Ui::Wrap { off } => Command::Wrap { on: !off },
         Ui::Single { off } => Command::Single { on: !off },
         Ui::Display { item, hide } => Command::Display { item, show: !hide },

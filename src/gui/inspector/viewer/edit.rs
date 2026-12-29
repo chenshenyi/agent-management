@@ -1,6 +1,7 @@
 //! 在中間欄改文字檔。還沒存的字照檔案記著：去看別的、換頁再回來都還在，重讀也不會蓋掉。
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
@@ -11,8 +12,9 @@ use slint::{ComponentHandle as _, SharedString, Timer};
 use super::super::super::Gui;
 use super::super::super::ui::{AppWindow, Editor};
 use super::super::{Load, PAGE_VIEWER, load};
+use super::find::{self, Seek};
 use super::picture::Picture;
-use super::{Source, reload, table};
+use super::{Source, code, reload, table};
 use crate::actions::edit::{Draft, PLUGIN};
 use crate::model::panel::EditAction;
 use am_core::locale::tr;
@@ -29,9 +31,13 @@ pub struct State {
     kept: BTreeMap<PathBuf, (Draft, SharedString)>,
     /// 正在寫的檔案；寫的時候又按了儲存就記著要再存一次（存好要不要繼續改）
     saving: BTreeMap<PathBuf, Option<bool>>,
+    /// 畫面上的每一行
+    pub(super) code: code::State,
+    /// 尋找選起來的那一處（位元組）
+    pub(super) marked: Option<Range<usize>>,
 }
 
-fn with_editor(gui: &Gui, body: impl FnOnce(&Editor<'_>)) {
+pub(super) fn with_editor(gui: &Gui, body: impl FnOnce(&Editor<'_>)) {
     if let Some(window) = gui.window.upgrade() {
         body(&window.global::<Editor<'_>>());
     }
@@ -51,6 +57,7 @@ fn editing(gui: &Gui, path: &Path) -> bool {
 
 /// 放進輸入框；`text` 跟檔案裡的不同就是還沒存
 fn put(gui: &Gui, draft: Draft, original: SharedString, text: SharedString) {
+    code::open(gui, &draft.path, &text);
     gui.inspector.borrow_mut().edits.current = Some(draft);
     with_editor(gui, |editor| {
         editor.set_problem(SharedString::new());
@@ -64,6 +71,8 @@ fn put(gui: &Gui, draft: Draft, original: SharedString, text: SharedString) {
 /// 收起輸入框，不管裡面的字
 fn close(gui: &Gui) {
     gui.inspector.borrow_mut().edits.current = None;
+    find::close(gui);
+    code::close(gui);
     with_editor(gui, |editor| {
         editor.set_editing(false);
         editor.set_text(SharedString::new());
@@ -221,9 +230,13 @@ pub fn moved(gui: &Gui, old: &Path, new: Option<&Path>) {
     }
 }
 
-/// 命令列與按鈕同一組
-pub fn act(gui: &Gui, action: EditAction) {
+/// 命令列與按鈕同一組；`text` 是要找的字
+pub fn act(gui: &Gui, action: EditAction, text: Option<&str>) {
     match action {
+        EditAction::Find if gui.inspector.borrow().edits.current.is_none() => {
+            gui.say(tr("Start editing the file first"));
+        }
+        EditAction::Find => find::open(gui, text),
         EditAction::Start => start(gui),
         EditAction::Save => save(gui, false),
         EditAction::Discard => {
@@ -247,11 +260,33 @@ pub fn open(gui: &Gui, path: PathBuf) {
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let editor = window.global::<Editor<'_>>();
     let starting = Rc::clone(gui);
-    editor.on_start(move || act(&starting, EditAction::Start));
+    editor.on_start(move || act(&starting, EditAction::Start, None));
     let saving = Rc::clone(gui);
     editor.on_save(move |stay| save(&saving, stay));
     let dropping = Rc::clone(gui);
-    editor.on_discard(move || act(&dropping, EditAction::Discard));
+    editor.on_discard(move || act(&dropping, EditAction::Discard, None));
+    let typing = Rc::clone(gui);
+    editor.on_typed(move |preedit, cursor| {
+        let mut text = SharedString::new();
+        with_editor(&typing, |one| text = one.get_text());
+        if typing.inspector.borrow().edits.current.is_some() {
+            code::typed(&typing, &text, &preedit, usize::try_from(cursor).unwrap_or(0));
+            find::recount(&typing);
+        }
+    });
+    let looking = Rc::clone(gui);
+    editor.on_look(move || act(&looking, EditAction::Find, None));
+    let seeking = Rc::clone(gui);
+    editor.on_seek(move |step| {
+        let seek = match step {
+            0 => Seek::Here,
+            1 => Seek::Next,
+            _ => Seek::Previous,
+        };
+        find::seek(&seeking, seek);
+    });
+    let stopping = Rc::clone(gui);
+    editor.on_stop_finding(move || find::close(&stopping));
     let indenting = Rc::clone(gui);
     editor.on_indent(move || {
         let later = Rc::clone(&indenting);
