@@ -45,6 +45,9 @@ on_limit = "notice"               # 額度用完時：notice 停下來，resume 
 entrypoint = "default"            # 回報的呼叫端：default 或 agent-management（見「用量、費用與狀態列」）
 extra_args = []                   # 例：["--allowedTools", "Bash(cargo *)"]
 
+[agents]
+# allow = ["send", "wait"]        # agent 不問就能用的指令，見「session 之間派工與回報」
+
 [open]
 folder = "Finder"
 text = "TextEdit"          # 純文字檔（沒指定副檔名的 App 時）；空的照系統預設

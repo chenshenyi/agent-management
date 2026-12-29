@@ -200,7 +200,8 @@ fn a_database_is_looked_through_and_edited() {
     let folder = stage.folder("shop");
     let file = folder.join("shop.db");
     let ask = |sql: &str| {
-        let output = Command::new("sqlite3").arg(&file).arg(sql).output().unwrap();
+        // App 剛好在寫時等它放開
+        let output = Command::new("sqlite3").args(["-cmd", ".timeout 10000"]).arg(&file).arg(sql).output().unwrap();
         assert!(output.status.success(), "{output:?}");
         String::from_utf8(output.stdout).unwrap()
     };
