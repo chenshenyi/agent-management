@@ -48,31 +48,47 @@ struct Opinions {
     reviewed: bool,
     /// 使用者自己 review 過了；GitLab 會一直把他留在 reviewer 裡
     done: bool,
+    /// 有人要求修改、使用者自己的 MR 最近一次 pipeline 失敗：清單上的狀態只寫一個不能合併的原因，
+    /// 專案沒規定的也不寫，不一定看得出來
+    troubles: Vec<Reason>,
 }
 
-fn opinions(site: &Site<'_>, number: u64, account: &str) -> Opinions {
+fn opinions(site: &Site<'_>, number: u64, account: &str, mine: bool) -> Opinions {
     let approvals = site.get(&format!("merge_requests/{number}/approvals")).unwrap_or_default();
     let approved = approvals.get("approved_by").and_then(Value::as_array).is_some_and(|all| !all.is_empty());
     let all = reviewers(site, &number.to_string());
+    let whole = if mine { site.get(&format!("merge_requests/{number}")).unwrap_or_default() } else { Value::Null };
+    let failed = whole.pointer("/head_pipeline/status").and_then(Value::as_str) == Some("failed");
+    let blocked = all.iter().any(Reviewer::blocks);
+    let troubles = [(blocked, Reason::ChangesRequested), (failed, Reason::ChecksFailed)];
     Opinions {
+        troubles: troubles.into_iter().filter(|(found, _)| *found).map(|(_, reason)| reason).collect(),
         reviewed: approved || all.iter().any(Reviewer::decided),
         done: all.iter().any(|one| one.name == account && one.done()),
     }
 }
 
+fn author(value: &Value) -> String {
+    value.get("author").map_or_default(username)
+}
+
 /// 開啟中清單的一列；`opinions` 沒問到（太多了）時只看清單上寫的
 fn listed(value: &Value, opinions: Option<&Opinions>, account: &str) -> Entry {
     let state = state(value);
-    let author = value.get("author").map_or_default(username);
+    let author = author(value);
     let mine = author == account;
     let status = text(value, "detailed_merge_status");
     let mut reviewers = value.get("reviewers").and_then(Value::as_array).into_iter().flatten().map(username);
     let requested = reviewers.any(|one| one == account) && !opinions.is_some_and(|one| one.done);
     let mut reasons = Vec::new();
     reasons.extend(requested.then_some(Reason::ReviewRequested));
-    reasons.extend((mine && status == "requested_changes").then_some(Reason::ChangesRequested));
-    reasons.extend((mine && status == "ci_must_pass").then_some(Reason::ChecksFailed));
-    let reviewed = opinions.map_or(status != "not_approved", |one| one.reviewed) || status == "requested_changes";
+    let trouble = |reason| opinions.is_some_and(|one| one.troubles.contains(&reason));
+    let blocked = status == "requested_changes" || trouble(Reason::ChangesRequested);
+    // `ci_must_pass` 也可能是還在跑，問得到 pipeline 就照它的
+    let failed = opinions.map_or(status == "ci_must_pass", |_| trouble(Reason::ChecksFailed));
+    reasons.extend((mine && blocked).then_some(Reason::ChangesRequested));
+    reasons.extend((mine && failed).then_some(Reason::ChecksFailed));
+    let reviewed = opinions.map_or(status != "not_approved", |one| one.reviewed) || blocked;
     reasons.extend((state == MrState::Open && !requested && !reviewed).then_some(Reason::WaitingForReview));
     Entry { reasons, ..request(value).listed(state, author) }
 }
@@ -187,22 +203,21 @@ const AT_ONCE: usize = 8;
 fn open(directory: &Path, account: &str) -> Result<Vec<Entry>, String> {
     let all = list(directory, &format!("merge_requests?state=opened&order_by=updated_at&per_page={REQUESTS}"))?;
     let site = Site::here(directory, Forge::GitLab);
-    // 草稿不等人 review，除非已經請了使用者
-    let wanted: Vec<u64> = all
-        .iter()
-        .filter(|one| {
-            state(one) == MrState::Open || listed(one, None, account).reasons.contains(&Reason::ReviewRequested)
-        })
-        .map(number)
-        .take(ASKED)
-        .collect();
+    // 自己的先問，草稿也要：失敗與要求修改都要處理。別人的草稿不等人 review，除非已經請了使用者
+    let (own, others): (Vec<&Value>, Vec<&Value>) = all.iter().partition(|one| author(one) == account);
+    let waits = |one: &Value| {
+        state(one) == MrState::Open || listed(one, None, account).reasons.contains(&Reason::ReviewRequested)
+    };
+    let own = own.into_iter().map(|one| (number(one), true));
+    let others = others.into_iter().filter(|one| waits(one)).map(|one| (number(one), false));
+    let wanted: Vec<(u64, bool)> = own.chain(others).take(ASKED).collect();
     let mut known = Vec::new();
     for some in wanted.chunks(AT_ONCE) {
         known.extend(thread::scope(|scope| {
             // 先全部開始，再一個一個等
             let mut asked = Vec::with_capacity(some.len());
-            for &one in some {
-                asked.push((one, scope.spawn(move || opinions(&site, one, account))));
+            for &(one, mine) in some {
+                asked.push((one, scope.spawn(move || opinions(&site, one, account, mine))));
             }
             asked.into_iter().filter_map(|(one, thread)| Some((one, thread.join().ok()?))).collect::<Vec<_>>()
         }));
@@ -296,7 +311,9 @@ mod tests {
             json!({ "iid": 7, "state": "opened", "author": { "username": author }, "reviewers": reviewers,
                 "detailed_merge_status": status })
         };
-        let why = |given, reviewed, done| listed(&given, Some(&Opinions { reviewed, done }), "me").reasons;
+        let why = |given, reviewed, done| {
+            listed(&given, Some(&Opinions { reviewed, done, ..Opinions::default() }), "me").reasons
+        };
         assert_eq!(why(value("mei", &["me"], "mergeable"), false, false), [Reason::ReviewRequested]);
         // review 過了，GitLab 還是把人留在 reviewer 裡
         assert_eq!(why(value("mei", &["me"], "mergeable"), true, true), []);
@@ -304,6 +321,14 @@ mod tests {
         assert_eq!(why(value("me", &[], "mergeable"), false, false), [Reason::WaitingForReview]);
         assert_eq!(why(value("me", &["lin"], "requested_changes"), true, false), [Reason::ChangesRequested]);
         assert_eq!(listed(&value("me", &[], "mergeable"), None, "me").reasons, []);
+        // 清單上只寫有衝突，或專案不擋合併：照問到的
+        let troubled =
+            Opinions { reviewed: true, done: false, troubles: vec![Reason::ChangesRequested, Reason::ChecksFailed] };
+        for status in ["conflict", "mergeable"] {
+            let own = listed(&value("me", &["lin"], status), Some(&troubled), "me").reasons;
+            assert_eq!(own, [Reason::ChangesRequested, Reason::ChecksFailed], "{status}");
+            assert_eq!(listed(&value("mei", &["lin"], status), Some(&troubled), "me").reasons, [], "{status}");
+        }
     }
 
     #[test]

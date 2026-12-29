@@ -267,3 +267,40 @@ fn a_session_hears_what_happened_on_its_mr() {
     wait_for("It was merged");
     assert!(hub.refused(&["gitlab", "follow", "--stop"]).contains("not following"));
 }
+
+#[test]
+fn the_board_lists_what_has_to_be_handled() {
+    let (hub, head) = hub();
+    let mine = json!({ "iid": 7, "title": "Faster", "state": "opened", "author": { "username": "me" },
+        "web_url": "https://git.example.com/g/s/r/-/merge_requests/7", "reviewers": [{ "username": "lin" }],
+        "detailed_merge_status": "conflict" });
+    let mut asked = mine.clone();
+    (asked["iid"], asked["web_url"]) = (8.into(), "u8".into());
+    (asked["author"], asked["reviewers"]) = (json!({ "username": "lin" }), json!([{ "username": "me" }]));
+    let mut failing = request(&head);
+    failing["head_pipeline"] = json!({ "status": "failed" });
+    let list = "projects/:id/merge_requests";
+    answer(&hub, &format!("{list}?state=opened&order_by=updated_at&per_page=100"), &json!([asked, mine]));
+    answer(&hub, "projects/:id/issues?state=opened&per_page=30", &json!([]));
+    answer(&hub, "projects/:id", &json!({ "id": 3 }));
+    answer(&hub, &format!("{list}/7"), &failing);
+    answer(
+        &hub,
+        &format!("{list}/7/reviewers"),
+        &json!([{ "user": { "username": "lin" }, "state": "requested_changes" }]),
+    );
+    let todo = json!([{ "id": 5, "target": { "iid": 8, "title": "t", "web_url": "u8" } }]);
+    answer(&hub, "todos?state=pending&type=MergeRequest&project_id=3&per_page=100", &todo);
+    let board = hub.json(&["gitlab", "board"]);
+    let found: Vec<_> =
+        board["pending"].as_array().unwrap().iter().map(|one| (&one["reference"], &one["reasons"])).collect();
+    assert_eq!(
+        found,
+        [
+            (&json!("!8"), &json!(["review-requested", "unread"])),
+            (&json!("!7"), &json!(["changes-requested", "checks-failed"]))
+        ],
+        "{}",
+        board["problems"]
+    );
+}
