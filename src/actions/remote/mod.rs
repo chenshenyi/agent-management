@@ -5,6 +5,7 @@ pub mod feedback;
 pub mod request;
 pub mod requested;
 pub mod review;
+pub mod watch;
 
 use super::inspect::Target;
 use am_core::locale::tr;

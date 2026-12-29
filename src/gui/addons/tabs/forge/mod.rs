@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote::feedback::{self, About};
-use crate::actions::remote::review as reviews;
+use crate::actions::remote::{review as reviews, watch};
 use crate::actions::{Context, remote};
 use crate::gui::addons::tabs::changes::OPEN;
 use crate::gui::addons::tabs::progress::{Shared, Told};
@@ -27,7 +27,7 @@ use am_forge::board::{self, Board, Current};
 use am_forge::cards::Cards;
 use am_git::changes;
 use am_plugin::{Action, Jump, Method, Plugin, Query, Response};
-use rows::{READ, REVIEW, rows, target};
+use rows::{FOLLOW, READ, REVIEW, rows, target};
 
 const INTERVAL: Duration = Duration::from_secs(30);
 /// 查到的結果多久後重查
@@ -207,6 +207,26 @@ impl Host {
         });
     }
 
+    /// 選到的 session 有沒有在盯目前分支的 MR
+    fn following(&self, session: Option<&str>, board: &Board) -> Option<bool> {
+        let address = board.current.as_ref().and_then(|one| Address::parse(&one.request.url));
+        let request = address.map(|one| one.to_string());
+        session.map(|id| watch::following(&self.context, id).map(|one| one.request) == request && request.is_some())
+    }
+
+    /// 開始或不再告訴選到的 session 這個 MR 的新消息
+    fn follow(&mut self, directory: &Path, query: &Query) {
+        let (Some(current), Some(session)) = (self.current(directory), query.session.clone()) else {
+            return;
+        };
+        let (context, place, url) = (self.context.clone(), directory.to_path_buf(), current.request.url);
+        let request = Address::parse(&url).map(|one| one.to_string());
+        let on = watch::following(&context, &session).is_some_and(|one| Some(one.request) == request);
+        self.work(directory, tr("Reading the MR…"), move || {
+            if on { watch::stop(&context, &session) } else { watch::start(&context, &place, &url, &session) }
+        });
+    }
+
     /// 交給選到的 session；沒選就給資料夾最上面的
     fn send(&mut self, directory: &Path, about: About, query: &Query) {
         let Some(current) = self.current(directory) else {
@@ -228,7 +248,7 @@ impl Host {
         }
     }
 
-    fn show(&mut self, directory: &Path) -> Response {
+    fn show(&mut self, directory: &Path, session: Option<&str>) -> Response {
         let working = self.working.busy();
         let mut problem = String::new();
         match self.working.take() {
@@ -245,7 +265,8 @@ impl Host {
         let (rows, mut lines, commands) = match found {
             Some(Ok(board)) => {
                 let (commands, waiting) = self.opening(directory, &board);
-                (rows(&board, self.reviews()), waiting.into_iter().chain(board.problems).collect(), commands)
+                let follow = self.following(session, &board);
+                (rows(&board, self.reviews(), follow), waiting.into_iter().chain(board.problems).collect(), commands)
             }
             Some(Err(reason)) => (Vec::new(), vec![reason], Vec::new()),
             None => (Vec::new(), Vec::new(), Vec::new()),
@@ -298,6 +319,7 @@ impl Plugin for Host {
             _ => Ok(()),
         };
         match action {
+            Some("toggle") if query.item.as_deref() == Some(FOLLOW) => self.follow(&directory, query),
             Some("draft") => {
                 let (context, forge, place) = (self.context.clone(), self.forge, directory.clone());
                 self.work(&directory, tr("Writing the MR…"), move || {
@@ -310,7 +332,7 @@ impl Plugin for Host {
             _ => {}
         }
         self.refresh(&directory, action == Some("refresh"));
-        let mut response = self.show(&directory);
+        let mut response = self.show(&directory, query.session.as_deref());
         response.thread = self.current(&directory).and_then(|current| {
             let request = Address::parse(&current.request.url)?.to_string();
             thread(&request, &current.comments, query)

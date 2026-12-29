@@ -1,6 +1,8 @@
 //! 自架 GitLab 上的 MR：`glab` 是假的，照網址回答，寫的動作連內容記在 `sent`。
 
 use std::fs;
+use std::thread::sleep;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -218,4 +220,49 @@ fn review_requests_come_from_the_hosts_of_the_repositories() {
     let card = hub.json(&["review", "submit", "7", "--body", "ok"])["id"].clone();
     hub.json(&["approval", "approve", card.as_str().unwrap()]);
     assert_eq!(titles(), Vec::<String>::new());
+}
+
+/// 盯著 MR 的 session 只收到開始之後的新消息；合併了就不再盯
+#[test]
+fn a_session_hears_what_happened_on_its_mr() {
+    let (hub, head) = hub();
+    let told = hub.file("told");
+    let claude = "case \"$1\" in agents) echo '[]'; exit;; --help|--version) exit;; esac";
+    let answered = r#"echo '{"type":"result","is_error":false,"result":"ok"}'"#;
+    script(&hub.file("claude"), &format!("#!/bin/sh\n{claude}\ncat >> '{}'\n{answered}\n", told.display()));
+    hub.done(&["config", "set", "claude.program", hub.file("claude").to_str().unwrap()]);
+    assert!(hub.refused(&["gitlab", "follow", "7"]).contains("no session"));
+    let session = hub.json(&["new", "--title", "fixer"])["id"].clone();
+    assert_eq!(hub.json(&["gitlab", "follow", "7"])["session"], session);
+    let check = || hub.json(&["gitlab", "follow", "--check"])["told"].clone();
+    // 本來就有的留言不算新的
+    assert_eq!(check(), 0);
+    let note = |id: u64, who: &str, body: &str| json!({ "id": id, "author": { "username": who }, "body": body, "resolvable": true, "resolved": false });
+    let talk =
+        json!([{ "id": "d", "notes": [note(5, "lin", "Why?"), note(8, "me", "Mine"), note(9, "lin", "Still wrong")] }]);
+    answer(&hub, &format!("{MR}/discussions?per_page=100&page=1"), &talk);
+    let mut failed = request(&head);
+    failed["head_pipeline"]["status"] = "failed".into();
+    answer(&hub, MR, &failed);
+    assert_eq!((check(), check()), (1.into(), 0.into()));
+    let wait_for = |expected: &str| {
+        let text = || fs::read_to_string(&told).unwrap_or_default();
+        assert!(
+            (0..200).any(|_| text().contains(expected) || {
+                sleep(Duration::from_millis(50));
+                false
+            }),
+            "{}",
+            text()
+        );
+        text()
+    };
+    let text = wait_for("Still wrong");
+    assert!(text.contains(&format!("Checks failed on commit {head}")), "{text}");
+    assert!(!text.contains("Why?") && !text.contains("Mine"), "{text}");
+    failed["state"] = "merged".into();
+    answer(&hub, MR, &failed);
+    assert_eq!((check(), check()), (1.into(), 0.into()));
+    wait_for("It was merged");
+    assert!(hub.refused(&["gitlab", "follow", "--stop"]).contains("not following"));
 }

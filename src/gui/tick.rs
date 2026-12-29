@@ -45,6 +45,7 @@ fn tick(gui: &Gui) {
         dialogs::worktree::show_setup(gui);
         addons::poll(gui);
         attention::ask(gui);
+        attention::follow(gui);
     }
     if gui.ticks.get().is_multiple_of(TICKS_PER_USAGE) && gui.enabled("usage") {
         usage::refresh(&gui.usage, gui.context.borrow().clone());

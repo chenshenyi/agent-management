@@ -66,6 +66,7 @@ pub const CORE: &[&str] = &[
     "src/actions/plugins/store.rs",
     "src/actions/remote/draft.rs",
     "src/actions/remote/feedback.rs",
+    "src/actions/remote/watch.rs",
     "src/actions/web/mod.rs",
     "src/actions/web/url.rs",
     "src/actions/worktree/device.rs",

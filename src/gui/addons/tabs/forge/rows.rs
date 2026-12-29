@@ -85,8 +85,12 @@ pub(super) fn target(item: &str) -> (&'static str, &str) {
     known.unwrap_or(("", item))
 }
 
+/// 目前分支的 MR 有新消息時要不要告訴選到的 session
+pub(super) const FOLLOW: &str = "follow";
+
+/// `follow` 是選到的 session 有沒有在盯目前分支的 MR；沒選 session 是 `None`。
 /// `reviewed`：點 MR 是在 App 裡看，而不是用瀏覽器打開
-pub(super) fn rows(board: &Board, reviewed: bool) -> Vec<TabRow> {
+pub(super) fn rows(board: &Board, reviewed: bool, follow: Option<bool>) -> Vec<TabRow> {
     let mut found = vec![heading(&trf!("Current branch: {branch}", branch = board.branch))];
     if let Some(current) = &board.current {
         found.push(request(&current.request, 1, reviewed));
@@ -94,6 +98,13 @@ pub(super) fn rows(board: &Board, reviewed: bool) -> Vec<TabRow> {
             id: current.request.url.clone(),
             text: one.text.clone(),
             tone: one.tone.to_owned(),
+            depth: 2,
+            ..TabRow::default()
+        }));
+        found.extend(follow.filter(|_| current.open).map(|on| TabRow {
+            id: FOLLOW.to_owned(),
+            text: tr("Tell this session about news on the MR (uses quota)").to_owned(),
+            checked: Some(on),
             depth: 2,
             ..TabRow::default()
         }));
@@ -125,7 +136,7 @@ mod tests {
     use am_forge::board::pending::Reason;
     use am_forge::board::{Board, Current, Entry, Fact};
 
-    use super::rows;
+    use super::{FOLLOW, rows};
 
     #[test]
     fn lays_out_the_current_branch_then_the_open_lists() {
@@ -150,7 +161,8 @@ mod tests {
             issues: vec![entry("#2")],
             ..Board::default()
         };
-        let shown: Vec<(u32, String)> = rows(&board, false).into_iter().map(|row| (row.depth, row.text)).collect();
+        let shown: Vec<(u32, String)> =
+            rows(&board, false, None).into_iter().map(|row| (row.depth, row.text)).collect();
         let expected = [
             (0, "Current branch: b"),
             (1, "#1 t"),
@@ -167,11 +179,13 @@ mod tests {
             (0, "Open issues (1)"),
             (1, "#2 t"),
         ];
-        let card = rows(&board, false).into_iter().find(|row| row.card).unwrap();
+        let card = rows(&board, false, None).into_iter().find(|row| row.card).unwrap();
         assert_eq!((card.label.as_str(), card.body.chars().count()), ("Comment", 401));
         assert_eq!(shown, expected.map(|(depth, text)| (depth, text.to_owned())));
-        let asked = rows(&board, true).into_iter().find(|row| row.text == "#3 t").unwrap();
+        let asked = rows(&board, true, Some(true)).into_iter().find(|row| row.text == "#3 t").unwrap();
         assert_eq!((asked.detail.as_str(), asked.tone.as_str()), ("Waiting for your review, Unread", "warning"));
-        assert!(rows(&Board::default(), false).iter().any(|row| row.text == "This branch has no MR"));
+        let followed = rows(&board, true, Some(true)).into_iter().find(|row| row.id == FOLLOW).unwrap();
+        assert_eq!(followed.checked, Some(true));
+        assert!(rows(&Board::default(), false, None).iter().any(|row| row.text == "This branch has no MR"));
     }
 }

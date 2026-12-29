@@ -3,7 +3,7 @@
 pub mod review;
 
 use std::iter;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::slice;
 
 use clap::Subcommand;
@@ -11,14 +11,16 @@ use serde_json::json;
 
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote::feedback::{self, About};
+use crate::actions::remote::watch;
 use crate::actions::{Context, remote};
 use crate::cli::folder;
 use crate::cli::output::Output;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
-use am_core::trf;
+use am_core::{trf, trn};
 use am_forge::Forge;
 use am_forge::board::{self, Board, Entry};
+use am_forge::pull;
 use am_git::changes;
 
 #[derive(Debug, Subcommand)]
@@ -78,6 +80,23 @@ pub enum Host {
         session: Option<String>,
         #[arg(long)]
         dir: Option<PathBuf>,
+    },
+    /// Tell a session about news on an MR while the window is open: new comments, failed checks, requested changes,
+    /// approvals, merged or closed. Looks every five minutes; each piece of news uses quota
+    Follow {
+        /// The MR (`12`, an address or a branch); the one of the current branch when omitted
+        which: Option<String>,
+        /// The session to tell; the topmost one of the folder when omitted
+        #[arg(long)]
+        session: Option<String>,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        /// Stop telling it
+        #[arg(long, conflicts_with = "which")]
+        stop: bool,
+        /// Look at every followed MR now
+        #[arg(long, conflicts_with_all = ["which", "session", "stop"])]
+        check: bool,
     },
     /// Latest MR of the current branch (sidebar card)
     Mr {
@@ -158,8 +177,32 @@ fn run(context: &Context, output: Output, forge: Forge, action: Host) -> Outcome
             output.emit(&json!({ "message": told }), &[told]);
             Ok(())
         }
+        Host::Follow { check: true, .. } => {
+            let (told, failure) = watch::check(context)?;
+            let line = trn!(told, "Told {told} session" | "Told {told} sessions");
+            output.emit(&json!({ "told": told }), &[line]);
+            failure.map_or(Ok(()), Err)
+        }
+        Host::Follow { which, session, dir, stop, .. } => {
+            let (top, branch) = place(dir)?;
+            let session = session.map_or_else(|| topmost(context, &top), Ok)?;
+            let told = if stop {
+                watch::stop(context, &session)?
+            } else {
+                let found = pull::view(&top, forge, which.as_deref().unwrap_or(&branch)).map_err(Problem::Refused)?;
+                watch::start(context, &top, &found.url, &session)?
+            };
+            output.emit(&json!({ "message": told, "session": session }), &[told]);
+            Ok(())
+        }
         Host::Mr { dir } => merge_request(output, forge, dir),
     }
+}
+
+/// `top` 最上面的 session
+fn topmost(context: &Context, top: &Path) -> Outcome<String> {
+    let found = context.store.list()?.into_iter().find(|one| one.directory == top);
+    found.map(|one| one.id).ok_or_else(|| Problem::Refused(tr("There is no session in this folder").to_owned()))
 }
 
 fn overview(output: Output, forge: Forge, dir: Option<PathBuf>, open: Option<&str>) -> Outcome {

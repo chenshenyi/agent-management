@@ -20,7 +20,7 @@ use super::super::events::{self, DIRECTORY_PREFIX};
 use super::super::view::{short, sync};
 use crate::actions::Context;
 use crate::actions::inspect::Target;
-use crate::actions::remote::{requested, review as reviews};
+use crate::actions::remote::{requested, review as reviews, watch};
 use crate::actions::session::attention::{self, Entry, Open, Watch};
 use crate::model::panel::Tab;
 use crate::model::session::marks;
@@ -36,6 +36,8 @@ pub const PAGE: i32 = 4;
 const SEVERAL: &str = "several";
 /// 一次超過幾件就合成一則通知
 const SEPARATE: usize = 3;
+/// 至少隔多久才再看 session 盯著的 MR（秒）；讀檔案判斷該不該看也不必更勤
+const FOLLOW: i64 = 30;
 
 #[derive(Debug, Default)]
 pub struct State {
@@ -46,6 +48,8 @@ pub struct State {
     badge: Cell<usize>,
     /// 上次去問網站有沒有人請你 review 的時間（Unix 秒）；問不到的也算，才不會一直重試
     asked: Cell<i64>,
+    /// 上次看 session 盯著的 MR 的時間（Unix 秒）
+    followed: Cell<i64>,
 }
 
 fn has_focus(window: &AppWindow) -> bool {
@@ -109,6 +113,19 @@ pub fn ask(gui: &Gui) {
     let context = gui.context.borrow().clone();
     // 查到的記在檔案裡，視窗下次重讀就有；不走 `jobs`，那會清掉使用者正在做的那件事的忙碌狀態
     drop(thread::spawn(move || drop(requested::check(&context))));
+}
+
+/// 定時在背景看 session 盯著的 MR 有沒有新消息，有就送給它
+pub fn follow(gui: &Gui) {
+    let now = Timestamp::now().as_second();
+    let followed = &gui.attention.followed;
+    if now.saturating_sub(followed.get()) < FOLLOW || !watch::due(&gui.context.borrow(), now) {
+        return;
+    }
+    followed.set(now);
+    let context = gui.context.borrow().clone();
+    // 問不到的下次再問；GitHub、GitLab 分頁會說原因
+    drop(thread::spawn(move || drop(watch::check(&context))));
 }
 
 /// 使用者點了通知：跳到那件事；已經看過而不在清單上的還是跳到那個 session，其他的打開總覽
