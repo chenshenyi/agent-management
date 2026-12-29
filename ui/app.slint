@@ -28,7 +28,8 @@ import { ViewerPage } from "pages/viewer/viewer.slint";
 import { CommentRow, Comments } from "pages/viewer/comments.slint";
 import { Waiting, WaitingPage, WaitingRow } from "pages/waiting.slint";
 import { LimitRow, Usage, UsagePage, UsageRow } from "pages/usage.slint";
-import { Web, WebPage } from "pages/web.slint";
+import { Terminal, TerminalPage } from "pages/opened/terminal.slint";
+import { Web, WebPage } from "pages/opened/web.slint";
 import { CookiesDialog } from "dialogs/cookies.slint";
 import { ContextDialog } from "dialogs/conversation/context.slint";
 import { Aside, AsideDialog } from "dialogs/conversation/aside.slint";
@@ -53,7 +54,7 @@ import { Preview } from "pages/viewer/preview.slint";
 import { Editor } from "pages/viewer/editor.slint";
 import { Sheet, SheetCell, SheetColumn, SheetField, SheetRow } from "pages/viewer/table/state.slint";
 
-export { About, FilePlace, FileApp, FileApps, Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, ContextUsage, BackgroundTasks, TaskRow, Web, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Waiting, WaitingRow, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, MarkdownBlock, MarkdownColumn, Preview, Editor, Sheet, SheetCell, SheetColumn, SheetField, SheetRow, Reply, Conversation, TurnEntry, FilterOption, Filters }
+export { About, FilePlace, FileApp, FileApps, Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, ContextUsage, BackgroundTasks, TaskRow, Web, Terminal, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Waiting, WaitingRow, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, MarkdownBlock, MarkdownColumn, Preview, Editor, Sheet, SheetCell, SheetColumn, SheetField, SheetRow, Reply, Conversation, TurnEntry, FilterOption, Filters }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -134,14 +135,16 @@ export component AppWindow inherits Window {
     // 從別的路離開設定頁（側欄、用量、檔案）時，打到一半的欄位也要存；沒有改動就什麼都不做
     changed page => {
         Web.moved();
+        Terminal.moved();
         if root.page != 1 {
             Settings.save();
         }
     }
-    // 對話框打開時網頁要讓開
+    // 對話框打開時網頁與終端機要讓開
     property <DialogKind> dialog: Dialogs.kind;
     changed dialog => {
         Web.moved();
+        Terminal.moved();
     }
     changed detail => {
         Quote.available = self.detail.id != "";
@@ -332,7 +335,12 @@ export component AppWindow inherits Window {
                     height: parent.height;
                 }
 
-                if root.page == 0 && root.place.kind == "" && root.detail.id == "" && Web.current == "": VerticalLayout {
+                if root.page == 0 && Terminal.current != "": TerminalPage {
+                    width: parent.width;
+                    height: parent.height;
+                }
+
+                if root.page == 0 && root.place.kind == "" && root.detail.id == "" && Web.current == "" && Terminal.current == "": VerticalLayout {
                     alignment: center;
                     spacing: 12px;
                     Text {

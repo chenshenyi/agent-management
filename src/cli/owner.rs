@@ -11,6 +11,7 @@ use crate::actions::edit;
 use crate::actions::plugins::host;
 use crate::actions::remark::ai;
 use crate::actions::remote::review;
+use crate::actions::web::terminals;
 use crate::actions::worktree::blame;
 use am_forge::Forge;
 
@@ -61,6 +62,7 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         Action::Quick(_) => "quick",
         Action::Heavy(action) => return action.owner().into_iter().collect(),
         Action::Browse(browse) => browse.owner(),
+        Action::Shell(_) => terminals::PLUGIN,
         Action::Claude(_) => claude::PLUGIN,
         Action::Memory(_) => claude::memory::PLUGIN,
         Action::Device(action) => return action.owner().into_iter().collect(),

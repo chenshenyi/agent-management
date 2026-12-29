@@ -10,7 +10,7 @@ use jiff::Timestamp;
 
 use super::{address, host};
 use crate::actions::{Context, inspect};
-use crate::model::safari::{parse, wanted};
+use crate::model::web::safari::{parse, wanted};
 use am_core::locale::tr;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
@@ -108,7 +108,7 @@ mod tests {
 
     use super::{Failure, denied, file, read, sites};
     use crate::actions::Context;
-    use crate::model::safari::sample;
+    use crate::model::web::safari::sample;
 
     #[test]
     fn sites_may_be_written_as_addresses() {

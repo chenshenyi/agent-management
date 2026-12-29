@@ -6,9 +6,9 @@ use std::process::{self, Command, Stdio};
 
 use slint::ComponentHandle as _;
 
-use super::Gui;
 use super::dialogs::{Confirm, ask_confirm};
 use super::ui::Settings;
+use super::{Gui, terminal};
 use crate::actions::plugins;
 use am_core::locale::tr;
 use am_core::paths;
@@ -33,7 +33,13 @@ pub fn ask(gui: &Gui) {
     let body = tr(
         "The window closes and opens again. Agents in the background keep running; text you have typed but not sent is lost.",
     );
-    ask_confirm(gui, &window, [tr("Restart"), body, "", tr("Restart")], Confirm::Restart);
+    let warning = terminal::warning(gui);
+    ask_confirm(gui, &window, [tr("Restart"), body, &warning, tr("Restart")], Confirm::Restart);
+}
+
+/// 命令列要求的：會停掉終端機裡的程式時先問，其他的直接做
+pub fn request(gui: &Gui) {
+    if terminal::busy(gui) == 0 { start(gui) } else { ask(gui) }
 }
 
 /// 關掉視窗；關好之後 [`spawn`] 再開

@@ -95,6 +95,6 @@ claude 執行的指令可以用 `config` 改一般設定（例如模型），但
 
 這四個資料夾只有你自己的帳號能讀。
 
-例外是[網頁](web.md)的 cookie 與快取：由 macOS 的 WebKit 存在 `~/Library/` 底下，位置不能改；用「清除網站資料…」刪除。
+例外是[網頁](open/web.md)的 cookie 與快取：由 macOS 的 WebKit 存在 `~/Library/` 底下，位置不能改；用「清除網站資料…」刪除。
 
 格式見 [formats.md](../formats.md)。

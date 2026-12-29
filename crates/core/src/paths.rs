@@ -126,6 +126,12 @@ impl Local {
         self.data().join("pages.json")
     }
 
+    /// 側欄上開著的終端機
+    #[must_use]
+    pub fn terminals_file(&self) -> PathBuf {
+        self.data().join("terminals.json")
+    }
+
     /// 正在 review 哪些 MR；隨時可以重新打開，所以在 state
     #[must_use]
     pub fn reviews_file(&self) -> PathBuf {
@@ -147,7 +153,7 @@ impl Local {
 
     /// 本程式在各 XDG 位置的資料夾，給 `paths` 列出
     #[must_use]
-    pub fn listing(&self) -> [(&'static str, PathBuf); 14] {
+    pub fn listing(&self) -> [(&'static str, PathBuf); 15] {
         [
             ("config_file", self.config_file()),
             ("data", self.data()),
@@ -160,6 +166,7 @@ impl Local {
             ("comments_file", self.remarks_file()),
             ("bookmarks_file", self.bookmarks_file()),
             ("pages_file", self.pages_file()),
+            ("terminals_file", self.terminals_file()),
             ("reviews_file", self.reviews_file()),
             ("devices_file", self.devices_file()),
             ("worktrees", self.data().join("worktrees")),

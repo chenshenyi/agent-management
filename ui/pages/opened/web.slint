@@ -1,10 +1,10 @@
 // 中間的網頁：上面是工具列與一行狀態，下面那塊留給系統的網頁元件。
 // 網頁元件是原生的，永遠蓋在畫面上面；位置與什麼時候要藏起來由 src/gui/web/ 處理
 
-import { Theme } from "../theme.slint";
-import { Features } from "features.slint";
-import { IconButton, MenuChoice, MoreButton } from "../controls/button.slint";
-import { TextField } from "../controls/field.slint";
+import { Theme } from "../../theme.slint";
+import { Features } from "../features.slint";
+import { IconButton, MenuChoice, MoreButton } from "../../controls/button.slint";
+import { TextField } from "../../controls/field.slint";
 
 export global Web {
     // 正在看哪一頁的代號；空的是沒有選到網頁
@@ -52,21 +52,21 @@ export component WebPage inherits Rectangle {
         HorizontalLayout {
             spacing: 4px;
             IconButton {
-                icon: @image-url("../icons/arrow-left.svg");
+                icon: @image-url("../../icons/arrow-left.svg");
                 label: @tr("Back");
                 enabled: Web.back;
                 y: (parent.height - self.height) / 2;
                 clicked => { Web.act("back"); }
             }
             IconButton {
-                icon: @image-url("../icons/arrow-right.svg");
+                icon: @image-url("../../icons/arrow-right.svg");
                 label: @tr("Forward");
                 enabled: Web.forward;
                 y: (parent.height - self.height) / 2;
                 clicked => { Web.act("forward"); }
             }
             IconButton {
-                icon: Web.loading ? @image-url("../icons/close.svg") : @image-url("../icons/refresh.svg");
+                icon: Web.loading ? @image-url("../../icons/close.svg") : @image-url("../../icons/refresh.svg");
                 label: Web.loading ? @tr("Stop loading") : @tr("Reload");
                 enabled: Web.opened;
                 y: (parent.height - self.height) / 2;
@@ -82,14 +82,14 @@ export component WebPage inherits Rectangle {
                 }
             }
             if Features.bookmarks: IconButton {
-                icon: @image-url("../icons/bookmark.svg");
+                icon: @image-url("../../icons/bookmark.svg");
                 label: @tr("Bookmark this page in its folder");
                 enabled: Web.opened;
                 y: (parent.height - self.height) / 2;
                 clicked => { Web.act("bookmark"); }
             }
             IconButton {
-                icon: @image-url("../icons/external.svg");
+                icon: @image-url("../../icons/external.svg");
                 label: @tr("Open in browser");
                 enabled: Web.opened;
                 y: (parent.height - self.height) / 2;
@@ -103,7 +103,7 @@ export component WebPage inherits Rectangle {
                 chosen(id) => { Web.act(id); }
             }
             IconButton {
-                icon: @image-url("../icons/close.svg");
+                icon: @image-url("../../icons/close.svg");
                 label: @tr("Close web page");
                 y: (parent.height - self.height) / 2;
                 clicked => { Web.act("close"); }

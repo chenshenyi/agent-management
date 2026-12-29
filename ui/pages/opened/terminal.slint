@@ -1,0 +1,82 @@
+// 中間的終端機：上面一行是名稱、說明與按鈕，下面那塊留給終端機的畫面。
+// 那個畫面是原生的，永遠蓋在上面；位置與什麼時候要藏起來由 src/gui/terminal/ 處理
+
+import { Theme } from "../../theme.slint";
+import { IconButton } from "../../controls/button.slint";
+
+export global Terminal {
+    // 正在看哪一個的代號；空的是沒有選到終端機
+    in property <string> current;
+    in property <string> title;
+    // 結束或打不開的說明
+    in property <string> note;
+
+    // 留給終端機畫面的地方，相對視窗左上角
+    in-out property <length> left;
+    in-out property <length> top;
+    in-out property <length> width;
+    in-out property <length> height;
+    callback moved();
+    // 有新的輸出，或 shell 結束了
+    callback output();
+
+    // `new`、`external`、`close`
+    callback act(string);
+}
+
+export component TerminalPage inherits Rectangle {
+    VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 4px;
+            Text {
+                text: Terminal.note != "" ? Terminal.note : Terminal.title;
+                color: Terminal.note != "" ? Theme.warning : Theme.secondary;
+                font-size: Theme.font-body;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            IconButton {
+                icon: @image-url("../../icons/plus.svg");
+                label: @tr("New terminal in this folder");
+                y: (parent.height - self.height) / 2;
+                clicked => { Terminal.act("new"); }
+            }
+            IconButton {
+                icon: @image-url("../../icons/external.svg");
+                label: @tr("Open this folder in the terminal app");
+                y: (parent.height - self.height) / 2;
+                clicked => { Terminal.act("external"); }
+            }
+            IconButton {
+                icon: @image-url("../../icons/close.svg");
+                label: @tr("Close terminal");
+                y: (parent.height - self.height) / 2;
+                clicked => { Terminal.act("close"); }
+            }
+        }
+        // 按鈕的提示落在這裡，才不會被蓋住
+        Rectangle { height: 16px; }
+        area := Rectangle {
+            vertical-stretch: 1;
+            background: Theme.card;
+            border-width: 1px;
+            border-color: Theme.border;
+            property <length> left: self.absolute-position.x;
+            property <length> top: self.absolute-position.y;
+            function report() {
+                Terminal.left = self.left + 1px;
+                Terminal.top = self.top + 1px;
+                Terminal.width = self.width - 2px;
+                Terminal.height = self.height - 2px;
+                Terminal.moved();
+            }
+            init => { self.report(); }
+            changed left => { self.report(); }
+            changed top => { self.report(); }
+            changed width => { self.report(); }
+            changed height => { self.report(); }
+        }
+    }
+}

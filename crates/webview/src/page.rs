@@ -10,6 +10,8 @@ use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSResponder, NSView};
 use objc2_foundation::{CGPoint, CGRect, CGSize, MainThreadMarker};
 use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 
+use super::Frame;
+
 /// 按住 Cmd 的一個鍵要做的事
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Shortcut {
@@ -21,17 +23,22 @@ enum Shortcut {
     App,
 }
 
-/// `key` 是小寫字母
-fn shortcut(key: &str, shift: bool, option: bool) -> Option<Shortcut> {
+/// 主程式在哪裡都能用的快捷鍵
+fn everywhere(key: &str, shift: bool, option: bool) -> bool {
+    matches!((key, shift, option), ("k" | "p", false, false) | ("f", true, false) | ("d", false, true))
+}
+
+/// `key` 是小寫字母。終端機的全選與拷貝由它自己處理（`assets/terminal.js`），網頁元件看不到選了什麼
+fn shortcut(terminal: bool, key: &str, shift: bool, option: bool) -> Option<Shortcut> {
     match (key, shift, option) {
+        _ if everywhere(key, shift, option) => Some(Shortcut::App),
+        ("v", false, false) => Some(Shortcut::Edit(sel!(paste:))),
+        _ if terminal => None,
         ("c", false, false) => Some(Shortcut::Edit(sel!(copy:))),
         ("x", false, false) => Some(Shortcut::Edit(sel!(cut:))),
-        ("v", false, false) => Some(Shortcut::Edit(sel!(paste:))),
         ("a", false, false) => Some(Shortcut::Edit(sel!(selectAll:))),
         ("z", again, false) => Some(Shortcut::Undo { again }),
-        ("k" | "p" | "l" | "r" | "[" | "]", false, false) | ("f", true, false) | ("d", false, true) => {
-            Some(Shortcut::App)
-        }
+        ("l" | "r" | "[" | "]", false, false) => Some(Shortcut::App),
         _ => None,
     }
 }
@@ -39,7 +46,7 @@ fn shortcut(key: &str, shift: bool, option: bool) -> Option<Shortcut> {
 declare_class!(
     pub struct Page;
 
-    // SAFETY: 只多覆寫一個方法、沒有自己的欄位；WKWebView 可以繼承，只能在主執行緒上用
+    // SAFETY: 只多覆寫一個方法，欄位只有一個布林；WKWebView 可以繼承，只能在主執行緒上用
     unsafe impl ClassType for Page {
         #[inherits(NSView, NSResponder, NSObject)]
         type Super = WKWebView;
@@ -47,7 +54,10 @@ declare_class!(
         const NAME: &'static str = "AgentManagementWebPage";
     }
 
-    impl DeclaredClass for Page {}
+    impl DeclaredClass for Page {
+        // 是終端機，不是一般網頁
+        type Ivars = bool;
+    }
 
     unsafe impl Page {
         #[method(performKeyEquivalent:)]
@@ -59,11 +69,44 @@ declare_class!(
 
 impl Page {
     #[expect(unsafe_code, reason = "呼叫 WKWebView 的初始化方法")]
-    pub fn new(thread: MainThreadMarker, configuration: &WKWebViewConfiguration) -> Retained<Self> {
+    pub fn new(thread: MainThreadMarker, configuration: &WKWebViewConfiguration, terminal: bool) -> Retained<Self> {
         let frame = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(0.0, 0.0));
-        let this = thread.alloc::<Self>().set_ivars(());
+        let this = thread.alloc::<Self>().set_ivars(terminal);
         // SAFETY: 簽章跟 WKWebView 的 initWithFrame:configuration: 一致
         unsafe { msg_send_id![super(this), initWithFrame: frame, configuration: configuration] }
+    }
+
+    /// 放到這個位置；`None` 是藏起來，原本在裡面的鍵盤焦點還給視窗
+    #[expect(unsafe_code, reason = "移動、顯示與隱藏自己的 view")]
+    pub fn place(&self, frame: Option<Frame>) {
+        let Some(frame) = frame else {
+            if !self.hidden() {
+                self.release_focus();
+                self.setHidden(true);
+            }
+            return;
+        };
+        let origin = CGPoint::new(f64::from(frame.x), f64::from(frame.y));
+        let size = CGSize::new(f64::from(frame.width).max(0.0), f64::from(frame.height).max(0.0));
+        let wanted = CGRect::new(origin, size);
+        if self.frame() != wanted {
+            // SAFETY: 在主執行緒上；winit 的 view 原點在左上角（`isFlipped`），跟 Slint 一樣
+            unsafe { self.setFrame(wanted) };
+        }
+        if self.hidden() {
+            self.setHidden(false);
+        }
+    }
+
+    /// 從視窗上拿掉
+    #[expect(unsafe_code, reason = "從視窗上拿掉自己加的 view")]
+    pub fn remove(&self) {
+        self.place(None);
+        // SAFETY: 在主執行緒上，是自己加上去的
+        unsafe {
+            self.stopLoading();
+            self.removeFromSuperview();
+        }
     }
 
     #[expect(unsafe_code, reason = "讀 view 的狀態")]
@@ -111,7 +154,7 @@ impl Page {
         }
         let key = key.map_or_default(|text| text.to_string().to_lowercase());
         let shift = held(NSEventModifierFlags::NSEventModifierFlagShift);
-        match shortcut(&key, shift, held(NSEventModifierFlags::NSEventModifierFlagOption)) {
+        match shortcut(*self.ivars(), &key, shift, held(NSEventModifierFlags::NSEventModifierFlagOption)) {
             Some(Shortcut::Undo { again }) => {
                 // SAFETY: 在主執行緒上，沒有副作用的讀取
                 if let Some(manager) = unsafe { self.undoManager() } {
@@ -159,7 +202,16 @@ mod tests {
             (("v", true, false), None),
         ];
         for ((key, shift, option), expected) in cases {
-            assert_eq!(shortcut(key, shift, option), expected, "{key} {shift} {option}");
+            assert_eq!(shortcut(false, key, shift, option), expected, "{key} {shift} {option}");
+        }
+    }
+
+    #[test]
+    fn a_terminal_keeps_everything_but_paste_and_the_shortcuts_that_work_everywhere() {
+        assert_eq!(shortcut(true, "v", false, false), Some(Shortcut::Edit(sel!(paste:))));
+        assert_eq!(shortcut(true, "k", false, false), Some(Shortcut::App));
+        for key in ["a", "c", "l", "r", "z", "["] {
+            assert_eq!(shortcut(true, key, false, false), None, "{key}");
         }
     }
 }

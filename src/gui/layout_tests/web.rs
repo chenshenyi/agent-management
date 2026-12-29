@@ -1,4 +1,4 @@
-//! 網頁那一頁：留給網頁元件的地方有報出來，工具列按鈕都在它上面，不會被蓋住。
+//! 網頁與終端機那一頁：留給原生元件的地方有報出來，工具列按鈕都在它上面，不會被蓋住。
 
 use std::time::Duration;
 
@@ -7,7 +7,7 @@ use slint::ComponentHandle as _;
 use slint::platform::WindowEvent;
 
 use super::{HIT, window};
-use crate::gui::ui::{DialogKind, Dialogs, Features, Web};
+use crate::gui::ui::{DialogKind, Dialogs, Features, Terminal, Web};
 
 #[test]
 fn the_toolbar_stays_clear_of_the_native_page() {
@@ -86,4 +86,20 @@ fn the_address_knows_whether_someone_is_typing_after_switching_pages() {
     web.set_current("b".into());
     settle();
     assert!(!web.get_typing());
+}
+
+#[test]
+fn the_buttons_of_a_terminal_stay_clear_of_it() {
+    let window = window();
+    let page = window.global::<Terminal<'_>>();
+    page.set_current("a".into());
+    // 讓 `changed` 跑一輪
+    mock_elapsed_time(Duration::from_millis(50));
+    let (top, height) = (page.get_top(), page.get_height());
+    assert!(page.get_left() > 0.0 && page.get_width() > 200.0 && height > 200.0, "{top} {height}");
+    for label in ["New terminal in this folder", "Open this folder in the terminal app", "Close terminal"] {
+        let button = ElementHandle::find_by_accessible_label(&window, label).next().unwrap();
+        let bottom = button.absolute_position().y + button.size().height;
+        assert!(bottom <= top && button.size().height >= HIT, "{label}: {bottom} / {top}");
+    }
 }

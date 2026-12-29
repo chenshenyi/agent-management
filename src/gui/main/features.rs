@@ -3,7 +3,7 @@
 use slint::ComponentHandle as _;
 
 use super::super::ui::{AppWindow, DialogKind, Features};
-use super::super::{Gui, dialogs, inspector, web};
+use super::super::{Gui, dialogs, inspector, terminal, web};
 use super::conversation::goal;
 use super::monitors::{attention, usage};
 
@@ -57,6 +57,9 @@ fn leave(gui: &Gui, window: &AppWindow) {
     }
     if !gui.enabled("webview") {
         web::leave(gui, window);
+    }
+    if !gui.enabled("terminal") {
+        terminal::leave(gui, window);
     }
     if !gui.enabled("pick") {
         dialogs::set_pick(gui, false);

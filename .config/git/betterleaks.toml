@@ -3,3 +3,10 @@ title = "AgentManagement"
 
 [extend]
 useDefault = true
+
+# xterm.js 壓縮過的程式碼裡，類別名稱 `FourKeyMap=t.TwoKeyMap` 被當成金鑰；檔案跟 npm 上的一樣（見 crates/webview/assets/xterm/README.md）
+[[allowlists]]
+description = "xterm.js 的類別名稱"
+condition = "AND"
+paths = ['''^crates/webview/assets/xterm/xterm\.js$''']
+regexes = ['''TwoKeyMap''']

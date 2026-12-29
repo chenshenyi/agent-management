@@ -26,7 +26,7 @@ extension 是本程式的擴充功能，跟 Claude Code 的 plugin 無關；程�
 - **畫面編成一個 crate（`am-ui`）。** 內建功能的 crate 不依賴它，才不會改一點畫面就全部重編。
 - **一個視窗只有一個 winit 事件入口**（`gui/native.rs`）。事件由主程式分派，extension 不自己註冊。
 - **視窗與命令列一一對應。** extension 的操作只能註冊一次，兩邊都從它產生。
-- **依賴與執行檔大小**：關掉的 extension 不能把 `alacritty_terminal`、`ropey` 帶進建置。
+- **依賴與執行檔大小**：關掉的 extension 不能把 `ropey` 之類的帶進建置（「終端機」例外：它要中間欄與沙箱外的 PTY，所以內建在主程式）。
 
 ## 做法：內建與外部
 
@@ -196,13 +196,11 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 
 | | 依賴（授權都在 `deny.toml` 允許清單；間接依賴未檢查） | 難點 |
 |---|---|---|
-| 終端機 | `alacritty_terminal`（Apache-2.0）、`portable-pty`（MIT） | 中文輸入法的組字、大量輸出時的重畫 |
+| 終端機（**已做**，見 [終端機](guide/open/terminal.md)） | xterm.js（MIT，放在網頁元件裡）、`portable-pty`（MIT） | 選 xterm.js 是因為輸入法組字、選取、重畫都是現成的，不必自己畫 |
 | 編輯器（內建的「文字編輯」用 Slint 的輸入框，不上色、沒有行號） | `ropey`（MIT／Apache-2.0） | 中文輸入法、語法上色 |
 
-接 session 時，內建終端機在 PTY 裡跑既有的 `agent-management attach <id>`，鎖與狀態推導不用改。
+接 session 還沒做：可以在 PTY 裡跑既有的 `agent-management attach <id>`，鎖與狀態推導不用改。
 差別是關視窗會結束裡面的 claude，外部終端機不會。
-
-[rTerm](https://github.com/Kosava/rTerm) 是 Slint 加 `alacritty_terminal` 的現成例子。它是 GPL-3.0，只參考做法、不抄程式。
 
 ## 分頁的列與動作
 
@@ -246,7 +244,7 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 | GitHub、GitLab、MR review、AI review、逐行意見 | 沙箱看不到 `gh` 的登入（`.config/gh`），彼此與核可也共用同一份程式 |
 | CLAUDE.md 與記憶、用量、Claude Code 管理、歷史對話、搜尋對話 | 沙箱看不到 `~/.claude` |
 | 搜尋與取代、文件、Git、改動快照 | 要寫 `.git` 或沙箱保護的檔案，也跟中間欄的檔案與 diff 連動 |
-| CSV、資料庫、Markdown、檔案檢視、文字編輯、網頁，與對話頁上的功能 | 有自己的畫面，協定還沒有中間欄 |
+| CSV、資料庫、Markdown、檔案檢視、文字編輯、網頁、終端機，與對話頁上的功能 | 有自己的畫面，協定還沒有中間欄 |
 | 書籤 | 要先有：請主程式開網址與複製的權限、資料夾清單、解除安裝時留住資料 |
 
 ## 還沒做的
@@ -258,8 +256,8 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
      Git 分頁改動與歷史兩串列中間有可以拖的分隔線：回答的 `lower` 是第二串列、`split` 是上面佔的百分比，拖完送 `split:<百分比>`。取捨：選到的列只有一層底色（不再有父層疊上去的淡底）。
    - 用量、歷史對話、補完、引用、Markdown：掛在各自專屬的畫面上。
 2. 內建功能的命令與設定由各自的套件提供（現在在 `cli/` 與 `model/settings.rs`）。
-3. 終端機 extension（常駐連線已經有了，還差畫面元件的事件回送）。同時改掉 `docs/guide/sessions.md` 的「在終端機接手」與 CLAUDE.md 裡「不內嵌終端機」。
+3. session 的「在終端機接手」與快速指令改用內建的終端機。同時改掉 `docs/guide/sessions.md` 的「在終端機接手」。
 4. 「文字編輯」加上語法上色、行號與尋找。
 
-`Lines` 元件（`ui/controls/lines.slint`、`crates/lines`）是終端機與編輯器的地基：每秒約 2900 行、保留 5000 行時事件迴圈不卡，
+`Lines` 元件（`ui/controls/lines.slint`、`crates/lines`）是編輯器的地基：每秒約 2900 行、保留 5000 行時事件迴圈不卡，
 強制重畫一格 9～20 ms（含讀回像素）；大量輸出與注音候選字實機確認過。注音下的 Control+字母、選取與複製還沒做。

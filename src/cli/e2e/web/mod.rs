@@ -45,3 +45,19 @@ fn the_window_is_needed_and_removed_plugins_refuse() {
     refused(&["web", "show"], "webview");
     refused(&["cookies", "import"], "safari-cookies");
 }
+
+#[test]
+fn terminals_need_the_window() {
+    let root = TempDir::new().unwrap();
+    let refused = |arguments: &[&str], reason: &str| {
+        let output = run(root.path(), arguments);
+        let error = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(output.status.code() == Some(3) && error.contains(reason), "{arguments:?}: {error}");
+    };
+    assert_eq!(run(root.path(), &["shell", "list"]).stdout, b"");
+    refused(&["shell", "new"], "window is not open");
+    refused(&["shell", "show", "nope"], "No terminal nope");
+    refused(&["shell", "close", "nope"], "No terminal nope");
+    let missing = run(root.path(), &["shell", "new", "--dir", "missing"]);
+    assert!(!missing.status.success() && String::from_utf8_lossy(&missing.stderr).contains("missing"));
+}

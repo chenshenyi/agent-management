@@ -28,6 +28,7 @@ mod native;
 mod restart;
 mod settings;
 mod start;
+mod terminal;
 mod theme;
 mod tick;
 mod ui;
@@ -135,6 +136,7 @@ struct Gui {
     /// 目前畫面上的語系
     locale: locale::Applied,
     web: web::State,
+    terminal: terminal::State,
     /// 關掉之後要再開一次
     restart: Cell<bool>,
 }
@@ -303,6 +305,7 @@ impl Gui {
             window.set_place(Place::default());
             window.set_detail(Detail::default());
             web::follow(self, &window, key);
+            terminal::follow(self, &window, key);
             dialogs::conversation::switched(&window);
             window.global::<Completion<'_>>().invoke_close();
         }

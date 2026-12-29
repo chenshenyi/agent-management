@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::PLUGIN;
 use crate::actions::Context;
-use crate::model::page::Page;
+use crate::model::web::page::Page;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 

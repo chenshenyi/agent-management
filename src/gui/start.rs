@@ -10,7 +10,9 @@ use super::main::conversation::reply;
 use super::main::monitors::attention;
 use super::main::{completion, external};
 use super::ui::AppWindow;
-use super::{Gui, addons, chrome, dialogs, highlight, inspector, locale, main, restart, settings, theme, tick, web};
+use super::{
+    Gui, addons, chrome, dialogs, highlight, inspector, locale, main, restart, settings, terminal, theme, tick, web,
+};
 use crate::actions::{Context, plugins};
 use crate::model::panel::Panel;
 use am_core::problem::{Outcome, Problem};
@@ -32,6 +34,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     settings::bind(window, gui);
     inspector::bind(window, gui);
     web::bind(window, gui);
+    terminal::bind(window, gui);
 }
 
 pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
@@ -95,6 +98,7 @@ pub fn build(context: Context, window: &AppWindow) -> Outcome<Rc<Gui>> {
         seen: Cell::default(),
         locale: locale::Applied::default(),
         web: web::State::default(),
+        terminal: terminal::State::default(),
         restart: Cell::default(),
     }))
 }

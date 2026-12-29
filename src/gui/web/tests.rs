@@ -16,9 +16,9 @@ use crate::gui::flow_tests::Stage;
 use crate::gui::layout_tests::find::{center, click};
 use crate::gui::main::events::{self, session_key};
 use crate::gui::tick;
-use crate::gui::ui::Web as Page;
-use crate::model::page::Page as Saved;
+use crate::gui::ui::{RowKind, Web as Page};
 use crate::model::panel::Web;
+use crate::model::web::page::Page as Saved;
 use am_webview::State as Shown;
 
 const DEV: &str = "http://localhost:5173";
@@ -44,7 +44,7 @@ fn rows(stage: &Stage) -> Vec<(bool, String)> {
     cards
         .iter()
         .flat_map(|card| card.agents.iter().collect::<Vec<_>>())
-        .map(|one| (one.web, one.label.into()))
+        .map(|one| (one.kind == RowKind::Page, one.label.into()))
         .collect()
 }
 

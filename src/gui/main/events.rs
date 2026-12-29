@@ -9,13 +9,13 @@ use slint::ComponentHandle as _;
 use super::super::main::conversation::{goal, quote};
 use super::super::settings;
 use super::super::ui::{AppWindow, Attach, DialogKind};
-use super::super::{Gui, dialogs, inspector, web};
+use super::super::{Gui, dialogs, inspector, terminal, web};
 use crate::actions::conversation::modes::{self, Change};
 use crate::actions::conversation::plan;
 use crate::actions::session::Launch;
 use crate::actions::session::approval::Verdict;
 use crate::actions::session::open;
-use crate::actions::web::pages;
+use crate::actions::web::opened as open_pages;
 use crate::actions::{Context, commands, conversation, session, worktree};
 use crate::model::session::Session;
 use crate::model::session::State;
@@ -45,8 +45,8 @@ pub fn reveal(gui: &Gui, key: &str) {
         let sessions =
             context.store.list().unwrap_or_default().into_iter().map(|one| (one, State::Idle)).collect::<Vec<_>>();
         let workspace = context.workspace.load().unwrap_or_default();
-        let pages = pages::list(&context).unwrap_or_default();
-        tree::ancestors(&tree::lines(&gui.snapshot.borrow(), &workspace, &sessions, &pages, &BTreeSet::new()), key)
+        let opened = open_pages(&context).unwrap_or_default();
+        tree::ancestors(&tree::lines(&gui.snapshot.borrow(), &workspace, &sessions, &opened, &BTreeSet::new()), key)
     };
     gui.collapsed.borrow_mut().retain(|one| !ancestors.contains(one));
     gui.select_now(key);
@@ -292,6 +292,9 @@ fn export(gui: &Gui) {
 fn row_action(gui: &Gui, key: &str, name: &str) {
     if let Some(id) = key.strip_prefix(tree::PAGE_PREFIX) {
         return web::row_action(gui, id, name);
+    }
+    if let Some(id) = key.strip_prefix(tree::TERMINAL_PREFIX) {
+        return terminal::row_action(gui, id, name);
     }
     gui.select_now(key);
     let Some(window) = gui.window.upgrade() else {

@@ -1,8 +1,8 @@
-import { AgentRow, Theme } from "../theme.slint";
+import { AgentRow, RowKind, Theme } from "../theme.slint";
 import { Icon } from "../controls/button.slint";
 import { Features } from "features.slint";
 
-// 卡片裡的一個 agent 或網頁：卡片本身的一部分，縮在卡片的文字底下，不是獨立的一列
+// 卡片裡的一個 agent、網頁或終端機：卡片本身的一部分，縮在卡片的文字底下，不是獨立的一列
 export component AgentLine inherits Rectangle {
     in property <AgentRow> agent;
     in property <bool> selected;
@@ -18,7 +18,7 @@ export component AgentLine inherits Rectangle {
             root.select();
         }
     }
-    if !root.agent.web: ContextMenuArea {
+    if root.agent.kind == RowKind.session: ContextMenuArea {
         Menu {
             MenuItem {
                 title: @tr("Rename…");
@@ -55,7 +55,7 @@ export component AgentLine inherits Rectangle {
             }
         }
     }
-    if root.agent.web: ContextMenuArea {
+    if root.agent.kind == RowKind.page: ContextMenuArea {
         Menu {
             MenuItem {
                 title: @tr("Open in browser");
@@ -72,13 +72,28 @@ export component AgentLine inherits Rectangle {
             }
         }
     }
+    if root.agent.kind == RowKind.terminal: ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: @tr("Open this folder in the terminal app");
+                activated => { root.action("external"); }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Close terminal");
+                activated => { root.action("close"); }
+            }
+        }
+    }
     HorizontalLayout {
         padding-left: 8px;
         padding-right: 10px;
         spacing: 6px;
         Icon {
-            icon: root.agent.web ? @image-url("../icons/globe.svg") : @image-url("../icons/claude.svg");
-            tint: root.agent.web ? Theme.secondary : Theme.brand;
+            icon: root.agent.kind == RowKind.page ? @image-url("../icons/globe.svg")
+                : root.agent.kind == RowKind.terminal ? @image-url("../icons/terminal.svg")
+                : @image-url("../icons/claude.svg");
+            tint: root.agent.kind == RowKind.session ? Theme.brand : Theme.secondary;
             size: 12px;
             y: (parent.height - self.height) / 2;
         }

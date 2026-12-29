@@ -79,6 +79,8 @@ pub enum Confirm {
     InstallPlugin,
     /// 設定頁「Claude Code」要使用者確認的動作
     Claude { page: claude::Page, action: String, item: String },
+    /// 關掉還有程式在跑的終端機（id）
+    CloseTerminal(String),
     /// 刪掉網頁存在這個 App 的所有資料
     ClearWebsites,
     /// 刪掉表格的一列或一欄

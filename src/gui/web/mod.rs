@@ -2,7 +2,7 @@
 //! 每一頁有自己的網頁元件，選到才載入；選到別的只是藏起來，回來時還在原來的地方。網站資料由系統保管。
 
 mod cookies;
-mod place;
+pub mod place;
 #[cfg(test)]
 mod tests;
 

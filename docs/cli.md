@@ -19,7 +19,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]` | `{branch, mr: {number, state, url}｜null}` |
 | 側欄卡片的 ↑↓（跟上游差幾個 commit；卡片上的由市集的 `tracking` extension 顯示） | `git tracking [--dir]` | `{branch, ahead, behind}`（沒有上游是 null） |
 | 側欄（搜尋框與篩選按鈕） | `tree [--filter <文字>] [--only repos｜sessions｜todo｜todo:<類型>｜plugin:<名稱>]…`（可重複；待辦的幾項、extension 的幾項各自「任一項符合」，不同組之間「都要符合」）；`ui filter [條件…]` 換視窗裡選的篩選 | `{nodes: [{kind, label, path, depth, tag, id, state}], errors}`（網頁的 `kind` 是 `page`，有 `id`） |
-| 快速跳轉（側欄搜尋框旁的放大鏡也有；Cmd+K 找資料夾、repo、worktree、session、網頁；Cmd+P 找選到的資料夾裡的檔案） | `jump <字>…`、`jump <字>… --files [--dir]`；打開視窗裡的是 `ui jump places｜files` | `[{kind, target, title, in}]`（`target` 是路徑、session id，`kind` 是 `page` 時是 `web show` 用的代號）；`--files` 是路徑陣列 |
+| 快速跳轉（側欄搜尋框旁的放大鏡也有；Cmd+K 找資料夾、repo、worktree、session、網頁、終端機；Cmd+P 找選到的資料夾裡的檔案） | `jump <字>…`、`jump <字>… --files [--dir]`；打開視窗裡的是 `ui jump places｜files` | `[{kind, target, title, in}]`（`target` 是路徑、session id，`kind` 是 `page` 時是 `web show` 用的代號）；`--files` 是路徑陣列 |
 | 搜尋對話（Shift+Cmd+F） | `chats <文字> [-n <筆數>]`；打開視窗裡的是 `ui jump chats` | `{chats: [{id, directory, title, turn, who, modified, before, found, after}], truncated}`（`turn` 從 1 起；`who` 是 `user`、`agent`） |
 | 開 session | `new [任務] --dir <資料夾> [--title] [--terminal] [--attach <檔案>…]` | `{id, directory, launch}` |
 | session 頁 | `list`、`show <id>`、`show <id> --turns｜--turn <N>`（每一問與回覆：`[{turn, at, question, replies}]`） | `{id, title, state, directory, created_at}`；`show` 另有 `last_reply`（對話裡最後一則 AI 回覆）、`log` |
@@ -51,7 +51,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 移除 worktree | `worktree rm <路徑> [--apply] [--force]` | `{lines, dirty, applied}` |
 | 開啟資料夾 | `folder <路徑>` | |
 | 側欄右鍵「複製路徑」 | `copy-path <路徑>` | `{path}`（完整路徑，已放進剪貼簿） |
-| 開啟終端機 | `terminal [路徑]` | 單純的 shell，不是 session；省略路徑用目前的資料夾 |
+| 用設定的終端機 App 開啟資料夾 | `terminal [路徑]` | 單純的 shell，不是 session；省略路徑用目前的資料夾 |
+| 側欄的終端機：列出、換到、開（標題列的 terminal）、關 | `shell list`、`shell new [--dir]`、`shell show｜close [代號]`（沒指定資料夾是視窗選到的；`show` 是上次看的，`close` 是正在看的，還有程式在跑時在視窗裡問） | `[{id, title, directory}]`；沒有替使用者打字的命令 |
 | 右側欄「文件」 | `files [資料夾] [--changed] [--filter 字] [--expand 子資料夾]` | `{entries: [{path, depth, directory, status}], truncated}` |
 | 文件分頁右鍵：新增檔案／資料夾、重新命名、移到垃圾桶 | `file new｜mkdir <路徑> [--dir]`、`file mv <原> <新>`、`file rm <路徑>`（路徑相對 `--dir`，不跑出去、不蓋掉） | `{path}` |
 | 檔案畫面的逐行意見：點行號寫、改、標成解決、移除、清掉已解決的 | `comment list｜add <檔案> <行或 12-14> <文字> [--removed]｜edit <代號> <文字>｜resolve <代號> [--undo]｜rm <代號>｜clear [--mr <號碼>] [--dir]`；帶 `--mr` 是打開著的那個 MR 的意見，不帶是資料夾裡檔案的 | `list`：`[{id, path, line, last, removed, code, body, state, topic}]`；`add`：`{id}` |
@@ -139,7 +140,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 輸入框打 `/` 的指令清單 | `commands [--dir]` | 指令名稱陣列 |
 | 輸入框打 `@` 的檔案清單 | `files --filter <字>` | |
 | 檔案檢視反白後的「送到對話框」（一段引用掛成 `檔名:行號` 標籤，其他文字接在輸入框後面） | `ui compose <文字>` | |
-| （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, quick_file, approvals_file, comments_file, reviews_file, devices_file, bookmarks_file, pages_file, worktrees}` |
+| （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, quick_file, approvals_file, comments_file, reviews_file, devices_file, bookmarks_file, pages_file, terminals_file, worktrees}` |
 | 點側欄、打開設定（左下角「Extensions」是 `ui settings --section plugins`） | `ui usage`、`ui waiting`、`ui turn [N]`（對話換到第幾問，不給是最新）、`ui earlier`（這一問多顯示一批更早的回覆）、`ui message [--collapse]`（很長的送出訊息展開、收起）、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--dir <資料夾>｜--section <分頁>｜--plugin <id>｜--market <名稱>]`、`ui advanced [--collapse]`（「背景執行」的進階小節展開、收起）、`ui deselect`（點側欄空白處）、`ui rescan` | |
 
 `launch` 是 `background`（背景執行）、`queued`（排在執行中的這一輪後面）、`terminal`、`untrusted`（Claude Code 沒信任過這個資料夾，改開終端機等人確認；先用 `claude trust` 就會在背景執行）或 `none`（只建立）。

@@ -229,6 +229,8 @@ pub enum Command {
     },
     /// 中間的網頁
     Web(Web),
+    /// 中間的終端機
+    Terminal(Terminal),
 }
 
 impl Command {
@@ -285,6 +287,7 @@ impl Command {
             Self::Comments(_) => "comments",
             Self::Web(Web::Import { .. }) => "safari-cookies",
             Self::Web(_) => "webview",
+            Self::Terminal(_) => "terminal",
         })
     }
 }
@@ -321,6 +324,18 @@ pub enum Web {
     Import {
         sites: String,
     },
+}
+
+/// 對中間的終端機做的事；沒有替使用者打字的，見 `actions/web/terminals.rs`
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum Terminal {
+    /// 換到這一個；沒指定是上次看的
+    Show { id: Option<String> },
+    /// 空的資料夾是視窗選到的
+    New { directory: PathBuf },
+    /// 沒指定是正在看的
+    Close { id: Option<String> },
 }
 
 pub use git::{GitSection, HistoryScope};

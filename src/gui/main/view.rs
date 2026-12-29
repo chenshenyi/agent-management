@@ -24,15 +24,14 @@ use crate::actions::filter::{self, Search};
 use crate::actions::session::approval;
 use crate::actions::session::attention::{self, Entry, Kind};
 use crate::actions::session::queue::{self, Listing};
-use crate::actions::web::pages;
+use crate::actions::web;
 use crate::gui::highlight::Languages;
-use crate::model::page::Page;
 use crate::model::session::Session;
 use crate::model::session::State;
 use crate::model::session::claude;
 use crate::model::session::marks;
 use crate::model::workspace::Workspace;
-use crate::model::workspace::tree::{self, Item, Line, Snapshot};
+use crate::model::workspace::tree::{self, Item, Line, Opened, Snapshot};
 use crate::system::clock;
 use am_chat::activity::Task;
 use am_chat::approval::Ask;
@@ -218,32 +217,32 @@ impl Frame {
 /// 讀全部的狀態檔。session 很多時要花時間，不在 UI 執行緒做
 /// 上一次排好的側欄列和它的輸入：輸入全都一樣（每秒重算時絕大多數情況）就直接用，
 /// 不再把上千個 repo 重新排一遍（路徑比對是閒置時最大的一筆開銷）
-type Memo = (Arc<Snapshot>, Workspace, Vec<(Session, State)>, Vec<Page>, BTreeSet<String>, Vec<Line>);
+type Memo = (Arc<Snapshot>, Workspace, Vec<(Session, State)>, Vec<Opened>, BTreeSet<String>, Vec<Line>);
 
 fn lines_of(
     snapshot: &Arc<Snapshot>,
     workspace: &Workspace,
     sessions: &[(Session, State)],
-    pages: &[Page],
+    opened: &[Opened],
     collapsed: &BTreeSet<String>,
 ) -> Vec<Line> {
     static LAST: OnceLock<Mutex<Option<Memo>>> = OnceLock::new();
     let mut last = LAST.get_or_init(|| Mutex::new(None)).lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((then_snapshot, then_workspace, then_sessions, then_pages, then_collapsed, found)) = last.as_ref()
+    if let Some((then_snapshot, then_workspace, then_sessions, then_opened, then_collapsed, found)) = last.as_ref()
         && Arc::ptr_eq(then_snapshot, snapshot)
         && then_workspace == workspace
         && then_sessions == sessions
-        && then_pages == pages
+        && then_opened == opened
         && then_collapsed == collapsed
     {
         return found.clone();
     }
-    let found = tree::lines(snapshot, workspace, sessions, pages, collapsed);
+    let found = tree::lines(snapshot, workspace, sessions, opened, collapsed);
     *last = Some((
         Arc::clone(snapshot),
         workspace.clone(),
         sessions.to_vec(),
-        pages.to_vec(),
+        opened.to_vec(),
         collapsed.clone(),
         found.clone(),
     ));
@@ -325,16 +324,16 @@ pub fn compute(
     // 搜尋時全部展開，符合的藏在收合的資料夾裡也找得到
     let searching = !search.is_empty();
     let nothing_collapsed = BTreeSet::new();
-    let pages = pages::list(context)?;
+    let opened = web::opened(context)?;
     let folded = if searching { &nothing_collapsed } else { collapsed };
-    let lines = lines_of(snapshot, &workspace, &sessions, &pages, folded);
+    let lines = lines_of(snapshot, &workspace, &sessions, &opened, folded);
     let all_targets = lines
         .iter()
         .filter_map(|line| match &line.item {
             Item::Repository { path } | Item::Worktree { path, .. } => {
                 Some(Target { path: path.display().to_string(), branch: line.branch.clone() })
             }
-            Item::Folder { .. } | Item::Session { .. } | Item::Page { .. } | Item::Others => None,
+            Item::Folder { .. } | Item::Session { .. } | Item::Opened { .. } | Item::Others => None,
         })
         .collect();
     let lines = filter::run(context, lines, search)?;

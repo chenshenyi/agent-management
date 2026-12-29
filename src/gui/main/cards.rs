@@ -8,11 +8,11 @@ use slint::{Model as _, ModelRc, SharedString};
 use super::view::Frame;
 use super::view::list;
 use crate::gui::addons::ChipText;
-use crate::gui::ui::{AgentRow, AppWindow, CardChip, Row};
+use crate::gui::ui::{AgentRow, AppWindow, CardChip, Row, RowKind};
 use crate::model::panel::Display;
 use crate::model::session::State;
 use crate::model::workspace::arrange;
-use crate::model::workspace::tree::{Item, Line};
+use crate::model::workspace::tree::{Item, Kin, Line};
 use am_core::trf;
 use am_plugin::Target;
 
@@ -31,7 +31,7 @@ pub struct Chips<'data> {
 fn card_chips(line: &Line, chips: &Chips<'_>) -> ModelRc<CardChip> {
     let found = match &line.item {
         Item::Repository { path } | Item::Worktree { path, .. } => chips.extra.get(path),
-        Item::Folder { .. } | Item::Session { .. } | Item::Page { .. } | Item::Others => None,
+        Item::Folder { .. } | Item::Session { .. } | Item::Opened { .. } | Item::Others => None,
     };
     let shown = found
         .into_iter()
@@ -48,7 +48,7 @@ fn branch(line: &Line, chips: &Chips<'_>) -> SharedString {
         | Item::Worktree { .. }
         | Item::Folder { .. }
         | Item::Session { .. }
-        | Item::Page { .. }
+        | Item::Opened { .. }
         | Item::Others => SharedString::new(),
     }
 }
@@ -57,7 +57,7 @@ fn branch(line: &Line, chips: &Chips<'_>) -> SharedString {
 pub fn places(frame: &Frame) -> Vec<PathBuf> {
     let place = |line: &Line| match &line.item {
         Item::Repository { path } | Item::Worktree { path, .. } => Some(path.clone()),
-        Item::Folder { .. } | Item::Session { .. } | Item::Page { .. } | Item::Others => None,
+        Item::Folder { .. } | Item::Session { .. } | Item::Opened { .. } | Item::Others => None,
     };
     frame.lines.iter().filter_map(place).collect()
 }
@@ -93,7 +93,7 @@ pub fn merge_request_targets(frame: &Frame) -> Vec<(PathBuf, String)> {
             | Item::Repository { .. }
             | Item::Worktree { .. }
             | Item::Session { .. }
-            | Item::Page { .. }
+            | Item::Opened { .. }
             | Item::Others => None,
         })
         .collect()
@@ -105,13 +105,13 @@ struct Card<'line> {
     agents: Vec<&'line Line>,
 }
 
-/// 把攤平的列折成卡片：緊接在卡片後面、深一層的 session 與網頁是那張卡片裡的（`tree::lines` 把它們排在最前面）
+/// 把攤平的列折成卡片：緊接在卡片後面、深一層的 session、網頁與終端機是那張卡片裡的（`tree::lines` 把它們排在最前面）
 fn fold(lines: &[Line]) -> Vec<Card<'_>> {
     let mut cards: Vec<Card<'_>> = Vec::new();
     for line in lines {
         match (&line.item, cards.last_mut()) {
-            (Item::Session { .. } | Item::Page { .. }, Some(card)) => card.agents.push(line),
-            (Item::Session { .. } | Item::Page { .. }, None)
+            (Item::Session { .. } | Item::Opened { .. }, Some(card)) => card.agents.push(line),
+            (Item::Session { .. } | Item::Opened { .. }, None)
             | (Item::Folder { .. } | Item::Repository { .. } | Item::Worktree { .. } | Item::Others, _) => {
                 cards.push(Card { line, agents: Vec::new() });
             }
@@ -136,12 +136,12 @@ fn agent(line: &Line, chips: &Chips<'_>) -> AgentRow {
         | Item::Folder { .. }
         | Item::Repository { .. }
         | Item::Worktree { .. }
-        | Item::Page { .. }
+        | Item::Opened { .. }
         | Item::Others => None,
     };
     let background = match &line.item {
         Item::Session { id, .. } => chips.background.get(id).copied().unwrap_or_default(),
-        Item::Folder { .. } | Item::Repository { .. } | Item::Worktree { .. } | Item::Page { .. } | Item::Others => 0,
+        Item::Folder { .. } | Item::Repository { .. } | Item::Worktree { .. } | Item::Opened { .. } | Item::Others => 0,
     };
     AgentRow {
         key: line.item.key().into(),
@@ -150,7 +150,15 @@ fn agent(line: &Line, chips: &Chips<'_>) -> AgentRow {
         tone: state.map_or(0, tone),
         tag: line.tag.as_str().into(),
         quiet: matches!(&line.item, Item::Session { id, .. } if chips.quiet.contains(id)),
-        web: matches!(&line.item, Item::Page { .. }),
+        kind: match &line.item {
+            Item::Opened { kin: Kin::Page, .. } => RowKind::Page,
+            Item::Opened { kin: Kin::Terminal, .. } => RowKind::Terminal,
+            Item::Session { .. }
+            | Item::Folder { .. }
+            | Item::Repository { .. }
+            | Item::Worktree { .. }
+            | Item::Others => RowKind::Session,
+        },
         background: i32::try_from(background).unwrap_or(i32::MAX),
     }
 }
@@ -167,7 +175,7 @@ pub struct Guide {
 fn row(card: &Card<'_>, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Guide) -> Row {
     let line = card.line;
     let kind = match &line.item {
-        Item::Folder { .. } | Item::Others | Item::Session { .. } | Item::Page { .. } => "folder",
+        Item::Folder { .. } | Item::Others | Item::Session { .. } | Item::Opened { .. } => "folder",
         Item::Repository { .. } => "repository",
         Item::Worktree { .. } => "worktree",
     };
@@ -181,7 +189,7 @@ fn row(card: &Card<'_>, roots: &BTreeSet<PathBuf>, chips: &Chips<'_>, guide: &Gu
         | Item::Repository { .. }
         | Item::Worktree { .. }
         | Item::Session { .. }
-        | Item::Page { .. }
+        | Item::Opened { .. }
         | Item::Others => line.label.clone(),
     };
     // agent 就在卡片裡面看得到；收合時才用一句話概況

@@ -9,7 +9,7 @@
 按標頭的 `＋` 加入資料夾，程式會找出裡面的 git repo，照資料夾結構巢狀顯示。底下沒有 repo 的資料夾不顯示（匯入的根資料夾除外）。
 旁邊的圖示是重新整理：用命令列改過的結構要按它才會出現。
 
-掃描最多往下 6 層，略過隱藏資料夾、`node_modules`、`target`、`Library`。只有匯入範圍內 repo 的 worktree 會出現在樹裡；別處的 session 與網頁列在「其他」。
+掃描最多往下 6 層，略過隱藏資料夾、`node_modules`、`target`、`Library`。只有匯入範圍內 repo 的 worktree 會出現在樹裡；別處的 session、網頁與終端機列在「其他」。
 
 ## 卡片
 
@@ -26,7 +26,7 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
 
 ## 搜尋與篩選
 
-搜尋比對名稱、分支、資料夾名稱、session 標題與 id、網頁的標題，符合的連同它們的上層一起顯示。
+搜尋比對名稱、分支、資料夾名稱、session 標題與 id、網頁與終端機的標題，符合的連同它們的上層一起顯示。
 
 搜尋框旁的漏斗按鈕是篩選，可以跟搜尋字一起用，選了幾項會顯示在按鈕的說明上，底下有「清除篩選」：
 
@@ -44,7 +44,7 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
 
 | 快捷鍵 | 找什麼 |
 |---|---|
-| Cmd+K | 側欄裡的資料夾、repo、worktree、session、[網頁](web.md)，收合起來的也找得到 |
+| Cmd+K | 側欄裡的資料夾、repo、worktree、session、[網頁](open/web.md)、[終端機](open/terminal.md)，收合起來的也找得到 |
 | Cmd+P | 選到的資料夾裡的檔案；有改動的排前面 |
 | Shift+Cmd+F | [對話裡說過的話](sessions.md#搜尋對話) |
 
@@ -55,7 +55,7 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
 
 ## 右鍵選單
 
-新增 worktree、清理 worktree（repo）、重新命名 session、不通知、用設定的 App 開資料夾、複製路徑、從清單移除、移除 worktree 或 session 紀錄。網頁那一列是用瀏覽器開啟、拷貝網址、關閉。
+新增 worktree、清理 worktree（repo）、重新命名 session、不通知、用設定的 App 開資料夾、複製路徑、從清單移除、移除 worktree 或 session 紀錄。網頁那一列是用瀏覽器開啟、拷貝網址、關閉；終端機那一列是用終端機 App 開啟、關閉。
 
 ## Worktree
 

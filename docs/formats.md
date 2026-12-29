@@ -211,6 +211,11 @@
 `data` 底下的 `pages.json`（版本 1），讀寫時持有 `state` 底下的 `pages.lock`。側欄上開著的網頁，先開的在前，每一筆：`id`（8 個字元的代號）、`title`（還沒載入過是空的）、
 `address`（完整的網址，空白頁是空的）、`directory`（列在哪個資料夾）。網址照網頁現在的位置記，包含 `?` 後面的部分。移除「網頁」extension 時留著，加回來還在。
 
+## terminals.json
+
+`data` 底下的 `terminals.json`（版本 1），讀寫時持有 `state` 底下的 `terminals.lock`。側欄上開著的終端機，先開的在前，每一筆：`id`（8 個字元的代號）、
+`number`（那個資料夾的第幾個）、`title`（裡面的程式設的標題，最多 80 個字；沒設過是空的）、`directory`（開在哪個資料夾）。輸出與歷史不存。移除「終端機」extension 時留著，加回來還在。
+
 ## 網站資料
 
 網頁的 cookie、快取由 WebKit 的 `WKWebsiteDataStore` 存在 `~/Library/WebKit`、`~/Library/HTTPStorages` 與 `~/Library/Caches` 底下以 bundle id 命名的資料夾。

@@ -1,0 +1,21 @@
+[package]
+name = "am-terminal"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "內建終端機背後的 shell：開在虛擬終端機（PTY）裡，收輸出、送按鍵、改大小"
+license = "MIT"
+publish = false
+
+[dependencies]
+# 錯誤型別與顯示文字
+am-core = { path = "../../core", version = "0.1.0" }
+# 開虛擬終端機並在裡面跑 shell（WezTerm 用的那一份）
+portable-pty = "0.9.0"
+
+[dev-dependencies]
+# 測試用的暫存目錄
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

@@ -5,8 +5,8 @@ use std::path::Path;
 
 use super::inspect::{self, Target, View};
 use super::{Context, worktree};
-use crate::actions::web::pages;
-use crate::model::workspace::tree::{self, Item, Line, OTHERS, Snapshot};
+use crate::actions::web;
+use crate::model::workspace::tree::{self, Item, Kin, Line, OTHERS, Snapshot};
 use am_core::problem::Outcome;
 use am_explorer::files;
 
@@ -17,7 +17,7 @@ pub const LIMIT: usize = 200;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Place {
     pub key: String,
-    /// `folder`、`repository`、`worktree`、`session`、`page`
+    /// `folder`、`repository`、`worktree`、`session`、`page`、`terminal`
     pub kind: &'static str,
     pub title: String,
     /// 上層的名稱，由外往內
@@ -35,7 +35,8 @@ pub fn places(lines: &[Line]) -> Vec<Place> {
             Item::Repository { .. } => "repository",
             Item::Worktree { .. } => "worktree",
             Item::Session { .. } => "session",
-            Item::Page { .. } => "page",
+            Item::Opened { kin: Kin::Page, .. } => "page",
+            Item::Opened { kin: Kin::Terminal, .. } => "terminal",
             Item::Others => OTHERS,
         };
         if kind != OTHERS {
@@ -61,7 +62,7 @@ pub fn known(context: &Context, snapshot: &Snapshot) -> Outcome<Vec<Place>> {
         let state = context.store.state(&one.id)?;
         sessions.push((one, state));
     }
-    Ok(places(&tree::lines(snapshot, &workspace, &sessions, &pages::list(context)?, &BTreeSet::new())))
+    Ok(places(&tree::lines(snapshot, &workspace, &sessions, &web::opened(context)?, &BTreeSet::new())))
 }
 
 /// 重新掃描一次再列（命令列用）

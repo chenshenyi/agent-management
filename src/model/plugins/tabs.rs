@@ -268,7 +268,7 @@ const BOOKMARKS: Plugin = plugin(
         "Web pages saved for each folder; folders inside it see them too. Opens them in the built-in web page, or in your browser when that extension is removed",
     ),
     &[msg("Right sidebar"), msg("Web")],
-    &["src/model/bookmark.rs", "src/actions/web/bookmarks.rs", "src/gui/addons/tabs/bookmarks.rs"],
+    &["src/model/web/bookmark.rs", "src/actions/web/bookmarks.rs", "src/gui/addons/tabs/bookmarks.rs"],
 );
 
 const MEMORY: Plugin = plugin(
@@ -285,16 +285,29 @@ const WEBVIEW: Plugin = plugin(
     msg("Look at web pages in the middle of the window, such as the site you are working on"),
     &[msg("Main area"), msg("Web"), msg("Network")],
     &[
-        "crates/webview/src/lib.rs",
-        "crates/webview/src/page.rs",
         "crates/webview/src/delegate.rs",
-        "src/actions/web/mod.rs",
         "src/actions/web/pages.rs",
-        "src/model/page.rs",
+        "src/model/web/page.rs",
         "src/cli/web.rs",
         "src/gui/web/mod.rs",
-        "src/gui/web/place.rs",
-        "ui/pages/web.slint",
+        "ui/pages/opened/web.slint",
+    ],
+);
+
+const TERMINAL: Plugin = plugin(
+    "terminal",
+    msg("Terminal"),
+    msg("Terminals in the middle of the window, listed in the left sidebar next to the sessions of their folder"),
+    &[msg("Main area"), msg("Left sidebar")],
+    &[
+        "crates/features/terminal/src/lib.rs",
+        "crates/webview/src/console.rs",
+        "src/actions/web/terminals.rs",
+        "src/model/web/terminal.rs",
+        "src/cli/shell.rs",
+        "src/gui/terminal/mod.rs",
+        "src/gui/terminal/live.rs",
+        "ui/pages/opened/terminal.slint",
     ],
 );
 
@@ -307,7 +320,7 @@ const SAFARI_COOKIES: Plugin = Plugin {
         &[msg("Main area"), msg("Web")],
         &[
             "crates/webview/src/cookies.rs",
-            "src/model/safari.rs",
+            "src/model/web/safari.rs",
             "src/actions/web/safari.rs",
             "src/gui/web/cookies.rs",
             "ui/dialogs/cookies.slint",

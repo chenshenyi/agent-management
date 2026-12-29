@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use slint::ComponentHandle as _;
 
 use super::super::ui::Usage;
-use super::super::{Gui, addons, dialogs, inspector, restart, settings, web};
+use super::super::{Gui, addons, dialogs, inspector, restart, settings, terminal, web};
 use super::conversation::{quote, tasks, turns};
 use super::events::{self, DIRECTORY_PREFIX};
 use super::monitors::{attention, usage};
@@ -127,7 +127,8 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::ScanLanguages => settings::scan::open(gui),
             Command::Rescan => gui.rescan(),
             Command::Web(action) => web::act(gui, action),
-            Command::Restart => restart::start(gui),
+            Command::Terminal(action) => terminal::act(gui, action),
+            Command::Restart => restart::request(gui),
             Command::Compose { text } => quote::compose(gui, &text),
             Command::ExternalAction { name, press } => addons::act(gui, &name, &press),
             Command::Pick { on } => dialogs::set_pick(gui, on),

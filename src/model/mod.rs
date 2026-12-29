@@ -2,19 +2,17 @@
 
 pub mod approval;
 pub mod background;
-pub mod bookmark;
 pub mod device;
 pub mod heavy;
 pub mod layers;
 pub mod lookup;
-pub mod page;
 pub mod panel;
 pub mod plugins;
 pub mod quick;
 pub mod remark;
 pub mod review;
-pub mod safari;
 pub mod session;
 pub mod settings;
 pub mod shortcuts;
+pub mod web;
 pub mod workspace;

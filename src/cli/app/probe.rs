@@ -6,7 +6,7 @@ use std::time::Instant;
 use serde_json::json;
 
 use crate::actions::session::attention;
-use crate::actions::web::pages;
+use crate::actions::web;
 use crate::actions::{Context, worktree};
 use crate::cli::output::Output;
 use crate::model::workspace::tree;
@@ -24,7 +24,7 @@ pub fn probe(context: &Context, output: Output) -> Outcome {
         sessions.push((one, state));
     }
     drop(attention::collect(context, &sessions));
-    let lines = tree::lines(&snapshot, &context.workspace.load()?, &sessions, &pages::list(context)?, &BTreeSet::new());
+    let lines = tree::lines(&snapshot, &context.workspace.load()?, &sessions, &web::opened(context)?, &BTreeSet::new());
     let tick = updating.elapsed();
     let value = json!({ "scan_ms": scan.as_millis(), "tick_ms": tick.as_millis(), "rows": lines.len() });
     output.emit(&value, &[value.to_string()]);

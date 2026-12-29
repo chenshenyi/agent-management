@@ -14,7 +14,7 @@ pub struct Only {
     pub repos: bool,
     /// 只留有 session 的資料夾、repo 與 worktree，以及那些 session
     pub sessions: bool,
-    /// 資料夾、repo 與 worktree 的路徑要在每一組裡（待辦、plugin 的篩選）；session 與網頁跟著它們所在的資料夾
+    /// 資料夾、repo 與 worktree 的路徑要在每一組裡（待辦、plugin 的篩選）；其他的跟著它們所在的資料夾
     pub folders: Vec<BTreeSet<PathBuf>>,
 }
 
@@ -25,11 +25,11 @@ impl Only {
     }
 }
 
-/// 這一列的搜尋範圍：名稱、標籤、分支、資料夾名稱，session 與網頁另外有 id
+/// 這一列的搜尋範圍：名稱、標籤、分支、資料夾名稱，其他的另外有 id
 fn searchable(line: &Line) -> String {
     let folder = match &line.item {
         Item::Folder { path, .. } | Item::Repository { path } | Item::Worktree { path, .. } => name(path),
-        Item::Session { id, .. } | Item::Page { id } => id.clone(),
+        Item::Session { id, .. } | Item::Opened { id, .. } => id.clone(),
         Item::Others => String::new(),
     };
     format!("{}\n{}\n{}\n{folder}", line.label, line.tag, line.branch).to_lowercase()
@@ -38,7 +38,7 @@ fn searchable(line: &Line) -> String {
 fn directory(item: &Item) -> Option<&Path> {
     match item {
         Item::Folder { path, .. } | Item::Repository { path } | Item::Worktree { path, .. } => Some(path),
-        Item::Session { .. } | Item::Page { .. } | Item::Others => None,
+        Item::Session { .. } | Item::Opened { .. } | Item::Others => None,
     }
 }
 
@@ -123,6 +123,7 @@ mod tests {
 
     use super::{Item, Line, Only, apply};
     use crate::model::session::State;
+    use crate::model::workspace::tree::Kin;
 
     #[test]
     fn filter_keeps_matches_with_their_ancestors() {
@@ -182,7 +183,7 @@ mod tests {
             line(Item::Folder { path: PathBuf::from("/w"), root: true }, "w", 0),
             line(repo("/w/a"), "a", 1),
             line(session("s1"), "s1", 2),
-            line(Item::Page { id: "p1".to_owned() }, "docs page", 2),
+            line(Item::Opened { kin: Kin::Page, id: "p1".to_owned() }, "docs page", 2),
             line(
                 Item::Worktree {
                     repository: PathBuf::from("/w/a"),
@@ -193,7 +194,7 @@ mod tests {
                 2,
             ),
             line(repo("/w/b"), "b", 1),
-            line(Item::Page { id: "p2".to_owned() }, "b page", 2),
+            line(Item::Opened { kin: Kin::Terminal, id: "p2".to_owned() }, "b page", 2),
             line(Item::Folder { path: PathBuf::from("/w/notes"), root: false }, "notes", 1),
         ]
     }

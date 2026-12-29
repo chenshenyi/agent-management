@@ -1,6 +1,7 @@
 //! 疊在 Slint 視窗上的系統網頁元件（`WKWebView`）。
 //! 它是原生的 view，永遠畫在 Slint 的內容上面：蓋得到它的對話框與選單打開時，呼叫的人要先把它藏起來。
 
+mod console;
 mod cookies;
 mod delegate;
 mod page;
@@ -16,13 +17,12 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::sel;
 use objc2_app_kit::NSView;
-use objc2_foundation::{
-    CGPoint, CGRect, CGSize, MainThreadMarker, NSBundle, NSDate, NSObjectProtocol as _, NSString, NSURL, NSURLRequest,
-};
+use objc2_foundation::{MainThreadMarker, NSBundle, NSDate, NSObjectProtocol as _, NSString, NSURL, NSURLRequest};
 use objc2_web_kit::{WKWebViewConfiguration, WKWebsiteDataStore};
 use slint::winit_030::WinitWindowAccessor as _;
 use slint::winit_030::winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
 
+pub use console::{Console, Message, Style};
 pub use cookies::Cookie;
 use delegate::Delegate;
 use page::Page;
@@ -58,29 +58,11 @@ struct View {
 }
 
 impl View {
-    /// 藏起來，原本在網頁裡的鍵盤焦點還給視窗
-    fn hide(&self) {
-        if !self.page.hidden() {
-            self.page.release_focus();
-            self.page.setHidden(true);
-        }
-    }
-
     #[expect(unsafe_code, reason = "網頁元件的重新載入")]
     fn reload(&self) {
         self.problem.borrow_mut().clear();
         // SAFETY: 在主執行緒上
         unsafe { self.page.reload() };
-    }
-
-    #[expect(unsafe_code, reason = "從視窗上拿掉自己加的 view")]
-    fn remove(&self) {
-        self.hide();
-        // SAFETY: 在主執行緒上，是自己加上去的
-        unsafe {
-            self.page.stopLoading();
-            self.page.removeFromSuperview();
-        }
     }
 }
 
@@ -155,7 +137,7 @@ impl Browser {
         unsafe {
             let configuration = WKWebViewConfiguration::new();
             configuration.setWebsiteDataStore(&self.store);
-            let page = Page::new(self.thread, &configuration);
+            let page = Page::new(self.thread, &configuration, false);
             let problem = Rc::default();
             let delegate = Delegate::new(self.thread, Rc::clone(&problem));
             page.setNavigationDelegate(Some(ProtocolObject::from_ref(&*delegate)));
@@ -205,24 +187,9 @@ impl Browser {
     }
 
     /// 放到這個位置；`None` 是藏起來，原本在網頁裡的鍵盤焦點還給視窗
-    #[expect(unsafe_code, reason = "移動、顯示與隱藏自己的 view")]
     pub fn place(&self, frame: Option<Frame>) {
-        let Some(view) = self.view() else {
-            return;
-        };
-        let page = &view.page;
-        let Some(frame) = frame else {
-            return view.hide();
-        };
-        let origin = CGPoint::new(f64::from(frame.x), f64::from(frame.y));
-        let size = CGSize::new(f64::from(frame.width).max(0.0), f64::from(frame.height).max(0.0));
-        let wanted = CGRect::new(origin, size);
-        if page.frame() != wanted {
-            // SAFETY: 在主執行緒上；winit 的 view 原點在左上角（`isFlipped`），跟 Slint 一樣
-            unsafe { page.setFrame(wanted) };
-        }
-        if page.hidden() {
-            page.setHidden(false);
+        if let Some(view) = self.view() {
+            view.page.place(frame);
         }
     }
 
@@ -285,7 +252,7 @@ impl Browser {
     /// 關掉一頁；網站資料留著
     pub fn close(&mut self, id: &str) {
         if let Some(view) = self.views.remove(id) {
-            view.remove();
+            view.page.remove();
         }
         if self.current.as_deref() == Some(id) {
             self.current = None;
@@ -295,7 +262,7 @@ impl Browser {
     /// 全部關掉；網站資料留著
     pub fn close_all(&mut self) {
         for view in mem::take(&mut self.views).into_values() {
-            view.remove();
+            view.page.remove();
         }
         self.current = None;
     }

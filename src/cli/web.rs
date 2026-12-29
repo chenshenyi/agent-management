@@ -9,8 +9,8 @@ use super::output::Output;
 use crate::actions::Context;
 use crate::actions::web::{self, bookmarks, pages, safari};
 use crate::cli::folder;
-use crate::model::bookmark::Bookmark as Saved;
 use crate::model::panel::Web as Page;
+use crate::model::web::bookmark::Bookmark as Saved;
 use am_core::problem::Outcome;
 
 #[derive(Debug, Subcommand)]

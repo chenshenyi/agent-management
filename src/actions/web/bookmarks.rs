@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::{address, short};
 use crate::actions::{Context, config};
-use crate::model::bookmark::Bookmark;
+use crate::model::web::bookmark::Bookmark;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;

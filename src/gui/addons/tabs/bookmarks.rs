@@ -8,7 +8,7 @@ use crate::actions::Context;
 use crate::actions::session::open;
 use crate::actions::web::{self, bookmarks, short};
 use crate::gui::addons::tabs::directory;
-use crate::model::bookmark::Bookmark;
+use crate::model::web::bookmark::Bookmark;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;

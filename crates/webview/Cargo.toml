@@ -12,12 +12,14 @@ publish = false
 am-core = { path = "../core", version = "0.1.0" }
 # 視窗與它的 NSView
 slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
+# 終端機的輸出用 base64 送進網頁元件
+base64 = "0.22.1"
 # 系統的網頁元件；版本跟 winit 用的同一組
 objc2 = "0.5.3"
 block2 = "0.5.1"
 objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSBundle", "NSDate", "NSDictionary", "NSError", "NSGeometry", "NSHTTPCookie", "NSSet", "NSString", "NSUndoManager", "NSURL", "NSURLRequest", "NSURLResponse", "NSValue"] }
 objc2-app-kit = { version = "0.2.2", features = ["NSAlert", "NSApplication", "NSButton", "NSControl", "NSEvent", "NSOpenPanel", "NSPanel", "NSResponder", "NSSavePanel", "NSText", "NSTextField", "NSView", "NSWindow"] }
-objc2-web-kit = { version = "0.2.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKBackForwardList", "WKFrameInfo", "WKHTTPCookieStore", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKNavigationResponse", "WKOpenPanelParameters", "WKUIDelegate", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKWindowFeatures"] }
+objc2-web-kit = { version = "0.2.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKBackForwardList", "WKFrameInfo", "WKHTTPCookieStore", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKNavigationResponse", "WKOpenPanelParameters", "WKPreferences", "WKScriptMessage", "WKScriptMessageHandler", "WKUIDelegate", "WKUserContentController", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKWindowFeatures"] }
 
 [lints]
 workspace = true

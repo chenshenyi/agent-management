@@ -17,6 +17,7 @@ pub fn folder(dir: Option<PathBuf>) -> Outcome<PathBuf> {
 mod messages;
 mod output;
 mod owner;
+mod shell;
 mod web;
 mod work;
 
@@ -131,7 +132,7 @@ enum Action {
     Folder { path: PathBuf },
     /// Copy the full path of a folder to the clipboard
     CopyPath { path: PathBuf },
-    /// Open a plain terminal in a folder (not a session)
+    /// Open a plain terminal in a folder with the app from the settings (not a session)
     Terminal { path: Option<PathBuf> },
     /// Open a file with the app from the settings
     OpenFile {
@@ -154,6 +155,9 @@ enum Action {
     Heavy(heavy::Heavy),
     #[command(flatten)]
     Browse(web::Browse),
+    /// Terminals in the left sidebar of the open window
+    #[command(subcommand)]
+    Shell(shell::Shell),
     /// Claude Code itself: version and sign-in, its plugins and skills, MCP servers
     #[command(subcommand)]
     Claude(claude::Claude),
@@ -305,6 +309,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Quick(action) => quick::run(context, output, action),
         Action::Heavy(action) => heavy::run(context, output, action),
         Action::Browse(action) => web::run(context, output, action),
+        Action::Shell(action) => shell::run(context, output, action),
         Action::Claude(action) => claude::run(context, output, action),
         Action::Memory(action) => memory::run(context, output, action),
         Action::Device(action) => device::run(context, output, action),

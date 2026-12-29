@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 use super::Workspace;
 use super::scan::{Kind, Node};
-use crate::model::page::Page;
 use crate::model::session::Session;
 use crate::model::session::State;
 use am_core::locale::tr;
@@ -14,8 +13,9 @@ use am_git::Worktree;
 /// 「其他」群組的代號
 pub const OTHERS: &str = "others";
 
-/// 網頁那一列的代號開頭
+/// 網頁、終端機那一列的代號開頭
 pub const PAGE_PREFIX: &str = "web:";
+pub const TERMINAL_PREFIX: &str = "terminal:";
 
 /// 掃描一次的結果
 #[derive(Debug, Clone, Default)]
@@ -24,6 +24,28 @@ pub struct Snapshot {
     /// repo → 它的全部 worktree（含主要的 checkout）
     pub worktrees: BTreeMap<PathBuf, Vec<Worktree>>,
     pub errors: Vec<String>,
+}
+
+/// 跟 session 排在一起、點了在中間欄顯示的
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kin {
+    Page,
+    Terminal,
+}
+
+/// 開在一個資料夾裡的網頁或終端機
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opened {
+    pub kin: Kin,
+    pub id: String,
+    pub label: String,
+    pub directory: PathBuf,
+}
+
+impl Opened {
+    fn item(&self) -> Item {
+        Item::Opened { kin: self.kin, id: self.id.clone() }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,8 +66,9 @@ pub enum Item {
         id: String,
         state: State,
     },
-    /// 開著的網頁
-    Page {
+    /// 開著的網頁或終端機
+    Opened {
+        kin: Kin,
         id: String,
     },
     Others,
@@ -59,7 +82,8 @@ impl Item {
                 format!("dir:{}", path.display())
             }
             Self::Session { id, .. } => format!("session:{id}"),
-            Self::Page { id } => format!("{PAGE_PREFIX}{id}"),
+            Self::Opened { kin: Kin::Page, id } => format!("{PAGE_PREFIX}{id}"),
+            Self::Opened { kin: Kin::Terminal, id } => format!("{TERMINAL_PREFIX}{id}"),
             Self::Others => OTHERS.to_owned(),
         }
     }
@@ -113,8 +137,8 @@ struct Builder<'data> {
     snapshot: &'data Snapshot,
     /// 工作目錄 → 開在那裡的 session，照清單原本的順序
     sessions: BTreeMap<&'data Path, Vec<(&'data Session, State)>>,
-    /// 資料夾 → 開在那裡的網頁
-    pages: BTreeMap<&'data Path, Vec<&'data Page>>,
+    /// 資料夾 → 開在那裡的網頁與終端機
+    opened: BTreeMap<&'data Path, Vec<&'data Opened>>,
     collapsed: &'data BTreeSet<String>,
     children: Children<'data>,
     placed: BTreeSet<String>,
@@ -164,24 +188,24 @@ impl<'data> Builder<'data> {
         }
     }
 
-    /// 開在這個資料夾的 session，接著是網頁：畫面上是這張卡片的一部分，要排在子節點前面
+    /// 開在這個資料夾的 session，接著是網頁與終端機：畫面上是這張卡片的一部分，要排在子節點前面
     fn opened_in(&mut self, directory: &Path, depth: usize) {
         for (session, state) in self.sessions.get(directory).cloned().unwrap_or_default() {
             let item = Item::Session { id: session.id.clone(), state };
             self.placed.insert(item.key());
             self.line(item, session.title.clone(), String::new(), depth, false);
         }
-        for page in self.pages.get(directory).cloned().unwrap_or_default() {
-            let item = Item::Page { id: page.id.clone() };
+        for one in self.opened.get(directory).cloned().unwrap_or_default() {
+            let item = one.item();
             self.placed.insert(item.key());
-            self.line(item, page.label(), String::new(), depth, false);
+            self.line(item, one.label.clone(), String::new(), depth, false);
         }
     }
 
     fn has_content(&self, directory: &Path) -> bool {
         self.children.contains_key(directory)
             || self.sessions.contains_key(directory)
-            || self.pages.contains_key(directory)
+            || self.opened.contains_key(directory)
     }
 
     fn inside(&mut self, expanded: bool, body: impl FnOnce(&mut Self)) {
@@ -271,12 +295,12 @@ pub fn lines(
     snapshot: &Snapshot,
     workspace: &Workspace,
     sessions: &[(Session, State)],
-    pages: &[Page],
+    opened: &[Opened],
     collapsed: &BTreeSet<String>,
 ) -> Vec<Line> {
-    let mut pages_by_directory: BTreeMap<&Path, Vec<&Page>> = BTreeMap::new();
-    for page in pages {
-        pages_by_directory.entry(&page.directory).or_default().push(page);
+    let mut opened_in: BTreeMap<&Path, Vec<&Opened>> = BTreeMap::new();
+    for one in opened {
+        opened_in.entry(&one.directory).or_default().push(one);
     }
     let mut by_directory: BTreeMap<&Path, Vec<(&Session, State)>> = BTreeMap::new();
     for (session, state) in sessions {
@@ -285,7 +309,7 @@ pub fn lines(
     let mut builder = Builder {
         snapshot,
         sessions: by_directory,
-        pages: pages_by_directory,
+        opened: opened_in,
         collapsed,
         children: children(snapshot, workspace),
         placed: BTreeSet::new(),
@@ -295,13 +319,13 @@ pub fn lines(
     for root in &snapshot.roots {
         builder.node(root, 0, true);
     }
-    // 不在樹上的 session 與網頁也要看得到
+    // 不在樹上的也要看得到
     let lost_sessions = sessions
         .iter()
         .map(|(one, state)| (Item::Session { id: one.id.clone(), state: *state }, one.title.clone(), &one.directory));
-    let lost_pages = pages.iter().map(|one| (Item::Page { id: one.id.clone() }, one.label(), &one.directory));
+    let lost_opened = opened.iter().map(|one| (one.item(), one.label.clone(), &one.directory));
     let others: Vec<_> =
-        lost_sessions.chain(lost_pages).filter(|(item, ..)| !builder.placed.contains(&item.key())).collect();
+        lost_sessions.chain(lost_opened).filter(|(item, ..)| !builder.placed.contains(&item.key())).collect();
     if !others.is_empty() {
         let expanded = builder.line(Item::Others, tr("Other").to_owned(), String::new(), 0, true);
         builder.inside(expanded, |inner| {
@@ -318,8 +342,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::PathBuf;
 
-    use super::{Line, Snapshot, ancestors, lines};
-    use crate::model::page::Page;
+    use super::{Kin, Line, Opened, Snapshot, ancestors, lines};
     use crate::model::session::{Session, State};
     use crate::model::workspace::Workspace;
     use crate::model::workspace::scan::{Kind, Node};
@@ -353,11 +376,11 @@ mod tests {
         workspace.parents.insert("/w/web".into(), "/w/api".into());
         let sessions = [session("child", "/w/web"), session("lost", "/elsewhere")];
         let collapsed: BTreeSet<String> = collapsed.iter().map(|&key| key.to_owned()).collect();
-        let page = |id: &str, directory: &str| Page {
+        let page = |id: &str, directory: &str| Opened {
+            kin: Kin::Page,
             id: id.to_owned(),
-            title: format!("{id} page"),
+            label: format!("{id} page"),
             directory: PathBuf::from(directory),
-            ..Page::default()
         };
         lines(&snapshot, &workspace, &sessions, &[page("a", "/r/api"), page("b", "/gone")], &collapsed)
     }

@@ -1,4 +1,4 @@
-//! 網頁元件該在哪裡、現在能不能出現：它蓋在 Slint 的畫面上面，有東西要疊在那裡時就得讓開。
+//! 網頁元件（網頁與終端機）該在哪裡、現在能不能出現：它蓋在 Slint 的畫面上面，有東西要疊在那裡時就得讓開。
 
 use i_slint_core::item_tree::ItemTreeRc;
 use i_slint_core::window::{PopupWindowLocation, WindowInner, WindowKind};
@@ -27,15 +27,19 @@ fn covered(window: &AppWindow, frame: Frame) -> bool {
     })
 }
 
-/// 現在要放的位置；要讓開時是 `None`
+/// 沒有東西要疊在 `frame` 上面，也已經排好版
+pub fn free(window: &AppWindow, frame: Frame) -> bool {
+    window.global::<Dialogs<'_>>().get_kind() == DialogKind::None
+        && !window.global::<Pick<'_>>().get_active()
+        && frame.width > 0.0
+        && !covered(window, frame)
+}
+
+/// 網頁現在要放的位置；要讓開時是 `None`
 pub fn frame(window: &AppWindow) -> Option<Frame> {
     let page = window.global::<Web<'_>>();
     let frame = Frame { x: page.get_left(), y: page.get_top(), width: page.get_width(), height: page.get_height() };
-    let free = window.global::<Dialogs<'_>>().get_kind() == DialogKind::None
-        && !window.global::<Pick<'_>>().get_active()
-        && page.get_opened()
-        && !covered(window, frame);
-    free.then_some(frame)
+    (page.get_opened() && free(window, frame)).then_some(frame)
 }
 
 #[cfg(test)]

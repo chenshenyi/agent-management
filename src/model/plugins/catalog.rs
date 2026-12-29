@@ -35,7 +35,7 @@ include!("conversation.rs");
 pub const MOVED: [(&str, Msg); 3] =
     [("awake", msg("Keep awake")), ("system", msg("System performance")), ("tracking", msg("Ahead and behind"))];
 
-pub const PLUGINS: [Plugin; 53] = [
+pub const PLUGINS: [Plugin; 54] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -312,6 +312,7 @@ pub const PLUGINS: [Plugin; 53] = [
     BOOKMARKS,
     MEMORY,
     WEBVIEW,
+    TERMINAL,
     SAFARI_COOKIES,
     APPROVAL,
     ACCEPTANCE,

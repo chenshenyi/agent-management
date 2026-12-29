@@ -1,7 +1,8 @@
 # CLAUDE.md
 
 以 repo 與 worktree 為主，管理多個 Claude Code agent session 的 Rust 工具（macOS）：session 可以開在任何資料夾、repo 或 worktree，平常無頭執行，使用者看的是一問一答（送出的訊息與之後的回覆文字，預設停在最新一問），
-需要時在終端機用 `--resume` 接手。本程式不內嵌終端機，也不呈現工具呼叫與思考。
+需要時在終端機用 `--resume` 接手。session 不在 App 裡開終端機，也不呈現工具呼叫與思考；側欄的終端機（`gui/terminal`）是單純的 shell。
+**命令列不提供替使用者在那裡打字的命令**：agent 會藉此繞過自己的權限。
 同一支執行檔沒帶子命令開視窗（Slint，畫面在 `ui/`），帶子命令是命令列版。
 
 ## 文件分工
@@ -183,6 +184,10 @@
 - 2026-12-29（macOS 27.3.1，看 `tccd` 的紀錄）：讀 Safari 的 cookie 會查 `kTCCServiceSystemPolicyAllFiles`（從不詢問）與 `kTCCServiceSystemPolicyPrivateFolders`，兩個都直接拒絕、沒有跳詢問。
   要給的資料夾是 `~/Library/Containers/com.apple.Safari/Data/Library/Cookies`；27.3 起可以在「檔案與檔案夾」只給一個 App 這個資料夾（照文章寫的，選資料夾那一步沒實測）。
   系統設定的錨點是 `Privacy_FilesAndFolders`、`Privacy_AllFiles`，沒有 `Privacy_AllFilesAccess`。
+
+- 2026-12-29（macOS 27、WKWebView 裡的 xterm.js 6）：藏起來或最小化的網頁元件設 `inactiveSchedulingPolicy = None` 就不會變慢（23 MB 輸出三種狀態都是 9～11 秒）；
+  視窗被別的視窗蓋住時 WebKit 不重畫，拿 `takeSnapshot` 看畫面要先把視窗拿到最前面。網頁載入好之前給它的焦點不算，載入後要再給一次（`Console::focus`）。
+- 2026-12-29：更新安裝中的 App 之後，從還開著的舊 App 底下跑 cargo，增量編譯的複製偶爾被系統拒絕（`Operation not permitted`），其他寫入正常；帶 `CARGO_INCREMENTAL=0` 就過。推測跟「文件」資料夾的授權有關，沒有查證。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。
 

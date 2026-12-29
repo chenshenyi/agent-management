@@ -5,9 +5,9 @@ mod layout;
 mod past;
 mod viewer;
 
-use crate::actions::web::pages;
+use crate::actions::web::{pages, terminals};
 use crate::actions::worktree::device;
-use crate::model::workspace::tree::PAGE_PREFIX;
+use crate::model::workspace::tree::{PAGE_PREFIX, TERMINAL_PREFIX};
 use std::fs;
 use std::mem;
 use std::path::{Path, PathBuf};
@@ -262,6 +262,9 @@ pub fn selected_directory(gui: &Gui) -> Option<PathBuf> {
     }
     if let Some(id) = selected.strip_prefix(PAGE_PREFIX) {
         return pages::get(&gui.context.borrow(), id).ok().map(|page| page.directory);
+    }
+    if let Some(id) = selected.strip_prefix(TERMINAL_PREFIX) {
+        return terminals::get(&gui.context.borrow(), id).ok().map(|one| one.directory);
     }
     let id = selected.strip_prefix("session:")?;
     gui.context.borrow().store.get(id).ok().flatten().map(|session| session.directory)
