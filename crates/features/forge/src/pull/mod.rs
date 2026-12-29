@@ -4,6 +4,8 @@ pub(crate) mod github;
 pub(crate) mod gitlab;
 pub mod notes;
 
+pub use gitlab::reviewers;
+
 use std::path::Path;
 
 use crate::address::Address;

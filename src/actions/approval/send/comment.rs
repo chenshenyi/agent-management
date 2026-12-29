@@ -1,11 +1,11 @@
 //! 把網站上自己的一則留言換成新的內容。
 
-use super::unsure;
+use super::failed;
 use crate::model::approval::{Item, kind};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_forge::api::Site;
-use am_forge::{NO_ANSWER, pull::notes};
+use am_forge::pull::notes;
 
 /// 換行的寫法與行尾的空白兩家網站各自會改，不算不一樣
 fn same(one: &str, other: &str) -> bool {
@@ -27,8 +27,7 @@ pub fn update(item: &Item) -> Outcome<String> {
         );
         return Err(Problem::Refused(changed.to_owned()));
     }
-    let url = notes::update(&site, (method, &endpoint), &content.body)
-        .map_err(|reason| Problem::Fatal(if reason == NO_ANSWER.tr() { unsure(&reason) } else { reason }))?;
+    let url = notes::update(&site, (method, &endpoint), &content.body).map_err(failed)?;
     Ok(format!("{}\n{url}", tr("Sent")))
 }
 

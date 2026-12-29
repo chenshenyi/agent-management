@@ -12,7 +12,8 @@ const GLAB: &str = r#"#!/bin/sh
 cd "$(dirname "$0")" || exit 1
 [ "$1" = api ] || { echo "unexpected: $*" >&2; exit 1; }
 method=${2#--method=}
-for one; do case "$one" in api|--*) ;; *) at=$one;; esac; done
+typed=no
+for one; do case "$one" in "--header=Content-Type: application/json") typed=yes;; api|--*) ;; *) at=$one;; esac; done
 name=$(printf %s "$at" | tr '/?&=%' '_____')
 echo "$method $at" >> calls
 if [ "$method" = GET ]; then
@@ -21,7 +22,7 @@ if [ "$method" = GET ]; then
   exit
 fi
 body=null
-case "$*" in *--input=-*) body=$(cat);; esac
+case "$*" in *--input=-*) body=$(cat); [ $typed = yes ] || { echo "415 not JSON" >&2; exit 1; };; esac
 [ -e "fail-$name" ] && { cat "fail-$name" >&2; exit 1; }
 printf '{"method":"%s","at":"%s","body":%s}\n' "$method" "$at" "$body" >> sent
 echo "{\"id\":$(wc -l < sent)}""#;

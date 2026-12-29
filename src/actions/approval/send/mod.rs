@@ -207,9 +207,13 @@ pub fn steps(item: &Item) -> Outcome<Vec<Step>> {
     found.ok_or_else(|| Problem::Refused(trf!("This version does not send “{kind}”", kind = item.kind)))
 }
 
-/// 太久沒有回應的：不知道送出去了沒有
-fn unsure(reason: &str) -> String {
-    format!("{reason}{}", tr(". It may already have been sent; check the website before trying again"))
+/// 太久沒有回應的：不知道送出去了沒有，要說出來
+fn failed(reason: String) -> Problem {
+    if reason != NO_ANSWER.tr() {
+        return Problem::Fatal(reason);
+    }
+    let unsure = tr(". It may already have been sent; check the website before trying again");
+    Problem::Fatal(format!("{reason}{unsure}"))
 }
 
 /// 跑完回傳最後一個命令的輸出
@@ -222,8 +226,7 @@ pub fn send(context: &Context, item: &Item) -> Outcome<String> {
     }
     let mut output = String::new();
     for one in steps(item)? {
-        output = am_forge::execute(one.command, one.input)
-            .map_err(|reason| Problem::Fatal(if reason == NO_ANSWER.tr() { unsure(&reason) } else { reason }))?;
+        output = am_forge::execute(one.command, one.input).map_err(failed)?;
     }
     Ok(output)
 }

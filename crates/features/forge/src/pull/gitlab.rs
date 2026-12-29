@@ -79,12 +79,41 @@ pub(super) fn talk(directory: &Path, pull: &Pull) -> Result<(Vec<Comment>, bool)
     Ok((comments(&all, &pull.url, &account), pull.author == account))
 }
 
-/// 這個人對這個 MR 做過 review 了：GitLab 會一直把他留在 reviewer 裡
-fn answered(site: &Site<'_>, number: u64, account: &str) -> bool {
-    let all = site.get(&format!("merge_requests/{number}/reviewers")).unwrap_or_default();
-    let mut own =
-        all.as_array().into_iter().flatten().filter(|one| one.get("user").map_or_default(username) == account);
-    own.any(|one| ["reviewed", "requested_changes", "approved"].contains(&text(one, "state").as_str()))
+/// 一個 reviewer 與他做到哪裡（`unreviewed`、`reviewed`、`requested_changes`、`approved`…）
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reviewer {
+    pub name: String,
+    pub state: String,
+}
+
+impl Reviewer {
+    /// 做過 review 了：GitLab 會一直把他留在 reviewer 裡
+    #[must_use]
+    pub fn done(&self) -> bool {
+        self.state == "reviewed" || self.decided()
+    }
+
+    /// 核准或要求修改了
+    #[must_use]
+    pub fn decided(&self) -> bool {
+        self.state == "approved" || self.blocks()
+    }
+
+    #[must_use]
+    pub fn blocks(&self) -> bool {
+        self.state == "requested_changes"
+    }
+}
+
+/// 請了誰 review；舊版沒有這一個，問不到也當成沒有
+#[must_use]
+pub fn reviewers(site: &Site<'_>, number: &str) -> Vec<Reviewer> {
+    read_reviewers(&site.get(&format!("merge_requests/{number}/reviewers")).unwrap_or_default())
+}
+
+fn read_reviewers(value: &Value) -> Vec<Reviewer> {
+    let read = |one: &Value| Reviewer { name: one.get("user").map_or_default(username), state: text(one, "state") };
+    value.as_array().into_iter().flatten().map(read).collect()
 }
 
 fn parse_requested(value: &Value) -> Option<Requested> {
@@ -99,7 +128,10 @@ pub fn requested(directory: &Path, host: &str) -> Result<Vec<Requested>, String>
     let all =
         site.global(&format!("merge_requests?scope=all&state=opened&reviewer_username={account}&per_page={PAGE}"))?;
     let mut found: Vec<Requested> = all.as_array().ok_or_else(puzzled)?.iter().filter_map(parse_requested).collect();
-    found.retain(|one| !answered(&Site::of(directory, &one.address), one.address.number, &account));
+    found.retain(|one| {
+        let asked = reviewers(&Site::of(directory, &one.address), &one.address.number.to_string());
+        !asked.iter().any(|reviewer| reviewer.name == account && reviewer.done())
+    });
     Ok(found)
 }
 
@@ -108,16 +140,14 @@ pub(super) fn standing(directory: &Path, repository: &str, number: &str) -> Resu
     let one = format!("merge_requests/{number}");
     let value = site.get(&one)?;
     let approvals = site.get(&format!("{one}/approvals"))?;
-    // 舊版沒有這一個；沒有就只看誰核准了
-    let reviewers = site.get(&format!("{one}/reviewers")).unwrap_or_default();
-    build(&value, &approvals, &reviewers).ok_or_else(puzzled)
+    build(&value, &approvals, &reviewers(&site, number)).ok_or_else(puzzled)
 }
 
-fn build(value: &Value, approvals: &Value, reviewers: &Value) -> Option<Standing> {
+fn build(value: &Value, approvals: &Value, reviewers: &[Reviewer]) -> Option<Standing> {
     let users = |from: &Value| from.get("user").map_or_default(username);
     let approved: Vec<String> =
         approvals.get("approved_by").and_then(Value::as_array).into_iter().flatten().map(users).collect();
-    let blocked = reviewers.as_array().into_iter().flatten();
+    let blocked = reviewers.iter().filter(|one| one.blocks());
     let asked = value.get("reviewers").and_then(Value::as_array).into_iter().flatten().map(username);
     let everyone: BTreeSet<String> = asked.chain(approved.iter().cloned()).collect();
     let pipeline = value.get("head_pipeline").map_or_default(|one| text(one, "status"));
@@ -125,7 +155,7 @@ fn build(value: &Value, approvals: &Value, reviewers: &Value) -> Option<Standing
         state: gitlab::state(value)?,
         head: text(value, "sha"),
         reviewers: everyone.into_iter().collect(),
-        blocked: blocked.filter(|one| text(one, "state") == "requested_changes").map(users).collect(),
+        blocked: blocked.map(|one| one.name.clone()).collect(),
         approved,
         checks: match pipeline.as_str() {
             "" | "skipped" => None,
@@ -140,7 +170,7 @@ fn build(value: &Value, approvals: &Value, reviewers: &Value) -> Option<Standing
 mod tests {
     use serde_json::json;
 
-    use super::{Checks, build, parse};
+    use super::{Checks, build, parse, read_reviewers};
     use crate::MrState;
 
     #[test]
@@ -160,13 +190,13 @@ mod tests {
     fn who_approved_comes_from_the_approvals_and_not_from_the_merge_status() {
         let value = json!({ "state": "opened", "sha": "abc", "detailed_merge_status": "mergeable",
             "reviewers": [{ "username": "lin" }], "head_pipeline": null });
-        let found = build(&value, &json!({ "approved": true, "approved_by": [] }), &json!(null)).unwrap();
+        let found = build(&value, &json!({ "approved": true, "approved_by": [] }), &[]).unwrap();
         assert_eq!((found.state, found.approved.len(), found.checks), (MrState::Open, 0, None));
         let approvals = json!({ "approved_by": [{ "user": { "username": "mei" } }] });
         let states = json!([{ "user": { "username": "lin" }, "state": "requested_changes" }]);
         let mut running = value;
         running["head_pipeline"] = json!({ "status": "manual" });
-        let blocked = build(&running, &approvals, &states).unwrap();
+        let blocked = build(&running, &approvals, &read_reviewers(&states)).unwrap();
         assert_eq!(
             (blocked.reviewers, blocked.blocked),
             (vec!["lin".to_owned(), "mei".to_owned()], vec!["lin".to_owned()])

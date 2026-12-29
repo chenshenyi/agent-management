@@ -3,13 +3,14 @@
 
 use serde_json::{Value, json};
 
+use super::failed;
 use super::gate;
-use super::unsure;
 use crate::model::approval::{Content, Inline, Item, Verdict};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trn;
 use am_forge::api::Site;
+use am_forge::pull::reviewers;
 use am_forge::{Forge, NO_ANSWER};
 
 /// 一份 review 送到哪裡
@@ -90,16 +91,8 @@ impl Review<'_> {
 
     /// 網站有沒有記下「要求修改」；舊版 GitLab 或不是 reviewer 時不會
     fn blocks(&self) -> bool {
-        let recorded = || {
-            let account = self.site.account().ok()?;
-            let all = self.site.get(&format!("{}/reviewers", self.place)).ok()?;
-            let own = all
-                .as_array()?
-                .iter()
-                .find(|one| one.pointer("/user/username").and_then(Value::as_str) == Some(account.as_str()))?;
-            Some(own.get("state").and_then(Value::as_str) == Some("requested_changes"))
-        };
-        recorded().unwrap_or_default()
+        let all = reviewers(&self.site, &self.content.target);
+        self.site.account().is_ok_and(|account| all.iter().any(|one| one.name == account && one.blocks()))
     }
 
     fn send(&self, refs: &Value) -> Outcome {
@@ -111,27 +104,27 @@ impl Review<'_> {
                     | "Nothing was sent: you have {count} unpublished draft comments on this MR in GitLab, and they would go out together with this review. Publish or delete them there first."
             )));
         }
-        let failed = |made: &[u64], reason: String| {
+        let undo = |made: &[u64], reason: String| {
             let remains = if self.take_back(made) {
                 ""
             } else {
                 tr(". Some comments are still there as your drafts; delete them on GitLab before trying again")
             };
-            Problem::Fatal(format!("{reason}{remains}"))
+            Problem::Fatal(format!("{}{remains}", failed(reason)))
         };
-        let made = self.place_drafts(&drafts(self.content, refs)).map_err(|(made, reason)| failed(&made, reason))?;
+        let made = self.place_drafts(&drafts(self.content, refs)).map_err(|(made, reason)| undo(&made, reason))?;
         // 核准排在公開前面：最常被拒絕的是它，拒絕時還沒有人看到任何東西
         let approve = self.content.verdict == Some(Verdict::Approve);
-        let approved = approve && self.approve().map_err(|reason| failed(&made, reason))?;
+        let approved = approve && self.approve().map_err(|reason| undo(&made, reason))?;
         if made.is_empty() {
             return Ok(());
         }
         self.publish().map_err(|reason| {
             if reason == NO_ANSWER.tr() {
-                return Problem::Fatal(unsure(&reason));
+                return failed(reason);
             }
             let undone = !approved || self.post("unapprove", &json!({})).is_ok();
-            let problem = failed(&made, reason);
+            let problem = undo(&made, reason);
             if undone { problem } else { Problem::Fatal(format!("{problem}{}", tr(". The MR stays approved"))) }
         })
     }

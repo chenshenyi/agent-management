@@ -7,23 +7,21 @@ use serde_json::Value;
 
 use super::feedback::{Check, Comment, Note, joined};
 use super::pending::{Reason, Unread, number as plain, settle};
-use super::{Board, Current, Entry, Fact, LIMIT, REQUESTS, array, fact, text};
+use super::{Board, Current, Entry, Fact, LIMIT, REQUESTS, fact, text};
 use crate::api::Site;
-use crate::pull::gitlab::discussions;
+use crate::pull::gitlab::{Reviewer, discussions, reviewers};
 use crate::pull::notes::{self, NOTE};
 use crate::{Forge, MrState, gitlab, run};
 use am_core::locale::tr;
 use am_core::trf;
 
-fn query(directory: &Path, endpoint: &str) -> Result<String, String> {
-    let mut command = gitlab::tool(directory);
-    // `:id` 由 `glab` 換成這個 repo 的專案
-    command.args(["api", &format!("projects/:id/{endpoint}")]);
-    run(command).map_err(|problem| trf!("glab: {problem}", problem))
+fn query(directory: &Path, endpoint: &str) -> Result<Value, String> {
+    Site::here(directory, Forge::GitLab).get(endpoint).map_err(|problem| trf!("glab: {problem}", problem))
 }
 
 fn list(directory: &Path, endpoint: &str) -> Result<Vec<Value>, String> {
-    array(&query(directory, endpoint)?)
+    let puzzled = || tr("Could not understand the answer of glab").to_owned();
+    query(directory, endpoint)?.as_array().cloned().ok_or_else(puzzled)
 }
 
 fn number(value: &Value) -> u64 {
@@ -53,18 +51,13 @@ struct Opinions {
 }
 
 fn opinions(site: &Site<'_>, number: u64, account: &str) -> Opinions {
-    let one = format!("merge_requests/{number}");
-    let approvals = site.get(&format!("{one}/approvals")).unwrap_or_default();
+    let approvals = site.get(&format!("merge_requests/{number}/approvals")).unwrap_or_default();
     let approved = approvals.get("approved_by").and_then(Value::as_array).is_some_and(|all| !all.is_empty());
-    let states = site.get(&format!("{one}/reviewers")).unwrap_or_default();
-    let mut found = Opinions { reviewed: approved, done: false };
-    for reviewer in states.as_array().into_iter().flatten() {
-        let state = text(reviewer, "state");
-        found.reviewed |= ["approved", "requested_changes"].contains(&state.as_str());
-        let done = ["approved", "requested_changes", "reviewed"].contains(&state.as_str());
-        found.done |= done && reviewer.get("user").map_or_default(username) == account;
+    let all = reviewers(site, &number.to_string());
+    Opinions {
+        reviewed: approved || all.iter().any(Reviewer::decided),
+        done: all.iter().any(|one| one.name == account && one.done()),
     }
-    found
 }
 
 /// 開啟中清單的一列；`opinions` 沒問到（太多了）時只看清單上寫的
@@ -243,8 +236,7 @@ fn todos(value: &Value) -> Vec<Unread> {
 fn of_branch(directory: &Path, branch: &str, account: &str, problems: &mut Vec<String>) -> Option<Current> {
     let latest = run(gitlab::command(directory, branch)).ok().and_then(|json| gitlab::parse(&json))?;
     let one = format!("merge_requests/{}", latest.number);
-    let detail = query(directory, &one).and_then(|json| serde_json::from_str(&json).map_err(|error| error.to_string()));
-    let value: Value = detail.map_err(|problem| problems.push(problem)).ok()?;
+    let value = query(directory, &one).map_err(|problem| problems.push(problem)).ok()?;
     let mut found = current(&value);
     found.closes = list(directory, &format!("{one}/closes_issues"))
         .map_or_else(|_unsupported| Vec::new(), |all| all.iter().map(issue).collect());

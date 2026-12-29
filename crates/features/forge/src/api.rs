@@ -60,8 +60,15 @@ impl<'place> Site<'place> {
     fn command(&self, method: &str, endpoint: &str) -> Command {
         let mut command = self.forge.command(self.directory);
         command.args(["api", &format!("--method={method}")]);
-        if let Some((host, _)) = self.repository {
-            command.arg(format!("--hostname={host}"));
+        match self.repository {
+            // `glab` 的旗標不收帶埠號的主機；環境變數可以，而且在那個 repo 裡它自己也看得出來
+            Some((host, _)) if self.forge == Forge::GitLab && host.contains(':') => {
+                command.env("GITLAB_HOST", host);
+            }
+            Some((host, _)) => {
+                command.arg(format!("--hostname={host}"));
+            }
+            None => {}
         }
         command.arg(endpoint);
         command
@@ -106,7 +113,8 @@ impl<'place> Site<'place> {
     pub fn write(&self, method: &str, endpoint: &str, body: Option<&Value>) -> Result<Value, String> {
         let mut command = self.command(method, endpoint);
         if body.is_some() {
-            command.arg("--input=-");
+            // 2026-10 之前的 `glab` 不會自己說這是 JSON
+            command.args(["--header=Content-Type: application/json", "--input=-"]);
         }
         parsed(&wait(command, body.map(Value::to_string), SENDING)?)
     }
