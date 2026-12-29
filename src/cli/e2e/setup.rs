@@ -1,4 +1,4 @@
-//! 設定的端到端測試：新 worktree 的準備步驟（設定、信任、背景的指令），與設定檔裡不認得的設定。
+//! 端到端測試：新 worktree 的準備步驟（設定、信任、背景的指令）、上面的備註與狀態，設定檔裡不認得的設定，與 agent 自己結案。
 
 use std::fs;
 use std::thread;
@@ -146,4 +146,23 @@ fn notes_and_statuses_stay_until_the_worktree_is_removed() {
     assert!(call(&["worktree", "rm", one, "--apply"]));
     let saved = fs::read_to_string(root.path().join("data/agent-management/workspace.json")).unwrap();
     assert!(!saved.contains("tests passed") && !saved.contains("merged"), "{saved}");
+}
+
+#[test]
+fn an_agent_closes_only_the_cards_of_its_own_session() {
+    let root = TempDir::new().unwrap();
+    let made = json(root.path(), &["new", "--dir", root.path().to_str().unwrap(), "--title", "t", "--json"]);
+    let mine = made["id"].as_str().unwrap();
+    let agent = |session: &str, arguments: &[&str]| {
+        let mut one = command(root.path());
+        one.env("CLAUDECODE", "1").env("AGENT_MANAGEMENT_SESSION", session).current_dir(root.path());
+        one.args(arguments).output().unwrap()
+    };
+    let asked = agent(mine, &["approval", "add", "question", "--title", "t", "--body", "b", "--option", "a", "--json"]);
+    let card: Value = serde_json::from_slice(&asked.stdout).unwrap();
+    let close = ["approval", "resolve", card["id"].as_str().unwrap(), "--note", "found it"];
+    assert_eq!(agent("another", &close).status.code(), Some(3), "別的 session 還等著答案");
+    assert!(agent(mine, &close).status.success());
+    let kept = json(root.path(), &["approval", "show", card["id"].as_str().unwrap(), "--json"]);
+    assert_eq!((&kept["state"], &kept["note"]), (&"resolved".into(), &"found it".into()));
 }

@@ -2,12 +2,14 @@
 
 mod given;
 
+use std::env;
 use std::path::PathBuf;
 
 use clap::Subcommand;
 use serde_json::{Value, json};
 
 use crate::actions;
+use crate::actions::session::SESSION_ENV;
 use crate::actions::{Context, approval, inspect};
 use crate::cli::folder;
 use crate::cli::output::Output;
@@ -126,6 +128,15 @@ pub enum Approval {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
+}
+
+/// agent 只能結自己這個 session 提的；別的 session 還等著答案，只有使用者能收掉
+fn resolve(context: &Context, id: &str, note: &str) -> Outcome<Item> {
+    let own = env::var(SESSION_ENV).ok();
+    if own.is_none() || approval::get(context, id)?.session != own {
+        only_user()?;
+    }
+    approval::resolve(context, id, note)
 }
 
 fn only_user() -> Outcome {
@@ -322,7 +333,7 @@ pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
         }
         Approval::Image { id, number, open } => image(context, output, &id, number, open)?,
         Approval::Add(given) => emit(&given::add(context, *given)?),
-        Approval::Resolve { id, note } => emit(&approval::resolve(context, &id, &note)?),
+        Approval::Resolve { id, note } => emit(&resolve(context, &id, &note)?),
         Approval::Rm { id } => approval::remove(context, &id)?,
         Approval::Clear { dir } => {
             let count = approval::clear(context, &folder(dir)?)?;
