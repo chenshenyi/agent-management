@@ -153,7 +153,7 @@ agent 改完後逐則按打勾標成解決，已解決的可以一次清掉。�
   父分支是側欄上一層那個 worktree 的分支（同一個 repo 的才算），不然是 repo 的預設分支。展開看檔案（平行或樹狀跟著上面），點檔案看它的 diff，標題右邊的眼睛一次看全部。
   只看已 commit 的。在父分支上、或沒有差別時不列。要跟別的分支比：「⋯」的「跟別的分支比…」，或分支右鍵「跟這個分支比」；指定的分支只記到關掉 App。
   標題旁寫把兩邊合併會不會衝突（`git merge-tree` 試合併，不動任何檔案），展開列出衝突的檔案。git 太舊（沒有 `merge-tree --write-tree`）時不寫。
-- **Restack（跟上父分支）**：父分支有新 commit 時，上面那一行寫「behind N commits」並多一顆「Restack…」（worktree 列的右鍵選單也有；父分支照上一條，跟指定的分支比時不給按）。
+- **Restack（跟上父分支）**：父分支有新 commit 時，上面那一行寫「behind N commits」並多一顆「Restack…」圖示按鈕（worktree 列的右鍵選單是「Restack onto parent…」；父分支照上一條，跟指定的分支比時不給按）。
   按了先看預覽：落後幾個 commit、自己有幾個要重新接、逐個接會不會衝突（照 rebase 的做法一個一個模擬，不動任何檔案；跟上面「合併會不會衝突」是兩回事），確認後才用 `git rebase --onto` 接上去。
   父分支被改寫過（改了最後一個 commit、或它自己 restack 過）時只接這個分支自己的 commit，父分支舊的不重播，預覽會列出來；分岔點看父分支的 reflog，紀錄過期後退回一般的 merge-base。
   以下情況不動手並說明原因：有未 commit 的改動（含新檔案，不會自動 stash）、有做到一半的 merge／rebase、這個 worktree 裡有 agent、準備指令或 AI review 在跑、已經是最新的、預覽看得出會衝突、
