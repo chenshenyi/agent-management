@@ -200,6 +200,12 @@
 - 2026-12-29（讀 `glab` 原始碼）：`glab api --input` 到 2026-10-12 之後的版本才自動標成 JSON，舊版要自己帶 `--header=Content-Type: application/json`；
   `--hostname` 不收埠號，用環境變數 `GITLAB_HOST`（`crates/features/forge/src/api.rs`）。
 
+- 2026-12-30（claude 2.1.356，用本機假 API 與暫存的 `CLAUDE_CONFIG_DIR` 測）：使用者 `settings.json` 的 `PreToolUse` hook 在本程式的背景執行（`-p`，資料夾已信任）照樣觸發，
+  hook 讀到的 `permission_mode` 是那一次的設定。結束碼 2 的 hook 擋下來時，claude 收到 `is_error` 的 `tool_result`：`PreToolUse:Bash hook error: [<hook 的指令>]: <stderr>`，
+  之後照常做完；`result` 的 `permission_denials` 也列它（紀錄裡的 `tool_result_meta.permission_decision.source` 是 `hook`，`permission_denials` 本身分不出來）。
+  本程式因此：`when_denied` 是 `ask`（預設）時 `show` 是 `done`、看不到被擋過；`notice` 時變成 `needs_approval`，寫著「沒有人能確認所以拒絕了」並建議接手
+  （`terminal` 照程式碼會自動開終端機，沒實測），其實接手也過不了 hook。視窗的 session 頁沒有另外看。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。
 
 - 2026-12-25（macOS 27，`sandbox-exec` 的 `deny default` 加 `sysctl-read`）：CPU、記憶體、網路流量、磁碟讀寫與電池（IORegistry 屬性）不必另外開就讀得到；
