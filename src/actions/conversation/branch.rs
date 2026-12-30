@@ -58,7 +58,7 @@ pub fn create(context: &Context, session: &Session, name: &str, branch: Option<&
     // 要給一句話才會存下副本；查用量不呼叫模型，也不顯示在對話裡
     command.args(["--fork-session", "--session-id", &id]).args(claude::NO_TOOLS).args(["--", "/context"]);
     capture(command, &context.store.cache_directory(&session.id)?).map_err(Problem::Fatal)?;
-    if !claude::conversation_exists(&context.local.home, &id) {
+    if !claude::conversation_exists(&context.local.home, &directory, &id) {
         return Err(Problem::Fatal(tr("claude did not copy the conversation").to_owned()));
     }
     let title = match name.trim() {

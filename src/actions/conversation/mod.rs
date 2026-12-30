@@ -24,7 +24,9 @@ use am_core::problem::{Outcome, Problem};
 /// 整份對話紀錄；還沒有對話時是空的
 pub fn log(context: &Context, id: &str) -> Log {
     let mut log = Log::default();
-    if let Some(file) = transcripts::find_file(&claude::config_directory(&context.local.home), id) {
+    let directory = context.store.get(id).ok().flatten().map(|session| session.directory);
+    if let Some(file) = transcripts::find_file(&claude::config_directory(&context.local.home), directory.as_deref(), id)
+    {
         log.refresh(&file);
     }
     log
@@ -32,7 +34,7 @@ pub fn log(context: &Context, id: &str) -> Log {
 
 /// 還沒說過話的 session 沒有對話可以用
 pub fn require_conversation(context: &Context, session: &Session) -> Outcome {
-    if claude::conversation_exists(&context.local.home, &session.id) {
+    if claude::conversation_exists(&context.local.home, &session.directory, &session.id) {
         return Ok(());
     }
     Err(Problem::Refused(tr("This session has no conversation yet").to_owned()))

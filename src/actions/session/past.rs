@@ -88,7 +88,7 @@ pub fn forget(context: &Context, directory: &Path, id: &str) -> Outcome {
         return Err(Problem::Refused(tr("This conversation is in the sidebar; remove it from there first").to_owned()));
     }
     ensure_idle(context, &directory, id)?;
-    let file = transcripts::find_file(&config, id)
+    let file = transcripts::find_file(&config, Some(&directory), id)
         .ok_or_else(|| Problem::Refused(tr("Could not find the record of this conversation").to_owned()))?;
     // 同名的資料夾放這段對話的附屬資料（子 agent 等），一起移走
     let companion = file.with_extension("");

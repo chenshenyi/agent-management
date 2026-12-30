@@ -16,10 +16,10 @@ use am_core::problem::{Outcome, Problem};
 const CARRY_ON: Msg = msg("You were cut off before you finished. Please finish what is left.");
 
 /// 對話裡最後一問；對話還沒建立是空的
-fn last_question(context: &Context, id: &str) -> String {
+fn last_question(context: &Context, session: &Session) -> String {
     let config = claude::config_directory(&context.local.home);
     let mut log = Log::default();
-    if let Some(path) = transcripts::find_file(&config, id) {
+    if let Some(path) = transcripts::find_file(&config, Some(&session.directory), &session.id) {
         log.refresh(&path);
     }
     log.turns().last().map_or_default(|one| one.question.trim().to_owned())
@@ -29,7 +29,7 @@ fn last_question(context: &Context, id: &str) -> String {
 fn words(context: &Context, session: &Session) -> Outcome<String> {
     let in_terminal = context.store.exit(&session.id)?.is_some_and(|one| one.cut);
     let original = fs::read_to_string(context.store.data_directory(&session.id).join(PROMPT)).unwrap_or_default();
-    let known = in_terminal || original.trim().is_empty() || last_question(context, &session.id) == original.trim();
+    let known = in_terminal || original.trim().is_empty() || last_question(context, session) == original.trim();
     Ok(if known { CARRY_ON.tr().to_owned() } else { original })
 }
 

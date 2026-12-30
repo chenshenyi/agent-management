@@ -150,7 +150,7 @@ fn wait_for_limit(context: &Context, session: &Session, resets_at: i64) -> Outco
     }
     store.set_waiting(&session.id, None)?;
     // 對話還沒建起來的話，原本的任務要再給一次
-    if claude::conversation_exists(&context.local.home, &session.id) {
+    if claude::conversation_exists(&context.local.home, &session.directory, &session.id) {
         let prompt_file = store.data_directory(&session.id).join(PROMPT);
         fs::write(&prompt_file, CONTINUE.tr()).map_err(|error| Problem::io(tr("write"), &prompt_file, &error))?;
     }
@@ -210,7 +210,7 @@ pub fn command(context: &Context, session: &Session) -> Command {
 
 /// 同上，但設定由呼叫端給
 pub fn command_with(context: &Context, session: &Session, config: &Claude) -> Command {
-    let exists = claude::conversation_exists(&context.local.home, &session.id);
+    let exists = claude::conversation_exists(&context.local.home, &session.directory, &session.id);
     let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
     let mut command = paths::command(&config.program);
     // 外掛旗標放在最前面（後面有可變長的 `--add-dir`）

@@ -70,8 +70,9 @@ pub fn summary(context: &Context, session: &Session, state: State) -> Value {
     })
 }
 
-fn last_reply(context: &Context, id: &str) -> String {
-    transcripts::last_reply_of(&claude::config_directory(&context.local.home), id).unwrap_or_default()
+fn last_reply(context: &Context, session: &Session) -> String {
+    let config = claude::config_directory(&context.local.home);
+    transcripts::last_reply_of(&config, &session.directory, &session.id).unwrap_or_default()
 }
 
 fn with_reply(mut value: Value, reply: &str) -> Value {
@@ -114,7 +115,7 @@ fn list(context: &Context, output: Output, list: List) -> Outcome {
         found.iter().map(|(one, state)| format!("{}  {}  {}", one.short_id(), state.label(), one.title)).collect();
     // 每個都要讀對話的結尾，只在要印的時候讀
     let value = output.wants_json().then(|| {
-        found.iter().map(|(one, state)| with_reply(summary(context, one, *state), &cut(&last_reply(context, &one.id))))
+        found.iter().map(|(one, state)| with_reply(summary(context, one, *state), &cut(&last_reply(context, one))))
     });
     output.emit(&value.into_iter().flatten().collect(), &lines);
     Ok(())
@@ -125,7 +126,7 @@ fn wait(context: &Context, output: Output, wait: &Wait) -> Outcome {
     let Some((found, state)) = wait_for(context, &all, wait.until, wait.limit)? else {
         return Err(Problem::Refused(tr("Not there yet; run the same command again to keep waiting").to_owned()));
     };
-    let reply = last_reply(context, &found.id);
+    let reply = last_reply(context, &found);
     let mut lines = vec![format!("{}  {}  {}", found.short_id(), state.label(), found.title)];
     lines.extend((!reply.is_empty()).then(|| reply.clone()));
     output.emit(&with_reply(summary(context, &found, state), &reply), &lines);

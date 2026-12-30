@@ -244,7 +244,7 @@ pub fn show(context: &Context, output: Output, args: &Show) -> Outcome {
     };
     // 結果就是對話裡最後一則 AI 回覆（讀 Claude Code 存在磁碟上的對話紀錄）
     let config = claude::config_directory(&context.local.home);
-    let reply = transcripts::last_reply_of(&config, &found.id).unwrap_or_default();
+    let reply = transcripts::last_reply_of(&config, &found.directory, &found.id).unwrap_or_default();
 
     let mut lines = vec![
         format!("{}  {}", found.title, state.label()),
@@ -269,7 +269,7 @@ fn turns(context: &Context, output: Output, id: &str, number: Option<usize>) -> 
     let found = context.store.find(id)?;
     let config = claude::config_directory(&context.local.home);
     let mut log = Log::default();
-    if let Some(file) = transcripts::find_file(&config, &found.id) {
+    if let Some(file) = transcripts::find_file(&config, Some(&found.directory), &found.id) {
         log.refresh(&file);
     }
     let all = log.turns().iter().enumerate().map(|(index, turn)| (index.saturating_add(1), turn));

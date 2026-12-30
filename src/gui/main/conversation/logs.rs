@@ -25,7 +25,7 @@ struct Kept {
 impl Kept {
     fn refresh(&mut self, config: &Path, large: u64) {
         let known = self.file.take().filter(|file| file.is_file());
-        self.file = known.or_else(|| transcripts::find_file(config, &self.session));
+        self.file = known.or_else(|| transcripts::find_file(config, None, &self.session));
         let Some(file) = &self.file else {
             return;
         };

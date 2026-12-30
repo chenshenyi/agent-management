@@ -133,9 +133,9 @@ fn task(context: &Context, id: &str, retrying: bool, carried: Option<(Queued, St
 }
 
 /// 對話現在停在哪裡，與使用者說過幾次 `text`
-fn progress(context: &Context, id: &str, text: Option<&str>) -> (Ending, usize) {
+fn progress(context: &Context, session: &Session, text: Option<&str>) -> (Ending, usize) {
     let config = claude::config_directory(&context.local.home);
-    transcripts::find_file(&config, id)
+    transcripts::find_file(&config, Some(&session.directory), &session.id)
         .map_or_default(|path| (turns::ending(&path), text.map_or(0, |text| turns::asked(&path, text))))
 }
 
@@ -183,9 +183,9 @@ fn talk(context: &Context, session: &Session, signals: &Signals) -> Outcome {
     let config = &modes::launch(context, session);
     let carried = super::queue::take_over(context, session)?;
     let task = task(context, &session.id, config.when_denied == "terminal", carried)?;
-    let exists = claude::conversation_exists(&context.local.home, &session.id);
+    let exists = claude::conversation_exists(&context.local.home, &session.directory, &session.id);
     let stable = supports(&config.program, claude::STABLE_PROMPT_FLAG);
-    let before = progress(context, &session.id, task.text());
+    let before = progress(context, session, task.text());
     let mut command = paths::command(&config.program);
     // 外掛旗標要在 `--` 之前
     super::launch_extras(&mut command, context, &config.program, &session.directory);
@@ -211,7 +211,7 @@ fn talk(context: &Context, session: &Session, signals: &Signals) -> Outcome {
 
 /// claude 結束之後：帶去的那句進了對話才從佇列拿掉，並記下停在哪裡
 fn settle(context: &Context, session: &Session, task: &Task, before: (Ending, usize), asked: bool) -> Outcome {
-    let (after, times) = progress(context, &session.id, task.text());
+    let (after, times) = progress(context, session, task.text());
     if let Task::Queued(sent, _) = task {
         if times > before.1 {
             super::queue::delivered(context, session, sent)?;

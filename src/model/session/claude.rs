@@ -10,6 +10,7 @@ use super::Session;
 use super::skills::{ACCEPTANCE_SKILL, APPROVAL_SKILL, DEVICE_SKILL};
 use crate::system::config::Claude;
 use am_chat::approval::PLAN_TOOL;
+use am_chat::transcripts;
 use am_core::locale::{Msg, fixed, msg, tr};
 use am_core::trf;
 
@@ -336,10 +337,8 @@ pub fn config_directory(home: &Path) -> PathBuf {
 }
 
 /// Claude Code 是否已經存下這段對話（`<設定目錄>/projects/<工作目錄>/<id>.jsonl`）
-pub fn conversation_exists(home: &Path, id: &str) -> bool {
-    let file = format!("{id}.jsonl");
-    fs::read_dir(config_directory(home).join("projects"))
-        .is_ok_and(|entries| entries.filter_map(Result::ok).any(|entry| entry.path().join(&file).is_file()))
+pub fn conversation_exists(home: &Path, directory: &Path, id: &str) -> bool {
+    transcripts::find_file(&config_directory(home), Some(directory), id).is_some()
 }
 
 #[cfg(test)]

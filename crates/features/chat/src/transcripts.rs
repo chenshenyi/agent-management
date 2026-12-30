@@ -129,10 +129,16 @@ pub fn one_line(text: &str) -> String {
     }
 }
 
-/// 某段對話的紀錄檔（`<設定目錄>/projects/<資料夾>/<id>.jsonl`）
-pub fn find_file(config_directory: &Path, id: &str) -> Option<PathBuf> {
+/// 某段對話的紀錄檔（`<設定目錄>/projects/<資料夾>/<id>.jsonl`）。給了工作目錄先看它換算出的資料夾；
+/// 那裡沒有（資料夾名稱太長被截短、經過連結、在別處接續）才掃全部
+pub fn find_file(config_directory: &Path, directory: Option<&Path>, id: &str) -> Option<PathBuf> {
     let name = format!("{id}.jsonl");
-    fs::read_dir(config_directory.join("projects"))
+    let projects = config_directory.join("projects");
+    let expected = directory.map(|directory| projects.join(folder_name(directory)).join(&name));
+    if let Some(found) = expected.filter(|file| file.is_file()) {
+        return Some(found);
+    }
+    fs::read_dir(projects)
         .ok()?
         .filter_map(Result::ok)
         .map(|entry| entry.path().join(&name))
@@ -141,8 +147,8 @@ pub fn find_file(config_directory: &Path, id: &str) -> Option<PathBuf> {
 
 /// 某段對話最後一則 AI 回覆的全文
 #[must_use]
-pub fn last_reply_of(config_directory: &Path, id: &str) -> Option<String> {
-    last_reply(&read_tail(&find_file(config_directory, id)?))
+pub fn last_reply_of(config_directory: &Path, directory: &Path, id: &str) -> Option<String> {
+    last_reply(&read_tail(&find_file(config_directory, Some(directory), id)?))
 }
 
 fn read_head(path: &Path) -> String {
@@ -196,11 +202,29 @@ mod tests {
     use std::thread;
     use std::time::Duration;
 
-    use super::{folder_name, list, summarize};
+    use super::{find_file, folder_name, list, summarize};
 
     #[test]
     fn folder_name_replaces_everything_but_letters_and_digits() {
         assert_eq!(folder_name(Path::new("/Users/a-b/.x_y/z")), "-Users-a-b--x-y-z");
+    }
+
+    #[test]
+    fn the_folder_of_the_working_directory_is_looked_at_first() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = Path::new("/work/demo");
+        let projects = root.path().join("projects");
+        for folder in ["elsewhere".to_owned(), folder_name(directory)] {
+            fs::create_dir_all(projects.join(&folder)).unwrap();
+            fs::write(projects.join(folder).join("id.jsonl"), "").unwrap();
+        }
+        let expected = projects.join(folder_name(directory)).join("id.jsonl");
+        assert_eq!(find_file(root.path(), Some(directory), "id"), Some(expected.clone()));
+        fs::remove_file(expected).unwrap();
+        let other = Some(projects.join("elsewhere").join("id.jsonl"));
+        assert_eq!(find_file(root.path(), Some(directory), "id"), other);
+        assert_eq!(find_file(root.path(), None, "id"), other);
+        assert_eq!(find_file(root.path(), Some(directory), "missing"), None);
     }
 
     #[test]
