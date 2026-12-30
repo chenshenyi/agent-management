@@ -179,12 +179,16 @@ impl Store {
 
     /// 以 id 或唯一的 id 開頭找 session
     pub fn find(&self, prefix: &str) -> Outcome<Session> {
-        // 完整的 id（本程式自己開的行程給的都是）直接讀那一個；沒有就是沒有，不必掃
+        // 本程式自己開的行程給的都是完整的 id
+        if let Ok(Some(session)) = self.get(prefix)
+            && !prefix.is_empty()
+            && session.id == prefix
+        {
+            return Ok(session);
+        }
+        // 完整的 UUID 不會是別的 id 的開頭：直接讀不到就是沒有，不必掃
         if prefix.len() == Hyphenated::LENGTH && Uuid::try_parse(prefix).is_ok() {
-            return match self.get(prefix) {
-                Ok(Some(session)) if session.id == prefix => Ok(session),
-                _ => Err(Problem::Refused(trf!("No session {prefix}", prefix))),
-            };
+            return Err(Problem::Refused(trf!("No session {prefix}", prefix)));
         }
         let mut matches = self.list()?.into_iter().filter(|session| session.id.starts_with(prefix));
         match (matches.next(), matches.next()) {

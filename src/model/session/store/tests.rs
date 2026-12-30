@@ -107,7 +107,7 @@ fn a_whole_id_is_found_without_reading_the_others() {
     }
     assert_eq!(store.find("ab").unwrap().id, "ab", "完整的 id 不算開頭相同");
     assert_eq!(store.find("abc").unwrap().id, "abc");
-    for unclear in ["", "a", "x", "../sessions/b"] {
+    for unclear in ["", "a", "x", "../sessions/b", "7c9e6679-7425-40de-944b-e07fc1f90ae7"] {
         assert!(store.find(unclear).is_err(), "{unclear}");
     }
 }
@@ -124,17 +124,4 @@ fn lease_marks_session_in_use_until_dropped() {
     assert_eq!(store.state("one").unwrap(), State::Idle);
     fs::write(store.data_directory("one").join(PROMPT), "x").unwrap();
     assert_eq!(store.state("one").unwrap(), State::Interrupted);
-}
-
-#[test]
-fn a_full_id_is_read_directly_and_a_start_of_one_still_searches() {
-    let root = tempfile::tempdir().unwrap();
-    let store = Store::new(root.path(), root.path(), root.path());
-    let id = "0f8fad5b-d9cb-469f-a165-70867728950e";
-    let session = Session { id: id.to_owned(), directory: root.path().to_path_buf(), ..Session::default() };
-    store.save(&session).unwrap();
-    assert_eq!(store.find(id).unwrap().id, id);
-    assert_eq!(store.find("0f8f").unwrap().id, id);
-    assert!(store.find("7c9e6679-7425-40de-944b-e07fc1f90ae7").is_err());
-    assert!(store.find("").is_err());
 }
