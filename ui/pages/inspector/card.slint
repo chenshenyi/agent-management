@@ -84,6 +84,8 @@ export component EntryCard inherits Rectangle {
                 }
                 if root.entry.meta != "": Text {
                     text: root.entry.meta;
+                    // 指令與輸出裡沒有地方斷行的長字不能把清單撐寬
+                    min-width: 0px;
                     color: Theme.secondary;
                     font-size: Theme.font-small;
                     wrap: word-wrap;
@@ -191,6 +193,8 @@ export component EntryCard inherits Rectangle {
                     }
                     Text {
                         text: root.entry.status;
+                        // 指令與輸出裡沒有地方斷行的長字不能把清單撐寬
+                        min-width: 0px;
                         color: Theme.tone(root.entry.tone);
                         font-size: Theme.font-small;
                         wrap: word-wrap;
