@@ -153,7 +153,7 @@ agent 的提問與驗收也在卡片上直接回答，結果送回那段對話�
 
 </td>
 <td width="50%">
-  <a href="docs/guide/usage.md"><img src="docs/images/usage.png" alt="用量頁：目前 session 已用 34%，本週已用 52%，條上標著時間已過的比例" width="100%" /></a>
+  <a href="docs/guide/usage.md"><img src="docs/images/usage.png" alt="用量頁：目前 session 剩 66%，本週剩 48%，條上標著時間已過的比例，下面是最近 14 天" width="100%" /></a>
 </td>
 </tr>
 <tr>
