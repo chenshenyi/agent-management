@@ -1,11 +1,15 @@
 //! 從內建搬到市集的功能：更新之後第一次開視窗時說一次，不替使用者安裝（會執行程式的要自己看過、同意權限）。
 
-use super::store::installed;
+use std::fs;
+use std::path::Path;
+
+use super::market::OFFICIAL;
+use super::store::{Installed, data, installed};
 use crate::actions::Context;
 use crate::model::plugins::MOVED;
 use am_core::file::{read, write};
 use am_core::locale::tr;
-use am_core::problem::Outcome;
+use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
 /// 說過的 id
@@ -38,12 +42,37 @@ pub fn announce(context: &Context) -> Outcome<Option<String>> {
     }))
 }
 
+/// 書籤搬到市集：裝上時把 App 記的那一份複製過去；舊檔留著，舊版 App 還在用。
+/// extension 已經有自己的檔案（就算是空的）就不動。
+///
+/// 複製不了要讓安裝失敗：吞掉的話，使用者新增第一個書籤之後就再也搬不過去了
+pub(super) fn carry(context: &Context, one: &Installed) -> Outcome {
+    let name = one.manifest.name.as_str();
+    if name != "bookmarks" || one.marketplace != OFFICIAL {
+        return Ok(());
+    }
+    let folder = data(context, name);
+    let target = folder.join("bookmarks.json");
+    let source = context.local.bookmarks_file();
+    let exists = |path: &Path| path.try_exists().map_err(|error| Problem::io(tr("open"), path, &error));
+    if exists(&target)? || !exists(&source)? {
+        return Ok(());
+    }
+    fs::create_dir_all(&folder).map_err(|error| Problem::io(tr("create"), &folder, &error))?;
+    let next = folder.join("bookmarks.json.new");
+    fs::copy(&source, &next)
+        .and_then(|_| fs::rename(&next, &target))
+        .map_err(|error| Problem::io(tr("write"), &target, &error))
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::time::{Duration, Instant};
     use std::{env, fs, process, thread};
+
+    use super::{Installed, carry, data};
 
     use am_plugin::{Query, Response, Target};
 
@@ -75,6 +104,48 @@ mod tests {
     fn someone_new_is_not_told() {
         let root = tempfile::tempdir().unwrap();
         assert_eq!(announce(&Context::at(root.path())).unwrap(), None);
+    }
+
+    fn marked(name: &str, marketplace: &str) -> Installed {
+        let mut one = Installed { marketplace: marketplace.to_owned(), ..Installed::default() };
+        name.clone_into(&mut one.manifest.name);
+        one
+    }
+
+    #[test]
+    fn bookmarks_are_copied_over_once_and_never_overwritten() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let official = marked("bookmarks", OFFICIAL);
+        let target = data(&context, "bookmarks").join("bookmarks.json");
+        // 沒有舊檔：什麼都不做
+        carry(&context, &official).unwrap();
+        assert!(!target.exists());
+
+        let source = context.local.bookmarks_file();
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::write(&source, "old").unwrap();
+        // 別的市集、別的 extension 拿不到
+        carry(&context, &marked("bookmarks", "other")).unwrap();
+        carry(&context, &marked("jira", OFFICIAL)).unwrap();
+        assert!(!target.exists() && !data(&context, "jira").exists());
+
+        carry(&context, &official).unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), "old");
+        assert_eq!(fs::read_to_string(&source).unwrap(), "old");
+        // 裝回來、更新：extension 裡比較新的留著
+        fs::write(&target, "newer").unwrap();
+        carry(&context, &official).unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), "newer");
+    }
+
+    #[test]
+    fn a_copy_that_fails_fails_the_install() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        // 舊檔的位置是資料夾：讀不出來
+        fs::create_dir_all(context.local.bookmarks_file()).unwrap();
+        assert!(carry(&context, &marked("bookmarks", OFFICIAL)).is_err());
     }
 
     fn git(directory: &Path, arguments: &[&str]) {
