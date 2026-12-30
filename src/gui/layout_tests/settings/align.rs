@@ -104,3 +104,15 @@ fn the_pages_are_listed_with_the_same_row_height_as_the_sidebar() {
         ElementHandle::find_by_element_type_name(&window, "NavRow").map(|one| one.size().height).collect();
     assert_eq!(rows, [26.0, 26.0]);
 }
+
+/// 量說明長度用的字不能把列撐寬，否則整頁會橫向捲動
+#[test]
+fn a_long_description_does_not_widen_the_page() {
+    let window = page(1000.0, vec![row("a", 0, "Short")]);
+    let width = || lines(&window)[0].size().width;
+    let short = width();
+    let help = "A long explanation of what this setting does. ".repeat(8);
+    window.global::<Settings<'_>>().set_rows(ModelRc::new(VecModel::from(vec![row("a", 0, &help)])));
+    update_timers_and_animations();
+    assert!((width() - short).abs() < 0.5, "{} {short}", width());
+}

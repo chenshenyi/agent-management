@@ -176,6 +176,7 @@ pub const CORE: &[&str] = &[
     "ui/pages/inspector/actions.slint",
     "ui/pages/inspector/external.slint",
     "ui/pages/inspector/field.slint",
+    "ui/pages/inspector/header.slint",
     "ui/pages/inspector/panel.slint",
     "ui/pages/inspector/state.slint",
     "ui/pages/inspector/tabs.slint",
