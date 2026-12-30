@@ -98,6 +98,14 @@ extension 是本程式的擴充功能，跟 Claude Code 的 plugin 無關；程�
     定時重讀與常駐行程推來的忽略。
   - `choose.folders: "<要扣掉的路徑>"`：選項由主程式填成側欄的資料夾、repo 與 worktree，extension 只拿得到使用者選的那一個。
   - 請求多 `levels`（目前資料夾由外到內的每一層，最後一個是它自己；worktree 走主要 repo 的層級）與 `webview`（有沒有內建網頁）。
+- 接進主程式其他地方（協定 6，協定 5 能做的它都能做）。本程式自己的命令與引用種類優先，蓋不掉：
+  - `plugin.json` 的 `commands: ["名稱"]`：`agent-management 名稱 …` 開一次行程，`method` 是 `command`、`args` 是命令名稱與後面的參數、`directory` 是
+    目前的資料夾；`--dir <資料夾>` 與 `--json` 由主程式拿掉（前者換掉 `directory`）。回答的 `lines`、`message` 印出來，`output` 是 `--json` 印的東西，
+    `error` 非空就以失敗結束。`browse`、`copy` 照做（下命令就是要它做）。
+  - `refers: ["種類"]`：`<種類>:<代號>` 的引用；`method` 是 `refer`、`item` 是代號，回答 `referenced: {"label", "icon", "facts": [["名稱","值"]], "commands": [["子命令", …]]}`。
+    內容一律放進圍欄；`commands` 只留第一個字是自己子命令的。
+  - `web_actions: [{"id", "title", "icon"}]`：網頁工具列上的按鈕；按了 `method` 是 `web`、`action` 是 `id`、`item` 是網址、`input` 是頁面標題、
+    `directory` 是這一頁所在的資料夾。`title` 可以在語系檔的 `messages` 翻譯。
 - 解除安裝只拿掉程式，extension 寫的資料（`data` 資料夾，可能含它存的帳號 token）留著，同一個市集裝回來接得上；
   別的市集的同名 extension 拿不到，裝好時舊資料改名收在旁邊。
   打開網址與複製目前只有分頁做得到（狀態列的動作不處理）。

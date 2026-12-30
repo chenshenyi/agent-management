@@ -1,5 +1,6 @@
 //! plugin 的端到端測試。這一檔試各種移除的組合：移除掉的命令要拒絕，留著的要跟全部都在時一模一樣。
 
+mod hooks;
 mod language;
 mod market;
 mod prebuilt;

@@ -6,8 +6,18 @@ import { Features } from "../features.slint";
 import { PopupMenu } from "../../controls/popup/menu.slint";
 import { HintButton, TitleHint } from "../titlebar/hint.slint";
 import { TextField } from "../../controls/field.slint";
+import { Icons } from "../../controls/popup/entry.slint";
+
+// extension 加在網頁工具列上的按鈕
+export struct WebExtra {
+    // `<extension>/<id>`
+    name: string,
+    title: string,
+    icon: string,
+}
 
 export global Web {
+    in property <[WebExtra]> extras;
     // 正在看哪一頁的代號；空的是沒有選到網頁
     in property <string> current;
     in-out property <string> address;
@@ -89,6 +99,13 @@ export component WebPage inherits Rectangle {
                 enabled: Web.opened;
                 y: (parent.height - self.height) / 2;
                 clicked => { Web.act("bookmark"); }
+            }
+            for extra in Web.extras: HintButton {
+                icon: Icons.of(extra.icon);
+                label: extra.title;
+                enabled: Web.opened;
+                y: (parent.height - self.height) / 2;
+                clicked => { Web.act("extension:" + extra.name); }
             }
             HintButton {
                 icon: @image-url("../../icons/external.svg");

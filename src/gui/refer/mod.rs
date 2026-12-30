@@ -6,6 +6,7 @@ use std::rc::Rc;
 use slint::{ComponentHandle as _, Model as _};
 
 use crate::actions::conversation::refer::{self, Kind, Reference};
+use crate::actions::plugins as market;
 use crate::gui::Gui;
 use crate::gui::main::conversation::quote;
 use crate::gui::main::events::{self, DIRECTORY_PREFIX, selected_session};
@@ -22,6 +23,11 @@ const ADD: &str = "app:refer:";
 /// 右鍵選單上「加到對話」的代號
 pub const MENU: &str = "refer";
 
+/// 加到對話的來源：分頁列給的可能是 extension 的種類
+fn dragged(gui: &Gui, source: &str) -> Option<Reference> {
+    reference(source).or_else(|| Reference::declared(source, &market::refer_kinds(&gui.context.borrow())))
+}
+
 /// 拖曳來源或側欄的列代號指的是什麼
 fn reference(source: &str) -> Option<Reference> {
     let folder = |path| Reference::parse(&format!("folder:{path}"));
@@ -29,9 +35,9 @@ fn reference(source: &str) -> Option<Reference> {
 }
 
 /// 分頁的回答：每一列的引用補成完整的，並在右鍵選單加一項；認不得或不能用的拿掉
-pub fn anchor(found: &mut Response, base: &Path, trusted: bool) {
+pub fn anchor(found: &mut Response, base: &Path, trusted: bool, kinds: &[String]) {
     for row in found.rows.iter_mut().chain(&mut found.lower) {
-        let full = Reference::from_row(&row.refer, base, trusted);
+        let full = Reference::from_row(&row.refer, base, trusted, kinds);
         row.refer = full.map_or_default(|one| one.to_string());
         if !row.refer.is_empty() {
             let add = Action::new(format!("{ADD}{}", row.refer), tr("Add to the conversation"));
@@ -83,7 +89,7 @@ fn target(gui: &Gui) -> Option<Target> {
 
 /// 掛上一個引用：回到對話（或打開開啟 session 的對話框），在背景讀內容
 pub fn add(gui: &Gui, source: &str, label: &str) {
-    let (Some(window), Some(reference)) = (gui.window.upgrade(), reference(source)) else {
+    let (Some(window), Some(reference)) = (gui.window.upgrade(), dragged(gui, source)) else {
         return;
     };
     let Some(target) = target(gui) else {

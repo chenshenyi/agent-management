@@ -20,7 +20,7 @@ pub use market::{OFFICIAL, Preview, add, gone, listed, preview, refresh, relocat
 pub use moved::announce;
 pub use pool::Pool;
 pub use restart::{hold, waiting};
-pub use run::ask;
+pub use run::{ask, declaring, perform, refer_kinds};
 pub use store::{Installed, by_name, changed_marker, installed, installed_size, marketplaces};
 
 use super::{Context, config};

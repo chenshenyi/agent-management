@@ -327,6 +327,7 @@ const WEBVIEW: Plugin = plugin(
         "src/actions/web/pages.rs",
         "src/model/web/page.rs",
         "src/cli/web.rs",
+        "src/gui/web/extras.rs",
         "src/gui/web/mod.rs",
         "ui/pages/opened/web.slint",
     ],

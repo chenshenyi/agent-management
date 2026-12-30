@@ -12,7 +12,7 @@ use std::fmt::{self, Display, Formatter};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use crate::actions::{Context, session};
+use crate::actions::{Context, plugins, session};
 use crate::model::session::claude;
 use am_chat::quote::fenced;
 use am_core::locale::tr;
@@ -40,6 +40,8 @@ pub enum Kind {
     Issue,
     Session,
     Web,
+    /// 市集 extension 的種類：代號是整個 `<種類>:<代號>`
+    Extension,
 }
 
 impl Kind {
@@ -76,6 +78,7 @@ impl Kind {
             Self::Issue => "issue",
             Self::Session => "session",
             Self::Web => "web",
+            Self::Extension => "extension",
         }
     }
 }
@@ -89,6 +92,9 @@ pub struct Reference {
 
 impl Display for Reference {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        if self.kind == Kind::Extension {
+            return f.write_str(&self.code);
+        }
         write!(f, "{}:{}", self.kind.name(), self.code)
     }
 }
@@ -101,10 +107,20 @@ impl Reference {
         (!code.is_empty()).then(|| Self { kind, code: code.to_owned() })
     }
 
+    /// 本程式不認得的種類，但 `kinds`（extension 宣告的）裡有
+    pub fn declared(text: &str, kinds: &[String]) -> Option<Self> {
+        if let Some(found) = Self::parse(text) {
+            return Some(found);
+        }
+        let (name, code) = text.split_once(':')?;
+        let known = !code.is_empty() && !code.contains(AT) && kinds.iter().any(|one| one == name);
+        known.then(|| Self { kind: Kind::Extension, code: text.to_owned() })
+    }
+
     /// 分頁的列給的引用：相對路徑以分頁的資料夾 `base` 為準，commit、MR 這類記下在那裡找。
     /// `trusted` 是內建的分頁；市集的 extension 只能指到 `base` 裡面
-    pub fn from_row(text: &str, base: &Path, trusted: bool) -> Option<Self> {
-        let mut found = Self::parse(text)?;
+    pub fn from_row(text: &str, base: &Path, trusted: bool, kinds: &[String]) -> Option<Self> {
+        let mut found = Self::declared(text, kinds)?;
         if !trusted && found.code.contains(AT) {
             return None;
         }
@@ -130,7 +146,7 @@ impl Reference {
                     found.code = format!("{}{AT}{}", found.code, base.display());
                 }
             }
-            Kind::Todo | Kind::Quick | Kind::Queue | Kind::Bookmark | Kind::Session | Kind::Web => {}
+            Kind::Todo | Kind::Quick | Kind::Queue | Kind::Bookmark | Kind::Session | Kind::Web | Kind::Extension => {}
         }
         Some(found)
     }
@@ -248,6 +264,7 @@ pub fn resolve(context: &Context, directory: &Path, reference: &Reference) -> Ou
         Kind::Web => stored::web(&ask, reference),
         Kind::Request => forge::request(&ask, reference),
         Kind::Issue => forge::issue(&ask, reference),
+        Kind::Extension => stored::extension(&ask, reference),
     }
 }
 
@@ -270,10 +287,13 @@ pub fn compose(
 }
 
 /// 命令列給的 `<種類>:<代號>`
-pub fn parse_all(given: &[String]) -> Outcome<Vec<Reference>> {
+pub fn parse_all(context: &Context, given: &[String]) -> Outcome<Vec<Reference>> {
+    let added = plugins::refer_kinds(context);
     let parse = |text: &String| {
-        Reference::parse(text).ok_or_else(|| {
-            let kinds = Kind::ALL.map(Kind::name).join(", ");
+        Reference::declared(text, &added).ok_or_else(|| {
+            let own = Kind::ALL.into_iter().map(|one| one.name().to_owned());
+            let kinds: Vec<String> = own.chain(added.iter().cloned()).collect();
+            let kinds = kinds.join(", ");
             Problem::Refused(trf!("Not a reference: {text}. Write <kind>:<id>, with one of: {kinds}", text, kinds))
         })
     };

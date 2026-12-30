@@ -6,10 +6,15 @@ use super::pool::Pool;
 use super::store::Installed;
 use super::store::data;
 use super::store::home;
+use super::store::installed;
+use crate::actions::session::open;
 use crate::actions::{Context, config, web};
+use am_core::problem::Outcome;
 use am_core::trf;
+use am_market::external::HOOKS;
 use am_market::external::HOST_ACTIONS;
 use am_market::external::Level;
+use am_market::external::Manifest;
 use am_market::external::PERSISTENT;
 use am_market::external::PROTOCOL;
 use am_market::external::Request;
@@ -87,8 +92,8 @@ pub(super) fn request_bytes(
     id: Option<u64>,
 ) -> Result<Vec<u8>, String> {
     let declared = plugin.manifest.protocol;
-    let protocol = if [PERSISTENT, HOST_ACTIONS].contains(&declared) { declared } else { PROTOCOL };
-    let newer = protocol == HOST_ACTIONS;
+    let protocol = if [PERSISTENT, HOST_ACTIONS, HOOKS].contains(&declared) { declared } else { PROTOCOL };
+    let newer = plugin.manifest.host_actions();
     let levels = query.directory.as_deref().filter(|_| newer).map_or_else(Vec::new, config::chain);
     let request = Request {
         protocol,
@@ -101,6 +106,7 @@ pub(super) fn request_bytes(
         input: query.input.as_deref(),
         item: query.item.as_deref(),
         session: query.session.as_deref(),
+        args: &query.args,
         levels: &levels,
         webview: newer.then(|| context.enabled(web::PLUGIN)),
         locale: if plugin.locale.is_empty() { ENGLISH } else { &plugin.locale },
@@ -131,6 +137,25 @@ pub fn ask(context: &Context, plugin: &Installed, method: &str, query: &Query) -
     response(plugin, &text)
 }
 
+/// 回答請主程式代做的事。呼叫的人要確定是使用者（或下命令的人）剛做的動作：定時重讀帶回來的不能自己開網頁、改剪貼簿
+pub fn perform(context: &Context, found: &mut Response) -> Outcome {
+    let opened =
+        found.browse.take().map_or(Ok(()), |one| web::open(context, &one.address, one.external, PathBuf::new()));
+    let copied = found.copy.take().map_or(Ok(()), |text| open::copy(&text));
+    opened.and(copied)
+}
+
+/// 在用的 extension 宣告的引用種類
+pub fn refer_kinds(context: &Context) -> Vec<String> {
+    let enabled = installed(context).into_iter().filter(|one| context.enabled(&one.manifest.name));
+    enabled.flat_map(|one| one.manifest.refers).collect()
+}
+
+/// 裝好、在用、宣告了要找的東西的第一個 extension
+pub fn declaring(context: &Context, wanted: impl Fn(&Manifest) -> bool) -> Option<Installed> {
+    installed(context).into_iter().find(|one| wanted(&one.manifest) && context.enabled(&one.manifest.name))
+}
+
 pub(super) fn parse(name: &str, text: &str) -> Result<Response, String> {
     serde_json::from_str(text)
         .map_err(|error| trf!("Could not understand the answer from {name}: {error}", name, error))
@@ -140,7 +165,7 @@ pub(super) fn parse(name: &str, text: &str) -> Result<Response, String> {
 pub(super) fn response(plugin: &Installed, text: &str) -> Result<Response, String> {
     let name = plugin.manifest.name.as_str();
     let mut found = parse(name, text)?;
-    let newer = plugin.manifest.protocol == HOST_ACTIONS;
+    let newer = plugin.manifest.host_actions();
     let may = |permission: &str| {
         newer && (plugin.manifest.level == Level::Full || plugin.granted.iter().any(|one| one == permission))
     };
@@ -162,6 +187,8 @@ pub(super) fn response(plugin: &Installed, text: &str) -> Result<Response, Strin
     if newer && !refused.is_empty() && found.message.is_empty() {
         let permissions = refused.join(", ");
         found.message = trf!("Allow {name} to use {permissions} in Settings, then try again", name, permissions);
+        // 命令列靠這個失敗結束
+        found.error.clone_from(&found.message);
     }
     Ok(found)
 }

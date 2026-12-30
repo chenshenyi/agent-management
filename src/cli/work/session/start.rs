@@ -67,7 +67,7 @@ pub fn new(context: &Context, output: Output, new: New) -> Outcome {
         None => sender.clone(),
     };
     // 讀不到引用的東西就不建 session；標題照使用者打的字
-    let references = refer::parse_all(&new.references)?;
+    let references = refer::parse_all(context, &new.references)?;
     let place = fs::canonicalize(&directory).unwrap_or_else(|_error| directory.clone());
     let (quoted, label) = refer::compose(context, &place, &prompt, &references)?;
     let named = if prompt.trim().is_empty() { label.unwrap_or_default() } else { prompt };
@@ -105,7 +105,7 @@ pub fn send(context: &Context, output: Output, send: &Send) -> Outcome {
         }
     };
     commands::check(prompt)?;
-    let quoted = refer::compose(context, &found.directory, prompt, &refer::parse_all(&send.references)?)?.0;
+    let quoted = refer::compose(context, &found.directory, prompt, &refer::parse_all(context, &send.references)?)?.0;
     let text = sender.map_or_else(|| quoted.clone(), |from| peers::signed(&from, &quoted, None));
     sent(output, &found.id, session::dispatch(context, &found, &text, &send.attach)?);
     Ok(())

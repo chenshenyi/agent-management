@@ -24,6 +24,7 @@ use super::super::dialogs::{self, Confirm, Prompt};
 use super::super::ui::{AppWindow, Inspector};
 use super::super::{Gui, inspector, refer};
 use super::{Done, host, installed, rows};
+use crate::actions::plugins as market;
 use crate::model::panel::TabRow;
 use am_core::locale::tr;
 use am_device::Platform;
@@ -275,8 +276,10 @@ fn pump(gui: &Gui) {
         drop(thread::spawn(move || {
             let began = Instant::now();
             let mut answer = host::call(&plugin, Method::Tab, &query);
-            if let (Some(acting), Ok(found)) = (effects, &mut answer) {
-                host::perform(&acting, found);
+            if let (Some(acting), Ok(found)) = (effects, &mut answer)
+                && let Err(problem) = market::perform(&acting, found)
+            {
+                found.message = problem.to_string();
             }
             // 接收端關閉代表視窗已經關了
             let about = Asked { name: name.clone(), token, kind, spent: began.elapsed() };
@@ -309,7 +312,8 @@ fn deliver(gui: &Gui) {
 fn draw(gui: &Gui, page: &Inspector<'_>, found: &mut Response) {
     page.set_external_placeholder(mem::take(&mut found.placeholder).into());
     if let Some((name, directory, _)) = gui.addons.tab.shown.borrow().as_ref() {
-        refer::anchor(found, directory, gui.addons.is_builtin(name));
+        let kinds = installed(gui).iter().find(|one| one.manifest.name == *name).map(|one| one.manifest.refers.clone());
+        refer::anchor(found, directory, gui.addons.is_builtin(name), &kinds.unwrap_or_default());
     }
     rows::fill(page, found);
     fill_fields(gui, page, mem::take(&mut found.fields), mem::take(&mut found.below));
