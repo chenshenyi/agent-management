@@ -8,7 +8,7 @@ const NAMES: [(&str, &str, Msg); 15] = [
     ("claude.permission_mode", "acceptEdits", msg("Accept file edits")),
     ("claude.permission_mode", "auto", msg("Automatic")),
     ("claude.permission_mode", "bypassPermissions", msg("Skip all permission checks")),
-    ("claude.permission_mode", "manual", msg("Ask first")),
+    ("claude.permission_mode", "manual", msg("Ask every time")),
     ("claude.permission_mode", "dontAsk", msg("Deny without asking")),
     ("claude.permission_mode", "plan", msg("Plan only")),
     ("claude.when_denied", "ask", msg("Wait for my answer")),
