@@ -1,5 +1,7 @@
 //! 本機分支：列出、切換、新增、合併進目前分支、刪除。照使用者的 git 設定跑（簽章、hooks）。
 
+pub mod compare;
+
 use std::path::{Path, PathBuf};
 
 use am_core::locale::tr;

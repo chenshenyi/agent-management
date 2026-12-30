@@ -128,11 +128,16 @@ pub fn delete(top: &Path, id: &str) -> Outcome {
 ///
 /// git 執行不了或回報失敗。
 pub fn change(top: &Path, parent: &Snapshot, tree: &str) -> Outcome<String> {
-    let date = format!("@{} +0000", parent.seconds);
+    synthesize(top, &parent.hash, tree, parent.seconds, &parent.message)
+}
+
+/// 「從 `parent` 到 `tree`」寫成一個 commit；作者與時間固定，同樣的輸入永遠是同一個 hash
+pub(crate) fn synthesize(top: &Path, parent: &str, tree: &str, seconds: i64, message: &str) -> Outcome<String> {
+    let date = format!("@{seconds} +0000");
     let mut environment: Vec<(&str, &OsStr)> =
         IDENTITY.iter().map(|(name, value)| (*name, OsStr::new(*value))).collect();
     environment.extend([("GIT_AUTHOR_DATE", OsStr::new(&date)), ("GIT_COMMITTER_DATE", OsStr::new(&date))]);
-    git(top, &environment, &["commit-tree", tree, "-p", &parent.hash, "-m", &parent.message])
+    git(top, &environment, &["commit-tree", tree, "-p", parent, "-m", message])
 }
 
 #[cfg(test)]

@@ -77,23 +77,23 @@ impl Stage {
     }
 
     /// 等分頁的請求都做完
-    fn settled(&self) {
+    pub fn settled(&self) {
         self.wait("the tab", |stage| stage.gui.addons.tab.idle());
     }
 
     /// 選一個資料夾，打開一個分頁
-    fn open(&self, folder: &Path, tab: &str) {
+    pub fn open(&self, folder: &Path, tab: &str) {
         self.gui.select_now(&format!("dir:{}", folder.display()));
         self.wait("the folder", |stage| stage.gui.inspector.borrow().directory().as_deref() == Some(folder));
         addons::tab::select(&self.gui, tab);
         self.settled();
     }
 
-    fn page(&self) -> Inspector<'_> {
+    pub fn page(&self) -> Inspector<'_> {
         self.window.global::<Inspector<'_>>()
     }
 
-    fn lines(&self) -> Vec<String> {
+    pub fn lines(&self) -> Vec<String> {
         self.page().get_view_lines().iter().map(|line| line.text.to_string()).collect()
     }
 }

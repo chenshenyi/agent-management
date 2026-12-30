@@ -1,8 +1,9 @@
 //! 內建的 Git 分頁：改動分衝突、已暫存、改動三區（可收合、平行或樹狀），每個檔案、資料夾與整區都能暫存或取消；
-//! commit 訊息框（可以請 AI 寫）、提交、推送與拉取；分支、收起來的改動（`manage`）；歷史（點 commit 展開動到的檔案、載入更多）。都用 [`Plugin`] 介面交出，
+//! commit 訊息框（可以請 AI 寫）、提交、推送與拉取；跟父分支比（`compare`）；分支、收起來的改動（`manage`）；歷史（點 commit 展開動到的檔案、載入更多）。都用 [`Plugin`] 介面交出，
 //! 動作呼叫 `actions::inspect` 與 `actions::remote`（命令列同一組）。收合與樹狀存在 `state/git-tab.json`。
 
 mod buttons;
+mod compare;
 mod history;
 mod manage;
 mod rows;
@@ -33,7 +34,7 @@ use am_plugin::{Confirm, Field, Method, Plugin, Prompt, Query, Response, Show};
 const PAGE: usize = 200;
 const FILE: &str = "git-tab.json";
 /// 平常收著的區段：展開時才讀
-const FOLDED: [&str; 2] = ["branches", "stashes"];
+const FOLDED: [&str; 3] = [compare::SECTION, "branches", "stashes"];
 /// commit 與檔案路徑中間隔一個不會出現在兩者裡的字元
 const SEPARATOR: char = '\u{1f}';
 
@@ -82,6 +83,7 @@ pub struct Git {
     discarding: Vec<Change>,
     told: Told,
     reviewer: Reviewer,
+    comparing: compare::Comparing,
 }
 
 fn abort_question() -> Confirm {
@@ -110,6 +112,7 @@ impl Git {
             network: Shared::default(),
             discarding: Vec::new(),
             told: Told::default(),
+            comparing: compare::Comparing::default(),
         }
     }
 
@@ -185,6 +188,11 @@ impl Git {
             return Ok(done);
         }
         if manage::act(self, query, target, &mut done).map_err(|problem| problem.to_string())? {
+            return Ok(done);
+        }
+        let input = query.input.as_deref().unwrap_or_default();
+        if compare::act(self, action, item, input, target, &mut done).map_err(|problem| problem.to_string())? {
+            self.saved.save();
             return Ok(done);
         }
         match action {
@@ -276,7 +284,8 @@ impl Git {
         let closed: BTreeSet<String> = self.saved.closed.union(&self.folders).cloned().collect();
         let mut rows = self.reviewer.rows(&self.context, &target.clone().into());
         rows.extend(rows::changes(self, &staging::rows(&overview.changes, self.saved.tree, &closed)));
-        let lower = rows::lower(self, target)?;
+        let (mut lower, comparing) = compare::rows(self, target, !overview.changes.is_empty());
+        lower.extend(rows::lower(self, target)?);
         let mut notices = vec![message];
         // AI 寫好的訊息換進訊息框
         let written = self.writing.take();
@@ -325,7 +334,7 @@ impl Git {
             confirm: done.confirm,
             prompt: done.prompt,
             reload,
-            pending: busy.iter().any(Option::is_some),
+            pending: comparing || busy.iter().any(Option::is_some),
             ..Response::default()
         })
     }

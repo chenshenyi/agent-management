@@ -169,9 +169,7 @@ pub fn resume(top: &Path) -> Command {
 /// 預設分支（`main`、`master`…）在本機認得的名稱，優先用 `origin/` 的
 #[must_use]
 pub fn default_branch(top: &Path) -> Option<String> {
-    let head = git(top, &["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).ok();
-    let guessed = ["origin/main", "origin/master", "main", "master"].map(str::to_owned);
-    head.into_iter().chain(guessed).find(|name| crate::commit_of(top, name).is_some())
+    crate::default_candidates(top).find(|name| crate::commit_of(top, name).is_some())
 }
 
 /// `base` 之後 `tip` 多出來的 commit 訊息，新的在前

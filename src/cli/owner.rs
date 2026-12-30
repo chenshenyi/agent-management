@@ -97,6 +97,7 @@ fn git_owners(action: &Git) -> Vec<&'static str> {
         | Git::Pull { .. }
         | Git::Fetch { .. }
         | Git::Branch(_)
+        | Git::Compare { .. }
         | Git::Stash(_)
         | Git::Discard { .. }
         | Git::Undo { .. }

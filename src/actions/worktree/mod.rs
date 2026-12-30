@@ -2,6 +2,7 @@
 
 pub mod blame;
 pub mod clean;
+pub mod compare;
 pub mod device;
 pub mod discard;
 pub mod marks;

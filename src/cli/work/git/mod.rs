@@ -1,6 +1,7 @@
 //! `git`：右側欄 Git 分頁的命令。
 
 mod blame;
+mod compare;
 mod local;
 
 use std::path::PathBuf;
@@ -143,6 +144,17 @@ pub enum Git {
         path: String,
         #[arg(short = 'n', long, default_value_t = 50)]
         limit: usize,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// What the current branch changed since it forked from its parent (committed changes only)
+    Compare {
+        /// Compare with this branch or commit instead of the parent worktree's branch or the default branch
+        #[arg(long)]
+        with: Option<String>,
+        /// Show the changes of this file (relative to the repo root)
+        #[arg(long)]
+        file: Option<String>,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -289,6 +301,9 @@ pub fn run(context: &Context, output: Output, action: Git) -> Outcome {
         Git::Show { hash, file, dir } => show(output, &target(dir)?, &hash, file.as_deref())?,
         Git::Files { hash, dir } => commit_files(output, &target(dir)?, &hash)?,
         Git::Tracking { dir } => tracking(output, dir)?,
+        Git::Compare { with, file, dir } => {
+            compare::run(context, output, &target(dir)?, with.as_deref(), file.as_deref())?;
+        }
         Git::Remote { open, dir } => {
             let url = inspect::remote(&target(dir)?)?;
             if open {

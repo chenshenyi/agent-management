@@ -3,6 +3,7 @@
 //! 元件靠除錯資訊找到（`ui/build.rs` 帶的）。
 
 mod comments;
+mod compare;
 mod conversation;
 pub(super) mod find;
 mod locale;

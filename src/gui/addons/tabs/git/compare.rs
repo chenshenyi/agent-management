@@ -1,0 +1,187 @@
+//! Git 分頁的「跟父分支比」：平常收著，標題寫差幾個檔案。差異在背景算，以兩端的 commit 當代號：
+//! 代號換了就另開一份，舊的那份算完也沒有人看。
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+
+use am_core::locale::tr;
+use am_core::problem::Outcome;
+use am_core::{trf, trn};
+use am_git::branches;
+use am_plugin::{Action, Choice, Choose, Show, TabRow};
+
+use super::rows::header;
+use super::{Done, Git, SEPARATOR};
+use crate::actions::inspect::Target;
+use crate::actions::worktree::compare::{self, Against, Compared};
+use crate::gui::addons::tabs::changes::listing::{Shape, list};
+use crate::gui::addons::tabs::status_tone;
+
+/// 區段的名稱（收合狀態與標題列的代號）
+pub(super) const SECTION: &str = "compare";
+
+type Found = Result<Compared, String>;
+
+/// 一個 worktree 目前算的那一份
+struct Entry {
+    against: Against,
+    slot: Arc<Mutex<Option<Found>>>,
+    /// 同一個父分支上一次算好的：新的還沒好時先照它畫
+    last: Option<(Against, Found)>,
+}
+
+#[derive(Default)]
+pub(super) struct Comparing {
+    /// worktree → 使用者指定要比的分支（不存，重開回到父分支）
+    chosen: BTreeMap<PathBuf, String>,
+    found: BTreeMap<PathBuf, Entry>,
+}
+
+impl Comparing {
+    /// 這個 worktree 目前代表改動的 commit
+    fn change(&self, top: &Path) -> Option<String> {
+        let (_, outcome) = self.found.get(top)?.last.as_ref()?;
+        outcome.as_ref().ok().map(|one| one.change.clone())
+    }
+}
+
+/// 要比的兩端；指定的分支不在了就回到父分支。在父分支上、或沒有東西可比是 `None`
+fn ends(git: &mut Git, top: &Path) -> Option<Against> {
+    let chosen = git.comparing.chosen.get(top).map(String::as_str);
+    let found = compare::against(&git.context, top, chosen).unwrap_or_else(|_| {
+        git.comparing.chosen.remove(top);
+        compare::against(&git.context, top, None).ok().flatten()
+    });
+    found.filter(|one| !one.own)
+}
+
+/// 開始算（代號沒變就不重算），回傳現在能畫的那一份與是不是還在算
+fn latest(git: &mut Git, top: &Path, against: Against) -> (Option<(Against, Found)>, bool) {
+    let previous = git.comparing.found.remove(top);
+    let mut entry = match previous {
+        Some(entry) if entry.against == against => entry,
+        previous => {
+            let slot = Arc::new(Mutex::new(None));
+            let (filled, place, ends) = (Arc::clone(&slot), top.to_path_buf(), against.clone());
+            drop(thread::spawn(move || {
+                let outcome = compare::compare(&place, &ends).map_err(|problem| problem.to_string());
+                *filled.lock().unwrap_or_else(PoisonError::into_inner) = Some(outcome);
+            }));
+            let last = previous.and_then(|one| one.last).filter(|(before, _)| before.name == against.name);
+            Entry { against, slot, last }
+        }
+    };
+    let outcome = entry.slot.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let pending = outcome.is_none();
+    if let Some(outcome) = outcome {
+        entry.last = Some((entry.against.clone(), outcome));
+    }
+    let shown = entry.last.clone();
+    git.comparing.found.insert(top.to_path_buf(), entry);
+    (shown, pending)
+}
+
+/// 這一區的列，與是不是還在算。`dirty` 是有沒有 commit 的改動
+pub(super) fn rows(git: &mut Git, target: &Target, dirty: bool) -> (Vec<TabRow>, bool) {
+    let Some(top) = target.top.clone() else {
+        return (Vec::new(), false);
+    };
+    let Some(against) = ends(git, &top) else {
+        git.comparing.found.remove(&top);
+        return (Vec::new(), false);
+    };
+    let (shown, pending) = latest(git, &top, against);
+    let Some((drawn, outcome)) = shown else {
+        return (Vec::new(), pending);
+    };
+    let open = git.saved.opened.contains(SECTION);
+    let found = match outcome {
+        Ok(found) => found,
+        Err(problem) => {
+            let failed = TabRow { tone: "danger".to_owned(), ..TabRow::note(problem) };
+            let title = trf!("Compare with {base}", base = drawn.name);
+            return (vec![header(SECTION, &title, true), failed], pending);
+        }
+    };
+    // 使用者指定的分支就算一樣也要列出來，才知道比過了
+    if found.files.is_empty() && !git.comparing.chosen.contains_key(&top) {
+        return (Vec::new(), pending);
+    }
+    let title = trn!(
+        count = found.files.len(),
+        "Compared with {base} ({count} file)" | "Compared with {base} ({count} files)",
+        base = drawn.name
+    );
+    let mut first = header(SECTION, &title, open);
+    if !found.files.is_empty() {
+        first.buttons = vec![Action::new("compare-all", tr("View all changes")).icon("eye")];
+    }
+    let mut rows = vec![first];
+    if open {
+        if dirty {
+            rows.push(TabRow::note(tr("Changes that are not committed yet are not included")));
+        }
+        rows.extend(files(git, &found));
+    }
+    (rows, pending)
+}
+
+fn files(git: &Git, found: &Compared) -> Vec<TabRow> {
+    let change = &found.change;
+    let files: Vec<_> = found.files.iter().map(|one| (one.file.path.clone(), one)).collect();
+    let shape = Shape { tree: git.saved.tree, closed: &git.folders, depth: 1 };
+    let file = |path: &str, one: &&compare::Changed| {
+        let id = format!("cf:{change}{SEPARATOR}{path}");
+        let counts = one.counts.map_or_else(String::new, |(added, removed)| format!("+{added} −{removed} "));
+        TabRow {
+            selected: git.selected == id,
+            detail: format!("{counts}{}", one.file.status.letter()),
+            tone: status_tone(one.file.status).to_owned(),
+            id,
+            ..TabRow::default()
+        }
+    };
+    list(shape, change, &files, file, |_| TabRow::default())
+}
+
+/// 可以拿來比的分支；第一個是回到父分支
+fn choices(target: &Target) -> Outcome<Choose> {
+    let top = target.repository()?;
+    let choice = |id: String, text: String| Choice { id, text, detail: String::new(), depth: 0 };
+    let mut options = vec![choice(String::new(), tr("The parent branch").to_owned())];
+    let local = branches::list(top)?.into_iter().map(|one| one.name);
+    let remote = branches::remote_only(top)?;
+    options.extend(local.chain(remote).map(|name| choice(name.clone(), name)));
+    Ok(Choose { title: tr("Compare with").to_owned(), options, action: "compare-with".to_owned(), item: String::new() })
+}
+
+/// 是這裡的動作才做
+pub(super) fn act(
+    git: &mut Git,
+    action: &str,
+    item: &str,
+    input: &str,
+    target: &Target,
+    done: &mut Done,
+) -> Outcome<bool> {
+    let top = target.repository()?;
+    match action {
+        "compare-all" => {
+            done.show = git.comparing.change(top).map(|commit| Show { commit, ..Show::default() });
+        }
+        "compare-choose" => done.review.choose = Some(choices(target)?),
+        "compare-with" => {
+            let name = item.strip_prefix(super::manage::BRANCH).unwrap_or(input);
+            if name.is_empty() {
+                git.comparing.chosen.remove(top);
+            } else {
+                git.comparing.chosen.insert(top.to_path_buf(), name.to_owned());
+                git.saved.opened.insert(SECTION.to_owned());
+            }
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}

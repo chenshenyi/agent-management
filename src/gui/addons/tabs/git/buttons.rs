@@ -54,6 +54,7 @@ pub(super) fn commands(git: &Git, target: &Target, overview: &Overview) -> (Vec<
 fn always(git: &Git) -> Vec<Action> {
     vec![
         Action::new("tree", if git.saved.tree { tr("Show as list") } else { tr("Show as tree") }),
+        Action::new("compare-choose", tr("Compare with another branch…")),
         Action::new("remote", tr("Open remote on the web")),
         Action::new("refresh", tr("Refresh")),
     ]

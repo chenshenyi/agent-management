@@ -120,6 +120,9 @@ fn branch_rows(git: &Git, top: &Path) -> Outcome<Vec<TabRow>> {
         if let Some(into) = current.as_ref().filter(|_| !here) {
             menu.push(Action::new("merge", trf!("Merge into {branch}", branch = into)));
         }
+        if !here {
+            menu.push(Action::new("compare-with", tr("Compare with this branch")));
+        }
         menu.push(Action::new("copy", tr("Copy name")));
         if !here && !elsewhere {
             menu.push(Action::new("delete-branch", tr("Delete branch…")));

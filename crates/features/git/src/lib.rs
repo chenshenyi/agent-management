@@ -206,17 +206,21 @@ pub fn branch_exists(repository: &Path, branch: &str) -> bool {
     git(repository, &["show-ref", "--verify", "--quiet", &reference]).is_ok()
 }
 
+/// 可能是預設分支的名稱，最可能的在前；不保證存在
+fn default_candidates(repository: &Path) -> impl Iterator<Item = String> {
+    let remote = git(repository, &["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).ok();
+    let local = remote.as_deref().and_then(|name| name.strip_prefix("origin/")).map(str::to_owned);
+    let guessed = ["origin/main", "origin/master", "main", "master"].map(str::to_owned);
+    remote.into_iter().chain(local).chain(guessed)
+}
+
 /// `branch` 的內容是不是都已經在預設分支裡，回傳那個分支的名稱。
 /// 比對「合併之後的內容跟預設分支一樣」，所以 squash 或 rebase 合併的也認得；合併之後同一處又改過的會漏掉
 #[must_use]
 pub fn merged_into(repository: &Path, branch: &str) -> Option<String> {
-    let remote = git(repository, &["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).ok();
-    let local = remote.as_deref().and_then(|name| name.strip_prefix("origin/")).map(str::to_owned);
-    let known = remote.into_iter().chain(local);
-    let guessed = ["origin/main", "origin/master", "main", "master"].map(str::to_owned);
     let tip = commit_of(repository, &format!("refs/heads/{branch}"))?;
     let mut seen = Vec::new();
-    known.chain(guessed).find(|target| {
+    default_candidates(repository).find(|target| {
         if target == branch || seen.contains(target) {
             return false;
         }
