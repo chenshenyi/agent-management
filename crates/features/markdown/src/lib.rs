@@ -224,7 +224,11 @@ fn unquoted(source: &str) -> String {
 
 #[must_use]
 pub fn blocks(source: &str) -> Vec<Block> {
-    blocks_at(source, 0)
+    let found = blocks_at(source, 0);
+    if found.iter().filter(|block| matches!(block, Block::Listed(..))).count() > list::MOST {
+        return blocks_at(source, list::DEEPEST);
+    }
+    found
 }
 
 fn blocks_at(source: &str, level: usize) -> Vec<Block> {

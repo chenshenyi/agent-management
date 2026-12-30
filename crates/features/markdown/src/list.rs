@@ -9,6 +9,8 @@ use crate::{Block, blocks_at};
 
 /// 超過這個層數的清單照原文給畫面解析
 pub const DEEPEST: usize = 8;
+/// 清單攤平超過這麼多塊，整份照原文給畫面解析：每塊都是畫面上的元件，上千個時開啟與重畫明顯變慢
+pub const MOST: usize = 500;
 
 /// 符號那一欄要多寬；同一個清單的項目用同一種，內容才對得齊
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -248,5 +250,13 @@ mod tests {
     fn very_deep_lists_stay_as_written() {
         let source = format!("{}x", "- ".repeat(200));
         assert!(blocks(&source).len() <= super::DEEPEST + 1);
+    }
+
+    #[test]
+    fn a_very_long_list_stays_in_one_piece() {
+        let listed = |count: usize| blocks(&"- 一項\n".repeat(count));
+        assert_eq!(listed(super::MOST).len(), super::MOST);
+        let long = listed(super::MOST + 1);
+        assert!(matches!(long.as_slice(), [Block::Text(_)]), "{}", long.len());
     }
 }
