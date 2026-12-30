@@ -8,6 +8,7 @@ pub mod export;
 pub mod goal;
 pub mod modes;
 pub mod plan;
+pub mod refer;
 pub mod restore;
 pub mod task;
 

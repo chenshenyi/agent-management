@@ -26,6 +26,7 @@ mod locale;
 mod main;
 mod menus;
 mod native;
+mod refer;
 mod restart;
 mod settings;
 mod start;
@@ -103,8 +104,10 @@ struct Gui {
     pending_selection: Cell<bool>,
     /// 要附在下一個任務後面的檔案與圖片（session 頁與開啟 session 對話框共用）
     attachments: RefCell<Vec<PathBuf>>,
-    /// 要接在下一則訊息後面的引用（只有 session 頁），畫成標籤
-    quotes: RefCell<Vec<String>>,
+    /// 要接在下一則訊息後面的引用（session 頁與開啟 session 對話框），畫成標籤
+    quotes: RefCell<Vec<quote::Quoted>>,
+    /// 最近選過的對話或資料夾：看著網頁、終端機時拖進來的東西給它
+    talked: RefCell<String>,
     /// 自己的弱參照，給延後的工作用
     me: RcWeak<Self>,
     /// 側欄卡片上跟上游的差距
@@ -308,6 +311,9 @@ impl Gui {
     /// 側欄的反應不必等它們
     fn select(&self, key: &str) {
         key.clone_into(&mut self.selected.borrow_mut());
+        if key.starts_with("session:") || key.starts_with(events::DIRECTORY_PREFIX) {
+            key.clone_into(&mut self.talked.borrow_mut());
+        }
         if let Some(window) = self.window.upgrade() {
             window.set_message(SharedString::new());
             if !self.attachments.borrow().is_empty() || !self.quotes.borrow().is_empty() {

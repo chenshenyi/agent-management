@@ -21,7 +21,7 @@ export component SessionDialog inherits Modal {
             Dialogs.start-session(false);
         }
     }
-    if Attach.names.length > 0: AttachBar { }
+    if Attach.names.length > 0 || Attach.quotes.length > 0: AttachBar { quoting: true; }
     Caption {
         text: @tr("The task runs headless in the background. You can also create the session now and give it a task later. If Claude Code does not trust the folder yet, you are asked first.");
     }

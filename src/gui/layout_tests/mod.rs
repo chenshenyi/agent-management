@@ -128,7 +128,7 @@ fn a_toggle_chip_is_only_as_wide_as_its_text() {
 fn a_quote_shows_as_a_removable_tag_above_the_input_tools() {
     let window = window();
     window.set_detail(Detail { id: "a".into(), ..Detail::default() });
-    let tag = QuoteTag { label: "a.rs:3".into(), text: "`src/a.rs:3`\n> x".into() };
+    let tag = QuoteTag { label: "a.rs:3".into(), text: "`src/a.rs:3`\n> x".into(), ..QuoteTag::default() };
     window.global::<Attach<'_>>().set_quotes(ModelRc::new(VecModel::from(vec![tag])));
     let removers: Vec<_> = ElementHandle::find_by_accessible_label(&window, "Remove a.rs:3").collect();
     assert_eq!(removers.len(), 1);

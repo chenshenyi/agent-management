@@ -2,11 +2,14 @@
 
 import { Theme } from "../theme.slint";
 import { Icon } from "button.slint";
+import { Icons } from "popup/entry.slint";
 
 // 一段引用的檔案內文：標籤上是 `檔名:行號`，指著看全文
 export struct QuoteTag {
     label: string,
     text: string,
+    // `Icons.of` 的名稱；檔案裡反白的引用沒有
+    icon: string,
 }
 
 export global Attach {
@@ -23,6 +26,7 @@ export global Attach {
 component Tag inherits Rectangle {
     in property <string> text;
     in property <string> detail;
+    in property <string> icon;
     in property <color> tint: Theme.text;
     callback removed();
     height: 24px;
@@ -37,6 +41,12 @@ component Tag inherits Rectangle {
         padding-left: 10px;
         padding-right: 6px;
         spacing: 6px;
+        if root.icon != "": Icon {
+            icon: Icons.of(root.icon);
+            tint: root.tint;
+            size: 12px;
+            y: (parent.height - self.height) / 2;
+        }
         Text {
             text: root.text;
             color: root.tint;
@@ -80,6 +90,7 @@ export component AttachBar inherits Rectangle {
             for quote[index] in Attach.quotes: Tag {
                 text: quote.label;
                 detail: quote.text;
+                icon: quote.icon;
                 tint: Theme.accent-muted;
                 removed => {
                     Attach.remove-quote(index);

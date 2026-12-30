@@ -1,6 +1,7 @@
 import { AgentRow, RowKind, Theme } from "../theme.slint";
 import { Icon } from "../controls/button.slint";
 import { Features } from "features.slint";
+import { ReferDrag } from "../controls/refer/drag.slint";
 import { MenuEntry } from "../controls/popup/menu.slint";
 
 // session 的右鍵選單，標題列的「⋯」用同一組
@@ -48,9 +49,17 @@ export component AgentLine inherits Rectangle {
 
     touch := TouchArea {
         clicked => {
-            root.select();
+            if (!ReferDrag.dragged) {
+                root.select();
+            }
+        }
+        moved => {
+            ReferDrag.moved(root.agent.kind == RowKind.terminal ? "" : root.agent.key, root.agent.label,
+                self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y,
+                self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
         }
         pointer-event(event) => {
+            ReferDrag.pointer(event);
             if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
                 root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }

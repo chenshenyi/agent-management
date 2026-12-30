@@ -83,6 +83,7 @@ impl History {
         rows.extend(found.into_iter().map(|commit| TabRow {
             selected: commit.hash == self.selected,
             id: format!("{COMMIT}{}", commit.hash),
+            refer: format!("commit:{}", commit.hash),
             // 窄的時候從後面截掉，時間最要緊
             detail: [ago(commit.at), commit.author, commit.short].join(" · "),
             text: commit.subject,

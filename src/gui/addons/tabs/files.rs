@@ -290,7 +290,14 @@ impl Files {
                 } else {
                     entry.status.map_or("", Status::letter).to_owned()
                 };
+                // 刪掉的檔案只有改動可以引用
+                let kind = match (entry.directory, entry.status) {
+                    (_, Some(Status::Deleted)) => "change",
+                    (true, _) => "folder",
+                    (false, _) => "file",
+                };
                 TabRow {
+                    refer: format!("{kind}:{}", entry.path),
                     icon: if entry.directory { "folder" } else { kind::of(&entry.name) }.to_owned(),
                     text: entry.name,
                     detail,

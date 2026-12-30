@@ -106,7 +106,8 @@ impl Memory {
             Action::new("reveal", tr("Show in Finder")),
             Action::new("remove", tr("Move to Trash…")),
         ]);
-        TabRow { selected: id == self.selected, id, icon: "file".to_owned(), menu, ..TabRow::default() }
+        let refer = format!("memory:{id}");
+        TabRow { selected: id == self.selected, id, icon: "file".to_owned(), menu, refer, ..TabRow::default() }
     }
 
     /// 同一個分類的：上層的每一層資料夾、好幾份記憶各自一組，同名的檔案才分得開

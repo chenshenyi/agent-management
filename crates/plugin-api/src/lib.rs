@@ -237,6 +237,8 @@ pub struct TabRow {
     pub more: String,
     /// 內容下面的狀態或結果
     pub status: String,
+    /// 這一列是什麼，`<種類>:<代號>`：可以拖進對話當引用。不認得的種類忽略
+    pub refer: String,
 }
 
 impl TabRow {

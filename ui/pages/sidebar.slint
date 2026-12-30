@@ -10,6 +10,7 @@ import { TreeMenu, TreeRow } from "tree.slint";
 import { Features } from "features.slint";
 import { WaitingEntry } from "waiting.slint";
 import { Jump } from "../dialogs/jump.slint";
+import { ReferDrag } from "../controls/refer/drag.slint";
 
 component Measured inherits Text {
     x: 0;
@@ -75,13 +76,13 @@ export component Sidebar inherits Rectangle {
     row-menu := PopupMenu {
         x: 0px;
         y: 0px;
-        entries: TreeMenu.of(root.asked-row, Inspector.folder-app, Features.worktree-clean, Features.git);
+        entries: ReferDrag.offered(TreeMenu.of(root.asked-row, Inspector.folder-app, Features.worktree-clean, Features.git), root.asked-row.key);
         chosen(id) => { root.row-action(root.asked-row.key, id); }
     }
     agent-menu := PopupMenu {
         x: 0px;
         y: 0px;
-        entries: AgentMenu.of(root.asked-agent);
+        entries: ReferDrag.offered(AgentMenu.of(root.asked-agent), root.asked-agent.key);
         chosen(id) => { root.row-action(root.asked-agent.key, id); }
     }
 

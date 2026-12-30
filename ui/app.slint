@@ -49,6 +49,7 @@ import { Completion, Insert } from "controls/completion.slint";
 import { Quote } from "controls/quote.slint";
 import { Pick, PickOverlay } from "dialogs/pick.slint";
 import { Resizer } from "controls/resizer.slint";
+import { ReferDrag, ReferOverlay } from "controls/refer/drag.slint";
 import { MenuChoice, MenuEntry, Menus, MenuRect, MenuSpot } from "controls/popup/entry.slint";
 import { FilterOption, Filters } from "pages/filters.slint";
 import { QueuePick } from "pages/conversation/queued.slint";
@@ -61,7 +62,7 @@ import { Draft } from "pages/viewer/draft.slint";
 import { NoteRow, Thread } from "pages/viewer/thread.slint";
 import { Sheet, SheetCell, SheetColumn, SheetField, SheetRow } from "pages/viewer/table/state.slint";
 
-export { MenuChoice, MenuEntry, Menus, MenuRect, MenuSpot, About, FilePlace, FileApp, FileApps, Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, ContextUsage, BackgroundTasks, TaskRow, Web, Terminal, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Overview, PastList, ListItem, Waiting, TagLine, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, MarkdownBlock, MarkdownColumn, Preview, Editor, Draft, NoteRow, Thread, Sheet, SheetCell, SheetColumn, SheetField, SheetRow, Reply, Conversation, TurnEntry, FilterOption, Filters, Hunks, TitleHint }
+export { MenuChoice, MenuEntry, Menus, MenuRect, MenuSpot, About, FilePlace, FileApp, FileApps, Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, ContextUsage, BackgroundTasks, TaskRow, Web, Terminal, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Overview, PastList, ListItem, Waiting, TagLine, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, MarkdownBlock, MarkdownColumn, Preview, Editor, Draft, NoteRow, Thread, Sheet, SheetCell, SheetColumn, SheetField, SheetRow, Reply, Conversation, TurnEntry, FilterOption, Filters, Hunks, TitleHint, ReferDrag }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -82,6 +83,18 @@ export component AppWindow inherits Window {
     in property <string> sending;
     // 0 主畫面、1 設定頁、2 檔案畫面、3 用量、4 待處理總覽、5 網頁
     in-out property <int> page;
+
+    // 中間區的位置：拖東西放在這裡算引用
+    out property <length> middle-x: middle.absolute-position.x;
+    out property <length> middle-y: middle.absolute-position.y;
+    out property <length> middle-width: middle.width;
+    out property <length> middle-height: middle.height;
+    // 拖的時候網頁與終端機要讓開
+    property <bool> dragging: ReferDrag.active;
+    changed dragging => {
+        Web.moved();
+        Terminal.moved();
+    }
 
     callback select(string);
     callback expand(string, bool);
@@ -440,6 +453,14 @@ export component AppWindow inherits Window {
     if Dialogs.kind == DialogKind.confirm: ConfirmDialog { }
     if Dialogs.kind == DialogKind.install: InstallDialog { }
     if Dialogs.kind == DialogKind.session: SessionDialog { }
+    ReferOverlay {
+        width: parent.width;
+        height: parent.height;
+        area-x: root.middle-x;
+        area-y: root.middle-y;
+        area-width: root.middle-width;
+        area-height: root.middle-height;
+    }
     PickOverlay {
         width: parent.width;
         height: parent.height;

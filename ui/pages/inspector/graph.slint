@@ -1,6 +1,7 @@
 // 分支線圖裡的一列：左邊是穿過這一列的線與 commit 的點，右邊是分支與 worktree 的標籤、標題（一行）與作者、時間。
 // 展開的 commit 動到的檔案、載入更多也是這種列（沒有點，線直直穿過）
 
+import { ReferDrag } from "../../controls/refer/drag.slint";
 import { Inspector, ExternalAction, ExternalGraphLine, ExternalRow } from "state.slint";
 import { MenuRect } from "../../controls/popup/menu.slint";
 import { Theme } from "../../theme.slint";
@@ -111,8 +112,18 @@ export component GraphRow inherits Rectangle {
     accessible-label: root.entry.text;
     accessible-action-default => { Inspector.external-pick(root.entry.id); }
     touch := TouchArea {
-        clicked => { Inspector.external-pick(root.entry.id); }
+        clicked => {
+            if (!ReferDrag.dragged) {
+                Inspector.external-pick(root.entry.id);
+            }
+        }
+        moved => {
+            ReferDrag.moved(root.entry.refer, root.entry.text,
+                self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y,
+                self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+        }
         pointer-event(event) => {
+            ReferDrag.pointer(event);
             if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
                 root.context(root.entry.id, root.entry.menu,
                     { x: self.absolute-position.x + self.mouse-x, y: self.absolute-position.y + self.mouse-y });

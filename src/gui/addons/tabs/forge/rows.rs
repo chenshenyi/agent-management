@@ -9,6 +9,11 @@ fn heading(text: &str, count: usize) -> TabRow {
     TabRow { text: text.to_owned(), detail: count.to_string(), strong: true, ..TabRow::default() }
 }
 
+/// 能拖進對話的那一列：`kind` 是 `mr` 或 `issue`
+fn referred(kind: &str, one: &Entry, row: TabRow) -> TabRow {
+    TabRow { refer: format!("{kind}:{}", one.url), ..row }
+}
+
 /// 列的代號是網址：點了就打開它
 fn entry(one: &Entry, depth: u32) -> TabRow {
     TabRow {
@@ -90,7 +95,8 @@ pub(super) const FOLLOW: &str = "follow";
 pub(super) fn rows(board: &Board, reviewed: bool, follow: Option<bool>) -> Vec<TabRow> {
     let mut found = Vec::new();
     if let Some(current) = &board.current {
-        found.push(TabRow { strong: true, ..request(&current.request, 0, reviewed) });
+        let row = TabRow { strong: true, ..request(&current.request, 0, reviewed) };
+        found.push(referred("mr", &current.request, row));
         found.extend(current.facts.iter().map(|one| TabRow {
             id: current.request.url.clone(),
             text: one.text.clone(),
@@ -107,7 +113,7 @@ pub(super) fn rows(board: &Board, reviewed: bool, follow: Option<bool>) -> Vec<T
         }));
         if !current.closes.is_empty() {
             found.push(TabRow::note(tr("Closed by merging")));
-            found.extend(current.closes.iter().map(|one| entry(one, 1)));
+            found.extend(current.closes.iter().map(|one| referred("issue", one, entry(one, 1))));
         }
         found.extend(to_handle(current));
     } else {
@@ -115,14 +121,14 @@ pub(super) fn rows(board: &Board, reviewed: bool, follow: Option<bool>) -> Vec<T
     }
     if !board.pending.is_empty() {
         found.push(heading(tr("To handle"), board.pending.len()));
-        found.extend(board.pending.iter().map(|one| pending(one, reviewed)));
+        found.extend(board.pending.iter().map(|one| referred("mr", one, pending(one, reviewed))));
     }
     let rest: Vec<&Entry> = board.rest().collect();
     let others = if board.pending.is_empty() { tr("Open MRs") } else { tr("Other open MRs") };
-    let lists = [(others, rest, reviewed), (tr("Open issues"), board.issues.iter().collect(), false)];
-    for (title, list, inside) in lists {
+    let issues = (tr("Open issues"), board.issues.iter().collect(), false, "issue");
+    for (title, list, inside, kind) in [(others, rest, reviewed, "mr"), issues] {
         found.push(heading(title, list.len()));
-        found.extend(list.into_iter().map(|one| request(one, 1, inside)));
+        found.extend(list.into_iter().map(|one| referred(kind, one, request(one, 1, inside))));
     }
     found
 }
@@ -178,6 +184,10 @@ mod tests {
         let card = rows(&board, false, None).into_iter().find(|row| row.card).unwrap();
         assert_eq!((card.label.as_str(), card.body.chars().count()), ("Comment", 401));
         assert_eq!(shown, expected.map(|(depth, text)| (depth, text.to_owned())));
+        let found = rows(&board, true, None).into_iter().filter(|row| !row.refer.is_empty());
+        let referred: Vec<String> = found.map(|row| row.refer).collect();
+        let wanted = ["mr:https://x/#1", "issue:https://x/#2", "mr:https://x/#3", "issue:https://x/#2"];
+        assert_eq!(referred, wanted);
         let asked = rows(&board, true, Some(true)).into_iter().find(|row| row.text == "#3 t").unwrap();
         assert_eq!((asked.detail.as_str(), asked.detail_tone.as_str()), ("Waiting for your review, Unread", "warning"));
         let followed = rows(&board, true, Some(true)).into_iter().find(|row| row.id == FOLLOW).unwrap();

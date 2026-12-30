@@ -144,6 +144,7 @@ impl Bookmarks {
         }
         let detail = short(&one.address);
         TabRow {
+            refer: format!("bookmark:{}", one.id),
             id: one.id.clone(),
             text: one.title.clone(),
             detail: if detail == one.title { String::new() } else { detail.to_owned() },

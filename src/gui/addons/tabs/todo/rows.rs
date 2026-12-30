@@ -72,6 +72,7 @@ fn row(depth: u32, item: &Item) -> TabRow {
     // 做完的整列變淡；其他的名稱用一般顏色，狀態色上在圖示
     let (tone, detail_tone) = if item.done { (tone, "") } else { ("", tone) };
     TabRow {
+        refer: format!("todo:{}", item.id),
         id: item.id.clone(),
         text: item.text.clone(),
         depth,

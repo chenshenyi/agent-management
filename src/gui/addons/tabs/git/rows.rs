@@ -19,7 +19,7 @@ fn depth(value: usize) -> u32 {
     u32::try_from(value).unwrap_or_default()
 }
 
-pub(super) fn changes(git: &Git, rows: &[Row]) -> Vec<TabRow> {
+pub(super) fn changes(git: &Git, rows: &[Row], top: Option<&Path>) -> Vec<TabRow> {
     if rows.is_empty() {
         return vec![TabRow::note(tr("No changes to commit."))];
     }
@@ -59,7 +59,9 @@ pub(super) fn changes(git: &Git, rows: &[Row]) -> Vec<TabRow> {
             }
             Row::File { area, path, name, depth: level, status } => {
                 let id = format!("f:{}:{path}", area.key());
+                let refer = top.map_or_default(|top| format!("change:{}:{}", area.key(), top.join(path).display()));
                 TabRow {
+                    refer,
                     text: name.clone(),
                     detail: status.letter().to_owned(),
                     depth: depth(*level),

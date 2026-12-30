@@ -126,6 +126,7 @@ fn command(
         if running { Action::new("stop", tr("Stop")).icon("stop") } else { Action::new("run", tr("Run")).icon("play") };
     let buttons = vec![main, opens_menu()];
     let mut found = vec![TabRow {
+        refer: format!("quick:{}", one.id),
         id: one.id.clone(),
         text: one.definition.name.clone(),
         detail,

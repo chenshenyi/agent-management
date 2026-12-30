@@ -5,12 +5,12 @@ use std::rc::Rc;
 
 use slint::ComponentHandle as _;
 use slint::winit_030::winit::event::WindowEvent;
-use slint::winit_030::winit::keyboard::ModifiersState;
+use slint::winit_030::winit::keyboard::{Key, ModifiersState, NamedKey};
 use slint::winit_030::{EventResult, WinitWindowAccessor as _};
 
 use super::main::handover;
 use super::ui::AppWindow;
-use super::{Gui, dialogs, drop, web};
+use super::{Gui, dialogs, drop, refer, web};
 
 thread_local! {
     /// 目前按著的修飾鍵（winit 的鍵盤事件不帶，要自己記）
@@ -36,6 +36,13 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             return EventResult::PreventDefault;
         }
         if web::handle(&gui, event) {
+            return EventResult::PreventDefault;
+        }
+        if let WindowEvent::KeyboardInput { event: key, .. } = event
+            && key.state.is_pressed()
+            && key.logical_key == Key::Named(NamedKey::Escape)
+            && gui.upgrade().and_then(|gui| gui.window.upgrade()).is_some_and(|shown| refer::escape(&shown))
+        {
             return EventResult::PreventDefault;
         }
         am_ime::filter(slint_window, event)

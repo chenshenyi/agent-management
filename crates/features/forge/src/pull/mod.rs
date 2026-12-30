@@ -2,9 +2,11 @@
 
 pub(crate) mod github;
 pub(crate) mod gitlab;
+mod issue;
 pub mod notes;
 
 pub use gitlab::reviewers;
+pub use issue::{Issue, issue};
 
 use std::path::Path;
 

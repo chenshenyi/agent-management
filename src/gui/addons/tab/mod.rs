@@ -22,7 +22,7 @@ use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, Timer};
 
 use super::super::dialogs::{self, Confirm, Prompt};
 use super::super::ui::{AppWindow, Inspector};
-use super::super::{Gui, inspector};
+use super::super::{Gui, inspector, refer};
 use super::{Done, host, installed, rows};
 use crate::model::panel::TabRow;
 use am_core::locale::tr;
@@ -304,6 +304,9 @@ fn deliver(gui: &Gui) {
 /// 畫出回答裡的內容（不含要主程式做的事）
 fn draw(gui: &Gui, page: &Inspector<'_>, found: &mut Response) {
     page.set_external_placeholder(mem::take(&mut found.placeholder).into());
+    if let Some((name, directory, _)) = gui.addons.tab.shown.borrow().as_ref() {
+        refer::anchor(found, directory, gui.addons.is_builtin(name));
+    }
     rows::fill(page, found);
     fill_fields(gui, page, mem::take(&mut found.fields), mem::take(&mut found.below));
 }
@@ -416,6 +419,9 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         refresh(&target, Some(from.to_string()), Some("move".to_owned()));
     });
     on!(gui, page, on_external_act, |target, _shown, row, action| {
+        if refer::row_action(&target, &action) {
+            return;
+        }
         flush(&target);
         let row = Some(row.to_string()).filter(|id| !id.is_empty());
         refresh(&target, row, Some(action.to_string()));

@@ -58,6 +58,7 @@ fn row(one: &Entry, name: String, open: bool, now: Timestamp) -> TabRow {
     };
     let menu = stop.iter().map(|action| Action { icon: String::new(), ..action.clone() }).collect();
     TabRow {
+        refer: format!("queue:{}", one.code),
         id: one.code.clone(),
         text: name,
         detail,
@@ -255,6 +256,7 @@ mod tests {
             ("make old", "1:02:05"),
         ];
         assert_eq!(rows, expected);
+        assert_eq!(shown.rows[0].refer, "queue:now");
         assert_eq!(shown.lines, ["1 running, 2 waiting"]);
         let ids =
             |response: &Response| response.footer.iter().map(|one| (one.id.clone(), one.disabled)).collect::<Vec<_>>();

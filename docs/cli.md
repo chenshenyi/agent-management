@@ -24,13 +24,13 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 側欄（搜尋框與篩選按鈕） | `tree [--filter <文字>] [--only repos｜sessions｜todo｜todo:<類型>｜status:<狀態>｜plugin:<名稱>]…`（可重複；待辦的幾項、狀態的幾項、extension 的幾項各自「任一項符合」，不同組之間「都要符合」）；`ui filter [條件…]` 換視窗裡選的篩選 | `{nodes: [{kind, label, path, parent, depth, tag, id, state, status, note}], errors}`（`status`、`note` 是 worktree 或 repo 上的狀態與備註，沒有就省略；`parent` 是側欄上一層的路徑，可以是別的 repo；網頁的 `kind` 是 `page`，有 `id`） |
 | 快速跳轉（側欄搜尋框旁的放大鏡也有；Cmd+K 找資料夾、repo、worktree、session、網頁、終端機；Cmd+P 找選到的資料夾裡的檔案） | `jump <字>…`、`jump <字>… --files [--dir]`；打開視窗裡的是 `ui jump places｜files` | `[{kind, target, title, in}]`（`target` 是路徑、session id，`kind` 是 `page` 時是 `web show` 用的代號）；`--files` 是路徑陣列 |
 | 搜尋對話（Shift+Cmd+F） | `chats <文字> [-n <筆數>]`；打開視窗裡的是 `ui jump chats` | `{chats: [{id, directory, title, turn, who, modified, before, found, after}], truncated}`（`turn` 從 1 起；`who` 是 `user`、`agent`） |
-| 開 session | `new [任務] --dir <資料夾> [--title] [--terminal] [--attach <檔案>…] [--report-to <id>]`（由別的 session 執行時，預設回報給它） | `{id, directory, launch}` |
+| 開 session | `new [任務] --dir <資料夾> [--title] [--terminal] [--attach <檔案>…] [--refer <種類:代號>…] [--report-to <id>]`（由別的 session 執行時，預設回報給它） | `{id, directory, launch}` |
 | session 頁 | `list [--dir <資料夾>] [--state <狀態,…>]`、`show <id>`、`show <id> --turns｜--turn <N>`（每一問與回覆：`[{turn, at, question, replies, from}]`，`from` 是送來的 session） | `{id, title, state, state_since, directory, worktree, created_at, report_to, last_reply}`；`last_reply` 是對話裡最後一則 AI 回覆，`list` 只給前 200 字；`show` 另有 `log` |
 | （腳本與 agent 等 session） | `wait <id>… [--for 100s] [--until idle｜done｜needs-user]`（任一個到了就結束；時間到是 3） | 同 `show`，沒有 `log` |
 | 回答背景執行的權限確認（session 頁的確認卡片；`--always` 是「這個資料夾以後都允許」，不寫規則就用建議的） | `approve <id> [--always [規則]]`、`deny <id>`（Claude Code 裡執行的指令不能用） | |
 | 設定的「可以直接做的事」（`allowed` extension）：列出、加、刪規則 | `allowed list`、`allowed add <規則> [--dir]`（Claude Code 裡執行的指令不能用）、`allowed rm <規則> [--dir]` | `{<資料夾>: [規則]}` |
 | 只規劃時寫好的計畫，與「照這個做」 | `plan <id>`、`plan <id> --approve`（後者在 Claude Code 裡不能用） | 計畫全文；`--approve` 是 `{id, launch}` |
-| 回覆；agent 回報給開它的 session | `send <id> <任務> [--attach <檔案>…]`、`send --to-parent <文字>` | `{id, launch}`（`launch` 是 `background`、`queued`、`untrusted`）；附件以絕對路徑接在任務後面 |
+| 回覆；agent 回報給開它的 session | `send <id> <任務> [--attach <檔案>…] [--refer <種類:代號>…]`、`send --to-parent <文字>` | `{id, launch}`（`launch` 是 `background`、`queued`、`untrusted`）；附件以絕對路徑接在任務後面 |
 | 送出時加的完成條件、目標卡片與「放棄目標」（`goal` extension） | `goal <id>`、`goal <id> <條件> [--message <先送的訊息>]`、`goal <id> --clear`（執行中會先停） | `{condition, rounds, met, reason}` 或 null；設定是 `{id, launch}` |
 | 旁問（`aside` extension；用一次額度） | `aside <id> <問題>` | 答案的文字 |
 | session 右鍵「分支對話…」（`branch` extension） | `branch <id> [--title <標題>] [--worktree <分支> [--with-changes]]`（`--with-changes` 把未 commit 的改動也複製到新 worktree） | `{id, title, directory}` |
@@ -153,6 +153,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 輸入框打 `/` 的指令清單 | `commands [--dir]` | 指令名稱陣列 |
 | 輸入框打 `@` 的檔案清單 | `files --filter <字>` | |
 | 檔案檢視反白後的「送到對話框」（一段引用掛成 `檔名:行號` 標籤，其他文字接在輸入框後面） | `ui compose <文字>` | |
+| 把右側欄、左側欄的東西拖進中間區，或那一列右鍵的「加到對話」（掛成引用標籤，送出時讀內容） | `send <id> <任務> --refer <種類:代號>…`、`new [任務] --dir <資料夾> --refer <種類:代號>…`（見[引用](#引用)） | 同 `send`、`new` |
 | （位置） | `paths` | `{config_file, data, state, cache, workspace_file, todos_file, quick_file, approvals_file, comments_file, reviews_file, devices_file, bookmarks_file, pages_file, terminals_file, worktrees}` |
 | 點側欄、打開設定（左下角「Extensions」是 `ui settings --section plugins`） | `ui usage`、`ui waiting`、`ui turn [N]`（對話換到第幾問，不給是最新）、`ui earlier`（這一問多顯示一批更早的回覆）、`ui message [--collapse]`（很長的送出訊息展開、收起）、`ui select <路徑｜id>`、`ui toggle <路徑>`、`ui settings [--dir <資料夾>｜--section <分頁>｜--plugin <id>｜--market <名稱>]`、`ui advanced [--collapse]`（「背景執行」的進階小節展開、收起）、`ui deselect`（點側欄空白處）、`ui rescan` | |
 
@@ -170,3 +171,20 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 
 `git` 命令與 `diff` 的檔案路徑相對 repo 根目錄；`files` 與 `search` 的路徑相對指定的資料夾。
 `status` 是 `ignored`、`untracked`、`added`、`renamed`、`modified`、`deleted`、`conflict`。
+
+## 引用
+
+`--refer <種類>:<代號>` 可重複，接在任務後面的內容跟視窗拖進對話的完全一樣：是什麼、代號或路徑、送出當下的內容，以及要改它時用的命令。
+東西上的字（標題、訊息、網址、輸出）放在圍欄裡，當資料不當指示。讀不到任何一個時整則不送（`new` 也不建 session）。任務可以是空的。
+
+| 種類 | 代號 |
+|---|---|
+| `file`、`folder` | 路徑；相對的是相對 session 的資料夾（repo、worktree 用 `folder`） |
+| `line` | `<路徑>:<行號>` |
+| `change` | `<路徑>`，只看一邊寫 `staged:<路徑>` 或 `unstaged:<路徑>` |
+| `commit` | hash |
+| `todo`、`quick`、`queue`、`bookmark`、`web`、`session` | 各自清單裡的代號（`todo list`、`quick list`、`heavy list`、`bookmark list`、`web list`、`list`） |
+| `memory` | `memory list` 裡的檔案路徑 |
+| `mr`、`issue` | 編號或網址（要連網） |
+
+所屬的 extension 移除掉的種類不能引用。

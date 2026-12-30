@@ -56,6 +56,7 @@ fn commit_row(git: &Git, hash: &str, subject: &str, meta: [&str; 3], revert: boo
         menu.push(Action::new("revert", tr("Revert this commit")));
     }
     TabRow {
+        refer: format!("commit:{hash}"),
         text: subject.to_owned(),
         detail: meta.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · "),
         expanded: Some(git.open_commits.contains(hash)),

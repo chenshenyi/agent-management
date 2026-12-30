@@ -1,0 +1,129 @@
+// 把列拖進中間區當引用：狀態、中間區的框與指標旁的標籤。
+// 列只回報按下、移動、放開；放在哪裡、加什麼由 `src/gui/refer.rs` 決定
+
+import { Theme } from "../../theme.slint";
+import { MenuEntry } from "../popup/menu.slint";
+
+export global ReferDrag {
+    in-out property <bool> active;
+    // `<種類>:<代號>` 或側欄的列代號
+    in-out property <string> source;
+    in-out property <string> label;
+    // 指標的視窗座標
+    in-out property <length> x;
+    in-out property <length> y;
+    // 放開後會發生什麼，開始拖時由程式填
+    in-out property <string> hint;
+    // 這次按下拖過了：放開時的點擊不算。下一次按下才歸零
+    out property <bool> dragged;
+    // 按了 Esc：這次按下不再開始拖
+    private property <bool> cancelled;
+
+    callback started();
+    callback dropped();
+    // 右鍵選單：有身分的列多一項「加到對話」
+    pure callback offered([MenuEntry], string) -> [MenuEntry];
+
+    public function cancel() {
+        self.cancelled = true;
+        self.active = false;
+    }
+    // 列的 TouchArea 的 `pointer-event`
+    public function pointer(event: PointerEvent) {
+        if (event.kind == PointerEventKind.down) {
+            self.active = false;
+            self.cancelled = false;
+            self.dragged = false;
+        } else if (event.kind == PointerEventKind.up) {
+            if (self.active) {
+                self.dropped();
+            }
+            self.active = false;
+        } else if (event.kind == PointerEventKind.cancel) {
+            self.active = false;
+        }
+    }
+    // 列的 TouchArea 的 `moved`（按著才會呼叫）：`x`、`y` 是視窗座標，`dx`、`dy` 是離按下處多遠
+    public function moved(source: string, label: string, x: length, y: length, dx: length, dy: length) {
+        if (source == "" || self.cancelled || (!self.active && Math.abs(dx) <= 4px && Math.abs(dy) <= 4px)) {
+            return;
+        }
+        self.x = x;
+        self.y = y;
+        if (!self.active) {
+            self.source = source;
+            self.label = label;
+            self.dragged = true;
+            self.active = true;
+            self.started();
+        }
+    }
+}
+
+// 蓋在整個視窗上，只在拖的時候畫
+export component ReferOverlay inherits Rectangle {
+    // 中間區在視窗裡的位置
+    in property <length> area-x;
+    in property <length> area-y;
+    in property <length> area-width;
+    in property <length> area-height;
+    private property <bool> over: ReferDrag.x >= root.area-x && ReferDrag.x < root.area-x + root.area-width
+        && ReferDrag.y >= root.area-y && ReferDrag.y < root.area-y + root.area-height;
+
+    // 拖到一半列被換掉、收不到放開時：下一次按下就收掉
+    if ReferDrag.active: TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                ReferDrag.cancel();
+            }
+        }
+    }
+    if ReferDrag.active && ReferDrag.hint != "": Rectangle {
+        x: root.area-x + 8px;
+        y: root.area-y + 8px;
+        width: root.area-width - 16px;
+        height: root.area-height - 16px;
+        border-width: root.over ? 2px : 1px;
+        border-color: root.over ? Theme.accent : Theme.separator;
+        border-radius: Theme.radius;
+        background: Theme.accent.with-alpha(root.over ? 0.08 : 0.03);
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(said.preferred-width + 24px, parent.width - 16px);
+            height: 32px;
+            border-radius: self.height / 2;
+            background: Theme.window;
+            said := Text {
+                x: 12px;
+                width: parent.width - 24px;
+                height: parent.height;
+                text: ReferDrag.hint;
+                color: root.over ? Theme.accent : Theme.secondary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+    if ReferDrag.active: Rectangle {
+        x: min(ReferDrag.x + 12px, root.width - self.width);
+        y: min(ReferDrag.y + 12px, root.height - self.height);
+        width: min(named.preferred-width + 20px, 260px);
+        height: 24px;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.accent;
+        background: Theme.window;
+        named := Text {
+            x: 10px;
+            width: parent.width - 20px;
+            height: parent.height;
+            text: ReferDrag.label;
+            color: Theme.text;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}

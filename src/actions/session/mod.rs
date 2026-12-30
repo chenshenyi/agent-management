@@ -104,7 +104,7 @@ pub fn rename(context: &Context, session: &Session, title: &str) -> Outcome<Sess
 /// 讓 agent 呼叫的命令列：`<data>/bin/agent-management` 是一支小腳本，帶著這個程式的 XDG 環境變數再交給目前這支執行檔
 /// （agent 的 shell 不一定繼承環境變數）。路徑沒有空白（`.app` 的路徑有），權限規則與技能裡的指令才好寫；
 /// 每次啟動都檢查並更新，app 搬了位置也跟得上
-fn command_line(context: &Context) -> Outcome<PathBuf> {
+pub fn command_line(context: &Context) -> Outcome<PathBuf> {
     let script = context.local.data().join("bin").join("agent-management");
     let exports = context
         .local

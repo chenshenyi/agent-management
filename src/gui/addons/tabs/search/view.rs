@@ -19,6 +19,7 @@ fn match_row(search: &Search, path: &str, depth: usize, found: &Match, replacing
     }
     segments.push(Segment { text: found.after.clone(), style: "muted".to_owned() });
     TabRow {
+        refer: format!("line:{key}"),
         id: format!("m:{key}"),
         text: format!("{} {}{}{}", found.line, found.before, found.found, found.after),
         depth: u32::try_from(depth).unwrap_or_default(),
@@ -36,6 +37,7 @@ pub(super) fn rows(search: &Search) -> Vec<TabRow> {
         .into_iter()
         .map(|row| match row {
             Row::Folder { path, name, depth, open } => TabRow {
+                refer: format!("folder:{path}"),
                 id: format!("d:{path}"),
                 text: name.to_owned(),
                 depth: u32::try_from(depth).unwrap_or_default(),
@@ -45,6 +47,7 @@ pub(super) fn rows(search: &Search) -> Vec<TabRow> {
                 ..TabRow::default()
             },
             Row::File { path, name, depth, open, count } => TabRow {
+                refer: format!("file:{path}"),
                 id: format!("f:{path}"),
                 text: name.to_owned(),
                 detail: count.to_string(),

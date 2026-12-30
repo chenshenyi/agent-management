@@ -71,7 +71,15 @@ fn a_repo_menu_lists_only_what_applies_with_the_common_things_first() {
     right_click(&window, card);
     assert_eq!(
         titles(&window),
-        ["New worktree…", "Open folder in ", "Copy path", "Note…", "Status…", "Clean up worktrees…"]
+        [
+            "New worktree…",
+            "Open folder in ",
+            "Copy path",
+            "Note…",
+            "Status…",
+            "Clean up worktrees…",
+            "Add to the conversation"
+        ]
     );
     // 開在指標的位置
     let list = ElementHandle::find_by_element_type_name(&window, "MenuList").next().unwrap();
@@ -104,7 +112,7 @@ fn the_keyboard_and_the_pointer_share_one_highlight() {
         (Key::DownArrow, "New worktree…"),
         (Key::DownArrow, "Open folder in "),
         (Key::UpArrow, "New worktree…"),
-        (Key::UpArrow, "Clean up worktrees…"),
+        (Key::UpArrow, "Add to the conversation"),
     ] {
         press(&window, key);
         assert_eq!(lit(&window), [expected]);
@@ -159,11 +167,11 @@ fn a_menu_taller_than_the_window_scrolls() {
     assert_inside(&window);
     press(&window, Key::UpArrow);
     let list = ElementHandle::find_by_element_type_name(&window, "MenuList").next().unwrap();
-    let bottom = items(&window, "Clean up worktrees…")[0].clone();
+    let bottom = items(&window, "Add to the conversation")[0].clone();
     let end = bottom.absolute_position().y + bottom.size().height;
     assert!(end <= list.absolute_position().y + list.size().height + 0.5, "{end} is out of sight");
     press(&window, Key::Return);
-    assert_eq!(*seen.borrow(), ["clean-worktrees dir:/shop"]);
+    assert_eq!(*seen.borrow(), ["refer dir:/shop"]);
 }
 
 /// 清單在選單開著時換了內容：動作還是給打開時的那一列

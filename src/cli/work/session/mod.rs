@@ -1,9 +1,11 @@
 //! session 的命令。
 
 mod history;
+mod start;
 mod watch;
 
 pub use history::{adopt, forget, history, remove};
+pub use start::{New, Send, new, send};
 pub use watch::{Watch, watch};
 
 use std::iter;
@@ -32,39 +34,6 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
-#[derive(Debug, Args)]
-pub struct New {
-    /// The task
-    prompt: Option<String>,
-    /// Folder, repo or worktree; the current folder when omitted
-    #[arg(long)]
-    dir: Option<PathBuf>,
-    #[arg(long, default_value = "")]
-    title: String,
-    /// Open it in a terminal right away, with the task as the first message
-    #[arg(long)]
-    terminal: bool,
-    /// Attach a file or image (repeatable)
-    #[arg(long)]
-    attach: Vec<PathBuf>,
-    /// Session it reports to with `send --to-parent`; the session that runs this command when omitted
-    #[arg(long, value_name = tr("ID"))]
-    report_to: Option<String>,
-}
-
-#[derive(Debug, Args)]
-pub struct Send {
-    /// The session and what to tell it; only the text with `--to-parent`
-    #[arg(required = true, num_args = 1..=2, value_names = [tr("ID"), tr("TEXT")])]
-    words: Vec<String>,
-    /// Send it to the session that started this one
-    #[arg(long)]
-    to_parent: bool,
-    /// Attach a file or image (repeatable)
-    #[arg(long)]
-    attach: Vec<PathBuf>,
-}
-
 fn launched(launch: Option<Launch>) -> (&'static str, Option<&'static str>) {
     match launch {
         None => ("none", None),
@@ -76,53 +45,6 @@ fn launched(launch: Option<Launch>) -> (&'static str, Option<&'static str>) {
             ("untrusted", Some(tr("This folder is not trusted in Claude Code yet, so it opens in a terminal")))
         }
     }
-}
-
-pub fn new(context: &Context, output: Output, new: New) -> Outcome {
-    let directory = folder(new.dir)?;
-    let prompt = new.prompt.unwrap_or_default();
-    if !new.terminal {
-        commands::check(&prompt)?;
-    }
-    let sender = peers::current(context)?;
-    let parent = match new.report_to {
-        Some(id) => Some(context.store.find(&id)?),
-        None => sender.clone(),
-    };
-    let created = session::create(context, &directory, &new.title, &prompt)?;
-    let (created, prompt) = peers::introduce(context, created, sender.as_ref(), parent.as_ref(), prompt)?;
-    let launch = if new.terminal {
-        Some(session::view(context, &created, &prompt, &new.attach)?)
-    } else if prompt.trim().is_empty() {
-        None
-    } else {
-        Some(session::dispatch(context, &created, &prompt, &new.attach)?)
-    };
-    let (name, note) = launched(launch);
-    let mut lines = vec![format!("{}  {}", created.short_id(), created.directory.display())];
-    lines.extend(note.map(str::to_owned));
-    output.emit(&json!({ "id": created.id, "directory": created.directory, "launch": name }), &lines);
-    Ok(())
-}
-
-pub fn send(context: &Context, output: Output, send: &Send) -> Outcome {
-    let sender = peers::current(context)?;
-    let (found, prompt) = match (send.words.as_slice(), send.to_parent) {
-        ([id, prompt], false) => (context.store.find(id)?, prompt),
-        ([prompt], true) => {
-            let own = sender.as_ref().ok_or_else(|| {
-                Problem::Refused(tr("`--to-parent` only works inside a session of this app").to_owned())
-            })?;
-            (peers::parent(context, own)?, prompt)
-        }
-        _ => {
-            return Err(Problem::Refused(tr("Give a session and a text, or `--to-parent` and only a text").to_owned()));
-        }
-    };
-    commands::check(prompt)?;
-    let text = sender.map_or_else(|| prompt.clone(), |from| peers::signed(&from, prompt, None));
-    sent(output, &found.id, session::dispatch(context, &found, &text, &send.attach)?);
-    Ok(())
 }
 
 /// 話交出去之後印的結果

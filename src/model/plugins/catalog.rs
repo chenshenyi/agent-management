@@ -72,6 +72,7 @@ pub const PLUGINS: [Plugin; 55] = [
             "src/actions/session/past/running.rs",
             "src/gui/dialogs/delete/mod.rs",
             "src/cli/work/session/mod.rs",
+            "src/cli/work/session/start.rs",
             "src/cli/work/session/watch.rs",
             "src/cli/work/session/history.rs",
             "src/actions/session/peers/mod.rs",

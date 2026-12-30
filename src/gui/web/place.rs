@@ -8,7 +8,7 @@ use std::time::Duration;
 use slint::{ComponentHandle as _, Timer};
 
 use crate::gui::Gui;
-use crate::gui::ui::{AppWindow, DialogKind, Dialogs, Menus, Pick, Web};
+use crate::gui::ui::{AppWindow, DialogKind, Dialogs, Menus, Pick, ReferDrag, Web};
 use am_webview::Frame;
 
 fn overlaps(one: Frame, other: Frame) -> bool {
@@ -42,6 +42,7 @@ fn covered(window: &AppWindow, frame: Frame) -> bool {
 /// 沒有東西要疊在 `frame` 上面，也已經排好版
 pub fn free(window: &AppWindow, frame: Frame) -> bool {
     window.global::<Dialogs<'_>>().get_kind() == DialogKind::None
+        && !window.global::<ReferDrag<'_>>().get_active()
         && !window.global::<Pick<'_>>().get_active()
         && frame.width > 0.0
         && !covered(window, frame)

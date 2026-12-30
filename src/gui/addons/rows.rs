@@ -48,6 +48,7 @@ fn same_row(old: &ExternalRow, new: &ExternalRow) -> bool {
         && old.selected == new.selected
         && old.strong == new.strong
         && old.drag == new.drag
+        && old.refer == new.refer
         && same_graph(&old.graph, &new.graph)
         && same_card(old, new)
         && same_list(&old.menu, &new.menu)
@@ -218,6 +219,7 @@ fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
             body: one.body.into(),
             more: one.more.into(),
             status: one.status.into(),
+            refer: one.refer.into(),
         })
         .collect()
 }

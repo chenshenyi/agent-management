@@ -199,7 +199,7 @@ fn keeper(program: &Path, arguments: &[&str]) -> Command {
 
 /// 隊伍裡的一個位置，由目前這個行程照顧；丟掉就放開
 #[derive(Debug)]
-pub(super) struct Turn<'run> {
+pub(in crate::actions) struct Turn<'run> {
     context: &'run Context,
     folder: PathBuf,
     _held: Held,
@@ -207,7 +207,7 @@ pub(super) struct Turn<'run> {
 
 impl<'run> Turn<'run> {
     /// 排進去，由目前這個行程照顧，輸出寫在 `log`
-    pub(super) fn enter(
+    pub(in crate::actions) fn enter(
         context: &'run Context,
         directory: &Path,
         command: &str,
@@ -240,7 +240,7 @@ impl<'run> Turn<'run> {
     }
 
     /// 帶進指令的環境變數
-    pub(super) fn code(&self) -> String {
+    pub(in crate::actions) fn code(&self) -> String {
         let name = self.folder.file_name().unwrap_or_default().to_string_lossy();
         name.split_once('-').map_or_default(|(_, code)| code.to_owned())
     }

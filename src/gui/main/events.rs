@@ -10,10 +10,10 @@ use super::super::main::conversation::{goal, quote};
 use super::super::main::marks as marks_menu;
 use super::super::settings;
 use super::super::ui::{AppWindow, Attach, DialogKind};
-use super::super::{Gui, dialogs, inspector, terminal, web};
+use super::super::{Gui, dialogs, inspector, refer as refer_menu, terminal, web};
 use crate::actions::claude::commands;
 use crate::actions::conversation::modes::{self, Change};
-use crate::actions::conversation::plan;
+use crate::actions::conversation::{plan, refer};
 use crate::actions::session::Launch;
 use crate::actions::session::approval::Verdict;
 use crate::actions::session::open;
@@ -129,7 +129,9 @@ pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
     let (title, prompt) = (title.to_owned(), prompt.to_owned());
     let parent = gui.selected.borrow().clone();
     let files = gui.attachments.borrow().clone();
-    let (starting, directory) = (terminal || !prompt.trim().is_empty(), path.clone());
+    let references = quote::references(gui);
+    let typed = terminal || !prompt.trim().is_empty() || !references.is_empty();
+    let (starting, directory) = (typed, path.clone());
     let wanted = move |context: &Context| {
         let question = starting.then(|| session::trust::before_starting(context, &directory)).flatten()?;
         Some((directory, question, String::new()))
@@ -138,14 +140,16 @@ pub fn start(gui: &Gui, title: &str, prompt: &str, terminal: bool) {
         if !terminal {
             commands::check(&prompt)?;
         }
-        let created = session::create(context, &path, &title, &prompt)?;
+        let (quoted, label) = refer::compose(context, &path, &prompt, &references)?;
+        let named = if prompt.trim().is_empty() { label.unwrap_or_default() } else { prompt };
+        let created = session::create(context, &path, &title, &named)?;
         let launch = if terminal {
-            Some(session::view(context, &created, &prompt, &files)?)
-        } else if prompt.trim().is_empty() {
+            Some(session::view(context, &created, &quoted, &files)?)
+        } else if quoted.trim().is_empty() {
             // 只建立；任務之後在 session 頁交代
             None
         } else {
-            Some(session::dispatch(context, &created, &prompt, &files)?)
+            Some(session::dispatch(context, &created, &quoted, &files)?)
         };
         Ok((created, launch))
     };
@@ -183,6 +187,7 @@ fn set_parent(gui: &Gui, index: i32) {
 
 fn send(gui: &Gui, prompt: &str) {
     let prompt = quote::with_quotes(gui, prompt);
+    let references = quote::references(gui);
     let files = gui.attachments.borrow().clone();
     let condition = goal::wanted(gui);
     let Some(id) = selected_session(gui).map(|one| one.id) else {
@@ -191,10 +196,14 @@ fn send(gui: &Gui, prompt: &str) {
     let started = dialogs::trust::with_session(
         gui,
         tr("Sending…"),
-        move |context, one| match condition {
-            Some(condition) => conversation::goal::set(context, one, &condition, &prompt, &files),
-            None if prompt.is_empty() => session::queue::resume(context, one),
-            None => session::dispatch(context, one, &prompt, &files),
+        move |context, one| {
+            // 送出當下重讀引用的內容；讀不到就整則不送，標籤與打的字都留著
+            let prompt = refer::compose(context, &one.directory, &prompt, &references)?.0;
+            match condition {
+                Some(condition) => conversation::goal::set(context, one, &condition, &prompt, &files),
+                None if prompt.is_empty() => session::queue::resume(context, one),
+                None => session::dispatch(context, one, &prompt, &files),
+            }
         },
         |done, launch| {
             done.clear_attachments();
@@ -288,6 +297,10 @@ fn export(gui: &Gui) {
 
 /// 側欄右鍵選單的動作：先選到那一列，再做跟按鈕一樣的事
 fn row_action(gui: &Gui, key: &str, name: &str) {
+    // 加到目前的對話，不換選取
+    if name == refer_menu::MENU {
+        return refer_menu::add(gui, key, &refer_menu::label_of(gui, key));
+    }
     if let Some(id) = key.strip_prefix(tree::PAGE_PREFIX) {
         return web::row_action(gui, id, name);
     }

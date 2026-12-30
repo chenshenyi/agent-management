@@ -283,7 +283,8 @@ impl Git {
         let overview = inspect::status(target).map_err(|problem| problem.to_string())?;
         let closed: BTreeSet<String> = self.saved.closed.union(&self.folders).cloned().collect();
         let mut rows = self.reviewer.rows(&self.context, &target.clone().into());
-        rows.extend(rows::changes(self, &staging::rows(&overview.changes, self.saved.tree, &closed)));
+        let listed = staging::rows(&overview.changes, self.saved.tree, &closed);
+        rows.extend(rows::changes(self, &listed, target.top.as_deref()));
         let (mut lower, comparing) = compare::rows(self, target, !overview.changes.is_empty());
         lower.extend(rows::lower(self, target)?);
         let mut notices = vec![message];

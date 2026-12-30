@@ -66,6 +66,8 @@ fn everything_the_old_search_tab_did_still_works() {
     let found = settle(&mut plugin, &directory);
     assert_eq!(ids(&found), ["f:b.txt", "m:b.txt:1", "f:src/a.rs", "m:src/a.rs:1"]);
     assert_eq!(found.lines, ["Matches: 2 · files: 2"]);
+    let referred: Vec<&str> = found.rows.iter().map(|row| row.refer.as_str()).collect();
+    assert_eq!(referred, ["file:b.txt", "line:b.txt:1", "file:src/a.rs", "line:src/a.rs:1"]);
     assert_eq!(found.corner.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["tree"]);
     assert_eq!(found.rows[0].expanded, Some(true));
     assert!(found.rows[1].segments.iter().any(|part| part.style == "match" && part.text == "Needle"));
@@ -82,6 +84,7 @@ fn everything_the_old_search_tab_did_still_works() {
     ask(&mut plugin, &directory, Some("view:tree"), None, None);
     let tree = ask(&mut plugin, &directory, None, None, None);
     assert_eq!(ids(&tree), ["d:src", "f:src/a.rs", "m:src/a.rs:1"]);
+    assert_eq!(tree.rows[0].refer, "folder:src");
     let collapsed = ask(&mut plugin, &directory, None, Some("f:src/a.rs"), None);
     assert_eq!(ids(&collapsed), ["d:src", "f:src/a.rs"]);
     assert_eq!(collapsed.rows[1].expanded, Some(false));
