@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 pub const PROTOCOL: u32 = 2;
 /// 常駐連線的版本：一個行程一直開著，一行一個請求、一行一個回答
 pub const PERSISTENT: u32 = 3;
+/// 用 `[[rules]]` 的語言定義宣告這一版，只有 `data` 級能用：讀不懂它的 App 拒絕安裝與更新，裝好的照舊
+pub const DATA_RULES: u32 = 4;
 /// 市集清單在 repo 裡的位置
 pub const MARKETPLACE_FILE: &str = ".agent-management/marketplace.json";
 /// plugin 資料夾裡的說明檔

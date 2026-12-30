@@ -108,7 +108,7 @@ impl Languages {
     /// 市集裝的排在前面（同一個副檔名以它為準）
     fn enabled(context: &Context, palette: Palette) -> Self {
         let installed = plugins::languages(context);
-        let definitions = installed.iter().filter_map(|text| Definition::parse(text).ok()).collect();
+        let definitions = installed.iter().filter_map(|text| Definition::load(text).ok()).collect();
         Self { definitions, palette }
     }
 

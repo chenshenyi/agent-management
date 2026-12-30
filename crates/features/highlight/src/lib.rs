@@ -3,6 +3,9 @@
 
 pub mod embed;
 pub mod files;
+mod rules;
+
+pub use rules::Rule;
 
 use std::collections::BTreeMap;
 
@@ -72,6 +75,10 @@ pub struct Definition {
     pub like: BTreeMap<String, String>,
     pub keywords: Vec<Word>,
     pub blocks: Vec<Delimited>,
+    /// 照順序登記的規則；跟 `keywords`、`blocks` 擇一
+    pub rules: Vec<Rule>,
+    #[serde(skip)]
+    compiled: rules::Compiled,
 }
 
 fn kind(name: &str) -> Kind {
@@ -110,21 +117,34 @@ fn check(pattern: &str) -> Result<(), String> {
 }
 
 impl Definition {
+    /// 安裝前用：[`Self::load`] 再把每條規則編譯檢查過
+    ///
     /// # Errors
     ///
     /// 不是合法的定義檔、規則太多，或某條規則不能用。
     pub fn parse(text: &str) -> Result<Self, String> {
+        let definition = Self::load(text)?;
+        rules::check_patterns(&definition)?;
+        Ok(definition)
+    }
+
+    /// 載入裝好的定義：只看格式，不編譯規則（裝很多語言時才不會卡住畫面）。
+    /// 規則到第一次用到才檢查，不能用的那個語言不上色
+    ///
+    /// # Errors
+    ///
+    /// 不是合法的定義檔、沒有副檔名、規則太多，或 `[[rules]]` 的欄位湊不起來。
+    pub fn load(text: &str) -> Result<Self, String> {
         let definition: Self = toml::from_str(text)
             .map_err(|error| trf!("Could not understand the language definition: {error}", error))?;
         if definition.extensions.is_empty() {
             return Err(tr("A language definition needs extensions").to_owned());
         }
-        if definition.keywords.len().saturating_add(definition.blocks.len()) > RULES {
+        let count = [definition.keywords.len(), definition.blocks.len(), definition.rules.len()];
+        if count.into_iter().fold(0, usize::saturating_add) > RULES {
             return Err(trf!("More than {rules} rules", rules = RULES));
         }
-        let words = definition.keywords.iter().map(|one| &one.pattern);
-        let ends = definition.blocks.iter().flat_map(|one| [&one.start, &one.end]);
-        words.chain(ends).try_for_each(|pattern| check(pattern))?;
+        rules::check_shapes(&definition)?;
         Ok(definition)
     }
 
@@ -138,17 +158,10 @@ impl Definition {
     }
 
     fn engine(&self, extension: &str) -> Option<Highlighter> {
-        if self.keywords.is_empty() && self.blocks.is_empty() {
-            return synoptic::from_extension(self.like.get(extension).map_or(extension, String::as_str), 4);
+        if rules::has_rules(self) {
+            return rules::own_engine(self, extension);
         }
-        let mut engine = Highlighter::new(4);
-        for one in &self.blocks {
-            engine.bounded(&one.kind, &one.start, &one.end, one.escapable);
-        }
-        for one in &self.keywords {
-            engine.keyword(&one.kind, &one.pattern);
-        }
-        Some(engine)
+        synoptic::from_extension(self.like.get(extension).map_or(extension, String::as_str), 4)
     }
 
     /// 每一行切成（文字, 種類）；接起來一定等於原本那一行。`lines` 裡的 tab 要先換成空白

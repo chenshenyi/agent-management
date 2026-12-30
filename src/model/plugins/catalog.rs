@@ -200,6 +200,7 @@ pub const PLUGINS: [Plugin; 55] = [
             "crates/features/highlight/src/lib.rs",
             "crates/features/highlight/src/embed.rs",
             "crates/features/highlight/src/files.rs",
+            "crates/features/highlight/src/rules.rs",
             "crates/features/markdown/src/embedded.rs",
             "src/actions/plugins/scan.rs",
             "src/cli/app/scan.rs",
