@@ -27,6 +27,7 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_git::snapshot::Uncommitted;
+use am_git::jj::checkout as jj_checkout;
 use am_git::{Worktree, snapshot};
 
 fn canonical(path: &Path) -> Outcome<PathBuf> {
@@ -120,32 +121,43 @@ pub fn snapshot(context: &Context) -> Outcome<Snapshot> {
 
 /// jj 的 repo 標出來；主要 checkout 停在 detached HEAD 時用最近的 bookmark 當分支，MR 標籤才找得到
 fn mark_jj(context: &Context, snapshot: &mut Snapshot) {
-    for (repository, worktrees) in &mut snapshot.worktrees {
-        let Some(shown) = jj::shown(context, repository) else {
-            continue;
-        };
-        if let Some(main) = worktrees.iter_mut().find(|one| one.path == *repository && one.branch.is_empty()) {
+    // 先挑出來再分給各執行緒：路徑相鄰的 jj repo 才不會全擠在同一條
+    let repositories: Vec<&PathBuf> = snapshot.worktrees.keys().filter(|one| jj_checkout(one)).collect();
+    let found: Vec<(PathBuf, jj::Shown)> =
+        parallel(&repositories, |one| jj::shown(context, one).map(|shown| ((*one).clone(), shown)))
+            .into_iter()
+            .flatten()
+            .collect();
+    for (repository, shown) in found {
+        let main = snapshot.worktrees.get_mut(&repository).into_iter().flatten();
+        if let Some(main) = main.into_iter().find(|one| one.path == repository && one.branch.is_empty()) {
             main.branch = shown.branch;
         }
-        snapshot.jj.insert(repository.clone(), shown.note);
+        snapshot.jj.insert(repository, shown.note);
     }
 }
 
-/// 同時最多跑幾個 `git`
+/// 同時最多跑幾個 `git` 或 `jj`
 const PARALLEL: usize = 8;
+
+/// 分給最多 [`PARALLEL`] 條執行緒，結果照原本的順序
+fn parallel<Input: Sync, Output: Send>(items: &[Input], each: impl Fn(&Input) -> Output + Sync) -> Vec<Output> {
+    let size = items.len().div_ceil(PARALLEL).max(1);
+    let each = &each;
+    thread::scope(|scope| {
+        // 全部起好才開始等，寫成一條 iterator 會變成一個接一個
+        let mut running = Vec::new();
+        for chunk in items.chunks(size) {
+            running.push(scope.spawn(move || chunk.iter().map(each).collect::<Vec<_>>()));
+        }
+        running.into_iter().filter_map(|one| one.join().ok()).flatten().collect()
+    })
+}
 
 type Listed = (PathBuf, Outcome<Vec<Worktree>>);
 
 fn list_all(repositories: &[PathBuf]) -> Vec<Listed> {
-    let size = repositories.len().div_ceil(PARALLEL).max(1);
-    thread::scope(|scope| {
-        // 全部起好才開始等，寫成一條 iterator 會變成一個接一個
-        let mut running = Vec::new();
-        for chunk in repositories.chunks(size) {
-            running.push(scope.spawn(move || chunk.iter().map(|one| (one.clone(), list_one(one))).collect::<Vec<_>>()));
-        }
-        running.into_iter().filter_map(|one| one.join().ok()).flatten().collect()
-    })
+    parallel(repositories, |one| (one.clone(), list_one(one)))
 }
 
 /// 沒有 linked worktree 的 repo 讀 `HEAD` 就夠了，不用起 `git`：repo 很多時掃描才不會以分鐘計
