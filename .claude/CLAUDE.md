@@ -82,6 +82,7 @@
 - 2026-12-18（Slint 1.19.1 原始碼）：`process_menubar_shortcuts` 會在派發給焦點元素之前，先比對選單列的快捷鍵，命中就執行該選單項目並吃掉按鍵。
   所以選單掛 Control+C 等快捷鍵時，程式送出的 Cmd+C 會被選單搶走，輸入框的拷貝、剪下、全選、還原、重做都不會動（只有沒掛快捷鍵的貼上能用）。
   已移除「編輯」選單（`ui/app.slint`），輸入框的拷貝、貼上等直接呼叫 TextInput 的函式（`copy()`、`paste()`…），右鍵選單也一樣。依原始碼推論，未實機測。
+  （2026-12-30：「編輯」選單改由 `gui/menus/bar` 用 `NSMenu` 建，不再是 Slint 的選單列，見下面 2026-12-30 那一條。）
 
 - 2026-12-18（claude 2.1.352）：`-p --output-format stream-json --verbose` 有 `rate_limit_event`，`rate_limit_info` 帶
   `status`、`resetsAt`（Unix 秒）、`unifiedWindows.five_hour／seven_day.utilization`。額度用完時 `status` 是 `rejected`、
@@ -209,7 +210,7 @@
 - 2026-12-30（Slint 1.19.1、macOS 27）：選單列是自己用 `NSMenu` 建的（`gui/menus/bar`）。Slint 的預設選單列每次啟用視窗都會裝回去，
   所以用 `i-slint-backend-winit` 自己建後端、`with_default_menu_bar(false)`（`gui/chrome`）。有快捷鍵的項目在 `keyDown:` 之前收走按鍵，
   編輯類的要把同一個事件交回 winit 的 view（實測送 `NSEvent`：全選、還原只做一次）。焦點在網頁元件時不轉交：它處理不了的按鍵會由 WebKit 重送到選單列，再交回去會重複。
-  網頁與終端機裡用滑鼠從「編輯」選單選的沒有實測。`NSMenu` 只能在主執行緒建，測試只到 `describe`、`status` 與 `run`。
+  網頁與終端機裡用滑鼠（或 Return）選的，合成同一個快捷鍵事件交給視窗的 `performKeyEquivalent:`，跟鍵盤走同一條路。`NSMenu` 只能在主執行緒建，測試只到 `describe`、`status` 與 `run`。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。
 

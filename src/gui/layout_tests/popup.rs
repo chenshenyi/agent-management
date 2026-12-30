@@ -238,6 +238,7 @@ fn the_model_menu_has_one_level_of_submenus() {
     press(&window, Key::DownArrow);
     press(&window, Key::RightArrow);
     assert_eq!(titles(&window).len(), 9, "four headings and five models");
+    assert_eq!(lit(&window).len(), 1, "only the row in the submenu is highlighted: {:?}", lit(&window));
     let checked: Vec<_> = entries(&window)
         .iter()
         .filter(|one| one.accessible_checked() == Some(true))

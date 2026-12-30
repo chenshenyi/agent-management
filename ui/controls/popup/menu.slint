@@ -284,7 +284,8 @@ export component PopupMenu inherits Rectangle {
             y: self.spot.y;
             limit: Menus.limit();
             entries: root.top;
-            current: root.current;
+            // 鍵盤或指標在子選單裡時只亮那一列，母項改用展開的底色
+            current: root.inside ? -1 : root.current;
             expanded: root.expanded;
             pointed(index) => {
                 root.inside = false;

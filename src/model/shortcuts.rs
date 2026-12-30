@@ -105,6 +105,7 @@ const PLACES: [Place; 8] = [
             key(menubar::CLOSE.label, msg("Close the page, web page or terminal shown, otherwise the window")),
             key(menubar::MINIMIZE.label, msg("Minimize the window")),
             key(menubar::HIDE.label, msg("Hide the app")),
+            key(menubar::HIDE_OTHERS.label, msg("Hide the other apps")),
             key(menubar::QUIT.label, msg("Quit")),
             of("jump", key(menubar::JUMP_PLACES.label, msg("Go to a folder, repo, worktree or session"))),
             of("jump", key(menubar::JUMP_FILES.label, msg("Go to a file in the selected folder"))),
@@ -120,3 +121,23 @@ const PLACES: [Place; 8] = [
         ],
     },
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::PLACES;
+    use crate::model::menubar::{Entry, MENUS};
+
+    #[test]
+    fn every_shortcut_of_the_menu_bar_is_listed() {
+        let listed: Vec<_> =
+            PLACES.iter().flat_map(|place| place.shortcuts).flat_map(|one| one.keys.source().split(", ")).collect();
+        let entries = MENUS.iter().flat_map(|menu| menu.entries);
+        for entry in entries {
+            if let Entry::Item(command) = entry
+                && let Some(key) = command.key()
+            {
+                assert!(listed.contains(&key.label), "{} is missing from the list", key.label);
+            }
+        }
+    }
+}

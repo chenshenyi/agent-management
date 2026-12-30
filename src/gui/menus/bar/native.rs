@@ -3,19 +3,19 @@
 //! 有快捷鍵的項目會在按鍵送到焦點之前被 `NSMenu` 收走，所以「編輯」的幾項要轉回去：
 //! 焦點在畫面的輸入框時把同一個按鍵事件交給它的 view，原本的處理照舊、只做一次。
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ptr;
 use std::rc::{Rc, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
 use objc2::runtime::{NSObject, Sel};
 use objc2::{ClassType, DeclaredClass, declare_class, msg_send_id, mutability, sel};
 use objc2_app_kit::{
-    NSApplication, NSControlStateValueOff, NSControlStateValueOn, NSEventModifierFlags, NSEventType, NSMenu,
-    NSMenuItem, NSView,
+    NSApplication, NSControlStateValueOff, NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSMenu,
+    NSMenuItem, NSView, NSWindow,
 };
-use objc2_foundation::{MainThreadMarker, NSString};
+use objc2_foundation::{CGPoint, MainThreadMarker, NSString};
 use slint::platform::{Key as SlintKey, WindowEvent};
 use slint::winit_030::WinitWindowAccessor as _;
 use slint::winit_030::winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
@@ -303,7 +303,6 @@ fn editing(command: Command) -> Option<(Sel, &'static str, bool)> {
         Command::Copy => (sel!(copy:), "c", false),
         Command::Paste => (sel!(paste:), "v", false),
         Command::SelectAll => (sel!(selectAll:), "a", false),
-        Command::Find => (sel!(performFindPanelAction:), "f", false),
         _ => return None,
     })
 }
@@ -315,7 +314,7 @@ fn chosen(item: &NSMenuItem) {
     if let Action::Command(command) = action
         && let Some(edit) = editing(command)
     {
-        return forward(thread, &window, command, edit);
+        return forward(thread, &window, edit);
     }
     // 等 AppKit 的呼叫結束再做：裡面可能開系統面板或重建選單
     Timer::single_shot(Duration::ZERO, move || {
@@ -328,19 +327,77 @@ fn chosen(item: &NSMenuItem) {
 }
 
 #[expect(unsafe_code, reason = "送出系統的關閉視窗動作")]
-fn close(window: &objc2_app_kit::NSWindow) {
+fn close(window: &NSWindow) {
     // SAFETY: 在主執行緒上；跟按紅色按鈕一樣，會先問 `gui/chrome/quit.rs`
     unsafe { window.performClose(None) }
 }
 
+/// 這個事件是不是那個快捷鍵。用鍵盤在選單裡按 Return 選的也是按鍵事件，不能原樣交給焦點
+#[expect(unsafe_code, reason = "讀按鍵事件的欄位")]
+fn is_shortcut(event: &NSEvent, letter: &str) -> bool {
+    // SAFETY: 按鍵事件才讀按鍵的欄位，沒有副作用
+    unsafe {
+        event.r#type() == NSEventType::KeyDown
+            && event.modifierFlags().contains(NSEventModifierFlags::NSEventModifierFlagCommand)
+            && [event.characters(), event.charactersIgnoringModifiers()]
+                .into_iter()
+                .flatten()
+                .any(|typed| typed.to_string().eq_ignore_ascii_case(letter))
+    }
+}
+
+/// 做一個快捷鍵的按鍵事件。網頁與終端機收到它跟鍵盤按的一樣
+#[expect(unsafe_code, reason = "建立按鍵事件")]
+fn key_event(window: &NSWindow, letter: &str, shift: bool) -> Option<Retained<NSEvent>> {
+    // 網頁依實體鍵位認按鍵
+    let code = match letter {
+        "a" => 0,
+        "z" => 6,
+        "x" => 7,
+        "c" => 8,
+        _ => 9,
+    };
+    let mut flags = NSEventModifierFlags::NSEventModifierFlagCommand;
+    if shift {
+        flags |= NSEventModifierFlags::NSEventModifierFlagShift;
+    }
+    let text = NSString::from_str(letter);
+    // SAFETY: 參數照 AppKit 的定義；沒有繪圖環境
+    unsafe {
+        NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            NSEventType::KeyDown,
+            CGPoint::new(0.0, 0.0),
+            flags,
+            0.0,
+            window.windowNumber(),
+            None,
+            &text,
+            &text,
+            false,
+            code,
+        )
+    }
+}
+
+/// 網頁不處理的按鍵會由 `WebKit` 重送到選單列，短時間內的第二次不再轉回去，才不會繞圈
+fn just_sent(selector: Sel) -> bool {
+    thread_local! {
+        static SENT: Cell<Option<(Sel, Instant)>> = const { Cell::new(None) };
+    }
+    let now = Instant::now();
+    let repeated =
+        SENT.get().is_some_and(|(last, at)| last == selector && now.duration_since(at) < Duration::from_millis(300));
+    SENT.set(Some((selector, now)));
+    repeated
+}
+
 /// 把編輯類的動作交給現在有焦點的東西
 #[expect(unsafe_code, reason = "讀目前的事件與焦點，把事件或標準動作交給它")]
-fn forward(thread: MainThreadMarker, window: &AppWindow, command: Command, edit: (Sel, &str, bool)) {
+fn forward(thread: MainThreadMarker, window: &AppWindow, edit: (Sel, &str, bool)) {
     let (selector, letter, shift) = edit;
     let app = NSApplication::sharedApplication(thread);
     let view = host(window);
-    // SAFETY: 選到項目時 AppKit 正在處理的事件
-    let event = app.currentEvent().filter(|event| unsafe { event.r#type() } == NSEventType::KeyDown);
+    let event = app.currentEvent().filter(|event| is_shortcut(event, letter));
     if outside(thread, view.as_deref()) {
         // SAFETY: 標準的編輯動作，沒有人能做時什麼都不發生
         unsafe { app.sendAction_to_from(selector, None, None) };
@@ -349,7 +406,10 @@ fn forward(thread: MainThreadMarker, window: &AppWindow, command: Command, edit:
     let Some(view) = view else {
         return;
     };
-    let Some(focused) = view.window().and_then(|native| native.firstResponder()) else {
+    let Some(native) = view.window() else {
+        return;
+    };
+    let Some(focused) = native.firstResponder() else {
         return;
     };
     if ptr::addr_eq(focused.as_ref(), view.as_ref()) {
@@ -360,19 +420,13 @@ fn forward(thread: MainThreadMarker, window: &AppWindow, command: Command, edit:
         }
         return;
     }
-    // 焦點在網頁或終端機：按鍵的話它已經先處理過（處理不了才輪到選單列），這裡只管用滑鼠選的
-    if event.is_some() {
+    // 焦點在網頁或終端機：按鍵的話它已經先處理過（處理不了才輪到選單列），這裡只管用滑鼠或 Return 選的
+    if event.is_some() || just_sent(selector) {
         return;
     }
-    if matches!(command, Command::Undo | Command::Redo) {
-        // SAFETY: 讀網頁元件的復原紀錄，沒有東西可以復原時什麼都不做
-        if let Some(manager) = unsafe { focused.undoManager() } {
-            // SAFETY: 在主執行緒上
-            unsafe { if command == Command::Redo { manager.redo() } else { manager.undo() } };
-        }
-    } else {
-        // SAFETY: 標準的編輯動作，從焦點往上找誰會做
-        unsafe { app.sendAction_to_from(selector, None, None) };
+    if let Some(key) = key_event(&native, letter, shift) {
+        // SAFETY: 在主執行緒上，跟鍵盤按下時走同一條路
+        unsafe { native.performKeyEquivalent(&key) };
     }
 }
 

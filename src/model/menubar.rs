@@ -1,7 +1,7 @@
 //! 螢幕頂端選單列的內容：有哪些選單、哪些項目、快捷鍵。視窗照這份建 `NSMenu`，快捷鍵清單也用同一份按鍵。
 //! 右側欄的分頁是執行時才知道的，在 `Entry::Tabs` 的位置填入。
 
-use am_core::locale::{Msg, msg};
+use am_core::locale::{Msg, msg, msg_in};
 
 /// 一組快捷鍵，一律含 Cmd
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,7 +112,7 @@ impl Command {
             // 展開著時換成「Collapse …」
             Self::LeftSidebar => msg("Expand left sidebar"),
             Self::RightSidebar => msg("Expand right sidebar"),
-            Self::Waiting => msg("Waiting"),
+            Self::Waiting => msg("Waiting for you"),
             Self::Usage => msg("Usage"),
             Self::JumpPlaces => msg("Jump to…"),
             Self::JumpFiles => msg("Go to file…"),
@@ -258,7 +258,10 @@ pub const MENUS: [Menu; 7] = [
             I(C::JumpChats),
         ],
     ),
-    plain(msg("Session"), &[I(C::ViewInTerminal), I(C::Stop), S, I(C::Rename), I(C::Mute), I(C::Branch), I(C::Export)]),
+    plain(
+        msg_in("menu bar", "Session"),
+        &[I(C::ViewInTerminal), I(C::Stop), S, I(C::Rename), I(C::Mute), I(C::Branch), I(C::Export)],
+    ),
     Menu { title: msg("Window"), role: Role::Window, entries: &[I(C::Minimize), I(C::Zoom), S, I(C::BringAllToFront)] },
     Menu { title: msg("Help"), role: Role::Help, entries: &[I(C::Documentation), I(C::Shortcuts), I(C::ReportIssue)] },
 ];
