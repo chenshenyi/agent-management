@@ -131,7 +131,7 @@ fn start(window: &AppWindow, gui: &Rc<Gui>, problem: Option<Problem>) {
 }
 
 /// 原本內建的書籤搬到市集了，更新後問一次
-fn offer_bookmarks(window: &AppWindow, gui: &Gui) {
+pub(super) fn offer_bookmarks(window: &AppWindow, gui: &Gui) {
     let offer = plugins::offer(&gui.context.borrow());
     match offer {
         Ok(Some(plugins::Offer::Install)) => settings::offer_bookmarks(gui, window),

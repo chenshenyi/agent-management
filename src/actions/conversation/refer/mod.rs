@@ -287,6 +287,9 @@ pub fn parse_all(context: &Context, given: &[String]) -> Outcome<Vec<Reference>>
     let added = plugins::refer_kinds(context);
     let parse = |text: &String| {
         Reference::declared(text, &added).ok_or_else(|| {
+            if text.starts_with("bookmark:") {
+                return Problem::Refused(plugins::moved_hint().to_owned());
+            }
             let own = Kind::ALL.into_iter().map(|one| one.name().to_owned());
             let kinds: Vec<String> = own.chain(added.iter().cloned()).collect();
             let kinds = kinds.join(", ");

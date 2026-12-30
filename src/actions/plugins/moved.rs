@@ -74,6 +74,23 @@ pub fn offer(context: &Context) -> Outcome<Option<Offer>> {
     Ok(Some(if added { Offer::Install } else { Offer::AddMarketplace }))
 }
 
+/// 問了卻開不了安裝預覽（離線、市集裡還沒有）：下次再問
+///
+/// # Errors
+///
+/// 刪不掉記著問過沒的檔案。
+pub fn offer_again(context: &Context) -> Outcome {
+    let file = context.local.state().join(OFFERED);
+    fs::remove_file(&file).map_err(|error| Problem::io(tr("write"), &file, &error))
+}
+
+/// 命令列與引用用到還沒裝的書籤時說的話
+pub fn moved_hint() -> &'static str {
+    tr(
+        "Bookmarks is now an extension, and your bookmarks are kept. Install it with `agent-management extension install bookmarks@am-plugins`",
+    )
+}
+
 /// 書籤搬到市集：裝上時把 App 記的那一份複製過去；舊檔留著，舊版 App 還在用。
 /// extension 已經有自己的檔案（就算是空的）就不動。
 ///

@@ -124,7 +124,7 @@ pub fn command(context: &Context, mut output: Output, given: Vec<String>) -> Out
     let name = args.first().cloned().unwrap_or_default();
     let provider = plugins::declaring(context, |one| one.commands.contains(&name)).ok_or_else(|| {
         Problem::Refused(if name == "bookmark" {
-            tr("Bookmarks is now an extension, and your bookmarks are kept. Install it with `agent-management extension install bookmarks@am-plugins`").to_owned()
+            plugins::moved_hint().to_owned()
         } else {
             trf!("No command {name}: not built in, and no installed extension adds it (see --help)", name)
         })
