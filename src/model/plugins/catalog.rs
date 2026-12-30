@@ -124,7 +124,7 @@ pub const PLUGINS: [Plugin; 55] = [
         msg("Past conversations"),
         msg("List the conversations Claude Code had in this folder; resume them or move them to the Trash"),
         &[fixed("claude"), msg("Main area")],
-        &["src/actions/session/past/mod.rs", "src/gui/inspector/past.rs", "ui/pages/list/past.slint"],
+        &["src/actions/session/past/mod.rs", "src/gui/inspector/past.rs"],
     ),
     plugin(
         "completion",
