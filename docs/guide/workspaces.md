@@ -150,6 +150,7 @@ agent-management tree --only status:merged
 | 合併 | `jj new @- <bookmark>` |
 | 收回最後一個 commit | `jj squash --from @- --into @` |
 | 做一個相反的 commit | `jj revert -r <commit> -B @` |
+| [Restack](review.md#git)（把分支接到父分支最新的 commit） | `jj rebase -b @ --onto <父分支>` |
 | 推送、拉取 | `jj git push`、`jj git fetch` 再 `jj rebase -b @ --onto <bookmark>@origin` |
 
 暫存、捨棄改動、收起來（stash）、改動快照與還原、抓取照常可用。注意：

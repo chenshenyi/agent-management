@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use super::{compare, containing, refuse_busy};
+use super::{compare, containing, jj, refuse_busy};
 use crate::actions::Context;
 use crate::actions::session::past;
 use crate::model::session::Session;
@@ -122,6 +122,7 @@ fn blocked(context: &Context, top: &Path, parent: &str, plan: &Plan, forecast: &
 /// 有停在一半的 git 操作、沒有切在分支上、自己就是父分支或沒有父分支（`Refused`），或 git 失敗。
 pub fn preview(context: &Context, top: &Path) -> Outcome<Preview> {
     rewrite::idle(top)?;
+    jj::refuse(top, "jj rebase -b @ --onto <parent>")?;
     let against = compare::against(context, top, None)?.ok_or_else(compare::nothing)?;
     let refused = |reason: &str| Err(Problem::Refused(reason.to_owned()));
     if against.branch.is_empty() {

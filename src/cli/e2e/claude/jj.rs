@@ -67,7 +67,7 @@ fn a_jj_repo_shows_its_bookmark_and_refuses_what_would_tangle_it() {
 
     fs::write(work.join("a.txt"), "b").unwrap();
     git(&work, &["add", "a.txt"]);
-    let refusals: [(&[&str], &str); 8] = [
+    let refusals: [(&[&str], &str); 9] = [
         (&["git", "commit", "-m", "x"], "jj commit"),
         (&["git", "commit", "-m", "x", "--amend"], "jj squash"),
         (&["git", "branch", "switch", "topic"], "jj new topic"),
@@ -76,6 +76,7 @@ fn a_jj_repo_shows_its_bookmark_and_refuses_what_would_tangle_it() {
         (&["git", "revert", "HEAD"], "jj revert"),
         (&["git", "push"], "jj git push"),
         (&["git", "pull"], "jj git fetch"),
+        (&["git", "restack"], "jj rebase -b @"),
     ];
     let before = Command::new("git").arg("-C").arg(&work).args(["rev-parse", "HEAD"]).output().unwrap().stdout;
     for (arguments, instead) in refusals {
