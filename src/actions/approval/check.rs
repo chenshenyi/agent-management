@@ -21,6 +21,8 @@ const BODY_LIMIT: usize = 60_000;
 const OPTION_COUNT: usize = 20;
 /// 一張卡片最多幾個子項目或小題
 const PART_COUNT: usize = 30;
+/// 指令按鈕上最多幾個字
+const NAME_LENGTH: usize = 30;
 
 /// Jira 的專案代號：大寫字母開頭，後面是大寫字母、數字與底線
 fn is_project(text: &str) -> bool {
@@ -148,6 +150,9 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
         parts: if name == QUESTION || is_acceptance(name) { content.parts } else { Vec::new() },
         options: if is_question(name) { content.options } else { Vec::new() },
         links: if stays_here(name) { content.links } else { Vec::new() },
+        run: content.run,
+        run_name: content.run_name,
+        run_timeout: content.run_timeout,
     }
 }
 
@@ -233,6 +238,29 @@ fn check_parts(name: &str, content: &mut Content) -> Outcome {
     Ok(())
 }
 
+/// 指令只有驗收能掛
+fn check_run(name: &str, content: &mut Content) -> Outcome {
+    content.run = content.run.trim().to_owned();
+    content.run_name = content.run_name.trim().to_owned();
+    let given = !content.run.is_empty() || !content.run_name.is_empty() || content.run_timeout.is_some();
+    if !given {
+        return Ok(());
+    }
+    if !is_acceptance(name) {
+        return refused(tr("Only acceptance cards can have a command (--run)"));
+    }
+    if content.run.is_empty() {
+        return refused(tr("There is nothing to run yet"));
+    }
+    if content.run_name.lines().count() > 1 || content.run_name.chars().count() > NAME_LENGTH {
+        return refused(trf!(
+            "The name of the button is one line of at most {count} characters (--run-name)",
+            count = NAME_LENGTH
+        ));
+    }
+    Ok(())
+}
+
 pub fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Content> {
     let Some((service, wanted)) = kind::find(name) else {
         return refused(trf!("No category “{name}”; see all of them with `approval kinds`", name));
@@ -244,6 +272,7 @@ pub fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Co
         *text = text.trim().to_owned();
     }
     check_text(name, &content)?;
+    check_run(name, &mut content)?;
     content.images = checked_images(name, &content.images)?;
     if matches!(service.id, "github" | "gitlab" | "git") && am_git::toplevel(directory).is_none() {
         return refused(trf!("{directory} is not in a git repo", directory = directory.display()));

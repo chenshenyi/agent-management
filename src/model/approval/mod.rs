@@ -21,7 +21,7 @@ use part::{Part, Pause};
 use reply::{Link, Reply};
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 8;
+const VERSION: u32 = 9;
 /// 處理過的最多留幾個，舊的先丟。每天幾十張提問時也留得住一個月
 const KEPT: usize = 2000;
 /// 送出最久花多久（秒）；超過還沒有結果代表送的那個行程已經不在了
@@ -192,6 +192,13 @@ pub struct Content {
     pub parts: Vec<Part>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<Link>,
+    /// 驗收卡片上使用者可以按來跑的指令、按鈕上的字（空的用預設）與最多跑幾秒。提出之後不能改
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub run: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub run_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_timeout: Option<u64>,
 }
 
 impl Content {
@@ -444,6 +451,8 @@ mod tests {
         assert_eq!((content.whole(), content.verdict), ("b".to_owned(), None));
         // 版本 2 之前沒有附圖
         assert_eq!(content.images, Vec::<String>::new());
+        // 版本 9 之前沒有指令
+        assert_eq!(content.run, "");
         let line = |start, removed| Inline {
             path: "a.rs".to_owned(),
             line: 9,

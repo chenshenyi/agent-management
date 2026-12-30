@@ -6,6 +6,7 @@ use crate::actions::approval;
 use crate::model::approval::part::Via;
 use crate::model::approval::reply::{CHECKLIST, Reply, is_question};
 use crate::model::approval::{Item, State};
+use crate::model::background::{self, End};
 use crate::system::clock;
 use am_core::locale::tr;
 use am_core::trf;
@@ -40,6 +41,44 @@ pub(super) struct Extras {
     pub orphaned: bool,
     /// 還不能核可的原因
     pub blocked: Option<String>,
+    pub command: Runner,
+}
+
+/// 卡片上的指令現在能怎樣
+#[derive(Default)]
+pub(super) enum Runner {
+    /// 佇列被移除時不能跑，不畫按鈕；跑過的結果照樣看得到
+    #[default]
+    Unavailable,
+    Ready,
+    /// 最近一次跑得怎麼樣；第二個是還能不能按
+    Ran(Ran, bool),
+}
+
+impl Runner {
+    const fn last(&self) -> Option<&Ran> {
+        match self {
+            Self::Ran(ran, _) => Some(ran),
+            Self::Unavailable | Self::Ready => None,
+        }
+    }
+
+    const fn offered(&self) -> bool {
+        match self {
+            Self::Unavailable => false,
+            Self::Ready => true,
+            Self::Ran(_, available) => *available,
+        }
+    }
+}
+
+/// 指令最近一次執行
+pub(super) struct Ran {
+    pub state: background::State,
+    /// `Failed (exit code 1) · 0:05`
+    pub label: String,
+    /// 沒成功時輸出的最後幾行
+    pub output: Vec<String>,
 }
 
 /// 收著時的內容，與「看全文」上的字（放得下就沒有）
@@ -143,6 +182,39 @@ fn decisions(item: &Item, blocked: bool) -> Vec<Action> {
     vec![Action::new("approve", title).checked(true).disabled(blocked), Action::new("reject", back)]
 }
 
+/// 指令那一段：標示在卡片的細節裡，完整寫出
+fn command(item: &Item) -> String {
+    let content = &item.content;
+    if content.run.is_empty() {
+        return String::new();
+    }
+    trf!("“{name}” runs: {command}", name = button(item), command = content.run)
+}
+
+fn button(item: &Item) -> String {
+    let name = &item.content.run_name;
+    if name.is_empty() { tr("Run").to_owned() } else { name.clone() }
+}
+
+/// 指令跑得怎麼樣，接在卡片的狀態後面
+fn ran(extras: &Extras) -> String {
+    let Some(run) = extras.command.last() else { return String::new() };
+    let mut lines = vec![trf!("Command: {command}", command = run.label)];
+    lines.extend(run.output.iter().cloned());
+    lines.join("\n")
+}
+
+/// 卡片的顏色；還沒下結論的跟著指令的結果
+fn shade(item: &Item, extras: &Extras) -> &'static str {
+    let run = extras.command.last().filter(|_| item.state == State::Pending).map(|one| one.state);
+    match run {
+        Some(background::State::Waiting | background::State::Running) => "accent",
+        Some(background::State::Ended(End::Exit(0))) => "success",
+        Some(background::State::Ended(End::Exit(_) | End::TimedOut)) => "danger",
+        Some(background::State::Ended(End::Stopped) | background::State::Interrupted) | None => tone(item.state),
+    }
+}
+
 /// 「⋯」與右鍵選單
 fn menu(item: &Item) -> Vec<Action> {
     let mut found = Vec::new();
@@ -176,6 +248,19 @@ fn comment(item: &Item, draft: &Reply) -> Field {
     Field::text(&format!("{COMMENT}{}", item.id), hint, &draft.comment)
 }
 
+/// 不是下結論的按鈕：指令、連結與在裝置上打開
+fn aside(item: &Item, extras: &Extras) -> Vec<Action> {
+    let mut found: Vec<Action> = Vec::new();
+    if extras.command.offered() && !item.content.run.is_empty() && item.state.waiting() {
+        let busy = extras.command.last().is_some_and(|one| one.state.active());
+        found.push(Action::new("run", button(item)).disabled(busy));
+    }
+    let links = (1..).zip(&item.content.links);
+    found.extend(links.map(|(number, link)| Action::new(format!("{LINK}{number}"), &link.label)));
+    found.extend(extras.device.then(|| Action::new("device", tr("Open on the device"))));
+    found
+}
+
 pub(super) fn card(item: &Item, expanded: bool, depth: u32, extras: &Extras) -> TabRow {
     if extras.folded {
         return TabRow {
@@ -201,11 +286,6 @@ pub(super) fn card(item: &Item, expanded: bool, depth: u32, extras: &Extras) -> 
     if !item.url.is_empty() {
         buttons.push(Action::new("open", tr("View on the web")));
     }
-    let mut aside: Vec<Action> = (1..)
-        .zip(&item.content.links)
-        .map(|(number, link)| Action::new(format!("{LINK}{number}"), &link.label))
-        .collect();
-    aside.extend(extras.device.then(|| Action::new("device", tr("Open on the device"))));
     TabRow {
         id: item.id.clone(),
         text: item.content.title.clone(),
@@ -217,22 +297,26 @@ pub(super) fn card(item: &Item, expanded: bool, depth: u32, extras: &Extras) -> 
         field: answered_here.then(|| comment(item, &extras.draft)),
         images: extras.images.iter().map(|one| one.display().to_string()).collect(),
         label: approval::label(&item.kind),
-        meta: approval::facts(item),
+        meta: [approval::facts(item), command(item)]
+            .into_iter()
+            .filter(|one| !one.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n"),
         body,
         more,
         status: extras
             .blocked
             .clone()
             .into_iter()
-            .chain([status(item)])
+            .chain([status(item), ran(extras)])
             .filter(|one| !one.is_empty())
             .collect::<Vec<_>>()
             .join("\n"),
-        spin: item.state == State::Sending,
-        tone: tone(item.state).to_owned(),
+        spin: item.state == State::Sending || extras.command.last().is_some_and(|one| one.state.active()),
+        tone: shade(item, extras).to_owned(),
         buttons,
         // 跟決定用的按鈕同一列放不下
-        aside,
+        aside: aside(item, extras),
         menu: menu(item),
         ..TabRow::default()
     }

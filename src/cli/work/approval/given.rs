@@ -4,6 +4,7 @@ use std::env;
 use std::fs;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use clap::Args;
 
@@ -13,6 +14,7 @@ use crate::cli::folder;
 use crate::model::approval::part::Part;
 use crate::model::approval::reply::{CHECKLIST, Link};
 use crate::model::approval::{Content, Item, Verdict, kind};
+use crate::model::quick::schedule::parse_duration;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -91,6 +93,15 @@ pub struct Given {
     /// Item that this one replaces; refused, with the answer, when it was already handled
     #[arg(long)]
     replaces: Option<String>,
+    /// Command on an `acceptance:*` card; it runs only when the user presses its button, in this folder and through the heavy queue
+    #[arg(long, value_name = tr("COMMAND"))]
+    run: Option<String>,
+    /// Text on that button
+    #[arg(long, value_name = tr("TEXT"), requires = "run")]
+    run_name: Option<String>,
+    /// How long the command may run (`90s`, `30m`, `2h`); 30 minutes when omitted
+    #[arg(long, value_name = tr("DURATION"), value_parser = parse_duration, requires = "run")]
+    run_timeout: Option<Duration>,
     /// The current folder when omitted
     #[arg(long)]
     dir: Option<PathBuf>,
@@ -170,6 +181,9 @@ pub(super) fn add(context: &Context, given: Given) -> Outcome<Item> {
         recommend: given.recommend,
         links: given.link.iter().map(|one| Link::parse(one)).collect(),
         images: given.attach.iter().map(|one| one.to_string_lossy().into_owned()).collect(),
+        run: given.run.unwrap_or_default(),
+        run_name: given.run_name.unwrap_or_default(),
+        run_timeout: given.run_timeout.map(|one| one.as_secs()),
         ..Content::default()
     };
     let session = env::var(SESSION_ENV).ok();

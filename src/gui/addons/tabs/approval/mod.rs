@@ -13,21 +13,27 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
+use jiff::Timestamp;
+
 use crate::actions::worktree::device::{self, card_platform};
-use crate::actions::{Context, approval, inspect};
+use crate::actions::{Context, approval, background, heavy, inspect};
 use crate::gui::addons::tabs::directory;
 use crate::gui::addons::tabs::tree::{Place, Tree};
 use crate::model::approval::part::{Checked, Via};
 use crate::model::approval::reply::{Reply, stays_here};
 use crate::model::approval::{Content, Item, kind};
+use crate::model::background::{End, State};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 use am_plugin::{Action, Confirm, Method, Plugin, Query, Response, TabRow};
-use card::Extras;
+use card::{Extras, Ran, Runner};
 use filter::{Filter, View};
 use form::Form;
 use ready::Ready;
+
+/// 指令失敗時卡片上顯示輸出的最後幾行
+const RUN_LINES: usize = 6;
 
 pub struct Approvals {
     context: Context,
@@ -260,6 +266,7 @@ impl Approvals {
             Some("submit-form") => message = self.submit()?,
             Some("open") => inspect::open_url(&approval::get(&self.context, item)?.url)?,
             Some("device") => self.open_device(item),
+            Some("run") => drop(approval::run(&self.context, item)?),
             Some("remove") => approval::remove(&self.context, item)?,
             Some("clear") => {
                 message = trn!(
@@ -335,6 +342,7 @@ impl Approvals {
                 draft: self.draft(item, orphaned),
                 blocked: self.ready.blocked(&self.context, item),
                 orphaned,
+                command: self.command(item),
             };
             let mut found = vec![card::card(item, self.expanded.contains(&item.id), depth, &extras)];
             if !extras.folded {
@@ -342,6 +350,17 @@ impl Approvals {
             }
             found
         })
+    }
+
+    /// 卡片上指令現在的樣子
+    fn command(&self, item: &Item) -> Runner {
+        let available = self.context.enabled(heavy::PLUGIN);
+        let Some(run) = approval::last_run(&self.context, item) else {
+            return if available { Runner::Ready } else { Runner::Unavailable };
+        };
+        let failed = matches!(run.state, State::Ended(end) if !end.succeeded() && end != End::Stopped);
+        let output = if failed { background::tail(&run.log, RUN_LINES) } else { Vec::new() };
+        Runner::Ran(Ran { state: run.state, label: run.label(Timestamp::now().as_second()), output }, available)
     }
 
     fn show(&self, directory: &Path, session: Option<&str>, message: String) -> Outcome<Response> {
@@ -368,6 +387,9 @@ impl Approvals {
             let mut found = self.opening.lock().unwrap_or_else(PoisonError::into_inner);
             (found.0, mem::take(&mut found.1))
         };
+        // 指令還在跑的要接著重讀
+        let running =
+            shown.iter().filter_map(|one| approval::last_run(&self.context, one)).any(|one| one.state.active());
         let mut footer = Vec::new();
         if self.context.enabled(approval::ACCEPTANCE) {
             footer.push(Action::new("queue", tr("Queue a real-device test…")));
@@ -378,7 +400,7 @@ impl Approvals {
             rows: self.rows(directory, session, &shown),
             lines: vec![line],
             footer,
-            pending: self.sending.load(Ordering::Acquire) > 0 || opening > 0 || self.ready.asking(),
+            pending: self.sending.load(Ordering::Acquire) > 0 || opening > 0 || running || self.ready.asking(),
             message: if failed.is_empty() { message } else { failed },
             ..Response::default()
         })

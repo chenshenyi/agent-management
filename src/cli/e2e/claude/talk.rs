@@ -58,7 +58,7 @@ fn text(value: &Value, key: &str) -> String {
 }
 
 /// 測試用的 repo 與一個 session
-fn prepare(root: &Path) -> String {
+pub fn prepare(root: &Path) -> String {
     let work = root.join("work");
     fs::create_dir_all(&work).unwrap();
     fs::write(work.join("a.txt"), "a").unwrap();

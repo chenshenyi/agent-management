@@ -1,5 +1,6 @@
 //! 用假的 claude 測的：對話的進階操作，與 Claude Code 本身的管理。
 
+mod card;
 mod manage;
 mod peers;
 mod talk;

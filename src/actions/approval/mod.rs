@@ -4,6 +4,7 @@ mod acceptance;
 mod check;
 mod parts;
 mod reply;
+mod run;
 mod send;
 
 use std::fs;
@@ -27,6 +28,8 @@ use am_core::{trf, trn};
 use check::{check_need, check_text, checked};
 pub use parts::{ask, check, pause, resume};
 pub use reply::{answer, orphaned, result};
+pub(super) use run::ran;
+pub use run::{card_of, last_run, run};
 pub use send::{blocked, requires};
 
 fn refused<T>(reason: impl Into<String>) -> Outcome<T> {
@@ -386,6 +389,7 @@ pub fn remove(context: &Context, id: &str) -> Outcome {
         all.items.retain(|one| one.id != found.id);
         Ok(())
     })?;
+    run::forget(context, &found.id)?;
     // 沒送出去的 review：裡面的意見變回還沒送
     if unsent { remark::reopen(context, &found.id) } else { Ok(()) }
 }
@@ -393,14 +397,17 @@ pub fn remove(context: &Context, id: &str) -> Outcome {
 /// 拿掉 `directory` 看得到的已處理項目，回傳幾個
 pub fn clear(context: &Context, directory: &Path) -> Outcome<usize> {
     let directory = key(directory)?;
-    let mut count = 0;
+    let mut gone = Vec::new();
     context.approvals.update(|all| {
-        let before = all.items.len();
-        all.items.retain(|one| !(one.state.handled() && one.shown_in(&directory)));
-        count = before.saturating_sub(all.items.len());
+        let cleared = |one: &Item| one.state.handled() && one.shown_in(&directory);
+        gone = all.items.iter().filter(|one| cleared(one)).map(|one| one.id.clone()).collect();
+        all.items.retain(|one| !cleared(one));
         Ok(())
     })?;
-    Ok(count)
+    for id in &gone {
+        run::forget(context, id)?;
+    }
+    Ok(gone.len())
 }
 
 #[cfg(test)]

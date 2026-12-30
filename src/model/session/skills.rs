@@ -69,6 +69,7 @@ An acceptance request becomes a card on the Approvals tab in Agent Management. T
 - On a real device (the user's own phone): `{CLI} approval add acceptance:real-device --title 'title' --body 'what to try and what to expect' --target 'how to open it on the phone'`. The card records the folder you run it in
 - Several things to try with one build: repeat `--check 'title::how to test it'` (`title::@file` reads a file). Each gets its own result: passed, did not pass or not tested
 - Pages the user should look at, such as the MR or a test build: `--link 'text=https://…'` (repeatable)
+- When trying it needs a command first, such as a build or preparing data: `--run '<command>' [--run-name 'button text']` puts a button on the card. It runs only when the user presses it, in this folder, through the heavy queue, for at most 30 minutes (`--run-timeout 1h`). Use a command that ends by itself, never a server or a watcher. If it fails you get the end of its output as a message
 - See what was asked: `{CLI} approval list --kind acceptance` (add `--all` to include handled ones), `{CLI} approval show <id>`
 
 ## Rules

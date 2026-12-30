@@ -6,11 +6,12 @@ use std::env;
 use std::path::PathBuf;
 
 use clap::Subcommand;
+use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use crate::actions;
 use crate::actions::session::SESSION_ENV;
-use crate::actions::{Context, approval, inspect};
+use crate::actions::{Context, approval, background, inspect};
 use crate::cli::folder;
 use crate::cli::output::Output;
 use crate::model::approval::kind::{SERVICES, covers};
@@ -21,6 +22,9 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 pub use given::{Given, body};
+
+/// JSON 帶上的指令輸出行數
+const RUN_LINES: usize = 20;
 
 #[derive(Debug, Subcommand)]
 pub enum Approval {
@@ -62,6 +66,8 @@ pub enum Approval {
         #[arg(long, value_enum)]
         via: Option<Via>,
     },
+    /// Run the command on an acceptance card, without waiting for it (agents cannot use this)
+    Run { id: String },
     /// Mark one part of an acceptance; send the conclusion with `approve` once every part has a result (agents cannot use this)
     Check {
         id: String,
@@ -150,6 +156,11 @@ fn value(context: &Context, item: &Item) -> Value {
         fields.insert("facts".to_owned(), approval::facts(item).into());
         let images: Vec<String> = context.approvals.images(item).iter().map(|one| one.display().to_string()).collect();
         fields.insert("images".to_owned(), images.into());
+        let ran = approval::last_run(context, item).map(|run| {
+            json!({ "state": run.state.name(), "ran_seconds": run.ran(Timestamp::now().as_second()),
+                "output": background::tail(&run.log, RUN_LINES).join("\n") })
+        });
+        fields.insert("command_run".to_owned(), ran.into());
     }
     all
 }
@@ -174,6 +185,10 @@ fn part(item: &Item, number: usize, part: &Part) -> Vec<String> {
 fn shown(context: &Context, item: &Item) -> Vec<String> {
     let mut lines = vec![heading(item), item.directory.display().to_string()];
     lines.extend([&item.note, &item.url].into_iter().filter(|one| !one.is_empty()).cloned());
+    if !item.content.run.is_empty() {
+        lines.push(trf!("Command: {command}", command = item.content.run));
+        lines.extend(approval::last_run(context, item).map(|run| run.label(Timestamp::now().as_second())));
+    }
     let picks = item.reply.as_ref().map_or(&[][..], |reply| &reply.picks);
     lines.extend((1..).zip(&item.content.options).map(|(number, option)| {
         let mark = if picks.contains(&number) { "x" } else { " " };
@@ -281,6 +296,10 @@ fn decide(context: &Context, output: Output, action: Approval) -> Outcome {
                 &approval::answer(context, &id, Reply { comment, new_session, via, ..Reply::default() })?,
             )?;
         }
+        Approval::Run { id } => {
+            let item = approval::run(context, &id)?;
+            say(output, trf!("{id}: the command is in the queue", id = item.id));
+        }
         Approval::Check { id, number, result, comment } => {
             emit(&approval::check(context, &id, number, result, comment.as_deref())?);
         }
@@ -340,6 +359,7 @@ pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
             output.emit(&json!({ "removed": count }), &[trn!(count, "Cleared {count} item" | "Cleared {count} items")]);
         }
         decision @ (Approval::Approve { .. }
+        | Approval::Run { .. }
         | Approval::Check { .. }
         | Approval::Pause { .. }
         | Approval::Resume { .. }

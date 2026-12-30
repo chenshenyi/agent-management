@@ -13,6 +13,7 @@ use crate::gui::layout_tests::{HIT, window};
 use crate::gui::ui::Inspector;
 use crate::model::approval::Content;
 use crate::model::approval::part::Part;
+use crate::model::approval::reply::Link;
 
 /// 由上往下不重疊，裡面的東西不超出側欄
 fn cards_fit(cards: &[ElementHandle], edge: f32) {
@@ -59,6 +60,16 @@ fn approval_cards_and_filters_fit_the_narrowest_pane() {
     let options = vec!["很長的選項".repeat(12), "短".to_owned()];
     let choices = Content { title: "選一個".to_owned(), options, ..Content::default() };
     approval::add(&context, &inside, "question", choices, None).unwrap();
+    // 指令與按鈕上的字都長得沒有地方斷行
+    let commanded = Content {
+        title: "指令".to_owned(),
+        body: "x".to_owned(),
+        run: format!("make {}", "x".repeat(120)),
+        run_name: "很長的按鈕字".repeat(5),
+        links: vec![Link::parse("看 MR=https://example.com/1")],
+        ..Content::default()
+    };
+    approval::add(&context, &inside, "acceptance:web", commanded, None).unwrap();
     let inspector = window.global::<Inspector<'_>>();
     inspector.set_right_open(true);
     inspector.set_right_width(304.0);
@@ -73,7 +84,7 @@ fn approval_cards_and_filters_fit_the_narrowest_pane() {
     let pane = ElementHandle::find_by_element_type_name(&window, "ExternalPane").next().unwrap();
     let edge = pane.absolute_position().x + pane.size().width;
     // 清單只畫看得到的，一次看一種
-    for (service, count) in [("acceptance", 5), ("question", 1)] {
+    for (service, count) in [("acceptance", 6), ("question", 1)] {
         rows::fill(&inspector, &mut ask(Some(&format!("service:{service}"))));
         let cards: Vec<_> = ElementHandle::find_by_element_type_name(&window, "EntryCard").collect();
         assert_eq!(cards.len(), count, "{service}");

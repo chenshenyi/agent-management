@@ -15,10 +15,11 @@ use std::time::Duration;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use super::approval;
 use super::heavy::{self, Turn};
 use crate::actions::{Context, executable};
 use crate::model::background::{End, Limits, Notify, State};
-use crate::model::heavy::Origin;
+use crate::model::heavy::{Origin, clock};
 use am_core::file;
 use am_core::locale::tr;
 use am_core::lock::Held;
@@ -33,6 +34,8 @@ const LOG: &str = "output.log";
 const STOP: &str = "stop";
 /// 排進佇列、還沒輪到時有這個檔
 const WAITING: &str = "waiting";
+/// 排進佇列的輪到時建立，修改時間就是開始跑的時間
+const STARTED: &str = "started";
 /// 看輸出時最多往回讀多少
 const TAIL_BYTES: u64 = 64 * 1024;
 /// 留最近幾次的記錄
@@ -64,6 +67,26 @@ pub struct Run {
     /// 在哪個資料夾跑的：上層的指令可以在底下任何一個資料夾執行
     pub directory: PathBuf,
     pub log: PathBuf,
+    /// 佇列裡輪到它、與結束的時間（Unix 秒）
+    pub began: Option<i64>,
+    pub ended: Option<i64>,
+}
+
+impl Run {
+    /// 跑了幾秒；還沒輪到、沒有排隊的是 `None`
+    pub fn ran(&self, now: i64) -> Option<i64> {
+        let until = match self.state {
+            State::Running => now,
+            State::Waiting | State::Ended(_) | State::Interrupted => self.ended?,
+        };
+        Some(until.saturating_sub(self.began?).max(0))
+    }
+
+    /// `Succeeded · 0:12`
+    pub fn label(&self, now: i64) -> String {
+        let time = self.ran(now).map(clock);
+        [Some(self.state.label()), time].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+    }
 }
 
 /// 跟著資料夾、不是使用者存的指令用的代號（準備步驟、AI review）；跟快速指令的 UUID 不會撞在一起
@@ -102,7 +125,10 @@ pub fn latest(context: &Context, id: &str, here: Option<&Path>) -> Option<Run> {
     let run = active.or_else(|| all.iter().find(|run| here.is_none_or(|here| place(run).as_deref() == Some(here))))?;
     let nanoseconds: i128 = run.file_name()?.to_str()?.parse().ok()?;
     let started = Timestamp::from_nanosecond(nanoseconds).ok()?.as_second();
+    let changed = |name| Timestamp::try_from(fs::metadata(run.join(name)).ok()?.modified().ok()?).ok();
     Some(Run {
+        began: changed(STARTED).map(Timestamp::as_second),
+        ended: changed(RESULT).map(Timestamp::as_second),
         state: runner::state(run, || run.join(WAITING).exists()),
         started,
         directory: place(run)?,
@@ -234,7 +260,8 @@ fn attempt(task: &Task, log: &File, stops: &[&Path]) -> Outcome<End> {
 fn queued(context: &Context, id: &str, task: &Task, run: &Path, log: &File) -> Outcome<End> {
     let (stop, waiting) = (run.join(STOP), run.join(WAITING));
     fs::write(&waiting, "").map_err(|error| Problem::io(tr("write"), &waiting, &error))?;
-    let origin = Origin::Quick(id.to_owned());
+    let card = approval::card_of(id).map(|card| Origin::Card(card.to_owned()));
+    let origin = card.unwrap_or_else(|| Origin::Quick(id.to_owned()));
     let turn = Turn::enter(context, &task.directory, &task.command, origin, &run.join(LOG))?;
     // 從佇列那邊停的也算
     let withdrawn = turn.stop_file();
@@ -244,6 +271,8 @@ fn queued(context: &Context, id: &str, task: &Task, run: &Path, log: &File) -> O
     if !mine? {
         return Ok(End::Stopped);
     }
+    let marker = run.join(STARTED);
+    fs::write(&marker, "").map_err(|error| Problem::io(tr("write"), &marker, &error))?;
     let mut command = runner::login_shell(&task.command, &task.directory);
     command.env(heavy::TURN_ENV, turn.code());
     let limit = task.limits.timeout_seconds.map(Duration::from_secs);
@@ -278,5 +307,6 @@ pub fn keep(context: &Context, id: &str, moment: &str) -> Outcome {
     };
     file::write(&run.join(RESULT), &end)?;
     notify(context, &task, end);
+    approval::ran(context, id, end, &path);
     Ok(())
 }
