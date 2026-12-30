@@ -1,4 +1,4 @@
-// 中間欄各頁的區塊標題：跟右側欄一樣，箭頭、名稱、數量，整列點了收合
+// 中間欄各頁的區塊標題：跟右側欄一樣，箭頭、名稱、數量，整列點了收合。放在裡面的是右邊的動作
 
 import { Theme } from "../../theme.slint";
 import { Icon } from "../../controls/button.slint";
@@ -7,6 +7,10 @@ export component SectionHeader inherits Rectangle {
     in property <string> title;
     // 0 不寫
     in property <int> count;
+    // 不是單純的數量（例如第幾個／共幾個）
+    in property <string> tally;
+    // 名稱後面淡色的一句，放不下省略尾端
+    in property <string> note;
     in property <bool> open: true;
     callback toggled();
     accessible-role: button;
@@ -36,14 +40,24 @@ export component SectionHeader inherits Rectangle {
             font-size: Theme.font-body;
             font-weight: 600;
             vertical-alignment: center;
-            horizontal-stretch: 1;
             overflow: elide;
         }
-        if root.count > 0: Text {
-            text: root.count;
+        if root.tally != "" || root.count > 0: Text {
+            text: root.tally != "" ? root.tally : root.count;
             color: Theme.tertiary;
             font-size: Theme.font-small;
             vertical-alignment: center;
         }
+        // 把右邊的動作推到最右
+        Text {
+            text: root.note;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            overflow: elide;
+        }
+        @children
     }
 }

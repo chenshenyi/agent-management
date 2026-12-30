@@ -1,8 +1,8 @@
-// 中間的終端機：上面一行是名稱、說明與按鈕，下面那塊留給終端機的畫面。
+// 中間的終端機：上面是按鈕（結束時左邊寫原因），下面那塊留給終端機的畫面。名稱與按鈕的提示寫在標題列。
 // 那個畫面是原生的，永遠蓋在上面；位置與什麼時候要藏起來由 src/gui/terminal/ 處理
 
 import { Theme } from "../../theme.slint";
-import { IconButton } from "../../controls/button.slint";
+import { HintButton, TitleHint } from "../titlebar/hint.slint";
 
 export global Terminal {
     // 正在看哪一個的代號；空的是沒有選到終端機
@@ -25,39 +25,41 @@ export global Terminal {
 }
 
 export component TerminalPage inherits Rectangle {
+    init => { TitleHint.text = ""; }
     VerticalLayout {
-        spacing: 6px;
+        spacing: 4px;
         HorizontalLayout {
+            height: Theme.control-height;
             spacing: 4px;
             Text {
-                text: Terminal.note != "" ? Terminal.note : Terminal.title;
-                color: Terminal.note != "" ? Theme.warning : Theme.secondary;
+                text: Terminal.note;
+                color: Theme.warning;
                 font-size: Theme.font-body;
                 vertical-alignment: center;
                 overflow: elide;
                 horizontal-stretch: 1;
             }
-            IconButton {
+            HintButton {
                 icon: @image-url("../../icons/plus.svg");
                 label: @tr("New terminal in this folder");
                 y: (parent.height - self.height) / 2;
                 clicked => { Terminal.act("new"); }
             }
-            IconButton {
+            HintButton {
                 icon: @image-url("../../icons/external.svg");
                 label: @tr("Open this folder in the terminal app");
                 y: (parent.height - self.height) / 2;
                 clicked => { Terminal.act("external"); }
             }
-            IconButton {
+            HintButton {
                 icon: @image-url("../../icons/close.svg");
                 label: @tr("Close terminal");
                 y: (parent.height - self.height) / 2;
                 clicked => { Terminal.act("close"); }
             }
         }
-        // 按鈕的提示落在這裡，才不會被蓋住
-        Rectangle { height: 16px; }
+        // 跟網頁那一頁留一樣高：兩頁的畫面切換時不跳
+        Rectangle { height: 2px; }
         area := Rectangle {
             vertical-stretch: 1;
             background: Theme.card;

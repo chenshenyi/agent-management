@@ -37,13 +37,14 @@ export global AgentMenu {
 export component AgentLine inherits Rectangle {
     in property <AgentRow> agent;
     in property <bool> selected;
+    in property <bool> faded;
     callback select();
     // 右鍵；指標的視窗座標
     callback context(length, length);
 
     height: 28px;
     border-radius: self.height / 2;
-    background: root.selected ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
+    background: root.selected ? (root.faded ? Theme.hover : Theme.selection) : touch.has-hover ? Theme.hover : transparent;
 
     touch := TouchArea {
         clicked => {

@@ -110,10 +110,28 @@ pub fn splice<T: Clone + PartialEq + 'static>(
 /// 選單上的權限模式；完全不問的只在設定與命令列選得到
 const MODES: [&str; 5] = ["", "plan", "manual", "acceptEdits", "auto"];
 
+/// session 在哪個 repo、worktree（標題列淡色的那一段）；不在掃到的 repo 裡就寫資料夾名稱
+fn place_of(snapshot: &Snapshot, directory: &Path) -> String {
+    let name = |path: &Path| path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
+    let found = snapshot
+        .worktrees
+        .iter()
+        .flat_map(|(repository, worktrees)| worktrees.iter().map(move |one| (repository, one)))
+        .filter(|(_, one)| directory.starts_with(&one.path))
+        .max_by_key(|(_, one)| one.path.components().count());
+    match found {
+        Some((repository, one)) if one.path != *repository => format!("{} / {}", name(repository), name(&one.path)),
+        Some((repository, _)) => name(repository),
+        None => name(directory),
+    }
+}
+
 fn detail(shown: Shown) -> Detail {
-    let Shown { session, state, log, model, effort, styles, plan, held, carried, ask, .. } = shown;
+    let Shown { session, state, log, model, effort, styles, plan, held, carried, ask, place, .. } = shown;
     let mut detail = Detail {
         id: session.id.as_str().into(),
+        title: session.title.as_str().into(),
+        place: place.into(),
         state: if matches!(state, State::Idle | State::Running | State::Done) { "" } else { state.label() }.into(),
         idle: state == State::Idle,
         model: model.into(),
@@ -186,6 +204,7 @@ fn waiting_sessions(context: &Context, sessions: &[(Session, State)], shown: &Se
 
 struct Shown {
     session: Session,
+    place: String,
     state: State,
     log: String,
     /// 目前看的那一問與它的回覆
@@ -288,6 +307,7 @@ fn shown_session(
     let styles = conversations.styles(|| modes::styles(context, &session.directory));
     let plan = plan::waiting(context, &session.id, state);
     Ok(Shown {
+        place: String::new(),
         session,
         state,
         log,
@@ -346,7 +366,10 @@ pub fn compute(
         let tasks = running.remove(&session.id).unwrap_or_default();
         shown_session(context, session, state, tasks, conversations)
     });
-    let detail = detail.transpose()?;
+    let mut detail = detail.transpose()?;
+    if let Some(found) = &mut detail {
+        found.place = place_of(snapshot, &found.session.directory);
+    }
     Ok(Frame { lines, workspace, selected, detail, directory, all_targets, waiting, quiet, background })
 }
 

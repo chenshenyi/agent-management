@@ -1,0 +1,17 @@
+// 下面是原生畫面的那幾頁（網頁、終端機）：按鈕的提示浮出來會被蓋住，滑過時寫在標題列
+import { IconButton } from "../../controls/button.slint";
+
+export global TitleHint {
+    in-out property <string> text;
+}
+
+export component HintButton inherits IconButton {
+    silent: true;
+    changed hovered => {
+        if self.hovered {
+            TitleHint.text = self.label;
+        } else if TitleHint.text == self.label {
+            TitleHint.text = "";
+        }
+    }
+}

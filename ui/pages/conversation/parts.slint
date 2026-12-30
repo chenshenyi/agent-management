@@ -1,0 +1,136 @@
+// session 頁的零件：回覆與說明的卡片、輸入框上面帶按鈕的提示、還沒有對話時的起手
+import { Theme } from "../../theme.slint";
+import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
+import { Body, Caption } from "../../controls/field.slint";
+import { Card } from "../../controls/card.slint";
+import { Attach } from "../../controls/attach.slint";
+import { Features } from "../features.slint";
+import { Goals } from "goal.slint";
+import { Markdown, Reply } from "markdown.slint";
+import { Conversation } from "turns.slint";
+
+// 回覆與這一次的說明：各自一張卡片
+export component Section inherits Card {
+    in property <string> heading;
+    in property <string> body;
+    // 照 markdown 排版（內容在 Reply）
+    in property <bool> formatted;
+    in property <bool> copyable;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 8px;
+        HorizontalLayout {
+            Caption {
+                horizontal-stretch: 1;
+                text: root.heading;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            if root.copyable: IconButton {
+                icon: @image-url("../../icons/copy.svg");
+                label: @tr("Copy the reply");
+                clicked => { Conversation.copy-reply(); }
+            }
+        }
+        if !root.formatted: Body {
+            text: root.body;
+        }
+        if root.formatted: Markdown { }
+    }
+}
+
+// 輸入框上面的一行說明，加一顆按鈕
+export component Notice inherits Card {
+    in property <string> text;
+    in property <string> action;
+    callback clicked();
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 12px;
+        Caption {
+            horizontal-stretch: 1;
+            text: root.text;
+            vertical-alignment: center;
+        }
+        ActionButton {
+            text: root.action;
+            kind: ButtonStyle.primary;
+            y: (parent.height - self.height) / 2;
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
+// 寫好等使用者看的計畫
+export component PlanCard inherits Card {
+    in property <string> plan;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 8px;
+        HorizontalLayout {
+            Caption {
+                horizontal-stretch: 1;
+                text: @tr("Plan");
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            IconButton {
+                icon: @image-url("../../icons/copy.svg");
+                label: @tr("Copy the plan");
+                clicked => { Reply.copy(root.plan); }
+            }
+        }
+        if Features.markdown: Markdown {
+            blocks: Reply.plan-blocks;
+        }
+        if !Features.markdown: Body {
+            text: root.plan;
+        }
+    }
+}
+
+// 新的 session：中間寫能做什麼，幾個可以直接按的起手
+export component Starter inherits VerticalLayout {
+    callback open-terminal();
+    alignment: center;
+    spacing: 12px;
+    padding: 16px;
+    Text {
+        text: @tr("Write what the agent should do below, or start here.");
+        color: Theme.secondary;
+        font-size: Theme.font-body;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+    VerticalLayout {
+        alignment: start;
+        spacing: 6px;
+        HorizontalLayout {
+            alignment: center;
+            ActionButton {
+                text: @tr("Attach files or images");
+                has-icon: true;
+                icon: @image-url("../../icons/paperclip.svg");
+                clicked => { Attach.pick(); }
+            }
+        }
+        if Features.goal: HorizontalLayout {
+            alignment: center;
+            ActionButton {
+                text: @tr("Set a goal");
+                has-icon: true;
+                icon: @image-url("../../icons/target.svg");
+                clicked => { Goals.adding = true; }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            ActionButton {
+                text: @tr("View in terminal");
+                has-icon: true;
+                icon: @image-url("../../icons/terminal.svg");
+                clicked => { root.open-terminal(); }
+            }
+        }
+    }
+}

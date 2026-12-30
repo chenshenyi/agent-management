@@ -362,6 +362,9 @@ export struct ModeOption {
 
 export struct Detail {
     id: string,
+    // session 的標題與所在的 repo／worktree，寫在標題列
+    title: string,
+    place: string,
     // 需要注意的狀態（等你確認、失敗…）；閒置、執行中與完成是空的，看送出按鈕就知道
     state: string,
     idle: bool,

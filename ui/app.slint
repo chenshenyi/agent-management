@@ -42,6 +42,7 @@ import { ContextRow, ContextUsage } from "pages/conversation/context.slint";
 import { BackgroundTasks, TaskRow } from "pages/conversation/tasks.slint";
 import { Extra, ExtraAction, StatusBar, System } from "pages/statusbar.slint";
 import { Chrome, TitleBar } from "pages/titlebar.slint";
+import { TitleHint } from "pages/titlebar/hint.slint";
 import { Attach, QuoteTag } from "controls/attach.slint";
 import { Features } from "pages/features.slint";
 import { Completion, Insert } from "controls/completion.slint";
@@ -60,7 +61,7 @@ import { Draft } from "pages/viewer/draft.slint";
 import { NoteRow, Thread } from "pages/viewer/thread.slint";
 import { Sheet, SheetCell, SheetColumn, SheetField, SheetRow } from "pages/viewer/table/state.slint";
 
-export { MenuChoice, MenuEntry, Menus, MenuRect, MenuSpot, About, FilePlace, FileApp, FileApps, Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, ContextUsage, BackgroundTasks, TaskRow, Web, Terminal, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Overview, PastList, ListItem, Waiting, TagLine, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, MarkdownBlock, MarkdownColumn, Preview, Editor, Draft, NoteRow, Thread, Sheet, SheetCell, SheetColumn, SheetField, SheetRow, Reply, Conversation, TurnEntry, FilterOption, Filters, Hunks }
+export { MenuChoice, MenuEntry, Menus, MenuRect, MenuSpot, About, FilePlace, FileApp, FileApps, Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, ContextUsage, BackgroundTasks, TaskRow, Web, Terminal, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Overview, PastList, ListItem, Waiting, TagLine, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, MarkdownBlock, MarkdownColumn, Preview, Editor, Draft, NoteRow, Thread, Sheet, SheetCell, SheetColumn, SheetField, SheetRow, Reply, Conversation, TurnEntry, FilterOption, Filters, Hunks, TitleHint }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -156,8 +157,26 @@ export component AppWindow inherits Window {
         Quote.available = self.detail.id != "";
     }
 
+    // 標題列寫現在看的是什麼；設定、待處理、用量有自己的大標題，不重複寫
+    private property <bool> browsing: root.page == 0 || root.page == 2;
+    private property <string> looking: !root.browsing ? ""
+        : root.page == 0 && Terminal.current != "" ? "terminal"
+        : root.page == 0 && Web.current != "" ? "web"
+        : root.detail.id != "" ? "session"
+        : root.place.kind;
+
     VerticalLayout {
     TitleBar {
+        kind: root.looking;
+        name: root.looking == "terminal" ? Terminal.title
+            : root.looking == "web" ? (Web.title != "" ? Web.title : @tr("New web page"))
+            : root.looking == "session" ? root.detail.title
+            : root.place.name;
+        about: root.looking == "session" ? root.detail.place
+            : root.looking == "repository" || root.looking == "worktree" ? root.place.branch
+            : "";
+        status: root.looking != "web" ? "" : Web.problem != "" ? Web.problem : Web.note != "" ? Web.note : Web.loading ? @tr("Loading…") : "";
+        status-warning: Web.problem != "";
         place-kind: root.place.kind;
         has-session: root.detail.id != "";
         left-width: sidebar.width;
@@ -225,6 +244,7 @@ export component AppWindow inherits Window {
             rescan => {
                 root.rescan();
             }
+            aside: root.page == 3 || root.page == 4;
             waiting-open: root.page == 4;
             waiting => {
                 root.page = root.page == 4 ? 0 : 4;
@@ -312,6 +332,7 @@ export component AppWindow inherits Window {
                     approve-plan => {
                         root.approve-plan();
                     }
+                    open-terminal => { root.open(); }
                 }
 
                 if root.page == 1: SettingsPage {

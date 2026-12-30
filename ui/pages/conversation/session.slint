@@ -1,8 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Detail, Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton } from "../../controls/button.slint";
-import { Body, Caption, TextArea } from "../../controls/field.slint";
-import { Card } from "../../controls/card.slint";
+import { Caption, TextArea } from "../../controls/field.slint";
 import { Attach, AttachBar } from "../../controls/attach.slint";
 import { Completion, CompletionList } from "../../controls/completion.slint";
 import { Quote } from "../../controls/quote.slint";
@@ -10,64 +9,12 @@ import { Aside } from "../../dialogs/conversation/aside.slint";
 import { GoalCard, GoalField, Goals } from "goal.slint";
 import { AskCard } from "ask.slint";
 import { ModelChip } from "model.slint";
-import { Markdown, Reply } from "markdown.slint";
 import { ContextChip, ContextUsage } from "context.slint";
 import { BackgroundTasks, TaskList } from "tasks.slint";
 import { QueueEditor, QueuePreview, QueuedList } from "queued.slint";
 import { Conversation, Pager, Question } from "turns.slint";
 import { Features } from "../features.slint";
-
-// 回覆與這一次的說明：各自一張卡片
-component Section inherits Card {
-    in property <string> heading;
-    in property <string> body;
-    // 照 markdown 排版（內容在 Reply）
-    in property <bool> formatted;
-    in property <bool> copyable;
-    VerticalLayout {
-        padding: 16px;
-        spacing: 8px;
-        HorizontalLayout {
-            Caption {
-                horizontal-stretch: 1;
-                text: root.heading;
-                font-weight: 600;
-                vertical-alignment: center;
-            }
-            if root.copyable: IconButton {
-                icon: @image-url("../../icons/copy.svg");
-                label: @tr("Copy the reply");
-                clicked => { Conversation.copy-reply(); }
-            }
-        }
-        if !root.formatted: Body {
-            text: root.body;
-        }
-        if root.formatted: Markdown { }
-    }
-}
-
-// 輸入框上面的一行說明，加一顆按鈕
-component Notice inherits Card {
-    in property <string> text;
-    in property <string> action;
-    callback clicked();
-    HorizontalLayout {
-        padding: 12px;
-        spacing: 12px;
-        Caption {
-            horizontal-stretch: 1;
-            text: root.text;
-            vertical-alignment: center;
-        }
-        ActionButton {
-            text: root.action;
-            kind: ButtonStyle.primary;
-            y: (parent.height - self.height) / 2;
-            clicked => { root.clicked(); }
-        }
-    }
-}
+import { Notice, PlanCard, Section, Starter } from "parts.slint";
 
 export component DetailPane inherits Rectangle {
     in property <Detail> detail;
@@ -101,6 +48,8 @@ export component DetailPane inherits Rectangle {
     callback choose(string, string);
     // 照寫好的計畫做
     callback approve-plan();
+    // 在終端機裡開這個 session
+    callback open-terminal();
 
     public function clear() {
         follow-up.text = "";
@@ -154,6 +103,10 @@ export component DetailPane inherits Rectangle {
     // 有東西可以送：文字、引用或完成條件
     private property <bool> written: follow-up.text != "" || Attach.quotes.length > 0 || (Goals.adding && Goals.draft != "");
     private property <bool> working: detail.running || root.sending;
+    // 還沒有任何對話的新 session
+    private property <bool> blank: detail.idle && !root.working && !detail.in-terminal && !Conversation.loading
+        && Conversation.entries.length == 0 && Conversation.question == "" && Conversation.answer == ""
+        && detail.queued.length == 0 && !detail.planned && detail.notice == "" && !Goals.adding;
 
     // 回覆與輸入框同寬；視窗再寬也不讓一行字拉太長
     column := VerticalLayout {
@@ -193,30 +146,8 @@ export component DetailPane inherits Rectangle {
                     formatted: Features.markdown;
                     copyable: true;
                 }
-                if root.detail.planned: Card {
-                    VerticalLayout {
-                        padding: 16px;
-                        spacing: 8px;
-                        HorizontalLayout {
-                            Caption {
-                                horizontal-stretch: 1;
-                                text: @tr("Plan");
-                                font-weight: 600;
-                                vertical-alignment: center;
-                            }
-                            IconButton {
-                                icon: @image-url("../../icons/copy.svg");
-                                label: @tr("Copy the plan");
-                                clicked => { Reply.copy(root.detail.plan); }
-                            }
-                        }
-                        if Features.markdown: Markdown {
-                            blocks: Reply.plan-blocks;
-                        }
-                        if !Features.markdown: Body {
-                            text: root.detail.plan;
-                        }
-                    }
+                if root.detail.planned: PlanCard {
+                    plan: root.detail.plan;
                 }
                 if root.detail.notice != "": Section {
                     heading: @tr("This time");
@@ -326,9 +257,11 @@ export component DetailPane inherits Rectangle {
                     quoting: true;
                 }
                 HorizontalLayout {
-                    height: 34px;
+                    height: 28px;
                     spacing: 6px;
                     IconButton {
+                        width: 28px;
+                        height: 28px;
                         icon: @image-url("../../icons/paperclip.svg");
                         label: @tr("Attach files or images");
                         enabled: root.open;
@@ -338,6 +271,8 @@ export component DetailPane inherits Rectangle {
                         }
                     }
                     if Features.goal: IconButton {
+                        width: 28px;
+                        height: 28px;
                         icon: @image-url("../../icons/target.svg");
                         label: @tr("Keep working until a condition is met");
                         enabled: root.open;
@@ -348,6 +283,8 @@ export component DetailPane inherits Rectangle {
                         }
                     }
                     if Features.aside: IconButton {
+                        width: 28px;
+                        height: 28px;
                         icon: @image-url("../../icons/aside.svg");
                         label: @tr("Side question");
                         enabled: !root.detail.idle;
@@ -370,8 +307,8 @@ export component DetailPane inherits Rectangle {
                     }
                     // 送出：圓形的箭頭鈕；送出中與執行中改成轉圈
                     Rectangle {
-                        width: 32px;
-                        height: 32px;
+                        width: 28px;
+                        height: 28px;
                         y: (parent.height - self.height) / 2;
                         border-radius: self.height / 2;
                         property <bool> ready: root.open && !root.sending && (root.written || root.resumable);
@@ -414,6 +351,14 @@ export component DetailPane inherits Rectangle {
                 }
             }
         }
+    }
+
+    if root.blank: Starter {
+        x: column.x;
+        y: replies.y;
+        width: column.width;
+        height: replies.height;
+        open-terminal => { root.open-terminal(); }
     }
 
     // 排隊中的訊息浮在對話下緣，不推擠版面；貼著對話區的底，不會擋到同意卡片、補完清單與輸入框

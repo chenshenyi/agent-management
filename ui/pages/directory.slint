@@ -7,7 +7,7 @@ import { Features } from "features.slint";
 import { Inspector } from "inspector/state.slint";
 import { PastSection } from "list/past.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton, MoreButton } from "../controls/button.slint";
-import { Body, PageTitle } from "../controls/field.slint";
+import { Body } from "../controls/field.slint";
 import { Card } from "../controls/card.slint";
 import { PathText } from "../controls/path.slint";
 import { Select } from "../controls/select.slint";
@@ -132,13 +132,10 @@ export component DirectoryPane inherits ScrollView {
         padding-left: max(0px, (root.visible-width - Theme.page-width) / 2);
         padding-right: max(12px, (root.visible-width - Theme.page-width) / 2);
 
+        // 名稱與分支寫在標題列，這裡只寫完整路徑與跟上游的差距
         VerticalLayout {
             padding-left: 6px;
             spacing: 2px;
-            PageTitle {
-                text: root.place.name;
-                overflow: elide;
-            }
             HorizontalLayout {
                 spacing: 4px;
                 PathText {
@@ -151,28 +148,13 @@ export component DirectoryPane inherits ScrollView {
                     label: @tr("Copy path");
                     clicked => { Overview.copy-path(); }
                 }
-                Rectangle { horizontal-stretch: 1; }
-            }
-            if root.current && root.place.branch != "": HorizontalLayout {
-                spacing: 6px;
-                alignment: start;
-                Icon {
-                    icon: @image-url("../icons/git.svg");
-                    tint: Theme.icon;
-                    size: 13px;
-                    y: (parent.height - self.height) / 2;
-                }
-                Text {
-                    text: root.place.branch;
-                    color: Theme.secondary;
-                    font-size: Theme.font-small;
-                    overflow: elide;
-                }
-                if Overview.upstream != "" && Overview.upstream-of == root.selected: Text {
+                if root.current && Overview.upstream != "" && Overview.upstream-of == root.selected: Text {
                     text: Overview.upstream;
                     color: Theme.tertiary;
                     font-size: Theme.font-small;
+                    vertical-alignment: center;
                 }
+                Rectangle { horizontal-stretch: 1; }
             }
         }
 

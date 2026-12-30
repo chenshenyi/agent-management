@@ -3,7 +3,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
 import { Card } from "../../controls/card.slint";
 import { Icon } from "../../controls/button.slint";
-import { Caption } from "../../controls/field.slint";
+import { SectionHeader } from "../list/section.slint";
 
 export struct TaskRow {
     id: string,
@@ -70,24 +70,13 @@ component TaskLine inherits Rectangle {
 }
 
 export component TaskList inherits Card {
-    accessible-role: button;
-    accessible-label: BackgroundTasks.label;
-    accessible-action-default => { BackgroundTasks.expanded = !BackgroundTasks.expanded; }
     VerticalLayout {
-        padding: 12px;
-        spacing: 8px;
-        heading := HorizontalLayout {
-            spacing: 8px;
-            Icon {
-                icon: BackgroundTasks.expanded ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
-                tint: Theme.secondary;
-                size: 12px;
-                y: (parent.height - self.height) / 2;
-            }
-            Caption {
-                horizontal-stretch: 1;
-                text: BackgroundTasks.label;
-            }
+        padding: 6px;
+        spacing: 4px;
+        SectionHeader {
+            title: BackgroundTasks.label;
+            open: BackgroundTasks.expanded;
+            toggled => { BackgroundTasks.expanded = !BackgroundTasks.expanded; }
         }
         if BackgroundTasks.expanded: ScrollView {
             height: min(168px, rows.preferred-height + 4px);
@@ -98,12 +87,5 @@ export component TaskList inherits Card {
                 }
             }
         }
-    }
-    TouchArea {
-        // 只到第一列的上緣
-        height: heading.y + heading.height + 4px;
-        y: 0;
-        mouse-cursor: pointer;
-        clicked => { BackgroundTasks.expanded = !BackgroundTasks.expanded; }
     }
 }

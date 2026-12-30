@@ -43,6 +43,7 @@ export global TreeMenu {
 export component TreeRow inherits Rectangle {
     in property <Row> entry;
     in property <string> selected;
+    in property <bool> faded;
     // 清單看得到的範圍（視窗座標）：拖到外面不算
     in property <length> view-top;
     in property <length> view-height;
@@ -128,7 +129,7 @@ export component TreeRow inherits Rectangle {
         height: root.header - 4px;
         // 膠囊形，沒有邊框也沒有預設底色；選到與滑過才上色
         border-radius: Theme.radius;
-        background: root.zone == 2 ? Theme.drop-target : root.entry.key == root.selected ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
+        background: root.zone == 2 ? Theme.drop-target : root.entry.key == root.selected ? (root.faded ? Theme.hover : Theme.selection) : touch.has-hover ? Theme.hover : transparent;
 
         touch := TouchArea {
             property <length> offset: self.mouse-y + card.y;
@@ -283,6 +284,7 @@ export component TreeRow inherits Rectangle {
         width: parent.width - self.x;
         agent: agent;
         selected: agent.key == root.selected;
+        faded: root.faded;
         select => {
             root.select(agent.key);
         }

@@ -56,6 +56,8 @@ export component Sidebar inherits Rectangle {
     callback rescan();
     callback waiting();
     in property <bool> waiting-open;
+    // 中間看的是待處理、用量這種不屬於任何一列的頁面：選著的那一列（右側欄跟著它）只淡淡標著
+    in property <bool> aside;
     callback settings();
     in property <bool> settings-open;
     callback plugins();
@@ -205,6 +207,7 @@ export component Sidebar inherits Rectangle {
             for row in root.rows: TreeRow {
                 entry: row;
                 selected: root.selected;
+                faded: root.aside;
                 view-top: list.absolute-position.y;
                 view-height: list.height;
                 select(key) => {

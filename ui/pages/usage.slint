@@ -122,7 +122,7 @@ component UsageLine inherits HorizontalLayout {
     if !root.narrow: Text {
         width: 64px;
         text: root.data.output;
-        color: root.heading ? Theme.tertiary : Theme.secondary;
+        color: root.heading || root.data.share <= 0 ? Theme.tertiary : Theme.secondary;
         font-size: Theme.font-small;
         horizontal-alignment: right;
         vertical-alignment: center;
@@ -130,7 +130,7 @@ component UsageLine inherits HorizontalLayout {
     if !root.narrow: Text {
         width: 76px;
         text: root.data.cache-read;
-        color: root.heading ? Theme.tertiary : Theme.secondary;
+        color: root.heading || root.data.share <= 0 ? Theme.tertiary : Theme.secondary;
         font-size: Theme.font-small;
         horizontal-alignment: right;
         vertical-alignment: center;

@@ -109,6 +109,8 @@ export component NavButton inherits Rectangle {
     in property <image> icon;
     in property <string> text;
     in property <bool> enabled: true;
+    // 寬度不夠時只留圖示，名稱改在滑過時顯示
+    in property <bool> icon-only;
     callback clicked();
     accessible-role: button;
     accessible-label: root.text;
@@ -118,8 +120,8 @@ export component NavButton inherits Rectangle {
     border-radius: Theme.radius-small;
     background: root.enabled && touch.has-hover ? Theme.hover : transparent;
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 10px;
+        padding-left: root.icon-only ? (Theme.control-compact - 13px) / 2 : 8px;
+        padding-right: root.icon-only ? self.padding-left : 10px;
         spacing: 6px;
         Icon {
             icon: root.icon;
@@ -127,7 +129,7 @@ export component NavButton inherits Rectangle {
             size: 13px;
             y: (parent.height - self.height) / 2;
         }
-        Text {
+        if !root.icon-only: Text {
             text: root.text;
             color: root.enabled ? Theme.text : Theme.disabled;
             font-size: Theme.font-small;
@@ -141,6 +143,9 @@ export component NavButton inherits Rectangle {
         clicked => {
             root.clicked();
         }
+    }
+    if root.icon-only: Tooltip {
+        text: @markdown("\{root.text}");
     }
 }
 
@@ -278,6 +283,9 @@ export component IconButton inherits Rectangle {
     in property <bool> checked;
     in property <bool> enabled: true;
     in property <bool> dot;
+    // 提示畫不出來的地方（下面是原生畫面）：不浮提示，由外面照 `hovered` 寫在別處
+    in property <bool> silent;
+    out property <bool> hovered: touch.has-hover;
     callback clicked();
     accessible-role: button;
     accessible-label: root.label;
@@ -306,7 +314,7 @@ export component IconButton inherits Rectangle {
         x: parent.width - self.width - 1px;
         y: 1px;
     }
-    Tooltip {
+    if !root.silent: Tooltip {
         text: @markdown("\{root.label}");
     }
 }

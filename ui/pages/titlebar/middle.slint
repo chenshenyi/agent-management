@@ -1,0 +1,215 @@
+// 標題列中間那一格：左邊是現在看的東西（放不下省略尾端），右邊是它的動作。
+// 寬度不夠時先收掉按鈕的字，再把「新增」的幾個收進「⋯」
+
+import { Inspector } from "../inspector/state.slint";
+import { Theme } from "../../theme.slint";
+import { Features } from "../features.slint";
+import { Icon, IconButton, NavButton } from "../../controls/button.slint";
+import { PopupMenu } from "../../controls/popup/menu.slint";
+import { SessionMenu } from "../agent.slint";
+import { TitleHint } from "hint.slint";
+
+export { TitleHint }
+
+// 只用來量按鈕上的字有多寬
+component Measure inherits Text {
+    visible: false;
+    font-size: Theme.font-small;
+    font-weight: 500;
+    accessible-role: none;
+}
+
+export component MiddleCell inherits Rectangle {
+    in property <string> place-kind;
+    in property <string> kind;
+    in property <string> name;
+    in property <string> about;
+    in property <string> status;
+    in property <bool> status-warning;
+    in property <bool> settings-mode;
+    in property <bool> has-session;
+    in property <bool> session-running;
+    in property <bool> session-in-terminal;
+    in property <bool> session-quiet;
+    callback web();
+    callback open-session();
+    callback open-terminal();
+    callback new-worktree();
+    callback session-open();
+    callback session-stop();
+    callback session-action(string);
+
+    private property <bool> has-web: Features.webview && !root.settings-mode;
+    private property <bool> has-new: !root.settings-mode && root.place-kind != "";
+    private property <bool> has-tree: root.has-new && (root.place-kind == "repository" || root.place-kind == "worktree");
+    private property <bool> has-agent: !root.settings-mode && root.has-session;
+    private property <bool> has-stop: root.has-agent && root.session-running;
+    private property <string> tree-text: root.place-kind == "worktree" ? @tr("New child worktree") : @tr("New worktree");
+    private property <string> open-text: root.session-running ? @tr("Stop and view in terminal") : @tr("View in terminal");
+
+    web-words := Measure { text: @tr("New web page"); }
+    session-words := Measure { text: @tr("New session"); }
+    terminal-words := Measure { text: @tr("New terminal"); }
+    tree-words := Measure { text: root.tree-text; }
+    stop-words := Measure { text: @tr("Stop"); }
+    open-words := Measure { text: root.open-text; }
+
+    // 圖示按鈕右側留給收合中的右側欄開關
+    private property <length> end: Inspector.right-open || root.settings-mode ? 10px : 44px;
+    // 名稱至少留這麼寬
+    private property <length> title-room: 140px;
+    private property <length> gap: 6px;
+    private property <int> count: (root.has-web ? 1 : 0) + (root.has-new ? 2 : 0) + (root.has-tree ? 1 : 0)
+        + (root.has-stop ? 1 : 0) + (root.has-agent ? 2 : 0);
+    // 帶字的按鈕：左右內距、圖示與間距共 37px
+    private property <length> full: (root.has-web ? web-words.preferred-width + 37px : 0px)
+        + (root.has-new ? session-words.preferred-width + terminal-words.preferred-width + 74px : 0px)
+        + (root.has-tree ? tree-words.preferred-width + 37px : 0px)
+        + (root.has-stop ? stop-words.preferred-width + 37px : 0px)
+        + (root.has-agent ? open-words.preferred-width + 37px + Theme.control-compact : 0px)
+        + max(0, root.count - 1) * root.gap;
+    private property <length> icons: root.count * Theme.control-compact + max(0, root.count - 1) * root.gap;
+    private property <length> room: root.width - root.end - root.title-room - 20px;
+    // 0 圖示加字、1 只有圖示、2 「新增」的只露出 session，其他進「⋯」
+    private property <int> level: root.full <= root.room ? 0 : root.icons <= root.room || !root.has-new ? 1 : 2;
+
+    title := HorizontalLayout {
+        x: 12px;
+        width: max(0px, buttons.x - 20px);
+        height: parent.height;
+        spacing: 6px;
+        alignment: start;
+        private property <string> words: root.status != "" ? root.status : TitleHint.text != "" && (root.kind == "web" || root.kind == "terminal") ? TitleHint.text : "";
+        if root.kind != "": Icon {
+            icon: root.kind == "session" ? @image-url("../../icons/session.svg")
+                : root.kind == "web" ? @image-url("../../icons/globe.svg")
+                : root.kind == "terminal" ? @image-url("../../icons/terminal.svg")
+                : root.kind == "repository" ? @image-url("../../icons/repository.svg")
+                : root.kind == "worktree" ? @image-url("../../icons/worktree.svg")
+                : @image-url("../../icons/folder.svg");
+            tint: Theme.icon;
+            size: 14px;
+            y: (parent.height - self.height) / 2;
+        }
+        if root.kind != "": Text {
+            text: title.words != "" ? title.words : root.name;
+            color: title.words == "" ? Theme.text : root.status-warning && root.status != "" ? Theme.warning : Theme.secondary;
+            font-size: Theme.font-body;
+            font-weight: title.words == "" ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.kind != "" && root.about != "" && title.words == "": Text {
+            text: root.about;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    buttons := HorizontalLayout {
+        x: root.width - root.end - self.width;
+        width: self.preferred-width;
+        height: parent.height;
+        spacing: root.gap;
+        if root.has-web && root.level < 2: NavButton {
+            icon: @image-url("../../icons/globe.svg");
+            text: @tr("New web page");
+            icon-only: root.level > 0;
+            y: (parent.height - self.height) / 2;
+            clicked => { root.web(); }
+        }
+        if root.has-new: NavButton {
+            icon: @image-url("../../icons/session.svg");
+            text: @tr("New session");
+            icon-only: root.level > 0;
+            y: (parent.height - self.height) / 2;
+            clicked => { root.open-session(); }
+        }
+        if root.has-new && root.level < 2: NavButton {
+            icon: @image-url("../../icons/terminal.svg");
+            text: @tr("New terminal");
+            icon-only: root.level > 0;
+            y: (parent.height - self.height) / 2;
+            clicked => { root.open-terminal(); }
+        }
+        if root.has-tree && root.level < 2: NavButton {
+            icon: @image-url("../../icons/worktree.svg");
+            text: root.tree-text;
+            icon-only: root.level > 0;
+            y: (parent.height - self.height) / 2;
+            clicked => { root.new-worktree(); }
+        }
+        if root.level == 2: Rectangle {
+            width: Theme.control-compact;
+            height: Theme.control-compact;
+            y: (parent.height - self.height) / 2;
+            IconButton {
+                icon: @image-url("../../icons/more.svg");
+                label: @tr("More");
+                clicked => { rest.open-under(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+            }
+            rest := PopupMenu {
+                entries: [
+                    { id: "web", title: @tr("New web page"), hidden: !root.has-web },
+                    { id: "terminal", title: @tr("New terminal") },
+                    { id: "worktree", title: root.tree-text, hidden: !root.has-tree },
+                ];
+                chosen(id) => {
+                    if id == "web" {
+                        root.web();
+                    } else if id == "terminal" {
+                        root.open-terminal();
+                    } else {
+                        root.new-worktree();
+                    }
+                }
+            }
+        }
+        // 停止在最左邊：停下來後它不見，其他按鈕不會移到游標底下
+        if root.has-stop: NavButton {
+            icon: @image-url("../../icons/stop.svg");
+            text: @tr("Stop");
+            icon-only: root.level > 0;
+            y: (parent.height - self.height) / 2;
+            clicked => { root.session-stop(); }
+        }
+        if root.has-agent: NavButton {
+            icon: @image-url("../../icons/terminal.svg");
+            text: root.open-text;
+            icon-only: root.level > 0;
+            enabled: !root.session-in-terminal;
+            y: (parent.height - self.height) / 2;
+            clicked => { root.session-open(); }
+        }
+        if root.has-agent: Rectangle {
+            width: Theme.control-compact;
+            height: Theme.control-compact;
+            y: (parent.height - self.height) / 2;
+            IconButton {
+                icon: @image-url("../../icons/more.svg");
+                label: @tr("More");
+                clicked => { more.open-under(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+            }
+            // 跟側欄 session 的右鍵選單同一組；執行中、在終端機裡時不能移除
+            more := PopupMenu {
+                entries: SessionMenu.of(root.session-quiet, !root.session-running && !root.session-in-terminal,
+                    Features.attention, Features.branch, Features.export);
+                chosen(id) => { root.session-action(id); }
+            }
+        }
+    }
+
+    if !Inspector.right-open && !root.settings-mode: IconButton {
+        icon: @image-url("../../icons/panel-right.svg");
+        label: @tr("Expand right sidebar");
+        dot: Inspector.approvals > 0;
+        x: parent.width - self.width - 10px;
+        y: (parent.height - self.height) / 2;
+        clicked => {
+            Inspector.right-open = true;
+            Inspector.layout-changed();
+        }
+    }
+}

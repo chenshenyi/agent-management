@@ -3,10 +3,9 @@
 import { Inspector } from "inspector/state.slint";
 import { TabStrip } from "inspector/tabs.slint";
 import { Theme } from "../theme.slint";
-import { Features } from "features.slint";
-import { IconButton, NavButton } from "../controls/button.slint";
+import { IconButton } from "../controls/button.slint";
 import { PopupMenu } from "../controls/popup/menu.slint";
-import { SessionMenu } from "agent.slint";
+import { MiddleCell } from "titlebar/middle.slint";
 
 // 紅黃綠按鈕的實際位置（程式量到後填入；量不到用預設）：中心離視窗頂端的距離、右緣離視窗左邊的距離
 export global Chrome {
@@ -27,6 +26,14 @@ export component TitleBar inherits Rectangle {
     // 換到網頁，再按一次回到主畫面
     callback web();
     in property <string> place-kind;
+    // 中間那一格寫現在看的是什麼：`session`、`web`、`terminal`、`folder`、`repository`、`worktree`，空的不寫
+    in property <string> kind;
+    in property <string> name;
+    // 跟在名稱後面的淡色字：所在的資料夾或分支
+    in property <string> about;
+    // 網頁的狀態（打不開、載入中…）：有的時候寫它，不寫名稱
+    in property <string> status;
+    in property <bool> status-warning;
     // 下面左右側欄實際的寬度，標題區的兩格跟著對齊
     in property <length> left-width;
     in property <length> right-width;
@@ -77,92 +84,28 @@ export component TitleBar inherits Rectangle {
                 }
             }
         }
-        // 中間：依選到的東西出現的動作按鈕，靠右
-        Rectangle {
+        MiddleCell {
             x: left-cell.width;
             width: parent.width - left-cell.width - right-cell.width;
-            HorizontalLayout {
-                alignment: end;
-                padding-right: Inspector.right-open || root.settings-mode ? 10px : 44px;
-                spacing: 6px;
-                if Features.webview && !root.settings-mode: IconButton {
-                    icon: @image-url("../icons/globe.svg");
-                    label: @tr("New web page");
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.web();
-                    }
-                }
-                if !root.settings-mode && root.place-kind != "": NavButton {
-                    icon: @image-url("../icons/session.svg");
-                    text: "session";
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.open-session();
-                    }
-                }
-                if !root.settings-mode && root.place-kind != "": NavButton {
-                    icon: @image-url("../icons/terminal.svg");
-                    text: "terminal";
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.open-terminal();
-                    }
-                }
-                if !root.settings-mode && (root.place-kind == "repository" || root.place-kind == "worktree"): NavButton {
-                    icon: @image-url("../icons/worktree.svg");
-                    text: root.place-kind == "worktree" ? "child worktree" : "worktree";
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.new-worktree();
-                    }
-                }
-                // 停止在最左邊：停下來後它不見，其他按鈕不會移到游標底下
-                if !root.settings-mode && root.has-session && root.session-running: NavButton {
-                    icon: @image-url("../icons/stop.svg");
-                    text: @tr("Stop");
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.session-stop();
-                    }
-                }
-                if !root.settings-mode && root.has-session: NavButton {
-                    icon: @image-url("../icons/session.svg");
-                    text: root.session-running ? @tr("Stop and view in terminal") : @tr("View in terminal");
-                    enabled: !root.session-in-terminal;
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        root.session-open();
-                    }
-                }
-                if !root.settings-mode && root.has-session: Rectangle {
-                    width: Theme.control-compact;
-                    height: Theme.control-compact;
-                    y: (parent.height - self.height) / 2;
-                    IconButton {
-                        icon: @image-url("../icons/more.svg");
-                        label: @tr("More");
-                        clicked => { more.open-under(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
-                    }
-                    // 跟側欄 session 的右鍵選單同一組；執行中、在終端機裡時不能移除
-                    more := PopupMenu {
-                        entries: SessionMenu.of(root.session-quiet, !root.session-running && !root.session-in-terminal,
-                            Features.attention, Features.branch, Features.export);
-                        chosen(id) => { root.session-action(id); }
-                    }
-                }
-            }
-            if !Inspector.right-open && !root.settings-mode: IconButton {
-                icon: @image-url("../icons/panel-right.svg");
-                label: @tr("Expand right sidebar");
-                dot: Inspector.approvals > 0;
-                x: parent.width - self.width - 10px;
-                y: (parent.height - self.height) / 2;
-                clicked => {
-                    Inspector.right-open = true;
-                    Inspector.layout-changed();
-                }
-            }
+            height: parent.height;
+            place-kind: root.place-kind;
+            kind: root.kind;
+            name: root.name;
+            about: root.about;
+            status: root.status;
+            status-warning: root.status-warning;
+            settings-mode: root.settings-mode;
+            has-session: root.has-session;
+            session-running: root.session-running;
+            session-in-terminal: root.session-in-terminal;
+            session-quiet: root.session-quiet;
+            web => { root.web(); }
+            open-session => { root.open-session(); }
+            open-terminal => { root.open-terminal(); }
+            new-worktree => { root.new-worktree(); }
+            session-open => { root.session-open(); }
+            session-stop => { root.session-stop(); }
+            session-action(name) => { root.session-action(name); }
         }
         // 右側欄那一格：分頁圖示靠左，收合按鈕在右端
         right-cell := Rectangle {
