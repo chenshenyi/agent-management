@@ -135,7 +135,7 @@ pub fn root(context: &Context, output: Output, action: Root) -> Outcome {
 pub fn worktree(context: &Context, output: Output, action: Worktree) -> Outcome {
     match action {
         Worktree::Add { repository, branch, base, parent } => {
-            let new = NewWorktree { branch: &branch, base: &base, parent: parent.as_deref() };
+            let new = NewWorktree { branch: &branch, base: &base, parent: parent.as_deref(), changes: None };
             let added = actions::add(context, &repository, new)?;
             added.notes.iter().for_each(|note| Output::warn(note));
             let value = json!({ "path": added.path, "notes": added.notes });

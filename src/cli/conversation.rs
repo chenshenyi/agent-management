@@ -75,6 +75,9 @@ pub enum Talk {
         /// Let the new session work in a new worktree on this branch
         #[arg(long, value_name = "BRANCH")]
         worktree: Option<String>,
+        /// Also copy the uncommitted changes (staged and untracked files too, not ignored ones) into the new worktree
+        #[arg(long, requires = "worktree")]
+        with_changes: bool,
     },
     /// List the snapshots taken before each message of a session and what that turn changed (changed ones come with a commit for `show <hash>`)
     Snapshots { id: String },
@@ -241,8 +244,14 @@ fn show_goal(context: &Context, output: Output, id: &str) {
     output.emit(&json!(value), &[line]);
 }
 
-fn split_off(context: &Context, output: Output, session: &Session, title: &str, branch: Option<&str>) -> Outcome {
-    let made = branch::create(context, session, title, branch)?;
+fn split_off(
+    context: &Context,
+    output: Output,
+    session: &Session,
+    title: &str,
+    (branch, carry): (Option<&str>, bool),
+) -> Outcome {
+    let made = branch::create(context, session, title, branch, carry)?;
     let directory = made.session.directory.display().to_string();
     let value = json!({ "id": made.session.id, "title": made.session.title, "directory": directory });
     let first = format!("{}  {}  {directory}", made.session.short_id(), made.session.title);
@@ -321,9 +330,10 @@ pub fn run(context: &Context, output: Output, action: Talk) -> Outcome {
             let answer = aside::ask(context, &context.store.find(&id)?, &question)?;
             output.emit(&json!(answer), &[answer.trim_end().to_owned()]);
         }
-        Talk::Branch { id, title, worktree } => {
+        Talk::Branch { id, title, worktree, with_changes } => {
             let session = context.store.find(&id)?;
-            return split_off(context, output, &session, &title.unwrap_or_default(), worktree.as_deref());
+            let wanted = (worktree.as_deref(), with_changes);
+            return split_off(context, output, &session, &title.unwrap_or_default(), wanted);
         }
         Talk::Allowed(action) => return rules(context, output, action),
         Talk::Export { id, output: None } => {

@@ -15,6 +15,7 @@ use crate::system::claude::capture;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
+use am_git::snapshot::{self, Uncommitted};
 
 /// 沒給標題時用的
 pub fn title(session: &Session) -> String {
@@ -35,22 +36,53 @@ fn moved(top: &Path, directory: &Path, added: &Path) -> PathBuf {
     inside.map(|rest| added.join(rest)).filter(|path| path.is_dir()).unwrap_or_else(|| added.to_path_buf())
 }
 
+fn top_of(session: &Session) -> Outcome<PathBuf> {
+    am_git::toplevel(&session.directory).ok_or_else(|| Problem::Refused(tr("This is not a git repo").to_owned()))
+}
+
+/// session 所在的 worktree 裡未 commit 的改動；只讀
+pub fn uncommitted(context: &Context, session: &Session) -> Outcome<Uncommitted> {
+    snapshot::uncommitted(&top_of(session)?, &context.store.cache_directory(&session.id)?)
+}
+
 /// 開 worktree：從 session 所在的分支開，掛在它底下
-fn new_worktree(context: &Context, session: &Session, branch: &str) -> Outcome<(PathBuf, Vec<String>)> {
-    let top = am_git::toplevel(&session.directory)
-        .ok_or_else(|| Problem::Refused(tr("This is not a git repo").to_owned()))?;
+fn new_worktree(context: &Context, session: &Session, branch: &str, carry: bool) -> Outcome<(PathBuf, Vec<String>)> {
+    let top = top_of(session)?;
     let main = worktree::main_checkout(&top)?;
     let parent = (main != top).then_some(top.as_path());
-    let added = worktree::add(context, &main, NewWorktree { branch, base: "", parent })?;
+    // 已經存在的分支停在別的 commit，改動不能硬套上去
+    if carry && am_git::branch_exists(&main, branch.trim()) {
+        return Err(Problem::Refused(trf!(
+            "Branch {branch} already exists, so the new worktree would not start where this session is; uncommitted changes can only go to a new branch",
+            branch = branch.trim()
+        )));
+    }
+    let changes = carry.then(|| uncommitted(context, session)).transpose()?;
+    let base = changes.as_ref().map_or("", |one| one.head.as_str());
+    let new = NewWorktree { branch, base, parent, changes: changes.as_ref() };
+    let mut added = worktree::add(context, &main, new)?;
+    for path in changes.iter().flat_map(|one| &one.nested) {
+        added.notes.push(trf!("The contents of {path} were not copied: it is a git repo of its own", path));
+    }
     Ok((moved(&top, &session.directory, &added.path), added.notes))
 }
 
-/// 複製整段對話成新的 session；不呼叫模型。`branch` 有給就順便開 worktree，新的 session 在那裡做事
-pub fn create(context: &Context, session: &Session, name: &str, branch: Option<&str>) -> Outcome<Branched> {
+/// 複製整段對話成新的 session；不呼叫模型。`branch` 有給就順便開 worktree，新的 session 在那裡做事；
+/// `carry` 是把原本 worktree 未 commit 的改動也放過去（要開新分支才行，原本的不動）
+pub fn create(
+    context: &Context,
+    session: &Session,
+    name: &str,
+    branch: Option<&str>,
+    carry: bool,
+) -> Outcome<Branched> {
     require_conversation(context, session)?;
     session.require_directory().map_err(Problem::Refused)?;
     let (directory, notes) = match branch {
-        Some(branch) => new_worktree(context, session, branch)?,
+        Some(branch) => new_worktree(context, session, branch, carry)?,
+        None if carry => {
+            return Err(Problem::Refused(tr("Uncommitted changes can only be copied into a new worktree").to_owned()));
+        }
         None => (session.directory.clone(), Vec::new()),
     };
     let id = Uuid::new_v4().to_string();

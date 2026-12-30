@@ -27,12 +27,15 @@ export component Check inherits Rectangle {
     in property <string> text;
     in property <bool> checked;
     in property <bool> round;
+    // 不能按的變灰
+    in property <bool> enabled: true;
     callback toggled(bool);
     accessible-role: checkbox;
     accessible-label: root.text;
     accessible-checkable: true;
     accessible-checked: root.checked;
-    accessible-action-default => { root.toggled(!root.checked); }
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.toggled(!root.checked); } }
     HorizontalLayout {
         spacing: 8px;
         CheckMark {
@@ -42,7 +45,7 @@ export component Check inherits Rectangle {
         }
         Text {
             text: root.text;
-            color: Theme.text;
+            color: root.enabled ? Theme.text : Theme.tertiary;
             font-size: Theme.font-body;
             vertical-alignment: center;
             wrap: word-wrap;
@@ -50,6 +53,7 @@ export component Check inherits Rectangle {
         }
     }
     TouchArea {
+        enabled: root.enabled;
         clicked => { root.toggled(!root.checked); }
     }
 }

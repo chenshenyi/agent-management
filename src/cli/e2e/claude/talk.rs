@@ -120,6 +120,17 @@ fn asking_on_the_side_and_branching_leave_the_original_alone() {
     assert_eq!(copied[0]["question"], "fix it");
     assert_eq!(fs::read_to_string(&record).unwrap(), before);
     assert_eq!(json(root.path(), &["list", "--json"]).as_array().unwrap().len(), 3);
+
+    // 帶上未 commit 的改動：只能放到新分支
+    fs::write(root.path().join("work/draft.txt"), "draft").unwrap();
+    let carry = |branch: &str| run(root.path(), &["branch", id, "--worktree", branch, "--with-changes", "--json"]);
+    let refused = carry("try");
+    assert_eq!(refused.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("already exists"));
+    let carried: Value = serde_json::from_slice(&carry("draft").stdout).unwrap();
+    assert_eq!(fs::read_to_string(Path::new(&text(&carried, "directory")).join("draft.txt")).unwrap(), "draft");
+    assert!(!Path::new(&text(&moved, "directory")).join("draft.txt").exists());
+    assert!(!run(root.path(), &["branch", id, "--with-changes"]).status.success(), "需要新的 worktree");
 }
 
 /// agent 排的實機驗收被退回：原因要交到提出它的 session 手上

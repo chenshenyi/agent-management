@@ -23,6 +23,7 @@ use crate::model::workspace::tree::{self, Snapshot};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
+use am_git::snapshot::Uncommitted;
 use am_git::{Worktree, snapshot};
 
 fn canonical(path: &Path) -> Outcome<PathBuf> {
@@ -171,6 +172,8 @@ pub struct NewWorktree<'input> {
     /// 起點；空的時候，同一個 repo 的子 worktree 用父分支，其他用 repo 的 `HEAD`
     pub base: &'input str,
     pub parent: Option<&'input Path>,
+    /// 開好之後放進去的未 commit 改動；`base` 要是它的 commit
+    pub changes: Option<&'input Uncommitted>,
 }
 
 /// 同一個 repo 的子 worktree 從父分支開；父節點不在 `worktrees` 裡（別的 repo 或沒有父節點）時沒有繼承的起點
@@ -214,6 +217,13 @@ pub fn add(context: &Context, repository: &Path, new: NewWorktree<'_>) -> Outcom
         workspace.forget(&path);
         workspace.set_parent(&path, parent.as_deref()).map_err(Problem::Refused)
     })?;
+    // 在準備步驟之前：它複製、產生的檔案不能占住改動要放的位置
+    if let Some(changes) = new.changes {
+        snapshot::carry(&path, changes).map_err(|problem| {
+            let path = path.display();
+            Problem::Fatal(trf!("The worktree {path} was made, but the changes could not be copied: {problem}", path, problem))
+        })?;
+    }
     let notes = prepare::run(context, &path).unwrap_or_else(|problem| vec![problem.to_string()]);
     Ok(Added { path, notes })
 }

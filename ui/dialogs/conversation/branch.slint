@@ -11,6 +11,9 @@ export global Branching {
     in property <bool> repository;
     in-out property <bool> worktree;
     in-out property <string> branch;
+    // 未 commit 改動的檔案數；還在讀是 -1
+    in property <int> changed: -1;
+    in-out property <bool> carry;
     callback create();
 }
 
@@ -36,8 +39,18 @@ export component BranchDialog inherits Modal {
         placeholder: @tr("Branch name");
         accepted => { Branching.create(); }
     }
+    if Branching.repository && Branching.worktree: Check {
+        enabled: Branching.changed > 0;
+        checked: Branching.carry && Branching.changed > 0;
+        text: Branching.changed < 0 ? @tr("Looking for uncommitted changes…")
+            : Branching.changed == 0 ? @tr("No uncommitted changes")
+            : @tr("Copy the {n} uncommitted file too" | "Copy the {n} uncommitted files too" % Branching.changed);
+        toggled(on) => { Branching.carry = on; }
+    }
     if Branching.repository: Caption {
-        text: Branching.worktree ? @tr("It starts from the latest commit of this branch; uncommitted changes stay where they are.") : @tr("Both sessions work in the same folder, so they can change the same files.");
+        text: !Branching.worktree ? @tr("Both sessions work in the same folder, so they can change the same files.")
+            : Branching.carry && Branching.changed > 0 ? @tr("It starts from the latest commit of this branch with a copy of the uncommitted changes, including new and staged files but not ignored ones. This folder stays as it is.")
+            : @tr("It starts from the latest commit of this branch; uncommitted changes stay where they are.");
     }
     if Dialogs.message != "": Problem { }
     HorizontalLayout {

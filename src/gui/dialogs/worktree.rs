@@ -128,7 +128,7 @@ fn create(gui: &Gui, window: &AppWindow) {
     let opened_from = gui.selected.borrow().clone();
     dialogs.set_message(SharedString::new());
     let work = move |context: &Context| {
-        let new = NewWorktree { branch: &branch, base: &base, parent: parent.as_deref() };
+        let new = NewWorktree { branch: &branch, base: &base, parent: parent.as_deref(), changes: None };
         worktree::add(context, &repository, new)
     };
     gui.spawn(tr("Creating worktree…"), work, move |done, outcome| {
