@@ -61,7 +61,7 @@ enum Action {
         /// Only items whose name contains this text, and their parents (like the search box in the sidebar)
         #[arg(long)]
         filter: Option<String>,
-        /// Only matching items (repeatable; any one of the to-do filters and any one of the extension filters has to match, and different groups all have to match): `repos`, `sessions`, `todo`, `todo:<type>`, `plugin:<name>`
+        /// Only matching items (repeatable; any one of the to-do filters, of the status filters and of the extension filters has to match, and different groups all have to match): `repos`, `sessions`, `todo`, `todo:<type>`, `status:<name>`, `plugin:<name>`
         #[arg(long)]
         only: Vec<String>,
     },
