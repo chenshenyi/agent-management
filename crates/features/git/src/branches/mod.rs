@@ -1,4 +1,4 @@
-//! 本機分支：列出、切換、新增、合併進目前分支、刪除。照使用者的 git 設定跑（簽章、hooks）。
+//! 本機分支：列出、切換、新增、改名、合併進目前分支、刪除。照使用者的 git 設定跑（簽章、hooks）。
 
 pub mod compare;
 
@@ -126,6 +126,33 @@ pub fn create(top: &Path, name: &str, from: Option<&str>, stay: bool) -> Outcome
     checked(&run(top, &args, &[], None)?, if stay { "git branch " } else { "git switch " }).map(drop)
 }
 
+/// 只改本機的分支名稱；目前簽出的、別的 worktree 簽出的也能改，上游的設定跟著走
+///
+/// # Errors
+///
+/// 沒有這個分支、新名稱不合法或已經有了，或 git 拒絕（例如正在 rebase 它）。
+pub fn rename(top: &Path, old: &str, new: &str) -> Outcome {
+    find(top, old)?;
+    if !valid_name(top, new) {
+        return Err(Problem::Refused(trf!("“{name}” cannot be a branch name", name = new)));
+    }
+    // 照清單比對完整的名稱：在不分大小寫的磁碟上，`show-ref` 會把只差大小寫的當成已經有了
+    if list(top)?.iter().any(|one| one.name == new) {
+        return Err(Problem::Refused(trf!("There is already a branch {name}", name = new)));
+    }
+    // 只改大小寫時 `-m` 會說已經有了；別的情況不強制，才不會蓋掉另一個分支
+    let flag = if old.eq_ignore_ascii_case(new) { "-M" } else { "-m" };
+    checked(&run(top, &["branch", flag, "--", old, new], &[], None)?, "git branch ").map(drop)
+}
+
+/// `name` 的上游（`origin/name`）；沒設是 `None`
+#[must_use]
+pub fn upstream_of(top: &Path, name: &str) -> Option<String> {
+    let reference = format!("refs/heads/{name}");
+    let found = git(top, &["for-each-ref", "--format=%(upstream:short)", &reference]).ok()?;
+    Some(found).filter(|upstream| !upstream.is_empty())
+}
+
 /// 能合併進目前分支的那一個
 ///
 /// # Errors
@@ -173,7 +200,8 @@ mod tests {
     use std::path::Path;
     use std::process::Command;
 
-    use super::{create, delete, list, merge, remote_only, switch};
+    use super::{create, delete, list, merge, remote_only, rename, switch, upstream_of};
+    use crate::rewrite::amend;
     use crate::sync::{Halted, halted};
 
     fn git(top: &Path, args: &[&str]) {
@@ -231,6 +259,40 @@ mod tests {
         git(&top, &["checkout", "-q", "a.txt"]);
         assert!(merge(&top, "feature/x").is_err());
         assert_eq!(halted(&top), Some(Halted::Merge));
+    }
+
+    #[test]
+    fn a_rename_changes_only_the_local_name() {
+        let root = tempfile::tempdir().unwrap();
+        let place = fs::canonicalize(root.path()).unwrap();
+        git(&place, &["init", "-q", "--bare", "-b", "main", "origin"]);
+        git(&place, &["clone", "-q", "origin", "repo"]);
+        let top = place.join("repo");
+        git(&top, &["config", "commit.gpgsign", "false"]);
+        git(&top, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        git(&top, &["switch", "-qc", "work"]);
+        git(&top, &["push", "-qu", "origin", "work"]);
+        git(&top, &["worktree", "add", "-q", "-b", "spare", "../other"]);
+        for (old, new, why) in [
+            ("nope", "x", "no branch"),
+            ("work", "a b", "cannot be"),
+            ("work", "-x", "cannot be"),
+            ("work", "spare", "already"),
+            ("work", "work", "already"),
+        ] {
+            assert!(rename(&top, old, new).unwrap_err().to_string().contains(why), "{old} {new}");
+        }
+        // 目前的、別的 worktree 正在用的都能改；只改大小寫也行
+        rename(&top, "work", "renamed").unwrap();
+        rename(&top, "spare", "Spare").unwrap();
+        let names: Vec<_> = list(&top).unwrap().into_iter().map(|one| (one.name, one.worktree.is_some())).collect();
+        assert!(
+            names.contains(&("renamed".to_owned(), true)) && names.contains(&("Spare".to_owned(), true)),
+            "{names:?}"
+        );
+        assert_eq!(upstream_of(&top, "renamed").as_deref(), Some("origin/work"));
+        // 推上去的 commit 改了名稱之後一樣不能改寫
+        assert!(amend(&top, "again").unwrap_err().to_string().contains("already on the remote"));
     }
 
     #[test]

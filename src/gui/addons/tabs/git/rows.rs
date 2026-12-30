@@ -123,6 +123,7 @@ fn branch_rows(git: &Git, top: &Path) -> Outcome<Vec<TabRow>> {
         if !here {
             menu.push(Action::new("compare-with", tr("Compare with this branch")));
         }
+        menu.push(Action::new("rename-branch", tr("Rename…")));
         menu.push(Action::new("copy", tr("Copy name")));
         if !here && !elsewhere {
             menu.push(Action::new("delete-branch", tr("Delete branch…")));

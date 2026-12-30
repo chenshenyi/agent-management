@@ -4,9 +4,11 @@ use std::collections::BTreeSet;
 use std::ffi::OsStr;
 
 use crate::actions::inspect::Target;
+use crate::actions::{Context, approval};
+use crate::model::approval::Item;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
-use am_core::trf;
+use am_core::{trf, trn};
 use am_explorer::git::graph::{self, Head, Label, Node, Row};
 use am_git::rewrite::{self, idle};
 use am_git::sync::{self, halted};
@@ -25,6 +27,42 @@ pub fn create(target: &Target, name: &str, from: Option<&str>, stay: bool) -> Ou
     let name = name.trim();
     branches::create(top, name, from, stay)?;
     Ok(if stay { trf!("Created {name}", name) } else { trf!("Created {name} and switched to it", name) })
+}
+
+/// 這個分支推上 remote 過沒有：有的話改名之後要說 remote 上的不變
+pub fn on_remote(target: &Target, name: &str) -> Outcome<bool> {
+    let top = target.repository()?;
+    let follows = branches::upstream_of(top, name).is_some_and(|one| one.ends_with(&format!("/{name}")));
+    Ok(follows || sync::pushed(top, name).is_some())
+}
+
+/// 改本機的分支名稱。側欄靠工作區檔案的修改時間知道要重掃
+pub fn rename(context: &Context, target: &Target, old: &str, new: &str) -> Outcome<String> {
+    let top = target.repository()?;
+    let new = new.trim();
+    let remote = on_remote(target, old)?;
+    branches::rename(top, old, new)?;
+    context.workspace.update(|_| Ok(()))?;
+    let mut said = vec![trf!("Renamed {old} to {new}", old, new)];
+    if remote {
+        said.push(trf!(
+            "Only the local branch was renamed: the remote still has {old}, and pushing makes a new branch {new}",
+            old,
+            new
+        ));
+    }
+    // 卡片上寫的是要推到 remote 的哪個分支，提出之後不改
+    let waiting = |one: &Item| one.content.branch == old && one.state.waiting();
+    let cards = approval::list(context, Some(top))?.iter().filter(|one| waiting(one)).count();
+    if cards > 0 {
+        said.push(trn!(
+            count = cards,
+            "{count} card waiting in Approvals still uses the name {old}"
+                | "{count} cards waiting in Approvals still use the name {old}",
+            old
+        ));
+    }
+    Ok(said.join(". "))
 }
 
 /// 合併進目前分支。有衝突就停在那裡，不自動解

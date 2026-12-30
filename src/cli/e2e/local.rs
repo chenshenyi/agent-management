@@ -96,6 +96,9 @@ fn a_branch_is_compared_with_its_parent_from_the_command_line() {
     let unknown = run(root, &["git", "compare", "--with", "nope", "--dir", here]);
     assert_eq!(unknown.status.code(), Some(3));
 
+    let renamed = ask(&["branch", "rename", "side", "kept"]);
+    assert_eq!(renamed["message"], "Renamed side to kept");
+    ask(&["branch", "rename", "kept", "side"]);
     // 只檢查不合併
     ask(&["branch", "switch", "main"]);
     assert_eq!(ask(&["branch", "merge", "side", "--check"])["conflicts"], serde_json::json!([]));

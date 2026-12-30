@@ -182,6 +182,12 @@ fn begin(git: &mut Git, target: &Target, action: &str, item: &str, input: String
         "delete-branch" => {
             start(git, target, tr("Deleting the branch…"), move |here| repository::delete(here, &name, true));
         }
+        "rename" => {
+            let context = git.context.clone();
+            start(git, target, tr("Renaming the branch…"), move |here| {
+                repository::rename(&context, here, &name, &input)
+            });
+        }
         "stash" => start(git, target, tr("Stashing the changes…"), move |here| repository::stash(here, &name)),
         "pop" | "apply" => {
             let keep = action == "apply";
@@ -209,6 +215,15 @@ pub(super) fn act(git: &mut Git, query: &Query, target: &Target, done: &mut Done
         (_, item) => item,
     };
     match action {
+        "rename-branch" => {
+            let name = item.strip_prefix(BRANCH).unwrap_or_default().to_owned();
+            let title = if repository::on_remote(target, &name)? {
+                trf!("Rename {name} (only here; the remote keeps the old name)", name)
+            } else {
+                trf!("Rename {name}", name)
+            };
+            done.prompt = Some(Prompt { title, value: name, action: "rename".to_owned(), item });
+        }
         "new-branch" => {
             let title = item.strip_prefix(COMMIT).map_or_else(
                 || tr("New branch").to_owned(),
@@ -231,7 +246,7 @@ pub(super) fn act(git: &mut Git, query: &Query, target: &Target, done: &mut Done
             open::copy(text.or_else(|| item.splitn(3, ':').nth(2)).unwrap_or_default())?;
         }
         "discard" | "delete-branch" | "drop" | "amend" | "undo" | "switch" | "merge" | "pop" | "apply" | "revert"
-        | "stash" | "create" | "fetch" => {
+        | "stash" | "create" | "rename" | "fetch" => {
             if given == action {
                 done.confirm = question(git, target, action, &item)?;
             }

@@ -313,3 +313,23 @@ fn commits_can_be_taken_back_and_changes_discarded() {
     assert!(all.text.contains("2 files") && all.text.contains("src/c.txt"));
     assert_eq!(fs::read_to_string(directory.join("a.txt")).unwrap(), "later", "nothing happens before confirming");
 }
+
+/// 改名的對話框預填現在的名稱；推上去過的要說只改本機的
+#[test]
+fn a_branch_is_renamed_from_its_menu() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = repository(root.path());
+    git(&directory, &["branch", "spare"]);
+    let mut plugin = Git::new(Context::at(root.path()));
+    let opened = ask(&mut plugin, &directory, None, Some("h:branches"), None);
+    assert!(row(&opened, "spare").menu.iter().any(|one| one.id == "rename-branch"));
+    let asked = ask(&mut plugin, &directory, Some("rename-branch"), Some("b:spare"), None).prompt.unwrap();
+    assert_eq!((asked.title.as_str(), asked.value.as_str()), ("Rename spare", "spare"));
+    let refused = finish(&mut plugin, &directory, (&asked.action, &asked.item, "main"));
+    assert!(refused.message.contains("already a branch"), "{}", refused.message);
+    let renamed = finish(&mut plugin, &directory, (&asked.action, &asked.item, "kept"));
+    assert!(renamed.lines.iter().any(|line| line == "Renamed spare to kept"), "{:?}", renamed.lines);
+    assert!(renamed.lower.iter().any(|one| one.text == "kept"));
+    // 側欄靠它知道要重掃
+    assert!(Context::at(root.path()).local.workspace_file().is_file());
+}

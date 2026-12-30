@@ -43,6 +43,13 @@ pub enum Branch {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
+    /// Rename a local branch; the remote keeps the old name
+    Rename {
+        name: String,
+        new_name: String,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     /// Merge a branch into the current one; stops at conflicts without resolving them
     Merge {
         name: String,
@@ -122,11 +129,12 @@ fn list_branches(output: Output, target: &Target) -> Outcome {
     Ok(())
 }
 
-pub(super) fn branch(output: Output, action: Branch) -> Outcome {
+pub(super) fn branch(context: &Context, output: Output, action: Branch) -> Outcome {
     let said = match action {
         Branch::List { dir } => return list_branches(output, &target(dir)?),
         Branch::Switch { name, dir } => repository::switch(&target(dir)?, &name)?,
         Branch::Create { name, from, stay, dir } => repository::create(&target(dir)?, &name, from.as_deref(), stay)?,
+        Branch::Rename { name, new_name, dir } => repository::rename(context, &target(dir)?, &name, &new_name)?,
         Branch::Merge { name, check: true, dir } => return super::compare::check(output, &target(dir)?, &name),
         Branch::Merge { name, dir, .. } => repository::merge(&target(dir)?, &name)?,
         Branch::Delete { name, force, dir } => repository::delete(&target(dir)?, &name, force)?,

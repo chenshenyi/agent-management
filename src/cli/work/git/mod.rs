@@ -289,7 +289,7 @@ pub fn run(context: &Context, output: Output, action: Git) -> Outcome {
         Git::Pull { abort: true, dir, .. } => say(output, remote::abort(&target(dir)?)?),
         Git::Pull { dir, .. } => say(output, remote::pull(&target(dir)?)?),
         Git::Fetch { dir } => say(output, remote::fetch(&target(dir)?)?),
-        Git::Branch(action) => local::branch(output, action)?,
+        Git::Branch(action) => local::branch(context, output, action)?,
         Git::Stash(action) => local::stash(output, action)?,
         Git::Discard { paths, yes, dir, .. } => local::discard(context, output, &target(dir)?, &paths, yes)?,
         Git::Undo { dir } => say(output, repository::undo(&target(dir)?)?),
