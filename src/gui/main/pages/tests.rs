@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use i_slint_backend_testing::ElementHandle;
 use slint::{ComponentHandle as _, Model as _, VecModel};
 
 use super::super::super::flow_tests::{Stage, git};
@@ -84,6 +85,31 @@ fn past_sessions_beyond_the_first_twenty_are_behind_show_more() {
     press(&stage.window, "Show more");
     assert!(shown("talk 25"));
     assert!(!shown("Show more"));
+}
+
+#[test]
+fn the_upstream_of_one_repository_is_not_shown_on_another() {
+    let stage = Stage::new();
+    let (repository, other) = shop(&stage);
+    let remote = stage.folder("remote");
+    git(&remote, &["init", "-q", "--bare"]);
+    git(&repository, &["remote", "add", "origin", &remote.to_string_lossy()]);
+    git(&repository, &["push", "-q", "-u", "origin", "HEAD"]);
+    git(&repository, &["commit", "-q", "--allow-empty", "-m", "ahead"]);
+    let shown = |text: &str| ElementHandle::find_by_accessible_label(&stage.window, text).count() > 0;
+
+    stage.gui.select_now(&format!("dir:{}", repository.display()));
+    stage.wait("the upstream", |stage| {
+        stage.gui.show_frame();
+        stage.window.global::<Overview<'_>>().get_upstream() == "↑1"
+    });
+    assert!(shown("↑1"));
+
+    // 換過去的當下就不顯示，不等背景讀完
+    let key = format!("dir:{}", other.display());
+    stage.gui.select_now(&key);
+    reread(&stage, |page| page.get_key() == key.as_str());
+    assert!(!shown("↑1"));
 }
 
 /// repo 主要那一份現在的分支

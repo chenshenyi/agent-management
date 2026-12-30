@@ -31,6 +31,8 @@ export global Overview {
     in property <string> key;
     // 跟上游差幾個 commit，例 `↑2 ↓1`
     in property <string> upstream;
+    // upstream 是哪個資料夾的（在背景讀，回來得比較晚）
+    in property <string> upstream-of;
     // 有 session（含閒置的）
     in property <bool> has-sessions;
     in property <[ListItem]> sessions;
@@ -226,7 +228,7 @@ export component DirectoryPane inherits ScrollView {
                     font-size: Theme.font-small;
                     overflow: elide;
                 }
-                if Overview.upstream != "": Text {
+                if Overview.upstream != "" && Overview.upstream-of == root.selected: Text {
                     text: Overview.upstream;
                     color: Theme.tertiary;
                     font-size: Theme.font-small;

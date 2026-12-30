@@ -260,7 +260,9 @@ pub fn load_upstream(gui: &Gui, window: &AppWindow) {
             // 等的時候選到別的就不要了
             if let Some(shown) = done.window.upgrade().filter(|_| *done.selected.borrow() == selected) {
                 let found = outcome.ok().flatten().map_or_default(am_git::Track::label);
-                shown.global::<Overview<'_>>().set_upstream(found.into());
+                let overview = shown.global::<Overview<'_>>();
+                overview.set_upstream(found.into());
+                overview.set_upstream_of(selected.into());
             }
         },
     );
