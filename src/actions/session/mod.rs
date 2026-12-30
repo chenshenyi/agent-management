@@ -26,8 +26,9 @@ use uuid::Uuid;
 pub use deliver::{deliver, deliver_to};
 pub use trust::trusted;
 
+use super::claude::commands;
 use super::config::config_for;
-use super::{Context, commands, heavy};
+use super::{Context, heavy};
 use crate::model::session::FORMAT_VERSION;
 use crate::model::session::Session;
 use crate::model::session::claude;

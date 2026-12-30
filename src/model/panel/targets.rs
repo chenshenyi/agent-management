@@ -17,6 +17,8 @@ pub enum Tab {
     Quick,
     #[value(help = tr("Heavy commands waiting in line"))]
     Heavy,
+    #[value(help = tr("What development tools left behind, and how much space it takes"))]
+    Cleanup,
     Bookmarks,
     #[value(help = tr("CLAUDE.md files, rules and what Claude Code remembered"))]
     Memory,
@@ -41,6 +43,7 @@ impl Tab {
             Self::Todo => "todo",
             Self::Quick => "quick",
             Self::Heavy => "heavy",
+            Self::Cleanup => "cleanup",
             Self::Bookmarks => "bookmarks",
             Self::Memory => "memory",
             Self::Approval => "approval",

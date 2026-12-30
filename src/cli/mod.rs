@@ -312,7 +312,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Mute { id, off } => waiting::mute(context, &id, !off),
         Action::File(action) => fileops::run(output, action),
         Action::Forge(action) => forge::hosted(context, output, action),
-        Action::Look(action) => inspect::look(output, action),
+        Action::Look(action) => inspect::look(context, output, action),
         Action::Find(action) => jump::run(context, output, action),
         Action::Git(action) => git::run(context, output, action),
         Action::Config { dir, action } => settings::config(context, output, action, dir.as_deref()),

@@ -1,5 +1,6 @@
 //! Claude Code 本身：版本與登入、它自己的 plugin 與技能、MCP 伺服器。全部經由 `claude` 命令，不直接改它的檔案。
 
+pub mod commands;
 pub mod mcp;
 pub mod memory;
 pub mod off;

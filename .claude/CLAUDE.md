@@ -31,6 +31,7 @@
   使用者在核可卡片上同意的排程放在 `~/Library/LaunchAgents`（`actions/quick/launch.rs`，每一次都要核可；測試用假的 `launchctl`，不載入真的）。
   使用者在檔案畫面改的文字檔（`actions/edit.rs`）寫在原位置，寫之前比對有沒有被別人改過；`CLAUDE.md`、rules 與記憶（`actions/claude/memory.rs`）的命令只碰清單列得出來的。
   使用者在表格裡改的 CSV 檔與 SQLite 資料庫也寫在原位置（`crates/features/table`），寫之前比對有沒有被別人改過。
+  清理分頁（`actions/cleanup.rs`）只移到垃圾桶，只移當下重新分析還列得出來的，用戶資料夾的位置登記在 `crates/features/clean/src/home.rs`；測試用假的垃圾桶。
   Claude Code 的 `~/.claude.json` 只在使用者確認信任資料夾時寫一個欄位（`actions/session/trust.rs`，規則見 `docs/formats.md`）。
   網頁的 cookie 與快取由 WebKit 存在 `~/Library` 底下，系統不給換位置（`docs/formats.md` 的「網站資料」）。
 - **改到掃描、側欄或狀態讀取時跑壓測**（`bench/README.md`），耗時操作不放在 UI 執行緒。

@@ -12,7 +12,7 @@ use slint::{ComponentHandle as _, Model as _, SharedString};
 
 use super::events::selected_session;
 use super::view::list;
-use crate::actions::commands;
+use crate::actions::claude::commands;
 use crate::gui::Gui;
 use crate::gui::ui::{AppWindow, Completion, Insert};
 use am_chat::completion::{Kind, Trigger, apply, detect, rank};

@@ -1,5 +1,6 @@
 //! 電腦上的位置（XDG）與子行程要用的 PATH。
 
+use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsStr;
 use std::fs::{self, Metadata, Permissions};
@@ -218,15 +219,45 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     command
 }
 
+/// 從 Finder 開的：環境裡沒有使用者在 shell 設定裡寫的東西
+fn from_finder() -> bool {
+    env::var("PATH").is_ok_and(|path| path == LAUNCHD_PATH)
+}
+
 fn login_path() -> Option<String> {
-    if env::var("PATH").is_ok_and(|path| path != LAUNCHD_PATH) {
+    if !from_finder() && env::var_os("PATH").is_some() {
         return None;
     }
-    let shell = env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_owned());
-    let script = format!("printf '\\n{PATH_MARKER}%s\\n' \"$PATH\"");
-    let output = Command::new(shell).args(["-lic", &script]).stdin(Stdio::null()).output().ok()?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    text.lines().find_map(|line| line.strip_prefix(PATH_MARKER)).map(str::to_owned)
+    login_variables(&login_shell(), &["PATH"]).remove("PATH")
+}
+
+/// 使用者設的環境變數裡 `names` 這幾個；從 Finder 打開時問登入 shell。只問指名的，不把整個環境（可能有密鑰）讀進來
+#[must_use]
+pub fn variables(names: &[&str]) -> BTreeMap<String, String> {
+    let own = || names.iter().filter_map(|name| Some(((*name).to_owned(), env::var(name).ok()?)));
+    let mut found = if from_finder() { login_variables(&login_shell(), names) } else { BTreeMap::new() };
+    found.extend(own());
+    found
+}
+
+fn login_shell() -> String {
+    env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_owned())
+}
+
+/// 問登入 shell；`names` 是程式裡寫死的名稱，直接放進指令。沒設的不在結果裡
+fn login_variables(shell: &str, names: &[&str]) -> BTreeMap<String, String> {
+    let print = |name: &&str| format!("printf '\\n{PATH_MARKER}%s=%s\\n' {name} \"${name}\"");
+    let script = names.iter().map(print).collect::<Vec<_>>().join("; ");
+    let Ok(output) = Command::new(shell).args(["-lic", &script]).stdin(Stdio::null()).output() else {
+        return BTreeMap::new();
+    };
+    read_variables(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// 登入時印的其他東西略過
+fn read_variables(text: &str) -> BTreeMap<String, String> {
+    let marked = text.lines().filter_map(|line| line.strip_prefix(PATH_MARKER)?.split_once('='));
+    marked.filter(|(_, value)| !value.is_empty()).map(|(name, value)| (name.to_owned(), value.to_owned())).collect()
 }
 
 #[cfg(test)]
@@ -234,7 +265,17 @@ mod tests {
     use std::fs::{self, Permissions};
     use std::os::unix::fs::{PermissionsExt as _, symlink};
 
-    use super::Local;
+    use super::{Local, PATH_MARKER, login_variables, read_variables};
+
+    #[test]
+    fn a_login_shell_is_asked_for_named_variables_only() {
+        let text = format!("welcome\n{PATH_MARKER}A=/x=y\nB=/no\n{PATH_MARKER}C=\n");
+        let found = read_variables(&text);
+        assert_eq!(found.into_iter().collect::<Vec<_>>(), [("A".to_owned(), "/x=y".to_owned())]);
+        // 真的 shell 也照這個寫法回答；不用使用者的，他的設定可能很慢
+        let asked = login_variables("/bin/sh", &["HOME", "NOT_SET_BY_ANYONE_HERE"]);
+        assert!(asked.len() == 1 && asked["HOME"].starts_with('/'), "{asked:?}");
+    }
 
     #[test]
     fn only_the_folders_of_this_app_are_closed_to_others() {

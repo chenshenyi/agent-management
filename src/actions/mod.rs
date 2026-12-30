@@ -3,7 +3,7 @@
 pub mod approval;
 pub mod background;
 pub mod claude;
-pub mod commands;
+pub mod cleanup;
 pub mod config;
 pub mod conversation;
 pub mod edit;
@@ -37,6 +37,7 @@ use crate::model::plugins as catalog;
 use crate::model::quick::QuickFile;
 use crate::model::remark::RemarkFile;
 use crate::model::review::ReviewFile;
+use crate::model::session::Mode;
 use crate::model::session::store::Store;
 use crate::model::web::bookmark::BookmarkFile;
 use crate::model::web::page::PageFile;
@@ -120,6 +121,13 @@ impl Context {
             config,
             local,
         }
+    }
+
+    /// `top` 裡面有 agent 正在背景執行；`except` 是自己這一個，不算
+    pub fn working(&self, top: &Path, except: Option<&str>) -> bool {
+        let sessions = self.store.list().unwrap_or_default();
+        let mut inside = sessions.iter().filter(|one| one.directory.starts_with(top) && except != Some(&one.id));
+        inside.any(|one| self.store.holder(&one.id).ok().flatten().is_some_and(|holder| holder.mode == Mode::Headless))
     }
 
     /// 這個 plugin（內建或外部的名稱）在用：沒被移除，它依賴的內建 plugin 也沒有

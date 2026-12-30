@@ -3,6 +3,7 @@
 pub mod branches;
 pub mod changes;
 pub mod history;
+pub mod ignored;
 pub mod remote;
 pub mod request;
 pub mod restore;

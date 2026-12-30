@@ -28,10 +28,11 @@ pub fn removable(id: &str) -> bool {
     exists(id) && !FIXED.contains(&id)
 }
 
-/// 位元組數寫成 `12 KB`、`1.4 MB`
+/// 位元組數寫成 `12 KB`、`1.4 MB`、`3.0 GB`
 pub fn size_text(bytes: u64) -> String {
     const KILO: u64 = 1024;
     const MEGA: u64 = 1024 * 1024;
+    const GIGA: u64 = 1024 * 1024 * 1024;
     // 只是顯示用的概略值
     let in_units = |unit: u64, decimals: usize| {
         let tenths = bytes.saturating_mul(10).checked_div(unit).unwrap_or_default();
@@ -42,7 +43,8 @@ pub fn size_text(bytes: u64) -> String {
     match bytes {
         0..KILO => format!("{bytes} B"),
         KILO..MEGA => format!("{} KB", in_units(KILO, 0)),
-        _ => format!("{} MB", in_units(MEGA, 1)),
+        MEGA..GIGA => format!("{} MB", in_units(MEGA, 1)),
+        _ => format!("{} GB", in_units(GIGA, 1)),
     }
 }
 
@@ -183,7 +185,8 @@ mod tests {
 
     #[test]
     fn sizes_are_readable() {
-        assert_eq!([0, 2048, 1_572_864].map(super::size_text), ["0 B", "2 KB", "1.5 MB"]);
+        let sizes = [0, 2048, 1_572_864, 45_634_027_520].map(super::size_text);
+        assert_eq!(sizes, ["0 B", "2 KB", "1.5 MB", "42.5 GB"]);
     }
 
     #[test]

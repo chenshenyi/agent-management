@@ -5,6 +5,8 @@ mod ai_review;
 #[cfg(test)]
 mod claude;
 #[cfg(test)]
+mod cleanup;
+#[cfg(test)]
 mod comments;
 #[cfg(test)]
 mod device;

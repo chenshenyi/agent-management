@@ -117,6 +117,34 @@ agent-management tree --only status:merged
 - 準備步驟的指令還在跑，或 AI review 還沒做完。
 - 有未 commit 的改動。視窗裡不能移除，要用 `worktree rm <路徑> --apply --force`。
 
+## 清理開發產物
+
+右側欄的「清理」分頁（預設收在「⋯」）找出開發工具留下、可以重新產生的東西，量各佔多少，勾選後移到垃圾桶。打開時自動分析，之後按「再分析一次」才重跑。
+
+| 範圍 | 看哪裡 |
+|---|---|
+| 這個資料夾 | 選到的 repo 與它所有的 worktree；選到的不是 repo 時，是底下匯入的每一個 repo |
+| 全部 repo | 匯入的全部 repo 與 worktree |
+| 用戶資料夾 | Cargo、npm、pnpm、Yarn、Bun、pip、uv、Go、Gradle、Maven、Homebrew、CocoaPods、Xcode 等工具的快取，加上 `~/.cache` 裡其他的 |
+
+專案裡的以 git 為準：被忽略的才列（包含全域的忽略規則與 `.git/info/exclude`），進了版本控制的檔案不會出現。被忽略不代表可以刪，所以再分成兩種：
+
+- **認得的**：名稱對、旁邊也有那個工具的檔案（`target` 旁邊有 `Cargo.toml`、`node_modules` 旁邊有 `package.json`），或裡面有標準的快取記號 `CACHEDIR.TAG`。它與它的專案 7 天沒動過就先勾好。
+- **不認得的**（前面有問號）：可能是產物，也可能是只有這裡有的資料。不會先勾，勾了在確認時會另外警告。
+
+點一列看它為什麼可以清、清了怎麼再產生、最後什麼時候改過；右鍵可以在 Finder 顯示。工具的位置用環境變數改過的（`CARGO_HOME`、`GOMODCACHE`、`XDG_CACHE_HOME` 等）照改過的找，但只列家目錄裡面的。
+
+安全的規則：
+
+- **只移到垃圾桶**，不永久刪除。清空垃圾桶之後空間才會空出來。
+- **移走之前每一個都重新檢查**：列出之後不再被忽略、有檔案進了版本控制、兩分鐘內還在寫的，都不移走並說明原因。
+- **不能選的**：裡面有 git repo 或 worktree 的（套件工具自己下載的不算）、有 agent 正在裡面背景執行的。符號連結不列。
+- **不會先勾的**：被別的 worktree 用連結共用的、Maven 的本機套件、JetBrains 的快取（裡面有本機歷史）、Hugging Face 的模型。
+- 小於 1 MB 的（`.env`、`.DS_Store`）不列，只說有幾個。
+
+限制：大小是大約的，跟別處共用內容的檔案（硬連結、APFS 複本）清掉不會空出那麼多。不看工具的主程式與工具鏈（rustup、elan、mise 裝的）、Docker、模擬器裝置與 Xcode 的 Archives；不是 git repo 的專案不看。
+命令列是 `cleanup`，見 [cli.md](../cli.md)。
+
 ## 模擬器
 
 iOS 或 Android 專案、而且電腦有工具時，右側欄多一個「裝置」分頁，兩家的裝置列在一起（React Native、Flutter 的 `ios/`、`android/` 也認得）。

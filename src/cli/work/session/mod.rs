@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
+use crate::actions::claude::commands;
 use crate::actions::config;
 use crate::actions::conversation::modes::{self, Change};
 use crate::actions::conversation::plan;
@@ -17,7 +18,7 @@ use crate::actions::session::approval::Verdict;
 use crate::actions::session::queue::{Chosen, Listing};
 use crate::actions::session::{Launch, approval, attach, carry};
 use crate::actions::session::{open as terminal, past, peers, run as headless};
-use crate::actions::{Context, commands, session};
+use crate::actions::{Context, session};
 use crate::cli::folder;
 use crate::cli::output::Output;
 use crate::model::session::State;

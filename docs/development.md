@@ -36,7 +36,7 @@
 | `bench/` | 假資料與壓測（獨立的 crate） |
 | `crates/core/` | 錯誤型別、XDG 位置、外部指令、共用的 JSON 檔與檔案鎖（一律明確解鎖，理由見 `lock.rs`） |
 | `crates/plugin-api/` | `Plugin` 介面與 plugin 交給畫面的資料型別 |
-| `crates/features/` | `chat`（對話紀錄、權限確認、輸入框補完、反白引用、信任判斷）、`diff`（diff 與檔案內容變成畫面的行）、`explorer`（檔案樹、搜尋、取代、git 輸出的解析）、`forge`（`gh`、`glab` 查 MR 與 issue）、`git`（worktree、狀態、歷史、快照）、`highlight`（語法上色的引擎、掃描資料夾有哪些檔案類型；語言定義在市集的 `lang-*` plugin）、`markdown`（把回覆與 markdown 檔切成排版用的區塊）、`table`（CSV 檔與 SQLite 資料庫讀成表格並修改）、`theme`（主題檔：語意顏色名稱與預設主題）、`market`（市集、外部 plugin 的協定與沙箱）、`todo`、`usage`（token 用量與訂閱額度） |
+| `crates/features/` | `chat`（對話紀錄、權限確認、輸入框補完、反白引用、信任判斷）、`clean`（哪些是開發產物與快取、佔多少）、`diff`（diff 與檔案內容變成畫面的行）、`explorer`（檔案樹、搜尋、取代、git 輸出的解析）、`forge`（`gh`、`glab` 查 MR 與 issue）、`git`（worktree、狀態、歷史、快照）、`highlight`（語法上色的引擎、掃描資料夾有哪些檔案類型；語言定義在市集的 `lang-*` plugin）、`markdown`（把回覆與 markdown 檔切成排版用的區塊）、`table`（CSV 檔與 SQLite 資料庫讀成表格並修改）、`theme`（主題檔：語意顏色名稱與預設主題）、`market`（市集、外部 plugin 的協定與沙箱）、`todo`、`usage`（token 用量與訂閱額度） |
 | `gui/terminal/` | 側欄與中間區的終端機：把 shell（`crates/features/terminal`，PTY）與畫面（`webview` 的 `Console`，裡面是 xterm.js）接起來；`live.rs` 是一個終端機 |
 | `crates/` 其他 | `ime`（輸入法修正）、`lines`（`Lines` 元件的資料與事件，不依賴 Slint）、`lines-demo`（示範視窗）、`webview`（macOS 的網頁元件、它的 cookie，與終端機的畫面；xterm.js 的檔案與更新方法在 `assets/xterm/README.md`）、`notify`（系統通知與 Dock 圖示上的數字） |
 

@@ -35,7 +35,7 @@ include!("conversation.rs");
 pub const MOVED: [(&str, Msg); 3] =
     [("awake", msg("Keep awake")), ("system", msg("System performance")), ("tracking", msg("Ahead and behind"))];
 
-pub const PLUGINS: [Plugin; 54] = [
+pub const PLUGINS: [Plugin; 55] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -128,7 +128,7 @@ pub const PLUGINS: [Plugin; 54] = [
         &[fixed("claude"), msg("Main area")],
         &[
             "crates/features/chat/src/completion.rs",
-            "src/actions/commands.rs",
+            "src/actions/claude/commands.rs",
             "src/gui/main/completion.rs",
             "ui/controls/completion.slint",
         ],
@@ -319,6 +319,7 @@ pub const PLUGINS: [Plugin; 54] = [
     REVIEW,
     QUICK,
     HEAVY,
+    CLEANUP,
     BOOKMARKS,
     MEMORY,
     WEBVIEW,

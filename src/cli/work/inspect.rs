@@ -7,8 +7,10 @@ use std::sync::atomic::AtomicBool;
 use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
+use super::cleanup::Cleanup;
 use super::table::{self, Table};
 use crate::actions::inspect::{self, Target, View};
+use crate::actions::{Context, cleanup};
 use crate::cli::folder;
 use crate::cli::output::Output;
 use am_core::locale::tr;
@@ -74,6 +76,8 @@ pub enum Look {
     Files(Files),
     /// Search the contents of files in a folder
     Search(Search),
+    /// Find what development tools left behind and how much space it takes: things git ignores in your repos, and caches in the user folder. Lists them; give paths and --apply to move those to the Trash
+    Cleanup(Cleanup),
     #[command(flatten)]
     Table(Table),
 }
@@ -83,15 +87,17 @@ impl Look {
         match self {
             Self::Files(_) => "files",
             Self::Search(_) => "search",
+            Self::Cleanup(_) => cleanup::PLUGIN,
             Self::Table(action) => action.owner(),
         }
     }
 }
 
-pub fn look(output: Output, action: Look) -> Outcome {
+pub fn look(context: &Context, output: Output, action: Look) -> Outcome {
     match action {
         Look::Files(args) => files(output, args),
         Look::Search(args) => search(output, args),
+        Look::Cleanup(args) => args.run(context, output),
         Look::Table(action) => table::run(output, action),
     }
 }

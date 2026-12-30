@@ -7,6 +7,7 @@ use std::time::Duration;
 use super::tabs::approval::Approvals;
 use super::tabs::bookmarks::Bookmarks;
 use super::tabs::changes::Changes;
+use super::tabs::cleanup::Cleanup;
 use super::tabs::devices::Devices;
 use super::tabs::files::Files;
 use super::tabs::forge::Host;
@@ -65,7 +66,7 @@ pub fn external(context: Context, installed: Installed, pool: Arc<Pool>) -> Shar
 }
 
 /// 照狀態列上的順序；名稱是 plugin 目錄裡的 id
-pub struct Builtins([(&'static str, Shared, &'static [Method]); 13]);
+pub struct Builtins([(&'static str, Shared, &'static [Method]); 14]);
 
 impl Debug for Builtins {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -88,6 +89,7 @@ impl Builtins {
             ("todo", Arc::new(Mutex::new(Todo::new(context.clone()))), none),
             ("quick", Arc::new(Mutex::new(Commands::new(context.clone()))), none),
             ("heavy", Arc::new(Mutex::new(Queue::new(context.clone()))), none),
+            ("cleanup", Arc::new(Mutex::new(Cleanup::new(context.clone()))), none),
             ("bookmarks", Arc::new(Mutex::new(Bookmarks::new(context.clone()))), none),
             ("memory", Arc::new(Mutex::new(Memory::new(context.clone()))), none),
             ("approval", Arc::new(Mutex::new(Approvals::new(context.clone()))), none),

@@ -20,7 +20,7 @@ use am_forge::Forge;
 use am_market::external::Extension;
 
 /// 內建的分頁，照預設的順序
-pub(super) const BUILTIN_TABS: [&str; 13] = [
+pub(super) const BUILTIN_TABS: [&str; 14] = [
     "files",
     "search",
     "git",
@@ -29,6 +29,7 @@ pub(super) const BUILTIN_TABS: [&str; 13] = [
     "todo",
     "quick",
     "heavy",
+    "cleanup",
     "bookmarks",
     "memory",
     "approval",
@@ -295,17 +296,17 @@ mod tests {
 
     #[test]
     fn git_tabs_follow_the_folder_and_its_remote() {
-        let always = ["files", "search", "todo", "quick", "heavy", "bookmarks", "memory", "approval"];
+        let always = ["files", "search", "todo", "quick", "heavy", "cleanup", "bookmarks", "memory", "approval"];
         // 不是 git repo：上一個 repo 的 remote 還記著也不算
         assert_eq!(tabs(false, true, &[Forge::GitHub, Forge::GitLab]), always);
         assert_eq!(
             tabs(true, false, &[]),
-            ["files", "search", "git", "todo", "quick", "heavy", "bookmarks", "memory", "approval"]
+            ["files", "search", "git", "todo", "quick", "heavy", "cleanup", "bookmarks", "memory", "approval"]
         );
         assert_eq!(tabs(true, false, &[Forge::GitHub]).get(3).map(String::as_str), Some("github"));
         assert_eq!(tabs(true, true, &[Forge::GitLab]).get(3).map(String::as_str), Some("gitlab"));
         // 「裝置」跟 git 無關，只看有沒有查到
-        assert_eq!(tabs(true, true, &[Forge::GitHub, Forge::GitLab]), BUILTIN_TABS[..12]);
+        assert_eq!(tabs(true, true, &[Forge::GitHub, Forge::GitLab]), BUILTIN_TABS[..13]);
         assert!(Place { devices: true, ..Place::default() }.suits("devices"));
         // 打開著 MR 時沒選 session 也有「改動」
         for (repository, reviewing) in [(true, true), (true, false), (false, true)] {

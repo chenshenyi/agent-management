@@ -47,6 +47,8 @@ rfd = "0.18.0"
 
 # 跟 Claude Code 對話有關的資料
 am-chat = { path = "crates/features/chat", version = "0.1.0" }
+# 哪些是開發工具留下、可以重新產生的
+am-clean = { path = "crates/features/clean", version = "0.1.0" }
 # 錯誤型別、XDG 位置與外部指令
 am-core = { path = "crates/core", version = "0.1.0" }
 # iOS、Android 模擬器

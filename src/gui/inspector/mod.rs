@@ -26,7 +26,6 @@ use super::ui::{AppWindow, Inspector};
 use crate::actions::Context;
 use crate::actions::inspect::Target;
 use crate::model::review::Version;
-use crate::model::session::Mode;
 pub use folder::{copy_folder_path, open_folder, open_terminal};
 pub use layout::{
     layout_changed, set_changes_view, set_display, set_files_view, set_history_scope, set_search_view, set_section,
@@ -367,14 +366,7 @@ pub fn show_commit_at(gui: &Gui, hash: String, path: String, version: Option<Ver
 
 /// 這個 repo 裡有沒有 agent 正在背景執行（取代前提醒用）
 pub fn changes_running(context: &Context, target: &Target) -> bool {
-    let Some(top) = &target.top else {
-        return false;
-    };
-    let sessions = context.store.list().unwrap_or_default();
-    sessions
-        .iter()
-        .filter(|one| one.directory.starts_with(top))
-        .any(|one| context.store.holder(&one.id).ok().flatten().is_some_and(|holder| holder.mode == Mode::Headless))
+    target.top.as_ref().is_some_and(|top| context.working(top, None))
 }
 
 /// 開著的檔案畫面指到被動過的路徑時：改名就跟過去，刪掉就關掉

@@ -1,0 +1,17 @@
+[package]
+name = "am-clean"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "哪些是開發工具留下、可以重新產生的東西，各佔多少"
+license = "MIT"
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+# 測試用的暫存目錄
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

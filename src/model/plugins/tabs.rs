@@ -270,6 +270,26 @@ const AI_REVIEW: Plugin = Plugin {
     )
 };
 
+const CLEANUP: Plugin = plugin(
+    "cleanup",
+    msg("Cleanup"),
+    msg(
+        "Find what development tools left behind: build results git ignores in your repos, and caches in the user folder. See how big they are and move the ones you pick to the Trash",
+    ),
+    &[msg("Right sidebar"), msg("Files")],
+    &[
+        "crates/features/clean/src/home.rs",
+        "crates/features/clean/src/lib.rs",
+        "crates/features/clean/src/measure.rs",
+        "crates/features/clean/src/project.rs",
+        "crates/features/git/src/ignored.rs",
+        "src/actions/cleanup.rs",
+        "src/cli/work/cleanup.rs",
+        "src/gui/addons/tabs/cleanup/mod.rs",
+        "src/gui/addons/tabs/cleanup/view.rs",
+    ],
+);
+
 const BOOKMARKS: Plugin = plugin(
     "bookmarks",
     msg("Bookmarks"),

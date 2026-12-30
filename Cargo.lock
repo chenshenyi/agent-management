@@ -137,6 +137,7 @@ name = "agent-management"
 version = "0.1.0"
 dependencies = [
  "am-chat",
+ "am-clean",
  "am-core",
  "am-device",
  "am-diff",
@@ -221,6 +222,13 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "am-clean"
+version = "0.1.0"
+dependencies = [
  "tempfile",
 ]
 

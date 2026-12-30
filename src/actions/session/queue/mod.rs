@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::slice;
 
 use super::{Launch, checked_attachments, open, send_now, trusted};
-use crate::actions::commands;
+use crate::actions::claude::commands;
 use crate::actions::{Context, snapshot};
 use crate::model::session::Mode;
 use crate::model::session::Session;
