@@ -22,6 +22,12 @@ impl Kind {
     }
 }
 
+/// 這個請求的回答能不能請主程式打開網址、改剪貼簿：使用者點了或送出的才行。
+/// 邊打字邊送的欄位（`set:`）與拖分隔線（`split:`）也是動作，但沒有人按下什麼
+pub(super) fn clicked(kind: Kind, action: Option<&str>) -> bool {
+    kind == Kind::Act && !action.is_some_and(|one| one.starts_with("set:") || one.starts_with("split:"))
+}
+
 #[derive(Debug)]
 pub(super) struct Request {
     pub name: String,
@@ -63,7 +69,18 @@ impl Note {
 mod tests {
     use am_plugin::Response;
 
-    use super::{Kind, Note};
+    use super::{Kind, Note, clicked};
+
+    #[test]
+    fn only_a_click_or_a_submit_lets_the_host_act() {
+        for action in [None, Some("copy"), Some("submit:address"), Some("confirm-remove")] {
+            assert!(clicked(Kind::Act, action), "{action:?}");
+        }
+        for action in [Some("set:address"), Some("split:40")] {
+            assert!(!clicked(Kind::Act, action), "{action:?}");
+        }
+        assert!(!clicked(Kind::Reread, None) && !clicked(Kind::Typed, None) && !clicked(Kind::Command, None));
+    }
 
     #[test]
     fn a_result_stays_and_a_passing_problem_goes() {

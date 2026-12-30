@@ -152,19 +152,21 @@ fn origin_file(context: &Context, name: &str) -> PathBuf {
     root(context).join("origins").join(name)
 }
 
-/// 解除安裝時記下留著的資料是誰寫的；放在 plugin 自己寫不到的地方
+/// 解除安裝時記下留著的資料是哪個市集的 plugin 寫的
 pub(super) fn keep_data(context: &Context, one: &Installed) -> Outcome {
-    let origin = format!("{}\n{}", one.marketplace, one.url);
-    write(&origin_file(context, &one.manifest.name), &origin)
+    write(&origin_file(context, &one.manifest.name), &one.marketplace)
 }
 
-/// 安裝前：留著的資料是另一個市集的同名 plugin 寫的話，改名收到旁邊，不交給這一個
-pub(super) fn claim_data(context: &Context, one: &Installed) -> Outcome {
+/// 裝好了才叫：原本裝著的（`before`）或留著資料的是另一個市集的同名 plugin 時，資料改名收到旁邊，不交給這一個。
+/// 市集看名稱就好：搬家（`marketplace move`）換網址不換名稱
+pub(super) fn claim_data(context: &Context, one: &Installed, before: Option<&Installed>) -> Outcome {
     let name = &one.manifest.name;
-    let kept: Option<String> = read(&origin_file(context, name))?;
+    let owner = match before {
+        Some(before) => Some(before.marketplace.clone()),
+        None => read(&origin_file(context, name))?,
+    };
     let folder = data(context, name);
-    let ours = format!("{}\n{}", one.marketplace, one.url);
-    if kept.is_none_or(|origin| origin == ours) || !folder.exists() {
+    if owner.is_none_or(|owner| owner == one.marketplace) || !folder.exists() {
         return Ok(());
     }
     // 名稱裡不會有「.」，收起來的不會被當成別的 plugin 的資料
@@ -176,44 +178,4 @@ pub(super) fn claim_data(context: &Context, one: &Installed) -> Outcome {
 /// 名稱 → 裝好的 plugin
 pub fn by_name(context: &Context) -> BTreeMap<String, Installed> {
     installed(context).into_iter().map(|one| (one.manifest.name.clone(), one)).collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use std::collections::BTreeMap;
-    use std::fs;
-
-    use serde_json::json;
-
-    use super::{Installed, claim_data, data, keep_data};
-    use crate::actions::Context;
-
-    fn from(url: &str) -> Installed {
-        let manifest = json!({"protocol": 2, "name": "tool", "title": "x", "bin": "tool", "contributes": ["tab"]});
-        Installed {
-            manifest: serde_json::from_value(manifest).unwrap(),
-            marketplace: "m".to_owned(),
-            url: url.to_owned(),
-            commit: String::new(),
-            granted: Vec::new(),
-            restore: false,
-            locale: String::new(),
-            messages: BTreeMap::new(),
-        }
-    }
-
-    /// 同一個來源裝回來接得上；別的來源的同名 extension 拿不到，舊資料收在旁邊
-    #[test]
-    fn kept_data_only_goes_back_to_the_same_source() {
-        let root = tempfile::tempdir().unwrap();
-        let context = Context::at(root.path());
-        let folder = data(&context, "tool");
-        fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("token"), "secret").unwrap();
-        keep_data(&context, &from("first")).unwrap();
-        claim_data(&context, &from("first")).unwrap();
-        assert!(folder.join("token").exists());
-        claim_data(&context, &from("second")).unwrap();
-        assert!(!folder.exists() && folder.with_extension("1").join("token").exists());
-    }
 }

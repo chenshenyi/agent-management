@@ -111,7 +111,7 @@ pub fn run(context: &Context, output: Output, wanted: &Scan) -> Outcome {
         let names = names(&report.unused);
         if !names.is_empty() {
             scan::uninstall_unused(context, &report, &names)?;
-            lines.push(trf!("Uninstalled {names}", names = names.join(tr(", "))));
+            lines.push(trf!("Uninstalled {names}; the data they saved is kept", names = names.join(tr(", "))));
         }
     }
     output.emit(&value(&report), &lines);

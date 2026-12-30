@@ -83,7 +83,7 @@ pub fn open_market(gui: &Gui, window: &AppWindow, name: &str) {
 fn uninstall(gui: &Gui, window: &AppWindow, names: Vec<String>) {
     start(gui, window, tr("Uninstalling…"), move |context| {
         market::uninstall(context, &names)
-            .map(|()| trf!("Uninstalled {names}", names = names.join(tr(", "))))
+            .map(|()| trf!("Uninstalled {names}; the data they saved is kept", names = names.join(tr(", "))))
             .map_err(|one| one.to_string())
     });
 }

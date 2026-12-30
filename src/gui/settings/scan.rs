@@ -190,7 +190,8 @@ fn change(gui: &Gui, window: &AppWindow, missing: bool) {
         let done = if missing {
             scan::install_missing(context, &report, &names).map(|()| trf!("Installed {name}", name = shown))
         } else {
-            scan::uninstall_unused(context, &report, &names).map(|()| trf!("Uninstalled {names}", names = shown))
+            scan::uninstall_unused(context, &report, &names)
+                .map(|()| trf!("Uninstalled {names}; the data they saved is kept", names = shown))
         };
         Scanned { done: Some(done.map_err(|one| one.to_string())), result: classify(context, found) }
     });

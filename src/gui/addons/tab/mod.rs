@@ -33,7 +33,7 @@ pub use bar::Choices;
 use bar::set_front;
 pub use place::{choose, every, follow_reviews, found_devices, found_hosts, jump, look_up, relabel, settle};
 pub use request::Kind;
-use request::{Note, Request};
+use request::{Note, Request, clicked};
 
 /// 打字停多久才問
 const TYPING: Duration = Duration::from_millis(250);
@@ -259,7 +259,7 @@ fn pump(gui: &Gui) {
         };
         let pool = Arc::clone(&gui.addons.pool);
         let context = gui.context.borrow().clone();
-        let effects = (kind == Kind::Act).then(|| context.clone());
+        let effects = clicked(kind, query.action.as_deref()).then(|| context.clone());
         // 內建的（待辦、改動）直接用；其他是市集裝的
         let plugin = if let Some(builtin) = gui.addons.builtins.get(&name) {
             builtin

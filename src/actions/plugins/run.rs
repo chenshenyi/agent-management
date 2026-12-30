@@ -158,7 +158,8 @@ pub(super) fn response(plugin: &Installed, text: &str) -> Result<Response, Strin
     {
         choose.folders = None;
     }
-    if !refused.is_empty() && found.message.is_empty() {
+    // 舊協定的沒辦法在設定裡允許，不叫使用者去找
+    if newer && !refused.is_empty() && found.message.is_empty() {
         let permissions = refused.join(", ");
         found.message = trf!("Allow {name} to use {permissions} in Settings, then try again", name, permissions);
     }

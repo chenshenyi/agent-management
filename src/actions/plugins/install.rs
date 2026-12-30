@@ -100,13 +100,11 @@ fn place(context: &Context, preview: &Preview, granted: &[String]) -> Outcome {
         ));
     }
     let destination = home(context, &one.manifest.name);
-    let fresh = record(context, &one.manifest.name)?.is_none();
-    if fresh {
-        claim_data(context, one)?;
-    }
+    let before = record(context, &one.manifest.name)?;
+    let fresh = before.is_none();
     let mut record = one.clone();
     // 重新安裝時內建功能早就停了，沿用第一次記下的
-    record.restore = self::record(context, &one.manifest.name)?.map_or_else(
+    record.restore = before.as_ref().map_or_else(
         || one.manifest.replaces.as_deref().is_some_and(|id| context.config.kept(id)),
         |before| before.restore,
     );
@@ -138,6 +136,7 @@ fn place(context: &Context, preview: &Preview, granted: &[String]) -> Outcome {
     } else {
         build(context, &preview.source, &one.manifest.name, &one.manifest.bin, &one.marketplace)?;
     }
+    claim_data(context, one, before.as_ref())?;
     locales::store(context, &one.manifest.name, &texts)?;
     write(&destination.join("install.json"), &record)?;
     mark_changed(context)?;

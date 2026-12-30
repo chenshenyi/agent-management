@@ -39,7 +39,11 @@ impl Stage {
 
     /// 清單寫的是 `listed` 的大小與雜湊；`version` 是執行檔那一邊的版本（原始碼那邊固定是 2）
     fn publish(&self, listed: &str, version: &str) {
-        let place = self.root.path().join("market");
+        self.publish_in("m", listed, version);
+    }
+
+    fn publish_in(&self, market: &str, listed: &str, version: &str) {
+        let place = self.root.path().join(market);
         write(&self.fake("file"), listed);
         let output = Command::new("shasum").args(["-a", "256"]).arg(self.fake("file")).output().unwrap();
         let printed = String::from_utf8(output.stdout).unwrap();
@@ -51,8 +55,8 @@ impl Stage {
             r#"{{"protocol":2,"name":"tool","title":"x","version":"2","bin":"tool","contributes":["statusbar"],"artifacts":{artifacts}}}"#
         );
         write(&place.join("tool/plugin.json"), &manifest);
-        let list = r#"{"name":"m","plugins":[{"name":"tool","source":"tool"}]}"#;
-        write(&place.join(".agent-management/marketplace.json"), list);
+        let list = format!(r#"{{"name":"{market}","plugins":[{{"name":"tool","source":"tool"}}]}}"#);
+        write(&place.join(".agent-management/marketplace.json"), &list);
         write(&place.join("stamp"), &format!("{listed} {version}"));
         commit(&place);
     }
@@ -79,6 +83,17 @@ impl Stage {
         assert!(self.call(&["extension", "marketplace", "update", "m"]).0);
     }
 
+    /// 另一個市集，裡面也有叫 `tool` 的
+    fn another_market(&self) {
+        self.publish_in("n", "theirs", "2");
+        let place = self.root.path().join("n");
+        assert!(self.call(&["extension", "marketplace", "add", place.to_str().unwrap()]).0);
+    }
+
+    fn data(&self, name: &str) -> PathBuf {
+        self.root.path().join("data/agent-management/plugins/data").join(name)
+    }
+
     fn installed(&self) -> PathBuf {
         self.root.path().join("data/agent-management/plugins/installed/tool/bin/tool")
     }
@@ -87,7 +102,7 @@ impl Stage {
     fn with_the_first_version() -> Self {
         let stage = Self::new();
         stage.publish("first", "2");
-        let place = stage.root.path().join("market");
+        let place = stage.root.path().join("m");
         assert!(stage.call(&["extension", "marketplace", "add", place.to_str().unwrap()]).0);
         let (done, said) = stage.install();
         assert!(done, "{said}");
@@ -136,4 +151,30 @@ fn a_program_built_for_another_version_is_not_downloaded() {
     let (done, said) = stage.install();
     assert!(!done && !stage.fake("arguments").exists(), "{said}");
     assert_eq!(fs::read_to_string(stage.installed()).unwrap(), "first");
+}
+
+/// 解除安裝留住資料；別的市集的同名 extension 裝失敗不動它，裝成功拿到的是空的
+#[test]
+fn saved_data_stays_with_the_marketplace_that_wrote_it() {
+    let stage = Stage::with_the_first_version();
+    stage.another_market();
+    write(&stage.data("tool").join("token"), "mine");
+    let remove = || assert!(stage.call(&["extension", "uninstall", "tool"]).0);
+    let install = |market: &str| stage.call(&["extension", "install", &format!("tool@{market}"), "--yes"]);
+    remove();
+    assert!(stage.data("tool").join("token").exists());
+
+    write(&stage.fake("broken"), "");
+    assert!(!install("n").0);
+    assert!(stage.data("tool").join("token").exists());
+    fs::remove_file(stage.fake("broken")).unwrap();
+
+    write(&stage.fake("file"), "first");
+    assert!(install("m").0 && stage.data("tool").join("token").exists());
+
+    // 沒先解除安裝、直接換來源也一樣
+    write(&stage.fake("file"), "theirs");
+    let (done, said) = install("n");
+    assert!(done, "{said}");
+    assert!(!stage.data("tool").join("token").exists() && stage.data("tool.1").join("token").exists());
 }
