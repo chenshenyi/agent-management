@@ -1,6 +1,7 @@
 # 計畫：MR review、iOS 模擬器、Android 模擬器
 
-2026-12-23 寫的計畫。GitHub 的 MR review（待處理的「請你 review」除外）已經做好，其他還沒動工。各階段在核可分頁各有一張卡片，核可後才開始。
+2026-12-23 寫的計畫。2026-12-30 對照程式碼：階段 1～3 已經做好（MR review 含 GitLab），階段 4（即時畫面）還沒動工。
+下面是當時的設計，實際行為看 [使用說明](../guide/README.md)；各階段在核可分頁各有一張卡片，核可後才開始。
 
 「事實」分兩種：Orca 的部分讀自它的原始碼（[stablyai/orca](https://github.com/stablyai/orca) `b5a001b`，MIT），沒有執行過；
 模擬器的指令在寫計畫的機器上都沒跑過（沒有完整的 Xcode、Android SDK 與 Node）。
@@ -165,9 +166,9 @@ enum Owner {
 
 | 階段 | 內容 | 依賴 |
 |---|---|---|
-| 1 | 在 App 裡看 GitHub 的 MR、留意見、整份送出 | — |
+| 1（已完成） | 在 App 裡看 GitHub 的 MR、留意見、整份送出 | — |
 | 2（已完成） | 待處理改成通用來源，列出請我 review 的 | 1 |
-| 3 | 裝置分頁與驗收截圖 | — |
+| 3（已完成） | 裝置分頁與驗收截圖 | — |
 | 4 | 即時畫面實驗 | 3，與裝好的 Xcode／Android Studio |
 
-GitLab 的 review 等階段 1 用過、而且有真的 GitLab 可以測時再做。
+GitLab 的 review 也已經做好；試過哪些看 [MR 那一頁](../guide/review.md#github-與-gitlab)。
