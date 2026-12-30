@@ -276,6 +276,7 @@ fn shown_session(
         | State::Interrupted
         | State::Idle => String::new(),
     };
+    let log = context.store.with_hook_notice(&session.id, log);
     let config = claude::config_directory(&context.local.home);
     let page = conversations.page(context, &config, &session.id, state);
     let inherited = actions::config_for(context, &session.directory).claude;

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 
 use super::Session;
+use super::hooked::{self, Blocked};
 use super::skills::{ACCEPTANCE_SKILL, APPROVAL_SKILL, DEVICE_SKILL};
 use crate::system::config::Claude;
 use am_chat::approval::PLAN_TOOL;
@@ -300,6 +301,8 @@ pub struct Output {
     pub reply: String,
     /// 因為需要確認而被拒絕的動作，一個一行
     pub denied: Vec<String>,
+    /// 被使用者的 hook 擋下的動作；不算在 `denied`
+    pub hooked: Vec<Blocked>,
     /// 只規劃時寫好的計畫
     pub plan: Option<String>,
     pub failed: bool,
@@ -314,16 +317,24 @@ pub fn parse_output(text: &str) -> Option<Output> {
     let failed = value.get("is_error").and_then(Value::as_bool).unwrap_or_default();
     let reply = value.get("result").and_then(|one| one.as_str()).unwrap_or_default().to_owned();
     let refused = value.get("permission_denials").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
-    let planned = |item: &&Value| item.get("tool_name").and_then(Value::as_str) == Some(PLAN_TOOL);
-    let denied = refused.iter().filter(|item| !planned(item)).map(denial).collect();
+    let called = |block: &Value| denial(block.get("name"), block.get("input"));
+    let (ids, hooked): (Vec<String>, Vec<Blocked>) = hooked::read(text, called).into_iter().unzip();
+    let by_hook = |item: &Value| {
+        let id = item.get("tool_use_id").and_then(Value::as_str);
+        ids.iter().any(|one| Some(one.as_str()) == id)
+    };
+    let others: Vec<&Value> = refused.iter().filter(|item| !by_hook(item)).collect();
+    let planned = |item: &&&Value| item.get("tool_name").and_then(Value::as_str) == Some(PLAN_TOOL);
+    let asked = others.iter().filter(|item| !planned(item));
+    let denied = asked.map(|item| denial(item.get("tool_name"), item.get("tool_input"))).collect();
     // 改過幾次的話最後一份才算
-    let plan = refused.iter().rev().find(planned).and_then(|item| item.get("tool_input")?.get("plan")?.as_str());
-    Some(Output { reply, denied, plan: plan.map(str::to_owned), failed })
+    let plan = others.iter().rev().find(planned).and_then(|item| item.get("tool_input")?.get("plan")?.as_str());
+    Some(Output { reply, denied, hooked, plan: plan.map(str::to_owned), failed })
 }
 
-fn denial(item: &Value) -> String {
-    let tool = item.get("tool_name").and_then(|one| one.as_str()).unwrap_or_else(|| tr("Tool"));
-    let input = item.get("tool_input");
+/// 一個工具呼叫寫成一行
+fn denial(tool: Option<&Value>, input: Option<&Value>) -> String {
+    let tool = tool.and_then(Value::as_str).unwrap_or_else(|| tr("Tool"));
     let detail = ["command", "file_path", "url", "pattern", "path"]
         .iter()
         .find_map(|key| input.and_then(|one| one.get(*key)).and_then(|one| one.as_str()))
@@ -372,6 +383,24 @@ mod tests {
             super::with_attachments("看一下\n", &files),
             "看一下\n\nAttachments (absolute paths; look at them with the Read tool, images too):\n- /a/b.png\n- /c d/e.txt"
         );
+    }
+
+    /// claude 2.1.356 實際輸出的樣子（只留用到的欄位）
+    #[test]
+    fn what_a_hook_blocked_is_not_waiting_for_permission() {
+        let text = concat!(
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Bash","input":{"command":"git push"}}]}}"#,
+            "\n",
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"PreToolUse:Bash hook error: [/x/hook.sh]: no pushing\n"}]},"tool_result_meta":[{"id":"a","permission_decision":{"source":"hook","hook_framing":{"lead":"PreToolUse:Bash hook error: "}}}]}"#,
+            "\n",
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b","content":"PreToolUse:Bash hook error: printed by a command"}]},"tool_result_meta":[{"id":"b","permission_decision":{"source":"config"}}]}"#,
+            "\n",
+            r#"{"result":"ok","permission_denials":[{"tool_name":"Bash","tool_use_id":"a","tool_input":{"command":"git push"}},{"tool_name":"Bash","tool_use_id":"b","tool_input":{"command":"touch x"}}]}"#,
+        );
+        let output = super::parse_output(text).unwrap();
+        assert_eq!(output.denied, ["Bash: touch x"]);
+        let hooked: Vec<_> = output.hooked.iter().map(|one| (one.action.as_str(), one.reason.as_str())).collect();
+        assert_eq!(hooked, [("Bash: git push", "no pushing")]);
     }
 
     #[test]

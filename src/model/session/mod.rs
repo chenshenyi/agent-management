@@ -1,6 +1,7 @@
 //! 一個 session：一個 git worktree 上的一段 Claude Code 對話。
 
 pub mod claude;
+pub mod hooked;
 pub mod marks;
 pub mod queue;
 mod skills;
@@ -14,7 +15,7 @@ use am_core::trf;
 use serde::{Deserialize, Serialize};
 
 /// 狀態檔的格式版本（docs/formats.md）
-pub const FORMAT_VERSION: u32 = 10;
+pub const FORMAT_VERSION: u32 = 11;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {
@@ -94,6 +95,9 @@ pub struct Exit {
     /// 背景執行時因為需要確認而被拒絕的動作（例：`WebFetch：https://…`）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub denied: Vec<String>,
+    /// 背景執行時被使用者的 hook 擋下的動作；不影響狀態
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hooked: Vec<hooked::Blocked>,
     /// 終端機關掉時 agent 還沒做完
     #[serde(default, skip_serializing_if = "Not::not")]
     pub cut: bool,
@@ -191,6 +195,7 @@ impl State {
 
 #[cfg(test)]
 mod tests {
+    use super::hooked::Blocked;
     use super::{Exit, Mode, State};
 
     #[test]
@@ -211,6 +216,11 @@ mod tests {
         assert_eq!(State::derive(None, Some(&Exit { code: Some(1), ..planned })), State::Failed);
         assert_eq!(State::derive(None, Some(&cut)), State::Interrupted);
         assert_eq!(State::derive(None, Some(&denied)), State::NeedsApproval);
+        let hooked = Exit { code: Some(0), hooked: vec![Blocked::default()], ..Exit::default() };
+        assert_eq!(State::derive(None, Some(&hooked)), State::Done);
+        // 舊版寫的沒有這個欄位
+        let old: Exit = serde_json::from_str(r#"{"code":0,"denied":["x"]}"#).unwrap();
+        assert_eq!(old.hooked, []);
         for (holder, code, expected) in cases {
             let exit = code.map(|code| Exit { code: Some(code), ..Exit::default() });
             assert_eq!(State::derive(holder, exit.as_ref()), expected, "{holder:?} {code:?}");

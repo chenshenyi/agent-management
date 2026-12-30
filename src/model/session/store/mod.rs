@@ -17,7 +17,7 @@ mod memo;
 mod tests;
 
 use self::memo::{Memo, remembered};
-use super::{Exit, Mode, Session, State, marks};
+use super::{Exit, Mode, Session, State, hooked, marks};
 use am_chat::approval;
 use am_core::file;
 use am_core::locale::tr;
@@ -245,6 +245,12 @@ impl Store {
             "Nobody can confirm things while it runs in the background, so these actions were denied:\n- {denied}\nPress “View in terminal” to take over and confirm them there.",
             denied = denied.join("\n- ")
         )
+    }
+
+    /// `notice` 後面另起一段，寫背景執行時使用者的 hook 擋下了哪些動作；沒有的照原樣
+    pub fn with_hook_notice(&self, id: &str, notice: String) -> String {
+        let blocked = hooked::notice(&self.exit(id).ok().flatten().map_or_default(|one| one.hooked));
+        [notice, blocked].into_iter().filter(|one| !one.is_empty()).collect::<Vec<_>>().join("\n\n")
     }
 
     pub fn save_exit(&self, id: &str, exit: &Exit) -> Outcome {

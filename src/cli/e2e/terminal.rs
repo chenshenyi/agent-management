@@ -340,3 +340,40 @@ fn denied_actions_are_retried_in_the_terminal_without_touching_the_queue() {
     assert_eq!((stage.said(), stage.state()), (vec!["retried".to_owned()], "done".to_owned()));
     assert_eq!(stage.queued(), (vec!["mine".to_owned()], true));
 }
+
+/// hook 擋下的不算需要確認：不開終端機，`show` 看得到；跟需要確認的混在一起時分開寫
+#[test]
+fn what_a_hook_blocked_is_told_apart_from_what_needs_permission() {
+    let stage = Stage::new();
+    let root = stage.root.path();
+    assert!(run(root, &["config", "set", "claude.when_denied", "terminal"]).status.success());
+    let program = root.join("claude-fake");
+    let fake = fs::read_to_string(&program).unwrap();
+    let called = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Bash","input":{"command":"git push"}}]}}"#;
+    let refused = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"hook: no pushing"}]},"tool_result_meta":[{"id":"a","permission_decision":{"source":"hook","hook_framing":{"lead":"hook: "}}}]}"#;
+    let hooked = r#"{"tool_name":"Bash","tool_use_id":"a","tool_input":{"command":"git push"}}"#;
+    let other = r#"{"tool_name":"Bash","tool_use_id":"b","tool_input":{"command":"touch x"}}"#;
+    let answer = |denials: &str| {
+        let result = format!(r#"{{"type":"result","result":"ok","permission_denials":[{denials}]}}"#);
+        let printed = format!("cat <<'END'\n{called}\n{refused}\n{result}\nEND\nexit 0; fi");
+        fs::write(&program, fake.replace(r#"echo '{"type":"result","is_error":false,"result":"ok"}'; exit 0; fi"#, &printed))
+            .unwrap();
+    };
+    let shown = || String::from_utf8(run(root, &["show", &stage.id]).stdout).unwrap();
+
+    answer(hooked);
+    assert!(run(root, &["send", &stage.id, "push it"]).status.success());
+    stage.wait_for(|| stage.state() == "done");
+    let found = shown();
+    assert!(found.contains("hook blocked 1 action") && found.contains("Bash: git push"), "{found}");
+    assert!(found.contains("no pushing") && !found.contains("View in terminal"), "{found}");
+
+    assert!(run(root, &["config", "set", "claude.when_denied", "notice"]).status.success());
+    answer(&format!("{hooked},{other}"));
+    assert!(run(root, &["send", &stage.id, "push it again"]).status.success());
+    stage.wait_for(|| stage.state() == "needs_approval");
+    let mixed = shown();
+    let (asked, blocked) = mixed.split_once("hook blocked").unwrap();
+    assert!(asked.contains("Bash: touch x") && !asked.contains("git push"), "{mixed}");
+    assert!(blocked.contains("Bash: git push") && !blocked.contains("touch x"), "{mixed}");
+}

@@ -115,6 +115,9 @@ agent 要做需要確認的事（例：執行某個指令）時會停下來，se
 哪些動作要問，照 Claude Code 的權限模式：`acceptEdits` 下改檔、`git status`、`ls` 不問。要少被問，按「這個資料夾以後都允許…」，或改 `permission_mode`。
 這是預設的 `claude.when_denied = "ask"`；改成 `notice` 是直接拒絕、只提醒，`terminal` 是拒絕後自動開終端機接手，並請 agent 再試一次；還沒處理之前，每次「在終端機查看」都會帶上那句。見 [設定](settings.md)。
 
+你自己在 Claude Code 設定的 `PreToolUse` hook 擋下的動作另外寫：session 頁的「這一次」與 `show` 列出「你的 hook 擋下了 N 個動作」和 hook 說的理由（照抄 hook 的輸出）。
+只有這種時候 session 照常是「完成」，不會要你接手（接手一樣過不了 hook），`terminal` 也不自動開終端機；要放行得改那個 hook。
+
 ## 先出計畫再動手
 
 模型標籤的「權限模式」選 `plan`，agent 只讀程式、寫計畫，不改檔案。計畫寫好時狀態是「計畫等你看」，也會出現在[待處理](attention.md)裡：

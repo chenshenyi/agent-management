@@ -18,6 +18,7 @@ use crate::model::session::Exit;
 use crate::model::session::Mode;
 use crate::model::session::Session;
 use crate::model::session::claude;
+use crate::model::session::hooked::Blocked;
 use crate::model::session::queue;
 use crate::model::session::store::{LOG, OUTPUT, PROMPT};
 use crate::system::claude::supports;
@@ -86,8 +87,13 @@ pub fn execute(context: &Context, id: &str) -> Outcome {
     let lease = context.store.acquire(&session.id, Mode::Headless)?;
     // 一輪成功就接著送排隊中的訊息；失敗或需要確認時停下來，佇列留著
     let mut retries = 0;
+    // 接著做的幾輪裡 hook 擋下的全部留著
+    let mut hooked = Vec::new();
     let (result, denied) = loop {
-        let result = run_claude(context, &session);
+        let mut result = run_claude(context, &session);
+        if let Ok(one) = &mut result {
+            hooked.append(&mut one.hooked);
+        }
         let (code, denied, limited) =
             result.as_ref().map_or((None, Vec::new(), None), |one| (one.code, one.denied.clone(), one.limited));
         if let Some(resets_at) = limited
@@ -116,7 +122,8 @@ pub fn execute(context: &Context, id: &str) -> Outcome {
                     .append_log(&session.id, &trf!("The queued message was not sent: {problem}", problem))?,
             }
         }
-        context.store.save_exit(&session.id, &Exit { code, denied: denied.clone(), cut: false, planned })?;
+        let exit = Exit { code, denied: denied.clone(), hooked, cut: false, planned };
+        context.store.save_exit(&session.id, &exit)?;
         // 放掉鎖才能開終端機接手
         drop(lease);
         break (result, denied);
@@ -133,6 +140,7 @@ struct Finished {
     code: Option<i32>,
     /// 被拒絕的動作
     denied: Vec<String>,
+    hooked: Vec<Blocked>,
     /// 只規劃時寫好的計畫
     plan: Option<String>,
     /// 額度用完時的重置時間（Unix 秒）
@@ -184,8 +192,8 @@ fn run_claude(context: &Context, session: &Session) -> Outcome<Finished> {
         let limited = limits.filter(|_| failed).and_then(|one| one.exhausted_until());
         // 在本程式回答過的拒絕是使用者決定的，不必再提醒確認
         let asked = config::config_for(context, &session.directory).claude.when_denied == "ask";
-        let (denied, plan) = parsed.map_or_default(|one| (one.denied, one.plan));
-        Finished { code, denied: if asked { Vec::new() } else { denied }, plan, limited }
+        let (denied, hooked, plan) = parsed.map_or_default(|one| (one.denied, one.hooked, one.plan));
+        Finished { code, denied: if asked { Vec::new() } else { denied }, hooked, plan, limited }
     });
     if let Err(problem) = &outcome {
         writeln!(log, "{problem}").map_err(|error| Problem::io(tr("write"), &log_path, &error))?;

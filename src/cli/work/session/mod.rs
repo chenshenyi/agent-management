@@ -242,6 +242,7 @@ pub fn show(context: &Context, output: Output, args: &Show) -> Outcome {
         State::Planned => plan::waiting(context, &found.id, state).unwrap_or_default(),
         State::Running | State::InTerminal | State::Done | State::Interrupted | State::Idle => String::new(),
     };
+    let log = context.store.with_hook_notice(&found.id, log);
     // 結果就是對話裡最後一則 AI 回覆（讀 Claude Code 存在磁碟上的對話紀錄）
     let config = claude::config_directory(&context.local.home);
     let reply = transcripts::last_reply_of(&config, &found.directory, &found.id).unwrap_or_default();

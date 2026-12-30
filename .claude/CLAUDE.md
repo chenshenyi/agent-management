@@ -205,8 +205,10 @@
 - 2026-12-30（claude 2.1.356，用本機假 API 與暫存的 `CLAUDE_CONFIG_DIR` 測）：使用者 `settings.json` 的 `PreToolUse` hook 在本程式的背景執行（`-p`，資料夾已信任）照樣觸發，
   hook 讀到的 `permission_mode` 是那一次的設定。結束碼 2 的 hook 擋下來時，claude 收到 `is_error` 的 `tool_result`：`PreToolUse:Bash hook error: [<hook 的指令>]: <stderr>`，
   之後照常做完；`result` 的 `permission_denials` 也列它（紀錄裡的 `tool_result_meta.permission_decision.source` 是 `hook`，`permission_denials` 本身分不出來）。
-  本程式因此：`when_denied` 是 `ask`（預設）時 `show` 是 `done`、看不到被擋過；`notice` 時變成 `needs_approval`，寫著「沒有人能確認所以拒絕了」並建議接手
-  （`terminal` 照程式碼會自動開終端機，沒實測），其實接手也過不了 hook。視窗的 session 頁沒有另外看。
+  分辨來源看 `user` 那一行的 `tool_result_meta[]`（`id` 是 `tool_use_id`）：`permission_decision.source` 是 `hook`，理由在工具結果裡，前面是 `hook_framing.lead`，結束碼 2 的再多 `[<hook 指令>]: `；
+  subagent 裡擋下的也在同一個輸出。紀錄檔的欄位名不同（`toolUseResult`、`permissionDecision`）。hook 回 `permissionDecision: "ask"` 而沒人能答時 `source` 是 `config`（`reason_type: asyncAgent`），
+  在 `--permission-prompt-tool` 按拒絕的是 `user_reject`。工具結果的文字任何指令都印得出來，不拿它判斷。
+  本程式因此把 hook 擋下的另外記在 `exit.json` 的 `hooked`（`model/session/hooked.rs`）：不算需要確認、`terminal` 模式不開終端機，session 頁與 `show` 寫出哪些動作與 hook 的理由。
 - 2026-12-30（Slint 1.19.1、macOS 27）：選單列是自己用 `NSMenu` 建的（`gui/menus/bar`）。Slint 的預設選單列每次啟用視窗都會裝回去，
   所以用 `i-slint-backend-winit` 自己建後端、`with_default_menu_bar(false)`（`gui/chrome`）。有快捷鍵的項目在 `keyDown:` 之前收走按鍵，
   編輯類的要把同一個事件交回 winit 的 view（實測送 `NSEvent`：全選、還原只做一次）。焦點在網頁元件時不轉交：它處理不了的按鍵會由 WebKit 重送到選單列，再交回去會重複。
