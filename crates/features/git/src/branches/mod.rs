@@ -126,16 +126,26 @@ pub fn create(top: &Path, name: &str, from: Option<&str>, stay: bool) -> Outcome
     checked(&run(top, &args, &[], None)?, if stay { "git branch " } else { "git switch " }).map(drop)
 }
 
+/// 能合併進目前分支的那一個
+///
+/// # Errors
+///
+/// 沒有這個分支，或它就是目前的分支。
+pub fn mergeable(top: &Path, name: &str) -> Outcome<Branch> {
+    let one = find(top, name)?;
+    if one.worktree.as_deref() == Some(top) {
+        return Err(Problem::Refused(tr("This is the current branch").to_owned()));
+    }
+    Ok(one)
+}
+
 /// 把 `name` 合併進目前分支。有衝突就停在那裡
 ///
 /// # Errors
 ///
 /// 沒有這個分支、它就是目前的分支，或 git 失敗（包括衝突）。
 pub fn merge(top: &Path, name: &str) -> Outcome {
-    let one = find(top, name)?;
-    if one.worktree.as_deref() == Some(top) {
-        return Err(Problem::Refused(tr("This is the current branch").to_owned()));
-    }
+    mergeable(top, name)?;
     checked(&run(top, &["merge", "--no-edit", name], &[], None)?, "git merge ").map(drop)
 }
 

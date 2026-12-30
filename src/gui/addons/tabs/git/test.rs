@@ -258,7 +258,9 @@ fn branches_and_stashes_are_managed_from_the_tab() {
     finish(&mut plugin, &directory, (&choose.action, "", "main"));
     let delete = ask(&mut plugin, &directory, Some("delete-branch"), Some("b:work"), None).confirm.unwrap();
     assert!(delete.warning.contains("not been merged"));
-    let merged = finish(&mut plugin, &directory, ("merge", "b:work", ""));
+    let merge = ask(&mut plugin, &directory, Some("merge"), Some("b:work"), None).confirm.unwrap();
+    assert!(merge.text.contains("would not conflict"), "{}", merge.text);
+    let merged = finish(&mut plugin, &directory, (&merge.action, &merge.item, ""));
     assert!(merged.lines.iter().any(|line| line == "Merged work into main"), "{:?}", merged.lines);
     let calm = ask(&mut plugin, &directory, Some("delete-branch"), Some("b:work"), None).confirm.unwrap();
     assert_eq!(calm.warning, "");

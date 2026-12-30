@@ -26,6 +26,24 @@ pub fn change(top: &Path, base: &str, head: &str, message: &str) -> Outcome<Stri
     snapshot::synthesize(top, &fork, &format!("{head}^{{tree}}"), seconds, message)
 }
 
+/// `merge-tree --name-only -z` 的輸出：第一段是合併出來的 tree，之後是衝突的檔案
+fn parse_conflicts(output: &str) -> Option<Vec<String>> {
+    let mut fields = output.split_terminator('\0');
+    let tree = fields.next()?;
+    let hex = !tree.is_empty() && tree.chars().all(|one| one.is_ascii_hexdigit());
+    hex.then(|| fields.map(str::to_owned).collect())
+}
+
+/// 把 `theirs` 合併進 `ours` 會衝突的檔案（空的是不會衝突），不動工作目錄、index 與分支。
+/// 看不出來是 `None`：git 太舊不支援 `merge-tree --write-tree`，或兩邊沒有共同的起點
+#[must_use]
+pub fn conflicts(top: &Path, ours: &str, theirs: &str) -> Option<Vec<String>> {
+    let args = ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ours, theirs];
+    let output = run(top, &args, &[], None).ok()?;
+    // 0 是乾淨、1 是有衝突；其他都是沒做成
+    matches!(output.status.code(), Some(0 | 1)).then(|| parse_conflicts(&String::from_utf8_lossy(&output.stdout)))?
+}
+
 /// `--numstat -z` 的輸出。改名的那一筆路徑是空的，後面跟著舊名與新名
 fn parse_counts(output: &str) -> Counts {
     let mut found = Counts::new();
@@ -54,7 +72,16 @@ pub fn counts(top: &Path, commit: &str) -> Outcome<Counts> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_counts;
+    use super::{parse_conflicts, parse_counts};
+
+    #[test]
+    fn reads_the_files_that_would_conflict() {
+        assert_eq!(parse_conflicts("2ee68c\0"), Some(Vec::new()));
+        assert_eq!(parse_conflicts("2ee68c\0b.txt\0x y.txt\0"), Some(vec!["b.txt".to_owned(), "x y.txt".to_owned()]));
+        for bad in ["", "usage: git merge-tree"] {
+            assert_eq!(parse_conflicts(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn reads_line_counts_with_renames_and_binary_files() {

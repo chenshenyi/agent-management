@@ -115,6 +115,8 @@ pub(super) fn rows(git: &mut Git, target: &Target, dirty: bool) -> (Vec<TabRow>,
         base = drawn.name
     );
     let mut first = header(SECTION, &title, open);
+    let conflicts = found.conflicts.as_deref();
+    first.detail = conflicts.map_or_default(compare::verdict);
     if !found.files.is_empty() {
         first.buttons = vec![Action::new("compare-all", tr("View all changes")).icon("eye")];
     }
@@ -123,9 +125,28 @@ pub(super) fn rows(git: &mut Git, target: &Target, dirty: bool) -> (Vec<TabRow>,
         if dirty {
             rows.push(TabRow::note(tr("Changes that are not committed yet are not included")));
         }
+        if let Some(conflicting) = conflicts.filter(|one| !one.is_empty()) {
+            rows.push(TabRow { tone: "git-conflict".to_owned(), ..TabRow::note(compare::verdict(conflicting)) });
+            rows.extend(conflicting.iter().map(|path| clashing(git, &found, path)));
+            rows.push(TabRow::note(tr("All changed files")));
+        }
         rows.extend(files(git, &found));
     }
     (rows, pending)
+}
+
+/// 衝突清單裡的一個檔案：這個分支也改了它，點了看這邊的 diff
+fn clashing(git: &Git, found: &Compared, path: &str) -> TabRow {
+    let changed = found.files.iter().any(|one| one.file.path == path);
+    let id = if changed { format!("cf:{}{SEPARATOR}{path}", found.change) } else { String::new() };
+    TabRow {
+        text: path.to_owned(),
+        depth: 1,
+        tone: "git-conflict".to_owned(),
+        selected: changed && git.selected == id,
+        id,
+        ..TabRow::default()
+    }
 }
 
 fn files(git: &Git, found: &Compared) -> Vec<TabRow> {

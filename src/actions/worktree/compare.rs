@@ -6,9 +6,9 @@ use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
-use am_core::trf;
+use am_core::{trf, trn};
 use am_explorer::git::history::FileChange;
-use am_git::branches::compare;
+use am_git::branches::{self, compare};
 use am_git::{changes, sync};
 
 /// 要比的兩端
@@ -37,6 +37,8 @@ pub struct Compared {
     /// 代表這些改動的 commit：交給一般的 commit 檢視
     pub change: String,
     pub files: Vec<Changed>,
+    /// 合併父分支與目前分支會衝突的檔案；看不出來是 `None`
+    pub conflicts: Option<Vec<String>>,
 }
 
 impl Compared {
@@ -45,6 +47,21 @@ impl Compared {
         let lines = self.files.iter().filter_map(|one| one.counts);
         lines.fold((0, 0), |sum, one| (sum.0.saturating_add(one.0), sum.1.saturating_add(one.1)))
     }
+}
+
+/// 合併會不會衝突的那一句
+pub fn verdict(conflicts: &[String]) -> String {
+    if conflicts.is_empty() {
+        return tr("Merging would not conflict").to_owned();
+    }
+    trn!(count = conflicts.len(), "Merging would conflict in {count} file" | "Merging would conflict in {count} files")
+}
+
+/// 把 `name` 合併進目前分支會衝突的檔案，只檢查不合併；看不出來是 `None`
+pub fn check_merge(target: &Target, name: &str) -> Outcome<Option<Vec<String>>> {
+    let top = target.repository()?;
+    let branch = branches::mergeable(top, name)?;
+    Ok(am_git::commit_of(top, "HEAD").and_then(|head| compare::conflicts(top, &head, &branch.tip)))
 }
 
 /// 側欄掛在同一個 repo 的另一個 worktree 底下時，那個 worktree 的分支
@@ -96,7 +113,8 @@ pub fn compare(top: &Path, against: &Against) -> Outcome<Compared> {
         .into_iter()
         .map(|file| Changed { counts: counts.get(&file.path).copied().flatten(), file })
         .collect();
-    Ok(Compared { change, files })
+    let conflicts = compare::conflicts(top, &against.base, &against.head);
+    Ok(Compared { change, files, conflicts })
 }
 
 #[cfg(test)]
@@ -105,8 +123,9 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
-    use super::{against, compare};
+    use super::{against, check_merge, compare};
     use crate::actions::Context;
+    use crate::actions::inspect::Target;
 
     fn git(place: &Path, arguments: &[&str]) {
         let mut command = Command::new("git");
@@ -165,6 +184,7 @@ mod tests {
         save(&parent, "later.txt", "later\n");
         let ends = against(&context, &child, None).unwrap().unwrap();
         let found = compare(&child, &ends).unwrap();
+        assert_eq!(found.conflicts, Some(Vec::new()));
         let files: Vec<_> = found.files.iter().map(|one| (one.file.path.as_str(), one.counts)).collect();
         assert_eq!(files, [("child.txt", Some((1, 0)))]);
         assert_eq!(found.totals(), (1, 0));
@@ -174,6 +194,16 @@ mod tests {
         let chosen = against(&context, &child, Some("child")).unwrap().unwrap();
         assert!(!chosen.own && compare(&child, &chosen).unwrap().files.is_empty());
         assert!(against(&context, &child, Some("nope")).unwrap_err().to_string().contains("no commit"));
+
+        // 父分支改了同一個檔案：只檢查，什麼都不動
+        save(&child, "a.txt", "child\n");
+        save(&parent, "a.txt", "parent\n");
+        let clashing = against(&context, &child, None).unwrap().unwrap();
+        assert_eq!(compare(&child, &clashing).unwrap().conflicts, Some(vec!["a.txt".to_owned()]));
+        let target = Target::open(&child).unwrap();
+        assert_eq!(check_merge(&target, "parent").unwrap(), Some(vec!["a.txt".to_owned()]));
+        assert!(check_merge(&target, "child").unwrap_err().to_string().contains("current"));
+        assert_eq!(fs::read_to_string(child.join("a.txt")).unwrap(), "child\n");
 
         git(&child, &["checkout", "-q", "--orphan", "alone"]);
         git(&child, &["commit", "-qm", "alone"]);

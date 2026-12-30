@@ -61,22 +61,43 @@ fn branches_stashes_and_commits_are_managed_from_the_command_line() {
     ask(&["revert", "HEAD"]);
     assert_eq!(fs::read_to_string(repository.join("a.txt")).unwrap(), "one");
 
-    // 跟父分支比：只看已 commit 的
-    ask(&["branch", "create", "side"]);
-    fs::write(repository.join("side.txt"), "side\n").unwrap();
-    git(&repository, &["add", "."]);
-    ask(&["commit", "-m", "side"]);
-    let compared = ask(&["compare"]);
-    assert_eq!((compared["base"].as_str(), compared["added"].as_u64()), (Some("main"), Some(1)));
-    assert_eq!(compared["files"][0]["path"], "side.txt");
-    assert_eq!(compared["uncommitted"], false);
-    assert_eq!(ask(&["compare", "--with", "side"])["files"].as_array().map(Vec::len), Some(0));
-    assert_eq!(ask(&["compare", "--file", "side.txt"]).as_array().unwrap().last().unwrap()["text"], "side");
-    assert!(fail(&["compare", "--with", "nope"]).contains("no commit"));
-    ask(&["branch", "switch", "main"]);
-
     write("later");
     assert!(fail(&["discard", "a.txt"]).contains("--yes"));
     assert!(!run(root, &["git", "discard", "--dir", here]).status.success(), "it has to say what to discard");
     assert_eq!(fs::read_to_string(repository.join("a.txt")).unwrap(), "later");
+}
+
+#[test]
+fn a_branch_is_compared_with_its_parent_from_the_command_line() {
+    let temporary = TempDir::new().unwrap();
+    let root = temporary.path();
+    let repository = root.join("repo");
+    fs::create_dir_all(&repository).unwrap();
+    git(&repository, &["init", "-q", "-b", "main"]);
+    for (key, value) in [("user.name", "t"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")] {
+        git(&repository, &["config", key, value]);
+    }
+    let here = repository.to_str().unwrap();
+    let ask = |arguments: &[&str]| json(root, &[&["git"], arguments, &["--dir", here, "--json"]].concat());
+    let save = |file: &str| {
+        fs::write(repository.join(file), format!("{file}\n")).unwrap();
+        git(&repository, &["add", "."]);
+        git(&repository, &["commit", "-qm", file]);
+    };
+    save("a.txt");
+    ask(&["branch", "create", "side"]);
+    save("side.txt");
+    let compared = ask(&["compare"]);
+    assert_eq!((compared["base"].as_str(), compared["added"].as_u64()), (Some("main"), Some(1)));
+    assert_eq!(compared["files"][0]["path"], "side.txt");
+    assert_eq!((&compared["uncommitted"], &compared["conflicts"]), (&false.into(), &serde_json::json!([])));
+    assert_eq!(ask(&["compare", "--with", "side"])["files"].as_array().map(Vec::len), Some(0));
+    assert_eq!(ask(&["compare", "--file", "side.txt"]).as_array().unwrap().last().unwrap()["text"], "side.txt");
+    let unknown = run(root, &["git", "compare", "--with", "nope", "--dir", here]);
+    assert_eq!(unknown.status.code(), Some(3));
+
+    // 只檢查不合併
+    ask(&["branch", "switch", "main"]);
+    assert_eq!(ask(&["branch", "merge", "side", "--check"])["conflicts"], serde_json::json!([]));
+    assert!(!repository.join("side.txt").exists());
 }

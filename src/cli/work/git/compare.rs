@@ -1,5 +1,7 @@
 //! `git compare`：Git 分頁「跟父分支比」那一區。
 
+use std::iter;
+
 use serde_json::{Value, json};
 
 use super::print_diff;
@@ -10,6 +12,22 @@ use crate::cli::output::Output;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::trn;
+
+/// 那一句加上衝突的檔案
+fn said(conflicts: &[String]) -> Vec<String> {
+    let files = conflicts.iter().map(|path| format!("  {path}"));
+    iter::once(compare::verdict(conflicts)).chain(files).collect()
+}
+
+/// `git branch merge --check`
+pub(super) fn check(output: Output, target: &Target, name: &str) -> Outcome {
+    let conflicts = compare::check_merge(target, name)?;
+    let lines = conflicts
+        .as_deref()
+        .map_or_else(|| vec![tr("This version of git cannot tell whether merging would conflict").to_owned()], said);
+    output.emit(&json!({ "conflicts": conflicts }), &lines);
+    Ok(())
+}
 
 pub(super) fn run(
     context: &Context,
@@ -36,7 +54,7 @@ pub(super) fn run(
         })
         .collect();
     let value = json!({ "base": against.name, "branch": against.branch, "commit": found.change, "files": files,
-                        "added": added, "removed": removed, "uncommitted": uncommitted });
+                        "added": added, "removed": removed, "uncommitted": uncommitted, "conflicts": found.conflicts });
     let total = trn!(
         count = found.files.len(),
         "Compared with {base}: {count} file, +{added} −{removed}"
@@ -50,6 +68,9 @@ pub(super) fn run(
         let counts = one.counts.map_or_else(String::new, |(more, less)| format!("  +{more} −{less}"));
         format!("{}  {}{counts}", one.file.status.letter(), one.file.path)
     }));
+    if let Some(conflicts) = &found.conflicts {
+        lines.extend(said(conflicts));
+    }
     if uncommitted {
         lines.push(tr("Changes that are not committed yet are not included").to_owned());
     }

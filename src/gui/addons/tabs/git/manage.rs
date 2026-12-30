@@ -1,4 +1,4 @@
-//! Git 分頁的分支、收起來的改動、捨棄與改寫 commit。會丟東西的先問；有 agent 在這個 repo 工作時，
+//! Git 分頁的分支、收起來的改動、捨棄與改寫 commit。會丟東西的與合併先問；有 agent 在這個 repo 工作時，
 //! 會動到檔案的也先問。確認後送回來的動作前面多 `do:`。
 
 use std::mem;
@@ -7,13 +7,13 @@ use super::{Done, Git};
 use crate::actions::inspect::Target;
 use crate::actions::remote;
 use crate::actions::session::open;
-use crate::actions::worktree::{discard, repository};
+use crate::actions::worktree::{compare, discard, repository};
 use crate::gui::inspector::changes_running;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::time::ago;
 use am_core::{trf, trn};
-use am_git::branches;
+use am_git::{branches, changes};
 use am_plugin::{Choice, Choose, Confirm, Prompt, Query};
 
 pub(super) const BRANCH: &str = "b:";
@@ -74,13 +74,9 @@ fn ask_discard(git: &mut Git, target: &Target, item: &str) -> Outcome<Confirm> {
         "Put {count} file back to how it was staged or last committed? The file as it is now goes to the Trash."
             | "Put {count} files back to how they were staged or last committed? The files as they are now go to the Trash."
     );
-    let mut lines: Vec<String> = files.iter().take(LISTED).map(|one| one.path.clone()).collect();
-    if files.len() > LISTED {
-        let left = files.len().saturating_sub(LISTED);
-        lines.push(trn!(left, "…and {left} more" | "…and {left} more"));
-    }
+    let lines = listed(files.iter().map(|one| one.path.as_str()));
     git.discarding = files;
-    Ok(confirm("discard", item, tr("Discard changes"), format!("{about}\n\n{}", lines.join("\n"))))
+    Ok(confirm("discard", item, tr("Discard changes"), format!("{about}\n\n{lines}")))
 }
 
 fn ask_delete(target: &Target, name: &str) -> Outcome<Confirm> {
@@ -95,11 +91,36 @@ fn ask_delete(target: &Target, name: &str) -> Outcome<Confirm> {
     Ok(Confirm { warning, ..confirm("delete-branch", &item, tr("Delete branch"), text) })
 }
 
+/// 合併前先說會不會衝突；看不出來就不寫
+fn ask_merge(target: &Target, name: &str) -> Outcome<Confirm> {
+    let current = changes::branch(target.repository()?);
+    let mut text = trf!("Merge {name} into {current}?", name, current);
+    if let Some(conflicts) = compare::check_merge(target, name)? {
+        text = format!("{text}\n\n{}", compare::verdict(&conflicts));
+        if !conflicts.is_empty() {
+            text = format!("{text}\n{}", listed(conflicts.iter().map(String::as_str)));
+        }
+    }
+    let item = format!("{BRANCH}{name}");
+    Ok(confirm("merge", &item, tr("Merge"), text))
+}
+
+/// 一行一個檔案，太多的只說還有幾個
+fn listed<'path>(paths: impl ExactSizeIterator<Item = &'path str>) -> String {
+    let left = paths.len().saturating_sub(LISTED);
+    let mut lines: Vec<String> = paths.take(LISTED).map(str::to_owned).collect();
+    if left > 0 {
+        lines.push(trn!(left, "…and {left} more" | "…and {left} more"));
+    }
+    lines.join("\n")
+}
+
 /// 要先問的；不用問的是 `None`
 fn question(git: &mut Git, target: &Target, action: &str, item: &str) -> Outcome<Option<Confirm>> {
     let asked = match action {
         "discard" => ask_discard(git, target, item)?,
         "delete-branch" => ask_delete(target, item.trim_start_matches(BRANCH))?,
+        "merge" => ask_merge(target, item.trim_start_matches(BRANCH))?,
         "drop" => {
             let text = tr("Drop these stashed changes? They are not put back anywhere.").to_owned();
             confirm(action, item, tr("Drop stash"), text)
@@ -117,7 +138,7 @@ fn question(git: &mut Git, target: &Target, action: &str, item: &str) -> Outcome
             confirm(action, item, tr("Undo last commit"), text)
         }
         // 平常直接做；有 agent 在工作時才問
-        "switch" | "merge" | "pop" | "apply" | "revert" | "stash" if changes_running(&git.context, target) => {
+        "switch" | "pop" | "apply" | "revert" | "stash" if changes_running(&git.context, target) => {
             confirm(action, item, tr("Continue"), tr("This changes the files in this folder. Continue?").to_owned())
         }
         _ => return Ok(None),

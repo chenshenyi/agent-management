@@ -95,8 +95,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | Commit；「修改最後一個 commit…」（`--amend`，沒給 `-m` 沿用訊息）、「收回最後一個 commit…」 | `git commit -m <訊息> [--amend] [--dir]`、`git undo [--dir]` | `{output}`；`undo`：`{message}`（收回的訊息） |
 | 「捨棄改動…」 | `git discard <檔案或資料夾>…｜--all [--yes] [--dir]`（沒帶 `--yes` 只列出來，結束碼 3） | `[{path, status}]`；帶 `--yes`：`{message}` |
 | 「Fetch」 | `git fetch [--dir]` | `{message}` |
-| Git 分頁的「跟父分支比」與它的「跟別的分支比…」 | `git compare [--with <分支或 commit>] [--file <路徑>] [--dir]` | `{base, branch, commit, files: [{path, original, status, added, removed}], added, removed, uncommitted}`（二進位檔的行數是 null；`commit` 代表這些改動，可以給 `git show`）；`--file`：同 `git diff` |
-| Git 分頁的「分支」與「切換分支…」 | `git branch list｜switch <分支>｜create <名稱> [--from <commit 或分支>] [--stay]｜merge <分支>｜delete <分支> [--force] [--dir]`（`switch origin/<分支>` 開一個跟著 remote 的） | `list`：`{local: [{name, commit, at, when, worktree, current, ahead, behind}], remote}`；其他：`{message}` |
+| Git 分頁的「跟父分支比」與它的「跟別的分支比…」 | `git compare [--with <分支或 commit>] [--file <路徑>] [--dir]` | `{base, branch, commit, files: [{path, original, status, added, removed}], added, removed, uncommitted, conflicts}`（`conflicts` 是合併會衝突的檔案，看不出來是 null；二進位檔的行數是 null；`commit` 代表這些改動，可以給 `git show`）；`--file`：同 `git diff` |
+| Git 分頁的「分支」與「切換分支…」 | `git branch list｜switch <分支>｜create <名稱> [--from <commit 或分支>] [--stay]｜merge <分支> [--check]｜delete <分支> [--force] [--dir]`（`switch origin/<分支>` 開一個跟著 remote 的） | `list`：`{local: [{name, commit, at, when, worktree, current, ahead, behind}], remote}`；`merge --check`（只檢查，不合併）：`{conflicts}`；其他：`{message}` |
 | 「收起改動…」與那一區 | `git stash list｜save [-m <說明>]｜pop <hash> [--keep]｜drop <hash> [--dir]` | `list`：`[{hash, at, when, message}]`；其他：`{message}` |
 | commit 右鍵的「還原這個 commit」 | `git revert <hash> [--dir]` | `{message}` |
 | Git 分頁的「推送」「拉取」；拉取停在衝突時的「繼續 rebase」「放棄合併…」 | `git push [--dir]`、`git pull [--continue｜--abort] [--dir]` | `{message}` |

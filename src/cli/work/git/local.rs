@@ -46,6 +46,9 @@ pub enum Branch {
     /// Merge a branch into the current one; stops at conflicts without resolving them
     Merge {
         name: String,
+        /// Only say whether it would conflict; merge nothing
+        #[arg(long)]
+        check: bool,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -124,7 +127,8 @@ pub(super) fn branch(output: Output, action: Branch) -> Outcome {
         Branch::List { dir } => return list_branches(output, &target(dir)?),
         Branch::Switch { name, dir } => repository::switch(&target(dir)?, &name)?,
         Branch::Create { name, from, stay, dir } => repository::create(&target(dir)?, &name, from.as_deref(), stay)?,
-        Branch::Merge { name, dir } => repository::merge(&target(dir)?, &name)?,
+        Branch::Merge { name, check: true, dir } => return super::compare::check(output, &target(dir)?, &name),
+        Branch::Merge { name, dir, .. } => repository::merge(&target(dir)?, &name)?,
         Branch::Delete { name, force, dir } => repository::delete(&target(dir)?, &name, force)?,
     };
     say(output, said);
