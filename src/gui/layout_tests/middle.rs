@@ -2,6 +2,8 @@
 //! 檢視工具列的位置不跟著模式移動，每一段改動的暫存鈕，新 session 的起手式。
 
 use std::cell::RefCell;
+use std::fs;
+use std::process::Command;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -9,7 +11,9 @@ use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle as _, LogicalSize, ModelRc, VecModel};
 
-use super::find::{center, labelled};
+use super::super::flow_tests::{Stage, git};
+use super::super::inspector;
+use super::find::{center, click, labelled};
 use super::{HIT, window};
 use crate::gui::ui::{AppWindow, Conversation, Detail, Hunks, Inspector, Place, Terminal, TitleHint, ViewRow, Web};
 
@@ -130,4 +134,42 @@ fn only_a_session_without_a_conversation_offers_ways_to_start() {
     window.global::<Conversation<'_>>().set_loading(false);
     window.set_detail(Detail { id: "a".into(), ..Detail::default() });
     assert_eq!(offered(), 0);
+}
+
+/// 按畫面上的按鈕：暫存那一段、重讀，再到已暫存的那一份取消
+#[test]
+fn the_hunk_buttons_stage_and_unstage_that_hunk() {
+    let stage = Stage::new();
+    let folder = stage.repository("shop");
+    let mut lines: Vec<String> = (1..=30).map(|number| format!("line {number}\n")).collect();
+    let file = folder.join("a.txt");
+    fs::write(&file, lines.concat()).unwrap();
+    git(&folder, &["add", "."]);
+    git(&folder, &["commit", "-qm", "lines"]);
+    "top\n".clone_into(&mut lines[1]);
+    "bottom\n".clone_into(&mut lines[27]);
+    fs::write(&file, lines.concat()).unwrap();
+    stage.open(&folder, "files");
+    let staged = || {
+        let done = Command::new("git").args(["diff", "--cached"]).current_dir(&folder).output().unwrap();
+        String::from_utf8(done.stdout).unwrap()
+    };
+    let shows = |shown: &Stage, text: &str| shown.lines().iter().any(|one| one == text);
+
+    inspector::show_diff(&stage.gui, "a.txt".to_owned(), false);
+    stage.wait("the diff", |stage| shows(stage, "bottom"));
+    settle();
+    let buttons = labelled(&stage.window, "Stage this hunk");
+    assert_eq!(buttons.len(), 2);
+    click(&stage.window, center(&buttons[1]));
+    stage.wait("the hunk to leave", |stage| !shows(stage, "bottom") && shows(stage, "top"));
+    assert!(staged().contains("+bottom") && !staged().contains("+top"), "{}", staged());
+
+    inspector::show_diff(&stage.gui, "a.txt".to_owned(), true);
+    stage.wait("the staged diff", |stage| shows(stage, "bottom"));
+    settle();
+    let undo = labelled(&stage.window, "Unstage this hunk");
+    assert_eq!(undo.len(), 1);
+    click(&stage.window, center(&undo[0]));
+    stage.wait("nothing staged", |_| staged().is_empty());
 }

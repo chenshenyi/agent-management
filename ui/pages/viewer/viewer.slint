@@ -14,7 +14,7 @@ import { BlameCell } from "blame.slint";
 import { Thread, ThreadPage } from "thread.slint";
 import { Editor, EditorPage } from "editor.slint";
 import { CopyChip, CopyIcon } from "header/copy.slint";
-import { HunkButton, Hunks } from "hunks.slint";
+import { HunkHeader, Hunks } from "hunks.slint";
 import { ViewerHeader } from "header/toolbar.slint";
 
 component Code inherits Text {
@@ -301,7 +301,7 @@ export component ViewerPage inherits VerticalLayout {
                     default-font-family: Theme.mono;
                     default-font-size: Theme.font-code;
                 }
-                if line.kind < 4: CodeText {
+                if line.kind < 4 && !row.stageable: CodeText {
                     x: list.gutter;
                     height: 100%;
                     text: line.text;
@@ -312,9 +312,12 @@ export component ViewerPage inherits VerticalLayout {
                         root.marked-y = y;
                     }
                 }
-                // 貼著看得到的右緣：往旁邊捲時不跟著跑掉
-                if row.stageable: HunkButton {
-                    x: list.visible-width - list.content-x - self.width - 6px;
+                // 右緣貼著看得到的範圍：往旁邊捲時按鈕不跟著跑掉
+                if row.stageable: HunkHeader {
+                    x: list.gutter;
+                    width: max(0px, list.visible-width - list.content-x - self.x - 6px);
+                    height: 100%;
+                    text: line.text;
                     number: line.path;
                 }
             }

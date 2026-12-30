@@ -10,7 +10,7 @@ export global Hunks {
     callback apply(string);
 }
 
-export component HunkButton inherits Rectangle {
+component HunkButton inherits Rectangle {
     in property <string> number;
     private property <string> text: Hunks.staged ? @tr("Unstage this hunk") : @tr("Stage this hunk");
     height: 24px;
@@ -31,5 +31,25 @@ export component HunkButton inherits Rectangle {
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { Hunks.apply(root.number); }
+    }
+}
+
+// 一段改動的標頭：字放不下就在按鈕左邊省略；按鈕照字的寬度佔位，翻譯再長也不會蓋住
+export component HunkHeader inherits HorizontalLayout {
+    in property <string> number;
+    in property <string> text;
+    spacing: 6px;
+    Text {
+        text: root.text;
+        color: Theme.secondary;
+        font-family: Theme.mono;
+        font-size: Theme.font-code;
+        vertical-alignment: center;
+        overflow: elide;
+        horizontal-stretch: 1;
+        min-width: 0px;
+    }
+    HunkButton {
+        number: root.number;
     }
 }

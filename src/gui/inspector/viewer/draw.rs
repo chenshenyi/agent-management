@@ -113,7 +113,7 @@ pub fn render(gui: &Gui) {
         let mut colors = row_colors(content, &shown, &wrapped);
         let diff = matches!(state.viewing, Some(Source::Diff { .. }));
         if diff {
-            hunks::shorten(&mut wrapped, &mut colors, content.columns);
+            hunks::join_headers(&mut wrapped, &mut colors);
         }
         let columns = wrapped.iter().map(|one| one.text.chars().count()).max().unwrap_or_default();
         inspector.set_view_columns(i32::try_from(columns).unwrap_or(i32::MAX));
@@ -126,7 +126,7 @@ pub fn render(gui: &Gui) {
         let (mut rows, highlight) = cards(&wrapped, &colors, &palette, &content.collapsed, files > 0, at);
         content.blame.dress(&mut rows);
         if diff {
-            hunks::number(&mut rows);
+            hunks::number(&mut rows, content.hunks.len());
         }
         let (viewing, target) = (state.viewing.as_ref(), state.target.as_ref());
         let (rows, highlight) =
