@@ -96,6 +96,19 @@ fn a_background_command_is_made_edited_and_removed() {
     ask(&mut plugin, &directory, "remove", &id, "");
     let asked = ask(&mut plugin, &directory, "purge", &id, "").confirm.unwrap();
     assert_eq!(ask(&mut plugin, &directory, &asked.action, &asked.item, "").rows.len(), 0);
+
+    // 一次清空：先問有幾個，答應了才刪
+    for text in ["one", "two"] {
+        let made =
+            quick::save(&context, None, Definition { name: text.to_owned(), ..made.definition.clone() }).unwrap();
+        ask(&mut plugin, &directory, "remove", &made.id, "");
+    }
+    let heading = ask(&mut plugin, &directory, "", "", "").rows.remove(0);
+    assert_eq!((heading.id.as_str(), heading.buttons[0].id.as_str()), ("deleted", "empty"));
+    let all = ask(&mut plugin, &directory, "empty", "deleted", "").confirm.unwrap();
+    assert!(all.text.starts_with("2 quick commands"), "{}", all.text);
+    assert_eq!(quick::deleted(&context, None).unwrap().len(), 2);
+    assert_eq!(ask(&mut plugin, &directory, &all.action, &all.item, "").rows.len(), 0);
 }
 
 #[test]

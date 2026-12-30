@@ -155,6 +155,9 @@ fn deleted(all: &[Deleted], open: bool, now: Timestamp) -> Vec<TabRow> {
         text: trf!("Recently deleted ({count})", count = all.len()),
         tone: "muted".to_owned(),
         expanded: Some(open),
+        // 有字的，不必猜圖示、也不必展開才找得到
+        buttons: vec![Action { switch: true, ..Action::new("empty", tr("Empty…")) }],
+        menu: vec![Action::new("empty", tr("Empty…"))],
         ..TabRow::default()
     }];
     let row = |one: &Deleted| {

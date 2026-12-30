@@ -124,7 +124,7 @@ pub const SETTINGS: [Setting; 24] = [
         Section::Terminal,
         msg("Where terminals open"),
         msg(
-            "Sessions taken over in a terminal, quick commands and signing in. window: in the middle of this window, app: in the terminal app below, which is also used while the window is closed",
+            "Sessions taken over in a terminal and signing in. window: in the middle of this window, app: in the terminal app below, which is also used while the window is closed. Quick commands always open in the window when they can",
         ),
         Kind::Choice(&OPEN_IN),
     ),

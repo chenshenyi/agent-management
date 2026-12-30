@@ -16,7 +16,7 @@ use crate::model::quick::Quick;
 use crate::model::session::Session;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
-use am_core::trf;
+use am_core::{trf, trn};
 use am_plugin::{Action, Choice, Choose, Confirm, Jump, Method, Plugin, Query, Response};
 use form::{Chosen, Form};
 
@@ -125,6 +125,11 @@ impl Commands {
         }))
     }
 
+    /// 列著哪裡的：這個資料夾與上層的，或全部
+    fn place<'here>(&self, directory: &'here Path) -> Option<&'here Path> {
+        (!self.all).then_some(directory)
+    }
+
     /// 做一個動作；回傳要顯示的字與要問使用者的事
     fn act(&mut self, directory: &Path, query: &Query) -> Outcome<Response> {
         let item = query.item.as_deref().unwrap_or_default();
@@ -159,17 +164,12 @@ impl Commands {
             Some("copy-to") => out.message = self.copy(item, Path::new(&input()))?,
             Some("remove") => quick::remove(&self.context, item)?,
             Some("restore") => quick::restore(&self.context, item)?,
-            Some("purge") => {
-                out.confirm = Some(Confirm {
-                    title: tr("Delete quick command").to_owned(),
-                    text: tr("It and its run history will be deleted for good.").to_owned(),
-                    label: tr("Delete").to_owned(),
-                    action: "confirm-purge".to_owned(),
-                    item: item.to_owned(),
-                    ..Confirm::default()
-                });
-            }
+            Some("purge") => out.confirm = Some(purging(item)),
             Some("confirm-purge") => quick::purge(&self.context, item)?,
+            Some("empty") => {
+                out.confirm = Some(emptying(quick::deleted(&self.context, self.place(directory))?.len()));
+            }
+            Some("confirm-empty") => quick::empty(&self.context, self.place(directory))?,
             // 取消勾選不必問；勾了要挑是哪一個
             Some("form:to") => out.choose = self.receivers()?,
             Some("send-to") => {
@@ -202,7 +202,7 @@ impl Commands {
         if let Some(form) = &self.form {
             return Ok(form.show(message));
         }
-        let rows = rows::list(&self.context, (!self.all).then_some(directory), &self.expanded)?;
+        let rows = rows::list(&self.context, self.place(directory), &self.expanded)?;
         let line = if rows.is_empty() {
             tr("No quick commands yet. Press + to add one.").to_owned()
         } else if self.all {
@@ -221,6 +221,33 @@ impl Commands {
             message,
             ..Response::default()
         })
+    }
+}
+
+/// 近期刪除的一個真的刪掉之前先問
+fn purging(item: &str) -> Confirm {
+    Confirm {
+        title: tr("Delete quick command").to_owned(),
+        text: tr("It and its run history will be deleted for good.").to_owned(),
+        label: tr("Delete").to_owned(),
+        action: "confirm-purge".to_owned(),
+        item: item.to_owned(),
+        ..Confirm::default()
+    }
+}
+
+/// 清空近期刪除之前先問，說清楚有幾個
+fn emptying(count: usize) -> Confirm {
+    Confirm {
+        title: tr("Empty recently deleted").to_owned(),
+        text: trn!(
+            count,
+            "{count} quick command and its run history will be deleted for good."
+                | "{count} quick commands and their run history will be deleted for good."
+        ),
+        label: tr("Delete").to_owned(),
+        action: "confirm-empty".to_owned(),
+        ..Confirm::default()
     }
 }
 

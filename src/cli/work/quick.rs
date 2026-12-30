@@ -129,6 +129,14 @@ pub enum Quick {
         #[arg(long)]
         forever: bool,
     },
+    /// Delete every recently deleted one for good, with their run records
+    Empty {
+        /// Those of all folders
+        #[arg(long, conflicts_with = "dir")]
+        all: bool,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     /// Bring back a recently deleted one
     Restore { id: String },
     /// Also run its schedule while the window is closed: puts a card in Approvals, and once you approve it macOS runs it. Changing the command needs a new approval
@@ -220,6 +228,11 @@ fn due(context: &Context, output: Output, only: Option<&str>) -> Outcome {
     Ok(())
 }
 
+/// 哪個資料夾看得到的；全部是 `None`
+fn scope(all: bool, dir: Option<PathBuf>) -> Outcome<Option<PathBuf>> {
+    if all { Ok(None) } else { folder(dir).map(Some) }
+}
+
 pub fn run(context: &Context, output: Output, action: Quick) -> Outcome {
     let saved = |one: &Saved| {
         output.emit(
@@ -229,7 +242,7 @@ pub fn run(context: &Context, output: Output, action: Quick) -> Outcome {
     };
     match action {
         Quick::List { all, deleted, dir } => {
-            let place = if all { None } else { Some(folder(dir)?) };
+            let place = scope(all, dir)?;
             let now = ZonedDateTime::now();
             if deleted {
                 let found = quick::deleted(context, place.as_deref())?;
@@ -268,6 +281,7 @@ pub fn run(context: &Context, output: Output, action: Quick) -> Outcome {
         Quick::Copy { id, to } => saved(&quick::copy(context, &id, &to)?),
         Quick::Rm { id, forever: true } => quick::purge(context, &id)?,
         Quick::Rm { id, forever: false } => quick::remove(context, &id)?,
+        Quick::Empty { all, dir } => quick::empty(context, scope(all, dir)?.as_deref())?,
         Quick::Restore { id } => quick::restore(context, &id)?,
         Quick::Launch { id, off: true } => quick::launch::stop(context, &id)?,
         Quick::Launch { id, off: false } => {

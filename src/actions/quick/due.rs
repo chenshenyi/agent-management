@@ -2,10 +2,10 @@
 
 use jiff::{Timestamp, ZonedDateTime};
 
-use super::{Context, launch, start};
+use super::{Context, discard, launch, start};
 use crate::actions::background;
 use crate::model::background::End;
-use crate::model::quick::{Definition, Deleted, Quick, Skipped};
+use crate::model::quick::{Definition, Quick, Skipped};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -16,16 +16,7 @@ pub type Done = (String, Outcome<String>);
 /// 過期的真的刪掉
 fn sweep(context: &Context) -> Outcome {
     let now = Timestamp::now();
-    let expired = |one: &Deleted| one.days_left(now).is_none();
-    if !context.quick.load()?.deleted.iter().any(expired) {
-        return Ok(());
-    }
-    let mut gone = Vec::new();
-    context.quick.update(|quicks| {
-        gone = quicks.deleted.extract_if(.., |one| expired(one)).map(|one| one.quick.id).collect();
-        Ok(())
-    })?;
-    gone.iter().try_for_each(|id| background::forget(context, id))
+    discard(context, |one| one.days_left(now).is_none())
 }
 
 /// 給人看的「跳過了」

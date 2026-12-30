@@ -89,15 +89,19 @@ pub fn show_session(context: &Context, session: &str) -> bool {
     found.is_some_and(|one| send(context, Request::Show { id: Some(one.id) }).is_ok())
 }
 
-/// 在視窗裡執行一支本程式寫好的腳本；設定用終端機 App、沒有視窗或移除了「終端機」時是 `false`
+/// 設定要在這個視窗裡接手 session、登入
+pub fn wanted(context: &Context, directory: &Path) -> bool {
+    config_for(context, directory).terminal.open_in == IN_WINDOW
+}
+
+/// 在視窗裡執行一支本程式寫好的腳本；沒有視窗或移除了「終端機」時是 `false`
 pub fn run(context: &Context, directory: &Path, script: &Path, session: Option<&str>) -> bool {
-    let wanted = config_for(context, directory).terminal.open_in == IN_WINDOW && context.enabled(PLUGIN);
     let request = Request::Run {
         directory: directory.to_path_buf(),
         script: script.to_path_buf(),
         session: session.map(str::to_owned),
     };
-    wanted && send(context, request).is_ok()
+    context.enabled(PLUGIN) && send(context, request).is_ok()
 }
 
 /// 請開著的視窗做一件事
@@ -109,8 +113,9 @@ pub fn send(context: &Context, action: Request) -> Outcome {
 mod tests {
     use std::path::Path;
 
-    use super::{close, forget_sessions, get, list, open, rename, run, show_session, title};
-    use crate::actions::Context;
+    use super::{PLUGIN, close, forget_sessions, get, list, open, rename, run, show_session, title};
+    use crate::actions::{Context, plugins};
+    use crate::model::panel::Panel;
 
     #[test]
     fn each_folder_counts_its_own_and_reuses_free_numbers() {
@@ -141,6 +146,14 @@ mod tests {
         open(&context, Path::new("/shop"), Some("one".to_owned())).unwrap();
         // 沒有視窗可以換過去，也沒有視窗可以執行
         assert!(!show_session(&context, "one") && !run(&context, root.path(), Path::new("/x"), None));
+        // 有視窗才可以；移除了「終端機」就不行
+        let held = Panel::new(&context.local.state()).claim().unwrap();
+        assert!(held.is_some() && run(&context, root.path(), Path::new("/x"), None));
+        plugins::set_enabled(&context, &[PLUGIN.to_owned()], false).unwrap();
+        let mut without = Context::at(root.path());
+        without.refresh();
+        assert!(!run(&without, root.path(), Path::new("/x"), None));
+        plugins::set_enabled(&context, &[PLUGIN.to_owned()], true).unwrap();
         forget_sessions(&context).unwrap();
         assert_eq!(list(&context).unwrap(), [plain]);
     }

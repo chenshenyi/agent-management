@@ -153,6 +153,25 @@ pub fn purge(context: &Context, id: &str) -> Outcome {
     background::forget(context, &gone)
 }
 
+/// 近期刪除裡符合的現在就刪掉，連執行記錄
+fn discard(context: &Context, unwanted: impl Fn(&Deleted) -> bool) -> Outcome {
+    if !context.quick.load()?.deleted.iter().any(&unwanted) {
+        return Ok(());
+    }
+    let mut gone = Vec::new();
+    context.quick.update(|quicks| {
+        gone = quicks.deleted.extract_if(.., |one| unwanted(one)).map(|one| one.quick.id).collect();
+        Ok(())
+    })?;
+    gone.iter().try_for_each(|id| background::forget(context, id))
+}
+
+/// 清空近期刪除：`directory` 與父層的，不給是全部（跟 [`deleted`] 列的一樣）
+pub fn empty(context: &Context, directory: Option<&Path>) -> Outcome {
+    let levels = directory.map(levels).transpose()?;
+    discard(context, |one| levels.as_ref().is_none_or(|all| all.contains(&one.quick.definition.directory)))
+}
+
 /// 移到近期刪除；還在跑的時候拒絕
 pub fn remove(context: &Context, id: &str) -> Outcome {
     let found = get(context, id)?;
@@ -223,7 +242,7 @@ fn start(context: &Context, one: &Quick, directory: Option<&Path>) -> Outcome<St
     let directory = key(directory)?;
     match job {
         Job::Terminal { command, close } => {
-            session::open::in_terminal(context, &directory, &terminal_script(command, *close))?;
+            session::open::in_window(context, &directory, &terminal_script(command, *close))?;
             Ok(trf!("Running “{name}” in a terminal", name))
         }
         Job::Background { command, limits } => {
@@ -251,8 +270,9 @@ mod tests {
     use jiff::Timestamp;
 
     use super::due::run_due;
-    use super::{copy, deleted, list, remove, restore, save, set_paused, terminal_script};
+    use super::{copy, deleted, empty, list, remove, restore, run, save, set_paused, terminal_script};
     use crate::actions::Context;
+    use crate::model::panel::{Command as Asked, Panel, Terminal};
     use crate::model::quick::schedule::Schedule;
     use crate::model::quick::{Definition, Job, Quicks};
 
@@ -306,6 +326,42 @@ mod tests {
         };
         assert_eq!((age(29), age(31)), (1, 0));
         assert!(restore(&context, &own.id).is_err());
+    }
+
+    #[test]
+    fn emptying_takes_what_the_folder_sees_and_nothing_still_listed() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let [here, inside, other] = ["here", "here/inside", "other"].map(|name| root.path().join(name));
+        for directory in [&here, &inside, &other] {
+            fs::create_dir_all(directory).unwrap();
+            let gone = save(&context, None, definition(directory, "ls")).unwrap();
+            remove(&context, &gone.id).unwrap();
+        }
+        save(&context, None, definition(&here, "make")).unwrap();
+        // 底下資料夾的看不到，也就不清
+        empty(&context, Some(&here)).unwrap();
+        let left: Vec<_> =
+            deleted(&context, None).unwrap().into_iter().map(|one| one.quick.definition.directory).collect();
+        assert!(left.len() == 2 && left.iter().any(|one| one.ends_with("inside")), "{left:?}");
+        empty(&context, None).unwrap();
+        assert_eq!((deleted(&context, None).unwrap().len(), list(&context, None).unwrap().len()), (0, 1));
+    }
+
+    #[test]
+    fn a_terminal_command_opens_in_the_window_whatever_the_setting() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        assert_eq!(context.config.terminal.open_in, "app");
+        let panel = Panel::new(&context.local.state());
+        let held = panel.claim().unwrap();
+        let one = save(&context, None, definition(root.path(), "make")).unwrap();
+        run(&context, &one.id, None).unwrap();
+        let asked = panel.take().unwrap();
+        assert!(
+            held.is_some() && matches!(asked[..], [Asked::Terminal(Terminal::Run { session: None, .. })]),
+            "{asked:?}"
+        );
     }
 
     #[test]

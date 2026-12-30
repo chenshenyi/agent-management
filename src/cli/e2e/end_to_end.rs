@@ -183,6 +183,9 @@ fn quick_commands_run_in_the_background_with_limits() {
     assert!(!call(&["quick", "rm", &endless, "--forever"]), "還在清單上的不會一次刪光");
     assert!(call(&["quick", "rm", &endless]) && call(&["quick", "rm", &endless, "--forever"]));
     assert!(!call(&["quick", "restore", &endless]));
+    let unwanted = add(&["--background", "true"]);
+    assert!(call(&["quick", "rm", &unwanted]) && call(&["quick", "empty", "--dir", dir]));
+    assert_eq!(json(root.path(), &["quick", "list", "--deleted", "--all", "--json"]), serde_json::json!([]));
 
     // 把上次的時間往前撥，等於到時間了；只跑一次
     let timed = add(&["--background", "echo hi", "--schedule", "1m"]);

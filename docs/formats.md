@@ -116,7 +116,7 @@
 | `launch` | 版本 4 起：使用者核可過、在視窗關著時也跑的內容（`name`、`directory`、`job`、`schedule`、`catch_up`、`only_if`）；跟現在的（不看 `name`）不一樣就不跑。沒有就省略 |
 | `only_if`、`skipped` | 排程前的檢查指令（沒有就省略）；上次因檢查沒過而跳過時的 `{at, code}`（Unix 秒、結束碼） |
 
-`deleted` 是近期刪除的陣列，欄位相同，多一個 `deleted`（刪除時間，Unix 秒）；超過 30 天的連執行紀錄一起清掉。
+`deleted` 是近期刪除的陣列，欄位相同，多一個 `deleted`（刪除時間，Unix 秒）；超過 30 天或使用者清空的連執行紀錄一起清掉。
 `ticked` 是上次在視窗新增時勾了哪些（`close`、`parallel`、`notify`、`queue`、`reuse`，都是布林值），新增的表單照它勾；只更新新增的那個種類的，沒有就是都沒勾。排程與補跑不記。
 版本 1 到 3 的檔案照讀；版本 1 的 `09:00` 這類排程讀成 cron，`notify` 的 `always` 當成 `failure`，`everywhere` 不再使用。
 

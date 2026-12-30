@@ -129,7 +129,7 @@ impl Default for OpenWith {
     }
 }
 
-/// `terminal.open_in`：開在本程式的視窗裡
+/// `terminal.open_in`：開在本程式的視窗裡（快速指令不看這個設定，能開在視窗裡就開在視窗裡）
 pub const IN_WINDOW: &str = "window";
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

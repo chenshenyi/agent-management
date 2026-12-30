@@ -31,7 +31,7 @@ Worktree 分頁有[新 worktree 的準備步驟](workspaces.md#新-worktree-的�
 
 ```toml
 [terminal]
-open_in = "app"            # 接手 session、快速指令、登入開在哪裡：app 是下面的 App，window 是這個視窗裡的終端機
+open_in = "app"            # 接手 session、登入開在哪裡：app 是下面的 App，window 是這個視窗裡的終端機；快速指令一律先開在視窗裡
 app = "Terminal"           # App 名稱或路徑
 # 自訂指令（不經 shell，{script} 換成啟動腳本）；有這個鍵時取代 app
 # command = ["open", "-na", "Ghostty", "--args", "-e", "{script}"]

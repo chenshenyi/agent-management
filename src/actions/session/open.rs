@@ -109,7 +109,9 @@ pub(super) fn start(context: &Context, session: &Session) -> Outcome {
     fs::write(&script, script_text(&context.local, &executable()?, &session.id))
         .and_then(|()| fs::set_permissions(&script, Permissions::from_mode(0o700)))
         .map_err(|error| Problem::io(tr("write"), &script, &error))?;
-    if terminals::run(context, &session.directory, &script, Some(&session.id)) {
+    if terminals::wanted(context, &session.directory)
+        && terminals::run(context, &session.directory, &script, Some(&session.id))
+    {
         return Ok(());
     }
     launch(&config::config_for(context, &session.directory).terminal.argv(), &script)
@@ -152,8 +154,17 @@ pub fn shell(context: &Context, directory: &Path) -> Outcome {
 
 /// 開終端機、進到資料夾，執行一段 `sh` 腳本；開在哪裡照設定
 pub(in crate::actions) fn in_terminal(context: &Context, directory: &Path, body: &str) -> Outcome {
+    run_script(context, directory, body, terminals::wanted(context, directory))
+}
+
+/// 同上，但不管設定，能開在視窗裡就開在視窗裡
+pub(in crate::actions) fn in_window(context: &Context, directory: &Path, body: &str) -> Outcome {
+    run_script(context, directory, body, true)
+}
+
+fn run_script(context: &Context, directory: &Path, body: &str, here: bool) -> Outcome {
     let script = written(context, directory, body)?;
-    if terminals::run(context, directory, &script, None) {
+    if here && terminals::run(context, directory, &script, None) {
         return Ok(());
     }
     launch(&config::config_for(context, directory).terminal.argv(), &script)
