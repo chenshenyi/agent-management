@@ -129,6 +129,12 @@ impl Page {
         false
     }
 
+    pub fn take_focus(&self) {
+        if let Some(window) = self.window() {
+            window.makeFirstResponder(Some(self));
+        }
+    }
+
     /// 鍵盤焦點在網頁裡時還給視窗
     #[expect(unsafe_code, reason = "讀 view 的上層")]
     pub fn release_focus(&self) {

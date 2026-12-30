@@ -1,6 +1,7 @@
 // 分頁裡的一張卡片：分類與時間、標題、會影響結果的細節、內容預覽、狀態與文字按鈕。內容由 plugin 交（`TabRow::card`）
 
-import { Inspector, ExternalRow } from "state.slint";
+import { Inspector, ExternalAction, ExternalRow } from "state.slint";
+import { MenuRect } from "../../controls/popup/menu.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton, Spinner } from "../../controls/button.slint";
 import { Check } from "../../controls/check.slint";
@@ -9,6 +10,7 @@ import { Card } from "../../controls/card.slint";
 
 export component EntryCard inherits Rectangle {
     in property <ExternalRow> entry;
+    callback context(string, [ExternalAction], MenuRect);
     height: layout.preferred-height;
     layout := VerticalLayout {
         // 側欄最窄時不縮排，按鈕才放得下；右邊讓開捲軸
@@ -18,21 +20,29 @@ export component EntryCard inherits Rectangle {
         Card {
             accessible-role: groupbox;
             accessible-label: root.entry.text;
-            if root.entry.menu.length > 0: menu := ContextMenuArea {
-                Menu {
-                    for action in root.entry.menu: MenuItem {
-                        title: action.title;
-                        activated => { Inspector.external-act(root.entry.id, action.id); }
+            // 墊在內容底下：沒有自己要接的地方按右鍵，開整張卡片的選單
+            TouchArea {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                        root.context(root.entry.id, root.entry.menu,
+                            { x: self.absolute-position.x + self.mouse-x, y: self.absolute-position.y + self.mouse-y });
                     }
                 }
-                IconButton {
-                    x: parent.width - self.width - 6px;
-                    y: 5px;
-                    width: Theme.control-compact;
-                    height: Theme.control-compact;
-                    icon: @image-url("../../icons/more.svg");
-                    label: @tr("More for {}", root.entry.text);
-                    clicked => { menu.show({ x: self.x, y: self.y + self.height }); }
+            }
+            if root.entry.menu.length > 0: IconButton {
+                x: parent.width - self.width - 6px;
+                y: 5px;
+                width: Theme.control-compact;
+                height: Theme.control-compact;
+                icon: @image-url("../../icons/more.svg");
+                label: @tr("More for {}", root.entry.text);
+                clicked => {
+                    root.context(root.entry.id, root.entry.menu,
+                        { x: self.absolute-position.x, y: self.absolute-position.y, width: self.width, height: self.height });
                 }
             }
             // 有箭頭的卡片，按標題與上面那一行收合
@@ -49,6 +59,12 @@ export component EntryCard inherits Rectangle {
                 accessible-expanded: root.entry.expanded == 1;
                 accessible-action-default => { self.clicked(); }
                 clicked => { Inspector.external-act(root.entry.id, "fold"); }
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                        root.context(root.entry.id, root.entry.menu,
+                            { x: self.absolute-position.x + self.mouse-x, y: self.absolute-position.y + self.mouse-y });
+                    }
+                }
             }
             VerticalLayout {
                 padding: 10px;

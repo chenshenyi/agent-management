@@ -1,8 +1,7 @@
-import { Row, Theme } from "../theme.slint";
+import { AgentRow, Row, Theme } from "../theme.slint";
+import { MenuEntry } from "../controls/popup/menu.slint";
 import { Icon } from "../controls/button.slint";
 import { AgentLine } from "agent.slint";
-import { Features } from "features.slint";
-import { Inspector } from "inspector/state.slint";
 
 // 拖曳 worktree 換位置。拖著的與目標都記代號，不記第幾列：清單每秒更新，列可能增減
 export global TreeDrag {
@@ -20,6 +19,26 @@ export global TreeDrag {
     callback dropped(length);
 }
 
+// 卡片的右鍵選單：常用的在前，備註與狀態一組，清理與移除在最後
+export global TreeMenu {
+    public pure function of(entry: Row, folder-app: string, clean: bool) -> [MenuEntry] {
+        return [
+            { id: "new-worktree", title: @tr("New worktree…"), icon: "worktree", hidden: entry.kind != "repository" && entry.kind != "worktree" },
+            { id: "open-folder", title: @tr("Open folder in {}", folder-app), icon: "folder-open", hidden: entry.key == "others" },
+            { id: "copy-path", title: @tr("Copy path"), icon: "copy", hidden: entry.key == "others" },
+            { separator: true },
+            { id: "note", title: @tr("Note…"), icon: "note", hidden: entry.kind != "repository" && entry.kind != "worktree" },
+            { id: "status", title: @tr("Status…"), icon: "status", hidden: entry.kind != "repository" && entry.kind != "worktree" },
+            { id: "note-unread", title: @tr("Mark the note as unread"), icon: "eye", hidden: entry.note == "" || entry.unread },
+            { id: "clear-note", title: @tr("Clear the note"), icon: "close", hidden: entry.note == "" },
+            { separator: true },
+            { id: "clean-worktrees", title: @tr("Clean up worktrees…"), icon: "broom", hidden: !clean || entry.kind != "repository" },
+            { id: "remove-root", title: @tr("Remove from the list"), icon: "minus", hidden: !entry.is-root },
+            { id: "remove-worktree", title: @tr("Remove worktree…"), icon: "trash", danger: true, hidden: entry.kind != "worktree" },
+        ];
+    }
+}
+
 export component TreeRow inherits Rectangle {
     in property <Row> entry;
     in property <string> selected;
@@ -29,8 +48,9 @@ export component TreeRow inherits Rectangle {
     callback select(string);
     // 點圖示：展開或收合（直接指定，不切換）
     callback expand(bool);
-    // 右鍵選單：卡片本身或裡面的 agent，動作名稱交給外面處理
-    callback action(string, string);
+    // 右鍵：卡片本身，或裡面的 agent；指標的視窗座標。選單放在清單那一層，清單更新時不會換掉對象
+    callback context(length, length);
+    callback agent-context(AgentRow, length, length);
 
     private property <bool> two-lines: root.entry.branch != "" || root.entry.chips.length > 0 || root.entry.note != "" || root.entry.agent != "";
     private property <bool> checkout: root.entry.kind == "repository" || root.entry.kind == "worktree";
@@ -120,6 +140,9 @@ export component TreeRow inherits Rectangle {
                     root.dragged = false;
                     TreeDrag.key = "";
                 }
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                    root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
                 if (event.kind == PointerEventKind.up && TreeDrag.key != "") {
                     if (self.inside) {
                         TreeDrag.dropped(self.offset);
@@ -147,73 +170,6 @@ export component TreeRow inherits Rectangle {
             clicked => {
                 if (!root.dragged) {
                     root.select(root.entry.key);
-                }
-            }
-        }
-        ContextMenuArea {
-            Menu {
-                MenuItem {
-                    title: @tr("New worktree…");
-                    enabled: root.checkout;
-                    activated => {
-                        root.action(root.entry.key, "new-worktree");
-                    }
-                }
-                if Features.worktree-clean: MenuItem {
-                    title: @tr("Clean up worktrees…");
-                    enabled: root.entry.kind == "repository";
-                    activated => {
-                        root.action(root.entry.key, "clean-worktrees");
-                    }
-                }
-                MenuItem {
-                    title: @tr("Open folder in {}", Inspector.folder-app);
-                    enabled: root.entry.key != "others";
-                    activated => {
-                        root.action(root.entry.key, "open-folder");
-                    }
-                }
-                MenuItem {
-                    title: @tr("Copy path");
-                    enabled: root.entry.key != "others";
-                    activated => {
-                        root.action(root.entry.key, "copy-path");
-                    }
-                }
-                MenuSeparator { }
-                MenuItem {
-                    title: @tr("Status…");
-                    enabled: root.checkout;
-                    activated => { root.action(root.entry.key, "status"); }
-                }
-                MenuItem {
-                    title: @tr("Note…");
-                    enabled: root.checkout;
-                    activated => { root.action(root.entry.key, "note"); }
-                }
-                if root.entry.note != "": MenuItem {
-                    title: @tr("Mark the note as unread");
-                    enabled: !root.entry.unread;
-                    activated => { root.action(root.entry.key, "note-unread"); }
-                }
-                if root.entry.note != "": MenuItem {
-                    title: @tr("Clear the note");
-                    activated => { root.action(root.entry.key, "clear-note"); }
-                }
-                MenuSeparator { }
-                MenuItem {
-                    title: @tr("Remove from the list");
-                    enabled: root.entry.is-root;
-                    activated => {
-                        root.action(root.entry.key, "remove-root");
-                    }
-                }
-                MenuItem {
-                    title: @tr("Remove worktree…");
-                    enabled: root.entry.kind == "worktree";
-                    activated => {
-                        root.action(root.entry.key, "remove-worktree");
-                    }
                 }
             }
         }
@@ -299,6 +255,11 @@ export component TreeRow inherits Rectangle {
             width: 28px;
             height: 22px;
             mouse-cursor: root.entry.expandable ? MouseCursor.pointer : MouseCursor.default;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                    root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
             clicked => {
                 if (root.entry.expandable) {
                     root.expand(!root.entry.expanded);
@@ -317,8 +278,8 @@ export component TreeRow inherits Rectangle {
         select => {
             root.select(agent.key);
         }
-        action(name) => {
-            root.action(agent.key, name);
+        context(x, y) => {
+            root.agent-context(agent, x, y);
         }
     }
 

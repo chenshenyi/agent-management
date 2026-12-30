@@ -1,6 +1,10 @@
 // 圖示與按鈕
 
 import { Theme } from "../theme.slint";
+import { MenuChoice, Menus } from "popup/entry.slint";
+import { PopupMenu } from "popup/menu.slint";
+
+export { MenuChoice }
 
 // 圖示右上角的紅點：有事情等著使用者
 component Dot inherits Rectangle {
@@ -36,12 +40,6 @@ export component Spinner inherits Rectangle {
         tint: root.tint;
         transform-rotation: mod(animation-tick(), 900ms) / 900ms * 360deg;
     }
-}
-
-// 「⋯」選單裡的一項：`id` 是按了之後交回去的代號
-export struct MenuChoice {
-    id: string,
-    title: string,
 }
 
 export enum ButtonStyle { normal, primary, danger, ghost }
@@ -164,6 +162,8 @@ export component TabButton inherits Rectangle {
     callback drag-cancelled();
     private property <bool> dragged;
     private property <string> hint: root.badge > 0 ? @tr("{} ({} waiting for you)", root.text, root.badge) : root.text;
+    // 右鍵；指標的視窗座標
+    callback context(length, length);
     callback clicked();
     accessible-role: tab;
     accessible-label: root.hint;
@@ -199,6 +199,9 @@ export component TabButton inherits Rectangle {
         height: pill.height;
         mouse-cursor: root.dragged && self.pressed ? MouseCursor.grabbing : MouseCursor.pointer;
         pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
             if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                 root.dragged = false;
             }
@@ -318,19 +321,14 @@ export component MoreButton inherits Rectangle {
     callback chosen(string);
     width: Theme.control-compact;
     height: Theme.control-compact;
-    if root.choices.length > 0: menu := ContextMenuArea {
+    if root.choices.length > 0: IconButton {
+        icon: @image-url("../icons/more.svg");
+        label: root.about == "" ? @tr("More") : @tr("More for {}", root.about);
         enabled: root.enabled;
-        Menu {
-            for choice in root.choices: MenuItem {
-                title: choice.title;
-                activated => { root.chosen(choice.id); }
-            }
-        }
-        IconButton {
-            icon: @image-url("../icons/more.svg");
-            label: root.about == "" ? @tr("More") : @tr("More for {}", root.about);
-            enabled: root.enabled;
-            clicked => { menu.show({ x: 0px, y: root.height }); }
-        }
+        clicked => { menu.open-under(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+    }
+    menu := PopupMenu {
+        entries: Menus.choices(root.choices);
+        chosen(id) => { root.chosen(id); }
     }
 }

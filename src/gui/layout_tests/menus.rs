@@ -27,7 +27,7 @@ fn the_sidebar_menu_opens_each_kind_of_search() {
     let opened = Rc::new(RefCell::new(Vec::new()));
     let record = Rc::clone(&opened);
     window.global::<Jump<'_>>().on_open(move |to| record.borrow_mut().push(to.to_string()));
-    for item in ["Jump to…  Cmd+K", "Files  Cmd+P", "Search all conversations  Shift+Cmd+F"] {
+    for item in ["Jump to…", "Files", "Search all conversations"] {
         choose(&window, "Jump and search", item);
     }
     assert_eq!(*opened.borrow(), ["places", "files", "chats"]);
@@ -39,7 +39,7 @@ fn the_sidebar_menu_opens_each_kind_of_search() {
     // 兩個都移除就沒有這顆按鈕
     let features = window.global::<Features<'_>>();
     features.set_jump(false);
-    choose(&window, "Jump and search", "Search all conversations  Shift+Cmd+F");
+    choose(&window, "Jump and search", "Search all conversations");
     features.set_chats(false);
     assert_eq!(labelled(&window, "Jump and search").len(), 0);
 }

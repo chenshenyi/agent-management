@@ -24,6 +24,7 @@ mod inspector;
 mod layout_tests;
 mod locale;
 mod main;
+mod menus;
 mod native;
 mod restart;
 mod settings;

@@ -12,7 +12,7 @@ use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle as _, LogicalSize, Model as _, SharedString};
 use tempfile::TempDir;
 
-use super::layout_tests::find::{center, click, labelled, press};
+use super::layout_tests::find::{center, click, items, labelled, press, right_click};
 use super::start::{bind, build};
 use super::ui::{AppWindow, DialogKind, Dialogs, Editor, Inspector, Preview};
 use super::{Gui, addons, inspector, tick};
@@ -31,6 +31,7 @@ impl Stage {
         let root = tempfile::tempdir().unwrap();
         init_no_event_loop();
         let window = AppWindow::new().unwrap();
+        super::menus::install(&window);
         window.show().unwrap();
         let gui = build(Context::at(root.path()), &window).unwrap();
         bind(&window, &gui);
@@ -348,6 +349,15 @@ impl Editing {
         self.key(letter);
         self.stage.window.window().dispatch_event(WindowEvent::KeyReleased { text: control });
     }
+}
+
+/// 游標區自己收滑鼠事件，右鍵一樣要開得了選單
+#[test]
+fn a_right_click_in_the_editor_opens_the_edit_menu() {
+    let page = Editing::start("one\n");
+    let editor = ElementHandle::find_by_element_type_name(&page.stage.window, "CodeEditor").next().unwrap();
+    right_click(&page.stage.window, center(&editor));
+    assert_eq!(items(&page.stage.window, "Select All").len(), 1);
 }
 
 /// 重讀不蓋掉、換檔案再回來還在、別人改過就不寫

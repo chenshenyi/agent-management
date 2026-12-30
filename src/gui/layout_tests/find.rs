@@ -56,10 +56,11 @@ pub fn click(window: &AppWindow, at: LogicalPosition) {
     drag(window, at, at);
 }
 
-/// 選單項目只有字，沒有自己的角色
-fn items(window: &AppWindow, label: &str) -> Vec<ElementHandle> {
-    let found = ElementHandle::find_by_accessible_label(window, label);
-    found.filter(|one| one.accessible_role() == Some(AccessibleRole::Text)).collect()
+/// 打開著的選單裡叫這個名稱的項目。彈出層從視窗左上角鋪起，量到的就是視窗座標
+pub fn items(window: &AppWindow, label: &str) -> Vec<ElementHandle> {
+    let rows = ElementHandle::find_by_element_type_name(window, "MenuRow");
+    let touches = rows.flat_map(|row| row.query_descendants().match_inherits("TouchArea").find_all());
+    touches.filter(|one| one.accessible_label().as_deref() == Some(label)).collect()
 }
 
 /// 打開「⋯」，按裡面的一項
@@ -68,27 +69,29 @@ pub fn choose(window: &AppWindow, more: &str, item: &str) {
     choose_from(window, &button, item);
 }
 
-/// 選單裡的座標從選單的左上角算，也就是按鈕的左下角；右邊要放得下整個選單，不然它會往左移
 pub fn choose_from(window: &AppWindow, button: &ElementHandle, item: &str) {
-    let corner =
-        LogicalPosition::new(button.absolute_position().x, button.absolute_position().y + button.size().height);
     button.invoke_accessible_default_action();
-    pick(window, corner, item);
+    pick(window, item);
 }
 
-/// 在 `at` 按右鍵，按選單裡的一項
-pub fn choose_at(window: &AppWindow, at: LogicalPosition, item: &str) {
+pub fn right_click(window: &AppWindow, at: LogicalPosition) {
     let button = PointerEventButton::Right;
     window.window().dispatch_event(WindowEvent::PointerMoved { position: at });
     window.window().dispatch_event(WindowEvent::PointerPressed { position: at, button });
     window.window().dispatch_event(WindowEvent::PointerReleased { position: at, button });
-    pick(window, at, item);
+    mock_elapsed_time(Duration::from_millis(50));
 }
 
-fn pick(window: &AppWindow, corner: LogicalPosition, item: &str) {
+/// 在 `at` 按右鍵，按選單裡的一項
+pub fn choose_at(window: &AppWindow, at: LogicalPosition, item: &str) {
+    right_click(window, at);
+    pick(window, item);
+}
+
+/// 用滑鼠按打開著的選單裡的一項
+pub fn pick(window: &AppWindow, item: &str) {
     mock_elapsed_time(Duration::from_millis(50));
     let [choice] = items(window, item).try_into().unwrap_or_else(|found: Vec<_>| panic!("{item}: {}", found.len()));
-    let inside = center(&choice);
-    click(window, LogicalPosition::new(corner.x + inside.x, corner.y + inside.y));
+    click(window, center(&choice));
     mock_elapsed_time(Duration::from_millis(50));
 }

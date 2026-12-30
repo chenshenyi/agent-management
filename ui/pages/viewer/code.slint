@@ -1,5 +1,6 @@
 import { Theme } from "../../theme.slint";
 import { IconButton } from "../../controls/button.slint";
+import { EditMenu, PopupMenu } from "../../controls/popup/menu.slint";
 import { Caption, TextField } from "../../controls/field.slint";
 import { Inspector } from "../inspector/state.slint";
 
@@ -144,39 +145,14 @@ export component CodeEditor inherits Rectangle {
                 text: root.first + offset < Editor.lines.length ? root.first + offset + 1 : "";
             }
         }
-        // 右鍵選單要包在最外層：右鍵按下會在子元素之前被攔下（見 Slint 的 ContextMenuArea）
-        ContextMenuArea {
+        // 游標區以外（捲動指示、行號旁）按右鍵落到這一層
+        TouchArea {
             x: root.wrapped ? 0px : root.gutter;
             width: parent.width - self.x;
             height: parent.height;
-            Menu {
-                MenuItem {
-                    title: @tr("Undo");
-                    activated => { input.focus(); input.undo(); }
-                }
-                MenuItem {
-                    title: @tr("Redo");
-                    activated => { input.focus(); input.redo(); }
-                }
-                MenuSeparator { }
-                MenuItem {
-                    title: @tr("Cut");
-                    enabled: input.has-selection;
-                    activated => { input.focus(); input.cut(); }
-                }
-                MenuItem {
-                    title: @tr("Copy");
-                    enabled: input.has-selection;
-                    activated => { input.focus(); input.copy(); }
-                }
-                MenuItem {
-                    title: @tr("Paste");
-                    activated => { input.focus(); input.paste(); }
-                }
-                MenuItem {
-                    title: @tr("Select All");
-                    enabled: Editor.text != "";
-                    activated => { input.focus(); input.select-all(); }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                    menu.open-at(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                 }
             }
             FocusScope {
@@ -248,6 +224,12 @@ export component CodeEditor inherits Rectangle {
                         width: flick.content-width - self.x;
                         height: input.height;
                         mouse-cursor: MouseCursor.text;
+                        // 裡層的 TouchArea 會收下右鍵，外層收不到，這裡也要開選單
+                        pointer-event(event) => {
+                            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                                menu.open-at(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                            }
+                        }
                         input := TextInput {
                             property <string> shown: Editor.text + self.preedit-text;
                             width: parent.width;
@@ -277,6 +259,25 @@ export component CodeEditor inherits Rectangle {
                         }
                     }
                 }
+            }
+        }
+    }
+    menu := PopupMenu {
+        entries: EditMenu.of(input.has-selection, Editor.text != "");
+        chosen(id) => {
+            input.focus();
+            if id == "undo" {
+                input.undo();
+            } else if id == "redo" {
+                input.redo();
+            } else if id == "cut" {
+                input.cut();
+            } else if id == "copy" {
+                input.copy();
+            } else if id == "paste" {
+                input.paste();
+            } else if id == "select-all" {
+                input.select-all();
             }
         }
     }

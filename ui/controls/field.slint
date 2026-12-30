@@ -1,6 +1,7 @@
 // 輸入框與標籤。std-widgets 的 cupertino 樣式跟其他元件不搭，深色模式對比也低，所以自己畫
 
 import { Theme } from "../theme.slint";
+import { EditMenu, PopupMenu } from "popup/menu.slint";
 
 // 唯讀但可以選取、拷貝（Cmd+C、右鍵）的文字。Slint 的 Text 不能選，所以用唯讀的 TextInput
 export component SelectableText inherits TextInput {
@@ -126,63 +127,54 @@ export component TextField inherits Rectangle {
             overflow: elide;
             accessible-role: none;
         }
-        // 右鍵選單（cupertino LineEdit 也有，自己畫的輸入框要自己加）
+        // 右鍵選單（cupertino LineEdit 也有，自己畫的輸入框要自己加）。輸入框不處理右鍵，事件落到這裡
         TouchArea {
             mouse-cursor: MouseCursor.text;
-            ContextMenuArea {
-                enabled: root.enabled;
-                Menu {
-                    MenuItem {
-                        title: @tr("Undo");
-                        activated => { input.focus(); input.undo(); }
-                    }
-                    MenuItem {
-                        title: @tr("Redo");
-                        activated => { input.focus(); input.redo(); }
-                    }
-                    MenuSeparator { }
-                    MenuItem {
-                        title: @tr("Cut");
-                        enabled: input.has-selection;
-                        activated => { input.focus(); input.cut(); }
-                    }
-                    MenuItem {
-                        title: @tr("Copy");
-                        enabled: input.has-selection;
-                        activated => { input.focus(); input.copy(); }
-                    }
-                    MenuItem {
-                        title: @tr("Paste");
-                        activated => { input.focus(); input.paste(); }
-                    }
-                    MenuItem {
-                        title: @tr("Select All");
-                        enabled: root.text != "";
-                        activated => { input.focus(); input.select-all(); }
+            pointer-event(event) => {
+                if root.enabled && event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                    menu.open-at(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+            input := TextInput {
+                property <length> scroll: 0px;
+                x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.scroll));
+                width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                height: 100%;
+                single-line: true;
+                vertical-alignment: center;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                selection-background-color: Theme.text-selection;
+                selection-foreground-color: Theme.text;
+                accessible-role: none;
+                cursor-position-changed(position) => {
+                    if position.x + self.scroll < 0px {
+                        self.scroll = -position.x;
+                    } else if position.x + self.scroll > parent.width - self.text-cursor-width {
+                        self.scroll = parent.width - position.x - self.text-cursor-width;
                     }
                 }
-                input := TextInput {
-                    property <length> scroll: 0px;
-                    x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.scroll));
-                    width: max(parent.width - self.text-cursor-width, self.preferred-width);
-                    height: 100%;
-                    single-line: true;
-                    vertical-alignment: center;
-                    color: Theme.text;
-                    font-size: Theme.font-body;
-                    selection-background-color: Theme.text-selection;
-                    selection-foreground-color: Theme.text;
-                    accessible-role: none;
-                    cursor-position-changed(position) => {
-                        if position.x + self.scroll < 0px {
-                            self.scroll = -position.x;
-                        } else if position.x + self.scroll > parent.width - self.text-cursor-width {
-                            self.scroll = parent.width - position.x - self.text-cursor-width;
-                        }
-                    }
-                    edited => { root.edited(self.text); }
-                    accepted => { root.accepted(self.text); }
-                }
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(self.text); }
+            }
+        }
+    }
+    menu := PopupMenu {
+        entries: EditMenu.of(input.has-selection, root.text != "");
+        chosen(id) => {
+            input.focus();
+            if id == "undo" {
+                input.undo();
+            } else if id == "redo" {
+                input.redo();
+            } else if id == "cut" {
+                input.cut();
+            } else if id == "copy" {
+                input.copy();
+            } else if id == "paste" {
+                input.paste();
+            } else if id == "select-all" {
+                input.select-all();
             }
         }
     }
@@ -233,39 +225,13 @@ export component TextArea inherits Rectangle {
             color: Theme.placeholder;
             font-size: Theme.font-body;
         }
-        // 右鍵選單要包在最外層：右鍵按下會在子元素之前被攔下（見 Slint 的 ContextMenuArea）
-        ContextMenuArea {
+        // 游標區以外按右鍵落到這一層
+        TouchArea {
             width: parent.width;
             height: parent.height;
-            enabled: root.enabled;
-            Menu {
-                MenuItem {
-                    title: @tr("Undo");
-                    activated => { input.focus(); input.undo(); }
-                }
-                MenuItem {
-                    title: @tr("Redo");
-                    activated => { input.focus(); input.redo(); }
-                }
-                MenuSeparator { }
-                MenuItem {
-                    title: @tr("Cut");
-                    enabled: input.has-selection;
-                    activated => { input.focus(); input.cut(); }
-                }
-                MenuItem {
-                    title: @tr("Copy");
-                    enabled: input.has-selection;
-                    activated => { input.focus(); input.copy(); }
-                }
-                MenuItem {
-                    title: @tr("Paste");
-                    activated => { input.focus(); input.paste(); }
-                }
-                MenuItem {
-                    title: @tr("Select All");
-                    enabled: root.text != "";
-                    activated => { input.focus(); input.select-all(); }
+            pointer-event(event) => {
+                if root.enabled && event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                    menu.open-at(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                 }
             }
             FocusScope {
@@ -306,6 +272,12 @@ export component TextArea inherits Rectangle {
                     width: flick.content-width;
                     height: input.height;
                     mouse-cursor: MouseCursor.text;
+                    // 裡層的 TouchArea 會收下右鍵，外層收不到，這裡也要開選單
+                    pointer-event(event) => {
+                        if root.enabled && event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                            menu.open-at(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        }
+                    }
                     input := TextInput {
                         width: parent.width;
                         height: max(flick.height, self.preferred-height);
@@ -342,6 +314,25 @@ export component TextArea inherits Rectangle {
                 height: max(18px, flick.height / input.height * parent.height);
                 border-radius: 1.5px;
                 background: Theme.tertiary.with-alpha(0.8);
+            }
+        }
+    }
+    menu := PopupMenu {
+        entries: EditMenu.of(input.has-selection, root.text != "");
+        chosen(id) => {
+            input.focus();
+            if id == "undo" {
+                input.undo();
+            } else if id == "redo" {
+                input.redo();
+            } else if id == "cut" {
+                input.cut();
+            } else if id == "copy" {
+                input.copy();
+            } else if id == "paste" {
+                input.paste();
+            } else if id == "select-all" {
+                input.select-all();
             }
         }
     }

@@ -5,6 +5,7 @@ import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton, TabButton } from "../../controls/button.slint";
 import { Check } from "../../controls/check.slint";
 import { PopupCard } from "../../controls/popup/popup-card.slint";
+import { PopupMenu } from "../../controls/popup/menu.slint";
 
 global TabIcons {
     // 自己裝的分頁沒有圖示，共用拼圖的
@@ -84,6 +85,8 @@ component RowTab inherits Rectangle {
     in property <length> pointer;
     // 指標從這一個的左緣算
     callback drag(length);
+    // 右鍵：能不能往左、往右，指標的視窗座標
+    callback menu(bool, bool, length, length);
     // 指標在這一個的前半（1）或後半（2）；最外側的連外面一起算
     property <int> half: Inspector.tab-dragged == ""
         || (!root.first && root.pointer < root.x)
@@ -103,29 +106,17 @@ component RowTab inherits Rectangle {
         movable: root.tab.front;
         opacity: Inspector.tab-dragged == root.tab.id ? 0.5 : 1;
         clicked => { Inspector.external-select(root.tab.id); }
+        context(x, y) => {
+            if (root.to-left || root.to-right || Inspector.tabs-reordered) {
+                root.menu(root.to-left, root.to-right, x, y);
+            }
+        }
         drag(offset) => { root.drag(offset); }
         drop => { Inspector.tab-dropped(); }
         drag-cancelled => { Inspector.tab-let-go(); }
     }
     property <bool> to-left: root.tab.front && !root.first;
     property <bool> to-right: root.tab.front && !root.last;
-    ContextMenuArea {
-        enabled: root.to-left || root.to-right || Inspector.tabs-reordered;
-        Menu {
-            if root.to-left: MenuItem {
-                title: @tr("Move left");
-                activated => { Inspector.tab-step(root.tab.id, true); }
-            }
-            if root.to-right: MenuItem {
-                title: @tr("Move right");
-                activated => { Inspector.tab-step(root.tab.id, false); }
-            }
-            if Inspector.tabs-reordered: MenuItem {
-                title: @tr("Restore the default order");
-                activated => { Inspector.tab-reset(); }
-            }
-        }
-    }
     // 放開會落在這裡；最外側的往內縮，才不會被裁掉
     if Inspector.tab-drop == root.tab.id: mark := Rectangle {
         x: Inspector.tab-drop-after ? (root.outermost ? parent.width - self.width : parent.width + (root.gap - self.width) / 2)
@@ -140,8 +131,27 @@ component RowTab inherits Rectangle {
 
 export component TabStrip inherits HorizontalLayout {
     spacing: 2px;
+    // 右鍵按的那一個分頁
+    private property <string> asked;
+    private property <bool> to-left;
+    private property <bool> to-right;
     // 放不下時左右捲動，「⋯」固定在右端
     area := Rectangle {
+        menu := PopupMenu {
+            entries: [
+                { id: "left", title: @tr("Move left"), hidden: !root.to-left },
+                { id: "right", title: @tr("Move right"), hidden: !root.to-right },
+                { separator: true },
+                { id: "reset", title: @tr("Restore the default order"), hidden: !Inspector.tabs-reordered },
+            ];
+            chosen(id) => {
+                if (id == "reset") {
+                    Inspector.tab-reset();
+                } else {
+                    Inspector.tab-step(root.asked, id == "left");
+                }
+            }
+        }
         horizontal-stretch: 1;
         // 不寫的話會被下面量寬度用的隱藏文字撐開，把右邊的按鈕擠出視窗
         min-width: 0px;
@@ -194,6 +204,12 @@ export component TabStrip inherits HorizontalLayout {
                     icon-only: Inspector.external-tab == tab.id ? area.tightest : area.tight;
                     gap: strip.spacing;
                     pointer: Inspector.tab-pointer - scroll.content-x;
+                    menu(left, right, x, y) => {
+                        root.asked = tab.id;
+                        root.to-left = left;
+                        root.to-right = right;
+                        menu.open-at(x, y);
+                    }
                     drag(offset) => {
                         Inspector.tab-pointer = self.x + offset + scroll.content-x;
                         Inspector.tab-dragged = tab.id;

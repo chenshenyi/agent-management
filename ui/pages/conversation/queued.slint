@@ -6,6 +6,7 @@ import { ActionButton, ButtonStyle, Icon, IconButton, NavButton } from "../../co
 import { Card } from "../../controls/card.slint";
 import { Caption, TextArea } from "../../controls/field.slint";
 import { PopupCard } from "../../controls/popup/popup-card.slint";
+import { PopupMenu } from "../../controls/popup/menu.slint";
 
 // 選取、拖曳與預覽的狀態；索引都從 0 起算，-1 是沒有
 export global QueuePick {
@@ -280,7 +281,7 @@ export component QueuedList inherits Rectangle {
                     if (!root.in-terminal) {
                         root.asked = index + 1;
                         root.asked-text = message.text;
-                        row-menu.show({ x: x - row-menu.absolute-position.x, y: y - row-menu.absolute-position.y });
+                        row-menu.open-at(x, y);
                     }
                 }
                 drag(offset) => {
@@ -298,17 +299,9 @@ export component QueuedList inherits Rectangle {
             }
         }
     }
-    row-menu := ContextMenuArea {
-        x: 0px;
-        y: 0px;
-        width: 0px;
-        height: 0px;
-        Menu {
-            MenuItem {
-                title: root.running ? @tr("Interrupt and send this now") : @tr("Send this now");
-                activated => { QueuePick.interrupt(root.asked, root.asked-text); }
-            }
-        }
+    row-menu := PopupMenu {
+        entries: [{ id: "now", title: root.running ? @tr("Interrupt and send this now") : @tr("Send this now") }];
+        chosen => { QueuePick.interrupt(root.asked, root.asked-text); }
     }
 }
 

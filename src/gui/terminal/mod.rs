@@ -96,6 +96,19 @@ fn restyle(gui: &Gui, window: &AppWindow) {
     }
 }
 
+/// 鍵盤焦點在終端機裡就拿回視窗；回傳有沒有拿
+pub fn release_focus(gui: &Gui) -> bool {
+    let current = gui.window.upgrade().map(|window| window.global::<Page<'_>>().get_current());
+    let live = current.and_then(|current| find(gui, &current));
+    let console = live.as_ref().and_then(|live| live.console.as_ref()).filter(|console| console.has_focus());
+    console.inspect(|console| console.release_focus()).is_some()
+}
+
+/// 下一次放上畫面時把焦點還給終端機
+pub fn restore_focus(gui: &Gui) {
+    gui.terminal.wants_focus.set(true);
+}
+
 /// 位置、顯示與焦點跟上畫面
 fn settle(gui: &Gui, window: &AppWindow) {
     let page = window.global::<Page<'_>>();

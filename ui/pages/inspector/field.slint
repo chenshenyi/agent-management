@@ -1,38 +1,13 @@
 // 分頁 plugin 的一個欄位，與它們的按鈕共用的圖示
 
+import { Icons } from "../../controls/popup/entry.slint";
 import { Inspector, ExternalField } from "state.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, IconButton } from "../../controls/button.slint";
 import { Check } from "../../controls/check.slint";
 import { Caption, TextArea, TextField } from "../../controls/field.slint";
 
-// plugin 交的圖示名稱對到圖檔
-export global Icons {
-    public pure function of(name: string) -> image {
-        return name == "replace" ? @image-url("../../icons/replace.svg")
-            : name == "list" ? @image-url("../../icons/list.svg")
-            : name == "tree" ? @image-url("../../icons/tree.svg")
-            : name == "play" ? @image-url("../../icons/play.svg")
-            : name == "plus" ? @image-url("../../icons/plus.svg")
-            : name == "refresh" ? @image-url("../../icons/refresh.svg")
-            : name == "close" ? @image-url("../../icons/close.svg")
-            : name == "search" ? @image-url("../../icons/search.svg")
-            : name == "sparkles" ? @image-url("../../icons/sparkles.svg")
-            : name == "session" ? @image-url("../../icons/session.svg")
-            : name == "eye" ? @image-url("../../icons/eye.svg")
-            : name == "minus" ? @image-url("../../icons/minus.svg")
-            : name == "external" ? @image-url("../../icons/external.svg")
-            : name == "folder" ? @image-url("../../icons/folder.svg")
-            : name == "file" ? @image-url("../../icons/file.svg")
-            : name == "filter" ? @image-url("../../icons/filter.svg")
-            : name == "copy" ? @image-url("../../icons/copy.svg")
-            : name == "stop" ? @image-url("../../icons/stop.svg")
-            : name == "undo" ? @image-url("../../icons/undo.svg")
-            : name == "case" ? @image-url("../../icons/case.svg")
-            : name == "regex" ? @image-url("../../icons/regex.svg")
-            : @image-url("../../icons/more.svg");
-    }
-}
+export { Icons }
 
 // 一個欄位：輸入框（可以帶按鈕）、勾選框、一段說明，或並排的幾個小輸入框
 export component FieldLine inherits HorizontalLayout {

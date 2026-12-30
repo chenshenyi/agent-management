@@ -186,6 +186,20 @@ impl Browser {
         self.view().is_some_and(|view| view.page.has_focus())
     }
 
+    /// 焦點在網頁裡就還給視窗
+    pub fn release_focus(&self) {
+        if let Some(view) = self.view() {
+            view.page.release_focus();
+        }
+    }
+
+    /// 把鍵盤焦點放進正在看的網頁
+    pub fn focus(&self) {
+        if let Some(view) = self.view() {
+            view.page.take_focus();
+        }
+    }
+
     /// 放到這個位置；`None` 是藏起來，原本在網頁裡的鍵盤焦點還給視窗
     pub fn place(&self, frame: Option<Frame>) {
         if let Some(view) = self.view() {

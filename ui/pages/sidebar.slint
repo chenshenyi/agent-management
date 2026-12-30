@@ -1,10 +1,12 @@
 import { ListView } from "std-widgets.slint";
-import { Row, Theme } from "../theme.slint";
+import { AgentRow, Row, Theme } from "../theme.slint";
+import { PopupMenu } from "../controls/popup/menu.slint";
+import { AgentMenu } from "agent.slint";
 import { ActionButton, ButtonStyle, IconButton } from "../controls/button.slint";
 import { TextField } from "../controls/field.slint";
 import { Inspector } from "inspector/state.slint";
 import { FilterButton } from "filters.slint";
-import { TreeRow } from "tree.slint";
+import { TreeMenu, TreeRow } from "tree.slint";
 import { Features } from "features.slint";
 import { WaitingEntry } from "waiting.slint";
 import { Jump } from "../dialogs/jump.slint";
@@ -65,6 +67,22 @@ export component Sidebar inherits Rectangle {
 
     background: Theme.sidebar;
 
+    // 右鍵按的那張卡片或那個 agent：打開當下記下來
+    private property <Row> asked-row;
+    private property <AgentRow> asked-agent;
+    row-menu := PopupMenu {
+        x: 0px;
+        y: 0px;
+        entries: TreeMenu.of(root.asked-row, Inspector.folder-app, Features.worktree-clean);
+        chosen(id) => { root.row-action(root.asked-row.key, id); }
+    }
+    agent-menu := PopupMenu {
+        x: 0px;
+        y: 0px;
+        entries: AgentMenu.of(root.asked-agent);
+        chosen(id) => { root.row-action(root.asked-agent.key, id); }
+    }
+
     // 放不下時依序只留圖示：先快捷鍵，再 Extensions。寬度看畫面上實際的（視窗太窄時比使用者設的小），名稱用看不見的字量：直接量按鈕會繞回自己。
     // 49px 是帶名稱的按鈕的左右留白、圖示與間距，20px 是側欄的左右留白
     private property <length> spare: root.width - 20px - settings-name.preferred-width - plugins-name.preferred-width - 2 * 49px;
@@ -90,41 +108,30 @@ export component Sidebar inherits Rectangle {
                 horizontal-stretch: 1;
             }
             // 版面配置：卡片上要顯示哪些資訊
-            ContextMenuArea {
+            Rectangle {
                 width: 26px;
                 height: 26px;
                 horizontal-stretch: 0;
-                Menu {
-                    MenuItem {
-                        title: @tr("Show branch");
-                        checkable: true;
-                        checked <=> Inspector.show-branch;
-                        activated => {
-                            Inspector.layout-changed();
-                        }
-                    }
-                    MenuItem {
-                        title: @tr("Show agent status");
-                        checkable: true;
-                        checked <=> Inspector.show-agent;
-                        activated => {
-                            Inspector.layout-changed();
-                        }
-                    }
-                    MenuItem {
-                        title: @tr("Show MRs (looked up online with gh and glab)");
-                        checkable: true;
-                        checked <=> Inspector.show-mr;
-                        activated => {
-                            Inspector.layout-changed();
-                        }
-                    }
-                }
-                more := IconButton {
+                IconButton {
                     icon: @image-url("../icons/more.svg");
                     label: @tr("Layout");
-                    clicked => {
-                        parent.show({ x: 0px, y: self.height });
+                    clicked => { layout-menu.open-under(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+                }
+                layout-menu := PopupMenu {
+                    entries: [
+                        { id: "branch", title: @tr("Show branch"), checkable: true, checked: Inspector.show-branch },
+                        { id: "agent", title: @tr("Show agent status"), checkable: true, checked: Inspector.show-agent },
+                        { id: "mr", title: @tr("Show MRs (looked up online with gh and glab)"), checkable: true, checked: Inspector.show-mr },
+                    ];
+                    chosen(id) => {
+                        if id == "branch" {
+                            Inspector.show-branch = !Inspector.show-branch;
+                        } else if id == "agent" {
+                            Inspector.show-agent = !Inspector.show-agent;
+                        } else {
+                            Inspector.show-mr = !Inspector.show-mr;
+                        }
+                        Inspector.layout-changed();
                     }
                 }
             }
@@ -158,29 +165,23 @@ export component Sidebar inherits Rectangle {
                 y: (parent.height - self.height) / 2;
             }
             // 上面的框只篩選側欄；要找檔案、對話內文，或直接跳過去的在這裡
-            if Features.jump || Features.chats: find := ContextMenuArea {
+            if Features.jump || Features.chats: Rectangle {
                 width: 26px;
                 height: 26px;
                 horizontal-stretch: 0;
                 y: (parent.height - self.height) / 2;
-                Menu {
-                    if Features.jump: MenuItem {
-                        title: @tr("Jump to…") + "  Cmd+K";
-                        activated => { Jump.open("places"); }
-                    }
-                    if Features.jump: MenuItem {
-                        title: @tr("Files") + "  Cmd+P";
-                        activated => { Jump.open("files"); }
-                    }
-                    if Features.chats: MenuItem {
-                        title: @tr("Search all conversations") + "  Shift+Cmd+F";
-                        activated => { Jump.open("chats"); }
-                    }
-                }
                 IconButton {
                     icon: @image-url("../icons/search.svg");
                     label: @tr("Jump and search");
-                    clicked => { find.show({ x: 0px, y: self.height }); }
+                    clicked => { find.open-under(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+                }
+                find := PopupMenu {
+                    entries: [
+                        { id: "places", title: @tr("Jump to…"), shortcut: "Cmd+K", hidden: !Features.jump },
+                        { id: "files", title: @tr("Files"), shortcut: "Cmd+P", hidden: !Features.jump },
+                        { id: "chats", title: @tr("Search all conversations"), shortcut: "Shift+Cmd+F", hidden: !Features.chats },
+                    ];
+                    chosen(id) => { Jump.open(id); }
                 }
             }
         }
@@ -212,8 +213,13 @@ export component Sidebar inherits Rectangle {
                 expand(open) => {
                     root.expand(row.key, open);
                 }
-                action(key, name) => {
-                    root.row-action(key, name);
+                context(x, y) => {
+                    root.asked-row = row;
+                    row-menu.open-at(x, y);
+                }
+                agent-context(agent, x, y) => {
+                    root.asked-agent = agent;
+                    agent-menu.open-at(x, y);
                 }
             }
         }

@@ -1,0 +1,101 @@
+// 右鍵選單與「⋯」的資料，與程式（`src/gui/menus`）提供的計算
+
+import { Detail } from "../../theme.slint";
+
+// 「⋯」選單裡的一項：`id` 是按了之後交回去的代號
+export struct MenuChoice {
+    id: string,
+    title: string,
+}
+
+export struct MenuEntry {
+    // 按了之後交回去的代號
+    id: string,
+    title: string,
+    // 圖示名稱（`Icons.of`）；空的沒有。同一個選單有一項有圖示或能勾，全部就都留那一欄
+    icon: string,
+    // 右邊淡色的快捷鍵
+    shortcut: string,
+    checkable: bool,
+    checked: bool,
+    // 移除、刪除
+    danger: bool,
+    disabled: bool,
+    // 分隔線；前後沒有東西的不畫
+    separator: bool,
+    // 條件不成立的不列
+    hidden: bool,
+    // 按了打開子選單：裡面是 `under` 等於它的 `id` 的那些（只有一層）
+    submenu: bool,
+    under: string,
+}
+
+export struct MenuSpot { x: length, y: length }
+
+export struct MenuRect { x: length, y: length, width: length, height: length }
+
+export global Menus {
+    // 選單最高多高（視窗高度扣掉邊距）
+    pure callback limit() -> length;
+    // 打開著的選單與子選單蓋住哪裡：疊在那裡的網頁與終端機要讓開
+    in-out property <MenuRect> covering;
+    in-out property <MenuRect> covering-sub;
+    // 打開、關掉（焦點在網頁或終端機裡時要先拿回來，關掉再還回去）
+    callback opened();
+    callback closed();
+
+    // 要列出的項目：`under` 這一層的，藏起來的拿掉，多餘的分隔線收掉
+    pure callback tidy([MenuEntry], string) -> [MenuEntry];
+    // 有沒有要留圖示與勾選的那一欄
+    pure callback leading([MenuEntry]) -> bool;
+    // 往下（1）或往上（-1）下一個能按的
+    pure callback step([MenuEntry], int, int) -> int;
+    // 打字母：下一個開頭符合的
+    pure callback seek([MenuEntry], int, string) -> int;
+    // 某一項的上緣在清單裡多高
+    pure callback offset([MenuEntry], int) -> length;
+    // 貼著 `MenuRect`（右鍵是大小為零的點）開一個寬高這麼大的選單，左上角放哪裡
+    pure callback place(MenuRect, length, length) -> MenuSpot;
+    // 子選單：貼著母選單、對齊 `length` 那一列
+    pure callback beside(MenuRect, length, length, length) -> MenuSpot;
+    pure callback choices([MenuChoice]) -> [MenuEntry];
+    // 代號裡 `:` 前面與後面的部分
+    pure callback key(string) -> string;
+    pure callback value(string) -> string;
+    // 模型標籤的選單：固定的幾項接上權限模式與輸出風格
+    pure callback model-entries([MenuEntry], Detail) -> [MenuEntry];
+}
+
+// 圖示名稱對到圖檔；plugin 交的也是這些
+export global Icons {
+    public pure function of(name: string) -> image {
+        return name == "replace" ? @image-url("../../icons/replace.svg")
+            : name == "list" ? @image-url("../../icons/list.svg")
+            : name == "tree" ? @image-url("../../icons/tree.svg")
+            : name == "play" ? @image-url("../../icons/play.svg")
+            : name == "plus" ? @image-url("../../icons/plus.svg")
+            : name == "refresh" ? @image-url("../../icons/refresh.svg")
+            : name == "close" ? @image-url("../../icons/close.svg")
+            : name == "search" ? @image-url("../../icons/search.svg")
+            : name == "sparkles" ? @image-url("../../icons/sparkles.svg")
+            : name == "session" ? @image-url("../../icons/session.svg")
+            : name == "eye" ? @image-url("../../icons/eye.svg")
+            : name == "minus" ? @image-url("../../icons/minus.svg")
+            : name == "external" ? @image-url("../../icons/external.svg")
+            : name == "folder" ? @image-url("../../icons/folder.svg")
+            : name == "folder-open" ? @image-url("../../icons/folder-open.svg")
+            : name == "file" ? @image-url("../../icons/file.svg")
+            : name == "filter" ? @image-url("../../icons/filter.svg")
+            : name == "copy" ? @image-url("../../icons/copy.svg")
+            : name == "stop" ? @image-url("../../icons/stop.svg")
+            : name == "undo" ? @image-url("../../icons/undo.svg")
+            : name == "case" ? @image-url("../../icons/case.svg")
+            : name == "regex" ? @image-url("../../icons/regex.svg")
+            : name == "worktree" ? @image-url("../../icons/worktree.svg")
+            : name == "broom" ? @image-url("../../icons/broom.svg")
+            : name == "note" ? @image-url("../../icons/pencil.svg")
+            : name == "status" ? @image-url("../../icons/target.svg")
+            : name == "trash" ? @image-url("../../icons/trash.svg")
+            : @image-url("../../icons/more.svg");
+    }
+}

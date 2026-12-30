@@ -1,0 +1,319 @@
+// 自己畫的右鍵選單與「⋯」。用法：放一個 `PopupMenu`，給 `entries`，呼叫 `open-at`（右鍵，指標的視窗座標）
+// 或 `open-under`（按鈕在視窗裡的位置與大小）。按了哪一項由 `chosen` 交回代號，這時選單已經關了、焦點回到原處。
+// 整個彈出層跟視窗一樣大：點外面關掉、翻面與子選單的位置都在這一層裡算
+
+import { Theme } from "../../theme.slint";
+import { PopupCard } from "popup-card.slint";
+import { Icons, MenuEntry, Menus, MenuRect, MenuSpot } from "entry.slint";
+
+export { Icons, MenuEntry, Menus, MenuRect }
+
+// 文字輸入框的右鍵選單。用不了的（沒有反白、沒有字）不列
+export global EditMenu {
+    public pure function of(selection: bool, text: bool) -> [MenuEntry] {
+        return [
+            { id: "undo", title: @tr("Undo") },
+            { id: "redo", title: @tr("Redo") },
+            { separator: true },
+            { id: "cut", title: @tr("Cut"), hidden: !selection },
+            { id: "copy", title: @tr("Copy"), hidden: !selection },
+            { id: "paste", title: @tr("Paste") },
+            { id: "select-all", title: @tr("Select All"), hidden: !text },
+        ];
+    }
+}
+
+component MenuRow inherits Rectangle {
+    in property <MenuEntry> entry;
+    // 滑過與鍵盤選到的是同一個
+    in property <bool> current;
+    // 子選單開著時母選單的那一列
+    in property <bool> expanded;
+    in property <bool> leading;
+    callback pointed();
+    callback chosen();
+    private property <color> ink: root.entry.disabled ? Theme.disabled
+        : root.current ? (root.entry.danger ? Theme.danger : Theme.on-accent)
+        : root.entry.danger ? Theme.danger : Theme.text;
+    height: root.entry.separator ? 9px : 28px;
+    border-radius: Theme.radius-row;
+    background: root.current ? (root.entry.danger ? Theme.danger-soft : Theme.accent) : root.expanded ? Theme.hover : transparent;
+    if root.entry.separator: Rectangle {
+        x: Theme.space-s;
+        width: parent.width - 2 * Theme.space-s;
+        y: 4px;
+        height: 1px;
+        // `separator` 在深色主題跟面板底色幾乎一樣，看不見
+        background: Theme.popup-border;
+    }
+    if !root.entry.separator: touch := TouchArea {
+        enabled: !root.entry.disabled;
+        clicked => { root.chosen(); }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.move {
+                root.pointed();
+            }
+        }
+        accessible-role: button;
+        accessible-label: root.entry.title;
+        accessible-description: root.entry.shortcut;
+        accessible-enabled: !root.entry.disabled;
+        accessible-checkable: root.entry.checkable;
+        accessible-checked: root.entry.checked;
+        accessible-expandable: root.entry.submenu;
+        accessible-expanded: root.expanded;
+        accessible-item-selected: root.current;
+        accessible-action-default => { root.chosen(); }
+    }
+    if !root.entry.separator: HorizontalLayout {
+        padding-left: Theme.space-s;
+        padding-right: Theme.space-s;
+        spacing: Theme.space-s;
+        if root.leading: Rectangle {
+            width: 14px;
+            if root.entry.checked: Image {
+                source: @image-url("../../icons/check.svg");
+                colorize: root.ink;
+                width: 13px;
+                height: 13px;
+                y: (parent.height - self.height) / 2;
+            }
+            if !root.entry.checkable && root.entry.icon != "": Image {
+                source: Icons.of(root.entry.icon);
+                colorize: root.ink;
+                width: 14px;
+                height: 14px;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+        Text {
+            text: root.entry.title;
+            color: root.ink;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+        if root.entry.shortcut != "": Text {
+            text: root.entry.shortcut;
+            color: root.current || root.entry.disabled ? root.ink : Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        if root.entry.submenu: Image {
+            source: @image-url("../../icons/chevron-right.svg");
+            colorize: root.ink;
+            width: 11px;
+            height: 11px;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+}
+
+component MenuList inherits PopupCard {
+    in property <[MenuEntry]> entries;
+    in property <int> current;
+    in property <string> expanded;
+    // 放得下的高度，超過的可以捲
+    in property <length> limit;
+    // 捲了多少（負的）
+    out property <length> scrolled: flick.content-y;
+    callback pointed(int);
+    callback chosen(int);
+    private property <bool> leading: Menus.leading(root.entries);
+    width: clamp(list.preferred-width + 2 * Theme.space-xs, 180px, 320px);
+    height: min(list.preferred-height + 2 * Theme.space-xs, root.limit);
+    // 鍵盤移到看不見的項目時捲過去
+    changed current => {
+        if root.current >= 0 {
+            if Menus.offset(root.entries, root.current) + flick.content-y < 0px {
+                flick.content-y = -Menus.offset(root.entries, root.current);
+            } else if Menus.offset(root.entries, root.current) + 28px + flick.content-y > flick.height {
+                flick.content-y = flick.height - 28px - Menus.offset(root.entries, root.current);
+            }
+        }
+    }
+    // 空白處的點擊不穿到外面（外面是「關掉」）
+    TouchArea { }
+    flick := Flickable {
+        x: Theme.space-xs;
+        y: Theme.space-xs;
+        width: parent.width - 2 * Theme.space-xs;
+        height: parent.height - 2 * Theme.space-xs;
+        content-width: self.width;
+        content-height: list.preferred-height;
+        mouse-drag-pan-enabled: false;
+        list := VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: flick.width;
+            height: self.preferred-height;
+            for entry[index] in root.entries: MenuRow {
+                entry: entry;
+                leading: root.leading;
+                current: root.current == index;
+                expanded: entry.submenu && root.expanded == entry.id && root.current != index;
+                pointed => { root.pointed(index); }
+                chosen => { root.chosen(index); }
+            }
+        }
+    }
+}
+
+export component PopupMenu inherits Rectangle {
+    in property <[MenuEntry]> entries;
+    callback chosen(string);
+    private property <MenuRect> anchor;
+    private property <int> current: -1;
+    // 開著的子選單是哪一項的；鍵盤在不在子選單裡
+    private property <string> expanded;
+    private property <int> inner: -1;
+    private property <bool> inside;
+    private property <string> picked;
+    private property <[MenuEntry]> top: Menus.tidy(root.entries, "");
+    private property <[MenuEntry]> sub: root.expanded == "" ? [] : Menus.tidy(root.entries, root.expanded);
+    width: 0px;
+    height: 0px;
+
+    public function open-at(x: length, y: length) {
+        root.open-under(x, y, 0px, 0px);
+    }
+    public function open-under(x: length, y: length, width: length, height: length) {
+        // 沒有東西可列就不開
+        if root.top.length == 0 {
+            return;
+        }
+        root.anchor = { x: x, y: y, width: width, height: height };
+        root.current = -1;
+        root.expanded = "";
+        root.inner = -1;
+        root.inside = false;
+        popup.show();
+    }
+
+    popup := PopupWindow {
+        x: 0px;
+        y: 0px;
+        width: 20000px;
+        height: 20000px;
+        close-policy: PopupClosePolicy.no-auto-close;
+
+        function dismiss() {
+            popup.close();
+            Menus.closed();
+        }
+        // 點了第幾項：子選單的打開子選單，其他先關掉再做事
+        function activate(entry: MenuEntry, index: int) {
+            if entry.disabled || entry.separator || entry.id == "" {
+                return;
+            }
+            if entry.submenu {
+                root.current = index;
+                root.expanded = entry.id;
+                return;
+            }
+            root.picked = entry.id;
+            self.dismiss();
+            root.chosen(root.picked);
+        }
+
+        TouchArea {
+            width: 100%;
+            height: 100%;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    popup.dismiss();
+                }
+            }
+            scroll-event => { accept }
+        }
+        FocusScope {
+            width: 0px;
+            height: 0px;
+            init => {
+                self.focus();
+                Menus.opened();
+                Menus.covering = { x: main.x, y: main.y, width: main.width, height: main.height };
+                Menus.covering-sub = { x: 0px, y: 0px, width: 0px, height: 0px };
+            }
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    popup.dismiss();
+                } else if event.text == Key.UpArrow || event.text == Key.DownArrow {
+                    if root.inside {
+                        root.inner = Menus.step(root.sub, root.inner, event.text == Key.UpArrow ? -1 : 1);
+                    } else {
+                        root.expanded = "";
+                        root.current = Menus.step(root.top, root.current, event.text == Key.UpArrow ? -1 : 1);
+                    }
+                } else if event.text == Key.RightArrow {
+                    if !root.inside && root.current >= 0 && root.top[root.current].submenu {
+                        root.expanded = root.top[root.current].id;
+                        root.inside = true;
+                        root.inner = Menus.step(root.sub, -1, 1);
+                    }
+                } else if event.text == Key.LeftArrow {
+                    root.expanded = "";
+                    root.inside = false;
+                } else if event.text == Key.Return || event.text == " " {
+                    if root.inside && root.inner >= 0 {
+                        popup.activate(root.sub[root.inner], root.inner);
+                    } else if !root.inside && root.current >= 0 {
+                        popup.activate(root.top[root.current], root.current);
+                        if root.expanded != "" {
+                            root.inside = true;
+                            root.inner = Menus.step(root.sub, -1, 1);
+                        }
+                    }
+                } else if !event.modifiers.control && !event.modifiers.meta {
+                    if root.inside {
+                        root.inner = Menus.seek(root.sub, root.inner, event.text);
+                    } else {
+                        root.expanded = "";
+                        root.current = Menus.seek(root.top, root.current, event.text);
+                    }
+                }
+                accept
+            }
+        }
+        main := MenuList {
+            property <MenuSpot> spot: Menus.place(root.anchor, self.width, self.height);
+            x: self.spot.x;
+            y: self.spot.y;
+            limit: Menus.limit();
+            entries: root.top;
+            current: root.current;
+            expanded: root.expanded;
+            pointed(index) => {
+                root.inside = false;
+                if root.current != index {
+                    root.current = index;
+                    root.expanded = root.top[index].submenu ? root.top[index].id : "";
+                    root.inner = -1;
+                } else if root.top[index].submenu {
+                    root.expanded = root.top[index].id;
+                }
+            }
+            chosen(index) => { popup.activate(root.top[index], index); }
+        }
+        if root.expanded != "": side := MenuList {
+            property <MenuSpot> spot: Menus.beside(
+                { x: main.x, y: main.y, width: main.width, height: main.height },
+                main.y + Theme.space-xs + main.scrolled + Menus.offset(root.top, root.current),
+                self.width, self.height);
+            x: self.spot.x;
+            y: self.spot.y;
+            limit: Menus.limit();
+            entries: root.sub;
+            current: root.inner;
+            init => { Menus.covering-sub = { x: self.x, y: self.y, width: self.width, height: self.height }; }
+            pointed(index) => {
+                root.inside = true;
+                root.inner = index;
+            }
+            chosen(index) => { popup.activate(root.sub[index], index); }
+        }
+    }
+}

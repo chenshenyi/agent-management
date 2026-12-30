@@ -1,6 +1,7 @@
 // 右側欄與中間欄檔案畫面的內容與事件；由 src/gui/inspector/ 填寫
 
 import { MenuChoice } from "../../controls/button.slint";
+import { MenuEntry } from "../../controls/popup/entry.slint";
 import { FilterOption } from "../../controls/filter/menu.slint";
 
 // 資料夾裡 Claude Code 做過的一段對話
@@ -202,6 +203,8 @@ export global Inspector {
     in property <[ExternalAction]> external-corner;
     // 收在「⋯」裡的
     in property <[MenuChoice]> external-more;
+    // 分頁交的項目換成右鍵選單的：有分組標題的可以勾、換組畫線，危險的排最後
+    pure callback menu-entries([ExternalAction]) -> [MenuEntry];
     // 輸入框右邊的圖示按鈕
     in property <[ExternalAction]> external-inline;
     in property <[ExternalAction]> external-commands;

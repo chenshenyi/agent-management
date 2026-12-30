@@ -5,6 +5,8 @@ import { TabStrip } from "inspector/tabs.slint";
 import { Theme } from "../theme.slint";
 import { Features } from "features.slint";
 import { IconButton, NavButton } from "../controls/button.slint";
+import { PopupMenu } from "../controls/popup/menu.slint";
+import { SessionMenu } from "agent.slint";
 
 // 紅黃綠按鈕的實際位置（程式量到後填入；量不到用預設）：中心離視窗頂端的距離、右緣離視窗左邊的距離
 export global Chrome {
@@ -133,40 +135,20 @@ export component TitleBar inherits Rectangle {
                         root.session-open();
                     }
                 }
-                if !root.settings-mode && root.has-session: more := ContextMenuArea {
+                if !root.settings-mode && root.has-session: Rectangle {
                     width: Theme.control-compact;
                     height: Theme.control-compact;
                     y: (parent.height - self.height) / 2;
-                    // 跟側欄 session 的右鍵選單同一組
-                    Menu {
-                        MenuItem {
-                            title: @tr("Rename…");
-                            activated => { root.session-action("rename"); }
-                        }
-                        if Features.attention: MenuItem {
-                            title: @tr("Mute notifications");
-                            checkable: true;
-                            checked: root.session-quiet;
-                            activated => { root.session-action(root.session-quiet ? "unmute" : "mute"); }
-                        }
-                        if Features.branch: MenuItem {
-                            title: @tr("Branch the conversation…");
-                            activated => { root.session-action("branch"); }
-                        }
-                        if Features.export: MenuItem {
-                            title: @tr("Save conversation as Markdown…");
-                            activated => { root.session-action("export"); }
-                        }
-                        // 執行中、在終端機裡時不能移除
-                        if !root.session-running && !root.session-in-terminal: MenuItem {
-                            title: @tr("Remove session record");
-                            activated => { root.session-action("remove-session"); }
-                        }
-                    }
                     IconButton {
                         icon: @image-url("../icons/more.svg");
                         label: @tr("More");
-                        clicked => { more.show({ x: 0px, y: self.height }); }
+                        clicked => { more.open-under(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+                    }
+                    // 跟側欄 session 的右鍵選單同一組；執行中、在終端機裡時不能移除
+                    more := PopupMenu {
+                        entries: SessionMenu.of(root.session-quiet, !root.session-running && !root.session-in-terminal,
+                            Features.attention, Features.branch, Features.export);
+                        chosen(id) => { root.session-action(id); }
                     }
                 }
             }

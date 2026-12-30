@@ -10,6 +10,7 @@ mod locale;
 mod menus;
 mod pane;
 mod picture;
+mod popup;
 mod scan;
 mod settings;
 mod web;
@@ -22,6 +23,7 @@ use pane::tabs;
 use slint::platform::update_timers_and_animations;
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
+use super::menus::install;
 use super::ui::{
     AppWindow, Attach, Conversation, Detail, ExternalAction, ExternalField, Features, FilterGroup, FilterOption,
     Inspector, Pick, QueuedMessage, QuoteTag, TurnEntry,
@@ -37,6 +39,7 @@ const BUTTONS: [&str; 5] = ["TabButton", "IconButton", "ActionButton", "NavButto
 fn window() -> AppWindow {
     init_no_event_loop();
     let window = AppWindow::new().unwrap();
+    install(&window);
     window.show().unwrap();
     window
 }

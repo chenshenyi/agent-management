@@ -1,13 +1,45 @@
 import { AgentRow, RowKind, Theme } from "../theme.slint";
 import { Icon } from "../controls/button.slint";
 import { Features } from "features.slint";
+import { MenuEntry } from "../controls/popup/menu.slint";
+
+// session 的右鍵選單，標題列的「⋯」用同一組
+export global SessionMenu {
+    public pure function of(quiet: bool, removable: bool, attention: bool, branch: bool, export: bool) -> [MenuEntry] {
+        return [
+            { id: "rename", title: @tr("Rename…") },
+            { id: quiet ? "unmute" : "mute", title: @tr("Mute notifications"), checkable: true, checked: quiet, hidden: !attention },
+            { id: "branch", title: @tr("Branch the conversation…"), hidden: !branch },
+            { id: "export", title: @tr("Save conversation as Markdown…"), hidden: !export },
+            { separator: true },
+            { id: "remove-session", title: @tr("Remove session record"), danger: true, hidden: !removable },
+        ];
+    }
+}
+
+export global AgentMenu {
+    public pure function of(agent: AgentRow) -> [MenuEntry] {
+        return agent.kind == RowKind.session ? SessionMenu.of(agent.quiet, true, Features.attention, Features.branch, Features.export)
+            : agent.kind == RowKind.page ? [
+                { id: "browser", title: @tr("Open in browser") },
+                { id: "copy-address", title: @tr("Copy address") },
+                { separator: true },
+                { id: "close", title: @tr("Close web page") },
+            ] : [
+                { id: "external", title: @tr("Open this folder in the terminal app") },
+                { separator: true },
+                { id: "close", title: @tr("Close terminal") },
+            ];
+    }
+}
 
 // 卡片裡的一個 agent、網頁或終端機：卡片本身的一部分，縮在卡片的文字底下，不是獨立的一列
 export component AgentLine inherits Rectangle {
     in property <AgentRow> agent;
     in property <bool> selected;
     callback select();
-    callback action(string);
+    // 右鍵；指標的視窗座標
+    callback context(length, length);
 
     height: 28px;
     border-radius: self.height / 2;
@@ -17,71 +49,9 @@ export component AgentLine inherits Rectangle {
         clicked => {
             root.select();
         }
-    }
-    if root.agent.kind == RowKind.session: ContextMenuArea {
-        Menu {
-            MenuItem {
-                title: @tr("Rename…");
-                activated => {
-                    root.action("rename");
-                }
-            }
-            if Features.attention: MenuItem {
-                title: @tr("Mute notifications");
-                checkable: true;
-                checked: root.agent.quiet;
-                activated => {
-                    root.action(root.agent.quiet ? "unmute" : "mute");
-                }
-            }
-            if Features.branch: MenuItem {
-                title: @tr("Branch the conversation…");
-                activated => {
-                    root.action("branch");
-                }
-            }
-            if Features.export: MenuItem {
-                title: @tr("Save conversation as Markdown…");
-                activated => {
-                    root.action("export");
-                }
-            }
-            MenuSeparator { }
-            MenuItem {
-                title: @tr("Remove session record");
-                activated => {
-                    root.action("remove-session");
-                }
-            }
-        }
-    }
-    if root.agent.kind == RowKind.page: ContextMenuArea {
-        Menu {
-            MenuItem {
-                title: @tr("Open in browser");
-                activated => { root.action("browser"); }
-            }
-            MenuItem {
-                title: @tr("Copy address");
-                activated => { root.action("copy-address"); }
-            }
-            MenuSeparator { }
-            MenuItem {
-                title: @tr("Close web page");
-                activated => { root.action("close"); }
-            }
-        }
-    }
-    if root.agent.kind == RowKind.terminal: ContextMenuArea {
-        Menu {
-            MenuItem {
-                title: @tr("Open this folder in the terminal app");
-                activated => { root.action("external"); }
-            }
-            MenuSeparator { }
-            MenuItem {
-                title: @tr("Close terminal");
-                activated => { root.action("close"); }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
         }
     }

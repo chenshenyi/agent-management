@@ -252,6 +252,10 @@ impl Console {
         }
     }
 
+    pub fn release_focus(&self) {
+        self.page.release_focus();
+    }
+
     #[must_use]
     pub fn has_focus(&self) -> bool {
         self.page.has_focus()

@@ -1,7 +1,8 @@
 // 分支線圖裡的一列：左邊是穿過這一列的線與 commit 的點，右邊是分支與 worktree 的標籤、標題（一行）與作者、時間。
 // 展開的 commit 動到的檔案、載入更多也是這種列（沒有點，線直直穿過）
 
-import { Inspector, ExternalGraphLine, ExternalRow } from "state.slint";
+import { Inspector, ExternalAction, ExternalGraphLine, ExternalRow } from "state.slint";
+import { MenuRect } from "../../controls/popup/menu.slint";
 import { Theme } from "../../theme.slint";
 import { Icon } from "../../controls/button.slint";
 import { PathText } from "../../controls/path.slint";
@@ -96,6 +97,7 @@ component Tag inherits Rectangle {
 
 export component GraphRow inherits Rectangle {
     in property <ExternalRow> entry;
+    callback context(string, [ExternalAction], MenuRect);
     private property <int> columns: root.entry.graph.columns;
     private property <bool> commit: root.entry.graph.node >= 0;
     private property <length> left: Lanes.x(root.columns, root.columns) + 2px;
@@ -110,12 +112,10 @@ export component GraphRow inherits Rectangle {
     accessible-action-default => { Inspector.external-pick(root.entry.id); }
     touch := TouchArea {
         clicked => { Inspector.external-pick(root.entry.id); }
-    }
-    if root.entry.menu.length > 0: ContextMenuArea {
-        Menu {
-            for action in root.entry.menu: MenuItem {
-                title: action.title;
-                activated => { Inspector.external-act(root.entry.id, action.id); }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                root.context(root.entry.id, root.entry.menu,
+                    { x: self.absolute-position.x + self.mouse-x, y: self.absolute-position.y + self.mouse-y });
             }
         }
     }
