@@ -194,13 +194,13 @@ fn domain(context: &Context) -> Outcome<String> {
     Ok(format!("gui/{owner}"))
 }
 
-/// 檔案拿掉並請 macOS 忘記它；本來就沒有的不做事。先拿掉檔案：叫自己來的那一個在下一步就被結束
+/// 檔案拿掉並請 macOS 忘記它。先拿掉檔案：叫自己來的那一個在下一步就被結束。
+/// 檔案不在（使用者自己刪了）也要請它忘記，不然它照樣每分鐘來，之後也放不回去
 pub(super) fn unload(context: &Context, id: &str) -> Outcome {
     let file = place(context, id);
-    if !file.exists() {
-        return Ok(());
+    if file.exists() {
+        file::remove(&file)?;
     }
-    file::remove(&file)?;
     // 沒有載入過也算失敗，不影響
     drop(control(&["bootout", &format!("{}/{}", domain(context)?, label(id))]));
     Ok(())
@@ -251,8 +251,11 @@ pub fn start(context: &Context, item: &Item) -> Outcome<String> {
 pub fn stop(context: &Context, id: &str) -> Outcome {
     let one = get(context, id)?;
     withdraw(context, &cards(context)?, &one.id)?;
+    if one.launch.is_none() {
+        return Ok(());
+    }
     unload(context, &one.id)?;
-    if one.launch.is_some() { record(context, &one.id, None) } else { Ok(()) }
+    record(context, &one.id, None)
 }
 
 /// 指令改了：跟核可的不一樣就先拿掉，要再核可
@@ -260,8 +263,8 @@ pub(super) fn changed(context: &Context, one: &Quick) -> Outcome {
     if one.launch.is_some() && !approved(one) { unload(context, &one.id) } else { Ok(()) }
 }
 
-/// 不在清單上了（刪掉、整份檔案換過）
-pub(super) fn gone(context: &Context, id: &str) -> Outcome {
-    withdraw(context, &cards(context)?, id)?;
-    unload(context, id)
+/// 要刪掉了：卡片收回，放過的拿掉
+pub(super) fn gone(context: &Context, one: &Quick) -> Outcome {
+    withdraw(context, &cards(context)?, &one.id)?;
+    if one.launch.is_some() { unload(context, &one.id) } else { Ok(()) }
 }

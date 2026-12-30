@@ -21,7 +21,7 @@ use part::{Part, Pause};
 use reply::{Link, Reply};
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 7;
+const VERSION: u32 = 8;
 /// 處理過的最多留幾個，舊的先丟。每天幾十張提問時也留得住一個月
 const KEPT: usize = 2000;
 /// 送出最久花多久（秒）；超過還沒有結果代表送的那個行程已經不在了

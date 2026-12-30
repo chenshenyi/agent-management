@@ -159,7 +159,7 @@ pub fn remove(context: &Context, id: &str) -> Outcome {
     if background::any_running(context, &found.id) {
         return Err(Problem::Refused(trf!("“{name}” is still running; stop it first", name = found.definition.name)));
     }
-    launch::gone(context, &found.id)?;
+    launch::gone(context, &found)?;
     context.quick.update(|quicks| {
         if let Some(at) = quicks.commands.iter().position(|one| one.id == found.id) {
             // 放回來時要再核可一次，才會在視窗關著時跑

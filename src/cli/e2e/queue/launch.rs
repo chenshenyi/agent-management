@@ -23,7 +23,8 @@ impl Stage {
         }
         let fake = root.path().join("bin/launchctl");
         let text = "#!/bin/sh\ncd \"$(dirname \"$0\")\"\necho \"$1\" >> asked\n\
-                    [ \"$1\" = bootstrap ] && [ -e broken ] && { echo 'Bootstrap failed: 5' >&2; exit 5; }\nexit 0\n";
+                    case \"$1\" in\nbootout) [ -e loaded ] || exit 3; rm loaded;;\n\
+                    bootstrap) [ -e broken ] || [ -e loaded ] && { echo 'Bootstrap failed: 5' >&2; exit 5; }; touch loaded;;\nesac\n";
         fs::write(&fake, text).unwrap();
         fs::set_permissions(&fake, Permissions::from_mode(0o755)).unwrap();
         Self { root }
@@ -109,7 +110,7 @@ fn nothing_is_placed_until_the_card_is_approved() {
     stage.json(&["approval", "approve", card]);
     let files = stage.files();
     assert_eq!((files.len(), stage.standing().as_str()), (1, "on"));
-    assert_eq!(stage.asked(), ["bootstrap"]);
+    assert_eq!(stage.asked(), ["bootout", "bootstrap"]);
     // macOS 讀得懂，而且叫的是這一個
     let read = Command::new("/usr/bin/plutil").args(["-convert", "json", "-o", "-"]).arg(&files[0]).output().unwrap();
     let agent: Value = serde_json::from_slice(&read.stdout).unwrap();
@@ -137,6 +138,12 @@ fn a_changed_command_has_to_be_approved_again() {
     // 只換名稱不影響
     stage.json(&["quick", "set", id, "--background", "echo one", "--schedule", "1m", "--name", "One"]);
     assert_eq!(stage.standing(), "on");
+
+    // 自己把檔案刪了：macOS 還記得它，再核可一次照樣放得回去
+    fs::remove_file(&stage.files()[0]).unwrap();
+    assert_eq!(stage.standing(), "stale");
+    stage.json(&["approval", "approve", &stage.propose(id)]);
+    assert_eq!((stage.standing().as_str(), stage.files().len()), ("on", 1));
 
     change("echo two");
     assert_eq!((stage.standing().as_str(), stage.files().len()), ("stale", 0));

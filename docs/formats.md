@@ -103,7 +103,7 @@
 
 ## quick.json
 
-`data` 底下的 `quick.json`（版本 3），讀寫時持有 `state` 底下的 `quick.lock`。`commands` 是快速指令的陣列：
+`data` 底下的 `quick.json`（版本 4），讀寫時持有 `state` 底下的 `quick.lock`。`commands` 是快速指令的陣列：
 
 | 鍵 | 內容 |
 |---|---|
@@ -113,12 +113,12 @@
 | `schedule` | cron 五欄（`0 9 * * 1-5`）或 `30m`／`2h`／`1d`；沒有排程就省略 |
 | `anchor` | 下一次從這個時間（Unix 秒）往後算；觸發時先往前推進才執行，兩個視窗同時開著也只跑一次 |
 | `catch_up`、`paused`、`problem` | 錯過時補跑、暫停中、上次排程沒能開始的原因 |
-| `launch` | 使用者核可過、在視窗關著時也跑的內容（`name`、`directory`、`job`、`schedule`、`catch_up`、`only_if`）；跟現在的（不看 `name`）不一樣就不跑。沒有就省略 |
+| `launch` | 版本 4 起：使用者核可過、在視窗關著時也跑的內容（`name`、`directory`、`job`、`schedule`、`catch_up`、`only_if`）；跟現在的（不看 `name`）不一樣就不跑。沒有就省略 |
 | `only_if`、`skipped` | 排程前的檢查指令（沒有就省略）；上次因檢查沒過而跳過時的 `{at, code}`（Unix 秒、結束碼） |
 
 `deleted` 是近期刪除的陣列，欄位相同，多一個 `deleted`（刪除時間，Unix 秒）；超過 30 天的連執行紀錄一起清掉。
 `ticked` 是上次在視窗新增時勾了哪些（`close`、`parallel`、`notify`、`queue`、`reuse`，都是布林值），新增的表單照它勾；只更新新增的那個種類的，沒有就是都沒勾。排程與補跑不記。
-版本 1 的檔案照讀：`09:00` 這類排程讀成 cron，`notify` 的 `always` 當成 `failure`，`everywhere` 不再使用。
+版本 1 到 3 的檔案照讀；版本 1 的 `09:00` 這類排程讀成 cron，`notify` 的 `always` 當成 `failure`，`everywhere` 不再使用。
 
 排定的時間過了 5 分鐘以上才輪到（視窗沒開、電腦睡著）算錯過。
 
@@ -149,14 +149,14 @@
 
 ## approvals.json
 
-`data` 底下的 `approvals.json`（版本 7），讀寫時持有 `state` 底下的 `approvals.lock`。`items` 是陣列，新的在後面：
+`data` 底下的 `approvals.json`（版本 8），讀寫時持有 `state` 底下的 `approvals.lock`。`items` 是陣列，新的在後面：
 
 | 鍵 | 內容 |
 |---|---|
 | `id`、`kind` | 8 個字元的代號、分類（`github:pr`，全部在 `model/approval/kind.rs`） |
 | `directory`、`repository` | 提出時的資料夾（送出時在這裡執行）；它是放在別處的 worktree 時，主要 repo 的位置 |
 | `session` | 提出它的 session（啟動 claude 時的環境變數 `AGENT_MANAGEMENT_SESSION`） |
-| `content` | `title`、`body`、`target`、`branch`、`base`、`commit`、`project`、`issue_type`、`status`、`file`、`line`、`draft`、`squash`；用不到的省略。整份 review（`github:submit-review`，版本 7 起也有 `gitlab:submit-review`，版本 2 起）另有 `verdict`（`comment`、`approve`、`request-changes`）、`repository`（`github.com/<owner>/<repo>`）與 `comments`：`[{path, line, start, removed, body}]`，`line` 是最後一行、`start` 是一段的第一行，`commit` 是看過的那一版。`schedule:launch` 的 `target` 是快速指令的代號、`quick` 是提出時的內容（同 `quick.json` 的 `launch`），核可時跟現在的不一樣就不放。驗收（`acceptance:*`，版本 3 起）可以有 `images`（檔名，檔案在 `data` 底下的 `approval-images/<id>/`，旁邊是卡片畫的縮圖 `*.thumbnail.png`）。`acceptance:ios`、`acceptance:android` 的 `target` 是「在裝置上打開」要啟動的 App 代號或網址；`acceptance:real-device` 的 `target` 是在實機上怎麼打開（一行，必填）。提問（`question:ask`，版本 4 起）有 `options`（選項的字）、`multi`、`recommend`（從 1 起算）；提問、驗收、提案可以有 `links`：`[{label, url}]`。版本 5 起：`question:checklist`（`options` 是每一項，`multi` 一律是 `true`）；提問的 `details`（第幾個選項 → 說明）；`parts`：`[{title, body, options}]`，驗收的子項目（`body` 是怎麼試）或提問的小題（`options` 空的用寫的），有 `parts` 就沒有 `options`。版本 7 起：`comments` 可以有 `other`（沒改過的行在改之前的行號）、`old_path`（改名前的路徑）；改留言（`*:edit-comment`）有 `comment`（哪一則，代號同 `reviews.json`）與 `before`（開始編輯時的內容） |
+| `content` | `title`、`body`、`target`、`branch`、`base`、`commit`、`project`、`issue_type`、`status`、`file`、`line`、`draft`、`squash`；用不到的省略。整份 review（`github:submit-review`，版本 7 起也有 `gitlab:submit-review`，版本 2 起）另有 `verdict`（`comment`、`approve`、`request-changes`）、`repository`（`github.com/<owner>/<repo>`）與 `comments`：`[{path, line, start, removed, body}]`，`line` 是最後一行、`start` 是一段的第一行，`commit` 是看過的那一版。`schedule:launch`（版本 8 起）的 `target` 是快速指令的代號、`quick` 是提出時的內容（同 `quick.json` 的 `launch`），核可時跟現在的不一樣就不放。驗收（`acceptance:*`，版本 3 起）可以有 `images`（檔名，檔案在 `data` 底下的 `approval-images/<id>/`，旁邊是卡片畫的縮圖 `*.thumbnail.png`）。`acceptance:ios`、`acceptance:android` 的 `target` 是「在裝置上打開」要啟動的 App 代號或網址；`acceptance:real-device` 的 `target` 是在實機上怎麼打開（一行，必填）。提問（`question:ask`，版本 4 起）有 `options`（選項的字）、`multi`、`recommend`（從 1 起算）；提問、驗收、提案可以有 `links`：`[{label, url}]`。版本 5 起：`question:checklist`（`options` 是每一項，`multi` 一律是 `true`）；提問的 `details`（第幾個選項 → 說明）；`parts`：`[{title, body, options}]`，驗收的子項目（`body` 是怎麼試）或提問的小題（`options` 空的用寫的），有 `parts` 就沒有 `options`。版本 7 起：`comments` 可以有 `other`（沒改過的行在改之前的行號）、`old_path`（改名前的路徑）；改留言（`*:edit-comment`）有 `comment`（哪一則，代號同 `reviews.json`）與 `before`（開始編輯時的內容） |
 | `reply` | 使用者對提問、驗收的回答：`picks`（選了第幾個，從 1 起算）、`comment`、`new_session`（提出它的 session 不在時新開一個）。沒送成時也留著。版本 5 起有 `parts`：`[{verdict, pick, comment}]`，照 `content.parts` 的順序，後面沒回答的可以省略；`verdict` 是 `pass`、`fail`、`skip`；`via`（`review`、`simulator`、`test`）是驗收沒照卡片試、用別的方式確認 |
 | `paused` | 暫緩的驗收：`{reason, at}`，`state` 仍是 `pending`，但不算等著使用者 |
 | `asked` | 使用者回答提問之前追問過什麼，由舊到新 |
@@ -166,7 +166,7 @@
 | `note`、`url` | 結果、失敗或退回的原因；送出後的網址 |
 
 核可時在鎖裡先改成 `sending` 才送出，兩邊同時按也只送一次。停在 `sending` 超過 15 分鐘當作 `failed`（送的行程已經不在）。
-處理過的（`done`、`rejected`、`replaced`、`resolved`）只留最近 2000 項。項目從清單拿掉（移除、清除、超過上限）時，它的圖片一起刪。版本 2 到 6 的檔案照常讀。
+處理過的（`done`、`rejected`、`replaced`、`resolved`）只留最近 2000 項。項目從清單拿掉（移除、清除、超過上限）時，它的圖片一起刪。版本 2 到 7 的檔案照常讀。
 
 ## devices.json
 
