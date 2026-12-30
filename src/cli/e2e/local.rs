@@ -142,3 +142,44 @@ fn a_child_branch_is_restacked_from_the_command_line() {
     assert_eq!(again.status.code(), Some(3));
     assert!(String::from_utf8_lossy(&again.stderr).contains("Already up to date"));
 }
+
+#[test]
+fn single_hunks_are_staged_and_unstaged_from_the_command_line() {
+    let temporary = TempDir::new().unwrap();
+    let root = temporary.path();
+    let repository = root.join("repo");
+    fs::create_dir_all(&repository).unwrap();
+    git(&repository, &["init", "-q", "-b", "main"]);
+    for (key, value) in [("user.name", "t"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")] {
+        git(&repository, &["config", key, value]);
+    }
+    let here = repository.to_str().unwrap();
+    let ask = |arguments: &[&str]| json(root, &[&["git"], arguments, &["--dir", here, "--json"]].concat());
+    let act = |arguments: &[&str]| {
+        let done = run(root, &[&["git"], arguments, &["--dir", here]].concat());
+        assert!(done.status.success(), "{arguments:?}: {}", String::from_utf8_lossy(&done.stderr));
+    };
+    let mut lines: Vec<String> = (1..=30).map(|number| format!("line {number}\n")).collect();
+    let write = |content: &[String]| fs::write(repository.join("a.txt"), content.concat()).unwrap();
+    write(&lines);
+    git(&repository, &["add", "."]);
+    git(&repository, &["commit", "-qm", "one"]);
+    lines[1] = "top\n".to_owned();
+    lines[27] = "bottom\n".to_owned();
+    write(&lines);
+
+    let shown = ask(&["diff", "a.txt"]);
+    // 同一段的每一列都帶那一段的編號
+    let mut hunks: Vec<u64> = shown.as_array().unwrap().iter().filter_map(|one| one["hunk"].as_u64()).collect();
+    hunks.dedup();
+    assert_eq!(hunks, [1, 2], "{shown}");
+    act(&["stage", "a.txt", "--hunk", "2"]);
+    let staged = git(&repository, &["diff", "--cached"]);
+    assert!(staged.contains("+bottom") && !staged.contains("+top"), "{staged}");
+    act(&["unstage", "a.txt", "--hunk", "1"]);
+    assert_eq!(git(&repository, &["diff", "--cached"]), "");
+    let none = run(root, &["git", "stage", "a.txt", "--hunk", "3", "--dir", here]);
+    assert_eq!(none.status.code(), Some(3), "{}", String::from_utf8_lossy(&none.stderr));
+    act(&["stage", "a.txt", "--hunk", "1", "--hunk", "2"]);
+    assert_eq!(git(&repository, &["diff"]), "");
+}
