@@ -7,13 +7,13 @@ use serde_json::Value;
 
 use am_core::paths;
 
-use crate::{Forge, MergeRequest, MrState};
+use crate::{Forge, LATEST, MergeRequest, MrState};
 
 /// `directory` 裡查 `branch` 最近一個 merge request 的命令；主機與專案由 `glab` 照 git remote 決定
 #[must_use]
 pub fn command(directory: &Path, branch: &str) -> Command {
     let mut command = tool(directory);
-    command.args(["mr", "list", "--source-branch", branch, "--all", "--per-page", "1"]).args([
+    command.args(["mr", "list", "--source-branch", branch, "--all", "--per-page", LATEST]).args([
         "--order",
         "created_at",
         "--sort",
@@ -45,10 +45,16 @@ pub fn state(one: &Value) -> Option<MrState> {
     })
 }
 
-/// 解析 `glab mr list --output json` 的輸出（GitLab API 的 merge request 陣列），取第一筆
+/// 別人從 fork 的同名分支（多半是 `main`）要合併進這個分支：分支名稱一樣，但不是這裡的分支
+fn namesake(one: &Value) -> bool {
+    let differs = |[left, right]: [&str; 2]| one.get(left) != one.get(right);
+    differs(["source_project_id", "target_project_id"]) && !differs(["source_branch", "target_branch"])
+}
+
+/// 解析 `glab mr list --output json` 的輸出（GitLab API 的 merge request 陣列），取第一筆這個分支的
 pub fn parse(json: &str) -> Option<MergeRequest> {
     let listed: Value = serde_json::from_str(json).ok()?;
-    let first = listed.as_array()?.first()?;
+    let first = listed.as_array()?.iter().find(|one| !namesake(one))?;
     let state = state(first)?;
     Some(MergeRequest {
         forge: Forge::GitLab,
@@ -76,6 +82,10 @@ mod tests {
             let found = parse(&json).unwrap();
             assert_eq!((found.forge, found.number, found.state), (Forge::GitLab, 12, expected), "{state}");
         }
+        let fork = r#"{"iid":3,"state":"closed","source_branch":"main","target_branch":"main","source_project_id":2,"target_project_id":1}"#;
+        assert_eq!(parse(&format!("[{fork}]")), None);
+        let next = r#"{"iid":2,"state":"opened","source_branch":"main","target_branch":"stable","source_project_id":2,"target_project_id":1}"#;
+        assert_eq!(parse(&format!("[{fork},{next}]")).unwrap().number, 2);
         assert_eq!(parse("[]"), None);
         assert_eq!(parse("No open merge requests"), None);
     }

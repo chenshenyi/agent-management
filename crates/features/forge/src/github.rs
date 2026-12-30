@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use am_core::paths;
 
-use crate::{Forge, MergeRequest, MrState};
+use crate::{Forge, LATEST, MergeRequest, MrState};
 
 /// 在 `directory` 裡跑、不會停下來問話的 `gh`
 pub fn tool(directory: &Path) -> Command {
@@ -19,8 +19,8 @@ pub fn tool(directory: &Path) -> Command {
 /// `directory` 裡查 `branch` 最近一個 pull request 的命令
 pub fn command(directory: &Path, branch: &str) -> Command {
     let mut command = tool(directory);
-    command.args(["pr", "list", "--head", branch, "--state", "all", "--limit", "1"]);
-    command.args(["--json", "number,state,isDraft,url"]);
+    command.args(["pr", "list", "--head", branch, "--state", "all", "--limit", LATEST]);
+    command.args(["--json", "number,state,isDraft,url,isCrossRepository,headRefName,baseRefName"]);
     command
 }
 
@@ -35,10 +35,16 @@ pub fn state(one: &Value) -> Option<MrState> {
     })
 }
 
-/// 解析 `gh pr list --json number,state,isDraft,url` 的輸出，取第一筆
+/// 別人從 fork 的同名分支（多半是 `main`）要合併進這個分支：分支名稱一樣，但不是這裡的分支
+fn namesake(one: &Value) -> bool {
+    let fork = one.get("isCrossRepository").and_then(Value::as_bool).unwrap_or_default();
+    fork && one.get("headRefName") == one.get("baseRefName")
+}
+
+/// 解析 `gh pr list --json …` 的輸出，取第一筆這個分支的
 pub fn parse(json: &str) -> Option<MergeRequest> {
     let listed: Value = serde_json::from_str(json).ok()?;
-    let first = listed.as_array()?.first()?;
+    let first = listed.as_array()?.iter().find(|one| !namesake(one))?;
     let state = state(first)?;
     Some(MergeRequest {
         forge: Forge::GitHub,
@@ -62,6 +68,12 @@ mod tests {
             let json = format!(r#"[{{"number":1,"state":"{state}","isDraft":false,"url":""}}]"#);
             assert_eq!(parse(&json).unwrap().state, expected, "{state}");
         }
+        let fork = r#"{"number":3,"state":"OPEN","isCrossRepository":true,"headRefName":"main","baseRefName":"main"}"#;
+        assert_eq!(parse(&format!("[{fork}]")), None);
+        assert_eq!(
+            parse(&fork.replace("main\"}", "stable\"}").replacen('{', "[{", 1).replace('}', "}]")).unwrap().number,
+            3
+        );
         assert_eq!(parse("[]"), None);
         assert_eq!(parse("not json"), None);
     }

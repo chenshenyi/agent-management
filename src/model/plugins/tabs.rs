@@ -193,7 +193,8 @@ const GITLAB: Plugin = plugin(
     &[msg("Left sidebar"), msg("Right sidebar"), fixed("git"), msg("Network")],
     &[
         "crates/features/forge/src/gitlab.rs",
-        "crates/features/forge/src/board/gitlab.rs",
+        "crates/features/forge/src/board/gitlab/mod.rs",
+        "crates/features/forge/src/board/gitlab/opinions.rs",
     ],
 );
 

@@ -1,15 +1,18 @@
 //! GitLab 的總覽：走 `glab api` 打 REST API（欄位固定，不隨 `glab` 的輸出格式變）。
 
+mod opinions;
+
 use std::path::Path;
 use std::thread;
 
 use serde_json::Value;
 
+use self::opinions::{Opinions, separately, together};
 use super::feedback::{Check, Comment, Note, joined};
 use super::pending::{Reason, Unread, number as plain, settle};
 use super::{Board, Current, Entry, Fact, LIMIT, REQUESTS, fact, text};
 use crate::api::Site;
-use crate::pull::gitlab::{Reviewer, discussions, reviewers};
+use crate::pull::gitlab::discussions;
 use crate::pull::notes::{self, NOTE};
 use crate::{Forge, MrState, gitlab, run};
 use am_core::locale::tr;
@@ -39,33 +42,6 @@ fn state(value: &Value) -> MrState {
 fn request(value: &Value) -> Entry {
     let reference = format!("!{}", number(value));
     Entry { reference, title: text(value, "title"), url: text(value, "web_url"), ..Entry::default() }
-}
-
-/// 誰對一個 MR 表示過意見
-#[derive(Debug, Default)]
-struct Opinions {
-    /// 有人核准或要求修改了
-    reviewed: bool,
-    /// 使用者自己 review 過了；GitLab 會一直把他留在 reviewer 裡
-    done: bool,
-    /// 有人要求修改、使用者自己的 MR 最近一次 pipeline 失敗：清單上的狀態只寫一個不能合併的原因，
-    /// 專案沒規定的也不寫，不一定看得出來
-    troubles: Vec<Reason>,
-}
-
-fn opinions(site: &Site<'_>, number: u64, account: &str, mine: bool) -> Opinions {
-    let approvals = site.get(&format!("merge_requests/{number}/approvals")).unwrap_or_default();
-    let approved = approvals.get("approved_by").and_then(Value::as_array).is_some_and(|all| !all.is_empty());
-    let all = reviewers(site, &number.to_string());
-    let whole = if mine { site.get(&format!("merge_requests/{number}")).unwrap_or_default() } else { Value::Null };
-    let failed = whole.pointer("/head_pipeline/status").and_then(Value::as_str) == Some("failed");
-    let blocked = all.iter().any(Reviewer::blocks);
-    let troubles = [(blocked, Reason::ChangesRequested), (failed, Reason::ChecksFailed)];
-    Opinions {
-        troubles: troubles.into_iter().filter(|(found, _)| *found).map(|(_, reason)| reason).collect(),
-        reviewed: approved || all.iter().any(Reviewer::decided),
-        done: all.iter().any(|one| one.name == account && one.done()),
-    }
 }
 
 fn author(value: &Value) -> String {
@@ -195,14 +171,15 @@ fn feedback(directory: &Path, value: &Value, account: &str, found: &mut Current,
     }
 }
 
-/// 最多逐一問幾個 MR 有沒有人 review 過（清單上沒寫），與同時問幾個
-const ASKED: usize = 40;
-const AT_ONCE: usize = 8;
-
 /// 開啟中的 MR，附上要處理的理由
-fn open(directory: &Path, account: &str) -> Result<Vec<Entry>, String> {
-    let all = list(directory, &format!("merge_requests?state=opened&order_by=updated_at&per_page={REQUESTS}"))?;
+fn open(directory: &Path, project: &str, account: &str) -> Result<Vec<Entry>, String> {
     let site = Site::here(directory, Forge::GitLab);
+    let endpoint = format!("merge_requests?state=opened&order_by=updated_at&per_page={REQUESTS}");
+    let (all, mut known) = thread::scope(|scope| {
+        let known = scope.spawn(|| if project.is_empty() { Vec::new() } else { together(&site, project, account) });
+        (list(directory, &endpoint), known.join().unwrap_or_default())
+    });
+    let all = all?;
     // 自己的先問，草稿也要：失敗與要求修改都要處理。別人的草稿不等人 review，除非已經請了使用者
     let (own, others): (Vec<&Value>, Vec<&Value>) = all.iter().partition(|one| author(one) == account);
     let waits = |one: &Value| {
@@ -210,32 +187,18 @@ fn open(directory: &Path, account: &str) -> Result<Vec<Entry>, String> {
     };
     let own = own.into_iter().map(|one| (number(one), true));
     let others = others.into_iter().filter(|one| waits(one)).map(|one| (number(one), false));
-    let wanted: Vec<(u64, bool)> = own.chain(others).take(ASKED).collect();
-    let mut known = Vec::new();
-    for some in wanted.chunks(AT_ONCE) {
-        known.extend(thread::scope(|scope| {
-            // 先全部開始，再一個一個等
-            let mut asked = Vec::with_capacity(some.len());
-            for &(one, mine) in some {
-                asked.push((one, scope.spawn(move || opinions(&site, one, account, mine))));
-            }
-            asked.into_iter().filter_map(|(one, thread)| Some((one, thread.join().ok()?))).collect::<Vec<_>>()
-        }));
-    }
+    let missed = |(one, _): &(u64, bool)| !known.iter().any(|(asked, _)| asked == one);
+    let wanted: Vec<(u64, bool)> = own.chain(others).filter(missed).collect();
+    known.extend(separately(&site, &wanted, account));
     let of = |one: &Value| known.iter().find(|(asked, _)| *asked == number(one)).map(|(_, found)| found);
     Ok(all.iter().map(|one| listed(one, of(one), account)).collect())
 }
 
-/// 還沒做的待辦裡，這個 repo 的 MR
-fn unread(directory: &Path) -> Result<Vec<Unread>, String> {
+/// 還沒做的待辦裡，這個 repo（號碼是 `project`）的 MR
+fn unread(directory: &Path, project: &str) -> Result<Vec<Unread>, String> {
     let site = Site::here(directory, Forge::GitLab);
-    let project = plain(&project(directory)?, "id");
     let found = site.global(&format!("todos?state=pending&type=MergeRequest&project_id={project}&per_page=100"));
     Ok(todos(&found.map_err(|problem| trf!("Could not read the to-dos on GitLab: {problem}", problem))?))
-}
-
-fn project(directory: &Path) -> Result<Value, String> {
-    Site::here(directory, Forge::GitLab).get("")
 }
 
 fn todos(value: &Value) -> Vec<Unread> {
@@ -262,14 +225,25 @@ fn of_branch(directory: &Path, branch: &str, account: &str, problems: &mut Vec<S
 }
 
 pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
-    let account = Site::here(directory, Forge::GitLab).account()?;
+    let site = Site::here(directory, Forge::GitLab);
+    let (account, project) = thread::scope(|scope| {
+        let project = scope.spawn(|| site.get(""));
+        (site.account(), project.join().unwrap_or_else(|_panic| Err(tr("The query failed").to_owned())))
+    });
+    let account = account?;
     let mut board = Board { branch: branch.to_owned(), ..Board::default() };
     let mut problems = Vec::new();
     // 互不相依的一起問
     let (requests, issues, unread) = thread::scope(|scope| {
         let issues = scope.spawn(|| list(directory, &format!("issues?state=opened&per_page={LIMIT}")));
-        let unread = scope.spawn(|| unread(directory));
-        let requests = scope.spawn(|| open(directory, &account));
+        let unread = scope.spawn(|| {
+            let project = project.as_ref().map_err(Clone::clone)?;
+            unread(directory, &plain(project, "id"))
+        });
+        let requests = scope.spawn(|| {
+            let path = project.as_ref().map_or_default(|one| text(one, "path_with_namespace"));
+            open(directory, &path, &account)
+        });
         if !branch.is_empty() {
             board.current = of_branch(directory, branch, &account, &mut problems);
         }

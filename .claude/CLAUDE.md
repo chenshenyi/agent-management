@@ -191,6 +191,9 @@
 
 - 2026-12-30（glab 1.141.0，對本機假伺服器）：`--input=-` 的內容用 chunked 送；伺服器回的錯誤是錯誤輸出的一行，沒登入、連不上是「ERROR」加折行的一塊；
   每次呼叫另外送一個使用統計，`GLAB_SEND_TELEMETRY=false` 關掉。
+- 2026-12-30（glab 1.141.0，對 gitlab.com 只讀）：一次 `glab api` 約 0.6～1.7 秒，逐一問 40 個 MR 誰 review 過要將近一分鐘；GraphQL 一次問 100 個約 3.6 秒
+  （`approvedBy`、`reviewers.nodes.mergeRequestInteraction.reviewState`、`headPipeline.status`，狀態是大寫，其餘與 REST 相同）。
+  用來源分支名稱查 MR 也會查到別人 fork 的同名分支，公開的 repo 在 `main` 上幾乎一定有。
 - 2026-12-29（讀 `glab` 原始碼）：`glab api --input` 到 2026-10-12 之後的版本才自動標成 JSON，舊版要自己帶 `--header=Content-Type: application/json`；
   `--hostname` 不收埠號，用環境變數 `GITLAB_HOST`（`crates/features/forge/src/api.rs`）。
 

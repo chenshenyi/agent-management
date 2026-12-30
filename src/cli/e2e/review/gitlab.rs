@@ -16,7 +16,7 @@ typed=no
 for one; do case "$one" in "--header=Content-Type: application/json") typed=yes;; api|--*) ;; *) at=$one;; esac; done
 name=$(printf %s "$at" | tr '/?&=%' '_____')
 echo "$method $at" >> calls
-if [ "$method" = GET ]; then
+if [ "$method" = GET ] || [ "$at" = graphql ]; then
   [ -e "get-$name" ] || { echo "404 $at" >&2; exit 1; }
   cat "get-$name"
   exit
@@ -303,4 +303,18 @@ fn the_board_lists_what_has_to_be_handled() {
         "{}",
         board["problems"]
     );
+
+    // 新版一次問完：答案一樣，不再逐一問
+    let node = |number: &str, name: &str, state: &str, status: &str| {
+        let reviewer = json!({ "username": name, "mergeRequestInteraction": { "reviewState": state } });
+        json!({ "iid": number, "approvedBy": { "nodes": [] }, "headPipeline": { "status": status },
+            "reviewers": { "nodes": [reviewer] } })
+    };
+    let nodes = [node("8", "me", "UNREVIEWED", "SUCCESS"), node("7", "lin", "REQUESTED_CHANGES", "FAILED")];
+    answer(&hub, "graphql", &json!({ "data": { "project": { "mergeRequests": { "nodes": nodes } } } }));
+    answer(&hub, "projects/:id", &json!({ "id": 3, "path_with_namespace": "g/s/r" }));
+    fs::remove_file(hub.file("calls")).unwrap();
+    assert_eq!(hub.json(&["gitlab", "board"])["pending"], board["pending"]);
+    let calls = fs::read_to_string(hub.file("calls")).unwrap();
+    assert!(calls.contains("POST graphql") && !calls.contains("/reviewers"), "{calls}");
 }

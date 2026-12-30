@@ -2,6 +2,7 @@
 
 use std::path::Path;
 use std::process::Command;
+use std::time::Duration;
 
 use serde_json::Value;
 
@@ -111,12 +112,21 @@ impl<'place> Site<'place> {
     ///
     /// 同 [`Self::send`]。
     pub fn write(&self, method: &str, endpoint: &str, body: Option<&Value>) -> Result<Value, String> {
+        self.put(method, endpoint, body, SENDING)
+    }
+
+    /// 用 GraphQL 讀；`body` 是查詢與變數
+    pub(crate) fn graphql(&self, body: &Value) -> Result<Value, String> {
+        self.put("POST", "graphql", Some(body), TIMEOUT)
+    }
+
+    fn put(&self, method: &str, endpoint: &str, body: Option<&Value>, limit: Duration) -> Result<Value, String> {
         let mut command = self.command(method, endpoint);
         if body.is_some() {
             // 2026-10 之前的 `glab` 不會自己說這是 JSON
             command.args(["--header=Content-Type: application/json", "--input=-"]);
         }
-        parsed(&wait(command, body.map(Value::to_string), SENDING)?)
+        parsed(&wait(command, body.map(Value::to_string), limit)?)
     }
 
     /// 登入的是誰

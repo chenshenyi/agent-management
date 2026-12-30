@@ -21,6 +21,8 @@ use serde::{Deserialize, Serialize};
 
 /// 查一次最多等多久
 const TIMEOUT: Duration = Duration::from_secs(15);
+/// 查一個分支的 MR 時看最近幾個：別人從 fork 的同名分支開的要跳過
+const LATEST: &str = "20";
 /// 送出（含推送與它的 hook）最多等多久
 const SENDING: Duration = Duration::from_secs(300);
 /// 等到時間還沒回應；送出東西的命令不代表沒送出去
