@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::run::{open_session, request_bytes, response, workspace};
+use super::run::{open_session, parse, request_bytes, response, workspace};
 use super::store::Installed;
 use crate::actions::Context;
 use am_core::locale::tr;
@@ -98,11 +98,11 @@ impl Pool {
             .session
             .as_mut()
             .ok_or_else(|| tr("The extension did not start").to_owned())
-            .and_then(|one| one.request(|id| request_bytes(plugin, &folder, method, query, Some(id))));
+            .and_then(|one| one.request(|id| request_bytes(context, plugin, &folder, method, query, Some(id))));
         // 等回答時收到的更新：同一種畫面的被這個回答取代了，其他的留著
         let before: Vec<String> = held.session.as_mut().map_or_default(Session::take_early);
         held.kept.extend(before.into_iter().filter(|line| update_of(line).is_none_or(|one| one.name() != method)));
-        let result = match outcome.and_then(|text| response(name, &text)) {
+        let result = match outcome.and_then(|text| response(plugin, &text)) {
             Ok(found) => {
                 held.failures = 0;
                 held.retry_at = None;
@@ -149,7 +149,7 @@ impl Pool {
                 lines.extend(session.take_updates());
             }
             for line in lines {
-                if let (Some(method), Ok(answer)) = (update_of(&line), response(name, &line)) {
+                if let (Some(method), Ok(answer)) = (update_of(&line), parse(name, &line)) {
                     found.push((name.clone(), method, answer));
                 }
             }

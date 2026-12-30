@@ -1,6 +1,7 @@
 //! plugin 的主機端：內建的建立一次、狀態留在裡面；市集安裝的包成同一個介面，每次開一個行程。
 
 use std::fmt::{self, Debug, Formatter};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -14,11 +15,13 @@ use super::tabs::forge::Host;
 use super::tabs::git::Git;
 use super::tabs::heavy::Queue;
 use super::tabs::memory::Memory;
+use super::tabs::places;
 use super::tabs::quick::Commands;
 use super::tabs::search::Search;
 use super::tabs::todo::Todo;
-use crate::actions::Context;
 use crate::actions::plugins::{self as market, Installed, Pool};
+use crate::actions::session::open;
+use crate::actions::{Context, web};
 use am_core::locale::tr;
 use am_forge::Forge;
 use am_market::external::{MIN_INTERVAL, PERSISTENT};
@@ -45,11 +48,28 @@ impl Plugin for External {
     }
 
     fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
-        if self.installed.manifest.protocol == PERSISTENT {
+        let mut found = if self.installed.manifest.protocol == PERSISTENT {
             self.pool.ask(&self.context, &self.installed, method.name(), query)
         } else {
             market::ask(&self.context, &self.installed, method.name(), query)
+        }?;
+        // 資料夾清單在這裡（背景執行緒）填：掃描可能要一下子
+        if let Some(choose) = &mut found.choose
+            && let Some(except) = choose.folders.take()
+        {
+            choose.options = places::list(&self.context, Path::new(&except)).map_err(|problem| problem.to_string())?;
         }
+        Ok(found)
+    }
+}
+
+/// 回答請主程式代做的事。只在使用者剛做的動作之後叫：定時重讀帶回來的不能自己開網頁、改剪貼簿
+pub fn perform(context: &Context, found: &mut Response) {
+    let opened =
+        found.browse.take().map_or(Ok(()), |one| web::open(context, &one.address, one.external, PathBuf::new()));
+    let copied = found.copy.take().map_or(Ok(()), |text| open::copy(&text));
+    if let Err(problem) = opened.and(copied) {
+        found.message = problem.to_string();
     }
 }
 

@@ -50,6 +50,15 @@ pub struct Query {
     pub target: Option<String>,
 }
 
+/// 請主程式打開一個網址
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Browse {
+    pub address: String,
+    /// 用預設的瀏覽器，不用內建的網頁
+    pub external: bool,
+}
+
 pub trait Plugin: Send {
     /// 隔多久問一次狀態列與卡片；只有分頁的用不到
     fn interval(&self) -> Duration {
@@ -101,6 +110,10 @@ pub struct Response {
     pub more: Vec<Action>,
     /// 分頁：主輸入框之外的欄位（取代成、只找哪些檔案…）；打字送 `set:<id>`＋`input`，Enter 送 `submit:<id>`
     pub fields: Vec<Field>,
+    /// 請主程式打開網址（協定 5，權限 `open:url`）；只有使用者剛做的動作的回答才照做
+    pub browse: Option<Browse>,
+    /// 請主程式把這段字放到剪貼簿（協定 5，權限 `clipboard`）；同上
+    pub copy: Option<String>,
     /// 請主程式問使用者要不要做；同意就送 `action`（帶 `item`），不同意什麼都不送
     pub confirm: Option<Confirm>,
     /// 還沒做完（例如搜尋進行中）：主程式稍後會自己再問一次
@@ -301,6 +314,8 @@ impl Field {
 pub struct Choose {
     pub title: String,
     pub options: Vec<Choice>,
+    /// 選項由主程式填：側欄裡的資料夾、repo 與 worktree，扣掉值寫的那一個（協定 5）
+    pub folders: Option<String>,
     pub action: String,
     pub item: String,
 }

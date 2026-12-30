@@ -1,7 +1,7 @@
 //! 外部 plugin 的格式：市集清單、plugin 自己的說明、跟 plugin 行程交換的訊息。都是別人寫的資料，先檢查再用。
 
 use std::collections::BTreeMap;
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use crate::prebuilt::{Artifact, Artifacts};
 use am_core::locale::tr;
@@ -15,6 +15,8 @@ pub const PROTOCOL: u32 = 2;
 pub const PERSISTENT: u32 = 3;
 /// 用 `[[rules]]` 的語言定義宣告這一版，只有 `data` 級能用：讀不懂它的 App 拒絕安裝與更新，裝好的照舊
 pub const DATA_RULES: u32 = 4;
+/// 回答可以請主程式打開網址、複製文字、列資料夾讓使用者挑，請求多帶資料夾的層級；一樣是一個請求一個行程
+pub const HOST_ACTIONS: u32 = 5;
 /// 市集清單在 repo 裡的位置
 pub const MARKETPLACE_FILE: &str = ".agent-management/marketplace.json";
 /// plugin 資料夾裡的說明檔
@@ -184,6 +186,12 @@ pub struct Request<'data> {
     /// 分頁：目前選到的 session
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session: Option<&'data str>,
+    /// 協定 5：要看哪些資料夾，由外到內，最後一個是 `directory`（正規化過；worktree 走主要 repo 的層級）
+    #[serde(skip_serializing_if = "<[PathBuf]>::is_empty")]
+    pub levels: &'data [PathBuf],
+    /// 協定 5：有沒有內建的網頁可以打開網址
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub webview: Option<bool>,
     /// 要用哪個語言回答；沒有翻譯可用時是 `en`
     pub locale: &'data str,
     /// 那個語言的翻譯（plugin 的語系檔裡的 `messages`）

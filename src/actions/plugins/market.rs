@@ -19,6 +19,7 @@ use am_core::trf;
 use am_highlight::Definition;
 use am_market::external::DATA_RULES;
 use am_market::external::Extension;
+use am_market::external::HOST_ACTIONS;
 use am_market::external::Level;
 use am_market::external::Listed;
 use am_market::external::MANIFEST_FILE;
@@ -252,12 +253,14 @@ fn refuse_cargo_configuration(directory: &Path) -> Outcome {
 
 fn check(manifest: &Manifest, name: &str) -> Result<(), String> {
     let data_rules = manifest.protocol == DATA_RULES && manifest.level == Level::Data;
-    if manifest.protocol != PROTOCOL && manifest.protocol != PERSISTENT && !data_rules {
+    let running = [PROTOCOL, PERSISTENT, HOST_ACTIONS].contains(&manifest.protocol);
+    if !running && !data_rules {
         return Err(trf!(
-            "The extension uses protocol {protocol}; this app supports {supported} (one process per request) and {persistent} (persistent)",
+            "The extension uses protocol {protocol}; this app supports {supported} and {newer} (one process per request) and {persistent} (persistent)",
             protocol = manifest.protocol,
             supported = PROTOCOL,
-            persistent = PERSISTENT
+            persistent = PERSISTENT,
+            newer = HOST_ACTIONS
         ));
     }
     if manifest.name != name || manifest.contributes.is_empty() {

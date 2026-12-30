@@ -7,10 +7,11 @@ use std::slice;
 
 use super::set_enabled;
 use super::store::Installed;
+use super::store::claim_data;
 use super::store::clones;
-use super::store::data;
 use super::store::home;
 use super::store::installed;
+use super::store::keep_data;
 use super::store::mark_changed;
 use super::store::record;
 use super::store::remove_directory;
@@ -100,6 +101,9 @@ fn place(context: &Context, preview: &Preview, granted: &[String]) -> Outcome {
     }
     let destination = home(context, &one.manifest.name);
     let fresh = record(context, &one.manifest.name)?.is_none();
+    if fresh {
+        claim_data(context, one)?;
+    }
     let mut record = one.clone();
     // 重新安裝時內建功能早就停了，沿用第一次記下的
     record.restore = self::record(context, &one.manifest.name)?.map_or_else(
@@ -237,9 +241,10 @@ pub fn uninstall(context: &Context, names: &[String]) -> Outcome {
     }
     // 停用清單裡的名字一起拿掉（不然裝回來還是停用的）；解除安裝後就不認得它了，所以先寫
     set_enabled(context, &enable, true)?;
-    for name in names {
-        remove_directory(&home(context, name))?;
-        remove_directory(&data(context, name))?;
+    // extension 寫的資料留著，同一個市集裝回來接得上
+    for one in all.iter().filter(|one| names.contains(&one.manifest.name)) {
+        keep_data(context, one)?;
+        remove_directory(&home(context, &one.manifest.name))?;
     }
     mark_changed(context)
 }

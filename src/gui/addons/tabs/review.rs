@@ -54,6 +54,7 @@ fn topics() -> Choose {
     Choose {
         title: tr("What should the AI look for?").to_owned(),
         options: Topic::ALL.map(option).to_vec(),
+        folders: None,
         action: TOPIC.to_owned(),
         item: String::new(),
     }
@@ -71,6 +72,7 @@ fn levels(topic: Topic) -> Choose {
     Choose {
         title: trf!("{topic}: how thorough?", topic = topic.label()),
         options: Level::ALL.map(option).to_vec(),
+        folders: None,
         action: LEVEL.to_owned(),
         item: topic.name().to_owned(),
     }

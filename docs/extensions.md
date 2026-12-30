@@ -75,7 +75,7 @@ extension 是本程式的擴充功能，跟 Claude Code 的 plugin 無關；程�
   `tags` 由做 extension 的人定，使用者只能拿來篩選，不能改。
 - `filter`：側欄篩選按鈕的一個選項（標題用 extension 的 `title`）。選了才問：請求的 `targets` 是側欄全部的 repo 與 worktree，
   回答的 `matches` 是符合的路徑；結果留著，按 `interval` 重問。`plugin:<名稱>` 是命令列 `tree --only` 的代號。
-- 權限：`read:workspace`、`write:workspace`、`network`、`signal`、`read:storage`（問系統磁碟可用空間，含可以清掉的）、`exec:git|date|caffeinate|pgrep|kill`；規則在 `crates/features/market/src/sandbox.rs`。
+- 權限：`read:workspace`、`write:workspace`、`network`、`signal`、`read:storage`（問系統磁碟可用空間，含可以清掉的）、`exec:git|date|caffeinate|pgrep|kill`、`open:url`、`clipboard`（後兩個要協定 5，見下）；規則在 `crates/features/market/src/sandbox.rs`。
   有任何 `exec:` 就停得掉同一個行程開出來的程式，停別的才要 `signal`。
 - 安裝：裝在 data 底下；釘住預覽時的 commit。git 只走 https、ssh、本機路徑。
 - 預建執行檔：`plugin.json` 的 `artifacts: {"version": "0.2.0", "targets": {"aarch64-apple-darwin": {"url", "sha256", "size"}, …}}`（架構另有 `x86_64-apple-darwin`；
@@ -92,6 +92,14 @@ extension 是本程式的擴充功能，跟 Claude Code 的 plugin 無關；程�
   - 結束：本程式先關 stdin，extension 該自己結束；300 ms 後還沒結束就強制結束。停用、解除安裝與關視窗都會收掉。
   - 壞了：行程結束、一行超過 8 MiB 或一個請求 10 秒沒回答，就收掉這個行程，隔 2、4、8…最多 30 秒再開。
   - 命令列（`extension status` 等）一次呼叫開一個行程、問完就收，跟協定 2 一樣。
+- 請主程式代做（協定 5，`plugin.json` 寫 `"protocol": 5`；一樣一個請求一個行程，舊版 App 拒絕安裝）：
+  - 回答多兩個欄位：`browse: {"address", "external"}` 打開網址（只收 http、https；`external` 用預設瀏覽器，否則用內建網頁），
+    權限 `open:url`；`copy` 放到剪貼簿，權限 `clipboard`。只有使用者剛做的動作（點列、按按鈕、送出欄位、確認對話框）的回答才照做，
+    定時重讀與常駐行程推來的忽略。
+  - `choose.folders: "<要扣掉的路徑>"`：選項由主程式填成側欄的資料夾、repo 與 worktree，extension 只拿得到使用者選的那一個。
+  - 請求多 `levels`（目前資料夾由外到內的每一層，最後一個是它自己；worktree 走主要 repo 的層級）與 `webview`（有沒有內建網頁）。
+- 解除安裝只拿掉程式，extension 寫的資料（`data` 資料夾，可能含它存的帳號 token）留著，同一個市集裝回來接得上；
+  別的來源的同名 extension 拿不到，舊資料改名收在旁邊。
 
 關鍵：**extension 不碰 Slint，只交出資料；畫面由主程式畫。** 上面的 Slint 限制因此一起解掉，之後真的要做執行時載入，介面也跨得過去。
 代價是 extension 只能用主程式提供的畫面元件，要新元件得改主程式。

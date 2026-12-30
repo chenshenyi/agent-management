@@ -85,6 +85,7 @@ impl Commands {
         Ok(Choose {
             title: trf!("Copy “{name}” to", name = one.definition.name),
             options: places::list(&self.context, &one.definition.directory)?,
+            folders: None,
             action: "copy-to".to_owned(),
             item: one.id,
         })
@@ -120,6 +121,7 @@ impl Commands {
         Ok(Some(Choose {
             title: tr("Send it to which session?").to_owned(),
             options: self.context.store.list()?.into_iter().map(option).collect(),
+            folders: None,
             action: "send-to".to_owned(),
             ..Choose::default()
         }))

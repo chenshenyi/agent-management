@@ -93,6 +93,7 @@ impl Bookmarks {
                 out.choose = Some(Choose {
                     title: trf!("Move “{title}” to", title = one.title),
                     options: places::list(&self.context, &one.directory)?,
+                    folders: None,
                     action: "move-to".to_owned(),
                     item: one.id,
                 });

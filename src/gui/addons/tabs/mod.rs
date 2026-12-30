@@ -11,7 +11,7 @@ pub mod git;
 pub mod heavy;
 mod history;
 pub mod memory;
-mod places;
+pub(super) mod places;
 mod progress;
 pub mod quick;
 mod review;

@@ -186,7 +186,13 @@ fn choices(target: &Target) -> Outcome<Choose> {
     let local = branches::list(top)?.into_iter().filter(|one| one.worktree.as_deref() != Some(top)).map(|one| one.name);
     let remote = branches::remote_only(top)?;
     options.extend(local.chain(remote).map(|name| choice(name.clone(), name)));
-    Ok(Choose { title: tr("Compare with").to_owned(), options, action: "compare-with".to_owned(), item: String::new() })
+    Ok(Choose {
+        title: tr("Compare with").to_owned(),
+        options,
+        folders: None,
+        action: "compare-with".to_owned(),
+        item: String::new(),
+    })
 }
 
 /// 是這裡的動作才做

@@ -259,6 +259,7 @@ fn pump(gui: &Gui) {
         };
         let pool = Arc::clone(&gui.addons.pool);
         let context = gui.context.borrow().clone();
+        let effects = (kind == Kind::Act).then(|| context.clone());
         // 內建的（待辦、改動）直接用；其他是市集裝的
         let plugin = if let Some(builtin) = gui.addons.builtins.get(&name) {
             builtin
@@ -273,7 +274,10 @@ fn pump(gui: &Gui) {
         let sender = gui.addons.results.0.clone();
         drop(thread::spawn(move || {
             let began = Instant::now();
-            let answer = host::call(&plugin, Method::Tab, &query);
+            let mut answer = host::call(&plugin, Method::Tab, &query);
+            if let (Some(acting), Ok(found)) = (effects, &mut answer) {
+                host::perform(&acting, found);
+            }
             // 接收端關閉代表視窗已經關了
             let about = Asked { name: name.clone(), token, kind, spent: began.elapsed() };
             drop(sender.send(Done::Tab(about, Box::new(answer))));

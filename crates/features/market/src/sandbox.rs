@@ -39,6 +39,9 @@ pub fn describe(permission: &str) -> Option<String> {
         }
         "network" => tr("Use the network (it can send out anything it can read)").to_owned(),
         "signal" => tr("See and stop your other programs").to_owned(),
+        // 這兩個是主程式替它做的，沙箱規則不用放行
+        "open:url" => tr("Open web pages when you click (the address can carry anything it can read)").to_owned(),
+        "clipboard" => tr("Replace what is on the clipboard when you click").to_owned(),
         other => {
             let name = other.strip_prefix(EXEC)?;
             let (_, path) = PROGRAMS.iter().find(|(known, _)| *known == name)?;

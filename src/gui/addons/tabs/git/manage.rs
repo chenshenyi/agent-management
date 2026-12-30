@@ -58,7 +58,13 @@ fn choices(target: &Target) -> Outcome<Choose> {
     if options.is_empty() {
         return Err(Problem::Refused(tr("There is no other branch to switch to").to_owned()));
     }
-    Ok(Choose { title: tr("Switch branch").to_owned(), options, action: "switch".to_owned(), item: String::new() })
+    Ok(Choose {
+        title: tr("Switch branch").to_owned(),
+        options,
+        folders: None,
+        action: "switch".to_owned(),
+        item: String::new(),
+    })
 }
 
 /// 列出會捨棄的檔案；確認後只動這幾個

@@ -6,8 +6,9 @@ use super::pool::Pool;
 use super::store::Installed;
 use super::store::data;
 use super::store::home;
-use crate::actions::Context;
+use crate::actions::{Context, config, web};
 use am_core::trf;
+use am_market::external::HOST_ACTIONS;
 use am_market::external::Level;
 use am_market::external::PERSISTENT;
 use am_market::external::PROTOCOL;
@@ -78,13 +79,17 @@ fn scratch(context: &Context) -> PathBuf {
 
 /// 請求的 JSON；常駐連線的帶編號
 pub(super) fn request_bytes(
+    context: &Context,
     plugin: &Installed,
     folder: &Path,
     method: &str,
     query: &Query,
     id: Option<u64>,
 ) -> Result<Vec<u8>, String> {
-    let protocol = if plugin.manifest.protocol == PERSISTENT { PERSISTENT } else { PROTOCOL };
+    let declared = plugin.manifest.protocol;
+    let protocol = if [PERSISTENT, HOST_ACTIONS].contains(&declared) { declared } else { PROTOCOL };
+    let newer = protocol == HOST_ACTIONS;
+    let levels = query.directory.as_deref().filter(|_| newer).map_or_else(Vec::new, config::chain);
     let request = Request {
         protocol,
         id,
@@ -96,6 +101,8 @@ pub(super) fn request_bytes(
         input: query.input.as_deref(),
         item: query.item.as_deref(),
         session: query.session.as_deref(),
+        levels: &levels,
+        webview: newer.then(|| context.enabled(web::PLUGIN)),
         locale: if plugin.locale.is_empty() { ENGLISH } else { &plugin.locale },
         messages: &plugin.messages,
     };
@@ -118,13 +125,103 @@ pub fn ask(context: &Context, plugin: &Installed, method: &str, query: &Query) -
         return Pool::default().ask(context, plugin, method, query);
     }
     let made = launch(context, plugin)?;
-    let bytes = request_bytes(plugin, &made.folder, method, query, None)?;
+    let bytes = request_bytes(context, plugin, &made.folder, method, query, None)?;
     let text =
         process::call(&made.program, made.rules.as_ref(), &made.folder, &made.search_path, &bytes, &scratch(context))?;
-    response(&manifest.name, &text)
+    response(plugin, &text)
 }
 
-pub(super) fn response(name: &str, text: &str) -> Result<Response, String> {
+pub(super) fn parse(name: &str, text: &str) -> Result<Response, String> {
     serde_json::from_str(text)
         .map_err(|error| trf!("Could not understand the answer from {name}: {error}", name, error))
+}
+
+/// 回答裡要主程式代做、但這個 plugin 沒有資格的拿掉：協定不到 5，或沒有同意那一項權限（不受沙箱限制的本來就做得到）
+pub(super) fn response(plugin: &Installed, text: &str) -> Result<Response, String> {
+    let name = plugin.manifest.name.as_str();
+    let mut found = parse(name, text)?;
+    let newer = plugin.manifest.protocol == HOST_ACTIONS;
+    let may = |permission: &str| {
+        newer && (plugin.manifest.level == Level::Full || plugin.granted.iter().any(|one| one == permission))
+    };
+    let mut refused = Vec::new();
+    if found.browse.is_some() && !may("open:url") {
+        found.browse = None;
+        refused.push("open:url");
+    }
+    if found.copy.is_some() && !may("clipboard") {
+        found.copy = None;
+        refused.push("clipboard");
+    }
+    if let Some(choose) = &mut found.choose
+        && !newer
+    {
+        choose.folders = None;
+    }
+    if !refused.is_empty() && found.message.is_empty() {
+        let permissions = refused.join(", ");
+        found.message = trf!("Allow {name} to use {permissions} in Settings, then try again", name, permissions);
+    }
+    Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::fs::canonicalize;
+
+    use serde_json::json;
+
+    use am_plugin::Query;
+    use serde_json::Value;
+
+    use super::{request_bytes, response};
+    use crate::actions::Context;
+    use crate::actions::plugins::Installed;
+
+    fn plugin(protocol: u32, granted: &[&str]) -> Installed {
+        let manifest =
+            json!({"protocol": protocol, "name": "tool", "title": "x", "bin": "tool", "contributes": ["tab"]});
+        Installed {
+            manifest: serde_json::from_value(manifest).unwrap(),
+            marketplace: String::new(),
+            url: String::new(),
+            commit: String::new(),
+            granted: granted.iter().map(|one| (*one).to_owned()).collect(),
+            restore: false,
+            locale: String::new(),
+            messages: BTreeMap::new(),
+        }
+    }
+
+    /// 沒同意的權限、舊協定：打開網址與複製都不照做
+    #[test]
+    fn the_host_only_acts_for_what_was_allowed() {
+        let asked = r#"{"browse":{"address":"https://example.com"},"copy":"text","choose":{"folders":"/a"}}"#;
+        let allowed = response(&plugin(5, &["open:url", "clipboard"]), asked).unwrap();
+        assert!(allowed.browse.is_some() && allowed.copy.is_some() && allowed.message.is_empty());
+        let partly = response(&plugin(5, &["clipboard"]), asked).unwrap();
+        assert!(partly.browse.is_none() && partly.copy.is_some() && partly.message.contains("open:url"));
+        assert!(partly.choose.unwrap().folders.is_some());
+        let old = response(&plugin(2, &["open:url", "clipboard"]), asked).unwrap();
+        assert!(old.browse.is_none() && old.copy.is_none() && old.choose.unwrap().folders.is_none());
+    }
+
+    #[test]
+    fn only_the_newer_protocol_is_told_the_folder_levels() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let query = Query { directory: Some(root.path().to_path_buf()), ..Query::default() };
+        let sent = |protocol| -> Value {
+            let bytes = request_bytes(&context, &plugin(protocol, &[]), root.path(), "tab", &query, None).unwrap();
+            serde_json::from_slice(&bytes).unwrap()
+        };
+        let newer = sent(5);
+        let here = canonicalize(root.path()).unwrap();
+        assert_eq!(newer["protocol"], 5);
+        assert_eq!(newer["levels"].as_array().unwrap().last().unwrap().as_str(), here.to_str());
+        assert!(newer["webview"].is_boolean());
+        let old = sent(2);
+        assert!(old.get("levels").is_none() && old.get("webview").is_none(), "{old}");
+    }
 }

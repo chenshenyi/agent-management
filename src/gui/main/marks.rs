@@ -41,7 +41,7 @@ fn ask_status(gui: &Gui, window: &AppWindow, path: &Path) {
     let none = choice("", tr("No status"));
     let options = known.iter().map(|one| choice(one, one)).chain([none]).collect();
     let item = path.display().to_string();
-    let choose = Choose { title: tr("Status").to_owned(), action: STATUS.to_owned(), item, options };
+    let choose = Choose { title: tr("Status").to_owned(), folders: None, action: STATUS.to_owned(), item, options };
     dialogs::ask_choice(gui, window, choose);
 }
 
