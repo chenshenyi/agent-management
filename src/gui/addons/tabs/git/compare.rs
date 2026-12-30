@@ -126,7 +126,7 @@ pub(super) fn rows(git: &mut Git, target: &Target, dirty: bool) -> (Vec<TabRow>,
             rows.push(TabRow::note(tr("Changes that are not committed yet are not included")));
         }
         if let Some(conflicting) = conflicts.filter(|one| !one.is_empty()) {
-            rows.push(TabRow { tone: "git-conflict".to_owned(), ..TabRow::note(compare::verdict(conflicting)) });
+            rows.push(TabRow::note(tr("Files that would conflict")));
             rows.extend(conflicting.iter().map(|path| clashing(git, &found, path)));
             rows.push(TabRow::note(tr("All changed files")));
         }
@@ -172,7 +172,8 @@ fn choices(target: &Target) -> Outcome<Choose> {
     let top = target.repository()?;
     let choice = |id: String, text: String| Choice { id, text, detail: String::new(), depth: 0 };
     let mut options = vec![choice(String::new(), tr("The parent branch").to_owned())];
-    let local = branches::list(top)?.into_iter().map(|one| one.name);
+    // 目前的分支不列：跟自己比沒有東西
+    let local = branches::list(top)?.into_iter().filter(|one| one.worktree.as_deref() != Some(top)).map(|one| one.name);
     let remote = branches::remote_only(top)?;
     options.extend(local.chain(remote).map(|name| choice(name.clone(), name)));
     Ok(Choose { title: tr("Compare with").to_owned(), options, action: "compare-with".to_owned(), item: String::new() })

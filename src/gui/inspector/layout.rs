@@ -130,6 +130,7 @@ pub fn set_section(gui: &Gui, section: GitSection, open: bool) {
         GitSection::Conflicts => &["conflicts"],
         GitSection::Staged => &["staged"],
         GitSection::Unstaged => &["unstaged"],
+        GitSection::Compare => &["compare"],
         GitSection::Branches => &["branches"],
         GitSection::Stashes => &["stashes"],
     };

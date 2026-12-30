@@ -27,4 +27,6 @@ pub enum GitSection {
     Unstaged,
     Branches,
     Stashes,
+    #[value(help = tr("What the branch changed compared with its parent"))]
+    Compare,
 }
