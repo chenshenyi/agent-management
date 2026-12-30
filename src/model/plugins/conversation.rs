@@ -22,7 +22,7 @@ const COMMIT_TRACE: Plugin = plugin(
     &[
         "crates/features/git/src/trace.rs",
         "src/actions/worktree/trace.rs",
-        "src/gui/inspector/viewer/trace.rs",
+        "src/gui/inspector/viewer/blame/trace.rs",
         "ui/pages/viewer/trace.slint",
     ],
 );

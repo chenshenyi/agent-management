@@ -64,7 +64,7 @@ const BLAME: Plugin = plugin(
         "src/actions/worktree/blame.rs",
         "src/cli/work/git/blame.rs",
         "src/gui/addons/tabs/history/mod.rs",
-        "src/gui/inspector/viewer/blame.rs",
+        "src/gui/inspector/viewer/blame/mod.rs",
         "ui/pages/viewer/blame.slint",
     ],
 );

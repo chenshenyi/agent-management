@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle as _, SharedString};
 
-use super::super::{Load, load, next, with_window};
-use super::Source;
+use super::super::super::{Load, load, next, with_window};
+use super::super::Source;
 use crate::actions::worktree::trace::{self, Made};
 use crate::gui::Gui;
 use crate::gui::dialogs::jump;
@@ -27,13 +27,13 @@ fn put(gui: &Gui, made: Option<Made>) {
 }
 
 /// 換了看的東西：上一個 commit 的標籤與還沒回來的結果都不要了
-pub(super) fn forget(gui: &Gui) {
+pub(in crate::gui::inspector::viewer) fn forget(gui: &Gui) {
     next(gui, Load::Trace);
     put(gui, None);
 }
 
 /// 內容放上畫面之後：看的是 commit 就查它
-pub(super) fn update(gui: &Gui) {
+pub(in crate::gui::inspector::viewer) fn update(gui: &Gui) {
     let wanted = {
         let state = gui.inspector.borrow();
         let top = state.target.as_ref().and_then(|one| one.top.clone());
@@ -50,7 +50,7 @@ pub(super) fn update(gui: &Gui) {
     load(gui, Load::Trace, move || trace::lookup(&context, &top, &hash), put);
 }
 
-pub(super) fn bind(window: &AppWindow, gui: &Rc<Gui>) {
+pub(in crate::gui::inspector::viewer) fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     let opening = Rc::clone(gui);
     window.global::<CommitTrace<'_>>().on_open(move || {
         if let Some(made) = SHOWN.with_borrow(Clone::clone) {

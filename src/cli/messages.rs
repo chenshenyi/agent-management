@@ -123,6 +123,8 @@ fn messages(all: &[Token]) -> Vec<String> {
         match name.as_str() {
             // `.slint` 的 `@tr("情境" => "原文")`
             "tr" if is(1, "=") && is(2, ">") => found.extend(joined(text(3), text(0))),
+            // `.slint` 的 `@tr("一個" | "好幾個" % n)`：複數那一句是鍵
+            "tr" if is(1, "|") => found.extend(text(2)),
             "tr" | "trf" | "msg" => found.extend(text(0)),
             "tr_in" | "msg_in" => found.extend(joined(text(2), text(0))),
             // 複數那一句是鍵
@@ -280,10 +282,10 @@ fn the_scanner_reads_every_way_to_write_a_message() {
                     joined"); let c = '"'; fn f<'a>() {}
         trf!("with {name}", name = 1); trn!(n = 2, "{n} file" | "{n} files");
         tr_in("menu", "Open"); msg(r"raw q"); other("no");
-        @tr("state" => "Open")
+        @tr("state" => "Open")  @tr("one {n}" | "many {n}" % 2)
     "#;
     let found = messages(&tokens(source));
-    let wanted = ["plain \"x\" joined", "with {name}", "{n} files", "Open##menu", "raw q", "Open##state"];
+    let wanted = ["plain \"x\" joined", "with {name}", "{n} files", "Open##menu", "raw q", "Open##state", "many {n}"];
     assert_eq!(found, wanted);
     assert_eq!(hard_coded(&tokens(r#"reason = "理由" x("寫死")"#)), ["寫死"]);
 }

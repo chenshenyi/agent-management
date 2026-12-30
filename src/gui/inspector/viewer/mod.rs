@@ -13,7 +13,6 @@ mod source;
 pub mod table;
 pub mod task;
 pub mod thread;
-mod trace;
 
 use std::collections::BTreeSet;
 use std::mem;
@@ -23,6 +22,7 @@ use std::time::Duration;
 
 use slint::{ComponentHandle as _, SharedString, Timer, TimerMode};
 
+use self::blame::trace;
 pub use self::blame::{follow as follow_blame, set as set_blame, update as update_blame};
 pub use self::draw::render;
 pub use self::source::Source;

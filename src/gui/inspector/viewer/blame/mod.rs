@@ -1,5 +1,7 @@
 //! 檔案畫面的逐行追溯：另外在背景讀，讀得慢也不耽誤打開檔案。
 
+pub(super) mod trace;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
