@@ -119,6 +119,7 @@ pub const CORE: &[&str] = &[
     "src/gui/main/monitors/mod.rs",
     "src/gui/main/view.rs",
     "src/gui/menus/",
+    "src/model/menubar.rs",
     "src/gui/mod.rs",
     "src/gui/native.rs",
     "src/gui/restart.rs",

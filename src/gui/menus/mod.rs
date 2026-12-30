@@ -1,6 +1,7 @@
 //! 自己畫的右鍵選單（`ui/controls/popup`）要程式算的部分：列哪些、鍵盤移到哪、開在哪裡；
 //! 打開時把鍵盤焦點從網頁與終端機拿回來，關掉再還回去。
 
+pub mod bar;
 mod model;
 mod place;
 

@@ -48,6 +48,7 @@ pub fn run(context: Context, problem: Option<Problem>) -> Outcome {
     let gui = build(context, &window)?;
     start(&window, &gui, problem);
     let _ticking = tick::start(&gui);
+    menus::bar::install(&gui);
     window.run().map_err(failed)?;
     finish(&gui, &window)
 }

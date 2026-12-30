@@ -1,7 +1,7 @@
 //! 鍵盤與滑鼠的快捷操作一覽：設定的「快捷鍵」頁與命令列的 `shortcuts` 都照這張表。
 //! 按鍵寫死在各處的畫面裡，加了或改了要一起改這裡。
 
-use super::plugins;
+use super::{menubar, plugins};
 use crate::system::config::Config;
 use am_core::locale::{Msg, fixed, msg};
 
@@ -76,7 +76,7 @@ const PLACES: [Place; 8] = [
         shortcuts: &[
             of("text-edit", key("Cmd+S", msg("Save and keep editing"))),
             of("text-edit", key("Tab", msg("Insert two spaces"))),
-            of("text-edit", key("Cmd+F", msg("Find in this file"))),
+            of("text-edit", key(menubar::FIND.label, msg("Find in this file"))),
             of("text-edit", key("Cmd+G, Shift+Cmd+G", msg("Go to the next or previous match"))),
             of("text-edit", key("Enter, Shift+Enter", msg("In the find field: go to the next or previous match"))),
             of("text-edit", key("Esc", msg("Close the find field"))),
@@ -101,9 +101,14 @@ const PLACES: [Place; 8] = [
     Place {
         title: msg("Anywhere"),
         shortcuts: &[
-            of("jump", key("Cmd+K", msg("Go to a folder, repo, worktree or session"))),
-            of("jump", key("Cmd+P", msg("Go to a file in the selected folder"))),
-            of("chats", key("Shift+Cmd+F", msg("Search what was said in all conversations"))),
+            key(menubar::SETTINGS.label, msg("Open the settings")),
+            key(menubar::CLOSE.label, msg("Close the page, web page or terminal shown, otherwise the window")),
+            key(menubar::MINIMIZE.label, msg("Minimize the window")),
+            key(menubar::HIDE.label, msg("Hide the app")),
+            key(menubar::QUIT.label, msg("Quit")),
+            of("jump", key(menubar::JUMP_PLACES.label, msg("Go to a folder, repo, worktree or session"))),
+            of("jump", key(menubar::JUMP_FILES.label, msg("Go to a file in the selected folder"))),
+            of("chats", key(menubar::JUMP_CHATS.label, msg("Search what was said in all conversations"))),
             of(
                 "pick",
                 key(

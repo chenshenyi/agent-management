@@ -129,6 +129,7 @@
 
 - 2026-12-22（macOS 27、WKWebView 疊在 Slint 視窗上）：原生子視圖一定在 Slint 畫的東西上面，對話框、選單會被蓋住，所以要先藏起來；Slint 的快照拍不到它。
   沒有「編輯」選單時網頁裡的 Cmd+C/V/X/A 不會動，要自己轉送（`crates/webview/src/page.rs`）；還原用 `undoManager`，`sendAction` 送 `undo:` 沒反應。
+  （2026-12-30：現在有自己建的「編輯」選單，但網頁元件仍在 `performKeyEquivalent:` 自己處理，輪不到選單。）
   `NSHTTPCookie` 接受空的網域，自己擋；到期時間最多留 400 天。正式包的網站資料不理會 `HOME`、`XDG_*`，測試也會寫進真實的 `~/Library`，測完要清；直接跑執行檔（沒有 bundle id）才不落地。`Cookies.binarycookies` 的格式見 `src/model/safari.rs`。
 
 - 2026-12-23（claude 2.1.356，用 haiku 在暫存資料夾測；每一項都免費，除非另外寫）：
@@ -205,6 +206,10 @@
   之後照常做完；`result` 的 `permission_denials` 也列它（紀錄裡的 `tool_result_meta.permission_decision.source` 是 `hook`，`permission_denials` 本身分不出來）。
   本程式因此：`when_denied` 是 `ask`（預設）時 `show` 是 `done`、看不到被擋過；`notice` 時變成 `needs_approval`，寫著「沒有人能確認所以拒絕了」並建議接手
   （`terminal` 照程式碼會自動開終端機，沒實測），其實接手也過不了 hook。視窗的 session 頁沒有另外看。
+- 2026-12-30（Slint 1.19.1、macOS 27）：選單列是自己用 `NSMenu` 建的（`gui/menus/bar`）。Slint 的預設選單列每次啟用視窗都會裝回去，
+  所以用 `i-slint-backend-winit` 自己建後端、`with_default_menu_bar(false)`（`gui/chrome`）。有快捷鍵的項目在 `keyDown:` 之前收走按鍵，
+  編輯類的要把同一個事件交回 winit 的 view（實測送 `NSEvent`：全選、還原只做一次）。焦點在網頁元件時不轉交：它處理不了的按鍵會由 WebKit 重送到選單列，再交回去會重複。
+  網頁與終端機裡用滑鼠從「編輯」選單選的沒有實測。`NSMenu` 只能在主執行緒建，測試只到 `describe`、`status` 與 `run`。
 
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。
 

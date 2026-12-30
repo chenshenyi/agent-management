@@ -191,6 +191,18 @@ pub(super) fn known(gui: &Gui, name: &str) -> Option<Offer> {
     builtin.chain(external(gui)).find(|one| one.id == name)
 }
 
+/// 啟用中的每一個分頁，與選到的地方現在有沒有它
+pub fn every(gui: &Gui) -> Vec<(String, String, bool)> {
+    let builtin = BUILTIN_TABS.iter().filter(|id| active(gui, id)).map(|id| Offer::builtin(id));
+    let offered = gui.addons.tab.offers.borrow();
+    let all = builtin.chain(external(gui));
+    all.map(|one| {
+        let here = offered.iter().any(|offer| offer.id == one.id);
+        (one.id, one.title, here)
+    })
+    .collect()
+}
+
 /// 停用的內建分頁由哪個 plugin 取代
 fn replacement(gui: &Gui, wanted: &str, offered: &[Offer]) -> Option<String> {
     if active(gui, wanted) {

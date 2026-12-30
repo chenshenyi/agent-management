@@ -290,6 +290,7 @@ impl Gui {
             Err(problem) => window.set_message(problem.to_string().into()),
         }
         pages::directory::load_upstream(self, &window);
+        menus::bar::refresh(self);
     }
 
     /// 語系換了：`@tr` 的字自己會換，這裡重填程式放上去的字

@@ -31,7 +31,7 @@ use am_forge::Forge;
 use am_plugin::{Method, Query, Response};
 pub use bar::Choices;
 use bar::set_front;
-pub use place::{choose, follow_reviews, found_devices, found_hosts, jump, look_up, relabel, settle};
+pub use place::{choose, every, follow_reviews, found_devices, found_hosts, jump, look_up, relabel, settle};
 pub use request::Kind;
 use request::{Note, Request};
 

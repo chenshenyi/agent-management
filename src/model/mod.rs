@@ -6,6 +6,7 @@ pub mod device;
 pub mod heavy;
 pub mod layers;
 pub mod lookup;
+pub mod menubar;
 pub mod panel;
 pub mod plugins;
 pub mod quick;
