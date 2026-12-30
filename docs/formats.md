@@ -220,7 +220,8 @@
 
 ## bookmarks.json
 
-`data` 底下的 `bookmarks.json`（版本 1），讀寫時持有 `state` 底下的 `bookmarks.lock`。每一筆：`id`（8 個字元的代號）、`title`、`address`（完整的 `http(s)://`）、`directory`（正規化後的資料夾路徑）。
+書籤是市集的 extension，寫在它自己的資料夾（`data` 底下的 `plugins/data/bookmarks/bookmarks.json`，版本 1）。`data` 底下的 `bookmarks.json` 是還內建時的舊檔：
+從本程式的市集裝 extension、而它還沒有自己的檔案時拷貝過去；舊檔不刪、之後不再寫，所以舊版 App 與新版的書籤不會同步。每一筆：`id`（8 個字元的代號）、`title`、`address`（完整的 `http(s)://`）、`directory`（正規化後的資料夾路徑）。
 繼承在讀的時候算：一個資料夾用得到自己的，加上每一層父層資料夾的。
 
 ## commits.json

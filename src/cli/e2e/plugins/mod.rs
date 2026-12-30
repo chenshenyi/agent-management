@@ -18,7 +18,7 @@ use scan::commit;
 
 /// 每個 plugin 一個只讀、不連網、結果固定的命令，與它要用到的 plugin。`{dir}` 是測試用的 repo。
 /// 視窗沒開時 `ui`、`web`、`cookies` 命令也拒絕，但原因不同，一樣分得出來
-const PROBES: [(&[&str], &str); 58] = [
+const PROBES: [(&[&str], &str); 57] = [
     (&[], "tree"),
     (&[], "list"),
     (&[], "root list"),
@@ -32,7 +32,6 @@ const PROBES: [(&[&str], &str); 58] = [
     (&["comments", "ai-review"], "comment ai status --dir {dir}"),
     (&["quick"], "quick list --dir {dir}"),
     (&["cleanup"], "cleanup --dir {dir}"),
-    (&["bookmarks"], "bookmark list --dir {dir}"),
     (&["webview"], "web show"),
     (&["terminal"], "shell list"),
     (&["webview", "safari-cookies"], "cookies import a.example"),
@@ -109,7 +108,6 @@ impl Stage {
         for arguments in [
             &["root", "add", at][..],
             &["todo", "add", "write tests", "--dir", at],
-            &["bookmark", "add", "a.example", "--dir", at],
             &["quick", "add", "--terminal", "ls", "--name", "look", "--dir", at],
             &["comment", "add", repository.join("a.txt").to_str().unwrap(), "1", "why", "--dir", at],
             &["approval", "add", "proposal:feature", "--title", "Idea", "--body", "text", "--dir", at],

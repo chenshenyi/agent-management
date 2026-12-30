@@ -13,7 +13,7 @@ use serde_json::json;
 
 use crate::actions::Context;
 use crate::actions::claude::memory;
-use crate::actions::web::{bookmarks, pages};
+use crate::actions::web::pages;
 use crate::actions::{heavy, quick, session, todo};
 use crate::cli::Cli;
 use crate::model::background::Limits;
@@ -154,13 +154,6 @@ fn stored_things_carry_their_content_and_how_to_change_them() {
         assert!(script.contains("content: make run") && script.contains(flag), "{script}");
         Scene::commands_parse(&script);
     }
-
-    let mark = bookmarks::add(context, shop, "Wiki", "example.com/a").unwrap();
-    let mark_text = scene.text(&format!("bookmark:{}", mark.id));
-    assert!(
-        mark_text.contains("title: Wiki") && mark_text.contains("address: http") && mark_text.contains("bookmark edit")
-    );
-    Scene::commands_parse(&mark_text);
 
     let page = pages::open(context, shop, "example.com/page").unwrap();
     let page_text = scene.text(&format!("web:{}", page.id));

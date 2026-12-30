@@ -123,7 +123,42 @@ fn confirm_install(gui: &Gui, window: &AppWindow, spec: &str) {
             ask_confirm(gui, window, [tr("Install extension"), &body, "", tr("Install")], Confirm::InstallPlugin);
             open(window, DialogKind::Install);
         }
-        Err(problem) => say(window, &problem.to_string()),
+        Err(problem) => {
+            // 從書籤的詢問過來時人不在設定頁
+            say(window, &problem.to_string());
+            gui.say(&problem.to_string());
+        }
+    }
+}
+
+/// 原本內建的書籤搬到市集了：問要不要裝回來
+pub fn offer_bookmarks(gui: &Gui, window: &AppWindow) {
+    let texts = [
+        tr("Bookmarks is now an extension"),
+        tr("Your bookmarks are kept. Before anything is installed you see its source and choose its permissions."),
+        "",
+        tr("Continue…"),
+    ];
+    ask_confirm(gui, window, texts, Confirm::OfferBookmarks);
+}
+
+/// 要看：市集抓到的可能還是舊的，先更新再開預覽
+pub fn offer_confirmed(gui: &Gui, window: &AppWindow) {
+    gui.addons.offered.set(true);
+    let started = addons::run(gui, |context| {
+        market::refresh(context, market::OFFICIAL).map(|()| String::new()).map_err(|one| one.to_string())
+    });
+    if started {
+        gui.say(tr("Updating…"));
+    } else {
+        show_offered(gui, window);
+    }
+}
+
+/// 市集更新完（更新失敗也照抓到的那一份）：開書籤的安裝預覽
+pub fn show_offered(gui: &Gui, window: &AppWindow) {
+    if gui.addons.offered.replace(false) {
+        confirm_install(gui, window, &format!("bookmarks@{}", market::OFFICIAL));
     }
 }
 

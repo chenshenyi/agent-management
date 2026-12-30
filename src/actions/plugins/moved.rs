@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use super::market::OFFICIAL;
-use super::store::{Installed, data, installed};
+use super::store::{Installed, data, installed, marketplaces};
 use crate::actions::Context;
 use crate::model::plugins::MOVED;
 use am_core::file::{read, write};
@@ -42,6 +42,38 @@ pub fn announce(context: &Context) -> Outcome<Option<String>> {
     }))
 }
 
+/// 問過要不要裝書籤 extension 了
+const OFFERED: &str = "bookmarks-offered.json";
+
+/// 書籤搬到市集了，要怎麼請使用者裝回來
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Offer {
+    /// 本程式的市集加過了：可以直接開安裝的預覽
+    Install,
+    /// 還沒加市集：只能告訴使用者
+    AddMarketplace,
+}
+
+/// 原本啟用書籤、還沒裝回來的人問一次；剛開始用的人不問
+///
+/// # Errors
+///
+/// 讀寫不了工作區、市集清單或記著問過沒的檔案。
+pub fn offer(context: &Context) -> Outcome<Option<Offer>> {
+    let file = context.local.state().join(OFFERED);
+    if read::<bool>(&file)?.unwrap_or_default() {
+        return Ok(None);
+    }
+    let have = installed(context).iter().any(|one| one.manifest.name == "bookmarks");
+    let wanted = !have && context.config.kept("bookmarks") && !context.workspace.load()?.roots.is_empty();
+    write(&file, &true)?;
+    if !wanted {
+        return Ok(None);
+    }
+    let added = marketplaces(context)?.iter().any(|one| one.name == OFFICIAL);
+    Ok(Some(if added { Offer::Install } else { Offer::AddMarketplace }))
+}
+
 /// 書籤搬到市集：裝上時把 App 記的那一份複製過去；舊檔留著，舊版 App 還在用。
 /// extension 已經有自己的檔案（就算是空的）就不動。
 ///
@@ -67,12 +99,13 @@ pub(super) fn carry(context: &Context, one: &Installed) -> Outcome {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::time::{Duration, Instant};
     use std::{env, fs, process, thread};
 
-    use super::{Installed, carry, data};
+    use super::{Installed, Offer, carry, data, offer};
 
     use am_plugin::{Query, Response, Target};
 
@@ -106,10 +139,43 @@ mod tests {
         assert_eq!(announce(&Context::at(root.path())).unwrap(), None);
     }
 
+    #[test]
+    fn bookmarks_are_offered_once_to_those_who_used_them() {
+        let used = |disabled: &[&str], imported: bool| {
+            let root = tempfile::tempdir().unwrap();
+            let mut context = Context::at(root.path());
+            context.config.plugins.disabled = disabled.iter().map(|&one| one.to_owned()).collect();
+            if imported {
+                let folder = root.path().to_path_buf();
+                context
+                    .workspace
+                    .update(|all| {
+                        all.roots.insert(folder);
+                        Ok(())
+                    })
+                    .unwrap();
+            }
+            (offer(&context).unwrap(), offer(&context).unwrap())
+        };
+        assert_eq!(used(&[], true), (Some(Offer::AddMarketplace), None));
+        assert_eq!(used(&["bookmarks"], true), (None, None));
+        assert_eq!(used(&[], false), (None, None));
+    }
+
     fn marked(name: &str, marketplace: &str) -> Installed {
-        let mut one = Installed { marketplace: marketplace.to_owned(), ..Installed::default() };
-        name.clone_into(&mut one.manifest.name);
-        one
+        let manifest = serde_json::json!({
+            "protocol": 6, "name": name, "title": name, "description": "", "version": "1", "contributes": ["tab"],
+        });
+        Installed {
+            manifest: serde_json::from_value(manifest).unwrap(),
+            marketplace: marketplace.to_owned(),
+            url: String::new(),
+            commit: String::new(),
+            granted: Vec::new(),
+            restore: false,
+            locale: String::new(),
+            messages: BTreeMap::new(),
+        }
     }
 
     #[test]

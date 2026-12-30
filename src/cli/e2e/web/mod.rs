@@ -1,30 +1,8 @@
-//! 書籤與網頁的端到端測試。
-
-use std::fs;
+//! 網頁的端到端測試。
 
 use tempfile::TempDir;
 
-use super::end_to_end::{json, run};
-
-#[test]
-fn bookmarks_are_inherited_and_moved() {
-    let root = TempDir::new().unwrap();
-    let inside = root.path().join("shop/web");
-    fs::create_dir_all(&inside).unwrap();
-    let (shop, web) = (inside.parent().unwrap().to_str().unwrap(), inside.to_str().unwrap());
-    let added = json(root.path(), &["bookmark", "add", "wiki.example.com", "--title", "Wiki", "--dir", shop, "--json"]);
-    assert_eq!((&added["address"], &added["title"]), (&"https://wiki.example.com".into(), &"Wiki".into()));
-    let id = added["id"].as_str().unwrap();
-    let count = |dir: &str| json(root.path(), &["bookmark", "list", "--dir", dir, "--json"]).as_array().unwrap().len();
-    assert_eq!((count(shop), count(web)), (1, 1));
-    assert!(run(root.path(), &["bookmark", "move", id, web]).status.success());
-    assert_eq!((count(shop), count(web)), (0, 1));
-    let changed = json(root.path(), &["bookmark", "edit", id, "--address", "localhost:5173", "--json"]);
-    assert_eq!((&changed["address"], &changed["title"]), (&"http://localhost:5173".into(), &"Wiki".into()));
-    assert_eq!(run(root.path(), &["bookmark", "add", "nonsense", "--dir", web]).status.code(), Some(3));
-    assert!(run(root.path(), &["bookmark", "rm", id]).status.success());
-    assert_eq!(json(root.path(), &["bookmark", "list", "--all", "--json"]).as_array().unwrap().len(), 0);
-}
+use super::end_to_end::run;
 
 #[test]
 fn the_window_is_needed_and_removed_plugins_refuse() {

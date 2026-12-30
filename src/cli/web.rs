@@ -1,4 +1,4 @@
-//! `web`、`bookmark` 與 `cookies`：視窗中間的網頁、書籤，與匯入 Safari 的 cookie。
+//! `web` 與 `cookies`：視窗中間的網頁，與匯入 Safari 的 cookie。
 
 use std::path::PathBuf;
 
@@ -7,10 +7,8 @@ use serde_json::{Value, json};
 
 use super::output::Output;
 use crate::actions::Context;
-use crate::actions::web::{self, bookmarks, pages, safari};
-use crate::cli::folder;
+use crate::actions::web::{self, pages, safari};
 use crate::model::panel::Web as Page;
-use crate::model::web::bookmark::Bookmark as Saved;
 use am_core::problem::Outcome;
 
 #[derive(Debug, Subcommand)]
@@ -18,9 +16,6 @@ pub enum Browse {
     /// Web pages in the left sidebar of the open window
     #[command(subcommand)]
     Web(Web),
-    /// Bookmarks of a folder; folders inside it see them too
-    #[command(subcommand)]
-    Bookmark(Bookmark),
     /// Cookies of the web page
     #[command(subcommand)]
     Cookies(Cookies),
@@ -30,7 +25,6 @@ impl Browse {
     pub const fn owner(&self) -> &'static str {
         match self {
             Self::Web(_) => "webview",
-            Self::Bookmark(_) => "bookmarks",
             Self::Cookies(_) => "safari-cookies",
         }
     }
@@ -79,47 +73,6 @@ pub enum Web {
 }
 
 #[derive(Debug, Subcommand)]
-pub enum Bookmark {
-    /// List the ones a folder can use: its own and those of the folders above it
-    List {
-        /// List the ones of all folders
-        #[arg(long, conflicts_with = "dir")]
-        all: bool,
-        #[arg(long)]
-        dir: Option<PathBuf>,
-    },
-    /// Add one to a folder
-    Add {
-        address: String,
-        /// Name; the address when omitted
-        #[arg(long, default_value = "")]
-        title: String,
-        /// The folder it belongs to; the current folder when omitted
-        #[arg(long)]
-        dir: Option<PathBuf>,
-    },
-    /// Change its name or address
-    Edit {
-        id: String,
-        #[arg(long)]
-        title: Option<String>,
-        #[arg(long)]
-        address: Option<String>,
-    },
-    /// Move it to another folder
-    Move { id: String, to: PathBuf },
-    /// Remove it
-    Rm { id: String },
-    /// Open it in the window
-    Open {
-        id: String,
-        /// Use the default browser instead
-        #[arg(long)]
-        browser: bool,
-    },
-}
-
-#[derive(Debug, Subcommand)]
 pub enum Cookies {
     /// Ask in the window whether to copy cookies from Safari; nothing is read before you confirm there
     Import {
@@ -128,15 +81,6 @@ pub enum Cookies {
     },
 }
 
-fn value(one: &Saved) -> Value {
-    json!({ "id": one.id, "title": one.title, "address": one.address, "directory": one.directory })
-}
-
-fn line(one: &Saved) -> String {
-    [one.id.as_str(), &one.title, &one.address].join("  ")
-}
-
-/// 沒指定的資料夾是空的，由視窗決定
 fn place(directory: Option<PathBuf>) -> Outcome<PathBuf> {
     directory.map_or_else(|| Ok(PathBuf::new()), |one| pages::place(&one))
 }
@@ -169,34 +113,9 @@ fn page(context: &Context, output: Output, action: Web) -> Outcome {
     web::send(context, action)
 }
 
-fn bookmark(context: &Context, output: Output, action: Bookmark) -> Outcome {
-    let told = |one: &Saved| output.emit(&value(one), &[line(one)]);
-    match action {
-        Bookmark::List { all, dir } => {
-            let place = if all { None } else { Some(folder(dir)?) };
-            let found = bookmarks::list(context, place.as_deref())?;
-            let lines: Vec<String> = found.iter().map(line).collect();
-            output.emit(&Value::Array(found.iter().map(value).collect()), &lines);
-        }
-        Bookmark::Add { address, title, dir } => {
-            told(&bookmarks::add(context, &folder(dir)?, &title, &address)?);
-        }
-        Bookmark::Edit { id, title, address } => {
-            told(&bookmarks::edit(context, &id, title.as_deref(), address.as_deref())?);
-        }
-        Bookmark::Move { id, to } => told(&bookmarks::relocate(context, &id, &to)?),
-        Bookmark::Rm { id } => bookmarks::remove(context, &id)?,
-        Bookmark::Open { id, browser } => {
-            web::open(context, &bookmarks::get(context, &id)?.address, browser, PathBuf::new())?;
-        }
-    }
-    Ok(())
-}
-
 pub fn run(context: &Context, output: Output, action: Browse) -> Outcome {
     match action {
         Browse::Web(action) => page(context, output, action),
-        Browse::Bookmark(action) => bookmark(context, output, action),
         Browse::Cookies(Cookies::Import { sites }) => {
             // 先檢查，寫錯時在這裡就說
             let sites = safari::sites(&sites.join(","))?.join(", ");

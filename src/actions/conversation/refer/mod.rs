@@ -34,7 +34,6 @@ pub enum Kind {
     Todo,
     Quick,
     Queue,
-    Bookmark,
     Memory,
     Request,
     Issue,
@@ -45,7 +44,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 13] = [
         Self::File,
         Self::Folder,
         Self::Line,
@@ -54,7 +53,6 @@ impl Kind {
         Self::Todo,
         Self::Quick,
         Self::Queue,
-        Self::Bookmark,
         Self::Memory,
         Self::Request,
         Self::Issue,
@@ -72,7 +70,6 @@ impl Kind {
             Self::Todo => "todo",
             Self::Quick => "quick",
             Self::Queue => "queue",
-            Self::Bookmark => "bookmark",
             Self::Memory => "memory",
             Self::Request => "mr",
             Self::Issue => "issue",
@@ -146,7 +143,7 @@ impl Reference {
                     found.code = format!("{}{AT}{}", found.code, base.display());
                 }
             }
-            Kind::Todo | Kind::Quick | Kind::Queue | Kind::Bookmark | Kind::Session | Kind::Web | Kind::Extension => {}
+            Kind::Todo | Kind::Quick | Kind::Queue | Kind::Session | Kind::Web | Kind::Extension => {}
         }
         Some(found)
     }
@@ -258,7 +255,6 @@ pub fn resolve(context: &Context, directory: &Path, reference: &Reference) -> Ou
         Kind::Todo => stored::todo(&ask, reference),
         Kind::Quick => stored::quick(&ask, reference),
         Kind::Queue => stored::queue(&ask, reference),
-        Kind::Bookmark => stored::bookmark(&ask, reference),
         Kind::Memory => stored::memory(&ask, reference),
         Kind::Session => stored::session(&ask, reference),
         Kind::Web => stored::web(&ask, reference),

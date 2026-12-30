@@ -35,7 +35,7 @@ include!("conversation.rs");
 pub const MOVED: [(&str, Msg); 3] =
     [("awake", msg("Keep awake")), ("system", msg("System performance")), ("tracking", msg("Ahead and behind"))];
 
-pub const PLUGINS: [Plugin; 57] = [
+pub const PLUGINS: [Plugin; 56] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -304,7 +304,6 @@ pub const PLUGINS: [Plugin; 57] = [
     QUICK,
     HEAVY,
     CLEANUP,
-    BOOKMARKS,
     MEMORY,
     WEBVIEW,
     TERMINAL,

@@ -7,7 +7,7 @@ use slint::ComponentHandle as _;
 use slint::platform::WindowEvent;
 
 use super::{HIT, window};
-use crate::gui::ui::{DialogKind, Dialogs, Features, Terminal, Web};
+use crate::gui::ui::{DialogKind, Dialogs, Terminal, Web};
 
 #[test]
 fn the_toolbar_stays_clear_of_the_native_page() {
@@ -24,10 +24,6 @@ fn the_toolbar_stays_clear_of_the_native_page() {
         let bottom = button.absolute_position().y + button.size().height;
         assert!(bottom <= top && button.size().height >= HIT, "{label}: {bottom} / {top}");
     }
-    let star = "Bookmark this page in its folder";
-    assert_eq!(ElementHandle::find_by_accessible_label(&window, star).count(), 1);
-    window.global::<Features<'_>>().set_bookmarks(false);
-    assert_eq!(ElementHandle::find_by_accessible_label(&window, star).count(), 0);
 }
 
 #[test]

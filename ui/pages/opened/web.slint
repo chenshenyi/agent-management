@@ -45,7 +45,7 @@ export global Web {
     callback moved();
 
     callback go(string);
-    // `new`、`back`、`forward`、`reload`、`stop`、`browser`、`bookmark`、`import`、`clear`、`close`
+    // `new`、`back`、`forward`、`reload`、`stop`、`browser`、`import`、`clear`、`close`
     callback act(string);
 
     // 匯入 cookie 的對話框
@@ -92,13 +92,6 @@ export component WebPage inherits Rectangle {
                     self.clear-focus();
                     Web.go(text);
                 }
-            }
-            if Features.bookmarks: HintButton {
-                icon: @image-url("../../icons/bookmark.svg");
-                label: @tr("Bookmark this page in its folder");
-                enabled: Web.opened;
-                y: (parent.height - self.height) / 2;
-                clicked => { Web.act("bookmark"); }
             }
             for extra in Web.extras: HintButton {
                 icon: Icons.of(extra.icon);

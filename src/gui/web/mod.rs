@@ -433,7 +433,6 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         "browser" => act(&acting, Web::Browser),
         "clear" => act(&acting, Web::Clear),
         "import" => act(&acting, Web::Import { sites: web::host(&current(&acting)).to_owned() }),
-        "bookmark" => extras::bookmark(&acting),
         other if other.starts_with(extras::EXTRA) => extras::extra(&acting, other.trim_start_matches(extras::EXTRA)),
         "close" => act(&acting, Web::Close { id: None }),
         "stop" => {

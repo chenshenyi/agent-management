@@ -38,7 +38,6 @@ impl Offer {
             "quick" => tr_in("tab", "Commands"),
             "heavy" => tr_in("tab", "Queue"),
             "cleanup" => tr("Cleanup"),
-            "bookmarks" => tr("Bookmarks"),
             "memory" => tr_in("tab", "Memory"),
             "approval" => tr_in("tab", "Approvals"),
             "snapshots" => tr("Changes"),
@@ -134,17 +133,17 @@ mod tests {
         let offers = BUILTIN_TABS.map(Offer::builtin);
         let usual = ids(&offers, &[], "files");
         assert_eq!(usual.0, ["files", "search", "git", "github", "gitlab", "todo", "approval", "devices"]);
-        assert_eq!(usual.1, ["quick", "heavy", "cleanup", "bookmarks", "memory", "snapshots"]);
+        assert_eq!(usual.1, ["quick", "heavy", "cleanup", "memory", "snapshots"]);
 
         // 正在看的收著的分頁接在最後，離開後收回去
         let visiting = ids(&offers, &[], "heavy");
         assert_eq!(visiting.0.last().map(String::as_str), Some("heavy"));
-        assert_eq!(visiting.1, ["quick", "cleanup", "bookmarks", "memory", "snapshots"]);
+        assert_eq!(visiting.1, ["quick", "cleanup", "memory", "snapshots"]);
 
         // 選了露出來的照原本的順序
         let chosen = ids(&offers, &[("quick", true), ("files", false)], "git");
         assert_eq!(chosen.0, ["search", "git", "github", "gitlab", "todo", "quick", "approval", "devices"]);
-        assert_eq!(chosen.1, ["files", "heavy", "cleanup", "bookmarks", "memory", "snapshots"]);
+        assert_eq!(chosen.1, ["files", "heavy", "cleanup", "memory", "snapshots"]);
 
         let hidden: Vec<_> = BUILTIN_TABS.iter().map(|&one| (one, false)).collect();
         assert_eq!(ids(&offers, &hidden, "git").0, ["git"], "全部收起來也看得到正在看的");

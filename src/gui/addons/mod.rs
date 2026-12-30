@@ -74,6 +74,8 @@ pub struct State {
     pub pool: Arc<Pool>,
     /// 等使用者確認的安裝
     pub pending: RefCell<Option<Preview>>,
+    /// 市集更新完要開書籤的安裝預覽
+    pub offered: Cell<bool>,
     /// 市集操作或安裝進行中
     pub working: Cell<bool>,
 }
@@ -106,6 +108,7 @@ impl State {
             filter: filter::State::default(),
             pool: Arc::default(),
             pending: RefCell::default(),
+            offered: Cell::default(),
             working: Cell::default(),
         }
     }

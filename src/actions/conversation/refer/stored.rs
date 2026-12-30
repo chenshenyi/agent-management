@@ -4,7 +4,7 @@ use super::{Ask, Reference, Resolved, clipped, gone, needs};
 use crate::actions::claude::memory;
 use crate::actions::plugins;
 use crate::actions::web;
-use crate::actions::web::{bookmarks, pages};
+use crate::actions::web::pages;
 use crate::actions::{edit, heavy, quick, todo};
 use crate::model::quick::Job;
 use crate::model::quick::schedule::Schedule;
@@ -91,21 +91,6 @@ pub(super) fn queue(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
     let commands = [vec!["heavy", "log", &one.code], vec!["heavy", "stop", &one.code]];
     let text = ask.write(tr("Referenced queued command"), &facts, &commands)?;
     Ok(Resolved { label: one.command.lines().next().unwrap_or_default().to_owned(), icon: "layers", text })
-}
-
-pub(super) fn bookmark(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
-    needs(ask.context, &["bookmarks"])?;
-    let one = bookmarks::get(ask.context, &reference.code).map_err(|_error| gone(reference))?;
-    let folder = one.directory.display().to_string();
-    let facts = [
-        ("id", one.id.as_str()),
-        ("folder", folder.as_str()),
-        ("title", one.title.as_str()),
-        ("address", one.address.as_str()),
-    ];
-    let commands = [vec!["bookmark", "edit", &one.id, "--title", "…", "--address", "…"]];
-    let text = ask.write(tr("Referenced bookmark"), &facts, &commands)?;
-    Ok(Resolved { label: one.title.clone(), icon: "bookmark", text })
 }
 
 pub(super) fn extension(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {

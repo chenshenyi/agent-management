@@ -32,7 +32,6 @@ pub fn apply(gui: &Gui) {
         "attention" => set_attention,
         "comments" => set_comments,
         "review" => set_review,
-        "bookmarks" => set_bookmarks,
         "webview" => set_webview,
         "safari-cookies" => set_safari_cookies,
         "goal" => set_goal,

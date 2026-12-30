@@ -5,7 +5,7 @@ use slint::{ComponentHandle as _, ModelRc, VecModel};
 use super::{Shown, note};
 use crate::actions::Context;
 use crate::actions::plugins::{self, Installed};
-use crate::actions::web::{self, bookmarks};
+use crate::actions::web;
 use crate::gui::ui::{Web as Page, WebExtra};
 use crate::gui::{Gui, addons, inspector};
 use am_core::locale::tr;
@@ -58,23 +58,6 @@ pub(super) fn extra(gui: &Gui, wanted: &str) {
         }
         plugins::perform(context, &mut found)?;
         Ok(found.message)
-    };
-    gui.spawn(tr("Saving…"), work, |done, outcome| {
-        note(done, &outcome.unwrap_or_else(|problem| problem.to_string()));
-        addons::tab::refresh(done, None, None);
-    });
-}
-
-/// 把目前這一頁存到它所在的資料夾
-pub(super) fn bookmark(gui: &Gui) {
-    let Some(directory) = inspector::selected_directory(gui) else {
-        return gui.say(&web::nothing_open().to_string());
-    };
-    let Shown { address, title, .. } = gui.web.shown.borrow().clone();
-    let work = move |context: &Context| -> Outcome<String> {
-        let made = bookmarks::add(context, &directory, &title, &address)?;
-        let folder = made.directory.file_name().unwrap_or_default().to_string_lossy();
-        Ok(trf!("Bookmarked in {folder}", folder))
     };
     gui.spawn(tr("Saving…"), work, |done, outcome| {
         note(done, &outcome.unwrap_or_else(|problem| problem.to_string()));

@@ -1,12 +1,11 @@
 //! 視窗中間的網頁與終端機：請開著的視窗打開它們。
 
-pub mod bookmarks;
 pub mod pages;
 pub mod safari;
 pub mod terminals;
 mod url;
 
-pub use url::{address, host, short};
+pub use url::{address, host};
 
 use std::path::PathBuf;
 
