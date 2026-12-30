@@ -199,6 +199,9 @@ pub struct Content {
     pub run_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run_timeout: Option<u64>,
+    /// 提出的人自己分的標籤
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
 }
 
 impl Content {
@@ -451,8 +454,8 @@ mod tests {
         assert_eq!((content.whole(), content.verdict), ("b".to_owned(), None));
         // 版本 2 之前沒有附圖
         assert_eq!(content.images, Vec::<String>::new());
-        // 版本 9 之前沒有指令
-        assert_eq!(content.run, "");
+        // 版本 9 之前沒有指令與標籤
+        assert!(content.run.is_empty() && content.tags.is_empty());
         let line = |start, removed| Inline {
             path: "a.rs".to_owned(),
             line: 9,

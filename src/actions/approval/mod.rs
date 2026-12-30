@@ -52,7 +52,7 @@ pub fn label(name: &str) -> String {
     }
 }
 
-/// 標題與內容之外會影響送出結果的事，一行
+/// 標籤，與標題、內容之外會影響送出結果的事，一行
 pub fn facts(item: &Item) -> String {
     let one = &item.content;
     let short: String = one.commit.chars().take(7).collect();
@@ -63,7 +63,7 @@ pub fn facts(item: &Item) -> String {
         name if name.starts_with("gitlab:") => "!",
         _ => "",
     };
-    let mut parts = Vec::new();
+    let mut parts: Vec<String> = one.tags.iter().map(|tag| format!("#{tag}")).collect();
     let several = one.multi && item.kind != CHECKLIST;
     parts.extend(several.then(|| tr("Any number can be chosen").to_owned()));
     if !one.parts.is_empty() {

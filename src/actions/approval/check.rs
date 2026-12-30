@@ -21,8 +21,9 @@ const BODY_LIMIT: usize = 60_000;
 const OPTION_COUNT: usize = 20;
 /// 一張卡片最多幾個子項目或小題
 const PART_COUNT: usize = 30;
-/// 指令按鈕上最多幾個字
-const NAME_LENGTH: usize = 30;
+/// 一張卡片最多幾個標籤、每個最多幾個字
+const TAG_COUNT: usize = 5;
+const TAG_LENGTH: usize = 30;
 
 /// Jira 的專案代號：大寫字母開頭，後面是大寫字母、數字與底線
 fn is_project(text: &str) -> bool {
@@ -153,6 +154,7 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
         run: content.run,
         run_name: content.run_name,
         run_timeout: content.run_timeout,
+        tags: content.tags,
     }
 }
 
@@ -252,12 +254,31 @@ fn check_run(name: &str, content: &mut Content) -> Outcome {
     if content.run.is_empty() {
         return refused(tr("There is nothing to run yet"));
     }
-    if content.run_name.lines().count() > 1 || content.run_name.chars().count() > NAME_LENGTH {
+    if content.run_name.lines().count() > 1 || content.run_name.chars().count() > TAG_LENGTH {
         return refused(trf!(
             "The name of the button is one line of at most {count} characters (--run-name)",
-            count = NAME_LENGTH
+            count = TAG_LENGTH
         ));
     }
+    Ok(())
+}
+
+/// 去掉頭尾空白與重複的
+fn check_tags(content: &mut Content) -> Outcome {
+    let mut found: Vec<String> = Vec::new();
+    for tag in &content.tags {
+        let tag = tag.trim();
+        if tag.is_empty() || tag.lines().count() > 1 || tag.chars().count() > TAG_LENGTH {
+            return refused(trf!("A tag is one line of at most {count} characters (--tag)", count = TAG_LENGTH));
+        }
+        if !found.iter().any(|one| one == tag) {
+            found.push(tag.to_owned());
+        }
+    }
+    if found.len() > TAG_COUNT {
+        return refused(trf!("At most {count} tags", count = TAG_COUNT));
+    }
+    content.tags = found;
     Ok(())
 }
 
@@ -273,6 +294,7 @@ pub fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Co
     }
     check_text(name, &content)?;
     check_run(name, &mut content)?;
+    check_tags(&mut content)?;
     content.images = checked_images(name, &content.images)?;
     if matches!(service.id, "github" | "gitlab" | "git") && am_git::toplevel(directory).is_none() {
         return refused(trf!("{directory} is not in a git repo", directory = directory.display()));

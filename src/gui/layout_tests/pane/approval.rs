@@ -60,12 +60,13 @@ fn approval_cards_and_filters_fit_the_narrowest_pane() {
     let options = vec!["很長的選項".repeat(12), "短".to_owned()];
     let choices = Content { title: "選一個".to_owned(), options, ..Content::default() };
     approval::add(&context, &inside, "question", choices, None).unwrap();
-    // 指令與按鈕上的字都長得沒有地方斷行
+    // 指令、按鈕上的字與標籤都長得沒有地方斷行
     let commanded = Content {
         title: "指令".to_owned(),
         body: "x".to_owned(),
         run: format!("make {}", "x".repeat(120)),
         run_name: "很長的按鈕字".repeat(5),
+        tags: vec!["很長的標籤".repeat(6); 1],
         links: vec![Link::parse("看 MR=https://example.com/1")],
         ..Content::default()
     };

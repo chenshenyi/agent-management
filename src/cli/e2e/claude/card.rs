@@ -1,4 +1,4 @@
-//! 驗收卡片上掛的指令：指令真的排進佇列跑，結果送回用假的 claude 開的 session。
+//! 驗收卡片上掛的指令與標籤：指令真的排進佇列跑，結果送回用假的 claude 開的 session。
 
 use std::fs;
 use std::path::Path;
@@ -92,4 +92,28 @@ fn the_command_on_a_card_runs_only_when_the_user_presses_it() {
     assert!(records.is_dir());
     assert!(run(root, &["approval", "rm", broken]).status.success());
     assert!(!records.exists());
+}
+
+#[test]
+fn cards_carry_tags_that_the_list_can_be_narrowed_by() {
+    let root = TempDir::new().unwrap();
+    let root = root.path();
+    let session = &prepare(root);
+    let tagged = &card(root, session, &["question", "--option", "a", "--tag", " ios ", "--tag", "ios", "--tag", "急"]);
+    card(root, session, &["proposal:plan"]);
+    let work = root.join("work");
+    let work = work.to_str().unwrap();
+    let found = json(root, &["approval", "list", "--tag", "急", "--dir", work, "--json"]);
+    assert_eq!(found.as_array().unwrap().len(), 1);
+    assert_eq!(
+        (&found[0]["id"], &found[0]["tags"]),
+        (&Value::from(tagged.as_str()), &serde_json::json!(["ios", "急"]))
+    );
+    let many: Vec<&str> = ["1", "2", "3", "4", "5", "6"].iter().flat_map(|one| ["--tag", *one]).collect();
+    for arguments in
+        [many, vec!["--tag", "一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十長"], vec!["--tag", " "]]
+    {
+        let refused = add(root, session, &[vec!["proposal:plan"], arguments.clone()].concat());
+        assert_eq!(refused.status.code(), Some(3), "{arguments:?}");
+    }
 }

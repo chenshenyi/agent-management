@@ -17,6 +17,7 @@ What you propose becomes a card on the Approvals tab in Agent Management. Once t
 
 - Propose: `{CLI} approval add <category> --title 'title' --body 'content'` (the content can have several lines; you can also write it to a file and use `--body-file <path>`)
 - See what was proposed: `{CLI} approval list` (add `--all` to include handled ones), `{CLI} approval show <id>`
+- Labels for your own grouping: add `--tag <word>` when proposing (repeatable, up to 5); list them with `{CLI} approval list --tag <word>`
 - No longer needed, for example because you found the answer yourself: `{CLI} approval resolve <id> --note 'why'`. The card leaves the user's list and stays on record
 - All categories: `{CLI} approval kinds`
 
@@ -70,6 +71,7 @@ An acceptance request becomes a card on the Approvals tab in Agent Management. T
 - Several things to try with one build: repeat `--check 'title::how to test it'` (`title::@file` reads a file). Each gets its own result: passed, did not pass or not tested
 - Pages the user should look at, such as the MR or a test build: `--link 'text=https://…'` (repeatable)
 - When trying it needs a command first, such as a build or preparing data: `--run '<command>' [--run-name 'button text']` puts a button on the card. It runs only when the user presses it, in this folder, through the heavy queue, for at most 30 minutes (`--run-timeout 1h`). Use a command that ends by itself, never a server or a watcher. If it fails you get the end of its output as a message
+- Labels for your own grouping: `--tag <word>` (repeatable, up to 5); list them with `{CLI} approval list --tag <word>`
 - See what was asked: `{CLI} approval list --kind acceptance` (add `--all` to include handled ones), `{CLI} approval show <id>`
 
 ## Rules

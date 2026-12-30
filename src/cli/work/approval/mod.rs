@@ -38,6 +38,9 @@ pub enum Approval {
         /// Only this category (repeatable): `github`, `github/pr` (everything about PRs) or `github:pr` (opening one)
         #[arg(long)]
         kind: Vec<String>,
+        /// Only the ones with this label (repeatable)
+        #[arg(long)]
+        tag: Vec<String>,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -156,6 +159,7 @@ fn value(context: &Context, item: &Item) -> Value {
         fields.insert("facts".to_owned(), approval::facts(item).into());
         let images: Vec<String> = context.approvals.images(item).iter().map(|one| one.display().to_string()).collect();
         fields.insert("images".to_owned(), images.into());
+        fields.insert("tags".to_owned(), item.content.tags.clone().into());
         let ran = approval::last_run(context, item).map(|run| {
             json!({ "state": run.state.name(), "ran_seconds": run.ran(Timestamp::now().as_second()),
                 "output": background::tail(&run.log, RUN_LINES).join("\n") })
@@ -339,10 +343,11 @@ pub fn run(context: &Context, output: Output, action: Approval) -> Outcome {
     let emit = |item: &Item| output.emit(&value(context, item), &[heading(item)]);
     match action {
         Approval::Kinds => kinds(context, output),
-        Approval::List { all, kind, dir } => {
+        Approval::List { all, kind, tag, dir } => {
             let mut found = approval::list(context, Some(&folder(dir)?))?;
             let wanted = |one: &Item| kind.iter().any(|name| covers(name, &one.kind));
-            found.retain(|one| (all || !one.state.handled()) && (kind.is_empty() || wanted(one)));
+            let tagged = |one: &Item| tag.is_empty() || one.content.tags.iter().any(|name| tag.contains(name));
+            found.retain(|one| (all || !one.state.handled()) && (kind.is_empty() || wanted(one)) && tagged(one));
             let lines: Vec<String> = found.iter().map(heading).collect();
             output.emit(&Value::Array(found.iter().map(|one| value(context, one)).collect()), &lines);
         }

@@ -329,12 +329,17 @@ fn cards_are_grouped_under_the_session_that_proposed_them() {
 fn the_command_is_written_out_and_offered_only_while_the_queue_is_there() {
     let (_root, context, directories) = setup(&["work"]);
     let directory = &directories[0];
-    let wording =
-        Content { title: "Try".to_owned(), body: "x".to_owned(), run: "make try".to_owned(), ..Content::default() };
+    let wording = Content {
+        title: "Try".to_owned(),
+        body: "x".to_owned(),
+        run: "make try".to_owned(),
+        tags: vec!["ios".to_owned()],
+        ..Content::default()
+    };
     approval::add(&context, directory, "acceptance:web", wording, None).unwrap();
     let mut plugin = Approvals::new(context.clone());
     let row = ask(&mut plugin, directory, "", "", "").rows.remove(0);
-    assert!(row.meta.ends_with("“Run” runs: make try"), "{}", row.meta);
+    assert!(row.meta.starts_with("#ios\n") && row.meta.ends_with("“Run” runs: make try"), "{}", row.meta);
     assert!(row.aside.iter().any(|one| one.id == "run" && !one.disabled));
     // 移除佇列之後不畫按鈕
     plugins::set_enabled(&context, &["heavy".to_owned()], false).unwrap();

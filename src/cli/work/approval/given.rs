@@ -102,6 +102,9 @@ pub struct Given {
     /// How long the command may run (`90s`, `30m`, `2h`); 30 minutes when omitted
     #[arg(long, value_name = tr("DURATION"), value_parser = parse_duration, requires = "run")]
     run_timeout: Option<Duration>,
+    /// Label of your own on the card (repeatable, at most 5 of 30 characters each)
+    #[arg(long)]
+    tag: Vec<String>,
     /// The current folder when omitted
     #[arg(long)]
     dir: Option<PathBuf>,
@@ -184,6 +187,7 @@ pub(super) fn add(context: &Context, given: Given) -> Outcome<Item> {
         run: given.run.unwrap_or_default(),
         run_name: given.run_name.unwrap_or_default(),
         run_timeout: given.run_timeout.map(|one| one.as_secs()),
+        tags: given.tag,
         ..Content::default()
     };
     let session = env::var(SESSION_ENV).ok();
