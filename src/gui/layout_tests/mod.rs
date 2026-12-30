@@ -9,6 +9,7 @@ mod conversation;
 pub(super) mod find;
 mod locale;
 mod menus;
+mod middle;
 mod pane;
 mod picture;
 mod popup;
