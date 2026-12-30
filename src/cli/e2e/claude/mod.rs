@@ -4,6 +4,7 @@ mod card;
 mod history;
 mod manage;
 mod peers;
+mod refer;
 mod talk;
 mod tasks;
 mod trust;

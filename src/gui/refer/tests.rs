@@ -13,6 +13,7 @@ use super::escape;
 use crate::actions::web::{bookmarks, pages};
 use crate::actions::{quick, session, todo, worktree};
 use crate::gui::flow_tests::{Stage, git};
+use crate::gui::inspector;
 use crate::gui::layout_tests::find::{center, choose_at, hold, release};
 use crate::gui::ui::{Attach, DialogKind, Dialogs, ReferDrag, TreeDrag};
 use crate::gui::web::place;
@@ -185,6 +186,8 @@ fn sessions_and_web_pages_are_dragged_from_the_sidebar() {
     // 拖到一半側欄重讀：按著的那一行要還在，放開才收得到
     let from = scene.left("Pay page");
     hold(&scene.stage.window, from, scene.middle());
+    // 那張卡片的 agent 清單也變了
+    session::create(&scene.stage.gui.context.borrow(), &scene.shop, "Another", "").unwrap();
     scene.reread();
     release(&scene.stage.window, scene.middle());
     assert!(scene.read(1)[0].contains(&format!("show {}", scene.id)));
@@ -231,6 +234,50 @@ fn the_context_menu_adds_the_same_thing() {
     assert!(scene.read(1)[0].contains("a.txt"));
     choose_at(&scene.stage.window, scene.left("Pay page"), ADD);
     assert!(scene.read(2)[1].contains(&format!("show {}", scene.id)));
+}
+
+#[test]
+fn dropping_over_an_open_file_returns_to_the_conversation() {
+    let scene = Scene::new();
+    inspector::show_file(&scene.stage.gui, &scene.shop.join("a.txt"), 0);
+    scene.stage.wait("the file", |stage| !stage.page().get_view_path().is_empty());
+    mock_elapsed_time(Duration::from_millis(50));
+    assert_ne!(scene.stage.window.get_page(), 0, "the file takes the middle");
+    scene.drag(scene.right("a.txt"), scene.middle());
+    scene.read(1);
+    assert_eq!(scene.stage.window.get_page(), 0);
+}
+
+#[test]
+fn dropping_over_a_web_page_returns_to_the_conversation() {
+    let scene = Scene::new();
+    let page = pages::open(&scene.stage.gui.context.borrow(), &scene.shop, "example.com/page").unwrap();
+    scene.scan();
+    scene.stage.gui.select_now(&format!("web:{}", page.id));
+    scene.tab("files");
+    scene.drag(scene.right("a.txt"), scene.middle());
+    assert!(scene.read(1)[0].contains("a.txt"));
+    assert_eq!(*scene.stage.gui.selected.borrow(), format!("session:{}", scene.id));
+}
+
+#[test]
+fn a_message_is_not_sent_when_what_it_quotes_is_gone() {
+    let scene = Scene::new();
+    // 信任過的資料夾，送出才不會先問
+    let home = scene.stage.gui.context.borrow().local.home.clone();
+    let shop = scene.shop.display().to_string();
+    let trusted = serde_json::json!({"projects": {shop: {"hasTrustDialogAccepted": true}}});
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join(".claude.json"), trusted.to_string()).unwrap();
+    scene.drag(scene.right("a.txt"), scene.middle());
+    scene.read(1);
+    fs::remove_file(scene.shop.join("a.txt")).unwrap();
+    scene.stage.window.invoke_send("look".into());
+    scene.stage.wait("the refusal", |stage| !stage.window.get_message().is_empty());
+    let said = scene.stage.window.get_message();
+    assert!(said.contains("a.txt"), "{said}");
+    assert_eq!(scene.tags().len(), 1, "the tag stays");
+    assert!(scene.stage.gui.context.borrow().store.holder(&scene.id).unwrap().is_none());
 }
 
 /// 每個分頁列出來的東西帶著它的引用

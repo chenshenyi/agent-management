@@ -89,8 +89,11 @@ pub fn new(context: &Context, output: Output, new: New) -> Outcome {
 
 pub fn send(context: &Context, output: Output, send: &Send) -> Outcome {
     let sender = peers::current(context)?;
+    // 只給引用、不打字也能送，跟視窗只掛標籤一樣
+    let nothing = String::new();
     let (found, prompt) = match (send.words.as_slice(), send.to_parent) {
         ([id, prompt], false) => (context.store.find(id)?, prompt),
+        ([id], false) if !send.references.is_empty() => (context.store.find(id)?, &nothing),
         ([prompt], true) => {
             let own = sender.as_ref().ok_or_else(|| {
                 Problem::Refused(tr("`--to-parent` only works inside a session of this app").to_owned())
