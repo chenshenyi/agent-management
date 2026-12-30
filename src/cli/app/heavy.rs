@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::Subcommand;
+use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use crate::actions::Context;
@@ -13,7 +14,7 @@ use crate::actions::session::SESSION_ENV;
 use crate::cli::folder;
 use crate::cli::output::Output;
 use crate::model::background::{End, State};
-use crate::model::heavy::{Entry, Origin};
+use crate::model::heavy::{Entry, Origin, clock};
 use crate::model::quick::schedule::parse_duration;
 use crate::model::session::claude::quote;
 use am_core::locale::tr;
@@ -26,9 +27,12 @@ pub enum Heavy {
     List,
     /// Queue a heavy command and wait for its result; exits with 3 when it has not ended in time (go on with `wait`)
     Run {
-        /// How long to wait for the result (`90s`, `9m`)
+        /// How long this call waits for the result (`90s`, `9m`); the command goes on after that
         #[arg(long = "for", value_name = tr("DURATION"), value_parser = parse_duration, default_value = "100s")]
         limit: Duration,
+        /// Stop the command when it has run this long, counted from when its turn comes (`90s`, `30m`, `2h`)
+        #[arg(long, value_name = tr("DURATION"), value_parser = parse_duration)]
+        timeout: Option<Duration>,
         /// Only queue it, do not wait for the result
         #[arg(long, conflicts_with = "limit")]
         no_wait: bool,
@@ -86,15 +90,24 @@ impl Heavy {
     }
 }
 
-fn listed(one: &Entry) -> (Value, String) {
-    let value =
-        json!({ "id": one.code, "command": one.command, "directory": one.directory, "state": one.state.name() });
-    (value, [one.code.as_str(), &one.state.label(), &one.command].join("  "))
+/// 狀態，加上排隊等了多久、跑了多久
+fn timed(one: &Entry, now: Timestamp) -> Vec<String> {
+    let mut found = vec![one.state.label()];
+    found.extend(one.waited(now).map(|seconds| trf!("waited {time}", time = clock(seconds))));
+    found.extend(one.ran(now).map(|seconds| trf!("ran {time}", time = clock(seconds))));
+    found
+}
+
+fn listed(one: &Entry, now: Timestamp) -> (Value, String) {
+    let value = json!({ "id": one.code, "command": one.command, "directory": one.directory, "state": one.state.name(),
+        "waited_seconds": one.waited(now), "ran_seconds": one.ran(now) });
+    (value, [one.code.as_str(), &timed(one, now).join(" · "), &one.command].join("  "))
 }
 
 fn list(context: &Context, output: Output) -> Outcome {
     let board = heavy::board(context)?;
-    let (values, mut lines): (Vec<Value>, Vec<String>) = board.entries.iter().map(listed).unzip();
+    let now = Timestamp::now();
+    let (values, mut lines): (Vec<Value>, Vec<String>) = board.entries.iter().map(|one| listed(one, now)).unzip();
     let paused = if board.rules.paused { tr(", paused") } else { "" };
     lines.push(trf!("At most {count} at a time{paused}", count = board.rules.parallel, paused));
     let value = json!({ "parallel": board.rules.parallel, "paused": board.rules.paused, "tasks": values });
@@ -114,10 +127,12 @@ fn command_line(arguments: &[String]) -> String {
 fn report(context: &Context, output: Output, one: &Entry, lines: usize) -> Outcome {
     let state = one.state.label();
     let mut text = heavy::output(one, lines);
-    let value = json!({ "id": one.code, "state": one.state.name(), "label": state, "output": text.join("\n") });
+    let now = Timestamp::now();
+    let value = json!({ "id": one.code, "state": one.state.name(), "label": state, "output": text.join("\n"),
+        "waited_seconds": one.waited(now), "ran_seconds": one.ran(now) });
     let succeeded = one.state == State::Ended(End::Exit(0));
     if !text.is_empty() || succeeded {
-        text.push(format!("── {state} ──"));
+        text.push(format!("── {} ──", timed(one, now).join(" · ")));
     }
     output.emit(&value, &text);
     // 暫停中一直等也等不到，叫 agent 停下來問
@@ -144,16 +159,23 @@ fn origin() -> Origin {
 pub fn run(context: &Context, output: Output, action: Heavy) -> Outcome {
     match action {
         Heavy::List => list(context, output),
-        Heavy::Run { limit, no_wait, lines, dir, command } => {
+        Heavy::Run { limit, timeout, no_wait, lines, dir, command } => {
             let directory = folder(dir)?;
             let line = command_line(&command);
             if heavy::nested(context) {
+                // 直接跑就沒有佇列幫它計時，不能當作沒看到
+                if timeout.is_some() {
+                    return Err(Problem::Refused(
+                        tr("This already runs inside the queue, so `--timeout` belongs on the outer command")
+                            .to_owned(),
+                    ));
+                }
                 return match heavy::run_here(&directory, &line)? {
                     0 => Ok(()),
                     code => Err(Problem::Fatal(trf!("Failed (exit code {code})", code))),
                 };
             }
-            let code = heavy::add(context, &directory, &line, origin())?;
+            let code = heavy::add(context, &directory, &line, origin(), timeout)?;
             if no_wait {
                 output.emit(&json!({ "id": code }), &[trf!("{code} is in the queue", code)]);
                 return Ok(());

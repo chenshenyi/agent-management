@@ -210,6 +210,7 @@ Other agents work on this computer at the same time. Heavy commands wait in one 
 ## Commands
 
 - Run: `{CLI} heavy run -- cargo test --workspace`. It waits for its turn, runs in the current folder with the current environment, prints the last 200 lines of output (`--lines <n>` for more) and succeeds only if the command did
+- To stop a command that runs too long: `{CLI} heavy run --timeout 30m -- <command>`. `--for` is how long you wait for the result; `--timeout` is how long the command may run, counted from when its turn comes. A command stopped this way ends as timed out
 - With shell syntax, pass one quoted argument: `{CLI} heavy run -- 'npm ci && npm run build'`
 - Go on waiting: `{CLI} heavy wait <id>`
 - Look: `{CLI} heavy list`, `{CLI} heavy log <id>`

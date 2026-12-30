@@ -13,6 +13,8 @@ use super::background::State;
 pub enum Origin {
     Session(String),
     Quick(String),
+    /// 驗收卡片上的指令，值是卡片的代號
+    Card(String),
     Person,
 }
 
@@ -27,6 +29,41 @@ pub struct Entry {
     pub start: Option<Timestamp>,
     pub finish: Option<Timestamp>,
     pub log: PathBuf,
+    /// 排進來的時間
+    pub added: Option<Timestamp>,
+    /// 輪到之後最多跑幾秒；快速指令的逾時由它自己那一邊管，這裡是 `None`
+    pub limit: Option<u64>,
+}
+
+fn between(from: Timestamp, to: Timestamp) -> i64 {
+    to.as_second().saturating_sub(from.as_second()).max(0)
+}
+
+/// `75` 寫成 `1:15`
+pub fn clock(seconds: i64) -> String {
+    let part = |size: i64, wrap: i64| seconds.div_euclid(size).rem_euclid(wrap);
+    if seconds >= 3600 {
+        format!("{}:{:02}:{:02}", seconds.div_euclid(3600), part(60, 60), part(1, 60))
+    } else {
+        format!("{}:{:02}", part(60, 60), part(1, 60))
+    }
+}
+
+impl Entry {
+    /// 排隊等了幾秒；還在等的是到 `now`
+    pub fn waited(&self, now: Timestamp) -> Option<i64> {
+        let until = self.start.or_else(|| (self.state == State::Waiting).then_some(now))?;
+        Some(between(self.added?, until))
+    }
+
+    /// 跑了幾秒；還在跑的是到 `now`。沒輪到過、中斷而不知道何時停的是 `None`
+    pub fn ran(&self, now: Timestamp) -> Option<i64> {
+        let until = match self.state {
+            State::Running => now,
+            State::Waiting | State::Ended(_) | State::Interrupted => self.finish?,
+        };
+        Some(between(self.start?, until))
+    }
 }
 
 /// 整條隊伍的設定

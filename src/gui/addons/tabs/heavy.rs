@@ -4,9 +4,9 @@ use std::collections::BTreeSet;
 
 use jiff::Timestamp;
 
-use crate::actions::{Context, heavy, quick};
+use crate::actions::{Context, approval, heavy, quick};
 use crate::model::background::{End, State};
-use crate::model::heavy::{Board, Entry, Origin};
+use crate::model::heavy::{Board, Entry, Origin, clock};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -20,17 +20,6 @@ const PARALLEL: &str = "parallel";
 pub struct Queue {
     context: Context,
     expanded: BTreeSet<String>,
-}
-
-/// `75` 寫成 `1:15`
-fn elapsed(from: Timestamp, to: Timestamp) -> String {
-    let seconds = to.as_second().saturating_sub(from.as_second()).max(0);
-    let part = |size: i64, wrap: i64| seconds.div_euclid(size).rem_euclid(wrap);
-    if seconds >= 3600 {
-        format!("{}:{:02}:{:02}", seconds.div_euclid(3600), part(60, 60), part(1, 60))
-    } else {
-        format!("{}:{:02}", part(60, 60), part(1, 60))
-    }
 }
 
 const fn order(state: State) -> u8 {
@@ -51,13 +40,15 @@ fn sorted(board: &Board) -> Vec<&Entry> {
 
 /// 一個指令那一列；`name` 是要顯示的字
 fn row(one: &Entry, name: String, open: bool, now: Timestamp) -> TabRow {
-    let took = || elapsed(one.start.unwrap_or(now), one.finish.unwrap_or(now));
+    let took = one.ran(now).map(clock);
+    // 失敗、逾時、停止的也看得到跑了多久
+    let ended = || [Some(one.state.label()), took.clone()].into_iter().flatten().collect::<Vec<_>>().join(" · ");
     let (tone, detail) = match one.state {
         State::Waiting => ("", one.state.label()),
-        State::Running => ("accent", took()),
-        State::Ended(End::Exit(0)) => ("success", took()),
-        State::Ended(End::Stopped) | State::Interrupted => ("muted", one.state.label()),
-        State::Ended(End::Exit(_) | End::TimedOut) => ("danger", one.state.label()),
+        State::Running => ("accent", took.clone().unwrap_or_default()),
+        State::Ended(End::Exit(0)) => ("success", took.clone().unwrap_or_default()),
+        State::Ended(End::Stopped) | State::Interrupted => ("muted", ended()),
+        State::Ended(End::Exit(_) | End::TimedOut) => ("danger", ended()),
     };
     let running = one.state == State::Running;
     let stop = match one.state {
@@ -122,27 +113,31 @@ impl Queue {
                 found.map(|one| trf!("From session “{title}”", title = one.title))
             }
             Origin::Quick(_) => Some(tr("From a quick command").to_owned()),
+            Origin::Card(_) => Some(tr("From an acceptance card").to_owned()),
             Origin::Person => None,
         }
     }
 
-    fn details(&self, one: &Entry) -> Vec<TabRow> {
-        // 單行的跟標題一樣；快速指令的標題是名稱，指令另外列
-        let titled = !matches!(one.origin, Origin::Quick(_)) && one.command.lines().count() <= 1;
+    fn details(&self, one: &Entry, now: Timestamp) -> Vec<TabRow> {
+        // 單行的跟標題一樣；快速指令與驗收卡片的標題是名稱，指令另外列
+        let titled = !matches!(one.origin, Origin::Quick(_) | Origin::Card(_)) && one.command.lines().count() <= 1;
         let mut found: Vec<TabRow> =
             one.command.lines().filter(|_| !titled).map(|text| TabRow::note(text.to_owned())).collect();
         found.push(TabRow::note(one.directory.display().to_string()));
         found.extend(self.source(&one.origin).map(TabRow::note));
+        let waited = |seconds| TabRow::note(trf!("Waited in line {time}", time = clock(seconds)));
+        found.extend(one.waited(now).map(waited));
         found.extend(heavy::output(one, TAIL).into_iter().map(TabRow::note));
         found
     }
 
     fn name(&self, one: &Entry) -> String {
-        let quick = match &one.origin {
+        let named = match &one.origin {
             Origin::Quick(id) => quick::get(&self.context, id).ok().map(|quick| quick.definition.name),
+            Origin::Card(id) => approval::get(&self.context, id).ok().map(|item| item.content.title),
             Origin::Session(_) | Origin::Person => None,
         };
-        quick.unwrap_or_else(|| one.command.lines().next().unwrap_or_default().to_owned())
+        named.unwrap_or_else(|| one.command.lines().next().unwrap_or_default().to_owned())
     }
 
     fn list(&self, board: &Board, now: Timestamp) -> Response {
@@ -151,7 +146,7 @@ impl Queue {
             let open = self.expanded.contains(&one.code);
             let mut found = vec![row(one, self.name(one), open, now)];
             if open {
-                found.extend(self.details(one));
+                found.extend(self.details(one, now));
             }
             found
         });
@@ -224,6 +219,8 @@ mod tests {
             start: start.map(at),
             finish: finish.map(at),
             log: "/nowhere".into(),
+            added: Some(at(0)),
+            limit: None,
         }
     }
 
@@ -236,6 +233,7 @@ mod tests {
             rules: Rules::default(),
             entries: vec![
                 ended("old", End::Exit(0)),
+                entry("slow", State::Ended(End::TimedOut), Some(1), Some(10)),
                 ended("bad", End::Exit(101)),
                 entry("lost", State::Interrupted, None, None),
                 entry("first", State::Waiting, None, None),
@@ -250,7 +248,8 @@ mod tests {
             ("make first", "Waiting its turn"),
             ("make second", "Waiting its turn"),
             ("make lost", "Interrupted"),
-            ("make bad", "Failed (exit code 101)"),
+            ("make bad", "Failed (exit code 101) · 1:02:05"),
+            ("make slow", "Timed out · 0:09"),
             ("make old", "1:02:05"),
         ];
         assert_eq!(rows, expected);
@@ -259,7 +258,13 @@ mod tests {
             |response: &Response| response.footer.iter().map(|one| (one.id.clone(), one.disabled)).collect::<Vec<_>>();
         let button = |id: &str, disabled| (id.to_owned(), disabled);
         assert_eq!(ids(&shown), [button("pause", false), button("clear", false)]);
-        assert!(shown.rows[0].buttons[0].id == "stop" && shown.rows[5].buttons.is_empty());
+        assert!(shown.rows[0].buttons[0].id == "stop" && shown.rows[6].buttons.is_empty());
+
+        // 等了多久寫在展開的部分
+        board.entries = vec![entry("late", State::Ended(End::Exit(0)), Some(75), Some(80))];
+        let mut open = Queue::new(Context::at(root.path()));
+        open.expanded.insert("late".to_owned());
+        assert!(open.list(&board, at(90)).rows.iter().any(|one| one.text == "Waited in line 1:15"));
 
         board.rules.paused = true;
         board.entries.clear();

@@ -140,9 +140,9 @@
 | `queue.lock` | 加入、開始、清除時持有。加入的一方等到照顧的行程起好才放開 |
 | `commands/<加入時間，奈秒>-<代號>/` | 一個指令，照名稱排就是順序；已結束的留最近 30 個 |
 
-每個指令的資料夾：`command.json`（`command`、`directory`、`origin`：`person`、`{"session": id}` 或 `{"quick": 代號}`、`log`：輸出在別處時的路徑；
+每個指令的資料夾：`command.json`（`command`、`directory`、`origin`：`person`、`{"session": id}` 或 `{"quick": 代號}` 或 `{"card": 驗收卡片代號}`、`log`：輸出在別處時的路徑、`timeout_seconds`：`heavy run --timeout` 給的，從輪到起算，可省略；
 還沒有行程照顧時叫 `command.partial`）、`run.lock`（照顧它的行程持有）、`started`（輪到時建立）、`output.log`、`stop`（有這個檔就停）、`result.json`（同上一節）。
-開始與結束時間是 `started` 與 `result.json` 的修改時間。環境變數可能有密鑰，不記；照顧它的行程直接繼承。
+加入時間是資料夾名稱的開頭，開始與結束時間是 `started` 與 `result.json` 的修改時間。環境變數可能有密鑰，不記；照顧它的行程直接繼承。
 
 鎖被持有是「執行中」（沒有 `started` 是「等待輪到」），沒有鎖也沒有結果是「中斷」，不佔位置。還沒輪到就停掉的不留紀錄。
 佇列執行的指令帶環境變數 `AGENT_MANAGEMENT_HEAVY`（自己的代號）：它裡面又呼叫 `heavy run` 時直接執行，否則會永遠等自己。

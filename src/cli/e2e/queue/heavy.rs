@@ -300,3 +300,31 @@ fn a_queued_quick_command_counts_its_timeout_from_its_turn() {
     stage.text(&["extension", "disable", "heavy"]);
     assert_eq!(stage.failure(&["quick", "run", &gone]).0, 3);
 }
+
+#[test]
+fn a_timeout_counts_from_its_turn_and_is_not_the_same_as_stopping() {
+    let stage = Stage::new();
+    let gate = stage.block("go");
+    let slow = ["heavy", "run", "--no-wait", "--json", "--timeout", "2s", "--", "sleep 61 & echo $! > child; wait"];
+    let code = stage.json(&slow)["id"].as_str().unwrap().to_owned();
+    // 等的時間比逾時久也不算
+    thread::sleep(Duration::from_millis(2500));
+    assert_eq!(stage.states(), ["running", "waiting"]);
+    stage.release("go");
+    stage.text(&["heavy", "wait", &gate]);
+    let ended = stage.failure(&["heavy", "wait", &code]);
+    assert!(ended.0 == 1 && ended.1.contains("Timed out"), "{ended:?}");
+    let child = fs::read_to_string(stage.work().join("child")).unwrap().trim().to_owned();
+    assert!(!Command::new("/bin/kill").args(["-0", &child]).output().unwrap().status.success());
+    let found = stage.json(&["heavy", "list", "--json"]);
+    let one = &found["tasks"][1];
+    assert_eq!(one["state"], "timed_out");
+    assert!(one["waited_seconds"].as_i64().unwrap() >= 2 && one["ran_seconds"].as_i64().unwrap() >= 1, "{one}");
+    assert!(stage.text(&["heavy", "list"]).contains("Timed out · waited 0:0"));
+
+    // 佇列裡面的直接跑，沒有人幫它計時
+    let program = env!("CARGO_BIN_EXE_agent-management");
+    let nested = format!("'{program}' heavy run --timeout 1s -- true");
+    let refused = stage.failure(&["heavy", "run", "--for", "20s", "--", &nested]);
+    assert!(refused.0 == 1, "{refused:?}");
+}

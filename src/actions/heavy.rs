@@ -60,6 +60,9 @@ struct Record {
     origin: Origin,
     /// 輸出寫在別處（快速指令寫在它自己的記錄裡）
     log: Option<PathBuf>,
+    /// 輪到之後最多跑幾秒
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    timeout_seconds: Option<u64>,
 }
 
 fn home(context: &Context) -> PathBuf {
@@ -84,7 +87,7 @@ fn state(folder: &Path) -> State {
 
 fn read(folder: &Path) -> Option<Entry> {
     let record: Record = serde_json::from_slice(&fs::read(folder.join(COMMAND)).ok()?).ok()?;
-    let (_, code) = folder.file_name()?.to_str()?.split_once('-')?;
+    let (added, code) = folder.file_name()?.to_str()?.split_once('-')?;
     let changed = |name| Timestamp::try_from(fs::metadata(folder.join(name)).ok()?.modified().ok()?).ok();
     Some(Entry {
         code: code.to_owned(),
@@ -95,6 +98,8 @@ fn read(folder: &Path) -> Option<Entry> {
         start: changed(STARTED),
         finish: changed(RESULT),
         log: record.log.unwrap_or_else(|| folder.join(LOG)),
+        added: added.parse().ok().and_then(|one| Timestamp::from_nanosecond(one).ok()),
+        limit: record.timeout_seconds,
     })
 }
 
@@ -148,10 +153,18 @@ fn append(context: &Context, record: &Record) -> Outcome<(PathBuf, Held)> {
     Ok((folder, held))
 }
 
-/// 排進去，回傳代號。環境變數照目前這個行程的
-pub fn add(context: &Context, directory: &Path, command: &str, origin: Origin) -> Outcome<String> {
+/// 排進去，回傳代號。環境變數照目前這個行程的；`limit` 從輪到它起算
+pub fn add(
+    context: &Context,
+    directory: &Path,
+    command: &str,
+    origin: Origin,
+    limit: Option<Duration>,
+) -> Outcome<String> {
     let directory = fs::canonicalize(directory).map_err(|error| Problem::io(tr("open"), directory, &error))?;
-    let (folder, _held) = append(context, &Record { command: command.to_owned(), directory, origin, log: None })?;
+    let timeout_seconds = limit.map(|one| one.as_secs());
+    let record = Record { command: command.to_owned(), directory, origin, log: None, timeout_seconds };
+    let (folder, _held) = append(context, &record)?;
     let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let started = detach(&["heavy", "keep", &name, "--detach"]).and_then(|()| {
         let began = Instant::now();
@@ -206,6 +219,7 @@ impl<'run> Turn<'run> {
             directory: directory.to_path_buf(),
             origin,
             log: Some(log.to_path_buf()),
+            timeout_seconds: None,
         };
         let (folder, _held) = append(context, &record)?;
         Self::attend(context, folder)
@@ -293,7 +307,8 @@ pub fn keep(context: &Context, name: &str, detached: bool) -> Outcome {
     let entry = read(&turn.folder).ok_or_else(|| missing(&turn.code()))?;
     let mut command = Command::new("/bin/sh");
     command.args(["-c", &entry.command]).current_dir(&entry.directory).env(TURN_ENV, &entry.code);
-    let end = runner::ended(runner::run(command, &log, None, &[&stop]), &log);
+    let limit = entry.limit.map(Duration::from_secs);
+    let end = runner::ended(runner::run(command, &log, limit, &[&stop]), &log);
     turn.finish(end)
 }
 
