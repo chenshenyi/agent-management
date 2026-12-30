@@ -6,6 +6,7 @@ pub mod comments;
 mod draw;
 pub mod edit;
 mod find;
+mod hunks;
 pub mod picture;
 mod preview;
 mod source;
@@ -34,8 +35,9 @@ use crate::actions::inspect;
 use crate::actions::session::open;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
-use am_core::trf;
+use am_core::{trf, trn};
 use am_diff::{Kind, Line};
+use am_explorer::git::history::Info;
 
 /// 視窗寬度停多久才重排
 const RESIZE_SETTLE: Duration = Duration::from_millis(80);
@@ -66,6 +68,8 @@ pub struct Content {
     /// 讀之前表格檔案的樣子；不是表格就沒有
     stamp: Option<table::Stamp>,
     blame: blame::Found,
+    /// 工作目錄的 diff 每一段的原文：按「暫存這一段」時拿來確認檔案沒有再改過
+    hunks: Vec<Vec<u8>>,
 }
 
 impl Default for Content {
@@ -84,6 +88,7 @@ impl Default for Content {
             sheet: table::Editing::default(),
             stamp: None,
             blame: blame::Found::default(),
+            hunks: Vec::new(),
         }
     }
 }
@@ -114,11 +119,48 @@ pub fn set_single(gui: &Gui, on: bool) {
     render(gui);
 }
 
+/// 兩端比較改了多少
+fn summary((count, added, removed): (usize, u32, u32)) -> SharedString {
+    trn!(count = count, "{count} file, +{added} −{removed}" | "{count} files, +{added} −{removed}", added, removed)
+        .into()
+}
+
+/// 看 commit 時的代號、作者、時間、訊息。`compared` 是兩端比較的合成 commit：這幾樣都不是真的，只寫兩端的名稱
+fn show_info(inspector: &Inspector<'_>, info: Option<&Info>, compared: bool, viewing: Option<&Source>) {
+    inspector.set_view_commit(info.is_some() && !compared);
+    let Some(info) = info else {
+        return;
+    };
+    let subject = info.message.lines().next().unwrap_or("commit");
+    if compared {
+        inspector.set_view_title(subject.into());
+        inspector.set_view_path(SharedString::new());
+        return;
+    }
+    // MR 的那個 commit 是本機合成的：寫 MR 的號碼與它真正的 head，不寫只有這台電腦有的 hash
+    let version = viewing.and_then(Source::version);
+    let hash = version.map_or(&info.hash, |one| &one.head);
+    let short = hash.get(..8).unwrap_or(hash);
+    inspector
+        .set_view_short(version.map_or_else(|| short.to_owned(), |one| format!("{} {short}", one.reference())).into());
+    inspector.set_view_hash(hash.as_str().into());
+    inspector.set_view_author(if version.is_some() {
+        info.author.as_str().into()
+    } else {
+        format!("{} <{}>", info.author, info.email).into()
+    });
+    inspector.set_view_date(info.date.as_str().into());
+    inspector.set_view_message(info.message.as_str().into());
+    if matches!(viewing, Some(Source::Commit { .. })) {
+        inspector.set_view_title(subject.into());
+    }
+}
+
 /// 內容讀好了：放上畫面；看 commit 時一併填作者、時間、訊息。`fresh` 是剛打開，要捲到指定的行；
 /// 重讀時捲動位置與收合的檔案照舊
 fn show_loaded(
     gui: &Gui,
-    Loaded { lines, colors, info, picture, task, preview, table, stamp, problem }: Loaded,
+    Loaded { lines, colors, info, picture, task, preview, table, stamp, problem, hunks, compared }: Loaded,
     fresh: bool,
 ) {
     if let Some(shown) = task {
@@ -141,32 +183,13 @@ fn show_loaded(
         state.view.preview = preview;
         state.view.table = table;
         state.view.stamp = stamp;
+        state.view.hunks = hunks;
     }
     if fresh && single(gui) {
         collapse_to(gui, None);
     }
     with_window(gui, |_, inspector| {
-        inspector.set_view_commit(info.is_some());
-        if let Some(info) = &info {
-            // MR 的那個 commit 是本機合成的：寫 MR 的號碼與它真正的 head，不寫只有這台電腦有的 hash
-            let version = viewing.as_ref().and_then(Source::version);
-            let hash = version.map_or(&info.hash, |one| &one.head);
-            let short = hash.get(..8).unwrap_or(hash);
-            inspector.set_view_short(
-                version.map_or_else(|| short.to_owned(), |one| format!("{} {short}", one.reference())).into(),
-            );
-            inspector.set_view_hash(hash.as_str().into());
-            inspector.set_view_author(if version.is_some() {
-                info.author.as_str().into()
-            } else {
-                format!("{} <{}>", info.author, info.email).into()
-            });
-            inspector.set_view_date(info.date.as_str().into());
-            inspector.set_view_message(info.message.as_str().into());
-            if matches!(viewing, Some(Source::Commit { .. })) {
-                inspector.set_view_title(info.message.lines().next().unwrap_or("commit").into());
-            }
-        }
+        show_info(inspector, info.as_ref(), compared.is_some(), viewing.as_ref());
         if picture.is_none() {
             picture::clear(inspector);
         }
@@ -174,7 +197,10 @@ fn show_loaded(
         if fresh && previewed && long {
             inspector.set_view_source(true);
         }
-        let note = picture.map(|one| picture::show(inspector, one)).or_else(|| problem.map(Into::into));
+        let note = picture
+            .map(|one| picture::show(inspector, one))
+            .or_else(|| problem.map(Into::into))
+            .or_else(|| compared.map(summary));
         inspector
             .set_view_note(note.unwrap_or_else(|| if empty { tr("No content").into() } else { SharedString::new() }));
     });
@@ -257,7 +283,9 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         state.view.request = table::Request::default();
         state.view.sheet = table::Editing::default();
         state.view.stamp = None;
+        state.view.hunks.clear();
     }
+    hunks::opened(gui, &source);
     table::show(gui, false, true);
     blame::forget(gui);
     with_window(gui, |window, inspector| {
@@ -328,6 +356,7 @@ fn open_external(gui: &Gui) {
 
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     blame::bind(window, gui);
+    hunks::bind(window, gui);
     edit::bind(window, gui);
     comments::bind(window, gui);
     task::bind(window, gui);

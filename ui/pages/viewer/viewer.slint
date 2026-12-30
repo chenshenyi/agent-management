@@ -1,8 +1,8 @@
 import { ListView, ScrollView } from "std-widgets.slint";
 import { Inspector } from "../inspector/state.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, Icon, IconButton } from "../../controls/button.slint";
-import { Caption, Heading, SelectableText } from "../../controls/field.slint";
+import { Icon } from "../../controls/button.slint";
+import { Caption, SelectableText } from "../../controls/field.slint";
 import { Quote, QuoteBubble } from "../../controls/quote.slint";
 import { PictureView } from "picture.slint";
 import { PreviewPage } from "preview.slint";
@@ -12,7 +12,10 @@ import { CommentCard, CommentPanel, Comments } from "comments.slint";
 import { Features } from "../features.slint";
 import { BlameCell } from "blame.slint";
 import { Thread, ThreadPage } from "thread.slint";
-import { Editor, EditorButtons, EditorPage } from "editor.slint";
+import { Editor, EditorPage } from "editor.slint";
+import { CopyChip, CopyIcon } from "header/copy.slint";
+import { HunkButton, Hunks } from "hunks.slint";
+import { ViewerHeader } from "header/toolbar.slint";
 
 component Code inherits Text {
     color: Theme.text;
@@ -49,65 +52,6 @@ component CodeText inherits TextInput {
     vertical-alignment: center;
     selection-background-color: Theme.text-selection;
     selection-foreground-color: Theme.text;
-}
-
-// 拷貝圖示：滑過去變色，拷貝之後換成打勾一下（滑鼠游標不變）
-component CopyIcon inherits Rectangle {
-    in property <bool> hot;
-    in-out property <bool> copied;
-    width: 16px;
-    height: 16px;
-    Timer {
-        interval: 1200ms;
-        running: root.copied;
-        triggered => {
-            root.copied = false;
-        }
-    }
-    Icon {
-        icon: root.copied ? @image-url("../../icons/check.svg") : @image-url("../../icons/copy.svg");
-        tint: root.copied ? Theme.git-added : root.hot ? Theme.accent : Theme.tertiary;
-        size: 13px;
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-    }
-}
-
-// 資訊標籤：太長就截掉，滑過去看完整內容，點一下拷貝
-component CopyChip inherits Rectangle {
-    in property <string> text;
-    in property <string> full;
-    callback copy();
-    height: 24px;
-    border-radius: Theme.radius;
-    background: touch.has-hover ? Theme.hover : Theme.control.with-alpha(0.5);
-    horizontal-stretch: 0;
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 8px;
-        spacing: 6px;
-        Text {
-            text: root.text;
-            color: Theme.text;
-            font-size: Theme.font-small;
-            vertical-alignment: center;
-            overflow: elide;
-            max-width: 280px;
-        }
-        icon := CopyIcon {
-            hot: touch.has-hover;
-            y: (parent.height - self.height) / 2;
-        }
-    }
-    touch := TouchArea {
-        clicked => {
-            icon.copied = true;
-            root.copy();
-        }
-    }
-    Tooltip {
-        text: @markdown("\{root.full}");
-    }
 }
 
 export component ViewerPage inherits VerticalLayout {
@@ -149,106 +93,10 @@ export component ViewerPage inherits VerticalLayout {
         }
     }
 
-    HorizontalLayout {
-        spacing: 8px;
-        // 標題：不截斷，太長就換行；右邊的圖示拷貝完整路徑（或 commit 的 hash）
-        HorizontalLayout {
-            horizontal-stretch: 1;
-            spacing: 6px;
-            Heading {
-                text: Inspector.view-title;
-                horizontal-stretch: 1;
-                vertical-alignment: center;
-            }
-            Rectangle {
-                width: 22px;
-                height: 22px;
-                y: (parent.height - self.height) / 2;
-                title-copy := CopyIcon {
-                    hot: title-touch.has-hover;
-                    x: 3px;
-                    y: 3px;
-                }
-                title-touch := TouchArea {
-                    property <string> hint: @tr("Copy {}", Inspector.view-path);
-                    clicked => {
-                        title-copy.copied = true;
-                        Inspector.copy-text(Inspector.view-path);
-                    }
-                    Tooltip {
-                        text: @markdown("\{title-touch.hint}");
-                    }
-                }
-            }
-        }
-        if root.editing: EditorButtons { }
-        if Editor.available && Features.text-edit && !root.editing: ActionButton {
-            text: @tr("Edit");
-            clicked => { Editor.start(); }
-        }
-        if Inspector.view-vector && !root.editing: ActionButton {
-            text: Inspector.view-source ? @tr("Show image") : @tr("Show source");
-            clicked => {
-                Inspector.view-source = !Inspector.view-source;
-            }
-        }
-        if Inspector.view-preview && Features.markdown-preview && !root.editing: ActionButton {
-            text: Inspector.view-source ? @tr("Show preview") : @tr("Show source");
-            clicked => {
-                Inspector.view-source = !Inspector.view-source;
-            }
-        }
-        if Sheet.kind == 1 && Sheet.has-source && Features.csv && !root.editing: ActionButton {
-            text: Inspector.view-source ? @tr("Show table") : @tr("Show source");
-            clicked => {
-                Inspector.view-source = !Inspector.view-source;
-            }
-        }
-        if !root.drawn: IconButton {
-            icon: @image-url("../../icons/wrap.svg");
-            label: Inspector.wrap-lines ? @tr("Long lines wrap (click to scroll sideways instead)") : @tr("Scrolling sideways (click to wrap long lines instead)");
-            checked: Inspector.wrap-lines;
-            y: (parent.height - self.height) / 2;
-            clicked => {
-                Inspector.wrap-lines = !Inspector.wrap-lines;
-                Inspector.layout-changed();
-            }
-        }
-        if root.blamable: IconButton {
-            icon: @image-url("../../icons/eye.svg");
-            label: Inspector.view-blame ? @tr("Line blame shown (click to hide)") : @tr("Show who last changed each line");
-            checked: Inspector.view-blame;
-            y: (parent.height - self.height) / 2;
-            clicked => {
-                Inspector.toggle-blame();
-            }
-        }
-        if Inspector.view-files > 1 && Inspector.view-diff: IconButton {
-            icon: @image-url("../../icons/file.svg");
-            label: Inspector.view-single ? @tr("One file at a time (click to show all files in a row)") : @tr("All files in a row (click to show one at a time)");
-            checked: Inspector.view-single;
-            y: (parent.height - self.height) / 2;
-            clicked => {
-                Inspector.view-single = !Inspector.view-single;
-                Inspector.single-changed();
-            }
-        }
-        if Inspector.view-openable: IconButton {
-            icon: @image-url("../../icons/external.svg");
-            label: @tr("Open in app");
-            y: (parent.height - self.height) / 2;
-            clicked => {
-                Inspector.open-external();
-            }
-        }
-        IconButton {
-            icon: @image-url("../../icons/close.svg");
-            label: @tr("Close");
-            y: (parent.height - self.height) / 2;
-            clicked => {
-                Inspector.close-view();
-            }
-        }
+    ViewerHeader {
+        editing: root.editing;
+        drawn: root.drawn;
+        blamable: root.blamable;
     }
     if Inspector.view-commit: HorizontalLayout {
         spacing: 6px;
@@ -339,8 +187,10 @@ export component ViewerPage inherits VerticalLayout {
                 Quote.cursor = 0;
             }
             content-width: Inspector.wrap-lines ? self.visible-width : max(self.visible-width, Inspector.view-columns * self.cell + self.gutter + 10px);
-            for line[index] in Inspector.view-lines: Rectangle {
-                height: line.kind == 5 ? 10px : list.line-height;
+            for line[index] in Inspector.view-lines: row := Rectangle {
+                // 這一列是不是一段改動的標頭、要放暫存鈕
+                property <bool> stageable: Hunks.on && line.kind == 3 && line.path != "";
+                height: line.kind == 5 ? 10px : self.stageable ? 24px : list.line-height;
                 width: list.content-width;
                 if line.kind < 5: Rectangle {
                     border-top-left-radius: Math.mod(line.edge, 2) >= 1 ? 8px : 0px;
@@ -461,6 +311,11 @@ export component ViewerPage inherits VerticalLayout {
                         root.marked-x = x;
                         root.marked-y = y;
                     }
+                }
+                // 貼著看得到的右緣：往旁邊捲時不跟著跑掉
+                if row.stageable: HunkButton {
+                    x: list.visible-width - list.content-x - self.width - 6px;
+                    number: line.path;
                 }
             }
         }

@@ -1,0 +1,87 @@
+// 檔案畫面最上面一行：標題，接著這個模式最常用的按鈕，其他收進「⋯」。
+// 「⋯」與關閉固定在最右邊，換模式時不移動
+
+import { Inspector } from "../../inspector/state.slint";
+import { Heading } from "../../../controls/field.slint";
+import { IconButton } from "../../../controls/button.slint";
+import { PopupMenu } from "../../../controls/popup/menu.slint";
+import { Sheet } from "../table/state.slint";
+import { Editor, EditorButtons } from "../editor.slint";
+import { Features } from "../../features.slint";
+
+export component ViewerHeader inherits HorizontalLayout {
+    in property <bool> editing;
+    // 現在畫的不是一行一行的內容
+    in property <bool> drawn;
+    in property <bool> blamable;
+    // 圖、預覽、表格與原始碼之間可以換
+    private property <bool> switchable: !root.editing && (Inspector.view-vector
+        || (Inspector.view-preview && Features.markdown-preview)
+        || (Sheet.kind == 1 && Sheet.has-source && Features.csv));
+    private property <bool> several: Inspector.view-files > 1 && Inspector.view-diff;
+    spacing: 4px;
+    // 不截斷，太長就換行
+    Heading {
+        text: Inspector.view-title;
+        horizontal-stretch: 1;
+        min-width: 80px;
+        vertical-alignment: center;
+    }
+    if root.editing: EditorButtons { }
+    if Editor.available && Features.text-edit && !root.editing: IconButton {
+        icon: @image-url("../../../icons/pencil.svg");
+        label: @tr("Edit");
+        y: (parent.height - self.height) / 2;
+        clicked => { Editor.start(); }
+    }
+    if root.switchable: IconButton {
+        icon: @image-url("../../../icons/files/code.svg");
+        label: @tr("Show source");
+        checked: Inspector.view-source;
+        y: (parent.height - self.height) / 2;
+        clicked => { Inspector.view-source = !Inspector.view-source; }
+    }
+    Rectangle {
+        width: more.width;
+        more := IconButton {
+            icon: @image-url("../../../icons/more.svg");
+            label: @tr("More");
+            // 收在裡面、會改變看到什麼的開著時亮著
+            checked: (root.blamable && Inspector.view-blame) || (root.several && Inspector.view-single);
+            y: (parent.height - self.height) / 2;
+            clicked => { menu.open-under(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
+        }
+        menu := PopupMenu {
+            entries: [
+                // commit 的 hash 在下面的標籤上拷貝
+                { id: "copy", title: @tr("Copy path"), hidden: Inspector.view-path == "" || Inspector.view-commit },
+                { id: "open", title: @tr("Open in app"), hidden: !Inspector.view-openable },
+                { separator: true },
+                { id: "wrap", title: @tr("Wrap long lines"), checkable: true, checked: Inspector.wrap-lines, hidden: root.drawn },
+                { id: "blame", title: @tr("Show who last changed each line"), checkable: true, checked: Inspector.view-blame, hidden: !root.blamable },
+                { id: "single", title: @tr("One file at a time"), checkable: true, checked: Inspector.view-single, hidden: !root.several },
+            ];
+            chosen(id) => {
+                if id == "copy" {
+                    Inspector.copy-text(Inspector.view-path);
+                } else if id == "open" {
+                    Inspector.open-external();
+                } else if id == "wrap" {
+                    Inspector.wrap-lines = !Inspector.wrap-lines;
+                    Inspector.layout-changed();
+                } else if id == "blame" {
+                    Inspector.toggle-blame();
+                } else if id == "single" {
+                    Inspector.view-single = !Inspector.view-single;
+                    Inspector.single-changed();
+                }
+            }
+        }
+    }
+    IconButton {
+        icon: @image-url("../../../icons/close.svg");
+        label: @tr("Close");
+        y: (parent.height - self.height) / 2;
+        clicked => { Inspector.close-view(); }
+    }
+}

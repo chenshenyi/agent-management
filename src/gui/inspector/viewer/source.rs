@@ -15,6 +15,8 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_diff::Line;
 use am_explorer::git::history::Info;
+use am_git::branches::compare;
+use am_git::changes::hunks;
 use am_plugin::thread::Thread;
 
 /// 比這大的檔案不在畫面上讀
@@ -75,6 +77,10 @@ pub(super) struct Loaded {
     pub stamp: Option<table::Stamp>,
     /// 沒辦法照平常的樣子顯示的原因
     pub problem: Option<String>,
+    /// 工作目錄的 diff：每一段的原文
+    pub hunks: Vec<Vec<u8>>,
+    /// 兩端比較的合成 commit：幾個檔案、增加與刪除幾行
+    pub compared: Option<(usize, u32, u32)>,
 }
 
 pub(super) fn read(
@@ -110,11 +116,12 @@ pub(super) fn read(
         Some((am_table::Kind::Csv, Err(problem))) => (None, Some(problem.to_string())),
         None => (None, None),
     };
-    let (lines, info) = match content(source, target) {
+    let (lines, info, hunks) = match content(source, target) {
         // 表格讀得比原始碼長：原始碼太大時只給表格
-        Err(_) if table.is_some() => (Vec::new(), None),
+        Err(_) if table.is_some() => (Vec::new(), None, Vec::new()),
         read => read?,
     };
+    let compared = info.as_ref().and_then(|one| compared(one, target));
     let path = match source {
         Source::File(file) => file.to_string_lossy().into_owned(),
         Source::Diff { path, .. } | Source::CommitFile { path, .. } => path.clone(),
@@ -133,10 +140,24 @@ pub(super) fn read(
         | Source::Task { .. }
         | Source::Thread(_) => None,
     };
-    Ok(Loaded { lines, colors, info, picture, task: None, preview, table, stamp, problem })
+    Ok(Loaded { lines, colors, info, picture, task: None, preview, table, stamp, problem, hunks, compared })
 }
 
-fn content(source: &Source, target: Option<&Target>) -> Outcome<(Vec<Line>, Option<Info>)> {
+/// 打開的是「兩端比較」的合成 commit（由寫它的那一方記在訊息裡）時，它改了多少
+fn compared(info: &Info, target: Option<&Target>) -> Option<(usize, u32, u32)> {
+    let top = target?.top.as_ref()?;
+    info.message.trim_end().ends_with(compare::MARK).then_some(())?;
+    let counts = compare::counts(top, &info.hash).ok()?;
+    let totals = counts
+        .values()
+        .flatten()
+        .fold((0_u32, 0_u32), |sum, one| (sum.0.saturating_add(one.0), sum.1.saturating_add(one.1)));
+    Some((counts.len(), totals.0, totals.1))
+}
+
+type Content = (Vec<Line>, Option<Info>, Vec<Vec<u8>>);
+
+fn content(source: &Source, target: Option<&Target>) -> Outcome<Content> {
     match source {
         Source::File(file) => {
             let size = fs::metadata(file).map_err(|error| Problem::io(tr("read"), file, &error))?.len();
@@ -144,21 +165,24 @@ fn content(source: &Source, target: Option<&Target>) -> Outcome<(Vec<Line>, Opti
                 return Err(Problem::Refused(tr("The file is too large; open it in an app").to_owned()));
             }
             let bytes = fs::read(file).map_err(|error| Problem::io(tr("read"), file, &error))?;
-            Ok((am_diff::contents(&bytes), None))
+            Ok((am_diff::contents(&bytes), None, Vec::new()))
         }
         Source::Diff { path, staged } => {
             let target = target.ok_or_else(|| Problem::Refused(tr("No folder selected").to_owned()))?;
-            Ok((inspect::diff(target, path, *staged)?, None))
+            // 畫面上的行與切段用同一份輸出
+            let bytes = inspect::diff_bytes(target, path, *staged)?;
+            let found = hunks::split(&bytes).map_or_else(Vec::new, |one| one.hunks);
+            Ok((am_diff::parse(&String::from_utf8_lossy(&bytes)), None, found))
         }
         Source::Commit { hash, .. } => {
             let target = target.ok_or_else(|| Problem::Refused(tr("No folder selected").to_owned()))?;
-            Ok((inspect::commit_patch(target, hash)?, Some(inspect::commit_info(target, hash)?)))
+            Ok((inspect::commit_patch(target, hash)?, Some(inspect::commit_info(target, hash)?), Vec::new()))
         }
         // 另外讀（`read`），或內容已經在手上
-        Source::Task { .. } | Source::Thread(_) => Ok((Vec::new(), None)),
+        Source::Task { .. } | Source::Thread(_) => Ok((Vec::new(), None, Vec::new())),
         Source::CommitFile { hash, path, .. } => {
             let target = target.ok_or_else(|| Problem::Refused(tr("No folder selected").to_owned()))?;
-            Ok((inspect::show_file(target, hash, path)?, Some(inspect::commit_info(target, hash)?)))
+            Ok((inspect::show_file(target, hash, path)?, Some(inspect::commit_info(target, hash)?), Vec::new()))
         }
     }
 }

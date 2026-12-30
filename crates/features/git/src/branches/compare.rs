@@ -12,6 +12,9 @@ use crate::{git, snapshot};
 /// 一個檔案的增減行數；二進位檔是 `None`
 pub type Counts = BTreeMap<String, Option<(u32, u32)>>;
 
+/// 合成的 commit 在訊息最後寫的記號：檢視端照它不畫代號、作者、時間與訊息框
+pub const MARK: &str = "Agent-Management: comparison";
+
 /// 把 `base...head` 的改動寫成一個沒有 ref 指著的 commit（父節點是分岔點、內容是 `head`），
 /// 讓一般的 commit 檢視直接用。同樣的兩端與訊息永遠是同一個 hash
 ///
@@ -23,7 +26,7 @@ pub fn change(top: &Path, base: &str, head: &str, message: &str) -> Outcome<Stri
         .map_err(|_no_base| Problem::Refused(tr("The two branches have no commit in common").to_owned()))?;
     let seconds = git(top, &["show", "--no-show-signature", "--no-patch", "--format=%ct", head])?;
     let seconds = seconds.parse().unwrap_or_default();
-    snapshot::synthesize(top, &fork, &format!("{head}^{{tree}}"), seconds, message)
+    snapshot::synthesize(top, &fork, &format!("{head}^{{tree}}"), seconds, &format!("{message}\n\n{MARK}"))
 }
 
 /// `merge-tree --name-only -z` 的輸出：第一段是合併出來的 tree，之後是衝突的檔案

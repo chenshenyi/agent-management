@@ -4,10 +4,24 @@ import { CodeEditor, Editor, EditorLine, FindBar } from "code.slint";
 
 export { Editor, EditorLine }
 
+// 存檔只在改過時出現、放最左邊；結束與找字的位置不動，寬度也不隨狀態變
 export component EditorButtons inherits HorizontalLayout {
     property <bool> changed-text: Editor.text != Editor.original;
-    spacing: 8px;
+    spacing: 4px;
     horizontal-stretch: 0;
+    if root.changed-text: ActionButton {
+        text: @tr("Save");
+        kind: ButtonStyle.primary;
+        compact: true;
+        y: (parent.height - self.height) / 2;
+        clicked => { Editor.save(false); }
+    }
+    IconButton {
+        icon: root.changed-text ? @image-url("../../icons/undo.svg") : @image-url("../../icons/check.svg");
+        label: root.changed-text ? @tr("Discard changes") : @tr("Done");
+        y: (parent.height - self.height) / 2;
+        clicked => { Editor.discard(); }
+    }
     IconButton {
         icon: @image-url("../../icons/search.svg");
         label: @tr("Find in this file (Cmd+F)");
@@ -20,15 +34,6 @@ export component EditorButtons inherits HorizontalLayout {
                 Editor.look();
             }
         }
-    }
-    ActionButton {
-        text: root.changed-text ? @tr("Discard changes") : @tr("Done");
-        clicked => { Editor.discard(); }
-    }
-    if root.changed-text: ActionButton {
-        text: @tr("Save");
-        kind: ButtonStyle.primary;
-        clicked => { Editor.save(false); }
     }
 }
 

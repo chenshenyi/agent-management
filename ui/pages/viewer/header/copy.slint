@@ -1,0 +1,62 @@
+// 「拷貝」的圖示與資訊標籤：commit 檢視用
+import { Theme } from "../../../theme.slint";
+import { Icon } from "../../../controls/button.slint";
+
+// 拷貝圖示：滑過去變色，拷貝之後換成打勾一下（滑鼠游標不變）
+export component CopyIcon inherits Rectangle {
+    in property <bool> hot;
+    in-out property <bool> copied;
+    width: 16px;
+    height: 16px;
+    Timer {
+        interval: 1200ms;
+        running: root.copied;
+        triggered => {
+            root.copied = false;
+        }
+    }
+    Icon {
+        icon: root.copied ? @image-url("../../../icons/check.svg") : @image-url("../../../icons/copy.svg");
+        tint: root.copied ? Theme.git-added : root.hot ? Theme.accent : Theme.tertiary;
+        size: 13px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+}
+
+// 資訊標籤：太長就截掉，滑過去看完整內容，點一下拷貝
+export component CopyChip inherits Rectangle {
+    in property <string> text;
+    in property <string> full;
+    callback copy();
+    height: 24px;
+    border-radius: Theme.radius;
+    background: touch.has-hover ? Theme.hover : Theme.control.with-alpha(0.5);
+    horizontal-stretch: 0;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 6px;
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: 280px;
+        }
+        icon := CopyIcon {
+            hot: touch.has-hover;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    touch := TouchArea {
+        clicked => {
+            icon.copied = true;
+            root.copy();
+        }
+    }
+    Tooltip {
+        text: @markdown("\{root.full}");
+    }
+}

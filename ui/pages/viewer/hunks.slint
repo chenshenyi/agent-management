@@ -1,0 +1,35 @@
+// 工作目錄的 diff 每一段改動標頭右邊的「暫存這一段」；由 src/gui/inspector/viewer/hunks.rs 接
+import { Theme } from "../../theme.slint";
+
+export global Hunks {
+    // 看的是工作目錄的 diff
+    in property <bool> on;
+    // 看的是已暫存的那一份：做的是取消暫存
+    in property <bool> staged;
+    // 第幾段（從 1 起）
+    callback apply(string);
+}
+
+export component HunkButton inherits Rectangle {
+    in property <string> number;
+    private property <string> text: Hunks.staged ? @tr("Unstage this hunk") : @tr("Stage this hunk");
+    height: 24px;
+    width: words.preferred-width + 20px;
+    border-radius: Theme.radius-small;
+    background: touch.has-hover ? Theme.button-hover : Theme.button;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { Hunks.apply(root.number); }
+    words := Text {
+        x: 10px;
+        height: parent.height;
+        text: root.text;
+        color: Theme.button-text;
+        font-size: Theme.font-small;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Hunks.apply(root.number); }
+    }
+}
