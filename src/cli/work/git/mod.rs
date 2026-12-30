@@ -54,12 +54,18 @@ pub enum Git {
     /// Stage; everything when no path is given
     Stage {
         paths: Vec<String>,
+        /// Only this hunk of one file, numbered from 1 as in `git diff`; repeat for more
+        #[arg(long = "hunk")]
+        hunks: Vec<usize>,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
     /// Unstage; everything when no path is given
     Unstage {
         paths: Vec<String>,
+        /// Only this hunk of one file, numbered from 1 as in `git diff --staged`; repeat for more
+        #[arg(long = "hunk")]
+        hunks: Vec<usize>,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -199,9 +205,19 @@ fn print_diff(output: Output, found: &[Line]) {
         Kind::File => "▸ ",
     };
     let lines: Vec<String> = found.iter().map(|line| format!("{}{}", marker(line.kind), line.text)).collect();
+    // 第幾段改動（`git stage --hunk` 用的）；段落之前的說明是 null
+    let mut hunk = None;
     let value: Vec<Value> = found
         .iter()
-        .map(|line| json!({ "old": line.old, "new": line.new, "kind": marker(line.kind).trim(), "text": line.text }))
+        .map(|line| {
+            match line.kind {
+                Kind::File => hunk = None,
+                Kind::Note if line.text.starts_with("@@ ") => hunk = Some(hunk.unwrap_or(0_usize).saturating_add(1)),
+                Kind::Added | Kind::Removed | Kind::Context | Kind::Note => {}
+            }
+            let kind = marker(line.kind).trim();
+            json!({ "old": line.old, "new": line.new, "kind": kind, "text": line.text, "hunk": hunk })
+        })
         .collect();
     output.emit(&Value::Array(value), &lines);
 }
@@ -287,8 +303,8 @@ pub fn run(context: &Context, output: Output, action: Git) -> Outcome {
     match action {
         Git::Status { dir } => status(output, &inspect::status(&target(dir)?)?),
         Git::Diff { path, staged, dir } => print_diff(output, &inspect::diff(&target(dir)?, &path, staged)?),
-        Git::Stage { paths, dir } => inspect::stage(&target(dir)?, &paths)?,
-        Git::Unstage { paths, dir } => inspect::unstage(&target(dir)?, &paths)?,
+        Git::Stage { paths, hunks, dir } => local::stage(&target(dir)?, &paths, false, &hunks)?,
+        Git::Unstage { paths, hunks, dir } => local::stage(&target(dir)?, &paths, true, &hunks)?,
         Git::Commit { message, amend, dir } => {
             let here = target(dir)?;
             let printed = if amend { repository::amend(&here, &message)? } else { inspect::commit(&here, &message)? };

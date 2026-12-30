@@ -5,6 +5,7 @@ pub mod clean;
 pub mod compare;
 pub mod device;
 pub mod discard;
+pub mod hunks;
 pub mod marks;
 pub mod prepare;
 pub mod repository;

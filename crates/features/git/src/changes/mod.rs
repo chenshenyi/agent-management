@@ -2,6 +2,8 @@
 //!
 //! 讀取一律帶 `--no-optional-locks`：畫面定時重讀狀態時不順手改 index，才不會跟 agent 的 git 指令搶 `index.lock`。
 
+pub mod hunks;
+
 use std::io::ErrorKind;
 use std::path::Path;
 use std::process::Output;
@@ -64,18 +66,24 @@ pub fn ignored(top: &Path, files: &[String]) -> Vec<String> {
     String::from_utf8_lossy(&output.stdout).split('\0').filter(|one| !one.is_empty()).map(str::to_owned).collect()
 }
 
-/// 已暫存（`staged`）或未暫存的 diff
+/// 已暫存（`staged`）或未暫存的 diff。切段與暫存靠這份輸出的行號，影響它的使用者設定一律固定
 ///
 /// # Errors
 ///
 /// git 執行不了或回報失敗。
-pub fn diff(top: &Path, files: &[String], staged: bool) -> Outcome<String> {
-    let mut args = vec!["diff", "--no-color", "--no-ext-diff", "-M"];
+pub fn diff(top: &Path, files: &[String], staged: bool) -> Outcome<Vec<u8>> {
+    let mut args = vec!["-c", "diff.suppressBlankEmpty=false", "diff", "--no-color", "--no-ext-diff"];
+    args.extend(["--no-textconv", "--submodule=short", "-M", "-U3", "--inter-hunk-context=0"]);
+    args.extend(PREFIXES);
     if staged {
         args.push("--cached");
     }
     args.push("--");
-    checked(&run(top, &args, files, None)?, "git diff ")
+    let output = run(top, &args, files, None)?;
+    if output.status.success() {
+        return Ok(output.stdout);
+    }
+    checked(&output, "git diff ").map(String::into_bytes)
 }
 
 /// 不管使用者的 git 設定（`diff.noprefix`、`diff.mnemonicPrefix`），檔名前面固定是 `a/`、`b/`
@@ -98,7 +106,7 @@ pub fn uncommitted(top: &Path) -> Outcome<String> {
 ///
 /// git 執行不了，或結束碼不是 0、1。
 pub fn diff_untracked(top: &Path, file: &str) -> Outcome<String> {
-    let args = ["diff", "--no-color", "--no-ext-diff", "--no-index", "--", "/dev/null"];
+    let args = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-index", "--", "/dev/null"];
     let output = run(top, &args, &[file.to_owned()], None)?;
     // `--no-index` 有差異時結束碼是 1
     match output.status.code() {

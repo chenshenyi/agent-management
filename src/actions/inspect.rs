@@ -109,16 +109,19 @@ fn with_original(changes: &[Change], path: &str) -> Vec<String> {
     originals.chain([path.to_owned()]).collect()
 }
 
-pub fn diff(target: &Target, path: &str, staged: bool) -> Outcome<Vec<am_diff::Line>> {
+/// git 的 diff 原文：畫面上的行與切段用同一份
+pub fn diff_bytes(target: &Target, path: &str, staged: bool) -> Outcome<Vec<u8>> {
     let top = target.repository()?;
     let found = status(target)?.changes;
     let untracked = found.iter().any(|change| change.path == path && change.unstaged == Some(Status::Untracked));
-    let text = if untracked && !staged {
-        worktree::diff_untracked(top, path)?
-    } else {
-        worktree::diff(top, &with_original(&found, path), staged)?
-    };
-    Ok(am_diff::parse(&text))
+    if untracked && !staged {
+        return Ok(worktree::diff_untracked(top, path)?.into_bytes());
+    }
+    worktree::diff(top, &with_original(&found, path), staged)
+}
+
+pub fn diff(target: &Target, path: &str, staged: bool) -> Outcome<Vec<am_diff::Line>> {
+    Ok(am_diff::parse(&String::from_utf8_lossy(&diff_bytes(target, path, staged)?)))
 }
 
 /// `paths` 相對 repo 根目錄；空的代表全部
@@ -290,7 +293,7 @@ pub fn message(context: &Context, target: &Target) -> Outcome<String> {
     if files.is_empty() {
         return Err(Problem::Refused(tr("No changes").to_owned()));
     }
-    let mut text = worktree::diff(top, &[], staged)?;
+    let mut text = String::from_utf8_lossy(&worktree::diff(top, &[], staged)?).into_owned();
     if !staged {
         for change in found.iter().filter(|change| change.unstaged == Some(Status::Untracked)) {
             text.push_str(&worktree::diff_untracked(top, &change.path)?);

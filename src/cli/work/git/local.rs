@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 use super::super::inspect::target;
 use super::{commit_line, say};
 use crate::actions::Context;
-use crate::actions::inspect::Target;
-use crate::actions::worktree::{discard, repository};
+use crate::actions::inspect::{self, Target};
+use crate::actions::worktree::{discard, hunks, repository};
 use crate::cli::output::Output;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -181,6 +181,17 @@ fn whole(target: &Target, hash: &str) -> Outcome<String> {
         (Some(one), None) => Ok(one.hash),
         _ => Err(gone()),
     }
+}
+
+/// 暫存或取消暫存：整個檔案，或一個檔案裡的幾段
+pub(super) fn stage(target: &Target, paths: &[String], unstage: bool, numbers: &[usize]) -> Outcome {
+    if numbers.is_empty() {
+        return if unstage { inspect::unstage(target, paths) } else { inspect::stage(target, paths) };
+    }
+    let [path] = paths else {
+        return Err(Problem::Refused(tr("--hunk needs exactly one file").to_owned()));
+    };
+    hunks::apply(target, path, unstage, numbers, None)
 }
 
 /// 跟視窗按下「捨棄」之前的確認同一份清單：先印出來，帶 `--yes` 才做
