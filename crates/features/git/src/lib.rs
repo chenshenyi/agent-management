@@ -11,6 +11,7 @@ pub mod rewrite;
 pub mod snapshot;
 pub mod stash;
 pub mod sync;
+pub mod trace;
 
 use std::collections::BTreeMap;
 use std::fs;

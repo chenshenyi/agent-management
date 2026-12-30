@@ -14,6 +14,18 @@ const CONTEXT: Plugin = plugin(
         "ui/dialogs/conversation/context.slint",
     ],
 );
+const COMMIT_TRACE: Plugin = plugin(
+    "commit-trace",
+    msg("Commit to conversation"),
+    msg("Show in which session and turn a commit was made, and open the conversation there"),
+    &[msg("Main area"), fixed("git"), fixed("claude")],
+    &[
+        "crates/features/git/src/trace.rs",
+        "src/actions/worktree/trace.rs",
+        "src/gui/inspector/viewer/trace.rs",
+        "ui/pages/viewer/trace.slint",
+    ],
+);
 const GOAL: Plugin = plugin(
     "goal",
     msg("Goals"),

@@ -222,6 +222,11 @@ pub enum Command {
     },
     /// 目前這一問多顯示一批更早的回覆
     Earlier,
+    /// 打開一段對話並停在第幾問（從 1 起）
+    Chat {
+        session: String,
+        turn: usize,
+    },
     /// 把文字接到目前 session 的輸入框後面
     Compose {
         text: String,
@@ -284,6 +289,7 @@ impl Command {
             Self::Usage => "usage",
             Self::Waiting => "attention",
             Self::Turn { .. } | Self::Earlier => "turns",
+            Self::Chat { .. } => "commit-trace",
             Self::Compose { .. } => "quote",
             Self::SearchView { .. } => "search",
             Self::ChangesView { .. } | Self::History { .. } | Self::Section { .. } | Self::Split { .. } => "git",

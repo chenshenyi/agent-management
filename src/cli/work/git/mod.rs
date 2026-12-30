@@ -14,10 +14,12 @@ use serde_json::{Value, json};
 
 use super::inspect::target;
 use crate::actions::inspect::{self, Overview, Target};
-use crate::actions::worktree::repository;
+use crate::actions::worktree::{repository, trace};
 use crate::actions::{Context, remote};
 use crate::cli::output::Output;
-use am_core::problem::Outcome;
+use crate::model::panel::{Command, Panel};
+use am_core::locale::tr;
+use am_core::problem::{Outcome, Problem};
 use am_core::time::ago;
 use am_core::trf;
 use am_diff::{Kind, Line};
@@ -137,6 +139,17 @@ pub enum Git {
         all: bool,
         #[arg(short = 'n', long, default_value_t = 50)]
         limit: usize,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// In which session and turn a commit was made (only commits linked while this app ran the session)
+    Trace {
+        /// A commit hash, branch or other revision
+        #[arg(default_value = "HEAD")]
+        commit: String,
+        /// Open that conversation at that turn in the window
+        #[arg(long)]
+        open: bool,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -295,6 +308,31 @@ fn print_commits(output: Output, found: &[Commit]) {
     output.emit(&Value::Array(value), &lines);
 }
 
+fn traced(context: &Context, output: Output, here: &Target, commit: &str, open: bool) -> Outcome {
+    let top = here.repository()?;
+    if am_git::commit_of(top, commit).is_none() {
+        return Err(Problem::Refused(trf!("There is no commit {commit}", commit)));
+    }
+    let Some(made) = trace::lookup(context, top, commit) else {
+        if open {
+            return Err(Problem::Refused(tr("No turn is recorded for this commit").to_owned()));
+        }
+        output.emit(&Value::Null, &[tr("No turn is recorded for this commit").to_owned()]);
+        return Ok(());
+    };
+    if open {
+        if made.title.is_none() {
+            return Err(Problem::Refused(tr("That session has been removed").to_owned()));
+        }
+        let wanted = Command::Chat { session: made.session.clone(), turn: made.turn };
+        Panel::new(&context.local.state()).send(&wanted)?;
+    }
+    let value = json!({ "session": made.session, "turn": made.turn, "title": made.title,
+                        "removed": made.title.is_none(), "rewritten": made.rewritten });
+    output.emit(&value, &[format!("{}  {}", made.label(), made.session)]);
+    Ok(())
+}
+
 fn say(output: Output, message: String) {
     output.emit(&json!({ "message": message }), &[message]);
 }
@@ -322,6 +360,7 @@ pub fn run(context: &Context, output: Output, action: Git) -> Outcome {
         Git::Revert { hash, dir } => say(output, repository::revert(&target(dir)?, &hash)?),
         Git::Log { all: true, limit, dir } => local::graph(output, &target(dir)?, limit)?,
         Git::Log { limit, dir, .. } => log(output, &target(dir)?, limit)?,
+        Git::Trace { commit, open, dir } => traced(context, output, &target(dir)?, &commit, open)?,
         Git::Blame { path, dir } => blame::lines(output, &target(dir)?, &path)?,
         Git::History { path, limit, dir } => blame::history(output, &target(dir)?, &path, limit)?,
         Git::Show { hash, file, dir } => show(output, &target(dir)?, &hash, file.as_deref())?,

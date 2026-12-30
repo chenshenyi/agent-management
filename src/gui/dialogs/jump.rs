@@ -292,6 +292,14 @@ fn go(gui: &Gui, goal: Goal) {
     }
 }
 
+/// 打開一段對話並停在第幾問（從 1 起）；session 已經移除就說一聲
+pub fn open_turn(gui: &Gui, id: &str, turn: usize) {
+    if gui.context.borrow().store.get(id).ok().flatten().is_none() {
+        return gui.say(tr("That session has been removed"));
+    }
+    open_chat(gui, id, turn.saturating_sub(1));
+}
+
 fn open_chat(gui: &Gui, id: &str, turn: usize) {
     events::show_main(gui);
     gui.turns.open_at(id, turn);

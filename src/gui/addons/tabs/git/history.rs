@@ -4,7 +4,7 @@ use super::manage::COMMIT;
 use super::rows::header;
 use super::{Git, SEPARATOR};
 use crate::actions::inspect::{self, Target};
-use crate::actions::worktree::repository;
+use crate::actions::worktree::{repository, trace};
 use crate::gui::addons::tabs::changes::listing::{Shape, list};
 use crate::gui::addons::tabs::status_tone;
 use am_core::locale::tr;
@@ -16,6 +16,8 @@ use am_plugin::{Action, Graph, GraphHalf, GraphLabel, GraphLine, TabRow};
 
 const ALL: &str = "history:all";
 const CURRENT: &str = "history:current";
+/// 「在哪一問做的」那一列的代號開頭
+pub(super) const TRACE: &str = "trace:";
 /// 一個 commit 上面最多幾個標籤：剛開的 worktree 常全停在同一個 commit
 const LABELS: usize = 4;
 
@@ -67,6 +69,16 @@ fn commit_row(git: &Git, hash: &str, subject: &str, meta: [&str; 3], revert: boo
     }
 }
 
+/// 展開的 commit 上面那一列：在哪一問的期間做的；點它打開那段對話
+fn traced(git: &Git, target: &Target, hash: &str) -> Option<TabRow> {
+    let made = trace::lookup(&git.context, target.top.as_deref()?, hash)?;
+    let label = made.label();
+    Some(match made.title {
+        Some(_) => TabRow { id: format!("{TRACE}{hash}"), text: label, depth: 1, ..TabRow::default() },
+        None => TabRow { depth: 1, ..TabRow::note(label) },
+    })
+}
+
 /// 展開的 commit 動到的檔案
 fn files(git: &Git, target: &Target, hash: &str) -> Outcome<Vec<TabRow>> {
     let files = inspect::commit_files(target, hash)?;
@@ -77,7 +89,9 @@ fn files(git: &Git, target: &Target, hash: &str) -> Outcome<Vec<TabRow>> {
         tone: status_tone(*status).to_owned(),
         ..TabRow::default()
     };
-    Ok(list(shape, hash, &files, file, |_| TabRow::default()))
+    let mut rows = list(shape, hash, &files, file, |_| TabRow::default());
+    rows.splice(0..0, traced(git, target, hash));
+    Ok(rows)
 }
 
 fn more() -> TabRow {

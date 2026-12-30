@@ -10,6 +10,8 @@ mod rows;
 #[cfg(test)]
 mod test;
 
+use crate::actions::worktree::trace;
+use crate::model::panel::{Command, Panel};
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
@@ -159,7 +161,20 @@ impl Git {
                 ..Show::default()
             }),
             ["b" | "s", ..] => manage::commit_of(target, item).map(|commit| Show { commit, ..Show::default() }),
+            _ if item.starts_with(history::TRACE) => {
+                self.open_turn(target, item.trim_start_matches(history::TRACE));
+                None
+            }
             _ => self.pick_commit(item),
+        }
+    }
+
+    /// 請視窗打開做這個 commit 時的那段對話
+    fn open_turn(&mut self, target: &Target, hash: &str) {
+        let made = target.top.as_deref().and_then(|top| trace::lookup(&self.context, top, hash));
+        if let Some(made) = made {
+            let panel = Panel::new(&self.context.local.state());
+            drop(panel.send(&Command::Chat { session: made.session, turn: made.turn }));
         }
     }
 

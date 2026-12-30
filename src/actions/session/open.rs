@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime};
 use jiff::Timestamp;
 
 use crate::actions::web::terminals;
+use crate::actions::worktree::trace;
 use crate::actions::{Context, config, executable, heavy};
 use crate::model::session::Mode;
 use crate::model::session::Session;
@@ -29,6 +30,8 @@ const WAIT_ATTEMPTS: u32 = 100;
 /// 停下來，等到真的結束、可以在這裡接著用為止：背景執行的停掉，開在終端機裡的結束那一邊。沒人在用時什麼都不做
 pub fn stop(context: &Context, session: &Session) -> Outcome {
     end(context, session)?;
+    // 背景那一輪跟著整組結束了，它做的 commit 由這裡結算
+    trace::settle(context, session)?;
     // 它排進佇列的指令不在它的行程群組裡，另外停
     heavy::stop_session(context, &session.id)
 }

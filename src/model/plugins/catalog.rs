@@ -35,7 +35,7 @@ include!("conversation.rs");
 pub const MOVED: [(&str, Msg); 3] =
     [("awake", msg("Keep awake")), ("system", msg("System performance")), ("tracking", msg("Ahead and behind"))];
 
-pub const PLUGINS: [Plugin; 55] = [
+pub const PLUGINS: [Plugin; 56] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -291,6 +291,7 @@ pub const PLUGINS: [Plugin; 55] = [
     SEARCH,
     GIT,
     BLAME,
+    COMMIT_TRACE,
     AI_COMMIT,
     SNAPSHOTS,
     TODO,

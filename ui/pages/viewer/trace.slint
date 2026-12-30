@@ -1,0 +1,46 @@
+// commit 資訊那一列的標籤：是在哪一問的期間做的，點了打開那段對話。session 已經移除的只有字
+
+import { Theme } from "../../theme.slint";
+
+export global CommitTrace {
+    // 沒記下是空的
+    in property <string> label;
+    in property <bool> openable;
+    callback open();
+}
+
+export component TraceChip inherits Rectangle {
+    height: 24px;
+    border-radius: Theme.radius;
+    background: touch.has-hover && CommitTrace.openable ? Theme.hover : Theme.control.with-alpha(0.5);
+    horizontal-stretch: 0;
+    accessible-role: button;
+    accessible-label: CommitTrace.label;
+    accessible-action-default => {
+        if (CommitTrace.openable) {
+            CommitTrace.open();
+        }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: CommitTrace.label;
+            color: CommitTrace.openable ? Theme.accent : Theme.secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: CommitTrace.openable ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            if (CommitTrace.openable) {
+                CommitTrace.open();
+            }
+        }
+    }
+    Tooltip {
+        text: @markdown("\{CommitTrace.label}");
+    }
+}

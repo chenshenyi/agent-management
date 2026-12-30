@@ -13,6 +13,7 @@ use jiff::Timestamp;
 use crate::actions::conversation::context::remember;
 use crate::actions::conversation::{modes, plan};
 use crate::actions::session::SESSION_ENV;
+use crate::actions::worktree::trace;
 use crate::actions::{Context, config, executable};
 use crate::model::session::Exit;
 use crate::model::session::Mode;
@@ -173,7 +174,12 @@ fn run_claude(context: &Context, session: &Session) -> Outcome<Finished> {
         .append(true)
         .open(&log_path)
         .map_err(|error| Problem::io(tr("open"), &log_path, &error))?;
-    let outcome = spawn_and_wait(context, session, &log).map(|code| {
+    trace::begin(context, session);
+    let ran = spawn_and_wait(context, session, &log);
+    if let Err(problem) = trace::settle(context, session) {
+        context.store.append_log(&session.id, &problem.to_string())?;
+    }
+    let outcome = ran.map(|code| {
         let output = context.store.state_directory(&session.id).join(OUTPUT);
         let raw = fs::read_to_string(&output).unwrap_or_default();
         let parsed = claude::parse_output(&raw);

@@ -10,6 +10,7 @@ pub mod marks;
 pub mod prepare;
 pub mod repository;
 pub mod restack;
+pub mod trace;
 
 use std::collections::BTreeSet;
 use std::fs;

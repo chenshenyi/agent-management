@@ -63,6 +63,8 @@ enum Load {
     Target,
     /// 開著的檔案每一行是誰改的
     Blame,
+    /// 開著的 commit 是在哪一問做的
+    Trace,
     /// 要改的檔案的全文
     Edit,
 }
@@ -78,7 +80,7 @@ pub struct State {
     edits: viewer::edit::State,
     /// 目前選的 session
     session: Option<String>,
-    generations: [u64; 7],
+    generations: [u64; 8],
     /// 剛選到，還在背景看它在哪個 repo（`target.top` 還不能用）
     resolving: bool,
     /// 等上面那件事時收結果：等定時工作的話，每次換選取都會慢上一拍
@@ -115,7 +117,7 @@ impl Default for State {
             comments: viewer::comments::State::default(),
             edits: viewer::edit::State::default(),
             session: None,
-            generations: [0; 7],
+            generations: [0; 8],
             resolving: false,
             delivery: Timer::default(),
             started: Instant::now(),
@@ -125,8 +127,8 @@ impl Default for State {
     }
 }
 
-const fn slot(generations: &mut [u64; 7], load: Load) -> &mut u64 {
-    let [view, past, hosts, devices, target, blame, edit] = generations;
+const fn slot(generations: &mut [u64; 8], load: Load) -> &mut u64 {
+    let [view, past, hosts, devices, target, blame, edit, trace] = generations;
     match load {
         Load::View => view,
         Load::Past => past,
@@ -135,6 +137,7 @@ const fn slot(generations: &mut [u64; 7], load: Load) -> &mut u64 {
         Load::Target => target,
         Load::Blame => blame,
         Load::Edit => edit,
+        Load::Trace => trace,
     }
 }
 

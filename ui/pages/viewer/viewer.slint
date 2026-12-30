@@ -1,4 +1,5 @@
 import { ListView, ScrollView } from "std-widgets.slint";
+import { CommitTrace, TraceChip } from "trace.slint";
 import { Inspector } from "../inspector/state.slint";
 import { Theme } from "../../theme.slint";
 import { Icon } from "../../controls/button.slint";
@@ -122,6 +123,7 @@ export component ViewerPage inherits VerticalLayout {
                 Inspector.copy-text(Inspector.view-date);
             }
         }
+        if CommitTrace.label != "": TraceChip { }
     }
     if Inspector.view-note != "" && !root.editing: Caption {
         text: Inspector.view-note;

@@ -12,7 +12,7 @@ use crate::actions::plugins::host;
 use crate::actions::remark::ai;
 use crate::actions::remote::review;
 use crate::actions::web::terminals;
-use crate::actions::worktree::blame;
+use crate::actions::worktree::{blame, trace};
 use am_forge::Forge;
 
 /// 要用到的 plugin；空的是核心命令，一直都能用
@@ -86,6 +86,7 @@ fn git_owners(action: &Git) -> Vec<&'static str> {
     match action {
         Git::Message { .. } => vec!["git", "ai-commit"],
         Git::Blame { .. } | Git::History { .. } => vec![blame::PLUGIN],
+        Git::Trace { .. } => vec![trace::PLUGIN],
         Git::Tracking { .. }
         | Git::Remote { .. }
         | Git::Status { .. }

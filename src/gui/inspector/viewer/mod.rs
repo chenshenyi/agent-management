@@ -13,6 +13,7 @@ mod source;
 pub mod table;
 pub mod task;
 pub mod thread;
+mod trace;
 
 use std::collections::BTreeSet;
 use std::mem;
@@ -207,6 +208,7 @@ fn show_loaded(
     render(gui);
     table::show(gui, tabled, fresh);
     blame::loaded(gui);
+    trace::update(gui);
     with_window(gui, |_, page| page.set_view_loaded(page.get_view_loaded().wrapping_add(i32::from(fresh))));
 }
 
@@ -288,6 +290,7 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
     hunks::opened(gui, &source);
     table::show(gui, false, true);
     blame::forget(gui);
+    trace::forget(gui);
     with_window(gui, |window, inspector| {
         inspector.set_view_title(title);
         inspector.set_view_path(whole);
@@ -357,6 +360,7 @@ fn open_external(gui: &Gui) {
 pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     blame::bind(window, gui);
     hunks::bind(window, gui);
+    trace::bind(window, gui);
     edit::bind(window, gui);
     comments::bind(window, gui);
     task::bind(window, gui);
