@@ -223,6 +223,16 @@
 `data` 底下的 `bookmarks.json`（版本 1），讀寫時持有 `state` 底下的 `bookmarks.lock`。每一筆：`id`（8 個字元的代號）、`title`、`address`（完整的 `http(s)://`）、`directory`（正規化後的資料夾路徑）。
 繼承在讀的時候算：一個資料夾用得到自己的，加上每一層父層資料夾的。
 
+## commits.json
+
+`data` 底下的 `commits.json`（版本 1），讀寫時持有 `state` 底下的 `commits.lock`。commit 連回做它時的那一問（見 [看改動](guide/review.md#commit-是在哪一問做的)）。
+`links` 每一筆：`commit`（完整 hash）、`patch`（`git patch-id --stable`，合併與空的 commit 沒有）、`authored`（作者時間，Unix 秒）、
+`session`（代號；`null` 是好幾個 session 都認它，分不出來）、`turn`（第幾問，從 1 起）、`at`（記下的時間）。不存訊息內容、路徑。
+最多 5000 筆，超過就丟最舊的。移除 session、worktree 不動它。版本不認得時不顯示任何連結。
+
+背景執行一輪前，session 的狀態資料夾寫 `trace.json`：`worktree`、`before`（HEAD reflog 裡已經有的 commit）、`started`；那一輪結束或被停止時結算並刪掉。
+結算時從 `run.json` 的工具呼叫找 git 指令印出的 hash，跟 reflog 新出現的比對。
+
 ## pages.json
 
 `data` 底下的 `pages.json`（版本 1），讀寫時持有 `state` 底下的 `pages.lock`。側欄上開著的網頁，先開的在前，每一筆：`id`（8 個字元的代號）、`title`（還沒載入過是空的）、

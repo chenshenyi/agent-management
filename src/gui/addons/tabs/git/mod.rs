@@ -170,7 +170,7 @@ impl Git {
     }
 
     /// 請視窗打開做這個 commit 時的那段對話
-    fn open_turn(&mut self, target: &Target, hash: &str) {
+    fn open_turn(&self, target: &Target, hash: &str) {
         let made = target.top.as_deref().and_then(|top| trace::lookup(&self.context, top, hash));
         if let Some(made) = made {
             let panel = Panel::new(&self.context.local.state());

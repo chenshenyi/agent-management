@@ -7,4 +7,5 @@ mod peers;
 mod refer;
 mod talk;
 mod tasks;
+mod trace;
 mod trust;

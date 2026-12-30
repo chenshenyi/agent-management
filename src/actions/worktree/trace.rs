@@ -127,11 +127,11 @@ pub fn begin(context: &Context, session: &Session) {
 
 /// 背景執行一輪結束（或被停掉）之後；沒有 [`begin`] 過的什麼都不做
 pub fn settle(context: &Context, session: &Session) -> Outcome {
-    let path = mark_file(context, &session.id);
-    let Some(mark) = file::read::<Mark>(&path)? else {
+    let marked = mark_file(context, &session.id);
+    let Some(mark) = file::read::<Mark>(&marked)? else {
         return Ok(());
     };
-    drop(fs::remove_file(&path));
+    drop(fs::remove_file(&marked));
     let output = fs::read_to_string(context.store.state_directory(&session.id).join(OUTPUT)).unwrap_or_default();
     let printed = printed(&output);
     if printed.is_empty() {
@@ -180,6 +180,16 @@ fn add(links: &mut Vec<Link>, new: Vec<Link>) {
     }
     let extra = links.len().saturating_sub(KEPT);
     links.drain(..extra);
+}
+
+/// 測試用：直接記一筆
+#[cfg(test)]
+pub fn remember(context: &Context, repository: &Path, name: &str, session: &str, turn: usize) {
+    let (commit, authored) = trace::authored(repository, name).unwrap();
+    let patch = trace::patch_id(repository, &commit);
+    let link = Link { commit, patch, authored, session: Some(session.to_owned()), turn, at: 0 };
+    let kept = Links { version: VERSION, links: vec![link] };
+    file::write(&links_file(context), &kept).unwrap();
 }
 
 /// reflog 的原因是不是在這裡建立了一個新的 commit；切換分支、快轉、拉取、rebase 都不是

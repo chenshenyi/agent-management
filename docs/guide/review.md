@@ -47,6 +47,28 @@ agent 做完之後，在同一個視窗看它改了什麼、commit，再看 MR �
 
 檔案歷史見[文件](#文件)。追溯與檔案歷史是獨立的 extension「逐行追溯與檔案歷史」。
 
+### commit 是在哪一問做的
+
+本程式在背景跑 agent 時做出來的 commit，會記下是哪個 session 的第幾問。
+
+- commit 檢視的資訊那一列多一顆標籤「在「…」的第 N 問期間做的」，點了打開那段對話並停在那一問。
+- Git 分頁的歷史：展開一個 commit，最上面一列是同樣的字，點了一樣打開。清單本身不多顯示東西。
+- 逐行追溯：點一行打開 commit，標籤在那裡。
+- 命令列：`git trace <commit>`，加 `--open` 在視窗打開。
+- session 移除後連結還在，寫著「已移除的 session」，不能點。移除 worktree 不影響。
+
+它只表示 commit 是在那一問**執行期間**做出來的，不表示是 agent 寫的（例如 agent 可能只是 commit 了你改的檔案）。對不準的不記：
+
+- 要同時符合：這一輪裡 worktree 新出現的 commit（commit、amend、merge、cherry-pick、revert），而且這一輪執行的 git 指令輸出裡印出了它的 hash。
+  所以安靜模式（`commit -q`）之後沒有再印出 hash 的、包在腳本裡沒寫出 `git` 的、在別的 worktree 或 repo 做的，都沒有。
+- 你自己在同一個資料夾 commit 的不算，除非 agent 的 git 指令在同一輪把它印出來。在終端機接手時做的一律不記。
+- 兩個 session 的指令都印出同一個新的 commit 時分不出來，兩邊都不顯示。
+- rebase、cherry-pick 出來的副本：改動內容（`git patch-id`）與作者時間都一樣時接得回來，寫成「從……做的 commit 改寫來的」。
+  squash、解過衝突而內容變了的接不回來，不顯示。
+- 只記在這台電腦（最近 5000 筆），不寫進 commit，也不會跟著 push 出去；見 [formats](../formats.md#commitsjson)。
+
+這是獨立的 extension「commit 連回對話」，移除後不再記也不顯示。
+
 ## CSV 與資料庫
 
 在「文件」分頁點 `.csv`、`.tsv` 檔或 SQLite 資料庫（看檔案內容認的，副檔名不限），就在中間欄打開成表格。兩個是獨立的 extension，預設都有。

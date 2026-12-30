@@ -10,6 +10,9 @@ use am_plugin::{Method, Plugin, Query, Response, TabRow};
 
 use super::Git;
 use crate::actions::Context;
+use crate::actions::session;
+use crate::actions::worktree::trace;
+use crate::model::panel::{Command as Sent, Panel};
 
 pub(super) fn git(directory: &Path, arguments: &[&str]) {
     let status = Command::new("git")
@@ -40,6 +43,32 @@ pub(super) fn ask(
 
 fn ids(response: &Response) -> Vec<&str> {
     response.rows.iter().map(|row| row.id.as_str()).collect()
+}
+
+/// 展開 commit 多一列「在哪一問期間做的」，點它請視窗打開那一問；清單本身不變長
+#[test]
+fn an_expanded_commit_tells_the_turn_it_was_made_in() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = fs::canonicalize(root.path()).unwrap().join("repo");
+    fs::create_dir_all(&directory).unwrap();
+    git(&directory, &["init", "-q"]);
+    git(&directory, &["commit", "-qm", "start", "--allow-empty"]);
+    let context = Context::at(root.path());
+    let made = session::create(&context, &directory, "talk", "").unwrap();
+    trace::remember(&context, &directory, "HEAD", &made.id, 2);
+    let panel = Panel::new(&context.local.state());
+    let window = panel.claim().unwrap();
+    let mut plugin = Git::new(context);
+
+    let closed = ask(&mut plugin, &directory, None, None, None);
+    assert!(closed.lower.iter().all(|row| !row.id.starts_with("trace:")));
+    let commit = closed.lower.iter().find(|row| row.text == "start").unwrap().id.clone();
+    let opened = ask(&mut plugin, &directory, None, Some(&commit), None);
+    let line = opened.lower.iter().find(|row| row.id.starts_with("trace:")).unwrap();
+    assert_eq!(line.text, "Made during turn 2 of “talk”");
+    ask(&mut plugin, &directory, None, Some(&line.id), None);
+    assert_eq!(panel.take().unwrap(), [Sent::Chat { session: made.id, turn: 2 }]);
+    drop(window);
 }
 
 /// 舊的 Git 分頁會做的事，通用分頁也都要做得到

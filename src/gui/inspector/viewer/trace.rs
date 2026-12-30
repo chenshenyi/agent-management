@@ -58,3 +58,45 @@ pub(super) fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use slint::{ComponentHandle as _, Model as _};
+
+    use crate::actions::session;
+    use crate::actions::worktree::trace;
+    use crate::gui::flow_tests::Stage;
+    use crate::gui::inspector::show_file;
+    use crate::gui::main::events;
+    use crate::gui::ui::{CommitTrace, Inspector};
+
+    #[test]
+    fn a_blamed_line_leads_to_the_commit_and_on_to_the_conversation() {
+        let stage = Stage::new();
+        let folder = stage.repository("shop");
+        let made = session::create(&stage.gui.context.borrow(), &folder, "talk", "").unwrap();
+        trace::remember(&stage.gui.context.borrow(), &folder, "HEAD", &made.id, 1);
+        stage.gui.select_now(&format!("dir:{}", folder.display()));
+        let page = stage.window.global::<Inspector<'_>>();
+        let chip = stage.window.global::<CommitTrace<'_>>();
+        show_file(&stage.gui, &folder.join("a.txt"), 0);
+        stage.wait("the file", |_| page.get_view_lines().row_count() > 0);
+        page.invoke_toggle_blame();
+        let first = || page.get_view_lines().row_data(0).map_or_default(|row| row.blame_commit);
+        stage.wait("the blame", |_| !first().is_empty());
+        page.invoke_open_blame(first());
+        stage.wait("the label", |_| !chip.get_label().is_empty());
+        assert_eq!(chip.get_label(), "Made during turn 1 of “talk”");
+        assert!(chip.get_openable());
+
+        chip.invoke_open();
+        stage.wait("the conversation", |stage| {
+            events::selected_session(&stage.gui).is_some_and(|one| one.id == made.id)
+        });
+
+        // session 移除後字還在，不能點
+        session::remove(&stage.gui.context.borrow(), &made).unwrap();
+        show_file(&stage.gui, &folder.join("a.txt"), 0);
+        assert!(chip.get_label().is_empty(), "換了看的東西就收掉");
+    }
+}
