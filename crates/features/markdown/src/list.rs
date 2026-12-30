@@ -9,8 +9,9 @@ use crate::{Block, blocks_at};
 
 /// 超過這個層數的清單照原文給畫面解析
 pub const DEEPEST: usize = 8;
-/// 清單攤平超過這麼多塊，整份照原文給畫面解析：每塊都是畫面上的元件，上千個時開啟與重畫明顯變慢
-pub const MOST: usize = 500;
+/// 清單攤平超過這麼多塊，整份照原文給畫面解析：每塊都是畫面上的元件，上千個時開啟與重畫明顯變慢；
+/// 每塊又比原文的一行高，回覆卡片超過繪圖上限時邊緣變黑（500 項會，350 項不會）
+pub const MOST: usize = 300;
 
 /// 符號那一欄要多寬；同一個清單的項目用同一種，內容才對得齊
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
