@@ -47,7 +47,7 @@ fn everything_the_old_todo_tab_did_still_works() {
     // 類型：選單有勾、圖示照類型
     let kind = ask(&mut plugin, &directory, Some("kind:decision"), Some(&id), None);
     assert_eq!((kind.rows[0].id.as_str(), kind.rows[1].icon.as_str()), ("waiting:user", "question"));
-    assert_eq!(kind.rows[1].tone, "warning");
+    assert_eq!((kind.rows[1].tone.as_str(), kind.rows[1].detail_tone.as_str()), ("", "warning"));
     assert!(kind.rows[1].menu.iter().any(|one| one.id == "kind:decision" && one.checked));
     let running = ask(&mut plugin, &directory, Some("kind:running"), Some(&id), None);
     assert!(running.rows[0].spin);

@@ -41,6 +41,11 @@ fn folder(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |name| name.to_string_lossy().into_owned())
 }
 
+/// 列尾的「⋯」：開這一列的右鍵選單（畫面認代號是空的 `more`）
+fn opens_menu() -> Action {
+    Action::new("", "").icon("more")
+}
+
 /// 檔案狀態對到的語意色（Git 分頁與文件分頁共用）
 pub(super) const fn status_tone(status: Status) -> &'static str {
     match status {

@@ -120,8 +120,11 @@ pub(super) fn rows(git: &mut Git, target: &Target, dirty: bool) -> (Vec<TabRow>,
     let lag = compare::lag(found.behind);
     let title = if lag.is_empty() { title } else { format!("{title}, {lag}") };
     let mut first = header(SECTION, &title, open);
-    let conflicts = found.conflicts.as_deref();
-    first.detail = conflicts.map_or_default(compare::verdict);
+    // 會衝突時才寫，用警告色
+    if let Some(conflicting) = found.conflicts.as_deref().filter(|one| !one.is_empty()) {
+        first.detail = compare::verdict(conflicting);
+        "warning".clone_into(&mut first.detail_tone);
+    }
     if !found.files.is_empty() {
         first.buttons = vec![Action::new("compare-all", tr("View all changes")).icon("eye")];
     }
@@ -133,28 +136,19 @@ pub(super) fn rows(git: &mut Git, target: &Target, dirty: bool) -> (Vec<TabRow>,
         if dirty {
             rows.push(TabRow::note(tr("Changes that are not committed yet are not included")));
         }
-        if let Some(conflicting) = conflicts.filter(|one| !one.is_empty()) {
-            rows.push(TabRow::note(tr("Files that would conflict")));
-            rows.extend(conflicting.iter().map(|path| clashing(git, &found, path)));
-            rows.push(TabRow::note(tr("All changed files")));
-        }
+        let changed = |path: &str| found.files.iter().any(|one| one.file.path == path);
+        // 這個分支沒有列出這個路徑（改名之類）的衝突檔案，只能另外列
+        let unlisted = found.conflicts.iter().flatten().filter(|path| !changed(path));
+        rows.extend(unlisted.map(|path| TabRow {
+            text: path.clone(),
+            detail: tr("Conflicts").to_owned(),
+            detail_tone: "git-conflict".to_owned(),
+            depth: 1,
+            ..TabRow::default()
+        }));
         rows.extend(files(git, &found));
     }
     (rows, pending)
-}
-
-/// 衝突清單裡的一個檔案：這個分支也改了它，點了看這邊的 diff
-fn clashing(git: &Git, found: &Compared, path: &str) -> TabRow {
-    let changed = found.files.iter().any(|one| one.file.path == path);
-    let id = if changed { format!("cf:{}{SEPARATOR}{path}", found.change) } else { String::new() };
-    TabRow {
-        text: path.to_owned(),
-        depth: 1,
-        tone: "git-conflict".to_owned(),
-        selected: changed && git.selected == id,
-        id,
-        ..TabRow::default()
-    }
 }
 
 fn files(git: &Git, found: &Compared) -> Vec<TabRow> {
@@ -164,10 +158,18 @@ fn files(git: &Git, found: &Compared) -> Vec<TabRow> {
     let file = |path: &str, one: &&compare::Changed| {
         let id = format!("cf:{change}{SEPARATOR}{path}");
         let counts = one.counts.map_or_else(String::new, |(added, removed)| format!("+{added} −{removed} "));
+        let detail = format!("{counts}{}", one.file.status.letter());
+        let clashes = found.conflicts.iter().flatten().any(|other| *other == one.file.path);
+        let (detail, detail_tone, tone) = if clashes {
+            (format!("{} · {detail}", tr("Conflicts")), "git-conflict", "git-conflict")
+        } else {
+            (detail, "", status_tone(one.file.status))
+        };
         TabRow {
             selected: git.selected == id,
-            detail: format!("{counts}{}", one.file.status.letter()),
-            tone: status_tone(one.file.status).to_owned(),
+            detail,
+            detail_tone: detail_tone.to_owned(),
+            tone: tone.to_owned(),
             id,
             ..TabRow::default()
         }

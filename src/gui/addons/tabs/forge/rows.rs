@@ -2,12 +2,11 @@
 
 use crate::gui::addons::tabs::{THREAD, said};
 use am_core::locale::tr;
-use am_core::trf;
 use am_forge::board::{Board, Current, Entry};
 use am_plugin::{Action, TabRow};
 
-fn heading(text: &str) -> TabRow {
-    TabRow { text: text.to_owned(), strong: true, ..TabRow::default() }
+fn heading(text: &str, count: usize) -> TabRow {
+    TabRow { text: text.to_owned(), detail: count.to_string(), strong: true, ..TabRow::default() }
 }
 
 /// 列的代號是網址：點了就打開它
@@ -51,14 +50,12 @@ fn pending(one: &Entry, reviewed: bool) -> TabRow {
 /// 失敗的檢查與還沒處理的留言：每一個都能單獨交給 agent，標題那一列是全部
 fn to_handle(current: &Current) -> Vec<TabRow> {
     let mut found = Vec::new();
-    let send = |title: String, id: &str| TabRow {
-        text: title,
-        strong: true,
+    let send = |title: &str, count: usize, id: &str| TabRow {
         buttons: vec![Action::new(id, tr("Send all of them to the agent (uses quota)")).icon("sparkles")],
-        ..TabRow::default()
+        ..heading(title, count)
     };
     if !current.failed.is_empty() {
-        found.push(send(trf!("Failed checks ({count})", count = current.failed.len()), "checks"));
+        found.push(send(tr("Failed checks"), current.failed.len(), "checks"));
         found.extend(current.failed.iter().map(|one| TabRow {
             id: one.url.clone(),
             text: one.name.clone(),
@@ -69,7 +66,7 @@ fn to_handle(current: &Current) -> Vec<TabRow> {
         }));
     }
     if !current.comments.is_empty() {
-        found.push(send(trf!("Comments to handle ({count})", count = current.comments.len()), "comments"));
+        found.push(send(tr("Comments to handle"), current.comments.len(), "comments"));
         found.extend(current.comments.iter().map(|one| TabRow {
             depth: 1,
             buttons: vec![Action::new("comments", tr("Send to the agent"))],
@@ -117,14 +114,14 @@ pub(super) fn rows(board: &Board, reviewed: bool, follow: Option<bool>) -> Vec<T
         found.push(TabRow { depth: 0, ..TabRow::note(tr("This branch has no MR")) });
     }
     if !board.pending.is_empty() {
-        found.push(heading(&trf!("To handle ({count})", count = board.pending.len())));
+        found.push(heading(tr("To handle"), board.pending.len()));
         found.extend(board.pending.iter().map(|one| pending(one, reviewed)));
     }
     let rest: Vec<&Entry> = board.rest().collect();
     let others = if board.pending.is_empty() { tr("Open MRs") } else { tr("Other open MRs") };
     let lists = [(others, rest, reviewed), (tr("Open issues"), board.issues.iter().collect(), false)];
     for (title, list, inside) in lists {
-        found.push(heading(&trf!("{title} ({list})", title, list = list.len())));
+        found.push(heading(title, list.len()));
         found.extend(list.into_iter().map(|one| request(one, 1, inside)));
     }
     found
@@ -168,14 +165,14 @@ mod tests {
             (1, "Checks: 1 passed"),
             (1, "Closed by merging"),
             (1, "#2 t"),
-            (0, "Failed checks (1)"),
+            (0, "Failed checks"),
             (1, "test"),
-            (0, "Comments to handle (1)"),
+            (0, "Comments to handle"),
             (1, ""),
-            (0, "To handle (1)"),
+            (0, "To handle"),
             (1, "#3 t"),
-            (0, "Other open MRs (0)"),
-            (0, "Open issues (1)"),
+            (0, "Other open MRs"),
+            (0, "Open issues"),
             (1, "#2 t"),
         ];
         let card = rows(&board, false, None).into_iter().find(|row| row.card).unwrap();

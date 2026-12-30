@@ -127,7 +127,7 @@ fn turns_and_requests_share_the_tab() {
     assert_eq!((names, texts(&first)), (vec![("Session", true), ("#7", false)], vec!["第一則訊息"]));
     let alone = stage.ask(&mut tab, false, LOOK);
     assert_eq!(alone.toggles, []);
-    assert_eq!(texts(&alone), ["#7 Faster", "a.txt", "b.txt", "Other comments (1)", ""]);
+    assert_eq!(texts(&alone), ["#7 Faster", "a.txt", "b.txt", "Other comments", ""]);
 
     // 從 GitHub 分頁帶過來：切過去，並在中間欄打開那一版；之後一直停在這裡
     let opened = stage.ask(&mut tab, true, (&format!("open:{KEY}"), "", ""));

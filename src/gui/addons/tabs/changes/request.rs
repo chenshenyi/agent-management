@@ -215,7 +215,8 @@ impl Requests {
         let loose = loose(one, files);
         if !loose.is_empty() {
             rows.push(TabRow {
-                text: trf!("Other comments ({count})", count = loose.len()),
+                text: tr("Other comments").to_owned(),
+                detail: loose.len().to_string(),
                 strong: true,
                 ..TabRow::default()
             });

@@ -1,10 +1,12 @@
 //! 可以改的設定。視窗的設定頁與命令列的 `config` 都照這張表。
 
 mod change;
+mod names;
 mod pages;
 mod parts;
 
 pub use change::{change, values};
+pub use names::value_name;
 pub use pages::{
     ALLOWED, CLAUDE_PLUGINS, CLAUDE_VERSION, GROUPS, MCP, PLUGIN_GROUP, SHORTCUTS, SKILLS, holds, is_global, page_ids,
     page_owner,

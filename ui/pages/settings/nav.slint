@@ -14,6 +14,38 @@ component NavRow inherits Rectangle {
     touch := TouchArea { }
 }
 
+// 每個分頁的圖示；沒列到的用清單的
+global PageIcons {
+    public pure function of(id: string) -> image {
+        return id == "agent" ? @image-url("../../icons/session.svg")
+            : id == "run" ? @image-url("../../icons/play.svg")
+            : id == "allowed" ? @image-url("../../icons/check.svg")
+            : id == "commit" ? @image-url("../../icons/git.svg")
+            : id == "claude-code" ? @image-url("../../icons/claude.svg")
+            : id == "claude-version" ? @image-url("../../icons/refresh.svg")
+            : id == "claude-plugins" ? @image-url("../../icons/plugin.svg")
+            : id == "claude-skills" ? @image-url("../../icons/sparkles.svg")
+            : id == "claude-mcp" ? @image-url("../../icons/layers.svg")
+            : id == "opening" ? @image-url("../../icons/external.svg")
+            : id == "terminal" ? @image-url("../../icons/terminal.svg")
+            : id == "open" ? @image-url("../../icons/folder-open.svg")
+            : id == "workspaces" ? @image-url("../../icons/repository.svg")
+            : id == "roots" ? @image-url("../../icons/folder.svg")
+            : id == "worktree" ? @image-url("../../icons/worktree.svg")
+            : id == "merge" ? @image-url("../../icons/merge.svg")
+            : id == "plugins" ? @image-url("../../icons/plugin.svg")
+            : id == "core" ? @image-url("../../icons/plugin.svg")
+            : id == "hosting" ? @image-url("../../icons/pull-request.svg")
+            : id == "highlight" ? @image-url("../../icons/file.svg")
+            : id == "theme" ? @image-url("../../icons/eye.svg")
+            : id == "locale" ? @image-url("../../icons/globe.svg")
+            : id == "market" ? @image-url("../../icons/target.svg")
+            : id == "shortcuts" ? @image-url("../../icons/keyboard.svg")
+            : id == "about" ? @image-url("../../icons/question.svg")
+            : @image-url("../../icons/list.svg");
+    }
+}
+
 // 找到的一項：名稱與它在哪個分頁
 component HitLine inherits NavRow {
     in property <HitRow> hit;
@@ -28,13 +60,13 @@ component HitLine inherits NavRow {
         spacing: 1px;
         Text {
             text: root.hit.title;
-            color: root.selected ? Theme.selection-text : Theme.text;
+            color: Theme.text;
             font-size: Theme.font-body;
             overflow: elide;
         }
         if root.hit.place != "": Text {
             text: root.hit.place;
-            color: root.selected ? Theme.selection-text : Theme.secondary;
+            color: Theme.secondary;
             font-size: Theme.font-small;
             overflow: elide;
         }
@@ -92,7 +124,7 @@ export component SettingsNav inherits Rectangle {
                 }
                 for page in Settings.query == "" ? Settings.pages : []: NavRow {
                     selected: !page.header && page.id == Settings.section;
-                    height: 30px;
+                    height: 26px;
                     accessible-role: tab;
                     accessible-label: page.title;
                     accessible-checked: self.selected;
@@ -100,20 +132,35 @@ export component SettingsNav inherits Rectangle {
                     accessible-expanded: page.open;
                     accessible-action-default => { Settings.show-section(page.id); }
                     clicked => { Settings.show-section(page.id); }
-                    Text {
-                        x: page.child ? 24px : 10px;
-                        height: parent.height;
-                        vertical-alignment: center;
-                        text: page.title;
-                        color: parent.selected ? Theme.selection-text : page.header ? Theme.secondary : Theme.text;
-                        font-size: Theme.font-body;
-                    }
-                    if page.header: Icon {
-                        x: parent.width - self.width - 10px;
-                        y: (parent.height - self.height) / 2;
-                        icon: page.open ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
-                        tint: Theme.icon;
-                        size: 12px;
+                    // 跟右側欄的列一樣：箭頭在左、選中只換底色
+                    HorizontalLayout {
+                        padding-left: page.child ? 6px + Theme.indent : 6px;
+                        padding-right: 6px;
+                        spacing: 8px;
+                        Rectangle {
+                            width: 11px;
+                            if page.header: Icon {
+                                y: (parent.height - self.height) / 2;
+                                icon: page.open ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
+                                tint: Theme.tertiary;
+                                size: 11px;
+                            }
+                        }
+                        Icon {
+                            y: (parent.height - self.height) / 2;
+                            icon: PageIcons.of(page.id);
+                            tint: Theme.icon;
+                            size: 14px;
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                            text: page.title;
+                            color: Theme.text;
+                            font-size: Theme.font-body;
+                            font-weight: page.header ? 600 : 400;
+                            overflow: elide;
+                        }
                     }
                 }
             }

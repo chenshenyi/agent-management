@@ -10,7 +10,7 @@ use jiff::{Timestamp, ZonedDateTime};
 use crate::actions::background;
 use crate::actions::quick::launch::{self, Standing};
 use crate::actions::{Context, quick};
-use crate::gui::addons::tabs::folder;
+use crate::gui::addons::tabs::{folder, opens_menu};
 use crate::gui::main::view::short;
 use crate::model::approval::Item;
 use crate::model::background::{End, State};
@@ -43,9 +43,12 @@ const fn tone(state: State) -> &'static str {
     }
 }
 
-fn menu(one: &Quick, standing: Option<Standing>) -> Vec<Action> {
+fn menu(one: &Quick, standing: Option<Standing>, running: bool) -> Vec<Action> {
     let mut found =
         vec![Action::new("run", tr("Run")), Action::new("edit", tr("Edit…")), Action::new("copy", tr("Copy to…"))];
+    if running {
+        found.insert(0, Action::new("stop", tr("Stop")));
+    }
     if one.definition.schedule.is_some() {
         let (id, title) = if one.paused { ("resume", tr("Resume schedule")) } else { ("pause", tr("Pause schedule")) };
         found.push(Action::new(id, title));
@@ -119,24 +122,19 @@ fn command(
         .or_else(|| one.next(now).map(|next| clock(&next)))
         .or_else(|| (here != Some(place.as_path())).then(|| folder(place)))
         .unwrap_or_else(|| one.definition.job.label().to_owned());
-    let mut buttons = vec![
-        Action::new("run", tr("Run")).icon("play"),
-        Action::new("copy", tr("Copy to…")).icon("copy"),
-        Action::new("remove", tr("Delete")).icon("close"),
-    ];
-    if running {
-        buttons.insert(0, Action::new("stop", tr("Stop")).icon("stop"));
-    }
+    let main =
+        if running { Action::new("stop", tr("Stop")).icon("stop") } else { Action::new("run", tr("Run")).icon("play") };
+    let buttons = vec![main, opens_menu()];
     let mut found = vec![TabRow {
         id: one.id.clone(),
         text: one.definition.name.clone(),
         detail,
         icon: if running { "spinner".to_owned() } else { String::new() },
         spin: state == Some(State::Running),
-        tone: if one.problem.is_empty() { String::new() } else { "danger".to_owned() },
+        detail_tone: if one.problem.is_empty() { String::new() } else { "danger".to_owned() },
         expanded: Some(open),
         buttons,
-        menu: menu(one, standing),
+        menu: menu(one, standing, running),
         ..TabRow::default()
     }];
     if open {
@@ -152,7 +150,8 @@ fn deleted(all: &[Deleted], open: bool, now: Timestamp) -> Vec<TabRow> {
     }
     let mut found = vec![TabRow {
         id: DELETED.to_owned(),
-        text: trf!("Recently deleted ({count})", count = all.len()),
+        text: tr("Recently deleted").to_owned(),
+        detail: all.len().to_string(),
         tone: "muted".to_owned(),
         expanded: Some(open),
         // 有字的，不必猜圖示、也不必展開才找得到

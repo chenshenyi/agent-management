@@ -31,7 +31,8 @@ pub(super) fn changes(git: &Git, rows: &[Row]) -> Vec<TabRow> {
                 let staged = *area == Area::Staged;
                 let id = format!("h:{}", area.key());
                 TabRow {
-                    text: trf!("{heading} ({count})", heading, count),
+                    text: heading.to_owned(),
+                    detail: count.to_string(),
                     expanded: Some(*open),
                     strong: true,
                     buttons: vec![stage_button(staged)],

@@ -54,6 +54,30 @@ fn option(id: String, title: String, section: String, checked: bool) -> Action {
     Action { id, title, section, checked, ..Action::default() }
 }
 
+/// 服務的標籤只留一行，多出來沒選到的拿出來（收進「⋯」，代號不變）
+pub fn overflow(options: &mut Vec<Action>) -> Vec<Action> {
+    let services = |one: &Action| one.section.starts_with("service");
+    let chosen = options.iter().filter(|one| services(one) && one.checked).count();
+    let mut room = PER_LINE.saturating_sub(chosen);
+    let mut taken = Vec::new();
+    options.retain_mut(|one| {
+        if !services(one) {
+            return true;
+        }
+        "service".clone_into(&mut one.section);
+        if one.checked {
+            return true;
+        }
+        let kept = room > 0;
+        room = room.saturating_sub(1);
+        if !kept {
+            taken.push(one.clone());
+        }
+        kept
+    });
+    taken
+}
+
 fn counted(label: &str, count: usize) -> String {
     if count == 0 { label.to_owned() } else { format!("{label} {count}") }
 }
@@ -118,13 +142,11 @@ impl Filter {
         // 沒有項目的不列；篩著的要留著才關得掉
         let listed: Vec<_> =
             SERVICES.iter().filter(|one| self.services.contains(one.id) || self.count(items, one.id) > 0).collect();
-        for (line, services) in listed.chunks(PER_LINE).enumerate() {
-            found.extend(services.iter().map(|service| {
-                let title = counted(service.label.tr(), self.count(items, service.id));
-                let on = self.services.contains(service.id);
-                option(format!("service:{}", service.id), title, format!("service{line}"), on)
-            }));
-        }
+        found.extend(listed.iter().map(|service| {
+            let title = counted(service.label.tr(), self.count(items, service.id));
+            let on = self.services.contains(service.id);
+            option(format!("service:{}", service.id), title, "service".into(), on)
+        }));
         // 同時展開好幾個服務時，寫出是哪一個的
         let several = self.services.len() > 1;
         for service in SERVICES.iter().filter(|one| self.services.contains(one.id)) {

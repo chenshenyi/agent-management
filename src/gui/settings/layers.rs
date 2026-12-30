@@ -8,13 +8,14 @@ use super::super::Gui;
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, LayerCell, LayerColumn, LayerRow, Settings};
 use crate::actions::config;
-use crate::model::settings::SETTINGS;
+use crate::model::settings::{SETTINGS, value_name};
 use am_core::locale::tr;
 use am_core::problem::Outcome;
 
-/// 一格的字：清單類的值用「、」接，太長的留給畫面切掉
-fn text(values: &[String]) -> String {
-    values.join(tr(", ")).replace('\n', " ")
+/// 一格的字：有名稱的選項寫名稱，清單類的值用「、」接，太長的留給畫面切掉
+fn text(key: &str, values: &[String]) -> String {
+    let shown = values.iter().map(|one| value_name(key, one).map_or(one.as_str(), |name| name.tr()));
+    shown.collect::<Vec<_>>().join(tr(", ")).replace('\n', " ")
 }
 
 fn name(directory: Option<&Path>) -> String {
@@ -37,7 +38,7 @@ pub fn fill(gui: &Gui, window: &AppWindow) -> Outcome {
     let rows = grid.rows.iter().filter_map(|(key, cells)| {
         let setting = SETTINGS.iter().find(|one| one.key == key)?;
         let cells: Vec<LayerCell> =
-            cells.iter().map(|cell| LayerCell { text: text(&cell.values).into(), own: cell.own }).collect();
+            cells.iter().map(|cell| LayerCell { text: text(key, &cell.values).into(), own: cell.own }).collect();
         Some(LayerRow {
             label: setting.label.tr().into(),
             section: setting.section.page().into(),

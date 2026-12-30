@@ -42,12 +42,15 @@ impl Memory {
 
     fn act(&mut self, directory: &Path, query: &Query) -> Outcome<Response> {
         let item = query.item.as_deref().unwrap_or_default();
-        if query.action.is_none() && (item.is_empty() || fold(&mut self.closed, item)) {
+        // 清單最下面那兩列本身就是動作（檔案的代號是完整路徑，不會撞名）
+        let row = matches!(item, "generate" | "new").then_some(item);
+        let action = query.action.as_deref().or(row);
+        if action.is_none() && (item.is_empty() || fold(&mut self.closed, item)) {
             return Ok(Response::default());
         }
         let get = || memory::find(&self.context, directory, item);
         let mut out = Response::default();
-        match query.action.as_deref() {
+        match action {
             None => out.file = Some(self.open(get()?, false)),
             Some("edit") => out.file = Some(self.open(get()?, true)),
             Some("open") => open_file(&self.context, &get()?.path)?,
@@ -141,16 +144,27 @@ impl Memory {
     fn show(&self, directory: &Path) -> Outcome<Response> {
         let notes = memory::list(&self.context, directory)?;
         let groups = notes.chunk_by(|left, right| left.kind == right.kind);
-        let rows = groups.filter_map(|group| Some(self.section(group.first()?.kind, group))).flatten().collect();
-        let mut shown = Response { rows, ..Response::default() };
+        let mut rows: Vec<TabRow> =
+            groups.filter_map(|group| Some(self.section(group.first()?.kind, group))).flatten().collect();
+        let mut shown = Response::default();
         if memory::missing(&notes) {
-            shown.lines = vec![
-                tr("This folder has no CLAUDE.md of its own. Let an agent write one, or start with an empty file.")
-                    .to_owned(),
-            ];
-            shown.commands =
-                vec![Action::new("generate", tr("Have an agent write it…")), Action::new("new", tr("Empty file"))];
+            let missing =
+                tr("This folder has no CLAUDE.md of its own. Let an agent write one, or start with an empty file.");
+            let actions = [("generate", tr("Have an agent write it…")), ("new", tr("Empty file"))];
+            if rows.is_empty() {
+                shown.lines = vec![missing.to_owned()];
+                shown.footer = actions.map(|(id, title)| Action::new(id, title)).into();
+            } else {
+                rows.push(TabRow::note(missing.to_owned()));
+                rows.extend(actions.map(|(id, title)| TabRow {
+                    id: id.to_owned(),
+                    text: title.to_owned(),
+                    icon: "file".to_owned(),
+                    ..TabRow::default()
+                }));
+            }
         }
+        shown.rows = rows;
         Ok(shown)
     }
 }
@@ -165,7 +179,7 @@ impl Plugin for Memory {
         let failed = |problem: Problem| Response { message: problem.to_string(), ..Response::default() };
         let done = self.act(&directory, query).unwrap_or_else(failed);
         let shown = self.show(&directory).map_err(|problem| problem.to_string())?;
-        Ok(Response { rows: shown.rows, lines: shown.lines, commands: shown.commands, ..done })
+        Ok(Response { rows: shown.rows, lines: shown.lines, footer: shown.footer, ..done })
     }
 }
 
@@ -207,8 +221,11 @@ mod tests {
         fs::write(top.join("CLAUDE.md"), "above").unwrap();
         let mut plugin = Memory::new(Context::at(&top));
         let found = ask(&mut plugin, &folder, "", "");
-        assert_eq!(found.commands.len(), 2, "還沒有自己的 CLAUDE.md");
-        let rows = drawn(&found);
+        let mut rows = drawn(&found);
+        // 還沒有自己的 CLAUDE.md：清單最下面是說明與兩個動作
+        let offered: Vec<&str> = found.rows.iter().rev().take(2).rev().map(|one| one.id.as_str()).collect();
+        assert_eq!((offered, found.footer.len()), (vec!["generate", "new"], 0));
+        rows.truncate(rows.len() - 3);
         assert_eq!((rows[0], rows[2]), ((0, "From the folders above"), (2, "CLAUDE.md")));
         assert_eq!(
             rows[3..],
@@ -218,7 +235,7 @@ mod tests {
         // 收合一個資料夾、一個分類
         let code = found.rows[5].id.clone();
         let without_code = ask(&mut plugin, &folder, "", &code);
-        assert_eq!(drawn(&without_code)[5..], [(2, "code"), (2, "repo.md")]);
+        assert_eq!(drawn(&without_code)[5..7], [(2, "code"), (2, "repo.md")]);
         let shown = ask(&mut plugin, &folder, "", &found.rows[0].id);
         assert_eq!(drawn(&shown)[..2], [(0, "From the folders above"), (0, "This folder")]);
 

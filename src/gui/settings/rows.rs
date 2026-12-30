@@ -8,7 +8,7 @@ use slint::{ComponentHandle as _, Model as _, SharedString};
 use super::super::main::view::list;
 use super::super::ui::{AppWindow, SettingRow, Settings};
 use crate::model::layers::Resolved;
-use crate::model::settings::{Kind, SETTINGS, change, values};
+use crate::model::settings::{Kind, SETTINGS, change, value_name, values};
 use crate::system::config::{Change, Config};
 use am_core::locale::{Msg, msg, tr};
 
@@ -73,6 +73,12 @@ fn row(config: &Config, key: &str, home: &Path) -> SettingRow {
     if let Some(choices) = choices {
         row.kind = KIND_CHOICE;
         row.choice = i32::try_from(choices.iter().position(|one| *one == text).unwrap_or_default()).unwrap_or_default();
+        // 名稱與代號照同一份清單排，位置才對得上
+        let named = |code: &str| value_name(key, code).map(|name| name.tr());
+        let shown = |code: &String| named(code).map_or_else(|| code.into(), SharedString::from);
+        let note = |code: &String| named(code).map_or_else(SharedString::default, |_| code.into());
+        row.names = list(choices.iter().map(shown).collect());
+        row.notes = list(choices.iter().map(note).collect());
         row.choices = list(choices.iter().map(SharedString::from).collect());
     }
     row
@@ -199,6 +205,8 @@ pub fn pick_app(window: &AppWindow, target: &str) {
 mod tests {
     use std::path::Path;
 
+    use slint::Model as _;
+
     use super::{current, row};
     use crate::model::settings::{SETTINGS, values};
     use crate::system::config::Config;
@@ -209,6 +217,17 @@ mod tests {
         for setting in SETTINGS {
             let shown = row(&config, setting.key, Path::new("/nonexistent"));
             assert_eq!(current(&shown), values(&config, setting.key), "{}", setting.key);
+        }
+    }
+
+    #[test]
+    fn picking_a_named_option_writes_its_code() {
+        let mut shown = row(&Config::default(), "claude.when_denied", Path::new("/nonexistent"));
+        for (index, code) in ["ask", "terminal", "notice"].iter().enumerate() {
+            shown.choice = i32::try_from(index).unwrap();
+            assert_eq!(current(&shown), [*code]);
+            assert_eq!(shown.notes.row_data(index).unwrap(), *code);
+            assert_ne!(shown.names.row_data(index).unwrap(), *code);
         }
     }
 }

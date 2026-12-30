@@ -203,6 +203,7 @@ impl Commands {
             return Ok(form.show(message));
         }
         let rows = rows::list(&self.context, self.place(directory), &self.expanded)?;
+        let footer = rows.is_empty().then(|| Action::new("new", tr("New quick command…")));
         let line = if rows.is_empty() {
             tr("No quick commands yet. Press + to add one.").to_owned()
         } else if self.all {
@@ -218,6 +219,7 @@ impl Commands {
             menu: vec![Action::new("new", tr("New quick command…"))],
             rows,
             lines: vec![line],
+            footer: footer.into_iter().collect(),
             message,
             ..Response::default()
         })

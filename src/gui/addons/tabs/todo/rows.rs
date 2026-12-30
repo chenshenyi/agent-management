@@ -8,6 +8,8 @@ use crate::actions::todo::Listed;
 use crate::gui::addons::tabs::tree::{Place, Tree};
 use am_core::locale::tr;
 use am_plugin::{Action, TabRow};
+
+use crate::gui::addons::tabs::opens_menu;
 use am_todo::{Item, Kind, Owner, View, Waits, visible};
 
 type Placed<'a> = (Place<'a>, Branch);
@@ -63,6 +65,12 @@ fn row(depth: u32, item: &Item) -> TabRow {
     if item.asks_user() && item.session.is_some() {
         buttons.push(Action::new("tell", tr("I have done it: tell the session")).icon("session"));
     }
+    // 兩個都有時露出要告訴 session 的那一個，打開連結收在「⋯」
+    if buttons.len() > 1 {
+        buttons = vec![buttons.swap_remove(1), opens_menu()];
+    }
+    // 做完的整列變淡；其他的名稱用一般顏色，狀態色上在圖示
+    let (tone, detail_tone) = if item.done { (tone, "") } else { ("", tone) };
     TabRow {
         id: item.id.clone(),
         text: item.text.clone(),
@@ -71,6 +79,7 @@ fn row(depth: u32, item: &Item) -> TabRow {
         icon: icon.to_owned(),
         spin,
         tone: tone.to_owned(),
+        detail_tone: detail_tone.to_owned(),
         menu: menu(item),
         buttons,
         ..TabRow::default()

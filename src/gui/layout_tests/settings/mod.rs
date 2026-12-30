@@ -1,5 +1,6 @@
 //! 設定頁與它的入口。
 
+mod align;
 mod more;
 
 use std::cell::RefCell;

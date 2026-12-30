@@ -377,11 +377,6 @@ impl Approvals {
             (false, true, true) => tr("No matching items."),
             (false, false, _) => "",
         };
-        let line = if empty.is_empty() {
-            trn!(count = shown.len(), "{count} item" | "{count} items")
-        } else {
-            empty.to_owned()
-        };
         let clearable = self.filter.view == View::Handled && all.iter().any(|one| one.state.handled());
         let (opening, failed) = {
             let mut found = self.opening.lock().unwrap_or_else(PoisonError::into_inner);
@@ -395,10 +390,19 @@ impl Approvals {
             footer.push(Action::new("queue", tr("Queue a real-device test…")));
         }
         footer.extend(clearable.then(|| Action::new("clear", tr("Clear handled"))));
+        let mut filters = self.filter.options(&all);
+        let more = filter::overflow(&mut filters);
+        // 有卡片時按鈕收進「⋯」，第一張卡片才不會被往下推；沒有時一句話加下一步
+        let (lines, footer, more) = if empty.is_empty() {
+            (Vec::new(), Vec::new(), [more, footer].concat())
+        } else {
+            (vec![empty.to_owned()], footer, more)
+        };
         Ok(Response {
-            filters: self.filter.options(&all),
+            filters,
+            more,
             rows: self.rows(directory, session, &shown),
-            lines: vec![line],
+            lines,
             footer,
             pending: self.sending.load(Ordering::Acquire) > 0 || opening > 0 || running || self.ready.asking(),
             message: if failed.is_empty() { message } else { failed },

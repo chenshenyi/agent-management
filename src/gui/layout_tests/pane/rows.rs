@@ -67,14 +67,16 @@ fn the_actions_sit_beside_the_line_they_belong_to_or_right_under_it() {
     let inspector = window.global::<Inspector<'_>>();
     let show = |line: &str| {
         let footer = vec![Action::new("pause", "Pause"), Action::new("clear", "Clear ended").disabled(true)];
-        rows::fill(&inspector, &mut Response { lines: vec![line.to_owned()], footer, ..Response::default() });
+        // 清單有東西時按鈕才放在說明旁邊
+        let rows = vec![TabRow { text: "row".to_owned(), ..TabRow::default() }];
+        rows::fill(&inspector, &mut Response { rows, lines: vec![line.to_owned()], footer, ..Response::default() });
         update_timers_and_animations();
         let whole = ElementHandle::find_by_element_type_name(&window, "ExternalPane").next().unwrap();
         let edge = whole.absolute_position().x + whole.size().width;
         (whole.absolute_position(), edge, place(&window, "Pause"), place(&window, "Clear ended"))
     };
     let (_, edge, pause, clear) = show("1 running, 2 waiting");
-    assert!((clear.0 + clear.2 - edge).abs() < 1.0 && pause.0 < clear.0 && (pause.1 - clear.1).abs() < 0.5);
+    assert!((clear.0 + clear.2 - (edge - 14.0)).abs() < 1.0 && pause.0 < clear.0 && (pause.1 - clear.1).abs() < 0.5);
     // 說明太長：按鈕在它下面，靠左
     let (start, _, below, _) = show(&"a very long explanation ".repeat(8));
     assert!((below.0 - start.x).abs() < 1.0 && below.1 > pause.1 + 20.0, "{below:?} {pause:?}");

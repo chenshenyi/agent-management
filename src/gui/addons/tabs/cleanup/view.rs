@@ -145,7 +145,11 @@ pub(super) fn show(tab: &Cleanup) -> Response {
             filter("home", tr("User folder"), Place::Home),
         ],
         corner: vec![Action::new("again", tr("Analyze again")).icon("refresh").disabled(busy)],
-        commands: vec![Action::new("clean", clean).disabled(busy || selected.is_empty())],
+        // 沒有東西可清時不畫：按不了的大按鈕只會把那句話往下推
+        commands: (!all.is_empty())
+            .then(|| Action::new("clean", clean).disabled(busy || selected.is_empty()))
+            .into_iter()
+            .collect(),
         lines: said.into_iter().chain([state]).collect(),
         rows,
         pending: busy,

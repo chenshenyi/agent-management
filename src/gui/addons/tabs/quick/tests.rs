@@ -88,9 +88,9 @@ fn a_background_command_is_made_edited_and_removed() {
     assert!(open.rows[1].text == "make test" && open.rows[2].text.contains("Every Mon, Fri at 09:00"));
     let paused = ask(&mut plugin, &directory, "pause", &id, "");
     assert!(paused.rows[2].text.contains("Paused"));
-    assert_eq!(open.rows[0].buttons.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["run", "copy", "remove"]);
+    assert_eq!(open.rows[0].buttons.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["run", ""]);
     let gone = ask(&mut plugin, &directory, "remove", &id, "");
-    assert!(gone.confirm.is_none() && gone.rows.len() == 1 && gone.rows[0].text.contains("(1)"));
+    assert!(gone.confirm.is_none() && gone.rows.len() == 1 && gone.rows[0].detail == "1");
     assert_eq!(ask(&mut plugin, &directory, "", "deleted", "").rows[1].detail, "30 days left");
     assert_eq!(ask(&mut plugin, &directory, "restore", &id, "").rows[0].text, "make test");
     ask(&mut plugin, &directory, "remove", &id, "");

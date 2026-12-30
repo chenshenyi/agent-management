@@ -1,0 +1,145 @@
+// 分頁清單上面那一段：開關、輸入框、篩選、欄位、主要按鈕，與「現在在看什麼」那一行和它右邊的動作
+
+import { Inspector } from "state.slint";
+import { Theme } from "../../theme.slint";
+import { IconButton, MoreButton, ToggleChip } from "../../controls/button.slint";
+import { Caption, TextField } from "../../controls/field.slint";
+import { FilterTags } from "../../controls/filter/tags.slint";
+import { CommandButtons, StatusActions } from "actions.slint";
+import { FieldLine, Icons } from "field.slint";
+
+export component PaneHeader inherits VerticalLayout {
+    spacing: 6px;
+    // 「⋯」放在單行輸入框右邊；沒有的話跟結果右上角的按鈕同一行
+    property <bool> more: Inspector.external-more.length > 0;
+    property <bool> more-inline: root.more && Inspector.external-fields.length > 0 && !Inspector.external-fields[0].multiline;
+    // 只有篩選、沒有那一行時，「⋯」放在第一行篩選的右邊，不為它多佔一行
+    property <bool> more-filtered: root.more && !root.more-inline && Inspector.external-filters.length > 0
+        && Inspector.external-empty == "" && Inspector.external-corner.length == 0;
+    property <bool> listed: Inspector.external-rows.length + Inspector.external-lower.length > 0;
+    // 清單有東西時，說明與它的按鈕放得下就同一行、按鈕靠右；不然按鈕自己一行、靠左。
+    // 沒有東西時一律先一句話，下一步的按鈕在它底下
+    property <length> acting: Inspector.external-footer.length == 0 ? 0px : actions.preferred-width + 4px;
+    property <bool> beside: root.listed
+        && said.preferred-width + root.acting + Inspector.external-corner.length * 28px + (root.more ? 28px : 0px) <= root.width - 14px;
+    property <bool> line: Inspector.external-empty != "" || Inspector.external-corner.length > 0
+        || (root.more && !root.more-inline && !root.more-filtered) || (root.beside && Inspector.external-footer.length > 0);
+    // 只用來量寬度
+    Rectangle {
+        visible: false;
+        height: 0px;
+        said := Text {
+            text: Inspector.external-empty;
+            font-size: Theme.font-small;
+        }
+        actions := StatusActions { }
+    }
+    if Inspector.external-toggles.length > 0: HorizontalLayout {
+        spacing: 6px;
+        // 開關照文字寬度，不分掉整排
+        alignment: start;
+        for toggle in Inspector.external-toggles: HorizontalLayout {
+            if toggle.icon == "": ToggleChip {
+                text: toggle.title;
+                checked: toggle.checked;
+                toggled => { Inspector.external-act("", toggle.id); }
+            }
+            if toggle.icon != "": IconButton {
+                icon: Icons.of(toggle.icon);
+                label: toggle.title;
+                checked: toggle.checked;
+                clicked => { Inspector.external-act("", toggle.id); }
+            }
+        }
+    }
+    if Inspector.external-placeholder != "": HorizontalLayout {
+        spacing: 6px;
+        TextField {
+            framed: false;
+            text: Inspector.external-input;
+            placeholder: Inspector.external-placeholder;
+            edited(text) => {
+                Inspector.external-input = text;
+                Inspector.external-typed(text);
+            }
+            accepted(text) => {
+                if (text != "") {
+                    Inspector.external-submit(text);
+                    Inspector.external-input = "";
+                    self.text = "";
+                }
+            }
+        }
+    }
+    // 篩選直接列在輸入框下面，一組一行
+    for group[index] in Inspector.external-filters: HorizontalLayout {
+        padding-right: 14px;
+        spacing: 4px;
+        FilterTags {
+            horizontal-stretch: 1;
+            options: group.options;
+            toggled(key) => { Inspector.external-act("", key); }
+        }
+        if index == 0 && root.more-filtered: MoreButton {
+            choices: Inspector.external-more;
+            y: (parent.height - self.height) / 2;
+            chosen(id) => { Inspector.external-act("", id); }
+        }
+    }
+    for field[index] in Inspector.external-fields: HorizontalLayout {
+        spacing: 4px;
+        FieldLine {
+            field: field;
+            edited(text) => { Inspector.external-fields[index].text = text; }
+        }
+        if index == 0 && (Inspector.external-inline.length > 0 || root.more-inline): HorizontalLayout {
+            spacing: 2px;
+            for toggle in Inspector.external-inline: IconButton {
+                icon: Icons.of(toggle.icon);
+                label: toggle.title;
+                checked: toggle.checked;
+                enabled: !toggle.disabled;
+                y: (parent.height - self.height) / 2;
+                clicked => { Inspector.external-act("", toggle.id); }
+            }
+            if root.more-inline: MoreButton {
+                choices: Inspector.external-more;
+                y: (parent.height - self.height) / 2;
+                chosen(id) => { Inspector.external-act("", id); }
+            }
+        }
+    }
+    if Inspector.external-commands.length > 0: CommandButtons { }
+    for field[index] in Inspector.external-below: FieldLine {
+        field: field;
+        edited(text) => { Inspector.external-below[index].text = text; }
+    }
+    if Inspector.external-note != "": Caption {
+        text: Inspector.external-note;
+        color: Theme.warning;
+    }
+    if root.line: HorizontalLayout {
+        // 右邊跟列上的按鈕對齊：列讓開捲軸 12px，清單本身再內縮 2px
+        padding-right: 14px;
+        spacing: 4px;
+        Caption {
+            text: Inspector.external-empty;
+            min-height: Theme.control-compact;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if root.beside && Inspector.external-footer.length > 0: StatusActions { }
+        for toggle in Inspector.external-corner: IconButton {
+            icon: Icons.of(toggle.icon);
+            label: toggle.title;
+            checked: toggle.checked;
+            enabled: !toggle.disabled;
+            clicked => { Inspector.external-act("", toggle.id); }
+        }
+        if root.more && !root.more-inline: MoreButton {
+            choices: Inspector.external-more;
+            chosen(id) => { Inspector.external-act("", id); }
+        }
+    }
+    if !root.beside && Inspector.external-footer.length > 0: StatusActions { }
+}

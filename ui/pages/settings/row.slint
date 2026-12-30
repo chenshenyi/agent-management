@@ -48,7 +48,21 @@ export component PickButtons inherits HorizontalLayout {
     }
 }
 
-// 一列：左邊名稱與說明，右邊控制項與還原
+// 還原（在資料夾裡是恢復繼承）的那一格
+component ResetSlot inherits Rectangle {
+    in property <SettingRow> setting;
+    width: Theme.control-compact;
+    if (Settings.folder != "" ? root.setting.own : !root.setting.is-default) && !root.setting.reset: IconButton {
+        icon: @image-url("../../icons/undo.svg");
+        label: Settings.folder != "" ? @tr("Inherit again") : @tr("Back to the default");
+        y: (parent.height - self.height) / 2;
+        clicked => {
+            Settings.reset(root.setting.key);
+        }
+    }
+}
+
+// 一列：左邊名稱與說明，右邊控制項與還原；窄的時候控制項換到說明下面
 export component SettingLine inherits Rectangle {
     in property <SettingRow> setting;
     callback edited-text(string);
@@ -81,42 +95,70 @@ export component SettingLine inherits Rectangle {
         }
     }
 
-    HorizontalLayout {
-        padding: 12px;
-        padding-left: 16px;
-        padding-right: 16px;
-        spacing: 12px;
-        VerticalLayout {
-            alignment: center;
-            // 視窗窄、按鈕的字長（每個語言不同）時先縮說明，按鈕的字才不會被截掉
-            min-width: 120px;
-            preferred-width: 240px;
-            max-width: 240px;
-            spacing: 2px;
-            Body {
-                text: root.setting.label;
-                font-weight: 500;
-            }
-            Caption {
-                text: root.setting.help;
-            }
-            if Settings.folder != "": Caption {
-                text: root.setting.own ? @tr("● Set in this folder") : @tr("Inherited from {}", root.setting.source);
-                color: root.setting.own ? Theme.accent : Theme.tertiary;
-            }
+    // 窄到兩欄都會擠時改成上下兩段。寬度固定，每一列的控制項左緣與寬度才一樣
+    private property <bool> narrow: root.width < 560px;
+    private property <length> label-width: root.narrow ? root.width - 32px : 240px;
+    private property <length> control-x: root.narrow ? 16px : 16px + 240px + 12px;
+    // 說明超過兩行的先收成一行
+    private property <bool> long: measure.preferred-width > 2 * root.label-width;
+    private property <bool> expanded;
+    height: root.narrow ? about.preferred-height + control.preferred-height + 32px
+        : max(about.preferred-height, control.preferred-height) + 24px;
+    // 只用來量寬度
+    measure := Text {
+        visible: false;
+        text: root.setting.help;
+        font-size: Theme.font-small;
+    }
+
+    about := VerticalLayout {
+        x: 16px;
+        y: root.narrow ? 12px : (root.height - self.height) / 2;
+        width: root.label-width;
+        height: self.preferred-height;
+        spacing: 2px;
+        Body {
+            text: root.setting.label;
+            font-weight: 500;
         }
-        // 改過才有得還原；位置一直留著，出現時欄位不會移動。放在欄位前面，欄位的右緣才會跟卡片對齊
-        Rectangle {
-            width: Theme.control-compact;
-            if (Settings.folder != "" ? root.setting.own : !root.setting.is-default) && !root.setting.reset: IconButton {
-                icon: @image-url("../../icons/undo.svg");
-                label: Settings.folder != "" ? @tr("Inherit again") : @tr("Back to the default");
-                y: (parent.height - self.height) / 2;
-                clicked => {
-                    Settings.reset(root.setting.key);
+        if !root.long || root.expanded: Caption {
+            text: root.setting.help;
+        }
+        if root.long && !root.expanded: Text {
+            text: root.setting.help;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            overflow: elide;
+        }
+        if root.long: HorizontalLayout {
+            alignment: start;
+            Text {
+                text: root.expanded ? @tr("Less") : @tr("More");
+                color: Theme.link;
+                font-size: Theme.font-small;
+                accessible-role: button;
+                accessible-label: self.text;
+                accessible-action-default => { root.expanded = !root.expanded; }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.expanded = !root.expanded; }
                 }
             }
         }
+        if Settings.folder != "" && root.setting.own: Caption {
+            text: @tr("● Set in this folder");
+            color: Theme.accent;
+        }
+    }
+    control := HorizontalLayout {
+        x: root.control-x;
+        y: root.narrow ? about.y + about.height + 8px : (root.height - self.height) / 2;
+        width: root.width - root.control-x - 16px;
+        height: self.preferred-height;
+        spacing: 8px;
+        // 改過才有得還原；位置一直留著，出現時欄位不會移動。寬的時候放在欄位前面，欄位的右緣才會跟卡片對齊；
+        // 窄的時候放在後面，欄位的左緣才會跟說明對齊
+        if !root.narrow: ResetSlot { setting: root.setting; }
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
@@ -151,7 +193,8 @@ export component SettingLine inherits Rectangle {
                 }
             }
             if root.setting.kind == 1: Select {
-                model: root.setting.choices;
+                model: root.setting.names;
+                notes: root.setting.notes;
                 current-index: root.setting.choice;
                 selected => {
                     root.edited-choice(self.current-index);
@@ -166,6 +209,7 @@ export component SettingLine inherits Rectangle {
                 Settings.pick-app(root.setting.key);
             }
         }
+        if root.narrow: ResetSlot { setting: root.setting; }
     }
 }
 

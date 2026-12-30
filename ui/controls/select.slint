@@ -7,6 +7,8 @@ import { PopupCard } from "popup/popup-card.slint";
 
 component SelectItem inherits Rectangle {
     in property <string> text;
+    // 文字後面淡色的小字（選項的代號）
+    in property <string> note;
     in property <bool> current;
     callback chosen();
     height: 28px;
@@ -36,6 +38,14 @@ component SelectItem inherits Rectangle {
             vertical-alignment: center;
             overflow: elide;
         }
+        if root.note != "": Text {
+            text: root.note;
+            color: touch.has-hover ? Theme.on-accent : Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            horizontal-alignment: right;
+        }
     }
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -46,12 +56,16 @@ component SelectItem inherits Rectangle {
 // 下拉選單：用法同 ComboBox（model、current-index、current-value、selected）；方向鍵直接換、空白鍵或 Return 打開
 export component Select inherits Rectangle {
     in property <[string]> model;
+    // 跟 `model` 一一對應的淡色小字；沒有就不給
+    in property <[string]> notes;
     in-out property <int> current-index: 0;
     in property <bool> enabled: true;
     in property <string> placeholder;
     out property <string> current-value: root.current-index >= 0 && root.current-index < root.model.length
         ? root.model[root.current-index] : "";
     callback selected(string);
+    private property <string> note: root.current-index >= 0 && root.current-index < root.notes.length
+        ? root.notes[root.current-index] : "";
     accessible-role: combobox;
     accessible-value: root.current-value;
     accessible-enabled: root.enabled;
@@ -89,10 +103,19 @@ export component Select inherits Rectangle {
         padding-right: 8px;
         spacing: 6px;
         Text {
-            horizontal-stretch: 1;
+            horizontal-stretch: root.note == "" ? 1 : 0;
             text: root.current-value == "" ? root.placeholder : root.current-value;
             color: !root.enabled ? Theme.disabled : root.current-value == "" ? Theme.placeholder : Theme.text;
             font-size: Theme.font-body;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.note != "": Text {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            text: root.note;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
             vertical-alignment: center;
             overflow: elide;
         }
@@ -138,6 +161,7 @@ export component Select inherits Rectangle {
             ListView {
                 for item[index] in root.model: SelectItem {
                         text: item;
+                        note: index < root.notes.length ? root.notes[index] : "";
                         current: index == root.current-index;
                         chosen => {
                             root.choose(index);

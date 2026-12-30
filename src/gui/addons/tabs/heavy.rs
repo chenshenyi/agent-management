@@ -63,7 +63,7 @@ fn row(one: &Entry, name: String, open: bool, now: Timestamp) -> TabRow {
         detail,
         icon: if running { "spinner".to_owned() } else { String::new() },
         spin: running,
-        tone: tone.to_owned(),
+        detail_tone: tone.to_owned(),
         expanded: Some(open),
         buttons: stop,
         menu,
@@ -153,15 +153,14 @@ impl Queue {
             }
             found
         });
-        let count = trf!(
-            "{running} running, {waiting} waiting",
-            running = board.count(State::Running),
-            waiting = board.count(State::Waiting)
-        );
+        let (running, waiting) = (board.count(State::Running), board.count(State::Waiting));
+        let count = (running + waiting > 0).then(|| trf!("{running} running, {waiting} waiting", running, waiting));
         let (state, pause) = if board.rules.paused {
-            (trf!("Paused · {count}", count), Action::new("resume", tr("Resume")))
+            let state = count.map_or_else(|| tr("Paused").to_owned(), |count| trf!("Paused · {count}", count));
+            (Some(state), Action::new("resume", tr("Resume")))
         } else {
-            (count, Action::new("pause", tr("Pause")))
+            let empty = || tasks.is_empty().then(|| tr("Nothing is queued.").to_owned());
+            (count.or_else(empty), Action::new("pause", tr("Pause")))
         };
         // 沒有可清的時候變灰，不拿掉：旁邊的按鈕才不會移位
         let clear = Action::new("clear", tr("Clear ended")).disabled(tasks.iter().all(|one| one.state.active()));
@@ -178,7 +177,7 @@ impl Queue {
         };
         Response {
             rows: rows.collect(),
-            lines: vec![state],
+            lines: state.into_iter().collect(),
             footer: vec![pause, clear],
             fields: vec![field],
             ..Response::default()
@@ -269,11 +268,12 @@ mod tests {
         open.expanded.insert("late".to_owned());
         assert!(open.list(&board, at(90)).rows.iter().any(|one| one.text == "Waited in line 1:15"));
 
-        board.rules.paused = true;
         board.entries.clear();
+        assert_eq!(queue.list(&board, at(0)).lines, ["Nothing is queued."]);
+        board.rules.paused = true;
         let paused = queue.list(&board, at(0));
         assert_eq!(ids(&paused), [button("resume", false), button("clear", true)]);
-        assert_eq!(paused.lines, ["Paused · 0 running, 0 waiting"]);
+        assert_eq!(paused.lines, ["Paused"]);
     }
 
     #[test]

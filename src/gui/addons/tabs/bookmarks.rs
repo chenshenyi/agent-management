@@ -174,6 +174,7 @@ impl Bookmarks {
             }
             rows.extend(found.iter().map(|one| self.row(one, u32::from(!own))));
         }
+        let footer = rows.is_empty().then(|| Action::new("new", tr("New bookmark")));
         let line = if rows.is_empty() {
             tr("No bookmarks yet. Press + to add one; folders inside this one will see it too.").to_owned()
         } else {
@@ -184,6 +185,7 @@ impl Bookmarks {
             menu: vec![Action::new("new", tr("New bookmark…"))],
             rows,
             lines: vec![line],
+            footer: footer.into_iter().collect(),
             message,
             ..Response::default()
         })

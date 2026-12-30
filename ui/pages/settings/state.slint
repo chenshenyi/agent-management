@@ -7,7 +7,10 @@ export struct SettingRow {
     // 0 文字、1 選單、2 清單（一行一項）、3 App、4 多行文字
     kind: int,
     text: string,
+    // 寫進設定檔的值；`names` 是畫面上顯示的，`notes` 是名稱旁邊淡色的代號（沒有另外取名的是空的）
     choices: [string],
+    names: [string],
+    notes: [string],
     choice: int,
     is-default: bool,
     // 頁面填入時的值；跟它不同才算改過
