@@ -24,6 +24,8 @@ pub enum Need {
     Verdict,
     /// 網站上哪一則留言，與開始編輯時它的內容
     Comment,
+    /// 哪個快速指令的排程，與提出時的內容
+    Quick,
     /// 在裝置上怎麼打開，一行
     HowToOpen,
 }
@@ -71,7 +73,7 @@ const fn group(id: &'static str, label: &'static str, kinds: &'static [Kind]) ->
     Group { id, label: fixed(label), kinds }
 }
 
-pub static SERVICES: [Service; 7] = [
+pub static SERVICES: [Service; 8] = [
     Service {
         id: "question",
         label: msg("Question"),
@@ -161,6 +163,11 @@ pub static SERVICES: [Service; 7] = [
         id: "git",
         label: fixed("Git"),
         groups: &[group("", "", &[kind("push", msg("Push branch"), &[Need::Branch])])],
+    },
+    Service {
+        id: "schedule",
+        label: msg("Schedule"),
+        groups: &[group("", "", &[kind("launch", msg("Run while the window is closed"), &[Need::Quick])])],
     },
     Service {
         id: "acceptance",

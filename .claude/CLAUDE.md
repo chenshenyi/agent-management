@@ -28,6 +28,7 @@
 - **顯示文字寫英文、經 `tr`**，加了或改了句子就到語系 repo（`agent-management-locales`）補 `locale-*` 並用 `AM_LOCALES` 檢查（`docs/development.md` 的「顯示文字」）。
 - **寫出的檔案一律照 XDG**（data／config／state／cache，見 `am_core::paths::Local`），不寫其他位置。
   自己寫的檔案唯一例外是使用者指定要放在資料夾裡的 `.agent-management.toml`（`actions/config.rs`）；讀它之前一定比對信任紀錄。
+  使用者在核可卡片上同意的排程放在 `~/Library/LaunchAgents`（`actions/quick/launch.rs`，每一次都要核可；測試用假的 `launchctl`，不載入真的）。
   使用者在檔案畫面改的文字檔（`actions/edit.rs`）寫在原位置，寫之前比對有沒有被別人改過；`CLAUDE.md`、rules 與記憶（`actions/claude/memory.rs`）的命令只碰清單列得出來的。
   使用者在表格裡改的 CSV 檔與 SQLite 資料庫也寫在原位置（`crates/features/table`），寫之前比對有沒有被別人改過。
   Claude Code 的 `~/.claude.json` 只在使用者確認信任資料夾時寫一個欄位（`actions/session/trust.rs`，規則見 `docs/formats.md`）。

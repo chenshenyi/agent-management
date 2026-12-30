@@ -157,8 +157,9 @@ fn menu(item: &Item) -> Vec<Action> {
             });
             found.extend(Via::ALL.map(|one| Action::new(format!("{VIA}{}", one.name()), one.label())));
         }
-        // 只推送、核准之類的沒有字可以改
-        if !item.content.title.is_empty() || !item.content.body.is_empty() {
+        // 只推送、核准之類的沒有字可以改；要跑的排程照卡片上寫的，改了字也不會改到它
+        let worded = !item.content.title.is_empty() || !item.content.body.is_empty();
+        if worded && item.content.quick.is_none() {
             found.push(Action::new("edit", tr("Edit…")));
         }
     }

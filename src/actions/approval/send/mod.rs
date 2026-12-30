@@ -12,6 +12,7 @@ use std::process::Command;
 use serde_json::{Value, json};
 
 use crate::actions::Context;
+use crate::actions::quick::launch;
 use crate::model::approval::{Content, Item, Verdict};
 use am_core::locale::tr;
 use am_core::paths;
@@ -193,7 +194,7 @@ fn jira(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> {
     Some(vec![step(command, arguments, None)])
 }
 
-/// 依序要跑的命令；不必對外送的分類（驗收、提案）是空的。GitLab 的整份 review 與改留言不是幾個命令就好，見 [`send`]
+/// 依序要跑的命令；不必對外送的分類（驗收、提案）是空的。GitLab 的整份 review、改留言與放 `LaunchAgent` 不是幾個命令就好，見 [`send`]
 pub fn steps(item: &Item) -> Outcome<Vec<Step>> {
     let (service, kind) = item.kind.split_once(':').unwrap_or_default();
     let found = match service {
@@ -220,6 +221,7 @@ fn failed(reason: String) -> Problem {
 pub fn send(context: &Context, item: &Item) -> Outcome<String> {
     gate::pass(context, item)?;
     match item.kind.as_str() {
+        launch::KIND => return launch::start(context, item),
         "gitlab:submit-review" => return gitlab::submit(item),
         kind if kind.ends_with(":edit-comment") => return comment::update(item),
         _ => {}
@@ -271,7 +273,7 @@ mod tests {
         for service in &SERVICES {
             for (_, kind) in service.kinds() {
                 let name = format!("{}:{}", service.id, kind.id);
-                if name == "gitlab:submit-review" || kind.id == "edit-comment" {
+                if name == "gitlab:submit-review" || kind.id == "edit-comment" || name == "schedule:launch" {
                     continue;
                 }
                 let made = steps(&item(&name)).unwrap();

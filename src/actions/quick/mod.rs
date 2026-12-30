@@ -1,6 +1,7 @@
 //! 快速指令：存起來的終端機指令、背景指令與給 agent 的話，手動或照排程執行。視窗與命令列都呼叫這裡。
 
 pub mod due;
+pub mod launch;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -71,6 +72,7 @@ pub fn save(context: &Context, id: Option<&str>, definition: Definition) -> Outc
         anchor: now,
         problem: String::new(),
         skipped: None,
+        launch: None,
     };
     let mut saved = fresh.clone();
     context.quick.update(|quicks| {
@@ -90,6 +92,7 @@ pub fn save(context: &Context, id: Option<&str>, definition: Definition) -> Outc
         saved = found.clone();
         Ok(())
     })?;
+    launch::changed(context, &saved)?;
     Ok(saved)
 }
 
@@ -156,9 +159,11 @@ pub fn remove(context: &Context, id: &str) -> Outcome {
     if background::any_running(context, &found.id) {
         return Err(Problem::Refused(trf!("“{name}” is still running; stop it first", name = found.definition.name)));
     }
+    launch::gone(context, &found.id)?;
     context.quick.update(|quicks| {
         if let Some(at) = quicks.commands.iter().position(|one| one.id == found.id) {
-            let quick = quicks.commands.remove(at);
+            // 放回來時要再核可一次，才會在視窗關著時跑
+            let quick = Quick { launch: None, ..quicks.commands.remove(at) };
             quicks.deleted.insert(0, Deleted { quick, deleted: Timestamp::now().as_second() });
         }
         Ok(())

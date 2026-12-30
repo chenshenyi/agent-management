@@ -140,6 +140,9 @@ pub struct Quick {
     /// 上一次排程是檢查沒過而跳過的
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skipped: Option<Skipped>,
+    /// 使用者核可過、在視窗關著時也跑的內容；跟 `definition` 不一樣就不算數（`actions::quick::launch`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<Definition>,
 }
 
 impl Quick {
@@ -237,6 +240,7 @@ mod tests {
             anchor: anchor.parse::<ZonedDateTime>().unwrap().timestamp().as_second(),
             problem: String::new(),
             skipped: None,
+            launch: None,
         }
     }
 

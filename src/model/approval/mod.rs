@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
+use super::quick::Definition;
 use am_core::file;
 use am_core::id::unique;
 use am_core::locale::tr;
@@ -170,6 +171,9 @@ pub struct Content {
     pub comment: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub before: String,
+    /// 要讓 macOS 在視窗關著時跑的快速指令（代號在 `target`），提出時的內容
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quick: Option<Box<Definition>>,
     /// 驗收卡片附的圖片。存檔裡是 [`ApprovalFile::image_folder`] 底下的檔名；提出時是要複製進來的檔案
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<String>,

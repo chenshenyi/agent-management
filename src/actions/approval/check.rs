@@ -40,6 +40,16 @@ fn full_commit(directory: &Path, name: &str) -> Outcome<String> {
     found.ok_or_else(|| Problem::Refused(trf!("No commit “{name}”; give the full 40-character hash", name)))
 }
 
+/// 標籤的名稱要合法；沒指定 commit 就是現在這個
+fn tag(directory: &Path, content: &mut Content) -> Outcome {
+    if content.target.is_empty() || !am_git::valid_name(directory, &content.target) {
+        return refused(tr("A tag is required (--target, e.g. v1.2.0)"));
+    }
+    let at = if content.commit.is_empty() { "HEAD" } else { content.commit.as_str() };
+    content.commit = full_commit(directory, at)?;
+    Ok(())
+}
+
 pub fn check_need(directory: &Path, name: &str, need: Need, content: &mut Content) -> Outcome {
     let given = |text: &str, missing: &str| {
         if text.is_empty() { refused(missing) } else { Ok(()) }
@@ -67,16 +77,11 @@ pub fn check_need(directory: &Path, name: &str, need: Need, content: &mut Conten
         },
         Need::Comment if !content.comment.is_empty() && !content.before.is_empty() => Ok(()),
         Need::Comment => refused(tr("Use `review edit-comment` to propose a change to one of your comments")),
+        Need::Quick if content.quick.is_some() && !content.target.is_empty() => Ok(()),
+        Need::Quick => refused(tr("Use `quick launch` to propose running a schedule while the window is closed")),
         Need::HowToOpen if content.target.lines().count() == 1 => Ok(()),
         Need::HowToOpen => refused(tr("Say how to open it on the device, in one line (--target)")),
-        Need::Tag => {
-            if content.target.is_empty() || !am_git::valid_name(directory, &content.target) {
-                return refused(tr("A tag is required (--target, e.g. v1.2.0)"));
-            }
-            let at = if content.commit.is_empty() { "HEAD" } else { content.commit.as_str() };
-            content.commit = full_commit(directory, at)?;
-            Ok(())
-        }
+        Need::Tag => tag(directory, content),
         Need::Commit => {
             given(
                 &content.commit,
@@ -111,7 +116,11 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
     let opens = matches!(name, "github:pr" | "gitlab:mr");
     Content {
         target: keep(
-            has(Need::Target) || has(Need::Tag) || has(Need::HowToOpen) || card_platform(name).is_some(),
+            has(Need::Target)
+                || has(Need::Tag)
+                || has(Need::Quick)
+                || has(Need::HowToOpen)
+                || card_platform(name).is_some(),
             content.target,
         ),
         branch: keep(has(Need::Branch), content.branch),
@@ -131,6 +140,7 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
         repository: keep(has(Need::Verdict) || has(Need::Comment), content.repository),
         comment: keep(has(Need::Comment), content.comment),
         before: keep(has(Need::Comment), content.before),
+        quick: content.quick.filter(|_| has(Need::Quick)),
         images: content.images,
         multi: name == CHECKLIST || content.multi && is_question(name),
         recommend: content.recommend.filter(|_| is_question(name)),

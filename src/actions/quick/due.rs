@@ -2,13 +2,16 @@
 
 use jiff::{Timestamp, ZonedDateTime};
 
-use super::{Context, start};
+use super::{Context, launch, start};
 use crate::actions::background;
 use crate::model::background::End;
 use crate::model::quick::{Definition, Deleted, Quick, Skipped};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
+
+/// 一個排程的名稱與結果
+pub type Done = (String, Outcome<String>);
 
 /// 過期的真的刪掉
 fn sweep(context: &Context) -> Outcome {
@@ -53,15 +56,34 @@ fn start_due(context: &Context, one: &Quick) -> Outcome<Result<String, Skipped>>
 
 /// 執行到時間的，回傳各自的名稱與結果；沒能開始的原因記在那一個上。
 /// 先在檔案裡推進時間再執行，兩個視窗同時開著也只跑一次
-pub fn run_due(context: &Context) -> Outcome<Vec<(String, Outcome<String>)>> {
+pub fn run_due(context: &Context) -> Outcome<Vec<Done>> {
     sweep(context)?;
+    run(context, |_| true)
+}
+
+/// 只看這一個：macOS 在視窗關著時叫的（[`super::launch`]）。跟使用者核可的不一樣就不跑，也不算跑過，
+/// 開著的視窗照樣會跑它
+pub fn run_only(context: &Context, id: &str) -> Outcome<Vec<Done>> {
+    let mut quicks = context.quick.load()?;
+    if quicks.commands.iter_mut().any(|one| one.id == id && launch::approved(one)) {
+        return run(context, |one| one.id == id && launch::approved(one));
+    }
+    // 清單上沒有或沒核可過的，檔案不該還在；等著核可的卡片留著
+    launch::unload(context, id)?;
+    Err(Problem::Refused(tr("This is not what you approved to run while the window is closed").to_owned()))
+}
+
+fn run(context: &Context, wanted: impl Fn(&Quick) -> bool) -> Outcome<Vec<Done>> {
     let now = ZonedDateTime::now();
-    if !context.quick.load()?.commands.iter().any(|one| one.next(&now).is_some_and(|planned| planned <= now)) {
+    let due_now = |one: &Quick| wanted(one) && one.next(&now).is_some_and(|planned| planned <= now);
+    if !context.quick.load()?.commands.iter().any(due_now) {
         return Ok(Vec::new());
     }
     let mut due = Vec::new();
     context.quick.update(|quicks| {
-        due.extend(quicks.commands.iter_mut().filter_map(|one| one.take_due(&now).then(|| one.clone())));
+        due.extend(
+            quicks.commands.iter_mut().filter_map(|one| (wanted(one) && one.take_due(&now)).then(|| one.clone())),
+        );
         Ok(())
     })?;
     let mut done = Vec::new();

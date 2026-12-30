@@ -66,7 +66,7 @@ pub fn facts(item: &Item) -> String {
     if !one.parts.is_empty() {
         parts.push(trf!("{done} of {total} done", done = item.answered(), total = one.parts.len()));
     }
-    parts.extend((!one.target.is_empty()).then(|| {
+    parts.extend((!one.target.is_empty() && one.quick.is_none()).then(|| {
         let real = item.kind == REAL_DEVICE;
         if real { trf!("Open: {how}", how = one.target) } else { format!("{sigil}{}", one.target) }
     }));
@@ -339,6 +339,9 @@ pub fn reject(context: &Context, id: &str, reason: &str, new_session: bool) -> O
 /// 使用者核可前自己改字
 pub fn edit(context: &Context, id: &str, title: Option<&str>, body: Option<&str>) -> Outcome<Item> {
     let current = get(context, id)?;
+    if current.content.quick.is_some() {
+        return refused(tr("The card says what will run; change the quick command and propose it again"));
+    }
     let mut wording = current.content;
     wording.title = title.map_or(wording.title, |one| one.trim().to_owned());
     wording.body = body.map_or(wording.body, |one| one.trim().to_owned());

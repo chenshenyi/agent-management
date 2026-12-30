@@ -1,5 +1,6 @@
 //! 快速指令的命令，跟右側欄「快速指令」分頁同一組動作。
 
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::slice;
@@ -10,9 +11,11 @@ use jiff::{Timestamp, ZonedDateTime};
 use serde_json::{Value, json};
 
 use crate::actions::background;
+use crate::actions::session::SESSION_ENV;
 use crate::actions::{Context, quick};
 use crate::cli::folder;
 use crate::cli::output::Output;
+use crate::model::approval::Item;
 use crate::model::background::{Limits, Notify, State};
 use crate::model::quick::schedule::{Schedule, parse_duration};
 use crate::model::quick::{Definition, Deleted, Job, Quick as Saved};
@@ -61,7 +64,7 @@ pub struct Given {
     /// Agent prompt: `new` starts a session, `top` sends it to the topmost one in the folder (starts one if there is none), and the id of a session always sends it to that one
     #[arg(long, value_name = "new|top|ID", conflicts_with_all = ["terminal", "background"], default_value = "new")]
     session: String,
-    /// Schedule: cron (`"0 9 * * 1-5"`), `09:00`, `mon,fri 09:00`, or every `30m`, `2h`; only runs while the window is open
+    /// Schedule: cron (`"0 9 * * 1-5"`), `09:00`, `mon,fri 09:00`, or every `30m`, `2h`; only runs while the window is open, unless you also run `quick launch`
     #[arg(long, value_parser = Schedule::parse)]
     schedule: Option<Schedule>,
     /// Catch up once on missed schedules when the window opens
@@ -128,8 +131,19 @@ pub enum Quick {
     },
     /// Bring back a recently deleted one
     Restore { id: String },
+    /// Also run its schedule while the window is closed: puts a card in Approvals, and once you approve it macOS runs it. Changing the command needs a new approval
+    Launch {
+        id: String,
+        /// Only run it while the window is open again; needs no approval
+        #[arg(long)]
+        off: bool,
+    },
     /// Run the commands that are due (an open window does this by itself)
-    Due,
+    Due {
+        /// Only this one (macOS runs this while the window is closed)
+        #[arg(long, hide = true)]
+        only: Option<String>,
+    },
     /// 照顧一次背景執行，直到它結束
     #[command(hide = true)]
     Keep { id: String, moment: String },
@@ -160,7 +174,7 @@ fn definition(given: Given) -> Outcome<Definition> {
     })
 }
 
-fn listed(context: &Context, one: &Saved, now: &ZonedDateTime, here: Option<&Path>) -> (Value, String) {
+fn listed(context: &Context, one: &Saved, cards: &[Item], now: &ZonedDateTime, here: Option<&Path>) -> (Value, String) {
     let definition = &one.definition;
     let next = one.next(now).map(|at| at.strftime("%Y-%m-%d %H:%M").to_string());
     let state = background::latest(context, &one.id, here).map(|run| run.state);
@@ -169,11 +183,14 @@ fn listed(context: &Context, one: &Saved, now: &ZonedDateTime, here: Option<&Pat
     parts.extend(one.paused.then(|| tr("Paused").to_owned()));
     parts.extend(next.as_ref().map(|at| trf!("Next: {at}", at)));
     parts.extend(state.map(State::label));
+    let standing = quick::launch::standing(context, cards, one);
+    parts.extend(standing.label().map(str::to_owned));
     let value = json!({
         "id": one.id, "name": definition.name, "directory": definition.directory,
         "job": definition.job, "schedule": definition.schedule, "catch_up": definition.catch_up,
         "only_if": definition.only_if, "skipped": one.skipped,
         "paused": one.paused, "next": next, "state": state.map(State::name), "problem": one.problem,
+        "launch": standing.name(),
     });
     (value, parts.join("  "))
 }
@@ -188,6 +205,19 @@ fn gone(one: &Deleted, now: Timestamp) -> (Value, String) {
         "days_left": days,
     });
     (value, [one.quick.id.as_str(), definition.job.label(), &definition.name, &left].join("  "))
+}
+
+/// 跑到時間的；`only` 只看這一個
+fn due(context: &Context, output: Output, only: Option<&str>) -> Outcome {
+    let done = match only {
+        Some(id) => quick::due::run_only(context, id)?,
+        None => quick::due::run_due(context)?,
+    };
+    let text = |outcome: &Outcome<String>| outcome.as_ref().map_or_else(ToString::to_string, Clone::clone);
+    let values = done.iter().map(|(name, one)| json!({ "name": name, "ok": one.is_ok(), "message": text(one) }));
+    let lines: Vec<String> = done.iter().map(|(name, one)| trf!("{name}: {text}", name, text = text(one))).collect();
+    output.emit(&Value::Array(values.collect()), &lines);
+    Ok(())
 }
 
 pub fn run(context: &Context, output: Output, action: Quick) -> Outcome {
@@ -210,8 +240,9 @@ pub fn run(context: &Context, output: Output, action: Quick) -> Outcome {
             }
             let found = quick::list(context, place.as_deref())?;
             let here = place.and_then(|place| fs::canonicalize(place).ok());
+            let cards = quick::launch::cards(context)?;
             let (values, lines): (Vec<Value>, Vec<String>) =
-                found.iter().map(|one| listed(context, one, &now, here.as_deref())).unzip();
+                found.iter().map(|one| listed(context, one, &cards, &now, here.as_deref())).unzip();
             output.emit(&Value::Array(values), &lines);
         }
         Quick::Add(given) => saved(&quick::save(context, None, definition(*given)?)?),
@@ -238,15 +269,14 @@ pub fn run(context: &Context, output: Output, action: Quick) -> Outcome {
         Quick::Rm { id, forever: true } => quick::purge(context, &id)?,
         Quick::Rm { id, forever: false } => quick::remove(context, &id)?,
         Quick::Restore { id } => quick::restore(context, &id)?,
-        Quick::Due => {
-            let done = quick::due::run_due(context)?;
-            let text = |outcome: &Outcome<String>| outcome.as_ref().map_or_else(ToString::to_string, Clone::clone);
-            let values =
-                done.iter().map(|(name, one)| json!({ "name": name, "ok": one.is_ok(), "message": text(one) }));
-            let lines: Vec<String> =
-                done.iter().map(|(name, one)| trf!("{name}: {text}", name, text = text(one))).collect();
-            output.emit(&Value::Array(values.collect()), &lines);
+        Quick::Launch { id, off: true } => quick::launch::stop(context, &id)?,
+        Quick::Launch { id, off: false } => {
+            let session = env::var(SESSION_ENV).ok();
+            let card = quick::launch::propose(context, &id, session.as_deref())?;
+            let message = tr("Waiting for your approval in Approvals");
+            output.emit(&json!({ "id": card.id, "message": message }), &[format!("{}  {message}", card.id)]);
         }
+        Quick::Due { only } => due(context, output, only.as_deref())?,
     }
     Ok(())
 }

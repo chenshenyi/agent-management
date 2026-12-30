@@ -49,8 +49,8 @@ fn every_option_of_the_quick_command_form_fits_the_narrowest_pane() {
             })
             .collect()
     };
-    // 各種類的勾選框（含排程與補跑）、輸入框（名稱、逾時…加上 cron 五欄）
-    for (kind, checks, inputs) in [("terminal", 4, 7), ("background", 6, 9), ("prompt", 5, 7)] {
+    // 各種類的勾選框（含排程、補跑與視窗關著時也跑）、輸入框（名稱、逾時…加上 cron 五欄）
+    for (kind, checks, inputs) in [("terminal", 5, 7), ("background", 7, 9), ("prompt", 6, 7)] {
         let mut response = ask(&mut plugin, root.path(), &format!("form:kind:{kind}"));
         rows::fill(&inspector, &mut response);
         rows::fields(&inspector, response.fields, response.below, true);
@@ -73,7 +73,7 @@ fn every_option_of_the_quick_command_form_fits_the_narrowest_pane() {
             .collect();
         boxes.sort_by(|one, other| one.0.total_cmp(&other.0));
         let schedule = boxes.iter().position(|(_, label)| label == "Run on a schedule").unwrap();
-        assert_eq!(schedule, checks - 3, "{kind}: {boxes:?}");
+        assert_eq!(schedule, checks - 4, "{kind}: {boxes:?}");
         let fields: Vec<f32> = inside(edge, "TextField").iter().map(|one| one.absolute_position().y).collect();
         let name = fields.iter().copied().fold(f32::INFINITY, f32::min);
         assert!(boxes[..schedule].iter().all(|(top, _)| *top < name), "{kind}: {boxes:?} / {name}");
@@ -183,10 +183,10 @@ fn the_buttons_of_a_running_command_stay_inside_the_narrowest_pane() {
     rows::fill(&inspector, &mut am_plugin::Response { rows: vec![row], ..am_plugin::Response::default() });
     let pane = ElementHandle::find_by_element_type_name(&window, "ExternalPane").next().unwrap();
     let edge = pane.absolute_position().x + pane.size().width;
+    let name =
+        ElementHandle::find_by_accessible_label(&window, "Update every dependency of the workspace").next().unwrap();
     let last = ElementHandle::find_by_accessible_label(&window, "close").next().unwrap();
     let end = last.absolute_position().x + last.size().width;
     assert!(end <= edge, "{end}/{edge}");
-    let name =
-        ElementHandle::find_by_accessible_label(&window, "Update every dependency of the workspace").next().unwrap();
     assert!(name.size().width >= 40.0, "{:?}", name.size());
 }

@@ -11,8 +11,6 @@ mod device;
 #[cfg(test)]
 mod end_to_end;
 #[cfg(test)]
-mod heavy;
-#[cfg(test)]
 mod jump;
 #[cfg(test)]
 mod local;
@@ -20,6 +18,8 @@ mod local;
 mod plan;
 #[cfg(test)]
 mod plugins;
+#[cfg(test)]
+mod queue;
 #[cfg(test)]
 mod remote;
 #[cfg(test)]

@@ -9,13 +9,15 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::places;
+use crate::actions::quick::launch::{self, Standing};
 use crate::actions::{Context, quick};
-use crate::gui::addons::tabs::directory;
+use crate::gui::addons::tabs::{directory, folder};
+use crate::model::quick::Quick;
 use crate::model::session::Session;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
-use am_plugin::{Action, Choice, Choose, Confirm, Method, Plugin, Query, Response};
+use am_plugin::{Action, Choice, Choose, Confirm, Jump, Method, Plugin, Query, Response};
 use form::{Chosen, Form};
 
 pub struct Commands {
@@ -27,23 +29,54 @@ pub struct Commands {
     all: bool,
 }
 
+/// 剛放了一張卡片：直接帶過去
+fn approvals() -> Jump {
+    Jump { tab: "approval".to_owned(), action: String::new() }
+}
+
 impl Commands {
     pub const fn new(context: Context) -> Self {
         Self { context, form: None, expanded: BTreeSet::new(), all: false }
     }
 
-    fn save(&mut self, directory: &Path) -> Outcome {
+    /// 開一張表單；沒有核可這個功能時不問視窗關著時跑不跑
+    fn open(&mut self, mut form: Form, launch: bool) {
+        form.launch = self.context.enabled("approval").then_some(launch);
+        self.form = Some(form);
+    }
+
+    /// 存起來；回傳有沒有放了一張要核可的卡片
+    fn save(&mut self, directory: &Path) -> Outcome<bool> {
+        let mut asked = false;
         if let Some(form) = &self.form {
             let definition = form.definition(directory).map_err(Problem::Refused)?;
             let adding = form.id().is_none();
+            let launch = form.launch;
             let saved = quick::save(&self.context, form.id(), definition)?;
             // 已經存好了：記不住勾選時也要關掉表單，再按一次才不會多一個
             self.form = None;
             if adding {
                 quick::remember_ticked(&self.context, &saved.definition.job)?;
             }
+            if let Some(wanted) = launch {
+                asked = self.settle(&saved, wanted && saved.definition.schedule.is_some())?;
+            }
         }
-        Ok(())
+        Ok(asked)
+    }
+
+    /// 照勾選的放卡片或拿掉；已經是那樣就不動
+    fn settle(&self, one: &Quick, wanted: bool) -> Outcome<bool> {
+        let now = launch::standing(&self.context, &launch::cards(&self.context)?, one);
+        match (wanted, now) {
+            (true, Standing::Off | Standing::Stale) => {
+                launch::propose(&self.context, &one.id, None)?;
+                return Ok(true);
+            }
+            (false, Standing::Waiting | Standing::On | Standing::Stale) => launch::stop(&self.context, &one.id)?,
+            (true, Standing::Waiting | Standing::On) | (false, Standing::Off) => {}
+        }
+        Ok(false)
     }
 
     /// 挑要複製到哪裡
@@ -54,6 +87,17 @@ impl Commands {
             options: places::list(&self.context, &one.definition.directory)?,
             action: "copy-to".to_owned(),
             item: one.id,
+        })
+    }
+
+    /// 複製到別的資料夾；回傳要顯示的字
+    fn copy(&self, item: &str, target: &Path) -> Outcome<String> {
+        let made = quick::copy(&self.context, item, target)?;
+        let place = target.file_name().unwrap_or_default().to_string_lossy();
+        Ok(if made.paused {
+            trf!("Copied to {place}; its schedule is paused there", place)
+        } else {
+            trf!("Copied to {place}", place)
         })
     }
 
@@ -93,26 +137,26 @@ impl Commands {
                     self.expanded.insert(item.to_owned());
                 }
             }
-            Some("new") => self.form = Some(Form::add(quick::ticked(&self.context)?)),
-            Some("edit") => self.form = Some(Form::edit(&quick::get(&self.context, item)?, |id| self.title(id))),
+            Some("new") => self.open(Form::add(quick::ticked(&self.context)?), false),
+            Some("edit") => {
+                let one = quick::get(&self.context, item)?;
+                let launch = launch::standing(&self.context, &launch::cards(&self.context)?, &one) != Standing::Off;
+                self.open(Form::edit(&one, |id| self.title(id)), launch);
+            }
             Some("cancel") => self.form = None,
             Some("all") => self.all = !self.all,
-            Some("save") => self.save(directory)?,
+            Some("save") => out.jump = self.save(directory)?.then(approvals),
+            Some("launch") => {
+                launch::propose(&self.context, item, None)?;
+                out.jump = Some(approvals());
+            }
+            Some("launch-off") => launch::stop(&self.context, item)?,
             Some("run") => out.message = quick::run(&self.context, item, Some(directory))?,
             Some("stop") => quick::stop(&self.context, item)?,
             Some("pause") => quick::set_paused(&self.context, item, true)?,
             Some("resume") => quick::set_paused(&self.context, item, false)?,
             Some("copy") => out.choose = Some(self.places(item)?),
-            Some("copy-to") => {
-                let target = input();
-                let made = quick::copy(&self.context, item, Path::new(&target))?;
-                let place = Path::new(&target).file_name().unwrap_or_default().to_string_lossy();
-                out.message = if made.paused {
-                    trf!("Copied to {place}; its schedule is paused there", place)
-                } else {
-                    trf!("Copied to {place}", place)
-                };
-            }
+            Some("copy-to") => out.message = self.copy(item, Path::new(&input()))?,
             Some("remove") => quick::remove(&self.context, item)?,
             Some("restore") => quick::restore(&self.context, item)?,
             Some("purge") => {
@@ -159,19 +203,21 @@ impl Commands {
             return Ok(form.show(message));
         }
         let rows = rows::list(&self.context, (!self.all).then_some(directory), &self.expanded)?;
-        let lines = if rows.is_empty() {
-            vec![tr("No quick commands yet. Press + above to add one.").to_owned()]
+        let line = if rows.is_empty() {
+            tr("No quick commands yet. Press + to add one.").to_owned()
+        } else if self.all {
+            tr("Commands in all folders").to_owned()
         } else {
-            Vec::new()
+            trf!("Commands for {folder}", folder = folder(directory))
         };
         Ok(Response {
-            toggles: vec![
+            corner: vec![
                 Action::new("all", tr("All folders")).icon("folder").checked(self.all),
                 Action::new("new", tr("New quick command")).icon("plus"),
             ],
             menu: vec![Action::new("new", tr("New quick command…"))],
             rows,
-            lines,
+            lines: vec![line],
             message,
             ..Response::default()
         })
@@ -185,8 +231,8 @@ impl Plugin for Commands {
         }
         let directory = directory(query)?;
         let failed = |problem: Problem| Response { message: problem.to_string(), ..Response::default() };
-        let Response { message, confirm, choose, .. } = self.act(&directory, query).unwrap_or_else(failed);
+        let Response { message, confirm, choose, jump, .. } = self.act(&directory, query).unwrap_or_else(failed);
         let shown = self.show(&directory, message).map_err(|problem| problem.to_string())?;
-        Ok(Response { confirm, choose, ..shown })
+        Ok(Response { confirm, choose, jump, ..shown })
     }
 }

@@ -106,6 +106,8 @@ claude 執行的指令可以用 `config` 改一般設定（例如模型），但
 
 這四個資料夾只有你自己的帳號能讀。
 
+你核可過[視窗關著時也跑](tasks.md#排程)的排程，另外在 `~/Library/LaunchAgents/` 各有一個 `io.github.agent-management.quick.<代號>.plist`；macOS 只認這個位置。取消或刪除指令時拿掉。
+
 例外是[網頁](open/web.md)的 cookie 與快取：由 macOS 的 WebKit 存在 `~/Library/` 底下，位置不能改；用「清除網站資料…」刪除。
 
 格式見 [formats.md](../formats.md)。

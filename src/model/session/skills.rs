@@ -29,6 +29,7 @@ What you propose becomes a card on the Approvals tab in Agent Management. Once t
 - `github:merge`, `gitlab:merge`: `--target <number> --commit <latest commit you reviewed> [--squash]` (on GitHub, find it with `gh pr view <number> --json headRefOid`)
 - `gitlab:mr-comment`, `gitlab:approve`, `gitlab:mr-close`, `gitlab:issue-comment`, `gitlab:issue-close`: `--target <number>`; comments need content
 - To change a comment the user already posted, do not use a category: run `{CLI} review open <number>`, then `{CLI} review edit-comment <number> <comment id> --body-file -`; ids are in `{CLI} review show <number> --json`
+- To have a scheduled quick command also run while the window is closed, do not use a category: run `{CLI} quick launch <quick command id>`; it makes the card
 - `github:issue`, `gitlab:issue`: title and content; `github:release`: `--target <tag> --title --body`
 - `jira:issue`: `--project <key> --type <type> --title --body`; `jira:comment`: `--target <issue key> --body`; `jira:transition`: `--target <issue key> --status <status>`
 - `proposal:feature|improvement|plan`: ask whether something should be done. Once approved, it is handed to you to start on

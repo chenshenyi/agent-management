@@ -54,6 +54,8 @@ pub struct Form {
     catch_up: bool,
     /// 排程前的檢查指令
     only_if: String,
+    /// 視窗關著時也跑（存好之後要核可）；沒有核可這個功能時不問
+    pub launch: Option<bool>,
     /// 固定送給哪個 session
     pub to: Option<Chosen>,
 }
@@ -83,6 +85,7 @@ impl Default for Form {
             interval: String::new(),
             catch_up: false,
             only_if: String::new(),
+            launch: None,
             to: None,
         }
     }
@@ -186,6 +189,7 @@ impl Form {
             "schedule" => &mut self.scheduled,
             "repeats" => &mut self.repeats,
             "catch-up" => &mut self.catch_up,
+            "launch" => self.launch.get_or_insert_default(),
             _ => return false,
         };
         *flag = !*flag;
@@ -330,6 +334,8 @@ impl Form {
                     note("syntax", syntax),
                 ]);
             }
+            let launch = |on| check("launch", tr("Also run while the window is closed (you approve it first)"), on);
+            found.extend(self.launch.map(launch));
             found.extend([
                 check("catch-up", tr("Catch up once if missed"), self.catch_up),
                 input("only-if", tr("Check first: skip unless this command succeeds"), &self.only_if),

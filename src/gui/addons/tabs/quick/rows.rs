@@ -8,8 +8,11 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
 
 use crate::actions::background;
+use crate::actions::quick::launch::{self, Standing};
 use crate::actions::{Context, quick};
+use crate::gui::addons::tabs::folder;
 use crate::gui::main::view::short;
+use crate::model::approval::Item;
 use crate::model::background::{End, State};
 use crate::model::quick::{Deleted, Quick};
 use crate::system::clock::clock as unix_clock;
@@ -27,10 +30,6 @@ fn line(text: String, tone: &str) -> TabRow {
     TabRow { text, tone: tone.to_owned(), depth: 1, ..TabRow::default() }
 }
 
-fn folder(path: &Path) -> String {
-    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
-}
-
 fn clock(moment: &ZonedDateTime) -> String {
     moment.strftime("%m/%d %H:%M").to_string()
 }
@@ -44,18 +43,28 @@ const fn tone(state: State) -> &'static str {
     }
 }
 
-fn menu(one: &Quick) -> Vec<Action> {
+fn menu(one: &Quick, standing: Option<Standing>) -> Vec<Action> {
     let mut found =
         vec![Action::new("run", tr("Run")), Action::new("edit", tr("Edit…")), Action::new("copy", tr("Copy to…"))];
     if one.definition.schedule.is_some() {
         let (id, title) = if one.paused { ("resume", tr("Resume schedule")) } else { ("pause", tr("Pause schedule")) };
         found.push(Action::new(id, title));
+        found.extend(standing.map(|now| match now {
+            Standing::Off | Standing::Stale => Action::new("launch", tr("Also run while the window is closed…")),
+            Standing::Waiting | Standing::On => Action::new("launch-off", tr("Only run while the window is open")),
+        }));
     }
     found.push(Action::new("remove", tr("Delete")));
     found
 }
 
-fn details(one: &Quick, latest: Option<&background::Run>, now: &ZonedDateTime, here: Option<&Path>) -> Vec<TabRow> {
+fn details(
+    one: &Quick,
+    standing: Option<Standing>,
+    latest: Option<&background::Run>,
+    now: &ZonedDateTime,
+    here: Option<&Path>,
+) -> Vec<TabRow> {
     let job = &one.definition.job;
     let mut found: Vec<TabRow> = job.text().lines().map(|text| line(text.to_owned(), "")).collect();
     let place = &one.definition.directory;
@@ -66,6 +75,9 @@ fn details(one: &Quick, latest: Option<&background::Run>, now: &ZonedDateTime, h
         let next =
             one.next(now).map_or_else(|| tr("Paused").to_owned(), |next| trf!("Next: {clock}", clock = clock(&next)));
         found.push(TabRow::note(trf!("{schedule}, {next}", schedule = schedule.label(), next)));
+    }
+    if let Some(text) = standing.and_then(Standing::label) {
+        found.push(line(text.to_owned(), if standing == Some(Standing::Stale) { "warning" } else { "muted" }));
     }
     if !one.definition.only_if.is_empty() {
         found.push(TabRow::note(trf!("Only if this succeeds: {command}", command = one.definition.only_if)));
@@ -89,7 +101,14 @@ fn details(one: &Quick, latest: Option<&background::Run>, now: &ZonedDateTime, h
 }
 
 /// 一個指令：一列，展開時下面多幾列
-fn command(context: &Context, one: &Quick, open: bool, now: &ZonedDateTime, here: Option<&Path>) -> Vec<TabRow> {
+fn command(
+    context: &Context,
+    one: &Quick,
+    (open, cards): (bool, Option<&[Item]>),
+    now: &ZonedDateTime,
+    here: Option<&Path>,
+) -> Vec<TabRow> {
+    let standing = cards.map(|cards| launch::standing(context, cards, one));
     let latest = background::latest(context, &one.id, here);
     let state = latest.as_ref().map(|run| run.state);
     let running = state.is_some_and(State::active);
@@ -117,11 +136,11 @@ fn command(context: &Context, one: &Quick, open: bool, now: &ZonedDateTime, here
         tone: if one.problem.is_empty() { String::new() } else { "danger".to_owned() },
         expanded: Some(open),
         buttons,
-        menu: menu(one),
+        menu: menu(one, standing),
         ..TabRow::default()
     }];
     if open {
-        found.extend(details(one, latest.as_ref(), now, here));
+        found.extend(details(one, standing, latest.as_ref(), now, here));
     }
     found
 }
@@ -161,14 +180,16 @@ pub fn list(context: &Context, directory: Option<&Path>, expanded: &BTreeSet<Str
     if directory.is_none() {
         commands.sort_by(|one, other| one.definition.directory.cmp(&other.definition.directory));
     }
+    // 沒有核可這個功能時不能放，也就不列
+    let cards = context.enabled("approval").then(|| launch::cards(context)).transpose()?;
     let mut found = Vec::new();
     let mut group = None;
     for one in &commands {
         let place = &one.definition.directory;
         if directory.is_none() && group.replace(place) != Some(place) {
-            found.push(TabRow { depth: 0, ..TabRow::note(short(context, place)) });
+            found.push(TabRow { depth: 0, strong: true, ..TabRow::note(short(context, place)) });
         }
-        found.extend(command(context, one, expanded.contains(&one.id), &zoned, here.as_deref()));
+        found.extend(command(context, one, (expanded.contains(&one.id), cards.as_deref()), &zoned, here.as_deref()));
     }
     found.extend(deleted(&quick::deleted(context, directory)?, expanded.contains(DELETED), now));
     Ok(found)

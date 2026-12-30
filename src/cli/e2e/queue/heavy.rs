@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 use tempfile::TempDir;
 
-use super::end_to_end::command;
+use super::super::end_to_end::command;
 
 /// 帶著它的是某個 session 裡的 agent
 const SESSION_ENV: &str = "AGENT_MANAGEMENT_SESSION";

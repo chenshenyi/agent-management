@@ -6,6 +6,7 @@ use std::path::Path;
 use am_plugin::{Method, Plugin, Query, Response};
 
 use super::Commands;
+use crate::actions::quick::launch;
 use crate::actions::{Context, quick, session, worktree};
 use crate::model::background::{Limits, Notify};
 use crate::model::quick::schedule::Schedule;
@@ -45,7 +46,7 @@ fn a_background_command_is_made_edited_and_removed() {
     let context = Context::at(root.path());
     let mut plugin = Commands::new(context.clone());
     let empty = ask(&mut plugin, &directory, "", "", "");
-    assert!(empty.lines[0].contains("No quick commands") && empty.toggles[1].id == "new");
+    assert!(empty.lines[0].contains("No quick commands") && empty.corner[1].id == "new");
 
     let form = ask(&mut plugin, &directory, "new", "", "");
     assert_eq!(fields(&form), [("form:close", ""), ("name", ""), ("text", ""), ("form:schedule", "")]);
@@ -246,7 +247,7 @@ fn commands_of_every_folder_can_be_listed_and_changed() {
     // 每個資料夾一行，底下是它的指令
     let ids: Vec<bool> = all.rows.iter().map(|one| one.id.is_empty()).collect();
     assert_eq!(ids, [true, false, true, false]);
-    assert!(all.rows[2].text.ends_with("there") && all.toggles[0].checked);
+    assert!(all.rows[2].text.ends_with("there") && all.corner[0].checked);
     // 改別的資料夾的指令，它還是那個資料夾的
     let id = all.rows[3].id.clone();
     ask(&mut plugin, &here, "edit", &id, "");
@@ -329,4 +330,31 @@ fn a_prompt_can_always_go_to_the_same_session() {
     session::remove(&context, &session).unwrap();
     assert!(quick::run(&context, &saved.id, None).unwrap_err().to_string().contains("gone"));
     assert!(quick::save(&context, None, definition("nope")).is_err());
+}
+
+/// 勾了「視窗關著時也跑」：存好之後放一張卡片並帶過去；取消勾選就收回
+#[test]
+fn running_with_the_window_closed_is_asked_for_and_taken_back() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("project");
+    fs::create_dir_all(&directory).unwrap();
+    let context = Context::at(root.path());
+    let mut plugin = Commands::new(context.clone());
+    let mut step = |action: &str, item: &str, input: &str| ask(&mut plugin, &directory, action, item, input);
+    let waiting = || launch::cards(&context).unwrap().len();
+    step("new", "", "");
+    step("set:text", "", "make");
+    let form = step("form:schedule", "", "");
+    assert!(form.fields.iter().any(|one| one.id == "form:launch" && one.checked == Some(false)));
+    step("form:launch", "", "");
+    let saved = step("save", "", "");
+    assert_eq!((saved.jump.unwrap().tab.as_str(), waiting()), ("approval", 1));
+    let id = &saved.rows[0].id;
+    assert!(step("", id, "").rows.iter().any(|row| row.text.contains("Waiting in Approvals")));
+    // 沒動就存：不多一張
+    assert!(step("edit", id, "").fields.iter().any(|one| one.id == "form:launch" && one.checked == Some(true)));
+    assert!(step("save", "", "").jump.is_none());
+    assert_eq!(waiting(), 1);
+    assert!(step("launch-off", id, "").rows[0].menu.iter().any(|one| one.id == "launch"));
+    assert_eq!(waiting(), 0);
 }
