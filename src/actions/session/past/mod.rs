@@ -75,9 +75,9 @@ fn listed(context: &Context, directory: &Path) -> Option<Vec<Active>> {
 
 /// `directory` 的某一段對話是不是正開在 Claude Code 裡（含不在側欄裡的）
 pub fn any_open(context: &Context, directory: &Path) -> bool {
-    let active = active_ids(context, directory);
     let config = claude::config_directory(&context.local.home);
-    !active.is_empty() && transcripts::list(&config, directory, SEARCH_LIMIT).iter().any(|one| active.contains(&one.id))
+    let active = listed(context, directory).unwrap_or_default();
+    active.iter().any(|one| transcripts::one(&config, directory, &one.session).is_some())
 }
 
 /// `directory` 的對話正開在別處時拒絕：同時寫同一段對話會壞掉
