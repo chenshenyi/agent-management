@@ -188,6 +188,7 @@
 - 2026-12-29（macOS 27、WKWebView 裡的 xterm.js 6）：藏起來或最小化的網頁元件設 `inactiveSchedulingPolicy = None` 就不會變慢（23 MB 輸出三種狀態都是 9～11 秒）；
   視窗被別的視窗蓋住時 WebKit 不重畫，拿 `takeSnapshot` 看畫面要先把視窗拿到最前面。網頁載入好之前給它的焦點不算，載入後要再給一次（`Console::focus`）。
 - 2026-12-29：更新安裝中的 App 之後，從還開著的舊 App 底下跑 cargo，增量編譯的複製偶爾被系統拒絕（`Operation not permitted`），其他寫入正常；帶 `CARGO_INCREMENTAL=0` 就過。推測跟「文件」資料夾的授權有關，沒有查證。
+  2026-12-30：同樣情況下 `ln` 與 `cp -c`（clone）都被拒絕，一般的 `cp` 正常；cargo 換掉 `target/debug/agent-management` 時也會失敗，帶上面的變數沒用，把 `CARGO_TARGET_DIR` 指到「文件」以外就過。
 
 - 2026-12-30（glab 1.141.0，對本機假伺服器）：`--input=-` 的內容用 chunked 送；伺服器回的錯誤是錯誤輸出的一行，沒登入、連不上是「ERROR」加折行的一塊；
   每次呼叫另外送一個使用統計，`GLAB_SEND_TELEMETRY=false` 關掉。

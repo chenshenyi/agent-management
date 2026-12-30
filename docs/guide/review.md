@@ -195,7 +195,7 @@ GitHub Actions 以外的檢查只有網址、沒有 log。
 **開 MR**：目前分支還沒有開啟中的 MR 時，上面多一個「開 MR」按鈕：把跟預設分支差的 commit 訊息與 diff（最多約 100 KB）送給 Claude 寫標題與內文，每按一次用掉一次額度，模型是設定裡寫 commit message 的那一個，repo 有 MR 範本就照範本（64 KB 以內、在 repo 裡面的檔案）。
 寫好的放進 [核可](approvals.md) 分頁，改完、核可後才推送分支並開 MR。要開著「等待核可」與「AI commit message」兩個 extension；還沒 commit 的改動不會包含進去。
 
-GitLab 的清單、看 MR 的改動與留言、標成已讀對 gitlab.com 試過；其他會改到網站上的（開 MR、送出 review、改留言、合併）只用假的 `glab` 測過，自架的伺服器還沒有試過。
+GitLab 的清單、看 MR、標成已讀、開 MR、送出只留言的 review、改留言與合併對 gitlab.com 試過；核准、要求修改與交給 agent 只用假的 `glab` 測過，自架的伺服器還沒有試過。
 
 兩個是獨立的 extension，都支援自架。要先 `gh auth login`／`glab auth login`；側欄卡片的 MR 在沒裝、沒登入、沒有對應的 remote 或連不上時就不顯示，不會報錯。
 分頁照 repo 的 remote 顯示（有 `origin` 看它，否則第一個）：主機名稱有 `github`／`gitlab` 的只出現那一家；看不出來的自架主機兩家都出現，在設定的「Merge requests」把主機加進「GitLab 主機」（`gitlab.hosts`）就只出現 GitLab；
@@ -220,7 +220,7 @@ GitLab 的清單、看 MR 的改動與留言、標成已讀對 gitlab.com 試過
 - 自己的 MR、而且正好在它的分支上時，意見也可以送給 agent；別人的 MR 不行，agent 改的是你資料夾裡的檔案。
 - GitLab 的「要求修改」需要伺服器支援，不支援時意見照樣送出，卡片會寫出沒有標成要求修改。
 - 不能在這裡合併、回覆或解決別人的留言；「看過了」只記在本機，不會同步到網站。
-- 送出只用假的 GitHub 與 GitLab 測過，沒有對真的 MR 送過。
+- 只留言的 review 對 gitlab.com 送過；GitHub 的送出，以及 GitLab 的核准與要求修改，只用假的測過。
 - 這是獨立的 extension「MR review」，需要 GitHub 或 GitLab。移除後，那兩個分頁點 MR 用瀏覽器開。
 
 ## 改動（每一回合）
