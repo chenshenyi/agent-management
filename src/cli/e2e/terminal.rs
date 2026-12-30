@@ -356,8 +356,11 @@ fn what_a_hook_blocked_is_told_apart_from_what_needs_permission() {
     let answer = |denials: &str| {
         let result = format!(r#"{{"type":"result","result":"ok","permission_denials":[{denials}]}}"#);
         let printed = format!("cat <<'END'\n{called}\n{refused}\n{result}\nEND\nexit 0; fi");
-        fs::write(&program, fake.replace(r#"echo '{"type":"result","is_error":false,"result":"ok"}'; exit 0; fi"#, &printed))
-            .unwrap();
+        fs::write(
+            &program,
+            fake.replace(r#"echo '{"type":"result","is_error":false,"result":"ok"}'; exit 0; fi"#, &printed),
+        )
+        .unwrap();
     };
     let shown = || String::from_utf8(run(root, &["show", &stage.id]).stdout).unwrap();
 

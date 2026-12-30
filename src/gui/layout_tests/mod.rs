@@ -2,8 +2,8 @@
 //! 規則：選到的底色不貼著容器邊緣（上下至少 `INSET`）；按鈕類的點擊範圍至少 `HIT` 見方。
 //! 元件靠除錯資訊找到（`ui/build.rs` 帶的）。
 
-mod comments;
 mod branch;
+mod comments;
 mod compare;
 mod conversation;
 pub(super) mod find;

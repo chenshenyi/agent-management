@@ -7,10 +7,10 @@ use slint::{ComponentHandle as _, SharedString};
 use super::super::{check, close, open};
 use crate::actions::Context;
 use crate::actions::conversation::branch;
-use crate::model::session::Session;
 use crate::gui::main::events::{selected_session, session_key};
 use crate::gui::ui::{AppWindow, Branching, DialogKind};
 use crate::gui::{Gui, inspector};
+use crate::model::session::Session;
 use am_core::locale::tr;
 
 /// 選到的 session

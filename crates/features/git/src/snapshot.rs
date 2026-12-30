@@ -89,8 +89,8 @@ pub struct Uncommitted {
 ///
 /// 還沒有 commit、有衝突還沒解（`Refused`），或 git 失敗。
 pub fn uncommitted(top: &Path, scratch: &Path) -> Outcome<Uncommitted> {
-    let head = crate::commit_of(top, "HEAD")
-        .ok_or_else(|| Problem::Refused(tr("There are no commits yet").to_owned()))?;
+    let head =
+        crate::commit_of(top, "HEAD").ok_or_else(|| Problem::Refused(tr("There are no commits yet").to_owned()))?;
     if !git(top, &[], &["ls-files", "--unmerged"])?.is_empty() {
         return Err(Problem::Refused(tr("There are unresolved conflicts here; resolve them first").to_owned()));
     }

@@ -67,7 +67,8 @@ impl Stage {
     }
 
     fn blocked(&self, top: &Path) -> String {
-        preview(&self.context, top).map_or_else(|problem| problem.to_string(), |found| found.blocked.unwrap_or_default())
+        preview(&self.context, top)
+            .map_or_else(|problem| problem.to_string(), |found| found.blocked.unwrap_or_default())
     }
 }
 
@@ -175,7 +176,9 @@ fn what_stops_it_is_said_and_nothing_changes() {
     let rebasing = stage.worktree("rebasing", &repo);
     save(&rebasing, "a.txt", "mine\n");
     save(&repo, "a.txt", "theirs\n");
-    assert!(!Command::new("git").args(["rebase", "-q", "main"]).current_dir(&rebasing).output().unwrap().status.success());
+    assert!(
+        !Command::new("git").args(["rebase", "-q", "main"]).current_dir(&rebasing).output().unwrap().status.success()
+    );
     assert!(stage.blocked(&rebasing).contains("still unfinished"));
 }
 

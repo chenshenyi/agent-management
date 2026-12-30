@@ -69,8 +69,7 @@ fn active_ids(context: &Context, directory: &Path) -> Vec<String> {
 pub fn any_open(context: &Context, directory: &Path) -> bool {
     let active = active_ids(context, directory);
     let config = claude::config_directory(&context.local.home);
-    !active.is_empty()
-        && transcripts::list(&config, directory, SEARCH_LIMIT).iter().any(|one| active.contains(&one.id))
+    !active.is_empty() && transcripts::list(&config, directory, SEARCH_LIMIT).iter().any(|one| active.contains(&one.id))
 }
 
 /// `directory` 的對話正開在別處時拒絕：同時寫同一段對話會壞掉

@@ -62,10 +62,8 @@ impl Preview {
         match &self.forecast {
             Forecast::Clean => lines.push(tr("Trying them one at a time found no conflicts").to_owned()),
             Forecast::Conflicts(clash) => {
-                lines.push(trf!(
-                    "Replaying would stop at “{commit}” with conflicts in:",
-                    commit = clash.commit.subject
-                ));
+                lines
+                    .push(trf!("Replaying would stop at “{commit}” with conflicts in:", commit = clash.commit.subject));
                 lines.extend(clash.files.iter().map(|file| format!("  {file}")));
             }
             Forecast::Unknown => lines.push(

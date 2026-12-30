@@ -221,7 +221,11 @@ pub fn add(context: &Context, repository: &Path, new: NewWorktree<'_>) -> Outcom
     if let Some(changes) = new.changes {
         snapshot::carry(&path, changes).map_err(|problem| {
             let path = path.display();
-            Problem::Fatal(trf!("The worktree {path} was made, but the changes could not be copied: {problem}", path, problem))
+            Problem::Fatal(trf!(
+                "The worktree {path} was made, but the changes could not be copied: {problem}",
+                path,
+                problem
+            ))
         })?;
     }
     let notes = prepare::run(context, &path).unwrap_or_else(|problem| vec![problem.to_string()]);

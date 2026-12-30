@@ -129,7 +129,10 @@ fn a_child_branch_is_restacked_from_the_command_line() {
     let here = repository.to_str().unwrap();
 
     let seen = json(root, &["git", "restack", "--check", "--dir", here, "--json"]);
-    assert_eq!((&seen["parent"], &seen["behind"], &seen["conflicts"]), (&"main".into(), &1.into(), &serde_json::json!([])));
+    assert_eq!(
+        (&seen["parent"], &seen["behind"], &seen["conflicts"]),
+        (&"main".into(), &1.into(), &serde_json::json!([]))
+    );
     assert!(seen["blocked"].is_null() && seen["replay"][0]["subject"] == "mine", "{seen}");
     assert_eq!(git(&repository, &["log", "--format=%s"]), "mine\none", "checking changes nothing");
     let done = json(root, &["git", "restack", "--dir", here, "--json"]);

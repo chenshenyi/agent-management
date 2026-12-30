@@ -209,7 +209,13 @@ pub fn forecast(top: &Path, plan: &Plan) -> Outcome<Forecast> {
 pub fn rebase(top: &Path, onto: &str, fork: &str) -> Outcome {
     let head = commit_of(top, "HEAD");
     // 使用者的設定可能會自動 stash、移動別的分支或改變接法
-    let settings = ["core.editor=true", "rebase.autoStash=false", "rebase.updateRefs=false", "rebase.autoSquash=false", "rebase.rebaseMerges=false"];
+    let settings = [
+        "core.editor=true",
+        "rebase.autoStash=false",
+        "rebase.updateRefs=false",
+        "rebase.autoSquash=false",
+        "rebase.rebaseMerges=false",
+    ];
     let mut args: Vec<&str> = settings.iter().flat_map(|one| ["-c", *one]).collect();
     args.extend(["rebase", "--no-autostash", "--onto", onto, fork]);
     let output = run(top, &args, &[], None)?;
