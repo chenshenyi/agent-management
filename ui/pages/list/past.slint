@@ -128,6 +128,8 @@ export component PastSection inherits VerticalLayout {
     in property <bool> open;
     callback toggled();
     HorizontalLayout {
+        // 跟 SectionHeader 一樣高，切換選取時清單才不會跳
+        height: 30px;
         spacing: 4px;
         if !PastList.picking: SectionHeader {
             title: @tr("Past sessions");
@@ -135,14 +137,17 @@ export component PastSection inherits VerticalLayout {
             open: root.open;
             toggled => { root.toggled(); }
         }
-        if PastList.picking: Text {
-            text: @tr("{} selected", PastList.count);
-            color: Theme.text;
-            font-size: Theme.font-body;
-            font-weight: 600;
-            vertical-alignment: center;
+        if PastList.picking: HorizontalLayout {
+            padding-left: 6px;
             horizontal-stretch: 1;
-            overflow: elide;
+            Text {
+                text: @tr("{} selected", PastList.count);
+                color: Theme.text;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
         }
         if root.open && !PastList.picking: ActionButton {
             text: @tr("Select");
