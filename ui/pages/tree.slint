@@ -181,10 +181,17 @@ export component TreeRow inherits Rectangle {
 
             // icon 跟第一行文字對齊（卡片有兩行時不置中）
             Icon {
-                // repo 與 folder 各有兩種圖示：展開著與收合著；點圖示展開／收合
-                icon: root.entry.kind == "repository" ? (root.entry.expandable && root.entry.expanded ? @image-url("../icons/repository-open.svg") : @image-url("../icons/repository.svg"))
-                    : root.entry.kind == "worktree" ? @image-url("../icons/worktree.svg")
-                    : (root.entry.expandable && root.entry.expanded ? @image-url("../icons/folder-open.svg") : @image-url("../icons/folder.svg"));
+                // 每一種三個樣子：沒有可展開的（空心）、收著（同一個輪廓、裡面實心）、展開著（打開）；點圖示展開／收合
+                property <image> empty: root.entry.kind == "repository" ? @image-url("../icons/repository.svg")
+                    : root.entry.kind == "worktree" ? @image-url("../icons/worktree.svg") : @image-url("../icons/folder.svg");
+                property <image> closed: root.entry.kind == "repository" ? @image-url("../icons/repository-filled.svg")
+                    : root.entry.kind == "worktree" ? @image-url("../icons/worktree-filled.svg") : @image-url("../icons/folder-filled.svg");
+                property <image> open: root.entry.kind == "repository" ? @image-url("../icons/repository-open.svg")
+                    : root.entry.kind == "worktree" ? @image-url("../icons/worktree-open.svg") : @image-url("../icons/folder-open.svg");
+                icon: !root.entry.expandable ? self.empty : root.entry.expanded ? self.open : self.closed;
+                accessible-role: image;
+                accessible-label: !root.entry.expandable ? @tr("{}: nothing inside", root.entry.label)
+                    : root.entry.expanded ? @tr("{}: expanded", root.entry.label) : @tr("{}: collapsed", root.entry.label);
                 // 種類各有自己的顏色
                 tint: root.entry.kind == "repository" ? Theme.icon-repository : root.entry.kind == "worktree" ? Theme.icon-worktree : Theme.icon-folder;
                 size: 14px;
