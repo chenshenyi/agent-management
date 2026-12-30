@@ -2,6 +2,7 @@
 
 pub mod external;
 pub mod locale;
+pub mod prebuilt;
 pub mod process;
 pub mod sandbox;
 pub mod session;

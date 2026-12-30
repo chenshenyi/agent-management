@@ -32,6 +32,7 @@ use am_market::external::source_url;
 use am_market::external::valid_name;
 use am_market::external::valid_source;
 use am_market::locale::{APP_BYTES, AppLocale, PluginLocale, valid_code};
+use am_market::prebuilt::Artifacts;
 use am_market::process;
 use am_market::sandbox;
 use am_market::version;
@@ -74,11 +75,18 @@ impl Preview {
             trf!("Safety level: {level}", level = one.manifest.level.label()),
             match one.manifest.level {
                 Level::Data => tr("Installing only copies a definition file."),
+                Level::Sandbox if one.manifest.prebuilt().is_some() => tr("It runs in the sandbox, with only the permissions you allow."),
                 Level::Sandbox => tr("Installing builds it on this computer (sandboxed, offline). It also runs in the sandbox, with only the permissions you allow."),
                 Level::Full => tr("It runs outside the sandbox: it can read all your files and credentials, use the network and run any program. Only install it if you have read its source."),
             }
             .to_owned(),
         ];
+        if let Some(artifact) = one.manifest.prebuilt() {
+            lines.push(trf!(
+                "Installing downloads a prebuilt program instead of building the source: {url}",
+                url = artifact.url
+            ));
+        }
         for requirement in &one.manifest.requires {
             lines.push(trf!("Needs: {name} {version}", name = requirement.name, version = requirement.version));
         }
@@ -259,6 +267,7 @@ fn check(manifest: &Manifest, name: &str) -> Result<(), String> {
         return Err(trf!("{name} has the same name as a built-in extension", name));
     }
     level(manifest)?;
+    manifest.artifacts.as_ref().map_or(Ok(()), Artifacts::check)?;
     if let Some(code) = manifest.locales.iter().find(|(code, file)| !valid_code(code) || !valid_source(file)) {
         return Err(trf!("Invalid entry in locales: {code}", code = code.0));
     }
@@ -292,7 +301,10 @@ pub(super) fn data_file(manifest: &Manifest) -> Option<(Extension, &str)> {
 fn level(manifest: &Manifest) -> Result<(), String> {
     if manifest.level == Level::Data {
         let nothing_to_run = manifest.bin.is_empty() && manifest.permissions.is_empty() && manifest.replaces.is_none();
-        if !nothing_to_run || !data_file(manifest).is_some_and(|(_, file)| valid_source(file)) {
+        if !nothing_to_run
+            || manifest.artifacts.is_some()
+            || !data_file(manifest).is_some_and(|(_, file)| valid_source(file))
+        {
             return Err(
                 tr("A data-level extension contributes exactly one language, theme or locale (naming its file) and has no bin, permissions or replaces").to_owned()
             );

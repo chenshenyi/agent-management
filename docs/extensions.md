@@ -46,8 +46,8 @@ extension 是本程式的擴充功能，跟 Claude Code 的 plugin 無關；程�
 |---|---|---|---|
 | 內建 | （編在本程式裡） | 任何事 | — |
 | 資料 | `data` | 只貢獻 `language`、`theme` 或 `locale` 其中一種：同名欄位指定的定義檔（大小有上限），沒有 `bin` 與 `permissions` | 複製檔案 |
-| 沙箱 | `sandbox`（預設；舊的安裝紀錄也是） | 狀態列、卡片、分頁，限同意的權限 | 沙箱裡建置 |
-| 完全信任 | `full` | 同上，執行時不受沙箱限制、環境照使用者的 | 沙箱裡建置；要另外信任（`--trust`／勾選），帶 `CLAUDECODE` 時拒絕 |
+| 沙箱 | `sandbox`（預設；舊的安裝紀錄也是） | 狀態列、卡片、分頁，限同意的權限 | 下載預建執行檔，沒有就在沙箱裡建置 |
+| 完全信任 | `full` | 同上，執行時不受沙箱限制、環境照使用者的 | 同上；要另外信任（`--trust`／勾選），帶 `CLAUDECODE` 時拒絕 |
 
 完全信任不會比較快：每次請求一樣開一個行程。
 
@@ -77,7 +77,11 @@ extension 是本程式的擴充功能，跟 Claude Code 的 plugin 無關；程�
   回答的 `matches` 是符合的路徑；結果留著，按 `interval` 重問。`plugin:<名稱>` 是命令列 `tree --only` 的代號。
 - 權限：`read:workspace`、`write:workspace`、`network`、`signal`、`read:storage`（問系統磁碟可用空間，含可以清掉的）、`exec:git|date|caffeinate|pgrep|kill`；規則在 `crates/features/market/src/sandbox.rs`。
   有任何 `exec:` 就停得掉同一個行程開出來的程式，停別的才要 `signal`。
-- 安裝：`cargo install --locked --path`，裝在 data 底下；釘住預覽時的 commit。git 只走 https、ssh、本機路徑。
+- 安裝：裝在 data 底下；釘住預覽時的 commit。git 只走 https、ssh、本機路徑。
+- 預建執行檔：`plugin.json` 的 `artifacts: {"version": "0.2.0", "targets": {"aarch64-apple-darwin": {"url", "sha256", "size"}, …}}`（架構另有 `x86_64-apple-darwin`；
+  網址限 https，64 MiB 以內）。有這台電腦的架構、而且 `version` 跟 extension 的版本相同，就用 `curl` 下載、核對大小與雜湊後安裝，不需要 Rust；
+  下載或核對失敗就停，原本裝的照舊，不改用建置。其他情況用 `cargo install --locked --path` 從原始碼建置。
+  雜湊跟著使用者確認的 commit，只保證拿到清單上的檔案，不保證它是從那份原始碼建的。讀不懂 `artifacts` 的舊版 App 照舊建置。
 - 每次請求開一次行程：stdin 一個 JSON（`protocol`、`method`、`data`、`locale`，有翻譯時 `messages`，視情況 `action`、`targets`），stdout 一個 JSON
   （`text`、`lines`、`actions`、`message`、`chips`；分頁是 `placeholder`、`rows`、`filters`、`footer`、`open`）；10 秒沒結束就停掉，最多讀 64 KiB。
   選填的 `active`（狀態列那一格標成作用中）與 `actions[].checked`（目前選中的項目）不給就是假。

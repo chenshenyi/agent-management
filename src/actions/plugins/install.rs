@@ -1,4 +1,4 @@
-//! 建置、安裝、解除安裝與權限。建置腳本是別人的程式，只在沙箱裡跑。
+//! 建置或下載、安裝、解除安裝與權限。建置腳本是別人的程式，只在沙箱裡跑。
 
 use super::depends::{LANGUAGE_FILE, LOCALE_FILE, THEME_FILE, dependents, required};
 use super::locales;
@@ -23,9 +23,12 @@ use am_core::problem::Outcome;
 use am_core::problem::Problem;
 use am_core::trf;
 use am_market::external::{Extension, Level};
+use am_market::prebuilt::{self, Artifact};
 use am_market::process;
 use am_market::sandbox;
 use std::fs;
+use std::fs::Permissions;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -73,7 +76,7 @@ pub fn set_grant(context: &Context, name: &str, permission: &str, on: bool) -> O
     mark_changed(context)
 }
 
-/// 建置並安裝使用者確認過的那一版，只給 `granted` 的權限。要跑幾分鐘
+/// 建置（有預建執行檔就下載）並安裝使用者確認過的那一版，只給 `granted` 的權限。要跑幾分鐘
 pub fn install(context: &Context, preview: &Preview, consent: &Consent) -> Outcome {
     let one = &preview.installed;
     let granted = &consent.granted;
@@ -126,6 +129,8 @@ fn place(context: &Context, preview: &Preview, granted: &[String]) -> Outcome {
             _ => LANGUAGE_FILE,
         });
         fs::write(&file, text).map_err(|error| Problem::io(tr("write"), &file, &error))?;
+    } else if let Some(artifact) = one.manifest.prebuilt() {
+        fetch(context, artifact, &one.manifest.name, &one.manifest.bin)?;
     } else {
         build(context, &preview.source, &one.manifest.name, &one.manifest.bin, &one.marketplace)?;
     }
@@ -183,12 +188,31 @@ fn build(context: &Context, source: &Path, name: &str, bin: &str, market: &str) 
     if !fs::symlink_metadata(&built).is_ok_and(|one| one.is_file()) {
         return Err(Problem::Fatal(trf!("The build did not produce the executable {bin}", bin)));
     }
+    adopt(context, &built, name, bin)?;
+    remove_directory(&work)
+}
+
+/// 下載預建執行檔；核對過才取代原本裝的
+fn fetch(context: &Context, artifact: &Artifact, name: &str, bin: &str) -> Outcome {
+    let work = context.local.cache().join("plugin-build").join(name);
+    remove_directory(&work)?;
+    fs::create_dir_all(&work).map_err(|error| Problem::io(tr("create"), &work, &error))?;
+    let file = work.join(bin);
+    prebuilt::download(artifact, &file)?;
+    fs::set_permissions(&file, Permissions::from_mode(0o755))
+        .map_err(|error| Problem::io(tr("install"), &file, &error))?;
+    adopt(context, &file, name, bin)?;
+    remove_directory(&work)
+}
+
+/// 用準備好的執行檔取代原本裝的
+fn adopt(context: &Context, file: &Path, name: &str, bin: &str) -> Outcome {
     let destination = home(context, name);
     remove_directory(&destination)?;
     let folder = destination.join("bin");
     fs::create_dir_all(&folder).map_err(|error| Problem::io(tr("create"), &folder, &error))?;
-    fs::copy(&built, folder.join(bin)).map_err(|error| Problem::io(tr("install"), &built, &error))?;
-    remove_directory(&work)
+    fs::copy(file, folder.join(bin)).map_err(|error| Problem::io(tr("install"), file, &error))?;
+    Ok(())
 }
 
 /// 解除安裝幾個：有一個裝不掉（沒裝、清單外的還依賴它）就都不動

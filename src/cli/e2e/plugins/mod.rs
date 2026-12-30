@@ -2,6 +2,7 @@
 
 mod language;
 mod market;
+mod prebuilt;
 pub mod scan;
 
 use std::collections::{BTreeMap, BTreeSet};

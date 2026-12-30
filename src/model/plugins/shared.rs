@@ -36,6 +36,7 @@ pub const CORE: &[&str] = &[
     "crates/features/markdown/src/list.rs",
     "crates/features/market/src/external.rs",
     "crates/features/market/src/lib.rs",
+    "crates/features/market/src/prebuilt.rs",
     "crates/features/market/src/process.rs",
     "crates/features/market/src/sandbox.rs",
     "crates/features/market/src/session.rs",

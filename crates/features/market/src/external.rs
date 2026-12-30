@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::{Component, Path};
 
+use crate::prebuilt::{Artifact, Artifacts};
 use am_core::locale::tr;
 use am_core::trf;
 use am_plugin::Target;
@@ -146,6 +147,17 @@ pub struct Manifest {
     /// 取代哪個內建 plugin：安裝時停用它，解除安裝時加回
     #[serde(default)]
     pub replaces: Option<String>,
+    /// 預建執行檔：有這台電腦、這一版的就下載，不必建置（`data` 級沒有）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifacts: Option<Artifacts>,
+}
+
+impl Manifest {
+    /// 安裝時要下載的預建執行檔；沒有就從原始碼建置
+    #[must_use]
+    pub fn prebuilt(&self) -> Option<&Artifact> {
+        self.artifacts.as_ref()?.pick(&self.version)
+    }
 }
 
 /// 給 plugin 行程的請求（stdin 一個 JSON）
