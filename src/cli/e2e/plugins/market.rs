@@ -139,3 +139,31 @@ fn extensions_outlive_the_built_in_feature_they_replaced() {
     let left = fs::read_to_string(&config).unwrap();
     assert!(left.contains("tracking") && !left.contains("lang-b"), "{left}");
 }
+
+/// protocol 4 是給用 `[[rules]]` 的語言定義宣告的，會執行的 extension 不能用
+#[test]
+fn only_data_extensions_may_declare_the_protocol_for_ordered_rules() {
+    let root = TempDir::new().unwrap();
+    let place = root.path().join("market");
+    let manifest = |name: &str, rest: &str| {
+        let text = format!(r#"{{"protocol":4,"name":"{name}","title":"x",{rest}}}"#);
+        write(&place.join(name).join("plugin.json"), &text);
+    };
+    manifest("lang-a", r#""level":"data","language":"language.toml","contributes":["language"]"#);
+    write(
+        &place.join("lang-a/language.toml"),
+        "extensions = [\"aa\"]\n[[rules]]\nkind = \"keyword\"\npattern = \"go\"\n",
+    );
+    manifest("tool", r#""bin":"tool","contributes":["statusbar"]"#);
+    let list = r#"{"name":"m","plugins":[{"name":"lang-a","source":"lang-a"},{"name":"tool","source":"tool"}]}"#;
+    write(&place.join(".agent-management/marketplace.json"), list);
+    commit(&place);
+    let call = |arguments: &[&str]| {
+        let output = run(root.path(), arguments);
+        (output.status.success(), String::from_utf8_lossy(&output.stderr).into_owned())
+    };
+    assert!(call(&["extension", "marketplace", "add", place.to_str().unwrap()]).0);
+    assert_eq!(call(&["extension", "install", "lang-a@m", "--yes"]), (true, String::new()));
+    let (installed, problem) = call(&["extension", "install", "tool@m", "--yes"]);
+    assert!(!installed && problem.contains("uses protocol 4"), "{problem}");
+}
