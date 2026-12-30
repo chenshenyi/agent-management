@@ -170,7 +170,7 @@ agent 要推送時走 [核可](approvals.md)。歷史不標 tag、收起來的�
 ![GitHub 分頁：目前分支的 MR 與待處理的留言、要處理的 MR 與原因、其他開啟中的 MR](../images/github.png)
 
 目前分支的 MR 與它的檢查、review 狀態、合併後會關掉的 issue，加上開啟中的 MR 與 issue。點 MR 在 App 裡[看它的改動](#review-一個-mr)，按右鍵可以在網頁上開；issue 用瀏覽器打開。
-別人從 fork 的同名分支開的 MR（多半是從 `main` 合併到 `main`）不算這個分支的。
+從 fork 的 `main` 合併到 `main` 這種來源與目標同名的 MR，不算這個分支的。
 
 **要處理的**：這個 repo 要處理的 MR 列在目前分支下面，右邊寫原因，急的在前；同一個 MR 只列一次，其他開啟中的在下面。
 
@@ -195,7 +195,7 @@ GitHub Actions 以外的檢查只有網址、沒有 log。
 **開 MR**：目前分支還沒有開啟中的 MR 時，上面多一個「開 MR」按鈕：把跟預設分支差的 commit 訊息與 diff（最多約 100 KB）送給 Claude 寫標題與內文，每按一次用掉一次額度，模型是設定裡寫 commit message 的那一個，repo 有 MR 範本就照範本（64 KB 以內、在 repo 裡面的檔案）。
 寫好的放進 [核可](approvals.md) 分頁，改完、核可後才推送分支並開 MR。要開著「等待核可」與「AI commit message」兩個 extension；還沒 commit 的改動不會包含進去。
 
-GitLab 的清單、看 MR 的改動與留言對 gitlab.com 試過；會改到網站上的（開 MR、送出 review、改留言、標成已讀）只用假的 `glab` 測過，自架的伺服器還沒有試過。
+GitLab 的清單、看 MR 的改動與留言、標成已讀對 gitlab.com 試過；其他會改到網站上的（開 MR、送出 review、改留言、合併）只用假的 `glab` 測過，自架的伺服器還沒有試過。
 
 兩個是獨立的 extension，都支援自架。要先 `gh auth login`／`glab auth login`；側欄卡片的 MR 在沒裝、沒登入、沒有對應的 remote 或連不上時就不顯示，不會報錯。
 分頁照 repo 的 remote 顯示（有 `origin` 看它，否則第一個）：主機名稱有 `github`／`gitlab` 的只出現那一家；看不出來的自架主機兩家都出現，在設定的「Merge requests」把主機加進「GitLab 主機」（`gitlab.hosts`）就只出現 GitLab；
