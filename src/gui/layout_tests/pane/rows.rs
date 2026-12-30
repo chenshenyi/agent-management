@@ -108,3 +108,20 @@ fn how_many_at_a_time_is_only_sent_once_it_is_typed() {
     update_timers_and_animations();
     assert_eq!(field().accessible_value().unwrap(), "1");
 }
+
+#[test]
+fn the_main_buttons_share_a_line_until_their_words_no_longer_fit() {
+    let window = pane(304.0);
+    let inspector = window.global::<Inspector<'_>>();
+    let show = |names: [&str; 3]| {
+        let commands = names.map(|one| Action::new(one, one)).to_vec();
+        rows::fill(&inspector, &mut Response { commands, ..Response::default() });
+        names.map(|one| place(&window, one))
+    };
+    let [first, second, third] = show(["One", "Two", "Three"]);
+    assert!((first.1 - third.1).abs() < 0.5 && first.0 < second.0 && second.0 < third.0, "{first:?} {third:?}");
+
+    let [top, middle, bottom] = show(["Send only the comments", "Approve the request", "Ask for some changes"]);
+    assert!(top.1 + top.3 <= middle.1 && middle.1 + middle.3 <= bottom.1, "{top:?} {middle:?} {bottom:?}");
+    assert!((top.2 - bottom.2).abs() < 0.5 && top.2 > 250.0, "{top:?} {bottom:?}");
+}

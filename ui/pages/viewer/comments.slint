@@ -5,7 +5,7 @@ import { Inspector } from "../inspector/state.slint";
 import { Features } from "../features.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton } from "../../controls/button.slint";
-import { Caption } from "../../controls/field.slint";
+import { SelectableLine } from "../../controls/field.slint";
 import { DraftArea, DraftButton } from "draft.slint";
 
 export struct CommentRow {
@@ -241,6 +241,48 @@ component CommentLine inherits Rectangle {
     }
 }
 
+// 一次處理全部的按鈕
+component CommentExits inherits HorizontalLayout {
+    in property <bool> reviewable;
+    spacing: 6px;
+    if Comments.resolved > 0: ActionButton {
+        y: (parent.height - self.height) / 2;
+        text: @tr("Remove resolved");
+        compact: true;
+        clicked => { Comments.clear(); }
+    }
+    // 別人的 MR 沒有 agent 可以改，出口只有這一個；結論與總評在「改動」分頁上
+    if root.reviewable: ActionButton {
+        y: (parent.height - self.height) / 2;
+        text: Comments.reviewing ? @tr("Submit review…") : @tr("As MR review…");
+        compact: true;
+        clicked => { Comments.review(); }
+    }
+    if Comments.to-agent: ActionButton {
+        y: (parent.height - self.height) / 2;
+        text: @tr("Send to agent");
+        kind: ButtonStyle.primary;
+        compact: true;
+        enabled: Comments.waiting > 0;
+        clicked => { Comments.send(); }
+    }
+}
+
+// AI 建議的全部留下或丟掉
+component CommentVerdicts inherits HorizontalLayout {
+    spacing: 6px;
+    ActionButton {
+        text: @tr("Keep all suggestions");
+        compact: true;
+        clicked => { Comments.decide("", true); }
+    }
+    ActionButton {
+        text: @tr("Dismiss all");
+        compact: true;
+        clicked => { Comments.decide("", false); }
+    }
+}
+
 export component CommentPanel inherits VerticalLayout {
     // 可以整份當成 review 送出：正在看的 MR，或目前分支有一家的網站可以送
     property <bool> reviewable: Features.approval && (Comments.reviewing
@@ -249,7 +291,9 @@ export component CommentPanel inherits VerticalLayout {
     spacing: 8px;
     vertical-stretch: 0;
     if Comments.writing: Composer { }
-    if Comments.rows.length > 0: Rectangle {
+    if Comments.rows.length > 0: card := Rectangle {
+        // 放不下時按鈕自己一列，說明與按鈕的字才都看得到
+        property <bool> narrow: self.width < 520px;
         border-radius: Theme.radius-small;
         background: Theme.card;
         VerticalLayout {
@@ -263,51 +307,34 @@ export component CommentPanel inherits VerticalLayout {
                     label: Comments.collapsed ? @tr("Show comments") : @tr("Hide comments");
                     clicked => { Comments.collapsed = !Comments.collapsed; }
                 }
-                Caption {
+                SelectableLine {
                     text: @tr("Comments: {} not sent, {} in total", Comments.waiting, Comments.rows.length);
-                    vertical-alignment: center;
+                    tint: Theme.secondary;
+                    font-size: Theme.font-small;
                     horizontal-stretch: 1;
                 }
-                if Comments.resolved > 0: ActionButton {
-                    y: (parent.height - self.height) / 2;
-                    text: @tr("Remove resolved");
-                    compact: true;
-                    clicked => { Comments.clear(); }
-                }
-                // 別人的 MR 沒有 agent 可以改，出口只有這一個；結論與總評在「改動」分頁上
-                if root.reviewable: ActionButton {
-                    y: (parent.height - self.height) / 2;
-                    text: Comments.reviewing ? @tr("Submit review…") : @tr("As MR review…");
-                    compact: true;
-                    clicked => { Comments.review(); }
-                }
-                if Comments.to-agent: ActionButton {
-                    y: (parent.height - self.height) / 2;
-                    text: @tr("Send to agent");
-                    kind: ButtonStyle.primary;
-                    compact: true;
-                    enabled: Comments.waiting > 0;
-                    clicked => { Comments.send(); }
-                }
+                if !card.narrow: CommentExits { reviewable: root.reviewable; }
+            }
+            if card.narrow && (Comments.resolved > 0 || root.reviewable || Comments.to-agent): HorizontalLayout {
+                padding-left: Theme.control-compact + 6px;
+                alignment: start;
+                CommentExits { reviewable: root.reviewable; }
             }
             if Comments.suggested > 0: HorizontalLayout {
                 spacing: 6px;
                 padding-left: Theme.control-compact + self.spacing;
-                Caption {
+                SelectableLine {
                     text: @tr("From the AI, not decided yet: {}", Comments.suggested);
-                    vertical-alignment: center;
+                    tint: Theme.secondary;
+                    font-size: Theme.font-small;
                     horizontal-stretch: 1;
                 }
-                ActionButton {
-                    text: @tr("Keep all suggestions");
-                    compact: true;
-                    clicked => { Comments.decide("", true); }
-                }
-                ActionButton {
-                    text: @tr("Dismiss all");
-                    compact: true;
-                    clicked => { Comments.decide("", false); }
-                }
+                if !card.narrow: CommentVerdicts { }
+            }
+            if card.narrow && Comments.suggested > 0: HorizontalLayout {
+                padding-left: Theme.control-compact + 6px;
+                alignment: start;
+                CommentVerdicts { }
             }
             if !Comments.collapsed: ScrollView {
                 height: min(4.5, Comments.rows.length) * 32px;

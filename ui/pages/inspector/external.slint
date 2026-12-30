@@ -8,6 +8,7 @@ import { ActionButton, ButtonStyle, Icon, IconButton, MoreButton, Spinner, Toggl
 import { CheckMark } from "../../controls/check.slint";
 import { Caption, TextField } from "../../controls/field.slint";
 import { FilterTags } from "../../controls/filter/tags.slint";
+import { CommandButtons, StatusActions } from "actions.slint";
 import { EntryCard } from "card.slint";
 import { FileKind } from "../../controls/files/kind.slint";
 import { FieldLine, Icons } from "field.slint";
@@ -180,17 +181,6 @@ component Entry inherits VerticalLayout {
     }
 }
 
-component StatusActions inherits HorizontalLayout {
-    spacing: 4px;
-    alignment: start;
-    for action in Inspector.external-footer: ActionButton {
-        text: action.title;
-        compact: true;
-        enabled: !action.disabled;
-        clicked => { Inspector.external-act("", action.id); }
-    }
-}
-
 export component ExternalPane inherits VerticalLayout {
     // 「⋯」放在單行輸入框右邊；沒有的話跟結果右上角的按鈕同一行
     property <bool> more: Inspector.external-more.length > 0;
@@ -275,16 +265,7 @@ export component ExternalPane inherits VerticalLayout {
             }
         }
     }
-    if Inspector.external-commands.length > 0: HorizontalLayout {
-        spacing: 6px;
-        for command[index] in Inspector.external-commands: ActionButton {
-            horizontal-stretch: 1;
-            text: command.title;
-            kind: index == 0 ? ButtonStyle.primary : ButtonStyle.normal;
-            enabled: !command.disabled;
-            clicked => { Inspector.external-act("", command.id); }
-        }
-    }
+    if Inspector.external-commands.length > 0: CommandButtons { }
     for field[index] in Inspector.external-below: FieldLine {
         field: field;
         edited(text) => { Inspector.external-below[index].text = text; }

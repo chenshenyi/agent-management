@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use i_slint_backend_testing::ElementHandle;
-use slint::{ComponentHandle as _, ModelRc, VecModel};
+use slint::{ComponentHandle as _, LogicalSize, ModelRc, VecModel};
 
 use super::window;
 use crate::gui::ui::{CommentRow, Comments, Features, Inspector, ViewRow};
@@ -45,6 +45,15 @@ fn a_line_number_starts_a_comment_and_its_card_follows_the_line() {
     for label in ["Remove resolved", "Keep all suggestions", "Dismiss all"] {
         assert!(find(label).is_some(), "{label}");
     }
+    // 中間區很窄時按鈕自己一列，不把面板撐高、也不跑出去
+    let height = window.window().size().to_logical(1.0).height;
+    let inspector = window.global::<Inspector<'_>>();
+    inspector.set_left_width(400.0);
+    inspector.set_right_width(560.0);
+    window.window().set_size(LogicalSize::new(1320.0, height));
+    let clear = find("Remove resolved").unwrap();
+    assert!(clear.absolute_position().y > height / 2.0, "{:?}", clear.absolute_position());
+    assert!(find("Dismiss all").unwrap().absolute_position().y > clear.absolute_position().y);
     page.set_resolved(0);
 
     // 別人的 MR：只能送出 review；移除那個 extension 之後兩個都沒有
