@@ -1,7 +1,9 @@
 //! session 的命令。
 
+mod history;
 mod watch;
 
+pub use history::{adopt, forget, history, remove};
 pub use watch::{Watch, watch};
 
 use std::iter;
@@ -17,7 +19,7 @@ use crate::actions::conversation::plan;
 use crate::actions::session::approval::Verdict;
 use crate::actions::session::queue::{Chosen, Listing};
 use crate::actions::session::{Launch, approval, attach, carry};
-use crate::actions::session::{open as terminal, past, peers, run as headless};
+use crate::actions::session::{open as terminal, peers, run as headless};
 use crate::actions::{Context, session};
 use crate::cli::folder;
 use crate::cli::output::Output;
@@ -346,40 +348,6 @@ pub fn answer(context: &Context, decision: Decision) -> Outcome {
 
 pub fn stop(context: &Context, id: &str) -> Outcome {
     terminal::stop(context, &context.store.find(id)?)
-}
-
-pub fn remove(context: &Context, id: &str) -> Outcome {
-    session::remove(context, &context.store.find(id)?)
-}
-
-pub fn history(context: &Context, output: Output, dir: Option<PathBuf>, limit: usize) -> Outcome {
-    let entries = past::history(context, &folder(dir)?, limit)?;
-    let value = entries
-        .iter()
-        .map(|one| json!({ "id": one.past.id, "title": one.past.title, "preview": one.past.preview, "modified": one.modified_label(), "managed": one.managed }))
-        .collect();
-    let lines: Vec<String> = entries
-        .iter()
-        .map(|one| {
-            let mark = if one.managed { tr("managed") } else { "" };
-            format!("{}  {}  {mark}  {}", one.past.id, one.modified_label(), one.past.title)
-        })
-        .collect();
-    output.emit(&Value::Array(value), &lines);
-    Ok(())
-}
-
-pub fn forget(context: &Context, id: &str, dir: Option<PathBuf>) -> Outcome {
-    past::forget(context, &folder(dir)?, id)
-}
-
-pub fn adopt(context: &Context, output: Output, id: &str, dir: Option<PathBuf>, title: Option<&str>) -> Outcome {
-    let adopted = past::adopt(context, &folder(dir)?, id, title)?;
-    output.emit(
-        &json!({ "id": adopted.id, "title": adopted.title }),
-        &[format!("{}  {}", adopted.short_id(), adopted.title)],
-    );
-    Ok(())
 }
 
 pub fn rename(context: &Context, output: Output, id: &str, title: &str) -> Outcome {

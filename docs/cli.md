@@ -36,14 +36,14 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | session 右鍵「分支對話…」（`branch` extension） | `branch <id> [--title <標題>] [--worktree <分支> [--with-changes]]`（`--with-changes` 把未 commit 的改動也複製到新 worktree） | `{id, title, directory}` |
 | 執行中送出的訊息排隊：編輯、拿掉或合併幾則、換順序（省略 `--before` 是移到最後）、打斷正在跑的並馬上送某一則（右鍵選單）、照這個順序接著送（在終端機接手後暫停的也是用它放行） | `queue <id> [--edit <n> --text <文字>] [--remove <n,…>] [--merge <n,…>] [--move <n,…> [--before <n>]] [--now <n>] [--run]` | `{id, queued: [{prompt, attachments}], held}`（`held` 是暫停中） |
 | 排隊清單展開、收成一行 | `ui queue [--collapse]` | |
-| 在終端機查看／停止（開在終端機的也能結束，等於「結束終端機，在這裡接手」）／移除（連同快照） | `open <id> [--stop]`、`stop <id>`、`rm <id>` | |
+| 在終端機查看／停止（開在終端機的也能結束，等於「結束終端機，在這裡接手」）／移除（連同快照；一次可以好幾個，在跑的要加 `--stop`） | `open <id> [--stop]`、`stop <id>`、`rm <id>… [--stop]` | `rm`：`{removed, problems: [{id, title, reason}]}`，有沒移除成功的結束碼 3 |
 | 點背景任務的一列，在中間欄看它的內容 | `tasks <id> <任務>`；`ui task <任務>` 在視窗打開選到的 session 的那一個 | `{id, kind, description, state, doing, instructions, content, cut}`（`state` 是 `running`、`succeeded`、`failed`、`stopped`、`gone`＝不在跑了但沒寫結果；`instructions`、`content` 找不到時是 null；`cut` 是只有結尾） |
 | session 頁的「背景 N 個」（側欄的 `+N`；`tasks` extension） | `tasks <id>`；`ui tasks [--collapse]` 展開、收成一行 | `[{id, kind, description, doing, started}]`（`kind` 是 `command`、`agent`；`started` 是 Unix 秒） |
 | 輸入框旁的 context 用量；點開看各類占多少 | `context <id> [--details]`；`ui context` 打開對話框 | `{used, window, percent}`（`window`、`percent` 可能是 null）；`--details` 是 `{model, used, window, categories: [{name, tokens}]}` |
 | context 對話框的「壓縮」（用一次額度） | `compact <id> [要保留什麼]` | `{id, launch}` |
 | session 右鍵「把對話存成 Markdown…」；訊息、回覆與程式碼區塊的複製鈕（命令列用 `show <id>` 取得回覆） | `export <id> [--output <新檔案>]` | markdown 全文；`--output` 是存好的路徑 |
 | 從斷掉的地方接著做（狀態是「中斷」時） | `continue <id>` | `{id, launch}` |
-| 歷史對話、接續 | `history [--dir] [-n]`、`adopt <id> [--dir] [--title]`、`forget <id> [--dir]`（移到垃圾桶） | `history`：`[{id, title, preview, modified, managed}]`；`adopt`：`{id, title}` |
+| 歷史對話：接續、刪除（移到垃圾桶，側欄裡的連紀錄一起移除）；「顯示更多」是 `-n` 給大一點 | `history [--dir] [-n]`、`adopt <id> [--dir] [--title]`、`forget <id>… [--dir] [--stop]` | `history`：`[{id, title, preview, modified, managed}]`；`adopt`：`{id, title}`；`forget`：同 `rm` |
 | 改 session 標題（側欄右鍵「重新命名」） | `rename <id> <標題>` | `{id, title}` |
 | 每次送出訊息前的快照（git 裡的 `refs/agent-management/<id>/`）與每一回合的改動；有改動的回合給 commit，用 `git show <hash>` 看 | `snapshots <id>` | `[{number, changes, title, message, at, when}]` |
 | 快照旁的「還原到這則訊息之前」：不帶 `--apply` 只列出會變的檔案 | `restore <id> <number> [--apply]` | `{title, files: [{path, change}], restored}`（`change` 是 `changed`、`returned`、`deleted`） |

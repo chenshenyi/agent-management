@@ -164,6 +164,34 @@ fn same_directory(recorded: &str, directory: &Path) -> bool {
     recorded == directory || fs::canonicalize(recorded).is_ok_and(|real| real == directory)
 }
 
+/// `directory` 的對話紀錄在哪（不管在不在）
+fn file_of(config_directory: &Path, directory: &Path, id: &str) -> PathBuf {
+    config_directory.join("projects").join(folder_name(directory)).join(format!("{id}.jsonl"))
+}
+
+/// 一個紀錄檔的對話；不是 `directory` 的、或裡面沒有使用者的訊息是 `None`
+fn past(path: &Path, directory: &Path, id: String, modified: SystemTime) -> Option<Past> {
+    let (recorded, title) = summarize(&read_head(path))?;
+    same_directory(&recorded, directory).then(|| {
+        let preview = last_reply(&read_tail(path)).map_or_default(|text| one_line(&text));
+        Past { id, title, preview, modified }
+    })
+}
+
+/// [`list`] 列得出來的其中一段；只讀那一個檔
+#[must_use]
+pub fn one(config_directory: &Path, directory: &Path, id: &str) -> Option<Past> {
+    let path = file_of(config_directory, directory, id);
+    let modified = fs::metadata(&path).ok()?.modified().ok()?;
+    past(&path, directory, id.to_owned(), modified)
+}
+
+/// [`one`] 找到的那一段紀錄檔的位置
+#[must_use]
+pub fn record(config_directory: &Path, directory: &Path, id: &str) -> Option<PathBuf> {
+    one(config_directory, directory, id).map(|_| file_of(config_directory, directory, id))
+}
+
 /// `directory` 的對話，最近改過的在前，最多 `limit` 段。`directory` 要是正規化過的路徑。
 /// 資料夾名稱由路徑換算，所以還要核對紀錄裡的工作目錄
 pub fn list(config_directory: &Path, directory: &Path, limit: usize) -> Vec<Past> {
@@ -185,12 +213,7 @@ pub fn list(config_directory: &Path, directory: &Path, limit: usize) -> Vec<Past
         let Some(id) = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()) else {
             continue;
         };
-        if let Some((recorded, title)) = summarize(&read_head(&path))
-            && same_directory(&recorded, directory)
-        {
-            let preview = last_reply(&read_tail(&path)).map_or_default(|text| one_line(&text));
-            found.push(Past { id, title, preview, modified });
-        }
+        found.extend(past(&path, directory, id, modified));
     }
     found
 }

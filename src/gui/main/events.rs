@@ -17,6 +17,7 @@ use crate::actions::conversation::plan;
 use crate::actions::session::Launch;
 use crate::actions::session::approval::Verdict;
 use crate::actions::session::open;
+use crate::actions::session::past::delete::What;
 use crate::actions::web::opened as open_pages;
 use crate::actions::{Context, conversation, session, worktree};
 use crate::model::session::Session;
@@ -25,7 +26,6 @@ use crate::model::session::marks;
 use crate::model::workspace::tree::{self, Item};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
-use am_core::trf;
 
 pub const DIRECTORY_PREFIX: &str = "dir:";
 
@@ -239,10 +239,6 @@ fn decide(gui: &Gui, request: String, allow: bool, rule: String) {
     );
 }
 
-pub fn remove_session(gui: &Gui) {
-    with_session(gui, tr("Removing…"), session::remove, |done, ()| done.select(""));
-}
-
 /// 單擊展開、雙擊收合：直接指定要展開還是收合，不切換
 fn expand(gui: &Gui, key: &str, open: bool) {
     {
@@ -424,19 +420,8 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         send(&target, &prompt);
     });
     on!(window, gui, on_remove, |target| {
-        let Some(shown) = target.window.upgrade() else {
-            return;
-        };
-        let title = selected_session(&target).map_or_default(|one| one.title);
-        let body = trf!(
-            "Remove the record of “{title}”? The snapshots taken before each message are deleted too and cannot be recovered. The working directory and the Claude Code conversation stay; you can resume it later from past sessions.",
-            title
-        );
-        dialogs::ask_confirm(
-            &target,
-            &shown,
-            [tr("Remove session record"), &body, "", tr("Remove")],
-            dialogs::Confirm::RemoveSession,
-        );
+        if let Some(found) = selected_session(&target) {
+            dialogs::delete::ask(&target, What::Records, vec![found.id]);
+        }
     });
 }

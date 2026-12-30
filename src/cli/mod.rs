@@ -90,8 +90,14 @@ enum Action {
     Talk(conversation::Talk),
     #[command(flatten)]
     Answer(session::Decision),
-    /// Remove the record and snapshots of a session (the working folder stays)
-    Rm { id: String },
+    /// Remove the record and snapshots of sessions (the working folder and the conversations stay)
+    Rm {
+        #[arg(required = true)]
+        ids: Vec<String>,
+        /// Stop the ones that are running first (only you can, not an agent)
+        #[arg(long)]
+        stop: bool,
+    },
     /// List the Claude Code conversations of a folder (also those not started here); continue one with `adopt`
     History {
         /// Folder, repo or worktree; the current folder when omitted
@@ -101,11 +107,15 @@ enum Action {
         #[arg(short = 'n', long, default_value_t = 30)]
         limit: usize,
     },
-    /// Move a conversation listed by `history` to the Trash (it also leaves Claude Code's resume list)
+    /// Move conversations listed by `history` to the Trash (they also leave Claude Code's resume list and the sidebar)
     Forget {
-        id: String,
+        #[arg(required = true)]
+        ids: Vec<String>,
         #[arg(long)]
         dir: Option<PathBuf>,
+        /// Stop the ones that are running first (only you can, not an agent)
+        #[arg(long)]
+        stop: bool,
     },
     /// Manage a past conversation here (it appears in the sidebar), then continue it with `send` or `open`
     Adopt {
@@ -287,9 +297,9 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Open { id, stop } => session::open(context, &id, stop),
         Action::Talk(action) => conversation::run(context, output, action),
         Action::Answer(action) => session::answer(context, action),
-        Action::Rm { id } => session::remove(context, &id),
+        Action::Rm { ids, stop } => session::remove(context, output, &ids, stop),
         Action::History { dir, limit } => session::history(context, output, dir, limit),
-        Action::Forget { id, dir } => session::forget(context, &id, dir),
+        Action::Forget { ids, dir, stop } => session::forget(context, output, &ids, dir, stop),
         Action::Adopt { id, dir, title } => session::adopt(context, output, &id, dir, title.as_deref()),
         Action::Report { text } => session::report(context, output, &text),
         Action::Rename { id, title } => session::rename(context, output, &id, &title),

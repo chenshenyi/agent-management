@@ -82,6 +82,8 @@ struct Gui {
     parents: RefCell<Vec<Option<PathBuf>>>,
     dialog: RefCell<dialogs::State>,
     inspector: RefCell<inspector::State>,
+    /// 資料夾頁的歷史清單：列到幾段、選了哪些
+    history: RefCell<inspector::History>,
     scanned: (Sender<Outcome<Snapshot>>, Receiver<Outcome<Snapshot>>),
     ticks: Cell<u32>,
     jobs: (Sender<Finished>, Receiver<Finished>),

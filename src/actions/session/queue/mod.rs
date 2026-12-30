@@ -96,6 +96,24 @@ pub(super) fn view(context: &Context, session: &Session, message: Queued) -> Out
     Ok(Launch::Terminal)
 }
 
+/// 排著的整個拿走：停下來的當下，終端機那一邊才不會又接著送。回傳拿走前的內容與是否暫停中
+pub(super) fn take(context: &Context, id: &str) -> Outcome<(Vec<Queued>, bool)> {
+    let store = &context.store;
+    let (_lock, queue) = begin(store, id)?;
+    let held = queue::held(store, id);
+    carried::save(store, id, &[])?;
+    Ok((queue, held))
+}
+
+/// 停不下來時把 [`take`] 拿走的放回去，排在這段期間新送的前面
+pub(super) fn put_back(context: &Context, id: &str, (mut taken, held): (Vec<Queued>, bool)) -> Outcome {
+    let store = &context.store;
+    let (_lock, queue) = begin(store, id)?;
+    taken.extend(queue);
+    queue::save(store, id, &taken)?;
+    queue::hold(store, id, held)
+}
+
 /// 照現在的順序接著送排隊中的訊息，暫停中的放行；背景執行中就等這一輪做完
 pub fn resume(context: &Context, session: &Session) -> Outcome<Launch> {
     let (lock, queue) = begin(&context.store, &session.id)?;

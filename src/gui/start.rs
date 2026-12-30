@@ -66,6 +66,7 @@ pub fn build(context: Context, window: &AppWindow) -> Outcome<Rc<Gui>> {
         parents: RefCell::default(),
         dialog: RefCell::default(),
         inspector: RefCell::default(),
+        history: RefCell::default(),
         scanned: mpsc::channel(),
         ticks: Cell::default(),
         jobs: mpsc::channel(),

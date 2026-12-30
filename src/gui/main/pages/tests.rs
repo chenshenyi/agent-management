@@ -2,15 +2,14 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use i_slint_backend_testing::ElementHandle;
-use slint::{ComponentHandle as _, Model as _, VecModel};
+use slint::{ComponentHandle as _, Model as _};
 
 use super::super::super::flow_tests::{Stage, git};
 use super::super::super::layout_tests::find::{labelled, press};
-use super::super::super::ui::{Inspector, Overview, PastRow, Waiting};
+use super::super::super::ui::{Overview, Waiting};
 use super::super::monitors::attention;
 use crate::actions::session::attention::{Entry, Kind, Open};
 use crate::actions::{session, worktree};
@@ -60,31 +59,6 @@ fn a_repository_page_lists_its_worktrees_whatever_the_sidebar_shows() {
 
     press(&stage.window, "Worktrees");
     assert!(labelled(&stage.window, "cart").is_empty(), "a folded section hides its rows");
-}
-
-#[test]
-fn past_sessions_beyond_the_first_twenty_are_behind_show_more() {
-    let stage = Stage::new();
-    let (repository, _) = shop(&stage);
-    let key = format!("dir:{}", repository.display());
-    stage.gui.select_now(&key);
-    reread(&stage, |page| page.get_key() == key.as_str());
-    let rows: Vec<PastRow> = (1..=25)
-        .map(|number| PastRow {
-            id: number.to_string().into(),
-            title: format!("talk {number}").into(),
-            ..PastRow::default()
-        })
-        .collect();
-    stage.window.global::<Inspector<'_>>().set_past(Rc::new(VecModel::from(rows)).into());
-    // 捲出畫面的元件找不到，視窗拉高到全部放得下
-    stage.window.window().set_size(slint::LogicalSize::new(1200.0, 2400.0));
-    let shown = |title: &str| !labelled(&stage.window, title).is_empty();
-    assert!(shown("talk 20") && !shown("talk 21"));
-
-    press(&stage.window, "Show more");
-    assert!(shown("talk 25"));
-    assert!(!shown("Show more"));
 }
 
 #[test]

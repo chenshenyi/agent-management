@@ -1,0 +1,190 @@
+// 資料夾頁的「歷史 session」：一列一段對話（接續、刪除），可以選取好幾段一起刪
+
+import { Theme } from "../../theme.slint";
+import { Inspector, PastRow } from "../inspector/state.slint";
+import { ActionButton, ButtonStyle, Icon } from "../../controls/button.slint";
+import { CheckMark } from "../../controls/check.slint";
+import { SectionHeader } from "section.slint";
+
+// 清單的其他狀態（由 src/gui/inspector/past.rs 填）；列的內容在 Inspector.past
+export global PastList {
+    in property <bool> picking;
+    // 跟 Inspector.past 一一對應
+    in property <[bool]> picked;
+    in property <int> count;
+    // 還有沒列出來的
+    in property <bool> more;
+    // 第幾列、有沒有按 Command、有沒有按 Shift
+    callback choose(int, bool, bool);
+    callback start();
+    callback cancel();
+    callback select-all();
+    callback remove-picked();
+    callback show-more();
+}
+
+component TrashButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    width: Theme.control-compact;
+    height: Theme.control-compact;
+    border-radius: Theme.radius-small;
+    background: touch.has-hover ? Theme.card-hover : transparent;
+    Icon {
+        icon: @image-url("../../icons/trash.svg");
+        tint: touch.has-hover ? Theme.danger : Theme.tertiary;
+        size: 14px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 一段歷史對話：標題、最後回覆的開頭、時間靠右；整列點了接續（已經在側欄的就打開），選取中是勾選
+component PastLine inherits Rectangle {
+    in property <PastRow> entry;
+    in property <int> index;
+    private property <bool> picked: PastList.picking && PastList.picked[root.index];
+    height: root.entry.preview == "" ? 30px : 44px;
+    border-radius: Theme.radius-small;
+    background: root.picked ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.entry.title;
+    accessible-checkable: PastList.picking;
+    accessible-checked: root.picked;
+    accessible-description: (root.entry.managed ? @tr("View") : @tr("Resume")) + " " + root.entry.when;
+    accessible-action-default => {
+        if (PastList.picking) {
+            PastList.choose(root.index, true, false);
+        } else {
+            Inspector.resume-past(root.entry.id);
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left && self.has-hover) {
+                if (PastList.picking || event.modifiers.control || event.modifiers.shift) {
+                    PastList.choose(root.index, event.modifiers.control, event.modifiers.shift);
+                } else {
+                    Inspector.resume-past(root.entry.id);
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 8px;
+        spacing: 8px;
+        if PastList.picking: CheckMark {
+            checked: root.picked;
+            y: (parent.height - self.height) / 2;
+        }
+        if !PastList.picking: Icon {
+            icon: @image-url("../../icons/session.svg");
+            tint: Theme.icon;
+            size: 14px;
+            y: (parent.height - self.height) / 2;
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.entry.title;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                overflow: elide;
+            }
+            if root.entry.preview != "": Text {
+                text: root.entry.preview;
+                color: Theme.tertiary;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+        Text {
+            text: root.entry.managed ? @tr("{} · in the sidebar", root.entry.when) : root.entry.when;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+        }
+        if !PastList.picking: TrashButton {
+            label: @tr("Delete “{}”", root.entry.title);
+            y: (parent.height - self.height) / 2;
+            clicked => { Inspector.forget-past(root.entry.id, root.entry.title); }
+        }
+    }
+}
+
+export component PastSection inherits VerticalLayout {
+    in property <bool> open;
+    callback toggled();
+    HorizontalLayout {
+        spacing: 4px;
+        if !PastList.picking: SectionHeader {
+            title: @tr("Past sessions");
+            count: Inspector.past.length;
+            open: root.open;
+            toggled => { root.toggled(); }
+        }
+        if PastList.picking: Text {
+            text: @tr("{} selected", PastList.count);
+            color: Theme.text;
+            font-size: Theme.font-body;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.open && !PastList.picking: ActionButton {
+            text: @tr("Select");
+            kind: ButtonStyle.ghost;
+            compact: true;
+            y: (parent.height - self.height) / 2;
+            clicked => { PastList.start(); }
+        }
+        if PastList.picking: ActionButton {
+            text: @tr("Select all");
+            kind: ButtonStyle.ghost;
+            compact: true;
+            y: (parent.height - self.height) / 2;
+            clicked => { PastList.select-all(); }
+        }
+        if PastList.picking && PastList.count > 0: ActionButton {
+            text: @tr("Delete");
+            compact: true;
+            y: (parent.height - self.height) / 2;
+            clicked => { PastList.remove-picked(); }
+        }
+        if PastList.picking: ActionButton {
+            text: @tr("Cancel");
+            kind: ButtonStyle.ghost;
+            compact: true;
+            y: (parent.height - self.height) / 2;
+            clicked => { PastList.cancel(); }
+        }
+    }
+    if root.open || PastList.picking: VerticalLayout {
+        for entry[index] in Inspector.past: PastLine {
+            entry: entry;
+            index: index;
+        }
+        if PastList.more: HorizontalLayout {
+            alignment: start;
+            ActionButton {
+                text: @tr("Show more");
+                kind: ButtonStyle.ghost;
+                compact: true;
+                clicked => { PastList.show-more(); }
+            }
+        }
+    }
+}

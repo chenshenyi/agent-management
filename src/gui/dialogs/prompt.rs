@@ -7,7 +7,7 @@ use slint::ComponentHandle as _;
 use super::super::Gui;
 use super::super::addons;
 use super::super::inspector;
-use super::super::main::events::{remove_session, selected_session};
+use super::super::main::events::selected_session;
 use super::super::main::marks;
 use super::super::ui::{AppWindow, DialogKind, Dialogs};
 use super::super::{chrome, restart, settings, terminal, web};
@@ -83,15 +83,15 @@ fn confirm_action(gui: &Gui, window: &AppWindow) {
     let Some(action) = gui.dialog.borrow().confirm.clone() else {
         return;
     };
-    // 歷史對話做完才關：失敗的原因寫在對話框裡
-    if !matches!(action, Confirm::Past(_)) {
+    // 刪除做完才關：沒刪成的原因寫在對話框裡
+    if !matches!(action, Confirm::Delete(_)) {
         close(window);
     }
     match action {
         Confirm::Plugin { action, item } => {
             addons::tab::act_with_input(gui, Some(item).filter(|one| !one.is_empty()), action, String::new());
         }
-        Confirm::Past(id) => inspector::forget_past(gui, &id),
+        Confirm::Delete(plan) => super::delete::run(gui, plan),
         Confirm::DiscardSettings => settings::discard(gui, window),
         Confirm::Restart => restart::start(gui),
         Confirm::Quit => chrome::quit::now(gui),
@@ -99,7 +99,6 @@ fn confirm_action(gui: &Gui, window: &AppWindow) {
         Confirm::ClearWebsites => web::clear(gui),
         Confirm::Claude { page, action, item } => settings::claude::confirmed(gui, page, &action, &item),
         Confirm::InstallPlugin => settings::install_confirmed(gui),
-        Confirm::RemoveSession => remove_session(gui),
         Confirm::Sheet(removal) => inspector::remove_from_sheet(gui, removal),
         Confirm::Restack(path) => super::worktree::run_restack(gui, path),
     }

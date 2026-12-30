@@ -3,6 +3,7 @@
 mod choose;
 pub mod clean;
 pub mod conversation;
+pub mod delete;
 pub mod jump;
 mod pick;
 mod prompt;
@@ -69,10 +70,8 @@ pub enum Prompt {
 /// 確認對話框接下來要做的事
 #[derive(Debug, Clone)]
 pub enum Confirm {
-    /// 移除選到的 session 的紀錄（工作目錄不動）
-    RemoveSession,
-    /// 把這段歷史對話（id）的紀錄移到垃圾桶
-    Past(String),
+    /// 刪掉歷史對話或側欄的紀錄
+    Delete(delete::Plan),
     /// 離開設定頁，放棄沒儲存的改動
     DiscardSettings,
     /// 關掉視窗再開一次

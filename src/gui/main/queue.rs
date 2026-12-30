@@ -73,7 +73,13 @@ pub fn keep(window: &AppWindow, session: &SharedString, mut rows: Vec<QueuedMess
 }
 
 /// 點了一則之後選到哪些：Command 加減這一則，Shift 加上從上次點的到這一則，都沒按就全部取消
-fn picked(mut selected: Vec<bool>, anchor: Option<usize>, index: usize, command: bool, shift: bool) -> Vec<bool> {
+pub(in crate::gui) fn picked(
+    mut selected: Vec<bool>,
+    anchor: Option<usize>,
+    index: usize,
+    command: bool,
+    shift: bool,
+) -> Vec<bool> {
     if shift {
         let from = anchor.unwrap_or(index);
         let range = from.min(index)..=from.max(index);
