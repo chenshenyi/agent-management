@@ -2,14 +2,16 @@
 
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { ActionButton, IconButton } from "../controls/button.slint";
-import { Card } from "../controls/card.slint";
-import { Caption, PageTitle } from "../controls/field.slint";
+import { ActionButton, ButtonStyle, IconButton } from "../controls/button.slint";
+import { PageTitle } from "../controls/field.slint";
+import { PathText } from "../controls/path.slint";
+import { SectionHeader } from "list/section.slint";
 
 export struct UsageRow {
     name: string,
     value: string,
-    detail: string,
+    output: string,
+    cache-read: string,
     // 長條相對這一組最大值的比例，0～1
     share: float,
 }
@@ -23,12 +25,12 @@ export struct LimitRow {
     percent: float,
     // 狀態列用的：session 是 `時:分`，週額度是剩餘時間（2d4h）
     reset-time: string,
-    // 用量頁的完整重置狀態
-    countdown: string,
-    period: string,
+    // 用量頁：還剩多少、重置與快慢，其餘停在上面看
+    left: string,
+    summary: string,
+    details: string,
     // 這一段時間已經過了多少，0～1；還沒起算是 -1
     elapsed: float,
-    tokens: string,
 }
 
 export global Usage {
@@ -41,6 +43,12 @@ export global Usage {
     in property <[UsageRow]> days;
     in property <[UsageRow]> models;
     in property <[UsageRow]> projects;
+    // 紀錄讀過一次了：之前沒有資料不代表沒有用量
+    in property <bool> scanned;
+    // 收合著的區塊；留到關掉視窗
+    in-out property <bool> days-closed;
+    in-out property <bool> models-closed;
+    in-out property <bool> projects-closed;
     // 快用完時換色；`calm` 是還很多時的
     public pure function tint(percent: float, calm: color) -> color {
         return percent >= 95 ? Theme.danger : percent >= 80 ? Theme.warning : calm;
@@ -72,109 +80,157 @@ component Meter inherits Rectangle {
     }
 }
 
-// 一組長條：同一個色相比大小，數字直接標在旁邊
-component Bars inherits Card {
-    in property <string> heading;
+// 一列：名稱、長條吃掉剩下的寬度、各欄數字靠右對齊；窄的時候只留總數
+component UsageLine inherits HorizontalLayout {
+    in property <UsageRow> data;
+    in property <bool> narrow;
+    in property <length> name-width;
+    in property <bool> heading;
+    private property <color> ink: root.heading ? Theme.tertiary : root.data.share <= 0 ? Theme.tertiary : Theme.text;
+    height: root.heading ? 18px : 26px;
+    padding-left: 6px;
+    padding-right: 8px;
+    spacing: 10px;
+    PathText {
+        width: root.name-width;
+        horizontal-stretch: 0;
+        text: root.data.name;
+        tint: root.ink;
+        y: (parent.height - self.height) / 2;
+    }
+    Rectangle {
+        horizontal-stretch: 1;
+        min-width: 40px;
+        if !root.heading: Rectangle {
+            x: 0px;
+            y: (parent.height - self.height) / 2;
+            height: 8px;
+            width: root.data.share <= 0 ? 0px : max(2px, parent.width * root.data.share);
+            border-top-right-radius: Theme.radius-row;
+            border-bottom-right-radius: Theme.radius-row;
+            background: Theme.progress;
+        }
+    }
+    Text {
+        width: 60px;
+        text: root.data.value;
+        color: root.ink;
+        font-size: Theme.font-small;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    if !root.narrow: Text {
+        width: 64px;
+        text: root.data.output;
+        color: root.heading ? Theme.tertiary : Theme.secondary;
+        font-size: Theme.font-small;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    if !root.narrow: Text {
+        width: 76px;
+        text: root.data.cache-read;
+        color: root.heading ? Theme.tertiary : Theme.secondary;
+        font-size: Theme.font-small;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
+// 一組長條；沒有東西就不列
+component Bars inherits VerticalLayout {
+    in property <string> title;
     in property <[UsageRow]> rows;
-    VerticalLayout {
-        padding: Theme.space-l;
-        spacing: 8px;
-        Text {
-            text: root.heading;
-            color: Theme.text;
-            font-size: Theme.font-heading;
-            font-weight: 600;
+    in property <bool> open;
+    in property <bool> narrow;
+    in property <length> name-width;
+    callback toggled();
+    if root.rows.length > 0: SectionHeader {
+        title: root.title;
+        open: root.open;
+        toggled => { root.toggled(); }
+    }
+    if root.open && root.rows.length > 0: VerticalLayout {
+        if !root.narrow: UsageLine {
+            heading: true;
+            data: {
+                value: @tr("usage" => "Total"),
+                output: @tr("usage" => "Output"),
+                cache-read: @tr("usage" => "Cache read"),
+            };
+            name-width: root.name-width;
         }
-        if root.rows.length == 0: Caption {
-            text: @tr("No data yet.");
-        }
-        for row in root.rows: HorizontalLayout {
-            spacing: 10px;
-            Text {
-                width: 180px;
-                text: row.name;
-                color: row.share <= 0 ? Theme.tertiary : Theme.text;
-                font-size: Theme.font-small;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-            Rectangle {
-                horizontal-stretch: 1;
-                min-width: 40px;
-                height: 16px;
-                Rectangle {
-                    x: 0px;
-                    y: 3px;
-                    height: 10px;
-                    width: row.share <= 0 ? 0px : max(2px, parent.width * row.share);
-                    border-top-right-radius: Theme.radius-row;
-                    border-bottom-right-radius: Theme.radius-row;
-                    background: Theme.progress;
-                }
-            }
-            Text {
-                width: 60px;
-                text: row.value;
-                color: row.share <= 0 ? Theme.tertiary : Theme.text;
-                font-size: Theme.font-small;
-                horizontal-alignment: right;
-                vertical-alignment: center;
-            }
-            Text {
-                width: 170px;
-                text: row.detail;
-                color: row.share <= 0 ? Theme.tertiary : Theme.secondary;
-                font-size: Theme.font-small;
-                vertical-alignment: center;
-                overflow: elide;
-            }
+        for row in root.rows: UsageLine {
+            data: row;
+            narrow: root.narrow;
+            name-width: root.name-width;
         }
     }
 }
 
-// 目前額度：條長是已用比例，快用完時換色（百分比一直寫在旁邊，不只靠顏色）
-component Limits inherits Card {
-    VerticalLayout {
-        padding: Theme.space-l;
-        spacing: 10px;
-        HorizontalLayout {
-            spacing: 10px;
-            Text {
-                horizontal-stretch: 1;
-                text: @tr("Current quota");
-                color: Theme.text;
-                font-size: Theme.font-heading;
-                font-weight: 600;
-                vertical-alignment: center;
-            }
-            Caption {
-                text: Usage.updated;
-                vertical-alignment: center;
-            }
-            ActionButton {
-                text: Usage.loading ? @tr("Updating…") : @tr("Refresh");
-                enabled: !Usage.loading;
-                clicked => {
-                    Usage.reload();
-                }
+// 目前額度：每一段兩行（還剩多少；何時重置、比時間快還是慢），其餘停在上面看。
+// 條長是已用比例，快用完時換色（剩多少一直寫在旁邊，不只靠顏色）
+component Limits inherits VerticalLayout {
+    padding-left: 6px;
+    padding-right: 8px;
+    spacing: 10px;
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            horizontal-stretch: 1;
+            text: @tr("Current quota");
+            color: Theme.text;
+            font-size: Theme.font-body;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            text: Usage.updated;
+            color: Usage.failed ? Theme.warning : Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        ActionButton {
+            text: Usage.loading ? @tr("Updating…") : @tr("Refresh");
+            enabled: !Usage.loading;
+            kind: ButtonStyle.ghost;
+            compact: true;
+            clicked => {
+                Usage.reload();
             }
         }
-        if Usage.limits.length == 0: Caption {
-            text: @tr("No quota data yet.");
+    }
+    if Usage.limits.length == 0: Text {
+        text: @tr("No quota data yet.");
+        color: Theme.secondary;
+        font-size: Theme.font-small;
+    }
+    for limit in Usage.limits: Rectangle {
+        height: lines.preferred-height;
+        accessible-role: text;
+        accessible-label: limit.name + " " + limit.left + " " + limit.summary;
+        accessible-description: limit.details;
+        // 提示要有滑鼠區域才知道停在上面
+        TouchArea { }
+        Tooltip {
+            text: @markdown("\{limit.details}");
         }
-        for limit in Usage.limits: VerticalLayout {
+        lines := VerticalLayout {
             spacing: 4px;
             HorizontalLayout {
-                spacing: 10px;
+                spacing: 8px;
                 Text {
                     horizontal-stretch: 1;
                     text: limit.name;
                     color: Theme.text;
                     font-size: Theme.font-body;
+                    overflow: elide;
                 }
                 Text {
-                    text: @tr("{}% used", round(limit.percent));
-                    color: Theme.text;
+                    text: limit.left;
+                    color: Usage.tint(limit.percent, Theme.text);
                     font-size: Theme.font-body;
                     font-weight: 600;
                 }
@@ -183,14 +239,10 @@ component Limits inherits Card {
                 percent: limit.percent;
                 elapsed: limit.elapsed;
             }
-            Caption {
-                text: limit.countdown;
-            }
-            if limit.period != "": Caption {
-                text: limit.period;
-            }
-            Caption {
-                text: limit.tokens;
+            Text {
+                text: limit.summary;
+                color: Theme.secondary;
+                font-size: Theme.font-small;
                 wrap: word-wrap;
             }
         }
@@ -199,11 +251,12 @@ component Limits inherits Card {
 
 export component UsagePage inherits Rectangle {
     callback close();
+    private property <bool> narrow: self.width < 600px;
     column := VerticalLayout {
         width: min(parent.width, Theme.page-width);
         height: parent.height;
         x: (parent.width - self.width) / 2;
-        spacing: 12px;
+        spacing: 8px;
         HorizontalLayout {
             PageTitle { text: @tr("Usage"); }
             IconButton {
@@ -221,20 +274,40 @@ export component UsagePage inherits Rectangle {
                 spacing: 12px;
                 padding-right: 12px;
                 Limits { }
+                if Usage.days.length == 0: Text {
+                    text: Usage.scanned ? @tr("No usage in the last 14 days.") : @tr("usage" => "Loading…");
+                    color: Theme.secondary;
+                    font-size: Theme.font-small;
+                    horizontal-alignment: center;
+                }
                 Bars {
-                    heading: @tr("Last 14 days");
+                    title: @tr("Last 14 days");
                     rows: Usage.days;
+                    open: !Usage.days-closed;
+                    toggled => { Usage.days-closed = !Usage.days-closed; }
+                    narrow: root.narrow;
+                    name-width: 90px;
                 }
                 Bars {
-                    heading: @tr("usage" => "Models");
+                    title: @tr("usage" => "Models");
                     rows: Usage.models;
+                    open: !Usage.models-closed;
+                    toggled => { Usage.models-closed = !Usage.models-closed; }
+                    narrow: root.narrow;
+                    name-width: root.narrow ? 130px : 180px;
                 }
                 Bars {
-                    heading: @tr("Folders");
+                    title: @tr("Folders");
                     rows: Usage.projects;
+                    open: !Usage.projects-closed;
+                    toggled => { Usage.projects-closed = !Usage.projects-closed; }
+                    narrow: root.narrow;
+                    name-width: root.narrow ? 130px : 180px;
                 }
-                Caption {
+                if Usage.days.length > 0: Text {
                     text: @tr("Bars show input + cache write + output tokens from the conversations on this computer only; quota percentages are for the whole account.");
+                    color: Theme.tertiary;
+                    font-size: Theme.font-small;
                     wrap: word-wrap;
                 }
             }

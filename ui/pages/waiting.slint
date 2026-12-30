@@ -1,33 +1,34 @@
-// 待處理總覽：所有資料夾裡等著使用者的事，點了跳過去
+// 待處理總覽：所有資料夾裡等著使用者的事，照種類分組，點了跳過去
 
 import { ListView } from "std-widgets.slint";
 import { PageTitle } from "../controls/field.slint";
 import { Theme } from "../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton } from "../controls/button.slint";
-import { Card } from "../controls/card.slint";
-import { PathText } from "../controls/path.slint";
+import { FilterOption } from "../controls/filter/menu.slint";
+import { FilterTags } from "../controls/filter/tags.slint";
+import { SectionHeader } from "list/section.slint";
+import { ListItem, ListRow } from "list/row.slint";
 
-export struct WaitingRow {
-    // 這一次的代號（同一個 session 再做完一次是另一件事）
-    event: string,
-    kind: string,
-    label: string,
-    title: string,
-    place: string,
-    time: string,
-    // 看過了，還沒處理
-    seen: bool,
-    // 能標成看過的：要回答的與等待核可的處理了才會消失
-    dismissible: bool,
+// 篩選標籤的一行；`FilterTags` 不會換行
+export struct TagLine {
+    options: [FilterOption],
 }
 
 export global Waiting {
-    in property <[WaitingRow]> rows;
+    // 區塊標題與它底下的項目排成一份
+    in property <[ListItem]> rows;
+    // 篩選標籤，照窄與寬各排好一份
+    in property <[TagLine]> narrow-tags;
+    in property <[TagLine]> wide-tags;
     // 還沒看過、也沒有靜音的有幾項
     in property <int> count;
     callback open(string);
     callback dismiss(string);
     callback dismiss-all();
+    // 收合或展開一組
+    callback fold(string);
+    // 只看一種；空字串是全部
+    callback filter(string);
 }
 
 // 側欄上的入口；數字是還沒看過的有幾項
@@ -79,79 +80,14 @@ export component WaitingEntry inherits Rectangle {
     }
 }
 
-component Entry inherits Rectangle {
-    in property <WaitingRow> entry;
-    private property <bool> urgent: root.entry.kind == "asking" || root.entry.kind == "sign_in" || root.entry.kind == "needs_approval" || root.entry.kind == "failed";
-    height: 60px;
-    accessible-role: button;
-    accessible-label: root.entry.label + " " + root.entry.title;
-    accessible-action-default => { Waiting.open(root.entry.event); }
-    card := Card {
-        height: 54px;
-        background: touch.has-hover ? Theme.hover : Theme.card;
-        opacity: root.entry.seen ? 0.65 : 1;
-        touch := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { Waiting.open(root.entry.event); }
-        }
-        HorizontalLayout {
-            padding-left: Theme.space-l;
-            padding-right: 8px;
-            spacing: 12px;
-            VerticalLayout {
-                alignment: center;
-                spacing: 3px;
-                horizontal-stretch: 1;
-                Text {
-                    text: root.entry.title;
-                    color: Theme.text;
-                    font-size: Theme.font-body;
-                    font-weight: 500;
-                    overflow: elide;
-                }
-                if root.entry.place != "": PathText {
-                    text: root.entry.place;
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                spacing: 3px;
-                horizontal-stretch: 0;
-                Text {
-                    text: root.entry.label;
-                    color: root.urgent ? Theme.warning : Theme.secondary;
-                    font-size: Theme.font-small;
-                    font-weight: 600;
-                    horizontal-alignment: right;
-                }
-                if root.entry.time != "": Text {
-                    text: root.entry.time;
-                    color: Theme.tertiary;
-                    font-size: Theme.font-small;
-                    horizontal-alignment: right;
-                }
-            }
-            Rectangle {
-                width: 28px;
-                horizontal-stretch: 0;
-                if root.entry.dismissible && !root.entry.seen: IconButton {
-                    icon: @image-url("../icons/check.svg");
-                    label: @tr("Mark as seen");
-                    y: (parent.height - self.height) / 2;
-                    clicked => { Waiting.dismiss(root.entry.event); }
-                }
-            }
-        }
-    }
-}
-
 export component WaitingPage inherits Rectangle {
     callback close();
+    private property <[TagLine]> tags: self.width >= 700px ? Waiting.wide-tags : Waiting.narrow-tags;
     VerticalLayout {
         width: min(parent.width, Theme.page-width);
         height: parent.height;
         x: (parent.width - self.width) / 2;
-        spacing: 12px;
+        spacing: 8px;
         HorizontalLayout {
             spacing: 8px;
             PageTitle { text: @tr("Waiting for you"); }
@@ -168,6 +104,10 @@ export component WaitingPage inherits Rectangle {
                 clicked => { root.close(); }
             }
         }
+        for line in root.tags: FilterTags {
+            options: line.options;
+            toggled(key) => { Waiting.filter(key); }
+        }
         if Waiting.rows.length == 0: Text {
             text: @tr("Nothing is waiting for you.");
             color: Theme.secondary;
@@ -175,10 +115,27 @@ export component WaitingPage inherits Rectangle {
             horizontal-alignment: center;
             vertical-alignment: center;
         }
+        // 標題與項目一樣高：`ListView` 用平均列高估位置
         if Waiting.rows.length > 0: ListView {
             vertical-stretch: 1;
-            for row in Waiting.rows: Entry {
-                entry: row;
+            for row in Waiting.rows: Rectangle {
+                height: 30px;
+                if row.kind == "section": SectionHeader {
+                    width: parent.width - 8px;
+                    x: 0px;
+                    title: row.title;
+                    count: row.count;
+                    open: row.open;
+                    toggled => { Waiting.fold(row.id); }
+                }
+                if row.kind != "section": ListRow {
+                    width: parent.width - 8px;
+                    x: 0px;
+                    entry: row;
+                    slot: true;
+                    clicked => { Waiting.open(row.id); }
+                    dismiss => { Waiting.dismiss(row.id); }
+                }
             }
         }
     }

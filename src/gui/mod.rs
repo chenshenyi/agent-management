@@ -57,7 +57,7 @@ use main::cards::{self, Chips};
 use main::conversation::{quote, reply, tasks, turns};
 use main::monitors::{approval, attention, usage};
 use main::{completion, events, external, view};
-use main::{features, filters};
+use main::{features, filters, pages};
 pub use start::run;
 use ui::{AppWindow, Attach, Completion, Detail, Dialogs, Inspector, Place};
 
@@ -284,10 +284,11 @@ impl Gui {
         let Some(window) = self.window.upgrade() else {
             return;
         };
-        match view::place(&window, self) {
+        match pages::directory::place(&window, self) {
             Ok(parents) => drop(self.parents.replace(parents)),
             Err(problem) => window.set_message(problem.to_string().into()),
         }
+        pages::directory::load_upstream(self, &window);
     }
 
     /// 語系換了：`@tr` 的字自己會換，這裡重填程式放上去的字

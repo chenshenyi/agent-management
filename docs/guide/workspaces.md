@@ -65,7 +65,7 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
 - **新增**：「新增 worktree」開對話框選分支名稱與起點。在 worktree 上新增的是它的 child，可以是別的 repo 的。
   同一個 repo 的 child 預設從父分支開，其他從該 repo 的 `HEAD`。child 不會帶著父 worktree 未 commit 的改動。
 - **位置**：資料夾由本程式管理，固定放在 `~/.local/share/agent-management/worktrees/<repo 相對家目錄的路徑>/<分支>`。
-- **換位置**：拖曳到另一個 worktree 或 repo（可以是別的 repo）的中間是掛進去，放在上下緣是排在它前後；也可以用 worktree 頁最上面的「掛在」。
+- **換位置**：拖曳到另一個 worktree 或 repo（可以是別的 repo）的中間是掛進去，放在上下緣是排在它前後；也可以用 worktree 頁最上面的「掛在」（[資料夾頁](sessions.md#資料夾頁與歷史-session)）。
   父子關係與順序只是整理方式，不會搬動磁碟上的資料夾，agent 也只在自己的工作目錄裡工作。拖曳時清單不會自動捲動，要換到看不到的地方用「掛在」。
 - **移除**：先預覽會發生什麼。分支會留著；裡面的 session 紀錄與快照、被 git 忽略的檔案（例：`.env`、build 產物）會一起刪掉。
 

@@ -1,30 +1,31 @@
 //! 待處理總覽：把等著使用者的事放上側欄的數字與那一頁，點了跳過去。
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::rc::Rc;
 use std::thread;
 
 use jiff::Timestamp;
-use slint::ComponentHandle as _;
 use slint::winit_030::WinitWindowAccessor as _;
 use slint::winit_030::winit::window::Window;
+use slint::{ComponentHandle as _, Model as _};
 
 use super::super::super::Gui;
 use super::super::super::addons::tab;
 use super::super::super::addons::tabs::changes::OPEN;
 use super::super::super::inspector;
 use super::super::super::settings;
-use super::super::super::ui::{AppWindow, Waiting, WaitingRow};
+use super::super::super::ui::{AppWindow, TagLine, Waiting};
 use super::super::events::{self, DIRECTORY_PREFIX};
-use super::super::view::{short, sync};
+use super::super::pages::{self, waiting as page};
+use super::super::view::{list, short, sync};
 use crate::actions::Context;
 use crate::actions::inspect::Target;
 use crate::actions::remote::{requested, review as reviews, watch};
 use crate::actions::session::attention::{self, Entry, Open, Watch};
 use crate::model::panel::Tab;
 use crate::model::session::marks;
-use crate::system::clock::clock;
 use am_core::locale::tr;
 use am_core::trf;
 use am_notify::Notifier;
@@ -42,6 +43,9 @@ const FOLLOW: i64 = 30;
 #[derive(Debug, Default)]
 pub struct State {
     entries: RefCell<Vec<Entry>>,
+    /// 收合著的組與只看的那一種；留到關掉視窗
+    folded: RefCell<BTreeSet<String>>,
+    filter: RefCell<String>,
     watch: RefCell<Watch>,
     notifier: RefCell<Notifier>,
     /// Dock 圖示上現在的數字
@@ -149,18 +153,30 @@ pub fn tick(gui: &Gui) {
 fn show(gui: &Gui, window: &AppWindow, entries: &[Entry]) {
     let shown = window.global::<Waiting<'_>>();
     let context = gui.context.borrow();
-    let rows = entries.iter().map(|one| WaitingRow {
-        event: one.event.as_str().into(),
-        kind: one.kind.name().into(),
-        label: one.kind.label().into(),
-        title: one.title.as_str().into(),
-        place: one.place().map_or_default(|place| short(&context, place)),
-        time: one.at.map_or_default(clock).into(),
-        seen: one.seen,
-        dismissible: one.dismissible(),
+    let snapshot = gui.snapshot.borrow();
+    let state = &gui.attention;
+    let filter = page::still_there(entries, &state.filter.borrow()).to_owned();
+    let rows = page::rows(entries, &state.folded.borrow(), &filter, |place| {
+        (pages::label(&snapshot, place), short(&context, place).into())
     });
-    sync(&shown.get_rows(), rows.collect(), PartialEq::eq, |new| shown.set_rows(new));
+    state.filter.replace(filter.clone());
+    sync(&shown.get_rows(), rows, PartialEq::eq, |new| shown.set_rows(new));
+    let tags = page::tags(entries, &filter);
+    let lines = |limit| page::lines(tags.clone(), limit).into_iter().map(|one| TagLine { options: list(one) });
+    // `TagLine` 裡的清單每次都是新的，內容沒變就不換，標籤才不會一直重畫
+    let narrow: Vec<TagLine> = lines(page::NARROW).collect();
+    let wide: Vec<TagLine> = lines(page::WIDE).collect();
+    let same = |one: &TagLine, other: &TagLine| one.options.iter().eq(other.options.iter());
+    sync(&shown.get_narrow_tags(), narrow, same, |new| shown.set_narrow_tags(new));
+    sync(&shown.get_wide_tags(), wide, same, |new| shown.set_wide_tags(new));
     shown.set_count(i32::try_from(attention::count(entries)).unwrap_or(i32::MAX));
+}
+
+/// 收合或篩選變了：用手上的清單重畫
+fn redraw(gui: &Gui) {
+    if let Some(window) = gui.window.upgrade() {
+        show(gui, &window, &gui.attention.entries.borrow());
+    }
 }
 
 fn find(gui: &Gui, event: &str) -> Option<Entry> {
@@ -239,6 +255,23 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             let outcome = marks::mark_seen(&dismissing.context.borrow().store, &entry.id);
             events::report(&dismissing, outcome);
         }
+    });
+    let folding = Rc::clone(gui);
+    shown.on_fold(move |kind| {
+        {
+            let mut folded = folding.attention.folded.borrow_mut();
+            if !folded.remove(kind.as_str()) {
+                folded.insert(kind.to_string());
+            }
+        }
+        redraw(&folding);
+    });
+    let filtering = Rc::clone(gui);
+    shown.on_filter(move |kind| {
+        // 再按一次回到全部
+        let next = if *filtering.attention.filter.borrow() == kind.as_str() { String::new() } else { kind.into() };
+        filtering.attention.filter.replace(next);
+        redraw(&filtering);
     });
     let clearing = Rc::clone(gui);
     shown.on_dismiss_all(move || {

@@ -2,20 +2,20 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
+use slint::{Model as _, ModelRc, SharedString, VecModel};
 
-use super::super::Gui;
-use super::super::ui::{AppWindow, Detail, Inspector, ModeOption, Place, QueuedMessage};
+use super::super::ui::{AppWindow, Detail, ModeOption, QueuedMessage};
 use super::cards::{self, Chips};
 use super::conversation::reply;
 use super::conversation::tasks::{self, Activities};
 use super::conversation::turns::{self, Conversations, Page as Turn};
 use super::conversation::{context as context_usage, goal};
-use super::events::{DIRECTORY_PREFIX, session_key};
+use super::events::session_key;
+use super::pages::directory;
 use super::queue as waiting;
 use crate::actions::Context;
 use crate::actions::config as actions;
@@ -35,7 +35,6 @@ use crate::model::workspace::tree::{self, Item, Line, Opened, Snapshot};
 use crate::system::clock;
 use am_chat::activity::Task;
 use am_chat::approval::Ask;
-use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::trf;
 use am_plugin::Target;
@@ -151,6 +150,8 @@ pub struct Frame {
     pub workspace: Workspace,
     selected: String,
     detail: Option<Shown>,
+    /// 選到資料夾時它那一頁的區塊
+    directory: Option<directory::Page>,
     /// 篩選前全部的 repo 與 worktree（plugin 的篩選問的是這些）
     pub all_targets: Vec<Target>,
     /// 等著使用者的事
@@ -338,13 +339,14 @@ pub fn compute(
         })
         .collect();
     let lines = filter::run(context, lines, search)?;
+    let directory = directory::collect(snapshot, &workspace, &sessions, &waiting, &selected);
     let shown = sessions.into_iter().find(|(one, _)| selected == session_key(&one.id));
     let detail = shown.map(|(session, state)| {
         let tasks = running.remove(&session.id).unwrap_or_default();
         shown_session(context, session, state, tasks, conversations)
     });
     let detail = detail.transpose()?;
-    Ok(Frame { lines, workspace, selected, detail, all_targets, waiting, quiet, background })
+    Ok(Frame { lines, workspace, selected, detail, directory, all_targets, waiting, quiet, background })
 }
 
 /// 把算好的結果放上視窗。不碰表單，輸入到一半不會被重設
@@ -358,6 +360,8 @@ pub fn apply(
     let rows = cards::build(&frame.lines, &frame.workspace, &frame.selected, chips);
     sync(&window.get_rows(), rows, cards::same, |new| window.set_rows(new));
     window.set_selected(frame.selected.as_str().into());
+    // `waiting` 這時已經拿走了，區塊在背景就算好
+    directory::apply(window, frame.directory.take());
     let directory = frame.detail.as_ref().map_or_default(|one| one.session.directory.clone());
     let empty = Turn::default();
     let page = frame.detail.as_ref().map_or(&empty, |one| &one.page);
@@ -372,60 +376,6 @@ pub fn apply(
     detail.quiet = frame.quiet.contains(detail.id.as_str());
     detail.queued = waiting::keep(window, &detail.id, queued);
     window.set_detail(detail);
-}
-
-/// 選取或重新掃描後填一次資料夾頁；回傳「掛在」各選項代表的父節點
-pub fn place(window: &AppWindow, gui: &Gui) -> Outcome<Vec<Option<PathBuf>>> {
-    let context = gui.context.borrow();
-    let snapshot = gui.snapshot.borrow();
-    // 按鈕上只寫 App 名稱，設定裡可以是完整的路徑
-    let shown = gui.selected.borrow().strip_prefix(DIRECTORY_PREFIX).map(PathBuf::from);
-    let opened_with =
-        shown.map_or_else(|| context.config.clone(), |path| actions::config_for(&context, &path)).open.folder;
-    let folder_app = Path::new(&opened_with).file_stem().unwrap_or_default().to_string_lossy();
-    let inspector = window.global::<Inspector<'_>>();
-    inspector.set_folder_app(folder_app.as_ref().into());
-    let selected = gui.selected.borrow().clone();
-    // 只看資料夾、repo、worktree；種類直接從掃描結果查，不必把整棵樹攤平
-    let Some(path) = selected.strip_prefix(DIRECTORY_PREFIX).map(Path::new).filter(|path| path.is_dir()) else {
-        window.set_place(Place::default());
-        return Ok(Vec::new());
-    };
-    let is_worktree = snapshot.worktrees.values().flatten().any(|one| one.path == path);
-    let kind = if snapshot.worktrees.contains_key(path) {
-        "repository"
-    } else if is_worktree {
-        "worktree"
-    } else {
-        "folder"
-    };
-    window.set_place(Place { kind: kind.into() });
-    if kind == "worktree" {
-        // 只有 worktree 頁需要「掛在」的選項，才讀 workspace.json
-        let workspace = context.workspace.load()?;
-        return Ok(fill_parents(window, &snapshot, &workspace, path));
-    }
-    Ok(Vec::new())
-}
-
-/// `child` 可以改掛的位置：第一項是自己的 repo，不含自己與自己的子 worktree
-fn fill_parents(window: &AppWindow, snapshot: &Snapshot, workspace: &Workspace, child: &Path) -> Vec<Option<PathBuf>> {
-    let mut parents = vec![None];
-    let mut labels = vec![SharedString::from(tr("Under its own repo"))];
-    let mut current = 0;
-    for (owner, worktrees) in &snapshot.worktrees {
-        for one in worktrees.iter().filter(|one| !workspace.descends_from(&one.path, child)) {
-            if workspace.parent_of(child) == Some(one.path.as_path()) {
-                current = labels.len();
-            }
-            let name = owner.file_name().unwrap_or_default().to_string_lossy();
-            labels.push(format!("{name} · {}", one.branch).into());
-            parents.push(Some(one.path.clone()));
-        }
-    }
-    window.set_parent_labels(list(labels));
-    window.set_parent_index(i32::try_from(current).unwrap_or_default());
-    parents
 }
 
 #[cfg(test)]

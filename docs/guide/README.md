@@ -7,7 +7,7 @@
 | 標題列 | 收合左右側欄；依選到的東西出現的動作：開啟 session、開啟[終端機](open/terminal.md)（單純的 shell，不是 session）、新增 worktree；選到 session 時是停止（執行中才有）、在終端機查看，「⋯」裡有重新命名、不通知、分支、存成 Markdown 與移除 | [workspaces](workspaces.md)、[sessions](sessions.md) |
 | 左側欄 | Workspaces：匯入的資料夾、repo、worktree、session，以及開著的網頁與終端機；搜尋框旁邊是篩選與跳轉、搜尋的放大鏡；左下角是「設定」、「Extensions」與「快捷鍵」 | [workspaces](workspaces.md) |
 | 左側欄上方的「待處理」 | 所有資料夾裡等你處理的事，與系統通知 | [attention](attention.md) |
-| 中間區 | 資料夾、repo、worktree 頁的歷史 session；session 頁的一問一答、背景任務、context 用量、目標、旁問與輸入框 | [sessions](sessions.md) |
+| 中間區 | 資料夾、repo、worktree 頁（在跑的、worktree、等你處理的、歷史 session）；session 頁的一問一答、背景任務、context 用量、目標、旁問與輸入框 | [sessions](sessions.md) |
 | 中間區的檔案畫面 | 檔案內容與編輯、圖片、diff、commit、逐行意見與 AI review | [review](review.md) |
 | 右側欄 | 文件、搜尋；在 git repo 裡還有 Git、GitHub 或 GitLab（照 remote）、改動（選到 session，或打開了 MR 時） | [review](review.md) |
 | 右側欄 | 待辦、快速指令、佇列（吃資源的指令排隊） | [tasks](tasks.md) |

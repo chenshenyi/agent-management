@@ -1,0 +1,49 @@
+// 中間欄各頁的區塊標題：跟右側欄一樣，箭頭、名稱、數量，整列點了收合
+
+import { Theme } from "../../theme.slint";
+import { Icon } from "../../controls/button.slint";
+
+export component SectionHeader inherits Rectangle {
+    in property <string> title;
+    // 0 不寫
+    in property <int> count;
+    in property <bool> open: true;
+    callback toggled();
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-expandable: true;
+    accessible-expanded: root.open;
+    accessible-action-default => { root.toggled(); }
+    height: 30px;
+    border-radius: Theme.radius-small;
+    background: touch.has-hover ? Theme.hover : transparent;
+    touch := TouchArea {
+        clicked => { root.toggled(); }
+    }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 8px;
+        spacing: 8px;
+        Icon {
+            icon: root.open ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
+            tint: Theme.tertiary;
+            size: 11px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.count > 0: Text {
+            text: root.count;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+    }
+}

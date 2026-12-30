@@ -167,6 +167,8 @@ pub const CORE: &[&str] = &[
     "ui/dialogs/state.slint",
     "ui/pages/conversation/markdown.slint",
     "ui/pages/directory.slint",
+    "ui/pages/list/",
+    "src/gui/main/pages/",
     "ui/pages/features.slint",
     "ui/pages/inspector/actions.slint",
     "ui/pages/inspector/external.slint",

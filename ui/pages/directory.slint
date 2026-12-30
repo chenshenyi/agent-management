@@ -1,11 +1,18 @@
+// 資料夾、repo、worktree 的頁面：在看哪裡，接著是可收合的區塊（有內容才列）。
+// 開 session、新增 worktree、設定、用 App 開資料夾在標題列的按鈕
+
 import { ScrollView } from "std-widgets.slint";
 import { Place, Theme } from "../theme.slint";
 import { Features } from "features.slint";
-import { Inspector } from "inspector/state.slint";
-import { ActionButton, ButtonStyle, MoreButton } from "../controls/button.slint";
-import { Body, Caption, Heading, SelectableLine } from "../controls/field.slint";
+import { Inspector, PastRow } from "inspector/state.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton, MoreButton } from "../controls/button.slint";
+import { Body, PageTitle } from "../controls/field.slint";
 import { Card } from "../controls/card.slint";
+import { PathText } from "../controls/path.slint";
 import { Select } from "../controls/select.slint";
+import { SectionHeader } from "list/section.slint";
+import { ListItem, ListRow } from "list/row.slint";
+import { Waiting } from "waiting.slint";
 
 // 新 worktree 的準備步驟最近一次跑得怎麼樣（由 src/gui/dialogs/worktree.rs 填）
 export global Setup {
@@ -16,6 +23,24 @@ export global Setup {
     in property <string> log;
     callback repeat();
     callback stop();
+}
+
+// 選到的資料夾裡有什麼（由 src/gui/main/pages/directory.rs 填）
+export global Overview {
+    // 這份內容是哪個資料夾的（側欄的代號）；跟選到的不同就是舊的，不畫
+    in property <string> key;
+    // 跟上游差幾個 commit，例 `↑2 ↓1`
+    in property <string> upstream;
+    // 有 session（含閒置的）
+    in property <bool> has-sessions;
+    in property <[ListItem]> sessions;
+    in property <[ListItem]> worktrees;
+    in property <[ListItem]> repositories;
+    // 等使用者處理的（不含 session）
+    in property <[ListItem]> yours;
+    // 打開側欄的一列
+    callback reveal(string);
+    callback copy-path();
 }
 
 component SetupCard inherits Card {
@@ -54,14 +79,110 @@ component SetupCard inherits Card {
     }
 }
 
-// 資料夾、repo、worktree 的頁面：歷史 session。開 session、新增 worktree、設定、用 App 開資料夾在標題列的按鈕
+// 一個可收合的區塊，沒有內容就整個不列
+component Listing inherits VerticalLayout {
+    in property <string> title;
+    in property <[ListItem]> rows;
+    in property <bool> open;
+    callback toggled();
+    callback picked(string);
+    SectionHeader {
+        title: root.title;
+        count: root.rows.length;
+        open: root.open;
+        toggled => { root.toggled(); }
+    }
+    if root.open: VerticalLayout {
+        for row in root.rows: ListRow {
+            entry: row;
+            clicked => { root.picked(row.id); }
+        }
+    }
+}
+
+// 一段歷史對話：標題、最後回覆的開頭、時間靠右；整列點了接續（已經在側欄的就打開）
+component PastLine inherits Rectangle {
+    in property <PastRow> entry;
+    height: root.entry.preview == "" ? 30px : 44px;
+    border-radius: Theme.radius-small;
+    background: touch.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.entry.title;
+    accessible-description: (root.entry.managed ? @tr("View") : @tr("Resume")) + " " + root.entry.when;
+    accessible-action-default => { Inspector.resume-past(root.entry.id); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Inspector.resume-past(root.entry.id); }
+    }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 8px;
+        spacing: 8px;
+        Icon {
+            icon: @image-url("../icons/session.svg");
+            tint: Theme.icon;
+            size: 14px;
+            y: (parent.height - self.height) / 2;
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.entry.title;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                overflow: elide;
+            }
+            if root.entry.preview != "": Text {
+                text: root.entry.preview;
+                color: Theme.tertiary;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+        Text {
+            text: root.entry.managed ? @tr("{} · in the sidebar", root.entry.when) : root.entry.when;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+        }
+        MoreButton {
+            about: root.entry.title;
+            choices: [{ id: "remove", title: @tr("Remove") }];
+            y: (parent.height - self.height) / 2;
+            chosen => { Inspector.forget-past(root.entry.id, root.entry.title); }
+        }
+    }
+}
+
 export component DirectoryPane inherits ScrollView {
     in property <Place> place;
+    // 側欄選到的列
+    in property <string> selected;
     in property <[string]> parent-labels;
     in-out property <int> parent-index;
 
     callback set-parent(int);
     callback remove-worktree();
+    callback open-session();
+
+    // 區塊收合著沒有；換資料夾不重設
+    private property <bool> sessions-closed;
+    private property <bool> worktrees-closed;
+    private property <bool> repositories-closed;
+    private property <bool> yours-closed;
+    private property <bool> past-closed;
+    // 歷史先列這麼多
+    private property <int> first-past: 20;
+    private property <bool> all-past;
+    private property <bool> current: Overview.key == root.selected;
+
+    changed selected => {
+        root.all-past = false;
+        root.content-y = 0px;
+    }
 
     VerticalLayout {
         alignment: start;
@@ -69,11 +190,60 @@ export component DirectoryPane inherits ScrollView {
         padding-left: max(0px, (root.visible-width - Theme.page-width) / 2);
         padding-right: max(12px, (root.visible-width - Theme.page-width) / 2);
 
-        // worktree 掛在哪裡、移除：只有這一頁才有，放在最上面，不會被很長的歷史擠到下面
+        VerticalLayout {
+            padding-left: 6px;
+            spacing: 2px;
+            PageTitle {
+                text: root.place.name;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                PathText {
+                    text: root.place.path;
+                    y: (parent.height - self.height) / 2;
+                    horizontal-stretch: 0;
+                }
+                IconButton {
+                    icon: @image-url("../icons/copy.svg");
+                    label: @tr("Copy path");
+                    clicked => { Overview.copy-path(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            if root.current && root.place.branch != "": HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Icon {
+                    icon: @image-url("../icons/git.svg");
+                    tint: Theme.icon;
+                    size: 13px;
+                    y: (parent.height - self.height) / 2;
+                }
+                Text {
+                    text: root.place.branch;
+                    color: Theme.secondary;
+                    font-size: Theme.font-small;
+                    overflow: elide;
+                }
+                if Overview.upstream != "": Text {
+                    text: Overview.upstream;
+                    color: Theme.tertiary;
+                    font-size: Theme.font-small;
+                }
+            }
+        }
+
+        // worktree 掛在哪裡、移除：只有這一頁才有，放在區塊上面，不會被很長的歷史擠到下面
         if root.place.kind == "worktree": HorizontalLayout {
+            padding-left: 6px;
             spacing: 8px;
-            Caption {
+            // 下拉照內容寬度，不撐滿整行
+            alignment: start;
+            Text {
                 text: @tr("worktree" => "Under");
+                color: Theme.secondary;
+                font-size: Theme.font-small;
                 vertical-alignment: center;
             }
             Select {
@@ -92,49 +262,74 @@ export component DirectoryPane inherits ScrollView {
 
         if root.place.kind == "worktree" && Setup.state != "": SetupCard { }
 
-        if Features.past: Heading {
-            text: @tr("Past sessions");
+        if root.current && Overview.sessions.length > 0: Listing {
+            title: @tr("Running or waiting for you");
+            rows: Overview.sessions;
+            open: !root.sessions-closed;
+            toggled => { root.sessions-closed = !root.sessions-closed; }
+            picked(key) => { Overview.reveal(key); }
         }
-        if Features.past && Inspector.past.length == 0: Caption {
-            text: @tr("This folder has no Claude Code conversations yet. Start one with “Open session” above.");
+        if root.current && Overview.worktrees.length > 0: Listing {
+            title: @tr("Worktrees");
+            rows: Overview.worktrees;
+            open: !root.worktrees-closed;
+            toggled => { root.worktrees-closed = !root.worktrees-closed; }
+            picked(key) => { Overview.reveal(key); }
         }
-        for entry in Inspector.past: Card {
-            height: 72px;
+        if root.current && Overview.repositories.length > 0: Listing {
+            title: @tr("Repos");
+            rows: Overview.repositories;
+            open: !root.repositories-closed;
+            toggled => { root.repositories-closed = !root.repositories-closed; }
+            picked(key) => { Overview.reveal(key); }
+        }
+        if root.current && Overview.yours.length > 0: Listing {
+            title: @tr("For you to handle");
+            rows: Overview.yours;
+            open: !root.yours-closed;
+            toggled => { root.yours-closed = !root.yours-closed; }
+            picked(event) => { Waiting.open(event); }
+        }
+
+        if Features.past && Inspector.past.length > 0: VerticalLayout {
+            SectionHeader {
+                title: @tr("Past sessions");
+                count: Inspector.past.length;
+                open: !root.past-closed;
+                toggled => { root.past-closed = !root.past-closed; }
+            }
+            if !root.past-closed: VerticalLayout {
+                for entry[index] in Inspector.past: VerticalLayout {
+                    if root.all-past || index < root.first-past: PastLine { entry: entry; }
+                }
+                if !root.all-past && Inspector.past.length > root.first-past: HorizontalLayout {
+                    alignment: start;
+                    ActionButton {
+                        text: @tr("Show more");
+                        kind: ButtonStyle.ghost;
+                        compact: true;
+                        clicked => { root.all-past = true; }
+                    }
+                }
+            }
+        }
+
+        if root.current && !Overview.has-sessions && Inspector.past.length == 0: VerticalLayout {
+            padding-top: 24px;
+            spacing: 12px;
+            Text {
+                text: @tr("No sessions here yet.");
+                color: Theme.secondary;
+                font-size: Theme.font-body;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
             HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 10px;
-                spacing: 8px;
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 2px;
-                    horizontal-stretch: 1;
-                    SelectableLine {
-                        text: entry.title;
-                    }
-                    // 最後一則 AI 回覆的開頭
-                    if entry.preview != "": SelectableLine {
-                        text: entry.preview;
-                        tint: Theme.secondary;
-                        font-size: Theme.font-small;
-                    }
-                    SelectableLine {
-                        text: entry.managed ? @tr("{} · in the sidebar", entry.when) : entry.when;
-                        tint: Theme.tertiary;
-                        font-size: Theme.font-small;
-                    }
-                }
+                alignment: center;
                 ActionButton {
-                    text: entry.managed ? @tr("View") : @tr("Resume");
-                    y: (parent.height - self.height) / 2;
-                    clicked => {
-                        Inspector.resume-past(entry.id);
-                    }
-                }
-                MoreButton {
-                    about: entry.title;
-                    choices: [{ id: "remove", title: @tr("Remove") }];
-                    y: (parent.height - self.height) / 2;
-                    chosen => { Inspector.forget-past(entry.id, entry.title); }
+                    text: @tr("Open session");
+                    kind: ButtonStyle.primary;
+                    clicked => { root.open-session(); }
                 }
             }
         }

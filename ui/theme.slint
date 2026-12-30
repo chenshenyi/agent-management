@@ -401,4 +401,9 @@ export struct Detail {
 // 選到的資料夾、repo 或 worktree
 export struct Place {
     kind: string,
+    name: string,
+    // 顯示用（家目錄寫成 `~`）
+    path: string,
+    // repo 與 worktree 現在的分支
+    branch: string,
 }

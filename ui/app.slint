@@ -18,7 +18,8 @@ import { SettingsNav } from "pages/settings/nav.slint";
 import { GrantRow, MarketRow, OfferRow, OfferGroup, ThemeRow, PageRow, PluginRow, RootRow, SettingRow, PartRow, Settings, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup } from "pages/settings/state.slint";
 import { Scan, ScanFile, ScanRow } from "pages/settings/scan.slint";
 import { WorktreeDialog } from "dialogs/worktree.slint";
-import { DirectoryPane, Setup } from "pages/directory.slint";
+import { DirectoryPane, Overview, Setup } from "pages/directory.slint";
+import { ListItem } from "pages/list/row.slint";
 import { DetailPane } from "pages/conversation/session.slint";
 import { Sidebar } from "pages/sidebar.slint";
 import { TreeDrag } from "pages/tree.slint";
@@ -26,7 +27,7 @@ import { InspectorPanel } from "pages/inspector/panel.slint";
 import { ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, Inspector, PastRow, ViewRow } from "pages/inspector/state.slint";
 import { ViewerPage } from "pages/viewer/viewer.slint";
 import { CommentRow, Comments } from "pages/viewer/comments.slint";
-import { Waiting, WaitingPage, WaitingRow } from "pages/waiting.slint";
+import { TagLine, Waiting, WaitingPage } from "pages/waiting.slint";
 import { LimitRow, Usage, UsagePage, UsageRow } from "pages/usage.slint";
 import { Terminal, TerminalPage } from "pages/opened/terminal.slint";
 import { Web, WebPage } from "pages/opened/web.slint";
@@ -56,7 +57,7 @@ import { Draft } from "pages/viewer/draft.slint";
 import { NoteRow, Thread } from "pages/viewer/thread.slint";
 import { Sheet, SheetCell, SheetColumn, SheetField, SheetRow } from "pages/viewer/table/state.slint";
 
-export { About, FilePlace, FileApp, FileApps, Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, ContextUsage, BackgroundTasks, TaskRow, Web, Terminal, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Waiting, WaitingRow, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, MarkdownBlock, MarkdownColumn, Preview, Editor, Draft, NoteRow, Thread, Sheet, SheetCell, SheetColumn, SheetField, SheetRow, Reply, Conversation, TurnEntry, FilterOption, Filters }
+export { About, FilePlace, FileApp, FileApps, Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, ContextUsage, BackgroundTasks, TaskRow, Web, Terminal, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Overview, ListItem, Waiting, TagLine, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, MarkdownBlock, MarkdownColumn, Preview, Editor, Draft, NoteRow, Thread, Sheet, SheetCell, SheetColumn, SheetField, SheetRow, Reply, Conversation, TurnEntry, FilterOption, Filters }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -266,6 +267,10 @@ export component AppWindow inherits Window {
                     height: parent.height;
                     visible: root.page == 0 && root.place.kind != "";
                     place: root.place;
+                    selected: root.selected;
+                    open-session => {
+                        root.open-session();
+                    }
                     parent-labels: root.parent-labels;
                     parent-index <=> root.parent-index;
                     set-parent(index) => {

@@ -7,6 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use jiff::Timestamp;
+use jiff::civil::{Date, Weekday};
 use slint::{ComponentHandle as _, SharedString};
 
 use super::super::view::{list, short};
@@ -14,7 +15,7 @@ use crate::actions::{Context, usage};
 use crate::gui::Gui;
 use crate::gui::ui::{AppWindow, LimitRow, Usage, UsageRow};
 use crate::system::clock;
-use am_core::locale::tr_in;
+use am_core::locale::{tr, tr_in};
 use am_core::trf;
 use am_usage::quota::Quota;
 use am_usage::{Report, Scanner, Share, compact};
@@ -98,24 +99,71 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     });
 }
 
+/// 用得比時間快還是慢；相差 5% 以內算剛好。還沒起算沒有得比
+fn pace(percent: f64, elapsed: Option<i64>) -> Option<&'static str> {
+    let elapsed = f64::from(u16::try_from(elapsed?).ok()?) / 10.0;
+    Some(if percent > elapsed + 5.0 {
+        tr("using faster than time passes")
+    } else if percent < elapsed - 5.0 {
+        tr("using slower than time passes")
+    } else {
+        tr("on pace with time")
+    })
+}
+
 fn limit_rows(quota: &Quota, now: i64) -> Vec<LimitRow> {
     quota
         .limits
         .iter()
-        .map(|one| LimitRow {
-            name: one.label().into(),
-            short_name: one.short_label().into(),
-            percent: format!("{:.0}", one.percent).parse::<f32>().unwrap_or_default(),
-            reset_time: usage::reset_time(one, now).into(),
-            countdown: usage::countdown(one, now).into(),
-            period: usage::period(one, now).into(),
-            elapsed: usage::elapsed_permille(one, now)
-                .and_then(|value| u16::try_from(value).ok())
-                .map_or(-1.0, |value| f32::from(value) / 1000.0),
-            tokens: trf!("On this computer in this period: output {output} · input {input} · cache write {cache_write} · cache read {cache_read}", output = compact(one.tokens.output), input = compact(one.tokens.input), cache_write = compact(one.tokens.cache_write), cache_read = compact(one.tokens.cache_read))
-            .into(),
+        .map(|one| {
+            let percent = format!("{:.0}", one.percent).parse::<f32>().unwrap_or_default();
+            let elapsed = usage::elapsed_permille(one, now);
+            let mut summary = usage::countdown(one, now);
+            if let Some(pace) = pace(one.percent, elapsed) {
+                summary = format!("{summary} · {pace}");
+            }
+            let used = trf!("{percent}% used", percent = format!("{percent:.0}"));
+            let tokens = trf!("On this computer in this period: output {output} · input {input} · cache write {cache_write} · cache read {cache_read}", output = compact(one.tokens.output), input = compact(one.tokens.input), cache_write = compact(one.tokens.cache_write), cache_read = compact(one.tokens.cache_read));
+            let details = [used, usage::period(one, now), tokens];
+            LimitRow {
+                name: one.label().into(),
+                short_name: one.short_label().into(),
+                percent,
+                reset_time: usage::reset_time(one, now).into(),
+                left: trf!("{percent}% left", percent = format!("{:.0}", (100.0 - percent).max(0.0))).into(),
+                summary: summary.into(),
+                details: details.into_iter().filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n").into(),
+                elapsed: elapsed
+                    .and_then(|value| u16::try_from(value).ok())
+                    .map_or(-1.0, |value| f32::from(value) / 1000.0),
+            }
         })
         .collect()
+}
+
+/// 前面與後面連續沒用的日子省略；中間的留著，看得出哪幾天沒用
+fn used_days(days: &[Share]) -> &[Share] {
+    let used = |one: &Share| one.tokens.fresh() > 0 || one.tokens.cache_read > 0;
+    let first = days.iter().position(used);
+    let last = days.iter().rposition(used);
+    first.zip(last).and_then(|(first, last)| days.get(first..=last)).unwrap_or_default()
+}
+
+/// `2026-12-30` → `12/30 (Wed)`
+fn day_label(name: &str) -> SharedString {
+    let Ok(date) = name.parse::<Date>() else {
+        return name.into();
+    };
+    let weekday = match date.weekday() {
+        Weekday::Monday => tr_in("weekday", "Mon"),
+        Weekday::Tuesday => tr_in("weekday", "Tue"),
+        Weekday::Wednesday => tr_in("weekday", "Wed"),
+        Weekday::Thursday => tr_in("weekday", "Thu"),
+        Weekday::Friday => tr_in("weekday", "Fri"),
+        Weekday::Saturday => tr_in("weekday", "Sat"),
+        Weekday::Sunday => tr_in("weekday", "Sun"),
+    };
+    trf!("{date} ({weekday})", date = format!("{:02}/{:02}", date.month(), date.day()), weekday).into()
 }
 
 fn rows(shares: &[Share], name: impl Fn(&str) -> SharedString) -> Vec<UsageRow> {
@@ -128,12 +176,8 @@ fn rows(shares: &[Share], name: impl Fn(&str) -> SharedString) -> Vec<UsageRow> 
             UsageRow {
                 name: name(&one.name),
                 value: compact(one.tokens.fresh()).into(),
-                detail: trf!(
-                    "output {output} · cache read {cache_read}",
-                    output = compact(one.tokens.output),
-                    cache_read = compact(one.tokens.cache_read)
-                )
-                .into(),
+                output: compact(one.tokens.output).into(),
+                cache_read: compact(one.tokens.cache_read).into(),
                 share: f32::from(u16::try_from(share).unwrap_or_default()) / 1000.0,
             }
         })
@@ -162,7 +206,35 @@ pub fn apply(gui: &Gui) {
     page.set_updated(updated.into());
     page.set_loading(gui.usage.asking.load(Ordering::Acquire));
     page.set_limits(list(report.quota.as_ref().map_or_default(|one| limit_rows(one, now))));
-    page.set_days(list(rows(&report.days, |name| name.into())));
+    page.set_days(list(rows(used_days(&report.days), day_label)));
     page.set_models(list(rows(&report.models, |name| name.into())));
     page.set_projects(list(rows(&report.projects, |path| short(&context, path.as_ref()))));
+    page.set_scanned(true);
+}
+
+#[cfg(test)]
+mod tests {
+    use am_usage::{Share, Tokens};
+
+    use super::{day_label, pace, used_days};
+
+    fn day(output: u64) -> Share {
+        Share { name: "2026-12-30".to_owned(), tokens: Tokens { output, ..Tokens::default() } }
+    }
+
+    #[test]
+    fn idle_days_at_both_ends_are_left_out() {
+        let days: Vec<Share> = [0, 0, 1, 0, 2, 0].into_iter().map(day).collect();
+        assert_eq!(used_days(&days).iter().map(|one| one.tokens.output).collect::<Vec<_>>(), [1, 0, 2]);
+        assert_eq!(used_days(&days[..2]), []);
+        assert_eq!(day_label("2026-12-30"), "12/30 (Wed)");
+    }
+
+    #[test]
+    fn quota_is_compared_with_the_time_that_passed() {
+        assert_eq!(pace(50.0, None), None);
+        assert_eq!(pace(52.0, Some(800)), Some("using slower than time passes"));
+        assert_eq!(pace(90.0, Some(800)), Some("using faster than time passes"));
+        assert_eq!(pace(83.0, Some(800)), Some("on pace with time"));
+    }
 }
