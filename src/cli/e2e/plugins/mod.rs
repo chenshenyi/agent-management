@@ -79,7 +79,7 @@ const PROBES: [(&[&str], &str); 58] = [
     (&["completion"], "commands --dir {missing}"),
 ];
 /// 只在視窗裡、沒有命令的
-const WINDOW_ONLY: [&str; 3] = ["markdown", "markdown-preview", "notify"];
+const WINDOW_ONLY: [&str; 4] = ["jj", "markdown", "markdown-preview", "notify"];
 /// 總覽裡唯一的一項是核可的：核可被移除就是空的，不是壞掉
 const OVERVIEW: (&str, &str) = ("waiting", "approval");
 const RANDOM: usize = 24;

@@ -49,7 +49,10 @@ fn card_chips(line: &Line, workspace: &Workspace, chips: &Chips<'_>) -> ModelRc<
 /// 卡片第二行的分支：只有 repo 顯示，worktree 的名稱已經是分支
 fn branch(line: &Line, chips: &Chips<'_>) -> SharedString {
     match &line.item {
-        Item::Repository { .. } if chips.display.branch => line.branch.as_str().into(),
+        Item::Repository { .. } if chips.display.branch => {
+            let parts = [line.branch.as_str(), &line.jj];
+            parts.into_iter().filter(|one| !one.is_empty()).collect::<Vec<_>>().join(" · ").into()
+        }
         Item::Repository { .. }
         | Item::Worktree { .. }
         | Item::Folder { .. }

@@ -10,7 +10,7 @@ mod rows;
 #[cfg(test)]
 mod test;
 
-use crate::actions::worktree::trace;
+use crate::actions::worktree::{jj, trace};
 use crate::model::panel::{Command, Panel};
 use std::collections::BTreeSet;
 
@@ -193,6 +193,16 @@ impl Git {
         Some(Show { commit: hash.to_owned(), ..Show::default() })
     }
 
+    /// 「目前在哪」那一行；jj 的 repo 多寫 change id
+    fn branch_line(&self, target: &Target, branch: String) -> String {
+        let shown = target.top.as_deref().and_then(|top| jj::shown(&self.context, top));
+        let branch = shown.map_or(branch, |shown| {
+            let parts = [shown.branch, shown.note];
+            parts.into_iter().filter(|one| !one.is_empty()).collect::<Vec<_>>().join(" · ")
+        });
+        trf!("Branch {branch}", branch)
+    }
+
     /// 做一個動作
     fn act(&mut self, query: &Query, target: &Target) -> Result<Done, String> {
         let action = query.action.as_deref().unwrap_or_default();
@@ -328,7 +338,7 @@ impl Git {
             lines.push(tr("An agent is working in this repo; make sure it is done before you commit").to_owned());
         }
         let (commands, more, branch) = buttons::commands(self, target, &overview);
-        lines.insert(0, trf!("Branch {branch}", branch));
+        lines.insert(0, self.branch_line(target, branch));
         let field = Field {
             multiline: true,
             replace: replace.is_some(),

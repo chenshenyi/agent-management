@@ -6,6 +6,7 @@ pub mod compare;
 pub mod device;
 pub mod discard;
 pub mod hunks;
+pub mod jj;
 pub mod marks;
 pub mod prepare;
 pub mod repository;
@@ -113,7 +114,21 @@ pub fn snapshot(context: &Context) -> Outcome<Snapshot> {
             }
         }
     }
+    mark_jj(context, &mut snapshot);
     Ok(snapshot)
+}
+
+/// jj 的 repo 標出來；主要 checkout 停在 detached HEAD 時用最近的 bookmark 當分支，MR 標籤才找得到
+fn mark_jj(context: &Context, snapshot: &mut Snapshot) {
+    for (repository, worktrees) in &mut snapshot.worktrees {
+        let Some(shown) = jj::shown(context, repository) else {
+            continue;
+        };
+        if let Some(main) = worktrees.iter_mut().find(|one| one.path == *repository && one.branch.is_empty()) {
+            main.branch = shown.branch;
+        }
+        snapshot.jj.insert(repository.clone(), shown.note);
+    }
 }
 
 /// 同時最多跑幾個 `git`

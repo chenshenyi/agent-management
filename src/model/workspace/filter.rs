@@ -135,6 +135,7 @@ mod tests {
             expandable: true,
             expanded: false,
             branch: String::new(),
+            jj: String::new(),
             running: 0,
             attention: 0,
         };
@@ -156,6 +157,7 @@ mod tests {
             expandable: false,
             expanded: false,
             branch: branch.to_owned(),
+            jj: String::new(),
             running: 0,
             attention: 0,
         };
@@ -174,6 +176,7 @@ mod tests {
             expandable: true,
             expanded: false,
             branch: String::new(),
+            jj: String::new(),
             running: 0,
             attention: 0,
         };

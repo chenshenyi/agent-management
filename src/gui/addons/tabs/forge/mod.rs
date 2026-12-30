@@ -5,6 +5,7 @@
 
 mod rows;
 
+use crate::actions::worktree::jj;
 use std::collections::HashMap;
 use std::iter;
 use std::path::{Path, PathBuf};
@@ -27,7 +28,6 @@ use am_forge::Forge;
 use am_forge::address::Address;
 use am_forge::board::{self, Board, Current};
 use am_forge::cards::Cards;
-use am_git::changes;
 use am_plugin::{Action, Jump, Method, Plugin, Query, Response};
 use rows::{FOLLOW, READ, REVIEW, rows, target};
 
@@ -105,7 +105,7 @@ impl Host {
 
     /// 目前分支開啟中的 MR 要合併進哪個分支；沒有 MR、還沒查到，或查到的是切換之前的分支時是 `None`
     fn target_branch(&self, directory: &Path) -> Option<String> {
-        let branch = changes::branch(directory);
+        let branch = jj::forge_branch(&self.context, directory);
         let slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
         let board = slots.get(directory).and_then(|slot| slot.found.as_ref()?.as_ref().ok());
         let current = board.filter(|board| board.branch == branch).and_then(|board| board.current.as_ref());
@@ -166,7 +166,7 @@ impl Host {
     /// 該查的丟到背景查
     fn refresh(&self, directory: &Path, force: bool) {
         let host = self.forge;
-        let branch = changes::branch(directory);
+        let branch = jj::forge_branch(&self.context, directory);
         let mut slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
         let slot = slots.entry(directory.to_path_buf()).or_default();
         if !slot.wants(&branch, force) {
@@ -180,7 +180,7 @@ impl Host {
             let found = Target::open(&directory)
                 .map_err(|problem| problem.to_string())
                 .and_then(|target| target.top.ok_or_else(|| tr("This is not a git repo").to_owned()))
-                .and_then(|top| board::fetch(&top, &changes::branch(&top), host));
+                .and_then(|top| board::fetch(&top, &branch, host));
             let done = Slot { loading: false, at: Some(Instant::now()), found: Some(found) };
             shared.lock().unwrap_or_else(PoisonError::into_inner).insert(directory, done);
         }));

@@ -21,7 +21,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | GitHub、GitLab 分頁的「開 MR」（AI 寫標題與內文，放進核可，不送出） | `github draft [--dir]`、`gitlab draft [--dir]` | `{id, kind, branch, base, title, body}` |
 | 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]` | `{branch, mr: {number, state, url}｜null}` |
 | 側欄卡片的 ↑↓（跟上游差幾個 commit；卡片上的由市集的 `tracking` extension 顯示） | `git tracking [--dir]` | `{branch, ahead, behind}`（沒有上游是 null） |
-| 側欄（搜尋框與篩選按鈕） | `tree [--filter <文字>] [--only repos｜sessions｜todo｜todo:<類型>｜status:<狀態>｜plugin:<名稱>]…`（可重複；待辦的幾項、狀態的幾項、extension 的幾項各自「任一項符合」，不同組之間「都要符合」）；`ui filter [條件…]` 換視窗裡選的篩選 | `{nodes: [{kind, label, path, parent, depth, tag, id, state, status, note}], errors}`（`status`、`note` 是 worktree 或 repo 上的狀態與備註，沒有就省略；`parent` 是側欄上一層的路徑，可以是別的 repo；網頁的 `kind` 是 `page`，有 `id`） |
+| 側欄（搜尋框與篩選按鈕） | `tree [--filter <文字>] [--only repos｜sessions｜todo｜todo:<類型>｜status:<狀態>｜plugin:<名稱>]…`（可重複；待辦的幾項、狀態的幾項、extension 的幾項各自「任一項符合」，不同組之間「都要符合」）；`ui filter [條件…]` 換視窗裡選的篩選 | `{nodes: [{kind, label, path, parent, depth, tag, id, state, status, note}], errors}`（`status`、`note` 是 worktree 或 repo 上的狀態與備註，沒有就省略；`jj` 是用 jj 管理的 repo 旁邊寫的字，其他省略；`parent` 是側欄上一層的路徑，可以是別的 repo；網頁的 `kind` 是 `page`，有 `id`） |
 | 快速跳轉（側欄搜尋框旁的放大鏡也有；Cmd+K 找資料夾、repo、worktree、session、網頁、終端機；Cmd+P 找選到的資料夾裡的檔案） | `jump <字>…`、`jump <字>… --files [--dir]`；打開視窗裡的是 `ui jump places｜files` | `[{kind, target, title, in}]`（`target` 是路徑、session id，`kind` 是 `page` 時是 `web show` 用的代號）；`--files` 是路徑陣列 |
 | 搜尋對話（Shift+Cmd+F） | `chats <文字> [-n <筆數>]`；打開視窗裡的是 `ui jump chats` | `{chats: [{id, directory, title, turn, who, modified, before, found, after}], truncated}`（`turn` 從 1 起；`who` 是 `user`、`agent`） |
 | 開 session | `new [任務] --dir <資料夾> [--title] [--terminal] [--attach <檔案>…] [--refer <種類:代號>…] [--report-to <id>]`（由別的 session 執行時，預設回報給它） | `{id, directory, launch}` |
@@ -88,7 +88,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | （agent 提出要核可的事）；分類清單 | `approval add <分類> [--title] [--body｜--body-file <檔案｜->] [--target] [--branch] [--base] [--commit] [--project] [--type] [--status] [--file --line] [--verdict] [--draft] [--squash] [--attach <圖片>]… [--option <選項>]… [--multi] [--recommend <第幾個>] [--option-detail <第幾個=說明｜@檔案>]… [--check <標題::怎麼試｜@檔案>]… [--item <題目::選項\|選項>]… [--link <文字=網址>]… [--replaces <代號>] [--run <指令> [--run-name <字>] [--run-timeout 30m]] [--tag <標籤>]… [--dir]`、`approval kinds` | `add`：同上的一筆；`kinds`：`[{id, service, group, label}]`；`list --kind` 可以給服務 `github`、組 `github/pr` 或單一分類 `github:pr` |
 | 右側欄「搜尋」 | `search <字> [--dir] [--regex] [--case-sensitive] [--include] [--exclude]` | `{files: [{path, matches: [{line, before, found, after}]}], truncated}` |
 | 取代 | `search <字> --replace <換成> [--file 檔案] [--first] [--apply]`（沒帶 --apply 只預覽；帶 `--regex` 時 `<換成>` 可以用 `$1`、`$0`、`\u$1` 等，寫法同 VS Code，在 shell 裡要用單引號） | `{files: [{path, count}], skipped, total, applied}` |
-| 右側欄「Git」 | `git status [--dir]` | `{branch, changes: [{path, original, staged, unstaged}]}` |
+| 右側欄「Git」 | `git status [--dir]` | `{branch, changes: [{path, original, staged, unstaged}]}`；用 jj 管理的 repo 多 `jj: {bookmarks, change}`（找不到 `jj` 時兩個是 null），見 [workspaces](guide/workspaces.md#用-jjjujutsu管理的-repo) |
 | diff | `git diff <檔案> [--staged] [--dir]` | `[{old, new, kind, text, hunk}]`（`hunk` 是第幾段改動，從 1 起；段落之前的說明是 null） |
 | Git 分頁的「在網頁上開 remote」按鈕 | `git remote [--open] [--dir]` | `{url}`（`origin`，沒有就第一個 remote；沒有 remote 是錯誤） |
 | 暫存／取消暫存 | `git stage [檔案…]`、`git unstage [檔案…]`（沒給是全部） | |

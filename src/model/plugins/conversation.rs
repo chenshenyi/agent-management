@@ -26,6 +26,13 @@ const COMMIT_TRACE: Plugin = plugin(
         "ui/pages/viewer/trace.slint",
     ],
 );
+const JJ: Plugin = plugin(
+    "jj",
+    fixed("Jujutsu"),
+    msg("Show the bookmark and change id of repos managed with jj, and find their MRs by bookmark"),
+    &[msg("Right sidebar"), fixed("git")],
+    &["crates/features/git/src/jj/mod.rs", "src/actions/worktree/jj.rs"],
+);
 const GOAL: Plugin = plugin(
     "goal",
     msg("Goals"),

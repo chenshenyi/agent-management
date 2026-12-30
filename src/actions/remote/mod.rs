@@ -8,6 +8,7 @@ pub mod review;
 pub mod watch;
 
 use super::inspect::Target;
+use crate::actions::worktree::jj;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
@@ -17,6 +18,7 @@ pub use draft::{DRAFTING, base, draft, drafted};
 /// 推送目前分支，不強推；remote 比較新時失敗，要先拉取
 pub fn push(target: &Target) -> Outcome<String> {
     let top = target.repository()?;
+    jj::refuse(top, "jj git push")?;
     let branch = sync::upstream(top).branch;
     am_forge::execute(sync::push(top)?, None)
         .map_err(|reason| Problem::Fatal(trf!("Could not push: {reason}", reason)))?;
@@ -31,6 +33,7 @@ pub fn pull(target: &Target) -> Outcome<String> {
             tr("A merge or rebase is still unfinished here; finish it or abort it first").to_owned(),
         ));
     }
+    jj::refuse(top, "jj git fetch")?;
     let before = am_git::commit_of(top, "HEAD");
     if let Err(reason) = am_forge::execute(sync::pull(top)?, None) {
         if sync::halted(top).is_some() {

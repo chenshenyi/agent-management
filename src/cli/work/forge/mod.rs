@@ -2,6 +2,7 @@
 
 pub mod review;
 
+use crate::actions::worktree::jj;
 use std::iter;
 use std::path::{Path, PathBuf};
 use std::slice;
@@ -21,7 +22,6 @@ use am_core::{trf, trn};
 use am_forge::Forge;
 use am_forge::board::{self, Board, Entry};
 use am_forge::pull;
-use am_git::changes;
 
 #[derive(Debug, Subcommand)]
 pub enum Hosted {
@@ -149,17 +149,17 @@ fn lines(board: &Board) -> Vec<String> {
 }
 
 /// 所在 repo 的最上層與目前分支
-fn place(dir: Option<PathBuf>) -> Outcome<(PathBuf, String)> {
+fn place(context: &Context, dir: Option<PathBuf>) -> Outcome<(PathBuf, String)> {
     let target = Target::open(&folder(dir)?)?;
     let top = target.repository()?;
-    Ok((top.to_path_buf(), changes::branch(top)))
+    Ok((top.to_path_buf(), jj::forge_branch(context, top)))
 }
 
 fn run(context: &Context, output: Output, forge: Forge, action: Host) -> Outcome {
     match action {
-        Host::Board { dir, open } => overview(output, forge, dir, open.as_deref()),
+        Host::Board { dir, open } => overview(context, output, forge, dir, open.as_deref()),
         Host::Read { reference, dir } => {
-            let (top, branch) = place(dir)?;
+            let (top, branch) = place(context, dir)?;
             let found = board::fetch(&top, &branch, forge).map_err(Problem::Refused)?;
             let entry = found.pending.iter().find(|one| one.reference == reference && !one.unread.is_empty());
             let entry = entry.ok_or_else(|| Problem::Refused(trf!("{reference} has nothing unread", reference)))?;
@@ -170,7 +170,7 @@ fn run(context: &Context, output: Output, forge: Forge, action: Host) -> Outcome
         }
         Host::Draft { dir } => draft(context, output, forge, dir),
         Host::Send { about, only, session, dir } => {
-            let (top, branch) = place(dir)?;
+            let (top, branch) = place(context, dir)?;
             let found = board::fetch(&top, &branch, forge).map_err(Problem::Refused)?;
             let current = found.current.ok_or_else(|| Problem::Refused(tr("This branch has no MR").to_owned()))?;
             let told = feedback::send(context, &top, forge, &current, (about, &only), session.as_deref())?;
@@ -184,7 +184,7 @@ fn run(context: &Context, output: Output, forge: Forge, action: Host) -> Outcome
             failure.map_or(Ok(()), Err)
         }
         Host::Follow { which, session, dir, stop, .. } => {
-            let (top, branch) = place(dir)?;
+            let (top, branch) = place(context, dir)?;
             let session = session.map_or_else(|| topmost(context, &top), Ok)?;
             let told = if stop {
                 watch::stop(context, &session)?
@@ -195,7 +195,7 @@ fn run(context: &Context, output: Output, forge: Forge, action: Host) -> Outcome
             output.emit(&json!({ "message": told, "session": session }), &[told]);
             Ok(())
         }
-        Host::Mr { dir } => merge_request(output, forge, dir),
+        Host::Mr { dir } => merge_request(context, output, forge, dir),
     }
 }
 
@@ -205,8 +205,8 @@ fn topmost(context: &Context, top: &Path) -> Outcome<String> {
     found.map(|one| one.id).ok_or_else(|| Problem::Refused(tr("There is no session in this folder").to_owned()))
 }
 
-fn overview(output: Output, forge: Forge, dir: Option<PathBuf>, open: Option<&str>) -> Outcome {
-    let (top, branch) = place(dir)?;
+fn overview(context: &Context, output: Output, forge: Forge, dir: Option<PathBuf>, open: Option<&str>) -> Outcome {
+    let (top, branch) = place(context, dir)?;
     let found = board::fetch(&top, &branch, forge).map_err(Problem::Refused)?;
     if let Some(reference) = open {
         let entry = entries(&found)
@@ -221,7 +221,7 @@ fn overview(output: Output, forge: Forge, dir: Option<PathBuf>, open: Option<&st
 }
 
 fn draft(context: &Context, output: Output, forge: Forge, dir: Option<PathBuf>) -> Outcome {
-    let (top, _) = place(dir)?;
+    let (top, _) = place(context, dir)?;
     let item = remote::draft(context, &Target::open(&top)?, forge)?;
     let lines = [
         trf!("Waiting for approval: {id}", id = item.id),
@@ -235,8 +235,8 @@ fn draft(context: &Context, output: Output, forge: Forge, dir: Option<PathBuf>) 
     Ok(())
 }
 
-fn merge_request(output: Output, forge: Forge, dir: Option<PathBuf>) -> Outcome {
-    let (top, branch) = place(dir)?;
+fn merge_request(context: &Context, output: Output, forge: Forge, dir: Option<PathBuf>) -> Outcome {
+    let (top, branch) = place(context, dir)?;
     let found = am_forge::lookup(&top, &branch, forge);
     let value = found.as_ref().map_or_else(
         || json!({ "branch": branch, "mr": null }),

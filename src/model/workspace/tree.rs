@@ -23,6 +23,8 @@ pub struct Snapshot {
     pub roots: Vec<Node>,
     /// repo → 它的全部 worktree（含主要的 checkout）
     pub worktrees: BTreeMap<PathBuf, Vec<Worktree>>,
+    /// 用 jj 管理的 repo → 分支旁邊要寫的字
+    pub jj: BTreeMap<PathBuf, String>,
     pub errors: Vec<String>,
 }
 
@@ -108,6 +110,8 @@ pub struct Line {
     pub expanded: bool,
     /// repo 是主要 checkout 現在的分支，worktree 是它的分支；其他是空的
     pub branch: String,
+    /// repo 用 jj 管理時的 change id 或說明；其他是空的
+    pub jj: String,
     /// 直接開在這個資料夾的 session：執行中（含在終端機）幾個、需要處理（等回覆、卡住、失敗）幾個
     pub running: usize,
     pub attention: usize,
@@ -167,6 +171,7 @@ impl<'data> Builder<'data> {
                 expandable,
                 expanded,
                 branch: String::new(),
+                jj: String::new(),
                 running: 0,
                 attention: 0,
             });
@@ -274,6 +279,9 @@ impl<'data> Builder<'data> {
             .and_then(|all| all.iter().find(|one| one.path == path))
             .map_or("", |one| one.branch.as_str());
         self.annotate(main_branch, path);
+        if let (0, Some(line), Some(note)) = (self.hidden, self.lines.last_mut(), snapshot.jj.get(path)) {
+            note.clone_into(&mut line.jj);
+        }
         self.inside(expanded, |builder| {
             builder.opened_in(path, depth + 1);
             builder.children_of(path, depth + 1, path);

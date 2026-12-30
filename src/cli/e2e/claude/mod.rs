@@ -2,6 +2,7 @@
 
 mod card;
 mod history;
+mod jj;
 mod manage;
 mod peers;
 mod refer;

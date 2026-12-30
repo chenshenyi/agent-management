@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use super::inspect::target;
 use crate::actions::inspect::{self, Overview, Target};
+use crate::actions::worktree::jj::{self, Shown};
 use crate::actions::worktree::{repository, trace};
 use crate::actions::{Context, remote};
 use crate::cli::output::Output;
@@ -269,7 +270,7 @@ fn commit_files(output: Output, target: &Target, hash: &str) -> Outcome {
     Ok(())
 }
 
-fn status(output: Output, overview: &Overview) {
+fn status(output: Output, overview: &Overview, jj: Option<&Shown>) {
     let changes: Vec<Value> = overview
         .changes
         .iter()
@@ -278,12 +279,23 @@ fn status(output: Output, overview: &Overview) {
                     "staged": change.staged.map(Status::name), "unstaged": change.unstaged.map(Status::name) })
         })
         .collect();
-    let mut lines = vec![trf!("Branch: {branch}", branch = overview.branch)];
+    let branch = match jj {
+        Some(shown) if !shown.branch.is_empty() => format!("{} · {}", shown.branch, shown.note),
+        Some(shown) => shown.note.clone(),
+        None => overview.branch.clone(),
+    };
+    let mut lines = vec![trf!("Branch: {branch}", branch)];
     lines.extend(overview.changes.iter().map(|change| {
         let letter = |status: Option<Status>| status.map_or(" ", Status::letter);
         format!("{}{} {}", letter(change.staged), letter(change.unstaged), change.path)
     }));
-    output.emit(&json!({ "branch": overview.branch, "changes": changes }), &lines);
+    let mut value = json!({ "branch": overview.branch, "changes": changes });
+    if let (Some(shown), Some(object)) = (jj, value.as_object_mut()) {
+        let head = shown.head.as_ref();
+        let found = json!({ "bookmarks": head.map(|one| &one.bookmarks), "change": head.map(|one| &one.change) });
+        object.insert("jj".to_owned(), found);
+    }
+    output.emit(&value, &lines);
 }
 
 fn commit_line(short: &str, subject: &str, author: &str, when: &str) -> String {
@@ -339,7 +351,12 @@ fn say(output: Output, message: String) {
 
 pub fn run(context: &Context, output: Output, action: Git) -> Outcome {
     match action {
-        Git::Status { dir } => status(output, &inspect::status(&target(dir)?)?),
+        Git::Status { dir } => {
+            let here = target(dir)?;
+            let overview = inspect::status(&here)?;
+            let shown = here.top.as_deref().and_then(|top| jj::shown(context, top));
+            status(output, &overview, shown.as_ref());
+        }
         Git::Diff { path, staged, dir } => print_diff(output, &inspect::diff(&target(dir)?, &path, staged)?),
         Git::Stage { paths, hunks, dir } => local::stage(&target(dir)?, &paths, false, &hunks)?,
         Git::Unstage { paths, hunks, dir } => local::stage(&target(dir)?, &paths, true, &hunks)?,

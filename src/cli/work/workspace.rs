@@ -260,6 +260,10 @@ fn describe(line: &Line, workspace: &Workspace) -> (Value, String) {
         if !line.branch.is_empty() {
             object.insert("branch".to_owned(), json!(line.branch));
         }
+        if !line.jj.is_empty() {
+            object.insert("jj".to_owned(), json!(line.jj));
+            marks.extend(["  ", &line.jj]);
+        }
         if line.running > 0 || line.attention > 0 {
             object.insert("agents".to_owned(), json!({ "running": line.running, "attention": line.attention }));
         }

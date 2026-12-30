@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::ffi::OsStr;
 
 use crate::actions::inspect::Target;
+use crate::actions::worktree::jj;
 use crate::actions::{Context, approval};
 use crate::model::approval::Item;
 use am_core::locale::tr;
@@ -17,6 +18,7 @@ use am_git::{branches, history, stash};
 pub fn switch(target: &Target, name: &str) -> Outcome<String> {
     let top = target.repository()?;
     idle(top)?;
+    jj::refuse(top, &format!("jj new {name}"))?;
     let branch = branches::switch(top, name)?;
     Ok(trf!("Switched to {branch}", branch))
 }
@@ -25,6 +27,10 @@ pub fn switch(target: &Target, name: &str) -> Outcome<String> {
 pub fn create(target: &Target, name: &str, from: Option<&str>, stay: bool) -> Outcome<String> {
     let top = target.repository()?;
     let name = name.trim();
+    // 只建分支不切過去，jj 會當成新的 bookmark
+    if !stay {
+        jj::refuse(top, &format!("jj bookmark create {name} -r @-"))?;
+    }
     branches::create(top, name, from, stay)?;
     Ok(if stay { trf!("Created {name}", name) } else { trf!("Created {name} and switched to it", name) })
 }
@@ -69,6 +75,7 @@ pub fn rename(context: &Context, target: &Target, old: &str, new: &str) -> Outco
 pub fn merge(target: &Target, name: &str) -> Outcome<String> {
     let top = target.repository()?;
     idle(top)?;
+    jj::refuse(top, &format!("jj new @- {name}"))?;
     let before = am_git::commit_of(top, "HEAD");
     if let Err(problem) = branches::merge(top, name) {
         if halted(top).is_some() {
@@ -114,16 +121,22 @@ pub fn drop_stash(target: &Target, hash: &str) -> Outcome<String> {
 }
 
 pub fn amend(target: &Target, message: &str) -> Outcome<String> {
-    rewrite::amend(target.repository()?, message)
+    let top = target.repository()?;
+    jj::refuse(top, "jj squash")?;
+    rewrite::amend(top, message)
 }
 
 /// 回傳收回的那個 commit 的訊息
 pub fn undo(target: &Target) -> Outcome<String> {
-    rewrite::undo(target.repository()?)
+    let top = target.repository()?;
+    jj::refuse(top, "jj squash --from @- --into @")?;
+    rewrite::undo(top)
 }
 
 pub fn revert(target: &Target, hash: &str) -> Outcome<String> {
-    rewrite::revert(target.repository()?, hash)?;
+    let top = target.repository()?;
+    jj::refuse(top, &format!("jj revert -r {hash} -B @"))?;
+    rewrite::revert(top, hash)?;
     Ok(tr("Made a commit that undoes it").to_owned())
 }
 

@@ -7,6 +7,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use super::worktree::jj;
 use super::{Context, config, plugins, session};
 use crate::system::claude;
 use crate::system::config::Config;
@@ -150,6 +151,7 @@ pub fn commit(target: &Target, message: &str) -> Outcome<String> {
     if !status(target)?.changes.iter().any(|change| change.staged.is_some()) {
         return Err(Problem::Refused(tr("There are no staged changes").to_owned()));
     }
+    jj::refuse(top, "jj commit -m <message>")?;
     worktree::commit(top, message)
 }
 

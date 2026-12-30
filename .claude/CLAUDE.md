@@ -214,6 +214,15 @@
   編輯類的要把同一個事件交回 winit 的 view（實測送 `NSEvent`：全選、還原只做一次）。焦點在網頁元件時不轉交：它處理不了的按鍵會由 WebKit 重送到選單列，再交回去會重複。
   網頁與終端機裡用滑鼠（或 Return）選的，合成同一個快捷鍵事件交給視窗的 `performKeyEquivalent:`，跟鍵盤走同一條路。實測過終端機的全選、拷貝；終端機的貼上、一般網頁、用 Return 選沒有實測。`NSMenu` 只能在主執行緒建，測試只到 `describe`、`status` 與 `run`。
 
+- 2026-12-30（jj 0.48.0、git colocated，暫存的 HOME）：
+  - `jj git init --colocate` 之後 HEAD 還在原本的分支；第一次 `jj commit`／`new` 之後就是 detached，HEAD 指向 `@-`。bookmark 匯出成 `refs/heads/*`，另有很多 `refs/jj/keep/*`（`git log --all` 看得到，`--branches` 不會）。
+  - `.jj/` 有自己的 `.gitignore`（`/*`）：`git status` 乾淨，只有 `--ignored` 列出 `!! .jj/`。git linked worktree 裡沒有 `.jj`，jj 說那裡不是 repo，但看得到那裡的 commit。
+    `git clean -ndx` 會刪 `.jj`。`refs/agent-management/*` 不會出現在 `jj log`。
+  - detached 時用 git `commit` 或帶著改動 `switch`，jj 下次執行時另開 `@`，原本快照到同樣內容的變更留在旁邊（重複）；git commit 不移動任何 bookmark。
+    `git push`／`pull` 說目前不在分支上。`git stash push`／`pop` 沒有留下東西。git 的衝突 jj 看成一般改動，jj 的衝突在 git 是 `UU`。
+  - `--ignore-working-copy` 不快照、不匯入 git 的變化、不寫 operation（`jj op log` 前後一樣），所以 git 剛做的事看不到。
+  - jj 做的 commit 在 HEAD 的 reflog 是 `export from jj`。
+
 依說明文字（沒實測）：`claude --bare` 不讀登入憑證，訂閱帳號不能用，所以不用它。
 
 - 2026-12-25（macOS 27，`sandbox-exec` 的 `deny default` 加 `sysctl-read`）：CPU、記憶體、網路流量、磁碟讀寫與電池（IORegistry 屬性）不必另外開就讀得到；
