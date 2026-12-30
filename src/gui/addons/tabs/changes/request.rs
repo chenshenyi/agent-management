@@ -1,7 +1,9 @@
-//! 「改動」分頁裡的一個 MR：動到的檔案（勾起來是看過了）、別人的留言，與送出 review 的表單。
+//! 「改動」分頁裡的一個 MR：動到的檔案（勾起來是看過了）、別人的留言，與最上面送出 review 的總評與結論。
 
+use super::OPEN;
 use super::listing::{Shape, folder_of, list, within};
-use super::{OPEN, SUBMIT};
+use std::collections::BTreeMap;
+
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::actions::remark::{self, Order, Origin};
@@ -20,20 +22,18 @@ use am_forge::{Forge, address};
 use am_plugin::{Action, Choose, Field, Jump, Query, Response, Show, TabRow};
 
 const FILE: &str = "file:";
-const VERDICT: &str = "verdict:";
+/// 送出 review 的按鈕，後面是結論
+const SEND: &str = "send:";
+/// 總評那一格，後面是哪個 MR：換到另一個時框裡的字跟著換，還沒送到的字也記在對的那一個
+const SUMMARY: &str = "summary:";
+const TYPED: &str = "set:summary:";
 /// 整個 MR 的那一列
 const WHOLE: &str = "whole";
 
-/// 正在寫的 review；寫到一半可以去看別的
-struct Form {
-    key: String,
-    order: Order,
-    open: bool,
-}
-
 pub(super) struct Requests {
     context: Context,
-    forms: Vec<Form>,
+    /// 寫到一半的總評；可以先去看別的
+    summaries: BTreeMap<String, String>,
     /// 正在看的列
     selected: String,
     /// 中間欄上次打開的是哪個 MR、哪個 commit
@@ -65,21 +65,10 @@ impl Requests {
         Self {
             reviewer: Reviewer::new(false),
             context,
-            forms: Vec::new(),
+            summaries: BTreeMap::new(),
             selected: String::new(),
             shown: Default::default(),
             refreshing: Shared::default(),
-        }
-    }
-
-    fn form(&mut self, key: &str) -> Option<&mut Form> {
-        self.forms.iter_mut().find(|one| one.key == key)
-    }
-
-    fn start(&mut self, key: &str) {
-        match self.form(key) {
-            Some(form) => form.open = true,
-            None => self.forms.push(Form { key: key.to_owned(), order: Order::default(), open: true }),
         }
     }
 
@@ -93,10 +82,10 @@ impl Requests {
         all
     }
 
-    fn submit(&mut self, origin: &Origin, key: &str) -> Outcome<Done> {
-        let order = self.form(key).map_or_default(|form| form.order.clone());
-        remark::submit(&self.context, origin, &order, &[])?;
-        self.forms.retain(|one| one.key != key);
+    fn submit(&mut self, origin: &Origin, key: &str, verdict: Verdict) -> Outcome<Done> {
+        let summary = self.summaries.get(key).cloned().unwrap_or_default();
+        remark::submit(&self.context, origin, &Order { verdict, summary }, &[])?;
+        self.summaries.remove(key);
         // 接下來要使用者核可：直接帶過去
         Ok(Done { jump: Some(Jump { tab: "approval".to_owned(), action: String::new() }), ..Done::default() })
     }
@@ -136,21 +125,13 @@ impl Requests {
                 let (context, target, url) = (self.context.clone(), origin.target.clone(), one.url.clone());
                 self.refreshing.start(tr("Looking for new commits…"), move || review::open(&context, &target, &url));
             }
-            (Some("submit"), _) => self.start(key),
-            (Some("cancel"), _) => {
-                if let Some(form) = self.form(key) {
-                    form.open = false;
-                }
+            (Some(other), _) if let Some(about) = other.strip_prefix(TYPED) => {
+                self.summaries.insert(about.to_owned(), query.input.clone().unwrap_or_default());
             }
-            (Some("send"), _) => return self.submit(origin, key),
             (Some(other), _) => {
-                let chosen =
-                    Verdict::ALL.into_iter().find(|verdict| other.strip_prefix(VERDICT) == Some(verdict.name()));
-                if let Some(form) = self.form(key) {
-                    form.order.verdict = chosen.unwrap_or(form.order.verdict);
-                    if other == "set:summary" {
-                        form.order.summary = query.input.clone().unwrap_or_default();
-                    }
+                let wanted = other.strip_prefix(SEND);
+                if let Some(verdict) = Verdict::ALL.into_iter().find(|verdict| wanted == Some(verdict.name())) {
+                    return self.submit(origin, key, verdict);
                 }
             }
             (None, None) => {}
@@ -161,30 +142,38 @@ impl Requests {
         Ok(done)
     }
 
-    fn drawn(form: &Form, one: &Request, unsent: usize) -> Response {
-        // GitHub 上自己的 MR 不能核准，也不能要求修改
-        let own = one.mine && address::split(&form.key).is_none_or(|(forge, _, _)| forge == Forge::GitHub);
-        let verdicts = Verdict::ALL.into_iter().filter(|_| !own).map(|verdict| Action {
-            checked: form.order.verdict == verdict,
-            section: tr("Verdict").to_owned(),
-            ..Action::new(format!("{VERDICT}{}", verdict.name()), verdict.label())
-        });
-        Response {
-            lines: vec![trn!(
-                count = unsent,
-                "Goes out as one review with {count} comment on the code, after you approve it."
-                    | "Goes out as one review with {count} comments on the code, after you approve it."
-            )],
-            filters: verdicts.collect(),
-            fields: vec![Field {
-                multiline: true,
-                tall: true,
-                ..Field::text("summary", tr("Summary for the author"), &form.order.summary)
-            }],
-            commands: vec![Action::new("send", tr("Put in Approvals"))],
-            footer: vec![Action::new("cancel", tr("Cancel"))],
-            ..Response::default()
+    /// 清單上面的總評，與每個結論一顆按鈕：按了就放進核可
+    fn sending(&self, (key, one): (&str, &Request), unsent: usize, found: &mut Response) {
+        if !one.state.is_open() || !self.context.enabled("approval") {
+            return;
         }
+        let summary = self.summaries.get(key).map_or("", String::as_str);
+        // GitHub 上自己的 MR 不能核准，也不能要求修改
+        let own = one.mine && address::split(key).is_none_or(|(forge, _, _)| forge == Forge::GitHub);
+        let verdicts = Verdict::ALL.into_iter().filter(|verdict| !own || *verdict == Verdict::Comment);
+        // 只有核准可以什麼都不寫
+        let blank = summary.trim().is_empty() && unsent == 0;
+        let button = |verdict: Verdict| {
+            let id = format!("{SEND}{}", verdict.name());
+            Action::new(id, verdict.label()).disabled(blank && verdict != Verdict::Approve)
+        };
+        found.fields = vec![Field {
+            multiline: true,
+            ..Field::text(&format!("{SUMMARY}{key}"), tr("Summary for the author"), summary)
+        }];
+        found.commands = verdicts.map(button).collect();
+        found.below = vec![Field {
+            note: true,
+            ..Field::text(
+                "sending",
+                &trn!(
+                    count = unsent,
+                    "Goes out as one review with {count} comment on the code, after you approve it."
+                        | "Goes out as one review with {count} comments on the code, after you approve it."
+                ),
+                "",
+            )
+        }];
     }
 
     fn listed(&self, origin: &Origin, (key, one): (&str, &Request), files: &[Reviewed], shape: Shape<'_>) -> Response {
@@ -241,13 +230,9 @@ impl Requests {
             total = files.len()
         );
         let state = if one.state.is_open() { String::new() } else { format!("{} · ", one.state.label()) };
-        let submittable = one.state.is_open() && self.context.enabled("approval");
-        Response {
-            lines: vec![format!("{state}{about}")],
-            rows,
-            commands: if submittable { vec![Action::new("submit", tr("Submit review…"))] } else { Vec::new() },
-            ..Response::default()
-        }
+        let mut found = Response { lines: vec![format!("{state}{about}")], rows, ..Response::default() };
+        self.sending((key, one), unsent.len(), &mut found);
+        found
     }
 
     pub(super) fn answer(
@@ -260,9 +245,6 @@ impl Requests {
         self.context.refresh();
         let version = one.version(key);
         let origin = Origin { target: target.clone(), version: Some(version.clone()) };
-        if asked == Some(SUBMIT) {
-            self.start(key);
-        }
         let (mut done, mut message) = match self.act(&origin, (key, one), query) {
             Ok(done) => (done, String::new()),
             Err(problem) => (Done::default(), problem.to_string()),
@@ -291,12 +273,10 @@ impl Requests {
         if let Some(wanted) = &done.show {
             self.shown = (key.to_owned(), wanted.commit.clone());
         }
-        let form = self.forms.iter().find(|form| form.key == key && form.open);
-        let mut found = match (fresh, form) {
+        let mut found = match fresh {
             // 關掉了：下一次問就換成別的
-            (Err(_), _) => Response { pending: true, ..Response::default() },
-            (Ok(now), Some(form)) => Self::drawn(form, &now, self.unsent(&origin).len()),
-            (Ok(now), None) => {
+            Err(_) => Response { pending: true, ..Response::default() },
+            Ok(now) => {
                 let files = review::files(target, &now).unwrap_or_else(|problem| {
                     if message.is_empty() {
                         message = problem.to_string();

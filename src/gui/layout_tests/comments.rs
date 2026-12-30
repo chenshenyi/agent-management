@@ -39,6 +39,14 @@ fn a_line_number_starts_a_comment_and_its_card_follows_the_line() {
     assert!(send.absolute_position().y + send.size().height < window.window().size().to_logical(1.0).height);
     assert!(find("Comment on line 1").is_some());
 
+    // 用得到的動作都直接看得到，不收進「⋯」
+    page.set_resolved(2);
+    page.set_suggested(1);
+    for label in ["Remove resolved", "Keep all suggestions", "Dismiss all"] {
+        assert!(find(label).is_some(), "{label}");
+    }
+    page.set_resolved(0);
+
     // 別人的 MR：只能送出 review；移除那個 extension 之後兩個都沒有
     page.set_reviewing(true);
     page.set_to_agent(false);
@@ -46,6 +54,7 @@ fn a_line_number_starts_a_comment_and_its_card_follows_the_line() {
     features.set_approval(true);
     features.set_review(true);
     assert!(find("Submit review…").is_some() && find("Send to agent").is_none());
+    assert!(find("Remove resolved").is_none());
     features.set_review(false);
     assert!(find("Submit review…").is_none());
 }

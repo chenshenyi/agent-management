@@ -21,11 +21,9 @@ use serde::{Deserialize, Serialize};
 use turns::Turns;
 
 /// 換成看哪一個；空的是每一回合，其他是 MR 的名稱
-const SOURCE: &str = "source:";
+pub const SOURCE: &str = "source:";
 /// 換過去並在中間欄打開整個 MR 的改動
 pub const OPEN: &str = "open:";
-/// 換過去並打開送出 review 的表單
-pub const SUBMIT: &str = "review:";
 
 const FILE: &str = "changes-tab.json";
 
@@ -84,7 +82,7 @@ impl Plugin for Changes {
         let place = target.top.clone().unwrap_or(directory);
         let mut query = query.clone();
         let action = query.action.clone().unwrap_or_default();
-        let switched = [SOURCE, OPEN, SUBMIT].into_iter().find_map(|verb| Some((verb, action.strip_prefix(verb)?)));
+        let switched = [SOURCE, OPEN].into_iter().find_map(|verb| Some((verb, action.strip_prefix(verb)?)));
         if let Some((_, wanted)) = switched {
             self.chosen.insert(place.clone(), wanted.to_owned());
         }

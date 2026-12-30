@@ -18,7 +18,7 @@ use crate::actions::remark::{self, Origin};
 use crate::actions::remote::review;
 use crate::gui::Gui;
 use crate::gui::addons::tab;
-use crate::gui::addons::tabs::changes::SUBMIT;
+use crate::gui::addons::tabs::changes::SOURCE;
 use crate::gui::dialogs::trust;
 use crate::gui::main::events::selected_session;
 use crate::gui::main::view::list;
@@ -437,7 +437,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         let version = origin(&target).and_then(|one| one.version);
         if let Some(version) = version {
             // 結論與總評在「改動」分頁寫
-            return tab::jump(&target, "snapshots", format!("{SUBMIT}{}", version.request));
+            return tab::jump(&target, "snapshots", format!("{SOURCE}{}", version.request));
         }
         deliver(&target, tr("Looking for the MR…"), |context, origin| {
             let count = remark::review(context, &origin.target, &[])?;

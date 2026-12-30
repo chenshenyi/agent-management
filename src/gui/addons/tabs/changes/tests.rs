@@ -9,6 +9,7 @@ use super::Changes;
 use crate::actions::inspect::Target;
 use crate::actions::remark::{self, Origin};
 use crate::actions::{Context, approval, session, snapshot};
+use crate::model::approval::Verdict;
 use crate::model::remark::{Remarks, State};
 use crate::model::review::{Request, Reviews};
 use am_forge::board::feedback::Comment;
@@ -149,21 +150,26 @@ fn files_are_ticked_and_a_review_is_put_in_approvals() {
     assert!(ask("", "", "").lines[0].contains("1 of 2"));
     assert_eq!(ask("toggle", &file, "").rows[1].checked, Some(false));
 
-    let form = ask(&format!("review:{KEY}"), "", "");
-    let names: Vec<_> = form.filters.iter().map(|one| (one.title.as_str(), one.checked)).collect();
-    assert_eq!(names, [("Only comment", true), ("Approve the MR", false), ("Request changes", false)]);
-    // 什麼都沒寫：說原因，表單留著
-    let empty = ask("send", "", "");
-    assert!(empty.message.contains("Write a summary") && !empty.fields.is_empty());
-    assert!(ask("verdict:request-changes", "", "").filters[2].checked);
-    ask("set:summary", "", "Not yet");
-    // 取消只是收起來，寫到一半的還在
-    assert_eq!(ask("cancel", "", "").fields, []);
-    assert_eq!(ask("submit", "", "").fields[0].value, "Not yet");
-    let sent = ask("send", "", "");
+    // 總評與每個結論的按鈕直接在清單上面；什麼都沒寫時只能核准
+    let blank = ask("", "", "");
+    let buttons = |found: &Response| -> Vec<(String, bool)> {
+        found.commands.iter().map(|one| (one.title.clone(), one.disabled)).collect()
+    };
+    let expected = |off: bool| {
+        [("Only comment", off), ("Approve the MR", false), ("Request changes", off)]
+            .map(|(title, disabled)| (title.to_owned(), disabled))
+    };
+    assert_eq!(buttons(&blank), expected(true));
+    assert!(ask("send:comment", "", "").message.contains("Write a summary"));
+    let typed = ask(&format!("set:summary:{KEY}"), "", "Not yet");
+    assert_eq!((buttons(&typed), typed.fields[0].value.as_str()), (expected(false).into(), "Not yet"));
+    // 去看別的再回來，寫到一半的還在
+    assert_eq!(ask(&format!("source:{KEY}"), "", "").fields[0].value, "Not yet");
+    let sent = ask("send:request-changes", "", "");
     assert_eq!(sent.jump.unwrap().tab, "approval");
     let card = approval::list(&stage.context, None).unwrap().remove(0);
     assert_eq!((card.kind.as_str(), card.content.body.as_str()), ("github:submit-review", "Not yet"));
+    assert_eq!((card.content.verdict, sent.fields[0].value.as_str()), (Some(Verdict::RequestChanges), ""));
 
     ask("close", "", "");
     let closed = ask("", "", "");

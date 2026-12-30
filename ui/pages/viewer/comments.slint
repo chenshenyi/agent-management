@@ -242,6 +242,10 @@ component CommentLine inherits Rectangle {
 }
 
 export component CommentPanel inherits VerticalLayout {
+    // 可以整份當成 review 送出：正在看的 MR，或目前分支有一家的網站可以送
+    property <bool> reviewable: Features.approval && (Comments.reviewing
+        ? Features.review
+        : Comments.waiting > 0 && ((Features.github && Inspector.on-github) || (Features.gitlab && Inspector.on-gitlab)));
     spacing: 8px;
     vertical-stretch: 0;
     if Comments.writing: Composer { }
@@ -264,48 +268,45 @@ export component CommentPanel inherits VerticalLayout {
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                 }
-                // 別人的 MR 沒有 agent 可以改，出口是送出 review；主要的那一顆在「改動」分頁上
-                if !Comments.to-agent && Features.approval && Features.review: ActionButton {
-                    text: @tr("Submit review…");
+                if Comments.resolved > 0: ActionButton {
+                    y: (parent.height - self.height) / 2;
+                    text: @tr("Remove resolved");
+                    compact: true;
+                    clicked => { Comments.clear(); }
+                }
+                // 別人的 MR 沒有 agent 可以改，出口只有這一個；結論與總評在「改動」分頁上
+                if root.reviewable: ActionButton {
+                    y: (parent.height - self.height) / 2;
+                    text: Comments.reviewing ? @tr("Submit review…") : @tr("As MR review…");
+                    compact: true;
                     clicked => { Comments.review(); }
                 }
                 if Comments.to-agent: ActionButton {
+                    y: (parent.height - self.height) / 2;
                     text: @tr("Send to agent");
                     kind: ButtonStyle.primary;
+                    compact: true;
                     enabled: Comments.waiting > 0;
                     clicked => { Comments.send(); }
                 }
-                rest := Rectangle {
-                    property <bool> reviewable: Comments.reviewing
-                        ? Comments.to-agent && Features.approval && Features.review
-                        : Comments.waiting > 0 && Features.approval && ((Features.github && Inspector.on-github) || (Features.gitlab && Inspector.on-gitlab));
-                    width: Theme.control-compact;
-                    if rest.reviewable || Comments.suggested > 0 || Comments.resolved > 0: menu := ContextMenuArea {
-                        Menu {
-                            if Comments.suggested > 0: MenuItem {
-                                title: @tr("Keep all suggestions");
-                                activated => { Comments.decide("", true); }
-                            }
-                            if Comments.suggested > 0: MenuItem {
-                                title: @tr("Dismiss all");
-                                activated => { Comments.decide("", false); }
-                            }
-                            if Comments.resolved > 0: MenuItem {
-                                title: @tr("Remove resolved");
-                                activated => { Comments.clear(); }
-                            }
-                            if rest.reviewable: MenuItem {
-                                title: Comments.reviewing ? @tr("Submit review…") : @tr("As MR review…");
-                                activated => { Comments.review(); }
-                            }
-                        }
-                        more := IconButton {
-                            icon: @image-url("../../icons/more.svg");
-                            label: @tr("More");
-                            y: (parent.height - self.height) / 2;
-                            clicked => { menu.show({ x: 0px, y: more.y + more.height }); }
-                        }
-                    }
+            }
+            if Comments.suggested > 0: HorizontalLayout {
+                spacing: 6px;
+                padding-left: Theme.control-compact + self.spacing;
+                Caption {
+                    text: @tr("From the AI, not decided yet: {}", Comments.suggested);
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                ActionButton {
+                    text: @tr("Keep all suggestions");
+                    compact: true;
+                    clicked => { Comments.decide("", true); }
+                }
+                ActionButton {
+                    text: @tr("Dismiss all");
+                    compact: true;
+                    clicked => { Comments.decide("", false); }
                 }
             }
             if !Comments.collapsed: ScrollView {
