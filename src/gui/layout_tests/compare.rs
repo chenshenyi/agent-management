@@ -102,7 +102,7 @@ fn a_branch_that_is_behind_can_be_restacked_from_the_tab() {
     });
     let rows = stage.page().get_external_lower();
     let header = rows.iter().find(|one| one.text.starts_with("Compared with")).unwrap();
-    assert!(header.buttons.iter().any(|one| one.id == "restack"));
+    assert!(header.buttons.iter().any(|one| one.id == "restack" && one.icon == "refresh"));
     pick(&stage, "h:compare", Some("restack"));
     confirm(&stage, &folder);
 }

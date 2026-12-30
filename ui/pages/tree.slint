@@ -32,7 +32,7 @@ export global TreeMenu {
             { id: "note-unread", title: @tr("Mark the note as unread"), icon: "eye", hidden: entry.note == "" || entry.unread },
             { id: "clear-note", title: @tr("Clear the note"), icon: "close", hidden: entry.note == "" },
             { separator: true },
-            { id: "restack", title: @tr("Restack onto the parent branch…"), icon: "refresh", hidden: !git || entry.kind != "worktree" },
+            { id: "restack", title: @tr("Restack onto parent…"), icon: "refresh", hidden: !git || entry.kind != "worktree" },
             { id: "clean-worktrees", title: @tr("Clean up worktrees…"), icon: "broom", hidden: !clean || entry.kind != "repository" },
             { id: "remove-root", title: @tr("Remove from the list"), icon: "minus", hidden: !entry.is-root },
             { id: "remove-worktree", title: @tr("Remove worktree…"), icon: "trash", danger: true, hidden: entry.kind != "worktree" },

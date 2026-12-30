@@ -126,7 +126,7 @@ pub(super) fn rows(git: &mut Git, target: &Target, dirty: bool) -> (Vec<TabRow>,
         first.buttons = vec![Action::new("compare-all", tr("View all changes")).icon("eye")];
     }
     if behind > 0 {
-        first.buttons.insert(0, Action::new("restack", tr("Restack…")));
+        first.buttons.insert(0, Action::new("restack", tr("Restack…")).icon("refresh"));
     }
     let mut rows = vec![first];
     if open {
