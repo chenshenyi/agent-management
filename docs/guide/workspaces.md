@@ -118,6 +118,13 @@ agent-management tree --only status:merged
 - 沒有 commit 過任何東西的 worktree 也算已合併。合併之後同一處又被改過的可能認不出來，照樣一個一個移除。
 - 只跟本機記得的遠端比，不會先 fetch。按下移除時每一個會再檢查一次，列出之後又動過的不移除。
 
+### 不能移除的情況
+
+- 有 child worktree，或有 session 正在使用。
+- 資料夾裡面還放著別的 worktree，`--force` 也不行。只認得同一個 repo 的與匯入範圍裡的，其他 repo 手動開在裡面的認不出來。
+- 準備步驟的指令還在跑，或 AI review 還沒做完。
+- 有未 commit 的改動。視窗裡不能移除，要用 `worktree rm <路徑> --apply --force`。
+
 ## 用 jj（Jujutsu）管理的 repo
 
 支援的是**跟 git 共用同一個 repo（colocated，`jj git init --colocate`）** 的 jj repo：資料夾裡同時有 `.git` 與 `.jj`。
@@ -129,6 +136,7 @@ agent-management tree --only status:merged
 - 側欄的 repo、Git 分頁的「分支」那一行寫「bookmark · jj change id」。jj 平常讓 git 停在 detached HEAD，所以分支用離目前最近的 bookmark；GitHub、GitLab 的 MR 標籤與分頁也照它找。
 - 要找得到 `jj` 執行檔（照你登入 shell 的 `PATH`）。找不到就照 git 的寫法，並註明要安裝 jj。
 - 讀取帶 `--ignore-working-copy`：不快照工作目錄、不寫 operation log。代價是剛在別處用 git 做的事，要等你下一次執行任何 jj 指令，bookmark 與 change id 才跟上。
+- 文件分頁跟 `.git` 一樣不列 `.jj`，也不能在那裡改名、移到垃圾桶。
 - 命令列 `git status --json` 多一個 `jj: {bookmarks, change}`，`tree --json` 的 repo 多一個 `jj`。
 
 擋下來的操作：HEAD 是 detached 時，下面這些用 git 做會讓 jj 那邊多出重複或沒有 bookmark 的變更，App 與命令列都拒絕並說明。這個保護跟 extension 無關，移除了也在。
@@ -149,13 +157,6 @@ agent-management tree --only status:merged
 - agent 或終端機裡直接執行的 git 指令擋不到，可以在 repo 的 `CLAUDE.md` 寫明要用 jj。
 - jj 自己做的 commit 不會[連回對話](review.md#commit-是在哪一問做的)（reflog 裡是「export from jj」）。
 - `git clean -xdf` 會連 `.jj` 一起刪掉（App 不執行它）。
-
-### 不能移除的情況
-
-- 有 child worktree，或有 session 正在使用。
-- 資料夾裡面還放著別的 worktree，`--force` 也不行。只認得同一個 repo 的與匯入範圍裡的，其他 repo 手動開在裡面的認不出來。
-- 準備步驟的指令還在跑，或 AI review 還沒做完。
-- 有未 commit 的改動。視窗裡不能移除，要用 `worktree rm <路徑> --apply --force`。
 
 ## 清理開發產物
 

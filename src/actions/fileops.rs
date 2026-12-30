@@ -48,6 +48,9 @@ fn resolve(root: &Path, relative: &str, must_exist: bool) -> Outcome<PathBuf> {
     if safe.components().next().is_some_and(|first| first.as_os_str() == PROTECTED) {
         return refused(tr(".git is left alone"));
     }
+    if safe.components().next().is_some_and(|first| first.as_os_str() == ".jj") {
+        return refused(tr(".jj is left alone"));
+    }
     let real_root = fs::canonicalize(root).map_err(|error| Problem::io(tr("open"), root, &error))?;
     let full = real_root.join(&safe);
     // 上一層要真的在根目錄裡（路徑中間有連結指到外面也不行）

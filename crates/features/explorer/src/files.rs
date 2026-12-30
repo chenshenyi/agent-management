@@ -13,7 +13,7 @@ use crate::git::changes::Status;
 pub const MATCH_LIMIT: usize = 500;
 const VISIT_LIMIT: usize = 200_000;
 /// 不列的項目
-const HIDDEN: [&str; 2] = [".git", ".DS_Store"];
+const HIDDEN: [&str; 3] = [".git", ".jj", ".DS_Store"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -149,7 +149,7 @@ fn walk(root: &Path, limit: usize, wanted: impl Fn(&str) -> bool) -> (Vec<String
     let walk = WalkBuilder::new(root)
         .hidden(false)
         .require_git(false)
-        .filter_entry(|entry| entry.file_name() != ".git")
+        .filter_entry(|entry| entry.file_name() != ".git" && entry.file_name() != ".jj")
         .build();
     for (visited, entry) in walk.filter_map(Result::ok).enumerate() {
         if visited >= VISIT_LIMIT || found.len() >= limit {

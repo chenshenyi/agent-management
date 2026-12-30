@@ -58,6 +58,9 @@ fn a_jj_repo_shows_its_bookmark_and_refuses_what_would_tangle_it() {
 
     let status = json(root, &["git", "status", "--dir", dir, "--json"]);
     assert_eq!((&status["jj"]["change"], &status["jj"]["bookmarks"][0]), (&"qpvuntsm".into(), &"feat".into()));
+    // `.jj` 跟 `.git` 一樣不能動
+    let moved = run(root, &["file", "mv", ".jj", "gone", "--dir", dir]);
+    assert!(String::from_utf8_lossy(&moved.stderr).contains(".jj is left alone") && work.join(".jj").is_dir());
     let tree = json(root, &["tree", "--json"]);
     let row = tree["nodes"].as_array().unwrap().iter().find(|one| one["jj"].is_string()).unwrap();
     assert_eq!((&row["branch"], &row["jj"]), (&"feat".into(), &"jj qpvuntsm".into()));
