@@ -99,17 +99,26 @@ export component SettingLine inherits Rectangle {
     private property <bool> narrow: root.width < 560px;
     private property <length> label-width: root.narrow ? root.width - 32px : 240px;
     private property <length> control-x: root.narrow ? 16px : 16px + 240px + 12px;
-    // 說明超過兩行的先收成一行
-    private property <bool> long: measure.preferred-width > 2 * root.label-width;
+    // 說明超過兩行的先收成一行。看換行後的高度：只比整句的長度會漏掉因為斷行而多出來的那一行
+    private property <bool> long: measure.preferred-height > 2.5 * single.preferred-height;
     private property <bool> expanded;
     height: root.narrow ? about.preferred-height + control.preferred-height + 32px
         : max(about.preferred-height, control.preferred-height) + 24px;
-    // 只用來量寬度；要能省略，整句的長度才不會變成這一列的最小寬度
-    measure := Text {
+    // 下面兩個只用來量高度
+    single := Text {
         visible: false;
-        overflow: elide;
-        text: root.setting.help;
+        text: "x";
         font-size: Theme.font-small;
+    }
+    measure := VerticalLayout {
+        visible: false;
+        width: root.label-width;
+        height: self.preferred-height;
+        Text {
+            text: root.setting.help;
+            font-size: Theme.font-small;
+            wrap: word-wrap;
+        }
     }
 
     about := VerticalLayout {

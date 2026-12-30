@@ -116,3 +116,11 @@ fn a_long_description_does_not_widen_the_page() {
     update_timers_and_animations();
     assert!((width() - short).abs() < 0.5, "{} {short}", width());
 }
+
+/// 整句的長度不到兩行寬，斷行後卻要三行的也收起來
+#[test]
+fn a_description_that_wraps_to_three_lines_is_folded_too() {
+    let help = ["abcdefghijklmnopqrstuvwx"; 3].join(" ");
+    let window = page(1600.0, vec![row("a", 0, &help)]);
+    assert_eq!(ElementHandle::find_by_accessible_label(&window, "More").count(), 1);
+}

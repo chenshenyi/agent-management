@@ -20,6 +20,9 @@ fn depth(value: usize) -> u32 {
 }
 
 pub(super) fn changes(git: &Git, rows: &[Row]) -> Vec<TabRow> {
+    if rows.is_empty() {
+        return vec![TabRow::note(tr("No changes to commit."))];
+    }
     rows.iter()
         .map(|one| match one {
             Row::Header { area, count, open } => {

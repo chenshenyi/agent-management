@@ -183,7 +183,7 @@ fn pushing_and_pulling_run_in_the_background() {
     let asked = ask(&mut plugin, &directory, Some("ask-abort"), None, None);
     assert_eq!(asked.confirm.map(|one| one.action), Some("abort".to_owned()));
     let back = settle(&mut plugin, "abort");
-    assert_eq!((back.commands.len(), ids(&back)), (2, Vec::new()));
+    assert_eq!((back.commands.len(), ids(&back)), (2, vec![""]));
 }
 
 /// 做完背景的事再回來
@@ -241,7 +241,7 @@ fn branches_and_stashes_are_managed_from_the_tab() {
     fs::write(directory.join("new.txt"), "new").unwrap();
     let asked = ask(&mut plugin, &directory, Some("ask-stash"), None, None).prompt.unwrap();
     let stashed = finish(&mut plugin, &directory, (&asked.action, &asked.item, &asked.value));
-    assert!(stashed.rows.is_empty() && !directory.join("new.txt").exists());
+    assert!(ids(&stashed) == [""] && !directory.join("new.txt").exists());
     let list = finish(&mut plugin, &directory, ("open:stashes", "", ""));
     let stash = list.lower.iter().find(|one| one.id.starts_with("s:")).unwrap();
     assert!(stash.text.contains("Work in progress"));
