@@ -119,25 +119,8 @@ pub const PLUGINS: [Plugin; 55] = [
             "ui/pages/settings/claude/manage.slint",
         ],
     ),
-    plugin(
-        "past",
-        msg("Past conversations"),
-        msg("List the conversations Claude Code had in this folder; resume them or move them to the Trash"),
-        &[fixed("claude"), msg("Main area")],
-        &["src/actions/session/past/mod.rs", "src/gui/inspector/past.rs"],
-    ),
-    plugin(
-        "completion",
-        msg("Command and file completion"),
-        msg("Type / in the input box for claude commands, or @ to pick a file"),
-        &[fixed("claude"), msg("Main area")],
-        &[
-            "crates/features/chat/src/completion.rs",
-            "src/actions/claude/commands.rs",
-            "src/gui/main/completion.rs",
-            "ui/controls/completion.slint",
-        ],
-    ),
+    PAST,
+    COMPLETION,
     plugin(
         "markdown",
         msg("Markdown replies"),
@@ -214,13 +197,7 @@ pub const PLUGINS: [Plugin; 55] = [
             "ui/pages/settings/scan.slint",
         ],
     ),
-    plugin(
-        "turns",
-        msg("Conversation pages"),
-        msg("One question per page: the message you sent and every reply after it, with paging back"),
-        &[msg("Main area"), fixed("claude")],
-        &["src/gui/main/conversation/turns.rs", "ui/pages/conversation/turns.slint"],
-    ),
+    TURNS,
     plugin(
         "theme",
         msg("Themes"),
@@ -259,13 +236,7 @@ pub const PLUGINS: [Plugin; 55] = [
             "ui/pages/settings/locales.slint",
         ],
     ),
-    plugin(
-        "quote",
-        msg("Send to input"),
-        msg("Select text in a file and bring it to the input box"),
-        &[msg("Main area")],
-        &["crates/features/chat/src/quote.rs", "src/gui/main/conversation/quote.rs", "ui/controls/quote.slint"],
-    ),
+    QUOTE,
     plugin(
         "pick",
         msg("Pick and mark"),

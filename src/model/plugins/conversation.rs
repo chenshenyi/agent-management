@@ -84,3 +84,40 @@ const WORKTREE_CLEAN: Plugin = plugin(
     &[msg("Left sidebar"), fixed("git")],
     &["src/actions/worktree/clean.rs", "src/gui/dialogs/clean.rs", "ui/dialogs/clean.slint"],
 );
+
+const PAST: Plugin = plugin(
+    "past",
+    msg("Past conversations"),
+    msg("List the conversations Claude Code had in this folder; resume them or move them to the Trash"),
+    &[fixed("claude"), msg("Main area")],
+    &["src/actions/session/past/mod.rs", "src/gui/inspector/past.rs"],
+);
+
+const COMPLETION: Plugin = plugin(
+    "completion",
+    msg("Command and file completion"),
+    msg("Type / in the input box for claude commands, or @ to pick a file"),
+    &[fixed("claude"), msg("Main area")],
+    &[
+        "crates/features/chat/src/completion.rs",
+        "src/actions/claude/commands.rs",
+        "src/gui/main/completion.rs",
+        "ui/controls/completion.slint",
+    ],
+);
+
+const TURNS: Plugin = plugin(
+    "turns",
+    msg("Conversation pages"),
+    msg("One question per page: the message you sent and every reply after it, with paging back"),
+    &[msg("Main area"), fixed("claude")],
+    &["src/gui/main/conversation/turns.rs", "ui/pages/conversation/turns.slint"],
+);
+
+const QUOTE: Plugin = plugin(
+    "quote",
+    msg("Send to input"),
+    msg("Select text in a file and bring it to the input box"),
+    &[msg("Main area")],
+    &["crates/features/chat/src/quote.rs", "src/gui/main/conversation/quote.rs", "ui/controls/quote.slint"],
+);
