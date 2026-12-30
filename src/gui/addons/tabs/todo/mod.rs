@@ -234,14 +234,20 @@ impl Todo {
         } else {
             ""
         };
-        let lines = if empty.is_empty() { Vec::new() } else { vec![empty.to_owned()] };
+        let line = if empty.is_empty() {
+            let done = all.iter().flat_map(|one| &one.items).filter(|one| one.done).count();
+            let open = all.iter().map(|one| one.items.len()).sum::<usize>().saturating_sub(done);
+            trf!("{open} to do, {done} completed", open, done)
+        } else {
+            empty.to_owned()
+        };
         // 還沒有東西可以篩
         let filters = if all.is_empty() { Vec::new() } else { self.filters() };
         let (message, confirm) = match told {
             Told::Message(message) => (message, None),
             Told::Ask(confirm) => (String::new(), Some(confirm)),
         };
-        Ok(Response { placeholder, rows, filters, footer, lines, message, confirm, ..Response::default() })
+        Ok(Response { placeholder, rows, filters, footer, lines: vec![line], message, confirm, ..Response::default() })
     }
 }
 

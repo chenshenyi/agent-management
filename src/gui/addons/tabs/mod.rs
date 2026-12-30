@@ -19,7 +19,7 @@ mod stored;
 pub mod todo;
 mod tree;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use am_core::locale::tr;
 use am_explorer::git::changes::Status;
@@ -33,6 +33,11 @@ const PREVIEW: usize = 400;
 /// 分頁正在看的資料夾
 fn directory(query: &Query) -> Result<PathBuf, String> {
     query.directory.clone().ok_or_else(|| tr("No folder is selected").to_owned())
+}
+
+/// 資料夾名稱；沒有名稱的（根目錄）是整個路徑
+fn folder(path: &Path) -> String {
+    path.file_name().map_or_else(|| path.display().to_string(), |name| name.to_string_lossy().into_owned())
 }
 
 /// 檔案狀態對到的語意色（Git 分頁與文件分頁共用）

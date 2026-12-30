@@ -54,14 +54,16 @@ export component ActionButton inherits Rectangle {
     in property <bool> enabled: true;
     // 開關式按鈕目前開著（只有 ghost 樣式有外觀）
     in property <bool> checked;
+    // 跟一行小字並排的
+    in property <bool> compact;
     callback clicked();
     accessible-role: button;
     accessible-label: root.text;
     accessible-checked: root.checked;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    height: Theme.control-height;
-    min-width: 64px;
+    height: root.compact ? Theme.control-compact : Theme.control-height;
+    min-width: root.compact ? 40px : 64px;
     border-radius: Theme.radius-small;
     // 停用時一律灰字（主要、危險按鈕再加灰底），不靠透明度：只調透明度的話深色模式下藍字、藍底仍然很顯眼，看不出不能按
     private property <bool> filled: kind == ButtonStyle.primary || kind == ButtonStyle.danger;
@@ -77,8 +79,8 @@ export component ActionButton inherits Rectangle {
         : kind == ButtonStyle.ghost ? (root.checked ? Theme.selection-text : Theme.secondary)
         : Theme.button-text;
     HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
+        padding-left: root.compact ? 10px : 14px;
+        padding-right: self.padding-left;
         spacing: 6px;
         alignment: center;
         if root.has-icon: Icon {
@@ -90,7 +92,7 @@ export component ActionButton inherits Rectangle {
         Text {
             text: root.text;
             color: root.foreground;
-            font-size: Theme.font-body;
+            font-size: root.compact ? Theme.font-small : Theme.font-body;
             font-weight: 500;
             vertical-alignment: center;
             overflow: elide;
@@ -244,7 +246,10 @@ export component ToggleChip inherits Rectangle {
     accessible-action-default => { root.toggled(); }
     height: Theme.control-compact;
     border-radius: Theme.radius-small;
-    background: root.checked ? Theme.selection : touch.has-hover ? Theme.control-hover : Theme.control;
+    // 沒選的只有外框，選中的才填滿：兩種底色很接近，只換底色分不出來
+    border-width: root.checked ? 0px : 1px;
+    border-color: Theme.border;
+    background: root.checked ? Theme.selection : touch.has-hover ? Theme.control-hover : transparent;
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;

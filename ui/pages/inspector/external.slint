@@ -1,4 +1,4 @@
-// 分頁 plugin 的畫面：一個輸入框（plugin 要才有）加一組一行的篩選標籤，一串列（可以有勾選框、圖示、右鍵選單），底部的按鈕。
+// 分頁 plugin 的畫面：一個輸入框（plugin 要才有）加一組一行的篩選標籤，一行說明與它右邊的按鈕，一串列（可以有勾選框、圖示、右鍵選單）。
 // 內建的待辦與市集安裝的 plugin 共用；內容全部由 plugin 交出，這裡只畫
 
 import { ListView } from "std-widgets.slint";
@@ -19,7 +19,7 @@ component Line inherits Rectangle {
     // 這次按下有沒有拖超過門檻；下一次按下才歸零，放開時的 clicked 才知道是拖曳不是點擊
     property <bool> dragged;
     private property <color> ink: root.entry.tone == "" ? Theme.text : Theme.tone(root.entry.tone);
-    height: max(root.entry.check >= 0 ? 32px : 24px, layout.preferred-height + 8px);
+    height: max(root.entry.check >= 0 ? 32px : 26px, layout.preferred-height + 8px);
     border-radius: Theme.radius-small;
     background: Inspector.drop-index == root.index && Inspector.drop-index >= 0 ? Theme.drop-target
         : root.entry.selected ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
@@ -105,6 +105,8 @@ component Line inherits Rectangle {
             font-weight: root.entry.strong ? 600 : 400;
             vertical-alignment: center;
             horizontal-stretch: 1;
+            // 最長的那個字不能撐寬整列，按鈕才不會被推出去
+            min-width: 40px;
             wrap: word-wrap;
         }
         if root.entry.segments.length > 0: Rectangle {
@@ -126,35 +128,66 @@ component Line inherits Rectangle {
                 }
             }
         }
-        if root.entry.buttons.length > 0: HorizontalLayout {
-            spacing: 2px;
-            for button in root.entry.buttons: HorizontalLayout {
-                if button.switch: ToggleChip {
-                    horizontal-stretch: 0;
-                    y: (parent.height - self.height) / 2;
-                    text: button.title;
-                    checked: button.checked;
-                    toggled => { Inspector.external-act(root.entry.id, button.id); }
-                }
-                if !button.switch: IconButton {
-                    icon: Icons.of(button.icon);
-                    label: button.title;
-                    y: (parent.height - self.height) / 2;
-                    height: 22px;
-                    clicked => { Inspector.external-act(root.entry.id, button.id); }
-                }
-            }
-        }
         if root.entry.detail != "": Text {
             text: root.entry.detail;
             // 按鈕多、側欄窄時先縮這裡，不把按鈕擠出去
             min-width: min(self.preferred-width, 72px);
             max-width: max(72px, root.width * 0.4);
             overflow: elide;
-            color: Theme.tertiary;
+            color: root.entry.detail-tone == "" ? Theme.tertiary : Theme.tone(root.entry.detail-tone);
             font-size: Theme.font-small;
             vertical-alignment: center;
         }
+        // 按鈕一定在最右邊，每一列才會對齊；不算進列高，有沒有按鈕都一樣高
+        if root.entry.buttons.length > 0: Rectangle {
+            horizontal-stretch: 0;
+            width: buttons.preferred-width;
+            min-height: 0px;
+            preferred-height: 0px;
+            buttons := HorizontalLayout {
+                height: parent.height;
+                spacing: 2px;
+                for button in root.entry.buttons: HorizontalLayout {
+                    if button.switch: ToggleChip {
+                        horizontal-stretch: 0;
+                        y: (parent.height - self.height) / 2;
+                        text: button.title;
+                        checked: button.checked;
+                        toggled => { Inspector.external-act(root.entry.id, button.id); }
+                    }
+                    if !button.switch: IconButton {
+                        icon: Icons.of(button.icon);
+                        label: button.title;
+                        y: (parent.height - self.height) / 2;
+                        height: 22px;
+                        clicked => { Inspector.external-act(root.entry.id, button.id); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 分組標題上面多留一點，看得出下面那幾列是它的
+component Entry inherits VerticalLayout {
+    in property <ExternalRow> entry;
+    in property <int> index;
+    in property <bool> first;
+    padding-top: !root.first && root.entry.strong && root.entry.depth == 0 ? 8px : 0px;
+    Line {
+        entry: root.entry;
+        index: root.index;
+    }
+}
+
+component StatusActions inherits HorizontalLayout {
+    spacing: 4px;
+    alignment: start;
+    for action in Inspector.external-footer: ActionButton {
+        text: action.title;
+        compact: true;
+        enabled: !action.disabled;
+        clicked => { Inspector.external-act("", action.id); }
     }
 }
 
@@ -162,7 +195,21 @@ export component ExternalPane inherits VerticalLayout {
     // 「⋯」放在單行輸入框右邊；沒有的話跟結果右上角的按鈕同一行
     property <bool> more: Inspector.external-more.length > 0;
     property <bool> more-inline: root.more && Inspector.external-fields.length > 0 && !Inspector.external-fields[0].multiline;
+    // 說明與它的按鈕放得下就同一行，按鈕靠右；不然按鈕自己一行，靠左
+    property <length> acting: Inspector.external-footer.length == 0 ? 0px : actions.preferred-width + 4px;
+    property <bool> beside: Inspector.external-empty != ""
+        && said.preferred-width + root.acting + Inspector.external-corner.length * 28px + (root.more ? 28px : 0px) <= root.width;
     spacing: 6px;
+    // 只用來量寬度
+    Rectangle {
+        visible: false;
+        height: 0px;
+        said := Text {
+            text: Inspector.external-empty;
+            font-size: Theme.font-small;
+        }
+        actions := StatusActions { }
+    }
     if Inspector.external-toggles.length > 0: HorizontalLayout {
         spacing: 6px;
         // 開關照文字寬度，不分掉整排
@@ -253,6 +300,7 @@ export component ExternalPane inherits VerticalLayout {
             vertical-alignment: center;
             horizontal-stretch: 1;
         }
+        if root.beside && Inspector.external-footer.length > 0: StatusActions { }
         for toggle in Inspector.external-corner: IconButton {
             icon: Icons.of(toggle.icon);
             label: toggle.title;
@@ -265,6 +313,7 @@ export component ExternalPane inherits VerticalLayout {
             chosen(id) => { Inspector.external-act("", id); }
         }
     }
+    if !root.beside && Inspector.external-footer.length > 0: StatusActions { }
     // 列表的空白處也能右鍵（例如在根目錄新增）
     area := Rectangle {
         vertical-stretch: 1;
@@ -289,9 +338,10 @@ export component ExternalPane inherits VerticalLayout {
             height: area.top;
             for row[index] in Inspector.external-rows: VerticalLayout {
                 padding-right: row.card ? 10px : 0px;
-                if !row.card && row.graph.columns == 0: Line {
+                if !row.card && row.graph.columns == 0: Entry {
                     entry: row;
                     index: index;
+                    first: index == 0;
                 }
                 if row.card: EntryCard {
                     entry: row;
@@ -329,23 +379,15 @@ export component ExternalPane inherits VerticalLayout {
             width: parent.width;
             height: area.height - area.top - 6px;
             for row[index] in Inspector.external-lower: VerticalLayout {
-                if row.graph.columns == 0: Line {
+                if row.graph.columns == 0: Entry {
                     entry: row;
                     index: index + Inspector.external-rows.length;
+                    first: index == 0;
                 }
                 if row.graph.columns > 0: GraphRow {
                     entry: row;
                 }
             }
-        }
-    }
-    if Inspector.external-footer.length > 0: HorizontalLayout {
-        alignment: end;
-        spacing: 4px;
-        for action in Inspector.external-footer: ActionButton {
-            text: action.title;
-            kind: ButtonStyle.ghost;
-            clicked => { Inspector.external-act("", action.id); }
         }
     }
 }

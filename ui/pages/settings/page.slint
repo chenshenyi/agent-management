@@ -140,7 +140,8 @@ export component SettingsPage inherits Rectangle {
                     for part in Settings.parts: VerticalLayout {
                         property <bool> folded: part.id == "advanced" && !Settings.advanced;
                         if part.page == Settings.section: VerticalLayout {
-                            padding-bottom: Theme.space-s;
+                            // 標題離自己的卡片近，離上一張遠
+                            padding-bottom: 20px;
                             spacing: Theme.space-s;
                             if part.title != "" && part.id != "advanced": Subheading { text: part.title; }
                             if part.id == "advanced": AdvancedTitle { title: part.title; }

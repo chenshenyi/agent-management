@@ -38,7 +38,7 @@ export global Icons {
 export component FieldLine inherits HorizontalLayout {
     in property <ExternalField> field;
     callback edited(string);
-    private property <bool> plain: root.field.check == 0 && !root.field.note && root.field.columns.length == 0;
+    private property <bool> plain: root.field.check == 0 && !root.field.note && !root.field.narrow && root.field.columns.length == 0;
     horizontal-stretch: 1;
     spacing: 4px;
     if root.field.check > 0: Check {
@@ -70,6 +70,54 @@ export component FieldLine inherits HorizontalLayout {
                 Inspector.external-field(column.id, text, false);
             }
         }
+    }
+    if root.field.narrow: Text {
+        text: root.field.placeholder;
+        color: Theme.text;
+        font-size: Theme.font-body;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if root.field.narrow: HorizontalLayout {
+        spacing: 2px;
+        for step[at] in root.field.inner: HorizontalLayout {
+            spacing: 2px;
+            // 小框放在兩顆按鈕中間
+            if at == 1: TextField {
+                property <string> known: root.field.text;
+                function hand-over() {
+                    if (self.text != root.field.text) {
+                        root.edited(self.text);
+                        Inspector.external-field(root.field.id, self.text, true);
+                    }
+                }
+                changed known => { self.text = self.known; }
+                // 打到一半不送：打 12 會先經過 1
+                changed has-focus => {
+                    if (!self.has-focus) {
+                        self.hand-over();
+                    }
+                }
+                min-width: 44px;
+                max-width: 44px;
+                height: Theme.control-compact;
+                y: (parent.height - self.height) / 2;
+                framed: false;
+                text: root.field.text;
+                accessible-label: root.field.placeholder;
+                accepted => { self.hand-over(); }
+            }
+            IconButton {
+                icon: Icons.of(step.icon);
+                label: step.title;
+                enabled: !step.disabled;
+                y: (parent.height - self.height) / 2;
+                clicked => { Inspector.external-act("", step.id); }
+            }
+        }
+    }
+    if root.field.narrow: Rectangle {
+        horizontal-stretch: 1;
     }
     if root.plain && !root.field.multiline: Rectangle {
         horizontal-stretch: 1;

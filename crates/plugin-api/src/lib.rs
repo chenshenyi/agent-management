@@ -89,7 +89,8 @@ pub struct Response {
     pub lower: Vec<TabRow>,
     /// 上面那串佔多少百分比（20～80）；沒給用 50。拖完分隔線時送 `split:<百分比>`
     pub split: u8,
-    /// 分頁：輸入框下面的篩選標籤（`Action::section` 相同的一行，`checked` 是開著的）與底部的按鈕
+    /// 分頁：輸入框下面的篩選標籤（`Action::section` 相同的一行，`checked` 是開著的），
+    /// 與 `lines` 那一行右邊的文字按鈕（放不下時在它下面一行）
     pub filters: Vec<Action>,
     pub footer: Vec<Action>,
     /// 分頁：輸入框上面的一排開關（`checked`；有 `icon` 的畫成圖示按鈕）；按了送 `<id>`
@@ -181,6 +182,8 @@ pub struct TabRow {
     pub text: String,
     /// 右邊的小字
     pub detail: String,
+    /// 小字的語意色（同 `tone`）；空的是淡色
+    pub detail_tone: String,
     pub depth: u32,
     /// 有值就在最前面畫勾選框（值是勾了沒有）；點它送出 `toggle` 動作
     pub checked: Option<bool>,
@@ -264,6 +267,10 @@ pub struct Field {
     pub multiline: bool,
     /// 多行時高一點，給長內容用
     pub tall: bool,
+    /// 說明在左邊、只放得下幾個字的小框，兩邊是 `inner` 的兩顆按鈕；Enter 或離開時送 `submit:<id>`，打字不送。
+    /// 只有內建的分頁用，外部 plugin 給的不讀
+    #[serde(skip)]
+    pub narrow: bool,
     /// 這一次的 `value` 要真的換掉輸入框裡的字（例如 AI 產生的訊息、commit 之後清空）
     pub replace: bool,
     /// 單行輸入框裡面靠右的圖示開關

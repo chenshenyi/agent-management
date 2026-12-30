@@ -1,0 +1,110 @@
+//! 分頁的列與說明那一行：按鈕靠右對齊、放不下時換行，與佇列「一次最多幾個」的小框。
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use am_plugin::{Action, Method, Plugin as _, Query, Response, TabRow};
+use i_slint_backend_testing::ElementHandle;
+use slint::platform::{Key, WindowEvent, update_timers_and_animations};
+use slint::{ComponentHandle as _, SharedString};
+
+use crate::actions::Context;
+use crate::gui::addons::rows;
+use crate::gui::addons::tabs::heavy::Queue;
+use crate::gui::layout_tests::find::{center, click, named};
+use crate::gui::layout_tests::window;
+use crate::gui::ui::{AppWindow, Inspector};
+
+fn pane(width: f32) -> AppWindow {
+    let window = window();
+    let inspector = window.global::<Inspector<'_>>();
+    inspector.set_right_open(true);
+    inspector.set_right_width(width);
+    inspector.set_root("/".into());
+    inspector.set_external_tab("heavy".into());
+    window
+}
+
+fn place(window: &AppWindow, label: &str) -> (f32, f32, f32, f32) {
+    let found = ElementHandle::find_by_accessible_label(window, label).next();
+    let found = found.unwrap_or_else(|| panic!("no {label}"));
+    let (at, size) = (found.absolute_position(), found.size());
+    (at.x, at.y, size.width, size.height)
+}
+
+#[test]
+fn buttons_line_up_and_every_row_is_as_high() {
+    let window = pane(360.0);
+    let row = |name: &str, detail: &str, buttons: &[&str]| TabRow {
+        id: name.to_owned(),
+        text: name.to_owned(),
+        detail: detail.to_owned(),
+        buttons: buttons.iter().map(|one| Action::new(*one, *one).icon("play")).collect(),
+        ..TabRow::default()
+    };
+    let heading = TabRow { text: "Heading".to_owned(), strong: true, ..TabRow::default() };
+    let rows = vec![
+        row("short", "1:02", &["first"]),
+        row("long", "Failed (exit code 127)", &["second"]),
+        row("plain", "", &[]),
+        heading,
+        row("last", "", &[]),
+    ];
+    rows::fill(&window.global::<Inspector<'_>>(), &mut Response { rows, ..Response::default() });
+    let [short, long, plain, heading_row, last] =
+        ["short", "long", "plain", "Heading", "last"].map(|label| place(&window, label));
+    let (first, second) = (place(&window, "first"), place(&window, "second"));
+    assert!((first.0 - second.0).abs() < 0.5, "{first:?} {second:?}");
+    let gaps = [long.1 - short.1, plain.1 - long.1, heading_row.1 - plain.1, last.1 - heading_row.1];
+    // 標題上面多一點，其他一樣高
+    assert!((gaps[0] - gaps[1]).abs() < 0.5 && (gaps[0] - gaps[3]).abs() < 0.5, "{gaps:?}");
+    assert!(gaps[2] > gaps[0] + 4.0, "{gaps:?}");
+}
+
+#[test]
+fn the_actions_sit_beside_the_line_they_belong_to_or_right_under_it() {
+    let window = pane(360.0);
+    let inspector = window.global::<Inspector<'_>>();
+    let show = |line: &str| {
+        let footer = vec![Action::new("pause", "Pause"), Action::new("clear", "Clear ended").disabled(true)];
+        rows::fill(&inspector, &mut Response { lines: vec![line.to_owned()], footer, ..Response::default() });
+        update_timers_and_animations();
+        let whole = ElementHandle::find_by_element_type_name(&window, "ExternalPane").next().unwrap();
+        let edge = whole.absolute_position().x + whole.size().width;
+        (whole.absolute_position(), edge, place(&window, "Pause"), place(&window, "Clear ended"))
+    };
+    let (_, edge, pause, clear) = show("1 running, 2 waiting");
+    assert!((clear.0 + clear.2 - edge).abs() < 1.0 && pause.0 < clear.0 && (pause.1 - clear.1).abs() < 0.5);
+    // 說明太長：按鈕在它下面，靠左
+    let (start, _, below, _) = show(&"a very long explanation ".repeat(8));
+    assert!((below.0 - start.x).abs() < 1.0 && below.1 > pause.1 + 20.0, "{below:?} {pause:?}");
+}
+
+#[test]
+fn how_many_at_a_time_is_only_sent_once_it_is_typed() {
+    let window = pane(304.0);
+    let root = tempfile::tempdir().unwrap();
+    let mut queue = Queue::new(Context::at(root.path()));
+    let mut found = queue.call(Method::Tab, &Query::default()).unwrap();
+    let inspector = window.global::<Inspector<'_>>();
+    rows::fill(&inspector, &mut found);
+    rows::fields(&inspector, found.fields.clone(), Vec::new(), true);
+    let sent = Rc::new(RefCell::new(Vec::new()));
+    let record = Rc::clone(&sent);
+    inspector.on_external_field(move |id, text, done| record.borrow_mut().push(format!("{id} {text} {done}")));
+    let field = || named(&window, "TextField", "At most this many at a time").remove(0);
+    let press = |key: SharedString| window.window().dispatch_event(WindowEvent::KeyPressed { text: key });
+    click(&window, center(&field()));
+    press(Key::Backspace.into());
+    press(Key::Delete.into());
+    for key in ["1", "2"] {
+        press(key.into());
+    }
+    assert_eq!(*sent.borrow(), Vec::<String>::new());
+    press(Key::Return.into());
+    assert_eq!(*sent.borrow(), ["parallel 12 true"]);
+    // 沒收下：框裡回到原本的數字
+    rows::fields(&inspector, found.fields, Vec::new(), false);
+    update_timers_and_animations();
+    assert_eq!(field().accessible_value().unwrap(), "1");
+}

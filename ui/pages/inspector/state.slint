@@ -86,6 +86,8 @@ export struct ExternalField {
     text: string,
     multiline: bool,
     tall: bool,
+    // 說明在左邊、只放得下幾個字的小框；`inner` 是它兩邊的按鈕
+    narrow: bool,
     // 輸入框裡面靠右的圖示開關與後面的文字按鈕
     inner: [ExternalAction],
     buttons: [ExternalAction],
@@ -119,6 +121,8 @@ export struct ExternalRow {
     id: string,
     text: string,
     detail: string,
+    // 右邊小字的語意色；空的是淡色
+    detail-tone: string,
     depth: int,
     // -1 沒有勾選框，0 沒勾，1 勾了
     check: int,

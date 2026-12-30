@@ -203,12 +203,13 @@ export component UsagePage inherits Rectangle {
         width: min(parent.width, Theme.page-width);
         height: parent.height;
         x: (parent.width - self.width) / 2;
-        spacing: 8px;
+        spacing: 12px;
         HorizontalLayout {
             PageTitle { text: @tr("Usage"); }
             IconButton {
                 icon: @image-url("../icons/close.svg");
                 label: @tr("Close usage");
+                y: (parent.height - self.height) / 2;
                 clicked => {
                     root.close();
                 }

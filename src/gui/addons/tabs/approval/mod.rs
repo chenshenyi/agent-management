@@ -358,6 +358,11 @@ impl Approvals {
             (false, true, true) => tr("No matching items."),
             (false, false, _) => "",
         };
+        let line = if empty.is_empty() {
+            trn!(count = shown.len(), "{count} item" | "{count} items")
+        } else {
+            empty.to_owned()
+        };
         let clearable = self.filter.view == View::Handled && all.iter().any(|one| one.state.handled());
         let (opening, failed) = {
             let mut found = self.opening.lock().unwrap_or_else(PoisonError::into_inner);
@@ -371,7 +376,7 @@ impl Approvals {
         Ok(Response {
             filters: self.filter.options(&all),
             rows: self.rows(directory, session, &shown),
-            lines: if empty.is_empty() { Vec::new() } else { vec![empty.to_owned()] },
+            lines: vec![line],
             footer,
             pending: self.sending.load(Ordering::Acquire) > 0 || opening > 0 || self.ready.asking(),
             message: if failed.is_empty() { message } else { failed },

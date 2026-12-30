@@ -7,7 +7,7 @@ import { Check } from "../../controls/check.slint";
 import { PopupCard } from "../../controls/popup/popup-card.slint";
 
 global TabIcons {
-    // 自己裝的分頁沒有圖示，共用清單的
+    // 自己裝的分頁沒有圖示，共用拼圖的
     public pure function of(id: string) -> image {
         return id == "files" ? @image-url("../../icons/folder.svg")
             : id == "search" ? @image-url("../../icons/search.svg")
@@ -21,7 +21,8 @@ global TabIcons {
             : id == "memory" ? @image-url("../../icons/memory.svg")
             : id == "approval" ? @image-url("../../icons/approval.svg")
             : id == "devices" ? @image-url("../../icons/device.svg")
-            : @image-url("../../icons/list.svg");
+            : id == "snapshots" ? @image-url("../../icons/list.svg")
+            : @image-url("../../icons/plugin.svg");
     }
 }
 

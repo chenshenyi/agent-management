@@ -6,6 +6,7 @@
 mod rows;
 
 use std::collections::HashMap;
+use std::iter;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -21,6 +22,7 @@ use crate::gui::addons::tabs::review::{Next, Reviewer, button};
 use crate::gui::addons::tabs::{THREAD, directory, thread};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_forge::Forge;
 use am_forge::address::Address;
 use am_forge::board::{self, Board, Current};
@@ -266,7 +268,9 @@ impl Host {
             Some(Ok(board)) => {
                 let (commands, waiting) = self.opening(directory, &board);
                 let follow = self.following(session, &board);
-                (rows(&board, self.reviews(), follow), waiting.into_iter().chain(board.problems).collect(), commands)
+                let branch = trf!("Branch {branch}", branch = board.branch);
+                let rows = rows(&board, self.reviews(), follow);
+                (rows, iter::once(branch).chain(waiting).chain(board.problems).collect(), commands)
             }
             Some(Err(reason)) => (Vec::new(), vec![reason], Vec::new()),
             None => (Vec::new(), Vec::new(), Vec::new()),

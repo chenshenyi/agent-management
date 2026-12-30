@@ -103,8 +103,7 @@ impl Form {
         Response {
             lines: vec![heading],
             fields,
-            commands: vec![Action::new("submit-form", submit)],
-            footer: vec![Action::new("cancel", tr("Cancel"))],
+            commands: vec![Action::new("submit-form", submit), Action::new("cancel", tr("Cancel"))],
             message,
             ..Response::default()
         }

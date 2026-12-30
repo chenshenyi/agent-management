@@ -7,7 +7,7 @@ use super::places;
 use crate::actions::Context;
 use crate::actions::session::open;
 use crate::actions::web::{self, bookmarks, short};
-use crate::gui::addons::tabs::directory;
+use crate::gui::addons::tabs::{directory, folder};
 use crate::model::web::bookmark::Bookmark;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -26,10 +26,6 @@ pub struct Bookmarks {
     context: Context,
     /// 開著的表單；`None` 是看清單
     form: Option<Form>,
-}
-
-fn folder(path: &Path) -> String {
-    path.file_name().map_or_else(|| path.display().to_string(), |name| name.to_string_lossy().into_owned())
 }
 
 impl Form {
@@ -172,21 +168,22 @@ impl Bookmarks {
                 rows.push(TabRow {
                     text: trf!("From {folder}", folder = folder(&place)),
                     tone: "muted".to_owned(),
+                    strong: true,
                     ..TabRow::default()
                 });
             }
             rows.extend(found.iter().map(|one| self.row(one, u32::from(!own))));
         }
-        let lines = if rows.is_empty() {
-            vec![tr("No bookmarks yet. Press + above to add one; folders inside this one will see it too.").to_owned()]
+        let line = if rows.is_empty() {
+            tr("No bookmarks yet. Press + to add one; folders inside this one will see it too.").to_owned()
         } else {
-            Vec::new()
+            trf!("Bookmarks for {folder}", folder = folder(directory))
         };
         Ok(Response {
-            toggles: vec![Action::new("new", tr("New bookmark")).icon("plus")],
+            corner: vec![Action::new("new", tr("New bookmark")).icon("plus")],
             menu: vec![Action::new("new", tr("New bookmark…"))],
             rows,
-            lines,
+            lines: vec![line],
             message,
             ..Response::default()
         })

@@ -37,6 +37,7 @@ fn same_row(old: &ExternalRow, new: &ExternalRow) -> bool {
     old.id == new.id
         && old.text == new.text
         && old.detail == new.detail
+        && old.detail_tone == new.detail_tone
         && old.depth == new.depth
         && old.check == new.check
         && old.icon == new.icon
@@ -189,6 +190,7 @@ fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
             id: one.id.into(),
             text: one.text.into(),
             detail: one.detail.into(),
+            detail_tone: one.detail_tone.into(),
             depth: i32::try_from(one.depth.min(20)).unwrap_or_default(),
             check: one.checked.map_or(-1, i32::from),
             icon: one.icon.into(),
@@ -233,6 +235,7 @@ fn field(one: am_plugin::Field) -> ExternalField {
         text: one.value.into(),
         multiline: one.multiline,
         tall: one.tall,
+        narrow: one.narrow,
         inner: buttons(one.inner),
         buttons: buttons(one.buttons),
         check: one.checked.map_or(0, |checked| if checked { 2 } else { 1 }),
@@ -274,7 +277,7 @@ fn merge(
             && old.check == new.check
             && same_list(&old.inner, &new.inner)
             && same_list(&old.buttons, &new.buttons);
-        if replace || !unchanged {
+        if !unchanged {
             current.set_row_data(index, new);
         }
     }

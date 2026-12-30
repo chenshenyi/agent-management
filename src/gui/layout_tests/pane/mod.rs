@@ -3,4 +3,5 @@
 mod approval;
 mod graph;
 mod quick;
+mod rows;
 pub(super) mod tabs;

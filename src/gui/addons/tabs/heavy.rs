@@ -1,7 +1,6 @@
 //! 內建的佇列分頁：全部資料夾排隊的吃資源指令，在跑的在最上面、接著等的、最後是做完的；動作呼叫 `actions::heavy`（命令列同一組）。
 
 use std::collections::BTreeSet;
-use std::path::Path;
 
 use jiff::Timestamp;
 
@@ -11,10 +10,12 @@ use crate::model::heavy::{Board, Entry, Origin};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
-use am_plugin::{Action, Method, Plugin, Prompt, Query, Response, TabRow};
+use am_plugin::{Action, Field, Method, Plugin, Query, Response, TabRow};
 
 /// 展開時顯示輸出的最後幾行
 const TAIL: usize = 15;
+/// 一次最多幾個的那一格
+const PARALLEL: &str = "parallel";
 
 pub struct Queue {
     context: Context,
@@ -84,10 +85,11 @@ impl Queue {
         Self { context, expanded: BTreeSet::new() }
     }
 
-    fn act(&mut self, directory: Option<&Path>, query: &Query) -> Outcome<Response> {
+    fn act(&mut self, query: &Query) -> Outcome {
         let item = query.item.as_deref().unwrap_or_default();
-        let input = query.input.as_deref().unwrap_or_default();
-        let mut out = Response::default();
+        let parallel = |step: fn(usize) -> usize| {
+            heavy::set_parallel(&self.context, step(heavy::board(&self.context)?.rules.parallel))
+        };
         match query.action.as_deref() {
             None if item.is_empty() => {}
             None => {
@@ -95,30 +97,21 @@ impl Queue {
                     self.expanded.insert(item.to_owned());
                 }
             }
-            Some("submit") => {
-                let place = directory.ok_or_else(|| Problem::Refused(tr("No folder is selected").to_owned()))?;
-                heavy::add(&self.context, place, input, Origin::Person)?;
-            }
             Some("stop") => heavy::stop(&self.context, item)?,
             Some("clear") => heavy::clear(&self.context)?,
             Some("pause") => heavy::set_paused(&self.context, true)?,
             Some("resume") => heavy::set_paused(&self.context, false)?,
-            Some("parallel") => {
-                out.prompt = Some(Prompt {
-                    title: tr("How many may run at the same time").to_owned(),
-                    value: heavy::board(&self.context)?.rules.parallel.to_string(),
-                    action: "set-parallel".to_owned(),
-                    ..Prompt::default()
-                });
-            }
-            Some("set-parallel") => {
+            Some("fewer") => parallel(|count| count.saturating_sub(1))?,
+            Some("more") => parallel(|count| count.saturating_add(1))?,
+            Some("submit:parallel") => {
+                let input = query.input.as_deref().unwrap_or_default();
                 let count = input.trim().parse();
                 let count = count.map_err(|_error| Problem::Refused(trf!("Not a number: {input}", input)))?;
                 heavy::set_parallel(&self.context, count)?;
             }
             Some(other) => return Err(Problem::Refused(trf!("Unknown action: {action}", action = other))),
         }
-        Ok(out)
+        Ok(())
     }
 
     /// 誰排的
@@ -162,28 +155,36 @@ impl Queue {
             }
             found
         });
-        let state = if board.rules.paused {
-            tr("Paused: nothing new starts.").to_owned()
+        let count = trf!(
+            "{running} running, {waiting} waiting",
+            running = board.count(State::Running),
+            waiting = board.count(State::Waiting)
+        );
+        let (state, pause) = if board.rules.paused {
+            (trf!("Paused · {count}", count), Action::new("resume", tr("Resume")))
         } else {
-            trf!(
-                "{running} running, {waiting} waiting; at most {count} at a time",
-                running = board.count(State::Running),
-                waiting = board.count(State::Waiting),
-                count = board.rules.parallel
-            )
+            (count, Action::new("pause", tr("Pause")))
         };
-        let footer =
-            if board.rules.paused { Action::new("resume", tr("Resume")) } else { Action::new("pause", tr("Pause")) };
-        let mut more = vec![Action::new("parallel", tr("At a time…"))];
-        if tasks.iter().any(|one| !one.state.active()) {
-            more.push(Action::new("clear", tr("Clear ended")));
+        // 沒有可清的時候變灰，不拿掉：旁邊的按鈕才不會移位
+        let clear = Action::new("clear", tr("Clear ended")).disabled(tasks.iter().all(|one| one.state.active()));
+        let parallel = board.rules.parallel;
+        let steps = [
+            Action::new("fewer", tr("One fewer")).icon("minus").disabled(parallel <= 1),
+            Action::new("more", tr("One more")).icon("plus"),
+        ];
+        let field = Field {
+            narrow: true,
+            replace: true,
+            inner: steps.into(),
+            ..Field::text(PARALLEL, tr("At most this many at a time"), &parallel.to_string())
+        };
+        Response {
+            rows: rows.collect(),
+            lines: vec![state],
+            footer: vec![pause, clear],
+            fields: vec![field],
+            ..Response::default()
         }
-        Response { rows: rows.collect(), lines: vec![state], footer: vec![footer], more, ..Response::default() }
-    }
-
-    fn show(&self) -> Outcome<Response> {
-        let shown = self.list(&heavy::board(&self.context)?, Timestamp::now());
-        Ok(Response { placeholder: tr("Heavy command to queue (Enter)").to_owned(), ..shown })
     }
 }
 
@@ -192,16 +193,17 @@ impl Plugin for Queue {
         if method != Method::Tab {
             return Ok(Response::default());
         }
-        let failed = |problem: Problem| Response { message: problem.to_string(), ..Response::default() };
-        let Response { message, prompt, .. } = self.act(query.directory.as_deref(), query).unwrap_or_else(failed);
-        let shown = self.show().map_err(|problem| problem.to_string())?;
-        Ok(Response { message, prompt, ..shown })
+        let message = self.act(query).map_or_else(|problem| problem.to_string(), |()| String::new());
+        let board = heavy::board(&self.context).map_err(|problem| problem.to_string())?;
+        Ok(Response { message, ..self.list(&board, Timestamp::now()) })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use jiff::Timestamp;
+
+    use am_plugin::{Method, Plugin as _, Query, Response};
 
     use super::Queue;
     use crate::actions::Context;
@@ -252,15 +254,37 @@ mod tests {
             ("make old", "1:02:05"),
         ];
         assert_eq!(rows, expected);
-        assert_eq!(shown.lines, ["1 running, 2 waiting; at most 1 at a time"]);
-        let ids = |response: &am_plugin::Response| {
-            response.footer.iter().chain(&response.more).map(|one| one.id.clone()).collect::<Vec<_>>()
-        };
-        assert_eq!(ids(&shown), ["pause", "parallel", "clear"]);
+        assert_eq!(shown.lines, ["1 running, 2 waiting"]);
+        let ids =
+            |response: &Response| response.footer.iter().map(|one| (one.id.clone(), one.disabled)).collect::<Vec<_>>();
+        let button = |id: &str, disabled| (id.to_owned(), disabled);
+        assert_eq!(ids(&shown), [button("pause", false), button("clear", false)]);
         assert!(shown.rows[0].buttons[0].id == "stop" && shown.rows[5].buttons.is_empty());
 
         board.rules.paused = true;
         board.entries.clear();
-        assert_eq!(ids(&queue.list(&board, at(0))), ["resume", "parallel"]);
+        let paused = queue.list(&board, at(0));
+        assert_eq!(ids(&paused), [button("resume", false), button("clear", true)]);
+        assert_eq!(paused.lines, ["Paused · 0 running, 0 waiting"]);
+    }
+
+    #[test]
+    fn how_many_at_a_time_is_changed_in_place() {
+        let root = tempfile::tempdir().unwrap();
+        let mut queue = Queue::new(Context::at(root.path()));
+        let mut ask = |action: &str, input: &str| {
+            let query = Query { action: Some(action.to_owned()), input: Some(input.to_owned()), ..Query::default() };
+            let found = queue.call(Method::Tab, &query).unwrap();
+            (found.fields[0].value.clone(), found.message, found.fields[0].inner[0].disabled)
+        };
+        assert_eq!(ask("more", ""), ("2".to_owned(), String::new(), false));
+        assert_eq!(ask("submit:parallel", " 12 ").0, "12");
+        assert_eq!(ask("fewer", "").0, "11");
+        // 看不懂的不改，畫面照原本的
+        let unread = ask("submit:parallel", "many");
+        assert!(unread.0 == "11" && unread.1.contains("many"));
+        assert_eq!(ask("submit:parallel", "1"), ("1".to_owned(), String::new(), true));
+        let none = ask("submit:parallel", "0");
+        assert!(none.0 == "1" && !none.1.is_empty());
     }
 }

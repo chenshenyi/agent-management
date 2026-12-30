@@ -16,7 +16,7 @@ fn entry(one: &Entry, depth: u32) -> TabRow {
         id: one.url.clone(),
         text: format!("{} {}", one.reference, one.title),
         detail: one.note.clone(),
-        tone: one.tone.to_owned(),
+        detail_tone: one.tone.to_owned(),
         depth,
         ..TabRow::default()
     }
@@ -42,7 +42,7 @@ fn pending(one: &Entry, reviewed: bool) -> TabRow {
     menu.extend((!one.unread.is_empty()).then(|| Action::new(READ, tr("Mark as read on the website"))));
     TabRow {
         detail: one.reasons.iter().map(|reason| reason.label()).collect::<Vec<_>>().join(tr(", ")),
-        tone: one.reasons.first().map_or(one.tone, |reason| reason.tone()).to_owned(),
+        detail_tone: one.reasons.first().map_or(one.tone, |reason| reason.tone()).to_owned(),
         menu,
         ..row
     }
@@ -53,7 +53,7 @@ fn to_handle(current: &Current) -> Vec<TabRow> {
     let mut found = Vec::new();
     let send = |title: String, id: &str| TabRow {
         text: title,
-        depth: 1,
+        strong: true,
         buttons: vec![Action::new(id, tr("Send all of them to the agent (uses quota)")).icon("sparkles")],
         ..TabRow::default()
     };
@@ -63,7 +63,7 @@ fn to_handle(current: &Current) -> Vec<TabRow> {
             id: one.url.clone(),
             text: one.name.clone(),
             tone: "danger".to_owned(),
-            depth: 2,
+            depth: 1,
             buttons: vec![Action::new("checks", tr("Send the log to the agent (uses quota)")).icon("sparkles")],
             ..TabRow::default()
         }));
@@ -88,33 +88,33 @@ pub(super) fn target(item: &str) -> (&'static str, &str) {
 /// 目前分支的 MR 有新消息時要不要告訴選到的 session
 pub(super) const FOLLOW: &str = "follow";
 
-/// `follow` 是選到的 session 有沒有在盯目前分支的 MR；沒選 session 是 `None`。
+/// 目前分支的 MR 排最前面（分支名稱寫在清單上面那一行）。`follow` 是選到的 session 有沒有在盯目前分支的 MR；沒選 session 是 `None`。
 /// `reviewed`：點 MR 是在 App 裡看，而不是用瀏覽器打開
 pub(super) fn rows(board: &Board, reviewed: bool, follow: Option<bool>) -> Vec<TabRow> {
-    let mut found = vec![heading(&trf!("Current branch: {branch}", branch = board.branch))];
+    let mut found = Vec::new();
     if let Some(current) = &board.current {
-        found.push(request(&current.request, 1, reviewed));
+        found.push(TabRow { strong: true, ..request(&current.request, 0, reviewed) });
         found.extend(current.facts.iter().map(|one| TabRow {
             id: current.request.url.clone(),
             text: one.text.clone(),
             tone: one.tone.to_owned(),
-            depth: 2,
+            depth: 1,
             ..TabRow::default()
         }));
         found.extend(follow.filter(|_| current.open).map(|on| TabRow {
             id: FOLLOW.to_owned(),
             text: tr("Tell this session about news on the MR (uses quota)").to_owned(),
             checked: Some(on),
-            depth: 2,
+            depth: 1,
             ..TabRow::default()
         }));
         if !current.closes.is_empty() {
-            found.push(TabRow { depth: 2, ..TabRow::note(tr("Closed by merging")) });
-            found.extend(current.closes.iter().map(|one| entry(one, 2)));
+            found.push(TabRow::note(tr("Closed by merging")));
+            found.extend(current.closes.iter().map(|one| entry(one, 1)));
         }
         found.extend(to_handle(current));
     } else {
-        found.push(TabRow::note(tr("This branch has no MR")));
+        found.push(TabRow { depth: 0, ..TabRow::note(tr("This branch has no MR")) });
     }
     if !board.pending.is_empty() {
         found.push(heading(&trf!("To handle ({count})", count = board.pending.len())));
@@ -164,14 +164,13 @@ mod tests {
         let shown: Vec<(u32, String)> =
             rows(&board, false, None).into_iter().map(|row| (row.depth, row.text)).collect();
         let expected = [
-            (0, "Current branch: b"),
-            (1, "#1 t"),
-            (2, "Checks: 1 passed"),
-            (2, "Closed by merging"),
-            (2, "#2 t"),
-            (1, "Failed checks (1)"),
-            (2, "test"),
-            (1, "Comments to handle (1)"),
+            (0, "#1 t"),
+            (1, "Checks: 1 passed"),
+            (1, "Closed by merging"),
+            (1, "#2 t"),
+            (0, "Failed checks (1)"),
+            (1, "test"),
+            (0, "Comments to handle (1)"),
             (1, ""),
             (0, "To handle (1)"),
             (1, "#3 t"),
@@ -183,7 +182,7 @@ mod tests {
         assert_eq!((card.label.as_str(), card.body.chars().count()), ("Comment", 401));
         assert_eq!(shown, expected.map(|(depth, text)| (depth, text.to_owned())));
         let asked = rows(&board, true, Some(true)).into_iter().find(|row| row.text == "#3 t").unwrap();
-        assert_eq!((asked.detail.as_str(), asked.tone.as_str()), ("Waiting for your review, Unread", "warning"));
+        assert_eq!((asked.detail.as_str(), asked.detail_tone.as_str()), ("Waiting for your review, Unread", "warning"));
         let followed = rows(&board, true, Some(true)).into_iter().find(|row| row.id == FOLLOW).unwrap();
         assert_eq!(followed.checked, Some(true));
         assert!(rows(&Board::default(), false, None).iter().any(|row| row.text == "This branch has no MR"));
