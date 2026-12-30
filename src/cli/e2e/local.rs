@@ -1,6 +1,7 @@
 //! 分支、收起來的改動、改寫與捨棄的端到端測試。真的捨棄會動到使用者的垃圾桶，只測到列出來為止。
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::Command;
 
@@ -103,4 +104,38 @@ fn a_branch_is_compared_with_its_parent_from_the_command_line() {
     ask(&["branch", "switch", "main"]);
     assert_eq!(ask(&["branch", "merge", "side", "--check"])["conflicts"], serde_json::json!([]));
     assert!(!repository.join("side.txt").exists());
+}
+
+#[test]
+fn a_child_branch_is_restacked_from_the_command_line() {
+    let temporary = TempDir::new().unwrap();
+    let root = temporary.path();
+    let program = root.join("claude-fake");
+    fs::write(&program, "#!/bin/sh\necho '[]'\n").unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(run(root, &["config", "set", "claude.program", program.to_str().unwrap()]).status.success());
+    let repository = root.join("repo");
+    fs::create_dir_all(&repository).unwrap();
+    git(&repository, &["init", "-q", "-b", "main"]);
+    for (key, value) in [("user.name", "t"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")] {
+        git(&repository, &["config", key, value]);
+    }
+    git(&repository, &["commit", "-q", "--allow-empty", "-m", "one"]);
+    git(&repository, &["switch", "-qc", "work"]);
+    git(&repository, &["commit", "-q", "--allow-empty", "-m", "mine"]);
+    git(&repository, &["switch", "-q", "main"]);
+    git(&repository, &["commit", "-q", "--allow-empty", "-m", "two"]);
+    git(&repository, &["switch", "-q", "work"]);
+    let here = repository.to_str().unwrap();
+
+    let seen = json(root, &["git", "restack", "--check", "--dir", here, "--json"]);
+    assert_eq!((&seen["parent"], &seen["behind"], &seen["conflicts"]), (&"main".into(), &1.into(), &serde_json::json!([])));
+    assert!(seen["blocked"].is_null() && seen["replay"][0]["subject"] == "mine", "{seen}");
+    assert_eq!(git(&repository, &["log", "--format=%s"]), "mine\none", "checking changes nothing");
+    let done = json(root, &["git", "restack", "--dir", here, "--json"]);
+    assert!(done["message"].as_str().unwrap().contains("Restacked work onto main"), "{done}");
+    assert_eq!(git(&repository, &["log", "--format=%s"]), "mine\ntwo\none");
+    let again = run(root, &["git", "restack", "--dir", here]);
+    assert_eq!(again.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&again.stderr).contains("Already up to date"));
 }

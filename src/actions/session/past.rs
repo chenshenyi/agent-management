@@ -65,6 +65,14 @@ fn active_ids(context: &Context, directory: &Path) -> Vec<String> {
     sessions.iter().filter_map(|one| one.get("sessionId")?.as_str().map(str::to_owned)).collect()
 }
 
+/// `directory` 的某一段對話是不是正開在 Claude Code 裡（含不在側欄裡的）
+pub fn any_open(context: &Context, directory: &Path) -> bool {
+    let active = active_ids(context, directory);
+    let config = claude::config_directory(&context.local.home);
+    !active.is_empty()
+        && transcripts::list(&config, directory, SEARCH_LIMIT).iter().any(|one| active.contains(&one.id))
+}
+
 /// `directory` 的對話正開在別處時拒絕：同時寫同一段對話會壞掉
 pub fn ensure_idle(context: &Context, directory: &Path, id: &str) -> Outcome {
     if active_ids(context, directory).iter().any(|active| active == id) {

@@ -91,6 +91,8 @@ pub enum Confirm {
     Sheet(Removal),
     /// 分頁 plugin 要使用者確認的動作
     Plugin { action: String, item: String },
+    /// 把這個 worktree 接到父分支最新的位置
+    Restack(PathBuf),
 }
 
 pub fn open(window: &AppWindow, kind: DialogKind) {

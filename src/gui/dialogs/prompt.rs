@@ -101,6 +101,7 @@ fn confirm_action(gui: &Gui, window: &AppWindow) {
         Confirm::InstallPlugin => settings::install_confirmed(gui),
         Confirm::RemoveSession => remove_session(gui),
         Confirm::Sheet(removal) => inspector::remove_from_sheet(gui, removal),
+        Confirm::Restack(path) => super::worktree::run_restack(gui, path),
     }
 }
 

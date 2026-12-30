@@ -7,7 +7,7 @@ use super::{Done, Git};
 use crate::actions::inspect::Target;
 use crate::actions::remote;
 use crate::actions::session::open;
-use crate::actions::worktree::{compare, discard, repository};
+use crate::actions::worktree::{compare, discard, repository, restack};
 use crate::gui::inspector::changes_running;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -105,6 +105,16 @@ fn ask_merge(target: &Target, name: &str) -> Outcome<Confirm> {
     Ok(confirm("merge", &item, tr("Merge"), text))
 }
 
+/// 現在不能接的直接說原因，能接的列出會發生什麼
+fn ask_restack(git: &Git, target: &Target) -> Outcome<Confirm> {
+    let found = restack::preview(&git.context, target.repository()?)?;
+    if let Some(reason) = found.blocked {
+        return Err(Problem::Refused(reason));
+    }
+    let warning = found.warning().unwrap_or_default().to_owned();
+    Ok(Confirm { warning, ..confirm("restack", "", tr("Restack"), found.lines().join("\n")) })
+}
+
 /// 一行一個檔案，太多的只說還有幾個
 fn listed<'path>(paths: impl ExactSizeIterator<Item = &'path str>) -> String {
     let left = paths.len().saturating_sub(LISTED);
@@ -121,6 +131,7 @@ fn question(git: &mut Git, target: &Target, action: &str, item: &str) -> Outcome
         "discard" => ask_discard(git, target, item)?,
         "delete-branch" => ask_delete(target, item.trim_start_matches(BRANCH))?,
         "merge" => ask_merge(target, item.trim_start_matches(BRANCH))?,
+        "restack" => ask_restack(git, target)?,
         "drop" => {
             let text = tr("Drop these stashed changes? They are not put back anywhere.").to_owned();
             confirm(action, item, tr("Drop stash"), text)
@@ -179,6 +190,10 @@ fn begin(git: &mut Git, target: &Target, action: &str, item: &str, input: String
             repository::create(here, &input, Some(name.as_str()).filter(|from| !from.is_empty()), false)
         }),
         "merge" => start(git, target, tr("Merging…"), move |here| repository::merge(here, &name)),
+        "restack" => {
+            let context = git.context.clone();
+            start(git, target, tr("Restacking…"), move |here| restack::run(&context, here.repository()?));
+        }
         "delete-branch" => {
             start(git, target, tr("Deleting the branch…"), move |here| repository::delete(here, &name, true));
         }
@@ -246,7 +261,7 @@ pub(super) fn act(git: &mut Git, query: &Query, target: &Target, done: &mut Done
             open::copy(text.or_else(|| item.splitn(3, ':').nth(2)).unwrap_or_default())?;
         }
         "discard" | "delete-branch" | "drop" | "amend" | "undo" | "switch" | "merge" | "pop" | "apply" | "revert"
-        | "stash" | "create" | "rename" | "fetch" => {
+        | "stash" | "create" | "rename" | "fetch" | "restack" => {
             if given == action {
                 done.confirm = question(git, target, action, &item)?;
             }

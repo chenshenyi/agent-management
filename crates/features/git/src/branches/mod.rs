@@ -1,6 +1,7 @@
 //! 本機分支：列出、切換、新增、改名、合併進目前分支、刪除。照使用者的 git 設定跑（簽章、hooks）。
 
 pub mod compare;
+pub mod restack;
 
 use std::path::{Path, PathBuf};
 

@@ -8,7 +8,7 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 use am_explorer::git::history::FileChange;
-use am_git::branches::{self, compare};
+use am_git::branches::{self, compare, restack};
 use am_git::{changes, sync};
 
 /// 要比的兩端
@@ -39,6 +39,8 @@ pub struct Compared {
     pub files: Vec<Changed>,
     /// 合併父分支與目前分支會衝突的檔案；看不出來是 `None`
     pub conflicts: Option<Vec<String>>,
+    /// 父分支有幾個 commit 是目前分支沒有的
+    pub behind: u32,
 }
 
 impl Compared {
@@ -98,6 +100,14 @@ pub fn against(context: &Context, top: &Path, with: Option<&str>) -> Outcome<Opt
     Ok(Some(Against { name, branch, base, head, own }))
 }
 
+/// 落後的那一句；沒落後是空的
+pub fn lag(behind: u32) -> String {
+    if behind == 0 {
+        return String::new();
+    }
+    trn!(count = behind, "behind {count} commit" | "behind {count} commits")
+}
+
 /// 要比而沒有東西可比時的原因
 pub fn nothing() -> Problem {
     Problem::Refused(tr("There is no commit or parent branch to compare with yet").to_owned())
@@ -114,7 +124,8 @@ pub fn compare(top: &Path, against: &Against) -> Outcome<Compared> {
         .map(|file| Changed { counts: counts.get(&file.path).copied().flatten(), file })
         .collect();
     let conflicts = compare::conflicts(top, &against.base, &against.head);
-    Ok(Compared { change, files, conflicts })
+    let behind = restack::behind(top, &against.base)?;
+    Ok(Compared { change, files, conflicts, behind })
 }
 
 #[cfg(test)]

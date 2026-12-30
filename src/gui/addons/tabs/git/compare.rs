@@ -105,8 +105,11 @@ pub(super) fn rows(git: &mut Git, target: &Target, dirty: bool) -> (Vec<TabRow>,
             return (vec![header(SECTION, &title, true), failed], pending);
         }
     };
+    // restack 只接父分支，跟指定的分支比時不給按
+    let chosen = git.comparing.chosen.contains_key(&top);
+    let behind = if chosen { 0 } else { found.behind };
     // 使用者指定的分支就算一樣也要列出來，才知道比過了
-    if found.files.is_empty() && !git.comparing.chosen.contains_key(&top) {
+    if found.files.is_empty() && !chosen && behind == 0 {
         return (Vec::new(), pending);
     }
     let title = trn!(
@@ -114,11 +117,16 @@ pub(super) fn rows(git: &mut Git, target: &Target, dirty: bool) -> (Vec<TabRow>,
         "Compared with {base} ({count} file)" | "Compared with {base} ({count} files)",
         base = drawn.name
     );
+    let lag = compare::lag(found.behind);
+    let title = if lag.is_empty() { title } else { format!("{title}, {lag}") };
     let mut first = header(SECTION, &title, open);
     let conflicts = found.conflicts.as_deref();
     first.detail = conflicts.map_or_default(compare::verdict);
     if !found.files.is_empty() {
         first.buttons = vec![Action::new("compare-all", tr("View all changes")).icon("eye")];
+    }
+    if behind > 0 {
+        first.buttons.insert(0, Action::new("restack", tr("Restack…")));
     }
     let mut rows = vec![first];
     if open {

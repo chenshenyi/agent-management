@@ -56,7 +56,7 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
 
 ## 右鍵選單
 
-側欄資料夾、repo、worktree 的選單由上而下是：新增 worktree、用設定的 App 開資料夾、複製路徑；備註與狀態；清理 worktree（repo）、從清單移除、移除 worktree。
+側欄資料夾、repo、worktree 的選單由上而下是：新增 worktree、用設定的 App 開資料夾、複製路徑；備註與狀態；Restack（worktree，見 [Git](review.md#git)）、清理 worktree（repo）、從清單移除、移除 worktree。
 session 是重新命名、不通知、分支對話、存成 Markdown，最後是移除紀錄。網頁那一列是用瀏覽器開啟、拷貝網址、關閉；終端機那一列是用終端機 App 開啟、關閉。
 這一列用不到的項目不列，移除與刪除排在最後、用紅字。
 

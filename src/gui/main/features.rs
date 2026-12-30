@@ -41,6 +41,7 @@ pub fn apply(gui: &Gui) {
         "export" => set_export,
         "allowed" => set_allowed,
         "worktree-clean" => set_worktree_clean,
+        "git" => set_git,
         "jump" => set_jump,
         "chats" => set_chats,
     }

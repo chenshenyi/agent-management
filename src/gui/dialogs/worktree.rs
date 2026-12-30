@@ -9,10 +9,10 @@ use super::super::Gui;
 use super::super::main::events::{DIRECTORY_PREFIX, report, selected_directory};
 use super::super::main::view::{list, short};
 use super::super::ui::{AppWindow, DialogKind, Dialogs, Setup};
-use super::{check, close, open};
+use super::{Confirm, ask_confirm, check, close, open};
 use crate::actions::Context;
 use crate::actions::background;
-use crate::actions::worktree::{self, NewWorktree, prepare};
+use crate::actions::worktree::{self, NewWorktree, prepare, restack};
 use crate::model::background::State;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -182,6 +182,40 @@ fn confirm_removal(gui: &Gui) {
             done.rescan();
             done.select("");
         }
+    });
+}
+
+/// 先在背景算出會怎麼接：不能接的說原因，能接的開確認對話框
+pub fn restack(gui: &Gui) {
+    let path = match selected_directory(gui) {
+        Ok(path) => path,
+        Err(problem) => return gui.say(&problem.to_string()),
+    };
+    let target = path.clone();
+    let work = move |context: &Context| restack::preview(context, &target);
+    gui.spawn(tr("Checking worktree…"), work, move |done, outcome| {
+        let Some(shown) = done.window.upgrade() else {
+            return;
+        };
+        match outcome {
+            Ok(found) => {
+                if let Some(reason) = &found.blocked {
+                    return done.say(reason);
+                }
+                let body = found.lines().join("\n");
+                let texts = [tr("Restack"), &body, found.warning().unwrap_or_default(), tr("Restack")];
+                ask_confirm(done, &shown, texts, Confirm::Restack(path));
+            }
+            Err(problem) => done.say(&problem.to_string()),
+        }
+    });
+}
+
+pub fn run_restack(gui: &Gui, path: PathBuf) {
+    let work = move |context: &Context| restack::run(context, &path);
+    gui.spawn(tr("Restacking…"), work, |done, outcome| {
+        done.rescan();
+        done.say(&outcome.unwrap_or_else(|problem| problem.to_string()));
     });
 }
 

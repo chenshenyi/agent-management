@@ -8,6 +8,7 @@ pub mod discard;
 pub mod marks;
 pub mod prepare;
 pub mod repository;
+pub mod restack;
 
 use std::collections::BTreeSet;
 use std::fs;

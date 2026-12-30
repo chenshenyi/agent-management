@@ -50,7 +50,7 @@ fn parse(raw: &str) -> Vec<(Kind, String)> {
 
 /// 要找回的檔案的位置被快照看不到的東西占著（被忽略的檔案，例：後來才加進 `.gitignore` 的 `.env`）。
 /// git 會直接蓋掉，所以自己先擋
-fn occupied(top: &Path, path: &str) -> bool {
+pub(crate) fn occupied(top: &Path, path: &str) -> bool {
     let file = Path::new(path);
     file.ancestors().filter(|part| !part.as_os_str().is_empty()).any(|part| {
         let found = fs::symlink_metadata(top.join(part));

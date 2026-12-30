@@ -49,7 +49,7 @@ extension 的結構另見 [extensions.md](extensions.md)；MR review 與模擬�
 ## git 沒接到的指令
 
 已接：`worktree add｜list｜remove`、`status`、`diff`（含跟父分支的三點比較）、`add`、`restore --staged`、`rm --cached`、`commit`、`commit --amend`、`log`（含單一檔案）、`blame`、`show`、`check-ignore`、
-`fetch`、`pull`（含 `rebase --continue｜--abort`）、`switch`、`branch`（建立、刪除、改名）、`merge`、`merge-tree --write-tree`（合併前先看衝突）、`stash`、`reset --soft`、`revert`、
+`fetch`、`pull`（含 `rebase --continue｜--abort`）、`switch`、`branch`（建立、刪除、改名）、`merge`、`rebase --onto`（子分支跟上父分支）、`merge-tree --write-tree`（合併、rebase 前先看衝突）、`stash`、`reset --soft`、`revert`、
 `rev-parse`、`for-each-ref`（含跟上游的差距）、`show-ref`、`branch --show-current`、`write-tree`、`commit-tree`、`update-ref`。
 
 每個新操作照規定同時有視窗與命令。
@@ -57,7 +57,6 @@ extension 的結構另見 [extensions.md](extensions.md)；MR review 與模擬�
 | 順位 | 指令 | 功能 | 呈現 | 風險 |
 |---|---|---|---|---|
 | 1 | `merge-tree --write-tree` 每個 worktree 都算 | 不用打開就知道哪個 worktree 併回去會衝突 | 側欄標記 | 大 repo 要背景跑、要決定何時重算 |
-| 2 | `rebase <父分支>` | 子 worktree 接到父分支最新的位置 | worktree 頁按鈕，先預覽 | 改寫歷史；agent 執行中要擋 |
 | 3 | `apply --cached` | 只暫存部分區塊 | diff 畫面每塊一個按鈕 | — |
 | 3 | `worktree prune｜repair｜lock｜move` | 清掉失效的、搬移 | repo 右鍵 | — |
 | 4 | `cherry-pick`、`reset --hard`、`tag` | 改寫與標記 | 歷史列右鍵 | `reset --hard` 先存快照 |

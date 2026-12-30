@@ -3,6 +3,7 @@
 mod blame;
 mod compare;
 mod local;
+mod restack;
 
 use std::path::PathBuf;
 use std::slice;
@@ -158,6 +159,15 @@ pub enum Git {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
+    /// Rebase the current branch onto the latest commit of its parent (the parent worktree's branch, or the default branch).
+    /// Refused when there are uncommitted changes, an agent is working there, or it would conflict
+    Restack {
+        /// Only show what would happen
+        #[arg(long)]
+        check: bool,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     /// Message and changes of a commit; `--file` shows only one of its files
     Show {
         hash: String,
@@ -304,6 +314,7 @@ pub fn run(context: &Context, output: Output, action: Git) -> Outcome {
         Git::Compare { with, file, dir } => {
             compare::run(context, output, &target(dir)?, with.as_deref(), file.as_deref())?;
         }
+        Git::Restack { check, dir } => restack::run(context, output, &target(dir)?, check)?,
         Git::Remote { open, dir } => {
             let url = inspect::remote(&target(dir)?)?;
             if open {

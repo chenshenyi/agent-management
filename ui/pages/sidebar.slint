@@ -73,7 +73,7 @@ export component Sidebar inherits Rectangle {
     row-menu := PopupMenu {
         x: 0px;
         y: 0px;
-        entries: TreeMenu.of(root.asked-row, Inspector.folder-app, Features.worktree-clean);
+        entries: TreeMenu.of(root.asked-row, Inspector.folder-app, Features.worktree-clean, Features.git);
         chosen(id) => { root.row-action(root.asked-row.key, id); }
     }
     agent-menu := PopupMenu {

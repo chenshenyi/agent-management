@@ -306,6 +306,7 @@ fn row_action(gui: &Gui, key: &str, name: &str) {
         "new-worktree" => window.invoke_new_worktree(),
         "note" | "clear-note" | "note-unread" | "status" => marks_menu::row_action(gui, &window, key, name),
         "remove-worktree" => window.invoke_remove_worktree(),
+        "restack" => dialogs::worktree::restack(gui),
         "clean-worktrees" => {
             dialogs::clean::start(gui, &window, key.strip_prefix(DIRECTORY_PREFIX).map(PathBuf::from));
         }

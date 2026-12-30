@@ -54,7 +54,7 @@ pub(super) fn run(
         })
         .collect();
     let value = json!({ "base": against.name, "branch": against.branch, "commit": found.change, "files": files,
-                        "added": added, "removed": removed, "uncommitted": uncommitted, "conflicts": found.conflicts });
+                        "added": added, "removed": removed, "uncommitted": uncommitted, "conflicts": found.conflicts, "behind": found.behind });
     let total = trn!(
         count = found.files.len(),
         "Compared with {base}: {count} file, +{added} −{removed}"
@@ -64,6 +64,7 @@ pub(super) fn run(
         removed
     );
     let mut lines = vec![total];
+    lines.extend(Some(compare::lag(found.behind)).filter(|one| !one.is_empty()));
     lines.extend(found.files.iter().map(|one| {
         let counts = one.counts.map_or_else(String::new, |(more, less)| format!("  +{more} −{less}"));
         format!("{}  {}{counts}", one.file.status.letter(), one.file.path)

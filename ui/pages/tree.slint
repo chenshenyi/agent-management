@@ -21,7 +21,7 @@ export global TreeDrag {
 
 // 卡片的右鍵選單：常用的在前，備註與狀態一組，清理與移除在最後
 export global TreeMenu {
-    public pure function of(entry: Row, folder-app: string, clean: bool) -> [MenuEntry] {
+    public pure function of(entry: Row, folder-app: string, clean: bool, git: bool) -> [MenuEntry] {
         return [
             { id: "new-worktree", title: @tr("New worktree…"), icon: "worktree", hidden: entry.kind != "repository" && entry.kind != "worktree" },
             { id: "open-folder", title: @tr("Open folder in {}", folder-app), icon: "folder-open", hidden: entry.key == "others" },
@@ -32,6 +32,7 @@ export global TreeMenu {
             { id: "note-unread", title: @tr("Mark the note as unread"), icon: "eye", hidden: entry.note == "" || entry.unread },
             { id: "clear-note", title: @tr("Clear the note"), icon: "close", hidden: entry.note == "" },
             { separator: true },
+            { id: "restack", title: @tr("Restack onto the parent branch…"), icon: "refresh", hidden: !git || entry.kind != "worktree" },
             { id: "clean-worktrees", title: @tr("Clean up worktrees…"), icon: "broom", hidden: !clean || entry.kind != "repository" },
             { id: "remove-root", title: @tr("Remove from the list"), icon: "minus", hidden: !entry.is-root },
             { id: "remove-worktree", title: @tr("Remove worktree…"), icon: "trash", danger: true, hidden: entry.kind != "worktree" },
