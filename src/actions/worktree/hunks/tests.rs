@@ -72,7 +72,7 @@ fn changed(text: &str, block: usize, with: &str) -> String {
     let at = lines.iter().enumerate().filter(|(_, line)| **line == "value = 1").nth(block).unwrap().0;
     let mut lines: Vec<String> = lines.iter().map(|line| (*line).to_owned()).collect();
     lines[at] = with.to_owned();
-    lines.join("\n") + "\n"
+    format!("{}\n", lines.join("\n"))
 }
 
 #[test]

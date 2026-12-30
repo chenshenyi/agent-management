@@ -40,9 +40,9 @@ pub fn apply(target: &Target, path: &str, staged: bool, numbers: &[usize], seen:
         let paths = [path.to_owned()];
         return if staged { inspect::unstage(target, &paths) } else { inspect::stage(target, &paths) };
     }
-    let patch = hunks::patch(&file, &picked, staged)
+    let cut = hunks::patch(&file, &picked, staged)
         .ok_or_else(|| Problem::Refused(trf!("{path} cannot be staged one hunk at a time", path)))?;
-    hunks::apply(top, &patch, staged)
+    hunks::apply(top, &cut, staged)
 }
 
 #[cfg(test)]

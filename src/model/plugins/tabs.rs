@@ -37,7 +37,7 @@ const GIT: Plugin = plugin(
         "src/actions/remote/mod.rs",
         "src/actions/worktree/compare.rs",
         "src/actions/worktree/discard.rs",
-        "src/actions/worktree/hunks.rs",
+        "src/actions/worktree/hunks/mod.rs",
         "src/actions/worktree/repository.rs",
         "src/actions/worktree/restack/mod.rs",
         "src/cli/work/git/compare.rs",
