@@ -213,3 +213,7 @@ debug = "line-tables-only"
 [profile.dev.package.am-ui]
 opt-level = 0
 debug = false
+
+# 移除符號表：執行檔少約三成；代價是當機紀錄與取樣分析看不到函式名稱（要看時暫時關掉再建置）
+[profile.release]
+strip = true
