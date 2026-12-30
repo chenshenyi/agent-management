@@ -119,8 +119,8 @@ impl Queue {
     }
 
     fn details(&self, one: &Entry, now: Timestamp) -> Vec<TabRow> {
-        // 單行的跟標題一樣；快速指令與驗收卡片的標題是名稱，指令另外列
-        let titled = !matches!(one.origin, Origin::Quick(_) | Origin::Card(_)) && one.command.lines().count() <= 1;
+        // 標題就是整個指令時不重複；標題是誰排的（或只有第一行）時，指令列在最前面
+        let titled = self.name(one) == one.command;
         let mut found: Vec<TabRow> =
             one.command.lines().filter(|_| !titled).map(|text| TabRow::note(text.to_owned())).collect();
         found.push(TabRow::note(one.directory.display().to_string()));
@@ -131,11 +131,14 @@ impl Queue {
         found
     }
 
+    /// 標題是誰排的：同時有好幾個 session 在排時，看指令分不出是哪一個的。
+    /// 自己排的、排它的 session 已經刪掉的才用指令
     fn name(&self, one: &Entry) -> String {
         let named = match &one.origin {
             Origin::Quick(id) => quick::get(&self.context, id).ok().map(|quick| quick.definition.name),
             Origin::Card(id) => approval::get(&self.context, id).ok().map(|item| item.content.title),
-            Origin::Session(_) | Origin::Person => None,
+            Origin::Session(id) => self.context.store.get(id).ok().flatten().map(|session| session.title),
+            Origin::Person => None,
         };
         named.unwrap_or_else(|| one.command.lines().next().unwrap_or_default().to_owned())
     }
@@ -201,7 +204,7 @@ mod tests {
     use am_plugin::{Method, Plugin as _, Query, Response};
 
     use super::Queue;
-    use crate::actions::Context;
+    use crate::actions::{Context, session};
     use crate::model::background::{End, State};
     use crate::model::heavy::{Board, Entry, Origin, Rules};
 
@@ -271,6 +274,29 @@ mod tests {
         let paused = queue.list(&board, at(0));
         assert_eq!(ids(&paused), [button("resume", false), button("clear", true)]);
         assert_eq!(paused.lines, ["Paused · 0 running, 0 waiting"]);
+    }
+
+    #[test]
+    fn a_row_is_named_after_its_session_and_the_command_is_inside() {
+        let root = tempfile::tempdir().unwrap();
+        let context = Context::at(root.path());
+        let session = session::create(&context, root.path(), "Fix the build", "go").unwrap();
+        let mut queue = Queue::new(context);
+        let from = |code, id: &str| Entry {
+            command: format!("make {code}"),
+            origin: Origin::Session(id.to_owned()),
+            ..entry(code, State::Waiting, None, None)
+        };
+        let board =
+            Board { rules: Rules::default(), entries: vec![from("here", &session.id), from("gone", "deleted")] };
+        let texts = |tab: &Queue| tab.list(&board, at(0)).rows.into_iter().map(|one| one.text).collect::<Vec<_>>();
+        assert_eq!(texts(&queue), ["Fix the build", "make gone"]);
+
+        queue.expanded.extend(["here".to_owned(), "gone".to_owned()]);
+        let shown = texts(&queue);
+        assert_eq!(shown[..3], ["Fix the build", "make here", "/repo"]);
+        // 標題已經是指令的不再列一次
+        assert_eq!(shown.iter().filter(|text| *text == "make gone").count(), 1);
     }
 
     #[test]
