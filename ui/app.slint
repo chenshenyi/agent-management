@@ -169,7 +169,7 @@ export component AppWindow inherits Window {
     TitleBar {
         kind: root.looking;
         name: root.looking == "terminal" ? Terminal.title
-            : root.looking == "web" ? (Web.title != "" ? Web.title : @tr("New web page"))
+            : root.looking == "web" ? (Web.title != "" ? Web.title : @tr("New page"))
             : root.looking == "session" ? root.detail.title
             : root.place.name;
         about: root.looking == "session" ? root.detail.place
