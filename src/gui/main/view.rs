@@ -381,7 +381,8 @@ pub fn apply(
     replies: &reply::State,
     languages: &Arc<Languages>,
 ) {
-    let rows = cards::build(&frame.lines, &frame.workspace, &frame.selected, chips);
+    let mut rows = cards::build(&frame.lines, &frame.workspace, &frame.selected, chips);
+    cards::keep_agents(&window.get_rows(), &mut rows);
     sync(&window.get_rows(), rows, cards::same, |new| window.set_rows(new));
     window.set_selected(frame.selected.as_str().into());
     // `waiting` 這時已經拿走了，區塊在背景就算好

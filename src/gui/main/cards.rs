@@ -3,10 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use slint::{Model as _, ModelRc, SharedString};
+use slint::{Model as _, ModelRc, SharedString, VecModel};
 
 use super::view::Frame;
-use super::view::list;
+use super::view::{list, sync};
 use crate::gui::addons::ChipText;
 use crate::gui::ui::{AgentRow, AppWindow, CardChip, Row, RowKind};
 use crate::model::panel::Display;
@@ -257,10 +257,24 @@ fn end_code(end: usize) -> i32 {
     if end == arrange::NO_END { 99 } else { i32::try_from(end).unwrap_or(99) }
 }
 
-/// 兩列內容一樣嗎：卡片裡的 agent 是另一個 model，不能直接用 `==`（只比指標）
+/// 兩列內容一樣嗎：卡片裡的 agent 與標籤是另外的 model，不能直接用 `==`（只比指標）
 pub fn same(old: &Row, new: &Row) -> bool {
-    let bare = |row: &Row| Row { agents: ModelRc::default(), ..row.clone() };
-    old.agents.iter().eq(new.agents.iter()) && bare(old) == bare(new)
+    let bare = |row: &Row| Row { agents: ModelRc::default(), chips: ModelRc::default(), ..row.clone() };
+    let nested = old.agents.iter().eq(new.agents.iter()) && old.chips.iter().eq(new.chips.iter());
+    nested && bare(old) == bare(new)
+}
+
+/// 同一張卡片沿用畫面上的 agent 清單，內容改在原本的上面：整份換掉的話裡面的元件會重建，
+/// 按著拖到一半的那一行就收不到放開
+pub fn keep_agents(shown: &ModelRc<Row>, rows: &mut [Row]) {
+    for (old, new) in shown.iter().zip(rows) {
+        if old.key != new.key || old.agents.as_any().downcast_ref::<VecModel<AgentRow>>().is_none() {
+            continue;
+        }
+        let agents = new.agents.iter().collect();
+        sync(&old.agents, agents, |one, other| one == other, |_| {});
+        new.agents = old.agents;
+    }
 }
 
 /// 選到的卡片（或它裡面的 agent）換了：馬上重算每張卡片的底色，不等整份資料算完

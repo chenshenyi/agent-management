@@ -57,6 +57,16 @@ impl Scene {
         });
     }
 
+    /// 側欄重讀一次，等結果放上畫面
+    fn reread(&self) {
+        let gui = &self.stage.gui;
+        gui.refresh();
+        self.stage.wait("the reread", |stage| {
+            stage.gui.show_frame();
+            !stage.gui.refreshing.get()
+        });
+    }
+
     fn tab(&self, name: &str) {
         self.stage.wait("the folder", |stage| stage.gui.inspector.borrow().directory().is_some());
         tab::select(&self.stage.gui, name);
@@ -172,7 +182,11 @@ fn sessions_and_web_pages_are_dragged_from_the_sidebar() {
         stage.gui.show_frame();
         ElementHandle::find_by_accessible_label(&stage.window, &label).next().is_some()
     });
-    scene.drag(scene.left("Pay page"), scene.middle());
+    // 拖到一半側欄重讀：按著的那一行要還在，放開才收得到
+    let from = scene.left("Pay page");
+    hold(&scene.stage.window, from, scene.middle());
+    scene.reread();
+    release(&scene.stage.window, scene.middle());
     assert!(scene.read(1)[0].contains(&format!("show {}", scene.id)));
     scene.drag(scene.left(&label), scene.middle());
     assert!(scene.read(2)[1].contains("example.com/page"));

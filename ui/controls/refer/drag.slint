@@ -70,10 +70,10 @@ export component ReferOverlay inherits Rectangle {
     private property <bool> over: ReferDrag.x >= root.area-x && ReferDrag.x < root.area-x + root.area-width
         && ReferDrag.y >= root.area-y && ReferDrag.y < root.area-y + root.area-height;
 
-    // 拖到一半列被換掉、收不到放開時：下一次按下就收掉
+    // 按著的那一列不在了、收不到放開時：之後的移動與按下會落到這裡，收掉拖曳
     if ReferDrag.active: TouchArea {
         pointer-event(event) => {
-            if (event.kind == PointerEventKind.down) {
+            if (event.kind == PointerEventKind.down || event.kind == PointerEventKind.move) {
                 ReferDrag.cancel();
             }
         }
@@ -89,7 +89,8 @@ export component ReferOverlay inherits Rectangle {
         background: Theme.accent.with-alpha(root.over ? 0.08 : 0.03);
         Rectangle {
             x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            // 放在上面：指標多半停在中央，旁邊的小標籤會蓋住字
+            y: 24px;
             width: min(said.preferred-width + 24px, parent.width - 16px);
             height: 32px;
             border-radius: self.height / 2;
