@@ -5,6 +5,7 @@ pub mod diagram;
 mod document;
 mod embedded;
 mod inline;
+mod list;
 
 use std::mem;
 use std::ops::Range;
@@ -12,12 +13,15 @@ use std::ops::Range;
 pub use document::{Part, document};
 pub use embedded::embedded;
 pub use inline::{FILE_LINK, decorate, escape, location};
+pub use list::{Column, Marker, Place};
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Block {
-    /// 段落或清單的 markdown 原文
+    /// 段落（或太深的清單）的 markdown 原文
     Text(String),
+    /// 清單裡的一塊
+    Listed(Place, Box<Self>),
     /// 第幾級與去掉標記的文字
     Heading(u8, String),
     /// 程式碼區塊標的語言（沒標是空的）與內容
@@ -42,9 +46,13 @@ struct Splitter {
     /// 還沒收成區塊的原文從哪裡開始
     pending: usize,
     open: Option<Open>,
+    /// 正在收的清單與它結束的位置
+    list: Option<(list::Listing, usize)>,
+    /// 這份原文是第幾層清單的內容
+    level: usize,
     /// 在引用或表格裡面：整塊已經收走，裡面的事件不看
     inside: usize,
-    /// 清單與段落的層數；回到 0 就是一塊結束
+    /// 段落與太深的清單的層數；回到 0 就是一塊結束
     depth: usize,
 }
 
@@ -91,6 +99,40 @@ impl Splitter {
         }
     }
 
+    /// 清單開始或正在收時的事件，收完就換成各塊；不是清單的事回傳 `false`
+    fn listing(&mut self, source: &str, event: &Event<'_>, range: &Range<usize>) -> bool {
+        if let Some((open, end)) = &mut self.list {
+            let end = *end;
+            if open.take(event, range.clone())
+                && let Some((finished, _)) = self.list.take()
+            {
+                self.blocks.extend(finished.blocks(source, self.level));
+                self.pending = end;
+            }
+            return true;
+        }
+        match event {
+            Event::Start(Tag::List(start)) if self.depth == 0 && self.level < list::DEEPEST => {
+                self.flush(source, range.start);
+                self.list = Some((list::Listing::new(*start), range.end));
+                true
+            }
+            Event::Start(_)
+            | Event::End(_)
+            | Event::Text(_)
+            | Event::Code(_)
+            | Event::InlineMath(_)
+            | Event::DisplayMath(_)
+            | Event::Html(_)
+            | Event::InlineHtml(_)
+            | Event::FootnoteReference(_)
+            | Event::SoftBreak
+            | Event::HardBreak
+            | Event::Rule
+            | Event::TaskListMarker(_) => false,
+        }
+    }
+
     fn take(&mut self, source: &str, event: Event<'_>, range: Range<usize>) {
         if self.inside > 0 {
             if matches!(event, Event::Start(Tag::BlockQuote(_) | Tag::Table(_))) {
@@ -102,6 +144,9 @@ impl Splitter {
         }
         if matches!(self.open, Some(Open::Table(_))) {
             return self.cell(source, &event, range);
+        }
+        if self.listing(source, &event, &range) {
+            return;
         }
         match event {
             Event::Start(Tag::BlockQuote(_)) => {
@@ -179,7 +224,11 @@ fn unquoted(source: &str) -> String {
 
 #[must_use]
 pub fn blocks(source: &str) -> Vec<Block> {
-    let mut splitter = Splitter::default();
+    blocks_at(source, 0)
+}
+
+fn blocks_at(source: &str, level: usize) -> Vec<Block> {
+    let mut splitter = Splitter { level, ..Splitter::default() };
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
     for (event, range) in Parser::new_ext(source, options).into_offset_iter() {
         splitter.take(source, event, range);
@@ -217,7 +266,20 @@ mod tests {
     #[test]
     fn code_inside_a_list_splits_the_list() {
         let source = "1. 一\n\n   ```\n   ls\n   ```\n2. 二\n   - 子項\n";
-        assert_eq!(blocks(source), [text("1. 一"), code("ls"), text("2. 二\n   - 子項")]);
+        let found = blocks(source);
+        let kinds: Vec<(&Block, bool)> = found
+            .iter()
+            .map(|block| match block {
+                Block::Listed(place, inner) => (inner.as_ref(), place.marker.is_some()),
+                other @ (Block::Text(_)
+                | Block::Heading(..)
+                | Block::Code(..)
+                | Block::Table(_)
+                | Block::Quote(_)
+                | Block::Rule) => (other, false),
+            })
+            .collect();
+        assert_eq!(kinds, [(&text("一"), true), (&code("ls"), false), (&text("二"), true), (&text("子項"), true)]);
     }
 
     #[test]

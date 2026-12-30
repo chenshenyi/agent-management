@@ -2,13 +2,14 @@
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
 import { Body, Heading, SelectableText } from "../../controls/field.slint";
+import { CheckMark } from "../../controls/check.slint";
 
 export struct MarkdownColumn {
     cells: [styled-text],
 }
 
 export struct MarkdownBlock {
-    // 0 段落與清單、1 標題、2 程式碼、3 引用、4 分隔線、5 表格、6 圖片、7 mermaid 圖
+    // 0 段落（清單的各項也是）、1 標題、2 程式碼、3 引用、4 分隔線、5 表格、6 圖片、7 mermaid 圖
     kind: int,
     // 標題的級數
     level: int,
@@ -22,6 +23,13 @@ export struct MarkdownBlock {
     columns: [MarkdownColumn],
     rows: int,
     image: image,
+    // 清單裡的：往內縮多少與符號欄多寬（內文字級的倍數；欄寬 0 是不在清單裡）
+    indent: float,
+    column: float,
+    // 項目第一塊的符號或編號
+    marker: string,
+    // 0 不是勾選框、1 沒勾、2 勾了
+    tick: int,
 }
 
 export global Reply {
@@ -74,6 +82,29 @@ component Table inherits Flickable {
                 }
             }
         }
+    }
+}
+
+// 清單的符號欄：靠右對齊內容，編號的個位才對得齊
+component Marker inherits Rectangle {
+    in property <MarkdownBlock> block;
+    width: (root.block.indent + root.block.column) * Theme.font-body;
+    if root.block.marker != "": Text {
+        x: 0px;
+        y: 0px;
+        width: parent.width - 0.45 * Theme.font-body;
+        text: root.block.marker;
+        color: Theme.secondary;
+        font-size: Theme.font-body;
+        horizontal-alignment: right;
+    }
+    if root.block.tick != 0: CheckMark {
+        x: parent.width - self.width - 0.45 * Theme.font-body;
+        y: 0px;
+        checked: root.block.tick == 2;
+        accessible-role: checkbox;
+        accessible-checkable: true;
+        accessible-checked: self.checked;
     }
 }
 
@@ -200,61 +231,70 @@ export component Markdown inherits VerticalLayout {
     open-link(link) => {
         Reply.open-link(link);
     }
-    spacing: 10px;
-    for block in root.blocks: VerticalLayout {
-        if block.kind == 0: Rich {
-            text: block.styled;
-            open-link(link) => {
-                root.open-link(link);
-            }
-        }
-        if block.kind == 1: Heading {
-            text: block.text;
-            color: Theme.heading;
-            font-size: block.level <= 1 ? Theme.font-title : block.level == 2 ? Theme.font-heading : Theme.font-body;
-        }
-        if block.kind == 2: CodeBox {
+    // 清單的項目之間比段落近、比行距遠；同一項裡的各塊更近
+    for block[index] in root.blocks: HorizontalLayout {
+        padding-top: index == 0 ? 0px
+            : block.column == 0 || root.blocks[index - 1].column == 0 ? 10px
+            : block.marker != "" || block.tick != 0 ? 7px : 4px;
+        if block.column > 0: Marker {
             block: block;
         }
-        if block.kind == 7: Diagram {
-            block: block;
-        }
-        if block.kind == 3: HorizontalLayout {
-            spacing: 10px;
-            Rectangle {
-                width: 3px;
-                background: Theme.quote-bar;
-            }
-            Rich {
+        VerticalLayout {
+            horizontal-stretch: 1;
+            if block.kind == 0: Rich {
                 text: block.styled;
-                tint: Theme.quote-text;
                 open-link(link) => {
                     root.open-link(link);
                 }
             }
-        }
-        if block.kind == 5: Table {
-            block: block;
-            open-link(link) => {
-                root.open-link(link);
+            if block.kind == 1: Heading {
+                text: block.text;
+                color: Theme.heading;
+                font-size: block.level <= 1 ? Theme.font-title : block.level == 2 ? Theme.font-heading : Theme.font-body;
             }
-        }
-        // 小圖照原本的大小，大的縮到放得下
-        if block.kind == 6: Rectangle {
-            property <length> shown: min(self.width, block.image.width * 1px);
-            height: self.shown * block.image.height / max(1, block.image.width);
-            Image {
-                x: 0px;
-                width: parent.shown;
-                height: parent.height;
-                source: block.image;
-                accessible-role: image;
-                accessible-label: block.text;
+            if block.kind == 2: CodeBox {
+                block: block;
             }
-        }
-        if block.kind == 4: Rectangle {
-            height: 1px;
-            background: Theme.separator;
+            if block.kind == 7: Diagram {
+                block: block;
+            }
+            if block.kind == 3: HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    width: 3px;
+                    background: Theme.quote-bar;
+                }
+                Rich {
+                    text: block.styled;
+                    tint: Theme.quote-text;
+                    open-link(link) => {
+                        root.open-link(link);
+                    }
+                }
+            }
+            if block.kind == 5: Table {
+                block: block;
+                open-link(link) => {
+                    root.open-link(link);
+                }
+            }
+            // 小圖照原本的大小，大的縮到放得下
+            if block.kind == 6: Rectangle {
+                property <length> shown: min(self.width, block.image.width * 1px);
+                height: self.shown * block.image.height / max(1, block.image.width);
+                Image {
+                    x: 0px;
+                    width: parent.shown;
+                    height: parent.height;
+                    source: block.image;
+                    accessible-role: image;
+                    accessible-label: block.text;
+                }
+            }
+            if block.kind == 4: Rectangle {
+                height: 1px;
+                background: Theme.separator;
+            }
         }
     }
 }

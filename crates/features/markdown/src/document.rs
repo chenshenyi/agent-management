@@ -279,6 +279,20 @@ fn linked(text: &str) -> String {
     replaced(text, changes)
 }
 
+/// 夾在字裡的圖換成連結
+fn finished(block: Block) -> Block {
+    match block {
+        Block::Text(text) => Block::Text(linked(&text)),
+        Block::Quote(text) => Block::Quote(linked(&text)),
+        Block::Table(rows) => {
+            Block::Table(rows.into_iter().map(|row| row.iter().map(|cell| linked(cell)).collect()).collect())
+        }
+        Block::Heading(level, text) => Block::Heading(level, text.trim().to_owned()),
+        Block::Listed(place, inner) => Block::Listed(place, Box::new(finished(*inner))),
+        other @ (Block::Code(..) | Block::Rule) => other,
+    }
+}
+
 #[must_use]
 pub fn document(source: &str) -> Vec<Part> {
     let mut parts = Vec::new();
@@ -288,18 +302,11 @@ pub fn document(source: &str) -> Vec<Part> {
         parts.push(Part::Block(Block::Code(front.language.to_owned(), front.fields.trim_end().to_owned())));
     }
     for block in blocks(&plain(front.body)) {
-        match block {
-            Block::Text(text) => match pictures(&text) {
-                Some(found) => parts.extend(found),
-                None => parts.push(Part::Block(Block::Text(linked(&text)))),
-            },
-            Block::Quote(text) => parts.push(Part::Block(Block::Quote(linked(&text)))),
-            Block::Table(rows) => {
-                let rows = rows.into_iter().map(|row| row.iter().map(|cell| linked(cell)).collect());
-                parts.push(Part::Block(Block::Table(rows.collect())));
-            }
-            Block::Heading(level, text) => parts.push(Part::Block(Block::Heading(level, text.trim().to_owned()))),
-            other @ (Block::Code(..) | Block::Rule) => parts.push(Part::Block(other)),
+        // 清單外自己一段的圖才單獨排
+        let found = if let Block::Text(text) = &block { pictures(text) } else { None };
+        match found {
+            Some(found) => parts.extend(found),
+            None => parts.push(Part::Block(finished(block))),
         }
     }
     parts
@@ -308,7 +315,7 @@ pub fn document(source: &str) -> Vec<Part> {
 #[cfg(test)]
 mod tests {
     use super::{Part, document};
-    use crate::Block;
+    use crate::{Block, Column, Marker, Place};
 
     fn text(source: &str) -> Part {
         Part::Block(Block::Text(source.to_owned()))
@@ -348,7 +355,11 @@ mod tests {
     fn front_matter_and_tick_boxes_are_readable() {
         let found = document("---\nname: x\n---\n# T\n\n- [ ] a\n- [x] b\n");
         assert_eq!(found[0], Part::Block(Block::Code("yaml".to_owned(), "name: x".to_owned())));
-        assert_eq!(found[1..], [heading(1, "T"), text("- ☐ a\n- ☑ b")]);
+        let task = |done, value: &str| {
+            let place = Place { outer: Vec::new(), column: Column::Task, marker: Some(Marker::Task(done)) };
+            Part::Block(Block::Listed(place, Box::new(Block::Text(value.to_owned()))))
+        };
+        assert_eq!(found[1..], [heading(1, "T"), task(false, "a"), task(true, "b")]);
         let toml = document("+++\na = 1\n+++\nx\n");
         assert_eq!(toml, [Part::Block(Block::Code("toml".to_owned(), "a = 1".to_owned())), text("x")]);
         // 只是一條分隔線

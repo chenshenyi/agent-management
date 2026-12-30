@@ -15,7 +15,7 @@ use crate::gui::main::view::{list, sync};
 use crate::gui::ui::{AppWindow, MarkdownBlock, MarkdownColumn, Reply};
 use crate::gui::{Gui, inspector};
 use am_core::paths;
-use am_markdown::{Block, FILE_LINK};
+use am_markdown::{Block, Column, FILE_LINK, Marker, Place};
 
 /// 排版中的一份 markdown：指到的檔案都要在 `directory` 裡（回覆是 session 的資料夾）
 #[derive(Debug, Default)]
@@ -123,6 +123,7 @@ impl Links {
             Block::Text(source) => MarkdownBlock { styled: self.styled(&source), ..kind(0) },
             Block::Heading(level, text) => MarkdownBlock { level: level.into(), text: text.into(), ..kind(1) },
             Block::Code(language, text) => self.code(&language, &text),
+            Block::Listed(place, inner) => listed(self.block(*inner), &place),
             Block::Quote(source) => MarkdownBlock { styled: self.styled(&source), ..kind(3) },
             Block::Rule => kind(4),
             Block::Table(rows) => {
@@ -132,6 +133,27 @@ impl Links {
             }
         }
     }
+}
+
+/// 符號欄的寬度，單位是內文字級
+fn width(column: Column) -> f32 {
+    match column {
+        Column::Bullet => 1.4,
+        Column::Task => 1.7,
+        Column::Number(digits) => 0.62f32.mul_add(digits.into(), 0.9),
+    }
+}
+
+/// 清單裡的一塊：往內縮多少、符號欄多寬、畫什麼符號
+fn listed(block: MarkdownBlock, place: &Place) -> MarkdownBlock {
+    let (marker, tick) = match place.marker {
+        Some(Marker::Bullet) => (if place.outer.len().is_multiple_of(2) { "•" } else { "◦" }.to_owned(), 0),
+        Some(Marker::Number(number)) => (format!("{number}."), 0),
+        Some(Marker::Task(done)) => (String::new(), if done { 2 } else { 1 }),
+        None => (String::new(), 0),
+    };
+    let indent = place.outer.iter().copied().map(width).sum();
+    MarkdownBlock { indent, column: width(place.column), marker: marker.into(), tick, ..block }
 }
 
 /// 不在對話頁上的一段文字（旁問的答案）；裡面的檔案不做成連結，連結的編號是對話頁的
