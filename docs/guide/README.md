@@ -5,7 +5,7 @@
 | 畫面區域 | 有什麼 | 看哪一頁 |
 |---|---|---|
 | 螢幕頂端的選單列 | App、File、Edit、View、Session、Window、Help | [下面](#選單列) |
-| 標題列 | 收合左右側欄；依選到的東西出現的動作：開啟 session、開啟[終端機](open/terminal.md)（單純的 shell，不是 session）、新增 worktree；選到 session 時是停止（執行中才有）、在終端機查看，「⋯」裡有重新命名、不通知、分支、存成 Markdown 與移除 | [workspaces](workspaces.md)、[sessions](sessions.md) |
+| 標題列 | 收合左右側欄；左邊寫現在看的是什麼（session 的標題與所在的 repo、資料夾與分支、網頁、終端機）；右邊是依它出現的動作：新增網頁、session、[終端機](open/terminal.md)（單純的 shell，不是 session）、worktree；選到 session 時是停止（執行中才有）、在終端機查看，「⋯」裡有重新命名、不通知、分支、存成 Markdown 與移除。窄時按鈕只留圖示 | [workspaces](workspaces.md)、[sessions](sessions.md) |
 | 左側欄 | Workspaces：匯入的資料夾、repo、worktree、session，以及開著的網頁與終端機；搜尋框旁邊是篩選與跳轉、搜尋的放大鏡；左下角是「設定」、「Extensions」與「快捷鍵」 | [workspaces](workspaces.md) |
 | 左側欄上方的「待處理」 | 所有資料夾裡等你處理的事，與系統通知 | [attention](attention.md) |
 | 中間區 | 資料夾、repo、worktree 頁（在跑的、worktree、等你處理的、歷史 session）；session 頁的一問一答、背景任務、context 用量、目標、旁問與輸入框 | [sessions](sessions.md) |
@@ -17,8 +17,8 @@
 | 右側欄 | 核可、驗收、排入實機驗收 | [approvals](approvals.md) |
 | （agent 執行的命令） | session 之間派工、回報、等待 | [together](together.md) |
 | 右側欄的「裝置」（iOS、Android 專案） | 每個 worktree 的模擬器：開機、安裝、截圖、叫出視窗 | [workspaces](workspaces.md#模擬器) |
-| 標題列的地球按鈕、右側欄「書籤」 | 開一個網頁（列在左側欄）、每個資料夾的書籤、匯入 Safari 的 cookie | [web](open/web.md) |
-| 標題列的 terminal、左側欄的終端機列 | 在 App 裡跑指令 | [terminal](open/terminal.md) |
+| 標題列的「新增網頁」、右側欄「書籤」 | 開一個網頁（列在左側欄）、每個資料夾的書籤、匯入 Safari 的 cookie | [web](open/web.md) |
+| 標題列的「新增終端機」、左側欄的終端機列 | 在 App 裡跑指令 | [terminal](open/terminal.md) |
 | 底部狀態列 | 左邊是額度，右邊是市集 extension 的（不休眠、CPU） | [usage](usage.md) |
 | 設定 | 全域與各資料夾的設定、信任、版本與檔案位置 | [settings](settings.md) |
 | 設定的 Claude Code | 版本與登入、Claude Code 的 plugin 與技能、MCP 伺服器 | [claude-code](claude-code.md) |

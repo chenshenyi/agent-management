@@ -89,9 +89,10 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 右側欄「搜尋」 | `search <字> [--dir] [--regex] [--case-sensitive] [--include] [--exclude]` | `{files: [{path, matches: [{line, before, found, after}]}], truncated}` |
 | 取代 | `search <字> --replace <換成> [--file 檔案] [--first] [--apply]`（沒帶 --apply 只預覽；帶 `--regex` 時 `<換成>` 可以用 `$1`、`$0`、`\u$1` 等，寫法同 VS Code，在 shell 裡要用單引號） | `{files: [{path, count}], skipped, total, applied}` |
 | 右側欄「Git」 | `git status [--dir]` | `{branch, changes: [{path, original, staged, unstaged}]}` |
-| diff | `git diff <檔案> [--staged] [--dir]` | `[{old, new, kind, text}]` |
+| diff | `git diff <檔案> [--staged] [--dir]` | `[{old, new, kind, text, hunk}]`（`hunk` 是第幾段改動，從 1 起；段落之前的說明是 null） |
 | Git 分頁的「在網頁上開 remote」按鈕 | `git remote [--open] [--dir]` | `{url}`（`origin`，沒有就第一個 remote；沒有 remote 是錯誤） |
 | 暫存／取消暫存 | `git stage [檔案…]`、`git unstage [檔案…]`（沒給是全部） | |
+| diff 每一段改動標頭右邊的「暫存這一段」「取消暫存這一段」 | `git stage <檔案> --hunk <第幾段>`、`git unstage <檔案> --hunk <第幾段>`（`--hunk` 可以重複；只能給一個檔案） | |
 | Commit；「修改最後一個 commit…」（`--amend`，沒給 `-m` 沿用訊息）、「收回最後一個 commit…」 | `git commit -m <訊息> [--amend] [--dir]`、`git undo [--dir]` | `{output}`；`undo`：`{message}`（收回的訊息） |
 | 「捨棄改動…」 | `git discard <檔案或資料夾>…｜--all [--yes] [--dir]`（沒帶 `--yes` 只列出來，結束碼 3） | `[{path, status}]`；帶 `--yes`：`{message}` |
 | 「Fetch」 | `git fetch [--dir]` | `{message}` |

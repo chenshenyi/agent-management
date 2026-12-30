@@ -105,11 +105,16 @@ pub fn render(gui: &Gui) {
         }
         let content = &state.view;
         let shown = am_diff::visible(&content.lines, &content.collapsed);
-        let wrapped = if inspector.get_wrap_lines() {
+        let mut wrapped = if inspector.get_wrap_lines() {
             am_diff::wrap(&shown, content.columns)
         } else {
             shown.iter().map(|&line| line.clone()).collect()
         };
+        let mut colors = row_colors(content, &shown, &wrapped);
+        let diff = matches!(state.viewing, Some(Source::Diff { .. }));
+        if diff {
+            hunks::shorten(&mut wrapped, &mut colors, content.columns);
+        }
         let columns = wrapped.iter().map(|one| one.text.chars().count()).max().unwrap_or_default();
         inspector.set_view_columns(i32::try_from(columns).unwrap_or(i32::MAX));
         let files = content.lines.iter().filter(|one| one.kind == Kind::File).count();
@@ -118,10 +123,9 @@ pub fn render(gui: &Gui) {
         let wanted = usize::try_from(content.target).ok().filter(|&number| number > 0);
         let at = wanted.and_then(|number| wrapped.iter().position(|one| one.new == Some(number)));
         // 有檔案標頭時每個檔案是一張卡片：標頭是上緣、最後一行是下緣，檔案之間插一段空隙
-        let colors = row_colors(content, &shown, &wrapped);
         let (mut rows, highlight) = cards(&wrapped, &colors, &palette, &content.collapsed, files > 0, at);
         content.blame.dress(&mut rows);
-        if matches!(state.viewing, Some(Source::Diff { .. })) {
+        if diff {
             hunks::number(&mut rows);
         }
         let (viewing, target) = (state.viewing.as_ref(), state.target.as_ref());

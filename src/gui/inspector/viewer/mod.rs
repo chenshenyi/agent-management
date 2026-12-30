@@ -376,7 +376,9 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             mem::replace(&mut state.view.columns, columns) != columns
         };
         let wrapping = resized.window.upgrade().is_some_and(|shown| shown.global::<Inspector<'_>>().get_wrap_lines());
-        if changed && wrapping {
+        // diff 的段落標頭照寬度截斷（讓出暫存鈕），不折行時也要重排
+        let diff = matches!(resized.inspector.borrow().viewing, Some(Source::Diff { .. }));
+        if changed && (wrapping || diff) {
             let later = Rc::clone(&resized);
             settling.start(TimerMode::SingleShot, RESIZE_SETTLE, move || render(&later));
         }

@@ -5,11 +5,39 @@ use std::rc::Rc;
 use slint::ComponentHandle as _;
 
 use super::super::super::Gui;
+use super::super::super::highlight::Spans;
 use super::super::super::ui::{AppWindow, Hunks, ViewRow};
 use super::super::refresh;
 use super::{Source, reload};
 use crate::actions::worktree::hunks;
 use am_core::locale::tr;
+use am_diff::{Kind, Line};
+
+/// 暫存鈕佔掉的欄數
+const BUTTON_COLUMNS: usize = 22;
+
+/// 段落標頭留在一列、讓出右邊給暫存鈕：太長就以「…」結尾，折到下一列的部分拿掉
+pub(super) fn shorten(lines: &mut Vec<Line>, colors: &mut Vec<Spans>, columns: usize) {
+    let room = columns.saturating_sub(BUTTON_COLUMNS).max(BUTTON_COLUMNS);
+    let mut index = 0;
+    while let Some(line) = lines.get_mut(index) {
+        index = index.saturating_add(1);
+        if line.kind != Kind::Note || !line.text.starts_with("@@ ") {
+            continue;
+        }
+        let mut cut = line.text.chars().count() > room;
+        while lines.get(index).is_some_and(|next| next.kind == Kind::Note && !next.text.starts_with("@@ ")) {
+            lines.remove(index);
+            if index < colors.len() {
+                colors.remove(index);
+            }
+            cut = true;
+        }
+        if cut && let Some(header) = index.checked_sub(1).and_then(|header| lines.get_mut(header)) {
+            header.text = header.text.chars().take(room.saturating_sub(1)).chain(['…']).collect();
+        }
+    }
+}
 
 /// 打開別的內容時：只有工作目錄的 diff 有暫存鈕
 pub(super) fn opened(gui: &Gui, source: &Source) {
@@ -54,4 +82,28 @@ pub(super) fn bind(window: &AppWindow, gui: &Rc<Gui>) {
             apply(&gui, number);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Kind, Line, shorten};
+
+    fn line(kind: Kind, text: &str) -> Line {
+        Line { kind, text: text.to_owned(), old: None, new: None }
+    }
+
+    #[test]
+    fn long_headers_stay_on_one_row() {
+        let mut lines = vec![
+            line(Kind::Note, "@@ -2,7 +2,7 @@ export const "),
+            line(Kind::Note, "item1 = 1;"),
+            line(Kind::Context, "export const item2 = 2;"),
+            line(Kind::Note, "@@ -27 +27 @@"),
+        ];
+        let mut colors = vec![Vec::new(); lines.len()];
+        shorten(&mut lines, &mut colors, 46);
+        let texts: Vec<&str> = lines.iter().map(|one| one.text.as_str()).collect();
+        assert_eq!(texts, ["@@ -2,7 +2,7 @@ export …", "export const item2 = 2;", "@@ -27 +27 @@"]);
+        assert_eq!(colors.len(), lines.len());
+    }
 }
