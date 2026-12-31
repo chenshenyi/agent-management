@@ -10,16 +10,20 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 視窗 | 命令 | `--json` 輸出 |
 |---|---|---|
 | 加入資料夾／移除 | `root add <路徑>`、`root rm <路徑>`、`root list` | `list`：路徑陣列 |
-| 右側欄「GitHub」「GitLab」分頁（目前分支的 MR、要處理的 MR、其他開啟中的 MR 與 issue）；點 MR 在「改動」分頁打開（沒有 MR review 這個 extension 時，與 issue 一樣用瀏覽器） | `github board [--dir] [--open <#12>]`、`gitlab board [--dir] [--open <!12>]` | `{branch, current, pending, requests, issues, problems}`；`pending` 是要處理的，每一筆有 `reasons`（`review-requested`、`changes-requested`、`checks-failed`、`unread`、`waiting-for-review`）；`current` 是 `{request, open, facts, closes, failed: [{name, url, job}], comments: [{url, author, path, line, removed, body}]}`｜null |
+| 右側欄「MR」分頁（目前分支的 MR、要處理的 MR、其他開啟中的 MR）；點 MR 在「改動」分頁打開（沒有 MR review 這個 extension 時用瀏覽器）。`mr` 自己看 repo 在哪一家；`github`、`gitlab` 是指定哪一家的同一組命令 | `mr board [--dir] [--open <號碼>]`、`github board …`、`gitlab board …` | `{branch, current, pending, requests, problems}`；`pending` 是要處理的，每一筆有 `reasons`（`review-requested`、`changes-requested`、`checks-failed`、`unread`、`waiting-for-review`）；`current` 是 `{request, open, facts, closes, failed: [{name, url, job}], comments: [{url, author, path, line, removed, body}]}`｜null |
 | 在「改動」分頁打開一個 MR、換到最新的那一版、列出打開著的、關掉（意見留著） | `review open <號碼或網址> [--dir]`、`review list [--dir]`、`review close <號碼> [--dir]` | `open`、`list` 每一筆：`{mr, title, author, state, url, branch, base, mine, head, start}`；`mr` 是完整的名稱 `github.com/<owner>/<repo>#<號碼>`、`<主機>/<群組>/<repo>!<號碼>` |
 | MR 的檔案列（勾「看過了」）與別人的留言、在網頁上開 | `review show <號碼> [--web] [--dir]`、`review viewed <號碼> <檔案或資料夾> [--undo] [--dir]` | `show`：同上再加 `files: [{path, original, status, viewed}]` 與 `comments` |
 | 「改動」分頁送出 review 的「只留言」「核准 MR」「要求修改」：還沒送的意見、結論與總評做成一張核可卡片 | `review submit <號碼> [--verdict comment｜approve｜request-changes] [--body｜--body-file <檔案｜->] [--dir]` | `{id, message}`；`id` 是卡片的代號 |
 | 整串留言裡的「編輯」：改自己的一則，放進核可 | `review edit-comment <號碼> <留言> --body <文字>｜--body-file <檔案｜-> [--dir]`；留言的代號在 `review show --json` 的 `comments[].notes[].id` | `{id, message}` |
-| 要處理的 MR 右鍵「在網站上標成已讀」 | `github read <#12> [--dir]`、`gitlab read <!12> [--dir]` | |
-| 目前分支的「MR 有新消息就告訴這個 session」；`--check` 立刻檢查全部盯著的 | `github follow [號碼、網址或分支] [--session <代號>] [--stop] [--check] [--dir]`、`gitlab follow …` | |
-| GitHub、GitLab 分頁的「交給 agent」（失敗的檢查附 log、還沒解決的留言） | `github send checks｜comments [--only <網址>]… [--session <代號>] [--dir]`、`gitlab send …` | `{message}` |
-| GitHub、GitLab 分頁的「開 MR」（AI 寫標題與內文，放進核可，不送出） | `github draft [--dir]`、`gitlab draft [--dir]` | `{id, kind, branch, base, title, body}` |
-| 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]` | `{branch, mr: {number, state, url}｜null}` |
+| 要處理的 MR 右鍵「在網站上標成已讀」 | `mr read <#12｜!12> [--dir]` | |
+| 目前分支的「MR 有新消息就告訴這個 session」；`--check` 立刻檢查全部盯著的 | `mr follow [號碼、網址或分支] [--session <代號>] [--stop] [--check] [--dir]` | |
+| MR 分頁的「交給 agent」（失敗的檢查附 log、還沒解決的留言） | `mr send checks｜comments [--only <網址>]… [--session <代號>] [--dir]` | `{message}` |
+| MR 分頁的「開 MR」（AI 寫標題與內文，放進核可，不送出） | `mr draft [--dir]` | `{id, kind, branch, base, title, body}` |
+| 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]`、`mr latest [--dir]` | `{branch, mr: {number, state, url}｜null}` |
+| 右側欄「Issue」分頁：開啟中的 issue。主機名稱看不出是哪一家時（自架）在分頁上選，命令用 `--site` | `issue list [--dir] [--site github｜gitlab]` | `[{reference, title, url, note, tone}]` |
+| 右側欄「Pipeline」分頁：最近的 pipeline（GitHub 是 workflow run） | `pipeline list [--dir] [--site …]` | 同上 |
+| 右側欄「里程碑」分頁：開啟中的里程碑，`note` 是到期日 | `milestone list [--dir] [--site …]` | 同上 |
+| 右側欄「標籤」分頁 | `tag list [--dir]` | `[{name, commit, at, subject}]` |
 | 側欄卡片的 ↑↓（跟上游差幾個 commit；卡片上的由市集的 `tracking` extension 顯示） | `git tracking [--dir]` | `{branch, ahead, behind}`（沒有上游是 null） |
 | 側欄（搜尋框與篩選按鈕） | `tree [--filter <文字>] [--only repos｜sessions｜todo｜todo:<類型>｜status:<狀態>｜plugin:<名稱>]…`（可重複；待辦的幾項、狀態的幾項、extension 的幾項各自「任一項符合」，不同組之間「都要符合」）；`ui filter [條件…]` 換視窗裡選的篩選 | `{nodes: [{kind, label, path, parent, depth, tag, id, state, status, note}], errors}`（`status`、`note` 是 worktree 或 repo 上的狀態與備註，沒有就省略；`jj` 是用 jj 管理的 repo 旁邊寫的字，其他省略；`parent` 是側欄上一層的路徑，可以是別的 repo；網頁的 `kind` 是 `page`，有 `id`） |
 | 快速跳轉（側欄搜尋框旁的放大鏡也有；Cmd+K 找資料夾、repo、worktree、session、網頁、終端機；Cmd+P 找選到的資料夾裡的檔案） | `jump <字>…`、`jump <字>… --files [--dir]`；打開視窗裡的是 `ui jump places｜files` | `[{kind, target, title, in}]`（`target` 是路徑、session id，`kind` 是 `page` 時是 `web show` 用的代號）；`--files` 是路徑陣列 |
@@ -65,7 +69,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 檔案畫面的逐行意見：點行號寫、改、標成解決、移除、清掉已解決的 | `comment list｜add <檔案> <行或 12-14> <文字> [--removed]｜edit <代號> <文字>｜resolve <代號> [--undo]｜rm <代號>｜clear [--mr <號碼>] [--dir]`；帶 `--mr` 是打開著的那個 MR 的意見，不帶是資料夾裡檔案的 | `list`：`[{id, path, line, last, removed, code, body, state, topic}]`；`add`：`{id}` |
 | 意見清單的「送給 agent」「當成 MR review…」（後者把目前分支 MR 的整份 review 放進核可，不送出） | `comment send [代號]… [--session <代號>] [--mr <號碼>] [--dir]`、`comment review [代號]… [--dir]` | `{message}` |
 | 意見清單的「留下建議」「丟掉建議」 | `comment accept｜dismiss [代號]… [--mr <號碼>] [--dir]`（沒給代號是全部） | `{message}` |
-| Git、GitHub、GitLab 分頁與「改動」分頁的 MR 的「讓 AI review」，用額度 | `comment ai start｜run bugs｜security｜cleanup [--level low｜medium｜high] [--base <目前分支的 MR 要合併進的分支>｜--mr <號碼>] [--dir]`（`start` 在背景、`run` 等它做完；`--mr` 是打開著的那個 MR）、`comment ai stop｜status [--mr <號碼>] [--dir]` | `run`：`{message}`；`status`：`{state, started, message}`｜null，`state` 同快速指令 |
+| Git、MR 分頁與「改動」分頁的 MR 的「讓 AI review」，用額度 | `comment ai start｜run bugs｜security｜cleanup [--level low｜medium｜high] [--base <目前分支的 MR 要合併進的分支>｜--mr <號碼>] [--dir]`（`start` 在背景、`run` 等它做完；`--mr` 是打開著的那個 MR）、`comment ai stop｜status [--mr <號碼>] [--dir]` | `run`：`{message}`；`status`：`{state, started, message}`｜null，`state` 同快速指令 |
 | 意見清單展開、收成一行；SVG、Markdown 與 CSV 檔、mermaid 圖的「看原始碼」「看圖」「看預覽」「看表格」 | `ui comments [--collapse]`、`ui source [--off]` | |
 | CSV 檔的表格：看、改一格、增減列與欄（馬上寫進檔案） | `csv show <檔案> [--find <字>] [--sort <欄位>] [--desc] [--page N]`、`csv set <檔案> <列> <欄位> <值>`（列 0 是標題）、`csv add-row <檔案> [值…] [--after <列>]`、`csv remove-row <檔案> <列>`、`csv add-column <檔案> <名稱> --after <欄位>`、`csv remove-column <檔案> <欄位>`（欄位是名稱，或從 1 起算的第幾欄） | `show`：`{columns: [{name, type, editable}], rows: [{row, cells}], total, offset, editable}`；其他：`{saved}` |
 | SQLite 資料庫的表格：換表、看、改一格、設成 NULL、增減列（馬上寫進檔案） | `db tables <檔案>`、`db show <檔案> <表> [--find <字>] [--sort <欄位>] [--desc] [--page N]`、`db set <檔案> <表> <列> <欄位> <值>｜--null`、`db add-row <檔案> <表> [欄位=值…]`、`db remove-row <檔案> <表> <列>`（列是 `show` 的第一欄） | `tables`：`[{name, view}]`；`show` 同 `csv show`，太長的格子是 `{text, truncated}`、二進位是 `{bytes}`；`add-row`：`{row}`；其他：`{saved}` |
@@ -112,7 +116,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 點選標記卡片的「送出」：送給本程式 repo 第一個 worktree 最上面的 session | `report <文字>` | `{id, title}` |
 | 用 App 開啟檔案 | `open-file <路徑>` | |
 | 拖曳側欄邊緣調整寬度 | `ui width left｜right <像素>`（左 200～520、右 304～640） | |
-| 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜github｜gitlab｜todo｜quick｜heavy｜cleanup｜bookmarks｜memory｜approval｜devices`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]`（選到的資料夾沒有那個分頁時，視窗說明原因、不切換） | |
+| 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜mr｜issue｜pipeline｜milestone｜tag｜todo｜quick｜heavy｜cleanup｜bookmarks｜memory｜approval｜devices`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]`（選到的資料夾沒有那個分頁時，視窗說明原因、不切換） | |
 | 右側欄「⋯」的「選擇要露出哪些…」 | `ui tab-row <分頁> [--hide]`（`--hide` 收進「⋯」；分頁的名稱同 `ui tab`，外部 extension 用它的名稱） | |
 | 拖曳右側欄的分頁換順序；右鍵選單的「往左移」「往右移」「恢復預設順序」 | `ui tab-order <分頁> --before <分頁>｜--after <分頁>`、`ui tab-order --reset`（名稱同 `ui tab-row`） | |
 | 設定的「Claude Code」：版本與登入、檢查更新、立即更新、檢查安裝、重新登入 | `claude status`、`claude newest`、`claude update`、`claude doctor`、`claude sign-in` | `status`：`{version, signed_in, method, plan, expires}`；`newest`：`{version}`；`update`、`doctor`：`{message}` |

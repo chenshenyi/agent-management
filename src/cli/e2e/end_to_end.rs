@@ -20,6 +20,8 @@ pub fn command(root: &Path) -> Command {
         .env("XDG_STATE_HOME", root.join("state"))
         .env("XDG_CACHE_HOME", root.join("cache"))
         .env("CLAUDE_CONFIG_DIR", root.join("claude"))
+        // 背景執行經過登入 shell：不讀使用者的設定，它印的字會混進結果
+        .env("ZDOTDIR", root)
         // 測試常在 Claude Code 裡跑；要當成 agent 的測試自己設回來
         .env_remove("CLAUDECODE")
         // 整套測試本身可能就是排在佇列裡跑的
@@ -128,13 +130,15 @@ fn settings_can_be_searched() {
         hits.iter().map(|hit| (hit["page"].as_str().unwrap().to_owned(), hit["plugin"].clone())).collect()
     };
     assert_eq!(found(&["config", "search", "claude.on_limit"]), [("run".to_owned(), Value::Null)]);
-    let review = ("core".to_owned(), Value::from("review"));
-    let listed = [("merge".to_owned(), Value::Null), ("hosting".to_owned(), Value::from("gitlab")), review.clone()];
+    let core = |id: &str| ("core".to_owned(), Value::from(id));
+    let tabs = ["review", "mr", "issue", "pipeline", "milestone"].map(core);
+    let merge = ("merge".to_owned(), Value::Null);
+    let listed = [&[merge.clone(), ("hosting".to_owned(), Value::from("gitlab"))][..], &tabs].concat();
     assert_eq!(found(&["config", "search", "gitlab"]), listed);
     let dir = root.path().to_str().unwrap();
     assert_eq!(found(&["config", "--dir", dir, "search", "gitlab"]), []);
     assert!(run(root.path(), &["config", "set", "plugins.disabled", "gitlab"]).status.success());
-    assert_eq!(found(&["config", "search", "gitlab"]), [("merge".to_owned(), Value::Null), review]);
+    assert_eq!(found(&["config", "search", "gitlab"]), [&[merge][..], &tabs].concat());
 }
 
 /// 真的在背景跑：成功、逾時後重試、停止、不重疊，與到時間的排程

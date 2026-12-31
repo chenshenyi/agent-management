@@ -10,7 +10,7 @@ use serde_json::Value;
 use self::opinions::{Opinions, separately, together};
 use super::feedback::{Check, Comment, Note, joined};
 use super::pending::{Reason, Unread, number as plain, settle};
-use super::{Board, Current, Entry, Fact, LIMIT, REQUESTS, fact, text};
+use super::{Board, Current, Entry, Fact, REQUESTS, fact, text};
 use crate::api::Site;
 use crate::pull::gitlab::discussions;
 use crate::pull::notes::{self, NOTE};
@@ -234,8 +234,7 @@ pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
     let mut board = Board { branch: branch.to_owned(), ..Board::default() };
     let mut problems = Vec::new();
     // 互不相依的一起問
-    let (requests, issues, unread) = thread::scope(|scope| {
-        let issues = scope.spawn(|| list(directory, &format!("issues?state=opened&per_page={LIMIT}")));
+    let (requests, unread) = thread::scope(|scope| {
         let unread = scope.spawn(|| {
             let project = project.as_ref().map_err(Clone::clone)?;
             unread(directory, &plain(project, "id"))
@@ -248,19 +247,11 @@ pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
             board.current = of_branch(directory, branch, &account, &mut problems);
         }
         let stopped = || tr("The query failed").to_owned();
-        (
-            requests.join().unwrap_or_else(|_panic| Err(stopped())),
-            issues.join().unwrap_or_else(|_panic| Err(stopped())),
-            unread.join().unwrap_or_else(|_panic| Err(stopped())),
-        )
+        (requests.join().unwrap_or_else(|_panic| Err(stopped())), unread.join().unwrap_or_else(|_panic| Err(stopped())))
     });
     board.requests = requests?;
     if board.requests.len() >= REQUESTS {
         problems.push(trf!("Only the {count} MRs that changed last are listed", count = REQUESTS));
-    }
-    match issues {
-        Ok(found) => board.issues = found.iter().map(issue).collect(),
-        Err(problem) => problems.push(problem),
     }
     let unread = unread.unwrap_or_else(|problem| {
         problems.push(problem);

@@ -24,8 +24,17 @@ pub enum Tab {
     Memory,
     #[value(help = tr("Waiting for approval"))]
     Approval,
-    #[value(help = tr("MRs and issues of each host"))]
+    #[value(help = tr("MRs of the repo, on GitHub or GitLab"))]
+    Mr,
+    Issue,
+    Pipeline,
+    Milestone,
+    #[value(help = tr("Tags of the git repo"))]
+    Tag,
+    /// 以前一家一個分頁，舊的腳本還這樣叫
+    #[value(hide = true)]
     Github,
+    #[value(hide = true)]
     Gitlab,
     #[value(help = tr("iOS simulators and Android emulators, in an iOS or Android project"))]
     Devices,
@@ -47,8 +56,11 @@ impl Tab {
             Self::Bookmarks => "bookmarks",
             Self::Memory => "memory",
             Self::Approval => "approval",
-            Self::Github => "github",
-            Self::Gitlab => "gitlab",
+            Self::Mr | Self::Github | Self::Gitlab => "mr",
+            Self::Issue => "issue",
+            Self::Pipeline => "pipeline",
+            Self::Milestone => "milestone",
+            Self::Tag => "tag",
             Self::Devices => "devices",
             Self::Snapshots => "snapshots",
         }

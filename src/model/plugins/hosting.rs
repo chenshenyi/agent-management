@@ -1,0 +1,87 @@
+// 目錄裡跟代管 repo 的網站有關的 plugin：連線的兩家、各自的分頁與 MR review；`catalog.rs` 用 `include!` 併進去（單檔太長）。
+
+const GITHUB: Plugin = plugin(
+    "github",
+    fixed("GitHub"),
+    msg(
+        "Connects repos on GitHub with your signed-in gh: MRs on sidebar cards, and what the MR, issue, pipeline and milestone tabs show",
+    ),
+    &[msg("Left sidebar"), fixed("git"), msg("Network")],
+    &[
+        "crates/features/forge/src/github.rs",
+        "crates/features/forge/src/board/github.rs",
+    ],
+);
+
+const GITLAB: Plugin = plugin(
+    "gitlab",
+    fixed("GitLab"),
+    msg(
+        "Connects repos on GitLab with your signed-in glab: MRs on sidebar cards, and what the MR, issue, pipeline and milestone tabs show",
+    ),
+    &[msg("Left sidebar"), fixed("git"), msg("Network")],
+    &[
+        "crates/features/forge/src/gitlab.rs",
+        "crates/features/forge/src/board/gitlab/mod.rs",
+        "crates/features/forge/src/board/gitlab/opinions.rs",
+    ],
+);
+
+const MR: Plugin = plugin(
+    "mr",
+    msg("Merge requests"),
+    msg("The MR of the current branch with its checks and comments, the MRs that need you, and the other open ones, on GitHub or GitLab"),
+    &[msg("Right sidebar"), fixed("git"), msg("Network")],
+    &["src/gui/addons/tabs/forge/mr/mod.rs", "src/gui/addons/tabs/forge/mr/rows.rs"],
+);
+
+const ISSUE: Plugin = plugin(
+    "issue",
+    msg("Issues"),
+    msg("Open issues of the repo, on GitHub or GitLab"),
+    &[msg("Right sidebar"), fixed("git"), msg("Network")],
+    &["src/cli/work/forge/issue.rs", "src/gui/addons/tabs/forge/issue.rs", "crates/features/forge/src/listing/issues.rs"],
+);
+
+const PIPELINE: Plugin = plugin(
+    "pipeline",
+    msg("Pipelines"),
+    msg("Recent pipelines of the repo: workflow runs on GitHub, pipelines on GitLab"),
+    &[msg("Right sidebar"), fixed("git"), msg("Network")],
+    &["src/cli/work/forge/pipeline.rs", "src/gui/addons/tabs/forge/pipeline.rs", "crates/features/forge/src/listing/pipelines.rs"],
+);
+
+const MILESTONE: Plugin = plugin(
+    "milestone",
+    msg("Milestones"),
+    msg("Open milestones of the repo and when they are due, on GitHub or GitLab"),
+    &[msg("Right sidebar"), fixed("git"), msg("Network")],
+    &["src/cli/work/forge/milestone.rs", "src/gui/addons/tabs/forge/milestone.rs", "crates/features/forge/src/listing/milestones.rs"],
+);
+
+const TAG: Plugin = plugin(
+    "tag",
+    msg("Tags"),
+    msg("Tags of the git repo"),
+    &[msg("Right sidebar"), fixed("git")],
+    &["src/cli/work/forge/tag.rs", "src/gui/addons/tabs/forge/tag.rs", "crates/features/git/src/tags.rs"],
+);
+
+const REVIEW: Plugin = plugin(
+        "review",
+        msg("MR review"),
+        msg(
+            "Open any MR on GitHub or GitLab in the Changes tab without switching branches: read the diff, tick files off, comment on lines and submit everything as one review",
+        ),
+        &[msg("Right sidebar"), fixed("git"), msg("Network")],
+        &[
+            "crates/features/git/src/request.rs",
+            "src/model/review.rs",
+            "src/actions/remote/request.rs",
+            "src/actions/remote/requested.rs",
+            "src/actions/remote/review.rs",
+            "src/cli/work/forge/review.rs",
+            "src/gui/addons/tabs/changes/request.rs",
+            "src/actions/remark/note.rs",
+        ],
+);

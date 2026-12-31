@@ -1,5 +1,5 @@
-//! 一個 repo 的 MR 與 issue 總覽：目前分支的 MR（檢查、review、會關掉的 issue）、開啟中的 MR 與 issue。
-//! 視窗的 GitHub、GitLab 分頁與命令列 `github board`、`gitlab board` 共用。
+//! 一個 repo 的 MR 總覽：目前分支的 MR（檢查、review、會關掉的 issue）與開啟中的 MR。
+//! 視窗的 MR 分頁與命令列 `mr board`、`github board`、`gitlab board` 共用。
 
 pub mod feedback;
 pub(crate) mod github;
@@ -18,8 +18,6 @@ use am_core::trf;
 use feedback::{Check, Comment};
 use pending::Reason;
 
-/// issue 最多列幾筆
-pub const LIMIT: usize = 30;
 /// 開啟中的 MR 最多看幾個，最近有動靜的在前
 pub const REQUESTS: usize = 100;
 
@@ -88,8 +86,7 @@ pub struct Board {
     pub pending: Vec<Entry>,
     /// 開啟中的 MR，也包含上面那些
     pub requests: Vec<Entry>,
-    pub issues: Vec<Entry>,
-    /// 有一部分查不到的原因（例如 repo 關掉了 issue）
+    /// 有一部分查不到的原因（例如讀不到通知）
     pub problems: Vec<String>,
 }
 
@@ -101,15 +98,25 @@ pub(crate) fn text(value: &Value, key: &str) -> String {
     value.get(key).and_then(Value::as_str).unwrap_or_default().to_owned()
 }
 
-fn array(json: &str) -> Result<Vec<Value>, String> {
-    serde_json::from_str(json).map_err(|error| trf!("Could not understand the response: {error}", error))
-}
-
 impl Board {
     /// 開啟中、不必處理的 MR
     pub fn rest(&self) -> impl Iterator<Item = &Entry> {
         self.requests.iter().filter(|one| one.reasons.is_empty())
     }
+}
+
+/// 這個 repo 的 remote 要在 `forge` 那一家
+pub(crate) fn served(directory: &Path, forge: Forge) -> Result<(), String> {
+    let address = remote::web_url(directory).ok().flatten().ok_or_else(|| tr("This folder has no known git remote"))?;
+    if forge.serves(Some(&address)) {
+        return Ok(());
+    }
+    Err(trf!("This repo is not on {name} ({address})", name = forge.name(), address))
+}
+
+/// 查不到時提醒要先裝好工具並登入
+pub(crate) fn signed_in(problem: &str, forge: Forge) -> String {
+    trf!("{problem}\n{tool} has to be installed and signed in.", problem, tool = forge.tool())
 }
 
 /// 向 `forge` 查 `directory` 這個 repo；`branch` 空的就不查目前分支
@@ -118,13 +125,10 @@ impl Board {
 ///
 /// repo 不在那一家、`gh`／`glab` 沒安裝、沒登入、沒有 remote 或連不上。
 pub fn fetch(directory: &Path, branch: &str, forge: Forge) -> Result<Board, String> {
-    let address = remote::web_url(directory).ok().flatten().ok_or_else(|| tr("This folder has no known git remote"))?;
-    if !forge.serves(Some(&address)) {
-        return Err(trf!("This repo is not on {name} ({address})", name = forge.name(), address));
-    }
+    served(directory, forge)?;
     let found = match forge {
         Forge::GitHub => github::fetch(directory, branch),
         Forge::GitLab => gitlab::fetch(directory, branch),
     };
-    found.map_err(|problem| trf!("{problem}\n{tool} has to be installed and signed in.", problem, tool = forge.tool()))
+    found.map_err(|problem| signed_in(&problem, forge))
 }

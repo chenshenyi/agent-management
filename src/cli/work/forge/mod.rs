@@ -1,6 +1,12 @@
-//! `github` 與 `gitlab`：各自的 MR 與 issue，跟右側欄的分頁、側欄卡片查同一份資料。
+//! `mr`（`github`、`gitlab` 是指定哪一家的同一組）、`issue`、`milestone`、`pipeline`、`tag`：
+//! 跟右側欄的分頁、側欄卡片查同一份資料。
 
+mod issue;
+mod listing;
+mod milestone;
+mod pipeline;
 pub mod review;
+mod tag;
 
 use crate::actions::worktree::jj;
 use std::iter;
@@ -12,7 +18,7 @@ use serde_json::json;
 
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote::feedback::{self, About};
-use crate::actions::remote::watch;
+use crate::actions::remote::{hosting, watch};
 use crate::actions::{Context, remote};
 use crate::cli::folder;
 use crate::cli::output::Output;
@@ -25,10 +31,25 @@ use am_forge::pull;
 
 #[derive(Debug, Subcommand)]
 pub enum Hosted {
-    /// GitHub pull requests and issues
+    /// MRs of the repo, on GitHub or GitLab
+    #[command(subcommand)]
+    Mr(Host),
+    /// Issues of the repo
+    #[command(subcommand)]
+    Issue(issue::Issue),
+    /// Milestones of the repo
+    #[command(subcommand)]
+    Milestone(milestone::Milestone),
+    /// Pipelines of the repo (workflow runs on GitHub)
+    #[command(subcommand)]
+    Pipeline(pipeline::Pipeline),
+    /// Tags of the git repo
+    #[command(subcommand)]
+    Tag(tag::Tag),
+    /// The `mr` commands, always on GitHub
     #[command(subcommand)]
     Github(Host),
-    /// GitLab merge requests and issues
+    /// The `mr` commands, always on GitLab
     #[command(subcommand)]
     Gitlab(Host),
     /// Review an MR on GitHub or GitLab here: see its changes, comment on lines and submit everything as one review
@@ -38,16 +59,21 @@ pub enum Hosted {
 
 pub fn hosted(context: &Context, output: Output, action: Hosted) -> Outcome {
     match action {
-        Hosted::Github(action) => run(context, output, Forge::GitHub, action),
-        Hosted::Gitlab(action) => run(context, output, Forge::GitLab, action),
+        Hosted::Mr(action) => run(context, output, None, action),
+        Hosted::Github(action) => run(context, output, Some(Forge::GitHub), action),
+        Hosted::Gitlab(action) => run(context, output, Some(Forge::GitLab), action),
+        Hosted::Issue(action) => issue::run(context, output, action),
+        Hosted::Milestone(action) => milestone::run(context, output, action),
+        Hosted::Pipeline(action) => pipeline::run(context, output, action),
+        Hosted::Tag(action) => tag::run(output, action),
         Hosted::Review(action) => review::run(context, output, action),
     }
 }
 
 #[derive(Debug, Subcommand)]
 pub enum Host {
-    /// Overview of MRs and issues (the tab in the right sidebar): the MR of the current branch, the MRs you have to handle
-    /// (waiting for your review, unread, yours with failed checks or requested changes), other open MRs and issues
+    /// Overview of MRs (the tab in the right sidebar): the MR of the current branch, the MRs you have to handle
+    /// (waiting for your review, unread, yours with failed checks or requested changes), other open MRs
     Board {
         #[arg(long)]
         dir: Option<PathBuf>,
@@ -99,7 +125,8 @@ pub enum Host {
         check: bool,
     },
     /// Latest MR of the current branch (sidebar card)
-    Mr {
+    #[command(visible_alias = "mr")]
+    Latest {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -107,7 +134,7 @@ pub enum Host {
 
 fn entries(board: &Board) -> impl Iterator<Item = &Entry> {
     let current = board.current.iter().flat_map(|one| iter::once(&one.request).chain(&one.closes));
-    current.chain(&board.pending).chain(&board.requests).chain(&board.issues)
+    current.chain(&board.pending).chain(&board.requests)
 }
 
 fn line(entry: &Entry) -> String {
@@ -142,24 +169,23 @@ fn lines(board: &Board) -> Vec<String> {
     }
     found.push(if board.pending.is_empty() { tr("Open MRs") } else { tr("Other open MRs") }.to_owned());
     found.extend(board.rest().map(line));
-    found.push(tr("Open issues").to_owned());
-    found.extend(board.issues.iter().map(line));
     found.extend(board.problems.iter().cloned());
     found
 }
 
-/// 所在 repo 的最上層與目前分支
-fn place(context: &Context, dir: Option<PathBuf>) -> Outcome<(PathBuf, String)> {
+/// 所在 repo 的最上層、目前分支與要問的那一家；`forge` 是使用者指定的
+fn place(context: &Context, dir: Option<PathBuf>, forge: Option<Forge>) -> Outcome<(PathBuf, String, Forge)> {
     let target = Target::open(&folder(dir)?)?;
     let top = target.repository()?;
-    Ok((top.to_path_buf(), jj::forge_branch(context, top)))
+    let forge = forge.map_or_else(|| hosting::forge(context, top), Ok)?;
+    Ok((top.to_path_buf(), jj::forge_branch(context, top), forge))
 }
 
-fn run(context: &Context, output: Output, forge: Forge, action: Host) -> Outcome {
+fn run(context: &Context, output: Output, forge: Option<Forge>, action: Host) -> Outcome {
     match action {
         Host::Board { dir, open } => overview(context, output, forge, dir, open.as_deref()),
         Host::Read { reference, dir } => {
-            let (top, branch) = place(context, dir)?;
+            let (top, branch, forge) = place(context, dir, forge)?;
             let found = board::fetch(&top, &branch, forge).map_err(Problem::Refused)?;
             let entry = found.pending.iter().find(|one| one.reference == reference && !one.unread.is_empty());
             let entry = entry.ok_or_else(|| Problem::Refused(trf!("{reference} has nothing unread", reference)))?;
@@ -170,7 +196,7 @@ fn run(context: &Context, output: Output, forge: Forge, action: Host) -> Outcome
         }
         Host::Draft { dir } => draft(context, output, forge, dir),
         Host::Send { about, only, session, dir } => {
-            let (top, branch) = place(context, dir)?;
+            let (top, branch, forge) = place(context, dir, forge)?;
             let found = board::fetch(&top, &branch, forge).map_err(Problem::Refused)?;
             let current = found.current.ok_or_else(|| Problem::Refused(tr("This branch has no MR").to_owned()))?;
             let told = feedback::send(context, &top, forge, &current, (about, &only), session.as_deref())?;
@@ -184,7 +210,7 @@ fn run(context: &Context, output: Output, forge: Forge, action: Host) -> Outcome
             failure.map_or(Ok(()), Err)
         }
         Host::Follow { which, session, dir, stop, .. } => {
-            let (top, branch) = place(context, dir)?;
+            let (top, branch, forge) = place(context, dir, forge)?;
             let session = session.map_or_else(|| topmost(context, &top), Ok)?;
             let told = if stop {
                 watch::stop(context, &session)?
@@ -195,7 +221,7 @@ fn run(context: &Context, output: Output, forge: Forge, action: Host) -> Outcome
             output.emit(&json!({ "message": told, "session": session }), &[told]);
             Ok(())
         }
-        Host::Mr { dir } => merge_request(context, output, forge, dir),
+        Host::Latest { dir } => merge_request(context, output, forge, dir),
     }
 }
 
@@ -205,8 +231,14 @@ fn topmost(context: &Context, top: &Path) -> Outcome<String> {
     found.map(|one| one.id).ok_or_else(|| Problem::Refused(tr("There is no session in this folder").to_owned()))
 }
 
-fn overview(context: &Context, output: Output, forge: Forge, dir: Option<PathBuf>, open: Option<&str>) -> Outcome {
-    let (top, branch) = place(context, dir)?;
+fn overview(
+    context: &Context,
+    output: Output,
+    forge: Option<Forge>,
+    dir: Option<PathBuf>,
+    open: Option<&str>,
+) -> Outcome {
+    let (top, branch, forge) = place(context, dir, forge)?;
     let found = board::fetch(&top, &branch, forge).map_err(Problem::Refused)?;
     if let Some(reference) = open {
         let entry = entries(&found)
@@ -220,8 +252,8 @@ fn overview(context: &Context, output: Output, forge: Forge, dir: Option<PathBuf
     Ok(())
 }
 
-fn draft(context: &Context, output: Output, forge: Forge, dir: Option<PathBuf>) -> Outcome {
-    let (top, _) = place(context, dir)?;
+fn draft(context: &Context, output: Output, forge: Option<Forge>, dir: Option<PathBuf>) -> Outcome {
+    let (top, _, forge) = place(context, dir, forge)?;
     let item = remote::draft(context, &Target::open(&top)?, forge)?;
     let lines = [
         trf!("Waiting for approval: {id}", id = item.id),
@@ -235,8 +267,8 @@ fn draft(context: &Context, output: Output, forge: Forge, dir: Option<PathBuf>) 
     Ok(())
 }
 
-fn merge_request(context: &Context, output: Output, forge: Forge, dir: Option<PathBuf>) -> Outcome {
-    let (top, branch) = place(context, dir)?;
+fn merge_request(context: &Context, output: Output, forge: Option<Forge>, dir: Option<PathBuf>) -> Outcome {
+    let (top, branch, forge) = place(context, dir, forge)?;
     let found = am_forge::lookup(&top, &branch, forge);
     let value = found.as_ref().map_or_else(
         || json!({ "branch": branch, "mr": null }),

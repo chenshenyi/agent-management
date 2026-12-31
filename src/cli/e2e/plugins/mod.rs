@@ -17,7 +17,7 @@ use scan::commit;
 
 /// 每個 plugin 一個只讀、不連網、結果固定的命令，與它要用到的 plugin。`{dir}` 是測試用的 repo。
 /// 視窗沒開時 `ui`、`web`、`cookies` 命令也拒絕，但原因不同，一樣分得出來
-const PROBES: [(&[&str], &str); 58] = [
+const PROBES: [(&[&str], &str); 63] = [
     (&[], "tree"),
     (&[], "list"),
     (&[], "root list"),
@@ -53,6 +53,11 @@ const PROBES: [(&[&str], &str); 58] = [
     (&["blame", "files"], "ui file-history a.txt --dir {dir}"),
     (&["git", "ai-commit"], "git message --dir {dir}"),
     (&["github"], "github mr --dir {missing}"),
+    (&["mr"], "mr board --dir {missing}"),
+    (&["issue"], "issue list --dir {missing}"),
+    (&["pipeline"], "pipeline list --dir {missing}"),
+    (&["milestone"], "milestone list --dir {missing}"),
+    (&["tag"], "tag list --dir {dir}"),
     (&["review"], "review list --dir {dir}"),
     (&["gitlab"], "gitlab mr --dir {missing}"),
     (&["jump"], "jump api"),

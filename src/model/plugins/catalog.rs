@@ -28,6 +28,8 @@ const fn plugin(
 
 // 右側欄分頁的那幾個
 include!("tabs.rs");
+// 代管 repo 的網站
+include!("hosting.rs");
 // 對話頁上的
 include!("conversation.rs");
 
@@ -35,7 +37,7 @@ include!("conversation.rs");
 pub const MOVED: [(&str, Msg); 3] =
     [("awake", msg("Keep awake")), ("system", msg("System performance")), ("tracking", msg("Ahead and behind"))];
 
-pub const PLUGINS: [Plugin; 57] = [
+pub const PLUGINS: [Plugin; 62] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -315,6 +317,11 @@ pub const PLUGINS: [Plugin; 57] = [
     ANDROID_EMULATOR,
     GITHUB,
     GITLAB,
+    MR,
+    ISSUE,
+    PIPELINE,
+    MILESTONE,
+    TAG,
     plugin(
         "attention",
         msg("Waiting for you"),

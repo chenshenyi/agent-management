@@ -11,7 +11,8 @@ use super::super::super::{Gui, inspector};
 use super::super::{installed, market};
 use super::bar::{self, Choices, Offer};
 use super::{order, refresh, show};
-use crate::actions::remote::review;
+use crate::actions::plugins::host;
+use crate::actions::remote::{hosting, review};
 use crate::model::panel::Side;
 use am_core::locale::tr;
 use am_core::trf;
@@ -20,12 +21,15 @@ use am_forge::Forge;
 use am_market::external::Extension;
 
 /// 內建的分頁，照預設的順序
-pub(super) const BUILTIN_TABS: [&str; 14] = [
+pub(super) const BUILTIN_TABS: [&str; 17] = [
     "files",
     "search",
     "git",
-    "github",
-    "gitlab",
+    "mr",
+    "issue",
+    "pipeline",
+    "milestone",
+    "tag",
     "todo",
     "quick",
     "heavy",
@@ -46,29 +50,26 @@ struct Place {
     turns: bool,
     /// 有打開著的 MR
     reviewing: bool,
-    hosts: Vec<Forge>,
+    /// remote 在 GitHub 或 GitLab，而且那一家的 extension 在用
+    hosted: bool,
     /// 是手機 App 的專案而且電腦有工具
     devices: bool,
 }
 
-/// 分頁是哪一家的
-fn host_of(tab: &str) -> Option<Forge> {
-    match tab {
-        "github" => Some(Forge::GitHub),
-        "gitlab" => Some(Forge::GitLab),
-        _ => None,
-    }
+/// 要連到代管 repo 的網站的分頁；哪一家都可以
+fn on_site(tab: &str) -> bool {
+    ["mr", "issue", "pipeline", "milestone"].contains(&tab)
 }
 
 impl Place {
     /// 這個分頁在這裡有沒有東西可看；不管它的 plugin 有沒有啟用
     fn suits(&self, tab: &str) -> bool {
         match tab {
-            "git" => self.repository,
+            "git" | "tag" => self.repository,
             // 改動是照 git 的快照比出來的，或是打開著的 MR
             "snapshots" => self.repository && (self.turns || self.reviewing),
             "devices" => self.devices,
-            _ => host_of(tab).is_none_or(|host| self.repository && self.hosts.contains(&host)),
+            _ => !on_site(tab) || (self.repository && self.hosted),
         }
     }
 }
@@ -134,7 +135,7 @@ fn place(gui: &Gui) -> Place {
         repository: top.is_some(),
         turns: selected_session(gui).is_some() && gui.enabled("snapshots"),
         reviewing: reviewing(gui),
-        hosts: tab.last_hosts.borrow().clone(),
+        hosted: tab.last_hosts.borrow().iter().any(|one| gui.enabled(host(*one))),
         devices: platforms(gui).is_some_and(|found| found.iter().any(|one| gui.enabled(one.plugin()))),
     }
 }
@@ -227,8 +228,7 @@ pub fn settle(gui: &Gui) -> bool {
     let place = place(gui);
     let mut offered = offered(gui, &place);
     let page = window.global::<Inspector<'_>>();
-    page.set_on_github(place.suits("github"));
-    page.set_on_gitlab(place.suits("gitlab"));
+    page.set_on_site(place.repository && place.hosted);
     let wanted = gui.addons.tab.wanted.borrow().clone();
     let next = resolve(&wanted, &offered, &gui.addons.tab.choices.borrow(), replacement(gui, &wanted, &offered));
     // 決定要顯示哪個之後才排：改順序不會換掉正在看的
@@ -244,6 +244,15 @@ pub fn settle(gui: &Gui) -> bool {
     changed
 }
 
+/// remote 不在兩家的網站上，或那一家的 extension 移除了
+fn off_site(gui: &Gui) -> String {
+    let refused = top(gui).map(|top| hosting::candidates(&gui.context.borrow(), &top));
+    match refused {
+        Some(Err(problem)) => problem.to_string(),
+        _ => tr("This repo is not on GitHub or GitLab").to_owned(),
+    }
+}
+
 /// 命令列要切到某個分頁：這裡沒有就說明為什麼，畫面不動
 pub fn choose(gui: &Gui, name: &str) {
     let place = place(gui);
@@ -253,20 +262,20 @@ pub fn choose(gui: &Gui, name: &str) {
     let resolving = gui.inspector.borrow().resolving();
     let unknown = top(gui).is_some_and(|top| !gui.addons.tab.hosts.borrow().contains_key(&top));
     let unchecked = name == "devices" && gui.inspector.borrow().directory().is_some() && platforms(gui).is_none();
-    if (host_of(name).is_some() && gui.enabled(name) && unknown) || ((unchecked || resolving) && active(gui, name)) {
+    if (on_site(name) && gui.enabled(name) && unknown) || ((unchecked || resolving) && active(gui, name)) {
         // 剛選到這裡，是不是 repo、remote 在哪或有沒有裝置還沒查好：先記著，查好了有就切過去
         gui.addons.tab.wanted.replace(name.to_owned());
         return inspector::set_sidebar(gui, Side::Right, true);
     }
-    let reason = match (host_of(name), name) {
+    let reason = match name {
         _ if !active(gui, name) => trf!("There is no “{name}” tab", name),
-        (Some(_), _) | (None, "git" | "snapshots") if !place.repository => tr("This is not a git repo").to_owned(),
-        (Some(host), _) => trf!("The remote of this repo is not on {host}", host = host.name()),
-        (None, "devices") => tr("The Devices tab needs an iOS or Android project and its simulator tools").to_owned(),
-        (None, "snapshots") => {
-            tr("The Changes tab needs a selected session, or an MR opened from the GitHub tab").to_owned()
+        "git" | "tag" | "snapshots" | "mr" | "issue" | "pipeline" | "milestone" if !place.repository => {
+            tr("This is not a git repo").to_owned()
         }
-        (None, _) => trf!("There is no “{name}” tab", name),
+        "mr" | "issue" | "pipeline" | "milestone" => off_site(gui),
+        "devices" => tr("The Devices tab needs an iOS or Android project and its simulator tools").to_owned(),
+        "snapshots" => tr("The Changes tab needs a selected session, or an MR opened from the MR tab").to_owned(),
+        _ => trf!("There is no “{name}” tab", name),
     };
     gui.say(&reason);
 }
@@ -299,10 +308,9 @@ pub fn look_up(gui: &Gui, again: bool) {
 #[cfg(test)]
 mod tests {
     use super::{BUILTIN_TABS, Choices, Offer, Place, resolve};
-    use am_forge::Forge;
 
-    fn tabs(repository: bool, turns: bool, hosts: &[Forge]) -> Vec<String> {
-        let place = Place { repository, turns, hosts: hosts.to_vec(), ..Place::default() };
+    fn tabs(repository: bool, turns: bool, hosted: bool) -> Vec<String> {
+        let place = Place { repository, turns, hosted, ..Place::default() };
         BUILTIN_TABS.iter().filter(|one| place.suits(one)).map(|&one| one.to_owned()).collect()
     }
 
@@ -310,15 +318,12 @@ mod tests {
     fn git_tabs_follow_the_folder_and_its_remote() {
         let always = ["files", "search", "todo", "quick", "heavy", "cleanup", "bookmarks", "memory", "approval"];
         // 不是 git repo：上一個 repo 的 remote 還記著也不算
-        assert_eq!(tabs(false, true, &[Forge::GitHub, Forge::GitLab]), always);
-        assert_eq!(
-            tabs(true, false, &[]),
-            ["files", "search", "git", "todo", "quick", "heavy", "cleanup", "bookmarks", "memory", "approval"]
-        );
-        assert_eq!(tabs(true, false, &[Forge::GitHub]).get(3).map(String::as_str), Some("github"));
-        assert_eq!(tabs(true, true, &[Forge::GitLab]).get(3).map(String::as_str), Some("gitlab"));
+        assert_eq!(tabs(false, true, true), always);
+        let inside = ["files", "search", "git", "tag", "todo", "quick", "heavy", "cleanup", "bookmarks", "memory"];
+        assert_eq!(tabs(true, false, false), [&inside[..], &["approval"]].concat());
+        assert_eq!(&tabs(true, false, true)[3..8], ["mr", "issue", "pipeline", "milestone", "tag"]);
         // 「裝置」跟 git 無關，只看有沒有查到
-        assert_eq!(tabs(true, true, &[Forge::GitHub, Forge::GitLab]), BUILTIN_TABS[..13]);
+        assert_eq!(tabs(true, true, true), BUILTIN_TABS[..16]);
         assert!(Place { devices: true, ..Place::default() }.suits("devices"));
         // 打開著 MR 時沒選 session 也有「改動」
         for (repository, reviewing) in [(true, true), (true, false), (false, true)] {
@@ -330,10 +335,10 @@ mod tests {
     #[test]
     fn the_wanted_tab_comes_back_where_it_exists() {
         let offers = |names: Vec<String>| names.iter().map(|one| Offer::builtin(one)).collect::<Vec<_>>();
-        let (plain, repository) = (offers(tabs(false, false, &[])), offers(tabs(true, false, &[Forge::GitHub])));
+        let (plain, repository) = (offers(tabs(false, false, false)), offers(tabs(true, false, true)));
         let choices = Choices::new();
-        assert_eq!(resolve("github", &repository, &choices, None), "github");
-        assert_eq!(resolve("github", &plain, &choices, None), "files");
+        assert_eq!(resolve("mr", &repository, &choices, None), "mr");
+        assert_eq!(resolve("mr", &plain, &choices, None), "files");
         assert_eq!(resolve("git", &plain, &choices, Some("other".to_owned())), "other");
         assert_eq!(resolve("git", &[], &choices, None), "");
         // 換成露在外面的；全部收起來了還是要有一個

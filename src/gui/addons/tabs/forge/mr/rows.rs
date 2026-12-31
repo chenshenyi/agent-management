@@ -1,30 +1,10 @@
-//! GitHub、GitLab 分頁的列：目前分支的 MR，與開啟中的 MR、issue。
+//! MR 分頁的列：目前分支的 MR、要處理的與其他開啟中的。
 
+use super::super::{entry, heading, referred};
 use crate::gui::addons::tabs::{THREAD, said};
 use am_core::locale::tr;
 use am_forge::board::{Board, Current, Entry};
 use am_plugin::{Action, TabRow};
-
-fn heading(text: &str, count: usize) -> TabRow {
-    TabRow { text: text.to_owned(), detail: count.to_string(), strong: true, ..TabRow::default() }
-}
-
-/// 能拖進對話的那一列：`kind` 是 `mr` 或 `issue`
-fn referred(kind: &str, one: &Entry, row: TabRow) -> TabRow {
-    TabRow { refer: format!("{kind}:{}", one.url), ..row }
-}
-
-/// 列的代號是網址：點了就打開它
-fn entry(one: &Entry, depth: u32) -> TabRow {
-    TabRow {
-        id: one.url.clone(),
-        text: format!("{} {}", one.reference, one.title),
-        detail: one.note.clone(),
-        detail_tone: one.tone.to_owned(),
-        depth,
-        ..TabRow::default()
-    }
-}
 
 /// 在 App 裡 review 的 MR：點了抓下來看，網頁收在右鍵
 pub(super) const REVIEW: &str = "review:";
@@ -125,11 +105,8 @@ pub(super) fn rows(board: &Board, reviewed: bool, follow: Option<bool>) -> Vec<T
     }
     let rest: Vec<&Entry> = board.rest().collect();
     let others = if board.pending.is_empty() { tr("Open MRs") } else { tr("Other open MRs") };
-    let issues = (tr("Open issues"), board.issues.iter().collect(), false, "issue");
-    for (title, list, inside, kind) in [(others, rest, reviewed, "mr"), issues] {
-        found.push(heading(title, list.len()));
-        found.extend(list.into_iter().map(|one| referred(kind, one, request(one, 1, inside))));
-    }
+    found.push(heading(others, rest.len()));
+    found.extend(rest.into_iter().map(|one| referred("mr", one, request(one, 1, reviewed))));
     found
 }
 
@@ -161,7 +138,6 @@ mod tests {
                 comments: vec![Comment { body: "漏".repeat(500), ..Comment::default() }],
             }),
             pending: vec![Entry { reasons: vec![Reason::ReviewRequested, Reason::Unread], ..entry("#3") }],
-            issues: vec![entry("#2")],
             ..Board::default()
         };
         let shown: Vec<(u32, String)> =
@@ -178,15 +154,13 @@ mod tests {
             (0, "To handle"),
             (1, "#3 t"),
             (0, "Other open MRs"),
-            (0, "Open issues"),
-            (1, "#2 t"),
         ];
         let card = rows(&board, false, None).into_iter().find(|row| row.card).unwrap();
         assert_eq!((card.label.as_str(), card.body.chars().count()), ("Comment", 401));
         assert_eq!(shown, expected.map(|(depth, text)| (depth, text.to_owned())));
         let found = rows(&board, true, None).into_iter().filter(|row| !row.refer.is_empty());
         let referred: Vec<String> = found.map(|row| row.refer).collect();
-        let wanted = ["mr:https://x/#1", "issue:https://x/#2", "mr:https://x/#3", "issue:https://x/#2"];
+        let wanted = ["mr:https://x/#1", "issue:https://x/#2", "mr:https://x/#3"];
         assert_eq!(referred, wanted);
         let asked = rows(&board, true, Some(true)).into_iter().find(|row| row.text == "#3 t").unwrap();
         assert_eq!((asked.detail.as_str(), asked.detail_tone.as_str()), ("Waiting for your review, Unread", "warning"));

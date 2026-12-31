@@ -1,6 +1,6 @@
 //! 視窗版面：側欄寬度、開著的分頁、哪些分頁露在外面與它們的先後。存在 `state` 的 `window.json`。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -41,6 +41,31 @@ pub struct Layout {
     pub queue_collapsed: bool,
 }
 
+/// 以前一家一個分頁，現在都在 MR 分頁
+const FORMER: [&str; 2] = ["github", "gitlab"];
+const REQUESTS: &str = "mr";
+
+impl Layout {
+    /// 舊版存下的分頁名稱換成現在的，使用者擺的位置與露不露出來照舊
+    #[must_use]
+    pub fn current(mut self) -> Self {
+        if self.external_tab.as_deref().is_some_and(|one| FORMER.contains(&one)) {
+            self.external_tab = Some(REQUESTS.to_owned());
+        }
+        let chosen: Vec<bool> = FORMER.iter().filter_map(|one| self.tabs.remove(*one)).collect();
+        // 只收起其中一家的，另一家還露在外面
+        if chosen.len() == FORMER.len() && !chosen.contains(&true) {
+            self.tabs.entry(REQUESTS.to_owned()).or_insert(false);
+        }
+        if let Some(first) = self.tab_order.iter_mut().find(|one| FORMER.contains(&one.as_str())) {
+            REQUESTS.clone_into(first);
+        }
+        let mut seen = BTreeSet::new();
+        self.tab_order.retain(|one| !FORMER.contains(&one.as_str()) && seen.insert(one.clone()));
+        self
+    }
+}
+
 /// 左、右側欄寬度的範圍；`ui/app.slint` 的拖曳把手用同樣的數字
 pub const LEFT_WIDTH: (u16, u16) = (200, 520);
 pub const RIGHT_WIDTH: (u16, u16) = (304, 640);
@@ -59,5 +84,29 @@ impl Default for Layout {
             wrap_lines: true,
             queue_collapsed: false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Layout;
+
+    #[test]
+    fn a_layout_saved_with_a_tab_for_each_site_keeps_its_places() {
+        let names = |list: &str| list.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
+        let saved = |hidden: &[&str]| {
+            Layout {
+                external_tab: Some("gitlab".to_owned()),
+                tabs: hidden.iter().map(|one| ((*one).to_owned(), false)).collect(),
+                tab_order: names("todo gitlab files github git"),
+                ..Layout::default()
+            }
+            .current()
+        };
+        let found = saved(&["github"]);
+        assert_eq!((found.external_tab.as_deref(), found.tab_order), (Some("mr"), names("todo mr files git")));
+        assert!(found.tabs.is_empty());
+        assert_eq!(saved(&["github", "gitlab"]).tabs.get("mr"), Some(&false));
+        assert_eq!(Layout::default().current(), Layout::default());
     }
 }

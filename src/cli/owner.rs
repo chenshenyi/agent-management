@@ -4,7 +4,13 @@ use super::Action;
 use super::app::plugin::Plugin;
 use super::claude::Claude;
 use super::work::{
-    fileops::File, forge::Hosted, git::Git, jump::Find, quick::Quick, remark::Comment, workspace::Worktree,
+    fileops::File,
+    forge::{Host, Hosted},
+    git::Git,
+    jump::Find,
+    quick::Quick,
+    remark::Comment,
+    workspace::Worktree,
 };
 use crate::actions::claude;
 use crate::actions::edit;
@@ -71,7 +77,7 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         Action::File(File::Write { .. }) => edit::PLUGIN,
         Action::File(_) => "files",
         Action::Look(action) => action.owner(),
-        Action::Forge(action) => forge_owner(action),
+        Action::Forge(action) => return forge_owners(action),
         Action::Find(Find::Jump(_)) => "jump",
         Action::Find(Find::Chats(_)) => "chats",
         Action::Usage { .. } => "usage",
@@ -110,10 +116,19 @@ fn git_owners(action: &Git) -> Vec<&'static str> {
     }
 }
 
-const fn forge_owner(action: &Hosted) -> &'static str {
+fn forge_owners(action: &Hosted) -> Vec<&'static str> {
+    // 側欄卡片的 MR 不用 MR 分頁那個 extension
+    let on = |forge, asked: &Host| {
+        if matches!(asked, Host::Latest { .. }) { vec![host(forge)] } else { vec![host(forge), "mr"] }
+    };
     match action {
-        Hosted::Github(_) => host(Forge::GitHub),
-        Hosted::Gitlab(_) => host(Forge::GitLab),
-        Hosted::Review(_) => review::PLUGIN,
+        Hosted::Mr(_) => vec!["mr"],
+        Hosted::Issue(_) => vec!["issue"],
+        Hosted::Milestone(_) => vec!["milestone"],
+        Hosted::Pipeline(_) => vec!["pipeline"],
+        Hosted::Tag(_) => vec!["tag"],
+        Hosted::Github(action) => on(Forge::GitHub, action),
+        Hosted::Gitlab(action) => on(Forge::GitLab, action),
+        Hosted::Review(_) => vec![review::PLUGIN],
     }
 }

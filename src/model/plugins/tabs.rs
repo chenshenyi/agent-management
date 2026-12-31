@@ -152,6 +152,7 @@ const APPROVAL: Plugin = plugin(
         "src/model/approval/part.rs",
         "src/actions/approval/mod.rs",
         "src/actions/approval/check.rs",
+        "src/actions/approval/direct.rs",
         "src/actions/approval/parts.rs",
         "src/actions/approval/reply.rs",
         "src/actions/approval/send/mod.rs",
@@ -180,33 +181,6 @@ const ACCEPTANCE: Plugin = Plugin {
         &["src/actions/approval/acceptance.rs", "src/actions/approval/run.rs"],
     )
 };
-
-const GITHUB: Plugin = plugin(
-    "github",
-    fixed("GitHub"),
-    msg(
-        "Look up pull requests and issues with your signed-in gh: MRs on sidebar cards and the GitHub tab in the right sidebar",
-    ),
-    &[msg("Left sidebar"), msg("Right sidebar"), fixed("git"), msg("Network")],
-    &[
-        "crates/features/forge/src/github.rs",
-        "crates/features/forge/src/board/github.rs",
-    ],
-);
-
-const GITLAB: Plugin = plugin(
-    "gitlab",
-    fixed("GitLab"),
-    msg(
-        "Look up merge requests and issues with your signed-in glab: MRs on sidebar cards and the GitLab tab in the right sidebar",
-    ),
-    &[msg("Left sidebar"), msg("Right sidebar"), fixed("git"), msg("Network")],
-    &[
-        "crates/features/forge/src/gitlab.rs",
-        "crates/features/forge/src/board/gitlab/mod.rs",
-        "crates/features/forge/src/board/gitlab/opinions.rs",
-    ],
-);
 
 const JUMP: Plugin = plugin(
     "jump",
@@ -240,25 +214,6 @@ const COMMENTS: Plugin = plugin(
         "src/gui/inspector/viewer/comments/rows.rs",
         "ui/pages/viewer/comments.slint",
     ],
-);
-
-const REVIEW: Plugin = plugin(
-        "review",
-        msg("MR review"),
-        msg(
-            "Open any MR on GitHub or GitLab in the Changes tab without switching branches: read the diff, tick files off, comment on lines and submit everything as one review",
-        ),
-        &[msg("Right sidebar"), fixed("git"), msg("Network")],
-        &[
-            "crates/features/git/src/request.rs",
-                            "src/model/review.rs",
-            "src/actions/remote/request.rs",
-            "src/actions/remote/requested.rs",
-            "src/actions/remote/review.rs",
-            "src/cli/work/forge/review.rs",
-            "src/gui/addons/tabs/changes/request.rs",
-            "src/actions/remark/note.rs",
-        ],
 );
 
 const AI_REVIEW: Plugin = Plugin {

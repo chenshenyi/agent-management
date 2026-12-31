@@ -287,7 +287,7 @@ export component CommentPanel inherits VerticalLayout {
     // 可以整份當成 review 送出：正在看的 MR，或目前分支有一家的網站可以送
     property <bool> reviewable: Features.approval && (Comments.reviewing
         ? Features.review
-        : Comments.waiting > 0 && ((Features.github && Inspector.on-github) || (Features.gitlab && Inspector.on-gitlab)));
+        : Comments.waiting > 0 && Inspector.on-site);
     spacing: 8px;
     vertical-stretch: 0;
     if Comments.writing: Composer { }

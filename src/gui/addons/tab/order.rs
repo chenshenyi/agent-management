@@ -241,8 +241,9 @@ mod tests {
     /// 「裝置」出現之前存下的順序：它接在預設的前一個（「改動」）後面，不跑到別的地方
     #[test]
     fn the_devices_tab_joins_an_order_saved_without_it() {
-        let saved =
-            names("approval files search git github gitlab todo quick heavy cleanup bookmarks memory snapshots");
+        let saved = names(
+            "approval files search git mr issue pipeline milestone tag todo quick heavy cleanup bookmarks memory snapshots",
+        );
         let found = arranged(&saved, &BUILTIN_TABS, &names("notes"));
         assert_eq!(found, [saved, names("devices notes")].concat());
         let moved = relocated(found, "devices", &before("approval"));

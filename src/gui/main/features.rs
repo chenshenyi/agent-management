@@ -26,8 +26,6 @@ pub fn apply(gui: &Gui) {
         "csv" => set_csv,
         "database" => set_database,
         "usage" => set_usage,
-        "github" => set_github,
-        "gitlab" => set_gitlab,
         "approval" => set_approval,
         "attention" => set_attention,
         "comments" => set_comments,

@@ -15,7 +15,8 @@ use am_core::trf;
 pub type Choices = BTreeMap<String, bool>;
 
 /// 預設收進「⋯」的內建分頁。其他內建的與自己裝的都露出來
-const TUCKED: [&str; 6] = ["quick", "heavy", "cleanup", "bookmarks", "memory", "snapshots"];
+const TUCKED: [&str; 10] =
+    ["issue", "pipeline", "milestone", "tag", "quick", "heavy", "cleanup", "bookmarks", "memory", "snapshots"];
 
 /// 選到的地方有的一個分頁
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,8 +33,11 @@ impl Offer {
             "files" => tr_in("tab", "Files"),
             "search" => tr("Search"),
             "git" => "Git",
-            "github" => "GitHub",
-            "gitlab" => "GitLab",
+            "mr" => "MR",
+            "issue" => tr_in("tab", "Issues"),
+            "pipeline" => tr_in("tab", "Pipelines"),
+            "milestone" => tr("Milestones"),
+            "tag" => tr("Tags"),
             "todo" => tr("To-do"),
             "quick" => tr_in("tab", "Commands"),
             "heavy" => tr_in("tab", "Queue"),
@@ -133,18 +137,27 @@ mod tests {
     fn only_the_common_tabs_are_in_front_unless_chosen_otherwise() {
         let offers = BUILTIN_TABS.map(Offer::builtin);
         let usual = ids(&offers, &[], "files");
-        assert_eq!(usual.0, ["files", "search", "git", "github", "gitlab", "todo", "approval", "devices"]);
-        assert_eq!(usual.1, ["quick", "heavy", "cleanup", "bookmarks", "memory", "snapshots"]);
+        assert_eq!(usual.0, ["files", "search", "git", "mr", "todo", "approval", "devices"]);
+        assert_eq!(
+            usual.1,
+            ["issue", "pipeline", "milestone", "tag", "quick", "heavy", "cleanup", "bookmarks", "memory", "snapshots"]
+        );
 
         // 正在看的收著的分頁接在最後，離開後收回去
         let visiting = ids(&offers, &[], "heavy");
         assert_eq!(visiting.0.last().map(String::as_str), Some("heavy"));
-        assert_eq!(visiting.1, ["quick", "cleanup", "bookmarks", "memory", "snapshots"]);
+        assert_eq!(
+            visiting.1,
+            ["issue", "pipeline", "milestone", "tag", "quick", "cleanup", "bookmarks", "memory", "snapshots"]
+        );
 
         // 選了露出來的照原本的順序
         let chosen = ids(&offers, &[("quick", true), ("files", false)], "git");
-        assert_eq!(chosen.0, ["search", "git", "github", "gitlab", "todo", "quick", "approval", "devices"]);
-        assert_eq!(chosen.1, ["files", "heavy", "cleanup", "bookmarks", "memory", "snapshots"]);
+        assert_eq!(chosen.0, ["search", "git", "mr", "todo", "quick", "approval", "devices"]);
+        assert_eq!(
+            chosen.1,
+            ["files", "issue", "pipeline", "milestone", "tag", "heavy", "cleanup", "bookmarks", "memory", "snapshots"]
+        );
 
         let hidden: Vec<_> = BUILTIN_TABS.iter().map(|&one| (one, false)).collect();
         assert_eq!(ids(&offers, &hidden, "git").0, ["git"], "全部收起來也看得到正在看的");

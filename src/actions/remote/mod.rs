@@ -2,6 +2,7 @@
 
 mod draft;
 pub mod feedback;
+pub mod hosting;
 pub mod request;
 pub mod requested;
 pub mod review;

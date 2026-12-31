@@ -2,6 +2,7 @@
 
 mod acceptance;
 mod check;
+mod direct;
 mod parts;
 mod reply;
 mod run;
@@ -128,23 +129,7 @@ pub fn add_replacing(
     session: Option<&str>,
     replaces: Option<&str>,
 ) -> Outcome<Item> {
-    let name = &kind::full_name(name);
-    acceptance::require(context, name)?;
-    let directory = key(directory)?;
-    let wording = checked(&directory, name, wording)?;
-    let main = am_git::toplevel(&directory).and_then(|_| am_git::worktrees(&directory).ok()?.into_iter().next());
-    let now = Timestamp::now().as_second();
-    let mut item = Item {
-        id: Uuid::new_v4().simple().to_string().chars().take(8).collect(),
-        kind: name.to_owned(),
-        repository: main.map(|one| one.path).filter(|one| !directory.starts_with(one)),
-        session: session.and_then(|id| context.store.get(id).ok().flatten()).map(|one| one.id),
-        directory,
-        content: wording,
-        created: now,
-        changed: now,
-        ..Item::default()
-    };
+    let mut item = prepared(context, directory, name, wording, session)?;
     let saved = attach(context, &mut item).and_then(|()| {
         context.approvals.update(|all| {
             if let Some(old) = replaces {
@@ -158,6 +143,27 @@ pub fn add_replacing(
         drop(fs::remove_dir_all(context.approvals.image_folder(&item.id)));
     }
     saved.map(|()| item)
+}
+
+/// 檢查過、還沒存的一項
+fn prepared(context: &Context, directory: &Path, name: &str, wording: Content, session: Option<&str>) -> Outcome<Item> {
+    let name = &kind::full_name(name);
+    acceptance::require(context, name)?;
+    let directory = key(directory)?;
+    let wording = checked(&directory, name, wording)?;
+    let main = am_git::toplevel(&directory).and_then(|_| am_git::worktrees(&directory).ok()?.into_iter().next());
+    let now = Timestamp::now().as_second();
+    Ok(Item {
+        id: Uuid::new_v4().simple().to_string().chars().take(8).collect(),
+        kind: name.to_owned(),
+        repository: main.map(|one| one.path).filter(|one| !directory.starts_with(one)),
+        session: session.and_then(|id| context.store.get(id).ok().flatten()).map(|one| one.id),
+        directory,
+        content: wording,
+        created: now,
+        changed: now,
+        ..Item::default()
+    })
 }
 
 /// `directory` 看得到的，新的在前；不給是全部

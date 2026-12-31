@@ -397,7 +397,7 @@ impl Panel {
     }
 
     pub fn layout(&self) -> Layout {
-        file::load(&self.state.join(LAYOUT)).unwrap_or_default()
+        file::load::<Layout>(&self.state.join(LAYOUT)).unwrap_or_default().current()
     }
 
     pub fn save_layout(&self, layout: &Layout) -> Outcome {

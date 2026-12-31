@@ -281,7 +281,6 @@ fn the_board_lists_what_has_to_be_handled() {
     failing["head_pipeline"] = json!({ "status": "failed" });
     let list = "projects/:id/merge_requests";
     answer(&hub, &format!("{list}?state=opened&order_by=updated_at&per_page=100"), &json!([asked, mine]));
-    answer(&hub, "projects/:id/issues?state=opened&per_page=30", &json!([]));
     answer(&hub, "projects/:id", &json!({ "id": 3 }));
     answer(&hub, &format!("{list}/7"), &failing);
     answer(

@@ -107,7 +107,7 @@ impl Plugin for Changes {
             }
             None if turns => self.turns.answer(&query, shape)?,
             None => Response {
-                lines: vec![tr("Select a session to see its snapshots, or open an MR from the GitHub tab.").to_owned()],
+                lines: vec![tr("Select a session to see its snapshots, or open an MR from the MR tab.").to_owned()],
                 ..Response::default()
             },
         };

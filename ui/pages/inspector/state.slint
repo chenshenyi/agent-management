@@ -245,9 +245,8 @@ export global Inspector {
     // 開資料夾用的 App 名稱
     in property <string> folder-app;
 
-    // 選到的資料夾的 remote 在不在那一家（由 src/gui/addons/tab/place.rs 填）
-    in property <bool> on-github;
-    in property <bool> on-gitlab;
+    // 選到的資料夾的 remote 在不在連得到的網站上（由 src/gui/addons/tab/place.rs 填）
+    in property <bool> on-site;
 
     // 中間欄的資料夾頁：這個資料夾的歷史對話
     in property <[PastRow]> past;

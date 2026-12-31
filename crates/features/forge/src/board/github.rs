@@ -7,8 +7,9 @@ use serde_json::Value;
 
 use super::feedback::{Check, Comment, Note, joined};
 use super::pending::{Reason, Unread, number as plain, settle};
-use super::{Board, Current, Entry, Fact, LIMIT, REQUESTS, array, fact, text};
+use super::{Board, Current, Entry, Fact, REQUESTS, fact, text};
 use crate::api::Site;
+use crate::listing::{self, Kind};
 use crate::pull::github::requested;
 use crate::pull::notes::{self, LINE, SUMMARY, TALK};
 use crate::{Forge, MrState, github, run};
@@ -61,10 +62,11 @@ fn listed(value: &Value, asked: &[String]) -> Entry {
     Entry { reasons, ..entry }
 }
 
-fn issue(value: &Value) -> Entry {
-    let assignees = value.get("assignees").and_then(Value::as_array);
-    let note = assignees.into_iter().flatten().map(login).collect::<Vec<_>>().join(tr(", "));
-    Entry { note, ..request(value) }
+/// 會關掉的 issue 的標題：`gh pr view` 只給號碼，所以有的時候另外問；問不到就只寫號碼
+fn titles(directory: &Path, value: &Value) -> Vec<Entry> {
+    let closes = value.get("closingIssuesReferences").and_then(Value::as_array).is_some_and(|all| !all.is_empty());
+    let found = if closes { listing::fetch(directory, Forge::GitHub, Kind::Issues) } else { Ok(Vec::new()) };
+    found.unwrap_or_default()
 }
 
 /// 失敗的、還沒跑完的與全部的檢查各有幾個；沒有檢查是 `None`
@@ -245,19 +247,14 @@ fn of_branch(directory: &Path, branch: &str) -> Option<(Value, Result<Vec<Commen
 }
 
 pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
-    let limit = LIMIT.to_string();
-    let issues = ["issue", "list", "--state", "open", "--limit", &limit, "--json", "number,title,url,assignees"];
-    let stopped = |_panic| Err(tr("The query failed").to_owned());
     // 互不相依的一起問
-    let (listed_all, issues, asked, unread, current_one) = thread::scope(|scope| {
-        let issues = scope.spawn(|| query(directory, &issues).and_then(|json| array(&json)));
+    let (listed_all, asked, unread, current_one) = thread::scope(|scope| {
         let asked = scope.spawn(|| requested(directory));
         let unread = scope.spawn(|| unread(directory));
         let current = scope.spawn(|| if branch.is_empty() { None } else { of_branch(directory, branch) });
         let all = open(directory);
         (
             all,
-            issues.join().unwrap_or_else(stopped),
             asked.join().unwrap_or_else(|_panic| Err(tr("The query failed").to_owned())),
             unread.join().unwrap_or_else(|_panic| Err(tr("The query failed").to_owned())),
             current.join().unwrap_or_default(),
@@ -281,17 +278,13 @@ pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
     {
         board.problems.push(trf!("Only the {count} MRs that changed last are listed", count = REQUESTS));
     }
-    match issues {
-        Ok(found) => board.issues = found.iter().map(issue).collect(),
-        Err(problem) => board.problems.push(problem),
-    }
     let unread = unread.unwrap_or_else(|problem| {
         board.problems.push(problem);
         Vec::new()
     });
     settle(&mut board, unread);
     if let Some((value, said)) = current_one {
-        let mut found = current(&value, &board.issues);
+        let mut found = current(&value, &titles(directory, &value));
         match said {
             Ok(comments) => found.comments = comments,
             Err(problem) => board.problems.push(problem),

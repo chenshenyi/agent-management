@@ -11,7 +11,11 @@ use super::tabs::changes::Changes;
 use super::tabs::cleanup::Cleanup;
 use super::tabs::devices::Devices;
 use super::tabs::files::Files;
-use super::tabs::forge::Host;
+use super::tabs::forge::issue::Issues;
+use super::tabs::forge::milestone::Milestones;
+use super::tabs::forge::mr::Requests;
+use super::tabs::forge::pipeline::Pipelines;
+use super::tabs::forge::tag::Tags;
 use super::tabs::git::Git;
 use super::tabs::heavy::Queue;
 use super::tabs::memory::Memory;
@@ -24,6 +28,7 @@ use crate::actions::session::open;
 use crate::actions::{Context, web};
 use am_core::locale::tr;
 use am_forge::Forge;
+use am_forge::cards::Cards;
 use am_market::external::{MIN_INTERVAL, PERSISTENT};
 use am_plugin::{Method, Plugin, Query, Response};
 
@@ -86,7 +91,7 @@ pub fn external(context: Context, installed: Installed, pool: Arc<Pool>) -> Shar
 }
 
 /// 照狀態列上的順序；名稱是 plugin 目錄裡的 id
-pub struct Builtins([(&'static str, Shared, &'static [Method]); 14]);
+pub struct Builtins([(&'static str, Shared, &'static [Method]); 19]);
 
 impl Debug for Builtins {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -101,8 +106,13 @@ impl Builtins {
         let none = &[][..];
         Self([
             ("files", Arc::new(Mutex::new(Files::new(context.clone()))), none),
-            ("github", Arc::new(Mutex::new(Host::new(context.clone(), Forge::GitHub))), host),
-            ("gitlab", Arc::new(Mutex::new(Host::new(context.clone(), Forge::GitLab))), host),
+            ("github", Arc::new(Mutex::new(Cards::new(Forge::GitHub))), host),
+            ("gitlab", Arc::new(Mutex::new(Cards::new(Forge::GitLab))), host),
+            ("mr", Arc::new(Mutex::new(Requests::new(context.clone()))), none),
+            ("issue", Arc::new(Mutex::new(Issues::new(context.clone()))), none),
+            ("pipeline", Arc::new(Mutex::new(Pipelines::new(context.clone()))), none),
+            ("milestone", Arc::new(Mutex::new(Milestones::new(context.clone()))), none),
+            ("tag", Arc::new(Mutex::new(Tags::new(context.clone()))), none),
             ("git", Arc::new(Mutex::new(Git::new(context.clone()))), none),
             ("search", Arc::new(Mutex::new(Search::new(context.clone()))), none),
             ("snapshots", Arc::new(Mutex::new(Changes::new(context.clone()))), none),

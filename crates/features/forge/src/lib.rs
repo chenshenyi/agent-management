@@ -7,6 +7,7 @@ pub mod board;
 pub mod cards;
 mod github;
 pub mod gitlab;
+pub mod listing;
 pub mod pull;
 
 use std::path::Path;
@@ -99,7 +100,8 @@ fn plain_host(text: &str) -> String {
 }
 
 /// MR 在哪一種代管服務上
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Forge {
     GitHub,
     GitLab,
