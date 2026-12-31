@@ -1,8 +1,42 @@
 //! 核可項目的分類：先是送到哪裡，再是做什麼；項目多的服務中間再分一組（PR、issue）。視窗的篩選、命令列與檢查都從這份清單來。
 
+use clap::ValueEnum;
+use serde::{Deserialize, Serialize};
+
 use super::reply::{CHECKLIST, QUESTION};
-use am_core::locale::{Msg, fixed, msg};
+use am_core::locale::{Msg, fixed, msg, tr};
 use am_forge::Forge;
+
+/// 合併 MR 的方式。GitLab 只分要不要 squash，其餘照專案的設定
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum MergeWay {
+    /// A merge commit (on GitLab: the way the project is set up)
+    Merge,
+    Squash,
+    /// GitHub only
+    Rebase,
+}
+
+impl MergeWay {
+    /// 存檔與命令列用的名稱
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Merge => "merge",
+            Self::Squash => "squash",
+            Self::Rebase => "rebase",
+        }
+    }
+
+    /// 卡片與確認框上寫的
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Merge => tr("merge commit"),
+            Self::Squash => tr("squash"),
+            Self::Rebase => tr("rebase"),
+        }
+    }
+}
 
 /// 除了標題與內容之外的欄位
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

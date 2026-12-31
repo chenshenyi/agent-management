@@ -155,7 +155,7 @@ fn question(git: &mut Git, target: &Target, action: &str, item: &str) -> Outcome
             confirm(action, item, tr("Undo last commit"), text)
         }
         // 平常直接做；有 agent 在工作時才問
-        "switch" | "pop" | "apply" | "revert" | "stash" if changes_running(&git.context, target) => {
+        "switch" | "pop" | "apply" | "revert" | "cherry-pick" | "stash" if changes_running(&git.context, target) => {
             confirm(action, item, tr("Continue"), tr("This changes the files in this folder. Continue?").to_owned())
         }
         _ => return Ok(None),
@@ -215,6 +215,7 @@ fn begin(git: &mut Git, target: &Target, action: &str, item: &str, input: String
             start(git, target, tr("Putting the changes back…"), move |here| repository::unstash(here, &name, keep));
         }
         "drop" => start(git, target, tr("Dropping the stash…"), move |here| repository::drop_stash(here, &name)),
+        "cherry-pick" => start(git, target, tr("Cherry-picking…"), move |here| repository::cherry_pick(here, &name)),
         "revert" => start(git, target, tr("Reverting…"), move |here| repository::revert(here, &name)),
         "discard" => {
             let (context, files) = (git.context.clone(), mem::take(&mut git.discarding));
@@ -267,7 +268,7 @@ pub(super) fn act(git: &mut Git, query: &Query, target: &Target, done: &mut Done
             open::copy(text.or_else(|| item.splitn(3, ':').nth(2)).unwrap_or_default())?;
         }
         "discard" | "delete-branch" | "drop" | "amend" | "undo" | "switch" | "merge" | "pop" | "apply" | "revert"
-        | "stash" | "create" | "rename" | "fetch" | "restack" => {
+        | "cherry-pick" | "stash" | "create" | "rename" | "fetch" | "restack" => {
             if given == action {
                 done.confirm = question(git, target, action, &item)?;
             }

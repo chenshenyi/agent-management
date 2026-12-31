@@ -57,9 +57,12 @@ fn commit_row(git: &Git, hash: &str, subject: &str, meta: [&str; 3], revert: boo
     if git.context.enabled("tag") {
         menu.push(Action::new("new-tag", tr("New tag from here…")));
     }
-    if revert {
-        menu.push(Action::new("revert", tr("Revert this commit")));
-    }
+    // 目前分支上的可以還原，別的分支上的可以拿過來
+    menu.push(if revert {
+        Action::new("revert", tr("Revert this commit"))
+    } else {
+        Action::new("cherry-pick", tr("Cherry-pick onto the current branch"))
+    });
     TabRow {
         refer: format!("commit:{hash}"),
         text: subject.to_owned(),
@@ -252,6 +255,8 @@ mod tests {
         assert_eq!(row(&all, "start").graph.as_ref().unwrap().columns, 3);
         let offers = |subject| row(&all, subject).menu.iter().any(|one| one.id == "revert");
         assert!(offers("ahead") && offers("start") && !offers("aside"));
+        let picks = |subject| row(&all, subject).menu.iter().any(|one| one.id == "cherry-pick");
+        assert!(picks("aside") && !picks("start"));
 
         // 展開的檔案列上，線要穿過去
         let aside = row(&all, "aside").id.clone();

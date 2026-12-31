@@ -11,7 +11,7 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 use am_explorer::git::graph::{self, Head, Label, Node, Row};
-use am_git::rewrite::{self, idle};
+use am_git::rewrite::{self, Apply, idle};
 use am_git::sync::{self, halted};
 use am_git::{branches, history, stash};
 
@@ -133,11 +133,20 @@ pub fn undo(target: &Target) -> Outcome<String> {
     rewrite::undo(top)
 }
 
+/// 做一個跟 `hash` 相反的 commit。有衝突就停在那裡，用 `remote::resume`、`remote::abort` 接著做或放棄
 pub fn revert(target: &Target, hash: &str) -> Outcome<String> {
     let top = target.repository()?;
     jj::refuse(top, &format!("jj revert -r {hash} -B @"))?;
-    rewrite::revert(top, hash)?;
+    rewrite::apply(top, Apply::Revert, &[hash.to_owned()])?;
     Ok(tr("Made a commit that undoes it").to_owned())
+}
+
+/// 把 `hash` 的改動做成目前分支上的一個新 commit；衝突的處理同 [`revert`]
+pub fn cherry_pick(target: &Target, hash: &str) -> Outcome<String> {
+    let top = target.repository()?;
+    jj::refuse(top, &format!("jj duplicate {hash} -B @"))?;
+    rewrite::apply(top, Apply::CherryPick, &[hash.to_owned()])?;
+    Ok(tr("Cherry-picked onto this branch").to_owned())
 }
 
 /// 所有分支最近的 commit 與畫線圖要的東西；三個清單一一對應

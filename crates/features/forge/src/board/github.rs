@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::feedback::{Check, Comment, Note, joined};
 use super::pending::{Reason, Unread, number as plain, settle};
-use super::{Board, Current, Entry, Fact, REQUESTS, fact, text};
+use super::{Board, Current, Entry, Fact, REQUESTS, fact, landed, text};
 use crate::api::Site;
 use crate::pull::github::requested;
 use crate::pull::notes::{self, LINE, SUMMARY, TALK};
@@ -16,8 +16,7 @@ use crate::{Forge, MrState, github, run};
 use am_core::locale::tr;
 use am_core::trf;
 
-const CURRENT: &str =
-    "number,title,state,isDraft,url,reviewDecision,statusCheckRollup,mergeable,closingIssuesReferences,baseRefName";
+const CURRENT: &str = "number,title,state,isDraft,url,reviewDecision,statusCheckRollup,mergeable,closingIssuesReferences,baseRefName,mergeCommit";
 
 pub fn query(directory: &Path, args: &[&str]) -> Result<String, String> {
     let mut command = github::tool(directory);
@@ -192,10 +191,14 @@ fn current(value: &Value, issues: &[Entry]) -> Current {
             known.unwrap_or_else(|| Entry { reference, url: text(one, "url"), ..Entry::default() })
         })
         .collect();
+    let merged = value.pointer("/mergeCommit/oid").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let base = text(value, "baseRefName");
+    facts.extend((!merged.is_empty()).then(|| landed(&base, &merged)));
     Current {
         request: request(value).marked(state(value)),
         open: state(value).is_open(),
-        base: text(value, "baseRefName"),
+        base,
+        merged,
         facts,
         closes,
         failed: failures(value),
@@ -214,6 +217,22 @@ fn open(directory: &Path) -> Result<Value, String> {
     let found: Value = serde_json::from_str(&query(directory, &arguments)?).map_err(|error| error.to_string())?;
     let requests = found.pointer("/data/repository/pullRequests").cloned();
     requests.ok_or_else(|| tr("Could not understand the answer of gh").to_owned())
+}
+
+const LANDED: &str = "query($owner:String!,$name:String!,$base:String!){repository(owner:$owner,name:$name){\
+pullRequests(states:MERGED,baseRefName:$base,first:10,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title url mergeCommit{oid}}}}}";
+
+/// 最近合併進 `branch` 的 MR
+fn merged(directory: &Path, branch: &str) -> Result<Vec<Entry>, String> {
+    let (base, wanted) = (format!("base={branch}"), format!("query={LANDED}"));
+    let arguments = ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-f", &base, "-f", &wanted];
+    let found: Value = serde_json::from_str(&query(directory, &arguments)?).map_err(|error| error.to_string())?;
+    let all = found.pointer("/data/repository/pullRequests/nodes").and_then(Value::as_array);
+    let entry = |one: &Value| {
+        let commit = one.pointer("/mergeCommit/oid").and_then(Value::as_str).unwrap_or_default();
+        Entry { note: commit.chars().take(7).collect(), tone: "muted", ..request(one) }
+    };
+    Ok(all.into_iter().flatten().map(entry).collect())
 }
 
 /// 還沒讀的 MR 通知
@@ -249,7 +268,8 @@ fn of_branch(directory: &Path, branch: &str) -> Option<(Value, Result<Vec<Commen
 
 pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
     // 互不相依的一起問
-    let (listed_all, asked, unread, current_one) = thread::scope(|scope| {
+    let (listed_all, asked, unread, current_one, landed) = thread::scope(|scope| {
+        let landed = scope.spawn(|| if branch.is_empty() { Ok(Vec::new()) } else { merged(directory, branch) });
         let asked = scope.spawn(|| requested(directory));
         let unread = scope.spawn(|| unread(directory));
         let current = scope.spawn(|| if branch.is_empty() { None } else { of_branch(directory, branch) });
@@ -259,6 +279,7 @@ pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
             asked.join().unwrap_or_else(|_panic| Err(tr("The query failed").to_owned())),
             unread.join().unwrap_or_else(|_panic| Err(tr("The query failed").to_owned())),
             current.join().unwrap_or_default(),
+            landed.join().unwrap_or_else(|_panic| Err(tr("The query failed").to_owned())),
         )
     });
     let all = listed_all?;
@@ -284,6 +305,10 @@ pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
         Vec::new()
     });
     settle(&mut board, unread);
+    board.merged = landed.unwrap_or_else(|problem| {
+        board.problems.push(problem);
+        Vec::new()
+    });
     if let Some((value, said)) = current_one {
         let mut found = current(&value, &titles(directory, &value));
         match said {

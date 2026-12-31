@@ -210,6 +210,14 @@ fn pushing_and_pulling_run_in_the_background() {
     assert_eq!(asked.confirm.map(|one| one.action), Some("abort".to_owned()));
     let back = settle(&mut plugin, "abort");
     assert_eq!((back.commands.len(), ids(&back)), (2, vec![""]));
+
+    // cherry-pick 有衝突也停在那裡，這裡就能放棄
+    let theirs = am_git::commit_of(&directory, "main").unwrap();
+    let stopped = finish(&mut plugin, &directory, ("cherry-pick", &format!("c:{theirs}"), ""));
+    let shown = [("Continue cherry-pick".to_owned(), false), ("Abort cherry-pick…".to_owned(), false)];
+    assert_eq!(buttons(&stopped), shown, "{}", stopped.message);
+    settle(&mut plugin, "abort");
+    assert_eq!(fs::read_to_string(directory.join("a.txt")).unwrap(), "three");
 }
 
 /// 做完背景的事再回來

@@ -11,14 +11,16 @@ use clap::Args;
 use crate::actions::session::SESSION_ENV;
 use crate::actions::{Context, approval};
 use crate::cli::folder;
+use crate::model::approval::kind::{self, MergeWay};
 use crate::model::approval::part::Part;
 use crate::model::approval::reply::{CHECKLIST, Link};
-use crate::model::approval::{Content, Item, Verdict, kind};
+use crate::model::approval::{Content, Item, Verdict};
 use crate::model::quick::schedule::parse_duration;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
+#[expect(clippy::struct_excessive_bools, reason = "各自獨立的命令列旗標")]
 #[derive(Debug, Args)]
 pub struct Given {
     /// Category, such as `github:pr` (`kinds` lists all of them)
@@ -61,8 +63,17 @@ pub struct Given {
     #[arg(long)]
     draft: bool,
     /// Squash when merging
-    #[arg(long)]
+    #[arg(long, conflicts_with = "merge_method")]
     squash: bool,
+    /// How to merge; the repo's usual merge commit when omitted
+    #[arg(long, value_enum)]
+    merge_method: Option<MergeWay>,
+    /// After merging, delete the branch on the website (never a local one, never one on a fork)
+    #[arg(long, conflicts_with = "keep_branch")]
+    delete_branch: bool,
+    /// Keep the branch after merging, where the site allows it; without either the repo's setting applies
+    #[arg(long)]
+    keep_branch: bool,
     /// Verdict of a whole review (`github:submit-review`)
     #[arg(long, value_enum)]
     verdict: Option<Verdict>,
@@ -185,6 +196,8 @@ pub(super) fn add(context: &Context, given: Given) -> Outcome<Item> {
         line: given.line,
         draft: given.draft,
         squash: given.squash,
+        method: given.merge_method,
+        delete_branch: (given.delete_branch || given.keep_branch).then_some(given.delete_branch),
         verdict: given.verdict,
         options,
         details: given.option_detail.iter().map(|one| detail(one)).collect::<Outcome<_>>()?,

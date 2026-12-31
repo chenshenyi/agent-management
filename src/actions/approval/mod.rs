@@ -96,7 +96,10 @@ pub fn facts(item: &Item) -> String {
     }
     parts.extend((!one.repository.is_empty()).then(|| one.repository.clone()));
     parts.extend(one.draft.then(|| tr("Draft").to_owned()));
-    parts.extend(one.squash.then(|| "squash".to_owned()));
+    parts.extend(one.way().map(|way| way.label().to_owned()));
+    parts.extend(
+        one.delete_branch.map(|delete| if delete { tr("delete the branch") } else { tr("keep the branch") }.to_owned()),
+    );
     parts.join(" · ")
 }
 

@@ -158,7 +158,13 @@ pub struct Content {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<u32>,
     pub draft: bool,
+    /// 舊卡片的 squash；新的寫在 `method`
     pub squash: bool,
+    /// 合併的方式與合併後要不要刪網站上的分支；沒寫的照 repo 的設定
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub method: Option<kind::MergeWay>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delete_branch: Option<bool>,
     /// 一份 review 的結論、留在程式碼上的意見，與那個 MR 在哪個 repo（`github.com/owner/repo`，空的是資料夾的 repo）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verdict: Option<Verdict>,
@@ -213,6 +219,11 @@ pub struct Content {
 }
 
 impl Content {
+    #[must_use]
+    pub fn way(&self) -> Option<kind::MergeWay> {
+        self.method.or_else(|| self.squash.then_some(kind::MergeWay::Squash))
+    }
+
     /// 送出去的字全部接在一起：內容，再來是留在程式碼上的每一則
     pub fn whole(&self) -> String {
         let inline = self.comments.iter().map(|one| format!("{}\n{}", one.label(), one.body));

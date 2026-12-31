@@ -96,7 +96,7 @@ pub struct Git {
 fn abort_question() -> Confirm {
     Confirm {
         title: tr("Abort").to_owned(),
-        text: tr("Go back to where it was before the merge?").to_owned(),
+        text: tr("Go back to where it was before it started?").to_owned(),
         warning: tr("Conflicts you already resolved are lost").to_owned(),
         label: tr("Abort").to_owned(),
         action: "abort".to_owned(),
@@ -306,7 +306,7 @@ impl Git {
         match action {
             "push" => self.network.start(tr("Pushing…"), move || remote::push(&target)),
             "pull" => self.network.start(tr("Pulling…"), move || remote::pull(&target)),
-            "continue" => self.network.start(tr("Continuing the rebase…"), move || remote::resume(&target)),
+            "continue" => self.network.start(tr("Continuing…"), move || remote::resume(&target)),
             _ => self.network.start(tr("Aborting…"), move || remote::abort(&target)),
         }
     }

@@ -4,6 +4,7 @@
 mod comment;
 mod gate;
 mod gitlab;
+mod merge;
 mod milestone;
 mod run;
 
@@ -15,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::actions::Context;
 use crate::actions::quick::launch;
+use crate::model::approval::kind::MergeWay;
 use crate::model::approval::{Content, Item, Verdict, kind};
 use am_core::locale::tr;
 use am_core::paths;
@@ -128,8 +130,8 @@ fn gh_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>
         "approve" => maybe_body(&["pr", "review", target, "--approve"]),
         "request-changes" => with_body(&["pr", "review", target, "--request-changes"]),
         "merge" => {
-            let way = if content.squash { "--squash" } else { "--merge" };
-            vec![gh(&own(&["pr", "merge", target, way, &format!("--match-head-commit={commit}")]), None)]
+            let way = format!("--{}", content.way().unwrap_or(MergeWay::Merge).name());
+            vec![gh(&own(&["pr", "merge", target, &way, &format!("--match-head-commit={commit}")]), None)]
         }
         "issue-reopen" => vec![gh(&own(&["issue", "reopen", target]), None)],
         "pr-close" | "issue-close" => {
@@ -150,7 +152,7 @@ fn gh_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>
 }
 
 fn glab_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> {
-    let Content { title, body, target, branch, base, commit, .. } = content;
+    let Content { title, body, target, branch, base, .. } = content;
     let glab = |arguments: Vec<String>| step(Forge::GitLab.command(directory), arguments, None);
     let own = |arguments: &[&str]| arguments.iter().map(|&one| one.to_owned()).collect::<Vec<String>>();
     let message = format!("--message={body}");
@@ -168,11 +170,6 @@ fn glab_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Ste
         }
         "mr-comment" => vec![glab(own(&["mr", "note", "create", target, &message]))],
         "approve" => vec![glab(own(&["mr", "approve", target]))],
-        "merge" => {
-            let mut all = own(&["mr", "merge", target, "--yes", "--auto-merge=false", &format!("--sha={commit}")]);
-            all.extend(content.squash.then(|| "--squash".to_owned()));
-            vec![glab(all)]
-        }
         "mr-close" => vec![glab(own(&["mr", "close", target]))],
         "issue" => {
             let mut all = own(&["issue", "create", "--yes"]);
@@ -210,7 +207,7 @@ fn jira(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> {
     Some(vec![step(command, arguments, None)])
 }
 
-/// 依序要跑的命令；不必對外送的分類（驗收、提案）是空的。GitLab 的整份 review、改留言、pipeline 與放 `LaunchAgent` 不走這裡，見 [`send`]
+/// 依序要跑的命令；不必對外送的分類（驗收、提案）是空的。GitLab 的整份 review 與合併、改留言、里程碑、pipeline 與放 `LaunchAgent` 不走這裡，見 [`send`]
 pub fn steps(item: &Item) -> Outcome<Vec<Step>> {
     let (service, kind) = item.kind.split_once(':').unwrap_or_default();
     let found = match service {
@@ -239,6 +236,8 @@ pub fn send(context: &Context, item: &Item) -> Outcome<String> {
     match item.kind.as_str() {
         launch::KIND => return launch::start(context, item),
         "gitlab:submit-review" => return gitlab::submit(item),
+        "github:merge" => return merge::github(item),
+        "gitlab:merge" => return merge::gitlab(item),
         kind if kind.ends_with(":edit-comment") => return comment::update(item),
         kind if kind.contains(":milestone") => return milestone::send(item),
         name if kind::is_pipeline(name) => return run::send(item),
@@ -292,7 +291,7 @@ mod tests {
             for (_, kind) in service.kinds() {
                 let name = format!("{}:{}", service.id, kind.id);
                 // 這些不是幾個命令：直接打 API 或放排程
-                let api = name == "gitlab:submit-review"
+                let api = ["gitlab:submit-review", "gitlab:merge"].contains(&name.as_str())
                     || kind.id == "edit-comment"
                     || kind.id.starts_with("milestone")
                     || is_pipeline(&name);

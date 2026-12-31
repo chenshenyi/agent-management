@@ -9,7 +9,7 @@ use jiff::civil::Date;
 use super::acceptance::{check_device_target, checked_images, is_acceptance};
 use super::refused;
 use crate::actions::worktree::device::card_platform;
-use crate::model::approval::kind::{self, Kind, Need};
+use crate::model::approval::kind::{self, Kind, MergeWay, Need};
 use crate::model::approval::reply::{CHECKLIST, QUESTION, is_question, stays_here};
 use crate::model::approval::{Content, Verdict};
 use am_core::locale::tr;
@@ -123,6 +123,8 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
     let milestone = name.ends_with(":milestone");
     // 重開與里程碑的開關不帶內容：寫了也不會送
     let silent = [":issue-reopen", ":milestone-close", ":milestone-reopen"].iter().any(|one| name.ends_with(one));
+    let merges = name.ends_with(":merge");
+    let method = content.way().filter(|_| merges);
     Content {
         target: keep(
             has(Need::Target)
@@ -141,7 +143,9 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
         file: keep(inline, content.file),
         line: content.line.filter(|_| inline),
         draft: content.draft && (opens || name == "github:release"),
-        squash: content.squash && has(Need::Commit),
+        squash: false,
+        method,
+        delete_branch: content.delete_branch.filter(|_| merges),
         title: content.title,
         body: keep(!silent, content.body),
         labels: if files { content.labels } else { Vec::new() },
@@ -333,6 +337,11 @@ pub fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Co
         check_need(directory, name, *need, &mut content)?;
     }
     check_site(&mut content)?;
+    if name == "gitlab:merge" && content.method == Some(MergeWay::Rebase) {
+        return refused(tr(
+            "GitLab decides between a merge commit and a rebase from the project settings; only squashing can be chosen",
+        ));
+    }
     check_choices(&mut content)?;
     check_parts(name, &mut content)?;
     check_device_target(name, &content.target)?;

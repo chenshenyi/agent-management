@@ -4,10 +4,10 @@ use super::Git;
 use crate::actions::inspect::{Overview, Target};
 use crate::gui::addons::tabs::review::button;
 use am_core::locale::tr;
-use am_git::sync::{self, Halted};
+use am_git::sync::{self, Operation};
 use am_plugin::Action;
 
-/// 訊息框下面的按鈕：平常是 commit，有東西要推送、拉取時才多那兩顆；停在一半的合併時換成繼續與放棄。
+/// 訊息框下面的按鈕：平常是 commit，有東西要推送、拉取時才多那兩顆；停在一半的合併、rebase、cherry-pick、revert 時換成繼續與放棄。
 /// 第二個是收進「⋯」的，包括現在沒事做的推送與拉取；第三個是目前的分支
 pub(super) fn commands(git: &Git, target: &Target, overview: &Overview) -> (Vec<Action>, Vec<Action>, String) {
     let top = target.top.as_deref().unwrap_or(&target.directory);
@@ -15,9 +15,12 @@ pub(super) fn commands(git: &Git, target: &Target, overview: &Overview) -> (Vec<
     let found = sync::upstream(top);
     let staged = overview.changes.iter().any(|one| one.staged.is_some());
     let commit = Action::new("commit", tr("Commit")).disabled(!staged || git.message.trim().is_empty() || busy);
-    let (first, label) = match sync::halted(top) {
-        Some(Halted::Merge) => (commit, tr("Abort merge…")),
-        Some(Halted::Rebase) => (Action::new("continue", tr("Continue rebase")).disabled(busy), tr("Abort rebase…")),
+    let resume = |title: &str| Action::new("continue", title).disabled(busy);
+    let (first, label) = match sync::unfinished(top) {
+        Some(Operation::Merge) => (commit, tr("Abort merge…")),
+        Some(Operation::Rebase) => (resume(tr("Continue rebase")), tr("Abort rebase…")),
+        Some(Operation::CherryPick) => (resume(tr("Continue cherry-pick")), tr("Abort cherry-pick…")),
+        Some(Operation::Revert) => (resume(tr("Continue revert")), tr("Abort revert…")),
         None => {
             // 沒有上游的分支還沒推送過
             let unpushed = found.track.is_none();

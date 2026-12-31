@@ -113,6 +113,7 @@ fn git_owners(action: &Git) -> Vec<&'static str> {
         | Git::Discard { .. }
         | Git::Undo { .. }
         | Git::Revert { .. }
+        | Git::CherryPick { .. }
         | Git::Log { .. }
         | Git::Show { .. }
         | Git::Files { .. } => vec!["git"],

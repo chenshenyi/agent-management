@@ -164,18 +164,12 @@ impl<'place> Site<'place> {
     }
 }
 
-/// 放進網址查詢字串的值：分支名稱可以有 `&`、`#`
-pub(crate) fn query_value(value: &str) -> String {
-    value
-        .bytes()
-        .map(|byte| {
-            if byte.is_ascii_alphanumeric() || b"-_./~".contains(&byte) {
-                char::from(byte).to_string()
-            } else {
-                format!("%{byte:02X}")
-            }
-        })
-        .collect()
+/// 放進網址裡的一段字（分支名稱…）：`/`、`#`、`&`、`%` 之類的都換掉
+#[must_use]
+pub fn encoded(text: &str) -> String {
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || b"-._".contains(&byte);
+    let one = |byte: u8| if plain(byte) { char::from(byte).to_string() } else { format!("%{byte:02X}") };
+    text.bytes().map(one).collect()
 }
 
 fn parsed(answer: &str) -> Result<Value, String> {
@@ -192,6 +186,12 @@ mod tests {
     use super::Site;
     use crate::Forge;
     use crate::address::Address;
+
+    #[test]
+    fn a_branch_name_cannot_change_what_is_asked() {
+        assert_eq!(super::encoded("feat/a-1.b_c"), "feat%2Fa-1.b_c");
+        assert_eq!(super::encoded("a?b#c%d 中"), "a%3Fb%23c%25d%20%E4%B8%AD");
+    }
 
     #[test]
     fn the_repo_of_an_mr_is_asked_by_name_and_the_folder_by_placeholder() {

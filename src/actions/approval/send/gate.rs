@@ -56,6 +56,20 @@ pub fn requires(context: &Context) -> Vec<String> {
     config.map_or_else(|_| context.config.merge.requires.clone(), |config| config.merge.requires)
 }
 
+/// 還不能合併的原因：草稿，或設定要求的條件還沒符合
+fn not_ready(requires: &[String], now: &Standing) -> Option<String> {
+    if now.state == MrState::Draft {
+        return Some(tr("Not ready to merge: it is still a draft").to_owned());
+    }
+    let missing = unmet(requires, now);
+    (!missing.is_empty()).then(|| trf!("Not ready to merge: {reasons}", reasons = missing.join(tr(", "))))
+}
+
+fn standing(item: &Item, forge: Forge) -> Outcome<Standing> {
+    let wording = &item.content;
+    pull::standing(&item.directory, forge, &wording.repository, &wording.target).map_err(Problem::Fatal)
+}
+
 /// 為什麼還不能合併；都符合、沒有設定條件或不是合併的卡片是 `None`。要連網
 pub fn blocked(context: &Context, item: &Item) -> Outcome<Option<String>> {
     let Some(forge) = kind::forge(&item.kind).filter(|_| item.kind.ends_with(":merge")) else {
@@ -65,13 +79,24 @@ pub fn blocked(context: &Context, item: &Item) -> Outcome<Option<String>> {
     if requires.is_empty() {
         return Ok(None);
     }
-    let wording = &item.content;
-    let now = pull::standing(&item.directory, forge, &wording.repository, &wording.target).map_err(Problem::Fatal)?;
-    if now.state == MrState::Draft {
-        return Ok(Some(tr("Not ready to merge: it is still a draft").to_owned()));
+    Ok(not_ready(&requires, &standing(item, forge)?))
+}
+
+/// 合併一律先看網站上現在的樣子：還開著、不是草稿、停在使用者看到的那個 commit，再看設定的條件
+fn mergeable(context: &Context, item: &Item, forge: Forge) -> Outcome {
+    let now = standing(item, forge)?;
+    if !now.state.is_open() {
+        return Err(Problem::Refused(tr("Nothing was sent: this MR is no longer open").to_owned()));
     }
-    let missing = unmet(&requires, &now);
-    Ok((!missing.is_empty()).then(|| trf!("Not ready to merge: {reasons}", reasons = missing.join(tr(", ")))))
+    if now.head != item.content.commit {
+        let short = |hash: &str| hash.chars().take(7).collect::<String>();
+        return Err(Problem::Refused(trf!(
+            "Nothing was merged: the MR has newer commits ({head}) than the version you saw ({seen}). Look at it again and merge once more.",
+            head = short(&now.head),
+            seen = short(&item.content.commit)
+        )));
+    }
+    not_ready(&requires(context), &now).map_or(Ok(()), |reason| Err(Problem::Refused(reason)))
 }
 
 pub fn pass(context: &Context, item: &Item) -> Outcome {
@@ -82,7 +107,8 @@ pub fn pass(context: &Context, item: &Item) -> Outcome {
         let open = found.get("state").and_then(Value::as_str) == Some("open");
         return current(open, head, &item.content.commit);
     }
-    blocked(context, item)?.map_or(Ok(()), |reason| Err(Problem::Refused(reason)))
+    let merging = kind::forge(&item.kind).filter(|_| item.kind.ends_with(":merge"));
+    merging.map_or(Ok(()), |forge| mergeable(context, item, forge))
 }
 
 #[cfg(test)]

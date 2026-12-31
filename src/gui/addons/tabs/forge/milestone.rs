@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use jiff::ZonedDateTime;
 
 use super::send::{Done, Sender};
-use super::{Lookup, issue, place, sites};
+use super::{Lookup, issue, mr, place, sites};
 use crate::actions::Context;
 use crate::actions::inspect;
-use crate::actions::remote::tracker::Change;
+use crate::actions::remote::{review as reviews, tracker::Change};
 use am_core::locale::{tr, tr_in};
 use am_core::trf;
 use am_forge::Forge;
@@ -148,9 +148,15 @@ impl Milestones {
         response.confirm = Some(self.sender.ask((top, forge), change, (asked, format!("{title}\n{}", one.url), label)));
     }
 
-    /// 打開一個 issue：issue 分頁在的話交給它看，不然用瀏覽器
+    /// 打開一個 issue 或 MR：它的分頁在的話交給它看，不然用瀏覽器
     fn view(&self, row: &str, response: &mut Response) {
         let number = row.strip_prefix(ISSUE).and_then(|one| one.split_once(':')).map(|(number, _)| number);
+        let request =
+            row.strip_prefix(REQUEST).filter(|_| ["mr", reviews::PLUGIN].iter().all(|one| self.context.enabled(one)));
+        if let Some(url) = request {
+            response.jump = Some(Jump { tab: "mr".to_owned(), action: format!("{}{url}", mr::SHOW) });
+            return;
+        }
         match number {
             Some(number) if self.context.enabled("issue") => {
                 response.jump = Some(Jump { tab: "issue".to_owned(), action: format!("{}{number}", issue::SHOW) });

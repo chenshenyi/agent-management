@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 use super::{Detail, JOBS, Job, Jobs, OF_BRANCH, RECENT, Run, Status, lasted, seconds_of};
-use crate::api::{Site, query_value};
+use crate::api::{Site, encoded};
 use crate::board::text;
 use crate::tracker::array;
 
@@ -74,7 +74,7 @@ pub(super) fn runs(site: &Site<'_>, branch: &str) -> Result<(Vec<Run>, Vec<Run>)
     let current = if branch.is_empty() {
         Vec::new()
     } else {
-        list(site, &format!("branch={}&per_page={OF_BRANCH}", query_value(branch)))?
+        list(site, &format!("branch={}&per_page={OF_BRANCH}", encoded(branch)))?
     };
     Ok((current, list(site, &format!("per_page={RECENT}"))?))
 }

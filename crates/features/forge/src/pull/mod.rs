@@ -3,6 +3,7 @@
 pub(crate) mod github;
 pub(crate) mod gitlab;
 mod issue;
+pub mod merge;
 pub mod notes;
 
 pub use gitlab::reviewers;

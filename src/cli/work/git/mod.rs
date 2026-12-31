@@ -127,9 +127,29 @@ pub enum Git {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// Make a commit that undoes an earlier one
+    /// Make a commit that undoes an earlier one. Conflicts stop it halfway: resolve, stage, then `--continue`
     Revert {
-        hash: String,
+        #[arg(required_unless_present_any = ["resume", "abort"])]
+        hash: Option<String>,
+        /// Continue after the conflicts are resolved and staged
+        #[arg(long = "continue", conflicts_with_all = ["hash", "abort"])]
+        resume: bool,
+        /// Go back to where it was before it started
+        #[arg(long, conflicts_with = "hash")]
+        abort: bool,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Apply the changes of a commit to the current branch as a new commit. Conflicts stop it halfway: resolve, stage, then `--continue`
+    CherryPick {
+        #[arg(required_unless_present_any = ["resume", "abort"])]
+        hash: Option<String>,
+        /// Continue after the conflicts are resolved and staged
+        #[arg(long = "continue", conflicts_with_all = ["hash", "abort"])]
+        resume: bool,
+        /// Go back to where it was before it started
+        #[arg(long, conflicts_with = "hash")]
+        abort: bool,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -349,6 +369,24 @@ fn say(output: Output, message: String) {
     output.emit(&json!({ "message": message }), &[message]);
 }
 
+/// `git revert`、`git cherry-pick`：開始一個，或接著做、放棄停在一半的
+fn applied(
+    output: Output,
+    here: &Target,
+    (hash, resume, abort): (Option<String>, bool, bool),
+    start: fn(&Target, &str) -> Outcome<String>,
+) -> Outcome {
+    let told = if resume {
+        remote::resume(here)?
+    } else if abort {
+        remote::abort(here)?
+    } else {
+        start(here, hash.as_deref().unwrap_or_default())?
+    };
+    say(output, told);
+    Ok(())
+}
+
 pub fn run(context: &Context, output: Output, action: Git) -> Outcome {
     match action {
         Git::Status { dir } => {
@@ -374,7 +412,12 @@ pub fn run(context: &Context, output: Output, action: Git) -> Outcome {
         Git::Stash(action) => local::stash(output, action)?,
         Git::Discard { paths, yes, dir, .. } => local::discard(context, output, &target(dir)?, &paths, yes)?,
         Git::Undo { dir } => say(output, repository::undo(&target(dir)?)?),
-        Git::Revert { hash, dir } => say(output, repository::revert(&target(dir)?, &hash)?),
+        Git::Revert { hash, resume, abort, dir } => {
+            applied(output, &target(dir)?, (hash, resume, abort), repository::revert)?;
+        }
+        Git::CherryPick { hash, resume, abort, dir } => {
+            applied(output, &target(dir)?, (hash, resume, abort), repository::cherry_pick)?;
+        }
         Git::Log { all: true, limit, dir } => local::graph(output, &target(dir)?, limit)?,
         Git::Log { limit, dir, .. } => log(output, &target(dir)?, limit)?,
         Git::Trace { commit, open, dir } => traced(context, output, &target(dir)?, &commit, open)?,

@@ -2,10 +2,13 @@
 //! 失敗的檢查與留言可以交給 agent 處理；還沒有 MR 的分支可以請 AI 起草一個，放進「等待核可」。
 //! 查詢要連網，所以在背景抓、記著，分頁先畫手上有的。
 
+mod acting;
+mod panel;
 mod rows;
 
 use crate::actions::worktree::jj;
 use std::iter;
+use std::mem;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -18,17 +21,22 @@ use crate::gui::addons::tabs::changes::OPEN;
 use crate::gui::addons::tabs::progress::{Shared, Told};
 use crate::gui::addons::tabs::review::{Next, Reviewer, button};
 use crate::gui::addons::tabs::{THREAD, thread};
+use acting::{OPEN_MERGE, OPEN_REVIEW};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_forge::Forge;
 use am_forge::address::Address;
 use am_forge::board::{self, Board, Current};
+use am_forge::pull::merge::Merging;
 use am_plugin::{Action, Jump, Method, Plugin, Query, Response};
-use rows::{FOLLOW, READ, REVIEW, rows, target};
+use rows::{FOLLOW, READ, RECENT, REVIEW, rows, target};
 
 /// 這麼久沒問就是沒在看這個分頁
 const WATCHING: Duration = Duration::from_secs(3);
+
+/// 從別的分頁跳過來看某一個 MR：後面是網址
+pub(super) const SHOW: &str = "show:";
 
 #[derive(Debug)]
 pub struct Requests {
@@ -45,6 +53,16 @@ pub struct Requests {
     /// 上次問這個分頁的時間：抓好時已經在看別的分頁，就不把人拉過去
     asked: Option<Instant>,
     reviewer: Reviewer,
+    /// 合併、review 的卡片，與它是在哪個資料夾打開的
+    panel: Option<(PathBuf, panel::Panel)>,
+    /// 合併前要知道的，照號碼記
+    details: Lookup<Merging>,
+    /// 正在送出卡片上的東西：成功就收起卡片
+    sending: bool,
+    /// 正在做的事會改到工作目錄
+    touched: bool,
+    /// 最近合併的清單展開了
+    recent: bool,
 }
 
 impl Requests {
@@ -59,6 +77,11 @@ impl Requests {
             fetching: Shared::default(),
             fetching_for: PathBuf::new(),
             asked: None,
+            panel: None,
+            details: Lookup::default(),
+            sending: false,
+            touched: false,
+            recent: false,
         }
     }
 
@@ -200,7 +223,15 @@ impl Requests {
     fn show(&mut self, directory: &Path, session: Option<&str>) -> Response {
         let working = self.working.busy();
         let mut problem = String::new();
-        match self.working.take() {
+        let done = self.working.take();
+        let reload = done.is_some() && mem::take(&mut self.touched);
+        if let Some(sent) = &done
+            && mem::take(&mut self.sending)
+            && sent.is_ok()
+        {
+            self.panel = None;
+        }
+        match done {
             Some(Err(reason)) if self.told.here(directory) => problem = reason,
             Some(Ok(text) | Err(text)) => self.told.put(text),
             None => {}
@@ -208,10 +239,14 @@ impl Requests {
         let (pending, found) = self.boards.known(&self.key(directory));
         let (rows, mut lines, commands) = match found {
             Some(Ok(board)) => {
-                let (commands, waiting) = self.opening(directory, &board);
+                let (mut commands, waiting) = self.opening(directory, &board);
+                if board.current.as_ref().is_some_and(|one| one.open) {
+                    commands.push(Action::new(OPEN_MERGE, tr("Merge…")));
+                    commands.push(Action::new(OPEN_REVIEW, tr("Review…")));
+                }
                 let follow = self.following(session, &board);
                 let branch = trf!("Branch {branch}", branch = board.branch);
-                let rows = rows(&board, self.reviews(), follow);
+                let rows = rows(&board, self.reviews(), follow, self.recent);
                 (rows, iter::once(branch).chain(waiting).chain(board.problems).collect(), commands)
             }
             Some(Err(reason)) => (Vec::new(), vec![reason], Vec::new()),
@@ -231,6 +266,7 @@ impl Requests {
             commands,
             pending: pending || working.is_some(),
             message: problem,
+            reload,
             ..Response::default()
         }
     }
@@ -261,6 +297,7 @@ impl Plugin for Requests {
         };
         match action {
             Some("toggle") if query.item.as_deref() == Some(FOLLOW) => self.follow(&directory, query),
+            Some(other) if other.starts_with(SHOW) => self.fetch(&directory, other.trim_start_matches(SHOW)),
             Some("draft") => {
                 let (context, top) = (self.context.clone(), directory.clone());
                 self.work(&directory, tr("Writing the MR…"), move || {
@@ -270,8 +307,11 @@ impl Plugin for Requests {
             Some("checks") => self.send(&directory, About::Checks, query),
             Some("comments") => self.send(&directory, About::Comments, query),
             Some(READ) => self.mark_read(&directory, picked.unwrap_or_default().1),
+            Some("toggle") | None if query.item.as_deref() == Some(RECENT) => self.recent = !self.recent,
             _ => {}
         }
+        let mut acted = Response::default();
+        acting::acting(self, &directory, query, &mut acted);
         let (key, top) = (self.key(&directory), directory.clone());
         let branch = key.2.clone();
         self.boards.refresh(&key, action == Some("refresh"), move || board::fetch(&top, &branch, forge));
@@ -281,6 +321,11 @@ impl Plugin for Requests {
             thread(&request, &current.comments, query)
         });
         self.review(&directory, query, &mut response);
+        acting::top_rows(self, &directory, &mut response);
+        response.confirm = acted.confirm;
+        if !acted.message.is_empty() {
+            response.message = acted.message;
+        }
         self.fetched(&directory, &mut response);
         if let Err(problem) = opened {
             response.message = problem.to_string();

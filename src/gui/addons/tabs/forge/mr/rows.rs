@@ -1,13 +1,17 @@
 //! MR 分頁的列：目前分支的 MR、要處理的與其他開啟中的。
 
 use super::super::{entry, heading, referred};
+use super::acting::{ASK_CLOSE, ASK_PICK, ASK_REVERT, OPEN_MERGE, OPEN_REVIEW};
 use crate::gui::addons::tabs::{THREAD, said};
 use am_core::locale::tr;
+use am_core::trf;
 use am_forge::board::{Board, Current, Entry};
 use am_plugin::{Action, TabRow};
 
 /// 在 App 裡 review 的 MR：點了抓下來看，網頁收在右鍵
 pub(super) const REVIEW: &str = "review:";
+/// 最近合併的那個標題，點了展開
+pub(super) const RECENT: &str = "recent";
 /// 把網站上的未讀標成已讀
 pub(super) const READ: &str = "read";
 
@@ -19,9 +23,30 @@ fn request(one: &Entry, depth: u32, reviewed: bool) -> TabRow {
     TabRow { id: format!("{REVIEW}{}", one.url), menu: vec![Action::new("web", tr("Open on the web"))], ..row }
 }
 
+/// 開啟中的 MR 右鍵能做的
+fn open_request(one: &Entry, depth: u32, reviewed: bool) -> TabRow {
+    let mut row = request(one, depth, reviewed);
+    row.menu.extend([
+        Action::new(OPEN_MERGE, tr("Merge…")),
+        Action::new(OPEN_REVIEW, tr("Review…")),
+        Action::new(ASK_CLOSE, tr("Close MR…")),
+    ]);
+    row
+}
+
+/// 合併過的 MR 右鍵能做的
+fn landed(one: &Entry, depth: u32, reviewed: bool) -> TabRow {
+    let mut row = request(one, depth, reviewed);
+    row.menu.extend([
+        Action::new(ASK_PICK, tr("Cherry-pick onto the current branch…")),
+        Action::new(ASK_REVERT, tr("Revert on the current branch…")),
+    ]);
+    row
+}
+
 /// 要處理的一個 MR：每個原因是一個標籤，寫在右邊
 fn pending(one: &Entry, reviewed: bool) -> TabRow {
-    let row = request(one, 1, reviewed);
+    let row = open_request(one, 1, reviewed);
     let mut menu = row.menu.clone();
     menu.extend((!one.unread.is_empty()).then(|| Action::new(READ, tr("Mark as read on the website"))));
     TabRow {
@@ -72,10 +97,17 @@ pub(super) const FOLLOW: &str = "follow";
 
 /// 目前分支的 MR 排最前面（分支名稱寫在清單上面那一行）。`follow` 是選到的 session 有沒有在盯目前分支的 MR；沒選 session 是 `None`。
 /// `reviewed`：點 MR 是在 App 裡看，而不是用瀏覽器打開
-pub(super) fn rows(board: &Board, reviewed: bool, follow: Option<bool>) -> Vec<TabRow> {
+pub(super) fn rows(board: &Board, reviewed: bool, follow: Option<bool>, recent: bool) -> Vec<TabRow> {
     let mut found = Vec::new();
     if let Some(current) = &board.current {
-        let row = TabRow { strong: true, ..request(&current.request, 0, reviewed) };
+        let made = if current.open {
+            open_request(&current.request, 0, reviewed)
+        } else if current.merged.is_empty() {
+            request(&current.request, 0, reviewed)
+        } else {
+            landed(&current.request, 0, reviewed)
+        };
+        let row = TabRow { strong: true, ..made };
         found.push(referred("mr", &current.request, row));
         found.extend(current.facts.iter().map(|one| TabRow {
             id: current.request.url.clone(),
@@ -106,7 +138,14 @@ pub(super) fn rows(board: &Board, reviewed: bool, follow: Option<bool>) -> Vec<T
     let rest: Vec<&Entry> = board.rest().collect();
     let others = if board.pending.is_empty() { tr("Open MRs") } else { tr("Other open MRs") };
     found.push(heading(others, rest.len()));
-    found.extend(rest.into_iter().map(|one| referred("mr", one, request(one, 1, reviewed))));
+    found.extend(rest.into_iter().map(|one| referred("mr", one, open_request(one, 1, reviewed))));
+    if !board.merged.is_empty() {
+        let title = trf!("Recently merged into {branch}", branch = board.branch);
+        let head = TabRow { id: RECENT.to_owned(), expanded: Some(recent), ..heading(&title, board.merged.len()) };
+        found.push(head);
+        let shown = board.merged.iter().filter(|_| recent);
+        found.extend(shown.map(|one| referred("mr", one, landed(one, 1, reviewed))));
+    }
     found
 }
 
@@ -132,6 +171,7 @@ mod tests {
                 request: entry("#1"),
                 open: true,
                 base: "main".to_owned(),
+                merged: String::new(),
                 facts: vec![Fact { text: "Checks: 1 passed".to_owned(), tone: "success" }],
                 closes: vec![entry("#2")],
                 failed: vec![Check { name: "test".to_owned(), url: "https://x/c".to_owned(), job: "1".to_owned() }],
@@ -141,7 +181,7 @@ mod tests {
             ..Board::default()
         };
         let shown: Vec<(u32, String)> =
-            rows(&board, false, None).into_iter().map(|row| (row.depth, row.text)).collect();
+            rows(&board, false, None, false).into_iter().map(|row| (row.depth, row.text)).collect();
         let expected = [
             (0, "#1 t"),
             (1, "Checks: 1 passed"),
@@ -155,17 +195,17 @@ mod tests {
             (1, "#3 t"),
             (0, "Other open MRs"),
         ];
-        let card = rows(&board, false, None).into_iter().find(|row| row.card).unwrap();
+        let card = rows(&board, false, None, false).into_iter().find(|row| row.card).unwrap();
         assert_eq!((card.label.as_str(), card.body.chars().count()), ("Comment", 401));
         assert_eq!(shown, expected.map(|(depth, text)| (depth, text.to_owned())));
-        let found = rows(&board, true, None).into_iter().filter(|row| !row.refer.is_empty());
+        let found = rows(&board, true, None, false).into_iter().filter(|row| !row.refer.is_empty());
         let referred: Vec<String> = found.map(|row| row.refer).collect();
         let wanted = ["mr:https://x/#1", "issue:https://x/#2", "mr:https://x/#3"];
         assert_eq!(referred, wanted);
-        let asked = rows(&board, true, Some(true)).into_iter().find(|row| row.text == "#3 t").unwrap();
+        let asked = rows(&board, true, Some(true), false).into_iter().find(|row| row.text == "#3 t").unwrap();
         assert_eq!((asked.detail.as_str(), asked.detail_tone.as_str()), ("Waiting for your review, Unread", "warning"));
-        let followed = rows(&board, true, Some(true)).into_iter().find(|row| row.id == FOLLOW).unwrap();
+        let followed = rows(&board, true, Some(true), false).into_iter().find(|row| row.id == FOLLOW).unwrap();
         assert_eq!(followed.checked, Some(true));
-        assert!(rows(&Board::default(), false, None).iter().any(|row| row.text == "This branch has no MR"));
+        assert!(rows(&Board::default(), false, None, false).iter().any(|row| row.text == "This branch has no MR"));
     }
 }
