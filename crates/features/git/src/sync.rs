@@ -1,5 +1,6 @@
 //! 跟 remote 往來：推送與拉取的命令、停在一半的合併。連網的命令只組出來，由呼叫的人限時執行。
 
+use std::fs;
 use std::path::Path;
 use std::process::Command;
 
@@ -22,6 +23,28 @@ pub struct Upstream {
 pub enum Halted {
     Merge,
     Rebase,
+}
+
+/// 停在一半的任何一種：[`Halted`] 之外再加上 cherry-pick 與 revert
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Operation {
+    Merge,
+    Rebase,
+    CherryPick,
+    Revert,
+}
+
+impl Operation {
+    /// git 的子命令
+    #[must_use]
+    pub const fn command(self) -> &'static str {
+        match self {
+            Self::Merge => "merge",
+            Self::Rebase => "rebase",
+            Self::CherryPick => "cherry-pick",
+            Self::Revert => "revert",
+        }
+    }
 }
 
 fn configured(top: &Path, key: &str) -> Option<String> {
@@ -131,38 +154,69 @@ pub fn pull(top: &Path) -> Outcome<Command> {
     Ok(made)
 }
 
-/// 有沒有停在一半的合併
+fn exists(top: &Path, name: &str) -> bool {
+    git(top, &["rev-parse", "--git-path", name]).is_ok_and(|path| top.join(path).exists())
+}
+
+/// 有沒有停在一半的合併或 rebase
 #[must_use]
 pub fn halted(top: &Path) -> Option<Halted> {
-    let exists = |name: &str| git(top, &["rev-parse", "--git-path", name]).is_ok_and(|path| top.join(path).exists());
-    if exists("rebase-merge") || exists("rebase-apply") {
+    if exists(top, "rebase-merge") || exists(top, "rebase-apply") {
         Some(Halted::Rebase)
     } else {
-        exists("MERGE_HEAD").then_some(Halted::Merge)
+        exists(top, "MERGE_HEAD").then_some(Halted::Merge)
     }
 }
 
-/// 放棄停在一半的合併，回到開始之前；已經解好的衝突也會丟掉
+/// 停在一半的是什麼。rebase 途中也可能有 `CHERRY_PICK_HEAD`，所以先看 rebase
+#[must_use]
+pub fn unfinished(top: &Path) -> Option<Operation> {
+    match halted(top) {
+        Some(Halted::Rebase) => return Some(Operation::Rebase),
+        Some(Halted::Merge) => return Some(Operation::Merge),
+        None => {}
+    }
+    if exists(top, "CHERRY_PICK_HEAD") {
+        return Some(Operation::CherryPick);
+    }
+    if exists(top, "REVERT_HEAD") {
+        return Some(Operation::Revert);
+    }
+    // 好幾個 commit 的途中自己 commit 解完衝突，上面兩個檔案就沒了，但剩下的還在排隊
+    let todo = git(top, &["rev-parse", "--git-path", "sequencer/todo"]).ok()?;
+    let todo = fs::read_to_string(top.join(todo)).ok()?;
+    Some(if todo.starts_with("revert") { Operation::Revert } else { Operation::CherryPick })
+}
+
+/// 沒有衝突、也沒有暫存任何東西：這一個 commit 套上去是空的
+#[must_use]
+pub fn nothing_to_apply(top: &Path) -> bool {
+    git(top, &["diff", "--cached", "--quiet"]).is_ok()
+        && git(top, &["diff", "--name-only", "--diff-filter=U"]).is_ok_and(|found| found.is_empty())
+}
+
+/// 放棄停在一半的操作，回到開始之前；已經解好的衝突也會丟掉
 ///
 /// # Errors
 ///
-/// 沒有停在一半的合併，或 git 回報失敗。
-pub fn abort(top: &Path) -> Outcome {
-    let name = match halted(top) {
-        Some(Halted::Merge) => "merge",
-        Some(Halted::Rebase) => "rebase",
-        None => {
-            return Err(Problem::Refused(tr("There is no unfinished merge or rebase").to_owned()));
-        }
+/// 沒有停在一半的操作，或 git 回報失敗。
+pub fn abort(top: &Path) -> Outcome<Operation> {
+    let Some(operation) = unfinished(top) else {
+        return Err(Problem::Refused(tr("There is no unfinished merge or rebase").to_owned()));
     };
-    git(top, &[name, "--abort"]).map(drop)
+    git(top, &[operation.command(), "--abort"])?;
+    Ok(operation)
 }
 
-/// 衝突都解好、暫存之後接著做完 rebase；commit 訊息照原本的，不開編輯器
+/// 衝突都解好、暫存之後接著做完 rebase、cherry-pick 或 revert；commit 訊息照原本的，不開編輯器。
+/// 解完跟原本一樣（沒有東西可以 commit）的那一個跳過
 #[must_use]
-pub fn resume(top: &Path) -> Command {
+pub fn resume(top: &Path, operation: Operation) -> Command {
+    let picking = matches!(operation, Operation::CherryPick | Operation::Revert);
+    let pending = exists(top, "CHERRY_PICK_HEAD") || exists(top, "REVERT_HEAD");
+    let how = if picking && pending && nothing_to_apply(top) { "--skip" } else { "--continue" };
     let mut made = command(top);
-    made.args(["-c", "core.editor=true", "rebase", "--continue"]);
+    made.args(["-c", "core.editor=true", operation.command(), how]);
     made
 }
 

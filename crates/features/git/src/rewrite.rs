@@ -2,13 +2,14 @@
 //! 已經推送的 commit 不改寫，只能做相反的 commit。
 
 use std::path::Path;
+use std::process::Output;
 
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
 use crate::changes::{checked, run};
-use crate::sync::halted;
+use crate::sync::{Operation, nothing_to_apply, unfinished};
 use crate::{commit_of, git};
 
 fn refused<T>(message: &str) -> Outcome<T> {
@@ -21,8 +22,7 @@ fn refused<T>(message: &str) -> Outcome<T> {
 ///
 /// 有合併、rebase、revert 或 cherry-pick 還沒做完。
 pub fn idle(top: &Path) -> Outcome {
-    let picking = ["REVERT_HEAD", "CHERRY_PICK_HEAD"].iter().any(|name| commit_of(top, name).is_some());
-    if picking || halted(top).is_some() {
+    if unfinished(top).is_some() {
         return refused(tr("Another git operation is still unfinished here; finish it or abort it first"));
     }
     Ok(())
@@ -71,29 +71,72 @@ pub fn undo(top: &Path) -> Outcome<String> {
     Ok(message)
 }
 
-/// 做一個跟 `hash` 相反的 commit；merge 的跟第一個父節點比。有衝突就整個放棄，回到原本的樣子
+/// 把 commit 的改動怎麼套到目前分支
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Apply {
+    CherryPick,
+    /// 做相反的 commit
+    Revert,
+}
+
+/// 把 `commits`（舊的在前）套到目前分支，一次一個指令做完，放棄時整批回到原本；revert 從新的開始。
+/// merge 的跟第一個父節點比。有衝突就停在那裡，不自動解；套上去什麼都沒有的整個放棄
 ///
 /// # Errors
 ///
-/// 沒有這個 commit、有操作停在一半、會蓋掉沒 commit 的改動，或有衝突。
-pub fn revert(top: &Path, hash: &str) -> Outcome {
+/// 沒有這個 commit、有操作停在一半、有沒 commit 的改動、有衝突、早就套過，或 git 失敗。
+pub fn apply(top: &Path, how: Apply, commits: &[String]) -> Outcome {
     idle(top)?;
-    let Some(commit) = commit_of(top, hash) else {
-        return Err(Problem::Refused(trf!("There is no commit {commit}", commit = hash)));
+    if !git(top, &["--no-optional-locks", "status", "--porcelain", "--untracked-files=no"])?.is_empty() {
+        return refused(tr("There are uncommitted changes; commit or stash them first"));
+    }
+    let mut found = Vec::new();
+    for hash in commits {
+        let commit =
+            commit_of(top, hash).ok_or_else(|| Problem::Refused(trf!("There is no commit {commit}", commit = hash)))?;
+        found.push(commit);
+    }
+    let merge = found.iter().any(|one| commit_of(top, &format!("{one}^2")).is_some());
+    if merge && found.len() > 1 {
+        return refused(tr("A merge commit can only be applied by itself"));
+    }
+    let mut args = match how {
+        Apply::CherryPick => vec!["cherry-pick"],
+        Apply::Revert => {
+            found.reverse();
+            vec!["revert", "--no-edit"]
+        }
     };
-    let mut args = vec!["revert", "--no-edit"];
-    if commit_of(top, &format!("{commit}^2")).is_some() {
+    if merge {
         args.extend(["-m", "1"]);
     }
-    args.push(&commit);
+    args.extend(found.iter().map(String::as_str));
     let output = run(top, &args, &[], None)?;
-    if !output.status.success() && commit_of(top, "REVERT_HEAD").is_some() {
-        git(top, &["revert", "--abort"])?;
-        return refused(tr(
-            "Later commits changed the same lines, so it cannot be reverted automatically; nothing was changed",
+    if output.status.success() {
+        return Ok(());
+    }
+    match unfinished(top) {
+        Some(operation @ (Operation::CherryPick | Operation::Revert)) => stopped(top, operation, &output),
+        _ => checked(&output, "git ").map(drop),
+    }
+}
+
+/// cherry-pick、revert 沒做完：是衝突、是空的，還是別的原因（例如 hook 擋下 commit）
+fn stopped(top: &Path, operation: Operation, output: &Output) -> Outcome {
+    if !git(top, &["diff", "--name-only", "--diff-filter=U"])?.is_empty() {
+        return refused(&trf!(
+            "There are conflicts, so the {operation} stopped halfway. Resolve them, stage the files and continue (or let an agent do it), or abort it",
+            operation = operation.command()
         ));
     }
-    checked(&output, "git revert ").map(drop)
+    if nothing_to_apply(top) {
+        git(top, &[operation.command(), "--abort"])?;
+        return refused(match operation {
+            Operation::Revert => tr("Those changes are already undone on this branch; nothing was changed"),
+            _ => tr("Those changes are already on this branch; nothing was changed"),
+        });
+    }
+    checked(output, "git ").map(drop)
 }
 
 /// 工作目錄裡的 `paths` 換回已暫存（沒暫存的是最近一次 commit）的內容
@@ -114,7 +157,8 @@ mod tests {
     use std::path::Path;
     use std::process::Command;
 
-    use super::{amend, idle, restore, revert, undo};
+    use super::{Apply, amend, apply, idle, restore, undo};
+    use crate::sync::{self, Operation, unfinished};
 
     fn git(top: &Path, args: &[&str]) -> String {
         let output = Command::new("git").arg("-C").arg(top).args(args).output().unwrap();
@@ -166,25 +210,33 @@ mod tests {
         }
     }
 
+    fn pick(top: &Path, how: Apply, commits: &[&str]) -> Result<(), String> {
+        let commits: Vec<String> = commits.iter().map(|&one| one.to_owned()).collect();
+        apply(top, how, &commits).map_err(|problem| problem.to_string())
+    }
+
     #[test]
-    fn a_revert_that_conflicts_leaves_everything_as_it_was() {
+    fn a_conflict_stops_halfway_and_can_be_abandoned_or_continued() {
         let root = tempfile::tempdir().unwrap();
         let top = root.path();
         prepare(top);
         save(top, "one\n");
         let second = save(top, "two\n");
-        revert(top, &second).unwrap();
+        pick(top, Apply::Revert, &[&second]).unwrap();
         assert_eq!(fs::read_to_string(top.join("a.txt")).unwrap(), "one\n");
         save(top, "three\n");
         fs::write(top.join("mine.txt"), "mine").unwrap();
         let head = git(top, &["rev-parse", "HEAD"]);
-        assert!(revert(top, &second).unwrap_err().to_string().contains("nothing was changed"));
+        assert!(pick(top, Apply::Revert, &[&second]).unwrap_err().contains("conflicts"));
+        assert_eq!(unfinished(top), Some(Operation::Revert));
+        assert!(idle(top).unwrap_err().to_string().contains("unfinished"));
+        sync::abort(top).unwrap();
         idle(top).unwrap();
         assert_eq!(
             (git(top, &["rev-parse", "HEAD"]), git(top, &["status", "--porcelain"])),
             (head, "?? mine.txt".to_owned())
         );
-        assert!(revert(top, "nope").unwrap_err().to_string().contains("no commit"));
+        assert!(pick(top, Apply::Revert, &["nope"]).unwrap_err().contains("no commit"));
 
         // merge 的跟第一個父節點比
         git(top, &["checkout", "-q", "-b", "side", "HEAD^"]);
@@ -192,8 +244,52 @@ mod tests {
         git(top, &["commit", "-qm", "side"]);
         git(top, &["checkout", "-q", "main"]);
         git(top, &["merge", "-q", "--no-edit", "side"]);
-        revert(top, "HEAD").unwrap();
+        pick(top, Apply::Revert, &["HEAD"]).unwrap();
         assert!(!top.join("mine.txt").exists());
+    }
+
+    #[test]
+    fn several_commits_go_on_in_order_and_back_in_reverse() {
+        let root = tempfile::tempdir().unwrap();
+        let top = root.path().join("main");
+        fs::create_dir(&top).unwrap();
+        prepare(&top);
+        save(&top, "base\n");
+        git(&top, &["checkout", "-q", "-b", "side"]);
+        let commits = [save(&top, "base\none\n"), save(&top, "base\none\ntwo\n")];
+        let commits = [commits[0].as_str(), commits[1].as_str()];
+        // 放在另一個 worktree 做：狀態檔不在 `.git` 底下
+        git(&top, &["worktree", "add", "-q", "-b", "work", "../linked", "main"]);
+        let linked = root.path().join("linked");
+        pick(&linked, Apply::CherryPick, &commits).unwrap();
+        let read = || fs::read_to_string(linked.join("a.txt")).unwrap();
+        assert_eq!(read(), "base\none\ntwo\n");
+        // 早就在了：整個放棄，不停在一半
+        assert!(pick(&linked, Apply::CherryPick, &commits[1..]).unwrap_err().contains("already on this branch"));
+        assert_eq!(unfinished(&linked), None);
+        pick(&linked, Apply::Revert, &commits).unwrap();
+        assert_eq!(read(), "base\n");
+        fs::write(linked.join("a.txt"), "dirty").unwrap();
+        assert!(pick(&linked, Apply::CherryPick, &commits).unwrap_err().contains("uncommitted"));
+
+        // 第一個就衝突：解好、暫存、繼續，第二個接著做
+        git(&linked, &["checkout", "-q", "a.txt"]);
+        save(&linked, "mine\n");
+        assert!(pick(&linked, Apply::CherryPick, &commits).unwrap_err().contains("conflicts"));
+        assert_eq!(unfinished(&linked), Some(Operation::CherryPick));
+        fs::write(linked.join("a.txt"), "base\none\n").unwrap();
+        git(&linked, &["add", "a.txt"]);
+        assert!(sync::resume(&linked, Operation::CherryPick).status().unwrap().success());
+        assert_eq!((unfinished(&linked), read()), (None, "base\none\ntwo\n".to_owned()));
+
+        // 自己 commit 解完的衝突：`CHERRY_PICK_HEAD` 沒了，剩下的還在排隊
+        git(&linked, &["reset", "-q", "--hard", "HEAD~2"]);
+        assert!(pick(&linked, Apply::CherryPick, &commits).unwrap_err().contains("conflicts"));
+        fs::write(linked.join("a.txt"), "base\none\n").unwrap();
+        git(&linked, &["commit", "-qam", "solved"]);
+        assert_eq!(unfinished(&linked), Some(Operation::CherryPick));
+        assert!(sync::resume(&linked, Operation::CherryPick).status().unwrap().success());
+        assert_eq!(unfinished(&linked), None);
     }
 
     #[test]

@@ -127,9 +127,29 @@ pub enum Git {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// Make a commit that undoes an earlier one
+    /// Make a commit that undoes an earlier one. Conflicts stop it halfway: resolve, stage, then `--continue`
     Revert {
-        hash: String,
+        #[arg(required_unless_present_any = ["resume", "abort"])]
+        hash: Option<String>,
+        /// Continue after the conflicts are resolved and staged
+        #[arg(long = "continue", conflicts_with_all = ["hash", "abort"])]
+        resume: bool,
+        /// Go back to where it was before it started
+        #[arg(long, conflicts_with = "hash")]
+        abort: bool,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Apply the changes of a commit to the current branch as a new commit. Conflicts stop it halfway: resolve, stage, then `--continue`
+    CherryPick {
+        #[arg(required_unless_present_any = ["resume", "abort"])]
+        hash: Option<String>,
+        /// Continue after the conflicts are resolved and staged
+        #[arg(long = "continue", conflicts_with_all = ["hash", "abort"])]
+        resume: bool,
+        /// Go back to where it was before it started
+        #[arg(long, conflicts_with = "hash")]
+        abort: bool,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -374,7 +394,18 @@ pub fn run(context: &Context, output: Output, action: Git) -> Outcome {
         Git::Stash(action) => local::stash(output, action)?,
         Git::Discard { paths, yes, dir, .. } => local::discard(context, output, &target(dir)?, &paths, yes)?,
         Git::Undo { dir } => say(output, repository::undo(&target(dir)?)?),
-        Git::Revert { hash, dir } => say(output, repository::revert(&target(dir)?, &hash)?),
+        Git::Revert { resume: true, dir, .. } | Git::CherryPick { resume: true, dir, .. } => {
+            say(output, remote::resume(&target(dir)?)?);
+        }
+        Git::Revert { abort: true, dir, .. } | Git::CherryPick { abort: true, dir, .. } => {
+            say(output, remote::abort(&target(dir)?)?);
+        }
+        Git::Revert { hash, dir, .. } => {
+            say(output, repository::revert(&target(dir)?, hash.as_deref().unwrap_or_default())?);
+        }
+        Git::CherryPick { hash, dir, .. } => {
+            say(output, repository::cherry_pick(&target(dir)?, hash.as_deref().unwrap_or_default())?);
+        }
         Git::Log { all: true, limit, dir } => local::graph(output, &target(dir)?, limit)?,
         Git::Log { limit, dir, .. } => log(output, &target(dir)?, limit)?,
         Git::Trace { commit, open, dir } => traced(context, output, &target(dir)?, &commit, open)?,
