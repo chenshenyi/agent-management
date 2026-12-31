@@ -127,7 +127,7 @@ fn a_closed_area_takes_only_its_titles_and_the_others_can_still_be_resized() {
     let closed = vec![title("compare", false), title("Branches", false), title("Stashed", false)];
     stage.show(area("changes", true), closed, area("history", true));
     let [top, middle, bottom] = stage.heights()[..] else { panic!("{:?}", stage.heights()) };
-    assert!(close(middle, 96.0), "{middle}");
+    assert!(close(middle, 98.0), "{middle}");
     // 三個標題都整個看得到
     let line = |name: &str| {
         ElementHandle::find_by_element_type_name(&stage.window, "Line")
@@ -153,7 +153,7 @@ fn a_closed_area_takes_only_its_titles_and_the_others_can_still_be_resized() {
     stage.show(vec![title("changes", false)], vec![title("Branches", false)], area("history", true));
     let sent = stage.sent.borrow().len();
     let before = (stage.heights(), stage.shares());
-    assert!(close(before.0[0], 28.0) && close(before.0[1], 28.0) && before.0[2] > 500.0, "{before:?}");
+    assert!(close(before.0[0], 30.0) && close(before.0[1], 30.0) && before.0[2] > 500.0, "{before:?}");
     stage.drag(0, 60.0);
     stage.drag(1, 60.0);
     assert_eq!((stage.heights(), stage.shares()), before);

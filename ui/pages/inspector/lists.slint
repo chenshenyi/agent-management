@@ -76,9 +76,9 @@ export component ExternalLists inherits Rectangle {
     property <bool> top-open: Inspector.external-rows-titles == 0;
     property <bool> middle-open: Inspector.external-lower-titles == 0;
     property <bool> bottom-open: Inspector.external-bottom-titles == 0;
-    // 標題列高 26px，第二個起上面多 8px（row.slint 的 Entry），清單自己在最上面留 2px
+    // 標題列高 26px，第二個起上面多 8px（row.slint 的 Entry），清單自己上下各留 2px
     pure function titles-height(count: int) -> length {
-        return count * 34px - 6px;
+        return count * 34px - 4px;
     }
     // 展開的幾串可以分的高度與它們的比例總和
     property <length> spare: max(0px, self.free
