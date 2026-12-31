@@ -88,7 +88,7 @@ impl Requests {
     /// 開 MR 的按鈕：分支還沒有開啟中的 MR 才有；起草的已經在等核可時改成說一聲
     fn opening(&self, directory: &Path, board: &Board) -> (Vec<Action>, Option<String>) {
         let enabled = remote::DRAFTING.iter().all(|id| self.context.enabled(id));
-        let wanted = enabled && !board.current.as_ref().is_some_and(|one| one.open);
+        let wanted = enabled && !board.current.as_ref().is_some_and(|one| one.open || nothing_new(directory, one));
         if !wanted || remote::base(directory, &board.branch).is_none() {
             return (Vec::new(), None);
         }
@@ -194,7 +194,7 @@ impl Requests {
         let (forge, place, boards) = (self.forge, directory.to_path_buf(), self.boards.clone());
         self.work(directory, tr("Marking as read…"), move || {
             board::pending::read(&place, forge, &entry).map_err(Problem::Fatal)?;
-            boards.forget(&key);
+            boards.outdated(&key);
             Ok(String::new())
         });
     }
@@ -292,6 +292,11 @@ impl Requests {
     }
 }
 
+/// 合併過，之後沒有新的 commit：沒有東西可以再開一個 MR
+fn nothing_new(directory: &Path, current: &Current) -> bool {
+    !current.merged.is_empty() && am_git::commit_of(directory, "HEAD").is_some_and(|head| head == current.head)
+}
+
 /// issue 跟 MR 在同一個 repo：別的 repo 的號碼在 issue 分頁裡是另一個 issue
 fn same_repo(request: &str, issue: &str) -> bool {
     let repository = ["/-/merge_requests/", "/pull/"].iter().find_map(|mark| Some(request.split_once(mark)?.0));
@@ -365,7 +370,28 @@ impl Plugin for Requests {
 
 #[cfg(test)]
 mod tests {
-    use super::same_repo;
+    use std::process::Command;
+
+    use am_forge::board::Current;
+
+    use super::{nothing_new, same_repo};
+
+    #[test]
+    fn a_merged_branch_can_open_another_mr_only_after_a_new_commit() {
+        let root = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            let who = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+            assert!(Command::new("git").arg("-C").arg(root.path()).args(who).args(args).status().unwrap().success());
+        };
+        git(&["init", "-q"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "one"]);
+        let head = am_git::commit_of(root.path(), "HEAD").unwrap();
+        let merged = Current { merged: "abc".to_owned(), head: head.clone(), ..Current::default() };
+        assert!(nothing_new(root.path(), &merged));
+        assert!(!nothing_new(root.path(), &Current { head, ..Current::default() }), "closed without merging");
+        git(&["commit", "-q", "--allow-empty", "-m", "two"]);
+        assert!(!nothing_new(root.path(), &merged));
+    }
 
     #[test]
     fn an_issue_of_another_repo_is_not_looked_up_here() {

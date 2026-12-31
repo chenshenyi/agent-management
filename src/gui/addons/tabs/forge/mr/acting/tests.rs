@@ -34,7 +34,7 @@ fn stage() -> Stage {
     let current = Current { request: entry.clone(), open: true, ..Current::default() };
     let board = Board { branch: "main".to_owned(), current: Some(current), merged: vec![entry], ..Board::default() };
     let key = tab.key(&directory);
-    tab.boards.lock().insert(key, Slot { loading: false, at: Some(Instant::now()), found: Some(Ok(board)) });
+    tab.boards.lock().insert(key, Slot { at: Some(Instant::now()), found: Some(Ok(board)), ..Slot::default() });
     Stage { _root: root, directory, tab }
 }
 
@@ -59,7 +59,7 @@ impl Stage {
             assert!(Instant::now() < limit);
             thread::sleep(Duration::from_millis(10));
         }
-        self.tab.details.lock().insert(key, Slot { loading: false, at: Some(Instant::now()), found: Some(found) });
+        self.tab.details.lock().insert(key, Slot { at: Some(Instant::now()), found: Some(found), ..Slot::default() });
     }
 
     fn card(&self) -> Option<TabRow> {
@@ -157,7 +157,7 @@ fn a_failed_check_and_an_issue_to_close_open_inside() {
     let current = board.current.as_mut().unwrap();
     current.failed = vec![check(run, "22"), check("https://ci.example.com/9", "")];
     current.closes = vec![Entry { reference: "#4".to_owned(), url: issue.to_owned(), ..Entry::default() }];
-    stage.tab.boards.lock().insert(key, Slot { loading: false, at: Some(Instant::now()), found: Some(Ok(board)) });
+    stage.tab.boards.lock().insert(key, Slot { at: Some(Instant::now()), found: Some(Ok(board)), ..Slot::default() });
     let click = |url: &str| {
         let mut response = Response::default();
         let taken = stage.tab.inside(&stage.directory, url, &mut response);

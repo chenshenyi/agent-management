@@ -16,7 +16,7 @@ use crate::{Forge, MrState, github, run};
 use am_core::locale::tr;
 use am_core::trf;
 
-const CURRENT: &str = "number,title,state,isDraft,url,reviewDecision,statusCheckRollup,mergeable,closingIssuesReferences,baseRefName,mergeCommit";
+const CURRENT: &str = "number,title,state,isDraft,url,reviewDecision,statusCheckRollup,mergeable,closingIssuesReferences,baseRefName,mergeCommit,headRefOid";
 
 pub fn query(directory: &Path, args: &[&str]) -> Result<String, String> {
     let mut command = github::tool(directory);
@@ -198,6 +198,7 @@ fn current(value: &Value, issues: &[Entry]) -> Current {
         request: request(value).marked(state(value)),
         open: state(value).is_open(),
         base,
+        head: text(value, "headRefOid"),
         merged,
         facts,
         closes,

@@ -176,6 +176,7 @@ mod tests {
                 open: true,
                 base: "main".to_owned(),
                 merged: String::new(),
+                head: String::new(),
                 facts: vec![Fact { text: "Checks: 1 passed".to_owned(), tone: "success" }],
                 closes: vec![entry("#2")],
                 failed: vec![Check { name: "test".to_owned(), url: "https://x/c".to_owned(), job: "1".to_owned() }],

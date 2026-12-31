@@ -74,6 +74,8 @@ pub struct Current {
     pub facts: Vec<Fact>,
     /// 合併出來的 commit；還沒合併是空的
     pub merged: String,
+    /// 網站上這個 MR 的最後一個 commit
+    pub head: String,
     /// 合併後會關掉的 issue
     pub closes: Vec<Entry>,
     /// 失敗的檢查

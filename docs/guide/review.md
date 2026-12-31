@@ -259,10 +259,10 @@ MR 分頁列出目前分支的 MR 與它的檢查、review 狀態、合併後會
 檢查會附上 log 出錯前的那一段（每個最多 200 行、16 KB）。log 與留言會送給 Claude、用額度，只在你按的時候送。留言包含 MR 下面的一般留言（最近 20 則）；agent 只改程式，不會到網站上回覆，改好也要你自己推送。
 GitHub Actions 以外的檢查只有網址、沒有 log。
 
-**開 MR**：目前分支還沒有開啟中的 MR 時，上面多一個「開 MR」按鈕：把跟預設分支差的 commit 訊息與 diff（最多約 100 KB）送給 Claude 寫標題與內文，每按一次用掉一次額度，模型是設定裡寫 commit message 的那一個，repo 有 MR 範本就照範本（64 KB 以內、在 repo 裡面的檔案）。
+**開 MR**：目前分支還沒有開啟中的 MR 時（剛合併完、之後沒有新的 commit 也不算），上面多一個「開 MR」按鈕：把跟預設分支差的 commit 訊息與 diff（最多約 100 KB）送給 Claude 寫標題與內文，每按一次用掉一次額度，模型是設定裡寫 commit message 的那一個，repo 有 MR 範本就照範本（64 KB 以內、在 repo 裡面的檔案）。
 寫好的放進 [核可](approvals.md) 分頁，改完、核可後才推送分支並開 MR。要開著「等待核可」與「AI commit message」兩個 extension；還沒 commit 的改動不會包含進去。
 
-GitLab 的清單、看 MR、標成已讀、開 MR、送出只留言的 review 與改留言對 gitlab.com 試過；合併、刪分支、核准、要求修改與交給 agent 只用假的 `glab` 測過，自架的伺服器還沒有試過。
+GitLab 的清單、看 MR、標成已讀、開 MR、送出只留言的 review、改留言、要求修改、squash 合併並刪分支、還原合併過的 MR 對 gitlab.com 試過；核准、關閉與交給 agent 只用假的 `glab` 測過，自架的伺服器還沒有試過。對自己的 MR 要求修改時，GitLab 只留下紀錄，不把你列為 reviewer，所以清單上不會標出來。
 分頁上的合併、刪分支、關閉與 cherry-pick／revert 在 GitHub 上也只用假的 `gh` 測過。
 
 「GitHub」「GitLab」兩個 extension 管連到哪一家（側欄卡片的 MR 也由它們查），都支援自架。要先 `gh auth login`／`glab auth login`；側欄卡片的 MR 在沒裝、沒登入、沒有對應的 remote 或連不上時就不顯示，不會報錯。

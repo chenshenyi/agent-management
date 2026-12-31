@@ -203,7 +203,7 @@ impl Milestones {
                 let keys = [false, true].map(|closed| listing_key(top, forge, closed));
                 self.sender.agree(&self.context, item, move || {
                     for key in &keys {
-                        lists.forget(key);
+                        lists.outdated(key);
                     }
                 });
             }

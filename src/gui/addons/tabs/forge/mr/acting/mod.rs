@@ -85,7 +85,7 @@ fn send_card(tab: &mut Requests, directory: &Path, what: &'static str, name: &st
     tab.sending = tab.working.busy().is_none();
     tab.work(directory, what, move || {
         let done = send_now(&context, &place, &name, wording);
-        boards.forget(&key);
+        boards.outdated(&key);
         details.forget(&number);
         done.map(|item| item.note)
     });

@@ -118,7 +118,7 @@ impl Tags {
         self.working.start(what, move || {
             let said = work(&target);
             if let Some(top) = &target.top {
-                remote.forget(top);
+                remote.outdated(top);
             }
             said
         });
@@ -183,7 +183,7 @@ impl Tags {
             "cancel" => self.form = None,
             "push-too" => self.form.iter_mut().for_each(|form| form.push = !form.push),
             "save" => self.create(target)?,
-            "refresh" => target.top.iter().for_each(|top| self.remote.forget(top)),
+            "refresh" => target.top.iter().for_each(|top| self.remote.outdated(top)),
             _ => {
                 if let Some(commit) = action.strip_prefix("new:") {
                     self.open_form(target, commit)?;

@@ -115,7 +115,9 @@ fn current(value: &Value) -> Current {
     let base = text(value, "target_branch");
     let merged = if state == MrState::Merged { merged_as(value) } else { String::new() };
     facts.extend((!merged.is_empty()).then(|| landed(&base, &merged)));
-    Current { request: request(value).marked(state), open: state.is_open(), base, merged, facts, ..Current::default() }
+    let head = text(value, "sha");
+    let request = request(value).marked(state);
+    Current { request, open: state.is_open(), base, merged, head, facts, ..Current::default() }
 }
 
 /// 失敗的工作；允許失敗的不算

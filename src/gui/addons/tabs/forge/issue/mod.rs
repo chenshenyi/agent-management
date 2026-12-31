@@ -232,10 +232,10 @@ impl Issues {
         let detail = self.reading.map(|reading| Self::detail_key(top, forge, reading));
         self.sender.agree(&self.context, token, move || {
             for key in &keys {
-                lists.forget(key);
+                lists.outdated(key);
             }
             if let Some(key) = &detail {
-                details.forget(key);
+                details.outdated(key);
             }
         });
     }

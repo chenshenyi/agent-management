@@ -39,6 +39,14 @@ struct Slot<T> {
     /// 什麼時候查到的
     at: Option<Instant>,
     found: Option<Result<T, String>>,
+    /// 第幾次問的：問的途中作廢的，回來時不算數
+    round: u32,
+}
+
+impl<T> Default for Slot<T> {
+    fn default() -> Self {
+        Self { loading: false, at: None, found: None, round: 0 }
+    }
 }
 
 impl<T> Slot<T> {
@@ -83,16 +91,20 @@ impl<T: Clone + Send + 'static, K: Clone + Eq + Hash + Send + 'static> Lookup<T,
         look: impl FnOnce() -> Result<T, String> + Send + 'static,
     ) {
         let mut slots = self.lock();
-        let slot = slots.entry(key.clone()).or_insert(Slot { loading: false, at: None, found: None });
+        let slot = slots.entry(key.clone()).or_default();
         if !slot.wants(age, force) {
             return;
         }
         slot.loading = true;
+        slot.round += 1;
+        let round = slot.round;
         drop(slots);
         let (this, key) = (self.clone(), key.clone());
         drop(thread::spawn(move || {
-            let done = Slot { loading: false, at: Some(Instant::now()), found: Some(look()) };
-            this.lock().insert(key, done);
+            let found = Some(look());
+            if let Some(asked) = this.lock().get_mut(&key).filter(|asked| asked.round == round) {
+                *asked = Slot { loading: false, at: Some(Instant::now()), found, round };
+            }
         }));
     }
 
@@ -105,9 +117,20 @@ impl<T: Clone + Send + 'static, K: Clone + Eq + Hash + Send + 'static> Lookup<T,
         self.known(key).1?.ok()
     }
 
-    /// 下一次問就重查
+    /// 下一次問就重查，查到之前先留著舊的：真的網站要好幾秒，清掉的話整頁空白，看不出剛才做成了沒有
+    fn outdated(&self, key: &K) {
+        if let Some(slot) = self.lock().get_mut(key) {
+            (slot.loading, slot.at) = (false, None);
+            slot.round += 1;
+        }
+    }
+
+    /// 同 [`Self::outdated`]，舊的也丟掉：會照著它動手的東西（合併前看到的那個 commit）不能是舊的
     fn forget(&self, key: &K) {
-        self.lock().remove(key);
+        self.outdated(key);
+        if let Some(slot) = self.lock().get_mut(key) {
+            slot.found = None;
+        }
     }
 }
 
@@ -166,8 +189,8 @@ mod tests {
 
     #[test]
     fn asks_again_when_old_or_told_to() {
-        let slot = |age: Duration| Slot { loading: false, at: Instant::now().checked_sub(age), found: Some(Ok(1)) };
-        assert!(Slot::<u8> { loading: false, at: None, found: None }.wants(FRESH, false));
+        let slot = |age: Duration| Slot { at: Instant::now().checked_sub(age), found: Some(Ok(1)), ..Slot::default() };
+        assert!(Slot::<u8>::default().wants(FRESH, false));
         assert!(!slot(Duration::ZERO).wants(FRESH, false));
         assert!(slot(Duration::ZERO).wants(FRESH, true));
         assert!(slot(FRESH).wants(FRESH, false));
@@ -189,5 +212,33 @@ mod tests {
         assert_eq!(lookup.known(&key("b")), (false, None));
         lookup.forget(&key("a"));
         assert_eq!(lookup.found(&key("a")), None);
+    }
+
+    /// 作廢之後還看得到舊的，馬上可以重查；作廢之前問的晚到了也不蓋掉新的
+    #[test]
+    fn an_outdated_answer_shows_until_the_new_one_and_a_late_one_is_dropped() {
+        let lookup = Lookup::<u8, u8>::default();
+        let asked = |answer: Result<u8, String>| {
+            let (send, receive) = mpsc::channel::<()>();
+            lookup.refresh(&1, false, move || receive.recv().map_or(Ok(0), |()| answer));
+            send
+        };
+        let settled = || {
+            while lookup.known(&1).0 {
+                thread::sleep(Duration::from_millis(5));
+            }
+        };
+        asked(Ok(1)).send(()).unwrap();
+        settled();
+        lookup.outdated(&1);
+        assert_eq!(lookup.known(&1), (false, Some(Ok(1))));
+        let late = asked(Ok(2));
+        assert_eq!(lookup.known(&1), (true, Some(Ok(1))));
+        lookup.outdated(&1);
+        asked(Ok(3)).send(()).unwrap();
+        settled();
+        late.send(()).unwrap();
+        thread::sleep(Duration::from_millis(50));
+        assert_eq!(lookup.known(&1), (false, Some(Ok(3))));
     }
 }
