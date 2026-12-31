@@ -3,7 +3,7 @@
 use am_git::changes;
 use std::fs;
 use std::iter;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::slice;
 
 use clap::Subcommand;
@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, self as plugins, Consent};
+use crate::cli::folder;
 use crate::cli::output::Output;
 use crate::model::panel::{Command, Panel};
 use am_core::locale::tr;
@@ -18,7 +19,7 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_market::external::PERSISTENT;
 use am_market::sandbox;
-use am_plugin::{Query, Response, Target};
+use am_plugin::{Method, Query, Response, Target};
 
 #[derive(Debug, Subcommand)]
 pub enum Marketplace {
@@ -103,6 +104,45 @@ fn answer(context: &Context, name: &str, method: &str, query: &Query) -> Outcome
         market::by_name(context).remove(name).ok_or_else(|| Problem::Refused(trf!("{name} is not installed", name)))?;
     plugins::require(context, name)?;
     market::ask(context, &plugin, method, query).map_err(Problem::Fatal)
+}
+
+/// extension 加的子命令。`--json` 與 `--dir <資料夾>` 是主程式的，其餘照原樣交給它
+pub fn command(context: &Context, mut output: Output, given: Vec<String>) -> Outcome {
+    let mut args = Vec::new();
+    let mut directory = None;
+    let mut rest = given.into_iter();
+    while let Some(one) = rest.next() {
+        match one.as_str() {
+            "--json" => output = Output::new(true),
+            "--dir" => directory = rest.next().map(PathBuf::from),
+            _ => match one.strip_prefix("--dir=") {
+                Some(path) => directory = Some(PathBuf::from(path)),
+                None => args.push(one),
+            },
+        }
+    }
+    let name = args.first().cloned().unwrap_or_default();
+    let provider = plugins::declaring(context, |one| one.commands.contains(&name)).ok_or_else(|| {
+        Problem::Refused(if name == "bookmark" {
+            plugins::moved_hint().to_owned()
+        } else {
+            trf!("No command {name}: not built in, and no installed extension adds it (see --help)", name)
+        })
+    })?;
+    let directory = folder(directory)?;
+    let directory = fs::canonicalize(&directory).map_err(|error| Problem::io(tr("open"), &directory, &error))?;
+    let query = Query { directory: Some(directory), args, ..Query::default() };
+    let mut found = market::ask(context, &provider, Method::Command.name(), &query).map_err(Problem::Fatal)?;
+    if !found.error.is_empty() {
+        return Err(Problem::Refused(found.error));
+    }
+    plugins::perform(context, &mut found)?;
+    let mut lines = found.lines.clone();
+    if !found.message.is_empty() {
+        lines.push(found.message.clone());
+    }
+    output.emit(&found.output.unwrap_or_else(|| json!(found.lines)), &lines);
+    Ok(())
 }
 
 /// 狀態列那一格現在的內容

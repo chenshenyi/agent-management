@@ -10,7 +10,7 @@ use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use slint::{ComponentHandle as _, LogicalPosition, LogicalSize, Model as _};
 
 use super::escape;
-use crate::actions::web::{bookmarks, pages};
+use crate::actions::web::pages;
 use crate::actions::{quick, session, todo, worktree};
 use crate::gui::flow_tests::{Stage, git};
 use crate::gui::inspector;
@@ -298,7 +298,6 @@ fn rows_of_each_tab_say_what_they_are() {
             only_if: String::new(),
         };
         quick::save(&context, None, definition).unwrap();
-        bookmarks::add(&context, shop, "Wiki", "example.com/a").unwrap();
     }
     fs::write(shop.join("CLAUDE.md"), "Use tabs").unwrap();
     fs::write(&file, "two\n").unwrap();
@@ -308,7 +307,6 @@ fn rows_of_each_tab_say_what_they_are() {
         ("history", "commit:"),
         ("todo", "todo:"),
         ("quick", "quick:"),
-        ("bookmarks", "bookmark:"),
         ("memory", "memory:"),
     ] {
         scene.tab(tab);

@@ -80,6 +80,8 @@ pub enum Confirm {
     Quit,
     /// 安裝看過的那個 plugin（在 `addons::State::pending`）
     InstallPlugin,
+    /// 看書籤 extension 的安裝預覽（原本內建）
+    OfferBookmarks,
     /// 設定頁「Claude Code」要使用者確認的動作
     Claude { page: claude::Page, action: String, item: String },
     /// 關掉還有程式在跑的終端機（id）

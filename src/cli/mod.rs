@@ -33,7 +33,7 @@ use crate::gui;
 use am_core::locale::lookup;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
-use app::{heavy, language, panel, plugin, probe, settings, theme, usage};
+use app::{heavy, language, market, panel, plugin, probe, settings, theme, usage};
 use output::Output;
 use owner::owners;
 use work::{approval, device, fileops, forge, git, inspect, jump, quick, remark, session, todo, waiting, workspace};
@@ -230,6 +230,9 @@ enum Action {
     /// Control the open window
     #[command(subcommand)]
     Ui(panel::Ui),
+    // 市集 extension 加的子命令
+    #[command(external_subcommand)]
+    Extension(Vec<String>),
     #[command(hide = true)]
     Probe,
     #[command(hide = true)]
@@ -278,6 +281,7 @@ fn open(context: &Context, path: &Path, in_finder: bool) -> Outcome {
 }
 
 /// `problem` 是設定檔讀不進來的原因：改設定的命令那時也要能用
+#[expect(clippy::too_many_lines, reason = "一個命令一行的分派")]
 pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
     let output = Output::new(cli.json);
     let migration = migrate(context, cli.command.as_ref());
@@ -313,6 +317,7 @@ pub fn run(cli: Cli, context: &Context, problem: Option<Problem>) -> Outcome {
         Action::Quick(action) => quick::run(context, output, action),
         Action::Heavy(action) => heavy::run(context, output, action),
         Action::Browse(action) => web::run(context, output, action),
+        Action::Extension(args) => market::command(context, output, args),
         Action::Shell(action) => shell::run(context, output, action),
         Action::Claude(action) => claude::run(context, output, action),
         Action::Memory(action) => memory::run(context, output, action),

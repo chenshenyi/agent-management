@@ -255,16 +255,6 @@ const CLEANUP: Plugin = plugin(
     ],
 );
 
-const BOOKMARKS: Plugin = plugin(
-    "bookmarks",
-    msg("Bookmarks"),
-    msg(
-        "Web pages saved for each folder; folders inside it see them too. Opens them in the built-in web page, or in your browser when that extension is removed",
-    ),
-    &[msg("Right sidebar"), msg("Web")],
-    &["src/model/web/bookmark.rs", "src/actions/web/bookmarks.rs", "src/gui/addons/tabs/bookmarks.rs"],
-);
-
 const MEMORY: Plugin = plugin(
     "memory",
     msg("CLAUDE.md and memory"),
@@ -283,6 +273,7 @@ const WEBVIEW: Plugin = plugin(
         "src/actions/web/pages.rs",
         "src/model/web/page.rs",
         "src/cli/web.rs",
+        "src/gui/web/extras.rs",
         "src/gui/web/mod.rs",
         "ui/pages/opened/web.slint",
     ],

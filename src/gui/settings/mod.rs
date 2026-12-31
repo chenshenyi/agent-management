@@ -349,6 +349,15 @@ fn change_roots(gui: &Gui, window: &AppWindow, outcome: Outcome) {
     gui.rescan();
 }
 
+/// 原本內建的書籤搬到市集了
+pub fn offer_bookmarks(gui: &Gui, window: &AppWindow) {
+    market::offer_bookmarks(gui, window);
+}
+
+pub fn offer_confirmed(gui: &Gui, window: &AppWindow) {
+    market::offer_confirmed(gui, window);
+}
+
 pub fn install_confirmed(gui: &Gui) {
     market::install(gui);
 }
@@ -371,6 +380,7 @@ pub fn market_changed(gui: &Gui, outcome: Result<String, String>) {
         gui.say(&message);
     }
     gui.refresh();
+    market::show_offered(gui, &window);
 }
 
 /// 掃描做完，或照它的結果裝好、移除了

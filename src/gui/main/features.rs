@@ -3,7 +3,7 @@
 use slint::ComponentHandle as _;
 
 use super::super::ui::{AppWindow, DialogKind, Features};
-use super::super::{Gui, dialogs, inspector, terminal, web};
+use super::super::{Gui, addons, dialogs, inspector, terminal, web};
 use super::conversation::goal;
 use super::monitors::{attention, usage};
 
@@ -30,7 +30,6 @@ pub fn apply(gui: &Gui) {
         "attention" => set_attention,
         "comments" => set_comments,
         "review" => set_review,
-        "bookmarks" => set_bookmarks,
         "webview" => set_webview,
         "safari-cookies" => set_safari_cookies,
         "goal" => set_goal,
@@ -45,6 +44,7 @@ pub fn apply(gui: &Gui) {
     }
     leave(gui, &window);
     inspector::settle_tables(gui);
+    web::extras(gui, &addons::installed(gui));
 }
 
 /// 移除之後收掉還開著的：它的頁面、對話框與還在做的事

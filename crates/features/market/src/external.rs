@@ -17,6 +17,8 @@ pub const PERSISTENT: u32 = 3;
 pub const DATA_RULES: u32 = 4;
 /// 回答可以請主程式打開網址、複製文字、列資料夾讓使用者挑，請求多帶資料夾的層級；一樣是一個請求一個行程
 pub const HOST_ACTIONS: u32 = 5;
+/// 協定 5 加上接進主程式其他地方：命令列子命令、引用、網頁工具列按鈕
+pub const HOOKS: u32 = 6;
 /// 市集清單在 repo 裡的位置
 pub const MARKETPLACE_FILE: &str = ".agent-management/marketplace.json";
 /// plugin 資料夾裡的說明檔
@@ -149,12 +151,44 @@ pub struct Manifest {
     /// 取代哪個內建 plugin：安裝時停用它，解除安裝時加回
     #[serde(default)]
     pub replaces: Option<String>,
+    /// 協定 6：`agent-management <名稱> …` 交給它（本程式自己的命令優先）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub commands: Vec<String>,
+    /// 協定 6：`<名稱>:<代號>` 的引用交給它
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refers: Vec<String>,
+    /// 協定 6：網頁工具列上的按鈕
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub web_actions: Vec<WebAction>,
     /// 預建執行檔：有這台電腦、這一版的就下載，不必建置（`data` 級沒有）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifacts: Option<Artifacts>,
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct WebAction {
+    pub id: String,
+    /// 滑過時的說明（語系檔的 `messages` 可以翻譯）
+    pub title: String,
+    #[serde(default)]
+    pub icon: String,
+}
+
 impl Manifest {
+    /// 回答可以請主程式代做事（打開網址、複製、列資料夾）的協定
+    #[must_use]
+    pub const fn host_actions(&self) -> bool {
+        self.protocol == HOST_ACTIONS || self.protocol == HOOKS
+    }
+
+    /// 接進主程式其他地方的宣告只有協定 6 能寫，名稱要合規定
+    #[must_use]
+    pub fn hooks_valid(&self) -> bool {
+        let none = self.commands.is_empty() && self.refers.is_empty() && self.web_actions.is_empty();
+        let names = self.commands.iter().chain(&self.refers).chain(self.web_actions.iter().map(|one| &one.id));
+        none || (self.protocol == HOOKS && names.into_iter().all(|one| valid_name(one)))
+    }
+
     /// 安裝時要下載的預建執行檔；沒有就從原始碼建置
     #[must_use]
     pub fn prebuilt(&self) -> Option<&Artifact> {
@@ -192,6 +226,9 @@ pub struct Request<'data> {
     /// 協定 5：有沒有內建的網頁可以打開網址
     #[serde(skip_serializing_if = "Option::is_none")]
     pub webview: Option<bool>,
+    /// 協定 6 的子命令：命令名稱與後面的參數
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    pub args: &'data [String],
     /// 要用哪個語言回答；沒有翻譯可用時是 `en`
     pub locale: &'data str,
     /// 那個語言的翻譯（plugin 的語系檔裡的 `messages`）

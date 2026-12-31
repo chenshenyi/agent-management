@@ -2,7 +2,9 @@
 //! 每一頁有自己的網頁元件，選到才載入；選到別的只是藏起來，回來時還在原來的地方。網站資料由系統保管。
 
 mod cookies;
+mod extras;
 pub mod place;
+pub use extras::extras;
 #[cfg(test)]
 mod tests;
 
@@ -16,13 +18,12 @@ use slint::{ComponentHandle as _, SharedString, Timer, TimerMode};
 
 use super::main::events;
 use super::ui::{AppWindow, DialogKind, Dialogs, Web as Page};
-use super::{Gui, addons, dialogs, inspector};
-use crate::actions::web::{self, PLUGIN, bookmarks, pages};
-use crate::actions::{Context, inspect};
+use super::{Gui, dialogs, inspector};
+use crate::actions::inspect;
+use crate::actions::web::{self, PLUGIN, pages};
 use crate::model::panel::Web;
 use crate::model::workspace::tree::PAGE_PREFIX;
 use am_core::locale::tr;
-use am_core::problem::Outcome;
 use am_core::trf;
 use am_webview::{Browser, State as Shown};
 
@@ -378,23 +379,6 @@ fn reload(gui: &Gui) {
     }
 }
 
-/// 把目前這一頁存到它所在的資料夾
-fn bookmark(gui: &Gui) {
-    let Some(directory) = inspector::selected_directory(gui) else {
-        return gui.say(&web::nothing_open().to_string());
-    };
-    let Shown { address, title, .. } = gui.web.shown.borrow().clone();
-    let work = move |context: &Context| -> Outcome<String> {
-        let made = bookmarks::add(context, &directory, &title, &address)?;
-        let folder = made.directory.file_name().unwrap_or_default().to_string_lossy();
-        Ok(trf!("Bookmarked in {folder}", folder))
-    };
-    gui.spawn(tr("Saving…"), work, |done, outcome| {
-        note(done, &outcome.unwrap_or_else(|problem| problem.to_string()));
-        addons::tab::refresh(done, None, None);
-    });
-}
-
 /// 看著網頁時按的快捷鍵；處理了就回傳真
 pub fn handle(gui: &Weak<Gui>, event: &WindowEvent) -> bool {
     let WindowEvent::KeyboardInput { event, .. } = event else {
@@ -449,7 +433,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         "browser" => act(&acting, Web::Browser),
         "clear" => act(&acting, Web::Clear),
         "import" => act(&acting, Web::Import { sites: web::host(&current(&acting)).to_owned() }),
-        "bookmark" => bookmark(&acting),
+        other if other.starts_with(extras::EXTRA) => extras::extra(&acting, other.trim_start_matches(extras::EXTRA)),
         "close" => act(&acting, Web::Close { id: None }),
         "stop" => {
             if let Some(browser) = acting.web.browser.borrow().as_ref() {

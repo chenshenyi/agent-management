@@ -1,12 +1,11 @@
 //! plugin 的主機端：內建的建立一次、狀態留在裡面；市集安裝的包成同一個介面，每次開一個行程。
 
 use std::fmt::{self, Debug, Formatter};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::tabs::approval::Approvals;
-use super::tabs::bookmarks::Bookmarks;
 use super::tabs::changes::Changes;
 use super::tabs::cleanup::Cleanup;
 use super::tabs::devices::Devices;
@@ -23,9 +22,8 @@ use super::tabs::places;
 use super::tabs::quick::Commands;
 use super::tabs::search::Search;
 use super::tabs::todo::Todo;
+use crate::actions::Context;
 use crate::actions::plugins::{self as market, Installed, Pool};
-use crate::actions::session::open;
-use crate::actions::{Context, web};
 use am_core::locale::tr;
 use am_forge::Forge;
 use am_forge::cards::Cards;
@@ -68,16 +66,6 @@ impl Plugin for External {
     }
 }
 
-/// 回答請主程式代做的事。只在使用者剛做的動作之後叫：定時重讀帶回來的不能自己開網頁、改剪貼簿
-pub fn perform(context: &Context, found: &mut Response) {
-    let opened =
-        found.browse.take().map_or(Ok(()), |one| web::open(context, &one.address, one.external, PathBuf::new()));
-    let copied = found.copy.take().map_or(Ok(()), |text| open::copy(&text));
-    if let Err(problem) = opened.and(copied) {
-        found.message = problem.to_string();
-    }
-}
-
 /// 問一件事；要在背景執行緒叫
 pub fn call(plugin: &Shared, method: Method, query: &Query) -> Result<Response, String> {
     plugin
@@ -91,7 +79,7 @@ pub fn external(context: Context, installed: Installed, pool: Arc<Pool>) -> Shar
 }
 
 /// 照狀態列上的順序；名稱是 plugin 目錄裡的 id
-pub struct Builtins([(&'static str, Shared, &'static [Method]); 19]);
+pub struct Builtins([(&'static str, Shared, &'static [Method]); 18]);
 
 impl Debug for Builtins {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -120,7 +108,6 @@ impl Builtins {
             ("quick", Arc::new(Mutex::new(Commands::new(context.clone()))), none),
             ("heavy", Arc::new(Mutex::new(Queue::new(context.clone()))), none),
             ("cleanup", Arc::new(Mutex::new(Cleanup::new(context.clone()))), none),
-            ("bookmarks", Arc::new(Mutex::new(Bookmarks::new(context.clone()))), none),
             ("memory", Arc::new(Mutex::new(Memory::new(context.clone()))), none),
             ("approval", Arc::new(Mutex::new(Approvals::new(context.clone()))), none),
             ("devices", Arc::new(Mutex::new(Devices::new(context.clone()))), none),

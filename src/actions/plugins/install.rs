@@ -3,6 +3,7 @@
 use super::depends::{LANGUAGE_FILE, LOCALE_FILE, THEME_FILE, dependents, required};
 use super::locales;
 use super::market::{Preview, data_file, definition};
+use super::moved::carry;
 use std::slice;
 
 use super::set_enabled;
@@ -137,6 +138,7 @@ fn place(context: &Context, preview: &Preview, granted: &[String]) -> Outcome {
         build(context, &preview.source, &one.manifest.name, &one.manifest.bin, &one.marketplace)?;
     }
     claim_data(context, one, before.as_ref())?;
+    carry(context, one)?;
     locales::store(context, &one.manifest.name, &texts)?;
     write(&destination.join("install.json"), &record)?;
     mark_changed(context)?;

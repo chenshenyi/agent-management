@@ -1,14 +1,17 @@
 //! 本程式記著的東西：待辦、快速指令、佇列、書籤、記憶、session、網頁。
 
-use super::{Ask, Reference, Resolved, gone, needs};
+use super::{Ask, Reference, Resolved, clipped, gone, needs};
 use crate::actions::claude::memory;
+use crate::actions::plugins;
 use crate::actions::web;
-use crate::actions::web::{bookmarks, pages};
+use crate::actions::web::pages;
 use crate::actions::{edit, heavy, quick, todo};
 use crate::model::quick::Job;
 use crate::model::quick::schedule::Schedule;
 use am_core::locale::tr;
-use am_core::problem::Outcome;
+use am_core::problem::{Outcome, Problem};
+use am_core::trf;
+use am_plugin::{Method, Query};
 
 /// 佇列指令帶最後幾行輸出
 const TAIL: usize = 15;
@@ -90,19 +93,26 @@ pub(super) fn queue(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
     Ok(Resolved { label: one.command.lines().next().unwrap_or_default().to_owned(), icon: "layers", text })
 }
 
-pub(super) fn bookmark(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
-    needs(ask.context, &["bookmarks"])?;
-    let one = bookmarks::get(ask.context, &reference.code).map_err(|_error| gone(reference))?;
-    let folder = one.directory.display().to_string();
-    let facts = [
-        ("id", one.id.as_str()),
-        ("folder", folder.as_str()),
-        ("title", one.title.as_str()),
-        ("address", one.address.as_str()),
-    ];
-    let commands = [vec!["bookmark", "edit", &one.id, "--title", "…", "--address", "…"]];
-    let text = ask.write(tr("Referenced bookmark"), &facts, &commands)?;
-    Ok(Resolved { label: one.title.clone(), icon: "bookmark", text })
+pub(super) fn extension(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
+    let (kind, code) = reference.code.split_once(':').ok_or_else(|| gone(reference))?;
+    let provider = plugins::declaring(ask.context, |one| one.refers.iter().any(|own| own == kind))
+        .ok_or_else(|| Problem::Refused(trf!("No installed extension provides {kind}", kind)))?;
+    let query = Query { item: Some(code.to_owned()), directory: Some(ask.directory.to_path_buf()), ..Query::default() };
+    let answer = plugins::ask(ask.context, &provider, Method::Refer.name(), &query).map_err(Problem::Fatal)?;
+    let found = answer.referenced.ok_or_else(|| gone(reference))?;
+    let title = &provider.manifest.title;
+    let facts: Vec<(&str, &str)> = found.facts.iter().map(|(key, value)| (key.as_str(), value.as_str())).collect();
+    // 只能叫 agent 跑它自己的子命令
+    let commands: Vec<Vec<&str>> = found
+        .commands
+        .iter()
+        .filter(|line| line.first().is_some_and(|first| provider.manifest.commands.contains(first)))
+        .map(|line| line.iter().map(String::as_str).collect())
+        .collect();
+    let heading = trf!("Referenced item from the {title} extension", title);
+    let text = ask.write(&heading, &facts, &commands)?;
+    let icon = if found.icon == "bookmark" { "bookmark" } else { "layers" };
+    Ok(Resolved { label: clipped(&found.label), icon, text })
 }
 
 pub(super) fn memory(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {

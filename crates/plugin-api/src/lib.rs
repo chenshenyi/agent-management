@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use thread::Thread;
 
 /// 本程式問 plugin 的事
@@ -19,6 +20,12 @@ pub enum Method {
     Action,
     /// 側欄篩選：哪些 repo 與 worktree 符合
     Filter,
+    /// 命令列的子命令（協定 6）
+    Command,
+    /// 一個引用現在的內容（協定 6）
+    Refer,
+    /// 網頁工具列上的按鈕（協定 6）
+    Web,
 }
 
 impl Method {
@@ -31,6 +38,9 @@ impl Method {
             Self::Tab => "tab",
             Self::Action => "action",
             Self::Filter => "filter",
+            Self::Command => "command",
+            Self::Refer => "refer",
+            Self::Web => "web",
         }
     }
 }
@@ -48,6 +58,22 @@ pub struct Query {
     pub session: Option<String>,
     /// 分頁：拖放時落在哪一列（列的代號；空字串是根目錄）
     pub target: Option<String>,
+    /// 子命令：命令名稱與它後面的參數
+    pub args: Vec<String>,
+}
+
+/// 引用的東西現在的樣子；主程式寫成給 agent 的文字
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Referenced {
+    /// 標籤上的名稱
+    pub label: String,
+    /// 主程式認得的圖示名稱
+    pub icon: String,
+    /// 逐行寫出的（名稱、值）
+    pub facts: Vec<(String, String)>,
+    /// 要改它時用的命令，每個第一個字是這個 extension 自己的子命令
+    pub commands: Vec<Vec<String>>,
 }
 
 /// 請主程式打開一個網址
@@ -120,6 +146,12 @@ pub struct Response {
     pub browse: Option<Browse>,
     /// 請主程式把這段字放到剪貼簿（協定 5，權限 `clipboard`）；同上
     pub copy: Option<String>,
+    /// 子命令與網頁按鈕：做不到的原因（命令列以失敗結束）
+    pub error: String,
+    /// 子命令：`--json` 要印的東西
+    pub output: Option<Value>,
+    /// 引用：現在的內容
+    pub referenced: Option<Referenced>,
     /// 請主程式問使用者要不要做；同意就送 `action`（帶 `item`），不同意什麼都不送
     pub confirm: Option<Confirm>,
     /// 還沒做完（例如搜尋進行中）：主程式稍後會自己再問一次

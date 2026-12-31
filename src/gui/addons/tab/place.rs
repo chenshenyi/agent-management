@@ -21,7 +21,7 @@ use am_forge::Forge;
 use am_market::external::Extension;
 
 /// 內建的分頁，照預設的順序
-pub(super) const BUILTIN_TABS: [&str; 17] = [
+pub(super) const BUILTIN_TABS: [&str; 16] = [
     "files",
     "search",
     "git",
@@ -34,7 +34,6 @@ pub(super) const BUILTIN_TABS: [&str; 17] = [
     "quick",
     "heavy",
     "cleanup",
-    "bookmarks",
     "memory",
     "approval",
     "snapshots",
@@ -316,14 +315,14 @@ mod tests {
 
     #[test]
     fn git_tabs_follow_the_folder_and_its_remote() {
-        let always = ["files", "search", "todo", "quick", "heavy", "cleanup", "bookmarks", "memory", "approval"];
+        let always = ["files", "search", "todo", "quick", "heavy", "cleanup", "memory", "approval"];
         // 不是 git repo：上一個 repo 的 remote 還記著也不算
         assert_eq!(tabs(false, true, true), always);
-        let inside = ["files", "search", "git", "tag", "todo", "quick", "heavy", "cleanup", "bookmarks", "memory"];
+        let inside = ["files", "search", "git", "tag", "todo", "quick", "heavy", "cleanup", "memory"];
         assert_eq!(tabs(true, false, false), [&inside[..], &["approval"]].concat());
         assert_eq!(&tabs(true, false, true)[3..8], ["mr", "issue", "pipeline", "milestone", "tag"]);
         // 「裝置」跟 git 無關，只看有沒有查到
-        assert_eq!(tabs(true, true, true), BUILTIN_TABS[..16]);
+        assert_eq!(tabs(true, true, true), BUILTIN_TABS[..15]);
         assert!(Place { devices: true, ..Place::default() }.suits("devices"));
         // 打開著 MR 時沒選 session 也有「改動」
         for (repository, reviewing) in [(true, true), (true, false), (false, true)] {

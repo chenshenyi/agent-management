@@ -54,6 +54,9 @@ fn failed(problem: &Problem) -> TabRow {
 fn commit_row(git: &Git, hash: &str, subject: &str, meta: [&str; 3], revert: bool) -> TabRow {
     let id = format!("{COMMIT}{hash}");
     let mut menu = vec![Action::new("copy", tr("Copy hash")), Action::new("new-branch", tr("New branch from here…"))];
+    if git.context.enabled("tag") {
+        menu.push(Action::new("new-tag", tr("New tag from here…")));
+    }
     if revert {
         menu.push(Action::new("revert", tr("Revert this commit")));
     }
@@ -194,7 +197,7 @@ mod tests {
 
     use super::super::Git;
     use super::super::test::{ask, git};
-    use super::{Kind, Label, marks};
+    use super::{COMMIT, Kind, Label, marks};
     use crate::actions::Context;
 
     fn row<'found>(found: &'found Response, subject: &str) -> &'found TabRow {
@@ -239,6 +242,9 @@ mod tests {
 
         ask(&mut plugin, &directory, Some("close:history"), None, None);
         let all = ask(&mut plugin, &directory, Some("history:all"), Some("h:history"), None);
+        let ahead = row(&all, "ahead").id.clone();
+        let tagged = ask(&mut plugin, &directory, Some("new-tag"), Some(&ahead), None).jump.unwrap();
+        assert_eq!((tagged.tab.as_str(), tagged.action), ("tag", format!("new:{}", ahead.trim_start_matches(COMMIT))));
         assert!(all.bottom.iter().find(|one| one.id == "h:history").unwrap().buttons[0].checked);
         assert_eq!(labels(row(&all, "ahead")), [("main · repo", "here")]);
         assert_eq!(labels(row(&all, "aside")), [("side", "worktree")]);

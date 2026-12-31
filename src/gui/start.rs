@@ -16,6 +16,7 @@ use super::{
 };
 use crate::actions::{Context, plugins};
 use crate::model::panel::Panel;
+use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 
@@ -125,7 +126,21 @@ fn start(window: &AppWindow, gui: &Rc<Gui>, problem: Option<Problem>) {
         Ok(None) => {}
         Err(one) => gui.say(&one.to_string()),
     }
+    offer_bookmarks(window, gui);
     gui.rescan();
+}
+
+/// 原本內建的書籤搬到市集了，更新後問一次
+pub(super) fn offer_bookmarks(window: &AppWindow, gui: &Gui) {
+    let offer = plugins::offer(&gui.context.borrow());
+    match offer {
+        Ok(Some(plugins::Offer::Install)) => settings::offer_bookmarks(gui, window),
+        Ok(Some(plugins::Offer::AddMarketplace)) => gui.say(tr(
+            "Bookmarks is now an extension, and your bookmarks are kept. Add the am-plugins marketplace in Settings → Core extensions, then install Bookmarks.",
+        )),
+        Ok(None) => {}
+        Err(one) => gui.say(&one.to_string()),
+    }
 }
 
 /// 視窗關了：存設定頁打到一半的欄位；是按「重新啟動」關的就再開

@@ -19,6 +19,7 @@ use am_core::trf;
 use am_highlight::Definition;
 use am_market::external::DATA_RULES;
 use am_market::external::Extension;
+use am_market::external::HOOKS;
 use am_market::external::HOST_ACTIONS;
 use am_market::external::Level;
 use am_market::external::Listed;
@@ -87,6 +88,9 @@ impl Preview {
                 "Installing downloads a prebuilt program instead of building the source: {url}",
                 url = artifact.url
             ));
+        }
+        for command in &one.manifest.commands {
+            lines.push(trf!("Adds the command: agent-management {command}", command));
         }
         for requirement in &one.manifest.requires {
             lines.push(trf!("Needs: {name} {version}", name = requirement.name, version = requirement.version));
@@ -253,14 +257,15 @@ fn refuse_cargo_configuration(directory: &Path) -> Outcome {
 
 fn check(manifest: &Manifest, name: &str) -> Result<(), String> {
     let data_rules = manifest.protocol == DATA_RULES && manifest.level == Level::Data;
-    let running = [PROTOCOL, PERSISTENT, HOST_ACTIONS].contains(&manifest.protocol);
+    let running = [PROTOCOL, PERSISTENT, HOST_ACTIONS, HOOKS].contains(&manifest.protocol);
     if !running && !data_rules {
         return Err(trf!(
-            "The extension uses protocol {protocol}; this app supports {supported} and {newer} (one process per request) and {persistent} (persistent)",
+            "The extension uses protocol {protocol}; this app supports {supported}, {newer} and {newest} (one process per request) and {persistent} (persistent)",
             protocol = manifest.protocol,
             supported = PROTOCOL,
             persistent = PERSISTENT,
-            newer = HOST_ACTIONS
+            newer = HOST_ACTIONS,
+            newest = HOOKS
         ));
     }
     if manifest.name != name || manifest.contributes.is_empty() {
@@ -270,6 +275,9 @@ fn check(manifest: &Manifest, name: &str) -> Result<(), String> {
         return Err(trf!("{name} has the same name as a built-in extension", name));
     }
     level(manifest)?;
+    if !manifest.hooks_valid() {
+        return Err(trf!("Invalid commands, refers or web_actions in {manifest_file}", manifest_file = MANIFEST_FILE));
+    }
     manifest.artifacts.as_ref().map_or(Ok(()), Artifacts::check)?;
     if let Some(code) = manifest.locales.iter().find(|(code, file)| !valid_code(code) || !valid_source(file)) {
         return Err(trf!("Invalid entry in locales: {code}", code = code.0));

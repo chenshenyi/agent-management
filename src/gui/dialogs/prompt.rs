@@ -99,6 +99,7 @@ fn confirm_action(gui: &Gui, window: &AppWindow) {
         Confirm::ClearWebsites => web::clear(gui),
         Confirm::Claude { page, action, item } => settings::claude::confirmed(gui, page, &action, &item),
         Confirm::InstallPlugin => settings::install_confirmed(gui),
+        Confirm::OfferBookmarks => settings::offer_confirmed(gui, window),
         Confirm::Sheet(removal) => inspector::remove_from_sheet(gui, removal),
         Confirm::Restack(path) => super::worktree::run_restack(gui, path),
     }

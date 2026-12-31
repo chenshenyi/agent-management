@@ -6,6 +6,7 @@ pub mod rows;
 pub mod tab;
 pub mod tabs;
 
+use super::web;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Debug, Formatter};
@@ -73,6 +74,8 @@ pub struct State {
     pub pool: Arc<Pool>,
     /// 等使用者確認的安裝
     pub pending: RefCell<Option<Preview>>,
+    /// 市集更新完要開書籤的安裝預覽
+    pub offered: Cell<bool>,
     /// 市集操作或安裝進行中
     pub working: Cell<bool>,
 }
@@ -105,6 +108,7 @@ impl State {
             filter: filter::State::default(),
             pool: Arc::default(),
             pending: RefCell::default(),
+            offered: Cell::default(),
             working: Cell::default(),
         }
     }
@@ -141,7 +145,7 @@ fn ask(gui: &Gui, name: &str, plugin: host::Shared, method: Method, action: Opti
     let targets = match method {
         Method::Card => gui.addons.targets.borrow().clone(),
         Method::Filter => gui.addons.filter.targets(),
-        Method::Statusbar | Method::Tab | Method::Action => Vec::new(),
+        Method::Statusbar | Method::Tab | Method::Action | Method::Command | Method::Refer | Method::Web => Vec::new(),
     };
     let query = Query { action, targets, ..Query::default() };
     let sender = gui.addons.results.0.clone();
@@ -192,6 +196,7 @@ pub fn installed(gui: &Gui) -> Rc<[Installed]> {
         _ => {
             let list: Rc<[Installed]> = market::installed(&context).into();
             *cached = Some((stamp, Rc::clone(&list)));
+            web::extras(gui, &list);
             list
         }
     }

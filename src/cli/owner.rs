@@ -22,6 +22,7 @@ use crate::actions::worktree::{blame, trace};
 use am_forge::Forge;
 
 /// 要用到的 plugin；空的是核心命令，一直都能用
+#[expect(clippy::too_many_lines, reason = "一個命令一個分支，是完整的清單")]
 pub fn owners(action: &Action) -> Vec<&'static str> {
     let owner = match action {
         Action::Git(action) => return git_owners(action),
@@ -50,6 +51,8 @@ pub fn owners(action: &Action) -> Vec<&'static str> {
         | Action::Config { .. }
         | Action::Shortcuts
         | Action::Paths
+        // 找到是哪個 extension 之後才查
+        | Action::Extension(_)
         | Action::Probe
         | Action::Run { .. }
         | Action::Attach { .. }

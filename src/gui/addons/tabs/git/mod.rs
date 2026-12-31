@@ -31,7 +31,7 @@ use am_core::problem::Outcome;
 use am_core::trf;
 use am_explorer::git::changes::Change;
 use am_explorer::git::staging::{self, Area};
-use am_plugin::{Confirm, Field, Method, Plugin, Prompt, Query, Response, Show};
+use am_plugin::{Confirm, Field, Jump, Method, Plugin, Prompt, Query, Response, Show};
 
 /// 歷史一次多讀幾筆
 const PAGE: usize = 200;
@@ -69,6 +69,8 @@ struct Done {
     rewritten: bool,
     prompt: Option<Prompt>,
     confirm: Option<Confirm>,
+    /// 換到別的分頁繼續做
+    jump: Option<Jump>,
     review: Next,
 }
 
@@ -225,6 +227,10 @@ impl Git {
         }
         match action {
             "" => done.show = self.pick(target, item),
+            "new-tag" => {
+                let commit = item.trim_start_matches(manage::COMMIT);
+                done.jump = Some(Jump { tab: "tag".to_owned(), action: format!("new:{commit}") });
+            }
             "stage" | "unstage" => {
                 Self::stage(target, item, action == "unstage").map_err(|problem| problem.to_string())?;
                 done.reload = true;
@@ -370,6 +376,7 @@ impl Git {
             open: done.review.open,
             confirm: done.confirm,
             prompt: done.prompt,
+            jump: done.jump,
             reload,
             pending: comparing || busy.iter().any(Option::is_some),
             ..Response::default()

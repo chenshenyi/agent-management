@@ -17,10 +17,10 @@ pub use family::official;
 pub use install::{Consent, install, set_grant, uninstall};
 pub use locales::{ENGLISH, change_language, discard, download, downloaded, languages_of, missing, set_language};
 pub use market::{OFFICIAL, Preview, add, gone, listed, preview, refresh, relocate, remove};
-pub use moved::announce;
+pub use moved::{Offer, announce, moved_hint, offer, offer_again};
 pub use pool::Pool;
 pub use restart::{hold, waiting};
-pub use run::ask;
+pub use run::{ask, declaring, perform, refer_kinds};
 pub use store::{Installed, by_name, changed_marker, installed, installed_size, marketplaces};
 
 use super::{Context, config};
