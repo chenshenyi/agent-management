@@ -126,7 +126,22 @@ impl<'place> Site<'place> {
     ///
     /// 同 [`Self::get`]。
     pub fn text(&self, endpoint: &str, limit: Duration) -> Result<String, String> {
-        wait(self.command("GET", &self.inside(endpoint)), None, limit)
+        let endpoint = self.inside(endpoint);
+        let asked = |escapes: bool| {
+            let mut command = self.command("GET", &endpoint);
+            if escapes {
+                command.arg("--allow-escape-sequences");
+            }
+            wait(command, None, limit)
+        };
+        if self.forge == Forge::GitLab {
+            return asked(false);
+        }
+        // 新版 `gh` 不帶這個旗標不印有顏色碼的內容（2.103.3 實測），舊版不認得它
+        match asked(true) {
+            Err(problem) if problem.contains("unknown flag") => asked(false),
+            found => found,
+        }
     }
 
     fn put(&self, method: &str, endpoint: &str, body: Option<&Value>, limit: Duration) -> Result<Value, String> {

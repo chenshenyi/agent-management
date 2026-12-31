@@ -110,6 +110,9 @@ fn job_line(one: &Job) -> String {
 
 fn job_lines(found: &Jobs) -> Vec<String> {
     let mut lines: Vec<String> = found.jobs.iter().map(job_line).collect();
+    if lines.is_empty() {
+        lines.push(tr("No jobs").to_owned());
+    }
     if found.partial {
         lines.push(trf!("Only {count} jobs are listed; open it on the web to see the rest", count = found.jobs.len()));
     }

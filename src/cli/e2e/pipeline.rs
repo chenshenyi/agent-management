@@ -20,6 +20,8 @@ cd "$(dirname "$0")" || exit 1
 case "$2" in --method=*) method=${2#--method=};; *) method=GET;; esac
 for one; do case "$one" in api|--*) ;; *) at=$one;; esac; done
 name=$(printf %s "$at" | tr '/?&=%{}:' '_________')
+# 真的 `gh` 不帶這個旗標不印有顏色碼的 log
+case "$at" in */logs) case "$*" in *--allow-escape-sequences*) ;; *) echo 'terminal escape sequences' >&2; exit 1;; esac;; esac
 if [ "$method" = GET ] || [ "$at" = graphql ]; then
   [ -e "get-$name" ] || { echo "404 $at" >&2; exit 1; }
   cat "get-$name"

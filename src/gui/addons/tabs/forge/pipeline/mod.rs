@@ -114,9 +114,10 @@ impl Pipelines {
 
     fn look_jobs(&self, top: &Path, run: u64, known: Option<&Overview>, anyway: bool) {
         let status = known.and_then(|all| all.all().find(|one| one.id == run)).map(|one| one.status);
-        let age = self.age(status.is_some_and(runs::Status::active));
+        let key = self.jobs_key(top, run);
+        let age = self.age(unfinished(status, self.jobs.found(&key).as_ref()));
         let (place, forge) = (top.to_path_buf(), self.forge);
-        self.jobs.refresh_within(&self.jobs_key(top, run), age, anyway, move || runs::jobs(&place, forge, run));
+        self.jobs.refresh_within(&key, age, anyway, move || runs::jobs(&place, forge, run));
     }
 
     fn fold(&mut self, run: u64) {
@@ -251,6 +252,12 @@ impl Pipelines {
     }
 }
 
+/// 那一筆在跑，或上次讀到的工作還有在跑的：清單先知道跑完了，工作要再讀一次才跟上
+fn unfinished(status: Option<runs::Status>, jobs: Option<&Jobs>) -> bool {
+    let cached = jobs.is_some_and(|found| found.jobs.iter().any(|one| one.status.active()));
+    status.is_some_and(runs::Status::active) || cached
+}
+
 impl Plugin for Pipelines {
     fn call(&mut self, _method: Method, query: &Query) -> Result<Response, String> {
         self.context.refresh();
@@ -275,9 +282,18 @@ impl Plugin for Pipelines {
 
 #[cfg(test)]
 mod tests {
-    use super::{Picked, Pipelines};
+    use super::{Picked, Pipelines, unfinished};
     use crate::actions::Context;
+    use am_forge::runs::{Job, Jobs, Status};
     use am_plugin::{Query, Response};
+
+    #[test]
+    fn jobs_read_mid_run_are_read_again_soon_after_it_ends() {
+        let jobs = |status| Jobs { jobs: vec![Job { status, ..Job::default() }], partial: false };
+        assert!(unfinished(Some(Status::Passed), Some(&jobs(Status::Running))));
+        assert!(unfinished(Some(Status::Running), None));
+        assert!(!unfinished(Some(Status::Passed), Some(&jobs(Status::Passed))));
+    }
 
     #[test]
     fn a_row_says_which_it_is() {

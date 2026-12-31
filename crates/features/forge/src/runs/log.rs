@@ -24,18 +24,18 @@ pub struct Log {
     pub error: Option<usize>,
 }
 
-/// GitLab 開了時間戳記時，時間後面還有輸出來源的代號（`00O`、`01E+`）
+/// GitLab 開了時間戳記時，時間後面還有輸出來源的代號（`00O`、`01E`），接一個空格；接續上一行的是 `+`，後面沒有空格
 fn uncoded(line: &str) -> &str {
     let rest = untimed(line);
     if rest.len() == line.len() {
         return rest;
     }
-    let (code, text) = rest.split_once(' ').unwrap_or((rest, ""));
-    let digits = code.bytes().take_while(u8::is_ascii_digit).count();
-    if digits == 2 && code.trim_end_matches('+').ends_with(['O', 'E']) && code.trim_end_matches('+').len() == 3 {
-        text
-    } else {
-        rest
+    match rest.as_bytes() {
+        [first, second, b'O' | b'E', b' ' | b'+', ..] if first.is_ascii_digit() && second.is_ascii_digit() => {
+            rest.get(4..).unwrap_or_default()
+        }
+        [first, second, b'O' | b'E'] if first.is_ascii_digit() && second.is_ascii_digit() => "",
+        _ => rest,
     }
 }
 
@@ -105,10 +105,12 @@ mod tests {
             (vec!["start".into(), "FAILED".into(), "##[error]exit 1".into()], Some(3))
         );
         let gitlab = "section_start:1:x\r\u{1b}[0K$ make\nsection_end:2:x\r\u{1b}[0K\n\
-                      2026-12-21T04:21:28.072729Z 00O ok\nERROR: Job failed: exit code 1\n";
+                      2026-12-21T04:21:28.072729Z 00O ok\n\
+                      2026-12-21T04:21:28.072729Z 00O+section_end:3:y\n\
+                      2026-12-21T04:21:28.072729Z 01E+more\nERROR: Job failed: exit code 1\n";
         let other = shown(gitlab, Forge::GitLab);
-        assert_eq!(other.lines, ["$ make", "ok", "ERROR: Job failed: exit code 1"]);
-        assert_eq!((other.error, other.omitted), (Some(3), 0));
+        assert_eq!(other.lines, ["$ make", "ok", "more", "ERROR: Job failed: exit code 1"]);
+        assert_eq!((other.error, other.omitted), (Some(4), 0));
     }
 
     #[test]
