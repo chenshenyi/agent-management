@@ -1,0 +1,189 @@
+// 分頁的一到三串列，各自捲動，中間的線可以拖
+
+import { ListView } from "std-widgets.slint";
+import { Inspector, ExternalAction, ExternalRow } from "state.slint";
+import { MenuRect } from "../../controls/popup/menu.slint";
+import { Theme } from "../../theme.slint";
+import { EntryCard } from "card.slint";
+import { GraphRow } from "graph.slint";
+import { Entry } from "row.slint";
+
+component RowList inherits ListView {
+    in property <[ExternalRow]> rows;
+    // 第一列在整個分頁裡是第幾列：拖放的落點用它算
+    in property <int> offset;
+    // 第一串畫卡片、不畫線圖；下面的相反
+    in property <bool> primary;
+    callback context(string, [ExternalAction], MenuRect);
+    for row[index] in root.rows: VerticalLayout {
+        padding-right: root.primary && row.card ? 10px : 0px;
+        if !(root.primary && row.card) && row.graph.columns == 0: Entry {
+            entry: row;
+            index: index + root.offset;
+            first: index == 0;
+            context(id, actions, anchor) => { root.context(id, actions, anchor); }
+        }
+        if root.primary && row.card: EntryCard {
+            entry: row;
+            context(id, actions, anchor) => { root.context(id, actions, anchor); }
+        }
+        if !root.primary && row.graph.columns > 0: GraphRow {
+            entry: row;
+            context(id, actions, anchor) => { root.context(id, actions, anchor); }
+        }
+    }
+}
+
+component Divider inherits Rectangle {
+    in property <bool> enabled;
+    // 指標離按下的地方多遠（線跟著移動，所以每次都是新的一段）
+    callback moved(length);
+    callback released();
+    height: 6px;
+    Rectangle {
+        y: 2px;
+        height: drag.has-hover || drag.pressed ? 2px : 1px;
+        background: drag.has-hover || drag.pressed ? Theme.accent : Theme.separator;
+    }
+    drag := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.row-resize : MouseCursor.default;
+        moved => {
+            if (self.pressed) {
+                root.moved(self.mouse-y - self.pressed-y);
+            }
+        }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.up) {
+                root.released();
+            }
+        }
+    }
+}
+
+export component ExternalLists inherits Rectangle {
+    callback context(string, [ExternalAction], MenuRect);
+    // 兩串：上面佔 external-split %，下面只有標題（收合）時不佔多的高度。
+    // 三串：只剩收合標題的那串剛好放標題，其他照比例分剩下的高度
+    property <bool> two: Inspector.external-lower.length > 0;
+    property <bool> three: self.two && Inspector.external-bottom.length > 0;
+    property <length> free: max(0px, self.height - (self.three ? 12px : 6px));
+    property <bool> lower-closed: Inspector.external-lower.length <= 1;
+
+    // 三串時的下限，百分比（跟 rows.rs 的 PANE_LEAST 一樣）與高度
+    property <int> least: 15;
+    property <length> least-height: 52px;
+    property <bool> top-open: Inspector.external-rows-titles == 0;
+    property <bool> middle-open: Inspector.external-lower-titles == 0;
+    property <bool> bottom-open: Inspector.external-bottom-titles == 0;
+    // 標題列高 26px，第二個起上面多 8px（row.slint 的 Entry），清單自己在最上面留 2px
+    pure function titles-height(count: int) -> length {
+        return count * 34px - 6px;
+    }
+    // 展開的幾串可以分的高度與它們的比例總和
+    property <length> spare: max(0px, self.free
+        - (self.top-open ? 0px : self.titles-height(Inspector.external-rows-titles))
+        - (self.middle-open ? 0px : self.titles-height(Inspector.external-lower-titles))
+        - (self.bottom-open ? 0px : self.titles-height(Inspector.external-bottom-titles)));
+    property <int> bottom-split: 100 - Inspector.external-split - Inspector.external-lower-split;
+    property <int> weight: max(1, (self.top-open ? Inspector.external-split : 0)
+        + (self.middle-open ? Inspector.external-lower-split : 0) + (self.bottom-open ? self.bottom-split : 0));
+    property <length> top: !self.two ? self.height
+        : !self.three ? (self.lower-closed ? max(0px, self.free - 28px) : self.free * Inspector.external-split / 100)
+        : !self.top-open ? self.titles-height(Inspector.external-rows-titles)
+        : max(self.least-height, min(self.spare * Inspector.external-split / self.weight,
+            self.spare - (self.middle-open ? self.least-height : 0px) - (self.bottom-open ? self.least-height : 0px)));
+    property <length> middle: !self.three ? self.height - self.top - 6px
+        : !self.middle-open ? self.titles-height(Inspector.external-lower-titles)
+        // 歷史收合時中間拿走上面剩的全部
+        : max(self.least-height, min(
+            self.bottom-open ? self.spare * Inspector.external-lower-split / self.weight : self.spare,
+            self.spare - (self.top-open ? self.top : 0px) - (self.bottom-open ? self.least-height : 0px)));
+
+    // 一條線能拖：它上面與下面各有展開的一串。比例在離它最近的那兩串之間移動，其他不變
+    property <bool> first-drags: !self.three ? !self.lower-closed
+        : self.top-open && (self.middle-open || self.bottom-open);
+    property <bool> second-drags: self.bottom-open && (self.top-open || self.middle-open);
+
+    // 指標移動的距離換成百分比
+    pure function percent(distance: length) -> int {
+        return !self.three ? (self.free > 0px ? round(distance / self.free * 100) : 0)
+            : self.spare > 0px ? round(distance / self.spare * self.weight) : 0;
+    }
+    // 改動與分支之間
+    property <int> step;
+    function trade-top(by: int) {
+        self.step = clamp(by, self.least - Inspector.external-split, Inspector.external-lower-split - self.least);
+        Inspector.external-split += self.step;
+        Inspector.external-lower-split -= self.step;
+    }
+    // 改動與歷史之間：分支不變
+    function trade-ends(by: int) {
+        Inspector.external-split = clamp(Inspector.external-split + by, self.least,
+            100 - Inspector.external-lower-split - self.least);
+    }
+    // 分支與歷史之間
+    function trade-bottom(by: int) {
+        Inspector.external-lower-split = clamp(Inspector.external-lower-split + by, self.least,
+            100 - Inspector.external-split - self.least);
+    }
+
+    RowList {
+        y: 0px;
+        width: root.width;
+        height: root.top;
+        primary: true;
+        rows: Inspector.external-rows;
+        context(id, actions, anchor) => { root.context(id, actions, anchor); }
+    }
+    if root.two: Divider {
+        y: root.top;
+        width: parent.width;
+        enabled: root.first-drags;
+        moved(distance) => {
+            if (!root.three) {
+                Inspector.external-split = clamp(Inspector.external-split + root.percent(distance), 20, 80);
+            } else if (root.middle-open) {
+                root.trade-top(root.percent(distance));
+            } else {
+                root.trade-ends(root.percent(distance));
+            }
+        }
+        released => {
+            if (root.three) {
+                Inspector.external-splits-done(Inspector.external-split, Inspector.external-lower-split);
+            } else {
+                Inspector.external-split-done(Inspector.external-split);
+            }
+        }
+    }
+    if root.two: RowList {
+        y: root.top + 6px;
+        width: parent.width;
+        height: max(0px, root.middle);
+        rows: Inspector.external-lower;
+        offset: Inspector.external-rows.length;
+        context(id, actions, anchor) => { root.context(id, actions, anchor); }
+    }
+    if root.three: Divider {
+        y: root.top + root.middle + 6px;
+        width: parent.width;
+        enabled: root.second-drags;
+        moved(distance) => {
+            if (root.middle-open) {
+                root.trade-bottom(root.percent(distance));
+            } else {
+                root.trade-ends(root.percent(distance));
+            }
+        }
+        released => { Inspector.external-splits-done(Inspector.external-split, Inspector.external-lower-split); }
+    }
+    if root.three: RowList {
+        y: root.top + root.middle + 12px;
+        width: parent.width;
+        height: max(0px, root.height - self.y);
+        rows: Inspector.external-bottom;
+        offset: Inspector.external-rows.length + Inspector.external-lower.length;
+        context(id, actions, anchor) => { root.context(id, actions, anchor); }
+    }
+}

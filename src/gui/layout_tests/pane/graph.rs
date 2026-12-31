@@ -18,7 +18,7 @@ const FILES: usize = 8;
 /// 300 個 commit，每七個有一個帶標籤（比較高）；`open` 的底下列出檔案
 fn show(window: &AppWindow, open: &[usize]) {
     let line = GraphLine { from: 0, to: 0, color: 0, half: GraphHalf::Through };
-    let mut lower = Vec::new();
+    let mut bottom = Vec::new();
     for index in 0..300 {
         let labels = if index % 7 == 0 { vec![GraphLabel { text: "x".to_owned(), style: "branch" }] } else { vec![] };
         let graph = Graph { columns: 1, lines: vec![line], node: Some((0, 0)), labels, ..Graph::default() };
@@ -29,9 +29,9 @@ fn show(window: &AppWindow, open: &[usize]) {
             graph: Some(graph),
             ..TabRow::default()
         };
-        lower.push(commit);
+        bottom.push(commit);
         let files = if open.contains(&index) { FILES } else { 0 };
-        lower.extend((0..files).map(|file| TabRow {
+        bottom.extend((0..files).map(|file| TabRow {
             id: format!("f:{index}:{file}"),
             text: format!("file {index} {file}"),
             graph: Some(Graph { columns: 1, lines: vec![line], ..Graph::default() }),
@@ -39,7 +39,9 @@ fn show(window: &AppWindow, open: &[usize]) {
         }));
     }
     let rows = vec![TabRow::note("top".to_owned())];
-    fill(&window.global::<Inspector<'_>>(), &mut Response { rows, lower, split: 20, ..Response::default() });
+    let lower = vec![TabRow { expanded: Some(false), strong: true, ..TabRow::note("Branches".to_owned()) }];
+    let mut found = Response { rows, lower, bottom, split: 20, lower_split: 15, ..Response::default() };
+    fill(&window.global::<Inspector<'_>>(), &mut found);
     settle();
 }
 

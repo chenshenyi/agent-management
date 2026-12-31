@@ -107,7 +107,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | commit 檢視與歷史展開列上「在哪一問期間做的」；點了打開那段對話 | `git trace [commit] [--open] [--dir]` | `{session, turn, title, removed, rewritten}`，沒記下是 null；`title` 在 session 移除後是 null |
 | 文件分頁右鍵「檔案歷史」；點一筆看當時的改動 | `git history <檔案> [-n 筆數] [--dir]`、`ui file-history <檔案> [--dir]`、`ui file-history --off`、`git show <hash> --file <檔案>` | `history`：同 `git log` |
 | AI 產生 commit message | `git message`（只印出來） | `{message}` |
-| 在中間欄看 commit、切換顯示 | `ui commit <hash>`、`ui search-view list｜tree`、`ui changes-view list｜tree`、`ui files-view list｜tree`（「改動」分頁的檔案）、`ui section changes｜history｜conflicts｜staged｜unstaged｜branches｜stashes｜compare [--collapse]`（`changes` 是衝突、已暫存、改動三區）、`ui split <百分比>`、`ui history current｜all`（歷史的「所有分支」開關）、`ui display branch｜agent｜mr [--hide]`、`ui single [--off]`（一次只看一個檔案）、`ui wrap [--off]` | |
+| 在中間欄看 commit、切換顯示 | `ui commit <hash>`、`ui search-view list｜tree`、`ui changes-view list｜tree`、`ui files-view list｜tree`（「改動」分頁的檔案）、`ui section changes｜history｜conflicts｜staged｜unstaged｜branches｜stashes｜compare [--collapse]`（`changes` 是衝突、已暫存、改動三區）、`ui split <百分比> [--section changes｜branches]`（那一區佔的高度百分比，以三區都展開時計，各區至少 15，改動區最多 70；差額跟下面那一區拿，分支區收合時改動區跟歷史換）、`ui history current｜all`（歷史的「所有分支」開關）、`ui display branch｜agent｜mr [--hide]`、`ui single [--off]`（一次只看一個檔案）、`ui wrap [--off]` | |
 | 除錯用的點選標記（Cmd+Option+D） | `ui pick [--off]` | |
 | 點選標記卡片的「送出」：送給本程式 repo 第一個 worktree 最上面的 session | `report <文字>` | `{id, title}` |
 | 用 App 開啟檔案 | `open-file <路徑>` | |

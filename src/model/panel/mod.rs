@@ -175,9 +175,11 @@ pub enum Command {
         section: GitSection,
         open: bool,
     },
-    /// 改動區佔的百分比（20～80）
+    /// Git 分頁一區佔的百分比
     Split {
         percent: u8,
+        #[serde(default)]
+        section: SplitSection,
     },
     /// 側欄寬度（邏輯像素）
     Width {
@@ -349,7 +351,7 @@ pub enum Terminal {
     Close { id: Option<String> },
 }
 
-pub use git::{GitSection, HistoryScope};
+pub use git::{GitSection, HistoryScope, SplitSection};
 pub use layout::{Display, LEFT_WIDTH, Layout, RIGHT_WIDTH};
 pub use parts::{DisplayItem, EditAction, ListStyle, RowView, TableView};
 

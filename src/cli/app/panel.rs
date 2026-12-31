@@ -11,8 +11,8 @@ use crate::actions::inspect::Target;
 use crate::actions::plugins as installer;
 use crate::actions::worktree::blame;
 use crate::model::panel::{
-    Command, DisplayItem, EditAction, Fold, GitSection, HistoryScope, JumpTo, ListStyle, Panel, Side, Tab, TabRow,
-    TabSpot, TableView,
+    Command, DisplayItem, EditAction, Fold, GitSection, HistoryScope, JumpTo, ListStyle, Panel, Side, SplitSection,
+    Tab, TabRow, TabSpot, TableView,
 };
 use crate::model::plugins;
 use crate::model::settings::page_ids;
@@ -190,8 +190,14 @@ pub enum Ui {
         #[arg(long)]
         hide: bool,
     },
-    /// Share of the height taken by the changes area, in percent (20–80)
-    Split { percent: u8 },
+    /// Share of the height taken by one area of the Git tab, in percent with all three areas expanded
+    Split {
+        /// At least 15; the difference comes from the area below, or from history while the branches area is collapsed
+        percent: u8,
+        /// Which area
+        #[arg(long, value_enum, default_value = "changes")]
+        section: SplitSection,
+    },
     /// Show who last changed each line beside the open file (`--off` hides it)
     Blame {
         #[arg(long)]
@@ -307,7 +313,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::ChangesView { view } => Command::ChangesView { view },
         Ui::FilesView { view } => Command::FilesView { view },
         Ui::History { scope } => Command::History { scope },
-        Ui::Split { percent } => Command::Split { percent },
+        Ui::Split { percent, section } => Command::Split { percent, section },
         Ui::Section { section, collapse } => Command::Section { section, open: !collapse },
         Ui::Queue { collapse } => Command::Queue(Fold { open: !collapse }),
         Ui::Message { collapse } => Command::Message(Fold { open: !collapse }),

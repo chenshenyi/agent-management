@@ -30,7 +30,7 @@ fn reference(source: &str) -> Option<Reference> {
 
 /// 分頁的回答：每一列的引用補成完整的，並在右鍵選單加一項；認不得或不能用的拿掉
 pub fn anchor(found: &mut Response, base: &Path, trusted: bool) {
-    for row in found.rows.iter_mut().chain(&mut found.lower) {
+    for row in found.rows.iter_mut().chain(&mut found.lower).chain(&mut found.bottom) {
         let full = Reference::from_row(&row.refer, base, trusted);
         row.refer = full.map_or_default(|one| one.to_string());
         if !row.refer.is_empty() {
@@ -49,8 +49,8 @@ pub fn row_action(gui: &Gui, action: &str) -> bool {
         return true;
     };
     let page = window.global::<Inspector<'_>>();
-    let (upper, lower) = (page.get_external_rows(), page.get_external_lower());
-    let mut rows = upper.iter().chain(lower.iter());
+    let (upper, lower, bottom) = (page.get_external_rows(), page.get_external_lower(), page.get_external_bottom());
+    let mut rows = upper.iter().chain(lower.iter()).chain(bottom.iter());
     if let Some(row) = rows.find(|row| row.refer == wanted) {
         add(gui, wanted, &row.text);
     }

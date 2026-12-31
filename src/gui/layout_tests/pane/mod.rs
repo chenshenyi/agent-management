@@ -5,4 +5,5 @@ mod approval;
 mod graph;
 mod quick;
 mod rows;
+mod split;
 pub(super) mod tabs;

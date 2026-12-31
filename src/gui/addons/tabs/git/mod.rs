@@ -1,5 +1,5 @@
 //! 內建的 Git 分頁：改動分衝突、已暫存、改動三區（可收合、平行或樹狀），每個檔案、資料夾與整區都能暫存或取消；
-//! commit 訊息框（可以請 AI 寫）、提交、推送與拉取；跟父分支比（`compare`）；分支、收起來的改動（`manage`）；歷史（點 commit 展開動到的檔案、載入更多）。都用 [`Plugin`] 介面交出，
+//! commit 訊息框（可以請 AI 寫）、提交、推送與拉取；跟父分支比（`compare`）；分支、收起來的改動（`manage`）；三區的高度比例（`shares`）；歷史（點 commit 展開動到的檔案、載入更多）。都用 [`Plugin`] 介面交出，
 //! 動作呼叫 `actions::inspect` 與 `actions::remote`（命令列同一組）。收合與樹狀存在 `state/git-tab.json`。
 
 mod buttons;
@@ -7,6 +7,7 @@ mod compare;
 mod history;
 mod manage;
 mod rows;
+mod shares;
 #[cfg(test)]
 mod test;
 
@@ -50,6 +51,8 @@ pub(super) struct Saved {
     pub(super) opened: BTreeSet<String>,
     /// 改動區佔的百分比（0 是還沒調過，用預設）
     pub(super) split: u8,
+    /// 分支區佔的百分比，歷史區是剩下的（0 是沒存過，照 `split` 換算，見 [`shares`]）
+    pub(super) lower_split: u8,
     /// 歷史列所有分支與線圖，不只目前分支
     pub(super) all_branches: bool,
 }
@@ -255,10 +258,12 @@ impl Git {
 
     /// 收合與分隔線
     fn arrange(&mut self, action: &str) -> Result<(), String> {
-        if let Some(percent) = action.strip_prefix("split:") {
-            let percent =
-                percent.parse::<u8>().map_err(|error| trf!("The percentage has to be a number: {error}", error))?;
-            self.saved.split = percent.clamp(20, 80);
+        let current = shares::Shares::of(self.saved.split, self.saved.lower_split);
+        let folded = !FOLDED.iter().any(|name| self.saved.opened.contains(*name));
+        if let Some(moved) = current.moved(action, folded) {
+            let moved = moved?;
+            self.saved.split = moved.changes;
+            self.saved.lower_split = moved.branches;
         } else if let Some(all) = history::scope(action) {
             self.saved.all_branches = all;
             // 換了看法就要看得到
@@ -300,6 +305,21 @@ impl Git {
         }
     }
 
+    /// 訊息框要換成的字（`None` 是照使用者打的）：AI 寫好的、commit 完清空、動作改寫的
+    fn replaced(&mut self, done: &Done, notices: &mut Vec<String>) -> Option<String> {
+        match self.writing.take() {
+            Some(Ok(text)) => {
+                self.message.clone_from(&text);
+                Some(text)
+            }
+            Some(Err(problem)) => {
+                notices.push(problem);
+                None
+            }
+            None => done.committed.then(String::new).or_else(|| done.rewritten.then(|| self.message.clone())),
+        }
+    }
+
     /// 目前整個分頁的內容
     fn respond(&mut self, target: &Target, message: String, done: Done) -> Result<Response, String> {
         // 先看背景的事做完沒有再讀狀態：反過來的話，中間剛好做完就會畫出做完之前的樣子
@@ -311,21 +331,9 @@ impl Git {
         let listed = staging::rows(&overview.changes, self.saved.tree, &closed);
         rows.extend(rows::changes(self, &listed, target.top.as_deref()));
         let (mut lower, comparing) = compare::rows(self, target, !overview.changes.is_empty());
-        lower.extend(rows::lower(self, target)?);
+        lower.extend(rows::refs(self, target)?);
         let mut notices = vec![message];
-        // AI 寫好的訊息換進訊息框
-        let written = self.writing.take();
-        let replace = match written {
-            Some(Ok(text)) => {
-                self.message.clone_from(&text);
-                Some(text)
-            }
-            Some(Err(problem)) => {
-                notices.push(problem);
-                None
-            }
-            None => done.committed.then(String::new).or_else(|| done.rewritten.then(|| self.message.clone())),
-        };
+        let replace = self.replaced(&done, &mut notices);
         let reload = done.reload || synced.is_some();
         match synced {
             Some(Err(problem)) if self.told.here(&target.directory) => notices.push(problem),
@@ -344,10 +352,13 @@ impl Git {
             replace: replace.is_some(),
             ..Field::text("message", tr("Commit message"), replace.as_ref().unwrap_or(&self.message))
         };
+        let heights = shares::Shares::of(self.saved.split, self.saved.lower_split);
         Ok(Response {
             rows,
             lower,
-            split: if self.saved.split == 0 { 55 } else { self.saved.split },
+            bottom: history::rows(self, target),
+            split: heights.changes,
+            lower_split: heights.branches,
             lines,
             message: notices.into_iter().filter(|one| !one.is_empty()).collect::<Vec<_>>().join("\n"),
             corner: buttons::assistants(self, target),

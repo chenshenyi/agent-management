@@ -61,10 +61,10 @@ fn an_expanded_commit_tells_the_turn_it_was_made_in() {
     let mut plugin = Git::new(context);
 
     let closed = ask(&mut plugin, &directory, None, None, None);
-    assert!(closed.lower.iter().all(|row| !row.id.starts_with("trace:")));
-    let commit = closed.lower.iter().find(|row| row.text == "start").unwrap().id.clone();
+    assert!(closed.bottom.iter().all(|row| !row.id.starts_with("trace:")));
+    let commit = closed.bottom.iter().find(|row| row.text == "start").unwrap().id.clone();
     let opened = ask(&mut plugin, &directory, None, Some(&commit), None);
-    let line = opened.lower.iter().find(|row| row.id.starts_with("trace:")).unwrap();
+    let line = opened.bottom.iter().find(|row| row.id.starts_with("trace:")).unwrap();
     assert_eq!(line.text, "Made during turn 2 of “talk”");
     ask(&mut plugin, &directory, None, Some(&line.id), None);
     assert_eq!(panel.take().unwrap(), [Sent::Chat { session: made.id, turn: 2 }]);
@@ -88,8 +88,9 @@ fn everything_the_old_git_tab_did_still_works() {
     // 分區、狀態色、每個檔案與整區都有暫存按鈕；沒有訊息不能 commit
     let first = ask(&mut plugin, &directory, None, None, None);
     assert_eq!(ids(&first), ["h:unstaged", "f:unstaged:a.txt", "f:unstaged:src/new.rs"]);
-    let lower: Vec<&str> = first.lower.iter().map(|row| row.id.as_str()).collect();
-    assert_eq!((&lower[..2], first.split), (["h:branches", "h:history"].as_slice(), 55));
+    let middle: Vec<&str> = first.lower.iter().map(|row| row.id.as_str()).collect();
+    assert_eq!((middle.as_slice(), first.bottom[0].id.as_str()), (["h:branches"].as_slice(), "h:history"));
+    assert_eq!((first.split, first.lower_split), (45, 20));
     assert_eq!(first.rows[1].tone, "git-modified");
     assert_eq!(first.rows[2].tone, "git-untracked");
     assert_eq!(first.rows[0].buttons[0].id, "stage");
@@ -133,17 +134,13 @@ fn everything_the_old_git_tab_did_still_works() {
 
     // 歷史：新的 commit 在最前面，點它展開動到的檔案並請主程式看整個 commit
     let history = ask(&mut plugin, &directory, None, None, None);
-    let commit = history.lower.iter().find(|row| row.text == "兩個檔案").unwrap().id.clone();
+    let commit = history.bottom.iter().find(|row| row.text == "兩個檔案").unwrap().id.clone();
     let opened = ask(&mut plugin, &directory, None, Some(&commit), None);
     assert_eq!(
         opened.show.map(|one| (one.commit, one.diff)),
         Some((commit.trim_start_matches("c:").to_owned(), false))
     );
-    assert!(opened.lower.iter().any(|row| row.id.starts_with("cf:") && row.depth == 1));
-
-    // 分隔線：拖完記下來（夾在 20～80）
-    assert_eq!(ask(&mut plugin, &directory, Some("split:30"), None, None,).split, 30);
-    assert_eq!(ask(&mut plugin, &directory, Some("split:99"), None, None).split, 80);
+    assert!(opened.bottom.iter().any(|row| row.id.starts_with("cf:") && row.depth == 1));
 
     // 條件記下來；不認得的動作是警告；不是 repo 只說一句話
     assert!(Git::new(Context::at(root.path())).saved.tree);
@@ -245,7 +242,7 @@ fn repository(root: &Path) -> PathBuf {
 }
 
 fn row<'found>(found: &'found Response, text: &str) -> &'found TabRow {
-    found.lower.iter().chain(&found.rows).find(|one| one.text == text).unwrap()
+    found.lower.iter().chain(&found.bottom).chain(&found.rows).find(|one| one.text == text).unwrap()
 }
 
 /// 分支與收起來的改動平常收著；新增、切換、收起來、放回來、刪除
@@ -255,7 +252,8 @@ fn branches_and_stashes_are_managed_from_the_tab() {
     let directory = repository(root.path());
     let mut plugin = Git::new(Context::at(root.path()));
     let first = ask(&mut plugin, &directory, None, None, None);
-    let headers: Vec<_> = first.lower.iter().take(2).map(|one| (one.id.as_str(), one.expanded)).collect();
+    let headers: Vec<_> =
+        first.lower.iter().chain(&first.bottom).take(2).map(|one| (one.id.as_str(), one.expanded)).collect();
     assert_eq!(headers, [("h:branches", Some(false)), ("h:history", Some(true))]);
     let opened = ask(&mut plugin, &directory, None, Some("h:branches"), None);
     assert_eq!((opened.lower[1].text.as_str(), opened.lower[1].tone.as_str()), ("main", "accent"));
@@ -316,7 +314,7 @@ fn commits_can_be_taken_back_and_changes_discarded() {
     let amended = ask(&mut plugin, &directory, Some(&amend.action), None, None);
     assert!(amended.message.is_empty() && amended.fields[0].value.is_empty(), "{}", amended.message);
     let subjects = |found: &Response| -> Vec<String> {
-        found.lower.iter().filter(|one| one.id.starts_with("c:")).map(|one| one.text.clone()).collect()
+        found.bottom.iter().filter(|one| one.id.starts_with("c:")).map(|one| one.text.clone()).collect()
     };
     assert_eq!(subjects(&amended), ["both"]);
 
@@ -361,4 +359,34 @@ fn a_branch_is_renamed_from_its_menu() {
     assert!(renamed.lower.iter().any(|one| one.text == "kept"));
     // 側欄靠它知道要重掃
     assert!(Context::at(root.path()).local.workspace_file().is_file());
+}
+
+/// 分成三區之前存的檔案：比例換算過，其他選項照舊
+#[test]
+fn a_file_saved_with_two_areas_keeps_every_choice() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = repository(root.path());
+    let state = Context::at(root.path()).local.state();
+    fs::create_dir_all(&state).unwrap();
+    let old = r#"{"tree":true,"closed":["history"],"opened":["branches"],"split":55,"all_branches":true}"#;
+    fs::write(state.join("git-tab.json"), old).unwrap();
+    let mut plugin = Git::new(Context::at(root.path()));
+    let found = ask(&mut plugin, &directory, None, None, None);
+    assert_eq!((found.split, found.lower_split), (44, 20));
+    let saved = &plugin.saved;
+    assert!(saved.tree && saved.all_branches && saved.closed.contains("history") && saved.opened.contains("branches"));
+}
+
+/// 分隔線：拖完記下來，重開還在；命令列只說一區
+#[test]
+fn the_heights_of_the_areas_are_remembered() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = repository(root.path());
+    let mut plugin = Git::new(Context::at(root.path()));
+    let dragged = ask(&mut plugin, &directory, Some("split:30,40"), None, None);
+    assert_eq!((dragged.split, dragged.lower_split), (30, 40));
+    let reopened = ask(&mut Git::new(Context::at(root.path())), &directory, None, None, None);
+    assert_eq!((reopened.split, reopened.lower_split), (30, 40));
+    let branches = ask(&mut plugin, &directory, Some("lower-split:25"), None, None);
+    assert_eq!((branches.split, branches.lower_split), (30, 25));
 }

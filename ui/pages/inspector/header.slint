@@ -16,7 +16,7 @@ export component PaneHeader inherits VerticalLayout {
     // 只有篩選、沒有那一行時，「⋯」放在第一行篩選的右邊，不為它多佔一行
     property <bool> more-filtered: root.more && !root.more-inline && Inspector.external-filters.length > 0
         && Inspector.external-empty == "" && Inspector.external-corner.length == 0;
-    property <bool> listed: Inspector.external-rows.length + Inspector.external-lower.length > 0;
+    property <bool> listed: Inspector.external-rows.length + Inspector.external-lower.length + Inspector.external-bottom.length > 0;
     // 清單有東西時，說明與它的按鈕放得下就同一行、按鈕靠右；不然按鈕自己一行、靠左。
     // 沒有東西時一律先一句話，下一步的按鈕在它底下
     property <length> acting: Inspector.external-footer.length == 0 ? 0px : actions.preferred-width + 4px;

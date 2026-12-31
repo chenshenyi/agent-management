@@ -213,8 +213,16 @@ export global Inspector {
     // 第二串列與分隔線（上面那串佔幾 %）；沒有第二串列就只畫一串
     in property <[ExternalRow]> external-lower;
     in-out property <int> external-split: 50;
+    // 第三串列與中間那串佔幾 %；有它時兩條分隔線
+    in property <[ExternalRow]> external-bottom;
+    in-out property <int> external-lower-split: 25;
+    // 各串只剩收合著的標題時的標題數，0 是有展開的內容
+    in property <int> external-rows-titles;
+    in property <int> external-lower-titles;
+    in property <int> external-bottom-titles;
     // 拖完分隔線
     callback external-split-done(int);
+    callback external-splits-done(int, int);
     // 列表空白處的右鍵選單
     in property <[ExternalAction]> external-menu;
     // 拖到第幾列放開（被拖的列代號、落點列號；超出清單是 -1 以外的大數）

@@ -210,7 +210,7 @@ fn the_graph_of_all_branches_opens_commits() {
     git(&folder, &["commit", "-qm", "on the side"]);
     git(&folder, &["checkout", "-q", "-"]);
     stage.open(&folder, "git");
-    let listed = || stage.page().get_external_lower().iter().any(|row| row.text == "on the side");
+    let listed = || stage.page().get_external_bottom().iter().any(|row| row.text == "on the side");
     assert!(!listed());
     press(&stage.window, "All branches");
     stage.settled();
