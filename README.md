@@ -121,6 +121,8 @@ agent 的提問與驗收也在卡片上直接回答，結果送回那段對話�
 
 這個 repo 要處理的 MR（等你 review、未讀、要修改的）集中列在一起。MR 可以直接在 App 裡 [review](docs/guide/review.md#review-一個-mr)：不切換分支就看 diff、逐行留意見，整份一次送出；自己寫過的留言也能改。
 
+看完就在這裡核准、要求修改、合併（選 merge commit、squash 或 rebase，要不要刪掉分支），合併過的可以 cherry-pick 或還原到目前分支；pipeline 看得到 log，也能重跑。
+
 [說明 →](docs/guide/review.md#github-與-gitlab)
 
 </td>
