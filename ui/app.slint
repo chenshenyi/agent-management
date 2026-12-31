@@ -186,9 +186,7 @@ export component AppWindow inherits Window {
             : root.looking == "web" ? (Web.title != "" ? Web.title : @tr("New page"))
             : root.looking == "session" ? root.detail.title
             : root.place.name;
-        about: root.looking == "session" ? root.detail.place
-            : root.looking == "repository" || root.looking == "worktree" ? root.place.branch
-            : "";
+        about: root.looking == "repository" || root.looking == "worktree" ? root.place.branch : "";
         status: root.looking != "web" ? "" : Web.problem != "" ? Web.problem : Web.note != "" ? Web.note : Web.loading ? @tr("Loading…") : "";
         status-warning: Web.problem != "";
         place-kind: root.place.kind;

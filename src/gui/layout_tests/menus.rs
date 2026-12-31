@@ -62,6 +62,14 @@ fn a_session_can_be_muted_from_the_title_bar() {
     }
     window.set_detail(Detail { id: "a".into(), quiet: true, ..Detail::default() });
     choose("Mute notifications");
+    // 「在終端機查看」也在這裡；開在終端機裡時不能再按
+    let opened = Rc::new(RefCell::new(0));
+    let count = Rc::clone(&opened);
+    window.on_open(move || *count.borrow_mut() += 1);
+    choose("View in terminal");
+    window.set_detail(Detail { id: "a".into(), running: true, ..Detail::default() });
+    choose("Stop and view in terminal");
+    assert_eq!(*opened.borrow(), 2);
     let expected = ["mute", "branch", "remove-session", "unmute"].map(|name| format!("{name} session:a"));
     assert_eq!(*seen.borrow(), expected);
 }
