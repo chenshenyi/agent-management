@@ -72,6 +72,7 @@ fn to_handle(current: &Current) -> Vec<TabRow> {
             tone: "danger".to_owned(),
             depth: 1,
             buttons: vec![Action::new("checks", tr("Send the log to the agent (uses quota)")).icon("sparkles")],
+            menu: vec![Action::new("web", tr("Open on the web"))],
             ..TabRow::default()
         }));
     }
@@ -125,7 +126,10 @@ pub(super) fn rows(board: &Board, reviewed: bool, follow: Option<bool>, recent: 
         }));
         if !current.closes.is_empty() {
             found.push(TabRow::note(tr("Closed by merging")));
-            found.extend(current.closes.iter().map(|one| referred("issue", one, entry(one, 1))));
+            found.extend(current.closes.iter().map(|one| {
+                let menu = vec![Action::new("web", tr("Open on the web"))];
+                referred("issue", one, TabRow { menu, ..entry(one, 1) })
+            }));
         }
         found.extend(to_handle(current));
     } else {

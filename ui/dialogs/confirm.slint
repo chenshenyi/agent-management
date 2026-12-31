@@ -12,7 +12,8 @@ export component ConfirmDialog inherits Modal {
 
     // 要送到網站的內容整段都要看得到：太長就捲動，按鈕才不會被擠出去
     ScrollView {
-        height: min(content.preferred-height, 280px);
+        // ScrollView 的上下各留 2px，不加回來最後一行會被切掉
+        height: min(content.preferred-height + 4px, 280px);
         content := VerticalLayout {
             alignment: start;
             padding-right: 12px;

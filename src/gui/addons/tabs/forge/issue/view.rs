@@ -18,6 +18,7 @@ pub(super) fn card(one: &Ticket, reading: Option<u64>) -> TabRow {
     TabRow {
         id: format!("{ISSUE}{}", one.number),
         card: true,
+        pick: true,
         label: one.reference.clone(),
         text: one.title.clone(),
         detail: age(&one.updated),
@@ -87,6 +88,6 @@ pub(super) fn filters(tab: &Issues) -> Vec<Action> {
     vec![
         option("filter:open", tr_in("state", "Open"), "state", !tab.shown.closed),
         option("filter:closed", tr("Closed"), "state", tab.shown.closed),
-        option("filter:mine", tr("Assigned to me"), "who", tab.shown.mine),
+        option("filter:mine", tr("Assigned to me"), "state", tab.shown.mine),
     ]
 }

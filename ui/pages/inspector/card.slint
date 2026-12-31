@@ -8,6 +8,7 @@ import { Check } from "../../controls/check.slint";
 import { TextArea } from "../../controls/field.slint";
 import { Card } from "../../controls/card.slint";
 import { Icons } from "../../controls/popup/entry.slint";
+import { ReferDrag } from "../../controls/refer/drag.slint";
 
 export component EntryCard inherits Rectangle {
     in property <ExternalRow> entry;
@@ -19,15 +20,33 @@ export component EntryCard inherits Rectangle {
         padding-right: 6px;
         padding-bottom: Theme.space-s;
         Card {
+            background: root.entry.selected ? Theme.selection : root.entry.pick && whole.has-hover ? Theme.card-hover : Theme.card;
             accessible-role: groupbox;
             accessible-label: root.entry.text;
-            // 墊在內容底下：沒有自己要接的地方按右鍵，開整張卡片的選單
-            TouchArea {
+            accessible-action-default => {
+                if (root.entry.pick) {
+                    Inspector.external-pick(root.entry.id);
+                }
+            }
+            // 墊在內容底下：沒有自己要接的地方按右鍵，開整張卡片的選單；`pick` 的整張按得下去，有代號的拖得進對話
+            whole := TouchArea {
+                mouse-cursor: root.entry.pick ? MouseCursor.pointer : MouseCursor.default;
                 x: 0px;
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
+                clicked => {
+                    if (root.entry.pick && !ReferDrag.dragged) {
+                        Inspector.external-pick(root.entry.id);
+                    }
+                }
+                moved => {
+                    ReferDrag.moved(root.entry.refer, root.entry.text,
+                        self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y,
+                        self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+                }
                 pointer-event(event) => {
+                    ReferDrag.pointer(event);
                     if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
                         root.context(root.entry.id, root.entry.menu,
                             { x: self.absolute-position.x + self.mouse-x, y: self.absolute-position.y + self.mouse-y });

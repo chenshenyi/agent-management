@@ -127,3 +127,27 @@ fn the_main_buttons_share_a_line_until_their_words_no_longer_fit() {
     assert!(top.1 + top.3 <= middle.1 && middle.1 + middle.3 <= bottom.1, "{top:?} {middle:?} {bottom:?}");
     assert!((top.2 - bottom.2).abs() < 0.5 && top.2 > 250.0, "{top:?} {bottom:?}");
 }
+
+/// 卡片：`pick` 的整張按得下去，沒有的按了沒事
+#[test]
+fn a_card_is_clicked_only_when_it_says_so() {
+    let window = pane(360.0);
+    let inspector = window.global::<Inspector<'_>>();
+    let card = |name: &str, pick: bool| TabRow {
+        id: name.to_owned(),
+        text: name.to_owned(),
+        meta: "bug".to_owned(),
+        card: true,
+        pick,
+        ..TabRow::default()
+    };
+    let rows = vec![card("issue", true), card("plain", false)];
+    rows::fill(&inspector, &mut Response { rows, ..Response::default() });
+    let picked = Rc::new(RefCell::new(Vec::new()));
+    let record = Rc::clone(&picked);
+    inspector.on_external_pick(move |id| record.borrow_mut().push(id.to_string()));
+    for name in ["plain", "issue"] {
+        click(&window, center(&ElementHandle::find_by_accessible_label(&window, name).next().unwrap()));
+    }
+    assert_eq!(*picked.borrow(), ["issue"]);
+}

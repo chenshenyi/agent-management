@@ -34,7 +34,7 @@ export component TrustDialog inherits Modal {
         color: Theme.warning;
     }
     if Dialogs.trust-runs.length > 0: ScrollView {
-        preferred-height: min(220px, runs.preferred-height);
+        preferred-height: min(220px, runs.preferred-height + 4px);
         runs := VerticalLayout {
             alignment: start;
             padding-right: 12px;

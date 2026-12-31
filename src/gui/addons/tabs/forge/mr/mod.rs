@@ -12,7 +12,7 @@ use std::mem;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use super::{Lookup, place, sites};
+use super::{Lookup, issue, place, sites};
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote::feedback::{self, About};
 use crate::actions::remote::{review as reviews, watch};
@@ -29,7 +29,7 @@ use am_forge::Forge;
 use am_forge::address::Address;
 use am_forge::board::{self, Board, Current};
 use am_forge::pull::merge::Merging;
-use am_plugin::{Action, Jump, Method, Plugin, Query, Response};
+use am_plugin::{Action, JobLog, Jump, Method, Plugin, Query, Response};
 use rows::{FOLLOW, READ, RECENT, REVIEW, rows, target};
 
 /// 這麼久沒問就是沒在看這個分頁
@@ -164,6 +164,26 @@ impl Requests {
         self.boards.found(&self.key(directory))?.current
     }
 
+    /// 點了失敗的檢查或合併後會關掉的 issue：管它的 extension 開著就在 App 裡看。回傳接走了沒有
+    fn inside(&self, directory: &Path, url: &str, response: &mut Response) -> bool {
+        let Some(current) = self.current(directory) else {
+            return false;
+        };
+        let check = current.failed.iter().find(|one| one.url == url);
+        if let Some(job) = check.and_then(|one| one.job.parse().ok()).filter(|_| self.context.enabled("pipeline")) {
+            let gitlab = self.forge == Forge::GitLab;
+            response.log = Some(JobLog { repository: directory.to_path_buf(), gitlab, job });
+            return true;
+        }
+        let closed = current.closes.iter().find(|one| one.url == url && same_repo(&current.request.url, url));
+        let number = closed.map(|one| one.reference.trim_start_matches('#').to_owned());
+        if let Some(number) = number.filter(|_| self.context.enabled("issue")) {
+            response.jump = Some(Jump { tab: "issue".to_owned(), action: format!("{}{number}", issue::SHOW) });
+            return true;
+        }
+        false
+    }
+
     /// 把一個 MR 在網站上的未讀標成已讀，再重查一次
     fn mark_read(&mut self, directory: &Path, url: &str) {
         let key = self.key(directory);
@@ -272,6 +292,12 @@ impl Requests {
     }
 }
 
+/// issue 跟 MR 在同一個 repo：別的 repo 的號碼在 issue 分頁裡是另一個 issue
+fn same_repo(request: &str, issue: &str) -> bool {
+    let repository = ["/-/merge_requests/", "/pull/"].iter().find_map(|mark| Some(request.split_once(mark)?.0));
+    repository.is_some_and(|one| issue.strip_prefix(one).is_some_and(|rest| rest.starts_with('/')))
+}
+
 impl Plugin for Requests {
     fn call(&mut self, _method: Method, query: &Query) -> Result<Response, String> {
         self.context.refresh();
@@ -280,12 +306,14 @@ impl Plugin for Requests {
         self.told.follow(&directory, query);
         let action = query.action.as_deref();
         let picked = query.item.as_deref().map(target);
+        let mut acted = Response::default();
         let opened = match (action, picked) {
             (None, Some((REVIEW, url))) => {
                 self.fetch(&directory, url);
                 Ok(())
             }
             (None, Some((THREAD, _))) => Ok(()),
+            (None, Some((_, url))) if self.inside(&directory, url, &mut acted) => Ok(()),
             (Some("web"), Some((_, url))) if !url.is_empty() => inspect::open_url(url),
             (Some("web"), _) => Target::open(&directory)
                 .and_then(|place| inspect::remote(&place))
@@ -310,7 +338,6 @@ impl Plugin for Requests {
             Some("toggle") | None if query.item.as_deref() == Some(RECENT) => self.recent = !self.recent,
             _ => {}
         }
-        let mut acted = Response::default();
         acting::acting(self, &directory, query, &mut acted);
         let (key, top) = (self.key(&directory), directory.clone());
         let branch = key.2.clone();
@@ -323,6 +350,8 @@ impl Plugin for Requests {
         self.review(&directory, query, &mut response);
         acting::top_rows(self, &directory, &mut response);
         response.confirm = acted.confirm;
+        response.log = acted.log;
+        response.jump = acted.jump;
         if !acted.message.is_empty() {
             response.message = acted.message;
         }
@@ -331,5 +360,21 @@ impl Plugin for Requests {
             response.message = problem.to_string();
         }
         Ok(response)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::same_repo;
+
+    #[test]
+    fn an_issue_of_another_repo_is_not_looked_up_here() {
+        let github = "https://github.com/o/r/pull/4";
+        assert!(same_repo(github, "https://github.com/o/r/issues/2"));
+        assert!(!same_repo(github, "https://github.com/o/r2/issues/2"));
+        let gitlab = "https://gitlab.com/g/s/r/-/merge_requests/4";
+        assert!(same_repo(gitlab, "https://gitlab.com/g/s/r/-/work_items/2"));
+        assert!(!same_repo(gitlab, "https://gitlab.com/g/s/-/issues/2"));
+        assert!(!same_repo("", "https://github.com/o/r/issues/2"));
     }
 }

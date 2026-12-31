@@ -236,6 +236,7 @@ fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
             drag: one.drag,
             graph: graph_of(one.graph),
             card: one.card,
+            pick: one.pick,
             images: list(one.images.iter().map(|one| picture(one)).collect()),
             aside: list(one.aside.into_iter().map(|item| action(item, false)).collect()),
             label: one.label.into(),

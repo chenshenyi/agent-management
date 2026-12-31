@@ -6,7 +6,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use am_forge::board::{Board, Current, Entry};
+use am_forge::board::{Board, Current, Entry, feedback::Check};
 use am_forge::pull::merge::{Merging, Method, Ways};
 use am_forge::{Forge, MrState};
 use am_plugin::{Query, Response, TabRow};
@@ -144,4 +144,27 @@ fn what_is_merged_can_be_picked_after_opening_the_list() {
     let asked = stage.ask("pick-ask", Some(URL), None).confirm.unwrap();
     assert_eq!((asked.action.as_str(), asked.item.as_str()), ("pick-send", "7"));
     assert!(asked.text.contains("main"), "{}", asked.text);
+}
+
+#[test]
+fn a_failed_check_and_an_issue_to_close_open_inside() {
+    let stage = stage();
+    let run = "https://github.com/o/r/actions/runs/1/job/22";
+    let issue = "https://github.com/o/r/issues/4";
+    let check = |url: &str, job: &str| Check { name: "test".to_owned(), url: url.to_owned(), job: job.to_owned() };
+    let key = stage.tab.key(&stage.directory);
+    let mut board = stage.tab.boards.found(&key).unwrap();
+    let current = board.current.as_mut().unwrap();
+    current.failed = vec![check(run, "22"), check("https://ci.example.com/9", "")];
+    current.closes = vec![Entry { reference: "#4".to_owned(), url: issue.to_owned(), ..Entry::default() }];
+    stage.tab.boards.lock().insert(key, Slot { loading: false, at: Some(Instant::now()), found: Some(Ok(board)) });
+    let click = |url: &str| {
+        let mut response = Response::default();
+        let taken = stage.tab.inside(&stage.directory, url, &mut response);
+        (taken, response.log.map(|one| one.job), response.jump.map(|one| (one.tab, one.action)))
+    };
+    assert_eq!(click(run), (true, Some(22), None));
+    assert_eq!(click(issue), (true, None, Some(("issue".to_owned(), "show:4".to_owned()))));
+    // 別的服務的檢查拿不到 log，照舊用瀏覽器
+    assert_eq!(click("https://ci.example.com/9"), (false, None, None));
 }

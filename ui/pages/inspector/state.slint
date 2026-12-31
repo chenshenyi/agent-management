@@ -144,6 +144,8 @@ export struct ExternalRow {
     graph: ExternalGraph,
     // 畫成卡片（card.slint）；下面幾個只有卡片用
     card: bool,
+    // 整張卡片按得下去
+    pick: bool,
     images: [image],
     // 圖下面自己一列的按鈕
     aside: [ExternalAction],

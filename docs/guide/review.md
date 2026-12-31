@@ -220,7 +220,7 @@ agent 要推送時走 [核可](approvals.md)。歷史不標[標籤](#標籤)、�
 分成幾個分頁，一個一個 extension，用不到的可以移除：MR、issue、pipeline、里程碑，與不看網站的[標籤](#標籤)。平常只露出 MR，其他的在分頁列右邊的「⋯」。
 GitHub 與 GitLab 是同一組分頁，照 repo 的 remote 決定看哪一家。
 
-MR 分頁列出目前分支的 MR 與它的檢查、review 狀態、合併後會關掉的 issue，加上開啟中的 MR。點 MR 在 App 裡[看它的改動](#review-一個-mr)，按右鍵可以在網頁上開。
+MR 分頁列出目前分支的 MR 與它的檢查、review 狀態、合併後會關掉的 issue，加上開啟中的 MR。點 MR 在 App 裡[看它的改動](#review-一個-mr)，點失敗的檢查在中間欄看 log，點會關掉的 issue 到 Issue 分頁看（檢查與 issue 要各自的 extension 開著，不然用瀏覽器開），按右鍵可以在網頁上開。
 從 fork 的 `main` 合併到 `main` 這種來源與目標同名的 MR，不算這個分支的。
 
 **要處理的**：這個 repo 要處理的 MR 列在目前分支下面，右邊寫原因，急的在前；同一個 MR 只列一次，其他開啟中的在下面。
