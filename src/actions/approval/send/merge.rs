@@ -72,8 +72,8 @@ pub fn gitlab(item: &Item) -> Outcome<String> {
     let delete = content.delete_branch.map(|wanted| wanted && !fork);
     // 合併的 API 只認「要」：MR 上勾著、使用者不要的，先改掉 MR 的設定
     let mut change = serde_json::Map::new();
-    if squash.is_some_and(|wanted| wanted != flag("squash")) {
-        change.insert("squash".to_owned(), squash.into());
+    if squash == Some(false) && flag("squash") {
+        change.insert("squash".to_owned(), false.into());
     }
     if delete == Some(false) && flag("force_remove_source_branch") {
         change.insert("remove_source_branch".to_owned(), false.into());

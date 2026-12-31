@@ -41,25 +41,31 @@ fn same(one: &Linear, listed: &merge::Commit) -> bool {
 }
 
 /// GitHub 合併成單一父節點時分不出 squash 與 rebase：拿目標分支上以它結尾的那幾個跟 MR 的 commit 對。
-/// 全部對得上是 rebase；最後一個就對不上是 squash；其他的不猜
+/// 全部對得上是 rebase；最後那一個跟 MR 的哪一個都對不上是 squash；其他的不猜
 fn on_github(top: &Path, landed: &Landed) -> Outcome<Vec<String>> {
     let merge = landed.merge.clone();
     fetch(top, &landed.base, &[&merge])?;
     if rewrite::is_merge(top, &merge) || (landed.commits.len() == 1 && !landed.more) {
         return Ok(vec![merge]);
     }
+    let unsure = || {
+        refused(tr(
+            "Cannot tell which commits this MR became on the target branch (squashed or rebased); cherry-pick or revert them one by one",
+        ))
+    };
+    // 列不完就比不出來：清單的最後一個不是 MR 的最後一個
+    if landed.more {
+        return unsure();
+    }
     let chain = rewrite::first_parents(top, &merge, landed.commits.len())?;
     let pairs = || chain.iter().zip(&landed.commits);
-    if !landed.more && chain.len() == landed.commits.len() && pairs().all(|(one, listed)| same(one, listed)) {
+    if chain.len() == landed.commits.len() && pairs().all(|(one, listed)| same(one, listed)) {
         return Ok(chain.into_iter().map(|one| one.hash).collect());
     }
-    let last = chain.last().zip(landed.commits.last());
-    if last.is_some_and(|(one, listed)| !same(one, listed)) {
-        return Ok(vec![merge]);
+    match chain.last() {
+        Some(tip) if !landed.commits.iter().any(|listed| same(tip, listed)) => Ok(vec![merge]),
+        _ => unsure(),
     }
-    refused(tr(
-        "Cannot tell which commits this MR became on the target branch (squashed or rebased); cherry-pick or revert them one by one",
-    ))
 }
 
 /// GitLab 有 merge commit 就用它，不然是 squash 出來的那一個，都沒有是 fast-forward：MR 的 commit 本身就在目標分支上

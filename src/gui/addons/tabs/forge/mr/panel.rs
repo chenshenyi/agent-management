@@ -156,6 +156,18 @@ fn reviewing(forge: Forge, panel: &Panel, now: &Merging) -> TabRow {
     }
 }
 
+/// 查不到合併要知道的事：寫出原因，卡片收得掉
+pub(super) fn failed(problem: &str) -> TabRow {
+    TabRow {
+        id: PANEL.to_owned(),
+        card: true,
+        body: problem.to_owned(),
+        tone: "danger".to_owned(),
+        buttons: vec![Action::new(HIDE, tr("Cancel"))],
+        ..TabRow::default()
+    }
+}
+
 pub(super) fn row(forge: Forge, panel: &Panel, now: &Merging) -> TabRow {
     match panel.what {
         What::Merge => merging(forge, panel, now),

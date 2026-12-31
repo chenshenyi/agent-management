@@ -101,7 +101,11 @@ fn of_gitlab(project: &Value, request: &Value) -> Option<Merging> {
             _ => Method::Commit,
         },
         squash,
-        delete: !fork && flag(request, "force_remove_source_branch").unwrap_or_default(),
+        // 用 API 開的 MR 可能沒帶這個旗標，那就看專案的
+        delete: !fork
+            && flag(request, "force_remove_source_branch")
+                .or_else(|| flag(project, "remove_source_branch_after_merge"))
+                .unwrap_or_default(),
         always_deletes: false,
     })
 }
@@ -176,8 +180,13 @@ pub fn landed(directory: &Path, forge: Forge, number: u64) -> Result<Landed, Str
 
 fn read_landed(forge: Forge, request: &Value, listed: &[Value]) -> Landed {
     let subject = |message: &str| message.lines().next().unwrap_or_default().to_owned();
+    // GitHub rebase 合併時丟掉 MR 裡的 merge commit（例如合併過目標分支）
+    let dropped = |one: &&Value| {
+        forge == Forge::GitHub && one.get("parents").and_then(Value::as_array).is_some_and(|all| all.len() > 1)
+    };
     let mut commits: Vec<Commit> = listed
         .iter()
+        .filter(|one| !dropped(one))
         .map(|one| match forge {
             Forge::GitHub => Commit {
                 hash: text(one, "sha"),

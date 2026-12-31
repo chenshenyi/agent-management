@@ -36,7 +36,8 @@ const MR: Plugin = plugin(
         "src/gui/addons/tabs/forge/mr/mod.rs",
         "src/gui/addons/tabs/forge/mr/rows.rs",
         "src/gui/addons/tabs/forge/mr/panel.rs",
-        "src/gui/addons/tabs/forge/mr/acting.rs",
+        "src/gui/addons/tabs/forge/mr/acting/mod.rs",
+        "src/gui/addons/tabs/forge/mr/acting/tests.rs",
         "src/actions/remote/apply.rs",
     ],
 );

@@ -14,6 +14,7 @@ use crate::actions::worktree::jj;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
+use am_git::rewrite;
 use am_git::sync::{self, Operation};
 pub use draft::{DRAFTING, base, draft, drafted};
 
@@ -69,9 +70,13 @@ pub fn resume(target: &Target) -> Outcome<String> {
     let Some(operation) = operation else {
         return Err(Problem::Refused(tr("There is no unfinished rebase, cherry-pick or revert").to_owned()));
     };
-    am_forge::execute(sync::resume(top, operation), None).map_err(|reason| {
-        Problem::Refused(trf!("Could not continue; stage the resolved files first: {reason}", reason))
-    })?;
+    if operation == Operation::Rebase {
+        am_forge::execute(sync::resume(top), None).map_err(|reason| {
+            Problem::Refused(trf!("Could not continue; stage the resolved files first: {reason}", reason))
+        })?;
+    } else {
+        rewrite::resume(top, operation)?;
+    }
     Ok(match operation {
         Operation::CherryPick => tr("The cherry-pick is done"),
         Operation::Revert => tr("The revert is done"),

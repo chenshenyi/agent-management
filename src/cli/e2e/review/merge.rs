@@ -151,8 +151,7 @@ fn a_merge_on_gitlab_says_no_as_clearly_as_yes() {
 
     answer(&hub, here, &request(false, false, 1));
     let squashed = json!({ "sha": HEAD, "squash": true, "should_remove_source_branch": true });
-    let change = (format!("PUT {here}"), json!({ "squash": true }));
-    assert_eq!(approve(&["--squash", "--delete-branch"]), [change, (format!("PUT {here}/merge"), squashed)]);
+    assert_eq!(approve(&["--squash", "--delete-branch"]), [(format!("PUT {here}/merge"), squashed)]);
     // 什麼都沒選：照 MR 上的設定
     assert_eq!(approve(&[]), [(format!("PUT {here}/merge"), json!({ "sha": HEAD }))]);
 
@@ -307,4 +306,30 @@ fn gitlab_names_the_commits_itself() {
     hub.json(&["gitlab", "cherry-pick", "!7"]);
     assert!(hub.work.join("one.txt").exists() && hub.work.join("two.txt").exists());
     assert!(!hub.work.join("other.txt").exists());
+}
+
+#[test]
+fn a_rebase_is_never_mistaken_for_a_squash() {
+    let hub = Hub::new();
+    script(&hub.file("gh"), GH);
+    let (site, mut commits) = Site::request(&hub);
+    site.git(&["cherry-pick", "main..feat"]);
+    let tip = site.publish();
+    answer(&hub, PULL, &json!({ "merged": true, "merge_commit_sha": tip, "base": { "ref": "main" } }));
+    let listed = format!("{PULL}/commits?per_page=100");
+    let before = hub.git(&["rev-parse", "HEAD"]);
+
+    // 列不完的：清單的最後一個不是 MR 的最後一個
+    let mut many = commits.clone();
+    many.resize(100, json!({ "sha": "a", "commit": { "message": "x", "author": { "date": "2026-01-01T00:00:00Z" } } }));
+    answer(&hub, &listed, &Value::Array(many));
+    assert!(hub.refused(&["mr", "cherry-pick", "7"]).contains("Cannot tell"));
+    assert_eq!(hub.git(&["rev-parse", "HEAD"]), before);
+
+    // MR 最後合併過目標分支：rebase 時那個 commit 被丟掉
+    commits.push(json!({ "sha": "a", "parents": [{}, {}],
+        "commit": { "message": "Merge main into feat", "author": { "date": "2026-01-03T00:00:00Z" } } }));
+    answer(&hub, &listed, &Value::Array(commits));
+    hub.json(&["mr", "cherry-pick", "7"]);
+    assert_eq!(hub.git(&["rev-list", "--count", &format!("{before}..HEAD")]), "2");
 }

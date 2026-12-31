@@ -224,15 +224,11 @@ pub fn abort(top: &Path) -> Outcome<Operation> {
     Ok(operation)
 }
 
-/// 衝突都解好、暫存之後接著做完 rebase、cherry-pick 或 revert；commit 訊息照原本的，不開編輯器。
-/// 解完跟原本一樣（沒有東西可以 commit）的那一個跳過
+/// 衝突都解好、暫存之後接著做完 rebase；commit 訊息照原本的，不開編輯器。cherry-pick、revert 的在 `rewrite::resume`
 #[must_use]
-pub fn resume(top: &Path, operation: Operation) -> Command {
-    let picking = matches!(operation, Operation::CherryPick | Operation::Revert);
-    let pending = exists(top, "CHERRY_PICK_HEAD") || exists(top, "REVERT_HEAD");
-    let how = if picking && pending && nothing_to_apply(top) { "--skip" } else { "--continue" };
+pub fn resume(top: &Path) -> Command {
     let mut made = command(top);
-    made.args(["-c", "core.editor=true", operation.command(), how]);
+    made.args(["-c", "core.editor=true", "rebase", "--continue"]);
     made
 }
 

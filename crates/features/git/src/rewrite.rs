@@ -1,6 +1,7 @@
 //! 收回做過的事：改最後一個 commit、收回最後一個 commit、做一個相反的 commit、把檔案還原成已暫存的內容。
 //! 已經推送的 commit 不改寫，只能做相反的 commit。
 
+use std::fs;
 use std::path::Path;
 use std::process::Output;
 
@@ -152,32 +153,72 @@ pub fn apply(top: &Path, how: Apply, commits: &[String]) -> Outcome {
         args.extend(["-m", "1"]);
     }
     args.extend(found.iter().map(String::as_str));
-    let output = run(top, &args, &[], None)?;
-    if output.status.success() {
-        return Ok(());
-    }
+    let before = commit_of(top, "HEAD");
+    let started = run(top, &args, &[], None)?;
+    let output = skip_empty(top, started)?;
+    // 空的只寫在 stdout；沒追蹤的檔案擋住之類的也不會動 `HEAD`，但寫在 stderr
+    let empty = output.status.success() || output.stderr.is_empty();
     match unfinished(top) {
         Some(operation @ (Operation::CherryPick | Operation::Revert)) => stopped(top, operation, &output),
+        _ if empty && commit_of(top, "HEAD") == before && nothing_to_apply(top) => refused(match how {
+            Apply::CherryPick => tr("Those changes are already on this branch; nothing was changed"),
+            Apply::Revert => tr("Those changes are already undone on this branch; nothing was changed"),
+        }),
+        _ if output.status.success() => Ok(()),
         _ => checked(&output, "git ").map(drop),
     }
 }
 
-/// cherry-pick、revert 沒做完：是衝突、是空的，還是別的原因（例如 hook 擋下 commit）
+/// 排在最前面、還沒做完的那一個
+fn waiting(top: &Path) -> Option<String> {
+    let head = ["CHERRY_PICK_HEAD", "REVERT_HEAD"].iter().find_map(|name| commit_of(top, name));
+    head.or_else(|| {
+        let todo = git(top, &["rev-parse", "--git-path", "sequencer/todo"]).ok()?;
+        fs::read_to_string(top.join(todo)).ok()?.lines().next().map(str::to_owned)
+    })
+}
+
+/// 好幾個裡有的早就在了：跳過它接著做，直到做完、遇到衝突或別的原因。`output` 是剛才那次 git 的結果，回傳最後一次的
+fn skip_empty(top: &Path, mut output: Output) -> Outcome<Output> {
+    while let Some(operation @ (Operation::CherryPick | Operation::Revert)) = unfinished(top) {
+        let marked = ["CHERRY_PICK_HEAD", "REVERT_HEAD"].iter().any(|name| commit_of(top, name).is_some());
+        // 多個 revert 裡空的那一個沒有 `REVERT_HEAD`，這時 git 什麼都沒寫到 stderr
+        let stuck = !output.status.success() && (marked || output.stderr.is_empty()) && nothing_to_apply(top);
+        let Some(before) = waiting(top).filter(|_| stuck) else {
+            break;
+        };
+        output = run(top, &[operation.command(), "--skip"], &[], None)?;
+        if waiting(top).is_some_and(|now| now == before) {
+            break;
+        }
+    }
+    Ok(output)
+}
+
+/// 衝突解好、暫存之後接著做完 cherry-pick 或 revert；解完跟原本一樣（沒有東西可以 commit）的那一個跳過
+///
+/// # Errors
+///
+/// 還有衝突、下一個又衝突，或 git 失敗。
+pub fn resume(top: &Path, operation: Operation) -> Outcome {
+    let marked = ["CHERRY_PICK_HEAD", "REVERT_HEAD"].iter().any(|name| commit_of(top, name).is_some());
+    let how = if marked && nothing_to_apply(top) { "--skip" } else { "--continue" };
+    let started = run(top, &["-c", "core.editor=true", operation.command(), how], &[], None)?;
+    let output = skip_empty(top, started)?;
+    match unfinished(top) {
+        Some(left @ (Operation::CherryPick | Operation::Revert)) => stopped(top, left, &output),
+        _ if output.status.success() => Ok(()),
+        _ => checked(&output, "git ").map(drop),
+    }
+}
+
+/// cherry-pick、revert 沒做完：是衝突，還是別的原因（例如 hook 擋下 commit）
 fn stopped(top: &Path, operation: Operation, output: &Output) -> Outcome {
     if !git(top, &["diff", "--name-only", "--diff-filter=U"])?.is_empty() {
         return refused(&trf!(
             "There are conflicts, so the {operation} stopped halfway. Resolve them, stage the files and continue (or let an agent do it), or abort it",
             operation = operation.command()
         ));
-    }
-    if nothing_to_apply(top) {
-        git(top, &[operation.command(), "--abort"])?;
-        return refused(match operation {
-            Operation::Revert => tr("Those changes are already undone on this branch; nothing was changed"),
-            Operation::Merge | Operation::Rebase | Operation::CherryPick => {
-                tr("Those changes are already on this branch; nothing was changed")
-            }
-        });
     }
     checked(output, "git ").map(drop)
 }
@@ -200,7 +241,7 @@ mod tests {
     use std::path::Path;
     use std::process::Command;
 
-    use super::{Apply, amend, apply, idle, restore, undo};
+    use super::{Apply, amend, apply, idle, restore, resume, undo};
     use crate::sync::{self, Operation, unfinished};
 
     fn git(top: &Path, args: &[&str]) -> String {
@@ -312,6 +353,14 @@ mod tests {
         assert_eq!(unfinished(&linked), None);
         pick(&linked, Apply::Revert, &commits).unwrap();
         assert_eq!(read(), "base\n");
+        assert!(pick(&linked, Apply::Revert, &commits[..1]).unwrap_err().contains("already undone"));
+        assert_eq!(unfinished(&linked), None);
+        // 第一個早就在了：跳過它，第二個照做
+        pick(&linked, Apply::CherryPick, &commits[..1]).unwrap();
+        pick(&linked, Apply::CherryPick, &commits).unwrap();
+        assert_eq!((read(), unfinished(&linked)), ("base\none\ntwo\n".to_owned(), None));
+        pick(&linked, Apply::Revert, &commits).unwrap();
+        assert_eq!(read(), "base\n");
         fs::write(linked.join("a.txt"), "dirty").unwrap();
         assert!(pick(&linked, Apply::CherryPick, &commits).unwrap_err().contains("uncommitted"));
 
@@ -322,17 +371,43 @@ mod tests {
         assert_eq!(unfinished(&linked), Some(Operation::CherryPick));
         fs::write(linked.join("a.txt"), "base\none\n").unwrap();
         git(&linked, &["add", "a.txt"]);
-        assert!(sync::resume(&linked, Operation::CherryPick).status().unwrap().success());
+        resume(&linked, Operation::CherryPick).unwrap();
         assert_eq!((unfinished(&linked), read()), (None, "base\none\ntwo\n".to_owned()));
 
         // 自己 commit 解完的衝突：`CHERRY_PICK_HEAD` 沒了，剩下的還在排隊
         git(&linked, &["reset", "-q", "--hard", "HEAD~2"]);
+        assert_eq!(read(), "mine\n");
         assert!(pick(&linked, Apply::CherryPick, &commits).unwrap_err().contains("conflicts"));
         fs::write(linked.join("a.txt"), "base\none\n").unwrap();
         git(&linked, &["commit", "-qam", "solved"]);
         assert_eq!(unfinished(&linked), Some(Operation::CherryPick));
-        assert!(sync::resume(&linked, Operation::CherryPick).status().unwrap().success());
+        resume(&linked, Operation::CherryPick).unwrap();
         assert_eq!(unfinished(&linked), None);
+    }
+
+    #[test]
+    fn what_is_already_there_is_skipped_and_what_is_in_the_way_is_not() {
+        let root = tempfile::tempdir().unwrap();
+        let top = root.path();
+        prepare(top);
+        save(top, "base\n");
+        let add = |name: &str| {
+            fs::write(top.join(name), name).unwrap();
+            git(top, &["add", name]);
+            git(top, &["commit", "-qm", name]);
+            git(top, &["rev-parse", "HEAD"])
+        };
+        let commits = [add("one"), add("two")];
+        let commits = [commits[0].as_str(), commits[1].as_str()];
+        // 最新的已經收回過：跳過它，前一個照收
+        pick(top, Apply::Revert, &commits[1..]).unwrap();
+        pick(top, Apply::Revert, &commits).unwrap();
+        assert!(!top.join("one").exists() && !top.join("two").exists());
+        assert_eq!(unfinished(top), None);
+        // 沒追蹤的檔案擋著：照 git 的原因說，不當成早就在了
+        fs::write(top.join("one"), "mine").unwrap();
+        let refused = pick(top, Apply::CherryPick, &commits[..1]).unwrap_err();
+        assert!(!refused.contains("already") && refused.contains("untracked"), "{refused}");
     }
 
     #[test]

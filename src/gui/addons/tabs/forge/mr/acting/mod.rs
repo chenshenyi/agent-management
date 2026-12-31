@@ -1,7 +1,7 @@
 //! 在分頁上直接做的：合併、review、關閉、把合併過的套到目前分支，與停在一半的 cherry-pick、revert。
 //! 會改到網站的一律先在確認框看過，才走核可的 `send_now`；紀錄留在「核可」。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use clap::ValueEnum;
 
@@ -142,6 +142,13 @@ pub(super) fn acting(tab: &mut Requests, directory: &Path, query: &Query, respon
     };
     let item = query.item.as_deref().unwrap_or_default();
     let first = item.split(':').next().unwrap_or_default();
+    let confirmed_action =
+        [CLOSE, PICK, REVERT, RESUME, ABORT, panel::MERGE].contains(&action) || action.starts_with(panel::REVIEWED);
+    // 一次只做一件：按了沒反應會以為送出去了
+    if confirmed_action && tab.working.busy().is_some() {
+        tr("Still working on the last one; try again in a moment").clone_into(&mut response.message);
+        return;
+    }
     match action {
         OPEN_MERGE | OPEN_REVIEW => {
             let what = if action == OPEN_MERGE { What::Merge } else { What::Review };
@@ -178,21 +185,29 @@ pub(super) fn acting(tab: &mut Requests, directory: &Path, query: &Query, respon
         ASK_ABORT => response.confirm = Some(abort_question()),
         _ => on_panel(tab, directory, action, query, response),
     }
-    confirmed(tab, directory, action, item);
+    if confirmed_action {
+        confirmed(tab, directory, action, item, response);
+    }
 }
 
 /// 確認框同意了的合併與 review；代號裡帶著使用者看到的那個 commit
-fn confirmed(tab: &mut Requests, directory: &Path, action: &str, item: &str) {
+fn confirmed(tab: &mut Requests, directory: &Path, action: &str, item: &str, response: &mut Response) {
     let verdict = action.strip_prefix(panel::REVIEWED).and_then(panel::verdict);
     if action != panel::MERGE && verdict.is_none() {
         return;
     }
     let mut parts = item.split(':');
     let (number, commit) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
-    let body = tab.panel.as_ref().filter(|_| verdict.is_some());
+    // 寫的字只屬於打開它的那個 MR
+    let mine = |(place, shown): &&(PathBuf, Panel)| place == directory && shown.number.to_string() == number;
+    let body = tab.panel.as_ref().filter(mine);
+    if verdict.is_some() && body.is_none() {
+        tr("That review card is no longer open; nothing was sent").clone_into(&mut response.message);
+        return;
+    }
     let wording = Content {
         title: title(tab, directory, number),
-        body: body.map_or_default(|(_, one)| one.body.trim().to_owned()),
+        body: body.filter(|_| verdict.is_some()).map_or_default(|(_, one)| one.body.trim().to_owned()),
         target: number.to_owned(),
         commit: commit.to_owned(),
         verdict,
@@ -280,13 +295,13 @@ pub(super) fn top_rows(tab: &Requests, directory: &Path, response: &mut Response
     }
     if let Some((place, shown)) = tab.panel.as_ref().filter(|(place, _)| place == directory) {
         look_up(tab, place, shown.number, false);
-        match merging(tab, place, shown.number) {
-            (_, Some(Ok(now))) => top.push(panel::row(tab.forge, shown, &now)),
-            (_, Some(Err(problem))) => response.message = problem,
-            (_, None) => {
-                response.lines.push(tr("Loading…").to_owned());
-                response.pending = true;
-            }
+        let (loading, found) = merging(tab, place, shown.number);
+        // 查著的時候稍後再畫一次：看到的 commit 要跟得上
+        response.pending |= loading;
+        match found {
+            Some(Ok(now)) => top.push(panel::row(tab.forge, shown, &now)),
+            Some(Err(problem)) => top.push(panel::failed(&problem)),
+            None => response.lines.push(tr("Loading…").to_owned()),
         }
     }
     response.rows.splice(0..0, top);
@@ -302,3 +317,6 @@ fn abort_question() -> Confirm {
         item: String::new(),
     }
 }
+
+#[cfg(test)]
+mod tests;
