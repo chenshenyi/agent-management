@@ -1,6 +1,7 @@
 //! review 一個 MR 的端到端測試：remote 看起來是 GitHub，抓的其實是本機的 bare repo；`gh` 是假的，只記下送出的內容。
 
 mod gitlab;
+mod merge;
 
 use std::env;
 use std::fs;

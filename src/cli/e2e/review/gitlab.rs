@@ -190,9 +190,11 @@ fn a_merge_waits_for_the_conditions() {
     let card = hub.json(&["approval", "add", "gitlab:merge", "--target", "7", "--commit", &head])["id"].clone();
     let refused = hub.refused(&["approval", "approve", card.as_str().unwrap()]);
     assert!(refused.contains("nobody approved it yet") && !refused.contains("checks"), "{refused}");
-    // 條件符合就往下走到真的合併；假的 `glab` 不會這個指令
+    // 條件符合就往下走到真的合併
     answer(&hub, &format!("{here}/approvals"), &json!({ "approved_by": [{ "user": { "username": "lin" } }] }));
-    assert!(hub.refused(&["approval", "approve", card.as_str().unwrap()]).contains("unexpected: mr merge 7"));
+    hub.json(&["approval", "approve", card.as_str().unwrap()]);
+    let merged: Vec<String> = sent(&hub).into_iter().map(|(what, _)| what).collect();
+    assert_eq!(merged, ["PUT merge"]);
 }
 
 /// 請你 review 的：一台主機問一次；GitLab 沒回答時，已經知道的照舊

@@ -10,9 +10,10 @@ use serde_json::Value;
 use self::opinions::{Opinions, separately, together};
 use super::feedback::{Check, Comment, Note, joined};
 use super::pending::{Reason, Unread, number as plain, settle};
-use super::{Board, Current, Entry, Fact, REQUESTS, fact, text};
+use super::{Board, Current, Entry, Fact, MERGED, REQUESTS, fact, landed, text};
 use crate::api::Site;
 use crate::pull::gitlab::discussions;
+use crate::pull::merge::merged_into;
 use crate::pull::notes::{self, NOTE};
 use crate::{Forge, MrState, gitlab, run};
 use am_core::locale::tr;
@@ -102,16 +103,19 @@ fn mergeable(value: &Value) -> Option<Fact> {
     })
 }
 
+/// 合併出來的 commit：merge commit、squash，或 fast-forward 時分支最後那一個
+fn merged_as(value: &Value) -> String {
+    let keys = ["merge_commit_sha", "squash_commit_sha", "sha"];
+    keys.iter().map(|key| text(value, key)).find(|one| !one.is_empty()).unwrap_or_default()
+}
+
 fn current(value: &Value) -> Current {
-    let facts = pipeline(value).into_iter().chain(mergeable(value)).collect();
+    let mut facts: Vec<Fact> = pipeline(value).into_iter().chain(mergeable(value)).collect();
     let state = state(value);
-    Current {
-        request: request(value).marked(state),
-        open: state.is_open(),
-        base: text(value, "target_branch"),
-        facts,
-        ..Current::default()
-    }
+    let base = text(value, "target_branch");
+    let merged = if state == MrState::Merged { merged_as(value) } else { String::new() };
+    facts.extend((!merged.is_empty()).then(|| landed(&base, &merged)));
+    Current { request: request(value).marked(state), open: state.is_open(), base, merged, facts, ..Current::default() }
 }
 
 /// 失敗的工作；允許失敗的不算
@@ -210,6 +214,12 @@ fn todos(value: &Value) -> Vec<Unread> {
     value.as_array().into_iter().flatten().filter_map(read).collect()
 }
 
+/// 最近合併進 `branch` 的 MR
+fn merged(directory: &Path, branch: &str) -> Result<Vec<Entry>, String> {
+    let entry = |one: &Value| Entry { note: merged_as(one).chars().take(7).collect(), tone: "muted", ..request(one) };
+    Ok(list(directory, &merged_into(branch, MERGED))?.iter().map(entry).collect())
+}
+
 /// 目前分支的 MR
 fn of_branch(directory: &Path, branch: &str, account: &str, problems: &mut Vec<String>) -> Option<Current> {
     let latest = run(gitlab::command(directory, branch)).ok().and_then(|json| gitlab::parse(&json))?;
@@ -245,6 +255,10 @@ pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
         });
         if !branch.is_empty() {
             board.current = of_branch(directory, branch, &account, &mut problems);
+            board.merged = merged(directory, branch).unwrap_or_else(|problem| {
+                problems.push(problem);
+                Vec::new()
+            });
         }
         let stopped = || tr("The query failed").to_owned();
         (requests.join().unwrap_or_else(|_panic| Err(stopped())), unread.join().unwrap_or_else(|_panic| Err(stopped())))

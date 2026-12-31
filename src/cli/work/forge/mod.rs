@@ -17,6 +17,7 @@ use clap::Subcommand;
 use serde_json::json;
 
 use crate::actions::inspect::{self, Target};
+use crate::actions::remote::apply;
 use crate::actions::remote::feedback::{self, About};
 use crate::actions::remote::{hosting, watch};
 use crate::actions::{Context, remote};
@@ -28,6 +29,7 @@ use am_core::{trf, trn};
 use am_forge::Forge;
 use am_forge::board::{self, Board, Entry};
 use am_forge::pull;
+use am_git::rewrite::Apply;
 
 #[derive(Debug, Subcommand)]
 pub enum Hosted {
@@ -124,6 +126,20 @@ pub enum Host {
         #[arg(long, conflicts_with_all = ["which", "session", "stop"])]
         check: bool,
     },
+    /// Apply the changes of a merged MR to the current branch as new local commits; nothing is pushed
+    CherryPick {
+        /// The number of the MR (`12`, `#12`, `!12`)
+        reference: String,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Make local commits on the current branch that undo a merged MR; nothing is pushed
+    Revert {
+        /// The number of the MR (`12`, `#12`, `!12`)
+        reference: String,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     /// Latest MR of the current branch (sidebar card)
     #[command(visible_alias = "mr")]
     Latest {
@@ -134,7 +150,7 @@ pub enum Host {
 
 fn entries(board: &Board) -> impl Iterator<Item = &Entry> {
     let current = board.current.iter().flat_map(|one| iter::once(&one.request).chain(&one.closes));
-    current.chain(&board.pending).chain(&board.requests)
+    current.chain(&board.pending).chain(&board.requests).chain(&board.merged)
 }
 
 fn line(entry: &Entry) -> String {
@@ -169,6 +185,10 @@ fn lines(board: &Board) -> Vec<String> {
     }
     found.push(if board.pending.is_empty() { tr("Open MRs") } else { tr("Other open MRs") }.to_owned());
     found.extend(board.rest().map(line));
+    if !board.merged.is_empty() {
+        found.push(trf!("Recently merged into {branch}", branch = board.branch));
+        found.extend(board.merged.iter().map(line));
+    }
     found.extend(board.problems.iter().cloned());
     found
 }
@@ -221,8 +241,26 @@ fn run(context: &Context, output: Output, forge: Option<Forge>, action: Host) ->
             output.emit(&json!({ "message": told, "session": session }), &[told]);
             Ok(())
         }
+        Host::CherryPick { reference, dir } => picked(context, output, forge, dir, &reference, Apply::CherryPick),
+        Host::Revert { reference, dir } => picked(context, output, forge, dir, &reference, Apply::Revert),
         Host::Latest { dir } => merge_request(context, output, forge, dir),
     }
+}
+
+fn picked(
+    context: &Context,
+    output: Output,
+    forge: Option<Forge>,
+    dir: Option<PathBuf>,
+    reference: &str,
+    how: Apply,
+) -> Outcome {
+    let (top, _, forge) = place(context, dir, forge)?;
+    let number = reference.trim_start_matches(['#', '!']).parse();
+    let number = number.map_err(|_error| Problem::Refused(tr("Give the number of the MR").to_owned()))?;
+    let told = apply::request(&Target::open(&top)?, forge, number, how)?;
+    output.emit(&json!({ "message": told }), &[told]);
+    Ok(())
 }
 
 /// `top` 最上面的 session

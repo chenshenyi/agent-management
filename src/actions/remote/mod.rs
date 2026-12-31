@@ -1,5 +1,6 @@
 //! 推送、拉取目前分支。都要連網，在背景執行緒叫。
 
+pub mod apply;
 mod draft;
 pub mod feedback;
 pub mod hosting;

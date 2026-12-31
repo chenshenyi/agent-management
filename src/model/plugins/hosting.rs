@@ -32,7 +32,13 @@ const MR: Plugin = plugin(
     msg("Merge requests"),
     msg("The MR of the current branch with its checks and comments, the MRs that need you, and the other open ones, on GitHub or GitLab"),
     &[msg("Right sidebar"), fixed("git"), msg("Network")],
-    &["src/gui/addons/tabs/forge/mr/mod.rs", "src/gui/addons/tabs/forge/mr/rows.rs"],
+    &[
+        "src/gui/addons/tabs/forge/mr/mod.rs",
+        "src/gui/addons/tabs/forge/mr/rows.rs",
+        "src/gui/addons/tabs/forge/mr/panel.rs",
+        "src/gui/addons/tabs/forge/mr/acting.rs",
+        "src/actions/remote/apply.rs",
+    ],
 );
 
 const ISSUE: Plugin = plugin(

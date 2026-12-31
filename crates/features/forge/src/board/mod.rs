@@ -20,6 +20,8 @@ use pending::Reason;
 
 /// 開啟中的 MR 最多看幾個，最近有動靜的在前
 pub const REQUESTS: usize = 100;
+/// 最近合併的最多列幾個
+pub const MERGED: usize = 10;
 
 /// 一個 MR 或 issue
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -70,6 +72,8 @@ pub struct Current {
     /// 要合併進哪個分支
     pub base: String,
     pub facts: Vec<Fact>,
+    /// 合併出來的 commit；還沒合併是空的
+    pub merged: String,
     /// 合併後會關掉的 issue
     pub closes: Vec<Entry>,
     /// 失敗的檢查
@@ -86,6 +90,8 @@ pub struct Board {
     pub pending: Vec<Entry>,
     /// 開啟中的 MR，也包含上面那些
     pub requests: Vec<Entry>,
+    /// 最近合併進目前分支的 MR；`note` 是合併出來的 commit
+    pub merged: Vec<Entry>,
     /// 有一部分查不到的原因（例如讀不到通知）
     pub problems: Vec<String>,
 }
@@ -96,6 +102,12 @@ fn fact(text: impl Into<String>, tone: &'static str) -> Fact {
 
 pub(crate) fn text(value: &Value, key: &str) -> String {
     value.get(key).and_then(Value::as_str).unwrap_or_default().to_owned()
+}
+
+/// 已經合併的 MR 那一項狀況：合併到哪、是哪個 commit
+fn landed(base: &str, commit: &str) -> Fact {
+    let short: String = commit.chars().take(7).collect();
+    fact(trf!("Merged into {base} as {commit}", base, commit = short), "mr-merged")
 }
 
 impl Board {

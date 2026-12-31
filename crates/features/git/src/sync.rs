@@ -7,6 +7,7 @@ use std::process::Command;
 use am_core::locale::tr;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 
 use crate::{Track, changes, git, parse_tracking};
 
@@ -123,6 +124,21 @@ pub fn fetch(top: &Path, branches: &[&str]) -> Outcome<Command> {
     let mut made = command(top);
     made.args(["fetch", "--quiet", "--no-tags", "--", &remote]);
     made.args(branches.iter().map(|one| format!("+refs/heads/{one}:refs/remotes/{remote}/{one}")));
+    Ok(made)
+}
+
+/// 抓單一個 commit（分支已經刪掉的 MR 用）
+///
+/// # Errors
+///
+/// 沒有 remote，或 `hash` 不是 commit 的 hash。
+pub fn fetch_commit(top: &Path, hash: &str) -> Outcome<Command> {
+    if hash.is_empty() || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(Problem::Refused(trf!("There is no commit {commit}", commit = hash)));
+    }
+    let remote = remote_of(top, "")?;
+    let mut made = command(top);
+    made.args(["fetch", "--quiet", "--no-tags", "--", &remote, hash]);
     Ok(made)
 }
 

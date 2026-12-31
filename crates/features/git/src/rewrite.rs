@@ -79,6 +79,50 @@ pub enum Apply {
     Revert,
 }
 
+/// 有第二個父節點
+#[must_use]
+pub fn is_merge(top: &Path, commit: &str) -> bool {
+    commit_of(top, &format!("{commit}^2")).is_some()
+}
+
+/// 認一個 commit 用的
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Linear {
+    pub hash: String,
+    /// 作者的時間（Unix 秒）
+    pub authored: i64,
+    pub subject: String,
+}
+
+/// 沿第一個父節點往回、以 `tip` 結尾的最多 `count` 個，舊的在前
+///
+/// # Errors
+///
+/// git 執行不了或沒有這個 commit。
+pub fn first_parents(top: &Path, tip: &str, count: usize) -> Outcome<Vec<Linear>> {
+    let count = format!("--max-count={count}");
+    let listed = git(top, &["log", "--first-parent", "--reverse", "--format=%H%x09%at%x09%s", &count, tip, "--"])?;
+    let read = |line: &str| {
+        let mut parts = line.splitn(3, '\t');
+        let (hash, at) = (parts.next()?.to_owned(), parts.next()?.parse().ok()?);
+        Some(Linear { hash, authored: at, subject: parts.next().unwrap_or_default().to_owned() })
+    };
+    Ok(listed.lines().filter_map(read).collect())
+}
+
+/// 現在套得上去嗎：沒有停在一半的操作，也沒有沒 commit 的改動（沒追蹤的檔案不算）
+///
+/// # Errors
+///
+/// 兩者之一，或 git 失敗。
+pub fn ready(top: &Path) -> Outcome {
+    idle(top)?;
+    if !git(top, &["--no-optional-locks", "status", "--porcelain", "--untracked-files=no"])?.is_empty() {
+        return refused(tr("There are uncommitted changes; commit or stash them first"));
+    }
+    Ok(())
+}
+
 /// 把 `commits`（舊的在前）套到目前分支，一次一個指令做完，放棄時整批回到原本；revert 從新的開始。
 /// merge 的跟第一個父節點比。有衝突就停在那裡，不自動解；套上去什麼都沒有的整個放棄
 ///
@@ -86,17 +130,14 @@ pub enum Apply {
 ///
 /// 沒有這個 commit、有操作停在一半、有沒 commit 的改動、有衝突、早就套過，或 git 失敗。
 pub fn apply(top: &Path, how: Apply, commits: &[String]) -> Outcome {
-    idle(top)?;
-    if !git(top, &["--no-optional-locks", "status", "--porcelain", "--untracked-files=no"])?.is_empty() {
-        return refused(tr("There are uncommitted changes; commit or stash them first"));
-    }
+    ready(top)?;
     let mut found = Vec::new();
     for hash in commits {
         let commit =
             commit_of(top, hash).ok_or_else(|| Problem::Refused(trf!("There is no commit {commit}", commit = hash)))?;
         found.push(commit);
     }
-    let merge = found.iter().any(|one| commit_of(top, &format!("{one}^2")).is_some());
+    let merge = found.iter().any(|one| is_merge(top, one));
     if merge && found.len() > 1 {
         return refused(tr("A merge commit can only be applied by itself"));
     }
@@ -133,7 +174,9 @@ fn stopped(top: &Path, operation: Operation, output: &Output) -> Outcome {
         git(top, &[operation.command(), "--abort"])?;
         return refused(match operation {
             Operation::Revert => tr("Those changes are already undone on this branch; nothing was changed"),
-            _ => tr("Those changes are already on this branch; nothing was changed"),
+            Operation::Merge | Operation::Rebase | Operation::CherryPick => {
+                tr("Those changes are already on this branch; nothing was changed")
+            }
         });
     }
     checked(output, "git ").map(drop)
@@ -252,7 +295,7 @@ mod tests {
     fn several_commits_go_on_in_order_and_back_in_reverse() {
         let root = tempfile::tempdir().unwrap();
         let top = root.path().join("main");
-        fs::create_dir(&top).unwrap();
+        fs::create_dir_all(&top).unwrap();
         prepare(&top);
         save(&top, "base\n");
         git(&top, &["checkout", "-q", "-b", "side"]);
