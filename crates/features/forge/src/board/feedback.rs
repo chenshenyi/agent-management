@@ -59,7 +59,7 @@ pub(crate) fn joined(notes: Vec<Note>) -> Option<Comment> {
 }
 
 /// `2026-12-21T04:21:28.0727298Z 內容` → 內容
-fn untimed(line: &str) -> &str {
+pub(crate) fn untimed(line: &str) -> &str {
     match line.split_once(' ') {
         Some((time, rest)) if time.len() > 19 && time.ends_with('Z') && time.contains('T') => rest,
         _ => line,

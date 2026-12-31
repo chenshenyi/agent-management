@@ -297,7 +297,12 @@ export component CodeEditor inherits Rectangle {
 }
 
 export component FindBar inherits HorizontalLayout {
-    property <int> asked: Editor.asked;
+    in property <int> asked;
+    in-out property <string> query;
+    // 「第幾個／共幾個」
+    in property <string> found;
+    // 0 是字改了；1 下一個、-1 上一個
+    callback seek(int);
     callback closed();
     spacing: 6px;
     vertical-stretch: 0;
@@ -311,26 +316,26 @@ export component FindBar inherits HorizontalLayout {
                 return accept;
             }
             if (event.text == Key.Return && event.modifiers.shift) {
-                Editor.seek(-1);
+                root.seek(-1);
                 return accept;
             }
             if (event.modifiers.control && (event.text == "g" || event.text == "G" || event.text == "\u{3115}")) {
-                Editor.seek(event.modifiers.shift ? -1 : 1);
+                root.seek(event.modifiers.shift ? -1 : 1);
                 return accept;
             }
             return reject;
         }
         HorizontalLayout {
             field := TextField {
-                text <=> Editor.query;
+                text <=> root.query;
                 placeholder: @tr("Find in this file");
-                edited => { Editor.seek(0); }
-                accepted => { Editor.seek(1); }
+                edited => { root.seek(0); }
+                accepted => { root.seek(1); }
             }
         }
     }
     Caption {
-        text: Editor.found;
+        text: root.found;
         vertical-alignment: center;
         horizontal-stretch: 0;
     }
@@ -338,13 +343,13 @@ export component FindBar inherits HorizontalLayout {
         icon: @image-url("../../icons/arrow-left.svg");
         label: @tr("Previous match");
         y: (parent.height - self.height) / 2;
-        clicked => { Editor.seek(-1); }
+        clicked => { root.seek(-1); }
     }
     IconButton {
         icon: @image-url("../../icons/arrow-right.svg");
         label: @tr("Next match");
         y: (parent.height - self.height) / 2;
-        clicked => { Editor.seek(1); }
+        clicked => { root.seek(1); }
     }
     IconButton {
         icon: @image-url("../../icons/close.svg");

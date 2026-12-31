@@ -28,6 +28,8 @@ use super::ui::{AppWindow, Inspector};
 use crate::actions::Context;
 use crate::actions::inspect::Target;
 use crate::model::review::Version;
+use am_forge::Forge;
+use am_plugin::JobLog;
 pub use folder::{copy_folder_path, open_folder, open_terminal};
 pub use layout::{
     layout_changed, set_changes_view, set_display, set_files_view, set_history_scope, set_search_view, set_section,
@@ -250,6 +252,7 @@ pub fn tick(gui: &Gui) {
         viewer::comments::reload(gui);
         viewer::table::follow(gui);
         viewer::follow_blame(gui);
+        viewer::follow_log(gui);
         addons::tab::follow_reviews(gui);
         let open = gui.window.upgrade().is_some_and(|window| window.global::<Inspector<'_>>().get_right_open());
         if open && gui.inspector.borrow().looked.elapsed() >= HOSTS {
@@ -347,6 +350,12 @@ fn resolved(gui: &Gui, target: Option<Target>) {
     addons::tab::look_up(gui, false);
     follow_tab(gui);
     refresh(gui);
+}
+
+/// 在中間欄看一個 CI 工作的 log
+pub fn show_log(gui: &Gui, log: JobLog) {
+    let forge = if log.gitlab { Forge::GitLab } else { Forge::GitHub };
+    viewer::open(gui, viewer::Source::Log { repository: log.repository, forge, job: log.job }, 0);
 }
 
 pub fn show_commit(gui: &Gui, hash: String) {

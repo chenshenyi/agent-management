@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use clap::Subcommand;
 use serde_json::json;
 
-use super::listing::{Place, proposed};
+use super::place::{Place, proposed};
 use crate::actions::Context;
 use crate::actions::remote::tracker::{self, Change};
 use crate::actions::session::SESSION_ENV;

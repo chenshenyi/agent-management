@@ -9,7 +9,7 @@ use std::process::{Command, Output};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::end_to_end::command;
+use super::super::end_to_end::command;
 
 /// 讀的照第一、二個參數或網址回答；其他的是寫，一次一行記下參數與 stdin
 const FAKE: &str = r#"#!/bin/sh

@@ -13,7 +13,7 @@ use crate::board::{served, signed_in, text};
 use am_core::locale::tr;
 
 /// 回應裡的那一串
-fn array(value: &Value) -> Result<&[Value], String> {
+pub(crate) fn array(value: &Value) -> Result<&[Value], String> {
     value.as_array().map(Vec::as_slice).ok_or_else(puzzled)
 }
 

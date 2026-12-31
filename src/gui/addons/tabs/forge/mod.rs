@@ -10,23 +10,20 @@ pub mod tag;
 
 use std::collections::HashMap;
 use std::hash::Hash;
-use std::iter;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::actions::Context;
-use crate::actions::inspect::{self, Target};
+use crate::actions::inspect::Target;
 use crate::actions::plugins::host;
 use crate::actions::remote::hosting;
 use crate::gui::addons::tabs::directory;
-use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_forge::Forge;
 use am_forge::board::Entry;
-use am_forge::listing::{self, Kind};
-use am_plugin::{Action, Query, Response, TabRow};
+use am_plugin::{Action, Query, TabRow};
 
 /// 查到的結果多久後重查
 const FRESH: Duration = Duration::from_secs(60);
@@ -46,8 +43,8 @@ struct Slot<T> {
 
 impl<T> Slot<T> {
     /// 要不要（再）查：沒查過、放太久，或使用者要重查
-    fn wants(&self, force: bool) -> bool {
-        !self.loading && (force || self.at.is_none_or(|at| at.elapsed() >= FRESH))
+    fn wants(&self, age: Duration, force: bool) -> bool {
+        !self.loading && (force || self.at.is_none_or(|at| at.elapsed() >= age))
     }
 }
 
@@ -74,9 +71,20 @@ impl<T: Clone + Send + 'static, K: Clone + Eq + Hash + Send + 'static> Lookup<T,
 
     /// 該查的丟到背景查；`force` 是不管新不新鮮
     fn refresh(&self, key: &K, force: bool, look: impl FnOnce() -> Result<T, String> + Send + 'static) {
+        self.refresh_within(key, FRESH, force, look);
+    }
+
+    /// 同 [`Self::refresh`]，多舊算舊由呼叫的決定
+    fn refresh_within(
+        &self,
+        key: &K,
+        age: Duration,
+        force: bool,
+        look: impl FnOnce() -> Result<T, String> + Send + 'static,
+    ) {
         let mut slots = self.lock();
         let slot = slots.entry(key.clone()).or_insert(Slot { loading: false, at: None, found: None });
-        if !slot.wants(force) {
+        if !slot.wants(age, force) {
             return;
         }
         slot.loading = true;
@@ -125,49 +133,6 @@ fn sites(context: &Context, top: &Path, forge: Forge) -> Vec<Action> {
     all.map(|one| Action { checked: one == forge, ..Action::new(host(one), one.name()) }).collect()
 }
 
-/// 網站上的一份清單，畫成一個標題與底下的列；點一列用瀏覽器打開。`refer` 是拖進對話時的種類，空的不能拖
-fn listing(
-    context: &Context,
-    lookup: &Lookup<Vec<Entry>>,
-    (kind, title, refer): (Kind, &str, &str),
-    query: &Query,
-) -> Result<Response, String> {
-    let (top, forge) = place(context, query)?;
-    let key = (top.clone(), forge, String::new());
-    let place = top.clone();
-    lookup.refresh(&key, query.action.as_deref() == Some("refresh"), move || listing::fetch(&place, forge, kind));
-    let (pending, found) = lookup.known(&key);
-    let (rows, mut lines) = match found {
-        Some(Ok(all)) => (listed(title, refer, &all), Vec::new()),
-        Some(Err(problem)) => (Vec::new(), vec![problem]),
-        None => (Vec::new(), Vec::new()),
-    };
-    lines.extend(pending.then(|| tr("Loading…").to_owned()));
-    let opened = match (query.action.as_deref(), query.item.as_deref()) {
-        (None | Some("web"), Some(url)) if url.starts_with("https://") || url.starts_with("http://") => {
-            inspect::open_url(url)
-        }
-        _ => Ok(()),
-    };
-    Ok(Response {
-        rows,
-        lines,
-        pending,
-        toggles: sites(context, &top, forge),
-        corner: vec![Action::new("refresh", tr("Refresh")).icon("refresh")],
-        message: opened.map_or_else(|problem| problem.to_string(), |()| String::new()),
-        ..Response::default()
-    })
-}
-
-fn listed(title: &str, refer: &str, all: &[Entry]) -> Vec<TabRow> {
-    let rows = all.iter().map(|one| match refer {
-        "" => entry(one, 1),
-        kind => referred(kind, one, entry(one, 1)),
-    });
-    iter::once(heading(title, all.len())).chain(rows).collect()
-}
-
 fn heading(text: &str, count: usize) -> TabRow {
     TabRow { text: text.to_owned(), detail: count.to_string(), strong: true, ..TabRow::default() }
 }
@@ -196,17 +161,17 @@ mod tests {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use super::{Entry, FRESH, Lookup, Slot, listed};
+    use super::{FRESH, Lookup, Slot};
     use am_forge::Forge;
 
     #[test]
     fn asks_again_when_old_or_told_to() {
         let slot = |age: Duration| Slot { loading: false, at: Instant::now().checked_sub(age), found: Some(Ok(1)) };
-        assert!(Slot::<u8> { loading: false, at: None, found: None }.wants(false));
-        assert!(!slot(Duration::ZERO).wants(false));
-        assert!(slot(Duration::ZERO).wants(true));
-        assert!(slot(FRESH).wants(false));
-        assert!(!Slot { loading: true, ..slot(FRESH) }.wants(true), "one question at a time");
+        assert!(Slot::<u8> { loading: false, at: None, found: None }.wants(FRESH, false));
+        assert!(!slot(Duration::ZERO).wants(FRESH, false));
+        assert!(slot(Duration::ZERO).wants(FRESH, true));
+        assert!(slot(FRESH).wants(FRESH, false));
+        assert!(!Slot { loading: true, ..slot(FRESH) }.wants(FRESH, true), "one question at a time");
     }
 
     #[test]
@@ -224,14 +189,5 @@ mod tests {
         assert_eq!(lookup.known(&key("b")), (false, None));
         lookup.forget(&key("a"));
         assert_eq!(lookup.found(&key("a")), None);
-    }
-
-    #[test]
-    fn what_can_be_dragged_says_what_it_is() {
-        let all = [Entry { title: "t".to_owned(), url: "https://x/1".to_owned(), ..Entry::default() }];
-        let rows = listed("Open issues", "issue", &all);
-        assert_eq!((rows[0].detail.as_str(), rows[1].text.as_str()), ("1", "t"));
-        assert_eq!(rows[1].refer, "issue:https://x/1");
-        assert_eq!(listed("x", "", &all)[1].refer, "");
     }
 }

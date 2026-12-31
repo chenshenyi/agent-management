@@ -2,9 +2,9 @@
 //! 跟右側欄的分頁、側欄卡片查同一份資料。
 
 mod issue;
-mod listing;
 mod milestone;
 mod pipeline;
+mod place;
 pub mod review;
 mod tag;
 

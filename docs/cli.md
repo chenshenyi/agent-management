@@ -24,7 +24,11 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 點一個 issue 在中間欄看內文與留言 | `issue view <號碼> [--dir] [--site …]` | 清單的一筆再加 `body`、`comments: [{author, body}]` |
 | 分頁的留言、關閉（寫了字會一起留下）、重新開啟、開新的 issue。視窗看過確認框就送出；命令只放進核可，**使用者核可才會送出** | `issue comment <號碼> --body｜--body-file`、`issue close <號碼> [--body]`、`issue reopen <號碼>`、`issue create --title --body｜--body-file [--label <標籤>]… [--milestone <名稱>]`（都收 `[--dir] [--site …]`） | `{id, kind}` |
 | 分頁的「交給 agent」：內容跟拖進對話的引用一樣；視窗給選到的 session，沒選就新開 | `issue send <號碼> [--session <代號>] [--dir] [--site …]` | `{message}` |
-| 右側欄「Pipeline」分頁：最近的 pipeline（GitHub 是 workflow run） | `pipeline list [--dir] [--site …]` | `[{reference, title, url, note, tone}]` |
+| 右側欄「Pipeline」分頁：目前分支的與最近的 pipeline（GitHub 是 workflow run） | `pipeline list [--dir] [--site …]` | `{branch, current, others}`，每一筆 `{id, reference, name, title, branch, commit, url, status, state, created, seconds}`；`status` 是 `passed`、`failed`、`cancelled`、`skipped`、`manual`、`running`、`waiting`、`unknown` |
+| Pipeline 分頁展開一筆的工作 | `pipeline jobs <id> [--dir] [--site …]` | `{jobs: [{id, name, stage, url, status, state, allow_failure, seconds}], partial}` |
+| Pipeline 分頁點工作看 log（太長的只有結尾） | `pipeline log <工作 id> [--dir] [--site …]` | `{lines, omitted, error}`；`error` 是第一個錯誤在第幾行（從 1 起）｜null |
+| Pipeline 分頁失敗工作的「把 log 交給 agent」 | `pipeline send <工作 id> [--session <代號>] [--dir] [--site …]` | `{message}` |
+| Pipeline 分頁的重跑、只重跑失敗的、重跑工作、取消、啟動 manual 工作（視窗按確認就送出；命令列只放進核可，使用者核可才送） | `pipeline rerun <id> [--failed]`、`pipeline rerun-job <工作 id>`、`pipeline cancel <id>`、`pipeline play <工作 id>`（都可加 `[--dir] [--site …]`） | `{id, kind, target, title}`；`id` 是卡片的代號 |
 | 右側欄「里程碑」分頁：開啟中或已關閉的里程碑，到期日與進度 | `milestone list [--closed] [--dir] [--site …]` | `[{number, title, url, open, due, description, progress: [關閉的, 全部]｜null}]`（`number` 在 GitLab 是里程碑的 `id`） |
 | 展開一個里程碑看它的 issue 與 MR | `milestone view <number> [--dir] [--site …]` | `[{number, title, url, open, request}]`（`request` 是 MR） |
 | 新增、關閉、重新開啟里程碑。視窗看過確認框就送出；命令只放進核可，**使用者核可才會送出** | `milestone create --title [--body｜--body-file] [--due <YYYY-MM-DD>]`、`milestone close <number>`、`milestone reopen <number>`（都收 `[--dir] [--site …]`） | `{id, kind}` |

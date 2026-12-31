@@ -153,8 +153,6 @@ pub const PLUGINS: [Plugin; 61] = [
             "src/actions/edit.rs",
             "src/gui/inspector/viewer/code.rs",
             "src/gui/inspector/viewer/edit.rs",
-            "src/gui/inspector/viewer/find.rs",
-            "ui/pages/viewer/code.slint",
             "ui/pages/viewer/editor.slint",
         ],
     ),

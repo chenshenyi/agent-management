@@ -62,6 +62,7 @@ pub fn facts(item: &Item) -> String {
         "github:release" => "",
         name if name.starts_with("github:") => "#",
         name if name.starts_with("gitlab:") && name.contains(":issue") => "#",
+        name if kind::is_pipeline(name) => "#",
         name if name.starts_with("gitlab:") => "!",
         _ => "",
     };

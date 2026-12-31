@@ -9,9 +9,9 @@ use super::feedback::{Check, Comment, Note, joined};
 use super::pending::{Reason, Unread, number as plain, settle};
 use super::{Board, Current, Entry, Fact, REQUESTS, fact, text};
 use crate::api::Site;
-use crate::listing::{self, Kind};
 use crate::pull::github::requested;
 use crate::pull::notes::{self, LINE, SUMMARY, TALK};
+use crate::tracker::issue::{self, Ticket};
 use crate::{Forge, MrState, github, run};
 use am_core::locale::tr;
 use am_core::trf;
@@ -65,8 +65,9 @@ fn listed(value: &Value, asked: &[String]) -> Entry {
 /// 會關掉的 issue 的標題：`gh pr view` 只給號碼，所以有的時候另外問；問不到就只寫號碼
 fn titles(directory: &Path, value: &Value) -> Vec<Entry> {
     let closes = value.get("closingIssuesReferences").and_then(Value::as_array).is_some_and(|all| !all.is_empty());
-    let found = if closes { listing::fetch(directory, Forge::GitHub, Kind::Issues) } else { Ok(Vec::new()) };
-    found.unwrap_or_default()
+    let found = if closes { issue::recent(directory, Forge::GitHub) } else { Ok(Vec::new()) };
+    let entry = |one: Ticket| Entry { reference: one.reference, title: one.title, url: one.url, ..Entry::default() };
+    found.unwrap_or_default().into_iter().map(entry).collect()
 }
 
 /// 失敗的、還沒跑完的與全部的檢查各有幾個；沒有檢查是 `None`

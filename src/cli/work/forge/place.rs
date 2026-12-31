@@ -1,21 +1,19 @@
-//! `issue`、`milestone`、`pipeline` 共用：哪個 repo、問哪一家，印出一份清單，與說提出了哪一張卡片。
+//! `issue`、`milestone`、`pipeline` 共用：哪個 repo、問哪一家，與說提出了哪一張卡片。
 
 use std::path::PathBuf;
 
 use clap::{Args, ValueEnum};
 use serde_json::json;
 
-use super::line;
 use crate::actions::Context;
 use crate::actions::inspect::Target;
 use crate::actions::remote::hosting;
 use crate::cli::folder;
 use crate::cli::output::Output;
 use crate::model::approval::Item;
-use am_core::problem::{Outcome, Problem};
+use am_core::problem::Outcome;
 use am_core::trf;
 use am_forge::Forge;
-use am_forge::listing::{self, Kind};
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 pub enum Site {
@@ -49,11 +47,4 @@ impl Place {
 pub fn proposed(output: Output, item: &Item) {
     let lines = [trf!("Waiting for approval: {id}", id = item.id)];
     output.emit(&json!({ "id": item.id, "kind": item.kind }), &lines);
-}
-
-pub fn list(context: &Context, output: Output, place: Place, kind: Kind) -> Outcome {
-    let (top, forge) = place.open(context)?;
-    let found = listing::fetch(&top, forge, kind).map_err(Problem::Refused)?;
-    output.emit(&json!(found), &found.iter().map(line).collect::<Vec<_>>());
-    Ok(())
 }

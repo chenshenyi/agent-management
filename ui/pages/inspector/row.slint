@@ -101,6 +101,7 @@ component Line inherits Rectangle {
                 : root.entry.icon == "tag" ? @image-url("../../icons/tag.svg")
                 : root.entry.icon == "bookmark" ? @image-url("../../icons/bookmark.svg")
                 : root.entry.icon == "file" ? @image-url("../../icons/file.svg")
+                : root.entry.icon == "check" || root.entry.icon == "close" || root.entry.icon == "stop" || root.entry.icon == "minus" || root.entry.icon == "play" ? Icons.of(root.entry.icon)
                 : @image-url("../../icons/spinner.svg"));
         }
         if root.entry.segments.length == 0: Text {

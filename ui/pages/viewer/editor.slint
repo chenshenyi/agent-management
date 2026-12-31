@@ -45,6 +45,10 @@ export component EditorPage inherits VerticalLayout {
         vertical-stretch: 0;
     }
     if Editor.finding: FindBar {
+        asked: Editor.asked;
+        query <=> Editor.query;
+        found: Editor.found;
+        seek(way) => { Editor.seek(way); }
         closed => {
             Editor.stop-finding();
             area.focus-input();

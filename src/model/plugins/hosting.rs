@@ -41,16 +41,27 @@ const ISSUE: Plugin = plugin(
     msg("Issues of the repo, on GitHub or GitLab: read, comment, close, reopen, open new ones and hand them to an agent"),
     &[msg("Right sidebar"), fixed("git"), msg("Network")],
     &["src/cli/work/forge/issue.rs", "src/gui/addons/tabs/forge/issue/mod.rs",
-        "src/gui/addons/tabs/forge/issue/view.rs", "crates/features/forge/src/listing/issues.rs",
+        "src/gui/addons/tabs/forge/issue/view.rs",
         "crates/features/forge/src/tracker/issue.rs"],
 );
 
 const PIPELINE: Plugin = plugin(
     "pipeline",
     msg("Pipelines"),
-    msg("Recent pipelines of the repo: workflow runs on GitHub, pipelines on GitLab"),
+    msg("Pipelines on GitLab and workflow runs on GitHub: their jobs and logs, rerun and cancel"),
     &[msg("Right sidebar"), fixed("git"), msg("Network")],
-    &["src/cli/work/forge/pipeline.rs", "src/gui/addons/tabs/forge/pipeline.rs", "crates/features/forge/src/listing/pipelines.rs"],
+    &[
+        "src/cli/work/forge/pipeline.rs",
+        "src/gui/addons/tabs/forge/pipeline/mod.rs",
+        "src/gui/addons/tabs/forge/pipeline/rows.rs",
+        "src/gui/inspector/viewer/log.rs",
+        "src/actions/remote/pipeline.rs",
+        "src/actions/approval/send/run.rs",
+        "crates/features/forge/src/runs/mod.rs",
+        "crates/features/forge/src/runs/github.rs",
+        "crates/features/forge/src/runs/gitlab.rs",
+        "crates/features/forge/src/runs/log.rs",
+    ],
 );
 
 const MILESTONE: Plugin = plugin(

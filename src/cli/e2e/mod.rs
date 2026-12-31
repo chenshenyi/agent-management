@@ -13,6 +13,8 @@ mod device;
 #[cfg(test)]
 mod end_to_end;
 #[cfg(test)]
+mod forge;
+#[cfg(test)]
 mod jump;
 #[cfg(test)]
 mod local;
@@ -32,8 +34,6 @@ mod setup;
 mod table;
 #[cfg(test)]
 mod terminal;
-#[cfg(test)]
-mod tracker;
 #[cfg(test)]
 mod waiting;
 #[cfg(test)]

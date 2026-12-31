@@ -5,6 +5,7 @@ mod comment;
 mod gate;
 mod gitlab;
 mod milestone;
+mod run;
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -14,7 +15,7 @@ use serde_json::{Value, json};
 
 use crate::actions::Context;
 use crate::actions::quick::launch;
-use crate::model::approval::{Content, Item, Verdict};
+use crate::model::approval::{Content, Item, Verdict, kind};
 use am_core::locale::tr;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
@@ -209,7 +210,7 @@ fn jira(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> {
     Some(vec![step(command, arguments, None)])
 }
 
-/// 依序要跑的命令；不必對外送的分類（驗收、提案）是空的。GitLab 的整份 review、改留言與放 `LaunchAgent` 不是幾個命令就好，見 [`send`]
+/// 依序要跑的命令；不必對外送的分類（驗收、提案）是空的。GitLab 的整份 review、改留言、pipeline 與放 `LaunchAgent` 不走這裡，見 [`send`]
 pub fn steps(item: &Item) -> Outcome<Vec<Step>> {
     let (service, kind) = item.kind.split_once(':').unwrap_or_default();
     let found = match service {
@@ -240,6 +241,7 @@ pub fn send(context: &Context, item: &Item) -> Outcome<String> {
         "gitlab:submit-review" => return gitlab::submit(item),
         kind if kind.ends_with(":edit-comment") => return comment::update(item),
         kind if kind.contains(":milestone") => return milestone::send(item),
+        name if kind::is_pipeline(name) => return run::send(item),
         _ => {}
     }
     let mut output = String::new();
@@ -260,7 +262,7 @@ mod tests {
     use std::iter;
 
     use super::{Step, steps, url_in};
-    use crate::model::approval::kind::{Need, SERVICES};
+    use crate::model::approval::kind::{Need, SERVICES, is_pipeline};
     use crate::model::approval::{Content, Item};
 
     fn item(kind: &str) -> Item {
@@ -290,8 +292,10 @@ mod tests {
             for (_, kind) in service.kinds() {
                 let name = format!("{}:{}", service.id, kind.id);
                 // 這些不是幾個命令：直接打 API 或放排程
-                let api =
-                    name == "gitlab:submit-review" || kind.id == "edit-comment" || kind.id.starts_with("milestone");
+                let api = name == "gitlab:submit-review"
+                    || kind.id == "edit-comment"
+                    || kind.id.starts_with("milestone")
+                    || is_pipeline(&name);
                 if api || name == "schedule:launch" {
                     continue;
                 }

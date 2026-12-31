@@ -185,6 +185,9 @@ pub struct Response {
     /// 請主程式在中間欄打開分頁的資料夾以外的檔案；只有內建的分頁用得到
     #[serde(skip)]
     pub file: Option<OpenFile>,
+    /// 請主程式在中間欄看一個 CI 工作的 log；只有內建的分頁用得到
+    #[serde(skip)]
+    pub log: Option<JobLog>,
 }
 
 /// 完整路徑的檔案；`edit` 是直接開始改
@@ -192,6 +195,14 @@ pub struct Response {
 pub struct OpenFile {
     pub path: PathBuf,
     pub edit: bool,
+}
+
+/// 哪個 repo 的哪個工作；`gitlab` 是假的就是 GitHub
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct JobLog {
+    pub repository: PathBuf,
+    pub gitlab: bool,
+    pub job: u64,
 }
 
 /// 換到哪個分頁、對它做什麼

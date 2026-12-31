@@ -138,6 +138,11 @@ pub fn list(directory: &Path, forge: Forge, open: bool, only_mine: bool) -> Resu
     })
 }
 
+/// 最近的開啟中 issue，不分指派給誰：MR 會關掉哪些 issue 時找標題用
+pub(crate) fn recent(directory: &Path, forge: Forge) -> Result<Vec<Ticket>, String> {
+    ask(directory, forge, |site| some(directory, site, forge, true, false))
+}
+
 fn said(value: &Value, person: &str) -> Note {
     Note { author: value.get("author").map_or_default(|one| text(one, person)), body: text(value, "body") }
 }
