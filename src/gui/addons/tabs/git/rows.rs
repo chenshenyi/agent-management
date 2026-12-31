@@ -21,7 +21,8 @@ fn depth(value: usize) -> u32 {
 
 pub(super) fn changes(git: &Git, rows: &[Row], top: Option<&Path>) -> Vec<TabRow> {
     if rows.is_empty() {
-        return vec![TabRow::note(tr("No changes to commit."))];
+        // 沒有上層標題，跟檔案列一樣從最左邊開始
+        return vec![TabRow { depth: 0, ..TabRow::note(tr("No changes to commit.")) }];
     }
     rows.iter()
         .map(|one| match one {

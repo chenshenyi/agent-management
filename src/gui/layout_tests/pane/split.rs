@@ -65,6 +65,11 @@ impl Stage {
 
     /// 把第幾條分隔線往下拖多遠（負的往上）
     fn drag(&self, line: usize, distance: f32) {
+        self.pull(line, &[distance], |_| {});
+    }
+
+    /// 按住第幾條分隔線，依序移到離按下處這麼遠的地方再放開；每移一次叫一次 `between`
+    fn pull(&self, line: usize, stops: &[f32], mut between: impl FnMut(f32)) {
         let found = ElementHandle::find_by_element_type_name(&self.window, "Divider").nth(line).unwrap();
         let start = found.absolute_position();
         let at = |offset: f32| LogicalPosition::new(start.x + 30.0, start.y + 3.0 + offset);
@@ -72,9 +77,13 @@ impl Stage {
         let window = self.window.window();
         window.dispatch_event(WindowEvent::PointerMoved { position: at(0.0) });
         window.dispatch_event(WindowEvent::PointerPressed { position: at(0.0), button });
-        window.dispatch_event(WindowEvent::PointerMoved { position: at(distance) });
-        settle();
-        window.dispatch_event(WindowEvent::PointerReleased { position: at(distance), button });
+        for distance in stops {
+            window.dispatch_event(WindowEvent::PointerMoved { position: at(*distance) });
+            settle();
+            between(*distance);
+        }
+        let last = stops.last().copied().unwrap_or_default();
+        window.dispatch_event(WindowEvent::PointerReleased { position: at(last), button });
         settle();
     }
 
@@ -95,7 +104,7 @@ fn close(left: f32, right: f32) -> bool {
 }
 
 #[test]
-fn each_line_moves_only_the_two_areas_next_to_it() {
+fn each_line_moves_the_areas_next_to_it_and_then_the_one_beyond() {
     let stage = Stage::new();
     stage.show(area("changes", true), area("branches", true), area("history", true));
     let [top, middle, bottom] = stage.heights()[..] else { panic!("{:?}", stage.heights()) };
@@ -112,13 +121,67 @@ fn each_line_moves_only_the_two_areas_next_to_it() {
     assert!(close(again[0], moved[0]) && again[1] > moved[1] + 20.0 && again[2] < moved[2] - 20.0, "{again:?}");
     assert_eq!(*stage.sent.borrow(), [(50, 20), (50, 30)]);
 
-    // 拖過頭：停在下限
+    // 拖過頭：緊鄰的到了下限接著推下一區，兩區都到下限才停
     stage.drag(0, 2000.0);
-    assert_eq!(stage.shares(), (65, 15));
+    assert_eq!(stage.shares(), (70, 15));
     stage.drag(1, -2000.0);
-    assert_eq!(stage.shares(), (65, 15));
+    assert_eq!(stage.shares(), (15, 15));
     stage.drag(1, 2000.0);
-    assert_eq!(stage.shares(), (65, 20));
+    assert_eq!(stage.shares(), (15, 70));
+    stage.drag(0, -2000.0);
+    assert_eq!(stage.shares(), (15, 70));
+}
+
+#[test]
+fn a_slow_drag_keeps_the_line_under_the_pointer_while_the_tab_is_read_again() {
+    let stage = Stage::new();
+    let show = || stage.show(area("changes", true), area("branches", true), area("history", true));
+    show();
+    let before = stage.heights();
+    let free: f32 = before.iter().sum();
+    // 每次兩三點，往下推過分支的下限，再拖回來
+    let far = free * 0.25;
+    let down = (0_u8..).map(|step| f32::from(step) * 2.5).take_while(|at| *at < far);
+    let mut stops: Vec<f32> = down.collect();
+    stops.extend(stops.clone().into_iter().rev().take(40));
+    let mut pushed = false;
+    stage.pull(0, &stops, |distance| {
+        // 定時重讀交回拖之前的比例
+        show();
+        let now = stage.heights();
+        assert!(close(now[0], before[0] + distance), "{distance}: {before:?} {now:?}");
+        assert!(now.iter().all(|one| *one > free * 0.149), "{distance}: {now:?}");
+        pushed |= now[2] < before[2] - 20.0;
+    });
+    assert!(pushed, "the history never gave way");
+    assert_eq!(stage.sent.borrow().len(), 1);
+
+    // 拖過頭再拖回原處：三區都回到原本的高度
+    show();
+    for (line, away) in [(0, 2000.0), (0, -2000.0), (1, 2000.0), (1, -2000.0)] {
+        stage.pull(line, &[away, 0.0], |_| {});
+        let now = stage.heights();
+        assert!(now.iter().zip(&before).all(|(now, old)| close(*now, *old)), "{line} {away}: {before:?} {now:?}");
+    }
+}
+
+#[test]
+fn a_drag_ends_when_its_line_goes_away() {
+    let stage = Stage::new();
+    let show = |split| {
+        let inspector = stage.window.global::<Inspector<'_>>();
+        let (rows, lower, bottom) = (area("changes", true), area("branches", true), area("history", true));
+        fill(&inspector, &mut Response { rows, lower, bottom, split, lower_split: 30, ..Response::default() });
+        settle();
+    };
+    show(40);
+    stage.pull(0, &[30.0], |_| {
+        // 切到只有一串的分頁再回來
+        stage.show(area("changes", true), Vec::new(), Vec::new());
+        show(20);
+    });
+    let heights = stage.heights();
+    assert!(close(heights[0], heights.iter().sum::<f32>() * 0.2), "{heights:?}");
 }
 
 #[test]
@@ -191,6 +254,12 @@ fn a_tab_with_two_lists_is_laid_out_as_before() {
     stage.show(area("changes", true), area("history", true), Vec::new());
     let [top, lower] = stage.heights()[..] else { panic!("{:?}", stage.heights()) };
     assert!(close(top, (top + lower) * 0.4), "{top} {lower}");
+    let free = top + lower;
+    stage.pull(0, &[10.0, 11.0, 13.0], |distance| assert!(close(stage.heights()[0], top + distance), "{distance}"));
+    for (far, share) in [(2000.0, 0.8), (-2000.0, 0.2)] {
+        stage.drag(0, far);
+        assert!(close(stage.heights()[0], free * share), "{far}: {:?}", stage.heights());
+    }
     stage.show(area("changes", true), vec![title("history", false)], Vec::new());
     assert!(close(stage.heights()[1], 28.0), "{:?}", stage.heights());
 }
@@ -212,6 +281,9 @@ fn a_short_window_still_leaves_every_area_its_least_height() {
         assert!((160.0..300.0).contains(&free), "the window is not short enough to matter: {free}");
         assert!(heights.iter().all(|one| *one >= 51.5), "{split}/{lower_split}: {heights:?}");
     }
+    // 線從畫面上的位置開始動，沒有拖了沒反應的一段
+    let before = show(15, 70);
+    stage.pull(0, &[4.0, 9.0], |distance| assert!(close(stage.heights()[0], before[0] + distance), "{distance}"));
 }
 
 #[test]

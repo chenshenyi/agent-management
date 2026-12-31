@@ -37,6 +37,13 @@ pub(super) struct Request {
     pub token: Option<u64>,
 }
 
+impl Request {
+    /// 拖完分隔線送出的位置
+    pub(super) fn places_line(&self) -> bool {
+        self.query.action.as_deref().is_some_and(|one| one.starts_with("split:"))
+    }
+}
+
 /// 分頁上的那句話。動作的結果留到下一個動作；重讀失敗的原因重讀成功就收掉，暫時的失敗才不會一直掛著
 #[derive(Debug, Default)]
 pub(super) struct Note {
@@ -67,9 +74,18 @@ impl Note {
 
 #[cfg(test)]
 mod tests {
-    use am_plugin::Response;
+    use am_plugin::{Query, Response};
 
-    use super::{Kind, Note, clicked};
+    use super::{Kind, Note, Request, clicked};
+
+    #[test]
+    fn a_waiting_request_tells_whether_it_moves_a_line() {
+        for (action, expected) in [(Some("split:40,20"), true), (Some("commit"), false), (None, false)] {
+            let query = Query { action: action.map(str::to_owned), ..Query::default() };
+            let one = Request { name: "git".to_owned(), query, kind: Kind::Act, token: Some(1) };
+            assert_eq!(one.places_line(), expected, "{action:?}");
+        }
+    }
 
     #[test]
     fn only_a_click_or_a_submit_lets_the_host_act() {

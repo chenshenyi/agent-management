@@ -347,10 +347,12 @@ pub struct Asked {
 pub fn answered(gui: &Gui, asked: Asked, answer: Result<Response, String>) {
     let tab = &gui.addons.tab;
     tab.inflight.borrow_mut().remove(&asked.name);
+    // 後面還排著剛拖完的分隔線：這個回答裡的位置是拖之前的，照它畫線會跳回去
+    let dragged = tab.queue.borrow().iter().any(|one| one.name == asked.name && one.places_line());
     pump(gui);
     if asked.token == Some(tab.token.get()) {
         tab.note.borrow_mut().take(asked.kind, !gui.addons.is_builtin(&asked.name), &answer);
-        apply(gui, answer);
+        apply(gui, answer.map(|found| if dragged { Response { split: 0, lower_split: 0, ..found } } else { found }));
     }
     tab.spent.borrow_mut().insert(asked.name, asked.spent);
 }

@@ -252,7 +252,7 @@ impl Tags {
         let mut rows = vec![heading(tr("Tags"), found.len())];
         rows.extend(found.iter().map(|one| row(one, there.as_deref())));
         if total == 0 {
-            rows = vec![TabRow::note(tr("No tags yet"))];
+            rows = vec![TabRow { depth: 0, ..TabRow::note(tr("No tags yet")) }];
         }
         let filter = Field::text("filter", tr("Filter tags"), &self.filter);
         Ok(Response {

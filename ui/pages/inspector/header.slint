@@ -9,6 +9,8 @@ import { CommandButtons, StatusActions } from "actions.slint";
 import { FieldLine, Icons } from "field.slint";
 
 export component PaneHeader inherits VerticalLayout {
+    // 只佔內容的高度：說明那一行裡的按鈕靠上排之後整段就能長高，會跟清單分掉多的空間
+    vertical-stretch: 0;
     spacing: 6px;
     // 「⋯」放在單行輸入框右邊；沒有的話跟結果右上角的按鈕同一行
     property <bool> more: Inspector.external-more.length > 0;

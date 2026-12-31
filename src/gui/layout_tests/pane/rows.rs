@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use am_plugin::{Action, Method, Plugin as _, Query, Response, TabRow};
+use am_plugin::{Action, Field, Method, Plugin as _, Query, Response, TabRow};
 use i_slint_backend_testing::ElementHandle;
 use slint::platform::{Key, WindowEvent, update_timers_and_animations};
 use slint::{ComponentHandle as _, SharedString};
@@ -167,6 +167,35 @@ fn every_line_of_the_status_shows_beside_its_buttons() {
     };
     let (one, three) = (show(&["Branch b"]), show(&["Branch b", "An MR waits", "Cherry-picked"]));
     assert!((one.0 - three.0).abs() < 0.5 && three.1 > one.1 + 10.0, "{one:?} {three:?}");
+}
+
+/// 上面有輸入框與按鈕時，說明緊跟在按鈕下面、清單緊跟在說明下面，多的高度全給清單
+#[test]
+fn the_part_above_the_list_is_only_as_high_as_what_it_holds() {
+    let window = pane(304.0);
+    let inspector = window.global::<Inspector<'_>>();
+    for width in [304.0, 480.0] {
+        inspector.set_right_width(width);
+        let field = Field { multiline: true, ..Field::text("message", "Message", "") };
+        for (lines, areas) in [(vec!["Branch master"], 3), (vec!["Branch master", "An agent is working"], 1)] {
+            let row = |text: &str| vec![TabRow { text: text.to_owned(), ..TabRow::default() }];
+            let mut found = Response {
+                rows: row("No changes"),
+                lower: if areas > 1 { row("Branches") } else { Vec::new() },
+                bottom: if areas > 1 { row("History") } else { Vec::new() },
+                lines: lines.iter().map(|&one| one.to_owned()).collect(),
+                commands: vec![Action::new("commit", "Commit"), Action::new("push", "Push")],
+                corner: vec![Action::new("again", "Again").icon("refresh")],
+                ..Response::default()
+            };
+            rows::fill(&inspector, &mut found);
+            rows::fields(&inspector, vec![field.clone()], Vec::new(), true);
+            update_timers_and_animations();
+            let (push, again, first) = (place(&window, "Push"), place(&window, "Again"), place(&window, "No changes"));
+            assert!(again.1 - (push.1 + push.3) < 12.0, "{width}: {push:?} {again:?}");
+            assert!(first.1 - (again.1 + again.3) < 40.0, "{width}: {again:?} {first:?}");
+        }
+    }
 }
 
 /// 選單照最長的項目加寬，不停在最窄把字切掉
