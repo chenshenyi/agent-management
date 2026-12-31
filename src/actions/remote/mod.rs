@@ -7,6 +7,7 @@ pub mod request;
 pub mod requested;
 pub mod review;
 pub mod tag;
+pub mod tracker;
 pub mod watch;
 
 use super::inspect::Target;

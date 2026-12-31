@@ -160,6 +160,7 @@ const APPROVAL: Plugin = plugin(
         "src/actions/approval/send/gate.rs",
         "src/actions/approval/send/gitlab.rs",
         "src/actions/approval/send/comment.rs",
+        "src/actions/approval/send/milestone.rs",
         "src/cli/work/approval/mod.rs",
         "src/cli/work/approval/given.rs",
         "src/gui/addons/tabs/approval/mod.rs",

@@ -38,9 +38,11 @@ const MR: Plugin = plugin(
 const ISSUE: Plugin = plugin(
     "issue",
     msg("Issues"),
-    msg("Open issues of the repo, on GitHub or GitLab"),
+    msg("Issues of the repo, on GitHub or GitLab: read, comment, close, reopen, open new ones and hand them to an agent"),
     &[msg("Right sidebar"), fixed("git"), msg("Network")],
-    &["src/cli/work/forge/issue.rs", "src/gui/addons/tabs/forge/issue.rs", "crates/features/forge/src/listing/issues.rs"],
+    &["src/cli/work/forge/issue.rs", "src/gui/addons/tabs/forge/issue/mod.rs",
+        "src/gui/addons/tabs/forge/issue/view.rs", "crates/features/forge/src/listing/issues.rs",
+        "crates/features/forge/src/tracker/issue.rs"],
 );
 
 const PIPELINE: Plugin = plugin(
@@ -54,9 +56,10 @@ const PIPELINE: Plugin = plugin(
 const MILESTONE: Plugin = plugin(
     "milestone",
     msg("Milestones"),
-    msg("Open milestones of the repo and when they are due, on GitHub or GitLab"),
+    msg("Milestones of the repo with their due dates and progress, on GitHub or GitLab; create, close and reopen them"),
     &[msg("Right sidebar"), fixed("git"), msg("Network")],
-    &["src/cli/work/forge/milestone.rs", "src/gui/addons/tabs/forge/milestone.rs", "crates/features/forge/src/listing/milestones.rs"],
+    &["src/cli/work/forge/milestone.rs", "src/gui/addons/tabs/forge/milestone.rs",
+        "crates/features/forge/src/tracker/milestone.rs"],
 );
 
 const TAG: Plugin = plugin(

@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Dialogs } from "state.slint";
 import { CancelButton, Problem } from "common/parts.slint";
 import { Theme } from "../theme.slint";
@@ -9,8 +10,16 @@ import { Modal } from "../controls/modal.slint";
 export component ConfirmDialog inherits Modal {
     heading: Dialogs.confirm-heading;
 
-    Body {
-        text: Dialogs.confirm-body;
+    // 要送到網站的內容整段都要看得到：太長就捲動，按鈕才不會被擠出去
+    ScrollView {
+        height: min(content.preferred-height, 280px);
+        content := VerticalLayout {
+            alignment: start;
+            padding-right: 12px;
+            Body {
+                text: Dialogs.confirm-body;
+            }
+        }
     }
     if Dialogs.confirm-warning != "": Caption {
         text: Dialogs.confirm-warning;
