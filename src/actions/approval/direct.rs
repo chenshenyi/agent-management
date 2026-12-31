@@ -10,7 +10,6 @@ use am_core::problem::{Outcome, Problem};
 
 /// 只給視窗叫：命令列 agent 也能跑，那邊只能提出卡片（`approval add`）。
 /// 沒送成的不留在「核可」等人再按一次：原因當場就看得到，使用者改好會再做一次。要連網，在背景執行緒叫
-#[cfg_attr(not(test), expect(dead_code, reason = "MR、issue 與 pipeline 分頁的操作接著用"))]
 pub fn send_now(context: &Context, directory: &Path, name: &str, wording: Content) -> Outcome<Item> {
     let mut item = prepared(context, directory, name, wording, None)?;
     item.state = State::Sending;

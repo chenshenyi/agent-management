@@ -120,6 +120,15 @@ impl<'place> Site<'place> {
         self.put("POST", "graphql", Some(body), TIMEOUT)
     }
 
+    /// 讀 repo 底下不是 JSON 的東西（log）
+    ///
+    /// # Errors
+    ///
+    /// 同 [`Self::get`]。
+    pub fn text(&self, endpoint: &str, limit: Duration) -> Result<String, String> {
+        wait(self.command("GET", &self.inside(endpoint)), None, limit)
+    }
+
     fn put(&self, method: &str, endpoint: &str, body: Option<&Value>, limit: Duration) -> Result<Value, String> {
         let mut command = self.command(method, endpoint);
         if body.is_some() {
@@ -138,6 +147,20 @@ impl<'place> Site<'place> {
         let name = if self.forge == Forge::GitHub { "login" } else { "username" };
         Ok(text(&self.global("user")?, name))
     }
+}
+
+/// 放進網址查詢字串的值：分支名稱可以有 `&`、`#`
+pub(crate) fn query_value(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || b"-_./~".contains(&byte) {
+                char::from(byte).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect()
 }
 
 fn parsed(answer: &str) -> Result<Value, String> {

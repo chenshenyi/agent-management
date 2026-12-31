@@ -72,7 +72,12 @@ fn a_session_title_bar_keeps_to_the_session() {
         settle();
         ElementHandle::find_by_accessible_label(&window, label).any(|one| one.absolute_position().y < 40.0)
     };
-    window.set_place(Place { kind: "worktree".into(), name: "shop".into(), branch: "login".into(), ..Place::default() });
+    window.set_place(Place {
+        kind: "worktree".into(),
+        name: "shop".into(),
+        branch: "login".into(),
+        ..Place::default()
+    });
     assert!(shown("New web page") && shown("login"));
     window.set_place(Place::default());
     window.set_selected("session:a".into());

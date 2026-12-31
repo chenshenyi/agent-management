@@ -32,6 +32,9 @@ pub(super) fn follow(gui: &Gui, directory: Option<PathBuf>, found: Response) {
             inspector::show_file(gui, &file.path, 0);
         }
     }
+    if let Some(log) = found.log {
+        inspector::show_log(gui, log);
+    }
     if let Some(thread) = found.thread {
         inspector::show_thread(gui, thread);
     }

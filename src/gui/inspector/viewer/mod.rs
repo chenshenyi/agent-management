@@ -7,6 +7,7 @@ mod draw;
 pub mod edit;
 mod find;
 mod hunks;
+mod log;
 pub mod picture;
 mod preview;
 mod source;
@@ -18,25 +19,26 @@ use std::collections::BTreeSet;
 use std::mem;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle as _, SharedString, Timer, TimerMode};
 
 use self::blame::trace;
 pub use self::blame::{follow as follow_blame, set as set_blame, update as update_blame};
 pub use self::draw::render;
+pub use self::log::follow as follow_log;
 pub use self::source::Source;
-use self::source::{Loaded, read};
+use self::source::{Loaded, address, read, title};
 use super::super::Gui;
 use super::super::highlight::{Languages, Spans};
-use super::super::main::view::{list, short};
+use super::super::main::view::list;
 use super::super::ui::{AppWindow, Inspector, Thread as ThreadPage};
 use super::{Load, PAGE_VIEWER, load, with_window};
 use crate::actions::inspect;
 use crate::actions::session::open;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
-use am_core::{trf, trn};
+use am_core::trn;
 use am_diff::{Kind, Line};
 use am_explorer::git::history::Info;
 
@@ -55,8 +57,10 @@ pub struct Content {
     columns: usize,
     /// 要標出並捲到的檔案行號（0 是沒有）
     target: i32,
-    /// 看的是還在跑的背景任務，要定時重讀
+    /// 看的是還在跑的背景任務或 CI 工作，要定時重讀
     live: bool,
+    /// CI 工作的 log 上次讀到的時間；正在讀是 `None`
+    read: Option<Instant>,
     /// 讀好過了；還沒讀好時重讀等於重新打開
     loaded: bool,
     /// 排版好的 markdown；不是 markdown 檔就沒有
@@ -82,6 +86,7 @@ impl Default for Content {
             columns: 100,
             target: 0,
             live: false,
+            read: None,
             loaded: false,
             preview: None,
             table: None,
@@ -161,11 +166,14 @@ fn show_info(inspector: &Inspector<'_>, info: Option<&Info>, compared: bool, vie
 /// 重讀時捲動位置與收合的檔案照舊
 fn show_loaded(
     gui: &Gui,
-    Loaded { lines, colors, info, picture, task, preview, table, stamp, problem, hunks, compared }: Loaded,
+    Loaded { lines, colors, info, picture, task, preview, table, stamp, problem, hunks, compared, log }: Loaded,
     fresh: bool,
 ) {
     if let Some(shown) = task {
         return task::put(gui, lines, shown);
+    }
+    if let Some(shown) = log {
+        return log::put(gui, lines, shown, fresh);
     }
     edit::loaded(gui, picture.as_ref(), table.as_ref());
     let empty = lines.is_empty() && picture.is_none() && table.is_none();
@@ -225,53 +233,18 @@ fn current_languages(gui: &Gui) -> Arc<Languages> {
     gui.window.upgrade().map_or_default(|window| gui.languages.current(&gui.context.borrow(), &window))
 }
 
-/// 畫面上面的標題
-fn title(gui: &Gui, source: &Source) -> SharedString {
-    let directory = gui.inspector.borrow().target.as_ref().map(|one| one.directory.clone());
-    match source {
-        // 目前資料夾裡的檔案只寫相對路徑；完整路徑用旁邊的圖示拷貝
-        Source::File(file) => directory.as_deref().and_then(|top| file.strip_prefix(top).ok()).map_or_else(
-            || short(&gui.context.borrow(), file),
-            |relative| SharedString::from(relative.to_string_lossy().as_ref()),
-        ),
-        Source::Diff { path, staged } => trf!(
-            "{path} ({staged})",
-            path,
-            staged = if *staged { tr("staged changes") } else { tr("unstaged changes") }
-        )
-        .into(),
-        // commit 的 hash 在上面的標籤裡，標題不重複；commit 讀好後標題換成訊息的第一行
-        Source::Commit { .. } => SharedString::from("commit"),
-        Source::CommitFile { path, .. } => SharedString::from(path.as_str()),
-        // 讀好後換成它的說明
-        Source::Task { .. } => SharedString::new(),
-        Source::Thread(thread) => {
-            let place = thread.comment.place();
-            if place.is_empty() { tr("Comment").into() } else { place.into() }
-        }
-    }
-}
-
 /// 在中間欄打開；`line` 是要捲到的行（0 是不捲）
 pub fn open(gui: &Gui, source: Source, line: i32) {
     let title = title(gui, &source);
     let top = gui.inspector.borrow().target.as_ref().and_then(|one| one.top.clone());
-    let whole = match &source {
-        Source::File(file) => file.to_string_lossy().as_ref().into(),
-        Source::Diff { path, .. } => {
-            top.map_or_else(|| path.clone(), |top| top.join(path).to_string_lossy().into_owned()).into()
-        }
-        Source::Commit { hash, .. } => SharedString::from(hash.as_str()),
-        Source::CommitFile { path, .. } => SharedString::from(path.as_str()),
-        Source::Task { .. } => SharedString::new(),
-        Source::Thread(thread) => SharedString::from(thread.comment.url.as_str()),
-    };
+    let whole = address(&source, top);
     let is_thread = matches!(source, Source::Thread(_));
     let is_task = matches!(source, Source::Task { .. });
+    let is_log = matches!(source, Source::Log { .. });
     table::leave(gui);
     edit::leave(gui);
     let openable = matches!(source, Source::File(_) | Source::Diff { .. });
-    let is_diff = !is_task && !is_thread && !matches!(source, Source::File(_));
+    let is_diff = !is_task && !is_log && !is_thread && !matches!(source, Source::File(_));
     {
         let mut state = gui.inspector.borrow_mut();
         state.viewing = Some(source.clone());
@@ -302,6 +275,10 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
         inspector.set_view_commit(false);
         inspector.set_view_diff(is_diff);
         inspector.set_view_tail(is_task);
+        inspector.set_view_log(is_log);
+        inspector.set_view_finding(false);
+        inspector.set_view_query(SharedString::new());
+        inspector.set_view_found(SharedString::new());
         inspector.set_view_pinned(true);
         inspector.set_view_preview(false);
         // 指定了行就是要看那一行的原始碼
@@ -347,7 +324,7 @@ fn open_external(gui: &Gui) {
         Some(Source::Commit { .. } | Source::CommitFile { .. }) => {
             gui.inspector.borrow().target.as_ref().map(|one| one.directory.clone())
         }
-        Some(Source::Task { .. } | Source::Thread(_)) | None => None,
+        Some(Source::Task { .. } | Source::Thread(_) | Source::Log { .. }) | None => None,
     };
     if let Some(file) = file {
         let outcome = inspect::open_file(&gui.context.borrow(), &file);
@@ -364,6 +341,7 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
     edit::bind(window, gui);
     comments::bind(window, gui);
     task::bind(window, gui);
+    log::bind(window, gui);
     thread::bind(window, gui);
     preview::bind(window, gui);
     table::bind(window, gui);

@@ -12,6 +12,8 @@ publish = false
 am-plugin = { path = "../../plugin-api", version = "0.1.0" }
 # 總覽資料給命令列輸出
 serde = { version = "1.0.230", features = ["derive"] }
+# 網站給的時間：多久以前、花了多久
+jiff = "1.1.1"
 # JSON
 serde_json = "1.0.157"
 # 讀 remote 的網址，決定問 GitHub 還是 GitLab

@@ -221,10 +221,10 @@ mod tests {
 
         // 一次只長出一層
         filter.toggle("service:github");
-        assert_eq!(titles(&filter)[4..], ["PR 2", "Issue 1", "Release"]);
+        assert_eq!(titles(&filter)[4..], ["PR 2", "Issue 1", "Pipeline", "Release"]);
         filter.toggle("group:github/pr");
         assert_eq!(shown(&filter), ["github:pr", "github:merge"]);
-        assert_eq!(titles(&filter)[7..9], ["Open PR 1", "PR comment"]);
+        assert_eq!(titles(&filter)[8..10], ["Open PR 1", "PR comment"]);
         filter.toggle("kind:github:merge");
         assert_eq!(shown(&filter), ["github:merge"]);
         // 選了 PR 的細項，不影響同時選的另一組

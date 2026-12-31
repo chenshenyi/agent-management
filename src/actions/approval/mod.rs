@@ -27,6 +27,7 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 use check::{check_need, check_text, checked};
+pub use direct::send_now;
 pub use parts::{ask, check, pause, resume};
 pub use reply::{answer, orphaned, result};
 pub(super) use run::ran;
@@ -61,6 +62,7 @@ pub fn facts(item: &Item) -> String {
         "github:release" => "",
         name if name.starts_with("github:") => "#",
         name if name.starts_with("gitlab:") && name.contains(":issue") => "#",
+        name if kind::is_pipeline(name) => "#",
         name if name.starts_with("gitlab:") => "!",
         _ => "",
     };

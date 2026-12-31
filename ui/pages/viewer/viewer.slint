@@ -2,7 +2,7 @@ import { ListView, ScrollView } from "std-widgets.slint";
 import { CommitTrace, TraceChip } from "trace.slint";
 import { Inspector } from "../inspector/state.slint";
 import { Theme } from "../../theme.slint";
-import { Icon } from "../../controls/button.slint";
+import { Icon, IconButton } from "../../controls/button.slint";
 import { Caption, SelectableText } from "../../controls/field.slint";
 import { Quote, QuoteBubble } from "../../controls/quote.slint";
 import { PictureView } from "picture.slint";
@@ -14,6 +14,7 @@ import { Features } from "../features.slint";
 import { BlameCell } from "blame.slint";
 import { Thread, ThreadPage } from "thread.slint";
 import { Editor, EditorPage } from "editor.slint";
+import { FindBar } from "code.slint";
 import { CopyChip, CopyIcon } from "header/copy.slint";
 import { HunkHeader, Hunks } from "hunks.slint";
 import { ViewerHeader } from "header/toolbar.slint";
@@ -128,6 +129,21 @@ export component ViewerPage inherits VerticalLayout {
     if Inspector.view-note != "" && !root.editing: Caption {
         text: Inspector.view-note;
         vertical-stretch: 0;
+    }
+    if Inspector.view-log && !Inspector.view-finding: HorizontalLayout {
+        alignment: end;
+        vertical-stretch: 0;
+        IconButton {
+            icon: @image-url("../../icons/search.svg");
+            label: @tr("Find in this log");
+            clicked => { Inspector.view-finding = true; }
+        }
+    }
+    if Inspector.view-log && Inspector.view-finding: FindBar {
+        query <=> Inspector.view-query;
+        found: Inspector.view-found;
+        seek(way) => { Inspector.view-seek(Inspector.view-query, way); }
+        closed => { Inspector.view-finding = false; }
     }
     if root.blame-on && Inspector.view-blame-note != "": Caption {
         text: Inspector.view-blame-note;
@@ -245,7 +261,7 @@ export component ViewerPage inherits VerticalLayout {
                     horizontal-alignment: right;
                 }
                 // 點行號留意見；按住 Shift 再點另一行是一段
-                if Features.comments && line.kind < 3 && (line.old != "" || line.new != ""): gutter-touch := TouchArea {
+                if Features.comments && !Inspector.view-log && line.kind < 3 && (line.old != "" || line.new != ""): gutter-touch := TouchArea {
                     x: list.blame-width;
                     width: list.gutter - list.blame-width - 6px;
                     mouse-cursor: pointer;
@@ -333,7 +349,7 @@ export component ViewerPage inherits VerticalLayout {
             y: root.marked-y - parent.absolute-position.y - self.height - 2px;
         }
     }
-    if Features.comments && !root.editing && !Thread.shown && (Comments.writing || Comments.rows.length > 0): CommentPanel { }
+    if Features.comments && !root.editing && !Thread.shown && !Inspector.view-log && (Comments.writing || Comments.rows.length > 0): CommentPanel { }
     // commit 訊息：框裡可以捲動，內容不會跑出框；右上角的圖示拷貝
     if Inspector.view-commit && Inspector.view-message != "": Rectangle {
         height: 72px;

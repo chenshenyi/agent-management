@@ -237,6 +237,21 @@ GitLab 的清單、看 MR、標成已讀、開 MR、送出只留言的 review、
 分頁照 repo 的 remote 顯示（有 `origin` 看它，否則第一個）：主機名稱有 `github`／`gitlab` 的只出現那一家；看不出來的自架主機兩家都出現，在設定的「Merge requests」把主機加進「GitLab 主機」（`gitlab.hosts`）就只出現 GitLab；
 沒有 remote、remote 在本機，或在 Bitbucket、Codeberg、Azure DevOps、SourceHut 的都不出現。加上或換掉 remote 後約十秒內更新。側欄卡片的 MR 用同一個判斷，只有看不到 remote 時兩個都會試。
 
+## Pipeline
+
+「Pipeline」分頁列出 pipeline（GitHub 是 Actions 的 workflow run）：目前分支的在前，再來是最近的。每一筆寫 workflow 名稱與號碼、commit 標題、分支、多久以前、花了多久與狀態；有在跑的時候每 10 秒左右重查，不然約一分鐘。
+
+- **工作**：點一筆展開，GitLab 照 stage 分組。
+- **log**：點一個工作在中間欄看，唯讀，打開時捲到第一個錯誤（沒有就是結尾），右上角的放大鏡找字（找到的是整行）。終端機的控制碼拿掉了；太長的只留最後 4000 行、1 MB，上面寫省略了幾行。
+  GitHub 要等工作跑完才有 log；GitLab 跑到一半就看得到，會自己重讀。
+- **交給 agent**：失敗的工作右邊的按鈕把 log 出錯前的那一段（最多 200 行、16 KB）送給選到的 session，規則同 MR 分頁的「交給 agent」。
+- **操作**：卡片上是現在最常按的那一個（取消、重跑失敗的工作），其他在「⋯」；manual 工作右邊可以啟動。按了先問，同意才送到網站，紀錄留在[核可](approvals.md)。
+  agent 用命令列做同樣的事只會放進核可，等你同意。
+- GitHub 可以重跑整個、只重跑失敗的、重跑一個工作、取消；GitLab 可以重跑失敗的工作、重跑一個工作、啟動 manual 工作、取消（GitLab 沒有「同一個 pipeline 整個重跑」）。
+  GitHub 的手動觸發（`workflow_dispatch`）還不能做。
+- GitLab 給 MR 跑的 pipeline 不掛在分支上，只出現在「最近的」。一筆超過 100 個工作時只列一部分。
+- 這是獨立的 extension「Pipelines」，需要 GitHub 或 GitLab。
+
 ## Review 一個 MR
 
 在 GitHub 或 GitLab 分頁點一個 MR，它就在「改動」分頁打開，中間是整個 MR 的 diff。別人的、從 fork 開的都可以，不切換分支、不開 worktree，也不動你的檔案。

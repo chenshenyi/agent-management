@@ -17,6 +17,8 @@ mod jump;
 #[cfg(test)]
 mod local;
 #[cfg(test)]
+mod pipeline;
+#[cfg(test)]
 mod plan;
 #[cfg(test)]
 mod plugins;

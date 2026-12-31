@@ -1,4 +1,4 @@
-//! 在正在改的檔案裡找字。全小寫的字不分大小寫，有大寫字母就照原樣找。
+//! 在正在改的檔案或 log 裡找字。全小寫的字不分大小寫，有大寫字母就照原樣找。
 
 use std::ops::Range;
 
@@ -8,7 +8,7 @@ use am_core::locale::tr;
 use am_core::trf;
 
 /// 每一處的範圍（位元組）
-fn matches(text: &str, query: &str) -> Vec<Range<usize>> {
+pub(super) fn matches(text: &str, query: &str) -> Vec<Range<usize>> {
     if query.is_empty() {
         return Vec::new();
     }

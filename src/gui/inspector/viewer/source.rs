@@ -3,7 +3,12 @@
 use std::fs;
 use std::path::PathBuf;
 
+use slint::SharedString;
+
+use super::super::super::Gui;
 use super::super::super::highlight::{Languages, Spans};
+use super::super::super::main::view::short;
+use super::log;
 use super::picture::{self, Picture};
 use super::preview::{self, Preview};
 use super::table;
@@ -13,14 +18,57 @@ use crate::actions::inspect::{self, Target};
 use crate::model::review::Version;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
+use am_core::trf;
 use am_diff::Line;
 use am_explorer::git::history::Info;
+use am_forge::Forge;
 use am_git::branches::compare;
 use am_git::changes::hunks;
 use am_plugin::thread::Thread;
 
 /// 比這大的檔案不在畫面上讀
 const SIZE_LIMIT: u64 = 2 * 1024 * 1024;
+
+/// 標題旁拷貝得到的完整位置：檔案的絕對路徑、commit 的 hash、留言的網址；工作的輸出沒有
+pub(super) fn address(source: &Source, top: Option<PathBuf>) -> SharedString {
+    match source {
+        Source::File(file) => file.to_string_lossy().as_ref().into(),
+        Source::Diff { path, .. } => {
+            top.map_or_else(|| path.clone(), |top| top.join(path).to_string_lossy().into_owned()).into()
+        }
+        Source::Commit { hash, .. } => SharedString::from(hash.as_str()),
+        Source::CommitFile { path, .. } => SharedString::from(path.as_str()),
+        Source::Task { .. } | Source::Log { .. } => SharedString::new(),
+        Source::Thread(thread) => SharedString::from(thread.comment.url.as_str()),
+    }
+}
+
+/// 畫面上面的標題
+pub(super) fn title(gui: &Gui, source: &Source) -> SharedString {
+    let directory = gui.inspector.borrow().target.as_ref().map(|one| one.directory.clone());
+    match source {
+        // 目前資料夾裡的檔案只寫相對路徑；完整路徑用旁邊的圖示拷貝
+        Source::File(file) => directory.as_deref().and_then(|top| file.strip_prefix(top).ok()).map_or_else(
+            || short(&gui.context.borrow(), file),
+            |relative| SharedString::from(relative.to_string_lossy().as_ref()),
+        ),
+        Source::Diff { path, staged } => trf!(
+            "{path} ({staged})",
+            path,
+            staged = if *staged { tr("staged changes") } else { tr("unstaged changes") }
+        )
+        .into(),
+        // commit 的 hash 在上面的標籤裡，標題不重複；commit 讀好後標題換成訊息的第一行
+        Source::Commit { .. } => SharedString::from("commit"),
+        Source::CommitFile { path, .. } => SharedString::from(path.as_str()),
+        // 讀好後換成工作的說明或名稱
+        Source::Task { .. } | Source::Log { .. } => SharedString::new(),
+        Source::Thread(thread) => {
+            let place = thread.comment.place();
+            if place.is_empty() { tr("Comment").into() } else { place.into() }
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub enum Source {
@@ -48,13 +96,19 @@ pub enum Source {
     },
     /// MR 上的一串留言
     Thread(Thread),
+    /// 一個 CI 工作的 log
+    Log {
+        repository: PathBuf,
+        forge: Forge,
+        job: u64,
+    },
 }
 
 impl Source {
     pub const fn version(&self) -> Option<&Version> {
         match self {
             Self::Commit { version, .. } | Self::CommitFile { version, .. } => version.as_ref(),
-            Self::File(_) | Self::Diff { .. } | Self::Task { .. } | Self::Thread(_) => None,
+            Self::File(_) | Self::Diff { .. } | Self::Task { .. } | Self::Thread(_) | Self::Log { .. } => None,
         }
     }
 }
@@ -81,6 +135,7 @@ pub(super) struct Loaded {
     pub hunks: Vec<Vec<u8>>,
     /// 兩端比較的合成 commit：幾個檔案、增加與刪除幾行
     pub compared: Option<(usize, u32, u32)>,
+    pub log: Option<log::Shown>,
 }
 
 pub(super) fn read(
@@ -93,6 +148,10 @@ pub(super) fn read(
     if let Source::Task { session, id } = source {
         let (lines, shown) = task::read_task(context, session, id)?;
         return Ok(Loaded { lines, task: Some(shown), ..Loaded::default() });
+    }
+    if let Source::Log { repository, forge, job } = source {
+        let (lines, shown) = log::read_log(repository, *forge, *job)?;
+        return Ok(Loaded { lines, log: Some(shown), ..Loaded::default() });
     }
     let picture =
         if let Source::File(file) = source { picture::read(file, &picture::scratch(&context.local))? } else { None };
@@ -125,7 +184,7 @@ pub(super) fn read(
     let path = match source {
         Source::File(file) => file.to_string_lossy().into_owned(),
         Source::Diff { path, .. } | Source::CommitFile { path, .. } => path.clone(),
-        Source::Commit { .. } | Source::Task { .. } | Source::Thread(_) => String::new(),
+        Source::Commit { .. } | Source::Task { .. } | Source::Thread(_) | Source::Log { .. } => String::new(),
     };
     let colors = languages.lines(&lines, &path);
     let preview = match source {
@@ -138,9 +197,10 @@ pub(super) fn read(
         | Source::Commit { .. }
         | Source::CommitFile { .. }
         | Source::Task { .. }
-        | Source::Thread(_) => None,
+        | Source::Thread(_)
+        | Source::Log { .. } => None,
     };
-    Ok(Loaded { lines, colors, info, picture, task: None, preview, table, stamp, problem, hunks, compared })
+    Ok(Loaded { lines, colors, info, picture, task: None, preview, table, stamp, problem, hunks, compared, log: None })
 }
 
 /// 打開的是「兩端比較」的合成 commit（由寫它的那一方記在訊息裡）時，它改了多少
@@ -179,7 +239,7 @@ fn content(source: &Source, target: Option<&Target>) -> Outcome<Content> {
             Ok((inspect::commit_patch(target, hash)?, Some(inspect::commit_info(target, hash)?), Vec::new()))
         }
         // 另外讀（`read`），或內容已經在手上
-        Source::Task { .. } | Source::Thread(_) => Ok((Vec::new(), None, Vec::new())),
+        Source::Task { .. } | Source::Thread(_) | Source::Log { .. } => Ok((Vec::new(), None, Vec::new())),
         Source::CommitFile { hash, path, .. } => {
             let target = target.ok_or_else(|| Problem::Refused(tr("No folder selected").to_owned()))?;
             Ok((inspect::show_file(target, hash, path)?, Some(inspect::commit_info(target, hash)?), Vec::new()))

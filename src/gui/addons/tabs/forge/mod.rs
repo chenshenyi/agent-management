@@ -44,8 +44,8 @@ struct Slot<T> {
 
 impl<T> Slot<T> {
     /// 要不要（再）查：沒查過、放太久，或使用者要重查
-    fn wants(&self, force: bool) -> bool {
-        !self.loading && (force || self.at.is_none_or(|at| at.elapsed() >= FRESH))
+    fn wants(&self, age: Duration, force: bool) -> bool {
+        !self.loading && (force || self.at.is_none_or(|at| at.elapsed() >= age))
     }
 }
 
@@ -72,9 +72,20 @@ impl<T: Clone + Send + 'static> Lookup<T> {
 
     /// 該查的丟到背景查；`force` 是不管新不新鮮
     fn refresh(&self, key: &Key, force: bool, look: impl FnOnce() -> Result<T, String> + Send + 'static) {
+        self.refresh_within(key, FRESH, force, look);
+    }
+
+    /// 同 [`Self::refresh`]，多舊算舊由呼叫的決定
+    fn refresh_within(
+        &self,
+        key: &Key,
+        age: Duration,
+        force: bool,
+        look: impl FnOnce() -> Result<T, String> + Send + 'static,
+    ) {
         let mut slots = self.lock();
         let slot = slots.entry(key.clone()).or_insert(Slot { loading: false, at: None, found: None });
-        if !slot.wants(force) {
+        if !slot.wants(age, force) {
             return;
         }
         slot.loading = true;
@@ -200,11 +211,11 @@ mod tests {
     #[test]
     fn asks_again_when_old_or_told_to() {
         let slot = |age: Duration| Slot { loading: false, at: Instant::now().checked_sub(age), found: Some(Ok(1)) };
-        assert!(Slot::<u8> { loading: false, at: None, found: None }.wants(false));
-        assert!(!slot(Duration::ZERO).wants(false));
-        assert!(slot(Duration::ZERO).wants(true));
-        assert!(slot(FRESH).wants(false));
-        assert!(!Slot { loading: true, ..slot(FRESH) }.wants(true), "one question at a time");
+        assert!(Slot::<u8> { loading: false, at: None, found: None }.wants(FRESH, false));
+        assert!(!slot(Duration::ZERO).wants(FRESH, false));
+        assert!(slot(Duration::ZERO).wants(FRESH, true));
+        assert!(slot(FRESH).wants(FRESH, false));
+        assert!(!Slot { loading: true, ..slot(FRESH) }.wants(FRESH, true), "one question at a time");
     }
 
     #[test]

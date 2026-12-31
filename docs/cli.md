@@ -21,7 +21,11 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | MR 分頁的「開 MR」（AI 寫標題與內文，放進核可，不送出） | `mr draft [--dir]` | `{id, kind, branch, base, title, body}` |
 | 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]`、`mr latest [--dir]` | `{branch, mr: {number, state, url}｜null}` |
 | 右側欄「Issue」分頁：開啟中的 issue。主機名稱看不出是哪一家時（自架）在分頁上選，命令用 `--site` | `issue list [--dir] [--site github｜gitlab]` | `[{reference, title, url, note, tone}]` |
-| 右側欄「Pipeline」分頁：最近的 pipeline（GitHub 是 workflow run） | `pipeline list [--dir] [--site …]` | 同上 |
+| 右側欄「Pipeline」分頁：目前分支的與最近的 pipeline（GitHub 是 workflow run） | `pipeline list [--dir] [--site …]` | `{branch, current, others}`，每一筆 `{id, reference, name, title, branch, commit, url, status, state, created, seconds}`；`status` 是 `passed`、`failed`、`cancelled`、`skipped`、`manual`、`running`、`waiting`、`unknown` |
+| Pipeline 分頁展開一筆的工作 | `pipeline jobs <id> [--dir] [--site …]` | `{jobs: [{id, name, stage, url, status, state, allow_failure, seconds}], partial}` |
+| Pipeline 分頁點工作看 log（太長的只有結尾） | `pipeline log <工作 id> [--dir] [--site …]` | `{lines, omitted, error}`；`error` 是第一個錯誤在第幾行（從 1 起）｜null |
+| Pipeline 分頁失敗工作的「把 log 交給 agent」 | `pipeline send <工作 id> [--session <代號>] [--dir] [--site …]` | `{message}` |
+| Pipeline 分頁的重跑、只重跑失敗的、重跑工作、取消、啟動 manual 工作（視窗按確認就送出；命令列只放進核可，使用者核可才送） | `pipeline rerun <id> [--failed]`、`pipeline rerun-job <工作 id>`、`pipeline cancel <id>`、`pipeline play <工作 id>`（都可加 `[--dir] [--site …]`） | `{id, kind, target, title}`；`id` 是卡片的代號 |
 | 右側欄「里程碑」分頁：開啟中的里程碑，`note` 是到期日 | `milestone list [--dir] [--site …]` | 同上 |
 | 右側欄「標籤」分頁 | `tag list [--dir]` | `[{name, commit, at, subject}]` |
 | 側欄卡片的 ↑↓（跟上游差幾個 commit；卡片上的由市集的 `tracking` extension 顯示） | `git tracking [--dir]` | `{branch, ahead, behind}`（沒有上游是 null） |

@@ -7,6 +7,7 @@ import { ActionButton, ButtonStyle, Icon, IconButton, Spinner } from "../../cont
 import { Check } from "../../controls/check.slint";
 import { TextArea } from "../../controls/field.slint";
 import { Card } from "../../controls/card.slint";
+import { Icons } from "../../controls/popup/entry.slint";
 
 export component EntryCard inherits Rectangle {
     in property <ExternalRow> entry;
@@ -206,6 +207,14 @@ export component EntryCard inherits Rectangle {
                     if root.entry.spin: VerticalLayout {
                         alignment: start;
                         Spinner { tint: Theme.tone(root.entry.tone); }
+                    }
+                    if !root.entry.spin && (root.entry.icon == "check" || root.entry.icon == "close" || root.entry.icon == "stop" || root.entry.icon == "minus" || root.entry.icon == "play"): VerticalLayout {
+                        alignment: center;
+                        Icon {
+                            icon: Icons.of(root.entry.icon);
+                            tint: Theme.tone(root.entry.tone);
+                            size: 12px;
+                        }
                     }
                     Text {
                         text: root.entry.status;

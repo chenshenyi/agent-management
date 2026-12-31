@@ -112,6 +112,16 @@ pub static SERVICES: [Service; 8] = [
                 ],
             ),
             group(
+                "run",
+                "Pipeline",
+                &[
+                    kind("run-rerun", msg("Rerun pipeline"), &[Need::Target]),
+                    kind("run-rerun-failed", msg("Rerun failed jobs"), &[Need::Target]),
+                    kind("job-rerun", msg("Rerun job"), &[Need::Target]),
+                    kind("run-cancel", msg("Cancel pipeline"), &[Need::Target]),
+                ],
+            ),
+            group(
                 "release",
                 "Release",
                 &[grave("release", msg("Publish release"), &[Need::Title, Need::Tag, Need::Body])],
@@ -142,6 +152,17 @@ pub static SERVICES: [Service; 8] = [
                     kind("issue", msg("Open issue"), &[Need::Title, Need::Body]),
                     kind("issue-comment", msg("Issue comment"), &[Need::Target, Need::Body]),
                     kind("issue-close", msg("Close issue"), &[Need::Target]),
+                ],
+            ),
+            group(
+                "run",
+                "Pipeline",
+                &[
+                    kind("run-retry", msg("Rerun failed jobs"), &[Need::Target]),
+                    kind("job-retry", msg("Rerun job"), &[Need::Target]),
+                    // 手動的工作常常是部署
+                    grave("job-play", msg("Start manual job"), &[Need::Target]),
+                    kind("run-cancel", msg("Cancel pipeline"), &[Need::Target]),
                 ],
             ),
         ],
@@ -203,6 +224,11 @@ pub static SERVICES: [Service; 8] = [
 /// `github:pr` 這樣的全名
 pub fn find(name: &str) -> Option<(&'static Service, &'static Kind)> {
     place(name).map(|(service, _, kind)| (service, kind))
+}
+
+/// 是不是動 pipeline 的（重跑、取消、啟動）：代號是 pipeline 或工作的，送法也不同
+pub fn is_pipeline(name: &str) -> bool {
+    place(name).is_some_and(|(_, group, _)| group.id == "run")
 }
 
 /// 送到哪一家；不是送到 GitHub 或 GitLab 的是 `None`
