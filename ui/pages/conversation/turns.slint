@@ -1,13 +1,12 @@
 // 對話分頁：分頁列、往回翻的彈窗與這一頁送出的訊息；回覆在 session.slint 的卡片裡
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
-import { ActionButton, ButtonStyle, IconButton } from "../../controls/button.slint";
+import { ActionButton, ButtonStyle, Icon, IconButton } from "../../controls/button.slint";
 import { Card } from "../../controls/card.slint";
 import { PopupCard } from "../../controls/popup/popup-card.slint";
 import { Body, Caption } from "../../controls/field.slint";
 import { Features } from "../features.slint";
 import { Markdown, Reply } from "markdown.slint";
-import { SectionHeader } from "../list/section.slint";
 
 export struct TurnEntry {
     // 第幾問（從 1 起）
@@ -70,18 +69,53 @@ component TurnRow inherits Rectangle {
     }
 }
 
-export component Pager inherits Rectangle {
-    height: header.height;
-    header := SectionHeader {
-        width: parent.width;
-        title: Conversation.loading ? @tr("Loading earlier questions…") : @tr("Question");
-        tally: Conversation.loading ? "" : @tr("{} / {}", Conversation.current + 1, Conversation.entries.length);
-        open: false;
-        toggled => {
-            if !Conversation.loading {
-                popup.show();
-            }
+// 第幾問／共幾問：有底色，看得出來可以按；按了從清單挑
+component TurnButton inherits Rectangle {
+    callback clicked();
+    private property <bool> ready: !Conversation.loading;
+    accessible-role: button;
+    accessible-label: root.ready ? @tr("Question {} of {}", Conversation.current + 1, Conversation.entries.length) : label.text;
+    accessible-enabled: root.ready;
+    accessible-action-default => { if root.ready { root.clicked(); } }
+    height: Theme.control-compact;
+    border-radius: Theme.radius-small;
+    background: !root.ready ? transparent : touch.has-hover ? Theme.button-hover : Theme.button;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 6px;
+        label := Text {
+            text: root.ready ? @tr("{} / {}", Conversation.current + 1, Conversation.entries.length) : @tr("Loading earlier questions…");
+            color: root.ready ? Theme.button-text : Theme.secondary;
+            font-size: Theme.font-small;
+            font-weight: 500;
+            vertical-alignment: center;
         }
+        if root.ready: Icon {
+            icon: @image-url("../../icons/chevron-down.svg");
+            tint: Theme.secondary;
+            size: 11px;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.ready;
+        mouse-cursor: root.ready ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Pager inherits Rectangle {
+    height: 30px;
+    HorizontalLayout {
+        padding-right: 8px;
+        spacing: 8px;
+        TurnButton {
+            y: (parent.height - self.height) / 2;
+            clicked => { popup.show(); }
+        }
+        // 把右邊的按鈕推到最右
+        Rectangle { horizontal-stretch: 1; }
         IconButton {
             icon: @image-url("../../icons/arrow-left.svg");
             label: @tr("Previous question");

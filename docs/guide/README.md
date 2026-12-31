@@ -5,7 +5,7 @@
 | 畫面區域 | 有什麼 | 看哪一頁 |
 |---|---|---|
 | 螢幕頂端的選單列 | App、File、Edit、View、Session、Window、Help | [下面](#選單列) |
-| 標題列 | 收合左右側欄；左邊寫現在看的是什麼（session 的標題與所在的 repo、資料夾與分支、網頁、終端機）；右邊是依它出現的動作：新增網頁、session、[終端機](open/terminal.md)（單純的 shell，不是 session）、worktree；選到 session 時是停止（執行中才有）、在終端機查看，「⋯」裡有重新命名、不通知、分支、存成 Markdown 與移除。窄時按鈕只留圖示 | [workspaces](workspaces.md)、[sessions](sessions.md) |
+| 標題列 | 收合左右側欄；左邊寫現在看的是什麼（session 的標題、資料夾與分支、網頁、終端機）；右邊是依它出現的動作：新增網頁、session、[終端機](open/terminal.md)（單純的 shell，不是 session）、worktree；看 session 時沒有新增網頁，是停止（執行中才有）與「⋯」：在終端機查看、重新命名、不通知、分支、存成 Markdown 與移除。窄時按鈕只留圖示 | [workspaces](workspaces.md)、[sessions](sessions.md) |
 | 左側欄 | Workspaces：匯入的資料夾、repo、worktree、session，以及開著的網頁與終端機；搜尋框旁邊是篩選與跳轉、搜尋的放大鏡；左下角是「設定」、「Extensions」與「快捷鍵」 | [workspaces](workspaces.md)、[用 jj 的 repo](workspaces.md#用-jjjujutsu管理的-repo) |
 | 左側欄上方的「待處理」 | 所有資料夾裡等你處理的事，與系統通知 | [attention](attention.md) |
 | 中間區 | 資料夾、repo、worktree 頁（在跑的、worktree、等你處理的、歷史 session）；session 頁的一問一答、背景任務、context 用量、目標、旁問與輸入框 | [sessions](sessions.md) |

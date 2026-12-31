@@ -15,7 +15,9 @@ use super::super::flow_tests::{Stage, git};
 use super::super::inspector;
 use super::find::{center, click, labelled};
 use super::{HIT, window};
-use crate::gui::ui::{AppWindow, Conversation, Detail, Hunks, Inspector, Place, Terminal, TitleHint, ViewRow, Web};
+use crate::gui::ui::{
+    AppWindow, Conversation, Detail, Features, Hunks, Inspector, Place, Terminal, TitleHint, TurnEntry, ViewRow, Web,
+};
 
 fn settle() {
     mock_elapsed_time(Duration::from_millis(50));
@@ -49,7 +51,7 @@ fn title_bar_buttons_stay_whole_in_a_narrow_middle_column() {
         .filter(|one| one.absolute_position().x < right)
         .collect();
     let labels: Vec<String> = shown.iter().filter_map(ElementHandle::accessible_label).map(Into::into).collect();
-    for wanted in ["New session", "Stop", "Stop and view in terminal", "More"] {
+    for wanted in ["New session", "Stop", "More"] {
         assert!(labels.iter().any(|label| label == wanted), "{wanted}: {labels:?}");
     }
     for button in shown {
@@ -59,6 +61,44 @@ fn title_bar_buttons_stay_whole_in_a_narrow_middle_column() {
     let written: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(&window, &title).collect();
     let name = written.iter().find(|one| one.absolute_position().y < 40.0).unwrap();
     assert!(name.size().width >= 100.0, "{:?}", name.size());
+}
+
+/// session 的標題列只留自己的動作：不能開新網頁，也不寫它在哪個資料夾
+#[test]
+fn a_session_title_bar_keeps_to_the_session() {
+    let window = window();
+    window.global::<Features<'_>>().set_webview(true);
+    let shown = |label: &str| {
+        settle();
+        ElementHandle::find_by_accessible_label(&window, label).any(|one| one.absolute_position().y < 40.0)
+    };
+    window.set_place(Place { kind: "worktree".into(), name: "shop".into(), branch: "login".into(), ..Place::default() });
+    assert!(shown("New web page") && shown("login"));
+    window.set_place(Place::default());
+    window.set_selected("session:a".into());
+    window.set_detail(Detail { id: "a".into(), title: "t".into(), place: "shop / login".into(), ..Detail::default() });
+    assert!(shown("t") && shown("More"));
+    assert!(!shown("New web page") && !shown("View in terminal") && !shown("shop / login"));
+}
+
+/// 第幾問是一顆按鈕，按了從清單挑；前面的還在讀時不能按
+#[test]
+fn the_question_number_opens_the_list_of_questions() {
+    let window = window();
+    window.set_selected("session:a".into());
+    window.set_detail(Detail { id: "a".into(), ..Detail::default() });
+    let conversation = window.global::<Conversation<'_>>();
+    let turn = |number: i32| TurnEntry { number, text: format!("ask {number}").into(), ..TurnEntry::default() };
+    conversation.set_entries(ModelRc::new(VecModel::from(vec![turn(2), turn(1)])));
+    conversation.set_current(1);
+    settle();
+    assert_eq!(labelled(&window, "ask 1").len(), 0);
+    click(&window, center(&labelled(&window, "Question 2 of 2")[0]));
+    settle();
+    assert_eq!(labelled(&window, "ask 1").len(), 1);
+    conversation.set_loading(true);
+    settle();
+    assert_eq!(labelled(&window, "Question 2 of 2").len(), 0);
 }
 
 #[test]

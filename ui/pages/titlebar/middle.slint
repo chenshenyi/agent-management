@@ -39,7 +39,8 @@ export component MiddleCell inherits Rectangle {
     callback session-stop();
     callback session-action(string);
 
-    private property <bool> has-web: Features.webview && !root.settings-mode;
+    // 看 session 時不放：這一列留給 session 自己的動作
+    private property <bool> has-web: Features.webview && !root.settings-mode && root.kind != "session";
     private property <bool> has-new: !root.settings-mode && root.place-kind != "";
     private property <bool> has-tree: root.has-new && (root.place-kind == "repository" || root.place-kind == "worktree");
     private property <bool> has-agent: !root.settings-mode && root.has-session;
@@ -52,7 +53,6 @@ export component MiddleCell inherits Rectangle {
     terminal-words := Measure { text: @tr("New terminal"); }
     tree-words := Measure { text: root.tree-text; }
     stop-words := Measure { text: @tr("Stop"); }
-    open-words := Measure { text: root.open-text; }
 
     // 圖示按鈕右側留給收合中的右側欄開關
     private property <length> end: Inspector.right-open || root.settings-mode ? 10px : 44px;
@@ -60,13 +60,13 @@ export component MiddleCell inherits Rectangle {
     private property <length> title-room: 140px;
     private property <length> gap: 6px;
     private property <int> count: (root.has-web ? 1 : 0) + (root.has-new ? 2 : 0) + (root.has-tree ? 1 : 0)
-        + (root.has-stop ? 1 : 0) + (root.has-agent ? 2 : 0);
+        + (root.has-stop ? 1 : 0) + (root.has-agent ? 1 : 0);
     // 帶字的按鈕：左右內距、圖示與間距共 37px
     private property <length> full: (root.has-web ? web-words.preferred-width + 37px : 0px)
         + (root.has-new ? session-words.preferred-width + terminal-words.preferred-width + 74px : 0px)
         + (root.has-tree ? tree-words.preferred-width + 37px : 0px)
         + (root.has-stop ? stop-words.preferred-width + 37px : 0px)
-        + (root.has-agent ? open-words.preferred-width + 37px + Theme.control-compact : 0px)
+        + (root.has-agent ? Theme.control-compact : 0px)
         + max(0, root.count - 1) * root.gap;
     private property <length> icons: root.count * Theme.control-compact + max(0, root.count - 1) * root.gap;
     private property <length> room: root.width - root.end - root.title-room - 20px;
@@ -175,14 +175,6 @@ export component MiddleCell inherits Rectangle {
             y: (parent.height - self.height) / 2;
             clicked => { root.session-stop(); }
         }
-        if root.has-agent: NavButton {
-            icon: @image-url("../../icons/terminal.svg");
-            text: root.open-text;
-            icon-only: root.level > 0;
-            enabled: !root.session-in-terminal;
-            y: (parent.height - self.height) / 2;
-            clicked => { root.session-open(); }
-        }
         if root.has-agent: Rectangle {
             width: Theme.control-compact;
             height: Theme.control-compact;
@@ -192,11 +184,17 @@ export component MiddleCell inherits Rectangle {
                 label: @tr("More");
                 clicked => { more.open-under(self.absolute-position.x, self.absolute-position.y, self.width, self.height); }
             }
-            // 跟側欄 session 的右鍵選單同一組；執行中、在終端機裡時不能移除
+            // 「在終端機查看」加上側欄 session 的右鍵選單那一組；執行中、在終端機裡時不能移除
             more := PopupMenu {
-                entries: SessionMenu.of(root.session-quiet, !root.session-running && !root.session-in-terminal,
-                    Features.attention, Features.branch, Features.export);
-                chosen(id) => { root.session-action(id); }
+                entries: SessionMenu.of(root.open-text, !root.session-in-terminal, root.session-quiet,
+                    !root.session-running && !root.session-in-terminal, Features.attention, Features.branch, Features.export);
+                chosen(id) => {
+                    if id == "view-terminal" {
+                        root.session-open();
+                    } else {
+                        root.session-action(id);
+                    }
+                }
             }
         }
     }

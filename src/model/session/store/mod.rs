@@ -242,7 +242,7 @@ impl Store {
             return String::new();
         }
         trf!(
-            "Nobody can confirm things while it runs in the background, so these actions were denied:\n- {denied}\nPress “View in terminal” to take over and confirm them there.",
+            "Nobody can confirm things while it runs in the background, so these actions were denied:\n- {denied}\nChoose “View in terminal” in the “⋯” menu at the top to take over and confirm them there.",
             denied = denied.join("\n- ")
         )
     }

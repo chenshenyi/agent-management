@@ -4,10 +4,12 @@ import { Features } from "features.slint";
 import { ReferDrag } from "../controls/refer/drag.slint";
 import { MenuEntry } from "../controls/popup/menu.slint";
 
-// session 的右鍵選單，標題列的「⋯」用同一組
+// session 的右鍵選單；標題列的「⋯」用同一組，最前面多一項「在終端機查看」（`open` 是它的字，空的沒有）
 export global SessionMenu {
-    public pure function of(quiet: bool, removable: bool, attention: bool, branch: bool, export: bool) -> [MenuEntry] {
+    public pure function of(open: string, openable: bool, quiet: bool, removable: bool, attention: bool, branch: bool, export: bool) -> [MenuEntry] {
         return [
+            { id: "view-terminal", title: open, hidden: open == "", disabled: !openable },
+            { separator: true },
             { id: "rename", title: @tr("Rename…") },
             { id: quiet ? "unmute" : "mute", title: @tr("Mute notifications"), checkable: true, checked: quiet, hidden: !attention },
             { id: "branch", title: @tr("Branch the conversation…"), hidden: !branch },
@@ -20,7 +22,7 @@ export global SessionMenu {
 
 export global AgentMenu {
     public pure function of(agent: AgentRow) -> [MenuEntry] {
-        return agent.kind == RowKind.session ? SessionMenu.of(agent.quiet, true, Features.attention, Features.branch, Features.export)
+        return agent.kind == RowKind.session ? SessionMenu.of("", true, agent.quiet, true, Features.attention, Features.branch, Features.export)
             : agent.kind == RowKind.page ? [
                 { id: "browser", title: @tr("Open in browser") },
                 { id: "copy-address", title: @tr("Copy address") },
