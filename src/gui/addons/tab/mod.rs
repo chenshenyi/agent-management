@@ -415,6 +415,11 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         None,
         Some(format!("split:{percent}"))
     ));
+    on!(gui, page, on_external_splits_done, |target, _shown, top, middle| refresh(
+        &target,
+        None,
+        Some(format!("split:{top},{middle}"))
+    ));
     on!(gui, page, on_external_drop, |target, shown, from, index| {
         // 落在哪一列：超出清單就是根目錄
         let row =

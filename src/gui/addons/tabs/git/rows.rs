@@ -1,10 +1,10 @@
-//! Git 分頁的列：改動三區、分支、收起來的改動與歷史。
+//! Git 分頁的列：改動三區、分支與收起來的改動。
 
 use std::iter;
 use std::path::Path;
 
+use super::Git;
 use super::manage::{BRANCH, STASH};
-use super::{Git, history};
 use crate::actions::inspect::Target;
 use crate::gui::addons::tabs::status_tone;
 use am_core::locale::tr;
@@ -95,15 +95,14 @@ pub(super) fn header(id: &str, text: &str, open: bool) -> TabRow {
     TabRow { id: format!("h:{id}"), text: text.to_owned(), expanded: Some(open), strong: true, ..TabRow::default() }
 }
 
-/// 下面那一串：分支與收起來的改動平常收著，收著時不讀
-pub(super) fn lower(git: &Git, target: &Target) -> Result<Vec<TabRow>, String> {
+/// 中間那一串的分支與收起來的改動：平常收著，收著時不讀
+pub(super) fn refs(git: &Git, target: &Target) -> Result<Vec<TabRow>, String> {
     let text = |problem: Problem| problem.to_string();
     let top = target.repository().map_err(text)?;
     let mut rows = branch_rows(git, top).map_err(text)?;
     if stash::any(top) {
         rows.extend(stash_rows(git, top).map_err(text)?);
     }
-    rows.extend(history::rows(git, target));
     Ok(rows)
 }
 

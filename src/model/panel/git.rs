@@ -14,11 +14,20 @@ pub enum HistoryScope {
     All,
 }
 
+/// Git 分頁裡可以直接調高度的區；歷史區是剩下的
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum SplitSection {
+    #[default]
+    Changes,
+    Branches,
+}
+
 /// Git 分頁的區塊
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
 #[serde(rename_all = "snake_case")]
 pub enum GitSection {
-    #[value(help = tr("The whole upper half"))]
+    #[value(help = tr("The whole changes area"))]
     Changes,
     History,
     #[value(help = tr("The three groups in the list of changes"))]

@@ -142,15 +142,39 @@ pub fn fill(page: &Inspector<'_>, found: &mut Response) {
     sync(&page.get_external_menu(), menu.collect(), PartialEq::eq, |new| page.set_external_menu(new));
     let commands = mem::take(&mut found.commands).into_iter().map(|one| action(one, false));
     sync(&page.get_external_commands(), commands.collect(), PartialEq::eq, |new| page.set_external_commands(new));
-    let shown: BTreeSet<String> = found.rows.iter().chain(&found.lower).flat_map(|one| &one.images).cloned().collect();
+    let every = found.rows.iter().chain(&found.lower).chain(&found.bottom);
+    let shown: BTreeSet<String> = every.flat_map(|one| &one.images).cloned().collect();
+    let three = !found.bottom.is_empty();
+    page.set_external_rows_titles(titles(&found.rows));
+    page.set_external_lower_titles(titles(&found.lower));
+    page.set_external_bottom_titles(titles(&found.bottom));
     let upper = rows_of(mem::take(&mut found.rows));
     sync(&page.get_external_rows(), upper, same_row, |new| page.set_external_rows(new));
     let lower = rows_of(mem::take(&mut found.lower));
     sync(&page.get_external_lower(), lower, same_row, |new| page.set_external_lower(new));
+    let bottom = rows_of(mem::take(&mut found.bottom));
+    sync(&page.get_external_bottom(), bottom, same_row, |new| page.set_external_bottom(new));
     PICTURES.with_borrow_mut(|read| read.retain(|thumbnail, _| shown.contains(thumbnail)));
-    if found.split > 0 {
+    if three {
+        // 沒給（0）的照畫面上的，使用者拖過的才不會在下次重讀時跳回去
+        let given = |value: u8, drawn: i32| if value > 0 { value } else { u8::try_from(drawn).unwrap_or_default() };
+        let top = given(found.split, page.get_external_split()).clamp(PANE_LEAST, 100 - 2 * PANE_LEAST);
+        let middle = given(found.lower_split, page.get_external_lower_split());
+        let middle = middle.clamp(PANE_LEAST, 100 - PANE_LEAST - top);
+        page.set_external_split(i32::from(top));
+        page.set_external_lower_split(i32::from(middle));
+    } else if found.split > 0 {
         page.set_external_split(i32::from(found.split.clamp(20, 80)));
     }
+}
+
+/// 三串列時每一串最少佔的百分比（跟 `external.slint` 拖線的下限一樣）
+pub const PANE_LEAST: u8 = 15;
+
+/// 整串只有收合著的區段標題時是幾個（畫面只給它標題的高度），不是就是 0
+fn titles(rows: &[am_plugin::TabRow]) -> i32 {
+    let title = |one: &am_plugin::TabRow| one.strong && one.depth == 0 && one.expanded == Some(false) && !one.card;
+    if rows.iter().all(title) { i32::try_from(rows.len()).unwrap_or_default() } else { 0 }
 }
 
 thread_local! {

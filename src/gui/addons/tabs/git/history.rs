@@ -198,7 +198,7 @@ mod tests {
     use crate::actions::Context;
 
     fn row<'found>(found: &'found Response, subject: &str) -> &'found TabRow {
-        found.lower.iter().find(|one| one.text == subject).unwrap()
+        found.bottom.iter().find(|one| one.text == subject).unwrap()
     }
 
     fn labels(row: &TabRow) -> Vec<(&str, &str)> {
@@ -221,7 +221,7 @@ mod tests {
         let mut plugin = Git::new(Context::at(root.path()));
         // 還沒有任何 commit 時是空的歷史，不是錯誤
         let empty = ask(&mut plugin, &directory, Some("history:all"), None, None);
-        assert_eq!((empty.message.as_str(), empty.lower.last().unwrap().id.as_str()), ("", "h:history"));
+        assert_eq!((empty.message.as_str(), empty.bottom.last().unwrap().id.as_str()), ("", "h:history"));
         ask(&mut plugin, &directory, Some("history:current"), None, None);
 
         commit(&directory, "start");
@@ -234,12 +234,12 @@ mod tests {
         git(&base.join("loose"), &["update-ref", "refs/agent-management/x/1", "HEAD"]);
 
         let current = ask(&mut plugin, &directory, None, None, None);
-        assert!(current.lower.iter().all(|one| one.text != "aside" && one.graph.is_none()));
-        assert!(!current.lower.iter().find(|one| one.id == "h:history").unwrap().buttons[0].checked);
+        assert!(current.bottom.iter().all(|one| one.text != "aside" && one.graph.is_none()));
+        assert!(!current.bottom.iter().find(|one| one.id == "h:history").unwrap().buttons[0].checked);
 
         ask(&mut plugin, &directory, Some("close:history"), None, None);
         let all = ask(&mut plugin, &directory, Some("history:all"), Some("h:history"), None);
-        assert!(all.lower.iter().find(|one| one.id == "h:history").unwrap().buttons[0].checked);
+        assert!(all.bottom.iter().find(|one| one.id == "h:history").unwrap().buttons[0].checked);
         assert_eq!(labels(row(&all, "ahead")), [("main · repo", "here")]);
         assert_eq!(labels(row(&all, "aside")), [("side", "worktree")]);
         assert_eq!(labels(row(&all, "adrift")), [("loose (detached)", "worktree")]);
@@ -251,7 +251,7 @@ mod tests {
         let aside = row(&all, "aside").id.clone();
         let opened = ask(&mut plugin, &directory, None, Some(&aside), None);
         assert_eq!(opened.show.map(|one| one.commit), Some(aside.trim_start_matches("c:").to_owned()));
-        let file = opened.lower.iter().find(|one| one.id.starts_with("cf:")).unwrap();
+        let file = opened.bottom.iter().find(|one| one.id.starts_with("cf:")).unwrap();
         let graph = file.graph.as_ref().unwrap();
         assert!(graph.node.is_none() && !graph.lines.is_empty());
         // 看法記下來
