@@ -123,7 +123,10 @@ fn forge_owners(action: &Hosted) -> Vec<&'static str> {
     };
     match action {
         Hosted::Mr(_) => vec!["mr"],
+        // 改網站的提出核可卡片
+        Hosted::Issue(action) if action.proposes() => vec!["issue", "approval"],
         Hosted::Issue(_) => vec!["issue"],
+        Hosted::Milestone(action) if action.proposes() => vec!["milestone", "approval"],
         Hosted::Milestone(_) => vec!["milestone"],
         Hosted::Pipeline(_) => vec!["pipeline"],
         Hosted::Tag(_) => vec!["tag"],

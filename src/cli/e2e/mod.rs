@@ -33,6 +33,8 @@ mod table;
 #[cfg(test)]
 mod terminal;
 #[cfg(test)]
+mod tracker;
+#[cfg(test)]
 mod waiting;
 #[cfg(test)]
 mod web;

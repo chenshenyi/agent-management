@@ -105,6 +105,15 @@ pub struct Given {
     /// Label of your own on the card (repeatable, at most 5 of 30 characters each)
     #[arg(long)]
     tag: Vec<String>,
+    /// Label of the new issue on the website (repeatable)
+    #[arg(long)]
+    label: Vec<String>,
+    /// Name of the milestone of the new issue
+    #[arg(long, default_value = "")]
+    milestone: String,
+    /// Due date of the new milestone, as YYYY-MM-DD
+    #[arg(long, default_value = "")]
+    due: String,
     /// The current folder when omitted
     #[arg(long)]
     dir: Option<PathBuf>,
@@ -188,6 +197,9 @@ pub(super) fn add(context: &Context, given: Given) -> Outcome<Item> {
         run_name: given.run_name.unwrap_or_default(),
         run_timeout: given.run_timeout.map(|one| one.as_secs()),
         tags: given.tag,
+        labels: given.label,
+        milestone: given.milestone,
+        due: given.due,
         ..Content::default()
     };
     let session = env::var(SESSION_ENV).ok();

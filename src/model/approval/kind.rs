@@ -73,6 +73,13 @@ const fn group(id: &'static str, label: &'static str, kinds: &'static [Kind]) ->
     Group { id, label: fixed(label), kinds }
 }
 
+/// 兩家的里程碑一樣；關閉與重開的標題是那個里程碑的名稱，卡片上看得出是哪一個
+const MILESTONES: &[Kind] = &[
+    kind("milestone", msg("New milestone"), &[Need::Title]),
+    kind("milestone-close", msg("Close milestone"), &[Need::Title, Need::Target]),
+    kind("milestone-reopen", msg("Reopen milestone"), &[Need::Title, Need::Target]),
+];
+
 pub static SERVICES: [Service; 8] = [
     Service {
         id: "question",
@@ -109,8 +116,10 @@ pub static SERVICES: [Service; 8] = [
                     kind("issue", msg("Open issue"), &[Need::Title, Need::Body]),
                     kind("issue-comment", msg("Issue comment"), &[Need::Target, Need::Body]),
                     kind("issue-close", msg("Close issue"), &[Need::Target]),
+                    kind("issue-reopen", msg("Reopen issue"), &[Need::Target]),
                 ],
             ),
+            group("milestone", "Milestone", MILESTONES),
             group(
                 "release",
                 "Release",
@@ -142,8 +151,10 @@ pub static SERVICES: [Service; 8] = [
                     kind("issue", msg("Open issue"), &[Need::Title, Need::Body]),
                     kind("issue-comment", msg("Issue comment"), &[Need::Target, Need::Body]),
                     kind("issue-close", msg("Close issue"), &[Need::Target]),
+                    kind("issue-reopen", msg("Reopen issue"), &[Need::Target]),
                 ],
             ),
+            group("milestone", "Milestone", MILESTONES),
         ],
     },
     Service {

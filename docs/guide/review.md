@@ -205,7 +205,7 @@ agent 要推送時走 [核可](approvals.md)。歷史不標 tag、收起來的�
 
 ![GitHub 分頁：目前分支的 MR 與待處理的留言、要處理的 MR 與原因、其他開啟中的 MR](../images/github.png)
 
-目前分支的 MR 與它的檢查、review 狀態、合併後會關掉的 issue，加上開啟中的 MR 與 issue。點 MR 在 App 裡[看它的改動](#review-一個-mr)，按右鍵可以在網頁上開；issue 用瀏覽器打開。
+目前分支的 MR 與它的檢查、review 狀態、合併後會關掉的 issue，加上開啟中的 MR 與 issue。點 MR 在 App 裡[看它的改動](#review-一個-mr)，按右鍵可以在網頁上開。
 從 fork 的 `main` 合併到 `main` 這種來源與目標同名的 MR，不算這個分支的。
 
 **要處理的**：這個 repo 要處理的 MR 列在目前分支下面，右邊寫原因，急的在前；同一個 MR 只列一次，其他開啟中的在下面。
@@ -236,6 +236,23 @@ GitLab 的清單、看 MR、標成已讀、開 MR、送出只留言的 review、
 兩個是獨立的 extension，都支援自架。要先 `gh auth login`／`glab auth login`；側欄卡片的 MR 在沒裝、沒登入、沒有對應的 remote 或連不上時就不顯示，不會報錯。
 分頁照 repo 的 remote 顯示（有 `origin` 看它，否則第一個）：主機名稱有 `github`／`gitlab` 的只出現那一家；看不出來的自架主機兩家都出現，在設定的「Merge requests」把主機加進「GitLab 主機」（`gitlab.hosts`）就只出現 GitLab；
 沒有 remote、remote 在本機，或在 Bitbucket、Codeberg、Azure DevOps、SourceHut 的都不出現。加上或換掉 remote 後約十秒內更新。側欄卡片的 MR 用同一個判斷，只有看不到 remote 時兩個都會試。
+
+## Issue 與里程碑
+
+各是一個獨立的 extension（`issue`、`milestone`），在右側欄自己的分頁，GitHub 與 GitLab 都行。
+
+**Issue**：清單上指派給你的在前，各自照更新時間排；每一筆有號碼、標題、標籤、指派給誰、里程碑與多久前更新。上面切開啟中／已關閉、只看指派給你的，打字依標題、號碼或標籤篩選。
+點一個在中間欄看內文與留言，分頁上同時出現它的留言框與「留言」「交給 agent」「關閉」（已關閉的是「重新開啟」）；再點一次收起來。關閉時留言框裡有字就一起留下。右鍵可以用瀏覽器打開、交給 agent。
+「⋯」的「開新的 issue」要標題與內文，標籤（逗號分開）與里程碑（名稱）可不填，網站上要先有。
+「交給 agent」把跟[拖進對話的引用](sessions.md)一樣的內容送給選到的 session，沒選就新開一個；issue 是別人寫的，送出的話裡會說明只照跟程式有關的部分做。
+
+**里程碑**：列出開啟中或已關閉的里程碑、到期日（過了的標紅）與進度（關閉的／全部；GitHub 的數字連 MR 一起算）。展開看它的 issue 與 MR：issue 交給 Issue 分頁打開（那個 extension 移除時用瀏覽器），MR 用瀏覽器打開。
+「⋯」新增（標題、說明、到期日），右鍵關閉、重新開啟。
+
+**會改到網站的動作**（留言、關閉、重開、開 issue、里程碑的新增與開關）在視窗裡先跳出確認框寫出要送的內容，同意才送，紀錄留在[核可](approvals.md)分頁。命令列的同一組命令只放進核可，等你核可才送。
+
+限制：清單每一種狀態最多讀指派給你的與全部各 50 個，里程碑 30 個、每個底下 100 個，GitLab 的留言 100 則。已經開的 issue 還不能在這裡改標籤、指派與里程碑。
+只用假的 `gh`、`glab` 測過送出；GitLab 的里程碑進度用 GraphQL 讀，讀不到就不寫。
 
 ## Review 一個 MR
 

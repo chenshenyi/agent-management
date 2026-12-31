@@ -5,6 +5,7 @@ pub mod issue;
 pub mod milestone;
 pub mod mr;
 pub mod pipeline;
+mod send;
 pub mod tag;
 
 use std::collections::HashMap;

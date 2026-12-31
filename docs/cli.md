@@ -20,9 +20,14 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | MR 分頁的「交給 agent」（失敗的檢查附 log、還沒解決的留言） | `mr send checks｜comments [--only <網址>]… [--session <代號>] [--dir]` | `{message}` |
 | MR 分頁的「開 MR」（AI 寫標題與內文，放進核可，不送出） | `mr draft [--dir]` | `{id, kind, branch, base, title, body}` |
 | 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]`、`mr latest [--dir]` | `{branch, mr: {number, state, url}｜null}` |
-| 右側欄「Issue」分頁：開啟中的 issue。主機名稱看不出是哪一家時（自架）在分頁上選，命令用 `--site` | `issue list [--dir] [--site github｜gitlab]` | `[{reference, title, url, note, tone}]` |
-| 右側欄「Pipeline」分頁：最近的 pipeline（GitHub 是 workflow run） | `pipeline list [--dir] [--site …]` | 同上 |
-| 右側欄「里程碑」分頁：開啟中的里程碑，`note` 是到期日 | `milestone list [--dir] [--site …]` | 同上 |
+| 右側欄「Issue」分頁：清單（指派給你的在前）、只看指派給我、已關閉、篩選框。主機名稱看不出是哪一家時（自架）在分頁上選，命令用 `--site` | `issue list [--state open｜closed] [--mine] [--search <文字>] [--dir] [--site github｜gitlab]` | `[{reference, number, title, url, open, note, labels, assignees, milestone, author, updated, mine}]` |
+| 點一個 issue 在中間欄看內文與留言 | `issue view <號碼> [--dir] [--site …]` | 清單的一筆再加 `body`、`comments: [{author, body}]` |
+| 分頁的留言、關閉（寫了字會一起留下）、重新開啟、開新的 issue。視窗看過確認框就送出；命令只放進核可，**使用者核可才會送出** | `issue comment <號碼> --body｜--body-file`、`issue close <號碼> [--body]`、`issue reopen <號碼>`、`issue create --title --body｜--body-file [--label <標籤>]… [--milestone <名稱>]`（都收 `[--dir] [--site …]`） | `{id, kind}` |
+| 分頁的「交給 agent」：內容跟拖進對話的引用一樣；視窗給選到的 session，沒選就新開 | `issue send <號碼> [--session <代號>] [--dir] [--site …]` | `{message}` |
+| 右側欄「Pipeline」分頁：最近的 pipeline（GitHub 是 workflow run） | `pipeline list [--dir] [--site …]` | `[{reference, title, url, note, tone}]` |
+| 右側欄「里程碑」分頁：開啟中或已關閉的里程碑，到期日與進度 | `milestone list [--closed] [--dir] [--site …]` | `[{number, title, url, open, due, description, progress: [關閉的, 全部]｜null}]`（`number` 在 GitLab 是里程碑的 `id`） |
+| 展開一個里程碑看它的 issue 與 MR | `milestone view <number> [--dir] [--site …]` | `[{number, title, url, open, request}]`（`request` 是 MR） |
+| 新增、關閉、重新開啟里程碑。視窗看過確認框就送出；命令只放進核可，**使用者核可才會送出** | `milestone create --title [--body｜--body-file] [--due <YYYY-MM-DD>]`、`milestone close <number>`、`milestone reopen <number>`（都收 `[--dir] [--site …]`） | `{id, kind}` |
 | 右側欄「標籤」分頁 | `tag list [--dir]` | `[{name, commit, at, subject}]` |
 | 側欄卡片的 ↑↓（跟上游差幾個 commit；卡片上的由市集的 `tracking` extension 顯示） | `git tracking [--dir]` | `{branch, ahead, behind}`（沒有上游是 null） |
 | 側欄（搜尋框與篩選按鈕） | `tree [--filter <文字>] [--only repos｜sessions｜todo｜todo:<類型>｜status:<狀態>｜plugin:<名稱>]…`（可重複；待辦的幾項、狀態的幾項、extension 的幾項各自「任一項符合」，不同組之間「都要符合」）；`ui filter [條件…]` 換視窗裡選的篩選 | `{nodes: [{kind, label, path, parent, depth, tag, id, state, status, note}], errors}`（`status`、`note` 是 worktree 或 repo 上的狀態與備註，沒有就省略；`jj` 是用 jj 管理的 repo 旁邊寫的字，其他省略；`parent` 是側欄上一層的路徑，可以是別的 repo；網頁的 `kind` 是 `page`，有 `id`） |
@@ -89,7 +94,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 右側欄「核可」的「排入實機驗收…」 | `approval add acceptance:real-device --title <標題> --body <要試什麼> --target <怎麼打開> [--dir]`；通過是 `approval approve`，退回是 `approval reject --reason` | 同 `add` |
 | 驗收卡片上指令的按鈕（只有使用者能用） | `approval run <代號>`（排進佇列就回來，不等它） | `{message}`；跑得怎麼樣看 `approval show` 的 `command_run`：`{state, ran_seconds, output}`（沒跑過是 `null`） |
 | （agent 不必再問了：結掉自己這個 session 提的，紀錄留在已處理；別的 session 的會被拒絕） | `approval resolve <代號> --note <原因>` | 同 `add`；`state` 是 `resolved`，`note` 是原因 |
-| （agent 提出要核可的事）；分類清單 | `approval add <分類> [--title] [--body｜--body-file <檔案｜->] [--target] [--branch] [--base] [--commit] [--project] [--type] [--status] [--file --line] [--verdict] [--draft] [--squash] [--attach <圖片>]… [--option <選項>]… [--multi] [--recommend <第幾個>] [--option-detail <第幾個=說明｜@檔案>]… [--check <標題::怎麼試｜@檔案>]… [--item <題目::選項\|選項>]… [--link <文字=網址>]… [--replaces <代號>] [--run <指令> [--run-name <字>] [--run-timeout 30m]] [--tag <標籤>]… [--dir]`、`approval kinds` | `add`：同上的一筆；`kinds`：`[{id, service, group, label}]`；`list --kind` 可以給服務 `github`、組 `github/pr` 或單一分類 `github:pr` |
+| （agent 提出要核可的事）；分類清單 | `approval add <分類> [--title] [--body｜--body-file <檔案｜->] [--target] [--branch] [--base] [--commit] [--project] [--type] [--status] [--file --line] [--verdict] [--draft] [--squash] [--attach <圖片>]… [--option <選項>]… [--multi] [--recommend <第幾個>] [--option-detail <第幾個=說明｜@檔案>]… [--check <標題::怎麼試｜@檔案>]… [--item <題目::選項\|選項>]… [--link <文字=網址>]… [--replaces <代號>] [--run <指令> [--run-name <字>] [--run-timeout 30m]] [--tag <標籤>]… [--label <標籤>]… [--milestone <名稱>] [--due <YYYY-MM-DD>] [--dir]`、`approval kinds` | `add`：同上的一筆；`kinds`：`[{id, service, group, label}]`；`list --kind` 可以給服務 `github`、組 `github/pr` 或單一分類 `github:pr` |
 | 右側欄「搜尋」 | `search <字> [--dir] [--regex] [--case-sensitive] [--include] [--exclude]` | `{files: [{path, matches: [{line, before, found, after}]}], truncated}` |
 | 取代 | `search <字> --replace <換成> [--file 檔案] [--first] [--apply]`（沒帶 --apply 只預覽；帶 `--regex` 時 `<換成>` 可以用 `$1`、`$0`、`\u$1` 等，寫法同 VS Code，在 shell 裡要用單引號） | `{files: [{path, count}], skipped, total, applied}` |
 | 右側欄「Git」 | `git status [--dir]` | `{branch, changes: [{path, original, staged, unstaged}]}`；用 jj 管理的 repo 多 `jj: {bookmarks, change}`（找不到 `jj` 時兩個是 null），見 [workspaces](guide/workspaces.md#用-jjjujutsu管理的-repo) |

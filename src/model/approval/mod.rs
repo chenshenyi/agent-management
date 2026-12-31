@@ -21,7 +21,7 @@ use part::{Part, Pause};
 use reply::{Link, Reply};
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 9;
+const VERSION: u32 = 10;
 /// 處理過的最多留幾個，舊的先丟。每天幾十張提問時也留得住一個月
 const KEPT: usize = 2000;
 /// 送出最久花多久（秒）；超過還沒有結果代表送的那個行程已經不在了
@@ -202,6 +202,14 @@ pub struct Content {
     /// 提出的人自己分的標籤
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
+    /// 開 issue 時網站上的標籤與里程碑（名稱）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub milestone: String,
+    /// 新里程碑的到期日，`2026-01-31`
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub due: String,
 }
 
 impl Content {

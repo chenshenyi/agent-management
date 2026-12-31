@@ -1,24 +1,170 @@
-//! issue 的命令，跟右側欄的 issue 分頁同一份資料。
+//! issue 的命令，跟右側欄的 issue 分頁同一份資料。改網站的只提出核可卡片：agent 也能跑這些命令。
 
-use clap::Subcommand;
+use std::env;
+use std::path::PathBuf;
 
-use super::listing::{Place, list};
+use clap::{Subcommand, ValueEnum};
+use serde_json::json;
+
+use super::listing::{Place, proposed};
 use crate::actions::Context;
+use crate::actions::remote::tracker::{self, Change};
+use crate::actions::session::SESSION_ENV;
 use crate::cli::output::Output;
-use am_core::problem::Outcome;
-use am_forge::listing::Kind;
+use crate::cli::work::approval::body;
+use am_core::locale::{tr, tr_in};
+use am_core::problem::{Outcome, Problem};
+use am_forge::tracker::issue::{self, Detail, Ticket};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Which {
+    Open,
+    Closed,
+}
 
 #[derive(Debug, Subcommand)]
 pub enum Issue {
-    /// Open issues of the repo
+    /// Issues of the repo, those assigned to you first
     List {
+        #[arg(long, value_enum, default_value = "open")]
+        state: Which,
+        /// Only those assigned to you
+        #[arg(long)]
+        mine: bool,
+        /// Only those with this text in the title, number or a label
+        #[arg(long)]
+        search: Option<String>,
+        #[command(flatten)]
+        place: Place,
+    },
+    /// Title, state, description and comments of an issue
+    View {
+        number: u64,
+        #[command(flatten)]
+        place: Place,
+    },
+    /// Propose a comment on an issue; nothing is sent until the user approves it in Approvals
+    Comment {
+        number: u64,
+        /// Contents (markdown)
+        #[arg(long, default_value = "")]
+        body: String,
+        /// Read the contents from a file; `-` is stdin
+        #[arg(long, conflicts_with = "body")]
+        body_file: Option<PathBuf>,
+        #[command(flatten)]
+        place: Place,
+    },
+    /// Propose closing an issue; it is closed only after the user approves it in Approvals
+    Close {
+        number: u64,
+        /// Comment to leave when closing
+        #[arg(long, default_value = "")]
+        body: String,
+        #[command(flatten)]
+        place: Place,
+    },
+    /// Propose reopening an issue; it is reopened only after the user approves it in Approvals
+    Reopen {
+        number: u64,
+        #[command(flatten)]
+        place: Place,
+    },
+    /// Propose a new issue; it is opened only after the user approves it in Approvals
+    Create {
+        #[arg(long)]
+        title: String,
+        /// Contents (markdown)
+        #[arg(long, default_value = "")]
+        body: String,
+        /// Read the contents from a file; `-` is stdin
+        #[arg(long, conflicts_with = "body")]
+        body_file: Option<PathBuf>,
+        /// Label on the website (repeatable)
+        #[arg(long)]
+        label: Vec<String>,
+        /// Name of the milestone
+        #[arg(long, default_value = "")]
+        milestone: String,
+        #[command(flatten)]
+        place: Place,
+    },
+    /// Hand an issue to an agent: its content goes to a session
+    Send {
+        number: u64,
+        /// The session to send it to; a new one when omitted
+        #[arg(long)]
+        session: Option<String>,
         #[command(flatten)]
         place: Place,
     },
 }
 
+impl Issue {
+    /// 會改網站的：只提出核可卡片
+    pub const fn proposes(&self) -> bool {
+        matches!(self, Self::Comment { .. } | Self::Close { .. } | Self::Reopen { .. } | Self::Create { .. })
+    }
+}
+
+fn row(one: &Ticket) -> String {
+    format!("  {} {}  {}  {}", one.reference, one.title, one.note, one.url)
+}
+
+fn lines(found: &Detail) -> Vec<String> {
+    let one = &found.ticket;
+    let state = if one.open { tr_in("state", "Open") } else { tr("Closed") };
+    let mut lines = vec![format!("{} {}  {state}  {}", one.reference, one.title, one.url)];
+    let facts = [one.labels.join(tr(", ")), one.note.clone(), one.milestone.clone()];
+    lines.extend(Some(facts.into_iter().filter(|fact| !fact.is_empty()).collect::<Vec<_>>().join(" · ")));
+    lines.extend([String::new(), found.body.clone()]);
+    for said in &found.comments {
+        lines.extend([String::new(), format!("── {}", said.author), said.body.clone()]);
+    }
+    lines
+}
+
+fn propose(context: &Context, output: Output, place: Place, change: Change) -> Outcome {
+    let (top, forge) = place.open(context)?;
+    let session = env::var(SESSION_ENV).ok();
+    let item = tracker::propose(context, &top, forge, change, session.as_deref())?;
+    proposed(output, &item);
+    Ok(())
+}
+
 pub fn run(context: &Context, output: Output, action: Issue) -> Outcome {
     match action {
-        Issue::List { place } => list(context, output, place, Kind::Issues),
+        Issue::List { state, mine, search, place } => {
+            let (top, forge) = place.open(context)?;
+            let mut found = issue::list(&top, forge, state == Which::Open, mine).map_err(Problem::Refused)?;
+            found.retain(|one| one.matches(search.as_deref().unwrap_or_default()));
+            output.emit(&json!(found), &found.iter().map(row).collect::<Vec<_>>());
+            Ok(())
+        }
+        Issue::View { number, place } => {
+            let (top, forge) = place.open(context)?;
+            let found = issue::detail(&top, forge, number).map_err(Problem::Refused)?;
+            output.emit(&json!(found), &lines(&found));
+            Ok(())
+        }
+        Issue::Comment { number, body: given, body_file, place } => {
+            let body = body(&given, body_file.as_deref())?;
+            propose(context, output, place, Change::Comment { number, body })
+        }
+        Issue::Close { number, body: comment, place } => {
+            propose(context, output, place, Change::Close { number, comment })
+        }
+        Issue::Reopen { number, place } => propose(context, output, place, Change::Reopen { number }),
+        Issue::Create { title, body: given, body_file, label, milestone, place } => {
+            let body = body(&given, body_file.as_deref())?;
+            propose(context, output, place, Change::Open { title, body, labels: label, milestone })
+        }
+        Issue::Send { number, session, place } => {
+            let (top, forge) = place.open(context)?;
+            let url = issue::detail(&top, forge, number).map_err(Problem::Refused)?.ticket.url;
+            let told = tracker::hand_over(context, &top, &url, session.as_deref())?;
+            output.emit(&json!({ "message": told }), &[told]);
+            Ok(())
+        }
     }
 }

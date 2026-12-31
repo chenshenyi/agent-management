@@ -6,6 +6,7 @@ pub mod hosting;
 pub mod request;
 pub mod requested;
 pub mod review;
+pub mod tracker;
 pub mod watch;
 
 use super::inspect::Target;

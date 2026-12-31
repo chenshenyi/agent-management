@@ -1,0 +1,195 @@
+//! issue 與里程碑的命令：`gh`、`glab` 是假的，寫的動作記在 `sent`。命令只提出核可卡片，核可了才送。
+
+use std::env;
+use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+use super::end_to_end::command;
+
+/// 讀的照第一、二個參數或網址回答；其他的是寫，一次一行記下參數與 stdin
+const FAKE: &str = r#"#!/bin/sh
+cd "$(dirname "$0")" || exit 1
+say() { [ -e "$1" ] || { echo "404 $1" >&2; exit 1; }; cat "$1"; exit; }
+case "$1 $2" in
+"issue list") case "$*" in *--assignee=@me*) say list-mine;; *) say list;; esac;;
+"issue view") say view;;
+"api --method=GET")
+  for one; do case "$one" in api|--*) ;; *) at=$one;; esac; done
+  say "get-$(printf %s "$at" | tr '/?&=%{}:' '________')";;
+esac
+body=
+case "$*" in *=-*) body=$(cat);; esac
+printf '%s <%s>\n' "$*" "$body" >> sent
+echo '{"html_url":"https://x/m/1","web_url":"https://x/m/1"}'"#;
+
+struct Site {
+    root: TempDir,
+    work: PathBuf,
+}
+
+impl Site {
+    fn new(remote: &str) -> Self {
+        let root = TempDir::new().unwrap();
+        let (work, bin) = (root.path().join("work"), root.path().join("bin"));
+        for folder in [&work, &bin] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        for name in ["gh", "glab"] {
+            fs::write(bin.join(name), FAKE).unwrap();
+            fs::set_permissions(bin.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        for arguments in [vec!["init", "-q", "-b", "main"], vec!["remote", "add", "origin", remote]] {
+            assert!(Command::new("git").arg("-C").arg(&work).args(arguments).status().unwrap().success());
+        }
+        Self { root, work }
+    }
+
+    /// 假工具怎麼回答
+    fn answer(&self, name: &str, value: &Value) {
+        fs::write(self.root.path().join("bin").join(name), value.to_string()).unwrap();
+    }
+
+    fn run(&self, arguments: &[&str]) -> Output {
+        let path = format!("{}:{}", self.root.path().join("bin").display(), env::var("PATH").unwrap());
+        // 假工具沒接到的話，真的那個在暫存的設定位置也是沒登入的
+        let mut asked = command(self.root.path());
+        asked.env("GH_CONFIG_DIR", self.root.path()).env("GLAB_CONFIG_DIR", self.root.path());
+        asked.args(arguments).current_dir(&self.work).env("PATH", path).output().unwrap()
+    }
+
+    fn json(&self, arguments: &[&str]) -> Value {
+        let done = self.run(&[arguments, &["--json"]].concat());
+        assert!(done.status.success(), "{arguments:?}: {}", String::from_utf8_lossy(&done.stderr));
+        serde_json::from_slice(&done.stdout).unwrap()
+    }
+
+    fn refused(&self, arguments: &[&str]) -> String {
+        let done = self.run(arguments);
+        assert!(!done.status.success(), "{arguments:?} should be refused");
+        String::from_utf8_lossy(&done.stderr).into_owned()
+    }
+
+    /// 送出去的；讀過就清掉
+    fn sent(&self) -> Vec<String> {
+        let file = self.root.path().join("bin/sent");
+        let text = fs::read_to_string(&file).unwrap_or_default();
+        drop(fs::remove_file(file));
+        text.lines().map(str::to_owned).collect()
+    }
+
+    /// 提出、確認還沒送、核可，回傳送出去的
+    fn approved(&self, arguments: &[&str]) -> Vec<String> {
+        let card = self.json(arguments);
+        assert_eq!(self.sent(), Vec::<String>::new(), "{arguments:?} sends nothing by itself");
+        let done = self.json(&["approval", "approve", card["id"].as_str().unwrap()]);
+        assert_eq!(done["state"], "done", "{arguments:?}: {done}");
+        self.sent()
+    }
+}
+
+#[test]
+fn github_is_written_to_only_after_approval() {
+    let site = Site::new("git@github.com:o/r.git");
+    assert_eq!(site.approved(&["issue", "comment", "4", "--body=--web"]), ["issue comment 4 --body-file=- <--web>"]);
+    assert_eq!(site.approved(&["issue", "close", "4"]), ["issue close 4 <>"]);
+    assert_eq!(site.approved(&["issue", "close", "4", "--body", "done"]), ["issue close 4 --comment=done <>"]);
+    assert_eq!(site.approved(&["issue", "reopen", "4"]), ["issue reopen 4 <>"]);
+    let create =
+        ["issue", "create", "--title", "T", "--body", "B", "--label", "bug", "--label", "ui", "--milestone", "1.0"];
+    assert_eq!(
+        site.approved(&create),
+        ["issue create --title=T --label=bug --label=ui --milestone=1.0 --body-file=- <B>"]
+    );
+
+    let made = site.approved(&["milestone", "create", "--title", "1.0", "--due", "2027-01-31"]);
+    assert!(made[0].starts_with("api --method=POST repos/{owner}/{repo}/milestones --header="), "{made:?}");
+    assert!(made[0].ends_with(r#"<{"due_on":"2027-01-31T12:00:00Z","title":"1.0"}>"#), "{made:?}");
+    site.answer("get-repos__owner___repo__milestones_3", &json!({ "number": 3, "title": "1.0", "state": "open" }));
+    let closed = site.approved(&["milestone", "close", "3"]);
+    assert!(closed[0].starts_with("api --method=PATCH repos/{owner}/{repo}/milestones/3 "), "{closed:?}");
+    assert!(closed[0].ends_with(r#"<{"state":"closed"}>"#), "{closed:?}");
+    assert!(site.approved(&["milestone", "reopen", "3"])[0].ends_with(r#"<{"state":"open"}>"#));
+}
+
+#[test]
+fn gitlab_is_written_to_only_after_approval() {
+    let site = Site::new("git@gitlab.com:g/r.git");
+    assert_eq!(site.approved(&["issue", "comment", "4", "--body", "hi"]), ["issue note 4 --message=hi <>"]);
+    assert_eq!(site.approved(&["issue", "close", "4"]), ["issue close 4 <>"]);
+    assert_eq!(site.approved(&["issue", "reopen", "4"]), ["issue reopen 4 <>"]);
+    let create =
+        ["issue", "create", "--title", "T", "--body", "B", "--label", "bug", "--label", "ui", "--milestone", "1.0"];
+    assert_eq!(
+        site.approved(&create),
+        ["issue create --yes --title=T --description=B --label=bug,ui --milestone=1.0 <>"]
+    );
+
+    let made = site.approved(&["milestone", "create", "--title", "1.0", "--body", "d", "--due", "2027-01-31"]);
+    assert!(made[0].starts_with("api --method=POST projects/:id/milestones "), "{made:?}");
+    assert!(made[0].ends_with(r#"<{"description":"d","due_date":"2027-01-31","title":"1.0"}>"#), "{made:?}");
+    site.answer("get-projects__id_milestones_90", &json!({ "id": 90, "title": "1.0", "state": "active" }));
+    let closed = site.approved(&["milestone", "close", "90"]);
+    assert!(closed[0].starts_with("api --method=PUT projects/:id/milestones/90 "), "{closed:?}");
+    assert!(closed[0].ends_with(r#"<{"state_event":"close"}>"#), "{closed:?}");
+    assert!(site.approved(&["milestone", "reopen", "90"])[0].ends_with(r#"<{"state_event":"activate"}>"#));
+}
+
+#[test]
+fn what_is_refused_or_sent_back_never_reaches_the_site() {
+    for remote in ["git@github.com:o/r.git", "git@gitlab.com:g/r.git"] {
+        let site = Site::new(remote);
+        for (arguments, reason) in [
+            (&["issue", "comment", "4"][..], "Content is required"),
+            (&["issue", "create", "--title", "T"], "Content is required"),
+            (&["issue", "create", "--title", "T", "--body", "B", "--label", "a,b"], "without commas"),
+            (&["milestone", "create", "--title", "1.0", "--due", "tomorrow"], "YYYY-MM-DD"),
+            (&["milestone", "close", "7"], "404"),
+        ] {
+            let said = site.refused(arguments);
+            assert!(said.contains(reason), "{remote} {arguments:?}: {said}");
+        }
+        assert_eq!(site.json(&["approval", "list"]), json!([]), "{remote}");
+        let card = site.json(&["issue", "close", "4"]);
+        site.json(&["approval", "reject", card["id"].as_str().unwrap()]);
+        assert_eq!(site.sent(), Vec::<String>::new(), "{remote}");
+    }
+}
+
+#[test]
+fn github_issues_are_listed_with_mine_first() {
+    let site = Site::new("git@github.com:o/r.git");
+    let issue = |number: u64, title: &str| {
+        json!({ "number": number, "title": title, "url": format!("https://github.com/o/r/issues/{number}"),
+            "state": "OPEN", "updatedAt": "2026-01-01T00:00:00Z", "labels": [{ "name": "bug" }], "assignees": [] })
+    };
+    site.answer("list", &json!([issue(1, "Slow"), issue(2, "Crash")]));
+    site.answer("list-mine", &json!([issue(2, "Crash")]));
+    let found = site.json(&["issue", "list"]);
+    assert_eq!((&found[0]["number"], &found[0]["mine"], &found[1]["number"]), (&json!(2), &json!(true), &json!(1)));
+    assert_eq!(site.json(&["issue", "list", "--mine"]).as_array().unwrap().len(), 1);
+    assert_eq!(site.json(&["issue", "list", "--search", "slow"])[0]["number"], 1);
+}
+
+#[test]
+fn gitlab_issues_and_milestones_are_read() {
+    let site = Site::new("git@gitlab.com:g/r.git");
+    let one = json!({ "iid": 4, "title": "t", "state": "opened", "web_url": "u", "description": "d" });
+    site.answer("get-projects__id_issues_4", &one);
+    let notes = json!([
+        { "author": { "username": "a" }, "body": "added ~bug", "system": true },
+        { "author": { "username": "b" }, "body": "why?", "system": false },
+    ]);
+    site.answer("get-projects__id_issues_4_notes_sort_asc_order_by_created_at_per_page_100", &notes);
+    let detail = site.json(&["issue", "view", "4"]);
+    assert_eq!((&detail["body"], &detail["comments"]), (&json!("d"), &json!([{ "author": "b", "body": "why?" }])));
+    let items = json!([{ "iid": 4, "title": "t", "state": "closed", "web_url": "u" }]);
+    site.answer("get-projects__id_milestones_90_issues_per_page_100", &items);
+    site.answer("get-projects__id_milestones_90_merge_requests_per_page_100", &json!([]));
+    let under = site.json(&["milestone", "view", "90"]);
+    assert_eq!((&under[0]["number"], &under[0]["open"]), (&json!(4), &json!(false)));
+}

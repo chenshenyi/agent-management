@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::iter;
 use std::path::Path;
 
+use jiff::civil::Date;
+
 use super::acceptance::{check_device_target, checked_images, is_acceptance};
 use super::refused;
 use crate::actions::worktree::device::card_platform;
@@ -117,6 +119,10 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
     let keep = |used: bool, text: String| if used { text } else { String::new() };
     let inline = name == "github:review" && !content.file.is_empty();
     let opens = matches!(name, "github:pr" | "gitlab:mr");
+    let files = matches!(name, "github:issue" | "gitlab:issue");
+    let milestone = name.ends_with(":milestone");
+    // 重開與里程碑的開關不帶內容：寫了也不會送
+    let silent = [":issue-reopen", ":milestone-close", ":milestone-reopen"].iter().any(|one| name.ends_with(one));
     Content {
         target: keep(
             has(Need::Target)
@@ -137,7 +143,10 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
         draft: content.draft && (opens || name == "github:release"),
         squash: content.squash && has(Need::Commit),
         title: content.title,
-        body: content.body,
+        body: keep(!silent, content.body),
+        labels: if files { content.labels } else { Vec::new() },
+        milestone: keep(files, content.milestone),
+        due: keep(milestone, content.due),
         verdict: content.verdict.filter(|_| has(Need::Verdict)),
         comments: if has(Need::Verdict) { content.comments } else { Vec::new() },
         repository: keep(has(Need::Verdict) || has(Need::Comment), content.repository),
@@ -240,6 +249,26 @@ fn check_parts(name: &str, content: &mut Content) -> Outcome {
     Ok(())
 }
 
+/// 開 issue 的標籤、里程碑與新里程碑的到期日
+fn check_site(content: &mut Content) -> Outcome {
+    for label in &mut content.labels {
+        *label = label.trim().to_owned();
+        // `gh`、`glab` 用逗號分開標籤：帶逗號的會變成兩個
+        if label.is_empty() || label.lines().count() != 1 || label.contains(',') {
+            return refused(tr("A label is one line without commas (--label)"));
+        }
+    }
+    content.milestone = content.milestone.trim().to_owned();
+    if content.milestone.lines().count() > 1 {
+        return refused(tr("The name of the milestone has to be a single line (--milestone)"));
+    }
+    content.due = content.due.trim().to_owned();
+    if !content.due.is_empty() && (content.due.len() != 10 || content.due.parse::<Date>().is_err()) {
+        return refused(tr("Write the due date as YYYY-MM-DD (--due)"));
+    }
+    Ok(())
+}
+
 /// 指令只有驗收能掛
 fn check_run(name: &str, content: &mut Content) -> Outcome {
     content.run = content.run.trim().to_owned();
@@ -303,6 +332,7 @@ pub fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Co
     for need in wanted.needs {
         check_need(directory, name, *need, &mut content)?;
     }
+    check_site(&mut content)?;
     check_choices(&mut content)?;
     check_parts(name, &mut content)?;
     check_device_target(name, &content.target)?;

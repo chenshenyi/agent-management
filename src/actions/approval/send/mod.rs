@@ -4,6 +4,7 @@
 mod comment;
 mod gate;
 mod gitlab;
+mod milestone;
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -75,6 +76,15 @@ fn review(content: &Content) -> String {
     json!({ "commit_id": content.commit, "event": event, "body": content.body, "comments": comments }).to_string()
 }
 
+/// 開 issue 的參數；內文從 stdin 給
+fn gh_issue(content: &Content) -> Vec<String> {
+    let mut all = vec!["issue".to_owned(), "create".to_owned(), format!("--title={}", content.title)];
+    all.extend(content.labels.iter().map(|label| format!("--label={label}")));
+    all.extend((!content.milestone.is_empty()).then(|| format!("--milestone={}", content.milestone)));
+    all.push("--body-file=-".to_owned());
+    all
+}
+
 fn gh_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> {
     let Content { title, body, target, branch, base, commit, .. } = content;
     let gh = |arguments: &[String], input: Option<&str>| step(Forge::GitHub.command(directory), arguments, input);
@@ -120,12 +130,13 @@ fn gh_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>
             let way = if content.squash { "--squash" } else { "--merge" };
             vec![gh(&own(&["pr", "merge", target, way, &format!("--match-head-commit={commit}")]), None)]
         }
+        "issue-reopen" => vec![gh(&own(&["issue", "reopen", target]), None)],
         "pr-close" | "issue-close" => {
             let mut all = own(&[if kind == "pr-close" { "pr" } else { "issue" }, "close", target]);
             all.extend((!body.is_empty()).then(|| format!("--comment={body}")));
             vec![gh(&all, None)]
         }
-        "issue" => with_body(&["issue", "create", &format!("--title={title}")]),
+        "issue" => vec![gh(&gh_issue(content), Some(body))],
         "issue-comment" => with_body(&["issue", "comment", target]),
         "release" => {
             let mut all = own(&["release", "create", target, "--notes-file=-"]);
@@ -163,11 +174,15 @@ fn glab_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Ste
         }
         "mr-close" => vec![glab(own(&["mr", "close", target]))],
         "issue" => {
-            let (title, body) = (format!("--title={title}"), format!("--description={body}"));
-            vec![glab(own(&["issue", "create", "--yes", &title, &body]))]
+            let mut all = own(&["issue", "create", "--yes"]);
+            all.extend([format!("--title={title}"), format!("--description={body}")]);
+            all.extend((!content.labels.is_empty()).then(|| format!("--label={}", content.labels.join(","))));
+            all.extend((!content.milestone.is_empty()).then(|| format!("--milestone={}", content.milestone)));
+            vec![glab(all)]
         }
         "issue-comment" => vec![glab(own(&["issue", "note", target, &message]))],
         "issue-close" => vec![glab(own(&["issue", "close", target]))],
+        "issue-reopen" => vec![glab(own(&["issue", "reopen", target]))],
         _ => return None,
     })
 }
@@ -224,6 +239,7 @@ pub fn send(context: &Context, item: &Item) -> Outcome<String> {
         launch::KIND => return launch::start(context, item),
         "gitlab:submit-review" => return gitlab::submit(item),
         kind if kind.ends_with(":edit-comment") => return comment::update(item),
+        kind if kind.contains(":milestone") => return milestone::send(item),
         _ => {}
     }
     let mut output = String::new();
@@ -273,7 +289,10 @@ mod tests {
         for service in &SERVICES {
             for (_, kind) in service.kinds() {
                 let name = format!("{}:{}", service.id, kind.id);
-                if name == "gitlab:submit-review" || kind.id == "edit-comment" || name == "schedule:launch" {
+                // 這些不是幾個命令：直接打 API 或放排程
+                let api =
+                    name == "gitlab:submit-review" || kind.id == "edit-comment" || kind.id.starts_with("milestone");
+                if api || name == "schedule:launch" {
                     continue;
                 }
                 let made = steps(&item(&name)).unwrap();

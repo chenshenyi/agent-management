@@ -27,6 +27,7 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 use check::{check_need, check_text, checked};
+pub use direct::send_now;
 pub use parts::{ask, check, pause, resume};
 pub use reply::{answer, orphaned, result};
 pub(super) use run::ran;
@@ -70,7 +71,9 @@ pub fn facts(item: &Item) -> String {
     if !one.parts.is_empty() {
         parts.push(trf!("{done} of {total} done", done = item.answered(), total = one.parts.len()));
     }
-    parts.extend((!one.target.is_empty() && one.quick.is_none()).then(|| {
+    // 里程碑的代號對使用者沒有意義（GitLab 是全站的 id），標題就是它的名稱
+    let numbered = !item.kind.contains(":milestone");
+    parts.extend((!one.target.is_empty() && one.quick.is_none() && numbered).then(|| {
         let real = item.kind == REAL_DEVICE;
         if real { trf!("Open: {how}", how = one.target) } else { format!("{sigil}{}", one.target) }
     }));
@@ -84,6 +87,9 @@ pub fn facts(item: &Item) -> String {
     }
     parts.extend((!one.base.is_empty()).then(|| trf!("merge into {base}", base = one.base)));
     parts.extend(one.line.map(|line| format!("{}:{line}", one.file)));
+    parts.extend((!one.labels.is_empty()).then(|| trf!("labels: {labels}", labels = one.labels.join(tr(", ")))));
+    parts.extend((!one.milestone.is_empty()).then(|| trf!("milestone: {name}", name = one.milestone)));
+    parts.extend((!one.due.is_empty()).then(|| trf!("due {date}", date = one.due)));
     if !one.comments.is_empty() {
         parts.push(trn!(count = one.comments.len(), "{count} comment on the code" | "{count} comments on the code"));
     }
