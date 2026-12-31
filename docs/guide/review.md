@@ -189,10 +189,10 @@ agent 改完後逐則按打勾標成解決，已解決的可以一次清掉。�
 - **分支**：展開「分支」看本機分支，最近動過的在前，點一個看它最後的 commit；右鍵切換、合併進目前分支（先問，並寫出會不會衝突、哪些檔案）、改名、複製名稱、刪除。「⋯」的「切換分支…」可以搜尋，也列得出只在 remote 上的。別的 worktree 正在用的不能切換也不能刪。
   合併有衝突就停在那裡，跟拉取一樣處理。刪除還沒合併進預設分支的會警告；刪完會寫出它最後的 commit，用它可以再開回來。
   **改名**只改本機的，目前簽出的、別的 worktree 簽出的也能改，側欄跟著更新。推上去過的分支，remote 上的還是舊名字：「拉取」仍跟著原本的上游，「推送」會在 remote 開一個新名字的分支。
-  GitHub、GitLab 分頁與側欄的 MR 標籤照分支名稱找 MR，改名後找不到原本的那個，看它時也不能把意見交給 agent（「讓 session 盯著 MR」記的是號碼，不受影響）；已經在[核可](approvals.md)裡等著的卡片照舊用舊名字，結果訊息會寫有幾張。
+  MR 分頁與側欄的 MR 標籤照分支名稱找 MR，改名後找不到原本的那個，看它時也不能把意見交給 agent（「讓 session 盯著 MR」記的是號碼，不受影響）；已經在[核可](approvals.md)裡等著的卡片照舊用舊名字，結果訊息會寫有幾張。
 - **收起改動**（stash）：「⋯」的「收起改動…」把沒 commit 的改動（含未追蹤的檔案）先放一邊；有收起來的才出現那一區，按右邊的按鈕放回來，右鍵可以放回但留著，或丟掉。同一個 repo 的 worktree 共用一份。放回時有衝突，那一份會留著。
 - **改最後一個 commit**：「⋯」的「修改最後一個 commit…」把已暫存的併進去，訊息框有字就換掉訊息；「收回最後一個 commit…」把它的改動變回已暫存、訊息放回框裡。已經推送的不能改。
-- **歷史**：點 commit 展開它動到的檔案（跟著上面平行或樹狀；可以同時展開好幾個，再點一次收起來），點檔案看那個檔案的改動；「載入更多」往前翻。右鍵可以複製 hash、從那裡開新分支、還原那個 commit（做一個相反的 commit；後來的 commit 改過同一處時整個不做）。
+- **歷史**：點 commit 展開它動到的檔案（跟著上面平行或樹狀；可以同時展開好幾個，再點一次收起來），點檔案看那個檔案的改動；「載入更多」往前翻。右鍵可以複製 hash、從那裡開新分支、在那裡[建標籤](#標籤)、還原那個 commit（做一個相反的 commit；後來的 commit 改過同一處時整個不做）。
 - **所有分支與線圖**：歷史標題右邊的「所有分支」打開後，列出本機與 remote 的全部分支，左邊畫線圖看它們怎麼分岔、合併（空心的點是合併）。
   commit 上面的標籤是指到它的分支；有樹狀圖示的是某個 worktree 停在這裡（分支與資料夾名稱不同時兩個都寫），正在看的那個用重點色；同一個 commit 最多寫四個，其他寫成「+N」。
   沒在任何分支上的 worktree（detached HEAD）也畫得出來。點 commit 一樣看改動；「還原這個 commit」只給目前分支上的。開不開會記下來。
@@ -202,13 +202,16 @@ agent 改完後逐則按打勾標成解決，已解決的可以一次清掉。�
 
 這個 repo 裡有 agent 在執行時，會動到檔案的動作都先問一次。
 
-agent 要推送時走 [核可](approvals.md)。歷史不標 tag、收起來的改動與快照；線圖只能看，不能在上面拖拉做 merge、rebase、cherry-pick。merge 只顯示跟第一個父節點的差異。
+agent 要推送時走 [核可](approvals.md)。歷史不標[標籤](#標籤)、收起來的改動與快照；線圖只能看，不能在上面拖拉做 merge、rebase、cherry-pick。merge 只顯示跟第一個父節點的差異。
 
 ## GitHub 與 GitLab
 
-![GitHub 分頁：目前分支的 MR 與待處理的留言、要處理的 MR 與原因、其他開啟中的 MR](../images/github.png)
+![MR 分頁：目前分支的 MR 與待處理的留言、要處理的 MR 與原因、其他開啟中的 MR](../images/github.png)
 
-目前分支的 MR 與它的檢查、review 狀態、合併後會關掉的 issue，加上開啟中的 MR 與 issue。點 MR 在 App 裡[看它的改動](#review-一個-mr)，按右鍵可以在網頁上開；issue 用瀏覽器打開。
+分成幾個分頁，一個一個 extension，用不到的可以移除：MR、issue、pipeline、里程碑，與不看網站的[標籤](#標籤)。平常只露出 MR，其他的在分頁列右邊的「⋯」。
+GitHub 與 GitLab 是同一組分頁，照 repo 的 remote 決定看哪一家。
+
+MR 分頁列出目前分支的 MR 與它的檢查、review 狀態、合併後會關掉的 issue，加上開啟中的 MR。點 MR 在 App 裡[看它的改動](#review-一個-mr)，按右鍵可以在網頁上開；issue 用瀏覽器打開。
 從 fork 的 `main` 合併到 `main` 這種來源與目標同名的 MR，不算這個分支的。
 
 **要處理的**：這個 repo 要處理的 MR 列在目前分支下面，右邊寫原因，急的在前；同一個 MR 只列一次，其他開啟中的在下面。
@@ -236,13 +239,23 @@ GitHub Actions 以外的檢查只有網址、沒有 log。
 
 GitLab 的清單、看 MR、標成已讀、開 MR、送出只留言的 review、改留言與合併對 gitlab.com 試過；核准、要求修改與交給 agent 只用假的 `glab` 測過，自架的伺服器還沒有試過。
 
-兩個是獨立的 extension，都支援自架。要先 `gh auth login`／`glab auth login`；側欄卡片的 MR 在沒裝、沒登入、沒有對應的 remote 或連不上時就不顯示，不會報錯。
-分頁照 repo 的 remote 顯示（有 `origin` 看它，否則第一個）：主機名稱有 `github`／`gitlab` 的只出現那一家；看不出來的自架主機兩家都出現，在設定的「Merge requests」把主機加進「GitLab 主機」（`gitlab.hosts`）就只出現 GitLab；
-沒有 remote、remote 在本機，或在 Bitbucket、Codeberg、Azure DevOps、SourceHut 的都不出現。加上或換掉 remote 後約十秒內更新。側欄卡片的 MR 用同一個判斷，只有看不到 remote 時兩個都會試。
+「GitHub」「GitLab」兩個 extension 管連到哪一家（側欄卡片的 MR 也由它們查），都支援自架。要先 `gh auth login`／`glab auth login`；側欄卡片的 MR 在沒裝、沒登入、沒有對應的 remote 或連不上時就不顯示，不會報錯。
+分頁照 repo 的 remote 顯示（有 `origin` 看它，否則第一個）：主機名稱有 `github`／`gitlab` 的就是那一家；看不出來的自架主機在分頁上面選一次，之後同一台主機都照它，也可以在設定的「Merge requests」把主機加進「GitLab 主機」（`gitlab.hosts`）；
+沒有 remote、remote 在本機，或在 Bitbucket、Codeberg、Azure DevOps、SourceHut 的，只有標籤分頁。加上或換掉 remote 後約十秒內更新。側欄卡片的 MR 用同一個判斷，只有看不到 remote 時兩個都會試。
+
+## 標籤
+
+「標籤」分頁列出這個 repo 的 tag，新的在前，不需要登入任何網站。點一個看它指到的 commit，上面可以篩選。
+
+- **建立**：按 +，或在 Git 分頁的歷史對 commit 按右鍵「從這裡建標籤…」。最新的 tag 像 `v1.2.3` 時名稱先填好下一個（`v1.2.4`），可以改；寫了訊息就是帶註解的 tag；可以勾同時推到 remote。
+- **推送**：右鍵把一個 tag 推到 remote，不會覆蓋那裡同名的。remote 上還沒有的標「還沒推送」。
+- **刪除**：本機的與 remote 上的分開刪，都先確認。刪掉本機的會寫出它原本的 commit，用它可以再建回來；remote 上的刪了會影響用它的人（例如 release）。
+
+命令列是 `tag list`、`tag create`、`tag push`、`tag delete`（`--remote` 刪 remote 上的）。
 
 ## Review 一個 MR
 
-在 GitHub 或 GitLab 分頁點一個 MR，它就在「改動」分頁打開，中間是整個 MR 的 diff。別人的、從 fork 開的都可以，不切換分支、不開 worktree，也不動你的檔案。
+在 MR 分頁點一個 MR，它就在「改動」分頁打開，中間是整個 MR 的 diff。別人的、從 fork 開的都可以，不切換分支、不開 worktree，也不動你的檔案。
 同時有 session 的回合與打開著的 MR 時，上面一排切換。
 
 - **檔案**：點一個看它的 diff；看過的打勾，之後對方又改了那個檔案，勾會自己拿掉。「⋯」切換平行或樹狀（每一回合的檔案一起換）；樹狀時資料夾可以收合，勾資料夾就是裡面全部。
@@ -260,7 +273,7 @@ GitLab 的清單、看 MR、標成已讀、開 MR、送出只留言的 review、
 - GitLab 的「要求修改」需要伺服器支援，不支援時意見照樣送出，卡片會寫出沒有標成要求修改。
 - 不能在這裡合併、回覆或解決別人的留言；「看過了」只記在本機，不會同步到網站。
 - 只留言的 review 對 gitlab.com 送過；GitHub 的送出，以及 GitLab 的核准與要求修改，只用假的測過。
-- 這是獨立的 extension「MR review」，需要 GitHub 或 GitLab。移除後，那兩個分頁點 MR 用瀏覽器開。
+- 這是獨立的 extension「MR review」，需要 GitHub 或 GitLab。移除後，MR 分頁點 MR 用瀏覽器開。
 
 ## 改動（每一回合）
 
