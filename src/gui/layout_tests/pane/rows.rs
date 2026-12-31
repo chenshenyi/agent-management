@@ -11,7 +11,7 @@ use slint::{ComponentHandle as _, SharedString};
 use crate::actions::Context;
 use crate::gui::addons::rows;
 use crate::gui::addons::tabs::heavy::Queue;
-use crate::gui::layout_tests::find::{center, click, named};
+use crate::gui::layout_tests::find::{center, click, named, right_click};
 use crate::gui::layout_tests::window;
 use crate::gui::ui::{AppWindow, Inspector};
 
@@ -150,4 +150,33 @@ fn a_card_is_clicked_only_when_it_says_so() {
         click(&window, center(&ElementHandle::find_by_accessible_label(&window, name).next().unwrap()));
     }
     assert_eq!(*picked.borrow(), ["issue"]);
+}
+
+/// 說明有好幾行、右邊又有按鈕：每一行都看得到，按鈕留在第一行旁邊
+#[test]
+fn every_line_of_the_status_shows_beside_its_buttons() {
+    let window = pane(360.0);
+    let inspector = window.global::<Inspector<'_>>();
+    let show = |lines: &[&str]| {
+        let rows = vec![TabRow { text: "row".to_owned(), ..TabRow::default() }];
+        let corner = vec![Action::new("again", "Again").icon("refresh")];
+        let lines = lines.iter().map(|&one| one.to_owned()).collect();
+        rows::fill(&inspector, &mut Response { rows, lines, corner, ..Response::default() });
+        update_timers_and_animations();
+        (place(&window, "Again").1, place(&window, "row").1)
+    };
+    let (one, three) = (show(&["Branch b"]), show(&["Branch b", "An MR waits", "Cherry-picked"]));
+    assert!((one.0 - three.0).abs() < 0.5 && three.1 > one.1 + 10.0, "{one:?} {three:?}");
+}
+
+/// 選單照最長的項目加寬，不停在最窄把字切掉
+#[test]
+fn a_menu_is_as_wide_as_its_longest_item() {
+    let window = pane(360.0);
+    let menu = vec![Action::new("pick", "Cherry-pick onto the current branch…")];
+    let rows = vec![TabRow { id: "a".to_owned(), text: "row".to_owned(), menu, ..TabRow::default() }];
+    rows::fill(&window.global::<Inspector<'_>>(), &mut Response { rows, ..Response::default() });
+    right_click(&window, center(&ElementHandle::find_by_accessible_label(&window, "row").next().unwrap()));
+    let list = ElementHandle::find_by_element_type_name(&window, "MenuList").next().unwrap();
+    assert!(list.size().width > 200.0, "{:?}", list.size());
 }

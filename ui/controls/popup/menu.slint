@@ -65,7 +65,9 @@ component MenuRow inherits Rectangle {
         accessible-item-selected: root.current;
         accessible-action-default => { root.chosen(); }
     }
-    if !root.entry.separator: HorizontalLayout {
+    // 不放在 `if` 底下：條件式的子項不算進寬度，選單會停在最窄，長的項目被切掉
+    HorizontalLayout {
+        visible: !root.entry.separator;
         padding-left: Theme.space-s;
         padding-right: Theme.space-s;
         spacing: Theme.space-s;

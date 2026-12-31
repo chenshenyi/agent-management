@@ -14,6 +14,8 @@ export component EntryCard inherits Rectangle {
     in property <ExternalRow> entry;
     callback context(string, [ExternalAction], MenuRect);
     height: layout.preferred-height;
+    // 最上面那一行有沒有東西；沒有就不留一行空白
+    property <bool> headed: root.entry.label != "" || root.entry.detail != "" || root.entry.expanded >= 0 || root.entry.menu.length > 0;
     layout := VerticalLayout {
         // 側欄最窄時不縮排，按鈕才放得下；右邊讓開捲軸
         padding-left: root.width < 280px ? 0px : min(root.entry.depth, 6) * Theme.indent;
@@ -88,8 +90,10 @@ export component EntryCard inherits Rectangle {
             }
             VerticalLayout {
                 padding: 10px;
+                padding-top: root.headed ? 10px : 4px;
                 spacing: 6px;
                 heading := HorizontalLayout {
+                    height: root.headed ? self.preferred-height : 0px;
                     padding-right: root.entry.menu.length > 0 ? 24px : 0px;
                     spacing: Theme.space-s;
                     if root.entry.expanded >= 0: Icon {
