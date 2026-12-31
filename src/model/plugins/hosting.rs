@@ -64,7 +64,8 @@ const TAG: Plugin = plugin(
     msg("Tags"),
     msg("Tags of the git repo"),
     &[msg("Right sidebar"), fixed("git")],
-    &["src/cli/work/forge/tag.rs", "src/gui/addons/tabs/forge/tag.rs", "crates/features/git/src/tags.rs"],
+    &["src/actions/remote/tag.rs",
+        "src/cli/work/forge/tag.rs", "src/gui/addons/tabs/forge/tag.rs", "crates/features/git/src/tags.rs"],
 );
 
 const REVIEW: Plugin = plugin(

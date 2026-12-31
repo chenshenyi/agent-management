@@ -8,6 +8,7 @@ pub mod pipeline;
 pub mod tag;
 
 use std::collections::HashMap;
+use std::hash::Hash;
 use std::iter;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -51,27 +52,27 @@ impl<T> Slot<T> {
 
 /// 連網查的東西：同一個只有一份在查，查到了記著
 #[derive(Debug)]
-struct Lookup<T>(Arc<Mutex<HashMap<Key, Slot<T>>>>);
+struct Lookup<T, K = Key>(Arc<Mutex<HashMap<K, Slot<T>>>>);
 
-impl<T> Clone for Lookup<T> {
+impl<T, K> Clone for Lookup<T, K> {
     fn clone(&self) -> Self {
         Self(Arc::clone(&self.0))
     }
 }
 
-impl<T> Default for Lookup<T> {
+impl<T, K> Default for Lookup<T, K> {
     fn default() -> Self {
         Self(Arc::default())
     }
 }
 
-impl<T: Clone + Send + 'static> Lookup<T> {
-    fn lock(&self) -> MutexGuard<'_, HashMap<Key, Slot<T>>> {
+impl<T: Clone + Send + 'static, K: Clone + Eq + Hash + Send + 'static> Lookup<T, K> {
+    fn lock(&self) -> MutexGuard<'_, HashMap<K, Slot<T>>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// 該查的丟到背景查；`force` 是不管新不新鮮
-    fn refresh(&self, key: &Key, force: bool, look: impl FnOnce() -> Result<T, String> + Send + 'static) {
+    fn refresh(&self, key: &K, force: bool, look: impl FnOnce() -> Result<T, String> + Send + 'static) {
         let mut slots = self.lock();
         let slot = slots.entry(key.clone()).or_insert(Slot { loading: false, at: None, found: None });
         if !slot.wants(force) {
@@ -86,17 +87,17 @@ impl<T: Clone + Send + 'static> Lookup<T> {
         }));
     }
 
-    fn known(&self, key: &Key) -> Known<T> {
+    fn known(&self, key: &K) -> Known<T> {
         self.lock().get(key).map_or((false, None), |slot| (slot.loading, slot.found.clone()))
     }
 
     /// 查到了而且沒有失敗的
-    fn found(&self, key: &Key) -> Option<T> {
+    fn found(&self, key: &K) -> Option<T> {
         self.known(key).1?.ok()
     }
 
     /// 下一次問就重查
-    fn forget(&self, key: &Key) {
+    fn forget(&self, key: &K) {
         self.lock().remove(key);
     }
 }

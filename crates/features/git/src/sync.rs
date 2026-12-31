@@ -50,7 +50,7 @@ fn current(top: &Path) -> Outcome<String> {
 }
 
 /// 分支設定的 remote，不然是 `origin`，再不然是第一個
-fn remote_of(top: &Path, branch: &str) -> Outcome<String> {
+pub(crate) fn remote_of(top: &Path, branch: &str) -> Outcome<String> {
     // `.` 是跟著本機的另一個分支
     let set = configured(top, &format!("branch.{branch}.remote")).filter(|name| name != ".");
     let names = git(top, &["remote"])?;

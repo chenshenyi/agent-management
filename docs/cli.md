@@ -23,7 +23,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 右側欄「Issue」分頁：開啟中的 issue。主機名稱看不出是哪一家時（自架）在分頁上選，命令用 `--site` | `issue list [--dir] [--site github｜gitlab]` | `[{reference, title, url, note, tone}]` |
 | 右側欄「Pipeline」分頁：最近的 pipeline（GitHub 是 workflow run） | `pipeline list [--dir] [--site …]` | 同上 |
 | 右側欄「里程碑」分頁：開啟中的里程碑，`note` 是到期日 | `milestone list [--dir] [--site …]` | 同上 |
-| 右側欄「標籤」分頁 | `tag list [--dir]` | `[{name, commit, at, subject}]` |
+| 右側欄「標籤」分頁的清單 | `tag list [--dir]` | `[{name, commit, at, subject}]` |
+| 標籤分頁的「新標籤」、右鍵「推送」「刪除本機的」「刪除 remote 上的」 | `tag create <名稱> [--from <commit>] [--message <字>] [--push] [--dir]`、`tag push <名稱>`、`tag delete <名稱> [--remote]` | `{message}` |
 | 側欄卡片的 ↑↓（跟上游差幾個 commit；卡片上的由市集的 `tracking` extension 顯示） | `git tracking [--dir]` | `{branch, ahead, behind}`（沒有上游是 null） |
 | 側欄（搜尋框與篩選按鈕） | `tree [--filter <文字>] [--only repos｜sessions｜todo｜todo:<類型>｜status:<狀態>｜plugin:<名稱>]…`（可重複；待辦的幾項、狀態的幾項、extension 的幾項各自「任一項符合」，不同組之間「都要符合」）；`ui filter [條件…]` 換視窗裡選的篩選 | `{nodes: [{kind, label, path, parent, depth, tag, id, state, status, note}], errors}`（`status`、`note` 是 worktree 或 repo 上的狀態與備註，沒有就省略；`jj` 是用 jj 管理的 repo 旁邊寫的字，其他省略；`parent` 是側欄上一層的路徑，可以是別的 repo；網頁的 `kind` 是 `page`，有 `id`） |
 | 快速跳轉（側欄搜尋框旁的放大鏡也有；Cmd+K 找資料夾、repo、worktree、session、網頁、終端機；Cmd+P 找選到的資料夾裡的檔案） | `jump <字>…`、`jump <字>… --files [--dir]`；打開視窗裡的是 `ui jump places｜files` | `[{kind, target, title, in}]`（`target` 是路徑、session id，`kind` 是 `page` 時是 `web show` 用的代號）；`--files` 是路徑陣列 |
