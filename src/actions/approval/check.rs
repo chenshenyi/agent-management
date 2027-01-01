@@ -9,6 +9,7 @@ use jiff::civil::Date;
 use super::acceptance::{check_device_target, checked_images, is_acceptance};
 use super::refused;
 use crate::actions::worktree::device::card_platform;
+use crate::model::approval::edit::Edit;
 use crate::model::approval::kind::{self, Kind, MergeWay, Need};
 use crate::model::approval::reply::{CHECKLIST, QUESTION, is_question, stays_here};
 use crate::model::approval::{Content, Verdict};
@@ -55,6 +56,36 @@ fn tag(directory: &Path, content: &mut Content) -> Outcome {
     Ok(())
 }
 
+/// 改 issue 的內容：名稱合法、沒有又加又拿掉的，而且真的有改
+fn edit(edit: &mut Edit) -> Outcome {
+    let Edit { add_labels, remove_labels, assign, unassign, milestone } = edit;
+    for label in add_labels.iter_mut().chain(remove_labels.iter_mut()) {
+        check_label(label)?;
+    }
+    for person in assign.iter_mut().chain(unassign.iter_mut()) {
+        *person = person.trim().to_owned();
+        // `glab` 把開頭的 `+`、`-`、`!` 當成加或拿掉，`gh` 有 `@me` 這種代稱：寫的是誰就是誰
+        let strange = |one: char| one.is_whitespace() || matches!(one, ',' | '@');
+        if person.is_empty() || person.contains(strange) || person.starts_with(['+', '-', '!']) {
+            return refused(tr("Write the user name alone, e.g. octocat"));
+        }
+    }
+    if let Some(name) = milestone {
+        *name = name.trim().to_owned();
+        if name.lines().count() > 1 {
+            return refused(tr("The name of the milestone has to be a single line (--milestone)"));
+        }
+    }
+    let both = add_labels.iter().find(|one| remove_labels.contains(one));
+    if let Some(name) = both.or_else(|| assign.iter().find(|one| unassign.contains(one))) {
+        return refused(trf!("“{name}” cannot be both added and removed", name));
+    }
+    if edit.is_empty() {
+        return refused(tr("Say what to change with `issue edit`: labels, assignees or the milestone"));
+    }
+    Ok(())
+}
+
 pub fn check_need(directory: &Path, name: &str, need: Need, content: &mut Content) -> Outcome {
     let given = |text: &str, missing: &str| {
         if text.is_empty() { refused(missing) } else { Ok(()) }
@@ -82,6 +113,7 @@ pub fn check_need(directory: &Path, name: &str, need: Need, content: &mut Conten
         },
         Need::Comment if !content.comment.is_empty() && !content.before.is_empty() => Ok(()),
         Need::Comment => refused(tr("Use `review edit-comment` to propose a change to one of your comments")),
+        Need::Edit => edit(content.edit.get_or_insert_default()),
         Need::Quick if content.quick.is_some() && !content.target.is_empty() => Ok(()),
         Need::Quick => refused(tr("Use `quick launch` to propose running a schedule while the window is closed")),
         Need::HowToOpen if content.target.lines().count() == 1 => Ok(()),
@@ -121,8 +153,9 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
     let opens = matches!(name, "github:pr" | "gitlab:mr");
     let files = matches!(name, "github:issue" | "gitlab:issue");
     let milestone = name.ends_with(":milestone");
-    // 重開與里程碑的開關不帶內容：寫了也不會送
-    let silent = [":issue-reopen", ":milestone-close", ":milestone-reopen"].iter().any(|one| name.ends_with(one));
+    // 重開、改標籤這些與里程碑的開關不帶內容：寫了也不會送
+    let silent = [":issue-reopen", ":issue-edit", ":milestone-close", ":milestone-reopen"];
+    let silent = silent.iter().any(|one| name.ends_with(one));
     let merges = name.ends_with(":merge");
     let method = content.way().filter(|_| merges);
     Content {
@@ -151,6 +184,7 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
         labels: if files { content.labels } else { Vec::new() },
         milestone: keep(files, content.milestone),
         due: keep(milestone, content.due),
+        edit: content.edit.filter(|_| has(Need::Edit)),
         verdict: content.verdict.filter(|_| has(Need::Verdict)),
         comments: if has(Need::Verdict) { content.comments } else { Vec::new() },
         repository: keep(has(Need::Verdict) || has(Need::Comment), content.repository),
@@ -253,14 +287,19 @@ fn check_parts(name: &str, content: &mut Content) -> Outcome {
     Ok(())
 }
 
+fn check_label(label: &mut String) -> Outcome {
+    *label = label.trim().to_owned();
+    // `gh`、`glab` 用逗號分開標籤：帶逗號的會變成兩個
+    if label.is_empty() || label.lines().count() != 1 || label.contains(',') {
+        return refused(tr("A label is one line without commas (--label)"));
+    }
+    Ok(())
+}
+
 /// 開 issue 的標籤、里程碑與新里程碑的到期日
 fn check_site(content: &mut Content) -> Outcome {
     for label in &mut content.labels {
-        *label = label.trim().to_owned();
-        // `gh`、`glab` 用逗號分開標籤：帶逗號的會變成兩個
-        if label.is_empty() || label.lines().count() != 1 || label.contains(',') {
-            return refused(tr("A label is one line without commas (--label)"));
-        }
+        check_label(label)?;
     }
     content.milestone = content.milestone.trim().to_owned();
     if content.milestone.lines().count() > 1 {

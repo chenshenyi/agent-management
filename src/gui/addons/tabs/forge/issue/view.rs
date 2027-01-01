@@ -13,6 +13,10 @@ fn age(updated: &str) -> String {
     updated.parse::<jiff::Timestamp>().map_or_default(|at| time::ago(at.as_second()))
 }
 
+pub(super) fn edit() -> Action {
+    Action::new("edit", tr("Edit labels, assignees and milestone"))
+}
+
 pub(super) fn card(one: &Ticket, reading: Option<u64>) -> TabRow {
     let facts = [one.labels.join(tr(", ")), one.note.clone(), one.milestone.clone()];
     TabRow {
@@ -24,7 +28,7 @@ pub(super) fn card(one: &Ticket, reading: Option<u64>) -> TabRow {
         detail: age(&one.updated),
         meta: facts.into_iter().filter(|fact| !fact.is_empty()).collect::<Vec<_>>().join(" · "),
         selected: reading == Some(one.number),
-        menu: vec![Action::new("web", tr("Open on the web")), Action::new("hand", tr("Hand to agent"))],
+        menu: vec![Action::new("web", tr("Open on the web")), edit(), Action::new("hand", tr("Hand to agent"))],
         refer: format!("issue:{}", one.url),
         ..TabRow::default()
     }

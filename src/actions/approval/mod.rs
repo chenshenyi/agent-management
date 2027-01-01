@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use super::remote::requested;
 use super::{Context, remark, session};
+use crate::model::approval::edit::Edit;
 use crate::model::approval::kind::{self, Need};
 use crate::model::approval::reply::{CHECKLIST, Reply, is_question, stays_here};
 use crate::model::approval::{Content, Item, State};
@@ -90,6 +91,7 @@ pub fn facts(item: &Item) -> String {
     parts.extend(one.line.map(|line| format!("{}:{line}", one.file)));
     parts.extend((!one.labels.is_empty()).then(|| trf!("labels: {labels}", labels = one.labels.join(tr(", ")))));
     parts.extend((!one.milestone.is_empty()).then(|| trf!("milestone: {name}", name = one.milestone)));
+    parts.extend(one.edit.iter().flat_map(Edit::lines));
     parts.extend((!one.due.is_empty()).then(|| trf!("due {date}", date = one.due)));
     if !one.comments.is_empty() {
         parts.push(trn!(count = one.comments.len(), "{count} comment on the code" | "{count} comments on the code"));

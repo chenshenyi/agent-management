@@ -1,6 +1,7 @@
 //! issue 的命令，跟右側欄的 issue 分頁同一份資料。改網站的只提出核可卡片：agent 也能跑這些命令。
 
 use std::env;
+use std::iter;
 use std::path::PathBuf;
 
 use clap::{Subcommand, ValueEnum};
@@ -12,8 +13,10 @@ use crate::actions::remote::tracker::{self, Change};
 use crate::actions::session::SESSION_ENV;
 use crate::cli::output::Output;
 use crate::cli::work::approval::body;
+use crate::model::approval::edit::Edit;
 use am_core::locale::{tr, tr_in};
 use am_core::problem::{Outcome, Problem};
+use am_forge::tracker::choices::choices;
 use am_forge::tracker::issue::{self, Detail, Ticket};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -89,6 +92,35 @@ pub enum Issue {
         #[command(flatten)]
         place: Place,
     },
+    /// Propose changing the labels, assignees or milestone of an issue; only what you name is changed, after the user approves it in Approvals
+    Edit {
+        number: u64,
+        /// Label to add (repeatable)
+        #[arg(long)]
+        add_label: Vec<String>,
+        /// Label to remove (repeatable)
+        #[arg(long)]
+        remove_label: Vec<String>,
+        /// User name to assign (repeatable)
+        #[arg(long)]
+        add_assignee: Vec<String>,
+        /// User name to unassign (repeatable)
+        #[arg(long)]
+        remove_assignee: Vec<String>,
+        /// Name of the milestone to move it to
+        #[arg(long)]
+        milestone: Option<String>,
+        /// Remove it from its milestone
+        #[arg(long, conflicts_with = "milestone")]
+        no_milestone: bool,
+        #[command(flatten)]
+        place: Place,
+    },
+    /// Labels, people and open milestones of the repo that an issue can be given
+    Choices {
+        #[command(flatten)]
+        place: Place,
+    },
     /// Hand an issue to an agent: its content goes to a session
     Send {
         number: u64,
@@ -103,7 +135,10 @@ pub enum Issue {
 impl Issue {
     /// 會改網站的：只提出核可卡片
     pub const fn proposes(&self) -> bool {
-        matches!(self, Self::Comment { .. } | Self::Close { .. } | Self::Reopen { .. } | Self::Create { .. })
+        matches!(
+            self,
+            Self::Comment { .. } | Self::Close { .. } | Self::Reopen { .. } | Self::Create { .. } | Self::Edit { .. }
+        )
     }
 }
 
@@ -129,6 +164,26 @@ fn propose(context: &Context, output: Output, place: Place, change: Change) -> O
     let session = env::var(SESSION_ENV).ok();
     let item = tracker::propose(context, &top, forge, change, session.as_deref())?;
     proposed(output, &item);
+    Ok(())
+}
+
+fn edit(names: [Vec<String>; 4], milestone: Option<String>, no_milestone: bool) -> Outcome<Edit> {
+    if milestone.as_ref().is_some_and(|name| name.trim().is_empty()) {
+        return Err(Problem::Refused(tr("Use --no-milestone to remove it from its milestone").to_owned()));
+    }
+    let [add_labels, remove_labels, assign, unassign] = names;
+    let milestone = milestone.or_else(|| no_milestone.then(String::new));
+    Ok(Edit { add_labels, remove_labels, assign, unassign, milestone })
+}
+
+fn show_choices(context: &Context, output: Output, place: Place) -> Outcome {
+    let (top, forge) = place.open(context)?;
+    let found = choices(&top, forge).map_err(Problem::Refused)?;
+    let named = [(tr("Labels"), &found.labels), (tr("Assignees"), &found.people), (tr("Milestone"), &found.milestones)];
+    let lines = named
+        .into_iter()
+        .flat_map(|(title, names)| iter::once(title.to_owned()).chain(names.iter().map(|name| format!("  {name}"))));
+    output.emit(&json!(found), &lines.collect::<Vec<_>>());
     Ok(())
 }
 
@@ -159,6 +214,21 @@ pub fn run(context: &Context, output: Output, action: Issue) -> Outcome {
             let body = body(&given, body_file.as_deref())?;
             propose(context, output, place, Change::Open { title, body, labels: label, milestone })
         }
+        Issue::Edit {
+            number,
+            add_label,
+            remove_label,
+            add_assignee,
+            remove_assignee,
+            milestone,
+            no_milestone,
+            place,
+        } => {
+            let names = [add_label, remove_label, add_assignee, remove_assignee];
+            let edit = edit(names, milestone, no_milestone)?;
+            propose(context, output, place, Change::Edit { number, edit })
+        }
+        Issue::Choices { place } => show_choices(context, output, place),
         Issue::Send { number, session, place } => {
             let (top, forge) = place.open(context)?;
             let url = issue::detail(&top, forge, number).map_err(Problem::Refused)?.ticket.url;

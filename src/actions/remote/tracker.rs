@@ -4,6 +4,7 @@ use std::path::Path;
 
 use crate::actions::conversation::refer::{self, Reference};
 use crate::actions::{Context, approval, session};
+use crate::model::approval::edit::Edit;
 use crate::model::approval::{Content, Item};
 use crate::model::session::Receiver;
 use am_core::locale::tr;
@@ -25,6 +26,11 @@ pub enum Change {
     },
     Reopen {
         number: u64,
+    },
+    /// 標籤、指派的人與里程碑
+    Edit {
+        number: u64,
+        edit: Edit,
     },
     Open {
         title: String,
@@ -56,6 +62,7 @@ impl Change {
             Self::Comment { number, body } => ("issue-comment", Content { body, ..target(number) }),
             Self::Close { number, comment } => ("issue-close", Content { body: comment, ..target(number) }),
             Self::Reopen { number } => ("issue-reopen", target(number)),
+            Self::Edit { number, edit } => ("issue-edit", Content { edit: Some(edit), ..target(number) }),
             Self::Open { title, body, labels, milestone } => {
                 ("issue", Content { title, body, labels, milestone, ..Content::default() })
             }
@@ -108,6 +115,7 @@ pub fn hand_over(context: &Context, directory: &Path, url: &str, to: Option<&str
 #[cfg(test)]
 mod tests {
     use super::Change;
+    use crate::model::approval::edit::Edit;
     use crate::model::approval::kind;
     use am_forge::Forge;
 
@@ -117,6 +125,7 @@ mod tests {
             Change::Comment { number: 1, body: "b".into() },
             Change::Close { number: 1, comment: String::new() },
             Change::Reopen { number: 1 },
+            Change::Edit { number: 1, edit: Edit::default() },
             Change::Open { title: "t".into(), body: "b".into(), labels: Vec::new(), milestone: String::new() },
             Change::NewMilestone { title: "t".into(), description: String::new(), due: String::new() },
             Change::CloseMilestone { number: 1, title: "t".into() },

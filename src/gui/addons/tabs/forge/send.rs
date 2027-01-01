@@ -54,7 +54,8 @@ impl Sender {
         Confirm { title, text, label, action: "send".to_owned(), item: token, ..Confirm::default() }
     }
 
-    /// 使用者同意了 `token` 那一份。`after` 在送成之後、同一個背景執行緒裡跑（把舊的查詢結果丟掉）
+    /// 使用者同意了 `token` 那一份。`after` 在送完之後、同一個背景執行緒裡跑（把舊的查詢結果丟掉）；
+    /// 失敗也跑：`gh` 改 issue 是分幾次送的，可能已經做了一部分
     pub(super) fn agree(&mut self, context: &Context, token: &str, after: impl FnOnce() + Send + 'static) {
         if self.working.busy().is_some() {
             return;
@@ -67,8 +68,9 @@ impl Sender {
         self.doing = Some((directory.clone(), Some(change.clone())));
         let context = context.clone();
         self.working.start(tr("Sending"), move || {
-            let item = tracker::send(&context, &directory, forge, change)?;
+            let sent = tracker::send(&context, &directory, forge, change);
             after();
+            let item = sent?;
             Ok(format!("{} {}", item.note, item.url).trim().to_owned())
         });
     }

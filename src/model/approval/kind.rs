@@ -58,6 +58,8 @@ pub enum Need {
     Verdict,
     /// 網站上哪一則留言，與開始編輯時它的內容
     Comment,
+    /// 對 issue 改什麼
+    Edit,
     /// 哪個快速指令的排程，與提出時的內容
     Quick,
     /// 在裝置上怎麼打開，一行
@@ -149,6 +151,7 @@ pub static SERVICES: [Service; 8] = [
                 &[
                     kind("issue", msg("Open issue"), &[Need::Title, Need::Body]),
                     kind("issue-comment", msg("Issue comment"), &[Need::Target, Need::Body]),
+                    kind("issue-edit", msg("Edit issue"), &[Need::Target, Need::Edit]),
                     kind("issue-close", msg("Close issue"), &[Need::Target]),
                     kind("issue-reopen", msg("Reopen issue"), &[Need::Target]),
                 ],
@@ -194,6 +197,7 @@ pub static SERVICES: [Service; 8] = [
                 &[
                     kind("issue", msg("Open issue"), &[Need::Title, Need::Body]),
                     kind("issue-comment", msg("Issue comment"), &[Need::Target, Need::Body]),
+                    kind("issue-edit", msg("Edit issue"), &[Need::Target, Need::Edit]),
                     kind("issue-close", msg("Close issue"), &[Need::Target]),
                     kind("issue-reopen", msg("Reopen issue"), &[Need::Target]),
                 ],

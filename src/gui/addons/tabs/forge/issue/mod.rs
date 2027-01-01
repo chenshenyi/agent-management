@@ -1,5 +1,6 @@
 //! issue 分頁：清單、在中間欄看內文與留言，留言、關閉、重開、開新的，與交給 agent。改網站的先問使用者。
 
+mod edit;
 mod view;
 
 use std::path::{Path, PathBuf};
@@ -12,8 +13,10 @@ use crate::actions::remote::tracker::Change;
 use am_core::locale::tr;
 use am_core::trf;
 use am_forge::Forge;
+use am_forge::tracker::choices::Choices;
 use am_forge::tracker::issue::{self, Detail, Ticket};
 use am_plugin::{Action, Method, Plugin, Query, Response};
+use edit::Editing;
 use view::thread;
 
 /// 列的代號開頭，後面是號碼
@@ -43,6 +46,7 @@ pub struct Issues {
     context: Context,
     lists: Lookup<Vec<Ticket>>,
     details: Lookup<Detail>,
+    choices: Lookup<Choices>,
     sender: Sender,
     /// 下面這些是在看哪個資料夾時的
     directory: PathBuf,
@@ -52,6 +56,8 @@ pub struct Issues {
     open_reading: bool,
     comment: String,
     draft: Option<Draft>,
+    /// 正在改標籤、指派與里程碑的那一個
+    editing: Option<Editing>,
     /// 這次要換掉輸入框裡的字（送出成功後清空）
     clear: bool,
 }
@@ -67,6 +73,7 @@ impl Issues {
             context,
             lists: Lookup::default(),
             details: Lookup::default(),
+            choices: Lookup::default(),
             sender: Sender::default(),
             directory: PathBuf::new(),
             shown: Shown::default(),
@@ -74,16 +81,19 @@ impl Issues {
             open_reading: false,
             comment: String::new(),
             draft: None,
+            editing: None,
             clear: false,
         }
     }
 
-    /// 換了資料夾：上一個的選取與打到一半的字不帶過去
-    fn arrive(&mut self, directory: &Path) {
+    /// 換了資料夾：上一個的選取與打到一半的字不帶過去；換了一家也不能接著改，號碼不是同一個 issue
+    fn arrive(&mut self, directory: &Path, forge: Forge) {
+        self.editing.take_if(|one| one.forge != forge);
         if self.directory != directory {
             directory.clone_into(&mut self.directory);
             self.reading = None;
             self.draft = None;
+            self.editing = None;
             self.comment.clear();
         }
     }
@@ -95,6 +105,7 @@ impl Issues {
         self.reading = Some(number);
         self.open_reading = true;
         self.draft = None;
+        self.editing = None;
     }
 
     fn detail_key(top: &Path, forge: Forge, number: u64) -> (PathBuf, Forge, String) {
@@ -129,6 +140,10 @@ impl Issues {
                 self.open_reading = true;
             }
             Some(Change::Close { .. } | Change::Reopen { .. }) => self.open_reading = true,
+            Some(Change::Edit { number, .. }) => {
+                self.editing.take_if(|one| one.ticket.number == number);
+                self.open_reading = true;
+            }
             Some(Change::Open { .. }) => self.draft = None,
             _ => {}
         }
@@ -197,18 +212,14 @@ impl Issues {
             }
             return;
         }
-        if field == "filter" {
-            self.shown.text = text;
-            return;
-        }
-        if let Some(draft) = &mut self.draft {
-            match field {
-                "title" => draft.title = text,
-                "body" => draft.body = text,
-                "labels" => draft.labels = text,
-                "milestone" => draft.milestone = text,
-                _ => {}
-            }
+        match (field, &mut self.editing, &mut self.draft) {
+            ("filter", _, _) => self.shown.text = text,
+            (edit::FILTER, Some(editing), _) => editing.filter = text,
+            ("title", _, Some(draft)) => draft.title = text,
+            ("body", _, Some(draft)) => draft.body = text,
+            ("labels", _, Some(draft)) => draft.labels = text,
+            ("milestone", _, Some(draft)) => draft.milestone = text,
+            _ => {}
         }
     }
 
@@ -264,6 +275,11 @@ impl Issues {
         let number: Option<u64> = item.strip_prefix(ISSUE).and_then(|one| one.parse().ok());
         let input = query.input.clone().unwrap_or_default();
         match query.action.as_deref() {
+            None | Some("toggle") if self.editing.is_some() => {
+                if let Some(editing) = &mut self.editing {
+                    editing.toggle(item);
+                }
+            }
             None => self.click((top, forge), number),
             Some("web") => {
                 if let Some(one) = number.and_then(|number| self.ticket(top, forge, number))
@@ -283,8 +299,18 @@ impl Issues {
             Some("new") => {
                 self.draft = Some(Draft::default());
                 self.reading = None;
+                self.editing = None;
             }
-            Some("cancel") => self.draft = None,
+            Some("edit") => {
+                if let Some(number) = number.or(self.reading) {
+                    edit::open(self, (top, forge), number);
+                }
+            }
+            Some("save") => edit::save(self, (top, forge), response),
+            Some("cancel") => {
+                self.draft = None;
+                self.editing = None;
+            }
             Some(action @ ("comment" | "close" | "reopen" | "create")) => self.confirm((top, forge), action, response),
             Some("send") => self.send((top, forge), item),
             Some(other) => {
@@ -308,7 +334,7 @@ impl Plugin for Issues {
     fn call(&mut self, _method: Method, query: &Query) -> Result<Response, String> {
         self.context.refresh();
         let (top, forge) = place(&self.context, query)?;
-        self.arrive(&top);
+        self.arrive(&top, forge);
         self.sender.follow(&top, query);
         self.clear = false;
         let mut response = Response::default();
@@ -324,7 +350,7 @@ impl Plugin for Issues {
         match found {
             Some(Ok(all)) => {
                 response.rows = view::rows(self, &all);
-                if response.rows.is_empty() {
+                if response.rows.is_empty() && self.editing.is_none() {
                     response.lines.push(tr("No issues").to_owned());
                 }
             }
@@ -333,7 +359,16 @@ impl Plugin for Issues {
         }
         let (loading, state) = self.opened((&top, forge), refresh, &mut response);
         pending |= loading;
-        view::form(self, state, &mut response);
+        // 改到一半時整頁是那份表單；清單照樣查著，存好或取消馬上看得到
+        let editing = self.editing.is_some();
+        if editing {
+            pending |= edit::form(self, (&top, forge), refresh, &mut response);
+        } else {
+            view::form(self, state, &mut response);
+            response.filters = view::filters(self);
+            response.toggles = sites(&self.context, &top, forge);
+            response.more = vec![Action::new("new", tr("New issue"))];
+        }
         let busy = self.sender.busy();
         response.lines.extend(busy.map(str::to_owned));
         response.lines.extend(self.sender.said(&top));
@@ -341,10 +376,8 @@ impl Plugin for Issues {
             response.lines.push(tr("Loading…").to_owned());
         }
         response.pending = pending || busy.is_some();
-        response.filters = view::filters(self);
-        response.toggles = sites(&self.context, &top, forge);
-        response.corner = vec![Action::new("refresh", tr("Refresh")).icon("refresh")];
-        response.more = vec![Action::new("new", tr("New issue"))];
+        let change = (state.is_some() && !editing).then(|| view::edit().icon("note"));
+        response.corner = change.into_iter().chain([Action::new("refresh", tr("Refresh")).icon("refresh")]).collect();
         Ok(response)
     }
 }

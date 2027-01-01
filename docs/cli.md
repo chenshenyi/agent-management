@@ -27,6 +27,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 右側欄「Issue」分頁：清單（指派給你的在前）、只看指派給我、已關閉、篩選框。主機名稱看不出是哪一家時（自架）在分頁上選，命令用 `--site` | `issue list [--state open｜closed] [--mine] [--search <文字>] [--dir] [--site github｜gitlab]` | `[{reference, number, title, url, open, note, labels, assignees, milestone, author, updated, mine}]` |
 | 點一個 issue 在中間欄看內文與留言 | `issue view <號碼> [--dir] [--site …]` | 清單的一筆再加 `body`、`comments: [{author, body}]` |
 | 分頁的留言、關閉（寫了字會一起留下）、重新開啟、開新的 issue。視窗看過確認框就送出；命令只放進核可，**使用者核可才會送出** | `issue comment <號碼> --body｜--body-file`、`issue close <號碼> [--body]`、`issue reopen <號碼>`、`issue create --title --body｜--body-file [--label <標籤>]… [--milestone <名稱>]`（都收 `[--dir] [--site …]`） | `{id, kind}` |
+| 看一個 issue 時右上角的鉛筆（或它的右鍵選單）「改標籤、指派與里程碑」：勾選後儲存，只送改到的那幾項。視窗看過確認框就送出；命令只放進核可 | `issue edit <號碼> [--add-label <標籤>]… [--remove-label <標籤>]… [--add-assignee <帳號>]… [--remove-assignee <帳號>]… [--milestone <名稱>｜--no-milestone] [--dir] [--site …]` | `{id, kind}` |
+| 那裡列出的選項：網站上有的標籤、可以指派的人、開啟中的里程碑 | `issue choices [--dir] [--site …]` | `{labels, people, milestones}`（都是名稱） |
 | 分頁的「交給 agent」：內容跟拖進對話的引用一樣；視窗給選到的 session，沒選就新開 | `issue send <號碼> [--session <代號>] [--dir] [--site …]` | `{message}` |
 | 右側欄「Pipeline」分頁：目前分支的與最近的 pipeline（GitHub 是 workflow run） | `pipeline list [--dir] [--site …]` | `{branch, current, others}`，每一筆 `{id, reference, name, title, branch, commit, url, status, state, created, seconds}`；`status` 是 `passed`、`failed`、`cancelled`、`skipped`、`manual`、`running`、`waiting`、`unknown` |
 | Pipeline 分頁展開一筆的工作 | `pipeline jobs <id> [--dir] [--site …]` | `{jobs: [{id, name, stage, url, status, state, allow_failure, seconds}], partial}` |

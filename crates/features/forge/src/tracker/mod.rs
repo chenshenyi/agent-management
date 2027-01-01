@@ -1,5 +1,6 @@
 //! issue 與里程碑分頁要的：清單、一個 issue 的內文與留言、里程碑底下有什麼。唯讀查詢；改網站的走核可。
 
+pub mod choices;
 pub mod issue;
 pub mod milestone;
 

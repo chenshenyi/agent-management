@@ -92,6 +92,23 @@ impl Site {
     }
 }
 
+/// 改 issue 的每一種，除了里程碑
+const EDIT: [&str; 13] = [
+    "issue",
+    "edit",
+    "4",
+    "--add-label",
+    "bug",
+    "--add-label",
+    "help wanted",
+    "--remove-label",
+    "ui",
+    "--add-assignee",
+    "mei",
+    "--remove-assignee",
+    "lin",
+];
+
 #[test]
 fn github_is_written_to_only_after_approval() {
     let site = Site::new("git@github.com:o/r.git");
@@ -105,6 +122,12 @@ fn github_is_written_to_only_after_approval() {
         site.approved(&create),
         ["issue create --title=T --label=bug --label=ui --milestone=1.0 --body-file=- <B>"]
     );
+    assert_eq!(
+        site.approved(&[&EDIT[..], &["--milestone", "2026"]].concat()),
+        ["issue edit 4 --add-label=bug --add-label=help wanted --remove-label=ui --add-assignee=mei \
+          --remove-assignee=lin --milestone=2026 <>"]
+    );
+    assert_eq!(site.approved(&["issue", "edit", "4", "--no-milestone"]), ["issue edit 4 --remove-milestone <>"]);
 
     let made = site.approved(&["milestone", "create", "--title", "1.0", "--due", "2027-01-31"]);
     assert!(made[0].starts_with("api --method=POST repos/{owner}/{repo}/milestones --header="), "{made:?}");
@@ -128,6 +151,18 @@ fn gitlab_is_written_to_only_after_approval() {
         site.approved(&create),
         ["issue create --yes --title=T --description=B --label=bug,ui --milestone=1.0 <>"]
     );
+    assert_eq!(
+        site.approved(&[&EDIT[..], &["--milestone", "1.0"]].concat()),
+        ["issue update 4 --label=bug --label=help wanted --unlabel=ui --assignee=+mei --assignee=-lin \
+          --milestone=1.0 <>"]
+    );
+    assert_eq!(site.approved(&["issue", "edit", "4", "--no-milestone"]), ["issue update 4 --milestone= <>"]);
+    // 名稱全是數字的：glab 會當成代號，所以給它真的代號
+    let same = json!([{ "id": 7, "title": "2026 Q1" }, { "id": 90, "title": "2026" }]);
+    site.answer("get-projects__id_milestones_include_ancestors_true_title_2026", &same);
+    assert_eq!(site.approved(&["issue", "edit", "4", "--milestone", "2026"]), ["issue update 4 --milestone=90 <>"]);
+    let numbered = ["issue", "create", "--title", "T", "--body", "B", "--milestone", "2026"];
+    assert_eq!(site.approved(&numbered), ["issue create --yes --title=T --description=B --milestone=90 <>"]);
 
     let made = site.approved(&["milestone", "create", "--title", "1.0", "--body", "d", "--due", "2027-01-31"]);
     assert!(made[0].starts_with("api --method=POST projects/:id/milestones "), "{made:?}");
@@ -147,6 +182,13 @@ fn what_is_refused_or_sent_back_never_reaches_the_site() {
             (&["issue", "comment", "4"][..], "Content is required"),
             (&["issue", "create", "--title", "T"], "Content is required"),
             (&["issue", "create", "--title", "T", "--body", "B", "--label", "a,b"], "without commas"),
+            (&["issue", "edit", "4"], "Say what to change"),
+            (&["issue", "edit", "4", "--add-label", "a,b"], "without commas"),
+            (&["issue", "edit", "4", "--add-assignee", "@me"], "user name alone"),
+            (&["issue", "edit", "4", "--remove-assignee=-lin"], "user name alone"),
+            (&["issue", "edit", "4", "--add-label", "a", "--remove-label", "a"], "both added and removed"),
+            (&["issue", "edit", "4", "--milestone", ""], "--no-milestone"),
+            (&["approval", "add", "github:issue-edit", "--target", "4"], "`issue edit`"),
             (&["milestone", "create", "--title", "1.0", "--due", "tomorrow"], "YYYY-MM-DD"),
             (&["milestone", "close", "7"], "404"),
         ] {
@@ -173,6 +215,28 @@ fn github_issues_are_listed_with_mine_first() {
     assert_eq!((&found[0]["number"], &found[0]["mine"], &found[1]["number"]), (&json!(2), &json!(true), &json!(1)));
     assert_eq!(site.json(&["issue", "list", "--mine"]).as_array().unwrap().len(), 1);
     assert_eq!(site.json(&["issue", "list", "--search", "slow"])[0]["number"], 1);
+}
+
+/// 一頁滿了才問下一頁
+#[test]
+fn what_an_issue_can_be_given_is_read_from_the_site() {
+    let site = Site::new("git@github.com:o/r.git");
+    let many: Vec<Value> = (0..100).map(|number| json!({ "name": format!("l{number}") })).collect();
+    let at = |what: &str| format!("get-repos__owner___repo__{what}");
+    site.answer(&at("labels_per_page_100_page_1"), &json!(many));
+    site.answer(&at("labels_per_page_100_page_2"), &json!([{ "name": "last" }]));
+    site.answer(&at("assignees_per_page_100_page_1"), &json!([{ "login": "mei" }]));
+    site.answer(&at("milestones_state_open_per_page_100_page_1"), &json!([{ "title": "1.0" }]));
+    let found = site.json(&["issue", "choices"]);
+    assert_eq!((found["labels"].as_array().unwrap().len(), &found["labels"][100]), (101, &json!("last")));
+    assert_eq!((&found["people"], &found["milestones"]), (&json!(["mei"]), &json!(["1.0"])));
+
+    let other = Site::new("git@gitlab.com:g/r.git");
+    let first = |what: &str| format!("get-projects__id_{what}_per_page_100_page_1");
+    other.answer(&first("labels"), &json!([{ "name": "ui" }]));
+    other.answer(&first("members_all"), &json!([{ "username": "lin" }]));
+    other.answer(&first("milestones_state_active_include_ancestors_true"), &json!([]));
+    assert_eq!(other.json(&["issue", "choices"]), json!({ "labels": ["ui"], "people": ["lin"], "milestones": [] }));
 }
 
 #[test]

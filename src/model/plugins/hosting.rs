@@ -45,10 +45,13 @@ const MR: Plugin = plugin(
 const ISSUE: Plugin = plugin(
     "issue",
     msg("Issues"),
-    msg("Issues of the repo, on GitHub or GitLab: read, comment, close, reopen, open new ones and hand them to an agent"),
+    msg("Issues of the repo, on GitHub or GitLab: read, comment, label, assign, close, reopen, open new ones and hand them to an agent"),
     &[msg("Right sidebar"), fixed("git"), msg("Network")],
     &["src/cli/work/forge/issue.rs", "src/gui/addons/tabs/forge/issue/mod.rs",
         "src/gui/addons/tabs/forge/issue/view.rs",
+        "src/gui/addons/tabs/forge/issue/edit.rs",
+        "src/model/approval/edit.rs",
+        "crates/features/forge/src/tracker/choices.rs",
         "crates/features/forge/src/tracker/issue.rs"],
 );
 

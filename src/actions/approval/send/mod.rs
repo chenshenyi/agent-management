@@ -4,6 +4,7 @@
 mod comment;
 mod gate;
 mod gitlab;
+mod issue;
 mod merge;
 mod milestone;
 mod run;
@@ -79,15 +80,6 @@ fn review(content: &Content) -> String {
     json!({ "commit_id": content.commit, "event": event, "body": content.body, "comments": comments }).to_string()
 }
 
-/// 開 issue 的參數；內文從 stdin 給
-fn gh_issue(content: &Content) -> Vec<String> {
-    let mut all = vec!["issue".to_owned(), "create".to_owned(), format!("--title={}", content.title)];
-    all.extend(content.labels.iter().map(|label| format!("--label={label}")));
-    all.extend((!content.milestone.is_empty()).then(|| format!("--milestone={}", content.milestone)));
-    all.push("--body-file=-".to_owned());
-    all
-}
-
 fn gh_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> {
     let Content { title, body, target, branch, base, commit, .. } = content;
     let gh = |arguments: &[String], input: Option<&str>| step(Forge::GitHub.command(directory), arguments, input);
@@ -139,7 +131,8 @@ fn gh_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>
             all.extend((!body.is_empty()).then(|| format!("--comment={body}")));
             vec![gh(&all, None)]
         }
-        "issue" => vec![gh(&gh_issue(content), Some(body))],
+        "issue" => vec![gh(&issue::create(content), Some(body))],
+        "issue-edit" => vec![gh(&issue::edit(Forge::GitHub, content)?, None)],
         "issue-comment" => with_body(&["issue", "comment", target]),
         "release" => {
             let mut all = own(&["release", "create", target, "--notes-file=-"]);
@@ -178,6 +171,7 @@ fn glab_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Ste
             all.extend((!content.milestone.is_empty()).then(|| format!("--milestone={}", content.milestone)));
             vec![glab(all)]
         }
+        "issue-edit" => vec![glab(issue::edit(Forge::GitLab, content)?)],
         "issue-comment" => vec![glab(own(&["issue", "note", target, &message]))],
         "issue-close" => vec![glab(own(&["issue", "close", target]))],
         "issue-reopen" => vec![glab(own(&["issue", "reopen", target]))],
@@ -212,7 +206,7 @@ pub fn steps(item: &Item) -> Outcome<Vec<Step>> {
     let (service, kind) = item.kind.split_once(':').unwrap_or_default();
     let found = match service {
         "github" => gh_steps(&item.directory, kind, &item.content),
-        "gitlab" => glab_steps(&item.directory, kind, &item.content),
+        "gitlab" => glab_steps(&item.directory, kind, &issue::settled(&item.directory, &item.content)?),
         "jira" => jira(&item.directory, kind, &item.content),
         "git" if kind == "push" => Some(vec![push(&item.directory, &item.content)]),
         "acceptance" | "proposal" | "question" => Some(Vec::new()),
@@ -261,6 +255,7 @@ mod tests {
     use std::iter;
 
     use super::{Step, steps, url_in};
+    use crate::model::approval::edit::Edit;
     use crate::model::approval::kind::{Need, SERVICES, is_pipeline};
     use crate::model::approval::{Content, Item};
 
@@ -274,6 +269,7 @@ mod tests {
             project: "TEAM".to_owned(),
             issue_type: "Task".to_owned(),
             status: "Done".to_owned(),
+            edit: Some(Edit { add_labels: vec!["--web $(x)".to_owned()], ..Edit::default() }),
             ..Content::default()
         };
         Item { kind: kind.to_owned(), directory: "/w".into(), content, ..Item::default() }
