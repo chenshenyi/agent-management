@@ -231,7 +231,7 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 
 ## 分頁的列與動作
 
-分頁回答的 `rows` 每列可以有：`checked`（有值就畫勾選框，點它送 `toggle`）、`icon`（`question`、`eye`、`spinner`）、`spin`、
+分頁回答的 `rows` 每列可以有：`checked`（有值就畫勾選框，點它送 `toggle`）、`icon`（`question`、`eye`、`spinner`，檔案與資料夾的見下面）、`spin`、
 `tone`（語意色，`muted` 是灰掉的完成項）、`detail_tone`（只給 `detail` 的語意色，標題維持一般的顏色）、`menu`（右鍵選單；有 `section` 的項目是可勾的，`checked` 是目前選中）。
 `refer`（選填，`<種類>:<代號>`，寫法見 [cli.md 的引用](cli.md#引用)）讓這一列可以拖進對話；市集的 extension 只能指到分頁那個資料夾裡面，認不得的忽略。
 回答另有 `filters`（輸入框下面的篩選標籤，`section` 相同的一行、`checked` 是開著的；使用者按了送 `<id>`）

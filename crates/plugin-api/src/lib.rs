@@ -248,7 +248,8 @@ pub struct TabRow {
     pub depth: u32,
     /// 有值就在最前面畫勾選框（值是勾了沒有）；點它送出 `toggle` 動作
     pub checked: Option<bool>,
-    /// 勾選框後面的小圖示：`question`、`eye`、`spinner`；空的不畫
+    /// 勾選框後面的小圖示：`question`、`eye`、`spinner`，檔案樹的 `folder`、`file` 與 `file-<類別>`（`am_explorer::kind`）；
+    /// 認不得的畫成轉圈的圖示，空的不畫
     pub icon: String,
     /// 圖示轉圈（進行中）
     pub spin: bool,
