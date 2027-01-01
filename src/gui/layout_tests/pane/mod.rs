@@ -16,7 +16,7 @@ mod stack;
 pub(super) mod tabs;
 mod tree;
 
-/// 目前的分頁只有一個功能（沒有標題），改它的內容
+/// 目前的分頁只有一個功能，改它的內容
 pub(super) fn change<T>(window: &AppWindow, edit: impl FnOnce(&mut Pane) -> T) -> T {
     let page = window.global::<Inspector<'_>>();
     let id = page.get_external_tab().to_string();

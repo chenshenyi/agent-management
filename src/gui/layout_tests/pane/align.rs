@@ -1,11 +1,11 @@
 //! 各分頁共用的排版：列尾與上面那一行的按鈕同一條線、區塊標題只有一行、沒有東西時先說明再給按鈕。
 
-use am_plugin::{Action, Response, TabRow};
+use am_plugin::{Action, Field, Response, TabRow};
 use i_slint_backend_testing::ElementHandle;
 use slint::ComponentHandle as _;
 use slint::platform::update_timers_and_animations;
 
-use super::give;
+use super::{fields, give};
 use crate::gui::layout_tests::window;
 use crate::gui::ui::{AppWindow, Inspector};
 
@@ -101,4 +101,19 @@ fn the_buttons_of_a_pane_sit_in_its_title_bar() {
     let chip = found(&window, "Pending");
     let gap = found(&window, "First").absolute_position().y - (chip.absolute_position().y + chip.size().height);
     assert!(gap < 16.0, "{gap}");
+}
+
+/// 輸入框旁邊的按鈕跟標題列的同一條線
+#[test]
+fn a_button_beside_a_field_lines_up_with_the_title_bar() {
+    let window = pane(304.0);
+    let toggles = vec![Action::new("filter", "Filter").icon("filter")];
+    let more = vec![Action::new("new", "New file")];
+    let field = Field::text("name", "Name", "");
+    show(&window, Response { toggles, more, fields: vec![field.clone()], ..Response::default() });
+    fields(&window, vec![field], Vec::new(), true);
+    update_timers_and_animations();
+    let menu = ElementHandle::find_by_element_type_name(&window, "MoreButton");
+    let menu = menu.map(|one| middle(&one).0).fold(0.0, f32::max);
+    assert!((middle(&found(&window, "Filter")).0 - menu).abs() < 0.5, "{menu}");
 }

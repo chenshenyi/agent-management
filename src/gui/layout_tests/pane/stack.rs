@@ -248,7 +248,13 @@ fn a_tab_with_one_feature_folds_too() {
     settle();
     assert!(close(height(&stage, "files"), 28.0), "{:?}", sections(&stage));
     assert_eq!(stage.gui.panel.layout().open.get("files"), Some(&false));
-    click(&stage.window, title(&stage, "Files"));
+    // 點別的頁籤再回來還是收著；快捷鍵、選單與命令列指名要看它才展開
+    for name in ["todo", "files"] {
+        tab::select(&stage.gui, name);
+        settle();
+    }
+    assert!(close(height(&stage, "files"), 28.0), "{:?}", sections(&stage));
+    tab::choose(&stage.gui, "files");
     settle();
     assert!(close(height(&stage, "files"), pane.size().height));
     assert_eq!(stage.gui.panel.layout().open.len(), 0);

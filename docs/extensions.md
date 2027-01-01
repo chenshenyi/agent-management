@@ -257,7 +257,7 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 列還可以有：`segments`（一列由幾段不同樣式的字組成：空的一般、`muted`、`match`、`removed`、`added`）、`expanded`（最前面的展開箭頭，值是展開了沒有，資料夾與檔案的列不畫箭頭；
 點這一列就是切換，由 extension 記）、`selected`（選取底色）、`strong`（粗體）、`buttons`（列尾的小圖示按鈕，按了送 `<id>`＋`item`；`icon` 是主程式認得的名稱：
 `replace`、`list`、`tree`、`plus`、`refresh`、`close`、`copy`、`stop`、`undo`、`search`、`sparkles`、`case`、`regex`）。回答另有 `toggles`（輸入框上面的一排開關，有 `icon` 的畫成圖示按鈕，按了送 `<id>`）、
-`corner`（`lines` 那一行右邊的圖示按鈕，按了送 `<id>`）、`more`（不常用的動作，收在一顆「⋯」裡，按了送 `<id>`，`disabled` 的不列）、
+`corner`（標題列右邊的圖示按鈕，按了送 `<id>`）、`more`（不常用的動作，收在標題列的「⋯」裡，按了送 `<id>`，`disabled` 的不列）、
 `fields`（主輸入框之外的欄位；打字送 `set:<id>`＋`input`，Enter 送 `submit:<id>`＋`input`，不清空；多行的 `multiline` 可以加 `tall` 高一點；單行的可以帶 `inner`（框裡靠右的圖示開關）與 `buttons`（框後面的文字按鈕），按了送 `<id>`；`checked` 有值就畫成勾選框，`placeholder` 是旁邊的字，按了送 `<id>`；`note` 只是一段說明；`columns` 是並排的幾個小輸入框，打字送 `set:<那一個的 id>`）、`commands`（欄位下面並排的按鈕，第一個是主要的）、`below`（按鈕下面的欄位，用法同 `fields`）、
 `choose`（請主程式讓使用者從清單挑一個：`title`、`options`（`id`、`text`、`detail`、`depth`），挑了送它的 `action`＋`item`＋`input`＝挑的 `id`）、`confirm`（請主程式問使用者要不要做，同意送它的 `action`＋`item`；按下去不會拿掉或蓋掉東西時帶 `safe: true`，按鈕就不是紅的）、
 `pending`（還沒做完，主程式稍後再問，搜尋邊找邊累積就這樣）與 `reload`（磁碟上的檔案被改了，中間欄重讀）。
@@ -295,7 +295,7 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
      `show`（看 commit 或 diff）、`file`（在中間欄打開或編輯檔案，只有內建的能用）、`open`、`moved`（檔案改名或刪掉，中間欄跟過去）、`reload`、`pending`。
      每個分頁的內容是一格，使用者可以把好幾格疊在同一個分頁（Git 是五格：改動、跟父分支比、分支、收起來的改動、歷史），plugin 不必知道自己擺在哪裡。回答的欄位都是選填的：
      - `lower` 是格子裡的第二串列、`split` 是上面佔的百分比（20～80），拖完送 `split:<百分比>`。`lower` 只有一列（收合的標題）時只佔那一列的高度。
-     - `summary` 是疊著時寫在標題右邊的一句話（收合也看得到），`summary_tone` 是它的語意色。不認得的 App 會忽略，不必為此改 `protocol`。
+     - `summary` 是寫在標題右邊的一句話（收合也看得到），`summary_tone` 是它的語意色。不認得的 App 會忽略，不必為此改 `protocol`。
 
      取捨：選到的列只有一層底色（不再有父層疊上去的淡底）。
    - 用量、歷史對話、補完、引用、Markdown：掛在各自專屬的畫面上。

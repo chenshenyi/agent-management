@@ -184,7 +184,7 @@ export struct ExternalRow {
 export struct Pane {
     id: string,
     title: string,
-    // 疊在一起時標題旁的一句摘要與它的語意色；收合也看得到
+    // 標題旁的一句摘要與它的語意色；收合也看得到
     summary: string,
     summary-tone: string,
     open: bool,
@@ -201,7 +201,7 @@ export struct Pane {
     filters: [FilterGroup],
     footer: [ExternalAction],
     toggles: [ExternalAction],
-    // 「沒有列時顯示的那句話」右邊（結果右上角）的圖示按鈕
+    // 標題列右邊的圖示按鈕
     corner: [ExternalAction],
     // 收在「⋯」裡的
     more: [MenuChoice],

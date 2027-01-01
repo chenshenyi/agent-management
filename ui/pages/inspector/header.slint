@@ -91,6 +91,8 @@ export component PaneHeader inherits VerticalLayout {
         }
     }
     for field[index] in root.pane.fields: HorizontalLayout {
+        // 輸入框旁邊的按鈕跟標題列、列上的按鈕同一條線；沒有按鈕的輸入框用滿整行
+        padding-right: index == 0 && root.pane.inline.length > 0 ? 14px : 0px;
         spacing: 4px;
         FieldLine {
             owner: root.pane.id;

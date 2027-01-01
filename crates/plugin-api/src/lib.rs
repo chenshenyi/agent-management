@@ -124,7 +124,7 @@ pub struct Response {
     pub lower: Vec<TabRow>,
     /// 上面那串佔多少百分比（20～80）；沒給用 50。拖完分隔線時送 `split:<百分比>`
     pub split: u8,
-    /// 分頁：跟別的功能疊在同一個分頁時，標題右邊的幾個字（例如有幾項）與它的語意色
+    /// 分頁：標題列右邊的幾個字（例如有幾項）與它的語意色
     pub summary: String,
     pub summary_tone: String,
     /// 分頁：輸入框下面的篩選標籤（`Action::section` 相同的一行，`checked` 是開著的），
@@ -133,9 +133,9 @@ pub struct Response {
     pub footer: Vec<Action>,
     /// 分頁：輸入框上面的一排開關（`checked`；有 `icon` 的畫成圖示按鈕）；按了送 `<id>`
     pub toggles: Vec<Action>,
-    /// 分頁：`lines` 那一行右邊（結果的右上角）的圖示按鈕
+    /// 分頁：標題列右邊的圖示按鈕
     pub corner: Vec<Action>,
-    /// 分頁：不常用的動作，收在一顆「⋯」裡（`disabled` 的不列）；第一個欄位是單行輸入框時在它右邊，不然跟 `corner` 同一行
+    /// 分頁：不常用的動作，收在一顆「⋯」裡（`disabled` 的不列），在標題列最右邊
     pub more: Vec<Action>,
     /// 分頁：主輸入框之外的欄位（取代成、只找哪些檔案…）；打字送 `set:<id>`＋`input`，Enter 送 `submit:<id>`
     pub fields: Vec<Field>,
