@@ -3,13 +3,13 @@
 use slint::ComponentHandle as _;
 
 use super::super::super::addons;
-use super::super::super::ui::{AppWindow, Editor, Inspector, Jump, Settings, Terminal, Usage, Web};
+use super::super::super::ui::{AppWindow, Inspector, Jump, Settings, Terminal, Usage, Web};
 use super::super::super::{Gui, inspector, terminal, web};
 use super::Action;
 use super::status::{SETTINGS_PAGE, USAGE_PAGE, VIEWER_PAGE, WAITING_PAGE, facts, status};
 use crate::actions::inspect::open_url;
 use crate::model::menubar::Command;
-use crate::model::panel::Side;
+use crate::model::panel::{EditAction, Side};
 
 const DOCUMENTATION: &str = "https://github.com/chenshenyi/agent-management/tree/master/docs/guide";
 const ISSUES: &str = "https://github.com/chenshenyi/agent-management/issues/new";
@@ -95,7 +95,7 @@ fn command_run(gui: &Gui, window: &AppWindow, command: Command) {
         Command::NewWorktree => window.invoke_new_worktree(),
         Command::AddFolder => window.invoke_add_root(),
         Command::OpenFolder => inspector::open_folder(gui),
-        Command::Find => window.global::<Editor<'_>>().invoke_look(),
+        Command::Find => inspector::edit_file(gui, EditAction::Find, None),
         Command::LeftSidebar => {
             inspector.set_left_open(!inspector.get_left_open());
             inspector.invoke_layout_changed();

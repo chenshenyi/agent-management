@@ -14,7 +14,7 @@ use super::super::super::ui::{AppWindow, Editor};
 use super::super::{Load, PAGE_VIEWER, load};
 use super::find::{self, Seek};
 use super::picture::Picture;
-use super::{Source, code, reload, table};
+use super::{Source, code, log, reload, table};
 use crate::actions::edit::{Draft, PLUGIN};
 use crate::model::panel::EditAction;
 use am_core::locale::tr;
@@ -233,6 +233,7 @@ pub fn moved(gui: &Gui, old: &Path, new: Option<&Path>) {
 /// 命令列與按鈕同一組；`text` 是要找的字
 pub fn act(gui: &Gui, action: EditAction, text: Option<&str>) {
     match action {
+        EditAction::Find if log::shown(gui) => log::open(gui, text),
         EditAction::Find if gui.inspector.borrow().edits.current.is_none() => {
             gui.say(tr("Start editing the file first"));
         }

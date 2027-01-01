@@ -26,6 +26,8 @@ use slint::{ComponentHandle as _, SharedString, Timer, TimerMode};
 use self::blame::trace;
 pub use self::blame::{follow as follow_blame, set as set_blame, update as update_blame};
 pub use self::draw::render;
+#[cfg(test)]
+pub use self::log::example as example_log;
 pub use self::log::follow as follow_log;
 pub use self::source::Source;
 use self::source::{Loaded, address, read, title};

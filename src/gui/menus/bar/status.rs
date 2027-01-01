@@ -50,6 +50,8 @@ pub(super) struct Facts {
     pub right: bool,
     /// 正在編輯文字檔
     pub editing: bool,
+    /// 中間正在看工作的 log
+    pub log: bool,
     pub tab: String,
     /// 選到的地方有的分頁
     pub tabs: Vec<String>,
@@ -89,6 +91,7 @@ pub(super) fn facts(gui: &Gui, window: &AppWindow, outside: bool) -> Facts {
         left: inspector.get_left_open(),
         right: inspector.get_right_open(),
         editing: window.global::<Editor<'_>>().get_editing(),
+        log: window.get_page() == VIEWER_PAGE && inspector.get_view_log(),
         tab: inspector.get_external_tab().to_string(),
         tabs: addons::tab::every(gui).into_iter().filter(|one| one.2).map(|one| one.0).collect(),
     }
@@ -151,7 +154,7 @@ fn enabled(command: Command, facts: &Facts) -> bool {
         Command::NewSession => working && !facts.place.is_empty(),
         Command::NewTerminal | Command::OpenFolder => working && facts.folder,
         Command::NewWorktree => working && matches!(facts.place.as_str(), "repository" | "worktree"),
-        Command::Find => free && facts.editing,
+        Command::Find => free && (facts.editing || facts.log),
         Command::ViewInTerminal => session.is_some_and(|one| !one.in_terminal),
         Command::Stop => session.is_some_and(|one| one.running),
         Command::Rename | Command::Mute | Command::Branch | Command::Export => session.is_some(),
@@ -177,6 +180,7 @@ fn title(command: Command, facts: &Facts) -> Option<String> {
         Command::ViewInTerminal if facts.session.is_some_and(|one| one.running) => {
             Some(tr("Stop and view in terminal").to_owned())
         }
+        Command::Find if facts.log => Some(tr("Find in this log").to_owned()),
         Command::OpenFolder if !facts.folder_app.is_empty() => {
             Some(trf!("Open folder in {app}", app = facts.folder_app))
         }

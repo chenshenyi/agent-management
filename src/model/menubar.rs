@@ -160,7 +160,6 @@ impl Command {
     pub const fn plugin(self) -> &'static str {
         match self {
             Self::NewWebPage => "webview",
-            Self::Find => "text-edit",
             Self::Waiting | Self::Mute => "attention",
             Self::Usage => "usage",
             Self::JumpPlaces | Self::JumpFiles => "jump",

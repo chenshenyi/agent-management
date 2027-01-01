@@ -3,12 +3,14 @@
 use slint::ComponentHandle as _;
 
 use super::run::run;
-use super::status::{Dialog, Facts, Session, status};
+use super::status::{Dialog, Facts, Session, facts, status};
 use super::{Action, Row, describe};
 use crate::actions::plugins::set_enabled;
 use crate::gui::flow_tests::Stage;
+use crate::gui::inspector;
 use crate::gui::ui::Inspector;
 use crate::model::menubar::Command;
+use crate::model::panel::EditAction;
 
 /// 一欄的名稱與快捷鍵；分頁與分隔線寫成固定的字
 fn listed(stage: &Stage) -> Vec<(String, Vec<String>)> {
@@ -104,6 +106,31 @@ fn what_can_be_chosen_follows_what_is_on_screen() {
     for command in [Command::Copy, Command::Paste, Command::Quit] {
         assert!(state(command, &asking).enabled, "{command:?}");
     }
+}
+
+/// 看 log 時 Cmd+F 打開它的尋找欄，再按一次焦點回到那裡；離開之後不能按
+#[test]
+fn find_looks_in_the_log_that_is_shown() {
+    let stage = Stage::new();
+    let find = Action::Command(Command::Find);
+    let now = || status(&find, &facts(&stage.gui, &stage.window, false));
+    assert!(!now().enabled);
+    inspector::example_log(&stage.gui, &["build", "error: one", "ok", "error: two"]);
+    assert_eq!((now().enabled, now().title.as_deref()), (true, Some("Find in this log")));
+
+    let page = stage.page();
+    for asked in 1..3 {
+        run(&stage.gui, &find);
+        assert!(page.get_view_finding());
+        assert_eq!(page.get_view_asked(), asked);
+    }
+    // 命令列：同樣的字再找一次是下一處
+    for found in ["1 of 2", "2 of 2", "1 of 2"] {
+        inspector::edit_file(&stage.gui, EditAction::Find, Some("error"));
+        assert_eq!(page.get_view_found(), found);
+    }
+    stage.window.set_page(0);
+    assert!(!now().enabled);
 }
 
 #[test]

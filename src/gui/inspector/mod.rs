@@ -38,6 +38,8 @@ pub use layout::{
 pub use viewer::comments::{fold as fold_comments, show_in as show_comment};
 pub use viewer::copy as copy_text;
 pub use viewer::edit::{act as edit_file, open as open_to_edit};
+#[cfg(test)]
+pub use viewer::example_log;
 pub use viewer::picture::show_source;
 pub use viewer::render as render_view;
 pub use viewer::set_blame;

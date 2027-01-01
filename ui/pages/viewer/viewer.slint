@@ -135,11 +135,12 @@ export component ViewerPage inherits VerticalLayout {
         vertical-stretch: 0;
         IconButton {
             icon: @image-url("../../icons/search.svg");
-            label: @tr("Find in this log");
+            label: @tr("Find in this log (Cmd+F)");
             clicked => { Inspector.view-finding = true; }
         }
     }
     if Inspector.view-log && Inspector.view-finding: FindBar {
+        asked: Inspector.view-asked;
         query <=> Inspector.view-query;
         found: Inspector.view-found;
         seek(way) => { Inspector.view-seek(Inspector.view-query, way); }

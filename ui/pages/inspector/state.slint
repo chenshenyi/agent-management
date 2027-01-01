@@ -278,6 +278,8 @@ export global Inspector {
     // 看的是 CI 工作的 log：可以找字，不能在行上留意見
     in property <bool> view-log;
     in-out property <bool> view-finding;
+    // 加一就把焦點放到尋找欄
+    in property <int> view-asked;
     in-out property <string> view-query;
     // 「第幾個／共幾個」
     in property <string> view-found;

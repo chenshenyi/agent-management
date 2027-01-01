@@ -121,6 +121,29 @@ fn choose(all: &[i32], now: i32, seek: Seek) -> Option<usize> {
     })
 }
 
+/// 中間正在看的是不是 log
+pub(super) fn shown(gui: &Gui) -> bool {
+    let front = gui.window.upgrade().is_some_and(|window| window.get_page() == PAGE_VIEWER);
+    front && matches!(gui.inspector.borrow().viewing, Some(Source::Log { .. }))
+}
+
+/// 打開尋找欄；給了 `text` 就找它，跟現在找的一樣就跳到下一處
+pub(super) fn open(gui: &Gui, text: Option<&str>) {
+    let mut query = String::new();
+    let mut way = Seek::Here;
+    with_window(gui, |_, inspector| {
+        query = inspector.get_view_query().into();
+        if let Some(text) = text {
+            way = if query == text { Seek::Next } else { Seek::Here };
+            text.clone_into(&mut query);
+            inspector.set_view_query(text.into());
+        }
+        inspector.set_view_finding(true);
+        inspector.set_view_asked(inspector.get_view_asked().wrapping_add(1));
+    });
+    seek(gui, &query, way);
+}
+
 /// 找到的那一行標起來捲過去，寫出是第幾個
 fn seek(gui: &Gui, query: &str, seek: Seek) {
     let all: Vec<i32> = {
@@ -153,6 +176,25 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         };
         seek(&found, &query, way);
     });
+}
+
+/// 測試用：中間放著一份 log，不連網
+#[cfg(test)]
+pub fn example(gui: &Gui, lines: &[&str]) {
+    let source = Source::Log { repository: "/nowhere".into(), forge: Forge::GitHub, job: 1 };
+    gui.inspector.borrow_mut().viewing = Some(source);
+    with_window(gui, |window, inspector| {
+        inspector.set_view_log(true);
+        window.set_page(PAGE_VIEWER);
+    });
+    let line = |(number, text): (usize, &&str)| Line {
+        old: None,
+        new: Some(number),
+        kind: Kind::Context,
+        text: (*text).to_owned(),
+    };
+    let shown = Shown { title: "test".to_owned(), note: String::new(), running: false, target: 0 };
+    put(gui, (1_usize..).zip(lines).map(line).collect(), shown, true);
 }
 
 #[cfg(test)]
