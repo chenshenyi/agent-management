@@ -21,8 +21,8 @@ pub struct Entry {
     pub tags: Vec<String>,
 }
 
-/// 可以移除（停用）的；其他的拿掉就不能用了：Workspaces、背景執行、開啟方式、檔案檢視
-const FIXED: [&str; 4] = ["workspaces", "agent", "open-with", "viewer"];
+/// 可以移除（停用）的；其他的拿掉就不能用了：Workspaces、背景執行、開啟方式、檔案檢視、資料夾樹
+const FIXED: [&str; 5] = ["workspaces", "agent", "open-with", "viewer", "folder-tree"];
 
 pub fn removable(id: &str) -> bool {
     exists(id) && !FIXED.contains(&id)

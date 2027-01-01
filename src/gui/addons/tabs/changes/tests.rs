@@ -135,7 +135,7 @@ fn turns_and_requests_share_the_tab() {
     assert_eq!((show.commit.as_str(), show.version.unwrap().request.as_str()), (stage.commit.as_str(), KEY));
     let stays = stage.ask(&mut tab, true, LOOK);
     assert!(stays.toggles[1].checked && stays.show.is_none());
-    assert_eq!((stays.rows[1].detail.as_str(), stays.rows[2].detail.as_str()), ("1 comment", ""));
+    assert_eq!((stays.rows[1].detail.as_str(), stays.rows[2].detail.as_str()), ("1 comment · M", "A"));
     assert_eq!(texts(&stage.ask(&mut tab, true, ("source:", "", ""))), ["第一則訊息"]);
 }
 
@@ -186,7 +186,7 @@ fn either_side_works_after_the_other_is_removed() {
     assert!(requests.toggles.is_empty() && requests.rows[0].text == "#7 Faster" && !requests.commands.is_empty());
     // 沒有核可就不能送出，沒有逐行意見照樣看得到別人的留言
     assert_eq!(look("\"snapshots\", \"approval\"").commands, []);
-    assert_eq!(look("\"snapshots\", \"comments\"").rows[1].detail, "1 comment");
+    assert_eq!(look("\"snapshots\", \"comments\"").rows[1].detail, "1 comment · M");
 }
 
 /// AI 的建議列在 MR 上面，點了打開 MR 那一版的檔案；按鈕先問要看什麼
@@ -241,12 +241,15 @@ fn files_can_be_shown_as_a_tree() {
     stage.context.reviews.update(change).unwrap();
     let mut tab = Changes::new(stage.context.clone());
     let flat = stage.ask(&mut tab, false, LOOK);
-    assert_eq!(texts(&flat)[1..5], ["a.txt", "b.txt", "src/deep/c.txt", "src/deep/d.txt"]);
+    // 平行列出：檔名與所在資料夾分開
+    assert_eq!(texts(&flat)[1..5], ["a.txt", "b.txt", "c.txt", "d.txt"]);
+    let folders: Vec<&str> = flat.rows[1..5].iter().map(|row| row.folder.as_str()).collect();
+    assert_eq!(folders, ["", "", "src/deep", "src/deep"]);
     assert_eq!(flat.more[0].title, "Show as tree");
     let tree = stage.ask(&mut tab, false, ("tree", "", ""));
     assert_eq!(texts(&tree)[1..6], ["src/deep", "c.txt", "d.txt", "a.txt", "b.txt"]);
     assert_eq!((tree.rows[1].expanded, tree.rows[1].checked, tree.rows[2].depth), (Some(true), Some(false), 1));
-    assert_eq!((tree.rows[1].detail.as_str(), tree.rows[2].detail.as_str()), ("", "1 comment"));
+    assert_eq!((tree.rows[1].detail.as_str(), tree.rows[2].detail.as_str()), ("", "1 comment · A"));
     assert!(tree.rows[2].leaf && tree.rows[5].leaf && !tree.rows[1].leaf && !flat.rows[1].leaf);
     let folder = tree.rows[1].id.clone();
     let shown = stage.ask(&mut tab, false, ("", &tree.rows[3].id, "")).show.unwrap();

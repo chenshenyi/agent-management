@@ -29,9 +29,15 @@ use am_market::sandbox;
 /// tag 下拉選單的第一項
 const EVERY: Msg = msg("All tags");
 
-/// 說明；自己沒被移除、但它要的被移除了就加註為什麼沒在作用
+/// 說明；自己沒被移除、但它要的被移除了就加註為什麼沒在作用，共同依賴的加註誰在用
 fn described(entry: &Entry, config: &Config) -> String {
     let (id, text) = (entry.plugin.id, entry.plugin.description.tr());
+    // 不能移除的共同部分：寫出誰在用
+    let users: Vec<&str> =
+        PLUGINS.iter().filter(|one| !removable(id) && one.requires.contains(&id)).map(|one| one.title.tr()).collect();
+    if !users.is_empty() {
+        return trf!("{text} (used by {names})", text, names = users.join(tr(", ")));
+    }
     if enabled(config, id) || !config.kept(id) {
         return text.to_owned();
     }

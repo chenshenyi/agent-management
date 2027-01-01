@@ -37,7 +37,7 @@ include!("conversation.rs");
 pub const MOVED: [(&str, Msg); 3] =
     [("awake", msg("Keep awake")), ("system", msg("System performance")), ("tracking", msg("Ahead and behind"))];
 
-pub const PLUGINS: [Plugin; 61] = [
+pub const PLUGINS: [Plugin; 62] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -267,7 +267,9 @@ pub const PLUGINS: [Plugin; 61] = [
             "ui/pages/viewer/picture.slint",
         ],
     ),
-    plugin(
+    Plugin {
+        requires: &["folder-tree"],
+        ..plugin(
         "files",
         msg_in("tab", "Files"),
         msg("The file tree and file actions in the right sidebar"),
@@ -280,7 +282,8 @@ pub const PLUGINS: [Plugin; 61] = [
             "src/gui/addons/tabs/files.rs",
             "ui/controls/files/kind.slint",
         ],
-    ),
+    )
+    },
     CONTEXT,
     GOAL,
     ASIDE,
@@ -362,7 +365,9 @@ pub const PLUGINS: [Plugin; 61] = [
             "ui/pages/usage.slint",
         ],
     ),
-    plugin(
+    Plugin {
+        requires: &["folder-tree"],
+        ..plugin(
         "workspaces",
         fixed("Workspaces"),
         msg("The sidebar tree of imported folders, repos and worktrees"),
@@ -394,6 +399,8 @@ pub const PLUGINS: [Plugin; 61] = [
             "ui/pages/agent.slint",
             "ui/pages/tree.slint",
         ],
-    ),
+    )
+    },
     WORKTREE_CLEAN,
+    FOLDER_TREE,
 ];
