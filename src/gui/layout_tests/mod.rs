@@ -297,6 +297,7 @@ fn filter_tags_take_one_line_per_group_below_the_input() {
     // 待辦的一行標籤帶一顆漏斗按鈕，另一行是一般分頁的第二組
     let mut first = group(&["Open", "Mine", "AI busy", "Done"]);
     first.menu = group(&["To-do"]).options;
+    first.picked = 1;
     let groups = vec![first, group(&["Merged", "Closed"])];
     change(&window, |pane| pane.filters = ModelRc::new(VecModel::from(groups)));
     let asked = Rc::new(RefCell::new(Vec::new()));
@@ -323,9 +324,18 @@ fn filter_tags_take_one_line_per_group_below_the_input() {
     }
     assert_eq!(asked.borrow().len(), 6);
     // 漏斗按鈕跟第一行標籤同一行，沒被擠出側欄
-    let funnel = ElementHandle::find_by_accessible_label(&window, "More filters").next().unwrap();
+    let funnel = ElementHandle::find_by_accessible_label(&window, "More filters (1 selected)").next().unwrap();
     let (at, size) = (funnel.absolute_position(), funnel.size());
     assert!((at.y - tags[0].absolute_position().y).abs() < 1.0 && at.x + size.width <= edge + 0.5, "{at:?} {size:?}");
+    // 選單裡勾一項送它的代號，清除送 `filter:clear`
+    asked.borrow_mut().clear();
+    funnel.invoke_accessible_default_action();
+    for (kind, label) in [("Check", "To-do"), ("ActionButton", "Clear filters")] {
+        let mut found = ElementHandle::find_by_element_type_name(&window, kind)
+            .filter(|one| one.accessible_label().is_some_and(|text| text == label));
+        found.next().unwrap().invoke_accessible_default_action();
+    }
+    assert_eq!(*asked.borrow(), ["To-do", "filter:clear"]);
 }
 
 #[test]
