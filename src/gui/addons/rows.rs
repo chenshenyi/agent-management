@@ -152,6 +152,7 @@ fn filter_groups(filters: Vec<am_plugin::Action>) -> Vec<FilterGroup> {
 
 /// 一個功能的回答裡的各種清單放上畫面
 pub fn fill(pane: &mut Pane, found: &mut Response) {
+    pane.placeholder = mem::take(&mut found.placeholder).into();
     pane.summary = mem::take(&mut found.summary).into();
     pane.summary_tone = mem::take(&mut found.summary_tone).into();
     pane.empty = found.lines.join("\n").into();

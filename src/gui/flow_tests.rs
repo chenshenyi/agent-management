@@ -127,6 +127,20 @@ fn why_an_action_failed_stays_until_the_next_action() {
     assert_eq!(stage.pane("git").note, "");
 }
 
+/// 分頁上面那一行輸入框：說得出要打什麼，按 Enter 加進清單，換了資料夾還在
+#[test]
+fn the_line_on_top_of_the_to_do_tab_adds_one() {
+    let stage = Stage::new();
+    let folder = stage.repository("shop");
+    stage.open(&folder, "todo");
+    assert_eq!(stage.pane("todo").placeholder, "New to-do (Enter)");
+    stage.page().invoke_external_submit("todo".into(), "buy milk".into());
+    stage.settled();
+    assert!(stage.pane("todo").rows.iter().any(|row| row.text == "buy milk"));
+    stage.open(&stage.repository("other"), "todo");
+    assert_eq!(stage.pane("todo").placeholder, "New to-do (Enter)");
+}
+
 #[test]
 fn an_open_file_is_reread_in_place_when_it_changes() {
     let stage = Stage::new();
