@@ -1,0 +1,33 @@
+// 樹與清單的列前面那兩格：展開的箭頭、依種類的圖示（資料夾照收合與展開換樣子，跟側欄一樣）
+
+import { Theme } from "../../theme.slint";
+import { Icon } from "../button.slint";
+import { Icons } from "../popup/entry.slint";
+import { FileKind } from "../files/kind.slint";
+
+export component Disclosure inherits Icon {
+    in property <bool> open;
+    icon: root.open ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
+    tint: Theme.tertiary;
+    size: 11px;
+}
+
+export component RowIcon inherits Icon {
+    // `folder`、`file`、`file-rust` 這類，或 plugin 給的圖示名稱
+    in property <string> name;
+    // -1 沒有箭頭，0 收著，1 展開
+    in property <int> expanded: -1;
+    // 不是檔案與資料夾的圖示用這個顏色
+    in property <color> mark: Theme.icon;
+    size: 14px;
+    tint: FileKind.tint(root.name, root.name == "folder" ? Theme.icon-folder : root.name == "file" ? Theme.icon-file : root.mark);
+    icon: FileKind.picture(root.name, root.name == "folder" ? (root.expanded == 1 ? @image-url("../../icons/folder-open.svg")
+            : root.expanded == 0 ? @image-url("../../icons/folder-filled.svg") : @image-url("../../icons/folder.svg"))
+        : root.name == "question" ? @image-url("../../icons/question.svg")
+        : root.name == "eye" ? @image-url("../../icons/eye.svg")
+        : root.name == "tag" ? @image-url("../../icons/tag.svg")
+        : root.name == "bookmark" ? @image-url("../../icons/bookmark.svg")
+        : root.name == "file" ? @image-url("../../icons/file.svg")
+        : root.name == "check" || root.name == "close" || root.name == "stop" || root.name == "minus" || root.name == "play" ? Icons.of(root.name)
+        : @image-url("../../icons/spinner.svg"));
+}

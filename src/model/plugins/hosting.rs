@@ -98,7 +98,9 @@ const TAG: Plugin = plugin(
         "src/cli/work/forge/tag.rs", "src/gui/addons/tabs/forge/tag.rs", "crates/features/git/src/tags.rs"],
 );
 
-const REVIEW: Plugin = plugin(
+const REVIEW: Plugin = Plugin {
+    requires: &["folder-tree"],
+    ..plugin(
         "review",
         msg("MR review"),
         msg(
@@ -115,4 +117,5 @@ const REVIEW: Plugin = plugin(
             "src/gui/addons/tabs/changes/request.rs",
             "src/actions/remark/note.rs",
         ],
-);
+)
+};

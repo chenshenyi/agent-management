@@ -126,6 +126,15 @@ export struct ExternalGraph {
 export struct ExternalRow {
     id: string,
     text: string,
+    // 名稱後面的次要字（平行列出的檔案在哪個資料夾）
+    folder: string,
+    // 檔案或資料夾的列：只佔一行
+    single: bool,
+    // 資料夾樹的導引線：最外層資料夾縮幾格、自己在它底下第幾層（0 不畫）、哪幾欄有貫穿的直線、是不是最後一個
+    guide-root: int,
+    guide-depth: int,
+    guides: int,
+    last: bool,
     detail: string,
     // 右邊小字的語意色；空的是淡色
     detail-tone: string,

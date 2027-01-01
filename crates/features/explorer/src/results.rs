@@ -2,20 +2,36 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::files;
+use super::outline::{Line, outline};
 use super::search::{FileMatches, Match};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row<'result> {
-    Folder { path: &'result str, name: &'result str, depth: usize, open: bool },
-    File { path: &'result str, name: &'result str, depth: usize, open: bool, count: usize },
-    Match { path: &'result str, depth: usize, found: &'result Match },
+    Folder {
+        path: String,
+        name: String,
+        depth: usize,
+        open: bool,
+    },
+    /// 平行列出時 `name` 是整個路徑
+    File {
+        path: &'result str,
+        name: String,
+        depth: usize,
+        open: bool,
+        count: usize,
+    },
+    Match {
+        path: &'result str,
+        depth: usize,
+        found: &'result Match,
+    },
 }
 
 fn push_file<'result>(
     rows: &mut Vec<Row<'result>>,
     file: &'result FileMatches,
-    name: &'result str,
+    name: String,
     depth: usize,
     collapsed: &BTreeSet<String>,
 ) {
@@ -27,42 +43,22 @@ fn push_file<'result>(
     }
 }
 
-/// `tree` 要用的資料夾結構；跟 `rows` 分開，列才能借用它的名稱
+/// `tree` 照資料夾列（[`outline`]），否則每個檔案一組；收合的資料夾與檔案用路徑記
 #[must_use]
-pub fn folders(results: &[FileMatches]) -> Vec<files::Entry> {
-    files::from_paths(results.iter().map(|file| file.path.as_str()), &BTreeMap::new())
-}
-
-/// `folders` 是空的時候平行列出；收合的資料夾與檔案用路徑記
-#[must_use]
-pub fn rows<'result>(
-    results: &'result [FileMatches],
-    folders: &'result [files::Entry],
-    collapsed: &BTreeSet<String>,
-) -> Vec<Row<'result>> {
+pub fn rows<'result>(results: &'result [FileMatches], tree: bool, collapsed: &BTreeSet<String>) -> Vec<Row<'result>> {
     let mut rows = Vec::new();
-    if folders.is_empty() {
+    if !tree {
         for file in results {
-            push_file(&mut rows, file, &file.path, 0, collapsed);
+            push_file(&mut rows, file, file.path.clone(), 0, collapsed);
         }
         return rows;
     }
     let by_path: BTreeMap<&str, &FileMatches> = results.iter().map(|file| (file.path.as_str(), file)).collect();
-    // 收合中的資料夾深度：比它深的都不列
-    let mut hidden: Option<usize> = None;
-    for entry in folders {
-        if hidden.is_some_and(|depth| entry.depth > depth) {
-            continue;
-        }
-        hidden = None;
-        if let Some(file) = by_path.get(entry.path.as_str()) {
-            push_file(&mut rows, file, &entry.name, entry.depth, collapsed);
-        } else {
-            let open = !collapsed.contains(&entry.path);
-            rows.push(Row::Folder { path: &entry.path, name: &entry.name, depth: entry.depth, open });
-            if !open {
-                hidden = Some(entry.depth);
-            }
+    for Line { path, name, depth, open } in outline(by_path.keys().copied(), |path| collapsed.contains(path)) {
+        match (open, by_path.get(path.as_str())) {
+            (Some(open), _) => rows.push(Row::Folder { path, name, depth, open }),
+            (None, Some(file)) => push_file(&mut rows, file, name, depth, collapsed),
+            (None, None) => {}
         }
     }
     rows
@@ -72,7 +68,7 @@ pub fn rows<'result>(
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Row, folders, rows};
+    use super::{Row, rows};
     use crate::search::{FileMatches, Match};
 
     fn file(path: &str) -> FileMatches {
@@ -93,11 +89,10 @@ mod tests {
     #[test]
     fn flat_and_tree_with_a_collapsed_folder() {
         let results = [file("src/deep/a"), file("top")];
-        assert_eq!(drawn(&rows(&results, &[], &BTreeSet::new())), ["0:src/deep/a", "1:-", "0:top", "1:-"]);
-        let tree = folders(&results);
-        let all = ["0:src", "1:deep", "2:a", "3:-", "0:top", "1:-"];
-        assert_eq!(drawn(&rows(&results, &tree, &BTreeSet::new())), all);
-        let collapsed = BTreeSet::from(["src".to_owned()]);
-        assert_eq!(drawn(&rows(&results, &tree, &collapsed)), ["0:src", "0:top", "1:-"]);
+        assert_eq!(drawn(&rows(&results, false, &BTreeSet::new())), ["0:src/deep/a", "1:-", "0:top", "1:-"]);
+        let all = ["0:src/deep", "1:a", "2:-", "0:top", "1:-"];
+        assert_eq!(drawn(&rows(&results, true, &BTreeSet::new())), all);
+        let collapsed = BTreeSet::from(["src/deep".to_owned()]);
+        assert_eq!(drawn(&rows(&results, true, &collapsed)), ["0:src/deep", "0:top", "1:-"]);
     }
 }

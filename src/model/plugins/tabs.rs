@@ -1,6 +1,25 @@
 // 目錄裡右側欄分頁與快速跳轉的 plugin；`catalog.rs` 用 `include!` 併進去（單檔太長）。
 
-const SEARCH: Plugin = plugin(
+/// 畫資料夾樹與檔案清單的共同部分；用到它的 `requires` 它，自己不能移除
+const FOLDER_TREE: Plugin = plugin(
+    "folder-tree",
+    msg("Folder trees"),
+    msg("The folder trees and file lists that the panes draw. Shared by other extensions, so it cannot be removed"),
+    &[msg("Right sidebar"), msg("Files")],
+    &[
+        "crates/features/explorer/src/outline.rs",
+        "src/gui/addons/tabs/tree/mod.rs",
+        "src/gui/addons/tabs/tree/list.rs",
+        "src/gui/addons/tabs/tree/group.rs",
+        "ui/controls/tree/guides.slint",
+        "ui/controls/tree/lead.slint",
+        "ui/controls/tree/name.slint",
+    ],
+);
+
+const SEARCH: Plugin = Plugin {
+    requires: &["folder-tree"],
+    ..plugin(
     "search",
     msg("Search and replace"),
     msg("Search file contents in the folder, and replace after a preview"),
@@ -13,9 +32,12 @@ const SEARCH: Plugin = plugin(
         "src/gui/addons/tabs/search/mod.rs",
         "src/gui/addons/tabs/search/view.rs",
     ],
-);
+)
+};
 
-const GIT: Plugin = plugin(
+const GIT: Plugin = Plugin {
+    requires: &["folder-tree"],
+    ..plugin(
     "git",
     fixed("Git"),
     msg("Changes, staging, commits, push, pull, branches, stashes and history"),
@@ -53,7 +75,8 @@ const GIT: Plugin = plugin(
         "src/gui/addons/tabs/git/former.rs",
         "ui/pages/inspector/graph.slint",
     ],
-);
+)
+};
 
 const BLAME: Plugin = plugin(
     "blame",
@@ -78,7 +101,9 @@ const AI_COMMIT: Plugin = plugin(
     &["crates/features/explorer/src/git/prompt.rs"],
 );
 
-const SNAPSHOTS: Plugin = plugin(
+const SNAPSHOTS: Plugin = Plugin {
+    requires: &["folder-tree"],
+    ..plugin(
     "snapshots",
     msg("Change snapshots"),
     msg("Save a snapshot before each message to see what every round changed and to put the files back"),
@@ -90,9 +115,12 @@ const SNAPSHOTS: Plugin = plugin(
         "src/actions/conversation/restore.rs",
         "src/gui/addons/tabs/changes/turns.rs",
     ],
-);
+)
+};
 
-const TODO: Plugin = plugin(
+const TODO: Plugin = Plugin {
+    requires: &["folder-tree"],
+    ..plugin(
     "todo",
     msg("To-do"),
     msg("A nested to-do list for each folder; agents can add to it too"),
@@ -106,7 +134,8 @@ const TODO: Plugin = plugin(
         "src/gui/addons/tabs/todo/filter.rs",
         "src/gui/addons/tabs/todo/rows.rs",
     ],
-);
+)
+};
 
 const QUICK: Plugin = plugin(
     "quick",
@@ -140,7 +169,9 @@ const HEAVY: Plugin = plugin(
     ],
 );
 
-const APPROVAL: Plugin = plugin(
+const APPROVAL: Plugin = Plugin {
+    requires: &["folder-tree"],
+    ..plugin(
     "approval",
     msg("Approvals"),
     msg(
@@ -176,7 +207,8 @@ const APPROVAL: Plugin = plugin(
         "ui/pages/inspector/card.slint",
         "ui/controls/choice/option.slint",
     ],
-);
+)
+};
 
 const ACCEPTANCE: Plugin = Plugin {
     requires: &["approval"],
@@ -261,13 +293,16 @@ const CLEANUP: Plugin = plugin(
     ],
 );
 
-const MEMORY: Plugin = plugin(
+const MEMORY: Plugin = Plugin {
+    requires: &["folder-tree"],
+    ..plugin(
     "memory",
     msg("CLAUDE.md and memory"),
     msg("See and edit the instruction files agents read in a folder and what Claude Code remembered, and have an agent write a CLAUDE.md"),
     &[msg("Right sidebar"), fixed("claude")],
     &["src/actions/claude/memory.rs", "src/gui/addons/tabs/memory.rs", "src/cli/memory.rs"],
-);
+)
+};
 
 const WEBVIEW: Plugin = plugin(
     "webview",

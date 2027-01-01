@@ -25,7 +25,12 @@ pub fn ids(page: &Inspector<'_>) -> Vec<String> {
 
 /// 在分頁裡，或在中間欄（一個功能的頁）
 pub fn get(page: &Inspector<'_>, id: &str) -> Option<Pane> {
-    page.get_panes().iter().find(|one| one.id == id).or_else(|| Some(page.get_page()).filter(|one| one.id == id))
+    page.get_panes().iter().find(|one| one.id == id).or_else(|| centre(page, id))
+}
+
+/// 中間欄的頁是這個功能的。還沒開過頁時它是空的（代號也是），不算
+fn centre(page: &Inspector<'_>, id: &str) -> Option<Pane> {
+    Some(page.get_page()).filter(|one| one.id == id && !id.is_empty())
 }
 
 /// 中間欄換成這個功能的頁；已經是它就留著內容
@@ -37,11 +42,10 @@ pub fn open_page(page: &Inspector<'_>, id: &str) {
 
 /// 改一個功能；不在畫面上就不做。沒有變的不寫回去
 pub fn edit(page: &Inspector<'_>, id: &str, change: impl FnOnce(&mut Pane)) {
-    let centre = page.get_page();
-    if centre.id == id {
-        let mut new = centre.clone();
+    if let Some(old) = centre(page, id) {
+        let mut new = old.clone();
         change(&mut new);
-        if new != centre {
+        if new != old {
             page.set_page(new);
         }
         return;

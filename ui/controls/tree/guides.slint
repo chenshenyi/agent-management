@@ -1,0 +1,60 @@
+// 資料夾樹左邊的導引線：貫穿的直線、連到這一列的圓角轉角、展開的資料夾往下接到第一個子項目。側欄與右側欄共用
+
+import { Theme } from "../../theme.slint";
+
+export component TreeGuides {
+    // 這一列在第幾層（0 沒有上層，不畫轉角）
+    in property <int> depth;
+    // 第 c 位：第 c 欄還有下一個兄弟，畫貫穿的直線
+    in property <int> guides;
+    in property <bool> last;
+    // 底下有展開的子項目
+    in property <bool> branching;
+    // 第 0 欄直線的位置、一層多寬
+    in property <length> left;
+    in property <length> step;
+    // 轉角接到的高度（第一行文字的中心），子項目的線從它下面多少開始
+    in property <length> center;
+    in property <length> below: 8px;
+    // 轉角的水平段多長
+    in property <length> reach: 6px;
+
+    // 不佔版面、不擋點擊
+    x: 0px;
+    y: 0px;
+    width: 100%;
+    height: 100%;
+
+    for column in max(root.depth - 1, 0): Rectangle {
+        x: root.left + column * root.step;
+        width: 1px;
+        visible: Math.mod(Math.floor(root.guides / Math.pow(2, column)), 2) >= 1;
+        background: Theme.guide;
+    }
+    if root.depth > 0: Rectangle {
+        x: root.left + (root.depth - 1) * root.step;
+        y: 0px;
+        width: 1px;
+        height: root.last ? root.center - 4px : parent.height;
+        background: Theme.guide;
+    }
+    if root.depth > 0: Path {
+        x: root.left + (root.depth - 1) * root.step;
+        y: root.center - 4px;
+        width: root.reach;
+        height: 4px;
+        viewbox-width: root.reach / 1px;
+        viewbox-height: 4;
+        commands: "M 0.5 0 Q 0.5 4 4.5 4 L \{root.reach / 1px} 4";
+        stroke: Theme.guide;
+        stroke-width: 1px;
+        fill: transparent;
+    }
+    if root.branching: Rectangle {
+        x: root.left + root.depth * root.step;
+        y: root.center + root.below;
+        width: 1px;
+        height: parent.height - self.y;
+        background: Theme.guide;
+    }
+}

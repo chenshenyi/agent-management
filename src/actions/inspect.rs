@@ -1,6 +1,6 @@
 //! 右側欄的動作：檔案樹、git 狀態與 diff、暫存、commit、開檔案。命令列與視窗共用。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::fs::File;
 use std::io::Read as _;
@@ -15,10 +15,11 @@ use am_core::locale::tr;
 use am_core::paths;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
-use am_explorer::files::{self, Entry};
+use am_explorer::files::{self, Compact, Entry};
 use am_explorer::git::changes::{self, Change, Status};
 use am_explorer::git::history::{self, Commit};
 use am_explorer::git::prompt;
+use am_explorer::outline::{Line, outline};
 use am_explorer::replace::{self, Replacement, Scope};
 use am_explorer::search::Query;
 use am_git::{changes as worktree, history as commits, remote};
@@ -68,6 +69,8 @@ pub struct View {
     pub expanded: BTreeSet<String>,
     pub changed_only: bool,
     pub filter: String,
+    /// 只有一個子資料夾的併成 `a/b` 一列（視窗用；命令列一層一列）
+    pub compact: bool,
 }
 
 /// 檔案樹；路徑相對 `target.directory`。布林值代表清單被上限截掉
@@ -85,11 +88,11 @@ pub fn files(target: &Target, view: &View) -> Outcome<(Vec<Entry>, bool)> {
     let filter = view.filter.trim().to_lowercase();
     if view.changed_only {
         let paths = changed.iter().map(|(path, _)| path.as_str()).filter(|path| path.to_lowercase().contains(&filter));
-        return Ok((files::from_paths(paths, &statuses), false));
+        return Ok((listed(paths, &statuses, view.compact), false));
     }
     if !filter.is_empty() {
         let (found, truncated) = files::find(&target.directory, &filter);
-        return Ok((files::from_paths(found.iter().map(String::as_str), &statuses), truncated));
+        return Ok((listed(found.iter().map(String::as_str), &statuses, view.compact), truncated));
     }
     let ignored = |relative: &[String]| {
         let Some(top) = &target.top else {
@@ -99,7 +102,32 @@ pub fn files(target: &Target, view: &View) -> Outcome<(Vec<Entry>, bool)> {
         let found = worktree::ignored(top, &full);
         found.iter().filter_map(|path| path.strip_prefix(&prefix)).map(str::to_owned).collect()
     };
-    Ok((files::tree(&target.directory, &view.expanded, &statuses, &ignored), false))
+    let compact = match (view.compact, &target.top) {
+        (false, _) => Compact::Never,
+        (true, Some(_)) => Compact::Peek,
+        (true, None) => Compact::Expanded,
+    };
+    Ok((files::tree(&target.directory, &view.expanded, &statuses, &ignored, compact), false))
+}
+
+/// 只看改動、依名稱找：從路徑清單組出全部展開的樹
+fn listed<'path>(
+    paths: impl Iterator<Item = &'path str>,
+    statuses: &BTreeMap<String, Status>,
+    compact: bool,
+) -> Vec<Entry> {
+    if !compact {
+        return files::from_paths(paths, statuses);
+    }
+    let row = |line: Line| Entry {
+        status: statuses.get(&line.path).copied(),
+        directory: line.open.is_some(),
+        expanded: line.open.is_some(),
+        name: line.name,
+        depth: line.depth,
+        path: line.path,
+    };
+    outline(paths, |_| false).into_iter().map(row).collect()
 }
 
 /// `path` 相對 repo 根目錄，可以是資料夾。改名的檔案要連原路徑一起給，git 才認得出改名

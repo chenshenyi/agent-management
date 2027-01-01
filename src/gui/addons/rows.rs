@@ -12,6 +12,7 @@ use super::super::ui::{
     ExternalAction, ExternalColumn, ExternalField, ExternalGraph, ExternalGraphLine, ExternalRow, ExternalSegment,
     FilterGroup, FilterOption, MenuChoice, Pane,
 };
+use am_explorer::outline::rails;
 use am_plugin::{GraphHalf, Response};
 
 /// 列的右鍵選單項目：有分組標題的是可以勾的（目前選中的有勾）
@@ -36,6 +37,10 @@ fn same_list<T: Clone + PartialEq + 'static>(old: &ModelRc<T>, new: &ModelRc<T>)
 fn same_row(old: &ExternalRow, new: &ExternalRow) -> bool {
     old.id == new.id
         && old.text == new.text
+        && old.folder == new.folder
+        && old.single == new.single
+        && (old.guide_root, old.guide_depth, old.guides, old.last)
+            == (new.guide_root, new.guide_depth, new.guides, new.last)
         && old.detail == new.detail
         && old.detail_tone == new.detail_tone
         && old.depth == new.depth
@@ -215,11 +220,51 @@ fn picture(of: &str, thumbnail: &str) -> Image {
     })
 }
 
+/// 資料夾列的圖示名稱
+const FOLDER: &str = "folder";
+
+/// 每一列的導引線（最外層資料夾的縮排、在它底下第幾層、貫穿的欄、是不是最後一個）。
+/// 只有資料夾列底下的才畫；外部 extension 給一樣的縮排、箭頭與圖示就有
+fn guides(rows: &[am_plugin::TabRow]) -> Vec<(i32, i32, i32, bool)> {
+    let mut root = None;
+    let placed: Vec<(u32, usize)> = rows
+        .iter()
+        .map(|one| {
+            let depth = one.depth.min(20);
+            if root.is_some_and(|outer| depth <= outer) {
+                root = None;
+            }
+            let outer = root.unwrap_or(depth);
+            if root.is_none() && one.icon == FOLDER && one.expanded.is_some() {
+                root = Some(depth);
+            }
+            (outer, usize::try_from(depth.saturating_sub(outer)).unwrap_or_default())
+        })
+        .collect();
+    let depths: Vec<usize> = placed.iter().map(|(_, below)| *below).collect();
+    let small = |value: u32| i32::try_from(value).unwrap_or_default();
+    rails(&depths)
+        .into_iter()
+        .zip(placed)
+        .map(|((mask, last), (outer, below))| {
+            (small(outer), i32::try_from(below).unwrap_or_default(), i32::try_from(mask).unwrap_or(i32::MAX), last)
+        })
+        .collect()
+}
+
 /// 回答裡的列變成畫面的列
 fn rows_of(of: &str, rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
+    let guides = guides(&rows);
     rows.into_iter()
-        .map(|one| (one.field.clone().unwrap_or_default(), one))
-        .map(|(field, one)| ExternalRow {
+        .zip(guides)
+        .map(|(one, guide)| (one.field.clone().unwrap_or_default(), one, guide))
+        .map(|(field, one, (guide_root, guide_depth, guides, last))| ExternalRow {
+            single: one.icon == FOLDER || one.icon.starts_with("file"),
+            folder: one.folder.into(),
+            guide_root,
+            guide_depth,
+            guides,
+            last,
             field: field.id.into(),
             field_hint: field.placeholder.into(),
             field_text: field.value.into(),

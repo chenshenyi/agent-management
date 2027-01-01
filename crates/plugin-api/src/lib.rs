@@ -242,6 +242,8 @@ pub use graph::{Graph, GraphHalf, GraphLabel, GraphLine};
 pub struct TabRow {
     pub id: String,
     pub text: String,
+    /// 名稱後面的次要字：平行列出的檔案所在的資料夾。放不下時先省略它的前面
+    pub folder: String,
     /// 右邊的小字
     pub detail: String,
     /// 小字的語意色（同 `tone`）；空的是淡色
@@ -249,7 +251,8 @@ pub struct TabRow {
     pub depth: u32,
     /// 有值就在最前面畫勾選框（值是勾了沒有）；點它送出 `toggle` 動作
     pub checked: Option<bool>,
-    /// 勾選框後面的小圖示：`question`、`eye`、`spinner`；空的不畫
+    /// 勾選框後面的小圖示：`question`、`eye`、`spinner`，檔案樹的 `folder`、`file` 與 `file-<類別>`（`am_explorer::kind`）；
+    /// 認不得的畫成轉圈的圖示，空的不畫
     pub icon: String,
     /// 圖示轉圈（進行中）
     pub spin: bool,
@@ -261,8 +264,7 @@ pub struct TabRow {
     pub segments: Vec<Segment>,
     /// 最前面的展開箭頭（有值才畫；值是展開了沒有）。點這一列送出的就是切換，由 plugin 記
     pub expanded: Option<bool>,
-    /// 樹狀裡沒有箭頭的列：空出箭頭那一格，跟同一層有箭頭的對齊。只有內建的分頁用，外部 plugin 給的不讀
-    #[serde(skip)]
+    /// 樹狀裡沒有箭頭的列：空出箭頭那一格，跟同一層有箭頭的對齊
     pub leaf: bool,
     /// 有值就是線圖裡的一列：左邊畫線，字只佔一行。只有內建的分頁用，外部 plugin 給的不讀
     #[serde(skip)]

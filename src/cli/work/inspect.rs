@@ -107,6 +107,7 @@ fn files(output: Output, args: Files) -> Outcome {
         expanded: args.expand.into_iter().collect::<BTreeSet<_>>(),
         changed_only: args.changed,
         filter: args.filter,
+        compact: false,
     };
     let (entries, truncated) = inspect::files(&target(args.dir)?, &view)?;
     let value: Vec<Value> = entries

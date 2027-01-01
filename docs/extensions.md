@@ -231,7 +231,7 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 
 ## 分頁的列與動作
 
-分頁回答的 `rows` 每列可以有：`checked`（有值就畫勾選框，點它送 `toggle`）、`icon`（`question`、`eye`、`spinner`）、`spin`、
+分頁回答的 `rows` 每列可以有：`checked`（有值就畫勾選框，點它送 `toggle`）、`icon`（`question`、`eye`、`spinner`，檔案與資料夾的見下面）、`spin`、
 `tone`（語意色，`muted` 是灰掉的完成項）、`detail_tone`（只給 `detail` 的語意色，標題維持一般的顏色）、`menu`（右鍵選單；有 `section` 的項目是可勾的，`checked` 是目前選中）。
 `refer`（選填，`<種類>:<代號>`，寫法見 [cli.md 的引用](cli.md#引用)）讓這一列可以拖進對話；市集的 extension 只能指到分頁那個資料夾裡面，認不得的忽略。
 回答另有 `filters`（輸入框下面的篩選標籤，`section` 相同的一行、`checked` 是開著的；使用者按了送 `<id>`）
@@ -239,6 +239,17 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 
 主程式送給分頁 extension 的請求用 `action`、`item`、`input`：點一列是只有 `item`；勾選框是 `toggle`＋`item`；右鍵選單、篩選、文字按鈕是它們的 `id`
 （右鍵選單帶 `item`）；輸入框按 Enter 是 `submit`＋`input`，送出後輸入框清空；請求另外帶 `session`（目前選到的 session，沒選是沒有）。不認得的 `action` 回 `message`（顯示成警告）。
+
+**資料夾樹與檔案清單**跟內建分頁畫成同一個樣子，不需要相依任何 extension，給下面這些欄位就好：
+
+| 列 | 欄位 |
+|---|---|
+| 資料夾 | `icon: "folder"`、`expanded`（展開了沒有）、`depth`、`text`（裡面只有一個資料夾的併成 `a/b/c` 一列，放不下時先省略前面） |
+| 樹狀裡的檔案 | `icon: "file"`，或照副檔名挑圖示的 `file-rust`、`file-markdown` 這類；`leaf: true` 空出箭頭那一格，`depth` 比資料夾多一 |
+| 平行列出的檔案 | `icon` 同上，`text` 是檔名，`folder` 是所在資料夾（接在檔名後面、次要色，放不下時先省略它） |
+
+資料夾列底下的列依 `depth` 畫導引線，不用另外給。檔案與資料夾固定一行；改動的狀態字母放 `detail`，顏色用 `detail_tone`。
+`strong` 加 `expanded`（不是資料夾）是區段標題，`detail`（數量）接在標題後面。
 
 `card: true` 的列畫成一張卡片：`label` 左上角的分類、`detail` 右上角的小字、`text` 標題、`meta` 細節、`body` 內容（純文字，太長由 extension 截短，`more` 是「看全文」之類的連結，按了等於點這一列）、
 `status` 狀態那一行（顏色照 `tone`，`spin` 有轉圈）、`buttons` 畫成文字按鈕（`checked` 的是主要按鈕）。只有上面那串列（`rows`）能放卡片。

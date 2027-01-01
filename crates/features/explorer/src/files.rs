@@ -56,43 +56,141 @@ pub fn children(root: &Path, parent: &str) -> Vec<(String, bool)> {
     found
 }
 
-/// 展開的資料夾照實際內容列出。`ignored` 回傳清單裡被忽略的路徑
+/// 只有一個子資料夾的要不要併成 `a/b` 一列
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Compact {
+    /// 一層一列
+    Never,
+    /// 只併展開著（本來就讀過）的；不在 git repo 裡時用，收著的資料夾不偷看（家目錄底下的會讓系統詢問授權）
+    Expanded,
+    /// 收著的、沒被忽略的也往下看
+    Peek,
+}
+
+/// 展開的資料夾照實際內容列出。`ignored` 回傳清單裡被忽略的路徑。併起來的列的路徑是最裡面那一層
 pub fn tree(
     root: &Path,
     expanded: &BTreeSet<String>,
     statuses: &BTreeMap<String, Status>,
     ignored: &impl Fn(&[String]) -> Vec<String>,
+    compact: Compact,
 ) -> Vec<Entry> {
     let mut entries = Vec::new();
-    descend(root, "", 0, None, expanded, statuses, ignored, &mut entries);
+    descend(root, "", 0, None, &Reading { expanded, statuses, ignored, compact }, &mut entries);
     entries
 }
 
-#[expect(clippy::too_many_arguments, reason = "遞迴時一路帶下去的狀態，包成型別不會比較清楚")]
-fn descend(
+/// 把 `path` 和它的每一層上層記成展開，再沿著「只有一個子資料夾」一路展開下去。
+/// 併起來的列點一下就看得到內容，之後中間多了檔案、拆成幾列時也還開著
+pub fn unfold(root: &Path, path: &str, expanded: &mut BTreeSet<String>) {
+    let above = path.match_indices('/').filter_map(|(at, _)| path.get(..at));
+    expanded.extend(above.chain([path]).map(str::to_owned));
+    let mut current = path.to_owned();
+    while let Some(child) = only_folder(root, &current) {
+        current = join(&current, &child);
+        expanded.insert(current.clone());
+    }
+}
+
+/// `parent` 底下正好一個項目，而且是資料夾（不跟著 symlink）：它的名稱
+fn only_folder(root: &Path, parent: &str) -> Option<String> {
+    let mut entries = fs::read_dir(root.join(parent)).ok()?.filter_map(Result::ok).filter(|entry| {
+        let name = entry.file_name();
+        !HIDDEN.iter().any(|hidden| name.as_os_str() == *hidden)
+    });
+    match (entries.next(), entries.next()) {
+        (Some(only), None) if only.file_type().is_ok_and(|kind| kind.is_dir()) => {
+            Some(only.file_name().to_string_lossy().into_owned())
+        }
+        _ => None,
+    }
+}
+
+struct Reading<'all, Ignored: Fn(&[String]) -> Vec<String>> {
+    expanded: &'all BTreeSet<String>,
+    statuses: &'all BTreeMap<String, Status>,
+    ignored: &'all Ignored,
+    compact: Compact,
+}
+
+/// 一個直接子項目：併到哪裡（不併就是它自己），那裡是不是被忽略的
+struct Child {
+    outer: String,
+    deepest: String,
+    directory: bool,
+    skipped: bool,
+}
+
+impl<Ignored: Fn(&[String]) -> Vec<String>> Reading<'_, Ignored> {
+    /// 一層一層往下併；同一層要問忽略與否的一次問完（每問一次跑一次 git）
+    fn squash(&self, root: &Path, children: &mut [Child], inside_ignored: bool) {
+        if self.compact == Compact::Never {
+            return;
+        }
+        let mut active: Vec<usize> = (0..children.len()).collect();
+        while !active.is_empty() {
+            let mut found = Vec::new();
+            active.retain(|&index| {
+                let Some(child) = children.get(index).filter(|child| child.directory) else {
+                    return false;
+                };
+                let read = self.expanded.contains(&child.deepest) || self.compact == Compact::Peek && !child.skipped;
+                let Some(name) = read.then(|| only_folder(root, &child.deepest)).flatten() else {
+                    return false;
+                };
+                found.push(join(&child.deepest, &name));
+                true
+            });
+            if found.is_empty() {
+                return;
+            }
+            let skipped: BTreeSet<String> =
+                if inside_ignored { BTreeSet::new() } else { (self.ignored)(&found).into_iter().collect() };
+            for (&index, deeper) in active.iter().zip(found) {
+                if let Some(child) = children.get_mut(index) {
+                    child.skipped |= skipped.contains(&deeper);
+                    child.deepest = deeper;
+                }
+            }
+        }
+    }
+}
+
+fn descend<Ignored: Fn(&[String]) -> Vec<String>>(
     root: &Path,
     parent: &str,
     depth: usize,
     inherited: Option<Status>,
-    expanded: &BTreeSet<String>,
-    statuses: &BTreeMap<String, Status>,
-    ignored: &impl Fn(&[String]) -> Vec<String>,
+    reading: &Reading<'_, Ignored>,
     entries: &mut Vec<Entry>,
 ) {
     let listed = children(root, parent);
     let paths: Vec<String> = listed.iter().map(|(name, _)| join(parent, name)).collect();
     let skipped: BTreeSet<String> =
-        if inherited.is_some() { BTreeSet::new() } else { ignored(&paths).into_iter().collect() };
-    for ((name, directory), path) in listed.into_iter().zip(paths) {
+        if inherited.is_some() { BTreeSet::new() } else { (reading.ignored)(&paths).into_iter().collect() };
+    let mut found: Vec<Child> = listed
+        .iter()
+        .zip(paths)
+        .map(|(&(_, directory), path)| {
+            let skipped = inherited.is_some() || skipped.contains(&path);
+            Child { deepest: path.clone(), outer: path, directory, skipped }
+        })
+        .collect();
+    reading.squash(root, &mut found, inherited.is_some());
+    for (child, (name, _)) in found.into_iter().zip(listed) {
+        // 併起來的名稱是外層的名稱接上裡面那幾層
+        let below = child.deepest.strip_prefix(&child.outer).unwrap_or_default();
+        let name = format!("{name}{below}");
         // 被忽略的資料夾裡面全部都是忽略的
         let status = inherited
-            .or_else(|| skipped.contains(&path).then_some(Status::Ignored))
-            .or_else(|| statuses.get(&path).copied());
-        let open = directory && expanded.contains(&path);
-        entries.push(Entry { path: path.clone(), name, depth, directory, expanded: open, status });
+            .or_else(|| child.skipped.then_some(Status::Ignored))
+            .or_else(|| reading.statuses.get(&child.outer).copied());
+        let open = child.directory && reading.expanded.contains(&child.deepest);
+        let path = child.deepest;
+        entries.push(Entry { path: path.clone(), name, depth, directory: child.directory, expanded: open, status });
         if open {
-            let below = status.filter(|&one| one == Status::Ignored);
-            descend(root, &path, depth.saturating_add(1), below, expanded, statuses, ignored, entries);
+            let ignored_below = status.filter(|&one| one == Status::Ignored);
+            descend(root, &path, depth.saturating_add(1), ignored_below, reading, entries);
         }
     }
 }
@@ -172,7 +270,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::fs;
 
-    use super::{find, from_paths, statuses, tree};
+    use super::{Compact, find, from_paths, statuses, tree, unfold};
     use crate::git::changes::Status;
 
     #[test]
@@ -192,7 +290,7 @@ mod tests {
         }
         let expanded = BTreeSet::from(["b".to_owned()]);
         let ignored = |paths: &[String]| paths.iter().filter(|path| *path == "build").cloned().collect();
-        let drawn: Vec<_> = tree(directory.path(), &expanded, &statuses([]), &ignored)
+        let drawn: Vec<_> = tree(directory.path(), &expanded, &statuses([]), &ignored, Compact::Never)
             .into_iter()
             .map(|entry| (entry.path, entry.status))
             .collect();
@@ -201,6 +299,34 @@ mod tests {
             drawn,
             [(text("b"), None), (text("b/inner"), None), (text("build"), Some(Status::Ignored)), (text("a.txt"), None)]
         );
+    }
+
+    #[test]
+    fn single_folders_share_a_row_without_reading_ignored_or_unopened_ones() {
+        let directory = tempfile::tempdir().unwrap();
+        for file in ["a/b/c/one", "a/b/c/two", "build/deep/out", "keep/node/x"] {
+            let path = directory.path().join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "x").unwrap();
+        }
+        let ignored =
+            |paths: &[String]| paths.iter().filter(|path| *path == "build" || *path == "keep/node").cloned().collect();
+        let drawn = |expanded: &BTreeSet<String>, compact| -> Vec<String> {
+            tree(directory.path(), expanded, &statuses([]), &ignored, compact)
+                .into_iter()
+                .map(|entry| format!("{} {} {}", entry.depth, entry.name, entry.path))
+                .collect()
+        };
+        let mut expanded = BTreeSet::new();
+        assert_eq!(drawn(&expanded, Compact::Peek), ["0 a/b/c a/b/c", "0 build build", "0 keep/node keep/node"]);
+        // 不在 git repo 裡：收著的不偷看
+        assert_eq!(drawn(&expanded, Compact::Expanded), ["0 a a", "0 build build", "0 keep keep"]);
+        unfold(directory.path(), "a", &mut expanded);
+        let opened = ["0 a/b/c a/b/c", "1 one a/b/c/one", "1 two a/b/c/two", "0 build build", "0 keep keep"];
+        assert_eq!(drawn(&expanded, Compact::Expanded), opened);
+        // 中間多了檔案、拆成幾列時也還開著
+        fs::write(directory.path().join("a/new"), "x").unwrap();
+        assert_eq!(drawn(&expanded, Compact::Peek)[..3], ["0 a a", "1 b/c a/b/c", "2 one a/b/c/one"]);
     }
 
     #[test]

@@ -40,7 +40,7 @@ pub(in super::super) fn within(path: &str, folder: &str) -> bool {
     path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
 }
 
-/// `file` 畫一個檔案、`folder` 畫一個資料夾；代號、文字、縮排與箭頭由這裡填
+/// `file` 畫一個檔案、`folder` 畫一個資料夾；代號、名稱、縮排、箭頭與圖示由這裡填
 pub(in super::super) fn list<T>(
     Shape { tree, closed, depth: base }: Shape<'_>,
     scope: &str,
@@ -49,18 +49,18 @@ pub(in super::super) fn list<T>(
     folder: impl Fn(&str) -> TabRow,
 ) -> Vec<TabRow> {
     if !tree {
-        return all.iter().map(|(path, one)| TabRow { text: path.clone(), depth: base, ..file(path, one) }).collect();
+        let flat = |(path, one): &(String, T)| TabRow { depth: base, ..super::file(file(path, one), path, None) };
+        return all.iter().map(flat).collect();
     }
     let known: BTreeMap<&str, &T> = all.iter().map(|(path, one)| (path.as_str(), one)).collect();
     let id = |path: &str| format!("{FOLDER}{scope}{SEPARATOR}{path}");
     let lines = outline(known.keys().copied(), |path| closed.contains(&id(path)));
     let row = |Line { path, name, depth, open }: Line| {
-        let drawn = if open.is_some() {
-            TabRow { id: id(&path), expanded: open, ..folder(&path) }
-        } else {
-            TabRow { leaf: true, ..file(&path, known.get(path.as_str())?) }
+        let drawn = match open {
+            Some(open) => super::folder(TabRow { id: id(&path), ..folder(&path) }, name, open),
+            None => super::file(file(&path, known.get(path.as_str())?), &path, Some(&name)),
         };
-        Some(TabRow { text: name, depth: base.saturating_add(u32::try_from(depth).unwrap_or_default()), ..drawn })
+        Some(TabRow { depth: base.saturating_add(u32::try_from(depth).unwrap_or_default()), ..drawn })
     };
     lines.into_iter().filter_map(row).collect()
 }

@@ -7,6 +7,7 @@ use super::Git;
 use super::manage::{BRANCH, STASH};
 use crate::actions::inspect::Target;
 use crate::gui::addons::tabs::status_tone;
+use crate::gui::addons::tabs::tree::{file, folder, section};
 use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::time::ago;
@@ -36,45 +37,39 @@ pub(super) fn changes(git: &Git, rows: &[Row], top: Option<&Path>) -> Vec<TabRow
                 let staged = *area == Area::Staged;
                 let id = format!("h:{}", area.key());
                 TabRow {
-                    text: heading.to_owned(),
-                    detail: count.to_string(),
-                    expanded: Some(*open),
-                    strong: true,
                     buttons: vec![stage_button(staged)],
                     menu: discard(*area),
-                    id,
-                    ..TabRow::default()
+                    ..section(id, heading, *count, *open)
                 }
             }
             Row::Folder { area, path, name, depth: level, open, .. } => {
                 let id = format!("d:{}:{path}", area.key());
-                TabRow {
-                    text: name.clone(),
+                let row = TabRow {
                     depth: depth(*level),
-                    expanded: Some(*open),
                     selected: git.selected == id,
                     menu: discard(*area),
                     buttons: vec![stage_button(*area == Area::Staged)],
                     id,
                     ..TabRow::default()
-                }
+                };
+                folder(row, name.clone(), *open)
             }
             Row::File { area, path, name, depth: level, status } => {
                 let id = format!("f:{}:{path}", area.key());
                 let refer = top.map_or_default(|top| format!("change:{}:{}", area.key(), top.join(path).display()));
-                TabRow {
+                let row = TabRow {
                     refer,
-                    text: name.clone(),
                     detail: status.letter().to_owned(),
                     depth: depth(*level),
-                    leaf: git.saved.tree,
                     tone: status_tone(*status).to_owned(),
                     selected: git.selected == id,
                     menu: iter::once(Action::new("copy", tr("Copy path"))).chain(discard(*area)).collect(),
                     buttons: vec![stage_button(*area == Area::Staged)],
                     id,
                     ..TabRow::default()
-                }
+                };
+                // 平行列出時模型給的名稱就是整個路徑
+                file(row, path, git.saved.tree.then_some(name.as_str()))
             }
         })
         .collect()
