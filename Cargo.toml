@@ -31,6 +31,9 @@ signal-hook = { version = "0.3", default-features = false }
 nix = { version = "0.31.4", default-features = false }
 # session 識別碼（claude --session-id 要求 UUID）
 uuid = { version = "1.29.3", features = ["v4"] }
+# 不直接用：feature 開得跟整個 workspace（測試用的 proptest）一樣，只建主程式與建整個 workspace 才共用同一份產物，
+# 不會連 Slint 與畫面都各編一份（`.config/features.sh` 檢查）
+getrandom = { version = "0.4.4", features = ["std", "sys_rng"] }
 # 視窗。slint、slint-build 固定同一版、一起升級。unstable-winit-030：讓紅黃綠按鈕放進自己的標題區、標題區可拖動視窗（`gui/chrome.rs`）
 slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
 # 讀紅黃綠按鈕在視窗裡的實際位置，標題區才對得齊（`gui/chrome.rs`）；版本跟 winit 用的同一組
@@ -104,6 +107,10 @@ tempfile = "3.27.0"
 [[test]]
 name = "cli"
 path = "src/cli/e2e/mod.rs"
+
+[package.metadata.cargo-machete]
+# 只為了對齊 feature，見上面的說明
+ignored = ["getrandom"]
 
 [package.metadata.bundle]
 name = "Agent Management"
@@ -208,10 +215,11 @@ cfg_not_test = "deny"
 opt-level = 1
 # 只留行號：panic 與 backtrace 照樣指得到位置，少寫很多除錯資料（target/ 會小很多）
 debug = "line-tables-only"
+# 有最佳化時預設會在程式碼單元之間再做一次 LTO，改一個函式就牽動一大片：關掉後重建快三、四倍（數字見 docs/development.md）
+lto = "off"
 
-# 產生的四十萬行程式碼不需要除錯資訊也不需要最佳化：改 `.slint` 快很多（數字見 docs/development.md）
+# 產生的四十萬行程式碼不需要除錯資訊
 [profile.dev.package.am-ui]
-opt-level = 0
 debug = false
 
 # 移除符號表：執行檔少約三成；代價是當機紀錄與取樣分析看不到函式名稱（要看時暫時關掉再建置）

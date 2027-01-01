@@ -16,6 +16,7 @@
 ## 工作方式
 
 - 從最新 `master` 開分支、一個主題一支 PR；commit 訊息寫「為什麼」。
+- 開發固定用同一個 worktree 與它的 `target/`，換主題就在裡面開新分支；不要為了同一件事另開 worktree 或另設 `CARGO_TARGET_DIR`（`docs/development.md` 的「建置時間」）。
 - 推之前 `mise run check` 必須全過；CI（`.github/workflows/ci.yml`）在 macOS 上跑同一個 `check`。
 
 ## 硬規則

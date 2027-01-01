@@ -9,7 +9,7 @@
 |---|---|
 | `mise run app -- <子命令>` | 跑本程式；沒有子命令就開視窗 |
 | `mise run fmt` | 格式化（`cargo fmt` 不讀 `.config/rustfmt.toml`） |
-| `mise run check` | push 前：格式、大檔、密鑰、資料夾規模、clippy、測試、依賴 |
+| `mise run check` | push 前：格式、大檔、密鑰、資料夾規模、依賴的 feature、clippy、測試、依賴 |
 | `mise run package` | 打包成 .app 並裝到 `~/Applications` |
 | `mise run bench -- …` | 假資料與壓測（[bench/README.md](../bench/README.md)） |
 | `mise run lines` | `Lines` 畫面元件的示範視窗（打字、注音、大量輸出） |
@@ -42,15 +42,24 @@
 
 ### 建置時間
 
-`.slint` 會編成四十多萬行 Rust，所以畫面自己一個 crate（`am-ui`），`[profile.dev.package.am-ui]` 也不做最佳化。2026-12-25 在 8 核、24 GB 的 Mac 上量的「改一行之後重建」：
+`.slint` 會編成四十多萬行 Rust，所以畫面自己一個 crate（`am-ui`）。不要讓 `crates/` 底下的套件依賴 `am-ui`，也不要把 `slint::include_modules!` 放回主程式。
 
-| 改哪裡 | 跟主程式同一個 crate 時 | 現在 |
+2027-01-01 在 M2（8 核、24 GB）上量的「改一處之後 `cargo test --workspace --no-run`」：
+
+| 改哪裡 | 之前 | 現在 |
 |---|---|---|
-| `src/` 的 Rust（debug） | 75 秒 | 5 秒 |
-| `.slint`（debug） | 96～179 秒 | 只改數值 19 秒；新增屬性、元件 70～90 秒 |
-| `src/` 的 Rust（release，`mise run package`） | 111 秒 | 42 秒 |
+| `src/` 的一個函式 | 40～49 秒 | 6 秒 |
+| `.slint` 的一個數值 | 78 秒 | 26 秒 |
+| 建過整個 workspace 之後第一次只建主程式（`--bin agent-management`） | 95 秒 | 0.2 秒 |
 
-不要讓 `crates/` 底下的套件依賴 `am-ui`，也不要把 `slint::include_modules!` 放回主程式。
+為了不重複編譯：
+
+- **`[profile.dev]` 的 `lto = "off"` 不要拿掉**。有最佳化時 cargo 預設會在同一個 crate 的程式碼單元之間再做一次 LTO，增量編譯幾乎用不上。
+  關掉之後 `am-ui` 也用 `opt-level = 1` 就好（0 沒有比較快，還會讓 `__eh_frame` 逼近 16 MB 的上限）。release 不受影響。
+- **只建主程式與建整個 workspace 共用同一份產物**：依賴開的 feature 不同就會各編一份，連 Slint 都重來。`mise run features`（在 `check` 裡）會擋，修法寫在 `.config/features.sh`。
+- **開發固定用同一個 worktree 與它自己的 `target/`**，換主題時在裡面從最新的 `master` 開分支；要同時做好幾件事才另外開。新的 worktree 要從零編一次（clippy 1 分 45 秒、測試 3 分 43 秒）：
+  主程式與 `am-ui` 的產物帶著絕對路徑，把別人的 `target/` 複製過來也只省一半。不要讓兩個 worktree 共用一個 `CARGO_TARGET_DIR`，會互相蓋掉。
+- 完整檢查只在要推之前跑一次，平常用 `cargo test --bin agent-management <名稱>` 跑改到的部分。
 
 視窗的資料夾與右側欄在選取後 30 ms 才更新（先讓側欄上底色、清掉中間區），所以命令列送來的視窗命令用 `select_now`。
 

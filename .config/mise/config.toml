@@ -70,6 +70,10 @@ run = "sloc-guard check --config .config/sloc-guard.toml --color never"
 description = "依賴的授權、安全公告、重複版本與來源"
 run = "cargo deny --config .config/deny.toml check"
 
+[tasks.features]
+description = "只建主程式與建整個 workspace 時依賴的 feature 相同（不同就會重複編譯）"
+run = ".config/features.sh"
+
 [tasks.machete]
 description = "找出沒用到的依賴"
 run = "cargo machete"
@@ -97,6 +101,7 @@ run = [
   { task = "lint:large-files" },
   { task = "secrets" },
   { task = "tree" },
+  { task = "features" },
   { task = "lint" },
   { task = "test" },
   { task = "deny" },
