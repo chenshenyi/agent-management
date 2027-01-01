@@ -359,6 +359,7 @@ mod tests {
     use std::fs;
 
     use am_plugin::{Response, TabRow};
+    use slint::Model as _;
 
     use super::{PICTURES, Pane, fill, forget, picture};
     use crate::gui::flow_tests::Stage;
@@ -383,5 +384,19 @@ mod tests {
         fill(&mut pane, &mut Response { rows: vec![card()], ..Response::default() });
         forget("approval");
         assert_eq!(held(), 0);
+    }
+
+    /// 分頁上面那一行輸入框：說得出要打什麼，按 Enter 加進清單，換了資料夾還在
+    #[test]
+    fn the_line_on_top_of_the_to_do_tab_adds_one() {
+        let stage = Stage::new();
+        let folder = stage.repository("shop");
+        stage.open(&folder, "todo");
+        assert_eq!(stage.pane("todo").placeholder, "New to-do (Enter)");
+        stage.page().invoke_external_submit("todo".into(), "buy milk".into());
+        stage.settled();
+        assert!(stage.pane("todo").rows.iter().any(|row| row.text == "buy milk"));
+        stage.open(&stage.repository("other"), "todo");
+        assert_eq!(stage.pane("todo").placeholder, "New to-do (Enter)");
     }
 }
