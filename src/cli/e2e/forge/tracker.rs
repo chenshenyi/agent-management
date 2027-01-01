@@ -18,22 +18,24 @@ say() { [ -e "$1" ] || { echo "404 $1" >&2; exit 1; }; cat "$1"; exit; }
 case "$1 $2" in
 "issue list") case "$*" in *--assignee=@me*) say list-mine;; *) say list;; esac;;
 "issue view") say view;;
+"pr view") say pr;;
 "api --method=GET")
   for one; do case "$one" in api|--*) ;; *) at=$one;; esac; done
   say "get-$(printf %s "$at" | tr '/?&=%{}:' '________')";;
 esac
 body=
 case "$*" in *=-*) body=$(cat);; esac
+case "$body" in '{"query":"query('*) say graphql;; '{"query":"mutation'*resolveReviewThread*) printf '%s\n' "$body" >> sent; say mutated;; esac
 printf '%s <%s>\n' "$*" "$body" >> sent
 echo '{"html_url":"https://x/m/1","web_url":"https://x/m/1"}'"#;
 
-struct Site {
+pub(super) struct Site {
     root: TempDir,
     work: PathBuf,
 }
 
 impl Site {
-    fn new(remote: &str) -> Self {
+    pub(super) fn new(remote: &str) -> Self {
         let root = TempDir::new().unwrap();
         let (work, bin) = (root.path().join("work"), root.path().join("bin"));
         for folder in [&work, &bin] {
@@ -50,7 +52,7 @@ impl Site {
     }
 
     /// 假工具怎麼回答
-    fn answer(&self, name: &str, value: &Value) {
+    pub(super) fn answer(&self, name: &str, value: &Value) {
         fs::write(self.root.path().join("bin").join(name), value.to_string()).unwrap();
     }
 
@@ -62,20 +64,20 @@ impl Site {
         asked.args(arguments).current_dir(&self.work).env("PATH", path).output().unwrap()
     }
 
-    fn json(&self, arguments: &[&str]) -> Value {
+    pub(super) fn json(&self, arguments: &[&str]) -> Value {
         let done = self.run(&[arguments, &["--json"]].concat());
         assert!(done.status.success(), "{arguments:?}: {}", String::from_utf8_lossy(&done.stderr));
         serde_json::from_slice(&done.stdout).unwrap()
     }
 
-    fn refused(&self, arguments: &[&str]) -> String {
+    pub(super) fn refused(&self, arguments: &[&str]) -> String {
         let done = self.run(arguments);
         assert!(!done.status.success(), "{arguments:?} should be refused");
         String::from_utf8_lossy(&done.stderr).into_owned()
     }
 
     /// 送出去的；讀過就清掉
-    fn sent(&self) -> Vec<String> {
+    pub(super) fn sent(&self) -> Vec<String> {
         let file = self.root.path().join("bin/sent");
         let text = fs::read_to_string(&file).unwrap_or_default();
         drop(fs::remove_file(file));
@@ -83,7 +85,7 @@ impl Site {
     }
 
     /// 提出、確認還沒送、核可，回傳送出去的
-    fn approved(&self, arguments: &[&str]) -> Vec<String> {
+    pub(super) fn approved(&self, arguments: &[&str]) -> Vec<String> {
         let card = self.json(arguments);
         assert_eq!(self.sent(), Vec::<String>::new(), "{arguments:?} sends nothing by itself");
         let done = self.json(&["approval", "approve", card["id"].as_str().unwrap()]);

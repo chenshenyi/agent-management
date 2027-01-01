@@ -2,7 +2,7 @@
 //! 重跑、取消、啟動是核可卡片送的（本程式的 `approval/send`）。
 
 mod github;
-mod gitlab;
+pub(crate) mod gitlab;
 pub mod log;
 
 use std::path::Path;
@@ -39,7 +39,7 @@ pub enum Status {
 
 impl Status {
     /// 兩家寫的字；不認得的是 [`Self::Unknown`]
-    fn of(word: &str) -> Self {
+    pub(crate) fn of(word: &str) -> Self {
         match word {
             "success" => Self::Passed,
             "failed" | "failure" | "timed_out" | "startup_failure" => Self::Failed,
@@ -187,7 +187,7 @@ pub fn took(seconds: u64) -> String {
 }
 
 /// 兩邊時間（RFC 3339）差幾秒；沒給結束的算到現在
-fn lasted(start: &str, end: Option<&str>) -> Option<u64> {
+pub(crate) fn lasted(start: &str, end: Option<&str>) -> Option<u64> {
     let start: Timestamp = start.parse().ok()?;
     let end: Timestamp = match end {
         Some(end) => end.parse().ok()?,

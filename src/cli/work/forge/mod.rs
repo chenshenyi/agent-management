@@ -5,6 +5,7 @@ mod issue;
 mod milestone;
 mod pipeline;
 mod place;
+mod request;
 pub mod review;
 mod tag;
 
@@ -140,6 +141,8 @@ pub enum Host {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
+    #[command(flatten)]
+    Request(request::Request),
     /// Latest MR of the current branch (sidebar card)
     #[command(visible_alias = "mr")]
     Latest {
@@ -243,6 +246,7 @@ fn run(context: &Context, output: Output, forge: Option<Forge>, action: Host) ->
         }
         Host::CherryPick { reference, dir } => picked(context, output, forge, dir, &reference, Apply::CherryPick),
         Host::Revert { reference, dir } => picked(context, output, forge, dir, &reference, Apply::Revert),
+        Host::Request(action) => request::run(context, output, forge, action),
         Host::Latest { dir } => merge_request(context, output, forge, dir),
     }
 }

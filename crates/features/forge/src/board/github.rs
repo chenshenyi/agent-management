@@ -5,12 +5,12 @@ use std::thread;
 
 use serde_json::Value;
 
-use super::feedback::{Check, Comment, Note, joined};
+use super::feedback::{Check, Comment};
 use super::pending::{Reason, Unread, number as plain, settle};
 use super::{Board, Current, Entry, Fact, REQUESTS, fact, landed, text};
 use crate::api::Site;
 use crate::pull::github::requested;
-use crate::pull::notes::{self, LINE, SUMMARY, TALK};
+use crate::pull::talk;
 use crate::tracker::issue::{self, Ticket};
 use crate::{Forge, MrState, github, run};
 use am_core::locale::tr;
@@ -98,7 +98,13 @@ fn checks(value: &Value) -> Option<Fact> {
 
 const FAILED: [&str; 6] = ["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"];
 
-/// 失敗的檢查；GitHub Actions 的網址是 `…/actions/runs/<run>/job/<job>`，有 job 才拿得到 log
+/// GitHub Actions 的網址是 `…/actions/runs/<run>/job/<job>`，有 job 才拿得到 log；別的是空的
+pub fn job_in(url: &str) -> String {
+    let job = url.split_once("/actions/runs/").and_then(|(_, rest)| rest.split_once("/job/"));
+    job.map_or_default(|(_, job)| job.chars().take_while(char::is_ascii_digit).collect())
+}
+
+/// 失敗的檢查
 fn failures(value: &Value) -> Vec<Check> {
     let all = value.get("statusCheckRollup").and_then(Value::as_array);
     let failed = |one: &&Value| ["conclusion", "state"].iter().any(|key| FAILED.contains(&text(one, key).as_str()));
@@ -110,9 +116,7 @@ fn failures(value: &Value) -> Vec<Check> {
         .filter(failed)
         .map(|one| {
             let url = first(one, ["detailsUrl", "targetUrl"]);
-            let job = url.split_once("/actions/runs/").and_then(|(_, rest)| rest.split_once("/job/"));
-            let job = job.map_or_default(|(_, job)| job.chars().take_while(char::is_ascii_digit).collect());
-            Check { name: first(one, ["name", "context"]), url, job }
+            Check { name: first(one, ["name", "context"]), job: job_in(&url), url }
         })
         .collect()
 }
@@ -127,28 +131,8 @@ fn nodes<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> + u
 
 /// 還沒解決的留言串、review 的總評，與 MR 下面的留言
 fn comments(value: &Value) -> Vec<Comment> {
-    let Some(request) = value.pointer("/data/repository/pullRequest") else {
-        return Vec::new();
-    };
-    let note = |kind: &str, one: &Value| Note {
-        id: one.get("databaseId").map_or_default(|number| notes::id(kind, number)),
-        author: one.get("author").map_or_default(login),
-        body: text(one, "body"),
-        mine: one.get("viewerDidAuthor").and_then(Value::as_bool).unwrap_or_default(),
-    };
-    let threads = nodes(request, "reviewThreads")
-        .filter(|one| !one.get("isResolved").and_then(Value::as_bool).unwrap_or_default())
-        .filter_map(|one| {
-            let found = joined(nodes(one, "comments").map(|said| note(LINE, said)).collect())?;
-            let url = nodes(one, "comments").next().map_or_default(|said| text(said, "url"));
-            let line = one.get("line").and_then(Value::as_u64);
-            Some(Comment { url, path: text(one, "path"), line, removed: text(one, "diffSide") == "LEFT", ..found })
-        });
-    let plain = [("reviews", SUMMARY), ("comments", TALK)].into_iter().flat_map(|(key, kind)| {
-        nodes(request, key)
-            .filter_map(move |one| Some(Comment { url: text(one, "url"), ..joined(vec![note(kind, one)])? }))
-    });
-    threads.chain(plain).collect()
+    let all = value.pointer("/data/repository/pullRequest").map_or_default(talk::github);
+    all.into_iter().filter(|one| !one.resolved).map(|one| one.comment).collect()
 }
 
 /// MR 上的留言，與它是不是使用者自己開的。`place` 是（host、owner、repo），沒給就是 `directory` 這個 repo

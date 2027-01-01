@@ -39,6 +39,8 @@ const MR: Plugin = plugin(
         "src/gui/addons/tabs/forge/mr/acting/mod.rs",
         "src/gui/addons/tabs/forge/mr/acting/tests.rs",
         "src/actions/remote/apply.rs",
+        "src/actions/remote/tracker/act.rs",
+        "src/cli/work/forge/request.rs",
     ],
 );
 
@@ -50,8 +52,6 @@ const ISSUE: Plugin = plugin(
     &["src/cli/work/forge/issue.rs", "src/gui/addons/tabs/forge/issue/mod.rs",
         "src/gui/addons/tabs/forge/issue/view.rs",
         "src/gui/addons/tabs/forge/issue/edit.rs",
-        "src/model/approval/edit.rs",
-        "crates/features/forge/src/tracker/choices.rs",
         "crates/features/forge/src/tracker/issue.rs"],
 );
 

@@ -8,7 +8,7 @@ use am_forge::api::Site;
 use am_forge::pull::notes;
 
 /// 換行的寫法與行尾的空白兩家網站各自會改，不算不一樣
-fn same(one: &str, other: &str) -> bool {
+pub fn same(one: &str, other: &str) -> bool {
     let plain = |text: &str| text.trim().lines().map(|line| line.trim_end().to_owned()).collect::<Vec<_>>();
     plain(one) == plain(other)
 }

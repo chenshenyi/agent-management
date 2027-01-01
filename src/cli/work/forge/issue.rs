@@ -173,7 +173,7 @@ fn edit(names: [Vec<String>; 4], milestone: Option<String>, no_milestone: bool) 
     }
     let [add_labels, remove_labels, assign, unassign] = names;
     let milestone = milestone.or_else(|| no_milestone.then(String::new));
-    Ok(Edit { add_labels, remove_labels, assign, unassign, milestone })
+    Ok(Edit { add_labels, remove_labels, assign, unassign, milestone, ..Edit::default() })
 }
 
 fn show_choices(context: &Context, output: Output, place: Place) -> Outcome {

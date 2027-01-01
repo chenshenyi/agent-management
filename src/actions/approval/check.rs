@@ -56,17 +56,42 @@ fn tag(directory: &Path, content: &mut Content) -> Outcome {
     Ok(())
 }
 
-/// 改 issue 的內容：名稱合法、沒有又加又拿掉的，而且真的有改
-fn edit(edit: &mut Edit) -> Outcome {
-    let Edit { add_labels, remove_labels, assign, unassign, milestone } = edit;
+/// 要請誰 review；GitHub 的團隊寫成 `org/team`，其他跟 [`edit`] 裡的帳號一樣
+fn reviewers(kind: &str, edit: &mut Edit) -> Outcome {
+    for person in edit.add_reviewers.iter_mut().chain(edit.remove_reviewers.iter_mut()) {
+        *person = person.trim().to_owned();
+        let parts = person.split('/').count();
+        let team = kind.starts_with("github:") && parts == 2;
+        if !(parts == 1 || team) || person.split('/').any(|part| !is_account(part)) {
+            return refused(tr("Write the user name alone, e.g. octocat"));
+        }
+    }
+    let both = edit.add_reviewers.iter().find(|one| edit.remove_reviewers.contains(one));
+    both.map_or(Ok(()), |name| refused(trf!("“{name}” cannot be both added and removed", name)))
+}
+
+/// `glab` 把開頭的 `+`、`-`、`!` 當成加或拿掉，`gh` 有 `@me` 這種代稱：寫的是誰就是誰
+fn is_account(name: &str) -> bool {
+    let strange = |one: char| one.is_whitespace() || matches!(one, ',' | '@');
+    !name.is_empty() && !name.contains(strange) && !name.starts_with(['+', '-', '!'])
+}
+
+/// 改 issue 或 MR 的內容：名稱合法、沒有又加又拿掉的，而且真的有改
+fn edit(kind: &str, edit: &mut Edit) -> Outcome {
+    reviewers(kind, edit)?;
+    if let Some(title) = &mut edit.title {
+        *title = title.trim().to_owned();
+        if title.is_empty() || title.lines().count() != 1 {
+            return refused(tr("The title has to be a single line"));
+        }
+    }
+    let Edit { add_labels, remove_labels, assign, unassign, milestone, .. } = &mut *edit;
     for label in add_labels.iter_mut().chain(remove_labels.iter_mut()) {
         check_label(label)?;
     }
     for person in assign.iter_mut().chain(unassign.iter_mut()) {
         *person = person.trim().to_owned();
-        // `glab` 把開頭的 `+`、`-`、`!` 當成加或拿掉，`gh` 有 `@me` 這種代稱：寫的是誰就是誰
-        let strange = |one: char| one.is_whitespace() || matches!(one, ',' | '@');
-        if person.is_empty() || person.contains(strange) || person.starts_with(['+', '-', '!']) {
+        if !is_account(person) {
             return refused(tr("Write the user name alone, e.g. octocat"));
         }
     }
@@ -81,7 +106,7 @@ fn edit(edit: &mut Edit) -> Outcome {
         return refused(trf!("“{name}” cannot be both added and removed", name));
     }
     if edit.is_empty() {
-        return refused(tr("Say what to change with `issue edit`: labels, assignees or the milestone"));
+        return refused(tr("Say what to change with `issue edit` or `mr edit`"));
     }
     Ok(())
 }
@@ -113,7 +138,9 @@ pub fn check_need(directory: &Path, name: &str, need: Need, content: &mut Conten
         },
         Need::Comment if !content.comment.is_empty() && !content.before.is_empty() => Ok(()),
         Need::Comment => refused(tr("Use `review edit-comment` to propose a change to one of your comments")),
-        Need::Edit => edit(content.edit.get_or_insert_default()),
+        Need::Edit => edit(name, content.edit.get_or_insert_default()),
+        Need::Thread if !content.comment.is_empty() => Ok(()),
+        Need::Thread => refused(tr("Use `mr reply` or `mr resolve` to say which conversation")),
         Need::Quick if content.quick.is_some() && !content.target.is_empty() => Ok(()),
         Need::Quick => refused(tr("Use `quick launch` to propose running a schedule while the window is closed")),
         Need::HowToOpen if content.target.lines().count() == 1 => Ok(()),
@@ -154,8 +181,12 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
     let files = matches!(name, "github:issue" | "gitlab:issue");
     let milestone = name.ends_with(":milestone");
     // 重開、改標籤這些與里程碑的開關不帶內容：寫了也不會送
-    let silent = [":issue-reopen", ":issue-edit", ":milestone-close", ":milestone-reopen"];
-    let silent = silent.iter().any(|one| name.ends_with(one));
+    let silent = ["reopen", ":milestone-close", "resolve", ":update-branch"];
+    let edits = has(Need::Edit);
+    let describes = edits && content.edit.as_ref().is_some_and(|one| one.describe);
+    let silent = silent.iter().any(|one| name.ends_with(one)) || edits && !describes;
+    // MR 與 issue 的都能指定是哪個 repo 的；沒寫就是資料夾的
+    let elsewhere = has(Need::Target) && kind::names_repository(name);
     let merges = name.ends_with(":merge");
     let method = content.way().filter(|_| merges);
     Content {
@@ -187,9 +218,9 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
         edit: content.edit.filter(|_| has(Need::Edit)),
         verdict: content.verdict.filter(|_| has(Need::Verdict)),
         comments: if has(Need::Verdict) { content.comments } else { Vec::new() },
-        repository: keep(has(Need::Verdict) || has(Need::Comment), content.repository),
-        comment: keep(has(Need::Comment), content.comment),
-        before: keep(has(Need::Comment), content.before),
+        repository: keep(elsewhere, content.repository),
+        comment: keep(has(Need::Comment) || has(Need::Thread), content.comment),
+        before: keep(has(Need::Comment) || describes, content.before),
         quick: content.quick.filter(|_| has(Need::Quick)),
         images: content.images,
         multi: name == CHECKLIST || content.multi && is_question(name),

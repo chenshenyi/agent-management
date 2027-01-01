@@ -121,13 +121,17 @@ fn git_owners(action: &Git) -> Vec<&'static str> {
 }
 
 fn forge_owners(action: &Hosted) -> Vec<&'static str> {
+    // 改網站的提出核可卡片
+    let mr = |asked: &Host| {
+        let proposes = matches!(asked, Host::Request(one) if one.proposes());
+        if proposes { vec!["mr", "approval"] } else { vec!["mr"] }
+    };
     // 側欄卡片的 MR 不用 MR 分頁那個 extension
     let on = |forge, asked: &Host| {
-        if matches!(asked, Host::Latest { .. }) { vec![host(forge)] } else { vec![host(forge), "mr"] }
+        if matches!(asked, Host::Latest { .. }) { vec![host(forge)] } else { [vec![host(forge)], mr(asked)].concat() }
     };
     match action {
-        Hosted::Mr(_) => vec!["mr"],
-        // 改網站的提出核可卡片
+        Hosted::Mr(action) => mr(action),
         Hosted::Issue(action) if action.proposes() => vec!["issue", "approval"],
         Hosted::Issue(_) => vec!["issue"],
         Hosted::Milestone(action) if action.proposes() => vec!["milestone", "approval"],

@@ -23,7 +23,7 @@ use part::{Part, Pause};
 use reply::{Link, Reply};
 
 /// 檔案格式版本（docs/formats.md）
-const VERSION: u32 = 11;
+const VERSION: u32 = 12;
 /// 處理過的最多留幾個，舊的先丟。每天幾十張提問時也留得住一個月
 const KEPT: usize = 2000;
 /// 送出最久花多久（秒）；超過還沒有結果代表送的那個行程已經不在了
@@ -174,7 +174,7 @@ pub struct Content {
     pub comments: Vec<Inline>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub repository: String,
-    /// 要改的是哪一則留言（`am_forge::pull::notes` 的代號），與開始編輯時它的內容
+    /// 要改的是哪一則留言（`am_forge::pull::notes` 的代號）或回覆哪一串（`am_forge::pull::talk` 的），與開始編輯時它（或內文）的內容
     #[serde(skip_serializing_if = "String::is_empty")]
     pub comment: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -218,7 +218,7 @@ pub struct Content {
     /// 新里程碑的到期日，`2026-01-31`
     #[serde(skip_serializing_if = "String::is_empty")]
     pub due: String,
-    /// 對現有的 issue 改什麼
+    /// 對現有的 issue 或 MR 改什麼
     #[serde(skip_serializing_if = "Option::is_none")]
     pub edit: Option<Edit>,
 }

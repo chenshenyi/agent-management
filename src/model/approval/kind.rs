@@ -58,8 +58,10 @@ pub enum Need {
     Verdict,
     /// 網站上哪一則留言，與開始編輯時它的內容
     Comment,
-    /// 對 issue 改什麼
+    /// 對 issue 或 MR 改什麼
     Edit,
+    /// MR 上的哪一串留言
+    Thread,
     /// 哪個快速指令的排程，與提出時的內容
     Quick,
     /// 在裝置上怎麼打開，一行
@@ -139,10 +141,16 @@ pub static SERVICES: [Service; 8] = [
                     kind("review", msg("Review comment"), &[Need::Target, Need::Body]),
                     kind("submit-review", msg("Submit review"), &[Need::Target, Need::Commit, Need::Verdict]),
                     kind("edit-comment", msg("Edit comment"), &[Need::Target, Need::Comment, Need::Body]),
+                    kind("reply", msg("Reply to a comment"), &[Need::Target, Need::Thread, Need::Body]),
+                    kind("resolve", msg("Resolve conversation"), &[Need::Target, Need::Thread]),
+                    kind("unresolve", msg("Reopen conversation"), &[Need::Target, Need::Thread]),
                     kind("approve", msg("Approve PR"), &[Need::Target]),
                     kind("request-changes", msg("Request changes"), &[Need::Target, Need::Body]),
                     grave("merge", msg("Merge PR"), &[Need::Target, Need::Commit]),
+                    kind("pr-edit", msg("Edit PR"), &[Need::Target, Need::Edit]),
+                    kind("update-branch", msg("Update the branch"), &[Need::Target, Need::Commit]),
                     grave("pr-close", msg("Close PR"), &[Need::Target]),
+                    kind("pr-reopen", msg("Reopen PR"), &[Need::Target]),
                 ],
             ),
             group(
@@ -186,9 +194,15 @@ pub static SERVICES: [Service; 8] = [
                     kind("mr-comment", msg("MR comment"), &[Need::Target, Need::Body]),
                     kind("submit-review", msg("Submit review"), &[Need::Target, Need::Commit, Need::Verdict]),
                     kind("edit-comment", msg("Edit comment"), &[Need::Target, Need::Comment, Need::Body]),
+                    kind("reply", msg("Reply to a comment"), &[Need::Target, Need::Thread, Need::Body]),
+                    kind("resolve", msg("Resolve conversation"), &[Need::Target, Need::Thread]),
+                    kind("unresolve", msg("Reopen conversation"), &[Need::Target, Need::Thread]),
                     kind("approve", msg("Approve MR"), &[Need::Target]),
                     grave("merge", msg("Merge MR"), &[Need::Target, Need::Commit]),
+                    kind("mr-edit", msg("Edit MR"), &[Need::Target, Need::Edit]),
+                    kind("update-branch", msg("Rebase the branch"), &[Need::Target, Need::Commit]),
                     grave("mr-close", msg("Close MR"), &[Need::Target]),
+                    kind("mr-reopen", msg("Reopen MR"), &[Need::Target]),
                 ],
             ),
             group(
@@ -278,6 +292,11 @@ pub fn find(name: &str) -> Option<(&'static Service, &'static Kind)> {
 /// 是不是動 pipeline 的（重跑、取消、啟動）：代號是 pipeline 或工作的，送法也不同
 pub fn is_pipeline(name: &str) -> bool {
     place(name).is_some_and(|(_, group, _)| group.id == "run")
+}
+
+/// MR 與 issue 的：能指定是哪個 repo 的，不一定是資料夾的那一個
+pub fn names_repository(name: &str) -> bool {
+    place(name).is_some_and(|(_, group, _)| ["pr", "mr", "issue"].contains(&group.id))
 }
 
 /// 送到哪一家；不是送到 GitHub 或 GitLab 的是 `None`

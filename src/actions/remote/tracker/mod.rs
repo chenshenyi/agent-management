@@ -1,4 +1,6 @@
-//! 對 issue 與里程碑做的事：寫成一張核可卡片的內容。視窗看過確認框後直接送（`send`），命令列只能提出（`propose`）。
+//! 對 issue、里程碑與 MR 做的事：寫成一張核可卡片的內容。視窗看過確認框後直接送（`send`），命令列只能提出（`propose`）。
+
+mod act;
 
 use std::path::Path;
 
@@ -7,10 +9,12 @@ use crate::actions::{Context, approval, session};
 use crate::model::approval::edit::Edit;
 use crate::model::approval::{Content, Item};
 use crate::model::session::Receiver;
+pub use act::Act;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_forge::Forge;
+use am_forge::address::Address;
 
 /// 要在網站上做的一件事
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +56,12 @@ pub enum Change {
         number: u64,
         title: String,
     },
+    /// 對一個 MR；`title` 是它的標題
+    Request {
+        address: Address,
+        title: String,
+        act: Act,
+    },
 }
 
 impl Change {
@@ -70,6 +80,7 @@ impl Change {
                 ("milestone", Content { title, body: description, due, ..Content::default() })
             }
             Self::CloseMilestone { number, title } => ("milestone-close", Content { title, ..target(number) }),
+            Self::Request { address, title, act } => act.card(&address, &title),
             Self::ReopenMilestone { number, title } => ("milestone-reopen", Content { title, ..target(number) }),
         };
         let service = match forge {

@@ -21,7 +21,7 @@ pub fn github(item: &Item) -> Outcome<String> {
     if item.content.delete_branch != Some(true) {
         return Ok(output);
     }
-    let site = Site::here(&item.directory, Forge::GitHub);
+    let site = Site::named(&item.directory, Forge::GitHub, &item.content.repository);
     let note = remove_branch(&site, &item.content.target, &item.content.commit)
         .unwrap_or_else(|reason| trf!("Merged, but the branch was not deleted: {reason}", reason));
     Ok(format!("{note}\n{output}"))

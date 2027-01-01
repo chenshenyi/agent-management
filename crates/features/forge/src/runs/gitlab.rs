@@ -111,7 +111,7 @@ fn ordered(all: &[Job]) -> Vec<Job> {
     jobs
 }
 
-pub(super) fn jobs(site: &Site<'_>, run: u64) -> Result<Jobs, String> {
+pub fn jobs(site: &Site<'_>, run: u64) -> Result<Jobs, String> {
     let found = site.get(&format!("pipelines/{run}/jobs?per_page={JOBS}&include_retried=true"))?;
     let all: Vec<Job> = array(&found)?.iter().map(parse_job).collect();
     Ok(Jobs { partial: all.len() >= JOBS, jobs: ordered(&all) })

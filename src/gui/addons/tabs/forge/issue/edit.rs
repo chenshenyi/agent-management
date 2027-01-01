@@ -93,6 +93,7 @@ impl Editing {
             assign: beyond(&now.people, &before.people),
             unassign: beyond(&before.people, &now.people),
             milestone: (now.milestone != before.milestone).then(|| now.milestone.clone()),
+            ..Edit::default()
         }
     }
 

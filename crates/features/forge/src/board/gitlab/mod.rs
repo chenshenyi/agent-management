@@ -8,13 +8,13 @@ use std::thread;
 use serde_json::Value;
 
 use self::opinions::{Opinions, separately, together};
-use super::feedback::{Check, Comment, Note, joined};
+use super::feedback::{Check, Comment};
 use super::pending::{Reason, Unread, number as plain, settle};
 use super::{Board, Current, Entry, Fact, MERGED, REQUESTS, fact, landed, text};
 use crate::api::Site;
 use crate::pull::gitlab::discussions;
 use crate::pull::merge::merged_into;
-use crate::pull::notes::{self, NOTE};
+use crate::pull::talk;
 use crate::{Forge, MrState, gitlab, run};
 use am_core::locale::tr;
 use am_core::trf;
@@ -89,7 +89,7 @@ fn pipeline(value: &Value) -> Option<Fact> {
 }
 
 /// 能不能合併
-fn mergeable(value: &Value) -> Option<Fact> {
+pub fn mergeable(value: &Value) -> Option<Fact> {
     Some(match text(value, "detailed_merge_status").as_str() {
         "mergeable" => fact(tr("Ready to merge"), "success"),
         "not_approved" => fact(tr("Nobody has approved yet"), "warning"),
@@ -130,36 +130,10 @@ fn failures(jobs: &[Value]) -> Vec<Check> {
         .collect()
 }
 
-/// 還沒解決的討論；系統自己寫的（改了標題、推了 commit）不算
+/// 還沒解決的討論
 pub fn comments(discussions: &[Value], request: &str, account: &str) -> Vec<Comment> {
-    let flag = |one: &Value, key: &str| one.get(key).and_then(Value::as_bool).unwrap_or_default();
-    let read = |one: &Value| {
-        let notes = one.get("notes")?.as_array()?;
-        let first = notes.first()?;
-        if flag(first, "system") || (flag(first, "resolvable") && flag(first, "resolved")) {
-            return None;
-        }
-        let said = notes.iter().filter(|note| !flag(note, "system")).map(|note| {
-            let author = note.get("author").map_or_default(username);
-            let id = note.get("id").map_or_default(|number| notes::id(NOTE, number));
-            Note { id, mine: author == account, author, body: text(note, "body") }
-        });
-        let found = joined(said.collect())?;
-        let id = first.get("id").and_then(Value::as_u64).unwrap_or_default();
-        let position = first.get("position");
-        let line = |key| position.and_then(|at| at.get(key)).and_then(Value::as_u64);
-        // 留在被刪掉那一行的只有改之前的行號
-        let removed = line("new_line").is_none() && line("old_line").is_some();
-        let [path, number] = if removed { ["old_path", "old_line"] } else { ["new_path", "new_line"] };
-        Some(Comment {
-            removed,
-            url: format!("{request}#note_{id}"),
-            path: position.map_or_default(|at| text(at, path)),
-            line: line(number),
-            ..found
-        })
-    };
-    discussions.iter().filter_map(read).collect()
+    let all = talk::gitlab(discussions, request, account);
+    all.into_iter().filter(|one| !one.resolved).map(|one| one.comment).collect()
 }
 
 /// 失敗的檢查與留言；查不到的原因加進 `problems`

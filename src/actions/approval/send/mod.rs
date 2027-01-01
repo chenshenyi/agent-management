@@ -2,11 +2,12 @@
 //! 也不會被當成別的旗標。
 
 mod comment;
+mod edit;
 mod gate;
 mod gitlab;
-mod issue;
 mod merge;
 mod milestone;
+mod request;
 mod run;
 
 use std::ffi::OsString;
@@ -80,6 +81,22 @@ fn review(content: &Content) -> String {
     json!({ "commit_id": content.commit, "event": event, "body": content.body, "comments": comments }).to_string()
 }
 
+/// 這個 MR 或 issue 在哪個 repo；沒寫就讓工具看資料夾
+fn elsewhere(forge: Forge, content: &Content) -> Option<String> {
+    let scheme = if forge == Forge::GitLab { "https://" } else { "" };
+    (!content.repository.is_empty()).then(|| format!("--repo={scheme}{}", content.repository))
+}
+
+/// 留在程式碼某一行的一則；內容從 stdin 給
+fn on_line(content: &Content, line: u32) -> Vec<String> {
+    let mut all = vec!["api".to_owned(), "--method=POST".to_owned(), format!("{}/comments", pull(content))];
+    all.extend(host(content));
+    all.extend(["--field=body=@-".to_owned(), format!("--raw-field=commit_id={}", content.commit)]);
+    all.extend([format!("--raw-field=path={}", content.file), format!("--field=line={line}")]);
+    all.extend(["--raw-field=side=RIGHT", "--jq=.html_url"].map(str::to_owned));
+    all
+}
+
 fn gh_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> {
     let Content { title, body, target, branch, base, commit, .. } = content;
     let gh = |arguments: &[String], input: Option<&str>| step(Forge::GitHub.command(directory), arguments, input);
@@ -103,14 +120,7 @@ fn gh_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>
         }
         "pr-comment" => with_body(&["pr", "comment", target]),
         "review" => match content.line {
-            Some(line) if !content.file.is_empty() => {
-                let mut all = own(&["api", "--method=POST"]);
-                all.push(format!("repos/{{owner}}/{{repo}}/pulls/{target}/comments"));
-                all.extend(["--field=body=@-".to_owned(), format!("--raw-field=commit_id={commit}")]);
-                all.extend([format!("--raw-field=path={}", content.file), format!("--field=line={line}")]);
-                all.extend(["--raw-field=side=RIGHT", "--jq=.html_url"].map(str::to_owned));
-                vec![gh(&all, Some(body))]
-            }
+            Some(line) if !content.file.is_empty() => vec![gh(&on_line(content, line), Some(body))],
             _ => with_body(&["pr", "review", target, "--comment"]),
         },
         "submit-review" => {
@@ -126,13 +136,17 @@ fn gh_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>
             vec![gh(&own(&["pr", "merge", target, &way, &format!("--match-head-commit={commit}")]), None)]
         }
         "issue-reopen" => vec![gh(&own(&["issue", "reopen", target]), None)],
+        "pr-reopen" => vec![gh(&own(&["pr", "reopen", target]), None)],
         "pr-close" | "issue-close" => {
             let mut all = own(&[if kind == "pr-close" { "pr" } else { "issue" }, "close", target]);
             all.extend((!body.is_empty()).then(|| format!("--comment={body}")));
             vec![gh(&all, None)]
         }
-        "issue" => vec![gh(&issue::create(content), Some(body))],
-        "issue-edit" => vec![gh(&issue::edit(Forge::GitHub, content)?, None)],
+        "issue" => vec![gh(&edit::create(content), Some(body))],
+        "issue-edit" | "pr-edit" => {
+            let made = edit::edit(Forge::GitHub, kind.trim_end_matches("-edit"), content)?;
+            made.iter().map(|(all, piped)| gh(all, piped.then_some(body.as_str()))).collect()
+        }
         "issue-comment" => with_body(&["issue", "comment", target]),
         "release" => {
             let mut all = own(&["release", "create", target, "--notes-file=-"]);
@@ -164,6 +178,7 @@ fn glab_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Ste
         "mr-comment" => vec![glab(own(&["mr", "note", "create", target, &message]))],
         "approve" => vec![glab(own(&["mr", "approve", target]))],
         "mr-close" => vec![glab(own(&["mr", "close", target]))],
+        "mr-reopen" => vec![glab(own(&["mr", "reopen", target]))],
         "issue" => {
             let mut all = own(&["issue", "create", "--yes"]);
             all.extend([format!("--title={title}"), format!("--description={body}")]);
@@ -171,7 +186,10 @@ fn glab_steps(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Ste
             all.extend((!content.milestone.is_empty()).then(|| format!("--milestone={}", content.milestone)));
             vec![glab(all)]
         }
-        "issue-edit" => vec![glab(issue::edit(Forge::GitLab, content)?)],
+        "issue-edit" | "mr-edit" => {
+            let made = edit::edit(Forge::GitLab, kind.trim_end_matches("-edit"), content)?;
+            made.into_iter().map(|(all, _)| glab(all)).collect()
+        }
         "issue-comment" => vec![glab(own(&["issue", "note", target, &message]))],
         "issue-close" => vec![glab(own(&["issue", "close", target]))],
         "issue-reopen" => vec![glab(own(&["issue", "reopen", target]))],
@@ -204,14 +222,23 @@ fn jira(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> {
 /// 依序要跑的命令；不必對外送的分類（驗收、提案）是空的。GitLab 的整份 review 與合併、改留言、里程碑、pipeline 與放 `LaunchAgent` 不走這裡，見 [`send`]
 pub fn steps(item: &Item) -> Outcome<Vec<Step>> {
     let (service, kind) = item.kind.split_once(':').unwrap_or_default();
-    let found = match service {
+    let mut found = match service {
         "github" => gh_steps(&item.directory, kind, &item.content),
-        "gitlab" => glab_steps(&item.directory, kind, &issue::settled(&item.directory, &item.content)?),
+        "gitlab" => glab_steps(&item.directory, kind, &edit::settled(&item.directory, &item.content)?),
         "jira" => jira(&item.directory, kind, &item.content),
         "git" if kind == "push" => Some(vec![push(&item.directory, &item.content)]),
         "acceptance" | "proposal" | "question" => Some(Vec::new()),
         _ => None,
     };
+    if let (Some(forge), Some(made)) = (kind::forge(&item.kind), &mut found)
+        && kind::names_repository(&item.kind)
+        && let Some(place) = elsewhere(forge, &item.content)
+    {
+        // `api` 的位置已經寫在路徑裡
+        for one in made.iter_mut().filter(|one| one.command.get_args().next().is_some_and(|first| first != "api")) {
+            one.command.arg(&place);
+        }
+    }
     found.ok_or_else(|| Problem::Refused(trf!("This version does not send “{kind}”", kind = item.kind)))
 }
 
@@ -233,10 +260,12 @@ pub fn send(context: &Context, item: &Item) -> Outcome<String> {
         "github:merge" => return merge::github(item),
         "gitlab:merge" => return merge::gitlab(item),
         kind if kind.ends_with(":edit-comment") => return comment::update(item),
+        kind if request::KINDS.iter().any(|one| kind.ends_with(&format!(":{one}"))) => return request::send(item),
         kind if kind.contains(":milestone") => return milestone::send(item),
         name if kind::is_pipeline(name) => return run::send(item),
         _ => {}
     }
+    edit::unchanged(item)?;
     let mut output = String::new();
     for one in steps(item)? {
         output = am_forge::execute(one.command, one.input).map_err(failed)?;
@@ -254,7 +283,7 @@ pub fn url_in(output: &str) -> String {
 mod tests {
     use std::iter;
 
-    use super::{Step, steps, url_in};
+    use super::{Step, request, steps, url_in};
     use crate::model::approval::edit::Edit;
     use crate::model::approval::kind::{Need, SERVICES, is_pipeline};
     use crate::model::approval::{Content, Item};
@@ -289,6 +318,7 @@ mod tests {
                 // 這些不是幾個命令：直接打 API 或放排程
                 let api = ["gitlab:submit-review", "gitlab:merge"].contains(&name.as_str())
                     || kind.id == "edit-comment"
+                    || request::KINDS.contains(&kind.id)
                     || kind.id.starts_with("milestone")
                     || is_pipeline(&name);
                 if api || name == "schedule:launch" {
@@ -325,6 +355,24 @@ mod tests {
         assert!(["--head=feat", "--base=main", "--draft"].iter().all(|flag| create.iter().any(|text| text == flag)));
         let merge = arguments(&steps(&item("github:merge")).unwrap()[0]);
         assert_eq!(merge, ["gh", "pr", "merge", "12", "--merge", "--match-head-commit=abc"]);
+    }
+
+    /// 從別的 repo 的 MR 按的：不能送到資料夾的那個 repo
+    #[test]
+    fn what_names_a_repo_is_sent_to_that_repo() {
+        for (kind, flag) in [
+            ("github:merge", "--repo=github.com/o/r"),
+            ("github:pr-close", "--repo=github.com/o/r"),
+            ("github:issue-comment", "--repo=github.com/o/r"),
+            ("gitlab:mr-comment", "--repo=https://github.com/o/r"),
+        ] {
+            let mut one = item(kind);
+            one.content.repository = "github.com/o/r".to_owned();
+            assert!(arguments(&steps(&one).unwrap()[0]).contains(&flag.to_owned()), "{kind}");
+        }
+        let mut review = item("github:submit-review");
+        review.content.repository = "github.com/o/r".to_owned();
+        assert!(!arguments(&steps(&review).unwrap()[0]).iter().any(|one| one.starts_with("--repo")));
     }
 
     #[test]

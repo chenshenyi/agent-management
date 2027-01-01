@@ -279,6 +279,7 @@ mod tests {
             author: "lin".to_owned(),
             body: format!("say {id}"),
             mine,
+            at: String::new(),
         };
         Comment {
             path: "a.rs".to_owned(),

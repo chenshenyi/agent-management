@@ -12,6 +12,8 @@ pub struct Note {
     pub body: String,
     /// 使用者自己寫的，可以改
     pub mine: bool,
+    /// 什麼時候寫的（RFC 3339）；沒問到是空的
+    pub at: String,
 }
 
 /// 一串還沒解決的留言，或 review、MR 下面的一則留言
