@@ -199,17 +199,18 @@ pub trait Plugin: Send {
 
 ## 語法上色
 
-引擎是 `am-highlight`（`synoptic`：只用 `regex`，比對時間跟長度成正比）。語言是一份 TOML：副檔名（也可以是檔名，例如 git hook）、markdown 標的名稱、`[like]`（沒有自己規則的副檔名借用引擎內建的哪一種，例如 `svg` 用 `xml`），
-加上規則；沒寫規則的用引擎內建的。
+引擎是 `am-highlight`（`synoptic`：只用 `regex`，比對時間跟長度成正比）。語言是一份 TOML：副檔名（也可以是檔名，例如 git hook）、markdown 標的名稱，
+加上規則；沒寫規則的不上色（引擎內建的各語言規則沒有用，不編進執行檔）。
 規則寫成 `[[rules]]`，照寫的順序登記（同一個位置開始的，寫在前面的先算）：`kind` 加 `pattern`，或 `start`、`end`（可跨行；`escapable` 讓 `\` 跳脫結尾，
 `interp_start`、`interp_end` 標出裡面夾的程式碼）；`extensions` 讓一條規則只用在語言的某幾個副檔名。用 `[[rules]]` 的 `plugin.json` 寫 `"protocol": 4`
 （只有 `data` 級能用），讀不懂的 App 拒絕安裝與更新，裝好的照舊。舊寫法 `[[keywords]]`、`[[blocks]]` 仍支援（先登記所有 `blocks`），不能跟 `[[rules]]` 混用。
-裝的時候編譯檢查每一條規則；開視窗載入時只看格式，用到那個語言才編譯。App 不帶任何語言的定義（引擎內建的規則只給沒寫規則的定義用）：語言是 `agent-management-syntax` 市集裡的資料型 extension（`lang-*`，95 個，一種語言一個、副檔名不重疊，依賴 `highlight`），沒裝就不上色。
+裝的時候編譯檢查每一條規則；開視窗載入時只看格式，用到那個語言才編譯。App 不帶任何語言的定義：語言是 `agent-management-syntax` 市集裡的資料型 extension（`lang-*`，95 個，一種語言一個、副檔名不重疊，依賴 `highlight`），沒裝就不上色。
 markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML）用 `html`、`yaml`、`toml` 那幾個語言的定義上色：`am_markdown::embedded` 指出位置，`am_highlight::embed` 各自上色再拼回同一行；沒裝的照 markdown。
 每種副檔名都真的會上色的測試在 `am-highlight`，設 `AM_LANGUAGE_PLUGINS` 指到那個市集的 `plugins/` 資料夾才會跑。
 
 畫面上是上色的 `StyledText` 墊在字幾乎透明的輸入框下面，選取、拷貝與引用不受影響。量過的大小與速度（5000 行 Rust）：
 `synoptic` 執行檔多約 1.3 MB、44 ms；`syntect`（純 Rust）多約 1.8 MB、374 ms，而且沒有 TOML。
+（這是挑引擎時連內建規則一起量的。只用引擎、不帶內建規則後，arm64 的 release 執行檔從 54,581,008 降到 54,315,984 位元組，少約 0.27 MB。）
 
 ## 介面底層維持 Slint
 

@@ -81,10 +81,6 @@ pub fn check_patterns(definition: &Definition) -> Result<(), String> {
     words.chain(ends).chain(rules.map(String::as_str)).try_for_each(check)
 }
 
-pub const fn has_rules(definition: &Definition) -> bool {
-    !(definition.rules.is_empty() && definition.keywords.is_empty() && definition.blocks.is_empty())
-}
-
 /// 自帶規則的引擎，還沒跑過任何內容；有規則不能用是 `None`
 pub fn own_engine(definition: &Definition, extension: &str) -> Option<Highlighter> {
     let mut compiled = definition.compiled.lock().unwrap_or_else(PoisonError::into_inner);

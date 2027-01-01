@@ -1,4 +1,4 @@
-//! 語法上色。語言是一份宣告式的定義（TOML）：副檔名加上規則；沒寫規則的用引擎內建的。
+//! 語法上色。語言是一份宣告式的定義（TOML）：副檔名加上規則；沒寫規則的不上色。
 //! 定義檔不執行任何東西，語言 plugin 就只是這一個檔；App 不帶任何語言，從市集裝（`agent-management-syntax` 的 `lang-*`）。
 
 pub mod embed;
@@ -7,13 +7,11 @@ mod rules;
 
 pub use rules::Rule;
 
-use std::collections::BTreeMap;
-
 use am_core::locale::tr;
 use am_core::trf;
 use regex::RegexBuilder;
 use serde::Deserialize;
-use synoptic::{Highlighter, TokOpt};
+use synoptic::TokOpt;
 
 /// 比這長的行不上色
 const LINE_CHARS: usize = 2000;
@@ -71,8 +69,6 @@ pub struct Definition {
     /// markdown 程式碼區塊標的語言名稱
     pub names: Vec<String>,
     pub extensions: Vec<String>,
-    /// 沒有自己規則時，這些副檔名借用引擎內建的哪一種（例：`svg` 用 `xml`）
-    pub like: BTreeMap<String, String>,
     pub keywords: Vec<Word>,
     pub blocks: Vec<Delimited>,
     /// 照順序登記的規則；跟 `keywords`、`blocks` 擇一
@@ -157,13 +153,6 @@ impl Definition {
         own.or(named).map(String::as_str)
     }
 
-    fn engine(&self, extension: &str) -> Option<Highlighter> {
-        if rules::has_rules(self) {
-            return rules::own_engine(self, extension);
-        }
-        synoptic::from_extension(self.like.get(extension).map_or(extension, String::as_str), 4)
-    }
-
     /// 每一行切成（文字, 種類）；接起來一定等於原本那一行。`lines` 裡的 tab 要先換成空白
     #[must_use]
     pub fn highlight(&self, extension: &str, lines: &[&str]) -> Vec<Vec<(String, Kind)>> {
@@ -171,7 +160,7 @@ impl Definition {
         let short = |line: &str| line.chars().take(LINE_CHARS.saturating_add(1)).count() <= LINE_CHARS;
         let document: Vec<String> =
             lines.iter().map(|&line| if short(line) { line.to_owned() } else { String::new() }).collect();
-        let Some(mut engine) = self.engine(extension) else {
+        let Some(mut engine) = rules::own_engine(self, extension) else {
             return lines.iter().map(|line| plain(line)).collect();
         };
         engine.run(&document);
@@ -199,7 +188,7 @@ mod tests {
 
     use super::{Definition, Kind};
 
-    /// 每種檔案的一小段範例：一定要有至少一段上了色（引擎遇到不認得的副檔名只會回傳空的，不報錯）
+    /// 每種檔案的一小段範例：一定要有至少一段上了色（規則沒涵蓋到的副檔名只是不上色，不報錯）
     const SAMPLES: [(&str, &str); 28] = [
         ("rs", "fn main() { let x = \"a\"; } // c"),
         ("py", "def f(x):  # c\n    return \"s\""),
@@ -290,17 +279,17 @@ mod tests {
     }
 
     #[test]
-    fn built_in_rules_color_keywords_strings_and_comments() {
-        let rust = Definition::parse("extensions = [\"rs\"]\nnames = [\"rust\"]").unwrap();
+    fn names_resolve_blocks_span_lines_and_no_rules_means_plain() {
+        let rust = Definition::parse(
+            "extensions = [\"rs\"]\nnames = [\"rust\"]\n[[rules]]\nkind = \"comment\"\nstart = '/\\*'\nend = '\\*/'",
+        )
+        .unwrap();
         assert_eq!(rust.extension_for("Rust"), Some("rs"));
         assert_eq!(rust.extension_for("py"), None);
-        let found = kinds(&rust, "rs", "let x = \"中文\"; // 註解");
-        for expected in [("let", Kind::Keyword), ("\"中文\"", Kind::Text), ("// 註解", Kind::Comment)] {
-            assert!(found.contains(&(expected.0.to_owned(), expected.1)), "{expected:?} {found:?}");
-        }
-        // 跨行的註解
-        let rows = rust.highlight("rs", &["/* a", "b */ let"]);
+        let rows = rust.highlight("rs", &["/* 中", "b */ let"]);
         assert_eq!(rows[1].first(), Some(&("b */".to_owned(), Kind::Comment)));
+        let bare = Definition::parse("extensions = [\"rs\"]").unwrap();
+        assert_eq!(bare.highlight("rs", &["fn main() {}"]), [[("fn main() {}".to_owned(), Kind::Plain)]]);
     }
 
     #[test]

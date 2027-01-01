@@ -110,8 +110,13 @@ mod tests {
     use super::highlight;
     use crate::{Definition, Kind};
 
+    /// 夠分辨是哪個語言上的色：註解、字串、粗體
     fn definition(extension: &str) -> Definition {
-        Definition::parse(&format!("extensions = [\"{extension}\"]")).unwrap()
+        let rules = match extension {
+            "md" => "[[rules]]\nkind = 'keyword'\npattern = '\\*\\*[^*]+\\*\\*'",
+            _ => "[[rules]]\nkind = 'comment'\npattern = '#.*$'\n[[rules]]\nkind = 'string'\nstart = '\"'\nend = '\"'",
+        };
+        Definition::parse(&format!("extensions = [\"{extension}\"]\n{rules}")).unwrap()
     }
 
     #[test]

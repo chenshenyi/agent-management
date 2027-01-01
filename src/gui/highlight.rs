@@ -255,7 +255,11 @@ mod tests {
     use super::{Definition, Languages, Palette, split};
 
     fn languages(all: &[&str]) -> Languages {
-        let definitions = all.iter().map(|one| Definition::parse(&format!("extensions = [\"{one}\"]")).unwrap());
+        // 字串的規則就夠分辨內嵌的那一段是不是用它自己的語言上色
+        let definitions = all.iter().map(|one| {
+            let rules = if *one == "md" { "" } else { "[[rules]]\nkind = 'string'\nstart = '\"'\nend = '\"'" };
+            Definition::parse(&format!("extensions = [\"{one}\"]\n{rules}")).unwrap()
+        });
         Languages { definitions: definitions.collect(), palette: Palette::default() }
     }
 
