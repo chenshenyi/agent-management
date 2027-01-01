@@ -159,25 +159,23 @@ export component GraphRow inherits Rectangle {
         text: tag.text;
         style: tag.style;
     }
-    if !root.commit && (root.entry.guide-depth > 0 || (root.entry.icon == "folder" && root.entry.expanded == 1)): TreeGuides {
+    if !root.commit && (root.entry.guide-depth > 0 || root.entry.branching || root.entry.guides > 0): TreeGuides {
         depth: root.entry.guide-depth;
         guides: root.entry.guides;
         last: root.entry.last;
-        branching: root.entry.icon == "folder" && root.entry.expanded == 1;
-        left: root.left + 5px + min(root.entry.guide-root, 6) * Theme.indent;
+        branching: root.entry.branching;
+        left: root.left + 7px + root.entry.guide-root * Theme.indent;
         step: Theme.indent;
         center: root.height / 2;
-        reach: root.entry.leaf && root.entry.icon != "" && root.entry.expanded < 0 ? 24px : 6px;
     }
     HorizontalLayout {
-        // 樹狀裡的檔案沒有箭頭，補上那一格才會跟同一層的資料夾對齊
-        x: root.left + min(root.entry.depth, 6) * Theme.indent + (root.entry.leaf ? 11px + self.spacing : 0px);
+        x: root.left + min(root.entry.depth, 6) * Theme.indent + (root.entry.leaf && !root.entry.single ? 11px + self.spacing : 0px);
         y: root.commit ? root.tags + 3px : 3px;
         // 捲軸疊在最右邊
         width: max(0px, root.width - self.x - 12px);
         height: 18px;
         spacing: 6px;
-        if root.entry.expanded >= 0 && !root.commit: Disclosure {
+        if root.entry.expanded >= 0 && !root.commit && !root.entry.single: Disclosure {
             open: root.entry.expanded == 1;
             y: (parent.height - self.height) / 2;
         }

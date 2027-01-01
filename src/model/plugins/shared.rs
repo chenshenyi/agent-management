@@ -93,6 +93,7 @@ pub const CORE: &[&str] = &[
     "src/cli/work/table/mod.rs",
     "src/gui/addons/host.rs",
     "src/gui/addons/mod.rs",
+    "src/gui/addons/guides.rs",
     "src/gui/addons/rows.rs",
     "src/gui/addons/tab/",
     "src/gui/addons/tabs/approval/form.rs",

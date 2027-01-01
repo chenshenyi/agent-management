@@ -8,6 +8,7 @@ import { ChoiceButton } from "../../controls/choice/option.slint";
 import { TextArea } from "../../controls/field.slint";
 import { Card } from "../../controls/card.slint";
 import { Icons } from "../../controls/popup/entry.slint";
+import { TreeGuides } from "../../controls/tree/guides.slint";
 import { ReferDrag } from "../../controls/refer/drag.slint";
 
 export component EntryCard inherits Rectangle {
@@ -18,6 +19,12 @@ export component EntryCard inherits Rectangle {
     height: layout.preferred-height;
     // 最上面那一行有沒有東西；沒有就不留一行空白
     property <bool> headed: root.entry.label != "" || root.entry.detail != "" || root.entry.expanded >= 0 || root.entry.menu.length > 0;
+    // 夾在資料夾樹裡時，左邊有直線經過
+    if root.entry.guides > 0 && root.width >= 280px: TreeGuides {
+        guides: root.entry.guides;
+        left: 13px + root.entry.guide-root * Theme.indent;
+        step: Theme.indent;
+    }
     layout := VerticalLayout {
         // 側欄最窄時不縮排，按鈕才放得下；右邊讓開捲軸
         padding-left: root.width < 280px ? 0px : min(root.entry.depth, 6) * Theme.indent;

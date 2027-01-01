@@ -245,7 +245,7 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 | 列 | 欄位 |
 |---|---|
 | 資料夾 | `icon: "folder"`、`expanded`（展開了沒有）、`depth`、`text`（裡面只有一個資料夾的併成 `a/b/c` 一列，放不下時先省略前面） |
-| 樹狀裡的檔案 | `icon: "file"`，或照副檔名挑圖示的 `file-rust`、`file-markdown` 這類；`leaf: true` 空出箭頭那一格，`depth` 比資料夾多一 |
+| 樹狀裡的檔案 | `icon: "file"`，或照副檔名挑圖示的 `file-rust`、`file-markdown` 這類；`depth` 比資料夾多一 |
 | 平行列出的檔案 | `icon` 同上，`text` 是檔名，`folder` 是所在資料夾（接在檔名後面、次要色，放不下時先省略它） |
 
 資料夾列底下的列依 `depth` 畫導引線，不用另外給。檔案與資料夾固定一行；改動的狀態字母放 `detail`，顏色用 `detail_tone`。
@@ -254,7 +254,7 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 `card: true` 的列畫成一張卡片：`label` 左上角的分類、`detail` 右上角的小字、`text` 標題、`meta` 細節、`body` 內容（純文字，太長由 extension 截短，`more` 是「看全文」之類的連結，按了等於點這一列）、
 `status` 狀態那一行（顏色照 `tone`，`spin` 有轉圈）、`buttons` 畫成文字按鈕（`checked` 的是主要按鈕）。只有上面那串列（`rows`）能放卡片。
 
-列還可以有：`segments`（一列由幾段不同樣式的字組成：空的一般、`muted`、`match`、`removed`、`added`）、`expanded`（最前面的展開箭頭，值是展開了沒有；
+列還可以有：`segments`（一列由幾段不同樣式的字組成：空的一般、`muted`、`match`、`removed`、`added`）、`expanded`（最前面的展開箭頭，值是展開了沒有，資料夾與檔案的列不畫箭頭；
 點這一列就是切換，由 extension 記）、`selected`（選取底色）、`strong`（粗體）、`buttons`（列尾的小圖示按鈕，按了送 `<id>`＋`item`；`icon` 是主程式認得的名稱：
 `replace`、`list`、`tree`、`plus`、`refresh`、`close`、`copy`、`stop`、`undo`、`search`、`sparkles`、`case`、`regex`）。回答另有 `toggles`（輸入框上面的一排開關，有 `icon` 的畫成圖示按鈕，按了送 `<id>`）、
 `corner`（`lines` 那一行右邊的圖示按鈕，按了送 `<id>`）、`more`（不常用的動作，收在一顆「⋯」裡，按了送 `<id>`，`disabled` 的不列）、

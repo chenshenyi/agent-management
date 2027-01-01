@@ -3,7 +3,7 @@
 import { Theme } from "../../theme.slint";
 
 export component TreeGuides {
-    // 這一列在第幾層（0 沒有上層，不畫轉角）
+    // 這一列在第幾層（0 沒有上層，不畫轉角；夾在中間的卡片與說明也是 0，只有直線經過）
     in property <int> depth;
     // 第 c 位：第 c 欄還有下一個兄弟，畫貫穿的直線
     in property <int> guides;
@@ -16,8 +16,9 @@ export component TreeGuides {
     // 轉角接到的高度（第一行文字的中心），子項目的線從它下面多少開始
     in property <length> center;
     in property <length> below: 8px;
-    // 轉角的水平段多長
-    in property <length> reach: 6px;
+    // 轉角的水平段多長、圓角多大
+    in property <length> reach: 7px;
+    private property <length> bend: 5px;
 
     // 不佔版面、不擋點擊
     x: 0px;
@@ -25,7 +26,7 @@ export component TreeGuides {
     width: 100%;
     height: 100%;
 
-    for column in max(root.depth - 1, 0): Rectangle {
+    for column in root.depth > 0 ? root.depth - 1 : root.guides > 0 ? 7 : 0: Rectangle {
         x: root.left + column * root.step;
         width: 1px;
         visible: Math.mod(Math.floor(root.guides / Math.pow(2, column)), 2) >= 1;
@@ -35,17 +36,18 @@ export component TreeGuides {
         x: root.left + (root.depth - 1) * root.step;
         y: 0px;
         width: 1px;
-        height: root.last ? root.center - 4px : parent.height;
+        height: root.last ? root.center - root.bend : parent.height;
         background: Theme.guide;
     }
+    // Slint 把路徑縮進「大小減掉線寬」的範圍再置中：長寬各多留一個線寬才是原本的比例，轉角才接得上直線
     if root.depth > 0: Path {
         x: root.left + (root.depth - 1) * root.step;
-        y: root.center - 4px;
-        width: root.reach;
-        height: 4px;
+        y: root.center - root.bend;
+        width: root.reach + 1px;
+        height: root.bend + 1px;
         viewbox-width: root.reach / 1px;
-        viewbox-height: 4;
-        commands: "M 0.5 0 Q 0.5 4 4.5 4 L \{root.reach / 1px} 4";
+        viewbox-height: root.bend / 1px;
+        commands: "M 0 0 Q 0 \{root.bend / 1px} \{root.bend / 1px} \{root.bend / 1px} L \{root.reach / 1px} \{root.bend / 1px}";
         stroke: Theme.guide;
         stroke-width: 1px;
         fill: transparent;

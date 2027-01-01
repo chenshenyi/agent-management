@@ -135,6 +135,8 @@ export struct ExternalRow {
     guide-depth: int,
     guides: int,
     last: bool,
+    // 下一列在它底下，線從它往下接
+    branching: bool,
     detail: string,
     // 右邊小字的語意色；空的是淡色
     detail-tone: string,

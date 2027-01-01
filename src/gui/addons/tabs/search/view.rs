@@ -68,8 +68,7 @@ pub(super) fn rows(search: &Search) -> Vec<TabRow> {
                     },
                     ..TabRow::default()
                 };
-                // 檔案列自己有箭頭，不用空出那一格
-                TabRow { leaf: false, ..file(base, path, tree.then_some(name.as_str())) }
+                file(base, path, tree.then_some(name.as_str()))
             }
             Row::Match { path, depth, found } => match_row(search, path, depth, found, replacing),
         })

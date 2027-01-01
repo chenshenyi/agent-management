@@ -1,6 +1,7 @@
 //! 視窗裡的 plugin：照各自的間隔在背景問它們，把回答放上狀態列與側欄卡片；加市集、安裝也在背景做。
 
 pub mod filter;
+mod guides;
 mod host;
 pub mod rows;
 pub mod tab;
