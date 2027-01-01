@@ -15,7 +15,8 @@ use super::super::place as repository;
 use super::super::send::Done;
 use super::desk::{self, ASK_CLOSE, Desk, Hand, Shelf};
 use super::facts::{CHECK, main_actions, other_actions};
-use super::{CHANGES, SHOW, same_repo, shown_issue};
+use super::links::{same_repo, shown_issue};
+use super::{CHANGES, SHOW};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote::review as reviews;
@@ -26,6 +27,7 @@ use am_core::locale::tr;
 use am_core::trf;
 use am_forge::Forge;
 use am_forge::address::Address;
+use am_forge::board::Entry;
 use am_forge::pull::detail::Detail;
 use am_plugin::{Action, JobLog, Jump, Method, Plugin, Prompt, Query, Response};
 use desk::panel::reference;
@@ -116,13 +118,14 @@ impl Page {
         let remote = Target::open(place).and_then(|one| inspect::remote(&one));
         let same = remote.is_ok_and(|url| url.eq_ignore_ascii_case(&address.web()));
         // 從 fork 的 checkout 看上游的 MR
-        same || self.desk.shelf.boards.every().iter().any(|((of, ..), board)| {
-            let urls = board.current.iter().map(|one| &one.request).chain(board.rest()).chain(&board.pending);
-            of == place
-                && urls
-                    .map(|one| one.url.as_str())
-                    .any(|url| Address::parse(url).is_some_and(|one| one.repository() == address.repository()))
-        })
+        let from_it =
+            |one: &Entry| Address::parse(&one.url).is_some_and(|one| one.repository() == address.repository());
+        let known = &self.desk.shelf;
+        same || known.lists.every().iter().any(|((of, ..), found)| of == place && found.iter().any(from_it))
+            || known.boards.every().iter().any(|((of, ..), board)| {
+                let current = board.current.iter().map(|one| &one.request);
+                of == place && current.chain(board.rest()).chain(&board.pending).any(from_it)
+            })
     }
 
     /// 點了一列：檢查看 log，其他的網址開網頁

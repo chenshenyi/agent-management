@@ -16,7 +16,7 @@ use std::iter;
 use std::path::{Path, PathBuf};
 use std::slice;
 
-use clap::Subcommand;
+use clap::{Subcommand, ValueEnum};
 use serde_json::json;
 
 use crate::actions::inspect::{self, Target};
@@ -32,9 +32,9 @@ use crate::cli::work::approval::body;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
-use am_forge::Forge;
-use am_forge::board::{self, Board, Entry};
+use am_forge::board::{self, Board, Entry, search};
 use am_forge::pull;
+use am_forge::{Forge, MrState};
 use am_git::rewrite::Apply;
 use place::proposed;
 
@@ -83,6 +83,15 @@ pub fn hosted(context: &Context, output: Output, action: Hosted) -> Outcome {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum State {
+    /// Drafts too
+    Open,
+    Merged,
+    /// Closed without merging
+    Closed,
+}
+
 #[derive(Debug, Subcommand)]
 pub enum Host {
     /// Overview of MRs (the tab in the right sidebar): the MR of the current branch, the MRs you have to handle
@@ -93,6 +102,16 @@ pub enum Host {
         /// Open an item in the browser (`#12`, `!12`)
         #[arg(long)]
         open: Option<String>,
+    },
+    /// MRs in one state, the ones that changed last first
+    List {
+        #[arg(long, value_enum, default_value = "open")]
+        state: State,
+        /// Only what the website finds for this text
+        #[arg(long, default_value = "")]
+        search: String,
+        #[arg(long)]
+        dir: Option<PathBuf>,
     },
     /// Mark the notifications of an MR (to-dos on GitLab) as read on the website
     Read {
@@ -237,6 +256,10 @@ fn place(context: &Context, dir: Option<PathBuf>, forge: Option<Forge>) -> Outco
 fn run(context: &Context, output: Output, forge: Option<Forge>, action: Host) -> Outcome {
     match action {
         Host::Board { dir, open } => overview(context, output, forge, dir, open.as_deref()),
+        Host::List { state, search: wanted, dir } => {
+            let (top, _, forge) = place(context, dir, forge)?;
+            find(output, (&top, forge), state, &wanted)
+        }
         Host::Read { reference, dir } => {
             let (top, branch, forge) = place(context, dir, forge)?;
             let found = board::fetch(&top, &branch, forge).map_err(Problem::Refused)?;
@@ -304,6 +327,17 @@ fn picked(
     let number = number.map_err(|_error| Problem::Refused(tr("Give the number of the MR").to_owned()))?;
     let told = apply::request(&Target::open(&top)?, forge, number, how)?;
     output.emit(&json!({ "message": told }), &[told]);
+    Ok(())
+}
+
+fn find(output: Output, (top, forge): (&Path, Forge), state: State, wanted: &str) -> Outcome {
+    let state = match state {
+        State::Open => MrState::Open,
+        State::Merged => MrState::Merged,
+        State::Closed => MrState::Closed,
+    };
+    let found = search::search(top, forge, state, wanted).map_err(Problem::Refused)?;
+    output.emit(&json!(found), &found.iter().map(line).collect::<Vec<_>>());
     Ok(())
 }
 

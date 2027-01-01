@@ -5,6 +5,7 @@ pub mod feedback;
 pub(crate) mod github;
 pub(crate) mod gitlab;
 pub mod pending;
+pub mod search;
 
 use std::path::Path;
 
@@ -39,6 +40,12 @@ pub struct Entry {
     /// 網站上那一則未讀通知（GitLab 是待辦）的代號，標成已讀用
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unread: Vec<String>,
+    /// 誰開的：`note` 有時寫的是別的（草稿）。開啟中的與找出來的才有
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub author: String,
+    /// 最近一次有動靜（RFC 3339）；只有找出來的（[`search`]）才有
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub updated: String,
 }
 
 impl Entry {
@@ -49,11 +56,18 @@ impl Entry {
 
     /// 開啟中清單的一列：一般的寫作者，草稿等寫狀態
     fn listed(self, state: MrState, author: String) -> Self {
-        match state {
+        let shown = match state {
             MrState::Open if author.is_empty() => Self { tone: "", ..self.marked(state) },
-            MrState::Open => Self { note: author, ..self },
+            MrState::Open => Self { note: author.clone(), ..self },
             MrState::Draft | MrState::Merged | MrState::Closed => self.marked(state),
-        }
+        };
+        Self { author, ..shown }
+    }
+
+    /// 照狀態找出來的一列：狀態已經知道，都寫作者；草稿混在開啟中的裡面，還是要看得出來
+    fn found(self, state: MrState, author: String) -> Self {
+        let shown = if state == MrState::Draft { self.marked(state) } else { Self { note: author.clone(), ..self } };
+        Self { author, ..shown }
     }
 }
 

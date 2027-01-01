@@ -118,3 +118,37 @@ fn a_merge_request_is_changed_in_gitlabs_words() {
     assert!(resolved[0].contains("--method=PUT") && resolved[0].ends_with(r#"<{"resolved":false}>"#), "{resolved:?}");
     assert!(sent(&["update-branch", "7"])[0].contains("projects/g%2Fr/merge_requests/7/rebase"));
 }
+
+/// 合併過的在 GitHub 也算已關閉，要另外排除；GitLab 的搜尋放在網址裡，特殊字元要換掉
+#[test]
+fn mrs_are_found_by_state_and_text() {
+    let site = Site::new("git@github.com:o/r.git");
+    site.answer(
+        "prs",
+        &json!([{ "number": 3, "title": "t", "state": "CLOSED", "isDraft": false, "url": "u",
+        "author": { "login": "lin" }, "updatedAt": "2026-01-01T00:00:00Z" }]),
+    );
+    let found = site.json(&["mr", "list", "--state", "closed", "--search", "a & b"]);
+    assert_eq!((&found[0]["reference"], &found[0]["note"]), (&json!("#3"), &json!("lin")));
+    site.json(&["mr", "list", "--state", "merged"]);
+    let asked = |state: &str, search: &str| {
+        format!(
+            "pr list --state={state} --limit=50 --search={search} --json=number,title,state,isDraft,url,author,updatedAt"
+        )
+    };
+    assert_eq!(
+        site.sent(),
+        [asked("closed", "a & b is:unmerged sort:updated-desc"), asked("merged", "sort:updated-desc")]
+    );
+
+    let other = Site::new("git@gitlab.com:g/r.git");
+    let draft = json!([{ "iid": 4, "title": "t", "state": "opened", "draft": true, "web_url": "u",
+        "author": { "username": "mei" }, "updated_at": "d" }]);
+    let at = "get-projects__id_merge_requests_state_opened_order_by_updated_at_per_page_50_search_a_20_26_20b";
+    other.answer(at, &draft);
+    let drafts = other.json(&["mr", "list", "--search", "a & b"]);
+    assert_eq!(
+        (&drafts[0]["reference"], &drafts[0]["note"], &drafts[0]["updated"]),
+        (&json!("!4"), &json!("Draft"), &json!("d"))
+    );
+}

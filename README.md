@@ -129,7 +129,7 @@ agent 的提問與驗收也在卡片上直接回答，結果送回那段對話�
 
 </td>
 <td width="50%">
-  <a href="docs/guide/review.md#github-與-gitlab"><img src="docs/images/github.png" alt="左邊是一個 MR 的整頁：合併、看改動、說明與對話；右邊是 MR 分頁：reviewer、指派、標籤、里程碑、失敗的檢查與要處理的留言" width="100%" /></a>
+  <a href="docs/guide/review.md#github-與-gitlab"><img src="docs/images/github.png" alt="左邊是一個 MR 的整頁：合併、看改動、說明與對話；右邊是 MR 分頁：切換狀態與搜尋、reviewer、指派、標籤、里程碑、失敗的檢查與要處理的留言" width="100%" /></a>
 </td>
 </tr>
 <tr>

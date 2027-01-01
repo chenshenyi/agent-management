@@ -41,6 +41,12 @@ fn request(value: &Value) -> Entry {
     Entry { reference: number(value), title: text(value, "title"), url: text(value, "url"), ..Entry::default() }
 }
 
+/// 找出來的一列
+pub(super) fn found(value: &Value) -> Entry {
+    let author = value.get("author").map_or_default(login);
+    request(value).found(state(value), author)
+}
+
 /// 開啟中清單的一列；`asked` 是請使用者 review 的網址
 fn listed(value: &Value, asked: &[String]) -> Entry {
     let state = state(value);

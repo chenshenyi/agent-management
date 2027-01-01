@@ -5,6 +5,8 @@
 mod acting;
 mod desk;
 mod facts;
+mod links;
+mod listing;
 pub mod page;
 mod rows;
 mod watching;
@@ -16,7 +18,7 @@ use std::mem;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use super::{issue, place, sites};
+use super::{place, sites};
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote::feedback::{self, About};
 use crate::actions::remote::{review as reviews, watch};
@@ -30,11 +32,13 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_forge::Forge;
 use am_forge::address::Address;
-use am_forge::board::{self, Board, Current, Entry};
+use am_forge::board::{self, Board, Current};
 use am_forge::pull::detail::Detail;
-use am_plugin::{Action, JobLog, Jump, Method, Plugin, Query, Response};
+use am_plugin::{Action, Jump, Method, Plugin, Query, Response};
 use desk::{Desk, Hand, OPEN_MERGE, Shelf};
 use facts::{CHECK, main_actions};
+use links::{inside, nothing_new};
+use listing::Listing;
 use page::{NEW, PAGE, Page};
 use rows::{CHECKS, FOLLOW, READ, RECENT, REVIEW, Shown, rows, target};
 use watching::Watching;
@@ -76,6 +80,8 @@ pub struct Requests {
     touched: bool,
     /// 展開了哪些
     shown: Shown,
+    /// 每個 repo 選了哪種狀態、在找什麼
+    listings: HashMap<(PathBuf, Forge), Listing>,
     watching: Watching,
 }
 
@@ -94,6 +100,7 @@ impl Requests {
             asked: None,
             touched: false,
             shown: Shown::default(),
+            listings: HashMap::new(),
             watching: Watching::default(),
         }
     }
@@ -141,6 +148,9 @@ impl Requests {
             Some(Err(problem)) => response.message = problem.to_string(),
             None => {}
         }
+        if listing::active(self, directory) {
+            return;
+        }
         response.rows.splice(0..0, self.reviewer.rows(&self.context, &origin));
         response.corner.extend(base.and_then(|_| button(&self.context, &origin)));
     }
@@ -187,24 +197,6 @@ impl Requests {
     /// 目前分支的 MR 的全部；還沒查到是 `None`
     fn detail(&self, directory: &Path) -> Option<Detail> {
         self.desk.shelf.details.found(&self.address(directory)?)
-    }
-
-    /// 點了檢查或合併後會關掉的 issue：管它的 extension 開著就在 App 裡看。回傳接走了沒有
-    fn inside(&self, directory: &Path, url: &str, response: &mut Response) -> bool {
-        let Some(current) = self.current(directory) else {
-            return false;
-        };
-        let failed = current.failed.iter().find(|one| one.url == url).and_then(|one| one.job.parse().ok());
-        let listed = self.detail(directory).and_then(|one| one.checks.into_iter().find(|one| one.url == url));
-        let job = failed.or_else(|| listed.map(|one| one.id).filter(|id| *id > 0));
-        if let Some(job) = job.filter(|_| self.context.enabled("pipeline")) {
-            let gitlab = self.forge == Forge::GitLab;
-            response.log = Some(JobLog { repository: directory.to_path_buf(), gitlab, job });
-            return true;
-        }
-        let closed = current.closes.iter().find(|one| one.url == url && same_repo(&current.request.url, url));
-        response.page = closed.and_then(|one| shown_issue(&self.context, one));
-        response.page.is_some()
     }
 
     /// 把一個 MR 在網站上的未讀標成已讀，再重查一次
@@ -271,7 +263,7 @@ impl Requests {
                 Ok(())
             }
             (None, Some((THREAD, _))) => Ok(()),
-            (None, Some((CHECK | "", url))) if self.inside(directory, url, acted) => Ok(()),
+            (None, Some((CHECK | "", url))) if inside(self, directory, url, acted) => Ok(()),
             (Some("web"), Some((_, url))) if !url.is_empty() => inspect::open_url(url),
             (Some("web"), _) => Target::open(directory)
                 .and_then(|place| inspect::remote(&place))
@@ -284,6 +276,9 @@ impl Requests {
     }
 
     fn act(&mut self, directory: &Path, query: &Query, acted: &mut Response) {
+        if listing::act(self, directory, query) {
+            return;
+        }
         let forge = self.forge;
         let item = query.item.as_deref();
         let picked = item.map_or("", |one| target(one).1);
@@ -319,22 +314,16 @@ impl Requests {
     fn look(&mut self, directory: &Path, again: bool) {
         let (key, address) = (self.key(directory), self.address(directory));
         self.watching.look(&self.desk.shelf, &key, address, again);
+        listing::look(self, directory, again);
     }
 
-    fn show(&mut self, directory: &Path, session: Option<&str>) -> Response {
-        let working = self.working.busy();
-        let mut problem = String::new();
-        let done = self.working.take();
-        let reload = done.is_some() && mem::take(&mut self.touched);
-        match done {
-            Some(Err(reason)) if self.told.here(directory) => problem = reason,
-            Some(Ok(text) | Err(text)) => self.told.put(text),
-            None => {}
-        }
+    /// 目前分支的 MR、要處理的與其他開啟中的
+    fn overview(&self, directory: &Path, session: Option<&str>, shown: Shown) -> Response {
         let key = self.key(directory);
         let (pending, found) = self.desk.shelf.boards.known(&key);
         let detail = self.detail(directory);
-        let (rows, mut lines, commands) = match found {
+        let mut response = Response { pending, ..Response::default() };
+        match found {
             Some(Ok(board)) => {
                 let (mut commands, waiting) = self.opening(directory, &board);
                 if board.current.as_ref().is_some_and(|one| one.open) {
@@ -344,57 +333,53 @@ impl Requests {
                 }
                 let follow = self.following(session, &board);
                 let branch = trf!("Branch {branch}", branch = board.branch);
-                let shown = Shown { changes: self.reviews(), ..self.shown };
-                let rows = rows(&board, detail.as_ref(), follow, shown);
-                (rows, iter::once(branch).chain(waiting).chain(board.problems).collect(), commands)
+                response.rows = rows(&board, detail.as_ref(), follow, shown);
+                response.lines = iter::once(branch).chain(waiting).chain(board.problems).collect();
+                response.commands = commands;
             }
-            Some(Err(reason)) => (Vec::new(), vec![reason], Vec::new()),
-            None => (Vec::new(), Vec::new(), Vec::new()),
-        };
-        lines.extend(working.map(str::to_owned));
-        lines.extend(self.told.line(directory));
-        lines.extend(self.desk.sender.busy().map(str::to_owned));
-        lines.extend(self.desk.sender.said(directory));
-        if pending {
-            lines.push(tr("Loading…").to_owned());
+            Some(Err(reason)) => response.lines.push(reason),
+            None => {}
         }
-        let mut response = Response {
-            rows,
-            lines,
+        self.desk.shelf.boards.tell(&key, &mut response);
+        response
+    }
+
+    fn show(&mut self, directory: &Path, session: Option<&str>) -> Response {
+        let working = self.working.busy();
+        let done = self.working.take();
+        let reload = done.is_some() && mem::take(&mut self.touched);
+        let mut problem = String::new();
+        match done {
+            Some(Err(reason)) if self.told.here(directory) => problem = reason,
+            Some(Ok(text) | Err(text)) => self.told.put(text),
+            None => {}
+        }
+        let shown = Shown { changes: self.reviews(), ..self.shown };
+        let found = listing::view(self, directory, shown);
+        let mut response = found.unwrap_or_else(|| self.overview(directory, session, shown));
+        let sending = self.desk.sender.busy();
+        response.lines.extend(working.map(str::to_owned));
+        response.lines.extend(self.told.line(directory));
+        response.lines.extend(sending.map(str::to_owned));
+        response.lines.extend(self.desk.sender.said(directory));
+        if response.pending {
+            response.lines.push(tr("Loading…").to_owned());
+        }
+        Response {
             toggles: sites(&self.context, directory, self.forge),
             corner: vec![Action::new("refresh", tr("Refresh")).icon("refresh")],
             more: vec![Action::new("web", tr("Open repo on the web"))],
-            commands,
-            pending: pending || working.is_some() || self.desk.sender.busy().is_some(),
+            pending: response.pending || working.is_some() || sending.is_some(),
             message: problem,
             reload,
-            ..Response::default()
-        };
-        self.desk.shelf.boards.tell(&key, &mut response);
-        response
+            ..response
+        }
     }
 }
 
 /// 打開中間欄的頁
 pub fn opens(url: &str) -> Jump {
     Jump { tab: PAGE.to_owned(), action: format!("{SHOW}{url}") }
-}
-
-/// 在中間欄看一個 issue；管它的 extension 沒開是 `None`
-fn shown_issue(context: &Context, one: &Entry) -> Option<Jump> {
-    let number = one.reference.trim_start_matches('#').parse().ok()?;
-    context.enabled("issue").then(|| issue::opens(number))
-}
-
-/// 合併過，之後沒有新的 commit：沒有東西可以再開一個 MR
-fn nothing_new(directory: &Path, current: &Current) -> bool {
-    !current.merged.is_empty() && am_git::commit_of(directory, "HEAD").is_some_and(|head| head == current.head)
-}
-
-/// issue 跟 MR 在同一個 repo：別的 repo 的號碼在 issue 分頁裡是另一個 issue
-fn same_repo(request: &str, issue: &str) -> bool {
-    let repository = ["/-/merge_requests/", "/pull/"].iter().find_map(|mark| Some(request.split_once(mark)?.0));
-    repository.is_some_and(|one| issue.strip_prefix(one).is_some_and(|rest| rest.starts_with('/')))
 }
 
 impl Plugin for Requests {
@@ -417,6 +402,7 @@ impl Plugin for Requests {
         });
         self.review(&directory, query, &mut response);
         acting::top_rows(self, &directory, &mut response);
+        listing::controls(self, &directory, &mut response);
         response.confirm = acted.confirm;
         response.log = acted.log;
         response.jump = acted.jump;
@@ -429,42 +415,5 @@ impl Plugin for Requests {
             response.message = problem.to_string();
         }
         Ok(response)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::process::Command;
-
-    use am_forge::board::Current;
-
-    use super::{nothing_new, same_repo};
-
-    #[test]
-    fn a_merged_branch_can_open_another_mr_only_after_a_new_commit() {
-        let root = tempfile::tempdir().unwrap();
-        let git = |args: &[&str]| {
-            let who = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
-            assert!(Command::new("git").arg("-C").arg(root.path()).args(who).args(args).status().unwrap().success());
-        };
-        git(&["init", "-q"]);
-        git(&["commit", "-q", "--allow-empty", "-m", "one"]);
-        let head = am_git::commit_of(root.path(), "HEAD").unwrap();
-        let merged = Current { merged: "abc".to_owned(), head: head.clone(), ..Current::default() };
-        assert!(nothing_new(root.path(), &merged));
-        assert!(!nothing_new(root.path(), &Current { head, ..Current::default() }), "closed without merging");
-        git(&["commit", "-q", "--allow-empty", "-m", "two"]);
-        assert!(!nothing_new(root.path(), &merged));
-    }
-
-    #[test]
-    fn an_issue_of_another_repo_is_not_looked_up_here() {
-        let github = "https://github.com/o/r/pull/4";
-        assert!(same_repo(github, "https://github.com/o/r/issues/2"));
-        assert!(!same_repo(github, "https://github.com/o/r2/issues/2"));
-        let gitlab = "https://gitlab.com/g/s/r/-/merge_requests/4";
-        assert!(same_repo(gitlab, "https://gitlab.com/g/s/r/-/work_items/2"));
-        assert!(!same_repo(gitlab, "https://gitlab.com/g/s/-/issues/2"));
-        assert!(!same_repo("", "https://github.com/o/r/issues/2"));
     }
 }

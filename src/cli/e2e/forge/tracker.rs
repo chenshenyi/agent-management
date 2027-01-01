@@ -19,6 +19,7 @@ case "$1 $2" in
 "issue list") case "$*" in *--assignee=@me*) say list-mine;; *) say list;; esac;;
 "issue view") say view;;
 "pr view") say pr;;
+"pr list") printf '%s\n' "$*" >> sent; say prs;;
 "api --method=GET")
   for one; do case "$one" in api|--*) ;; *) at=$one;; esac; done
   say "get-$(printf %s "$at" | tr '/?&=%{}:' '________')";;

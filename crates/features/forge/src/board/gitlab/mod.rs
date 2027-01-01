@@ -50,6 +50,11 @@ fn author(value: &Value) -> String {
     value.get("author").map_or_default(username)
 }
 
+/// 找出來的一列
+pub(super) fn found(value: &Value) -> Entry {
+    request(value).found(state(value), author(value))
+}
+
 /// 開啟中清單的一列；`opinions` 沒問到（太多了）時只看清單上寫的
 fn listed(value: &Value, opinions: Option<&Opinions>, account: &str) -> Entry {
     let state = state(value);

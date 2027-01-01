@@ -30,7 +30,7 @@ pub(super) struct Shown {
     pub changes: bool,
 }
 
-fn request(one: &Entry, depth: u32, shown: Shown) -> TabRow {
+pub(super) fn request(one: &Entry, depth: u32, shown: Shown) -> TabRow {
     let changes = shown.changes.then(|| Action::new(CHANGES, tr("View changes")));
     TabRow {
         id: format!("{REVIEW}{}", one.url),
@@ -40,7 +40,7 @@ fn request(one: &Entry, depth: u32, shown: Shown) -> TabRow {
 }
 
 /// 開啟中的 MR 右鍵能做的
-fn open_request(one: &Entry, depth: u32, shown: Shown) -> TabRow {
+pub(super) fn open_request(one: &Entry, depth: u32, shown: Shown) -> TabRow {
     let mut row = request(one, depth, shown);
     row.menu.extend([
         Action::new(OPEN_MERGE, tr("Merge…")),
@@ -52,7 +52,7 @@ fn open_request(one: &Entry, depth: u32, shown: Shown) -> TabRow {
 }
 
 /// 合併過的 MR 右鍵能做的
-fn landed(one: &Entry, depth: u32, shown: Shown) -> TabRow {
+pub(super) fn landed(one: &Entry, depth: u32, shown: Shown) -> TabRow {
     let mut row = request(one, depth, shown);
     row.menu.extend([
         Action::new(ASK_PICK, tr("Cherry-pick onto the current branch…")),
@@ -62,7 +62,7 @@ fn landed(one: &Entry, depth: u32, shown: Shown) -> TabRow {
 }
 
 /// 要處理的一個 MR：每個原因是一個標籤，寫在右邊
-fn pending(one: &Entry, shown: Shown) -> TabRow {
+pub(super) fn pending(one: &Entry, shown: Shown) -> TabRow {
     let row = open_request(one, 1, shown);
     let mut menu = row.menu.clone();
     menu.extend((!one.unread.is_empty()).then(|| Action::new(READ, tr("Mark as read on the website"))));

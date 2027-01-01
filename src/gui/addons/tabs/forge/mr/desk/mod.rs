@@ -17,7 +17,7 @@ use crate::model::approval::kind::MergeWay;
 use am_core::locale::tr;
 use am_core::trf;
 use am_forge::address::Address;
-use am_forge::board::Board;
+use am_forge::board::{Board, Entry};
 use am_forge::cache::{FRESH, RETRY};
 use am_forge::pull::detail::{self, Detail};
 use am_forge::pull::merge::{self, Merging};
@@ -49,6 +49,8 @@ pub(super) const RUNNING: Duration = Duration::from_secs(15);
 #[derive(Debug, Clone, Default)]
 pub struct Shelf {
     pub(in super::super) boards: Lookup<Board>,
+    /// 照狀態與文字找到的
+    pub(super) lists: Lookup<Vec<Entry>>,
     pub(in super::super) details: Lookup<Detail, Address>,
     pub(in super::super) merging: Lookup<Merging, Address>,
     /// 照 repo 記：可以選的標籤、人與里程碑
@@ -82,9 +84,15 @@ impl Shelf {
         self.merging.refresh_live(address, force, move || merge::merging(&top, &asked));
     }
 
+    /// 哪裡列著哪些 MR 可能都變了
+    pub(super) fn relist(&self) {
+        self.boards.all_outdated();
+        self.lists.all_outdated();
+    }
+
     /// 改過這個 MR 了：清單與它的全部重查；合併要看的那個 commit 不能是舊的
     fn changed(&self, address: &Address) {
-        self.boards.all_outdated();
+        self.relist();
         self.details.outdated(address);
         self.merging.forget(address);
     }

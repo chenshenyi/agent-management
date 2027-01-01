@@ -24,6 +24,7 @@ pub const CORE: &[&str] = &[
     "crates/features/forge/src/board/feedback.rs",
     "crates/features/forge/src/board/mod.rs",
     "crates/features/forge/src/board/pending.rs",
+    "crates/features/forge/src/board/search.rs",
     "crates/features/forge/src/cache.rs",
     "crates/features/forge/src/cards.rs",
     "crates/features/forge/src/lib.rs",

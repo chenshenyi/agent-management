@@ -14,6 +14,7 @@ use am_forge::pull::merge::{Merging, Method, Ways};
 use am_plugin::{Query, Response, TabRow};
 
 use super::super::desk::Shelf;
+use super::super::links::inside;
 use super::super::page::tests::example;
 use super::super::rows::Shown;
 use super::super::{Requests, rows};
@@ -210,7 +211,7 @@ fn a_failed_check_and_an_issue_to_close_open_inside() {
     stage.tab.desk.shelf.boards.put(key, Ok(board));
     let click = |url: &str| {
         let mut response = Response::default();
-        let taken = stage.tab.inside(&stage.directory, url, &mut response);
+        let taken = inside(&stage.tab, &stage.directory, url, &mut response);
         (taken, response.log.map(|one| one.job), response.page.map(|one| (one.tab, one.action)))
     };
     assert_eq!(click(run), (true, Some(22), None));

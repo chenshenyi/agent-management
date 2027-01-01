@@ -187,9 +187,9 @@ impl Opener {
                 Err(said) => response.message = said,
             },
             "send" => {
-                let boards = desk.shelf.boards.clone();
+                let known = desk.shelf.clone();
                 let token = query.item.as_deref().unwrap_or_default();
-                desk.sender.agree(&desk.context, token, move |_| boards.all_outdated());
+                desk.sender.agree(&desk.context, token, move |_| known.relist());
             }
             other => {
                 let typed = query.input.clone().unwrap_or_default();
