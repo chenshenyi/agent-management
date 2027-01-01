@@ -178,12 +178,11 @@ impl Search {
     /// 列出的檔案，由上到下；收合起來的也算，照全部展開的順序
     fn listed(&self) -> Vec<String> {
         let files = lock(&self.run.files);
-        let folders = if self.options.tree { results::folders(&files) } else { Vec::new() };
         let path = |row| match row {
             Row::File { path, .. } => Some(str::to_owned(path)),
             Row::Folder { .. } | Row::Match { .. } => None,
         };
-        results::rows(&files, &folders, &BTreeSet::new()).into_iter().filter_map(path).collect()
+        results::rows(&files, self.options.tree, &BTreeSet::new()).into_iter().filter_map(path).collect()
     }
 
     /// 列在最上面、而且可以改寫的檔案

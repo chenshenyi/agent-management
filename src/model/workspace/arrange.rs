@@ -1,34 +1,7 @@
 //! 側欄列的整理：搜尋篩選、左邊的導引線、選取的底色。吃的都是 `tree::lines` 攤平好的列（DFS 順序）。
 
-/// 側欄每一列左邊的導引線：`mask` 的第 c 位是「第 c 欄還有下一個兄弟，要畫貫穿的直線」，
-/// `last` 是這一列自己在它的上層裡最後一個（連接線只畫到中間）。`depths` 是 DFS 順序的深度
-pub fn rails(depths: &[usize]) -> Vec<(u32, bool)> {
-    // 由後往前：每一層「後面還有同層的列」
-    let mut later = vec![false; depths.len()];
-    let mut seen: Vec<bool> = Vec::new();
-    for (index, &depth) in depths.iter().enumerate().rev() {
-        seen.truncate(depth.saturating_add(1));
-        seen.resize(depth.saturating_add(1), false);
-        if let (Some(slot), Some(out)) = (seen.get_mut(depth), later.get_mut(index)) {
-            *out = *slot;
-            *slot = true;
-        }
-    }
-    let mut ancestors: Vec<bool> = Vec::new();
-    let mut found = Vec::with_capacity(depths.len());
-    for (&depth, &has_later) in depths.iter().zip(&later) {
-        ancestors.truncate(depth);
-        let mut mask = 0_u32;
-        for column in 0..depth.saturating_sub(1) {
-            if ancestors.get(column.saturating_add(1)).copied().unwrap_or(false) && column < 31 {
-                mask |= 1 << column;
-            }
-        }
-        ancestors.push(has_later);
-        found.push((mask, !has_later));
-    }
-    found
-}
+/// 側欄每一列左邊的導引線：跟資料夾樹同一套算法
+pub use am_explorer::outline::rails;
 
 /// 這一列底下的範圍到哪裡結束（不含）：後面第一個不比它深的列
 fn subtree_end(depths: &[usize], start: usize) -> usize {
