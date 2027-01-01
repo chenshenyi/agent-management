@@ -202,7 +202,7 @@ fn a_merge_request_written_by_hand_is_opened_only_after_approval() {
     let (one, _) = stage(root);
     // 還沒準備好時 `pr create` 失敗；別的查詢都說沒有
     let gh = format!(
-        "cd '{}'\ncase \"$1 $2\" in\n\"pr create\") echo \"$* <$(cat)>\" >> sent; [ -e ready ] || {{ echo 'no permission' >&2; exit 1; }}; echo https://github.com/o/r/pull/9;;\n*) echo '[]';;\nesac",
+        "cd '{}'\ncase \"$1 $2\" in\n\"pr create\") echo \"$* <$(cat)>\" >> sent; [ -e ready ] || {{ echo 'no permission' >&2; exit 1; }}; echo https://github.com/o/r/pull/9;;\n\"pr list\") cat opened 2>/dev/null || echo '[]';;\n*) echo '[]';;\nesac",
         root.display()
     );
     script(&root.join("bin"), "gh", &gh);
@@ -228,8 +228,19 @@ fn a_merge_request_written_by_hand_is_opened_only_after_approval() {
     let there = || git(&root.join("origin.git"), &["branch", "--list", "feat"]);
     assert!(there().is_empty() && !root.join("sent").exists(), "nothing leaves before it is approved");
 
-    // 推上去了但開不成：說出來，再核可一次就好
+    // 等核可的時候別處已經開了一樣的：不推，免得新的 commit 跑進那一個 MR
     let approve = || github(&["approval", "approve", card["id"].as_str().unwrap()]);
+    let opened = |base: &str| {
+        let listed = serde_json::json!([{"number": 3, "state": "OPEN", "url": "https://github.com/o/r/pull/3", "baseRefName": base}]);
+        fs::write(root.join("opened"), listed.to_string()).unwrap();
+    };
+    opened("main");
+    let second = approve().1;
+    assert!(second.contains("already has an MR: https://github.com/o/r/pull/3"), "{second}");
+    assert!(there().is_empty() && !root.join("sent").exists(), "nothing is pushed");
+
+    // 合併進別的分支的不算。推上去了但開不成：說出來，再核可一次就好
+    opened("release");
     let refused = approve().1;
     assert!(refused.contains("no permission") && refused.contains("already pushed"), "{refused}");
     assert_ne!(there(), "");

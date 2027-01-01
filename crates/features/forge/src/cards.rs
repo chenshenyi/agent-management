@@ -183,8 +183,9 @@ mod tests {
         };
         {
             let mut found = cards.shared.found.lock().unwrap();
-            let request =
-                |number, state| Some(MergeRequest { forge: Forge::GitHub, number, state, url: String::new() });
+            let request = |number, state| {
+                Some(MergeRequest { forge: Forge::GitHub, number, state, url: String::new(), base: String::new() })
+            };
             let key = |name: &str| (format!("/{name}"), "x".to_owned());
             for (name, state) in
                 [("a", MrState::Open), ("b", MrState::Draft), ("c", MrState::Merged), ("d", MrState::Closed)]

@@ -3,14 +3,14 @@
 use serde_json::Value;
 
 use crate::actions::Context;
-use crate::model::approval::{Item, kind};
+use crate::model::approval::{Content, Item, kind};
 use crate::system::config::Config;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_forge::api::Site;
 use am_forge::pull::{self, Checks, Standing};
-use am_forge::{Forge, MrState};
+use am_forge::{Forge, MergeRequest, MrState};
 
 /// 使用者看的是不是現在的那一版
 pub fn current(open: bool, head: &str, seen: &str) -> Outcome {
@@ -69,6 +69,18 @@ fn not_ready(requires: &[String], now: &Standing, later: bool) -> Option<String>
 fn standing(item: &Item, forge: Forge) -> Outcome<Standing> {
     let wording = &item.content;
     pull::standing(&item.directory, forge, &wording.repository, &wording.target).map_err(Problem::Fatal)
+}
+
+/// 寫的時候還沒有、現在已經有同樣的 MR：網站一定不收，但先推的分支會進到那一個 MR 裡（設了自動合併的還會直接合併）。
+/// 查不到時照送，由網站決定。要連網
+pub fn refuse_second(item: &Item, forge: Forge) -> Outcome {
+    let Content { branch, base, repository, .. } = &item.content;
+    let same = |one: &MergeRequest| one.base.is_empty() || base.is_empty() || one.base == *base;
+    let found = repository.is_empty().then(|| am_forge::lookup(&item.directory, branch, forge)).flatten();
+    match found.filter(|one| one.state.is_open() && same(one)) {
+        Some(one) => Err(Problem::Refused(trf!("{branch} already has an MR: {url}", branch, url = one.url))),
+        None => Ok(()),
+    }
 }
 
 /// 為什麼還不能合併；都符合、沒有設定條件或不是合併的卡片是 `None`。要連網

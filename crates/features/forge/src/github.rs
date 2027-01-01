@@ -51,6 +51,7 @@ pub fn parse(json: &str) -> Option<MergeRequest> {
         number: first.get("number")?.as_u64()?,
         state,
         url: first.get("url").and_then(Value::as_str).unwrap_or_default().to_owned(),
+        base: first.get("baseRefName").and_then(Value::as_str).unwrap_or_default().to_owned(),
     })
 }
 

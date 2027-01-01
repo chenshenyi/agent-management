@@ -173,6 +173,8 @@ pub struct MergeRequest {
     pub number: u64,
     pub state: MrState,
     pub url: String,
+    /// 合併進哪個分支；不知道是空的
+    pub base: String,
 }
 
 /// 跑一次查詢，最多等 [`TIMEOUT`]；失敗回傳原因（錯誤輸出的第一行）

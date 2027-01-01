@@ -258,6 +258,8 @@ pub fn send(context: &Context, item: &Item) -> Outcome<String> {
     match item.kind.as_str() {
         launch::KIND => return launch::start(context, item),
         "gitlab:submit-review" => return gitlab::submit(item),
+        "github:pr" => gate::refuse_second(item, Forge::GitHub)?,
+        "gitlab:mr" => gate::refuse_second(item, Forge::GitLab)?,
         "github:merge" => return merge::github(item),
         "github:auto-merge" => return merge::later_on_github(item),
         "gitlab:merge" | "gitlab:auto-merge" => return merge::gitlab(item),

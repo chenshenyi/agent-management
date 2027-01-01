@@ -61,6 +61,7 @@ pub fn parse(json: &str) -> Option<MergeRequest> {
         number: first.get("iid")?.as_u64()?,
         state,
         url: first.get("web_url").and_then(Value::as_str).unwrap_or_default().to_owned(),
+        base: first.get("target_branch").and_then(Value::as_str).unwrap_or_default().to_owned(),
     })
 }
 
