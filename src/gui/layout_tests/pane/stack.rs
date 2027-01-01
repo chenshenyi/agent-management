@@ -1,4 +1,4 @@
-//! 疊在同一個分頁的功能：各佔多高、收合、拖分隔線，與把分頁、功能拖到別的地方。開真的視窗與 git repo。
+//! 疊在同一個分頁的功能：各佔多高、收合、拖分隔線，與把標題列拖到別的地方。開真的視窗與 git repo。
 
 use std::time::Duration;
 
@@ -38,20 +38,19 @@ fn opened() -> Stage {
     stage
 }
 
-/// 看得到的每個功能：代號、上緣、高度
+/// 看得到標題的每個功能：代號、上緣、高度
 fn sections(stage: &Stage) -> Vec<(String, f32, f32)> {
     let shapes = panes::shapes(&stage.page());
     let found = ElementHandle::find_by_element_type_name(&stage.window, "Section");
-    let place = |one: ElementHandle| {
+    let place = |one: ElementHandle| -> Option<(String, f32, f32)> {
         let titles = one.query_descendants().match_inherits("PaneTitle").find_all();
         let texts = titles.iter().flat_map(|title| title.query_descendants().match_inherits("TouchArea").find_all());
         let names: Vec<String> =
             texts.filter_map(|text| text.accessible_label()).map(|text| text.to_string()).collect();
-        // 沒有標題的只有一個
-        let shape = shapes.iter().find(|shape| titles.is_empty() || names.contains(&shape.title)).unwrap();
-        (shape.id.clone(), one.absolute_position().y, one.size().height)
+        let shape = shapes.iter().find(|shape| names.contains(&shape.title))?;
+        Some((shape.id.clone(), one.absolute_position().y, one.size().height))
     };
-    found.map(place).collect()
+    found.filter_map(place).collect()
 }
 
 fn heights(stage: &Stage) -> Vec<f32> {
@@ -174,9 +173,9 @@ fn a_short_window_scrolls_instead_of_squeezing() {
     assert!(close(top + height, pane.absolute_position().y + pane.size().height), "{:?}", sections(&stage));
 }
 
-/// 分頁拖進內容、功能拖成自己的分頁、疊到別的分頁
+/// 單獨一格的疊進別的分頁、在裡面換位置、拖成自己的分頁，都是拖標題列
 #[test]
-fn a_tab_and_a_feature_can_be_dragged_anywhere() {
+fn a_title_can_be_dragged_anywhere() {
     let stage = opened();
     let tab = |name: &str| center(&named(&stage.window, "TabButton", name)[0]);
     let drag = |from: LogicalPosition, to: LogicalPosition| {
@@ -194,10 +193,18 @@ fn a_tab_and_a_feature_can_be_dragged_anywhere() {
         );
         marked
     };
-    // 待辦分頁拖到歷史的上半：疊在歷史上面
-    let (_, top, _) = sections(&stage).pop().unwrap();
+    // 單獨一格的待辦拖到 Git 的頁籤：疊在最下面，接著看那個分頁
+    tab::select(&stage.gui, "todo");
+    stage.settled();
+    settle();
+    assert_eq!(groups(&stage), "todo");
+    assert_eq!(drag(title(&stage, "To-do"), title(&stage, "To-do")), 0);
+    assert_eq!(drag(title(&stage, "To-do"), tab("Git")), 1);
+    assert_eq!(groups(&stage), "git compare branches stashes history todo");
+    // 再拖到歷史的上半：疊在歷史上面
+    let (_, top, _) = sections(&stage).into_iter().find(|one| one.0 == "history").unwrap();
     let history = LogicalPosition::new(title(&stage, "History").x, top + 12.0);
-    assert_eq!(drag(tab("To-do"), history), 1);
+    assert_eq!(drag(title(&stage, "To-do"), history), 1);
     assert_eq!(groups(&stage), "git compare branches stashes todo history");
     assert!(named(&stage.window, "TabButton", "To-do").is_empty());
 
@@ -226,6 +233,37 @@ fn a_tab_and_a_feature_can_be_dragged_anywhere() {
     tab::rearrange(&stage.gui, TabRow::Reset);
     assert_eq!(groups(&stage), "git compare branches stashes history");
     assert_eq!(stage.gui.panel.layout().groups, Vec::<Vec<String>>::new());
+}
+
+/// 單獨一格的分頁也有標題列：點了收合，記著；預設收著的功能自己一個分頁時是展開的
+#[test]
+fn a_tab_with_one_feature_folds_too() {
+    let stage = opened();
+    tab::select(&stage.gui, "files");
+    stage.settled();
+    settle();
+    let pane = ElementHandle::find_by_element_type_name(&stage.window, "PaneStack").next().unwrap();
+    assert!(close(height(&stage, "files"), pane.size().height));
+    click(&stage.window, title(&stage, "Files"));
+    settle();
+    assert!(close(height(&stage, "files"), 28.0), "{:?}", sections(&stage));
+    assert_eq!(stage.gui.panel.layout().open.get("files"), Some(&false));
+    click(&stage.window, title(&stage, "Files"));
+    settle();
+    assert!(close(height(&stage, "files"), pane.size().height));
+    assert_eq!(stage.gui.panel.layout().open.len(), 0);
+
+    tab::rearrange(&stage.gui, TabRow::Stack { name: "branches".to_owned(), spot: PaneSpot::Alone, whole: false });
+    tab::select(&stage.gui, "branches");
+    stage.settled();
+    settle();
+    assert_eq!(groups(&stage), "branches");
+    assert!(height(&stage, "branches") > 200.0, "{:?}", sections(&stage));
+    // 收合之後疊回去，還是收合的
+    click(&stage.window, title(&stage, "Branches"));
+    tab::rearrange(&stage.gui, TabRow::Reset);
+    settle();
+    assert!(close(height(&stage, "branches"), 34.0), "{:?}", sections(&stage));
 }
 
 /// 右鍵選單跟拖曳做得到一樣的事；指標離開視窗就取消

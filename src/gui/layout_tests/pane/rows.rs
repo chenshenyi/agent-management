@@ -166,7 +166,7 @@ fn every_line_of_the_status_shows_beside_its_buttons() {
     assert!((one.0 - three.0).abs() < 0.5 && three.1 > one.1 + 10.0, "{one:?} {three:?}");
 }
 
-/// 上面有輸入框與按鈕時，說明緊跟在按鈕下面、清單緊跟在說明下面，多的高度全給清單
+/// 上面有輸入框與按鈕時，說明與它的按鈕緊跟在下面、清單再緊跟著，多的高度全給清單
 #[test]
 fn the_part_above_the_list_is_only_as_high_as_what_it_holds() {
     let window = pane(304.0);
@@ -181,7 +181,7 @@ fn the_part_above_the_list_is_only_as_high_as_what_it_holds() {
                 lower: if areas > 1 { row("Branches") } else { Vec::new() },
                 lines: lines.iter().map(|&one| one.to_owned()).collect(),
                 commands: vec![Action::new("commit", "Commit"), Action::new("push", "Push")],
-                corner: vec![Action::new("again", "Again").icon("refresh")],
+                footer: vec![Action::new("again", "Again").icon("refresh")],
                 ..Response::default()
             };
             give(&window, &mut found);

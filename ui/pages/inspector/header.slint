@@ -1,8 +1,9 @@
-// 分頁清單上面那一段：開關、輸入框、篩選、欄位、主要按鈕，與「現在在看什麼」那一行和它右邊的動作
+// 分頁清單上面那一段：開關、輸入框、篩選、欄位、主要按鈕，與「現在在看什麼」那一行和它右邊的動作。
+// 這個功能自己的按鈕與「⋯」在標題列（`stack/title.slint`）
 
 import { Inspector, Pane } from "state.slint";
 import { Theme } from "../../theme.slint";
-import { IconButton, MoreButton, ToggleChip } from "../../controls/button.slint";
+import { IconButton, ToggleChip } from "../../controls/button.slint";
 import { Caption, TextField } from "../../controls/field.slint";
 import { FilterTags } from "../../controls/filter/tags.slint";
 import { FilterMenu } from "../../controls/filter/menu.slint";
@@ -13,25 +14,15 @@ export component PaneHeader inherits VerticalLayout {
     in property <Pane> pane;
     // 在 `Inspector.panes` 裡第幾個：打的字寫回那裡
     in property <int> place;
-    in property <bool> titled;
     // 只佔內容的高度：說明那一行裡的按鈕靠上排之後整段就能長高，會跟清單分掉多的空間
     vertical-stretch: 0;
     spacing: 6px;
-    // 「⋯」放在單行輸入框右邊；沒有的話跟結果右上角的按鈕同一行
-    property <bool> more: root.pane.more.length > 0 && !root.titled;
-    property <int> corners: root.titled ? 0 : root.pane.corner.length;
-    property <bool> more-inline: root.more && root.pane.fields.length > 0 && !root.pane.fields[0].multiline;
-    // 只有篩選、沒有那一行時，「⋯」放在第一行篩選的右邊，不為它多佔一行
-    property <bool> more-filtered: root.more && !root.more-inline && root.pane.filters.length > 0
-        && root.pane.empty == "" && root.corners == 0;
     property <bool> listed: root.pane.rows.length + root.pane.lower.length > 0;
     // 清單有東西時，說明與它的按鈕放得下就同一行、按鈕靠右；不然按鈕自己一行、靠左。
     // 沒有東西時一律先一句話，下一步的按鈕在它底下
     property <length> acting: root.pane.footer.length == 0 ? 0px : actions.preferred-width + 4px;
-    property <bool> beside: root.listed
-        && said.preferred-width + root.acting + root.corners * 28px + (root.more ? 28px : 0px) <= root.width - 14px;
-    property <bool> line: root.pane.empty != "" || root.corners > 0
-        || (root.more && !root.more-inline && !root.more-filtered) || (root.beside && root.pane.footer.length > 0);
+    property <bool> beside: root.listed && said.preferred-width + root.acting <= root.width - 14px;
+    property <bool> line: root.pane.empty != "" || (root.beside && root.pane.footer.length > 0);
     // 只用來量寬度
     Rectangle {
         visible: false;
@@ -80,7 +71,7 @@ export component PaneHeader inherits VerticalLayout {
         }
     }
     // 篩選直接列在輸入框下面，一組一行
-    for group[index] in root.pane.filters: HorizontalLayout {
+    for group in root.pane.filters: HorizontalLayout {
         padding-right: 14px;
         spacing: 4px;
         FilterTags {
@@ -98,11 +89,6 @@ export component PaneHeader inherits VerticalLayout {
             toggled(key) => { Inspector.external-act(root.pane.id, "", key); }
             cleared => { Inspector.external-act(root.pane.id, "", "filter:clear"); }
         }
-        if index == 0 && root.more-filtered: MoreButton {
-            choices: root.pane.more;
-            y: (parent.height - self.height) / 2;
-            chosen(id) => { Inspector.external-act(root.pane.id, "", id); }
-        }
     }
     for field[index] in root.pane.fields: HorizontalLayout {
         spacing: 4px;
@@ -111,7 +97,7 @@ export component PaneHeader inherits VerticalLayout {
             field: field;
             edited(text) => { Inspector.panes[root.place].fields[index].text = text; }
         }
-        if index == 0 && (root.pane.inline.length > 0 || root.more-inline): HorizontalLayout {
+        if index == 0 && root.pane.inline.length > 0: HorizontalLayout {
             spacing: 2px;
             for toggle in root.pane.inline: IconButton {
                 icon: Icons.of(toggle.icon);
@@ -120,11 +106,6 @@ export component PaneHeader inherits VerticalLayout {
                 enabled: !toggle.disabled;
                 y: (parent.height - self.height) / 2;
                 clicked => { Inspector.external-act(root.pane.id, "", toggle.id); }
-            }
-            if root.more-inline: MoreButton {
-                choices: root.pane.more;
-                y: (parent.height - self.height) / 2;
-                chosen(id) => { Inspector.external-act(root.pane.id, "", id); }
             }
         }
     }
@@ -151,28 +132,7 @@ export component PaneHeader inherits VerticalLayout {
         // 按鈕高度固定，直接排會把整行壓成一樣高，說明有兩三行時上下被切掉
         VerticalLayout {
             alignment: start;
-            HorizontalLayout {
-                spacing: 4px;
-                if root.beside && root.pane.footer.length > 0: StatusActions { owner: root.pane.id; actions: root.pane.footer; }
-                for toggle in root.titled ? [] : root.pane.corner: HorizontalLayout {
-                    if toggle.switch: ToggleChip {
-                        text: toggle.title;
-                        checked: toggle.checked;
-                        toggled => { Inspector.external-act(root.pane.id, "", toggle.id); }
-                    }
-                    if !toggle.switch: IconButton {
-                        icon: Icons.of(toggle.icon);
-                        label: toggle.title;
-                        checked: toggle.checked;
-                        enabled: !toggle.disabled;
-                        clicked => { Inspector.external-act(root.pane.id, "", toggle.id); }
-                    }
-                }
-                if root.more && !root.more-inline: MoreButton {
-                    choices: root.pane.more;
-                    chosen(id) => { Inspector.external-act(root.pane.id, "", id); }
-                }
-            }
+            if root.beside && root.pane.footer.length > 0: StatusActions { owner: root.pane.id; actions: root.pane.footer; }
         }
     }
     if !root.beside && root.pane.footer.length > 0: StatusActions { owner: root.pane.id; actions: root.pane.footer; }

@@ -1,4 +1,4 @@
-// 疊在一起的功能的標題列：點了展開或收合，拖了換位置，右鍵是它的選單。收合時也看得到一句摘要
+// 一個功能的標題列，分頁裡只有它一個時也有：點了展開或收合，拖了換位置，右鍵是它的選單。收合時也看得到一句摘要
 
 import { Inspector, Pane } from "../state.slint";
 import { Theme } from "../../../theme.slint";
@@ -9,6 +9,8 @@ import { PaneDrag } from "drag.slint";
 
 export component PaneTitle inherits Rectangle {
     in property <Pane> pane;
+    // 分頁裡只有它一個：拖它就是拖整個分頁
+    in property <bool> alone;
     property <int> waiting: root.pane.id == "approval" ? Inspector.approvals : 0;
     property <bool> shifted;
     function toggle() {
@@ -17,7 +19,7 @@ export component PaneTitle inherits Rectangle {
     height: 28px;
     border-radius: Theme.radius-small;
     background: touch.has-hover && PaneDrag.id == "" ? Theme.hover : transparent;
-    opacity: PaneDrag.id == root.pane.id && !PaneDrag.whole ? 0.5 : 1;
+    opacity: PaneDrag.id == root.pane.id ? 0.5 : 1;
     menu := PopupMenu {
         entries: Inspector.pane-menu(root.pane.id, Inspector.arranged);
         chosen(id) => { Inspector.arrange(root.pane.id, id, false); }
@@ -45,7 +47,7 @@ export component PaneTitle inherits Rectangle {
         moved => {
             root.shifted = root.shifted || Math.abs(self.mouse-x - self.pressed-x) > 6px || Math.abs(self.mouse-y - self.pressed-y) > 6px;
             if (root.shifted && self.pressed) {
-                PaneDrag.moved(root.pane.id, false, root.pane.title,
+                PaneDrag.moved(root.pane.id, root.alone, root.pane.title,
                     self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
         }

@@ -1,4 +1,4 @@
-//! 拖著分頁或分頁裡的一個功能：指到哪裡會落在哪裡、放開變成哪些改動。排法本身在 `stack`。
+//! 拖著一個功能的標題列：指到哪裡會落在哪裡、放開變成哪些改動。排法本身在 `stack`。
 
 use std::rc::Rc;
 
@@ -8,7 +8,7 @@ use super::panes;
 use crate::gui::ui::{AppWindow, DropPart, Inspector, PaneDrag};
 use crate::model::panel::{PaneSpot, TabRow, TabSpot};
 
-/// 拖著的是哪個功能；`whole` 是它那個分頁整個
+/// 拖著的是哪個功能；`whole` 是它自己一個分頁，換位置就是整個分頁換
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Held {
     name: String,

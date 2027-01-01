@@ -1,4 +1,4 @@
-// 右側欄的分頁列：常用的露在外面，其他收進「⋯」；哪些露出來由使用者在同一個小視窗裡選，先後與疊法用拖的或右鍵選單改
+// 右側欄的分頁列：常用的露在外面，其他收進「⋯」；哪些露出來由使用者在同一個小視窗裡選，先後與疊法拖下面的標題列（`stack/title.slint`）或用右鍵選單改
 
 import { Inspector, TabEntry } from "state.slint";
 import { Theme } from "../../theme.slint";
@@ -80,7 +80,7 @@ component TuckedTab inherits Rectangle {
     }
 }
 
-// 露在外面的一個分頁：點了切換，拖了換位置或疊到別的分頁，右鍵是它的選單
+// 露在外面的一個分頁：點了切換，右鍵是它的選單。自己不能拖；拖著的標題列可以放在它旁邊或疊進來
 component RowTab inherits Rectangle {
     in property <TabEntry> tab;
     in property <bool> first;
@@ -106,13 +106,8 @@ component RowTab inherits Rectangle {
         badge: root.tab.approvals ? Inspector.approvals : 0;
         checked: Inspector.external-tab == root.tab.id;
         icon-only: root.icon-only;
-        opacity: PaneDrag.id == root.tab.id && PaneDrag.whole ? 0.5 : 1;
         clicked => { Inspector.external-select(root.tab.id); }
         context(x, y) => { root.menu(x, y); }
-        grab => { PaneDrag.press(); }
-        drag(x, y) => { PaneDrag.moved(root.tab.id, true, root.tab.title, x, y); }
-        drop => { PaneDrag.release(); }
-        drag-cancelled => { PaneDrag.cancel(); }
     }
     // 放開會落在這一邊；最外側的往內縮，才不會被裁掉
     if PaneDrag.over == root.tab.id && (PaneDrag.part == DropPart.before || PaneDrag.part == DropPart.after): mark := Rectangle {
@@ -182,7 +177,7 @@ export component TabStrip inherits HorizontalLayout {
             }
         }
         scroll := Flickable {
-            // 滑鼠拖曳是換順序；捲動用滾輪、觸控板
+            // 捲動用滾輪、觸控板
             mouse-drag-pan-enabled: false;
             width: parent.width;
             height: parent.height;

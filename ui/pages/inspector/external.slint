@@ -10,8 +10,6 @@ export component ExternalPane inherits VerticalLayout {
     in property <Pane> pane;
     // 在 `Inspector.panes` 裡第幾個
     in property <int> place;
-    // 上面有標題列：右上角的按鈕與「⋯」在那裡
-    in property <bool> titled;
     spacing: 6px;
     // 打開的選單是哪一列的（空的是清單空白處）與它的項目：打開當下記下來
     private property <string> asked;
@@ -25,7 +23,6 @@ export component ExternalPane inherits VerticalLayout {
     PaneHeader {
         pane: root.pane;
         place: root.place;
-        titled: root.titled;
     }
     // 列表的空白處也能右鍵（例如在根目錄新增）
     area := Rectangle {

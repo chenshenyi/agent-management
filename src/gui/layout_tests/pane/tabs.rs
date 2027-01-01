@@ -12,7 +12,7 @@ use super::change;
 use crate::gui::addons::tab::order::{bind_moving, spelled};
 use crate::gui::layout_tests::find::{center, click, hold, named, release};
 use crate::gui::layout_tests::{HIT, window};
-use crate::gui::ui::{AppWindow, ExternalAction, Inspector, PaneDrag, TabEntry};
+use crate::gui::ui::{AppWindow, ExternalAction, Inspector, Pane, PaneDrag, TabEntry};
 use crate::model::panel::TabRow;
 
 pub(in crate::gui::layout_tests) const FRONT: [(&str, &str); 7] = [
@@ -171,6 +171,18 @@ fn recorded(window: &AppWindow) -> Rc<RefCell<Vec<String>>> {
     done
 }
 
+/// 正在看只有這一個功能的分頁；回傳它標題列的中間
+fn only(window: &AppWindow, name: &str) -> LogicalPosition {
+    let inspector = window.global::<Inspector<'_>>();
+    let tab = inspector.get_tabs().iter().find(|one| one.title == name).unwrap();
+    let pane = Pane { id: tab.id.clone(), title: tab.title.clone(), open: true, weight: 1.0, ..Pane::default() };
+    inspector.set_root("/".into());
+    inspector.set_external_tab(tab.id);
+    inspector.set_panes(ModelRc::new(VecModel::from(vec![pane])));
+    update_timers_and_animations();
+    center(&ElementHandle::find_by_element_type_name(window, "PaneTitle").next().unwrap())
+}
+
 /// 分頁上某個比例的位置（0 是左緣、1 是右緣）
 fn on_tab(window: &AppWindow, label: &str, part: f32) -> LogicalPosition {
     let tab = named(window, "TabButton", label).remove(0);
@@ -186,7 +198,7 @@ fn marks(window: &AppWindow) -> Vec<f32> {
 }
 
 #[test]
-fn dragging_a_tab_moves_it_and_a_shaky_click_only_opens_it() {
+fn dragging_a_title_moves_its_tab_and_the_tab_itself_only_opens() {
     let window = wide();
     let visiting = [&FRONT[..], &[("memory", "Memory")]].concat();
     fill(&window, &visiting, &TUCKED, "git");
@@ -216,8 +228,9 @@ fn dragging_a_tab_moves_it_and_a_shaky_click_only_opens_it() {
             ("Git", "GitHub", 0.2, ""),
         ];
         for (from, over, part, expected) in cases {
+            let start = only(&window, from);
             let target = on_tab(&window, over, part);
-            hold(&window, on_tab(&window, from, 0.5), target);
+            hold(&window, start, target);
             update_timers_and_animations();
             assert_eq!(marks(&window).len(), usize::from(!expected.is_empty()), "{from} on {over} {part}: {width}");
             release(&window, target);
@@ -225,14 +238,17 @@ fn dragging_a_tab_moves_it_and_a_shaky_click_only_opens_it() {
             assert_eq!(found.join(", "), expected, "{from} on {over} {part}: {width}");
             assert_eq!(marks(&window), Vec::<f32>::new());
         }
-        // 手抖不算拖
-        let start = on_tab(&window, "To-do", 0.5);
-        let near = LogicalPosition::new(start.x + 4.0, start.y);
-        hold(&window, start, near);
-        update_timers_and_animations();
-        assert_eq!((window.global::<PaneDrag<'_>>().get_id().as_str(), marks(&window).len()), ("", 0));
-        release(&window, near);
-        assert_eq!(done.take(), ["todo"], "{width}");
+        // 標題列手抖不算拖；頁籤怎麼移都不會拖起來，放開還在上面就是點選
+        let bar = only(&window, "To-do");
+        let held = on_tab(&window, "To-do", 0.5);
+        for (start, far, opened) in [(bar, 4.0, &[][..]), (held, 8.0, &["todo"])] {
+            let near = LogicalPosition::new(start.x + far, start.y);
+            hold(&window, start, near);
+            update_timers_and_animations();
+            assert_eq!((window.global::<PaneDrag<'_>>().get_id().as_str(), marks(&window).len()), ("", 0));
+            release(&window, near);
+            assert_eq!(done.take(), opened, "{width}");
+        }
     }
 }
 
@@ -242,8 +258,9 @@ fn the_mark_is_in_the_gap_and_leaving_the_window_cancels() {
     fill(&window, &FRONT, &TUCKED, "git");
     window.global::<Inspector<'_>>().set_right_width(640.0);
     let done = recorded(&window);
+    let start = only(&window, "Files");
     let target = on_tab(&window, "GitHub", 0.8);
-    hold(&window, on_tab(&window, "Files", 0.5), target);
+    hold(&window, start, target);
     update_timers_and_animations();
     let gap = f32::midpoint(on_tab(&window, "GitHub", 1.0).x, on_tab(&window, "To-do", 0.0).x);
     let found = marks(&window);
@@ -267,14 +284,15 @@ fn dragging_works_when_the_row_is_wider_than_the_pane() {
     let last = || ElementHandle::find_by_accessible_label(&window, "Tasks").count();
     assert_eq!(last(), 0, "放得下就測不到捲動");
     let done = recorded(&window);
+    let start = only(&window, "Search");
     let target = on_tab(&window, "To-do", 0.8);
-    hold(&window, on_tab(&window, "Search", 0.5), target);
+    hold(&window, start, target);
     update_timers_and_animations();
     release(&window, target);
     assert_eq!(done.take(), ["search > todo"]);
 
     let right = LogicalPosition::new(edge - 4.0, target.y);
-    hold(&window, on_tab(&window, "Search", 0.5), right);
+    hold(&window, start, right);
     update_timers_and_animations();
     for _ in 0..100 {
         mock_elapsed_time(Duration::from_millis(16));

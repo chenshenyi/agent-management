@@ -1,4 +1,4 @@
-// 拖著分頁或分頁裡的一個功能換位置：狀態與指標旁的名稱。放開會落在哪裡由 `src/gui/addons/tab/order.rs` 決定
+// 拖著一個功能的標題列換位置：狀態與指標旁的名稱。放開會落在哪裡由 `src/gui/addons/tab/order.rs` 決定
 
 import { Theme } from "../../../theme.slint";
 
@@ -6,7 +6,7 @@ import { Theme } from "../../../theme.slint";
 export enum DropPart { none, before, into, after, above, below }
 
 export global PaneDrag {
-    // 拖著哪個功能（空的是沒有在拖），是不是它那個分頁整個
+    // 拖著哪個功能（空的是沒有在拖），它是不是自己一個分頁（換位置就是整個分頁換）
     in-out property <string> id;
     in-out property <bool> whole;
     in-out property <string> label;

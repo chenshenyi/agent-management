@@ -1,4 +1,4 @@
-// 目前分頁的一疊功能：各自有標題、各自捲動，中間的線可以拖。只有一個時沒有標題，整塊都是它
+// 目前分頁的一疊功能：各自有標題、各自捲動，中間的線可以拖
 
 import { Inspector, Pane } from "../state.slint";
 import { Theme } from "../../../theme.slint";
@@ -11,14 +11,13 @@ component Section inherits Rectangle {
     in property <Pane> pane;
     // 在 `Inspector.panes` 裡第幾個
     in property <int> place;
-    in property <bool> titled;
+    in property <bool> alone;
     in property <bool> last;
     // 這一疊看得到的範圍（視窗座標）：捲到外面的不算指到
     in property <length> left;
     in property <length> right;
     in property <length> top;
     in property <length> bottom;
-    property <bool> showing: root.pane.open || !root.titled;
     property <length> least: content.min-height;
     property <length> from: root.absolute-position.y;
     // 拖著的指標在上半或下半；最後一個連底下的空白一起算
@@ -35,8 +34,8 @@ component Section inherits Rectangle {
     // 展開的先給最少的高度，剩下的照比例分
     min-height: root.least;
     preferred-height: root.least;
-    max-height: root.showing ? 100000px : root.least;
-    vertical-stretch: root.showing ? max(0.001, root.pane.weight) : 0;
+    max-height: root.pane.open ? 100000px : root.least;
+    vertical-stretch: root.pane.open ? max(0.001, root.pane.weight) : 0;
     content := VerticalLayout {
         if root.place > 0: Divider {
             enabled: root.pane.drags;
@@ -44,11 +43,10 @@ component Section inherits Rectangle {
             moved(at) => { Inspector.pane-pull(at); }
             released => { Inspector.pane-released(); }
         }
-        if root.titled: PaneTitle { pane: root.pane; }
-        if root.showing: ExternalPane {
+        PaneTitle { pane: root.pane; alone: root.alone; }
+        if root.pane.open: ExternalPane {
             pane: root.pane;
             place: root.place;
-            titled: root.titled;
         }
     }
     if PaneDrag.over == root.pane.id && (PaneDrag.part == DropPart.above || PaneDrag.part == DropPart.below): mark := Rectangle {
@@ -93,7 +91,7 @@ export component PaneStack inherits Rectangle {
             for pane[index] in Inspector.panes: Section {
                 pane: pane;
                 place: index;
-                titled: root.count > 1;
+                alone: root.count == 1;
                 last: index == root.count - 1;
                 left: root.absolute-position.x;
                 right: root.absolute-position.x + root.width;

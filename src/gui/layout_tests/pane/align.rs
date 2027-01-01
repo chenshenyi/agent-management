@@ -84,16 +84,21 @@ fn an_empty_pane_says_why_first_and_offers_the_next_step_under_it() {
     assert!(button.absolute_position().y >= pane.absolute_position().y + 24.0);
 }
 
+/// 功能自己的按鈕與「⋯」在標題列，清單上面不為它們多一行
 #[test]
-fn the_menu_of_a_filtered_list_takes_no_line_of_its_own() {
+fn the_buttons_of_a_pane_sit_in_its_title_bar() {
     let window = pane(304.0);
-    let chip = |id: &str, group: &str| Action { section: group.to_owned(), ..Action::new(id, id) };
-    let filters = vec![chip("Pending", "state"), chip("GitHub", "service")];
+    let filters = vec![Action { section: "state".to_owned(), ..Action::new("pending", "Pending") }];
     let row = TabRow { id: "a".to_owned(), text: "First".to_owned(), ..TabRow::default() };
     let more = vec![Action::new("clear", "Clear handled")];
-    show(&window, Response { rows: vec![row], filters, more, ..Response::default() });
-    let (menu, first, second) = (found(&window, "More"), found(&window, "Pending"), found(&window, "GitHub"));
-    assert!((middle(&menu).1 - middle(&first).1).abs() < 0.5, "{:?} {:?}", middle(&menu), middle(&first));
-    let gap = found(&window, "First").absolute_position().y - (second.absolute_position().y + second.size().height);
+    let corner = vec![Action::new("again", "Again").icon("refresh")];
+    show(&window, Response { rows: vec![row], filters, more, corner, ..Response::default() });
+    let bar = ElementHandle::find_by_element_type_name(&window, "PaneTitle").next().unwrap();
+    let menu = bar.query_descendants().match_inherits("MoreButton").find_first().unwrap();
+    for button in [&menu, &found(&window, "Again")] {
+        assert!((middle(button).1 - middle(&bar).1).abs() < 1.0, "{:?} {:?}", middle(button), middle(&bar));
+    }
+    let chip = found(&window, "Pending");
+    let gap = found(&window, "First").absolute_position().y - (chip.absolute_position().y + chip.size().height);
     assert!(gap < 16.0, "{gap}");
 }

@@ -95,18 +95,24 @@ pub(super) fn reset(gui: &Gui) {
     keep(gui, Groups::new());
 }
 
-fn is_open(gui: &Gui, name: &str) -> bool {
-    gui.addons.tab.open.borrow().get(name).copied().unwrap_or_else(|| groups::open_by_default(name))
+/// 沒有記著的時候展開嗎：自己一個分頁的一定展開，不然打開只看到一條標題
+fn opens(gui: &Gui, name: &str) -> bool {
+    groups::open_by_default(name) || offered(gui).iter().any(|one| one.0.len() == 1 && one.has(name))
 }
 
-/// 疊在一起的一個功能展開，或只露出標題
+fn is_open(gui: &Gui, name: &str) -> bool {
+    gui.addons.tab.open.borrow().get(name).copied().unwrap_or_else(|| opens(gui, name))
+}
+
+/// 一個功能展開，或只露出標題
 pub(super) fn set_open(gui: &Gui, name: &str, open: bool) {
     if missing(gui, &[name]) {
         return;
     }
     {
+        let usual = opens(gui, name);
         let mut kept = gui.addons.tab.open.borrow_mut();
-        if open == groups::open_by_default(name) {
+        if open == usual {
             kept.remove(name);
         } else {
             kept.insert(name.to_owned(), open);
@@ -145,8 +151,7 @@ pub(super) fn share(gui: &Gui, name: &str, percent: u8) {
 /// 目前分頁的功能放上畫面；回傳新出現的
 pub(super) fn show(gui: &Gui, page: &Inspector<'_>, offer: Option<&Offer>) -> Vec<String> {
     let features = offer.map_or(&[][..], |one| &one.0);
-    let alone = features.len() == 1;
-    let open: Vec<bool> = features.iter().map(|one| alone || is_open(gui, &one.id)).collect();
+    let open: Vec<bool> = features.iter().map(|one| is_open(gui, &one.id)).collect();
     let shapes = features.iter().zip(&open).enumerate().map(|(line, (one, open_now))| Shape {
         id: one.id.clone(),
         title: one.title.clone(),
