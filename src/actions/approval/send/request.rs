@@ -1,4 +1,4 @@
-//! 對一個 MR 做的、命令列工具沒有（或兩家不一樣）的事：回覆與解決一串留言、把目標分支的新 commit 併進來。
+//! 對一個 MR 做的、命令列工具沒有（或兩家不一樣）的事：回覆與解決一串留言、把目標分支的新 commit 併進來、取消自動合併。
 
 use serde_json::json;
 
@@ -8,10 +8,10 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_forge::Forge;
 use am_forge::api::Site;
-use am_forge::pull::{standing, talk};
+use am_forge::pull::{auto, standing, talk};
 
 /// 分類的後半段是這裡送的
-pub const KINDS: [&str; 4] = ["reply", "resolve", "unresolve", "update-branch"];
+pub const KINDS: [&str; 5] = ["reply", "resolve", "unresolve", "update-branch", "auto-merge-off"];
 
 pub fn send(item: &Item) -> Outcome<String> {
     let content = &item.content;
@@ -29,6 +29,10 @@ pub fn send(item: &Item) -> Outcome<String> {
             let done = name == "resolve";
             talk::resolve(&site, forge, number, id, done).map_err(failed)?;
             Ok(if done { tr("Conversation resolved") } else { tr("Conversation reopened") }.to_owned())
+        }
+        "auto-merge-off" => {
+            auto::cancel(&site, forge, number).map_err(failed)?;
+            Ok(tr("It no longer merges by itself").to_owned())
         }
         "update-branch" => {
             let now = standing(&item.directory, forge, &content.repository, number).map_err(Problem::Fatal)?;

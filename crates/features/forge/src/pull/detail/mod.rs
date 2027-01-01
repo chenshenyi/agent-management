@@ -59,6 +59,7 @@ pub struct Reviewer {
     pub removable: bool,
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "網站上各自獨立的狀態")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Detail {
     #[serde(serialize_with = "named")]
@@ -88,6 +89,8 @@ pub struct Detail {
     pub facts: Vec<Fact>,
     /// 目標分支有新的 commit，可以更新這個分支
     pub behind: bool,
+    /// 設定了條件都符合就由網站自己合併
+    pub auto_merge: bool,
     pub checks: Vec<Job>,
     pub closes: Vec<Entry>,
     /// 照時間先後
@@ -105,6 +108,12 @@ impl Detail {
     #[must_use]
     pub fn lag(&self) -> Option<&'static str> {
         self.behind.then(|| tr("The target branch has new commits"))
+    }
+
+    /// 設定了自動合併時說的話；取消的按鈕跟它放在一起
+    #[must_use]
+    pub fn waiting(&self) -> Option<&'static str> {
+        self.auto_merge.then(|| tr("Merges by itself once everything it waits for has passed"))
     }
 
     /// `#12`、`!12`

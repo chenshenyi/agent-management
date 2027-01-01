@@ -56,6 +56,20 @@ fn what_is_done_to_a_pull_request_goes_to_the_repo_it_is_in() {
     let updated = sent(&["update-branch", "7"]);
     assert!(updated[0].contains("repos/o/r/pulls/7/update-branch"), "{updated:?}");
     assert!(updated[0].ends_with(&format!(r#"<{{"expected_head_sha":"{HEAD}"}}>"#)), "{updated:?}");
+
+    // 之後自動合併，與反悔：都對 MR 所在的 repo
+    let held = json!({ "node_id": "PR_7", "mergeable_state": "blocked", "state": "open", "head": { "sha": HEAD } });
+    site.answer("get-repos_o_r_pulls_7", &held);
+    for (name, set, extra) in [
+        ("enablePullRequestAutoMerge", json!({}), &["--merge-method", "rebase"][..]),
+        ("disablePullRequestAutoMerge", Value::Null, &["--undo"]),
+    ] {
+        let now = json!({ "state": "OPEN", "autoMergeRequest": set });
+        site.answer("mutated", &json!({ "data": { name: { "pullRequest": now } } }));
+        let asked = sent(&[&["auto-merge", "7"], extra].concat());
+        assert!(asked.len() == 1 && asked[0].contains(name) && asked[0].contains("PR_7"), "{asked:?}");
+        assert_eq!(asked[0].contains("REBASE") && asked[0].contains(HEAD), name.starts_with("enable"), "{asked:?}");
+    }
 }
 
 #[test]

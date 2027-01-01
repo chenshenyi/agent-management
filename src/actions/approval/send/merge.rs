@@ -6,12 +6,13 @@ use serde_json::{Value, json};
 
 use super::{failed, steps};
 use crate::model::approval::Item;
-use crate::model::approval::kind::MergeWay;
+use crate::model::approval::kind::{MergeWay, merges_later};
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_forge::Forge;
 use am_forge::api::{Site, encoded};
+use am_forge::pull::auto::{self, Done, Waits};
 
 pub fn github(item: &Item) -> Outcome<String> {
     let mut output = String::new();
@@ -25,6 +26,36 @@ pub fn github(item: &Item) -> Outcome<String> {
     let note = remove_branch(&site, &item.content.target, &item.content.commit)
         .unwrap_or_else(|reason| trf!("Merged, but the branch was not deleted: {reason}", reason));
     Ok(format!("{note}\n{output}"))
+}
+
+/// 沒有東西要等的不設定：兩家這時候都可能當場合併，而使用者同意的是「之後」。`request` 是網站上現在的那個 MR
+fn something_to_wait_for(forge: Forge, request: &Value) -> Outcome {
+    if !matches!(auto::waits(forge, &Value::Null, request), Waits::Nothing { .. }) {
+        return Ok(());
+    }
+    let reason = tr(
+        "Nothing was sent: the website has nothing to wait for (or is still checking). Merge it now instead, or try again in a moment",
+    );
+    Err(Problem::Refused(reason.to_owned()))
+}
+
+fn set_note(done: Done) -> &'static str {
+    match done {
+        Done::Set => tr("The website merges it once everything it waits for has passed"),
+        Done::Merged => tr("Merged"),
+        Done::Accepted => tr("The website accepted it but has not finished yet; look at the MR"),
+    }
+}
+
+/// 條件都符合之後由 GitHub 合併。分支由 repo 的設定決定刪不刪：合併的時候這裡沒有東西在跑
+pub fn later_on_github(item: &Item) -> Outcome<String> {
+    let content = &item.content;
+    let site = Site::named(&item.directory, Forge::GitHub, &content.repository);
+    let pull = site.get(&format!("pulls/{}", content.target)).map_err(Problem::Fatal)?;
+    something_to_wait_for(Forge::GitHub, &pull)?;
+    let way = content.way().unwrap_or(MergeWay::Merge).name();
+    let done = auto::on_github(&site, &pull, way, &content.commit).map_err(failed)?;
+    Ok(set_note(done).to_owned())
 }
 
 /// 刪掉剛合併的那個 MR 的分支；回傳給使用者看的一句話。`Err` 是查不到或刪不掉
@@ -60,12 +91,16 @@ fn remove_branch(site: &Site<'_>, number: &str, seen: &str) -> Result<String, St
     }
 }
 
-/// GitLab 走 API：`glab mr merge` 送不出「不要 squash」「不要刪分支」
+/// GitLab 走 API：`glab mr merge` 送不出「不要 squash」「不要刪分支」。現在合併與之後自動合併是同一個
 pub fn gitlab(item: &Item) -> Outcome<String> {
     let content = &item.content;
     let site = Site::named(&item.directory, Forge::GitLab, &content.repository);
     let place = format!("merge_requests/{}", content.target);
+    let later = merges_later(&item.kind);
     let now = site.get(&place).map_err(Problem::Fatal)?;
+    if later {
+        something_to_wait_for(Forge::GitLab, &now)?;
+    }
     let flag = |key: &str| now.get(key).and_then(Value::as_bool).unwrap_or_default();
     let fork = now.get("source_project_id") != now.get("target_project_id");
     let squash = content.way().map(|way| way == MergeWay::Squash);
@@ -85,9 +120,17 @@ pub fn gitlab(item: &Item) -> Outcome<String> {
     if let Some(fields) = body.as_object_mut() {
         fields.extend(squash.map(|one| ("squash".to_owned(), one.into())));
         fields.extend(delete.map(|one| ("should_remove_source_branch".to_owned(), one.into())));
+        if later {
+            // 17.11 之前只認得後面那個；只給前面那個會被當成現在就合併
+            fields.extend(["auto_merge", "merge_when_pipeline_succeeds"].map(|key| (key.to_owned(), true.into())));
+        }
     }
     let answer = site.send("PUT", &format!("{place}/merge"), Some(&body)).map_err(failed)?;
-    let note = if answer.get("state").and_then(Value::as_str) != Some("merged") {
+    let merged = answer.get("state").and_then(Value::as_str) == Some("merged");
+    let set = answer.get("merge_when_pipeline_succeeds").and_then(Value::as_bool) == Some(true);
+    let note = if !merged && later {
+        set_note(if set { Done::Set } else { Done::Accepted })
+    } else if !merged {
         tr("GitLab accepted the merge but has not finished it yet")
     } else if content.delete_branch == Some(true) && fork {
         tr("Merged. The branch is on a fork, so it was not deleted")

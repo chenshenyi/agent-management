@@ -34,6 +34,7 @@ pub(super) const ASK_REOPEN: &str = "reopen-ask";
 pub(super) const ASK_UPDATE: &str = "update-ask";
 pub(super) const ASK_DRAFT: &str = "draft-ask";
 pub(super) const ASK_READY: &str = "ready-ask";
+pub(super) const ASK_CANCEL_AUTO: &str = "auto-off-ask";
 /// 改標籤、人與里程碑
 pub(super) const EDIT: &str = "edit-open";
 const SAVE: &str = "edit-save";
@@ -191,7 +192,7 @@ impl Desk {
                 self.shelf.look_closely(place, address);
             }
             ASK_CLOSE => response.confirm = Some(self.ask(place, address, close_question(address, ""))),
-            ASK_APPROVE | ASK_REOPEN | ASK_UPDATE | ASK_DRAFT | ASK_READY => {
+            ASK_APPROVE | ASK_REOPEN | ASK_UPDATE | ASK_DRAFT | ASK_READY | ASK_CANCEL_AUTO => {
                 self.shelf.look_closely(place, address);
                 let Some(detail) = self.shelf.details.found(address) else {
                     response.message = still_loading();
@@ -239,7 +240,7 @@ impl Desk {
         (action, query): (&str, &Query),
         response: &mut Response,
     ) -> bool {
-        let named = [panel::HIDE, panel::DELETE, panel::ASK_MERGE].contains(&action)
+        let named = [panel::HIDE, panel::DELETE, panel::ASK_MERGE, panel::ASK_LATER].contains(&action)
             || action.starts_with(panel::WAY)
             || action.starts_with(panel::ASK_VERDICT)
             || action.strip_prefix("set:") == Some(panel::BODY);
@@ -259,6 +260,9 @@ impl Desk {
             shown.delete = now.as_ref().map(|now| !shown.chosen(now).1);
         } else if action == panel::ASK_MERGE {
             let asked = now.map(|now| panel::merge_question(shown, &now));
+            response.confirm = asked.map(|one| self.ask(place, &shown.address, one));
+        } else if action == panel::ASK_LATER {
+            let asked = now.map(|now| panel::later_question(shown, &now));
             response.confirm = asked.map(|one| self.ask(place, &shown.address, one));
         } else if let Some(verdict) = action.strip_prefix(panel::ASK_VERDICT).and_then(panel::verdict) {
             if verdict != Verdict::Approve && shown.body.trim().is_empty() {
@@ -280,12 +284,15 @@ impl Desk {
         }
         if let Some(Change::Request { address, act, .. }) = &done.sent {
             match act {
-                Act::Merge { .. } | Act::Review { .. } => drop(hand.panel.take_if(|one| one.address == *address)),
+                Act::Merge { .. } | Act::AutoMerge { .. } | Act::Review { .. } => {
+                    drop(hand.panel.take_if(|one| one.address == *address));
+                }
                 Act::Edit { .. } => drop(hand.editing.take_if(|one| one.0 == *address)),
                 Act::Comment { .. }
                 | Act::Reply { .. }
                 | Act::Resolve { .. }
                 | Act::Revise { .. }
+                | Act::CancelAutoMerge
                 | Act::Update { .. }
                 | Act::Close { .. }
                 | Act::Reopen => {}
@@ -376,6 +383,13 @@ fn question(detail: &Detail, action: &str, said: &str) -> Question {
             text: detail.title.clone(),
             warning: "",
             label: tr("Reopen MR"),
+        },
+        ASK_CANCEL_AUTO => Question {
+            act: Act::CancelAutoMerge,
+            title: trf!("Cancel the auto-merge of {reference}?", reference),
+            text: trf!("“{title}” stays open until someone merges it.", title = detail.title),
+            warning: "",
+            label: tr("Cancel auto-merge"),
         },
         ASK_UPDATE => Question {
             act: Act::Update { commit: detail.head.clone() },

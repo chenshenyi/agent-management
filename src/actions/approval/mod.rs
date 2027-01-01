@@ -102,6 +102,9 @@ pub fn facts(item: &Item) -> String {
     parts.extend(
         one.delete_branch.map(|delete| if delete { tr("delete the branch") } else { tr("keep the branch") }.to_owned()),
     );
+    parts.extend(
+        (item.kind == "github:auto-merge").then(|| tr("commits pushed before it merges are merged too").to_owned()),
+    );
     parts.join(" · ")
 }
 

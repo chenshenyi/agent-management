@@ -82,6 +82,8 @@ impl Page {
                 | Act::Edit { .. }
                 | Act::Review { .. }
                 | Act::Merge { .. }
+                | Act::AutoMerge { .. }
+                | Act::CancelAutoMerge
                 | Act::Update { .. }
                 | Act::Close { .. }
                 | Act::Reopen => {}

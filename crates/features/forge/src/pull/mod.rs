@@ -1,5 +1,6 @@
 //! 單獨看一個 MR 要知道的：它是哪一個、從哪裡合併到哪裡、上面的留言、誰核准了。唯讀查詢；`notes` 是改一則自己的留言。
 
+pub mod auto;
 pub mod detail;
 pub(crate) mod github;
 pub(crate) mod gitlab;

@@ -47,6 +47,13 @@ pub enum Act {
         way: MergeWay,
         delete: bool,
     },
+    /// 條件都符合之後由網站合併；沒寫的照 repo 的設定
+    AutoMerge {
+        commit: String,
+        way: Option<MergeWay>,
+        delete: Option<bool>,
+    },
+    CancelAutoMerge,
     /// 把目標分支的新 commit 併進來（GitLab 是 rebase）
     Update {
         commit: String,
@@ -84,6 +91,10 @@ impl Act {
             Self::Merge { commit, way, delete } => {
                 ("merge", Content { commit, method: Some(way), delete_branch: Some(delete), ..on })
             }
+            Self::AutoMerge { commit, way, delete } => {
+                ("auto-merge", Content { commit, method: way, delete_branch: delete, ..on })
+            }
+            Self::CancelAutoMerge => ("auto-merge-off", on),
             Self::Update { commit } => ("update-branch", Content { commit, ..on }),
             Self::Close { comment } => (named("pr-close", "mr-close"), Content { body: comment, ..on }),
             Self::Reopen => (named("pr-reopen", "mr-reopen"), on),
@@ -113,6 +124,8 @@ mod tests {
             Act::Edit { edit: Edit::default(), body: text(), before: text() },
             Act::Review { verdict: Verdict::Approve, body: text(), commit: commit() },
             Act::Merge { commit: commit(), way: MergeWay::Squash, delete: false },
+            Act::AutoMerge { commit: commit(), way: None, delete: None },
+            Act::CancelAutoMerge,
             Act::Update { commit: commit() },
             Act::Close { comment: text() },
             Act::Reopen,

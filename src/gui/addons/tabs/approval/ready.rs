@@ -6,7 +6,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::actions::{Context, approval};
-use crate::model::approval::Item;
+use crate::model::approval::{Item, kind};
 
 /// 多久重問一次
 const FRESH: Duration = Duration::from_secs(60);
@@ -27,7 +27,7 @@ pub(super) struct Ready(Arc<Mutex<BTreeMap<String, Answer>>>);
 impl Ready {
     /// 還不能核可的原因；不必檢查、還沒問到或問不到是 `None`
     pub(super) fn blocked(&self, context: &Context, item: &Item) -> Option<String> {
-        if !item.state.waiting() || !item.kind.ends_with(":merge") {
+        if !item.state.waiting() || !kind::merges(&item.kind) {
             return None;
         }
         let requires = approval::requires(context);

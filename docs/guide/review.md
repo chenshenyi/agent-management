@@ -255,7 +255,7 @@ MR 分頁列出目前分支的 MR 與它的檢查、review 狀態、合併後會
 - 每一件都先在確認框看過內容才送出。改說明或留言之前會比對網站上現在的，別人改過就不送。
 - GitLab 的「更新分支」是 rebase。對話與檢查各最多列 100 個，超過時頁上會寫。從 fork 開的 MR 會直接對它所在的 repo 做。
 
-命令列是 `mr view`、`mr comment`、`mr reply`、`mr resolve`、`mr edit`、`mr update-branch`、`mr close`、`mr reopen`，改網站的都只放進核可；`ui mr [號碼]` 在視窗打開它的頁。
+命令列是 `mr view`、`mr comment`、`mr reply`、`mr resolve`、`mr edit`、`mr update-branch`、`mr auto-merge`、`mr close`、`mr reopen`，改網站的都只放進核可；`ui mr [號碼]` 在視窗打開它的頁。
 
 ### 在分頁上操作 MR
 
@@ -267,6 +267,16 @@ MR 分頁列出目前分支的 MR 與它的檢查、review 狀態、合併後會
   repo 設定成合併後自己刪的，這裡取消不了。合併成功但分支沒刪掉時，紀錄寫著「已經合併」與原因。
   草稿不能合併；對方又推了 commit 就不送；[合併之前的條件](approvals.md#合併之前的條件)照樣適用。GitHub 用 merge queue 的 repo 是排進佇列，分支不刪。
   看不到 repo 設定的帳號（沒有寫入權限）三種方式都列出來，由網站決定。
+- **條件符合後自動合併**：還有東西要等的時候，合併的卡片多一顆「準備好就合併…」。按了之後由網站等、由網站合併，視窗關著也會；MR 上寫著「會自己合併」，旁邊就是取消。
+
+  | | GitHub | GitLab |
+  |---|---|---|
+  | 等什麼 | repo **規定**的 review 與檢查；沒有規定的檢查就算還在跑或失敗，它也不等 | pipeline，與專案規定的其他條件 |
+  | 之後又推了 commit | 有寫入權限的人推的會一起合併，不再問你 | GitLab 自己取消 |
+  | 合併後刪分支 | 只看 repo 的設定，這裡選不了 | 照卡片上勾的 |
+  | 前提 | repo 要開「Allow auto-merge」，沒開的卡片會寫 | 沒有 |
+
+  沒有東西要等時不給設定（網站這時收到會當場合併），直接按「合併…」。草稿、對方又推了 commit 與[合併之前的條件](approvals.md#合併之前的條件)跟合併一樣擋，只有還在跑的檢查不擋。
 - **Review**：寫字後按「留言…」「要求修改…」，「核准…」可以不寫。針對某一行的意見在[改動分頁](#review-一個-mr)寫。
 - **關閉**：不合併直接關掉。
 - **合併過的**：目前分支的 MR 合併後照樣列出，寫著合併到哪個分支、是哪個 commit。下面的「最近合併進 `<分支>`」列最近 10 個（預設收合）。
@@ -281,7 +291,7 @@ GitHub Actions 以外的檢查只有網址、沒有 log。
 寫好的放進 [核可](approvals.md) 分頁，改完、核可後才推送分支並開 MR。要開著「等待核可」與「AI commit message」兩個 extension；還沒 commit 的改動不會包含進去。
 
 GitLab 的清單、看 MR、標成已讀、開 MR、送出只留言的 review、改留言、要求修改、squash 合併並刪分支、還原合併過的 MR 對 gitlab.com 試過；核准、關閉與交給 agent 只用假的 `glab` 測過，自架的伺服器還沒有試過。對自己的 MR 要求修改時，GitLab 只留下紀錄，不把你列為 reviewer，所以清單上不會標出來。
-分頁上的合併、刪分支、關閉與 cherry-pick／revert 在 GitHub 上也只用假的 `gh` 測過。MR 頁的回覆、標成解決、改說明、改 reviewer 與標籤、更新分支、草稿、重新開啟，兩家都只用假的工具測過。
+分頁上的合併、自動合併、刪分支、關閉與 cherry-pick／revert 在 GitHub 上也只用假的 `gh` 測過。MR 頁的回覆、標成解決、改說明、改 reviewer 與標籤、更新分支、草稿、重新開啟，兩家都只用假的工具測過；自動合併在 GitLab 上也是。
 
 「GitHub」「GitLab」兩個 extension 管連到哪一家（側欄卡片的 MR 也由它們查），都支援自架。要先 `gh auth login`／`glab auth login`；側欄卡片的 MR 在沒裝、沒登入、沒有對應的 remote 或連不上時就不顯示，不會報錯。
 分頁的內容照 repo 的 remote（有 `origin` 看它，否則第一個）：主機名稱有 `github`／`gitlab` 的就是那一家；看不出來的自架主機在分頁上面選一次，之後同一台主機都照它，也可以在設定的「Merge requests」把主機加進「GitLab 主機」（`gitlab.hosts`）；

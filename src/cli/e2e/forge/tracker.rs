@@ -25,7 +25,7 @@ case "$1 $2" in
 esac
 body=
 case "$*" in *=-*) body=$(cat);; esac
-case "$body" in '{"query":"query('*) say graphql;; '{"query":"mutation'*resolveReviewThread*) printf '%s\n' "$body" >> sent; say mutated;; esac
+case "$body" in '{"query":"query('*) say graphql;; '{"query":"mutation'*) printf '%s\n' "$body" >> sent; say mutated;; esac
 printf '%s <%s>\n' "$*" "$body" >> sent
 echo '{"html_url":"https://x/m/1","web_url":"https://x/m/1"}'"#;
 

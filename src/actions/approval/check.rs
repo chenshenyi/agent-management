@@ -186,13 +186,13 @@ fn only_used(name: &str, wanted: &Kind, content: Content) -> Content {
     let files = matches!(name, "github:issue" | "gitlab:issue");
     let milestone = name.ends_with(":milestone");
     // 重開、改標籤這些與里程碑的開關不帶內容：寫了也不會送
-    let silent = ["reopen", ":milestone-close", "resolve", ":update-branch"];
+    let silent = ["reopen", ":milestone-close", "resolve", ":update-branch", ":auto-merge-off"];
     let edits = has(Need::Edit);
     let describes = edits && content.edit.as_ref().is_some_and(|one| one.describe);
     let silent = silent.iter().any(|one| name.ends_with(one)) || edits && !describes;
     // MR 與 issue 的都能指定是哪個 repo 的；沒寫就是資料夾的
     let elsewhere = has(Need::Target) && kind::names_repository(name);
-    let merges = name.ends_with(":merge");
+    let merges = kind::merges(name);
     let method = content.way().filter(|_| merges);
     Content {
         target: keep(
@@ -412,9 +412,14 @@ pub fn checked(directory: &Path, name: &str, mut content: Content) -> Outcome<Co
         check_need(directory, name, *need, &mut content)?;
     }
     check_site(&mut content)?;
-    if name == "gitlab:merge" && content.method == Some(MergeWay::Rebase) {
+    if name.starts_with("gitlab:") && content.method == Some(MergeWay::Rebase) {
         return refused(tr(
             "GitLab decides between a merge commit and a rebase from the project settings; only squashing can be chosen",
+        ));
+    }
+    if name == "github:auto-merge" && content.delete_branch == Some(true) {
+        return refused(tr(
+            "GitHub merges it later by itself, so only the settings of the repo decide whether the branch is deleted; leave out --delete-branch",
         ));
     }
     check_choices(&mut content)?;

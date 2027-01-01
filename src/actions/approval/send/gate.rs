@@ -28,8 +28,8 @@ pub fn current(open: bool, head: &str, seen: &str) -> Outcome {
     )))
 }
 
-/// 設定 `merge.requires` 裡還沒符合的，寫成給人看的句子
-fn unmet(requires: &[String], now: &Standing) -> Vec<String> {
+/// 設定 `merge.requires` 裡還沒符合的，寫成給人看的句子。`later` 是等檢查過了才合併：還在跑的不算沒符合
+fn unmet(requires: &[String], now: &Standing, later: bool) -> Vec<String> {
     let mut missing = Vec::new();
     for one in requires {
         match one.as_str() {
@@ -40,6 +40,7 @@ fn unmet(requires: &[String], now: &Standing) -> Vec<String> {
             "approval" if now.approved.is_empty() => missing.push(tr("nobody approved it yet").to_owned()),
             "checks" => match now.checks {
                 Some(Checks::Passed) => {}
+                Some(Checks::Running) if later => {}
                 Some(Checks::Running) => missing.push(tr("its checks are still running").to_owned()),
                 Some(Checks::Failed) => missing.push(tr("its checks failed").to_owned()),
                 None => missing.push(tr("it has no checks").to_owned()),
@@ -57,11 +58,11 @@ pub fn requires(context: &Context) -> Vec<String> {
 }
 
 /// 還不能合併的原因：草稿，或設定要求的條件還沒符合
-fn not_ready(requires: &[String], now: &Standing) -> Option<String> {
+fn not_ready(requires: &[String], now: &Standing, later: bool) -> Option<String> {
     if now.state == MrState::Draft {
         return Some(tr("Not ready to merge: it is still a draft").to_owned());
     }
-    let missing = unmet(requires, now);
+    let missing = unmet(requires, now, later);
     (!missing.is_empty()).then(|| trf!("Not ready to merge: {reasons}", reasons = missing.join(tr(", "))))
 }
 
@@ -72,14 +73,14 @@ fn standing(item: &Item, forge: Forge) -> Outcome<Standing> {
 
 /// 為什麼還不能合併；都符合、沒有設定條件或不是合併的卡片是 `None`。要連網
 pub fn blocked(context: &Context, item: &Item) -> Outcome<Option<String>> {
-    let Some(forge) = kind::forge(&item.kind).filter(|_| item.kind.ends_with(":merge")) else {
+    let Some(forge) = kind::forge(&item.kind).filter(|_| kind::merges(&item.kind)) else {
         return Ok(None);
     };
     let requires = requires(context);
     if requires.is_empty() {
         return Ok(None);
     }
-    Ok(not_ready(&requires, &standing(item, forge)?))
+    Ok(not_ready(&requires, &standing(item, forge)?, kind::merges_later(&item.kind)))
 }
 
 /// 合併一律先看網站上現在的樣子：還開著、不是草稿、停在使用者看到的那個 commit，再看設定的條件
@@ -96,7 +97,8 @@ fn mergeable(context: &Context, item: &Item, forge: Forge) -> Outcome {
             seen = short(&item.content.commit)
         )));
     }
-    not_ready(&requires(context), &now).map_or(Ok(()), |reason| Err(Problem::Refused(reason)))
+    let later = kind::merges_later(&item.kind);
+    not_ready(&requires(context), &now, later).map_or(Ok(()), |reason| Err(Problem::Refused(reason)))
 }
 
 pub fn pass(context: &Context, item: &Item) -> Outcome {
@@ -107,7 +109,7 @@ pub fn pass(context: &Context, item: &Item) -> Outcome {
         let open = found.get("state").and_then(Value::as_str) == Some("open");
         return current(open, head, &item.content.commit);
     }
-    let merging = kind::forge(&item.kind).filter(|_| item.kind.ends_with(":merge"));
+    let merging = kind::forge(&item.kind).filter(|_| kind::merges(&item.kind));
     merging.map_or(Ok(()), |forge| mergeable(context, item, forge))
 }
 
@@ -129,14 +131,19 @@ mod tests {
             blocked: Vec::new(),
             checks: None,
         };
-        assert_eq!(unmet(&all, &now).len(), 3);
-        assert_eq!(unmet(&[], &now), Vec::<String>::new());
+        assert_eq!(unmet(&all, &now, false).len(), 3);
+        assert_eq!(unmet(&all, &now, true).len(), 3, "an MR without checks has nothing to wait for");
+        assert_eq!(unmet(&[], &now, false), Vec::<String>::new());
         now.reviewers = vec!["mei".to_owned()];
         now.approved = vec!["mei".to_owned()];
         now.checks = Some(Checks::Passed);
-        assert_eq!(unmet(&all, &now), Vec::<String>::new());
+        assert_eq!(unmet(&all, &now, false), Vec::<String>::new());
         now.blocked = vec!["an".to_owned()];
         now.checks = Some(Checks::Running);
-        assert_eq!(unmet(&all, &now), ["an asked for changes", "its checks are still running"]);
+        assert_eq!(unmet(&all, &now, false), ["an asked for changes", "its checks are still running"]);
+        // 等檢查過了才合併：還在跑的可以，失敗的與其他條件照樣擋
+        assert_eq!(unmet(&all, &now, true), ["an asked for changes"]);
+        now.checks = Some(Checks::Failed);
+        assert_eq!(unmet(&all, &now, true), ["an asked for changes", "its checks failed"]);
     }
 }

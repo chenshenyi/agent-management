@@ -2,7 +2,8 @@
 
 use super::super::pipeline::rows::icon;
 use super::desk::{
-    ASK_APPROVE, ASK_CLOSE, ASK_DRAFT, ASK_READY, ASK_REOPEN, ASK_UPDATE, EDIT, OPEN_MERGE, OPEN_REVIEW,
+    ASK_APPROVE, ASK_CANCEL_AUTO, ASK_CLOSE, ASK_DRAFT, ASK_READY, ASK_REOPEN, ASK_UPDATE, EDIT, OPEN_MERGE,
+    OPEN_REVIEW,
 };
 use am_core::locale::tr;
 use am_forge::MrState;
@@ -17,7 +18,14 @@ pub(super) const FIELD: &str = "field:";
 
 /// 最常用的放在上面直接按；`busy` 是正在送
 pub(super) fn main_actions(one: &Detail, busy: bool) -> Vec<Action> {
-    let merge = || Action::new(OPEN_MERGE, tr("Merge…"));
+    // 已經設定自動合併的：最可能想做的是反悔，現在就合併收在「⋯」
+    let merge = || {
+        if one.auto_merge {
+            Action::new(ASK_CANCEL_AUTO, tr("Cancel auto-merge…"))
+        } else {
+            Action::new(OPEN_MERGE, tr("Merge…"))
+        }
+    };
     let found = match one.state {
         MrState::Merged => Vec::new(),
         MrState::Closed => vec![Action::new(ASK_REOPEN, tr("Reopen MR…"))],
@@ -38,7 +46,8 @@ pub(super) fn other_actions(one: &Detail) -> Vec<Action> {
     }
     let update = one.behind.then(|| Action::new(ASK_UPDATE, tr("Update branch…")));
     let draft = (one.state == MrState::Open).then(|| Action::new(ASK_DRAFT, tr("Convert to draft…")));
-    update.into_iter().chain(draft).chain([Action::new(ASK_CLOSE, tr("Close MR…"))]).collect()
+    let merge = one.auto_merge.then(|| Action::new(OPEN_MERGE, tr("Merge…")));
+    merge.into_iter().chain(update).chain(draft).chain([Action::new(ASK_CLOSE, tr("Close MR…"))]).collect()
 }
 
 fn names(all: &[String]) -> String {
@@ -50,8 +59,12 @@ pub(super) fn standing(one: &Detail) -> Vec<TabRow> {
     let facts = one.facts.iter().map(|fact| (fact.text.clone(), fact.tone, Vec::new()));
     let update = || vec![Action::new(ASK_UPDATE, tr("Update branch…")).icon("refresh")];
     let lag = one.lag().map(|text| (text.to_owned(), "warning", update()));
+    let cancel = || vec![Action::new(ASK_CANCEL_AUTO, tr("Cancel auto-merge…")).icon("close")];
+    let waiting = one.waiting().map(|text| (text.to_owned(), "success", cancel()));
     let problems = one.problems.iter().map(|problem| (problem.clone(), "danger", Vec::new()));
-    facts
+    waiting
+        .into_iter()
+        .chain(facts)
         .chain(lag)
         .chain(problems)
         .map(|(text, tone, buttons)| TabRow { text, tone: tone.to_owned(), buttons, ..TabRow::default() })
@@ -115,7 +128,7 @@ pub(super) fn check(one: &Job, depth: u32) -> TabRow {
 
 #[cfg(test)]
 mod tests {
-    use super::{checks_summary, fields, main_actions, other_actions};
+    use super::{checks_summary, fields, main_actions, other_actions, standing};
     use crate::gui::addons::tabs::forge::mr::page::tests::example;
     use am_forge::MrState;
     use am_forge::pull::detail::Detail;
@@ -132,6 +145,17 @@ mod tests {
         assert_eq!(ids(&closed), ["reopen-ask"]);
         assert_eq!(other_actions(&closed), []);
         assert!(main_actions(&theirs, true).iter().all(|one| one.disabled));
+    }
+
+    #[test]
+    fn a_merge_that_is_waiting_can_be_called_off_right_there() {
+        let waiting = Detail { mine: true, auto_merge: true, ..example() };
+        let ids = |all: Vec<am_plugin::Action>| all.into_iter().map(|one| one.id).collect::<Vec<_>>();
+        assert_eq!(ids(main_actions(&waiting, false)), ["auto-off-ask"]);
+        assert_eq!(ids(other_actions(&waiting))[0], "merge-open", "merging now is still possible");
+        let first = standing(&waiting).remove(0);
+        assert_eq!((first.tone.as_str(), first.buttons[0].id.as_str()), ("success", "auto-off-ask"));
+        assert!(standing(&example()).iter().all(|row| row.buttons.iter().all(|one| one.id != "auto-off-ask")));
     }
 
     #[test]

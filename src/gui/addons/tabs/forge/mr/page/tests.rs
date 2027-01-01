@@ -54,6 +54,7 @@ pub(in super::super) fn example() -> Detail {
         reviewers: vec![reviewer("lin", Opinion::ChangesRequested, false), reviewer("bo", Opinion::Asked, true)],
         facts: Vec::new(),
         behind: true,
+        auto_merge: false,
         checks: vec![
             Job { name: "test".to_owned(), status: Status::Failed, url: "https://x/1".to_owned(), ..Job::default() },
             Job { name: "lint".to_owned(), status: Status::Passed, url: "https://x/2".to_owned(), ..Job::default() },

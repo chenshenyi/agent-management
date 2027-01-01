@@ -17,7 +17,7 @@ use am_core::locale::tr;
 
 const QUERY: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){\
 number title body url state isDraft viewerDidAuthor author{login} headRefName headRefOid baseRefName isCrossRepository \
-mergeable mergeStateStatus reviewDecision updatedAt changedFiles \
+mergeable mergeStateStatus reviewDecision updatedAt changedFiles autoMergeRequest{enabledAt} \
 labels(first:100){nodes{name}} assignees(first:30){nodes{login}} milestone{title} \
 reviewRequests(first:30){nodes{requestedReviewer{... on User{login} ... on Bot{login} ... on Mannequin{login} ... on Team{combinedSlug}}}} \
 latestReviews(first:50){nodes{author{login} state}} \
@@ -156,6 +156,7 @@ fn read(value: &Value, address: &Address) -> Option<Detail> {
         reviewers: reviewers(request),
         facts: facts(request, state),
         behind: state.is_open() && text(request, "mergeStateStatus") == "BEHIND",
+        auto_merge: state.is_open() && request.get("autoMergeRequest").is_some_and(Value::is_object),
         checks: rollup.map_or_default(|one| list(one, "/contexts/nodes").map(check).collect()),
         closes: closes.collect(),
         talks: talk::github(request),
@@ -190,7 +191,7 @@ mod tests {
             "number": 7, "title": "t", "body": "b", "url": "https://github.com/o/r/pull/7", "state": "OPEN",
             "isDraft": false, "viewerDidAuthor": true, "author": { "login": "mei" }, "headRefName": "f",
             "headRefOid": "abc", "baseRefName": "main", "mergeable": "MERGEABLE", "mergeStateStatus": "BEHIND",
-            "reviewDecision": "REVIEW_REQUIRED", "labels": { "nodes": [{ "name": "bug" }] },
+            "reviewDecision": "REVIEW_REQUIRED", "autoMergeRequest": { "enabledAt": "t" }, "labels": { "nodes": [{ "name": "bug" }] },
             "milestone": { "title": "1.0" }, "assignees": { "nodes": [{ "login": "mei" }] },
             "reviewRequests": { "nodes": [
                 { "requestedReviewer": { "login": "lin" } }, { "requestedReviewer": { "combinedSlug": "o/core" } },
@@ -232,6 +233,7 @@ mod tests {
             found.checks.iter().map(|one| (one.id, one.stage.as_str(), one.status, one.seconds)).collect();
         assert_eq!(checks[0], (22, "CI", Status::Failed, Some(90)));
         assert_eq!((checks[1].2, checks[2].2), (Status::Running, Status::Failed));
+        assert!(found.auto_merge && found.waiting().is_some());
         assert!(found.mine && found.behind && found.running() && found.state == MrState::Open);
         assert_eq!((found.labels.len(), found.milestone.as_str(), found.closes.len()), (1, "1.0", 1));
         assert_eq!((found.facts.len(), found.problems.len(), found.reference().as_str()), (1, 1, "#7"));
@@ -240,8 +242,8 @@ mod tests {
 
     #[test]
     fn a_closed_one_says_nothing_about_merging() {
-        let request = json!({ "state": "CLOSED", "mergeStateStatus": "DIRTY", "title": "t" });
+        let request = json!({ "state": "CLOSED", "autoMergeRequest": {}, "mergeStateStatus": "DIRTY", "title": "t" });
         let found = read(&answer(&request), &Address::named("github.com/o/r#7").unwrap()).unwrap();
-        assert!(found.facts.is_empty() && !found.behind);
+        assert!(found.facts.is_empty() && !found.behind && !found.auto_merge);
     }
 }

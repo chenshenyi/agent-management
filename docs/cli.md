@@ -11,7 +11,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 |---|---|---|
 | 加入資料夾／移除 | `root add <路徑>`、`root rm <路徑>`、`root list` | `list`：路徑陣列 |
 | 右側欄「MR」分頁（目前分支的 MR、要處理的 MR、其他開啟中的 MR）。`mr` 自己看 repo 在哪一家；`github`、`gitlab` 是指定哪一家的同一組命令 | `mr board [--dir] [--open <號碼>]`、`github board …`、`gitlab board …` | `{branch, current, pending, requests, merged, problems}`；`pending` 是要處理的，每一筆有 `reasons`（`review-requested`、`changes-requested`、`checks-failed`、`unread`、`waiting-for-review`）；`current` 是 `{request, open, base, merged, head, facts, closes, failed: [{name, url, job}], comments: [{url, author, path, line, removed, body}]}`｜null |
-| 中間欄的 MR 頁：點清單上的 MR 打開；說明、對話、reviewer、標籤、檢查與離合併還差什麼。沒說哪一個是目前分支的 | `mr view [號碼、網址或分支] [--dir]`；在視窗打開是 `ui mr [哪一個] [--dir]` | `{address, url, title, body, author, mine, state, branch, base, head, fork, updated, files, labels, assignees, milestone, reviewers, facts, behind, checks, closes, talks, problems}`；`talks` 每一筆的 `thread`、`reply` 是底下命令用的代號 |
+| 中間欄的 MR 頁：點清單上的 MR 打開；說明、對話、reviewer、標籤、檢查與離合併還差什麼。沒說哪一個是目前分支的 | `mr view [號碼、網址或分支] [--dir]`；在視窗打開是 `ui mr [哪一個] [--dir]` | `{address, url, title, body, author, mine, state, branch, base, head, fork, updated, files, labels, assignees, milestone, reviewers, facts, behind, auto_merge, checks, closes, talks, problems}`；`talks` 每一筆的 `thread`、`reply` 是底下命令用的代號 |
 | MR 頁的留言、回覆、標成解決。視窗看過確認框就送出；命令只放進核可，**使用者核可才會送出**（下面三列都一樣） | `mr comment <哪一個> --body｜--body-file`、`mr reply <哪一個> <對話> --body｜--body-file`、`mr resolve <哪一個> <對話> [--undo]` | `{id, kind}` |
 | MR 頁改標題、說明、草稿、標籤、指派、reviewer 與里程碑（側欄的那幾列也是） | `mr edit <哪一個> [--title] [--body｜--body-file] [--draft｜--ready] [--add-label]… [--remove-label]… [--add-assignee]… [--remove-assignee]… [--add-reviewer]… [--remove-reviewer]… [--milestone <名稱>｜--no-milestone]` | `{id, kind}` |
 | MR 頁的「更新分支…」「關閉 MR…」「重新開啟…」 | `mr update-branch <哪一個>`、`mr close <哪一個>`、`mr reopen <哪一個>` | `{id, kind}` |
@@ -20,6 +20,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 「改動」分頁送出 review 的「只留言」「核准 MR」「要求修改」：還沒送的意見、結論與總評做成一張核可卡片 | `review submit <號碼> [--verdict comment｜approve｜request-changes] [--body｜--body-file <檔案｜->] [--dir]` | `{id, message}`；`id` 是卡片的代號 |
 | 整串留言裡的「編輯」：改自己的一則，放進核可 | `review edit-comment <號碼> <留言> --body <文字>｜--body-file <檔案｜-> [--dir]`；留言的代號在 `review show --json` 的 `comments[].notes[].id` | `{id, message}` |
 | MR 分頁與 MR 頁的「Merge…」（方式、合併後刪分支）。命令列只提出卡片，你核可才送出 | `approval add github:merge｜gitlab:merge --target <號碼> --commit <commit> [--merge-method merge｜squash｜rebase] [--delete-branch｜--keep-branch]` | 同 `add` |
+| 「Merge…」卡片上的「Merge when ready…」（條件都符合之後由網站合併），與之後的「Cancel auto-merge…」 | `mr auto-merge <哪一個> [--merge-method merge｜squash｜rebase] [--delete-branch｜--keep-branch] [--undo] [--dir]`（刪不刪分支只有 GitLab 能選）；同一件事的分類是 `github:auto-merge｜gitlab:auto-merge`、`…:auto-merge-off` | `{id, kind}` |
 | MR 分頁與 MR 頁的「Approve…」「Request changes…」「Review…」 | `approval add github:submit-review｜gitlab:submit-review --target <號碼> --commit <commit> --verdict comment｜approve｜request-changes [--body]` | 同 `add` |
 | 合併過的 MR 右鍵「Cherry-pick onto the current branch…」「Revert on the current branch…」；只在本機 commit，不推送 | `mr cherry-pick <號碼> [--dir]`、`mr revert <號碼> [--dir]`（`github`、`gitlab` 同） | `{message}` |
 | 要處理的 MR 右鍵「在網站上標成已讀」 | `mr read <#12｜!12> [--dir]` | |

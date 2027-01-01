@@ -8,6 +8,7 @@ use crate::model::approval::kind::MergeWay;
 use am_core::locale::tr;
 use am_core::trf;
 use am_forge::address::Address;
+use am_forge::pull::auto::Waits;
 use am_forge::pull::merge::{Merging, Method};
 use am_forge::{Forge, MrState};
 use am_plugin::{Action, Field, TabRow};
@@ -17,6 +18,8 @@ pub(in super::super) const PANEL: &str = "panel";
 pub(super) const WAY: &str = "way:";
 pub(super) const DELETE: &str = "delete-branch";
 pub(super) const ASK_MERGE: &str = "merge-ask";
+/// 條件都符合之後由網站合併
+pub(super) const ASK_LATER: &str = "auto-ask";
 pub(super) const ASK_VERDICT: &str = "verdict:";
 pub(super) const HIDE: &str = "panel-close";
 pub(super) const BODY: &str = "review-body";
@@ -120,15 +123,27 @@ fn merging(panel: &Panel, now: &Merging) -> TabRow {
         ""
     };
     let problem = closed(now);
-    let status = problem.unwrap_or(note);
+    let waits = match now.waits {
+        Waits::Set => tr("It already merges by itself once everything it waits for has passed"),
+        Waits::Nothing { unfinished: true } => {
+            tr("Some checks have not passed, but this repo does not require them, so there is nothing to wait for")
+        }
+        Waits::Off => tr("This repo does not allow auto-merge"),
+        Waits::Offered | Waits::Nothing { unfinished: false } => "",
+    };
+    let status = problem.map_or_else(
+        || [waits, note].into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n"),
+        str::to_owned,
+    );
     let mut buttons = Vec::new();
     if problem.is_none() {
         buttons.push(Action::new(ASK_MERGE, tr("Merge…")).checked(true));
+        buttons.extend((now.waits == Waits::Offered).then(|| Action::new(ASK_LATER, tr("Merge when ready…"))));
     }
     buttons.push(Action::new(HIDE, tr("Cancel")));
     TabRow {
         choices,
-        status: status.to_owned(),
+        status,
         tone: if problem.is_some() { "warning" } else { "muted" }.to_owned(),
         buttons,
         ..card(panel, now)
@@ -199,6 +214,51 @@ pub(super) fn merge_question(panel: &Panel, now: &Merging) -> Question {
     }
 }
 
+/// 條件都符合之後由網站合併。等的是什麼、之後又推的 commit 會怎樣，兩家不一樣，要寫出來
+pub(super) fn later_question(panel: &Panel, now: &Merging) -> Question {
+    let (way, delete) = panel.chosen(now);
+    let forge = panel.address.forge;
+    let (waits, pushed) = match forge {
+        Forge::GitHub => (
+            tr(
+                "GitHub merges it once the reviews and checks this repo requires have passed; it does not wait for other checks.",
+            ),
+            tr("Commits that people with write access push before that are merged too, without asking you again"),
+        ),
+        Forge::GitLab => (
+            tr("GitLab merges it once its pipeline and everything else this project requires have passed."),
+            tr("It may merge at any time from now on; GitLab cancels it when new commits are pushed"),
+        ),
+    };
+    // 合併的時候這裡沒有東西在跑：GitHub 上刪不刪只看 repo 的設定
+    let deletes = if forge == Forge::GitHub { now.always_deletes } else { delete };
+    let branch = if deletes {
+        tr("The branch is deleted on the website; local branches stay")
+    } else {
+        tr("The branch is kept")
+    };
+    Question {
+        act: Act::AutoMerge {
+            commit: now.head.clone(),
+            way: Some(way),
+            delete: (forge == Forge::GitLab).then_some(delete),
+        },
+        title: trf!("Merge {reference} when it is ready", reference = reference(&panel.address)),
+        text: format!(
+            "{}\n\n{waits} {branch}.",
+            trf!(
+                "“{title}” (commit {commit}) into {base} as: {way}.",
+                title = now.title,
+                commit = short(&now.head),
+                base = now.base,
+                way = named(forge, way, now.method)
+            )
+        ),
+        warning: pushed,
+        label: tr("Merge when ready"),
+    }
+}
+
 pub(super) fn verdict(name: &str) -> Option<Verdict> {
     match name {
         "approve" => Some(Verdict::Approve),
@@ -236,9 +296,10 @@ pub(super) fn review_question(
 mod tests {
     use am_forge::MrState;
     use am_forge::address::Address;
+    use am_forge::pull::auto::Waits;
     use am_forge::pull::merge::{Merging, Method, Ways};
 
-    use super::{MergeWay, Panel, What, merge_question, review_question, row, verdict};
+    use super::{MergeWay, Panel, What, later_question, merge_question, review_question, row, verdict};
     use crate::actions::remote::tracker::Act;
     use crate::model::approval::Verdict;
 
@@ -258,6 +319,7 @@ mod tests {
             squash: false,
             delete: true,
             always_deletes: false,
+            waits: Waits::Nothing { unfinished: false },
         }
     }
 
@@ -278,6 +340,26 @@ mod tests {
         // fork 的分支不刪
         panel.delete = Some(true);
         assert_eq!(panel.chosen(&Merging { fork: true, ..now() }), (MergeWay::Rebase, false));
+    }
+
+    #[test]
+    fn merging_later_is_offered_only_when_there_is_something_to_wait_for() {
+        let offered = |waits: Waits| {
+            let card = row(&panel(What::Merge, "github.com/o/r#7"), &Merging { waits, ..now() }, false);
+            (card.buttons.iter().any(|one| one.id == "auto-ask"), card.status)
+        };
+        assert_eq!(offered(Waits::Offered), (true, String::new()));
+        assert_eq!(offered(Waits::Nothing { unfinished: false }), (false, String::new()));
+        for told in [Waits::Set, Waits::Off, Waits::Nothing { unfinished: true }] {
+            let (button, said) = offered(told);
+            assert!(!button && !said.is_empty(), "{told:?}");
+        }
+        // GitHub 之後才合併，這裡刪不了分支：不寫成會刪
+        let sent = |delete| Act::AutoMerge { commit: "abcdef0123".to_owned(), way: Some(MergeWay::Squash), delete };
+        let github = later_question(&panel(What::Merge, "github.com/o/r#7"), &now());
+        assert_eq!(github.act, sent(None));
+        assert!(github.text.contains("The branch is kept") && !github.warning.is_empty(), "{github:?}");
+        assert_eq!(later_question(&panel(What::Merge, "gitlab.com/g/r!7"), &now()).act, sent(Some(true)));
     }
 
     #[test]

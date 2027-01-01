@@ -28,6 +28,7 @@ What you propose becomes a card on the Approvals tab in Agent Management. Once t
 - `github:pr-comment`, `github:review`, `github:approve`, `github:request-changes`, `github:pr-close`, `github:issue-comment`, `github:issue-close`: `--target <number>` and content. To leave a `github:review` on a line, add `--file <path> --line <line> --commit <latest commit of the PR>`
 - `github:submit-review`, `gitlab:submit-review`: a whole review in one go: `--target <number> --verdict comment|approve|request-changes --commit <latest commit of the PR/MR>` and the summary as content
 - `github:merge`, `gitlab:merge`: `--target <number> --commit <latest commit you reviewed> [--squash]` (on GitHub, find it with `gh pr view <number> --json headRefOid`)
+- To have the website merge an MR by itself once its checks and reviews have passed, run `{CLI} mr auto-merge <number>`; it makes the card, and `--undo` proposes cancelling it
 - `gitlab:mr-comment`, `gitlab:approve`, `gitlab:mr-close`, `gitlab:issue-comment`, `gitlab:issue-close`: `--target <number>`; comments need content
 - To change a comment the user already posted, do not use a category: run `{CLI} review open <number>`, then `{CLI} review edit-comment <number> <comment id> --body-file -`; ids are in `{CLI} review show <number> --json`
 - To have a scheduled quick command also run while the window is closed, do not use a category: run `{CLI} quick launch <quick command id>`; it makes the card

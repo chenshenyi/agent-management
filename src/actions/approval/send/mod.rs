@@ -259,7 +259,8 @@ pub fn send(context: &Context, item: &Item) -> Outcome<String> {
         launch::KIND => return launch::start(context, item),
         "gitlab:submit-review" => return gitlab::submit(item),
         "github:merge" => return merge::github(item),
-        "gitlab:merge" => return merge::gitlab(item),
+        "github:auto-merge" => return merge::later_on_github(item),
+        "gitlab:merge" | "gitlab:auto-merge" => return merge::gitlab(item),
         kind if kind.ends_with(":edit-comment") => return comment::update(item),
         kind if request::KINDS.iter().any(|one| kind.ends_with(&format!(":{one}"))) => return request::send(item),
         "gitlab:release" => return release::send(item),
@@ -287,7 +288,7 @@ mod tests {
 
     use super::{Step, request, steps, url_in};
     use crate::model::approval::edit::Edit;
-    use crate::model::approval::kind::{Need, SERVICES, is_pipeline};
+    use crate::model::approval::kind::{Need, SERVICES, is_pipeline, merges_later};
     use crate::model::approval::{Content, Item};
 
     fn item(kind: &str) -> Item {
@@ -321,6 +322,7 @@ mod tests {
                 let api = ["gitlab:submit-review", "gitlab:merge", "gitlab:release"].contains(&name.as_str())
                     || kind.id == "edit-comment"
                     || request::KINDS.contains(&kind.id)
+                    || merges_later(&name)
                     || kind.id.starts_with("milestone")
                     || is_pipeline(&name);
                 if api || name == "schedule:launch" {

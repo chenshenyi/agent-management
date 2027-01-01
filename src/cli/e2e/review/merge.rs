@@ -35,22 +35,22 @@ echo '{"state":"merged","web_url":"https://gitlab.example.com/g/r/-/merge_reques
 
 const PULL: &str = "repos/{owner}/{repo}/pulls/7";
 
-fn answer(hub: &Hub, at: &str, value: &Value) {
+pub(super) fn answer(hub: &Hub, at: &str, value: &Value) {
     let name = at.replace(['/', '?', '&', '=', '%', '{', '}'], "_");
     fs::write(hub.file(&format!("get-{name}")), value.to_string()).unwrap();
 }
 
 /// 送出去的；讀過就清掉
-fn sent(hub: &Hub) -> Vec<String> {
+pub(super) fn sent(hub: &Hub) -> Vec<String> {
     let file = hub.file("sent");
     let text = fs::read_to_string(&file).unwrap_or_default();
     drop(fs::remove_file(file));
     text.lines().map(str::to_owned).collect()
 }
 
-const HEAD: &str = "0123456789012345678901234567890123456789";
+pub(super) const HEAD: &str = "0123456789012345678901234567890123456789";
 
-fn standing(hub: &Hub, draft: bool, head: &str) {
+pub(super) fn standing(hub: &Hub, draft: bool, head: &str) {
     let view = json!({ "state": "OPEN", "isDraft": draft, "headRefOid": head, "reviewRequests": [], "latestReviews": [],
         "statusCheckRollup": [] });
     fs::write(hub.file("view"), view.to_string()).unwrap();
@@ -61,7 +61,7 @@ fn pull(merged: bool, repository: &str) -> Value {
         "base": { "ref": "main", "repo": { "full_name": "o/r" } } })
 }
 
-fn propose(hub: &Hub, kind: &str, extra: &[&str]) -> String {
+pub(super) fn propose(hub: &Hub, kind: &str, extra: &[&str]) -> String {
     let card = hub.json(&[&["approval", "add", kind, "--target", "7", "--commit", HEAD], extra].concat());
     card["id"].as_str().unwrap().to_owned()
 }

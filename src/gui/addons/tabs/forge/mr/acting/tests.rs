@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use am_forge::MrState;
 use am_forge::address::Address;
 use am_forge::board::{Board, Current, Entry, feedback::Check};
+use am_forge::pull::auto::Waits;
 use am_forge::pull::merge::{Merging, Method, Ways};
 use am_plugin::{Query, Response, TabRow};
 
@@ -93,6 +94,7 @@ fn now() -> Merging {
         squash: false,
         delete: false,
         always_deletes: false,
+        waits: Waits::Offered,
     }
 }
 

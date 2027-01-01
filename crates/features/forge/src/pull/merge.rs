@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::auto::{Waits, waits};
 use crate::address::Address;
 use crate::api::{Site, encoded};
 use crate::board::text;
@@ -45,6 +46,8 @@ pub struct Merging {
     pub delete: bool,
     /// 網站自己會刪，取消不了
     pub always_deletes: bool,
+    /// 能不能等條件都符合再由網站合併
+    pub waits: Waits,
 }
 
 fn flag(value: &Value, key: &str) -> Option<bool> {
@@ -78,6 +81,7 @@ fn of_github(repository: &Value, pull: &Value) -> Option<Merging> {
         squash: !ways.merge && ways.squash,
         delete: deletes && !fork,
         always_deletes: deletes && !fork,
+        waits: waits(Forge::GitHub, repository, pull),
     })
 }
 
@@ -108,6 +112,7 @@ fn of_gitlab(project: &Value, request: &Value) -> Option<Merging> {
                 .or_else(|| flag(project, "remove_source_branch_after_merge"))
                 .unwrap_or_default(),
         always_deletes: false,
+        waits: waits(Forge::GitLab, project, request),
     })
 }
 

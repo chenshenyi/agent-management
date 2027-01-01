@@ -12,7 +12,7 @@ use crate::board::gitlab::{mergeable, username};
 use crate::board::{Entry, text};
 use crate::cache::along;
 use crate::pull::gitlab::{discussions, reviewers as asked};
-use crate::pull::{gitlab as pull, talk};
+use crate::pull::{auto, gitlab as pull, talk};
 use crate::runs::{Jobs, gitlab::jobs};
 use crate::{Forge, gitlab};
 use am_core::locale::tr;
@@ -87,6 +87,7 @@ fn read(request: &Value, parts: &Parts, address: &Address) -> Option<Detail> {
         reviewers: reviewers(request, &parts.asked, &parts.approvals),
         facts: if state.is_open() { mergeable(request).into_iter().collect() } else { Vec::new() },
         behind: state.is_open() && (status == "need_rebase" || number(request, "diverged_commits_count") > 0),
+        auto_merge: state.is_open() && auto::set_on_gitlab(request),
         checks: parts.jobs.jobs.clone(),
         closes: closes.collect(),
         talks: talk::gitlab(&parts.discussions, &url, &parts.account),

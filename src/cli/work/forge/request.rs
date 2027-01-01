@@ -14,6 +14,7 @@ use crate::actions::session::SESSION_ENV;
 use crate::cli::output::Output;
 use crate::cli::work::approval::body;
 use crate::model::approval::edit::Edit;
+use crate::model::approval::kind::MergeWay;
 use crate::model::panel::Command;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -81,6 +82,26 @@ pub enum Request {
     UpdateBranch {
         /// The MR (`12`, an address or a branch)
         which: String,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Propose letting the website merge an MR by itself once everything it requires has passed; refused when there is
+    /// nothing to wait for
+    AutoMerge {
+        /// The MR (`12`, an address or a branch)
+        which: String,
+        /// How to merge; the repo's usual merge commit when omitted
+        #[arg(long, value_enum)]
+        merge_method: Option<MergeWay>,
+        /// GitLab only: delete the branch on the website after merging (on GitHub the repo decides)
+        #[arg(long, conflicts_with = "keep_branch")]
+        delete_branch: bool,
+        /// GitLab only: keep the branch after merging
+        #[arg(long)]
+        keep_branch: bool,
+        /// Cancel it instead; the MR stays open
+        #[arg(long, conflicts_with_all = ["merge_method", "delete_branch", "keep_branch"])]
+        undo: bool,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -185,6 +206,7 @@ fn lines(one: &Detail) -> Vec<String> {
             .filter(|(_, names): &(_, Vec<String>)| !names.is_empty())
             .map(|(title, names)| format!("{title}: {}", names.join(tr(", ")))),
     );
+    lines.extend(one.waiting().map(str::to_owned));
     lines.extend(one.facts.iter().map(|fact| fact.text.clone()));
     lines.extend(one.lag().map(str::to_owned));
     lines.extend(one.checks.iter().map(|check| format!("  {}  {}  {}", check.state, check.name, check.url)));
@@ -258,6 +280,7 @@ pub fn run(context: &Context, output: Output, forge: Option<Forge>, action: Requ
         Request::Comment { which, dir, .. }
         | Request::Reply { which, dir, .. }
         | Request::Resolve { which, dir, .. }
+        | Request::AutoMerge { which, dir, .. }
         | Request::UpdateBranch { which, dir }
         | Request::Close { which, dir }
         | Request::Reopen { which, dir } => (Some(which.clone()), dir),
@@ -280,6 +303,11 @@ pub fn run(context: &Context, output: Output, forge: Option<Forge>, action: Requ
             Act::Resolve { thread: talk.thread.clone(), about: talk.about(), done: !undo }
         }
         Request::Edit(asked) => change(&one, *asked)?,
+        Request::AutoMerge { undo: true, .. } => Act::CancelAutoMerge,
+        Request::AutoMerge { merge_method: way, delete_branch, keep_branch, .. } => {
+            let delete = if delete_branch { Some(true) } else { keep_branch.then_some(false) };
+            Act::AutoMerge { commit: one.head.clone(), way, delete }
+        }
         Request::UpdateBranch { .. } => Act::Update { commit: one.head.clone() },
         Request::Close { .. } => Act::Close { comment: String::new() },
         Request::Reopen { .. } => Act::Reopen,

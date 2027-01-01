@@ -150,6 +150,8 @@ pub static SERVICES: [Service; 8] = [
                     kind("approve", msg("Approve PR"), &[Need::Target]),
                     kind("request-changes", msg("Request changes"), &[Need::Target, Need::Body]),
                     grave("merge", msg("Merge PR"), &[Need::Target, Need::Commit]),
+                    grave("auto-merge", msg("Merge PR when ready"), &[Need::Target, Need::Commit]),
+                    kind("auto-merge-off", msg("Cancel auto-merge"), &[Need::Target]),
                     kind("pr-edit", msg("Edit PR"), &[Need::Target, Need::Edit]),
                     kind("update-branch", msg("Update the branch"), &[Need::Target, Need::Commit]),
                     grave("pr-close", msg("Close PR"), &[Need::Target]),
@@ -198,6 +200,8 @@ pub static SERVICES: [Service; 8] = [
                     kind("unresolve", msg("Reopen conversation"), &[Need::Target, Need::Thread]),
                     kind("approve", msg("Approve MR"), &[Need::Target]),
                     grave("merge", msg("Merge MR"), &[Need::Target, Need::Commit]),
+                    grave("auto-merge", msg("Merge MR when ready"), &[Need::Target, Need::Commit]),
+                    kind("auto-merge-off", msg("Cancel auto-merge"), &[Need::Target]),
                     kind("mr-edit", msg("Edit MR"), &[Need::Target, Need::Edit]),
                     kind("update-branch", msg("Rebase the branch"), &[Need::Target, Need::Commit]),
                     grave("mr-close", msg("Close MR"), &[Need::Target]),
@@ -287,6 +291,16 @@ pub static SERVICES: [Service; 8] = [
 /// `github:pr` 這樣的全名
 pub fn find(name: &str) -> Option<(&'static Service, &'static Kind)> {
     place(name).map(|(service, _, kind)| (service, kind))
+}
+
+/// 會合併 MR 的：現在就合併，或條件都符合之後由網站合併
+pub fn merges(name: &str) -> bool {
+    name.ends_with(":merge") || merges_later(name)
+}
+
+/// 條件都符合之後由網站合併
+pub fn merges_later(name: &str) -> bool {
+    name.ends_with(":auto-merge")
 }
 
 /// 是不是動 pipeline 的（重跑、取消、啟動）：代號是 pipeline 或工作的，送法也不同
