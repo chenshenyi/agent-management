@@ -31,6 +31,7 @@ What you propose becomes a card on the Approvals tab in Agent Management. Once t
 - To have the website merge an MR by itself once its checks and reviews have passed, run `{CLI} mr auto-merge <number>`; it makes the card, and `--undo` proposes cancelling it
 - `gitlab:mr-comment`, `gitlab:approve`, `gitlab:mr-close`, `gitlab:issue-comment`, `gitlab:issue-close`: `--target <number>`; comments need content
 - To change a comment the user already posted, do not use a category: run `{CLI} review open <number>`, then `{CLI} review edit-comment <number> <comment id> --body-file -`; ids are in `{CLI} review show <number> --json`
+- On an issue, change it with `{CLI} issue edit-comment <number> <comment id> --body-file -`; ids are in `{CLI} issue view <number> --json`
 - To have a scheduled quick command also run while the window is closed, do not use a category: run `{CLI} quick launch <quick command id>`; it makes the card
 - `github:issue`, `gitlab:issue`: title and content; `github:release`, `gitlab:release`: `--target <tag> --title --body`
 - `jira:issue`: `--project <key> --type <type> --title --body`; `jira:comment`: `--target <issue key> --body`; `jira:transition`: `--target <issue key> --status <status>`

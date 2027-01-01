@@ -263,7 +263,7 @@ pub fn send(context: &Context, item: &Item) -> Outcome<String> {
         "github:merge" => return merge::github(item),
         "github:auto-merge" => return merge::later_on_github(item),
         "gitlab:merge" | "gitlab:auto-merge" => return merge::gitlab(item),
-        kind if kind.ends_with(":edit-comment") => return comment::update(item),
+        kind if comment::KINDS.iter().any(|one| kind.ends_with(&format!(":{one}"))) => return comment::update(item),
         kind if request::KINDS.iter().any(|one| kind.ends_with(&format!(":{one}"))) => return request::send(item),
         "gitlab:release" => return release::send(item),
         kind if kind.contains(":milestone") => return milestone::send(item),
@@ -327,7 +327,7 @@ mod tests {
                 let name = format!("{}:{}", service.id, kind.id);
                 // 這些不是幾個命令：直接打 API 或放排程
                 let api = ["gitlab:submit-review", "gitlab:merge", "gitlab:release"].contains(&name.as_str())
-                    || kind.id == "edit-comment"
+                    || super::comment::KINDS.contains(&kind.id)
                     || request::KINDS.contains(&kind.id)
                     || merges_later(&name)
                     || kind.id.starts_with("milestone")

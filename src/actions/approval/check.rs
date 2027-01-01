@@ -142,6 +142,9 @@ pub fn check_need(directory: &Path, name: &str, need: Need, content: &mut Conten
             Some(_) => given(&content.body, tr("Content is required (--body or --body-file)")),
         },
         Need::Comment if !content.comment.is_empty() && !content.before.is_empty() => Ok(()),
+        Need::Comment if name.ends_with(":issue-comment-edit") => {
+            refused(tr("Use `issue edit-comment` to propose a change to one of your comments"))
+        }
         Need::Comment => refused(tr("Use `review edit-comment` to propose a change to one of your comments")),
         Need::Edit => edit(name, content.edit.get_or_insert_default()),
         Need::Thread if !content.comment.is_empty() => Ok(()),

@@ -257,17 +257,56 @@ fn gitlab_issues_and_milestones_are_read() {
     site.answer("get-projects__id_issues_4", &one);
     let notes = json!([
         { "author": { "username": "a" }, "body": "added ~bug", "system": true },
-        { "author": { "username": "b" }, "body": "why?", "system": false, "created_at": "d" },
+        { "id": 12, "author": { "username": "b" }, "body": "why?", "system": false, "created_at": "d" },
     ]);
     site.answer("get-projects__id_issues_4_notes_sort_asc_order_by_created_at_per_page_100", &notes);
     let detail = site.json(&["issue", "view", "4"]);
     assert_eq!(
         (&detail["body"], &detail["comments"]),
-        (&json!("d"), &json!([{ "author": "b", "body": "why?", "at": "d" }]))
+        (&json!("d"), &json!([{ "id": "issue-note:12", "author": "b", "body": "why?", "at": "d", "mine": false }])),
+        "without knowing who is signed in nothing is one's own"
     );
+    site.answer("get-user", &json!({ "username": "b" }));
+    assert_eq!(site.json(&["issue", "view", "4"])["comments"][0]["mine"], true);
+    // 一行 `/merge` 之類的會被 GitLab 當成指令
+    let command = site.refused(&["issue", "edit-comment", "4", "issue-note:12", "--body", "ok\n/close"]);
+    assert!(command.contains("as a command"), "{command}");
+    site.answer("get-projects__id_issues_4_notes_12", &json!({ "body": "why?" }));
+    let changed = site.approved(&["issue", "edit-comment", "4", "issue-note:12", "--body", "because"]);
+    assert!(changed[0].starts_with("api --method=PUT projects/:id/issues/4/notes/12 "), "{changed:?}");
+    assert!(changed[0].ends_with(r#"<{"body":"because"}>"#), "{changed:?}");
     let items = json!([{ "iid": 4, "title": "t", "state": "closed", "web_url": "u" }]);
     site.answer("get-projects__id_milestones_90_issues_per_page_100", &items);
     site.answer("get-projects__id_milestones_90_merge_requests_per_page_100", &json!([]));
     let under = site.json(&["milestone", "view", "90"]);
     assert_eq!((&under[0]["number"], &under[0]["open"]), (&json!(4), &json!(false)));
+}
+
+/// 只改自己的；等核可時在網站上又改過的不蓋掉
+#[test]
+fn an_own_comment_on_a_github_issue_is_changed_only_after_approval() {
+    let site = Site::new("git@github.com:o/r.git");
+    let note = |number: u64, mine: bool, body: &str| {
+        json!({ "id": "IC_x", "url": format!("https://github.com/o/r/issues/4#issuecomment-{number}"),
+            "viewerDidAuthor": mine, "body": body, "author": { "login": "lin" } })
+    };
+    let notes = json!([note(5, false, "Why?"), note(6, true, "Becuase")]);
+    site.answer("view", &json!({ "number": 4, "title": "t", "body": "b", "state": "OPEN", "comments": notes }));
+    assert_eq!(site.json(&["issue", "view", "4"])["comments"][1]["id"], "talk:6");
+    let edit = |id: &'static str, body: &'static str| ["issue", "edit-comment", "4", id, "--body", body];
+    assert!(site.refused(&edit("talk:5", "No")).contains("Only your own"));
+    assert!(site.refused(&edit("talk:6", "Becuase ")).contains("Nothing changed"));
+    assert!(site.refused(&edit("talk:9", "x")).contains("No comment “talk:9” on this issue"));
+    assert!(site.refused(&edit("talk:6", "")).contains("Content is required"));
+    let card = site.json(&edit("talk:6", "Because"))["id"].as_str().unwrap().to_owned();
+    assert!(site.refused(&edit("talk:6", "again")).contains("already waiting"));
+    let at = "get-repos__owner___repo__issues_comments_6";
+    site.answer(at, &json!({ "body": "Changed elsewhere" }));
+    assert!(site.refused(&["approval", "approve", &card]).contains("changed on the website"));
+    assert_eq!(site.sent(), Vec::<String>::new());
+    site.answer(at, &json!({ "body": "Becuase" }));
+    site.json(&["approval", "approve", &card]);
+    let sent = site.sent();
+    assert!(sent[0].starts_with("api --method=PATCH repos/{owner}/{repo}/issues/comments/6 "), "{sent:?}");
+    assert!(sent[0].ends_with(r#"<{"body":"Because"}>"#), "{sent:?}");
 }

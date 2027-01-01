@@ -7,6 +7,9 @@ use am_core::problem::{Outcome, Problem};
 use am_forge::api::Site;
 use am_forge::pull::notes;
 
+/// MR 上的與 issue 上的；在網站上哪裡由留言的代號決定
+pub const KINDS: [&str; 2] = ["edit-comment", "issue-comment-edit"];
+
 /// 換行的寫法與行尾的空白兩家網站各自會改，不算不一樣
 pub fn same(one: &str, other: &str) -> bool {
     let plain = |text: &str| text.trim().lines().map(|line| line.trim_end().to_owned()).collect::<Vec<_>>();

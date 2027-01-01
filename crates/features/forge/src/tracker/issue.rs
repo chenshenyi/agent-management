@@ -1,6 +1,7 @@
 //! issue 的清單，與一個 issue 的內文與留言。
 
 use std::path::Path;
+use std::thread;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -10,6 +11,8 @@ use crate::Forge;
 use crate::api::Site;
 use crate::board::github::query;
 use crate::board::{served, signed_in, text};
+use crate::cache::along;
+use crate::pull::notes;
 
 /// 一種清單最多幾筆
 const LIMIT: usize = 50;
@@ -50,10 +53,14 @@ impl Ticket {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Note {
+    /// 改它時用的代號（[`notes::place`]）；看不出來的是空的，不能改
+    pub id: String,
     pub author: String,
     pub body: String,
     /// 什麼時候寫的（RFC 3339）
     pub at: String,
+    /// 登入的人寫的，可以改
+    pub mine: bool,
 }
 
 /// 一個 issue 打開來看的內容
@@ -154,8 +161,31 @@ pub(crate) fn recent(directory: &Path, forge: Forge) -> Result<Vec<Ticket>, Stri
     ask(directory, forge, |site| some(directory, site, forge, true, false))
 }
 
+/// GitHub 給的 `id` 不是改它時要的號碼，號碼在網址的最後面
+fn commented(value: &Value) -> Note {
+    let url = text(value, "url");
+    let number = url.rsplit_once("#issuecomment-").and_then(|(_, number)| number.parse::<u64>().ok());
+    Note {
+        id: number.map_or_default(|number| format!("{}:{number}", notes::TALK)),
+        mine: value.get("viewerDidAuthor").and_then(Value::as_bool).unwrap_or_default(),
+        ..said(value, &GITHUB)
+    }
+}
+
+/// `account` 是登入的帳號；問不到是空的，這時都當成別人的
+fn noted(value: &Value, account: &str) -> Note {
+    let found = said(value, &GITLAB);
+    Note {
+        id: value.get("id").map_or_default(|number| notes::id(notes::ISSUE, number)),
+        mine: !account.is_empty() && found.author == account,
+        ..found
+    }
+}
+
 fn said(value: &Value, keys: &Keys) -> Note {
     Note {
+        id: String::new(),
+        mine: false,
         author: value.get("author").map_or_default(|one| text(one, keys.person)),
         body: text(value, "body"),
         at: text(value, keys.created),
@@ -175,16 +205,22 @@ pub fn detail(directory: &Path, forge: Forge, which: u64) -> Result<Detail, Stri
             let found = query(directory, &["issue", "view", "--json", &wanted, "--", &which.to_string()])?;
             let value: Value = serde_json::from_str(&found).map_err(|_error| puzzled())?;
             let comments = value.get("comments").map_or_else(|| Ok(&[][..]), array)?;
-            let comments = comments.iter().map(|one| said(one, &GITHUB)).collect();
+            let comments = comments.iter().map(commented).collect();
             Ok(Detail { ticket: ticket(&value, &GITHUB), body: text(&value, "body"), comments })
         }
         Forge::GitLab => {
             let site = Site::here(directory, forge);
-            let value = site.get(&format!("issues/{which}"))?;
-            let notes = site.get(&format!("issues/{which}/notes?sort=asc&order_by=created_at&per_page={NOTES}"))?;
+            let asked = format!("issues/{which}/notes?sort=asc&order_by=created_at&per_page={NOTES}");
+            let (account, value, notes) = thread::scope(|scope| {
+                let account = scope.spawn(along(|| site.account()));
+                let value = site.get(&format!("issues/{which}"));
+                let notes = site.get(&asked);
+                (account.join().ok().and_then(Result::ok).unwrap_or_default(), value, notes)
+            });
+            let (value, notes) = (value?, notes?);
             // `system` 是網站自己記的事（改了標籤、指派了誰），不是留言
             let written = array(&notes)?.iter().filter(|one| one.get("system").and_then(Value::as_bool) != Some(true));
-            let comments = written.map(|one| said(one, &GITLAB)).collect();
+            let comments = written.map(|one| noted(one, &account)).collect();
             Ok(Detail { ticket: ticket(&value, &GITLAB), body: text(&value, "description"), comments })
         }
     };

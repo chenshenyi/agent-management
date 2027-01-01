@@ -17,13 +17,15 @@ use crate::model::approval::edit::Edit;
 use am_core::locale::{tr, tr_in};
 use am_core::trf;
 use am_forge::Forge;
-use am_forge::tracker::issue::Detail;
+use am_forge::tracker::issue::{Detail, Note};
 use am_plugin::{Action, Field, Method, Plugin, Prompt, Query, Response, TabRow};
 
 /// 這個功能的代號；不在側欄的任何分頁裡
 pub const PAGE: &str = "issue-page";
 
 const BODY: &str = "description";
+/// 留言那一列的代號開頭，後面是網站上的代號
+const NOTE: &str = "note:";
 const COMPOSER: &str = "composer";
 const RENAME: &str = "rename";
 const RENAMED: &str = "renamed";
@@ -34,7 +36,7 @@ const DROP: &str = "revise-cancel";
 /// 哪個 repo、哪一家的幾號
 type Which = (PathBuf, Forge, u64);
 
-/// 正在改的說明
+/// 正在改的說明或自己的一則留言
 #[derive(Debug)]
 struct Draft {
     /// 開始改時網站上的
@@ -42,11 +44,20 @@ struct Draft {
     text: String,
 }
 
+/// 送出去的是頁上哪一份
+enum Written {
+    Comment(String),
+    /// 改到一半的那一列
+    Draft(String),
+    Form,
+}
+
 /// 一個 issue 在這一頁上打到一半的東西：看別的再回來還在
 #[derive(Debug, Default)]
 struct Sheet {
     comment: String,
-    description: Option<Draft>,
+    /// 改到一半的，照那一列的代號
+    drafts: HashMap<String, Draft>,
     picking: Option<Picking>,
     /// 送成幾次了：寫在留言框的代號裡，換了代號框就清空
     sent: u32,
@@ -66,8 +77,22 @@ fn comment_field(which: &Which, sent: u32) -> String {
     format!("comment:{}/{sent}", which.2)
 }
 
-fn description_field(which: &Which) -> String {
-    format!("{BODY}:{}", which.2)
+/// `row` 是改的那一列
+fn draft_field(which: &Which, row: &str) -> String {
+    format!("{row}:{}", which.2)
+}
+
+/// 網站上現在的內容；不是自己的留言不能改
+fn written(one: &Detail, row: &str) -> Option<String> {
+    if row == BODY {
+        return Some(one.body.clone());
+    }
+    own(one, row).map(|note| note.body.clone())
+}
+
+fn own<'detail>(one: &'detail Detail, row: &str) -> Option<&'detail Note> {
+    let id = row.strip_prefix(NOTE).filter(|id| !id.is_empty())?;
+    one.comments.iter().find(|note| note.mine && note.id == id)
 }
 
 /// 標題下面的一行
@@ -79,15 +104,25 @@ fn headline(one: &Detail) -> String {
 }
 
 fn talk(which: &Which, sheet: &Sheet, one: &Detail) -> Vec<TabRow> {
-    let shown = || cards::description(BODY, &one.ticket.author, &one.body, Some(Action::new(REVISE, tr("Edit"))));
-    let editing = |draft: &Draft| {
-        let buttons = vec![Action::new(REVISED, tr("Save changes…")).checked(true), Action::new(DROP, tr("Cancel"))];
-        cards::writing(BODY, (&description_field(which), tr("Description"), &draft.text), buttons)
+    let change = || Action::new(REVISE, tr("Edit"));
+    // 正在改的那一列換成輸入框
+    let or_draft = |shown: TabRow, hint: &str| match sheet.drafts.get(&shown.id) {
+        Some(draft) => {
+            let save = Action::new(REVISED, tr("Save changes…")).checked(true);
+            let field = draft_field(which, &shown.id);
+            cards::writing(&shown.id, (&field, hint, &draft.text), vec![save, Action::new(DROP, tr("Cancel"))])
+        }
+        None => shown,
     };
-    let mut all = vec![sheet.description.as_ref().map_or_else(shown, editing)];
+    let description = cards::description(BODY, &one.ticket.author, &one.body, Some(change()));
+    let mut all = vec![or_draft(description, tr("Description"))];
     all.push(heading(tr("Comments"), one.comments.len()));
-    let notes = one.comments.iter().enumerate();
-    all.extend(notes.map(|(at, note)| cards::note(format!("note:{at}"), &note.author, &note.at, &note.body)));
+    all.extend(one.comments.iter().enumerate().map(|(at, note)| {
+        let id = if note.id.is_empty() { at.to_string() } else { note.id.clone() };
+        let shown = cards::note(format!("{NOTE}{id}"), &note.author, &note.at, &note.body);
+        let aside = if own(one, &shown.id).is_some() { vec![change()] } else { Vec::new() };
+        or_draft(TabRow { aside, ..shown }, tr("Your comment (markdown)"))
+    }));
     let state = if one.ticket.open {
         Action::new("close", tr("Close issue…"))
     } else {
@@ -106,15 +141,29 @@ fn facts(one: &Detail) -> Vec<TabRow> {
     all.into_iter().flat_map(|(title, names)| [vec![section(title, edit_action())], listed(names)].concat()).collect()
 }
 
-/// 改說明：要送什麼與確認框
-fn described(one: &Detail, draft: &Draft) -> Option<Asked> {
-    let ticket = &one.ticket;
-    (draft.text != draft.before).then(|| {
+/// 改說明或留言：要送什麼與確認框
+fn revised(one: &Detail, row: &str, draft: &Draft) -> Result<Asked, String> {
+    let (number, reference) = (one.ticket.number, &one.ticket.reference);
+    let (body, before) = (draft.text.clone(), draft.before.clone());
+    if body == before {
+        return Err(unchanged());
+    }
+    let (change, title) = if let Some(note) = row.strip_prefix(NOTE) {
+        // 說明可以清空，留言要有字
+        if body.trim().is_empty() {
+            return Err(tr("Write the comment first").to_owned());
+        }
+        let note = note.to_owned();
+        (Change::Revise { number, note, before, body }, trf!("Save the changed comment on {reference}?", reference))
+    } else {
         let edit = Edit { describe: true, ..Edit::default() };
-        let (body, before) = (draft.text.clone(), draft.before.clone());
-        let title = trf!("Save the new description of {reference}?", reference = ticket.reference);
-        (Change::Edit { number: ticket.number, edit, body, before }, (title, draft.text.clone(), tr("Save changes")))
-    })
+        (Change::Edit { number, edit, body, before }, trf!("Save the new description of {reference}?", reference))
+    };
+    Ok((change, (title, draft.text.clone(), tr("Save changes"))))
+}
+
+fn unchanged() -> String {
+    tr("Nothing has been changed yet").to_owned()
 }
 
 impl Page {
@@ -130,10 +179,16 @@ impl Page {
         if let Some(problem) = problem {
             return problem;
         }
-        let (number, edit, body) = match &change {
-            Change::Comment { number, body } | Change::Close { number, comment: body } => (*number, None, body),
-            Change::Edit { number, edit, body, .. } => (*number, Some(edit), body),
-            Change::Reopen { .. }
+        let (number, done) = match change {
+            Change::Comment { number, body } | Change::Close { number, comment: body } => {
+                (number, Written::Comment(body))
+            }
+            Change::Revise { number, note, .. } => (number, Written::Draft(format!("{NOTE}{note}"))),
+            Change::Edit { number, edit, .. } if edit.describe => (number, Written::Draft(BODY.to_owned())),
+            Change::Edit { number, edit, .. } if edit.title.is_none() => (number, Written::Form),
+            // 改名不會收起勾到一半的表單
+            Change::Edit { .. }
+            | Change::Reopen { .. }
             | Change::Open { .. }
             | Change::NewMilestone { .. }
             | Change::CloseMilestone { .. }
@@ -144,15 +199,14 @@ impl Page {
         };
         let sheets = self.sheets.iter_mut().filter(|((top, _, which), _)| *top == directory && *which == number);
         for (_, sheet) in sheets {
-            match edit {
-                None if sheet.comment.trim() == body => {
+            match &done {
+                Written::Comment(body) if sheet.comment.trim() == body => {
                     sheet.comment.clear();
                     sheet.sent = sheet.sent.wrapping_add(1);
                 }
-                Some(edit) if edit.describe => sheet.description = None,
-                // 改名不會收起勾到一半的表單
-                Some(edit) if edit.title.is_none() => sheet.picking = None,
-                None | Some(_) => {}
+                Written::Comment(_) => {}
+                Written::Draft(row) => drop(sheet.drafts.remove(row)),
+                Written::Form => sheet.picking = None,
             }
         }
         String::new()
@@ -161,20 +215,17 @@ impl Page {
     fn set(which: &Which, sheet: &mut Sheet, field: &str, text: String) {
         if field == comment_field(which, sheet.sent) {
             sheet.comment = text;
-        } else if field == description_field(which) {
-            if let Some(draft) = &mut sheet.description {
-                draft.text = text;
-            }
+        } else if let Some((_, draft)) = sheet.drafts.iter_mut().find(|(row, _)| field == draft_field(which, row)) {
+            draft.text = text;
         } else if let Some(picking) = sheet.picking.as_mut().filter(|_| field == FILTER) {
             picking.filter = text;
         }
     }
 
     /// 要送的先寫進確認框；回傳要問的，或不能送的原因
-    fn asked(sheet: &Sheet, one: &Detail, action: &str, input: &str) -> Result<Asked, String> {
-        let unchanged = || tr("Nothing has been changed yet").to_owned();
+    fn asked(sheet: &Sheet, one: &Detail, (action, item): (&str, &str), input: &str) -> Result<Asked, String> {
         match action {
-            REVISED => sheet.description.as_ref().and_then(|draft| described(one, draft)).ok_or_else(unchanged),
+            REVISED => revised(one, item, sheet.drafts.get(item).ok_or_else(unchanged)?),
             RENAMED => {
                 let title = Some(input.trim()).filter(|title| !title.is_empty() && *title != one.ticket.title);
                 let title = title.ok_or_else(unchanged)?.to_owned();
@@ -223,8 +274,11 @@ impl Page {
             "hand" => self.sender.hand_over(&self.context, top, one.ticket.url, query.session.clone()),
             "edit" => sheet.picking = Some(Picking::new(Picked::of_issue(&one.ticket))),
             "cancel" => sheet.picking = None,
-            REVISE => sheet.description = Some(Draft { before: one.body.clone(), text: one.body }),
-            DROP => sheet.description = None,
+            REVISE => {
+                let draft = written(&one, item).map(|now| Draft { before: now.clone(), text: now });
+                sheet.drafts.extend(draft.map(|draft| (item.to_owned(), draft)));
+            }
+            DROP => drop(sheet.drafts.remove(item)),
             RENAME => {
                 response.prompt = Some(Prompt {
                     title: trf!("New title for {reference}", reference = one.ticket.reference),
@@ -234,7 +288,7 @@ impl Page {
                 });
             }
             "comment" | "close" | "reopen" | "save" | REVISED | RENAMED => {
-                match Self::asked(sheet, &one, action, text) {
+                match Self::asked(sheet, &one, (action, item), text) {
                     Ok((change, texts)) => response.confirm = Some(self.sender.ask((top, *forge), change, texts)),
                     Err(said) => response.message = said,
                 }

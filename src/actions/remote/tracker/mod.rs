@@ -15,12 +15,20 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_forge::Forge;
 use am_forge::address::Address;
+use am_forge::tracker::issue;
 
 /// 要在網站上做的一件事
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
     Comment {
         number: u64,
+        body: String,
+    },
+    /// 改自己的一則留言：`note` 是它的代號，`before` 是打開時的樣子
+    Revise {
+        number: u64,
+        note: String,
+        before: String,
         body: String,
     },
     /// `comment` 是關閉時一起留的話，可以是空的
@@ -102,6 +110,9 @@ impl Change {
         let target = |number: u64| Content { target: number.to_string(), ..Content::default() };
         let (kind, content) = match self {
             Self::Comment { number, body } => ("issue-comment", Content { body, ..target(number) }),
+            Self::Revise { number, note, before, body } => {
+                ("issue-comment-edit", Content { comment: note, before, body, ..target(number) })
+            }
             Self::Close { number, comment } => ("issue-close", Content { body: comment, ..target(number) }),
             Self::Reopen { number } => ("issue-reopen", target(number)),
             Self::Edit { number, edit, body, before } => {
@@ -150,6 +161,40 @@ pub fn propose(
     approval::add(context, directory, &category, wording, session)
 }
 
+/// 改自己在 issue 的一則留言：新的內容放進核可。`id` 是 [`issue::Note::id`]，要連網看它現在的內容
+pub fn amend(
+    context: &Context,
+    (directory, forge): (&Path, Forge),
+    (number, id): (u64, &str),
+    body: String,
+    session: Option<&str>,
+) -> Outcome<Item> {
+    let found = issue::detail(directory, forge, number).map_err(Problem::Refused)?;
+    let refused = |reason: &str| Err(Problem::Refused(reason.to_owned()));
+    let Some(note) = found.comments.into_iter().find(|one| !one.id.is_empty() && one.id == id) else {
+        return refused(&trf!("No comment “{comment}” on this issue", comment = id));
+    };
+    if !note.mine {
+        return refused(tr("Only your own comments can be edited"));
+    }
+    if note.body.trim() == body.trim() {
+        return refused(tr("Nothing changed"));
+    }
+    let change = Change::Revise { number, note: note.id, before: note.body, body };
+    let (category, wording) = change.card(forge);
+    let waiting = |one: &Item| {
+        one.kind == category
+            && !one.state.handled()
+            && one.directory == directory
+            && one.content.target == wording.target
+            && one.content.comment == wording.comment
+    };
+    if context.approvals.load()?.items.iter().any(waiting) {
+        return refused(tr("A change to this comment is already waiting in Approvals"));
+    }
+    approval::add(context, directory, &category, wording, session)
+}
+
 /// 把 issue 交給 agent：內容跟拖進對話的引用一樣。`to` 是要給哪個 session，沒給就新開一個。要連網
 pub fn hand_over(context: &Context, directory: &Path, url: &str, to: Option<&str>) -> Outcome<String> {
     let gone = || Problem::Refused(trf!("{reference} is no longer there", reference = url));
@@ -175,6 +220,7 @@ mod tests {
     fn every_change_is_a_category_of_both_sites() {
         let changes = [
             Change::Comment { number: 1, body: "b".into() },
+            Change::Revise { number: 1, note: "talk:1".into(), before: "a".into(), body: "b".into() },
             Change::Close { number: 1, comment: String::new() },
             Change::Reopen { number: 1 },
             Change::Edit { number: 1, edit: Edit::default(), body: String::new(), before: String::new() },

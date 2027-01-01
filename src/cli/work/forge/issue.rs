@@ -59,6 +59,20 @@ pub enum Issue {
         #[command(flatten)]
         place: Place,
     },
+    /// Propose a change to one of your comments on an issue; it is changed only after the user approves it in Approvals
+    EditComment {
+        number: u64,
+        /// Which comment; `issue view --json` lists their ids
+        comment: String,
+        /// The new contents (markdown)
+        #[arg(long, default_value = "")]
+        body: String,
+        /// Read the contents from a file; `-` is stdin
+        #[arg(long, conflicts_with = "body")]
+        body_file: Option<PathBuf>,
+        #[command(flatten)]
+        place: Place,
+    },
     /// Propose closing an issue; it is closed only after the user approves it in Approvals
     Close {
         number: u64,
@@ -154,7 +168,12 @@ impl Issue {
     pub const fn proposes(&self) -> bool {
         matches!(
             self,
-            Self::Comment { .. } | Self::Close { .. } | Self::Reopen { .. } | Self::Create { .. } | Self::Edit { .. }
+            Self::Comment { .. }
+                | Self::EditComment { .. }
+                | Self::Close { .. }
+                | Self::Reopen { .. }
+                | Self::Create { .. }
+                | Self::Edit { .. }
         )
     }
 }
@@ -241,6 +260,14 @@ pub fn run(context: &Context, output: Output, action: Issue) -> Outcome {
         Issue::Comment { number, body: given, body_file, place } => {
             let body = body(&given, body_file.as_deref())?;
             propose(context, output, place, Change::Comment { number, body })
+        }
+        Issue::EditComment { number, comment, body: given, body_file, place } => {
+            let body = body(&given, body_file.as_deref())?;
+            let (top, forge) = place.open(context)?;
+            let session = env::var(SESSION_ENV).ok();
+            let item = tracker::amend(context, (&top, forge), (number, &comment), body, session.as_deref())?;
+            proposed(output, &item);
+            Ok(())
         }
         Issue::Close { number, body: comment, place } => {
             propose(context, output, place, Change::Close { number, comment })

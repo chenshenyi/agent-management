@@ -164,6 +164,7 @@ pub static SERVICES: [Service; 8] = [
                 &[
                     kind("issue", msg("Open issue"), &[Need::Title, Need::Body]),
                     kind("issue-comment", msg("Issue comment"), &[Need::Target, Need::Body]),
+                    kind("issue-comment-edit", msg("Edit issue comment"), &[Need::Target, Need::Comment, Need::Body]),
                     kind("issue-edit", msg("Edit issue"), &[Need::Target, Need::Edit]),
                     kind("issue-close", msg("Close issue"), &[Need::Target]),
                     kind("issue-reopen", msg("Reopen issue"), &[Need::Target]),
@@ -214,6 +215,7 @@ pub static SERVICES: [Service; 8] = [
                 &[
                     kind("issue", msg("Open issue"), &[Need::Title, Need::Body]),
                     kind("issue-comment", msg("Issue comment"), &[Need::Target, Need::Body]),
+                    kind("issue-comment-edit", msg("Edit issue comment"), &[Need::Target, Need::Comment, Need::Body]),
                     kind("issue-edit", msg("Edit issue"), &[Need::Target, Need::Edit]),
                     kind("issue-close", msg("Close issue"), &[Need::Target]),
                     kind("issue-reopen", msg("Reopen issue"), &[Need::Target]),

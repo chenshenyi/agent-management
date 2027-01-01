@@ -11,6 +11,8 @@ pub const LINE: &str = "line";
 pub const TALK: &str = "talk";
 pub const SUMMARY: &str = "review";
 pub const NOTE: &str = "note";
+/// GitLab 的 issue 留言：跟 MR 的放在不同的地方，代號也各自算
+pub const ISSUE: &str = "issue-note";
 
 /// `line:12` 之類的代號
 #[must_use]
@@ -18,9 +20,9 @@ pub fn id(kind: &str, number: &Value) -> String {
     number.as_u64().map_or_default(|number| format!("{kind}:{number}"))
 }
 
-/// 用什麼方法、在哪裡改；看不懂的代號是 `None`
+/// 用什麼方法、在哪裡改；`target` 是 MR 或 issue 的號碼，看不懂的代號是 `None`
 #[must_use]
-pub fn place(forge: Forge, request: &str, id: &str) -> Option<(&'static str, String)> {
+pub fn place(forge: Forge, target: &str, id: &str) -> Option<(&'static str, String)> {
     let (kind, number) = id.split_once(':')?;
     if number.is_empty() || !number.chars().all(|one| one.is_ascii_digit()) {
         return None;
@@ -28,8 +30,9 @@ pub fn place(forge: Forge, request: &str, id: &str) -> Option<(&'static str, Str
     Some(match (forge, kind) {
         (Forge::GitHub, LINE) => ("PATCH", format!("pulls/comments/{number}")),
         (Forge::GitHub, TALK) => ("PATCH", format!("issues/comments/{number}")),
-        (Forge::GitHub, SUMMARY) => ("PUT", format!("pulls/{request}/reviews/{number}")),
-        (Forge::GitLab, NOTE) => ("PUT", format!("merge_requests/{request}/notes/{number}")),
+        (Forge::GitHub, SUMMARY) => ("PUT", format!("pulls/{target}/reviews/{number}")),
+        (Forge::GitLab, NOTE) => ("PUT", format!("merge_requests/{target}/notes/{number}")),
+        (Forge::GitLab, ISSUE) => ("PUT", format!("issues/{target}/notes/{number}")),
         _ => return None,
     })
 }
@@ -64,7 +67,8 @@ mod tests {
         assert_eq!(at(Forge::GitHub, "talk:5").as_deref(), Some("issues/comments/5"));
         assert_eq!(place(Forge::GitHub, "7", "review:5"), Some(("PUT", "pulls/7/reviews/5".to_owned())));
         assert_eq!(at(Forge::GitLab, "note:5").as_deref(), Some("merge_requests/7/notes/5"));
-        for id in ["note:5", "line:", "line:5/../6", "5"] {
+        assert_eq!(at(Forge::GitLab, "issue-note:5").as_deref(), Some("issues/7/notes/5"));
+        for id in ["note:5", "issue-note:5", "line:", "line:5/../6", "5"] {
             assert_eq!(at(Forge::GitHub, id), None, "{id}");
         }
     }

@@ -30,7 +30,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | MR 分頁的「開 MR（AI 寫，你核可）」（放進核可，不送出） | `mr draft [--dir]` | `{id, kind, branch, base, title, body}` |
 | 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]`、`mr latest [--dir]` | `{branch, mr: {number, state, url}｜null}` |
 | 右側欄「Issue」分頁：清單（指派給你的在前）、只看指派給我、已關閉、篩選框。主機名稱看不出是哪一家時（自架）在分頁上選，命令用 `--site` | `issue list [--state open｜closed] [--mine] [--search <文字>] [--dir] [--site github｜gitlab]` | `[{reference, number, title, url, open, note, labels, assignees, milestone, author, updated, mine}]` |
-| 點一個 issue 在中間欄打開它的頁 | `issue view <號碼> [--dir] [--site …]`；在視窗打開是 `ui issue <號碼> [--dir]` | 清單的一筆再加 `body`、`comments: [{author, body, at}]` |
+| 點一個 issue 在中間欄打開它的頁 | `issue view <號碼> [--dir] [--site …]`；在視窗打開是 `ui issue <號碼> [--dir]` | 清單的一筆再加 `body`、`comments: [{id, author, body, at, mine}]` |
+| issue 頁上改自己的一則留言（那一則的「編輯」）。視窗看過確認框就送出；命令只放進核可 | `issue edit-comment <號碼> <留言> --body <文字>｜--body-file <檔案｜-> [--dir] [--site …]`；留言的代號是 `issue view --json` 的 `comments[].id` | `{id, kind}` |
 | 分頁的留言、關閉（寫了字會一起留下）、重新開啟、開新的 issue。視窗看過確認框就送出；命令只放進核可，**使用者核可才會送出** | `issue comment <號碼> --body｜--body-file`、`issue close <號碼> [--body]`、`issue reopen <號碼>`、`issue create --title --body｜--body-file [--label <標籤>]… [--milestone <名稱>]`（都收 `[--dir] [--site …]`） | `{id, kind}` |
 | 改一個 issue：頁上改標題與內文，鉛筆（或右鍵選單）改標籤、指派與里程碑，只送改到的那幾項。視窗看過確認框就送出；命令只放進核可 | `issue edit <號碼> [--title] [--body｜--body-file] [--add-label <標籤>]… [--remove-label <標籤>]… [--add-assignee <帳號>]… [--remove-assignee <帳號>]… [--milestone <名稱>｜--no-milestone] [--dir] [--site …]` | `{id, kind}` |
 | 那裡列出的選項：網站上有的標籤、可以指派的人、開啟中的里程碑 | `issue choices [--dir] [--site …]` | `{labels, people, milestones}`（都是名稱） |
