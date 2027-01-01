@@ -435,6 +435,7 @@ pub struct Open {
     pub line: u32,
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "四個各自獨立的旗標，任何組合都成立，不是一個狀態")]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Action {
     pub id: String,
@@ -454,6 +455,10 @@ pub struct Action {
     /// 列尾的按鈕畫成寫著 `title` 的開關（`checked` 是開著）。只有內建的分頁用，外部 plugin 給的不讀
     #[serde(skip)]
     pub switch: bool,
+    /// 篩選收在標籤旁的漏斗選單裡（`section` 是分組標題）；選單的清除鈕送 `filter:clear`。
+    /// 只有內建的分頁用，外部 plugin 給的不讀
+    #[serde(skip)]
+    pub tucked: bool,
 }
 
 impl Action {

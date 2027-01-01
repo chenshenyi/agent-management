@@ -5,6 +5,7 @@ import { Theme } from "../../theme.slint";
 import { IconButton, MoreButton, ToggleChip } from "../../controls/button.slint";
 import { Caption, TextField } from "../../controls/field.slint";
 import { FilterTags } from "../../controls/filter/tags.slint";
+import { FilterMenu } from "../../controls/filter/menu.slint";
 import { CommandButtons, StatusActions } from "actions.slint";
 import { FieldLine, Icons } from "field.slint";
 
@@ -86,6 +87,16 @@ export component PaneHeader inherits VerticalLayout {
             horizontal-stretch: 1;
             options: group.options;
             toggled(key) => { Inspector.external-act(root.pane.id, "", key); }
+        }
+        if group.menu.length > 0: FilterMenu {
+            options: group.menu;
+            count: group.picked;
+            label: @tr("More filters");
+            // 按鈕靠側欄右緣，選單往左開
+            menu-x: self.width - self.menu-width;
+            y: (parent.height - self.height) / 2;
+            toggled(key) => { Inspector.external-act(root.pane.id, "", key); }
+            cleared => { Inspector.external-act(root.pane.id, "", "filter:clear"); }
         }
         if index == 0 && root.more-filtered: MoreButton {
             choices: root.pane.more;

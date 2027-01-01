@@ -73,6 +73,9 @@ export struct ExternalSegment {
 // 一組篩選，畫成一行標籤
 export struct FilterGroup {
     options: [FilterOption],
+    // 收在這一行右邊漏斗按鈕裡的，與勾了幾項
+    menu: [FilterOption],
+    picked: int,
 }
 
 // 並排的小輸入框裡的一個

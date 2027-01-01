@@ -1,5 +1,6 @@
 //! 內建的待辦分頁：用 [`Plugin`] 介面交出列、篩選與按鈕，畫面由通用的分頁畫；動作呼叫 `actions::todo`（命令列同一組）。
 
+mod filter;
 mod rows;
 
 use std::collections::BTreeSet;
@@ -20,7 +21,7 @@ pub struct Todo {
     context: Context,
     /// 輸入框的字要給哪一項；沒有是新增一項
     target: Option<Target>,
-    /// 篩選（`open`、`done`、`kind:<類型>`、`waiting:<等誰>`）
+    /// 篩選（`open`、`done`、`kind:<類型>`、`waiting:<等誰>`），見 `filter.rs`
     filter: BTreeSet<String>,
     tree: Tree,
 }
@@ -179,30 +180,11 @@ impl Todo {
                 let Some(key) = other.strip_prefix("filter:") else {
                     return self.revise(&home, target, other).map(|()| Told::default());
                 };
-                if !self.filter.remove(key) {
-                    self.filter.insert(key.to_owned());
-                }
+                filter::press(&mut self.filter, key);
                 Ok(())
             }
         }
         .map(|()| Told::default())
-    }
-
-    fn filters(&self) -> Vec<Action> {
-        let option = |key: String, title: &str, section: &str| Action {
-            checked: self.filter.contains(&key),
-            id: format!("filter:{key}"),
-            title: title.to_owned(),
-            section: section.to_owned(),
-            ..Action::default()
-        };
-        let mut found = vec![
-            option("open".into(), tr("Not done"), tr("Status")),
-            option("done".into(), tr("Completed"), tr("Status")),
-        ];
-        found.extend(Kind::ALL.map(|kind| option(format!("kind:{}", kind.name()), kind.label(), tr("Type"))));
-        found.extend(Waits::ALL.map(|one| option(format!("waiting:{}", one.name()), one.label(), tr("Waiting for"))));
-        found
     }
 
     fn show(&self, directory: &Path, session: Option<&str>, told: Told) -> Outcome<Response> {
@@ -242,7 +224,7 @@ impl Todo {
             empty.to_owned()
         };
         // 還沒有東西可以篩
-        let filters = if all.is_empty() { Vec::new() } else { self.filters() };
+        let filters = if all.is_empty() { Vec::new() } else { filter::actions(&self.filter) };
         let (message, confirm) = match told {
             Told::Message(message) => (message, None),
             Told::Ask(confirm) => (String::new(), Some(confirm)),

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 use std::path::Path;
 
-use slint::{Image, Model as _, ModelRc, SharedString};
+use slint::{Image, Model as _, ModelRc};
 
 use super::super::main::view::{list, sync};
 use super::super::ui::{
@@ -114,23 +114,45 @@ fn place<T: Clone + 'static>(shown: &mut ModelRc<T>, rows: Vec<T>, same: impl Fn
     sync(&current, rows, same, |new| *shown = new);
 }
 
+/// `section` 相同的一行標籤；收進選單的（`tucked`）掛在第一行，各分組的第一項帶標題
+fn filter_groups(filters: Vec<am_plugin::Action>) -> Vec<FilterGroup> {
+    let option = |one: &am_plugin::Action, heading: &str| FilterOption {
+        key: one.id.as_str().into(),
+        label: one.title.as_str().into(),
+        heading: heading.into(),
+        on: one.checked,
+    };
+    let (tucked, shown): (Vec<_>, Vec<_>) = filters.into_iter().partition(|one| one.tucked);
+    let mut menu = Vec::new();
+    for section in tucked.chunk_by(|left, right| left.section == right.section) {
+        menu.extend(
+            section.iter().enumerate().map(|(index, one)| option(one, if index == 0 { &one.section } else { "" })),
+        );
+    }
+    let picked = i32::try_from(menu.iter().filter(|one| one.on).count()).unwrap_or_default();
+    let mut groups: Vec<FilterGroup> = shown
+        .chunk_by(|left, right| left.section == right.section)
+        .map(|group| FilterGroup {
+            options: list(group.iter().map(|one| option(one, "")).collect()),
+            ..FilterGroup::default()
+        })
+        .collect();
+    if let Some(first) = groups.first_mut() {
+        first.menu = list(menu);
+        first.picked = picked;
+    }
+    groups
+}
+
 /// 一個功能的回答裡的各種清單放上畫面
 pub fn fill(pane: &mut Pane, found: &mut Response) {
     pane.summary = mem::take(&mut found.summary).into();
     pane.summary_tone = mem::take(&mut found.summary_tone).into();
-    let filters = mem::take(&mut found.filters);
     pane.empty = found.lines.join("\n").into();
-    let groups = filters.chunk_by(|left, right| left.section == right.section).map(|group| {
-        let option = |one: &am_plugin::Action| FilterOption {
-            key: one.id.as_str().into(),
-            label: one.title.as_str().into(),
-            heading: SharedString::new(),
-            on: one.checked,
-        };
-        FilterGroup { options: list(group.iter().map(option).collect()) }
-    });
-    let same = |old: &FilterGroup, new: &FilterGroup| same_list(&old.options, &new.options);
-    place(&mut pane.filters, groups.collect(), same);
+    let same = |old: &FilterGroup, new: &FilterGroup| {
+        same_list(&old.options, &new.options) && same_list(&old.menu, &new.menu) && old.picked == new.picked
+    };
+    place(&mut pane.filters, filter_groups(mem::take(&mut found.filters)), same);
     let footer = mem::take(&mut found.footer).into_iter().map(|one| action(one, false));
     place(&mut pane.footer, footer.collect(), PartialEq::eq);
     // 第一個欄位是單行輸入框時，圖示按鈕放在它右邊；文字開關與其他情況排在上面一排

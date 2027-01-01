@@ -103,6 +103,7 @@ const TODO: Plugin = plugin(
         "src/actions/todo.rs",
         "src/cli/work/todo.rs",
         "src/gui/addons/tabs/todo/mod.rs",
+        "src/gui/addons/tabs/todo/filter.rs",
         "src/gui/addons/tabs/todo/rows.rs",
     ],
 );

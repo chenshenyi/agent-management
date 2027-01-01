@@ -20,6 +20,8 @@ export component FilterMenu inherits Rectangle {
     // 按鈕的說明，例：「篩選 Workspaces」
     in property <string> label;
     in property <length> menu-width: 240px;
+    // 選單左緣相對按鈕；按鈕靠右邊時給負的
+    in property <length> menu-x;
     callback toggled(string, bool);
     callback cleared();
     width: Theme.control-compact;
@@ -33,7 +35,7 @@ export component FilterMenu inherits Rectangle {
         }
     }
     popup := PopupWindow {
-        x: 0px;
+        x: root.menu-x;
         y: root.height + 4px;
         width: root.menu-width;
         close-policy: PopupClosePolicy.close-on-click-outside;

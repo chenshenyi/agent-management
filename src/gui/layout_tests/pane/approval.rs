@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::fs;
+use std::path::Path;
 use std::rc::Rc;
 
 use am_plugin::{Method, Plugin as _, Query};
@@ -12,7 +13,7 @@ use super::give;
 use crate::actions::{Context, approval};
 use crate::gui::addons::tabs::approval::Approvals;
 use crate::gui::layout_tests::{HIT, window};
-use crate::gui::ui::Inspector;
+use crate::gui::ui::{AppWindow, Inspector};
 use crate::model::approval::Content;
 use crate::model::approval::part::Part;
 use crate::model::approval::reply::Link;
@@ -47,28 +48,33 @@ fn cards_fit(cards: &[ElementHandle], edge: f32) {
     }
 }
 
-#[test]
-fn approval_cards_and_filters_fit_the_narrowest_pane() {
-    let window = window();
-    // 高到每張卡片都放得下，沒畫出來的量不到
-    window.window().set_size(LogicalSize::new(1200.0, 3000.0));
-    let root = tempfile::tempdir().unwrap();
-    let context = Context::at(root.path());
-    let inside = root.path().join("inside");
-    fs::create_dir_all(&inside).unwrap();
+/// 按下去（輔助使用的動作）送出那張卡片的那個選項
+fn choices_are_pressed(window: &AppWindow) {
+    let sent = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&sent);
+    window.global::<Inspector<'_>>().on_external_act(move |_, _, action| seen.borrow_mut().push(action.to_string()));
+    for one in ElementHandle::find_by_element_type_name(window, "ChoiceButton") {
+        assert_eq!(one.accessible_checked(), Some(false));
+        one.invoke_accessible_default_action();
+    }
+    assert_eq!(*sent.borrow(), ["pick:1", "pick:2", "new-session"]);
+}
+
+/// 各種長得沒地方放的卡片
+fn add_cards(context: &Context, inside: &Path) {
     for (title, body) in [("一個很長的標題".repeat(8), "一行內容 ".repeat(30)), ("短".to_owned(), "x\n".repeat(20))]
     {
         let wording = Content { title, body, ..Content::default() };
-        approval::add(&context, &inside, "acceptance:web", wording, None).unwrap();
+        approval::add(context, inside, "acceptance:web", wording, None).unwrap();
     }
     let part = |title: &str| Part { title: title.repeat(9), body: "怎麼試 ".repeat(20), ..Part::default() };
     let parts = vec![part("子項目"), part("x")];
     let wording = Content { title: "分項".to_owned(), body: "x".to_owned(), parts, ..Content::default() };
-    approval::add(&context, &inside, "acceptance:ios", wording, None).unwrap();
+    approval::add(context, inside, "acceptance:ios", wording, None).unwrap();
     let options = vec!["很長的選項".repeat(12), "x".repeat(90)];
     let details = [(1, "很長的說明".repeat(20))].into();
     let choices = Content { title: "選一個".to_owned(), options, details, ..Content::default() };
-    approval::add(&context, &inside, "question", choices, None).unwrap();
+    approval::add(context, inside, "question", choices, None).unwrap();
     // 指令、按鈕上的字與標籤都長得沒有地方斷行
     let commanded = Content {
         title: "指令".to_owned(),
@@ -79,7 +85,19 @@ fn approval_cards_and_filters_fit_the_narrowest_pane() {
         links: vec![Link::parse("看 MR=https://example.com/1")],
         ..Content::default()
     };
-    approval::add(&context, &inside, "acceptance:web", commanded, None).unwrap();
+    approval::add(context, inside, "acceptance:web", commanded, None).unwrap();
+}
+
+#[test]
+fn approval_cards_and_filters_fit_the_narrowest_pane() {
+    let window = window();
+    // 高到每張卡片都放得下，沒畫出來的量不到
+    window.window().set_size(LogicalSize::new(1200.0, 3000.0));
+    let root = tempfile::tempdir().unwrap();
+    let context = Context::at(root.path());
+    let inside = root.path().join("inside");
+    fs::create_dir_all(&inside).unwrap();
+    add_cards(&context, &inside);
     let inspector = window.global::<Inspector<'_>>();
     inspector.set_right_open(true);
     inspector.set_right_width(304.0);
@@ -100,16 +118,8 @@ fn approval_cards_and_filters_fit_the_narrowest_pane() {
         let cards: Vec<_> = ElementHandle::find_by_element_type_name(&window, "EntryCard").collect();
         assert_eq!(cards.len(), count, "{service}");
         cards_fit(&cards, edge);
-        // 按下去（輔助使用的動作）送出那張卡片的那個選項
         if service == "question" {
-            let sent = Rc::new(RefCell::new(Vec::new()));
-            let seen = Rc::clone(&sent);
-            inspector.on_external_act(move |_, action| seen.borrow_mut().push(action.to_string()));
-            for one in ElementHandle::find_by_element_type_name(&window, "ChoiceButton") {
-                assert_eq!(one.accessible_checked(), Some(false));
-                one.invoke_accessible_default_action();
-            }
-            assert_eq!(*sent.borrow(), ["pick:1", "pick:2", "new-session"]);
+            choices_are_pressed(&window);
         }
         ask(Some(&format!("service:{service}")));
     }

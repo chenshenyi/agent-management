@@ -3,6 +3,7 @@ use std::path::Path;
 use std::process::Command;
 
 use am_plugin::{Method, Plugin, Query, Response};
+use am_todo::Kind;
 
 use super::Todo;
 use crate::actions::{Context, session, todo};
@@ -65,8 +66,8 @@ fn everything_the_old_todo_tab_did_still_works() {
     // 篩選與移除
     let filtered = ask(&mut plugin, &directory, Some("filter:kind:review"), None, None);
     assert_eq!(filtered.lines, ["No to-dos match the filter."]);
-    assert!(filtered.filters.iter().any(|one| one.id == "filter:kind:review" && one.checked));
-    ask(&mut plugin, &directory, Some("filter:kind:review"), None, None);
+    assert!(filtered.filters.iter().any(|one| one.id == "filter:kind:review" && one.checked && one.tucked));
+    ask(&mut plugin, &directory, Some("filter:clear"), None, None);
     let sub = ask(&mut plugin, &directory, None, None, None).rows[0].id.clone();
     assert_eq!(texts(&ask(&mut plugin, &directory, Some("remove"), Some(&sub), None)), []);
     assert_ne!(ask(&mut plugin, &directory, Some("nonsense"), None, None).message, "");
@@ -113,6 +114,35 @@ fn a_folder_shows_the_to_dos_below_it_as_a_tree() {
     assert_eq!(items.iter().map(|one| one.done).collect::<Vec<_>>(), [false, true, false]);
     ask(&mut plugin, &work, Some("clear-done"), None, None);
     assert_eq!(todo::list(&context, &api).unwrap().len(), 2);
+}
+
+/// 四個狀態標籤：做完的 AI 項目不算「AI 在做」；沒選時只剩做完的也看得到
+#[test]
+fn the_status_chips_show_each_state_and_nothing_is_lost() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("project");
+    fs::create_dir_all(&directory).unwrap();
+    let context = Context::at(root.path());
+    let add = |text: &str, kind| {
+        todo::add(&context, &directory, todo::New { text, kind, ..todo::New::default() }).unwrap().id
+    };
+    let done = add("做完的", Kind::Running);
+    todo::set_done(&context, &directory, &done, true).unwrap();
+    let mut plugin = Todo::new(context.clone());
+    assert_eq!(texts(&ask(&mut plugin, &directory, None, None, None)), [(0, "做完的")]);
+    assert_eq!(texts(&ask(&mut plugin, &directory, Some("filter:running"), None, None)), []);
+    add("正在做", Kind::Running);
+    add("一般", Kind::Todo);
+    let cases = [
+        ("running", None, vec![(0, "正在做")]),
+        ("done", Some("filter:done"), vec![(0, "做完的")]),
+        ("open", Some("filter:open"), vec![(0, "正在做"), (0, "一般")]),
+    ];
+    for (name, action, shown) in cases {
+        assert_eq!(texts(&ask(&mut plugin, &directory, action, None, None)), shown, "{name}");
+    }
+    let all = ask(&mut plugin, &directory, Some("filter:open"), None, None);
+    assert_eq!(all.rows.len(), 3);
 }
 
 /// 在等的照等誰分區，寫了等什麼的看得到；使用者做完就跟記下它的 session 說

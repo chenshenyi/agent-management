@@ -291,12 +291,13 @@ fn filter_tags_take_one_line_per_group_below_the_input() {
     change(&window, |pane| pane.placeholder = "New to-do (Enter)".into());
     let group = |labels: &[&str]| {
         let option = |label: &&str| FilterOption { key: (*label).into(), label: (*label).into(), ..Default::default() };
-        FilterGroup { options: ModelRc::new(VecModel::from(labels.iter().map(option).collect::<Vec<_>>())) }
+        let options = ModelRc::new(VecModel::from(labels.iter().map(option).collect::<Vec<_>>()));
+        FilterGroup { options, ..FilterGroup::default() }
     };
-    let groups = vec![
-        group(&["Not done", "Completed"]),
-        group(&["To-do", "Needs your decision", "Waiting for review", "AI working"]),
-    ];
+    // 待辦的一行標籤帶一顆漏斗按鈕，另一行是一般分頁的第二組
+    let mut first = group(&["Open", "Mine", "AI busy", "Done"]);
+    first.menu = group(&["To-do"]).options;
+    let groups = vec![first, group(&["Merged", "Closed"])];
     change(&window, |pane| pane.filters = ModelRc::new(VecModel::from(groups)));
     let asked = Rc::new(RefCell::new(Vec::new()));
     let seen = Rc::clone(&asked);
@@ -321,6 +322,10 @@ fn filter_tags_take_one_line_per_group_below_the_input() {
         tag.invoke_accessible_default_action();
     }
     assert_eq!(asked.borrow().len(), 6);
+    // 漏斗按鈕跟第一行標籤同一行，沒被擠出側欄
+    let funnel = ElementHandle::find_by_accessible_label(&window, "More filters").next().unwrap();
+    let (at, size) = (funnel.absolute_position(), funnel.size());
+    assert!((at.y - tags[0].absolute_position().y).abs() < 1.0 && at.x + size.width <= edge + 0.5, "{at:?} {size:?}");
 }
 
 #[test]
