@@ -189,8 +189,8 @@ fn descend<Ignored: Fn(&[String]) -> Vec<String>>(
         let path = child.deepest;
         entries.push(Entry { path: path.clone(), name, depth, directory: child.directory, expanded: open, status });
         if open {
-            let below = status.filter(|&one| one == Status::Ignored);
-            descend(root, &path, depth.saturating_add(1), below, reading, entries);
+            let ignored_below = status.filter(|&one| one == Status::Ignored);
+            descend(root, &path, depth.saturating_add(1), ignored_below, reading, entries);
         }
     }
 }

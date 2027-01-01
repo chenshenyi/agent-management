@@ -3,10 +3,10 @@
 
 use std::path::Path;
 
-use crate::gui::addons::tabs::tree::{Shape, list};
 use crate::actions::conversation::restore;
 use crate::actions::inspect::{self, Target};
 use crate::actions::{Context, snapshot};
+use crate::gui::addons::tabs::tree::{Shape, list};
 use crate::gui::addons::tabs::{directory, status_tone};
 use crate::model::session::Session;
 use am_core::locale::tr;
@@ -164,9 +164,9 @@ mod tests {
 
     use am_plugin::Query;
 
-    use crate::gui::addons::tabs::tree::Shape;
     use super::Turns;
     use crate::actions::{Context, session, snapshot};
+    use crate::gui::addons::tabs::tree::Shape;
     use crate::model::session::{Mode, Session};
 
     fn git(directory: &Path, arguments: &[&str]) {

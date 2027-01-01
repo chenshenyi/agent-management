@@ -7,10 +7,25 @@ use super::search::{FileMatches, Match};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row<'result> {
-    Folder { path: String, name: String, depth: usize, open: bool },
+    Folder {
+        path: String,
+        name: String,
+        depth: usize,
+        open: bool,
+    },
     /// 平行列出時 `name` 是整個路徑
-    File { path: &'result str, name: String, depth: usize, open: bool, count: usize },
-    Match { path: &'result str, depth: usize, found: &'result Match },
+    File {
+        path: &'result str,
+        name: String,
+        depth: usize,
+        open: bool,
+        count: usize,
+    },
+    Match {
+        path: &'result str,
+        depth: usize,
+        found: &'result Match,
+    },
 }
 
 fn push_file<'result>(

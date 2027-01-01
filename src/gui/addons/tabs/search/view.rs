@@ -49,27 +49,27 @@ pub(super) fn rows(search: &Search) -> Vec<TabRow> {
                 open,
             ),
             Row::File { path, name, depth, open, count } => {
-                let row = TabRow {
+                let base = TabRow {
                     refer: format!("file:{path}"),
                     id: format!("f:{path}"),
                     detail: count.to_string(),
                     depth: u32::try_from(depth).unwrap_or_default(),
                     expanded: Some(open),
                     selected: search.selected == path,
-                buttons: if replacing {
-                    vec![Action {
-                        id: "replace-file".to_owned(),
-                        title: tr("Replace in this file").to_owned(),
-                        icon: "replace".to_owned(),
-                        ..Action::default()
-                    }]
-                } else {
-                    Vec::new()
-                },
+                    buttons: if replacing {
+                        vec![Action {
+                            id: "replace-file".to_owned(),
+                            title: tr("Replace in this file").to_owned(),
+                            icon: "replace".to_owned(),
+                            ..Action::default()
+                        }]
+                    } else {
+                        Vec::new()
+                    },
                     ..TabRow::default()
                 };
                 // 檔案列自己有箭頭，不用空出那一格
-                TabRow { leaf: false, ..file(row, path, tree.then_some(name.as_str())) }
+                TabRow { leaf: false, ..file(base, path, tree.then_some(name.as_str())) }
             }
             Row::Match { path, depth, found } => match_row(search, path, depth, found, replacing),
         })

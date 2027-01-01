@@ -116,7 +116,7 @@ pub fn parse(log: &str) -> Vec<Commit> {
 #[cfg(test)]
 mod tests {
     use super::{is_hash, parse, parse_info};
-    
+
     #[test]
     fn info_keeps_the_whole_message() {
         let output = "abc\u{1f}王小明\u{1f}a@b.c\u{1f}2026-01-02 03:04:05 +0800\u{1f}標題\n\n內文一行\n內文二行\n";

@@ -16,6 +16,8 @@ export component TreeGuides {
     // 轉角接到的高度（第一行文字的中心），子項目的線從它下面多少開始
     in property <length> center;
     in property <length> below: 8px;
+    // 轉角的水平段多長
+    in property <length> reach: 6px;
 
     // 不佔版面、不擋點擊
     x: 0px;
@@ -39,11 +41,11 @@ export component TreeGuides {
     if root.depth > 0: Path {
         x: root.left + (root.depth - 1) * root.step;
         y: root.center - 4px;
-        width: 6px;
+        width: root.reach;
         height: 4px;
-        viewbox-width: 6;
+        viewbox-width: root.reach / 1px;
         viewbox-height: 4;
-        commands: "M 0.5 0 Q 0.5 4 4.5 4 L 6 4";
+        commands: "M 0.5 0 Q 0.5 4 4.5 4 L \{root.reach / 1px} 4";
         stroke: Theme.guide;
         stroke-width: 1px;
         fill: transparent;

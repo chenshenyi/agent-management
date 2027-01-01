@@ -1,4 +1,5 @@
-// 檔案與資料夾的名稱，固定一行：名稱在前，所在資料夾用次要色在後；放不下時先省略資料夾的前面，再省略名稱的後面
+// 檔案與資料夾的名稱，固定一行：名稱在前，所在資料夾用次要色在後；放不下時先省略資料夾的前面，再省略名稱的後面。
+// 併起來的資料夾（`a/b/c`）省略前面，最裡面那一層才看得到
 
 import { Theme } from "../../theme.slint";
 import { PathText } from "../path.slint";
@@ -8,6 +9,8 @@ export component FileName inherits Rectangle {
     in property <string> folder;
     in property <color> tint: Theme.text;
     in property <int> font-weight: 400;
+    // 名稱本身是一段路徑：省略前面
+    in property <bool> nested;
 
     private property <length> gap: 6px;
 
@@ -17,10 +20,20 @@ export component FileName inherits Rectangle {
     min-height: label.min-height;
     preferred-height: label.preferred-height;
 
+    if root.nested: PathText {
+        x: 0px;
+        y: (parent.height - self.height) / 2;
+        width: root.width;
+        text: root.name;
+        tint: root.tint;
+        font-size: Theme.font-body;
+        font-weight: root.font-weight;
+    }
     label := Text {
         x: 0px;
         width: min(self.preferred-width, root.width);
         height: parent.height;
+        visible: !root.nested;
         text: root.name;
         color: root.tint;
         font-size: Theme.font-body;

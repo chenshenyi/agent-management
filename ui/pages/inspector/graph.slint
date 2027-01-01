@@ -8,6 +8,7 @@ import { Theme } from "../../theme.slint";
 import { Icon } from "../../controls/button.slint";
 import { Disclosure, RowIcon } from "../../controls/tree/lead.slint";
 import { FileName } from "../../controls/tree/name.slint";
+import { TreeGuides } from "../../controls/tree/guides.slint";
 
 global Lanes {
     // 線很多時擠在一起，字才有地方放
@@ -158,6 +159,16 @@ export component GraphRow inherits Rectangle {
         text: tag.text;
         style: tag.style;
     }
+    if !root.commit && (root.entry.guide-depth > 0 || (root.entry.icon == "folder" && root.entry.expanded == 1)): TreeGuides {
+        depth: root.entry.guide-depth;
+        guides: root.entry.guides;
+        last: root.entry.last;
+        branching: root.entry.icon == "folder" && root.entry.expanded == 1;
+        left: root.left + 5px + min(root.entry.guide-root, 6) * Theme.indent;
+        step: Theme.indent;
+        center: root.height / 2;
+        reach: root.entry.leaf && root.entry.icon != "" && root.entry.expanded < 0 ? 24px : 6px;
+    }
     HorizontalLayout {
         // 樹狀裡的檔案沒有箭頭，補上那一格才會跟同一層的資料夾對齊
         x: root.left + min(root.entry.depth, 6) * Theme.indent + (root.entry.leaf ? 11px + self.spacing : 0px);
@@ -179,6 +190,7 @@ export component GraphRow inherits Rectangle {
         if !root.commit: FileName {
             name: root.entry.text;
             folder: root.entry.folder;
+            nested: root.entry.icon == "folder";
             tint: root.entry.tone == "" ? Theme.text : Theme.tone(root.entry.tone);
         }
         // 檔案的狀態字母

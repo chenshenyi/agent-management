@@ -15,8 +15,8 @@ use am_plugin::{Action, Choice, Choose, Jump, Response, Show, TabRow};
 use super::{Done, Git, Part, SEPARATOR};
 use crate::actions::inspect::{self, Target};
 use crate::actions::worktree::compare::{self, Against, Compared};
-use crate::gui::addons::tabs::tree::{Shape, file as file_row, list};
 use crate::gui::addons::tabs::status_tone;
+use crate::gui::addons::tabs::tree::{Shape, file as file_row, list};
 
 /// 功能的代號
 const FEATURE: &str = "compare";

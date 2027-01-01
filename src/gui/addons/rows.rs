@@ -39,7 +39,8 @@ fn same_row(old: &ExternalRow, new: &ExternalRow) -> bool {
         && old.text == new.text
         && old.folder == new.folder
         && old.single == new.single
-        && (old.guide_root, old.guide_depth, old.guides, old.last) == (new.guide_root, new.guide_depth, new.guides, new.last)
+        && (old.guide_root, old.guide_depth, old.guides, old.last)
+            == (new.guide_root, new.guide_depth, new.guides, new.last)
         && old.detail == new.detail
         && old.detail_tone == new.detail_tone
         && old.depth == new.depth

@@ -29,10 +29,10 @@
 | `cli/` | 參數解析與輸出：`app/`（設定、視窗）、`work/`（session、worktree、檔案、git、待辦） |
 | `gui/main/` | 左側欄與中間區：`cards`（卡片）、`view`（資料計算）、`events`、`external`（命令列送來的視窗命令）、`monitors/`（背景查的核可、待處理與用量） |
 | `gui/inspector/` | 右側欄與檔案畫面：`tabs/`（文件、搜尋、Git、待辦，檔案操作 `ops`）、`viewer`、`layout`、`selection`、`past` |
-| `gui/addons/` | plugin 的主機端：內建與外部 plugin（`host`）、背景輪詢、狀態列與卡片、分頁（`tab`）、市集工作 |
+| `gui/addons/` | plugin 的主機端：內建與外部 plugin（`host`）、背景輪詢、狀態列與卡片、分頁（`tab`；`addons/tabs/tree/` 是各分頁共用的檔案、資料夾與分組列）、市集工作 |
 | `gui/web/` | 側欄與中間區的網頁：每一列一個網頁元件，把系統的網頁元件對齊版面、有東西蓋上來時藏起來、匯入 cookie 的對話框 |
 | `gui/` 其他 | `dialogs/`、`settings/`、`chrome`（標題列與紅黃綠按鈕） |
-| `ui/` | 畫面，自己一個 crate（`am-ui`：`build.rs` 編譯 `.slint`，`src/lib.rs` 只交出型別）。`controls/`（自繪元件；`popup/` 是浮層的外觀）、`pages/`（`conversation/` 是 session 頁、回覆排版與分頁）、`dialogs/`、`icons/` |
+| `ui/` | 畫面，自己一個 crate（`am-ui`：`build.rs` 編譯 `.slint`，`src/lib.rs` 只交出型別）。`controls/`（自繪元件；`popup/` 是浮層的外觀；`tree/` 是側欄與右側欄共用的導引線、箭頭、圖示與檔名）、`pages/`（`conversation/` 是 session 頁、回覆排版與分頁）、`dialogs/`、`icons/` |
 | `bench/` | 假資料與壓測（獨立的 crate） |
 | `crates/core/` | 錯誤型別、XDG 位置、外部指令、共用的 JSON 檔與檔案鎖（一律明確解鎖，理由見 `lock.rs`） |
 | `crates/plugin-api/` | `Plugin` 介面與 plugin 交給畫面的資料型別 |

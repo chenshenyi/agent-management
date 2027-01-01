@@ -275,8 +275,7 @@ impl Files {
     }
 
     fn rows(&self, target: &Target) -> Result<(Vec<TabRow>, bool), String> {
-        let view =
-            View {
+        let view = View {
             expanded: self.expanded.clone(),
             changed_only: self.changed_only,
             filter: self.filter.clone(),
