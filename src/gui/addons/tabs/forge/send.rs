@@ -39,6 +39,16 @@ pub(super) struct Sender {
     doing: Option<(PathBuf, Option<Change>)>,
 }
 
+/// 送成後說的那一行：工具印的字常常就是網址，不寫兩次
+fn result(note: &str, url: &str) -> String {
+    let words = note.replace(url, "");
+    let said = match words.trim() {
+        "" => tr("Sent"),
+        words => words,
+    };
+    format!("{said} {url}").trim().to_owned()
+}
+
 impl Sender {
     /// 問使用者要不要送；`text` 要寫出所有會送出的內容
     pub(super) fn ask(
@@ -71,7 +81,7 @@ impl Sender {
             let sent = tracker::send(&context, &directory, forge, change);
             after();
             let item = sent?;
-            Ok(format!("{} {}", item.note, item.url).trim().to_owned())
+            Ok(result(&item.note, &item.url))
         });
     }
 
@@ -119,10 +129,17 @@ impl Sender {
 mod tests {
     use std::path::Path;
 
-    use super::Sender;
+    use super::{Sender, result};
     use crate::actions::Context;
     use crate::actions::remote::tracker::Change;
     use am_forge::Forge;
+
+    #[test]
+    fn the_address_is_written_once() {
+        assert_eq!(result("https://x/1", "https://x/1"), "Sent https://x/1");
+        assert_eq!(result("Closed it\nhttps://x/1", "https://x/1"), "Closed it https://x/1");
+        assert_eq!(result("Closed it", ""), "Closed it");
+    }
 
     /// 只有同意了目前開著的那一份才送：舊的確認框回來什麼都不做
     #[test]
