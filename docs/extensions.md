@@ -264,7 +264,8 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 
 搬出去的條件是：只用狀態列、卡片、篩選或分頁就能表達，而且沙箱裡做得到。不為了搬而用 `full` 級。
 搬過去的登記在 `model/plugins/catalog.rs` 的 `MOVED`（更新後說一次要重新安裝），市集裡用同一個名稱。
-真的從市集建置並執行它們的測試在 `actions/plugins/moved.rs`，設 `AM_PLUGINS` 指到 extension 的 repo（要 commit 過）才會跑。
+真的從市集安裝並執行它們的測試在 `actions/plugins/moved.rs`，設 `AM_PLUGINS` 指到 extension 的 repo（要 commit 過）才會跑：
+有預建執行檔的走下載，另有一個拿掉 `artifacts` 的 extension 在沙箱裡從原始碼建置。都要網路。
 
 | 內建的 | 為什麼留著 |
 |---|---|

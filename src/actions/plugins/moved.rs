@@ -261,7 +261,8 @@ mod tests {
         own.iter().flat_map(|one| children(one)).any(|one| named(&one))
     }
 
-    /// 用真的沙箱建置、執行；`AM_PLUGINS` 指到 extension 的 repo（要 commit 過）才跑
+    /// 從市集安裝、在真的沙箱裡執行；`AM_PLUGINS` 指到 extension 的 repo（要 commit 過）才跑。
+    /// 說明檔的 `artifacts` 有這台的架構、版本也相符時，安裝是下載預建執行檔（要網路），否則才從原始碼建置
     #[test]
     fn the_moved_extensions_work_from_their_repository() {
         let Some(repository) = env::var_os("AM_PLUGINS").map(PathBuf::from) else {
@@ -328,5 +329,31 @@ mod tests {
             thread::sleep(Duration::from_millis(50));
         }
         uninstall(&context, &["awake", "system", "tracking"].map(str::to_owned)).unwrap();
+    }
+
+    /// 市集平常都有預建執行檔，建置用的沙箱要拿掉 `artifacts` 才走得到。挑依賴最少的一個；
+    /// `AM_PLUGINS` 有設才跑，抓依賴要網路
+    #[test]
+    fn an_extension_without_prebuilt_files_builds_in_the_sandbox() {
+        let Some(repository) = env::var_os("AM_PLUGINS") else {
+            return;
+        };
+        let root = tempfile::tempdir().unwrap();
+        let top = fs::canonicalize(root.path()).unwrap();
+        let context = Context::at(&top);
+        let copy = top.join("market");
+        git(&top, &["clone", "-q", repository.to_str().unwrap(), "market"]);
+        let file = copy.join("plugins/awake/plugin.json");
+        let mut manifest: serde_json::Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+        manifest.as_object_mut().unwrap().remove("artifacts");
+        fs::write(&file, manifest.to_string()).unwrap();
+        git(&copy, &["commit", "-q", "--allow-empty", "-am", "no artifacts"]);
+        drop(add(&context, copy.to_str().unwrap()));
+        let wanted = preview(&context, &format!("awake@{OFFICIAL}")).unwrap();
+        assert!(wanted.installed.manifest.prebuilt().is_none());
+        let granted = wanted.installed.manifest.permissions.clone();
+        install(&context, &wanted, &Consent { granted, trust: false }).unwrap();
+        let shown = Pool::default().ask(&context, &by_name(&context)["awake"], "statusbar", &Query::default()).unwrap();
+        assert!(shown.error.is_empty() && !shown.active, "{shown:?}");
     }
 }

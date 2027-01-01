@@ -312,7 +312,7 @@ mod tests {
         assert_eq!(market::offer(&stage.gui.context.borrow()).unwrap(), Some(Offer::Install));
     }
 
-    /// 用真的沙箱建置、給權限執行；`AM_PLUGINS` 指到 extension 的 repo（要 commit 過）才跑
+    /// 從市集安裝（有預建執行檔就下載，否則建置）、給權限在真的沙箱裡執行；`AM_PLUGINS` 指到 extension 的 repo（要 commit 過）才跑
     #[test]
     fn the_real_extension_takes_over_from_the_built_in() {
         let Some(repository) = env::var_os("AM_PLUGINS") else {
