@@ -7,6 +7,7 @@ pub mod milestone;
 pub mod mr;
 mod picking;
 pub mod pipeline;
+pub mod release;
 mod send;
 pub mod tag;
 

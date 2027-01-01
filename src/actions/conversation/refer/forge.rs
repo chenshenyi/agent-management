@@ -1,4 +1,4 @@
-//! 網站上的 MR 與 issue：送出當下用 `gh`／`glab` 查一次。
+//! 網站上的 MR、issue 與 release：送出當下用 `gh`／`glab` 查一次。
 
 use std::path::Path;
 
@@ -11,6 +11,7 @@ use am_core::trf;
 use am_forge::Forge;
 use am_forge::address::Address;
 use am_forge::pull::{self, Issue, Pull};
+use am_forge::tracker::release;
 
 /// 網址看得出是哪一家；號碼看資料夾的 remote
 fn forges(ask: &Ask<'_>, place: &Path, named: Option<Forge>) -> Outcome<Vec<Forge>> {
@@ -94,4 +95,18 @@ pub(super) fn issue_text(ask: &Ask<'_>, issue: &Issue) -> Outcome<Resolved> {
     let commands = if ask.context.enabled("approval") { vec![vec!["approval", "kinds"]] } else { Vec::new() };
     let text = ask.write(tr("Referenced issue"), &facts, &commands)?;
     Ok(Resolved { label: format!("{number} {}", issue.title), icon: "question", text })
+}
+
+pub(super) fn release(ask: &Ask<'_>, reference: &Reference) -> Outcome<Resolved> {
+    let (tag, place) = ask.placed(&reference.code);
+    let found = first(&forges(ask, &place, None)?, |forge| release::one(&place, forge, tag))?;
+    let facts = [
+        ("tag", found.tag.as_str()),
+        ("title", found.title.as_str()),
+        ("published", found.at.as_str()),
+        ("address", found.url.as_str()),
+        ("notes", found.body.as_str()),
+    ];
+    let text = ask.write(tr("Referenced release"), &facts, &[])?;
+    Ok(Resolved { label: found.title, icon: "tag", text })
 }

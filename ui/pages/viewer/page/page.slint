@@ -81,6 +81,8 @@ component Side inherits VerticalLayout {
 export component FeaturePage inherits VerticalLayout {
     property <string> owner: Inspector.page.id;
     property <bool> wide: self.width >= 680px;
+    // 右邊沒有資料的頁（寫新的 release）只有一欄，欄位放在最上面：窄的時候才不會被收起來
+    property <bool> single: Inspector.page.lower.length == 0 && Inspector.page.footer.length == 0;
     // 窄的時候看的是右邊的資料；開始改標籤或人就換過去
     property <bool> details;
     property <bool> editing: Inspector.page.footer.length > 0;
@@ -118,7 +120,16 @@ export component FeaturePage inherits VerticalLayout {
             clicked => { Inspector.external-act(root.owner, "", command.id); }
         }
     }
-    if !root.wide && Inspector.page.rows.length > 0: HorizontalLayout {
+    if root.single: VerticalLayout {
+        padding-right: 12px;
+        spacing: 6px;
+        for field in Inspector.page.fields: FieldLine {
+            owner: root.owner;
+            field: field;
+            edited(text) => { field.text = text; }
+        }
+    }
+    if !root.wide && !root.single && Inspector.page.rows.length > 0: HorizontalLayout {
         alignment: start;
         spacing: 6px;
         ToggleChip {
@@ -141,11 +152,11 @@ export component FeaturePage inherits VerticalLayout {
         }
         HorizontalLayout {
             spacing: 16px;
-            if root.wide || !root.details: Main {
+            if root.wide || root.single || !root.details: Main {
                 horizontal-stretch: 1;
                 context(id, actions, anchor) => { root.open-menu(id, actions, anchor); }
             }
-            if root.wide || root.details: Rectangle {
+            if !root.single && (root.wide || root.details): Rectangle {
                 horizontal-stretch: root.wide ? 0 : 1;
                 min-width: root.wide ? 272px : 0px;
                 max-width: root.wide ? 272px : 100000px;

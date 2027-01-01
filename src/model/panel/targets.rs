@@ -38,6 +38,8 @@ pub enum Tab {
     Issue,
     Pipeline,
     Milestone,
+    #[value(help = tr("Releases of the repo, on GitHub or GitLab"))]
+    Release,
     #[value(help = tr("Tags of the git repo"))]
     Tag,
     /// 以前一家一個分頁，舊的腳本還這樣叫
@@ -78,6 +80,7 @@ impl Tab {
             Self::Issue => "issue",
             Self::Pipeline => "pipeline",
             Self::Milestone => "milestone",
+            Self::Release => "release",
             Self::Tag => "tag",
             Self::Devices => "devices",
             Self::Snapshots => "snapshots",

@@ -118,6 +118,9 @@ const MILESTONES: &[Kind] = &[
     kind("milestone-reopen", msg("Reopen milestone"), &[Need::Title, Need::Target]),
 ];
 
+/// 兩家一樣；目標是標籤的名稱
+const RELEASES: &[Kind] = &[grave("release", msg("Publish release"), &[Need::Title, Need::Tag, Need::Body])];
+
 pub static SERVICES: [Service; 8] = [
     Service {
         id: "question",
@@ -175,11 +178,7 @@ pub static SERVICES: [Service; 8] = [
                     kind("run-cancel", msg("Cancel pipeline"), &[Need::Target]),
                 ],
             ),
-            group(
-                "release",
-                "Release",
-                &[grave("release", msg("Publish release"), &[Need::Title, Need::Tag, Need::Body])],
-            ),
+            group("release", "Release", RELEASES),
         ],
     },
     Service {
@@ -228,6 +227,7 @@ pub static SERVICES: [Service; 8] = [
                     kind("run-cancel", msg("Cancel pipeline"), &[Need::Target]),
                 ],
             ),
+            group("release", "Release", RELEASES),
         ],
     },
     Service {

@@ -37,7 +37,7 @@ include!("conversation.rs");
 pub const MOVED: [(&str, Msg); 3] =
     [("awake", msg("Keep awake")), ("system", msg("System performance")), ("tracking", msg("Ahead and behind"))];
 
-pub const PLUGINS: [Plugin; 62] = [
+pub const PLUGINS: [Plugin; 63] = [
     plugin(
         "agent",
         msg("Background runs"),
@@ -321,6 +321,7 @@ pub const PLUGINS: [Plugin; 62] = [
     ISSUE,
     PIPELINE,
     MILESTONE,
+    RELEASE,
     TAG,
     plugin(
         "attention",

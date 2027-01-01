@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use super::release::writes;
 use super::{Lookup, heading};
 use crate::actions::Context;
 use crate::actions::inspect::Target;
@@ -68,11 +69,14 @@ fn question(action: &str, name: &str) -> Option<Confirm> {
 }
 
 /// `there`：remote 上有的；還不知道是 `None`
-fn row(one: &Tag, there: Option<&[String]>) -> TabRow {
+fn row(one: &Tag, there: Option<&[String]>, releases: bool) -> TabRow {
     let pushed = there.map(|all| all.contains(&one.name));
     let mut menu = vec![Action::new("copy", tr("Copy name")), Action::new("copy-hash", tr("Copy hash"))];
     if pushed != Some(true) {
         menu.push(Action::new("push", tr("Push to the remote")));
+    }
+    if releases {
+        menu.push(Action::new("release", tr("New release…")));
     }
     menu.push(Action::new("delete", tr("Delete here…")));
     if pushed != Some(false) {
@@ -170,6 +174,7 @@ impl Tags {
                 let found = tags::list(target.repository()?)?.into_iter().find(|one| one.name == name);
                 open::copy(&found.map_or_default(|one| one.commit))?;
             }
+            "release" => return Ok(Response { page: Some(writes(&name)), ..Response::default() }),
             "push" => self.start(target, tr("Pushing the tag…"), move |here| tag::push(here, &name)),
             "do:delete" => {
                 self.told.start(&target.directory);
@@ -250,7 +255,8 @@ impl Tags {
         found.retain(|one| [&one.name, &one.subject].iter().any(|text| text.to_lowercase().contains(&wanted)));
         let there = there.and_then(Result::ok);
         let mut rows = vec![heading(tr("Tags"), found.len())];
-        rows.extend(found.iter().map(|one| row(one, there.as_deref())));
+        let releases = self.context.enabled("release");
+        rows.extend(found.iter().map(|one| row(one, there.as_deref(), releases)));
         if total == 0 {
             rows = vec![TabRow { depth: 0, ..TabRow::note(tr("No tags yet")) }];
         }
@@ -276,15 +282,15 @@ impl Plugin for Tags {
         let look = |problem: Problem| problem.to_string();
         let target = Target::open(&directory(query)?).map_err(look)?;
         self.told.follow(&target.directory, query);
-        let (confirm, message) = match self.act(&target, query) {
-            Ok(done) => (done.confirm, String::new()),
-            Err(problem) => (None, problem.to_string()),
+        let (confirm, page, message) = match self.act(&target, query) {
+            Ok(done) => (done.confirm, done.page, String::new()),
+            Err(problem) => (None, None, problem.to_string()),
         };
         let picked = query.item.as_deref().filter(|_| query.action.is_none());
         let show = picked
             .and_then(|name| tags::list(target.repository().ok()?).ok()?.into_iter().find(|one| one.name == name));
         let shown = self.show(&target, message).map_err(look)?;
-        Ok(Response { confirm, show: show.map(|one| Show { commit: one.commit, ..Show::default() }), ..shown })
+        Ok(Response { confirm, page, show: show.map(|one| Show { commit: one.commit, ..Show::default() }), ..shown })
     }
 }
 

@@ -45,6 +45,23 @@ pub fn list(top: &Path) -> Outcome<Vec<Tag>> {
     Ok(checked(&output, "git for-each-ref ")?.lines().filter_map(one).collect())
 }
 
+/// `name` 之前最近的標籤，與從它到 `name` 之間的 commit 標題，新的在前，不含合併的。
+/// `name` 還沒建立就從目前的 commit 算；前面沒有標籤就是全部
+///
+/// # Errors
+///
+/// 還沒有 commit，或 git 失敗。
+pub fn since_previous(top: &Path, name: &str) -> Outcome<(Option<String>, Vec<String>)> {
+    let end = find(top, name).unwrap_or_else(|_missing| "HEAD".to_owned());
+    // 標籤自己的 commit 不算；它的上一個 commit 沒有（第一個 commit）就是前面沒有標籤
+    let from = if end == "HEAD" { end.clone() } else { format!("{end}^") };
+    let previous = crate::git(top, &["describe", "--tags", "--abbrev=0", &from]).ok();
+    let range = previous.as_ref().map_or_else(|| end.clone(), |one| format!("{}..{end}", full(one)));
+    let output =
+        run(top, &["log", "--no-merges", "--format=%s", "--max-count=200", "--end-of-options", &range], &[], None)?;
+    Ok((previous, checked(&output, "git log ")?.lines().map(str::to_owned).collect()))
+}
+
 fn full(name: &str) -> String {
     format!("refs/tags/{name}")
 }

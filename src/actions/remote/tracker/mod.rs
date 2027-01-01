@@ -1,4 +1,4 @@
-//! 對 issue、里程碑與 MR 做的事：寫成一張核可卡片的內容。視窗看過確認框後直接送（`send`），命令列只能提出（`propose`）。
+//! 對 issue、里程碑、release 與 MR 做的事：寫成一張核可卡片的內容。視窗看過確認框後直接送（`send`），命令列只能提出（`propose`）。
 
 mod act;
 
@@ -58,6 +58,15 @@ pub enum Change {
         number: u64,
         title: String,
     },
+    /// 在 `tag` 發 release；網站上沒有這個標籤時建在卡片記下的 commit
+    Release {
+        tag: String,
+        title: String,
+        notes: String,
+        draft: bool,
+        /// 確認框上寫的那個；空的是標籤的，還沒有標籤就是目前的
+        commit: String,
+    },
     /// 對一個 MR；`title` 是它的標題
     Request {
         address: Address,
@@ -67,6 +76,13 @@ pub enum Change {
 }
 
 impl Change {
+    /// 沒取名的用標籤當標題
+    pub fn release(tag: &str, title: &str, notes: String, draft: bool, commit: String) -> Self {
+        let tag = tag.trim().to_owned();
+        let title = if title.trim().is_empty() { tag.clone() } else { title.trim().to_owned() };
+        Self::Release { tag, title, notes, draft, commit }
+    }
+
     /// 送出去是把東西關掉，其餘是新增、修改或重新打開
     pub const fn closing(&self) -> bool {
         matches!(self, Self::Close { .. } | Self::CloseMilestone { .. } | Self::Request { act: Act::Close { .. }, .. })
@@ -87,6 +103,9 @@ impl Change {
             }
             Self::NewMilestone { title, description, due } => {
                 ("milestone", Content { title, body: description, due, ..Content::default() })
+            }
+            Self::Release { tag, title, notes, draft, commit } => {
+                ("release", Content { title, body: notes, target: tag, draft, commit, ..Content::default() })
             }
             Self::CloseMilestone { number, title } => ("milestone-close", Content { title, ..target(number) }),
             Self::Request { address, title, act } => act.card(&address, &title),
@@ -150,6 +169,7 @@ mod tests {
             Change::NewMilestone { title: "t".into(), description: String::new(), due: String::new() },
             Change::CloseMilestone { number: 1, title: "t".into() },
             Change::ReopenMilestone { number: 1, title: "t".into() },
+            Change::release("v1", "", "n".into(), false, String::new()),
         ];
         for forge in [Forge::GitHub, Forge::GitLab] {
             for change in &changes {

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 pub type Groups = Vec<Vec<String>>;
 
 /// 內建的功能照預設的排法：同一組的疊在同一個分頁，名稱與圖示是第一個的
-pub const USUAL: [&[&str]; 16] = [
+pub const USUAL: [&[&str]; 17] = [
     &["files"],
     &["search"],
     &["git", "compare", "branches", "stashes", "history"],
@@ -14,6 +14,7 @@ pub const USUAL: [&[&str]; 16] = [
     &["issue"],
     &["pipeline"],
     &["milestone"],
+    &["release"],
     &["tag"],
     &["todo"],
     &["quick"],

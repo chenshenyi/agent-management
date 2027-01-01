@@ -59,7 +59,8 @@ export component NoteBox inherits VerticalLayout {
                 property <string> field: root.entry.field;
                 // 原本就有很多字的（改內文）一打開就高一點
                 property <int> length: root.entry.field-text.character-count;
-                height: clamp(88px + self.length * 0.25px, 88px, 360px);
+                property <length> least: root.entry.field-tall ? 200px : 88px;
+                height: clamp(88px + self.length * 0.25px, self.least, 360px);
                 placeholder: root.entry.field-hint;
                 text: root.entry.field-text;
                 changed-text => { Inspector.external-field(root.owner, self.field, self.text, false); }

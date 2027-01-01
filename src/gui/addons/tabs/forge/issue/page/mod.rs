@@ -138,6 +138,7 @@ impl Page {
             | Change::NewMilestone { .. }
             | Change::CloseMilestone { .. }
             | Change::ReopenMilestone { .. }
+            | Change::Release { .. }
             | Change::Request { .. } => return String::new(),
         };
         let sheets = self.sheets.iter_mut().filter(|((top, _, which), _)| *top == directory && *which == number);

@@ -7,6 +7,7 @@ mod gate;
 mod gitlab;
 mod merge;
 mod milestone;
+mod release;
 mod request;
 mod run;
 
@@ -219,7 +220,7 @@ fn jira(directory: &Path, kind: &str, content: &Content) -> Option<Vec<Step>> {
     Some(vec![step(command, arguments, None)])
 }
 
-/// 依序要跑的命令；不必對外送的分類（驗收、提案）是空的。GitLab 的整份 review 與合併、改留言、里程碑、pipeline 與放 `LaunchAgent` 不走這裡，見 [`send`]
+/// 依序要跑的命令；不必對外送的分類（驗收、提案）是空的。GitLab 的整份 review、合併與 release、改留言、里程碑、pipeline 與放 `LaunchAgent` 不走這裡，見 [`send`]
 pub fn steps(item: &Item) -> Outcome<Vec<Step>> {
     let (service, kind) = item.kind.split_once(':').unwrap_or_default();
     let mut found = match service {
@@ -261,6 +262,7 @@ pub fn send(context: &Context, item: &Item) -> Outcome<String> {
         "gitlab:merge" => return merge::gitlab(item),
         kind if kind.ends_with(":edit-comment") => return comment::update(item),
         kind if request::KINDS.iter().any(|one| kind.ends_with(&format!(":{one}"))) => return request::send(item),
+        "gitlab:release" => return release::send(item),
         kind if kind.contains(":milestone") => return milestone::send(item),
         name if kind::is_pipeline(name) => return run::send(item),
         _ => {}
@@ -316,7 +318,7 @@ mod tests {
             for (_, kind) in service.kinds() {
                 let name = format!("{}:{}", service.id, kind.id);
                 // 這些不是幾個命令：直接打 API 或放排程
-                let api = ["gitlab:submit-review", "gitlab:merge"].contains(&name.as_str())
+                let api = ["gitlab:submit-review", "gitlab:merge", "gitlab:release"].contains(&name.as_str())
                     || kind.id == "edit-comment"
                     || request::KINDS.contains(&kind.id)
                     || kind.id.starts_with("milestone")

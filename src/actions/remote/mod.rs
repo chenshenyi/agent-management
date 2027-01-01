@@ -5,6 +5,7 @@ mod draft;
 pub mod feedback;
 pub mod hosting;
 pub mod pipeline;
+pub mod release;
 pub mod request;
 pub mod requested;
 pub mod review;

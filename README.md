@@ -117,7 +117,7 @@ agent 的提問與驗收也在卡片上直接回答，結果送回那段對話�
 
 ### GitHub 與 GitLab
 
-目前分支的 MR、檢查過了沒、有沒有人核准、合併後會關掉哪個 issue；issue、pipeline、里程碑與標籤各有自己的分頁，用不到的可以移除。用你已經登入的 `gh`、`glab` 查；連網站的分頁照 repo 的 remote 出現。
+目前分支的 MR、檢查過了沒、有沒有人核准、合併後會關掉哪個 issue；issue、pipeline、里程碑、release 與標籤各有自己的分頁，用不到的可以移除。用你已經登入的 `gh`、`glab` 查；連網站的分頁照 repo 的 remote 出現。
 
 這個 repo 要處理的 MR（等你 review、未讀、要修改的）集中列在一起。MR 可以直接在 App 裡 [review](docs/guide/review.md#review-一個-mr)：不切換分支就看 diff、逐行留意見，整份一次送出；自己寫過的留言也能改。
 

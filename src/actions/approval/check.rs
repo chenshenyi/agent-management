@@ -46,12 +46,17 @@ fn full_commit(directory: &Path, name: &str) -> Outcome<String> {
     found.ok_or_else(|| Problem::Refused(trf!("No commit “{name}”; give the full 40-character hash", name)))
 }
 
-/// 標籤的名稱要合法；沒指定 commit 就是現在這個
+/// 標籤的名稱要合法；沒指定 commit 就是這個標籤指到的，還沒有這個標籤是現在這個
 fn tag(directory: &Path, content: &mut Content) -> Outcome {
     if content.target.is_empty() || !am_git::valid_name(directory, &content.target) {
         return refused(tr("A tag is required (--target, e.g. v1.2.0)"));
     }
-    let at = if content.commit.is_empty() { "HEAD" } else { content.commit.as_str() };
+    let named = format!("refs/tags/{}", content.target);
+    let at = match content.commit.as_str() {
+        "" if am_git::commit_of(directory, &named).is_some() => named.as_str(),
+        "" => "HEAD",
+        given => given,
+    };
     content.commit = full_commit(directory, at)?;
     Ok(())
 }

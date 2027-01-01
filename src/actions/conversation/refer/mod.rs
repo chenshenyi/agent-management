@@ -37,6 +37,7 @@ pub enum Kind {
     Memory,
     Request,
     Issue,
+    Release,
     Session,
     Web,
     /// 市集 extension 的種類：代號是整個 `<種類>:<代號>`
@@ -44,7 +45,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 14] = [
         Self::File,
         Self::Folder,
         Self::Line,
@@ -56,6 +57,7 @@ impl Kind {
         Self::Memory,
         Self::Request,
         Self::Issue,
+        Self::Release,
         Self::Session,
         Self::Web,
     ];
@@ -73,6 +75,7 @@ impl Kind {
             Self::Memory => "memory",
             Self::Request => "mr",
             Self::Issue => "issue",
+            Self::Release => "release",
             Self::Session => "session",
             Self::Web => "web",
             Self::Extension => "extension",
@@ -138,7 +141,7 @@ impl Reference {
                 let full = line.map_or_else(|| full.clone(), |line| format!("{full}:{line}"));
                 found.code = area.map_or_else(|| full.clone(), |area| format!("{}:{full}", area.key()));
             }
-            Kind::Commit | Kind::Memory | Kind::Request | Kind::Issue => {
+            Kind::Commit | Kind::Memory | Kind::Request | Kind::Issue | Kind::Release => {
                 if !found.code.contains(AT) {
                     found.code = format!("{}{AT}{}", found.code, base.display());
                 }
@@ -243,7 +246,7 @@ fn gone(reference: &Reference) -> Problem {
     Problem::Refused(trf!("{reference} is no longer there", reference = reference.to_string().replace(AT, " ")))
 }
 
-/// 現在讀一次。MR 與 issue 要連網，在背景執行緒呼叫
+/// 現在讀一次。MR、issue 與 release 要連網，在背景執行緒呼叫
 pub fn resolve(context: &Context, directory: &Path, reference: &Reference) -> Outcome<Resolved> {
     let ask = Ask { context, directory };
     match reference.kind {
@@ -260,6 +263,7 @@ pub fn resolve(context: &Context, directory: &Path, reference: &Reference) -> Ou
         Kind::Web => stored::web(&ask, reference),
         Kind::Request => forge::request(&ask, reference),
         Kind::Issue => forge::issue(&ask, reference),
+        Kind::Release => forge::release(&ask, reference),
         Kind::Extension => stored::extension(&ask, reference),
     }
 }

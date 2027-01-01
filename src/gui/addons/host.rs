@@ -14,8 +14,9 @@ use super::tabs::forge::issue::page::PAGE as ISSUE_PAGE;
 use super::tabs::forge::milestone::Milestones;
 use super::tabs::forge::mr::page::PAGE;
 use super::tabs::forge::pipeline::Pipelines;
+use super::tabs::forge::release::page::PAGE as RELEASE_PAGE;
 use super::tabs::forge::tag::Tags;
-use super::tabs::forge::{issue, mr};
+use super::tabs::forge::{issue, mr, release};
 use super::tabs::git::GitPart;
 use super::tabs::heavy::Queue;
 use super::tabs::memory::Memory;
@@ -80,7 +81,7 @@ pub fn external(context: Context, installed: Installed, pool: Arc<Pool>) -> Shar
 }
 
 /// 照狀態列上的順序；名稱是 plugin 目錄裡的 id，Git 的另外四個功能各有自己的名稱
-pub struct Builtins([(&'static str, Shared, &'static [Method]); 24]);
+pub struct Builtins([(&'static str, Shared, &'static [Method]); 26]);
 
 impl Debug for Builtins {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -96,6 +97,7 @@ impl Builtins {
         let [changes, compare, branches, stashes, history] = GitPart::all(context.clone());
         let (requests, request_page) = mr::pair(context);
         let (issues, issue_page) = issue::pair(context);
+        let (releases, release_page) = release::pair(context);
         Self([
             ("files", Arc::new(Mutex::new(Files::new(context.clone()))), none),
             ("github", Arc::new(Mutex::new(Cards::new(Forge::GitHub))), host),
@@ -106,6 +108,8 @@ impl Builtins {
             (ISSUE_PAGE, Arc::new(Mutex::new(issue_page)), none),
             ("pipeline", Arc::new(Mutex::new(Pipelines::new(context.clone()))), none),
             ("milestone", Arc::new(Mutex::new(Milestones::new(context.clone()))), none),
+            ("release", Arc::new(Mutex::new(releases)), none),
+            (RELEASE_PAGE, Arc::new(Mutex::new(release_page)), none),
             ("tag", Arc::new(Mutex::new(Tags::new(context.clone()))), none),
             ("git", Arc::new(Mutex::new(changes)), none),
             ("compare", Arc::new(Mutex::new(compare)), none),

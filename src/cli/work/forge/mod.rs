@@ -1,10 +1,11 @@
-//! `mr`（`github`、`gitlab` 是指定哪一家的同一組）、`issue`、`milestone`、`pipeline`、`tag`：
+//! `mr`（`github`、`gitlab` 是指定哪一家的同一組）、`issue`、`milestone`、`release`、`pipeline`、`tag`：
 //! 跟右側欄的分頁、側欄卡片查同一份資料。
 
 mod issue;
 mod milestone;
 mod pipeline;
 mod place;
+mod release;
 pub mod request;
 pub mod review;
 mod tag;
@@ -43,6 +44,9 @@ pub enum Hosted {
     /// Milestones of the repo
     #[command(subcommand)]
     Milestone(milestone::Milestone),
+    /// Releases of the repo
+    #[command(subcommand)]
+    Release(release::Release),
     /// Pipelines of the repo (workflow runs on GitHub)
     #[command(subcommand)]
     Pipeline(pipeline::Pipeline),
@@ -67,6 +71,7 @@ pub fn hosted(context: &Context, output: Output, action: Hosted) -> Outcome {
         Hosted::Gitlab(action) => run(context, output, Some(Forge::GitLab), action),
         Hosted::Issue(action) => issue::run(context, output, action),
         Hosted::Milestone(action) => milestone::run(context, output, action),
+        Hosted::Release(action) => release::run(context, output, action),
         Hosted::Pipeline(action) => pipeline::run(context, output, action),
         Hosted::Tag(action) => tag::run(output, action),
         Hosted::Review(action) => review::run(context, output, action),

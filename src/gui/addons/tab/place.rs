@@ -32,7 +32,7 @@ pub(super) enum Fit {
 
 /// 要連到代管 repo 的網站的功能；哪一家都可以
 fn on_site(feature: &str) -> bool {
-    ["mr", "issue", "pipeline", "milestone"].contains(&feature)
+    ["mr", "issue", "pipeline", "milestone", "release"].contains(&feature)
 }
 
 /// 要在 git repo 裡才有東西的功能
@@ -288,11 +288,11 @@ mod tests {
         let wanted = |check: fn(&str) -> bool| {
             USUAL.iter().copied().flatten().copied().filter(|one| check(one)).collect::<Vec<_>>()
         };
-        assert_eq!(wanted(on_site), ["mr", "issue", "pipeline", "milestone"]);
+        assert_eq!(wanted(on_site), ["mr", "issue", "pipeline", "milestone", "release"]);
         let git = ["git", "compare", "branches", "stashes", "history"];
         assert_eq!(
             wanted(in_repository),
-            [&git[..], &["mr", "issue", "pipeline", "milestone", "tag", "snapshots"]].concat()
+            [&git[..], &["mr", "issue", "pipeline", "milestone", "release", "tag", "snapshots"]].concat()
         );
     }
 

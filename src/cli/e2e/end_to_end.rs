@@ -131,7 +131,7 @@ fn settings_can_be_searched() {
     };
     assert_eq!(found(&["config", "search", "claude.on_limit"]), [("run".to_owned(), Value::Null)]);
     let core = |id: &str| ("core".to_owned(), Value::from(id));
-    let tabs = ["review", "mr", "issue", "pipeline", "milestone"].map(core);
+    let tabs = ["review", "mr", "issue", "pipeline", "milestone", "release"].map(core);
     let merge = ("merge".to_owned(), Value::Null);
     let listed = [&[merge.clone(), ("hosting".to_owned(), Value::from("gitlab"))][..], &tabs].concat();
     assert_eq!(found(&["config", "search", "gitlab"]), listed);

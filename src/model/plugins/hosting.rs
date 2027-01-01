@@ -89,6 +89,20 @@ const MILESTONE: Plugin = plugin(
         "crates/features/forge/src/tracker/milestone.rs"],
 );
 
+const RELEASE: Plugin = plugin(
+    "release",
+    msg("Releases"),
+    msg("Releases of the repo with their notes and files, on GitHub or GitLab; write and publish a new one"),
+    &[msg("Right sidebar"), msg("Main area"), fixed("git"), msg("Network")],
+    &[
+        "src/cli/work/forge/release.rs",
+        "src/gui/addons/tabs/forge/release/mod.rs",
+        "src/gui/addons/tabs/forge/release/page.rs",
+        "src/actions/remote/release.rs",
+        "crates/features/forge/src/tracker/release.rs",
+    ],
+);
+
 const TAG: Plugin = plugin(
     "tag",
     msg("Tags"),

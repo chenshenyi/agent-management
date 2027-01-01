@@ -195,6 +195,7 @@ const APPROVAL: Plugin = Plugin {
         "src/actions/approval/send/merge.rs",
         "src/actions/approval/send/comment.rs",
         "src/actions/approval/send/milestone.rs",
+        "src/actions/approval/send/release.rs",
         "src/actions/approval/send/request.rs",
         "src/cli/work/approval/mod.rs",
         "src/cli/work/approval/given.rs",

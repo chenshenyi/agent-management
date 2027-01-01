@@ -10,7 +10,7 @@
 | 左側欄上方的「待處理」 | 所有資料夾裡等你處理的事，與系統通知 | [attention](attention.md) |
 | 中間區 | 資料夾、repo、worktree 頁（在跑的、worktree、等你處理的、歷史 session）；session 頁的一問一答、背景任務、context 用量、目標、旁問與輸入框 | [sessions](sessions.md) |
 | 中間區的檔案畫面 | 檔案內容與編輯、圖片、diff、commit、逐行意見與 AI review | [review](review.md) |
-| 右側欄 | 文件、搜尋、Git、標籤、改動，以及 GitHub、GitLab 的 MR、issue、pipeline、里程碑；每個功能都能[疊放與移動](#右側欄怎麼排) | [review](review.md) |
+| 右側欄 | 文件、搜尋、Git、標籤、改動，以及 GitHub、GitLab 的 MR、issue、pipeline、里程碑、release；每個功能都能[疊放與移動](#右側欄怎麼排) | [review](review.md) |
 | 右側欄 | 待辦、快速指令、佇列（吃資源的指令排隊） | [tasks](tasks.md) |
 | 右側欄的「記憶」 | agent 會讀到的 `CLAUDE.md`、rules 與 Claude Code 記住的 | [claude-code](claude-code.md#claudemd-與記憶) |
 | 右側欄的「清理」 | 開發工具留下的產物與快取佔多少，選了移到垃圾桶 | [workspaces](workspaces.md#清理開發產物) |
@@ -38,7 +38,7 @@
 排法、展開收合與高度下次開啟照舊；移除又裝回來的 extension 也留著自己的位置。
 分頁不會因為選到不同的資料夾而出現或消失：這裡用不到的（不是 git repo 的 Git、remote 不在 GitHub 或 GitLab 的 MR、不是 iOS 或 Android 專案的裝置）留在原位，內容寫著為什麼沒有東西。移除或停用的 extension 才不列。
 
-分頁列只露出常用的：文件、搜尋、Git、MR、待辦、核可，還有自己裝的。其他（issue、pipeline、里程碑、標籤、快速指令、佇列、清理、書籤、記憶、改動、裝置）收在右邊的「⋯」，點了就打開；正在看的會暫時接在分頁列最後，切走就收回去。
+分頁列只露出常用的：文件、搜尋、Git、MR、待辦、核可，還有自己裝的。其他（issue、pipeline、里程碑、release、標籤、快速指令、佇列、清理、書籤、記憶、改動、裝置）收在右邊的「⋯」，點了就打開；正在看的會暫時接在分頁列最後，切走就收回去。
 要換成自己常用的，按「⋯」→「選擇要露出哪些…」勾選，下次開啟照舊。收起來的核可有事等你時，「⋯」上有紅點。
 收在「⋯」裡的要先露出來才能拖；命令列 `ui tab-order`、`ui pane` 兩種都能移。
 放不下時，沒選到的只留圖示，滑過顯示名稱。

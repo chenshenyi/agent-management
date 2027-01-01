@@ -41,6 +41,9 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 右側欄「里程碑」分頁：開啟中或已關閉的里程碑，到期日與進度 | `milestone list [--closed] [--dir] [--site …]` | `[{number, title, url, open, due, description, progress: [關閉的, 全部]｜null}]`（`number` 在 GitLab 是里程碑的 `id`） |
 | 展開一個里程碑看它的 issue 與 MR | `milestone view <number> [--dir] [--site …]` | `[{number, title, url, open, request}]`（`request` 是 MR） |
 | 新增、關閉、重新開啟里程碑。視窗看過確認框就送出；命令只放進核可，**使用者核可才會送出** | `milestone create --title [--body｜--body-file] [--due <YYYY-MM-DD>]`、`milestone close <number>`、`milestone reopen <number>`（都收 `[--dir] [--site …]`） | `{id, kind}` |
+| 右側欄「Release」分頁的清單，點一個在中間欄看說明與附檔 | `release list [--dir] [--site …]`、`release view <標籤>` | `[{tag, title, body, author, at, draft, prerelease, url, assets: [{name, url, size}]}]`；`view` 是其中一筆 |
+| 寫 release 時的「列出上個標籤之後的 commit」 | `release notes <標籤> [--dir] [--site …]`（標籤可以還沒建立） | `{since, notes}`（前面沒有標籤時 `since` 是 null） |
+| 發 release（視窗看過確認框就送出；命令只放進核可，**使用者核可才會送出**） | `release create <標籤> [--title] [--body｜--body-file] [--draft] [--dir] [--site …]`（`--draft` 只有 GitHub） | `{id, kind}` |
 | 右側欄「標籤」分頁的清單 | `tag list [--dir]` | `[{name, commit, at, subject}]` |
 | 標籤分頁的「新標籤」、右鍵「推送」「刪除本機的」「刪除 remote 上的」 | `tag create <名稱> [--from <commit>] [--message <字>] [--push] [--dir]`、`tag push <名稱>`、`tag delete <名稱> [--remote]` | `{message}` |
 | 側欄卡片的 ↑↓（跟上游差幾個 commit；卡片上的由市集的 `tracking` extension 顯示） | `git tracking [--dir]` | `{branch, ahead, behind}`（沒有上游是 null） |
@@ -136,7 +139,7 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 點選標記卡片的「送出」：送給本程式 repo 第一個 worktree 最上面的 session | `report <文字>` | `{id, title}` |
 | 用 App 開啟檔案 | `open-file <路徑>` | |
 | 拖曳側欄邊緣調整寬度 | `ui width left｜right <像素>`（左 200～520、右 304～640） | |
-| 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜compare｜branches｜stashes｜history｜mr｜issue｜pipeline｜milestone｜tag｜todo｜quick｜heavy｜cleanup｜bookmarks｜memory｜approval｜devices`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]`（疊在別的分頁裡的會打開那個分頁並展開它；選到的資料夾用不到時內容寫明原因） | |
+| 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜compare｜branches｜stashes｜history｜mr｜issue｜pipeline｜milestone｜release｜tag｜todo｜quick｜heavy｜cleanup｜bookmarks｜memory｜approval｜devices`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]`（疊在別的分頁裡的會打開那個分頁並展開它；選到的資料夾用不到時內容寫明原因） | |
 | 右側欄「⋯」的「選擇要露出哪些…」 | `ui tab-row <分頁> [--hide]`（`--hide` 收進「⋯」；分頁的名稱同 `ui tab`，外部 extension 用它的名稱） | |
 | 拖曳右側欄的分頁換順序；右鍵選單的「往左移」「往右移」「恢復預設的排法」 | `ui tab-order <分頁> --before <分頁>｜--after <分頁>`、`ui tab-order --reset`（疊放、展開收合與高度也一起恢復；名稱同 `ui tab-row`） | |
 | 右側欄的功能疊放、展開收合與高度：拖分頁或標題、右鍵選單、拖兩格中間的線 | `ui pane <功能> --above <功能>｜--below <功能>｜--with <功能>｜--alone [--whole-tab]`（放到那個功能的上面、下面、它的分頁最下面，或自己一個分頁；`--whole-tab` 連同分頁裡的其他格一起）、`ui pane <功能> --collapse｜--expand`、`ui pane <功能> --share <百分比>`（在展開的幾格裡佔的高度）。名稱同 `ui tab`，外部 extension 用它的名稱 | |
@@ -212,5 +215,6 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | `todo`、`quick`、`queue`、`bookmark`、`web`、`session` | 各自清單裡的代號（`todo list`、`quick list`、`heavy list`、`bookmark list`、`web list`、`list`） |
 | `memory` | `memory list` 裡的檔案路徑 |
 | `mr`、`issue` | 編號或網址（要連網） |
+| `release` | 標籤的名稱（要連網） |
 
 所屬的 extension 移除掉的種類不能引用。

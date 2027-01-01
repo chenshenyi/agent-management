@@ -60,7 +60,7 @@ pub fn facts(item: &Item) -> String {
     let one = &item.content;
     let short: String = one.commit.chars().take(7).collect();
     let sigil = match item.kind.as_str() {
-        "github:release" => "",
+        "github:release" | "gitlab:release" => "",
         name if name.starts_with("github:") => "#",
         name if name.starts_with("gitlab:") && name.contains(":issue") => "#",
         name if kind::is_pipeline(name) => "#",

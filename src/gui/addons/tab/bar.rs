@@ -15,10 +15,11 @@ use am_core::trf;
 pub type Choices = BTreeMap<String, bool>;
 
 /// 預設收進「⋯」的內建功能。其他內建的與自己裝的都露出來
-const TUCKED: [&str; 15] = [
+const TUCKED: [&str; 16] = [
     "issue",
     "pipeline",
     "milestone",
+    "release",
     "tag",
     "quick",
     "heavy",
@@ -56,6 +57,7 @@ impl Feature {
             "issue" => tr_in("tab", "Issues"),
             "pipeline" => tr_in("tab", "Pipelines"),
             "milestone" => tr("Milestones"),
+            "release" => tr("Releases"),
             "tag" => tr("Tags"),
             "todo" => tr("To-do"),
             "quick" => tr_in("tab", "Commands"),
@@ -202,8 +204,19 @@ mod tests {
     #[test]
     fn only_the_common_tabs_are_in_front_unless_chosen_otherwise() {
         let offers = usual();
-        let rest =
-            ["issue", "pipeline", "milestone", "tag", "quick", "heavy", "cleanup", "memory", "snapshots", "devices"];
+        let rest = [
+            "issue",
+            "pipeline",
+            "milestone",
+            "release",
+            "tag",
+            "quick",
+            "heavy",
+            "cleanup",
+            "memory",
+            "snapshots",
+            "devices",
+        ];
         let plain = ids(&offers, &[], "files");
         assert_eq!(plain.0, ["files", "search", "git", "mr", "todo", "approval"]);
         assert_eq!(plain.1, rest);

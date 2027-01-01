@@ -105,6 +105,7 @@ fn same_card(old: &ExternalRow, new: &ExternalRow) -> bool {
         && same_list(&old.choices, &new.choices)
         && old.field == new.field
         && old.field_hint == new.field_hint
+        && old.field_tall == new.field_tall
         && old.field_text == new.field_text
         && old.label == new.label
         && old.meta == new.meta
@@ -267,6 +268,7 @@ fn rows_of(of: &str, rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
             last,
             field: field.id.into(),
             field_hint: field.placeholder.into(),
+            field_tall: field.tall,
             field_text: field.value.into(),
             choices: list(one.choices.into_iter().map(|item| action(item, true)).collect()),
             id: one.id.into(),

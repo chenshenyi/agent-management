@@ -136,6 +136,8 @@ fn forge_owners(action: &Hosted) -> Vec<&'static str> {
         Hosted::Issue(_) => vec!["issue"],
         Hosted::Milestone(action) if action.proposes() => vec!["milestone", "approval"],
         Hosted::Milestone(_) => vec!["milestone"],
+        Hosted::Release(action) if action.proposes() => vec!["release", "approval"],
+        Hosted::Release(_) => vec!["release"],
         Hosted::Pipeline(action) if action.proposes() => vec!["pipeline", "approval"],
         Hosted::Pipeline(_) => vec!["pipeline"],
         Hosted::Tag(_) => vec!["tag"],

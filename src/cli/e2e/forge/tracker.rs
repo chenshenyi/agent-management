@@ -3,7 +3,7 @@
 use std::env;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use serde_json::{Value, json};
@@ -49,6 +49,10 @@ impl Site {
             assert!(Command::new("git").arg("-C").arg(&work).args(arguments).status().unwrap().success());
         }
         Self { root, work }
+    }
+
+    pub(super) fn work(&self) -> &Path {
+        &self.work
     }
 
     /// 假工具怎麼回答
