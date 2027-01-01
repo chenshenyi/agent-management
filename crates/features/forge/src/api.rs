@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::address::Address;
 use crate::board::text;
-use crate::{Forge, SENDING, TIMEOUT, wait};
+use crate::{Forge, SENDING, TIMEOUT, cache, wait};
 use am_core::trf;
 
 /// 打哪一個 repo 的 API
@@ -76,7 +76,7 @@ impl<'place> Site<'place> {
     }
 
     fn read(&self, endpoint: &str) -> Result<Value, String> {
-        parsed(&wait(self.command("GET", endpoint), None, TIMEOUT)?)
+        parsed(&cache::ask(self.command("GET", endpoint), None, TIMEOUT)?)
     }
 
     /// 讀 repo 底下的一個東西
@@ -112,12 +112,17 @@ impl<'place> Site<'place> {
     ///
     /// 同 [`Self::send`]。
     pub fn write(&self, method: &str, endpoint: &str, body: Option<&Value>) -> Result<Value, String> {
-        self.put(method, endpoint, body, SENDING)
+        let (command, input) = self.with_body(method, endpoint, body);
+        let done = wait(command, input, SENDING);
+        // 失敗也算：沒有回應的不代表沒送出去
+        cache::changing(Some(self.directory));
+        parsed(&done?)
     }
 
-    /// 用 GraphQL 讀；`body` 是查詢與變數
+    /// 用 GraphQL 讀；`body` 是查詢與變數。會改東西的用 [`Self::write`]
     pub(crate) fn graphql(&self, body: &Value) -> Result<Value, String> {
-        self.put("POST", "graphql", Some(body), TIMEOUT)
+        let (command, input) = self.with_body("POST", "graphql", Some(body));
+        parsed(&cache::ask(command, input, TIMEOUT)?)
     }
 
     /// 讀 repo 底下不是 JSON 的東西（log）
@@ -144,13 +149,14 @@ impl<'place> Site<'place> {
         }
     }
 
-    fn put(&self, method: &str, endpoint: &str, body: Option<&Value>, limit: Duration) -> Result<Value, String> {
+    /// 命令與要從 stdin 給它的內容
+    fn with_body(&self, method: &str, endpoint: &str, body: Option<&Value>) -> (Command, Option<String>) {
         let mut command = self.command(method, endpoint);
         if body.is_some() {
             // 2026-10 之前的 `glab` 不會自己說這是 JSON
             command.args(["--header=Content-Type: application/json", "--input=-"]);
         }
-        parsed(&wait(command, body.map(Value::to_string), limit)?)
+        (command, body.map(Value::to_string))
     }
 
     /// 登入的是誰

@@ -106,6 +106,7 @@ impl Plugin for Releases {
             Some(Err(problem)) => response.lines.push(problem),
             None => {}
         }
+        self.shelf.0.tell(&(top.clone(), forge), &mut response);
         if loading {
             response.lines.push(tr("Loading…").to_owned());
         }

@@ -8,6 +8,7 @@ use super::super::pending::Reason;
 use super::super::{REQUESTS, text};
 use super::username;
 use crate::api::Site;
+use crate::cache::along;
 use crate::pull::gitlab::{Reviewer, reviewers};
 
 /// 誰對一個 MR 表示過意見
@@ -81,7 +82,7 @@ pub fn separately(site: &Site<'_>, wanted: &[(u64, bool)], account: &str) -> Vec
             // 先全部開始，再一個一個等
             let mut asked = Vec::with_capacity(some.len());
             for &(one, mine) in some {
-                asked.push((one, scope.spawn(move || ask(site, one, account, mine))));
+                asked.push((one, scope.spawn(along(move || ask(site, one, account, mine)))));
             }
             asked.into_iter().filter_map(|(one, thread)| Some((one, thread.join().ok()?))).collect::<Vec<_>>()
         }));

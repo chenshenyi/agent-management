@@ -18,6 +18,9 @@
 `cache` 另有不屬於單一 session 的 `review-requests.json`（上次查到請你 review 的 MR；GitLab 的名稱是 `gitlab.example.com/group/repo!7`）：`{checked, requests: {"github.com/owner/repo#7": {url, title, directory, since}}, handled: {<MR>: <時間>}}`。
 `since` 是開始列在這裡的時間，消失過再出現會換新的；`handled` 是在這裡處理過的，網站的搜尋還沒更新時不再列出來，留一天。
 
+`cache` 的 `forge/` 是 `gh`、`glab` 與 `git ls-remote` 唯讀查詢的原文，一個問題一個 `<雜湊>.json`：`{version, key, at, answer}`（`key` 是 repo 與完整的指令，對不上就當作沒有；`answer` 是 `{"Ok": 原文}`，網站明確說沒有或不給看時是 `{"Err": 原因}`；`at` 是問的時候，Unix 毫秒）。
+只有視窗的分頁與側欄的 MR 讀寫它；沒問到的（連不上、沒登入）、log 與合併前的檢查不存。空檔案 `changed` 的修改時間是上一次改網站上的東西的時候，更早查到的都要重查；`<repo 的雜湊>.changed` 是那一個 repo 的，側欄的 MR 只看它。放了 7 天的在開視窗時刪掉，整個資料夾刪掉也沒關係。
+
 `state` 另有不屬於單一 session 的：`window.json`（版面；`tabs` 是使用者改過的分頁 → 要不要露在外面，沒列的照預設；`groups` 是每個分頁由上到下有哪些功能，含停用與移除的，空的照預設；`open` 是展開或收合過的功能；`weights` 是拖過的高度，只看彼此的比例。舊檔的 `tab_order` 讀到就換成一個功能一個分頁的 `groups`）、`search.json`（搜尋分頁的條件：搜尋字、regex、大小寫、取代、進階、結果樹狀）、`git-tab.json`（Git：樹狀、收合的改動分組 `closed`、歷史列所有分支 `all_branches`）、`changes-tab.json`（改動分頁：檔案樹狀）、`hosting.json`（看不出來的自架主機 → 選的是 GitHub 還是 GitLab）、`window.lock`、`panel/`（給視窗的命令）、
 `workspace.lock`、`config.lock`（改 `config.toml` 時持有）、`marketplaces.lock`（改市集清單時持有）、`devices.json`、`devices.lock`、`devices/`、`quota.json`（最近一次查到的訂閱額度與查詢時間）、`migrated`（舊資料搬過的記號）、
 `watches.json`（session 盯著的 MR）與 `watches.lock`、`watches-check.lock`、

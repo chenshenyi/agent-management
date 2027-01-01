@@ -4,6 +4,7 @@
 pub mod address;
 pub mod api;
 pub mod board;
+pub mod cache;
 pub mod cards;
 mod github;
 pub mod gitlab;
@@ -11,7 +12,7 @@ pub mod pull;
 pub mod runs;
 pub mod tracker;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{PoisonError, RwLock};
 use std::time::Duration;
@@ -176,7 +177,16 @@ pub struct MergeRequest {
 
 /// 跑一次查詢，最多等 [`TIMEOUT`]；失敗回傳原因（錯誤輸出的第一行）
 fn run(command: Command) -> Result<String, String> {
-    wait(command, None, TIMEOUT)
+    cache::ask(command, None, TIMEOUT)
+}
+
+/// 同 [`run`]，給很慢的（`git ls-remote`）
+///
+/// # Errors
+///
+/// 同 [`execute`]。
+pub fn ask(command: Command) -> Result<String, String> {
+    cache::ask(command, None, SENDING)
 }
 
 /// 跑一個會送出東西的命令，`input` 從 stdin 給
@@ -185,10 +195,31 @@ fn run(command: Command) -> Result<String, String> {
 ///
 /// 執行不了、失敗（錯誤輸出的第一行）或太久沒有回應；最後一種不代表沒送出去。
 pub fn execute(command: Command, input: Option<String>) -> Result<String, String> {
-    wait(command, input, SENDING)
+    let changing = changes_the_site(&command).then(|| command_folder(&command));
+    let done = wait(command, input, SENDING);
+    // 失敗也算：沒有回應的不代表沒送出去
+    if let Some(directory) = changing {
+        cache::changing(directory.as_deref());
+    }
+    done
+}
+
+/// 在哪裡執行：`git` 的寫在 `-C` 後面
+fn command_folder(command: &Command) -> Option<PathBuf> {
+    let after = command.get_args().skip_while(|one| *one != "-C").nth(1).map(PathBuf::from);
+    command.get_current_dir().map(Path::to_path_buf).or(after)
+}
+
+/// 這個命令會改到網站：`gh`、`glab` 與推送
+fn changes_the_site(command: &Command) -> bool {
+    let program = Path::new(command.get_program()).file_name().unwrap_or_default();
+    program == "gh" || program == "glab" || (program == "git" && command.get_args().any(|one| one == "push"))
 }
 
 fn wait(mut command: Command, input: Option<String>, limit: Duration) -> Result<String, String> {
+    if cache::offline() {
+        return Err(String::new());
+    }
     let found = process::run(&mut command, input, Some(limit))
         .map_err(|error| trf!("Could not run it (not installed?): {error}", error))?
         .ok_or_else(|| NO_ANSWER.tr().to_owned())?;
@@ -232,13 +263,18 @@ pub fn hosts(directory: &Path) -> Vec<Forge> {
 /// `directory`（repo 或 worktree）裡 `branch` 最近的一個 MR；repo 不在 `forge` 那一家時沒有
 #[must_use]
 pub fn lookup(directory: &Path, branch: &str, forge: Forge) -> Option<MergeRequest> {
+    latest(directory, branch, forge).ok().flatten()
+}
+
+/// 同 [`lookup`]，分得出沒有 MR 與沒問到
+fn latest(directory: &Path, branch: &str, forge: Forge) -> Result<Option<MergeRequest>, String> {
     if branch.is_empty() || !forge.serves(remote::web_url(directory).ok().flatten().as_deref()) {
-        return None;
+        return Ok(None);
     }
-    match forge {
-        Forge::GitHub => github::parse(&run(github::command(directory, branch)).ok()?),
-        Forge::GitLab => gitlab::parse(&run(gitlab::command(directory, branch)).ok()?),
-    }
+    Ok(match forge {
+        Forge::GitHub => github::parse(&run(github::command(directory, branch))?),
+        Forge::GitLab => gitlab::parse(&run(gitlab::command(directory, branch))?),
+    })
 }
 
 #[cfg(test)]
@@ -248,7 +284,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use super::{Forge, execute, hosts, reason, set_gitlab_hosts};
+    use super::{Forge, changes_the_site, command_folder, execute, hosts, reason, set_gitlab_hosts};
 
     #[test]
     fn a_failed_push_says_why_and_not_where() {
@@ -268,6 +304,21 @@ mod tests {
         let mut failing = Command::new("sh");
         failing.args(["-c", "echo; echo 不行 >&2; exit 1"]);
         assert_eq!(execute(failing, Some("x".to_owned())), Err("不行".to_owned()));
+    }
+
+    #[test]
+    fn pushing_and_the_tools_of_the_sites_change_what_was_read() {
+        let changes = |words: &[&str]| {
+            let (program, arguments) = words.split_first().unwrap();
+            let mut command = Command::new(program);
+            changes_the_site(command.args(arguments))
+        };
+        assert!(changes(&["gh", "pr", "merge"]) && changes(&["/opt/bin/glab", "mr", "merge"]));
+        assert!(changes(&["git", "-C", "/r", "push", "origin"]));
+        let mut push = Command::new("git");
+        push.args(["-C", "/r", "push"]);
+        assert_eq!(command_folder(&push).as_deref(), Some(Path::new("/r")));
+        assert!(!changes(&["git", "-C", "/r", "fetch"]) && !changes(&["sips", "push"]));
     }
 
     #[test]

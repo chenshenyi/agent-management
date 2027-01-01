@@ -6,9 +6,9 @@ pub(super) mod panel;
 use std::path::Path;
 use std::time::Duration;
 
+use super::super::Lookup;
 use super::super::picking::{self, FILTER, Picked, Picking};
 use super::super::send::{Done, Sender};
-use super::super::{FRESH, Lookup};
 use crate::actions::Context;
 use crate::actions::remote::tracker::{Act, Change};
 use crate::model::approval::Verdict;
@@ -18,6 +18,7 @@ use am_core::locale::tr;
 use am_core::trf;
 use am_forge::address::Address;
 use am_forge::board::Board;
+use am_forge::cache::{FRESH, RETRY};
 use am_forge::pull::detail::{self, Detail};
 use am_forge::pull::merge::{self, Merging};
 use am_forge::tracker::choices::{Choices, choices_in};
@@ -41,7 +42,7 @@ const CANCEL: &str = "edit-cancel";
 const SEND: &str = "send";
 
 /// 檢查還在跑時多久重查一次
-const RUNNING: Duration = Duration::from_secs(15);
+pub(super) const RUNNING: Duration = Duration::from_secs(15);
 
 /// 連網查到的；兩個地方看的是同一份，一邊改了另一邊馬上知道
 #[derive(Debug, Clone, Default)]
@@ -56,15 +57,28 @@ pub struct Shelf {
 impl Shelf {
     /// 該查就在背景查這個 MR 的全部；`place` 只是在哪裡執行
     pub(super) fn look(&self, place: &Path, address: &Address, force: bool) {
-        let running = self.details.found(address).is_some_and(|one| one.running());
+        let age = if self.running(address) { RUNNING } else { FRESH };
+        self.look_within(place, address, age, force);
+    }
+
+    /// 有檢查在跑
+    pub(super) fn running(&self, address: &Address) -> bool {
+        self.details.found(address).is_some_and(|one| one.running())
+    }
+
+    /// 要對它動手了：放著看沒關係的，這時嫌舊
+    fn look_closely(&self, place: &Path, address: &Address) {
+        self.look_within(place, address, RETRY, false);
+    }
+
+    pub(super) fn look_within(&self, place: &Path, address: &Address, age: Duration, force: bool) {
         let (top, asked) = (place.to_path_buf(), address.clone());
-        let age = if running { RUNNING } else { FRESH };
         self.details.refresh_within(address, age, force, move || detail::detail(&top, &asked));
     }
 
     fn look_merging(&self, place: &Path, address: &Address, force: bool) {
         let (top, asked) = (place.to_path_buf(), address.clone());
-        self.merging.refresh(address, force, move || merge::merging(&top, &asked));
+        self.merging.refresh_live(address, force, move || merge::merging(&top, &asked));
     }
 
     /// 改過這個 MR 了：清單與它的全部重查；合併要看的那個 commit 不能是舊的
@@ -169,17 +183,17 @@ impl Desk {
                 hand.panel = Some(Panel::new(what, address.clone()));
                 hand.editing = None;
                 self.shelf.look_merging(place, address, true);
-                self.shelf.look(place, address, false);
+                self.shelf.look_closely(place, address);
             }
             EDIT => {
                 hand.editing = Some((address.clone(), Picking::default()));
                 hand.panel = None;
-                self.shelf.look(place, address, false);
+                self.shelf.look_closely(place, address);
             }
             ASK_CLOSE => response.confirm = Some(self.ask(place, address, close_question(address, ""))),
             ASK_APPROVE | ASK_REOPEN | ASK_UPDATE | ASK_DRAFT | ASK_READY => {
+                self.shelf.look_closely(place, address);
                 let Some(detail) = self.shelf.details.found(address) else {
-                    self.shelf.look(place, address, false);
                     response.message = still_loading();
                     return true;
                 };

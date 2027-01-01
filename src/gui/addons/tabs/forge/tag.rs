@@ -261,7 +261,7 @@ impl Tags {
             rows = vec![TabRow { depth: 0, ..TabRow::note(tr("No tags yet")) }];
         }
         let filter = Field::text("filter", tr("Filter tags"), &self.filter);
-        Ok(Response {
+        let mut response = Response {
             rows,
             lines,
             fields: if total == 0 { Vec::new() } else { vec![filter] },
@@ -272,7 +272,9 @@ impl Tags {
             pending: asked || busy.is_some(),
             message: problem,
             ..Response::default()
-        })
+        };
+        self.remote.tell(&top, &mut response);
+        Ok(response)
     }
 }
 

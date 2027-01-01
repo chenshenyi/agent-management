@@ -43,6 +43,6 @@ pub fn delete_remote(target: &Target, name: &str) -> Outcome<String> {
 
 /// remote 上的標籤
 pub fn remote(target: &Target) -> Outcome<Vec<String>> {
-    let said = am_forge::execute(tags::ask_remote(target.repository()?)?, None).map_err(Problem::Fatal)?;
+    let said = am_forge::ask(tags::ask_remote(target.repository()?)?).map_err(Problem::Fatal)?;
     Ok(tags::remote_names(&said))
 }

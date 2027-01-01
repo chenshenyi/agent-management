@@ -7,6 +7,7 @@ mod talks;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use super::super::Pushes;
 use super::super::cards::age;
 use super::super::send::Done;
 use super::desk::{self, ASK_CLOSE, Desk, Hand, Shelf};
@@ -51,11 +52,12 @@ pub struct Page {
     desk: Desk,
     reading: Option<Address>,
     sheets: HashMap<Address, Sheet>,
+    pushes: Pushes,
 }
 
 impl Page {
     pub(super) fn new(context: Context, shelf: Shelf) -> Self {
-        Self { desk: Desk::new(context, shelf), reading: None, sheets: HashMap::new() }
+        Self { desk: Desk::new(context, shelf), reading: None, sheets: HashMap::new(), pushes: Pushes::default() }
     }
 
     /// 送出去的那件事做完了：清掉送出的那份草稿
@@ -173,6 +175,12 @@ impl Page {
     }
 
     fn show(&mut self, place: &Path, address: &Address, response: &mut Response) {
+        let branch = self.desk.shelf.details.found(address).map(|one| one.branch);
+        if let Some(key) = branch.map(|branch| (place.to_path_buf(), address.forge, branch))
+            && self.pushes.moved(&key)
+        {
+            self.desk.shelf.details.outdated(address);
+        }
         self.desk.shelf.look(place, address, false);
         let (loading, found) = self.desk.shelf.details.known(address);
         let busy = self.desk.sender.busy();
@@ -180,6 +188,7 @@ impl Page {
         response.pending |= loading || busy.is_some();
         match found {
             Some(Ok(detail)) => {
+                response.lines.extend(self.desk.shelf.details.problem(address));
                 response.summary = format!("{} {}", detail.reference(), detail.title);
                 response.lines.push(headline(&detail));
                 response.commands = main_actions(&detail, busy.is_some());

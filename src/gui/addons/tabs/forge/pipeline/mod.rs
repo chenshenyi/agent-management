@@ -9,7 +9,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use super::super::progress::{Shared, Told};
-use super::{FRESH, Key, Lookup, place, sites};
+use super::{Key, Lookup, Pushes, place, sites};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote::pipeline::{self as actions, Act};
@@ -18,6 +18,7 @@ use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_forge::Forge;
+use am_forge::cache::FRESH;
 use am_forge::runs::{self, Jobs, Overview};
 use am_plugin::{Action, Confirm, JobLog, Method, Plugin, Query, Response};
 
@@ -59,6 +60,7 @@ pub struct Pipelines {
     jobs: Lookup<Jobs>,
     /// 展開中的那幾筆
     open: BTreeSet<u64>,
+    pushes: Pushes,
     working: Shared,
     told: Told,
     /// 上一次送出操作的時間
@@ -75,6 +77,7 @@ impl Pipelines {
             found: Lookup::default(),
             jobs: Lookup::default(),
             open: BTreeSet::new(),
+            pushes: Pushes::default(),
             working: Shared::default(),
             told: Told::default(),
             acted: None,
@@ -101,10 +104,13 @@ impl Pipelines {
 
     /// 該查的丟到背景查：清單，與展開中那幾筆的工作
     fn look(&mut self, top: &Path, anyway: bool) {
-        let again = anyway || mem::take(&mut self.stale);
         let (listed, forge) = (self.key(top), self.forge);
+        let again = anyway || mem::take(&mut self.stale);
+        if self.pushes.moved(&listed) {
+            self.found.outdated(&listed);
+        }
         let known = self.found.found(&listed);
-        let age = self.age(known.as_ref().is_some_and(Overview::active));
+        let age = self.age(known.as_ref().is_some_and(Overview::active) || self.pushes.recent(&listed));
         let (place, branch) = (top.to_path_buf(), listed.2.clone());
         self.found.refresh_within(&listed, age, again, move || runs::overview(&place, forge, &branch));
         for &run in &self.open {
@@ -244,6 +250,7 @@ impl Pipelines {
             None => {}
         }
         let busy = self.working.busy();
+        self.found.tell(&key, response);
         response.lines.extend(busy.map(str::to_owned));
         response.lines.extend(self.told.line(top));
         response.lines.extend(loading.then(|| tr("Loading…").to_owned()));

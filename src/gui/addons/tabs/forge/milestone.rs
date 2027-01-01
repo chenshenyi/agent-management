@@ -304,6 +304,7 @@ impl Plugin for Milestones {
             Some(Err(problem)) => response.lines.push(problem),
             None => {}
         }
+        self.lists.tell(&key, &mut response);
         self.form(&mut response);
         let busy = self.sender.busy();
         response.lines.extend(busy.map(str::to_owned));

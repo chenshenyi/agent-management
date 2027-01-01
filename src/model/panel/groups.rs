@@ -26,8 +26,8 @@ pub const USUAL: [&[&str]; 17] = [
     &["devices"],
 ];
 
-/// 預設收著、只露出標題的功能
-const CLOSED: [&str; 3] = ["compare", "branches", "stashes"];
+/// 跟別的疊在一起時預設收著、只露出標題的功能。連網的收著就不查，點開才查
+const CLOSED: [&str; 9] = ["compare", "branches", "stashes", "mr", "issue", "pipeline", "milestone", "release", "tag"];
 
 /// 疊在一起時各佔多少高度：只看彼此的比例
 const WEIGHTS: [(&str, u16); 5] =

@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak as RcWeak};
 use std::sync::{Arc, mpsc};
+use std::thread;
 
 use slint::{ComponentHandle as _, PlatformError};
 
@@ -19,6 +20,7 @@ use crate::model::panel::Panel;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
+use am_forge::cache;
 
 fn open() -> Result<AppWindow, PlatformError> {
     chrome::select_backend()?;
@@ -127,6 +129,7 @@ fn start(window: &AppWindow, gui: &Rc<Gui>, problem: Option<Problem>) {
         Err(one) => gui.say(&one.to_string()),
     }
     offer_bookmarks(window, gui);
+    drop(thread::spawn(cache::tidy));
     gui.rescan();
 }
 

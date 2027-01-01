@@ -154,7 +154,7 @@ pub fn resolve(site: &Site<'_>, forge: Forge, request: &str, id: &str, done: boo
         Forge::GitHub => {
             let name = if done { "resolveReviewThread" } else { "unresolveReviewThread" };
             let asked = format!("mutation($id:ID!){{{name}(input:{{threadId:$id}}){{thread{{isResolved}}}}}}");
-            let found = site.graphql(&json!({ "query": asked, "variables": { "id": id } }))?;
+            let found = site.write("POST", "graphql", Some(&json!({ "query": asked, "variables": { "id": id } })))?;
             let now = found.pointer(&format!("/data/{name}/thread/isResolved")).and_then(Value::as_bool);
             if now == Some(done) { Ok(()) } else { Err(NO_ANSWER.tr().to_owned()) }
         }

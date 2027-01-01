@@ -111,11 +111,8 @@ fn editing(root: &Path, one: Ticket) -> Issues {
         milestones: names(&["1.0", "2.0"]),
     };
     let (number, listed) = (one.number, one);
-    tab.shelf.lists.refresh(&key, false, move || Ok(vec![listed]));
-    tab.shelf.choices.refresh(&key, false, move || Ok(offered));
-    while tab.shelf.lists.known(&key).0 || tab.shelf.choices.known(&key).0 {
-        thread::sleep(Duration::from_millis(5));
-    }
+    tab.shelf.lists.put(key.clone(), Ok(vec![listed]));
+    tab.shelf.choices.put(key, Ok(offered));
     tab.reading = Some(number);
     ask(&mut tab, root, "edit", "");
     tab

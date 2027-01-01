@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::{Forge, execute, github, gitlab};
+use crate::{Forge, SENDING, github, gitlab, wait};
 use am_core::terminal::plain;
 use am_core::trf;
 pub use am_plugin::thread::{Comment, Note};
@@ -113,7 +113,7 @@ pub fn log(directory: &Path, forge: Forge, check: &Check) -> Result<String, Stri
             command
         }
     };
-    let found = execute(command, None)
+    let found = wait(command, None, SENDING)
         .map_err(|problem| trf!("Could not get the log of {name}: {problem}", name = check.name, problem))?;
     Ok(excerpt(&found, forge))
 }

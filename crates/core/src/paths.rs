@@ -85,6 +85,12 @@ impl Local {
         self.cache_home.join(APP_DIR)
     }
 
+    /// 網站給的答案（MR、issue、pipeline…）
+    #[must_use]
+    pub fn forge_cache(&self) -> PathBuf {
+        self.cache().join("forge")
+    }
+
     #[must_use]
     pub fn workspace_file(&self) -> PathBuf {
         self.data().join("workspace.json")

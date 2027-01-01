@@ -36,6 +36,7 @@ const MR: Plugin = plugin(
         "src/gui/addons/tabs/forge/mr/mod.rs",
         "src/gui/addons/tabs/forge/mr/rows.rs",
         "src/gui/addons/tabs/forge/mr/facts.rs",
+        "src/gui/addons/tabs/forge/mr/watching.rs",
         "src/gui/addons/tabs/forge/mr/desk/mod.rs",
         "src/gui/addons/tabs/forge/mr/desk/panel.rs",
         "src/gui/addons/tabs/forge/mr/page/mod.rs",

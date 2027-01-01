@@ -12,7 +12,6 @@ use am_forge::board::{Board, Current, Entry, feedback::Check};
 use am_forge::pull::merge::{Merging, Method, Ways};
 use am_plugin::{Query, Response, TabRow};
 
-use super::super::super::Slot;
 use super::super::desk::Shelf;
 use super::super::page::tests::example;
 use super::super::rows::Shown;
@@ -42,11 +41,7 @@ fn stage() -> Stage {
     let current = Current { request: entry.clone(), open: true, ..Current::default() };
     let board = Board { branch: "main".to_owned(), current: Some(current), merged: vec![entry], ..Board::default() };
     let key = tab.key(&directory);
-    tab.desk
-        .shelf
-        .boards
-        .lock()
-        .insert(key, Slot { at: Some(Instant::now()), found: Some(Ok(board)), ..Slot::default() });
+    tab.desk.shelf.boards.put(key, Ok(board));
     Stage { _root: root, directory, tab }
 }
 
@@ -67,12 +62,7 @@ impl Stage {
     fn found(&self, found: Result<Merging, String>) {
         let key = Address::parse(URL).unwrap();
         self.wait(&key);
-        self.tab
-            .desk
-            .shelf
-            .merging
-            .lock()
-            .insert(key, Slot { at: Some(Instant::now()), found: Some(found), ..Slot::default() });
+        self.tab.desk.shelf.merging.put(key, found);
     }
 
     fn wait(&self, address: &Address) {
@@ -181,8 +171,7 @@ fn the_labels_and_people_of_the_mr_are_changed_in_the_tab() {
     assert_eq!(shown(&mut stage).rows.len(), 1);
     let address = Address::parse(URL).unwrap();
     stage.wait(&address);
-    let found = Slot { at: Some(Instant::now()), found: Some(Ok(example())), ..Slot::default() };
-    stage.tab.desk.shelf.details.lock().insert(address, found);
+    stage.tab.desk.shelf.details.put(address, Ok(example()));
     let form = shown(&mut stage);
     let reviewers = form.rows.iter().filter(|one| one.id.starts_with("reviewer:")).count();
     assert_eq!((reviewers, form.commands.len(), form.fields.len()), (1, 2, 1), "one of the two cannot be removed");
@@ -216,13 +205,7 @@ fn a_failed_check_and_an_issue_to_close_open_inside() {
     let current = board.current.as_mut().unwrap();
     current.failed = vec![check(run, "22"), check("https://ci.example.com/9", "")];
     current.closes = vec![Entry { reference: "#4".to_owned(), url: issue.to_owned(), ..Entry::default() }];
-    stage
-        .tab
-        .desk
-        .shelf
-        .boards
-        .lock()
-        .insert(key, Slot { at: Some(Instant::now()), found: Some(Ok(board)), ..Slot::default() });
+    stage.tab.desk.shelf.boards.put(key, Ok(board));
     let click = |url: &str| {
         let mut response = Response::default();
         let taken = stage.tab.inside(&stage.directory, url, &mut response);

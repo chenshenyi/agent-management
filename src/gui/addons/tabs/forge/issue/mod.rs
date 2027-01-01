@@ -372,6 +372,7 @@ impl Plugin for Issues {
             Some(Err(problem)) => response.lines.push(problem),
             None => {}
         }
+        self.shelf.lists.tell(&key, &mut response);
         let (loading, state) = self.state((&top, forge), refresh, &mut response);
         pending |= loading;
         // 改到一半時整頁是那份表單；清單照樣查著，存好或取消馬上看得到

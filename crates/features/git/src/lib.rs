@@ -74,6 +74,12 @@ pub fn toplevel(directory: &Path) -> Option<PathBuf> {
     git(directory, &["rev-parse", "--show-toplevel"]).ok().map(PathBuf::from)
 }
 
+/// 這個 repo 放 refs 的資料夾：它的 worktree 都是同一個
+#[must_use]
+pub fn shared_folder(directory: &Path) -> Option<PathBuf> {
+    git(directory, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).ok().map(PathBuf::from)
+}
+
 /// 本機分支，依名稱排序
 ///
 /// # Errors

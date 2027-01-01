@@ -9,6 +9,7 @@ use super::feedback::{Check, Comment};
 use super::pending::{Reason, Unread, number as plain, settle};
 use super::{Board, Current, Entry, Fact, REQUESTS, fact, landed, text};
 use crate::api::Site;
+use crate::cache::along;
 use crate::pull::github::requested;
 use crate::pull::talk;
 use crate::tracker::issue::{self, Ticket};
@@ -254,10 +255,10 @@ fn of_branch(directory: &Path, branch: &str) -> Option<(Value, Result<Vec<Commen
 pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
     // 互不相依的一起問
     let (listed_all, asked, unread, current_one, landed) = thread::scope(|scope| {
-        let landed = scope.spawn(|| if branch.is_empty() { Ok(Vec::new()) } else { merged(directory, branch) });
-        let asked = scope.spawn(|| requested(directory));
-        let unread = scope.spawn(|| unread(directory));
-        let current = scope.spawn(|| if branch.is_empty() { None } else { of_branch(directory, branch) });
+        let landed = scope.spawn(along(|| if branch.is_empty() { Ok(Vec::new()) } else { merged(directory, branch) }));
+        let asked = scope.spawn(along(|| requested(directory)));
+        let unread = scope.spawn(along(|| unread(directory)));
+        let current = scope.spawn(along(|| if branch.is_empty() { None } else { of_branch(directory, branch) }));
         let all = open(directory);
         (
             all,

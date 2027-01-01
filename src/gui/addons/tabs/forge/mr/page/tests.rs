@@ -1,7 +1,6 @@
 //! 頁上的操作走一遍：查到的東西先放好，不連網，只看到確認框為止。
 
 use std::path::Path;
-use std::time::Instant;
 
 use am_forge::MrState;
 use am_forge::address::Address;
@@ -16,7 +15,6 @@ use super::super::desk::Shelf;
 use super::Page;
 use crate::actions::Context;
 use crate::actions::remote::tracker::{Act, Change};
-use crate::gui::addons::tabs::forge::Slot;
 use crate::gui::addons::tabs::forge::send::Done;
 
 const URL: &str = "https://github.com/o/r/pull/7";
@@ -78,8 +76,7 @@ struct Stage {
 fn stage(detail: Detail) -> Stage {
     let root = tempfile::tempdir().unwrap();
     let shelf = Shelf::default();
-    let found = Slot { at: Some(Instant::now()), found: Some(Ok(detail.clone())), ..Slot::default() };
-    shelf.details.lock().insert(detail.address.clone(), found);
+    shelf.details.put(detail.address.clone(), Ok(detail.clone()));
     let mut page = Page::new(Context::at(root.path()), shelf);
     page.reading = Some(detail.address);
     Stage { root, page }

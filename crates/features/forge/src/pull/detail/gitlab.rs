@@ -10,6 +10,7 @@ use crate::address::Address;
 use crate::api::Site;
 use crate::board::gitlab::{mergeable, username};
 use crate::board::{Entry, text};
+use crate::cache::along;
 use crate::pull::gitlab::{discussions, reviewers as asked};
 use crate::pull::{gitlab as pull, talk};
 use crate::runs::{Jobs, gitlab::jobs};
@@ -102,14 +103,14 @@ pub(super) fn detail(directory: &Path, address: &Address) -> Result<Detail, Stri
     // 從 fork 開的 MR，pipeline 在 fork 那個專案裡
     let project = format!("{}/{}", address.host, pipeline.map_or(0, |one| number(one, "project_id")));
     let (parts, problems) = thread::scope(|scope| {
-        let approvals = scope.spawn(|| site.get(&format!("{place}/approvals")));
-        let asked = scope.spawn(|| asked(&site, &address.number.to_string()));
-        let closes = scope.spawn(|| site.get(&format!("{place}/closes_issues")));
-        let account = scope.spawn(|| site.account());
-        let jobs = scope.spawn(|| {
+        let approvals = scope.spawn(along(|| site.get(&format!("{place}/approvals"))));
+        let asked = scope.spawn(along(|| asked(&site, &address.number.to_string())));
+        let closes = scope.spawn(along(|| site.get(&format!("{place}/closes_issues"))));
+        let account = scope.spawn(along(|| site.account()));
+        let jobs = scope.spawn(along(|| {
             let found = pipeline.map(|one| number(one, "id")).filter(|id| *id > 0);
             found.map_or_else(|| Ok(Jobs::default()), |id| jobs(&Site::named(directory, Forge::GitLab, &project), id))
-        });
+        }));
         let said = discussions(&site, address.number);
         let mut problems = Vec::new();
         let stopped = || tr("The query failed").to_owned();

@@ -245,13 +245,15 @@ impl Page {
     fn show(&mut self, which: &Which, response: &mut Response) {
         let (top, forge, number) = which;
         self.shelf.look(top, *forge, *number, false);
-        let (loading, found) = self.shelf.details.known(&Shelf::detail_key(top, *forge, *number));
+        let key = Shelf::detail_key(top, *forge, *number);
+        let (loading, found) = self.shelf.details.known(&key);
         let busy = self.sender.busy();
         response.pending |= loading || busy.is_some();
         let sheet = self.sheets.entry(which.clone()).or_default();
         match found {
             Some(Ok(one)) => {
                 let ticket = &one.ticket;
+                response.lines.extend(self.shelf.details.problem(&key));
                 response.summary = format!("{} {}", ticket.reference, ticket.title);
                 response.lines.push(headline(&one));
                 response.commands = vec![Action::new("hand", tr("Hand to agent")).disabled(busy.is_some())];

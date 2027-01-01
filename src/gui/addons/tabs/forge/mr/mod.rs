@@ -7,6 +7,7 @@ mod desk;
 mod facts;
 pub mod page;
 mod rows;
+mod watching;
 
 use crate::actions::worktree::jj;
 use std::collections::HashMap;
@@ -36,6 +37,7 @@ use desk::{Desk, Hand, OPEN_MERGE, Shelf};
 use facts::{CHECK, main_actions};
 use page::{PAGE, Page};
 use rows::{CHECKS, FOLLOW, READ, RECENT, REVIEW, Shown, rows, target};
+use watching::Watching;
 
 /// 這麼久沒問就是沒在看這個分頁
 const WATCHING: Duration = Duration::from_secs(3);
@@ -72,6 +74,7 @@ pub struct Requests {
     touched: bool,
     /// 展開了哪些
     shown: Shown,
+    watching: Watching,
 }
 
 impl Requests {
@@ -89,6 +92,7 @@ impl Requests {
             asked: None,
             touched: false,
             shown: Shown::default(),
+            watching: Watching::default(),
         }
     }
 
@@ -303,13 +307,9 @@ impl Requests {
     }
 
     /// 該重查的在背景查
-    fn look(&self, directory: &Path, again: bool) {
-        let (key, top, forge) = (self.key(directory), directory.to_path_buf(), self.forge);
-        let branch = key.2.clone();
-        self.desk.shelf.boards.refresh(&key, again, move || board::fetch(&top, &branch, forge));
-        if let Some(address) = self.address(directory) {
-            self.desk.shelf.look(directory, &address, again);
-        }
+    fn look(&mut self, directory: &Path, again: bool) {
+        let (key, address) = (self.key(directory), self.address(directory));
+        self.watching.look(&self.desk.shelf, &key, address, again);
     }
 
     fn show(&mut self, directory: &Path, session: Option<&str>) -> Response {
@@ -322,7 +322,8 @@ impl Requests {
             Some(Ok(text) | Err(text)) => self.told.put(text),
             None => {}
         }
-        let (pending, found) = self.desk.shelf.boards.known(&self.key(directory));
+        let key = self.key(directory);
+        let (pending, found) = self.desk.shelf.boards.known(&key);
         let detail = self.detail(directory);
         let (rows, mut lines, commands) = match found {
             Some(Ok(board)) => {
@@ -348,7 +349,7 @@ impl Requests {
         if pending {
             lines.push(tr("Loading…").to_owned());
         }
-        Response {
+        let mut response = Response {
             rows,
             lines,
             toggles: sites(&self.context, directory, self.forge),
@@ -359,7 +360,9 @@ impl Requests {
             message: problem,
             reload,
             ..Response::default()
-        }
+        };
+        self.desk.shelf.boards.tell(&key, &mut response);
+        response
     }
 }
 

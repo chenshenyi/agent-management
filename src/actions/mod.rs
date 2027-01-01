@@ -25,6 +25,7 @@ pub mod web;
 pub mod worktree;
 
 use am_core::trf;
+use am_forge::cache;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -94,6 +95,7 @@ impl Context {
     pub fn load_lenient() -> Outcome<(Self, Option<Problem>)> {
         let local = Local::from_environment()?;
         local.protect();
+        cache::keep_in(&local.forge_cache());
         let (config, problem) = match Config::load(&local.config_file()) {
             Ok(config) => (config, None),
             Err(problem) => (Config::default(), Some(problem)),

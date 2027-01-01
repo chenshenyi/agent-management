@@ -20,7 +20,7 @@ session 用 AI 的圖示標示（目前都是 Claude）。拖側欄的右邊緣�
 
 - **branch**：加上跟上游差幾個 commit，例：`↑2 ↓1`。只跟本機記得的上游比，不會自動 fetch；約半分鐘更新一次，repo 很多時更久。
 - **Agent 狀態**：session 的狀態；repo 與 worktree 顯示底下執行中與要處理的數量。
-- **MR**（預設關）：GitHub 的 pull request 用你已登入的 `gh`、GitLab 的 merge request 用 `glab` 唯讀查詢，在背景查，快取十分鐘。
+- **MR**（預設關）：GitHub 的 pull request 用你已登入的 `gh`、GitLab 的 merge request 用 `glab` 唯讀查詢，在背景查，[留十分鐘](review.md#多久重查一次)，重查好之前先顯示上一次的。
 
 有[備註或狀態](#備註與狀態)的 repo 與 worktree 顯示在第二行。有項目等你核可時，repo 與 worktree 的卡片上另外顯示「待核可 N」。
 

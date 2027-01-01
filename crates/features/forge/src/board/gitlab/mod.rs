@@ -12,6 +12,7 @@ use super::feedback::{Check, Comment};
 use super::pending::{Reason, Unread, number as plain, settle};
 use super::{Board, Current, Entry, Fact, MERGED, REQUESTS, fact, landed, text};
 use crate::api::Site;
+use crate::cache::along;
 use crate::pull::gitlab::discussions;
 use crate::pull::merge::merged_into;
 use crate::pull::talk;
@@ -156,7 +157,8 @@ fn open(directory: &Path, project: &str, account: &str) -> Result<Vec<Entry>, St
     let site = Site::here(directory, Forge::GitLab);
     let endpoint = format!("merge_requests?state=opened&order_by=updated_at&per_page={REQUESTS}");
     let (all, mut known) = thread::scope(|scope| {
-        let known = scope.spawn(|| if project.is_empty() { Vec::new() } else { together(&site, project, account) });
+        let known =
+            scope.spawn(along(|| if project.is_empty() { Vec::new() } else { together(&site, project, account) }));
         (list(directory, &endpoint), known.join().unwrap_or_default())
     });
     let all = all?;
@@ -213,7 +215,7 @@ fn of_branch(directory: &Path, branch: &str, account: &str, problems: &mut Vec<S
 pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
     let site = Site::here(directory, Forge::GitLab);
     let (account, project) = thread::scope(|scope| {
-        let project = scope.spawn(|| site.get(""));
+        let project = scope.spawn(along(|| site.get("")));
         (site.account(), project.join().unwrap_or_else(|_panic| Err(tr("The query failed").to_owned())))
     });
     let account = account?;
@@ -221,14 +223,14 @@ pub fn fetch(directory: &Path, branch: &str) -> Result<Board, String> {
     let mut problems = Vec::new();
     // 互不相依的一起問
     let (requests, unread) = thread::scope(|scope| {
-        let unread = scope.spawn(|| {
+        let unread = scope.spawn(along(|| {
             let project = project.as_ref().map_err(Clone::clone)?;
             unread(directory, &plain(project, "id"))
-        });
-        let requests = scope.spawn(|| {
+        }));
+        let requests = scope.spawn(along(|| {
             let path = project.as_ref().map_or_default(|one| text(one, "path_with_namespace"));
             open(directory, &path, &account)
-        });
+        }));
         if !branch.is_empty() {
             board.current = of_branch(directory, branch, &account, &mut problems);
             board.merged = merged(directory, branch).unwrap_or_else(|problem| {
