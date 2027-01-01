@@ -18,22 +18,16 @@ pub(super) const FIELD: &str = "field:";
 
 /// 最常用的放在上面直接按；`busy` 是正在送
 pub(super) fn main_actions(one: &Detail, busy: bool) -> Vec<Action> {
-    // 已經設定自動合併的：最可能想做的是反悔，現在就合併收在「⋯」
-    let merge = || {
-        if one.auto_merge {
-            Action::new(ASK_CANCEL_AUTO, tr("Cancel auto-merge…"))
-        } else {
-            Action::new(OPEN_MERGE, tr("Merge…"))
-        }
-    };
+    // 已經設定自動合併的不必再按什麼：取消在「會自己合併」那一列與「⋯」，現在就合併也在「⋯」
+    let merge = || (!one.auto_merge).then(|| Action::new(OPEN_MERGE, tr("Merge…")));
     let found = match one.state {
         MrState::Merged => Vec::new(),
         MrState::Closed => vec![Action::new(ASK_REOPEN, tr("Reopen MR…"))],
         MrState::Draft if one.mine => vec![Action::new(ASK_READY, tr("Ready for review…"))],
-        MrState::Open if one.mine => vec![merge()],
+        MrState::Open if one.mine => merge().into_iter().collect(),
         MrState::Open | MrState::Draft => {
             let request = Action::new(OPEN_REVIEW, tr("Request changes…"));
-            vec![Action::new(ASK_APPROVE, tr("Approve…")), request, merge()]
+            [Action::new(ASK_APPROVE, tr("Approve…")), request].into_iter().chain(merge()).collect()
         }
     };
     found.into_iter().map(|action| action.disabled(busy)).collect()
@@ -46,8 +40,9 @@ pub(super) fn other_actions(one: &Detail) -> Vec<Action> {
     }
     let update = one.behind.then(|| Action::new(ASK_UPDATE, tr("Update branch…")));
     let draft = (one.state == MrState::Open).then(|| Action::new(ASK_DRAFT, tr("Convert to draft…")));
-    let merge = one.auto_merge.then(|| Action::new(OPEN_MERGE, tr("Merge…")));
-    merge.into_iter().chain(update).chain(draft).chain([Action::new(ASK_CLOSE, tr("Close MR…"))]).collect()
+    let waiting = [(ASK_CANCEL_AUTO, tr("Cancel auto-merge…")), (OPEN_MERGE, tr("Merge…"))];
+    let waiting = waiting.into_iter().filter(|_| one.auto_merge).map(|(id, title)| Action::new(id, title));
+    waiting.chain(update).chain(draft).chain([Action::new(ASK_CLOSE, tr("Close MR…"))]).collect()
 }
 
 fn names(all: &[String]) -> String {
@@ -151,8 +146,9 @@ mod tests {
     fn a_merge_that_is_waiting_can_be_called_off_right_there() {
         let waiting = Detail { mine: true, auto_merge: true, ..example() };
         let ids = |all: Vec<am_plugin::Action>| all.into_iter().map(|one| one.id).collect::<Vec<_>>();
-        assert_eq!(ids(main_actions(&waiting, false)), ["auto-off-ask"]);
-        assert_eq!(ids(other_actions(&waiting))[0], "merge-open", "merging now is still possible");
+        assert_eq!(ids(main_actions(&waiting, false)), [""; 0], "nothing is left to press");
+        let others = ids(other_actions(&waiting));
+        assert_eq!(others[..2], ["auto-off-ask", "merge-open"], "merging now is still possible");
         let first = standing(&waiting).remove(0);
         assert_eq!((first.tone.as_str(), first.buttons[0].id.as_str()), ("success", "auto-off-ask"));
         assert!(standing(&example()).iter().all(|row| row.buttons.iter().all(|one| one.id != "auto-off-ask")));

@@ -243,6 +243,7 @@ fn the_form_closes_only_when_the_change_was_made() {
         directory: root.path().to_path_buf(),
         sent: Some(Change::Edit { number, edit: Edit::default(), body: String::new(), before: String::new() }),
         problem: problem.map(str::to_owned),
+        ..Done::default()
     };
     assert_eq!(tab.settle(root.path(), done(Some("no permission"), 4)), "no permission");
     tab.settle(root.path(), done(None, 9));

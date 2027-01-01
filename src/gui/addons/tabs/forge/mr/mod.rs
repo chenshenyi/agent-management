@@ -1,5 +1,5 @@
 //! MR 分頁：目前分支的 MR 狀況、要處理的與其他開啟中的，GitHub 與 GitLab 共用（點一列在 App 裡看，或用瀏覽器打開）。
-//! 失敗的檢查與留言可以交給 agent 處理；還沒有 MR 的分支可以請 AI 起草一個，放進「等待核可」。
+//! 失敗的檢查與留言可以交給 agent 處理；還沒有 MR 的分支可以自己寫一個，或請 AI 起草、放進「等待核可」。
 //! 查詢要連網，所以在背景抓、記著，分頁先畫手上有的。
 
 mod acting;
@@ -35,7 +35,7 @@ use am_forge::pull::detail::Detail;
 use am_plugin::{Action, JobLog, Jump, Method, Plugin, Query, Response};
 use desk::{Desk, Hand, OPEN_MERGE, Shelf};
 use facts::{CHECK, main_actions};
-use page::{PAGE, Page};
+use page::{NEW, PAGE, Page};
 use rows::{CHECKS, FOLLOW, READ, RECENT, REVIEW, Shown, rows, target};
 use watching::Watching;
 
@@ -44,6 +44,8 @@ const WATCHING: Duration = Duration::from_secs(3);
 
 /// 從別的地方來看某一個 MR（打開中間欄的頁）：後面是網址
 pub(super) const SHOW: &str = "show:";
+/// 自己寫一個 MR
+const WRITE: &str = "write";
 /// 把它的改動抓下來看：後面是網址；沒有的話看點的那一列
 const CHANGES: &str = "changes:";
 
@@ -98,8 +100,7 @@ impl Requests {
 
     /// 開 MR 的按鈕：分支還沒有開啟中的 MR 才有；起草的已經在等核可時改成說一聲
     fn opening(&self, directory: &Path, board: &Board) -> (Vec<Action>, Option<String>) {
-        let enabled = remote::DRAFTING.iter().all(|id| self.context.enabled(id));
-        let wanted = enabled && !board.current.as_ref().is_some_and(|one| one.open || nothing_new(directory, one));
+        let wanted = !board.current.as_ref().is_some_and(|one| one.open || nothing_new(directory, one));
         if !wanted || remote::base(directory, &board.branch).is_none() {
             return (Vec::new(), None);
         }
@@ -107,8 +108,12 @@ impl Requests {
             return (Vec::new(), Some(tr("An MR for this branch is waiting for you in Approvals").to_owned()));
         }
         let disabled = self.working.busy().is_some();
-        let title = tr("Open an MR (AI writes it, you approve it)").to_owned();
-        (vec![Action { id: "draft".to_owned(), title, disabled, ..Action::default() }], None)
+        let mut commands = vec![Action::new(WRITE, tr("Open an MR…"))];
+        if remote::DRAFTING.iter().all(|id| self.context.enabled(id)) {
+            let title = tr("Open an MR (AI writes it, you approve it)");
+            commands.push(Action::new("draft", title).disabled(disabled));
+        }
+        (commands, None)
     }
 
     /// 查的是這個 repo 的目前分支
@@ -284,6 +289,10 @@ impl Requests {
         let picked = item.map_or("", |one| target(one).1);
         match query.action.as_deref() {
             Some("toggle") if item == Some(FOLLOW) => self.follow(directory, query),
+            Some(WRITE) => {
+                let branch = jj::forge_branch(&self.context, directory);
+                acted.page = Some(Jump { tab: PAGE.to_owned(), action: format!("{NEW}{branch}") });
+            }
             Some("draft") => {
                 let (context, top) = (self.context.clone(), directory.to_path_buf());
                 self.work(directory, tr("Writing the MR…"), move || {

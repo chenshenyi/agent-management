@@ -67,6 +67,15 @@ pub enum Change {
         /// 確認框上寫的那個；空的是標籤的，還沒有標籤就是目前的
         commit: String,
     },
+    /// 推送 `branch` 停在 `commit` 的那一版，再開 MR 合併進 `base`
+    OpenRequest {
+        title: String,
+        body: String,
+        branch: String,
+        base: String,
+        commit: String,
+        draft: bool,
+    },
     /// 對一個 MR；`title` 是它的標題
     Request {
         address: Address,
@@ -100,6 +109,10 @@ impl Change {
             }
             Self::Open { title, body, labels, milestone } => {
                 ("issue", Content { title, body, labels, milestone, ..Content::default() })
+            }
+            Self::OpenRequest { title, body, branch, base, commit, draft } => {
+                let kind = if forge == Forge::GitHub { "pr" } else { "mr" };
+                (kind, Content { title, body, branch, base, commit, draft, ..Content::default() })
             }
             Self::NewMilestone { title, description, due } => {
                 ("milestone", Content { title, body: description, due, ..Content::default() })
@@ -166,6 +179,14 @@ mod tests {
             Change::Reopen { number: 1 },
             Change::Edit { number: 1, edit: Edit::default(), body: String::new(), before: String::new() },
             Change::Open { title: "t".into(), body: "b".into(), labels: Vec::new(), milestone: String::new() },
+            Change::OpenRequest {
+                title: "t".into(),
+                body: String::new(),
+                branch: "f".into(),
+                base: String::new(),
+                commit: "a".into(),
+                draft: false,
+            },
             Change::NewMilestone { title: "t".into(), description: String::new(), due: String::new() },
             Change::CloseMilestone { number: 1, title: "t".into() },
             Change::ReopenMilestone { number: 1, title: "t".into() },

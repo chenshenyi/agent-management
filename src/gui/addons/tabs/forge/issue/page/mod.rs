@@ -124,7 +124,7 @@ impl Page {
 
     /// 送出去的那件事做完了：清掉送出的那份草稿
     fn settle(&mut self) -> String {
-        let Some(Done { directory, sent: Some(change), problem }) = self.sender.take() else {
+        let Some(Done { directory, sent: Some(change), problem, .. }) = self.sender.take() else {
             return String::new();
         };
         if let Some(problem) = problem {
@@ -139,6 +139,7 @@ impl Page {
             | Change::CloseMilestone { .. }
             | Change::ReopenMilestone { .. }
             | Change::Release { .. }
+            | Change::OpenRequest { .. }
             | Change::Request { .. } => return String::new(),
         };
         let sheets = self.sheets.iter_mut().filter(|((top, _, which), _)| *top == directory && *which == number);

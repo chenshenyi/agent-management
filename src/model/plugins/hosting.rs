@@ -40,6 +40,7 @@ const MR: Plugin = plugin(
         "src/gui/addons/tabs/forge/mr/desk/mod.rs",
         "src/gui/addons/tabs/forge/mr/desk/panel.rs",
         "src/gui/addons/tabs/forge/mr/page/mod.rs",
+        "src/gui/addons/tabs/forge/mr/page/new.rs",
         "src/gui/addons/tabs/forge/mr/page/side.rs",
         "src/gui/addons/tabs/forge/mr/page/talks.rs",
         "src/gui/addons/tabs/forge/mr/acting/mod.rs",

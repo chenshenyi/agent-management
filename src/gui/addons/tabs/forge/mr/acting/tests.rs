@@ -139,7 +139,7 @@ fn a_review_needs_words_and_keeps_them_until_it_is_sent() {
     for (sent, problem) in [done(URL, Some("no")), done("https://github.com/o/r/pull/8", None), done(URL, None)] {
         assert_eq!(stage.card().unwrap().field.unwrap().value, "漏了測試");
         let failed = problem.clone().unwrap_or_default();
-        stage.tab.desk.sender.finish(Done { directory: stage.directory.clone(), sent, problem });
+        stage.tab.desk.sender.finish(Done { directory: stage.directory.clone(), sent, problem, ..Done::default() });
         assert_eq!(settle(&mut stage.tab), failed);
     }
     assert!(stage.card().is_none());

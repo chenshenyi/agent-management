@@ -270,8 +270,13 @@ pub fn send(context: &Context, item: &Item) -> Outcome<String> {
     }
     edit::unchanged(item)?;
     let mut output = String::new();
-    for one in steps(item)? {
-        output = am_forge::execute(one.command, one.input).map_err(failed)?;
+    for (at, one) in steps(item)?.into_iter().enumerate() {
+        output = am_forge::execute(one.command, one.input).map_err(|reason| {
+            // 先推了分支才開：再試一次不會有事，但要知道網站上已經有那個分支
+            let pushed = at > 0 && ["github:pr", "gitlab:mr"].contains(&item.kind.as_str());
+            let problem = failed(reason);
+            if pushed { Problem::Fatal(trf!("{problem}. The branch was already pushed", problem)) } else { problem }
+        })?;
     }
     Ok(output)
 }

@@ -194,3 +194,48 @@ fn failed_checks_and_comments_are_handed_to_a_session() {
     send(&["send", "comments", "--only", "https://x/c"], "## a.txt:1 · mei\nhttps://x/c\n\n```\n漏了一行\n```");
     assert_eq!(json(root, &["list", "--json"]).as_array().unwrap().len(), 1);
 }
+
+#[test]
+fn a_merge_request_written_by_hand_is_opened_only_after_approval() {
+    let temporary = TempDir::new().unwrap();
+    let root = temporary.path();
+    let (one, _) = stage(root);
+    // 還沒準備好時 `pr create` 失敗；別的查詢都說沒有
+    let gh = format!(
+        "cd '{}'\ncase \"$1 $2\" in\n\"pr create\") echo \"$* <$(cat)>\" >> sent; [ -e ready ] || {{ echo 'no permission' >&2; exit 1; }}; echo https://github.com/o/r/pull/9;;\n*) echo '[]';;\nesac",
+        root.display()
+    );
+    script(&root.join("bin"), "gh", &gh);
+    let path = format!("{}:{}", root.join("bin").display(), env::var("PATH").unwrap());
+    let github = |arguments: &[&str]| {
+        let done = command(root).args(arguments).current_dir(&one).env("PATH", &path).output().unwrap();
+        let text = if done.status.success() { &done.stdout } else { &done.stderr };
+        (done.status.success(), String::from_utf8_lossy(text).into_owned())
+    };
+    let create = |extra: &[&str]| github(&[&["github", "create", "--title", "加上 b"], extra].concat());
+    assert!(create(&[]).1.contains("default branch"));
+    git(&one, &["checkout", "-q", "-b", "feat"]);
+    assert!(create(&[]).1.contains("no commits"));
+    save(&one, "b.txt", "b\n");
+    assert!(create(&["--base", "feat"]).1.contains("itself"));
+    assert!(create(&["--base", "a b"]).1.contains("not a branch name"));
+
+    let (made, card) = create(&["--body", "為什麼", "--draft", "--json"]);
+    assert!(made, "{card}");
+    let card: serde_json::Value = serde_json::from_str(&card).unwrap();
+    assert_eq!(card["kind"], "github:pr");
+    assert!(create(&[]).1.contains("already waiting"));
+    let there = || git(&root.join("origin.git"), &["branch", "--list", "feat"]);
+    assert!(there().is_empty() && !root.join("sent").exists(), "nothing leaves before it is approved");
+
+    // 推上去了但開不成：說出來，再核可一次就好
+    let approve = || github(&["approval", "approve", card["id"].as_str().unwrap()]);
+    let refused = approve().1;
+    assert!(refused.contains("no permission") && refused.contains("already pushed"), "{refused}");
+    assert_ne!(there(), "");
+    fs::write(root.join("ready"), "").unwrap();
+    assert!(approve().0);
+    let sent = fs::read_to_string(root.join("sent")).unwrap();
+    let wanted = "pr create --body-file=- --title=加上 b --head=feat --base=main --draft <為什麼>";
+    assert_eq!(sent.lines().collect::<Vec<_>>(), [wanted, wanted]);
+}

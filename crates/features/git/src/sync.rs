@@ -247,6 +247,17 @@ pub fn messages(top: &Path, base: &str, tip: &str) -> Outcome<String> {
     git(top, &["log", "--no-color", "--format=- %B", &format!("{base}..{tip}"), "--"])
 }
 
+/// `base` 之後 `tip` 多出來的 commit 的標題，不含合併的，新的在前
+///
+/// # Errors
+///
+/// git 執行不了或回報失敗。
+pub fn subjects(top: &Path, base: &str, tip: &str) -> Outcome<Vec<String>> {
+    let range = format!("{base}..{tip}");
+    let found = git(top, &["log", "--no-color", "--no-merges", "--format=%s", "--max-count=200", &range, "--"])?;
+    Ok(found.lines().map(str::to_owned).collect())
+}
+
 /// 從分岔點到 `tip` 動到的檔案（`M<tab>路徑`）與改動
 ///
 /// # Errors

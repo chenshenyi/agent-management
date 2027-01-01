@@ -20,7 +20,7 @@ use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
 use am_git::rewrite;
 use am_git::sync::{self, Operation};
-pub use draft::{DRAFTING, base, draft, drafted};
+pub use draft::{DRAFTING, Opening, base, draft, drafted, opening, refuse_second, template};
 
 /// 推送目前分支，不強推；remote 比較新時失敗，要先拉取
 pub fn push(target: &Target) -> Outcome<String> {

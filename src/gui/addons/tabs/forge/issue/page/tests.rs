@@ -81,6 +81,7 @@ fn a_comment_is_sent_only_after_the_question_and_then_the_box_is_empty() {
         directory: root.path().to_path_buf(),
         sent: Some(Change::Comment { number: 4, body: "Fixed in main".into() }),
         problem: problem.map(str::to_owned),
+        ..Done::default()
     };
     page.sender.finish(done(Some("offline")));
     assert_eq!(page.settle(), "offline");

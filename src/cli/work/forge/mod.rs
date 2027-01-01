@@ -11,6 +11,7 @@ pub mod review;
 mod tag;
 
 use crate::actions::worktree::jj;
+use std::env;
 use std::iter;
 use std::path::{Path, PathBuf};
 use std::slice;
@@ -21,10 +22,13 @@ use serde_json::json;
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote::apply;
 use crate::actions::remote::feedback::{self, About};
-use crate::actions::remote::{hosting, watch};
+use crate::actions::remote::tracker::{self, Change};
+use crate::actions::remote::{Opening, hosting, watch};
+use crate::actions::session::SESSION_ENV;
 use crate::actions::{Context, remote};
 use crate::cli::folder;
 use crate::cli::output::Output;
+use crate::cli::work::approval::body;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::{trf, trn};
@@ -32,6 +36,7 @@ use am_forge::Forge;
 use am_forge::board::{self, Board, Entry};
 use am_forge::pull;
 use am_git::rewrite::Apply;
+use place::proposed;
 
 #[derive(Debug, Subcommand)]
 pub enum Hosted {
@@ -99,6 +104,26 @@ pub enum Host {
     /// Let AI write the title and description of an MR for the current branch and put it in Approvals; nothing is sent
     /// until you approve it
     Draft {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Propose opening an MR for the current branch with the title and description you give; the branch is pushed and the
+    /// MR opened only after the user approves it in Approvals
+    Create {
+        #[arg(long)]
+        title: String,
+        /// Contents (markdown)
+        #[arg(long, default_value = "")]
+        body: String,
+        /// Read the contents from a file; `-` is stdin
+        #[arg(long, conflicts_with = "body")]
+        body_file: Option<PathBuf>,
+        /// Branch to merge into; the default branch of the repo when omitted
+        #[arg(long, default_value = "")]
+        base: String,
+        /// Open it as a draft
+        #[arg(long)]
+        draft: bool,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -223,6 +248,16 @@ fn run(context: &Context, output: Output, forge: Option<Forge>, action: Host) ->
             Ok(())
         }
         Host::Draft { dir } => draft(context, output, forge, dir),
+        Host::Create { title, body: given, body_file, base, draft, dir } => {
+            let (top, branch, forge) = place(context, dir, forge)?;
+            let body = body(&given, body_file.as_deref())?;
+            let Opening { branch, base, commit, .. } = remote::opening(context, &top, forge, &branch, base.trim())?;
+            remote::refuse_second(&top, forge, &branch)?;
+            let change = Change::OpenRequest { title, body, branch, base, commit, draft };
+            let session = env::var(SESSION_ENV).ok();
+            proposed(output, &tracker::propose(context, &top, forge, change, session.as_deref())?);
+            Ok(())
+        }
         Host::Send { about, only, session, dir } => {
             let (top, branch, forge) = place(context, dir, forge)?;
             let found = board::fetch(&top, &branch, forge).map_err(Problem::Refused)?;

@@ -19,7 +19,7 @@ struct Asked {
 }
 
 /// 做完的一件事
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(super) struct Done {
     /// 在哪個資料夾做的
     pub directory: PathBuf,
@@ -27,6 +27,8 @@ pub(super) struct Done {
     pub sent: Option<Change>,
     /// 失敗的原因
     pub problem: Option<String>,
+    /// 送成後說的那一行，網站上新開的東西的網址在裡面
+    pub said: String,
 }
 
 #[derive(Debug, Default)]
@@ -110,14 +112,14 @@ impl Sender {
     pub(super) fn take(&mut self) -> Option<Done> {
         let outcome = self.working.take()?;
         let (directory, sent) = self.doing.take()?;
-        let problem = match outcome {
+        let (said, problem) = match outcome {
             Ok(text) => {
-                self.told.put(text);
-                None
+                self.told.put(text.clone());
+                (text, None)
             }
-            Err(reason) => Some(reason),
+            Err(reason) => (String::new(), Some(reason)),
         };
-        Some(Done { directory, sent, problem })
+        Some(Done { directory, sent, problem, said })
     }
 
     /// 上一件做完說的話
@@ -136,7 +138,7 @@ impl Sender {
     /// 當作背景做完了一件事
     pub(super) fn finish(&mut self, done: Done) {
         self.doing = Some((done.directory, done.sent));
-        self.working.finish(done.problem.map_or_else(|| Ok(String::new()), Err));
+        self.working.finish(done.problem.map_or_else(|| Ok(done.said), Err));
     }
 }
 

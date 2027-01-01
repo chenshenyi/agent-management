@@ -1,6 +1,8 @@
 //! 中間欄的 MR 頁：一個 MR 的全部與能對它做的事，不必開網頁。它是一個放在中間的功能，
+//! 還沒有的 MR 也在這裡寫（`new`）。
 //! 內容跟側欄的分頁一樣由這裡交、由主程式畫（`ui/pages/viewer/page/`）：`rows` 是左邊的內文與對話，`lower` 是右邊的資料。
 
+mod new;
 mod side;
 mod talks;
 
@@ -9,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use super::super::Pushes;
 use super::super::cards::age;
+use super::super::place as repository;
 use super::super::send::Done;
 use super::desk::{self, ASK_CLOSE, Desk, Hand, Shelf};
 use super::facts::{CHECK, main_actions, other_actions};
@@ -26,6 +29,8 @@ use am_forge::address::Address;
 use am_forge::pull::detail::Detail;
 use am_plugin::{Action, JobLog, Jump, Method, Plugin, Prompt, Query, Response};
 use desk::panel::reference;
+pub(super) use new::NEW;
+use new::Opener;
 use talks::{Writing, act as write};
 
 /// 這個功能的代號；不在側欄的任何分頁裡
@@ -53,11 +58,18 @@ pub struct Page {
     reading: Option<Address>,
     sheets: HashMap<Address, Sheet>,
     pushes: Pushes,
+    opener: Opener,
 }
 
 impl Page {
     pub(super) fn new(context: Context, shelf: Shelf) -> Self {
-        Self { desk: Desk::new(context, shelf), reading: None, sheets: HashMap::new(), pushes: Pushes::default() }
+        Self {
+            desk: Desk::new(context, shelf),
+            reading: None,
+            sheets: HashMap::new(),
+            pushes: Pushes::default(),
+            opener: Opener::default(),
+        }
     }
 
     /// 送出去的那件事做完了：清掉送出的那份草稿
@@ -65,6 +77,13 @@ impl Page {
         let Some(done) = self.desk.sender.take() else {
             return String::new();
         };
+        if matches!(done.sent, Some(Change::OpenRequest { .. })) {
+            if let Some(made) = self.opener.opened(&done) {
+                self.desk.shelf.look(&done.directory, &made, true);
+                self.reading = Some(made);
+            }
+            return done.problem.unwrap_or_default();
+        }
         let Done { sent: Some(Change::Request { address, act, .. }), problem, .. } = &done else {
             return done.problem.unwrap_or_default();
         };
@@ -224,10 +243,11 @@ impl Page {
     }
 }
 
-/// 標題下面的一行：狀態、作者、從哪裡合併到哪裡、多久前更新
+/// 標題下面的一行：狀態、會不會自己合併、作者、從哪裡合併到哪裡、多久前更新
 fn headline(one: &Detail) -> String {
     let way = format!("{} → {}", one.branch, one.base);
-    let parts = [one.state.label().to_owned(), one.author.clone(), way, age(&one.updated)];
+    let waiting = one.waiting().unwrap_or_default().to_owned();
+    let parts = [one.state.label().to_owned(), waiting, one.author.clone(), way, age(&one.updated)];
     parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
 }
 
@@ -235,9 +255,20 @@ impl Plugin for Page {
     fn call(&mut self, _method: Method, query: &Query) -> Result<Response, String> {
         self.desk.context.refresh();
         let place: PathBuf = directory(query)?;
-        self.desk.sender.follow(&place, query);
         let mut response = Response::default();
-        if let Some(wanted) = query.action.as_deref().and_then(|one| one.strip_prefix(SHOW)).and_then(Address::parse) {
+        let action = query.action.as_deref().unwrap_or_default();
+        if let Some(branch) = action.strip_prefix(NEW) {
+            let (top, forge) = repository(&self.desk.context, query)?;
+            self.opener.open(&self.desk.context, (top, forge, branch.to_owned()));
+        } else if action.starts_with(SHOW) {
+            self.opener.leave();
+        }
+        self.desk.sender.follow(self.opener.place().unwrap_or(&place), query);
+        if self.opener.place().is_some() {
+            self.opener.act(&mut self.desk, query, &mut response);
+        } else if let Some(wanted) =
+            query.action.as_deref().and_then(|one| one.strip_prefix(SHOW)).and_then(Address::parse)
+        {
             self.desk.shelf.look(&place, &wanted, true);
             self.reading = Some(wanted);
         } else if let Some(address) = self.reading.clone() {
@@ -247,7 +278,9 @@ impl Plugin for Page {
         if !problem.is_empty() {
             response.message = problem;
         }
-        if let Some(address) = self.reading.clone() {
+        if self.opener.place().is_some() {
+            self.opener.show(&self.desk, &mut response);
+        } else if let Some(address) = self.reading.clone() {
             self.show(&place, &address, &mut response);
         }
         response.corner = vec![Action::new("refresh", tr("Refresh")).icon("refresh")];

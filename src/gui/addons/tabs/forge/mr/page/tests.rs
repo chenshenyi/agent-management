@@ -110,7 +110,7 @@ impl Stage {
     fn sent(&mut self, act: Act) {
         let change = Change::Request { address: Address::parse(URL).unwrap(), title: String::new(), act };
         let directory = self.root.path().to_path_buf();
-        self.page.desk.sender.finish(Done { directory, sent: Some(change), problem: None });
+        self.page.desk.sender.finish(Done { directory, sent: Some(change), ..Done::default() });
     }
 }
 

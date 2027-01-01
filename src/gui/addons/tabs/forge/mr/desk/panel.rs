@@ -245,13 +245,14 @@ pub(super) fn later_question(panel: &Panel, now: &Merging) -> Question {
         },
         title: trf!("Merge {reference} when it is ready", reference = reference(&panel.address)),
         text: format!(
-            "{}\n\n{waits} {branch}.",
+            "{}\n\n{waits}",
             trf!(
-                "“{title}” (commit {commit}) into {base} as: {way}.",
+                "“{title}” (commit {commit}) into {base} as: {way}. {branch}.",
                 title = now.title,
                 commit = short(&now.head),
                 base = now.base,
-                way = named(forge, way, now.method)
+                way = named(forge, way, now.method),
+                branch
             )
         ),
         warning: pushed,

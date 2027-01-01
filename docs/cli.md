@@ -26,7 +26,8 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 要處理的 MR 右鍵「在網站上標成已讀」 | `mr read <#12｜!12> [--dir]` | |
 | 目前分支的「MR 有新消息就告訴這個 session」；`--check` 立刻檢查全部盯著的 | `mr follow [號碼、網址或分支] [--session <代號>] [--stop] [--check] [--dir]` | |
 | MR 分頁的「交給 agent」（失敗的檢查附 log、還沒解決的留言） | `mr send checks｜comments [--only <網址>]… [--session <代號>] [--dir]` | `{message}` |
-| MR 分頁的「開 MR」（AI 寫標題與內文，放進核可，不送出） | `mr draft [--dir]` | `{id, kind, branch, base, title, body}` |
+| MR 分頁的「開 MR…」：自己寫標題與說明。視窗看過確認框就推送分支並開 MR；命令只放進核可，**使用者核可才會送出** | `mr create --title <標題> [--body｜--body-file] [--base <分支>] [--draft] [--dir]` | `{id, kind}` |
+| MR 分頁的「開 MR（AI 寫，你核可）」（放進核可，不送出） | `mr draft [--dir]` | `{id, kind, branch, base, title, body}` |
 | 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]`、`mr latest [--dir]` | `{branch, mr: {number, state, url}｜null}` |
 | 右側欄「Issue」分頁：清單（指派給你的在前）、只看指派給我、已關閉、篩選框。主機名稱看不出是哪一家時（自架）在分頁上選，命令用 `--site` | `issue list [--state open｜closed] [--mine] [--search <文字>] [--dir] [--site github｜gitlab]` | `[{reference, number, title, url, open, note, labels, assignees, milestone, author, updated, mine}]` |
 | 點一個 issue 在中間欄打開它的頁 | `issue view <號碼> [--dir] [--site …]`；在視窗打開是 `ui issue <號碼> [--dir]` | 清單的一筆再加 `body`、`comments: [{author, body, at}]` |
