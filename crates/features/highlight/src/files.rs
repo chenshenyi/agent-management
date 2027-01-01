@@ -20,7 +20,13 @@ const TRIES: usize = 20;
 pub const KEPT: usize = 200;
 
 /// 副檔名會認錯語言的檔名（不分大小寫）→ 語言名稱。對到名稱而不是要語言定義列出檔名，裝好的定義不必更新
-const WHOLE: [(&str, &str); 1] = [("cmakelists.txt", "cmake")];
+const WHOLE: [(&str, &str); 5] = [
+    ("cmakelists.txt", "cmake"),
+    ("meson.build", "meson"),
+    ("meson.options", "meson"),
+    ("meson_options.txt", "meson"),
+    ("nginx.conf", "nginx"),
+];
 
 fn whole(file: &str) -> Option<&'static str> {
     WHOLE.iter().find(|(one, _)| one.eq_ignore_ascii_case(file)).map(|&(_, language)| language)
@@ -202,6 +208,11 @@ mod tests {
             ("CMakeLists.txt", "cmake"),
             ("a.b/cmakelists.TXT", "cmake"),
             ("MyCMakeLists.txt", "txt"),
+            ("sub/meson.build", "meson"),
+            ("meson_options.txt", "meson"),
+            ("meson.options", "meson"),
+            ("/etc/nginx/nginx.conf", "nginx"),
+            ("other.conf", "conf"),
             ("requirements.txt", "txt"),
             ("/a/go.mod", "mod"),
             (".gitignore", "gitignore"),

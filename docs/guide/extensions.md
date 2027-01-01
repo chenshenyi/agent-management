@@ -90,7 +90,7 @@ Extensions 的分頁上方顯示哪些在等，按「重新啟動」（或 `ui r
 
 App 只帶上色引擎，語言是市集裡的資料型 extension（`agent-management-syntax` 的 `lang-*`，59 個），一種語言一個，例如 TypeScript、JSON、Dockerfile、`.gitignore` 各自安裝。
 Shell 含沒有副檔名的 git hook 與看 `#!` 的腳本。
-副檔名會認錯語言的檔名先看整個檔名：`CMakeLists.txt` 算 CMake，掃描時自成一類。沒裝語言，或停用「語法上色」，就不上色。
+副檔名會認錯語言的檔名先看整個檔名：`CMakeLists.txt` 算 CMake，`meson.build`、`meson.options`、`meson_options.txt` 算 Meson，`nginx.conf` 算 Nginx（其他 `*.conf` 不認），掃描時各自成一類。沒裝語言，或停用「語法上色」，就不上色。
 
 Markdown 裡面夾的 HTML，以及開頭的 YAML（`---`）或 TOML（`+++`）欄位，用各自的語言上色，所以除了 `lang-markdown` 還要裝 `lang-html`、`lang-yaml`、`lang-toml`；沒裝的那一種照 Markdown 上色。
 內文裡的 ` ``` ` 程式碼區塊，看原始碼時還是照 Markdown 上色。
