@@ -20,7 +20,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero/dark.png" />
-    <img src="docs/images/hero/light.png" alt="主視窗：左邊是 repo、worktree 與 session，中間是一問一答，右邊是 Git 分頁的改動與歷史" width="960" />
+    <img src="docs/images/hero/light.png" alt="主視窗：左邊是 repo、worktree 與 session，中間是一問一答，右邊的 Git 分頁疊著改動、比較、分支、收起的改動與歷史，各自展開收合" width="960" />
   </picture>
 </p>
 
@@ -117,7 +117,9 @@ agent 的提問與驗收也在卡片上直接回答，結果送回那段對話�
 
 ### GitHub 與 GitLab
 
-目前分支的 MR、檢查過了沒、有沒有人核准、合併後會關掉哪個 issue；issue、pipeline、里程碑、release 與標籤各有自己的分頁，用不到的可以移除。用你已經登入的 `gh`、`glab` 查；連網站的分頁照 repo 的 remote 出現。
+目前分支的 MR、檢查過了沒、有沒有人核准、合併後會關掉哪個 issue；issue、pipeline、里程碑、release 與標籤各有自己的分頁，用不到的可以移除。用你已經登入的 `gh`、`glab` 查。
+
+點一個 MR、issue 或 release，就在中間欄打開整頁：說明、對話、reviewer、標籤與檢查都在一起，直接回覆、標成解決、改說明，不必開網頁。
 
 這個 repo 要處理的 MR（等你 review、未讀、要修改的）集中列在一起。MR 可以直接在 App 裡 [review](docs/guide/review.md#review-一個-mr)：不切換分支就看 diff、逐行留意見，整份一次送出；自己寫過的留言也能改。
 
@@ -127,7 +129,7 @@ agent 的提問與驗收也在卡片上直接回答，結果送回那段對話�
 
 </td>
 <td width="50%">
-  <a href="docs/guide/review.md#github-與-gitlab"><img src="docs/images/github.png" alt="MR 分頁：目前分支的 MR 被要求修改，下面是待處理的留言、要處理的 MR 與各自的原因、其他開啟中的 MR" width="100%" /></a>
+  <a href="docs/guide/review.md#github-與-gitlab"><img src="docs/images/github.png" alt="左邊是一個 MR 的整頁：合併、看改動、說明與對話；右邊是 MR 分頁：reviewer、指派、標籤、里程碑、失敗的檢查與要處理的留言" width="100%" /></a>
 </td>
 </tr>
 <tr>
