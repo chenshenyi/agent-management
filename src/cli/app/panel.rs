@@ -97,7 +97,7 @@ pub enum Ui {
         /// Put it after this tab
         #[arg(long, value_name = "TAB")]
         after: Option<String>,
-        /// Restore the default order of all tabs
+        /// Restore the default layout: order, what is stacked, what is folded and the heights
         #[arg(long)]
         reset: bool,
     },

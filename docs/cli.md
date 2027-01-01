@@ -128,14 +128,15 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | commit 檢視與歷史展開列上「在哪一問期間做的」；點了打開那段對話 | `git trace [commit] [--open] [--dir]` | `{session, turn, title, removed, rewritten}`，沒記下是 null；`title` 在 session 移除後是 null |
 | 文件分頁右鍵「檔案歷史」；點一筆看當時的改動 | `git history <檔案> [-n 筆數] [--dir]`、`ui file-history <檔案> [--dir]`、`ui file-history --off`、`git show <hash> --file <檔案>` | `history`：同 `git log` |
 | AI 產生 commit message | `git message`（只印出來） | `{message}` |
-| 在中間欄看 commit、切換顯示 | `ui commit <hash>`、`ui search-view list｜tree`、`ui changes-view list｜tree`、`ui files-view list｜tree`（「改動」分頁的檔案）、`ui section changes｜history｜conflicts｜staged｜unstaged｜branches｜stashes｜compare [--collapse]`（`changes` 是衝突、已暫存、改動三區）、`ui split <百分比> [--section changes｜branches]`（那一區佔的高度百分比，以三區都展開時計，各區至少 15，改動區最多 70；差額跟下面那一區拿，分支區收合時改動區跟歷史換）、`ui history current｜all`（歷史的「所有分支」開關）、`ui display branch｜agent｜mr [--hide]`、`ui single [--off]`（一次只看一個檔案）、`ui wrap [--off]` | |
+| 在中間欄看 commit、切換顯示 | `ui commit <hash>`、`ui search-view list｜tree`、`ui changes-view list｜tree`、`ui files-view list｜tree`（「改動」分頁的檔案）、`ui section conflicts｜staged｜unstaged [--collapse]`（改動裡的三組）、`ui history current｜all`（歷史的「所有分支」開關）、`ui display branch｜agent｜mr [--hide]`、`ui single [--off]`（一次只看一個檔案）、`ui wrap [--off]` | |
 | 除錯用的點選標記（Cmd+Option+D） | `ui pick [--off]` | |
 | 點選標記卡片的「送出」：送給本程式 repo 第一個 worktree 最上面的 session | `report <文字>` | `{id, title}` |
 | 用 App 開啟檔案 | `open-file <路徑>` | |
 | 拖曳側欄邊緣調整寬度 | `ui width left｜right <像素>`（左 200～520、右 304～640） | |
-| 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜mr｜issue｜pipeline｜milestone｜tag｜todo｜quick｜heavy｜cleanup｜bookmarks｜memory｜approval｜devices`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]`（選到的資料夾沒有那個分頁時，視窗說明原因、不切換） | |
+| 收合側欄、切分頁、看檔案 | `ui show｜hide left｜right`、`ui tab files｜search｜git｜compare｜branches｜stashes｜history｜mr｜issue｜pipeline｜milestone｜tag｜todo｜quick｜heavy｜cleanup｜bookmarks｜memory｜approval｜devices`、`ui view <檔案> [--line N]`、`ui diff <檔案> [--staged] [--dir]`（疊在別的分頁裡的會打開那個分頁並展開它；選到的資料夾用不到時內容寫明原因） | |
 | 右側欄「⋯」的「選擇要露出哪些…」 | `ui tab-row <分頁> [--hide]`（`--hide` 收進「⋯」；分頁的名稱同 `ui tab`，外部 extension 用它的名稱） | |
-| 拖曳右側欄的分頁換順序；右鍵選單的「往左移」「往右移」「恢復預設順序」 | `ui tab-order <分頁> --before <分頁>｜--after <分頁>`、`ui tab-order --reset`（名稱同 `ui tab-row`） | |
+| 拖曳右側欄的分頁換順序；右鍵選單的「往左移」「往右移」「恢復預設的排法」 | `ui tab-order <分頁> --before <分頁>｜--after <分頁>`、`ui tab-order --reset`（疊放、展開收合與高度也一起恢復；名稱同 `ui tab-row`） | |
+| 右側欄的功能疊放、展開收合與高度：拖分頁或標題、右鍵選單、拖兩格中間的線 | `ui pane <功能> --above <功能>｜--below <功能>｜--with <功能>｜--alone [--whole-tab]`（放到那個功能的上面、下面、它的分頁最下面，或自己一個分頁；`--whole-tab` 連同分頁裡的其他格一起）、`ui pane <功能> --collapse｜--expand`、`ui pane <功能> --share <百分比>`（在展開的幾格裡佔的高度）。名稱同 `ui tab`，外部 extension 用它的名稱 | |
 | 設定的「Claude Code」：版本與登入、檢查更新、立即更新、檢查安裝、重新登入 | `claude status`、`claude newest`、`claude update`、`claude doctor`、`claude sign-in` | `status`：`{version, signed_in, method, plan, expires}`；`newest`：`{version}`；`update`、`doctor`：`{message}` |
 | 設定的「Claude Code plugin」：清單、啟用、停用、更新、解除安裝、找可以裝的、安裝（先顯示來源） | `claude plugin list｜enable <id>｜disable <id>｜update <id>｜uninstall <id>｜search [字…] [-n <筆數>]｜install <名稱>@<市集> [--yes]`（沒帶 `--yes` 只顯示，結束碼 3；啟用、更新、安裝在 Claude Code 裡不能用） | `list`：`[{id, title, version, scope, enabled, builtin}]`；`search`：`[{id, description, source, installs}]` |
 | 設定的「技能」：清單、啟用、停用 | `claude skill list｜enable <名稱>｜disable <名稱>`（啟用在 Claude Code 裡不能用） | `[{name, source, context, uses, last_used, plugin, enabled}]` |

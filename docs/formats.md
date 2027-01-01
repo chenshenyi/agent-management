@@ -18,7 +18,7 @@
 `cache` 另有不屬於單一 session 的 `review-requests.json`（上次查到請你 review 的 MR；GitLab 的名稱是 `gitlab.example.com/group/repo!7`）：`{checked, requests: {"github.com/owner/repo#7": {url, title, directory, since}}, handled: {<MR>: <時間>}}`。
 `since` 是開始列在這裡的時間，消失過再出現會換新的；`handled` 是在這裡處理過的，網站的搜尋還沒更新時不再列出來，留一天。
 
-`state` 另有不屬於單一 session 的：`window.json`（版面；`tabs` 是使用者改過的分頁 → 要不要露在外面，沒列的照預設；`tab_order` 是移動過之後全部分頁的順序，含當時看不到的與之後移除的，空的照預設）、`search.json`（搜尋分頁的條件：搜尋字、regex、大小寫、取代、進階、結果樹狀）、`git-tab.json`（Git 分頁：樹狀、收合的區段 `closed`、展開的分支與收起的改動 `opened`、改動區與分支區佔的百分比 `split`、`lower_split`（歷史區是剩下的；只有 `split` 的檔案照原本改動與歷史的比換算）、歷史列所有分支 `all_branches`）、`changes-tab.json`（改動分頁：檔案樹狀）、`hosting.json`（看不出來的自架主機 → 選的是 GitHub 還是 GitLab）、`window.lock`、`panel/`（給視窗的命令）、
+`state` 另有不屬於單一 session 的：`window.json`（版面；`tabs` 是使用者改過的分頁 → 要不要露在外面，沒列的照預設；`groups` 是每個分頁由上到下有哪些功能，含停用與移除的，空的照預設；`open` 是展開或收合過的功能；`weights` 是拖過的高度，只看彼此的比例。舊檔的 `tab_order` 讀到就換成一個功能一個分頁的 `groups`）、`search.json`（搜尋分頁的條件：搜尋字、regex、大小寫、取代、進階、結果樹狀）、`git-tab.json`（Git：樹狀、收合的改動分組 `closed`、歷史列所有分支 `all_branches`）、`changes-tab.json`（改動分頁：檔案樹狀）、`hosting.json`（看不出來的自架主機 → 選的是 GitHub 還是 GitLab）、`window.lock`、`panel/`（給視窗的命令）、
 `workspace.lock`、`config.lock`（改 `config.toml` 時持有）、`marketplaces.lock`（改市集清單時持有）、`devices.json`、`devices.lock`、`devices/`、`quota.json`（最近一次查到的訂閱額度與查詢時間）、`migrated`（舊資料搬過的記號）、
 `watches.json`（session 盯著的 MR）與 `watches.lock`、`watches-check.lock`、
 `attention.since`（空檔案，第一次用待處理總覽的時間；更早結束的不算「還沒看」）。
