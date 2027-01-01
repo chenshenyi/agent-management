@@ -57,6 +57,7 @@ const ISSUE: Plugin = plugin(
     &["src/cli/work/forge/issue.rs", "src/gui/addons/tabs/forge/issue/mod.rs",
         "src/gui/addons/tabs/forge/issue/view.rs",
         "src/gui/addons/tabs/forge/issue/edit.rs",
+        "src/gui/addons/tabs/forge/issue/page/mod.rs",
         "crates/features/forge/src/tracker/issue.rs"],
 );
 

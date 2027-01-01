@@ -130,6 +130,11 @@ fn github_is_written_to_only_after_approval() {
           --remove-assignee=lin --milestone=2026 <>"]
     );
     assert_eq!(site.approved(&["issue", "edit", "4", "--no-milestone"]), ["issue edit 4 --remove-milestone <>"]);
+    // 換內文的卡片記著現在的：核可時網站上已經不一樣就不送
+    site.answer("view", &json!({ "number": 4, "title": "t", "body": "old", "state": "OPEN" }));
+    site.answer("get-repos__owner___repo__issues_4", &json!({ "body": "old" }));
+    let reworded = ["issue", "edit", "4", "--title", "T", "--body", "new"];
+    assert_eq!(site.approved(&reworded), ["issue edit 4 --title=T --body-file=- <new>"]);
 
     let made = site.approved(&["milestone", "create", "--title", "1.0", "--due", "2027-01-31"]);
     assert!(made[0].starts_with("api --method=POST repos/{owner}/{repo}/milestones --header="), "{made:?}");
@@ -248,11 +253,14 @@ fn gitlab_issues_and_milestones_are_read() {
     site.answer("get-projects__id_issues_4", &one);
     let notes = json!([
         { "author": { "username": "a" }, "body": "added ~bug", "system": true },
-        { "author": { "username": "b" }, "body": "why?", "system": false },
+        { "author": { "username": "b" }, "body": "why?", "system": false, "created_at": "d" },
     ]);
     site.answer("get-projects__id_issues_4_notes_sort_asc_order_by_created_at_per_page_100", &notes);
     let detail = site.json(&["issue", "view", "4"]);
-    assert_eq!((&detail["body"], &detail["comments"]), (&json!("d"), &json!([{ "author": "b", "body": "why?" }])));
+    assert_eq!(
+        (&detail["body"], &detail["comments"]),
+        (&json!("d"), &json!([{ "author": "b", "body": "why?", "at": "d" }]))
+    );
     let items = json!([{ "iid": 4, "title": "t", "state": "closed", "web_url": "u" }]);
     site.answer("get-projects__id_milestones_90_issues_per_page_100", &items);
     site.answer("get-projects__id_milestones_90_merge_requests_per_page_100", &json!([]));

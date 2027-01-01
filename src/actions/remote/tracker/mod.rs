@@ -31,10 +31,12 @@ pub enum Change {
     Reopen {
         number: u64,
     },
-    /// 標籤、指派的人與里程碑
+    /// `body`、`before` 只有換內文時才有：新的與打開時的
     Edit {
         number: u64,
         edit: Edit,
+        body: String,
+        before: String,
     },
     Open {
         title: String,
@@ -77,7 +79,9 @@ impl Change {
             Self::Comment { number, body } => ("issue-comment", Content { body, ..target(number) }),
             Self::Close { number, comment } => ("issue-close", Content { body: comment, ..target(number) }),
             Self::Reopen { number } => ("issue-reopen", target(number)),
-            Self::Edit { number, edit } => ("issue-edit", Content { edit: Some(edit), ..target(number) }),
+            Self::Edit { number, edit, body, before } => {
+                ("issue-edit", Content { edit: Some(edit), body, before, ..target(number) })
+            }
             Self::Open { title, body, labels, milestone } => {
                 ("issue", Content { title, body, labels, milestone, ..Content::default() })
             }
@@ -141,7 +145,7 @@ mod tests {
             Change::Comment { number: 1, body: "b".into() },
             Change::Close { number: 1, comment: String::new() },
             Change::Reopen { number: 1 },
-            Change::Edit { number: 1, edit: Edit::default() },
+            Change::Edit { number: 1, edit: Edit::default(), body: String::new(), before: String::new() },
             Change::Open { title: "t".into(), body: "b".into(), labels: Vec::new(), milestone: String::new() },
             Change::NewMilestone { title: "t".into(), description: String::new(), due: String::new() },
             Change::CloseMilestone { number: 1, title: "t".into() },

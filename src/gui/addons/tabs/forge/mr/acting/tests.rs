@@ -226,10 +226,10 @@ fn a_failed_check_and_an_issue_to_close_open_inside() {
     let click = |url: &str| {
         let mut response = Response::default();
         let taken = stage.tab.inside(&stage.directory, url, &mut response);
-        (taken, response.log.map(|one| one.job), response.jump.map(|one| (one.tab, one.action)))
+        (taken, response.log.map(|one| one.job), response.page.map(|one| (one.tab, one.action)))
     };
     assert_eq!(click(run), (true, Some(22), None));
-    assert_eq!(click(issue), (true, None, Some(("issue".to_owned(), "show:4".to_owned()))));
+    assert_eq!(click(issue), (true, None, Some(("issue-page".to_owned(), "show:4".to_owned()))));
     // 別的服務的檢查拿不到 log，照舊用瀏覽器
     assert_eq!(click("https://ci.example.com/9"), (false, None, None));
 }

@@ -1,17 +1,17 @@
 //! 左邊的內文與對話：一則一張卡片，可以回覆、標成解決、改自己的，最下面是留言框。
 //! 這裡只決定要送什麼，問使用者與送出在 `desk`。
 
-use super::{RESOLVED, Sheet, age};
+use super::{RESOLVED, Sheet};
 use crate::actions::remote::tracker::Act;
+use crate::gui::addons::tabs::forge::cards;
 use crate::gui::addons::tabs::forge::mr::desk::panel::reference;
 use crate::gui::addons::tabs::forge::mr::desk::{ASK_CLOSE, Question};
 use crate::model::approval::edit::Edit;
 use am_core::locale::tr;
 use am_core::{trf, trn};
-use am_forge::board::feedback::visible;
 use am_forge::pull::detail::Detail;
 use am_forge::pull::talk::Talk;
-use am_plugin::{Action, Field, Query, TabRow};
+use am_plugin::{Action, Query, TabRow};
 
 /// 一則的代號開頭，後面是第幾串與第幾則
 const NOTE: &str = "note:";
@@ -179,29 +179,15 @@ fn draft(one: &Detail, now: &Writing, depth: u32) -> TabRow {
         About::Note { .. } => (tr("Your comment (markdown)"), tr("Save changes…")),
         About::Description => (tr("Description"), tr("Save changes…")),
     };
-    TabRow {
-        id: DRAFT.to_owned(),
-        card: true,
-        depth,
-        field: Some(Field { multiline: true, ..Field::text(&draft_field(one, now), hint, &now.text) }),
-        buttons: vec![Action::new(SEND_DRAFT, label).checked(true), Action::new(DROP, tr("Cancel"))],
-        ..TabRow::default()
-    }
+    let buttons = vec![Action::new(SEND_DRAFT, label).checked(true), Action::new(DROP, tr("Cancel"))];
+    TabRow { depth, ..cards::writing(DRAFT, (&draft_field(one, now), hint, &now.text), buttons) }
 }
 
 fn description(sheet: &Sheet, one: &Detail) -> TabRow {
     if let Some(now) = sheet.writing.as_ref().filter(|now| now.about == About::Description) {
         return draft(one, now, 0);
     }
-    let body = visible(&one.body);
-    TabRow {
-        id: BODY.to_owned(),
-        card: true,
-        label: one.author.clone(),
-        body: if body.is_empty() { tr("No description").to_owned() } else { body },
-        aside: if one.mine { vec![Action::new(CHANGE, tr("Edit"))] } else { Vec::new() },
-        ..TabRow::default()
-    }
+    cards::description(BODY, &one.author, &one.body, one.mine.then(|| Action::new(CHANGE, tr("Edit"))))
 }
 
 /// 一串：第一則寫著在哪一行，回覆縮一層；能按的放在最後一則
@@ -234,16 +220,11 @@ fn talk(sheet: &Sheet, one: &Detail, talk: &Talk) -> Vec<TabRow> {
             });
         }
         rows.push(TabRow {
-            id: format!("{NOTE}{}/{at}", talk.comment.url),
-            card: true,
             depth,
-            label: note.author.clone(),
-            detail: age(&note.at),
             meta: if at == 0 { marks.clone() } else { String::new() },
-            body: visible(&note.body),
             aside: if note.mine { vec![Action::new(CHANGE, tr("Edit"))] } else { Vec::new() },
             buttons,
-            ..TabRow::default()
+            ..cards::note(format!("{NOTE}{}/{at}", talk.comment.url), &note.author, &note.at, &note.body)
         });
     }
     let replying = |now: &&Writing| matches!(&now.about, About::Reply { thread, .. } if *thread == talk.reply);
@@ -273,15 +254,7 @@ pub(super) fn rows(sheet: &Sheet, one: &Detail) -> Vec<TabRow> {
     if one.state.is_open() {
         buttons.push(Action::new(ASK_CLOSE, tr("Close MR…")));
     }
-    all.push(TabRow {
-        id: COMPOSER.to_owned(),
-        card: true,
-        field: Some(Field {
-            multiline: true,
-            ..Field::text(&comment_field(one, sheet.sent), tr("Leave a comment (markdown)"), &sheet.comment)
-        }),
-        buttons,
-        ..TabRow::default()
-    });
+    let field = comment_field(one, sheet.sent);
+    all.push(cards::writing(COMPOSER, (&field, tr("Leave a comment (markdown)"), &sheet.comment), buttons));
     all
 }

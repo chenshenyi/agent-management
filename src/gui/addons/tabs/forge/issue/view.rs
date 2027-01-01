@@ -1,17 +1,12 @@
 //! issue 分頁的畫面：清單的卡片、中間欄看的那一串、欄位與篩選。
 
 use am_core::locale::{tr, tr_in};
-use am_core::{time, trf};
-use am_forge::tracker::issue::{Detail, Ticket};
-use am_plugin::thread::{Comment, Note, Thread};
+use am_core::trf;
+use am_forge::tracker::issue::Ticket;
 use am_plugin::{Action, Field, Response, TabRow};
 
+use super::super::cards::age;
 use super::{ISSUE, Issues};
-
-/// `2026-01-01T00:00:00Z` → 「3 天前」
-fn age(updated: &str) -> String {
-    updated.parse::<jiff::Timestamp>().map_or_default(|at| time::ago(at.as_second()))
-}
 
 pub(super) fn edit() -> Action {
     Action::new("edit", tr("Edit labels, assignees and milestone"))
@@ -32,24 +27,6 @@ pub(super) fn card(one: &Ticket, reading: Option<u64>) -> TabRow {
         refer: format!("issue:{}", one.url),
         ..TabRow::default()
     }
-}
-
-/// 中間欄看的那一串：內文是第一則，接著留言。都不能在那裡改
-pub(super) fn thread(found: &Detail) -> Thread {
-    let one = &found.ticket;
-    let state = if one.open { tr_in("state", "Open") } else { tr("Closed") };
-    let note = |author: &str, body: &str| Note { author: author.to_owned(), body: body.to_owned(), ..Note::default() };
-    let body = if found.body.trim().is_empty() { tr("No description") } else { &found.body };
-    let mut notes = vec![note(&one.author, body)];
-    notes.extend(found.comments.iter().map(|said| note(&said.author, &said.body)));
-    let comment = Comment {
-        url: one.url.clone(),
-        // 中間欄的標題
-        path: format!("{} · {state} · {}", one.reference, one.title),
-        notes,
-        ..Comment::default()
-    };
-    Thread { request: one.url.clone(), comment }
 }
 
 /// 欄位與它們下面的按鈕：篩選一直在，看一個 issue 時多留言框，開新的時是表單

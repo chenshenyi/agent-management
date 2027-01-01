@@ -7,10 +7,11 @@ mod talks;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use super::super::cards::age;
 use super::super::send::Done;
 use super::desk::{self, ASK_CLOSE, Desk, Hand, Shelf};
 use super::facts::{CHECK, main_actions, other_actions};
-use super::{CHANGES, SHOW};
+use super::{CHANGES, SHOW, same_repo, shown_issue};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote::review as reviews;
@@ -18,7 +19,7 @@ use crate::actions::remote::tracker::{Act, Change};
 use crate::gui::addons::tabs::directory;
 use crate::model::approval::edit::Edit;
 use am_core::locale::tr;
-use am_core::{time, trf};
+use am_core::trf;
 use am_forge::Forge;
 use am_forge::address::Address;
 use am_forge::pull::detail::Detail;
@@ -50,11 +51,6 @@ pub struct Page {
     desk: Desk,
     reading: Option<Address>,
     sheets: HashMap<Address, Sheet>,
-}
-
-/// `2026-01-01T00:00:00Z` → 「3 天前」
-fn age(at: &str) -> String {
-    at.parse::<jiff::Timestamp>().map_or_default(|at| time::ago(at.as_second()))
 }
 
 impl Page {
@@ -117,6 +113,11 @@ impl Page {
         {
             let gitlab = detail.address.forge == Forge::GitLab;
             response.log = Some(JobLog { repository: place.to_path_buf(), gitlab, job: job.id });
+            return;
+        }
+        let closed = detail.closes.iter().find(|one| one.url == item && same_repo(&detail.url, item));
+        response.page = closed.filter(|_| !web).and_then(|one| shown_issue(&self.desk.context, one));
+        if response.page.is_some() {
             return;
         }
         let url = if item.is_empty() && web { &detail.url } else { url };

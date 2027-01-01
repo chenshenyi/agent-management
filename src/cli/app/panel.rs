@@ -143,6 +143,12 @@ pub enum Ui {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
+    /// Open an issue in the middle column
+    Issue {
+        number: u64,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     /// Open an MR in the middle column
     Mr {
         /// The MR (`12`, an address or a branch); the one of the current branch when omitted
@@ -355,6 +361,9 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         }
         Ui::View { file, line } => Command::View { path: canonical(&file)?, line },
         Ui::Commit { hash, dir } => Command::Commit { directory: here(dir.as_deref())?, hash },
+        Ui::Issue { number, dir } => {
+            Command::Issue { directory: Target::open(&here(dir.as_deref())?)?.repository()?.to_path_buf(), number }
+        }
         Ui::Mr { which, dir } => request::locate(context, dir, which.as_deref())?,
         Ui::SearchView { view } => Command::SearchView { view },
         Ui::ChangesView { view } => Command::ChangesView { view },

@@ -52,6 +52,8 @@ impl Ticket {
 pub struct Note {
     pub author: String,
     pub body: String,
+    /// 什麼時候寫的（RFC 3339）
+    pub at: String,
 }
 
 /// 一個 issue 打開來看的內容
@@ -68,12 +70,21 @@ struct Keys {
     number: &'static str,
     url: &'static str,
     updated: &'static str,
+    created: &'static str,
     person: &'static str,
     label: &'static str,
 }
 
-const GITHUB: Keys = Keys { number: "number", url: "url", updated: "updatedAt", person: "login", label: "name" };
-const GITLAB: Keys = Keys { number: "iid", url: "web_url", updated: "updated_at", person: "username", label: "name" };
+const GITHUB: Keys =
+    Keys { number: "number", url: "url", updated: "updatedAt", created: "createdAt", person: "login", label: "name" };
+const GITLAB: Keys = Keys {
+    number: "iid",
+    url: "web_url",
+    updated: "updated_at",
+    created: "created_at",
+    person: "username",
+    label: "name",
+};
 
 fn ticket(value: &Value, keys: &Keys) -> Ticket {
     let found = number(value, keys.number);
@@ -143,8 +154,12 @@ pub(crate) fn recent(directory: &Path, forge: Forge) -> Result<Vec<Ticket>, Stri
     ask(directory, forge, |site| some(directory, site, forge, true, false))
 }
 
-fn said(value: &Value, person: &str) -> Note {
-    Note { author: value.get("author").map_or_default(|one| text(one, person)), body: text(value, "body") }
+fn said(value: &Value, keys: &Keys) -> Note {
+    Note {
+        author: value.get("author").map_or_default(|one| text(one, keys.person)),
+        body: text(value, "body"),
+        at: text(value, keys.created),
+    }
 }
 
 /// 一個 issue 的內文與留言
@@ -160,7 +175,7 @@ pub fn detail(directory: &Path, forge: Forge, which: u64) -> Result<Detail, Stri
             let found = query(directory, &["issue", "view", "--json", &wanted, "--", &which.to_string()])?;
             let value: Value = serde_json::from_str(&found).map_err(|_error| puzzled())?;
             let comments = value.get("comments").map_or_else(|| Ok(&[][..]), array)?;
-            let comments = comments.iter().map(|one| said(one, "login")).collect();
+            let comments = comments.iter().map(|one| said(one, &GITHUB)).collect();
             Ok(Detail { ticket: ticket(&value, &GITHUB), body: text(&value, "body"), comments })
         }
         Forge::GitLab => {
@@ -169,7 +184,7 @@ pub fn detail(directory: &Path, forge: Forge, which: u64) -> Result<Detail, Stri
             let notes = site.get(&format!("issues/{which}/notes?sort=asc&order_by=created_at&per_page={NOTES}"))?;
             // `system` 是網站自己記的事（改了標籤、指派了誰），不是留言
             let written = array(&notes)?.iter().filter(|one| one.get("system").and_then(Value::as_bool) != Some(true));
-            let comments = written.map(|one| said(one, "username")).collect();
+            let comments = written.map(|one| said(one, &GITLAB)).collect();
             Ok(Detail { ticket: ticket(&value, &GITLAB), body: text(&value, "description"), comments })
         }
     };

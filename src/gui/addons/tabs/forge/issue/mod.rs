@@ -1,6 +1,7 @@
 //! issue 分頁：清單、在中間欄看內文與留言，留言、關閉、重開、開新的，與交給 agent。改網站的先問使用者。
 
 mod edit;
+pub mod page;
 mod view;
 
 use std::path::{Path, PathBuf};
@@ -14,15 +15,15 @@ use crate::actions::remote::tracker::Change;
 use am_core::locale::tr;
 use am_core::trf;
 use am_forge::Forge;
-use am_forge::tracker::choices::Choices;
+use am_forge::tracker::choices::{Choices, choices};
 use am_forge::tracker::issue::{self, Detail, Ticket};
-use am_plugin::{Action, Method, Plugin, Query, Response};
+use am_plugin::{Action, Jump, Method, Plugin, Query, Response};
 use edit::Editing;
-use view::thread;
+use page::{PAGE, Page};
 
 /// 列的代號開頭，後面是號碼
 const ISSUE: &str = "issue:";
-/// 從別的分頁跳過來看某一個：後面是號碼
+/// 在中間欄看某一個：後面是號碼
 pub(super) const SHOW: &str = "show:";
 
 /// 正在寫的新 issue
@@ -42,19 +43,98 @@ struct Shown {
     mine: bool,
 }
 
-#[derive(Debug)]
-pub struct Issues {
-    context: Context,
+/// 查到的東西：側欄的分頁與中間欄的頁是同一份
+#[derive(Debug, Clone, Default)]
+struct Shelf {
     lists: Lookup<Vec<Ticket>>,
     details: Lookup<Detail>,
     choices: Lookup<Choices>,
+}
+
+impl Shelf {
+    fn detail_key(top: &Path, forge: Forge, number: u64) -> (PathBuf, Forge, String) {
+        (top.to_path_buf(), forge, number.to_string())
+    }
+
+    fn look(&self, top: &Path, forge: Forge, number: u64, again: bool) {
+        let place = top.to_path_buf();
+        let key = Self::detail_key(top, forge, number);
+        self.details.refresh(&key, again, move || issue::detail(&place, forge, number));
+    }
+
+    /// 網站上可以選的標籤、人與里程碑；回傳還在不在讀
+    fn offered(&self, top: &Path, forge: Forge, again: bool, problems: &mut Vec<String>) -> (bool, Choices) {
+        let (key, place) = (listing_key(top, forge, false), top.to_path_buf());
+        self.choices.refresh(&key, again, move || choices(&place, forge));
+        let (loading, found) = self.choices.known(&key);
+        let found = found.and_then(|one| one.map_err(|problem| problems.push(problem)).ok());
+        (loading, found.unwrap_or_default())
+    }
+
+    /// 網站上的這個 issue：清單上有就用清單的，不然用打開來看的
+    fn ticket(&self, top: &Path, forge: Forge, number: u64) -> Option<Ticket> {
+        let listed = [false, true].into_iter().filter_map(|closed| self.lists.found(&listing_key(top, forge, closed)));
+        let found = self.details.found(&Self::detail_key(top, forge, number)).map(|one| one.ticket);
+        found.or_else(|| listed.flatten().find(|one| one.number == number))
+    }
+
+    /// 改過了：清單與 `number` 的內容下一次都重查
+    fn changed(&self, top: &Path, forge: Forge, number: Option<u64>) {
+        for closed in [false, true] {
+            self.lists.outdated(&listing_key(top, forge, closed));
+        }
+        if let Some(number) = number {
+            self.details.outdated(&Self::detail_key(top, forge, number));
+        }
+    }
+}
+
+/// 側欄的分頁與中間欄的頁
+pub fn pair(context: &Context) -> (Issues, Page) {
+    let shelf = Shelf::default();
+    (Issues::new(context.clone(), shelf.clone()), Page::new(context.clone(), shelf))
+}
+
+/// 打開中間欄的頁
+pub fn opens(number: u64) -> Jump {
+    Jump { tab: PAGE.to_owned(), action: format!("{SHOW}{number}") }
+}
+
+/// 要使用者同意的一件事：送什麼，與確認框的標題、內容、按鈕
+type Asked = (Change, (String, String, &'static str));
+
+/// 對一個 issue 留言、關閉（`comment` 一起留下）或重新開啟：要送什麼，與確認框的標題、內容、按鈕
+fn question(one: &Ticket, action: &str, comment: &str) -> Result<Asked, String> {
+    let (number, comment) = (one.number, comment.trim().to_owned());
+    let about = format!("{} {}\n{}", one.reference, one.title, one.url);
+    let with = if comment.is_empty() { about.clone() } else { format!("{about}\n\n{comment}") };
+    Ok(match action {
+        "comment" if comment.is_empty() => return Err(tr("Write the comment first").to_owned()),
+        "comment" => {
+            let title = trf!("Comment on {reference}?", reference = one.reference);
+            (Change::Comment { number, body: comment }, (title, with, tr("Comment")))
+        }
+        "close" => {
+            let title = trf!("Close {reference}?", reference = one.reference);
+            (Change::Close { number, comment }, (title, with, tr("Close issue")))
+        }
+        _ => {
+            let title = trf!("Reopen {reference}?", reference = one.reference);
+            (Change::Reopen { number }, (title, about, tr("Reopen issue")))
+        }
+    })
+}
+
+#[derive(Debug)]
+pub struct Issues {
+    context: Context,
+    shelf: Shelf,
     sender: Sender,
     /// 下面這些是在看哪個資料夾時的
     directory: PathBuf,
     shown: Shown,
-    /// 正在看哪一個，與它讀好後要不要在中間欄打開
+    /// 正在看哪一個
     reading: Option<u64>,
-    open_reading: bool,
     comment: String,
     draft: Option<Draft>,
     /// 正在改標籤、指派與里程碑的那一個
@@ -69,17 +149,14 @@ fn listing_key(top: &Path, forge: Forge, closed: bool) -> (PathBuf, Forge, Strin
 }
 
 impl Issues {
-    pub fn new(context: Context) -> Self {
+    fn new(context: Context, shelf: Shelf) -> Self {
         Self {
             context,
-            lists: Lookup::default(),
-            details: Lookup::default(),
-            choices: Lookup::default(),
+            shelf,
             sender: Sender::default(),
             directory: PathBuf::new(),
             shown: Shown::default(),
             reading: None,
-            open_reading: false,
             comment: String::new(),
             draft: None,
             editing: None,
@@ -104,29 +181,11 @@ impl Issues {
             self.comment.clear();
         }
         self.reading = Some(number);
-        self.open_reading = true;
         self.draft = None;
         self.editing = None;
     }
 
-    fn detail_key(top: &Path, forge: Forge, number: u64) -> (PathBuf, Forge, String) {
-        (top.to_path_buf(), forge, number.to_string())
-    }
-
-    fn look_up(&self, top: &Path, forge: Forge, number: u64, again: bool) {
-        let place = top.to_path_buf();
-        let key = Self::detail_key(top, forge, number);
-        self.details.refresh(&key, again, move || issue::detail(&place, forge, number));
-    }
-
-    /// 網站上的這個 issue：清單上有就用清單的，不然用打開來看的
-    fn ticket(&self, top: &Path, forge: Forge, number: u64) -> Option<Ticket> {
-        let listed = [false, true].into_iter().filter_map(|closed| self.lists.found(&listing_key(top, forge, closed)));
-        let found = self.details.found(&Self::detail_key(top, forge, number)).map(|one| one.ticket);
-        found.or_else(|| listed.flatten().find(|one| one.number == number))
-    }
-
-    /// 送出去成功了：清掉送出的那份草稿，重讀正在看的那一個
+    /// 送出去成功了：清掉送出的那份草稿
     fn settle(&mut self, top: &Path, done: Done) -> String {
         if let Some(problem) = done.problem {
             return problem;
@@ -138,12 +197,9 @@ impl Issues {
             Some(Change::Comment { .. }) => {
                 self.comment.clear();
                 self.clear = true;
-                self.open_reading = true;
             }
-            Some(Change::Close { .. } | Change::Reopen { .. }) => self.open_reading = true,
             Some(Change::Edit { number, .. }) => {
                 self.editing.take_if(|one| one.ticket.number == number);
-                self.open_reading = true;
             }
             Some(Change::Open { .. }) => self.draft = None,
             _ => {}
@@ -176,33 +232,14 @@ impl Issues {
         let Some(number) = self.reading else {
             return;
         };
-        let Some(one) = self.ticket(top, forge, number) else {
+        let Some(one) = self.shelf.ticket(top, forge, number) else {
             return;
         };
-        let about = format!("{} {}\n{}", one.reference, one.title, one.url);
-        let comment = self.comment.trim().to_owned();
-        let with = |text: &str| if text.is_empty() { about.clone() } else { format!("{about}\n\n{text}") };
-        let (change, title, label) = match action {
-            "comment" if comment.is_empty() => {
-                tr("Write the comment first").clone_into(&mut response.message);
-                return;
-            }
-            "comment" => {
-                let title = trf!("Comment on {reference}?", reference = one.reference);
-                (Change::Comment { number, body: comment.clone() }, title, tr("Comment"))
-            }
-            // 寫了字再按關閉：一起留下
-            "close" => {
-                let title = trf!("Close {reference}?", reference = one.reference);
-                (Change::Close { number, comment: comment.clone() }, title, tr("Close issue"))
-            }
-            _ => {
-                let title = trf!("Reopen {reference}?", reference = one.reference);
-                (Change::Reopen { number }, title, tr("Reopen issue"))
-            }
-        };
-        let text = if action == "reopen" { about.clone() } else { with(&comment) };
-        response.confirm = Some(self.sender.ask((top, forge), change, (title, text, label)));
+        // 寫了字再按關閉：一起留下
+        match question(&one, action, &self.comment) {
+            Ok((change, texts)) => response.confirm = Some(self.sender.ask((top, forge), change, texts)),
+            Err(said) => response.message = said,
+        }
     }
 
     fn set(&mut self, field: &str, text: String) {
@@ -224,51 +261,31 @@ impl Issues {
         }
     }
 
-    /// 點一個看它，再點一次收起來
-    fn click(&mut self, (top, forge): (&Path, Forge), number: Option<u64>) {
-        let Some(number) = number else {
-            return;
-        };
-        if self.reading == Some(number) {
+    /// 點一個在中間欄看它，再點一次收起側欄的留言框
+    fn click(&mut self, number: Option<u64>, response: &mut Response) {
+        if number.is_none() || self.reading == number {
             self.reading = None;
-        } else {
+        } else if let Some(number) = number {
             self.read(number);
-            self.look_up(top, forge, number, true);
+            response.page = Some(opens(number));
         }
     }
 
     /// 使用者同意了確認框：送出，成了就把舊的查詢結果丟掉
     fn send(&mut self, (top, forge): (&Path, Forge), token: &str) {
-        let (lists, details) = (self.lists.clone(), self.details.clone());
-        let keys = [false, true].map(|closed| listing_key(top, forge, closed));
-        let detail = self.reading.map(|reading| Self::detail_key(top, forge, reading));
-        self.sender.agree(&self.context, token, move |_| {
-            for key in &keys {
-                lists.outdated(key);
-            }
-            if let Some(key) = &detail {
-                details.outdated(key);
-            }
-        });
+        let (answers, place, reading) = (self.shelf.clone(), top.to_path_buf(), self.reading);
+        self.sender.agree(&self.context, token, move |_| answers.changed(&place, forge, reading));
     }
 
-    /// 正在看的那一個：讀好了就在中間欄打開。回傳還在不在讀，與它是不是開啟中
-    fn opened(&mut self, (top, forge): (&Path, Forge), again: bool, response: &mut Response) -> (bool, Option<bool>) {
+    /// 正在看的那一個還在不在讀，與它是不是開啟中
+    fn state(&self, (top, forge): (&Path, Forge), again: bool, response: &mut Response) -> (bool, Option<bool>) {
         let Some(number) = self.reading else {
             return (false, None);
         };
-        self.look_up(top, forge, number, again);
-        let (loading, detail) = self.details.known(&Self::detail_key(top, forge, number));
-        match detail {
-            // 只在讀好的那一次打開：之後的重讀再打開，中間欄會一直跳回來
-            Some(Ok(one)) if !loading && self.open_reading => {
-                response.thread = Some(thread(&one));
-                self.open_reading = false;
-            }
-            Some(Err(problem)) if !loading => response.lines.push(problem),
-            _ => {}
-        }
-        (loading, self.ticket(top, forge, number).map(|one| one.open))
+        self.shelf.look(top, forge, number, again);
+        let (loading, detail) = self.shelf.details.known(&Shelf::detail_key(top, forge, number));
+        response.lines.extend(detail.filter(|_| !loading).and_then(Result::err));
+        (loading, self.shelf.ticket(top, forge, number).map(|one| one.open))
     }
 
     fn act(&mut self, (top, forge): (&Path, Forge), query: &Query, response: &mut Response) {
@@ -281,16 +298,16 @@ impl Issues {
                     editing.picking.toggle(item);
                 }
             }
-            None => self.click((top, forge), number),
+            None => self.click(number, response),
             Some("web") => {
-                if let Some(one) = number.and_then(|number| self.ticket(top, forge, number))
+                if let Some(one) = number.and_then(|number| self.shelf.ticket(top, forge, number))
                     && let Err(problem) = inspect::open_url(&one.url)
                 {
                     response.message = problem.to_string();
                 }
             }
             Some("hand") => {
-                if let Some(one) = number.or(self.reading).and_then(|number| self.ticket(top, forge, number)) {
+                if let Some(one) = number.or(self.reading).and_then(|number| self.shelf.ticket(top, forge, number)) {
                     self.sender.hand_over(&self.context, top, one.url, query.session.clone());
                 }
             }
@@ -315,10 +332,7 @@ impl Issues {
             Some(action @ ("comment" | "close" | "reopen" | "create")) => self.confirm((top, forge), action, response),
             Some("send") => self.send((top, forge), item),
             Some(other) => {
-                if let Some(wanted) = other.strip_prefix(SHOW).and_then(|one| one.parse().ok()) {
-                    self.read(wanted);
-                    self.look_up(top, forge, wanted, true);
-                } else if let Some(field) = other.strip_prefix("set:") {
+                if let Some(field) = other.strip_prefix("set:") {
                     self.set(field, input);
                 } else if let Some(field) = other.strip_prefix("submit:") {
                     self.set(field, input);
@@ -346,8 +360,8 @@ impl Plugin for Issues {
         let refresh = query.action.as_deref() == Some("refresh");
         let key = listing_key(&top, forge, self.shown.closed);
         let (place, open) = (top.clone(), !self.shown.closed);
-        self.lists.refresh(&key, refresh, move || issue::list(&place, forge, open, false));
-        let (mut pending, found) = self.lists.known(&key);
+        self.shelf.lists.refresh(&key, refresh, move || issue::list(&place, forge, open, false));
+        let (mut pending, found) = self.shelf.lists.known(&key);
         match found {
             Some(Ok(all)) => {
                 response.rows = view::rows(self, &all);
@@ -358,7 +372,7 @@ impl Plugin for Issues {
             Some(Err(problem)) => response.lines.push(problem),
             None => {}
         }
-        let (loading, state) = self.opened((&top, forge), refresh, &mut response);
+        let (loading, state) = self.state((&top, forge), refresh, &mut response);
         pending |= loading;
         // 改到一半時整頁是那份表單；清單照樣查著，存好或取消馬上看得到
         let editing = self.editing.is_some();
@@ -368,7 +382,6 @@ impl Plugin for Issues {
             view::form(self, state, &mut response);
             response.filters = view::filters(self);
             response.toggles = sites(&self.context, &top, forge);
-            response.more = vec![Action::new("new", tr("New issue"))];
         }
         let busy = self.sender.busy();
         response.lines.extend(busy.map(str::to_owned));
@@ -378,7 +391,9 @@ impl Plugin for Issues {
         }
         response.pending = pending || busy.is_some();
         let change = (state.is_some() && !editing).then(|| view::edit().icon("note"));
-        response.corner = change.into_iter().chain([Action::new("refresh", tr("Refresh")).icon("refresh")]).collect();
+        let new = (self.draft.is_none() && !editing).then(|| Action::new("new", tr("New issue")).icon("plus"));
+        let refresh_button = Action::new("refresh", tr("Refresh")).icon("refresh");
+        response.corner = new.into_iter().chain(change).chain([refresh_button]).collect();
         Ok(response)
     }
 }

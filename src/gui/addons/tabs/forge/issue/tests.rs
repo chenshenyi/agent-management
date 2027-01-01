@@ -6,12 +6,12 @@ use std::time::Duration;
 
 use am_forge::Forge;
 use am_forge::tracker::choices::Choices;
-use am_forge::tracker::issue::{Detail, Note, Ticket};
+use am_forge::tracker::issue::Ticket;
 use am_plugin::{Query, Response};
 
 use super::edit::{Editing, form};
-use super::view::{card, thread as shown};
-use super::{Draft, Issues, listing_key};
+use super::view::card;
+use super::{Draft, Issues, Shelf, listing_key};
 use crate::actions::Context;
 use crate::actions::remote::tracker::Change;
 use crate::gui::addons::tabs::forge::send::Done;
@@ -33,10 +33,10 @@ fn ticket() -> Ticket {
 
 /// 在看 #4、清單已經讀好的分頁
 fn reading(root: &Path) -> Issues {
-    let mut tab = Issues::new(Context::at(root));
+    let mut tab = Issues::new(Context::at(root), Shelf::default());
     let key = listing_key(root, Forge::GitHub, false);
-    tab.lists.refresh(&key, false, || Ok(vec![ticket()]));
-    while tab.lists.known(&key).0 {
+    tab.shelf.lists.refresh(&key, false, || Ok(vec![ticket()]));
+    while tab.shelf.lists.known(&key).0 {
         thread::sleep(Duration::from_millis(5));
     }
     tab.reading = Some(4);
@@ -84,8 +84,8 @@ fn a_new_issue_needs_a_title_and_a_description() {
 }
 
 #[test]
-fn another_folder_starts_clean_and_the_thread_cannot_be_edited() {
-    let mut tab = Issues::new(Context::at(Path::new("/nowhere")));
+fn another_folder_starts_clean() {
+    let mut tab = Issues::new(Context::at(Path::new("/nowhere")), Shelf::default());
     tab.arrive(Path::new("/a"), Forge::GitHub);
     tab.read(4);
     tab.comment = "half".into();
@@ -93,15 +93,6 @@ fn another_folder_starts_clean_and_the_thread_cannot_be_edited() {
     tab.arrive(&PathBuf::from("/b"), Forge::GitHub);
     assert!(tab.reading.is_none() && tab.comment.is_empty() && tab.draft.is_none());
 
-    let found = Detail {
-        ticket: ticket(),
-        body: String::new(),
-        comments: vec![Note { author: "lin".into(), body: "x".into() }],
-    };
-    let thread = shown(&found);
-    assert_eq!(thread.comment.place(), "#4 · Open · Crash");
-    assert_eq!(thread.comment.notes.len(), 2);
-    assert!(thread.comment.notes.iter().all(|one| !one.mine));
     let row = card(&ticket(), Some(4));
     assert_eq!(
         (row.refer.as_str(), row.selected, row.meta.as_str()),
@@ -111,7 +102,7 @@ fn another_folder_starts_clean_and_the_thread_cannot_be_edited() {
 
 /// 在改 `one`、網站上可以選的已經讀好的分頁
 fn editing(root: &Path, one: Ticket) -> Issues {
-    let mut tab = Issues::new(Context::at(root));
+    let mut tab = Issues::new(Context::at(root), Shelf::default());
     let key = listing_key(root, Forge::GitHub, false);
     let names = |all: &[&str]| all.iter().map(|&name| name.to_owned()).collect::<Vec<_>>();
     let offered = Choices {
@@ -120,9 +111,9 @@ fn editing(root: &Path, one: Ticket) -> Issues {
         milestones: names(&["1.0", "2.0"]),
     };
     let (number, listed) = (one.number, one);
-    tab.lists.refresh(&key, false, move || Ok(vec![listed]));
-    tab.choices.refresh(&key, false, move || Ok(offered));
-    while tab.lists.known(&key).0 || tab.choices.known(&key).0 {
+    tab.shelf.lists.refresh(&key, false, move || Ok(vec![listed]));
+    tab.shelf.choices.refresh(&key, false, move || Ok(offered));
+    while tab.shelf.lists.known(&key).0 || tab.shelf.choices.known(&key).0 {
         thread::sleep(Duration::from_millis(5));
     }
     tab.reading = Some(number);
@@ -253,12 +244,12 @@ fn the_form_closes_only_when_the_change_was_made() {
     let mut tab = editing(root.path(), ticket());
     let done = |problem: Option<&str>, number| Done {
         directory: root.path().to_path_buf(),
-        sent: Some(Change::Edit { number, edit: Edit::default() }),
+        sent: Some(Change::Edit { number, edit: Edit::default(), body: String::new(), before: String::new() }),
         problem: problem.map(str::to_owned),
     };
     assert_eq!(tab.settle(root.path(), done(Some("no permission"), 4)), "no permission");
     tab.settle(root.path(), done(None, 9));
     assert!(tab.editing.is_some());
     tab.settle(root.path(), done(None, 4));
-    assert!(tab.editing.is_none() && tab.open_reading);
+    assert!(tab.editing.is_none());
 }

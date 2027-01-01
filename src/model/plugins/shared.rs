@@ -102,6 +102,7 @@ pub const CORE: &[&str] = &[
     "src/gui/addons/tabs/devices.rs",
     "src/gui/addons/tabs/forge/mod.rs",
     "src/gui/addons/tabs/forge/send.rs",
+    "src/gui/addons/tabs/forge/cards.rs",
     "src/gui/addons/tabs/forge/picking.rs",
     "src/model/approval/edit.rs",
     "crates/features/forge/src/tracker/choices.rs",

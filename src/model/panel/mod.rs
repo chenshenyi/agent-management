@@ -112,6 +112,11 @@ pub enum Command {
         directory: PathBuf,
         hash: String,
     },
+    /// 在中間欄打開一個 issue
+    Issue {
+        directory: PathBuf,
+        number: u64,
+    },
     /// 在中間欄打開一個 MR
     Request {
         directory: PathBuf,
@@ -287,6 +292,7 @@ impl Command {
             Self::Pick { .. } => "pick",
             Self::Context => "context",
             Self::Request { .. } => "mr",
+            Self::Issue { .. } => "issue",
             Self::Tasks(_) | Self::Task { .. } => "tasks",
             Self::Usage => "usage",
             Self::Waiting => "attention",

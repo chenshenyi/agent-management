@@ -2,21 +2,14 @@
 
 use super::super::desk::EDIT;
 use super::super::facts::{check, checks_summary, standing};
+use crate::gui::addons::tabs::forge::cards::{listed, section};
 use crate::gui::addons::tabs::forge::{entry, heading, referred};
 use am_core::locale::tr;
 use am_forge::pull::detail::Detail;
 use am_plugin::{Action, TabRow};
 
 fn title(text: &str) -> TabRow {
-    let edit = Action::new(EDIT, tr("Edit labels, people and milestone")).icon("note");
-    TabRow { text: text.to_owned(), strong: true, buttons: vec![edit], ..TabRow::default() }
-}
-
-fn listed(names: &[String]) -> Vec<TabRow> {
-    if names.is_empty() {
-        return vec![TabRow::note(tr("None"))];
-    }
-    names.iter().map(|name| TabRow { text: name.clone(), depth: 1, ..TabRow::default() }).collect()
+    section(text, Action::new(EDIT, tr("Edit labels, people and milestone")))
 }
 
 pub(super) fn rows(one: &Detail) -> Vec<TabRow> {

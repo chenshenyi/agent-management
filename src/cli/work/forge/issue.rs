@@ -2,9 +2,9 @@
 
 use std::env;
 use std::iter;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use clap::{Subcommand, ValueEnum};
+use clap::{Args, Subcommand, ValueEnum};
 use serde_json::json;
 
 use super::place::{Place, proposed};
@@ -16,6 +16,7 @@ use crate::cli::work::approval::body;
 use crate::model::approval::edit::Edit;
 use am_core::locale::{tr, tr_in};
 use am_core::problem::{Outcome, Problem};
+use am_forge::Forge;
 use am_forge::tracker::choices::choices;
 use am_forge::tracker::issue::{self, Detail, Ticket};
 
@@ -114,6 +115,8 @@ pub enum Issue {
         #[arg(long, conflicts_with = "milestone")]
         no_milestone: bool,
         #[command(flatten)]
+        words: Words,
+        #[command(flatten)]
         place: Place,
     },
     /// Labels, people and open milestones of the repo that an issue can be given
@@ -130,6 +133,20 @@ pub enum Issue {
         #[command(flatten)]
         place: Place,
     },
+}
+
+/// 換掉的標題與內文
+#[derive(Debug, Args)]
+pub struct Words {
+    /// The new title
+    #[arg(long)]
+    title: Option<String>,
+    /// The new description (markdown), instead of the old one
+    #[arg(long)]
+    body: Option<String>,
+    /// Read the new description from a file; `-` is stdin
+    #[arg(long, conflicts_with = "body")]
+    body_file: Option<PathBuf>,
 }
 
 impl Issue {
@@ -161,8 +178,12 @@ fn lines(found: &Detail) -> Vec<String> {
 
 fn propose(context: &Context, output: Output, place: Place, change: Change) -> Outcome {
     let (top, forge) = place.open(context)?;
+    propose_in(context, output, (&top, forge), change)
+}
+
+fn propose_in(context: &Context, output: Output, (top, forge): (&Path, Forge), change: Change) -> Outcome {
     let session = env::var(SESSION_ENV).ok();
-    let item = tracker::propose(context, &top, forge, change, session.as_deref())?;
+    let item = tracker::propose(context, top, forge, change, session.as_deref())?;
     proposed(output, &item);
     Ok(())
 }
@@ -174,6 +195,21 @@ fn edit(names: [Vec<String>; 4], milestone: Option<String>, no_milestone: bool) 
     let [add_labels, remove_labels, assign, unassign] = names;
     let milestone = milestone.or_else(|| no_milestone.then(String::new));
     Ok(Edit { add_labels, remove_labels, assign, unassign, milestone, ..Edit::default() })
+}
+
+/// 換內文的卡片記著現在網站上的：核可時已經不一樣就不送
+fn reword(context: &Context, output: Output, place: Place, (number, edit): (u64, Edit), words: Words) -> Outcome {
+    let Words { title, body: given, body_file } = words;
+    let (top, forge) = place.open(context)?;
+    let describe = given.is_some() || body_file.is_some();
+    let edit = Edit { title, describe, ..edit };
+    let (body, before) = if describe {
+        let text = body(given.as_deref().unwrap_or_default(), body_file.as_deref())?;
+        (text, issue::detail(&top, forge, number).map_err(Problem::Refused)?.body)
+    } else {
+        (String::new(), String::new())
+    };
+    propose_in(context, output, (&top, forge), Change::Edit { number, edit, body, before })
 }
 
 fn show_choices(context: &Context, output: Output, place: Place) -> Outcome {
@@ -222,11 +258,12 @@ pub fn run(context: &Context, output: Output, action: Issue) -> Outcome {
             remove_assignee,
             milestone,
             no_milestone,
+            words,
             place,
         } => {
             let names = [add_label, remove_label, add_assignee, remove_assignee];
             let edit = edit(names, milestone, no_milestone)?;
-            propose(context, output, place, Change::Edit { number, edit })
+            reword(context, output, place, (number, edit), words)
         }
         Issue::Choices { place } => show_choices(context, output, place),
         Issue::Send { number, session, place } => {

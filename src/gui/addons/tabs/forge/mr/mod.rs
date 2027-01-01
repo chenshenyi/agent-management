@@ -29,7 +29,7 @@ use am_core::problem::{Outcome, Problem};
 use am_core::trf;
 use am_forge::Forge;
 use am_forge::address::Address;
-use am_forge::board::{self, Board, Current};
+use am_forge::board::{self, Board, Current, Entry};
 use am_forge::pull::detail::Detail;
 use am_plugin::{Action, JobLog, Jump, Method, Plugin, Query, Response};
 use desk::{Desk, Hand, OPEN_MERGE, Shelf};
@@ -194,12 +194,8 @@ impl Requests {
             return true;
         }
         let closed = current.closes.iter().find(|one| one.url == url && same_repo(&current.request.url, url));
-        let number = closed.map(|one| one.reference.trim_start_matches('#').to_owned());
-        if let Some(number) = number.filter(|_| self.context.enabled("issue")) {
-            response.jump = Some(Jump { tab: "issue".to_owned(), action: format!("{}{number}", issue::SHOW) });
-            return true;
-        }
-        false
+        response.page = closed.and_then(|one| shown_issue(&self.context, one));
+        response.page.is_some()
     }
 
     /// 把一個 MR 在網站上的未讀標成已讀，再重查一次
@@ -295,7 +291,6 @@ impl Requests {
             Some(READ) => self.mark_read(directory, picked),
             Some("toggle") | None if item == Some(RECENT) => self.shown.recent = !self.shown.recent,
             Some("toggle") | None if item == Some(CHECKS) => self.shown.checks = !self.shown.checks,
-            Some(other) if other.starts_with(SHOW) => acted.page = other.strip_prefix(SHOW).map(opens),
             Some(other) if other.starts_with(CHANGES) => {
                 let given = other.strip_prefix(CHANGES).filter(|url| !url.is_empty()).unwrap_or(picked);
                 if !given.is_empty() {
@@ -369,8 +364,14 @@ impl Requests {
 }
 
 /// 打開中間欄的頁
-pub(in crate::gui::addons) fn opens(url: &str) -> Jump {
+pub fn opens(url: &str) -> Jump {
     Jump { tab: PAGE.to_owned(), action: format!("{SHOW}{url}") }
+}
+
+/// 在中間欄看一個 issue；管它的 extension 沒開是 `None`
+fn shown_issue(context: &Context, one: &Entry) -> Option<Jump> {
+    let number = one.reference.trim_start_matches('#').parse().ok()?;
+    context.enabled("issue").then(|| issue::opens(number))
 }
 
 /// 合併過，之後沒有新的 commit：沒有東西可以再開一個 MR

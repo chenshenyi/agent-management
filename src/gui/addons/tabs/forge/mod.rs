@@ -1,6 +1,7 @@
 //! 跟 GitHub、GitLab 有關的分頁，一個 extension 一個：MR、issue、pipeline、里程碑，與 git 的標籤。
 //! 這裡是共用的部分：問哪一家、連網查的東西在背景查好記著，分頁先畫手上有的。
 
+mod cards;
 pub mod issue;
 pub mod milestone;
 pub mod mr;

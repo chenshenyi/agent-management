@@ -13,8 +13,10 @@ use super::events::{self, DIRECTORY_PREFIX};
 use super::monitors::{attention, usage};
 use super::{filters, queue};
 use crate::actions::plugins;
+use crate::gui::addons::tabs::forge::{issue, mr};
 use crate::model::panel::{Command, Fold, Tab};
 use crate::system::config::Config;
+use am_plugin::Jump;
 
 /// 視窗跟著看的檔案上次看到的修改時間
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -116,9 +118,9 @@ fn show_diff(gui: &Gui, directory: &Path, file: String, staged: bool) {
     inspector::show_diff(gui, file, staged);
 }
 
-fn show_request(gui: &Gui, directory: &Path, url: &str) {
+fn show_page(gui: &Gui, directory: &Path, page: Jump) {
     gui.select_now(&format!("{DIRECTORY_PREFIX}{}", directory.display()));
-    addons::show_request(gui, url);
+    inspector::show_page(gui, &page.tab, page.action);
 }
 
 /// 沒有檔案是收起來
@@ -161,7 +163,8 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Width { side, width } => inspector::set_width(gui, side, width),
             Command::View { path, line } => inspector::show_file(gui, &path, line),
             Command::Commit { directory, hash } => show_commit(gui, &directory, hash),
-            Command::Request { directory, url } => show_request(gui, &directory, &url),
+            Command::Request { directory, url } => show_page(gui, &directory, mr::opens(&url)),
+            Command::Issue { directory, number } => show_page(gui, &directory, issue::opens(number)),
             Command::SearchView { view } => inspector::set_search_view(gui, view),
             Command::ChangesView { view } => inspector::set_changes_view(gui, view),
             Command::FilesView { view } => inspector::set_files_view(gui, view),

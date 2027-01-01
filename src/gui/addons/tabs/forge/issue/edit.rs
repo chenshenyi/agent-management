@@ -3,12 +3,12 @@
 use std::path::Path;
 
 use super::super::picking::{FILTER, Picked, Picking};
-use super::{Issues, listing_key};
+use super::{Asked, Issues};
 use crate::actions::remote::tracker::Change;
+use crate::model::approval::edit::Edit;
 use am_core::locale::tr;
 use am_core::trf;
 use am_forge::Forge;
-use am_forge::tracker::choices::{Choices, choices};
 use am_forge::tracker::issue::Ticket;
 use am_plugin::{Action, Field, Response, TabRow};
 
@@ -33,12 +33,11 @@ impl Editing {
 
 /// 開始改正在看的那一個
 pub(super) fn open(tab: &mut Issues, (top, forge): (&Path, Forge), number: u64) {
-    let Some(one) = tab.ticket(top, forge, number) else {
+    let Some(one) = tab.shelf.ticket(top, forge, number) else {
         return;
     };
     if tab.reading != Some(number) {
         tab.read(number);
-        tab.look_up(top, forge, number, true);
     }
     tab.draft = None;
     tab.editing = Some(Editing::new(&one, forge));
@@ -54,33 +53,29 @@ pub(super) fn save(tab: &mut Issues, (top, forge): (&Path, Forge), response: &mu
         tr("Nothing has been changed yet").clone_into(&mut response.message);
         return;
     }
+    let (change, asked) = question(one, edit);
+    response.confirm = Some(tab.sender.ask((top, forge), change, asked));
+}
+
+/// 改標題、標籤、人或里程碑：要送什麼與確認框
+pub(super) fn question(one: &Ticket, edit: Edit) -> Asked {
     let text = format!("{} {}\n{}\n\n{}", one.reference, one.title, one.url, edit.lines().join("\n"));
     let title = trf!("Save the changes to {reference}?", reference = one.reference);
-    let asked = (title, text, tr("Save changes"));
-    response.confirm = Some(tab.sender.ask((top, forge), Change::Edit { number: one.number, edit }, asked));
+    let change = Change::Edit { number: one.number, edit, body: String::new(), before: String::new() };
+    (change, (title, text, tr("Save changes")))
 }
 
 /// 正在改的話，整個分頁就是那份表單；回傳網站上有哪些可以選的還在不在讀
 pub(super) fn form(tab: &mut Issues, (top, forge): (&Path, Forge), again: bool, response: &mut Response) -> bool {
     let number = tab.editing.as_ref().map(|one| one.ticket.number);
-    let latest = number.and_then(|number| tab.ticket(top, forge, number));
-    let (key, place) = (listing_key(top, forge, false), top.to_path_buf());
-    tab.choices.refresh(&key, again, move || choices(&place, forge));
-    let (loading, found) = tab.choices.known(&key);
+    let latest = number.and_then(|number| tab.shelf.ticket(top, forge, number));
+    let (loading, offered) = tab.shelf.offered(top, forge, again, &mut response.lines);
     let Some(editing) = &mut tab.editing else {
         return false;
     };
     if let Some(latest) = latest {
         editing.follow(&latest);
     }
-    let offered = match found {
-        Some(Ok(offered)) => offered,
-        Some(Err(problem)) => {
-            response.lines.push(problem);
-            Choices::default()
-        }
-        None => Choices::default(),
-    };
     response.rows = vec![TabRow { pick: false, menu: Vec::new(), ..super::view::card(&editing.ticket, None) }];
     response.rows.extend(editing.picking.rows(&offered));
     response.fields = vec![Field::text(FILTER, tr("Filter labels, people and milestones"), &editing.picking.filter)];

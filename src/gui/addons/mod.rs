@@ -24,12 +24,11 @@ use super::Gui;
 use super::main::view::sync;
 use super::settings::scan::Scanned;
 use super::ui::{AppWindow, Extra, ExtraAction, Inspector, System};
-use super::{inspector, restart, settings};
+use super::{restart, settings};
 use crate::actions::Context;
 use crate::actions::plugins::{self as market, Installed, Pool, Preview};
 use am_market::external::Extension;
-use am_plugin::{Jump, Method, Query, Response, Target};
-use tabs::forge::mr;
+use am_plugin::{Method, Query, Response, Target};
 
 /// 卡片上的一小段字與它的語意色
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -166,12 +165,6 @@ fn find(gui: &Gui, name: &str) -> Option<host::Shared> {
         let plugin = market::by_name(&context).remove(name)?;
         Some(host::external(context, plugin, Arc::clone(&gui.addons.pool)))
     })
-}
-
-/// 在中間欄打開一個 MR；`url` 是它的網址
-pub fn show_request(gui: &Gui, url: &str) {
-    let Jump { tab, action } = mr::opens(url);
-    inspector::show_page(gui, &tab, action);
 }
 
 /// 使用者按了某個 plugin 的動作

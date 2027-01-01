@@ -14,7 +14,7 @@ use am_core::locale::{tr, tr_in};
 use am_core::trf;
 use am_forge::Forge;
 use am_forge::tracker::milestone::{self, Item, Milestone};
-use am_plugin::{Action, Field, Jump, Method, Plugin, Query, Response, TabRow};
+use am_plugin::{Action, Field, Method, Plugin, Query, Response, TabRow};
 
 /// 列的代號開頭：里程碑後面是號碼，issue 是 `號碼:網址`，MR 是網址
 const MILESTONE: &str = "milestone:";
@@ -150,16 +150,14 @@ impl Milestones {
 
     /// 打開一個 issue 或 MR：它的分頁在的話交給它看，不然用瀏覽器
     fn view(&self, row: &str, response: &mut Response) {
-        let number = row.strip_prefix(ISSUE).and_then(|one| one.split_once(':')).map(|(number, _)| number);
+        let number = row.strip_prefix(ISSUE).and_then(|one| one.split_once(':')).and_then(|(one, _)| one.parse().ok());
         let request = row.strip_prefix(REQUEST).filter(|_| self.context.enabled("mr"));
         if let Some(url) = request {
-            response.jump = Some(Jump { tab: "mr".to_owned(), action: format!("{}{url}", mr::SHOW) });
+            response.page = Some(mr::opens(url));
             return;
         }
         match number {
-            Some(number) if self.context.enabled("issue") => {
-                response.jump = Some(Jump { tab: "issue".to_owned(), action: format!("{}{number}", issue::SHOW) });
-            }
+            Some(number) if self.context.enabled("issue") => response.page = Some(issue::opens(number)),
             _ => browse(url_of(row), response),
         }
     }
@@ -319,8 +317,8 @@ impl Plugin for Milestones {
                 .map(|(id, title, on)| Action { section: "state".to_owned(), ..Action::new(id, title).checked(on) })
                 .to_vec();
         response.toggles = sites(&self.context, &top, forge);
-        response.corner = vec![Action::new("refresh", tr("Refresh")).icon("refresh")];
-        response.more = vec![Action::new("new", tr("New milestone"))];
+        let new = self.draft.is_none().then(|| Action::new("new", tr("New milestone")).icon("plus"));
+        response.corner = new.into_iter().chain([Action::new("refresh", tr("Refresh")).icon("refresh")]).collect();
         Ok(response)
     }
 }

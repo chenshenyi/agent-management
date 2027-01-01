@@ -10,14 +10,17 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | 視窗 | 命令 | `--json` 輸出 |
 |---|---|---|
 | 加入資料夾／移除 | `root add <路徑>`、`root rm <路徑>`、`root list` | `list`：路徑陣列 |
-| 右側欄「MR」分頁（目前分支的 MR、要處理的 MR、其他開啟中的 MR）；點 MR 在「改動」分頁打開（沒有 MR review 這個 extension 時用瀏覽器）。`mr` 自己看 repo 在哪一家；`github`、`gitlab` 是指定哪一家的同一組命令 | `mr board [--dir] [--open <號碼>]`、`github board …`、`gitlab board …` | `{branch, current, pending, requests, merged, problems}`；`pending` 是要處理的，每一筆有 `reasons`（`review-requested`、`changes-requested`、`checks-failed`、`unread`、`waiting-for-review`）；`current` 是 `{request, open, base, merged, head, facts, closes, failed: [{name, url, job}], comments: [{url, author, path, line, removed, body}]}`｜null |
+| 右側欄「MR」分頁（目前分支的 MR、要處理的 MR、其他開啟中的 MR）。`mr` 自己看 repo 在哪一家；`github`、`gitlab` 是指定哪一家的同一組命令 | `mr board [--dir] [--open <號碼>]`、`github board …`、`gitlab board …` | `{branch, current, pending, requests, merged, problems}`；`pending` 是要處理的，每一筆有 `reasons`（`review-requested`、`changes-requested`、`checks-failed`、`unread`、`waiting-for-review`）；`current` 是 `{request, open, base, merged, head, facts, closes, failed: [{name, url, job}], comments: [{url, author, path, line, removed, body}]}`｜null |
+| 中間欄的 MR 頁：點清單上的 MR 打開；說明、對話、reviewer、標籤、檢查與離合併還差什麼。沒說哪一個是目前分支的 | `mr view [號碼、網址或分支] [--dir]`；在視窗打開是 `ui mr [哪一個] [--dir]` | `{address, url, title, body, author, mine, state, branch, base, head, fork, updated, files, labels, assignees, milestone, reviewers, facts, behind, checks, closes, talks, problems}`；`talks` 每一筆的 `thread`、`reply` 是底下命令用的代號 |
+| MR 頁的留言、回覆、標成解決。視窗看過確認框就送出；命令只放進核可，**使用者核可才會送出**（下面三列都一樣） | `mr comment <哪一個> --body｜--body-file`、`mr reply <哪一個> <對話> --body｜--body-file`、`mr resolve <哪一個> <對話> [--undo]` | `{id, kind}` |
+| MR 頁改標題、說明、草稿、標籤、指派、reviewer 與里程碑（側欄的那幾列也是） | `mr edit <哪一個> [--title] [--body｜--body-file] [--draft｜--ready] [--add-label]… [--remove-label]… [--add-assignee]… [--remove-assignee]… [--add-reviewer]… [--remove-reviewer]… [--milestone <名稱>｜--no-milestone]` | `{id, kind}` |
+| MR 頁的「更新分支…」「關閉 MR…」「重新開啟…」 | `mr update-branch <哪一個>`、`mr close <哪一個>`、`mr reopen <哪一個>` | `{id, kind}` |
 | 在「改動」分頁打開一個 MR、換到最新的那一版、列出打開著的、關掉（意見留著） | `review open <號碼或網址> [--dir]`、`review list [--dir]`、`review close <號碼> [--dir]` | `open`、`list` 每一筆：`{mr, title, author, state, url, branch, base, mine, head, start}`；`mr` 是完整的名稱 `github.com/<owner>/<repo>#<號碼>`、`<主機>/<群組>/<repo>!<號碼>` |
 | MR 的檔案列（勾「看過了」）與別人的留言、在網頁上開 | `review show <號碼> [--web] [--dir]`、`review viewed <號碼> <檔案或資料夾> [--undo] [--dir]` | `show`：同上再加 `files: [{path, original, status, viewed}]` 與 `comments` |
 | 「改動」分頁送出 review 的「只留言」「核准 MR」「要求修改」：還沒送的意見、結論與總評做成一張核可卡片 | `review submit <號碼> [--verdict comment｜approve｜request-changes] [--body｜--body-file <檔案｜->] [--dir]` | `{id, message}`；`id` 是卡片的代號 |
 | 整串留言裡的「編輯」：改自己的一則，放進核可 | `review edit-comment <號碼> <留言> --body <文字>｜--body-file <檔案｜-> [--dir]`；留言的代號在 `review show --json` 的 `comments[].notes[].id` | `{id, message}` |
-| MR 分頁的「Merge…」（方式、合併後刪分支）。命令列只提出卡片，你核可才送出 | `approval add github:merge｜gitlab:merge --target <號碼> --commit <commit> [--merge-method merge｜squash｜rebase] [--delete-branch｜--keep-branch]` | 同 `add` |
-| MR 分頁的「Review…」（留言、核准、要求修改） | `approval add github:submit-review｜gitlab:submit-review --target <號碼> --commit <commit> --verdict comment｜approve｜request-changes [--body]` | 同 `add` |
-| MR 分頁的「Close MR…」 | `approval add github:pr-close｜gitlab:mr-close --target <號碼>` | 同 `add` |
+| MR 分頁與 MR 頁的「Merge…」（方式、合併後刪分支）。命令列只提出卡片，你核可才送出 | `approval add github:merge｜gitlab:merge --target <號碼> --commit <commit> [--merge-method merge｜squash｜rebase] [--delete-branch｜--keep-branch]` | 同 `add` |
+| MR 分頁與 MR 頁的「Approve…」「Request changes…」「Review…」 | `approval add github:submit-review｜gitlab:submit-review --target <號碼> --commit <commit> --verdict comment｜approve｜request-changes [--body]` | 同 `add` |
 | 合併過的 MR 右鍵「Cherry-pick onto the current branch…」「Revert on the current branch…」；只在本機 commit，不推送 | `mr cherry-pick <號碼> [--dir]`、`mr revert <號碼> [--dir]`（`github`、`gitlab` 同） | `{message}` |
 | 要處理的 MR 右鍵「在網站上標成已讀」 | `mr read <#12｜!12> [--dir]` | |
 | 目前分支的「MR 有新消息就告訴這個 session」；`--check` 立刻檢查全部盯著的 | `mr follow [號碼、網址或分支] [--session <代號>] [--stop] [--check] [--dir]` | |
@@ -25,9 +28,9 @@ session 狀態每秒重讀）。用 git 直接改的 worktree 要按「重新整
 | MR 分頁的「開 MR」（AI 寫標題與內文，放進核可，不送出） | `mr draft [--dir]` | `{id, kind, branch, base, title, body}` |
 | 側欄卡片的 MR | `github mr [--dir]`、`gitlab mr [--dir]`、`mr latest [--dir]` | `{branch, mr: {number, state, url}｜null}` |
 | 右側欄「Issue」分頁：清單（指派給你的在前）、只看指派給我、已關閉、篩選框。主機名稱看不出是哪一家時（自架）在分頁上選，命令用 `--site` | `issue list [--state open｜closed] [--mine] [--search <文字>] [--dir] [--site github｜gitlab]` | `[{reference, number, title, url, open, note, labels, assignees, milestone, author, updated, mine}]` |
-| 點一個 issue 在中間欄看內文與留言 | `issue view <號碼> [--dir] [--site …]` | 清單的一筆再加 `body`、`comments: [{author, body}]` |
+| 點一個 issue 在中間欄打開它的頁 | `issue view <號碼> [--dir] [--site …]`；在視窗打開是 `ui issue <號碼> [--dir]` | 清單的一筆再加 `body`、`comments: [{author, body, at}]` |
 | 分頁的留言、關閉（寫了字會一起留下）、重新開啟、開新的 issue。視窗看過確認框就送出；命令只放進核可，**使用者核可才會送出** | `issue comment <號碼> --body｜--body-file`、`issue close <號碼> [--body]`、`issue reopen <號碼>`、`issue create --title --body｜--body-file [--label <標籤>]… [--milestone <名稱>]`（都收 `[--dir] [--site …]`） | `{id, kind}` |
-| 看一個 issue 時右上角的鉛筆（或它的右鍵選單）「改標籤、指派與里程碑」：勾選後儲存，只送改到的那幾項。視窗看過確認框就送出；命令只放進核可 | `issue edit <號碼> [--add-label <標籤>]… [--remove-label <標籤>]… [--add-assignee <帳號>]… [--remove-assignee <帳號>]… [--milestone <名稱>｜--no-milestone] [--dir] [--site …]` | `{id, kind}` |
+| 改一個 issue：頁上改標題與內文，鉛筆（或右鍵選單）改標籤、指派與里程碑，只送改到的那幾項。視窗看過確認框就送出；命令只放進核可 | `issue edit <號碼> [--title] [--body｜--body-file] [--add-label <標籤>]… [--remove-label <標籤>]… [--add-assignee <帳號>]… [--remove-assignee <帳號>]… [--milestone <名稱>｜--no-milestone] [--dir] [--site …]` | `{id, kind}` |
 | 那裡列出的選項：網站上有的標籤、可以指派的人、開啟中的里程碑 | `issue choices [--dir] [--site …]` | `{labels, people, milestones}`（都是名稱） |
 | 分頁的「交給 agent」：內容跟拖進對話的引用一樣；視窗給選到的 session，沒選就新開 | `issue send <號碼> [--session <代號>] [--dir] [--site …]` | `{message}` |
 | 右側欄「Pipeline」分頁：目前分支的與最近的 pipeline（GitHub 是 workflow run） | `pipeline list [--dir] [--site …]` | `{branch, current, others}`，每一筆 `{id, reference, name, title, branch, commit, url, status, state, created, seconds}`；`status` 是 `passed`、`failed`、`cancelled`、`skipped`、`manual`、`running`、`waiting`、`unknown` |
