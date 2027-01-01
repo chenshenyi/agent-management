@@ -1,6 +1,8 @@
 //! 核可的卡片與篩選：最窄的側欄也放得下，而且依內容長高、不互相疊到。
 
+use std::cell::RefCell;
 use std::fs;
+use std::rc::Rc;
 
 use am_plugin::{Method, Plugin as _, Query};
 use i_slint_backend_testing::ElementHandle;
@@ -24,9 +26,15 @@ fn cards_fit(cards: &[ElementHandle], edge: f32) {
         below = top + height;
         let buttons = card.query_descendants().match_inherits("ActionButton").find_all();
         let mut last = top;
-        for one in card.query_descendants().match_inherits("Check").find_all() {
+        for one in card.query_descendants().match_inherits("ChoiceButton").find_all() {
             let (start, size) = (one.absolute_position(), one.size());
             assert!(start.y >= last && start.x + size.width <= edge, "{:?} overlaps", one.accessible_label());
+            // 折了幾行就長多高，標題與說明都在按鈕裡
+            for text in one.query_descendants().match_inherits("Text").find_all() {
+                let (at, inside) = (text.absolute_position(), text.size());
+                assert!(at.x + inside.width <= start.x + size.width + 0.5, "{:?} is cut", one.accessible_label());
+                assert!(at.y + inside.height <= start.y + size.height + 0.5, "{:?} is cut", one.accessible_label());
+            }
             last = start.y + size.height;
         }
         let field = card.query_descendants().match_inherits("TextArea").find_all().remove(0);
@@ -57,8 +65,9 @@ fn approval_cards_and_filters_fit_the_narrowest_pane() {
     let parts = vec![part("子項目"), part("x")];
     let wording = Content { title: "分項".to_owned(), body: "x".to_owned(), parts, ..Content::default() };
     approval::add(&context, &inside, "acceptance:ios", wording, None).unwrap();
-    let options = vec!["很長的選項".repeat(12), "短".to_owned()];
-    let choices = Content { title: "選一個".to_owned(), options, ..Content::default() };
+    let options = vec!["很長的選項".repeat(12), "x".repeat(90)];
+    let details = [(1, "很長的說明".repeat(20))].into();
+    let choices = Content { title: "選一個".to_owned(), options, details, ..Content::default() };
     approval::add(&context, &inside, "question", choices, None).unwrap();
     // 指令、按鈕上的字與標籤都長得沒有地方斷行
     let commanded = Content {
@@ -91,6 +100,17 @@ fn approval_cards_and_filters_fit_the_narrowest_pane() {
         let cards: Vec<_> = ElementHandle::find_by_element_type_name(&window, "EntryCard").collect();
         assert_eq!(cards.len(), count, "{service}");
         cards_fit(&cards, edge);
+        // 按下去（輔助使用的動作）送出那張卡片的那個選項
+        if service == "question" {
+            let sent = Rc::new(RefCell::new(Vec::new()));
+            let seen = Rc::clone(&sent);
+            inspector.on_external_act(move |_, action| seen.borrow_mut().push(action.to_string()));
+            for one in ElementHandle::find_by_element_type_name(&window, "ChoiceButton") {
+                assert_eq!(one.accessible_checked(), Some(false));
+                one.invoke_accessible_default_action();
+            }
+            assert_eq!(*sent.borrow(), ["pick:1", "pick:2", "new-session"]);
+        }
         ask(Some(&format!("service:{service}")));
     }
     for service in ["question", "github", "gitlab", "jira", "proposal", "acceptance"] {

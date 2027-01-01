@@ -5,12 +5,10 @@ import { Theme } from "../theme.slint";
 // 只有框，按了由外面處理
 export component CheckMark inherits Rectangle {
     in property <bool> checked;
-    // 只能選一個的畫成圓的
-    in property <bool> round;
     width: 16px;
     height: 16px;
     // 用再大的圓角會變成圓形，看起來像單選
-    border-radius: root.round ? self.height / 2 : Theme.radius-row;
+    border-radius: Theme.radius-row;
     border-width: 1px;
     border-color: root.checked ? Theme.checkbox : Theme.tertiary;
     background: root.checked ? Theme.checkbox : transparent;
@@ -26,7 +24,6 @@ export component CheckMark inherits Rectangle {
 export component Check inherits Rectangle {
     in property <string> text;
     in property <bool> checked;
-    in property <bool> round;
     // 不能按的變灰
     in property <bool> enabled: true;
     callback toggled(bool);
@@ -41,7 +38,6 @@ export component Check inherits Rectangle {
         CheckMark {
             y: (parent.height - self.height) / 2;
             checked: root.checked;
-            round: root.round;
         }
         Text {
             text: root.text;

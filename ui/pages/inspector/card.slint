@@ -4,7 +4,7 @@ import { Inspector, ExternalAction, ExternalRow } from "state.slint";
 import { MenuRect } from "../../controls/popup/menu.slint";
 import { Theme } from "../../theme.slint";
 import { ActionButton, ButtonStyle, Icon, IconButton, Spinner } from "../../controls/button.slint";
-import { Check } from "../../controls/check.slint";
+import { ChoiceButton } from "../../controls/choice/option.slint";
 import { TextArea } from "../../controls/field.slint";
 import { Card } from "../../controls/card.slint";
 import { Icons } from "../../controls/popup/entry.slint";
@@ -189,24 +189,12 @@ export component EntryCard inherits Rectangle {
                         }
                     }
                 }
-                for choice in root.entry.choices: VerticalLayout {
-                    Check {
-                        min-height: 24px;
-                        text: choice.title;
-                        checked: choice.checked;
-                        round: choice.switch;
-                        toggled => { Inspector.external-act(root.owner, root.entry.id, choice.id); }
-                    }
-                    // 選項的說明，跟選項的字對齊
-                    if choice.heading != "": HorizontalLayout {
-                        padding-left: 24px;
-                        Text {
-                            text: choice.heading;
-                            color: Theme.secondary;
-                            font-size: Theme.font-small;
-                            wrap: word-wrap;
-                        }
-                    }
+                for choice in root.entry.choices: ChoiceButton {
+                    text: choice.title;
+                    note: choice.heading;
+                    checked: choice.checked;
+                    multi: !choice.switch;
+                    toggled => { Inspector.external-act(root.owner, root.entry.id, choice.id); }
                 }
                 if root.entry.field != "": TextArea {
                     property <string> owner: root.entry.field;

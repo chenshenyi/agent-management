@@ -172,6 +172,7 @@ const APPROVAL: Plugin = plugin(
         "src/gui/addons/tabs/approval/ready.rs",
         "src/gui/main/monitors/approval.rs",
         "ui/pages/inspector/card.slint",
+        "ui/controls/choice/option.slint",
     ],
 );
 

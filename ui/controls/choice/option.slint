@@ -1,0 +1,65 @@
+// 整塊可以按的圓角選項：卡片上回答用的那些。單選的按了由外面換掉上一個；可複選的選到時帶一個勾
+
+import { Theme } from "../../theme.slint";
+
+export component ChoiceButton inherits Rectangle {
+    in property <string> text;
+    // 標題下面的說明，空的沒有
+    in property <string> note;
+    // 只照給的顯示，按了由外面改
+    in property <bool> checked;
+    // 可以複選
+    in property <bool> multi;
+    callback toggled();
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-description: root.note;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(); }
+    border-radius: Theme.radius-small;
+    // 沒選的也有框，選到時版面才不會跳
+    border-width: 1px;
+    border-color: root.checked ? Theme.accent : Theme.border;
+    background: root.checked ? Theme.accent-soft : touch.has-hover ? Theme.control-hover : transparent;
+    HorizontalLayout {
+        padding: Theme.space-s;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: Theme.space-s;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.text;
+                // 沒有地方斷行的長字不能把清單撐寬
+                min-width: 0px;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                wrap: word-wrap;
+            }
+            if root.note != "": Text {
+                text: root.note;
+                min-width: 0px;
+                color: Theme.secondary;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+        }
+        // 勾的位置一直留著，選到時字不會重新折行
+        if root.multi: Text {
+            width: 14px;
+            text: root.checked ? "✓" : "";
+            color: Theme.accent;
+            font-size: Theme.font-body;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+}
