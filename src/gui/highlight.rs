@@ -278,6 +278,13 @@ mod tests {
     }
 
     #[test]
+    fn cmake_lists_use_the_cmake_language_instead_of_their_extension() {
+        let found = languages(&["txt", "cmake"]).file("/a/CMakeLists.txt", &["x"], true);
+        assert!(found.is_some());
+        assert!(languages(&["txt"]).file("/a/CMakeLists.txt", &["x"], true).is_none());
+    }
+
+    #[test]
     fn wrapped_rows_share_the_spans_of_their_line() {
         let first = [("ab".to_owned(), Kind::Keyword), ("cde".to_owned(), Kind::Plain)];
         let last = [("z".to_owned(), Kind::Text)];

@@ -1,4 +1,4 @@
-//! 資料夾裡有哪些類型的文字檔。類型的認法跟上色時一樣：副檔名，沒有的用檔名，再沒有看第一行的 `#!`。
+//! 資料夾裡有哪些類型的文字檔。類型的認法跟上色時一樣：先看完整的檔名，再看副檔名，沒有副檔名的用檔名，再沒有看第一行的 `#!`。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -19,11 +19,18 @@ const TRIES: usize = 20;
 /// 一種檔案最多記住幾個位置
 pub const KEPT: usize = 200;
 
-/// 檔案路徑的語言名稱：副檔名，沒有的用檔名（`Makefile`）
+/// 副檔名會認錯語言的檔名（不分大小寫）→ 語言名稱。對到名稱而不是要語言定義列出檔名，裝好的定義不必更新
+const WHOLE: [(&str, &str); 1] = [("cmakelists.txt", "cmake")];
+
+fn whole(file: &str) -> Option<&'static str> {
+    WHOLE.iter().find(|(one, _)| one.eq_ignore_ascii_case(file)).map(|&(_, language)| language)
+}
+
+/// 檔案路徑的語言名稱：完整檔名認得的（`CMakeLists.txt`）、副檔名，沒有的用檔名（`Makefile`）
 #[must_use]
 pub fn name(path: &str) -> &str {
     let file = path.rsplit('/').next().unwrap_or(path);
-    file.rsplit_once('.').map_or(file, |(_, extension)| extension)
+    whole(file).unwrap_or_else(|| file.rsplit_once('.').map_or(file, |(_, extension)| extension))
 }
 
 /// 腳本第一行 `#!` 指的程式，去掉版本號
@@ -38,7 +45,7 @@ pub fn shebang(first: &str) -> Option<String> {
 /// 一種文字檔
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileType {
-    /// 給人看的：`.rs`，沒有副檔名的是檔名
+    /// 給人看的：`.rs`；沒有副檔名的、照完整檔名認的是檔名
     pub label: String,
     /// 查語言用的名稱（見 [`name`]），小寫
     pub name: String,
@@ -119,9 +126,13 @@ fn record(found: &mut Tallies, entry: &DirEntry) {
     if kind.is_empty() {
         return;
     }
-    let label = if dotted { format!(".{kind}") } else { file.into_owned() };
+    // 照完整檔名認的自成一類，才不會標成 `.cmake`
+    let (key, label) = match whole(&file) {
+        Some(_) => (file.to_lowercase(), file.into_owned()),
+        None => (kind.clone(), if dotted { format!(".{kind}") } else { file.into_owned() }),
+    };
     let tally = found
-        .entry((dotted, kind.clone()))
+        .entry((dotted, key))
         .or_insert_with(|| Tally { kind: FileType { label, name: kind, ..FileType::default() }, ..Tally::default() });
     tally.add(entry.path(), dotted);
 }
@@ -174,7 +185,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::fs;
 
-    use super::{Definition, KEPT, scan, scan_up_to, shebang};
+    use super::{Definition, KEPT, name, scan, scan_up_to, shebang};
     use std::path::PathBuf;
 
     #[test]
@@ -183,6 +194,35 @@ mod tests {
         assert_eq!(shebang("#!/usr/bin/env python3").as_deref(), Some("python"));
         assert_eq!(shebang("#!/usr/bin/env -S bash").as_deref(), Some("-S"));
         assert_eq!(shebang("echo"), None);
+    }
+
+    #[test]
+    fn whole_file_names_are_checked_before_extensions() {
+        let cases = [
+            ("CMakeLists.txt", "cmake"),
+            ("a.b/cmakelists.TXT", "cmake"),
+            ("MyCMakeLists.txt", "txt"),
+            ("requirements.txt", "txt"),
+            ("/a/go.mod", "mod"),
+            (".gitignore", "gitignore"),
+            ("src/Makefile", "Makefile"),
+        ];
+        for (path, expected) in cases {
+            assert_eq!(name(path), expected, "{path}");
+        }
+    }
+
+    #[test]
+    fn files_recognised_by_their_whole_name_are_their_own_type() {
+        let directory = tempfile::tempdir().unwrap();
+        for file in ["CMakeLists.txt", "notes.txt", "toolchain.cmake"] {
+            fs::write(directory.path().join(file), "x").unwrap();
+        }
+        let found = scan(&BTreeSet::from([directory.path().to_path_buf()]));
+        let cmake = Definition::parse("extensions = [\"cmake\"]").unwrap();
+        let shown: Vec<(&str, bool)> =
+            found.types.iter().map(|one| (one.label.as_str(), one.matches(&cmake))).collect();
+        assert_eq!(shown, [(".cmake", true), (".txt", false), ("CMakeLists.txt", true)]);
     }
 
     #[test]
