@@ -15,7 +15,7 @@ use am_plugin::{Action, Choice, Choose, Jump, Response, Show, TabRow};
 use super::{Done, Git, Part, SEPARATOR};
 use crate::actions::inspect::{self, Target};
 use crate::actions::worktree::compare::{self, Against, Compared};
-use crate::gui::addons::tabs::changes::listing::{Shape, list};
+use crate::gui::addons::tabs::tree::{Shape, file as file_row, list};
 use crate::gui::addons::tabs::status_tone;
 
 /// 功能的代號
@@ -153,11 +153,10 @@ fn listed(git: &Git, found: &Compared) -> Vec<TabRow> {
     let changed = |path: &str| found.files.iter().any(|one| one.file.path == path);
     // 這個分支沒有列出這個路徑（改名之類）的衝突檔案，只能另外列
     let unlisted = found.conflicts.iter().flatten().filter(|path| !changed(path));
-    let apart = unlisted.map(|path| TabRow {
-        text: path.clone(),
-        detail: tr("Conflicts").to_owned(),
-        detail_tone: "git-conflict".to_owned(),
-        ..TabRow::default()
+    let apart = unlisted.map(|path| {
+        let row =
+            TabRow { detail: tr("Conflicts").to_owned(), detail_tone: "git-conflict".to_owned(), ..TabRow::default() };
+        file_row(row, path, None)
     });
     apart.chain(files(git, found)).collect()
 }

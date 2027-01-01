@@ -15,6 +15,7 @@ use crate::gui::inspector::changes_running;
 use am_core::locale::tr;
 use am_core::problem::Problem;
 use am_core::trf;
+use am_explorer::files;
 use am_explorer::git::changes::Status;
 use am_explorer::kind;
 use am_explorer::relative::{join, name_of, parent_of};
@@ -113,7 +114,7 @@ impl Files {
         let path = path_of(item);
         if is_folder(item) {
             if !self.expanded.remove(path) {
-                self.expanded.insert(path.to_owned());
+                files::unfold(directory, path, &mut self.expanded);
             }
         } else if directory.join(path).exists() {
             out.open = Some(Open { path: path.to_owned(), line: 0 });
@@ -183,7 +184,8 @@ impl Files {
                 .map_err(fail)?;
                 // 新東西要看得到：上層展開；新檔案直接打開
                 if !item.is_empty() {
-                    self.expanded.insert(item.to_owned());
+                    // 這裡的 `item` 是資料夾的路徑
+                    files::unfold(directory, item, &mut self.expanded);
                 }
                 if action == "create-file" {
                     out.open = Some(Open { path: created, line: 0 });
@@ -274,7 +276,12 @@ impl Files {
 
     fn rows(&self, target: &Target) -> Result<(Vec<TabRow>, bool), String> {
         let view =
-            View { expanded: self.expanded.clone(), changed_only: self.changed_only, filter: self.filter.clone() };
+            View {
+            expanded: self.expanded.clone(),
+            changed_only: self.changed_only,
+            filter: self.filter.clone(),
+            compact: true,
+        };
         let (entries, truncated) = inspect::files(target, &view).map_err(|problem| problem.to_string())?;
         let history = target.top.is_some() && self.context.enabled(blame::PLUGIN);
         let rows = entries

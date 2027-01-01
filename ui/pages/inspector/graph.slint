@@ -6,7 +6,8 @@ import { Inspector, ExternalAction, ExternalGraphLine, ExternalRow } from "state
 import { MenuRect } from "../../controls/popup/menu.slint";
 import { Theme } from "../../theme.slint";
 import { Icon } from "../../controls/button.slint";
-import { PathText } from "../../controls/path.slint";
+import { Disclosure, RowIcon } from "../../controls/tree/lead.slint";
+import { FileName } from "../../controls/tree/name.slint";
 
 global Lanes {
     // 線很多時擠在一起，字才有地方放
@@ -165,18 +166,27 @@ export component GraphRow inherits Rectangle {
         width: max(0px, root.width - self.x - 12px);
         height: 18px;
         spacing: 6px;
-        if root.entry.expanded >= 0 && !root.commit: Icon {
-            icon: root.entry.expanded == 1 ? @image-url("../../icons/chevron-down.svg") : @image-url("../../icons/chevron-right.svg");
-            tint: Theme.tertiary;
-            size: 11px;
+        if root.entry.expanded >= 0 && !root.commit: Disclosure {
+            open: root.entry.expanded == 1;
             y: (parent.height - self.height) / 2;
         }
-        // 檔案放不下時省略前面的資料夾，留著檔名
-        if !root.commit: PathText {
-            text: root.entry.text;
-            tint: root.entry.tone == "" ? Theme.text : Theme.tone(root.entry.tone);
-            font-size: Theme.font-body;
+        if !root.commit && root.entry.icon != "": RowIcon {
             y: (parent.height - self.height) / 2;
+            name: root.entry.icon;
+            expanded: root.entry.expanded;
+            mark: root.entry.tone == "" ? Theme.icon : Theme.tone(root.entry.tone);
+        }
+        if !root.commit: FileName {
+            name: root.entry.text;
+            folder: root.entry.folder;
+            tint: root.entry.tone == "" ? Theme.text : Theme.tone(root.entry.tone);
+        }
+        // 檔案的狀態字母
+        if !root.commit && root.entry.detail != "": Text {
+            text: root.entry.detail;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
         }
         if root.commit: Text {
             text: root.entry.text;

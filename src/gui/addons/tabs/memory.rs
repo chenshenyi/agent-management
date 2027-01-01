@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use super::changes::listing::{Shape, fold, list};
+use super::tree::{Shape, fold, folder, list, section};
 use crate::actions::Context;
 use crate::actions::claude::memory::{self, Kind, Note};
 use crate::actions::edit;
@@ -27,7 +27,8 @@ pub struct Memory {
 
 /// 可以收合的標題列；`id` 的開頭跟資料夾列一樣，按了走同一條路（[`fold`]）
 fn heading(id: String, text: String, count: usize, closed: &BTreeSet<String>) -> TabRow {
-    TabRow { expanded: Some(!closed.contains(&id)), id, text, detail: count.to_string(), ..TabRow::default() }
+    let open = !closed.contains(&id);
+    section(id, text, count, open)
 }
 
 impl Memory {
@@ -114,7 +115,7 @@ impl Memory {
     fn section(&self, kind: Kind, notes: &[Note]) -> Vec<TabRow> {
         let title = heading(format!("dir:{}", kind.name()), kind.label().to_owned(), notes.len(), &self.closed);
         let closed = title.expanded == Some(false);
-        let mut rows = vec![TabRow { strong: true, ..title }];
+        let mut rows = vec![title];
         if closed {
             return rows;
         }
@@ -127,17 +128,16 @@ impl Memory {
             let scope = format!("{}:{}", kind.name(), base.display());
             if named {
                 let text = short(&self.context, base).to_string();
-                let row = heading(format!("dir:{scope}"), text, group.len(), &self.closed);
+                let row = heading(format!("dir:{scope}"), text.clone(), group.len(), &self.closed);
                 let hidden = row.expanded == Some(false);
-                rows.push(TabRow { depth: 1, icon: "folder".to_owned(), ..row });
+                rows.push(TabRow { depth: 1, strong: false, ..folder(row, text, !hidden) });
                 if hidden {
                     continue;
                 }
             }
             let files: Vec<(String, &Note)> = group.iter().map(|one| (one.relative(), one)).collect();
             let shape = Shape { tree: true, closed: &self.closed, depth: if named { 2 } else { 1 } };
-            let folder = |_: &str| TabRow { icon: "folder".to_owned(), ..TabRow::default() };
-            rows.extend(list(shape, &scope, &files, |_, note| self.file(note), folder));
+            rows.extend(list(shape, &scope, &files, |_, note| self.file(note), |_| TabRow::default()));
         }
         rows
     }

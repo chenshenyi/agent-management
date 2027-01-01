@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::actions::Context;
 use crate::actions::inspect::{self, Target};
 use crate::actions::remote;
-use crate::gui::addons::tabs::changes::listing::fold;
+use crate::gui::addons::tabs::tree::fold;
 use crate::gui::addons::tabs::directory;
 use crate::gui::addons::tabs::progress::{Shared, Told};
 use crate::gui::addons::tabs::review::{Next, Reviewer};

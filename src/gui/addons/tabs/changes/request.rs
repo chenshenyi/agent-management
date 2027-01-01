@@ -1,7 +1,7 @@
 //! 「改動」分頁裡的一個 MR：動到的檔案（勾起來是看過了）、別人的留言，與最上面送出 review 的總評與結論。
 
 use super::OPEN;
-use super::listing::{Shape, folder_of, list, within};
+use crate::gui::addons::tabs::tree::{Shape, folder_of, list, within};
 use std::collections::BTreeMap;
 
 use crate::actions::Context;
@@ -194,7 +194,12 @@ impl Requests {
         let paths: Vec<(String, &Reviewed)> = files.iter().map(|file| (file.change.path.clone(), file)).collect();
         let drawn = |path: &str, file: &&Reviewed| TabRow {
             id: format!("{FILE}{path}"),
-            detail: count(&|other| other == path),
+            // 留言數在前，狀態字母固定在最右
+            detail: [count(&|other| other == path), file.change.status.letter().to_owned()]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · "),
             checked: Some(file.viewed),
             tone: if file.viewed { "muted" } else { status_tone(file.change.status) }.to_owned(),
             selected: self.selected.strip_prefix(FILE) == Some(path),

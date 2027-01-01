@@ -1,7 +1,6 @@
 //! 內建的「改動」分頁：session 的每一回合，與在這個資料夾打開著的 MR，各自交內容，同時有好幾個時上面一排切換。
 //! 哪一邊的 plugin 移除了，另一邊照常。
 
-pub(super) mod listing;
 mod request;
 mod turns;
 
@@ -13,9 +12,9 @@ use crate::actions::inspect::Target;
 use crate::actions::remote::review;
 use crate::gui::addons::tabs::directory;
 use crate::gui::addons::tabs::stored::Stored;
+use crate::gui::addons::tabs::tree::{Shape, fold};
 use am_core::locale::tr;
 use am_plugin::{Action, Method, Plugin, Query, Response};
-use listing::{Shape, fold};
 use request::Requests;
 use serde::{Deserialize, Serialize};
 use turns::Turns;

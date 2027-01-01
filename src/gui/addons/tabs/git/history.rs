@@ -4,7 +4,7 @@ use super::manage::COMMIT;
 use super::{Git, SEPARATOR};
 use crate::actions::inspect::{self, Target};
 use crate::actions::worktree::{repository, trace};
-use crate::gui::addons::tabs::changes::listing::{Shape, list};
+use crate::gui::addons::tabs::tree::{Shape, list};
 use crate::gui::addons::tabs::status_tone;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
@@ -87,6 +87,7 @@ fn files(git: &Git, target: &Target, hash: &str) -> Outcome<Vec<TabRow>> {
     let files: Vec<_> = files.into_iter().map(|file| (file.path, file.status)).collect();
     let shape = Shape { tree: git.saved.tree, closed: &git.folders, depth: 1 };
     let file = |path: &str, status: &Status| TabRow {
+        detail: status.letter().to_owned(),
         id: format!("cf:{hash}{SEPARATOR}{path}"),
         tone: status_tone(*status).to_owned(),
         ..TabRow::default()

@@ -1,0 +1,40 @@
+// 檔案與資料夾的名稱，固定一行：名稱在前，所在資料夾用次要色在後；放不下時先省略資料夾的前面，再省略名稱的後面
+
+import { Theme } from "../../theme.slint";
+import { PathText } from "../path.slint";
+
+export component FileName inherits Rectangle {
+    in property <string> name;
+    in property <string> folder;
+    in property <color> tint: Theme.text;
+    in property <int> font-weight: 400;
+
+    private property <length> gap: 6px;
+
+    horizontal-stretch: 1;
+    min-width: 40px;
+    preferred-width: label.preferred-width + (root.folder == "" ? 0px : root.gap + beside.preferred-width);
+    min-height: label.min-height;
+    preferred-height: label.preferred-height;
+
+    label := Text {
+        x: 0px;
+        width: min(self.preferred-width, root.width);
+        height: parent.height;
+        text: root.name;
+        color: root.tint;
+        font-size: Theme.font-body;
+        font-weight: root.font-weight;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    beside := PathText {
+        x: label.width + root.gap;
+        y: (parent.height - self.height) / 2;
+        width: max(0px, root.width - self.x);
+        // 剩不到幾個字就不畫
+        visible: root.folder != "" && self.width >= 24px;
+        text: root.folder;
+        tint: Theme.tertiary;
+    }
+}

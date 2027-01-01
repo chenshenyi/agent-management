@@ -3,6 +3,7 @@ import { MenuEntry } from "../controls/popup/menu.slint";
 import { Icon } from "../controls/button.slint";
 import { AgentLine } from "agent.slint";
 import { ReferDrag } from "../controls/refer/drag.slint";
+import { TreeGuides } from "../controls/tree/guides.slint";
 
 // 拖曳 worktree 換位置。拖著的與目標都記代號，不記第幾列：清單每秒更新，列可能增減
 export global TreeDrag {
@@ -89,39 +90,15 @@ export component TreeRow inherits Rectangle {
         background: Theme.tree-highlight.with-alpha(0.06);
     }
 
-    // 導引線：貫穿的直線，和連到這張卡片的轉角（直線與圓弧分開畫，上下列才接得起來）
-    for column in max(root.entry.depth - 1, 0): Rectangle {
-        x: column * root.step + 14px;
-        width: 1px;
-        visible: Math.mod(Math.floor(root.entry.guides / Math.pow(2, column)), 2) >= 1;
-        background: Theme.guide;
-    }
-    if root.entry.depth > 0: Rectangle {
-        x: (root.entry.depth - 1) * root.step + 14px;
-        y: 0px;
-        width: 1px;
-        height: root.entry.last ? root.title-center - 4px : parent.height;
-        background: Theme.guide;
-    }
-    if root.entry.depth > 0: Path {
-        x: (root.entry.depth - 1) * root.step + 14px;
-        y: root.title-center - 4px;
-        width: 6px;
-        height: 4px;
-        viewbox-width: 6;
-        viewbox-height: 4;
-        commands: "M 0.5 0 Q 0.5 4 4.5 4 L 6 4";
-        stroke: Theme.guide;
-        stroke-width: 1px;
-        fill: transparent;
-    }
-    // 這張卡片自己的子節點：線從它的圖示底下接到第一個子節點
-    if root.entry.branching: Rectangle {
-        x: root.entry.depth * root.step + 14px;
-        y: root.title-center + 8px;
-        width: 1px;
-        height: parent.height - self.y;
-        background: Theme.guide;
+    // 導引線；自己有子節點時，線從它的圖示底下接到第一個子節點
+    TreeGuides {
+        depth: root.entry.depth;
+        guides: root.entry.guides;
+        last: root.entry.last;
+        branching: root.entry.branching;
+        left: 14px;
+        step: root.step;
+        center: root.title-center;
     }
 
     // 卡片的 highlight 左緣跟它自己那一層底色的左緣對齊（depth*step+4），不蓋到上一層的底色，一張卡片底下只有一種底色

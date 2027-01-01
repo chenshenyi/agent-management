@@ -1,6 +1,7 @@
 //! 搜尋分頁畫的東西：欄位與開關、結果的每一列，與結果上面的摘要。
 
 use super::{Search, lock};
+use crate::gui::addons::tabs::tree::{file, folder};
 use am_core::locale::tr;
 use am_explorer::results::{self, Row};
 use am_explorer::search::Match;
@@ -31,30 +32,30 @@ fn match_row(search: &Search, path: &str, depth: usize, found: &Match, replacing
 
 pub(super) fn rows(search: &Search) -> Vec<TabRow> {
     let files = lock(&search.run.files);
-    let folders = if search.options.tree { results::folders(&files) } else { Vec::new() };
     let replacing = !search.options.replacement.is_empty();
-    results::rows(&files, &folders, &search.collapsed)
+    let tree = search.options.tree;
+    results::rows(&files, tree, &search.collapsed)
         .into_iter()
         .map(|row| match row {
-            Row::Folder { path, name, depth, open } => TabRow {
-                refer: format!("folder:{path}"),
-                id: format!("d:{path}"),
-                text: name.to_owned(),
-                depth: u32::try_from(depth).unwrap_or_default(),
-                expanded: Some(open),
-                selected: search.selected == path,
-                strong: true,
-                ..TabRow::default()
-            },
-            Row::File { path, name, depth, open, count } => TabRow {
-                refer: format!("file:{path}"),
-                id: format!("f:{path}"),
-                text: name.to_owned(),
-                detail: count.to_string(),
-                depth: u32::try_from(depth).unwrap_or_default(),
-                expanded: Some(open),
-                selected: search.selected == path,
-                strong: true,
+            Row::Folder { path, name, depth, open } => folder(
+                TabRow {
+                    refer: format!("folder:{path}"),
+                    id: format!("d:{path}"),
+                    depth: u32::try_from(depth).unwrap_or_default(),
+                    selected: search.selected == path,
+                    ..TabRow::default()
+                },
+                name,
+                open,
+            ),
+            Row::File { path, name, depth, open, count } => {
+                let row = TabRow {
+                    refer: format!("file:{path}"),
+                    id: format!("f:{path}"),
+                    detail: count.to_string(),
+                    depth: u32::try_from(depth).unwrap_or_default(),
+                    expanded: Some(open),
+                    selected: search.selected == path,
                 buttons: if replacing {
                     vec![Action {
                         id: "replace-file".to_owned(),
@@ -65,8 +66,11 @@ pub(super) fn rows(search: &Search) -> Vec<TabRow> {
                 } else {
                     Vec::new()
                 },
-                ..TabRow::default()
-            },
+                    ..TabRow::default()
+                };
+                // 檔案列自己有箭頭，不用空出那一格
+                TabRow { leaf: false, ..file(row, path, tree.then_some(name.as_str())) }
+            }
             Row::Match { path, depth, found } => match_row(search, path, depth, found, replacing),
         })
         .collect()

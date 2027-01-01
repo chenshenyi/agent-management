@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use super::listing::{Shape, list};
+use crate::gui::addons::tabs::tree::{Shape, list};
 use crate::actions::conversation::restore;
 use crate::actions::inspect::{self, Target};
 use crate::actions::{Context, snapshot};
@@ -119,6 +119,7 @@ impl Turns {
                     .map(|file| (file.path, file.status))
                     .collect();
                 let file = |path: &str, status: &Status| TabRow {
+                    detail: status.letter().to_owned(),
                     id: format!("{}{SEPARATOR}{path}", commit.hash),
                     tone: status_tone(*status).to_owned(),
                     ..TabRow::default()
@@ -163,7 +164,7 @@ mod tests {
 
     use am_plugin::Query;
 
-    use super::super::listing::Shape;
+    use crate::gui::addons::tabs::tree::Shape;
     use super::Turns;
     use crate::actions::{Context, session, snapshot};
     use crate::model::session::{Mode, Session};
