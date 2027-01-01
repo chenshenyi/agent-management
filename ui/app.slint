@@ -25,7 +25,7 @@ import { DetailPane } from "pages/conversation/session.slint";
 import { Sidebar } from "pages/sidebar.slint";
 import { TreeDrag } from "pages/tree.slint";
 import { InspectorPanel } from "pages/inspector/panel.slint";
-import { ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, Inspector, PastRow, ViewRow } from "pages/inspector/state.slint";
+import { ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, Pane, Inspector, PastRow, ViewRow } from "pages/inspector/state.slint";
 import { ViewerPage } from "pages/viewer/viewer.slint";
 import { CommitTrace } from "pages/viewer/trace.slint";
 import { CommentRow, Comments } from "pages/viewer/comments.slint";
@@ -50,6 +50,7 @@ import { Completion, Insert } from "controls/completion.slint";
 import { Quote } from "controls/quote.slint";
 import { Pick, PickOverlay } from "dialogs/pick.slint";
 import { Resizer } from "controls/resizer.slint";
+import { DropPart, PaneDrag, PaneDragOverlay } from "pages/inspector/stack/drag.slint";
 import { ReferDrag, ReferOverlay } from "controls/refer/drag.slint";
 import { MenuChoice, MenuEntry, Menus, MenuRect, MenuSpot } from "controls/popup/entry.slint";
 import { FilterOption, Filters } from "pages/filters.slint";
@@ -63,7 +64,7 @@ import { Draft } from "pages/viewer/draft.slint";
 import { NoteRow, Thread } from "pages/viewer/thread.slint";
 import { Sheet, SheetCell, SheetColumn, SheetField, SheetRow } from "pages/viewer/table/state.slint";
 
-export { MenuChoice, MenuEntry, Menus, MenuRect, MenuSpot, About, FilePlace, FileApp, FileApps, Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, ContextUsage, BackgroundTasks, TaskRow, Web, WebExtra, Terminal, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Overview, PastList, ListItem, Waiting, TagLine, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, MarkdownBlock, MarkdownColumn, Preview, Editor, Draft, NoteRow, Thread, Sheet, SheetCell, SheetColumn, SheetField, SheetRow, Reply, Conversation, TurnEntry, FilterOption, Filters, Hunks, TitleHint, ReferDrag, CommitTrace }
+export { MenuChoice, MenuEntry, Menus, MenuRect, MenuSpot, About, FilePlace, FileApp, FileApps, Aside, ClaudeButton, ClaudeCode, ClaudeItem, Branching, Goals, Allowed, RuleGroup, ModeOption, ContextRow, ContextUsage, BackgroundTasks, TaskRow, Web, WebExtra, Terminal, CommentRow, Comments, Jump, JumpRow, UnusedRow, Setup, Overview, PastList, ListItem, Waiting, TagLine, TreeDrag, Pick, CardChip, Colors, Theme, Extra, ExtraAction, Features, Quote, Completion, Insert, System, LimitRow, Usage, UsageRow, Chrome, Attach, QuoteTag, Detail, QueuedMessage, QueuePick, Inspector, PastRow, ViewRow, Dialogs, DialogKind, TrustAnswer, Place, RootRow, Row, AgentRow, SettingRow, PartRow, Settings, PageRow, PluginRow, MarketRow, OfferRow, OfferGroup, Scan, ScanFile, ScanRow, ThemeRow, WorktreeLine, LayerCell, LayerColumn, LayerRow, ShortcutRow, ShortcutGroup, PermissionRow, GrantRow, ExternalAction, ExternalField, FilterGroup, ExternalRow, ExternalSegment, TabEntry, Pane, PaneDrag, DropPart, MarkdownBlock, MarkdownColumn, Preview, Editor, Draft, NoteRow, Thread, Sheet, SheetCell, SheetColumn, SheetField, SheetRow, Reply, Conversation, TurnEntry, FilterOption, Filters, Hunks, TitleHint, ReferDrag, CommitTrace }
 
 export component AppWindow inherits Window {
     title: "Agent Management";
@@ -459,6 +460,10 @@ export component AppWindow inherits Window {
         area-y: root.middle-y;
         area-width: root.middle-width;
         area-height: root.middle-height;
+    }
+    PaneDragOverlay {
+        width: parent.width;
+        height: parent.height;
     }
     PickOverlay {
         width: parent.width;

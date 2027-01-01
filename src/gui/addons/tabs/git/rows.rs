@@ -1,4 +1,4 @@
-//! Git 分頁的列：改動三區、分支與收起來的改動。
+//! Git 的列：改動三組、分支與收起來的改動。
 
 use std::iter;
 use std::path::Path;
@@ -8,12 +8,13 @@ use super::manage::{BRANCH, STASH};
 use crate::actions::inspect::Target;
 use crate::gui::addons::tabs::status_tone;
 use am_core::locale::tr;
-use am_core::problem::{Outcome, Problem};
+use am_core::problem::Outcome;
 use am_core::time::ago;
 use am_core::trf;
 use am_explorer::git::staging::{Area, Row};
-use am_git::{Track, branches, stash};
-use am_plugin::{Action, TabRow};
+use am_git::branches::list;
+use am_git::{Track, stash};
+use am_plugin::{Action, Response, TabRow};
 
 fn depth(value: usize) -> u32 {
     u32::try_from(value).unwrap_or_default()
@@ -92,31 +93,13 @@ fn discard(area: Area) -> Vec<Action> {
     if area == Area::Unstaged { vec![Action::new("discard", tr("Discard changes…"))] } else { Vec::new() }
 }
 
-pub(super) fn header(id: &str, text: &str, open: bool) -> TabRow {
-    TabRow { id: format!("h:{id}"), text: text.to_owned(), expanded: Some(open), strong: true, ..TabRow::default() }
-}
-
-/// 中間那一串的分支與收起來的改動：平常收著，收著時不讀
-pub(super) fn refs(git: &Git, target: &Target) -> Result<Vec<TabRow>, String> {
-    let text = |problem: Problem| problem.to_string();
-    let top = target.repository().map_err(text)?;
-    let mut rows = branch_rows(git, top).map_err(text)?;
-    if stash::any(top) {
-        rows.extend(stash_rows(git, top).map_err(text)?);
-    }
-    Ok(rows)
-}
-
-fn branch_rows(git: &Git, top: &Path) -> Outcome<Vec<TabRow>> {
-    let open = git.saved.opened.contains("branches");
-    let add = Action::new("new-branch", tr("New branch…")).icon("plus");
-    let mut rows = vec![TabRow { buttons: vec![add], ..header("branches", tr("Branches"), open) }];
-    if !open {
-        return Ok(rows);
-    }
-    let all = branches::list(top)?;
+/// 分支：目前的那一個標出來，別的 worktree 在用的不能切換
+pub(super) fn branches(git: &Git, target: &Target) -> Outcome<Response> {
+    let top = target.repository()?;
+    let all = list(top)?;
+    let summary = all.len().to_string();
     let current = all.iter().find(|one| one.worktree.as_deref() == Some(top)).map(|one| one.name.clone());
-    rows.extend(all.into_iter().map(|one| {
+    let rows = all.into_iter().map(|one| {
         let elsewhere = one.elsewhere(top);
         let here = current.as_ref() == Some(&one.name);
         let mut menu = Vec::new();
@@ -145,37 +128,44 @@ fn branch_rows(git: &Git, top: &Path) -> Outcome<Vec<TabRow>> {
         TabRow {
             text: one.name,
             detail: about.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · "),
-            depth: 1,
             tone: if here { "accent" } else { "" }.to_owned(),
             selected: git.selected == id,
             menu,
             id,
             ..TabRow::default()
         }
-    }));
-    Ok(rows)
+    });
+    let add = Action::new("new-branch", tr("New branch…")).icon("plus");
+    Ok(Response { rows: rows.collect(), summary, corner: vec![add], ..Response::default() })
 }
 
-fn stash_rows(git: &Git, top: &Path) -> Outcome<Vec<TabRow>> {
-    let open = git.saved.opened.contains("stashes");
-    let mut rows = vec![header("stashes", tr("Stashed changes"), open)];
-    if open {
-        rows.extend(stash::list(top)?.into_iter().map(|one| {
-            let id = format!("{STASH}{}", one.hash);
-            TabRow {
-                text: one.message,
-                detail: ago(one.at),
-                depth: 1,
-                selected: git.selected == id,
-                buttons: vec![Action::new("pop", tr("Put back and remove from the list")).icon("undo")],
-                menu: vec![
-                    Action::new("apply", tr("Put back and keep in the list")),
-                    Action::new("drop", tr("Drop stash…")),
-                ],
-                id,
-                ..TabRow::default()
-            }
-        }));
-    }
-    Ok(rows)
+/// 收起來的改動：點一份看它的內容，列尾放回來
+pub(super) fn stashes(git: &Git, target: &Target) -> Outcome<Response> {
+    let top = target.repository()?;
+    let all = if stash::any(top) { stash::list(top)? } else { Vec::new() };
+    let summary = if all.is_empty() { String::new() } else { all.len().to_string() };
+    let empty = all.is_empty().then(|| tr("No stashed changes").to_owned());
+    let rows = all.into_iter().map(|one| {
+        let id = format!("{STASH}{}", one.hash);
+        TabRow {
+            text: one.message,
+            detail: ago(one.at),
+            selected: git.selected == id,
+            buttons: vec![Action::new("pop", tr("Put back and remove from the list")).icon("undo")],
+            menu: vec![
+                Action::new("apply", tr("Put back and keep in the list")),
+                Action::new("drop", tr("Drop stash…")),
+            ],
+            id,
+            ..TabRow::default()
+        }
+    });
+    let add = Action::new("ask-stash", tr("Stash changes…")).icon("plus");
+    Ok(Response {
+        rows: rows.collect(),
+        lines: empty.into_iter().collect(),
+        summary,
+        corner: vec![add],
+        ..Response::default()
+    })
 }

@@ -329,7 +329,7 @@ pub fn apply(gui: &Gui) {
                 gui.addons.busy.borrow_mut().remove(&(name.clone(), method));
                 answered(gui, name, method, *answer);
             }
-            Done::Tab(asked, answer) => tab::answered(gui, asked, *answer),
+            Done::Tab(asked, answer) => tab::answered(gui, &asked, *answer),
             Done::Changed(outcome) => {
                 gui.addons.working.set(false);
                 gui.addons.asked.borrow_mut().clear();

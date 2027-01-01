@@ -10,7 +10,7 @@ use slint::{Image, Model as _, ModelRc, SharedString};
 use super::super::main::view::{list, sync};
 use super::super::ui::{
     ExternalAction, ExternalColumn, ExternalField, ExternalGraph, ExternalGraphLine, ExternalRow, ExternalSegment,
-    FilterGroup, FilterOption, Inspector, MenuChoice,
+    FilterGroup, FilterOption, MenuChoice, Pane,
 };
 use am_plugin::{GraphHalf, Response};
 
@@ -108,10 +108,18 @@ fn same_card(old: &ExternalRow, new: &ExternalRow) -> bool {
         && old.status == new.status
 }
 
-/// 回答裡的各種清單放上畫面
-pub fn fill(page: &Inspector<'_>, found: &mut Response) {
+/// 換掉一份清單的內容：原地更新，捲動位置與焦點才留著
+fn place<T: Clone + 'static>(shown: &mut ModelRc<T>, rows: Vec<T>, same: impl Fn(&T, &T) -> bool) {
+    let current = shown.clone();
+    sync(&current, rows, same, |new| *shown = new);
+}
+
+/// 一個功能的回答裡的各種清單放上畫面
+pub fn fill(pane: &mut Pane, found: &mut Response) {
+    pane.summary = mem::take(&mut found.summary).into();
+    pane.summary_tone = mem::take(&mut found.summary_tone).into();
     let filters = mem::take(&mut found.filters);
-    page.set_external_empty(found.lines.join("\n").into());
+    pane.empty = found.lines.join("\n").into();
     let groups = filters.chunk_by(|left, right| left.section == right.section).map(|group| {
         let option = |one: &am_plugin::Action| FilterOption {
             key: one.id.as_str().into(),
@@ -122,70 +130,52 @@ pub fn fill(page: &Inspector<'_>, found: &mut Response) {
         FilterGroup { options: list(group.iter().map(option).collect()) }
     });
     let same = |old: &FilterGroup, new: &FilterGroup| same_list(&old.options, &new.options);
-    sync(&page.get_external_filters(), groups.collect(), same, |new| page.set_external_filters(new));
+    place(&mut pane.filters, groups.collect(), same);
     let footer = mem::take(&mut found.footer).into_iter().map(|one| action(one, false));
-    sync(&page.get_external_footer(), footer.collect(), PartialEq::eq, |new| page.set_external_footer(new));
+    place(&mut pane.footer, footer.collect(), PartialEq::eq);
     // 第一個欄位是單行輸入框時，圖示按鈕放在它右邊；文字開關與其他情況排在上面一排
     let beside = found.fields.first().is_some_and(|field| !field.multiline);
     let (inline, toggles): (Vec<_>, Vec<_>) =
         mem::take(&mut found.toggles).into_iter().partition(|one| beside && !one.icon.is_empty());
     let toggles = toggles.into_iter().map(|one| action(one, false));
-    sync(&page.get_external_toggles(), toggles.collect(), PartialEq::eq, |new| page.set_external_toggles(new));
+    place(&mut pane.toggles, toggles.collect(), PartialEq::eq);
     let inline = inline.into_iter().map(|one| action(one, false));
-    sync(&page.get_external_inline(), inline.collect(), PartialEq::eq, |new| page.set_external_inline(new));
+    place(&mut pane.inline, inline.collect(), PartialEq::eq);
     let corner = mem::take(&mut found.corner).into_iter().map(|one| action(one, false));
-    sync(&page.get_external_corner(), corner.collect(), PartialEq::eq, |new| page.set_external_corner(new));
+    place(&mut pane.corner, corner.collect(), PartialEq::eq);
     let more = mem::take(&mut found.more).into_iter().filter(|one| !one.disabled);
     let more = more.map(|one| MenuChoice { id: one.id.into(), title: one.title.into() });
-    sync(&page.get_external_more(), more.collect(), PartialEq::eq, |new| page.set_external_more(new));
+    place(&mut pane.more, more.collect(), PartialEq::eq);
     let menu = mem::take(&mut found.menu).into_iter().map(|one| action(one, false));
-    sync(&page.get_external_menu(), menu.collect(), PartialEq::eq, |new| page.set_external_menu(new));
+    place(&mut pane.menu, menu.collect(), PartialEq::eq);
     let commands = mem::take(&mut found.commands).into_iter().map(|one| action(one, false));
-    sync(&page.get_external_commands(), commands.collect(), PartialEq::eq, |new| page.set_external_commands(new));
-    let every = found.rows.iter().chain(&found.lower).chain(&found.bottom);
-    let shown: BTreeSet<String> = every.flat_map(|one| &one.images).cloned().collect();
-    let three = !found.bottom.is_empty();
-    page.set_external_rows_titles(titles(&found.rows));
-    page.set_external_lower_titles(titles(&found.lower));
-    page.set_external_bottom_titles(titles(&found.bottom));
-    let upper = rows_of(mem::take(&mut found.rows));
-    sync(&page.get_external_rows(), upper, same_row, |new| page.set_external_rows(new));
-    let lower = rows_of(mem::take(&mut found.lower));
-    sync(&page.get_external_lower(), lower, same_row, |new| page.set_external_lower(new));
-    let bottom = rows_of(mem::take(&mut found.bottom));
-    sync(&page.get_external_bottom(), bottom, same_row, |new| page.set_external_bottom(new));
-    PICTURES.with_borrow_mut(|read| read.retain(|thumbnail, _| shown.contains(thumbnail)));
-    if three {
-        // 沒給（0）的照畫面上的，使用者拖過的才不會在下次重讀時跳回去
-        let given = |value: u8, drawn: i32| if value > 0 { value } else { u8::try_from(drawn).unwrap_or_default() };
-        let top = given(found.split, page.get_external_split()).clamp(PANE_LEAST, 100 - 2 * PANE_LEAST);
-        let middle = given(found.lower_split, page.get_external_lower_split());
-        let middle = middle.clamp(PANE_LEAST, 100 - PANE_LEAST - top);
-        page.set_external_split(i32::from(top));
-        page.set_external_lower_split(i32::from(middle));
-    } else if found.split > 0 {
-        page.set_external_split(i32::from(found.split.clamp(20, 80)));
+    place(&mut pane.commands, commands.collect(), PartialEq::eq);
+    let every = found.rows.iter().chain(&found.lower);
+    let images: BTreeSet<String> = every.flat_map(|one| &one.images).cloned().collect();
+    place(&mut pane.rows, rows_of(&pane.id, mem::take(&mut found.rows)), same_row);
+    place(&mut pane.lower, rows_of(&pane.id, mem::take(&mut found.lower)), same_row);
+    PICTURES
+        .with_borrow_mut(|read| read.retain(|(of, thumbnail), _| pane.id != of.as_str() || images.contains(thumbnail)));
+    if found.split > 0 {
+        pane.split = i32::from(found.split.clamp(20, 80));
     }
 }
 
-/// 三串列時每一串最少佔的百分比（跟 `external.slint` 拖線的下限一樣）
-pub const PANE_LEAST: u8 = 15;
-
-/// 整串只有收合著的區段標題時是幾個（畫面只給它標題的高度），不是就是 0
-fn titles(rows: &[am_plugin::TabRow]) -> i32 {
-    let title = |one: &am_plugin::TabRow| one.strong && one.depth == 0 && one.expanded == Some(false) && !one.card;
-    if rows.iter().all(title) { i32::try_from(rows.len()).unwrap_or_default() } else { 0 }
+/// 一個功能離開畫面了：它的圖不留著
+pub fn forget(id: &str) {
+    PICTURES.with_borrow_mut(|read| read.retain(|(of, _), _| of != id));
 }
 
 thread_local! {
-    /// 畫面上這些卡片的圖，定時重讀時不重新解碼
-    static PICTURES: RefCell<BTreeMap<String, Image>> = RefCell::default();
+    /// 畫面上每個功能（代號）的卡片的圖，定時重讀時不重新解碼
+    static PICTURES: RefCell<BTreeMap<(String, String), Image>> = RefCell::default();
 }
 
 /// 卡片上的圖。給的是縮圖；沒有縮圖（做不出來）時畫原圖，都讀不到是空的，下次再讀
-fn picture(thumbnail: &str) -> Image {
+fn picture(of: &str, thumbnail: &str) -> Image {
     PICTURES.with_borrow_mut(|read| {
-        if let Some(found) = read.get(thumbnail) {
+        let key = (of.to_owned(), thumbnail.to_owned());
+        if let Some(found) = read.get(&key) {
             return found.clone();
         }
         let original = || {
@@ -197,14 +187,14 @@ fn picture(thumbnail: &str) -> Image {
             .ok()
             .or_else(|| Image::load_from_path(Path::new(&original()?)).ok());
         if let Some(found) = &found {
-            read.insert(thumbnail.to_owned(), found.clone());
+            read.insert(key, found.clone());
         }
         found.unwrap_or_default()
     })
 }
 
 /// 回答裡的列變成畫面的列
-fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
+fn rows_of(of: &str, rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
     rows.into_iter()
         .map(|one| (one.field.clone().unwrap_or_default(), one))
         .map(|(field, one)| ExternalRow {
@@ -237,7 +227,7 @@ fn rows_of(rows: Vec<am_plugin::TabRow>) -> Vec<ExternalRow> {
             graph: graph_of(one.graph),
             card: one.card,
             pick: one.pick,
-            images: list(one.images.iter().map(|one| picture(one)).collect()),
+            images: list(one.images.iter().map(|one| picture(of, one)).collect()),
             aside: list(one.aside.into_iter().map(|item| action(item, false)).collect()),
             label: one.label.into(),
             meta: one.meta.into(),
@@ -312,14 +302,14 @@ fn merge(
 }
 
 /// 輸入框之外的欄位，與主要按鈕下面的那一組（見 [`merge`]）。上面那組整組換上時回傳 `true`
-pub fn fields(page: &Inspector<'_>, upper: Vec<am_plugin::Field>, below: Vec<am_plugin::Field>, fresh: bool) -> bool {
-    if let Some(new) = merge(&page.get_external_below(), below, fresh) {
-        page.set_external_below(new);
+pub fn fields(pane: &mut Pane, upper: Vec<am_plugin::Field>, below: Vec<am_plugin::Field>, fresh: bool) -> bool {
+    if let Some(new) = merge(&pane.below, below, fresh) {
+        pane.below = new;
     }
-    let replaced = merge(&page.get_external_fields(), upper, fresh);
+    let replaced = merge(&pane.fields, upper, fresh);
     let whole = replaced.is_some();
     if let Some(new) = replaced {
-        page.set_external_fields(new);
+        pane.fields = new;
     }
     whole
 }
@@ -330,26 +320,29 @@ mod tests {
     use std::fs;
 
     use am_plugin::{Response, TabRow};
-    use slint::ComponentHandle as _;
 
-    use super::{PICTURES, fill, picture};
+    use super::{PICTURES, Pane, fill, forget, picture};
     use crate::gui::flow_tests::Stage;
-    use crate::gui::ui::Inspector;
 
     #[test]
     fn a_picture_that_comes_late_is_read_and_one_that_left_is_dropped() {
         let stage = Stage::new();
         let file = stage.folder("cards").join("a.svg");
         let name = file.to_str().unwrap();
-        assert_eq!(picture(name).size().width, 0);
+        assert_eq!(picture("approval", name).size().width, 0);
         fs::write(&file, r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2"/>"#).unwrap();
-        assert_eq!(picture(name).size().width, 4);
-        let page = stage.window.global::<Inspector<'_>>();
+        assert_eq!(picture("approval", name).size().width, 4);
+        let mut pane = Pane { id: "approval".into(), ..Pane::default() };
         let card = || TabRow { card: true, images: vec![name.to_owned()], ..TabRow::default() };
-        // 上半部的圖不會因為下半部沒用到而被丟掉
-        fill(&page, &mut Response { rows: vec![card()], lower: vec![TabRow::default()], ..Response::default() });
-        assert_eq!(PICTURES.with_borrow(BTreeMap::len), 1);
-        fill(&page, &mut Response::default());
-        assert_eq!(PICTURES.with_borrow(BTreeMap::len), 0);
+        let held = || PICTURES.with_borrow(BTreeMap::len);
+        // 上半部的圖不會因為下半部沒用到而被丟掉，也不會因為疊在一起的別的功能沒用到
+        fill(&mut pane, &mut Response { rows: vec![card()], lower: vec![TabRow::default()], ..Response::default() });
+        fill(&mut Pane { id: "todo".into(), ..Pane::default() }, &mut Response::default());
+        assert_eq!(held(), 1);
+        fill(&mut pane, &mut Response::default());
+        assert_eq!(held(), 0);
+        fill(&mut pane, &mut Response { rows: vec![card()], ..Response::default() });
+        forget("approval");
+        assert_eq!(held(), 0);
     }
 }

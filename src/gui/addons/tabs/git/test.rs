@@ -1,14 +1,15 @@
 //! Git 分頁 plugin 的測試。
 
 use std::fs;
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
-use am_plugin::{Method, Plugin, Query, Response, TabRow};
+use am_plugin::{Query, Response, TabRow};
 
-use super::Git;
+use super::{Git, Part};
 use crate::actions::Context;
 use crate::actions::session;
 use crate::actions::worktree::trace;
@@ -24,24 +25,46 @@ pub(super) fn git(directory: &Path, arguments: &[&str]) {
     assert!(status.success(), "{arguments:?}");
 }
 
+/// 改動交的回答，與之後其他幾個功能各列了什麼
+pub(super) struct Whole {
+    changes: Response,
+    pub(super) branches: Vec<TabRow>,
+    pub(super) stashes: Vec<TabRow>,
+    pub(super) history: Response,
+}
+
+impl Deref for Whole {
+    type Target = Response;
+
+    fn deref(&self) -> &Response {
+        &self.changes
+    }
+}
+
+pub(super) fn part(plugin: &mut Git, of: Part, directory: &Path, query: Query) -> Response {
+    plugin.answer(of, &Query { directory: Some(directory.to_path_buf()), ..query }).unwrap()
+}
+
 pub(super) fn ask(
     plugin: &mut Git,
     directory: &Path,
     action: Option<&str>,
     item: Option<&str>,
     input: Option<&str>,
-) -> Response {
+) -> Whole {
     let query = Query {
-        directory: Some(directory.to_path_buf()),
         action: action.map(str::to_owned),
         item: item.map(str::to_owned),
         input: input.map(str::to_owned),
         ..Query::default()
     };
-    plugin.call(Method::Tab, &query).unwrap()
+    let changes = part(plugin, Part::Changes, directory, query);
+    let mut other = |of| part(plugin, of, directory, Query::default());
+    let (branches, stashes) = (other(Part::Branches).rows, other(Part::Stashes).rows);
+    Whole { changes, branches, stashes, history: other(Part::History) }
 }
 
-fn ids(response: &Response) -> Vec<&str> {
+fn ids(response: &Whole) -> Vec<&str> {
     response.rows.iter().map(|row| row.id.as_str()).collect()
 }
 
@@ -61,10 +84,10 @@ fn an_expanded_commit_tells_the_turn_it_was_made_in() {
     let mut plugin = Git::new(context);
 
     let closed = ask(&mut plugin, &directory, None, None, None);
-    assert!(closed.bottom.iter().all(|row| !row.id.starts_with("trace:")));
-    let commit = closed.bottom.iter().find(|row| row.text == "start").unwrap().id.clone();
+    assert!(closed.history.rows.iter().all(|row| !row.id.starts_with("trace:")));
+    let commit = closed.history.rows.iter().find(|row| row.text == "start").unwrap().id.clone();
     let opened = ask(&mut plugin, &directory, None, Some(&commit), None);
-    let line = opened.bottom.iter().find(|row| row.id.starts_with("trace:")).unwrap();
+    let line = opened.history.rows.iter().find(|row| row.id.starts_with("trace:")).unwrap();
     assert_eq!(line.text, "Made during turn 2 of “talk”");
     ask(&mut plugin, &directory, None, Some(&line.id), None);
     assert_eq!(panel.take().unwrap(), [Sent::Chat { session: made.id, turn: 2 }]);
@@ -88,9 +111,7 @@ fn everything_the_old_git_tab_did_still_works() {
     // 分區、狀態色、每個檔案與整區都有暫存按鈕；沒有訊息不能 commit
     let first = ask(&mut plugin, &directory, None, None, None);
     assert_eq!(ids(&first), ["h:unstaged", "f:unstaged:a.txt", "f:unstaged:src/new.rs"]);
-    let middle: Vec<&str> = first.lower.iter().map(|row| row.id.as_str()).collect();
-    assert_eq!((middle.as_slice(), first.bottom[0].id.as_str()), (["h:branches"].as_slice(), "h:history"));
-    assert_eq!((first.split, first.lower_split), (45, 20));
+    assert_eq!((first.summary.as_str(), first.branches.len(), first.stashes.len()), ("2", 1, 0));
     assert_eq!(first.rows[1].tone, "git-modified");
     assert_eq!(first.rows[2].tone, "git-untracked");
     assert_eq!(first.rows[0].buttons[0].id, "stage");
@@ -99,7 +120,7 @@ fn everything_the_old_git_tab_did_still_works() {
 
     // 點檔案：請主程式看它的 diff；點標題：收合
     let diff = ask(&mut plugin, &directory, None, Some("f:unstaged:a.txt"), None);
-    let shown = diff.show.unwrap();
+    let shown = diff.show.clone().unwrap();
     assert_eq!((shown.path.as_str(), shown.diff, shown.staged), ("a.txt", true, false));
     assert!(diff.rows[1].selected);
     // 定時重讀不會把選取清掉
@@ -134,13 +155,13 @@ fn everything_the_old_git_tab_did_still_works() {
 
     // 歷史：新的 commit 在最前面，點它展開動到的檔案並請主程式看整個 commit
     let history = ask(&mut plugin, &directory, None, None, None);
-    let commit = history.bottom.iter().find(|row| row.text == "兩個檔案").unwrap().id.clone();
+    let commit = history.history.rows.iter().find(|row| row.text == "兩個檔案").unwrap().id.clone();
     let opened = ask(&mut plugin, &directory, None, Some(&commit), None);
     assert_eq!(
-        opened.show.map(|one| (one.commit, one.diff)),
+        opened.show.clone().map(|one| (one.commit, one.diff)),
         Some((commit.trim_start_matches("c:").to_owned(), false))
     );
-    assert!(opened.bottom.iter().any(|row| row.id.starts_with("cf:") && row.depth == 1));
+    assert!(opened.history.rows.iter().any(|row| row.id.starts_with("cf:") && row.depth == 1));
 
     // 條件記下來；不認得的動作是警告；不是 repo 只說一句話
     assert!(Git::new(Context::at(root.path())).saved.tree);
@@ -166,10 +187,10 @@ fn pushing_and_pulling_run_in_the_background() {
     };
     commit("one");
     let mut plugin = Git::new(Context::at(root.path()));
-    let buttons = |response: &Response| -> Vec<(String, bool)> {
+    let buttons = |response: &Whole| -> Vec<(String, bool)> {
         response.commands.iter().map(|one| (one.title.clone(), one.disabled)).collect()
     };
-    let idle = |response: &Response| -> Vec<String> {
+    let idle = |response: &Whole| -> Vec<String> {
         response.more.iter().map(|one| one.id.clone()).filter(|id| id == "push" || id == "pull").collect()
     };
     let settle = |tab: &mut Git, action: &str| {
@@ -207,7 +228,7 @@ fn pushing_and_pulling_run_in_the_background() {
     let halted = ask(&mut plugin, &directory, None, None, None);
     assert_eq!(buttons(&halted), [("Commit".to_owned(), true), ("Abort merge…".to_owned(), false)]);
     let asked = ask(&mut plugin, &directory, Some("ask-abort"), None, None);
-    assert_eq!(asked.confirm.map(|one| one.action), Some("abort".to_owned()));
+    assert_eq!(asked.changes.confirm.map(|one| one.action), Some("abort".to_owned()));
     let back = settle(&mut plugin, "abort");
     assert_eq!((back.commands.len(), ids(&back)), (2, vec![""]));
 
@@ -221,7 +242,7 @@ fn pushing_and_pulling_run_in_the_background() {
 }
 
 /// 做完背景的事再回來
-fn finish(plugin: &mut Git, directory: &Path, (action, item, input): (&str, &str, &str)) -> Response {
+fn finish(plugin: &mut Git, directory: &Path, (action, item, input): (&str, &str, &str)) -> Whole {
     let item = Some(item).filter(|one| !one.is_empty());
     let mut found = ask(plugin, directory, Some(action), item, Some(input));
     for _ in 0..400 {
@@ -249,8 +270,8 @@ fn repository(root: &Path) -> PathBuf {
     directory
 }
 
-fn row<'found>(found: &'found Response, text: &str) -> &'found TabRow {
-    found.lower.iter().chain(&found.bottom).chain(&found.rows).find(|one| one.text == text).unwrap()
+fn row<'found>(found: &'found Whole, text: &str) -> &'found TabRow {
+    found.branches.iter().chain(&found.history.rows).chain(&found.rows).find(|one| one.text == text).unwrap()
 }
 
 /// 分支與收起來的改動平常收著；新增、切換、收起來、放回來、刪除
@@ -260,13 +281,9 @@ fn branches_and_stashes_are_managed_from_the_tab() {
     let directory = repository(root.path());
     let mut plugin = Git::new(Context::at(root.path()));
     let first = ask(&mut plugin, &directory, None, None, None);
-    let headers: Vec<_> =
-        first.lower.iter().chain(&first.bottom).take(2).map(|one| (one.id.as_str(), one.expanded)).collect();
-    assert_eq!(headers, [("h:branches", Some(false)), ("h:history", Some(true))]);
-    let opened = ask(&mut plugin, &directory, None, Some("h:branches"), None);
-    assert_eq!((opened.lower[1].text.as_str(), opened.lower[1].tone.as_str()), ("main", "accent"));
+    assert_eq!((first.branches[0].text.as_str(), first.branches[0].tone.as_str()), ("main", "accent"));
 
-    let named = ask(&mut plugin, &directory, Some("new-branch"), None, None).prompt.unwrap();
+    let named = ask(&mut plugin, &directory, Some("new-branch"), None, None).changes.prompt.unwrap();
     assert_eq!(named.action, "create");
     let made = finish(&mut plugin, &directory, (&named.action, &named.item, "work"));
     assert!(made.lines.iter().any(|line| line == "Created work and switched to it"), "{:?}", made.lines);
@@ -274,33 +291,32 @@ fn branches_and_stashes_are_managed_from_the_tab() {
 
     // 收起來：未追蹤的也帶走；放回來之後那一份就不在清單裡
     fs::write(directory.join("new.txt"), "new").unwrap();
-    let asked = ask(&mut plugin, &directory, Some("ask-stash"), None, None).prompt.unwrap();
+    let asked = ask(&mut plugin, &directory, Some("ask-stash"), None, None).changes.prompt.unwrap();
     let stashed = finish(&mut plugin, &directory, (&asked.action, &asked.item, &asked.value));
     assert!(ids(&stashed) == [""] && !directory.join("new.txt").exists());
-    let list = finish(&mut plugin, &directory, ("open:stashes", "", ""));
-    let stash = list.lower.iter().find(|one| one.id.starts_with("s:")).unwrap();
+    let stash = stashed.stashes.iter().find(|one| one.id.starts_with("s:")).unwrap();
     assert!(stash.text.contains("Work in progress"));
     let stash = stash.id.clone();
     assert!(ask(&mut plugin, &directory, None, Some(&stash), None).show.is_some());
     let back = finish(&mut plugin, &directory, ("pop", &stash, ""));
-    assert!(directory.join("new.txt").exists() && back.lower.iter().all(|one| one.id != "h:stashes"));
+    assert!(directory.join("new.txt").exists() && back.stashes.iter().all(|one| one.id.is_empty()));
 
     // 從清單挑、從那一列切換是同一件事；刪除先問，沒合併的有警告
     git(&directory, &["add", "."]);
     git(&directory, &["commit", "-qm", "new"]);
-    let choose = ask(&mut plugin, &directory, Some("switch-to"), None, None).choose.unwrap();
+    let choose = ask(&mut plugin, &directory, Some("switch-to"), None, None).changes.choose.unwrap();
     assert_eq!(choose.options.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["main"]);
     finish(&mut plugin, &directory, (&choose.action, "", "main"));
-    let delete = ask(&mut plugin, &directory, Some("delete-branch"), Some("b:work"), None).confirm.unwrap();
+    let delete = ask(&mut plugin, &directory, Some("delete-branch"), Some("b:work"), None).changes.confirm.unwrap();
     assert!(delete.warning.contains("not been merged"));
-    let merge = ask(&mut plugin, &directory, Some("merge"), Some("b:work"), None).confirm.unwrap();
+    let merge = ask(&mut plugin, &directory, Some("merge"), Some("b:work"), None).changes.confirm.unwrap();
     assert!(merge.text.contains("would not conflict"), "{}", merge.text);
     let merged = finish(&mut plugin, &directory, (&merge.action, &merge.item, ""));
     assert!(merged.lines.iter().any(|line| line == "Merged work into main"), "{:?}", merged.lines);
-    let calm = ask(&mut plugin, &directory, Some("delete-branch"), Some("b:work"), None).confirm.unwrap();
+    let calm = ask(&mut plugin, &directory, Some("delete-branch"), Some("b:work"), None).changes.confirm.unwrap();
     assert_eq!(calm.warning, "");
     let deleted = finish(&mut plugin, &directory, (&calm.action, &calm.item, ""));
-    assert!(deleted.lower.iter().all(|one| one.id != "b:work"));
+    assert!(deleted.branches.iter().all(|one| one.id != "b:work"));
 }
 
 /// 收回、修改最後一個 commit；相反的 commit；捨棄只列還沒暫存的
@@ -311,18 +327,18 @@ fn commits_can_be_taken_back_and_changes_discarded() {
     fs::write(directory.join("a.txt"), "two").unwrap();
     git(&directory, &["commit", "-qam", "second"]);
     let mut plugin = Git::new(Context::at(root.path()));
-    let undo = ask(&mut plugin, &directory, Some("undo"), None, None).confirm.unwrap();
+    let undo = ask(&mut plugin, &directory, Some("undo"), None, None).changes.confirm.unwrap();
     let undone = ask(&mut plugin, &directory, Some(&undo.action), None, None);
     assert!(undone.fields[0].replace && undone.fields[0].value == "second" && undone.reload);
     assert_eq!(ids(&undone), ["h:staged", "f:staged:a.txt"]);
     // 併進前一個 commit，訊息換成框裡的
     ask(&mut plugin, &directory, Some("set:message"), None, Some("both"));
-    let amend = ask(&mut plugin, &directory, Some("amend"), None, None).confirm.unwrap();
+    let amend = ask(&mut plugin, &directory, Some("amend"), None, None).changes.confirm.unwrap();
     assert!(amend.text.contains("the one you typed"));
     let amended = ask(&mut plugin, &directory, Some(&amend.action), None, None);
     assert!(amended.message.is_empty() && amended.fields[0].value.is_empty(), "{}", amended.message);
-    let subjects = |found: &Response| -> Vec<String> {
-        found.bottom.iter().filter(|one| one.id.starts_with("c:")).map(|one| one.text.clone()).collect()
+    let subjects = |found: &Whole| -> Vec<String> {
+        found.history.rows.iter().filter(|one| one.id.starts_with("c:")).map(|one| one.text.clone()).collect()
     };
     assert_eq!(subjects(&amended), ["both"]);
 
@@ -344,7 +360,7 @@ fn commits_can_be_taken_back_and_changes_discarded() {
         one.menu.iter().any(|action| action.id == "discard")
     };
     assert!(offers("h:unstaged") && offers("f:unstaged:a.txt") && !offers("h:staged") && !offers("f:staged:a.txt"));
-    let all = ask(&mut plugin, &directory, Some("discard"), Some("h:unstaged"), None).confirm.unwrap();
+    let all = ask(&mut plugin, &directory, Some("discard"), Some("h:unstaged"), None).changes.confirm.unwrap();
     assert!(all.text.contains("2 files") && all.text.contains("src/c.txt"));
     assert_eq!(fs::read_to_string(directory.join("a.txt")).unwrap(), "later", "nothing happens before confirming");
 }
@@ -356,45 +372,57 @@ fn a_branch_is_renamed_from_its_menu() {
     let directory = repository(root.path());
     git(&directory, &["branch", "spare"]);
     let mut plugin = Git::new(Context::at(root.path()));
-    let opened = ask(&mut plugin, &directory, None, Some("h:branches"), None);
+    let opened = ask(&mut plugin, &directory, None, None, None);
     assert!(row(&opened, "spare").menu.iter().any(|one| one.id == "rename-branch"));
-    let asked = ask(&mut plugin, &directory, Some("rename-branch"), Some("b:spare"), None).prompt.unwrap();
+    let asked = ask(&mut plugin, &directory, Some("rename-branch"), Some("b:spare"), None).changes.prompt.unwrap();
     assert_eq!((asked.title.as_str(), asked.value.as_str()), ("Rename spare", "spare"));
     let refused = finish(&mut plugin, &directory, (&asked.action, &asked.item, "main"));
     assert!(refused.message.contains("already a branch"), "{}", refused.message);
     let renamed = finish(&mut plugin, &directory, (&asked.action, &asked.item, "kept"));
     assert!(renamed.lines.iter().any(|line| line == "Renamed spare to kept"), "{:?}", renamed.lines);
-    assert!(renamed.lower.iter().any(|one| one.text == "kept"));
+    assert!(renamed.branches.iter().any(|one| one.text == "kept"));
     // 側欄靠它知道要重掃
     assert!(Context::at(root.path()).local.workspace_file().is_file());
 }
 
-/// 分成三區之前存的檔案：比例換算過，其他選項照舊
+/// 以前每一區一個標題時存的檔案：列表的看法照舊（收合與比例由 `former` 帶到新的排法）
 #[test]
-fn a_file_saved_with_two_areas_keeps_every_choice() {
+fn a_file_saved_with_areas_keeps_the_view() {
     let root = tempfile::tempdir().unwrap();
     let directory = repository(root.path());
     let state = Context::at(root.path()).local.state();
     fs::create_dir_all(&state).unwrap();
-    let old = r#"{"tree":true,"closed":["history"],"opened":["branches"],"split":55,"all_branches":true}"#;
+    let old = r#"{"tree":true,"closed":["history","unstaged"],"opened":["branches"],"split":55,"all_branches":true}"#;
     fs::write(state.join("git-tab.json"), old).unwrap();
+    fs::write(directory.join("a.txt"), "two").unwrap();
     let mut plugin = Git::new(Context::at(root.path()));
-    let found = ask(&mut plugin, &directory, None, None, None);
-    assert_eq!((found.split, found.lower_split), (44, 20));
+    assert_eq!(ids(&ask(&mut plugin, &directory, None, None, None)), ["h:unstaged"]);
     let saved = &plugin.saved;
-    assert!(saved.tree && saved.all_branches && saved.closed.contains("history") && saved.opened.contains("branches"));
+    assert!(saved.tree && saved.all_branches);
 }
 
-/// 分隔線：拖完記下來，重開還在；命令列只說一區
+/// 在分支那裡開始的推送，進行中與結果寫在分支那裡；改動也看得到做完之後的樣子
 #[test]
-fn the_heights_of_the_areas_are_remembered() {
+fn what_runs_in_the_background_is_told_where_it_was_started() {
     let root = tempfile::tempdir().unwrap();
     let directory = repository(root.path());
+    git(&directory, &["branch", "spare"]);
     let mut plugin = Git::new(Context::at(root.path()));
-    let dragged = ask(&mut plugin, &directory, Some("split:30,40"), None, None);
-    assert_eq!((dragged.split, dragged.lower_split), (30, 40));
-    let reopened = ask(&mut Git::new(Context::at(root.path())), &directory, None, None, None);
-    assert_eq!((reopened.split, reopened.lower_split), (30, 40));
-    let branches = ask(&mut plugin, &directory, Some("lower-split:25"), None, None);
-    assert_eq!((branches.split, branches.lower_split), (30, 25));
+    let query = |action: &str, item: &str| Query {
+        action: Some(action.to_owned()),
+        item: Some(item.to_owned()),
+        ..Query::default()
+    };
+    let mut found = part(&mut plugin, Part::Branches, &directory, query("switch", "b:spare"));
+    for _ in 0..400 {
+        let changes = part(&mut plugin, Part::Changes, &directory, Query::default());
+        assert_eq!((changes.lines.len(), changes.pending), (1, false), "{:?}", changes.lines);
+        if !found.pending {
+            break;
+        }
+        thread::sleep(Duration::from_millis(25));
+        found = part(&mut plugin, Part::Branches, &directory, Query::default());
+    }
+    assert!(found.reload && found.lines.iter().any(|line| line.contains("spare")), "{:?}", found.lines);
+    assert!(part(&mut plugin, Part::Changes, &directory, Query::default()).lines[0].contains("spare"));
 }

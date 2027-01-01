@@ -5,7 +5,7 @@ use i_slint_backend_testing::ElementHandle;
 use slint::ComponentHandle as _;
 use slint::platform::update_timers_and_animations;
 
-use crate::gui::addons::rows;
+use super::give;
 use crate::gui::layout_tests::window;
 use crate::gui::ui::{AppWindow, Inspector};
 
@@ -20,7 +20,7 @@ fn pane(width: f32) -> AppWindow {
 }
 
 fn show(window: &AppWindow, mut response: Response) {
-    rows::fill(&window.global::<Inspector<'_>>(), &mut response);
+    give(window, &mut response);
     update_timers_and_animations();
 }
 

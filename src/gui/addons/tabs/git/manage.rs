@@ -41,9 +41,7 @@ fn start(
     what: &'static str,
     work: impl FnOnce(&Target) -> Outcome<String> + Send + 'static,
 ) {
-    if git.network.busy().is_none() {
-        git.told.start(&target.directory);
-    }
+    git.claim(target);
     let target = target.clone();
     git.network.start(what, move || work(&target));
 }

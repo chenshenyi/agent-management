@@ -1,6 +1,7 @@
 //! 從命令列操作開著的視窗：命令寫成檔案放在 state，視窗讀到就執行並刪掉。
 
 mod git;
+pub mod groups;
 mod layout;
 mod parts;
 mod targets;
@@ -19,6 +20,7 @@ use am_core::file;
 use am_core::locale::tr;
 use am_core::lock::{self, Held};
 use am_core::problem::{Outcome, Problem};
+pub use groups::{PaneSpot, TabSpot};
 pub use targets::{JumpTo, Tab};
 
 const QUEUE: &str = "panel";
@@ -48,16 +50,14 @@ pub enum TabRow {
     Front { name: String, front: bool },
     /// 換位置
     Move { name: String, spot: TabSpot },
-    /// 恢復預設的順序
+    /// 一個功能疊進別的分頁，或自己一個分頁；`whole` 是它那個分頁整個一起
+    Stack { name: String, spot: PaneSpot, whole: bool },
+    /// 疊在一起的一個功能展開，或只露出標題
+    Open { name: String, open: bool },
+    /// 一個展開的功能在它那個分頁佔多少高度（百分比）
+    Share { name: String, percent: u8 },
+    /// 恢復預設的排法
     Reset,
-}
-
-/// 分頁移到哪一個的旁邊
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TabSpot {
-    Before(String),
-    After(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -175,12 +175,6 @@ pub enum Command {
         section: GitSection,
         open: bool,
     },
-    /// Git 分頁一區佔的百分比
-    Split {
-        percent: u8,
-        #[serde(default)]
-        section: SplitSection,
-    },
     /// 側欄寬度（邏輯像素）
     Width {
         side: Side,
@@ -294,7 +288,7 @@ impl Command {
             Self::Chat { .. } => "commit-trace",
             Self::Compose { .. } => "quote",
             Self::SearchView { .. } => "search",
-            Self::ChangesView { .. } | Self::History { .. } | Self::Section { .. } | Self::Split { .. } => "git",
+            Self::ChangesView { .. } | Self::History { .. } | Self::Section { .. } => "git",
             Self::Comments(_) => "comments",
             Self::Web(Web::Import { .. }) => "safari-cookies",
             Self::Web(_) => "webview",
@@ -351,7 +345,7 @@ pub enum Terminal {
     Close { id: Option<String> },
 }
 
-pub use git::{GitSection, HistoryScope, SplitSection};
+pub use git::{GitSection, HistoryScope};
 pub use layout::{Display, LEFT_WIDTH, Layout, RIGHT_WIDTH};
 pub use parts::{DisplayItem, EditAction, ListStyle, RowView, TableView};
 
@@ -442,8 +436,12 @@ mod tests {
         let panel = Panel::new(root.path());
         fs::write(root.path().join(LAYOUT), r#"{"right_width":400,"tabs":{"heavy":true}}"#).unwrap();
         let old = panel.layout();
-        assert_eq!((old.right_width, old.tabs.len(), old.tab_order.len()), (400, 1, 0));
-        let moved = Layout { tab_order: vec!["git".to_owned(), "files".to_owned()], ..old };
+        assert_eq!((old.right_width, old.tabs.len(), old.groups.len()), (400, 1, 0));
+        // 之後只記每個分頁的先後：一個分頁一個功能
+        fs::write(root.path().join(LAYOUT), r#"{"tab_order":["git","files"]}"#).unwrap();
+        assert_eq!(panel.layout().groups, [["git"], ["files"]]);
+        let (git, files) = (vec!["git".to_owned(), "history".to_owned()], vec!["files".to_owned()]);
+        let moved = Layout { groups: vec![git, files], ..old };
         panel.save_layout(&moved).unwrap();
         assert_eq!(panel.layout(), moved);
     }

@@ -42,7 +42,7 @@ fn ask_status(gui: &Gui, window: &AppWindow, path: &Path) {
     let options = known.iter().map(|one| choice(one, one)).chain([none]).collect();
     let item = path.display().to_string();
     let choose = Choose { title: tr("Status").to_owned(), folders: None, action: STATUS.to_owned(), item, options };
-    dialogs::ask_choice(gui, window, choose);
+    dialogs::ask_choice(gui, window, "", choose);
 }
 
 /// 挑好了狀態；空的是清掉

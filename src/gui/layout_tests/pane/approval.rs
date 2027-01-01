@@ -6,8 +6,8 @@ use am_plugin::{Method, Plugin as _, Query};
 use i_slint_backend_testing::ElementHandle;
 use slint::{ComponentHandle as _, LogicalSize};
 
+use super::give;
 use crate::actions::{Context, approval};
-use crate::gui::addons::rows;
 use crate::gui::addons::tabs::approval::Approvals;
 use crate::gui::layout_tests::{HIT, window};
 use crate::gui::ui::Inspector;
@@ -82,21 +82,22 @@ fn approval_cards_and_filters_fit_the_narrowest_pane() {
             Query { directory: Some(root.path().to_path_buf()), action: action.map(str::to_owned), ..Query::default() };
         plugin.call(Method::Tab, &query).unwrap()
     };
+    give(&window, &mut am_plugin::Response::default());
     let pane = ElementHandle::find_by_element_type_name(&window, "ExternalPane").next().unwrap();
     let edge = pane.absolute_position().x + pane.size().width;
     // 清單只畫看得到的，一次看一種
     for (service, count) in [("acceptance", 6), ("question", 1)] {
-        rows::fill(&inspector, &mut ask(Some(&format!("service:{service}"))));
+        give(&window, &mut ask(Some(&format!("service:{service}"))));
         let cards: Vec<_> = ElementHandle::find_by_element_type_name(&window, "EntryCard").collect();
         assert_eq!(cards.len(), count, "{service}");
         cards_fit(&cards, edge);
         ask(Some(&format!("service:{service}")));
     }
     for service in ["question", "github", "gitlab", "jira", "proposal", "acceptance"] {
-        rows::fill(&inspector, &mut ask(Some(&format!("service:{service}"))));
+        give(&window, &mut ask(Some(&format!("service:{service}"))));
     }
     for group in ["github/pr", "github/issue", "gitlab/mr", "gitlab/issue"] {
-        rows::fill(&inspector, &mut ask(Some(&format!("group:{group}"))));
+        give(&window, &mut ask(Some(&format!("group:{group}"))));
     }
     for tag in ElementHandle::find_by_element_type_name(&window, "ToggleChip") {
         let end = tag.absolute_position().x + tag.size().width;

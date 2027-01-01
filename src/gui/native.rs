@@ -8,6 +8,7 @@ use slint::winit_030::winit::event::WindowEvent;
 use slint::winit_030::winit::keyboard::{Key, ModifiersState, NamedKey};
 use slint::winit_030::{EventResult, WinitWindowAccessor as _};
 
+use super::addons::tab::order;
 use super::main::handover;
 use super::ui::AppWindow;
 use super::{Gui, dialogs, drop, refer, web};
@@ -41,7 +42,10 @@ pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
         if let WindowEvent::KeyboardInput { event: key, .. } = event
             && key.state.is_pressed()
             && key.logical_key == Key::Named(NamedKey::Escape)
-            && gui.upgrade().and_then(|gui| gui.window.upgrade()).is_some_and(|shown| refer::escape(&shown))
+            && gui
+                .upgrade()
+                .and_then(|gui| gui.window.upgrade())
+                .is_some_and(|shown| refer::escape(&shown) || order::let_go(&shown))
         {
             return EventResult::PreventDefault;
         }

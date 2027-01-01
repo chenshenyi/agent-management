@@ -1,5 +1,5 @@
 import { Inspector } from "state.slint";
-import { ExternalPane } from "external.slint";
+import { PaneStack } from "stack/stack.slint";
 import { Theme } from "../../theme.slint";
 import { Caption } from "../../controls/field.slint";
 
@@ -14,13 +14,6 @@ export component InspectorPanel inherits Rectangle {
         if Inspector.root == "": Caption {
             text: @tr("Select a folder, repo, worktree or session on the left.");
         }
-        // 分頁疊在一起，切換時輸入的東西還在
-        Rectangle {
-            vertical-stretch: 1;
-            if Inspector.external-tab != "" && Inspector.root != "": ExternalPane {
-                width: parent.width;
-                height: parent.height;
-            }
-        }
+        if Inspector.root != "": PaneStack { vertical-stretch: 1; }
     }
 }

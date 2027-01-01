@@ -10,6 +10,8 @@ import { Icons } from "field.slint";
 import { ReferDrag } from "../../controls/refer/drag.slint";
 
 component Line inherits Rectangle {
+    // 哪一個功能的
+    in property <string> owner;
     in property <ExternalRow> entry;
     in property <int> index;
     // 要開右鍵選單或「⋯」：哪一列、它的項目、貼著哪裡
@@ -23,11 +25,11 @@ component Line inherits Rectangle {
     private property <bool> title: root.entry.strong && root.entry.expanded >= 0;
     height: max(root.entry.check >= 0 ? 32px : 26px, layout.preferred-height + 8px);
     border-radius: Theme.radius-small;
-    background: Inspector.drop-index == root.index && Inspector.drop-index >= 0 ? Theme.drop-target
+    background: Inspector.drop-index == root.index && Inspector.drop-owner == root.owner ? Theme.drop-target
         : root.entry.selected ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
     accessible-role: button;
     accessible-label: root.entry.text;
-    accessible-action-default => { Inspector.external-pick(root.entry.id); }
+    accessible-action-default => { Inspector.external-pick(root.owner, root.entry.id); }
     touch := TouchArea {
         // 拖到分頁外面是拖進對話，不能同時搬檔案
         property <bool> inside: self.mouse-x >= 0px && self.mouse-x < self.width;
@@ -42,7 +44,7 @@ component Line inherits Rectangle {
             }
             if (event.kind == PointerEventKind.up && root.dragged && root.entry.drag) {
                 if (self.inside) {
-                    Inspector.external-drop(root.entry.id, root.index + Math.floor(self.mouse-y / root.height));
+                    Inspector.external-drop(root.owner, root.entry.id, root.index + Math.floor(self.mouse-y / root.height));
                 }
                 Inspector.drop-index = -1;
             }
@@ -53,12 +55,13 @@ component Line inherits Rectangle {
                 self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
             if (root.entry.drag && self.pressed && (Math.abs(self.mouse-x - self.pressed-x) > 6px || Math.abs(self.mouse-y - self.pressed-y) > 6px)) {
                 root.dragged = true;
+                Inspector.drop-owner = root.owner;
                 Inspector.drop-index = self.inside ? root.index + Math.floor(self.mouse-y / root.height) : -1;
             }
         }
         clicked => {
             if (!root.dragged && !ReferDrag.dragged) {
-                Inspector.external-pick(root.entry.id);
+                Inspector.external-pick(root.owner, root.entry.id);
             }
         }
     }
@@ -81,10 +84,10 @@ component Line inherits Rectangle {
             accessible-checkable: true;
             accessible-checked: self.checked;
             accessible-label: root.entry.text;
-            accessible-action-default => { Inspector.external-act(root.entry.id, "toggle"); }
+            accessible-action-default => { Inspector.external-act(root.owner, root.entry.id, "toggle"); }
             TouchArea {
                 mouse-cursor: pointer;
-                clicked => { Inspector.external-act(root.entry.id, "toggle"); }
+                clicked => { Inspector.external-act(root.owner, root.entry.id, "toggle"); }
             }
         }
         if root.entry.spin && root.entry.icon != "": Spinner {
@@ -160,7 +163,7 @@ component Line inherits Rectangle {
                         y: (parent.height - self.height) / 2;
                         text: button.title;
                         checked: button.checked;
-                        toggled => { Inspector.external-act(root.entry.id, button.id); }
+                        toggled => { Inspector.external-act(root.owner, root.entry.id, button.id); }
                     }
                     if !button.switch: IconButton {
                         // 代號是空的 `more` 是「⋯」：開這一列的右鍵選單
@@ -174,7 +177,7 @@ component Line inherits Rectangle {
                                 root.context(root.entry.id, root.entry.menu,
                                     { x: self.absolute-position.x, y: self.absolute-position.y, width: self.width, height: self.height });
                             } else {
-                                Inspector.external-act(root.entry.id, button.id);
+                                Inspector.external-act(root.owner, root.entry.id, button.id);
                             }
                         }
                     }
@@ -186,6 +189,8 @@ component Line inherits Rectangle {
 
 // 分組標題上面多留一點，看得出下面那幾列是它的
 export component Entry inherits VerticalLayout {
+    // 哪一個功能的
+    in property <string> owner;
     in property <ExternalRow> entry;
     in property <int> index;
     in property <bool> first;
@@ -193,6 +198,7 @@ export component Entry inherits VerticalLayout {
     callback context(string, [ExternalAction], MenuRect);
     padding-top: !root.first && root.entry.strong && root.entry.depth == 0 ? 8px : 0px;
     Line {
+        owner: root.owner;
         entry: root.entry;
         index: root.index;
         context(id, actions, anchor) => { root.context(id, actions, anchor); }

@@ -1,0 +1,120 @@
+// 疊在一起的功能的標題列：點了展開或收合，拖了換位置，右鍵是它的選單。收合時也看得到一句摘要
+
+import { Inspector, Pane } from "../state.slint";
+import { Theme } from "../../../theme.slint";
+import { Icon, IconButton, MoreButton, ToggleChip } from "../../../controls/button.slint";
+import { PopupMenu } from "../../../controls/popup/menu.slint";
+import { Icons } from "../field.slint";
+import { PaneDrag } from "drag.slint";
+
+export component PaneTitle inherits Rectangle {
+    in property <Pane> pane;
+    property <int> waiting: root.pane.id == "approval" ? Inspector.approvals : 0;
+    property <bool> shifted;
+    function toggle() {
+        Inspector.pane-fold(root.pane.id, !root.pane.open);
+    }
+    height: 28px;
+    border-radius: Theme.radius-small;
+    background: touch.has-hover && PaneDrag.id == "" ? Theme.hover : transparent;
+    opacity: PaneDrag.id == root.pane.id && !PaneDrag.whole ? 0.5 : 1;
+    menu := PopupMenu {
+        entries: Inspector.pane-menu(root.pane.id, Inspector.arranged);
+        chosen(id) => { Inspector.arrange(root.pane.id, id, false); }
+    }
+    touch := TouchArea {
+        mouse-cursor: root.shifted && self.pressed ? MouseCursor.grabbing : MouseCursor.pointer;
+        accessible-role: button;
+        accessible-label: root.pane.title;
+        accessible-description: root.pane.summary;
+        accessible-expandable: true;
+        accessible-expanded: root.pane.open;
+        accessible-action-default => { root.toggle(); }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                menu.open-at(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            } else if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                root.shifted = false;
+                PaneDrag.press();
+            } else if (event.kind == PointerEventKind.up && root.shifted) {
+                PaneDrag.release();
+            } else if (event.kind == PointerEventKind.cancel && root.shifted) {
+                PaneDrag.cancel();
+            }
+        }
+        moved => {
+            root.shifted = root.shifted || Math.abs(self.mouse-x - self.pressed-x) > 6px || Math.abs(self.mouse-y - self.pressed-y) > 6px;
+            if (root.shifted && self.pressed) {
+                PaneDrag.moved(root.pane.id, false, root.pane.title,
+                    self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+        // 放開時先有 clicked 才有 up
+        clicked => {
+            if (!root.shifted) {
+                root.toggle();
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 2px;
+        // 右邊跟列上的按鈕對齊：列讓開捲軸 12px，清單本身再內縮 2px
+        padding-right: 14px;
+        spacing: 4px;
+        Icon {
+            icon: root.pane.open ? @image-url("../../../icons/chevron-down.svg") : @image-url("../../../icons/chevron-right.svg");
+            tint: Theme.icon;
+            size: 11px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.pane.title;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+        if root.waiting > 0: Text {
+            text: root.waiting;
+            color: Theme.badge;
+            font-size: Theme.font-small;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            text: root.pane.summary;
+            color: root.pane.summary-tone == "" ? Theme.tertiary : Theme.tone(root.pane.summary-tone);
+            font-size: Theme.font-small;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+        for toggle in root.pane.open ? root.pane.corner : []: HorizontalLayout {
+            if toggle.switch: ToggleChip {
+                y: (parent.height - self.height) / 2;
+                text: toggle.title;
+                checked: toggle.checked;
+                toggled => { Inspector.external-act(root.pane.id, "", toggle.id); }
+            }
+            if !toggle.switch: IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: Icons.of(toggle.icon);
+                label: toggle.title;
+                checked: toggle.checked;
+                enabled: !toggle.disabled;
+                clicked => { Inspector.external-act(root.pane.id, "", toggle.id); }
+            }
+        }
+        if root.pane.open && root.pane.more.length > 0: MoreButton {
+            about: root.pane.title;
+            choices: root.pane.more;
+            y: (parent.height - self.height) / 2;
+            chosen(id) => { Inspector.external-act(root.pane.id, "", id); }
+        }
+    }
+}

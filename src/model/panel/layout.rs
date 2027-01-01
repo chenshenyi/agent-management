@@ -1,8 +1,11 @@
-//! 視窗版面：側欄寬度、開著的分頁、哪些分頁露在外面與它們的先後。存在 `state` 的 `window.json`。
+//! 視窗版面：側欄寬度、開著的分頁、右側欄的功能怎麼疊成分頁、哪些分頁露在外面。存在 `state` 的 `window.json`。
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::mem;
 
 use serde::{Deserialize, Serialize};
+
+use super::groups::Groups;
 
 /// 側欄卡片顯示哪些資訊。MR 要呼叫 `gh` 連網，所以預設關
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,11 +31,18 @@ pub struct Layout {
     pub right_open: bool,
     pub left_width: u16,
     pub right_width: u16,
-    /// 開著的外部分頁（plugin 名稱）；`None` 是內建分頁
+    /// 開著的分頁：使用者選的功能；`None` 是還沒選過
     pub external_tab: Option<String>,
-    /// 右側欄的分頁要不要露在外面（`false` 是收進「⋯」）；只記使用者改過的
+    /// 右側欄的分頁（第一個功能的名稱）要不要露在外面（`false` 是收進「⋯」）；只記使用者改過的
     pub tabs: BTreeMap<String, bool>,
-    /// 右側欄分頁的順序，包括當時看不到的；空的照預設
+    /// 右側欄的每個分頁由上到下是哪些功能，包括停用的；空的照預設
+    pub groups: Groups,
+    /// 疊在一起的功能展開著沒有；只記使用者改過的
+    pub open: BTreeMap<String, bool>,
+    /// 疊在一起的功能各佔多少高度，只看彼此的比例；只記使用者拖過的
+    pub weights: BTreeMap<String, u16>,
+    /// 以前一個功能一個分頁時的順序：只讀，讀到就換成 `groups`
+    #[serde(skip_serializing)]
     pub tab_order: Vec<String>,
     pub display: Display,
     /// 中間欄長行自動折行
@@ -62,6 +72,10 @@ impl Layout {
         }
         let mut seen = BTreeSet::new();
         self.tab_order.retain(|one| !FORMER.contains(&one.as_str()) && seen.insert(one.clone()));
+        let order = mem::take(&mut self.tab_order);
+        if self.groups.is_empty() {
+            self.groups = order.into_iter().map(|one| vec![one]).collect();
+        }
         self
     }
 }
@@ -79,6 +93,9 @@ impl Default for Layout {
             right_width: 360,
             external_tab: None,
             tabs: BTreeMap::new(),
+            groups: Groups::new(),
+            open: BTreeMap::new(),
+            weights: BTreeMap::new(),
             tab_order: Vec::new(),
             display: Display::default(),
             wrap_lines: true,
@@ -104,7 +121,9 @@ mod tests {
             .current()
         };
         let found = saved(&["github"]);
-        assert_eq!((found.external_tab.as_deref(), found.tab_order), (Some("mr"), names("todo mr files git")));
+        let alone = |list: &str| names(list).into_iter().map(|one| vec![one]).collect::<Vec<_>>();
+        assert_eq!((found.external_tab.as_deref(), found.groups), (Some("mr"), alone("todo mr files git")));
+        assert_eq!(found.tab_order, Vec::<String>::new());
         assert!(found.tabs.is_empty());
         assert_eq!(saved(&["github", "gitlab"]).tabs.get("mr"), Some(&false));
         assert_eq!(Layout::default().current(), Layout::default());

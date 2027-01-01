@@ -163,7 +163,6 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Single { on } => inspector::set_single(gui, on),
             Command::Display { item, show } => inspector::set_display(gui, item, show),
             Command::History { scope } => inspector::set_history_scope(gui, scope),
-            Command::Split { percent, section } => inspector::set_split(gui, section, percent),
             Command::Section { section, open } => inspector::set_section(gui, section, open),
             Command::Blame { on } => inspector::set_blame(gui, on),
             Command::FileHistory { file, .. } if file.is_empty() => {

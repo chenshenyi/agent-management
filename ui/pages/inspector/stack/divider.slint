@@ -1,0 +1,34 @@
+// 上下兩塊中間可以拖的線
+
+import { Theme } from "../../../theme.slint";
+
+export component Divider inherits Rectangle {
+    in property <bool> enabled;
+    // 指標在視窗裡的高度：線會跟著移動，不能用線自己的座標
+    callback pressed(length);
+    callback moved(length);
+    // 放開，或系統收走這次拖曳
+    callback released();
+    height: 6px;
+    Rectangle {
+        y: 2px;
+        height: drag.has-hover || drag.pressed ? 2px : 1px;
+        background: drag.has-hover || drag.pressed ? Theme.accent : Theme.separator;
+    }
+    drag := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.row-resize : MouseCursor.default;
+        moved => {
+            if (self.pressed) {
+                root.moved(self.absolute-position.y + self.mouse-y);
+            }
+        }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                root.pressed(self.absolute-position.y + self.mouse-y);
+            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                root.released();
+            }
+        }
+    }
+}

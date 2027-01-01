@@ -6,6 +6,7 @@ use super::run::run;
 use super::status::{Dialog, Facts, Session, facts, status};
 use super::{Action, Row, describe};
 use crate::actions::plugins::set_enabled;
+use crate::gui::addons::tab::panes;
 use crate::gui::flow_tests::Stage;
 use crate::gui::inspector;
 use crate::gui::ui::Inspector;
@@ -155,7 +156,7 @@ fn choosing_an_item_does_what_the_button_does() {
     assert_eq!(stage.window.get_page(), 4);
     act(Command::Waiting);
     run(&stage.gui, &Action::Tab("search".into()));
-    assert_eq!(inspector.get_external_tab(), "search");
+    assert_eq!(panes::ids(&inspector), ["search"]);
     // 中間開著別的頁面：先收掉它
     for command in [Command::Settings, Command::Extensions, Command::Shortcuts, Command::Waiting, Command::Usage] {
         act(command);

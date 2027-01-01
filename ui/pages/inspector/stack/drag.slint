@@ -1,0 +1,100 @@
+// 拖著分頁或分頁裡的一個功能換位置：狀態與指標旁的名稱。放開會落在哪裡由 `src/gui/addons/tab/order.rs` 決定
+
+import { Theme } from "../../../theme.slint";
+
+// 指著一個分頁或功能的哪一部分，也是落點標在哪一邊
+export enum DropPart { none, before, into, after, above, below }
+
+export global PaneDrag {
+    // 拖著哪個功能（空的是沒有在拖），是不是它那個分頁整個
+    in-out property <string> id;
+    in-out property <bool> whole;
+    in-out property <string> label;
+    // 指標的視窗座標
+    in-out property <length> x;
+    in-out property <length> y;
+    // 指標現在在哪一個上面（`tab:` 或 `pane:` 加代號）
+    in-out property <string> pointed;
+    // 放開會落在哪裡；`none` 是不會動
+    in-out property <string> over;
+    in-out property <DropPart> part;
+    // 取消了：這次按下不再開始拖
+    private property <bool> cancelled;
+
+    callback point(string, DropPart);
+    callback dropped();
+
+    public function press() {
+        self.cancelled = false;
+        self.stop();
+    }
+    public function stop() {
+        self.id = "";
+        self.pointed = "";
+        self.over = "";
+        self.part = DropPart.none;
+    }
+    public function cancel() {
+        self.cancelled = true;
+        self.stop();
+    }
+    public function moved(id: string, whole: bool, label: string, x: length, y: length) {
+        if (self.cancelled) {
+            return;
+        }
+        self.x = x;
+        self.y = y;
+        self.whole = whole;
+        self.label = label;
+        self.id = id;
+    }
+    public function release() {
+        if (self.id != "") {
+            self.dropped();
+        }
+        self.stop();
+    }
+    // 指到 `key`（`part` 是哪一部分），或離開它：後到的離開不會清掉別人的
+    public function enter(key: string, part: DropPart) {
+        if (part != DropPart.none) {
+            self.pointed = key;
+            self.point(key, part);
+        } else if (self.pointed == key) {
+            self.pointed = "";
+            self.over = "";
+            self.part = DropPart.none;
+        }
+    }
+}
+
+// 蓋在整個視窗上，只在拖的時候畫
+export component PaneDragOverlay inherits Rectangle {
+    // 按著的那一個不在了、收不到放開時：之後的移動與按下會落到這裡，收掉拖曳
+    if PaneDrag.id != "": TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down || event.kind == PointerEventKind.move) {
+                PaneDrag.cancel();
+            }
+        }
+    }
+    if PaneDrag.id != "": Rectangle {
+        x: min(PaneDrag.x + 12px, root.width - self.width);
+        y: min(PaneDrag.y + 12px, root.height - self.height);
+        width: min(named.preferred-width + 20px, 260px);
+        height: 24px;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.accent;
+        background: Theme.window;
+        named := Text {
+            x: 10px;
+            width: parent.width - 20px;
+            height: parent.height;
+            text: PaneDrag.label;
+            color: Theme.text;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}

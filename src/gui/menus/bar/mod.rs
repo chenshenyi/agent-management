@@ -47,7 +47,7 @@ fn describe(gui: &Gui) -> Vec<Column> {
                         rows.push(Row::Item { action: Action::Command(command), title, key: command.key() });
                     }
                 }
-                Entry::Tabs => rows.extend(addons::tab::every(gui).into_iter().map(|(name, title, _)| Row::Item {
+                Entry::Tabs => rows.extend(addons::tab::every(gui).into_iter().map(|(name, title)| Row::Item {
                     action: Action::Tab(name),
                     title,
                     key: None,

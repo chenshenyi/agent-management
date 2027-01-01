@@ -8,11 +8,12 @@ use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
 use slint::platform::{WindowEvent, update_timers_and_animations};
 use slint::{ComponentHandle as _, LogicalPosition, LogicalSize, Model as _, ModelRc, VecModel};
 
-use crate::gui::addons::tab::order::bind_moving;
+use super::change;
+use crate::gui::addons::tab::order::{bind_moving, spelled};
 use crate::gui::layout_tests::find::{center, click, hold, named, release};
 use crate::gui::layout_tests::{HIT, window};
-use crate::gui::ui::{AppWindow, ExternalAction, Inspector, TabEntry};
-use crate::model::panel::TabSpot;
+use crate::gui::ui::{AppWindow, ExternalAction, Inspector, PaneDrag, TabEntry};
+use crate::model::panel::TabRow;
 
 pub(in crate::gui::layout_tests) const FRONT: [(&str, &str); 7] = [
     ("files", "Files"),
@@ -40,7 +41,12 @@ pub(in crate::gui::layout_tests) fn fill(
 ) {
     let entries = |tabs: &[(&str, &str)], shown: bool| {
         tabs.iter()
-            .map(|(id, name)| TabEntry { id: (*id).into(), title: (*name).into(), front: shown })
+            .map(|(id, name)| TabEntry {
+                id: (*id).into(),
+                title: (*name).into(),
+                front: shown,
+                approvals: *id == "approval",
+            })
             .collect::<Vec<_>>()
     };
     let model = |all: Vec<TabEntry>| ModelRc::new(VecModel::from(all));
@@ -156,12 +162,11 @@ fn recorded(window: &AppWindow) -> Rc<RefCell<Vec<String>>> {
     let opened = Rc::clone(&done);
     window.global::<Inspector<'_>>().on_external_select(move |id| opened.borrow_mut().push(id.to_string()));
     let moved = Rc::clone(&done);
-    bind_moving(window, move |name, spot| {
-        let place = match spot {
-            TabSpot::Before(other) => format!("{name} < {other}"),
-            TabSpot::After(other) => format!("{name} > {other}"),
-        };
-        moved.borrow_mut().push(place);
+    bind_moving(window, move |change| {
+        // 放進這一排的都會再說一次露在外面
+        if !matches!(change, TabRow::Front { .. }) {
+            moved.borrow_mut().push(spelled(&change));
+        }
     });
     done
 }
@@ -173,8 +178,10 @@ fn on_tab(window: &AppWindow, label: &str, part: f32) -> LogicalPosition {
     LogicalPosition::new(size.width.mul_add(part, at.x), at.y + size.height / 2.0)
 }
 
+/// 落點的標記在哪裡：兩個分頁之間的線，或疊進去的框
 fn marks(window: &AppWindow) -> Vec<f32> {
-    let found = ElementHandle::find_by_element_id(window, "RowTab::mark");
+    let line = ElementHandle::find_by_element_id(window, "RowTab::mark");
+    let found = line.chain(ElementHandle::find_by_element_id(window, "RowTab::joined"));
     found.map(|one| one.absolute_position().x + one.size().width / 2.0).collect()
 }
 
@@ -197,9 +204,12 @@ fn dragging_a_tab_moves_it_and_a_shaky_click_only_opens_it() {
             ("To-do", "Search", 0.2, "todo < search"),
             ("To-do", "Files", 0.8, "todo < search"),
             ("To-do", "Files", 0.2, "todo < files"),
-            // 暫時露出來的不能移，也不會排到它後面
+            // 中間三分之一是疊進那個分頁
+            ("Files", "To-do", 0.5, "files whole + todo"),
+            // 固定的不會排到暫時露出來的後面；暫時露出來的拖進來就固定
             ("Files", "Memory", 0.8, "files > devices"),
-            ("Memory", "Files", 0.2, ""),
+            ("Memory", "Files", 0.2, "memory < files"),
+            ("Memory", "Memory", 0.8, ""),
             ("Devices", "Files", 0.2, "devices < files"),
             // 放回原來的位置
             ("Git", "Search", 0.8, ""),
@@ -220,7 +230,7 @@ fn dragging_a_tab_moves_it_and_a_shaky_click_only_opens_it() {
         let near = LogicalPosition::new(start.x + 4.0, start.y);
         hold(&window, start, near);
         update_timers_and_animations();
-        assert_eq!((inspector.get_tab_dragged().as_str(), marks(&window).len()), ("", 0));
+        assert_eq!((window.global::<PaneDrag<'_>>().get_id().as_str(), marks(&window).len()), ("", 0));
         release(&window, near);
         assert_eq!(done.take(), ["todo"], "{width}");
     }
@@ -274,18 +284,6 @@ fn dragging_works_when_the_row_is_wider_than_the_pane() {
     assert_eq!(done.take(), ["search > tasks"]);
 }
 
-#[test]
-fn the_menu_steps_over_the_tab_next_to_it() {
-    let window = wide();
-    fill(&window, &FRONT, &TUCKED, "git");
-    let done = recorded(&window);
-    let inspector = window.global::<Inspector<'_>>();
-    for (name, left) in [("git", true), ("git", false), ("files", true), ("approval", false), ("devices", false)] {
-        inspector.invoke_tab_step(name.into(), left);
-    }
-    assert_eq!(*done.borrow(), ["git < search", "git > github", "approval > devices"]);
-}
-
 /// 點了之後亮哪一顆只看資料：自己先亮的話，換回來時會有兩顆一起亮
 #[test]
 fn only_the_chosen_chip_is_lit_after_switching_back_and_forth() {
@@ -305,9 +303,9 @@ fn only_the_chosen_chip_is_lit_after_switching_back_and_forth() {
         ["Session", "#42"].into_iter().enumerate().map(chip).collect()
     };
     let rows = Rc::new(VecModel::from(chips(1)));
-    page.set_external_toggles(ModelRc::from(Rc::clone(&rows)));
+    change(&window, |pane| pane.toggles = ModelRc::from(Rc::clone(&rows)));
     let shown = Rc::clone(&rows);
-    page.on_external_act(move |_, id| {
+    page.on_external_act(move |_, _, id| {
         for (at, one) in chips(usize::from(id == "#42")).into_iter().enumerate() {
             shown.set_row_data(at, one);
         }

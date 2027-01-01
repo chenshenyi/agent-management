@@ -1,4 +1,4 @@
-//! Git 分頁的「跟父分支比」：平常收著，標題寫差幾個檔案。差異在背景算，以兩端的 commit 當代號：
+//! Git 的「跟父分支比」：標題寫差幾個檔案。差異在背景算，以兩端的 commit 當代號：
 //! 代號換了就另開一份，舊的那份算完也沒有人看。
 
 use std::collections::BTreeMap;
@@ -10,17 +10,16 @@ use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::{trf, trn};
 use am_git::branches;
-use am_plugin::{Action, Choice, Choose, Show, TabRow};
+use am_plugin::{Action, Choice, Choose, Jump, Response, Show, TabRow};
 
-use super::rows::header;
-use super::{Done, Git, SEPARATOR};
-use crate::actions::inspect::Target;
+use super::{Done, Git, Part, SEPARATOR};
+use crate::actions::inspect::{self, Target};
 use crate::actions::worktree::compare::{self, Against, Compared};
 use crate::gui::addons::tabs::changes::listing::{Shape, list};
 use crate::gui::addons::tabs::status_tone;
 
-/// 區段的名稱（收合狀態與標題列的代號）
-pub(super) const SECTION: &str = "compare";
+/// 功能的代號
+const FEATURE: &str = "compare";
 
 type Found = Result<Compared, String>;
 
@@ -83,35 +82,30 @@ fn latest(git: &mut Git, top: &Path, against: Against) -> (Option<(Against, Foun
     (shown, pending)
 }
 
-/// 這一區的列，與是不是還在算。`dirty` 是有沒有 commit 的改動
-pub(super) fn rows(git: &mut Git, target: &Target, dirty: bool) -> (Vec<TabRow>, bool) {
+/// 這一區的內容。算的期間照上一份畫
+pub(super) fn respond(git: &mut Git, target: &Target) -> Response {
+    let choose = Action::new("compare-choose", tr("Compare with another branch…")).icon("git");
+    let nothing =
+        |line: &str| Response { lines: vec![line.to_owned()], corner: vec![choose.clone()], ..Response::default() };
     let Some(top) = target.top.clone() else {
-        return (Vec::new(), false);
+        return Response::default();
     };
     let Some(against) = ends(git, &top) else {
         git.comparing.found.remove(&top);
-        return (Vec::new(), false);
+        return nothing(tr("No parent branch to compare with"));
     };
     let (shown, pending) = latest(git, &top, against);
     let Some((drawn, outcome)) = shown else {
-        return (Vec::new(), pending);
+        return Response { pending, ..nothing(tr("Comparing…")) };
     };
-    let open = git.saved.opened.contains(SECTION);
     let found = match outcome {
         Ok(found) => found,
         Err(problem) => {
             let failed = TabRow { tone: "danger".to_owned(), ..TabRow::note(problem) };
             let title = trf!("Compare with {base}", base = drawn.name);
-            return (vec![header(SECTION, &title, true), failed], pending);
+            return Response { rows: vec![failed], pending, ..nothing(&title) };
         }
     };
-    // restack 只接父分支，跟指定的分支比時不給按
-    let chosen = git.comparing.chosen.contains_key(&top);
-    let behind = if chosen { 0 } else { found.behind };
-    // 使用者指定的分支就算一樣也要列出來，才知道比過了
-    if found.files.is_empty() && !chosen && behind == 0 {
-        return (Vec::new(), pending);
-    }
     let title = trn!(
         count = found.files.len(),
         "Compared with {base} ({count} file)" | "Compared with {base} ({count} files)",
@@ -119,42 +113,59 @@ pub(super) fn rows(git: &mut Git, target: &Target, dirty: bool) -> (Vec<TabRow>,
     );
     let lag = compare::lag(found.behind);
     let title = if lag.is_empty() { title } else { format!("{title}, {lag}") };
-    let mut first = header(SECTION, &title, open);
-    // 會衝突時才寫，用警告色
-    if let Some(conflicting) = found.conflicts.as_deref().filter(|one| !one.is_empty()) {
-        first.detail = compare::verdict(conflicting);
-        "warning".clone_into(&mut first.detail_tone);
-    }
+    let mut corner = vec![choose];
     if !found.files.is_empty() {
-        first.buttons = vec![Action::new("compare-all", tr("View all changes")).icon("eye")];
+        corner.insert(0, Action::new("compare-all", tr("View all changes")).icon("eye"));
     }
-    if behind > 0 {
-        first.buttons.insert(0, Action::new("restack", tr("Restack…")).icon("refresh"));
+    // restack 只接父分支，跟指定的分支比時不給按
+    if found.behind > 0 && !git.comparing.chosen.contains_key(&top) {
+        corner.insert(0, Action::new("restack", tr("Restack…")).icon("refresh"));
     }
-    let mut rows = vec![first];
-    if open {
-        if dirty {
-            rows.push(TabRow::note(tr("Changes that are not committed yet are not included")));
-        }
-        let changed = |path: &str| found.files.iter().any(|one| one.file.path == path);
-        // 這個分支沒有列出這個路徑（改名之類）的衝突檔案，只能另外列
-        let unlisted = found.conflicts.iter().flatten().filter(|path| !changed(path));
-        rows.extend(unlisted.map(|path| TabRow {
-            text: path.clone(),
-            detail: tr("Conflicts").to_owned(),
-            detail_tone: "git-conflict".to_owned(),
-            depth: 1,
-            ..TabRow::default()
-        }));
-        rows.extend(files(git, &found));
+    // 會衝突時標題用警告色寫出來，不然寫有幾個檔案
+    let conflicts = found.conflicts.as_deref().filter(|one| !one.is_empty());
+    let (summary, tone) = match conflicts {
+        Some(conflicts) => (compare::verdict(conflicts), "warning"),
+        None if found.files.is_empty() => (String::new(), ""),
+        None => (found.files.len().to_string(), ""),
+    };
+    let mut lines = vec![title];
+    lines.extend(conflicts.map(|_| summary.clone()));
+    if !found.files.is_empty() && dirty(target) {
+        lines.push(tr("Changes that are not committed yet are not included").to_owned());
     }
-    (rows, pending)
+    Response {
+        rows: listed(git, &found),
+        lines,
+        summary,
+        summary_tone: tone.to_owned(),
+        corner,
+        pending,
+        ..Response::default()
+    }
+}
+
+/// 有沒有 commit 的改動；讀不出來當作沒有
+fn dirty(target: &Target) -> bool {
+    inspect::status(target).is_ok_and(|overview| !overview.changes.is_empty())
+}
+
+fn listed(git: &Git, found: &Compared) -> Vec<TabRow> {
+    let changed = |path: &str| found.files.iter().any(|one| one.file.path == path);
+    // 這個分支沒有列出這個路徑（改名之類）的衝突檔案，只能另外列
+    let unlisted = found.conflicts.iter().flatten().filter(|path| !changed(path));
+    let apart = unlisted.map(|path| TabRow {
+        text: path.clone(),
+        detail: tr("Conflicts").to_owned(),
+        detail_tone: "git-conflict".to_owned(),
+        ..TabRow::default()
+    });
+    apart.chain(files(git, found)).collect()
 }
 
 fn files(git: &Git, found: &Compared) -> Vec<TabRow> {
     let change = &found.change;
     let files: Vec<_> = found.files.iter().map(|one| (one.file.path.clone(), one)).collect();
-    let shape = Shape { tree: git.saved.tree, closed: &git.folders, depth: 1 };
+    let shape = Shape { tree: git.saved.tree, closed: &git.folders, depth: 0 };
     let file = |path: &str, one: &&compare::Changed| {
         let id = format!("cf:{change}{SEPARATOR}{path}");
         let counts = one.counts.map_or_else(String::new, |(added, removed)| format!("+{added} −{removed} "));
@@ -216,7 +227,10 @@ pub(super) fn act(
                 git.comparing.chosen.remove(top);
             } else {
                 git.comparing.chosen.insert(top.to_path_buf(), name.to_owned());
-                git.saved.opened.insert(SECTION.to_owned());
+            }
+            // 從改動或分支那裡選的：帶使用者去看結果
+            if git.asked != Part::Compare {
+                done.jump = Some(Jump { tab: FEATURE.to_owned(), action: String::new() });
             }
         }
         _ => return Ok(false),

@@ -8,8 +8,8 @@ use i_slint_backend_testing::ElementHandle;
 use slint::platform::{Key, WindowEvent, update_timers_and_animations};
 use slint::{ComponentHandle as _, SharedString};
 
+use super::{fields, give};
 use crate::actions::Context;
-use crate::gui::addons::rows;
 use crate::gui::addons::tabs::heavy::Queue;
 use crate::gui::layout_tests::find::{center, click, named, right_click};
 use crate::gui::layout_tests::window;
@@ -50,7 +50,7 @@ fn buttons_line_up_and_every_row_is_as_high() {
         heading,
         row("last", "", &[]),
     ];
-    rows::fill(&window.global::<Inspector<'_>>(), &mut Response { rows, ..Response::default() });
+    give(&window, &mut Response { rows, ..Response::default() });
     let [short, long, plain, heading_row, last] =
         ["short", "long", "plain", "Heading", "last"].map(|label| place(&window, label));
     let (first, second) = (place(&window, "first"), place(&window, "second"));
@@ -64,12 +64,11 @@ fn buttons_line_up_and_every_row_is_as_high() {
 #[test]
 fn the_actions_sit_beside_the_line_they_belong_to_or_right_under_it() {
     let window = pane(360.0);
-    let inspector = window.global::<Inspector<'_>>();
     let show = |line: &str| {
         let footer = vec![Action::new("pause", "Pause"), Action::new("clear", "Clear ended").disabled(true)];
         // 清單有東西時按鈕才放在說明旁邊
         let rows = vec![TabRow { text: "row".to_owned(), ..TabRow::default() }];
-        rows::fill(&inspector, &mut Response { rows, lines: vec![line.to_owned()], footer, ..Response::default() });
+        give(&window, &mut Response { rows, lines: vec![line.to_owned()], footer, ..Response::default() });
         update_timers_and_animations();
         let whole = ElementHandle::find_by_element_type_name(&window, "ExternalPane").next().unwrap();
         let edge = whole.absolute_position().x + whole.size().width;
@@ -89,11 +88,11 @@ fn how_many_at_a_time_is_only_sent_once_it_is_typed() {
     let mut queue = Queue::new(Context::at(root.path()));
     let mut found = queue.call(Method::Tab, &Query::default()).unwrap();
     let inspector = window.global::<Inspector<'_>>();
-    rows::fill(&inspector, &mut found);
-    rows::fields(&inspector, found.fields.clone(), Vec::new(), true);
+    give(&window, &mut found);
+    fields(&window, found.fields.clone(), Vec::new(), true);
     let sent = Rc::new(RefCell::new(Vec::new()));
     let record = Rc::clone(&sent);
-    inspector.on_external_field(move |id, text, done| record.borrow_mut().push(format!("{id} {text} {done}")));
+    inspector.on_external_field(move |_, id, text, done| record.borrow_mut().push(format!("{id} {text} {done}")));
     let field = || named(&window, "TextField", "At most this many at a time").remove(0);
     let press = |key: SharedString| window.window().dispatch_event(WindowEvent::KeyPressed { text: key });
     click(&window, center(&field()));
@@ -106,7 +105,7 @@ fn how_many_at_a_time_is_only_sent_once_it_is_typed() {
     press(Key::Return.into());
     assert_eq!(*sent.borrow(), ["parallel 12 true"]);
     // 沒收下：框裡回到原本的數字
-    rows::fields(&inspector, found.fields, Vec::new(), false);
+    fields(&window, found.fields, Vec::new(), false);
     update_timers_and_animations();
     assert_eq!(field().accessible_value().unwrap(), "1");
 }
@@ -114,10 +113,9 @@ fn how_many_at_a_time_is_only_sent_once_it_is_typed() {
 #[test]
 fn the_main_buttons_share_a_line_until_their_words_no_longer_fit() {
     let window = pane(304.0);
-    let inspector = window.global::<Inspector<'_>>();
     let show = |names: [&str; 3]| {
         let commands = names.map(|one| Action::new(one, one)).to_vec();
-        rows::fill(&inspector, &mut Response { commands, ..Response::default() });
+        give(&window, &mut Response { commands, ..Response::default() });
         names.map(|one| place(&window, one))
     };
     let [first, second, third] = show(["One", "Two", "Three"]);
@@ -142,10 +140,10 @@ fn a_card_is_clicked_only_when_it_says_so() {
         ..TabRow::default()
     };
     let rows = vec![card("issue", true), card("plain", false)];
-    rows::fill(&inspector, &mut Response { rows, ..Response::default() });
+    give(&window, &mut Response { rows, ..Response::default() });
     let picked = Rc::new(RefCell::new(Vec::new()));
     let record = Rc::clone(&picked);
-    inspector.on_external_pick(move |id| record.borrow_mut().push(id.to_string()));
+    inspector.on_external_pick(move |_, id| record.borrow_mut().push(id.to_string()));
     for name in ["plain", "issue"] {
         click(&window, center(&ElementHandle::find_by_accessible_label(&window, name).next().unwrap()));
     }
@@ -156,12 +154,11 @@ fn a_card_is_clicked_only_when_it_says_so() {
 #[test]
 fn every_line_of_the_status_shows_beside_its_buttons() {
     let window = pane(360.0);
-    let inspector = window.global::<Inspector<'_>>();
     let show = |lines: &[&str]| {
         let rows = vec![TabRow { text: "row".to_owned(), ..TabRow::default() }];
         let corner = vec![Action::new("again", "Again").icon("refresh")];
         let lines = lines.iter().map(|&one| one.to_owned()).collect();
-        rows::fill(&inspector, &mut Response { rows, lines, corner, ..Response::default() });
+        give(&window, &mut Response { rows, lines, corner, ..Response::default() });
         update_timers_and_animations();
         (place(&window, "Again").1, place(&window, "row").1)
     };
@@ -177,19 +174,18 @@ fn the_part_above_the_list_is_only_as_high_as_what_it_holds() {
     for width in [304.0, 480.0] {
         inspector.set_right_width(width);
         let field = Field { multiline: true, ..Field::text("message", "Message", "") };
-        for (lines, areas) in [(vec!["Branch master"], 3), (vec!["Branch master", "An agent is working"], 1)] {
+        for (lines, areas) in [(vec!["Branch master"], 2), (vec!["Branch master", "An agent is working"], 1)] {
             let row = |text: &str| vec![TabRow { text: text.to_owned(), ..TabRow::default() }];
             let mut found = Response {
                 rows: row("No changes"),
                 lower: if areas > 1 { row("Branches") } else { Vec::new() },
-                bottom: if areas > 1 { row("History") } else { Vec::new() },
                 lines: lines.iter().map(|&one| one.to_owned()).collect(),
                 commands: vec![Action::new("commit", "Commit"), Action::new("push", "Push")],
                 corner: vec![Action::new("again", "Again").icon("refresh")],
                 ..Response::default()
             };
-            rows::fill(&inspector, &mut found);
-            rows::fields(&inspector, vec![field.clone()], Vec::new(), true);
+            give(&window, &mut found);
+            fields(&window, vec![field.clone()], Vec::new(), true);
             update_timers_and_animations();
             let (push, again, first) = (place(&window, "Push"), place(&window, "Again"), place(&window, "No changes"));
             assert!(again.1 - (push.1 + push.3) < 12.0, "{width}: {push:?} {again:?}");
@@ -204,7 +200,7 @@ fn a_menu_is_as_wide_as_its_longest_item() {
     let window = pane(360.0);
     let menu = vec![Action::new("pick", "Cherry-pick onto the current branch…")];
     let rows = vec![TabRow { id: "a".to_owned(), text: "row".to_owned(), menu, ..TabRow::default() }];
-    rows::fill(&window.global::<Inspector<'_>>(), &mut Response { rows, ..Response::default() });
+    give(&window, &mut Response { rows, ..Response::default() });
     right_click(&window, center(&ElementHandle::find_by_accessible_label(&window, "row").next().unwrap()));
     let list = ElementHandle::find_by_element_type_name(&window, "MenuList").next().unwrap();
     assert!(list.size().width > 200.0, "{:?}", list.size());

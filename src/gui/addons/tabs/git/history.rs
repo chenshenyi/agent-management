@@ -1,7 +1,6 @@
 //! Git 分頁的歷史：目前分支，或所有分支加上線圖。點 commit 展開它動到的檔案。
 
 use super::manage::COMMIT;
-use super::rows::header;
 use super::{Git, SEPARATOR};
 use crate::actions::inspect::{self, Target};
 use crate::actions::worktree::{repository, trace};
@@ -12,7 +11,7 @@ use am_core::problem::{Outcome, Problem};
 use am_core::time::ago;
 use am_explorer::git::changes::Status;
 use am_explorer::git::graph::{Edge, Half, Kind, Label, Row};
-use am_plugin::{Action, Graph, GraphHalf, GraphLabel, GraphLine, TabRow};
+use am_plugin::{Action, Graph, GraphHalf, GraphLabel, GraphLine, Response, TabRow};
 
 const ALL: &str = "history:all";
 const CURRENT: &str = "history:current";
@@ -30,20 +29,17 @@ pub(super) fn scope(action: &str) -> Option<bool> {
     }
 }
 
-pub(super) fn rows(git: &Git, target: &Target) -> Vec<TabRow> {
-    let open = !git.saved.closed.contains("history");
+pub(super) fn respond(git: &Git, target: &Target) -> Response {
     let all = git.saved.all_branches;
     let button =
         Action { checked: all, switch: true, ..Action::new(if all { CURRENT } else { ALL }, tr("All branches")) };
-    let mut rows = vec![TabRow { buttons: vec![button], ..header("history", tr("History"), open) }];
-    if open {
-        let read = if all { graphed(git, target, &mut rows) } else { straight(git, target, &mut rows) };
-        // 寫在這一區裡：歷史讀不出來時，改動與切換看法的開關還是要能用
-        if let Err(problem) = read {
-            rows.push(failed(&problem));
-        }
+    let mut rows = Vec::new();
+    let read = if all { graphed(git, target, &mut rows) } else { straight(git, target, &mut rows) };
+    // 讀不出來也要留著切換看法的開關
+    if let Err(problem) = read {
+        rows.push(failed(&problem));
     }
-    rows
+    Response { rows, corner: vec![button], ..Response::default() }
 }
 
 fn failed(problem: &Problem) -> TabRow {
@@ -196,15 +192,15 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use am_plugin::{Response, TabRow};
+    use am_plugin::TabRow;
 
     use super::super::Git;
-    use super::super::test::{ask, git};
+    use super::super::test::{Whole, ask, git};
     use super::{COMMIT, Kind, Label, marks};
     use crate::actions::Context;
 
-    fn row<'found>(found: &'found Response, subject: &str) -> &'found TabRow {
-        found.bottom.iter().find(|one| one.text == subject).unwrap()
+    fn row<'found>(found: &'found Whole, subject: &str) -> &'found TabRow {
+        found.history.rows.iter().find(|one| one.text == subject).unwrap()
     }
 
     fn labels(row: &TabRow) -> Vec<(&str, &str)> {
@@ -227,7 +223,10 @@ mod tests {
         let mut plugin = Git::new(Context::at(root.path()));
         // 還沒有任何 commit 時是空的歷史，不是錯誤
         let empty = ask(&mut plugin, &directory, Some("history:all"), None, None);
-        assert_eq!((empty.message.as_str(), empty.bottom.last().unwrap().id.as_str()), ("", "h:history"));
+        assert_eq!(
+            (empty.message.as_str(), empty.history.rows.iter().filter(|one| one.id.starts_with(COMMIT)).count()),
+            ("", 0)
+        );
         ask(&mut plugin, &directory, Some("history:current"), None, None);
 
         commit(&directory, "start");
@@ -240,15 +239,14 @@ mod tests {
         git(&base.join("loose"), &["update-ref", "refs/agent-management/x/1", "HEAD"]);
 
         let current = ask(&mut plugin, &directory, None, None, None);
-        assert!(current.bottom.iter().all(|one| one.text != "aside" && one.graph.is_none()));
-        assert!(!current.bottom.iter().find(|one| one.id == "h:history").unwrap().buttons[0].checked);
+        assert!(current.history.rows.iter().all(|one| one.text != "aside" && one.graph.is_none()));
+        assert!(!current.history.corner[0].checked);
 
-        ask(&mut plugin, &directory, Some("close:history"), None, None);
-        let all = ask(&mut plugin, &directory, Some("history:all"), Some("h:history"), None);
+        let all = ask(&mut plugin, &directory, Some("history:all"), None, None);
         let ahead = row(&all, "ahead").id.clone();
-        let tagged = ask(&mut plugin, &directory, Some("new-tag"), Some(&ahead), None).jump.unwrap();
+        let tagged = ask(&mut plugin, &directory, Some("new-tag"), Some(&ahead), None).jump.clone().unwrap();
         assert_eq!((tagged.tab.as_str(), tagged.action), ("tag", format!("new:{}", ahead.trim_start_matches(COMMIT))));
-        assert!(all.bottom.iter().find(|one| one.id == "h:history").unwrap().buttons[0].checked);
+        assert!(all.history.corner[0].checked);
         assert_eq!(labels(row(&all, "ahead")), [("main · repo", "here")]);
         assert_eq!(labels(row(&all, "aside")), [("side", "worktree")]);
         assert_eq!(labels(row(&all, "adrift")), [("loose (detached)", "worktree")]);
@@ -261,8 +259,8 @@ mod tests {
         // 展開的檔案列上，線要穿過去
         let aside = row(&all, "aside").id.clone();
         let opened = ask(&mut plugin, &directory, None, Some(&aside), None);
-        assert_eq!(opened.show.map(|one| one.commit), Some(aside.trim_start_matches("c:").to_owned()));
-        let file = opened.bottom.iter().find(|one| one.id.starts_with("cf:")).unwrap();
+        assert_eq!(opened.show.clone().map(|one| one.commit), Some(aside.trim_start_matches("c:").to_owned()));
+        let file = opened.history.rows.iter().find(|one| one.id.starts_with("cf:")).unwrap();
         let graph = file.graph.as_ref().unwrap();
         assert!(graph.node.is_none() && !graph.lines.is_empty());
         // 看法記下來

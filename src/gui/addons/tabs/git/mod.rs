@@ -1,19 +1,22 @@
-//! 內建的 Git 分頁：改動分衝突、已暫存、改動三區（可收合、平行或樹狀），每個檔案、資料夾與整區都能暫存或取消；
-//! commit 訊息框（可以請 AI 寫）、提交、推送與拉取；跟父分支比（`compare`）；分支、收起來的改動（`manage`）；三區的高度比例（`shares`）；歷史（點 commit 展開動到的檔案、載入更多）。都用 [`Plugin`] 介面交出，
-//! 動作呼叫 `actions::inspect` 與 `actions::remote`（命令列同一組）。收合與樹狀存在 `state/git-tab.json`。
+//! 內建的 Git：五個功能（改動、跟父分支比、分支、收起來的改動、歷史）共用一份狀態，預設疊在同一個分頁（[`GitPart`]）。
+//! 改動分衝突、已暫存、改動三組（可收合、平行或樹狀），每個檔案、資料夾與整組都能暫存或取消；
+//! commit 訊息框（可以請 AI 寫）、提交、推送與拉取；分支、收起來的改動（`manage`）；歷史（點 commit 展開動到的檔案、載入更多）。
+//! 都用 [`Plugin`] 介面交出，動作呼叫 `actions::inspect` 與 `actions::remote`（命令列同一組）。收合與樹狀存在 `state/git-tab.json`。
 
 mod buttons;
 mod compare;
+mod former;
 mod history;
 mod manage;
 mod rows;
-mod shares;
 #[cfg(test)]
 mod test;
 
 use crate::actions::worktree::{jj, trace};
 use crate::model::panel::{Command, Panel};
 use std::collections::BTreeSet;
+use std::iter;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
@@ -33,11 +36,11 @@ use am_explorer::git::changes::Change;
 use am_explorer::git::staging::{self, Area};
 use am_plugin::{Confirm, Field, Jump, Method, Plugin, Prompt, Query, Response, Show};
 
+pub use former::arrangement;
+
 /// 歷史一次多讀幾筆
 const PAGE: usize = 200;
 const FILE: &str = "git-tab.json";
-/// 平常收著的區段：展開時才讀
-const FOLDED: [&str; 3] = [compare::SECTION, "branches", "stashes"];
 /// commit 與檔案路徑中間隔一個不會出現在兩者裡的字元
 const SEPARATOR: char = '\u{1f}';
 
@@ -47,14 +50,47 @@ const SEPARATOR: char = '\u{1f}';
 pub(super) struct Saved {
     pub(super) tree: bool,
     pub(super) closed: BTreeSet<String>,
-    /// 平常收著、使用者展開的區段（分支、收起來的改動）
-    pub(super) opened: BTreeSet<String>,
-    /// 改動區佔的百分比（0 是還沒調過，用預設）
-    pub(super) split: u8,
-    /// 分支區佔的百分比，歷史區是剩下的（0 是沒存過，照 `split` 換算，見 [`shares`]）
-    pub(super) lower_split: u8,
     /// 歷史列所有分支與線圖，不只目前分支
     pub(super) all_branches: bool,
+}
+
+/// 哪一個功能
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Part {
+    #[default]
+    Changes,
+    Compare,
+    Branches,
+    Stashes,
+    History,
+}
+
+/// Git 的一個功能：各自只讀自己那一部分，狀態共用
+pub struct GitPart {
+    git: Arc<Mutex<Git>>,
+    part: Part,
+}
+
+impl GitPart {
+    /// 由上到下：改動、跟父分支比、分支、收起來的改動、歷史
+    pub fn all(context: Context) -> [Self; 5] {
+        let git = Arc::new(Mutex::new(Git::new(context)));
+        [Part::Changes, Part::Compare, Part::Branches, Part::Stashes, Part::History]
+            .map(|part| Self { git: Arc::clone(&git), part })
+    }
+}
+
+impl Plugin for GitPart {
+    fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
+        if method != Method::Tab {
+            return Ok(Response::default());
+        }
+        let mut git = self
+            .git
+            .lock()
+            .map_err(|_poisoned| tr("This extension crashed earlier; reopen the window and try again").to_owned())?;
+        git.answer(self.part, query)
+    }
 }
 
 /// 做完一個動作之後畫面要跟著做的事
@@ -86,6 +122,10 @@ pub struct Git {
     writing: Shared,
     /// 推送、拉取、切換分支…：要連網或可能慢的，一次一件
     network: Shared,
+    /// 上面那件事是從哪個功能開始的：進行中與結果寫在那裡
+    started: Part,
+    /// 正在回答哪個功能
+    asked: Part,
     /// 等使用者確認要捨棄的
     discarding: Vec<Change>,
     told: Told,
@@ -117,6 +157,8 @@ impl Git {
             message: String::new(),
             writing: Shared::default(),
             network: Shared::default(),
+            started: Part::default(),
+            asked: Part::default(),
             discarding: Vec::new(),
             told: Told::default(),
             comparing: compare::Comparing::default(),
@@ -151,8 +193,7 @@ impl Git {
         let parts: Vec<&str> = item.splitn(3, ':').collect();
         match parts.as_slice() {
             ["h", area] => {
-                let set = if FOLDED.contains(area) { &mut self.saved.opened } else { &mut self.saved.closed };
-                Self::flip(set, area);
+                Self::flip(&mut self.saved.closed, area);
                 None
             }
             ["d", area, path] => {
@@ -262,47 +303,31 @@ impl Git {
         Ok(done)
     }
 
-    /// 收合與分隔線
+    /// 收合與歷史的看法
     fn arrange(&mut self, action: &str) -> Result<(), String> {
-        let current = shares::Shares::of(self.saved.split, self.saved.lower_split);
-        let folded = !FOLDED.iter().any(|name| self.saved.opened.contains(*name));
-        if let Some(moved) = current.moved(action, folded) {
-            let moved = moved?;
-            self.saved.split = moved.changes;
-            self.saved.lower_split = moved.branches;
-        } else if let Some(all) = history::scope(action) {
+        if let Some(all) = history::scope(action) {
             self.saved.all_branches = all;
-            // 換了看法就要看得到
-            self.fold("history", true);
         } else if let Some(name) = action.strip_prefix("open:") {
-            self.fold(name, true);
+            self.saved.closed.remove(name);
         } else if let Some(name) = action.strip_prefix("close:") {
-            self.fold(name, false);
+            self.saved.closed.insert(name.to_owned());
         } else {
             return Err(trf!("Unknown Git action: {other}", other = action));
         }
         Ok(())
     }
 
-    fn fold(&mut self, name: &str, open: bool) {
-        if !FOLDED.contains(&name) {
-            if open {
-                self.saved.closed.remove(name)
-            } else {
-                self.saved.closed.insert(name.to_owned())
-            };
-        } else if open {
-            self.saved.opened.insert(name.to_owned());
-        } else {
-            self.saved.opened.remove(name);
+    /// 背景那件事是現在這個功能開始的。已經有一件在做時不會再開始，也就不換
+    fn claim(&mut self, target: &Target) {
+        if self.network.busy().is_none() {
+            self.told.start(&target.directory);
+            self.started = self.asked;
         }
     }
 
     /// 連網的在背景做，分頁先畫進行中
     fn sync(&mut self, action: &str, target: Target) {
-        if self.network.busy().is_none() {
-            self.told.start(&target.directory);
-        }
+        self.claim(&target);
         match action {
             "push" => self.network.start(tr("Pushing…"), move || remote::push(&target)),
             "pull" => self.network.start(tr("Pulling…"), move || remote::pull(&target)),
@@ -326,51 +351,64 @@ impl Git {
         }
     }
 
-    /// 目前整個分頁的內容
-    fn respond(&mut self, target: &Target, message: String, done: Done) -> Result<Response, String> {
+    /// 改動：清單、訊息框與它的按鈕
+    fn changes(&mut self, target: &Target, done: &Done, notices: &mut Vec<String>) -> Result<Response, String> {
         // 先看背景的事做完沒有再讀狀態：反過來的話，中間剛好做完就會畫出做完之前的樣子
-        let busy = [self.writing.busy(), self.network.busy()];
-        let synced = self.network.take();
+        let writing = self.writing.busy();
         let overview = inspect::status(target).map_err(|problem| problem.to_string())?;
         let closed: BTreeSet<String> = self.saved.closed.union(&self.folders).cloned().collect();
         let mut rows = self.reviewer.rows(&self.context, &target.clone().into());
         let listed = staging::rows(&overview.changes, self.saved.tree, &closed);
         rows.extend(rows::changes(self, &listed, target.top.as_deref()));
-        let (mut lower, comparing) = compare::rows(self, target, !overview.changes.is_empty());
-        lower.extend(rows::refs(self, target)?);
+        let replace = self.replaced(done, notices);
+        let (commands, more, branch) = buttons::commands(self, target, &overview);
+        let field = Field {
+            multiline: true,
+            replace: replace.is_some(),
+            ..Field::text("message", tr("Commit message"), replace.as_ref().unwrap_or(&self.message))
+        };
+        let count = overview.changes.len();
+        Ok(Response {
+            rows,
+            lines: iter::once(self.branch_line(target, branch)).chain(writing.map(str::to_owned)).collect(),
+            summary: if count == 0 { String::new() } else { count.to_string() },
+            corner: buttons::assistants(self, target),
+            more,
+            fields: vec![field],
+            commands,
+            pending: writing.is_some(),
+            ..Response::default()
+        })
+    }
+
+    /// 一個功能目前的內容
+    fn respond(&mut self, part: Part, target: &Target, message: String, done: Done) -> Result<Response, String> {
+        let mine = self.started == part;
+        let busy = self.network.busy().filter(|_| mine);
+        let synced = if mine { self.network.take() } else { None };
         let mut notices = vec![message];
-        let replace = self.replaced(&done, &mut notices);
         let reload = done.reload || synced.is_some();
         match synced {
             Some(Err(problem)) if self.told.here(&target.directory) => notices.push(problem),
             Some(Ok(text) | Err(text)) => self.told.put(text),
             None => {}
         }
-        let mut lines: Vec<String> = self.told.line(&target.directory).into_iter().collect();
-        lines.extend(busy.into_iter().flatten().map(str::to_owned));
-        if changes_running(&self.context, target) {
-            lines.push(tr("An agent is working in this repo; make sure it is done before you commit").to_owned());
-        }
-        let (commands, more, branch) = buttons::commands(self, target, &overview);
-        lines.insert(0, self.branch_line(target, branch));
-        let field = Field {
-            multiline: true,
-            replace: replace.is_some(),
-            ..Field::text("message", tr("Commit message"), replace.as_ref().unwrap_or(&self.message))
+        let mut found = match part {
+            Part::Changes => self.changes(target, &done, &mut notices)?,
+            Part::Compare => compare::respond(self, target),
+            Part::Branches => rows::branches(self, target).map_err(|problem| problem.to_string())?,
+            Part::Stashes => rows::stashes(self, target).map_err(|problem| problem.to_string())?,
+            Part::History => history::respond(self, target),
         };
-        let heights = shares::Shares::of(self.saved.split, self.saved.lower_split);
+        if mine {
+            found.lines.extend(self.told.line(&target.directory));
+            found.lines.extend(busy.map(str::to_owned));
+        }
+        if part == Part::Changes && changes_running(&self.context, target) {
+            found.lines.push(tr("An agent is working in this repo; make sure it is done before you commit").to_owned());
+        }
         Ok(Response {
-            rows,
-            lower,
-            bottom: history::rows(self, target),
-            split: heights.changes,
-            lower_split: heights.branches,
-            lines,
             message: notices.into_iter().filter(|one| !one.is_empty()).collect::<Vec<_>>().join("\n"),
-            corner: buttons::assistants(self, target),
-            more,
-            fields: vec![field],
-            commands,
             show: done.show,
             choose: done.review.choose,
             open: done.review.open,
@@ -378,27 +416,23 @@ impl Git {
             prompt: done.prompt,
             jump: done.jump,
             reload,
-            pending: comparing || busy.iter().any(Option::is_some),
-            ..Response::default()
+            pending: found.pending || busy.is_some(),
+            ..found
         })
     }
-}
 
-impl Plugin for Git {
-    fn call(&mut self, method: Method, query: &Query) -> Result<Response, String> {
-        if method != Method::Tab {
-            return Ok(Response::default());
-        }
+    pub(super) fn answer(&mut self, part: Part, query: &Query) -> Result<Response, String> {
         let directory = directory(query)?;
         let target = Target::open(&directory).map_err(|problem| problem.to_string())?;
         if target.top.is_none() {
             return Ok(Response { lines: vec![tr("This is not a git repo.").to_owned()], ..Response::default() });
         }
         self.told.follow(&target.directory, query);
+        self.asked = part;
         let (message, done) = match self.act(query, &target) {
             Ok(done) => (String::new(), done),
             Err(problem) => (problem, Done::default()),
         };
-        self.respond(&target, message, done)
+        self.respond(part, &target, message, done)
     }
 }

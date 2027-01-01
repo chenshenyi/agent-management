@@ -33,7 +33,7 @@ use am_plugin::JobLog;
 pub use folder::{copy_folder_path, open_folder, open_terminal};
 pub use layout::{
     layout_changed, set_changes_view, set_display, set_files_view, set_history_scope, set_search_view, set_section,
-    set_sidebar, set_split, set_tab, set_width, set_wrap,
+    set_sidebar, set_tab, set_width, set_wrap,
 };
 pub use viewer::comments::{fold as fold_comments, show_in as show_comment};
 pub use viewer::copy as copy_text;
@@ -191,12 +191,9 @@ pub fn refresh(gui: &Gui) {
     if !inspector.get_right_open() || gui.inspector.borrow().target.is_none() {
         return;
     }
-    let external = inspector.get_external_tab();
-    // 內建的分頁跟著定時重讀（agent 隨時會改檔案、加待辦；太慢的會自己拉長間隔）；搜尋分頁自己邊找邊更新；
-    // 外部的分頁在切換資料夾、點擊與打字時才更新
-    if external != "search" && gui.addons.is_builtin(external.as_str()) {
-        addons::tab::poll(gui);
-    }
+    // MR 可能在命令列打開、關掉，「改動」用不用得到跟著變
+    addons::tab::settle(gui);
+    addons::tab::poll(gui);
 }
 
 /// 在背景查這個 repo 的 remote 在哪幾家，查好更新分頁
@@ -255,7 +252,6 @@ pub fn tick(gui: &Gui) {
         viewer::table::follow(gui);
         viewer::follow_blame(gui);
         viewer::follow_log(gui);
-        addons::tab::follow_reviews(gui);
         let open = gui.window.upgrade().is_some_and(|window| window.global::<Inspector<'_>>().get_right_open());
         if open && gui.inspector.borrow().looked.elapsed() >= HOSTS {
             addons::tab::look_up(gui, true);
@@ -288,13 +284,6 @@ fn follow_session(gui: &Gui) -> bool {
     changed
 }
 
-/// 照選到的地方換分頁，再重讀開著的那一個
-fn follow_tab(gui: &Gui) {
-    if !addons::tab::settle(gui) {
-        addons::tab::refresh(gui, None, None);
-    }
-}
-
 /// 選取換了：換了資料夾就整個重來。在哪個 repo 要跑 git，在背景看；`now` 是後面馬上要用，等它看完
 pub fn follow_selection(gui: &Gui, now: bool) {
     let switched = follow_session(gui);
@@ -302,7 +291,7 @@ pub fn follow_selection(gui: &Gui, now: bool) {
     if gui.inspector.borrow().directory() != directory {
         leave(gui, directory.as_deref());
     } else if switched {
-        follow_tab(gui);
+        addons::tab::follow(gui);
     }
     let resolve = move || directory.and_then(|path| Target::open(&path).ok());
     if now {
@@ -350,7 +339,7 @@ fn resolved(gui: &Gui, target: Option<Target>) {
     }
     viewer::update_blame(gui);
     addons::tab::look_up(gui, false);
-    follow_tab(gui);
+    addons::tab::follow(gui);
     refresh(gui);
 }
 

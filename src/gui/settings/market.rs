@@ -247,6 +247,7 @@ mod tests {
     use crate::actions::Context;
     use crate::actions::conversation::refer;
     use crate::actions::plugins::{self as market, Consent, Offer};
+    use crate::gui::addons::tab::panes;
     use crate::gui::flow_tests::{Stage, git};
     use crate::gui::start::offer_bookmarks;
     use crate::gui::ui::{DialogKind, Dialogs};
@@ -373,7 +374,7 @@ mod tests {
 
         // `ui tab bookmarks` 走的那一條
         stage.open(&shop, "bookmarks");
-        let rows: Vec<String> = stage.page().get_external_rows().iter().map(|row| row.text.to_string()).collect();
+        let rows: Vec<String> = panes::every_row(&stage.page()).map(|row| row.text.to_string()).collect();
         assert!(rows.iter().any(|one| one == "Old"), "{rows:?}");
     }
 }

@@ -9,14 +9,15 @@ use slint::{ComponentHandle as _, Model as _};
 
 use crate::gui::addons;
 use crate::gui::flow_tests::{Stage, git};
+use crate::gui::layout_tests::find::press;
 use crate::gui::ui::{DialogKind, Dialogs};
 
 fn texts(stage: &Stage) -> Vec<String> {
-    stage.page().get_external_lower().iter().map(|one| one.text.to_string()).collect()
+    stage.pane("compare").rows.iter().map(|one| one.text.to_string()).collect()
 }
 
 fn pick(stage: &Stage, id: &str, action: Option<&str>) {
-    addons::tab::refresh(&stage.gui, Some(id.to_owned()), action.map(str::to_owned));
+    addons::tab::refresh(&stage.gui, "compare", Some(id.to_owned()), action.map(str::to_owned));
     stage.settled();
 }
 
@@ -35,21 +36,24 @@ fn what_a_branch_changed_is_opened_in_the_middle() {
     // 差異在背景算；測試沒有事件迴圈，要自己再問一次
     stage.wait("the comparison", |stage| {
         if stage.gui.addons.tab.idle() {
-            addons::tab::refresh(&stage.gui, None, None);
+            addons::tab::reread(&stage.gui);
         }
-        texts(stage).iter().any(|text| text == title)
+        stage.pane("compare").empty.starts_with(title)
     });
-    assert!(!texts(&stage).iter().any(|text| text == "new.txt"), "folded at first");
-
-    pick(&stage, "h:compare", None);
+    // 收合著也算：標題上看得到有幾個檔案
+    let closed = stage.pane("compare");
+    assert_eq!((closed.open, closed.summary.as_str()), (false, "2"));
+    press(&stage.window, "Compare");
+    assert!(stage.pane("compare").open);
     assert!(texts(&stage).iter().any(|text| text == "new.txt"), "{:?}", texts(&stage));
-    let rows = stage.page().get_external_lower();
+    let rows = stage.pane("compare").rows;
     let id = rows.iter().find(|one| one.text == "new.txt").unwrap().id.to_string();
     pick(&stage, &id, None);
     stage.wait("the file", |stage| stage.lines().iter().any(|line| line.contains("fresh")));
     assert!(!stage.lines().iter().any(|line| line.contains("other")), "only that file");
 
-    pick(&stage, "h:compare", Some("compare-all"));
+    press(&stage.window, "View all changes");
+    stage.settled();
     stage.wait("both files", |stage| stage.lines().iter().any(|line| line.contains("other")));
 }
 
@@ -96,14 +100,12 @@ fn a_branch_that_is_behind_can_be_restacked_from_the_tab() {
     // 自己沒有改任何檔案也要列出來
     stage.wait("the comparison", |stage| {
         if stage.gui.addons.tab.idle() {
-            addons::tab::refresh(&stage.gui, None, None);
+            addons::tab::reread(&stage.gui);
         }
-        texts(stage).iter().any(|text| text == "Compared with main (0 files), behind 1 commit")
+        stage.pane("compare").empty.starts_with("Compared with main (0 files), behind 1 commit")
     });
-    let rows = stage.page().get_external_lower();
-    let header = rows.iter().find(|one| one.text.starts_with("Compared with")).unwrap();
-    assert!(header.buttons.iter().any(|one| one.id == "restack" && one.icon == "refresh"));
-    pick(&stage, "h:compare", Some("restack"));
+    press(&stage.window, "Compare");
+    press(&stage.window, "Restack…");
     confirm(&stage, &folder);
 }
 

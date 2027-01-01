@@ -14,6 +14,7 @@ use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, VecModel};
 use super::Gui;
 use super::ui::{AppWindow, Detail, ExternalAction, Inspector, MenuChoice, MenuEntry, MenuSpot, Menus, Terminal, Web};
 use am_core::locale::tr;
+pub use model::tidy;
 
 fn list(items: Vec<MenuEntry>) -> ModelRc<MenuEntry> {
     ModelRc::new(VecModel::from(items))
@@ -85,7 +86,7 @@ fn actions_entries(actions: &ModelRc<ExternalAction>) -> ModelRc<MenuEntry> {
 pub fn install(window: &AppWindow) {
     refer::install(window);
     let menus = window.global::<Menus<'_>>();
-    menus.on_tidy(|entries, under| list(model::tidy(&all(&entries), &under)));
+    menus.on_tidy(|entries, under| list(tidy(&all(&entries), &under)));
     menus.on_leading(|entries| model::leading(&all(&entries)));
     menus.on_step(|entries, current, delta| number(model::step(&all(&entries), position(current), delta < 0)));
     menus.on_seek(|entries, current, text| {

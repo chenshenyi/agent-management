@@ -1,12 +1,17 @@
-// 分頁 plugin 的畫面：一個輸入框（plugin 要才有）加一組一行的篩選標籤，一行說明與它右邊的按鈕，一到三串列（列在 row.slint，排法在 lists.slint）。
+// 分頁 plugin 的畫面：一個輸入框（plugin 要才有）加一組一行的篩選標籤，一行說明與它右邊的按鈕，一或兩串列（列在 row.slint，排法在 lists.slint）。
 // 內建的待辦與市集安裝的 plugin 共用；內容全部由 plugin 交出，這裡只畫
 
-import { Inspector, ExternalAction } from "state.slint";
+import { Inspector, ExternalAction, Pane } from "state.slint";
 import { MenuRect, PopupMenu } from "../../controls/popup/menu.slint";
 import { PaneHeader } from "header.slint";
 import { ExternalLists } from "lists.slint";
 
 export component ExternalPane inherits VerticalLayout {
+    in property <Pane> pane;
+    // 在 `Inspector.panes` 裡第幾個
+    in property <int> place;
+    // 上面有標題列：右上角的按鈕與「⋯」在那裡
+    in property <bool> titled;
     spacing: 6px;
     // 打開的選單是哪一列的（空的是清單空白處）與它的項目：打開當下記下來
     private property <string> asked;
@@ -14,17 +19,23 @@ export component ExternalPane inherits VerticalLayout {
     // 列沒有自己的選單時用清單空白處的
     function open-menu(id: string, actions: [ExternalAction], anchor: MenuRect) {
         root.asked = actions.length > 0 ? id : "";
-        root.asked-menu = actions.length > 0 ? actions : Inspector.external-menu;
+        root.asked-menu = actions.length > 0 ? actions : root.pane.menu;
         menu.open-under(anchor.x, anchor.y, anchor.width, anchor.height);
     }
-    PaneHeader { }
+    PaneHeader {
+        pane: root.pane;
+        place: root.place;
+        titled: root.titled;
+    }
     // 列表的空白處也能右鍵（例如在根目錄新增）
     area := Rectangle {
         vertical-stretch: 1;
+        // 再矮也看得到一兩列
+        min-height: 52px;
         // 放在看得到的元件裡：`visible: false` 底下的彈出層不會顯示
         menu := PopupMenu {
             entries: Inspector.menu-entries(root.asked-menu);
-            chosen(id) => { Inspector.external-act(root.asked, id); }
+            chosen(id) => { Inspector.external-act(root.pane.id, root.asked, id); }
         }
         TouchArea {
             pointer-event(event) => {
@@ -34,6 +45,8 @@ export component ExternalPane inherits VerticalLayout {
             }
         }
         ExternalLists {
+            pane: root.pane;
+            place: root.place;
             context(id, actions, anchor) => { root.open-menu(id, actions, anchor); }
         }
     }

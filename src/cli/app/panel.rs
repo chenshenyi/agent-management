@@ -11,8 +11,8 @@ use crate::actions::inspect::Target;
 use crate::actions::plugins as installer;
 use crate::actions::worktree::blame;
 use crate::model::panel::{
-    Command, DisplayItem, EditAction, Fold, GitSection, HistoryScope, JumpTo, ListStyle, Panel, Side, SplitSection,
-    Tab, TabRow, TabSpot, TableView,
+    Command, DisplayItem, EditAction, Fold, GitSection, HistoryScope, JumpTo, ListStyle, PaneSpot, Panel, Side, Tab,
+    TabRow, TabSpot, TableView,
 };
 use crate::model::plugins;
 use crate::model::settings::page_ids;
@@ -101,6 +101,34 @@ pub enum Ui {
         #[arg(long)]
         reset: bool,
     },
+    /// Arrange one part of the right sidebar (the names of `tab`, or an external extension): stack it in a tab with others, fold it, give it more height
+    #[command(group(ArgGroup::new("change").required(true).args(["above", "below", "with", "alone", "collapse", "expand", "share"])))]
+    Pane {
+        name: String,
+        /// Stack it right above this part, in the tab where that one is
+        #[arg(long, value_name = "PART")]
+        above: Option<String>,
+        /// Stack it right below this part
+        #[arg(long, value_name = "PART")]
+        below: Option<String>,
+        /// Stack it at the bottom of the tab where this part is
+        #[arg(long, value_name = "PART")]
+        with: Option<String>,
+        /// Move everything in its tab along with it
+        #[arg(long, conflicts_with_all = ["alone", "collapse", "expand", "share"])]
+        whole_tab: bool,
+        /// Give it a tab of its own
+        #[arg(long)]
+        alone: bool,
+        /// Show only its title
+        #[arg(long)]
+        collapse: bool,
+        #[arg(long)]
+        expand: bool,
+        /// Share of the height among the expanded parts of its tab, in percent
+        #[arg(long, value_name = "PERCENT", value_parser = clap::value_parser!(u8).range(1..=99))]
+        share: Option<u8>,
+    },
     /// Show a file in the middle column
     View {
         file: PathBuf,
@@ -122,7 +150,7 @@ pub enum Ui {
     FilesView { view: ListStyle },
     /// Which commits the history of the Git tab lists
     History { scope: HistoryScope },
-    /// Expand or collapse a section of the Git tab
+    /// Expand or collapse one of the three groups in the list of changes
     Section {
         section: GitSection,
         /// Collapse it (expands when omitted)
@@ -189,14 +217,6 @@ pub enum Ui {
         /// Hide it (shows it when omitted)
         #[arg(long)]
         hide: bool,
-    },
-    /// Share of the height taken by one area of the Git tab, in percent with all three areas expanded
-    Split {
-        /// At least 15; the difference comes from the area below, or from history while the branches area is collapsed
-        percent: u8,
-        /// Which area
-        #[arg(long, value_enum, default_value = "changes")]
-        section: SplitSection,
     },
     /// Show who last changed each line beside the open file (`--off` hides it)
     Blame {
@@ -275,6 +295,16 @@ fn here(dir: Option<&Path>) -> Outcome<PathBuf> {
     canonical(dir.unwrap_or_else(|| Path::new(".")))
 }
 
+/// 一個功能疊到哪裡、展開收合或佔多高；都沒說就是自己一個分頁
+fn pane(name: String, spot: Option<PaneSpot>, whole: bool, fold: Option<bool>, share: Option<u8>) -> TabRow {
+    match (spot, share, fold) {
+        (Some(spot), ..) => TabRow::Stack { name, spot, whole },
+        (None, Some(percent), _) => TabRow::Share { name, percent },
+        (None, None, Some(open)) => TabRow::Open { name, open },
+        (None, None, None) => TabRow::Stack { name, spot: PaneSpot::Alone, whole },
+    }
+}
+
 /// 送給視窗的命令：路徑與名稱在這裡先確認
 fn command(context: &Context, action: Ui) -> Outcome<Command> {
     Ok(match action {
@@ -307,13 +337,18 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         Ui::PluginTab { name } => Command::ExternalTab { name },
         Ui::TabRow { name, hide } => Command::TabRow(TabRow::Front { name, front: !hide }),
         Ui::TabOrder { name, before, after, .. } => Command::TabRow(reorder(name, before, after)),
+        Ui::Pane { name, above, below, with, whole_tab, collapse, expand, share, .. } => {
+            let beside = above.map(PaneSpot::Above).or_else(|| below.map(PaneSpot::Below));
+            let spot = beside.or_else(|| with.map(PaneSpot::With));
+            let fold = (collapse || expand).then_some(expand);
+            Command::TabRow(pane(name, spot, whole_tab, fold, share))
+        }
         Ui::View { file, line } => Command::View { path: canonical(&file)?, line },
         Ui::Commit { hash, dir } => Command::Commit { directory: here(dir.as_deref())?, hash },
         Ui::SearchView { view } => Command::SearchView { view },
         Ui::ChangesView { view } => Command::ChangesView { view },
         Ui::FilesView { view } => Command::FilesView { view },
         Ui::History { scope } => Command::History { scope },
-        Ui::Split { percent, section } => Command::Split { percent, section },
         Ui::Section { section, collapse } => Command::Section { section, open: !collapse },
         Ui::Queue { collapse } => Command::Queue(Fold { open: !collapse }),
         Ui::Message { collapse } => Command::Message(Fold { open: !collapse }),

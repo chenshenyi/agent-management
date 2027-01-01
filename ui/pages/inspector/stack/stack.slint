@@ -1,0 +1,105 @@
+// 目前分頁的一疊功能：各自有標題、各自捲動，中間的線可以拖。只有一個時沒有標題，整塊都是它
+
+import { Inspector, Pane } from "../state.slint";
+import { Theme } from "../../../theme.slint";
+import { ExternalPane } from "../external.slint";
+import { Divider } from "divider.slint";
+import { DropPart, PaneDrag } from "drag.slint";
+import { PaneTitle } from "title.slint";
+
+component Section inherits Rectangle {
+    in property <Pane> pane;
+    // 在 `Inspector.panes` 裡第幾個
+    in property <int> place;
+    in property <bool> titled;
+    in property <bool> last;
+    // 這一疊看得到的範圍（視窗座標）：捲到外面的不算指到
+    in property <length> left;
+    in property <length> right;
+    in property <length> top;
+    in property <length> bottom;
+    property <bool> showing: root.pane.open || !root.titled;
+    property <length> least: content.min-height;
+    property <length> from: root.absolute-position.y;
+    // 拖著的指標在上半或下半；最後一個連底下的空白一起算
+    property <DropPart> half: PaneDrag.id == "" || PaneDrag.x < root.left || PaneDrag.x >= root.right
+        || PaneDrag.y < max(root.top, root.from) || PaneDrag.y >= (root.last ? root.bottom : min(root.bottom, root.from + root.height))
+        ? DropPart.none : PaneDrag.y < root.from + root.height / 2 ? DropPart.above : DropPart.below;
+    changed half => { PaneDrag.enter("pane:" + root.pane.id, root.half); }
+    function measure() {
+        Inspector.pane-measured(root.pane.id, root.height, root.least);
+    }
+    changed height => { root.measure(); }
+    changed least => { root.measure(); }
+    init => { root.measure(); }
+    // 展開的先給最少的高度，剩下的照比例分
+    min-height: root.least;
+    preferred-height: root.least;
+    max-height: root.showing ? 100000px : root.least;
+    vertical-stretch: root.showing ? max(0.001, root.pane.weight) : 0;
+    content := VerticalLayout {
+        if root.place > 0: Divider {
+            enabled: root.pane.drags;
+            pressed(at) => { Inspector.pane-grab(root.place, at); }
+            moved(at) => { Inspector.pane-pull(at); }
+            released => { Inspector.pane-released(); }
+        }
+        if root.titled: PaneTitle { pane: root.pane; }
+        if root.showing: ExternalPane {
+            pane: root.pane;
+            place: root.place;
+            titled: root.titled;
+        }
+    }
+    if PaneDrag.over == root.pane.id && (PaneDrag.part == DropPart.above || PaneDrag.part == DropPart.below): mark := Rectangle {
+        property <bool> above: PaneDrag.part == DropPart.above;
+        y: self.above ? 0px : parent.height - self.height;
+        height: parent.height / 2;
+        background: Theme.accent.with-alpha(0.08);
+        Rectangle {
+            y: parent.above ? 0px : parent.height - self.height;
+            height: 2px;
+            background: Theme.accent;
+        }
+    }
+}
+
+export component PaneStack inherits Rectangle {
+    property <int> count: Inspector.panes.length;
+    property <length> top: root.absolute-position.y;
+    // 拖到上下緣時自己捲
+    Timer {
+        interval: 16ms;
+        running: PaneDrag.id != "" && flick.content-height > flick.height
+            && PaneDrag.x >= root.absolute-position.x && PaneDrag.x < root.absolute-position.x + root.width;
+        triggered => {
+            if (PaneDrag.y >= root.top && PaneDrag.y < root.top + 20px) {
+                flick.content-y = min(0px, flick.content-y + 4px);
+            } else if (PaneDrag.y > root.top + root.height - 20px) {
+                flick.content-y = max(flick.height - flick.content-height, flick.content-y - 4px);
+            }
+        }
+    }
+    flick := Flickable {
+        width: parent.width;
+        height: parent.height;
+        // 在這裡按著拖的是列與功能；捲動用滾輪、觸控板
+        mouse-drag-pan-enabled: false;
+        content-width: self.width;
+        content-height: max(self.height, all.min-height);
+        all := VerticalLayout {
+            width: flick.width;
+            height: flick.content-height;
+            for pane[index] in Inspector.panes: Section {
+                pane: pane;
+                place: index;
+                titled: root.count > 1;
+                last: index == root.count - 1;
+                left: root.absolute-position.x;
+                right: root.absolute-position.x + root.width;
+                top: root.top;
+                bottom: root.top + root.height;
+            }
+        }
+    }
+}

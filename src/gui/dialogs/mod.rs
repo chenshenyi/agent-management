@@ -38,7 +38,7 @@ pub struct State {
     /// 等使用者決定要不要信任資料夾的那件事
     trust: Option<trust::Pending>,
     /// 正在挑的清單
-    choose: Option<Choose>,
+    choose: Option<(String, Choose)>,
     /// 正在清理哪個資料夾底下的 worktree；沒有是全部
     clean: Option<PathBuf>,
 }
@@ -62,6 +62,7 @@ pub enum Prompt {
     Note(PathBuf),
     /// 分頁 plugin 要的名稱：填好送回它的動作與對象
     Plugin {
+        name: String,
         action: String,
         item: String,
     },
@@ -91,7 +92,7 @@ pub enum Confirm {
     /// 刪掉表格的一列或一欄
     Sheet(Removal),
     /// 分頁 plugin 要使用者確認的動作
-    Plugin { action: String, item: String },
+    Plugin { name: String, action: String, item: String },
     /// 把這個 worktree 接到父分支最新的位置
     Restack(PathBuf),
 }

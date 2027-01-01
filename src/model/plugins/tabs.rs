@@ -50,7 +50,7 @@ const GIT: Plugin = plugin(
         "src/gui/addons/tabs/git/manage.rs",
         "src/gui/addons/tabs/git/mod.rs",
         "src/gui/addons/tabs/git/rows.rs",
-        "src/gui/addons/tabs/git/shares.rs",
+        "src/gui/addons/tabs/git/former.rs",
         "ui/pages/inspector/graph.slint",
     ],
 );

@@ -11,6 +11,7 @@ use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle as _, LogicalPosition, ModelRc, SharedString, VecModel};
 
 use super::find::{center, choose_at, click, items, labelled, pick, right_click};
+use super::pane::change;
 use super::window;
 use crate::gui::ui::{AppWindow, Detail, ExternalAction, ExternalRow, Inspector, ModeOption, Row, Web};
 use crate::gui::web::place;
@@ -298,10 +299,10 @@ fn a_tab_from_an_extension_brings_its_icons_checks_and_disabled_items() {
         menu: ModelRc::new(VecModel::from(menu)),
         ..ExternalRow::default()
     };
-    inspector.set_external_rows(ModelRc::new(VecModel::from(vec![row])));
+    change(&window, |pane| pane.rows = ModelRc::new(VecModel::from(vec![row])));
     let done = Rc::new(RefCell::new(Vec::new()));
     let record = Rc::clone(&done);
-    inspector.on_external_act(move |id, name| record.borrow_mut().push(format!("{id} {name}")));
+    inspector.on_external_act(move |_, id, name| record.borrow_mut().push(format!("{id} {name}")));
     let line = ElementHandle::find_by_accessible_label(&window, "item").next().map(|one| center(&one)).unwrap();
     right_click(&window, line);
     // 危險的排最後
@@ -357,11 +358,11 @@ fn a_row_that_goes_away_while_its_menu_is_open_is_harmless() {
         }])),
         ..ExternalRow::default()
     };
-    inspector.set_external_rows(ModelRc::new(VecModel::from(vec![row])));
+    change(&window, |pane| pane.rows = ModelRc::new(VecModel::from(vec![row])));
     labelled(&window, "More for item")[0].invoke_accessible_default_action();
     mock_elapsed_time(Duration::from_millis(50));
     assert_eq!(titles(&window), ["go"]);
-    inspector.set_external_rows(ModelRc::new(VecModel::from(Vec::new())));
+    change(&window, |pane| pane.rows = ModelRc::new(VecModel::from(Vec::new())));
     mock_elapsed_time(Duration::from_millis(50));
     press(&window, Key::DownArrow);
     press(&window, Key::Return);

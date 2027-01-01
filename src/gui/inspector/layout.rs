@@ -5,10 +5,11 @@ use std::rc::Rc;
 use slint::ComponentHandle as _;
 
 use super::{refresh, viewer, with_window};
+use crate::gui::addons::tabs::git;
 use crate::gui::ui::{AppWindow, Inspector, QueuePick};
 use crate::gui::{Gui, addons};
 use crate::model::panel::{
-    Display, DisplayItem, GitSection, HistoryScope, LEFT_WIDTH, Layout, ListStyle, RIGHT_WIDTH, Side, SplitSection, Tab,
+    Display, DisplayItem, GitSection, HistoryScope, LEFT_WIDTH, Layout, ListStyle, RIGHT_WIDTH, Side, Tab,
 };
 
 /// 版面改了：存起來、補讀剛打開的分頁
@@ -22,7 +23,10 @@ pub fn layout_changed(gui: &Gui) {
             // 存使用者選的，不是這個資料夾沒有它時暫時顯示的
             external_tab: Some(gui.addons.tab.wanted.borrow().clone()).filter(|name| !name.is_empty()),
             tabs: gui.addons.tab.choices.borrow().clone(),
-            tab_order: gui.addons.tab.order.borrow().clone(),
+            tab_order: Vec::new(),
+            groups: gui.addons.tab.groups.borrow().clone(),
+            open: gui.addons.tab.open.borrow().clone(),
+            weights: gui.addons.tab.weights.borrow().clone(),
             wrap_lines: inspector.get_wrap_lines(),
             queue_collapsed: window.global::<QueuePick<'_>>().get_collapsed(),
             display: Display {
@@ -34,6 +38,7 @@ pub fn layout_changed(gui: &Gui) {
         if let Err(problem) = gui.panel.save_layout(&layout) {
             gui.say(&problem.to_string());
         }
+        inspector.set_arranged(inspector.get_arranged().wrapping_add(1));
     });
     viewer::render(gui);
     // 側欄卡片要顯示的資訊可能變了
@@ -71,7 +76,7 @@ pub fn set_width(gui: &Gui, side: Side, width: u16) {
 }
 
 pub fn set_tab(gui: &Gui, tab: Tab) {
-    addons::tab::choose(gui, tab.plugin());
+    addons::tab::choose(gui, tab.feature());
     layout_changed(gui);
 }
 
@@ -94,22 +99,13 @@ pub fn set_files_view(gui: &Gui, view: ListStyle) {
     set_view(gui, "snapshots", view);
 }
 
-/// Git 分頁的歷史列哪些 commit：記在 Git 分頁 plugin 那裡
+/// 歷史列哪些 commit：記在 Git 的 plugin 那裡
 pub fn set_history_scope(gui: &Gui, scope: HistoryScope) {
     let scope = match scope {
         HistoryScope::Current => "history:current",
         HistoryScope::All => "history:all",
     };
-    addons::tab::act_builtin(gui, "git", scope);
-}
-
-/// Git 分頁一區佔的百分比：記在 Git 分頁 plugin 那裡
-pub fn set_split(gui: &Gui, section: SplitSection, percent: u8) {
-    let action = match section {
-        SplitSection::Changes => "split",
-        SplitSection::Branches => "lower-split",
-    };
-    addons::tab::act_builtin(gui, "git", &format!("{action}:{percent}"));
+    addons::tab::act_builtin(gui, "history", scope);
 }
 
 pub fn set_wrap(gui: &Gui, on: bool) {
@@ -126,21 +122,14 @@ pub fn set_display(gui: &Gui, item: DisplayItem, show: bool) {
     layout_changed(gui);
 }
 
-/// Git 分頁的區塊展開、收合：記在 Git 分頁 plugin 那裡（上半部整區是衝突、已暫存、改動三個）
+/// Git 分頁的區塊展開、收合：記在 Git 分頁 plugin 那裡
 pub fn set_section(gui: &Gui, section: GitSection, open: bool) {
-    let names: &[&str] = match section {
-        GitSection::Changes => &["conflicts", "staged", "unstaged"],
-        GitSection::History => &["history"],
-        GitSection::Conflicts => &["conflicts"],
-        GitSection::Staged => &["staged"],
-        GitSection::Unstaged => &["unstaged"],
-        GitSection::Compare => &["compare"],
-        GitSection::Branches => &["branches"],
-        GitSection::Stashes => &["stashes"],
+    let name = match section {
+        GitSection::Conflicts => "conflicts",
+        GitSection::Staged => "staged",
+        GitSection::Unstaged => "unstaged",
     };
-    for name in names {
-        addons::tab::act_builtin(gui, "git", &format!("{}:{name}", if open { "open" } else { "close" }));
-    }
+    addons::tab::act_builtin(gui, "git", &format!("{}:{name}", if open { "open" } else { "close" }));
 }
 
 /// 開視窗時把上次的版面放回畫面
@@ -154,7 +143,13 @@ pub fn restore(window: &AppWindow, gui: &Rc<Gui>) {
     // 畫面上的分頁等選到資料夾時照它決定（`tab::settle`）
     gui.addons.tab.wanted.replace(layout.external_tab.unwrap_or_else(|| "files".to_owned()));
     gui.addons.tab.choices.replace(layout.tabs);
-    gui.addons.tab.order.replace(layout.tab_order);
+    let untouched = layout.open.is_empty() && layout.weights.is_empty() && layout.groups.is_empty();
+    // 以前 Git 的收合與比例記在它自己那裡
+    let (open, weights) =
+        if untouched { git::arrangement(&gui.context.borrow().local.state()) } else { (layout.open, layout.weights) };
+    gui.addons.tab.groups.replace(layout.groups);
+    gui.addons.tab.open.replace(open);
+    gui.addons.tab.weights.replace(weights);
     inspector.set_wrap_lines(layout.wrap_lines);
     window.global::<QueuePick<'_>>().set_collapsed(layout.queue_collapsed);
     inspector.set_show_branch(layout.display.branch);

@@ -72,9 +72,9 @@ fn confirm_prompt(gui: &Gui, window: &AppWindow) {
             close(window);
             marks::write(gui, &path, &text);
         }
-        Prompt::Plugin { action, item } => {
+        Prompt::Plugin { name, action, item } => {
             close(window);
-            addons::tab::act_with_input(gui, Some(item).filter(|one| !one.is_empty()), action, text);
+            addons::tab::act_with_input(gui, &name, Some(item).filter(|one| !one.is_empty()), action, text);
         }
     }
 }
@@ -88,8 +88,8 @@ fn confirm_action(gui: &Gui, window: &AppWindow) {
         close(window);
     }
     match action {
-        Confirm::Plugin { action, item } => {
-            addons::tab::act_with_input(gui, Some(item).filter(|one| !one.is_empty()), action, String::new());
+        Confirm::Plugin { name, action, item } => {
+            addons::tab::act_with_input(gui, &name, Some(item).filter(|one| !one.is_empty()), action, String::new());
         }
         Confirm::Delete(plan) => super::delete::run(gui, plan),
         Confirm::DiscardSettings => settings::discard(gui, window),

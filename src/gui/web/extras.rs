@@ -61,6 +61,6 @@ pub(super) fn extra(gui: &Gui, wanted: &str) {
     };
     gui.spawn(tr("Saving…"), work, |done, outcome| {
         note(done, &outcome.unwrap_or_else(|problem| problem.to_string()));
-        addons::tab::refresh(done, None, None);
+        addons::tab::reread(done);
     });
 }

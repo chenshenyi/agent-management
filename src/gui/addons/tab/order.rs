@@ -1,52 +1,44 @@
-//! 右側欄分頁的先後：拖曳、右鍵選單與命令列都從 [`place`] 改。
-//! 移動過就存完整的順序（包括這裡看不到的、停用的、已經移除的），沒移動過的照預設。
+//! 拖著分頁或分頁裡的一個功能：指到哪裡會落在哪裡、放開變成哪些改動。排法本身在 `stack`。
 
 use std::rc::Rc;
 
 use slint::{ComponentHandle as _, Model as _};
 
-use super::super::super::ui::{AppWindow, Inspector};
-use super::super::super::{Gui, inspector};
-use super::place::{BUILTIN_TABS, every_external, known, settle};
-use crate::model::panel::TabSpot;
-use am_core::trf;
+use super::panes;
+use crate::gui::ui::{AppWindow, DropPart, Inspector, PaneDrag};
+use crate::model::panel::{PaneSpot, TabRow, TabSpot};
 
-/// 全部分頁的順序：存過的照存的，沒存過的內建分頁接在它預設的前一個後面，沒存過的外部分頁放最後
-fn arranged(saved: &[String], builtin: &[&str], external: &[String]) -> Vec<String> {
-    let mut order = saved.to_vec();
-    let mut next = 0;
-    for name in builtin {
-        let at = order.iter().position(|one| one == name).unwrap_or_else(|| {
-            order.insert(next, (*name).to_owned());
-            next
-        });
-        next = at.saturating_add(1);
-    }
-    for name in external {
-        if !order.contains(name) {
-            order.push(name.clone());
-        }
-    }
-    order
+/// 拖著的是哪個功能；`whole` 是它那個分頁整個
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Held {
+    name: String,
+    whole: bool,
 }
 
-/// 把一個分頁移到另一個的旁邊；要靠著的不在（或就是自己）時不動
-fn relocated(mut order: Vec<String>, name: &str, spot: &TabSpot) -> Vec<String> {
-    let (TabSpot::Before(other) | TabSpot::After(other)) = spot;
-    if other != name && order.contains(other) {
-        order.retain(|one| one != name);
-        let at = order.iter().position(|one| one == other).unwrap_or_default();
-        order.insert(at.saturating_add(usize::from(matches!(spot, TabSpot::After(_)))), name.to_owned());
-    }
-    order
+/// 畫面上的排法：固定露在外面的分頁、目前分頁裡的功能
+#[derive(Debug, Default)]
+struct Scene {
+    front: Vec<String>,
+    panes: Vec<String>,
 }
 
-/// 拖著 `name`、指標在 `over` 的前半或後半，放開會去哪；不會動的是 `None`。
+/// 分頁放到 `over` 的旁邊，會靠著哪一個；不會動的是 `None`。
 /// 靠著越過的那一個放，中間看不到的分頁才不會跟著換邊。`front` 不含暫時露出來的，指到它算最後
 fn landing(front: &[String], name: &str, over: &str, after: bool) -> Option<TabSpot> {
-    let source = front.iter().position(|one| one == name)?;
+    let beside = |gap: usize| {
+        let next = front.get(gap).cloned().map(TabSpot::Before);
+        next.or_else(|| front.last().cloned().map(TabSpot::After))
+    };
     let target = front.iter().position(|one| one == over);
     let gap = target.map_or(front.len(), |at| at.saturating_add(usize::from(after)));
+    // 從別的地方來的：照指的放
+    let Some(source) = front.iter().position(|one| one == name) else {
+        return if after {
+            target.map(|_| TabSpot::After(over.to_owned())).or_else(|| beside(gap))
+        } else {
+            beside(gap)
+        };
+    };
     if gap < source {
         front.get(gap).cloned().map(TabSpot::Before)
     } else if gap > source.saturating_add(1) {
@@ -57,7 +49,7 @@ fn landing(front: &[String], name: &str, over: &str, after: bool) -> Option<TabS
 }
 
 /// 往左或往右越過一個看得到的分頁
-fn step(front: &[String], name: &str, left: bool) -> Option<TabSpot> {
+pub(super) fn step(front: &[String], name: &str, left: bool) -> Option<TabSpot> {
     let source = front.iter().position(|one| one == name)?;
     if left {
         front.get(source.checked_sub(1)?).cloned().map(TabSpot::Before)
@@ -66,105 +58,138 @@ fn step(front: &[String], name: &str, left: bool) -> Option<TabSpot> {
     }
 }
 
-/// 現在全部分頁的順序
-pub(super) fn current(gui: &Gui) -> Vec<String> {
-    arranged(&gui.addons.tab.order.borrow(), &BUILTIN_TABS, &every_external(gui))
-}
-
-/// 移動一個分頁；存起來，下次照舊
-pub fn place(gui: &Gui, name: &str, spot: &TabSpot) {
-    let (TabSpot::Before(other) | TabSpot::After(other)) = spot;
-    if let Some(unknown) = [name, other.as_str()].into_iter().find(|one| known(gui, one).is_none()) {
-        return gui.say(&trf!("There is no “{name}” tab", name = unknown));
+/// 指在 `over` 的 `part`，放開會落在哪一個的哪一邊；不會動的是 `None`
+fn aim(scene: &Scene, held: &Held, over: &str, part: DropPart) -> Option<(String, DropPart)> {
+    let lead = scene.panes.first().is_some_and(|one| one == over);
+    let found = Some((over.to_owned(), part));
+    match part {
+        DropPart::None => None,
+        // 已經在那個分頁裡
+        DropPart::Into if over == held.name || (!held.whole && lead) => None,
+        DropPart::Into => found,
+        DropPart::Before | DropPart::After => {
+            // 暫時露出來的拖到自己身上；疊著的一個拉出來時，指到的就是它原本的分頁也算
+            if held.whole && held.name == over {
+                return None;
+            }
+            // 一個功能是從分頁裡拿出來的，不在這一排
+            let name = if held.whole { held.name.as_str() } else { "" };
+            Some(match landing(&scene.front, name, over, part == DropPart::After)? {
+                TabSpot::Before(other) => (other, DropPart::Before),
+                TabSpot::After(other) => (other, DropPart::After),
+            })
+        }
+        DropPart::Above | DropPart::Below => {
+            let target = scene.panes.iter().position(|one| one == over)?;
+            let gap = target.saturating_add(usize::from(part == DropPart::Below));
+            let source = scene.panes.iter().position(|one| *one == held.name);
+            let still = source.is_some_and(|at| held.whole || gap == at || gap == at.saturating_add(1));
+            if still { None } else { found }
+        }
     }
-    let order = relocated(current(gui), name, spot);
-    // 移回跟預設一樣就不記
-    let default = arranged(&[], &BUILTIN_TABS, &every_external(gui));
-    keep(gui, if order == default { Vec::new() } else { order });
 }
 
-/// 全部恢復成預設的順序
-pub fn reset(gui: &Gui) {
-    keep(gui, Vec::new());
-}
-
-fn keep(gui: &Gui, order: Vec<String>) {
-    gui.addons.tab.order.replace(order);
-    settle(gui);
-    inspector::layout_changed(gui);
+/// 放開：照落點變成哪些改動
+fn changes(scene: &Scene, held: Held, (over, part): (String, DropPart)) -> Vec<TabRow> {
+    let Held { name, whole } = held;
+    let spot = match part {
+        DropPart::None => return Vec::new(),
+        DropPart::Into => PaneSpot::With(over),
+        DropPart::Above => PaneSpot::Above(over),
+        DropPart::Below => PaneSpot::Below(over),
+        DropPart::Before | DropPart::After => {
+            // 拿走的正好是第一個：它原本的分頁之後由剩下的帶頭
+            let rest = || scene.panes.iter().find(|one| **one != name).cloned();
+            let beside = if over == name { rest().unwrap_or(over) } else { over };
+            let placed = if part == DropPart::After { TabSpot::After(beside) } else { TabSpot::Before(beside) };
+            let alone = TabRow::Stack { name: name.clone(), spot: PaneSpot::Alone, whole: false };
+            let moved = TabRow::Move { name: name.clone(), spot: placed };
+            // 放進這一排的就露在外面
+            let front = TabRow::Front { name, front: true };
+            return if whole { vec![moved, front] } else { vec![alone, moved, front] };
+        }
+    };
+    vec![TabRow::Stack { name, spot, whole }]
 }
 
 /// 固定露在外面的分頁，照畫面上的順序
-fn front(page: &Inspector<'_>) -> Vec<String> {
+pub(super) fn front(page: &Inspector<'_>) -> Vec<String> {
     page.get_tabs().iter().filter(|one| one.front).map(|one| one.id.to_string()).collect()
 }
 
-/// 拖著的分頁指到別的分頁：標出放開會落在哪裡
-fn aim(page: &Inspector<'_>, over: &str, after: bool) {
-    let found = landing(&front(page), &page.get_tab_dragged(), over, after);
-    page.set_tab_drop_after(matches!(found, Some(TabSpot::After(_))));
-    let beside = found.map(|(TabSpot::Before(other) | TabSpot::After(other))| other);
-    page.set_tab_drop(beside.unwrap_or_default().into());
+fn scene(page: &Inspector<'_>) -> Scene {
+    Scene { front: front(page), panes: panes::ids(page) }
 }
 
-/// 標出來的落點
-fn aimed(page: &Inspector<'_>) -> Option<TabSpot> {
-    let other = Some(page.get_tab_drop().to_string()).filter(|one| !one.is_empty())?;
-    Some(if page.get_tab_drop_after() { TabSpot::After(other) } else { TabSpot::Before(other) })
+fn held(drag: &PaneDrag<'_>) -> Held {
+    Held { name: drag.get_id().into(), whole: drag.get_whole() }
 }
 
-/// 不接著拖，也不留著落點的標記
-pub(super) fn let_go(page: &Inspector<'_>) {
-    page.set_tab_dragged("".into());
-    page.set_tab_drop("".into());
+/// 拖著時按 Esc，或指著的東西換了：不接著拖，回傳原本有沒有在拖
+pub fn let_go(window: &AppWindow) -> bool {
+    let drag = window.global::<PaneDrag<'_>>();
+    let dragging = !drag.get_id().is_empty();
+    if dragging {
+        drag.invoke_cancel();
+    }
+    dragging
 }
 
-/// 拖曳與選單的操作換算成移到哪裡，交給 `change`
-pub fn bind_moving(window: &AppWindow, change: impl Fn(&str, &TabSpot) + 'static) {
-    let page = window.global::<Inspector<'_>>();
-    let change = Rc::new(change);
+/// 拖曳換算成改動，交給 `change`
+pub fn bind_moving(window: &AppWindow, change: impl Fn(TabRow) + 'static) {
+    let drag = window.global::<PaneDrag<'_>>();
     let shown = window.as_weak();
-    page.on_tab_over(move |over, after| {
-        if let Some(now) = shown.upgrade() {
-            aim(&now.global::<Inspector<'_>>(), &over, after);
-        }
+    drag.on_point(move |key, part| {
+        let (Some(now), Some((_, over))) = (shown.upgrade(), key.split_once(':')) else {
+            return;
+        };
+        let state = now.global::<PaneDrag<'_>>();
+        let (beside, side) =
+            aim(&scene(&now.global()), &held(&state), over, part).unwrap_or((String::new(), DropPart::None));
+        state.set_over(beside.into());
+        state.set_part(side);
     });
-    let cancelled = window.as_weak();
-    page.on_tab_let_go(move || {
-        if let Some(now) = cancelled.upgrade() {
-            let_go(&now.global::<Inspector<'_>>());
-        }
-    });
-    let (dropped, dropping) = (window.as_weak(), Rc::clone(&change));
-    page.on_tab_dropped(move || {
-        if let Some(now) = dropped.upgrade() {
-            let state = now.global::<Inspector<'_>>();
-            let (name, spot) = (state.get_tab_dragged(), aimed(&state));
-            let_go(&state);
-            if let Some(spot) = spot {
-                dropping(&name, &spot);
-            }
-        }
-    });
-    let stepping = window.as_weak();
-    page.on_tab_step(move |name, left| {
-        let front = stepping.upgrade().map_or_default(|now| front(&now.global::<Inspector<'_>>()));
-        if let Some(spot) = step(&front, &name, left) {
-            change(&name, &spot);
+    let dropped = window.as_weak();
+    let change = Rc::new(change);
+    drag.on_dropped(move || {
+        let Some(now) = dropped.upgrade() else {
+            return;
+        };
+        let state = now.global::<PaneDrag<'_>>();
+        let found = changes(&scene(&now.global()), held(&state), (state.get_over().into(), state.get_part()));
+        // 先收掉標記：改了之後指著的可能已經不在
+        state.invoke_stop();
+        for one in found {
+            change(one);
         }
     });
 }
 
-pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
-    let moving = Rc::clone(gui);
-    bind_moving(window, move |name, spot| place(&moving, name, spot));
-    let resetting = Rc::clone(gui);
-    window.global::<Inspector<'_>>().on_tab_reset(move || reset(&resetting));
+/// 一項改動寫成一句短的，測試比對用
+#[cfg(test)]
+pub fn spelled(change: &TabRow) -> String {
+    match change {
+        TabRow::Front { name, front } => format!("{name} front {front}"),
+        TabRow::Move { name, spot: TabSpot::Before(other) } => format!("{name} < {other}"),
+        TabRow::Move { name, spot: TabSpot::After(other) } => format!("{name} > {other}"),
+        TabRow::Stack { name, spot, whole } => {
+            let place = match spot {
+                PaneSpot::Above(other) => format!("above {other}"),
+                PaneSpot::Below(other) => format!("below {other}"),
+                PaneSpot::With(other) => format!("+ {other}"),
+                PaneSpot::Alone => "alone".to_owned(),
+            };
+            format!("{name}{} {place}", if *whole { " whole" } else { "" })
+        }
+        TabRow::Open { name, open } => format!("{name} open {open}"),
+        TabRow::Share { name, percent } => format!("{name} share {percent}"),
+        TabRow::Reset => "reset".to_owned(),
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{BUILTIN_TABS, TabSpot, arranged, landing, relocated, step};
+    use super::{DropPart, Held, Scene, TabSpot, aim, changes, landing, spelled, step};
 
     fn names(list: &str) -> Vec<String> {
         list.split_whitespace().map(str::to_owned).collect()
@@ -176,43 +201,6 @@ mod tests {
 
     fn after(name: &str) -> TabSpot {
         TabSpot::After(name.to_owned())
-    }
-
-    #[test]
-    fn tabs_without_a_saved_place_go_where_they_are_by_default() {
-        let cases = [
-            // 沒存過順序：照預設，外部的在後
-            ("", "files git todo", "notes", "files git todo notes"),
-            // 新的內建分頁跟著它預設的前一個走，第一個就在最前面
-            ("todo git files", "files git devices todo", "", "todo git devices files"),
-            ("todo git", "files git todo", "", "files todo git"),
-            // 連著兩個新的照預設的先後
-            ("todo files", "files one two todo", "", "todo files one two"),
-            // 新的外部分頁在最後，不跟著被移到前面的內建分頁
-            ("todo files notes", "files todo", "alpha notes", "todo files notes alpha"),
-            // 移除了的留著位置，裝回來就在原位
-            ("files notes todo", "files todo", "", "files notes todo"),
-            ("files notes todo", "files todo", "notes", "files notes todo"),
-        ];
-        for (saved, builtin, external, expected) in cases {
-            let builtin: Vec<&str> = builtin.split_whitespace().collect();
-            let found = arranged(&names(saved), &builtin, &names(external));
-            assert_eq!(found, names(expected), "{saved} / {builtin:?} / {external}");
-        }
-    }
-
-    #[test]
-    fn a_moved_tab_sits_next_to_the_one_it_was_put_beside() {
-        let cases = [
-            ("todo", before("files"), "todo files git notes"),
-            ("files", after("todo"), "git todo files notes"),
-            ("files", after("notes"), "git todo notes files"),
-            ("git", before("git"), "files git todo notes"),
-            ("git", after("missing"), "files git todo notes"),
-        ];
-        for (name, spot, expected) in cases {
-            assert_eq!(relocated(names("files git todo notes"), name, &spot), names(expected), "{name} {spot:?}");
-        }
     }
 
     #[test]
@@ -230,35 +218,69 @@ mod tests {
             // 指到暫時露出來的：放在固定的那些之後
             ("files", "heavy", false, Some(after("approval"))),
             ("approval", "heavy", true, None),
-            // 暫時露出來的自己不能拖
-            ("heavy", "files", false, None),
+            // 不在這一排的（暫時露出來的、從分頁裡拿出來的）照指的放
+            ("heavy", "files", false, Some(before("files"))),
+            ("heavy", "todo", true, Some(after("todo"))),
+            ("heavy", "memory", false, Some(after("approval"))),
         ];
         for (name, over, half, expected) in cases {
             assert_eq!(landing(&front, name, over, half), expected, "{name} on {over}, {half}");
         }
     }
 
-    /// 「裝置」出現之前存下的順序：它接在預設的前一個（「改動」）後面，不跑到別的地方
     #[test]
-    fn the_devices_tab_joins_an_order_saved_without_it() {
-        let saved = names(
-            "approval files search git mr issue pipeline milestone tag todo quick heavy cleanup bookmarks memory snapshots",
-        );
-        let found = arranged(&saved, &BUILTIN_TABS, &names("notes"));
-        assert_eq!(found, [saved, names("devices notes")].concat());
-        let moved = relocated(found, "devices", &before("approval"));
-        assert_eq!(moved.first().map(String::as_str), Some("devices"));
+    fn a_step_passes_one_visible_tab() {
+        let front = names("files search todo");
+        for (name, left, expected) in [
+            ("search", true, Some(before("files"))),
+            ("search", false, Some(after("todo"))),
+            ("files", true, None),
+            ("todo", false, None),
+            ("heavy", true, None),
+        ] {
+            assert_eq!(step(&front, name, left), expected, "{name} {left}");
+        }
     }
 
-    /// 不是 git repo 時看不到 Git 與 GitHub：移動別的分頁，它們的位置還在
+    /// 正在看的是 Git 分頁：git、branches、history 疊在一起。放開之後變成哪些改動
+    fn written(name: &str, whole: bool, over: &str, part: DropPart) -> String {
+        let scene = Scene { front: names("files git todo"), panes: names("git branches history") };
+        let held = Held { name: name.to_owned(), whole };
+        let Some(spot) = aim(&scene, &held, over, part) else {
+            return String::new();
+        };
+        changes(&scene, held, spot).iter().map(spelled).collect::<Vec<_>>().join(", ")
+    }
+
     #[test]
-    fn hidden_tabs_keep_their_place_when_others_move() {
-        let order = names("files search git github todo approval");
-        let front = names("files search todo approval");
-        let right = relocated(order, "search", &step(&front, "search", false).unwrap());
-        assert_eq!(right, names("files git github todo search approval"));
-        let left = relocated(right, "search", &step(&names("files todo search approval"), "search", true).unwrap());
-        assert_eq!(left, names("files git github search todo approval"));
-        assert_eq!((step(&front, "files", true), step(&front, "approval", false)), (None, None));
+    fn a_dropped_tab_says_what_changes() {
+        for (name, over, part, expected) in [
+            ("todo", "files", DropPart::Into, "todo whole + files"),
+            ("todo", "branches", DropPart::Above, "todo whole above branches"),
+            ("todo", "git", DropPart::Before, "todo < git, todo front true"),
+            // 拖到自己、自己的內容上、原本的位置：都不動
+            ("git", "git", DropPart::Into, ""),
+            ("git", "history", DropPart::Below, ""),
+            ("git", "files", DropPart::After, ""),
+        ] {
+            assert_eq!(written(name, true, over, part), expected, "{name} {over} {part:?}");
+        }
+    }
+
+    #[test]
+    fn a_dropped_feature_says_what_changes() {
+        for (name, over, part, expected) in [
+            ("branches", "git", DropPart::Into, ""),
+            ("branches", "git", DropPart::Below, ""),
+            ("branches", "history", DropPart::Above, ""),
+            ("branches", "branches", DropPart::Above, ""),
+            ("branches", "history", DropPart::Below, "branches below history"),
+            ("branches", "todo", DropPart::Into, "branches + todo"),
+            ("branches", "todo", DropPart::After, "branches alone, branches > todo, branches front true"),
+            // 拿走第一個，放在原本的分頁前面：靠著剩下的那幾個
+            ("git", "git", DropPart::Before, "git alone, git < branches, git front true"),
+        ] {
+            assert_eq!(written(name, false, over, part), expected, "{name} {over} {part:?}");
+        }
     }
 }

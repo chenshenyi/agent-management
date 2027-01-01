@@ -1,244 +1,100 @@
-// 分頁的一到三串列，各自捲動，中間的線可以拖
+// 一個功能的一或兩串列，各自捲動，中間的線可以拖
 
 import { ListView } from "std-widgets.slint";
-import { Inspector, ExternalAction, ExternalRow } from "state.slint";
+import { Inspector, ExternalAction, ExternalRow, Pane } from "state.slint";
 import { MenuRect } from "../../controls/popup/menu.slint";
-import { Theme } from "../../theme.slint";
 import { EntryCard } from "card.slint";
+import { Divider } from "stack/divider.slint";
 import { GraphRow } from "graph.slint";
 import { Entry } from "row.slint";
 
 component RowList inherits ListView {
+    in property <string> owner;
     in property <[ExternalRow]> rows;
-    // 第一列在整個分頁裡是第幾列：拖放的落點用它算
+    // 第一列在這個功能裡是第幾列：拖放的落點用它算
     in property <int> offset;
-    // 第一串畫卡片、不畫線圖；下面的相反
-    in property <bool> primary;
     callback context(string, [ExternalAction], MenuRect);
     for row[index] in root.rows: VerticalLayout {
-        padding-right: root.primary && row.card ? 10px : 0px;
-        if !(root.primary && row.card) && row.graph.columns == 0: Entry {
+        padding-right: row.card ? 10px : 0px;
+        if !row.card && row.graph.columns == 0: Entry {
+            owner: root.owner;
             entry: row;
             index: index + root.offset;
             first: index == 0;
             context(id, actions, anchor) => { root.context(id, actions, anchor); }
         }
-        if root.primary && row.card: EntryCard {
+        if row.card: EntryCard {
+            owner: root.owner;
             entry: row;
             context(id, actions, anchor) => { root.context(id, actions, anchor); }
         }
-        if !root.primary && row.graph.columns > 0: GraphRow {
+        if !row.card && row.graph.columns > 0: GraphRow {
+            owner: root.owner;
             entry: row;
             context(id, actions, anchor) => { root.context(id, actions, anchor); }
-        }
-    }
-}
-
-component Divider inherits Rectangle {
-    in property <bool> enabled;
-    // 指標在整塊清單裡的高度：線會跟著移動，不能用線自己的座標
-    callback pressed(length);
-    callback moved(length);
-    // 放開，或系統收走這次拖曳
-    callback released();
-    height: 6px;
-    Rectangle {
-        y: 2px;
-        height: drag.has-hover || drag.pressed ? 2px : 1px;
-        background: drag.has-hover || drag.pressed ? Theme.accent : Theme.separator;
-    }
-    drag := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: root.enabled ? MouseCursor.row-resize : MouseCursor.default;
-        moved => {
-            if (self.pressed) {
-                root.moved(root.y + self.mouse-y);
-            }
-        }
-        pointer-event(event) => {
-            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
-                root.pressed(root.y + self.mouse-y);
-            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
-                root.released();
-            }
         }
     }
 }
 
 export component ExternalLists inherits Rectangle {
+    in property <Pane> pane;
+    // 在 `Inspector.panes` 裡第幾個
+    in property <int> place;
     callback context(string, [ExternalAction], MenuRect);
-    // 兩串：上面佔 external-split %，下面只有標題（收合）時不佔多的高度。
-    // 三串：只剩收合標題的那串剛好放標題，其他照比例分剩下的高度
-    property <bool> two: Inspector.external-lower.length > 0;
-    property <bool> three: self.two && Inspector.external-bottom.length > 0;
-    property <length> free: max(0px, self.height - (self.three ? 12px : 6px));
-    property <bool> lower-closed: Inspector.external-lower.length <= 1;
-
-    // 三串時的下限，百分比（跟 rows.rs 的 PANE_LEAST 一樣）與高度
-    property <int> least: 15;
-    property <length> least-height: 52px;
-    property <bool> top-open: Inspector.external-rows-titles == 0;
-    property <bool> middle-open: Inspector.external-lower-titles == 0;
-    property <bool> bottom-open: Inspector.external-bottom-titles == 0;
-    // 標題列高 26px，第二個起上面多 8px（row.slint 的 Entry），清單自己上下各留 2px
-    pure function titles-height(count: int) -> length {
-        return count * 34px - 4px;
-    }
-    // 展開的幾串可以分的高度與它們的比例總和
-    property <length> spare: max(0px, self.free
-        - (self.top-open ? 0px : self.titles-height(Inspector.external-rows-titles))
-        - (self.middle-open ? 0px : self.titles-height(Inspector.external-lower-titles))
-        - (self.bottom-open ? 0px : self.titles-height(Inspector.external-bottom-titles)));
-    property <int> bottom-split: 100 - Inspector.external-split - Inspector.external-lower-split;
-    property <int> weight: max(1, (self.top-open ? Inspector.external-split : 0)
-        + (self.middle-open ? Inspector.external-lower-split : 0) + (self.bottom-open ? self.bottom-split : 0));
-    property <length> shared-top: !self.two ? self.height
-        : !self.three ? (self.lower-closed ? max(0px, self.free - 28px) : self.free * Inspector.external-split / 100)
-        : !self.top-open ? self.titles-height(Inspector.external-rows-titles)
-        : max(self.least-height, min(self.spare * Inspector.external-split / self.weight,
-            self.spare - (self.middle-open ? self.least-height : 0px) - (self.bottom-open ? self.least-height : 0px)));
-    property <length> shared-middle: !self.three ? 0px
-        : !self.middle-open ? self.titles-height(Inspector.external-lower-titles)
-        // 歷史收合時中間拿走上面剩的全部
-        : max(self.least-height, min(
-            self.bottom-open ? self.spare * Inspector.external-lower-split / self.weight : self.spare,
-            self.spare - (self.top-open ? self.shared-top : 0px) - (self.bottom-open ? self.least-height : 0px)));
-
+    // 上面佔 `split` %，下面只有一列標題（收合）時不佔多的高度
+    property <bool> two: root.pane.lower.length > 0;
+    property <bool> lower-closed: root.pane.lower.length <= 1;
+    property <length> free: max(0px, self.height - 6px);
     // 拖的時候直接用高度畫：不跟著百分比一格一格跳，重讀拿到的舊比例也不會把線拉回去。放開才換算成百分比
     property <bool> dragging;
-    property <length> live-top;
-    property <length> live-middle;
-    property <length> top: self.dragging ? self.live-top : self.shared-top;
-    property <length> middle: !self.three ? self.height - self.top - 6px : self.dragging ? self.live-middle : self.shared-middle;
-
-    // 一條線能拖：它上面與下面各有展開的一串
-    property <bool> first-drags: !self.three ? !self.lower-closed
-        : self.top-open && (self.middle-open || self.bottom-open);
-    property <bool> second-drags: self.bottom-open && (self.top-open || self.middle-open);
-
-    // 按下時指標與各串的高度：每次都從這裡算起，拖過頭再拖回來時，線還在指標底下、被推擠的那串也回到原本的高度
+    property <length> live;
+    property <length> top: !self.two ? self.height
+        : self.dragging ? self.live
+        : self.lower-closed ? max(0px, self.free - 28px) : self.free * root.pane.split / 100;
+    // 按下時指標與上面那串的高度：每次都從這裡算起，拖過頭再拖回來時，線還在指標底下
     property <length> from;
     property <length> from-top;
-    property <length> from-middle;
-    property <length> from-bottom;
     property <bool> shifted;
-    // 分頁換了或少了一串：線不在了，收不到放開
-    property <string> tab: Inspector.external-tab;
-    changed tab => { self.dragging = false; }
+    // 少了一串：線不在了，收不到放開
     changed two => { self.dragging = false; }
-    changed three => { self.dragging = false; }
-
-    function grab(at: length) {
-        self.from = at;
-        self.from-top = self.top;
-        self.from-middle = self.middle;
-        self.from-bottom = self.free - self.top - self.middle;
-        self.live-top = self.top;
-        self.live-middle = self.middle;
-        self.shifted = false;
-        self.dragging = true;
-    }
-    // 一串還能讓出多少；收合的不讓
-    pure function room(open: bool, height: length) -> length {
-        return open ? max(0px, height - max(self.least-height, self.spare * self.least / self.weight)) : 0px;
-    }
-    // 第一條線：往下先拿分支的，分支到下限了再拿歷史的；往上讓給最近的展開那串
-    function pull-first(at: length) {
-        self.shifted = self.shifted || at != self.from;
-        if (!self.three) {
-            self.live-top = clamp(self.from-top + at - self.from, self.free * 20%, self.free * 80%);
-            return;
-        }
-        self.live-top = self.from-top + clamp(at - self.from, -self.room(self.top-open, self.from-top),
-            self.room(self.middle-open, self.from-middle) + self.room(self.bottom-open, self.from-bottom));
-        if (self.middle-open) {
-            self.live-middle = max(self.from-middle - self.room(true, self.from-middle), self.from-middle - (self.live-top - self.from-top));
-        }
-    }
-    // 第二條線：往上先拿分支的，再拿改動的；往下讓給最近的展開那串
-    function pull-second(at: length) {
-        self.shifted = self.shifted || at != self.from;
-        self.lent = clamp(at - self.from,
-            -self.room(self.middle-open, self.from-middle) - self.room(self.top-open, self.from-top),
-            self.room(self.bottom-open, self.from-bottom));
-        if (self.middle-open) {
-            self.live-middle = max(self.from-middle - self.room(true, self.from-middle), self.from-middle + self.lent);
-            self.live-top = self.from-top + self.lent - (self.live-middle - self.from-middle);
-        } else {
-            self.live-top = self.from-top + self.lent;
-        }
-    }
-    property <length> lent;
-    // 高度換成百分比；收合的那串比例不變
-    pure function share(height: length) -> int {
-        return self.spare > 0px ? round(height / self.spare * self.weight) : 0;
-    }
-    property <int> kept;
-    function drop() {
-        if (!self.dragging) {
-            return;
-        }
-        if (self.shifted && !self.three) {
-            Inspector.external-split = self.free > 0px ? clamp(round(self.live-top / self.free * 100), 20, 80) : Inspector.external-split;
-        } else if (self.shifted) {
-            // 歷史收合時它的比例不變，另外兩串互換
-            self.kept = self.bottom-split;
-            if (self.top-open) {
-                Inspector.external-split = clamp(self.share(self.live-top), self.least,
-                    100 - self.least - (!self.middle-open ? Inspector.external-lower-split : self.bottom-open ? self.least : self.kept));
-            }
-            if (self.middle-open) {
-                Inspector.external-lower-split = self.bottom-open
-                    ? clamp(self.share(self.live-middle), self.least, 100 - self.least - Inspector.external-split)
-                    : 100 - self.kept - Inspector.external-split;
-            }
-        }
-        self.dragging = false;
-        if (self.shifted && self.three) {
-            Inspector.external-splits-done(Inspector.external-split, Inspector.external-lower-split);
-        } else if (self.shifted) {
-            Inspector.external-split-done(Inspector.external-split);
-        }
-    }
-
     RowList {
         y: 0px;
         width: root.width;
         height: root.top;
-        primary: true;
-        rows: Inspector.external-rows;
+        owner: root.pane.id;
+        rows: root.pane.rows;
         context(id, actions, anchor) => { root.context(id, actions, anchor); }
     }
     if root.two: Divider {
         y: root.top;
         width: parent.width;
-        enabled: root.first-drags;
-        pressed(at) => { root.grab(at); }
-        moved(at) => { root.pull-first(at); }
-        released => { root.drop(); }
+        enabled: !root.lower-closed;
+        pressed(at) => {
+            root.from = at;
+            root.from-top = root.top;
+            root.live = root.top;
+            root.shifted = false;
+            root.dragging = true;
+        }
+        moved(at) => {
+            root.shifted = root.shifted || at != root.from;
+            root.live = clamp(root.from-top + at - root.from, root.free * 20%, root.free * 80%);
+        }
+        released => {
+            if (root.dragging && root.shifted && root.free > 0px) {
+                Inspector.panes[root.place].split = clamp(round(root.live / root.free * 100), 20, 80);
+                Inspector.external-split-done(root.pane.id, Inspector.panes[root.place].split);
+            }
+            root.dragging = false;
+        }
     }
     if root.two: RowList {
         y: root.top + 6px;
         width: parent.width;
-        height: max(0px, root.middle);
-        rows: Inspector.external-lower;
-        offset: Inspector.external-rows.length;
-        context(id, actions, anchor) => { root.context(id, actions, anchor); }
-    }
-    if root.three: Divider {
-        y: root.top + root.middle + 6px;
-        width: parent.width;
-        enabled: root.second-drags;
-        pressed(at) => { root.grab(at); }
-        moved(at) => { root.pull-second(at); }
-        released => { root.drop(); }
-    }
-    if root.three: RowList {
-        y: root.top + root.middle + 12px;
-        width: parent.width;
         height: max(0px, root.height - self.y);
-        rows: Inspector.external-bottom;
-        offset: Inspector.external-rows.length + Inspector.external-lower.length;
+        owner: root.pane.id;
+        rows: root.pane.lower;
+        offset: root.pane.rows.length;
         context(id, actions, anchor) => { root.context(id, actions, anchor); }
     }
 }

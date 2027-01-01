@@ -11,6 +11,8 @@ export { Icons }
 
 // 一個欄位：輸入框（可以帶按鈕）、勾選框、一段說明，或並排的幾個小輸入框
 export component FieldLine inherits HorizontalLayout {
+    // 哪一個功能的
+    in property <string> owner;
     in property <ExternalField> field;
     callback edited(string);
     private property <bool> plain: root.field.check == 0 && !root.field.note && !root.field.narrow && root.field.columns.length == 0;
@@ -21,7 +23,7 @@ export component FieldLine inherits HorizontalLayout {
         height: 24px;
         text: root.field.placeholder;
         checked: root.field.check == 2;
-        toggled => { Inspector.external-act("", root.field.id); }
+        toggled => { Inspector.external-act(root.owner, "", root.field.id); }
     }
     if root.field.note: Caption {
         text: root.field.placeholder;
@@ -42,7 +44,7 @@ export component FieldLine inherits HorizontalLayout {
             accessible-label: column.label;
             edited(text) => {
                 column.text = text;
-                Inspector.external-field(column.id, text, false);
+                Inspector.external-field(root.owner, column.id, text, false);
             }
         }
     }
@@ -63,7 +65,7 @@ export component FieldLine inherits HorizontalLayout {
                 function hand-over() {
                     if (self.text != root.field.text) {
                         root.edited(self.text);
-                        Inspector.external-field(root.field.id, self.text, true);
+                        Inspector.external-field(root.owner, root.field.id, self.text, true);
                     }
                 }
                 changed known => { self.text = self.known; }
@@ -87,7 +89,7 @@ export component FieldLine inherits HorizontalLayout {
                 label: step.title;
                 enabled: !step.disabled;
                 y: (parent.height - self.height) / 2;
-                clicked => { Inspector.external-act("", step.id); }
+                clicked => { Inspector.external-act(root.owner, "", step.id); }
             }
         }
     }
@@ -107,9 +109,9 @@ export component FieldLine inherits HorizontalLayout {
             placeholder: root.field.placeholder;
             edited(text) => {
                 root.edited(text);
-                Inspector.external-field(root.field.id, text, false);
+                Inspector.external-field(root.owner, root.field.id, text, false);
             }
-            accepted(text) => { Inspector.external-field(root.field.id, text, true); }
+            accepted(text) => { Inspector.external-field(root.owner, root.field.id, text, true); }
         }
         if root.field.inner.length > 0: HorizontalLayout {
             x: parent.width - self.width - 2px;
@@ -121,7 +123,7 @@ export component FieldLine inherits HorizontalLayout {
                 checked: toggle.checked;
                 height: 24px;
                 y: (parent.height - self.height) / 2;
-                clicked => { Inspector.external-act("", toggle.id); }
+                clicked => { Inspector.external-act(root.owner, "", toggle.id); }
             }
         }
     }
@@ -132,7 +134,7 @@ export component FieldLine inherits HorizontalLayout {
         placeholder: root.field.placeholder;
         changed-text => {
             root.edited(self.text);
-            Inspector.external-field(root.field.id, self.text, false);
+            Inspector.external-field(root.owner, root.field.id, self.text, false);
         }
     }
     for button in root.field.buttons: ActionButton {
@@ -140,6 +142,6 @@ export component FieldLine inherits HorizontalLayout {
         checked: button.checked;
         enabled: !button.disabled;
         y: (parent.height - self.height) / 2;
-        clicked => { Inspector.external-act("", button.id); }
+        clicked => { Inspector.external-act(root.owner, "", button.id); }
     }
 }

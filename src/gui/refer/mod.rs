@@ -8,6 +8,7 @@ use slint::{ComponentHandle as _, Model as _};
 use crate::actions::conversation::refer::{self, Kind, Reference};
 use crate::actions::plugins as market;
 use crate::gui::Gui;
+use crate::gui::addons::tab::panes;
 use crate::gui::main::conversation::quote;
 use crate::gui::main::events::{self, DIRECTORY_PREFIX, selected_session};
 use crate::gui::main::view::list;
@@ -36,7 +37,7 @@ fn reference(source: &str) -> Option<Reference> {
 
 /// 分頁的回答：每一列的引用補成完整的，並在右鍵選單加一項；認不得或不能用的拿掉
 pub fn anchor(found: &mut Response, base: &Path, trusted: bool, kinds: &[String]) {
-    for row in found.rows.iter_mut().chain(&mut found.lower).chain(&mut found.bottom) {
+    for row in found.rows.iter_mut().chain(&mut found.lower) {
         let full = Reference::from_row(&row.refer, base, trusted, kinds);
         row.refer = full.map_or_default(|one| one.to_string());
         if !row.refer.is_empty() {
@@ -55,9 +56,8 @@ pub fn row_action(gui: &Gui, action: &str) -> bool {
         return true;
     };
     let page = window.global::<Inspector<'_>>();
-    let (upper, lower, bottom) = (page.get_external_rows(), page.get_external_lower(), page.get_external_bottom());
-    let mut rows = upper.iter().chain(lower.iter()).chain(bottom.iter());
-    if let Some(row) = rows.find(|row| row.refer == wanted) {
+    let found = panes::every_row(&page).find(|row| row.refer == wanted);
+    if let Some(row) = found {
         add(gui, wanted, &row.text);
     }
     true

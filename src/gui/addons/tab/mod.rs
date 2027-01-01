@@ -1,13 +1,20 @@
-//! 外部 plugin 的右側欄分頁：內容由 plugin 交（輸入框與一串列），主程式畫。點一列、改輸入框就再問一次；
-//! plugin 可以請主程式在中間欄打開分頁那個資料夾裡的檔案。現在有哪些分頁在 `place`。
+//! 右側欄的分頁：一個分頁是一疊功能，每個功能的內容由它的 plugin 交（輸入框與一串列），主程式畫。
+//! 點一列、改輸入框就再問那一個功能一次；plugin 可以請主程式在中間欄打開分頁那個資料夾裡的檔案。
+//! 有哪些功能在 `place`，怎麼疊在 `stack`，畫面上的那幾個在 `panes`，各自的狀態在 `live`。
 
 mod bar;
+mod heights;
+mod input;
 mod leads;
+mod live;
+mod menu;
 pub mod order;
+pub mod panes;
 mod place;
 mod request;
+mod stack;
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::{self, Debug, Formatter};
 use std::fs;
@@ -18,7 +25,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle as _, Model as _, ModelRc, SharedString, Timer};
+use slint::{ComponentHandle as _, Model as _, Timer};
 
 use super::super::dialogs::{self, Confirm, Prompt};
 use super::super::ui::{AppWindow, Inspector};
@@ -26,66 +33,52 @@ use super::super::{Gui, inspector, refer};
 use super::{Done, host, installed, rows};
 use crate::actions::plugins as market;
 use crate::model::panel::TabRow;
+use crate::model::panel::groups::Groups;
 use am_core::locale::tr;
 use am_device::Platform;
 use am_forge::Forge;
 use am_plugin::{Method, Query, Response};
 pub use bar::Choices;
-use bar::set_front;
-pub use place::{choose, every, follow_reviews, found_devices, found_hosts, jump, look_up, relabel, settle};
+pub use input::bind;
+use live::{Key, Live, Lives};
+use place::Fit;
+pub use place::{choose, every, follow, found_devices, found_hosts, jump, look_up, relabel, settle};
 pub use request::Kind;
-use request::{Note, Request, clicked};
-
-/// 打字停多久才問
-const TYPING: Duration = Duration::from_millis(250);
+use request::{Request, clicked};
 
 /// 請求在跑時多久收一次結果：等定時工作的話，切分頁會慢上一拍
 const DELIVERY: Duration = Duration::from_millis(10);
 
-/// 分頁畫面的內容屬於誰：plugin、資料夾，改動分頁再加 session
-type Key = (String, PathBuf, Option<String>);
+/// 收合著也要定時問的功能：標題上寫著它的結果（跟父分支差幾個檔案、會不會衝突）
+const PEEKED: [&str; 1] = ["compare"];
 
 #[derive(Default)]
 pub struct State {
-    /// 目前畫面上是哪個 plugin、哪個資料夾的內容
-    shown: RefCell<Option<Key>>,
-    /// 改動分頁上一次的回答：切回來先照它畫，新的回來再換掉（重算要開好幾次 git）
+    /// 每個功能在畫面上的狀態
+    lives: Lives,
+    /// 改動（回合）上一次的回答：切回來先照它畫，新的回來再換掉（重算要開好幾次 git）
     cache: RefCell<BTreeMap<Key, Response>>,
     /// 請求在跑時收結果
     delivery: Timer,
-    input: RefCell<String>,
-    /// 換了分頁或資料夾就加一：舊的回答回來時丟掉
-    token: Cell<u64>,
-    /// 同時只有一個請求在跑（plugin 本來就一次做一件事）；其他排隊：動作一個都不丟，單純重讀只留最新一個
+    /// 一個 plugin 同時只有一個請求在跑；其他排隊：動作一個都不丟，單純重讀只留最新一個
     inflight: RefCell<BTreeSet<String>>,
     queue: RefCell<VecDeque<Request>>,
-    /// 分頁上的那句話
-    note: RefCell<Note>,
-    /// 上一個請求什麼時候開始、花了多久：定時重讀太慢時拉長間隔
-    started: Cell<Option<Instant>>,
-    spent: RefCell<BTreeMap<String, Duration>>,
-    typing: Timer,
-    /// 打了還沒送出去的欄位：按按鈕或換欄位時先送，才不會漏掉最後幾個字
-    typed: RefCell<Option<String>>,
-    /// 下一個請求的拖放落點（列的代號）
-    drop_target: RefCell<Option<String>>,
-    /// 稍後再問一次（回答說還沒做完）
-    again: Timer,
-    /// 欄位的內容已經放進輸入框的是哪個分頁、資料夾（之後輸入框以使用者打的為準）
-    fields_for: RefCell<Option<Key>>,
-    /// 使用者選的分頁；選到的地方沒有它時，畫面上是別的
+    /// 使用者選的功能；它停用時畫面上是別的
     pub wanted: RefCell<String>,
-    /// 選到的地方有哪些分頁，與使用者要哪些露在外面
+    /// 現在有的分頁，照畫面上的順序
     offers: RefCell<Vec<bar::Offer>>,
     pub choices: RefCell<Choices>,
-    /// 使用者移動過的分頁順序；空的照預設（`order`）
-    pub order: RefCell<Vec<String>>,
+    /// 使用者改過的排法；空的照預設
+    pub groups: RefCell<Groups>,
+    /// 使用者展開、收合過的功能，與拖過的高度
+    pub open: RefCell<BTreeMap<String, bool>>,
+    pub weights: RefCell<BTreeMap<String, u16>>,
+    /// 正在拖功能之間的線
+    pulling: stack::Pulling,
     /// 查過的 repo（根目錄）的 remote 在哪幾家
     hosts: RefCell<BTreeMap<PathBuf, Vec<Forge>>>,
     /// 查過的資料夾能用哪些裝置
     devices: RefCell<BTreeMap<PathBuf, Vec<Platform>>>,
-    /// 最近一次查好的；下一個 repo 還沒查好時先照它
-    last_hosts: RefCell<Vec<Forge>>,
 }
 
 /// 回答說還沒做完時多久後再問
@@ -108,12 +101,15 @@ impl State {
     }
 }
 
-/// 命令列對分頁列的改動
+/// 命令列與拖曳、選單對分頁排法的改動
 pub fn rearrange(gui: &Gui, change: TabRow) {
     match change {
-        TabRow::Front { name, front } => set_front(gui, &name, front),
-        TabRow::Move { name, spot } => order::place(gui, &name, &spot),
-        TabRow::Reset => order::reset(gui),
+        TabRow::Front { name, front } => bar::set_front(gui, &name, front),
+        TabRow::Move { name, spot } => stack::relocate(gui, &name, &spot),
+        TabRow::Stack { name, spot, whole } => stack::place(gui, &name, &spot, whole),
+        TabRow::Open { name, open } => stack::set_open(gui, &name, open),
+        TabRow::Share { name, percent } => stack::share(gui, &name, percent),
+        TabRow::Reset => stack::reset(gui),
     }
 }
 
@@ -124,119 +120,139 @@ pub fn select(gui: &Gui, name: &str) {
     };
     gui.addons.tab.wanted.replace(name.to_owned());
     window.global::<Inspector<'_>>().set_right_open(true);
-    show(gui, name);
+    follow(gui);
 }
 
-/// 畫面換到某個分頁
-fn show(gui: &Gui, name: &str) {
+fn with_page(gui: &Gui, body: impl FnOnce(&Inspector<'_>)) {
     if let Some(window) = gui.window.upgrade() {
-        window.global::<Inspector<'_>>().set_external_tab(name.into());
-        bar::arrange(gui);
-        refresh(gui, None, None);
+        body(&window.global::<Inspector<'_>>());
     }
 }
 
-/// 定時重讀：上一次花的時間乘 [`IDLE_FACTOR`] 還沒到就不讀，慢的分頁不會一直占著背景
+/// 目前分頁裡看得到內容的功能，由上到下
+fn watched(gui: &Gui) -> Vec<String> {
+    let mut found = Vec::new();
+    with_page(gui, |page| {
+        let panes = page.get_panes();
+        let shown = panes.iter().filter(|one| one.open || PEEKED.contains(&one.id.as_str()));
+        found = shown.map(|one| one.id.to_string()).collect();
+    });
+    found
+}
+
+/// 重讀目前分頁的每一個功能
+pub fn reread(gui: &Gui) {
+    for name in watched(gui) {
+        refresh(gui, &name, None, None);
+    }
+}
+
+/// 定時重讀。內建的跟著（agent 隨時會改檔案、加待辦）；搜尋自己邊找邊更新，外部的在切換資料夾、點擊與打字時才更新。
+/// 上一次花的時間乘 [`IDLE_FACTOR`] 還沒到就不讀，慢的不會一直占著背景
 pub fn poll(gui: &Gui) {
-    let tab = &gui.addons.tab;
-    let name =
-        gui.window.upgrade().map_or_default(|window| window.global::<Inspector<'_>>().get_external_tab().to_string());
-    let spent = tab.spent.borrow().get(&name).copied().unwrap_or_default();
-    if tab.started.get().is_some_and(|at| at.elapsed() < spent.saturating_mul(IDLE_FACTOR)) {
-        return;
+    for name in watched(gui) {
+        let live = gui.addons.tab.lives.of(&name);
+        let resting = live.started.get().is_some_and(|at| at.elapsed() < live.spent.get().saturating_mul(IDLE_FACTOR));
+        if name != "search" && gui.addons.is_builtin(&name) && !resting {
+            refresh(gui, &name, None, None);
+        }
     }
-    refresh(gui, None, None);
 }
 
-/// 分頁開著時照目前的資料夾重問；`item` 是剛點的那一列，`action` 是列上或底部的動作（`submit` 是 Enter）
-pub fn refresh(gui: &Gui, item: Option<String>, action: Option<String>) {
+/// 照目前的資料夾重問一個功能；`item` 是剛點的那一列，`action` 是列上或底部的動作（`submit` 是 Enter）
+pub fn refresh(gui: &Gui, name: &str, item: Option<String>, action: Option<String>) {
     let kind = if item.is_none() && action.is_none() { Kind::Reread } else { Kind::Act };
-    send(gui, kind, item, action);
+    send(gui, name, kind, item, action);
 }
 
-fn send(gui: &Gui, mut kind: Kind, item: Option<String>, action: Option<String>) {
+fn send(gui: &Gui, name: &str, mut kind: Kind, item: Option<String>, action: Option<String>) {
     let Some(window) = gui.window.upgrade() else {
         return;
     };
     let page = window.global::<Inspector<'_>>();
-    let name = page.get_external_tab().to_string();
-    let directory = gui.inspector.borrow().directory();
     let tab = &gui.addons.tab;
-    let Some(directory) = directory.filter(|_| !name.is_empty()) else {
-        return leave(gui);
+    let directory = gui.inspector.borrow().directory();
+    let Some(directory) = directory.filter(|_| panes::get(&page, name).is_some()) else {
+        return;
     };
+    let live = tab.lives.of(name);
     let session = super::super::main::events::selected_session(gui).map(|one| one.id);
-    let key = (name.clone(), directory.clone(), session.clone().filter(|_| name == "snapshots"));
-    if tab.shown.borrow().as_ref() != Some(&key) {
-        // 換了 plugin 或資料夾：舊的內容、輸入與排隊的請求先清掉，還在跑的那個回來時丟掉
-        tab.shown.replace(Some(key.clone()));
-        tab.token.set(tab.token.get().wrapping_add(1));
-        abandon(tab);
-        tab.input.borrow_mut().clear();
-        tab.typed.take();
-        tab.note.take();
-        page.set_external_note(SharedString::default());
-        page.set_external_input(SharedString::default());
-        page.set_external_rows(ModelRc::default());
-        let cached = tab.cache.borrow().get(&key).cloned();
+    let key = (directory.clone(), session.clone().filter(|_| name == "snapshots"));
+    if live.shown.borrow().as_ref() != Some(&key) {
+        // 換了資料夾：舊的內容、輸入與排隊的請求先清掉，還在跑的那個回來時丟掉
+        live.reset(Some(key.clone()));
+        abandon(tab, name);
+        panes::clear(&page, name, "");
+        let cached = tab.cache.borrow().get(&key).filter(|_| name == "snapshots").cloned();
         if let Some(mut found) = cached {
-            draw(gui, &page, &mut found);
+            draw(gui, &page, name, &live, &mut found);
+        }
+    }
+    match place::fit(gui, name) {
+        Fit::Yes => {}
+        Fit::Waiting => return,
+        Fit::No(reason) => {
+            abandon(tab, name);
+            return panes::clear(&page, name, &reason);
         }
     }
     let query = Query {
         directory: Some(directory),
-        input: Some(tab.input.borrow().clone()),
+        input: Some(live.input.borrow().clone()),
         item,
         action,
         session,
-        target: tab.drop_target.take(),
+        target: live.drop_target.take(),
         ..Query::default()
     };
     {
         let mut queue = tab.queue.borrow_mut();
-        // 排隊中最後一個也只是重讀的話換成這個新的（比較新）；動作不能被換掉
+        // 這個功能排著的最後一個也只是重讀的話換成這個新的（比較新）；動作不能被換掉
+        let last = queue.iter().rposition(|one| one.name == name);
         if kind.replaceable()
-            && let Some(last) = queue.pop_back_if(|last| last.kind.replaceable())
-            && last.kind == Kind::Typed
+            && let Some(at) = last.filter(|at| queue.get(*at).is_some_and(|one| one.kind.replaceable()))
+            && queue.remove(at).is_some_and(|one| one.kind == Kind::Typed)
         {
             kind = Kind::Typed;
         }
-        queue.push_back(Request { name, query, kind, token: Some(tab.token.get()) });
+        queue.push_back(Request { name: name.to_owned(), query, kind, token: Some(live.token.get()) });
     }
     pump(gui);
 }
 
-/// 排著的都不做了，命令列要做的除外
-fn abandon(tab: &State) {
-    tab.queue.borrow_mut().retain(|one| one.kind == Kind::Command);
+/// 一個功能排著的都不做了，命令列要做的除外
+fn abandon(tab: &State, name: &str) {
+    tab.queue.borrow_mut().retain(|one| one.name != name || one.kind == Kind::Command);
 }
 
 /// 沒有資料夾可看，或還在看新選的資料夾有什麼：清掉上一個的內容
 pub fn leave(gui: &Gui) {
     let tab = &gui.addons.tab;
-    tab.shown.replace(None);
-    abandon(tab);
-    if let Some(window) = gui.window.upgrade() {
-        window.global::<Inspector<'_>>().set_external_rows(ModelRc::default());
+    for (name, live) in tab.lives.all() {
+        live.reset(None);
+        live.fits.set(None);
+        abandon(tab, &name);
+        with_page(gui, |page| panes::clear(page, &name, ""));
     }
 }
 
 /// 對話框回來的動作：`input` 是使用者填的名稱（確認對話框是空的）
-pub fn act_with_input(gui: &Gui, item: Option<String>, action: String, input: String) {
-    gui.addons.tab.input.replace(input);
-    refresh(gui, item, Some(action));
-    gui.addons.tab.input.borrow_mut().clear();
+pub fn act_with_input(gui: &Gui, name: &str, item: Option<String>, action: String, input: String) {
+    let live = gui.addons.tab.lives.of(name);
+    live.input.replace(input);
+    refresh(gui, name, item, Some(action));
+    live.input.borrow_mut().clear();
 }
 
-/// 對一個內建分頁 plugin 做一個動作（命令列用）：跟其他請求一起在背景排隊，分頁開著就畫出來
+/// 對一個內建功能做一個動作（命令列用）：跟其他請求一起在背景排隊，在畫面上就畫出來
 pub fn act_builtin(gui: &Gui, name: &str, action: &str) {
     let Some(directory) = gui.inspector.borrow().directory() else {
         return;
     };
     let action = Some(action.to_owned());
-    let open = gui.window.upgrade().is_some_and(|window| window.global::<Inspector<'_>>().get_external_tab() == name);
-    if open {
-        return send(gui, Kind::Command, None, action);
+    let shown = gui.window.upgrade().is_some_and(|window| panes::get(&window.global(), name).is_some());
+    if shown {
+        return send(gui, name, Kind::Command, None, action);
     }
     let query = Query { directory: Some(directory), action, ..Query::default() };
     let request = Request { name: name.to_owned(), query, kind: Kind::Command, token: None };
@@ -260,7 +276,8 @@ fn pump(gui: &Gui) {
         };
         let pool = Arc::clone(&gui.addons.pool);
         let context = gui.context.borrow().clone();
-        let effects = clicked(kind, query.action.as_deref()).then(|| context.clone());
+        let acted = clicked(kind, query.action.as_deref());
+        let effects = acted.then(|| context.clone());
         // 內建的（待辦、改動）直接用；其他是市集裝的
         let plugin = if let Some(builtin) = gui.addons.builtins.get(&name) {
             builtin
@@ -271,7 +288,7 @@ fn pump(gui: &Gui) {
             host::external(context, found, Arc::clone(&pool))
         };
         tab.inflight.borrow_mut().insert(name.clone());
-        tab.started.set(Some(Instant::now()));
+        tab.lives.of(&name).started.set(Some(Instant::now()));
         let sender = gui.addons.results.0.clone();
         drop(thread::spawn(move || {
             let began = Instant::now();
@@ -282,7 +299,7 @@ fn pump(gui: &Gui) {
                 found.message = problem.to_string();
             }
             // 接收端關閉代表視窗已經關了
-            let about = Asked { name: name.clone(), token, kind, spent: began.elapsed() };
+            let about = Asked { name: name.clone(), token, kind, acted, spent: began.elapsed() };
             drop(sender.send(Done::Tab(about, Box::new(answer))));
             pool.finish(&name);
         }));
@@ -309,14 +326,19 @@ fn deliver(gui: &Gui) {
 }
 
 /// 畫出回答裡的內容（不含要主程式做的事）
-fn draw(gui: &Gui, page: &Inspector<'_>, found: &mut Response) {
-    page.set_external_placeholder(mem::take(&mut found.placeholder).into());
-    if let Some((name, directory, _)) = gui.addons.tab.shown.borrow().as_ref() {
+fn draw(gui: &Gui, page: &Inspector<'_>, name: &str, live: &Live, found: &mut Response) {
+    if let Some((directory, _)) = live.shown.borrow().as_ref() {
         let kinds = installed(gui).iter().find(|one| one.manifest.name == *name).map(|one| one.manifest.refers.clone());
         refer::anchor(found, directory, gui.addons.is_builtin(name), &kinds.unwrap_or_default());
     }
-    rows::fill(page, found);
-    fill_fields(gui, page, mem::take(&mut found.fields), mem::take(&mut found.below));
+    panes::edit(page, name, |pane| {
+        rows::fill(pane, found);
+        // 第一次打開時欄位整組換上，之後只照回答更新
+        let (upper, below) = (mem::take(&mut found.fields), mem::take(&mut found.below));
+        if rows::fields(pane, upper, below, !live.filled.get()) {
+            live.filled.set(true);
+        }
+    });
 }
 
 /// 請求打開的檔案一定要在分頁的資料夾裡
@@ -326,151 +348,83 @@ fn inside(directory: &Path, relative: &str) -> Option<PathBuf> {
     (file.starts_with(top) && file.is_file()).then_some(file)
 }
 
-/// 欄位：第一次打開這個分頁（資料夾）時整組換上，之後只照回答更新（見 [`rows::fields`]）
-fn fill_fields(gui: &Gui, page: &Inspector<'_>, fields: Vec<am_plugin::Field>, below: Vec<am_plugin::Field>) {
-    let key = gui.addons.tab.shown.borrow().clone();
-    let first = *gui.addons.tab.fields_for.borrow() != key;
-    if rows::fields(page, fields, below, first) {
-        gui.addons.tab.fields_for.replace(key);
-    }
-}
-
 /// 回答是哪一個請求的
 #[derive(Debug)]
 pub struct Asked {
     name: String,
     token: Option<u64>,
     kind: Kind,
+    /// 使用者按下或送出的，不是重讀
+    acted: bool,
     spent: Duration,
 }
 
-pub fn answered(gui: &Gui, asked: Asked, answer: Result<Response, String>) {
+pub fn answered(gui: &Gui, asked: &Asked, answer: Result<Response, String>) {
     let tab = &gui.addons.tab;
-    tab.inflight.borrow_mut().remove(&asked.name);
+    let name = asked.name.as_str();
+    tab.inflight.borrow_mut().remove(name);
     // 後面還排著剛拖完的分隔線：這個回答裡的位置是拖之前的，照它畫線會跳回去
-    let dragged = tab.queue.borrow().iter().any(|one| one.name == asked.name && one.places_line());
+    let dragged = tab.queue.borrow().iter().any(|one| one.name == name && one.places_line());
     pump(gui);
-    if asked.token == Some(tab.token.get()) {
-        tab.note.borrow_mut().take(asked.kind, !gui.addons.is_builtin(&asked.name), &answer);
-        apply(gui, answer.map(|found| if dragged { Response { split: 0, lower_split: 0, ..found } } else { found }));
+    let live = tab.lives.of(name);
+    live.spent.set(asked.spent);
+    // 別的功能可能畫著同一份東西（commit 之後的歷史、切換分支之後的改動）
+    let changed = asked.acted || answer.as_ref().is_ok_and(|found| found.reload);
+    if asked.token == Some(live.token.get()) {
+        live.note.borrow_mut().take(asked.kind, !gui.addons.is_builtin(name), &answer);
+        apply(gui, name, &live, answer.map(|found| if dragged { Response { split: 0, ..found } } else { found }));
     }
-    tab.spent.borrow_mut().insert(asked.name, asked.spent);
+    if changed {
+        for other in watched(gui).iter().filter(|one| *one != name && gui.addons.is_builtin(one)) {
+            refresh(gui, other, None, None);
+        }
+    }
 }
 
-/// 要使用者確認、輸入或挑一個的對話框
-fn ask(gui: &Gui, window: &AppWindow, found: &mut Response) {
+/// 要使用者確認、輸入或挑一個的對話框；回來時送給同一個功能
+fn ask(gui: &Gui, window: &AppWindow, name: &str, found: &mut Response) {
+    let of = || name.to_owned();
     if let Some(confirm) = found.confirm.take() {
         let title = if confirm.title.is_empty() { tr("Confirm").to_owned() } else { confirm.title };
         let label = if confirm.label.is_empty() { title.clone() } else { confirm.label };
         let texts = [title.as_str(), confirm.text.as_str(), confirm.warning.as_str(), label.as_str()];
-        dialogs::ask_confirm(gui, window, texts, Confirm::Plugin { action: confirm.action, item: confirm.item });
+        let then = Confirm::Plugin { name: of(), action: confirm.action, item: confirm.item };
+        dialogs::ask_confirm(gui, window, texts, then);
     }
     if let Some(prompt) = found.prompt.take() {
-        let then = Prompt::Plugin { action: prompt.action, item: prompt.item };
+        let then = Prompt::Plugin { name: of(), action: prompt.action, item: prompt.item };
         dialogs::ask_name(gui, window, &prompt.title, &prompt.value, then);
     }
     if let Some(choose) = found.choose.take() {
-        dialogs::ask_choice(gui, window, choose);
+        dialogs::ask_choice(gui, window, name, choose);
     }
 }
 
-fn apply(gui: &Gui, answer: Result<Response, String>) {
+fn apply(gui: &Gui, name: &str, live: &Rc<Live>, answer: Result<Response, String>) {
     let Some(window) = gui.window.upgrade() else {
         return;
     };
     let page = window.global::<Inspector<'_>>();
-    page.set_external_note(gui.addons.tab.note.borrow().shown().into());
+    panes::edit(&page, name, |pane| pane.note = live.note.borrow().shown().into());
     let Ok(mut found) = answer else {
         return;
     };
-    let shown = gui.addons.tab.shown.borrow().clone();
-    if let Some(key) = shown.filter(|(name, ..)| name == "snapshots") {
+    let shown = live.shown.borrow().clone();
+    if let Some(key) = shown.clone().filter(|_| name == "snapshots") {
         gui.addons.tab.cache.borrow_mut().insert(key, found.clone());
     }
-    draw(gui, &page, &mut found);
+    draw(gui, &page, name, live, &mut found);
     if found.pending {
-        let later = Weak::clone(&gui.me);
-        gui.addons.tab.again.start(slint::TimerMode::SingleShot, AGAIN, move || {
+        let (later, of) = (Weak::clone(&gui.me), name.to_owned());
+        live.again.start(slint::TimerMode::SingleShot, AGAIN, move || {
             if let Some(strong) = later.upgrade() {
-                refresh(&strong, None, None);
+                refresh(&strong, &of, None, None);
             }
         });
     }
-    ask(gui, &window, &mut found);
+    ask(gui, &window, name, &mut found);
     if found.reload {
         inspector::reload_view(gui);
     }
-    let directory = gui.addons.tab.shown.borrow().as_ref().map(|(_, directory, _)| directory.clone());
-    leads::follow(gui, directory, found);
-}
-
-/// 欄位裡打了還沒送的字現在就送
-fn flush(gui: &Gui) {
-    let tab = &gui.addons.tab;
-    if let Some(name) = tab.typed.take() {
-        tab.typing.stop();
-        refresh(gui, None, Some(name));
-    }
-}
-
-pub fn bind(window: &AppWindow, gui: &Rc<Gui>) {
-    let page = window.global::<Inspector<'_>>();
-    on!(gui, page, on_external_pick, |target, _shown, id| refresh(&target, Some(id.to_string()), None));
-    on!(gui, page, on_external_split_done, |target, _shown, percent| refresh(
-        &target,
-        None,
-        Some(format!("split:{percent}"))
-    ));
-    on!(gui, page, on_external_splits_done, |target, _shown, top, middle| refresh(
-        &target,
-        None,
-        Some(format!("split:{top},{middle}"))
-    ));
-    on!(gui, page, on_external_drop, |target, shown, from, index| {
-        // 落在哪一列：超出清單就是根目錄
-        let row =
-            usize::try_from(index).ok().and_then(|at| shown.global::<Inspector<'_>>().get_external_rows().row_data(at));
-        target.addons.tab.drop_target.replace(Some(row.map_or_else(String::new, |one| one.id.to_string())));
-        refresh(&target, Some(from.to_string()), Some("move".to_owned()));
-    });
-    on!(gui, page, on_external_act, |target, _shown, row, action| {
-        if refer::row_action(&target, &action) {
-            return;
-        }
-        flush(&target);
-        let row = Some(row.to_string()).filter(|id| !id.is_empty());
-        refresh(&target, row, Some(action.to_string()));
-    });
-    on!(gui, page, on_external_submit, |target, _shown, text| {
-        target.addons.tab.typing.stop();
-        target.addons.tab.input.replace(text.to_string());
-        refresh(&target, None, Some("submit".to_owned()));
-        target.addons.tab.input.borrow_mut().clear();
-    });
-    on!(gui, page, on_external_field, |target, _shown, id, text, submit| {
-        let name = format!("set:{id}");
-        if submit || target.addons.tab.typed.borrow().as_ref().is_some_and(|other| *other != name) {
-            flush(&target);
-        }
-        target.addons.tab.input.replace(text.to_string());
-        if submit {
-            refresh(&target, None, Some(format!("submit:{id}")));
-        } else {
-            let later = Rc::clone(&target);
-            target.addons.tab.typed.replace(Some(name));
-            target.addons.tab.typing.start(slint::TimerMode::SingleShot, TYPING, move || flush(&later));
-        }
-    });
-    on!(gui, page, on_external_select, |target, _shown, name| select(&target, &name));
-    on!(gui, page, on_tab_front, |target, _shown, name, front| set_front(&target, &name, front));
-    order::bind(window, gui);
-    on!(gui, page, on_external_typed, |target, _shown, text| {
-        target.addons.tab.input.replace(text.to_string());
-        let later = Rc::clone(&target);
-        target
-            .addons
-            .tab
-            .typing
-            .start(slint::TimerMode::SingleShot, TYPING, move || send(&later, Kind::Typed, None, None));
-    });
+    leads::follow(gui, shown.map(|(directory, _)| directory), found);
 }

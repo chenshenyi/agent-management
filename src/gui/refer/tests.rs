@@ -1,6 +1,6 @@
 //! 拖曳與右鍵「加到對話」在真的視窗上走一遍。
 
-use crate::gui::addons::tab;
+use crate::gui::addons::tab::{self, panes};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -311,8 +311,7 @@ fn rows_of_each_tab_say_what_they_are() {
     ] {
         scene.tab(tab);
         let page = scene.stage.page();
-        let (upper, lower, bottom) = (page.get_external_rows(), page.get_external_lower(), page.get_external_bottom());
-        let shown = upper.iter().chain(lower.iter()).chain(bottom.iter());
+        let shown = panes::every_row(&page);
         let found: Vec<String> = shown.map(|row| row.refer.to_string()).collect();
         assert!(found.iter().any(|one| one.starts_with(kind)), "{tab}: {found:?}");
     }

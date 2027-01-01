@@ -21,7 +21,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
-use pane::tabs;
+use pane::{change, tabs};
 use slint::platform::update_timers_and_animations;
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
@@ -111,7 +111,7 @@ fn a_toggle_chip_is_only_as_wide_as_its_text() {
     inspector.set_right_width(480.0);
     inspector.set_root("/".into());
     inspector.set_external_tab("search".into());
-    inspector.set_external_toggles(ModelRc::new(VecModel::from(vec![toggle("Match case"), toggle("Regex")])));
+    change(&window, |pane| pane.toggles = ModelRc::new(VecModel::from(vec![toggle("Match case"), toggle("Regex")])));
     let chips: Vec<_> = ElementHandle::find_by_element_type_name(&window, "ToggleChip").collect();
     assert_eq!(chips.len(), 2);
     for chip in chips {
@@ -147,9 +147,9 @@ fn icon_buttons_sit_to_the_right_of_the_tab_input() {
     inspector.set_external_tab("files".into());
     let field =
         ExternalField { id: "filter".into(), placeholder: "Find files by name".into(), ..ExternalField::default() };
-    inspector.set_external_fields(ModelRc::new(VecModel::from(vec![field])));
+    change(&window, |pane| pane.fields = ModelRc::new(VecModel::from(vec![field])));
     let button = ExternalAction { id: "refresh".into(), title: "重讀分頁".into(), ..ExternalAction::default() };
-    inspector.set_external_inline(ModelRc::new(VecModel::from(vec![button])));
+    change(&window, |pane| pane.inline = ModelRc::new(VecModel::from(vec![button])));
     let inputs: Vec<_> = ElementHandle::find_by_accessible_label(&window, "重讀分頁").collect();
     let fields: Vec<_> = ElementHandle::find_by_element_type_name(&window, "TextField")
         .filter(|one| one.accessible_placeholder_text().is_some_and(|text| text == "Find files by name"))
@@ -248,7 +248,7 @@ fn switches_sit_inside_the_field_and_its_buttons_after_it() {
         buttons: ModelRc::new(VecModel::from(vec![button("Search"), button("More")])),
         ..ExternalField::default()
     };
-    inspector.set_external_fields(ModelRc::new(VecModel::from(vec![field])));
+    change(&window, |pane| pane.fields = ModelRc::new(VecModel::from(vec![field])));
     // 照元件型別找：分頁鈕也叫「搜尋」
     let span = |kind: &str, label: &str| {
         let found: Vec<_> = ElementHandle::find_by_element_type_name(&window, kind)
@@ -288,7 +288,7 @@ fn filter_tags_take_one_line_per_group_below_the_input() {
     inspector.set_right_width(304.0);
     inspector.set_root("/".into());
     inspector.set_external_tab("todo".into());
-    inspector.set_external_placeholder("New to-do (Enter)".into());
+    change(&window, |pane| pane.placeholder = "New to-do (Enter)".into());
     let group = |labels: &[&str]| {
         let option = |label: &&str| FilterOption { key: (*label).into(), label: (*label).into(), ..Default::default() };
         FilterGroup { options: ModelRc::new(VecModel::from(labels.iter().map(option).collect::<Vec<_>>())) }
@@ -297,10 +297,10 @@ fn filter_tags_take_one_line_per_group_below_the_input() {
         group(&["Not done", "Completed"]),
         group(&["To-do", "Needs your decision", "Waiting for review", "AI working"]),
     ];
-    inspector.set_external_filters(ModelRc::new(VecModel::from(groups)));
+    change(&window, |pane| pane.filters = ModelRc::new(VecModel::from(groups)));
     let asked = Rc::new(RefCell::new(Vec::new()));
     let seen = Rc::clone(&asked);
-    inspector.on_external_act(move |_, action| seen.borrow_mut().push(action.to_string()));
+    inspector.on_external_act(move |_, _, action| seen.borrow_mut().push(action.to_string()));
 
     let input = ElementHandle::find_by_element_type_name(&window, "TextField")
         .find(|one| one.accessible_placeholder_text().is_some_and(|text| text == "New to-do (Enter)"))

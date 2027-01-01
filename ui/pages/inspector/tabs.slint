@@ -1,4 +1,4 @@
-// 右側欄的分頁列：常用的露在外面，其他收進「⋯」；哪些露出來由使用者在同一個小視窗裡選，先後用拖的或右鍵選單改
+// 右側欄的分頁列：常用的露在外面，其他收進「⋯」；哪些露出來由使用者在同一個小視窗裡選，先後與疊法用拖的或右鍵選單改
 
 import { Inspector, TabEntry } from "state.slint";
 import { Theme } from "../../theme.slint";
@@ -6,6 +6,7 @@ import { ActionButton, ButtonStyle, Icon, IconButton, TabButton } from "../../co
 import { Check } from "../../controls/check.slint";
 import { PopupCard } from "../../controls/popup/popup-card.slint";
 import { PopupMenu } from "../../controls/popup/menu.slint";
+import { DropPart, PaneDrag } from "stack/drag.slint";
 
 global TabIcons {
     // 自己裝的分頁沒有圖示，共用拼圖的
@@ -13,6 +14,10 @@ global TabIcons {
         return id == "files" ? @image-url("../../icons/folder.svg")
             : id == "search" ? @image-url("../../icons/search.svg")
             : id == "git" ? @image-url("../../icons/git.svg")
+            : id == "compare" ? @image-url("../../icons/compare.svg")
+            : id == "branches" ? @image-url("../../icons/branch.svg")
+            : id == "stashes" ? @image-url("../../icons/stash.svg")
+            : id == "history" ? @image-url("../../icons/history.svg")
             : id == "mr" ? @image-url("../../icons/pull-request.svg")
             : id == "issue" ? @image-url("../../icons/issue.svg")
             : id == "pipeline" ? @image-url("../../icons/pipeline.svg")
@@ -74,55 +79,43 @@ component TuckedTab inherits Rectangle {
     }
 }
 
-// 露在外面的一個分頁：點了切換，左右拖或用右鍵選單換位置。暫時露出來的（`front` 是 false）固定在最後，不能移
+// 露在外面的一個分頁：點了切換，拖了換位置或疊到別的分頁，右鍵是它的選單
 component RowTab inherits Rectangle {
     in property <TabEntry> tab;
     in property <bool> first;
     // 右邊沒有別的了
     in property <bool> outermost;
-    // 右邊沒有固定露在外面的了
-    in property <bool> last;
     in property <bool> icon-only;
     in property <length> gap;
-    // 拖著時指標在分頁列內容裡的位置
+    // 拖著時指標在分頁列內容裡的位置，與在不在分頁列的高度裡
     in property <length> pointer;
-    // 指標從這一個的左緣算
-    callback drag(length);
-    // 右鍵：能不能往左、往右，指標的視窗座標
-    callback menu(bool, bool, length, length);
-    // 指標在這一個的前半（1）或後半（2）；最外側的連外面一起算
-    property <int> half: Inspector.tab-dragged == ""
+    in property <bool> level;
+    // 右鍵：指標的視窗座標
+    callback menu(length, length);
+    // 指標在這一個的前三分之一、中間或後三分之一；最外側的連外面一起算
+    property <DropPart> third: !root.level
         || (!root.first && root.pointer < root.x)
-        || (!root.outermost && root.pointer >= root.x + root.width + root.gap) ? 0
-        : root.pointer < root.x + root.width / 2 ? 1 : 2;
-    changed half => {
-        if (root.half != 0) {
-            Inspector.tab-over(root.tab.id, root.half == 2);
-        }
-    }
+        || (!root.outermost && root.pointer >= root.x + root.width + root.gap) ? DropPart.none
+        : root.pointer < root.x + root.width / 3 ? DropPart.before
+        : root.pointer < root.x + root.width * 2 / 3 ? DropPart.into : DropPart.after;
+    changed third => { PaneDrag.enter("tab:" + root.tab.id, root.third); }
     TabButton {
         icon: TabIcons.of(root.tab.id);
         text: root.tab.title;
-        badge: root.tab.id == "approval" ? Inspector.approvals : 0;
+        badge: root.tab.approvals ? Inspector.approvals : 0;
         checked: Inspector.external-tab == root.tab.id;
         icon-only: root.icon-only;
-        movable: root.tab.front;
-        opacity: Inspector.tab-dragged == root.tab.id ? 0.5 : 1;
+        opacity: PaneDrag.id == root.tab.id && PaneDrag.whole ? 0.5 : 1;
         clicked => { Inspector.external-select(root.tab.id); }
-        context(x, y) => {
-            if (root.to-left || root.to-right || Inspector.tabs-reordered) {
-                root.menu(root.to-left, root.to-right, x, y);
-            }
-        }
-        drag(offset) => { root.drag(offset); }
-        drop => { Inspector.tab-dropped(); }
-        drag-cancelled => { Inspector.tab-let-go(); }
+        context(x, y) => { root.menu(x, y); }
+        grab => { PaneDrag.press(); }
+        drag(x, y) => { PaneDrag.moved(root.tab.id, true, root.tab.title, x, y); }
+        drop => { PaneDrag.release(); }
+        drag-cancelled => { PaneDrag.cancel(); }
     }
-    property <bool> to-left: root.tab.front && !root.first;
-    property <bool> to-right: root.tab.front && !root.last;
-    // 放開會落在這裡；最外側的往內縮，才不會被裁掉
-    if Inspector.tab-drop == root.tab.id: mark := Rectangle {
-        x: Inspector.tab-drop-after ? (root.outermost ? parent.width - self.width : parent.width + (root.gap - self.width) / 2)
+    // 放開會落在這一邊；最外側的往內縮，才不會被裁掉
+    if PaneDrag.over == root.tab.id && (PaneDrag.part == DropPart.before || PaneDrag.part == DropPart.after): mark := Rectangle {
+        x: PaneDrag.part == DropPart.after ? (root.outermost ? parent.width - self.width : parent.width + (root.gap - self.width) / 2)
             : root.first ? 0px : -(root.gap + self.width) / 2;
         y: (parent.height - self.height) / 2;
         width: 2px;
@@ -130,30 +123,26 @@ component RowTab inherits Rectangle {
         border-radius: 1px;
         background: Theme.accent;
     }
+    // 疊進這個分頁
+    if PaneDrag.over == root.tab.id && PaneDrag.part == DropPart.into: joined := Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: min(parent.height, Theme.control-compact);
+        border-radius: Theme.radius-small;
+        border-width: 2px;
+        border-color: Theme.accent;
+        background: Theme.accent.with-alpha(0.12);
+    }
 }
 
 export component TabStrip inherits HorizontalLayout {
     spacing: 2px;
     // 右鍵按的那一個分頁
     private property <string> asked;
-    private property <bool> to-left;
-    private property <bool> to-right;
     // 放不下時左右捲動，「⋯」固定在右端
     area := Rectangle {
         menu := PopupMenu {
-            entries: [
-                { id: "left", title: @tr("Move left"), hidden: !root.to-left },
-                { id: "right", title: @tr("Move right"), hidden: !root.to-right },
-                { separator: true },
-                { id: "reset", title: @tr("Restore the default order"), hidden: !Inspector.tabs-reordered },
-            ];
-            chosen(id) => {
-                if (id == "reset") {
-                    Inspector.tab-reset();
-                } else {
-                    Inspector.tab-step(root.asked, id == "left");
-                }
-            }
+            entries: Inspector.tab-menu(root.asked, Inspector.arranged);
+            chosen(id) => { Inspector.arrange(root.asked, id, true); }
         }
         horizontal-stretch: 1;
         // 不寫的話會被下面量寬度用的隱藏文字撐開，把右邊的按鈕擠出視窗
@@ -176,14 +165,17 @@ export component TabStrip inherits HorizontalLayout {
         // 名稱以外每個分頁佔 35px（圖示、邊距與間隔）
         property <bool> tight: self.width < all-names.preferred-width + self.count * 36px;
         property <bool> tightest: self.width < self.count * 26px + max(64px, chosen-name.preferred-width + 12px);
+        // 拖著的指標在分頁列裡；往上拖出視窗的標題區也算
+        property <bool> level: PaneDrag.id != "" && PaneDrag.y < self.absolute-position.y + self.height;
+        property <length> pointer: PaneDrag.x - self.absolute-position.x;
         // 拖到左右緣時自己捲
         Timer {
             interval: 16ms;
-            running: Inspector.tab-dragged != "";
+            running: area.level;
             triggered => {
-                if (Inspector.tab-pointer < 12px) {
+                if (area.pointer < 12px) {
                     scroll.content-x = min(0px, scroll.content-x + 4px);
-                } else if (Inspector.tab-pointer > scroll.width - 12px) {
+                } else if (area.pointer > scroll.width - 12px) {
                     scroll.content-x = max(scroll.width - scroll.content-width, scroll.content-x - 4px);
                 }
             }
@@ -203,19 +195,13 @@ export component TabStrip inherits HorizontalLayout {
                     tab: tab;
                     first: index == 0;
                     outermost: index == area.count - 1;
-                    last: self.outermost || !Inspector.tabs[index + 1].front;
                     icon-only: Inspector.external-tab == tab.id ? area.tightest : area.tight;
                     gap: strip.spacing;
-                    pointer: Inspector.tab-pointer - scroll.content-x;
-                    menu(left, right, x, y) => {
+                    pointer: area.pointer - scroll.content-x;
+                    level: area.level;
+                    menu(x, y) => {
                         root.asked = tab.id;
-                        root.to-left = left;
-                        root.to-right = right;
                         menu.open-at(x, y);
-                    }
-                    drag(offset) => {
-                        Inspector.tab-pointer = self.x + offset + scroll.content-x;
-                        Inspector.tab-dragged = tab.id;
                     }
                 }
             }
@@ -250,7 +236,7 @@ export component TabStrip inherits HorizontalLayout {
                     spacing: 2px;
                     for tab in Inspector.tucked-tabs: TuckedTab {
                         tab: tab;
-                        badge: tab.id == "approval" ? Inspector.approvals : 0;
+                        badge: tab.approvals ? Inspector.approvals : 0;
                         clicked => {
                             popup.close();
                             Inspector.external-select(tab.id);

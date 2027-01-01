@@ -14,7 +14,7 @@ use tempfile::TempDir;
 
 use super::layout_tests::find::{center, click, items, labelled, press, right_click};
 use super::start::{bind, build};
-use super::ui::{AppWindow, DialogKind, Dialogs, Editor, Inspector, Preview};
+use super::ui::{AppWindow, DialogKind, Dialogs, Editor, Inspector, Pane, Preview};
 use super::{Gui, addons, inspector, tick};
 use crate::actions::{Context, approval};
 use crate::model::approval::{Content, State};
@@ -94,6 +94,11 @@ impl Stage {
         self.window.global::<Inspector<'_>>()
     }
 
+    /// 目前分頁裡的一個功能
+    pub fn pane(&self, name: &str) -> Pane {
+        addons::tab::panes::get(&self.page(), name).unwrap()
+    }
+
     pub fn lines(&self) -> Vec<String> {
         self.page().get_view_lines().iter().map(|line| line.text.to_string()).collect()
     }
@@ -110,16 +115,16 @@ fn why_an_action_failed_stays_until_the_next_action() {
     let stage = Stage::new();
     stage.open(&stage.repository("shop"), "git");
     // 沒有訊息、也沒有暫存任何東西
-    addons::tab::refresh(&stage.gui, None, Some("commit".to_owned()));
+    addons::tab::refresh(&stage.gui, "git", None, Some("commit".to_owned()));
     stage.settled();
-    let reason = stage.page().get_external_note();
+    let reason = stage.pane("git").note;
     assert!(!reason.is_empty());
-    addons::tab::refresh(&stage.gui, None, None);
+    addons::tab::reread(&stage.gui);
     stage.settled();
-    assert_eq!(stage.page().get_external_note(), reason, "a timed reread is not an answer to the user");
-    addons::tab::refresh(&stage.gui, None, Some("tree".to_owned()));
+    assert_eq!(stage.pane("git").note, reason, "a timed reread is not an answer to the user");
+    addons::tab::refresh(&stage.gui, "git", None, Some("tree".to_owned()));
     stage.settled();
-    assert_eq!(stage.page().get_external_note(), "");
+    assert_eq!(stage.pane("git").note, "");
 }
 
 #[test]
@@ -210,7 +215,7 @@ fn the_graph_of_all_branches_opens_commits() {
     git(&folder, &["commit", "-qm", "on the side"]);
     git(&folder, &["checkout", "-q", "-"]);
     stage.open(&folder, "git");
-    let listed = || stage.page().get_external_bottom().iter().any(|row| row.text == "on the side");
+    let listed = || stage.pane("history").rows.iter().any(|row| row.text == "on the side");
     assert!(!listed());
     press(&stage.window, "All branches");
     stage.settled();
@@ -249,12 +254,12 @@ fn cards_are_answered_in_place_while_the_list_is_reread() {
     stage.open(&folder, "approval");
     let find = |id: &str| approval::get(&context, id).unwrap();
     let reread = || {
-        addons::tab::refresh(&stage.gui, None, None);
+        addons::tab::reread(&stage.gui);
         stage.settled();
     };
     // 一次只留一張，才知道按的是哪一張
     let only = |service: &str| {
-        addons::tab::refresh(&stage.gui, None, Some(format!("service:{service}")));
+        addons::tab::refresh(&stage.gui, "approval", None, Some(format!("service:{service}")));
         stage.settled();
     };
     let write = |text: &str| {

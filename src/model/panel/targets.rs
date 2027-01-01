@@ -1,5 +1,6 @@
 //! 命令指到的畫面上的地方：右側欄的分頁、快速跳轉找什麼。
 
+use super::groups;
 use am_core::locale::tr;
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
@@ -11,7 +12,15 @@ pub enum Tab {
     #[default]
     Files,
     Search,
+    #[value(help = tr("Changes of the git repo, and the commit message"))]
     Git,
+    #[value(help = tr("What the branch changed compared with its parent"))]
+    Compare,
+    Branches,
+    #[value(help = tr("Stashed changes"))]
+    Stashes,
+    #[value(help = tr("Commits of the branch, or of every branch with the graph"))]
+    History,
     Todo,
     #[value(help = tr("Quick commands"))]
     Quick,
@@ -43,12 +52,21 @@ pub enum Tab {
 }
 
 impl Tab {
-    /// 分頁列上的代號；除了「裝置」（兩個 plugin 交內容）也是它的 plugin
+    /// 是哪個 plugin 的；「裝置」由兩個 plugin 交內容
     pub const fn plugin(self) -> &'static str {
+        groups::owner(self.feature())
+    }
+
+    /// 功能的代號
+    pub const fn feature(self) -> &'static str {
         match self {
             Self::Files => "files",
             Self::Search => "search",
             Self::Git => "git",
+            Self::Compare => "compare",
+            Self::Branches => "branches",
+            Self::Stashes => "stashes",
+            Self::History => "history",
             Self::Todo => "todo",
             Self::Quick => "quick",
             Self::Heavy => "heavy",

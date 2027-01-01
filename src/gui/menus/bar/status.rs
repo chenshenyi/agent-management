@@ -52,8 +52,9 @@ pub(super) struct Facts {
     pub editing: bool,
     /// 中間正在看工作的 log
     pub log: bool,
-    pub tab: String,
-    /// 選到的地方有的分頁
+    /// 目前分頁裡的功能
+    pub showing: Vec<String>,
+    /// 現在有的功能
     pub tabs: Vec<String>,
 }
 
@@ -92,8 +93,8 @@ pub(super) fn facts(gui: &Gui, window: &AppWindow, outside: bool) -> Facts {
         right: inspector.get_right_open(),
         editing: window.global::<Editor<'_>>().get_editing(),
         log: window.get_page() == VIEWER_PAGE && inspector.get_view_log(),
-        tab: inspector.get_external_tab().to_string(),
-        tabs: addons::tab::every(gui).into_iter().filter(|one| one.2).map(|one| one.0).collect(),
+        showing: addons::tab::panes::ids(&inspector),
+        tabs: addons::tab::every(gui).into_iter().map(|one| one.0).collect(),
     }
 }
 
@@ -102,7 +103,7 @@ pub(super) fn status(action: &Action, facts: &Facts) -> Status {
         Action::Command(command) => *command,
         Action::Tab(name) => {
             let enabled = working(facts) && facts.tabs.contains(name);
-            return Status { enabled, checked: facts.right && facts.tab == *name, title: None };
+            return Status { enabled, checked: facts.right && facts.showing.contains(name), title: None };
         }
     };
     Status { enabled: enabled(command, facts), checked: checked(command, facts), title: title(command, facts) }

@@ -15,7 +15,7 @@ use super::tabs::forge::milestone::Milestones;
 use super::tabs::forge::mr::Requests;
 use super::tabs::forge::pipeline::Pipelines;
 use super::tabs::forge::tag::Tags;
-use super::tabs::git::Git;
+use super::tabs::git::GitPart;
 use super::tabs::heavy::Queue;
 use super::tabs::memory::Memory;
 use super::tabs::places;
@@ -78,8 +78,8 @@ pub fn external(context: Context, installed: Installed, pool: Arc<Pool>) -> Shar
     Arc::new(Mutex::new(External { context, installed, pool }))
 }
 
-/// 照狀態列上的順序；名稱是 plugin 目錄裡的 id
-pub struct Builtins([(&'static str, Shared, &'static [Method]); 18]);
+/// 照狀態列上的順序；名稱是 plugin 目錄裡的 id，Git 的另外四個功能各有自己的名稱
+pub struct Builtins([(&'static str, Shared, &'static [Method]); 22]);
 
 impl Debug for Builtins {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -92,6 +92,7 @@ impl Builtins {
         // 分頁不在這裡問：開著時由 `tab` 照看的資料夾問
         let host = &[Method::Card][..];
         let none = &[][..];
+        let [changes, compare, branches, stashes, history] = GitPart::all(context.clone());
         Self([
             ("files", Arc::new(Mutex::new(Files::new(context.clone()))), none),
             ("github", Arc::new(Mutex::new(Cards::new(Forge::GitHub))), host),
@@ -101,7 +102,11 @@ impl Builtins {
             ("pipeline", Arc::new(Mutex::new(Pipelines::new(context.clone()))), none),
             ("milestone", Arc::new(Mutex::new(Milestones::new(context.clone()))), none),
             ("tag", Arc::new(Mutex::new(Tags::new(context.clone()))), none),
-            ("git", Arc::new(Mutex::new(Git::new(context.clone()))), none),
+            ("git", Arc::new(Mutex::new(changes)), none),
+            ("compare", Arc::new(Mutex::new(compare)), none),
+            ("branches", Arc::new(Mutex::new(branches)), none),
+            ("stashes", Arc::new(Mutex::new(stashes)), none),
+            ("history", Arc::new(Mutex::new(history)), none),
             ("search", Arc::new(Mutex::new(Search::new(context.clone()))), none),
             ("snapshots", Arc::new(Mutex::new(Changes::new(context.clone()))), none),
             ("todo", Arc::new(Mutex::new(Todo::new(context.clone()))), none),

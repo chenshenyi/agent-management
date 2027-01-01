@@ -124,12 +124,9 @@ pub struct Response {
     pub lower: Vec<TabRow>,
     /// 上面那串佔多少百分比（20～80）；沒給用 50。拖完分隔線時送 `split:<百分比>`
     pub split: u8,
-    /// 分頁：第三串列，在 `lower` 下面（`lower` 是空的時候不畫）。有它時三串之間兩條分隔線，
-    /// `split` 與 `lower_split` 是上面、中間兩串佔的百分比（各至少 15，剩下的是第三串），
-    /// 拖完任一條送 `split:<上>,<中>`
-    pub bottom: Vec<TabRow>,
-    /// 中間那串佔多少百分比；只在有 `bottom` 時用。有 `bottom` 時 `split` 與這個沒給（0）的各自照畫面上的
-    pub lower_split: u8,
+    /// 分頁：跟別的功能疊在同一個分頁時，標題右邊的幾個字（例如有幾項）與它的語意色
+    pub summary: String,
+    pub summary_tone: String,
     /// 分頁：輸入框下面的篩選標籤（`Action::section` 相同的一行，`checked` 是開著的），
     /// 與 `lines` 那一行右邊的文字按鈕（放不下時在它下面一行）
     pub filters: Vec<Action>,

@@ -12,6 +12,8 @@ import { ReferDrag } from "../../controls/refer/drag.slint";
 
 export component EntryCard inherits Rectangle {
     in property <ExternalRow> entry;
+    // 哪一個功能的
+    in property <string> owner;
     callback context(string, [ExternalAction], MenuRect);
     height: layout.preferred-height;
     // 最上面那一行有沒有東西；沒有就不留一行空白
@@ -27,7 +29,7 @@ export component EntryCard inherits Rectangle {
             accessible-label: root.entry.text;
             accessible-action-default => {
                 if (root.entry.pick) {
-                    Inspector.external-pick(root.entry.id);
+                    Inspector.external-pick(root.owner, root.entry.id);
                 }
             }
             // 墊在內容底下：沒有自己要接的地方按右鍵，開整張卡片的選單；`pick` 的整張按得下去，有代號的拖得進對話
@@ -39,7 +41,7 @@ export component EntryCard inherits Rectangle {
                 height: parent.height;
                 clicked => {
                     if (root.entry.pick && !ReferDrag.dragged) {
-                        Inspector.external-pick(root.entry.id);
+                        Inspector.external-pick(root.owner, root.entry.id);
                     }
                 }
                 moved => {
@@ -80,7 +82,7 @@ export component EntryCard inherits Rectangle {
                 accessible-expandable: true;
                 accessible-expanded: root.entry.expanded == 1;
                 accessible-action-default => { self.clicked(); }
-                clicked => { Inspector.external-act(root.entry.id, "fold"); }
+                clicked => { Inspector.external-act(root.owner, root.entry.id, "fold"); }
                 pointer-event(event) => {
                     if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
                         root.context(root.entry.id, root.entry.menu,
@@ -146,7 +148,7 @@ export component EntryCard inherits Rectangle {
                             height: Theme.control-compact;
                             accessible-role: button;
                             accessible-label: root.entry.more;
-                            accessible-action-default => { Inspector.external-pick(root.entry.id); }
+                            accessible-action-default => { Inspector.external-pick(root.owner, root.entry.id); }
                             Text {
                                 x: 0px;
                                 text: root.entry.more;
@@ -157,7 +159,7 @@ export component EntryCard inherits Rectangle {
                             }
                             TouchArea {
                                 mouse-cursor: pointer;
-                                clicked => { Inspector.external-pick(root.entry.id); }
+                                clicked => { Inspector.external-pick(root.owner, root.entry.id); }
                             }
                         }
                     }
@@ -174,7 +176,7 @@ export component EntryCard inherits Rectangle {
                         height: Theme.thumbnail;
                         accessible-role: button;
                         accessible-label: @tr("Open image {}", index + 1);
-                        accessible-action-default => { Inspector.external-act(root.entry.id, "image:" + index); }
+                        accessible-action-default => { Inspector.external-act(root.owner, root.entry.id, "image:" + index); }
                         Image {
                             width: parent.width;
                             height: parent.height;
@@ -183,7 +185,7 @@ export component EntryCard inherits Rectangle {
                         }
                         TouchArea {
                             mouse-cursor: pointer;
-                            clicked => { Inspector.external-act(root.entry.id, "image:" + index); }
+                            clicked => { Inspector.external-act(root.owner, root.entry.id, "image:" + index); }
                         }
                     }
                 }
@@ -193,7 +195,7 @@ export component EntryCard inherits Rectangle {
                         text: choice.title;
                         checked: choice.checked;
                         round: choice.switch;
-                        toggled => { Inspector.external-act(root.entry.id, choice.id); }
+                        toggled => { Inspector.external-act(root.owner, root.entry.id, choice.id); }
                     }
                     // 選項的說明，跟選項的字對齊
                     if choice.heading != "": HorizontalLayout {
@@ -211,7 +213,7 @@ export component EntryCard inherits Rectangle {
                     height: 56px;
                     placeholder: root.entry.field-hint;
                     text: root.entry.field-text;
-                    changed-text => { Inspector.external-field(self.owner, self.text, false); }
+                    changed-text => { Inspector.external-field(root.owner, self.owner, self.text, false); }
                     // 前面的卡片不見了，這一格換成另一張卡片的
                     changed owner => { self.draft(root.entry.field-text); }
                 }
@@ -222,7 +224,7 @@ export component EntryCard inherits Rectangle {
                         text: button.title;
                         enabled: !button.disabled;
                         height: 28px;
-                        clicked => { Inspector.external-act(root.entry.id, button.id); }
+                        clicked => { Inspector.external-act(root.owner, root.entry.id, button.id); }
                     }
                 }
                 if root.entry.status != "": HorizontalLayout {
@@ -258,7 +260,7 @@ export component EntryCard inherits Rectangle {
                         kind: button.checked ? ButtonStyle.primary : ButtonStyle.normal;
                         enabled: !button.disabled;
                         height: 28px;
-                        clicked => { Inspector.external-act(root.entry.id, button.id); }
+                        clicked => { Inspector.external-act(root.owner, root.entry.id, button.id); }
                     }
                 }
             }
