@@ -3,11 +3,13 @@
 
 import { Inspector } from "../../inspector/state.slint";
 import { Heading } from "../../../controls/field.slint";
-import { IconButton } from "../../../controls/button.slint";
+import { IconButton, MoreButton } from "../../../controls/button.slint";
 import { PopupMenu } from "../../../controls/popup/menu.slint";
 import { Sheet } from "../table/state.slint";
 import { Editor, EditorButtons } from "../editor.slint";
 import { Features } from "../../features.slint";
+import { Icons } from "../../../controls/popup/entry.slint";
+import { PageText } from "../page/state.slint";
 
 export component ViewerHeader inherits HorizontalLayout {
     in property <bool> editing;
@@ -22,7 +24,7 @@ export component ViewerHeader inherits HorizontalLayout {
     spacing: 4px;
     // 不截斷，太長就換行
     Heading {
-        text: Inspector.view-title;
+        text: PageText.shown ? Inspector.page.summary : Inspector.view-title;
         horizontal-stretch: 1;
         min-width: 80px;
         vertical-alignment: center;
@@ -41,7 +43,19 @@ export component ViewerHeader inherits HorizontalLayout {
         y: (parent.height - self.height) / 2;
         clicked => { Inspector.view-source = !Inspector.view-source; }
     }
-    Rectangle {
+    for action in PageText.shown ? Inspector.page.corner : []: IconButton {
+        icon: Icons.of(action.icon);
+        label: action.title;
+        enabled: !action.disabled;
+        y: (parent.height - self.height) / 2;
+        clicked => { Inspector.external-act(Inspector.page.id, "", action.id); }
+    }
+    if PageText.shown: MoreButton {
+        choices: Inspector.page.more;
+        y: (parent.height - self.height) / 2;
+        chosen(id) => { Inspector.external-act(Inspector.page.id, "", id); }
+    }
+    if !PageText.shown: Rectangle {
         width: more.width;
         more := IconButton {
             icon: @image-url("../../../icons/more.svg");

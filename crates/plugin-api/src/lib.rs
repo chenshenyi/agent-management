@@ -176,6 +176,9 @@ pub struct Response {
     /// 請主程式換到另一個內建分頁並對它做一個動作；只有內建的分頁用得到，外部 plugin 給的不讀
     #[serde(skip)]
     pub jump: Option<Jump>,
+    /// 請主程式在中間欄打開另一個內建功能交的一頁，並對它做一個動作；只有內建的分頁用得到
+    #[serde(skip)]
+    pub page: Option<Jump>,
     /// 請主程式在中間欄看 MR 上的一串留言；只有內建的分頁用得到
     #[serde(skip)]
     pub thread: Option<Thread>,
@@ -390,6 +393,8 @@ pub struct Confirm {
     pub label: String,
     pub action: String,
     pub item: String,
+    /// 按下去不會拿掉或蓋掉東西：按鈕用主要的顏色，不用紅的
+    pub safe: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]

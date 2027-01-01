@@ -1,45 +1,45 @@
-//! 分頁上的卡片：合併（方式、刪不刪分支）與 review（留言、核准、要求修改），還有確認框裡寫的字。
+//! 合併（方式、刪不刪分支）與 review（留言、核准、要求修改）的卡片，還有確認框裡寫的字。
 //! 卡片上寫著看到的是哪個 commit，確認框與送出都帶著它：之後又推了 commit 就不送。
 
+use super::Question;
+use crate::actions::remote::tracker::Act;
 use crate::model::approval::Verdict;
 use crate::model::approval::kind::MergeWay;
 use am_core::locale::tr;
 use am_core::trf;
+use am_forge::address::Address;
 use am_forge::pull::merge::{Merging, Method};
 use am_forge::{Forge, MrState};
-use am_plugin::{Action, Confirm, Field, TabRow};
+use am_plugin::{Action, Field, TabRow};
 
 /// 卡片那一列的代號
-pub(super) const PANEL: &str = "panel";
+pub(in super::super) const PANEL: &str = "panel";
 pub(super) const WAY: &str = "way:";
 pub(super) const DELETE: &str = "delete-branch";
 pub(super) const ASK_MERGE: &str = "merge-ask";
 pub(super) const ASK_VERDICT: &str = "verdict:";
 pub(super) const HIDE: &str = "panel-close";
 pub(super) const BODY: &str = "review-body";
-/// 確認過的動作
-pub(super) const MERGE: &str = "merge-send";
-pub(super) const REVIEWED: &str = "review-send:";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum What {
+pub(in super::super) enum What {
     Merge,
     Review,
 }
 
 /// 開著的那張卡片與使用者在上面選的
 #[derive(Debug, Clone)]
-pub(super) struct Panel {
+pub(in super::super) struct Panel {
     pub what: What,
-    pub number: u64,
+    pub address: Address,
     pub way: Option<MergeWay>,
     pub delete: Option<bool>,
     pub body: String,
 }
 
 impl Panel {
-    pub(super) const fn new(what: What, number: u64) -> Self {
-        Self { what, number, way: None, delete: None, body: String::new() }
+    pub(super) const fn new(what: What, address: Address) -> Self {
+        Self { what, address, way: None, delete: None, body: String::new() }
     }
 
     /// 使用者沒選就照 repo 的
@@ -72,12 +72,13 @@ fn short(hash: &str) -> String {
     hash.chars().take(7).collect()
 }
 
-fn reference(forge: Forge, number: u64) -> String {
-    format!("{}{number}", forge.sigil())
+/// `#12`、`!12`
+pub(in super::super) fn reference(address: &Address) -> String {
+    format!("{}{}", address.forge.sigil(), address.number)
 }
 
-fn card(forge: Forge, panel: &Panel, now: &Merging) -> TabRow {
-    let reference = reference(forge, panel.number);
+fn card(panel: &Panel, now: &Merging) -> TabRow {
+    let reference = reference(&panel.address);
     TabRow {
         id: PANEL.to_owned(),
         card: true,
@@ -101,13 +102,13 @@ fn closed(now: &Merging) -> Option<&'static str> {
     }
 }
 
-fn merging(forge: Forge, panel: &Panel, now: &Merging) -> TabRow {
+fn merging(panel: &Panel, now: &Merging) -> TabRow {
     let (way, delete) = panel.chosen(now);
     let mut choices: Vec<Action> = allowed(now)
         .into_iter()
         .map(|one| {
             let id = format!("{WAY}{}", one.name());
-            Action { switch: true, ..Action::new(id, named(forge, one, now.method)).checked(one == way) }
+            Action { switch: true, ..Action::new(id, named(panel.address.forge, one, now.method)).checked(one == way) }
         })
         .collect();
     let note = if now.fork {
@@ -130,29 +131,29 @@ fn merging(forge: Forge, panel: &Panel, now: &Merging) -> TabRow {
         status: status.to_owned(),
         tone: if problem.is_some() { "warning" } else { "muted" }.to_owned(),
         buttons,
-        ..card(forge, panel, now)
+        ..card(panel, now)
     }
 }
 
-fn reviewing(forge: Forge, panel: &Panel, now: &Merging) -> TabRow {
+/// `mine` 是自己開的 MR：網站不讓人核准自己的，只能留言
+fn reviewing(panel: &Panel, now: &Merging, mine: bool) -> TabRow {
     let hint = tr("What you want to say (needed to comment or request changes)");
     let field = Field { multiline: true, ..Field::text(BODY, hint, &panel.body) };
     let verdict = |name: &str, title: &str| Action::new(format!("{ASK_VERDICT}{name}"), title);
     let open = now.state.is_open();
     let mut buttons = Vec::new();
+    if open && !mine {
+        buttons.extend([verdict("approve", tr("Approve…")), verdict("request-changes", tr("Request changes…"))]);
+    }
     if open {
-        buttons.extend([
-            verdict("approve", tr("Approve…")),
-            verdict("request-changes", tr("Request changes…")),
-            verdict("comment", tr("Comment…")),
-        ]);
+        buttons.push(verdict("comment", tr("Comment…")));
     }
     buttons.push(Action::new(HIDE, tr("Cancel")));
     TabRow {
         field: open.then_some(field),
         status: if open { String::new() } else { tr("This MR is no longer open").to_owned() },
         buttons,
-        ..card(forge, panel, now)
+        ..card(panel, now)
     }
 }
 
@@ -168,34 +169,33 @@ pub(super) fn failed(problem: &str) -> TabRow {
     }
 }
 
-pub(super) fn row(forge: Forge, panel: &Panel, now: &Merging) -> TabRow {
+pub(super) fn row(panel: &Panel, now: &Merging, mine: bool) -> TabRow {
     match panel.what {
-        What::Merge => merging(forge, panel, now),
-        What::Review => reviewing(forge, panel, now),
+        What::Merge => merging(panel, now),
+        What::Review => reviewing(panel, now, mine),
     }
 }
 
-/// 確認過要帶回來的：號碼與看到的 commit，合併的再加方式與刪不刪
-pub(super) fn merge_question(forge: Forge, panel: &Panel, now: &Merging) -> Confirm {
+/// 確認後送的是看到的那個 commit
+pub(super) fn merge_question(panel: &Panel, now: &Merging) -> Question {
     let (way, delete) = panel.chosen(now);
-    let reference = reference(forge, panel.number);
+    let reference = reference(&panel.address);
     let branch =
         if delete { tr("The branch is deleted on the website; local branches stay") } else { tr("The branch is kept") };
     let head = short(&now.head);
-    Confirm {
+    Question {
+        act: Act::Merge { commit: now.head.clone(), way, delete },
         title: trf!("Merge {reference}", reference),
         text: trf!(
             "Merge “{title}” (commit {commit}) into {base} as: {way}. {branch}.",
             title = now.title,
             commit = head,
             base = now.base,
-            way = named(forge, way, now.method),
+            way = named(panel.address.forge, way, now.method),
             branch
         ),
-        warning: tr("A merge cannot be undone; it can only be reverted").to_owned(),
-        label: tr("Merge").to_owned(),
-        action: MERGE.to_owned(),
-        item: format!("{}:{}:{}:{}", panel.number, now.head, way.name(), u8::from(delete)),
+        warning: tr("A merge cannot be undone; it can only be reverted"),
+        label: tr("Merge"),
     }
 }
 
@@ -208,34 +208,43 @@ pub(super) fn verdict(name: &str) -> Option<Verdict> {
     }
 }
 
-pub(super) fn review_question(forge: Forge, panel: &Panel, now: &Merging, name: &str) -> Option<Confirm> {
-    let reference = reference(forge, panel.number);
-    let (title, label) = match verdict(name)? {
+/// `title`、`head` 是看到的那一版的標題與 commit，`body` 是寫的話
+pub(super) fn review_question(
+    address: &Address,
+    (title, head): (&str, &str),
+    body: &str,
+    verdict: Verdict,
+) -> Question {
+    let reference = reference(address);
+    let (asked, label) = match verdict {
         Verdict::Approve => (trf!("Approve {reference}", reference), tr("Approve")),
         Verdict::RequestChanges => (trf!("Request changes on {reference}", reference), tr("Request changes")),
         Verdict::Comment => (trf!("Comment on {reference}", reference), tr("Comment")),
     };
-    let body = panel.body.trim();
+    let body = body.trim();
     let said = if body.is_empty() { tr("(no comment)") } else { body };
-    Some(Confirm {
-        title,
-        text: format!(
-            "{}\n\n{said}",
-            trf!("“{title}” at commit {commit}", title = now.title, commit = short(&now.head))
-        ),
-        warning: String::new(),
-        label: label.to_owned(),
-        action: format!("{REVIEWED}{name}"),
-        item: format!("{}:{}", panel.number, now.head),
-    })
+    Question {
+        act: Act::Review { verdict, body: body.to_owned(), commit: head.to_owned() },
+        title: asked,
+        text: format!("{}\n\n{said}", trf!("“{title}” at commit {commit}", title, commit = short(head))),
+        warning: "",
+        label,
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use am_forge::MrState;
+    use am_forge::address::Address;
     use am_forge::pull::merge::{Merging, Method, Ways};
-    use am_forge::{Forge, MrState};
 
-    use super::{MergeWay, Panel, What, merge_question, review_question, row};
+    use super::{MergeWay, Panel, What, merge_question, review_question, row, verdict};
+    use crate::actions::remote::tracker::Act;
+    use crate::model::approval::Verdict;
+
+    fn panel(what: What, name: &str) -> Panel {
+        Panel::new(what, Address::named(name).unwrap())
+    }
 
     fn now() -> Merging {
         Merging {
@@ -254,16 +263,17 @@ mod tests {
 
     #[test]
     fn a_merge_card_offers_what_the_repo_allows_and_carries_what_was_seen() {
-        let mut panel = Panel::new(What::Merge, 7);
-        let card = row(Forge::GitHub, &panel, &now());
+        let mut panel = panel(What::Merge, "github.com/o/r#7");
+        let card = row(&panel, &now(), false);
         let choices: Vec<(&str, bool)> = card.choices.iter().map(|one| (one.id.as_str(), one.checked)).collect();
         assert_eq!(choices, [("way:squash", true), ("way:rebase", false), ("delete-branch", true)]);
         assert!(card.meta.contains("abcdef0"), "{}", card.meta);
         panel.way = Some(MergeWay::Rebase);
         panel.delete = Some(false);
-        assert_eq!(merge_question(Forge::GitHub, &panel, &now()).item, "7:abcdef0123:rebase:0");
+        let sent = Act::Merge { commit: "abcdef0123".to_owned(), way: MergeWay::Rebase, delete: false };
+        assert_eq!(merge_question(&panel, &now()).act, sent);
         // 草稿沒有合併的按鈕
-        let draft = row(Forge::GitHub, &panel, &Merging { state: MrState::Draft, ..now() });
+        let draft = row(&panel, &Merging { state: MrState::Draft, ..now() }, false);
         assert_eq!(draft.buttons.len(), 1);
         // fork 的分支不刪
         panel.delete = Some(true);
@@ -272,11 +282,15 @@ mod tests {
 
     #[test]
     fn a_verdict_is_confirmed_with_the_words_that_will_be_sent() {
-        let mut panel = Panel::new(What::Review, 7);
-        panel.body = " 漏了測試 ".to_owned();
-        let asked = review_question(Forge::GitLab, &panel, &now(), "request-changes").unwrap();
+        let reviewing = panel(What::Review, "gitlab.com/g/r!7");
+        let asked = review_question(&reviewing.address, ("t", "abcdef0123"), " 漏了測試 ", Verdict::RequestChanges);
         assert!(asked.text.ends_with("漏了測試") && asked.title.contains("!7"), "{asked:?}");
-        assert_eq!((asked.action.as_str(), asked.item.as_str()), ("review-send:request-changes", "7:abcdef0123"));
-        assert!(review_question(Forge::GitLab, &panel, &now(), "nope").is_none());
+        let commit = "abcdef0123".to_owned();
+        assert_eq!(asked.act, Act::Review { verdict: Verdict::RequestChanges, body: "漏了測試".to_owned(), commit });
+        assert!(verdict("nope").is_none());
+        // 自己開的只能留言
+        let offered = |mine| row(&reviewing, &now(), mine).buttons.into_iter().map(|one| one.id).collect::<Vec<_>>();
+        assert_eq!(offered(true), ["verdict:comment", "panel-close"]);
+        assert_eq!(offered(false).len(), 4);
     }
 }

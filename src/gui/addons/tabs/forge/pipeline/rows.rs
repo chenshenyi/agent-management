@@ -15,7 +15,7 @@ use am_plugin::{Action, TabRow};
 type Found = (bool, Option<Result<Jobs, String>>);
 
 /// 狀態的圖示；還在跑的另外會轉
-const fn icon(status: Status) -> &'static str {
+pub const fn icon(status: Status) -> &'static str {
     match status {
         Status::Passed => "check",
         Status::Failed => "close",

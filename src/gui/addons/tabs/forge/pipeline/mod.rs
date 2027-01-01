@@ -1,7 +1,7 @@
 //! pipeline 分頁：目前分支的在前，再來是最近的。點一筆展開它的工作，點工作在中間欄看 log。
 //! 會改到網站的操作先問，使用者在確認框同意後才送（跟核可卡片同一套檢查與紀錄）。
 
-mod rows;
+pub(super) mod rows;
 
 use std::collections::BTreeSet;
 use std::mem;
@@ -160,6 +160,7 @@ impl Pipelines {
             label: act.label().to_owned(),
             action: format!("{CONFIRMED}{}", act.name()),
             item: format!("{prefix}{}", picked.id()),
+            safe: act != Act::Cancel,
         })
     }
 

@@ -179,7 +179,8 @@ fn a_title_set_inside_names_the_row() {
     heard(&stage.gui, &id, Message::Title("npm run dev".to_owned()));
     write_titles(&stage.gui);
     wait_for_rows(&stage, &[(RowKind::Terminal, "npm run dev")]);
-    assert_eq!(stage.window.global::<Page<'_>>().get_title(), "npm run dev");
+    // 側欄的重讀可能比改名那件事的回報先到，標題晚一點才換
+    until(&stage, |one| one.window.global::<Page<'_>>().get_title() == "npm run dev");
 }
 
 /// 網頁當掉、還在重新載入時送的會不見，也不會再有「畫好了」：要等它說好了才接著送

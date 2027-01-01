@@ -10,6 +10,7 @@ use crate::actions::Context;
 use crate::actions::inspect::Target;
 use crate::actions::plugins as installer;
 use crate::actions::worktree::blame;
+use crate::cli::work::forge::request;
 use crate::model::panel::{
     Command, DisplayItem, EditAction, Fold, GitSection, HistoryScope, JumpTo, ListStyle, PaneSpot, Panel, Side, Tab,
     TabRow, TabSpot, TableView,
@@ -139,6 +140,13 @@ pub enum Ui {
     /// Show a commit in the middle column
     Commit {
         hash: String,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Open an MR in the middle column
+    Mr {
+        /// The MR (`12`, an address or a branch); the one of the current branch when omitted
+        which: Option<String>,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -305,18 +313,20 @@ fn pane(name: String, spot: Option<PaneSpot>, whole: bool, fold: Option<bool>, s
     }
 }
 
+/// 路徑就用路徑，其他當成 session id
+fn select(context: &Context, wanted: &str) -> Outcome<Command> {
+    let target = match fs::canonicalize(wanted) {
+        Ok(path) => path.display().to_string(),
+        Err(_) => context.store.find(wanted)?.id,
+    };
+    Ok(Command::Select { target })
+}
+
 /// 送給視窗的命令：路徑與名稱在這裡先確認
 fn command(context: &Context, action: Ui) -> Outcome<Command> {
     Ok(match action {
         Ui::Deselect => Command::Select { target: String::new() },
-        Ui::Select { target } => {
-            // 路徑就用路徑，其他當成 session id
-            let target = match fs::canonicalize(&target) {
-                Ok(path) => path.display().to_string(),
-                Err(_) => context.store.find(&target)?.id,
-            };
-            Command::Select { target }
-        }
+        Ui::Select { target } => select(context, &target)?,
         Ui::Toggle { path } => Command::Toggle { target: canonical(&path)? },
         Ui::Settings { dir, section, plugin, market } => settings(context, dir.as_deref(), section, plugin, market)?,
         Ui::ScanLanguages => Command::ScanLanguages,
@@ -345,6 +355,7 @@ fn command(context: &Context, action: Ui) -> Outcome<Command> {
         }
         Ui::View { file, line } => Command::View { path: canonical(&file)?, line },
         Ui::Commit { hash, dir } => Command::Commit { directory: here(dir.as_deref())?, hash },
+        Ui::Mr { which, dir } => request::locate(context, dir, which.as_deref())?,
         Ui::SearchView { view } => Command::SearchView { view },
         Ui::ChangesView { view } => Command::ChangesView { view },
         Ui::FilesView { view } => Command::FilesView { view },

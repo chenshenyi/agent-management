@@ -8,7 +8,7 @@ import { Divider } from "stack/divider.slint";
 import { GraphRow } from "graph.slint";
 import { Entry } from "row.slint";
 
-component RowList inherits ListView {
+export component RowList inherits ListView {
     in property <string> owner;
     in property <[ExternalRow]> rows;
     // 第一列在這個功能裡是第幾列：拖放的落點用它算

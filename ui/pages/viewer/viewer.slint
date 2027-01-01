@@ -13,6 +13,8 @@ import { CommentCard, CommentPanel, Comments } from "comments.slint";
 import { Features } from "../features.slint";
 import { BlameCell } from "blame.slint";
 import { Thread, ThreadPage } from "thread.slint";
+import { FeaturePage } from "page/page.slint";
+import { PageText } from "page/state.slint";
 import { Editor, EditorPage } from "editor.slint";
 import { FindBar } from "code.slint";
 import { CopyChip, CopyIcon } from "header/copy.slint";
@@ -64,7 +66,7 @@ export component ViewerPage inherits VerticalLayout {
     property <bool> picturing: !root.editing && Inspector.view-picture && !Inspector.view-source;
     property <bool> previewing: !root.editing && Inspector.view-preview && !Inspector.view-source && Features.markdown-preview;
     property <bool> tabled: !root.editing && ((Sheet.kind == 1 && Features.csv && !Inspector.view-source) || (Sheet.kind == 2 && Features.database));
-    property <bool> drawn: root.editing || root.picturing || root.previewing || root.tabled || Thread.shown;
+    property <bool> drawn: root.editing || root.picturing || root.previewing || root.tabled || Thread.shown || PageText.shown;
     // 逐行追溯：看不看得了、開了沒有、畫不畫那一欄（沒有的話寫原因）
     property <bool> blamable: Features.blame && Inspector.view-blamable && !root.drawn;
     property <bool> blame-on: root.blamable && Inspector.view-blame;
@@ -160,6 +162,7 @@ export component ViewerPage inherits VerticalLayout {
     if root.previewing: PreviewPage { }
     if root.tabled: SheetPage { }
     if Thread.shown && !root.editing: ThreadPage { }
+    if PageText.shown && !root.editing: FeaturePage { }
     Rectangle {
         visible: !root.drawn;
         min-height: root.drawn ? 0px : 60px;
@@ -350,7 +353,7 @@ export component ViewerPage inherits VerticalLayout {
             y: root.marked-y - parent.absolute-position.y - self.height - 2px;
         }
     }
-    if Features.comments && !root.editing && !Thread.shown && !Inspector.view-log && (Comments.writing || Comments.rows.length > 0): CommentPanel { }
+    if Features.comments && !root.editing && !Thread.shown && !PageText.shown && !Inspector.view-log && (Comments.writing || Comments.rows.length > 0): CommentPanel { }
     // commit 訊息：框裡可以捲動，內容不會跑出框；右上角的圖示拷貝
     if Inspector.view-commit && Inspector.view-message != "": Rectangle {
         height: 72px;

@@ -14,6 +14,7 @@ use crate::actions::session::SESSION_ENV;
 use crate::cli::output::Output;
 use crate::cli::work::approval::body;
 use crate::model::approval::edit::Edit;
+use crate::model::panel::Command;
 use am_core::locale::tr;
 use am_core::problem::{Outcome, Problem};
 use am_core::trf;
@@ -185,6 +186,7 @@ fn lines(one: &Detail) -> Vec<String> {
             .map(|(title, names)| format!("{title}: {}", names.join(tr(", ")))),
     );
     lines.extend(one.facts.iter().map(|fact| fact.text.clone()));
+    lines.extend(one.lag().map(str::to_owned));
     lines.extend(one.checks.iter().map(|check| format!("  {}  {}  {}", check.state, check.name, check.url)));
     lines.extend(
         one.closes
@@ -198,12 +200,26 @@ fn lines(one: &Detail) -> Vec<String> {
 }
 
 /// 哪一個 MR；號碼與分支要先問網站它在哪個 repo（從 fork 開的是上游的）
-fn find(top: &Path, forge: Forge, which: &str) -> Outcome<Detail> {
-    let address = match Address::parse(which) {
-        Some(address) => address,
-        None => pull::view(top, forge, which.trim_start_matches(['#', '!'])).map_err(Problem::Refused)?.address,
-    };
-    detail::detail(top, &address).map_err(Problem::Refused)
+fn address(top: &Path, forge: Forge, which: &str) -> Outcome<Address> {
+    Address::parse(which).map_or_else(
+        || {
+            pull::view(top, forge, which.trim_start_matches(['#', '!']))
+                .map(|one| one.address)
+                .map_err(Problem::Refused)
+        },
+        Ok,
+    )
+}
+
+/// 叫視窗打開哪一個；沒說是目前分支的
+pub fn locate(context: &Context, dir: Option<PathBuf>, which: Option<&str>) -> Outcome<Command> {
+    let (directory, branch, forge) = place(context, dir, None)?;
+    let which = which.unwrap_or(&branch);
+    if Address::parse(which).is_some() {
+        return Ok(Command::Request { directory, url: which.to_owned() });
+    }
+    let found = pull::view(&directory, forge, which.trim_start_matches(['#', '!'])).map_err(Problem::Refused)?;
+    Ok(Command::Request { directory, url: found.url })
 }
 
 fn thread<'detail>(one: &'detail Detail, id: &str) -> Outcome<&'detail Talk> {
@@ -247,7 +263,8 @@ pub fn run(context: &Context, output: Output, forge: Option<Forge>, action: Requ
         | Request::Reopen { which, dir } => (Some(which.clone()), dir),
     };
     let (top, branch, forge) = place(context, dir.clone(), forge)?;
-    let one = find(&top, forge, which.as_deref().unwrap_or(&branch))?;
+    let place_of = address(&top, forge, which.as_deref().unwrap_or(&branch))?;
+    let one = detail::detail(&top, &place_of).map_err(Problem::Refused)?;
     let act = match action {
         Request::View { .. } => {
             output.emit(&json!(one), &lines(&one));

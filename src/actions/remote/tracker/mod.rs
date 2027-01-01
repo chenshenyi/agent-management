@@ -65,6 +65,11 @@ pub enum Change {
 }
 
 impl Change {
+    /// 送出去是把東西關掉，其餘是新增、修改或重新打開
+    pub const fn closing(&self) -> bool {
+        matches!(self, Self::Close { .. } | Self::CloseMilestone { .. } | Self::Request { act: Act::Close { .. }, .. })
+    }
+
     /// 核可的分類與內容
     fn card(self, forge: Forge) -> (String, Content) {
         let target = |number: u64| Content { target: number.to_string(), ..Content::default() };

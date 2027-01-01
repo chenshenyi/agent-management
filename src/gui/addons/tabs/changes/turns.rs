@@ -76,6 +76,7 @@ impl Turns {
             label: tr("Restore files").to_owned(),
             action: CONFIRMED.to_owned(),
             item: format!("{number} {} {}", session.id, found.current),
+            safe: false,
         }))
     }
 

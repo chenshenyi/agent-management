@@ -34,6 +34,7 @@ pub fn ask_confirm(gui: &Gui, window: &AppWindow, texts: [&str; 4], then: Confir
     dialogs.set_confirm_body(body.into());
     dialogs.set_confirm_warning(warning.into());
     dialogs.set_confirm_label(label.into());
+    dialogs.set_confirm_safe(false);
     gui.dialog.borrow_mut().confirm = Some(then);
     open(window, DialogKind::Confirm);
 }

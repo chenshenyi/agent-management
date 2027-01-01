@@ -38,6 +38,9 @@ pub(super) fn follow(gui: &Gui, directory: Option<PathBuf>, found: Response) {
     if let Some(thread) = found.thread {
         inspector::show_thread(gui, thread);
     }
+    if let Some(next) = found.page {
+        inspector::show_page(gui, &next.tab, next.action);
+    }
     if let Some(next) = found.jump {
         jump(gui, &next.tab, next.action);
     }

@@ -40,6 +40,12 @@ impl Shared {
         }));
     }
 
+    /// 測試用：當作做完了
+    #[cfg(test)]
+    pub(super) fn finish(&self, outcome: Result<String, String>) {
+        self.lock().done = Some(outcome);
+    }
+
     pub(super) fn busy(&self) -> Option<&'static str> {
         self.lock().busy
     }

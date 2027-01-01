@@ -140,7 +140,7 @@ fn abort_question() -> Confirm {
         warning: tr("Conflicts you already resolved are lost").to_owned(),
         label: tr("Abort").to_owned(),
         action: "abort".to_owned(),
-        item: String::new(),
+        ..Confirm::default()
     }
 }
 

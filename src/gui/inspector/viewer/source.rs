@@ -38,7 +38,7 @@ pub(super) fn address(source: &Source, top: Option<PathBuf>) -> SharedString {
         }
         Source::Commit { hash, .. } => SharedString::from(hash.as_str()),
         Source::CommitFile { path, .. } => SharedString::from(path.as_str()),
-        Source::Task { .. } | Source::Log { .. } => SharedString::new(),
+        Source::Task { .. } | Source::Log { .. } | Source::Page(_) => SharedString::new(),
         Source::Thread(thread) => SharedString::from(thread.comment.url.as_str()),
     }
 }
@@ -61,8 +61,8 @@ pub(super) fn title(gui: &Gui, source: &Source) -> SharedString {
         // commit 的 hash 在上面的標籤裡，標題不重複；commit 讀好後標題換成訊息的第一行
         Source::Commit { .. } => SharedString::from("commit"),
         Source::CommitFile { path, .. } => SharedString::from(path.as_str()),
-        // 讀好後換成工作的說明或名稱
-        Source::Task { .. } | Source::Log { .. } => SharedString::new(),
+        // 讀好後換成工作的說明或名稱；頁的標題是功能交的
+        Source::Task { .. } | Source::Log { .. } | Source::Page(_) => SharedString::new(),
         Source::Thread(thread) => {
             let place = thread.comment.place();
             if place.is_empty() { tr("Comment").into() } else { place.into() }
@@ -96,6 +96,8 @@ pub enum Source {
     },
     /// MR 上的一串留言
     Thread(Thread),
+    /// 一個內建功能交的頁（它的代號），例如一個 MR 的全部；內容在 `Inspector.page`
+    Page(String),
     /// 一個 CI 工作的 log
     Log {
         repository: PathBuf,
@@ -108,7 +110,12 @@ impl Source {
     pub const fn version(&self) -> Option<&Version> {
         match self {
             Self::Commit { version, .. } | Self::CommitFile { version, .. } => version.as_ref(),
-            Self::File(_) | Self::Diff { .. } | Self::Task { .. } | Self::Thread(_) | Self::Log { .. } => None,
+            Self::File(_)
+            | Self::Diff { .. }
+            | Self::Task { .. }
+            | Self::Thread(_)
+            | Self::Page(_)
+            | Self::Log { .. } => None,
         }
     }
 }
@@ -184,7 +191,9 @@ pub(super) fn read(
     let path = match source {
         Source::File(file) => file.to_string_lossy().into_owned(),
         Source::Diff { path, .. } | Source::CommitFile { path, .. } => path.clone(),
-        Source::Commit { .. } | Source::Task { .. } | Source::Thread(_) | Source::Log { .. } => String::new(),
+        Source::Commit { .. } | Source::Task { .. } | Source::Thread(_) | Source::Page(_) | Source::Log { .. } => {
+            String::new()
+        }
     };
     let colors = languages.lines(&lines, &path);
     let preview = match source {
@@ -198,6 +207,7 @@ pub(super) fn read(
         | Source::CommitFile { .. }
         | Source::Task { .. }
         | Source::Thread(_)
+        | Source::Page(_)
         | Source::Log { .. } => None,
     };
     Ok(Loaded { lines, colors, info, picture, task: None, preview, table, stamp, problem, hunks, compared, log: None })
@@ -239,7 +249,9 @@ fn content(source: &Source, target: Option<&Target>) -> Outcome<Content> {
             Ok((inspect::commit_patch(target, hash)?, Some(inspect::commit_info(target, hash)?), Vec::new()))
         }
         // 另外讀（`read`），或內容已經在手上
-        Source::Task { .. } | Source::Thread(_) | Source::Log { .. } => Ok((Vec::new(), None, Vec::new())),
+        Source::Task { .. } | Source::Thread(_) | Source::Page(_) | Source::Log { .. } => {
+            Ok((Vec::new(), None, Vec::new()))
+        }
         Source::CommitFile { hash, path, .. } => {
             let target = target.ok_or_else(|| Problem::Refused(tr("No folder selected").to_owned()))?;
             Ok((inspect::show_file(target, hash, path)?, Some(inspect::commit_info(target, hash)?), Vec::new()))

@@ -8,12 +8,12 @@ pub mod edit;
 mod find;
 mod hunks;
 mod log;
+pub mod page;
 pub mod picture;
 mod preview;
 mod source;
 pub mod table;
 pub mod task;
-pub mod thread;
 
 use std::collections::BTreeSet;
 use std::mem;
@@ -29,12 +29,13 @@ pub use self::draw::render;
 #[cfg(test)]
 pub use self::log::example as example_log;
 pub use self::log::follow as follow_log;
+use self::page::thread;
 pub use self::source::Source;
 use self::source::{Loaded, address, read, title};
 use super::super::Gui;
 use super::super::highlight::{Languages, Spans};
 use super::super::main::view::list;
-use super::super::ui::{AppWindow, Inspector, Thread as ThreadPage};
+use super::super::ui::{AppWindow, Inspector, PageText, Thread as ThreadPage};
 use super::{Load, PAGE_VIEWER, load, with_window};
 use crate::actions::inspect;
 use crate::actions::session::open;
@@ -241,12 +242,13 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
     let top = gui.inspector.borrow().target.as_ref().and_then(|one| one.top.clone());
     let whole = address(&source, top);
     let is_thread = matches!(source, Source::Thread(_));
+    let is_page = matches!(source, Source::Page(_));
     let is_task = matches!(source, Source::Task { .. });
     let is_log = matches!(source, Source::Log { .. });
     table::leave(gui);
     edit::leave(gui);
     let openable = matches!(source, Source::File(_) | Source::Diff { .. });
-    let is_diff = !is_task && !is_log && !is_thread && !matches!(source, Source::File(_));
+    let is_diff = !is_task && !is_log && !is_thread && !is_page && !matches!(source, Source::File(_));
     {
         let mut state = gui.inspector.borrow_mut();
         state.viewing = Some(source.clone());
@@ -269,8 +271,9 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
     with_window(gui, |window, inspector| {
         inspector.set_view_title(title);
         inspector.set_view_path(whole);
-        inspector.set_view_note(if is_thread { "" } else { tr("Loading…") }.into());
+        inspector.set_view_note(if is_thread || is_page { "" } else { tr("Loading…") }.into());
         window.global::<ThreadPage<'_>>().set_shown(is_thread);
+        window.global::<PageText<'_>>().set_shown(is_page);
         inspector.set_view_lines(list(Vec::new()));
         inspector.set_view_highlight(0);
         inspector.set_view_openable(openable);
@@ -290,8 +293,8 @@ pub fn open(gui: &Gui, source: Source, line: i32) {
     });
     comments::reload(gui);
     edit::opened(gui);
-    // 留言的內容已經在手上
-    if !is_thread {
+    // 留言的內容已經在手上，頁的內容由它的功能交
+    if !is_thread && !is_page {
         start(gui, source);
     }
 }
@@ -326,7 +329,7 @@ fn open_external(gui: &Gui) {
         Some(Source::Commit { .. } | Source::CommitFile { .. }) => {
             gui.inspector.borrow().target.as_ref().map(|one| one.directory.clone())
         }
-        Some(Source::Task { .. } | Source::Thread(_) | Source::Log { .. }) | None => None,
+        Some(Source::Task { .. } | Source::Thread(_) | Source::Page(_) | Source::Log { .. }) | None => None,
     };
     if let Some(file) = file {
         let outcome = inspect::open_file(&gui.context.borrow(), &file);

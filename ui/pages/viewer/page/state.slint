@@ -1,0 +1,14 @@
+// 中間欄的頁裡每一列的 markdown；跟 `Inspector.page.rows` 一一對應，由 src/gui/inspector/viewer/page/ 填
+
+import { MarkdownBlock } from "../../conversation/markdown.slint";
+
+export struct PageBody {
+    text: string,
+    blocks: [MarkdownBlock],
+}
+
+export global PageText {
+    // 中間欄現在看的是一個功能的頁
+    in property <bool> shown;
+    in property <[PageBody]> bodies;
+}

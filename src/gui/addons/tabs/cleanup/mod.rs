@@ -191,7 +191,7 @@ impl Cleanup {
             warning: warnings.join("\n"),
             label: tr("Move to Trash").to_owned(),
             action: "confirm-clean".to_owned(),
-            item: String::new(),
+            ..Confirm::default()
         };
         self.asked = items.iter().map(|item| item.path.clone()).collect();
         Ok(confirm)

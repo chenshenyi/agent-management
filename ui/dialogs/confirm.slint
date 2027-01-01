@@ -33,7 +33,7 @@ export component ConfirmDialog inherits Modal {
         CancelButton { }
         ActionButton {
             text: Dialogs.busy ? @tr("Working…") : Dialogs.confirm-label;
-            kind: ButtonStyle.danger;
+            kind: Dialogs.confirm-safe ? ButtonStyle.primary : ButtonStyle.danger;
             enabled: !Dialogs.busy;
             clicked => {
                 Dialogs.confirm-action();

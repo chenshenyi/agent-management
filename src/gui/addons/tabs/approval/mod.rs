@@ -127,6 +127,7 @@ impl Approvals {
             label: tr("Approve and send").to_owned(),
             action: "confirm-approve".to_owned(),
             item: item.id,
+            safe: true,
         }))
     }
 

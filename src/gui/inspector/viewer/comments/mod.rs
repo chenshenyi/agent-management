@@ -10,7 +10,7 @@ use std::time::SystemTime;
 use slint::{ComponentHandle as _, Model as _, SharedString};
 
 use self::rows::{Spot, card, insert, said, side, spots};
-use super::thread;
+use super::page::thread;
 use super::{Content, Source, open as open_view, render};
 use crate::actions::Context;
 use crate::actions::inspect::Target;
@@ -92,7 +92,7 @@ fn single(source: Option<&Source>, target: Option<&Target>) -> Option<String> {
             Some(inside.to_string_lossy().into_owned())
         }
         Source::Diff { path, .. } | Source::CommitFile { path, .. } => Some(path.clone()),
-        Source::Commit { .. } | Source::Task { .. } | Source::Thread(_) | Source::Log { .. } => None,
+        Source::Commit { .. } | Source::Task { .. } | Source::Thread(_) | Source::Page(_) | Source::Log { .. } => None,
     }
 }
 

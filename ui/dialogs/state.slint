@@ -86,6 +86,8 @@ export global Dialogs {
     in property <string> confirm-body;
     in property <string> confirm-warning;
     in property <string> confirm-label;
+    // 按下去不會拿掉或蓋掉東西：按鈕用主要的顏色，不用紅的
+    in property <bool> confirm-safe;
     callback confirm-action();
 
     // 新增 worktree

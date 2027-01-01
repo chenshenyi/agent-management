@@ -10,7 +10,8 @@ use super::super::super::highlight::{self, Palette, Spans};
 use super::super::super::main::view::splice;
 use super::super::super::ui::ViewRow;
 use super::super::with_window;
-use super::{Content, Source, code, comments, current_languages, hunks, preview, thread};
+use super::page::thread;
+use super::{Content, Source, code, comments, current_languages, hunks, page, preview};
 use am_diff::{Kind, Line};
 
 /// 檔案之間的空隙（畫面上是一小段空白，不屬於任何檔案卡片）
@@ -102,6 +103,9 @@ pub fn render(gui: &Gui) {
         let state = gui.inspector.borrow();
         if let Some(Source::Thread(shown)) = &state.viewing {
             return thread::draw(window, shown, &languages);
+        }
+        if matches!(state.viewing, Some(Source::Page(_))) {
+            return page::fill(window, &languages, true);
         }
         let content = &state.view;
         let shown = am_diff::visible(&content.lines, &content.collapsed);

@@ -23,12 +23,29 @@ pub fn ids(page: &Inspector<'_>) -> Vec<String> {
     page.get_panes().iter().map(|one| one.id.to_string()).collect()
 }
 
+/// 在分頁裡，或在中間欄（一個功能的頁）
 pub fn get(page: &Inspector<'_>, id: &str) -> Option<Pane> {
-    page.get_panes().iter().find(|one| one.id == id)
+    page.get_panes().iter().find(|one| one.id == id).or_else(|| Some(page.get_page()).filter(|one| one.id == id))
+}
+
+/// 中間欄換成這個功能的頁；已經是它就留著內容
+pub fn open_page(page: &Inspector<'_>, id: &str) {
+    if page.get_page().id != id {
+        page.set_page(Pane { id: id.into(), ..fresh() });
+    }
 }
 
 /// 改一個功能；不在畫面上就不做。沒有變的不寫回去
 pub fn edit(page: &Inspector<'_>, id: &str, change: impl FnOnce(&mut Pane)) {
+    let centre = page.get_page();
+    if centre.id == id {
+        let mut new = centre.clone();
+        change(&mut new);
+        if new != centre {
+            page.set_page(new);
+        }
+        return;
+    }
     let panes = page.get_panes();
     let found = panes.iter().enumerate().find(|(_, one)| one.id == id);
     if let Some((index, old)) = found {

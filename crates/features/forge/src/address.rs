@@ -5,7 +5,7 @@ use std::fmt::{self, Display, Formatter};
 use crate::Forge;
 
 /// 哪一個 MR
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Address {
     pub forge: Forge,
     pub host: String,

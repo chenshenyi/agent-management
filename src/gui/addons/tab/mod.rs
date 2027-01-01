@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use slint::{ComponentHandle as _, Model as _, Timer};
 
 use super::super::dialogs::{self, Confirm, Prompt};
-use super::super::ui::{AppWindow, Inspector};
+use super::super::ui::{AppWindow, Dialogs, Inspector};
 use super::super::{Gui, inspector, refer};
 use super::{Done, host, installed, rows};
 use crate::actions::plugins as market;
@@ -129,7 +129,13 @@ fn with_page(gui: &Gui, body: impl FnOnce(&Inspector<'_>)) {
     }
 }
 
-/// 目前分頁裡看得到內容的功能，由上到下
+/// 中間欄換成一個功能的頁，並對它做一個動作
+pub fn open_page(gui: &Gui, name: &str, action: String) {
+    with_page(gui, |page| panes::open_page(page, name));
+    refresh(gui, name, None, Some(action));
+}
+
+/// 看得到內容的功能：目前分頁裡的，由上到下，與中間欄的頁
 fn watched(gui: &Gui) -> Vec<String> {
     let mut found = Vec::new();
     with_page(gui, |page| {
@@ -137,6 +143,7 @@ fn watched(gui: &Gui) -> Vec<String> {
         let shown = panes.iter().filter(|one| one.open || PEEKED.contains(&one.id.as_str()));
         found = shown.map(|one| one.id.to_string()).collect();
     });
+    found.extend(inspector::page_shown(gui));
     found
 }
 
@@ -339,6 +346,9 @@ fn draw(gui: &Gui, page: &Inspector<'_>, name: &str, live: &Live, found: &mut Re
             live.filled.set(true);
         }
     });
+    if page.get_page().id == name {
+        inspector::page_filled(gui);
+    }
 }
 
 /// 請求打開的檔案一定要在分頁的資料夾裡
@@ -390,6 +400,7 @@ fn ask(gui: &Gui, window: &AppWindow, name: &str, found: &mut Response) {
         let texts = [title.as_str(), confirm.text.as_str(), confirm.warning.as_str(), label.as_str()];
         let then = Confirm::Plugin { name: of(), action: confirm.action, item: confirm.item };
         dialogs::ask_confirm(gui, window, texts, then);
+        window.global::<Dialogs<'_>>().set_confirm_safe(confirm.safe);
     }
     if let Some(prompt) = found.prompt.take() {
         let then = Prompt::Plugin { name: of(), action: prompt.action, item: prompt.item };

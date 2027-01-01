@@ -142,6 +142,7 @@ impl Files {
             label: tr("Move to Trash").to_owned(),
             action: "do-trash".to_owned(),
             item: item.to_owned(),
+            safe: false,
         }
     }
 

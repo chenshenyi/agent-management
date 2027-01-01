@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use slint::{ComponentHandle as _, SharedString};
 
-use super::{Source, current_languages, open, render};
+use super::super::{Source, current_languages, open, render};
 use crate::actions::inspect;
 use crate::actions::remark;
 use crate::gui::Gui;
@@ -18,7 +18,7 @@ use am_forge::board::feedback::{Note, visible};
 use am_plugin::thread::Thread;
 
 /// 照現在的主題畫一次
-pub(super) fn draw(window: &AppWindow, thread: &Thread, languages: &Arc<Languages>) {
+pub(in super::super) fn draw(window: &AppWindow, thread: &Thread, languages: &Arc<Languages>) {
     let notes = thread.comment.notes.iter().map(|one| NoteRow {
         id: one.id.as_str().into(),
         author: one.author.as_str().into(),
@@ -41,7 +41,7 @@ pub fn show(gui: &Gui, thread: Thread) {
 }
 
 /// 看別人留在程式碼上的那一整串；`url` 是它的網址
-pub(super) fn show_on_line(gui: &Gui, url: &str) {
+pub(in super::super) fn show_on_line(gui: &Gui, url: &str) {
     let found = {
         let state = gui.inspector.borrow();
         let comment = state.comments.others.iter().find(|one| one.url == url).cloned();

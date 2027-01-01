@@ -9,7 +9,7 @@ use super::send::{Done, Sender};
 use super::{Lookup, issue, mr, place, sites};
 use crate::actions::Context;
 use crate::actions::inspect;
-use crate::actions::remote::{review as reviews, tracker::Change};
+use crate::actions::remote::tracker::Change;
 use am_core::locale::{tr, tr_in};
 use am_core::trf;
 use am_forge::Forge;
@@ -151,8 +151,7 @@ impl Milestones {
     /// 打開一個 issue 或 MR：它的分頁在的話交給它看，不然用瀏覽器
     fn view(&self, row: &str, response: &mut Response) {
         let number = row.strip_prefix(ISSUE).and_then(|one| one.split_once(':')).map(|(number, _)| number);
-        let request =
-            row.strip_prefix(REQUEST).filter(|_| ["mr", reviews::PLUGIN].iter().all(|one| self.context.enabled(one)));
+        let request = row.strip_prefix(REQUEST).filter(|_| self.context.enabled("mr"));
         if let Some(url) = request {
             response.jump = Some(Jump { tab: "mr".to_owned(), action: format!("{}{url}", mr::SHOW) });
             return;
@@ -201,7 +200,7 @@ impl Milestones {
             Some("send") => {
                 let lists = self.lists.clone();
                 let keys = [false, true].map(|closed| listing_key(top, forge, closed));
-                self.sender.agree(&self.context, item, move || {
+                self.sender.agree(&self.context, item, move |_| {
                     for key in &keys {
                         lists.outdated(key);
                     }

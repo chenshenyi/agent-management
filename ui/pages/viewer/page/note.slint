@@ -1,0 +1,83 @@
+// 頁上的一張卡片：誰寫的、什麼時候、在哪一行，排版好的內文，輸入框與按鈕
+
+import { Inspector, ExternalRow } from "../../inspector/state.slint";
+import { Theme } from "../../../theme.slint";
+import { ActionButton, ButtonStyle } from "../../../controls/button.slint";
+import { TextArea } from "../../../controls/field.slint";
+import { Card } from "../../../controls/card.slint";
+import { Markdown, MarkdownBlock } from "../../conversation/markdown.slint";
+import { Draft } from "../draft.slint";
+
+export component NoteBox inherits VerticalLayout {
+    in property <string> owner;
+    in property <ExternalRow> entry;
+    in property <[MarkdownBlock]> blocks;
+    padding-left: min(root.entry.depth, 3) * 20px;
+    Card {
+        accessible-role: groupbox;
+        accessible-label: root.entry.label != "" ? root.entry.label : root.entry.field-hint;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            if root.entry.label != "" || root.entry.aside.length > 0: HorizontalLayout {
+                spacing: 8px;
+                min-height: Theme.control-compact;
+                Text {
+                    text: root.entry.label;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.entry.detail;
+                    color: Theme.tertiary;
+                    font-size: Theme.font-small;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                for button in root.entry.aside: ActionButton {
+                    text: button.title;
+                    compact: true;
+                    enabled: !button.disabled;
+                    clicked => { Inspector.external-act(root.owner, root.entry.id, button.id); }
+                }
+            }
+            if root.entry.meta != "": Text {
+                text: root.entry.meta;
+                min-width: 0px;
+                color: Theme.secondary;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+            if root.entry.body != "": Markdown {
+                blocks: root.blocks;
+                open-link(link) => { Draft.open-link(link); }
+            }
+            if root.entry.field != "": TextArea {
+                property <string> field: root.entry.field;
+                // 原本就有很多字的（改內文）一打開就高一點
+                property <int> length: root.entry.field-text.character-count;
+                height: clamp(88px + self.length * 0.25px, 88px, 360px);
+                placeholder: root.entry.field-hint;
+                text: root.entry.field-text;
+                changed-text => { Inspector.external-field(root.owner, self.field, self.text, false); }
+                // 換成另一張卡片的，或送出之後要清空
+                changed field => { self.draft(root.entry.field-text); }
+            }
+            if root.entry.buttons.length > 0: HorizontalLayout {
+                alignment: start;
+                spacing: 6px;
+                for button in root.entry.buttons: ActionButton {
+                    text: button.title;
+                    // 主要的那一個由功能標（`checked`）
+                    kind: button.checked ? ButtonStyle.primary : ButtonStyle.normal;
+                    enabled: !button.disabled;
+                    height: 28px;
+                    clicked => { Inspector.external-act(root.owner, root.entry.id, button.id); }
+                }
+            }
+        }
+    }
+}

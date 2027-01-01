@@ -12,7 +12,8 @@ use super::tabs::devices::Devices;
 use super::tabs::files::Files;
 use super::tabs::forge::issue::Issues;
 use super::tabs::forge::milestone::Milestones;
-use super::tabs::forge::mr::Requests;
+use super::tabs::forge::mr;
+use super::tabs::forge::mr::page::PAGE;
 use super::tabs::forge::pipeline::Pipelines;
 use super::tabs::forge::tag::Tags;
 use super::tabs::git::GitPart;
@@ -79,7 +80,7 @@ pub fn external(context: Context, installed: Installed, pool: Arc<Pool>) -> Shar
 }
 
 /// 照狀態列上的順序；名稱是 plugin 目錄裡的 id，Git 的另外四個功能各有自己的名稱
-pub struct Builtins([(&'static str, Shared, &'static [Method]); 22]);
+pub struct Builtins([(&'static str, Shared, &'static [Method]); 23]);
 
 impl Debug for Builtins {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -93,11 +94,13 @@ impl Builtins {
         let host = &[Method::Card][..];
         let none = &[][..];
         let [changes, compare, branches, stashes, history] = GitPart::all(context.clone());
+        let (requests, request_page) = mr::pair(context);
         Self([
             ("files", Arc::new(Mutex::new(Files::new(context.clone()))), none),
             ("github", Arc::new(Mutex::new(Cards::new(Forge::GitHub))), host),
             ("gitlab", Arc::new(Mutex::new(Cards::new(Forge::GitLab))), host),
-            ("mr", Arc::new(Mutex::new(Requests::new(context.clone()))), none),
+            ("mr", Arc::new(Mutex::new(requests)), none),
+            (PAGE, Arc::new(Mutex::new(request_page)), none),
             ("issue", Arc::new(Mutex::new(Issues::new(context.clone()))), none),
             ("pipeline", Arc::new(Mutex::new(Pipelines::new(context.clone()))), none),
             ("milestone", Arc::new(Mutex::new(Milestones::new(context.clone()))), none),

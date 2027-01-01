@@ -4,6 +4,7 @@
 pub mod issue;
 pub mod milestone;
 pub mod mr;
+mod picking;
 pub mod pipeline;
 mod send;
 pub mod tag;
@@ -112,6 +113,12 @@ impl<T: Clone + Send + 'static, K: Clone + Eq + Hash + Send + 'static> Lookup<T,
         self.lock().get(key).map_or((false, None), |slot| (slot.loading, slot.found.clone()))
     }
 
+    /// 每一份查到了而且沒有失敗的
+    fn every(&self) -> Vec<(K, T)> {
+        let slots = self.lock();
+        slots.iter().filter_map(|(key, slot)| Some((key.clone(), slot.found.clone()?.ok()?))).collect()
+    }
+
     /// 查到了而且沒有失敗的
     fn found(&self, key: &K) -> Option<T> {
         self.known(key).1?.ok()
@@ -120,6 +127,14 @@ impl<T: Clone + Send + 'static, K: Clone + Eq + Hash + Send + 'static> Lookup<T,
     /// 下一次問就重查，查到之前先留著舊的：真的網站要好幾秒，清掉的話整頁空白，看不出剛才做成了沒有
     fn outdated(&self, key: &K) {
         if let Some(slot) = self.lock().get_mut(key) {
+            (slot.loading, slot.at) = (false, None);
+            slot.round += 1;
+        }
+    }
+
+    /// 每一份都下一次問就重查：改了一個 MR，好幾個分支的總覽都可能寫著它
+    fn all_outdated(&self) {
+        for slot in self.lock().values_mut() {
             (slot.loading, slot.at) = (false, None);
             slot.round += 1;
         }

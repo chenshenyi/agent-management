@@ -102,6 +102,7 @@ pub const CORE: &[&str] = &[
     "src/gui/addons/tabs/devices.rs",
     "src/gui/addons/tabs/forge/mod.rs",
     "src/gui/addons/tabs/forge/send.rs",
+    "src/gui/addons/tabs/forge/picking.rs",
     "src/model/approval/edit.rs",
     "crates/features/forge/src/tracker/choices.rs",
     "src/gui/addons/tabs/mod.rs",
@@ -120,7 +121,7 @@ pub const CORE: &[&str] = &[
     "src/gui/inspector/mod.rs",
     "src/gui/inspector/viewer/find.rs",
     "src/gui/inspector/viewer/table/",
-    "src/gui/inspector/viewer/thread.rs",
+    "src/gui/inspector/viewer/page/",
     "src/gui/main/conversation/logs.rs",
     "src/gui/main/conversation/mod.rs",
     "src/gui/main/events.rs",
@@ -214,5 +215,6 @@ pub const CORE: &[&str] = &[
     "ui/pages/viewer/draft.slint",
     "ui/pages/viewer/table/",
     "ui/pages/viewer/thread.slint",
+    "ui/pages/viewer/page/",
     "ui/src/lib.rs",
 ];

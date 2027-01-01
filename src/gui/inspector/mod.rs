@@ -40,13 +40,16 @@ pub use viewer::copy as copy_text;
 pub use viewer::edit::{act as edit_file, open as open_to_edit};
 #[cfg(test)]
 pub use viewer::example_log;
+pub use viewer::page::filled as page_filled;
+pub use viewer::page::show as show_page;
+pub use viewer::page::shown as page_shown;
+pub use viewer::page::thread::show as show_thread;
 pub use viewer::picture::show_source;
 pub use viewer::render as render_view;
 pub use viewer::set_blame;
 pub use viewer::set_single;
 pub use viewer::table::{Removal, remove as remove_from_sheet, request as show_table, settle_plugins as settle_tables};
 pub use viewer::task::{follow as follow_task, show as show_task};
-pub use viewer::thread::show as show_thread;
 
 /// 看得到的分頁多久重讀一次（讀得慢時拉長）
 const REFRESH: Duration = Duration::from_secs(3);

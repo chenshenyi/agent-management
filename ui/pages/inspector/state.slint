@@ -235,6 +235,8 @@ export global Inspector {
     in-out property <string> external-tab;
     // 目前的資料夾有幾項等著使用者核可
     in property <int> approvals;
+    // 中間欄的一頁（例如一個 MR 的全部），跟分頁裡的功能一樣由它的 plugin 交；沒有開過是空的
+    in-out property <Pane> page;
     // 目前分頁裡的功能，由上到下（`src/gui/addons/tab/` 填）。列與欄位都改在原本的清單上，重讀時捲動與打到一半的字才留著
     in-out property <[Pane]> panes;
     // 分頁交的項目換成右鍵選單的：有分組標題的可以勾、換組畫線，危險的排最後

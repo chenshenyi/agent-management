@@ -1,4 +1,4 @@
-//! issue 與里程碑分頁會改網站的動作：先把要送的寫在確認框裡，使用者同意才送那一份。也在背景做「交給 agent」。
+//! MR、issue 與里程碑分頁會改網站的動作：先把要送的寫在確認框裡，使用者同意才送那一份。也在背景做「交給 agent」。
 
 use std::path::{Path, PathBuf};
 
@@ -59,14 +59,15 @@ impl Sender {
     ) -> Confirm {
         self.asks = self.asks.wrapping_add(1);
         let token = self.asks.to_string();
+        let safe = !change.closing();
         self.asked = Some(Asked { token: token.clone(), directory: directory.to_path_buf(), forge, change });
         let label = label.to_owned();
-        Confirm { title, text, label, action: "send".to_owned(), item: token, ..Confirm::default() }
+        Confirm { title, text, label, action: "send".to_owned(), item: token, safe, ..Confirm::default() }
     }
 
     /// 使用者同意了 `token` 那一份。`after` 在送完之後、同一個背景執行緒裡跑（把舊的查詢結果丟掉）；
     /// 失敗也跑：`gh` 改 issue 是分幾次送的，可能已經做了一部分
-    pub(super) fn agree(&mut self, context: &Context, token: &str, after: impl FnOnce() + Send + 'static) {
+    pub(super) fn agree(&mut self, context: &Context, token: &str, after: impl FnOnce(&Change) + Send + 'static) {
         if self.working.busy().is_some() {
             return;
         }
@@ -78,8 +79,8 @@ impl Sender {
         self.doing = Some((directory.clone(), Some(change.clone())));
         let context = context.clone();
         self.working.start(tr("Sending"), move || {
-            let sent = tracker::send(&context, &directory, forge, change);
-            after();
+            let sent = tracker::send(&context, &directory, forge, change.clone());
+            after(&change);
             let item = sent?;
             Ok(result(&item.note, &item.url))
         });
@@ -126,6 +127,20 @@ impl Sender {
 }
 
 #[cfg(test)]
+impl Sender {
+    /// 確認框開著的那一份
+    pub(super) fn asked(&self) -> Option<&Change> {
+        self.asked.as_ref().map(|one| &one.change)
+    }
+
+    /// 當作背景做完了一件事
+    pub(super) fn finish(&mut self, done: Done) {
+        self.doing = Some((done.directory, done.sent));
+        self.working.finish(done.problem.map_or_else(|| Ok(String::new()), Err));
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use std::path::Path;
 
@@ -153,7 +168,7 @@ mod tests {
         };
         let (old, new) = (ask(1), ask(2));
         assert_ne!(old, new);
-        sender.agree(&context, &old, || {});
+        sender.agree(&context, &old, |_| {});
         assert!(sender.busy().is_none() && sender.take().is_none());
         assert_eq!(sender.said(Path::new("/")), None);
     }

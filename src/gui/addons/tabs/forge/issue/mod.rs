@@ -5,6 +5,7 @@ mod view;
 
 use std::path::{Path, PathBuf};
 
+use super::picking::FILTER;
 use super::send::{Done, Sender};
 use super::{Lookup, place, sites};
 use crate::actions::Context;
@@ -214,7 +215,7 @@ impl Issues {
         }
         match (field, &mut self.editing, &mut self.draft) {
             ("filter", _, _) => self.shown.text = text,
-            (edit::FILTER, Some(editing), _) => editing.filter = text,
+            (FILTER, Some(editing), _) => editing.picking.filter = text,
             ("title", _, Some(draft)) => draft.title = text,
             ("body", _, Some(draft)) => draft.body = text,
             ("labels", _, Some(draft)) => draft.labels = text,
@@ -241,7 +242,7 @@ impl Issues {
         let (lists, details) = (self.lists.clone(), self.details.clone());
         let keys = [false, true].map(|closed| listing_key(top, forge, closed));
         let detail = self.reading.map(|reading| Self::detail_key(top, forge, reading));
-        self.sender.agree(&self.context, token, move || {
+        self.sender.agree(&self.context, token, move |_| {
             for key in &keys {
                 lists.outdated(key);
             }
@@ -277,7 +278,7 @@ impl Issues {
         match query.action.as_deref() {
             None | Some("toggle") if self.editing.is_some() => {
                 if let Some(editing) = &mut self.editing {
-                    editing.toggle(item);
+                    editing.picking.toggle(item);
                 }
             }
             None => self.click((top, forge), number),

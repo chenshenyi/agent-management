@@ -1,0 +1,158 @@
+// 中間欄的一頁（例如一個 MR 的全部）：內容跟側欄的分頁一樣由功能交（`Inspector.page`）。
+// 左邊是內文與對話，右邊是資料；窄的時候一次看一邊
+
+import { ScrollView } from "std-widgets.slint";
+import { Inspector, ExternalAction } from "../../inspector/state.slint";
+import { EntryCard } from "../../inspector/card.slint";
+import { FieldLine } from "../../inspector/field.slint";
+import { RowList } from "../../inspector/lists.slint";
+import { Entry } from "../../inspector/row.slint";
+import { MenuRect, PopupMenu } from "../../../controls/popup/menu.slint";
+import { Theme } from "../../../theme.slint";
+import { ActionButton, ButtonStyle, ToggleChip } from "../../../controls/button.slint";
+import { Caption } from "../../../controls/field.slint";
+import { NoteBox } from "note.slint";
+import { PageText } from "state.slint";
+
+component Main inherits ScrollView {
+    callback context(string, [ExternalAction], MenuRect);
+    property <string> owner: Inspector.page.id;
+    min-height: 120px;
+    content-width: self.visible-width;
+    content-height: max(self.visible-height, all.preferred-height);
+    all := VerticalLayout {
+        width: parent.visible-width;
+        alignment: start;
+        // 捲軸不蓋到卡片
+        padding-right: 12px;
+        spacing: 8px;
+        for row[index] in Inspector.page.rows: VerticalLayout {
+            // 合併與 review 的卡片有選項，跟側欄的畫成一樣
+            if row.card && row.id == "panel": EntryCard {
+                owner: root.owner;
+                entry: row;
+                context(id, actions, anchor) => { root.context(id, actions, anchor); }
+            }
+            if row.card && row.id != "panel": NoteBox {
+                owner: root.owner;
+                entry: row;
+                blocks: PageText.bodies[index].blocks;
+            }
+            if !row.card: Entry {
+                owner: root.owner;
+                entry: row;
+                index: index;
+                first: index == 0;
+                context(id, actions, anchor) => { root.context(id, actions, anchor); }
+            }
+        }
+    }
+}
+
+component Side inherits VerticalLayout {
+    callback context(string, [ExternalAction], MenuRect);
+    property <string> owner: Inspector.page.id;
+    spacing: 6px;
+    for field in Inspector.page.fields: FieldLine {
+        owner: root.owner;
+        field: field;
+        edited(text) => { field.text = text; }
+    }
+    RowList {
+        vertical-stretch: 1;
+        min-height: 60px;
+        owner: root.owner;
+        rows: Inspector.page.lower;
+        offset: Inspector.page.rows.length;
+        context(id, actions, anchor) => { root.context(id, actions, anchor); }
+    }
+    if Inspector.page.footer.length > 0: HorizontalLayout {
+        spacing: 6px;
+        for action[index] in Inspector.page.footer: ActionButton {
+            horizontal-stretch: 1;
+            text: action.title;
+            kind: index == 0 ? ButtonStyle.primary : ButtonStyle.normal;
+            enabled: !action.disabled;
+            clicked => { Inspector.external-act(root.owner, "", action.id); }
+        }
+    }
+}
+
+export component FeaturePage inherits VerticalLayout {
+    property <string> owner: Inspector.page.id;
+    property <bool> wide: self.width >= 680px;
+    // 窄的時候看的是右邊的資料；開始改標籤或人就換過去
+    property <bool> details;
+    property <bool> editing: Inspector.page.footer.length > 0;
+    changed editing => { root.details = root.editing; }
+    property <string> asked;
+    property <[ExternalAction]> asked-menu;
+    function open-menu(id: string, actions: [ExternalAction], anchor: MenuRect) {
+        if (actions.length > 0) {
+            root.asked = id;
+            root.asked-menu = actions;
+            menu.open-under(anchor.x, anchor.y, anchor.width, anchor.height);
+        }
+    }
+    vertical-stretch: 1;
+    spacing: 8px;
+    Caption {
+        text: Inspector.page.empty;
+        vertical-stretch: 0;
+    }
+    if Inspector.page.note != "": Text {
+        text: Inspector.page.note;
+        color: Theme.warning;
+        font-size: Theme.font-body;
+        min-width: 0px;
+        wrap: word-wrap;
+    }
+    // 放不下就換行，不把字切成半截
+    FlexboxLayout {
+        alignment: start;
+        spacing: 6px;
+        for command[index] in Inspector.page.commands: ActionButton {
+            text: command.title;
+            kind: index == 0 ? ButtonStyle.primary : ButtonStyle.normal;
+            enabled: !command.disabled;
+            clicked => { Inspector.external-act(root.owner, "", command.id); }
+        }
+    }
+    if !root.wide && Inspector.page.rows.length > 0: HorizontalLayout {
+        alignment: start;
+        spacing: 6px;
+        ToggleChip {
+            text: @tr("Conversation");
+            checked: !root.details;
+            toggled => { root.details = false; }
+        }
+        ToggleChip {
+            text: @tr("Details");
+            checked: root.details;
+            toggled => { root.details = true; }
+        }
+    }
+    area := Rectangle {
+        vertical-stretch: 1;
+        min-height: 120px;
+        menu := PopupMenu {
+            entries: Inspector.menu-entries(root.asked-menu);
+            chosen(id) => { Inspector.external-act(root.owner, root.asked, id); }
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            if root.wide || !root.details: Main {
+                horizontal-stretch: 1;
+                context(id, actions, anchor) => { root.open-menu(id, actions, anchor); }
+            }
+            if root.wide || root.details: Rectangle {
+                horizontal-stretch: root.wide ? 0 : 1;
+                min-width: root.wide ? 272px : 0px;
+                max-width: root.wide ? 272px : 100000px;
+                Side {
+                    context(id, actions, anchor) => { root.open-menu(id, actions, anchor); }
+                }
+            }
+        }
+    }
+}

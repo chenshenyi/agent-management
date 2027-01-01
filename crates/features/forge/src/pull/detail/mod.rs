@@ -32,7 +32,7 @@ impl Opinion {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::Asked => tr("Waiting for their review"),
+            Self::Asked => tr("Waiting"),
             Self::Commented => tr("Commented"),
             Self::Approved => tr_in("review", "Approved"),
             Self::ChangesRequested => tr("Changes requested"),
@@ -101,6 +101,12 @@ fn named<S: serde::Serializer>(address: &Address, out: S) -> Result<S::Ok, S::Er
 }
 
 impl Detail {
+    /// 落後目標分支時說的話；更新分支的按鈕跟它放在一起，所以不混在 `facts` 裡
+    #[must_use]
+    pub fn lag(&self) -> Option<&'static str> {
+        self.behind.then(|| tr("The target branch has new commits"))
+    }
+
     /// `#12`、`!12`
     #[must_use]
     pub fn reference(&self) -> String {

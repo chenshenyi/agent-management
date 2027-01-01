@@ -29,6 +29,7 @@ fn what_is_done_to_a_pull_request_goes_to_the_repo_it_is_in() {
     let site = github();
     let found = site.json(&["mr", "view", "#7"]);
     assert_eq!((&found["address"], &found["talks"][0]["thread"]), (&json!("github.com/o/r#7"), &json!("PRRT_a")));
+    assert!(site.refused(&["ui", "mr", "7"]).contains("The window is not open"), "found, and nobody to show it");
     let sent = |arguments: &[&str]| site.approved(&[&["mr"], arguments].concat());
     assert_eq!(
         sent(&["comment", "7", "--body", "hi"]),
@@ -47,7 +48,7 @@ fn what_is_done_to_a_pull_request_goes_to_the_repo_it_is_in() {
         ]
     );
     let replied = sent(&["reply", "7", "PRRT_a", "--body", "done"]);
-    assert!(replied[0].starts_with("api --method=POST --hostname=github.com repos/o/r/pulls/comments/5/replies "));
+    assert!(replied[0].contains("--hostname=github.com repos/o/r/pulls/7/comments/5/replies "), "{replied:?}");
     assert!(replied[0].ends_with(r#"<{"body":"done"}>"#), "{replied:?}");
     site.answer("mutated", &json!({ "data": { "resolveReviewThread": { "thread": { "isResolved": true } } } }));
     let resolved = sent(&["resolve", "7", "PRRT_a"]);
@@ -62,9 +63,8 @@ fn a_description_changed_by_someone_else_is_not_overwritten() {
     let site = github();
     let card = site.json(&["mr", "edit", "7", "--body", "new"]);
     site.answer("get-repos_o_r_pulls_7", &json!({ "body": "theirs", "state": "open", "head": { "sha": HEAD } }));
-    let done = site.json(&["approval", "approve", card["id"].as_str().unwrap()]);
-    assert_eq!(done["state"], "failed");
-    assert!(done["note"].as_str().unwrap().contains("changed on the website"), "{done}");
+    let said = site.refused(&["approval", "approve", card["id"].as_str().unwrap()]);
+    assert!(said.contains("changed on the website"), "{said}");
     assert_eq!(site.sent(), Vec::<String>::new());
     for (arguments, reason) in [
         (&["mr", "edit", "7"][..], "Say what to change"),
@@ -73,8 +73,8 @@ fn a_description_changed_by_someone_else_is_not_overwritten() {
         (&["mr", "reply", "7", "nope", "--body", "x"], "no conversation"),
         (&["approval", "add", "github:resolve", "--target", "7"], "`mr resolve`"),
     ] {
-        let said = site.refused(arguments);
-        assert!(said.contains(reason), "{arguments:?}: {said}");
+        let answer = site.refused(arguments);
+        assert!(answer.contains(reason), "{arguments:?}: {answer}");
     }
 }
 

@@ -116,6 +116,21 @@ fn show_diff(gui: &Gui, directory: &Path, file: String, staged: bool) {
     inspector::show_diff(gui, file, staged);
 }
 
+fn show_request(gui: &Gui, directory: &Path, url: &str) {
+    gui.select_now(&format!("{DIRECTORY_PREFIX}{}", directory.display()));
+    addons::show_request(gui, url);
+}
+
+/// 沒有檔案是收起來
+fn file_history(gui: &Gui, directory: &Path, file: &str) {
+    if file.is_empty() {
+        return addons::tab::jump(gui, "files", "close-history".to_owned());
+    }
+    gui.select_now(&format!("{DIRECTORY_PREFIX}{}", directory.display()));
+    inspector::set_tab(gui, Tab::Files);
+    addons::tab::jump(gui, "files", format!("history:{file}"));
+}
+
 pub fn run_panel_commands(gui: &Gui) {
     for command in waiting(gui) {
         match command {
@@ -146,6 +161,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::Width { side, width } => inspector::set_width(gui, side, width),
             Command::View { path, line } => inspector::show_file(gui, &path, line),
             Command::Commit { directory, hash } => show_commit(gui, &directory, hash),
+            Command::Request { directory, url } => show_request(gui, &directory, &url),
             Command::SearchView { view } => inspector::set_search_view(gui, view),
             Command::ChangesView { view } => inspector::set_changes_view(gui, view),
             Command::FilesView { view } => inspector::set_files_view(gui, view),
@@ -165,14 +181,7 @@ pub fn run_panel_commands(gui: &Gui) {
             Command::History { scope } => inspector::set_history_scope(gui, scope),
             Command::Section { section, open } => inspector::set_section(gui, section, open),
             Command::Blame { on } => inspector::set_blame(gui, on),
-            Command::FileHistory { file, .. } if file.is_empty() => {
-                addons::tab::jump(gui, "files", "close-history".to_owned());
-            }
-            Command::FileHistory { directory, file } => {
-                gui.select_now(&format!("{DIRECTORY_PREFIX}{}", directory.display()));
-                inspector::set_tab(gui, Tab::Files);
-                addons::tab::jump(gui, "files", format!("history:{file}"));
-            }
+            Command::FileHistory { directory, file } => file_history(gui, &directory, &file),
             Command::Diff { directory, file, staged } => show_diff(gui, &directory, file, staged),
         }
     }

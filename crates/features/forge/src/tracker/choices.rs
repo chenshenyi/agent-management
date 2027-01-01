@@ -7,7 +7,7 @@ use serde::Serialize;
 use super::{array, ask};
 use crate::Forge;
 use crate::api::Site;
-use crate::board::text;
+use crate::board::{signed_in, text};
 
 const PAGE: usize = 100;
 /// 每一種最多讀幾頁
@@ -46,16 +46,27 @@ fn named(site: &Site<'_>, endpoint: &str, key: &str) -> Result<Vec<String>, Stri
 ///
 /// repo 不在那一家、`gh`／`glab` 沒安裝、沒登入或連不上。
 pub fn choices(directory: &Path, forge: Forge) -> Result<Choices, String> {
-    ask(directory, forge, |site| {
-        let (people, person, milestones) = match forge {
-            Forge::GitHub => ("assignees", "login", "milestones?state=open"),
-            // 上層群組的成員與里程碑也能用
-            Forge::GitLab => ("members/all", "username", "milestones?state=active&include_ancestors=true"),
-        };
-        Ok(Choices {
-            labels: named(site, "labels", "name")?,
-            people: named(site, people, person)?,
-            milestones: named(site, milestones, "title")?,
-        })
+    ask(directory, forge, |site| read(site, forge))
+}
+
+/// 同 [`choices`]，不看資料夾的 remote：`repository` 是 `github.com/owner/repo`
+///
+/// # Errors
+///
+/// `gh`／`glab` 沒安裝、沒登入或連不上。
+pub fn choices_in(directory: &Path, forge: Forge, repository: &str) -> Result<Choices, String> {
+    read(&Site::named(directory, forge, repository), forge).map_err(|problem| signed_in(&problem, forge))
+}
+
+fn read(site: &Site<'_>, forge: Forge) -> Result<Choices, String> {
+    let (people, person, milestones) = match forge {
+        Forge::GitHub => ("assignees", "login", "milestones?state=open"),
+        // 上層群組的成員與里程碑也能用
+        Forge::GitLab => ("members/all", "username", "milestones?state=active&include_ancestors=true"),
+    };
+    Ok(Choices {
+        labels: named(site, "labels", "name")?,
+        people: named(site, people, person)?,
+        milestones: named(site, milestones, "title")?,
     })
 }

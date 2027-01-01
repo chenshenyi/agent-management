@@ -112,6 +112,11 @@ pub enum Command {
         directory: PathBuf,
         hash: String,
     },
+    /// 在中間欄打開一個 MR
+    Request {
+        directory: PathBuf,
+        url: String,
+    },
     /// 搜尋結果平行或樹狀
     SearchView {
         view: ListStyle,
@@ -281,6 +286,7 @@ impl Command {
             Self::Blame { .. } | Self::FileHistory { .. } => "blame",
             Self::Pick { .. } => "pick",
             Self::Context => "context",
+            Self::Request { .. } => "mr",
             Self::Tasks(_) | Self::Task { .. } => "tasks",
             Self::Usage => "usage",
             Self::Waiting => "attention",

@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::address::Address;
 use crate::api::{Site, encoded};
 use crate::board::text;
 use crate::{Forge, MrState, github, gitlab};
@@ -121,15 +122,16 @@ fn request_endpoint(forge: Forge, number: u64) -> String {
     }
 }
 
-/// 第 `number` 個 MR 合併前要知道的
+/// 合併 `address` 之前要知道的；`directory` 只是在哪裡執行
 ///
 /// # Errors
 ///
 /// 工具沒安裝、沒登入、沒有這個 MR 或連不上。
-pub fn merging(directory: &Path, forge: Forge, number: u64) -> Result<Merging, String> {
-    let site = Site::here(directory, forge);
+pub fn merging(directory: &Path, address: &Address) -> Result<Merging, String> {
+    let (forge, name) = (address.forge, address.repository());
+    let site = Site::named(directory, forge, &name);
     let repository = site.get("")?;
-    let request = site.get(&request_endpoint(forge, number))?;
+    let request = site.get(&request_endpoint(forge, address.number))?;
     let found = match forge {
         Forge::GitHub => of_github(&repository, &request),
         Forge::GitLab => of_gitlab(&repository, &request),

@@ -105,7 +105,6 @@ fn facts(request: &Value, state: MrState) -> Vec<Fact> {
     let conflict = text(request, "mergeable") == "CONFLICTING" || status == "DIRTY";
     let merging = match status.as_str() {
         _ if conflict => Some(fact(tr("Conflicts with the target branch"), "danger")),
-        "BEHIND" => Some(fact(tr("The target branch has newer commits; update this branch first"), "warning")),
         "BLOCKED" if blocked.is_none() => {
             Some(fact(tr("The rules of the repo do not allow merging yet: a review or a check is missing"), "warning"))
         }
@@ -235,7 +234,7 @@ mod tests {
         assert_eq!((checks[1].2, checks[2].2), (Status::Running, Status::Failed));
         assert!(found.mine && found.behind && found.running() && found.state == MrState::Open);
         assert_eq!((found.labels.len(), found.milestone.as_str(), found.closes.len()), (1, "1.0", 1));
-        assert_eq!((found.facts.len(), found.problems.len(), found.reference().as_str()), (2, 1, "#7"));
+        assert_eq!((found.facts.len(), found.problems.len(), found.reference().as_str()), (1, 1, "#7"));
         assert!(read(&answer(&Value::Null), &address).is_none(), "not found is an error, not an empty MR");
     }
 

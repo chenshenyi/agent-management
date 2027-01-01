@@ -5,7 +5,7 @@ mod issue;
 mod milestone;
 mod pipeline;
 mod place;
-mod request;
+pub mod request;
 pub mod review;
 mod tag;
 
