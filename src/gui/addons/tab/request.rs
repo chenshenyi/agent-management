@@ -46,12 +46,21 @@ impl Request {
     }
 }
 
+/// 沒說是哪一種的：內建的都是失敗的原因；外部 plugin 可能是還不認得這個欄位的舊版，不當成失敗
+const fn tone(outside: bool, outcome: Outcome) -> Tone {
+    match outcome {
+        Outcome::Done => Tone::Done,
+        Outcome::Unsaid if outside => Tone::Note,
+        Outcome::Unsaid | Outcome::Warning => Tone::Problem,
+    }
+}
+
 /// 分頁上的那句話。動作的結果留到下一個動作；重讀失敗的原因重讀成功就收掉，暫時的失敗才不會一直掛著
 #[derive(Debug, Default)]
 pub(super) struct Note {
     kept: String,
-    /// `kept` 說的是做完了
-    done: bool,
+    /// `kept` 說的是哪一種
+    tone: Option<Tone>,
     passing: String,
 }
 
@@ -64,21 +73,21 @@ impl Note {
         self.passing.clear();
         match answer {
             Err(problem) if kind == Kind::Reread => self.passing.clone_from(problem),
-            Err(problem) => self.keep(problem, false),
+            Err(problem) => self.keep(problem, Tone::Problem),
             Ok(found) if found.message.is_empty() => {}
             Ok(found) if outside && found.pending => self.passing.clone_from(&found.message),
-            Ok(found) => self.keep(&found.message, found.outcome == Outcome::Done),
+            Ok(found) => self.keep(&found.message, tone(outside, found.outcome)),
         }
     }
 
-    fn keep(&mut self, text: &str, done: bool) {
+    fn keep(&mut self, text: &str, tone: Tone) {
         text.clone_into(&mut self.kept);
-        self.done = done;
+        self.tone = Some(tone);
     }
 
     /// 說在狀態列的：動作的結果
     pub(super) fn said(&self) -> (Tone, &str) {
-        (if self.done { Tone::Done } else { Tone::Problem }, &self.kept)
+        (self.tone.unwrap_or(Tone::Problem), &self.kept)
     }
 
     /// 寫在分頁裡的：這一次沒讀到的原因、還在做什麼。分頁什麼都沒有時（`blank`）也寫為什麼是空的
@@ -91,7 +100,7 @@ impl Note {
 mod tests {
     use am_plugin::{Query, Response};
 
-    use super::{Kind, Note, Request, clicked};
+    use super::{Kind, Note, Outcome, Request, Tone, clicked};
 
     #[test]
     fn a_waiting_request_tells_whether_it_moves_a_line() {
@@ -111,6 +120,21 @@ mod tests {
             assert!(!clicked(Kind::Act, action), "{action:?}");
         }
         assert!(!clicked(Kind::Reread, None) && !clicked(Kind::Typed, None) && !clicked(Kind::Command, None));
+    }
+
+    /// 外部 plugin 可能是還不認得 `outcome` 的舊版，它說做成了也不能看成失敗
+    #[test]
+    fn a_message_without_a_kind_is_a_failure_only_from_inside() {
+        let tone = |outside, outcome| {
+            let mut note = Note::default();
+            let answer = Response { message: "x".to_owned(), outcome, ..Response::default() };
+            note.take(Kind::Act, outside, &Ok(answer));
+            note.said().0
+        };
+        assert_eq!((tone(false, Outcome::Unsaid), tone(true, Outcome::Unsaid)), (Tone::Problem, Tone::Note));
+        for outside in [false, true] {
+            assert_eq!((tone(outside, Outcome::Warning), tone(outside, Outcome::Done)), (Tone::Problem, Tone::Done));
+        }
     }
 
     #[test]

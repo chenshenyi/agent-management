@@ -10,6 +10,7 @@ use super::{follow, request};
 use crate::gui::chrome::said;
 use crate::gui::dialogs::Confirm;
 use crate::gui::flow_tests::Stage;
+use crate::gui::layout_tests::find::status;
 use crate::gui::main::features;
 use crate::gui::ui::{Dialogs, Inspector, Sheet};
 use am_table::View;
@@ -97,8 +98,10 @@ fn a_file_changed_meanwhile_is_not_overwritten() {
     follow(&stage.gui);
     stage.pump_for_a_moment();
     assert_eq!(cells(&stage).len(), 2);
+    stage.gui.warn("an older reason");
     page.invoke_save();
     stage.wait("the refusal", |stage| !sheet(stage).get_problem().is_empty());
+    assert_eq!(status(&stage.window), page.get_problem().as_str());
     stage.wait("the new rows", |stage| cells(stage).len() == 3);
     assert_eq!(fs::read_to_string(&file).unwrap(), "name,qty\nnew,0\npen,1\nink,2\n");
     // 跟著同一列往下，字還在；再存一次就寫進對的那一列

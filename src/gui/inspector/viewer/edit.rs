@@ -16,6 +16,7 @@ use super::find::{self, Seek};
 use super::picture::Picture;
 use super::{Source, code, log, reload, table};
 use crate::actions::edit::{Draft, PLUGIN};
+use crate::gui::chrome::said;
 use crate::model::panel::EditAction;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
@@ -195,7 +196,10 @@ fn saved(gui: &Gui, path: &Path, outcome: Outcome<Draft>, text: &SharedString, s
             }
         }
         // 字留在輸入框裡
-        (Err(problem), true) => with_editor(gui, |editor| editor.set_problem(problem.to_string().into())),
+        (Err(problem), true) => {
+            said::make_way(gui);
+            with_editor(gui, |editor| editor.set_problem(problem.to_string().into()));
+        }
         (Ok(draft), false) => {
             let kept = gui.inspector.borrow_mut().edits.kept.remove(path);
             if let Some((_, later)) = kept.filter(|(_, later)| later != text) {

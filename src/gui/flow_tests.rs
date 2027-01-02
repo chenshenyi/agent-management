@@ -12,7 +12,7 @@ use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle as _, LogicalSize, Model as _, SharedString};
 use tempfile::TempDir;
 
-use super::layout_tests::find::{center, click, items, labelled, press, right_click};
+use super::layout_tests::find::{center, click, items, labelled, press, right_click, status};
 use super::start::{bind, build};
 use super::ui::{AppWindow, DialogKind, Dialogs, Editor, Inspector, Pane, Preview};
 use super::{Gui, addons, inspector, tick};
@@ -368,8 +368,10 @@ fn a_file_from_the_memory_tab_is_edited_in_the_middle() {
     assert_eq!((page.editor().get_editing(), page.editor().get_text().as_str()), (true, "new one\ntwo\n"));
 
     fs::write(&page.file, "theirs\n").unwrap();
+    page.stage.gui.warn("an older reason");
     press(&page.stage.window, "Save");
     page.stage.wait("the refusal", |_| page.editor().get_problem().contains("changed"));
+    assert!(status(&page.stage.window).contains("changed"), "the older one is still in front of it");
     assert_eq!((page.on_disk().as_str(), page.editor().get_text().as_str()), ("theirs\n", "new one\ntwo\n"));
 
     press(&page.stage.window, "Discard changes");

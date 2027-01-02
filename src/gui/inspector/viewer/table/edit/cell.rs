@@ -6,6 +6,7 @@ use super::super::super::super::super::Gui;
 use super::super::super::reload;
 use super::super::{Kind, draw, with_sheet};
 use super::{HEADER, Place, dirty, find_again, put, settle};
+use crate::gui::chrome::said;
 use am_core::locale::tr;
 use am_core::problem::Outcome;
 use am_core::trf;
@@ -48,7 +49,11 @@ pub(super) fn current(gui: &Gui, file: &Path, table: &str) -> bool {
     gui.inspector.borrow().view.table.as_ref().is_some_and(|one| one.file == file && one.name() == table)
 }
 
-pub(super) fn fail(gui: &Gui, reason: &str) {
+/// 沒做成的原因；空的是收掉它
+pub fn fail(gui: &Gui, reason: &str) {
+    if !reason.is_empty() {
+        said::make_way(gui);
+    }
     with_sheet(gui, |sheet| sheet.set_problem(reason.into()));
 }
 

@@ -239,7 +239,7 @@ markdown 裡的 HTML 與開頭的 front matter（`---` 是 YAML，`+++` 是 TOML
 與 `footer`（文字按鈕，接在 `lines` 最後一行的右邊，放不下就到它下面；`checked` 的是主要按鈕）。`lines` 顯示在列的上面（常用來說明或「沒有東西」）；`show` 請主程式在中間欄看分頁那個 repo 的一個 commit（`commit`，有 `path` 是其中一個檔案的改動）。
 
 主程式送給分頁 extension 的請求用 `action`、`item`、`input`：點一列是只有 `item`；勾選框是 `toggle`＋`item`；右鍵選單、篩選、文字按鈕是它們的 `id`
-（右鍵選單帶 `item`）；輸入框按 Enter 是 `submit`＋`input`，送出後輸入框清空；請求另外帶 `session`（目前選到的 session，沒選是沒有）。不認得的 `action` 回 `message`：顯示在狀態列，當成失敗的原因；做成了的結果另外給 `outcome: "done"`，過幾秒自己收掉。
+（右鍵選單帶 `item`）；輸入框按 Enter 是 `submit`＋`input`，送出後輸入框清空；請求另外帶 `session`（目前選到的 session，沒選是沒有）。不認得的 `action` 回 `message`：顯示在狀態列，留到下一句。另外給 `outcome` 說它是哪一種：`"done"` 是做成了，過幾秒自己收掉；`"warning"` 是失敗的原因，會換色。
 
 **資料夾樹與檔案清單**跟內建分頁畫成同一個樣子，不需要相依任何 extension，給下面這些欄位就好：
 

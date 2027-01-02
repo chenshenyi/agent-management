@@ -111,8 +111,10 @@ pub struct Target {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Outcome {
-    /// 失敗的原因或要注意的：留到下一句
+    /// 沒說是哪一種
     #[default]
+    Unsaid,
+    /// 失敗的原因或要注意的：留到下一句，換色
     Warning,
     /// 做完了：過幾秒自己收掉
     Done,

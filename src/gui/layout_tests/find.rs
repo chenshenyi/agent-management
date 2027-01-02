@@ -14,6 +14,12 @@ pub fn labelled(window: &AppWindow, label: &str) -> Vec<ElementHandle> {
     found.filter(|one| one.accessible_role() != Some(AccessibleRole::Text)).collect()
 }
 
+/// 狀態列中間那一行現在寫什麼
+pub fn status(window: &AppWindow) -> String {
+    let line = ElementHandle::find_by_element_id(window, "SaidLine::line").next();
+    line.and_then(|one| one.accessible_label()).map_or_default(Into::into)
+}
+
 /// 某一種元件裡叫這個名稱的
 pub fn named(window: &AppWindow, kind: &str, label: &str) -> Vec<ElementHandle> {
     let all = ElementHandle::find_by_element_type_name(window, kind);

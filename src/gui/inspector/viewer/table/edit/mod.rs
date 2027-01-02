@@ -8,7 +8,8 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle as _, SharedString};
 
-use self::cell::{fail, lost, store, store_leaving, undo};
+pub use self::cell::fail;
+use self::cell::{lost, store, store_leaving, undo};
 pub use self::rows::{Removal, remove};
 use super::super::super::super::Gui;
 use super::super::super::super::ui::{AppWindow, Sheet};
@@ -152,11 +153,12 @@ fn moved_on(gui: &Gui) -> bool {
         }
         view.sheet = Editing { table: name, ..Editing::default() };
     }
-    let typing = dirty(gui);
+    if dirty(gui) {
+        let mut reason = String::new();
+        with_sheet(gui, |sheet| reason = lost(&sheet.get_draft(), &sheet.get_problem()));
+        fail(gui, &reason);
+    }
     with_sheet(gui, |sheet| {
-        if typing {
-            sheet.set_problem(lost(&sheet.get_draft(), &sheet.get_problem()).into());
-        }
         sheet.set_row(-1);
         sheet.set_adding(false);
         sheet.set_can_undo(false);
@@ -207,12 +209,10 @@ pub fn find_again(gui: &Gui) {
             with_sheet(gui, |sheet| sheet.set_reveal(sheet.get_reveal().wrapping_add(1)));
         }
     } else {
-        with_sheet(gui, |sheet| {
-            sheet.set_row(-1);
-            if let Some(typed) = draft {
-                sheet.set_problem(trf!("That row is no longer here. What you typed: {text}", text = typed).into());
-            }
-        });
+        with_sheet(gui, |sheet| sheet.set_row(-1));
+        if let Some(typed) = draft {
+            fail(gui, &trf!("That row is no longer here. What you typed: {text}", text = typed));
+        }
     }
 }
 

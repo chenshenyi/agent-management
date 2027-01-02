@@ -44,6 +44,13 @@ pub fn clear_from(window: &AppWindow, from: &str) {
     }
 }
 
+/// 檔案畫面自己有話要說（寫在它自己的屬性裡，狀態列替它顯示）：先前那句讓開，才看得到新的
+pub fn make_way(gui: &Gui) {
+    if let Some(window) = gui.window.upgrade() {
+        clear(&window);
+    }
+}
+
 /// 做完說結果，失敗說原因
 pub fn outcome(window: &AppWindow, outcome: Result<impl AsRef<str>, impl Display>) {
     match outcome {

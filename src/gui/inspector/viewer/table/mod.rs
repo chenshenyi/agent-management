@@ -163,7 +163,7 @@ fn turn_to(gui: &Gui, change: impl FnOnce(&mut Request)) {
                         view.request = table.request.clone();
                     }
                 }
-                with_sheet(done, |sheet| sheet.set_problem(problem.to_string().into()));
+                edit::fail(done, &problem.to_string());
             }
         },
     );
