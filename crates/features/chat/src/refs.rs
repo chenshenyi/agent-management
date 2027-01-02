@@ -14,12 +14,12 @@
 //! 執行檔的路徑只寫一次（2027-01-02 用 haiku 試過：只寫成標籤的屬性時它會漏掉，要一句話講明）。東西上的字可能是別人寫的：
 //! 名稱只留一行，其他的縮排，裡面的 `</refs` 拆開，才不會提早結束這一塊、冒充成使用者說的話。
 
+use std::iter;
+
 const OPEN: &str = "<refs>\n";
 const CLOSE: &str = "</refs>";
 const SEPARATOR: &str = " · ";
 /// 附加的檔案用的種類
-use std::iter;
-
 pub const ATTACHMENT: &str = "attachment";
 /// 代號就是路徑、後面沒有名稱的種類
 const PLACES: [&str; 6] = ["file", "folder", "line", "change", "memory", ATTACHMENT];

@@ -70,7 +70,7 @@ fn whole(text: &str, begin: usize) -> Vec<Range<usize>> {
             break;
         }
         // 空格、標點，或英文接到其他文字的地方，都可能是路徑的結尾
-        if part_of_path(before) && !part_of_path(letter) || before.is_alphanumeric() && !letter.is_alphanumeric() {
+        if !part_of_path(letter) && (part_of_path(before) || before.is_alphanumeric() && !letter.is_alphanumeric()) {
             let word = rest.get(..at).unwrap_or_default().trim_end_matches(['.', ':', '-', '#', ' ']);
             ends.push(begin..begin.saturating_add(word.len()));
         }
@@ -84,14 +84,73 @@ fn whole(text: &str, begin: usize) -> Vec<Range<usize>> {
     ends
 }
 
+/// 從 `text` 這一段開始的、直接寫出來的網址：到空白、引號或其他文字為止，句尾的標點不算。
+/// 結尾照原文找：裡面的 `&`、`_` 會把它切成好幾段字
+fn addresses(source: &str, text: Range<usize>) -> impl Iterator<Item = Range<usize>> + '_ {
+    let starts = source.get(text.clone()).unwrap_or_default().match_indices("http");
+    starts.filter_map(move |(at, _)| {
+        let begin = text.start.saturating_add(at);
+        let rest = source.get(begin..)?;
+        let host = rest.strip_prefix("https://").or_else(|| rest.strip_prefix("http://"))?;
+        let inside = |one: char| one.is_ascii_graphic() && !"<>\"`|\\".contains(one);
+        let end = rest.find(|one: char| !inside(one)).unwrap_or(rest.len());
+        let mut address = rest.get(..end)?;
+        loop {
+            let shorter = address.trim_end_matches(['.', ',', ':', ';', '!', '?', '\'', '*', '_', ']']);
+            let open = shorter.matches('(').count() < shorter.matches(')').count();
+            let next = if open { shorter.strip_suffix(')').unwrap_or(shorter) } else { shorter };
+            if next == address {
+                break;
+            }
+            address = next;
+        }
+        let named = host.starts_with(|one: char| one.is_ascii_alphanumeric() || one == '[');
+        (named && address.len() > rest.len().saturating_sub(host.len()))
+            .then(|| begin..begin.saturating_add(address.len()))
+    })
+}
+
 fn colored(text: &str, color: &str) -> String {
     format!("<font color=\"{color}\">{}</font>", escape(text))
+}
+
+fn link(label: &str, index: usize) -> String {
+    format!("[{label}]({FILE_LINK}{index})")
+}
+
+/// 一段字（`range`）裡直接寫出來的網址與檔案位置
+fn bare(
+    source: &str,
+    range: Range<usize>,
+    file: &mut impl FnMut(&str) -> Option<usize>,
+    changes: &mut Vec<(Range<usize>, String)>,
+) {
+    for found in addresses(source, range.clone()) {
+        let address = source.get(found.clone()).unwrap_or_default();
+        let shown = format!("[{}](<{address}>)", escape(address));
+        changes.push((found, shown));
+    }
+    let text = source.get(range.clone()).unwrap_or_default();
+    let mut done = 0;
+    for near in paths(text) {
+        if near.start < done {
+            continue;
+        }
+        let mut lengths = whole(text, near.start).into_iter().chain([near]);
+        let known = lengths.find_map(|one| Some((file(text.get(one.clone())?)?, one)));
+        if let Some((index, found)) = known {
+            done = found.end;
+            let word = text.get(found.clone()).unwrap_or_default();
+            let start = range.start.saturating_add(found.start);
+            let end = range.start.saturating_add(found.end);
+            changes.push((start..end, link(&escape(word), index)));
+        }
+    }
 }
 
 /// `file` 收到可能是檔案位置的字（`路徑`、`路徑:行`），指得到檔案就回傳它的編號
 #[must_use]
 pub fn decorate(source: &str, code_color: &str, mut file: impl FnMut(&str) -> Option<usize>) -> String {
-    let link = |label: &str, index: usize| format!("[{label}]({FILE_LINK}{index})");
     let mut changes: Vec<(Range<usize>, String)> = Vec::new();
     // 目前這個連結：原文範圍、目的地、裡面的字
     let mut inside: Option<(Range<usize>, String, String)> = None;
@@ -122,21 +181,7 @@ pub fn decorate(source: &str, code_color: &str, mut file: impl FnMut(&str) -> Op
             if let Some((_, _, label)) = &mut inside {
                 label.push_str(text);
             } else if source.get(range.clone()) == Some(text.as_ref()) {
-                let mut done = 0;
-                for near in paths(text) {
-                    if near.start < done {
-                        continue;
-                    }
-                    let mut lengths = whole(text, near.start).into_iter().chain([near]);
-                    let known = lengths.find_map(|one| Some((file(text.get(one.clone())?)?, one)));
-                    if let Some((index, found)) = known {
-                        done = found.end;
-                        let word = text.get(found.clone()).unwrap_or_default();
-                        let start = range.start.saturating_add(found.start);
-                        let end = range.start.saturating_add(found.end);
-                        changes.push((start..end, link(&escape(word), index)));
-                    }
-                }
+                bare(source, range, &mut file, &mut changes);
             }
         }
     }
@@ -184,6 +229,32 @@ mod tests {
         assert_eq!(shown("他/她 and /usage"), "他/她 and /usage");
     }
 
+    /// 連字號與斜線很多的路徑也要整段都是連結
+    #[test]
+    fn a_path_with_many_dashes_is_not_cut_short() {
+        let long = format!("/{}/x.txt", "a-b-c".repeat(20));
+        let shown =
+            decorate(&format!("看 {long} 吧"), "#111111", |name| (name == long || name == "/a-b").then_some(0));
+        assert!(shown.ends_with("x\\.txt](am-file:0) 吧"), "{shown}");
+    }
+
+    #[test]
+    fn a_bare_address_becomes_a_link_without_the_text_around_it() {
+        let shown = |source| decorate(source, "#111111", known);
+        for (source, address, after) in [
+            ("見 https://e.com/a_b?x=1&y=2。然後", "https://e.com/a_b?x=1&y=2", "。然後"),
+            ("(see https://e.com/w_(a)).", "https://e.com/w_(a)", ")."),
+            ("**https://e.com/src/a.rs**", "https://e.com/src/a.rs", "**"),
+            ("http://localhost:3000, ok", "http://localhost:3000", ", ok"),
+        ] {
+            let result = shown(source);
+            assert!(result.contains(&format!("](<{address}>){after}")), "{result}");
+        }
+        for plain in ["https://", "http 404", "`https://e.com`"] {
+            assert!(!shown(plain).contains("](<"), "{plain}");
+        }
+    }
+
     #[test]
     fn files_become_links_and_code_gets_a_color() {
         let shown = |source| decorate(source, "#111111", known);
@@ -192,7 +263,7 @@ mod tests {
         assert_eq!(shown("`ls <x>`"), "<font color=\"#111111\">ls \\<x\\></font>");
         assert_eq!(shown("[這裡](src/a.rs)"), "[這裡](am-file:0)");
         assert_eq!(shown("my_file.txt."), "[my\\_file\\.txt](am-file:2)。".replace('。', "."));
-        for untouched in ["[網站](https://example.com/src/a.rs)", "https://example.com/x.rs", "沒有 other.rs"] {
+        for untouched in ["[網站](https://example.com/src/a.rs)", "<https://example.com/x.rs>", "沒有 other.rs"] {
             assert_eq!(shown(untouched), untouched);
         }
     }
